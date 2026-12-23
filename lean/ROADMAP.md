@@ -22,14 +22,12 @@ Sizes are estimates: *small* is a sitting, *medium* a day, *large* several, and 
 
 ### Well-posedness
 
-The aim is [`EveryValidModelIsWellPosed`](MicroSimulator/WellPosedness/Goal.lean): every Model document that passes validation describes a well-posed model. [ADR 0042](../docs/development/decisions/0042-well-posed-models.md) gives the conditions on a document, and [the status page](../docs/development/well-posedness.md) lists each member that a proof has to reach.
+The aim is that every Model document which passes validation describes a well-posed model. [`EveryValidModelIsWellPosed`](MicroSimulator/WellPosedness/Goal.lean) says so, and [`Theorem`](MicroSimulator/WellPosedness/Theorem.lean) proves it for the documents that `Model.validates` accepts. `Model.isCovered` keeps those to the features the library has a meaning for. Their cells grow by any rules that pass, hold any number of species, exchange any number of signals, divide, and die, and do not push on each other. [ADR 0042](../docs/development/decisions/0042-well-posed-models.md) gives the conditions on a document, and [the status page](../docs/development/well-posedness.md) lists each member that the theorem has yet to reach.
 
-The proposition speaks of every document that `Model.validates` accepts, and `Model.isCovered` keeps that to the features the library has a meaning for. Cells grow by any rules that pass, hold any number of species, exchange any number of signals, divide, and die, and do not push on each other. For almost all draws such a document has one history ([`Document/History`](MicroSimulator/Document/History.lean)), since it has one solution between events, from every state in range and for as long as is asked ([`Between`](MicroSimulator/Document/Between.lean)). That history depends continuously on its start where it crosses its thresholds cleanly ([`Dependence`](MicroSimulator/Document/Dependence.lean)). These packages prove the proposition for those documents.
+These packages make the theorem tell more about the documents it covers.
 
 | Package | Delivers | Size |
 | --- | --- | --- |
-| measurable-outcomes | That the state a valid document reaches is a measurable function of the draws, so that it has a distribution | large |
-| valid-documents | `EveryValidModelIsWellPosed`, from the packages above | medium |
 | clean-crossings | That a cell which grows when it reaches the length at which it divides crosses that length cleanly, so that continuous dependence is not an empty promise | medium |
 | documents-in-lean | A reader of the format's JSON, so that Lean checks the repository's own documents and the engine's verdicts are compared with those of `Model.validates` | medium |
 

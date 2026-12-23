@@ -36,6 +36,10 @@ public import MicroSimulator.Document.Path
 public import MicroSimulator.Document.NearPath
 public import MicroSimulator.Document.HistoryPath
 public import MicroSimulator.Document.Dependence
+public import MicroSimulator.Document.Random
+public import MicroSimulator.Document.RandomLeave
+public import MicroSimulator.Document.Outcome
+public import MicroSimulator.Document.Accepted
 public import MicroSimulator.Document.Refused
 
 /-!
@@ -70,5 +74,10 @@ by `Commute`, so `Path` can take them in any order, and `NearPath` proves by ind
 that near starts have near paths. `HistoryPath` shows that a history is a path, and `Dependence`
 concludes that a valid document depends continuously on its start.
 
-`Refused` holds rules that the language can state and no colony can follow.
+The state that a history reaches is a measurable function of the draws. `Random` proves it of what a
+document draws from its distributions, `RandomLeave` of what an event leaves, and `Outcome` of the
+whole history, one step after another.
+
+`Accepted` holds a document that passes the check, and `Refused` rules that the language can state
+and no colony can follow.
 -/

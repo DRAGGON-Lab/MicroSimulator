@@ -69,6 +69,69 @@ theorem Document.Strain.norm_turn_lt (second : Bool) : ‖strain.turn u second�
     cases strain.jitter <;> simp <;> linarith
   nlinarith [norm_nonneg (strain.turn u second)]
 
+/-- The share of the parent's length, less two caps, that a daughter receives. -/
+noncomputable def Document.Strain.part (second : Bool) : ℝ :=
+  if second then 1 - strain.share u else strain.share u
+
+/-- The way that a daughter lies from the middle of its parent. -/
+def side (second : Bool) : ℝ :=
+  if second then 1 else -1
+
+section Formulas
+
+variable (parent : Cell (Fin names.species) (Mark names))
+  (room : 2 * parent.rest.r ≤ parent.rest.l) (second : Bool)
+
+/-- The length of a daughter. -/
+theorem Document.Strain.l_daughter : (strain.daughter u parent room second).rest.l =
+    strain.part u second * (parent.rest.l - 2 * parent.rest.r) := by
+  have α := strain.α_division u parent.rest room
+  cases second
+  · exact congrArg (· * _) α
+  · exact congrArg (fun α => (1 - α) * _) α
+
+/-- The place of a daughter. -/
+theorem Document.Strain.x_daughter : (strain.daughter u parent room second).rest.x =
+    parent.rest.x + (side second * ((parent.rest.l -
+      strain.part u second * (parent.rest.l - 2 * parent.rest.r)) / 2)) • parent.rest.p := by
+  have length := strain.l_daughter u parent room second
+  cases second
+  · refine ((strain.division u parent.rest room).x_first).trans ?_
+    rw [← length, sub_eq_add_neg, ← neg_smul]
+    simp only [side, daughterShift, Bool.false_eq_true, ite_false, neg_one_mul]
+    rfl
+  · refine ((strain.division u parent.rest room).x_second).trans ?_
+    rw [← length]
+    simp only [side, daughterShift, ite_true, one_mul]
+    rfl
+
+/-- The radius of a daughter. -/
+theorem Document.Strain.r_daughter :
+    (strain.daughter u parent room second).rest.r = parent.rest.r := by
+  cases second <;> rfl
+
+/-- An axis and a turn do not cancel. -/
+theorem Document.Strain.p_add_turn_ne_zero : parent.rest.p + strain.turn u second ≠ 0 := by
+  intro none
+  have short := strain.norm_turn_lt u second
+  rw [← neg_eq_of_add_eq_zero_right none, norm_neg, parent.rest.unit_p] at short
+  exact lt_irrefl _ short
+
+/-- The axis of a daughter. -/
+theorem Document.Strain.p_daughter : (strain.daughter u parent room second).rest.p =
+    ‖parent.rest.p + strain.turn u second‖⁻¹ • (parent.rest.p + strain.turn u second) :=
+  ite_eq_right (strain.p_add_turn_ne_zero u parent second)
+
+/-- The length at which a daughter divides. -/
+theorem Document.Strain.divisionLength_daughter :
+    (strain.daughter u parent room second).mark.divisionLength =
+      strain.nextDivision (drawFor u second 3)
+        (strain.part u second * (parent.rest.l - 2 * parent.rest.r)) := by
+  rw [← strain.l_daughter u parent room second]
+  cases second <;> rfl
+
+end Formulas
+
 variable {B : Type*} {l : Filter B} {f : B → Cell (Fin names.species) (Mark names)}
   {parent : Cell (Fin names.species) (Mark names)}
 
@@ -78,56 +141,21 @@ theorem Document.Strain.tendsto_daughter (tendsto : Tendsto f l (𝓝 parent))
     (rooms : ∀ b, 2 * (f b).rest.r ≤ (f b).rest.l) (second : Bool) :
     Tendsto (fun b => strain.daughter u (f b) (rooms b) second) l
       (𝓝 (strain.daughter u parent room second)) := by
-  -- the formulas of a daughter
-  let part : ℝ := if second then 1 - strain.share u else strain.share u
-  let side : ℝ := if second then 1 else -1
-  have l_eq (cell : Cell (Fin names.species) (Mark names)) (room) :
-      (strain.daughter u cell room second).rest.l = part * (cell.rest.l - 2 * cell.rest.r) := by
-    have α := strain.α_division u cell.rest room
-    cases second
-    · exact congrArg (· * _) α
-    · exact congrArg (fun α => (1 - α) * _) α
-  have x_eq (cell : Cell (Fin names.species) (Mark names)) (room) :
-      (strain.daughter u cell room second).rest.x = cell.rest.x +
-        (side * ((cell.rest.l - part * (cell.rest.l - 2 * cell.rest.r)) / 2)) • cell.rest.p := by
-    have length := l_eq cell room
-    cases second
-    · refine ((strain.division u cell.rest room).x_first).trans ?_
-      change _ = part * (cell.rest.l - 2 * cell.rest.r) at length
-      rw [← length, sub_eq_add_neg, ← neg_smul]
-      simp only [side, daughterShift, Bool.false_eq_true, ite_false, neg_one_mul]
-      rfl
-    · refine ((strain.division u cell.rest room).x_second).trans ?_
-      rw [← length]
-      simp only [side, daughterShift, ite_true, one_mul]
-      rfl
-  have r_eq (cell : Cell (Fin names.species) (Mark names)) (room) :
-      (strain.daughter u cell room second).rest.r = cell.rest.r := by
-    cases second <;> rfl
-  have turned (cell : Cell (Fin names.species) (Mark names)) :
-      cell.rest.p + strain.turn u second ≠ 0 := by
-    intro none
-    have short := strain.norm_turn_lt u second
-    rw [← neg_eq_of_add_eq_zero_right none, norm_neg, cell.rest.unit_p] at short
-    exact lt_irrefl _ short
-  have p_eq (cell : Cell (Fin names.species) (Mark names)) (room) :
-      (strain.daughter u cell room second).rest.p =
-        ‖cell.rest.p + strain.turn u second‖⁻¹ • (cell.rest.p + strain.turn u second) := by
-    exact ite_eq_right (turned cell)
-  have len : Tendsto (fun b => part * ((f b).rest.l - 2 * (f b).rest.r)) l
-      (𝓝 (part * (parent.rest.l - 2 * parent.rest.r))) :=
+  have len : Tendsto (fun b => strain.part u second * ((f b).rest.l - 2 * (f b).rest.r)) l
+      (𝓝 (strain.part u second * (parent.rest.l - 2 * parent.rest.r))) :=
     tendsto_const_nhds.mul (tendsto.cell_l.sub (tendsto_const_nhds.mul tendsto.cell_r))
   have axis := tendsto.cell_p.add_const (strain.turn u second)
   refine Cell.tendsto ?_ ?_ ?_ ?_ (fun q => ?_) (Mark.tendsto ?_ ?_ ?_) (.of_forall fun _ => rfl)
     tendsto_const_nhds
-  · simp only [x_eq]
+  · simp only [Strain.x_daughter]
     exact tendsto.cell_x.add
       ((tendsto_const_nhds.mul ((tendsto.cell_l.sub len).div_const 2)).smul tendsto.cell_p)
-  · simp only [p_eq]
-    exact (axis.norm.inv₀ (norm_ne_zero_iff.mpr (turned parent))).smul axis
-  · simp only [l_eq]
+  · simp only [Strain.p_daughter]
+    exact (axis.norm.inv₀ (norm_ne_zero_iff.mpr (strain.p_add_turn_ne_zero u parent second))).smul
+      axis
+  · simp only [Strain.l_daughter]
     exact len
-  · simp only [r_eq]
+  · simp only [Strain.r_daughter]
     exact tendsto.cell_r
   · change Tendsto (fun b => strain.inherits u (f b).q second q) l
       (𝓝 (strain.inherits u parent.q second q))
@@ -137,11 +165,7 @@ theorem Document.Strain.tendsto_daughter (tendsto : Tendsto f l (𝓝 parent))
     | some factor => exact tendsto_const_nhds.max ((tendsto.cell_q q).mul_const _)
   · exact tendsto.cell_mark.mark_strain
   · exact tendsto.cell_mark.mark_property
-  · have next (cell : Cell (Fin names.species) (Mark names)) (room) :
-        (strain.daughter u cell room second).mark.divisionLength =
-          strain.nextDivision (drawFor u second 3) (strain.daughter u cell room second).rest.l := by
-      cases second <;> rfl
-    simp only [next, l_eq]
+  · simp only [Strain.divisionLength_daughter]
     unfold nextDivision
     cases strain.divisionLength with
     | none => exact tendsto_const_nhds

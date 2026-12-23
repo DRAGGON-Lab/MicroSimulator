@@ -1,0 +1,64 @@
+module
+
+public import MicroSimulator.Document.Accepted /- quorum -/
+public import MicroSimulator.Document.Dependence /- eventually_reaches -/
+public import MicroSimulator.Document.Outcome /- outcome -/
+public import MicroSimulator.WellPosedness.Goal /- EveryValidModelIsWellPosed -/
+
+/-!
+# Every valid model is well-posed
+
+> Every Model document that passes validation describes a well-posed mathematical model.
+
+`everyValidModelIsWellPosed` proves it for the documents that `Model.validates` accepts. A document
+that passes has one history for almost all draws, one distribution of states at each time, and
+depends continuously on its start wherever its thresholds are crossed cleanly. Its user proves
+nothing. The check is a computation, and this theorem says what its answer means.
+`isWellPosed_quorum` applies it to a document, whose check Lean computes.
+-/
+
+@[expose] public section
+
+open MeasureTheory
+
+namespace MicroSimulator
+
+namespace Model
+
+variable {model : Model}
+
+/-- **A valid document has one distribution** at each time: the state that it reaches is a
+measurable function of the draws. -/
+theorem exists_outcome (valid : model.validates) : ∀ start ∈ model.starts, ∀ T ≥ start.t,
+    ∃ outcome : Draws → model.State, AEMeasurable outcome Draws.law ∧
+      ∀ᵐ draws ∂Draws.law, model.coupled.Reaches draws start T (outcome draws) := by
+  intro start allowed T later
+  obtain ⟨sound, covered⟩ := isSound_of_validates valid
+  obtain ⟨limits, reach, inRange⟩ := IsStart.exists_inRange allowed
+  refine ⟨fun draws => outcome T draws start,
+    (stronglyMeasurable_outcome sound covered ⟨reach, inRange⟩ later).measurable.aemeasurable, ?_⟩
+  filter_upwards [existsUnique_reaches valid start allowed, Draws.ae_waits_pos] with draws one waits
+  obtain ⟨stop, reaches⟩ := (one T later).exists
+  have ends : outcome T draws start = stop := by
+    obtain ⟨_, _, history, rfl⟩ := reaches
+    exact outcome_eq sound covered ⟨reach, inRange⟩
+      (Path.of_isHistory waits sound covered ⟨reach, inRange⟩ history (clean := False) nofun)
+  exact ends ▸ reaches
+
+/-- **A valid document describes a well-posed model.** -/
+theorem isWellPosed_of_validates (valid : model.validates) : model.IsWellPosed where
+  existsUnique := existsUnique_reaches valid
+  measurable := exists_outcome valid
+  continuous := eventually_reaches valid
+
+end Model
+
+/-- **Every valid model is well-posed.** -/
+theorem everyValidModelIsWellPosed : EveryValidModelIsWellPosed :=
+  fun _ => Model.isWellPosed_of_validates
+
+/-- **A colony that counts itself is well-posed**, because its document passes the check. -/
+theorem isWellPosed_quorum : Accepted.quorum.IsWellPosed :=
+  everyValidModelIsWellPosed _ Accepted.validates_quorum
+
+end MicroSimulator

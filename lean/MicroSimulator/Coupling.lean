@@ -13,6 +13,7 @@ public import MicroSimulator.Coupling.StillCourse
 public import MicroSimulator.Coupling.NearColony
 public import MicroSimulator.Coupling.NearCourse
 public import MicroSimulator.Coupling.NearState
+public import MicroSimulator.Coupling.RandomState
 public import MicroSimulator.Coupling.Restart
 public import MicroSimulator.Coupling.SharedBound
 public import MicroSimulator.Coupling.Classical
@@ -35,7 +36,8 @@ event, and `History` such motions joined by events, of which `Change` and `Divis
 history. `StillColony` is a colony whose cells stay where they are and share signals, and
 `StillCourse` proves that it has one course. `NearColony` and `NearCourse` prove that the course
 depends continuously on its start and on the colony, and `SharedBound` that near colonies share a
-bound on uptake. `Restart` proves that a solution goes on from each of its states, and `NearState`
-says when two states are near. `Classical` is the model for smooth fields. The rest is the exchange
+bound on uptake. `Restart` proves that a solution goes on from each of its states, `NearState`
+says when two states are near, and `RandomState` when a state that chance decides has a
+distribution. `Classical` is the model for smooth fields. The rest is the exchange
 of momentum and solute between cells and grid, and the force of the cells on the flow.
 -/
