@@ -28,6 +28,8 @@ public import MicroSimulator.Document.Between
 public import MicroSimulator.Document.Due
 public import MicroSimulator.Document.History
 public import MicroSimulator.Document.NearStart
+public import MicroSimulator.Document.Advance
+public import MicroSimulator.Document.NearState
 public import MicroSimulator.Document.Refused
 
 /-!
@@ -54,6 +56,9 @@ is and shares signals, `StillMotion` shows that the laws of the two are the same
 concludes that a solution exists for as long as is asked and that there is only one. `Due` proves
 that an event has a first time, and `History` that a valid document has one history for almost all
 draws. `NearStart` proves that near starts have near solutions between events.
+
+`Advance` states a document by three functions of its state: the state after a time, the margin of
+each condition, and what an event leaves. `NearState` proves that the first two are continuous.
 
 `Refused` holds rules that the language can state and no colony can follow.
 -/
