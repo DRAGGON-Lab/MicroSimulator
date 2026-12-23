@@ -35,7 +35,8 @@ growth.
 The size of the colony is one of these quantities. It feeds every signal that a cell releases,
 because twice the cells release twice as much. So a model whose cells release a signal and grow in
 proportion to it, without a limit, is refused: with `B' = c B` and `c' = B` the colony is infinite
-in finite time, although neither rate is more than linear for one cell.
+in finite time, although neither rate is more than linear for one cell. The place of a cell grows
+with the colony too, so growth that rises with the place without a limit is refused.
 
 Division produces a species too, where a daughter may inherit more of it than its parent held. Let a
 cell grow at the rate `q`, and let its daughters hold three times the `q` of their parent. Each
@@ -101,11 +102,11 @@ def level (absent : Option names.Quantity) (v : names.Quantity) :
 
 /-- What is known of a volume or a surface, which is above `least` and linear in the length. -/
 def extent (least : ℚ) : Bound (Fin names.signals) (Fin names.species) :=
-  ⟨some least, none, [0, .of .size], [], [.of .size]⟩
+  ⟨some least, none, [0, .of .length], [], [.of .length]⟩
 
 /-- **What is known of a cell** of the strain, where the level `absent` is zero and the bound of its
 growth is `growth`. The volume and the surface of a rod of radius `r` are more than `6 r³` and
-`12 r²`. -/
+`12 r²`. The length at which a cell divides is known where its draws have bounds. -/
 def known (absent : Option names.Quantity)
     (growth : Option (Bound (Fin names.signals) (Fin names.species))) :
     Known (Fin names.signals) (Fin names.species) (Fin names.properties) where
@@ -114,8 +115,10 @@ def known (absent : Option names.Quantity)
   property p := { Bound.ofSteady with
     least := strain.leastProperty p, greatest := strain.greatestProperty p }
   cell
-    | .x | .y | .z | .divisionLength => some .ofSteady
-    | .length => some (level none .size)
+    | .x | .y | .z => some .reach
+    | .divisionLength => if strain.divisionLength.all fun length =>
+        length.least.isSome && length.greatest.isSome then some .reach else none
+    | .length => some (level none .length)
     | .radius => some
       ⟨some strain.leastRadius, some strain.greatestRadius, [0], [], []⟩
     | .volume => some (extent (6 * strain.leastRadius ^ 3))
@@ -198,14 +201,16 @@ its growth allows, so division produces the species at the rate of growth times 
 def production : model.names.Quantity →
     List (Monomial (Fin model.names.signals) (Fin model.names.species))
   | .signal k => (List.finRange _).flatMap fun strain =>
-    (model.rise strain ((model.strain strain).exchange k)).map (· + .of .size)
+    (model.rise strain ((model.strain strain).exchange k)).map (· + .of .colony)
   | .species s => (List.finRange _).flatMap fun strain =>
     model.rise strain ((model.strain strain).expression s) ++
       if model.multiplies strain s then
         (model.rise strain (model.strain strain).growth).map (· + .of (.species s))
       else []
-  | .size => (List.finRange _).flatMap fun strain =>
-    (model.rise strain (model.strain strain).growth).map (· + .of .size)
+  | .length => (List.finRange _).flatMap fun strain =>
+    (model.rise strain (model.strain strain).growth).map (· + .of .length)
+  | .colony => (List.finRange _).flatMap fun strain =>
+    (model.rise strain (model.strain strain).growth).map (· + .of .colony)
 
 /-- What feeds a quantity directly. -/
 def feeders (v : model.names.Quantity) : Finset model.names.Quantity :=

@@ -146,6 +146,21 @@ sooner still, so that infinitely many divisions fall in a finite time. -/
 
 #guard (cultureOf (heir (1 / 2) 1)).validates
 
+/-- A cell that grows faster the farther out it lies. -/
+def outward (growth : Rule names) : Strain names :=
+  { cell with
+    growth := some growth
+    exchange := fun _ => none
+    divisionLength := some { spread := .constant 3 } }
+
+/- Each division places a daughter a step farther out, where it divides sooner, so that the edge of
+the colony is infinitely far away in a finite time. -/
+#guard !(cultureOf (outward (.unary .exponential (.cell .x)))).isSound
+
+/- Growth that a place changes between limits does not run away. -/
+#guard (cultureOf (outward (.unary .exponential
+  (.unary .negate (.binary .power (.cell .x) (.constant 2)))))).validates
+
 /-- The culture whose cells die on a condition. Equality with a level that varies is not one, and a
 level that is passed is. -/
 def dies (condition : Rule names) : Model := cultureOf { cell with death := some condition }

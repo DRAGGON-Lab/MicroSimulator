@@ -12,10 +12,9 @@ a level that is not negative at every point `p`, and let `f` be a value that dep
 
   `f(p) ≤ C (t₁(q) + ⋯ + tₙ(q))`.
 
-Two things loosen this. A monomial may give a quantity an infinite exponent, as that of `exp a`
-does, and says nothing of how `f` grows with it. Some of what `f` depends on is in no monomial, such
-as the place of a cell, and `still` measures it. The constant may therefore depend on a number `K`
-that bounds both.
+One thing loosens this. A monomial may give a quantity an infinite exponent, as that of `exp a`
+does, and says nothing of how `f` grows with it. The constant may therefore depend on a number `K`
+that bounds such quantities.
 
 This is what a proof that nothing runs away needs. It bounds the quantities one loop after another,
 and when it comes to a loop, whatever feeds the loop from outside is already below some `K`.
@@ -185,100 +184,92 @@ end Monomial
 
 open Monomial
 
-variable {X : Type*} (q : X → Document.Quantity κ ξ → ℝ) (still : X → ℝ)
+variable {X : Type*} (q : X → Document.Quantity κ ξ → ℝ)
 
-/-- **A value grows with monomials**: where what they hide and what is still are at most `K`, a
-multiple of their sum bounds it. -/
+/-- **A value grows with monomials**: where what they hide is at most `K`, a multiple of their sum
+bounds it. -/
 def Grows (list : List (Monomial κ ξ)) (f : X → ℝ) : Prop :=
-  ∀ K : ℝ, ∃ C : ℝ, 0 ≤ C ∧ ∀ p, still p ≤ K → Within list (q p) K → f p ≤ C * total list (q p)
+  ∀ K : ℝ, ∃ C : ℝ, 0 ≤ C ∧ ∀ p, Within list (q p) K → f p ≤ C * total list (q p)
 
-variable {q still} {list list' : List (Monomial κ ξ)} {f g : X → ℝ}
+variable {q} {list list' : List (Monomial κ ξ)} {f g : X → ℝ}
 
 namespace Grows
 
 /-- What is below a value grows no faster. -/
-theorem mono (grows : Grows q still list f) (below : ∀ p, g p ≤ f p) : Grows q still list g :=
+theorem mono (grows : Grows q list f) (below : ∀ p, g p ≤ f p) : Grows q list g :=
   fun K => (grows K).imp fun _ ⟨C_nonneg, bound⟩ =>
-    ⟨C_nonneg, fun p near within => (below p).trans (bound p near within)⟩
+    ⟨C_nonneg, fun p within => (below p).trans (bound p within)⟩
 
 /-- A value that is at most a constant grows with nothing. -/
-theorem of_le (a : ℝ) (below : ∀ p, f p ≤ a) : Grows q still [0] f :=
-  fun _ => ⟨max a 0, le_max_right _ _, fun p _ _ => by
+theorem of_le (a : ℝ) (below : ∀ p, f p ≤ a) : Grows q [0] f :=
+  fun _ => ⟨max a 0, le_max_right _ _, fun p _ => by
     simpa [total] using (below p).trans (le_max_left _ _)⟩
 
 /-- A value that is not positive has no positive part to grow. -/
-theorem of_nonpos (below : ∀ p, f p ≤ 0) : Grows q still [] f :=
-  fun _ => ⟨0, le_rfl, fun p _ _ => by simpa [total] using below p⟩
-
-/-- A value that what is still bounds grows with nothing. -/
-theorem of_still (bound : ∀ K, ∃ C : ℝ, ∀ p, still p ≤ K → f p ≤ C) :
-    Grows q still [0] f := by
-  intro K
-  obtain ⟨C, below⟩ := bound K
-  exact ⟨max C 0, le_max_right _ _, fun p near _ => by
-    simpa [total] using (below p near).trans (le_max_left _ _)⟩
+theorem of_nonpos (below : ∀ p, f p ≤ 0) : Grows q [] f :=
+  fun _ => ⟨0, le_rfl, fun p _ => by simpa [total] using below p⟩
 
 variable (q_nonneg : ∀ p, 0 ≤ q p)
 include q_nonneg
 
 /-- **A list may be exchanged** for another that hides as much and bounds each of its monomials. -/
-theorem exchange (grows : Grows q still list f)
+theorem exchange (grows : Grows q list f)
     (hides : ∀ q K, Within list' q K → Within list q K)
     (each : ∀ K, ∀ t ∈ list, ∃ C : ℝ, 0 ≤ C ∧
       ∀ q, 0 ≤ q → Within list' q K → t.value q ≤ C * total list' q) :
-    Grows q still list' f := by
+    Grows q list' f := by
   intro K
   obtain ⟨C, C_nonneg, bound⟩ := grows K
   obtain ⟨D, D_nonneg, sum⟩ := total_le (each K)
-  refine ⟨C * D, mul_nonneg C_nonneg D_nonneg, fun p near within => ?_⟩
+  refine ⟨C * D, mul_nonneg C_nonneg D_nonneg, fun p within => ?_⟩
   rw [mul_assoc]
-  exact (bound p near (hides _ _ within)).trans
+  exact (bound p (hides _ _ within)).trans
     (mul_le_mul_of_nonneg_left (sum _ (q_nonneg p) within) C_nonneg)
 
 /-- A value that grows with some monomials grows with more. -/
-theorem of_subset (grows : Grows q still list f) (subset : list ⊆ list') :
-    Grows q still list' f :=
+theorem of_subset (grows : Grows q list f) (subset : list ⊆ list') :
+    Grows q list' f :=
   grows.exchange q_nonneg (fun _ _ within t t_mem => within t (subset t_mem)) fun _ _ t_mem =>
     ⟨1, zero_le_one, fun _ nonneg _ =>
       (value_le_total nonneg (subset t_mem)).trans_eq (one_mul _).symm⟩
 
 /-- The positive part of a value grows with the same monomials. -/
-theorem positive (grows : Grows q still list f) : Grows q still list fun p => max (f p) 0 :=
-  fun K => (grows K).imp fun _ ⟨C_nonneg, bound⟩ => ⟨C_nonneg, fun p near within =>
-    max_le (bound p near within) (mul_nonneg C_nonneg (total_nonneg (q_nonneg p)))⟩
+theorem positive (grows : Grows q list f) : Grows q list fun p => max (f p) 0 :=
+  fun K => (grows K).imp fun _ ⟨C_nonneg, bound⟩ => ⟨C_nonneg, fun p within =>
+    max_le (bound p within) (mul_nonneg C_nonneg (total_nonneg (q_nonneg p)))⟩
 
 /-- A sum grows with the monomials of both terms. -/
-theorem add (first : Grows q still list f)
-    (second : Grows q still list' g) : Grows q still (list ∪ list') fun p => f p + g p := by
+theorem add (first : Grows q list f)
+    (second : Grows q list' g) : Grows q (list ∪ list') fun p => f p + g p := by
   intro K
   obtain ⟨C, C_nonneg, bound⟩ :=
     first.of_subset q_nonneg (list' := list ∪ list') (fun _ mem => List.mem_union_left mem _) K
   obtain ⟨D, D_nonneg, bound'⟩ :=
     second.of_subset q_nonneg (list' := list ∪ list') (fun _ => List.mem_union_right _) K
-  refine ⟨C + D, add_nonneg C_nonneg D_nonneg, fun p near within => ?_⟩
+  refine ⟨C + D, add_nonneg C_nonneg D_nonneg, fun p within => ?_⟩
   rw [add_mul]
-  exact add_le_add (bound p near within) (bound' p near within)
+  exact add_le_add (bound p within) (bound' p within)
 
 /-- **A product** of values that are not negative grows with the products of their monomials. -/
-theorem mul (first : Grows q still list f)
-    (second : Grows q still list' g) (f_nonneg : ∀ p, 0 ≤ f p) (g_nonneg : ∀ p, 0 ≤ g p) :
-    Grows q still (Bound.products list list') fun p => f p * g p := by
+theorem mul (first : Grows q list f)
+    (second : Grows q list' g) (f_nonneg : ∀ p, 0 ≤ f p) (g_nonneg : ∀ p, 0 ≤ g p) :
+    Grows q (Bound.products list list') fun p => f p * g p := by
   have product_mem : ∀ s ∈ list, ∀ t ∈ list', s + t ∈ Bound.products list list' :=
     fun s s_mem t t_mem => List.mem_dedup.mpr
       (List.mem_flatMap.mpr ⟨s, s_mem, List.mem_map_of_mem t_mem⟩)
   rcases list.eq_nil_or_concat with rfl | ⟨_, s₀, rfl⟩
   · intro K
     obtain ⟨C, _, bound⟩ := first K
-    refine ⟨0, le_rfl, fun p near _ => ?_⟩
+    refine ⟨0, le_rfl, fun p _ => ?_⟩
     have zero : f p = 0 := le_antisymm
-      ((bound p near (by simp [Within])).trans_eq (by simp [total])) (f_nonneg p)
+      ((bound p (by simp [Within])).trans_eq (by simp [total])) (f_nonneg p)
     simp [zero]
   rcases list'.eq_nil_or_concat with rfl | ⟨_, t₀, rfl⟩
   · intro K
     obtain ⟨C, _, bound⟩ := second K
-    refine ⟨0, le_rfl, fun p near _ => ?_⟩
+    refine ⟨0, le_rfl, fun p _ => ?_⟩
     have zero : g p = 0 := le_antisymm
-      ((bound p near (by simp [Within])).trans_eq (by simp [total])) (g_nonneg p)
+      ((bound p (by simp [Within])).trans_eq (by simp [total])) (g_nonneg p)
     simp [zero]
   intro K
   set a := List.concat _ s₀ with a_eq
@@ -316,13 +307,13 @@ theorem mul (first : Grows q still list f)
   obtain ⟨C, C_nonneg, bound⟩ := first K
   obtain ⟨D, D_nonneg, bound'⟩ := second K
   obtain ⟨E, E_nonneg, sums⟩ := table a fun _ => id
-  refine ⟨C * D * E, by positivity, fun p near within => ?_⟩
+  refine ⟨C * D * E, by positivity, fun p within => ?_⟩
   have hides : Within a (q p) K := fun s s_mem v hidden =>
     within _ (product_mem s s_mem t₀ t₀_mem) v (by rw [Pi.add_apply, hidden, WithTop.top_add])
   have hides' : Within b (q p) K := fun t t_mem v hidden =>
     within _ (product_mem s₀ s₀_mem t t_mem) v (by rw [Pi.add_apply, hidden, WithTop.add_top])
   calc f p * g p ≤ (C * total a (q p)) * (D * total b (q p)) :=
-        mul_le_mul (bound p near hides) (bound' p near hides') (g_nonneg p)
+        mul_le_mul (bound p hides) (bound' p hides') (g_nonneg p)
           (mul_nonneg C_nonneg (total_nonneg (q_nonneg p)))
     _ = C * D * (total a (q p) * total b (q p)) := by ring
     _ ≤ C * D * (E * total (Bound.products a b) (q p)) :=
@@ -330,17 +321,17 @@ theorem mul (first : Grows q still list f)
     _ = C * D * E * total (Bound.products a b) (q p) := by ring
 
 /-- **A power** of a value that is not negative grows with the powers of its monomials. -/
-theorem rpow (grows : Grows q still list f)
+theorem rpow (grows : Grows q list f)
     (f_nonneg : ∀ p, 0 ≤ f p) {p : ℚ≥0} (p_ne_zero : p ≠ 0) :
-    Grows q still ((list.map (·.pow p)).dedup) fun x => f x ^ (p : ℝ) := by
+    Grows q ((list.map (·.pow p)).dedup) fun x => f x ^ (p : ℝ) := by
   intro K
   obtain ⟨C, C_nonneg, bound⟩ := grows K
   obtain ⟨D, D_nonneg, power⟩ := total_rpow_le p_ne_zero list
-  refine ⟨C ^ (p : ℝ) * D, by positivity, fun x near within => ?_⟩
+  refine ⟨C ^ (p : ℝ) * D, by positivity, fun x within => ?_⟩
   have hides : Within list (q x) K := fun t t_mem v hidden =>
     within _ (List.mem_dedup.mpr (List.mem_map_of_mem t_mem)) v (pow_eq_top p_ne_zero hidden)
   calc f x ^ (p : ℝ) ≤ (C * total list (q x)) ^ (p : ℝ) :=
-        Real.rpow_le_rpow (f_nonneg x) (bound x near hides) (NNRat.cast_nonneg _)
+        Real.rpow_le_rpow (f_nonneg x) (bound x hides) (NNRat.cast_nonneg _)
     _ = C ^ (p : ℝ) * total list (q x) ^ (p : ℝ) :=
         Real.mul_rpow C_nonneg (total_nonneg (q_nonneg x))
     _ ≤ C ^ (p : ℝ) * (D * total _ (q x)) :=

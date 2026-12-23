@@ -28,12 +28,17 @@ A rate that can be arbitrarily large is harmful or not by what makes it large. A
 each quantity an exponent. A bound lists monomials for the positive part of a value and for the
 negative part, and means that a multiple of the sum of the monomials bounds that part. So `k a b`
 has the monomial `a b`, and the Hill function `a² / (K + a²)` has the monomial `1`. A part with no
-monomials is zero. What only events change, such as a property or the place of a cell, is in no
-monomial, since it cannot drive a rate to infinity.
+monomials is zero. What only events change, such as a property, is in no monomial, since it cannot
+drive a rate to infinity.
 
-To see the last, the analysis has to know that the divisor grows as fast as what is divided. A bound
-of a value that is not negative therefore also lists monomials of its *floor*, each of which has a
-multiple that stays below the value.
+The place of a cell is not so harmless. A cell that nothing pushes stays where it is, but its
+daughters lie farther out than it did. Let growth rise with the place as `exp x`. The cells at the
+edge then divide ever faster, each time a step farther out, and the edge is infinitely far away in
+finite time. So a place grows with the colony.
+
+To see that a Hill function is bounded, the analysis has to know that the divisor grows as fast as
+what is divided. A bound of a value that is not negative therefore also lists monomials of its
+*floor*, each of which has a multiple that stays below the value.
 
 ## Giving up
 
@@ -53,8 +58,10 @@ inductive Document.Quantity (κ ξ : Type*) where
   | signal (k : κ)
   /-- the level of a species -/
   | species (s : ξ)
-  /-- the size of a cell, and of the colony -/
-  | size
+  /-- the length of a cell -/
+  | length
+  /-- how much the colony has grown, and with it how far it reaches -/
+  | colony
   deriving DecidableEq, Fintype
 
 /-- **Monomials**: an exponent for each quantity, which may be infinite. -/
@@ -152,6 +159,10 @@ def neg (x : Bound κ ξ) : Bound κ ξ :=
   ⟨x.greatest.map (-·), x.least.map (-·), x.fall, x.rise, []⟩
 
 variable [DecidableEq κ] [DecidableEq ξ] [Fintype κ] [Fintype ξ]
+
+/-- A place, or a length at which a cell divides, which is as large as the colony at most. -/
+def reach : Bound κ ξ :=
+  ⟨none, none, [.of .colony], [.of .colony], []⟩
 
 /-- Each product of a monomial of one list with one of another. -/
 def products (a b : List (Monomial κ ξ)) : List (Monomial κ ξ) :=

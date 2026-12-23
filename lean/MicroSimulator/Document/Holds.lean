@@ -88,8 +88,8 @@ theorem Under.finite {r : ℝ} {w : WithTop ℚ≥0} (under : Under r w) {a : �
 variable {κ ξ : Type*} [Fintype κ] [Fintype ξ] {X : Type*} [PseudoEMetricSpace X]
 
 /-- **A bound holds of a value** `f` that depends on a point of `X`, where `q` gives the level of
-each quantity at the point, and `still` measures what is in no monomial. -/
-structure Holds (q : X → Document.Quantity κ ξ → ℝ) (still : X → ℝ) (x : Bound κ ξ) (f : X → ℝ) :
+each quantity at the point. -/
+structure Holds (q : X → Document.Quantity κ ξ → ℝ) (x : Bound κ ξ) (f : X → ℝ) :
     Prop where
   /-- the value is locally Lipschitz -/
   lipschitz : LocallyLipschitz f
@@ -98,31 +98,31 @@ structure Holds (q : X → Document.Quantity κ ξ → ℝ) (still : X → ℝ) 
   /-- the value is never above the greatest -/
   greatest : ∀ a ∈ x.greatest, ∀ p, f p ≤ a
   /-- the positive part grows with its monomials -/
-  rise : Grows q still x.rise f
+  rise : Grows q x.rise f
   /-- the negative part grows with its monomials -/
-  fall : Grows q still x.fall fun p => -f p
+  fall : Grows q x.fall fun p => -f p
   /-- the monomials of the floor are finite -/
   finite : ∀ t ∈ x.floor, ∀ v, t v ≠ ⊤
   /-- the value is above a multiple of each monomial of the floor -/
   floor : ∀ t ∈ x.floor, ∃ c : ℝ, 0 < c ∧ ∀ p, c * t.value (q p) ≤ f p
 
-variable {q : X → Document.Quantity κ ξ → ℝ} {still : X → ℝ} {x y : Bound κ ξ} {f g h : X → ℝ}
+variable {q : X → Document.Quantity κ ξ → ℝ} {x y : Bound κ ξ} {f g h : X → ℝ}
 
 namespace Holds
 
 /-- A value whose bound says so is not negative. -/
-theorem nonneg (holds : Holds q still x f) (sign : x.isNonneg) (p : X) : 0 ≤ f p := by
+theorem nonneg (holds : Holds q x f) (sign : x.isNonneg) (p : X) : 0 ≤ f p := by
   obtain ⟨a, a_mem, a_nonneg⟩ := (Option.any_eq_true _ _).mp sign
   exact (Rat.cast_nonneg.mpr (of_decide_eq_true a_nonneg)).trans (holds.least a a_mem p)
 
 /-- A value whose bound says so is above a positive number. -/
-theorem exists_pos_le (holds : Holds q still x f) (sign : x.isPositive) :
+theorem exists_pos_le (holds : Holds q x f) (sign : x.isPositive) :
     ∃ a : ℝ, 0 < a ∧ ∀ p, a ≤ f p := by
   obtain ⟨a, a_mem, a_pos⟩ := (Option.any_eq_true _ _).mp sign
   exact ⟨a, Rat.cast_pos.mpr (of_decide_eq_true a_pos), holds.least a a_mem⟩
 
 /-- The positive part is at most what the bound says of it. -/
-theorem positivePart (holds : Holds q still x f) (p : X) : Under (max (f p) 0) x.positivePart := by
+theorem positivePart (holds : Holds q x f) (p : X) : Under (max (f p) 0) x.positivePart := by
   intro b eq
   unfold Bound.positivePart at eq
   rcases greatest : x.greatest with _ | a
@@ -136,7 +136,7 @@ theorem positivePart (holds : Holds q still x f) (p : X) : Under (max (f p) 0) x
     exact max_le_max_right 0 (holds.greatest a greatest p)
 
 /-- The negative part is at most what the bound says of it. -/
-theorem negativePart (holds : Holds q still x f) (p : X) :
+theorem negativePart (holds : Holds q x f) (p : X) :
     Under (max (-f p) 0) x.negativePart := by
   intro b eq
   unfold Bound.negativePart at eq
@@ -151,7 +151,7 @@ theorem negativePart (holds : Holds q still x f) (p : X) :
     exact max_le_max_right 0 (neg_le_neg (holds.least a least p))
 
 /-- **A value that does not change** has the bound of what only events change. -/
-theorem ofSteady (still_f : ∀ p p', f p = f p') : Holds q still .ofSteady f := by
+theorem ofSteady (still_f : ∀ p p', f p = f p') : Holds q .ofSteady f := by
   have below : ∃ a, ∀ p, f p = a := by
     rcases isEmpty_or_nonempty X with empty | ⟨⟨p⟩⟩
     · exact ⟨0, fun p => (empty.false p).elim⟩
@@ -162,20 +162,20 @@ theorem ofSteady (still_f : ∀ p p', f p = f p') : Holds q still .ofSteady f :=
     .of_le (-a) fun _ => le_rfl, by simp [Bound.ofSteady], by simp [Bound.ofSteady]⟩
 
 /-- The bound of a number. -/
-protected theorem constant (a : ℚ) : Holds q still (.constant a) fun _ => (a : ℝ) :=
+protected theorem constant (a : ℚ) : Holds q (.constant a) fun _ => (a : ℝ) :=
   ⟨.const _, by simp [Bound.constant], by simp [Bound.constant], .of_le a fun _ => le_rfl,
     .of_le (-a) fun _ => le_rfl, by simp [Bound.constant], by simp [Bound.constant]⟩
 
 /-- The bound of a value between zero and one that does not change. -/
 protected theorem share (still_f : ∀ p p', f p = f p') (range : ∀ p, 0 ≤ f p ∧ f p ≤ 1) :
-    Holds q still .share f :=
-  ⟨(ofSteady (q := q) (still := still) still_f).lipschitz,
+    Holds q .share f :=
+  ⟨(ofSteady (q := q) still_f).lipschitz,
     by simpa [Bound.share] using fun p => (range p).1,
     by simpa [Bound.share] using fun p => (range p).2, .of_le 1 fun p => (range p).2,
     .of_nonpos fun p => neg_nonpos.mpr (range p).1, by simp [Bound.share], by simp [Bound.share]⟩
 
 /-- **Tidying a bound** keeps it true. -/
-protected theorem tidy (holds : Holds q still x f) : Holds q still x.tidy f where
+protected theorem tidy (holds : Holds q x f) : Holds q x.tidy f where
   lipschitz := holds.lipschitz
   least := holds.least
   greatest := holds.greatest
@@ -215,7 +215,7 @@ protected theorem tidy (holds : Holds q still x f) : Holds q still x.tidy f wher
     · simp
 
 /-- The bound of an opposite. -/
-protected theorem neg (holds : Holds q still x f) : Holds q still x.neg fun p => -f p where
+protected theorem neg (holds : Holds q x f) : Holds q x.neg fun p => -f p where
   lipschitz := LocallyLipschitz.contDiffAt_comp (φ := fun a => -a) holds.lipschitz
     fun _ => contDiff_neg.contDiffAt
   least a a_mem p := by
@@ -233,13 +233,13 @@ variable (q_nonneg : ∀ p, 0 ≤ q p)
 include q_nonneg
 
 /-- What stays above a multiple of a monomial is not negative. -/
-theorem nonneg_of_floor (holds : Holds q still x f) {t : Monomial κ ξ} (t_mem : t ∈ x.floor)
+theorem nonneg_of_floor (holds : Holds q x f) {t : Monomial κ ξ} (t_mem : t ∈ x.floor)
     (p : X) : 0 ≤ f p := by
   obtain ⟨c, c_pos, below⟩ := holds.floor t t_mem
   exact (mul_nonneg c_pos.le (value_nonneg (q_nonneg p))).trans (below p)
 
 /-- A floor of one term is a floor of a sum that stays not negative or above a positive number. -/
-private theorem floor_add (first : Holds q still x f) (second : Holds q still y g)
+private theorem floor_add (first : Holds q x f) (second : Holds q y g)
     (sign : (x.isNonneg && y.isNonneg) = true ∨
       (x.least.bind fun a => y.least.map (a + ·)).any (0 < ·) = true)
     {t : Monomial κ ξ} (t_mem : t ∈ x.floor) :
@@ -268,8 +268,8 @@ private theorem floor_add (first : Holds q still x f) (second : Holds q still y 
     _ ≤ f p + g p := by linarith [second.least b b_mem p]
 
 /-- **The bound of a sum.** -/
-protected theorem add (first : Holds q still x f) (second : Holds q still y g) :
-    Holds q still (x.add y) fun p => f p + g p where
+protected theorem add (first : Holds q x f) (second : Holds q y g) :
+    Holds q (x.add y) fun p => f p + g p where
   lipschitz := LocallyLipschitz.contDiffAt_comp (φ := fun a : ℝ × ℝ => a.1 + a.2)
     (first.lipschitz.prodMk second.lipschitz) fun _ => (contDiff_fst.add contDiff_snd).contDiffAt
   least s s_mem p := by
@@ -311,8 +311,8 @@ private theorem mul_parts (a b : ℝ) :
   rcases le_total 0 a with ha | ha <;> rcases le_total 0 b with hb | hb <;> simp [ha, hb]
 
 /-- **The bound of a product.** -/
-protected theorem mul (first : Holds q still x f) (second : Holds q still y g) :
-    Holds q still (x.mul y) fun p => f p * g p where
+protected theorem mul (first : Holds q x f) (second : Holds q y g) :
+    Holds q (x.mul y) fun p => f p * g p where
   lipschitz := LocallyLipschitz.contDiffAt_comp (φ := fun a : ℝ × ℝ => a.1 * a.2)
     (first.lipschitz.prodMk second.lipschitz) fun _ => (contDiff_fst.mul contDiff_snd).contDiffAt
   least s s_mem p := by
@@ -398,9 +398,9 @@ protected theorem mul (first : Holds q still x f) (second : Holds q still y g) :
           (first.nonneg_of_floor q_nonneg s_mem p)
 
 /-- **The bound of one of two values.** Which of them it is does not change. -/
-protected theorem either (first : Holds q still x f)
-    (second : Holds q still y g) (one : (∀ p, h p = f p) ∨ ∀ p, h p = g p) :
-    Holds q still (x.either y) h where
+protected theorem either (first : Holds q x f)
+    (second : Holds q y g) (one : (∀ p, h p = f p) ∨ ∀ p, h p = g p) :
+    Holds q (x.either y) h where
   lipschitz := by
     rcases one with eq | eq
     · exact funext eq ▸ first.lipschitz
@@ -440,8 +440,8 @@ protected theorem either (first : Holds q still x f)
         ⟨pos, fun p => (below p).trans_eq (eq p).symm⟩
 
 /-- **The bound of the lesser of two values.** -/
-protected theorem min (first : Holds q still x f)
-    (second : Holds q still y g) : Holds q still (x.min y) fun p => min (f p) (g p) where
+protected theorem min (first : Holds q x f)
+    (second : Holds q y g) : Holds q (x.min y) fun p => min (f p) (g p) where
   lipschitz := first.lipschitz.min second.lipschitz
   least s s_mem p := by
     obtain ⟨a, a_mem, s_mem⟩ := Option.bind_eq_some_iff.mp s_mem
@@ -477,8 +477,8 @@ protected theorem min (first : Holds q still x f)
       ((mul_le_mul_of_nonneg_right (min_le_right _ _) (t_nonneg p)).trans (below' p))⟩
 
 /-- **The bound of the greater of two values.** -/
-protected theorem max (first : Holds q still x f)
-    (second : Holds q still y g) : Holds q still (x.max y) fun p => max (f p) (g p) := by
+protected theorem max (first : Holds q x f)
+    (second : Holds q y g) : Holds q (x.max y) fun p => max (f p) (g p) := by
   have opposite := (first.neg.min q_nonneg second.neg).neg
   have eq : (fun p => -min (-f p) (-g p)) = fun p => max (f p) (g p) :=
     funext fun p => by rw [min_neg_neg, neg_neg]

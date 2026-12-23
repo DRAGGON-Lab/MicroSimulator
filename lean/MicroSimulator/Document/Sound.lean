@@ -19,21 +19,21 @@ events, so between events a rule is a function of the rest.
 namespace MicroSimulator
 
 variable {κ ξ π : Type*} [Fintype κ] [Fintype ξ] {X : Type*} [PseudoEMetricSpace X]
-  {q : X → Document.Quantity κ ξ → ℝ} {still : X → ℝ}
+  {q : X → Document.Quantity κ ξ → ℝ}
 
 /-- **What is known holds** of what the rules read at each point, and the points have one strain and
 one value of each property. -/
-structure Known.Holds (known : Known κ ξ π) (q : X → Document.Quantity κ ξ → ℝ) (still : X → ℝ)
+structure Known.Holds (known : Known κ ξ π) (q : X → Document.Quantity κ ξ → ℝ)
     (scope : X → Scope κ ξ π) : Prop where
   /-- each signal -/
-  signal : ∀ k, MicroSimulator.Holds q still (known.signal k) fun p => (scope p).signal k
+  signal : ∀ k, MicroSimulator.Holds q (known.signal k) fun p => (scope p).signal k
   /-- each species -/
-  species : ∀ s, MicroSimulator.Holds q still (known.species s) fun p => (scope p).species s
+  species : ∀ s, MicroSimulator.Holds q (known.species s) fun p => (scope p).species s
   /-- each property -/
-  property : ∀ i, MicroSimulator.Holds q still (known.property i) fun p => (scope p).property i
+  property : ∀ i, MicroSimulator.Holds q (known.property i) fun p => (scope p).property i
   /-- what the cell knows about itself -/
   cell : ∀ terminal, ∀ x ∈ known.cell terminal,
-    MicroSimulator.Holds q still x fun p => (scope p).cell terminal
+    MicroSimulator.Holds q x fun p => (scope p).cell terminal
   /-- the properties are the same at all points -/
   property_eq : ∀ i p p', (scope p).property i = (scope p').property i
   /-- the strain is the same at all points -/
@@ -41,8 +41,8 @@ structure Known.Holds (known : Known κ ξ π) (q : X → Document.Quantity κ �
 
 /-- What a steady value falls back on holds. -/
 private theorem Holds.orSteady {steady : Bool} {f : X → ℝ} {x : Option (Bound κ ξ)} {z : Bound κ ξ}
-    (still_f : steady → ∀ p p', f p = f p') (holds : x = some z → Holds q still z f)
-    (eq : Bound.orSteady steady x = some z) : Holds q still z f := by
+    (still_f : steady → ∀ p p', f p = f p') (holds : x = some z → Holds q z f)
+    (eq : Bound.orSteady steady x = some z) : Holds q z f := by
   unfold Bound.orSteady at eq
   rcases x with _ | y
   · split_ifs at eq with sure
@@ -91,8 +91,8 @@ private theorem comparison_mem (c : Prop) [Decidable c] :
 
 /-- **The bound of a rule holds of its value.** -/
 theorem holds_of_bound {known : Known κ ξ π} {scope : X → Scope κ ξ π} (q_nonneg : ∀ p, 0 ≤ q p)
-    (reads : known.Holds q still scope) {e : Expression κ ξ π} {x : Bound κ ξ}
-    (bounded : e.bound known = some x) : Holds q still x fun p => e.value (scope p) := by
+    (reads : known.Holds q scope) {e : Expression κ ξ π} {x : Bound κ ξ}
+    (bounded : e.bound known = some x) : Holds q x fun p => e.value (scope p) := by
   have steadies {e : Expression κ ξ π} (steady : e.isSteady) (p p' : X) :
       e.value (scope p) = e.value (scope p') :=
     value_eq_of_isSteady steady (fun i => reads.property_eq i p p') (reads.strain_eq p p')
@@ -155,7 +155,7 @@ theorem holds_of_bound {known : Known κ ξ π} {scope : X → Scope κ ξ π} (
 
 /-- **A rule with a bound is locally Lipschitz** in all that varies between events. -/
 theorem locallyLipschitz_of_bound {known : Known κ ξ π} {scope : X → Scope κ ξ π}
-    (q_nonneg : ∀ p, 0 ≤ q p) (reads : known.Holds q still scope) {e : Expression κ ξ π}
+    (q_nonneg : ∀ p, 0 ≤ q p) (reads : known.Holds q scope) {e : Expression κ ξ π}
     (bounded : (e.bound known).isSome) : LocallyLipschitz fun p => e.value (scope p) :=
   have ⟨_, eq⟩ := Option.isSome_iff_exists.mp bounded
   (holds_of_bound q_nonneg reads eq).lipschitz

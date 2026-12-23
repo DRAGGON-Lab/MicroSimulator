@@ -18,7 +18,7 @@ namespace MicroSimulator
 open Monomial
 
 variable {κ ξ : Type*} [Fintype κ] [Fintype ξ] {X : Type*} [PseudoEMetricSpace X]
-  {q : X → Document.Quantity κ ξ → ℝ} {still : X → ℝ} {x y z : Bound κ ξ} {f g : X → ℝ}
+  {q : X → Document.Quantity κ ξ → ℝ} {x y z : Bound κ ξ} {f g : X → ℝ}
 
 /-! ### Quotients -/
 
@@ -43,7 +43,7 @@ theorem Monomial.over_eq_top [DecidableEq κ] [DecidableEq ξ] {t : Monomial κ 
       exact WithTop.top_sub_coe
 
 /-- **What is left of a monomial over a floor** bounds the quotient. -/
-theorem Holds.exists_value_div_le [DecidableEq κ] [DecidableEq ξ] (holds : Holds q still y g)
+theorem Holds.exists_value_div_le [DecidableEq κ] [DecidableEq ξ] (holds : Holds q y g)
     (positive : y.isPositive)
     (q_nonneg : ∀ p, 0 ≤ q p) (t : Monomial κ ξ) :
     ∃ C : ℝ, 0 ≤ C ∧ ∀ p, t.value (q p) / g p ≤ C * (t.over y.floor).value (q p) := by
@@ -119,9 +119,9 @@ theorem Holds.exists_value_div_le [DecidableEq κ] [DecidableEq ξ] (holds : Hol
 
 /-- **A quotient** grows with what is left of the monomials. -/
 theorem Grows.div [DecidableEq κ] [DecidableEq ξ] {list : List (Monomial κ ξ)}
-    (grows : Grows q still list f)
-    (holds : Holds q still y g) (positive : y.isPositive) (q_nonneg : ∀ p, 0 ≤ q p) :
-    Grows q still (list.map (·.over y.floor)).dedup fun p => f p / g p := by
+    (grows : Grows q list f)
+    (holds : Holds q y g) (positive : y.isPositive) (q_nonneg : ∀ p, 0 ≤ q p) :
+    Grows q (list.map (·.over y.floor)).dedup fun p => f p / g p := by
   obtain ⟨b, b_pos, above⟩ := holds.exists_pos_le positive
   have sums : ∀ rest ⊆ list, ∃ D : ℝ, 0 ≤ D ∧ ∀ p,
       total rest (q p) / g p ≤ D * total (list.map (·.over y.floor)).dedup (q p) := by
@@ -141,20 +141,20 @@ theorem Grows.div [DecidableEq κ] [DecidableEq ξ] {list : List (Monomial κ ξ
   intro K
   obtain ⟨C, C_nonneg, bound⟩ := grows K
   obtain ⟨D, D_nonneg, quotient⟩ := sums list fun _ => id
-  refine ⟨C * D, mul_nonneg C_nonneg D_nonneg, fun p near within => ?_⟩
+  refine ⟨C * D, mul_nonneg C_nonneg D_nonneg, fun p within => ?_⟩
   have hides : Within list (q p) K := fun t t_mem v hidden =>
     within _ (List.mem_dedup.mpr (List.mem_map_of_mem (f := (·.over y.floor)) t_mem)) v
       (over_eq_top holds.finite hidden)
   calc f p / g p ≤ C * total list (q p) / g p :=
-        div_le_div_of_nonneg_right (bound p near hides) (b_pos.le.trans (above p))
+        div_le_div_of_nonneg_right (bound p hides) (b_pos.le.trans (above p))
     _ = C * (total list (q p) / g p) := mul_div_assoc _ _ _
     _ ≤ C * (D * _) := mul_le_mul_of_nonneg_left (quotient p) C_nonneg
     _ = _ := (mul_assoc _ _ _).symm
 
 /-- **The bound of a quotient.** -/
-protected theorem Holds.div [DecidableEq κ] [DecidableEq ξ] (first : Holds q still x f)
-    (second : Holds q still y g)
-    (q_nonneg : ∀ p, 0 ≤ q p) (eq : x.div y = some z) : Holds q still z fun p => f p / g p := by
+protected theorem Holds.div [DecidableEq κ] [DecidableEq ξ] (first : Holds q x f)
+    (second : Holds q y g)
+    (q_nonneg : ∀ p, 0 ≤ q p) (eq : x.div y = some z) : Holds q z fun p => f p / g p := by
   unfold Bound.div at eq
   split at eq
   · simp at eq
@@ -164,7 +164,7 @@ protected theorem Holds.div [DecidableEq κ] [DecidableEq ξ] (first : Holds q s
   have above := second.least b b_mem
   have g_pos p : 0 < g p := b_pos.trans_le (above p)
   have positive : y.isPositive := by simp [Bound.isPositive, b_mem, not_le.mp sign]
-  have inverse : Holds q still ⟨some (y.greatest.elim 0 (·⁻¹)), some b⁻¹, [0], [], []⟩
+  have inverse : Holds q ⟨some (y.greatest.elim 0 (·⁻¹)), some b⁻¹, [0], [], []⟩
       fun p => (g p)⁻¹ := by
     refine ⟨LocallyLipschitz.contDiffAt_comp (φ := fun a => a⁻¹) second.lipschitz
       fun p => contDiffAt_inv ℝ (g_pos p).ne', ?_, ?_, ?_, ?_, by simp, by simp⟩
@@ -188,8 +188,8 @@ protected theorem Holds.div [DecidableEq κ] [DecidableEq ξ] (first : Holds q s
 /-! ### Exponentials and logarithms -/
 
 /-- **The bound of an exponential.** -/
-protected theorem Holds.exp (holds : Holds q still x f) (q_nonneg : ∀ p, 0 ≤ q p) :
-    Holds q still x.exp fun p => Real.exp (f p) where
+protected theorem Holds.exp (holds : Holds q x f) (q_nonneg : ∀ p, 0 ≤ q p) :
+    Holds q x.exp fun p => Real.exp (f p) where
   lipschitz := LocallyLipschitz.contDiffAt_comp holds.lipschitz
     fun _ => Real.contDiff_exp.contDiffAt
   least a a_mem p := by
@@ -219,7 +219,7 @@ protected theorem Holds.exp (holds : Holds q still x f) (q_nonneg : ∀ p, 0 ≤
     intro K
     obtain ⟨C, C_nonneg, bound⟩ := holds.rise K
     let M : ℝ := (x.rise.map fun t => ∏ v, max 1 K ^ (((t v).untopD 0 : ℚ≥0) : ℝ)).sum
-    refine ⟨Real.exp (C * M), (Real.exp_pos _).le, fun p near within => ?_⟩
+    refine ⟨Real.exp (C * M), (Real.exp_pos _).le, fun p within => ?_⟩
     have limited : ∀ t ∈ x.rise, ∀ v, t v ≠ 0 → q p v ≤ K := fun t t_mem v v_mem =>
       within t.unbounded (List.mem_dedup.mpr (List.mem_cons_of_mem _ (List.mem_map_of_mem t_mem))) v
         (ite_eq_right v_mem)
@@ -236,15 +236,15 @@ protected theorem Holds.exp (holds : Holds q still x f) (q_nonneg : ∀ p, 0 ≤
         (List.mem_dedup.mpr (List.mem_cons_self (l := x.rise.map (·.unbounded))))
       rwa [value_zero] at this
     calc Real.exp (f p) ≤ Real.exp (C * M) := Real.exp_le_exp.mpr
-          ((bound p near hides).trans (mul_le_mul_of_nonneg_left sum C_nonneg))
+          ((bound p hides).trans (mul_le_mul_of_nonneg_left sum C_nonneg))
       _ ≤ _ := le_mul_of_one_le_right (Real.exp_pos _).le one_le
   fall := .of_nonpos fun _ => neg_nonpos.mpr (Real.exp_pos _).le
   finite := by simp [Bound.exp]
   floor := by simp [Bound.exp]
 
 /-- **The bound of a logarithm.** -/
-protected theorem Holds.log (holds : Holds q still x f) (eq : x.log = some z) :
-    Holds q still z fun p => Real.log (f p) := by
+protected theorem Holds.log (holds : Holds q x f) (eq : x.log = some z) :
+    Holds q z fun p => Real.log (f p) := by
   unfold Bound.log at eq
   split at eq
   · simp at eq
@@ -306,14 +306,14 @@ private theorem rpow_eq_inv {a : ℝ} (a_pos : 0 < a) (p : ℚ) :
   rw [Rat.cast_neg, Real.inv_rpow a_pos.le, Real.rpow_neg a_pos.le, inv_inv]
 
 /-- **The bound of a power.** -/
-protected theorem Holds.pow (holds : Holds q still x f) (q_nonneg : ∀ p, 0 ≤ q p) {p : ℚ}
-    (eq : x.pow p = some z) : Holds q still z fun point => f point ^ (p : ℝ) := by
+protected theorem Holds.pow (holds : Holds q x f) (q_nonneg : ∀ p, 0 ≤ q p) {p : ℚ}
+    (eq : x.pow p = some z) : Holds q z fun point => f point ^ (p : ℝ) := by
   unfold Bound.pow at eq
   dsimp only at eq
   split_ifs at eq with zero negative positive nonneg low whole even
   · obtain rfl := Option.some.inj eq
     subst zero
-    simpa using Holds.constant (q := q) (still := still) 1
+    simpa using Holds.constant (q := q) 1
   · -- a negative power
     obtain rfl := Option.some.inj eq
     obtain ⟨a, a_mem, a_sign⟩ := (Option.any_eq_true _ _).mp positive
