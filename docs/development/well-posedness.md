@@ -14,9 +14,9 @@ It also meets the third, that the outcome depends continuously on the start ([`D
 
 - strains with `radius`, `growth`, `expression`, `exchange`, `degradation`, `divisionLength`, `addsLength`, `divisionCondition`, `divisionFraction`, `jitter`, `inheritance`, `death`, `initialSpecies`, `initialProperties`, and founders, and the environment's `removal`;
 - a `Substrate`, or a `Chamber` without ports whose walls do not hold signals, and any number of media;
-- `mechanics.enabled` false.
+- `mechanics.enabled` false, and no `adhesion`.
 
-Three of the repository's 51 model documents use nothing else. Most of the others need cells that push, which is the first feature to add. The [roadmap](../../lean/ROADMAP.md#well-posedness) divides the work into packages.
+The aim is met when that list is the whole format: every document that can be written is then either covered by the theorem or refused for a reason in its mathematics, such as a species that runs away. The tables below go through the format member by member, since what is left is counted in members and not in the models that happen to exist. Cells that push are the first feature to add, because most of the other members act through contact. The [roadmap](../../lean/ROADMAP.md#well-posedness) divides the work into packages.
 
 ## Strains
 

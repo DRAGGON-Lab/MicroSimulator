@@ -254,11 +254,11 @@ def coversDevice : Bool :=
   | .layout .. | .dish .. => false
 
 /-- **Covered models**: those whose every feature has a meaning in the library. Their cells grow,
-exchange signals, divide, and die, and do not push on each other. -/
+exchange signals, divide, and die, and do not push on each other or stick to surfaces. -/
 def isCovered : Bool :=
   decide (∀ s, model.coversStrain (model.strain s)) && model.coversDevice &&
   !model.mechanics.enabled && !model.flowFeedback.enabled &&
-  model.environment.reservoirs.isEmpty
+  model.environment.reservoirs.isEmpty && model.environment.adhesion.strength = 0
 
 /-- **The check of a document.** -/
 def validates : Bool :=
