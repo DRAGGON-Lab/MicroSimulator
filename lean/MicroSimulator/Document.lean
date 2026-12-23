@@ -34,6 +34,8 @@ public import MicroSimulator.Document.NearLeave
 public import MicroSimulator.Document.Commute
 public import MicroSimulator.Document.Path
 public import MicroSimulator.Document.NearPath
+public import MicroSimulator.Document.HistoryPath
+public import MicroSimulator.Document.Dependence
 public import MicroSimulator.Document.Refused
 
 /-!
@@ -65,7 +67,8 @@ draws. `NearStart` proves that near starts have near solutions between events.
 each condition, and what an event leaves. `NearState` proves that the first two are continuous, and
 `NearLeave` that the third is where an event has one cause. Events that fall at one instant commute,
 by `Commute`, so `Path` can take them in any order, and `NearPath` proves by induction on the events
-that near starts have near paths.
+that near starts have near paths. `HistoryPath` shows that a history is a path, and `Dependence`
+concludes that a valid document depends continuously on its start.
 
 `Refused` holds rules that the language can state and no colony can follow.
 -/
