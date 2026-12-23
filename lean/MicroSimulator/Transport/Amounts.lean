@@ -24,31 +24,33 @@ open scoped RealInnerProductSpace ENNReal
 
 namespace MicroSimulator
 
-variable {a b : Fin 3 → ℝ}
+variable {μ : Measure ℝ³}
 
-/-- **The fields with a finite amount** in a box. -/
-noncomputable abbrev AmountField (a b : Fin 3 → ℝ) :=
-  Lp ℝ 1 ((volume : Measure ℝ³).restrict (boxRegion a b))
+/-- **The fields with a finite amount**, by the volume `μ` of a device. -/
+noncomputable abbrev AmountField (μ : Measure ℝ³) :=
+  Lp ℝ 1 μ
 
 /-- The amount of a field. -/
-theorem norm_amountField (f : AmountField a b) : ‖f‖ = ∫ x in boxRegion a b, |f x| :=
+theorem norm_amountField (f : AmountField μ) : ‖f‖ = ∫ x, |f x| ∂μ :=
   L1.norm_eq_integral_norm f
 
+variable [IsFiniteMeasure μ]
+
 /-- A square-integrable field has a finite amount. -/
-theorem memLp_one (f : BoxField a b) :
-    MemLp f 1 ((volume : Measure ℝ³).restrict (boxRegion a b)) :=
+theorem memLp_one (f : Lp ℝ 2 μ) :
+    MemLp f 1 μ :=
   (Lp.memLp f).mono_exponent one_le_two
 
 /-- The amount of a square-integrable field. -/
-theorem norm_toLp_one (f : BoxField a b) :
-    ‖(memLp_one f).toLp f‖ = ∫ x in boxRegion a b, |f x| := by
+theorem norm_toLp_one (f : Lp ℝ 2 μ) :
+    ‖(memLp_one f).toLp f‖ = ∫ x, |f x| ∂μ := by
   rw [norm_amountField]
   refine integral_congr_ae ?_
   filter_upwards [(memLp_one f).coeFn_toLp] with x same
   rw [same]
 
 /-- **A square-integrable field as one with a finite amount.** -/
-noncomputable def toAmount (a b : Fin 3 → ℝ) : BoxField a b →L[ℝ] AmountField a b :=
+noncomputable def toAmount (μ : Measure ℝ³) [IsFiniteMeasure μ] : Lp ℝ 2 μ →L[ℝ] AmountField μ :=
   LinearMap.mkContinuous
     { toFun := fun f => (memLp_one f).toLp f
       map_add' := fun f g => by
@@ -58,16 +60,16 @@ noncomputable def toAmount (a b : Fin 3 → ℝ) : BoxField a b →L[ℝ] Amount
         rw [RingHom.id_apply, ← MemLp.toLp_const_smul]
         exact MemLp.toLp_congr _ _ (Lp.coeFn_smul c f) }
     ‖(memLp_const (1 : ℝ)).toLp (fun _ => (1 : ℝ)) (p := 2)
-      (μ := (volume : Measure ℝ³).restrict (boxRegion a b))‖ fun f => by
+      (μ := μ)‖ fun f => by
     change ‖(memLp_one f).toLp f‖ ≤ _
     rw [norm_toLp_one]
-    have pair : ∫ x in boxRegion a b, |f x| =
+    have pair : ∫ x, |f x| ∂μ =
         ⟪(memLp_const (1 : ℝ)).toLp (fun _ => (1 : ℝ)) (p := 2)
-          (μ := (volume : Measure ℝ³).restrict (boxRegion a b)), |f|⟫ := by
+          (μ := μ), |f|⟫ := by
       rw [L2.inner_def]
       refine integral_congr_ae ?_
       filter_upwards [(memLp_const (1 : ℝ)).coeFn_toLp (p := 2)
-        (μ := (volume : Measure ℝ³).restrict (boxRegion a b)), Lp.coeFn_abs f] with x one same
+        (μ := μ), Lp.coeFn_abs f] with x one same
       rw [one, same]
       simp
     rw [pair]
@@ -75,30 +77,30 @@ noncomputable def toAmount (a b : Fin 3 → ℝ) : BoxField a b →L[ℝ] Amount
     rw [norm_abs_eq_norm]
 
 /-- The same field, point by point. -/
-theorem coeFn_toAmount (f : BoxField a b) :
-    toAmount a b f =ᵐ[(volume : Measure ℝ³).restrict (boxRegion a b)] f :=
+theorem coeFn_toAmount (f : Lp ℝ 2 μ) :
+    toAmount μ f =ᵐ[μ] f :=
   (memLp_one f).coeFn_toLp
 
 /-- The amount of a square-integrable field. -/
-theorem norm_toAmount (f : BoxField a b) : ‖toAmount a b f‖ = ∫ x in boxRegion a b, |f x| :=
+theorem norm_toAmount (f : Lp ℝ 2 μ) : ‖toAmount μ f‖ = ∫ x, |f x| ∂μ :=
   norm_toLp_one f
 
 /-- Different fields stay different. -/
-theorem toAmount_injective : Function.Injective (toAmount a b) := fun f g same =>
+theorem toAmount_injective : Function.Injective (toAmount μ) := fun f g same =>
   Lp.ext ((coeFn_toAmount f).symm.trans (same ▸ coeFn_toAmount g))
 
 /-- **Square-integrable fields come near every field with a finite amount.** -/
-theorem denseRange_toAmount : DenseRange (toAmount a b) := by
+theorem denseRange_toAmount : DenseRange (toAmount μ) := by
   refine (Lp.simpleFunc.denseRange (E := ℝ)
-    (μ := (volume : Measure ℝ³).restrict (boxRegion a b)) ENNReal.one_ne_top).mono ?_
+    (μ := μ) ENNReal.one_ne_top).mono ?_
   rintro _ ⟨f, rfl⟩
   have square : MemLp (Lp.simpleFunc.toSimpleFunc f) 2
-      ((volume : Measure ℝ³).restrict (boxRegion a b)) := SimpleFunc.memLp_of_isFiniteMeasure _ _ _
+      μ := SimpleFunc.memLp_of_isFiniteMeasure _ _ _
   refine ⟨square.toLp _, Lp.ext ?_⟩
   exact (coeFn_toAmount _).trans (square.coeFn_toLp.trans (Lp.simpleFunc.toSimpleFunc_eq_toFun f))
 
 /-- A field that is not negative is so in either space. -/
-theorem toAmount_nonneg {f : BoxField a b} : 0 ≤ toAmount a b f ↔ 0 ≤ f := by
+theorem toAmount_nonneg {f : Lp ℝ 2 μ} : 0 ≤ toAmount μ f ↔ 0 ≤ f := by
   rw [← Lp.coeFn_nonneg, ← Lp.coeFn_nonneg]
   constructor <;> intro nonneg
   · filter_upwards [nonneg, coeFn_toAmount f] with x x_nonneg same
@@ -108,12 +110,12 @@ theorem toAmount_nonneg {f : BoxField a b} : 0 ≤ toAmount a b f ↔ 0 ≤ f :=
 
 /-! ### Diffusion of amounts -/
 
-variable (ordered : ∀ i, a i < b i) {D v : ℝ}
+variable {a b : Fin 3 → ℝ} (ordered : ∀ i, a i < b i) {D v : ℝ}
 
 /-- Diffusion with a loss increases no amount. -/
 theorem norm_toAmount_diffuseLosing_le (D_nonneg : 0 ≤ D) (v_nonneg : 0 ≤ v) (t : ℝ)
-    (f : BoxField a b) : ‖toAmount a b (diffuseLosing ordered D v t f)‖ ≤ ‖toAmount a b f‖ := by
-  have less : ‖toAmount a b (diffuse ordered (D * t) f)‖ ≤ ‖toAmount a b f‖ := by
+    (f : BoxField a b) : ‖toAmount _ (diffuseLosing ordered D v t f)‖ ≤ ‖toAmount _ f‖ := by
+  have less : ‖toAmount _ (diffuse ordered (D * t) f)‖ ≤ ‖toAmount _ f‖ := by
     rcases le_total 0 t with after | before
     · rw [norm_toAmount, norm_toAmount]
       exact amount_diffuse_le ordered (mul_nonneg D_nonneg after) f
@@ -125,9 +127,10 @@ theorem norm_toAmount_diffuseLosing_le (D_nonneg : 0 ≤ D) (v_nonneg : 0 ≤ v)
   exact (mul_le_of_le_one_left (norm_nonneg _) small).trans less
 
 /-- **What diffusion and a loss make of a field with a finite amount.** -/
-noncomputable def diffuseAmount (D v t : ℝ) : AmountField a b →L[ℝ] AmountField a b :=
-  ((toAmount a b).comp (diffuseLosing ordered D v t)).toLinearMap.extendOfNorm
-    (toAmount a b).toLinearMap
+noncomputable def diffuseAmount (D v t : ℝ) :
+    AmountField (boxVolume a b) →L[ℝ] AmountField (boxVolume a b) :=
+  ((toAmount (boxVolume a b)).comp (diffuseLosing ordered D v t)).toLinearMap.extendOfNorm
+    (toAmount (boxVolume a b)).toLinearMap
 
 section Laws
 
@@ -137,13 +140,13 @@ include D_nonneg v_nonneg
 
 /-- On square-integrable fields it is the same. -/
 theorem diffuseAmount_toAmount (t : ℝ) (f : BoxField a b) :
-    diffuseAmount ordered D v t (toAmount a b f) = toAmount a b (diffuseLosing ordered D v t f) :=
+    diffuseAmount ordered D v t (toAmount _ f) = toAmount _ (diffuseLosing ordered D v t f) :=
   LinearMap.extendOfNorm_eq denseRange_toAmount ⟨1, fun g => by
     rw [one_mul]
     exact norm_toAmount_diffuseLosing_le ordered D_nonneg v_nonneg t g⟩ f
 
 /-- It increases no amount. -/
-theorem norm_diffuseAmount_le (t : ℝ) (f : AmountField a b) :
+theorem norm_diffuseAmount_le (t : ℝ) (f : AmountField (boxVolume a b)) :
     ‖diffuseAmount ordered D v t f‖ ≤ ‖f‖ := by
   refine (LinearMap.norm_extendOfNorm_apply_le denseRange_toAmount 1 (fun g => ?_) f).trans_eq
     (one_mul _)
@@ -156,14 +159,14 @@ theorem isSpreading_diffuseAmount : IsSpreading (diffuseAmount (a := a) (b := b)
   continuous f := by
     refine continuous_iff_continuousAt.mpr fun t => Metric.continuousAt_iff'.mpr fun ε ε_pos => ?_
     obtain ⟨g, near⟩ := denseRange_toAmount.exists_dist_lt f (show 0 < ε / 3 by positivity)
-    have moving : Continuous fun t => diffuseAmount ordered D v t (toAmount a b g) := by
+    have moving : Continuous fun t => diffuseAmount ordered D v t (toAmount _ g) := by
       simp only [diffuseAmount_toAmount ordered D_nonneg v_nonneg]
-      exact (toAmount a b).continuous.comp
+      exact (toAmount _).continuous.comp
         ((isSpreading_diffuseLosing ordered v_nonneg).continuous g)
     filter_upwards [Metric.continuousAt_iff'.mp moving.continuousAt (ε / 3) (by positivity)]
       with s s_near
     have shift (r : ℝ) : dist (diffuseAmount ordered D v r f)
-        (diffuseAmount ordered D v r (toAmount a b g)) < ε / 3 := by
+        (diffuseAmount ordered D v r (toAmount _ g)) < ε / 3 := by
       rw [dist_eq_norm, ← map_sub]
       exact (norm_diffuseAmount_le ordered D_nonneg v_nonneg r _).trans_lt
         (by rwa [← dist_eq_norm])
@@ -171,24 +174,24 @@ theorem isSpreading_diffuseAmount : IsSpreading (diffuseAmount (a := a) (b := b)
     have last := shift t
     rw [dist_comm] at last
     linarith [dist_triangle4 (diffuseAmount ordered D v s f)
-      (diffuseAmount ordered D v s (toAmount a b g))
-      (diffuseAmount ordered D v t (toAmount a b g)) (diffuseAmount ordered D v t f)]
+      (diffuseAmount ordered D v s (toAmount _ g))
+      (diffuseAmount ordered D v t (toAmount _ g)) (diffuseAmount ordered D v t f)]
 
 /-- **A field that is not negative stays so.** -/
-theorem diffuseAmount_nonneg (t : ℝ) {f : AmountField a b} (f_nonneg : 0 ≤ f) :
+theorem diffuseAmount_nonneg (t : ℝ) {f : AmountField (boxVolume a b)} (f_nonneg : 0 ≤ f) :
     0 ≤ diffuseAmount ordered D v t f := by
-  have closed : IsClosed {g : AmountField a b | 0 ≤ diffuseAmount ordered D v t g⁺} :=
+  have closed : IsClosed {g : AmountField (boxVolume a b) | 0 ≤ diffuseAmount ordered D v t g⁺} :=
     isClosed_le continuous_const
       ((diffuseAmount ordered D v t).continuous.comp continuous_posPart)
-  have all : ∀ g : AmountField a b, 0 ≤ diffuseAmount ordered D v t g⁺ := by
+  have all : ∀ g : AmountField (boxVolume a b), 0 ≤ diffuseAmount ordered D v t g⁺ := by
     intro g
     refine closed.closure_subset_iff.mpr ?_ (denseRange_toAmount g)
     rintro _ ⟨h, rfl⟩
-    have same : (toAmount a b h)⁺ = toAmount a b h⁺ := by
+    have same : (toAmount _ h)⁺ = toAmount _ h⁺ := by
       refine Lp.ext ?_
-      filter_upwards [Lp.coeFn_sup (toAmount a b h) 0, Lp.coeFn_sup h 0, coeFn_toAmount h,
-        coeFn_toAmount h⁺, Lp.coeFn_zero ℝ 1 ((volume : Measure ℝ³).restrict (boxRegion a b)),
-        Lp.coeFn_zero ℝ 2 ((volume : Measure ℝ³).restrict (boxRegion a b))]
+      filter_upwards [Lp.coeFn_sup (toAmount _ h) 0, Lp.coeFn_sup h 0, coeFn_toAmount h,
+        coeFn_toAmount h⁺, Lp.coeFn_zero ℝ 1 (boxVolume a b),
+        Lp.coeFn_zero ℝ 2 (boxVolume a b)]
         with x first second third fourth none none'
       rw [posPart_def, first, fourth, posPart_def, second, Pi.sup_apply, Pi.sup_apply, third, none,
         none']

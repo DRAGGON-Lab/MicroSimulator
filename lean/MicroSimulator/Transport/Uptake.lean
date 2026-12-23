@@ -63,16 +63,16 @@ theorem norm_share_sub_le {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
   rw [split]
   linarith [norm_add_le ((u / ‖x‖) • (x - y)) ((u / ‖x‖ - v / ‖y‖) • y)]
 
-variable {a b : Fin 3 → ℝ}
+variable {μ : Measure ℝ³}
 
-/-- **Weights in a box**: bounded, and not negative. -/
-structure Weight (a b : Fin 3 → ℝ) where
+/-- **Weights** in a device of the volume `μ`: bounded, and not negative. -/
+structure Weight (μ : Measure ℝ³) where
   /-- the weight at a point -/
   w : ℝ³ → ℝ
   /-- a number above all weights -/
   most : ℝ
   /-- the weights can be integrated -/
-  measurable : AEStronglyMeasurable w ((volume : Measure ℝ³).restrict (boxRegion a b))
+  measurable : AEStronglyMeasurable w μ
   /-- no weight is negative -/
   nonneg : ∀ x, 0 ≤ w x
   /-- none is above the number -/
@@ -80,7 +80,7 @@ structure Weight (a b : Fin 3 → ℝ) where
 
 namespace Weight
 
-variable (weight : Weight a b)
+variable (weight : Weight μ)
 
 /-- The number above all weights is not negative. -/
 theorem most_nonneg : 0 ≤ weight.most :=
@@ -90,16 +90,16 @@ variable (p : ENNReal) [Fact (1 ≤ p)]
 
 omit [Fact (1 ≤ p)] in
 /-- A field times a weight is as integrable as the field. -/
-theorem memLp_mul (f : Lp ℝ p ((volume : Measure ℝ³).restrict (boxRegion a b))) :
-    MemLp (fun x => weight.w x * f x) p ((volume : Measure ℝ³).restrict (boxRegion a b)) := by
+theorem memLp_mul (f : Lp ℝ p μ) :
+    MemLp (fun x => weight.w x * f x) p μ := by
   refine (Lp.memLp f).of_le_mul (c := weight.most)
     (weight.measurable.mul (Lp.aestronglyMeasurable f)) (.of_forall fun x => ?_)
   rw [norm_mul, Real.norm_of_nonneg (weight.nonneg x)]
   exact mul_le_mul_of_nonneg_right (weight.le_most x) (norm_nonneg _)
 
 /-- **A field times a weight.** -/
-noncomputable def weigh : Lp ℝ p ((volume : Measure ℝ³).restrict (boxRegion a b)) →L[ℝ]
-    Lp ℝ p ((volume : Measure ℝ³).restrict (boxRegion a b)) :=
+noncomputable def weigh : Lp ℝ p μ →L[ℝ]
+    Lp ℝ p μ :=
   LinearMap.mkContinuous
     { toFun := fun f => (weight.memLp_mul p f).toLp _
       map_add' := fun f g => by
@@ -119,18 +119,18 @@ noncomputable def weigh : Lp ℝ p ((volume : Measure ℝ³).restrict (boxRegion
     exact mul_le_mul_of_nonneg_right (weight.le_most x) (norm_nonneg _)
 
 /-- What it is at a point. -/
-theorem coeFn_weigh (f : Lp ℝ p ((volume : Measure ℝ³).restrict (boxRegion a b))) :
-    weight.weigh p f =ᵐ[(volume : Measure ℝ³).restrict (boxRegion a b)]
+theorem coeFn_weigh (f : Lp ℝ p μ) :
+    weight.weigh p f =ᵐ[μ]
       fun x => weight.w x * f x :=
   (weight.memLp_mul p f).coeFn_toLp
 
 /-- It is at most the greatest weight times as large. -/
-theorem norm_weigh_le (f : Lp ℝ p ((volume : Measure ℝ³).restrict (boxRegion a b))) :
+theorem norm_weigh_le (f : Lp ℝ p μ) :
     ‖weight.weigh p f‖ ≤ weight.most * ‖f‖ :=
   (weight.weigh p).le_of_opNorm_le (LinearMap.mkContinuous_norm_le _ weight.most_nonneg _) f
 
 /-- Weighing keeps a field that is not negative so. -/
-theorem weigh_nonneg {f : Lp ℝ p ((volume : Measure ℝ³).restrict (boxRegion a b))}
+theorem weigh_nonneg {f : Lp ℝ p μ}
     (f_nonneg : 0 ≤ f) : 0 ≤ weight.weigh p f := by
   refine (Lp.coeFn_nonneg _).mp ?_
   filter_upwards [weight.coeFn_weigh p f, (Lp.coeFn_nonneg f).mpr f_nonneg] with x same x_nonneg
@@ -138,16 +138,16 @@ theorem weigh_nonneg {f : Lp ℝ p ((volume : Measure ℝ³).restrict (boxRegion
   exact mul_nonneg (weight.nonneg x) x_nonneg
 
 /-- Weighing is the same for a field measured by its amount. -/
-theorem weigh_toAmount (f : BoxField a b) :
-    weight.weigh 1 (toAmount a b f) = toAmount a b (weight.weigh 2 f) := by
+theorem weigh_toAmount [IsFiniteMeasure μ] (f : Lp ℝ 2 μ) :
+    weight.weigh 1 (toAmount μ f) = toAmount μ (weight.weigh 2 f) := by
   refine Lp.ext ?_
-  filter_upwards [weight.coeFn_weigh 1 (toAmount a b f), weight.coeFn_weigh 2 f,
+  filter_upwards [weight.coeFn_weigh 1 (toAmount μ f), weight.coeFn_weigh 2 f,
     coeFn_toAmount f, coeFn_toAmount (weight.weigh 2 f)] with x first second third fourth
   rw [first, fourth, second, third]
 
 /-- **What a cell reads** of a field that is not negative is the amount of the weighed field. -/
-theorem norm_weigh {f : AmountField a b} (f_nonneg : 0 ≤ f) :
-    ‖weight.weigh 1 f‖ = ∫ x in boxRegion a b, weight.w x * f x := by
+theorem norm_weigh {f : AmountField μ} (f_nonneg : 0 ≤ f) :
+    ‖weight.weigh 1 f‖ = ∫ x, weight.w x * f x ∂μ := by
   rw [norm_amountField]
   refine integral_congr_ae ?_
   filter_upwards [weight.coeFn_weigh 1 f, (Lp.coeFn_nonneg f).mpr f_nonneg] with x same x_nonneg

@@ -18,6 +18,7 @@ public import MicroSimulator.Transport.BoxGradient
 public import MicroSimulator.Transport.Reacting
 public import MicroSimulator.Transport.Signal
 public import MicroSimulator.Transport.Amounts
+public import MicroSimulator.Transport.Diffusing
 public import MicroSimulator.Transport.Uptake
 public import MicroSimulator.Transport.Cutoff
 
@@ -31,6 +32,7 @@ sum of modes that diffusion does not mix, and `Spreading` proves that diffusion 
 the amount of a solute and makes no concentration negative. `BoxGradient` says which fields have a
 gradient. `Reacting` proves that what spreads and reacts has one course from each start.
 `Signal` proves that the weak equation of a signal is such a law, and `Amounts` measures signals by
-their amount, which is what cells read. `Uptake` proves that what cells take up varies smoothly even
+their amount, which is what cells read. `Diffusing` collects what a device must have for signals to
+diffuse in it. `Uptake` proves that what cells take up varies smoothly even
 where a signal runs out, and `Cutoff` that a bound on solutions makes them last.
 -/

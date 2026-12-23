@@ -152,9 +152,13 @@ private theorem dense_span_modes (ordered : ∀ i, a i < b i) :
 
 /-! ### The basis -/
 
+/-- **The volume** within a box. -/
+noncomputable abbrev boxVolume (a b : Fin 3 → ℝ) : Measure ℝ³ :=
+  volume.restrict (boxRegion a b)
+
 /-- The fields that are square-integrable over a box. -/
 noncomputable abbrev BoxField (a b : Fin 3 → ℝ) :=
-  Lp ℝ 2 ((volume : Measure ℝ³).restrict (boxRegion a b))
+  Lp ℝ 2 (boxVolume a b)
 
 /-- A box has finite volume. -/
 instance isFiniteMeasure_boxRegion :
