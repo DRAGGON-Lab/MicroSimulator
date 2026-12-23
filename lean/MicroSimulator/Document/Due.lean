@@ -20,18 +20,6 @@ open MeasureTheory Set
 
 namespace MicroSimulator
 
-/-- What is Lipschitz within a ball is continuous along what stays in it. -/
-theorem IsLipschitzWithin.comp_continuousOn {E F : Type*} [NormedAddCommGroup E]
-    [NormedAddCommGroup F] {R : ℝ} {f : E → F} (hf : IsLipschitzWithin R f) {y : ℝ → E} {s : Set ℝ}
-    (continuous : ContinuousOn y s) (within : ∀ t ∈ s, ‖y t‖ ≤ R) :
-    ContinuousOn (fun t => f (y t)) s := by
-  obtain ⟨K, K_nonneg, le⟩ := hf
-  have lipschitz : LipschitzOnWith ⟨K, K_nonneg⟩ f {x | ‖x‖ ≤ R} :=
-    .of_dist_le_mul fun x x_le y y_le => by
-      rw [dist_eq_norm, dist_eq_norm]
-      exact le x y x_le y_le
-  exact lipschitz.continuousOn.comp continuous within
-
 namespace Model
 
 open Document
@@ -141,7 +129,7 @@ theorem exists_senses (sound : model.isSound) (covered : model.coversDevice)
     choose S S' diffusion using fun k => diffuses k (model.coupled.D k) 0 (model.coupled.D_pos k)
       le_rfl
     have mild := course.isMild diffusion le_rfl T_nonneg within
-    refine (((still inRange sound near around).isLipschitzWithin_senses R).comp_continuousOn
+    refine (((still inRange sound near around).isLipschitzWithin_senses R).continuousOn_comp
       mild.continuousOn within).congr fun t t_mem => ?_
     exact (senses_contents inRange sound near_eq (fun k => solves.c_nonneg k t t_mem) _).symm
 

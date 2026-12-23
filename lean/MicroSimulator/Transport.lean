@@ -22,6 +22,7 @@ public import MicroSimulator.Transport.Diffusing
 public import MicroSimulator.Transport.Uptake
 public import MicroSimulator.Transport.Positive
 public import MicroSimulator.Transport.Cutoff
+public import MicroSimulator.Transport.Nearby
 
 /-!
 # Transport
@@ -35,6 +36,6 @@ gradient. `Reacting` proves that what spreads and reacts has one course from eac
 `Signal` proves that the weak equation of a signal is such a law, and `Amounts` measures signals by
 their amount, which is what cells read. `Diffusing` collects what a device must have for signals to
 diffuse in it. `Uptake` proves that what cells take up varies smoothly even where a signal runs out,
-`Positive` holds the facts about fields that are not negative, and `Cutoff` proves that a bound on
-solutions makes them last.
+`Positive` holds the facts about fields that are not negative, `Cutoff` proves that a bound on
+solutions makes them last, and `Nearby` that near starts and near rates give near solutions.
 -/

@@ -10,6 +10,8 @@ public import MicroSimulator.Coupling.Change
 public import MicroSimulator.Coupling.Division
 public import MicroSimulator.Coupling.StillColony
 public import MicroSimulator.Coupling.StillCourse
+public import MicroSimulator.Coupling.NearColony
+public import MicroSimulator.Coupling.NearCourse
 public import MicroSimulator.Coupling.Classical
 public import MicroSimulator.Coupling.Exchange
 public import MicroSimulator.Coupling.Uptake
@@ -27,8 +29,9 @@ What the calculations pass to each other. `State` is what a colony and its signa
 instant, `CoupledModel` the laws a model puts together, `Solution` a motion that obeys them until an
 event, and `History` such motions joined by events, of which `Change` and `Division` hold three.
 `OneHistory` proves that a model with one motion between events and boundedly many events has one
-history.
-`StillColony` is a colony whose cells stay where they are and share signals, and `StillCourse`
-proves that it has one course. `Classical` is the model for smooth fields. The rest is the exchange
-of momentum and solute between cells and grid, and the force of the cells on the flow.
+history. `StillColony` is a colony whose cells stay where they are and share signals, and
+`StillCourse` proves that it has one course. `NearColony` and `NearCourse` prove that the course
+depends continuously on its start and on the colony. `Classical` is the model for smooth fields. The
+rest is the exchange of momentum and solute between cells and grid, and the force of the cells on
+the flow.
 -/

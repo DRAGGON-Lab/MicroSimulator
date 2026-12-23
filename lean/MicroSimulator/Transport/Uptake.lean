@@ -22,44 +22,36 @@ open MeasureTheory Set
 
 namespace MicroSimulator
 
-/-- **Uptake is Lipschitz.** For two vectors and two rates that are at most `L` times their norms,
-the vectors scaled to the size of the rates differ by no more than the vectors and rates do. -/
+/-- **Uptake is Lipschitz.** For two vectors and two rates, of which one is at most `L` times the
+norm of its vector, the vectors scaled to the size of the rates differ by no more than the vectors
+and rates do. -/
 theorem norm_share_sub_le {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] {x y : E}
-    {u v L : ℝ} (u_nonneg : 0 ≤ u) (u_le : u ≤ L * ‖x‖) (v_le : v ≤ L * ‖y‖) (v_nonneg : 0 ≤ v) :
+    {u v L : ℝ} (L_nonneg : 0 ≤ L) (u_nonneg : 0 ≤ u) (u_le : u ≤ L * ‖x‖) :
     ‖(u / ‖x‖) • x - (v / ‖y‖) • y‖ ≤ 2 * L * ‖x - y‖ + |u - v| := by
-  rcases eq_or_ne x 0 with rfl | x_ne
-  · have u_eq : u = 0 := le_antisymm (by simpa using u_le) u_nonneg
-    rcases eq_or_ne y 0 with rfl | y_ne
-    · simp
-    · have y_pos := norm_pos_iff.mpr y_ne
-      rw [smul_zero, zero_sub, norm_neg, norm_smul, Real.norm_of_nonneg (by positivity),
-        div_mul_cancel₀ _ y_pos.ne', zero_sub, norm_neg, u_eq, zero_sub, abs_neg,
-        abs_of_nonneg v_nonneg]
-      nlinarith
-  have x_pos := norm_pos_iff.mpr x_ne
-  have rate_le : u / ‖x‖ ≤ L := (div_le_iff₀ x_pos).mpr u_le
-  have rate_nonneg : 0 ≤ u / ‖x‖ := by positivity
-  have L_nonneg := rate_nonneg.trans rate_le
+  have share_le : u / ‖x‖ ≤ L := div_le_of_le_mul₀ (norm_nonneg _) L_nonneg u_le
+  have share_nonneg : 0 ≤ u / ‖x‖ := by positivity
   have split : (u / ‖x‖) • x - (v / ‖y‖) • y =
       (u / ‖x‖) • (x - y) + (u / ‖x‖ - v / ‖y‖) • y := by module
   have first : ‖(u / ‖x‖) • (x - y)‖ ≤ L * ‖x - y‖ := by
-    rw [norm_smul, Real.norm_of_nonneg rate_nonneg]
-    exact mul_le_mul_of_nonneg_right rate_le (norm_nonneg _)
+    rw [norm_smul, Real.norm_of_nonneg share_nonneg]
+    exact mul_le_mul_of_nonneg_right share_le (norm_nonneg _)
   have second : ‖(u / ‖x‖ - v / ‖y‖) • y‖ ≤ L * ‖x - y‖ + |u - v| := by
-    rw [norm_smul, Real.norm_eq_abs]
-    have same : |u / ‖x‖ - v / ‖y‖| * ‖y‖ = |u / ‖x‖ * (‖y‖ - ‖x‖) + (u - v)| := by
-      rw [← abs_of_nonneg (norm_nonneg y), ← abs_mul, abs_of_nonneg (norm_nonneg y)]
-      congr 1
-      rcases eq_or_ne y 0 with rfl | y_ne
-      · have v_eq : v = 0 := le_antisymm (by simpa using v_le) v_nonneg
-        simp [v_eq, x_pos.ne']
-      · have := (norm_pos_iff.mpr y_ne).ne'
-        field_simp
-        ring
-    rw [same]
+    rcases eq_or_ne y 0 with rfl | y_ne
+    · rw [smul_zero, norm_zero]
+      positivity
+    have y_pos := norm_pos_iff.mpr y_ne
+    have whole : u / ‖x‖ * ‖x‖ = u := by
+      rcases eq_or_ne x 0 with rfl | x_ne
+      · rw [norm_zero, mul_zero] at u_le ⊢
+        exact le_antisymm u_nonneg u_le
+      · exact div_mul_cancel₀ _ (norm_pos_iff.mpr x_ne).ne'
+    have same : (u / ‖x‖ - v / ‖y‖) * ‖y‖ = u / ‖x‖ * (‖y‖ - ‖x‖) + (u - v) := by
+      rw [sub_mul, div_mul_cancel₀ _ y_pos.ne', mul_sub, whole]
+      ring
+    rw [norm_smul, Real.norm_eq_abs, ← abs_of_pos y_pos, ← abs_mul, abs_of_pos y_pos, same]
     refine (abs_add_le _ _).trans (add_le_add_left ?_ _)
-    rw [abs_mul, abs_of_nonneg rate_nonneg, abs_sub_comm]
-    exact mul_le_mul rate_le (abs_norm_sub_norm_le _ _) (abs_nonneg _) L_nonneg
+    rw [abs_mul, abs_of_nonneg share_nonneg, abs_sub_comm]
+    exact mul_le_mul share_le (abs_norm_sub_norm_le _ _) (abs_nonneg _) L_nonneg
   rw [split]
   linarith [norm_add_le ((u / ‖x‖) • (x - y)) ((u / ‖x‖ - v / ‖y‖) • y)]
 

@@ -353,8 +353,7 @@ theorem isLipschitzWithin_reaction (R : ℝ) : IsLipschitzWithin R colony.reacti
       R).apply i).apply k).neg.max_zero
     refine ⟨2 * L * (colony.near i).most + K, by have := (colony.near i).most_nonneg; positivity,
       fun x y x_le y_le => ?_⟩
-    refine (norm_share_sub_le (le_max_right _ _) (takes_le x x_le i k) (takes_le y y_le i k)
-      (le_max_right _ _)).trans ?_
+    refine (norm_share_sub_le L_nonneg (le_max_right _ _) (takes_le x x_le i k)).trans ?_
     rw [add_mul]
     refine add_le_add ?_ (near x y x_le y_le)
     rw [← map_sub, mul_assoc (2 * L)]

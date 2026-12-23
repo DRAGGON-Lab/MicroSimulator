@@ -1,0 +1,477 @@
+module
+
+public import MicroSimulator.Coupling.NearColony /- IsNear, exists_reaction_near -/
+public import MicroSimulator.Coupling.StillCourse /- IsCourse -/
+public import MicroSimulator.Transport.Nearby /- IsMild.exists_near -/
+
+/-!
+# Near colonies have near courses
+
+`StillColony.IsCourse.exists_near` is the continuous dependence of a course on everything that
+decides it: on the signals and the numbers at the start, and on the colony itself, its weights and
+its rules. A course that lasts a time `T` has others near it for all that time.
+
+The proof takes two steps. The amounts of the signals and the numbers of the cells solve one
+equation, whose rate is Lipschitz, so they are near by Grönwall's inequality. But states are
+compared by the square of the difference of their concentrations, and a small amount can have a
+large square. With what the cells sense known to be near, the equation of each signal is linear, and
+Grönwall's inequality holds for it in the square-integrable fields too.
+
+Uptake is again what needs care in the second step. A cell that takes up a signal divides by what it
+reads, and where it reads almost nothing the quotient may be far off. But there it finds almost
+nothing to take, and this is so at all times at once, since a course goes over a compact time.
+-/
+
+@[expose] public section
+
+open MeasureTheory Set Filter Topology
+
+namespace MicroSimulator.StillColony
+
+/-! ### The rate of a signal along a course -/
+
+section Rate
+
+variable {μ : Measure ℝ³} [IsFiniteMeasure μ] {κ ι J : Type*} [Fintype κ] [Fintype ι] [Fintype J]
+  (colony : StillColony μ κ ι J)
+
+/-- **A cell that reads little finds little**, at all times at once. -/
+theorem _root_.MicroSimulator.Weight.exists_read_lt (weight : Weight μ) {T : ℝ}
+    {f : ℝ → Lp ℝ 2 μ} (continuous : ContinuousOn f (Icc 0 T)) {η : ℝ} (η_pos : 0 < η) :
+    ∃ a > 0, ∀ t ∈ Icc 0 T, ‖weight.weigh 1 (toAmount μ (f t))‖ < a →
+      ‖weight.weigh 2 (f t)‖ < η := by
+  let much : Set ℝ := {t ∈ Icc 0 T | η ≤ ‖weight.weigh 2 (f t)‖}
+  have compact : IsCompact much := isCompact_Icc.of_isClosed_subset
+    (((weight.weigh 2).continuous.comp_continuousOn continuous).norm.preimage_isClosed_of_isClosed
+      isClosed_Icc isClosed_Ici) (sep_subset _ _)
+  have reads : ContinuousOn (fun t => ‖weight.weigh 1 (toAmount μ (f t))‖) (Icc 0 T) :=
+    (((weight.weigh 1).comp (toAmount μ)).continuous.comp_continuousOn continuous).norm
+  rcases much.eq_empty_or_nonempty with empty | nonempty
+  · refine ⟨1, one_pos, fun t t_mem _ => ?_⟩
+    by_contra not
+    exact Set.eq_empty_iff_forall_notMem.mp empty t ⟨t_mem, not_lt.mp not⟩
+  · obtain ⟨t₀, t₀_mem, least⟩ := compact.exists_isMinOn nonempty (reads.mono (sep_subset _ _))
+    refine ⟨‖weight.weigh 1 (toAmount μ (f t₀))‖, ?_, fun t t_mem below => ?_⟩
+    · -- where nothing is read there is nothing
+      refine norm_pos_iff.mpr fun none => ?_
+      rw [weight.weigh_toAmount] at none
+      have := toAmount_injective (none.trans (map_zero _).symm)
+      have := t₀_mem.2
+      simp_all only [norm_zero]
+      exact absurd this (not_le.mpr η_pos)
+    · by_contra not
+      exact not_le.mpr below (least ⟨t_mem, not_lt.mp not⟩)
+
+/-- **Quotients of near uptakes are near** where what is read is not small. -/
+theorem abs_div_sub_div_le {u u' a a' L a₀ δ : ℝ} (a₀_pos : 0 < a₀) (a_le : a₀ ≤ a)
+    (u'_nonneg : 0 ≤ u') (a'_nonneg : 0 ≤ a') (u'_le : u' ≤ L * a') (L_nonneg : 0 ≤ L)
+    (u_near : |u' - u| ≤ δ) (a_near : |a' - a| ≤ δ) : |u' / a' - u / a| ≤ (1 + L) * δ / a₀ := by
+  have a_pos := a₀_pos.trans_le a_le
+  have share_le : u' / a' ≤ L := div_le_of_le_mul₀ a'_nonneg L_nonneg u'_le
+  have share_nonneg : 0 ≤ u' / a' := div_nonneg u'_nonneg a'_nonneg
+  have δ_nonneg : 0 ≤ δ := (abs_nonneg _).trans u_near
+  have whole : u' / a' * a' = u' := by
+    rcases a'_nonneg.eq_or_lt with none | a'_pos
+    · rw [← none, mul_zero] at u'_le ⊢
+      exact le_antisymm u'_nonneg u'_le
+    · exact div_mul_cancel₀ _ a'_pos.ne'
+  have split : u' / a' - u / a = (u' / a' * (a - a') + (u' - u)) / a := by
+    rw [eq_div_iff a_pos.ne', sub_mul, div_mul_cancel₀ _ a_pos.ne', mul_sub, whole]
+    ring
+  rw [split, abs_div, abs_of_pos a_pos]
+  refine div_le_div₀ (by positivity) ?_ a₀_pos a_le
+  refine (abs_add_le _ _).trans ?_
+  rw [abs_mul, abs_of_nonneg share_nonneg, abs_sub_comm a a']
+  nlinarith [mul_le_mul share_le a_near (abs_nonneg _) L_nonneg]
+
+/-- Products of near factors are near, where the change of the first factor is known on the
+second. -/
+theorem norm_smul_sub_smul_le_add {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] {a a' : ℝ}
+    {f f' : E} {A c φ : ℝ} (a'_le : |a'| ≤ A) (known : |a' - a| * ‖f‖ ≤ c)
+    (f_near : ‖f' - f‖ ≤ φ) : ‖a' • f' - a • f‖ ≤ c + A * φ := by
+  have split : a' • f' - a • f = (a' - a) • f + a' • (f' - f) := by module
+  rw [split]
+  refine (norm_add_le _ _).trans ?_
+  rw [norm_smul, norm_smul]
+  exact add_le_add known (mul_le_mul a'_le f_near (norm_nonneg _) ((abs_nonneg _).trans a'_le))
+
+omit [IsFiniteMeasure μ] in
+/-- Near weights weigh near fields alike. -/
+theorem _root_.MicroSimulator.Weight.norm_weigh_sub_weigh_le {weight weight' : Weight μ} {δ : ℝ}
+    (δ_le : δ ≤ 1) (near : ∀ x, |weight'.w x - weight.w x| ≤ δ) (f f' : Lp ℝ 2 μ) :
+    ‖weight'.weigh 2 f' - weight.weigh 2 f‖ ≤ δ * ‖f‖ + (weight.most + 1) * ‖f' - f‖ := by
+  have split : weight'.weigh 2 f' - weight.weigh 2 f =
+      (weight'.weigh 2 f - weight.weigh 2 f) +
+        ((weight'.weigh 2 (f' - f) - weight.weigh 2 (f' - f)) + weight.weigh 2 (f' - f)) := by
+    simp only [map_sub]
+    abel
+  have second := (Weight.norm_weigh_sub_le near 2 (f' - f)).trans
+    (mul_le_mul_of_nonneg_right δ_le (norm_nonneg _))
+  rw [split]
+  refine (norm_add_le _ _).trans ((add_le_add_right (norm_add_le _ _) _).trans ?_)
+  linarith [weight.norm_weigh_le 2 (f' - f), Weight.norm_weigh_sub_le near 2 f]
+
+/-- **How fast one cell changes signal `k`**, where the cells sense `s` and the signal is `f`. -/
+noncomputable def cellRate (s : Senses κ ι J) (k : κ) (i : ι) (f : Lp ℝ 2 μ) : Lp ℝ 2 μ :=
+  colony.releases s i k • (colony.near i).field 2 -
+    (colony.takes s i k / s.1 i k) • (colony.near i).weigh 2 f -
+    colony.breaks s i k • (colony.around i).weigh 2 f
+
+/-- **Near cells change a signal at near rates.** What each does differs by at most `β`, what it
+reads of the signal is `a`, and where that is below `a₀` it finds less than `η`. -/
+theorem norm_cellRate_sub_le {colony' : StillColony μ κ ι J} {s s' : Senses κ ι J} {k : κ} {i : ι}
+    {M δ β G B F L a₀ η : ℝ} (near : colony.IsNear colony' M δ) (δ_nonneg : 0 ≤ δ) (δ_le : δ ≤ 1)
+    (L_nonneg : 0 ≤ L) (a₀_pos : 0 < a₀)
+    (gives : |colony'.gives s' i k - colony.gives s i k| ≤ β)
+    (breaks : |colony'.breaks s' i k - colony.breaks s i k| ≤ β)
+    (reads : |s'.1 i k - s.1 i k| ≤ β) (G_nonneg : 0 ≤ G) (gives_le : |colony.gives s i k| ≤ G)
+    (breaks_le : |colony.breaks s i k| ≤ B) (read_nonneg : 0 ≤ s.1 i k)
+    (read'_nonneg : 0 ≤ s'.1 i k) (takes_le : colony.takes s i k ≤ L * s.1 i k)
+    (takes'_le : colony'.takes s' i k ≤ L * s'.1 i k) {f : Lp ℝ 2 μ} (f_le : ‖f‖ ≤ F)
+    (little : s.1 i k < a₀ → ‖(colony.near i).weigh 2 f‖ ≤ η) (η_nonneg : 0 ≤ η)
+    (f' : Lp ℝ 2 μ) :
+    ‖colony'.cellRate s' k i f' - colony.cellRate s k i f‖ ≤
+      (β * (‖(colony.near i).field (μ := μ) 2‖ + δ * normOne 2 μ) + G * (δ * normOne 2 μ)) +
+      (L * η + (1 + L) * β / a₀ * ((colony.near i).most * F) +
+        L * (δ * F + ((colony.near i).most + 1) * ‖f' - f‖)) +
+      (β * ((colony.around i).most * F) +
+        (B + β) * (δ * F + ((colony.around i).most + 1) * ‖f' - f‖)) := by
+  have β_nonneg : 0 ≤ β := (abs_nonneg _).trans gives
+  have weighed {weight weight' : Weight μ} (le : ∀ x, |weight'.w x - weight.w x| ≤ δ) :
+      ‖weight'.weigh 2 f' - weight.weigh 2 f‖ ≤ δ * F + (weight.most + 1) * ‖f' - f‖ :=
+    (Weight.norm_weigh_sub_weigh_le δ_le le f f').trans
+      (add_le_add_left (mul_le_mul_of_nonneg_left f_le δ_nonneg) _)
+  have there (weight : Weight μ) : ‖weight.weigh 2 f‖ ≤ weight.most * F :=
+    (weight.norm_weigh_le 2 _).trans (mul_le_mul_of_nonneg_left f_le weight.most_nonneg)
+  have releases_le : |colony.releases s i k| ≤ G := by
+    unfold releases
+    rw [abs_of_nonneg (le_max_right _ _)]
+    exact max_le ((le_abs_self _).trans gives_le) G_nonneg
+  have released := norm_smul_sub_smul_le releases_le le_rfl
+    ((abs_max_sub_max_le_abs _ _ _).trans gives :
+      |colony'.releases s' i k - colony.releases s i k| ≤ β)
+    (Weight.norm_field_sub_le δ_nonneg (near.near_le i) 2)
+  have takes_near : |colony'.takes s' i k - colony.takes s i k| ≤ β := by
+    refine (abs_max_sub_max_le_abs _ _ _).trans ?_
+    rw [neg_sub_neg, abs_sub_comm]
+    exact gives
+  have share_mem {u a : ℝ} (u_nonneg : 0 ≤ u) (a_nonneg : 0 ≤ a) (le : u ≤ L * a) :
+      0 ≤ u / a ∧ u / a ≤ L :=
+    ⟨div_nonneg u_nonneg a_nonneg, div_le_of_le_mul₀ a_nonneg L_nonneg le⟩
+  have takes_nonneg : 0 ≤ colony.takes s i k := le_max_right _ _
+  have takes'_nonneg : 0 ≤ colony'.takes s' i k := le_max_right _ _
+  have share := share_mem takes_nonneg read_nonneg takes_le
+  have share' := share_mem takes'_nonneg read'_nonneg takes'_le
+  have much_nonneg : 0 ≤ (1 + L) * β / a₀ := by positivity
+  have quotient : |colony'.takes s' i k / s'.1 i k - colony.takes s i k / s.1 i k| *
+      ‖(colony.near i).weigh 2 f‖ ≤
+        L * η + (1 + L) * β / a₀ * ((colony.near i).most * F) := by
+    rcases lt_or_ge (s.1 i k) a₀ with below | above
+    · have apart : |colony'.takes s' i k / s'.1 i k - colony.takes s i k / s.1 i k| ≤ L :=
+        abs_le.mpr ⟨by linarith, by linarith⟩
+      exact (mul_le_mul apart (little below) (norm_nonneg _) L_nonneg).trans
+        (le_add_of_nonneg_right (mul_nonneg much_nonneg ((norm_nonneg _).trans (there _))))
+    · have apart := abs_div_sub_div_le (u' := colony'.takes s' i k) a₀_pos above
+        (le_max_right _ _) read'_nonneg takes'_le L_nonneg takes_near reads
+      exact (mul_le_mul apart (there _) (norm_nonneg _) much_nonneg).trans
+        (le_add_of_nonneg_left (mul_nonneg L_nonneg η_nonneg))
+  have taken := norm_smul_sub_smul_le_add ((abs_of_nonneg share'.1).trans_le share'.2) quotient
+    (weighed (near.near_le i))
+  have breaks'_le : |colony'.breaks s' i k| ≤ B + β := by
+    have := abs_sub_abs_le_abs_sub (colony'.breaks s' i k) (colony.breaks s i k)
+    linarith
+  have broken := norm_smul_sub_smul_le_add breaks'_le
+    (mul_le_mul breaks (there (colony.around i)) (norm_nonneg _) β_nonneg)
+    (weighed (near.around_le i))
+  have split (a b c a' b' c' : Lp ℝ 2 μ) :
+      a' - b' - c' - (a - b - c) = (a' - a) - (b' - b) - (c' - c) := by abel
+  unfold cellRate
+  rw [split]
+  exact (norm_sub_le _ _).trans
+    (add_le_add ((norm_sub_le _ _).trans (add_le_add released taken)) broken)
+
+/-- **Near colonies change a signal at near rates along a course**, where near things are sensed:
+for square-integrable fields, as `exists_reaction_near` says for amounts. -/
+theorem exists_signalRate_near (k : κ) {T m L : ℝ} (L_nonneg : 0 ≤ L) {f : ℝ → Lp ℝ 2 μ}
+    {s : ℝ → Senses κ ι J} (continuous : ContinuousOn f (Icc 0 T)) (s_le : ∀ t ∈ Icc 0 T, ‖s t‖ ≤ m)
+    (reads : ∀ t ∈ Icc 0 T, ∀ i, (s t).1 i k = ‖(colony.near i).weigh 1 (toAmount μ (f t))‖)
+    (takes_le : ∀ t ∈ Icc 0 T, ∀ i, colony.takes (s t) i k ≤ L * (s t).1 i k) :
+    ∃ K, 0 ≤ K ∧ ∀ ε > 0, ∀ᶠ δ in 𝓝[>] (0 : ℝ), ∀ colony' : StillColony μ κ ι J,
+      colony.IsNear colony' (m + 1) δ → ∀ t ∈ Icc 0 T, ∀ s' : Senses κ ι J, ‖s' - s t‖ ≤ δ →
+        (∀ i, 0 ≤ s'.1 i k ∧ colony'.takes s' i k ≤ L * s'.1 i k) → ∀ f' : Lp ℝ 2 μ,
+          ‖colony'.signalRate 2 s' k f' - colony.signalRate 2 (s t) k (f t)‖ ≤
+            ε + K * ‖f' - f t‖ := by
+  -- numbers that bound what is there
+  obtain ⟨F, F_le⟩ := isCompact_Icc.exists_bound_of_continuousOn continuous
+  have gives_lipschitz := IsLipschitzWithin.of_locallyLipschitz (R := m + 1) colony.gives_lipschitz
+  have breaks_lipschitz :=
+    IsLipschitzWithin.of_locallyLipschitz (R := m + 1) colony.breaks_lipschitz
+  obtain ⟨G, G_nonneg, gives_le⟩ := gives_lipschitz.exists_le
+  obtain ⟨B, B_nonneg, breaks_le⟩ := breaks_lipschitz.exists_le
+  obtain ⟨K₂, K₂_nonneg, gives_near⟩ := gives_lipschitz
+  obtain ⟨K₃, K₃_nonneg, breaks_near⟩ := breaks_lipschitz
+  let k₀ := 1 + K₂ + K₃
+  have k₀_nonneg : 0 ≤ k₀ := by positivity
+  let K (i : ι) : ℝ :=
+    L * ((colony.near i).most + 1) + (B + k₀) * ((colony.around i).most + 1)
+  have K_nonneg (i : ι) : 0 ≤ K i := by
+    have := (colony.near i).most_nonneg
+    have := (colony.around i).most_nonneg
+    positivity
+  refine ⟨∑ i, K i, Finset.sum_nonneg fun i _ => K_nonneg i, fun ε ε_pos => ?_⟩
+  let share := ε / (Fintype.card ι + 1)
+  have share_pos : 0 < share := by positivity
+  let η := share / (2 * (L + 1))
+  have η_pos : 0 < η := by positivity
+  have η_small : L * η ≤ share / 2 := by
+    simp only [η]
+    rw [mul_div_assoc', div_le_div_iff₀ (by positivity) (by positivity)]
+    nlinarith
+  choose a₀ a₀_pos little using fun i => (colony.near i).exists_read_lt continuous η_pos
+  -- what does not depend on the distance of the signals, which vanishes with `δ`
+  let rest (i : ι) (δ : ℝ) : ℝ :=
+    (k₀ * δ * (‖(colony.near i).field (μ := μ) 2‖ + δ * normOne 2 μ) + G * (δ * normOne 2 μ)) +
+    ((1 + L) * (k₀ * δ) / a₀ i * ((colony.near i).most * F) + L * (δ * F)) +
+    (k₀ * δ * ((colony.around i).most * F) + (B + k₀ * δ) * (δ * F))
+  have vanishes (i : ι) : ∀ᶠ δ in 𝓝[>] (0 : ℝ), rest i δ < share / 2 := by
+    have continuous : Continuous (rest i) := by fun_prop
+    have zero : rest i 0 = 0 := by simp [rest]
+    exact nhdsWithin_le_nhds (continuous.continuousAt.eventually_lt continuousAt_const
+      (by rw [zero]; exact half_pos share_pos))
+  filter_upwards [eventually_all.mpr vanishes, self_mem_nhdsWithin,
+    nhdsWithin_le_nhds (Iic_mem_nhds one_pos)] with δ small δ_pos δ_le
+  intro colony' near t t_mem s' s'_near takes f'
+  replace δ_pos : 0 < δ := δ_pos
+  replace δ_le : δ ≤ 1 := δ_le
+  have s_le' : ‖s t‖ ≤ m + 1 := (s_le t t_mem).trans (by linarith)
+  have s'_le : ‖s'‖ ≤ m + 1 := by
+    have := norm_sub_norm_le s' (s t)
+    have := s_le t t_mem
+    linarith
+  have entry {g : ι → κ → ℝ} {c : ℝ} (g_le : ‖g‖ ≤ c) (i : ι) : |g i k| ≤ c :=
+    ((norm_le_pi_norm (g i) k).trans (norm_le_pi_norm g i)).trans g_le
+  have fold {k : ℝ} (k_le : 1 + k ≤ k₀) : δ + k * δ ≤ k₀ * δ := by
+    have := mul_le_mul_of_nonneg_right k_le δ_pos.le
+    linarith
+  have gives := (norm_answer_sub_le K₂_nonneg s_le' s'_le s'_near near.gives_le
+    gives_near).trans (fold (by simp only [k₀]; linarith))
+  have breaks := (norm_answer_sub_le K₃_nonneg s_le' s'_le s'_near near.breaks_le
+    breaks_near).trans (fold (by simp only [k₀]; linarith))
+  have sensed : ‖s'.1 - (s t).1‖ ≤ k₀ * δ :=
+    ((norm_fst_le (s' - s t)).trans s'_near).trans
+      (le_mul_of_one_le_left δ_pos.le (by simp only [k₀]; linarith))
+  have each (i : ι) : ‖colony'.cellRate s' k i f' - colony.cellRate (s t) k i (f t)‖ ≤
+      share + K i * ‖f' - f t‖ := by
+    refine (colony.norm_cellRate_sub_le near δ_pos.le δ_le L_nonneg (a₀_pos i) (entry gives i)
+      (entry breaks i) (entry sensed i) G_nonneg (entry (gives_le _ s_le') i)
+      (entry (breaks_le _ s_le') i) ((norm_nonneg _).trans_eq (reads t t_mem i).symm) (takes i).1
+      (takes_le t t_mem i) (takes i).2 (F_le t t_mem)
+      (fun below => (little i t t_mem ((reads t t_mem i) ▸ below)).le) η_pos.le f').trans ?_
+    have now := small i
+    have most_nonneg := (colony.around i).most_nonneg
+    have less : (B + k₀ * δ) * (((colony.around i).most + 1) * ‖f' - f t‖) ≤
+        (B + k₀) * (((colony.around i).most + 1) * ‖f' - f t‖) :=
+      mul_le_mul_of_nonneg_right (add_le_add_right (mul_le_of_le_one_right k₀_nonneg δ_le) _)
+        (by positivity)
+    simp only [rest] at now
+    simp only [K]
+    linarith
+  unfold signalRate
+  rw [← Finset.sum_sub_distrib]
+  refine (norm_sum_le_of_le _ fun i _ => each i).trans ?_
+  rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul, Finset.sum_mul]
+  refine add_le_add_left ?_ _
+  simp only [share]
+  rw [mul_div_assoc', div_le_iff₀ (by positivity)]
+  nlinarith
+
+end Rate
+
+/-! ### Courses -/
+
+variable {σ κ ι J : Type*} [Fintype κ] [Fintype ι] [Fintype J] {device : Device σ}
+  [IsFiniteMeasure device.volume] {colony : StillColony device.volume κ ι J} {level : κ → σ → ℝ}
+  {D : κ → ℝ} {T : ℝ} {c₀ : κ → Lp ℝ 2 device.volume} {z₀ : J → ℝ}
+  {p : ℝ → κ → device.SoluteField} {z : ℝ → J → ℝ}
+
+/-- A signal of a course, as a solution whose rate is known. -/
+theorem IsCourse.isMild_signal (course : colony.IsCourse level D T c₀ z₀ p z) {v : ℝ}
+    {S : κ → ℝ → Lp ℝ 2 device.volume →L[ℝ] Lp ℝ 2 device.volume}
+    {S' : κ → ℝ → AmountField device.volume →L[ℝ] AmountField device.volume}
+    (diffusion : ∀ k, device.IsDiffusion (level k) (D k) v (S k) (S' k)) (T_nonneg : 0 ≤ T) {R : ℝ}
+    (within : ∀ t ∈ Icc 0 T, ‖contents (fun k => (p t k).fst) (z t)‖ ≤ R) (k : κ) :
+    IsMild (S k) (fun t _ => made colony v p z k t) T (c₀ k) fun t => (p t k).fst where
+  continuousOn := course.continuousOn_signal diffusion T_nonneg within k
+  eq t t_mem := by
+    rw [← course.c_start k]
+    exact (course.isFed diffusion T_nonneg within k).2 t t_mem
+
+/-- A multiple of what is small is small. -/
+private theorem eventually_mul_le {a b : ℝ} (b_pos : 0 < b) : ∀ᶠ δ in 𝓝[>] (0 : ℝ), a * δ ≤ b := by
+  have continuous : Continuous fun δ : ℝ => a * δ := by fun_prop
+  refine nhdsWithin_le_nhds ((continuous.continuousAt.eventually_lt continuousAt_const
+    ?_).mono fun _ => le_of_lt)
+  simpa using b_pos
+
+variable [IsEmpty σ]
+
+/-- **Near colonies with near starts have near contents.** -/
+theorem IsCourse.exists_contents_near (course : colony.IsCourse level D T c₀ z₀ p z)
+    (diffuses : ∀ k, device.Diffuses (level k)) (D_pos : ∀ k, 0 < D k)
+    (bounded : κ → Bornology.IsBounded device.Ω) (T_nonneg : 0 ≤ T) :
+    ∃ M : ℝ, ∀ ε > 0, ∀ᶠ δ in 𝓝[>] (0 : ℝ), ∀ colony' : StillColony device.volume κ ι J,
+      colony.IsNear colony' M δ → ∀ c₀' z₀' p' z', ∀ T' ∈ Icc 0 T, (∀ k, ‖c₀' k - c₀ k‖ ≤ δ) →
+        ‖z₀' - z₀‖ ≤ δ → colony'.IsCourse level D T' c₀' z₀' p' z' → ∀ t ∈ Icc 0 T',
+          ‖contents (fun k => (p' t k).fst) (z' t) - contents (fun k => (p t k).fst) (z t)‖ <
+            ε := by
+  obtain ⟨R, within⟩ := course.exists_le bounded T_nonneg
+  choose _ diffuses using diffuses
+  choose S S' diffusion using fun k => diffuses k (D k) 0 (D_pos k) le_rfl
+  have spreading := isSpreading_spreadContents (J := J) (fun k => (diffusion k).spreading')
+    (le_refl (0 : ℝ))
+  have mild := course.isMild diffusion le_rfl T_nonneg within
+  obtain ⟨K, K_nonneg, lipschitz⟩ := colony.isLipschitzWithin_shifted (R + 1) 0
+  obtain ⟨M, reacts⟩ := colony.exists_reaction_near (R + 1)
+  refine ⟨M, fun ε ε_pos => ?_⟩
+  obtain ⟨δ₁, δ₁_pos, near_amounts⟩ := mild.exists_near spreading T_nonneg within K_nonneg
+    lipschitz ε_pos
+  obtain ⟨δ₂, δ₂_pos, near_reaction⟩ := reacts δ₁ δ₁_pos
+  have zero (c : κ → Lp ℝ 2 device.volume) (z : J → ℝ) :
+      spreadContents S' 0 0 (contents c z) = contents c z := by
+    refine Prod.ext (funext fun k => (diffusion k).zero' _) ?_
+    change Real.exp (-(0 * max 0 0)) • z = z
+    simp
+  filter_upwards [eventually_mul_le (a := 1) δ₂_pos, eventually_mul_le (a := 1) δ₁_pos,
+    eventually_mul_le (a := ‖toAmount device.volume‖) δ₁_pos] with δ le₂ le₁ amount_le
+  rw [one_mul] at le₂ le₁
+  intro colony' near c₀' z₀' p' z' T' T'_mem c₀_near z₀_near course'
+  obtain ⟨R', within'⟩ := course'.exists_le bounded T'_mem.1
+  refine near_amounts (fun y => (0 : ℝ) • y + colony'.reaction y) _ _ T' T'_mem
+    (course'.isMild diffusion le_rfl T'_mem.1 within')
+    ((colony'.isLipschitzWithin_shifted (R + 1) 0).continuousOn_comp continuousOn_id
+      fun _ => id) (zero _ _) (zero _ _) ?_ fun x x_le => ?_
+  · refine max_le ((pi_norm_le_iff_of_nonneg δ₁_pos.le).mpr fun k => ?_) (z₀_near.trans le₁)
+    change ‖toAmount _ (c₀' k) - toAmount _ (c₀ k)‖ ≤ δ₁
+    rw [← map_sub]
+    exact ((toAmount device.volume).le_opNorm _).trans
+      ((mul_le_mul_of_nonneg_left (c₀_near k) (norm_nonneg _)).trans amount_le)
+  · rw [add_sub_add_left_eq_sub]
+    exact near_reaction colony' (near.mono le_rfl le₂) x x_le
+
+/-- **Signals that are changed at near rates are near**, for square-integrable fields. -/
+theorem IsCourse.norm_signal_sub_lt (course : colony.IsCourse level D T c₀ z₀ p z)
+    (bounded : κ → Bornology.IsBounded device.Ω) (diffuses : ∀ k, device.Diffuses (level k))
+    (D_pos : ∀ k, 0 < D k) {colony' : StillColony device.volume κ ι J} {T' : ℝ}
+    (T'_mem : T' ∈ Icc 0 T) {c₀' : κ → Lp ℝ 2 device.volume} {z₀' : J → ℝ}
+    {p' : ℝ → κ → device.SoluteField} {z' : ℝ → J → ℝ}
+    (course' : colony'.IsCourse level D T' c₀' z₀' p' z') {k : κ} {K δ ε : ℝ} (K_nonneg : 0 ≤ K)
+    (ε_pos : 0 < ε) (δ_nonneg : 0 ≤ δ) (small : (1 + T) * Real.exp (K * T) * δ ≤ ε / 2)
+    (start : ‖c₀' k - c₀ k‖ ≤ δ)
+    (near : ∀ t ∈ Icc 0 T', ‖made colony' 0 p' z' k t - made colony 0 p z k t‖ ≤
+      δ + K * ‖(p' t k).fst - (p t k).fst‖) :
+    ∀ t ∈ Icc 0 T', ‖(p' t k).fst - (p t k).fst‖ < ε := by
+  have T_nonneg : 0 ≤ T := T'_mem.1.trans T'_mem.2
+  obtain ⟨R, within⟩ := course.exists_le bounded T_nonneg
+  obtain ⟨R', within'⟩ := course'.exists_le bounded T'_mem.1
+  choose _ diffuses using diffuses
+  choose S S' diffusion using fun k => diffuses k (D k) 0 (D_pos k) le_rfl
+  exact (course.isMild_signal diffusion T_nonneg within k).norm_sub_lt_of_known
+    (course'.isMild_signal diffusion T'_mem.1 within' k) (diffusion k).spreading T'_mem K_nonneg
+    δ_nonneg (course.isFed diffusion T_nonneg within k).1
+    (course'.isFed diffusion T'_mem.1 within' k).1 ε_pos small start near
+
+/-- **Near colonies with near starts have near courses.** The cells of the other colony may take no
+more of what they read than `L` times as much, for one `L` that is given beforehand. -/
+theorem IsCourse.exists_near (course : colony.IsCourse level D T c₀ z₀ p z)
+    (diffuses : ∀ k, device.Diffuses (level k)) (D_pos : ∀ k, 0 < D k)
+    (bounded : κ → Bornology.IsBounded device.Ω) (T_nonneg : 0 ≤ T) :
+    ∃ M : ℝ, ∀ L : ℝ, ∀ ε > 0, ∃ δ > 0, ∀ colony' : StillColony device.volume κ ι J,
+      colony.IsNear colony' M δ →
+      (∀ s, ‖s‖ ≤ M → ∀ i k, 0 ≤ s.1 i k → colony'.takes s i k ≤ L * s.1 i k) →
+      ∀ c₀' z₀' p' z', ∀ T' ∈ Icc 0 T, (∀ k, ‖c₀' k - c₀ k‖ ≤ δ) → ‖z₀' - z₀‖ ≤ δ →
+        colony'.IsCourse level D T' c₀' z₀' p' z' →
+          ∀ t ∈ Icc 0 T', (∀ k, ‖(p' t k).fst - (p t k).fst‖ < ε) ∧ ‖z' t - z t‖ < ε := by
+  obtain ⟨M₁, near_contents⟩ := course.exists_contents_near diffuses D_pos bounded T_nonneg
+  obtain ⟨R, within⟩ := course.exists_le bounded T_nonneg
+  have R_nonneg : 0 ≤ R := (norm_nonneg _).trans (within 0 ⟨le_rfl, T_nonneg⟩)
+  obtain ⟨m, m_nonneg, senses_le⟩ := (colony.isLipschitzWithin_senses R).exists_le
+  obtain ⟨K', K'_nonneg, senses_near⟩ := colony.isLipschitzWithin_senses (R + 1)
+  obtain ⟨L₀, L₀_nonneg, takes_le⟩ := colony.exists_takes_le R
+  have signal_continuous (k : κ) : ContinuousOn (fun t => (p t k).fst) (Icc 0 T) := by
+    choose _ diffuses using diffuses
+    choose S S' diffusion using fun k => diffuses k (D k) 0 (D_pos k) le_rfl
+    exact course.continuousOn_signal diffusion T_nonneg within k
+  refine ⟨max M₁ (m + 1), fun L ε ε_pos => ?_⟩
+  -- the rate of each signal, once what is sensed is near
+  choose K₂ K₂_nonneg rates using fun k => colony.exists_signalRate_near k
+    (L := max L L₀) (L₀_nonneg.trans (le_max_right _ _))
+    (s := fun t => colony.senses (contents (fun k => (p t k).fst) (z t))) (signal_continuous k)
+    (fun t t_mem => senses_le _ (within t t_mem)) (fun _ _ _ => rfl)
+    (fun t t_mem i => (takes_le _ (within t t_mem) i k).trans
+      (mul_le_mul_of_nonneg_right (le_max_right _ _) (norm_nonneg _)))
+  let growth (k : κ) : ℝ := (1 + T) * Real.exp (K₂ k * T)
+  have growth_pos (k : κ) : 0 < growth k := by positivity
+  let slack (k : κ) : ℝ := ε / (2 * growth k)
+  have slack_pos (k : κ) : 0 < slack k := div_pos ε_pos (mul_pos two_pos (growth_pos k))
+  have slack_eq (k : κ) : growth k * slack k = ε / 2 := by
+    have := (growth_pos k).ne'
+    simp only [slack]
+    field_simp
+  obtain ⟨δ₂, ⟨near_rates, δ₂_le⟩, δ₂_pos⟩ := (((eventually_all.mpr fun k =>
+    rates k (slack k) (slack_pos k)).and (eventually_mul_le (a := 1) one_pos)).and
+      self_mem_nhdsWithin).exists
+  rw [one_mul] at δ₂_le
+  replace δ₂_pos : 0 < δ₂ := δ₂_pos
+  let ε₁ := min (min ε 1) (δ₂ / (2 * (K' + 1)))
+  have ε₁_pos : 0 < ε₁ := lt_min (lt_min ε_pos one_pos) (by positivity)
+  have ε₁_le : K' * ε₁ ≤ δ₂ / 2 := by
+    have := (le_div_iff₀ (by positivity : 0 < 2 * (K' + 1))).mp
+      (min_le_right (min ε 1) (δ₂ / (2 * (K' + 1))))
+    change ε₁ * _ ≤ _ at this
+    linarith
+  obtain ⟨δ, ⟨⟨⟨near_all, le₂⟩, sensed_le⟩, slack_le⟩, δ_pos⟩ :=
+    (((((near_contents ε₁ ε₁_pos).and (eventually_mul_le (a := 1) δ₂_pos)).and
+      (eventually_mul_le (a := R + 1) (half_pos δ₂_pos))).and
+      (eventually_all.mpr fun k => eventually_mul_le (a := 1) (slack_pos k))).and
+        self_mem_nhdsWithin).exists
+  simp only [one_mul] at le₂ slack_le
+  replace δ_pos : 0 < δ := δ_pos
+  refine ⟨δ, δ_pos, ?_⟩
+  intro colony' near takes'_le c₀' z₀' p' z' T' T'_mem c₀_near z₀_near course'
+  have amounts := near_all colony' (near.mono (le_max_left _ _) le_rfl) c₀' z₀' p' z' T' T'_mem
+    c₀_near z₀_near course'
+  -- what the cells sense
+  have sensed : ∀ t ∈ Icc 0 T', ‖colony'.senses (contents (fun k => (p' t k).fst) (z' t)) -
+      colony.senses (contents (fun k => (p t k).fst) (z t))‖ ≤ δ₂ := by
+    intro t t_mem
+    have apart := (amounts t t_mem).le
+    have y_le := within t ⟨t_mem.1, t_mem.2.trans T'_mem.2⟩
+    generalize contents (fun k => (p' t k).fst) (z' t) = y' at *
+    generalize contents (fun k => (p t k).fst) (z t) = y at *
+    have y'_le : ‖y'‖ ≤ R + 1 := by
+      have := norm_sub_norm_le y' y
+      have : ε₁ ≤ 1 := (min_le_left _ _).trans (min_le_right _ _)
+      linarith
+    have first := (colony.norm_senses_sub_le near δ_pos.le y').trans
+      (mul_le_mul_of_nonneg_left y'_le δ_pos.le)
+    have second := (senses_near _ _ y'_le (y_le.trans (by linarith))).trans
+      (mul_le_mul_of_nonneg_left apart K'_nonneg)
+    have := norm_sub_le_norm_sub_add_norm_sub (colony'.senses y') (colony.senses y')
+      (colony.senses y)
+    linarith
+  refine fun t t_mem => ⟨fun k => ?_, (norm_snd_le _).trans_lt
+    ((amounts t t_mem).trans_le ((min_le_left _ _).trans (min_le_left _ _)))⟩
+  refine course.norm_signal_sub_lt bounded diffuses D_pos T'_mem course' (K₂_nonneg k) ε_pos
+    (slack_pos k).le (slack_eq k).le ((c₀_near k).trans (slack_le k)) (fun t t_mem => ?_) t t_mem
+  have t_mem' : t ∈ Icc 0 T := ⟨t_mem.1, t_mem.2.trans T'_mem.2⟩
+  have now := sensed t t_mem
+  have s'_le : ‖colony'.senses (contents (fun k => (p' t k).fst) (z' t))‖ ≤ max M₁ (m + 1) := by
+    refine le_trans ?_ (le_max_right _ _)
+    linarith [norm_sub_norm_le (colony'.senses (contents (fun k => (p' t k).fst) (z' t)))
+      (colony.senses (contents (fun k => (p t k).fst) (z t))), senses_le _ (within t t_mem')]
+  simp only [made, zero_smul, zero_add]
+  exact near_rates k colony' (near.mono (le_max_right _ _) le₂) t t_mem' _ now
+    (fun i => ⟨norm_nonneg _, (takes'_le _ s'_le i k (norm_nonneg _)).trans
+      (mul_le_mul_of_nonneg_right (le_max_left _ _) (norm_nonneg _))⟩) _
+
+end MicroSimulator.StillColony

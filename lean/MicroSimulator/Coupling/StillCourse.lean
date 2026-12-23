@@ -399,13 +399,18 @@ namespace IsCourse
 
 variable {p : ℝ → κ → device.SoluteField} {z : ℝ → J → ℝ}
 
-/-- **A course solves the equation for the contents.** -/
-theorem isMild (course : colony.IsCourse level D T c₀ z₀ p z)
-    (diffusion : ∀ k, device.IsDiffusion (level k) (D k) v (S k) (S' k)) (v_nonneg : 0 ≤ v)
-    (T_nonneg : 0 ≤ T) {R : ℝ}
-    (within : ∀ t ∈ Icc 0 T, ‖contents (fun k => (p t k).fst) (z t)‖ ≤ R) :
-    IsMild (spreadContents S' v) (fun _ y => v • y + colony.reaction y) T (contents c₀ z₀)
-      fun t => contents (fun k => (p t k).fst) (z t) := by
+variable (colony v p z) in
+/-- **What is made of signal `k`** along a course, with the loss `v` made good. -/
+noncomputable def made (k : κ) (t : ℝ) : Lp ℝ 2 device.volume :=
+  v • (p t k).fst +
+    colony.signalRate 2 (colony.senses (contents (fun k => (p t k).fst) (z t))) k (p t k).fst
+
+/-- **Each signal of a course solves Duhamel's equation.** -/
+theorem isFed (course : colony.IsCourse level D T c₀ z₀ p z)
+    (diffusion : ∀ k, device.IsDiffusion (level k) (D k) v (S k) (S' k)) (T_nonneg : 0 ≤ T) {R : ℝ}
+    (within : ∀ t ∈ Icc 0 T, ‖contents (fun k => (p t k).fst) (z t)‖ ≤ R) (k : κ) :
+    IntervalIntegrable (made colony v p z k) volume 0 T ∧
+      IsFed (S k) T (fun t => (p t k).fst) (made colony v p z k) := by
   have z_continuous : ContinuousOn z (Icc 0 T) :=
     continuousOn_pi.mpr fun j => (course.numbers j).continuousOn T_nonneg
   have c_memLp (k : κ) : MemLp (fun t => (p t k).fst) 2 (volume.restrict (Icc 0 T)) :=
@@ -419,44 +424,58 @@ theorem isMild (course : colony.IsCourse level D T c₀ z₀ p z)
     let reads := ((colony.near i).weigh 1).comp (toAmount device.volume)
     exact (reads.continuous.comp_aestronglyMeasurable
       (c_memLp k).aestronglyMeasurable).norm.aemeasurable
-  -- the equation of each signal
-  have fed (k : κ) : ∃ g : ℝ → Lp ℝ 2 device.volume, IntervalIntegrable g volume 0 T ∧
-      (∀ t, g t = v • (p t k).fst +
-        colony.signalRate 2 (colony.senses (contents (fun k => (p t k).fst) (z t))) k (p t k).fst) ∧
-      IsFed (S k) T (fun t => (p t k).fst) g := by
-    obtain ⟨K, C, K_nonneg, bound⟩ := colony.exists_signalRate_le 2 R k
-    have c_integrable : Integrable (fun t => (p t k).fst) (volume.restrict (Icc 0 T)) :=
-      (c_memLp k).integrable one_le_two
-    have rate_integrable : Integrable (fun t => colony.signalRate 2
-        (colony.senses (contents (fun k => (p t k).fst) (z t))) k (p t k).fst)
-        (volume.restrict (Icc 0 T)) := by
-      refine ((c_integrable.norm.const_mul K).add (integrable_const C)).mono'
-        (colony.aestronglyMeasurable_signalRate 2 k senses_measurable
-          c_integrable.aestronglyMeasurable) ?_
-      refine (ae_restrict_iff' measurableSet_Icc).mpr (.of_forall fun t t_mem => ?_)
-      obtain ⟨near, none⟩ := bound _ (within t t_mem)
-      have moved := near (p t k).fst 0
-      rw [sub_zero] at moved
-      have := norm_sub_norm_le (colony.signalRate 2
-        (colony.senses (contents (fun k => (p t k).fst) (z t))) k (p t k).fst)
-        (colony.signalRate 2 (colony.senses (contents (fun k => (p t k).fst) (z t))) k 0)
-      simp only [Pi.add_apply]
-      linarith
-    have made : IntervalIntegrable (fun t => v • (p t k).fst + colony.signalRate 2
-        (colony.senses (contents (fun k => (p t k).fst) (z t))) k (p t k).fst) volume 0 T :=
-      (intervalIntegrable_iff_integrableOn_Icc_of_le T_nonneg).mpr
-        ((c_integrable.smul v).add rate_integrable)
-    have shifted := (course.signals k).shift T_nonneg v
-    rw [zero_add] at shifted
-    exact ⟨_, made, fun _ => rfl, (diffusion k).isFed T_nonneg made shifted⟩
-  choose g g_integrable g_eq g_fed using fed
-  have part {t : ℝ} (t_mem : t ∈ Icc 0 T) (k : κ) : IntervalIntegrable (g k) volume 0 t :=
+  obtain ⟨K, C, K_nonneg, bound⟩ := colony.exists_signalRate_le 2 R k
+  have c_integrable : Integrable (fun t => (p t k).fst) (volume.restrict (Icc 0 T)) :=
+    (c_memLp k).integrable one_le_two
+  have rate_integrable : Integrable (fun t => colony.signalRate 2
+      (colony.senses (contents (fun k => (p t k).fst) (z t))) k (p t k).fst)
+      (volume.restrict (Icc 0 T)) := by
+    refine ((c_integrable.norm.const_mul K).add (integrable_const C)).mono'
+      (colony.aestronglyMeasurable_signalRate 2 k senses_measurable
+        c_integrable.aestronglyMeasurable) ?_
+    refine (ae_restrict_iff' measurableSet_Icc).mpr (.of_forall fun t t_mem => ?_)
+    obtain ⟨near, none⟩ := bound _ (within t t_mem)
+    have moved := near (p t k).fst 0
+    rw [sub_zero] at moved
+    have := norm_sub_norm_le (colony.signalRate 2
+      (colony.senses (contents (fun k => (p t k).fst) (z t))) k (p t k).fst)
+      (colony.signalRate 2 (colony.senses (contents (fun k => (p t k).fst) (z t))) k 0)
+    simp only [Pi.add_apply]
+    linarith
+  have made : IntervalIntegrable (fun t => v • (p t k).fst + colony.signalRate 2
+      (colony.senses (contents (fun k => (p t k).fst) (z t))) k (p t k).fst) volume 0 T :=
+    (intervalIntegrable_iff_integrableOn_Icc_of_le T_nonneg).mpr
+      ((c_integrable.smul v).add rate_integrable)
+  have shifted := (course.signals k).shift T_nonneg v
+  rw [zero_add] at shifted
+  exact ⟨made, (diffusion k).isFed T_nonneg made shifted⟩
+
+/-- **A signal of a course varies continuously** in the square-integrable fields. -/
+theorem continuousOn_signal (course : colony.IsCourse level D T c₀ z₀ p z)
+    (diffusion : ∀ k, device.IsDiffusion (level k) (D k) v (S k) (S' k)) (T_nonneg : 0 ≤ T) {R : ℝ}
+    (within : ∀ t ∈ Icc 0 T, ‖contents (fun k => (p t k).fst) (z t)‖ ≤ R) (k : κ) :
+    ContinuousOn (fun t => (p t k).fst) (Icc 0 T) :=
+  have ⟨made, fed⟩ := course.isFed diffusion T_nonneg within k
+  (((diffusion k).spreading.continuous _).continuousOn.add
+    ((diffusion k).spreading.continuousOn_integral made)).congr fed
+
+/-- **A course solves the equation for the contents.** -/
+theorem isMild (course : colony.IsCourse level D T c₀ z₀ p z)
+    (diffusion : ∀ k, device.IsDiffusion (level k) (D k) v (S k) (S' k)) (v_nonneg : 0 ≤ v)
+    (T_nonneg : 0 ≤ T) {R : ℝ}
+    (within : ∀ t ∈ Icc 0 T, ‖contents (fun k => (p t k).fst) (z t)‖ ≤ R) :
+    IsMild (spreadContents S' v) (fun _ y => v • y + colony.reaction y) T (contents c₀ z₀)
+      fun t => contents (fun k => (p t k).fst) (z t) := by
+  have z_continuous : ContinuousOn z (Icc 0 T) :=
+    continuousOn_pi.mpr fun j => (course.numbers j).continuousOn T_nonneg
+  choose g_integrable g_fed using course.isFed diffusion T_nonneg within
+  have part {t : ℝ} (t_mem : t ∈ Icc 0 T) (k : κ) :
+      IntervalIntegrable (made colony v p z k) volume 0 t :=
     (g_integrable k).mono_set (uIcc_subset_uIcc_left (by rwa [uIcc_of_le T_nonneg]))
   have continuous : ContinuousOn (fun t => contents (fun k => (p t k).fst) (z t)) (Icc 0 T) := by
     refine .prodMk (continuousOn_pi.mpr fun k =>
-      (toAmount _).continuous.comp_continuousOn ?_) z_continuous
-    exact (((diffusion k).spreading.continuous _).continuousOn.add
-      ((diffusion k).spreading.continuousOn_integral (g_integrable k))).congr (g_fed k)
+      (toAmount _).continuous.comp_continuousOn
+        (course.continuousOn_signal diffusion T_nonneg within k)) z_continuous
   have rate_continuous := (colony.isLipschitzWithin_shifted R v).continuousOn_comp continuous within
   refine ⟨continuous, fun t t_mem => ?_⟩
   refine (eq_spreadContents_iff (fun k => (diffusion k).spreading') v_nonneg t_mem.1
@@ -468,7 +487,7 @@ theorem isMild (course : colony.IsCourse level D T c₀ z₀ p z)
       ((diffusion k).spreading.intervalIntegrable (part t_mem k) t), course.c_start k] at now
     refine now.trans (congrArg (_ + ·) (intervalIntegral.integral_congr fun s _ => ?_))
     beta_reduce
-    rw [← (diffusion k).agree, g_eq, map_add, map_smul, toAmount_signalRate]
+    rw [← (diffusion k).agree, made, map_add, map_smul, toAmount_signalRate]
     rfl
   · have shifted : IntervalIntegrable (fun t => v * z t j +
         colony.change (colony.senses (contents (fun k => (p t k).fst) (z t))) j) volume 0 T :=
