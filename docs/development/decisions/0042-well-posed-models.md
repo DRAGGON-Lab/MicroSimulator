@@ -1,0 +1,59 @@
+# ADR 0042: the engine runs only models that are well posed
+
+- Status: proposed
+- Date: 2026-12-23
+
+## Context
+
+A simulation is worth trusting when the model behind it has an answer for the simulation to approach. Some documents that the format allows describe no such model. A species whose rate of production is the square of its own level reaches infinity in finite time. A rate that is one below a threshold and minus one above it has no solution once the level arrives at the threshold, and a run of it flickers there at a pace set by the time step. A strain that changes on contact with a stated probability per step changes about twice as often when the step is halved, so that shortening the step approaches nothing. In each case the engine returns numbers, and nothing in them shows that they belong to the step and not to the model.
+
+The user is the wrong person to find this out. Whether a set of rate laws can run away, or a switch can stall, is a question about the whole document, and halving the step to see whether a result settles is evidence only for the run that was tried.
+
+The Lean library ([ADR 0039](0039-lean-mathematics.md)) can settle the question for a class of models at once, if the class is one that a program can recognize. That asks something of the format as well as of the proofs. A condition such as "the rates are Lipschitz and grow at most linearly" is a fine hypothesis for a theorem and useless to someone who holds a document.
+
+## Decision
+
+**A model runs only if a theorem covers it.** The theorem says that every document the check accepts describes a well-posed model. There is no setting that skips the check. A feature that the engine gains is accepted once the theorem covers it.
+
+**Well posed means three things.** From every start, and for almost every sequence of random draws, there is exactly one history of the model up to any time, with finitely many events in it. The state at any time then has one probability distribution. And with the same draws, a small enough change to the start makes a small change to the state at a given time. The third holds wherever a history crosses the thresholds of its events cleanly. It cannot hold for a cell that comes exactly to the length it divides at and stalls there, because the least change decides whether it divides, and no rule on documents removes that case.
+
+**The promise is about the model and not the numbers.** That a run approaches the model as its step shortens is a separate theorem. A run that needs more memory, iterations, or molecules than the engine allows stops with an error.
+
+The check asks for the following. The first six concern the expressions of a document, and the check finds them by working out, for every subexpression, the range it can take and how fast it can grow.
+
+**A rate varies continuously.** `growth`, `expression`, `exchange`, `degradation`, `swimming`, `tumbling`, `shedding`, and `propensity` compare only things that stay constant between events: a count, another property, a radius, or a strain. A rate that depends on whether a plasmid is present is therefore accepted, and one that switches at a nutrient level is not. A Hill function states a switch of any steepness, and a change of strain on a condition states a switch that a cell makes once. A divisor stays above a positive constant, a logarithm's argument does too, and a power below one is not taken of something that can reach zero.
+
+**A level never becomes negative.** The rate of a species is not negative where its level is zero, and no starting level or inherited factor is. The levels that a document states for its media are not negative either.
+
+**A cell takes up only what is there.** An `exchange` is not negative where its signal is zero. Uptake that follows growth by a yield satisfies this when growth stops without the nutrient, and constant uptake does not. A `degradation` is not negative.
+
+**Nothing runs away.** The rate of a quantity is bounded by products of quantities that do not depend on it, times at most one that does. The check draws an arrow to each species, signal, count, and to the cells' size from everything its production grows with. Quantities that lie on a common loop may appear together only to the first power in total. Hill functions grow with nothing, so gene circuits with feedback pass, as do linear loss, passive exchange, and an enzyme that acts on a signal. Loss is not limited.
+
+**Growth is not negative.** A cell cannot then shorten to nothing. Starvation is stated by `death`, or by growth that falls to zero.
+
+**An assigned species does not depend on itself.** An assignment that reads its own species, directly or through others, counts steps. A rate that reads an assigned species reads the expression it is assigned, which then meets the conditions of a rate.
+
+**A condition is built from comparisons,** and `Equal` compares only things that are constant between events. An event happens on reaching the boundary that a comparison states, so `Less` and `LessEqual` describe the same model.
+
+**Changes of strain on a condition do not form a loop.** Two strains whose conditions each lead to the other can change forever at one instant. A loop that also passes through a change at a rate is accepted, because that rate is bounded. Division needs no such rule: it conserves a cell's length plus the diameter of its caps and happens only to a cell that has room for two more caps, so a colony that has grown by a bounded amount has divided a bounded number of times.
+
+**A change of strain on contact happens at a rate.** A transition states `rate`, per unit time and per touching neighbor, in place of `probability`. A cell that touches `n` such neighbors changes within a step `dt` with the probability `1 - exp(-rate n dt)`. A probability `p` that was fitted at a step `dt` is the rate `-ln(1 - p) / dt`.
+
+**A signal diffuses.** `diffusion` is stated and positive. A medium that is mixed so well, or diffuses so slowly, that its diffusion does not matter still has a value for it.
+
+**A reservoir is never overdrawn.** The check compares what a reservoir's ports draw, over the whole of their schedules, with what its feed and other ports bring in. Where the flow answers the cells, the ports' fluxes are not known beforehand, and a model with a reservoir is accepted only if its ports state speeds or every port of the device opens onto that reservoir.
+
+**The check is conservative.** Whether a formula can reach infinity is not decidable in general, so the check refuses some models that are harmless. A refusal names the strain, the rule, the reason, and a form that passes.
+
+**The check exists twice.** Lean holds the check that the theorem is about. The engine holds its own, where it validates a definition, so that documents, builders in every language, and imported SBML all meet it. The Lean library writes documents with their verdicts among its worked examples, and the engine's tests must reach the same verdict on each.
+
+**What is not yet proved is said to be so.** [Well-posedness](../well-posedness.md) lists every feature of a model as refused, proved, or to prove. The engine runs the features that are still to prove, and the documentation does not make the promise above until none is left.
+
+## Consequences
+
+- A prototype of the check on expressions, conditions, transitions, and diffusion accepts 46 of the repository's 51 model documents. The other five are `biopixel` and the conjugation tutorial, which state a probability of changing on contact; two examples of a layout's defaults, which leave diffusion at zero; and `everything`, which exists to use every operation. The prototype does not check reservoirs.
+- `Transition.probability` and the default of `diffusion` leave the format, and documents that rely on them are rewritten.
+- Changing a rate law can turn a model that runs into one that is refused. The refusal comes before the first step.
+- Three parts of the engine may have to change instead of being proved. The force between two cells jumps where their centerlines cross, the shallow flow jumps where the depth of a layout does, and cohesion depends on whether two cells have touched before.
+- A model with continuous noise, such as the Brownian motion of cells, needs a theory that the library does not have, and is not added without it.
+- The state of a run that a program edits between steps is the start of a new history, and the check applies to it as to any start.

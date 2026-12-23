@@ -1,0 +1,67 @@
+# Well-posedness
+
+[ADR 0042](decisions/0042-well-posed-models.md) sets the aim that every model the engine runs is well posed, by a theorem of the [Lean library](../../lean/README.md). This page says how far that aim is met, member by member of the [model format](../../spec/v1alpha1/model.md).
+
+Each feature has one of three states. A feature is **refused** when the check turns it away, because no theorem could cover it. It is **proved** when the theorem covers it together with everything else that is proved. It is **to prove** when the engine runs it without that support.
+
+**No feature of the coupled model is proved.** The library proves that the systems solved within a step have one answer, which is a statement about the discrete problem at one instant and not about the model over time. The check is not in the engine, so the refusals below are what it will refuse.
+
+## Strains
+
+| Member | Refused | To prove |
+| --- | --- | --- |
+| `growth` | A rate that jumps, is negative, or grows with the cell | Growth that reads signals, species, and place |
+| `expression` | A rate that jumps, runs away, or is negative at a level of zero | Any number of species in cells that grow, with dilution |
+| `exchange` | The same, and uptake of a signal that has run out | Release and uptake spread around a cell |
+| `degradation` | A negative or jumping rate | Loss from the medium where cells are, spread over `averagingRadius` |
+| `assignment` | A species that depends on itself | Assigned species that rates read |
+| `reactions` | A propensity that makes a count run away | Counts that jump at random and that rates read |
+| `divisionLength`, `addsLength`, `divisionFraction` | | Division at drawn lengths, into drawn shares |
+| `divisionCondition`, `death` | A condition not built from comparisons, or `Equal` on something that varies | Events on reaching a boundary, and several at one instant |
+| `jitter`, `divisionAxis` | | Daughters placed at drawn angles, which may overlap neighbors |
+| `inheritance`, `partitions`, `shares` | A negative factor | Levels and counts dealt to daughters |
+| `anchors`, a founder's `fixed` | | Cells that contact does not move |
+| `swimming` | A speed that jumps | Thrust along the axis, and its reaction on the fluid |
+| `tumbling`, `tumblesInPlane` | A rate that jumps | Turns at a random time |
+| `cohesion` | | A pull that begins on touching and ends at a distance |
+| `jointStrength` | | Joints, and their letting go at a force |
+| `diffusionInside` | | Diffusivity that depends on where the cells are |
+| `shedding` | A rate that jumps or runs away | New cells at random times and places |
+| `transitions` by contact | A probability per step | Changes at a rate that jumps as contacts form |
+| `transitions` by condition | A loop of conditions | Changes on reaching a boundary |
+| `initialSpecies`, `initialProperties`, founders | A negative level | Random starts |
+| `radius` | | Cells of different radii, and spheres |
+
+## Environment
+
+| Member | Refused | To prove |
+| --- | --- | --- |
+| `Substrate`, and a `Chamber` with no lattice | | Cells in unbounded space, with no signals |
+| A `Chamber` with a lattice | | Signals in a box, and curved walls inside it |
+| `Layout` | | A device made of boxes, with corners |
+| `Dish` | | Cells held in a cylinder |
+| `resolvedFlow` | | Stokes-Brinkman flow |
+| Shallow flow | | A velocity that jumps where the depth does |
+| `ports`, by pressure or speed | | Flow through them, and transport across them |
+| A port's `schedule`, a medium's `inlet` | | Boundary values that change or jump in time |
+| A port that takes its media from the direction of its flow | | A boundary level that changes as the flow reverses |
+| `diffusion` | Zero | Transport by diffusion and flow |
+| `reservoirs` | A reservoir that can be overdrawn | Concentrations that answer what the ports carry |
+| `surface.friction` | | Friction that rises with the force on a wall |
+| `surface.adhesion` | | Links that bind and let go at random, at a rate that rises with force |
+| `removal` | As for `death` | As for `death` |
+
+## Mechanics and flow
+
+| Member | Refused | To prove |
+| --- | --- | --- |
+| `mechanics.enabled` false | | Growth and chemistry of cells that nothing moves |
+| `contactStiffness`, `wallStiffness` | | A contact force that jumps where centerlines cross |
+| `axialStiffness` | | A length that shortens under load and must stay positive |
+| `load` | | Growth that depends on the contact force |
+| `flowFeedback.hindrance`, `maxVolumeFraction` | | Drag that rises with crowding |
+| `flowFeedback.averagingRadius` | | Forces spread over the fluid |
+| `numerics.flow.resolveInterval` zero | | A flow solved once, which carries the cells |
+| `numerics.flow.resolveInterval` positive | | A flow that answers the cells at every instant |
+
+The remaining members of `numerics` choose how a model is computed. They belong to the theorem that a run approaches its model as the step and the lattice are refined, which is separate from this page. `flow.resolveInterval`, `flowFeedback.couplingTolerance`, and `degradation.interval` also delay one part of the model behind another. A delay counted in steps vanishes as the step shortens, while a positive `couplingTolerance` leaves an error of its own size.
