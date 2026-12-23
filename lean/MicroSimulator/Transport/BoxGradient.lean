@@ -255,6 +255,17 @@ theorem norm_modePair_sq (ordered : ∀ i, a i < b i) (n : Fin 3 → ℕ) :
     ‖modePair a b n‖ ^ 2 = 1 + modeRate a b n := by
   rw [← real_inner_self_eq_norm_sq, inner_modePair_modePair ordered, ite_eq_left rfl]
 
+/-- The square of a sum of modes with their gradients. -/
+theorem norm_sum_modePair_sq (ordered : ∀ i, a i < b i) (s : Finset (Fin 3 → ℕ))
+    (w : (Fin 3 → ℕ) → ℝ) :
+    ‖∑ n ∈ s, w n • modePair a b n‖ ^ 2 = ∑ n ∈ s, (1 + modeRate a b n) * w n ^ 2 := by
+  rw [← real_inner_self_eq_norm_sq, sum_inner]
+  refine Finset.sum_congr rfl fun n n_mem => ?_
+  rw [inner_sum]
+  simp only [inner_smul_left, inner_smul_right, inner_modePair_modePair ordered, conj_trivial,
+    mul_ite, mul_zero, Finset.sum_ite_eq, n_mem, ↓reduceIte]
+  ring
+
 /-- **The modes of a field, each with its gradient, sum to the field with its gradient.** -/
 theorem HasGradient.hasSum (ordered : ∀ i, a i < b i) {f : BoxField a b} (has : HasGradient f) :
     HasSum (fun n => ⟪unitMode a b n, f⟫ • modePair a b n) (withGradient f) := by

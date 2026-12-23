@@ -135,6 +135,14 @@ theorem norm_diffuse_le (t : ℝ) (f : BoxField a b) : ‖diffuse ordered t f‖
 theorem diffuse_zero (f : BoxField a b) : diffuse ordered 0 f = f :=
   ext_unitMode ordered fun n => by rw [inner_diffuse ordered le_rfl]; simp
 
+/-- Before the start nothing has spread. -/
+theorem diffuse_of_nonpos {t : ℝ} (past : t ≤ 0) (f : BoxField a b) : diffuse ordered t f = f := by
+  have same : diffuse ordered t f = diffuse ordered 0 f := by
+    unfold diffuse
+    congr 2
+    simp [past]
+  rw [same, diffuse_zero]
+
 /-- **Spreading twice is spreading for longer.** -/
 theorem diffuse_add {s t : ℝ} (s_nonneg : 0 ≤ s) (t_nonneg : 0 ≤ t) (f : BoxField a b) :
     diffuse ordered (s + t) f = diffuse ordered s (diffuse ordered t f) :=
@@ -388,11 +396,7 @@ theorem diffuse_nonneg (t : ℝ) {f : BoxField a b} (f_nonneg : 0 ≤ f) : 0 ≤
   rcases lt_or_ge 0 t with positive | past
   · exact nonneg_of_inner_nonneg fun g g_nonneg =>
       inner_diffuse_nonneg ordered positive f_nonneg g_nonneg
-  · have same : diffuse ordered t f = diffuse ordered 0 f := by
-      unfold diffuse
-      congr 2
-      simp [past]
-    rw [same, diffuse_zero]
+  · rw [diffuse_of_nonpos ordered past]
     exact f_nonneg
 
 /-! ### The amount of a field -/

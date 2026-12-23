@@ -16,6 +16,8 @@ public import MicroSimulator.Transport.BoxBasis
 public import MicroSimulator.Transport.Spreading
 public import MicroSimulator.Transport.BoxGradient
 public import MicroSimulator.Transport.Reacting
+public import MicroSimulator.Transport.Signal
+public import MicroSimulator.Transport.Amounts
 
 /-!
 # Transport
@@ -26,4 +28,6 @@ among cells, and the scheme on the grid that conserves and keeps concentrations 
 sum of modes that diffusion does not mix, and `Spreading` proves that diffusion in a box conserves
 the amount of a solute and makes no concentration negative. `BoxGradient` says which fields have a
 gradient. `Reacting` proves that what spreads and reacts has one course from each start.
+`Signal` proves that the weak equation of a signal is such a law, and `Amounts` measures signals by
+their amount, which is what cells read.
 -/
