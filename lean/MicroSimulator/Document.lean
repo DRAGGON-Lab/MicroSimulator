@@ -30,6 +30,10 @@ public import MicroSimulator.Document.History
 public import MicroSimulator.Document.NearStart
 public import MicroSimulator.Document.Advance
 public import MicroSimulator.Document.NearState
+public import MicroSimulator.Document.NearLeave
+public import MicroSimulator.Document.Commute
+public import MicroSimulator.Document.Path
+public import MicroSimulator.Document.NearPath
 public import MicroSimulator.Document.Refused
 
 /-!
@@ -58,7 +62,10 @@ that an event has a first time, and `History` that a valid document has one hist
 draws. `NearStart` proves that near starts have near solutions between events.
 
 `Advance` states a document by three functions of its state: the state after a time, the margin of
-each condition, and what an event leaves. `NearState` proves that the first two are continuous.
+each condition, and what an event leaves. `NearState` proves that the first two are continuous, and
+`NearLeave` that the third is where an event has one cause. Events that fall at one instant commute,
+by `Commute`, so `Path` can take them in any order, and `NearPath` proves by induction on the events
+that near starts have near paths.
 
 `Refused` holds rules that the language can state and no colony can follow.
 -/

@@ -1,0 +1,309 @@
+module
+
+public import MicroSimulator.Document.NearLeave /- leave_of_divides, leave_of_leaves -/
+
+/-!
+# Events that fall at one instant commute
+
+Two sisters that grow alike divide at the same time. The model takes them in the order of their
+names, and a small change to the start may reverse it. The outcome is the same, `leave_comm`,
+because an event changes one cell and makes others named for it, and depends on nothing but that
+cell and the signals.
+
+The proof looks a state up by name, `Model.look`. An event of cell `i` changes what is found under
+`i` and under the names of its two daughters, `look_leave_of_ne`, and what it puts there depends on
+the cell, the signals, and the time, `look_leave_congr`. The names that two cells change are
+different.
+-/
+
+@[expose] public section
+
+open Set
+
+namespace MicroSimulator.Model
+
+open Document
+
+variable {model : Model}
+
+/-! ### Looking a state up by name -/
+
+open Classical in
+/-- **The cell that has a name**, where one does. -/
+noncomputable def look (state : model.State) (name : Name) :
+    Option (Cell (Fin model.names.species) (Mark model.names)) :=
+  if here : name ∈ state.alive then some (state.cell ⟨name, here⟩) else none
+
+/-- A living cell is found. -/
+theorem look_of_mem {state : model.State} {name : Name} (here : name ∈ state.alive) :
+    look state name = some (state.cell ⟨name, here⟩) :=
+  dite_eq_left here
+
+/-- No other name is. -/
+theorem look_of_notMem {state : model.State} {name : Name} (gone : name ∉ state.alive) :
+    look state name = none :=
+  dite_eq_right gone
+
+/-- A name under which a cell is found is that of a living cell. -/
+theorem mem_of_look {state : model.State} {name : Name}
+    {cell : Cell (Fin model.names.species) (Mark model.names)}
+    (found : look state name = some cell) : name ∈ state.alive := by
+  by_contra gone
+  rw [look_of_notMem gone] at found
+  exact Option.some_ne_none _ found.symm
+
+/-- **States are the same** if their times, signals, and cells by name are. -/
+theorem eq_of_look {state state' : model.State} (t : state.t = state'.t) (c : state.c = state'.c)
+    (same : ∀ name, look state name = look state' name) : state = state' := by
+  have alive : state.alive = state'.alive := by
+    ext name
+    constructor <;> intro here
+    · exact mem_of_look ((same name).symm.trans (look_of_mem here))
+    · exact mem_of_look ((same name).trans (look_of_mem here))
+  obtain ⟨t, alive, cell, c⟩ := state
+  obtain ⟨t', alive', cell', c'⟩ := state'
+  subst t c alive
+  congr
+  funext i
+  have := same i
+  rw [look_of_mem i.2, look_of_mem i.2] at this
+  exact Option.some.inj this
+
+/-! ### An event depends on its cell, the signals, and the time -/
+
+/-- The margins of a cell are the same in two states that agree on it. -/
+theorem marginOf_congr {state state' : model.State} {name : Name} (t : state.t = state'.t)
+    (c : state.c = state'.c) (same : look state name = look state' name) (kind : Condition) :
+    marginOf state name kind = marginOf state' name kind := by
+  by_cases here : name ∈ state.alive
+  · have here' : name ∈ state'.alive := mem_of_look (same.symm.trans (look_of_mem here))
+    rw [look_of_mem here, look_of_mem here'] at same
+    have cell_eq := Option.some.inj same
+    obtain ⟨t, alive, cell, c⟩ := state
+    obtain ⟨t', alive', cell', c'⟩ := state'
+    subst t c
+    rw [marginOf_eq ⟨name, here⟩, marginOf_eq ⟨name, here'⟩]
+    unfold margin strainOf reading settled
+    simp only at cell_eq ⊢
+    rw [cell_eq]
+  · have gone : name ∉ state'.alive := fun here' => by
+      rw [look_of_notMem here, look_of_mem here'] at same
+      exact Option.some_ne_none _ same.symm
+    unfold marginOf
+    rw [dite_eq_right here, dite_eq_right gone]
+
+/-- **A cell that is due divides or is gone.** -/
+theorem IsDueTo.cases {state : model.State} {name : Name} (due : IsDueTo state name) :
+    (∃ kind : Condition, kind.Divides ∧ 0 ≤ marginOf state name kind) ∨
+      (∀ kind : Condition, kind.Divides → marginOf state name kind < 0) ∧
+        ∃ kind : Condition, ¬ kind.Divides ∧ 0 ≤ marginOf state name kind := by
+  by_cases some : ∃ kind : Condition, kind.Divides ∧ 0 ≤ marginOf state name kind
+  · exact .inl some
+  · push Not at some
+    obtain ⟨kind, past⟩ := due
+    exact .inr ⟨some, kind, fun divides => absurd past (not_le.mpr (some kind divides)), past⟩
+
+/-- The events that have happened to the cell of a name. -/
+noncomputable def eventsOf (state : model.State) (name : Name) : ℕ :=
+  (look state name).elim 0 Cell.events
+
+/-- **The names that an event of a cell changes**: its own and those of its daughters. -/
+def Touches (state : model.State) (name other : Name) : Prop :=
+  other = name ∨ ∃ second, other = Name.daughter name (eventsOf state name) second
+
+variable {state : model.State} {draws : Draws} {name other : Name}
+
+/-- The number of events of a living cell. -/
+theorem eventsOf_eq (i : state.alive) : eventsOf state i = (state.cell i).events := by
+  unfold eventsOf
+  rw [look_of_mem i.2]
+  rfl
+
+/-- The numbers that the event of a cell with a name draws. -/
+def drawnFor (draws : Draws) (name : Name)
+    (cell : Cell (Fin model.names.species) (Mark model.names)) : ℕ → unitInterval :=
+  (draws (name, cell.events)).2
+
+open Classical in
+/-- **What is found after a division**: the daughters under their names, nothing under that of the
+parent, and under any other what was there. -/
+theorem look_leave_of_divides {i : state.alive} {kind : Condition} (divides : kind.Divides)
+    (due : 0 ≤ marginOf state i kind) (other : Name) :
+    look (leave draws state i) other =
+      if other = Name.daughter i (state.cell i).events false then
+        some ((strainAt i).daughter (drawnFor draws i (state.cell i)) (state.cell i)
+          (room_of_margin divides due) false)
+      else if other = Name.daughter i (state.cell i).events true then
+        some ((strainAt i).daughter (drawnFor draws i (state.cell i)) (state.cell i)
+          (room_of_margin divides due) true)
+      else if other = i then none else look state other := by
+  rw [leave_of_divides draws divides due]
+  generalize next_eq : state.divide i _ _ _ _ = next
+  by_cases here : other ∈ next.alive
+  · rw [look_of_mem here]
+    subst next_eq
+    simp only [State.divide, Finset.mem_insert, Finset.mem_erase] at here
+    simp only [State.divide]
+    by_cases first : other = Name.daughter i (state.cell i).events false
+    · rw [ite_eq_left first, ite_eq_left first]
+      rfl
+    rw [ite_eq_right first, ite_eq_right first]
+    by_cases second : other = Name.daughter i (state.cell i).events true
+    · rw [ite_eq_left second, ite_eq_left second]
+      rfl
+    have old := (here.resolve_left first).resolve_left second
+    rw [ite_eq_right second, ite_eq_right second, ite_eq_right old.1, dite_eq_left old.2,
+      look_of_mem old.2]
+  · rw [look_of_notMem here]
+    subst next_eq
+    simp only [State.divide, Finset.mem_insert, Finset.mem_erase, not_or, not_and] at here
+    rw [ite_eq_right here.1, ite_eq_right here.2.1]
+    split_ifs with own
+    · rfl
+    · exact (look_of_notMem (here.2.2 own)).symm
+
+open Classical in
+/-- **What is found after a cell is gone**: nothing under its name, and under any other what was
+there. -/
+theorem look_remove (i : state.alive) (other : Name) :
+    look (state.remove i) other = if other = i then none else look state other := by
+  by_cases here : other ∈ (state.remove i).alive
+  · rw [look_of_mem here, ite_eq_right (Finset.ne_of_mem_erase here),
+      look_of_mem (Finset.mem_of_mem_erase here)]
+    rfl
+  · rw [look_of_notMem here]
+    split_ifs with own
+    · rfl
+    · exact (look_of_notMem fun old => here (Finset.mem_erase.mpr ⟨own, old⟩)).symm
+
+/-- **An event leaves all other names as they are.** -/
+theorem look_leave_of_ne (due : IsDueTo state name) (apart : ¬ Touches state name other) :
+    look (leave draws state name) other = look state other := by
+  let i : state.alive := ⟨name, due.mem⟩
+  obtain ⟨own, daughters⟩ := not_or.mp apart
+  push Not at daughters
+  rw [show eventsOf state name = _ from eventsOf_eq i] at daughters
+  rcases due.cases with ⟨kind, divides, past⟩ | ⟨stays, kind, leaves, past⟩
+  · refine (look_leave_of_divides (i := i) divides past other).trans ?_
+    rw [ite_eq_right (daughters false), ite_eq_right (daughters true), ite_eq_right own]
+  · rw [show leave draws state name = _ from leave_of_leaves (i := i) draws stays leaves past,
+      look_remove, ite_eq_right own]
+
+/-- **What an event puts under the names that it changes** depends on its cell, the signals, and
+the time. -/
+theorem look_leave_congr {state' : model.State} (due : IsDueTo state name)
+    (t : state.t = state'.t) (c : state.c = state'.c)
+    (agree : ∀ other, Touches state name other → look state other = look state' other)
+    (touches : Touches state name other) :
+    look (leave draws state name) other = look (leave draws state' name) other := by
+  have same := agree name (.inl rfl)
+  have margins := marginOf_congr t c same
+  have due' : IsDueTo state' name := due.imp fun kind past => margins kind ▸ past
+  let i : state.alive := ⟨name, due.mem⟩
+  let i' : state'.alive := ⟨name, due'.mem⟩
+  have cell_eq : state.cell i = state'.cell i' := by
+    rw [look_of_mem due.mem, look_of_mem due'.mem] at same
+    exact Option.some.inj same
+  rcases due.cases with ⟨kind, divides, past⟩ | ⟨stays, kind, leaves, past⟩
+  · have past' : 0 ≤ marginOf state' name kind := margins kind ▸ past
+    refine (look_leave_of_divides (i := i) divides past other).trans
+      (Eq.trans ?_ (look_leave_of_divides (i := i') divides past' other).symm)
+    have born (cell cell' : Cell (Fin model.names.species) (Mark model.names)) (room room')
+        (same : cell = cell') (second : Bool) :
+        (model.strain cell.mark.strain).daughter (drawnFor draws name cell) cell room second =
+          (model.strain cell'.mark.strain).daughter (drawnFor draws name cell') cell' room'
+            second := by
+      subst same
+      rfl
+    have daughters := born _ _ (room_of_margin (i := i) divides past)
+      (room_of_margin (i := i') divides past') cell_eq
+    have events : (state.cell i).events = (state'.cell i').events := congrArg Cell.events cell_eq
+    rw [← events]
+    by_cases first : other = Name.daughter name (state.cell i).events false
+    · exact (ite_eq_left first).trans
+        ((congrArg some (daughters false)).trans (ite_eq_left first).symm)
+    refine (ite_eq_right first).trans (Eq.trans ?_ (ite_eq_right first).symm)
+    by_cases second : other = Name.daughter name (state.cell i).events true
+    · exact (ite_eq_left second).trans
+        ((congrArg some (daughters true)).trans (ite_eq_left second).symm)
+    refine (ite_eq_right second).trans (Eq.trans ?_ (ite_eq_right second).symm)
+    exact congrArg (fun found => if other = name then none else found) (agree other touches)
+  · rw [show leave draws state name = _ from leave_of_leaves (i := i) draws stays leaves past,
+      show leave draws state' name = _ from leave_of_leaves (i := i') draws
+        (fun kind divides => margins kind ▸ stays kind divides) leaves (margins kind ▸ past),
+      look_remove, look_remove, agree other touches]
+
+/-! ### Two events -/
+
+/-- An event leaves the signals as they are. -/
+theorem leave_c : (leave draws state name).c = state.c := by
+  unfold leave
+  split_ifs
+  · exact jump_c _ _ _
+  · rfl
+
+section Two
+
+variable {limits : model.Limits} {reach : ℝ} (inRange : InRange limits reach state)
+  {first second : Name} (due : IsDueTo state first) (due' : IsDueTo state second)
+  (apart : first ≠ second)
+include inRange due due' apart
+
+/-- Two cells change different names. -/
+theorem not_touches_both {name : Name} (touches : Touches state first name) :
+    ¬ Touches state second name := by
+  have fresh (i : state.alive) (side : Bool) : Name.daughter i (eventsOf state i) side ∉
+      state.alive := by
+    rw [eventsOf_eq i]
+    exact inRange.orderly.isFresh i side
+  intro touches'
+  rcases touches with rfl | ⟨side, rfl⟩ <;> rcases touches' with same | ⟨side', same⟩
+  · exact apart same
+  · exact fresh ⟨second, due'.mem⟩ side' (same ▸ due.mem)
+  · exact fresh ⟨first, due.mem⟩ side (same ▸ due'.mem)
+  · exact apart (List.append_inj_left' same rfl)
+
+/-- **An event of one cell leaves another as it is.** -/
+theorem look_leave_other : look (leave draws state first) second = look state second :=
+  look_leave_of_ne due fun touches => not_touches_both inRange due due' apart touches (.inl rfl)
+
+/-- **An event of one cell leaves that of another due.** -/
+theorem IsDueTo.leave : IsDueTo (leave draws state first) second :=
+  due'.imp fun kind past => by
+    rwa [marginOf_congr (leave_t draws) leave_c (look_leave_other inRange due due' apart)]
+
+/-- **Two events that are due at once commute.** -/
+theorem leave_comm : Model.leave draws (Model.leave draws state first) second =
+    Model.leave draws (Model.leave draws state second) first := by
+  have after := IsDueTo.leave (draws := draws) inRange due due' apart
+  have after' := IsDueTo.leave (draws := draws) inRange due' due apart.symm
+  -- an event changes the same names after the other
+  have events := look_leave_other (draws := draws) inRange due due' apart
+  have events' := look_leave_other (draws := draws) inRange due' due apart.symm
+  have touches (name : Name) :
+      Touches (Model.leave draws state first) second name ↔ Touches state second name := by
+    unfold Touches eventsOf
+    rw [events]
+  have touches' (name : Name) :
+      Touches (Model.leave draws state second) first name ↔ Touches state first name := by
+    unfold Touches eventsOf
+    rw [events']
+  refine eq_of_look ?_ ?_ fun name => ?_
+  · simp only [leave_t]
+  · simp only [leave_c]
+  by_cases one : Touches state first name
+  · have other := not_touches_both inRange due due' apart one
+    rw [look_leave_of_ne after ((touches name).not.mpr other)]
+    exact look_leave_congr due (leave_t draws).symm leave_c.symm (fun name changed =>
+      (look_leave_of_ne due' (not_touches_both inRange due due' apart changed)).symm) one
+  · rw [look_leave_of_ne after' ((touches' name).not.mpr one)]
+    by_cases two : Touches state second name
+    · exact (look_leave_congr due' (leave_t draws).symm leave_c.symm (fun name changed =>
+        (look_leave_of_ne due (not_touches_both inRange due' due apart.symm changed)).symm)
+          two).symm
+    · rw [look_leave_of_ne after ((touches name).not.mpr two), look_leave_of_ne due one,
+        look_leave_of_ne due' two]
+
+end Two
+
+end MicroSimulator.Model

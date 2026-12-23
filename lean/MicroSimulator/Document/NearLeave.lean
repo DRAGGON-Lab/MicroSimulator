@@ -1,0 +1,383 @@
+module
+
+public import MicroSimulator.Document.NearState /- tendsto_marginOf -/
+
+/-!
+# What an event leaves is continuous in the state
+
+Two states that are near can still leave states that are far apart, if in one the cell divides and
+in the other it dies. That happens only where both conditions are met at once. Where an event has
+one cause, the cells of near states that are due are due for the same one, and what they leave is
+near, `Model.tendsto_leave`. The numbers drawn are the same, because they belong to the name of the
+cell and the number of its event.
+
+A daughter has its parent's axis, turned a little. The turn is so much shorter than the axis that
+the two cannot cancel, so the new axis varies continuously.
+-/
+
+@[expose] public section
+
+open MeasureTheory Set Filter Topology
+
+namespace MicroSimulator
+
+open Document
+
+/-! ### Daughters -/
+
+section Daughters
+
+variable {names : Vocabulary} (strain : Strain names) (u : ℕ → unitInterval)
+
+/-- **The daughter of a cell** that has room to divide. -/
+noncomputable def Document.Strain.daughter
+    (parent : Cell (Fin names.species) (Mark names)) (room : 2 * parent.rest.r ≤ parent.rest.l)
+    (second : Bool) : Cell (Fin names.species) (Mark names) :=
+  let division := strain.division u parent.rest room
+  let rod := if second then division.second else division.first
+  ⟨rod.towards (parent.rest.p + strain.turn u second), strain.inherits u parent.q second,
+    { parent.mark with
+      divisionLength := strain.nextDivision (drawFor u second 3) rod.l }, 0, 0⟩
+
+/-- The share that the numbers drawn give the first daughter. -/
+noncomputable def Document.Strain.share : ℝ :=
+  let share : ℝ := strain.divisionFraction.elim (1 / 2) (·.sample (u 0))
+  open Classical in if 0 < share ∧ share < 1 then share else 1 / 2
+
+/-- The shares of a division depend on nothing but the numbers drawn. -/
+theorem Document.Strain.α_division (rod : Rod) (room : 2 * rod.r ≤ rod.l) :
+    (strain.division u rod room).α = strain.share u := by
+  unfold division share
+  dsimp only
+  split_ifs <;> rfl
+
+/-- **A turn is shorter than an axis.** -/
+theorem Document.Strain.norm_turn_lt (second : Bool) : ‖strain.turn u second‖ < 1 := by
+  have small (k : ℕ) : ((2 * (drawFor u second k : ℝ) - 1) / 1000) ^ 2 ≤ 1 / 1000000 := by
+    have nonneg := (drawFor u second k).2.1
+    have le_one := (drawFor u second k).2.2
+    rw [div_pow]
+    have : (2 * (drawFor u second k : ℝ) - 1) ^ 2 ≤ 1 := by nlinarith
+    rw [div_le_div_iff₀ (by norm_num) (by norm_num)]
+    linarith
+  have square : ‖strain.turn u second‖ ^ 2 < 1 := by
+    rw [EuclideanSpace.real_norm_sq_eq, Fin.sum_univ_three]
+    unfold turn
+    have := small 0
+    have := small 1
+    have := small 2
+    cases strain.jitter <;> simp <;> linarith
+  nlinarith [norm_nonneg (strain.turn u second)]
+
+variable {B : Type*} {l : Filter B} {f : B → Cell (Fin names.species) (Mark names)}
+  {parent : Cell (Fin names.species) (Mark names)}
+
+/-- **The daughters of near cells are near**, where all have room to divide. -/
+theorem Document.Strain.tendsto_daughter (tendsto : Tendsto f l (𝓝 parent))
+    (room : 2 * parent.rest.r ≤ parent.rest.l)
+    (rooms : ∀ b, 2 * (f b).rest.r ≤ (f b).rest.l) (second : Bool) :
+    Tendsto (fun b => strain.daughter u (f b) (rooms b) second) l
+      (𝓝 (strain.daughter u parent room second)) := by
+  -- the formulas of a daughter
+  let part : ℝ := if second then 1 - strain.share u else strain.share u
+  let side : ℝ := if second then 1 else -1
+  have l_eq (cell : Cell (Fin names.species) (Mark names)) (room) :
+      (strain.daughter u cell room second).rest.l = part * (cell.rest.l - 2 * cell.rest.r) := by
+    have α := strain.α_division u cell.rest room
+    cases second
+    · exact congrArg (· * _) α
+    · exact congrArg (fun α => (1 - α) * _) α
+  have x_eq (cell : Cell (Fin names.species) (Mark names)) (room) :
+      (strain.daughter u cell room second).rest.x = cell.rest.x +
+        (side * ((cell.rest.l - part * (cell.rest.l - 2 * cell.rest.r)) / 2)) • cell.rest.p := by
+    have length := l_eq cell room
+    cases second
+    · refine ((strain.division u cell.rest room).x_first).trans ?_
+      change _ = part * (cell.rest.l - 2 * cell.rest.r) at length
+      rw [← length, sub_eq_add_neg, ← neg_smul]
+      simp only [side, daughterShift, Bool.false_eq_true, ite_false, neg_one_mul]
+      rfl
+    · refine ((strain.division u cell.rest room).x_second).trans ?_
+      rw [← length]
+      simp only [side, daughterShift, ite_true, one_mul]
+      rfl
+  have r_eq (cell : Cell (Fin names.species) (Mark names)) (room) :
+      (strain.daughter u cell room second).rest.r = cell.rest.r := by
+    cases second <;> rfl
+  have turned (cell : Cell (Fin names.species) (Mark names)) :
+      cell.rest.p + strain.turn u second ≠ 0 := by
+    intro none
+    have short := strain.norm_turn_lt u second
+    rw [← neg_eq_of_add_eq_zero_right none, norm_neg, cell.rest.unit_p] at short
+    exact lt_irrefl _ short
+  have p_eq (cell : Cell (Fin names.species) (Mark names)) (room) :
+      (strain.daughter u cell room second).rest.p =
+        ‖cell.rest.p + strain.turn u second‖⁻¹ • (cell.rest.p + strain.turn u second) := by
+    exact ite_eq_right (turned cell)
+  have len : Tendsto (fun b => part * ((f b).rest.l - 2 * (f b).rest.r)) l
+      (𝓝 (part * (parent.rest.l - 2 * parent.rest.r))) :=
+    tendsto_const_nhds.mul (tendsto.cell_l.sub (tendsto_const_nhds.mul tendsto.cell_r))
+  have axis := tendsto.cell_p.add_const (strain.turn u second)
+  refine Cell.tendsto ?_ ?_ ?_ ?_ (fun q => ?_) (Mark.tendsto ?_ ?_ ?_) (.of_forall fun _ => rfl)
+    tendsto_const_nhds
+  · simp only [x_eq]
+    exact tendsto.cell_x.add
+      ((tendsto_const_nhds.mul ((tendsto.cell_l.sub len).div_const 2)).smul tendsto.cell_p)
+  · simp only [p_eq]
+    exact (axis.norm.inv₀ (norm_ne_zero_iff.mpr (turned parent))).smul axis
+  · simp only [l_eq]
+    exact len
+  · simp only [r_eq]
+    exact tendsto.cell_r
+  · change Tendsto (fun b => strain.inherits u (f b).q second q) l
+      (𝓝 (strain.inherits u parent.q second q))
+    unfold inherits
+    cases strain.inheritance q with
+    | none => exact tendsto.cell_q q
+    | some factor => exact tendsto_const_nhds.max ((tendsto.cell_q q).mul_const _)
+  · exact tendsto.cell_mark.mark_strain
+  · exact tendsto.cell_mark.mark_property
+  · have next (cell : Cell (Fin names.species) (Mark names)) (room) :
+        (strain.daughter u cell room second).mark.divisionLength =
+          strain.nextDivision (drawFor u second 3) (strain.daughter u cell room second).rest.l := by
+      cases second <;> rfl
+    simp only [next, l_eq]
+    unfold nextDivision
+    cases strain.divisionLength with
+    | none => exact tendsto_const_nhds
+    | some length =>
+      simp only [Option.elim]
+      split_ifs
+      · exact len.add_const _
+      · exact tendsto_const_nhds
+
+end Daughters
+
+namespace Model
+
+variable {model : Model}
+
+/-! ### The two kinds of event -/
+
+/-- **The condition is one of the two on which a cell divides.** -/
+def Condition.Divides : Condition → Prop
+  | .divisionLength | .divisionCondition => True
+  | .death | .removal => False
+
+/-- **A cell that is due to divide has room.** -/
+theorem room_of_margin {state : model.State} {i : state.alive} {kind : Condition}
+    (divides : kind.Divides) (due : 0 ≤ marginOf state i kind) :
+    2 * (state.cell i).rest.r ≤ (state.cell i).rest.l := by
+  rw [marginOf_eq] at due
+  cases kind with
+  | divisionLength =>
+    unfold margin at due
+    cases length : (model.strainOf (settled state) i).divisionLength with
+    | none =>
+      rw [length] at due
+      norm_num at due
+    | some _ =>
+      rw [length] at due
+      exact sub_nonneg.mp (le_min_iff.mp due).2
+  | divisionCondition => exact sub_nonneg.mp (le_min_iff.mp due).2
+  | death | removal => exact divides.elim
+
+/-- The numbers that an event of a cell draws. -/
+def drawn (draws : Draws) (state : model.State) (i : state.alive) : ℕ → unitInterval :=
+  (draws (i, (state.cell i).events)).2
+
+/-- **A cell that is due to divide leaves its daughters.** -/
+theorem leave_of_divides (draws : Draws) {state : model.State} {i : state.alive} {kind : Condition}
+    (divides : kind.Divides) (due : 0 ≤ marginOf state i kind) :
+    leave draws state i = state.divide i
+      ((strainAt i).division (drawn draws state i) (state.cell i).rest (room_of_margin divides due))
+      ((strainAt i).turn (drawn draws state i))
+      ((strainAt i).inherits (drawn draws state i) (state.cell i).q)
+      fun second => ((strainAt i).daughter (drawn draws state i) (state.cell i)
+        (room_of_margin divides due) second).mark := by
+  have room := room_of_margin divides due
+  have some : 0 ≤ model.margin (settled state) i .divisionLength ∨
+      0 ≤ model.margin (settled state) i .divisionCondition := by
+    rw [marginOf_eq] at due
+    cases kind with
+    | divisionLength => exact .inl due
+    | divisionCondition => exact .inr due
+    | death | removal => exact divides.elim
+  rw [leave_eq]
+  unfold jump
+  dsimp only
+  exact (dite_eq_left ⟨room, some⟩).trans rfl
+
+/-- **A cell that is due to die or to be removed, and not to divide, is gone.** -/
+theorem leave_of_leaves (draws : Draws) {state : model.State} {i : state.alive}
+    (stays : ∀ kind : Condition, kind.Divides → marginOf state i kind < 0) {kind : Condition}
+    (leaves : ¬ kind.Divides) (due : 0 ≤ marginOf state i kind) :
+    leave draws state i = state.remove i := by
+  simp only [marginOf_eq] at stays due
+  rw [leave_eq]
+  unfold jump
+  dsimp only
+  refine (dite_eq_right fun divides => ?_).trans ((ite_eq_left ?_).trans rfl)
+  · exact divides.2.elim (not_le.mpr (stays .divisionLength trivial))
+      (not_le.mpr (stays .divisionCondition trivial))
+  · cases kind with
+    | divisionLength | divisionCondition => exact absurd trivial leaves
+    | death => exact .inl due
+    | removal => exact .inr due
+
+/-! ### What is left is continuous -/
+
+section Near
+
+variable {limits : model.Limits} {reach : ℝ} {start : model.State} (draws : Draws)
+  {F : Filter (Alike limits reach start)} (near : F ≤ Alike.nearState limits reach start)
+  (i : start.alive)
+include near
+
+/-- The time comes near. -/
+private theorem tendsto_t : Tendsto (fun alike : Alike limits reach start => alike.t) F
+    (𝓝 start.t) :=
+  (Alike.tendsto_parts near).snd_nhds.fst_nhds
+
+/-- The signals come near. -/
+private theorem tendsto_c' : Tendsto (fun alike : Alike limits reach start => alike.c) F
+    (𝓝 start.c) :=
+  (Alike.tendsto_parts near).snd_nhds.snd_nhds
+
+/-- What near states leave where the cell is gone is near. -/
+private theorem tendsto_remove :
+    Tendsto (fun alike : Alike limits reach start => alike.state.remove i) F
+      (𝓝 (start.remove i)) :=
+  State.tendsto_of_names (.of_forall fun _ => rfl)
+    (fun j alike => alike.cell ⟨j, Finset.mem_of_mem_erase j.2⟩)
+    (fun _ => Alike.tendsto_cell near _) (fun _ => .of_forall fun _ _ => rfl) (tendsto_t near)
+    (tendsto_c' near)
+
+/-- **What near states leave where the cell divides is near.** -/
+private theorem tendsto_divide {kind : Condition} (divides : kind.Divides)
+    (due : 0 ≤ marginOf start i kind) (dues : ∀ᶠ alike in F, 0 ≤ marginOf alike.state i kind) :
+    Tendsto (fun alike => leave draws alike.state i) F (𝓝 (leave draws start i)) := by
+  classical
+  have room := room_of_margin divides due
+  have cell := Alike.tendsto_cell near i
+  let u := drawn draws start i
+  -- a cell with room, for every colony alike
+  let parent (alike : Alike limits reach start) :
+      Cell (Fin model.names.species) (Mark model.names) :=
+    if 2 * (alike.cell i).rest.r ≤ (alike.cell i).rest.l then alike.cell i else start.cell i
+  have rooms (alike : Alike limits reach start) :
+      2 * (parent alike).rest.r ≤ (parent alike).rest.l := by
+    unfold parent
+    split_ifs with room'
+    · exact room'
+    · exact room
+  have parent_eq : ∀ᶠ alike in F, parent alike = alike.cell i := dues.mono fun alike due =>
+    ite_eq_left (room_of_margin (state := alike.state) (i := i) divides due)
+  have parents : Tendsto parent F (𝓝 (start.cell i)) :=
+    cell.congr' (parent_eq.mono fun _ same => same.symm)
+  have daughters := (strainAt i).tendsto_daughter u parents room rooms
+  have left : ∀ᶠ alike in F, ∃ due : 0 ≤ marginOf alike.state i kind,
+      leave draws alike.state i = alike.state.divide i
+        ((strainAt i).division u (alike.cell i).rest
+          (room_of_margin (state := alike.state) (i := i) divides due))
+        ((strainAt i).turn u) ((strainAt i).inherits u (alike.cell i).q)
+        fun second => ((strainAt i).daughter u (alike.cell i)
+          (room_of_margin (state := alike.state) (i := i) divides due) second).mark := by
+    filter_upwards [dues, cell.cell_events] with alike due events
+    refine ⟨due, ?_⟩
+    have same := leave_of_divides (state := alike.state) (i := i) draws divides due
+    have numbers : drawn draws alike.state i = u := by
+      unfold u drawn
+      rw [show (alike.state.cell i).events = _ from events]
+    rw [numbers] at same
+    rw [same]
+    simp only [strainAt_alike]
+  rw [leave_of_divides draws divides due]
+  refine State.tendsto_of_names ?_ (fun j alike =>
+    if ↑j = Name.daughter i (start.cell i).events false then (strainAt i).daughter u (parent alike)
+      (rooms alike) false
+    else if ↑j = Name.daughter i (start.cell i).events true then (strainAt i).daughter u
+      (parent alike) (rooms alike) true
+    else if here : ↑j ∈ start.alive then alike.cell ⟨j, here⟩ else alike.cell i)
+    (fun j => ?_) (fun j => ?_) ?_ ?_
+  · filter_upwards [left, cell.cell_events] with alike ⟨_, same⟩ events
+    rw [same]
+    simp only [State.divide, events]
+  · simp only [State.divide]
+    split_ifs
+    · exact daughters false
+    · exact daughters true
+    · exact Alike.tendsto_cell near _
+    · exact cell
+  · filter_upwards [left, cell.cell_events, parent_eq] with alike ⟨due, same⟩ events parent_eq
+    rw [same]
+    intro here
+    simp only [State.divide, events, parent_eq]
+    by_cases first : ↑j = Name.daughter i (start.cell i).events false
+    · rw [ite_eq_left first, ite_eq_left first]
+      rfl
+    · rw [ite_eq_right first, ite_eq_right first]
+      by_cases second : ↑j = Name.daughter i (start.cell i).events true
+      · rw [ite_eq_left second, ite_eq_left second]
+        rfl
+      · rw [ite_eq_right second, ite_eq_right second]
+  · exact (tendsto_t near).congr fun alike => (leave_t draws).symm
+  · refine (tendsto_c' near).congr' (left.mono fun alike ⟨_, same⟩ => ?_)
+    exact (congrArg State.c same).symm
+
+end Near
+
+/-- **What an event with one cause leaves is continuous in the state**, among the states in range in
+which it is due. -/
+theorem tendsto_leave (sound : model.isSound) (covered : model.coversDevice)
+    {limits : model.Limits} {reach : ℝ} {start : model.State}
+    (inRange : InRange limits reach start) (draws : Draws) {name : Name} (due : IsDueTo start name)
+    {cause : Condition} (one : ∀ kind, 0 ≤ marginOf start name kind → kind = cause) :
+    Tendsto (fun state => leave draws state name)
+      (𝓝[statesInRange limits ∩ {state | IsDueTo state name}] start)
+        (𝓝 (leave draws start name)) := by
+  let i : start.alive := ⟨name, due.mem⟩
+  have past : 0 ≤ marginOf start name cause := by
+    obtain ⟨kind, past⟩ := due
+    exact one kind past ▸ past
+  set F := Alike.nearState limits (reach + 1) start ⊓
+    𝓟 (Alike.state ⁻¹' {state | IsDueTo state name}) with F_eq
+  have le : 𝓝[statesInRange limits ∩ {state | IsDueTo state name}] start ≤ map Alike.state F := by
+    rw [nhdsWithin_inter', Filter.map_inf_principal_preimage]
+    exact inf_le_inf_right _ (Alike.nhdsWithin_le inRange)
+  refine Tendsto.mono_left (tendsto_map'_iff.mpr ?_) le
+  have near : F ≤ Alike.nearState limits (reach + 1) start := inf_le_left
+  -- near states are due for the same cause
+  have states : Tendsto Alike.state F (𝓝[statesInRange limits] start) :=
+    tendsto_nhdsWithin_iff.mpr ⟨tendsto_comap.mono_left near,
+      .of_forall fun alike => ⟨_, alike.inRange⟩⟩
+  have others : ∀ᶠ alike in F, ∀ kind, kind ≠ cause → marginOf alike.state name kind < 0 := by
+    refine eventually_all.mpr fun kind => ?_
+    by_cases same : kind = cause
+    · exact .of_forall fun _ other => absurd same other
+    · have negative : marginOf start name kind < 0 := not_le.mp fun past => same (one kind past)
+      exact (((tendsto_marginOf sound covered inRange name kind).comp states).eventually_lt_const
+        negative).mono fun _ less _ => less
+  have dues : ∀ᶠ alike in F, 0 ≤ marginOf alike.state name cause := by
+    filter_upwards [others, mem_inf_of_right (mem_principal_self _)] with alike others due
+    obtain ⟨kind, past⟩ := due
+    by_cases same : kind = cause
+    · exact same ▸ past
+    · exact absurd past (not_le.mpr (others kind same))
+  by_cases divides : cause.Divides
+  · exact tendsto_divide draws near i divides past dues
+  · have leaves {state : model.State} (here : name ∈ state.alive)
+        (past : 0 ≤ marginOf state name cause)
+        (others : ∀ kind, kind ≠ cause → marginOf state name kind < 0) :
+        leave draws state name = state.remove ⟨name, here⟩ :=
+      leave_of_leaves (i := ⟨name, here⟩) draws
+        (fun kind kind_divides => others kind fun same => divides (same ▸ kind_divides)) divides
+          past
+    rw [leaves i.2 past fun kind other => not_le.mp fun past => other (one kind past)]
+    refine (tendsto_remove near i).congr' ?_
+    filter_upwards [dues, others] with alike past others
+    exact (leaves (state := alike.state) i.2 past others).symm
+
+end Model
+
+end MicroSimulator

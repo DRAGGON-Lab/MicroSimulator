@@ -114,6 +114,16 @@ theorem nhds_eq (state : State device κ ξ M) :
   rw [pulled, split, ← Filter.map_equiv_symm, Filter.map_map]
   rfl
 
+/-- The time of a state varies continuously with it. -/
+theorem continuous_t : Continuous (t : State device κ ξ M → ℝ) :=
+  (continuous_induced_dom (f := coordinates)).snd.fst
+
+/-- States near a state have its cells. -/
+theorem eventually_alive_eq (state : State device κ ξ M) :
+    ∀ᶠ near in 𝓝 state, near.alive = state.alive := by
+  rw [nhds_eq]
+  exact eventually_map.mpr (.of_forall fun _ => rfl)
+
 /-- **Cells, times, and signals come near those of a state** just where the states of them do. -/
 theorem tendsto_ofCells {state : State device κ ξ M}
     {f : B → (state.alive → Cell ξ M) × ℝ × (κ → Lp ℝ 2 device.volume)} :
@@ -128,6 +138,24 @@ theorem tendsto_ofCells {state : State device κ ξ M}
   rw [nhds_eq, ← comap_map injective (f := 𝓝 (state.cell, state.t, state.c)), tendsto_comap_iff,
     comap_map injective]
   rfl
+
+/-- **States come near a state** if they have in the end its cells, and the cell of each name, the
+time, and the signals come near its own. -/
+theorem tendsto_of_names {f : B → State device κ ξ M} {state : State device κ ξ M}
+    (alive : ∀ᶠ b in l, (f b).alive = state.alive) (g : state.alive → B → Cell ξ M)
+    (cells : ∀ i, Tendsto (g i) l (𝓝 (state.cell i)))
+    (cell_eq : ∀ i : state.alive, ∀ᶠ b in l, ∀ here : ↑i ∈ (f b).alive,
+      (f b).cell ⟨i, here⟩ = g i b)
+    (t : Tendsto (fun b => (f b).t) l (𝓝 state.t))
+    (c : Tendsto (fun b => (f b).c) l (𝓝 state.c)) : Tendsto f l (𝓝 state) := by
+  have made := tendsto_ofCells.mpr ((tendsto_pi_nhds.mpr cells).prodMk_nhds (t.prodMk_nhds c))
+  refine made.congr' ?_
+  filter_upwards [alive, eventually_all.mpr cell_eq] with b alive cell_eq
+  generalize f b = now at *
+  obtain ⟨t', alive', cell', c'⟩ := now
+  subst alive
+  simp only [ofCells, State.mk.injEq, heq_eq_eq, true_and, and_true]
+  exact funext fun i => (cell_eq i i.2).symm
 
 end State
 

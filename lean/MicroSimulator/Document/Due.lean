@@ -153,6 +153,13 @@ theorem exists_senses (sound : model.isSound) (covered : model.coversDevice)
 
 /-! ### The times at which an event is due -/
 
+/-- There are finitely many kinds of condition. -/
+instance : Finite Condition := by
+  refine Finite.of_injective (fun kind : Condition => match kind with
+    | .divisionLength => (0 : Fin 4) | .divisionCondition => 1 | .death => 2 | .removal => 3) ?_
+  intro a b
+  cases a <;> cases b <;> simp
+
 /-- **The times at which an event is due are closed**, for draws whose waits are positive. -/
 theorem isClosed_due {draws : Draws} (waits : ∀ name, 0 < (draws name).1) (sound : model.isSound)
     (covered : model.coversDevice) (inRange : InRange limits reach start) (T_nonneg : 0 ≤ T)
@@ -171,11 +178,6 @@ theorem isClosed_due {draws : Draws} (waits : ∀ name, 0 < (draws name).1) (sou
     · rintro ⟨i, kind, t_mem, past⟩
       exact ⟨t_mem, i, some kind, past.trans_eq (margin_eq (senses t t_mem) i kind).symm⟩
   rw [same]
-  have finite : Finite Condition := by
-    refine Finite.of_injective (fun kind : Condition => match kind with
-      | .divisionLength => (0 : Fin 4) | .divisionCondition => 1 | .death => 2 | .removal => 3) ?_
-    intro a b
-    cases a <;> cases b <;> simp
   refine isClosed_iUnion_of_finite fun i => isClosed_iUnion_of_finite fun kind => ?_
   exact ((continuous_marginAt inRange sound i kind).comp_continuousOn
     continuous).preimage_isClosed_of_isClosed isClosed_Icc isClosed_Ici
