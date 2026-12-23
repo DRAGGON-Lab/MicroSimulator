@@ -14,6 +14,7 @@ public import MicroSimulator.Transport.HeatKernel
 public import MicroSimulator.Transport.BoxModes
 public import MicroSimulator.Transport.BoxBasis
 public import MicroSimulator.Transport.Spreading
+public import MicroSimulator.Transport.BoxGradient
 public import MicroSimulator.Transport.Reacting
 
 /-!
@@ -23,6 +24,6 @@ The transport of solutes: the advection-diffusion-reaction equation, how fast a 
 among cells, and the scheme on the grid that conserves and keeps concentrations from going negative.
 `HeatKernel` is diffusion between two walls. `BoxModes` and `BoxBasis` write a field in a box as a
 sum of modes that diffusion does not mix, and `Spreading` proves that diffusion in a box conserves
-the amount of a solute and makes no concentration negative. `Reacting` proves that what spreads and
-reacts has one course from each start.
+the amount of a solute and makes no concentration negative. `BoxGradient` says which fields have a
+gradient. `Reacting` proves that what spreads and reacts has one course from each start.
 -/
