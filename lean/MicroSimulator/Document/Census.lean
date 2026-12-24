@@ -148,6 +148,8 @@ structure InRange (reach : ℝ) (state : model.State) : Prop where
   /-- a length at which a cell divides that has a bound is within the reach -/
   divisionLength_le : ∀ i, (model.rangeOf (state.cell i).mark.strain).holdsLength →
     |(state.cell i).mark.divisionLength| ≤ reach
+  /-- no lineage is attached farther out -/
+  anchor_le : ∀ i, ‖(state.cell i).mark.anchor‖ ≤ reach
   /-- the reach bounds the biomass -/
   biomass_le : state.biomass ≤ Real.pi * limits.thinnest ^ 2 * reach
 
@@ -163,6 +165,7 @@ theorem mono (within : InRange limits reach state) {farther : ℝ} (le : reach �
   { within with
     place_le := fun i => (within.place_le i).trans le
     divisionLength_le := fun i bounded => (within.divisionLength_le i bounded).trans le
+    anchor_le := fun i => (within.anchor_le i).trans le
     biomass_le := within.biomass_le.trans (mul_le_mul_of_nonneg_left le (by positivity)) }
 
 /-- A reach is not negative. -/
@@ -302,6 +305,7 @@ noncomputable def InRange.sight {reach : ℝ} {now : model.Posture}
     change |(now.rod i).x j| ≤ reach
     linarith
   divisionLength_le := within.divisionLength_le i
+  anchor_le j := (PiLp.norm_apply_le _ j).trans (within.anchor_le i)
 
 /-- **What a cell reads is at most a multiple of the census.** -/
 theorem InRange.levels_le {reach W : ℝ} {now : model.Posture}

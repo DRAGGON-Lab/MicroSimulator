@@ -284,7 +284,7 @@ def _root_.MicroSimulator.Document.Range.known (range : Range names)
   species s := level absent (.species s)
   property p := property range p
   cell
-    | .x | .y | .z => some .reach
+    | .x | .y | .z | .anchor _ => some .reach
     | .divisionLength => if range.holdsLength then some .reach else none
     | .length => some ((level none .length).under range.pressed)
     | .radius => some
@@ -293,7 +293,7 @@ def _root_.MicroSimulator.Document.Range.known (range : Range names)
     | .surfaceArea => some (extent range.pressed (12 * range.leastRadius ^ 2))
     | .strain => some ⟨some 0, some names.strains, [0], [], []⟩
     | .growthRate => growth
-    | .volumeChangeRate | .anchor _ => none
+    | .volumeChangeRate => none
 
 /-- **The bound of a rule**, which may read the rate of growth and not the rate at which the cell
 gains biomass. A strain without growth has the rate zero. -/
@@ -680,7 +680,6 @@ theorem facts (sound : model.isSound) : Facts model := by
 /-- A strain uses only what is covered: growth, chemistry, reactions among a few molecules, runs and
 tumbles, division, death, and changes of strain on conditions. -/
 def coversStrain (strain : Strain model.names) : Bool :=
-  !strain.anchors &&
   decide (∀ s, (strain.cohesion s).isNone) && strain.jointStrength = 0 &&
   strain.diffusionInside.1 = 1 && decide (∀ s, (strain.shedding s).isNone) &&
   strain.transitions.all fun change => change.trigger matches .condition _

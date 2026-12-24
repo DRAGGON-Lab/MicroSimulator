@@ -67,6 +67,17 @@ def pushing : Model := { culture with mechanics := {} }
 
 #guard pushing.validates
 
+/-- Cells held in place, whose lineages stay where they are attached. Their growth may read that
+place, which is somewhere along the founder. -/
+def attached (growth : Rule names) : Model :=
+  { culture with
+    strain := fun _ =>
+      { cell with growth := some growth, anchors := true, founders := [{ fixed := true }] } }
+
+#guard (attached monodGrowth).validates
+#guard (attached (.binary .multiply monodGrowth (.binary .minimum (.constant 1)
+  (.binary .maximum (.cell (.anchor 0)) (.constant 0))))).validates
+
 /-- Names with three properties: the copies of two plasmids and the molecules of a protein. -/
 def counted : Vocabulary := { names with properties := 3 }
 

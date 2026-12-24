@@ -107,9 +107,11 @@ theorem comp (reads : strain.Reads range reading colony share) {f : Y → X}
   place_lipschitz i := (reads.place_lipschitz i).comp hf
   radius_lipschitz := reads.radius_lipschitz.comp hf
   divisionLength_lipschitz := reads.divisionLength_lipschitz.comp hf
+  anchor_lipschitz i := (reads.anchor_lipschitz i).comp hf
   levels_nonneg _ := reads.levels_nonneg _
   place_le _ := reads.place_le _
   divisionLength_le bounded _ := reads.divisionLength_le bounded _
+  anchor_le _ := reads.anchor_le _
   least_radius _ := reads.least_radius _
   greatest_radius _ := reads.greatest_radius _
   least_property i low low_mem _ := reads.least_property i low low_mem _
@@ -389,10 +391,10 @@ theorem holds_eq (alike : Alike limits reach start) (i : start.alive) :
 def self (inRange : InRange limits reach start) : Alike limits reach start :=
   ⟨start.t, start.cell, start.c, fun _ => rfl, fun _ => rfl, inRange⟩
 
-/-- What the rates of the cells depend on, beside what they sense: for each cell its radius and its
-division length. -/
-def coordinates (alike : Alike limits reach start) : start.alive → ℝ × ℝ :=
-  fun i => ((alike.cell i).rest.r, (alike.cell i).mark.divisionLength)
+/-- What the rates of the cells depend on, beside what they sense: for each cell its radius, its
+division length, and the place where its lineage is attached. -/
+def coordinates (alike : Alike limits reach start) : start.alive → ℝ × ℝ × ℝ³ :=
+  fun i => ((alike.cell i).rest.r, (alike.cell i).mark.divisionLength, (alike.cell i).mark.anchor)
 
 /-- Colonies alike are close where these are. -/
 noncomputable instance : PseudoMetricSpace (Alike limits reach start) :=
@@ -583,6 +585,8 @@ noncomputable def sightOf (i : start.alive) (p : Alike limits reach start × Sen
   divisionLength_le bounded := by
     refine (p.1.inRange.divisionLength_le i ?_).trans (le_max_left _ _)
     rwa [show (p.1.state.cell i).mark.strain = _ from p.1.strain_eq i]
+  anchor_le j := ((PiLp.norm_apply_le _ j).trans (p.1.inRange.anchor_le i)).trans
+    (le_max_left _ _)
 
 /-- It varies continuously. -/
 theorem locallyLipschitz_sightOf (sound : model.isSound) (i : start.alive) :
@@ -597,7 +601,11 @@ theorem locallyLipschitz_sightOf (sound : model.isSound) (i : start.alive) :
     refine .prodMk (locallyLipschitz_pi fun k => ?_) (.prodMk (locallyLipschitz_pi fun q => ?_)
       (.prodMk (locallyLipschitz_pi fun j => locallyLipschitz_number_alike (i, .place j))
         (.prodMk ?_ (.prodMk (locallyLipschitz_r i)
-          (LipschitzWith.prod_snd.comp parts).locallyLipschitz))))
+          (.prodMk
+            (LipschitzWith.prod_fst.comp (LipschitzWith.prod_snd.comp parts)).locallyLipschitz
+            (locallyLipschitz_pi fun j => ((EuclideanSpace.proj (𝕜 := ℝ) j).lipschitzWith.comp
+              (LipschitzWith.prod_snd.comp
+                (LipschitzWith.prod_snd.comp parts))).locallyLipschitz))))))
     · have read : LipschitzWith 1 fun s : Sensed start => s.1 i k :=
         ((LipschitzWith.eval k).comp ((LipschitzWith.eval i).comp LipschitzWith.prod_fst)).weaken
           (by simp)

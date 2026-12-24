@@ -113,7 +113,8 @@ theorem continuous_marginAt_alike (i : start.alive) (kind : model.Condition) :
     length.sub (continuous_const.mul (locallyLipschitz_r i).continuous)
   have divisionLength : Continuous fun p : Alike limits reach start × Sensed start =>
       (p.1.cell i).mark.divisionLength :=
-    (LipschitzWith.prod_snd.comp (Alike.lipschitz_coordinates i)).continuous
+    (LipschitzWith.prod_fst.comp (LipschitzWith.prod_snd.comp
+      (Alike.lipschitz_coordinates i))).continuous
   unfold marginAt
   simp only [strainAt_alike]
   cases kind with

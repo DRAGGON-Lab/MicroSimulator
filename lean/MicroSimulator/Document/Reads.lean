@@ -80,6 +80,8 @@ structure Document.Strain.Reads (strain : Strain names) (range : Range names)
   radius_lipschitz : LocallyLipschitz fun p => (reading p).rod.r
   /-- the lengths at which the cells divide vary continuously -/
   divisionLength_lipschitz : LocallyLipschitz fun p => (reading p).cell.mark.divisionLength
+  /-- the places where the lineages are attached vary continuously -/
+  anchor_lipschitz : ∀ i, LocallyLipschitz fun p => (reading p).cell.mark.anchor i
   /-- no level is negative -/
   levels_nonneg : ∀ p, 0 ≤ levels (reading p) (colony p)
   /-- no cell lies farther out than the colony reaches -/
@@ -87,6 +89,8 @@ structure Document.Strain.Reads (strain : Strain names) (range : Range names)
   /-- a length at which a cell divides that has a bound is within the reach of the colony -/
   divisionLength_le : range.holdsLength →
     ∀ p, |(reading p).cell.mark.divisionLength| ≤ colony p
+  /-- no lineage is attached farther out than the colony reaches -/
+  anchor_le : ∀ p i, |(reading p).cell.mark.anchor i| ≤ colony p
   /-- no cell is thinner than its strain -/
   least_radius : ∀ p, (range.leastRadius : ℝ) ≤ (reading p).rod.r
   /-- no cell is thicker than its strain -/
@@ -295,7 +299,9 @@ theorem known (gone : ∀ v ∈ absent, ∀ p, levels (reading p) (colony p) v =
       · rw [← (reads.unpressed none p).1]
         gcongr
         linarith
-    | volumeChangeRate | anchor => simp [Range.known] at x_mem
+    | volumeChangeRate => simp [Range.known] at x_mem
+    | anchor i =>
+      exact Option.some.inj x_mem ▸ reach (reads.anchor_lipschitz i) (reads.anchor_le · i)
     | divisionLength =>
       simp only [Range.known] at x_mem
       split_ifs at x_mem with bounded

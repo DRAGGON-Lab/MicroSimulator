@@ -29,12 +29,15 @@ def statesInRange (limits : model.Limits) : Set model.State :=
 
 /-! ### Marks -/
 
-/-- Marks near a mark have its strain and keep what it does, with a division length near its own. -/
+/-- Marks near a mark have its strain and keep what it does, with a division length and an anchor
+near its own. -/
 theorem _root_.MicroSimulator.Mark.nhds_eq {names : Vocabulary} (mark : Mark names) :
-    𝓝 mark = comap (fun mark : Mark names => (mark.strain, mark.divisionLength))
-      (𝓝 (mark.strain, mark.divisionLength)) ⊓ comap Mark.kept (pure mark.kept) := by
-  refine (nhds_inf (t₁ := .induced (fun mark : Mark names => (mark.strain, mark.divisionLength))
-    inferInstance) (t₂ := .induced Mark.kept ⊥)).trans ?_
+    𝓝 mark = comap (fun mark : Mark names => (mark.strain, mark.divisionLength, mark.anchor))
+      (𝓝 (mark.strain, mark.divisionLength, mark.anchor)) ⊓
+        comap Mark.kept (pure mark.kept) := by
+  refine (nhds_inf (t₁ := .induced (fun mark : Mark names =>
+    (mark.strain, mark.divisionLength, mark.anchor)) inferInstance)
+    (t₂ := .induced Mark.kept ⊥)).trans ?_
   have pure_eq : @nhds _ ⊥ mark.kept = pure mark.kept :=
     congrFun (@nhds_discrete _ ⊥ (@DiscreteTopology.mk _ ⊥ rfl)) _
   rw [nhds_induced, @nhds_induced _ _ ⊥, pure_eq]
@@ -44,14 +47,15 @@ section Marks
 variable {names : Vocabulary} {B : Type*} {l : Filter B} {f : B → Mark names} {mark : Mark names}
 
 /-- **Marks come near a mark** if they have in the end its strain and keep what it does, and their
-division lengths come near its own. -/
+division lengths and anchors come near its own. -/
 theorem _root_.MicroSimulator.Mark.tendsto (strain : ∀ᶠ b in l, (f b).strain = mark.strain)
     (kept : ∀ᶠ b in l, (f b).kept = mark.kept)
-    (length : Tendsto (fun b => (f b).divisionLength) l (𝓝 mark.divisionLength)) :
+    (length : Tendsto (fun b => (f b).divisionLength) l (𝓝 mark.divisionLength))
+    (anchor : Tendsto (fun b => (f b).anchor) l (𝓝 mark.anchor)) :
     Tendsto f l (𝓝 mark) := by
   rw [Mark.nhds_eq]
   exact tendsto_inf.mpr ⟨tendsto_comap_iff.mpr ((tendsto_nhds_of_eventually_eq strain).prodMk_nhds
-    length), tendsto_comap_iff.mpr (tendsto_pure.mpr kept)⟩
+    (length.prodMk_nhds anchor)), tendsto_comap_iff.mpr (tendsto_pure.mpr kept)⟩
 
 variable (tendsto : Tendsto f l (𝓝 mark))
 include tendsto
@@ -71,7 +75,13 @@ theorem _root_.Filter.Tendsto.mark_kept : ∀ᶠ b in l, (f b).kept = mark.kept 
 theorem _root_.Filter.Tendsto.mark_divisionLength :
     Tendsto (fun b => (f b).divisionLength) l (𝓝 mark.divisionLength) := by
   rw [Mark.nhds_eq] at tendsto
-  exact (tendsto_comap_iff.mp (tendsto_inf.mp tendsto).1).snd_nhds
+  exact (tendsto_comap_iff.mp (tendsto_inf.mp tendsto).1).snd_nhds.fst_nhds
+
+/-- The anchors come near. -/
+theorem _root_.Filter.Tendsto.mark_anchor :
+    Tendsto (fun b => (f b).anchor) l (𝓝 mark.anchor) := by
+  rw [Mark.nhds_eq] at tendsto
+  exact (tendsto_comap_iff.mp (tendsto_inf.mp tendsto).1).snd_nhds.snd_nhds
 
 end Marks
 
@@ -84,7 +94,7 @@ theorem continuous_markAfter (sort : model.names.Chance) : Continuous fun mark :
     (near.mark_strain.and near.mark_kept |>.mono fun near ⟨strain, kept⟩ => Prod.ext
       (propertyAfter_congr strain (congrArg Prod.fst kept) sort)
         (show near.fixed = mark.fixed from congrArg Prod.snd kept))
-    near.mark_divisionLength
+    near.mark_divisionLength near.mark_anchor
 
 /-! ### Colonies alike near a state -/
 
@@ -121,7 +131,8 @@ theorem tendsto_self (inRange : InRange limits reach start) :
   rw [nhds_induced, tendsto_comap_iff]
   refine tendsto_pi_nhds.mpr fun i => ?_
   exact (tendsto_cell near i).cell_r.prodMk_nhds
-    (tendsto_cell near i).cell_mark.mark_divisionLength
+    ((tendsto_cell near i).cell_mark.mark_divisionLength.prodMk_nhds
+      (tendsto_cell near i).cell_mark.mark_anchor)
 
 /-- The numbers of the cells come near those of the state. -/
 theorem tendsto_numbersOf : Tendsto (fun alike : Alike limits reach start =>
@@ -172,6 +183,9 @@ theorem nhdsWithin_le (inRange : InRange limits reach start) :
     · exact ((cells i).cell_mark.mark_divisionLength.abs.eventually_lt_const
         ((inRange.divisionLength_le i bounded).trans_lt (lt_add_one reach))).mono fun _ le _ => le
     · exact .of_forall fun _ holds => absurd holds bounded
+  have anchor (i : start.alive) : ∀ᶠ p in F, ‖(p.1 i).mark.anchor‖ < reach + 1 :=
+    (cells i).cell_mark.mark_anchor.norm.eventually_lt_const
+      ((inRange.anchor_le i).trans_lt (lt_add_one reach))
   have biomass : ∀ᶠ p in F,
       ∑ i, (p.1 i).rest.B < Real.pi * limits.thinnest ^ 2 * (reach + 1) := by
     have thin := limits.thinnest_pos
@@ -181,12 +195,13 @@ theorem nhdsWithin_le (inRange : InRange limits reach start) :
         ((cells i).cell_l.add (tendsto_const_nhds.mul (cells i).cell_r))
     exact sums.eventually_lt_const (inRange.biomass_le.trans_lt (by gcongr; linarith))
   filter_upwards [eventually_all.mpr strain, eventually_all.mpr kept, eventually_all.mpr place,
-    eventually_all.mpr length, biomass]
-    with p strain kept place length biomass ⟨_, within⟩
+    eventually_all.mpr length, eventually_all.mpr anchor, biomass]
+    with p strain kept place length anchor biomass ⟨_, within⟩
   refine ⟨⟨p.2.1, p.1, p.2.2, strain, kept, ?_⟩, rfl⟩
   exact { within with
     place_le := fun i => (place i).le
     divisionLength_le := fun i bounded => (length i (by rwa [← strain i])).le
+    anchor_le := fun i => (anchor i).le
     biomass_le := biomass.le }
 
 end Alike

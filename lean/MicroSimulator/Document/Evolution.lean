@@ -189,13 +189,19 @@ theorem exists_inRange {t : ℝ} (t_mem : t ∈ Icc 0 T) :
   let place (i : start.alive) : ℝ :=
     ‖(motion.cell t i).rest.x‖ + (motion.cell t i).rest.L + limits.longest
   let far : ℝ := ∑ i, |place i| + ∑ i, |(motion.cell t i).mark.divisionLength| +
-    |state.biomass| / (Real.pi * limits.thinnest ^ 2)
+    ∑ i, ‖(motion.cell t i).mark.anchor‖ + |state.biomass| / (Real.pi * limits.thinnest ^ 2)
   have far_eq : far = ∑ i, |place i| + ∑ i, |(motion.cell t i).mark.divisionLength| +
-    |state.biomass| / (Real.pi * limits.thinnest ^ 2) := rfl
+    ∑ i, ‖(motion.cell t i).mark.anchor‖ + |state.biomass| / (Real.pi * limits.thinnest ^ 2) := rfl
   have first : 0 ≤ ∑ i, |place i| := Finset.sum_nonneg fun _ _ => abs_nonneg _
   have second : 0 ≤ ∑ i, |(motion.cell t i).mark.divisionLength| :=
     Finset.sum_nonneg fun _ _ => abs_nonneg _
   have third : 0 ≤ |state.biomass| / (Real.pi * limits.thinnest ^ 2) := by positivity
+  have fourth : 0 ≤ ∑ i, ‖(motion.cell t i).mark.anchor‖ :=
+    Finset.sum_nonneg fun _ _ => norm_nonneg _
+  have anchor_le (i : start.alive) : ‖(motion.cell t i).mark.anchor‖ ≤ far := by
+    have := Finset.single_le_sum (f := fun i => ‖(motion.cell t i).mark.anchor‖)
+      (fun _ _ => norm_nonneg _) (Finset.mem_univ i)
+    linarith
   have place_le (i : start.alive) : place i ≤ far := by
     have := (le_abs_self _).trans (Finset.single_le_sum (f := fun i => |place i|)
       (fun _ _ => abs_nonneg _) (Finset.mem_univ i))
@@ -208,7 +214,7 @@ theorem exists_inRange {t : ℝ} (t_mem : t ∈ Icc 0 T) :
     fun i j k rest descends => ?_⟩, fun i => ?_, fun i => ?_,
     fun none => C_eq solves none (inRange.unpressed none) t_mem,
     fun i s => solves.species_nonneg t t_mem i s, fun k => solves.c_nonneg k t t_mem, fun i => ?_,
-    fun i => ?_, fun i _ => ?_, ?_⟩⟩
+    fun i => ?_, fun i _ => ?_, anchor_le, ?_⟩⟩
   · exact (inRange.orderly.thick i).trans_eq (solves.radius t t_mem i).symm
   · refine le_of_le_of_eq ?_ ((solves.waits i sort).eq t t_mem).symm
     rw [solves.cell_start]
@@ -332,6 +338,7 @@ theorem inRange_postureAt {t : ℝ} (t_mem : t ∈ Icc 0 T) :
   refine { within with
     place_le := fun i => ?_
     divisionLength_le := fun i bounded => ?_
+    anchor_le := fun i => ?_
     biomass_le := ?_ }
   · have before := inRange.place_le i
     have longer : (motion.cell t i).rest.L - (start.cell i).rest.L ≤
@@ -368,6 +375,13 @@ theorem inRange_postureAt {t : ℝ} (t_mem : t ∈ Icc 0 T) :
     refine (inRange.divisionLength_le i bounded).trans ?_
     have more : 0 ≤ ((postureAt motion t).biomass - start.biomass) /
         (Real.pi * limits.thinnest ^ 2) := by positivity
+    unfold reachAt
+    linarith
+  · change ‖(motion.cell t i).mark.anchor‖ ≤ _
+    rw [solves.mark t t_mem i]
+    have more : 0 ≤ ((postureAt motion t).biomass - start.biomass) /
+        (Real.pi * limits.thinnest ^ 2) := by positivity
+    have far := inRange.anchor_le i
     unfold reachAt
     linarith
   · unfold reachAt

@@ -27,7 +27,7 @@ Cells push on each other and on the walls, floor, and obstacles that the documen
 moves and turns a cell against the drag of the fluid and the friction of a wall that it presses on.
 It also shortens the cell and slows its growth, as the document says. Where mechanics is off, cells
 grow and divide where they are and pass through each other. A founder that is held in place, and all
-that descend from it, neither move nor turn, though they push and yield as others do.
+that are held after it, neither move nor turn, though they push and yield as others do.
 
 ## Fluid that flows
 
@@ -55,7 +55,9 @@ all else: its shape, its species and properties, and the length at which it divi
 A division draws a share for the first daughter, and for each daughter a length at which to divide,
 a factor for each species, and a jitter of its axis of at most a thousandth along each coordinate. A
 strain may also draw the axis itself, any way or across that of the parent. Properties that count
-copies or molecules are dealt out as `Cells.Dealing` says. The numbers drawn for an
+copies or molecules are dealt out as `Cells.Dealing` says. The daughters of a cell that is held in
+place are held too, unless the strain anchors its lineage. Then the lineage is attached at one
+place, and only the daughter on that side of the split is held. The numbers drawn for an
 event form one sequence. The first is for the share, and the others alternate between the two
 daughters.
 
@@ -84,6 +86,8 @@ structure Mark (names : Vocabulary) where
   property : Fin names.properties → ℝ
   /-- the length at which the cell divides, where its strain has one -/
   divisionLength : ℝ
+  /-- the place at which the lineage of a cell that is held is attached -/
+  anchor : ℝ³
   /-- the cell is held in place -/
   fixed : Bool
 
@@ -92,9 +96,10 @@ def Mark.kept {names : Vocabulary} (mark : Mark names) : (Fin names.properties �
   (mark.property, mark.fixed)
 
 /-- **Marks are close** where their strains and what they keep are the same and their division
-lengths are close. A rule may switch on a property, so two values of one are never close. -/
+lengths and the places where they are attached are close. A rule may switch on a property, so two
+values of one are never close. -/
 instance {names : Vocabulary} : TopologicalSpace (Mark names) :=
-  .induced (fun mark => (mark.strain, mark.divisionLength)) inferInstance ⊓
+  .induced (fun mark => (mark.strain, mark.divisionLength, mark.anchor)) inferInstance ⊓
     .induced Mark.kept ⊥
 
 section Rules
@@ -146,7 +151,7 @@ noncomputable def scope (reading : names.Reading) (growth gain : ℝ) :
     | .surfaceArea => 2 * Real.pi * reading.rod.r * reading.rod.L
     | .volumeChangeRate => gain
     | .divisionLength => reading.cell.mark.divisionLength
-    | .anchor _ => 0
+    | .anchor i => reading.cell.mark.anchor i
 
 /-- **The rate at which a strain grows**, zero for one that states none. -/
 noncomputable def Document.Strain.growthRate (strain : Strain names) (reading : names.Reading) :
@@ -327,13 +332,27 @@ noncomputable def Document.Strain.deals (share : ℝ) (held : Fin names.properti
       ((if second then countOf (held p) - first else first : ℕ) : ℝ)
     else held p
 
+/-- **How far past the split of a cell its lineage is attached**, along its axis. The first daughter
+lies before the split and the second after it. -/
+noncomputable def Document.Strain.pastSplit (parent : names.Cell) : ℝ :=
+  inner ℝ (parent.mark.anchor - parent.rest.x) parent.rest.p -
+    (strain.share u * (parent.pressed.l - 2 * parent.rest.r) + parent.rest.r - parent.pressed.l / 2)
+
+open Classical in
+/-- **A daughter is held in place** where her parent is, and where her strain anchors, only if the
+lineage is attached on her side of the split. -/
+noncomputable def Document.Strain.keepsHeld (parent : names.Cell) (second : Bool) : Bool :=
+  parent.mark.fixed && (!strain.anchors || (second == decide (0 < strain.pastSplit u parent)))
+
 /-- **A division is on an edge** where a daughter is to lie across her parent, and the direction
 drawn for her is the parent's axis. It is also on one where the number drawn for a molecule is just
-the share of the biomass that decides which daughter gets it. -/
+the share of the biomass that decides which daughter gets it, and where the lineage is attached just
+at the split that decides which daughter stays. -/
 def Document.Strain.OnEdge (parent : names.Cell) : Prop :=
   (strain.divisionAxis = .across ∧ ∃ second, strain.drawnAcross u parent.rest.p second = 0) ∨
-    ∃ p ∈ strain.shares, ∃ m < countOf (parent.mark.property p),
-      (strain.moleculesFor u p m : ℝ) = strain.biomassShare u parent
+    (∃ p ∈ strain.shares, ∃ m < countOf (parent.mark.property p),
+      (strain.moleculesFor u p m : ℝ) = strain.biomassShare u parent) ∨
+    strain.anchors ∧ parent.mark.fixed ∧ strain.pastSplit u parent = 0
 
 /-- **The length at which a cell divides**, for one born with the length `l`. -/
 noncomputable def Document.Strain.nextDivision (number : unitInterval) (l : ℝ) : ℝ :=
@@ -378,7 +397,8 @@ noncomputable def jump (now : model.Posture) (i : now.alive) (u : ℕ → unitIn
       second =>
       { next with
         property := strain.deals u (strain.biomassShare u cell) next.property second
-        divisionLength := strain.nextDivision (drawFor u second 3) (length second) }
+        divisionLength := strain.nextDivision (drawFor u second 3) (length second)
+        fixed := strain.keepsHeld u cell second }
   else now.toState.change i next
 
 /-- **A cell with this mark stays where it is**: it is held in place, or the model has no

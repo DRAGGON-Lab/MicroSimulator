@@ -48,6 +48,7 @@ theorem InRange.of_marks {limits limits' : model.Limits} {reach : ℝ} {state : 
     mark_mem := marks
     place_le := fun i => by linarith [inRange.place_le i]
     divisionLength_le := fun i holds => by linarith [inRange.divisionLength_le i holds]
+    anchor_le := fun i => by linarith [inRange.anchor_le i]
     biomass_le := by
       have whole : state.biomass ≤ Real.pi * limits.thinnest ^ 2 * mass := by
         rw [mul_div_cancel₀ _ scale.ne']

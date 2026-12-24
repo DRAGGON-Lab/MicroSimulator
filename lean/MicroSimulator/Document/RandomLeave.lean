@@ -54,10 +54,11 @@ variable {names : Vocabulary}
 /-- The topology of marks comes from a metric. -/
 instance : MetrizableSpace (Mark names) := by
   refine @metrizable_inf_discrete _ _ _ _ _ ⊥ (@DiscreteTopology.mk _ ⊥ rfl)
-    (fun mark : Mark names => (mark.strain, mark.divisionLength)) Mark.kept ?_
-  rintro ⟨strain, property, length, fixed⟩ ⟨strain', property', length', fixed'⟩ same
+    (fun mark : Mark names => (mark.strain, mark.divisionLength, mark.anchor)) Mark.kept ?_
+  rintro ⟨strain, property, length, anchor, fixed⟩ ⟨strain', property', length', anchor', fixed'⟩
+    same
   simp only [Mark.kept, Prod.mk.injEq] at same
-  obtain ⟨⟨rfl, rfl⟩, rfl, rfl⟩ := same
+  obtain ⟨⟨rfl, rfl, rfl⟩, rfl, rfl⟩ := same
   rfl
 
 /-- A mark varies continuously with its division length and with the mark that it is made from. -/
@@ -65,7 +66,7 @@ theorem Mark.continuous_withLength :
     Continuous fun p : Mark names × ℝ => { p.1 with divisionLength := p.2 } := by
   refine continuous_iff_continuousAt.mpr fun p => ?_
   exact Mark.tendsto (continuous_fst.tendsto p).mark_strain (continuous_fst.tendsto p).mark_kept
-    (continuous_snd.tendsto p)
+    (continuous_snd.tendsto p) (continuous_fst.tendsto p).mark_anchor
 
 /-- A mark varies continuously with the one that it is made from by stating another strain. -/
 theorem Mark.continuous_withStrain (s : Fin names.strains) :
@@ -73,6 +74,26 @@ theorem Mark.continuous_withStrain (s : Fin names.strains) :
   refine continuous_iff_continuousAt.mpr fun mark => ?_
   have near := tendsto_id (x := 𝓝 mark)
   exact Mark.tendsto (.of_forall fun _ => rfl) near.mark_kept near.mark_divisionLength
+    near.mark_anchor
+
+/-- A mark varies continuously with the one that it is made from by stating whether it is held. -/
+theorem Mark.continuous_withFixed (held : Bool) :
+    Continuous fun mark : Mark names => { mark with fixed := held } := by
+  refine continuous_iff_continuousAt.mpr fun mark => ?_
+  have near := tendsto_id (x := 𝓝 mark)
+  exact Mark.tendsto near.mark_strain
+    (near.mark_kept.mono fun near kept =>
+      Prod.ext (show near.property = mark.property from congrArg Prod.fst kept) rfl)
+    near.mark_divisionLength near.mark_anchor
+
+/-- Whether a mark is held varies continuously with it. -/
+theorem Mark.continuous_fixed : Continuous (Mark.fixed : Mark names → Bool) :=
+  continuous_iff_continuousAt.mpr fun _ => tendsto_nhds_of_eventually_eq
+    ((tendsto_id (x := 𝓝 _)).mark_kept.mono fun _ kept => congrArg Prod.snd kept)
+
+/-- The anchor of a mark varies continuously with it. -/
+theorem Mark.continuous_anchor : Continuous (Mark.anchor : Mark names → ℝ³) :=
+  continuous_iff_continuousAt.mpr fun _ => (tendsto_id (x := 𝓝 _)).mark_anchor
 
 /-- The strain of a mark varies continuously with it. -/
 theorem Mark.continuous_strain : Continuous (Mark.strain : Mark names → _) :=
@@ -193,7 +214,7 @@ theorem Mark.continuous_withProperty (held : Fin names.properties → ℝ) :
   exact Mark.tendsto near.mark_strain
     (near.mark_kept.mono fun near kept => Prod.ext rfl
       (show near.fixed = mark.fixed from congrArg Prod.snd kept))
-    near.mark_divisionLength
+    near.mark_divisionLength near.mark_anchor
 
 /-- **The mark that a daughter is dealt** is strongly measurable. -/
 theorem Document.Strain.stronglyMeasurable_dealt {u : Ω → ℕ → unitInterval}
@@ -357,6 +378,17 @@ theorem Document.Strain.stronglyMeasurable_daughter
       split_ifs
       · exact length.add sample
       · exact stronglyMeasurable_const.add sample
+  have past : Measurable fun ω => strain.pastSplit (u ω) (parent ω) :=
+    ((((Mark.continuous_anchor.comp_stronglyMeasurable mark).sub x).inner p).measurable).sub
+      ((((measurable_part strain numbers false).mul
+        (l.measurable.sub (r.measurable.const_mul 2))).add r.measurable).sub
+          (l.measurable.div_const 2))
+  have held : Measurable fun ω => strain.keepsHeld (u ω) (parent ω) second := by
+    have side : Measurable fun ω => decide (0 < strain.pastSplit (u ω) (parent ω)) :=
+      measurable_to_bool (by simpa [preimage] using measurableSet_lt measurable_const past)
+    exact (measurable_of_finite fun b : Bool × Bool =>
+      b.1 && (!strain.anchors || (second == b.2))).comp
+        ((Mark.continuous_fixed.comp_stronglyMeasurable mark).measurable.prodMk side)
   let cell (ω : Ω) : names.Cell :=
     if room : 2 * (parent ω).rest.r ≤ (parent ω).pressed.l then
       strain.daughter (u ω) (parent ω) room second else other
@@ -377,8 +409,18 @@ theorem Document.Strain.stronglyMeasurable_daughter
     (each (fun cell => cell.C) compression fun ω here => strain.C_daughter _ _ here second)
     (fun s => ?_)
     (each (fun cell => cell.mark)
-      (Mark.continuous_withLength.comp_stronglyMeasurable
-        ((strain.stronglyMeasurable_dealt numbers share mark second).prodMk divides))
+      (stronglyMeasurable_choose (n := fun ω => strain.keepsHeld (u ω) (parent ω) second)
+        (h := fun fixed ω => { (parent ω).mark with
+          property := strain.deals (u ω) (strain.biomassShare (u ω) (parent ω))
+            (parent ω).mark.property second
+          divisionLength := strain.nextDivision (drawFor (u ω) second 3)
+            (strain.daughterLength (u ω) (parent ω) second)
+          fixed := fixed })
+        (fun fixed => held (measurableSet_singleton fixed))
+        (fun fixed => (Mark.continuous_withFixed fixed).comp_stronglyMeasurable
+          (Mark.continuous_withLength.comp_stronglyMeasurable
+            ((strain.stronglyMeasurable_dealt numbers share mark second).prodMk divides)))
+        fun _ => rfl)
       fun ω here => ?_)
     (each (fun cell => cell.events) (g := fun _ => 0) stronglyMeasurable_const fun _ _ => rfl)
     (fun sort => each (fun cell => cell.chances sort) (g := fun _ => 0) stronglyMeasurable_const

@@ -98,6 +98,8 @@ structure Sight {names : Vocabulary} (strain : Strain names) (range : Range name
   place_le : ∀ i, |reading.rod.x i| ≤ colony
   /-- a length at which the cell divides that has a bound is within the reach of the colony -/
   divisionLength_le : range.holdsLength → |reading.cell.mark.divisionLength| ≤ colony
+  /-- its lineage is attached no farther out than the colony reaches -/
+  anchor_le : ∀ i, |reading.cell.mark.anchor i| ≤ colony
 
 namespace Sight
 
@@ -106,10 +108,12 @@ variable {names : Vocabulary} {strain : Strain names} {range : Range names}
 
 /-- What varies in what a cell reads, as a point of a product of spaces. -/
 def coordinates (sight : Sight strain range number values) :
-    (Fin names.signals → ℝ) × (Fin names.species → ℝ) × (Fin 3 → ℝ) × (ℝ × ℝ × ℝ) × ℝ × ℝ :=
+    (Fin names.signals → ℝ) × (Fin names.species → ℝ) × (Fin 3 → ℝ) × (ℝ × ℝ × ℝ) ×
+      ℝ × ℝ × (Fin 3 → ℝ) :=
   (sight.reading.c, sight.reading.cell.q, fun i => sight.reading.rod.x i,
     (sight.reading.rod.l, sight.reading.cell.rest.l, sight.share),
-    sight.reading.rod.r, sight.reading.cell.mark.divisionLength)
+    sight.reading.rod.r, sight.reading.cell.mark.divisionLength,
+    fun i => sight.reading.cell.mark.anchor i)
 
 open Classical in
 /-- What cells read is close where all that varies in it is, and is nowhere near where a property
@@ -152,6 +156,14 @@ theorem lipschitz_lengths : LipschitzWith (1 * (1 * (1 * (1 * 1))))
   LipschitzWith.prod_fst.comp (LipschitzWith.prod_snd.comp
     (LipschitzWith.prod_snd.comp (LipschitzWith.prod_snd.comp lipschitz_coordinates)))
 
+/-- The length at which a cell divides, and the place where its lineage is attached, vary
+continuously with what it reads. -/
+theorem lipschitz_marks : LipschitzWith (1 * (1 * (1 * (1 * (1 * 1)))))
+    fun sight : Sight strain range number values => (sight.reading.cell.mark.divisionLength,
+      (fun i => sight.reading.cell.mark.anchor i : Fin 3 → ℝ)) :=
+  LipschitzWith.prod_snd.comp (LipschitzWith.prod_snd.comp (LipschitzWith.prod_snd.comp
+    (LipschitzWith.prod_snd.comp (LipschitzWith.prod_snd.comp lipschitz_coordinates))))
+
 /-- **All that a cell can read** is a family of readings of its strain, if there are finitely many
 values of a property below any size. -/
 theorem reads (finite : ∀ i, ∀ K : ℝ, {a | a ∈ values i ∧ |a| ≤ K}.Finite) :
@@ -180,9 +192,9 @@ theorem reads (finite : ∀ i, ∀ K : ℝ, {a | a ∈ values i ∧ |a| ≤ K}.F
   radius_lipschitz := (LipschitzWith.prod_fst.comp (LipschitzWith.prod_snd.comp
     (LipschitzWith.prod_snd.comp (LipschitzWith.prod_snd.comp (LipschitzWith.prod_snd.comp
       lipschitz_coordinates))))).locallyLipschitz
-  divisionLength_lipschitz := (LipschitzWith.prod_snd.comp (LipschitzWith.prod_snd.comp
-    (LipschitzWith.prod_snd.comp (LipschitzWith.prod_snd.comp (LipschitzWith.prod_snd.comp
-      lipschitz_coordinates))))).locallyLipschitz
+  divisionLength_lipschitz := (LipschitzWith.prod_fst.comp lipschitz_marks).locallyLipschitz
+  anchor_lipschitz i := ((LipschitzWith.eval i).comp
+    (LipschitzWith.prod_snd.comp lipschitz_marks)).locallyLipschitz
   levels_nonneg sight := sight.levels_nonneg
   least_radius sight := sight.least_radius
   greatest_radius sight := sight.greatest_radius
@@ -190,6 +202,7 @@ theorem reads (finite : ∀ i, ∀ K : ℝ, {a | a ∈ values i ∧ |a| ≤ K}.F
   greatest_property i high high_mem sight := sight.greatest_property i high high_mem
   place_le sight := sight.place_le
   divisionLength_le bounded sight := sight.divisionLength_le bounded
+  anchor_le sight := sight.anchor_le
 
 end Sight
 

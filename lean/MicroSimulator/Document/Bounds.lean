@@ -149,8 +149,9 @@ theorem IsStart.exists_inRange (sound : model.isSound) {start : model.State}
     Finset.sum_nonneg fun _ _ => abs_nonneg _
   have pos : 0 < Real.pi * limits.thinnest ^ 2 := by positivity
   have third : 0 ≤ |start.biomass| / (Real.pi * limits.thinnest ^ 2) := by positivity
+  have fourth : 0 ≤ ∑ i, ‖(start.cell i).mark.anchor‖ := Finset.sum_nonneg fun _ _ => norm_nonneg _
   refine ⟨limits, ∑ i, place i + ∑ i, |(start.cell i).mark.divisionLength| +
-    |start.biomass| / (Real.pi * limits.thinnest ^ 2), ?_⟩
+    ∑ i, ‖(start.cell i).mark.anchor‖ + |start.biomass| / (Real.pi * limits.thinnest ^ 2), ?_⟩
   exact
     { orderly := allowed.isOrderly limits.thinnest_le
       least_radius := allowed.least_radius
@@ -166,6 +167,10 @@ theorem IsStart.exists_inRange (sound : model.isSound) {start : model.State}
       divisionLength_le := fun i _ => by
         have := Finset.single_le_sum (f := fun i => |(start.cell i).mark.divisionLength|)
           (fun _ _ => abs_nonneg _) (Finset.mem_univ i)
+        linarith
+      anchor_le := fun i => by
+        have := Finset.single_le_sum (f := fun i => ‖(start.cell i).mark.anchor‖)
+          (fun _ _ => norm_nonneg _) (Finset.mem_univ i)
         linarith
       biomass_le := by
         have mass : start.biomass ≤ Real.pi * limits.thinnest ^ 2 *

@@ -92,6 +92,11 @@ theorem r_founderRod (strain : Strain model.names) (founder : Founder model.name
   dsimp only
   split <;> rfl
 
+/-- **The place at which a rod is attached**, for the number `u`: evenly from one of its tips to the
+other. -/
+noncomputable def attachment (rod : Rod) (u : unitInterval) : ℝ³ :=
+  rod.x + ((u - 1 / 2 : ℝ) * rod.L) • rod.p
+
 /-- **A founder**, with the numbers `u` drawn for it. It starts with a whole number of whatever its
 strain shares out at division or changes in a reaction. -/
 noncomputable def founderCell (strain : Fin model.names.strains) (founder : Founder model.names)
@@ -107,6 +112,9 @@ noncomputable def founderCell (strain : Fin model.names.strains) (founder : Foun
         if p ∈ (model.strain strain).shares ∨ (model.strain strain).counts p then
           (countOf drawn : ℝ) else drawn
       divisionLength := (model.strain strain).nextDivision (u 0) (founder.length : ℚ)
+      anchor := if founder.fixed then
+        attachment (model.founderRod (model.strain strain) founder)
+          (u (2 * model.names.species + 1)) else 0
       fixed := founder.fixed }
   events := 0
   chances := 0

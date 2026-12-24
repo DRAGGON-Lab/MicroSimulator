@@ -18,6 +18,10 @@ the parent's is the part of a drawn direction that lies across, and it varies co
 that part is nothing. Then the division is on an edge, `Strain.OnEdge`. No other way to draw the
 axis would avoid this: a field of directions across the axes of all parents, one for each, has a
 jump somewhere, since a sphere has no continuous field of tangents without a zero.
+
+Where a strain anchors its lineages, the daughter that stays is the one on the side of the split
+where the lineage is attached. That side is the same for all near cells, unless the lineage is
+attached just at the split, and then the division is on an edge as well.
 -/
 
 @[expose] public section
@@ -45,7 +49,8 @@ noncomputable def Document.Strain.daughter
     strain.inherits u parent.q second,
     { parent.mark with
       property := strain.deals u (strain.biomassShare u parent) parent.mark.property second
-      divisionLength := strain.nextDivision (drawFor u second 3) rod.l }, 0, 0, 0⟩
+      divisionLength := strain.nextDivision (drawFor u second 3) rod.l
+      fixed := strain.keepsHeld u parent second }, 0, 0, 0⟩
 
 /-- The shares of a division depend on nothing but the numbers drawn. -/
 theorem Document.Strain.α_division (rod : Rod) (room : 2 * rod.r ≤ rod.l) :
@@ -242,7 +247,8 @@ theorem Document.Strain.eventually_deals_eq (tendsto : Tendsto f l (𝓝 parent)
         taken (countOf (parent.mark.property p)) (strain.biomassShare u parent)
           (strain.moleculesFor u p) := by
     refine eventually_all.mpr fun p => eventually_imp_distrib_left.mpr fun shared => ?_
-    exact eventually_taken_eq near fun m m_lt same => decided (.inr ⟨p, shared, m, m_lt, same⟩)
+    exact eventually_taken_eq near fun m m_lt same =>
+      decided (.inr (.inl ⟨p, shared, m, m_lt, same⟩))
   filter_upwards [tendsto.cell_mark.mark_kept, molecules] with b kept same
   rw [show (f b).mark.property = parent.mark.property from congrArg Prod.fst kept]
   funext p
@@ -252,6 +258,37 @@ theorem Document.Strain.eventually_deals_eq (tendsto : Tendsto f l (𝓝 parent)
   · by_cases shared : p ∈ strain.shares
     · simp only [ite_eq_left shared, same p shared]
     · simp only [ite_eq_right shared]
+
+/-- How far past the split a lineage is attached varies continuously with the cell. -/
+theorem Document.Strain.tendsto_pastSplit (tendsto : Tendsto f l (𝓝 parent)) :
+    Tendsto (fun b => strain.pastSplit u (f b)) l (𝓝 (strain.pastSplit u parent)) :=
+  ((tendsto.cell_mark.mark_anchor.sub tendsto.cell_x).inner tendsto.cell_p).sub
+    (((tendsto_const_nhds.mul (tendsto.cell_pressed_l.sub
+      (tendsto_const_nhds.mul tendsto.cell_r))).add tendsto.cell_r).sub
+        (tendsto.cell_pressed_l.div_const 2))
+
+/-- **The same daughters of near cells are held in place**, unless the division is on an edge. -/
+theorem Document.Strain.eventually_keepsHeld_eq (tendsto : Tendsto f l (𝓝 parent))
+    (decided : ¬ strain.OnEdge u parent) (second : Bool) :
+    ∀ᶠ b in l, strain.keepsHeld u (f b) second = strain.keepsHeld u parent second := by
+  have near := strain.tendsto_pastSplit u tendsto
+  have fixed := tendsto.cell_mark.mark_kept.mono fun b kept =>
+    (show (f b).mark.fixed = parent.mark.fixed from congrArg Prod.snd kept)
+  unfold keepsHeld
+  by_cases chosen : strain.anchors ∧ parent.mark.fixed
+  · have apart : strain.pastSplit u parent ≠ 0 := fun none =>
+      decided (.inr (.inr ⟨chosen.1, chosen.2, none⟩))
+    have same : ∀ᶠ b in l,
+        (0 < strain.pastSplit u (f b) ↔ 0 < strain.pastSplit u parent) := by
+      rcases apart.lt_or_gt with before | after
+      · exact (near.eventually_lt_const before).mono fun _ less =>
+          iff_of_false less.not_gt before.not_gt
+      · exact (near.eventually_const_lt after).mono fun _ more => iff_of_true more after
+    filter_upwards [fixed, same] with b fixed same
+    rw [fixed, decide_eq_decide.mpr same]
+  · filter_upwards [fixed] with b fixed
+    rw [fixed]
+    cases anchors : strain.anchors <;> cases held : parent.mark.fixed <;> simp_all
 
 /-- **The daughters of near cells are near**, where all have room to divide and the division is not
 on an edge. -/
@@ -265,7 +302,8 @@ theorem Document.Strain.tendsto_daughter (tendsto : Tendsto f l (𝓝 parent))
       (𝓝 (strain.daughterLength u parent second)) :=
     tendsto_const_nhds.mul (tendsto.cell_pressed_l.sub (tendsto_const_nhds.mul tendsto.cell_r))
   have axis := tendsto.cell_p.add (strain.tendsto_turn u tendsto decided second)
-  refine Cell.tendsto ?_ ?_ ?_ ?_ ?_ (fun q => ?_) (Mark.tendsto ?_ ?_ ?_)
+  refine Cell.tendsto ?_ ?_ ?_ ?_ ?_ (fun q => ?_) (Mark.tendsto ?_ ?_ ?_
+    tendsto.cell_mark.mark_anchor)
     (.of_forall fun _ => rfl) (fun _ => .of_forall fun _ => rfl) fun _ => tendsto_const_nhds
   · simp only [Strain.x_daughter]
     exact tendsto.cell_x.add
@@ -287,9 +325,8 @@ theorem Document.Strain.tendsto_daughter (tendsto : Tendsto f l (𝓝 parent))
     | some factor => exact tendsto_const_nhds.max ((tendsto.cell_q q).mul_const _)
   · exact tendsto.cell_mark.mark_strain
   · filter_upwards [strain.eventually_deals_eq u tendsto decided second,
-      tendsto.cell_mark.mark_kept] with b dealt kept
-    exact Prod.ext dealt
-      (show (f b).mark.fixed = parent.mark.fixed from congrArg Prod.snd kept)
+      strain.eventually_keepsHeld_eq u tendsto decided second] with b dealt held
+    exact Prod.ext dealt held
   · simp only [Strain.divisionLength_daughter]
     unfold nextDivision
     cases strain.divisionLength with
@@ -610,7 +647,7 @@ private theorem tendsto_change {k : Fin model.mostChanges}
         fun alike => alike.state.cell_change_self j _]
     exact Cell.tendsto cell.cell_x cell.cell_p cell.cell_l cell.cell_r cell.cell_C
       cell.cell_q (Mark.tendsto (.of_forall fun _ => rfl) cell.cell_mark.mark_kept
-        cell.cell_mark.mark_divisionLength)
+        cell.cell_mark.mark_divisionLength cell.cell_mark.mark_anchor)
       (cell.cell_events.mono fun _ same => congrArg (· + 1) same) cell.cell_chances
       cell.cell_waited
   · rw [State.cell_change_of_ne _ _ _ own]

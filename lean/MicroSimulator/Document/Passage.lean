@@ -69,6 +69,8 @@ structure IsDaughter (parent : model.names.Cell)
   /-- a length is drawn at which it divides -/
   divisionLength_eq : daughter.mark.divisionLength =
     (model.strain next).nextDivision (drawFor u second 3) daughter.pressed.l
+  /-- its lineage is attached where it was -/
+  anchor_eq : daughter.mark.anchor = parent.mark.anchor
 
 /-- What one daughter is of the parent's length, for its share `α`: it leaves two caps, and lies
 within the parent. -/
@@ -140,7 +142,7 @@ theorem jump_cases {now : model.Posture} {i : now.alive} (pressed : (now.cell i)
         (rod := division.first.towards _) rfl rfl near
       exact ⟨first, rfl, rfl, rfl, rfl, rfl, rfl, rfl, mul_eq_zero_of_right _,
         Cell.isPressed_lengthened _ share, L_le, place_le,
-        congrArg ((model.strain _).nextDivision _) (pressed_l_lengthened _ share).symm⟩
+        congrArg ((model.strain _).nextDivision _) (pressed_l_lengthened _ share).symm, rfl⟩
     by_cases second : (j : Name) = Name.daughter i (now.cell i).events true
     · refine .inr (.inr ⟨true, ?_⟩)
       simp only [State.divide, ite_eq_right first, ite_eq_left second]
@@ -154,7 +156,7 @@ theorem jump_cases {now : model.Posture} {i : now.alive} (pressed : (now.cell i)
         (rod := division.second.towards _) rfl rfl near
       exact ⟨second, rfl, rfl, rfl, rfl, rfl, rfl, rfl, mul_eq_zero_of_right _,
         Cell.isPressed_lengthened _ share, L_le, place_le,
-        congrArg ((model.strain _).nextDivision _) (pressed_l_lengthened _ share).symm⟩
+        congrArg ((model.strain _).nextDivision _) (pressed_l_lengthened _ share).symm, rfl⟩
     have old := (mem.resolve_left first).resolve_left second
     refine .inl ⟨old.2, ?_⟩
     simp only [State.divide, ite_eq_right first, ite_eq_right second, dite_eq_left old.2]
@@ -188,6 +190,11 @@ theorem jump_biomass_le {now : model.Posture} {r₀ : ℝ} (orderly : now.IsOrde
 
 variable {limits : model.Limits} {reach : ℝ}
 
+/-- A change of strain leaves the place where a lineage is attached. -/
+theorem anchor_changed (now : model.Posture) (i : now.alive) :
+    (model.changed now i).mark.anchor = (now.cell i).mark.anchor :=
+  rfl
+
 /-- **A cell in range is in that of the strain that it becomes one of.** -/
 theorem InRange.changed {now : model.Posture} (within : InRange limits reach now.toState)
     (i : now.alive) :
@@ -215,7 +222,7 @@ theorem InRange.jump {now : model.Posture} (within : InRange limits reach now.to
   obtain ⟨orderly, _⟩ := jump_le limits.lineal thin within.orderly due u
   obtain ⟨least, greatest, mark_mem, length_le⟩ := within.changed i
   refine ⟨orderly, fun j => ?_, fun j => ?_, fun none j => ?_, fun j s => ?_, ?_, fun j => ?_,
-    fun j => ?_, fun j => ?_, ?_⟩
+    fun j => ?_, fun j => ?_, fun j => ?_, ?_⟩
   · rcases cases j with ⟨_, same⟩ | ⟨_, same⟩ | ⟨_, daughter⟩
     · exact same ▸ within.least_radius _
     · rw [same]
@@ -280,6 +287,12 @@ theorem InRange.jump {now : model.Posture} (within : InRange limits reach now.to
           linarith
         · rw [abs_zero]
           linarith
+  · rcases cases j with ⟨_, same⟩ | ⟨_, same⟩ | ⟨_, daughter⟩
+    · exact same ▸ within.anchor_le _
+    · rw [same]
+      exact (congrArg norm (anchor_changed now i)).trans_le (within.anchor_le i)
+    · rw [daughter.anchor_eq]
+      exact within.anchor_le i
   · exact (jump_biomass_le within.orderly i u).trans within.biomass_le
 
 /-- After a random event a cell is what it was but for its axis, its counts, and its wait. -/
@@ -292,14 +305,15 @@ theorem InRange.chance {now : model.Posture} (within : InRange limits reach now.
   refine ⟨within.orderly.strike struck, fun (j : now.alive) => ?_, fun (j : now.alive) => ?_,
     fun none (j : now.alive) => ?_, fun (j : now.alive) s => ?_, within.c_nonneg,
     fun (j : now.alive) => ?_, fun (j : now.alive) => ?_, fun (j : now.alive) => ?_,
-    (State.biomass_strike struck).trans_le within.biomass_le⟩ <;>
+    fun (j : now.alive) => ?_, (State.biomass_strike struck).trans_le within.biomass_le⟩ <;>
   unfold Model.chance <;> rcases cases j with ⟨eq, _⟩ | eq <;> rw [eq] <;>
   try simp only [mark, Rod.L, struck.l_eq, struck.r_eq, struck.C_eq, struck.q_eq, struck.x_eq]
   exacts [within.least_radius i, within.least_radius j, within.greatest_radius i,
     within.greatest_radius j, within.unpressed none i, within.unpressed none j,
     within.species_nonneg i s, within.species_nonneg j s,
     limits.strikes _ (within.mark_mem i) sort, within.mark_mem j,
-    within.place_le i, within.place_le j, within.divisionLength_le i, within.divisionLength_le j]
+    within.place_le i, within.place_le j, within.divisionLength_le i, within.divisionLength_le j,
+    within.anchor_le i, within.anchor_le j]
 
 /-- **An event that is due keeps a colony in range.** -/
 theorem InRange.after {draws : Draws model.names.Chance} {now : model.Posture}
