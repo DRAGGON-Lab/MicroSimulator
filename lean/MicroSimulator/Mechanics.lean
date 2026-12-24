@@ -15,6 +15,7 @@ public import MicroSimulator.Mechanics.Contact.ClosestPoints
 public import MicroSimulator.Mechanics.Contact.PairForce
 public import MicroSimulator.Mechanics.Contact.WallForce
 public import MicroSimulator.Mechanics.Contact.Load
+public import MicroSimulator.Mechanics.Contact.TwoLengths
 public import MicroSimulator.Mechanics.Contact.Rows
 public import MicroSimulator.Mechanics.Contact.Substep
 public import MicroSimulator.Mechanics.Drag.Crowded
@@ -31,5 +32,6 @@ problem of a colony and its solution, the walls that confine it, the links that 
 joints that keep its cells in chains. `Crossing` proves that a contact whose normal is chosen where
 two centerlines meet gives the cells two motions, `PairForce` that the force between two cells,
 which vanishes there, has no jump, `WallForce` the same of walls and obstacles, and
-`Load` the same of the load along a cell.
+`Load` the same of the load along a cell. `TwoLengths` shows that a length set by the load of the
+same instant can have two values.
 -/
