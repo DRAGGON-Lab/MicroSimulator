@@ -2,6 +2,7 @@ module
 
 public import Mathlib.Analysis.Distribution.AEEqOfIntegralContDiff /- zero against tests -/
 public import Mathlib.Analysis.InnerProductSpace.Projection.Submodule /- orthogonal complements -/
+public import Mathlib.MeasureTheory.Measure.SeparableMeasure /- countably many are near all -/
 public import Mathlib.MeasureTheory.Function.LpSpace.Indicator /- compact support -/
 public import MicroSimulator.Device.Fields /- SoluteField, solutes -/
 
@@ -109,6 +110,14 @@ def differences : Submodule ℝ device.SoluteField where
 /-- They are closed. -/
 instance : CompleteSpace device.differences :=
   (isClosed_closure : IsClosed (device.solutes 0)).completeSpace_coe
+
+/-- Countably many of them are near all. -/
+instance : TopologicalSpace.SeparableSpace device.differences := by
+  have : Fact ((2 : ENNReal) ≠ ⊤) := ⟨ENNReal.ofNat_ne_top⟩
+  have fields : SecondCountableTopology (Lp ℝ 2 device.volume) := inferInstance
+  have slopes : SecondCountableTopology (Lp ℝ³ 2 device.volume) := inferInstance
+  have both : SecondCountableTopology device.SoluteField := inferInstance
+  exact inferInstance
 
 /-- The difference of two concentrations is zero in a port where they stand at one level. -/
 theorem sub_mem {level level' : σ → ℝ} {c c' : device.SoluteField}

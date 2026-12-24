@@ -28,6 +28,8 @@ public import MicroSimulator.Transport.WeakContinuity
 public import MicroSimulator.Transport.WeakExistence
 public import MicroSimulator.Transport.Cut
 public import MicroSimulator.Transport.Solutes
+public import MicroSimulator.Transport.Carried
+public import MicroSimulator.Transport.Compared
 
 /-!
 # Transport
@@ -48,5 +50,6 @@ solutions makes them last, and `Nearby` that near starts and near rates give nea
 inequality from which the balance of energy follows. `WeakContinuity` proves that what changes
 weakly is continuous in time, and `WeakExistence` that a law whose form controls the gradient has a
 solution from every start. `Solutes` is the space of concentrations with which a device tests a
-signal, and `Cut` makes a test field of the positive part of a concentration.
+signal, and `Cut` makes a test field of the positive part of a concentration. `Carried` proves that
+signals exist in any bounded flow, with ports, and `Compared` that no signal appears from nowhere.
 -/

@@ -149,6 +149,25 @@ theorem continuous_field (cut : IsCut β K) :
   · exact (continuous_comp_smul cut.continuous_deriv cut.slope).comp
       (WithLp.prod_continuous_ofLp 2 _ _)
 
+/-- The cut is at most `K` times as large as the concentration. -/
+theorem norm_field_le (cut : IsCut β K) (c : device.SoluteField) :
+    ‖cut.field c‖ ≤ K * ‖c‖ := by
+  have first : ‖(cut.field c).fst‖ ≤ K * ‖c.fst‖ := by
+    have := cut.lipschitz.norm_compLp_le (cut.zero 0 le_rfl) c.fst
+    rwa [Real.coe_toNNReal _ cut.nonneg] at this
+  have second : ‖(cut.field c).snd‖ ≤ K * ‖c.snd‖ := by
+    refine Lp.norm_le_mul_norm_of_ae_le_mul ?_
+    filter_upwards [(memLp_comp_smul cut.continuous_deriv cut.slope c.fst c.snd).coeFn_toLp]
+      with x same
+    refine (congrArg norm same).trans_le ?_
+    rw [norm_smul]
+    exact mul_le_mul_of_nonneg_right (cut.slope _) (norm_nonneg _)
+  refine abs_le_of_sq_le_sq' ?_ (mul_nonneg cut.nonneg (norm_nonneg _)) |>.2
+  rw [mul_pow, WithLp.prod_norm_sq_eq_of_L2, WithLp.prod_norm_sq_eq_of_L2 c, mul_add, ← mul_pow,
+    ← mul_pow]
+  exact add_le_add (pow_le_pow_left₀ (norm_nonneg _) first 2)
+    (pow_le_pow_left₀ (norm_nonneg _) second 2)
+
 /-- **The cut of a concentration that is not positive in the ports** is zero there. -/
 theorem field_mem (cut : IsCut β K) {level : σ → ℝ} (level_le : ∀ i, level i ≤ 0)
     {c : device.SoluteField} (c_mem : c ∈ device.solutes level) :

@@ -319,11 +319,19 @@ theorem sub {c' : ℝ → H} {ℓ' : ℝ → V →L[ℝ] ℝ} (law' : IsWeakLaw 
     simpa only [inner_sub_left, sub_apply, neg_apply, ContinuousLinearMap.id_apply,
       ← sub_eq_add_neg] using this
 
-omit law in
-/-- The same rate, written in another way. -/
-theorem congr {ℓ' : ℝ → V →L[ℝ] ℝ} (law : IsWeakLaw j T c ℓ) (same : ∀ t, ℓ t = ℓ' t) :
-    IsWeakLaw j T c ℓ' :=
-  funext same ▸ law
+/-- **A state that a constant is added to** changes at the same rate, which counts at almost every
+time. -/
+theorem add_const (T_nonneg : 0 ≤ T) (x : H) {ℓ' : ℝ → V →L[ℝ] ℝ}
+    (same : ∀ᵐ t, t ∈ Icc 0 T → ℓ t = ℓ' t) : IsWeakLaw j T (fun t => c t + x) ℓ' where
+  continuousOn := law.continuousOn.add continuousOn_const
+  rate_square := law.rate_square.ae_eq ((ae_restrict_iff' measurableSet_Icc).mpr same)
+  weak φ := by
+    have := ((law.weak φ).add (integrates_const T ⟪x, j φ⟫)).congr_ae T_nonneg
+      (f' := fun t => ⟪c t + x, j φ⟫) (rate' := fun t => ℓ' t φ)
+      (fun t _ => (inner_add_left _ _ _).symm)
+    refine this ?_
+    filter_upwards [same] with t t_same t_mem
+    rw [t_same t_mem, add_zero]
 
 /-- **The balance of energy**, for a state that is a test field `w` at almost every time. -/
 theorem norm_sq_le {w : ℝ → V} (w_square : MemLp w 2 (volume.restrict (Icc 0 T)))
