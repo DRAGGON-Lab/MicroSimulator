@@ -1,8 +1,7 @@
 module
 
 public import MicroSimulator.Mechanics.Contact.ClosestPoints /- AreClosest -/
-public import MicroSimulator.Steady /- IsSteady -/
-public import Mathlib.Topology.MetricSpace.Pseudo.Constructions /- distance in a product -/
+public import MicroSimulator.Mechanics.Contact.RodPlace /- RodPlace, pairsWithin -/
 
 /-!
 # The force between two rods
@@ -42,36 +41,27 @@ namespace MicroSimulator
 
 variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
 
-/-- The place of a rod: its center, its axis, and the length of its centerline. -/
-abbrev RodPlace (E : Type*) := E × E × ℝ
-
-/-- **What a law of contact between cells states**: the stiffness, the sum of the two radii, the
-distance between centerlines below which the force fades, and the sine from which rods touch at one
-place. -/
+/-- **What a law of contact between cells states**: the stiffness, and the sine from which rods
+touch at one place. -/
 structure PairLaw where
   /-- `k`, the force per unit of overlap -/
   k : ℝ
-  /-- `r₁ + r₂`, the distance of the centerlines of rods that just touch -/
-  width : ℝ
-  /-- `δ`, the distance of the centerlines below which the force fades -/
-  δ : ℝ
   /-- `σ₀`, the sine of the angle from which rods touch at one place -/
   σ₀ : ℝ
-  /-- rods have a width -/
-  width_pos : 0 < width
-  /-- the force fades over some distance -/
-  δ_pos : 0 < δ
+  /-- a contact pushes and does not pull -/
+  k_nonneg : 0 ≤ k
   /-- rods turn through some angle to touch at one place -/
   σ₀_pos : 0 < σ₀
-
-/-- **Pairs of rods within a region** of size `R`. -/
-def pairsWithin (E : Type*) [NormedAddCommGroup E] (R : ℝ) : Set (RodPlace E × RodPlace E) :=
-  {q | ‖q.1.1‖ ≤ R ∧ ‖q.2.1‖ ≤ R ∧ ‖q.1.2.1‖ = 1 ∧ ‖q.2.2.1‖ = 1 ∧
-    0 ≤ q.1.2.2 ∧ q.1.2.2 ≤ R ∧ 0 ≤ q.2.2.2 ∧ q.2.2.2 ≤ R}
 
 namespace PairLaw
 
 variable (law : PairLaw) (q : RodPlace E × RodPlace E)
+
+/-- `r₁ + r₂`, the distance of the centerlines of rods that just touch -/
+def width : ℝ := q.1.2.2.2 + q.2.2.2.2
+
+/-- `δ`, half the lesser radius, the distance of the centerlines below which the force fades -/
+noncomputable def fade : ℝ := min q.1.2.2.2 q.2.2.2.2 / 2
 
 /-- `μ`, the inner product of the axes -/
 def cosine : ℝ := ⟪q.1.2.1, q.2.2.1⟫
@@ -82,8 +72,8 @@ noncomputable def turned : ℝ := min 1 ((1 - cosine q ^ 2) / law.σ₀ ^ 2)
 /-- **The closest points** of the centerlines, as places on the first rod and on the second. -/
 noncomputable def closest : ℝ × ℝ :=
   open Classical in
-  if long : 0 ≤ q.1.2.2 / 2 then
-    let found := exists_areClosest (h₂ := q.2.2.2 / 2) (μ := cosine q)
+  if long : 0 ≤ q.1.2.2.1 / 2 then
+    let found := exists_areClosest (h₂ := q.2.2.2.1 / 2) (μ := cosine q)
       (d := ⟪q.1.2.1, q.1.1 - q.2.1⟫) (e := ⟪q.2.2.1, q.1.1 - q.2.1⟫) long
     (found.choose, found.choose_spec.choose)
   else 0
@@ -91,11 +81,11 @@ noncomputable def closest : ℝ × ℝ :=
 /-- **An end of the stretch** of the first rod that the projection of the second covers, on the side
 `side`, which is one or minus one. -/
 noncomputable def coverEnd (side : ℝ) : ℝ :=
-  held (q.1.2.2 / 2) (⟪q.2.1 - q.1.1, q.1.2.1⟫ + side * (q.2.2.2 / 2 * |cosine q|))
+  held (q.1.2.2.1 / 2) (⟪q.2.1 - q.1.1, q.1.2.1⟫ + side * (q.2.2.2.1 / 2 * |cosine q|))
 
 /-- The place of the second rod nearest to an end of the covered stretch. -/
 noncomputable def coverFoot (side : ℝ) : ℝ :=
-  held (q.2.2.2 / 2) ⟪q.1.1 + coverEnd q side • q.1.2.1 - q.2.1, q.2.2.1⟫
+  held (q.2.2.2.1 / 2) ⟪q.1.1 + coverEnd q side • q.1.2.1 - q.2.1, q.2.2.1⟫
 
 /-- **The place of a contact on the first rod.** -/
 noncomputable def firstPlace (side : ℝ) : ℝ :=
@@ -107,7 +97,7 @@ noncomputable def secondPlace (side : ℝ) : ℝ :=
 
 /-- **The share of a full contact** that each of the two contacts has. -/
 noncomputable def share : ℝ :=
-  (1 + (1 - law.turned q) * min 1 ((coverEnd q 1 - coverEnd q (-1)) / law.width)) / 2
+  (1 + (1 - law.turned q) * min 1 ((coverEnd q 1 - coverEnd q (-1)) / width q)) / 2
 
 /-- `v`, the vector from the first point of a contact to the second. -/
 noncomputable def between (side : ℝ) : E :=
@@ -115,11 +105,11 @@ noncomputable def between (side : ℝ) : E :=
 
 /-- **The push of a contact** on the second rod, for the vector `v` between its points. -/
 noncomputable def push (v : E) : E :=
-  (law.k * max 0 (law.width - ‖v‖) * (max ‖v‖ law.δ)⁻¹) • v
+  (law.k * max 0 (width q - ‖v‖) * (max ‖v‖ (fade q))⁻¹) • v
 
 /-- **The force of a contact** on the second rod. The force on the first is the opposite. -/
 noncomputable def contactForce (side : ℝ) : E :=
-  law.share q • law.push (law.between q side)
+  law.share q • law.push q (law.between q side)
 
 /-- **The force** of the first rod on the second. -/
 noncomputable def force : E :=
@@ -133,34 +123,50 @@ noncomputable def firstMoment : E :=
 noncomputable def secondMoment : E :=
   law.secondPlace q (-1) • law.contactForce q (-1) + law.secondPlace q 1 • law.contactForce q 1
 
-variable {q} {R : ℝ}
+variable {q} {thin thick R : ℝ}
 
 /-- **The push of a contact is that of a spring** along the unit vector between its points, times a
 weight that falls to zero as the points meet. -/
-theorem push_eq (v : E) : law.push v =
-    (min 1 (‖v‖ / law.δ) * (law.k * max 0 (law.width - ‖v‖))) • ‖v‖⁻¹ • v := by
+theorem push_eq (fades : 0 < fade q) (v : E) : law.push q v =
+    (min 1 (‖v‖ / fade q) * (law.k * max 0 (width q - ‖v‖))) • ‖v‖⁻¹ • v := by
   rcases eq_or_ne v 0 with rfl | apart
   · simp [push]
   have length_pos : 0 < ‖v‖ := norm_pos_iff.mpr apart
-  have δ_pos := law.δ_pos
   unfold push
   rw [smul_smul]
   congr 1
-  rcases le_total ‖v‖ law.δ with near | far
-  · rw [max_eq_right near, min_eq_right ((div_le_one δ_pos).mpr near)]
+  rcases le_total ‖v‖ (fade q) with near | far
+  · rw [max_eq_right near, min_eq_right ((div_le_one fades).mpr near)]
     field_simp
-  · rw [max_eq_left far, min_eq_left ((one_le_div δ_pos).mpr far)]
+  · rw [max_eq_left far, min_eq_left ((one_le_div fades).mpr far)]
     ring
 
 /-- Rods whose centerlines meet at a contact do not push there. -/
-theorem push_zero : law.push (0 : E) = 0 :=
+theorem push_zero : law.push q (0 : E) = 0 :=
   smul_zero _
 
+/-- **A contact pushes no harder than a spring** on the whole width of the pair. -/
+theorem norm_push_le (wide : 0 ≤ width q) (v : E) : ‖law.push q v‖ ≤ law.k * width q := by
+  have k_nonneg := law.k_nonneg
+  have overlap_le : max 0 (width q - ‖v‖) ≤ width q :=
+    max_le wide (by linarith [norm_nonneg v])
+  rcases (norm_nonneg v).eq_or_lt with zero | pos
+  · rw [norm_eq_zero.mp zero.symm, push_zero, norm_zero]
+    positivity
+  have share : (max ‖v‖ (fade q))⁻¹ * ‖v‖ ≤ 1 := by
+    rw [inv_mul_le_iff₀ (lt_max_of_lt_left pos), mul_one]
+    exact le_max_left _ _
+  have inv_nonneg : 0 ≤ (max ‖v‖ (fade q))⁻¹ := inv_nonneg.mpr (le_max_of_le_left pos.le)
+  unfold push
+  rw [norm_smul, Real.norm_of_nonneg (by positivity), mul_assoc]
+  exact (mul_le_of_le_one_right (by positivity) share).trans
+    (mul_le_mul_of_nonneg_left overlap_le k_nonneg)
+
 /-- The closest points of a pair within a region are closest. -/
-theorem areClosest (within : q ∈ pairsWithin E R) :
-    AreClosest (q.1.2.2 / 2) (q.2.2.2 / 2) (cosine q) ⟪q.1.2.1, q.1.1 - q.2.1⟫
+theorem areClosest (within : q ∈ pairsWithin E thin thick R) :
+    AreClosest (q.1.2.2.1 / 2) (q.2.2.2.1 / 2) (cosine q) ⟪q.1.2.1, q.1.1 - q.2.1⟫
       ⟪q.2.2.1, q.1.1 - q.2.1⟫ (closest q).1 (closest q).2 := by
-  have long : 0 ≤ q.1.2.2 / 2 := by linarith [within.2.2.2.2.1]
+  have long : 0 ≤ q.1.2.2.1 / 2 := by linarith [within.1.2.2.1.1]
   unfold closest
   rw [dite_eq_left long]
   exact (exists_areClosest long).choose_spec.choose_spec
@@ -169,102 +175,43 @@ theorem areClosest (within : q ∈ pairsWithin E R) :
 
 section Steady
 
-variable (E R)
-
-omit [InnerProductSpace ℝ E] in
-/-- A coordinate of a pair of rods is steady where it is bounded. -/
-theorem isSteady_coordinate {F : Type*} [NormedAddCommGroup F] {f : RodPlace E × RodPlace E → F}
-    {B : ℝ} (bounded : ∀ q ∈ pairsWithin E R, ‖f q‖ ≤ B) (le : ∀ q q', ‖f q - f q'‖ ≤ dist q q') :
-    IsSteady (pairsWithin E R) f :=
-  ⟨⟨B, bounded⟩, 1, fun q _ q' _ => (one_mul (dist q q')).symm ▸ le q q'⟩
-
-omit [InnerProductSpace ℝ E] in
-/-- The center of the first rod is steady. -/
-theorem isSteady_firstCenter : IsSteady (pairsWithin E R) fun q => q.1.1 :=
-  isSteady_coordinate E R (fun _ within => within.1) fun q q' => by
-    rw [← dist_eq_norm]
-    exact (le_max_left _ _).trans (le_max_left _ _)
-
-omit [InnerProductSpace ℝ E] in
-/-- The center of the second rod is steady. -/
-theorem isSteady_secondCenter : IsSteady (pairsWithin E R) fun q => q.2.1 :=
-  isSteady_coordinate E R (fun _ within => within.2.1) fun q q' => by
-    rw [← dist_eq_norm]
-    exact (le_max_left _ _).trans (le_max_right _ _)
-
-omit [InnerProductSpace ℝ E] in
-/-- The axis of the first rod is steady. -/
-theorem isSteady_firstAxis : IsSteady (pairsWithin E R) fun q => q.1.2.1 :=
-  isSteady_coordinate E R (fun _ within => within.2.2.1.le) fun q q' => by
-    rw [← dist_eq_norm]
-    exact (le_max_left _ _).trans ((le_max_right _ _).trans (le_max_left _ _))
-
-omit [InnerProductSpace ℝ E] in
-/-- The axis of the second rod is steady. -/
-theorem isSteady_secondAxis : IsSteady (pairsWithin E R) fun q => q.2.2.1 :=
-  isSteady_coordinate E R (fun _ within => within.2.2.2.1.le) fun q q' => by
-    rw [← dist_eq_norm]
-    exact (le_max_left _ _).trans ((le_max_right _ _).trans (le_max_right _ _))
-
-omit [InnerProductSpace ℝ E] in
-/-- The half-length of the first rod is steady. -/
-theorem isSteady_firstHalf : IsSteady (pairsWithin E R) fun q => q.1.2.2 / 2 := by
-  simp only [div_eq_mul_inv]
-  refine IsSteady.mul (isSteady_coordinate E R (B := R) (fun q within => ?_) fun q q' => ?_)
-    (.const _)
-  · rw [Real.norm_of_nonneg within.2.2.2.2.1]
-    exact within.2.2.2.2.2.1
-  · rw [← dist_eq_norm]
-    exact (le_max_right _ _).trans ((le_max_right _ _).trans (le_max_left _ _))
-
-omit [InnerProductSpace ℝ E] in
-/-- The half-length of the second rod is steady. -/
-theorem isSteady_secondHalf : IsSteady (pairsWithin E R) fun q => q.2.2.2 / 2 := by
-  simp only [div_eq_mul_inv]
-  refine IsSteady.mul (isSteady_coordinate E R (B := R) (fun q within => ?_) fun q q' => ?_)
-    (.const _)
-  · rw [Real.norm_of_nonneg within.2.2.2.2.2.2.1]
-    exact within.2.2.2.2.2.2.2
-  · rw [← dist_eq_norm]
-    exact (le_max_right _ _).trans ((le_max_right _ _).trans (le_max_right _ _))
 
 /-- The inner product of the axes is steady. -/
-theorem isSteady_cosine : IsSteady (pairsWithin E R) fun q => cosine q :=
-  (isSteady_firstAxis E R).inner (isSteady_secondAxis E R)
+theorem isSteady_cosine : IsSteady (pairsWithin E thin thick R) fun q => cosine q :=
+  isSteady_axis.first.inner (isSteady_axis.second)
 
 end Steady
 
 end PairLaw
 
-/-- A steady number held to a steady interval is steady. -/
-theorem IsSteady.held {X : Type*} [PseudoMetricSpace X] {S : Set X} {h x : X → ℝ}
-    (steady_h : IsSteady S h) (steady_x : IsSteady S x) :
-    IsSteady S fun q => MicroSimulator.held (h q) (x q) :=
-  steady_h.neg.max (steady_h.min steady_x)
-
 namespace PairLaw
 
-variable (law : PairLaw) (E) (R : ℝ)
+variable (law : PairLaw) {thin thick R : ℝ}
 
 /-- How far two rods have turned is steady. -/
-theorem isSteady_turned : IsSteady (pairsWithin E R) fun q => law.turned q := by
+theorem isSteady_turned : IsSteady (pairsWithin E thin thick R) fun q => law.turned q := by
   unfold turned
   simp only [div_eq_mul_inv, sq (cosine _)]
   exact (IsSteady.const _).min (((IsSteady.const _).sub
-    ((isSteady_cosine E R).mul (isSteady_cosine E R))).mul (.const _))
+    (isSteady_cosine.mul (isSteady_cosine))).mul (.const _))
 
 /-- **What moves the closest points is steady**, by one multiple of the distance between pairs. -/
-theorem exists_moves_le : ∃ K, 0 ≤ K ∧ ∀ q ∈ pairsWithin E R, ∀ q' ∈ pairsWithin E R,
-    |q.1.2.2 / 2 - q'.1.2.2 / 2| ≤ K * dist q q' ∧ |q.2.2.2 / 2 - q'.2.2.2 / 2| ≤ K * dist q q' ∧
+theorem exists_moves_le : ∃ K, 0 ≤ K ∧
+    ∀ q ∈ pairsWithin E thin thick R, ∀ q' ∈ pairsWithin E thin thick R,
+    |q.1.2.2.1 / 2 - q'.1.2.2.1 / 2| ≤ K * dist q q' ∧
+    |q.2.2.2.1 / 2 - q'.2.2.2.1 / 2| ≤ K * dist q q' ∧
     |⟪q.1.2.1, q.1.1 - q.2.1⟫ - ⟪q'.1.2.1, q'.1.1 - q'.2.1⟫| ≤ K * dist q q' ∧
     |⟪q.2.2.1, q.1.1 - q.2.1⟫ - ⟪q'.2.2.1, q'.1.1 - q'.2.1⟫| ≤ K * dist q q' ∧
     |cosine q - cosine q'| ≤ K * dist q q' := by
-  have apart := (isSteady_firstCenter E R).sub (isSteady_secondCenter E R)
-  obtain ⟨K₁, le₁⟩ := (isSteady_firstHalf E R).lipschitz
-  obtain ⟨K₂, le₂⟩ := (isSteady_secondHalf E R).lipschitz
-  obtain ⟨K₃, le₃⟩ := ((isSteady_firstAxis E R).inner apart).lipschitz
-  obtain ⟨K₄, le₄⟩ := ((isSteady_secondAxis E R).inner apart).lipschitz
-  obtain ⟨K₅, le₅⟩ := (isSteady_cosine E R).lipschitz
+  have apart : IsSteady (pairsWithin E thin thick R) fun q => q.1.1 - q.2.1 :=
+    isSteady_center.first.sub isSteady_center.second
+  have halves : IsSteady (rodsWithin E thin thick R) fun x => x.2.2.1 / 2 := isSteady_half
+  have axes : IsSteady (rodsWithin E thin thick R) fun x => x.2.1 := isSteady_axis
+  obtain ⟨K₁, le₁⟩ := halves.first.lipschitz
+  obtain ⟨K₂, le₂⟩ := halves.second.lipschitz
+  obtain ⟨K₃, le₃⟩ := (axes.first.inner apart).lipschitz
+  obtain ⟨K₄, le₄⟩ := (axes.second.inner apart).lipschitz
+  obtain ⟨K₅, le₅⟩ := (axes.first.inner axes.second).lipschitz
   have nonneg := fun K : ℝ => abs_nonneg K
   have least := fun K : ℝ => le_abs_self K
   refine ⟨|K₁| + |K₂| + |K₃| + |K₄| + |K₅|, by positivity, fun q within q' within' => ?_⟩
@@ -277,25 +224,22 @@ theorem exists_moves_le : ∃ K, 0 ≤ K ∧ ∀ q ∈ pairsWithin E R, ∀ q' �
   linarith [nonneg K₁, nonneg K₂, nonneg K₃, nonneg K₄, nonneg K₅, least K₁, least K₂, least K₃,
     least K₄, least K₅]
 
-variable {E R} in
 /-- The axes of rods have an inner product of at most one. -/
-theorem abs_cosine_le {q : RodPlace E × RodPlace E} (within : q ∈ pairsWithin E R) :
+theorem abs_cosine_le {q : RodPlace E × RodPlace E} (within : q ∈ pairsWithin E thin thick R) :
     |cosine q| ≤ 1 := by
   refine (abs_real_inner_le_norm q.1.2.1 q.2.2.1).trans_eq ?_
-  rw [within.2.2.1, within.2.2.2.1, one_mul]
+  rw [within.1.2.1, within.2.2.1, one_mul]
 
-variable {E R} in
 /-- How far rods have turned lies between zero and one. -/
-theorem turned_mem {q : RodPlace E × RodPlace E} (within : q ∈ pairsWithin E R) :
+theorem turned_mem {q : RodPlace E × RodPlace E} (within : q ∈ pairsWithin E thin thick R) :
     0 ≤ law.turned q ∧ law.turned q ≤ 1 := by
   have square := (sq_le_one_iff_abs_le_one _).mpr (abs_cosine_le within)
   exact ⟨le_min zero_le_one (div_nonneg (by linarith) (sq_nonneg _)), min_le_left _ _⟩
 
-variable {E R} in
 /-- The closest points lie on the rods. -/
-theorem abs_closest_le {q : RodPlace E × RodPlace E} (within : q ∈ pairsWithin E R) :
+theorem abs_closest_le {q : RodPlace E × RodPlace E} (within : q ∈ pairsWithin E thin thick R) :
     |(closest q).1| ≤ R ∧ |(closest q).2| ≤ R := by
-  obtain ⟨-, -, -, -, first_nonneg, first_le, second_nonneg, second_le⟩ := id within
+  obtain ⟨⟨-, -, ⟨first_nonneg, first_le⟩, -⟩, -, -, ⟨second_nonneg, second_le⟩, -⟩ := id within
   have closest := areClosest within
   constructor
   · rw [closest.first]
@@ -306,16 +250,18 @@ theorem abs_closest_le {q : RodPlace E × RodPlace E} (within : q ∈ pairsWithi
 /-- **The closest points are steady times how far the rods have turned.** They move without bound as
 rods come close to parallel, and the factor falls as fast. -/
 theorem isSteady_turned_mul :
-    IsSteady (pairsWithin E R) (fun q => law.turned q * (closest q).1) ∧
-      IsSteady (pairsWithin E R) (fun q => law.turned q * (closest q).2) := by
-  obtain ⟨K, K_nonneg, moves⟩ := exists_moves_le E R
-  obtain ⟨L, L_le⟩ := (law.isSteady_turned E R).lipschitz
+    IsSteady (pairsWithin E thin thick R) (fun q => law.turned q * (closest q).1) ∧
+      IsSteady (pairsWithin E thin thick R) (fun q => law.turned q * (closest q).2) := by
+  obtain ⟨K, K_nonneg, moves⟩ := exists_moves_le (E := E) (thin := thin) (thick := thick) (R := R)
+  obtain ⟨L, L_le⟩ :=
+    (law.isSteady_turned (E := E) (thin := thin) (thick := thick) (R := R)).lipschitz
   have σ₀_pos := law.σ₀_pos
   -- One place, of which the closest points give two.
-  have place (s : RodPlace E × RodPlace E → ℝ) (on_rod : ∀ q ∈ pairsWithin E R, |s q| ≤ R)
+  have place (s : RodPlace E × RodPlace E → ℝ)
+      (on_rod : ∀ q ∈ pairsWithin E thin thick R, |s q| ≤ R)
       (le : ∀ q q', |s q - s q'| ≤
         max |(closest q).1 - (closest q').1| |(closest q).2 - (closest q').2|) :
-      IsSteady (pairsWithin E R) fun q => law.turned q * s q := by
+      IsSteady (pairsWithin E thin thick R) fun q => law.turned q * s q := by
     refine ⟨⟨R, fun q within => ?_⟩, 2 * (1 + R) * K / law.σ₀ ^ 2 + L * R,
       fun q within q' within' => ?_⟩
     · have ⟨turned_nonneg, turned_le⟩ := law.turned_mem within
@@ -355,62 +301,116 @@ theorem isSteady_turned_mul :
 
 /-- An end of the covered stretch is steady. -/
 theorem isSteady_coverEnd (side : ℝ) :
-    IsSteady (pairsWithin E R) fun q => coverEnd q side :=
-  (isSteady_firstHalf E R).held
-    ((((isSteady_secondCenter E R).sub (isSteady_firstCenter E R)).inner
-      (isSteady_firstAxis E R)).add ((IsSteady.const side).mul
-        ((isSteady_secondHalf E R).mul (isSteady_cosine E R).norm)))
+    IsSteady (pairsWithin E thin thick R) fun q => coverEnd q side :=
+  isSteady_half.first.held
+    (((isSteady_center.second.sub (isSteady_center.first)).inner
+      (isSteady_axis.first)).add ((IsSteady.const side).mul
+        (isSteady_half.second.mul isSteady_cosine.norm)))
 
 /-- The place of the second rod nearest to such an end is steady. -/
 theorem isSteady_coverFoot (side : ℝ) :
-    IsSteady (pairsWithin E R) fun q => coverFoot q side :=
-  (isSteady_secondHalf E R).held
-    ((((isSteady_firstCenter E R).add ((isSteady_coverEnd E R side).smul
-      (isSteady_firstAxis E R))).sub (isSteady_secondCenter E R)).inner (isSteady_secondAxis E R))
+    IsSteady (pairsWithin E thin thick R) fun q => coverFoot q side :=
+  isSteady_half.second.held
+    (((isSteady_center.first.add ((isSteady_coverEnd side).smul
+      (isSteady_axis.first))).sub (isSteady_center.second)).inner (isSteady_axis.second))
 
 /-- The place of a contact on the first rod is steady. -/
 theorem isSteady_firstPlace (side : ℝ) :
-    IsSteady (pairsWithin E R) fun q => law.firstPlace q side :=
-  (((IsSteady.const 1).sub (law.isSteady_turned E R)).mul (isSteady_coverEnd E R side)).add
-    (law.isSteady_turned_mul E R).1
+    IsSteady (pairsWithin E thin thick R) fun q => law.firstPlace q side :=
+  (((IsSteady.const 1).sub law.isSteady_turned).mul (isSteady_coverEnd side)).add
+    (law.isSteady_turned_mul).1
 
 /-- The place of a contact on the second rod is steady. -/
 theorem isSteady_secondPlace (side : ℝ) :
-    IsSteady (pairsWithin E R) fun q => law.secondPlace q side :=
-  (((IsSteady.const 1).sub (law.isSteady_turned E R)).mul (isSteady_coverFoot E R side)).add
-    (law.isSteady_turned_mul E R).2
+    IsSteady (pairsWithin E thin thick R) fun q => law.secondPlace q side :=
+  (((IsSteady.const 1).sub law.isSteady_turned).mul (isSteady_coverFoot side)).add
+    (law.isSteady_turned_mul).2
+
+variable (thin_pos : 0 < thin)
+
+omit [InnerProductSpace ℝ E] in
+include thin_pos in
+/-- The width of a pair is steady. -/
+theorem isSteady_width : IsSteady (pairsWithin E thin thick R) fun q => width q :=
+  (isSteady_radius thin_pos).first.add (isSteady_radius thin_pos).second
+
+omit [InnerProductSpace ℝ E] in
+include thin_pos in
+/-- The distance over which the force fades is steady. -/
+theorem isSteady_fade : IsSteady (pairsWithin E thin thick R) fun q => fade q := by
+  unfold fade
+  simp only [div_eq_mul_inv]
+  exact ((isSteady_radius thin_pos).first.min (isSteady_radius thin_pos).second).mul
+    (.const _)
+
+omit [InnerProductSpace ℝ E] in
+/-- A pair within a region has a width, and its force fades over some distance. -/
+theorem thin_le_width {q : RodPlace E × RodPlace E} (within : q ∈ pairsWithin E thin thick R) :
+    2 * thin ≤ width q ∧ thin / 2 ≤ fade q :=
+  ⟨by unfold width; linarith [within.1.2.2.2.1, within.2.2.2.2.1],
+    div_le_div_of_nonneg_right (le_min within.1.2.2.2.1 within.2.2.2.2.1) zero_le_two⟩
+
+include thin_pos
+
+/-- The share of a contact lies between zero and one. -/
+theorem share_mem {q : RodPlace E × RodPlace E} (within : q ∈ pairsWithin E thin thick R) :
+    0 ≤ law.share q ∧ law.share q ≤ 1 := by
+  have ⟨turned_nonneg, turned_le⟩ := law.turned_mem within
+  have wide := (thin_le_width within).1
+  have half_nonneg : 0 ≤ q.2.2.2.1 / 2 * |cosine q| :=
+    mul_nonneg (by linarith [within.2.2.2.1.1]) (abs_nonneg _)
+  have ordered : coverEnd q (-1) ≤ coverEnd q 1 := by
+    unfold coverEnd MicroSimulator.held
+    exact max_le_max le_rfl (min_le_min le_rfl (by linarith))
+  have beside_nonneg : 0 ≤ min 1 ((coverEnd q 1 - coverEnd q (-1)) / width q) :=
+    le_min zero_le_one (div_nonneg (by linarith) (by linarith))
+  have beside_le : min 1 ((coverEnd q 1 - coverEnd q (-1)) / width q) ≤ 1 := min_le_left _ _
+  unfold share
+  constructor <;> nlinarith
+
+/-- **A contact pushes no harder than a spring** on the whole width of the pair. -/
+theorem norm_contactForce_le {q : RodPlace E × RodPlace E}
+    (within : q ∈ pairsWithin E thin thick R) (side : ℝ) :
+    ‖law.contactForce q side‖ ≤ law.k * width q := by
+  have ⟨share_nonneg, share_le⟩ := law.share_mem thin_pos within
+  unfold contactForce
+  rw [norm_smul, Real.norm_of_nonneg share_nonneg]
+  exact (mul_le_of_le_one_left (norm_nonneg _) share_le).trans
+    (law.norm_push_le (by linarith [(thin_le_width within).1]) _)
 
 /-- The share of a contact is steady. -/
-theorem isSteady_share : IsSteady (pairsWithin E R) fun q => law.share q := by
+theorem isSteady_share : IsSteady (pairsWithin E thin thick R) fun q => law.share q := by
   unfold share
   simp only [div_eq_mul_inv]
-  exact ((IsSteady.const _).add (((IsSteady.const _).sub (law.isSteady_turned E R)).mul
-    ((IsSteady.const _).min (((isSteady_coverEnd E R 1).sub (isSteady_coverEnd E R (-1))).mul
-      (.const _))))).mul (.const _)
+  exact ((IsSteady.const _).add (((IsSteady.const _).sub law.isSteady_turned).mul
+    ((IsSteady.const _).min (((isSteady_coverEnd 1).sub (isSteady_coverEnd (-1))).mul
+      ((isSteady_width thin_pos).inv (mul_pos two_pos thin_pos)
+        fun _ within => (thin_le_width within).1))))).mul (.const _)
 
 /-- **The force of a contact is steady.** -/
 theorem isSteady_contactForce (side : ℝ) :
-    IsSteady (pairsWithin E R) fun q => law.contactForce q side := by
-  have between : IsSteady (pairsWithin E R) fun q => law.between q side :=
-    ((isSteady_secondCenter E R).add ((law.isSteady_secondPlace E R side).smul
-      (isSteady_secondAxis E R))).sub ((isSteady_firstCenter E R).add
-        ((law.isSteady_firstPlace E R side).smul (isSteady_firstAxis E R)))
-  exact (law.isSteady_share E R).smul ((((IsSteady.const _).mul ((IsSteady.const _).max
-    ((IsSteady.const _).sub between.norm))).mul ((between.norm.max (.const _)).inv law.δ_pos
-      fun _ _ => le_max_right _ _)).smul between)
+    IsSteady (pairsWithin E thin thick R) fun q => law.contactForce q side := by
+  have between : IsSteady (pairsWithin E thin thick R) fun q => law.between q side :=
+    (isSteady_center.second.add ((law.isSteady_secondPlace side).smul
+      (isSteady_axis.second))).sub (isSteady_center.first.add
+        ((law.isSteady_firstPlace side).smul (isSteady_axis.first)))
+  exact (law.isSteady_share thin_pos).smul ((((IsSteady.const _).mul ((IsSteady.const _).max
+    ((isSteady_width thin_pos).sub between.norm))).mul
+      ((between.norm.max (isSteady_fade thin_pos)).inv (half_pos thin_pos)
+        fun _ within => (thin_le_width within).2.trans (le_max_right _ _))).smul between)
 
 /-- **The force between two rods has no jump**: it is bounded, and it changes by at most a multiple
 of how far the rods move, whether they cross, turn parallel, or slide past each other's ends. -/
-theorem isSteady_force : IsSteady (pairsWithin E R) fun q => law.force q :=
-  (law.isSteady_contactForce E R (-1)).add (law.isSteady_contactForce E R 1)
+theorem isSteady_force : IsSteady (pairsWithin E thin thick R) fun q => law.force q :=
+  (law.isSteady_contactForce thin_pos (-1)).add (law.isSteady_contactForce thin_pos 1)
 
 /-- **The moments of the force between two rods have no jump.** -/
-theorem isSteady_moment : IsSteady (pairsWithin E R) (fun q => law.firstMoment q) ∧
-    IsSteady (pairsWithin E R) fun q => law.secondMoment q :=
-  ⟨((law.isSteady_firstPlace E R _).smul (law.isSteady_contactForce E R _).neg).add
-      ((law.isSteady_firstPlace E R _).smul (law.isSteady_contactForce E R _).neg),
-    ((law.isSteady_secondPlace E R _).smul (law.isSteady_contactForce E R _)).add
-      ((law.isSteady_secondPlace E R _).smul (law.isSteady_contactForce E R _))⟩
+theorem isSteady_moment : IsSteady (pairsWithin E thin thick R) (fun q => law.firstMoment q) ∧
+    IsSteady (pairsWithin E thin thick R) fun q => law.secondMoment q :=
+  ⟨((law.isSteady_firstPlace _).smul (law.isSteady_contactForce thin_pos _).neg).add
+      ((law.isSteady_firstPlace _).smul (law.isSteady_contactForce thin_pos _).neg),
+    ((law.isSteady_secondPlace _).smul (law.isSteady_contactForce thin_pos _)).add
+      ((law.isSteady_secondPlace _).smul (law.isSteady_contactForce thin_pos _))⟩
 
 end PairLaw
 

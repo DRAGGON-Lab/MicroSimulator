@@ -30,16 +30,18 @@ namespace MicroSimulator
 /-- **One cell rests at two lengths** that agree with the load they give: a cell of length at rest
 `R`, held at its center, that points at a neighbour whose centerline is at the distance `reach`.
 Its end is at the place `L / 2`, and the contact there has the lever one half. -/
-theorem exists_two_lengths : ∃ (law : PairLaw) (K R reach L L' : ℝ),
+theorem exists_two_lengths : ∃ (law : PairLaw) (q : RodPlace ℝ × RodPlace ℝ)
+    (K R reach L L' : ℝ),
     0 < K ∧ 0 < L ∧ 0 < L' ∧ L ≠ L' ∧
-      L = lengthUnderLoad R (law.push (reach - L / 2) / 2) K ∧
-      L' = lengthUnderLoad R (law.push (reach - L' / 2) / 2) K := by
-  refine ⟨⟨1, 1, 1 / 4, 1 / 10, one_pos, by norm_num, by norm_num⟩, 1, 27 / 7, 27 / 14, 27 / 7, 3,
+      L = lengthUnderLoad R (law.push q (reach - L / 2) / 2) K ∧
+      L' = lengthUnderLoad R (law.push q (reach - L' / 2) / 2) K := by
+  refine ⟨⟨1, 1 / 10, zero_le_one, by norm_num⟩,
+    ((0, 1, 1, 1 / 2), (0, 1, 1, 1 / 2)), 1, 27 / 7, 27 / 14, 27 / 7, 3,
     one_pos, by norm_num, by norm_num, by norm_num, ?_, ?_⟩
-  · norm_num [PairLaw.push, lengthUnderLoad]
+  · norm_num [PairLaw.push, PairLaw.width, PairLaw.fade, lengthUnderLoad]
   · have apart : (27 / 14 - 3 / 2 : ℝ) = 3 / 7 := by norm_num
     have size : ‖(3 / 7 : ℝ)‖ = 3 / 7 := Real.norm_of_nonneg (by norm_num)
-    rw [apart, PairLaw.push, size, max_eq_right (by norm_num), max_eq_left (by norm_num)]
-    norm_num [lengthUnderLoad]
+    rw [apart, PairLaw.push, size]
+    norm_num [PairLaw.width, PairLaw.fade, lengthUnderLoad]
 
 end MicroSimulator

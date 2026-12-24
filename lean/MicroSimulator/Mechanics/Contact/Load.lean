@@ -62,48 +62,66 @@ theorem contactLoad_eq {short N s l : ℝ} (p m : E) (N_nonneg : 0 ≤ N) :
 
 /-- **The load of a steady force at a steady place is steady**, down to the length zero. -/
 theorem IsSteady.contactLoad {X : Type*} [PseudoMetricSpace X] {S : Set X} {p F : X → E}
-    {s l : X → ℝ} {short : ℝ} (short_pos : 0 < short) (steady_p : IsSteady S p)
-    (steady_F : IsSteady S F) (steady_s : IsSteady S s) (steady_l : IsSteady S l) :
-    IsSteady S fun x => MicroSimulator.contactLoad short (p x) (F x) (s x) (l x) := by
+    {s l short : X → ℝ} {least : ℝ} (least_pos : 0 < least) (steady_short : IsSteady S short)
+    (least_le : ∀ x ∈ S, least ≤ short x) (steady_p : IsSteady S p) (steady_F : IsSteady S F)
+    (steady_s : IsSteady S s) (steady_l : IsSteady S l) :
+    IsSteady S fun x => MicroSimulator.contactLoad (short x) (p x) (F x) (s x) (l x) := by
   have along := (steady_p.inner steady_F).neg
   have half := along.mul (IsSteady.const (2 : ℝ)⁻¹)
   unfold MicroSimulator.contactLoad contactLever
   simp only [div_eq_mul_inv]
   exact (((IsSteady.const 0).max (steady_s.mul along)).mul
-    ((steady_l.max (.const short)).inv short_pos fun _ _ => le_max_right _ _)).add
-      (((IsSteady.const 1).sub ((IsSteady.const 1).min (steady_l.mul (.const _)))).mul
-        (half.max half.neg))
+    ((steady_l.max steady_short).inv least_pos
+      fun x x_mem => (least_le x x_mem).trans (le_max_right _ _))).add
+      (((IsSteady.const 1).sub ((IsSteady.const 1).min (steady_l.mul
+        (steady_short.inv least_pos least_le)))).mul (half.max half.neg))
+
+/-- **The length below which a cell bears load as a sphere does**, a tenth of its radius. -/
+noncomputable def shortLength (r : ℝ) : ℝ := r / 10
+
+omit [InnerProductSpace ℝ E] in
+/-- That length is steady, and at least a tenth of the thinnest radius. -/
+theorem isSteady_shortLength {thin : ℝ} (thin_pos : 0 < thin) {thick R : ℝ} :
+    IsSteady (rodsWithin E thin thick R) (fun x => shortLength x.2.2.2) ∧
+      ∀ x ∈ rodsWithin E thin thick R, thin / 10 ≤ shortLength x.2.2.2 := by
+  refine ⟨?_, fun x within => div_le_div_of_nonneg_right within.2.2.2.1 (by norm_num)⟩
+  simpa only [shortLength, div_eq_mul_inv] using (isSteady_radius thin_pos).mul (.const _)
 
 /-! ## Between two cells -/
 
 namespace PairLaw
 
-variable (law : PairLaw) (short : ℝ) (q : RodPlace E × RodPlace E)
+variable (law : PairLaw) (q : RodPlace E × RodPlace E)
 
 /-- The load that a contact with the second cell puts on the first. -/
 noncomputable def firstLoad : ℝ :=
-  contactLoad short q.1.2.1 (-law.contactForce q (-1)) (law.firstPlace q (-1)) q.1.2.2 +
-    contactLoad short q.1.2.1 (-law.contactForce q 1) (law.firstPlace q 1) q.1.2.2
+  contactLoad (shortLength q.1.2.2.2) q.1.2.1 (-law.contactForce q (-1))
+      (law.firstPlace q (-1)) q.1.2.2.1 +
+    contactLoad (shortLength q.1.2.2.2) q.1.2.1 (-law.contactForce q 1)
+      (law.firstPlace q 1) q.1.2.2.1
 
 /-- The load that a contact with the first cell puts on the second. -/
 noncomputable def secondLoad : ℝ :=
-  contactLoad short q.2.2.1 (law.contactForce q (-1)) (law.secondPlace q (-1)) q.2.2.2 +
-    contactLoad short q.2.2.1 (law.contactForce q 1) (law.secondPlace q 1) q.2.2.2
+  contactLoad (shortLength q.2.2.2.2) q.2.2.1 (law.contactForce q (-1))
+      (law.secondPlace q (-1)) q.2.2.2.1 +
+    contactLoad (shortLength q.2.2.2.2) q.2.2.1 (law.contactForce q 1)
+      (law.secondPlace q 1) q.2.2.2.1
 
-variable {short} in
 /-- **The loads that two cells put on each other have no jump.** -/
-theorem isSteady_load (short_pos : 0 < short) (R : ℝ) :
-    IsSteady (pairsWithin E R) (fun q => law.firstLoad short q) ∧
-      IsSteady (pairsWithin E R) fun q => law.secondLoad short q := by
-  have whole {l : RodPlace E × RodPlace E → ℝ}
-      (half : IsSteady (pairsWithin E R) fun q => l q / 2) : IsSteady (pairsWithin E R) l := by
-    simpa only [div_mul_cancel₀ _ (two_ne_zero' ℝ)] using half.mul (.const 2)
-  have first (side : ℝ) := IsSteady.contactLoad short_pos (isSteady_firstAxis E R)
-    (law.isSteady_contactForce E R side).neg (law.isSteady_firstPlace E R side)
-    (whole (isSteady_firstHalf E R))
-  have second (side : ℝ) := IsSteady.contactLoad short_pos (isSteady_secondAxis E R)
-    (law.isSteady_contactForce E R side) (law.isSteady_secondPlace E R side)
-    (whole (isSteady_secondHalf E R))
+theorem isSteady_load {thin : ℝ} (thin_pos : 0 < thin) {thick R : ℝ} :
+    IsSteady (pairsWithin E thin thick R) (fun q => law.firstLoad q) ∧
+      IsSteady (pairsWithin E thin thick R) fun q => law.secondLoad q := by
+  have ⟨short, short_le⟩ :=
+    isSteady_shortLength (E := E) (thick := thick) (R := R) thin_pos
+  have tenth_pos : 0 < thin / 10 := by positivity
+  have first (side : ℝ) := IsSteady.contactLoad tenth_pos short.first
+    (fun q within => short_le _ within.1) isSteady_axis.first
+    (law.isSteady_contactForce thin_pos side).neg
+    (law.isSteady_firstPlace side) isSteady_length.first
+  have second (side : ℝ) := IsSteady.contactLoad tenth_pos short.second
+    (fun q within => short_le _ within.2) isSteady_axis.second
+    (law.isSteady_contactForce thin_pos side)
+    (law.isSteady_secondPlace side) isSteady_length.second
   exact ⟨(first _).add (first _), (second _).add (second _)⟩
 
 end PairLaw
@@ -134,37 +152,48 @@ theorem IsSteady.yieldRate {X : Type*} [PseudoMetricSpace X] {S : Set X} {l C F 
 
 /-! ## At walls and obstacles -/
 
-omit [InnerProductSpace ℝ E] in
-/-- A rod's length is steady. -/
-theorem isSteady_length (R : ℝ) : IsSteady (rodsWithin E R) fun x => x.2.2 := by
-  simpa only [div_mul_cancel₀ _ (two_ne_zero' ℝ)] using (isSteady_half E R).mul (.const 2)
-
 /-- The load on a rod that a wall pushes at both ends. -/
-noncomputable def endsLoad (short : ℝ) (push : E → E) (x : RodPlace E) : ℝ :=
-  contactLoad short x.2.1 (push (rodPoint x (-(x.2.2 / 2)))) (-(x.2.2 / 2)) x.2.2 +
-    contactLoad short x.2.1 (push (rodPoint x (x.2.2 / 2))) (x.2.2 / 2) x.2.2
+noncomputable def endsLoad (push : ℝ → E → E) (x : RodPlace E) : ℝ :=
+  contactLoad (shortLength x.2.2.2) x.2.1 (push x.2.2.2 (rodPoint x (-(x.2.2.1 / 2))))
+      (-(x.2.2.1 / 2)) x.2.2.1 +
+    contactLoad (shortLength x.2.2.2) x.2.1 (push x.2.2.2 (rodPoint x (x.2.2.1 / 2)))
+      (x.2.2.1 / 2) x.2.2.1
+
+section Walls
+
+variable {thin thick : ℝ} (thin_pos : 0 < thin)
+include thin_pos
+
+/-- The load of a steady push at a steady place of a rod is steady. -/
+private theorem isSteady_rodLoad {R : ℝ} {F : RodPlace E → E} {s : RodPlace E → ℝ}
+    (steady_F : IsSteady (rodsWithin E thin thick R) F)
+    (steady_s : IsSteady (rodsWithin E thin thick R) s) :
+    IsSteady (rodsWithin E thin thick R) fun x =>
+      contactLoad (shortLength x.2.2.2) x.2.1 (F x) (s x) x.2.2.1 :=
+  have ⟨short, short_le⟩ :=
+    isSteady_shortLength (E := E) (thick := thick) (R := R) thin_pos
+  IsSteady.contactLoad (by positivity) short short_le (isSteady_axis) steady_F
+    steady_s (isSteady_length)
 
 /-- **The load of a wall has no jump**, where its push on a point has none. -/
-theorem isSteady_endsLoad {short : ℝ} (short_pos : 0 < short) {push : E → E}
-    (steady_push : ∀ B, IsSteady {p : E | ‖p‖ ≤ B} push) (R : ℝ) :
-    IsSteady (rodsWithin E R) (endsLoad short push) := by
-  have half := isSteady_half E R
-  exact (IsSteady.contactLoad short_pos (isSteady_axis E R)
-    (IsSteady.comp steady_push half.neg.rodPoint) half.neg (isSteady_length R)).add
-      (IsSteady.contactLoad short_pos (isSteady_axis E R)
-        (IsSteady.comp steady_push half.rodPoint) half (isSteady_length R))
+theorem isSteady_endsLoad {push : ℝ → E → E} (steady_push : IsSteadyPush thin thick push)
+    (R : ℝ) : IsSteady (rodsWithin E thin thick R) (endsLoad push) := by
+  have half : IsSteady (rodsWithin E thin thick R) fun x => x.2.2.1 / 2 := isSteady_half
+  exact (isSteady_rodLoad thin_pos (steady_push R _ half.neg) half.neg).add
+    (isSteady_rodLoad thin_pos (steady_push R _ half) half)
+
+end Walls
 
 /-- The load that an obstacle puts on a rod. -/
-noncomputable def Obstacle.load [CompleteSpace E] (wall : Obstacle E) (short : ℝ)
-    (x : RodPlace E) : ℝ :=
-  endsLoad short wall.push x +
-    contactLoad short x.2.1 (wall.betweenPush x) (wall.between x) x.2.2
+noncomputable def Obstacle.load (wall : Obstacle E) (x : RodPlace E) : ℝ :=
+  endsLoad wall.push x +
+    contactLoad (shortLength x.2.2.2) x.2.1 (wall.betweenPush x) (wall.between x) x.2.2.1
 
 /-- **The load of an obstacle has no jump.** -/
-theorem Obstacle.isSteady_load [CompleteSpace E] (wall : Obstacle E) {short : ℝ}
-    (short_pos : 0 < short) (R : ℝ) : IsSteady (rodsWithin E R) (wall.load short) :=
-  (isSteady_endsLoad short_pos wall.isSteady_push R).add
-    (IsSteady.contactLoad short_pos (isSteady_axis E R) (wall.isSteady_betweenPush R)
-      (wall.isSteady_between R) (isSteady_length R))
+theorem Obstacle.isSteady_load (wall : Obstacle E) {thin : ℝ} (thin_pos : 0 < thin)
+    (thick R : ℝ) : IsSteady (rodsWithin E thin thick R) wall.load :=
+  (isSteady_endsLoad thin_pos (wall.isSteady_push thin_pos) R).add
+    (isSteady_rodLoad thin_pos (wall.isSteady_betweenPush thin_pos)
+      (wall.isSteady_between thin_pos))
 
 end MicroSimulator
