@@ -248,7 +248,7 @@ private theorem solutionsNear_of_isBounded
       exact eventually_tent_near bounded (fun _ => (model.degradationRadius : ℚ))
         (fun _ => Rat.cast_pos.mpr model.degradationRadius.2) (fun _ _ _ => rfl)
           (fun _ => continuous_const) _ δ_pos)
-    T_nonneg (fun k => carries k (isStraight_of_isSound sound))
+    T_nonneg (fun k => carries k (isStraight_of_isSound sound) bounded)
     (isCourse_isSolution inRange sound (tents (self inRange)) T_nonneg solves) ε_pos
   refine ⟨δ, δ_pos, ?_⟩
   filter_upwards [course_near]

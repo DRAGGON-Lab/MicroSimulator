@@ -213,8 +213,9 @@ theorem exists_inRange {t : ℝ} (t_mem : t ∈ Icc 0 T) :
   refine ⟨far, ⟨⟨fun i => ?_, solves.isPressed t_mem, fun i sort => ?_,
     fun i j k rest descends => ?_⟩, fun i => ?_, fun i => ?_,
     fun none => C_eq solves none (inRange.unpressed none) t_mem,
-    fun i s => solves.species_nonneg t t_mem i s, fun k => solves.c_nonneg k t t_mem, fun i => ?_,
-    fun i => ?_, fun i _ => ?_, anchor_le, ?_⟩⟩
+    fun i s => solves.species_nonneg t t_mem i s, fun k => solves.c_nonneg k t t_mem,
+    fun k => (solves.c_bounded k).imp fun _ le => le t t_mem, fun i => ?_, fun i => ?_,
+    fun i _ => ?_, anchor_le, ?_⟩⟩
   · exact (inRange.orderly.thick i).trans_eq (solves.radius t t_mem i).symm
   · refine le_of_le_of_eq ?_ ((solves.waits i sort).eq t t_mem).symm
     rw [solves.cell_start]

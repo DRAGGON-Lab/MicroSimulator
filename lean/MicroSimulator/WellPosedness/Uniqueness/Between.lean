@@ -184,7 +184,7 @@ theorem isSolution_alone (T_nonneg : 0 ≤ T)
   exact ⟨ofCells T ⟨T_nonneg, le_rfl⟩, isSolution_motionOf T_nonneg inRange.orderly.pressed
     inRange.unpressed inRange.species_nonneg (fun _ _ _ => isEmptyElim)
     (fun _ _ _ => isEmptyElim) course.z_start ofCells numbers isEmptyElim isEmptyElim
-    isEmptyElim isEmptyElim isEmptyElim isEmptyElim⟩
+    isEmptyElim isEmptyElim isEmptyElim isEmptyElim isEmptyElim⟩
 
 /-- A solution is a course of the cells alone. -/
 theorem isCourse_alone (T_nonneg : 0 ≤ T) (solves : model.coupled.IsSolution T start motion) :
@@ -215,7 +215,8 @@ theorem exists_isSolution (sound : model.isSound) (covered : model.coversDevice)
   · -- without signals
     obtain ⟨p, z, course⟩ := ((alone inRange sound).later start.t).exists_isCourse
       (level := fun _ _ _ => 0) (D := fun _ => 0) (u := fun _ => 0) (c₀ := isEmptyElim)
-      (z₀ := numbersOf start.cell) (B := B) isEmptyElim T_nonneg isEmptyElim start_nonneg
+      (z₀ := numbersOf start.cell) (B := B) isEmptyElim T_nonneg isEmptyElim isEmptyElim
+      start_nonneg
       fun t t_mem p z course => by
         obtain ⟨ofCells, solves⟩ := isSolution_alone inRange sound t_mem.1 course
         have le := (bound t t_mem _ solves).2
@@ -231,8 +232,8 @@ theorem exists_isSolution (sound : model.isSound) (covered : model.coversDevice)
     obtain ⟨p, z, course⟩ := ((moving sound inRange weights).later start.t).exists_isCourse
       (level := fun k t => model.level k (start.t + t)) (D := model.coupled.D)
       (u := fun t => model.stream (start.t + t)) (c₀ := start.c) (z₀ := numbersOf start.cell)
-      (B := B) (fun k => (carries k (isStraight_of_isSound sound)).later start.t) T_nonneg
-      inRange.c_nonneg start_nonneg
+      (B := B) (fun k => (carries k (isStraight_of_isSound sound) bounded).later start.t) T_nonneg
+      inRange.c_nonneg inRange.c_bounded start_nonneg
       fun t t_mem p z course => by
         obtain ⟨ofCells, solves⟩ := isSolution_isCourse inRange sound tents t_mem.1 course
         obtain ⟨c_le, le⟩ := bound t t_mem _ solves
@@ -269,7 +270,7 @@ theorem eq_of_isSolution (sound : model.isSound) (covered : model.coversDevice)
     obtain ⟨weights, tents⟩ := exists_weights bounded start
     exact (isCourse_isSolution inRange sound tents T_nonneg solves).unique
       (isCourse_isSolution inRange sound tents T_nonneg solves')
-      (fun k => (carries k (isStraight_of_isSound sound)).later start.t) T_nonneg
+      (fun k => (carries k (isStraight_of_isSound sound) bounded).later start.t) T_nonneg
 
 /-- **The postures of two solutions are the same**, and with them all that an event depends on. -/
 theorem posture_eq_of_isSolution (sound : model.isSound) (covered : model.coversDevice)

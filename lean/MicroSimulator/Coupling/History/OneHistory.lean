@@ -69,6 +69,7 @@ theorem IsSolution.mono {T t : ℝ} {start : State device κ ξ η M}
         (Measure.restrict_mono part le_rfl)
       c_mem := fun k => (solves.c_mem k).mono fun _ law s_mem => law (part s_mem)
       c_nonneg := fun k s s_mem => solves.c_nonneg k s (part s_mem)
+      c_bounded := fun k => (solves.c_bounded k).imp fun _ le s s_mem => le s (part s_mem)
       transports := fun k φ test => (solves.transports k φ test).mono t_mem }
 
 /-- **What makes a model go on** from the states that are *good*, for given draws. -/

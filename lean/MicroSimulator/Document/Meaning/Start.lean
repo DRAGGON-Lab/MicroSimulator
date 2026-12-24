@@ -51,6 +51,8 @@ structure IsStart (state : model.State) : Prop where
     (model.strain (state.cell i).mark.strain) (state.cell i).mark.property
   /-- no concentration is negative -/
   c_nonneg : ∀ k, 0 ≤ state.c k
+  /-- each signal has a greatest concentration -/
+  c_bounded : ∀ k, state.c k ∈ boundedFields model.device.volume
   /-- every cell waits for its next event from the start -/
   waited_eq : ∀ i, (state.cell i).waited = 0
   /-- no cell descends from another -/
@@ -120,6 +122,14 @@ theorem uniformField_nonneg (device : Device Side) {level : ℝ} (level_nonneg :
     rw [eq]
     exact level_nonneg
   · exact le_rfl
+
+/-- A signal that stands at the same concentration everywhere is bounded. -/
+theorem uniformField_mem (device : Device Side) (level : ℝ) :
+    uniformField device level ∈ boundedFields device.volume := by
+  unfold uniformField
+  split_ifs with finite
+  · exact ⟨|level|, finite.coeFn_toLp.mono fun x eq => (congrArg abs eq).le⟩
+  · exact zero_mem _
 
 /-- **The state in which a model starts**, for the numbers `u n` drawn for founder `n`, whose name
 is `[n]`. -/
@@ -383,6 +393,7 @@ theorem isStart_founding (sound : model.isSound) (u : ℕ → ℕ → unitInterv
   · exact fun i s => foundedCell_nonneg sound _ _ _ _ _ s
   · exact fun i => holds_foundedCell sound _ (List.mem_cons_of_mem _ (founder_mem i)) _ _ _
   · exact fun k => uniformField_nonneg _ (by exact_mod_cast (model.environment.media k).initial.2)
+  · exact fun k => uniformField_mem _ _
   · exact fun _ => rfl
   · intro i j k rest descends
     obtain ⟨n, _, n_eq⟩ := Finset.mem_image.mp i.2

@@ -170,6 +170,7 @@ theorem IsStart.exists_inRange (sound : model.isSound) {start : model.State}
       unpressed := allowed.unpressed
       species_nonneg := allowed.species_nonneg
       c_nonneg := allowed.c_nonneg
+      c_bounded := allowed.c_bounded
       mark_mem := fun i => ⟨mayHold_first (first := held) (.inl i), allowed.properties i⟩
       place_le := fun i => by
         have := Finset.single_le_sum (fun i _ => place_nonneg i) (Finset.mem_univ i)

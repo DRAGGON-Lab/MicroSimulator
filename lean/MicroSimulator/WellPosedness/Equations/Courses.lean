@@ -442,6 +442,7 @@ theorem isSolution_motionOf (T_nonneg : 0 ≤ T) (pressed : ∀ i, (start.cell i
     (square_integrable : ∀ k, MemLp (fun t => p t k) 2 (volume.restrict (Icc 0 T)))
     (c_mem : ∀ k, ∀ᵐ t, t ∈ Icc 0 T → p t k ∈ model.device.solutes (model.level k (start.t + t)))
     (c_nonneg : ∀ k, ∀ t ∈ Icc 0 T, 0 ≤ (p t k).fst)
+    (c_bounded : ∀ k, ∃ M, ∀ t ∈ Icc 0 T, ∀ᵐ x ∂model.device.volume, |(p t k).fst x| ≤ M)
     (transports : ∀ k φ, model.device.IsTestSolute 0 φ →
       Integrates T (fun t => ∫ x in model.device.Ω, (p t k).fst x * φ x)
         fun t => model.coupled.transport ((motionOf p z).instant start.t t) k φ) :
@@ -499,6 +500,7 @@ theorem isSolution_motionOf (T_nonneg : 0 ≤ T) (pressed : ∀ i, (start.cell i
     square_integrable := square_integrable
     c_mem := c_mem
     c_nonneg := c_nonneg
+    c_bounded := c_bounded
     transports := transports }
 
 /-! ### A solution has numbers -/
@@ -583,11 +585,11 @@ variable {limits : model.Limits} {reach : ℝ} (inRange : InRange limits reach s
 change at their signal rate. -/
 theorem transport_eq
     (tents : weights.AreTents) {s : Sensed start} (senses : Senses motion t s)
-    {w : model.device.Flow} (flowing : (motion.u t).fst =ᵐ[model.device.volume] w)
+    {w : model.device.Flow} (flowing : (motion.u t).fst =ᵐ[model.device.volume] w.1)
     (k : Fin model.names.signals) {φ : ℝ³ → ℝ} (test : model.device.IsTestSolute 0 φ) :
     model.coupled.transport (motion.instant start.t t) k φ =
       (∫ x in model.device.Ω,
-          ⟪(motion.c t k).fst x • w x - model.coupled.D k • (motion.c t k).snd x, ∇ φ x⟫) -
+          ⟪(motion.c t k).fst x • w.1 x - model.coupled.D k • (motion.c t k).snd x, ∇ φ x⟫) -
         0 * (∫ x in model.device.Ω, (motion.c t k).fst x * φ x) +
         ∫ x in model.device.Ω,
           (moving sound inRange weights).signalRate 2 s k (motion.c t k).fst x * φ x := by
@@ -601,7 +603,7 @@ theorem transport_eq
       (model.coupled.D k * model.coupled.slowing (motion.rod t) (fun i => (motion.cell t i).mark) x)
         • (motion.c t k).snd x, ∇ φ x⟫ =
       ∫ x in model.device.Ω,
-        ⟪(motion.c t k).fst x • w x - model.coupled.D k • (motion.c t k).snd x, ∇ φ x⟫ := by
+        ⟪(motion.c t k).fst x • w.1 x - model.coupled.D k • (motion.c t k).snd x, ∇ φ x⟫ := by
     refine integral_congr_ae ?_
     filter_upwards [flowing] with x same
     change ⟪_ - (model.coupled.D k * 1) • _, _⟫ = _

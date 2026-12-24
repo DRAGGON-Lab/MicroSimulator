@@ -176,6 +176,8 @@ structure InRange (reach : ℝ) (state : model.State) : Prop where
   species_nonneg : ∀ i s, 0 ≤ (state.cell i).q s
   /-- no concentration is negative -/
   c_nonneg : ∀ k, 0 ≤ state.c k
+  /-- each signal has a greatest concentration -/
+  c_bounded : ∀ k, state.c k ∈ boundedFields model.device.volume
   /-- the strains and properties are among those of the history -/
   mark_mem : ∀ i, ((state.cell i).mark.strain, (state.cell i).mark.property) ∈ limits.marks
   /-- no cell reaches farther, with room for the length at which a daughter divides -/

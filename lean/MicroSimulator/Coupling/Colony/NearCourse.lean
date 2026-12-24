@@ -430,7 +430,8 @@ theorem IsCourse.exists_near_since (course : colony.IsCourseFrom level D u b T c
   obtain ⟨M₁, near_contents⟩ := course.exists_contents_near carries T_nonneg
   obtain ⟨R, within⟩ := course.exists_le T_nonneg
   -- how far apart two signals get
-  choose A clocked using fun k => (carries k).exists_isClocked le_rfl (T + 1)
+  have T_pos : 0 < T + 1 := by linarith
+  have clocked (k : κ) := (carries k).isClocked le_rfl T_pos
   have R_nonneg : 0 ≤ R := (norm_nonneg _).trans (within 0 ⟨le_rfl, T_nonneg⟩)
   obtain ⟨m, m_nonneg, senses_le⟩ := (colony.isLipschitzWithin_senses R).exists_le
   obtain ⟨K', K'_nonneg, senses_near⟩ := colony.isLipschitzWithin_senses (R + 1)
@@ -448,7 +449,8 @@ theorem IsCourse.exists_near_since (course : colony.IsCourseFrom level D u b T c
     (fun t t_mem i => (takes_le _ (within t t_mem) i k).trans
       (mul_le_mul_of_nonneg_right (le_max_right _ _) (norm_nonneg _)))
   choose slack slack_pos signals_near using fun k => (clocked k).exists_near T_nonneg le_rfl
-    (course.law_signal T_nonneg le_rfl k) (K₂_nonneg k) le_rfl ε_pos
+    (((carries k).later b).law_signal le_rfl (course.isCarried_made T_nonneg 0 k)
+      (course.memLp_made T_nonneg le_rfl k)) (K₂_nonneg k) le_rfl ε_pos
   obtain ⟨δ₂, ⟨near_rates, δ₂_le⟩, δ₂_pos⟩ := (((eventually_all.mpr fun k =>
     rates k (slack k) (slack_pos k)).and (eventually_mul_le (a := 1) one_pos)).and
       self_mem_nhdsWithin).exists
@@ -497,7 +499,8 @@ theorem IsCourse.exists_near_since (course : colony.IsCourseFrom level D u b T c
   refine fun t t_mem => ⟨fun k => ?_, (norm_snd_le _).trans_lt
     ((amounts t t_mem).trans_le ((min_le_left _ _).trans (min_le_left _ _)))⟩
   refine signals_near k a T' _ _ (a_near.trans (slack_le k)) T'_nonneg ends
-    (course'.law_signal T'_nonneg le_rfl k) ?_ (fun t t_mem => ?_) t t_mem
+    (((carries k).later a).law_signal le_rfl (course'.isCarried_made T'_nonneg 0 k)
+      (course'.memLp_made T'_nonneg le_rfl k)) ?_ (fun t t_mem => ?_) t t_mem
   · rw [course.c_start, course'.c_start]
     exact (c₀_near k).trans (slack_le k)
   have now := sensed t t_mem

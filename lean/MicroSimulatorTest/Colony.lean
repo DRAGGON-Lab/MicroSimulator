@@ -182,6 +182,7 @@ theorem isSolution_growing (start : State space Empty Empty Unit Unit)
   square_integrable := nofun
   c_mem := nofun
   c_nonneg := nofun
+  c_bounded := nofun
   transports := nofun
 
 /-- A coccus of radius one. -/

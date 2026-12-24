@@ -26,7 +26,7 @@ bounds it. That solution changes weakly, so it is a continuous function of time 
 `IsWeakPath.exists_isWeakLaw`.
 
 It is the only one. The difference of two solutions solves the law with the difference of their
-rates `f`, and `IsWeakForm.norm_sq_le` bounds it from the balance of energy.
+rates `f`, and `IsWeakForm.norm_sq_le` bounds it and its gradient from the balance of energy.
 -/
 
 @[expose] public section
@@ -321,65 +321,79 @@ theorem le_equations (form : IsWeakForm j T a M α κ) (T_nonneg : 0 ≤ T) (φ 
   rw [integral_sub square_integrable slope_integrable, total, integral_const_mul] at pointwise
   linarith
 
-/-- **How large a solution is.** The square of its norm is at most that of its start and what the
-rate `f` adds, times what the form lets grow. -/
-theorem norm_sq_le (form : IsWeakForm j T a M α κ) {f : ℝ → V →L[ℝ] ℝ} {c : ℝ → H} {v : ℝ → V}
-    (f_square : MemLp f 2 (volume.restrict (Icc 0 T)))
-    (law : IsWeakLaw j T c fun t => f t - a t (v t))
+/-- **How large a solution and its gradient are.** If the rate `f` tested with `v` is at most
+`b ‖v‖`, the square of the norm and what the form controls of the gradient since the start are at
+most that of the start and what `b` adds, times what the form lets grow. -/
+theorem norm_sq_le (form : IsWeakForm j T a M α κ) {f : ℝ → V →L[ℝ] ℝ} {b : ℝ → ℝ} {c : ℝ → H}
+    {v : ℝ → V} (law : IsWeakLaw j T c fun t => f t - a t (v t))
     (square : MemLp v 2 (volume.restrict (Icc 0 T)))
-    (same : ∀ᵐ t, t ∈ Icc 0 T → j (v t) = c t) :
-    ∀ t ∈ Icc 0 T, ‖c t‖ ^ 2 ≤
-      (‖c 0‖ ^ 2 + (∫ s in Icc 0 T, ‖f s‖ ^ 2) / (2 * α)) * Real.exp (2 * κ * t) := by
+    (same : ∀ᵐ t, t ∈ Icc 0 T → j (v t) = c t) (b_square : MemLp b 2 (volume.restrict (Icc 0 T)))
+    (f_le : ∀ᵐ t, t ∈ Icc 0 T → f t (v t) ≤ b t * ‖v t‖) :
+    ∀ t ∈ Icc 0 T, ‖c t‖ ^ 2 + α * ∫ s in 0..t, ‖v s‖ ^ 2 ≤
+      (‖c 0‖ ^ 2 + (∫ s in Icc 0 T, b s ^ 2) / α) * Real.exp (2 * κ * t) := by
   intro t₀ t₀_mem
   have T_nonneg : 0 ≤ T := t₀_mem.1.trans t₀_mem.2
   have α_pos := form.positive
-  have state : ContinuousOn (fun t => ‖c t‖ ^ 2) (Icc 0 T) := law.continuousOn.norm.pow 2
-  have rate : IntegrableOn (fun t => ‖f t‖ ^ 2) (Icc 0 T) :=
-    f_square.integrable_norm_pow two_ne_zero
-  refine le_mul_exp_of_le_integral (mul_nonneg zero_le_two form.nonneg)
-    (state.intervalIntegrable_of_Icc T_nonneg) (fun t t_mem => ?_) t₀ t₀_mem
-  have inside : Ioc 0 t ⊆ Icc 0 T :=
-    Ioc_subset_Icc_self.trans (Icc_subset_Icc_right t_mem.2)
+  have κ_nonneg := form.nonneg
+  have steep : IntervalIntegrable (fun t => ‖v t‖ ^ 2) volume 0 T :=
+    (intervalIntegrable_iff_integrableOn_Icc_of_le T_nonneg).mpr
+      (square.integrable_norm_pow two_ne_zero)
+  have added : IntervalIntegrable (fun t => b t ^ 2 / α) volume 0 T :=
+    (intervalIntegrable_iff_integrableOn_Icc_of_le T_nonneg).mpr
+      (b_square.integrable_sq.div_const α)
+  let energy (t : ℝ) : ℝ := ‖c t‖ ^ 2 + α * ∫ s in 0..t, ‖v s‖ ^ 2
+  have energy_continuous : ContinuousOn energy (Icc 0 T) := by
+    refine (law.continuousOn.norm.pow 2).add (continuousOn_const.mul ?_)
+    have := intervalIntegral.continuousOn_primitive_interval' steep left_mem_uIcc
+    rwa [uIcc_of_le T_nonneg] at this
+  refine le_mul_exp_of_le_integral (S := energy) (mul_nonneg zero_le_two κ_nonneg)
+    (energy_continuous.intervalIntegrable_of_Icc T_nonneg) (fun t t_mem => ?_) t₀ t₀_mem
+  have part : uIcc 0 t ⊆ uIcc 0 T := uIcc_subset_uIcc_left (by rwa [uIcc_of_le T_nonneg])
+  have grown : IntervalIntegrable (fun s => 2 * κ * energy s) volume 0 t :=
+    ((energy_continuous.intervalIntegrable_of_Icc T_nonneg).mono_set part).const_mul _
+  have lost : IntervalIntegrable (fun s => α * ‖v s‖ ^ 2) volume 0 t :=
+    (steep.mono_set part).const_mul α
   have balance := law.norm_sq_le square same le_rfl t_mem.1 t_mem.2
-  have added : IntegrableOn (fun s => ‖f s‖ ^ 2 / (2 * α)) (Ioc 0 t) :=
-    IntegrableOn.mono_set (rate.div_const (2 * α)) inside
-  have grown : IntegrableOn (fun s => 2 * κ * ‖c s‖ ^ 2) (Ioc 0 t) :=
-    IntegrableOn.mono_set (state.integrableOn_Icc.const_mul (2 * κ)) inside
-  have bound : 2 * ∫ s in 0..t, (f s - a s (v s)) (v s) ≤
-      ∫ s in Ioc 0 t, (‖f s‖ ^ 2 / (2 * α) + 2 * κ * ‖c s‖ ^ 2) := by
-    rw [intervalIntegral.integral_of_le t_mem.1, ← integral_const_mul]
-    refine integral_mono_ae ?_ (added.add grown) ?_
-    · exact IntegrableOn.mono_set (((intervalIntegrable_iff_integrableOn_Icc_of_le T_nonneg).mp
-        (law.intervalIntegrable_rate square T_nonneg)).const_mul 2) inside
-    · refine (ae_restrict_iff' measurableSet_Ioc).mpr ?_
-      filter_upwards [same] with s same s_mem
-      have control := form.coercive s (v s)
-      rw [same (inside s_mem)] at control
-      have made := (le_abs_self _).trans ((f s).le_opNorm (v s))
-      have young : 2 * (‖f s‖ * ‖v s‖) ≤ ‖f s‖ ^ 2 / (2 * α) + 2 * (α * ‖v s‖ ^ 2) := by
-        rw [div_add' _ _ _ (by positivity), le_div_iff₀ (by positivity)]
-        nlinarith [sq_nonneg (‖f s‖ - 2 * α * ‖v s‖)]
-      simp only [sub_apply]
-      linarith
-  have most : ∫ s in Ioc 0 t, ‖f s‖ ^ 2 / (2 * α) ≤ (∫ s in Icc 0 T, ‖f s‖ ^ 2) / (2 * α) := by
-    rw [← integral_div]
-    exact setIntegral_mono_set (rate.div_const (2 * α)) (.of_forall fun _ => by positivity)
-      (Filter.Eventually.of_forall inside)
-  rw [integral_add added grown, integral_const_mul] at bound
-  rw [intervalIntegral.integral_of_le t_mem.1]
+  have bound : ∫ s in 0..t, 2 * (f s - a s (v s)) (v s) ≤
+      ∫ s in 0..t, (b s ^ 2 / α + 2 * κ * energy s - α * ‖v s‖ ^ 2) := by
+    refine intervalIntegral.integral_mono_ae_restrict t_mem.1
+      (((law.intervalIntegrable_rate square T_nonneg).mono_set part).const_mul 2)
+      (((added.mono_set part).add grown).sub lost) ?_
+    refine (ae_restrict_iff' measurableSet_Icc).mpr ?_
+    filter_upwards [same, f_le] with s same fed s_mem
+    have s_mem' : s ∈ Icc 0 T := ⟨s_mem.1, s_mem.2.trans t_mem.2⟩
+    have control := form.coercive s (v s)
+    rw [same s_mem'] at control
+    have young : 2 * (b s * ‖v s‖) ≤ b s ^ 2 / α + α * ‖v s‖ ^ 2 := by
+      rw [div_add' _ _ _ α_pos.ne', le_div_iff₀ α_pos]
+      nlinarith [sq_nonneg (b s - α * ‖v s‖)]
+    have less : κ * ‖c s‖ ^ 2 ≤ κ * energy s := mul_le_mul_of_nonneg_left
+      (le_add_of_nonneg_right (mul_nonneg α_pos.le
+        (intervalIntegral.integral_nonneg s_mem.1 fun _ _ => sq_nonneg _))) κ_nonneg
+    change 2 * (f s (v s) - a s (v s) (v s)) ≤ _
+    linarith [fed s_mem']
+  rw [intervalIntegral.integral_const_mul, intervalIntegral.integral_sub
+    ((added.mono_set part).add grown) lost, intervalIntegral.integral_add (added.mono_set part)
+      grown, intervalIntegral.integral_const_mul, intervalIntegral.integral_const_mul] at bound
+  have most : ∫ s in 0..t, b s ^ 2 / α ≤ (∫ s in Icc 0 T, b s ^ 2) / α := by
+    rw [← integral_div, integral_Icc_eq_integral_Ioc, ← intervalIntegral.integral_of_le T_nonneg]
+    exact intervalIntegral.integral_mono_interval le_rfl t_mem.1 t_mem.2
+      (.of_forall fun _ => by positivity) added
+  change ‖c t‖ ^ 2 + α * _ ≤ _
   linarith
 
 variable [CompleteSpace V]
 
 omit [CompleteSpace V] in
 /-- **How far a solution gets**, by what is added to it. If the rate `f` tested with `v` is at most
-`b ‖j v‖`, the norm of the solution is at most a multiple of what it started with and the integral
+`b ‖c‖`, the norm of the solution is at most a multiple of what it started with and the integral
 of `b`. -/
 theorem norm_le (form : IsWeakForm j T a M α κ) {f : ℝ → V →L[ℝ] ℝ} {b : ℝ → ℝ} {c : ℝ → H}
     {v : ℝ → V} (law : IsWeakLaw j T c fun t => f t - a t (v t))
     (square : MemLp v 2 (volume.restrict (Icc 0 T)))
     (same : ∀ᵐ t, t ∈ Icc 0 T → j (v t) = c t) (b_nonneg : ∀ t, 0 ≤ b t)
-    (b_integrable : IntervalIntegrable b volume 0 T) (f_le : ∀ t v, f t v ≤ b t * ‖j v‖) :
+    (b_integrable : IntervalIntegrable b volume 0 T)
+    (f_le : ∀ᵐ t, t ∈ Icc 0 T → f t (v t) ≤ b t * ‖c t‖) :
     ∀ t ∈ Icc 0 T, ‖c t‖ ≤ 2 * Real.exp (2 * κ * T) * (‖c 0‖ + ∫ s in 0..t, b s) := by
   intro t₀ t₀_mem
   have T_nonneg : 0 ≤ T := t₀_mem.1.trans t₀_mem.2
@@ -409,11 +423,11 @@ theorem norm_le (form : IsWeakForm j T a M α κ) {f : ℝ → V →L[ℝ] ℝ} 
           (uIcc_subset_uIcc_left (by rwa [uIcc_of_le T_nonneg])))
         (((b_part t_mem').const_mul m).add grown) ?_
       refine (ae_restrict_iff' measurableSet_Icc).mpr ?_
-      filter_upwards [same] with s same s_mem
+      filter_upwards [same, f_le] with s same fed s_mem
       have s_mem' : s ∈ Icc 0 t₀ := ⟨s_mem.1, s_mem.2.trans t_mem.2⟩
       have control := form.coercive s (v s)
-      have fed := f_le s (v s)
-      rw [same (inside s_mem')] at control fed
+      replace fed := fed (inside s_mem')
+      rw [same (inside s_mem')] at control
       have := mul_le_mul_of_nonneg_left (le_m s s_mem') (b_nonneg s)
       have := mul_nonneg form.positive.le (sq_nonneg ‖v s‖)
       change f s (v s) - a s (v s) (v s) ≤ _

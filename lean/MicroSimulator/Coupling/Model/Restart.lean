@@ -85,6 +85,7 @@ theorem CoupledModel.IsSolution.restart [DecidableEq η] {model : CoupledModel d
       square_integrable := fun k => ?_
       c_mem := fun k => ?_
       c_nonneg := fun k t t_mem => solves.c_nonneg k _ (later t_mem)
+      c_bounded := fun k => (solves.c_bounded k).imp fun _ le t t_mem => le _ (later t_mem)
       transports := fun k φ test => ?_ }
   · filter_upwards [ae_after s_mem.1 solves.flow] with t law t_mem
     change model.flow.Solves (start.t + s + t)

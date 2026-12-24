@@ -1,7 +1,6 @@
 module
 
-public import MicroSimulator.Device.Channel /- exists_cutoff -/
-public import MicroSimulator.Transport.Signals.Compared /- excess, IsCarried.excess_sub_le -/
+public import MicroSimulator.Transport.Signals.Bounded /- standing, IsCarried.excess_sub_le -/
 
 /-!
 # What enters through ports is bounded by their levels
@@ -14,8 +13,8 @@ only what stands above `M` and takes the rest of the device to stand at `M`. It 
 amount of the signal, and it grows by no more than what is made (`Device.IsCarried.above_le`).
 
 The proof compares the signal with one that stands at `M` everywhere. That is a signal of the device
-where the flow makes nothing of a uniform concentration, which `Device.Passes` says: as much leaves
-as enters, and nothing crosses the walls.
+too, since a flow makes nothing of a uniform concentration: as much leaves as enters, and nothing
+crosses the walls.
 -/
 
 @[expose] public noncomputable section
@@ -25,54 +24,22 @@ open scoped ContDiff Gradient RealInnerProductSpace
 
 namespace MicroSimulator.Device
 
-variable {σ : Type*} {device : Device σ} {level : ℝ → σ → ℝ} {D U T M : ℝ}
+variable {σ : Type*} {device : Device σ} {level : ℝ → σ → ℝ} {D T M : ℝ}
   {u : ℝ → device.Flow} {p : ℝ → device.SoluteField} {g : ℝ → Lp ℝ 2 device.volume}
-
-/-- **A flow makes nothing of a uniform concentration.** -/
-def Passes (u : device.Flow) : Prop :=
-  ∀ φ, device.IsTestSolute 0 φ → ∫ x in device.Ω, ⟪u x, ∇ φ x⟫ = 0
 
 section Finite
 
 variable [IsFiniteMeasure device.volume]
 
-variable (device) in
-/-- **A uniform concentration**, with its gradient, which is zero. -/
-def standing (M : ℝ) : device.SoluteField :=
-  WithLp.toLp 2 ((memLp_const M).toLp, 0)
-
-/-- It stands at one level everywhere. -/
-theorem coeFn_standing (M : ℝ) : (device.standing M).fst =ᵐ[device.volume] fun _ => M :=
-  (memLp_const M).coeFn_toLp
-
-/-- It stands at that level in every port of a bounded device. -/
-theorem standing_mem (bounded : Bornology.IsBounded device.Ω) (M : ℝ) :
-    device.standing M ∈ device.solutes fun _ => M := by
-  obtain ⟨χ, smooth, compact, one⟩ := exists_cutoff bounded.closure
-  have near (x : ℝ³) (x_mem : x ∈ closure device.Ω) : (fun y => M * χ y) =ᶠ[𝓝 x] fun _ => M := by
-    filter_upwards [one x x_mem] with y one
-    rw [one, mul_one]
-  have inside : ∀ᵐ x ∂device.volume, x ∈ device.Ω :=
-    ae_restrict_mem device.open_Ω.measurableSet
-  refine subset_closure ⟨fun x => M * χ x, ⟨contDiff_const.mul smooth, compact.mul_left,
-    fun i => eventually_nhdsSet_iff_forall.mpr fun x x_mem =>
-      near x (frontier_subset_closure (device.port_subset i x_mem))⟩, ?_, ?_⟩
-  · filter_upwards [coeFn_standing (device := device) M, inside] with x value x_mem
-    exact value.trans (near x (subset_closure x_mem)).self_of_nhds.symm
-  · filter_upwards [Lp.coeFn_zero ℝ³ 2 device.volume, inside] with x zero x_mem
-    refine zero.trans ?_
-    rw [(near x (subset_closure x_mem)).gradient_eq]
-    exact (gradient_const x M).symm
-
-/-- **A uniform concentration is a signal** in a flow that makes nothing of it. -/
-theorem isCarried_standing (bounded : Bornology.IsBounded device.Ω) (D M : ℝ) (T : ℝ)
-    (passes : ∀ t, device.Passes (u t)) :
+/-- **A uniform concentration is a signal** in every flow. -/
+theorem isCarried_standing (bounded : Bornology.IsBounded device.Ω) (D M T : ℝ) :
     device.IsCarried (fun _ _ => M) D 0 u T (fun _ => device.standing M) fun _ => 0 where
   continuousOn := continuousOn_const
+  bounded := ⟨|M|, fun _ _ => (coeFn_standing M).mono fun _ same => (congrArg abs same).le⟩
   square_integrable := memLp_const _
   mem := .of_forall fun _ _ => standing_mem bounded M
   weak φ test := by
-    have none (t : ℝ) : (∫ x in device.Ω, ⟪(device.standing M).fst x • u t x -
+    have none (t : ℝ) : (∫ x in device.Ω, ⟪(device.standing M).fst x • (u t).1 x -
         D • (device.standing M).snd x, ∇ φ x⟫) -
           0 * (∫ x in device.Ω, (device.standing M).fst x * φ x) +
             ∫ x in device.Ω, (0 : Lp ℝ 2 device.volume) x * φ x = 0 := by
@@ -80,15 +47,17 @@ theorem isCarried_standing (bounded : Bornology.IsBounded device.Ω) (D M : ℝ)
         refine integral_eq_zero_of_ae ?_
         filter_upwards [Lp.coeFn_zero ℝ 2 device.volume] with x zero
         rw [zero, Pi.zero_apply, zero_mul]
-      have carried : ∫ x in device.Ω, ⟪(device.standing M).fst x • u t x -
-          D • (device.standing M).snd x, ∇ φ x⟫ = M * ∫ x in device.Ω, ⟪u t x, ∇ φ x⟫ := by
+      have carried : ∫ x in device.Ω, ⟪(device.standing M).fst x • (u t).1 x -
+          D • (device.standing M).snd x, ∇ φ x⟫ = M * ∫ x in device.Ω, ⟪(u t).1 x, ∇ φ x⟫ := by
         rw [← integral_const_mul]
         refine integral_congr_ae ?_
         filter_upwards [coeFn_standing (device := device) M, Lp.coeFn_zero ℝ³ 2 device.volume]
           with x value zero
-        have slope : (device.standing M).snd x = 0 := zero
+        have slope : (device.standing M).snd x = 0 := by
+          rw [snd_standing]
+          exact zero
         rw [value, slope, smul_zero, sub_zero, real_inner_smul_left]
-      rw [made, carried, passes t φ test]
+      rw [made, carried, Flow.passes (u t) φ test]
       ring
     simp only [none]
     exact ⟨intervalIntegrable_const, fun t _ => by simp⟩
@@ -118,15 +87,15 @@ theorem continuous_above (M : ℝ) : Continuous (device.above M) := by
   exact (continuous_excess.comp (continuous_id.sub continuous_const)).add continuous_const
 
 /-- **What stands above the ports grows by no more than what is made.** -/
-theorem IsCarried.above_le (signal : device.IsCarried level D 0 u T p g) (D_pos : 0 < D)
+theorem IsCarried.above_le (signal : device.IsCarried level D 0 u T p g) (D_nonneg : 0 ≤ D)
     (bounded : Bornology.IsBounded device.Ω)
-    (measurable : AEStronglyMeasurable u (MeasureTheory.volume.restrict (Icc 0 T)))
-    (u_le : ∀ t, ‖u t‖ ≤ U) (passes : ∀ t, device.Passes (u t)) (level_le : ∀ t i, level t i ≤ M)
+    (u_square : MemLp u 2 (MeasureTheory.volume.restrict (Icc 0 T)))
+    (level_le : ∀ t i, level t i ≤ M)
     (g_square : MemLp g 2 (MeasureTheory.volume.restrict (Icc 0 T))) {t : ℝ}
     (t_mem : t ∈ Icc 0 T) :
     device.above M (p t).fst ≤ device.above M (p 0).fst + ∫ s in 0..t, excess (g s) := by
-  have compared := signal.excess_sub_le (isCarried_standing bounded D M T passes) D_pos le_rfl
-    measurable u_le level_le g_square MemLp.zero t_mem
+  have compared := signal.excess_sub_le (isCarried_standing bounded D M T) D_nonneg le_rfl
+    u_square level_le g_square MemLp.zero' t_mem
   simp only [sub_zero] at compared
   rw [above_eq, above_eq]
   linarith

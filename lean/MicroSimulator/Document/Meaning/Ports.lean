@@ -3,10 +3,9 @@ module
 public import MicroSimulator.Device.Boundless /- space, overFloor, nearestInBox -/
 public import MicroSimulator.Device.Cut /- carve, within -/
 public import MicroSimulator.Device.Dish /- dish, nearestInDish -/
-public import MicroSimulator.Device.Uniform /- uniform -/
+public import MicroSimulator.Device.Uniform /- uniformVelocity -/
 public import MicroSimulator.Document.Meaning.Schedule /- Schedule.value -/
 public import MicroSimulator.Document.Check.Valid /- isStraight -/
-public import MicroSimulator.Transport.Signals.Level /- Passes -/
 public import MicroSimulator.Transport.Signals.Transported /- Carries -/
 
 /-!
@@ -27,11 +26,11 @@ leaves the outlet medium, unless the port states its own. `Model.level` is the c
 signal there. A schedule may change both the flow and the inlet, and where a flow turns around the
 levels of its ports change places at once.
 
-What the transport of a signal asks of ports holds of these, `Model.carries`: the flow is bounded,
-the levels move along lines but at finitely many times, and a concentration stands at any of them.
-Two ports on sides that meet at an edge would not do. At different pressures they would drive an
-infinite flux around the edge, and at different levels no concentration of finite energy would stand
-at both.
+What the transport of a signal asks of ports holds of these, `Model.carries`: the flow makes nothing
+of a uniform concentration, the levels move along lines but at finitely many times, and a
+concentration stands at any of them. Two ports on sides that meet at an edge would not do. At
+different pressures they would drive an infinite flux around the edge, and at different levels no
+concentration of finite energy would stand at both.
 -/
 
 @[expose] public section
@@ -455,10 +454,6 @@ theorem seat_mem_closure {t : ℝ} (moves : model.current t ≠ 0) (x : ℝ³) :
     rw [shape] at isOpen
     exact absurd isOpen (by simp [Shape.portAt])
 
-/-- **The stream** that carries the signals: the velocity at almost every place. -/
-noncomputable def stream (t : ℝ) : model.device.Flow :=
-  model.device.uniform (model.current t)
-
 /-! ### The levels of the ports -/
 
 /-- **Fluid enters through a port** at the time `t`. The inlet medium also stands outside a port
@@ -557,8 +552,9 @@ theorem highest_nonneg : 0 ≤ model.highest k :=
 /-! ### Signals are carried -/
 
 /-- **The fluid carries as much out as in.** -/
-theorem passes_stream (model : Model) (t : ℝ) : model.device.Passes (model.stream t) := by
-  intro φ test
+theorem integral_current_eq_zero (model : Model) (t : ℝ) {φ : ℝ³ → ℝ}
+    (test : model.device.IsTestSolute 0 φ) :
+    ∫ x in model.device.Ω, ⟪model.current t, ∇ φ x⟫ = 0 := by
   have parts : model.current t = ∑ axis, EuclideanSpace.single axis (model.speed axis t) := by
     ext axis
     simp [current, Finset.sum_apply]
@@ -576,11 +572,6 @@ theorem passes_stream (model : Model) (t : ℝ) : model.device.Passes (model.str
         · rw [low_eq]; rfl
         · rw [high_eq]; rfl
       · exact absurd rfl moves) test
-  have value : ∫ x in model.device.Ω, ⟪model.stream t x, ∇ φ x⟫ =
-      ∫ x in model.device.Ω, ⟪model.current t, ∇ φ x⟫ := by
-    refine integral_congr_ae ?_
-    filter_upwards [model.device.coeFn_uniform (model.current t)] with x same
-    exact congrArg (⟪·, ∇ φ x⟫) same
   have integrable (axis : Fin 3) : Integrable (fun x =>
       ⟪EuclideanSpace.single axis (model.speed axis t), ∇ φ x⟫) model.device.volume := by
     refine Continuous.integrable_of_hasCompactSupport ?_ ?_
@@ -588,10 +579,21 @@ theorem passes_stream (model : Model) (t : ℝ) : model.device.Passes (model.str
     · refine ((test.compact.fderiv (𝕜 := ℝ)).comp_left
         (g := (InnerProductSpace.toDual ℝ ℝ³).symm) (map_zero _)).comp_left
           (g := fun v => ⟪EuclideanSpace.single axis (model.speed axis t), v⟫) (inner_zero_right _)
-  rw [value, parts]
+  rw [parts]
   simp only [sum_inner]
   rw [integral_finsetSum _ fun axis _ => integrable axis]
   exact Finset.sum_eq_zero fun axis _ => each axis
+
+variable (model) in
+/-- **The stream** that carries the signals. -/
+noncomputable def stream (t : ℝ) : model.device.Flow :=
+  ⟨(model.device.uniformVelocity (model.current t)).fst, by
+    have value := model.coeFn_uniformVelocity_current t
+    refine Device.mem_flow (U := ‖model.current t‖) (value.mono fun x same =>
+      (congrArg norm same).le) fun φ test => ?_
+    refine Eq.trans (integral_congr_ae ?_) (model.integral_current_eq_zero t test)
+    filter_upwards [value] with x same
+    rw [same]⟩
 
 /-- The open sides of a sound model lie across one axis. -/
 theorem exists_axis (straight : model.isStraight) :
@@ -617,21 +619,32 @@ theorem exists_axis (straight : model.isStraight) :
   · exact ⟨0, fun side isOpen => absurd ⟨side, isOpen⟩ some_open⟩
 
 /-- **The device of a sound model carries its signals.** -/
-theorem carries (straight : model.isStraight) :
+theorem carries (straight : model.isStraight) (bounded : Bornology.IsBounded model.device.Ω) :
     model.device.Carries (model.level k) ((model.environment.media k).diffusion : ℚ)
       model.stream where
   D_pos := Rat.cast_pos.mpr (model.environment.media k).diffusion.2
-  measurable := (model.device.continuous_uniform.comp_stronglyMeasurable
-    model.stronglyMeasurable_current).aestronglyMeasurable
+  inside := bounded
+  measurable := by
+    have finite : IsFiniteMeasure model.device.volume := ⟨by simpa using bounded.measure_lt_top⟩
+    refine Topology.IsEmbedding.subtypeVal.aestronglyMeasurable_comp_iff.mp ?_
+    simp only [stream, Device.fst_uniformVelocity]
+    exact ((Lp.constL 2 model.device.volume ℝ).continuous.comp_stronglyMeasurable
+      model.stronglyMeasurable_current).aestronglyMeasurable
   bounded := by
+    have finite : IsFiniteMeasure model.device.volume := ⟨by simpa using bounded.measure_lt_top⟩
     obtain ⟨U, -, le⟩ := model.exists_norm_current_le
-    exact ⟨U, fun t => (model.device.norm_uniform_le _).trans (le t)⟩
+    refine ⟨‖Lp.constL (E := ℝ³) 2 model.device.volume ℝ‖ * U, fun t => ?_⟩
+    change ‖(model.device.uniformVelocity (model.current t)).fst‖ ≤ _
+    rw [Device.fst_uniformVelocity]
+    exact (ContinuousLinearMap.le_opNorm _ _).trans
+      (mul_le_mul_of_nonneg_left (le t) (norm_nonneg _))
   stepped a T T_nonneg := by
     obtain ⟨axis, alike⟩ := exists_axis straight
     exact Device.isStepped_of_isPiecewiseLine
       (model.environment.device.nonempty_solutes axis alike)
       (fun side => (isPiecewiseLine_level k side).later a) T_nonneg
   level_nonneg := level_nonneg k
+  level_bounded := ⟨model.highest k, level_le_highest k⟩
 
 end Model
 

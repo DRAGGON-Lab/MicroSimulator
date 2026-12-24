@@ -45,6 +45,7 @@ theorem InRange.of_marks {limits limits' : model.Limits} {reach : ℝ} {state : 
     unpressed := inRange.unpressed
     species_nonneg := inRange.species_nonneg
     c_nonneg := inRange.c_nonneg
+    c_bounded := inRange.c_bounded
     mark_mem := marks
     place_le := fun i => by linarith [inRange.place_le i]
     divisionLength_le := fun i holds => by linarith [inRange.divisionLength_le i holds]

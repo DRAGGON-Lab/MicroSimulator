@@ -149,12 +149,6 @@ theorem read_nonneg {f : Lp ℝ 2 model.device.volume} (f_nonneg : 0 ≤ f) (rod
   filter_upwards [(Lp.coeFn_nonneg _).mpr f_nonneg] with x x_nonneg
   exact mul_nonneg (model.exchangeKernel.nonneg _ x) x_nonneg
 
-omit [IsFiniteMeasure model.device.volume] tents in
-/-- The fluid of a solution is the stream. -/
-theorem flowing_eq (t : ℝ) :
-    (model.device.uniformVelocity (model.current t)).fst =ᵐ[model.device.volume] model.stream t :=
-  (model.coeFn_uniformVelocity_current t).trans (model.device.coeFn_uniform _).symm
-
 /-- **A solution of the document is a course** of its colony, from the time at which it starts. -/
 theorem isCourse_isSolution (T_nonneg : 0 ≤ T) (solves : model.coupled.IsSolution T start motion) :
     (moving sound inRange weights).IsCourseFrom model.level model.coupled.D model.stream start.t T
@@ -168,7 +162,8 @@ theorem isCourse_isSolution (T_nonneg : 0 ≤ T) (solves : model.coupled.IsSolut
   refine ⟨solves.c_start, congrArg numbersOf solves.cell_start,
     fun t t_mem k => solves.c_nonneg k t t_mem, fun t t_mem j =>
     (isOfCells_isSolution solves inRange.unpressed t_mem).nonneg j, fun j => ?_,
-    fun k => ⟨solves.c_continuous k, solves.square_integrable k, ?_, fun φ test => ?_⟩⟩
+    fun k => ⟨solves.c_continuous k, solves.c_bounded k, solves.square_integrable k, ?_,
+      fun φ test => ?_⟩⟩
   · refine (numbers_isSolution solves inRange.unpressed T_nonneg (fun _ _ _ _ => rfl)
       reads j).congr T_nonneg fun t t_mem => ?_
     change _ = changeOf (model.current (start.t + t))
@@ -184,7 +179,7 @@ theorem isCourse_isSolution (T_nonneg : 0 ≤ T) (solves : model.coupled.IsSolut
         (motion.c t k).fst) solves inRange.unpressed t_mem (fun _ _ => rfl) (reads t t_mem))
       (w := model.stream (start.t + t)) (by
         rw [show motion.u t = _ from flowing t_mem]
-        exact flowing_eq _) k test
+        exact .rfl) k test
     have same := senses_eq t t_mem
     simp only [cells t t_mem] at same
     rw [← same] at law
@@ -215,11 +210,12 @@ theorem isSolution_isCourse (T_nonneg : 0 ≤ T)
     inRange.species_nonneg (fun _ _ _ _ => rfl) reads course.z_start ofCells numbers course.c_start
     (fun k => (course.signals k).continuousOn)
     (fun k => (course.signals k).square_integrable) (fun k => (course.signals k).mem)
-    (fun k t t_mem => course.c_nonneg t t_mem k) fun k φ test => ?_
+    (fun k t t_mem => course.c_nonneg t t_mem k) (fun k => (course.signals k).bounded)
+    fun k φ test => ?_
   refine ((course.signals k).weak φ test).congr T_nonneg fun t t_mem => ?_
   have law := transport_eq (motion := motionOf p z) inRange sound tents
     (senses_motionOf (ofCells t t_mem).unit (fun _ _ => rfl) (reads t t_mem))
-    (w := model.stream (start.t + t)) (flowing_eq _) k test
+    (w := model.stream (start.t + t)) .rfl k test
   rw [← senses_eq t t_mem] at law
   exact law.symm
 

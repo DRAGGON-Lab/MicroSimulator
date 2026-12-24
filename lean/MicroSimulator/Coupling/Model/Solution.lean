@@ -28,7 +28,8 @@ where `e` is the rate of its rule. Dilution by growth, `dq/dt = e - q (dB/dt) / 
 
 The law of a signal is weak in space as well: it gives the rate of change of `∫ c φ` for every
 smooth `φ` that vanishes near the ports. In the ports the signal stands at its level, by
-`Device.solutes`.
+`Device.solutes`. A concentration is bounded, which is asked apart from the weak equation. The proof
+that a signal has one course uses it where the fluid has no greatest speed, as at a corner.
 -/
 
 @[expose] public section
@@ -135,6 +136,8 @@ structure CoupledModel.IsSolution {σ κ ξ η M : Type*} [DecidableEq η] {devi
   c_mem : ∀ k, ∀ᵐ t, t ∈ Icc 0 T → motion.c t k ∈ device.solutes (model.level k (start.t + t))
   /-- no concentration is negative -/
   c_nonneg : ∀ k, ∀ t ∈ Icc 0 T, 0 ≤ (motion.c t k).fst
+  /-- there is a greatest concentration -/
+  c_bounded : ∀ k, ∃ M, ∀ t ∈ Icc 0 T, ∀ᵐ x ∂device.volume, |(motion.c t k).fst x| ≤ M
   /-- the signals obey their law of transport -/
   transports : ∀ k φ, device.IsTestSolute 0 φ →
     Integrates T (fun t => ∫ x in device.Ω, (motion.c t k).fst x * φ x)

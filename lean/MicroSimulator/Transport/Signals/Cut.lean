@@ -3,6 +3,7 @@ module
 public import Mathlib.Analysis.SpecialFunctions.SmoothTransition /- smoothTransition -/
 public import Mathlib.MeasureTheory.Function.ConvergenceInMeasure /- subsequences -/
 public import Mathlib.MeasureTheory.Integral.DominatedConvergence /- limits of integrals -/
+public import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus /- areas -/
 public import Mathlib.Analysis.Calculus.MeanValue /- Lipschitz by a bound on the derivative -/
 public import MicroSimulator.Device.Fields /- SoluteField, solutes -/
 
@@ -18,6 +19,8 @@ The cut of a concentration has a gradient, the slope of the cut times that of th
 equation of a signal can be tested with it, `IsCut.field_mem`. The one analytic fact behind this is
 `continuous_comp_smul`: a bounded factor that depends on a field varies continuously with it, in the
 square-integrable fields, when it stands before a fixed one.
+
+What a cut measures of a concentration is the area under it, `areaUnder`, whose slope is the cut.
 -/
 
 @[expose] public section
@@ -191,6 +194,45 @@ theorem field_mem (cut : IsCut β K) {level : σ → ℝ} (level_le : ∀ i, lev
     refine (HasGradientAt.gradient ?_).symm
     rw [hasGradientAt_iff_hasFDerivAt, map_smul]
     exact both
+
+end IsCut
+
+/-! ### The area under a cut -/
+
+/-- The area under a cut, `∫₀ʸ β`. -/
+noncomputable def areaUnder (β : ℝ → ℝ) (y : ℝ) : ℝ := ∫ s in 0..y, β s
+
+namespace IsCut
+
+variable {β : ℝ → ℝ} {K K₀ : ℝ} (cut : IsCut β K)
+include cut
+
+/-- The slope of the area is the cut. -/
+theorem hasDerivAt_area (y : ℝ) : HasDerivAt (areaUnder β) (β y) y :=
+  intervalIntegral.integral_hasDerivAt_right (cut.smooth.continuous.intervalIntegrable 0 y)
+    (cut.smooth.continuous.stronglyMeasurableAtFilter _ _) cut.smooth.continuous.continuousAt
+
+/-- **What a flow moves of a cut**: the function with the slope `y β'(y)`, which is a cut too. -/
+theorem moved (slope_le : ∀ y, |y * deriv β y| ≤ K₀) :
+    IsCut (fun y => y * β y - areaUnder β y) K₀ ∧
+      ∀ y, deriv (fun y => y * β y - areaUnder β y) y = y * deriv β y := by
+  have slope (y : ℝ) : HasDerivAt (fun y => y * β y - areaUnder β y) (y * deriv β y) y := by
+    have product := (hasDerivAt_id y).mul (cut.smooth.differentiable (by simp) y).hasDerivAt
+    refine (product.sub (cut.hasDerivAt_area y)).congr_deriv ?_
+    simp
+  have area : ContDiff ℝ ∞ (areaUnder β) := by
+    refine contDiff_infty_iff_deriv.mpr ⟨fun y => (cut.hasDerivAt_area y).differentiableAt, ?_⟩
+    rw [show deriv (areaUnder β) = β from funext fun y => (cut.hasDerivAt_area y).deriv]
+    exact cut.smooth
+  refine ⟨⟨(contDiff_id.mul cut.smooth).sub area, fun y y_le => ?_, fun y => ?_⟩,
+    fun y => (slope y).deriv⟩
+  · have flat : areaUnder β y = 0 := by
+      refine (intervalIntegral.integral_congr (g := fun _ => 0) fun s s_mem => ?_).trans (by simp)
+      rw [uIcc_of_ge y_le] at s_mem
+      exact cut.zero s s_mem.2
+    rw [cut.zero y y_le, mul_zero, flat, sub_zero]
+  · rw [(slope y).deriv]
+    exact slope_le y
 
 end IsCut
 

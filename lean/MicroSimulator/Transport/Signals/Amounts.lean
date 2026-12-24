@@ -14,6 +14,9 @@ the size in which it stays under control is the amount `∫ |c|`, not the root o
 `AmountField` is the space of fields with a finite amount. The square-integrable fields are among
 them, by `toAmount`, and come near all of them.
 
+A concentration is bounded as well, and `boundedFields` is the space of the fields that are. They
+too come near all.
+
 Each point of the device counts alike in both, so a field that is not negative is so in either
 space.
 -/
@@ -34,6 +37,35 @@ noncomputable abbrev AmountField (μ : Measure ℝ³) :=
 /-- The amount of a field. -/
 theorem norm_amountField (f : AmountField μ) : ‖f‖ = ∫ x, |f x| ∂μ :=
   L1.norm_eq_integral_norm f
+
+/-- **The bounded fields.** -/
+noncomputable def boundedFields (μ : Measure ℝ³) : Submodule ℝ (Lp ℝ 2 μ) where
+  carrier := {f | ∃ M, ∀ᵐ x ∂μ, |f x| ≤ M}
+  zero_mem' := ⟨0, by
+    filter_upwards [Lp.coeFn_zero ℝ 2 μ] with x zero
+    rw [zero, Pi.zero_apply, abs_zero]⟩
+  add_mem' := by
+    rintro f f' ⟨M, le⟩ ⟨M', le'⟩
+    refine ⟨M + M', ?_⟩
+    filter_upwards [le, le', Lp.coeFn_add f f'] with x first second sum
+    rw [sum]
+    exact (abs_add_le _ _).trans (add_le_add first second)
+  smul_mem' := by
+    rintro a f ⟨M, le⟩
+    refine ⟨|a| * M, ?_⟩
+    filter_upwards [le, Lp.coeFn_smul a f] with x first scaled
+    rw [scaled, Pi.smul_apply, smul_eq_mul, abs_mul]
+    exact mul_le_mul_of_nonneg_left first (abs_nonneg a)
+
+/-- **They come near all fields.** -/
+theorem denseRange_boundedFields (μ : Measure ℝ³) : DenseRange (boundedFields μ).subtypeL := by
+  refine (Lp.simpleFunc.denseRange (E := ℝ) (p := 2) (μ := μ) ENNReal.ofNat_ne_top).mono ?_
+  rintro _ ⟨f, rfl⟩
+  obtain ⟨M, le⟩ := (Lp.simpleFunc.toSimpleFunc f).exists_forall_norm_le
+  refine ⟨⟨f, M, ?_⟩, rfl⟩
+  filter_upwards [Lp.simpleFunc.toSimpleFunc_eq_toFun f] with x same
+  rw [← same]
+  exact le x
 
 variable [IsFiniteMeasure μ]
 

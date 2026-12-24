@@ -99,7 +99,7 @@ theorem excess_signalRate_le {s : Senses κ ι J} (k : κ) (read_nonneg : ∀ i,
   rw [excess_smul_field _ released]
   exact mul_le_of_le_one_right released (whole _ i)
 
-variable {level : κ → ℝ → σ → ℝ} {D : κ → ℝ} {u : ℝ → device.Flow} {T U : ℝ}
+variable {level : κ → ℝ → σ → ℝ} {D : κ → ℝ} {u : ℝ → device.Flow} {T : ℝ}
   {c₀ : κ → Lp ℝ 2 device.volume} {z₀ : J → ℝ} {p : ℝ → κ → device.SoluteField} {z : ℝ → J → ℝ}
 
 /-- What the cells sense along a course varies continuously. -/
@@ -118,19 +118,17 @@ theorem IsCourse.continuousOn_releases (course : colony.IsCourse level D u T c�
 
 /-- **Along a course a signal above the ports grows by at most what the cells release.** -/
 theorem IsCourse.above_le (course : colony.IsCourse level D u T c₀ z₀ p z) (T_nonneg : 0 ≤ T)
-    (bounded : Bornology.IsBounded device.Ω) {k : κ} (D_pos : 0 < D k)
-    (measurable : AEStronglyMeasurable u) (u_le : ∀ t, ‖u t‖ ≤ U)
-    (passes : ∀ t, device.Passes (u t)) {M : ℝ} (level_le : ∀ t i, level k t i ≤ M)
+    (bounded : Bornology.IsBounded device.Ω) {k : κ} (D_nonneg : 0 ≤ D k)
+    (u_square : MemLp u 2 (volume.restrict (Icc 0 T))) {M : ℝ} (level_le : ∀ t i, level k t i ≤ M)
     (whole : ∀ z i, ∫ x, (colony.near z i).w x ∂device.volume ≤ 1) {t : ℝ} (t_mem : t ∈ Icc 0 T) :
     device.above M (p t k).fst ≤ device.above M (c₀ k) + ∫ s in 0..t,
       ∑ i, colony.releases (colony.senses (contents (fun k => (p s k).fst) (z s))) i k := by
-  have square := (course.law_signal T_nonneg le_rfl k).1
+  have square := course.memLp_made T_nonneg le_rfl k
   have rate : made colony 0 p z k = fun t =>
       colony.signalRate 2 (colony.senses (contents (fun k => (p t k).fst) (z t))) k (p t k).fst :=
     funext fun t => by rw [made, zero_smul, zero_add]
   rw [rate] at square
-  have grows := (course.signals k).above_le D_pos bounded measurable.restrict u_le passes level_le
-    square t_mem
+  have grows := (course.signals k).above_le D_nonneg bounded u_square level_le square t_mem
   rw [course.c_start k] at grows
   refine grows.trans (add_le_add le_rfl ?_)
   have part : uIcc 0 t ⊆ Icc 0 T := by

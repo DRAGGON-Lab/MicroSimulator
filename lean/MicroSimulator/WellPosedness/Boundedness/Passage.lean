@@ -218,7 +218,7 @@ theorem InRange.jump {now : model.Posture} (within : InRange limits reach now.to
   have thin := limits.thinnest_pos
   obtain ⟨orderly, _⟩ := jump_le limits.lineal thin within.orderly due u
   obtain ⟨least, greatest, mark_mem, length_le⟩ := within.become i (changed_cases now i)
-  refine ⟨orderly, fun j => ?_, fun j => ?_, fun none j => ?_, fun j s => ?_, ?_, fun j => ?_,
+  refine ⟨orderly, fun j => ?_, fun j => ?_, fun none j => ?_, fun j s => ?_, ?_, ?_, fun j => ?_,
     fun j => ?_, fun j => ?_, fun j => ?_, ?_⟩
   · rcases cases j with ⟨_, same⟩ | ⟨_, same⟩ | ⟨_, daughter⟩
     · exact same ▸ within.least_radius _
@@ -248,6 +248,8 @@ theorem InRange.jump {now : model.Posture} (within : InRange limits reach now.to
       | some factor => exact le_max_left _ _
   · rw [jump_c]
     exact within.c_nonneg
+  · rw [jump_c]
+    exact within.c_bounded
   · rcases cases j with ⟨_, same⟩ | ⟨_, same⟩ | ⟨_, daughter⟩
     · exact same ▸ within.mark_mem _
     · rw [same]
@@ -309,7 +311,7 @@ theorem InRange.strike {now : model.Posture} (within : InRange limits reach now.
     · rwa [same]
     · exact limits.becomes _ own _ becomes
   refine ⟨within.orderly.strike struck, fun (j : now.alive) => ?_, fun (j : now.alive) => ?_,
-    fun none (j : now.alive) => ?_, fun (j : now.alive) s => ?_, within.c_nonneg,
+    fun none (j : now.alive) => ?_, fun (j : now.alive) s => ?_, within.c_nonneg, within.c_bounded,
     fun (j : now.alive) => ?_, fun (j : now.alive) => ?_, fun (j : now.alive) => ?_,
     fun (j : now.alive) => ?_, (State.biomass_strike struck).trans_le within.biomass_le⟩ <;>
   rcases cases j with ⟨eq, _⟩ | eq <;> rw [eq] <;>
@@ -377,8 +379,8 @@ theorem InRange.chance {now : model.Posture} (within : InRange limits reach now.
     have := within.place_le i
     linarith [norm_nonneg (now.cell i).rest.x, (now.cell i).rest.L_pos]
   refine ⟨within.orderly.shed struck thick (Cell.isPressed_of_eq rfl) rfl, fun j => ?_,
-    fun j => ?_, fun none j => ?_, fun j s => ?_, within.c_nonneg, fun j => ?_, fun j => ?_,
-    fun j => ?_, fun j => ?_, ?_⟩
+    fun j => ?_, fun none j => ?_, fun j s => ?_, within.c_nonneg, within.c_bounded, fun j => ?_,
+    fun j => ?_, fun j => ?_, fun j => ?_, ?_⟩
   · rcases cases j with ⟨before, eq⟩ | eq <;> rw [eq]
     exacts [strikes.least_radius ⟨j, before⟩, (limits.round m).1.trans_eq r_eq.symm]
   · rcases cases j with ⟨before, eq⟩ | eq <;> rw [eq]

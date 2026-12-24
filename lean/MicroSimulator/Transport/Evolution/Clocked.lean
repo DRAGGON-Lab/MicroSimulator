@@ -316,14 +316,25 @@ theorem exists_near (clocked : IsClocked S T₀ A) {b T : ℝ} {g y : ℝ → E}
 
 end IsClocked
 
-/-- **Laws for limits by the clock.** If each law brings no two courses farther apart, as `j` maps
-them, the laws for limits depend on the clock as the laws themselves do. -/
+/-- **What is asked of laws by the clock whose limits are to spread**, as `j` maps their courses. -/
+structure IsNearlyClocked {F : Type*} [NormedSpace ℝ E] [NormedAddCommGroup F] [NormedSpace ℝ F]
+    (S : ℝ → SpreadingLaw E) (j : E →L[ℝ] F) (T₀ A : ℝ) : Prop where
+  /-- the limits of each are to spread -/
+  spreading : ∀ a, IsNearlySpreading (S a) j T₀ A
+  /-- what has gone on for a while obeys the law of the later time -/
+  later : ∀ {a T r : ℝ} {g y : ℝ → E}, S a T g y → r ∈ Icc 0 T →
+    S (a + r) (T - r) (fun t => g (t + r)) fun t => y (t + r)
+  /-- near each state there is one that hardly moves in a short enough moment before any time -/
+  settles : ∀ b x, ∀ ε > 0, ∃ η > 0, ∀ a ∈ Icc (b - η) b, ∃ y, S a (b - a) (fun _ => 0) y ∧
+    ∀ t ∈ Icc 0 (b - a), ‖j (y t) - x‖ ≤ ε
+
+/-- **Limits depend on the clock** as laws of spreading may, if the laws that they are limits of
+do. -/
 theorem isClocked_limitLaw {F : Type*} [NormedSpace ℝ E] [NormedAddCommGroup F] [NormedSpace ℝ F]
     [CompleteSpace F] {S : ℝ → SpreadingLaw E} {T₀ A : ℝ} {j : E →L[ℝ] F}
-    (clocked : IsClocked S T₀ A) (T₀_pos : 0 < T₀) (dense : DenseRange j)
-    (contraction : ∀ a, IsContraction (S a) j T₀) :
-    IsClocked (fun a => limitLaw (S a) j) T₀ 1 where
-  spreading a := isSpreading_limitLaw (clocked.spreading a) dense (contraction a)
+    (clocked : IsNearlyClocked S j T₀ A) (T₀_pos : 0 < T₀) :
+    IsClocked (fun a => limitLaw (S a) j) T₀ A where
+  spreading a := isSpreading_limitLaw (clocked.spreading a)
   later := by
     intro a T r g y law r_mem
     have T_eq : T = r + (T - r) := by ring
@@ -342,27 +353,21 @@ theorem isClocked_limitLaw {F : Type*} [NormedSpace ℝ E] [NormedAddCommGroup F
     exact intervalIntegral.integral_mono_interval r_mem.1 r_mem.2 le_rfl
       (.of_forall fun _ => norm_nonneg _) integrable
   settles b x ε ε_pos := by
-    obtain ⟨x₀, near⟩ := dense.exists_dist_lt x (by positivity : 0 < ε / 4)
-    obtain ⟨η, η_pos, settles⟩ := clocked.settles b x₀ (ε / (4 * (‖j‖ + 1))) (by positivity)
+    have one_le := (clocked.spreading b).one_le
+    obtain ⟨η, η_pos, settles⟩ := clocked.settles b x (ε / (2 * A)) (by positivity)
     refine ⟨min η T₀, by positivity, fun a a_mem y law start t t_mem => ?_⟩
     have a_near : b - a ∈ Icc 0 T₀ :=
       ⟨sub_nonneg.mpr a_mem.2, by linarith [a_mem.1, min_le_right η T₀]⟩
-    obtain ⟨z, z_law, z_start⟩ := (clocked.spreading a).exists_of a_near (g := fun _ => 0)
-      (memLp_const 0) x₀
-    have z_limit := limitLaw_of_law (j := j) (clocked.spreading a) z_law
-    have apart := law.norm_sub_le (contraction a) a_near z_limit t t_mem
-    have still := settles a ⟨by linarith [a_mem.1, min_le_left η T₀], a_mem.2⟩ z z_law z_start t
-      t_mem
+    obtain ⟨z, z_law, still⟩ := settles a ⟨by linarith [a_mem.1, min_le_left η T₀], a_mem.2⟩
+    have z_limit := limitLaw_of_law (clocked.spreading a) z_law
+    have apart := law.norm_sub_le (clocked.spreading a) a_near z_limit t t_mem
     simp only [map_zero, sub_self, norm_zero, intervalIntegral.integral_zero, add_zero] at apart
-    rw [start, z_start, ← dist_eq_norm x] at apart
-    have mapped : ‖j (z t) - j x₀‖ ≤ ε / 4 := by
-      rw [← map_sub]
-      refine (j.le_opNorm _).trans ((mul_le_mul_of_nonneg_left still (norm_nonneg _)).trans ?_)
-      rw [mul_div_assoc', div_le_div_iff₀ (by positivity) (by positivity)]
-      nlinarith [norm_nonneg j]
-    have first := norm_sub_le_norm_sub_add_norm_sub (y t) (j (z t)) x
-    have second := norm_sub_le_norm_sub_add_norm_sub (j (z t)) (j x₀) x
-    rw [← dist_eq_norm (j x₀), dist_comm] at second
-    linarith
+    rw [start, norm_sub_rev x] at apart
+    have started := mul_le_mul_of_nonneg_left (still 0 ⟨le_rfl, a_near.1⟩)
+      (zero_le_one.trans one_le)
+    have half : A * (ε / (2 * A)) = ε / 2 := by field_simp
+    have less : ε / (2 * A) ≤ ε / 2 := div_le_div_of_nonneg_left ε_pos.le two_pos (by linarith)
+    have := norm_sub_le_norm_sub_add_norm_sub (y t) (j (z t)) x
+    linarith [still t t_mem]
 
 end MicroSimulator

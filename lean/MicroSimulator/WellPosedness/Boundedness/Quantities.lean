@@ -2,6 +2,7 @@ module
 
 public import MicroSimulator.Cells.TentBound /- exists_tent_le, read_le -/
 public import MicroSimulator.Device.Box /- the region of a box -/
+public import MicroSimulator.Transport.Signals.Level /- above -/
 public import MicroSimulator.WellPosedness.Equations.InRange /- InRange, sight -/
 
 /-!
