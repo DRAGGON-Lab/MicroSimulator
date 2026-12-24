@@ -3,6 +3,7 @@ module
 public import MicroSimulator.Document.Accepted /- quorum, crowd -/
 public import MicroSimulator.Document.Dependence /- eventually_reaches -/
 public import MicroSimulator.Document.Outcome /- outcome -/
+public import MicroSimulator.Document.Read /- File -/
 public import MicroSimulator.WellPosedness.Goal /- EveryValidModelIsWellPosed -/
 
 /-!
@@ -58,6 +59,13 @@ end Model
 /-- **Every valid model is well-posed.** -/
 theorem everyValidModelIsWellPosed : EveryValidModelIsWellPosed :=
   fun _ => Model.isWellPosed_of_validates
+
+/-- **A model file is well-posed where nothing speaks against it.** `Document.read` takes the JSON
+of a Model document to such a file, and `lake exe check_model` says whether anything does. -/
+theorem Document.File.isWellPosed (file : Document.File)
+    (sound : file.model.unsound file.labels = [])
+    (covered : file.model.resolved.uncovered file.labels = []) : file.model.IsWellPosed :=
+  everyValidModelIsWellPosed _ ((file.model.validates_iff file.labels).mpr ⟨sound, covered⟩)
 
 /-- **A colony that counts itself is well-posed**, because its document passes the check. -/
 theorem isWellPosed_quorum : Accepted.quorum.IsWellPosed :=

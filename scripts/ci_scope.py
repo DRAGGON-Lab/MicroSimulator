@@ -70,7 +70,7 @@ READS = {
         "spec/",
         "tests/",
     ],
-    "lean": ["lean/", "tests/examples/"],
+    "lean": ["lean/", "spec/v1alpha1/examples/", "tests/examples/"],
     "rust": [*HOST_ENGINE, *CARGO, "spec/", "tests/source/"],
     "node": [*HOST_ENGINE, "cpp/node/", *WORKSPACE, "node/", "spec/", "typescript/"],
     "typescript": [*WORKSPACE, "node/", "spec/", "tests/source/", "typescript/"],

@@ -1,0 +1,77 @@
+biopixel.model.json: refused
+  strain donor assigns GFP, and recipient, which its cells become, does not
+  not covered: a Layout
+chamber.model.json: not yet proved
+  not covered: walls that block signals inside the lattice
+colony.model.json: proved
+cpp-colony.model.json: proved
+cpp-quorum-clock.model.json: not yet proved
+  not covered: a Layout
+cpp-trap.model.json: not yet proved
+  not covered: a Layout
+  not covered: a flow that is solved again as the cells move
+defaults-chamber.model.json: proved
+defaults-dish.model.json: proved
+defaults-layout-ports.model.json: refused
+  $.spec.environment.media[0].diffusion is zero, so the signal does not spread
+defaults-layout.model.json: refused
+  $.spec.environment.media[0].diffusion is zero, so the signal does not spread
+example-batch-model.model.json: proved
+example-culture-dish.model.json: proved
+example-microfluidic-trap.model.json: not yet proved
+  not covered: a Layout
+  not covered: a flow that is solved again as the cells move
+example-minimal-model.model.json: proved
+example-named-channels.model.json: proved
+example-replay-demo.model.json: proved
+free-space.model.json: proved
+layout.model.json: not yet proved
+  not covered: a Layout
+minimal.model.json: proved
+reservoir.model.json: not yet proved
+  not covered: a Layout
+  not covered: reservoirs
+trap-channel.model.json: not yet proved
+  not covered: a Layout
+  not covered: a flow that is solved again as the cells move
+tutorial-biofilm.model.json: not yet proved
+  not covered: strain cell: diffusionInside other than one
+  not covered: strain matrix: diffusionInside other than one
+  not covered: walls that block signals inside the lattice
+tutorial-biophysics-box.model.json: proved
+tutorial-biophysics-cocci.model.json: proved
+tutorial-biophysics-competition.model.json: proved
+tutorial-biophysics-short-cells.model.json: proved
+tutorial-biophysics-two-types.model.json: proved
+tutorial-biophysics.model.json: proved
+tutorial-biopixel-trap.model.json: not yet proved
+  not covered: a Layout
+  not covered: a flow that is solved again as the cells move
+tutorial-chemotaxis.model.json: not yet proved
+  not covered: a Layout
+tutorial-conjugation.model.json: proved
+tutorial-danino-clock.model.json: not yet proved
+  not covered: a Layout
+  not covered: a flow that is solved again as the cells move
+tutorial-filament.model.json: not yet proved
+  not covered: strain cell: jointStrength
+tutorial-gene-expression-derepression.model.json: proved
+tutorial-gene-expression-dilution.model.json: proved
+tutorial-gene-expression-oscillator.model.json: proved
+tutorial-gene-expression.model.json: proved
+tutorial-gene-noise.model.json: proved
+tutorial-pillar-channel.model.json: not yet proved
+  not covered: walls that block signals inside the lattice
+  not covered: a flow that is solved again as the cells move
+tutorial-plasmid-segregation.model.json: proved
+tutorial-signaling-communication.model.json: proved
+tutorial-signaling-mutualism.model.json: proved
+tutorial-signaling.model.json: proved
+tutorial-simbol-circuits-bba-0002.model.json: proved
+tutorial-simbol-circuits-bba-0003.model.json: proved
+tutorial-simbol-circuits-bba-0004.model.json: proved
+tutorial-simbol-circuits-bba-0005.model.json: proved
+tutorial-simbol-circuits-bba-i5200.model.json: proved
+tutorial-simbol-circuits.model.json: proved
+tutorial-sticky-mat.model.json: not yet proved
+  not covered: a Layout
