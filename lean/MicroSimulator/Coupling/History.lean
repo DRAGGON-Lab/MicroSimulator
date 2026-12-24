@@ -153,8 +153,8 @@ inductive CoupledModel.Leaves (model : CoupledModel device κ ξ M) (draws : Dra
     {i : now.alive} (due : model.events.IsDue draws (motion.posture now.t 0) i) :
     model.Leaves draws state (model.events.after draws (motion.posture now.t 0) i)
 
-/-- **A state passes its events** if each that is due in it has one cause, and the cell of the event
-would at once be past that cause if the motion went on. -/
+/-- **A state passes its events** if each that is due in it has one cause and is not on an edge, and
+the cell of the event would at once be past that cause if the motion went on. -/
 def CoupledModel.PassesEvents (model : CoupledModel device κ ξ M) (draws : Draws)
     (now : State device κ ξ M) : Prop :=
   ∀ motion, model.IsSolution 0 now motion →
@@ -162,6 +162,8 @@ def CoupledModel.PassesEvents (model : CoupledModel device κ ξ M) (draws : Dra
       ∃ cause : Option model.events.Kind,
         (∀ other, 0 ≤ model.events.excess draws (motion.posture now.t 0) i other →
           other = cause) ∧
+        ¬ model.events.OnEdge (motion.posture now.t 0) i
+          (draws.ofCondition i ((motion.posture now.t 0).cell i)) ∧
         ∃ δ > 0, ∃ further : Motion device κ ξ M now.alive, model.IsSolution δ now further ∧
           ∀ t ∈ Ioc 0 δ, 0 < model.events.excess draws (further.posture now.t t) i cause
 

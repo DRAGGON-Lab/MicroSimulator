@@ -67,6 +67,13 @@ def pushing : Model := { culture with mechanics := {} }
 
 #guard pushing.validates
 
+/-- The same culture with daughters that lie across their parent, or any way. -/
+def crossing (axis : DivisionAxis) : Model :=
+  { pushing with strain := fun _ => { cell with divisionAxis := axis } }
+
+#guard (crossing .across).validates
+#guard (crossing .any).validates
+
 /-- The same culture with a founder that nothing moves. -/
 def held : Model :=
   { pushing with strain := fun _ => { cell with founders := [{ fixed := true }] } }

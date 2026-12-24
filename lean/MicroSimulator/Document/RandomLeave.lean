@@ -73,6 +73,25 @@ theorem Mark.continuous_strain : Continuous (Mark.strain : Mark names → _) :=
 
 end Marks
 
+/-- **The direction after a tumble is measurable** in the numbers drawn. -/
+theorem measurable_tumbleDirection (inPlane : Bool) :
+    Measurable (tumbleDirection inPlane) := by
+  have number (k : ℕ) : Measurable fun u : ℕ → unitInterval => (u k : ℝ) :=
+    measurable_subtype_coe.comp (measurable_pi_apply k)
+  have angle : Measurable fun u : ℕ → unitInterval => 2 * Real.pi * (u 0 : ℝ) :=
+    (number 0).const_mul _
+  have height : Measurable fun u : ℕ → unitInterval =>
+      if inPlane then (0 : ℝ) else 2 * (u 1 : ℝ) - 1 := by
+    cases inPlane
+    · exact ((number 1).const_mul 2).sub_const 1
+    · exact measurable_const
+  have width := (measurable_const (a := (1 : ℝ)).sub (height.pow_const 2)).sqrt
+  refine (PiLp.continuous_toLp 2 _).measurable.comp (measurable_pi_iff.mpr fun i => ?_)
+  fin_cases i
+  · exact width.mul (Real.measurable_cos.comp angle)
+  · exact width.mul (Real.measurable_sin.comp angle)
+  · exact height
+
 /-! ### Daughters -/
 
 section Daughters
@@ -103,12 +122,12 @@ private theorem measurable_part : Measurable fun ω => strain.part (u ω) second
   · exact share.const_sub 1
 
 include numbers in
-/-- The turn of a daughter is measurable. -/
-private theorem measurable_turn : Measurable fun ω => strain.turn (u ω) second := by
+/-- The jitter of a daughter is measurable. -/
+private theorem measurable_wobble : Measurable fun ω => strain.wobble (u ω) second := by
   have along (k : ℕ) : Measurable fun ω => (2 * (drawFor (u ω) second k : ℝ) - 1) / 1000 :=
     (((measurable_subtype_coe.comp (measurable_drawFor numbers second k)).const_mul 2).sub_const
       1).div_const 1000
-  unfold Strain.turn
+  unfold Strain.wobble
   cases strain.jitter with
   | none => exact measurable_const
   | xy =>
@@ -123,6 +142,26 @@ private theorem measurable_turn : Measurable fun ω => strain.turn (u ω) second
     · exact along 0
     · exact along 1
     · exact along 2
+
+include numbers in
+/-- The turn of a daughter is strongly measurable. -/
+private theorem stronglyMeasurable_turn {p : Ω → ℝ³} (random : StronglyMeasurable p) :
+    StronglyMeasurable fun ω => strain.turn (u ω) (p ω) second := by
+  have drawn : StronglyMeasurable fun ω => strain.drawnAxis (u ω) second :=
+    ((measurable_tumbleDirection _).comp
+      (measurable_pi_iff.mpr fun _ => measurable_drawFor numbers second _)).stronglyMeasurable
+  have across : StronglyMeasurable fun ω => strain.drawnAcross (u ω) (p ω) second :=
+    drawn.sub (StronglyMeasurable.smul (f := fun ω => inner ℝ (strain.drawnAxis (u ω) second) (p ω))
+      (drawn.inner random) random)
+  refine StronglyMeasurable.add (.sub ?_ random)
+    (measurable_wobble strain numbers second).stronglyMeasurable
+  unfold Strain.newAxis
+  cases strain.divisionAxis with
+  | same => exact random
+  | any => exact drawn
+  | across =>
+    exact .ite (across.measurable (measurableSet_singleton 0)) random
+      (across.norm.measurable.inv.stronglyMeasurable.smul across)
 
 open Classical in
 include numbers random in
@@ -146,8 +185,9 @@ theorem Document.Strain.stronglyMeasurable_daughter
     measurableSet_le (r.measurable.const_mul 2) l.measurable
   have length : StronglyMeasurable fun ω => strain.daughterLength (u ω) (parent ω) second :=
     (measurable_part strain numbers second).stronglyMeasurable.mul (l.sub (r.const_mul 2))
-  have axis : StronglyMeasurable fun ω => (parent ω).rest.p + strain.turn (u ω) second :=
-    p.add (measurable_turn strain numbers second).stronglyMeasurable
+  have axis : StronglyMeasurable fun ω => (parent ω).rest.p +
+      strain.turn (u ω) (parent ω).rest.p second :=
+    p.add (stronglyMeasurable_turn strain numbers second p)
   have divides : StronglyMeasurable fun ω => strain.nextDivision (drawFor (u ω) second 3)
       (strain.daughterLength (u ω) (parent ω) second) := by
     unfold nextDivision
@@ -190,7 +230,7 @@ theorem Document.Strain.stronglyMeasurable_daughter
       | none => exact q s
       | some factor =>
         exact (measurable_const.max ((q s).measurable.mul (factor.measurable_sample.comp
-          (measurable_drawFor numbers second (4 + s))))).stronglyMeasurable
+          (measurable_drawFor numbers second (6 + s))))).stronglyMeasurable
     exact each (fun cell => cell.q s) inherits fun _ _ => rfl
   · rw [← strain.divisionLength_daughter _ _ here second]
     rfl
@@ -198,25 +238,6 @@ theorem Document.Strain.stronglyMeasurable_daughter
 end Daughters
 
 /-! ### Cells that tumble -/
-
-/-- **The direction after a tumble is measurable** in the numbers drawn. -/
-theorem measurable_tumbleDirection (inPlane : Bool) :
-    Measurable (tumbleDirection inPlane) := by
-  have number (k : ℕ) : Measurable fun u : ℕ → unitInterval => (u k : ℝ) :=
-    measurable_subtype_coe.comp (measurable_pi_apply k)
-  have angle : Measurable fun u : ℕ → unitInterval => 2 * Real.pi * (u 0 : ℝ) :=
-    (number 0).const_mul _
-  have height : Measurable fun u : ℕ → unitInterval =>
-      if inPlane then (0 : ℝ) else 2 * (u 1 : ℝ) - 1 := by
-    cases inPlane
-    · exact ((number 1).const_mul 2).sub_const 1
-    · exact measurable_const
-  have width := (measurable_const (a := (1 : ℝ)).sub (height.pow_const 2)).sqrt
-  refine (PiLp.continuous_toLp 2 _).measurable.comp (measurable_pi_iff.mpr fun i => ?_)
-  fin_cases i
-  · exact width.mul (Real.measurable_cos.comp angle)
-  · exact width.mul (Real.measurable_sin.comp angle)
-  · exact height
 
 /-- **A cell that tumbles is strongly measurable** if it is before and its new axis is. -/
 theorem Cell.stronglyMeasurable_tumbled {ξ M : Type*} [Finite ξ] [TopologicalSpace M]

@@ -188,7 +188,7 @@ theorem exists_factor (draws : Draws) {cells : Set (Name × ℕ)} (finite : cell
     (Finset.range (M + 1)).finite_toSet.biUnion fun m _ => finite_descendants finite m
   let factor (x : (Name × ℕ) × Fin model.names.strains × Fin model.names.species × Bool) : ℝ :=
     ((model.strain x.2.1).inheritance x.2.2.1).elim 1 fun factor =>
-      factor.sample (drawFor (draws x.1).2.2 x.2.2.2 (4 + x.2.2.1))
+      factor.sample (drawFor (draws x.1).2.2 x.2.2.2 (6 + x.2.2.1))
   obtain ⟨F, above⟩ := ((family_finite.prod finite_univ).image factor).bddAbove
   refine ⟨max 1 F, le_max_left _ _, fun m m_le p p_mem n s second q q_nonneg => ?_⟩
   have le := above (mem_image_of_mem factor (show (p, n, s, second) ∈ family ×ˢ univ from
@@ -215,7 +215,7 @@ theorem inherits_le {n : Fin model.names.strains} {s : Fin model.names.species}
     rw [share] at never
     simp only [Option.any_some, Bool.not_eq_true', Bool.not_eq_false] at never
     obtain ⟨high, high_eq, high_le⟩ := (Option.any_eq_true _ _).mp never
-    have le_one : factor.sample (drawFor u second (4 + s)) ≤ 1 :=
+    have le_one : factor.sample (drawFor u second (6 + s)) ≤ 1 :=
       (Distribution.sample_le_greatest high_eq _).trans
         (by exact_mod_cast of_decide_eq_true high_le)
     exact max_le q_nonneg (mul_le_of_le_one_right q_nonneg le_one)

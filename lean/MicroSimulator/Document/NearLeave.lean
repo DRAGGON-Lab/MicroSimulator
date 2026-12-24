@@ -11,8 +11,12 @@ one cause, the cells of near states that are due are due for the same one, and w
 near, `Model.tendsto_leave`. The numbers drawn are the same, because they belong to the name of the
 cell and the number of its event.
 
-A daughter has its parent's axis, turned a little. The turn is so much shorter than the axis that
-the two cannot cancel, so the new axis varies continuously.
+A daughter has its parent's axis, or one that is drawn, turned a little. The turn is so much shorter
+than the axis that the two cannot cancel, so the new axis varies continuously. An axis drawn across
+the parent's is the part of a drawn direction that lies across, and it varies continuously unless
+that part is nothing. Then the division is on an edge, `Strain.OnEdge`. No other way to draw the
+axis would avoid this: a field of directions across the axes of all parents, one for each, has a
+jump somewhere, since a sphere has no continuous field of tangents without a zero.
 -/
 
 @[expose] public section
@@ -36,7 +40,7 @@ noncomputable def Document.Strain.daughter
   let division := strain.division u parent.pressed room
   let rod := if second then division.second else division.first
   let share := (if second then 1 - division.α else division.α) * parent.C
-  ⟨(rod.towards (parent.rest.p + strain.turn u second)).lengthened share, share,
+  ⟨(rod.towards (parent.rest.p + strain.turn u parent.rest.p second)).lengthened share, share,
     strain.inherits u parent.q second,
     { parent.mark with
       divisionLength := strain.nextDivision (drawFor u second 3) rod.l }, 0, 0, 0⟩
@@ -53,8 +57,8 @@ theorem Document.Strain.α_division (rod : Rod) (room : 2 * rod.r ≤ rod.l) :
   dsimp only
   split_ifs <;> rfl
 
-/-- **A turn is shorter than an axis.** -/
-theorem Document.Strain.norm_turn_lt (second : Bool) : ‖strain.turn u second‖ < 1 := by
+/-- **A jitter is shorter than an axis.** -/
+theorem Document.Strain.norm_wobble_lt (second : Bool) : ‖strain.wobble u second‖ < 1 := by
   have small (k : ℕ) : ((2 * (drawFor u second k : ℝ) - 1) / 1000) ^ 2 ≤ 1 / 1000000 := by
     have nonneg := (drawFor u second k).2.1
     have le_one := (drawFor u second k).2.2
@@ -62,14 +66,14 @@ theorem Document.Strain.norm_turn_lt (second : Bool) : ‖strain.turn u second�
     have : (2 * (drawFor u second k : ℝ) - 1) ^ 2 ≤ 1 := by nlinarith
     rw [div_le_div_iff₀ (by norm_num) (by norm_num)]
     linarith
-  have square : ‖strain.turn u second‖ ^ 2 < 1 := by
+  have square : ‖strain.wobble u second‖ ^ 2 < 1 := by
     rw [EuclideanSpace.real_norm_sq_eq, Fin.sum_univ_three]
-    unfold turn
+    unfold wobble
     have := small 0
     have := small 1
     have := small 2
     cases strain.jitter <;> simp <;> linarith
-  nlinarith [norm_nonneg (strain.turn u second)]
+  nlinarith [norm_nonneg (strain.wobble u second)]
 
 /-- The share of the parent's length, less two caps, that a daughter receives. -/
 noncomputable def Document.Strain.part (second : Bool) : ℝ :=
@@ -128,16 +132,39 @@ theorem Document.Strain.C_daughter :
   · exact congrArg (· * _) α
   · exact congrArg (fun α => (1 - α) * _) α
 
-/-- An axis and a turn do not cancel. -/
-theorem Document.Strain.p_add_turn_ne_zero : parent.rest.p + strain.turn u second ≠ 0 := by
+/-- A daughter's axis before its jitter has length one. -/
+theorem Document.Strain.norm_newAxis {p : ℝ³} (unit_p : ‖p‖ = 1) :
+    ‖strain.newAxis u p second‖ = 1 := by
+  unfold newAxis
+  cases strain.divisionAxis with
+  | same => exact unit_p
+  | any => exact norm_tumbleDirection _ _
+  | across =>
+    dsimp only
+    split_ifs with none
+    · exact unit_p
+    · rw [norm_smul, norm_inv, norm_norm, inv_mul_cancel₀ (norm_ne_zero_iff.mpr none)]
+
+/-- An axis and a turn give the new axis and its jitter. -/
+theorem Document.Strain.add_turn (p : ℝ³) :
+    p + strain.turn u p second = strain.newAxis u p second + strain.wobble u second := by
+  unfold turn
+  abel
+
+/-- An axis and a jitter do not cancel. -/
+theorem Document.Strain.p_add_turn_ne_zero :
+    parent.rest.p + strain.turn u parent.rest.p second ≠ 0 := by
+  rw [strain.add_turn]
   intro none
-  have short := strain.norm_turn_lt u second
-  rw [← neg_eq_of_add_eq_zero_right none, norm_neg, parent.rest.unit_p] at short
+  have short := strain.norm_wobble_lt u second
+  rw [← neg_eq_of_add_eq_zero_right none, norm_neg,
+    strain.norm_newAxis u second parent.rest.unit_p] at short
   exact lt_irrefl _ short
 
 /-- The axis of a daughter. -/
 theorem Document.Strain.p_daughter : (strain.daughter u parent room second).rest.p =
-    ‖parent.rest.p + strain.turn u second‖⁻¹ • (parent.rest.p + strain.turn u second) :=
+    ‖parent.rest.p + strain.turn u parent.rest.p second‖⁻¹ •
+      (parent.rest.p + strain.turn u parent.rest.p second) :=
   ite_eq_right (strain.p_add_turn_ne_zero u parent second)
 
 /-- The length at which a daughter divides. -/
@@ -154,8 +181,31 @@ end Formulas
 variable {B : Type*} {l : Filter B} {f : B → Cell (Fin names.species) (Mark names)}
   {parent : Cell (Fin names.species) (Mark names)}
 
-/-- **The daughters of near cells are near**, where all have room to divide. -/
+/-- **The turns of the daughters of near cells are near**, unless the division is on an edge. -/
+theorem Document.Strain.tendsto_turn (tendsto : Tendsto f l (𝓝 parent))
+    (decided : ¬ strain.OnEdge u parent.rest.p) (second : Bool) :
+    Tendsto (fun b => strain.turn u (f b).rest.p second) l
+      (𝓝 (strain.turn u parent.rest.p second)) := by
+  refine Tendsto.add_const _ (Tendsto.sub ?_ tendsto.cell_p)
+  unfold newAxis
+  cases axis : strain.divisionAxis with
+  | same => exact tendsto.cell_p
+  | any => exact tendsto_const_nhds
+  | across =>
+    dsimp only
+    have some : strain.drawnAcross u parent.rest.p second ≠ 0 := fun none =>
+      decided ⟨axis, second, none⟩
+    have near : Tendsto (fun b => strain.drawnAcross u (f b).rest.p second) l
+        (𝓝 (strain.drawnAcross u parent.rest.p second)) :=
+      tendsto_const_nhds.sub ((tendsto_const_nhds.inner tendsto.cell_p).smul tendsto.cell_p)
+    rw [ite_eq_right some]
+    exact ((near.norm.inv₀ (norm_ne_zero_iff.mpr some)).smul near).congr'
+      ((near.eventually_ne some).mono fun _ some => (ite_eq_right some).symm)
+
+/-- **The daughters of near cells are near**, where all have room to divide and the division is not
+on an edge. -/
 theorem Document.Strain.tendsto_daughter (tendsto : Tendsto f l (𝓝 parent))
+    (decided : ¬ strain.OnEdge u parent.rest.p)
     (room : 2 * parent.rest.r ≤ parent.pressed.l)
     (rooms : ∀ b, 2 * (f b).rest.r ≤ (f b).pressed.l) (second : Bool) :
     Tendsto (fun b => strain.daughter u (f b) (rooms b) second) l
@@ -163,7 +213,7 @@ theorem Document.Strain.tendsto_daughter (tendsto : Tendsto f l (𝓝 parent))
   have len : Tendsto (fun b => strain.daughterLength u (f b) second) l
       (𝓝 (strain.daughterLength u parent second)) :=
     tendsto_const_nhds.mul (tendsto.cell_pressed_l.sub (tendsto_const_nhds.mul tendsto.cell_r))
-  have axis := tendsto.cell_p.add_const (strain.turn u second)
+  have axis := tendsto.cell_p.add (strain.tendsto_turn u tendsto decided second)
   refine Cell.tendsto ?_ ?_ ?_ ?_ ?_ (fun q => ?_) (Mark.tendsto ?_ ?_ ?_)
     (.of_forall fun _ => rfl) (.of_forall fun _ => rfl) tendsto_const_nhds
   · simp only [Strain.x_daughter]
@@ -237,7 +287,7 @@ theorem leave_of_divides (draws : Draws) {state : model.State} {i : state.alive}
     leave draws state i = state.divide i
       ((strainAt i).division (drawn draws state i) (state.cell i).pressed
         (room_of_margin divides due))
-      ((strainAt i).turn (drawn draws state i))
+      ((strainAt i).turn (drawn draws state i) (state.cell i).rest.p)
       ((strainAt i).inherits (drawn draws state i) (state.cell i).q)
       fun second => ((strainAt i).daughter (drawn draws state i) (state.cell i)
         (room_of_margin divides due) second).mark := by
@@ -330,7 +380,9 @@ private theorem tendsto_remove :
 
 /-- **What near states leave where the cell divides is near.** -/
 private theorem tendsto_divide {kind : Condition} (divides : kind.Divides)
-    (due : 0 ≤ marginOf start i kind) (dues : ∀ᶠ alike in F, 0 ≤ marginOf alike.state i kind) :
+    (due : 0 ≤ marginOf start i kind)
+    (decided : ¬ (strainAt i).OnEdge (drawn draws start i) (start.cell i).rest.p)
+    (dues : ∀ᶠ alike in F, 0 ≤ marginOf alike.state i kind) :
     Tendsto (fun alike => leave draws alike.state i) F (𝓝 (leave draws start i)) := by
   classical
   have room := room_of_margin divides due
@@ -350,12 +402,12 @@ private theorem tendsto_divide {kind : Condition} (divides : kind.Divides)
     ite_eq_left (room_of_margin (state := alike.state) (i := i) divides due)
   have parents : Tendsto parent F (𝓝 (start.cell i)) :=
     cell.congr' (parent_eq.mono fun _ same => same.symm)
-  have daughters := (strainAt i).tendsto_daughter u parents room rooms
+  have daughters := (strainAt i).tendsto_daughter u parents decided room rooms
   have left : ∀ᶠ alike in F, ∃ due : 0 ≤ marginOf alike.state i kind,
       leave draws alike.state i = alike.state.divide i
         ((strainAt i).division u (alike.cell i).pressed
           (room_of_margin (state := alike.state) (i := i) divides due))
-        ((strainAt i).turn u) ((strainAt i).inherits u (alike.cell i).q)
+        ((strainAt i).turn u (alike.cell i).rest.p) ((strainAt i).inherits u (alike.cell i).q)
         fun second => ((strainAt i).daughter u (alike.cell i)
           (room_of_margin (state := alike.state) (i := i) divides due) second).mark := by
     filter_upwards [dues, cell.cell_events] with alike due events
@@ -440,12 +492,14 @@ private theorem tendsto_tumble (stays : ∀ kind : Condition, marginOf start i k
 end Near
 
 /-- **What an event with one cause leaves is continuous in the state**, among the states in range in
-which it is due. -/
+which it is due, unless the event is on an edge. -/
 theorem tendsto_leave (sound : model.isSound) (covered : model.coversDevice)
     {limits : model.Limits} {reach : ℝ} {start : model.State}
     (inRange : InRange limits reach start) (draws : Draws) {name : Name}
     (due : IsDueTo draws start name) {cause : Option Condition}
-    (one : ∀ other, 0 ≤ excessOf draws start name other → other = cause) :
+    (one : ∀ other, 0 ≤ excessOf draws start name other → other = cause)
+    (decided : ¬ (strainAt ⟨name, due.mem⟩).OnEdge (drawn draws start ⟨name, due.mem⟩)
+      (start.cell ⟨name, due.mem⟩).rest.p) :
     Tendsto (fun state => leave draws state name)
       (𝓝[statesInRange limits ∩ {state | IsDueTo draws state name}] start)
         (𝓝 (leave draws start name)) := by
@@ -487,7 +541,7 @@ theorem tendsto_leave (sound : model.isSound) (covered : model.coversDevice)
       (others.mono fun _ others kind => others (some kind) (Option.some_ne_none kind))
   | some cause =>
     by_cases divides : cause.Divides
-    · exact tendsto_divide draws near i divides past dues
+    · exact tendsto_divide draws near i divides past decided dues
     · have leaves {state : model.State} (here : name ∈ state.alive)
           (past : 0 ≤ marginOf state name cause)
           (others : ∀ other, other ≠ some cause → excessOf draws state name other < 0) :

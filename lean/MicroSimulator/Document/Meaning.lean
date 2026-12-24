@@ -41,15 +41,16 @@ breaks a signal down, is spread over a tent of a radius that the document states
 
 ## The events of a cell
 
-Four kinds of condition end in an event: the length at which a cell divides, a condition on which it
-divides and its death. The length of a cell is that which it has under its load. A
-cell divides only when it has room for two new caps, so the margin of both divisions is at most
-`l - 2r`. Where a cell can divide and die at one instant, it divides.
+Three kinds of condition end in an event: the length at which a cell divides, a condition on which
+it divides and its death. The length of a cell is that which it has under its load. A cell divides
+only when it has room for two new caps, so the margin of both divisions is at most `l - 2r`. Where a
+cell can divide and die at one instant, it divides.
 
-A division draws a share for the first daughter, and for each daughter a turn of its axis of at most
-a thousandth along each coordinate, a length at which to divide, and a factor for each species. The
-numbers drawn for an event form one sequence. The first is for the share, and the others alternate
-between the two daughters.
+A division draws a share for the first daughter, and for each daughter a length at which to divide,
+a factor for each species, and a jitter of its axis of at most a thousandth along each coordinate. A
+strain may also draw the axis itself, any way or across that of the parent. The numbers drawn for an
+event form one sequence. The first is for the share, and the others alternate between the two
+daughters.
 
 A cell also tumbles, at random and at the rate that its strain states, or not at all where the rate
 is negative. It turns about its center to a direction that points every way alike, or every way in
@@ -201,14 +202,42 @@ variable {names : Vocabulary} (strain : Strain names) (u : ℕ → unitInterval)
 def drawFor (second : Bool) (k : ℕ) : unitInterval :=
   u (2 * k + second.toNat + 1)
 
-/-- **The turn of a daughter's axis**, of at most a thousandth along each coordinate it has one
+/-- **The jitter of a daughter's axis**, of at most a thousandth along each coordinate it has one
 in. -/
-noncomputable def Document.Strain.turn (second : Bool) : ℝ³ :=
+noncomputable def Document.Strain.wobble (second : Bool) : ℝ³ :=
   let along (k : ℕ) : ℝ := (2 * drawFor u second k - 1) / 1000
   match strain.jitter with
   | .none => 0
   | .xy => WithLp.toLp 2 ![along 0, along 1, 0]
   | .xyz => WithLp.toLp 2 ![along 0, along 1, along 2]
+
+/-- **The direction drawn for a daughter**, which her strain may use for her axis. -/
+noncomputable def Document.Strain.drawnAxis (second : Bool) : ℝ³ :=
+  tumbleDirection (strain.jitter = .xy) fun k => drawFor u second (4 + k)
+
+/-- **The part of the direction drawn for a daughter that lies across** the axis `p` of her
+parent. -/
+noncomputable def Document.Strain.drawnAcross (p : ℝ³) (second : Bool) : ℝ³ :=
+  strain.drawnAxis u second - inner ℝ (strain.drawnAxis u second) p • p
+
+open Classical in
+/-- **The axis of a daughter before its jitter**, for a parent with the axis `p`. Where the
+direction drawn has no part across that axis, the daughter keeps it. -/
+noncomputable def Document.Strain.newAxis (p : ℝ³) (second : Bool) : ℝ³ :=
+  match strain.divisionAxis with
+  | .same => p
+  | .any => strain.drawnAxis u second
+  | .across => if strain.drawnAcross u p second = 0 then p else
+    ‖strain.drawnAcross u p second‖⁻¹ • strain.drawnAcross u p second
+
+/-- **The turn of a daughter's axis** from the axis `p` of her parent. -/
+noncomputable def Document.Strain.turn (p : ℝ³) (second : Bool) : ℝ³ :=
+  strain.newAxis u p second - p + strain.wobble u second
+
+/-- **A division is on an edge** where a daughter is to lie across her parent, and the direction
+drawn for her is the parent's axis. -/
+def Document.Strain.OnEdge (p : ℝ³) : Prop :=
+  strain.divisionAxis = .across ∧ ∃ second, strain.drawnAcross u p second = 0
 
 /-- **The length at which a cell divides**, for one born with the length `l`. -/
 noncomputable def Document.Strain.nextDivision (number : unitInterval) (l : ℝ) : ℝ :=
@@ -219,7 +248,7 @@ noncomputable def Document.Strain.nextDivision (number : unitInterval) (l : ℝ)
 noncomputable def Document.Strain.inherits (q : Fin names.species → ℝ) (second : Bool)
     (s : Fin names.species) : ℝ :=
   (strain.inheritance s).elim (q s) fun factor =>
-    max 0 (q s * factor.sample (drawFor u second (4 + s)))
+    max 0 (q s * factor.sample (drawFor u second (6 + s)))
 
 open Classical in
 /-- **The division of a rod** that has room for it, into the drawn shares. A share outside zero and
@@ -247,7 +276,8 @@ noncomputable def jump (now : model.Posture) (i : now.alive) (u : ℕ → unitIn
       (0 ≤ model.margin now i .divisionLength ∨ 0 ≤ model.margin now i .divisionCondition) then
     let division := strain.division u cell.pressed due.1
     let length (second : Bool) : ℝ := if second then division.second.l else division.first.l
-    now.toState.divide i division (strain.turn u) (strain.inherits u cell.q) fun second =>
+    now.toState.divide i division (strain.turn u cell.rest.p) (strain.inherits u cell.q) fun
+      second =>
       { cell.mark with
         divisionLength := strain.nextDivision (drawFor u second 3) (length second) }
   else if 0 ≤ model.margin now i .death then
@@ -285,6 +315,7 @@ noncomputable def events :
   margin := model.margin
   jump := model.jump
   chance := model.tumble
+  OnEdge now i u := (model.strainOf now i).OnEdge u (now.cell i).rest.p
   hazard_nonneg := model.tumbling_nonneg
   after_jump now i u fresh := by
     unfold jump

@@ -168,7 +168,7 @@ theorem eventually_first {t : ℝ} (t_nonneg : 0 ≤ t)
       exact (eventually_of_draws quiet).mono fun _ quiet s s_mem =>
         quiet s ⟨s_mem.1, by linarith [s_mem.2]⟩
   -- the cell is past its cause a little later
-  obtain ⟨cause, _, δ, δ_pos, past⟩ := passes name due
+  obtain ⟨cause, _, _, δ, δ_pos, past⟩ := passes name due
   set h := min (η / 2) δ with h_eq
   have h_pos : 0 < h := lt_min (half_pos η_pos) δ_pos
   have h_le : h ≤ η / 2 := min_le_left _ _
@@ -258,13 +258,14 @@ theorem Path.eventually_near {n : ℕ} {stop : model.State}
       by_cases due : IsDueTo draws (advance start t) i
       · obtain ⟨m, same, rest⟩ := whole.of_due sound covered within due
         obtain rfl : n = m := Nat.succ.inj same
-        obtain ⟨cause, one, _⟩ := here i due
+        obtain ⟨cause, one, decided, _⟩ := here i due
         obtain ⟨reach, within⟩ := within
         have near := step ⟨reach, within.leave due⟩ rest
         have left : Tendsto (fun state => leave draws state i)
             (𝓝[statesInRange limits ∩ {state | IsDueTo draws state i}] (advance start t))
               (𝓝[statesInRange limits] (leave draws (advance start t) i)) :=
-          tendsto_nhdsWithin_iff.mpr ⟨tendsto_leave sound covered within draws due one, by
+          tendsto_nhdsWithin_iff.mpr
+            ⟨tendsto_leave sound covered within draws due one (decided _ rfl), by
             filter_upwards [self_mem_nhdsWithin] with state ⟨⟨reach, within⟩, due⟩
             exact ⟨reach, within.leave due⟩⟩
         obtain ⟨_, states, _, times, both⟩ := eventually_prod_iff.mp

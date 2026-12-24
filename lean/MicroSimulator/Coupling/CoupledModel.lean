@@ -60,6 +60,10 @@ describe the events of a model.
 * The *jump* is the state that an event on a condition leaves, and the *chance* that which a random
   event leaves. Each draws on more random numbers for what they decide: where a division falls, how
   far a daughter turns, which way a cell faces after a tumble.
+* What an event leaves can jump with the state. A daughter that lies across its parent's axis, in a
+  direction that is drawn, has no such direction where the one drawn is that axis, and near it the
+  least turn of the parent decides which way she lies. A model says when an event is *on an edge*
+  like this one.
 
 The numbers for an event are found by the name of the cell and how many events of its sort the cell
 has had, on conditions or by chance. They do not depend on what other cells do in the meantime, and
@@ -105,6 +109,9 @@ structure Events {σ : Type*} (device : Device σ) (κ ξ M : Type*) where
   jump : ∀ now : Posture device κ ξ M, now.alive → (ℕ → unitInterval) → State device κ ξ M
   /-- the state that a random event leaves, by the numbers drawn for it -/
   chance : ∀ now : Posture device κ ξ M, now.alive → (ℕ → unitInterval) → State device κ ξ M
+  /-- the numbers drawn for an event on a condition leave it on an edge, where the least change of
+  the state changes much of what the event leaves -/
+  OnEdge : ∀ now : Posture device κ ξ M, now.alive → (ℕ → unitInterval) → Prop
   /-- a rate is not negative -/
   hazard_nonneg : ∀ now i, 0 ≤ hazard now i
   /-- an event on a condition is one of its cell -/

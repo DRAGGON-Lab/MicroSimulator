@@ -318,8 +318,8 @@ def isSound : Bool :=
 /-- A strain uses only what is covered: growth, chemistry, runs and tumbles, division, and
 death. -/
 def coversStrain (strain : Strain model.names) : Bool :=
-  strain.reactions.isEmpty && strain.divisionAxis = .same && strain.partitions.isEmpty &&
-  strain.shares.isEmpty && !strain.anchors &&
+  strain.reactions.isEmpty && strain.partitions.isEmpty && strain.shares.isEmpty &&
+  !strain.anchors &&
   decide (∀ s, (strain.cohesion s).isNone) && strain.jointStrength = 0 &&
   strain.diffusionInside.1 = 1 && decide (∀ s, (strain.shedding s).isNone) &&
   strain.transitions.isEmpty

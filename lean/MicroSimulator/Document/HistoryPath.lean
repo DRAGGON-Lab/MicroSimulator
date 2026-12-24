@@ -78,6 +78,16 @@ theorem leaves_of_follows (inRange : ∃ reach, InRange limits reach start)
     exact left ▸ .event before solves
       ((isDue_iff_of_eq same ⟨name, due.mem⟩).mpr due)
 
+omit sound covered in
+/-- An event that is not on an edge in the posture is not on one in the state. -/
+theorem decided_of_eq {now : model.Posture} (same : now = settled state) {i : now.alive}
+    (decided : ¬ model.events.OnEdge now i (draws.ofCondition i (now.cell i))) (j : state.alive)
+    (own : (j : Name) = i) :
+    ¬ (strainAt j).OnEdge (drawn draws state j) (state.cell j).rest.p := by
+  subst same
+  obtain rfl : j = i := Subtype.ext own
+  exact decided
+
 /-- **A state that passes its events in the model passes them in the document.** -/
 theorem passes_of_passesEvents (inRange : ∃ reach, InRange limits reach state)
     (passes : model.coupled.PassesEvents draws state) : Passes draws state := by
@@ -85,11 +95,11 @@ theorem passes_of_passesEvents (inRange : ∃ reach, InRange limits reach state)
   obtain ⟨reach, within⟩ := inRange
   obtain ⟨motion, solves⟩ := exists_isSolution sound covered within le_rfl
   have same := postureAt_zero sound covered ⟨reach, within⟩ le_rfl solves
-  obtain ⟨cause, one, δ, δ_pos, further, solves', past⟩ := passes motion solves ⟨name, due.mem⟩
-    ((isDue_iff_of_eq same ⟨name, due.mem⟩).mpr due)
+  obtain ⟨cause, one, decided, δ, δ_pos, further, solves', past⟩ :=
+    passes motion solves ⟨name, due.mem⟩ ((isDue_iff_of_eq same ⟨name, due.mem⟩).mpr due)
   refine ⟨cause, fun other here =>
-    one other (here.trans_eq (excess_eq_excessOf same ⟨name, due.mem⟩ other).symm), δ, δ_pos,
-      fun t t_mem => ?_⟩
+    one other (here.trans_eq (excess_eq_excessOf same ⟨name, due.mem⟩ other).symm),
+    decided_of_eq same decided, δ, δ_pos, fun t t_mem => ?_⟩
   have along := postureAt_eq_advance sound covered within solves' ⟨t_mem.1.le, t_mem.2⟩
   exact (past t t_mem).trans_eq (excess_eq_excessOf along ⟨name, _⟩ cause)
 
