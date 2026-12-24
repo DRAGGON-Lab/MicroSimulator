@@ -62,10 +62,26 @@ example (sound : culture.isSound) (u : ℕ → ℕ → unitInterval) :
     culture.founding u ∈ culture.starts :=
   Model.isStart_founding sound u
 
-/-- The same culture with cells that push is sound, and not covered. -/
+/-- The same culture with cells that push. -/
 def pushing : Model := { culture with mechanics := {} }
 
-#guard pushing.isSound && !pushing.validates
+#guard pushing.validates
+
+/-- The same culture with a founder that nothing moves is sound, and not covered. -/
+def held : Model :=
+  { pushing with strain := fun _ => { cell with founders := [{ fixed := true }] } }
+
+#guard held.isSound && !held.validates
+
+/-- The culture in a sphere of the stated radius. -/
+def inSphere (radius : Positive) : Model :=
+  { pushing with
+    environment := { pushing.environment with
+      device := .chamber [.sphere ![3, 3, 3] radius true] (some { shape := fun _ => 8 })
+        false [] } }
+
+#guard (inSphere ⟨4, by norm_num⟩).validates
+#guard !(inSphere ⟨1 / 2, by norm_num⟩).isSound
 
 /-! ### One condition broken at a time -/
 

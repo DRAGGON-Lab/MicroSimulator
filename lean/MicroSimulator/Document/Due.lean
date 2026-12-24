@@ -62,7 +62,6 @@ section Margins
 variable (inRange : InRange limits reach start) (sound : model.isSound)
 include inRange sound
 
-omit sound in
 /-- The margin of a sound condition varies continuously. -/
 theorem locallyLipschitz_conditionOf (i : start.alive) {condition : Option (Rule model.names)}
     (holds : condition.all fun rule =>
@@ -74,7 +73,7 @@ theorem locallyLipschitz_conditionOf (i : start.alive) {condition : Option (Rule
   cases condition with
   | none => exact .const _
   | some rule =>
-    have reads := readsOf inRange i
+    have reads := readsOf inRange sound i
     exact Expression.locallyLipschitz_margin reads.levels_nonneg
       (reads.known (absent := none) (by simp) fun _ mem => reads.growthRate (by simp) mem) holds
 
@@ -87,19 +86,14 @@ theorem continuous_marginAt_alike (i : start.alive) (kind : Condition) :
   obtain ⟨division, death, removal, _⟩ := strain.1.1.2
   have length : Continuous fun p : Alike limits reach start × Sensed start =>
       (cellOf (start := p.1.state) p.2.2 i).pressed.l := by
-    have same (p : Alike limits reach start × Sensed start) :
-        (cellOf (start := p.1.state) p.2.2 i).pressed.l = max (p.2.2 (i, none)) 0 :=
-      (congrArg Rod.l (Cell.pressed_eq (cell := cellOf (start := p.1.state) p.2.2 i)
-        (p.1.inRange.unpressed i))).trans rfl
-    simp only [same]
-    exact (locallyLipschitz_number_alike (i, none)).continuous.max continuous_const
+    simp only [pressed_cellOf_l]
+    exact (locallyLipschitz_lengthOf i).continuous
   have room : Continuous fun p : Alike limits reach start × Sensed start =>
       (cellOf (start := p.1.state) p.2.2 i).pressed.l - 2 * (p.1.cell i).rest.r :=
     length.sub (continuous_const.mul (locallyLipschitz_r i).continuous)
   have divisionLength : Continuous fun p : Alike limits reach start × Sensed start =>
       (p.1.cell i).mark.divisionLength :=
-    ((LipschitzWith.prod_snd.comp LipschitzWith.prod_snd).comp
-      (Alike.lipschitz_coordinates i)).continuous
+    (LipschitzWith.prod_snd.comp (Alike.lipschitz_coordinates i)).continuous
   unfold marginAt
   simp only [strainAt_alike]
   cases kind with
@@ -108,9 +102,9 @@ theorem continuous_marginAt_alike (i : start.alive) (kind : Condition) :
     | none => exact continuous_const
     | some => exact (length.sub divisionLength).min room
   | divisionCondition =>
-    exact (locallyLipschitz_conditionOf inRange i division).continuous.min room
-  | death => exact (locallyLipschitz_conditionOf inRange i death).continuous
-  | removal => exact (locallyLipschitz_conditionOf inRange i removal).continuous
+    exact (locallyLipschitz_conditionOf inRange sound i division).continuous.min room
+  | death => exact (locallyLipschitz_conditionOf inRange sound i death).continuous
+  | removal => exact (locallyLipschitz_conditionOf inRange sound i removal).continuous
 
 /-- Every margin of one colony varies continuously with what its cells sense. -/
 theorem continuous_marginAt (i : start.alive) (kind : Condition) :
@@ -128,9 +122,9 @@ theorem exists_senses (sound : model.isSound) (covered : model.coversDevice)
     (solves : model.coupled.IsSolution T start motion) :
     ∃ s : ℝ → Sensed start, ContinuousOn s (Icc 0 T) ∧ ∀ t ∈ Icc 0 T, Senses motion t (s t) := by
   have reads (t) (t_mem : t ∈ Icc 0 T) (i k) :=
-    read_nonneg (solves.c_nonneg k t t_mem) (start.cell i).rest
+    read_nonneg (solves.c_nonneg k t t_mem) (motion.cell t i).rest
   let s (t : ℝ) : Sensed start :=
-    (fun i k => model.exchangeKernel.read (start.cell i).rest (motion.c t k).fst,
+    (fun i k => model.exchangeKernel.read (motion.cell t i).rest (motion.c t k).fst,
       numbersOf (motion.cell t))
   refine ⟨s, ?_, fun t t_mem => senses_isSolution (ρ := fun t => (s t).1) solves
     inRange.unpressed t_mem (fun _ _ => rfl) (reads t t_mem)⟩
@@ -138,24 +132,24 @@ theorem exists_senses (sound : model.isSound) (covered : model.coversDevice)
   · refine (continuousOn_const (c := fun _ => isEmptyElim)).prodMk
       (continuousOn_pi.mpr fun j => ?_) |>.congr fun t _ =>
         Prod.ext (funext fun _ => funext isEmptyElim) rfl
-    exact (numbers_isSolution (ρ := fun t => (s t).1) solves T_nonneg inRange.unpressed
+    exact (numbers_isSolution (ρ := fun t => (s t).1) solves inRange.unpressed T_nonneg
       (fun _ _ _ _ => rfl) reads j).continuousOn T_nonneg
   · have bounded := isBounded_device covered k₀
     have finite : IsFiniteMeasure model.device.volume := ⟨by simpa using bounded.measure_lt_top⟩
-    choose near near_eq using fun i : start.alive => exists_weight bounded
-      (fun rod => 5 / 2 * rod.r) (fun rod => mul_pos (by norm_num) rod.r_pos) (start.cell i).rest
-    choose around around_eq using fun i : start.alive => exists_weight bounded
-      (fun _ => (model.degradationRadius : ℚ))
-      (fun _ => Rat.cast_pos.mpr model.degradationRadius.2) (start.cell i).rest
-    have course := isCourse_isSolution inRange sound near_eq around_eq T_nonneg solves
+    obtain ⟨weights, tents⟩ := exists_weights bounded start
+    have course := isCourse_isSolution inRange sound tents T_nonneg solves
     obtain ⟨R, within⟩ := course.exists_le (fun _ => bounded) T_nonneg
     choose _ diffuses using fun k => diffuses_device covered k nofun
     choose S S' diffusion using fun k => diffuses k (model.coupled.D k) 0 (model.coupled.D_pos k)
       le_rfl
     have mild := course.isMild diffusion le_rfl T_nonneg within
-    refine (((still inRange sound near around).isLipschitzWithin_senses R).continuousOn_comp
+    refine (((moving inRange sound weights).isLipschitzWithin_senses R).continuousOn_comp
       mild.continuousOn within).congr fun t t_mem => ?_
-    exact (senses_contents inRange sound near_eq (fun k => solves.c_nonneg k t t_mem) _).symm
+    refine Eq.trans ?_ (senses_contents inRange sound tents
+      (fun k => solves.c_nonneg k t t_mem) _).symm
+    exact congrArg (fun cell : start.alive → Cell _ _ => ((fun i k => model.exchangeKernel.read
+      (cell i).rest (motion.c t k).fst), numbersOf (motion.cell t)))
+        (cell_eq solves inRange.unpressed t_mem)
 
 /-! ### The times at which an event is due -/
 

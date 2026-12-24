@@ -1,6 +1,5 @@
 module
 
-public import MicroSimulator.Cells.TentBound /- Kernel.exists_tent_near -/
 public import MicroSimulator.Coupling.NearCourse /- IsNear, IsCourse.exists_near -/
 public import MicroSimulator.Coupling.SharedBound /- exists_le_mul_read -/
 public import MicroSimulator.Document.Between /- exchangeKernel, still -/
@@ -47,54 +46,73 @@ theorem continuous_coordinates :
     Continuous (coordinates (limits := limits) (reach := reach) (start := start)) :=
   continuous_induced_dom
 
-/-- The place of a cell varies continuously in colonies alike. -/
-theorem continuous_x (i : start.alive) :
-    Continuous fun alike : Alike limits reach start => (alike.cell i).rest.x :=
-  (PiLp.continuous_toLp 2 _).comp ((continuous_apply i).comp continuous_coordinates).fst
-
 /-- The radius of a cell varies continuously in colonies alike. -/
 theorem continuous_r (i : start.alive) :
     Continuous fun alike : Alike limits reach start => (alike.cell i).rest.r :=
-  ((continuous_apply i).comp continuous_coordinates).snd.fst
+  ((continuous_apply i).comp continuous_coordinates).fst
 
-/-- The nearest point of a region varies continuously. -/
-theorem _root_.MicroSimulator.Model.continuous_nearest (model : Model) :
-    Continuous model.environment.device.region.nearest := by
-  cases model.environment.device with
-  | chamber _ lattice =>
-    cases lattice with
-    | none => exact continuous_id
-    | some => exact continuous_nearestInBox _ _
-  | substrate => exact continuous_nearestOverFloor
-  | _ => exact continuous_id
+/-- **Near cells weigh the space around them alike**: for a tent whose radius is near `r`, a change
+of the place and of the radius by at most `η` changes no weight by more than `δ`. -/
+theorem _root_.MicroSimulator.Model.exists_tentOf_near
+    (bounded : Bornology.IsBounded model.device.Ω) (R : Rod → ℝ) (R_pos : ∀ rod, 0 < R rod) {r : ℝ}
+    (r_pos : 0 < r) {δ : ℝ} (δ_pos : 0 < δ) :
+    ∃ η > 0, ∀ rod rod' : Rod, |R rod - r| < η → |R rod' - r| < η → dist rod.x rod'.x < η →
+      ∀ x, |(model.tentOf R R_pos).w rod x - (model.tentOf R R_pos).w rod' x| ≤ δ := by
+  obtain ⟨K, K_nonneg, near⟩ := exists_tentOf_sub_le bounded R R_pos (least := r / 2)
+    (greatest := 2 * r) (half_pos r_pos)
+  refine ⟨min (r / 2) (δ / (3 * (K + 1))), by positivity, fun rod rod' close close' place x => ?_⟩
+  have half := abs_lt.mp (close.trans_le (min_le_left _ _))
+  have half' := abs_lt.mp (close'.trans_le (min_le_left _ _))
+  refine (near rod rod' (by linarith) (by linarith) (by linarith) (by linarith) x).trans ?_
+  have small := close.trans_le (min_le_right _ _)
+  have small' := close'.trans_le (min_le_right _ _)
+  have radii : |R rod - R rod'| ≤ |R rod - r| + |R rod' - r| := by
+    rw [abs_sub_comm (R rod') r]
+    exact abs_sub_le _ _ _
+  have total : dist rod.x rod'.x + |R rod - R rod'| ≤ 3 * (δ / (3 * (K + 1))) := by
+    linarith [place.trans_le (min_le_right (r / 2) (δ / (3 * (K + 1))))]
+  calc K * (dist rod.x rod'.x + |R rod - R rod'|) ≤ (K + 1) * (3 * (δ / (3 * (K + 1)))) :=
+        mul_le_mul (by linarith) total (by positivity) (by linarith)
+    _ = δ := by field_simp
 
-/-- **Near cells weigh the space around them alike**, by a tent whose radius varies continuously. -/
+/-- **Colonies alike whose radii are near weigh the space around them alike**, wherever their
+numbers have their cells. -/
 theorem eventually_tent_near (bounded : Bornology.IsBounded model.device.Ω)
     (R : Rod → ℝ) (R_pos : ∀ rod, 0 < R rod)
+    (keeps : ∀ (alike : Alike limits reach start) (z : Number start → ℝ) i,
+      R (cellOf (start := alike.state) z i).rest = R (alike.cell i).rest)
     (R_continuous : ∀ i, Continuous fun alike : Alike limits reach start => R (alike.cell i).rest)
     (alike : Alike limits reach start) {δ : ℝ} (δ_pos : 0 < δ) :
-    ∀ᶠ alike' in 𝓝 alike, ∀ i x, |(model.tentOf R R_pos).w (alike'.cell i).rest x -
-      (model.tentOf R R_pos).w (alike.cell i).rest x| ≤ δ := by
-  refine eventually_all.mpr fun i => ?_
-  obtain ⟨η, η_pos, near⟩ := Kernel.exists_tent_near model.device bounded _
-    model.environment.device.region.nearest_mem R R_pos (alike.cell i).rest δ_pos
-  filter_upwards [Metric.tendsto_nhds.mp ((R_continuous i).tendsto alike) η η_pos,
-    Metric.tendsto_nhds.mp ((model.continuous_nearest.comp (continuous_x i)).tendsto alike) η η_pos]
-    with alike' R_near place_near
-  exact near _ (Real.dist_eq _ _ ▸ R_near) place_near
+    ∀ᶠ alike' in 𝓝 alike, ∀ (z : Number start → ℝ) i x,
+      |(model.tentOf R R_pos).w (cellOf (start := alike'.state) z i).rest x -
+        (model.tentOf R R_pos).w (cellOf (start := alike.state) z i).rest x| ≤ δ := by
+  have each (i : start.alive) : ∀ᶠ alike' in 𝓝 alike, ∀ (z : Number start → ℝ) x,
+      |(model.tentOf R R_pos).w (cellOf (start := alike'.state) z i).rest x -
+        (model.tentOf R R_pos).w (cellOf (start := alike.state) z i).rest x| ≤ δ := by
+    obtain ⟨η, η_pos, near⟩ := exists_tentOf_near bounded R R_pos (R_pos (alike.cell i).rest) δ_pos
+    filter_upwards [Metric.tendsto_nhds.mp ((R_continuous i).tendsto alike) η η_pos]
+      with alike' close z x
+    refine near _ _ ?_ ?_ ?_ x
+    · rw [keeps]
+      exact Real.dist_eq _ _ ▸ close
+    · rw [keeps, sub_self, abs_zero]
+      exact η_pos
+    · exact (dist_self (centerOf z i)).trans_lt η_pos
+  filter_upwards [eventually_all.mpr each] with alike' near z i x
+  exact near i z x
 
 variable (inRange : InRange limits reach start) (sound : model.isSound)
 
 /-- **Near starts give near colonies.** -/
-theorem eventually_isNear {μ : Measure ℝ³} {near around : Alike limits reach start → start.alive →
-      Weight μ} {M δ : ℝ} (δ_pos : 0 < δ)
-    (near_near : ∀ᶠ alike in 𝓝 (self inRange), ∀ i x,
-      |(near alike i).w x - (near (self inRange) i).w x| ≤ δ)
-    (around_near : ∀ᶠ alike in 𝓝 (self inRange), ∀ i x,
-      |(around alike i).w x - (around (self inRange) i).w x| ≤ δ) :
+theorem eventually_isNear {μ : Measure ℝ³}
+    {weights : ∀ alike : Alike limits reach start, Weights alike.state μ} {M δ : ℝ} (δ_pos : 0 < δ)
+    (near_near : ∀ᶠ alike in 𝓝 (self inRange), ∀ (z : Number start → ℝ) (i : start.alive) x,
+      |((weights alike).near z i).w x - ((weights (self inRange)).near z i).w x| ≤ δ)
+    (around_near : ∀ᶠ alike in 𝓝 (self inRange), ∀ (z : Number start → ℝ) (i : start.alive) x,
+      |((weights alike).around z i).w x - ((weights (self inRange)).around z i).w x| ≤ δ) :
     ∀ᶠ alike in 𝓝 (self inRange),
-      (still inRange sound (near (self inRange)) (around (self inRange))).IsNear
-        (still (start := alike.state) alike.inRange sound (near alike) (around alike)) M δ := by
+      (moving inRange sound (weights (self inRange))).IsNear
+        (moving (start := alike.state) alike.inRange sound (weights alike)) M δ := by
   filter_upwards [near_near, around_near,
     eventually_norm_sub_le (locallyLipschitz_changeOf inRange sound).continuous (self inRange) M
       δ_pos,
@@ -102,25 +120,25 @@ theorem eventually_isNear {μ : Measure ℝ³} {near around : Alike limits reach
       δ_pos,
     eventually_norm_sub_le (locallyLipschitz_breaksOf inRange sound).continuous (self inRange) M
       δ_pos] with alike near_le around_le change_le gives_le breaks_le
-  exact ⟨fun _ _ => near_le, fun _ _ => around_le, change_le, gives_le, breaks_le⟩
+  exact ⟨fun z _ => near_le z, fun z _ => around_le z, change_le, gives_le, breaks_le⟩
 
 /-- **Near colonies take at most one multiple of what they read.** -/
-theorem exists_takes_le {μ : Measure ℝ³} (near around : Alike limits reach start → start.alive →
-      Weight μ) (M : ℝ) :
+theorem exists_takes_le {μ : Measure ℝ³}
+    (weights : ∀ alike : Alike limits reach start, Weights alike.state μ) (M : ℝ) :
     ∃ L : ℝ, ∀ᶠ alike in 𝓝 (self inRange), ∀ s : Sensed start, ‖s‖ ≤ M → ∀ i k, 0 ≤ s.1 i k →
-      (still (start := alike.state) alike.inRange sound (near alike) (around alike)).takes s i k ≤
+      (moving (start := alike.state) alike.inRange sound (weights alike)).takes s i k ≤
         L * s.1 i k := by
   have gives (i : start.alive) (k : Fin model.names.signals) :
       LocallyLipschitz fun p : Alike limits reach start × Sensed start =>
         givesOf (start := p.1.state) p.2 i k :=
-    locallyLipschitz_rateOf inRange (rule := fun strain => strain.exchange k)
+    locallyLipschitz_rateOf inRange sound (rule := fun strain => strain.exchange k)
       (keeps_exchange sound _ k)
   have one (i : start.alive) (k : Fin model.names.signals) := exists_le_mul_read (i := i) (k := k)
     (f := fun p : Alike limits reach start × Sensed start =>
       max (-givesOf (start := p.1.state) p.2 i k) 0)
     (locallyLipschitz_max_zero (LipschitzWith.id.neg.locallyLipschitz.comp (gives i k)))
-    (fun alike s gone => max_le (neg_nonpos.mpr ((still (start := alike.state) alike.inRange sound
-      (near alike) (around alike)).gives_nonneg s i k gone)) le_rfl) (self inRange) M
+    (fun alike s gone => max_le (neg_nonpos.mpr ((moving (start := alike.state) alike.inRange sound
+      (weights alike)).gives_nonneg s i k gone)) le_rfl) (self inRange) M
   choose L L_nonneg takes_le using one
   refine ⟨∑ i, ∑ k, L i k, ?_⟩
   filter_upwards [eventually_all.mpr fun i => eventually_all.mpr (takes_le i)]
@@ -135,24 +153,26 @@ theorem exists_takes_le {μ : Measure ℝ³} (near around : Alike limits reach s
 /-- **Near colonies alike have near courses**, in any device whose weights are near where the
 colonies are. -/
 theorem exists_course_near {device : Device Empty} [IsFiniteMeasure device.volume]
-    (near around : Alike limits reach start → start.alive → Weight device.volume)
-    (near_near : ∀ δ > 0, ∀ᶠ alike in 𝓝 (self inRange), ∀ i x,
-      |(near alike i).w x - (near (self inRange) i).w x| ≤ δ)
-    (around_near : ∀ δ > 0, ∀ᶠ alike in 𝓝 (self inRange), ∀ i x,
-      |(around alike i).w x - (around (self inRange) i).w x| ≤ δ)
+    (weights : ∀ alike : Alike limits reach start, Weights alike.state device.volume)
+    (near_near : ∀ δ > 0, ∀ᶠ alike in 𝓝 (self inRange),
+      ∀ (z : Number start → ℝ) (i : start.alive) x,
+        |((weights alike).near z i).w x - ((weights (self inRange)).near z i).w x| ≤ δ)
+    (around_near : ∀ δ > 0, ∀ᶠ alike in 𝓝 (self inRange),
+      ∀ (z : Number start → ℝ) (i : start.alive) x,
+        |((weights alike).around z i).w x - ((weights (self inRange)).around z i).w x| ≤ δ)
     {level : Fin model.names.signals → Empty → ℝ} (diffuses : ∀ k, device.Diffuses (level k))
     (bounded : Fin model.names.signals → Bornology.IsBounded device.Ω) {T : ℝ} (T_nonneg : 0 ≤ T)
     {c₀ : Fin model.names.signals → Lp ℝ 2 device.volume} {z₀ : Number start → ℝ}
     {p : ℝ → Fin model.names.signals → device.SoluteField} {z : ℝ → Number start → ℝ}
-    (course : (still inRange sound (near (self inRange)) (around (self inRange))).IsCourse
+    (course : (moving inRange sound (weights (self inRange))).IsCourse
       level model.coupled.D T c₀ z₀ p z) {ε : ℝ} (ε_pos : 0 < ε) :
     ∃ δ > 0, ∀ᶠ alike in 𝓝 (self inRange), ∀ c₀' z₀' p' z', ∀ T' ∈ Icc 0 T,
       (∀ k, ‖c₀' k - c₀ k‖ ≤ δ) → ‖z₀' - z₀‖ ≤ δ →
-        (still (start := alike.state) alike.inRange sound (near alike) (around alike)).IsCourse
+        (moving (start := alike.state) alike.inRange sound (weights alike)).IsCourse
           level model.coupled.D T' c₀' z₀' p' z' →
             ∀ t ∈ Icc 0 T', (∀ k, ‖(p' t k).fst - (p t k).fst‖ < ε) ∧ ‖z' t - z t‖ < ε := by
   obtain ⟨M, course_near⟩ := course.exists_near diffuses model.coupled.D_pos bounded T_nonneg
-  obtain ⟨L, takes_le⟩ := exists_takes_le inRange sound near around M
+  obtain ⟨L, takes_le⟩ := exists_takes_le inRange sound weights M
   obtain ⟨δ, δ_pos, course_near⟩ := course_near L ε ε_pos
   refine ⟨δ, δ_pos, ?_⟩
   filter_upwards [eventually_isNear inRange sound (M := M) δ_pos (near_near δ δ_pos)
@@ -176,15 +196,16 @@ include sound
 
 /-- A solution where there are no signals is a course of numbers alone, in any device. -/
 theorem isCourse_numbers [none : IsEmpty (Fin model.names.signals)] {device : Device Empty}
-    [IsFiniteMeasure device.volume] (weights : start.alive → Weight device.volume)
+    [IsFiniteMeasure device.volume] (weights : Weights start device.volume)
     (level : Fin model.names.signals → Empty → ℝ) (T_nonneg : 0 ≤ T)
     (solves : model.coupled.IsSolution T start motion) :
-    (still inRange sound weights weights).IsCourse level model.coupled.D T
+    (moving inRange sound weights).IsCourse level model.coupled.D T
       isEmptyElim (numbersOf start.cell) (fun _ => isEmptyElim)
         fun t => numbersOf (motion.cell t) := by
   refine ⟨isEmptyElim, congrArg numbersOf solves.cell_start, fun _ _ => isEmptyElim,
-    fun t t_mem j _ => numbersOf_nonneg solves t_mem j, fun j => ?_, isEmptyElim⟩
-  refine (numbers_isSolution (ρ := fun _ _ => isEmptyElim) solves T_nonneg inRange.unpressed
+    fun t t_mem j => (isOfCells_isSolution solves inRange.unpressed t_mem).nonneg j,
+    fun j => ?_, isEmptyElim⟩
+  refine (numbers_isSolution (ρ := fun _ _ => isEmptyElim) solves inRange.unpressed T_nonneg
     (fun _ _ _ => isEmptyElim) (fun _ _ _ => isEmptyElim) j).congr T_nonneg fun t _ => ?_
   exact congrArg (fun reads => changeOf (reads, numbersOf (motion.cell t)) j)
     (funext fun _ => funext isEmptyElim)
@@ -195,12 +216,11 @@ theorem solutionsNear_of_isEmpty [none : IsEmpty (Fin model.names.signals)] (T_n
     SolutionsNear inRange T motion ε := by
   let box : Device Empty := .box (fun _ => 0) (fun _ => 1) nofun nofun
   have finite : IsFiniteMeasure box.volume := isFiniteMeasure_boxRegion
-  let weights : Alike limits reach start → start.alive → Weight box.volume :=
-    fun _ _ => .none box.volume
-  have same : ∀ δ > 0, ∀ᶠ alike in 𝓝 (self inRange), ∀ i x,
-      |(weights alike i).w x - (weights (self inRange) i).w x| ≤ δ :=
-    fun δ δ_pos => .of_forall fun _ _ _ => by simpa [weights] using δ_pos.le
-  obtain ⟨δ, δ_pos, course_near⟩ := exists_course_near inRange sound weights weights same same
+  let weights (alike : Alike limits reach start) : Weights alike.state box.volume := .none _ _
+  have same (δ : ℝ) (δ_pos : 0 < δ) (x : ℝ) : |x - x| ≤ δ := by simpa using δ_pos.le
+  obtain ⟨δ, δ_pos, course_near⟩ := exists_course_near inRange sound weights
+    (fun δ δ_pos => .of_forall fun _ _ _ _ => same δ δ_pos _)
+    (fun δ δ_pos => .of_forall fun _ _ _ _ => same δ δ_pos _)
     isEmptyElim isEmptyElim T_nonneg
     (isCourse_numbers inRange sound _ (fun _ => 0) T_nonneg solves) ε_pos
   refine ⟨δ, δ_pos, ?_⟩
@@ -215,29 +235,25 @@ theorem solutionsNear_of_isBounded (covered : model.coversDevice)
     (solves : model.coupled.IsSolution T start motion) (ε_pos : 0 < ε) :
     SolutionsNear inRange T motion ε := by
   have finite : IsFiniteMeasure model.device.volume := ⟨by simpa using bounded.measure_lt_top⟩
-  choose near near_eq using fun (alike : Alike limits reach start) (i : start.alive) =>
-    exists_weight bounded (fun rod => 5 / 2 * rod.r)
-      (fun rod => mul_pos (by norm_num) rod.r_pos) (alike.cell i).rest
-  choose around around_eq using fun (alike : Alike limits reach start) (i : start.alive) =>
-    exists_weight bounded (fun _ => (model.degradationRadius : ℚ))
-      (fun _ => Rat.cast_pos.mpr model.degradationRadius.2) (alike.cell i).rest
-  have near_near (δ : ℝ) (δ_pos : 0 < δ) : ∀ᶠ alike in 𝓝 (self inRange), ∀ i x,
-      |(near alike i).w x - (near (self inRange) i).w x| ≤ δ := by
-    simp only [near_eq]
-    exact eventually_tent_near bounded _ _ (fun i => continuous_const.mul (continuous_r i)) _ δ_pos
-  have around_near (δ : ℝ) (δ_pos : 0 < δ) : ∀ᶠ alike in 𝓝 (self inRange), ∀ i x,
-      |(around alike i).w x - (around (self inRange) i).w x| ≤ δ := by
-    simp only [around_eq]
-    exact eventually_tent_near bounded _ _ (fun _ => continuous_const) _ δ_pos
-  obtain ⟨δ, δ_pos, course_near⟩ := exists_course_near inRange sound near around near_near
-    around_near (fun k => diffuses_device covered k _) (fun _ => bounded) T_nonneg
-    (isCourse_isSolution inRange sound (near_eq (self inRange)) (around_eq (self inRange))
-      T_nonneg solves) ε_pos
+  choose weights tents using fun alike : Alike limits reach start =>
+    exists_weights bounded alike.state
+  obtain ⟨δ, δ_pos, course_near⟩ := exists_course_near inRange sound weights
+    (fun δ δ_pos => by
+      simp only [(tents _).near_eq]
+      exact eventually_tent_near bounded _ _ (fun _ _ _ => rfl)
+        (fun i => continuous_const.mul (continuous_r i)) _ δ_pos)
+    (fun δ δ_pos => by
+      simp only [(tents _).around_eq]
+      exact eventually_tent_near bounded (fun _ => (model.degradationRadius : ℚ))
+        (fun _ => Rat.cast_pos.mpr model.degradationRadius.2) (fun _ _ _ => rfl)
+          (fun _ => continuous_const) _ δ_pos)
+    (fun k => diffuses_device covered k _) (fun _ => bounded) T_nonneg
+    (isCourse_isSolution inRange sound (tents (self inRange)) T_nonneg solves) ε_pos
   refine ⟨δ, δ_pos, ?_⟩
   filter_upwards [course_near]
     with alike course_near c_near z_near T' T'_mem motion' solves' t t_mem
   exact course_near _ _ _ _ T' T'_mem c_near z_near (isCourse_isSolution (start := alike.state)
-    alike.inRange sound (near_eq alike) (around_eq alike) T'_mem.1 solves') t t_mem
+    alike.inRange sound (tents alike) T'_mem.1 solves') t t_mem
 
 /-- **Near starts of a document have near solutions**, for as long as the solution from `start`
 lasts. -/

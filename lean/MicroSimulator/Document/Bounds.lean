@@ -73,7 +73,14 @@ theorem IsStart.exists_inRange {start : model.State} (allowed : model.IsStart st
   have least_pos (s) : 0 < (((model.strain s).leastRadius : ℚ) : ℝ) :=
     Rat.cast_pos.mpr (model.strain s).leastRadius_pos
   have thinner_nonneg : 0 ≤ thinner := Finset.sum_nonneg fun s _ => (inv_pos.mpr (least_pos s)).le
-  let thickest : ℝ := ∑ s, |((model.strain s).greatestRadius : ℝ)|
+  obtain ⟨thickest, le_thickest, thickest_lt⟩ : ∃ thickest : ℝ,
+      (∀ s, ((model.strain s).greatestRadius : ℝ) ≤ thickest) ∧
+        ∀ W : ℝ, 0 < W → (∀ s, ((model.strain s).greatestRadius : ℝ) < W) → thickest < W := by
+    rcases isEmpty_or_nonempty (Fin model.names.strains) with none | some
+    · exact ⟨0, none.elim, fun W W_pos _ => W_pos⟩
+    · obtain ⟨s, thick⟩ :=
+        Finite.exists_max fun s => ((model.strain s).greatestRadius : ℝ)
+      exact ⟨_, thick, fun W _ less => less s⟩
   let longest : ℝ := ∑ s, (model.strain s).divisionLength.elim 0 fun length =>
     |((length.least.getD 0 : ℚ) : ℝ)| + |((length.greatest.getD 0 : ℚ) : ℝ)|
   have part_nonneg (s) : 0 ≤ (model.strain s).divisionLength.elim 0 fun length =>
@@ -95,9 +102,8 @@ theorem IsStart.exists_inRange {start : model.State} (allowed : model.IsStart st
         exact (Finset.single_le_sum (f := fun s => (((model.strain s).leastRadius : ℚ) : ℝ)⁻¹)
           (fun s _ => (inv_pos.mpr (least_pos s)).le) (Finset.mem_univ s)).trans
             (le_add_of_nonneg_left zero_le_one)
-      le_thickest := fun s => (le_abs_self _).trans
-        (Finset.single_le_sum (f := fun s => |((model.strain s).greatestRadius : ℝ)|)
-          (fun _ _ => abs_nonneg _) (Finset.mem_univ s))
+      le_thickest := le_thickest
+      thickest_lt := thickest_lt
       sample_le := fun s length length_eq bounded u => by
         have part := Finset.single_le_sum (fun s _ => part_nonneg s) (Finset.mem_univ s)
         refine le_trans ?_ part
@@ -175,7 +181,7 @@ theorem exists_made_le (sound : model.isSound) (covered : model.coversDevice)
   · obtain ⟨C, C_nonneg, bound⟩ := exists_made_le_of_ne limits sound covered other K
     exact ⟨census start reach v, C, inRange.census_nonneg v, C_nonneg,
       fun N stretch run _ outside => bound draws start N stretch reach waits run inRange
-        fun j j_le t t_mem => within_of_outside (Bool.and_eq_true_iff.mp sound).2
+        fun j j_le t t_mem => within_of_outside (isTame_of_isSound sound)
           (outside j j_le t t_mem)⟩
   · push Not at other
     obtain ⟨s, rfl⟩ := other
@@ -193,7 +199,7 @@ theorem exists_piece_le (sound : model.isSound) (covered : model.coversDevice)
       model.coupled.IsJoined draws start N stretch →
       beginning (fun j => (stretch j).length) (N + 1) ≤ T →
       ∀ j ≤ N, ∀ t ∈ Icc 0 (stretch j).length, ∀ v, piece limits reach stretch j t v ≤ B := by
-  have tame : model.isTame := (Bool.and_eq_true_iff.mp sound).2
+  have tame : model.isTame := isTame_of_isSound sound
   choose A C A_nonneg C_nonneg bound using exists_made_le sound covered waits inRange T
   obtain ⟨B, below⟩ := exists_bound_of_isTame tame (A := fun K => ∑ v, A v K)
     (C := fun K => ∑ v, C v K) (fun K => Finset.sum_nonneg fun v _ => C_nonneg v K) T
@@ -279,22 +285,29 @@ theorem exists_bound (sound : model.isSound) (covered : model.coversDevice)
   refine ⟨B, ⌈2 * (start.biomass + (B - reach) * E) / m⌉₊,
     fun N stretch run short => ⟨?_, fun j j_le t t_mem => ?_⟩⟩
   · -- the gain of the run
-    have gains : ∀ n, ∑ j ∈ Finset.range n,
-        ((stretch j).stop.biomass - (stretch j).start.biomass) =
+    have gains : ∀ n ≤ N + 1, ∑ j ∈ Finset.range n,
+        ((stretch j).stop.biomass - (stretch j).start.biomass) ≤
           (reaches limits reach stretch n - reach) * E := by
-      intro n
+      intro n n_le
       induction n with
       | zero => simp [reaches]
       | succ n ih =>
-        rw [Finset.sum_range_succ, ih]
-        change _ + _ = (reaches limits reach stretch n +
-          ((stretch n).stop.biomass - (stretch n).start.biomass) / E - reach) * E
-        field_simp
-        ring
+        rw [Finset.sum_range_succ]
+        have before := ih (Nat.le_of_succ_le n_le)
+        have spread := mul_nonneg (integral_spreading_nonneg (motion := (stretch n).motion)
+          (run.length_nonneg n (Nat.le_of_succ_le_succ n_le))) E_pos.le
+        change _ ≤ (reaches limits reach stretch n +
+          ((stretch n).stop.biomass - (stretch n).start.biomass) / E +
+            (∫ s in 0..(stretch n).length, spreading (stretch n).motion s) - reach) * E
+        have split (a b c : ℝ) : (a + b / E + c - reach) * E = (a - reach) * E + b + c * E := by
+          field_simp
+          ring
+        rw [split]
+        linarith
     have last := bound N stretch run short N le_rfl _ ⟨run.length_nonneg N le_rfl, le_rfl⟩ .colony
     have gain : ∑ j ∈ Finset.range (N + 1),
         ((stretch j).stop.biomass - (stretch j).start.biomass) ≤ (B - reach) * E := by
-      rw [gains]
+      refine (gains _ le_rfl).trans ?_
       exact mul_le_mul_of_nonneg_right (sub_le_sub_right last _) E_pos.le
     refine Nat.cast_le.mp (le_trans ?_ (Nat.le_ceil _))
     rw [le_div_iff₀ m_pos]

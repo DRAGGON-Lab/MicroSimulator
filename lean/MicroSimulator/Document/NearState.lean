@@ -109,17 +109,21 @@ theorem tendsto_self (inRange : InRange limits reach start) :
     Tendsto id F (𝓝 (self inRange)) := by
   rw [nhds_induced, tendsto_comap_iff]
   refine tendsto_pi_nhds.mpr fun i => ?_
-  refine (tendsto_pi_nhds.mpr fun j => ?_).prodMk_nhds
-    ((tendsto_cell near i).cell_r.prodMk_nhds (tendsto_cell near i).cell_mark.mark_divisionLength)
-  exact ((PiLp.continuous_apply 2 _ j).tendsto _).comp (tendsto_cell near i).cell_x
+  exact (tendsto_cell near i).cell_r.prodMk_nhds
+    (tendsto_cell near i).cell_mark.mark_divisionLength
 
 /-- The numbers of the cells come near those of the state. -/
 theorem tendsto_numbersOf : Tendsto (fun alike : Alike limits reach start =>
     (numbersOf alike.cell : Number start → ℝ)) F (𝓝 (numbersOf start.cell)) := by
   refine tendsto_pi_nhds.mpr ?_
-  rintro ⟨i, _ | q⟩
-  · exact (tendsto_cell near i).cell_l
-  · have cell := tendsto_cell near i
+  rintro ⟨i, number⟩
+  have cell := tendsto_cell near i
+  cases number with
+  | place j => exact ((PiLp.continuous_apply 2 _ j).tendsto _).comp cell.cell_x
+  | axis j => exact ((PiLp.continuous_apply 2 _ j).tendsto _).comp cell.cell_p
+  | length => exact cell.cell_pressed_l
+  | compression => exact cell.cell_C
+  | species q =>
     exact (cell.cell_q q).mul ((tendsto_const_nhds.mul (cell.cell_r.pow 2)).mul
       (cell.cell_l.add (tendsto_const_nhds.mul cell.cell_r)))
 
@@ -191,21 +195,17 @@ theorem continuousOn_solution {T : ℝ} (T_nonneg : 0 ≤ T) {motion : MotionFro
   · intro k
     have bounded := isBounded_device covered k
     have finite : IsFiniteMeasure model.device.volume := ⟨by simpa using bounded.measure_lt_top⟩
-    choose near near_eq using fun i : start.alive => exists_weight bounded
-      (fun rod => 5 / 2 * rod.r) (fun rod => mul_pos (by norm_num) rod.r_pos) (start.cell i).rest
-    choose around around_eq using fun i : start.alive => exists_weight bounded
-      (fun _ => (model.degradationRadius : ℚ))
-      (fun _ => Rat.cast_pos.mpr model.degradationRadius.2) (start.cell i).rest
-    have course := isCourse_isSolution inRange sound near_eq around_eq T_nonneg solves
+    obtain ⟨weights, tents⟩ := exists_weights bounded start
+    have course := isCourse_isSolution inRange sound tents T_nonneg solves
     obtain ⟨R, within⟩ := course.exists_le (fun _ => bounded) T_nonneg
     choose _ diffuses using fun k => diffuses_device covered k nofun
     choose S S' diffusion using fun k => diffuses k (model.coupled.D k) 0 (model.coupled.D_pos k)
       le_rfl
     exact course.continuousOn_signal diffusion T_nonneg within k
   · refine continuousOn_pi.mpr fun j => ?_
-    exact (numbers_isSolution (ρ := fun t i k => model.exchangeKernel.read (start.cell i).rest
-      (motion.c t k).fst) solves T_nonneg inRange.unpressed (fun _ _ _ _ => rfl) (fun t t_mem i k =>
-        read_nonneg (solves.c_nonneg k t t_mem) (start.cell i).rest) j).continuousOn T_nonneg
+    exact (numbers_isSolution (ρ := fun t i k => model.exchangeKernel.read (motion.cell t i).rest
+      (motion.c t k).fst) solves inRange.unpressed T_nonneg (fun _ _ _ _ => rfl) (fun t t_mem i k =>
+        read_nonneg (solves.c_nonneg k t t_mem) (motion.cell t i).rest) j).continuousOn T_nonneg
 
 /-! ### To advance is continuous in the state and the time -/
 
@@ -282,25 +282,29 @@ theorem tendsto_advance {t : ℝ} (t_nonneg : 0 ≤ t) :
   refine (tendsto_pi_nhds.mpr fun i => ?_).prodMk_nhds
     (.prodMk_nhds ?_ (tendsto_pi_nhds.mpr c_tendsto))
   · have cell := tendsto_map'_iff.mp (Alike.tendsto_cell near i)
-    obtain ⟨x_eq, p_eq, r_eq, C_eq, mark_eq, events_eq, waited_eq⟩ :=
+    obtain ⟨r_eq, mark_eq, events_eq, waited_eq⟩ :=
       advance_cell sound covered inRange t_nonneg i
     have parts := nonneg.mono fun p p_nonneg =>
       advance_cell sound covered p.1.inRange p_nonneg i
+    have number (j) := tendsto_pi_nhds.mp z_tendsto (i, j)
+    have vector {f : Alike limits (reach + 1) start × ℝ → ℝ³} {v : ℝ³}
+        (coordinates : ∀ j, Tendsto (fun p => f p j) H (𝓝 (v j))) : Tendsto f H (𝓝 v) :=
+      ((PiLp.continuous_toLp 2 fun _ : Fin 3 => ℝ).tendsto _).comp (tendsto_pi_nhds.mpr coordinates)
+    have rest_l {state : model.State} (within : ∃ far, InRange limits far state) (i : state.alive) :
+        (state.cell i).pressed.l + (state.cell i).C = (state.cell i).rest.l := by
+      rw [(within.choose_spec.orderly.pressed i).l_eq, sub_add_cancel]
     have len : Tendsto (fun p : Alike limits (reach + 1) start × ℝ =>
-        ((advance p.1.state p.2).cell i).rest.l) H (𝓝 ((advance start t).cell i).rest.l) :=
-      tendsto_pi_nhds.mp z_tendsto (i, none)
+        ((advance p.1.state p.2).cell i).rest.l) H (𝓝 ((advance start t).cell i).rest.l) := by
+      rw [← rest_l (inRange.advance sound covered t_nonneg) i]
+      exact ((number .length).add (number .compression)).congr' (nonneg.mono fun p p_nonneg =>
+        rest_l (p.1.inRange.advance sound covered p_nonneg) i)
     have radius : Tendsto (fun p : Alike limits (reach + 1) start × ℝ =>
         ((advance p.1.state p.2).cell i).rest.r) H (𝓝 ((advance start t).cell i).rest.r) := by
       rw [r_eq]
-      exact cell.cell_r.congr' (parts.mono fun _ part => part.2.2.1.symm)
-    refine Cell.tendsto ?_ ?_ len radius ?_ (fun q => ?_) ?_ ?_ ?_
-    · rw [x_eq]
-      exact cell.cell_x.congr' (parts.mono fun _ part => part.1.symm)
-    · rw [p_eq]
-      exact cell.cell_p.congr' (parts.mono fun _ part => part.2.1.symm)
-    · rw [C_eq]
-      exact cell.cell_C.congr' (parts.mono fun _ part => part.2.2.2.1.symm)
-    · have amount := tendsto_pi_nhds.mp z_tendsto (i, some q)
+      exact cell.cell_r.congr' (parts.mono fun _ part => part.1.symm)
+    refine Cell.tendsto (vector fun j => number (.place j)) (vector fun j => number (.axis j)) len
+      radius (number .compression) (fun q => ?_) ?_ ?_ ?_
+    · have amount := number (.species q)
       have B : Tendsto (fun p : Alike limits (reach + 1) start × ℝ =>
           ((advance p.1.state p.2).cell i).rest.B) H (𝓝 ((advance start t).cell i).rest.B) :=
         (tendsto_const_nhds.mul (radius.pow 2)).mul (len.add (tendsto_const_nhds.mul radius))
@@ -311,12 +315,12 @@ theorem tendsto_advance {t : ℝ} (t_nonneg : 0 ≤ t) :
       have limit := level ((advance start t).cell i)
       refine (limit ▸ quotient).congr fun p => level ((advance p.1.state p.2).cell i)
     · rw [mark_eq]
-      exact cell.cell_mark.congr' (parts.mono fun _ part => part.2.2.2.2.1.symm)
+      exact cell.cell_mark.congr' (parts.mono fun _ part => part.2.1.symm)
     · filter_upwards [cell.cell_events, parts] with p same part
-      rw [part.2.2.2.2.2.1, events_eq]
+      rw [part.2.2.1, events_eq]
       exact same
     · rw [waited_eq]
-      exact cell.cell_waited.congr' (parts.mono fun _ part => part.2.2.2.2.2.2.symm)
+      exact cell.cell_waited.congr' (parts.mono fun _ part => part.2.2.2.symm)
   · have time := tendsto_map'_iff.mp (Alike.tendsto_parts near).snd_nhds.fst_nhds
     exact time.add (tendsto_snd.mono_right nhdsWithin_le_nhds)
 
@@ -327,15 +331,18 @@ omit sound covered in
 theorem marginOf_eq_marginAt (i : start.alive) (kind : Condition) :
     marginOf start i kind = marginAt (fun i k => model.exchangeKernel.read (start.cell i).rest
       (start.c k), numbersOf start.cell) i kind := by
+  have cell (i : start.alive) := cellOf_numbersOf (cell := start.cell)
+    (inRange.orderly.pressed i) (fun none => inRange.unpressed none i) rfl rfl rfl rfl
+      (inRange.species_nonneg i)
   have senses : Senses (rest start) 0 (fun i k => model.exchangeKernel.read (start.cell i).rest
       (start.c k), numbersOf start.cell) :=
-    ⟨funext fun i => (cellOf_numbersOf (i := i) rfl rfl rfl rfl rfl rfl rfl
-      (inRange.species_nonneg i)).symm, fun i => Cell.pressed_eq (inRange.unpressed i),
-      fun _ _ => rfl,
+    ⟨funext fun i => (cell i).symm, ⟨fun _ => rfl, fun _ => rfl⟩,
+      fun i => (start.cell i).rest.unit_p, fun i k => congrArg (fun cell : Cell _ _ =>
+        model.exchangeKernel.read cell.rest (start.c k)) (cell i),
       fun i k => read_nonneg (inRange.c_nonneg k) _⟩
   exact (marginOf_eq i kind).trans (margin_eq senses i kind)
 
-omit covered in
+omit sound covered in
 /-- What the cells read of the signals comes near what those of the state read. -/
 private theorem tendsto_reads (bounded : Bornology.IsBounded model.device.Ω) :
     Tendsto (fun alike : Alike limits (reach + 1) start => fun (i : start.alive) k =>
@@ -344,17 +351,27 @@ private theorem tendsto_reads (bounded : Bornology.IsBounded model.device.Ω) :
         (𝓝 fun i k => model.exchangeKernel.read (start.cell i).rest (start.c k)) := by
   have wider : InRange limits (reach + 1) start := inRange.mono (by linarith)
   have finite : IsFiniteMeasure model.device.volume := ⟨by simpa using bounded.measure_lt_top⟩
-  choose near near_eq using fun (alike : Alike limits (reach + 1) start) (i : start.alive) =>
-    exists_weight bounded (fun rod => 5 / 2 * rod.r)
-      (fun rod => mul_pos (by norm_num) rod.r_pos) (alike.cell i).rest
+  choose weights tents using fun alike : Alike limits (reach + 1) start =>
+    exists_weights bounded alike.state
+  let near (alike : Alike limits (reach + 1) start) (i : start.alive) :
+      Weight model.device.volume := (weights alike).near (numbersOf alike.cell) i
+  have near_eq (alike : Alike limits (reach + 1) start) (i : start.alive) :
+      (near alike i).w = model.exchangeKernel.w (alike.cell i).rest := by
+    refine ((tents alike).near_eq _ i).trans (congrArg (fun cell : Cell _ _ =>
+      model.exchangeKernel.w cell.rest) ?_)
+    exact cellOf_numbersOf (start := alike.state) (cell := alike.cell)
+      (alike.inRange.orderly.pressed i) (fun none => alike.inRange.unpressed none i) rfl rfl rfl rfl
+        (alike.inRange.species_nonneg i)
   refine tendsto_pi_nhds.mpr fun i => tendsto_pi_nhds.mpr fun k => ?_
   -- what is read is the amount of the weighed signal
   have reads (alike : Alike limits (reach + 1) start) :
       model.exchangeKernel.read (alike.cell i).rest (alike.c k) =
-        ‖(near alike i).weigh 1 (toAmount _ (alike.c k))‖ :=
-    (congrFun (congrFun (congrArg Prod.fst (senses_contents (start := alike.state)
-      (around := near alike) alike.inRange sound (near_eq alike) alike.inRange.c_nonneg
-        (numbersOf alike.cell))) i) k).symm
+        ‖(near alike i).weigh 1 (toAmount _ (alike.c k))‖ := by
+    refine Eq.symm (((near alike i).norm_weigh (toAmount_nonneg.mpr
+      (alike.inRange.c_nonneg k))).trans (integral_congr_ae ?_))
+    filter_upwards [coeFn_toAmount (alike.c k)] with x same
+    rw [same, near_eq alike i]
+    rfl
   have signal : Tendsto (fun alike : Alike limits (reach + 1) start => toAmount _ (alike.c k))
       (Alike.nearState limits (reach + 1) start)
         (𝓝 (toAmount model.device.volume (start.c k))) :=
@@ -367,15 +384,20 @@ private theorem tendsto_reads (bounded : Bornology.IsBounded model.device.Ω) :
       ((((near (Alike.self wider) i).weigh 1).continuous.tendsto _).comp signal)
     set m := ‖toAmount model.device.volume (start.c k)‖ + 1 with m_eq
     have m_pos : 0 < m := by positivity
-    have weights := (Alike.tendsto_self le_rfl wider).eventually
-      (Alike.eventually_tent_near bounded (fun rod => 5 / 2 * rod.r)
-        (fun rod => mul_pos (by norm_num) rod.r_pos)
-        (fun i => continuous_const.mul (Alike.continuous_r i)) (Alike.self wider)
-        (δ := ε / (2 * m)) (by positivity))
-    simp only [← near_eq, id] at weights
+    have cell := Alike.tendsto_cell (limits := limits) (reach := reach + 1) le_rfl i
+    obtain ⟨η, η_pos, close⟩ := exists_tentOf_near bounded (fun rod => 5 / 2 * rod.r)
+      (fun rod => mul_pos (by norm_num) rod.r_pos) (r := 5 / 2 * (start.cell i).rest.r)
+      (mul_pos (by norm_num) (start.cell i).rest.r_pos) (δ := ε / (2 * m)) (by positivity)
+    have weights : ∀ᶠ alike in Alike.nearState limits (reach + 1) start,
+        ∀ x, |(near alike i).w x - (near (Alike.self wider) i).w x| ≤ ε / (2 * m) := by
+      filter_upwards [Metric.tendsto_nhds.mp (tendsto_const_nhds (x := (5 / 2 : ℝ)) |>.mul
+        cell.cell_r) η η_pos, Metric.tendsto_nhds.mp cell.cell_x η η_pos] with alike radius place x
+      rw [near_eq, near_eq]
+      refine close _ _ radius ?_ place x
+      exact (congrArg abs (sub_self _)).trans_lt (abs_zero.trans_lt η_pos)
     filter_upwards [weights, signal.norm.eventually_lt_const (lt_add_one _)]
       with alike weights less
-    refine (Weight.norm_weigh_sub_le (weights i) 1 _).trans_lt ?_
+    refine (Weight.norm_weigh_sub_le weights 1 _).trans_lt ?_
     calc ε / (2 * m) * ‖toAmount model.device.volume (alike.c k)‖
         ≤ ε / (2 * m) * m := mul_le_mul_of_nonneg_left less.le (by positivity)
       _ = ε / 2 := by field_simp
@@ -403,7 +425,7 @@ theorem tendsto_marginOf (name : Name) (kind : Condition) :
           (𝓝 fun i k => model.exchangeKernel.read (start.cell i).rest (start.c k)) := by
       rcases isEmpty_or_nonempty (Fin model.names.signals) with none | ⟨⟨k₀⟩⟩
       · exact tendsto_pi_nhds.mpr fun _ => tendsto_pi_nhds.mpr isEmptyElim
-      · exact tendsto_reads sound inRange (isBounded_device covered k₀)
+      · exact tendsto_reads inRange (isBounded_device covered k₀)
     have continuous := (continuous_marginAt_alike wider sound i kind).tendsto
       (Alike.self wider, (fun i k => model.exchangeKernel.read (start.cell i).rest (start.c k),
         numbersOf start.cell))

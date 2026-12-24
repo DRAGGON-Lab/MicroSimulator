@@ -154,11 +154,6 @@ end Formulas
 variable {B : Type*} {l : Filter B} {f : B → Cell (Fin names.species) (Mark names)}
   {parent : Cell (Fin names.species) (Mark names)}
 
-/-- The lengths under load of cells that come near a cell come near. -/
-theorem _root_.Filter.Tendsto.cell_pressed_l (tendsto : Tendsto f l (𝓝 parent)) :
-    Tendsto (fun b => (f b).pressed.l) l (𝓝 parent.pressed.l) :=
-  (tendsto.cell_l.add tendsto.cell_C.neg).max tendsto_const_nhds
-
 /-- **The daughters of near cells are near**, where all have room to divide. -/
 theorem Document.Strain.tendsto_daughter (tendsto : Tendsto f l (𝓝 parent))
     (room : 2 * parent.rest.r ≤ parent.pressed.l)

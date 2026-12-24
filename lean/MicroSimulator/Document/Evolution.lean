@@ -1,8 +1,9 @@
 module
 
 public import MicroSimulator.Coupling.History /- Stretch -/
-public import MicroSimulator.Document.Production /- exists_length_le, exists_release_le -/
+public import MicroSimulator.Document.Moves /- drifting, exists_drifting_le -/
 public import MicroSimulator.Transport.Diffusing /- exists_isTestSolute_one -/
+public import Mathlib.MeasureTheory.SpecificCodomains.Pi /- Integrable.of_eval -/
 
 /-!
 # A colony between events
@@ -14,11 +15,11 @@ Between events a colony in range stays in range, and its census grows by no more
 
 which is `Model.exists_census_le`.
 
-Growth is not negative, so no cell shortens and the biomass never falls. The reach of the colony
-grows by what its cells lengthen. A species is diluted as its cell grows, and only its rule adds to
-it. The amount of a signal changes by what the cells release, take up, and break down, since none
-crosses the sides of the device. The law of a signal is stated for test fields, and the amount is
-that law for a field that is one all over the device.
+Growth is not negative, so no cell shortens at rest and the biomass never falls. The reach of the
+colony grows by what its cells lengthen, and by how far they push each other. A species is diluted
+as its cell grows, and only its rule adds to it. The amount of a signal changes by what the cells
+release, take up, and break down, since none crosses the sides of the device. The law of a signal is
+stated for test fields, and the amount is that law for a field that is one all over the device.
 -/
 
 @[expose] public section
@@ -69,11 +70,27 @@ omit solves in
 /-- Cells that solve the laws bear what pushes them. -/
 theorem bears (solves : model.coupled.IsSolution T start motion) {t : ℝ} (t_mem : t ∈ Icc 0 T) :
     model.Bears (postureAt motion t) :=
-  ⟨solves.rod_eq_pressed t_mem, model.coupled.contact.load_nonneg (solves.contact t t_mem)⟩
+  ⟨solves.rod_eq_pressed t_mem, solves.contact t t_mem⟩
 
-/-- A cell that nothing touches keeps its length at rest. -/
-theorem C_eq (unpressed : ∀ i, (start.cell i).C = 0) {t : ℝ} (t_mem : t ∈ Icc 0 T)
-    (i : start.alive) : (motion.cell t i).C = 0 := by
+/-- **A cell drifts** by what pushes it. -/
+theorem drifts (T_nonneg : 0 ≤ T) (i : start.alive) :
+    Integrates T (fun t => (motion.cell t i).rest.x) fun t => drifting (postureAt motion t) i := by
+  refine (solves.moves i).congr_ae T_nonneg (fun _ _ => rfl) ?_
+  filter_upwards [solves.flow] with t still t_mem
+  have rest : motion.u t = 0 := still t_mem
+  exact velocity_eq (motion.instant start.t t) i rest
+
+/-- Its axis turns so. -/
+theorem rotates (T_nonneg : 0 ≤ T) (i : start.alive) :
+    Integrates T (fun t => (motion.cell t i).rest.p) fun t => rotating (postureAt motion t) i := by
+  refine (solves.turns i).congr_ae T_nonneg (fun _ _ => rfl) ?_
+  filter_upwards [solves.flow] with t still t_mem
+  have rest : motion.u t = 0 := still t_mem
+  exact turning_eq (motion.instant start.t t) i rest
+
+/-- Where nothing pushes, a cell keeps its length at rest. -/
+theorem C_eq (none : model.mechanics.enabled = false) (unpressed : ∀ i, (start.cell i).C = 0)
+    {t : ℝ} (t_mem : t ∈ Icc 0 T) (i : start.alive) : (motion.cell t i).C = 0 := by
   have T_nonneg : 0 ≤ T := t_mem.1.trans t_mem.2
   set K : ℝ := model.coupled.stiffness
   have K_pos : 0 < K := model.coupled.stiffness_pos
@@ -88,7 +105,10 @@ theorem C_eq (unpressed : ∀ i, (start.cell i).C = 0) {t : ℝ} (t_mem : t ∈ 
   have rate_le : ∀ s ∈ Icc 0 T, ‖model.coupled.yielding (motion.instant start.t s) i‖ ≤
       12 * K / (Real.pi * μ * r / 5 * (2 * r)) * ‖(motion.cell s i).C‖ := by
     intro s s_mem
-    have free : motion.g s i = ⟨0, 0, 0, 0⟩ := solves.contact s s_mem i
+    have free : motion.g s i = ⟨0, 0, 0, 0⟩ := by
+      refine ((bears solves s_mem).forces_eq i).trans ?_
+      rw [contacts_eq_none model none]
+      exact Contacts.on_none _ _
     have wide : 2 * r ≤ (motion.rod s i).L := by
       have same : (motion.rod s i).r = r :=
         (solves.rod_r s s_mem i).trans (solves.radius s s_mem i)
@@ -126,19 +146,6 @@ theorem C_eq (unpressed : ∀ i, (start.cell i).C = 0) {t : ℝ} (t_mem : t ∈ 
       (.of_forall fun u u_mem => rate_le u ⟨u_mem.1.le, u_mem.2.trans s_mem.2⟩)
       ((integrable.mono_set (uIcc_subset_uIcc_left
         (by rwa [uIcc_of_le T_nonneg]))).const_mul _)
-
-/-- No load shortens a cell that nothing touches. -/
-theorem rod_eq (unpressed : ∀ i, (start.cell i).C = 0) {t : ℝ} (t_mem : t ∈ Icc 0 T)
-    (i : start.alive) : motion.rod t i = (motion.cell t i).rest := by
-  rw [solves.rod_eq_pressed t_mem i, Cell.pressed_eq (C_eq solves unpressed t_mem i)]
-
-/-- A cell that is held in place stays there. -/
-theorem x_eq {t : ℝ} (t_mem : t ∈ Icc 0 T) (i : start.alive) :
-    (motion.cell t i).rest.x = (start.cell i).rest.x := by
-  have still : ∀ s, model.coupled.velocity (motion.instant start.t s) i = 0 :=
-    fun _ => ite_eq_left trivial
-  have := (solves.moves i).eq t t_mem
-  simpa [still, solves.cell_start] using this
 
 /-- A cell lengthens at the rate of its growth. -/
 theorem lengthens (i : start.alive) : Integrates T (fun t => (motion.cell t i).rest.l)
@@ -222,7 +229,8 @@ theorem exists_inRange {t : ℝ} (t_mem : t ∈ Icc 0 T) :
       (fun _ _ => abs_nonneg _) (Finset.mem_univ i)
     linarith
   refine ⟨far, ⟨⟨fun i => ?_, solves.isPressed t_mem, fun i => ?_, fun i j k rest descends => ?_⟩,
-    fun i => ?_, fun i => ?_, C_eq solves inRange.unpressed t_mem,
+    fun i => ?_, fun i => ?_,
+    fun none => C_eq solves none (inRange.unpressed none) t_mem,
     fun i s => solves.species_nonneg t t_mem i s, fun k => solves.c_nonneg k t t_mem, fun i => ?_,
     fun i => ?_, fun i _ => ?_, ?_⟩⟩
   · exact (inRange.orderly.thick i).trans_eq (solves.radius t t_mem i).symm
@@ -275,11 +283,52 @@ theorem B_mono {s t : ℝ} (s_mem : s ∈ Icc 0 T) (t_mem : t ∈ Icc 0 T) (le :
   have later := law.eq t t_mem
   linarith
 
-/-- **The reach of a colony** in a motion, which grows with its biomass. -/
+/-- **How fast a colony spreads**: the greatest speed of its cells. -/
+noncomputable def spreading (motion : Motion model.device (Fin model.names.signals)
+    (Fin model.names.species) (Mark model.names) start.alive) (t : ℝ) : ℝ :=
+  ‖fun i => drifting (postureAt motion t) i‖
+
+omit solves sound inRange in
+/-- That is not negative. -/
+theorem spreading_nonneg (t : ℝ) : 0 ≤ spreading motion t :=
+  norm_nonneg _
+
+omit sound inRange in
+/-- It can be integrated. -/
+theorem intervalIntegrable_spreading (T_nonneg : 0 ≤ T) :
+    IntervalIntegrable (spreading motion) volume 0 T := by
+  rw [intervalIntegrable_iff_integrableOn_Ioc_of_le T_nonneg]
+  have whole : IntegrableOn (fun t (i : start.alive) => drifting (postureAt motion t) i)
+      (Ioc 0 T) volume := Integrable.of_eval fun i =>
+    (intervalIntegrable_iff_integrableOn_Ioc_of_le T_nonneg).mp
+      (drifts solves T_nonneg i).integrable
+  exact whole.norm
+
+omit solves sound inRange in
+/-- What a colony has spread is not negative. -/
+theorem integral_spreading_nonneg {t : ℝ} (t_nonneg : 0 ≤ t) :
+    0 ≤ ∫ s in 0..t, spreading motion s :=
+  intervalIntegral.integral_nonneg t_nonneg fun s _ => spreading_nonneg s
+
+omit sound inRange in
+/-- No cell goes farther than the colony spreads. -/
+theorem norm_x_le {t : ℝ} (t_mem : t ∈ Icc 0 T) (i : start.alive) :
+    ‖(motion.cell t i).rest.x‖ ≤
+      ‖(start.cell i).rest.x‖ + ∫ s in 0..t, spreading motion s := by
+  have T_nonneg := t_mem.1.trans t_mem.2
+  rw [(drifts solves T_nonneg i).eq t t_mem, solves.cell_start]
+  refine (norm_add_le _ _).trans (add_le_add le_rfl ?_)
+  exact intervalIntegral.norm_integral_le_of_norm_le t_mem.1
+    (.of_forall fun s _ => norm_le_pi_norm (fun i => drifting (postureAt motion s) i) i)
+    ((intervalIntegrable_spreading solves T_nonneg).mono_set (uIcc_subset_uIcc_left
+      (by rwa [uIcc_of_le T_nonneg])))
+
+/-- **The reach of a colony** in a motion, which grows with its biomass and as it spreads. -/
 noncomputable def reachAt (limits : model.Limits) (reach : ℝ) (motion : Motion model.device
     (Fin model.names.signals) (Fin model.names.species) (Mark model.names) start.alive)
     (t : ℝ) : ℝ :=
-  reach + ((postureAt motion t).biomass - start.biomass) / (Real.pi * limits.thinnest ^ 2)
+  reach + ((postureAt motion t).biomass - start.biomass) / (Real.pi * limits.thinnest ^ 2) +
+    ∫ s in 0..t, spreading motion s
 
 /-- **A colony in range stays in range** between events. -/
 theorem inRange_postureAt {t : ℝ} (t_mem : t ∈ Icc 0 T) :
@@ -306,6 +355,7 @@ theorem inRange_postureAt {t : ℝ} (t_mem : t ∈ Icc 0 T) :
     have := B_mono solves sound inRange zero_mem t_mem t_mem.1 j
     rw [solves.cell_start] at this
     exact sub_nonneg.mpr this
+  have spread_nonneg := integral_spreading_nonneg (motion := motion) t_mem.1
   refine { within with
     place_le := fun i => ?_
     divisionLength_le := fun i bounded => ?_
@@ -336,18 +386,20 @@ theorem inRange_postureAt {t : ℝ} (t_mem : t ∈ Icc 0 T) :
       exact mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left square Real.pi_pos.le)
         (sub_nonneg.mpr L_le)
     change ‖(motion.cell t i).rest.x‖ + (motion.cell t i).rest.L + limits.longest ≤ _
-    rw [x_eq solves t_mem i]
     unfold reachAt
-    linarith
+    linarith [norm_x_le solves t_mem i]
   · have mark := solves.mark t t_mem i
     change |(motion.cell t i).mark.divisionLength| ≤ _
     change (model.strain (motion.cell t i).mark.strain).HoldsDivisionLength at bounded
     rw [mark] at bounded ⊢
-    refine (inRange.divisionLength_le i bounded).trans (le_add_of_nonneg_right ?_)
-    positivity
+    refine (inRange.divisionLength_le i bounded).trans ?_
+    have more : 0 ≤ ((postureAt motion t).biomass - start.biomass) /
+        (Real.pi * limits.thinnest ^ 2) := by positivity
+    unfold reachAt
+    linarith
   · unfold reachAt
-    rw [mul_add, mul_div_cancel₀ _ pos.ne']
-    linarith [inRange.biomass_le]
+    rw [mul_add, mul_add, mul_div_cancel₀ _ pos.ne']
+    linarith [inRange.biomass_le, mul_nonneg pos.le spread_nonneg]
 
 end Laws
 
@@ -491,7 +543,10 @@ theorem continuousOn_censusAt (covered : model.coversDevice) (v : model.names.Qu
   | colony =>
     have whole : ContinuousOn (fun t => ∑ i, (motion.cell t i).rest.B) (Icc 0 T) :=
       continuousOn_finsetSum _ fun i _ => mass i
-    exact continuousOn_const.add ((whole.sub continuousOn_const).div_const _)
+    have spread := intervalIntegral.continuousOn_primitive_interval'
+      (intervalIntegrable_spreading solves T_nonneg) left_mem_uIcc
+    rw [uIcc_of_le T_nonneg] at spread
+    exact (continuousOn_const.add ((whole.sub continuousOn_const).div_const _)).add spread
 
 /-- A cell keeps to `q(t) ≤ q(0) + ∫ h`, where `h` is above the rate of its rule. Growth only
 dilutes what it has. -/
@@ -530,12 +585,14 @@ theorem species_le {h : ℝ → ℝ} (integrable : IntervalIntegrable h volume 0
   exact now.trans_le (add_le_add (mul_le_mul_of_nonneg_left before q_nonneg) rises)
 
 omit sound inRange in
-/-- The reach rises by at most the integral of `h`, where `h` is above the gain of the colony. -/
-theorem reach_le {h : ℝ → ℝ} (integrable : IntervalIntegrable h volume 0 T)
+/-- The reach rises by at most the integrals of `h`, which is above the gain of the colony, and of
+`h'`, which is above the speed of its cells. -/
+theorem reach_le {h h' : ℝ → ℝ} (integrable : IntervalIntegrable h volume 0 T)
+    (integrable' : IntervalIntegrable h' volume 0 T)
     (le : ∀ t ∈ Icc 0 T, ∑ i, rateAt motion i t * (motion.cell t i).rest.B ≤ h t)
-    {t : ℝ} (t_mem : t ∈ Icc 0 T) :
+    (le' : ∀ t ∈ Icc 0 T, spreading motion t ≤ h' t) {t : ℝ} (t_mem : t ∈ Icc 0 T) :
     reachAt limits reach motion t ≤
-      reach + (∫ u in 0..t, h u) / (Real.pi * limits.thinnest ^ 2) := by
+      reach + (∫ u in 0..t, h u) / (Real.pi * limits.thinnest ^ 2) + ∫ u in 0..t, h' u := by
   have law : Integrates T (fun t => (postureAt motion t).biomass)
       fun t => ∑ i, rateAt motion i t * (motion.cell t i).rest.B := by
     refine ⟨?_, fun t t_mem => ?_⟩
@@ -552,8 +609,13 @@ theorem reach_le {h : ℝ → ℝ} (integrable : IntervalIntegrable h volume 0 T
   simp only [first] at rises
   unfold reachAt
   have := limits.thinnest_pos
-  refine add_le_add le_rfl (div_le_div_of_nonneg_right ?_ (by positivity))
-  linarith
+  have part : uIcc 0 t ⊆ uIcc 0 T :=
+    uIcc_subset_uIcc_left (by rwa [uIcc_of_le T_nonneg])
+  refine add_le_add (add_le_add le_rfl (div_le_div_of_nonneg_right ?_ (by positivity))) ?_
+  · linarith
+  · exact intervalIntegral.integral_mono_on t_mem.1
+      ((intervalIntegrable_spreading solves T_nonneg).mono_set part) (integrable'.mono_set part)
+      fun u u_mem => le' u ⟨u_mem.1, u_mem.2.trans t_mem.2⟩
 
 end Laws
 
@@ -628,15 +690,19 @@ theorem exists_census_le (limits : model.Limits) (sound : model.isSound)
     linarith
   | colony =>
     obtain ⟨C, C_nonneg, bound⟩ := exists_gain_le limits sound covered K
+    obtain ⟨C', C'_nonneg, bound'⟩ := exists_drifting_le limits sound
     have thin := limits.thinnest_pos
-    refine ⟨C / (Real.pi * limits.thinnest ^ 2), by positivity,
+    refine ⟨C / (Real.pi * limits.thinnest ^ 2) + C', by positivity,
       fun T reach start motion solves inRange within t t_mem => ?_⟩
     have T_nonneg := t_mem.1.trans t_mem.2
     have := reach_le (limits := limits) (reach := reach) solves T_nonneg
-      (shared solves inRange T_nonneg C) (fun u u_mem => bound _ _
-        (inRange_postureAt solves sound inRange u_mem) (bears solves u_mem)
-        (within u u_mem)) t_mem
-    rw [intervalIntegral.integral_const_mul, mul_div_right_comm] at this
+      (shared solves inRange T_nonneg C) (shared solves inRange T_nonneg C')
+      (fun u u_mem => bound _ _ (inRange_postureAt solves sound inRange u_mem)
+        (bears solves u_mem) (within u u_mem))
+      (fun u u_mem => bound' _ _ (inRange_postureAt solves sound inRange u_mem)
+        (bears solves u_mem)) t_mem
+    rw [intervalIntegral.integral_const_mul, intervalIntegral.integral_const_mul,
+      mul_div_right_comm, add_assoc, ← add_mul] at this
     exact this
 
 end Model

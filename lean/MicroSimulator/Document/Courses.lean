@@ -1,0 +1,569 @@
+module
+
+public import MicroSimulator.Coupling.MovingCourse /- IsCourse -/
+public import MicroSimulator.Document.Evolution /- drifts, rotates -/
+public import MicroSimulator.Document.Numbers /- Model.moving -/
+
+/-!
+# Solutions of a document are courses
+
+`CoupledModel.IsSolution` demands of a motion each law of the coupled model, and `IsCourse` demands
+of numbers and signals the laws of a colony that moves. For a covered document the two are the same.
+No event is random and the fluid is at rest, so what is left of a cell are its numbers,
+`Model.numbersOf`, and the cell that has them is the cell itself, `Model.cellOf_numbersOf`.
+
+The numbers of an axis are three, and it has length one. A course keeps it so, by
+`Model.unit_of_integrates`: a turn is across the axis, so it changes the length only where that is
+not one.
+
+`Model.isSolution_motionOf` makes a solution of numbers and signals that obey the laws, and
+`Model.numbers_isSolution` finds the laws of the numbers in a solution. For the signals,
+`Model.transport_eq` shows that the law of transport is the weak equation of a signal that the cells
+change at the rate of `MovingColony.signalRate`.
+-/
+
+@[expose] public section
+
+open MeasureTheory Set
+open scoped Gradient RealInnerProductSpace
+
+namespace MicroSimulator.Model
+
+open Document
+
+variable {model : Model} {start : model.State}
+
+/-! ### Numbers and cells -/
+
+/-- **The numbers of given cells.** -/
+noncomputable def numbersOf
+    (cell : start.alive → Cell (Fin model.names.species) (Mark model.names)) (j : Number start) :
+    ℝ :=
+  match j.2 with
+  | .place k => (cell j.1).rest.x k
+  | .axis k => (cell j.1).rest.p k
+  | .length => (cell j.1).pressed.l
+  | .compression => (cell j.1).C
+  | .species q => (cell j.1).q q * (cell j.1).rest.B
+
+/-- **Numbers that cells can have**: every axis has length one, no number is negative that may not
+be, and nothing is pressed where nothing pushes. -/
+structure IsOfCells (z : Number start → ℝ) : Prop where
+  /-- an axis has length one -/
+  unit : ∀ i, ‖axisOf z i‖ = 1
+  /-- no other number is negative, but for those of a place -/
+  nonneg : ∀ j, ¬ j.2.IsSigned → 0 ≤ z j
+  /-- nothing is pressed where nothing pushes -/
+  unpressed : model.mechanics.enabled = false → ∀ i, z (i, .compression) = 0
+
+/-- The compression of such a cell is its number. -/
+theorem IsOfCells.compressionOf_eq {z : Number start → ℝ} (ofCells : IsOfCells z)
+    (i : start.alive) : compressionOf z i = z (i, .compression) := by
+  unfold compressionOf
+  split_ifs with pushes
+  · exact max_eq_left (ofCells.nonneg (i, .compression) not_false)
+  · exact (ofCells.unpressed (Bool.eq_false_iff.mpr pushes) i).symm
+
+/-- **A cell that differs from the start only in its numbers is the one that has them.** -/
+theorem cellOf_numbersOf {cell : start.alive → Cell (Fin model.names.species) (Mark model.names)}
+    {i : start.alive} (pressed : (cell i).IsPressed)
+    (unpressed : model.mechanics.enabled = false → (cell i).C = 0)
+    (r_eq : (cell i).rest.r = (start.cell i).rest.r)
+    (mark : (cell i).mark = (start.cell i).mark)
+    (events : (cell i).events = (start.cell i).events)
+    (waited : (cell i).waited = (start.cell i).waited) (q_nonneg : ∀ q, 0 ≤ (cell i).q q) :
+    cellOf (numbersOf cell) i = cell i := by
+  have C_eq : compressionOf (numbersOf cell) i = (cell i).C := by
+    unfold compressionOf
+    split_ifs with pushes
+    · exact max_eq_left pressed.1
+    · exact (unpressed (Bool.eq_false_iff.mpr pushes)).symm
+  have l_eq : lengthOf (numbersOf cell) i + compressionOf (numbersOf cell) i =
+      (cell i).rest.l := by
+    rw [C_eq]
+    change max (cell i).pressed.l 0 + _ = _
+    rw [max_eq_left (cell i).pressed.l_nonneg, pressed.l_eq, sub_add_cancel]
+  have axis : (if ‖axisOf (numbersOf cell) i‖ = 1 then axisOf (numbersOf cell) i
+      else (start.cell i).rest.p) = (cell i).rest.p := ite_eq_left (cell i).rest.unit_p
+  have rest : rodOf (numbersOf cell) i = (cell i).rest := by
+    have x_eq : centerOf (numbersOf cell) i = (cell i).rest.x := rfl
+    unfold rodOf
+    simp only [axis, l_eq, x_eq, ← r_eq]
+  have B_pos := (cell i).rest.B_pos
+  have q_eq : (fun q => max (numbersOf cell (i, .species q)) 0 / (rodOf (numbersOf cell) i).B) =
+      (cell i).q := by
+    funext q
+    change max ((cell i).q q * (cell i).rest.B) 0 / _ = _
+    rw [rest, max_eq_left (mul_nonneg (q_nonneg q) B_pos.le), mul_div_cancel_right₀ _ B_pos.ne']
+  unfold cellOf
+  rw [q_eq, rest, C_eq]
+  generalize cell i = this at *
+  obtain ⟨_, _, _, _, _, _⟩ := this
+  simp only at mark events waited
+  subst mark events waited
+  rfl
+
+/-- The cell that has numbers that cells can have has these numbers. -/
+theorem numbersOf_cellOf {z : Number start → ℝ} (ofCells : IsOfCells z) :
+    numbersOf (cellOf z) = z := by
+  funext j
+  obtain ⟨i, j | j | _ | _ | q⟩ := j
+  · rfl
+  · exact congrFun (congrArg WithLp.ofLp (ite_eq_left (ofCells.unit i))) j
+  · exact (pressed_cellOf_l z i).trans (max_eq_left (ofCells.nonneg (i, .length) not_false))
+  · exact ofCells.compressionOf_eq i
+  · change max (z (i, .species q)) 0 / (cellOf z i).rest.B * (cellOf z i).rest.B = _
+    rw [div_mul_cancel₀ _ (cellOf z i).rest.B_pos.ne']
+    exact max_eq_left (ofCells.nonneg (i, .species q) not_false)
+
+/-- The numbers of cells are such numbers. -/
+theorem isOfCells_numbersOf
+    {cell : start.alive → Cell (Fin model.names.species) (Mark model.names)}
+    (pressed : ∀ i, (cell i).IsPressed)
+    (unpressed : model.mechanics.enabled = false → ∀ i, (cell i).C = 0)
+    (q_nonneg : ∀ i q, 0 ≤ (cell i).q q) : IsOfCells (numbersOf cell) where
+  unit i := (cell i).rest.unit_p
+  nonneg j unsigned := by
+    obtain ⟨i, j | j | _ | _ | q⟩ := j
+    · exact absurd trivial unsigned
+    · exact absurd trivial unsigned
+    · exact (cell i).pressed.l_nonneg
+    · exact (pressed i).1
+    · exact mul_nonneg (q_nonneg i q) (cell i).rest.B_pos.le
+  unpressed := unpressed
+
+/-! ### What is read along a motion -/
+
+/-- **Motions** of the cells of a state of a document. -/
+abbrev MotionFrom (start : model.State) :=
+  Motion model.device (Fin model.names.signals) (Fin model.names.species) (Mark model.names)
+    start.alive
+
+variable {T t : ℝ} {motion : MotionFrom start}
+
+/-- **The motion has the cells that have the numbers, and the cells sense the numbers and what they
+read of the signals.** -/
+structure Senses (motion : MotionFrom start) (t : ℝ) (s : Sensed start) : Prop where
+  /-- the cells are those that have the numbers -/
+  cell_eq : motion.cell t = cellOf s.2
+  /-- they bear what pushes them -/
+  bears : model.Bears (postureAt motion t)
+  /-- an axis has length one -/
+  unit : ∀ i, ‖axisOf s.2 i‖ = 1
+  /-- they read the signals -/
+  read_eq : ∀ i k, model.exchangeKernel.read (cellOf s.2 i).rest (motion.c t k).fst = s.1 i k
+  /-- what they read is not negative -/
+  read_nonneg : ∀ i k, 0 ≤ s.1 i k
+
+namespace Senses
+
+variable {s : Sensed start} (senses : Senses motion t s)
+include senses
+
+/-- The rod of a cell is that of its numbers. -/
+theorem rod_eq (i : start.alive) : motion.rod t i = (cellOf s.2 i).pressed :=
+  (senses.bears.rod_eq i).trans (congrArg Cell.pressed (congrFun senses.cell_eq i))
+
+/-- A cell lies where its numbers have it. -/
+theorem place_eq (i : start.alive) : (motion.rod t i).place = placeOf s.2 i := by
+  rw [senses.rod_eq i]
+  exact place_cellOf s.2 i (senses.unit i)
+
+/-- What pushes on a cell is what pushes at these places. -/
+theorem push_eq (i : start.alive) : motion.g t i = pushOf s.2 i :=
+  (senses.bears.forces_eq i).trans
+    (congrArg (fun x => model.contacts.on x i) (funext senses.place_eq))
+
+/-- A cell moves as its numbers have it. -/
+theorem drifting_eq (i : start.alive) : drifting (postureAt motion t) i = driftOf s.2 i := by
+  unfold drifting driftOf
+  exact congrArg₂ _ (senses.place_eq i) (senses.push_eq i)
+
+/-- It turns so. -/
+theorem rotating_eq (i : start.alive) : rotating (postureAt motion t) i = turnOf s.2 i := by
+  unfold rotating turnOf
+  exact congrArg₂ _ (senses.place_eq i) (senses.push_eq i)
+
+/-- Its load presses it so. -/
+theorem shortening_eq (ofCells : IsOfCells s.2) (i : start.alive) :
+    shortening (postureAt motion t) i = pressOf s.2 i := by
+  have C_eq : (motion.cell t i).C = compressionOf s.2 i :=
+    congrArg Cell.C (congrFun senses.cell_eq i)
+  have whole : shortening (postureAt motion t) i = press (model.environment.viscosity : ℚ)
+      (model.mechanics.axialStiffness : ℚ) (placeOf s.2 i) (compressionOf s.2 i)
+        (pushOf s.2 i) := by
+    unfold shortening
+    rw [show (postureAt motion t).cell i = motion.cell t i from rfl, C_eq]
+    exact congrArg₂ (fun x g => press _ _ x _ g) (senses.place_eq i) (senses.push_eq i)
+  rw [whole]
+  unfold pressOf
+  split_ifs with pushes
+  · rfl
+  · have none := Bool.eq_false_iff.mpr pushes
+    have free : pushOf s.2 i = ⟨0, 0, 0, 0⟩ := by
+      unfold pushOf
+      rw [contacts_eq_none model none, Contacts.on_none]
+    rw [free, ofCells.compressionOf_eq i, ofCells.unpressed none i]
+    simp [press, yieldRate]
+
+/-- The reading is that of the document, but for the time, which no rule reads. -/
+theorem readingOf_eq (i : start.alive) :
+    readingOf s i = { model.reading (motion.posture start.t t) i with t := start.t } := by
+  have c_eq (k : Fin model.names.signals) : max (s.1 i k) 0 =
+      model.exchangeKernel.read (motion.rod t i) (motion.c t k).fst := by
+    rw [max_eq_left (senses.read_nonneg i k), ← senses.read_eq i k, senses.rod_eq i]
+    rfl
+  have cell_eq : cellOf s.2 i = motion.cell t i := (congrFun senses.cell_eq i).symm
+  unfold readingOf
+  simp only [c_eq, ← senses.rod_eq i]
+  rw [cell_eq]
+  rfl
+
+/-- The strain of a cell is that of the start. -/
+theorem strain_eq (i : start.alive) :
+    model.strain (motion.cell t i).mark.strain = strainAt i := by
+  rw [congrFun senses.cell_eq i]
+  rfl
+
+/-- The cell grows as its numbers have it. -/
+theorem growing_eq (i : start.alive) : model.growing (postureAt motion t) i = growthOf s i := by
+  unfold growthOf
+  rw [senses.readingOf_eq i, ← senses.strain_eq i, ← senses.push_eq i]
+  rfl
+
+/-- The cell gains biomass so. -/
+theorem gain_eq (i : start.alive) : model.coupled.gain (motion.instant start.t t) i =
+    growthOf s i * (cellOf s.2 i).rest.B := by
+  rw [Model.gain_eq, ← congrFun senses.cell_eq i]
+  exact congrArg (· * _) (senses.growing_eq i)
+
+/-- It lengthens so. -/
+theorem elongation_eq (i : start.alive) :
+    rateAt motion i t * (motion.cell t i).rest.L = growthOf s i * (cellOf s.2 i).rest.L := by
+  rw [congrFun senses.cell_eq i]
+  exact congrArg (· * _) (senses.growing_eq i)
+
+/-- The rate of a rule is so. -/
+theorem rate_eq (i : start.alive) (rule : Strain model.names → Option (Rule model.names)) :
+    (model.strain (motion.cell t i).mark.strain).valueOf
+      (model.coupled.reading (motion.instant start.t t) i)
+      (model.coupled.gain (motion.instant start.t t) i)
+      (rule (model.strain (motion.cell t i).mark.strain)) = rateOf s i (rule (strainAt i)) := by
+  unfold rateOf
+  rw [senses.gain_eq i, senses.readingOf_eq i, senses.strain_eq i]
+  rfl
+
+/-- Its chemistry is so. -/
+theorem expression_eq (i : start.alive) (q : Fin model.names.species) :
+    model.coupled.rules.expression (model.coupled.reading (motion.instant start.t t) i)
+      (model.coupled.gain (motion.instant start.t t) i) q * (motion.cell t i).rest.B =
+      changeOf s (i, .species q) := by
+  refine congrArg₂ (· * ·) (senses.rate_eq i fun strain => strain.expression q) ?_
+  rw [congrFun senses.cell_eq i]
+
+/-- It gives so. -/
+theorem exchange_eq (i : start.alive) (k : Fin model.names.signals) :
+    model.coupled.exchange (motion.instant start.t t) i k = givesOf s i k :=
+  senses.rate_eq i fun strain => strain.exchange k
+
+/-- It breaks down so. -/
+theorem degradation_eq (i : start.alive) (k : Fin model.names.signals) :
+    model.coupled.rules.degradation (model.coupled.reading (motion.instant start.t t) i) k *
+      (motion.cell t i).rest.B = breaksOf s i k := by
+  unfold breaksOf
+  rw [senses.readingOf_eq i, ← senses.strain_eq i, ← congrFun senses.cell_eq i]
+  rfl
+
+end Senses
+
+/-! ### An axis keeps its length -/
+
+/-- **An axis whose numbers obey the laws keeps the length one.** -/
+theorem unit_of_integrates {limits : model.Limits} {reach : ℝ}
+    (inRange : InRange limits reach start) (sound : model.isSound) {s : ℝ → Sensed start}
+    (T_nonneg : 0 ≤ T)
+    (numbers : ∀ j, Integrates T (fun t => (s t).2 j) fun t => changeOf (s t) j)
+    (unit : ∀ i, ‖axisOf (s 0).2 i‖ = 1) (t_mem : t ∈ Icc 0 T) (i : start.alive) :
+    ‖axisOf (s t).2 i‖ = 1 := by
+  -- the places stay in a ball
+  have continuous : ContinuousOn (fun t => (s t).2) (Icc 0 T) :=
+    continuousOn_pi.mpr fun j => (numbers j).continuousOn T_nonneg
+  have places : Continuous fun z : Number start → ℝ => placeOf z :=
+    (locallyLipschitz_placeOf (limits := limits) (reach := reach)
+      (start := start)).continuous.comp
+        ((continuous_const (y := Alike.self inRange)).prodMk
+          ((continuous_const (y := (0 : start.alive → Fin model.names.signals → ℝ))).prodMk
+            continuous_id))
+  obtain ⟨R, R_le⟩ := isCompact_Icc.exists_bound_of_continuousOn
+    (places.comp_continuousOn continuous)
+  obtain ⟨A, A_nonneg, near⟩ := Contacts.exists_inner_turn_le (viscosity_pos model)
+    (friction_nonneg model) limits.thinnest_pos (isRegular_of_isSound sound limits) R i
+  have law : Integrates T (fun t => axisOf (s t).2 i) fun t => turnOf (s t).2 i :=
+    integrates_coordinates.mpr fun j => numbers (i, .axis j)
+  exact law.norm_eq_one (unit i) A_nonneg (fun u u_mem => near _
+    (placeOf_mem (Alike.self inRange, (0, (s u).2)) (R_le u u_mem)) _ rfl) t_mem
+
+/-- **Numbers that obey the laws are those of cells**, if they start so and no length, compression,
+or amount is negative. -/
+theorem isOfCells_of_integrates {limits : model.Limits} {reach : ℝ}
+    (inRange : InRange limits reach start) (sound : model.isSound) {s : ℝ → Sensed start}
+    (T_nonneg : 0 ≤ T)
+    (numbers : ∀ j, Integrates T (fun t => (s t).2 j) fun t => changeOf (s t) j)
+    (z_start : (s 0).2 = numbersOf start.cell)
+    (nonneg : ∀ t ∈ Icc 0 T, ∀ j, ¬ j.2.IsSigned → 0 ≤ (s t).2 j) (t_mem : t ∈ Icc 0 T) :
+    IsOfCells (s t).2 where
+  unit := unit_of_integrates inRange sound T_nonneg numbers
+    (fun i => by rw [z_start]; exact (start.cell i).rest.unit_p) t_mem
+  nonneg := nonneg t t_mem
+  unpressed none i := by
+    have still : ∀ u, changeOf (s u) (i, .compression) = 0 := fun u =>
+      ite_eq_right (Bool.eq_false_iff.mp none)
+    have law := (numbers (i, .compression)).eq t t_mem
+    simp only [still, intervalIntegral.integral_zero, add_zero] at law
+    rw [law, z_start]
+    exact inRange.unpressed none i
+
+/-! ### Numbers and signals make a motion -/
+
+/-- **The motion of cells with the numbers `z`**, among the signals `p`. -/
+noncomputable def motionOf (p : ℝ → Fin model.names.signals → model.device.SoluteField)
+    (z : ℝ → Number start → ℝ) : MotionFrom start where
+  cell t := cellOf (z t)
+  rod t i := (cellOf (z t) i).pressed
+  g t := model.contacts.on fun i => (cellOf (z t) i).pressed.place
+  u _ := 0
+  c := p
+
+variable {p : ℝ → Fin model.names.signals → model.device.SoluteField} {z : ℝ → Number start → ℝ}
+  {ρ : ℝ → start.alive → Fin model.names.signals → ℝ}
+
+/-- The cells of such a motion sense what they are to sense. -/
+theorem senses_motionOf (unit : ∀ i, ‖axisOf (z t) i‖ = 1)
+    (read_eq : ∀ i k, model.exchangeKernel.read (cellOf (z t) i).rest (p t k).fst = ρ t i k)
+    (read_nonneg : ∀ i k, 0 ≤ ρ t i k) : Senses (motionOf p z) t (ρ t, z t) :=
+  ⟨rfl, ⟨fun _ => rfl, fun _ => rfl⟩, unit, read_eq, read_nonneg⟩
+
+/-- **Numbers and signals that obey the laws make a solution.** -/
+theorem isSolution_motionOf (T_nonneg : 0 ≤ T) (pressed : ∀ i, (start.cell i).IsPressed)
+    (unpressed : model.mechanics.enabled = false → ∀ i, (start.cell i).C = 0)
+    (q_nonneg : ∀ i q, 0 ≤ (start.cell i).q q)
+    (read_eq : ∀ t ∈ Icc 0 T, ∀ i k,
+      model.exchangeKernel.read (cellOf (z t) i).rest (p t k).fst = ρ t i k)
+    (read_nonneg : ∀ t ∈ Icc 0 T, ∀ i k, 0 ≤ ρ t i k)
+    (z_start : z 0 = numbersOf start.cell) (ofCells : ∀ t ∈ Icc 0 T, IsOfCells (z t))
+    (numbers : ∀ j, Integrates T (fun t => z t j) fun t => changeOf (ρ t, z t) j)
+    (c_start : ∀ k, (p 0 k).fst = start.c k)
+    (square_integrable : ∀ k, MemLp (fun t => p t k) 2 (volume.restrict (Icc 0 T)))
+    (c_mem : ∀ k, ∀ᵐ t, t ∈ Icc 0 T → p t k ∈ model.device.solutes nofun)
+    (c_nonneg : ∀ k, ∀ t ∈ Icc 0 T, 0 ≤ (p t k).fst)
+    (transports : ∀ k φ, model.device.IsTestSolute 0 φ →
+      Integrates T (fun t => ∫ x in model.device.Ω, (p t k).fst x * φ x)
+        fun t => model.coupled.transport ((motionOf p z).instant start.t t) k φ) :
+    model.coupled.IsSolution T start (motionOf p z) := by
+  have senses (t) (t_mem : t ∈ Icc 0 T) : Senses (motionOf p z) t (ρ t, z t) :=
+    senses_motionOf (ofCells t t_mem).unit (read_eq t t_mem) (read_nonneg t t_mem)
+  have yields (i : start.alive) : Integrates T (fun t => ((motionOf p z).cell t i).C)
+      fun t => pressOf (z t) i :=
+    (numbers (i, .compression)).congr_ae T_nonneg
+      (fun t t_mem => ((ofCells t t_mem).compressionOf_eq i).symm) (.of_forall fun _ _ => rfl)
+  exact
+  { cell_start := by
+      funext i
+      change cellOf (z 0) i = _
+      rw [z_start]
+      exact cellOf_numbersOf (pressed i) (fun none => unpressed none i) rfl rfl rfl rfl
+        (q_nonneg i)
+    c_start := c_start
+    mark := fun _ _ _ => rfl
+    events := fun _ _ _ => rfl
+    radius := fun _ _ _ => rfl
+    rod_x := fun _ _ _ => rfl
+    rod_p := fun _ _ _ => rfl
+    rod_r := fun _ _ _ => rfl
+    rod_l := fun t _ i => (isPressed_cellOf (z t) i).l_eq
+    C_nonneg := fun t _ i => compressionOf_nonneg (z t) i
+    contact := fun _ _ _ => rfl
+    flow := .of_forall fun _ _ => rfl
+    moves := fun i => (integrates_coordinates.mpr fun j => numbers (i, .place j)).congr T_nonneg
+      fun t t_mem => ((velocity_eq ((motionOf p z).instant start.t t) i rfl).trans
+        ((senses t t_mem).drifting_eq i)).symm
+    turns := fun i => (integrates_coordinates.mpr fun j => numbers (i, .axis j)).congr_ae T_nonneg
+      (fun t t_mem => (ite_eq_left ((ofCells t t_mem).unit i)).symm) (.of_forall fun t t_mem =>
+        ((turning_eq ((motionOf p z).instant start.t t) i rfl).trans
+          ((senses t t_mem).rotating_eq i)).symm)
+    elongates := fun i => by
+      refine ((numbers (i, .length)).add (yields i)).congr_ae T_nonneg (fun t t_mem => ?_)
+        (.of_forall fun t t_mem => ?_)
+      · exact congrArg (· + _) (max_eq_left ((ofCells t t_mem).nonneg (i, .length) not_false)).symm
+      · rw [show model.coupled.elongation ((motionOf p z).instant start.t t) i =
+          rateAt (motionOf p z) i t * ((motionOf p z).cell t i).rest.L from mul_right_comm _ _ _,
+          (senses t t_mem).elongation_eq i]
+        exact sub_add_cancel _ _
+    yields := fun i => (yields i).congr T_nonneg fun t t_mem =>
+      ((senses t t_mem).shortening_eq (ofCells t t_mem) i).symm
+    expresses := fun i q => by
+      refine (numbers (i, .species q)).congr_ae T_nonneg (fun t t_mem => ?_)
+        (.of_forall fun t t_mem => ((senses t t_mem).expression_eq i q).symm)
+      exact (congrFun (numbersOf_cellOf (ofCells t t_mem)) (i, .species q)).symm
+    species_nonneg := fun t _ i q =>
+      div_nonneg (le_max_right _ _) (cellOf (z t) i).rest.B_pos.le
+    waits := fun i => integrates_const T (start.cell i).waited
+    square_integrable := square_integrable
+    c_mem := c_mem
+    c_nonneg := c_nonneg
+    transports := transports }
+
+/-! ### A solution has numbers -/
+
+section Solution
+
+variable (solves : model.coupled.IsSolution T start motion)
+  (unpressed : model.mechanics.enabled = false → ∀ i, (start.cell i).C = 0)
+include solves unpressed
+
+/-- **The cells of a solution are those that have its numbers.** -/
+theorem cell_eq (t_mem : t ∈ Icc 0 T) : motion.cell t = cellOf (numbersOf (motion.cell t)) := by
+  funext i
+  refine (cellOf_numbersOf (solves.isPressed t_mem i)
+    (fun none => C_eq solves none (unpressed none) t_mem i) (solves.radius t t_mem i)
+    (solves.mark t t_mem i) (solves.events t t_mem i) ?_
+    fun q => solves.species_nonneg t t_mem i q).symm
+  have still : ∀ s, model.coupled.events.hazard (motion.posture start.t s) i = 0 := fun _ => rfl
+  have := (solves.waits i).eq t t_mem
+  simpa [still, solves.cell_start] using this
+
+/-- The numbers of a solution are those of cells. -/
+theorem isOfCells_isSolution (t_mem : t ∈ Icc 0 T) :
+    IsOfCells (numbersOf (motion.cell t) : Number start → ℝ) :=
+  isOfCells_numbersOf (solves.isPressed t_mem)
+    (fun none => C_eq solves none (unpressed none) t_mem) (solves.species_nonneg t t_mem)
+
+/-- **The cells of a solution sense its numbers** and what they read of its signals. -/
+theorem senses_isSolution (t_mem : t ∈ Icc 0 T)
+    (read_eq : ∀ i k, model.exchangeKernel.read (motion.cell t i).rest (motion.c t k).fst = ρ t i k)
+    (read_nonneg : ∀ i k, 0 ≤ ρ t i k) : Senses motion t (ρ t, numbersOf (motion.cell t)) := by
+  have same := cell_eq solves unpressed t_mem
+  refine ⟨same, bears solves t_mem, fun i => (motion.cell t i).rest.unit_p, fun i k => ?_,
+    read_nonneg⟩
+  refine Eq.trans ?_ (read_eq i k)
+  exact congrArg (fun cell : Cell _ _ => model.exchangeKernel.read cell.rest _)
+    (congrFun same i).symm
+
+/-- **The numbers of a solution change at their rates.** -/
+theorem numbers_isSolution (T_nonneg : 0 ≤ T)
+    (read_eq : ∀ t ∈ Icc 0 T, ∀ i k,
+      model.exchangeKernel.read (motion.cell t i).rest (motion.c t k).fst = ρ t i k)
+    (read_nonneg : ∀ t ∈ Icc 0 T, ∀ i k, 0 ≤ ρ t i k) (j : Number start) :
+    Integrates T (fun t => numbersOf (motion.cell t) j) fun t =>
+      changeOf (ρ t, numbersOf (motion.cell t)) j := by
+  have senses (t) (t_mem : t ∈ Icc 0 T) : Senses motion t (ρ t, numbersOf (motion.cell t)) :=
+    senses_isSolution solves unpressed t_mem (read_eq t t_mem) (read_nonneg t t_mem)
+  have presses (t) (t_mem : t ∈ Icc 0 T) (i : start.alive) :=
+    (senses t t_mem).shortening_eq (isOfCells_isSolution solves unpressed t_mem) i
+  obtain ⟨i, j | j | _ | _ | q⟩ := j
+  · exact (integrates_coordinates.mp (drifts solves T_nonneg i) j).congr T_nonneg fun t t_mem =>
+      congrFun (congrArg WithLp.ofLp ((senses t t_mem).drifting_eq i)) j
+  · exact (integrates_coordinates.mp (rotates solves T_nonneg i) j).congr T_nonneg fun t t_mem =>
+      congrFun (congrArg WithLp.ofLp ((senses t t_mem).rotating_eq i)) j
+  · refine ((lengthens solves i).add
+      ((solves.yields i).map (-ContinuousLinearMap.id ℝ ℝ))).congr_ae T_nonneg
+        (fun t t_mem => ?_) (.of_forall fun t t_mem => ?_)
+    · exact ((solves.isPressed t_mem i).l_eq.trans (sub_eq_add_neg _ _)).symm
+    · rw [(senses t t_mem).elongation_eq i]
+      refine Eq.trans ?_ (sub_eq_add_neg _ _).symm
+      exact congrArg (_ + -·) (presses t t_mem i)
+  · exact (solves.yields i).congr T_nonneg fun t t_mem => presses t t_mem i
+  · exact (solves.expresses i q).congr T_nonneg fun t t_mem =>
+      (senses t t_mem).expression_eq i q
+
+end Solution
+
+/-! ### The law of transport -/
+
+/-- **Weights by which the cells of a document read and cover the space around them**: those of its
+two tents, at the place that the numbers give each cell. -/
+structure Weights.AreTents (weights : Weights start model.device.volume) : Prop where
+  /-- a cell reads by the exchange kernel -/
+  near_eq : ∀ z i, (weights.near z i).w = model.exchangeKernel.w (cellOf z i).rest
+  /-- it covers space by the crowd kernel -/
+  around_eq : ∀ z i, (weights.around z i).w = model.coupled.crowdKernel.w (cellOf z i).rest
+
+variable {limits : model.Limits} {reach : ℝ} (inRange : InRange limits reach start)
+  (sound : model.isSound) [IsFiniteMeasure model.device.volume]
+  {weights : Weights start model.device.volume}
+
+/-- **The law of transport of a covered document** is the weak equation of a signal that the cells
+change at their signal rate. -/
+theorem transport_eq
+    (tents : weights.AreTents) {s : Sensed start} (senses : Senses motion t s)
+    (still : motion.u t = 0)
+    (k : Fin model.names.signals) {φ : ℝ³ → ℝ} (test : model.device.IsTestSolute 0 φ) :
+    model.coupled.transport (motion.instant start.t t) k φ =
+      -(model.coupled.D k * ∫ x in model.device.Ω, ⟪(motion.c t k).snd x, ∇ φ x⟫) -
+        0 * (∫ x in model.device.Ω, (motion.c t k).fst x * φ x) +
+        ∫ x in model.device.Ω,
+          (moving inRange sound weights).signalRate 2 s k (motion.c t k).fst x * φ x := by
+  have near_read (i : start.alive) (f : ℝ³ → ℝ) :
+      model.exchangeKernel.read (motion.rod t i) f =
+        ∫ x in model.device.Ω, (weights.near s.2 i).w x * f x := by
+    rw [tents.near_eq s.2 i, senses.rod_eq i]
+    rfl
+  -- diffusion
+  have spreads : ∫ x in model.device.Ω, ⟪(motion.c t k).fst x • (motion.u t).fst x -
+      (model.coupled.D k * model.coupled.slowing (motion.rod t) (fun i => (motion.cell t i).mark) x)
+        • (motion.c t k).snd x, ∇ φ x⟫ =
+      -(model.coupled.D k * ∫ x in model.device.Ω, ⟪(motion.c t k).snd x, ∇ φ x⟫) := by
+    rw [← integral_const_mul, ← integral_neg]
+    have none : (motion.u t).fst =ᵐ[model.device.volume] 0 := by
+      rw [still]
+      exact Lp.coeFn_zero _ _ _
+    refine integral_congr_ae ?_
+    filter_upwards [none] with x x_none
+    change ⟪_ - (model.coupled.D k * 1) • _, _⟫ = _
+    rw [x_none, Pi.zero_apply, smul_zero, zero_sub, inner_neg_left, mul_one, inner_smul_left]
+    rfl
+  -- what the cells break down
+  have broken : ∫ x in model.device.Ω, model.coupled.loss (motion.instant start.t t) k x *
+      (motion.c t k).fst x * φ x =
+      ∑ i, breaksOf s i k * ∫ x in model.device.Ω,
+        (weights.around s.2 i).w x * ((motion.c t k).fst x * φ x) := by
+    have part (i : start.alive) : Integrable (fun x => breaksOf s i k *
+        ((weights.around s.2 i).w x * ((motion.c t k).fst x * φ x))) model.device.volume :=
+      ((test.integrable_mul (motion.c t k).fst).bdd_mul (c := (weights.around s.2 i).most)
+        (weights.around s.2 i).measurable (.of_forall fun x => by
+          rw [Real.norm_of_nonneg ((weights.around s.2 i).nonneg x)]
+          exact (weights.around s.2 i).le_most x)).const_mul _
+    simp only [← integral_const_mul]
+    rw [← integral_finsetSum _ fun i _ => part i]
+    refine integral_congr_ae (.of_forall fun x => ?_)
+    unfold CoupledModel.loss
+    simp only [Finset.sum_mul]
+    refine Finset.sum_congr rfl fun i _ => ?_
+    have weight : model.coupled.crowdKernel.w (motion.rod t i) x = (weights.around s.2 i).w x := by
+      rw [tents.around_eq s.2 i, senses.rod_eq i]
+      rfl
+    change _ * _ * model.coupled.crowdKernel.w (motion.rod t i) x * _ * _ = _
+    rw [weight, ← senses.degradation_eq i k, mul_assoc, mul_assoc]
+    rfl
+  rw [(moving inRange sound weights).integral_signalRate_mul s k _ test.integrable_mul,
+    zero_mul, sub_zero]
+  unfold CoupledModel.transport
+  refine (congrArg₂ (· + ·) (congrArg₂ (· - ·) spreads broken) (Finset.sum_congr rfl fun i _ => ?_ :
+    _ = ∑ i, (max (givesOf s i k) 0 * (∫ x in model.device.Ω, (weights.near s.2 i).w x * φ x) -
+      max (-givesOf s i k) 0 / s.1 i k * (∫ x in model.device.Ω,
+        (weights.near s.2 i).w x * ((motion.c t k).fst x * φ x))))).trans ?_
+  · rw [senses.exchange_eq i k]
+    change _ * model.exchangeKernel.read (motion.rod t i) φ - _ *
+      (model.exchangeKernel.read (motion.rod t i) (fun x => (motion.c t k).fst x * φ x) /
+        model.exchangeKernel.read (motion.rod t i) (motion.c t k).fst) = _
+    have reads : model.exchangeKernel.read (motion.rod t i) (motion.c t k).fst = s.1 i k := by
+      rw [← senses.read_eq i k, senses.rod_eq i]
+      rfl
+    rw [reads, near_read, near_read]
+    ring
+  · rw [sub_add, ← Finset.sum_sub_distrib, sub_eq_add_neg, ← Finset.sum_neg_distrib]
+    refine congrArg (_ + ·) (Finset.sum_congr rfl fun i _ => ?_)
+    rw [neg_sub]
+    rfl
+
+end MicroSimulator.Model

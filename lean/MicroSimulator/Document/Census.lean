@@ -86,6 +86,8 @@ structure Limits where
   thinnest_le : ∀ s, thinnest ≤ ((model.strain s).leastRadius : ℝ)
   /-- no strain is thicker -/
   le_thickest : ∀ s, ((model.strain s).greatestRadius : ℝ) ≤ thickest
+  /-- the thickest cell is one of a strain, so it fits where all strains do -/
+  thickest_lt : ∀ W : ℝ, 0 < W → (∀ s, ((model.strain s).greatestRadius : ℝ) < W) → thickest < W
   /-- the drawn lengths are below their bound -/
   sample_le : ∀ s length, (model.strain s).divisionLength = some length →
     (model.strain s).HoldsDivisionLength → ∀ u, |length.sample u| ≤ longest
@@ -110,8 +112,8 @@ structure InRange (reach : ℝ) (state : model.State) : Prop where
   /-- no cell is thicker than its strain -/
   greatest_radius : ∀ i,
     (state.cell i).rest.r ≤ ((model.strain (state.cell i).mark.strain).greatestRadius : ℝ)
-  /-- every cell has its length at rest -/
-  unpressed : ∀ i, (state.cell i).C = 0
+  /-- every cell has its length at rest where nothing pushes -/
+  unpressed : model.mechanics.enabled = false → ∀ i, (state.cell i).C = 0
   /-- no level of a species is negative -/
   species_nonneg : ∀ i s, 0 ≤ (state.cell i).q s
   /-- no concentration is negative -/
@@ -212,13 +214,19 @@ theorem exists_read_le (covered : model.coversDevice) (limits : model.Limits) :
     ((Lp.memLp (c k)).integrable one_le_two)).trans ?_
   exact mul_le_mul_of_nonneg_right (le_max_right _ _) (integral_nonneg_of_ae nonneg)
 
-/-- **The cells bear what pushes them**: each has the length that its compression leaves it, and no
-load pulls. -/
+/-- **The cells bear what pushes them**: each has the length that its compression leaves it, and the
+contacts do to it what they do at the places of all. -/
 structure Bears (now : model.Posture) : Prop where
   /-- a cell is as long as its compression leaves it -/
   rod_eq : ∀ i, now.rod i = (now.cell i).pressed
-  /-- a load presses -/
-  load_nonneg : ∀ i, 0 ≤ (now.g i).load
+  /-- the forces are those of the contacts -/
+  forces_eq : ∀ i, now.g i = model.contacts.on (fun j => (now.rod j).place) i
+
+/-- A load presses. -/
+theorem Bears.load_nonneg {now : model.Posture} (bears : model.Bears now) (i : now.alive) :
+    0 ≤ (now.g i).load := by
+  rw [bears.forces_eq i]
+  exact Contacts.load_on_nonneg model.presses_contacts (fun j => (now.rod j).r_pos) i
 
 /-- What the load on a cell leaves of its growth. -/
 noncomputable def shareOf (now : model.Posture) (i : now.alive) : ℝ :=
@@ -240,8 +248,9 @@ noncomputable def InRange.sight {reach : ℝ} {now : model.Posture}
   pressed_le := (congrArg Rod.l (bears.rod_eq i)).trans_le (within.orderly.pressed i).l_le
   share_mem := ⟨model.coupled.f.nonneg _ (bears.load_nonneg i),
     model.coupled.f.le_one _ (bears.load_nonneg i)⟩
-  unpressed _ := ⟨congrArg Rod.l ((bears.rod_eq i).trans (Cell.pressed_eq (within.unpressed i))),
-    rfl⟩
+  unpressed none :=
+    ⟨congrArg Rod.l ((bears.rod_eq i).trans (Cell.pressed_eq (within.unpressed none i))),
+      model.response_eq_one none _⟩
   strain_eq := rfl
   property_eq := rfl
   levels_nonneg v := by

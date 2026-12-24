@@ -11,10 +11,10 @@ reaches after a time is a function of the state and the time, `Model.advance`. I
 flow, `advance_advance`: to advance by `s` and then by `t` is to advance by `s + t`.
 
 The margin of a condition and the state that an event leaves are functions of the state as well,
-since nothing loads a cell that does not push. `Model.marginOf` and `Model.leave` state them for the
-name of a cell, and give a value also where no living cell has the name. A history of the document
-is then made of these three functions, and whether it depends continuously on its start is a
-question about them.
+since the places of the cells decide what pushes on each. `Model.marginOf` and `Model.leave` state
+them for the name of a cell, and give a value also where no living cell has the name. A history of
+the document is then made of these three functions, and whether it depends continuously on its start
+is a question about them.
 -/
 
 @[expose] public section
@@ -29,11 +29,12 @@ variable {model : Model}
 
 /-! ### The posture of a state -/
 
-/-- **The posture of a state** whose cells nothing touches. -/
-def settled (state : model.State) : model.Posture where
+/-- **The posture of a state**: each cell has the length that its compression leaves it, and the
+contacts push as they do where the cells lie. -/
+noncomputable def settled (state : model.State) : model.Posture where
   toState := state
   rod i := (state.cell i).pressed
-  g _ := ⟨0, 0, 0, 0⟩
+  g := model.contacts.on fun i => (state.cell i).pressed.place
 
 /-- A solution is in the posture of its state. -/
 theorem postureAt_eq_settled {start : model.State} {T t : ℝ} {motion : MotionFrom start}
@@ -41,9 +42,11 @@ theorem postureAt_eq_settled {start : model.State} {T t : ℝ} {motion : MotionF
     postureAt motion t = settled (postureAt motion t).toState := by
   have rods : motion.rod t = fun i => (motion.cell t i).pressed :=
     funext (solves.rod_eq_pressed t_mem)
-  have forces : motion.g t = fun _ => ⟨0, 0, 0, 0⟩ := funext fun i => solves.contact t t_mem i
+  have forces : motion.g t = model.contacts.on fun i => (motion.cell t i).pressed.place := by
+    refine (funext (bears solves t_mem).forces_eq).trans ?_
+    exact congrArg (fun rod : start.alive → Rod => model.contacts.on fun j => (rod j).place) rods
   unfold postureAt Motion.posture settled
-  rw [rods, forces]
+  rw [forces, rods]
 
 /-! ### The state after a time -/
 
@@ -51,7 +54,7 @@ theorem postureAt_eq_settled {start : model.State} {T t : ℝ} {motion : MotionF
 noncomputable def rest (start : model.State) : MotionFrom start where
   cell _ := start.cell
   rod _ i := (start.cell i).pressed
-  g _ _ := ⟨0, 0, 0, 0⟩
+  g _ := model.contacts.on fun i => (start.cell i).pressed.place
   u _ := 0
   c _ k := WithLp.toLp 2 (start.c k, 0)
 
@@ -104,19 +107,14 @@ theorem InRange.advance (t_nonneg : 0 ≤ t) : ∃ far, InRange limits far (adva
 
 /-- **Between events only the numbers of a cell change.** -/
 theorem advance_cell (t_nonneg : 0 ≤ t) (i : start.alive) :
-    ((Model.advance start t).cell i).rest.x = (start.cell i).rest.x ∧
-      ((Model.advance start t).cell i).rest.p = (start.cell i).rest.p ∧
-      ((Model.advance start t).cell i).rest.r = (start.cell i).rest.r ∧
-      ((Model.advance start t).cell i).C = (start.cell i).C ∧
+    ((Model.advance start t).cell i).rest.r = (start.cell i).rest.r ∧
       ((Model.advance start t).cell i).mark = (start.cell i).mark ∧
       ((Model.advance start t).cell i).events = (start.cell i).events ∧
       ((Model.advance start t).cell i).waited = (start.cell i).waited := by
   have solves := isSolution_solutionOf sound covered inRange t_nonneg
   have now : t ∈ Icc 0 t := ⟨t_nonneg, le_rfl⟩
   have waited := congrArg Cell.waited (congrFun (cell_eq solves inRange.unpressed now) i)
-  exact ⟨x_eq solves now i, p_eq solves now i, solves.radius t now i,
-    (C_eq solves inRange.unpressed now i).trans (inRange.unpressed i).symm, solves.mark t now i,
-    solves.events t now i, waited⟩
+  exact ⟨solves.radius t now i, solves.mark t now i, solves.events t now i, waited⟩
 
 /-- **To advance twice is to advance by the sum of the times.** -/
 theorem advance_advance (s_nonneg : 0 ≤ s) (t_nonneg : 0 ≤ t) :

@@ -31,10 +31,10 @@ has the monomial `a b`, and the Hill function `a² / (K + a²)` has the monomial
 monomials is zero. What only events change, such as a property, is in no monomial, since it cannot
 drive a rate to infinity.
 
-The place of a cell is not so harmless. A cell that nothing pushes stays where it is, but its
-daughters lie farther out than it did. Let growth rise with the place as `exp x`. The cells at the
-edge then divide ever faster, each time a step farther out, and the edge is infinitely far away in
-finite time. So a place grows with the colony.
+The place of a cell is not so harmless. Cells push each other outward, and even where nothing
+pushes, the daughters of a cell lie farther out than it did. Let growth rise with the place as
+`exp x`. The cells at the edge then divide ever faster, each time a step farther out, and the edge
+is infinitely far away in finite time. So a place grows with the colony.
 
 To see that a Hill function is bounded, the analysis has to know that the divisor grows as fast as
 what is divided. A bound of a value that is not negative therefore also lists monomials of its

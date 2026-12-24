@@ -88,6 +88,11 @@ theorem _root_.Filter.Tendsto.cell_events : ∀ᶠ b in l, (f b).events = cell.e
 theorem _root_.Filter.Tendsto.cell_waited : Tendsto (fun b => (f b).waited) l (𝓝 cell.waited) :=
   (tendsto_coordinates tendsto).snd_nhds.snd_nhds.snd_nhds.snd_nhds
 
+/-- The lengths under load come near. -/
+theorem _root_.Filter.Tendsto.cell_pressed_l :
+    Tendsto (fun b => (f b).pressed.l) l (𝓝 cell.pressed.l) :=
+  (tendsto.cell_l.add tendsto.cell_C.neg).max tendsto_const_nhds
+
 end Parts
 
 /-! ### States -/

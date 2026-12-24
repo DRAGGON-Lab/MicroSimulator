@@ -23,8 +23,9 @@ public import MicroSimulator.Document.Passage
 public import MicroSimulator.Document.Joined
 public import MicroSimulator.Document.Run
 public import MicroSimulator.Document.Bounds
-public import MicroSimulator.Document.Still
-public import MicroSimulator.Document.StillMotion
+public import MicroSimulator.Document.Moves
+public import MicroSimulator.Document.Numbers
+public import MicroSimulator.Document.Courses
 public import MicroSimulator.Document.Between
 public import MicroSimulator.Document.Due
 public import MicroSimulator.Document.History
@@ -58,14 +59,17 @@ monomials, `Holds` and `Functions` prove the arithmetic of bounds, `Sound` concl
 rule, and `Reads` for the rules of a document on the cells of its colony. `Bounded` proves that
 quantities that grow no faster than a sound document allows stay bounded, and `Count` that a colony
 of bounded biomass has boundedly many events. `Rates`, `Census`, and `Production` prove that a
-colony produces no more at an instant than the check says, and `Evolution` that it grows no faster
-between events. `Passage` proves what an event leaves, `Joined` makes one function of time of the
-stretches of a run, and `Run` follows a colony over many events. `Bounds` concludes that every run
-of a sound document up to a time stays below one bound and has boundedly many events.
+colony produces no more at an instant than the check says, `Moves` that its cells push each other
+apart no faster than the size of the colony allows, and `Evolution` that it grows and spreads no
+faster between events. `Passage` proves what an event leaves, `Joined` makes one function of time of
+the stretches of a run, and `Run` follows a colony over many events. `Bounds` concludes that every
+run of a sound document up to a time stays below one bound and has boundedly many events.
 
-Between events a document has one solution. `Still` reads its cells as a colony that stays where it
-is and shares signals, `StillMotion` shows that the laws of the two are the same, and `Between`
-concludes that a solution exists for as long as is asked and that there is only one. `Due` proves
+Between events a document has one solution. `Numbers` describes its cells by finitely many numbers,
+the place and the axis of each among them, and proves that the rates of these numbers have no jumps,
+also where cells touch. `Courses` shows that the laws of the numbers and of the signals are those of
+the document, and `Between` concludes that a solution exists for as long as is asked and that there
+is only one. `Due` proves
 that an event has a first time, and `History` that a valid document has one history for almost all
 draws. `NearStart` proves that near starts have near solutions between events.
 

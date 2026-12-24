@@ -44,7 +44,27 @@ variable {model : Model} {limits : model.Limits} {reach : ℝ} {now : model.Post
 /-- The strain of a cell in range is sound. -/
 theorem isSound_strain (sound : model.isSound) (s : Fin model.names.strains) :
     (model.strain s).isSound model.mechanics.enabled model.environment.removal :=
-  of_decide_eq_true (Bool.and_eq_true_iff.mp sound).1 s
+  of_decide_eq_true (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp sound).1).1 s
+
+/-- Nothing in a sound model runs away. -/
+theorem isTame_of_isSound (sound : model.isSound) : model.isTame :=
+  (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp sound).1).2
+
+/-- **What pushes in a sound model is regular** among cells in range. -/
+theorem isRegular_of_isSound (sound : model.isSound) (limits : model.Limits) :
+    model.contacts.IsRegular limits.thinnest limits.thickest := by
+  have fits := (Bool.and_eq_true_iff.mp sound).2
+  unfold Model.fits at fits
+  by_cases pushes : model.mechanics.enabled
+  · simp only [pushes, Bool.not_true, Bool.false_or, List.all_eq_true, Option.all_eq_true,
+      decide_eq_true_eq] at fits
+    exact isRegular_contacts limits.thinnest_pos fun wall wall_mem W W_mem =>
+      limits.thickest_lt _ (Rat.cast_pos.mpr W.2) fun s =>
+        Rat.cast_lt.mpr (fits wall wall_mem W (by rw [show wall.bore = some W from W_mem]; rfl) s)
+  · intro surface mem
+    unfold contacts at mem
+    rw [ite_eq_right pushes] at mem
+    simp [Contacts.none] at mem
 
 /-- No cell in range would shrink with no load. -/
 theorem InRange.growthRate_nonneg (sound : model.isSound)
@@ -222,7 +242,7 @@ theorem exists_gain_le (sound : model.isSound) (covered : model.coversDevice) (K
   obtain ⟨C, C_nonneg, growth⟩ := exists_growth_le limits sound covered K
   have subset s : (model.rise s (model.strain s).growth).map (· + of .colony) ⊆
       model.production .colony := fun t t_mem =>
-    List.mem_flatMap.mpr ⟨s, List.mem_finRange s, t_mem⟩
+    List.mem_append_left _ (List.mem_flatMap.mpr ⟨s, List.mem_finRange s, t_mem⟩)
   obtain ⟨D, D_nonneg, part⟩ := exists_part_le _ .colony .colony subset K
   have E_nonneg : 0 ≤ Real.pi * limits.thinnest ^ 2 := by positivity
   set E := Real.pi * limits.thinnest ^ 2

@@ -1,6 +1,6 @@
 module
 
-public import MicroSimulator.Document.Accepted /- quorum -/
+public import MicroSimulator.Document.Accepted /- quorum, crowd -/
 public import MicroSimulator.Document.Dependence /- eventually_reaches -/
 public import MicroSimulator.Document.Outcome /- outcome -/
 public import MicroSimulator.WellPosedness.Goal /- EveryValidModelIsWellPosed -/
@@ -14,7 +14,8 @@ public import MicroSimulator.WellPosedness.Goal /- EveryValidModelIsWellPosed -/
 that passes has one history for almost all draws, one distribution of states at each time, and
 depends continuously on its start wherever its thresholds are crossed cleanly. Its user proves
 nothing. The check is a computation, and this theorem says what its answer means.
-`isWellPosed_quorum` applies it to a document, whose check Lean computes.
+`isWellPosed_quorum` applies it to a document, whose check Lean computes, and `isWellPosed_crowd` to
+one whose cells push on each other and on the walls of a box.
 -/
 
 @[expose] public section
@@ -60,5 +61,10 @@ theorem everyValidModelIsWellPosed : EveryValidModelIsWellPosed :=
 /-- **A colony that counts itself is well-posed**, because its document passes the check. -/
 theorem isWellPosed_quorum : Accepted.quorum.IsWellPosed :=
   everyValidModelIsWellPosed _ Accepted.validates_quorum
+
+/-- **A colony that fills a box is well-posed**, though its cells push, slide, and slow down under
+load. -/
+theorem isWellPosed_crowd : Accepted.crowd.IsWellPosed :=
+  everyValidModelIsWellPosed _ Accepted.validates_crowd
 
 end MicroSimulator

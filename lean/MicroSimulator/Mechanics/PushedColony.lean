@@ -1,0 +1,125 @@
+module
+
+public import MicroSimulator.Growth.LoadResponse /- LoadResponse -/
+public import MicroSimulator.Mechanics.Contact.Bodies /- heldInBall -/
+public import MicroSimulator.Mechanics.Contact.ColonyForce /- Contacts.isSteady_on -/
+public import MicroSimulator.Mechanics.PushedCell /- drift, turn, press -/
+
+/-!
+# How a colony that pushes moves
+
+`Contacts` gives what is done to each cell of a colony, and `PushedCell` how a cell moves by it.
+Together they make the motion of every cell a function of the places of all. That function has no
+jump, so the places decide one motion.
+
+Two bounds go with it. The speed of a cell is at most a multiple of `1 + R + N`, for `N` cells that
+lie within `R` (`Contacts.exists_norm_drift_le`), so a colony spreads no faster than exponentially.
+And a turn keeps an axis of length one at that length (`Contacts.exists_inner_turn_le`): the square
+of the length changes at a rate that is zero with its distance from one.
+-/
+
+@[expose] public section
+
+open scoped RealInnerProductSpace
+
+namespace MicroSimulator.Contacts
+
+variable {contacts : Contacts} {ι : Type} [Fintype ι] [LinearOrder ι] {thin thick μ κ K : ℝ}
+  (μ_pos : 0 < μ) (κ_nonneg : 0 ≤ κ) (thin_pos : 0 < thin) (regular : contacts.IsRegular thin thick)
+include thin_pos regular
+
+/-- **What a load leaves of growth has no jump**, for a response that has none. -/
+theorem isSteady_response (presses : contacts.Presses) (f : LoadResponse)
+    (steady : ∃ K, 0 ≤ K ∧ ∀ F F' : ℝ, 0 ≤ F → 0 ≤ F' → |f F - f F'| ≤ K * |F - F'|) (R : ℝ)
+    (i : ι) : IsSteady (coloniesWithin ι thin thick R) fun x => f (contacts.on x i).load := by
+  obtain ⟨K, K_nonneg, near⟩ := steady
+  have load_nonneg : ∀ x ∈ coloniesWithin ι thin thick R, 0 ≤ (contacts.on x i).load :=
+    fun x within => load_on_nonneg presses (fun j => thin_pos.trans_le (within j).2.2.2.1) i
+  refine .of_le ⟨1, fun x within => ?_⟩ (contacts.isSteady_on thin_pos regular R i).2.2.1 K_nonneg
+    fun x x_mem y y_mem => near _ _ (load_nonneg x x_mem) (load_nonneg y y_mem)
+  rw [Real.norm_of_nonneg (f.nonneg _ (load_nonneg x within))]
+  exact f.le_one _ (load_nonneg x within)
+
+include μ_pos
+
+/-- **The rate at which its load presses a cell shorter has no jump**, for the places of the colony
+and the compression of the cell. -/
+theorem isSteady_press (K_pos : 0 < K) (R : ℝ) (i : ι) :
+    IsSteady (coloniesWithin ι thin thick R ×ˢ {C : ℝ | |C| ≤ R})
+      fun s => MicroSimulator.press μ K (s.1 i) s.2 (contacts.on s.1 i) := by
+  have place {f : (ι → RodPlace ℝ³) → ℝ}
+      (steady : IsSteady (coloniesWithin ι thin thick R) f) :
+      IsSteady (coloniesWithin ι thin thick R ×ˢ {C : ℝ | |C| ≤ R}) fun s => f s.1 :=
+    steady.along (fun _ within => within.1) fun _ _ => le_max_left _ _
+  exact MicroSimulator.isSteady_press (x := fun s : (ι → RodPlace ℝ³) × ℝ => s.1 i)
+    (g := fun s => contacts.on s.1 i) μ_pos thin_pos (fun s within => within.1 i)
+    (place (isSteady_length.ofCell i)) (place ((isSteady_radius thin_pos).ofCell i)) K_pos
+    (.of_coordinate (fun _ within => within.2) fun _ _ => le_max_right _ _)
+    (place (contacts.isSteady_on thin_pos regular R i).2.2.1)
+
+include κ_nonneg
+
+/-- **The velocity of each cell of a colony has no jump.** -/
+theorem isSteady_drift (R : ℝ) (i : ι) : IsSteady (coloniesWithin ι thin thick R)
+    fun x => drift μ κ (x i) (contacts.on x i) := by
+  obtain ⟨steady_F, _, _, steady_pressing⟩ := contacts.isSteady_on thin_pos regular R i
+  exact MicroSimulator.isSteady_drift μ_pos κ_nonneg thin_pos (fun _ within => within i)
+    (isSteady_axis.ofCell i) (isSteady_length.ofCell i) ((isSteady_radius thin_pos).ofCell i)
+    steady_F steady_pressing
+
+/-- **The turn of each cell of a colony has no jump.** -/
+theorem isSteady_turn (R : ℝ) (i : ι) : IsSteady (coloniesWithin ι thin thick R)
+    fun x => turn μ κ (x i) (contacts.on x i) := by
+  obtain ⟨_, steady_Q, _, steady_pressing⟩ := contacts.isSteady_on thin_pos regular R i
+  exact MicroSimulator.isSteady_turn μ_pos κ_nonneg thin_pos (fun _ within => within i)
+    (isSteady_axis.ofCell i) (isSteady_length.ofCell i) ((isSteady_radius thin_pos).ofCell i)
+    steady_Q steady_pressing
+
+omit [Fintype ι] [LinearOrder ι] in
+/-- **No cell moves faster than a multiple of the size of its colony**: of how far out it lies and
+how many cells there are. -/
+theorem exists_norm_drift_le : ∃ A, 0 ≤ A ∧ ∀ {ι : Type} [Fintype ι] [LinearOrder ι] (R : ℝ),
+    ∀ x ∈ coloniesWithin ι thin thick R, ∀ i,
+      ‖drift μ κ (x i) (contacts.on x i)‖ ≤ A * (1 + R + Fintype.card ι) := by
+  obtain ⟨A, A_nonneg, drift_le⟩ := MicroSimulator.exists_norm_drift_le μ_pos κ_nonneg thin_pos
+  obtain ⟨B, B_nonneg, F_le⟩ := contacts.exists_norm_F_le thin_pos regular
+  refine ⟨A * B, mul_nonneg A_nonneg B_nonneg, fun {ι} _ _ R x within i => ?_⟩
+  rw [mul_assoc]
+  exact (drift_le thick R _ (within i) _).trans
+    (mul_le_mul_of_nonneg_left (F_le R x within i) A_nonneg)
+
+/-- **A turn keeps the length of a unit axis.** For the axis `p`, held to the unit ball where it
+acts, `d‖p‖²/dt = 2 ⟪p, dp/dt⟫` is at most a multiple of `|1 - ‖p‖²|`. -/
+theorem exists_inner_turn_le (R : ℝ) (i : ι) : ∃ A, 0 ≤ A ∧
+    ∀ x ∈ coloniesWithin ι thin thick R, ∀ p, (x i).2.1 = heldInBall 1 p →
+      |⟪p, turn μ κ (x i) (contacts.on x i)⟫| ≤ A * |1 - ‖p‖ ^ 2| := by
+  obtain ⟨⟨B, B_le⟩, _⟩ := (contacts.isSteady_on thin_pos regular R i).2.1
+  refine ⟨(Real.pi * μ * thin ^ 3 / 8)⁻¹ * |B|, by positivity, fun x within p axis => ?_⟩
+  have slow := one_div_tumbling_le μ_pos κ_nonneg thin_pos (within i) (contacts.on x i)
+  unfold turn
+  set c := 1 / (rubbing κ (x i) (contacts.on x i) * _ / 12 + _)
+  have Q_le := (B_le x within).trans (le_abs_self B)
+  set Q := (contacts.on x i).Q
+  rw [axis]
+  rcases le_or_gt ‖p‖ 1 with inside | outside
+  · have value : ⟪p, c • (Q - ⟪p, Q⟫ • p)⟫ = c * ⟪p, Q⟫ * (1 - ‖p‖ ^ 2) := by
+      rw [inner_smul_right, inner_sub_right, inner_smul_right, real_inner_self_eq_norm_sq]
+      ring
+    rw [heldInBall_eq inside, value, abs_mul, abs_mul, abs_of_nonneg slow.1]
+    refine mul_le_mul_of_nonneg_right (mul_le_mul slow.2 ?_ (abs_nonneg _) (by positivity))
+      (abs_nonneg _)
+    calc |⟪p, Q⟫| ≤ ‖p‖ * ‖Q‖ := abs_real_inner_le_norm _ _
+      _ ≤ 1 * |B| := by gcongr
+      _ = |B| := one_mul _
+  · have pos : 0 < ‖p‖ := one_pos.trans outside
+    have held : heldInBall 1 p = ‖p‖⁻¹ • p := by
+      rw [heldInBall, one_mul, min_eq_right (inv_le_one_of_one_le₀ outside.le)]
+    have value : ⟪p, c • (Q - ⟪heldInBall 1 p, Q⟫ • heldInBall 1 p)⟫ = 0 := by
+      rw [held, inner_smul_right, inner_sub_right, inner_smul_right, inner_smul_right,
+        real_inner_smul_left, real_inner_self_eq_norm_sq]
+      field_simp
+      ring
+    rw [value, abs_zero]
+    positivity
+
+end MicroSimulator.Contacts

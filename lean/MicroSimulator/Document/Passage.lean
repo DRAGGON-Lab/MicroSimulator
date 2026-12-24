@@ -182,7 +182,7 @@ theorem InRange.jump {now : model.Posture} (within : InRange limits reach now.to
   have cases := jump_cases (within.orderly.pressed i) due u
   have thin := limits.thinnest_pos
   obtain ⟨orderly, _⟩ := jump_le thin within.orderly due u
-  refine ⟨orderly, fun j => ?_, fun j => ?_, fun j => ?_, fun j s => ?_, ?_, fun j => ?_,
+  refine ⟨orderly, fun j => ?_, fun j => ?_, fun none j => ?_, fun j s => ?_, ?_, fun j => ?_,
     fun j => ?_, fun j => ?_, ?_⟩
   · rcases cases j with ⟨_, same⟩ | ⟨_, daughter⟩
     · exact same ▸ within.least_radius _
@@ -193,8 +193,8 @@ theorem InRange.jump {now : model.Posture} (within : InRange limits reach now.to
     · rw [daughter.strain_eq, daughter.r_eq]
       exact within.greatest_radius i
   · rcases cases j with ⟨_, same⟩ | ⟨_, daughter⟩
-    · exact same ▸ within.unpressed _
-    · exact daughter.unpressed (within.unpressed i)
+    · exact same ▸ within.unpressed none _
+    · exact daughter.unpressed (within.unpressed none i)
   · rcases cases j with ⟨_, same⟩ | ⟨_, daughter⟩
     · exact same ▸ within.species_nonneg _ s
     · rw [daughter.q_eq]

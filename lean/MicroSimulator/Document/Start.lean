@@ -39,8 +39,10 @@ structure IsStart (state : model.State) : Prop where
   /-- no cell is thicker than its strain -/
   greatest_radius : ∀ i,
     (state.cell i).rest.r ≤ ((model.strain (state.cell i).mark.strain).greatestRadius : ℝ)
-  /-- every cell has its length at rest -/
-  unpressed : ∀ i, (state.cell i).C = 0
+  /-- no cell is shorter than its compression allows -/
+  pressed : ∀ i, (state.cell i).IsPressed
+  /-- every cell has its length at rest where nothing pushes -/
+  unpressed : model.mechanics.enabled = false → ∀ i, (state.cell i).C = 0
   /-- no level of a species is negative -/
   species_nonneg : ∀ i s, 0 ≤ (state.cell i).q s
   /-- no property is below the range of its strain -/
@@ -217,7 +219,7 @@ theorem initialSpecies_nonneg (sound : model.isSound) (strain : Fin model.names.
     (s : Fin model.names.species) :
     Strain.hasNonneg ((model.strain strain).initialSpecies s) := by
   simp only [isSound, Bool.and_eq_true, decide_eq_true_eq] at sound
-  have strain_sound := sound.1 strain
+  have strain_sound := sound.1.1 strain
   simp only [Strain.isSound, Bool.and_eq_true, decide_eq_true_eq] at strain_sound
   exact (strain_sound.1.2 s).1
 
@@ -237,7 +239,8 @@ theorem isStart_founding (sound : model.isSound) (u : ℕ → ℕ → unitInterv
     refine (model.r_founderRod _ _).trans_le (Rat.cast_le.mpr ?_)
     exact (le_foldl_max _ _).2 _
       (List.mem_cons_of_mem _ (List.mem_map_of_mem (founder_mem i)))
-  · exact fun _ => rfl
+  · exact fun _ => Cell.isPressed_of_eq rfl
+  · exact fun _ _ => rfl
   · intro i s
     change 0 ≤ (Strain.founderSpecies _ _ s).sample _
     unfold Strain.founderSpecies

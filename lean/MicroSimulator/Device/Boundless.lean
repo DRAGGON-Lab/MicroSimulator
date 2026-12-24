@@ -56,22 +56,38 @@ theorem nearestOverFloor_mem (x : ℝ³) : nearestOverFloor x ∈ closure Device
     rw [dist_eq_norm, sub_add_cancel_left, norm_neg, apart]
     linarith
 
-/-- The nearest point over a floor varies continuously. -/
-theorem continuous_nearestOverFloor : Continuous nearestOverFloor := by
-  refine (PiLp.continuous_toLp 2 _).comp (continuous_pi fun i => ?_)
+/-- Coordinates that move no farther than those of a point make a point that does not either. -/
+theorem dist_le_of_abs_le {x y v w : ℝ³} (le : ∀ i, |v i - w i| ≤ |x i - y i|) :
+    dist v w ≤ dist x y := by
+  rw [dist_eq_norm, dist_eq_norm, EuclideanSpace.norm_eq, EuclideanSpace.norm_eq]
+  refine Real.sqrt_le_sqrt (Finset.sum_le_sum fun i _ => ?_)
+  exact pow_le_pow_left₀ (norm_nonneg _) (le i) 2
+
+/-- **The nearest point over a floor** moves no farther than its point. -/
+theorem lipschitzWith_nearestOverFloor : LipschitzWith 1 nearestOverFloor := by
+  refine .of_dist_le_mul fun x y => ?_
+  rw [NNReal.coe_one, one_mul]
+  refine dist_le_of_abs_le fun i => ?_
   fin_cases i
-  · exact PiLp.continuous_apply 2 _ 0
-  · exact PiLp.continuous_apply 2 _ 1
-  · exact continuous_const.max (PiLp.continuous_apply 2 _ 2)
+  · exact le_rfl
+  · exact le_rfl
+  · refine (abs_max_sub_max_le_max 0 (x 2) 0 (y 2)).trans_eq ?_
+    rw [sub_self, abs_zero, max_eq_right (abs_nonneg _)]
+    rfl
 
 /-- **The nearest point of a box** with corners `a` and `b`. -/
 noncomputable def nearestInBox (a b : Fin 3 → ℝ) (x : ℝ³) : ℝ³ :=
   WithLp.toLp 2 fun i => max (a i) (min (x i) (b i))
 
-/-- The nearest point of a box varies continuously. -/
-theorem continuous_nearestInBox (a b : Fin 3 → ℝ) : Continuous (nearestInBox a b) :=
-  (PiLp.continuous_toLp 2 _).comp (continuous_pi fun i =>
-    continuous_const.max ((PiLp.continuous_apply 2 _ i).min continuous_const))
+/-- **The nearest point of a box** moves no farther than its point. -/
+theorem lipschitzWith_nearestInBox (a b : Fin 3 → ℝ) : LipschitzWith 1 (nearestInBox a b) := by
+  refine .of_dist_le_mul fun x y => ?_
+  rw [NNReal.coe_one, one_mul]
+  refine dist_le_of_abs_le fun i => ?_
+  refine (abs_max_sub_max_le_max (a i) _ (a i) _).trans ?_
+  rw [sub_self, abs_zero, max_eq_right (abs_nonneg _)]
+  refine (abs_min_sub_min_le_max _ (b i) _ (b i)).trans_eq ?_
+  rw [sub_self, abs_zero, max_eq_left (abs_nonneg _)]
 
 /-- The nearest point of a box is in it or on its boundary. -/
 theorem nearestInBox_mem {a b : Fin 3 → ℝ} (ordered : ∀ i, a i < b i) (x : ℝ³) :

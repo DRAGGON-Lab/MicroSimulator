@@ -5,6 +5,7 @@ public import MicroSimulator.Coupling.Change /- change, remove -/
 public import MicroSimulator.Coupling.CoupledModel /- CoupledModel, Events -/
 public import MicroSimulator.Coupling.Division /- divide -/
 public import MicroSimulator.Device.Boundless /- space, overFloor, nearestInBox -/
+public import MicroSimulator.Document.Contact /- Model.contacts, Model.loadResponse -/
 public import MicroSimulator.Document.Model /- Model -/
 
 /-!
@@ -18,11 +19,13 @@ The features that are given a meaning here are those that `Model.isCovered` asks
 definitions grow together. A document with other features has them left out of `Model.coupled`,
 which then is not its model, and `Model.validates` refuses it.
 
-## Cells that do not push
+## Cells that push
 
-Where mechanics is off, cells grow and divide where they are. Nothing moves them. They pass through
-each other, and there is no flow, since a covered device has no ports. Such a model still couples
-its cells, through the signals that they release and take up.
+Cells push on each other and on the walls, floor, and obstacles that the document states. A push
+moves and turns a cell against the drag of the fluid and the friction of a wall that it presses on.
+It also shortens the cell and slows its growth, as the document says. Where mechanics is off, cells
+grow and divide where they are and pass through each other. There is no flow in either case, since a
+covered device has no ports.
 
 ## The surroundings of a cell
 
@@ -308,8 +311,8 @@ noncomputable def coupled :
     CoupledModel model.device (Fin model.names.signals) (Fin model.names.species)
       (Mark model.names) where
   rules := model.rules
-  Fixed _ := True
-  contact := .none
+  Fixed _ := False
+  contact := model.contacts.law model.presses_contacts
   drag := .open (model.environment.viscosity : ℚ) (model.environment.friction : ℚ)
     (Rat.cast_pos.mpr model.environment.viscosity.2)
     (by exact_mod_cast model.environment.friction.2)
@@ -319,7 +322,7 @@ noncomputable def coupled :
   exchangeKernel := model.exchangeKernel
   crowdKernel := model.tentOf (fun _ => (model.degradationRadius : ℚ)) fun _ =>
     Rat.cast_pos.mpr model.degradationRadius.2
-  f := .none
+  f := model.loadResponse
   stiffness := (model.mechanics.axialStiffness : ℚ)
   D k := ((model.environment.media k).diffusion : ℚ)
   slowing _ _ _ := 1
@@ -330,6 +333,20 @@ noncomputable def coupled :
   slowing_pos _ _ _ := one_pos
   slowing_le_one _ _ _ := le_rfl
   level_nonneg _ _ := nofun
+
+/-- A model without mechanics has no contacts. -/
+theorem contacts_eq_none (none : model.mechanics.enabled = false) : model.contacts = .none := by
+  unfold contacts
+  rw [none]
+  rfl
+
+/-- Where nothing pushes, nothing slows growth. -/
+theorem response_eq_one (none : model.mechanics.enabled = false) (F : ℝ) :
+    model.coupled.f F = 1 := by
+  change model.loadResponse F = 1
+  unfold loadResponse
+  rw [none]
+  rfl
 
 end Model
 

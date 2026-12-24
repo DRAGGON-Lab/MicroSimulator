@@ -85,6 +85,52 @@ theorem integrates_const {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] 
     Integrates T (fun _ => a) fun _ => 0 :=
   ⟨intervalIntegrable_const, fun _ _ => by simp⟩
 
+/-- A continuous linear map of a quantity changes at the image of its rate. -/
+theorem Integrates.map {E F : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] [CompleteSpace E]
+    [NormedAddCommGroup F] [NormedSpace ℝ F] [CompleteSpace F] {T : ℝ} {f rate : ℝ → E}
+    (integrates : Integrates T f rate) (L : E →L[ℝ] F) :
+    Integrates T (fun t => L (f t)) fun t => L (rate t) where
+  integrable :=
+    ⟨L.integrable_comp integrates.integrable.1, L.integrable_comp integrates.integrable.2⟩
+  eq t t_mem := by
+    rw [integrates.eq t t_mem, map_add,
+      ← L.intervalIntegral_comp_comm (integrates.integrable_of_mem t_mem)]
+
+/-- The rates of several quantities add up to that of their sum. -/
+theorem Integrates.sum {E ι : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] {T : ℝ}
+    (s : Finset ι) {f rate : ι → ℝ → E} (integrates : ∀ i ∈ s, Integrates T (f i) (rate i)) :
+    Integrates T (fun t => ∑ i ∈ s, f i t) fun t => ∑ i ∈ s, rate i t where
+  integrable := by
+    simpa only [Finset.sum_fn] using
+      IntervalIntegrable.sum s fun i i_mem => (integrates i i_mem).integrable
+  eq t t_mem := by
+    rw [intervalIntegral.integral_finsetSum fun i i_mem =>
+      (integrates i i_mem).integrable_of_mem t_mem, ← Finset.sum_add_distrib]
+    exact Finset.sum_congr rfl fun i i_mem => (integrates i i_mem).eq t t_mem
+
+/-- The rates of two quantities add up to that of their sum. -/
+theorem Integrates.add {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] {T : ℝ}
+    {f g f' g' : ℝ → E} (f_law : Integrates T f f') (g_law : Integrates T g g') :
+    Integrates T (fun t => f t + g t) fun t => f' t + g' t where
+  integrable := f_law.integrable.add g_law.integrable
+  eq t t_mem := by
+    rw [intervalIntegral.integral_add (f_law.integrable_of_mem t_mem)
+      (g_law.integrable_of_mem t_mem), f_law.eq t t_mem, g_law.eq t t_mem]
+    abel
+
+/-- **A vector changes at the rate that its coordinates have.** -/
+theorem integrates_coordinates {ι : Type*} [Fintype ι] {T : ℝ} {f rate : ℝ → EuclideanSpace ℝ ι} :
+    Integrates T f rate ↔ ∀ i, Integrates T (fun t => f t i) fun t => rate t i := by
+  classical
+  refine ⟨fun integrates i => integrates.map (EuclideanSpace.proj i), fun coordinates => ?_⟩
+  have whole := Integrates.sum Finset.univ fun i _ => (coordinates i).map
+    ((ContinuousLinearMap.id ℝ ℝ).smulRight (EuclideanSpace.single i (1 : ℝ)))
+  have same (v : EuclideanSpace ℝ ι) : ∑ i, ((ContinuousLinearMap.id ℝ ℝ).smulRight
+      (EuclideanSpace.single i (1 : ℝ))) (v i) = v := by
+    ext j
+    simp [Finset.sum_apply, Pi.single_apply]
+  simpa only [same] using whole
+
 /-- A quantity whose rate is at most `h` rises by at most the integral of `h`. -/
 theorem Integrates.le {T t : ℝ} {f rate h : ℝ → ℝ} (integrates : Integrates T f rate)
     (integrable : IntervalIntegrable h volume 0 T) (le : ∀ s ∈ Icc 0 T, rate s ≤ h s)
@@ -246,5 +292,38 @@ theorem le_mul_exp_of_le_integral {S : ℝ → ℝ} {a b T : ℝ} (b_nonneg : 0 
       simpa using mul_le_mul_of_nonneg_left (M_le t ⟨t_mem.1, t_mem.2.le⟩) b_nonneg) t₀ t₀_mem
   rw [gronwallBound_ε0, sub_zero] at H_le
   exact ((bound t₀ t₀_mem).trans (M_le t₀ t₀_mem)).trans H_le
+
+/-- **A unit vector stays one**, if its length would only change where it is not of length one. -/
+theorem Integrates.norm_eq_one {ι : Type*} [Fintype ι] {T : ℝ} {f rate : ℝ → EuclideanSpace ℝ ι}
+    (integrates : Integrates T f rate) (start : ‖f 0‖ = 1) {A : ℝ} (A_nonneg : 0 ≤ A)
+    (near : ∀ t ∈ Icc 0 T, |inner ℝ (f t) (rate t)| ≤ A * |1 - ‖f t‖ ^ 2|) {t : ℝ}
+    (t_mem : t ∈ Icc 0 T) : ‖f t‖ = 1 := by
+  have T_nonneg := t_mem.1.trans t_mem.2
+  -- how far the square of the length is from one
+  have law : Integrates T (fun t => 1 - ‖f t‖ ^ 2) fun t => -(2 * inner ℝ (f t) (rate t)) := by
+    have squares := Integrates.sum Finset.univ fun i _ =>
+      (integrates_coordinates.mp integrates i).mul T_nonneg (integrates_coordinates.mp integrates i)
+    have whole := (integrates_const T (1 : ℝ)).add
+      (squares.map (-ContinuousLinearMap.id ℝ ℝ))
+    refine (whole.congr_ae T_nonneg (fun t _ => ?_) (.of_forall fun t _ => ?_))
+    · rw [EuclideanSpace.real_norm_sq_eq]
+      simp [sq, sub_eq_add_neg]
+    · simp only [PiLp.inner_apply, RCLike.inner_apply, conj_trivial, Finset.mul_sum, zero_add,
+        neg_apply, ContinuousLinearMap.id_apply]
+      exact congrArg Neg.neg (Finset.sum_congr rfl fun i _ => by ring)
+  have continuous := (law.continuousOn T_nonneg).abs
+  have integrable : IntervalIntegrable (fun t => |1 - ‖f t‖ ^ 2|) volume 0 T :=
+    continuous.intervalIntegrable_of_Icc T_nonneg
+  have bound := le_mul_exp_of_le_integral (a := 0) (b := 2 * A) (by positivity) integrable
+    (fun s s_mem => ?_) t t_mem
+  · rw [zero_mul] at bound
+    have square : ‖f t‖ ^ 2 = 1 := by linarith [abs_nonpos_iff.mp bound]
+    exact (pow_eq_one_iff_of_nonneg (norm_nonneg _) two_ne_zero).mp square
+  · rw [law.eq s s_mem, start, one_pow, sub_self, zero_add, zero_add,
+      ← intervalIntegral.integral_const_mul, ← Real.norm_eq_abs]
+    refine intervalIntegral.norm_integral_le_of_norm_le s_mem.1 (.of_forall fun u u_mem => ?_)
+      ((integrable.mono_set (uIcc_subset_uIcc_left (by rwa [uIcc_of_le T_nonneg]))).const_mul _)
+    rw [Real.norm_eq_abs, abs_neg, abs_mul, abs_two, mul_assoc]
+    exact mul_le_mul_of_nonneg_left (near u ⟨u_mem.1.le, u_mem.2.trans s_mem.2⟩) zero_le_two
 
 end MicroSimulator

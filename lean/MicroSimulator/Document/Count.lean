@@ -332,7 +332,7 @@ theorem card_events_le (r₀_pos : 0 < r₀) {draws : Draws} (waits : ∀ name, 
 theorem IsStart.isOrderly {state : model.State} (allowed : model.IsStart state)
     (thin : ∀ s, r₀ ≤ ((model.strain s).leastRadius : ℝ)) : state.IsOrderly r₀ :=
   ⟨fun i => (thin _).trans (allowed.least_radius i),
-    fun i => Cell.isPressed_of_eq (allowed.unpressed i), allowed.waited_eq, allowed.descends⟩
+    allowed.pressed, allowed.waited_eq, allowed.descends⟩
 
 end Model
 

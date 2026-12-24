@@ -192,4 +192,20 @@ theorem isSteady_press (K_pos : 0 < K) {C : X → ℝ} (steady_C : IsSteady S C)
 
 end Steady
 
+/-- What resists tumbling is never below a positive number. -/
+theorem one_div_tumbling_le (μ_pos : 0 < μ) (κ_nonneg : 0 ≤ κ) (thin_pos : 0 < thin)
+    {x : RodPlace ℝ³} (within : x ∈ rodsWithin ℝ³ thin thick R) (g : ContactForce) :
+    0 ≤ 1 / (rubbing κ x g * ((x.2.2.1 + 2 * x.2.2.2) ^ 2 + 3 * x.2.2.2 ^ 2) / 12 +
+        dragTumble μ x.2.2.1 x.2.2.2) ∧
+      1 / (rubbing κ x g * ((x.2.2.1 + 2 * x.2.2.2) ^ 2 + 3 * x.2.2.2 ^ 2) / 12 +
+        dragTumble μ x.2.2.1 x.2.2.2) ≤ (Real.pi * μ * thin ^ 3 / 8)⁻¹ := by
+  obtain ⟨rubs, _, _, tumbles⟩ := floors (S := Set.univ) (x := fun _ : ℝ => x) (g := fun _ => g)
+    μ_pos thin_pos (fun _ _ => within) κ_nonneg 0 trivial
+  have floor_pos : 0 < Real.pi * μ * thin ^ 3 / 8 := by positivity
+  have friction : 0 ≤ rubbing κ x g * ((x.2.2.1 + 2 * x.2.2.2) ^ 2 + 3 * x.2.2.2 ^ 2) / 12 :=
+    div_nonneg (mul_nonneg rubs (by positivity)) (by norm_num)
+  have least := le_add_of_nonneg_of_le friction tumbles
+  exact ⟨one_div_nonneg.mpr (floor_pos.le.trans least),
+    (one_div _).trans_le (inv_anti₀ floor_pos least)⟩
+
 end MicroSimulator

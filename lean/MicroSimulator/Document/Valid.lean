@@ -38,6 +38,9 @@ proportion to it, without a limit, is refused: with `B' = c B` and `c' = B` the 
 in finite time, although neither rate is more than linear for one cell. The place of a cell grows
 with the colony too, so growth that rises with the place without a limit is refused.
 
+*Every push has a direction.* A round wall pushes a cell toward its middle, so it must be wider than
+the cells that it holds.
+
 Division produces a species too, where a daughter may inherit more of it than its parent held. Let a
 cell grow at the rate `q`, and let its daughters hold three times the `q` of their parent. Each
 generation is then shorter than the last by a fixed share, and infinitely many divisions fall in a
@@ -203,7 +206,9 @@ def multiplies (strain : Fin model.names.strains) (s : Fin model.names.species) 
 /-- **What the production of a quantity grows with.** A cell gives a signal what its rule states,
 and the colony gives as many times that as it has cells. A species is produced by its rule, and by
 division where daughters may have more of it than their parent. A line of cells divides as often as
-its growth allows, so division produces the species at the rate of growth times its level. -/
+its growth allows, so division produces the species at the rate of growth times its level. A colony
+spreads as it grows, and where its cells push, no faster than a multiple of one more than its reach.
+-/
 def production : model.names.Quantity →
     List (Monomial (Fin model.names.signals) (Fin model.names.species))
   | .signal k => (List.finRange _).flatMap fun strain =>
@@ -215,8 +220,9 @@ def production : model.names.Quantity →
       else []
   | .length => (List.finRange _).flatMap fun strain =>
     (model.rise strain (model.strain strain).growth).map (· + .of .length)
-  | .colony => (List.finRange _).flatMap fun strain =>
-    (model.rise strain (model.strain strain).growth).map (· + .of .colony)
+  | .colony => ((List.finRange _).flatMap fun strain =>
+    (model.rise strain (model.strain strain).growth).map (· + .of .colony)) ++
+      if model.mechanics.enabled then [0, .of .colony] else []
 
 /-- What feeds a quantity directly. -/
 def feeders (v : model.names.Quantity) : Finset model.names.Quantity :=
@@ -234,11 +240,6 @@ def loop (v : model.names.Quantity) : Finset model.names.Quantity :=
 /-- **Nothing runs away**: every production is at most linear in the quantities of its loop. -/
 def isTame : Bool :=
   decide (∀ v, ∀ t ∈ model.production v, ∑ w ∈ model.loop v, t w ≤ 1)
-
-/-- **Sound models.** The conditions that a model needs to be well posed. -/
-def isSound : Bool :=
-  decide (∀ s, (model.strain s).isSound model.mechanics.enabled model.environment.removal) &&
-    model.isTame
 
 /-! ### What fits -/
 
@@ -258,13 +259,25 @@ def fits : Bool :=
   !model.mechanics.enabled || model.environment.device.walls.all fun wall =>
     wall.bore.all fun W => decide (∀ s, (model.strain s).greatestRadius < W)
 
+/-! ### What a model needs -/
+
+/-- **Sound models.** The conditions that a model needs to be well posed. -/
+def isSound : Bool :=
+  decide (∀ s, (model.strain s).isSound model.mechanics.enabled model.environment.removal) &&
+    model.isTame && model.fits
+
 /-! ### What is covered -/
+
+/-- **No founder is held in place** where cells push. Where they do not, every cell stays where it
+is. -/
+def holdsNone (strain : Strain model.names) : Bool :=
+  !model.mechanics.enabled || strain.founders.all (!·.fixed)
 
 /-- A strain uses only what is covered: growth, chemistry, division, and death. -/
 def coversStrain (strain : Strain model.names) : Bool :=
   decide (∀ s, (strain.assignment s).isNone) && strain.reactions.isEmpty &&
   strain.divisionAxis = .same && strain.partitions.isEmpty && strain.shares.isEmpty &&
-  !strain.anchors && strain.swimming.isNone && strain.tumbling.isNone &&
+  !strain.anchors && model.holdsNone strain && strain.swimming.isNone && strain.tumbling.isNone &&
   decide (∀ s, (strain.cohesion s).isNone) && strain.jointStrength = 0 &&
   strain.diffusionInside.1 = 1 && decide (∀ s, (strain.shedding s).isNone) &&
   strain.transitions.isEmpty
@@ -279,10 +292,11 @@ def coversDevice : Bool :=
   | .layout .. | .dish .. => false
 
 /-- **Covered models**: those whose every feature has a meaning in the library. Their cells grow,
-exchange signals, divide, and die, and do not push on each other or stick to surfaces. -/
+push on each other and on walls, exchange signals, divide, and die. They do not stick to anything,
+and the fluid around them does not flow. -/
 def isCovered : Bool :=
   decide (∀ s, model.coversStrain (model.strain s)) && model.coversDevice &&
-  !model.mechanics.enabled && !model.flowFeedback.enabled &&
+  !model.flowFeedback.enabled &&
   model.environment.reservoirs.isEmpty && model.environment.adhesion.strength = 0
 
 /-- **The check of a document.** -/

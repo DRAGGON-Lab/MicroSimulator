@@ -28,6 +28,7 @@ public import MicroSimulator.Mechanics.Drag.Mobility
 public import MicroSimulator.Mechanics.Drag.OpenFluid
 public import MicroSimulator.Mechanics.Drag.Spheroid
 public import MicroSimulator.Mechanics.PushedCell
+public import MicroSimulator.Mechanics.PushedColony
 public import MicroSimulator.Mechanics.Swimming
 
 /-!
@@ -42,6 +43,7 @@ two motions, `PairForce` that the force between two cells, which vanishes there,
 `WallForce` and `Bodies` the same of walls and obstacles, and `Load` the same of the load along a
 cell. `Surface` and `ColonyForce` add up all that pushes on a cell of a colony. `OpenFluid` proves
 that the drag on a cell has no jump either, down to the length of a sphere, and `PushedCell` that
-neither has the motion of a cell that is pushed. `TwoLengths` shows that a length set by the load of
+neither has the motion of a cell that is pushed. `PushedColony` says so of all the cells of a colony
+at once, and bounds how fast they move. `TwoLengths` shows that a length set by the load of
 the same instant can have two values.
 -/

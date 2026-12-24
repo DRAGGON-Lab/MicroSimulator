@@ -11,6 +11,9 @@ of what the check covers. The cells grow on a nutrient that they take up, at a r
 as the nutrient rises. They hold a species and release a signal in proportion to it, and make more
 of the species the more of the signal there is, up to a limit. They divide at lengths that are
 drawn, into two shares that are drawn, and die where the signal is strong.
+
+`crowd` is the same colony in a closed box, where its cells push on each other and on the walls, and
+grow more slowly the harder they are pressed.
 -/
 
 @[expose] public section
@@ -56,6 +59,22 @@ def quorum : Model where
 
 /-- **The document passes the check.** -/
 theorem validates_quorum : quorum.validates := by
+  decide +kernel
+
+/-- **The same cells in a box that they fill**: they push on each other and on its sides, a surface
+that they press on holds them back, and the load on a cell slows its growth. -/
+def crowd : Model where
+  names := names
+  strain := quorum.strain
+  environment :=
+    { quorum.environment with
+      device := .chamber [.box ![7 / 2, 7 / 2, 7 / 2] (fun _ => ⟨4, by norm_num⟩) true]
+        (some { shape := fun _ => 8 }) false []
+      friction := 1 / 10 }
+  mechanics := { load := .exponential (1 / 100) }
+
+/-- **The document passes the check.** -/
+theorem validates_crowd : crowd.validates := by
   decide +kernel
 
 end MicroSimulator.Accepted

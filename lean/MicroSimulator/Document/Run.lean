@@ -404,7 +404,7 @@ theorem exists_made_le_species (sound : model.isSound) (covered : model.coversDe
       ∀ j ≤ N, ∀ t ∈ Icc 0 (stretch j).length,
         piece limits reach stretch j t (.species s) ≤
           A + C * madeOf limits reach stretch (.species s) j t := by
-  have tame : model.isTame := (Bool.and_eq_true_iff.mp sound).2
+  have tame : model.isTame := isTame_of_isSound sound
   have thin := limits.thinnest_pos
   obtain ⟨C, C_nonneg, bound⟩ := exists_census_le limits sound covered (.species s) K
   obtain ⟨D, D_nonneg, growth⟩ := exists_growth_le limits sound covered K

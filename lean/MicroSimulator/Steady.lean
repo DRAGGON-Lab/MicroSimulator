@@ -186,4 +186,22 @@ theorem place (R : ℝ) : IsSteady {p : E | ‖p‖ ≤ R} fun p => p :=
 
 end IsSteady
 
+/-- **What is steady on every set of a family is locally Lipschitz** along a change that stays in
+one of them nearby. -/
+theorem IsSteady.locallyLipschitz {X Y F : Type*} [PseudoEMetricSpace X] [PseudoMetricSpace Y]
+    [NormedAddCommGroup F] {S : ℝ → Set Y} {f : Y → F} (steady : ∀ R, IsSteady (S R) f) {h : X → Y}
+    (hh : LocallyLipschitz h) (within : ∀ x, ∃ R, ∀ᶠ y in nhds x, h y ∈ S R) :
+    LocallyLipschitz fun x => f (h x) := by
+  intro x
+  obtain ⟨R, inside⟩ := within x
+  obtain ⟨K, K_le⟩ := (steady R).lipschitz
+  obtain ⟨L, t, t_mem, near⟩ := hh x
+  refine ⟨K.toNNReal * L, _, Filter.inter_mem t_mem inside, ?_⟩
+  refine LipschitzOnWith.comp (t := S R) (g := f) ?_ (near.mono Set.inter_subset_left)
+    fun y y_mem => y_mem.2
+  refine LipschitzOnWith.of_dist_le_mul fun a a_mem b b_mem => ?_
+  rw [dist_eq_norm]
+  exact (K_le a a_mem b b_mem).trans
+    (mul_le_mul_of_nonneg_right (Real.le_coe_toNNReal K) dist_nonneg)
+
 end MicroSimulator

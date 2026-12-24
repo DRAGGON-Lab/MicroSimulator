@@ -4,9 +4,9 @@
 
 Each feature has one of three states. A feature is **refused** when the check turns it away, because no theorem could cover it. It is **proved** when the theorem covers it together with everything else that is proved. It is **to prove** when the engine runs it without that support.
 
-**Colonies whose cells do not push on each other are proved.** Every document that the check accepts describes a well-posed model ([`Theorem`](../../lean/MicroSimulator/WellPosedness/Theorem.lean)), and the check accepts cells that grow, run gene networks, exchange signals, divide, and die. No feature that needs contact or flow is proved. The check is in Lean and not in the engine, so the refusals below are what the engine will refuse.
+**Colonies in still fluid are proved.** Every document that the check accepts describes a well-posed model ([`Theorem`](../../lean/MicroSimulator/WellPosedness/Theorem.lean)), and the check accepts cells that grow, push on each other and on walls, run gene networks, exchange signals, divide, and die. No feature that needs flow, or a cell that is held to something, is proved. The check is in Lean and not in the engine, so the refusals below are what the engine will refuse.
 
-The library proves that the check reads rules correctly. The range, the growth, and the continuity that it finds for a rule are those of its value ([`Sound`](../../lean/MicroSimulator/Document/Sound.lean)), for the readings of the cells of a document ([`Reads`](../../lean/MicroSimulator/Document/Reads.lean)). Quantities that grow no faster than a sound document allows stay bounded on every finite time ([`Bounded`](../../lean/MicroSimulator/Document/Bounded.lean)). The levels and the size of a colony are such quantities, across all its divisions and deaths, and a colony that gains a bounded biomass has boundedly many events ([`Count`](../../lean/MicroSimulator/Document/Count.lean)). So whatever a valid document does up to a given time stays below one bound ([`Bounds`](../../lean/MicroSimulator/Document/Bounds.lean)). Between two events it does something, and one thing only: from every state that its colony can be in, the laws of growth, chemistry, and transport have one solution, for as long as is asked ([`Between`](../../lean/MicroSimulator/Document/Between.lean)). Its events join these solutions to one history for almost all draws ([`History`](../../lean/MicroSimulator/Document/History.lean)). A valid document therefore meets the first of the three demands of well-posedness.
+The library proves that the check reads rules correctly. The range, the growth, and the continuity that it finds for a rule are those of its value ([`Sound`](../../lean/MicroSimulator/Document/Sound.lean)), for the readings of the cells of a document ([`Reads`](../../lean/MicroSimulator/Document/Reads.lean)). Quantities that grow no faster than a sound document allows stay bounded on every finite time ([`Bounded`](../../lean/MicroSimulator/Document/Bounded.lean)). The levels and the size of a colony are such quantities, across all its divisions and deaths, and a colony that gains a bounded biomass has boundedly many events ([`Count`](../../lean/MicroSimulator/Document/Count.lean)). So whatever a valid document does up to a given time stays below one bound ([`Bounds`](../../lean/MicroSimulator/Document/Bounds.lean)). Between two events it does something, and one thing only: from every state that its colony can be in, the laws of growth, contact, chemistry, and transport have one solution, for as long as is asked ([`Between`](../../lean/MicroSimulator/Document/Between.lean)). Contact is what makes this hard, since a force that jumps as two cells meet can leave them with two motions or with none. The forces of the model have no jumps, so the velocity, the turning, and the shortening of each cell are functions of the state that vary at a bounded rate ([`Numbers`](../../lean/MicroSimulator/Document/Numbers.lean)). Its events join these solutions to one history for almost all draws ([`History`](../../lean/MicroSimulator/Document/History.lean)). A valid document therefore meets the first of the three demands of well-posedness.
 
 It also meets the third, that the outcome depends continuously on the start ([`Dependence`](../../lean/MicroSimulator/Document/Dependence.lean)). This holds for a history that crosses its thresholds cleanly, in which each event has one cause and the cell goes past it. Cells that divide at one instant from one start divide a moment apart from a near one, perhaps in another order, and the proof shows that the order makes no difference. The second demand is that the outcome is a measurable function of the draws, so that it has a distribution. A history is a sequence of steps, each of which depends measurably on the draws and on the state before it ([`Outcome`](../../lean/MicroSimulator/Document/Outcome.lean)).
 
@@ -14,9 +14,9 @@ It also meets the third, that the outcome depends continuously on the start ([`D
 
 - strains with `radius`, `growth`, `expression`, `exchange`, `degradation`, `divisionLength`, `addsLength`, `divisionCondition`, `divisionFraction`, `jitter`, `inheritance`, `death`, `initialSpecies`, `initialProperties`, and founders, and the environment's `removal`;
 - a `Substrate`, or a `Chamber` without ports whose walls do not hold signals, and any number of media;
-- `mechanics.enabled` false, and no `adhesion`.
+- `mechanics` with all its members, and `surface.friction`, but no `adhesion` and no founder that is `fixed` while cells push.
 
-The aim is met when that list is the whole format: every document that can be written is then either covered by the theorem or refused for a reason in its mathematics, such as a species that runs away. The tables below go through the format member by member, since what is left is counted in members and not in the models that happen to exist. Cells that push are the first feature to add, because most of the other members act through contact. The [roadmap](../../lean/ROADMAP.md#well-posedness) divides the work into packages.
+The aim is met when that list is the whole format: every document that can be written is then either covered by the theorem or refused for a reason in its mathematics, such as a species that runs away. The tables below go through the format member by member, since what is left is counted in members and not in the models that happen to exist. Flow is the next feature to add, because ports, reservoirs, and the drag of a crowd all act through it. The [roadmap](../../lean/ROADMAP.md#well-posedness) divides the work into packages.
 
 ## Strains
 
@@ -34,7 +34,7 @@ The aim is met when that list is the whole format: every document that can be wr
 | `divisionAxis` | | Along the parent's axis | Across it, or any way |
 | `inheritance` | A negative factor | Levels dealt to daughters | |
 | `partitions`, `shares` | | | Counts dealt to daughters |
-| `anchors`, a founder's `fixed` | | | Cells that contact does not move |
+| `anchors`, a founder's `fixed` | | A `fixed` founder where nothing pushes | Cells that contact does not move |
 | `swimming` | A speed that jumps | | Thrust along the axis, and its reaction on the fluid |
 | `tumbling`, `tumblesInPlane` | A rate that jumps | | Turns at a random time |
 | `cohesion` | | | A pull that begins on touching and ends at a distance |
@@ -50,7 +50,8 @@ The aim is met when that list is the whole format: every document that can be wr
 
 | Member | Refused | Proved | To prove |
 | --- | --- | --- | --- |
-| `Substrate`, and a `Chamber` with no lattice | | Cells in unbounded space, with no signals | |
+| `Substrate`, and a `Chamber` with no lattice | | Cells in unbounded space or on a floor, with no signals | |
+| `planes`, `spheres`, `boxes`, `cylinders` | A round wall around cells no wider than they are | Walls around cells or among them | |
 | A `Chamber` with a lattice | | Signals in a box | Walls inside it that signals do not pass |
 | `Layout` | | | A device made of boxes, with corners |
 | `Dish` | | | Cells held in a cylinder |
@@ -61,7 +62,7 @@ The aim is met when that list is the whole format: every document that can be wr
 | A port that takes its media from the direction of its flow | | | A boundary level that changes as the flow reverses |
 | `diffusion` | Zero | Transport by diffusion | Transport by flow |
 | `reservoirs` | A reservoir that can be overdrawn | | Concentrations that answer what the ports carry |
-| `surface.friction` | | | Friction that rises with the force on a wall |
+| `surface.friction` | | Friction that rises with the force on a wall | |
 | `surface.adhesion` | | | Links that bind and let go at random, at a rate that rises with force |
 | `removal` | As for `death` | As for `death` | |
 
@@ -70,9 +71,9 @@ The aim is met when that list is the whole format: every document that can be wr
 | Member | Refused | Proved | To prove |
 | --- | --- | --- | --- |
 | `mechanics.enabled` false | | Growth and chemistry of cells that nothing moves | |
-| `contactStiffness`, `wallStiffness` | | | A motion under contact. The forces between cells, and of walls and obstacles on them, are proved to have no jump, and so is the load they put along a cell |
-| `axialStiffness` | | | A length that follows its load. The law is proved to leave every cell a positive length and to change it at a rate without jumps |
-| `load` | | | Growth that depends on the contact force |
+| `contactStiffness`, `wallStiffness` | | A motion under contact with cells, walls, and obstacles | |
+| `axialStiffness` | | A length that follows its load | |
+| `load` | | Growth that slows under load | |
 | `flowFeedback.hindrance`, `maxVolumeFraction` | | | Drag that rises with crowding |
 | `flowFeedback.averagingRadius` | | | Forces spread over the fluid |
 | `numerics.flow.resolveInterval` zero | | | A flow solved once, which carries the cells |

@@ -22,7 +22,7 @@ Sizes are estimates: *small* is a sitting, *medium* a day, *large* several, and 
 
 ### Well-posedness
 
-The aim is that every Model document which passes validation describes a well-posed model. [`EveryValidModelIsWellPosed`](MicroSimulator/WellPosedness/Goal.lean) says so, and [`Theorem`](MicroSimulator/WellPosedness/Theorem.lean) proves it for the documents that `Model.validates` accepts. `Model.isCovered` keeps those to the features the library has a meaning for. Their cells grow by any rules that pass, hold any number of species, exchange any number of signals, divide, and die, and do not push on each other. [ADR 0042](../docs/development/decisions/0042-well-posed-models.md) gives the conditions on a document, and [the status page](../docs/development/well-posedness.md) lists each member that the theorem has yet to reach.
+The aim is that every Model document which passes validation describes a well-posed model. [`EveryValidModelIsWellPosed`](MicroSimulator/WellPosedness/Goal.lean) says so, and [`Theorem`](MicroSimulator/WellPosedness/Theorem.lean) proves it for the documents that `Model.validates` accepts. `Model.isCovered` keeps those to the features the library has a meaning for. Their cells grow by any rules that pass, hold any number of species, push on each other and on walls, exchange any number of signals, divide, and die, in fluid that does not flow. [ADR 0042](../docs/development/decisions/0042-well-posed-models.md) gives the conditions on a document, and [the status page](../docs/development/well-posedness.md) lists each member that the theorem has yet to reach.
 
 These packages make the theorem tell more about the documents it covers.
 
@@ -36,7 +36,6 @@ Each package below gives a feature its meaning in `Model.coupled`, adds what the
 | Package | Delivers | Size |
 | --- | --- | --- |
 | stokes-brinkman-weak-solutions | One weak Stokes-Brinkman flow for given bodies, which depends continuously on them, and that a classical flow is weak | large |
-| cells-that-push | Contact in a chamber and over a floor, whose force and load do not jump between cells or at walls ([`PairForce`](MicroSimulator/Mechanics/Contact/PairForce.lean), [`WallForce`](MicroSimulator/Mechanics/Contact/WallForce.lean), [`Load`](MicroSimulator/Mechanics/Contact/Load.lean)), with a length that follows its load ([`YieldingLength`](MicroSimulator/Growth/YieldingLength.lean)), so that the forces and rates are functions of the state and the cells have one motion, and the condition that a round chamber is wider than its cells | research |
 | flow-through-ports | Speeds, pressures, and schedules at the ports, and signals that enter and leave with the flow | large |
 | shallow-flow-law | The shallow flow as a law of flow, whose velocity jumps where the depth does | research |
 | reservoirs | Concentrations that answer what the ports carry | large |
