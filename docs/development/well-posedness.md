@@ -15,7 +15,7 @@ It also meets the third, that the outcome depends continuously on the start ([`D
 [`Goal`](../../lean/MicroSimulator/WellPosedness/Goal.lean) states the theorem as a proposition about all documents, [`Valid`](../../lean/MicroSimulator/Document/Valid.lean) is the validation it speaks of, and [`Meaning`](../../lean/MicroSimulator/Document/Meaning.lean) the model that a document describes. The check accepts only documents whose features have a meaning in Lean. Those are:
 
 - strains with `radius`, `growth`, `swimming`, `tumbling`, `tumblesInPlane`, `expression`, `assignment`, `exchange`, `degradation`, `divisionLength`, `addsLength`, `divisionCondition`, `divisionFraction`, `divisionAxis`, `jitter`, `inheritance`, `reactions`, `partitions`, `shares`, `anchors`, `death`, `transitions`, `initialSpecies`, `initialProperties`, and founders, and the environment's `removal`;
-- a `Substrate`, or a `Chamber` whose walls do not hold signals, and any number of media with their `inlet` and `outlet`;
+- a `Substrate`, a `Dish`, or a `Chamber` whose walls do not hold signals, and any number of media with their `inlet` and `outlet`;
 - `ports` of a `Chamber` that open whole sides across one axis, by pressure or speed, with their `schedule` and `media`;
 - `mechanics` with all its members, and `surface.friction`, but no `adhesion`.
 
@@ -58,7 +58,7 @@ The aim is met when that list is the whole format: every document that can be wr
 | `planes`, `spheres`, `boxes`, `cylinders` | A round wall around cells no wider than they are | Walls around cells or among them | |
 | A `Chamber` with a lattice | | Signals in a box | Walls inside it that signals do not pass |
 | `Layout` | | | A device made of boxes, with corners |
-| `Dish` | | | Cells held in a cylinder |
+| `Dish` | A radius no wider than a cell | Cells held in a cylinder, and signals in it | |
 | `resolvedFlow` | | | Stokes-Brinkman flow |
 | Shallow flow | | | A velocity that jumps where the depth does |
 | `ports`, by pressure or speed | Sides that meet at an edge, and speeds at every port | Whole sides of a chamber across one axis | A part of a side |

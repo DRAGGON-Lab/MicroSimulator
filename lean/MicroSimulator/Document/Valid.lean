@@ -609,9 +609,11 @@ def isTame : Bool :=
 
 /-! ### What fits -/
 
-/-- **The walls that a device lists.** -/
+/-- **The walls of a device**: those that a chamber lists, and the cylinder that a dish is. -/
 def _root_.MicroSimulator.Document.Shape.walls {names : Vocabulary} : Shape names → List Wall
   | .chamber walls _ _ _ => walls
+  | .dish radius height center =>
+    [.cylinder center radius ⟨height / 2, half_pos height.2⟩ true]
   | _ => []
 
 /-- The radius of a round wall that holds cells. -/
@@ -692,15 +694,16 @@ def coversStrain (strain : Strain model.names) : Bool :=
   decide (∀ s, (strain.cohesion s).isNone) && strain.jointStrength = 0 &&
   strain.diffusionInside.1 = 1 && decide (∀ s, (strain.shedding s).isNone)
 
-/-- A device is covered: a floor, or a chamber whose walls do not hold signals. A model with signals
-or ports has a region for them, and a port of a chamber opens its whole side. -/
+/-- A device is covered: a floor, a dish, or a chamber whose walls do not hold signals. A model with
+signals or ports has a region for them, and a port of a chamber opens its whole side. -/
 def coversDevice : Bool :=
   match model.environment.device with
   | .substrate => model.names.signals = 0
   | .chamber _ lattice wallsBlockSignals ports =>
     (lattice.isSome || (model.names.signals = 0 && ports.isEmpty)) && !wallsBlockSignals &&
       ports.all fun port => port.span.isNone && port.reservoir.isNone
-  | .layout .. | .dish .. => false
+  | .dish .. => true
+  | .layout .. => false
 
 /-- **Covered models**: those whose every feature has a meaning in the library. Their cells grow,
 swim, tumble, push on each other and on walls, exchange signals, play out reactions among their

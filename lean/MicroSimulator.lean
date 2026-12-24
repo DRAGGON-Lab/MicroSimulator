@@ -3,6 +3,7 @@ module
 public import MicroSimulator.Calculus
 public import MicroSimulator.Coordinates
 public import MicroSimulator.Integrates
+public import MicroSimulator.Nearest
 public import MicroSimulator.Steady
 public import MicroSimulator.Grid
 public import MicroSimulator.WeightedGraph

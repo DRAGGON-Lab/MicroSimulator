@@ -1,6 +1,7 @@
 module
 
 public import MicroSimulator.Device.Boundless /- space, overFloor, nearestInBox -/
+public import MicroSimulator.Device.Dish /- dish, nearestInDish -/
 public import MicroSimulator.Device.Uniform /- uniform -/
 public import MicroSimulator.Document.Schedule /- Schedule.value -/
 public import MicroSimulator.Document.Valid /- isStraight -/
@@ -131,6 +132,11 @@ noncomputable def region : Shape names → Region
   | .chamber walls (some lattice) blocks ports =>
     lattice.region fun side => (portAt (.chamber walls (some lattice) blocks ports) side).isSome
   | .substrate => ⟨.overFloor, nearestOverFloor, nearestOverFloor_mem⟩
+  | .dish radius height center =>
+    let o := WithLp.toLp 2 fun i => (center i : ℝ)
+    let half : ℝ := (height : ℚ) / 2
+    ⟨.dish o (radius : ℚ) half, nearestInDish o (radius : ℚ) half,
+      nearestInDish_mem (Rat.cast_pos.mpr radius.2) (half_pos (Rat.cast_pos.mpr height.2))⟩
   | _ => ⟨.space, id, fun _ => subset_closure trivial⟩
 
 /-- A concentration stands at any levels where no port is. -/

@@ -224,6 +224,15 @@ def inSphere (radius : Positive) : Model :=
 #guard (inSphere ⟨4, by norm_num⟩).validates
 #guard !(inSphere ⟨1 / 2, by norm_num⟩).isSound
 
+/-- The culture in a dish of the stated radius, which is no deeper than a cell is wide. -/
+def inDish (radius : Positive) : Model :=
+  { pushing with
+    environment := { pushing.environment with
+      device := .dish radius ⟨1, by norm_num⟩ ![3, 3, 3] } }
+
+#guard (inDish ⟨30, by norm_num⟩).validates
+#guard !(inDish ⟨1 / 2, by norm_num⟩).isSound
+
 /-! ### One condition broken at a time -/
 
 /-- The culture with another strain. -/

@@ -49,6 +49,7 @@ theorem lipschitzWith_nearest (model : Model) :
     | none => exact .id
     | some => exact lipschitzWith_nearestInBox _ _
   | substrate => exact lipschitzWith_nearestOverFloor
+  | dish radius => exact lipschitzWith_nearestInDish (Rat.cast_pos.mpr radius.2).le
   | _ => exact .id
 
 /-- **The weights of a tent follow its cell**, at all points of a bounded device alike. -/

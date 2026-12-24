@@ -1,5 +1,6 @@
 module
 
+public import MicroSimulator.Nearest /- planar -/
 public import MicroSimulator.Calculus /- ℝ³ -/
 public import Mathlib.Analysis.InnerProductSpace.Basic /- ⟪x, y⟫, the Cauchy-Schwarz inequality -/
 
@@ -186,25 +187,6 @@ end Attained
 section Cylinder
 
 variable {R a : ℝ} {δ y : ℝ³}
-
-/-- **The part of an offset across a cylinder's axis**, its first two coordinates. -/
-noncomputable def planar (δ : ℝ³) : EuclideanSpace ℝ (Fin 2) :=
-  WithLp.toLp 2 ![δ 0, δ 1]
-
-/-- The part across the axis of a difference is the difference of the parts. -/
-theorem planar_sub (δ y : ℝ³) : planar (δ - y) = planar δ - planar y := by
-  ext i
-  fin_cases i <;> simp [planar]
-
-/-- **An offset splits** into its part across the axis and its part along it. -/
-theorem norm_sq_eq_planar (δ : ℝ³) : ‖δ‖ ^ 2 = ‖planar δ‖ ^ 2 + δ 2 ^ 2 := by
-  rw [EuclideanSpace.norm_sq_eq, EuclideanSpace.norm_sq_eq, Fin.sum_univ_three, Fin.sum_univ_two]
-  simp [planar, Real.norm_eq_abs, sq_abs]
-
-/-- The part across the axis is no longer than the offset. -/
-theorem norm_planar_le (δ : ℝ³) : ‖planar δ‖ ≤ ‖δ‖ := by
-  have split := norm_sq_eq_planar δ
-  exact le_of_sq_le_sq (by nlinarith [sq_nonneg (δ 2)]) (norm_nonneg δ)
 
 /-- The part along the axis is no longer than the offset. -/
 theorem abs_axial_le (δ : ℝ³) : |δ 2| ≤ ‖δ‖ := by

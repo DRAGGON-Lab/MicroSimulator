@@ -212,7 +212,8 @@ theorem isBounded_device (covered : model.coversDevice) (k : Fin model.names.sig
   unfold device
   cases shape : model.environment.device with
   | substrate => simp [shape, some_signal] at covered
-  | layout | dish => simp [shape] at covered
+  | layout => simp [shape] at covered
+  | dish => exact isBounded_dishRegion
   | chamber walls lattice blocks ports =>
     cases lattice with
     | none => simp [shape, some_signal] at covered

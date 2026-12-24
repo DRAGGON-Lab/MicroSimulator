@@ -1,17 +1,17 @@
 module
 
-public import MicroSimulator.Mechanics.Contact.SurfaceDistance /- planar -/
 public import MicroSimulator.Mechanics.Contact.WallForce /- Obstacle -/
+public import MicroSimulator.Nearest /- heldInBall, held, planar -/
 
 /-!
 # The bodies of obstacles
 
 An obstacle of the engine is a ball, a box, or a cylinder whose axis is vertical. This module gives
 the point of each that is nearest to a given point, and moves their surfaces in by the skin of a
-cell. The nearest point of a box is
-the point with each coordinate held to the box. That of a cylinder is held across the axis as in a
-ball, and along it as in a box. When the surface moves in, the nearest point moves by at most twice
-as much, so each of the three is an `Obstacle`, and its force has no jump.
+cell. The nearest point of a box is the point with each coordinate held to the box. That of a
+cylinder is held across the axis as in a ball, and along it as in a box. When the surface moves in,
+the nearest point moves by at most twice as much, so each of the three is an `Obstacle`, and its
+force has no jump.
 -/
 
 @[expose] public section
@@ -19,109 +19,6 @@ as much, so each of the three is an `Obstacle`, and its force has no jump.
 open scoped RealInnerProductSpace
 
 namespace MicroSimulator
-
-/-! ## A ball -/
-
-section Ball
-
-variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
-
-/-- **The point of a ball about zero nearest to `v`**, for the radius `W`. -/
-noncomputable def heldInBall (W : ℝ) (v : E) : E := (min 1 (W * ‖v‖⁻¹)) • v
-
-/-- That point is in the ball. -/
-theorem norm_heldInBall_le {W : ℝ} (W_nonneg : 0 ≤ W) (v : E) : ‖heldInBall W v‖ ≤ W := by
-  unfold heldInBall
-  rw [norm_smul, Real.norm_of_nonneg (by positivity)]
-  rcases (norm_nonneg v).eq_or_lt with zero | pos
-  · rw [← zero, mul_zero]
-    exact W_nonneg
-  · calc min 1 (W * ‖v‖⁻¹) * ‖v‖ ≤ W * ‖v‖⁻¹ * ‖v‖ := by gcongr; exact min_le_right _ _
-      _ = W := by field_simp
-
-/-- A point of the ball is the nearest to itself. -/
-theorem heldInBall_eq {W : ℝ} {v : E} (inside : ‖v‖ ≤ W) : heldInBall W v = v := by
-  rcases (norm_nonneg v).eq_or_lt with zero | pos
-  · rw [norm_eq_zero.mp zero.symm, heldInBall, smul_zero]
-  · rw [heldInBall, min_eq_left, one_smul]
-    rwa [← div_eq_mul_inv, one_le_div pos]
-
-/-- The ball lies on the far side of that point. -/
-theorem inner_heldInBall_le {W : ℝ} (W_nonneg : 0 ≤ W) (v w : E) (w_le : ‖w‖ ≤ W) :
-    ⟪v - heldInBall W v, w - heldInBall W v⟫ ≤ 0 := by
-  rcases le_or_gt ‖v‖ W with inside | outside
-  · rw [heldInBall_eq inside, sub_self, inner_zero_left]
-  · have pos : 0 < ‖v‖ := W_nonneg.trans_lt outside
-    have share_le : W * ‖v‖⁻¹ ≤ 1 := by
-      rw [← div_eq_mul_inv]
-      exact (div_le_one pos).mpr outside.le
-    set t := W * ‖v‖⁻¹ with t_eq
-    have scale : t * ‖v‖ = W := by rw [t_eq]; field_simp
-    have along : ⟪v, w⟫ ≤ ‖v‖ * W :=
-      (real_inner_le_norm v w).trans (mul_le_mul_of_nonneg_left w_le pos.le)
-    have split : ⟪v - heldInBall W v, w - heldInBall W v⟫ =
-        (1 - t) * (⟪v, w⟫ - t * ‖v‖ ^ 2) := by
-      rw [heldInBall, min_eq_right share_le, ← real_inner_self_eq_norm_sq]
-      simp only [inner_sub_left, inner_sub_right, inner_smul_left, inner_smul_right,
-        RCLike.conj_to_real]
-      ring
-    rw [split]
-    refine mul_nonpos_of_nonneg_of_nonpos (by linarith) ?_
-    have : t * ‖v‖ ^ 2 = ‖v‖ * W := by rw [← scale]; ring
-    linarith
-
-/-- **The nearest point of a ball** moves no farther than its point. -/
-theorem lipschitzWith_heldInBall {W : ℝ} (W_nonneg : 0 ≤ W) :
-    LipschitzWith 1 (heldInBall W : E → E) := by
-  refine .of_dist_le_mul fun v w => ?_
-  rw [NNReal.coe_one, one_mul, dist_eq_norm, dist_eq_norm]
-  set p := heldInBall W v
-  set q := heldInBall W w
-  have first := inner_heldInBall_le W_nonneg v q (norm_heldInBall_le W_nonneg w)
-  have second := inner_heldInBall_le W_nonneg w p (norm_heldInBall_le W_nonneg v)
-  have square : ‖p - q‖ ^ 2 ≤ ⟪v - w, p - q⟫ := by
-    have same : ⟪v - w, p - q⟫ - ⟪p - q, p - q⟫ = -⟪v - p, q - p⟫ - ⟪w - q, p - q⟫ := by
-      simp only [inner_sub_left, inner_sub_right]
-      ring
-    rw [← real_inner_self_eq_norm_sq]
-    linarith
-  rcases (norm_nonneg (p - q)).eq_or_lt with zero | pos
-  · rw [← zero]
-    exact norm_nonneg _
-  · refine le_of_mul_le_mul_right ?_ pos
-    rw [← sq]
-    exact square.trans (real_inner_le_norm _ _)
-/-- That point moves no farther than the surface. -/
-theorem norm_heldInBall_sub_le (W W' : ℝ) (v : E) :
-    ‖heldInBall W v - heldInBall W' v‖ ≤ |W - W'| := by
-  unfold heldInBall
-  rw [← sub_smul, norm_smul, Real.norm_eq_abs]
-  rcases (norm_nonneg v).eq_or_lt with zero | pos
-  · rw [← zero, mul_zero]
-    exact abs_nonneg _
-  have shares := abs_min_sub_min_le_max 1 (W * ‖v‖⁻¹) 1 (W' * ‖v‖⁻¹)
-  rw [sub_self, abs_zero, max_eq_right (abs_nonneg _), ← sub_mul, abs_mul,
-    abs_of_pos (inv_pos.mpr pos)] at shares
-  calc _ ≤ |W - W'| * ‖v‖⁻¹ * ‖v‖ := by gcongr
-    _ = _ := by field_simp
-
-end Ball
-
-/-! ## An interval -/
-
-/-- A number held to an interval has the interval on its far side. -/
-theorem mul_held_le {h : ℝ} (x w : ℝ) (w_le : |w| ≤ h) : (x - held h x) * (w - held h x) ≤ 0 := by
-  obtain ⟨low, high⟩ := abs_le.mp w_le
-  unfold held
-  rcases le_total h x with above | below
-  · rw [min_eq_left above, max_eq_right (by linarith)]
-    nlinarith
-  · rw [min_eq_right below]
-    rcases le_total (-h) x with inside | under
-    · rw [max_eq_right inside]
-      simp
-    · rw [max_eq_left under]
-      nlinarith
 
 /-! ## The three obstacles -/
 
@@ -133,19 +30,6 @@ theorem norm_le_sum_abs (v : ℝ³) : ‖v‖ ≤ |v 0| + |v 1| + |v 2| := by
   nlinarith [mul_nonneg (abs_nonneg (v 0)) (abs_nonneg (v 1)),
     mul_nonneg (abs_nonneg (v 0)) (abs_nonneg (v 2)),
     mul_nonneg (abs_nonneg (v 1)) (abs_nonneg (v 2))]
-
-/-- An inner product splits into the part across the vertical axis and the part along it. -/
-theorem inner_eq_planar (v w : ℝ³) : ⟪v, w⟫ = ⟪planar v, planar w⟫ + v 2 * w 2 := by
-  rw [PiLp.inner_apply, PiLp.inner_apply, Fin.sum_univ_three, Fin.sum_univ_two]
-  simp [planar, mul_comm]
-
-/-- The point with the part `h` across the vertical axis and the height `z`. -/
-def atHeight (h : EuclideanSpace ℝ (Fin 2)) (z : ℝ) : ℝ³ := WithLp.toLp 2 ![h 0, h 1, z]
-
-/-- Its part across the axis. -/
-theorem planar_atHeight (h : EuclideanSpace ℝ (Fin 2)) (z : ℝ) : planar (atHeight h z) = h := by
-  ext i
-  fin_cases i <;> simp [planar, atHeight]
 
 section Obstacles
 

@@ -1,5 +1,6 @@
 module
 
+public import MicroSimulator.Nearest /- held -/
 public import Mathlib.Analysis.InnerProductSpace.Basic /- inner product -/
 public import Mathlib.Topology.Algebra.Order.Group /- continuity of the larger of two numbers -/
 public import Mathlib.Topology.Instances.Real.Lemmas /- continuity of arithmetic -/
@@ -28,21 +29,6 @@ which is why a law of contact uses them with a factor that falls as `σ²`.
 open scoped RealInnerProductSpace
 
 namespace MicroSimulator
-
-/-- **A number held to the interval** from `-h` to `h`. -/
-def held (h x : ℝ) : ℝ :=
-  max (-h) (min h x)
-
-/-- A number held to an interval lies in it. -/
-theorem abs_held_le {h : ℝ} (h_nonneg : 0 ≤ h) (x : ℝ) : |held h x| ≤ h :=
-  abs_le.mpr ⟨le_max_left _ _, max_le (by linarith) (min_le_left _ _)⟩
-
-/-- **Holding moves no two numbers apart**, and moves by at most as much as its interval does. -/
-theorem abs_held_sub_le (h h' x y : ℝ) : |held h x - held h' y| ≤ max |h - h'| |x - y| := by
-  unfold held
-  refine (abs_max_sub_max_le_max _ _ _ _).trans (max_le ?_ (abs_min_sub_min_le_max _ _ _ _))
-  rw [neg_sub_neg, abs_sub_comm]
-  exact le_max_left _ _
 
 /-- **The places of the closest points** of two rods with half-lengths `h₁` and `h₂`, whose axes
 have the inner product `μ`. -/
