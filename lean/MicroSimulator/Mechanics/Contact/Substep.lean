@@ -24,9 +24,9 @@ links exert, and goes through these steps.
    the cells it acts on (`contactSide`, `linkSide`), with an offset and a compliance. So does each
    axis of a joint between two cells of a chain (`jointSide`).
 2. *Limits.* A contact pulls at most with the force that the strains of its two cells hold on to
-   each other with (`State.hold`), and the force of a group of links is held to its capacity
-   (`limitedForce`). A joint has no limit. One that carries more than its strength over a step lets
-   go at its end.
+   each other with, which falls to nothing as the gap between them widens (`State.hold`). The force
+   of a group of links is held to its capacity (`limitedForce`). A joint has no limit. One that
+   carries more than its strength over a step lets go at its end.
 3. *Resistance.* The walls that a cell overlaps rub it. A wall that presses with the force `P` rubs
    half the cell's length `L` with the force `κ P L / 2` per unit speed (`wallFriction`), which adds
    to the fluid's drags.
@@ -399,11 +399,16 @@ def total (a : List Rounded) : Rounded := a.foldl (· + ·) 0
 def totals (a : List (Fin 3 → Rounded)) : Fin 3 → Rounded :=
   fun i => total (a.map (· i))
 
-/-- The force with which two cells hold on to each other, by their strains. A wall holds no cell. -/
-def hold (c : Contact) : ℚ :=
+/-- **The most that a contact pulls**, by the strains of its two cells and the gap between them. It
+is their whole hold while the contact stretches under it, and falls from there to nothing at a gap
+of a tenth. A wall holds no cell. -/
+def hold (c : Contact) : Rounded :=
   let strain (cell : ℕ) := (state.cells[cell]?.map (·.strain)).getD 0
-  (c.second.bind fun second =>
+  let whole : ℚ := (c.second.bind fun second =>
     state.holds[strain c.first]?.bind (·[strain second]?)).getD 0
+  let reach : Rounded := ((1 / 10 : ℚ) : Rounded)
+  let left := (reach - c.φ) / (reach - whole * state.contactCompliance)
+  whole * max 0 (min left 1)
 
 /-- The rows of the contacts. -/
 def contactRows : List Row := state.contacts.map fun c =>
@@ -623,9 +628,10 @@ def nearlyRound : State where
 
 /-- Three cells in a row, of two strains. The middle one holds on to both of the others, and its
 contact with one of them pulls, which takes off it some of the load of its contact with the other.
+Two contacts are open farther than their hold stretches them, and pull with a part of it.
 A wall presses on each of them and holds none. -/
 def holding : State where
-  holds := [[3, 1 / 2], [1 / 2, 0]]
+  holds := [[1 / 2, 1 / 4], [1 / 4, 0]]
   cells := [
     { x := ![0, 0, 0], p := ![1, 0, 0], l := 2, r := 1 / 2, u := ![1 / 4, 0, 0]
       Ω := ![0, 0, 1 / 2], growth := 1 / 2, C := 1 / 4
@@ -636,13 +642,13 @@ def holding : State where
       Ω := ![1 / 2, 0, 0], growth := 1 / 2, C := 0, strain := 1
       ζ := ![1 / 64, 5 / 64, 5 / 2048, 25 / 4096] }]
   contacts := [
-    { first := 0, second := some 1, y := ![3 / 2, 0, 0], n := ![1, 0, 0], φ := 1 / 16
-      g := -5 / 2 },
-    { first := 2, second := some 1, y := ![19 / 4, 1 / 8, 0], n := ![-1, 0, 0], φ := 1 / 32
-      g := -1 / 4 },
+    { first := 0, second := some 1, y := ![3 / 2, 0, 0], n := ![1, 0, 0], φ := 3 / 64
+      g := -3 / 8 },
+    { first := 2, second := some 1, y := ![19 / 4, 1 / 8, 0], n := ![-1, 0, 0], φ := 3 / 64
+      g := -1 / 8 },
     { first := 0, y := ![1 / 2, 0, -1 / 2], n := ![0, 0, -1], φ := -1 / 16, g := 1 / 2 },
     { first := 1, second := some 2, y := ![19 / 4, -1 / 8, 0], n := ![1, 0, 0], φ := 1 / 16
-      g := -1 / 2 },
+      g := -1 / 8 },
     { first := 1, y := ![7 / 2, 0, 1 / 2], n := ![0, 0, 1], φ := -1 / 8, g := 3 / 2 },
     { first := 2, y := ![5, 0, -1 / 4], n := ![0, 0, -1], φ := -1 / 32, g := 1 / 4 },
     { first := 1, second := some 0, y := ![9 / 4, 1 / 4, 0], n := ![-3 / 4, 1 / 4, 0], φ := -1 / 16

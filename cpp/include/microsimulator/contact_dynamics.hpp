@@ -110,7 +110,7 @@ struct ContactDynamicsParameters {
   std::vector<float> swim_speeds{};
   // The most that two cells in contact pull at each other to stay together,
   // by their cell types, as a square table in row order that its transpose
-  // equals. A contact pulls at cells up to the 0.1 at which contacts are made.
+  // equals. The pull fades to nothing where their surfaces are 0.1 apart.
   // No cell holds on to another where it is empty.
   std::vector<float> holds{};
   // The most that a joint between two cells of a chain carries, by cell type.

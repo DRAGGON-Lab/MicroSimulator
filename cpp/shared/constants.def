@@ -18,6 +18,9 @@ MICROSIMULATOR_SHARED_FLOAT(external_middle_preference, 1.0e-3)
 // The length, in radii, below which the load on a cell passes from that of a
 // rod to that of a sphere.
 MICROSIMULATOR_SHARED_FLOAT(short_cell_radii, 0.1)
+// How far apart the surfaces of two cells are where they no longer pull at
+// each other.
+MICROSIMULATOR_SHARED_FLOAT(cohesion_reach, 0.1)
 // Growth load laws of the contact dynamics solve, in the order of GrowthLoadLaw.
 MICROSIMULATOR_SHARED_UINT(growth_load_law_none, 0)
 MICROSIMULATOR_SHARED_UINT(growth_load_law_exponential, 1)

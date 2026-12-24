@@ -166,7 +166,13 @@ The push of an obstacle varies continuously as a cell slides or tips over its ed
 
 Many bacteria stick to their neighbors, through proteins on their surfaces or through the polymers they shed. A strain's `sticks_to` states the most force $H$, in piconewtons, with which a cell and a touching cell of a strain pull at each other to stay together. It only lowers the bound of the contact between them from zero to $-H$, so what holds two cells is solved together with what pushes them apart, and no step is too long for it.
 
-The same spring carries the pull. A contact pulled with a force $f < H$ is open by $f/k$, and one pulled with $H$ lets the cells part at the speed that the rest of the force gives them. It goes on pulling with $H$ until their surfaces are more than 0.1 apart, which is how far the contacts of a substep reach, and then it is gone. A force that stretches the spring that far could not be reached, so $H$ has to stay below 0.1 of the contact stiffness, 1,000 pN at its default. Two cells hold on from the moment they touch, and as hard each time. Two nearly parallel cells touch in two places and hold on at both.
+The same spring carries the pull. A contact pulled with a force $f < H$ is open by $f/k$, and one pulled harder than $H$ lets the cells part. Beyond the gap $s = H/k$ to which $H$ stretches the spring, the pull falls in a straight line to nothing at a gap of $d = 0.1$, so that at a gap $\varphi$ it is
+
+$$
+\min\left(k\varphi,\; H\,\frac{d - \varphi}{d - s}\right), \qquad 0 \le \varphi \le d .
+$$
+
+The pull has no jump. If it stopped at once at some gap, two cells just within it would stay together under a force that parts two cells just outside of it, and the least change of a cell's place would decide which. A cell that a steady force pulls off speeds up as it goes, because the pull it leaves behind grows weaker. The spring has to reach $H$ before the pull is gone, so $H$ has to stay below 0.1 of the contact stiffness, 1,000 pN at its default. Two cells that come within the reach of each other draw together, and hold on as hard each time. Two nearly parallel cells touch in two places and hold on at both.
 
 A pull acts along the contact's normal. Cells that hold on to each other still slide over one another without friction, and only the drag of the fluid resists that. A pull does not stretch a cell: like the pull of a link it relieves compression, and the load on elongation is never below zero.
 

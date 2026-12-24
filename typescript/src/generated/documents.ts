@@ -308,7 +308,7 @@ export interface Strain {
    */
   tumblesInPlane?: boolean;
   /**
-   * The most force, in pN, with which a cell and a touching cell of the strain an entry names pull at each other to stay together. A pair of strains is stated by one of the two. Names are unique within the list, and their order is kept.
+   * The most force, in pN, with which a cell and a touching cell of the strain an entry names pull at each other to stay together. The pull fades to nothing where their surfaces are 0.1 apart. A pair of strains is stated by one of the two. Names are unique within the list, and their order is kept.
    * @default []
    */
   cohesion?: {

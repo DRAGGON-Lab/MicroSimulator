@@ -51,8 +51,9 @@ constexpr float planned_substep_rotation = 0.8F * maximum_substep_rotation;
 // turns under the forces of its own neighbors, which settle long before the
 // pressure across a colony does.
 constexpr std::uint32_t rotation_probe_iterations = 128;
-// Pairs and walls closer than this enter the solve as candidate rows.
-constexpr float candidate_margin = 0.1F;
+// Pairs and walls closer than this enter the solve as candidate rows, which
+// takes in every pair that pulls at each other.
+constexpr float candidate_margin = shared::cohesion_reach;
 // The stiffness of a joint between two cells of a chain, as a share of a
 // contact's. The joint and the contact of the two caps beside it work against
 // each other, and the stiffer the joint, the more iterations that takes.

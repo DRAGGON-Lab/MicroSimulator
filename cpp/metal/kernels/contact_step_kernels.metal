@@ -497,13 +497,19 @@ inline float step_length_lever(float4 center, float4 axis, float3 point, float3 
   return rod + (1.0f - min(length / shortest, 1.0f)) * sphere;
 }
 
-// The most that the two cells of a touch pull at each other, by their
-// strains. A wall holds no cell.
+// The most that the two cells of a touch pull at each other, by their strains
+// and the gap between them. They pull with their whole hold for as long as the
+// contact's spring stretches under it, and from there the pull fades in
+// proportion to the gap that is left up to `cohesion_reach`. A wall holds no
+// cell.
 inline float step_hold(ContactTouch touch, constant ContactStepBindings& b, ContactStepParams p) {
   if (p.strain_count == 0u || touch.second == MS_STEP_NO_SECOND) {
     return 0.0f;
   }
-  return b.holds[b.strains[touch.first] * p.strain_count + b.strains[touch.second]];
+  float hold = b.holds[b.strains[touch.first] * p.strain_count + b.strains[touch.second]];
+  float stretch = hold * p.contact_compliance;
+  float left = (cohesion_reach - touch.point.w) / (cohesion_reach - stretch);
+  return hold * clamp(left, 0.0f, 1.0f);
 }
 
 // The row of a touch at the geometry of `centers` and `axes`. A contact

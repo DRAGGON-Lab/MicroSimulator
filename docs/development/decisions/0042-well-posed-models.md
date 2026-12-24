@@ -43,6 +43,8 @@ The check asks for the following. The first six concern the expressions of a doc
 
 **The chance to shed into a wall fades.** A place drawn for a particle of matrix that overlaps a wall is kept with a chance that falls from one, where the particle just touches the wall, to zero, where its center reaches it. If a place counted as free up to the point where the center crosses the wall, a cell held with its center in the wall's surface would shed freely or not at all by the least change of its place.
 
+**The pull of cells that hold on fades with the gap.** Two cells pull at each other with the force their strains state for as long as their contact's spring stretches under it. Any farther apart the pull falls in a straight line, to nothing at a gap of 0.1. If the full pull ended at that gap at once, the least change of a cell's place would decide whether it stays or leaves.
+
 **A signal diffuses.** `diffusion` is stated and positive. A medium that is mixed so well, or diffuses so slowly, that its diffusion does not matter still has a value for it. `diffusionInside` is positive too, because cells that fill the space around them and let nothing through would stop diffusion altogether.
 
 **A reservoir is never overdrawn.** The check compares what a reservoir's ports draw, over the whole of their schedules, with what its feed and other ports bring in. Where the flow answers the cells, the ports' fluxes are not known beforehand, and a model with a reservoir is accepted only if its ports state speeds or every port of the device opens onto that reservoir.
@@ -58,6 +60,6 @@ The check asks for the following. The first six concern the expressions of a doc
 - A prototype of the check on expressions, conditions, transitions, and diffusion accepts 46 of the repository's 51 model documents. The other five are `biopixel` and the conjugation tutorial, which were tried with a probability of changing per step; two examples of a layout's defaults, which leave diffusion at zero; and `everything`, which exists to use every operation. The prototype does not check reservoirs.
 - The default of `diffusion` leaves the format, and documents that rely on it are rewritten.
 - Changing a rate law can turn a model that runs into one that is refused. The refusal comes before the first step.
-- Two parts of the engine may have to change instead of being proved. The shallow flow jumps where the depth of a layout does, and cohesion depends on whether two cells have touched before.
+- The shallow flow may have to change instead of being proved, since it jumps where the depth of a layout does.
 - A model with continuous noise, such as the Brownian motion of cells, needs a theory that the library does not have, and is not added without it.
 - The state of a run that a program edits between steps is the start of a new history, and the check applies to it as to any start.
