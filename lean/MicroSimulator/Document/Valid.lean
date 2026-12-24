@@ -45,11 +45,12 @@ with the colony too, so growth that rises with the place without a limit is refu
 cell that swims at the speed `x²`.
 
 *Changes of strain come to an end.* Two strains whose conditions each lead to the other could change
-forever at one instant, so conditions that form a loop are refused. A cell then changes only as
-often as `changesLeft` says. A strain also receives the cells of others, so its rules are checked
-over a `Range` that holds its founders and every cell that may come to be one of it. The check asks
-whether daughters may multiply a species of the whole line, since a line may do so in one strain and
-grow on it in the next.
+forever at one instant, so conditions that form a loop are refused. A cell then changes on them only
+as often as `changesLeft` says. Changes that neighbors bring may form a loop, since they happen at
+random and at a bounded rate, so that only so many fall in any time. A strain also receives the
+cells of others, so its rules are checked over a `Range` that holds its founders and every cell that
+may come to be one of it. The check asks whether daughters may multiply a species of the whole line,
+since a line may do so in one strain and grow on it in the next.
 
 *Every push has a direction.* A round wall pushes a cell toward its middle, so it must be wider than
 the cells that it holds.
@@ -408,6 +409,11 @@ variable (model : Model)
 def becomes (strain other : Fin model.names.strains) : Bool :=
   (model.strain strain).transitions.any (·.target = other)
 
+/-- **A cell of the one strain may become one of the other on a condition.** -/
+def switches (strain other : Fin model.names.strains) : Bool :=
+  (model.strain strain).transitions.any fun change =>
+    (change.trigger matches .condition _) && change.target = other
+
 /-- **The model counts a property**: a reaction of one of its strains changes it. -/
 def counts (p : Fin model.names.properties) : Bool :=
   decide (∃ s, (model.strain s).counts p)
@@ -423,13 +429,15 @@ def rangeAfter : ℕ → Fin model.names.strains → Range model.names
 def rangeOf (s : Fin model.names.strains) : Range model.names :=
   model.rangeAfter model.names.strains s
 
-/-- The most changes of strain that a cell of a strain can go through, counted up to `n`. -/
+/-- The most changes of strain on conditions that a cell of a strain can go through, counted up to
+`n`. -/
 def changesWithin : ℕ → Fin model.names.strains → ℕ
   | 0, _ => 0
-  | n + 1, s => ((List.finRange _).filter (model.becomes s)).foldl
+  | n + 1, s => ((List.finRange _).filter (model.switches s)).foldl
     (fun most other => max most (changesWithin n other + 1)) 0
 
-/-- **The most changes of strain that a cell can go through**, where they have no loop. -/
+/-- **The most changes of strain on conditions that a cell can go through**, where they have no
+loop. -/
 def changesLeft (s : Fin model.names.strains) : ℕ :=
   model.changesWithin model.names.strains s
 
@@ -484,7 +492,8 @@ def isPooled : Bool :=
     (∀ q ∈ group, q ∈ model.pool p) ∨ ∀ q ∈ group, q ∉ model.pool p) &&
   decide (∀ s p, (model.strain s).counts p → (model.rangeOf s).greatestProperty p = none)
 
-/-- **Lines of cells change strain only so often**, since the changes have no loop. The range of
+/-- **Cells change their strain on conditions only so often**, since such changes have no loop,
+and the cells of a line are known in all strains that they may come to be of. The range of
 each strain holds its founders and the cells that become ones of it, and all strains of a line are
 said to multiply the same species and to add to the same pools. -/
 def isLineal : Bool :=
@@ -493,7 +502,7 @@ def isLineal : Bool :=
   decide (∀ s other, model.becomes s other →
     (model.rangeOf s).within (model.rangeOf other) ∧
     (∀ p, isAtMost ((model.rangeOf s).greatestProperty p) ((model.rangeOf other).most p)) ∧
-    model.changesLeft other < model.changesLeft s ∧
+    (model.switches s other → model.changesLeft other < model.changesLeft s) ∧
     (∀ q, model.multiplies s q = model.multiplies other q) ∧
     ∀ p, model.raises s p = model.raises other p) &&
   decide (∀ s q, model.multipliesNow s q → model.multiplies s q) &&
@@ -663,7 +672,7 @@ structure Facts (model : Model) : Prop where
   fits : model.fits
   /-- open sides lie across one axis -/
   straight : model.isStraight
-  /-- lines of cells change strain only so often -/
+  /-- cells change their strain on conditions only so often -/
   lineal : model.isLineal
   /-- pools hold what is dealt out together -/
   pooled : model.isPooled
@@ -678,11 +687,10 @@ theorem facts (sound : model.isSound) : Facts model := by
 /-! ### What is covered -/
 
 /-- A strain uses only what is covered: growth, chemistry, reactions among a few molecules, runs and
-tumbles, division, death, and changes of strain on conditions. -/
+tumbles, division, death, and changes of strain. -/
 def coversStrain (strain : Strain model.names) : Bool :=
   decide (∀ s, (strain.cohesion s).isNone) && strain.jointStrength = 0 &&
-  strain.diffusionInside.1 = 1 && decide (∀ s, (strain.shedding s).isNone) &&
-  strain.transitions.all fun change => change.trigger matches .condition _
+  strain.diffusionInside.1 = 1 && decide (∀ s, (strain.shedding s).isNone)
 
 /-- A device is covered: a floor, or a chamber whose walls do not hold signals. A model with signals
 or ports has a region for them, and a port of a chamber opens its whole side. -/
@@ -696,8 +704,8 @@ def coversDevice : Bool :=
 
 /-- **Covered models**: those whose every feature has a meaning in the library. Their cells grow,
 swim, tumble, push on each other and on walls, exchange signals, play out reactions among their
-molecules, divide, change their strain on a condition, and die. They do not stick to anything. Fluid
-may flow through their chamber, and does not feel them. -/
+molecules, divide, change their strain on a condition or on contact, and die. They do not stick to
+anything. Fluid may flow through their chamber, and does not feel them. -/
 def isCovered : Bool :=
   decide (∀ s, model.coversStrain (model.strain s)) && model.coversDevice &&
   !model.flowFeedback.enabled &&

@@ -86,8 +86,10 @@ structure Reaction (names : Vocabulary) where
 inductive Trigger (names : Vocabulary) where
   /-- a condition on the cell -/
   | condition (condition : Rule names)
-  /-- a rate for each neighbor it touches of the strains listed -/
+  /-- a rate for each neighbor of the strains listed, whole where the two touch and falling evenly
+  to zero where their surfaces are `reach` apart -/
   | neighbors (strains : List (Fin names.strains)) (rate : ℚ≥0)
+    (reach : Positive := ⟨1 / 10, by norm_num⟩)
 
 /-- **Changes of strain.** -/
 structure Transition (names : Vocabulary) where
@@ -181,7 +183,7 @@ def Strain.changeCondition {names : Vocabulary} (strain : Strain names) (k : ℕ
   strain.transitions[k]?.bind fun change =>
     match change.trigger with
     | .condition condition => some condition
-    | .neighbors _ _ => none
+    | .neighbors .. => none
 
 /-- **The strain counts a property**: one of its reactions changes it. -/
 def Strain.counts {names : Vocabulary} (strain : Strain names) (p : Fin names.properties) : Bool :=

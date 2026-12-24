@@ -21,8 +21,8 @@ What a cell holds of a pool of properties, `Model.poolOf`, is no more after a di
 `poolOf_deals_le`, and after a reaction it is more by at most what the reaction adds to the pool,
 `poolOf_propertyAfter_le`.
 
-A cell can change its strain only so often, since the changes have no loop. `changesLeft_nextOf_lt`
-says that each leaves fewer.
+A cell can change its strain on conditions only so often, since these changes have no loop.
+`changesLeft_nextOf_lt` says that each leaves fewer.
 -/
 
 @[expose] public section
@@ -271,7 +271,7 @@ theorem lineal_of_becomes (lineal : model.isLineal) {s other : Fin model.names.s
     (becomes : model.becomes s other) :
     (model.rangeOf s).IsWithin (model.rangeOf other) ∧
       (∀ p, isAtMost ((model.rangeOf s).greatestProperty p) ((model.rangeOf other).most p)) ∧
-      model.changesLeft other < model.changesLeft s ∧
+      (model.switches s other → model.changesLeft other < model.changesLeft s) ∧
       (∀ q, model.multiplies s q = model.multiplies other q) ∧
       ∀ p, model.raises s p = model.raises other p := by
   simp only [isLineal, Bool.and_eq_true, decide_eq_true_eq] at lineal
@@ -315,10 +315,29 @@ theorem nextOf_cases (s : Fin model.names.strains) (due : Fin model.mostChanges 
   | some change =>
     exact .inr (List.any_eq_true.mpr ⟨change, List.mem_of_getElem? listed, by simp⟩)
 
-/-- A cell to which a listed change is due becomes one of another strain. -/
-theorem becomes_nextOf {s : Fin model.names.strains} {due : Fin model.mostChanges → Prop}
-    (listed : ∀ k, due k → ((model.strain s).transitions[(k : ℕ)]?).isSome) (some : ∃ k, due k) :
-    model.becomes s (model.nextOf s due) := by
+/-- What a strain may become on a condition it may become. -/
+theorem becomes_of_switches {s other : Fin model.names.strains}
+    (switches : model.switches s other) : model.becomes s other := by
+  obtain ⟨change, mem, holds⟩ := List.any_eq_true.mp switches
+  exact List.any_eq_true.mpr ⟨change, mem, (Bool.and_eq_true _ _ ▸ holds).2⟩
+
+/-- **A cell keeps its strain or becomes one of another** at a random event too. -/
+theorem strainAfter_cases (s : Fin model.names.strains) (sort : model.names.Chance) :
+    model.strainAfter s sort = s ∨ model.becomes s (model.strainAfter s sort) := by
+  cases sort with
+  | tumble | react => exact .inl rfl
+  | meet target =>
+    unfold strainAfter
+    simp only
+    split_ifs with meets
+    · obtain ⟨change, mem, holds⟩ := List.any_eq_true.mp meets
+      exact .inr (List.any_eq_true.mpr ⟨change, mem, (Bool.and_eq_true _ _ ▸ holds).2⟩)
+    · exact .inl rfl
+
+/-- A cell to which a listed change is due becomes one of another strain on a condition. -/
+theorem switches_nextOf {s : Fin model.names.strains} {due : Fin model.mostChanges → Prop}
+    (listed : ∀ k, due k → ((model.strain s).changeCondition k).isSome) (some : ∃ k, due k) :
+    model.switches s (model.nextOf s due) := by
   classical
   unfold nextOf
   cases first : (List.finRange _).find? fun k => decide (due k) with
@@ -326,26 +345,31 @@ theorem becomes_nextOf {s : Fin model.names.strains} {due : Fin model.mostChange
     obtain ⟨k, past⟩ := some
     exact absurd past (by simpa using List.find?_eq_none.mp first k (List.mem_finRange k))
   | some k =>
-    obtain ⟨change, change_eq⟩ := Option.isSome_iff_exists.mp
-      (listed k (by simpa using List.find?_some first))
-    simp only [Option.elim, change_eq]
-    exact List.any_eq_true.mpr ⟨change, List.mem_of_getElem? change_eq, by simp⟩
+    have states := listed k (by simpa using List.find?_some first)
+    unfold Strain.changeCondition at states
+    cases change_eq : (model.strain s).transitions[(k : ℕ)]? with
+    | none => simp [change_eq] at states
+    | some change =>
+      obtain ⟨target, trigger⟩ := change
+      cases trigger with
+      | neighbors => simp [change_eq] at states
+      | condition =>
+        simp only [Option.elim, change_eq]
+        exact List.any_eq_true.mpr ⟨_, List.mem_of_getElem? change_eq, by simp⟩
 
 /-- A change that is due is one that the document lists. -/
 theorem listed_of_margin {now : Posture model} {i : now.alive} {k : Fin model.mostChanges}
     (due : 0 ≤ model.margin now i (.change k)) :
-    ((model.strain (now.cell i).mark.strain).transitions[(k : ℕ)]?).isSome := by
+    ((model.strain (now.cell i).mark.strain).changeCondition k).isSome := by
   by_contra none
-  have unlisted : (model.strainOf now i).changeCondition k = .none := by
-    unfold Strain.changeCondition strainOf
-    rw [Option.not_isSome_iff_eq_none.mp none]
-    rfl
+  have unlisted : (model.strainOf now i).changeCondition k = .none :=
+    Option.not_isSome_iff_eq_none.mp none
   change 0 ≤ (model.strainOf now i).marginOf _ ((model.strainOf now i).changeCondition k) at due
   rw [unlisted] at due
   unfold Strain.marginOf at due
   norm_num at due
 
-/-- The most changes of strain that any cell can go through. -/
+/-- The most changes of strain on conditions that any cell can go through. -/
 def mostLeft (model : Model) : ℕ :=
   ∑ s, model.changesLeft s
 
@@ -358,7 +382,8 @@ theorem changesLeft_nextOf_lt (lineal : model.isLineal) {now : Posture model} {i
     (due : ∃ k, 0 ≤ model.margin now i (.change k)) :
     model.changesLeft (model.changed now i).mark.strain <
       model.changesLeft (now.cell i).mark.strain :=
-  (lineal_of_becomes lineal (becomes_nextOf (fun _ => listed_of_margin) due)).2.2.1
+  have switches := switches_nextOf (fun _ => listed_of_margin) due
+  (lineal_of_becomes lineal (becomes_of_switches switches)).2.2.1 switches
 
 /-- What a cell keeps as it changes its strain, it keeps where it does not. -/
 theorem changed_cases (now : Posture model) (i : now.alive) :
@@ -376,7 +401,7 @@ theorem propertyAfter_cases (mark : Mark model.names) (sort : model.names.Chance
       (model.strain mark.strain).counts p ∧ 0 ≤ model.propertyAfter mark sort p ∧
         ∃ z : ℤ, model.propertyAfter mark sort p = mark.property p + z := by
   cases sort with
-  | tumble => exact .inl rfl
+  | tumble | meet => exact .inl rfl
   | react s j =>
     cases stated : (model.strain s).reactions j with
     | none => exact .inl (by simp [propertyAfter, stated])
@@ -500,7 +525,7 @@ theorem poolOf_deals_le (pooled : model.isPooled) {s : Fin model.names.strains}
 
 /-- **What a sort of event adds to a pool** at most. -/
 def gainOf (model : Model) (p : Fin model.names.properties) : model.names.Chance → ℕ
-  | .tumble => 0
+  | .tumble | .meet _ => 0
   | .react s j => ((model.strain s).reactions j).elim 0 fun reaction =>
     (model.gain p reaction).toNat
 
@@ -510,7 +535,7 @@ theorem poolOf_propertyAfter_le (p : Fin model.names.properties) (mark : Mark mo
     model.poolOf p (model.propertyAfter mark sort) ≤
       model.poolOf p mark.property + model.gainOf p sort := by
   cases sort with
-  | tumble => exact le_rfl
+  | tumble | meet => exact le_rfl
   | react s j =>
     cases stated : (model.strain s).reactions j with
     | none => simp [propertyAfter, gainOf, stated]
@@ -544,7 +569,7 @@ theorem poolOf_propertyAfter_le_of_not_raises (lineal : model.isLineal)
     simp only [isLineal, Bool.and_eq_true, decide_eq_true_eq] at lineal
     exact never (lineal.2 _ p now)
   cases sort with
-  | tumble => exact le_rfl
+  | tumble | meet => exact le_rfl
   | react s j =>
     by_cases own : mark.strain = s
     · refine (model.poolOf_propertyAfter_le p mark (.react s j)).trans_eq ?_

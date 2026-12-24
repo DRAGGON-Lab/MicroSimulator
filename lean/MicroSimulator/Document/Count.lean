@@ -27,9 +27,9 @@ neither `B` nor `n`.
 
 ## Changes of strain
 
-A change of strain changes neither `B` nor `n`. But the changes of a sound document have no loop, so
-a cell has only so many left, `Model.changesLeft`. A random event may leave it with as many as any
-cell has, `Model.mostLeft`, and so may its birth.
+A change of strain changes neither `B` nor `n`. But changes on conditions have no loop, so a cell
+has only so many left, `Model.changesLeft`. A random event may leave it with as many as any cell
+has, `Model.mostLeft`, and so may its birth.
 
 ## Random events
 

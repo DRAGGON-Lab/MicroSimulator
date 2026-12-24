@@ -40,7 +40,7 @@ Each package below gives a feature its meaning in `Model.coupled`, adds what the
 | port-spans | Ports that open a part of a side, where the velocity is not the same everywhere, and signals that enter and leave with such a flow | large |
 | shallow-flow-law | The shallow flow as a law of flow, whose velocity jumps where the depth does | research |
 | reservoirs | Concentrations that answer what the ports carry | large |
-| strain-changes | Changes of strain at a rate on contact, and loops of conditions that a cell cannot meet at one instant | large |
+| strain-changes | Loops of conditions that change the strain of a cell, where it cannot meet them all at one instant | medium |
 | links-and-joints | Links that bind and let go, joints, and cohesion | research |
 | shedding | Particles of matrix at random times and places | large |
 | crowded-media | Drag and diffusivity that depend on the other cells | large |

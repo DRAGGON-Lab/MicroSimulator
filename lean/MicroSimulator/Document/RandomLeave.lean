@@ -600,10 +600,9 @@ theorem stronglyMeasurable_leave
         (h := fun s ω => tumbleDirection (model.strain s).tumblesInPlane
           ((draws ω).ofChance name (parent ω) .tumble))
         (fun s => ((measurable_tumbleDirection _).comp numbers).stronglyMeasurable) fun _ => rfl)
-    | react s j =>
-      exact Cell.stronglyMeasurable_withMark
-        (Cell.stronglyMeasurable_struck random_parent (.react s j))
-        ((continuous_markAfter (.react s j)).comp_stronglyMeasurable parts.snd.snd.fst)
+    | react | meet =>
+      exact Cell.stronglyMeasurable_withMark (Cell.stronglyMeasurable_struck random_parent _)
+        ((continuous_markAfter _).comp_stronglyMeasurable parts.snd.snd.fst)
   let happens (ω : Ω) : Option model.names.Chance :=
     sortOf fun sort => 0 ≤ excessOf (draws ω) (state ω) name (.inr sort)
   have random_happens (sort) : MeasurableSet {ω | happens ω = sort} := by

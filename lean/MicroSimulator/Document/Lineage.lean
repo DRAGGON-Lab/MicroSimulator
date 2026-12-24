@@ -262,9 +262,12 @@ theorem IsKept.after {now : model.Posture} (within : InRange limits reach now.to
   rcases after_cases due with ⟨some, after_eq⟩ | ⟨_, sort, long, after_eq⟩ <;> rw [after_eq]
   · exact kept.jump within G_nonneg τ_le carries alike i
   · have struck := model.isStruck_struck (now.cell i) sort (draws.ofChance i (now.cell i) sort)
-    have strain : (model.struck (now.cell i) sort
-        (draws.ofChance i (now.cell i) sort)).mark.strain = (now.cell i).mark.strain := by
+    have strain : grows (model.struck (now.cell i) sort
+        (draws.ofChance i (now.cell i) sort)).mark.strain ↔ grows (now.cell i).mark.strain := by
       rw [model.mark_struck]
+      rcases strainAfter_cases (now.cell i).mark.strain sort with same | becomes
+      · exact iff_of_eq (congrArg grows same)
+      · exact (alike _ _ becomes).symm
     have falls := carries.strike _ now within i sort (draws.ofChance i (now.cell i) sort)
       (Draws.waitsBefore_succ_le long)
     have cases := State.cell_strike (state := now.toState) i

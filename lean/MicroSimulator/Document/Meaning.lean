@@ -7,6 +7,7 @@ public import MicroSimulator.Coupling.Change /- change, remove -/
 public import MicroSimulator.Coupling.CoupledModel /- CoupledModel, Events -/
 public import MicroSimulator.Coupling.Division /- divide -/
 public import MicroSimulator.Document.Contact /- Model.contacts, Model.loadResponse -/
+public import MicroSimulator.Document.Meeting /- Strain.meeting -/
 public import MicroSimulator.Document.Model /- Model -/
 public import MicroSimulator.Document.Ports /- device, current, level -/
 
@@ -65,6 +66,9 @@ The reactions among the molecules of a cell happen at random, each at the rate t
 states, or not at all where that is negative or where the reaction would take a count below zero.
 One occurrence changes the counts by whole numbers and leaves all else.
 
+A cell may also change its strain at random, where neighbors of stated strains are near it, at a
+rate that `Meeting` gives. It keeps all else, as on a condition.
+
 A cell also tumbles, at random and at the rate that its strain states, or not at all where the rate
 is negative. It turns about its center to a direction that points every way alike, or every way in
 the plane of `x` and `y`. A cell that is held in place does not tumble.
@@ -112,6 +116,8 @@ inductive Vocabulary.Chance (names : Vocabulary)
   | tumble
   /-- a reaction of a strain happens in the cell -/
   | react (strain : Fin names.strains) (j : Fin names.reactions)
+  /-- neighbors make the cell one of another strain -/
+  | meet (target : Fin names.strains)
   deriving DecidableEq, Fintype
 
 /-- **The counts after a reaction.** -/
@@ -438,30 +444,53 @@ theorem reacting_nonneg (now : model.Posture) (i : now.alive) (s : Fin model.nam
     split_ifs
     exacts [le_max_right _ _, le_rfl]
 
+/-- **The rate at which neighbors make a cell one of the strain `target`.** Cells meet as they are
+under their loads. -/
+noncomputable def meeting (now : model.Posture) (i : now.alive)
+    (target : Fin model.names.strains) : ℝ :=
+  (model.strainOf now i).meeting target (fun j => (now.rod j).place)
+    (fun j => (now.cell j).mark.strain) i
+
 /-- **The rate of the random events** of each sort. -/
 noncomputable def hazard (now : model.Posture) (i : now.alive) : model.names.Chance → ℝ
   | .tumble => model.tumbling now i
   | .react s j => model.reacting now i s j
+  | .meet target => model.meeting now i target
 
 /-- A rate is not negative. -/
 theorem hazard_nonneg (now : model.Posture) (i : now.alive) (sort : model.names.Chance) :
     0 ≤ model.hazard now i sort := by
   cases sort
-  exacts [model.tumbling_nonneg now i, model.reacting_nonneg now i _ _]
+  exacts [model.tumbling_nonneg now i, model.reacting_nonneg now i _ _,
+    Strain.meeting_nonneg _ _ _ _ i]
 
 open Classical in
 /-- **The properties of a cell after a random event**: one reaction changes its counts, where they
-allow it, and a tumble leaves all of them. -/
+allow it, and all else leaves them. -/
 noncomputable def propertyAfter (mark : Mark model.names) (sort : model.names.Chance) :
     Fin model.names.properties → ℝ :=
   match sort with
-  | .tumble => mark.property
+  | .tumble | .meet _ => mark.property
   | .react s j => ((model.strain s).reactions j).elim mark.property fun reaction =>
     if mark.strain = s ∧ reaction.IsAllowed mark.property then reaction.after mark.property
     else mark.property
 
+/-- **The strain of a cell after a random event**: that which its neighbors bring to a cell whose
+strain may change so, and its own after all else. -/
+def strainAfter (s : Fin model.names.strains) :
+    model.names.Chance → Fin model.names.strains
+  | .meet target => if (model.strain s).mayMeet target then target else s
+  | .tumble | .react .. => s
+
+/-- **The mark of a cell after a random event.** -/
+noncomputable def markAfter (mark : Mark model.names) (sort : model.names.Chance) :
+    Mark model.names :=
+  { mark with
+    strain := model.strainAfter mark.strain sort
+    property := model.propertyAfter mark sort }
+
 /-- **What a cell is after a random event** of each sort. One that tumbles faces a direction that is
-drawn, and a reaction changes the counts of its cell. -/
+drawn, a reaction changes the counts of its cell, and neighbors change its strain. -/
 noncomputable def struck (cell : model.names.Cell) (sort : model.names.Chance)
     (u : ℕ → unitInterval) :
     model.names.Cell :=
@@ -469,20 +498,22 @@ noncomputable def struck (cell : model.names.Cell) (sort : model.names.Chance)
   | .tumble => cell.tumbled .tumble _
     (norm_tumbleDirection (model.strain cell.mark.strain).tumblesInPlane u)
   | .react s j => { cell.struck (.react s j) with
-    mark := { cell.mark with property := model.propertyAfter cell.mark (.react s j) } }
+    mark := model.markAfter cell.mark (.react s j) }
+  | .meet target => { cell.struck (.meet target) with
+    mark := model.markAfter cell.mark (.meet target) }
 
 /-- A random event leaves its cell as one does. -/
 theorem isStruck_struck (cell : model.names.Cell) (sort : model.names.Chance)
     (u : ℕ → unitInterval) :
     (model.struck cell sort u).IsStruck cell sort := by
   cases sort
-  exacts [cell.isStruck_tumbled _ _, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩]
+  exacts [cell.isStruck_tumbled _ _, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩]
 
-/-- It keeps its mark but for the counts that a reaction changes. -/
+/-- It keeps its mark but for its strain and its counts. -/
 theorem mark_struck (cell : model.names.Cell) (sort : model.names.Chance)
     (u : ℕ → unitInterval) :
-    (model.struck cell sort u).mark =
-      { cell.mark with property := model.propertyAfter cell.mark sort } := by
+    (model.struck cell sort u).mark = model.markAfter cell.mark sort := by
   cases sort <;> rfl
 
 /-- **What a random event leaves**, by its sort. -/
@@ -491,7 +522,7 @@ noncomputable def chance (now : model.Posture) (i : now.alive) (sort : model.nam
   now.toState.strike i (model.struck (now.cell i) sort u)
 
 /-- **The events of a document**: divisions, deaths, and changes of strain on their conditions, and
-reactions and tumbles at random. -/
+reactions, tumbles, and changes of strain on contact at random. -/
 noncomputable def events :
     Events model.device (Fin model.names.signals) (Fin model.names.species)
       model.names.Chance (Mark model.names) where

@@ -171,6 +171,11 @@ theorem exists_made_le_count (sound : model.isSound) (covered : model.coversDevi
   have alike s other (becomes : model.becomes s other) :
       (model.raises s p : Prop) ↔ model.raises other p := by
     rw [(lineal_of_becomes lineal becomes).2.2.2.2 p]
+  have struck_alike (s) (sort : model.names.Chance) :
+      model.raises (model.strainAfter s sort) p = model.raises s p := by
+    rcases strainAfter_cases s sort with same | becomes
+    · rw [same]
+    · exact ((lineal_of_becomes lineal becomes).2.2.2.2 p).symm
   have changed (now : model.Posture) (i : now.alive) :
       model.raises (model.changed now i).mark.strain p =
         model.raises (now.cell i).mark.strain p := by
@@ -243,7 +248,7 @@ theorem exists_made_le_count (sound : model.isSound) (covered : model.coversDevi
       have struck := model.isStruck_struck (now.cell i) sort u
       unfold countLevel
       rw [model.mark_struck, struck.chances_eq, struck.waited_eq]
-      simp only
+      simp only [markAfter, struck_alike]
       split_ifs with raises
       · have pool : (model.poolOf p (model.propertyAfter (now.cell i).mark sort) : ℝ) ≤
             model.poolOf p (now.cell i).mark.property + model.gainOf p sort := by

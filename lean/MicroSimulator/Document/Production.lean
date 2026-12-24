@@ -367,9 +367,33 @@ theorem exists_hazard_le (sound : model.isSound) (covered : model.coversDevice) 
   choose Λ' Λ'_nonneg slow' using fun j => exists_size_le limits covered
     (propensityOf model j) (meets_propensityOf sound j) K
   have sum_nonneg : 0 ≤ ∑ j, Λ' j := Finset.sum_nonneg fun j _ => Λ'_nonneg j
-  refine ⟨Λ + ∑ j, Λ' j, add_nonneg Λ_nonneg sum_nonneg, fun reach now range bears le i sort => ?_⟩
+  have thin := limits.thinnest_pos
+  -- what the neighbors of a cell bring about, for as many as a colony of this size may have
+  set each : ℝ := ∑ s, (((model.strain s).each : ℚ) : ℝ)
+  have each_nonneg (s) : 0 ≤ (((model.strain s).each : ℚ) : ℝ) :=
+    Rat.cast_nonneg.mpr (model.strain s).each.2
+  have all_nonneg : 0 ≤ each := Finset.sum_nonneg fun s _ => each_nonneg s
+  set Μ : ℝ := each * (|K| / (2 * limits.thinnest))
+  have Μ_nonneg : 0 ≤ Μ := by positivity
+  suffices bound : ∀ (reach : ℝ) (now : model.Posture) (_ : InRange limits reach now.toState)
+      (_ : model.Bears now), (∀ v, census now.toState reach v ≤ K) → ∀ i sort,
+        model.hazard now i sort ≤ Λ + ∑ j, Λ' j ∨ model.hazard now i sort ≤ Μ by
+    refine ⟨Λ + ∑ j, Λ' j + Μ, by positivity, fun reach now range bears le i sort => ?_⟩
+    rcases bound reach now range bears le i sort with le | le <;> linarith
+  intro reach now range bears le i sort
   cases sort with
+  | meet target =>
+    refine .inr ((Strain.meeting_le _ target _ _ i).trans (mul_le_mul
+      (Finset.single_le_sum (fun s _ => each_nonneg s) (Finset.mem_univ _)) ?_
+        (Nat.cast_nonneg _) all_nonneg))
+    rw [Fintype.card_coe, le_div_iff₀ (by positivity)]
+    have mass := (range.orderly.card_le thin).trans range.biomass_le
+    have reach_le : reach ≤ |K| := (le .colony).trans (le_abs_self K)
+    have pos : 0 < Real.pi * limits.thinnest ^ 2 := by positivity
+    refine le_trans (le_of_mul_le_mul_left ?_ pos) reach_le
+    linarith
   | tumble =>
+    refine .inl ?_
     change model.tumbling now i ≤ _
     unfold tumbling
     split_ifs
@@ -377,6 +401,7 @@ theorem exists_hazard_le (sound : model.isSound) (covered : model.coversDevice) 
     · exact max_le ((slow reach now range bears le i).trans (le_add_of_nonneg_right sum_nonneg))
         (by positivity)
   | react s j =>
+    refine .inl ?_
     change model.reacting now i s j ≤ _
     have one := slow' j reach now range bears le i
     unfold reacting
@@ -432,7 +457,7 @@ theorem exists_reacting_le (sound : model.isSound) (covered : model.coversDevice
         model.gainOf p sort * model.hazard now i sort ≤
           C * total (model.production (.count p)) (census now.toState reach) := by
     cases sort with
-    | tumble => exact ⟨0, le_rfl, fun _ _ _ _ _ _ => by simp [gainOf]⟩
+    | tumble | meet => exact ⟨0, le_rfl, fun _ _ _ _ _ _ => by simp [gainOf]⟩
     | react s j =>
       obtain ⟨C, C_nonneg, rate⟩ := exists_value_le limits covered
         (fun s reading _ => (model.strain s).valueOf reading 0 (rule j s))

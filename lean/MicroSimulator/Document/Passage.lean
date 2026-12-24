@@ -192,17 +192,16 @@ theorem anchor_changed (now : model.Posture) (i : now.alive) :
     (model.changed now i).mark.anchor = (now.cell i).mark.anchor :=
   rfl
 
-/-- **A cell in range is in that of the strain that it becomes one of.** -/
-theorem InRange.changed {now : model.Posture} (within : InRange limits reach now.toState)
-    (i : now.alive) :
-    ((model.rangeOf (model.changed now i).mark.strain).leastRadius : ℝ) ≤ (now.cell i).rest.r ∧
-      (now.cell i).rest.r ≤ (model.rangeOf (model.changed now i).mark.strain).greatestRadius ∧
-      ((model.changed now i).mark.strain, (now.cell i).mark.property) ∈ limits.marks ∧
-      ((model.rangeOf (model.changed now i).mark.strain).holdsLength →
-        |(now.cell i).mark.divisionLength| ≤ reach) := by
-  rcases changed_cases now i with same | becomes
-  · rw [same]
-    exact ⟨within.least_radius i, within.greatest_radius i, within.mark_mem i,
+/-- **A cell in range is in that of a strain that it may become one of.** -/
+theorem InRange.become {state : model.State} (within : InRange limits reach state)
+    (i : state.alive) {next : Fin model.names.strains}
+    (cases : next = (state.cell i).mark.strain ∨ model.becomes (state.cell i).mark.strain next) :
+    ((model.rangeOf next).leastRadius : ℝ) ≤ (state.cell i).rest.r ∧
+      (state.cell i).rest.r ≤ (model.rangeOf next).greatestRadius ∧
+      (next, (state.cell i).mark.property) ∈ limits.marks ∧
+      ((model.rangeOf next).holdsLength → |(state.cell i).mark.divisionLength| ≤ reach) := by
+  rcases cases with rfl | becomes
+  · exact ⟨within.least_radius i, within.greatest_radius i, within.mark_mem i,
       within.divisionLength_le i⟩
   · have more := (lineal_of_becomes limits.lineal becomes).1
     exact ⟨(Rat.cast_le.mpr more.leastRadius).trans (within.least_radius i),
@@ -217,7 +216,7 @@ theorem InRange.jump {now : model.Posture} (within : InRange limits reach now.to
   have cases := jump_cases (within.orderly.pressed i) u
   have thin := limits.thinnest_pos
   obtain ⟨orderly, _⟩ := jump_le limits.lineal thin within.orderly due u
-  obtain ⟨least, greatest, mark_mem, length_le⟩ := within.changed i
+  obtain ⟨least, greatest, mark_mem, length_le⟩ := within.become i (changed_cases now i)
   refine ⟨orderly, fun j => ?_, fun j => ?_, fun none j => ?_, fun j s => ?_, ?_, fun j => ?_,
     fun j => ?_, fun j => ?_, fun j => ?_, ?_⟩
   · rcases cases j with ⟨_, same⟩ | ⟨_, same⟩ | ⟨_, daughter⟩
@@ -292,24 +291,35 @@ theorem InRange.jump {now : model.Posture} (within : InRange limits reach now.to
       exact within.anchor_le i
   · exact (jump_biomass_le within.orderly i u).trans within.biomass_le
 
-/-- After a random event a cell is what it was but for its axis, its counts, and its wait. -/
+/-- After a random event a cell is what it was but for its axis, its strain, its counts, and its
+wait. -/
 theorem InRange.chance {now : model.Posture} (within : InRange limits reach now.toState)
     (i : now.alive) (sort : model.names.Chance) (u : ℕ → unitInterval) :
     InRange limits reach (model.chance now i sort u) := by
   have struck := model.isStruck_struck (now.cell i) sort u
   have mark := model.mark_struck (now.cell i) sort u
   have cases := State.cell_strike (state := now.toState) i (model.struck (now.cell i) sort u)
+  have next := strainAfter_cases (now.cell i).mark.strain sort
+  obtain ⟨least, greatest, _, length_le⟩ := within.become i next
+  have mark_mem : (model.strainAfter (now.cell i).mark.strain sort,
+      model.propertyAfter (now.cell i).mark sort) ∈ limits.marks := by
+    have own := limits.strikes _ (within.mark_mem i) sort
+    rcases next with same | becomes
+    · rwa [same]
+    · exact limits.becomes _ own _ becomes
   refine ⟨within.orderly.strike struck, fun (j : now.alive) => ?_, fun (j : now.alive) => ?_,
     fun none (j : now.alive) => ?_, fun (j : now.alive) s => ?_, within.c_nonneg,
     fun (j : now.alive) => ?_, fun (j : now.alive) => ?_, fun (j : now.alive) => ?_,
     fun (j : now.alive) => ?_, (State.biomass_strike struck).trans_le within.biomass_le⟩ <;>
   unfold Model.chance <;> rcases cases j with ⟨eq, _⟩ | eq <;> rw [eq] <;>
-  try simp only [mark, Rod.L, struck.l_eq, struck.r_eq, struck.C_eq, struck.q_eq, struck.x_eq]
-  exacts [within.least_radius i, within.least_radius j, within.greatest_radius i,
+  try simp only [mark, markAfter, Rod.L, struck.l_eq, struck.r_eq, struck.C_eq, struck.q_eq,
+    struck.x_eq]
+  exacts [least, within.least_radius j, greatest,
     within.greatest_radius j, within.unpressed none i, within.unpressed none j,
     within.species_nonneg i s, within.species_nonneg j s,
-    limits.strikes _ (within.mark_mem i) sort, within.mark_mem j,
-    within.place_le i, within.place_le j, within.divisionLength_le i, within.divisionLength_le j,
+    mark_mem, within.mark_mem j,
+    within.place_le i, within.place_le j, length_le,
+    within.divisionLength_le j,
     within.anchor_le i, within.anchor_le j]
 
 /-- **An event that is due keeps a colony in range.** -/

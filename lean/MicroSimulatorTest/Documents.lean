@@ -171,8 +171,35 @@ def persisters (back : List (Transition paired)) : Model where
 #guard (persisters []).validates
 -- changes that lead back could follow each other without end
 #guard !(persisters [⟨(0 : Fin 2), .condition (.binary .greater level (.constant 1))⟩]).isSound
--- a change on contact has no meaning in the library
-#guard !(persisters [⟨(0 : Fin 2), .neighbors [(0 : Fin 2)] 1⟩]).validates
+-- but a change that neighbors bring takes time, so it may lead back, and at any rate and reach
+#guard (persisters [⟨(0 : Fin 2), .neighbors [(0 : Fin 2)] 1⟩]).validates
+#guard (persisters
+  [⟨(0 : Fin 2), .neighbors [(0 : Fin 2), (1 : Fin 2)] 1000 ⟨20, by norm_num⟩⟩]).validates
+
+/-- Three strains: recipients of a plasmid, donors, and what a recipient becomes of it. A recipient
+takes the plasmid from any cell that has it, and one that has it may lose it as it gathers a
+species. -/
+def conjugation (loses : Bool) : Model where
+  names := { names with strains := 3 }
+  strain := ![
+    { growth := some (.constant 1)
+      divisionLength := some { spread := .normal 3 (1 / 10) }
+      transitions := [⟨(2 : Fin 3), .neighbors [(1 : Fin 3), (2 : Fin 3)] 5⟩]
+      founders := [{}] },
+    { growth := some (.constant 1)
+      divisionLength := some { spread := .normal 3 (1 / 10) }
+      founders := [{ position := ![2, 0, 0] }] },
+    { growth := some (.constant (1 / 2))
+      expression := fun _ => some (.binary .subtract (.constant 2) (.species (0 : Fin 1)))
+      divisionLength := some { spread := .normal 3 (1 / 10) }
+      transitions := if loses then
+        [⟨(0 : Fin 3), .condition (.binary .greater (.species (0 : Fin 1)) (.constant 1))⟩]
+      else [] }]
+  environment := { device := chamber, media := fun _ => { diffusion := ⟨50, by norm_num⟩ } }
+
+#guard (conjugation false).validates
+-- a loop that takes one contact to close is no loop of conditions
+#guard (conjugation true).validates
 
 /-- The same culture with daughters that lie across their parent, or any way. -/
 def crossing (axis : DivisionAxis) : Model :=

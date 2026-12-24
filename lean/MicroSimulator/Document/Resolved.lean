@@ -196,7 +196,7 @@ variable (strain)
 /-- What makes a cell change its strain, resolved. -/
 def resolveTrigger : Trigger names → Trigger names
   | .condition condition => .condition (strain.resolve condition)
-  | .neighbors strains rate => .neighbors strains rate
+  | .neighbors strains rate reach => .neighbors strains rate reach
 
 /-- **The strain without assignments.** Its rules are resolved, and it dies where the environment
 removes its cells. The state of a cell has a place for every species. For an assigned one it holds

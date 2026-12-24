@@ -278,10 +278,16 @@ noncomputable def reactOf (s : Sensed start) (i : start.alive) (strain : Fin mod
       max ((model.strain strain).valueOf (readingOf s i) 0 reaction.propensity) 0
     else 0
 
+/-- **The rate at which neighbors make the cell one of the strain `target`.** -/
+noncomputable def meetOf (s : Sensed start) (i : start.alive) (target : Fin model.names.strains) :
+    ℝ :=
+  (strainAt i).meeting target (placeOf s.2) (fun j => (start.cell j).mark.strain) i
+
 /-- **The rate of the random events** of each sort. -/
 noncomputable def hazardOf (s : Sensed start) (i : start.alive) : model.names.Chance → ℝ
   | .tumble => tumbleOf s i
   | .react strain j => reactOf s i strain j
+  | .meet target => meetOf s i target
 
 /-- **The velocity that carries a cell** in fluid of the velocity `w`: that of the fluid, and its
 own along its axis. -/
@@ -767,12 +773,26 @@ theorem locallyLipschitz_reactOf (i : start.alive) (strain : Fin model.names.str
         ((Strain.facts (isSound_strain sound _)).propensity j reaction stated))
     · exact .const 0
 
+omit sound in
+/-- **Neighbors change their strains at rates that vary continuously.** -/
+theorem locallyLipschitz_meetOf (i : start.alive) (target : Fin model.names.strains) :
+    LocallyLipschitz fun p : Alike limits reach start × Sensed start =>
+      meetOf (start := p.1.state) p.2 i target := by
+  have alike (p : Alike limits reach start × Sensed start) :
+      meetOf (start := p.1.state) p.2 i target = (strainAt i).meeting target
+        (placeOf (start := p.1.state) p.2.2) (fun j => (start.cell j).mark.strain) i := by
+    unfold meetOf
+    rw [strainAt_alike, funext p.1.strain_eq]
+  simp only [alike]
+  exact (strainAt i).locallyLipschitz_meeting target _ locallyLipschitz_placeOf
+
 /-- **The rates of the random events vary continuously.** -/
 theorem locallyLipschitz_hazardOf (i : start.alive) (sort : model.names.Chance) :
     LocallyLipschitz fun p : Alike limits reach start × Sensed start =>
       hazardOf (start := p.1.state) p.2 i sort := by
   cases sort
-  exacts [locallyLipschitz_tumbleOf sound i, locallyLipschitz_reactOf sound i _ _]
+  exacts [locallyLipschitz_tumbleOf sound i, locallyLipschitz_reactOf sound i _ _,
+    locallyLipschitz_meetOf i _]
 
 /-- A rate that the check accepts varies continuously. -/
 theorem locallyLipschitz_rateOf {i : start.alive}

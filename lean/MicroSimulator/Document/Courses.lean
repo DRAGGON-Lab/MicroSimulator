@@ -262,11 +262,26 @@ theorem reacting_eq (i : start.alive) (strain : Fin model.names.strains)
   rw [senses.readingOf_eq i, mark.1, mark.2]
   rfl
 
+/-- Its neighbors change its strain at the rates that its numbers have. -/
+theorem meeting_eq (i : start.alive) (target : Fin model.names.strains) :
+    model.meeting (postureAt motion t) i target = meetOf s i target := by
+  have places : (fun j => ((postureAt motion t).rod j).place) = placeOf s.2 :=
+    funext senses.place_eq
+  have strains (j : start.alive) :
+      ((postureAt motion t).cell j).mark.strain = (start.cell j).mark.strain := by
+    change (motion.cell t j).mark.strain = _
+    rw [congrFun senses.cell_eq j]
+    rfl
+  exact (congrArg₂ (fun x s => (model.strain ((postureAt motion t).cell i).mark.strain).meeting
+    target x s i) places (funext strains)).trans
+      (congrArg (fun strain : Strain model.names => strain.meeting target _ _ i)
+        (congrArg model.strain (strains i)))
+
 /-- The random events of a cell have the rates that its numbers have. -/
 theorem hazard_eq (i : start.alive) (sort : model.names.Chance) :
     model.hazard (postureAt motion t) i sort = hazardOf s i sort := by
   cases sort
-  exacts [senses.tumbling_eq i, senses.reacting_eq i _ _]
+  exacts [senses.tumbling_eq i, senses.reacting_eq i _ _, senses.meeting_eq i _]
 
 /-- The cell grows as its numbers have it. -/
 theorem growing_eq (i : start.alive) : model.growing (postureAt motion t) i = growthOf s i := by

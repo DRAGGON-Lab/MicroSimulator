@@ -86,11 +86,11 @@ theorem _root_.Filter.Tendsto.mark_anchor :
 end Marks
 
 /-- **The mark that a random event leaves** varies continuously with the mark before. -/
-theorem continuous_markAfter (sort : model.names.Chance) : Continuous fun mark : Mark model.names =>
-    { mark with property := model.propertyAfter mark sort } := by
+theorem continuous_markAfter (sort : model.names.Chance) :
+    Continuous fun mark : Mark model.names => model.markAfter mark sort := by
   refine continuous_iff_continuousAt.mpr fun mark => ?_
   have near := Filter.tendsto_id (x := 𝓝 mark)
-  exact Mark.tendsto near.mark_strain
+  exact Mark.tendsto (near.mark_strain.mono fun _ same => congrArg (model.strainAfter · sort) same)
     (near.mark_strain.and near.mark_kept |>.mono fun near ⟨strain, kept⟩ => Prod.ext
       (propertyAfter_congr strain (congrArg Prod.fst kept) sort)
         (show near.fixed = mark.fixed from congrArg Prod.snd kept))
