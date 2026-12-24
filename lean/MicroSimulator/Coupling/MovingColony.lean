@@ -205,6 +205,23 @@ theorem later (timed : IsTimedRate f) (a : ℝ) : IsTimedRate fun t => f (a + t)
   zero_le := timed.zero_le.imp fun _ le t => le (a + t)
   measurable x := (timed.measurable x).comp_measurable (measurable_const_add a)
 
+/-- **A rate that follows something else that changes in time**, such as the velocity of the fluid,
+which is bounded and may jump. -/
+theorem of_parameter [ProperSpace E] {W : Type*} [NormedAddCommGroup W] [ProperSpace W]
+    {f : W × E → F} (hf : LocallyLipschitz f) {w : ℝ → W} (measurable : StronglyMeasurable w)
+    {U : ℝ} (w_le : ∀ t, ‖w t‖ ≤ U) : IsTimedRate fun t x => f (w t, x) where
+  near R := by
+    obtain ⟨K, K_nonneg, near⟩ := IsLipschitzWithin.of_locallyLipschitz (R := max U R) hf
+    refine ⟨K, K_nonneg, fun t x y x_le y_le => ?_⟩
+    refine (near (w t, x) (w t, y) (max_le_max (w_le t) x_le)
+      (max_le_max (w_le t) y_le)).trans_eq ?_
+    rw [Prod.mk_sub_mk, sub_self, Prod.norm_mk, norm_zero, max_eq_right (norm_nonneg _)]
+  zero_le := by
+    obtain ⟨C, _, le⟩ := (IsLipschitzWithin.of_locallyLipschitz (R := max U 0) hf).exists_le
+    exact ⟨C, fun t => le (w t, 0) (max_le_max (w_le t) norm_zero.le)⟩
+  measurable x := (hf.continuous.comp
+    (continuous_id.prodMk continuous_const)).comp_stronglyMeasurable measurable
+
 /-- It is Lipschitz on each ball at each time. -/
 theorem isLipschitzWithin (timed : IsTimedRate f) (t R : ℝ) : IsLipschitzWithin R (f t) :=
   (timed.near R).imp fun _ le => ⟨le.1, le.2 t⟩

@@ -237,13 +237,18 @@ private theorem tendsto_advance_parts {t : ℝ} (t_nonneg : 0 ≤ t) :
         ∀ k, ‖alike.c k - start.c k‖ ≤ δ := eventually_all.mpr fun k =>
       (Metric.tendsto_nhds.mp (Alike.tendsto_c le_rfl k) δ δ_pos).mono fun _ less =>
         (dist_eq_norm _ _).symm.trans_le less.le
+    have t_near : ∀ᶠ alike in Alike.nearState limits (reach + 1) start,
+        |alike.t - start.t| ≤ δ :=
+      (Metric.tendsto_nhds.mp (Alike.tendsto_parts le_rfl).snd_nhds.fst_nhds δ δ_pos).mono
+        fun _ less => (Real.dist_eq _ _).symm.trans_le less.le
     have z_near : ∀ᶠ alike in Alike.nearState limits (reach + 1) start,
         ‖(numbersOf alike.cell : Number start → ℝ) - numbersOf start.cell‖ ≤ δ :=
       (Metric.tendsto_nhds.mp (Alike.tendsto_numbersOf le_rfl) δ δ_pos).mono fun _ less =>
         (dist_eq_norm _ _).symm.trans_le less.le
-    have all := ((Alike.tendsto_self le_rfl wider).eventually close).and (c_near.and z_near)
-    filter_upwards [all.prod_mk inside] with p ⟨⟨close, c_near, z_near⟩, now⟩
-    exact close c_near z_near p.2 now _
+    have all := ((Alike.tendsto_self le_rfl wider).eventually close).and
+      (t_near.and (c_near.and z_near))
+    filter_upwards [all.prod_mk inside] with p ⟨⟨close, t_near, c_near, z_near⟩, now⟩
+    exact close t_near c_near z_near p.2 now _
       (isSolution_solutionOf sound covered p.1.inRange now.1) p.2 ⟨now.1, le_rfl⟩
   constructor
   · intro k

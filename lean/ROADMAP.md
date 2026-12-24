@@ -22,7 +22,7 @@ Sizes are estimates: *small* is a sitting, *medium* a day, *large* several, and 
 
 ### Well-posedness
 
-The aim is that every Model document which passes validation describes a well-posed model. [`EveryValidModelIsWellPosed`](MicroSimulator/WellPosedness/Goal.lean) says so, and [`Theorem`](MicroSimulator/WellPosedness/Theorem.lean) proves it for the documents that `Model.validates` accepts. `Model.isCovered` keeps those to the features the library has a meaning for. Their cells grow by any rules that pass, hold any number of species, push on each other and on walls, exchange any number of signals, divide, and die, in fluid that does not flow. [ADR 0042](../docs/development/decisions/0042-well-posed-models.md) gives the conditions on a document, and [the status page](../docs/development/well-posedness.md) lists each member that the theorem has yet to reach.
+The aim is that every Model document which passes validation describes a well-posed model. [`EveryValidModelIsWellPosed`](MicroSimulator/WellPosedness/Goal.lean) says so, and [`Theorem`](MicroSimulator/WellPosedness/Theorem.lean) proves it for the documents that `Model.validates` accepts. `Model.isCovered` keeps those to the features the library has a meaning for. Their cells grow by any rules that pass, hold any number of species, push on each other and on walls, exchange any number of signals, divide, and die, in fluid that is at rest or flows through a straight channel. [ADR 0042](../docs/development/decisions/0042-well-posed-models.md) gives the conditions on a document, and [the status page](../docs/development/well-posedness.md) lists each member that the theorem has yet to reach.
 
 These packages make the theorem tell more about the documents it covers.
 
@@ -36,7 +36,7 @@ Each package below gives a feature its meaning in `Model.coupled`, adds what the
 | Package | Delivers | Size |
 | --- | --- | --- |
 | stokes-brinkman-weak-solutions | One weak Stokes-Brinkman flow for given bodies, which depends continuously on them, and that a classical flow is weak | large |
-| flow-through-ports | Speeds, pressures, and schedules at the ports, and signals that enter and leave with the flow | large |
+| port-spans | Ports that open a part of a side, where the velocity is not the same everywhere, and signals that enter and leave with such a flow | large |
 | shallow-flow-law | The shallow flow as a law of flow, whose velocity jumps where the depth does | research |
 | reservoirs | Concentrations that answer what the ports carry | large |
 | assigned-species | Species held at a value that rates read | medium |

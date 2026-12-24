@@ -4,9 +4,9 @@ public import MicroSimulator.Cells.Tent /- Kernel.tent -/
 public import MicroSimulator.Coupling.Change /- change, remove -/
 public import MicroSimulator.Coupling.CoupledModel /- CoupledModel, Events -/
 public import MicroSimulator.Coupling.Division /- divide -/
-public import MicroSimulator.Device.Boundless /- space, overFloor, nearestInBox -/
 public import MicroSimulator.Document.Contact /- Model.contacts, Model.loadResponse -/
 public import MicroSimulator.Document.Model /- Model -/
+public import MicroSimulator.Document.Ports /- device, current, level -/
 
 /-!
 # What a document means
@@ -25,8 +25,13 @@ Cells push on each other and on the walls, floor, and obstacles that the documen
 moves and turns a cell against the drag of the fluid and the friction of a wall that it presses on.
 It also shortens the cell and slows its growth, as the document says. Where mechanics is off, cells
 grow and divide where they are and pass through each other. A founder that is held in place, and all
-that descend from it, neither move nor turn, though they push and yield as others do. There is no
-flow in either case, since a covered device has no ports.
+that descend from it, neither move nor turn, though they push and yield as others do.
+
+## Fluid that flows
+
+Fluid flows through a chamber between two of its ports, `Model.current`, and is at rest in every
+other device. It carries the signals, and it drags the cells along where mechanics is on. The cells
+do not hold it back.
 
 ## The surroundings of a cell
 
@@ -124,39 +129,9 @@ end Rules
 
 /-! ### The device -/
 
-/-- **A region** for cells and signals, with no ports, and the nearest point of it to each place. -/
-structure Region where
-  /-- the device that the region is -/
-  device : Device Empty
-  /-- the nearest point of the region, or of its boundary -/
-  nearest : ℝ³ → ℝ³
-  /-- it is such a point -/
-  nearest_mem : ∀ x, nearest x ∈ closure device.Ω
-
-/-- **The region of a lattice**: the box that its sites fill, each the center of a cell of the
-lattice. -/
-noncomputable def Document.Lattice.region (lattice : Lattice) : Region :=
-  let low : Fin 3 → ℝ := fun i => lattice.origin i - (lattice.spacing i : ℚ) / 2
-  let high : Fin 3 → ℝ := fun i => low i + (lattice.shape i : ℕ) * (lattice.spacing i : ℚ)
-  have ordered : ∀ i, low i < high i := fun i =>
-    lt_add_of_pos_right _ (mul_pos (Nat.cast_pos.mpr (lattice.shape i).pos)
-      (Rat.cast_pos.mpr (lattice.spacing i).2))
-  ⟨.box low high nofun nofun, nearestInBox low high, nearestInBox_mem ordered⟩
-
-/-- **The region of a device.** A chamber without a lattice carries no signals, and is all of
-space. -/
-noncomputable def Document.Shape.region {names : Vocabulary} : Shape names → Region
-  | .chamber _ (some lattice) _ _ => lattice.region
-  | .substrate => ⟨.overFloor, nearestOverFloor, nearestOverFloor_mem⟩
-  | _ => ⟨.space, id, fun _ => subset_closure trivial⟩
-
 namespace Model
 
 variable (model : Model)
-
-/-- **The device of a document.** -/
-noncomputable def device : Device Empty :=
-  model.environment.device.region.device
 
 /-- A tent kernel in the device of a document. -/
 noncomputable def tentOf (R : Rod → ℝ) (R_pos : ∀ rod, 0 < R rod) : Kernel model.device :=
@@ -297,6 +272,11 @@ noncomputable def events :
 
 /-! ### The model -/
 
+/-- **A cell with this mark stays where it is**: it is held in place, or the model has no
+mechanics. -/
+def holds (mark : Mark model.names) : Bool :=
+  mark.fixed || !model.mechanics.enabled
+
 /-- **The rules of the cells** of a document. -/
 noncomputable def rules :
     CellRules (Fin model.names.signals) (Fin model.names.species) (Mark model.names) where
@@ -318,12 +298,12 @@ noncomputable def coupled :
     CoupledModel model.device (Fin model.names.signals) (Fin model.names.species)
       (Mark model.names) where
   rules := model.rules
-  Fixed mark := mark.fixed = true
+  Fixed mark := model.holds mark = true
   contact := model.contacts.law model.presses_contacts
   drag := .open (model.environment.viscosity : ℚ) (model.environment.friction : ℚ)
     (Rat.cast_pos.mpr model.environment.viscosity.2)
     (by exact_mod_cast model.environment.friction.2)
-  flow := .still
+  flow := .given fun t => model.device.uniformVelocity (model.current t)
   dragKernel := model.tentOf (fun _ => (model.flowFeedback.averagingRadius : ℚ)) fun _ =>
     Rat.cast_pos.mpr model.flowFeedback.averagingRadius.2
   exchangeKernel := model.exchangeKernel
@@ -333,13 +313,13 @@ noncomputable def coupled :
   stiffness := (model.mechanics.axialStiffness : ℚ)
   D k := ((model.environment.media k).diffusion : ℚ)
   slowing _ _ _ := 1
-  level _ _ := nofun
+  level := model.level
   events := model.events
   stiffness_pos := Rat.cast_pos.mpr model.mechanics.axialStiffness.2
   D_pos k := Rat.cast_pos.mpr (model.environment.media k).diffusion.2
   slowing_pos _ _ _ := one_pos
   slowing_le_one _ _ _ := le_rfl
-  level_nonneg _ _ := nofun
+  level_nonneg := level_nonneg
 
 /-- A model without mechanics has no contacts. -/
 theorem contacts_eq_none (none : model.mechanics.enabled = false) : model.contacts = .none := by

@@ -3,6 +3,8 @@ module
 public import MicroSimulator.Document.Expression
 public import MicroSimulator.Document.Distribution
 public import MicroSimulator.Document.Model
+public import MicroSimulator.Document.Schedule
+public import MicroSimulator.Document.Ports
 public import MicroSimulator.Document.Bound
 public import MicroSimulator.Document.Valid
 public import MicroSimulator.Document.Contact
@@ -19,6 +21,7 @@ public import MicroSimulator.Document.Rates
 public import MicroSimulator.Document.Census
 public import MicroSimulator.Document.Production
 public import MicroSimulator.Document.Evolution
+public import MicroSimulator.Document.Balance
 public import MicroSimulator.Document.Passage
 public import MicroSimulator.Document.Joined
 public import MicroSimulator.Document.Run
@@ -26,6 +29,7 @@ public import MicroSimulator.Document.Bounds
 public import MicroSimulator.Document.Moves
 public import MicroSimulator.Document.Numbers
 public import MicroSimulator.Document.Courses
+public import MicroSimulator.Document.Signals
 public import MicroSimulator.Document.Between
 public import MicroSimulator.Document.Due
 public import MicroSimulator.Document.History

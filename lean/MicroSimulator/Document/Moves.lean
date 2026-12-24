@@ -6,15 +6,17 @@ public import MicroSimulator.Mechanics.PushedColony /- Contacts.exists_norm_drif
 /-!
 # How the cells of a document move
 
-The fluid of a covered document is at rest, and its cells do not swim, so a cell moves only where
-its contacts push it. This module states its velocity, its turn, and how fast its load presses it
-shorter as functions of the posture of the colony, `Model.drifting`, `Model.rotating`, and
-`Model.shortening`, and shows that they are those of the coupled model.
+The cells of a covered document do not swim, so a cell moves only where the fluid carries it and
+its contacts push it. The fluid moves alike everywhere, so it turns no cell. This module states the
+velocity of a cell, its turn, and how fast its load presses it shorter as functions of the posture
+of the colony, `Model.drifting`, `Model.rotating`, and `Model.shortening`, and shows that they are
+those of the coupled model.
 
 A colony that pushes spreads. The force on a cell is at most a multiple of one more than how far out
-the colony lies and how many cells it has, and both are at most a multiple of its reach. So the
-reach grows no faster than a multiple of `1 + reach`, which is what `Model.production` counts for a
-model with mechanics, and `Model.exists_drifting_le` proves.
+the colony lies and how many cells it has, and both are at most a multiple of its reach. The fluid
+adds at most three times its own speed, which has a bound. So the reach grows no faster than a
+multiple of `1 + reach`, which is what `Model.production` counts for a model with mechanics, and
+`Model.exists_drifting_le` proves.
 -/
 
 @[expose] public section
@@ -26,28 +28,20 @@ namespace MicroSimulator
 
 open Document Monomial
 
-/-- A kernel reads nothing where nothing is. -/
-theorem Kernel.read_zero {σ : Type*} {device : Device σ} {F : Type*} [NormedAddCommGroup F]
-    [NormedSpace ℝ F] (kernel : Kernel device) (rod : Rod) :
-    kernel.read rod ((0 : Lp F 2 device.volume) : ℝ³ → F) = 0 := by
-  refine integral_eq_zero_of_ae ?_
-  filter_upwards [Lp.coeFn_zero F 2 device.volume] with x zero
-  change kernel.w rod x • (0 : Lp F 2 device.volume) x = 0
-  rw [zero, Pi.zero_apply, smul_zero]
-
 namespace Model
 
 variable {model : Model} (now : model.Posture) (i : now.alive)
 
-/-- **The velocity of a cell** that its contacts push, zero for one that is held in place. -/
+/-- **The velocity of a cell** that the fluid carries and its contacts push, zero for one that is
+held in place. -/
 noncomputable def drifting : ℝ³ :=
-  if (now.cell i).mark.fixed then 0 else
+  if model.holds (now.cell i).mark then 0 else
   drift (model.environment.viscosity : ℚ) (model.environment.friction : ℚ) (now.rod i).place
-    (now.g i)
+    (model.current now.t) (now.g i)
 
 /-- **How fast its axis turns.** -/
 noncomputable def rotating : ℝ³ :=
-  if (now.cell i).mark.fixed then 0 else
+  if model.holds (now.cell i).mark then 0 else
   turn (model.environment.viscosity : ℚ) (model.environment.friction : ℚ) (now.rod i).place
     (now.g i)
 
@@ -67,33 +61,47 @@ variable (now : Instant model.device (Fin model.names.signals) (Fin model.names.
 theorem yielding_eq : model.coupled.yielding now i = shortening (model := model) now.toPosture i :=
   rfl
 
-/-- A cell of the coupled model moves so in fluid at rest. -/
-theorem velocity_eq (still : now.u = 0) :
+/-- **A cell reads the velocity of fluid that moves alike everywhere.** -/
+theorem read_current (rod : Rod) (t : ℝ) : model.coupled.dragKernel.read rod
+    (model.device.uniformVelocity (model.current t)).fst = model.current t := by
+  have same : model.coupled.dragKernel.read rod
+      (model.device.uniformVelocity (model.current t)).fst =
+        ∫ x in model.device.Ω, model.coupled.dragKernel.w rod x • model.current t := by
+    refine integral_congr_ae ?_
+    filter_upwards [model.coeFn_uniformVelocity_current t] with x same
+    rw [same]
+  rw [same, integral_smul_const]
+  refine (congrArg (· • model.current t) ?_).trans (one_smul ℝ _)
+  exact Kernel.setIntegral_tent model.device model.environment.device.region.nearest
+    model.environment.device.region.nearest_mem (fun _ => (model.flowFeedback.averagingRadius : ℚ))
+      (fun _ => Rat.cast_pos.mpr model.flowFeedback.averagingRadius.2) rod
+
+/-- A cell of the coupled model moves so. -/
+theorem velocity_eq (flowing : now.u = model.device.uniformVelocity (model.current now.t)) :
     model.coupled.velocity now i = drifting (model := model) now.toPosture i := by
   unfold CoupledModel.velocity drifting
   refine ite_congr rfl (fun _ => rfl) fun _ => ?_
-  have rest : model.coupled.dragKernel.read (now.rod i) now.u.fst = 0 := by
-    rw [still]
-    exact Kernel.read_zero _ _
   unfold CoupledModel.balance
-  rw [rest]
-  have none : ((model.coupled.resistance now i).balance 0 (now.g i).F).swimming
-      (model.coupled.rules.swimming (model.coupled.reading now i)) =
-        (model.coupled.resistance now i).balance 0 (now.g i).F := by
+  rw [flowing, read_current]
+  have none : ((model.coupled.resistance now i).balance (model.current now.t)
+      (now.g i).F).swimming (model.coupled.rules.swimming (model.coupled.reading now i)) =
+        (model.coupled.resistance now i).balance (model.current now.t) (now.g i).F := by
     change DragBalance.swimming _ 0 = _
     unfold DragBalance.swimming
     rw [zero_smul, add_zero]
-  rw [none, Resistance.v_balance, map_zero, map_zero, add_zero]
+  rw [none, Resistance.v_balance, ← map_add]
   rfl
 
 /-- It turns so. -/
-theorem turning_eq (still : now.u = 0) :
+theorem turning_eq (flowing : now.u = model.device.uniformVelocity (model.current now.t)) :
     model.coupled.turning now i = rotating (model := model) now.toPosture i := by
   unfold CoupledModel.turning rotating
   refine ite_congr rfl (fun _ => rfl) fun _ => ?_
   have rest : model.coupled.dragKernel.read (now.rod i) now.u.snd = 0 := by
-    rw [still]
-    exact Kernel.read_zero _ _
+    rw [flowing, Device.snd_uniformVelocity]
+    refine integral_eq_zero_of_ae ?_
+    filter_upwards [Lp.coeFn_zero VelocityGradient 2 model.device.volume] with x zero
+    rw [zero, Pi.zero_apply, smul_zero]
   have none : jefferyRate (now.rod i).a (0 : VelocityGradient).toMap (now.rod i).p = 0 := by
     have none : (0 : VelocityGradient).toMap = 0 := by
       ext1 v
@@ -139,11 +147,11 @@ theorem InRange.card_le (within : InRange limits reach now.toState) :
   refine le_of_mul_le_mul_left ?_ pos
   linarith
 
-/-- A cell stays where nothing pushes. -/
-theorem drifting_eq_zero (none : model.mechanics.enabled = false) (bears : model.Bears now)
-    (i : now.alive) : drifting now i = 0 := by
-  unfold drifting
-  rw [bears.forces_eq i, contacts_eq_none model none, Contacts.on_none, drift_zero, ite_self]
+/-- A cell stays where it is in a model without mechanics. -/
+theorem drifting_eq_zero (none : model.mechanics.enabled = false) (i : now.alive) :
+    drifting now i = 0 := by
+  unfold drifting holds
+  rw [none, Bool.not_false, Bool.or_true, ite_eq_left rfl]
 
 variable (limits) in
 /-- **The cells of a colony spread** no faster than the check says. -/
@@ -155,7 +163,7 @@ theorem exists_drifting_le (sound : model.isSound) :
   cases pushes : model.mechanics.enabled with
   | false =>
     refine ⟨0, le_rfl, fun reach now range bears => ?_⟩
-    rw [zero_mul, funext (drifting_eq_zero pushes bears)]
+    rw [zero_mul, funext (drifting_eq_zero pushes)]
     exact norm_zero.le
   | true =>
     have thin := limits.thinnest_pos
@@ -164,7 +172,9 @@ theorem exists_drifting_le (sound : model.isSound) :
     obtain ⟨A, A_nonneg, drift_le⟩ := Contacts.exists_norm_drift_le
       (Rat.cast_pos.mpr model.environment.viscosity.2) friction_nonneg thin
         (isRegular_of_isSound sound limits)
-    refine ⟨A * (1 + 1 / (2 * limits.thinnest)), by positivity, fun reach now range bears => ?_⟩
+    obtain ⟨U, U_nonneg, current_le⟩ := model.exists_norm_current_le
+    refine ⟨A * (1 + 1 / (2 * limits.thinnest)) + 3 * U, by positivity,
+      fun reach now range bears => ?_⟩
     have reach_nonneg := range.reach_nonneg
     have census_nonneg := range.census_nonneg
     have spreads : 1 + reach ≤ total (model.production .colony) (census now.toState reach) := by
@@ -178,12 +188,18 @@ theorem exists_drifting_le (sound : model.isSound) :
     have slow := drift_le reach _ (range.places_mem bears) i
     rw [← bears.forces_eq i, Fintype.card_coe] at slow
     have held : ‖drifting now i‖ ≤ ‖drift (model.environment.viscosity : ℚ)
-        (model.environment.friction : ℚ) (now.rod i).place (now.g i)‖ := by
+        (model.environment.friction : ℚ) (now.rod i).place 0 (now.g i)‖ + 3 * U := by
       unfold drifting
       split_ifs
-      · exact norm_zero.trans_le (norm_nonneg _)
-      · exact le_rfl
-    refine held.trans (slow.trans ?_)
+      · rw [norm_zero]
+        positivity
+      · have pulled := norm_drift_le_add (Rat.cast_pos.mpr model.environment.viscosity.2)
+          friction_nonneg (x := (now.rod i).place) (now.rod i).unit_p (now.rod i).l_nonneg
+            (now.rod i).r_pos (model.current now.t) (now.g i)
+        linarith [current_le now.t]
+    rw [add_mul]
+    refine held.trans (add_le_add (slow.trans ?_)
+      (le_mul_of_one_le_right (by positivity) (by linarith)))
     rw [mul_assoc]
     refine mul_le_mul_of_nonneg_left (le_trans ?_ (mul_le_mul_of_nonneg_left spreads
       (by positivity))) A_nonneg

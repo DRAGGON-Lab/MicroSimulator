@@ -67,7 +67,8 @@ not depend on what other cells do in the meantime, and since every event is coun
 ## What a model does not hold yet
 
 Reservoirs, whose concentrations answer what the ports carry, are not part of the state.
-The level of a signal in a port depends on the time and not on which way the port flows.
+The level of a signal in a port is a function of the time. It can follow which way a given flow goes
+through the port, but not a flow that answers the cells.
 -/
 
 @[expose] public section

@@ -8,15 +8,18 @@ public import MicroSimulator.Mechanics.Drag.OpenFluid /- dragAlong -/
 /-!
 # How a pushed cell moves
 
-In fluid at rest a cell moves only where something pushes it. Its *drift* is the force of its
-contacts over what resists it, along its axis and across, and its *turn* is the moment of the force
-across the axis over what resists tumbling. Its load *presses* it shorter against the drag along
-its axis.
+A cell moves where its contacts push it and where the fluid carries it. Fluid that moves at the
+velocity `w` pulls on a cell at rest by the drag times `w`, along its axis and across. The *drift*
+of a cell is the force of its contacts and that pull over what resists it. In fluid that moves alike
+everywhere its *turn* is the moment of its contacts across the axis over what resists tumbling. Its
+load *presses* it shorter against the drag along its axis.
 
 Each is a function of the place of the cell and of what its contacts do, and none has a jump, since
 no drag falls to zero (`isSteady_drift`, `isSteady_turn`, `isSteady_press`). The drag is that of a
 cell of the least radius or more, so the speed is at most a multiple of the force
-(`norm_drift_le`).
+(`exists_norm_drift_le`). The fluid adds at most a multiple of its own speed
+(`norm_drift_le_add`), and it carries a cell that nothing pushes and no wall rubs at its own
+velocity.
 
 A turn is across the axis, so the axis stays a unit vector.
 -/
@@ -31,10 +34,14 @@ namespace MicroSimulator
 noncomputable def rubbing (κ : ℝ) (x : RodPlace ℝ³) (g : ContactForce) : ℝ :=
   wallFriction κ (x.2.2.1 + 2 * x.2.2.2) (max 0 g.pressing)
 
-/-- **The velocity of a pushed cell** in fluid of viscosity `μ` at rest. -/
-noncomputable def drift (μ κ : ℝ) (x : RodPlace ℝ³) (g : ContactForce) : ℝ³ :=
+/-- **The pull of fluid** of viscosity `μ` and velocity `w` on a cell at rest. -/
+noncomputable def pull (μ : ℝ) (x : RodPlace ℝ³) (w : ℝ³) : ℝ³ :=
+  axial x.2.1 (dragAlong μ x.2.2.1 x.2.2.2) (dragAcross μ x.2.2.1 x.2.2.2) w
+
+/-- **The velocity of a pushed cell** in fluid of viscosity `μ` and velocity `w`. -/
+noncomputable def drift (μ κ : ℝ) (x : RodPlace ℝ³) (w : ℝ³) (g : ContactForce) : ℝ³ :=
   axial x.2.1 (1 / (rubbing κ x g + dragAlong μ x.2.2.1 x.2.2.2))
-    (1 / (rubbing κ x g + dragAcross μ x.2.2.1 x.2.2.2)) g.F
+    (1 / (rubbing κ x g + dragAcross μ x.2.2.1 x.2.2.2)) (g.F + pull μ x w)
 
 /-- **How fast the axis of a pushed cell turns.** -/
 noncomputable def turn (μ κ : ℝ) (x : RodPlace ℝ³) (g : ContactForce) : ℝ³ :=
@@ -47,16 +54,16 @@ noncomputable def press (μ K : ℝ) (x : RodPlace ℝ³) (C : ℝ) (g : Contact
   yieldRate x.2.2.1 C g.load K
     (yieldDelay (dragAlong μ x.2.2.1 x.2.2.2) (x.2.2.1 + 2 * x.2.2.2) K)
 
-/-- **A cell that nothing pushes stays.** -/
-theorem drift_zero (μ κ : ℝ) (x : RodPlace ℝ³) : drift μ κ x ⟨0, 0, 0, 0⟩ = 0 :=
-  map_zero _
-
 variable {thin thick R μ κ K : ℝ}
 
-/-- **The speed of a cell is at most a multiple of the force on it.** -/
+/-- Fluid at rest does not pull. -/
+@[simp] theorem pull_zero (x : RodPlace ℝ³) : pull μ x 0 = 0 :=
+  map_zero _
+
+/-- **The speed of a cell in fluid at rest is at most a multiple of the force on it.** -/
 theorem exists_norm_drift_le (μ_pos : 0 < μ) (κ_nonneg : 0 ≤ κ) (thin_pos : 0 < thin) :
     ∃ A, 0 ≤ A ∧ ∀ (thick R : ℝ), ∀ x ∈ rodsWithin ℝ³ thin thick R, ∀ g,
-      ‖drift μ κ x g‖ ≤ A * ‖g.F‖ := by
+      ‖drift μ κ x 0 g‖ ≤ A * ‖g.F‖ := by
   refine ⟨3 * (Real.pi * μ * thin / 5)⁻¹, by positivity, fun thick R x within g => ?_⟩
   have l_nonneg := within.2.2.1.1
   have r_pos := thin_pos.trans_le within.2.2.2.1
@@ -89,7 +96,7 @@ theorem exists_norm_drift_le (μ_pos : 0 < μ) (κ_nonneg : 0 ≤ κ) (thin_pos 
           gcongr
       _ = ‖g.F‖ := by ring
   unfold drift
-  rw [axial_apply]
+  rw [pull_zero, add_zero, axial_apply]
   have first : ‖a • ⟪x.2.1, g.F⟫ • x.2.1‖ ≤ B * ‖g.F‖ := by
     rw [norm_smul, Real.norm_of_nonneg a_nonneg]
     exact mul_le_mul a_le part (norm_nonneg _) (a_nonneg.trans a_le)
@@ -99,6 +106,44 @@ theorem exists_norm_drift_le (μ_pos : 0 < μ) (κ_nonneg : 0 ≤ κ) (thin_pos 
     exact (norm_sub_le _ _).trans (by linarith)
   refine (norm_add_le_of_le first second).trans_eq ?_
   ring
+
+/-- A map with one axis whose two numbers are between zero and one stretches by at most three. -/
+theorem norm_axial_le {p : ℝ³} (unit : ‖p‖ = 1) {a c : ℝ} (a_mem : a ∈ Set.Icc 0 1)
+    (c_mem : c ∈ Set.Icc 0 1) (w : ℝ³) : ‖axial p a c w‖ ≤ 3 * ‖w‖ := by
+  have part : ‖⟪p, w⟫ • p‖ ≤ ‖w‖ := by
+    rw [norm_smul, unit, mul_one]
+    simpa [unit] using norm_inner_le_norm (𝕜 := ℝ) p w
+  have first : ‖a • ⟪p, w⟫ • p‖ ≤ 1 * ‖w‖ := by
+    rw [norm_smul, Real.norm_of_nonneg a_mem.1]
+    exact mul_le_mul a_mem.2 part (norm_nonneg _) zero_le_one
+  have second : ‖c • (w - ⟪p, w⟫ • p)‖ ≤ 1 * (2 * ‖w‖) := by
+    rw [norm_smul, Real.norm_of_nonneg c_mem.1]
+    refine mul_le_mul c_mem.2 ?_ (norm_nonneg _) zero_le_one
+    exact (norm_sub_le _ _).trans (by linarith)
+  rw [axial_apply]
+  exact (norm_add_le_of_le first second).trans_eq (by ring)
+
+/-- **Moving fluid adds at most three times its speed** to that of a cell. -/
+theorem norm_drift_le_add (μ_pos : 0 < μ) (κ_nonneg : 0 ≤ κ) {x : RodPlace ℝ³}
+    (unit : ‖x.2.1‖ = 1) (l_nonneg : 0 ≤ x.2.2.1) (r_pos : 0 < x.2.2.2) (w : ℝ³)
+    (g : ContactForce) : ‖drift μ κ x w g‖ ≤ ‖drift μ κ x 0 g‖ + 3 * ‖w‖ := by
+  have along := dragAlong_pos μ_pos l_nonneg r_pos
+  have across := dragAcross_pos μ_pos l_nonneg r_pos
+  have rubs : 0 ≤ rubbing κ x g := by
+    unfold rubbing wallFriction
+    positivity
+  have share {ζ : ℝ} (ζ_pos : 0 < ζ) : 1 / (rubbing κ x g + ζ) * ζ ∈ Set.Icc (0 : ℝ) 1 := by
+    refine ⟨by positivity, ?_⟩
+    rw [one_div_mul_eq_div]
+    exact div_le_one_of_le₀ (le_add_of_nonneg_left rubs) (by positivity)
+  have split : drift μ κ x w g = drift μ κ x 0 g +
+      axial x.2.1 (1 / (rubbing κ x g + dragAlong μ x.2.2.1 x.2.2.2) * dragAlong μ x.2.2.1 x.2.2.2)
+        (1 / (rubbing κ x g + dragAcross μ x.2.2.1 x.2.2.2) * dragAcross μ x.2.2.1 x.2.2.2) w := by
+    unfold drift
+    rw [pull_zero, add_zero, map_add, pull, axial_axial unit]
+  rw [split]
+  exact (norm_add_le _ _).trans
+    (add_le_add le_rfl (norm_axial_le unit (share along) (share across) w))
 
 section Steady
 
@@ -138,22 +183,27 @@ private theorem floors (κ_nonneg : 0 ≤ κ) (s : X) (s_mem : s ∈ S) :
 include κ_nonneg steady_p
 
 /-- **The velocity of a pushed cell has no jump.** -/
-theorem isSteady_drift (steady_F : IsSteady S fun s => (g s).F)
+theorem isSteady_drift {w : X → ℝ³} (steady_w : IsSteady S w)
+    (steady_F : IsSteady S fun s => (g s).F)
     (steady_pressing : IsSteady S fun s => (g s).pressing) :
-    IsSteady S fun s => drift μ κ (x s) (g s) := by
+    IsSteady S fun s => drift μ κ (x s) (w s) (g s) := by
   have rubs := isSteady_rubbing (κ := κ) steady_l steady_r steady_pressing
   have least (s) (s_mem : s ∈ S) := floors (g := g) μ_pos thin_pos within κ_nonneg s s_mem
   have l_nonneg : ∀ s ∈ S, 0 ≤ (x s).2.2.1 := fun s s_mem => (within s s_mem).2.2.1.1
   have thin_le : ∀ s ∈ S, thin ≤ (x s).2.2.2 := fun s s_mem => (within s s_mem).2.2.2.1
-  have along := (rubs.add (isSteady_dragAlong μ thin_pos steady_l steady_r l_nonneg thin_le)).inv
+  have drag_along := isSteady_dragAlong μ thin_pos steady_l steady_r l_nonneg thin_le
+  have drag_across := isSteady_dragAcross μ thin_pos steady_l steady_r l_nonneg thin_le
+  have along := (rubs.add drag_along).inv
     (δ := Real.pi * μ * thin / 5) (by positivity) fun s s_mem => by linarith [least s s_mem]
-  have across := (rubs.add
-    (isSteady_dragAcross μ thin_pos steady_l steady_r l_nonneg thin_le)).inv
-      (δ := Real.pi * μ * thin / 5) (by positivity) fun s s_mem => by linarith [least s s_mem]
-  have part := (steady_p.inner steady_F).smul steady_p
-  unfold drift
+  have across := (rubs.add drag_across).inv
+    (δ := Real.pi * μ * thin / 5) (by positivity) fun s s_mem => by linarith [least s s_mem]
+  have carried := (steady_p.inner steady_w).smul steady_p
+  have force := steady_F.add
+    ((drag_along.smul carried).add (drag_across.smul (steady_w.sub carried)))
+  have part := (steady_p.inner force).smul steady_p
+  unfold drift pull
   simp only [axial_apply, one_div]
-  exact (along.smul part).add (across.smul (steady_F.sub part))
+  exact (along.smul part).add (across.smul (force.sub part))
 
 /-- **The turn of a pushed cell has no jump.** -/
 theorem isSteady_turn (steady_Q : IsSteady S fun s => (g s).Q)

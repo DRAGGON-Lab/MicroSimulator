@@ -242,7 +242,8 @@ theorem census_jump_le {now : model.Posture} {i : now.alive} (pressed : (now.cel
     {v : model.names.Quantity} (other : ∀ s, v ≠ .species s) :
     census (model.jump now i u) reach v ≤ census now.toState reach v := by
   cases v with
-  | signal k => exact (congrArg (fun c => ∫ x in model.device.Ω, c k x) (jump_c now i u)).le
+  | signal k =>
+    exact (congrArg (fun c => model.device.above (model.highest k) (c k)) (jump_c now i u)).le
   | species s => exact absurd rfl (other s)
   | length =>
     refine (pi_norm_le_iff_of_nonneg (norm_nonneg _)).mpr fun j => ?_

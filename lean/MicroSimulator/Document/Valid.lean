@@ -259,12 +259,41 @@ def fits : Bool :=
   !model.mechanics.enabled || model.environment.device.walls.all fun wall =>
     wall.bore.all fun W => decide (∀ s, (model.strain s).greatestRadius < W)
 
+/-! ### What flows -/
+
+/-- **The times of a schedule rise.** -/
+def _root_.MicroSimulator.Document.Schedule.isOrdered (schedule : Schedule) : Bool :=
+  decide (schedule.changes.Pairwise fun now next => now.1 < next.1)
+
+/-- **No value of a schedule is negative.** -/
+def _root_.MicroSimulator.Document.Schedule.isNonneg (schedule : Schedule) : Bool :=
+  0 ≤ schedule.initial && schedule.changes.all fun change => 0 ≤ change.2
+
+/-- **The ports that a device lists.** -/
+def _root_.MicroSimulator.Document.Shape.ports {names : Vocabulary} :
+    Shape names → List (Port names)
+  | .chamber _ _ _ ports | .layout _ _ _ ports _ => ports
+  | _ => []
+
+/-- **Open sides lie across one axis**, each with one port, and one of them holds a pressure. Ports
+on sides that meet at an edge would drive an infinite flux around it where their pressures differ,
+and where all state a speed, the fluid may have nowhere to go. -/
+def isStraight : Bool :=
+  let ports := model.environment.device.ports
+  (ports.map (·.side)).Nodup &&
+  ports.all (fun port => port.side.axis ≠ 2 &&
+    ports.all fun other => port.side.axis = other.side.axis) &&
+  (ports.isEmpty || ports.any (!·.statesSpeed)) &&
+  ports.all (·.value.isOrdered) &&
+  decide (∀ k, (model.environment.media k).inlet.isOrdered) &&
+  decide (∀ k, (model.environment.media k).inlet.isNonneg)
+
 /-! ### What a model needs -/
 
 /-- **Sound models.** The conditions that a model needs to be well posed. -/
 def isSound : Bool :=
   decide (∀ s, (model.strain s).isSound model.mechanics.enabled model.environment.removal) &&
-    model.isTame && model.fits
+    model.isTame && model.fits && model.isStraight
 
 /-! ### What is covered -/
 
@@ -277,18 +306,19 @@ def coversStrain (strain : Strain model.names) : Bool :=
   strain.diffusionInside.1 = 1 && decide (∀ s, (strain.shedding s).isNone) &&
   strain.transitions.isEmpty
 
-/-- A device is covered: a floor, or a chamber with no ports, whose walls do not hold signals. A
-model with signals has a region for them. -/
+/-- A device is covered: a floor, or a chamber whose walls do not hold signals. A model with signals
+or ports has a region for them, and a port of a chamber opens its whole side. -/
 def coversDevice : Bool :=
   match model.environment.device with
   | .substrate => model.names.signals = 0
   | .chamber _ lattice wallsBlockSignals ports =>
-    (lattice.isSome || model.names.signals = 0) && !wallsBlockSignals && ports.isEmpty
+    (lattice.isSome || (model.names.signals = 0 && ports.isEmpty)) && !wallsBlockSignals &&
+      ports.all fun port => port.span.isNone && port.reservoir.isNone
   | .layout .. | .dish .. => false
 
 /-- **Covered models**: those whose every feature has a meaning in the library. Their cells grow,
-push on each other and on walls, exchange signals, divide, and die. They do not stick to anything,
-and the fluid around them does not flow. -/
+push on each other and on walls, exchange signals, divide, and die. They do not stick to anything.
+Fluid may flow through their chamber, and does not feel them. -/
 def isCovered : Bool :=
   decide (∀ s, model.coversStrain (model.strain s)) && model.coversDevice &&
   !model.flowFeedback.enabled &&

@@ -13,7 +13,9 @@ of the species the more of the signal there is, up to a limit. They divide at le
 drawn, into two shares that are drawn, and die where the signal is strong.
 
 `crowd` is the same colony in a closed box, where its cells push on each other and on the walls, and
-grow more slowly the harder they are pressed.
+grow more slowly the harder they are pressed. `channel` is that colony with two sides open, through
+which medium flows at a speed and with a nutrient that change in time. `corner` opens two sides that
+meet at an edge instead, and the check refuses it.
 -/
 
 @[expose] public section
@@ -75,6 +77,43 @@ def crowd : Model where
 
 /-- **The document passes the check.** -/
 theorem validates_crowd : crowd.validates := by
+  decide +kernel
+
+/-- **The same cells in a channel** through which medium flows. The medium enters at a speed that
+rises from `10` to `20` in the first hour, carries less nutrient from the fifth hour on, and leaves
+through the opposite side. -/
+def channel : Model where
+  names := names
+  strain := quorum.strain
+  environment :=
+    { device := .chamber [.box ![7 / 2, 7 / 2, 7 / 2] (fun _ => ⟨4, by norm_num⟩) true]
+        (some { shape := fun _ => 8 }) false
+        [{ side := ⟨0, false⟩, statesSpeed := true,
+           value := { initial := 10, changes := [(0, 10), (1, 20)], ramp := true } },
+          { side := ⟨0, true⟩ }]
+      media := fun k =>
+        { diffusion := ⟨100, by norm_num⟩
+          inlet := if k = nutrient then { initial := 1, changes := [(5, 1 / 2)] }
+            else { initial := 0 }
+          initial := if k = nutrient then 1 else 0 } }
+  mechanics := crowd.mechanics
+
+/-- **The document passes the check.** -/
+theorem validates_channel : channel.validates := by
+  decide +kernel
+
+/-- **A channel around a corner**: medium enters through one side and leaves through one that meets
+it at an edge. -/
+def corner : Model :=
+  { channel with
+    environment :=
+      { channel.environment with
+        device := .chamber [] (some { shape := fun _ => 8 }) false
+          [{ side := ⟨0, false⟩, value := { initial := 1 } }, { side := ⟨1, false⟩ }] } }
+
+/-- **The check refuses it.** Two pressures that meet at an edge drive an infinite flux around
+it. -/
+theorem not_validates_corner : corner.validates = false := by
   decide +kernel
 
 end MicroSimulator.Accepted

@@ -2,7 +2,8 @@ module
 
 public import MicroSimulator.Coupling.NearCourse /- IsNear, IsCourse.exists_near -/
 public import MicroSimulator.Coupling.SharedBound /- exists_le_mul_read -/
-public import MicroSimulator.Document.Between /- exchangeKernel, still -/
+public import MicroSimulator.Document.Between /- isCourse_alone, exists_isSolution -/
+public import MicroSimulator.Document.History /- IsSolution.mono -/
 
 /-!
 # Near starts of a document give near colonies
@@ -114,13 +115,14 @@ theorem eventually_isNear {μ : Measure ℝ³}
       (moving inRange sound (weights (self inRange))).IsNear
         (moving (start := alike.state) alike.inRange sound (weights alike)) M δ := by
   filter_upwards [near_near, around_near,
-    eventually_norm_sub_le (locallyLipschitz_changeOf inRange sound).continuous (self inRange) M
-      δ_pos,
+    eventually_norm_sub_le (locallyLipschitz_changeOf inRange sound).continuous (self inRange)
+      (max model.exists_norm_current_le.choose M) δ_pos,
     eventually_norm_sub_le (locallyLipschitz_givesOf inRange sound).continuous (self inRange) M
       δ_pos,
     eventually_norm_sub_le (locallyLipschitz_breaksOf inRange sound).continuous (self inRange) M
       δ_pos] with alike near_le around_le change_le gives_le breaks_le
-  exact ⟨fun z _ => near_le z, fun z _ => around_le z, fun _ => change_le, gives_le, breaks_le⟩
+  exact ⟨fun z _ => near_le z, fun z _ => around_le z, fun t s s_le => change_le (_, s)
+    (max_le_max (model.exists_norm_current_le.choose_spec.2 t) s_le), gives_le, breaks_le⟩
 
 /-- **Near colonies take at most one multiple of what they read.** -/
 theorem exists_takes_le {μ : Measure ℝ³}
@@ -151,8 +153,8 @@ theorem exists_takes_le {μ : Measure ℝ³}
 /-! ### Near starts have near solutions -/
 
 /-- **Near colonies alike have near courses**, in any device whose weights are near where the
-colonies are. -/
-theorem exists_course_near {device : Device Empty} [IsFiniteMeasure device.volume]
+colonies are. Their starts may lie at near times. -/
+theorem exists_course_near {device : Device Side} [IsFiniteMeasure device.volume]
     (weights : ∀ alike : Alike limits reach start, Weights alike.state device.volume)
     (near_near : ∀ δ > 0, ∀ᶠ alike in 𝓝 (self inRange),
       ∀ (z : Number start → ℝ) (i : start.alive) x,
@@ -160,82 +162,79 @@ theorem exists_course_near {device : Device Empty} [IsFiniteMeasure device.volum
     (around_near : ∀ δ > 0, ∀ᶠ alike in 𝓝 (self inRange),
       ∀ (z : Number start → ℝ) (i : start.alive) x,
         |((weights alike).around z i).w x - ((weights (self inRange)).around z i).w x| ≤ δ)
-    {level : Fin model.names.signals → ℝ → Empty → ℝ} {T : ℝ} (T_nonneg : 0 ≤ T)
-    (carries : ∀ k, device.Carries (level k) (model.coupled.D k) 0)
+    {level : Fin model.names.signals → ℝ → Side → ℝ} {D : Fin model.names.signals → ℝ}
+    {u : ℝ → device.Flow} {T : ℝ} (T_nonneg : 0 ≤ T)
+    (carries : ∀ k, device.Carries (level k) (D k) u)
     {c₀ : Fin model.names.signals → Lp ℝ 2 device.volume} {z₀ : Number start → ℝ}
     {p : ℝ → Fin model.names.signals → device.SoluteField} {z : ℝ → Number start → ℝ}
-    (course : (moving inRange sound (weights (self inRange))).IsCourse
-      level model.coupled.D 0 T c₀ z₀ p z) {ε : ℝ} (ε_pos : 0 < ε) :
+    (course : (moving inRange sound (weights (self inRange))).IsCourseFrom
+      level D u start.t T c₀ z₀ p z) {ε : ℝ} (ε_pos : 0 < ε) :
     ∃ δ > 0, ∀ᶠ alike in 𝓝 (self inRange), ∀ c₀' z₀' p' z', ∀ T' ∈ Icc 0 T,
-      (∀ k, ‖c₀' k - c₀ k‖ ≤ δ) → ‖z₀' - z₀‖ ≤ δ →
-        (moving (start := alike.state) alike.inRange sound (weights alike)).IsCourse
-          level model.coupled.D 0 T' c₀' z₀' p' z' →
-            ∀ t ∈ Icc 0 T', (∀ k, ‖(p' t k).fst - (p t k).fst‖ < ε) ∧ ‖z' t - z t‖ < ε := by
-  obtain ⟨M, course_near⟩ := MovingColony.IsCourse.exists_near
-    (MovingColony.isCourseFrom_zero.mpr course) carries T_nonneg
+      |alike.t - start.t| ≤ δ → alike.t + T' ≤ start.t + T →
+        (∀ k, ‖c₀' k - c₀ k‖ ≤ δ) → ‖z₀' - z₀‖ ≤ δ →
+          (moving (start := alike.state) alike.inRange sound (weights alike)).IsCourseFrom
+            level D u alike.t T' c₀' z₀' p' z' →
+              ∀ t ∈ Icc 0 T', (∀ k, ‖(p' t k).fst - (p t k).fst‖ < ε) ∧ ‖z' t - z t‖ < ε := by
+  obtain ⟨M, course_near⟩ := MovingColony.IsCourse.exists_near course carries T_nonneg
   obtain ⟨L, takes_le⟩ := exists_takes_le inRange sound weights M
   obtain ⟨δ, δ_pos, course_near⟩ := course_near L ε ε_pos
   refine ⟨δ, δ_pos, ?_⟩
   filter_upwards [eventually_isNear inRange sound (M := M) δ_pos (near_near δ δ_pos)
     (around_near δ δ_pos), takes_le] with alike isNear takes_le
-  intro c₀' z₀' p' z' T' T'_mem c₀_near z₀_near course'
-  exact course_near _ isNear takes_le 0 c₀' z₀' p' z' T' T'_mem (by simpa using δ_pos.le)
-    (by simpa using T'_mem.2) c₀_near z₀_near (MovingColony.isCourseFrom_zero.mpr course')
+  intro c₀' z₀' p' z' T' T'_mem t_near ends c₀_near z₀_near course'
+  exact course_near _ isNear takes_le alike.t c₀' z₀' p' z' T' T'_mem t_near ends c₀_near z₀_near
+    course'
+
+/-- The solutions from near colonies alike are near a motion for as long as the clock shows no more
+than at its end. -/
+private def SolutionsNearUntil (inRange : InRange limits reach start) (T : ℝ)
+    (motion : MotionFrom start) (ε : ℝ) : Prop :=
+  ∃ δ > 0, ∀ᶠ alike in 𝓝 (self inRange), |alike.t - start.t| ≤ δ →
+    (∀ k, ‖alike.c k - start.c k‖ ≤ δ) →
+      ‖(numbersOf alike.cell : Number start → ℝ) - numbersOf start.cell‖ ≤ δ →
+        ∀ T' ∈ Icc 0 T, alike.t + T' ≤ start.t + T → ∀ motion' : MotionFrom alike.state,
+          model.coupled.IsSolution T' alike.state motion' → ∀ t ∈ Icc 0 T',
+            (∀ k, ‖(motion'.c t k).fst - (motion.c t k).fst‖ < ε) ∧
+              ‖(numbersOf (motion'.cell t) : Number start → ℝ) - numbersOf (motion.cell t)‖ < ε
 
 /-- **The solutions from near colonies alike are near** a motion for the time `T`: the signals to
-within `ε` in the mean square, and the numbers of the cells to within `ε`. -/
+within `ε` in the mean square, and the numbers of the cells to within `ε`. The clocks at the two
+starts are near as well, since the current follows the clock. -/
 def SolutionsNear (inRange : InRange limits reach start) (T : ℝ) (motion : MotionFrom start)
     (ε : ℝ) : Prop :=
-  ∃ δ > 0, ∀ᶠ alike in 𝓝 (self inRange), (∀ k, ‖alike.c k - start.c k‖ ≤ δ) →
-    ‖(numbersOf alike.cell : Number start → ℝ) - numbersOf start.cell‖ ≤ δ →
-      ∀ T' ∈ Icc 0 T, ∀ motion' : MotionFrom alike.state,
-        model.coupled.IsSolution T' alike.state motion' → ∀ t ∈ Icc 0 T',
-          (∀ k, ‖(motion'.c t k).fst - (motion.c t k).fst‖ < ε) ∧
-            ‖(numbersOf (motion'.cell t) : Number start → ℝ) - numbersOf (motion.cell t)‖ < ε
+  ∃ δ > 0, ∀ᶠ alike in 𝓝 (self inRange), |alike.t - start.t| ≤ δ →
+    (∀ k, ‖alike.c k - start.c k‖ ≤ δ) →
+      ‖(numbersOf alike.cell : Number start → ℝ) - numbersOf start.cell‖ ≤ δ →
+        ∀ T' ∈ Icc 0 T, ∀ motion' : MotionFrom alike.state,
+          model.coupled.IsSolution T' alike.state motion' → ∀ t ∈ Icc 0 T',
+            (∀ k, ‖(motion'.c t k).fst - (motion.c t k).fst‖ < ε) ∧
+              ‖(numbersOf (motion'.cell t) : Number start → ℝ) - numbersOf (motion.cell t)‖ < ε
 
 variable {T : ℝ} {motion : MotionFrom start} {ε : ℝ}
 
 include sound
 
-/-- A solution where there are no signals is a course of numbers alone, in any device. -/
-theorem isCourse_numbers [none : IsEmpty (Fin model.names.signals)] {device : Device Empty}
-    [IsFiniteMeasure device.volume] (weights : Weights start device.volume)
-    (level : Fin model.names.signals → ℝ → Empty → ℝ) (T_nonneg : 0 ≤ T)
-    (solves : model.coupled.IsSolution T start motion) :
-    (moving inRange sound weights).IsCourse level model.coupled.D 0 T
-      isEmptyElim (numbersOf start.cell) (fun _ => isEmptyElim)
-        fun t => numbersOf (motion.cell t) := by
-  refine ⟨isEmptyElim, congrArg numbersOf solves.cell_start, fun _ _ => isEmptyElim,
-    fun t t_mem j => (isOfCells_isSolution solves inRange.unpressed t_mem).nonneg j,
-    fun j => ?_, isEmptyElim⟩
-  refine (numbers_isSolution (ρ := fun _ _ => isEmptyElim) solves inRange.unpressed T_nonneg
-    (fun _ _ _ => isEmptyElim) (fun _ _ _ => isEmptyElim) j).congr T_nonneg fun t _ => ?_
-  exact congrArg (fun reads => changeOf (reads, numbersOf (motion.cell t)) j)
-    (funext fun _ => funext isEmptyElim)
-
 /-- Solutions are near where there are no signals. -/
-theorem solutionsNear_of_isEmpty [none : IsEmpty (Fin model.names.signals)] (T_nonneg : 0 ≤ T)
-    (solves : model.coupled.IsSolution T start motion) (ε_pos : 0 < ε) :
-    SolutionsNear inRange T motion ε := by
-  let box : Device Empty := .box (fun _ => 0) (fun _ => 1) nofun nofun
-  have finite : IsFiniteMeasure box.volume := isFiniteMeasure_boxRegion _ _
-  let weights (alike : Alike limits reach start) : Weights alike.state box.volume := .none _ _
+private theorem solutionsNear_of_isEmpty [none : IsEmpty (Fin model.names.signals)]
+    (T_nonneg : 0 ≤ T) (solves : model.coupled.IsSolution T start motion) (ε_pos : 0 < ε) :
+    SolutionsNearUntil inRange T motion ε := by
+  let weights (alike : Alike limits reach start) : Weights alike.state emptyBox.volume := .none _ _
   have same (δ : ℝ) (δ_pos : 0 < δ) (x : ℝ) : |x - x| ≤ δ := by simpa using δ_pos.le
   obtain ⟨δ, δ_pos, course_near⟩ := exists_course_near inRange sound weights
     (fun δ δ_pos => .of_forall fun _ _ _ _ => same δ δ_pos _)
     (fun δ δ_pos => .of_forall fun _ _ _ _ => same δ δ_pos _)
-    T_nonneg isEmptyElim (isCourse_numbers inRange sound _ (fun _ => 0) T_nonneg solves) ε_pos
+    T_nonneg isEmptyElim (isCourse_alone inRange sound T_nonneg solves) ε_pos
   refine ⟨δ, δ_pos, ?_⟩
-  filter_upwards [course_near] with alike course_near _ z_near T' T'_mem motion' solves' t t_mem
-  exact ⟨isEmptyElim, (course_near _ _ _ _ T' T'_mem isEmptyElim z_near
-    (isCourse_numbers (start := alike.state) alike.inRange sound _ (fun _ => 0)
-      T'_mem.1 solves') t t_mem).2⟩
+  filter_upwards [course_near]
+    with alike course_near t_near _ z_near T' T'_mem ends motion' solves' t t_mem
+  exact ⟨isEmptyElim, (course_near _ _ _ _ T' T'_mem t_near ends isEmptyElim z_near
+    (isCourse_alone (start := alike.state) alike.inRange sound T'_mem.1 solves') t t_mem).2⟩
 
 /-- Solutions are near where there are signals, in a bounded device. -/
-theorem solutionsNear_of_isBounded
+private theorem solutionsNear_of_isBounded
     (bounded : Bornology.IsBounded model.device.Ω) (T_nonneg : 0 ≤ T)
     (solves : model.coupled.IsSolution T start motion) (ε_pos : 0 < ε) :
-    SolutionsNear inRange T motion ε := by
+    SolutionsNearUntil inRange T motion ε := by
   have finite : IsFiniteMeasure model.device.volume := ⟨by simpa using bounded.measure_lt_top⟩
   choose weights tents using fun alike : Alike limits reach start =>
     exists_weights bounded alike.state
@@ -249,23 +248,42 @@ theorem solutionsNear_of_isBounded
       exact eventually_tent_near bounded (fun _ => (model.degradationRadius : ℚ))
         (fun _ => Rat.cast_pos.mpr model.degradationRadius.2) (fun _ _ _ => rfl)
           (fun _ => continuous_const) _ δ_pos)
-    T_nonneg model.carries_device
+    T_nonneg (fun k => carries k (isStraight_of_isSound sound))
     (isCourse_isSolution inRange sound (tents (self inRange)) T_nonneg solves) ε_pos
   refine ⟨δ, δ_pos, ?_⟩
   filter_upwards [course_near]
-    with alike course_near c_near z_near T' T'_mem motion' solves' t t_mem
-  exact course_near _ _ _ _ T' T'_mem c_near z_near (isCourse_isSolution (start := alike.state)
-    alike.inRange sound (tents alike) T'_mem.1 solves') t t_mem
+    with alike course_near t_near c_near z_near T' T'_mem ends motion' solves' t t_mem
+  exact course_near _ _ _ _ T' T'_mem t_near ends c_near z_near
+    (isCourse_isSolution (start := alike.state) alike.inRange sound (tents alike) T'_mem.1 solves')
+      t t_mem
 
 /-- **Near starts of a document have near solutions**, for as long as the solution from `start`
-lasts. -/
+lasts. A start that lies a little later may last beyond its end, so the proof lets it go on for a
+while. -/
 theorem solutionsNear (covered : model.coversDevice) (T_nonneg : 0 ≤ T)
     (solves : model.coupled.IsSolution T start motion) (ε_pos : 0 < ε) :
     SolutionsNear inRange T motion ε := by
-  rcases isEmpty_or_nonempty (Fin model.names.signals) with none | ⟨⟨k₀⟩⟩
-  · exact solutionsNear_of_isEmpty inRange sound T_nonneg solves ε_pos
-  · exact solutionsNear_of_isBounded inRange sound (isBounded_device covered k₀) T_nonneg
-      solves ε_pos
+  have longer_nonneg : 0 ≤ T + 1 := by linarith
+  obtain ⟨longer, solves_longer⟩ := exists_isSolution sound covered inRange longer_nonneg
+  have same := eq_of_isSolution sound covered inRange T_nonneg
+    (solves_longer.mono ⟨T_nonneg, by linarith⟩) solves
+  have near : SolutionsNearUntil inRange (T + 1) longer ε := by
+    rcases isEmpty_or_nonempty (Fin model.names.signals) with none | ⟨⟨k₀⟩⟩
+    · exact solutionsNear_of_isEmpty inRange sound longer_nonneg solves_longer ε_pos
+    · exact solutionsNear_of_isBounded inRange sound (isBounded_device covered k₀) longer_nonneg
+        solves_longer ε_pos
+  obtain ⟨δ, δ_pos, near⟩ := near
+  refine ⟨min δ 1, by positivity, ?_⟩
+  filter_upwards [near]
+    with alike near t_near c_near z_near T' T'_mem motion' solves' t t_mem
+  have le : min δ 1 ≤ δ := min_le_left _ _
+  have soon := (abs_le.mp (t_near.trans (min_le_right _ _))).2
+  obtain ⟨cell_same, c_same⟩ := same t ⟨t_mem.1, t_mem.2.trans T'_mem.2⟩
+  have close := near (t_near.trans le) (fun k => (c_near k).trans le) (z_near.trans le) T'
+    ⟨T'_mem.1, by linarith [T'_mem.2]⟩ (by linarith [T'_mem.2]) motion' solves' t t_mem
+  rw [cell_same] at close
+  simp only [c_same] at close
+  exact close
 
 end Alike
 

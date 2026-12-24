@@ -180,7 +180,7 @@ structure Side where
   axis : Fin 3
   /-- the side is the upper one -/
   upper : Bool
-  deriving DecidableEq
+  deriving DecidableEq, Fintype
 
 /-- **A quantity that changes in time**, by steps or along straight lines between the times
 listed. -/

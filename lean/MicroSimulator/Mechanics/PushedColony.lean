@@ -59,13 +59,22 @@ theorem isSteady_press (K_pos : 0 < K) (R : ℝ) (i : ι) :
 
 include κ_nonneg
 
-/-- **The velocity of each cell of a colony has no jump.** -/
-theorem isSteady_drift (R : ℝ) (i : ι) : IsSteady (coloniesWithin ι thin thick R)
-    fun x => drift μ κ (x i) (contacts.on x i) := by
+/-- **The velocity of each cell of a colony has no jump**, for the places of the colony and the
+velocity of the fluid. -/
+theorem isSteady_drift (R : ℝ) (i : ι) :
+    IsSteady (coloniesWithin ι thin thick R ×ˢ {w : ℝ³ | ‖w‖ ≤ R})
+      fun s => drift μ κ (s.1 i) s.2 (contacts.on s.1 i) := by
   obtain ⟨steady_F, _, _, steady_pressing⟩ := contacts.isSteady_on thin_pos regular R i
-  exact MicroSimulator.isSteady_drift μ_pos κ_nonneg thin_pos (fun _ within => within i)
-    (isSteady_axis.ofCell i) (isSteady_length.ofCell i) ((isSteady_radius thin_pos).ofCell i)
-    steady_F steady_pressing
+  have place {F : Type} [NormedAddCommGroup F] {f : (ι → RodPlace ℝ³) → F}
+      (steady : IsSteady (coloniesWithin ι thin thick R) f) :
+      IsSteady (coloniesWithin ι thin thick R ×ˢ {w : ℝ³ | ‖w‖ ≤ R}) fun s => f s.1 :=
+    steady.along (fun _ within => within.1) fun _ _ => le_max_left _ _
+  exact MicroSimulator.isSteady_drift (x := fun s : (ι → RodPlace ℝ³) × ℝ³ => s.1 i)
+    (g := fun s => contacts.on s.1 i) μ_pos κ_nonneg thin_pos (fun _ within => within.1 i)
+    (place (isSteady_axis.ofCell i)) (place (isSteady_length.ofCell i))
+    (place ((isSteady_radius thin_pos).ofCell i))
+    (.of_coordinate (fun _ within => within.2) fun _ _ => le_max_right _ _)
+    (place steady_F) (place steady_pressing)
 
 /-- **The turn of each cell of a colony has no jump.** -/
 theorem isSteady_turn (R : ℝ) (i : ι) : IsSteady (coloniesWithin ι thin thick R)
@@ -76,11 +85,11 @@ theorem isSteady_turn (R : ℝ) (i : ι) : IsSteady (coloniesWithin ι thin thic
     steady_Q steady_pressing
 
 omit [Fintype ι] [LinearOrder ι] in
-/-- **No cell moves faster than a multiple of the size of its colony**: of how far out it lies and
-how many cells there are. -/
+/-- **No cell in fluid at rest moves faster than a multiple of the size of its colony**: of how far
+out it lies and how many cells there are. -/
 theorem exists_norm_drift_le : ∃ A, 0 ≤ A ∧ ∀ {ι : Type} [Fintype ι] [LinearOrder ι] (R : ℝ),
     ∀ x ∈ coloniesWithin ι thin thick R, ∀ i,
-      ‖drift μ κ (x i) (contacts.on x i)‖ ≤ A * (1 + R + Fintype.card ι) := by
+      ‖drift μ κ (x i) 0 (contacts.on x i)‖ ≤ A * (1 + R + Fintype.card ι) := by
   obtain ⟨A, A_nonneg, drift_le⟩ := MicroSimulator.exists_norm_drift_le μ_pos κ_nonneg thin_pos
   obtain ⟨B, B_nonneg, F_le⟩ := contacts.exists_norm_F_le thin_pos regular
   refine ⟨A * B, mul_nonneg A_nonneg B_nonneg, fun {ι} _ _ R x within i => ?_⟩

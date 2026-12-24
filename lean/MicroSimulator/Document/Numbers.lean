@@ -25,6 +25,9 @@ and an axis has length one. Where another number is negative, the cell has zero 
 an axis is not of length one the cell has that of its start, which no rule reads, and the contacts
 see the nearest point of the unit ball. So every rate is defined everywhere.
 
+The fluid carries the cells as well, and its velocity may jump in time. It is one more argument of
+the rates, `w`, on which they depend continuously.
+
 Starts with the same cells may differ in their radii. `Alike` is the space of these starts, and the
 rates vary continuously over it as well as with what is sensed.
 -/
@@ -218,15 +221,16 @@ noncomputable def pushOf : ContactForce := model.contacts.on (placeOf z) i
 theorem load_pushOf_nonneg : 0 ≤ (pushOf z i).load :=
   Contacts.load_on_nonneg model.presses_contacts (fun j => (start.cell j).rest.r_pos) i
 
-/-- **The velocity of a cell**, zero for one that is held in place. -/
-noncomputable def driftOf : ℝ³ :=
-  if (start.cell i).mark.fixed then 0 else
-  drift (model.environment.viscosity : ℚ) (model.environment.friction : ℚ) (placeOf z i)
+/-- **The velocity of a cell** in fluid of the velocity `w`, zero for one that is held in
+place. -/
+noncomputable def driftOf (w : ℝ³) : ℝ³ :=
+  if model.holds (start.cell i).mark then 0 else
+  drift (model.environment.viscosity : ℚ) (model.environment.friction : ℚ) (placeOf z i) w
     (pushOf z i)
 
 /-- **How fast its axis turns.** -/
 noncomputable def turnOf : ℝ³ :=
-  if (start.cell i).mark.fixed then 0 else
+  if model.holds (start.cell i).mark then 0 else
   turn (model.environment.viscosity : ℚ) (model.environment.friction : ℚ) (placeOf z i)
     (pushOf z i)
 
@@ -259,10 +263,11 @@ noncomputable def rateOf (s : Sensed start) (i : start.alive) (rule : Option (Ru
     ℝ :=
   (strainAt i).valueOf (readingOf s i) (growthOf s i * (cellOf s.2 i).rest.B) rule
 
-/-- **How fast each number changes**: what pushes on a cell moves it, turns it, and presses it
-shorter, growth lengthens it, and its chemistry changes the amounts. -/
-noncomputable def changeOf (s : Sensed start) : Number start → ℝ
-  | (i, .place j) => driftOf s.2 i j
+/-- **How fast each number changes** in fluid of the velocity `w`: what pulls and pushes a cell
+moves it, turns it, and presses it shorter, growth lengthens it, and its chemistry changes the
+amounts. -/
+noncomputable def changeOf (w : ℝ³) (s : Sensed start) : Number start → ℝ
+  | (i, .place j) => driftOf s.2 i w j
   | (i, .axis j) => turnOf s.2 i j
   | (i, .length) => growthOf s i * (cellOf s.2 i).rest.L - pressOf s.2 i
   | (i, .compression) => pressOf s.2 i
@@ -335,10 +340,10 @@ theorem property_eq (alike : Alike limits reach start) (i : start.alive) :
     (alike.cell i).mark.property = (start.cell i).mark.property :=
   congrArg Prod.fst (alike.kept_eq i)
 
-/-- The same cells are held in place. -/
-theorem fixed_eq (alike : Alike limits reach start) (i : start.alive) :
-    (alike.cell i).mark.fixed = (start.cell i).mark.fixed :=
-  congrArg Prod.snd (alike.kept_eq i)
+/-- The same cells stay where they are. -/
+theorem holds_eq (alike : Alike limits reach start) (i : start.alive) :
+    model.holds (alike.cell i).mark = model.holds (start.cell i).mark :=
+  congrArg (· || !model.mechanics.enabled) (congrArg Prod.snd (alike.kept_eq i))
 
 /-- A colony is alike itself. -/
 def self (inRange : InRange limits reach start) : Alike limits reach start :=
@@ -420,20 +425,22 @@ theorem placeOf_mem (p : Alike limits reach start × Sensed start) {R : ℝ}
     p.1.inRange.orderly.thick i, (p.1.inRange.greatest_radius i).trans (limits.le_thickest _)⟩
 
 /-- **What is steady for the places of colonies varies continuously**, together with one more
-number. -/
-theorem locallyLipschitz_steady {F : Type*} [NormedAddCommGroup F]
-    {f : (start.alive → RodPlace ℝ³) × ℝ → F}
+quantity `C`, along all that the colony and what it senses follow. -/
+theorem locallyLipschitz_steady {X F V : Type*} [PseudoEMetricSpace X] [NormedAddCommGroup F]
+    [NormedAddCommGroup V] {f : (start.alive → RodPlace ℝ³) × V → F}
     (steady : ∀ R, IsSteady
-      (coloniesWithin start.alive limits.thinnest limits.thickest R ×ˢ {C : ℝ | |C| ≤ R}) f)
-    {C : Alike limits reach start × Sensed start → ℝ} (hC : LocallyLipschitz C) :
-    LocallyLipschitz fun p => f (placeOf (start := p.1.state) p.2.2, C p) := by
-  have whole := locallyLipschitz_placeOf (limits := limits) (reach := reach) (start := start)
-    |>.prodMk hC
-  refine IsSteady.locallyLipschitz steady whole fun p => ?_
-  refine ⟨‖((placeOf (start := p.1.state) p.2.2 : start.alive → RodPlace ℝ³), C p)‖ + 1, ?_⟩
-  filter_upwards [whole.continuous.norm.tendsto p |>.eventually_lt_const (lt_add_one _)]
-    with p' less
-  exact ⟨placeOf_mem p' ((norm_fst_le _).trans less.le), (norm_snd_le _).trans less.le⟩
+      (coloniesWithin start.alive limits.thinnest limits.thickest R ×ˢ {C : V | ‖C‖ ≤ R}) f)
+    {q : X → Alike limits reach start × Sensed start} (hq : LocallyLipschitz q)
+    {C : X → V} (hC : LocallyLipschitz C) :
+    LocallyLipschitz fun x => f (placeOf (start := (q x).1.state) (q x).2.2, C x) := by
+  have whole := (locallyLipschitz_placeOf (limits := limits) (reach := reach) (start := start)).comp
+    hq |>.prodMk hC
+  refine IsSteady.locallyLipschitz steady whole fun x => ?_
+  refine ⟨‖((placeOf (start := (q x).1.state) (q x).2.2 : start.alive → RodPlace ℝ³), C x)‖ + 1,
+    ?_⟩
+  filter_upwards [whole.continuous.norm.tendsto x |>.eventually_lt_const (lt_add_one _)]
+    with x' less
+  exact ⟨placeOf_mem (q x') ((norm_fst_le _).trans less.le), (norm_snd_le _).trans less.le⟩
 
 /-- What is steady for the places of colonies alone. -/
 theorem locallyLipschitz_steady_place {F : Type*} [NormedAddCommGroup F]
@@ -442,7 +449,8 @@ theorem locallyLipschitz_steady_place {F : Type*} [NormedAddCommGroup F]
     LocallyLipschitz fun p : Alike limits reach start × Sensed start =>
       f (placeOf (start := p.1.state) p.2.2) :=
   locallyLipschitz_steady (f := fun s => f s.1)
-    (fun R => (steady R).along (fun _ within => within.1) fun _ _ => le_max_left _ _) (.const 0)
+    (fun R => (steady R).along (fun _ within => within.1) fun _ _ => le_max_left _ _) .id
+      (.const (0 : ℝ))
 
 /-- The viscosity of a document is positive. -/
 theorem viscosity_pos (model : Model) : (0 : ℝ) < (model.environment.viscosity : ℚ) :=
@@ -457,23 +465,26 @@ section Moves
 variable (sound : model.isSound) (i : start.alive)
 include sound
 
-/-- The velocity of a cell. -/
+/-- The velocity of a cell, which follows that of the fluid as well. -/
 theorem locallyLipschitz_driftOf :
-    LocallyLipschitz fun p : Alike limits reach start × Sensed start =>
-    driftOf (start := p.1.state) p.2.2 i := by
+    LocallyLipschitz fun p : Alike limits reach start × ℝ³ × Sensed start =>
+    driftOf (start := p.1.state) p.2.2.2 i p.2.1 := by
   unfold driftOf
-  simp only [Alike.fixed_eq]
+  simp only [Alike.holds_eq]
   split_ifs
   · exact .const 0
-  · exact locallyLipschitz_steady_place fun R => Contacts.isSteady_drift (viscosity_pos model)
-      (friction_nonneg model) limits.thinnest_pos (isRegular_of_isSound sound limits) R i
+  · exact locallyLipschitz_steady (fun R => Contacts.isSteady_drift (viscosity_pos model)
+      (friction_nonneg model) limits.thinnest_pos (isRegular_of_isSound sound limits) R i)
+        (LipschitzWith.prod_fst.locallyLipschitz.prodMk
+          (LipschitzWith.prod_snd.comp LipschitzWith.prod_snd).locallyLipschitz)
+        (LipschitzWith.prod_fst.comp LipschitzWith.prod_snd).locallyLipschitz
 
 /-- The turn of its axis. -/
 theorem locallyLipschitz_turnOf :
     LocallyLipschitz fun p : Alike limits reach start × Sensed start =>
     turnOf (start := p.1.state) p.2.2 i := by
   unfold turnOf
-  simp only [Alike.fixed_eq]
+  simp only [Alike.holds_eq]
   split_ifs
   · exact .const 0
   · exact locallyLipschitz_steady_place fun R => Contacts.isSteady_turn (viscosity_pos model)
@@ -487,7 +498,8 @@ theorem locallyLipschitz_pressOf :
   split_ifs
   · exact locallyLipschitz_steady (fun R => Contacts.isSteady_press (viscosity_pos model)
       limits.thinnest_pos (isRegular_of_isSound sound limits)
-        (Rat.cast_pos.mpr model.mechanics.axialStiffness.2) R i) (locallyLipschitz_compressionOf i)
+        (Rat.cast_pos.mpr model.mechanics.axialStiffness.2) R i) .id
+          (locallyLipschitz_compressionOf i)
   · exact .const 0
 
 /-- What its load leaves of its growth. -/
@@ -666,22 +678,41 @@ theorem locallyLipschitz_rateOf {i : start.alive}
   simp only [growthOf_alike, strainAt_alike]
   exact (readsOf inRange sound i).locallyLipschitz_valueOf keeps
 
-/-- **The numbers change at rates that vary continuously**, with the colony and with what it
-senses. -/
+omit inRange sound in
+/-- What does not depend on the velocity of the fluid varies continuously with it too. -/
+theorem _root_.LocallyLipschitz.at_any {A W S F : Type*} [PseudoEMetricSpace A]
+    [PseudoEMetricSpace W] [PseudoEMetricSpace S] [PseudoEMetricSpace F] {f : A × S → F}
+    (hf : LocallyLipschitz f) : LocallyLipschitz fun p : A × W × S => f (p.1, p.2.2) :=
+  hf.comp (LipschitzWith.prod_fst.locallyLipschitz.prodMk
+    (LipschitzWith.prod_snd.comp LipschitzWith.prod_snd).locallyLipschitz)
+
+/-- **The numbers change at rates that vary continuously**, with the colony, with the velocity of
+the fluid, and with what the colony senses. -/
 theorem locallyLipschitz_changeOf :
-    LocallyLipschitz (β := Number start → ℝ)
-      fun p : Alike limits reach start × Sensed start => changeOf (start := p.1.state) p.2 :=
-  locallyLipschitz_pi fun
-    | (i, .place j) => locallyLipschitz_coordinate (locallyLipschitz_driftOf sound i) j
-    | (i, .axis j) => locallyLipschitz_coordinate (locallyLipschitz_turnOf sound i) j
-    | (i, .length) => (locallyLipschitz_mul (locallyLipschitz_growthOf inRange sound i)
-        (((locallyLipschitz_lengthOf i).add (locallyLipschitz_compressionOf i)).add
-          (locallyLipschitz_mul (.const 2) (locallyLipschitz_r i)))).sub
-            (locallyLipschitz_pressOf sound i)
-    | (i, .compression) => locallyLipschitz_pressOf sound i
-    | (i, .species q) => locallyLipschitz_mul (locallyLipschitz_rateOf inRange sound
-        (rule := fun strain => strain.expression q) (keeps_expression sound _ q))
-          (locallyLipschitz_B i)
+    LocallyLipschitz (β := Number start → ℝ) fun p : Alike limits reach start × ℝ³ × Sensed start =>
+      changeOf (start := p.1.state) p.2.1 p.2.2 := by
+  refine locallyLipschitz_pi fun ⟨i, n⟩ => ?_
+  cases n with
+  | place j =>
+    simp only [changeOf]
+    exact locallyLipschitz_coordinate (locallyLipschitz_driftOf sound i) j
+  | axis j =>
+    simp only [changeOf]
+    exact (locallyLipschitz_coordinate (locallyLipschitz_turnOf sound i) j).at_any
+  | length =>
+    simp only [changeOf]
+    exact ((locallyLipschitz_mul (locallyLipschitz_growthOf inRange sound i)
+      (((locallyLipschitz_lengthOf i).add (locallyLipschitz_compressionOf i)).add
+        (locallyLipschitz_mul (.const 2) (locallyLipschitz_r i)))).sub
+          (locallyLipschitz_pressOf sound i)).at_any
+  | compression =>
+    simp only [changeOf]
+    exact (locallyLipschitz_pressOf sound i).at_any
+  | species q =>
+    simp only [changeOf]
+    exact (locallyLipschitz_mul (locallyLipschitz_rateOf inRange sound
+      (rule := fun strain => strain.expression q) (keeps_expression sound _ q))
+        (locallyLipschitz_B i)).at_any
 
 /-- **What the cells give varies continuously.** -/
 theorem locallyLipschitz_givesOf :
@@ -707,8 +738,8 @@ theorem locallyLipschitz_breaksOf :
 
 omit inRange sound in
 /-- What varies continuously in all colonies alike does so in one. -/
-theorem _root_.LocallyLipschitz.at_self {F : Type*} [PseudoEMetricSpace F]
-    {f : Alike limits reach start × Sensed start → F} (hf : LocallyLipschitz f)
+theorem _root_.LocallyLipschitz.at_self {E F : Type*} [PseudoEMetricSpace E]
+    [PseudoEMetricSpace F] {f : Alike limits reach start × E → F} (hf : LocallyLipschitz f)
     (inRange : InRange limits reach start) :
     LocallyLipschitz fun s => f (Alike.self inRange, s) :=
   hf.comp (LocallyLipschitz.const _ |>.prodMk .id)
@@ -727,8 +758,8 @@ structure Weights (start : model.State) (μ : Measure ℝ³) where
 
 omit inRange in
 /-- A cell without a length gains one. -/
-theorem changeOf_length_nonneg (inRange : InRange limits reach start) (s : Sensed start)
-    (i : start.alive) (gone : s.2 (i, .length) = 0) : 0 ≤ changeOf s (i, .length) := by
+theorem changeOf_length_nonneg (inRange : InRange limits reach start) (w : ℝ³) (s : Sensed start)
+    (i : start.alive) (gone : s.2 (i, .length) = 0) : 0 ≤ changeOf w s (i, .length) := by
   have grows := mul_nonneg (growthOf_nonneg inRange sound s i) (cellOf s.2 i).rest.L_pos.le
   have no_length : lengthOf s.2 i = 0 := by rw [lengthOf, gone, max_self]
   suffices presses : pressOf s.2 i ≤ 0 from sub_nonneg.mpr (presses.trans grows)
@@ -746,8 +777,8 @@ theorem changeOf_length_nonneg (inRange : InRange limits reach start) (s : Sense
 
 omit inRange sound in
 /-- A cell without a compression is only pressed shorter. -/
-theorem changeOf_compression_nonneg (s : Sensed start) (i : start.alive)
-    (gone : s.2 (i, .compression) = 0) : 0 ≤ changeOf s (i, .compression) := by
+theorem changeOf_compression_nonneg (w : ℝ³) (s : Sensed start) (i : start.alive)
+    (gone : s.2 (i, .compression) = 0) : 0 ≤ changeOf w s (i, .compression) := by
   change 0 ≤ pressOf s.2 i
   have none : compressionOf s.2 i = 0 := by
     unfold compressionOf
@@ -762,7 +793,8 @@ theorem changeOf_compression_nonneg (s : Sensed start) (i : start.alive)
       (Rat.cast_pos.mpr model.mechanics.axialStiffness.2).le) (delay_nonneg s.2 i)
   · exact le_rfl
 
-/-- **The cells of a document between events**, in a device of the volume `μ`. -/
+/-- **The cells of a document between events**, in a device of the volume `μ`. The numbers change
+with the current, which follows the clock. -/
 noncomputable def moving {μ : Measure ℝ³} (weights : Weights start μ) :
     MovingColony μ (Fin model.names.signals) start.alive (Number start) where
   near := weights.near
@@ -770,18 +802,20 @@ noncomputable def moving {μ : Measure ℝ³} (weights : Weights start μ) :
   signed j := j.2.IsSigned
   near_varies := weights.near_varies
   around_varies := weights.around_varies
-  change _ := changeOf
+  change t := changeOf (model.current t)
   gives := givesOf
   breaks := breaksOf
-  change_timed := .of_locallyLipschitz ((locallyLipschitz_changeOf inRange sound).at_self inRange)
+  change_timed := .of_parameter (f := fun p : ℝ³ × Sensed start => changeOf p.1 p.2)
+    ((locallyLipschitz_changeOf inRange sound).at_self inRange) model.stronglyMeasurable_current
+      model.exists_norm_current_le.choose_spec.2
   gives_lipschitz := (locallyLipschitz_givesOf inRange sound).at_self inRange
   breaks_lipschitz := (locallyLipschitz_breaksOf inRange sound).at_self inRange
-  change_nonneg _ s j unsigned gone := by
+  change_nonneg t s j unsigned gone := by
     obtain ⟨i, _ | _ | _ | _ | q⟩ := j
     · exact absurd trivial unsigned
     · exact absurd trivial unsigned
-    · exact changeOf_length_nonneg sound inRange s i gone
-    · exact changeOf_compression_nonneg s i gone
+    · exact changeOf_length_nonneg sound inRange _ s i gone
+    · exact changeOf_compression_nonneg _ s i gone
     · refine mul_nonneg (rateOf_nonneg inRange sound (keeps_expression sound _ q) fun _ => ?_)
         (cellOf s.2 i).rest.B_pos.le
       change max (s.2 (i, .species q)) 0 / _ = 0

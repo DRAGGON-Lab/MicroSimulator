@@ -10,9 +10,11 @@ model, `isHistory`, for all draws whose waits take some time.
 -/
 
 open MicroSimulator MeasureTheory Set
-open MicroSimulator.Device (space)
 
 namespace Colony
+
+/-- Boundless space, in which no port opens. -/
+abbrev space : Device Empty := Device.space
 
 /-- A cell has the same weight at every place within one of its center. -/
 noncomputable def ball : Kernel space where

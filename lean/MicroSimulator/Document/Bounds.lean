@@ -208,8 +208,8 @@ theorem exists_piece_le (sound : model.isSound) (covered : model.coversDevice)
   set y := joinedCensus limits reach N stretch with y_eq
   have continuous (v) : ∀ j ≤ N,
       ContinuousOn (fun t => piece limits reach stretch j t v) (Icc 0 (length j)) :=
-    fun j j_le => continuousOn_censusAt (run.solves j j_le) (run.length_nonneg j j_le) sound
-      (inRange_run sound waits run inRange j j_le) covered v
+    fun j j_le => continuousOn_censusAt (run.solves j j_le) (run.length_nonneg j j_le)
+      covered v
   have piece_nonneg : ∀ j ≤ N, ∀ t ∈ Icc 0 (length j), 0 ≤ piece limits reach stretch j t :=
     fun j j_le t t_mem => (inRange_run_at sound waits run inRange j_le t_mem).census_nonneg
   have y_nonneg (v t) : 0 ≤ y v t := by
@@ -314,7 +314,10 @@ theorem exists_bound (sound : model.isSound) (covered : model.coversDevice)
     exact card_events_le thin waits inRange.orderly run gain
   · have all := bound N stretch run short j j_le t t_mem
     refine ⟨(inRange_run_at sound waits run inRange j_le t_mem).mono (all .colony),
-      fun k => all (.signal k), fun i s => ?_⟩
+      fun k => ?_, fun i s => ?_⟩
+    · have finite : IsFiniteMeasure model.device.volume :=
+        ⟨by simpa using (isBounded_device covered k).measure_lt_top⟩
+      exact (Device.integral_le_above _ _).trans (all (.signal k))
     exact ((le_abs_self _).trans
       (norm_le_pi_norm (fun i => (((stretch j).posture t).cell i).q s) i)).trans (all (.species s))
 

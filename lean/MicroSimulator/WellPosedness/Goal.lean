@@ -23,9 +23,9 @@ models that nobody has written yet.
 
 It is no stronger than `Model.validates` is wide. A check that refused everything would make it true
 and worthless. `Model.isCovered` marks how far the check reaches: to cells that grow, push on each
-other and on walls, exchange signals, divide, and die, in fluid that does not flow. The work that is
-left is to take conditions out of `Model.isCovered` and prove the statement again, until every sound
-document of the format passes.
+other and on walls, exchange signals, divide, and die, in fluid that is at rest or flows through a
+straight channel. The work that is left is to take conditions out of `Model.isCovered` and prove
+the statement again, until every sound document of the format passes.
 -/
 
 @[expose] public section

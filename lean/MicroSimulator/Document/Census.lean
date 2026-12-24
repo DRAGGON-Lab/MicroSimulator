@@ -12,6 +12,11 @@ A colony has a few numbers that say how large everything in it is, `Model.census
 each signal in the device, the greatest level of each species, the greatest length of a cell, and a
 number `reach` that no cell lies beyond and that bounds the biomass.
 
+Ports carry signals into a device, so the plain amount of a signal grows with what flows. The census
+counts every place where a signal stands lower than the highest level of its ports as if it stood
+there, `∫ max(c, M)`. What enters through a port never raises that number, and the plain amount is
+at most as large.
+
 At every instant these numbers are produced no faster than `Model.production` says. A cell reads no
 more of a signal than a multiple of its amount, so its rates are at most multiples of monomials of
 the census. `Model.InRange` says what a state must meet for this, and `Limits` holds the numbers
@@ -158,7 +163,7 @@ end InRange
 
 /-- **The census of a colony** with a reach. -/
 noncomputable def census (state : model.State) (reach : ℝ) : model.names.Quantity → ℝ
-  | .signal k => ∫ x in model.device.Ω, state.c k x
+  | .signal k => model.device.above (model.highest k) (state.c k)
   | .species s => ‖fun i => (state.cell i).q s‖
   | .length => ‖fun i => (state.cell i).rest.L‖
   | .colony => reach
@@ -168,15 +173,9 @@ theorem InRange.census_nonneg {reach : ℝ} {state : model.State}
     (within : InRange limits reach state) : 0 ≤ census state reach := by
   intro v
   cases v with
-  | signal k => exact integral_nonneg_of_ae ((Lp.coeFn_nonneg _).mpr (within.c_nonneg k))
+  | signal k => exact integral_nonneg fun x => (highest_nonneg k).trans (le_max_right _ _)
   | species | length => exact norm_nonneg _
   | colony => exact within.reach_nonneg
-
-/-- A box is bounded. -/
-theorem isBounded_boxRegion (a b : Fin 3 → ℝ) : Bornology.IsBounded (boxRegion a b) := by
-  refine (toCoordinates.toHomeomorph.isCompact_preimage.mpr
-    (isCompact_Icc (a := a) (b := b))).isBounded.subset ?_
-  exact fun x x_mem => ⟨fun i => (x_mem i).1.le, fun i => (x_mem i).2.le⟩
 
 /-- A box has finite volume. -/
 theorem isFiniteMeasure_boxRegion (a b : Fin 3 → ℝ) :
@@ -203,7 +202,7 @@ theorem isBounded_device (covered : model.coversDevice) (k : Fin model.names.sig
 theorem exists_read_le (covered : model.coversDevice) (limits : model.Limits) :
     ∃ W : ℝ, 1 ≤ W ∧ ∀ rod : Rod, limits.thinnest ≤ rod.r → rod.r ≤ limits.thickest →
       ∀ k (c : Fin model.names.signals → Lp ℝ 2 model.device.volume), 0 ≤ c k →
-        model.exchangeKernel.read rod (c k) ≤ W * ∫ x in model.device.Ω, c k x := by
+        model.exchangeKernel.read rod (c k) ≤ W * model.device.above (model.highest k) (c k) := by
   rcases isEmpty_or_nonempty (Fin model.names.signals) with none | ⟨⟨k₀⟩⟩
   · exact ⟨1, le_rfl, fun _ _ _ k => none.elim k⟩
   have bounded := isBounded_device covered k₀
@@ -217,7 +216,8 @@ theorem exists_read_le (covered : model.coversDevice) (limits : model.Limits) :
   have nonneg := (Lp.coeFn_nonneg _).mpr c_nonneg
   refine (model.exchangeKernel.read_le (weight_le rod (by linarith) (by linarith)) nonneg
     ((Lp.memLp (c k)).integrable one_le_two)).trans ?_
-  exact mul_le_mul_of_nonneg_right (le_max_right _ _) (integral_nonneg_of_ae nonneg)
+  exact mul_le_mul (le_max_right _ _) (Device.integral_le_above _ _)
+    (integral_nonneg_of_ae nonneg) (zero_le_one.trans (le_max_left _ _))
 
 /-- **The cells bear what pushes them**: each has the length that its compression leaves it, and the
 contacts do to it what they do at the places of all. -/
@@ -285,7 +285,7 @@ theorem InRange.levels_le {reach W : ℝ} {now : model.Posture}
     (within : InRange limits reach now.toState) (bears : model.Bears now) (one_le : 1 ≤ W)
     (read_le : ∀ rod : Rod, limits.thinnest ≤ rod.r → rod.r ≤ limits.thickest →
       ∀ k (c : Fin model.names.signals → Lp ℝ 2 model.device.volume), 0 ≤ c k →
-        model.exchangeKernel.read rod (c k) ≤ W * ∫ x in model.device.Ω, c k x)
+        model.exchangeKernel.read rod (c k) ≤ W * model.device.above (model.highest k) (c k))
     (i : now.alive) (v : model.names.Quantity) :
     levels (within.sight bears i).reading (within.sight bears i).colony v ≤
       W * census now.toState reach v := by

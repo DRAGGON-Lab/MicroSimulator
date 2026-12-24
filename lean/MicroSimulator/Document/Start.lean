@@ -120,11 +120,11 @@ theorem head_lt {n : ℕ} {name : Name} (alive : name ∈ (Finset.range n).image
 open Classical in
 /-- A signal that stands at the same concentration everywhere. In a region without end, where that
 would be an infinite amount, there is none. -/
-noncomputable def uniformField (device : Device Empty) (level : ℝ) : Lp ℝ 2 device.volume :=
+noncomputable def uniformField (device : Device Side) (level : ℝ) : Lp ℝ 2 device.volume :=
   if finite : MemLp (fun _ : ℝ³ => level) 2 device.volume then finite.toLp else 0
 
 /-- A signal that stands at a concentration that is not negative is not negative. -/
-theorem uniformField_nonneg (device : Device Empty) {level : ℝ} (level_nonneg : 0 ≤ level) :
+theorem uniformField_nonneg (device : Device Side) {level : ℝ} (level_nonneg : 0 ≤ level) :
     0 ≤ uniformField device level := by
   unfold uniformField
   split_ifs with finite
@@ -220,7 +220,7 @@ theorem initialSpecies_nonneg (sound : model.isSound) (strain : Fin model.names.
     (s : Fin model.names.species) :
     Strain.hasNonneg ((model.strain strain).initialSpecies s) := by
   simp only [isSound, Bool.and_eq_true, decide_eq_true_eq] at sound
-  have strain_sound := sound.1.1 strain
+  have strain_sound := sound.1.1.1 strain
   simp only [Strain.isSound, Bool.and_eq_true, decide_eq_true_eq] at strain_sound
   exact (strain_sound.1.2 s).1
 

@@ -1,6 +1,6 @@
 module
 
-public import MicroSimulator.Document.Evolution /- exists_census_le -/
+public import MicroSimulator.Document.Balance /- exists_census_le -/
 public import MicroSimulator.Document.Joined /- made -/
 public import MicroSimulator.Document.Passage /- InRange.jump, IsDaughter -/
 

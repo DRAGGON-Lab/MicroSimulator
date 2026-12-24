@@ -44,16 +44,21 @@ variable {model : Model} {limits : model.Limits} {reach : ℝ} {now : model.Post
 /-- The strain of a cell in range is sound. -/
 theorem isSound_strain (sound : model.isSound) (s : Fin model.names.strains) :
     (model.strain s).isSound model.mechanics.enabled model.environment.removal :=
-  of_decide_eq_true (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp sound).1).1 s
+  of_decide_eq_true (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp
+    (Bool.and_eq_true_iff.mp sound).1).1).1 s
 
 /-- Nothing in a sound model runs away. -/
 theorem isTame_of_isSound (sound : model.isSound) : model.isTame :=
-  (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp sound).1).2
+  (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp sound).1).1).2
+
+/-- The open sides of a sound model lie across one axis. -/
+theorem isStraight_of_isSound (sound : model.isSound) : model.isStraight :=
+  (Bool.and_eq_true_iff.mp sound).2
 
 /-- **What pushes in a sound model is regular** among cells in range. -/
 theorem isRegular_of_isSound (sound : model.isSound) (limits : model.Limits) :
     model.contacts.IsRegular limits.thinnest limits.thickest := by
-  have fits := (Bool.and_eq_true_iff.mp sound).2
+  have fits := (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp sound).1).2
   unfold Model.fits at fits
   by_cases pushes : model.mechanics.enabled
   · simp only [pushes, Bool.not_true, Bool.false_or, List.all_eq_true, Option.all_eq_true,
