@@ -65,8 +65,8 @@ noncomputable def madeOf (limits : model.Limits) (reach : ℝ) (stretch : ℕ �
 
 variable {draws : Draws} {start : model.State} {N : ℕ} {stretch : ℕ → model.Stretch} {reach : ℝ}
 
-/-- **A colony stays in range for all of a run**, and only events with a condition happen in it. -/
-theorem inRange_run (sound : model.isSound) (waits : ∀ name, 0 < (draws name).1)
+/-- **A colony stays in range for all of a run.** -/
+theorem inRange_run (sound : model.isSound)
     (run : model.coupled.IsJoined draws start N stretch) (inRange : InRange limits reach start) :
     ∀ j ≤ N, InRange limits (reaches limits reach stretch j) (stretch j).start := by
   intro j
@@ -79,24 +79,24 @@ theorem inRange_run (sound : model.isSound) (waits : ∀ name, 0 < (draws name).
     have within := inRange_postureAt (run.solves j j_le) sound (ih j_le)
       ⟨run.length_nonneg j j_le, le_rfl⟩
     rw [start_eq]
-    exact within.jump (within.orderly.exists_margin waits next.1) _
+    exact within.after next.1
 
 /-- At every time of a run the colony is in range. -/
-theorem inRange_run_at (sound : model.isSound) (waits : ∀ name, 0 < (draws name).1)
+theorem inRange_run_at (sound : model.isSound)
     (run : model.coupled.IsJoined draws start N stretch) (inRange : InRange limits reach start)
     {j : ℕ} (j_le : j ≤ N) {t : ℝ} (t_mem : t ∈ Icc 0 (stretch j).length) :
     InRange limits (reachAt limits (reaches limits reach stretch j) (stretch j).motion t)
       (postureAt (stretch j).motion t).toState :=
-  inRange_postureAt (run.solves j j_le) sound (inRange_run sound waits run inRange j j_le) t_mem
+  inRange_postureAt (run.solves j j_le) sound (inRange_run sound run inRange j j_le) t_mem
 
 /-- What a run has made is not negative. -/
-theorem madeOf_nonneg (sound : model.isSound) (waits : ∀ name, 0 < (draws name).1)
+theorem madeOf_nonneg (sound : model.isSound)
     (run : model.coupled.IsJoined draws start N stretch) (inRange : InRange limits reach start)
     (v : model.names.Quantity) {j : ℕ} (j_le : j ≤ N) {t : ℝ}
     (t_mem : t ∈ Icc 0 (stretch j).length) : 0 ≤ madeOf limits reach stretch v j t :=
   made_nonneg (N := N) (length := fun j => (stretch j).length) run.length_nonneg
     (fun _ j_le _ t_mem =>
-      total_nonneg (inRange_run_at sound waits run inRange j_le t_mem).census_nonneg) j_le t_mem
+      total_nonneg (inRange_run_at sound run inRange j_le t_mem).census_nonneg) j_le t_mem
 
 /-- What a run has made is what it had made before the stretch, and what it makes in it. -/
 theorem madeOf_eq (v : model.names.Quantity) (j : ℕ) (t : ℝ) :
@@ -112,7 +112,7 @@ run has made of them. -/
 theorem exists_made_le_of_ne (limits : model.Limits) (sound : model.isSound)
     (covered : model.coversDevice) {v : model.names.Quantity} (other : ∀ s, v ≠ .species s)
     (K : ℝ) : ∃ C : ℝ, 0 ≤ C ∧ ∀ (draws : Draws) (start : model.State) (N : ℕ)
-      (stretch : ℕ → model.Stretch) (reach : ℝ), (∀ name, 0 < (draws name).1) →
+      (stretch : ℕ → model.Stretch) (reach : ℝ),
       model.coupled.IsJoined draws start N stretch → InRange limits reach start →
       (∀ j ≤ N, ∀ t ∈ Icc 0 (stretch j).length,
         Within (model.production v) (piece limits reach stretch j t) K) →
@@ -120,14 +120,14 @@ theorem exists_made_le_of_ne (limits : model.Limits) (sound : model.isSound)
         piece limits reach stretch j t v ≤
           census start reach v + C * madeOf limits reach stretch v j t := by
   obtain ⟨C, C_nonneg, bound⟩ := exists_census_le limits sound covered v K
-  refine ⟨C, C_nonneg, fun draws start N stretch reach waits run inRange within => ?_⟩
+  refine ⟨C, C_nonneg, fun draws start N stretch reach run inRange within => ?_⟩
   -- in one stretch
   have one : ∀ j ≤ N, ∀ t ∈ Icc 0 (stretch j).length, piece limits reach stretch j t v ≤
       census (stretch j).start (reaches limits reach stretch j) v +
         C * ∫ u in 0..t, total (model.production v)
           (censusAt limits (reaches limits reach stretch j) (stretch j).motion u) := by
     intro j j_le t t_mem
-    have := bound _ _ _ _ (run.solves j j_le) (inRange_run sound waits run inRange j j_le)
+    have := bound _ _ _ _ (run.solves j j_le) (inRange_run sound run inRange j j_le)
       (within j j_le) t t_mem
     cases v with
     | species s => exact absurd rfl (other s)
@@ -146,10 +146,9 @@ theorem exists_made_le_of_ne (limits : model.Limits) (sound : model.isSound)
       have last : (stretch j).length ∈ Icc 0 (stretch j).length :=
         ⟨run.length_nonneg j j_le, le_rfl⟩
       obtain ⟨i, next, start_eq⟩ := run.jumps j (Nat.lt_of_succ_le j_lt)
-      have orderly := (inRange_run_at sound waits run inRange j_le last).orderly
-      have fall := census_jump_le (reach := reaches limits reach stretch (j + 1))
-        (orderly.pressed i) (orderly.exists_margin waits next.1)
-        (draws.next ((stretch j).posture (stretch j).length) i).2 other
+      have orderly := (inRange_run_at sound run inRange j_le last).orderly
+      have fall := census_after_le (reach := reaches limits reach stretch (j + 1))
+        (orderly.pressed i) next.1 other
       have made_eq : madeOf limits reach stretch v (j + 1) 0 = _ := (made_length _ j).symm
       rw [start_eq, made_eq]
       change _ ≤ _ + C * madeOf limits reach stretch v j (stretch j).length
@@ -183,13 +182,13 @@ theorem finite_descendants {cells : Set (Name × ℕ)} (finite : cells.Finite) (
 theorem exists_factor (draws : Draws) {cells : Set (Name × ℕ)} (finite : cells.Finite) (M : ℕ) :
     ∃ F : ℝ, 1 ≤ F ∧ ∀ m ≤ M, ∀ p ∈ descendants cells m, ∀ n s second,
       ∀ q : Fin model.names.species → ℝ, 0 ≤ q s →
-        (model.strain n).inherits (draws p).2 q second s ≤ F * q s := by
+        (model.strain n).inherits (draws p).2.2 q second s ≤ F * q s := by
   let family : Set (Name × ℕ) := ⋃ m ∈ Finset.range (M + 1), descendants cells m
   have family_finite : family.Finite :=
     (Finset.range (M + 1)).finite_toSet.biUnion fun m _ => finite_descendants finite m
   let factor (x : (Name × ℕ) × Fin model.names.strains × Fin model.names.species × Bool) : ℝ :=
     ((model.strain x.2.1).inheritance x.2.2.1).elim 1 fun factor =>
-      factor.sample (drawFor (draws x.1).2 x.2.2.2 (4 + x.2.2.1))
+      factor.sample (drawFor (draws x.1).2.2 x.2.2.2 (4 + x.2.2.1))
   obtain ⟨F, above⟩ := ((family_finite.prod finite_univ).image factor).bddAbove
   refine ⟨max 1 F, le_max_left _ _, fun m m_le p p_mem n s second q q_nonneg => ?_⟩
   have le := above (mem_image_of_mem factor (show (p, n, s, second) ∈ family ×ˢ univ from
@@ -220,21 +219,6 @@ theorem inherits_le {n : Fin model.names.strains} {s : Fin model.names.species}
       (Distribution.sample_le_greatest high_eq _).trans
         (by exact_mod_cast of_decide_eq_true high_le)
     exact max_le q_nonneg (mul_le_of_le_one_right q_nonneg le_one)
-
-/-- A quantity whose monomials read only what is at most `K` is bounded. -/
-theorem exists_total_le_of_le {κ ξ : Type*} [Fintype κ] [Fintype ξ] (list : List (Monomial κ ξ))
-    (K : ℝ) : ∃ D : ℝ, 0 ≤ D ∧ ∀ q : Document.Quantity κ ξ → ℝ, 0 ≤ q →
-      (∀ t ∈ list, ∀ w, t w ≠ 0 → q w ≤ K) → total list q ≤ D := by
-  let bound (t : Monomial κ ξ) : ℝ := ∏ w, max 1 K ^ (((t w).untopD 0 : ℚ≥0) : ℝ)
-  have bound_nonneg t : 0 ≤ bound t := Finset.prod_nonneg fun w _ =>
-    Real.rpow_nonneg (zero_le_one.trans (le_max_left _ _)) _
-  refine ⟨(list.map bound).sum, List.sum_nonneg (by simpa using fun t _ => bound_nonneg t),
-    fun q q_nonneg le => List.sum_le_sum fun t t_mem => ?_⟩
-  refine Finset.prod_le_prod₀ (fun w _ => Real.rpow_nonneg (q_nonneg w) _) fun w _ => ?_
-  by_cases absent : t w = 0
-  · simp [absent]
-  · exact Real.rpow_le_rpow (q_nonneg w) ((le t t_mem w absent).trans (le_max_right _ _))
-      (NNRat.cast_nonneg _)
 
 /-- In a tame model, whatever growth reads in a strain that multiplies a species feeds the species
 from outside of its loop. -/
@@ -344,10 +328,11 @@ theorem IsKept.jump {now : model.Posture} (within : InRange limits reach now.toS
     (G_nonneg : 0 ≤ G) (τ_le : τ ≤ T)
     (factor : ∀ m ≤ ⌈L₀ * Real.exp (G * T) / (2 * limits.thinnest)⌉₊,
       ∀ p ∈ descendants cells m, ∀ n s second, ∀ q : Fin model.names.species → ℝ, 0 ≤ q s →
-        (model.strain n).inherits (draws p).2 q second s ≤ F * q s)
+        (model.strain n).inherits (draws p).2.2 q second s ≤ F * q s)
     {i : now.alive} (due : ∃ kind, 0 ≤ model.margin now i kind) :
-    IsKept s cells limits.thinnest G T L₀ F τ a (model.jump now i (draws.next now i).2) := by
-  have cases := jump_cases (within.orderly.pressed i) due (draws.next now i).2
+    IsKept s cells limits.thinnest G T L₀ F τ a
+      (model.jump now i (draws.ofCondition i (now.cell i))) := by
+  have cases := jump_cases (within.orderly.pressed i) due (draws.ofCondition i (now.cell i))
   have thin := limits.thinnest_pos
   refine ⟨fun j multiplies => ?_, fun j never => ?_⟩
   · rcases cases j with ⟨alive, same⟩ | ⟨second, daughter⟩
@@ -364,7 +349,7 @@ theorem IsKept.jump {now : model.Posture} (within : InRange limits reach now.toS
         Real.exp_le_exp.mpr (neg_le_neg (mul_le_mul_of_nonneg_left τ_le G_nonneg))
       have caps := mul_le_mul_of_nonneg_left later (show 0 ≤ 2 * limits.thinnest by positivity)
       have less := mul_le_mul_of_nonneg_right
-        (show ((model.jump now i (draws.next now i).2).cell j).rest.L ≤
+        (show ((model.jump now i (draws.ofCondition i (now.cell i))).cell j).rest.L ≤
           (now.cell i).rest.L - 2 * limits.thinnest by linarith) (Real.exp_pos (-(G * τ))).le
       push_cast
       linarith
@@ -378,6 +363,24 @@ theorem IsKept.jump {now : model.Posture} (within : InRange limits reach now.toS
     rw [daughter.strain_eq] at never
     rw [daughter.q_eq]
     exact (inherits_le never _ _ _ (within.species_nonneg i s)).trans (kept.other i never)
+
+/-- **An event that is due** keeps what is known. A tumble has no part in it. -/
+theorem IsKept.after {now : model.Posture} (within : InRange limits reach now.toState)
+    (kept : IsKept s cells limits.thinnest G T L₀ F τ a now.toState) (one_le : 1 ≤ F)
+    (G_nonneg : 0 ≤ G) (τ_le : τ ≤ T)
+    (factor : ∀ m ≤ ⌈L₀ * Real.exp (G * T) / (2 * limits.thinnest)⌉₊,
+      ∀ p ∈ descendants cells m, ∀ n s second, ∀ q : Fin model.names.species → ℝ, 0 ≤ q s →
+        (model.strain n).inherits (draws p).2.2 q second s ≤ F * q s)
+    {i : now.alive} (due : model.events.IsDue draws now i) :
+    IsKept s cells limits.thinnest G T L₀ F τ a (model.events.after draws now i) := by
+  rcases after_cases due with ⟨some, after_eq⟩ | ⟨_, _, after_eq⟩ <;> rw [after_eq]
+  · exact kept.jump within one_le G_nonneg τ_le factor some
+  · have cases := State.cell_tumble (state := now.toState) i (norm_tumbleDirection
+      (model.strainOf now i).tumblesInPlane (draws.ofChance i (now.cell i)))
+    unfold Model.tumble
+    refine ⟨fun (j : now.alive) => ?_, fun (j : now.alive) => ?_⟩ <;>
+    rcases cases j with ⟨eq, _⟩ | eq <;> rw [eq]
+    exacts [kept.multiplied j, kept.multiplied j, kept.other j, kept.other j]
 
 /-- What is hidden in the production of a quantity, in a tame model, feeds it from outside. -/
 theorem within_of_outside (tame : model.isTame) {v : model.names.Quantity}
@@ -394,7 +397,7 @@ theorem within_of_outside (tame : model.isTame) {v : model.names.Quantity}
 /-- **The level of a species** in a run of at most the time `T` is at most a multiple of its start
 and of what the run has made of it. -/
 theorem exists_made_le_species (sound : model.isSound) (covered : model.coversDevice)
-    (waits : ∀ name, 0 < (draws name).1) (inRange : InRange limits reach start) (T : ℝ)
+    (inRange : InRange limits reach start) (T : ℝ)
     (s : Fin model.names.species) (K : ℝ) :
     ∃ A C : ℝ, 0 ≤ A ∧ 0 ≤ C ∧ ∀ (N : ℕ) (stretch : ℕ → model.Stretch),
       model.coupled.IsJoined draws start N stretch →
@@ -432,16 +435,16 @@ theorem exists_made_le_species (sound : model.isSound) (covered : model.coversDe
             (postureAt (stretch j).motion t).toState := by
     intro j j_le kept t t_mem
     have solves := run.solves j j_le
-    have within := inRange_run sound waits run inRange j j_le
+    have within := inRange_run sound run inRange j j_le
     have rises := bound _ _ _ _ solves within
       (fun u u_mem => within_of_outside tame (outside j j_le u u_mem)) t t_mem
     rw [madeOf_eq, mul_add, ← add_assoc]
     refine kept.evolve solves one_le G_nonneg (mul_nonneg C_nonneg ?_) t_mem ?_ rises
     · exact intervalIntegral.integral_nonneg t_mem.1 fun u u_mem => total_nonneg
-        (inRange_run_at sound waits run inRange j_le
+        (inRange_run_at sound run inRange j_le
           ⟨u_mem.1, u_mem.2.trans t_mem.2⟩).census_nonneg
     · intro i multiplies u u_mem
-      have range := inRange_run_at sound waits run inRange j_le u_mem
+      have range := inRange_run_at sound run inRange j_le u_mem
       have strain : ((postureAt (stretch j).motion u).cell i).mark.strain =
           ((stretch j).start.cell i).mark.strain := congrArg Mark.strain (solves.mark u u_mem i)
       have read : ∀ t ∈ model.rise ((stretch j).start.cell i).mark.strain
@@ -477,7 +480,7 @@ theorem exists_made_le_species (sound : model.isSound) (covered : model.coversDe
       have last : (stretch j).length ∈ Icc 0 (stretch j).length :=
         ⟨run.length_nonneg j j_le, le_rfl⟩
       obtain ⟨i, next, start_eq⟩ := run.jumps j (Nat.lt_of_succ_le j_lt)
-      have range := inRange_run_at sound waits run inRange j_le last
+      have range := inRange_run_at sound run inRange j_le last
       have kept := evolve j j_le (ih j_le) _ last
       have made_eq : madeOf limits reach stretch (.species s) j (stretch j).length =
         madeOf limits reach stretch (.species s) (j + 1) 0 := made_length _ j
@@ -485,18 +488,18 @@ theorem exists_made_le_species (sound : model.isSound) (covered : model.coversDe
         (beginning_succ j).symm
       rw [made_eq, τ_eq] at kept
       rw [start_eq]
-      exact kept.jump range one_le G_nonneg
+      exact kept.after range one_le G_nonneg
         ((beginning_le (N := N) run.length_nonneg (Nat.le_succ_of_le j_lt) le_rfl).trans short)
-        factor (range.orderly.exists_margin waits next.1)
+        factor next.1
   intro j j_le t t_mem
   have kept := evolve j j_le (starts j j_le) t t_mem
-  have made_nonneg := madeOf_nonneg sound waits run inRange (.species s) j_le t_mem
+  have made_nonneg := madeOf_nonneg sound run inRange (.species s) j_le t_mem
   set a := q₀ + C * madeOf limits reach stretch (.species s) j t with a_eq
   have a_nonneg : 0 ≤ a := by positivity
   rw [show F ^ M * q₀ + F ^ M * C * madeOf limits reach stretch (.species s) j t = F ^ M * a by
     rw [a_eq]; ring]
   refine (pi_norm_le_iff_of_nonneg (by positivity)).mpr fun i => ?_
-  have q_nonneg := (inRange_run_at sound waits run inRange j_le t_mem).species_nonneg i s
+  have q_nonneg := (inRange_run_at sound run inRange j_le t_mem).species_nonneg i s
   refine (abs_of_nonneg q_nonneg).trans_le ?_
   by_cases multiplies : model.multiplies
       ((postureAt (stretch j).motion t).cell i).mark.strain s

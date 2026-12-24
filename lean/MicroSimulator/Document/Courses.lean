@@ -9,8 +9,8 @@ public import MicroSimulator.Document.Numbers /- Model.moving -/
 
 `CoupledModel.IsSolution` demands of a motion each law of the coupled model, and `IsCourse` demands
 of numbers and signals the laws of a colony that moves. For a covered document the two are the same.
-No event is random and the flow is given, so what is left of a cell are its numbers,
-`Model.numbersOf`, and the cell that has them is the cell itself, `Model.cellOf_numbersOf`.
+The flow is given, so what is left of a cell are its numbers, `Model.numbersOf`, and the cell that
+has them is the cell itself, `Model.cellOf_numbersOf`.
 
 The numbers of an axis are three, and it has length one. A course keeps it so, by
 `Model.unit_of_integrates`: a turn is across the axis, so it changes the length only where that is
@@ -45,6 +45,7 @@ noncomputable def numbersOf
   | .length => (cell j.1).pressed.l
   | .compression => (cell j.1).C
   | .species q => (cell j.1).q q * (cell j.1).rest.B
+  | .waited => (cell j.1).waited
 
 /-- **Numbers that cells can have**: every axis has length one, no number is negative that may not
 be, and nothing is pressed where nothing pushes. -/
@@ -71,7 +72,7 @@ theorem cellOf_numbersOf {cell : start.alive → Cell (Fin model.names.species) 
     (r_eq : (cell i).rest.r = (start.cell i).rest.r)
     (mark : (cell i).mark = (start.cell i).mark)
     (events : (cell i).events = (start.cell i).events)
-    (waited : (cell i).waited = (start.cell i).waited) (q_nonneg : ∀ q, 0 ≤ (cell i).q q) :
+    (chances : (cell i).chances = (start.cell i).chances) (q_nonneg : ∀ q, 0 ≤ (cell i).q q) :
     cellOf (numbersOf cell) i = cell i := by
   have C_eq : compressionOf (numbersOf cell) i = (cell i).C := by
     unfold compressionOf
@@ -95,19 +96,20 @@ theorem cellOf_numbersOf {cell : start.alive → Cell (Fin model.names.species) 
     funext q
     change max ((cell i).q q * (cell i).rest.B) 0 / _ = _
     rw [rest, max_eq_left (mul_nonneg (q_nonneg q) B_pos.le), mul_div_cancel_right₀ _ B_pos.ne']
+  have waited_eq : numbersOf cell (i, .waited) = (cell i).waited := rfl
   unfold cellOf
-  rw [q_eq, rest, C_eq]
+  rw [q_eq, rest, C_eq, waited_eq]
   generalize cell i = this at *
-  obtain ⟨_, _, _, _, _, _⟩ := this
-  simp only at mark events waited
-  subst mark events waited
+  obtain ⟨_, _, _, _, _, _, _⟩ := this
+  simp only at mark events chances
+  subst mark events chances
   rfl
 
 /-- The cell that has numbers that cells can have has these numbers. -/
 theorem numbersOf_cellOf {z : Number start → ℝ} (ofCells : IsOfCells z) :
     numbersOf (cellOf z) = z := by
   funext j
-  obtain ⟨i, j | j | _ | _ | q⟩ := j
+  obtain ⟨i, j | j | _ | _ | q | _⟩ := j
   · rfl
   · exact congrFun (congrArg WithLp.ofLp (ite_eq_left (ofCells.unit i))) j
   · exact (pressed_cellOf_l z i).trans (max_eq_left (ofCells.nonneg (i, .length) not_false))
@@ -115,6 +117,7 @@ theorem numbersOf_cellOf {z : Number start → ℝ} (ofCells : IsOfCells z) :
   · change max (z (i, .species q)) 0 / (cellOf z i).rest.B * (cellOf z i).rest.B = _
     rw [div_mul_cancel₀ _ (cellOf z i).rest.B_pos.ne']
     exact max_eq_left (ofCells.nonneg (i, .species q) not_false)
+  · rfl
 
 /-- The numbers of cells are such numbers. -/
 theorem isOfCells_numbersOf
@@ -124,12 +127,13 @@ theorem isOfCells_numbersOf
     (q_nonneg : ∀ i q, 0 ≤ (cell i).q q) : IsOfCells (numbersOf cell) where
   unit i := (cell i).rest.unit_p
   nonneg j unsigned := by
-    obtain ⟨i, j | j | _ | _ | q⟩ := j
+    obtain ⟨i, j | j | _ | _ | q | _⟩ := j
     · exact absurd trivial unsigned
     · exact absurd trivial unsigned
     · exact (cell i).pressed.l_nonneg
     · exact (pressed i).1
     · exact mul_nonneg (q_nonneg i q) (cell i).rest.B_pos.le
+    · exact absurd trivial unsigned
   unpressed := unpressed
 
 /-! ### What is read along a motion -/
@@ -243,6 +247,12 @@ theorem drifting_eq (i : start.alive) :
   unfold drifting driftOf
   rw [senses.holds_eq, carries]
   exact congrArg (ite _ 0) (congrArg₂ (drift _ _ · _) (senses.place_eq i) (senses.push_eq i))
+
+/-- A cell tumbles at the rate that its numbers have. -/
+theorem tumbling_eq (i : start.alive) : model.tumbling (postureAt motion t) i = tumbleOf s i := by
+  unfold tumbling tumbleOf
+  rw [senses.holds_eq, senses.readingOf_eq i, ← senses.strain_eq i]
+  rfl
 
 /-- The cell grows as its numbers have it. -/
 theorem growing_eq (i : start.alive) : model.growing (postureAt motion t) i = growthOf s i := by
@@ -432,7 +442,9 @@ theorem isSolution_motionOf (T_nonneg : 0 ≤ T) (pressed : ∀ i, (start.cell i
       exact (congrFun (numbersOf_cellOf (ofCells t t_mem)) (i, .species q)).symm
     species_nonneg := fun t _ i q =>
       div_nonneg (le_max_right _ _) (cellOf (z t) i).rest.B_pos.le
-    waits := fun i => integrates_const T (start.cell i).waited
+    chances := fun _ _ _ => rfl
+    waits := fun i => (numbers (i, .waited)).congr T_nonneg fun t t_mem =>
+      ((senses t t_mem).tumbling_eq i).symm
     c_continuous := c_continuous
     square_integrable := square_integrable
     c_mem := c_mem
@@ -450,13 +462,10 @@ include solves unpressed
 /-- **The cells of a solution are those that have its numbers.** -/
 theorem cell_eq (t_mem : t ∈ Icc 0 T) : motion.cell t = cellOf (numbersOf (motion.cell t)) := by
   funext i
-  refine (cellOf_numbersOf (solves.isPressed t_mem i)
+  exact (cellOf_numbersOf (solves.isPressed t_mem i)
     (fun none => C_eq solves none (unpressed none) t_mem i) (solves.radius t t_mem i)
-    (solves.mark t t_mem i) (solves.events t t_mem i) ?_
+    (solves.mark t t_mem i) (solves.events t t_mem i) (solves.chances t t_mem i)
     fun q => solves.species_nonneg t t_mem i q).symm
-  have still : ∀ s, model.coupled.events.hazard (motion.posture start.t s) i = 0 := fun _ => rfl
-  have := (solves.waits i).eq t t_mem
-  simpa [still, solves.cell_start] using this
 
 /-- The numbers of a solution are those of cells. -/
 theorem isOfCells_isSolution (t_mem : t ∈ Icc 0 T) :
@@ -486,7 +495,7 @@ theorem numbers_isSolution (T_nonneg : 0 ≤ T)
     senses_isSolution solves unpressed t_mem (read_eq t t_mem) (read_nonneg t t_mem)
   have presses (t) (t_mem : t ∈ Icc 0 T) (i : start.alive) :=
     (senses t t_mem).shortening_eq (isOfCells_isSolution solves unpressed t_mem) i
-  obtain ⟨i, j | j | _ | _ | q⟩ := j
+  obtain ⟨i, j | j | _ | _ | q | _⟩ := j
   · exact (integrates_coordinates.mp (drifts solves T_nonneg i) j).congr T_nonneg fun t t_mem =>
       congrFun (congrArg WithLp.ofLp ((senses t t_mem).drifting_eq i)) j
   · exact (integrates_coordinates.mp (rotates solves T_nonneg i) j).congr T_nonneg fun t t_mem =>
@@ -501,6 +510,7 @@ theorem numbers_isSolution (T_nonneg : 0 ≤ T)
   · exact (solves.yields i).congr T_nonneg fun t t_mem => presses t t_mem i
   · exact (solves.expresses i q).congr T_nonneg fun t t_mem =>
       (senses t t_mem).expression_eq i q _
+  · exact (solves.waits i).congr T_nonneg fun t t_mem => (senses t t_mem).tumbling_eq i
 
 end Solution
 

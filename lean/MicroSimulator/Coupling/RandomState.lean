@@ -100,10 +100,11 @@ theorem Cell.isEmbedding_coordinates {ξ M : Type*} [TopologicalSpace M] :
     IsEmbedding (Cell.coordinates : Cell ξ M → _) where
   eq_induced := rfl
   injective := by
-    rintro ⟨⟨x, p, l, r, _, _, _⟩, C, q, mark, events, waited⟩
-      ⟨⟨x', p', l', r', _, _, _⟩, C', q', mark', events', waited'⟩ same
+    rintro ⟨⟨x, p, l, r, _, _, _⟩, C, q, mark, events, chances, waited⟩
+      ⟨⟨x', p', l', r', _, _, _⟩, C', q', mark', events', chances', waited'⟩
+        same
     simp only [coordinates, Prod.mk.injEq] at same
-    obtain ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl⟩ := same
+    obtain ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl⟩ := same
     rfl
 
 /-- The topology of cells comes from a metric. -/
@@ -118,11 +119,12 @@ theorem Cell.stronglyMeasurable {f : Ω → Cell ξ M}
     (C : StronglyMeasurable fun ω => (f ω).C) (q : ∀ s, StronglyMeasurable fun ω => (f ω).q s)
     (mark : StronglyMeasurable fun ω => (f ω).mark)
     (events : StronglyMeasurable fun ω => (f ω).events)
+    (chances : StronglyMeasurable fun ω => (f ω).chances)
     (waited : StronglyMeasurable fun ω => (f ω).waited) : StronglyMeasurable f := by
   have := Fintype.ofFinite ξ
   exact (Embedding.comp_stronglyMeasurable_iff Cell.isEmbedding_coordinates).mp
     ((x.prodMk (p.prodMk (l.prodMk (r.prodMk C)))).prodMk ((stronglyMeasurable_pi q).prodMk
-      (mark.prodMk (events.prodMk waited))))
+      (mark.prodMk (events.prodMk (chances.prodMk waited)))))
 
 end Cells
 

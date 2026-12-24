@@ -48,6 +48,7 @@ theorem IsSolution.mono {T t : ℝ} {start : State device κ ξ M}
       c_start := solves.c_start
       mark := fun s s_mem => solves.mark s (part s_mem)
       events := fun s s_mem => solves.events s (part s_mem)
+      chances := fun s s_mem => solves.chances s (part s_mem)
       radius := fun s s_mem => solves.radius s (part s_mem)
       rod_x := fun s s_mem => solves.rod_x s (part s_mem)
       rod_p := fun s s_mem => solves.rod_p s (part s_mem)
@@ -86,8 +87,8 @@ structure Proceeds (model : CoupledModel device κ ξ M) (draws : Draws)
   /-- an event leaves a good state, and takes no time -/
   jump : ∀ start, Good start → ∀ T motion, 0 ≤ T → model.IsSolution T start motion →
     ∀ i, model.events.IsNext draws (motion.posture start.t T) i →
-      ∀ u, Good (model.events.jump (motion.posture start.t T) i u) ∧
-        (model.events.jump (motion.posture start.t T) i u).t = start.t + T
+      Good (model.events.after draws (motion.posture start.t T) i) ∧
+        (model.events.after draws (motion.posture start.t T) i).t = start.t + T
   /-- only so many events follow each other within a time -/
   exists_card_le : ∀ start, Good start → ∀ T, ∃ most : ℕ, ∀ N stretch,
     model.IsJoined draws start N stretch →
@@ -112,7 +113,7 @@ theorem good_start (good : Good start) (joined : model.IsJoined draws start N st
     obtain ⟨i, next, start_eq⟩ := joined.jumps j j_lt
     obtain ⟨after, jump_time⟩ := proceeds.jump _ before _ _
       (joined.length_nonneg j (Nat.le_of_succ_le j_lt)) (joined.solves j (Nat.le_of_succ_le j_lt))
-        i next (draws.next ((stretch j).posture (stretch j).length) i).2
+        i next
     rw [start_eq, Finset.sum_range_succ, ← add_assoc, ← time]
     exact ⟨after, jump_time⟩
 
@@ -199,8 +200,7 @@ theorem exists_isHistory (good : Good start) {T : ℝ} (later : start.t ≤ T) :
         set before := Function.update stretch N ⟨(stretch N).start, t, motion⟩ with before_eq
         have run := isRun_replace run t_mem.1 solves quiet
         have last : before N = ⟨(stretch N).start, t, motion⟩ := Function.update_self ..
-        let u := (draws.next (motion.posture (stretch N).start.t t) i).2
-        obtain ⟨after, _⟩ := proceeds.jump _ here t motion t_mem.1 solves i next u
+        obtain ⟨after, _⟩ := proceeds.jump _ here t motion t_mem.1 solves i next
         obtain ⟨motion', solves'⟩ := proceeds.exists_isSolution _ after 0 le_rfl
         have keep {j : ℕ} (j_le : j ≤ N) :
             Function.update before (N + 1) ⟨_, 0, motion'⟩ j = before j :=

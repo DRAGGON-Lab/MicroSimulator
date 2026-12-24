@@ -236,7 +236,30 @@ theorem InRange.jump {now : model.Posture} (within : InRange limits reach now.to
           linarith
   · exact (jump_biomass_le within.orderly i u).trans within.biomass_le
 
-/-- **No number of the census but the species rises at an event.** -/
+/-- After a tumble a cell is what it was but for its axis and its wait. -/
+theorem InRange.tumble {now : model.Posture} (within : InRange limits reach now.toState)
+    (i : now.alive) (u : ℕ → unitInterval) : InRange limits reach (model.tumble now i u) := by
+  have unit_p := norm_tumbleDirection (model.strainOf now i).tumblesInPlane u
+  have cases := State.cell_tumble (state := now.toState) i unit_p
+  refine ⟨within.orderly.tumble i unit_p, fun (j : now.alive) => ?_, fun (j : now.alive) => ?_,
+    fun none (j : now.alive) => ?_, fun (j : now.alive) s => ?_, within.c_nonneg,
+    fun (j : now.alive) => ?_, fun (j : now.alive) => ?_, fun (j : now.alive) => ?_,
+    (State.biomass_tumble (state := now.toState) i unit_p).trans_le within.biomass_le⟩ <;>
+  unfold Model.tumble <;> rcases cases j with ⟨eq, _⟩ | eq <;> rw [eq]
+  exacts [within.least_radius j, within.least_radius j, within.greatest_radius j,
+    within.greatest_radius j, within.unpressed none j, within.unpressed none j,
+    within.species_nonneg j s, within.species_nonneg j s, within.mark_mem j, within.mark_mem j,
+    within.place_le j, within.place_le j, within.divisionLength_le j, within.divisionLength_le j]
+
+/-- **An event that is due keeps a colony in range.** -/
+theorem InRange.after {draws : Draws} {now : model.Posture}
+    (within : InRange limits reach now.toState) {i : now.alive}
+    (due : model.events.IsDue draws now i) :
+    InRange limits reach (model.events.after draws now i) := by
+  rcases after_cases due with ⟨some, after_eq⟩ | ⟨_, _, after_eq⟩ <;> rw [after_eq]
+  exacts [within.jump some _, within.tumble i _]
+
+/-- **No number of the census but the species rises at an event on a condition.** -/
 theorem census_jump_le {now : model.Posture} {i : now.alive} (pressed : (now.cell i).IsPressed)
     (due : ∃ kind, 0 ≤ model.margin now i kind) (u : ℕ → unitInterval)
     {v : model.names.Quantity} (other : ∀ s, v ≠ .species s) :
@@ -254,6 +277,33 @@ theorem census_jump_le {now : model.Posture} {i : now.alive} (pressed : (now.cel
     · exact same ▸ each _
     · linarith [daughter.L_le, (now.cell i).rest.r_pos, each i]
   | colony => exact le_rfl
+
+/-- **A tumble leaves the census as it is.** -/
+theorem census_tumble (now : model.Posture) (i : now.alive) (u : ℕ → unitInterval) :
+    census (model.tumble now i u) reach = census now.toState reach := by
+  have cases := State.cell_tumble (state := now.toState) i
+    (norm_tumbleDirection (model.strainOf now i).tumblesInPlane u)
+  funext v
+  cases v with
+  | signal | colony => rfl
+  | species s =>
+    refine congrArg (fun q : now.alive → ℝ => ‖q‖) (funext fun j => ?_)
+    unfold Model.tumble
+    rcases cases j with ⟨eq, _⟩ | eq <;> rw [eq]
+    rfl
+  | length =>
+    refine congrArg (fun L : now.alive → ℝ => ‖L‖) (funext fun j => ?_)
+    unfold Model.tumble
+    rcases cases j with ⟨eq, _⟩ | eq <;> rw [eq]
+    rfl
+
+/-- **No number of the census but the species rises at an event that is due.** -/
+theorem census_after_le {draws : Draws} {now : model.Posture} {i : now.alive}
+    (pressed : (now.cell i).IsPressed) (due : model.events.IsDue draws now i)
+    {v : model.names.Quantity} (other : ∀ s, v ≠ .species s) :
+    census (model.events.after draws now i) reach v ≤ census now.toState reach v := by
+  rcases after_cases due with ⟨some, after_eq⟩ | ⟨_, _, after_eq⟩ <;> rw [after_eq]
+  exacts [census_jump_le pressed some _ other, (congrFun (census_tumble now i _) v).le]
 
 end Model
 

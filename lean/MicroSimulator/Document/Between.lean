@@ -45,12 +45,52 @@ theorem exists_solution_le (sound : model.isSound) (covered : model.coversDevice
     ∃ B : ℝ, 0 ≤ B ∧ ∀ t ∈ Icc 0 T, ∀ motion, model.coupled.IsSolution t start motion →
       (∀ k, ∫ x in model.device.Ω, (motion.c t k).fst x ≤ B) ∧
         ∀ j, |numbersOf (motion.cell t) j| ≤ B := by
-  let draws : Draws := fun _ => (1, fun _ => 0)
-  obtain ⟨B, bound⟩ := exists_piece_le (draws := draws) sound covered (fun _ => one_pos) inRange T
+  let draws : Draws := fun _ => (1, fun _ => 0, fun _ => 0)
+  obtain ⟨B, bound⟩ := exists_piece_le (draws := draws) sound covered inRange T
+  obtain ⟨Λ, Λ_nonneg, slow⟩ := exists_tumbling_le limits sound covered |B|
   let mass : ℝ := Real.pi * limits.thickest ^ 2
   have mass_nonneg : 0 ≤ mass := by positivity
-  refine ⟨max (max 1 |B|) (|B| * (mass * |B|)),
-    zero_le_one.trans ((le_max_left _ _).trans (le_max_left _ _)), fun t t_mem motion solves => ?_⟩
+  let most : ℝ := ∑ i, |(start.cell i).waited| + Λ * T
+  refine ⟨max (max (max 1 |B|) (|B| * (mass * |B|))) most,
+    zero_le_one.trans (((le_max_left _ _).trans (le_max_left _ _)).trans (le_max_left _ _)),
+    fun t t_mem motion solves => ?_⟩
+  suffices parts : (∀ k, ∫ x in model.device.Ω, (motion.c t k).fst x ≤
+      max (max 1 |B|) (|B| * (mass * |B|))) ∧ ∀ j : Number start, j.2 ≠ .waited →
+        |numbersOf (motion.cell t) j| ≤ max (max 1 |B|) (|B| * (mass * |B|)) by
+    refine ⟨fun k => (parts.1 k).trans (le_max_left _ _), fun ⟨i, number⟩ => ?_⟩
+    by_cases waits : number = .waited
+    · subst waits
+      refine le_trans ?_ (le_max_right _ _)
+      let stretch : ℕ → model.Stretch := fun _ => ⟨start, t, motion⟩
+      have joined : model.coupled.IsJoined draws start 0 stretch :=
+        ⟨rfl, fun _ _ => t_mem.1, fun _ _ => solves, fun _ none => absurd none (Nat.not_lt_zero _)⟩
+      have law := solves.waits i
+      have last : t ∈ Icc 0 t := ⟨t_mem.1, le_rfl⟩
+      have rate (u) (u_mem : u ∈ Icc 0 t) :
+          model.tumbling (motion.posture start.t u) i ≤ Λ :=
+        slow _ _ (inRange_postureAt solves sound inRange u_mem) (bears solves u_mem) (fun v =>
+          (bound 0 stretch joined (by simpa [beginning, stretch] using t_mem.2) 0 le_rfl u
+            u_mem v).trans (le_abs_self B)) i
+      have more : ∫ u in 0..t, model.tumbling (motion.posture start.t u) i ≤ Λ * t := by
+        have := intervalIntegral.integral_mono_on t_mem.1 (law.integrable_of_mem last)
+          (intervalIntegrable_const (c := Λ)) rate
+        refine this.trans_eq ?_
+        rw [intervalIntegral.integral_const, sub_zero, smul_eq_mul, mul_comm]
+      have nonneg : 0 ≤ ∫ u in 0..t, model.tumbling (motion.posture start.t u) i :=
+        intervalIntegral.integral_nonneg t_mem.1 fun _ _ => model.tumbling_nonneg _ _
+      have waited_eq : (motion.cell t i).waited = (start.cell i).waited +
+          ∫ u in 0..t, model.tumbling (motion.posture start.t u) i := by
+        have := law.eq t last
+        rwa [solves.cell_start] at this
+      have one := Finset.single_le_sum (f := fun i => |(start.cell i).waited|)
+        (fun _ _ => abs_nonneg _) (Finset.mem_univ i)
+      have longer := mul_le_mul_of_nonneg_left t_mem.2 Λ_nonneg
+      change |(motion.cell t i).waited| ≤ most
+      rw [waited_eq]
+      refine (abs_add_le _ _).trans ?_
+      rw [abs_of_nonneg nonneg]
+      exact add_le_add one (more.trans longer)
+    · exact (parts.2 _ waits).trans (le_max_left _ _)
   have B_le : |B| ≤ max (max 1 |B|) (|B| * (mass * |B|)) :=
     (le_max_right _ _).trans (le_max_left _ _)
   let stretch : ℕ → model.Stretch := fun _ => ⟨start, t, motion⟩
@@ -71,7 +111,7 @@ theorem exists_solution_le (sound : model.isSound) (covered : model.coversDevice
   · have finite : IsFiniteMeasure model.device.volume :=
       ⟨by simpa using (isBounded_device covered k).measure_lt_top⟩
     exact (Device.integral_le_above _ _).trans ((census_le (.signal k)).trans B_le)
-  rintro ⟨i, j | j | _ | _ | q⟩
+  rintro ⟨i, j | j | _ | _ | q | _⟩ moves
   · refine le_trans ?_ ((census_le .colony).trans B_le)
     have place := (inRange_postureAt solves sound inRange now).place_le i
     have longest := limits.longest_nonneg
@@ -101,6 +141,7 @@ theorem exists_solution_le (sound : model.isSound) (covered : model.coversDevice
       (motion.cell t i).rest.B_pos.le)).trans_le ?_
     exact (mul_le_mul q_le mass_le (motion.cell t i).rest.B_pos.le (abs_nonneg B)).trans
       (le_max_right _ _)
+  · exact absurd rfl moves
 
 /-! ### Where there are no signals -/
 

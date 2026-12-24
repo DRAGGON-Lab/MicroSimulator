@@ -48,7 +48,7 @@ The calculations of a device are joined by what each passes to the others.
 ## Events
 
 Whatever happens at once happens to one cell, though others may feel it: a division, a tumble, a
-reaction, a death, a change of strain, a link that binds, a joint that lets go. Three functions
+reaction, a death, a change of strain, a link that binds, a joint that lets go. Four functions
 describe the events of a model.
 
 * The *hazard* of a cell is the rate at which its random events happen, all together. A random
@@ -57,12 +57,15 @@ describe the events of a model.
 * The *margins* of a cell say how far past the boundary of each condition it is. A condition is of a
   *kind*, such as division or death, and its event happens as soon as its margin is zero. A cell
   that divides at the length `L` has the margin `l - L`.
-* The *jump* is the state that an event leaves. It draws on more random numbers for what they
-  decide: which of the random events it is, where a division falls, how far a daughter turns.
+* The *jump* is the state that an event on a condition leaves, and the *chance* that which a random
+  event leaves. Each draws on more random numbers for what they decide: where a division falls, how
+  far a daughter turns, which way a cell faces after a tumble.
 
-The numbers for each event are found by the name of the cell and how many events it has had. They do
-not depend on what other cells do in the meantime, and since every event is counted, as
-`State.IsAfterEvent` says, no number is used twice.
+The numbers for an event are found by the name of the cell and how many events of its sort the cell
+has had, on conditions or by chance. They do not depend on what other cells do in the meantime, and
+since every event is counted, as `State.IsAfterEvent` and `State.IsAfterChance` say, no number is
+used twice. The numbers for the two sorts are apart, so what a division draws does not depend on how
+often the cell has tumbled.
 
 ## What a model does not hold yet
 
@@ -78,15 +81,17 @@ open scoped Gradient RealInnerProductSpace
 
 namespace MicroSimulator
 
-/-- **Draws**: for each cell, and each number of events it has had, the wait for its next random
-event and a sequence of numbers between zero and one that decide what an event does. -/
-abbrev Draws := Name × ℕ → ℝ × (ℕ → unitInterval)
+/-- **Draws**: for each cell and each number `k`, the wait for the random event that comes after `k`
+others, and two sequences of numbers between zero and one. The first decides what that event does,
+and the second what the event on a condition does that comes after `k` others. -/
+abbrev Draws := Name × ℕ → ℝ × (ℕ → unitInterval) × (ℕ → unitInterval)
 
 /-- **The distribution of the draws.** All are independent. Each wait is exponential, of mean one,
 and each other number is uniform. -/
 noncomputable def Draws.law : Measure Draws :=
   Measure.infinitePi fun _ => (expMeasure 1).prod
-    (Measure.infinitePi fun _ => (volume : Measure unitInterval))
+    ((Measure.infinitePi fun _ => (volume : Measure unitInterval)).prod
+      (Measure.infinitePi fun _ => (volume : Measure unitInterval)))
 
 /-- **Events**: when they happen to each cell, and what they do. -/
 structure Events {σ : Type*} (device : Device σ) (κ ξ M : Type*) where
@@ -96,12 +101,16 @@ structure Events {σ : Type*} (device : Device σ) (κ ξ M : Type*) where
   hazard : ∀ now : Posture device κ ξ M, now.alive → ℝ
   /-- how far a cell is past the boundary of a condition of each kind, negative before it -/
   margin : ∀ now : Posture device κ ξ M, now.alive → Kind → ℝ
-  /-- the state that an event of a cell leaves, by the numbers drawn for it -/
+  /-- the state that an event on a condition leaves, by the numbers drawn for it -/
   jump : ∀ now : Posture device κ ξ M, now.alive → (ℕ → unitInterval) → State device κ ξ M
+  /-- the state that a random event leaves, by the numbers drawn for it -/
+  chance : ∀ now : Posture device κ ξ M, now.alive → (ℕ → unitInterval) → State device κ ξ M
   /-- a rate is not negative -/
   hazard_nonneg : ∀ now i, 0 ≤ hazard now i
-  /-- an event is one event of its cell -/
+  /-- an event on a condition is one of its cell -/
   after_jump : ∀ now i u, now.IsFresh i → (jump now i u).IsAfterEvent now.toState i
+  /-- a random event is one of its cell -/
+  after_chance : ∀ now i u, (chance now i u).IsAfterChance now.toState i
 
 /-- **The coupled model.** What a model states of a colony in a device, with signals indexed by
 `κ`, species by `ξ`, and marks of type `M`. -/

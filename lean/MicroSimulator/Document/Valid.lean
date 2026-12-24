@@ -175,7 +175,8 @@ def hasNonneg (distribution : Option Distribution) : Bool :=
   distribution.all fun distribution => distribution.least.any (0 ≤ ·)
 
 /-- **A sound strain**: its rates vary continuously and make nothing negative, its conditions have
-boundaries, what it draws can be used, and its cells swim at a speed that varies continuously. -/
+boundaries, what it draws can be used, and its cells swim at a speed and tumble at a rate that vary
+continuously. -/
 def isSound (pressed : Bool) (removal : Option (Rule names)) : Bool :=
   (strain.growthBound pressed none).any Bound.isNonneg &&
   decide (∀ s, strain.keepsNonneg pressed (strain.expression s) (.species s)) &&
@@ -186,7 +187,8 @@ def isSound (pressed : Bool) (removal : Option (Rule names)) : Bool :=
   decide (∀ s, hasNonneg (strain.initialSpecies s) && hasNonneg (strain.inheritance s)) &&
   strain.divisionFraction.all (fun share =>
     share.least.any (0 < ·) && share.greatest.any (· < 1)) &&
-  meets strain.swimming (strain.rules pressed none) fun _ => true
+  [strain.swimming, strain.tumbling].all
+    (meets · (strain.rules pressed none) fun _ => true)
 
 end Document.Strain
 
@@ -309,11 +311,12 @@ def isSound : Bool :=
 
 /-! ### What is covered -/
 
-/-- A strain uses only what is covered: growth, chemistry, swimming, division, and death. -/
+/-- A strain uses only what is covered: growth, chemistry, runs and tumbles, division, and
+death. -/
 def coversStrain (strain : Strain model.names) : Bool :=
   decide (∀ s, (strain.assignment s).isNone) && strain.reactions.isEmpty &&
   strain.divisionAxis = .same && strain.partitions.isEmpty && strain.shares.isEmpty &&
-  !strain.anchors && strain.tumbling.isNone &&
+  !strain.anchors &&
   decide (∀ s, (strain.cohesion s).isNone) && strain.jointStrength = 0 &&
   strain.diffusionInside.1 = 1 && decide (∀ s, (strain.shedding s).isNone) &&
   strain.transitions.isEmpty
@@ -329,8 +332,8 @@ def coversDevice : Bool :=
   | .layout .. | .dish .. => false
 
 /-- **Covered models**: those whose every feature has a meaning in the library. Their cells grow,
-swim, push on each other and on walls, exchange signals, divide, and die. They do not stick to
-anything. Fluid may flow through their chamber, and does not feel them. -/
+swim, tumble, push on each other and on walls, exchange signals, divide, and die. They do not stick
+to anything. Fluid may flow through their chamber, and does not feel them. -/
 def isCovered : Bool :=
   decide (∀ s, model.coversStrain (model.strain s)) && model.coversDevice &&
   !model.flowFeedback.enabled &&

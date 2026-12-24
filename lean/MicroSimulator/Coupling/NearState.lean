@@ -35,11 +35,13 @@ theorem Cell.tendsto {f : B → Cell ξ M} {cell : Cell ξ M}
     (q : ∀ s, Tendsto (fun b => (f b).q s) l (𝓝 (cell.q s)))
     (mark : Tendsto (fun b => (f b).mark) l (𝓝 cell.mark))
     (events : ∀ᶠ b in l, (f b).events = cell.events)
+    (chances : ∀ᶠ b in l, (f b).chances = cell.chances)
     (waited : Tendsto (fun b => (f b).waited) l (𝓝 cell.waited)) : Tendsto f l (𝓝 cell) := by
   rw [nhds_induced, tendsto_comap_iff]
   exact (x.prodMk_nhds (p.prodMk_nhds (len.prodMk_nhds (r.prodMk_nhds C)))).prodMk_nhds
     ((tendsto_pi_nhds.mpr q).prodMk_nhds (mark.prodMk_nhds
-      ((tendsto_nhds_of_eventually_eq events).prodMk_nhds waited)))
+      ((tendsto_nhds_of_eventually_eq events).prodMk_nhds
+        ((tendsto_nhds_of_eventually_eq chances).prodMk_nhds waited))))
 
 section Parts
 
@@ -84,9 +86,14 @@ theorem _root_.Filter.Tendsto.cell_events : ∀ᶠ b in l, (f b).events = cell.e
   (tendsto_coordinates tendsto).snd_nhds.snd_nhds.snd_nhds.fst_nhds.eventually
     (show ∀ᶠ n in 𝓝 cell.events, n = cell.events by simp)
 
+/-- The numbers of random events are in the end the same. -/
+theorem _root_.Filter.Tendsto.cell_chances : ∀ᶠ b in l, (f b).chances = cell.chances :=
+  (tendsto_coordinates tendsto).snd_nhds.snd_nhds.snd_nhds.snd_nhds.fst_nhds.eventually
+    (show ∀ᶠ n in 𝓝 cell.chances, n = cell.chances by simp)
+
 /-- The waits come near. -/
 theorem _root_.Filter.Tendsto.cell_waited : Tendsto (fun b => (f b).waited) l (𝓝 cell.waited) :=
-  (tendsto_coordinates tendsto).snd_nhds.snd_nhds.snd_nhds.snd_nhds
+  (tendsto_coordinates tendsto).snd_nhds.snd_nhds.snd_nhds.snd_nhds.snd_nhds
 
 /-- The lengths under load come near. -/
 theorem _root_.Filter.Tendsto.cell_pressed_l :

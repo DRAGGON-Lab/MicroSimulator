@@ -24,41 +24,37 @@ variable {model : Model} {limits : model.Limits} {draws : Draws} {start state : 
 /-! ### A posture is that of a state -/
 
 /-- What an event leaves of a posture is what it leaves of the state. -/
-theorem jump_eq_leave {now : model.Posture} (same : now = settled state) (i : now.alive) :
-    model.events.jump now i (draws.next now i).2 = leave draws state i := by
+theorem after_eq_leave {now : model.Posture} (same : now = settled state) (i : now.alive) :
+    model.events.after draws now i = leave draws state i := by
   subst same
   exact (leave_eq draws (i : state.alive)).symm
 
-/-- How far a posture is past a condition is the margin of the state. -/
-theorem excess_eq_marginOf {now : model.Posture} (same : now = settled state) (i : now.alive)
-    (kind : Condition) : model.events.excess draws now i (some kind) = marginOf state i kind := by
+/-- A cell is as far past a cause in the posture as in the state. -/
+theorem excess_eq_excessOf {now : model.Posture} (same : now = settled state) (i : now.alive)
+    (cause : Option Condition) :
+    model.events.excess draws now i cause = excessOf draws state i cause := by
   subst same
-  exact (marginOf_eq (i : state.alive) kind).symm
+  exact (excessOf_eq (i : state.alive) cause).symm
 
 section Translate
 
-variable (waits : ∀ name, 0 < (draws name).1)
-include waits
-
 /-- An event is due in a posture as it is in the state. -/
 theorem isDue_iff_of_eq {now : model.Posture} (same : now = settled state)
-    (inRange : ∃ reach, InRange limits reach state) (i : now.alive) :
-    model.events.IsDue draws now i ↔ IsDueTo state i := by
+    (i : now.alive) :
+    model.events.IsDue draws now i ↔ IsDueTo draws state i := by
   subst same
-  obtain ⟨_, inRange⟩ := inRange
-  exact isDue_iff waits inRange i
+  exact isDue_iff i
 
 /-- Where no event is due in a posture, none is in the state. -/
 theorem not_isDueTo_of_eq {now : model.Posture} (same : now = settled state)
-    (inRange : ∃ reach, InRange limits reach state) (quiet : ∀ i, ¬ model.events.IsDue draws now i)
-    (name : Name) : ¬ IsDueTo state name := by
+    (quiet : ∀ i, ¬ model.events.IsDue draws now i)
+    (name : Name) : ¬ IsDueTo draws state name := by
   subst same
-  exact fun due => quiet ⟨name, due.mem⟩ ((isDue_iff_of_eq waits rfl inRange _).mpr due)
+  exact fun due => quiet ⟨name, due.mem⟩ ((isDue_iff_of_eq rfl _).mpr due)
 
 variable (sound : model.isSound) (covered : model.coversDevice)
 include sound covered
 
-omit waits in
 /-- A motion starts in the posture of its start. -/
 theorem postureAt_zero (inRange : ∃ reach, InRange limits reach state) {T : ℝ} (T_nonneg : 0 ≤ T)
     {motion : MotionFrom state} (solves : model.coupled.IsSolution T state motion) :
@@ -75,29 +71,27 @@ theorem leaves_of_follows (inRange : ∃ reach, InRange limits reach start)
   | none => exact ⟨.none, inRange⟩
   | @event now name _ due before =>
     obtain ⟨before, reach, within⟩ := before
-    refine ⟨?_, reach, within.leave due draws⟩
+    refine ⟨?_, reach, within.leave due⟩
     obtain ⟨motion, solves⟩ := exists_isSolution sound covered within le_rfl
     have same := postureAt_zero sound covered ⟨reach, within⟩ le_rfl solves
-    have left := jump_eq_leave (draws := draws) same ⟨name, due.mem⟩
+    have left := after_eq_leave (draws := draws) same ⟨name, due.mem⟩
     exact left ▸ .event before solves
-      ((isDue_iff_of_eq waits same ⟨reach, within⟩ ⟨name, due.mem⟩).mpr due)
+      ((isDue_iff_of_eq same ⟨name, due.mem⟩).mpr due)
 
 /-- **A state that passes its events in the model passes them in the document.** -/
 theorem passes_of_passesEvents (inRange : ∃ reach, InRange limits reach state)
-    (passes : model.coupled.PassesEvents draws state) : Passes state := by
+    (passes : model.coupled.PassesEvents draws state) : Passes draws state := by
   intro name due
   obtain ⟨reach, within⟩ := inRange
   obtain ⟨motion, solves⟩ := exists_isSolution sound covered within le_rfl
   have same := postureAt_zero sound covered ⟨reach, within⟩ le_rfl solves
   obtain ⟨cause, one, δ, δ_pos, further, solves', past⟩ := passes motion solves ⟨name, due.mem⟩
-    ((isDue_iff_of_eq waits same ⟨reach, within⟩ ⟨name, due.mem⟩).mpr due)
-  have only (kind : Condition) (here : 0 ≤ marginOf state name kind) : some kind = cause :=
-    one (some kind) (here.trans_eq (excess_eq_marginOf same ⟨name, due.mem⟩ kind).symm)
-  obtain ⟨kind, here⟩ := due
-  obtain rfl := only kind here
-  refine ⟨kind, fun other here => Option.some.inj (only other here), δ, δ_pos, fun t t_mem => ?_⟩
+    ((isDue_iff_of_eq same ⟨name, due.mem⟩).mpr due)
+  refine ⟨cause, fun other here =>
+    one other (here.trans_eq (excess_eq_excessOf same ⟨name, due.mem⟩ other).symm), δ, δ_pos,
+      fun t t_mem => ?_⟩
   have along := postureAt_eq_advance sound covered within solves' ⟨t_mem.1.le, t_mem.2⟩
-  exact (past t t_mem).trans_eq (excess_eq_marginOf along ⟨name, _⟩ kind)
+  exact (past t t_mem).trans_eq (excess_eq_excessOf along ⟨name, _⟩ cause)
 
 /-- **A history is a path**, and a clean one if it crosses its thresholds cleanly. -/
 theorem Path.of_isHistory (inRange : ∃ reach, InRange limits reach start) {T : ℝ} {N : ℕ}
@@ -111,11 +105,11 @@ theorem Path.of_isHistory (inRange : ∃ reach, InRange limits reach start) {T :
     exact postureAt_eq_advance sound covered within (history.solves j j_le) t_mem
   have quiet (j : ℕ) (j_le : j ≤ N) (within : ∃ reach, InRange limits reach (stretch j).start)
       (t : ℝ) (t_mem : t ∈ Ico 0 (stretch j).length) (name : Name) :
-      ¬ IsDueTo (advance (stretch j).start t) name := by
+      ¬ IsDueTo draws (advance (stretch j).start t) name := by
     have far : ∃ reach, InRange limits reach (advance (stretch j).start t) := by
       obtain ⟨_, within⟩ := within
       exact within.advance sound covered t_mem.1
-    exact not_isDueTo_of_eq waits (posture_eq j j_le within t ⟨t_mem.1, t_mem.2.le⟩) far
+    exact not_isDueTo_of_eq (posture_eq j j_le within t ⟨t_mem.1, t_mem.2.le⟩)
       (history.quiet j j_le t t_mem) name
   have from_stretch (n j : ℕ) (sum : j + n = N)
       (within : ∃ reach, InRange limits reach (stretch j).start) :
@@ -141,7 +135,7 @@ theorem Path.of_isHistory (inRange : ∃ reach, InRange limits reach start) {T :
             InRange limits reach (advance (stretch j).start (stretch j).length) := by
           obtain ⟨_, within⟩ := within
           exact within.advance sound covered nonneg
-        exact not_isDueTo_of_eq waits last far history.settled name
+        exact not_isDueTo_of_eq last history.settled name
     | succ n step =>
       have j_lt : j < N := by omega
       have nonneg := history.length_nonneg j j_lt.le
@@ -150,21 +144,21 @@ theorem Path.of_isHistory (inRange : ∃ reach, InRange limits reach start) {T :
       have far : ∃ reach, InRange limits reach (advance (stretch j).start (stretch j).length) := by
         obtain ⟨_, within⟩ := within
         exact within.advance sound covered nonneg
-      have due := (isDue_iff_of_eq waits last far i).mp next.1
-      have left := jumps.trans (jump_eq_leave last i)
+      have due := (isDue_iff_of_eq last i).mp next.1
+      have left := jumps.trans (after_eq_leave last i)
       have within' : ∃ reach, InRange limits reach (stretch (j + 1)).start := by
         obtain ⟨reach, far⟩ := far
-        exact ⟨reach, left ▸ far.leave due draws⟩
+        exact ⟨reach, left ▸ far.leave due⟩
       obtain ⟨after, before⟩ := step (j + 1) (by omega) within'
       have clock : (stretch (j + 1)).start.t = (stretch j).start.t + (stretch j).length := by
         rw [left, leave_t, advance_t]
       refine ⟨?_, fun is_clean some => by linarith [before is_clean some]⟩
       refine .event nonneg (quiet j j_lt.le within) due
         (fun is_clean => ⟨fun now follows => ?_, ?_⟩) (left ▸ after)
-      · obtain ⟨leaves, within⟩ := leaves_of_follows waits sound covered far follows
+      · obtain ⟨leaves, within⟩ := leaves_of_follows sound covered far follows
         have stop : (stretch j).stop = advance (stretch j).start (stretch j).length :=
           (congrArg (fun now : model.Posture => now.toState) last).trans rfl
-        exact passes_of_passesEvents waits sound covered within
+        exact passes_of_passesEvents sound covered within
           ((crosses is_clean).passes j j_lt now (stop ▸ leaves))
       · exact clock ▸ before is_clean (by omega)
   have whole := (from_stretch N 0 (by omega) (history.starts ▸ inRange)).1

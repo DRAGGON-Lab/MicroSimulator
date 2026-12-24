@@ -33,7 +33,7 @@ inductive Follows (draws : Draws) (state : model.State) : model.State → Prop
   | none : Follows draws state state
   /-- one more is taken -/
   | event {now : model.State} {name : Name} (before : Follows draws state now)
-    (due : IsDueTo now name) : Follows draws state (leave draws now name)
+    (due : IsDueTo draws now name) : Follows draws state (leave draws now name)
 
 /-- What follows a state that follows another follows that one. -/
 theorem Follows.trans {draws : Draws} {first second third : model.State}
@@ -45,10 +45,10 @@ theorem Follows.trans {draws : Draws} {first second third : model.State}
 
 /-- **A state passes its events** if each that is due has one cause, which the cell would at once be
 past if no event came. -/
-def Passes (state : model.State) : Prop :=
-  ∀ name, IsDueTo state name → ∃ cause : Condition,
-    (∀ kind, 0 ≤ marginOf state name kind → kind = cause) ∧
-      ∃ δ > 0, ∀ t ∈ Ioc 0 δ, 0 < marginOf (advance state t) name cause
+def Passes (draws : Draws) (state : model.State) : Prop :=
+  ∀ name, IsDueTo draws state name → ∃ cause : Option Condition,
+    (∀ other, 0 ≤ excessOf draws state name other → other = cause) ∧
+      ∃ δ > 0, ∀ t ∈ Ioc 0 δ, 0 < excessOf draws (advance state t) name cause
 
 /-- **Paths** from a state to another at the time `T`, through a number of events, for given draws.
 A clean path passes the events of each instant, in whatever order they come, and goes on for some
@@ -56,13 +56,14 @@ time after the last. -/
 inductive Path (draws : Draws) (T : ℝ) (clean : Prop) : model.State → ℕ → model.State → Prop
   /-- no event is due until the time is over -/
   | rest {state : model.State} (later : state.t ≤ T)
-    (quiet : ∀ t ∈ Icc 0 (T - state.t), ∀ name, ¬ IsDueTo (advance state t) name) :
+    (quiet : ∀ t ∈ Icc 0 (T - state.t), ∀ name, ¬ IsDueTo draws (advance state t) name) :
     Path draws T clean state 0 (advance state (T - state.t))
   /-- an event takes place at the first time that one is due -/
   | event {state stop : model.State} {t : ℝ} {name : Name} {n : ℕ} (t_nonneg : 0 ≤ t)
-    (quiet : ∀ s ∈ Ico 0 t, ∀ name, ¬ IsDueTo (advance state s) name)
-    (due : IsDueTo (advance state t) name)
-    (passes : clean → (∀ now, Follows draws (advance state t) now → Passes now) ∧ state.t + t < T)
+    (quiet : ∀ s ∈ Ico 0 t, ∀ name, ¬ IsDueTo draws (advance state s) name)
+    (due : IsDueTo draws (advance state t) name)
+    (passes : clean →
+      (∀ now, Follows draws (advance state t) now → Passes draws now) ∧ state.t + t < T)
     (after : Path draws T clean (leave draws (advance state t) name) n stop) :
     Path draws T clean state (n + 1) stop
 
@@ -89,8 +90,8 @@ include sound covered
 
 /-- An event that is due at once may come first. -/
 theorem now {name : Name} (inRange : ∃ reach, InRange limits reach state)
-    (due : IsDueTo state name)
-    (passes : clean → (∀ now, Follows draws state now → Passes now) ∧ state.t < T)
+    (due : IsDueTo draws state name)
+    (passes : clean → (∀ now, Follows draws state now → Passes draws now) ∧ state.t < T)
     (after : Path draws T clean (leave draws state name) n stop) :
     Path draws T clean state (n + 1) stop := by
   obtain ⟨_, inRange⟩ := inRange
@@ -100,7 +101,7 @@ theorem now {name : Name} (inRange : ∃ reach, InRange limits reach state)
 
 /-- **Any event that is due may come first**: the rest of the path leads to the same end. -/
 theorem of_due {name : Name} (inRange : ∃ reach, InRange limits reach state)
-    (due : IsDueTo state name) (path : Path draws T clean state n stop) :
+    (due : IsDueTo draws state name) (path : Path draws T clean state n stop) :
     ∃ m, n = m + 1 ∧ Path draws T clean (leave draws state name) m stop := by
   induction n generalizing state name with
   | zero =>
@@ -124,10 +125,10 @@ theorem of_due {name : Name} (inRange : ∃ reach, InRange limits reach state)
       by_cases same : other = name
       · exact same ▸ after
       -- the other event is due after this one, and this one after the other
-      obtain ⟨m, rfl, rest⟩ := step ⟨reach, inRange.leave due' draws⟩
+      obtain ⟨m, rfl, rest⟩ := step ⟨reach, inRange.leave due'⟩
         (IsDueTo.leave inRange due' due same) after
       rw [leave_comm inRange due' due same] at rest
-      refine now sound covered ⟨reach, inRange.leave due draws⟩
+      refine now sound covered ⟨reach, inRange.leave due⟩
         (IsDueTo.leave inRange due due' (Ne.symm same)) (fun is_clean => ?_) rest
       obtain ⟨passes, before⟩ := passes is_clean
       exact ⟨fun now follows => passes now ((Follows.event .none due).trans follows),
@@ -162,7 +163,7 @@ theorem unique {clean' : Prop} {n' : ℕ} {stop' : model.State}
       obtain ⟨m, _, rest⟩ := of_due sound covered (clean := False) within due
         (now sound covered within due' nofun after'.forget)
       obtain ⟨far, within⟩ := within
-      exact step ⟨far, within.leave due draws⟩ rest
+      exact step ⟨far, within.leave due⟩ rest
 
 end Path
 

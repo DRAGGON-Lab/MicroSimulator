@@ -126,6 +126,7 @@ theorem tendsto_numbersOf : Tendsto (fun alike : Alike limits reach start =>
   | species q =>
     exact (cell.cell_q q).mul ((tendsto_const_nhds.mul (cell.cell_r.pow 2)).mul
       (cell.cell_l.add (tendsto_const_nhds.mul cell.cell_r)))
+  | waited => exact cell.cell_waited
 
 end Near
 
@@ -278,7 +279,7 @@ theorem tendsto_advance {t : ℝ} (t_nonneg : 0 ≤ t) :
   refine (tendsto_pi_nhds.mpr fun i => ?_).prodMk_nhds
     (.prodMk_nhds ?_ (tendsto_pi_nhds.mpr c_tendsto))
   · have cell := tendsto_map'_iff.mp (Alike.tendsto_cell near i)
-    obtain ⟨r_eq, mark_eq, events_eq, waited_eq⟩ :=
+    obtain ⟨r_eq, mark_eq, events_eq, chances_eq⟩ :=
       advance_cell sound covered inRange t_nonneg i
     have parts := nonneg.mono fun p p_nonneg =>
       advance_cell sound covered p.1.inRange p_nonneg i
@@ -299,7 +300,7 @@ theorem tendsto_advance {t : ℝ} (t_nonneg : 0 ≤ t) :
       rw [r_eq]
       exact cell.cell_r.congr' (parts.mono fun _ part => part.1.symm)
     refine Cell.tendsto (vector fun j => number (.place j)) (vector fun j => number (.axis j)) len
-      radius (number .compression) (fun q => ?_) ?_ ?_ ?_
+      radius (number .compression) (fun q => ?_) ?_ ?_ ?_ (number .waited)
     · have amount := number (.species q)
       have B : Tendsto (fun p : Alike limits (reach + 1) start × ℝ =>
           ((advance p.1.state p.2).cell i).rest.B) H (𝓝 ((advance start t).cell i).rest.B) :=
@@ -315,8 +316,9 @@ theorem tendsto_advance {t : ℝ} (t_nonneg : 0 ≤ t) :
     · filter_upwards [cell.cell_events, parts] with p same part
       rw [part.2.2.1, events_eq]
       exact same
-    · rw [waited_eq]
-      exact cell.cell_waited.congr' (parts.mono fun _ part => part.2.2.2.symm)
+    · filter_upwards [cell.cell_chances, parts] with p same part
+      rw [part.2.2.2, chances_eq]
+      exact same
   · have time := tendsto_map'_iff.mp (Alike.tendsto_parts near).snd_nhds.fst_nhds
     exact time.add (tendsto_snd.mono_right nhdsWithin_le_nhds)
 
@@ -435,5 +437,36 @@ theorem tendsto_marginOf (name : Name) (kind : Condition) :
     have limit : marginOf start name kind = -1 := dite_eq_right alive
     rw [limit]
     exact tendsto_const_nhds.congr fun alike => (gone alike).symm
+
+/-- **How far a cell is past any cause is continuous in the draws and the state together.** The wait
+that is drawn for its next tumble is one of the draws, and near states have been through as many. -/
+theorem tendsto_excessOf (draws : Draws) (name : Name) (cause : Option Condition) :
+    Tendsto (fun p : Draws × model.State => excessOf p.1 p.2 name cause)
+      (𝓝 draws ×ˢ 𝓝[statesInRange limits] start) (𝓝 (excessOf draws start name cause)) := by
+  cases cause with
+  | some kind => exact (tendsto_marginOf sound covered inRange name kind).comp tendsto_snd
+  | none =>
+    refine Tendsto.mono_left ?_ (Filter.prod_mono le_rfl (Alike.nhdsWithin_le inRange))
+    rw [← map_id (f := 𝓝 draws), Filter.prod_map_map_eq]
+    refine tendsto_map'_iff.mpr ?_
+    by_cases alive : name ∈ start.alive
+    · let i : start.alive := ⟨name, alive⟩
+      set F := 𝓝 draws ×ˢ Alike.nearState limits (reach + 1) start
+      have cell : Tendsto (fun p : Draws × Alike limits (reach + 1) start => p.2.cell i) F
+          (𝓝 (start.cell i)) := (Alike.tendsto_cell le_rfl i).comp tendsto_snd
+      have drawn : Tendsto (fun p : Draws × Alike limits (reach + 1) start =>
+          (p.1 (name, (start.cell i).chances)).1) F (𝓝 (draws.wait name (start.cell i))) :=
+        (tendsto_pi_nhds.mp tendsto_fst (name, (start.cell i).chances)).fst_nhds
+      have limit : excessOf draws start name none =
+          (start.cell i).waited - draws.wait name (start.cell i) := dite_eq_left alive
+      rw [limit]
+      refine (cell.cell_waited.sub drawn).congr' ?_
+      filter_upwards [cell.cell_chances] with p same
+      refine Eq.trans ?_ (dite_eq_left alive).symm
+      change _ = (p.2.cell i).waited - (p.1 (name, (p.2.cell i).chances)).1
+      rw [same]
+    · have limit : excessOf draws start name none = -1 := dite_eq_right alive
+      rw [limit]
+      exact tendsto_const_nhds.congr fun p => (dite_eq_right alive).symm
 
 end MicroSimulator.Model

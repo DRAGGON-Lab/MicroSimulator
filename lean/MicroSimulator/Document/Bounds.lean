@@ -168,7 +168,7 @@ variable {limits : model.Limits} {draws : Draws} {start : model.State} {reach : 
 /-- **Every number of the census** in a run of at most the time `T` is at most a start and a
 multiple of what the run has made of it. -/
 theorem exists_made_le (sound : model.isSound) (covered : model.coversDevice)
-    (waits : ∀ name, 0 < (draws name).1) (inRange : InRange limits reach start) (T : ℝ)
+    (inRange : InRange limits reach start) (T : ℝ)
     (v : model.names.Quantity) (K : ℝ) :
     ∃ A C : ℝ, 0 ≤ A ∧ 0 ≤ C ∧ ∀ (N : ℕ) (stretch : ℕ → model.Stretch),
       model.coupled.IsJoined draws start N stretch →
@@ -180,12 +180,12 @@ theorem exists_made_le (sound : model.isSound) (covered : model.coversDevice)
   by_cases other : ∀ s, v ≠ .species s
   · obtain ⟨C, C_nonneg, bound⟩ := exists_made_le_of_ne limits sound covered other K
     exact ⟨census start reach v, C, inRange.census_nonneg v, C_nonneg,
-      fun N stretch run _ outside => bound draws start N stretch reach waits run inRange
+      fun N stretch run _ outside => bound draws start N stretch reach run inRange
         fun j j_le t t_mem => within_of_outside (isTame_of_isSound sound)
           (outside j j_le t t_mem)⟩
   · push Not at other
     obtain ⟨s, rfl⟩ := other
-    exact exists_made_le_species sound covered waits inRange T s K
+    exact exists_made_le_species sound covered inRange T s K
 
 /-- **The census of a run, joined over its stretches.** -/
 noncomputable def joinedCensus (limits : model.Limits) (reach : ℝ) (N : ℕ)
@@ -194,13 +194,13 @@ noncomputable def joinedCensus (limits : model.Limits) (reach : ℝ) (N : ℕ)
 
 /-- **One bound for the census of all runs** up to the time `T`. -/
 theorem exists_piece_le (sound : model.isSound) (covered : model.coversDevice)
-    (waits : ∀ name, 0 < (draws name).1) (inRange : InRange limits reach start) (T : ℝ) :
+    (inRange : InRange limits reach start) (T : ℝ) :
     ∃ B : ℝ, ∀ (N : ℕ) (stretch : ℕ → model.Stretch),
       model.coupled.IsJoined draws start N stretch →
       beginning (fun j => (stretch j).length) (N + 1) ≤ T →
       ∀ j ≤ N, ∀ t ∈ Icc 0 (stretch j).length, ∀ v, piece limits reach stretch j t v ≤ B := by
   have tame : model.isTame := isTame_of_isSound sound
-  choose A C A_nonneg C_nonneg bound using exists_made_le sound covered waits inRange T
+  choose A C A_nonneg C_nonneg bound using exists_made_le sound covered inRange T
   obtain ⟨B, below⟩ := exists_bound_of_isTame tame (A := fun K => ∑ v, A v K)
     (C := fun K => ∑ v, C v K) (fun K => Finset.sum_nonneg fun v _ => C_nonneg v K) T
   refine ⟨B, fun N stretch run short j j_le t t_mem v => ?_⟩
@@ -211,7 +211,7 @@ theorem exists_piece_le (sound : model.isSound) (covered : model.coversDevice)
     fun j j_le => continuousOn_censusAt (run.solves j j_le) (run.length_nonneg j j_le)
       covered v
   have piece_nonneg : ∀ j ≤ N, ∀ t ∈ Icc 0 (length j), 0 ≤ piece limits reach stretch j t :=
-    fun j j_le t t_mem => (inRange_run_at sound waits run inRange j_le t_mem).census_nonneg
+    fun j j_le t t_mem => (inRange_run_at sound run inRange j_le t_mem).census_nonneg
   have y_nonneg (v t) : 0 ≤ y v t := by
     rcases joined_cases (N := N) (length := length)
       (piece := fun j t => piece limits reach stretch j t v) t with
@@ -259,16 +259,16 @@ theorem exists_piece_le (sound : model.isSound) (covered : model.coversDevice)
       refine same.trans_le ((bound v K N stretch run short (fun j j_le u u_mem w feeds out =>
         (piece_le w j j_le u u_mem).trans (outside w feeds out _ (time_mem j j_le u u_mem)))
           j j_le s s_mem).trans (add_le_add A_le ?_))
-      exact mul_le_mul C_le made_le (madeOf_nonneg sound waits run inRange v j_le s_mem)
+      exact mul_le_mul C_le made_le (madeOf_nonneg sound run inRange v j_le s_mem)
         ((C_nonneg v K).trans C_le)
   exact (piece_le v j j_le t t_mem).trans (below y fed v _ (time_mem j j_le t t_mem))
 
 /-- **A colony stays bounded.** For a start of a document that passes the check, draws whose waits
-are positive, as almost all are, and a time `T`, there are limits, a number `B`, and a number `M`
+do not run out, as almost all are, and a time `T`, there are limits, a number `B`, and a number `M`
 that hold for every run up to `T`: the colony stays in range of `B`, no signal has a greater amount,
 no cell a greater level of any species, and there are at most `M` events. -/
 theorem exists_bound (sound : model.isSound) (covered : model.coversDevice)
-    (waits : ∀ name, 0 < (draws name).1) (inRange : InRange limits reach start) (T : ℝ) :
+    (endless : draws.IsEndless) (inRange : InRange limits reach start) (T : ℝ) :
     ∃ (B : ℝ) (M : ℕ), ∀ (N : ℕ) (stretch : ℕ → model.Stretch),
       model.coupled.IsJoined draws start N stretch →
       beginning (fun j => (stretch j).length) (N + 1) ≤ T →
@@ -276,13 +276,15 @@ theorem exists_bound (sound : model.isSound) (covered : model.coversDevice)
         InRange limits B ((stretch j).posture t).toState ∧
         (∀ k, ∫ x in model.device.Ω, ((stretch j).posture t).c k x ≤ B) ∧
         ∀ i s, (((stretch j).posture t).cell i).q s ≤ B := by
-  obtain ⟨B, bound⟩ := exists_piece_le sound covered waits inRange T
+  obtain ⟨B, bound⟩ := exists_piece_le sound covered inRange T
+  obtain ⟨Λ, Λ_nonneg, slow⟩ := exists_tumbling_le limits sound covered B
   have thin := limits.thinnest_pos
   set m := 2 * Real.pi * limits.thinnest ^ 3
   set E := Real.pi * limits.thinnest ^ 2
   have E_pos : 0 < E := by positivity
   have m_pos : 0 < m := by positivity
-  refine ⟨B, ⌈2 * (start.biomass + (B - reach) * E) / m⌉₊,
+  set U := ∑ i, |passed draws start i|
+  refine ⟨B, State.potential draws (U + Λ * T) ⌈2 * (start.biomass + (B - reach) * E) / m⌉₊ start,
     fun N stretch run short => ⟨?_, fun j j_le t t_mem => ?_⟩⟩
   · -- the gain of the run
     have gains : ∀ n ≤ N + 1, ∑ j ∈ Finset.range n,
@@ -304,16 +306,28 @@ theorem exists_bound (sound : model.isSound) (covered : model.coversDevice)
           ring
         rw [split]
         linarith
-    have last := bound N stretch run short N le_rfl _ ⟨run.length_nonneg N le_rfl, le_rfl⟩ .colony
-    have gain : ∑ j ∈ Finset.range (N + 1),
-        ((stretch j).stop.biomass - (stretch j).start.biomass) ≤ (B - reach) * E := by
-      refine (gains _ le_rfl).trans ?_
-      exact mul_le_mul_of_nonneg_right (sub_le_sub_right last _) E_pos.le
-    refine Nat.cast_le.mp (le_trans ?_ (Nat.le_ceil _))
-    rw [le_div_iff₀ m_pos]
-    exact card_events_le thin waits inRange.orderly run gain
+    have rises : ∀ n ≤ N + 1, reaches limits reach stretch n ≤ B := by
+      rintro (_ | n) n_le
+      · refine le_of_eq_of_le ?_ (bound N stretch run short 0 (Nat.zero_le N) 0
+          ⟨le_rfl, run.length_nonneg 0 (Nat.zero_le N)⟩ .colony)
+        have cells := (run.solves 0 (Nat.zero_le N)).cell_start
+        have same : (postureAt (stretch 0).motion 0).biomass = (stretch 0).start.biomass :=
+          Finset.sum_congr rfl fun i _ => congrArg (·.rest.B) (congrFun cells i)
+        change reach = reachAt limits reach (stretch 0).motion 0
+        simp [reachAt, same]
+      · have n_le := Nat.le_of_succ_le_succ n_le
+        exact bound N stretch run short n n_le _ ⟨run.length_nonneg n n_le, le_rfl⟩ .colony
+    refine card_events_le thin endless inRange.orderly run (fun n n_le => (gains n n_le).trans
+      (mul_le_mul_of_nonneg_right (sub_le_sub_right (rises n n_le) _) E_pos.le))
+      ((div_le_iff₀ m_pos).mp (Nat.le_ceil _)) Λ_nonneg
+      (Finset.sum_nonneg fun i _ => abs_nonneg _) (fun j j_le t t_mem i => ?_)
+      (fun i => (le_abs_self _).trans (Finset.single_le_sum
+        (f := fun i => |passed draws start i|) (fun i _ => abs_nonneg _) (Finset.mem_univ i)))
+      short
+    exact slow _ _ (inRange_run_at sound run inRange j_le t_mem) (bears (run.solves j j_le) t_mem)
+      (bound N stretch run short j j_le t t_mem) i
   · have all := bound N stretch run short j j_le t t_mem
-    refine ⟨(inRange_run_at sound waits run inRange j_le t_mem).mono (all .colony),
+    refine ⟨(inRange_run_at sound run inRange j_le t_mem).mono (all .colony),
       fun k => ?_, fun i s => ?_⟩
     · have finite : IsFiniteMeasure model.device.volume :=
         ⟨by simpa using (isBounded_device covered k).measure_lt_top⟩

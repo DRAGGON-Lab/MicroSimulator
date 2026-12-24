@@ -50,10 +50,23 @@ noncomputable def stop : State device κ ξ M :=
 
 end Stretch
 
-/-- **The numbers drawn for the next event of a cell.** -/
-def Draws.next {σ κ ξ M : Type*} {device : Device σ} (draws : Draws) (now : Posture device κ ξ M)
-    (i : now.alive) : ℝ × (ℕ → unitInterval) :=
-  draws (i, (now.cell i).events)
+namespace Draws
+
+variable {ξ M : Type*} (draws : Draws) (name : Name) (cell : Cell ξ M)
+
+/-- **The wait** that is drawn for the next random event of a cell with a name. -/
+def wait : ℝ :=
+  (draws (name, cell.chances)).1
+
+/-- **The numbers drawn for its next random event.** -/
+def ofChance : ℕ → unitInterval :=
+  (draws (name, cell.chances)).2.1
+
+/-- **The numbers drawn for its next event on a condition.** -/
+def ofCondition : ℕ → unitInterval :=
+  (draws (name, cell.events)).2.2
+
+end Draws
 
 namespace Events
 
@@ -64,7 +77,7 @@ variable {σ κ ξ M : Type*} {device : Device σ} (events : Events device κ ξ
 the wait for a random event. -/
 def excess (i : now.alive) : Option events.Kind → ℝ
   | some kind => events.margin now i kind
-  | none => (now.cell i).waited - (draws.next now i).1
+  | none => (now.cell i).waited - draws.wait i (now.cell i)
 
 /-- **An event is due** to a cell that has reached the boundary of a condition or has waited as long
 as was drawn. -/
@@ -75,6 +88,14 @@ def IsDue (i : now.alive) : Prop :=
 before. -/
 def IsNext (i : now.alive) : Prop :=
   events.IsDue draws now i ∧ ∀ j < i, ¬ events.IsDue draws now j
+
+open Classical in
+/-- **What the event of a cell leaves** that is due: that on a condition if one is met, and the
+random one if none is. -/
+noncomputable def after (i : now.alive) : State device κ ξ M :=
+  if ∃ kind, 0 ≤ events.margin now i kind then
+    events.jump now i (draws.ofCondition i (now.cell i))
+  else events.chance now i (draws.ofChance i (now.cell i))
 
 end Events
 
@@ -94,8 +115,7 @@ structure CoupledModel.IsJoined (model : CoupledModel device κ ξ M) (draws : D
     model.IsSolution (stretch j).length (stretch j).start (stretch j).motion
   /-- an event ends each stretch but the last, and the next starts from what it leaves -/
   jumps : ∀ j < N, ∃ i, model.events.IsNext draws ((stretch j).posture (stretch j).length) i ∧
-    (stretch (j + 1)).start = model.events.jump ((stretch j).posture (stretch j).length) i
-      (draws.next ((stretch j).posture (stretch j).length) i).2
+    (stretch (j + 1)).start = model.events.after draws ((stretch j).posture (stretch j).length) i
 
 /-- **Runs** of a model for given draws, from a state: the stretches from `0` to `N`, joined by `N`
 events, each at the first time that an event is due. -/
@@ -131,8 +151,7 @@ inductive CoupledModel.Leaves (model : CoupledModel device κ ξ M) (draws : Dra
   | event {now : State device κ ξ M} (before : model.Leaves draws state now)
     {motion : Motion device κ ξ M now.alive} (solves : model.IsSolution 0 now motion)
     {i : now.alive} (due : model.events.IsDue draws (motion.posture now.t 0) i) :
-    model.Leaves draws state (model.events.jump (motion.posture now.t 0) i
-      (draws.next (motion.posture now.t 0) i).2)
+    model.Leaves draws state (model.events.after draws (motion.posture now.t 0) i)
 
 /-- **A state passes its events** if each that is due in it has one cause, and the cell of the event
 would at once be past that cause if the motion went on. -/

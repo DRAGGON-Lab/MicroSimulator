@@ -18,8 +18,9 @@ which medium flows at a speed and with a nutrient that change in time. `corner` 
 meet at an edge instead, and the check refuses it.
 
 The cells of `swimmers` also swim along their axes, faster where there is more nutrient. Those of
-`runaway` swim faster the farther out they are, so fast that they are infinitely far away in finite
-time, and the check refuses them.
+`tumblers` turn at random times as well, more often where there is less. The cells of `runaway` swim
+faster the farther out they are, so fast that they are infinitely far away in finite time, and the
+check refuses them.
 -/
 
 @[expose] public section
@@ -129,6 +130,18 @@ def swimmers : Model :=
 
 /-- **The document passes the check.** -/
 theorem validates_swimmers : swimmers.validates := by
+  decide +kernel
+
+/-- **The swimming cells, tumbling** less often where there is more nutrient, so that they gather
+there. -/
+def tumblers : Model :=
+  { swimmers with
+    strain := fun s =>
+      { swimmers.strain s with
+        tumbling := some (.binary .subtract (.constant 2) (saturating (.signal nutrient))) } }
+
+/-- **The document passes the check.** -/
+theorem validates_tumblers : tumblers.validates := by
   decide +kernel
 
 /-- **Cells that swim faster the farther out they are**, at the speed `x²`. -/

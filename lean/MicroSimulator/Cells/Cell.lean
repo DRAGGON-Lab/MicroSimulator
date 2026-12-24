@@ -19,6 +19,10 @@ depend on the order in which cells far apart divide. That matters when two cells
 instant: a small change to the start decides which goes first, and the names, with the random draws
 that belong to them, stay the same.
 
+A daughter is named for how many events on a *condition*, such as a division, its parent has had.
+Random events, such as tumbles, are counted apart and leave the names alone, so the names in a
+colony do not depend on how often its cells tumble.
+
 ## Rules
 
 A cell's *rules* are the functions a model states for it. They see what `Reading` holds: the time,
@@ -59,8 +63,10 @@ structure Cell (ξ M : Type*) where
   q : ξ → ℝ
   /-- what only events change -/
   mark : M
-  /-- how many events have happened to the cell -/
+  /-- how many events on a condition have happened to the cell -/
   events : ℕ
+  /-- how many random events have happened to the cell -/
+  chances : ℕ
   /-- how much of the wait for the cell's next random event is over -/
   waited : ℝ
 

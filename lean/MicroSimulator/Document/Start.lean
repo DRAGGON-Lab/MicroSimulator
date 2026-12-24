@@ -109,6 +109,7 @@ noncomputable def founderCell (strain : Fin model.names.strains) (founder : Foun
       divisionLength := (model.strain strain).nextDivision (u 0) (founder.length : ℚ)
       fixed := founder.fixed }
   events := 0
+  chances := 0
   waited := 0
 
 /-- The number of a founder is the first of its name. -/

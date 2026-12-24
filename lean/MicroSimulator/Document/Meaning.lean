@@ -1,6 +1,7 @@
 module
 
 public import MicroSimulator.Cells.Tent /- Kernel.tent -/
+public import MicroSimulator.Cells.Tumbling /- tumbleDirection -/
 public import MicroSimulator.Coupling.Change /- change, remove -/
 public import MicroSimulator.Coupling.CoupledModel /- CoupledModel, Events -/
 public import MicroSimulator.Coupling.Division /- divide -/
@@ -49,6 +50,10 @@ A division draws a share for the first daughter, and for each daughter a turn of
 a thousandth along each coordinate, a length at which to divide, and a factor for each species. The
 numbers drawn for an event form one sequence. The first is for the share, and the others alternate
 between the two daughters.
+
+A cell also tumbles, at random and at the rate that its strain states, or not at all where the rate
+is negative. It turns about its center to a direction that points every way alike, or every way in
+the plane of `x` and `y`. A cell that is held in place does not tumble.
 -/
 
 @[expose] public section
@@ -252,16 +257,38 @@ noncomputable def jump (now : model.Posture) (i : now.alive) (u : ℕ → unitIn
     now.toState.remove i
   else now.toState.change i cell.mark
 
-/-- **The events of a document.** No covered event happens at random, though a division draws what
-it leaves. -/
+/-- **A cell with this mark stays where it is**: it is held in place, or the model has no
+mechanics. -/
+def holds (mark : Mark model.names) : Bool :=
+  mark.fixed || !model.mechanics.enabled
+
+/-- **The rate at which a cell tumbles**, zero for one that is held in place. -/
+noncomputable def tumbling (now : model.Posture) (i : now.alive) : ℝ :=
+  if model.holds (now.cell i).mark then 0 else
+    max ((model.strainOf now i).valueOf (model.reading now i) 0 (model.strainOf now i).tumbling) 0
+
+/-- A rate is not negative. -/
+theorem tumbling_nonneg (now : model.Posture) (i : now.alive) : 0 ≤ model.tumbling now i := by
+  unfold tumbling
+  split_ifs
+  exacts [le_rfl, le_max_right _ _]
+
+/-- **What a tumble leaves**: the cell faces a direction that is drawn. -/
+noncomputable def tumble (now : model.Posture) (i : now.alive) (u : ℕ → unitInterval) :
+    model.State :=
+  now.toState.tumble i _ (norm_tumbleDirection (model.strainOf now i).tumblesInPlane u)
+
+/-- **The events of a document**: divisions, deaths, and removals on their conditions, and tumbles
+at random. -/
 noncomputable def events :
     Events model.device (Fin model.names.signals) (Fin model.names.species)
       (Mark model.names) where
   Kind := Condition
-  hazard _ _ := 0
+  hazard := model.tumbling
   margin := model.margin
   jump := model.jump
-  hazard_nonneg _ _ := le_rfl
+  chance := model.tumble
+  hazard_nonneg := model.tumbling_nonneg
   after_jump now i u fresh := by
     unfold jump
     dsimp only
@@ -269,13 +296,9 @@ noncomputable def events :
     · exact now.toState.isAfterEvent_divide i _ _ _ _ fresh
     · exact now.toState.isAfterEvent_remove i
     · exact now.toState.isAfterEvent_change i _
+  after_chance now i _ := now.toState.isAfterChance_tumble i _
 
 /-! ### The model -/
-
-/-- **A cell with this mark stays where it is**: it is held in place, or the model has no
-mechanics. -/
-def holds (mark : Mark model.names) : Bool :=
-  mark.fixed || !model.mechanics.enabled
 
 /-- **The rules of the cells** of a document. -/
 noncomputable def rules :

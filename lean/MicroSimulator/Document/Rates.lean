@@ -268,26 +268,31 @@ theorem bound_rates {rule : Rule model.names}
     rfl rfl rfl (fun terminal y y_mem => ?_) bounded
   cases terminal <;> simp_all [Strain.rates, Strain.rules, Strain.known]
 
-/-- **One constant for the speed** at which cells of a strain with the same properties swim, forward
-or backward. -/
-theorem exists_abs_swimming_le
-    (sound : (model.strain s).isSound model.mechanics.enabled model.environment.removal)
+/-- **The rules of motion of a sound strain have bounds**: the speed at which its cells swim, and
+the rate at which they tumble. -/
+theorem _root_.MicroSimulator.Document.Strain.meets_motility
+    (sound : (model.strain s).isSound model.mechanics.enabled model.environment.removal) :
+    Strain.meets (model.strain s).swimming
+        ((model.strain s).rules model.mechanics.enabled none) (fun _ => true) ∧
+      Strain.meets (model.strain s).tumbling
+        ((model.strain s).rules model.mechanics.enabled none) fun _ => true := by
+  simp only [Strain.isSound, Bool.and_eq_true, List.all_cons, List.all_nil] at sound
+  exact ⟨sound.2.1, sound.2.2.1⟩
+
+/-- **One constant for the size of what a rule states** in cells of a strain with the same
+properties. -/
+theorem exists_abs_valueOf_le {rule : Option (Rule model.names)}
+    (meets : Strain.meets rule ((model.strain s).rules model.mechanics.enabled none) fun _ => true)
     (least : ∀ i, ∀ low ∈ (model.strain s).leastProperty i, (low : ℝ) ≤ property i)
     (greatest : ∀ i, ∀ high ∈ (model.strain s).greatestProperty i, property i ≤ high) (K : ℝ) :
     ∃ C : ℝ, 0 ≤ C ∧ ∀ sight : Sight (model.strain s) model.mechanics.enabled s property,
-      Within (model.rise s (model.strain s).swimming ++ model.fall s (model.strain s).swimming)
-          (levels sight.reading sight.colony) K →
-        |(model.strain s).valueOf sight.reading 0 (model.strain s).swimming| ≤
-          C * total (model.rise s (model.strain s).swimming ++
-            model.fall s (model.strain s).swimming) (levels sight.reading sight.colony) := by
-  have meets : Strain.meets (model.strain s).swimming
-      ((model.strain s).rules model.mechanics.enabled none) fun _ => true := by
-    simp only [Strain.isSound, Bool.and_eq_true] at sound
-    exact sound.2
-  cases rule_eq : (model.strain s).swimming with
+      Within (model.rise s rule ++ model.fall s rule) (levels sight.reading sight.colony) K →
+        |(model.strain s).valueOf sight.reading 0 rule| ≤
+          C * total (model.rise s rule ++ model.fall s rule)
+            (levels sight.reading sight.colony) := by
+  cases rule with
   | none => exact ⟨0, le_rfl, fun sight _ => by simp [Strain.valueOf]⟩
   | some rule =>
-    rw [rule_eq] at meets
     obtain ⟨x, x_eq, _⟩ := (Option.any_eq_true _ _).mp meets
     have holds := (Sight.reads (number := s) least greatest).valueOf (absent := none)
       (by simp) (fun _ => 0) x_eq

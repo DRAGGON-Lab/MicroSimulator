@@ -8,8 +8,9 @@ public import MicroSimulator.Mechanics.PushedColony /- Contacts.isSteady_drift -
 # The colony of a document as numbers
 
 Between events the cells of a covered document push on each other, grow, and exchange signals. What
-changes of a cell is its place, its axis, its length `l` under its load, its compression `C`, and
-the amount `q B` of each species in it, for its biomass `B`. These are its *numbers*, and
+changes of a cell is its place, its axis, its length `l` under its load, its compression `C`, the
+amount `q B` of each species in it, for its biomass `B`, and how much of the wait for its next
+tumble is over. These are its *numbers*, and
 `Model.cellOf` is the cell that has them. The amounts are used, and not the concentrations `q`,
 since only the chemistry of the cell changes an amount, while growth dilutes a concentration. The
 length under the load is used, and not the length at rest `l + C`, since the first is zero where
@@ -127,11 +128,14 @@ inductive CellNumber (names : Vocabulary) where
   | compression
   /-- the amount of a species in it -/
   | species (s : Fin names.species)
+  /-- how much of its wait is over -/
+  | waited
 deriving DecidableEq, Fintype
 
-/-- The coordinates of a center and of an axis may be negative. -/
+/-- The coordinates of a center and of an axis may be negative, and nothing here needs that a wait
+is not. -/
 def CellNumber.IsSigned {names : Vocabulary} : CellNumber names → Prop
-  | .place _ | .axis _ => True
+  | .place _ | .axis _ | .waited => True
   | _ => False
 
 namespace Model
@@ -192,7 +196,8 @@ noncomputable def cellOf : Cell (Fin model.names.species) (Mark model.names) :=
   { start.cell i with
     rest := rodOf z i
     C := compressionOf z i
-    q := fun s => max (z (i, .species s)) 0 / (rodOf z i).B }
+    q := fun s => max (z (i, .species s)) 0 / (rodOf z i).B
+    waited := z (i, .waited) }
 
 /-- The compression of such a cell is in order. -/
 theorem isPressed_cellOf : (cellOf z i).IsPressed :=
@@ -251,6 +256,11 @@ abbrev strainAt (i : start.alive) : Strain model.names :=
 noncomputable def swimOf (s : Sensed start) (i : start.alive) : ℝ :=
   (strainAt i).valueOf (readingOf s i) 0 (strainAt i).swimming
 
+/-- **The rate at which the cell tumbles**, zero for one that is held in place. -/
+noncomputable def tumbleOf (s : Sensed start) (i : start.alive) : ℝ :=
+  if model.holds (start.cell i).mark then 0 else
+    max ((strainAt i).valueOf (readingOf s i) 0 (strainAt i).tumbling) 0
+
 /-- **The velocity that carries a cell** in fluid of the velocity `w`: that of the fluid, and its
 own along its axis. -/
 noncomputable def carryOf (s : Sensed start) (i : start.alive) (w : ℝ³) : ℝ³ :=
@@ -273,14 +283,15 @@ noncomputable def rateOf (s : Sensed start) (i : start.alive) (rule : Option (Ru
   (strainAt i).valueOf (readingOf s i) (growthOf s i * (cellOf s.2 i).rest.B) rule
 
 /-- **How fast each number changes** in fluid of the velocity `w`: what pulls and pushes a cell
-moves it, turns it, and presses it shorter, growth lengthens it, and its chemistry changes the
-amounts. -/
+moves it, turns it, and presses it shorter, growth lengthens it, its chemistry changes the
+amounts, and its wait passes at the rate at which it tumbles. -/
 noncomputable def changeOf (w : ℝ³) (s : Sensed start) : Number start → ℝ
   | (i, .place j) => driftOf s i w j
   | (i, .axis j) => turnOf s.2 i j
   | (i, .length) => growthOf s i * (cellOf s.2 i).rest.L - pressOf s.2 i
   | (i, .compression) => pressOf s.2 i
   | (i, .species q) => rateOf s i ((strainAt i).expression q) * (cellOf s.2 i).rest.B
+  | (i, .waited) => tumbleOf s i
 
 /-- **What each cell gives** of each signal. -/
 noncomputable def givesOf (s : Sensed start) (i : start.alive) (k : Fin model.names.signals) : ℝ :=
@@ -663,24 +674,39 @@ theorem growthOf_nonneg (s : Sensed start) (i : start.alive) : 0 ≤ growthOf s 
   exact mul_nonneg (((readsOf inRange sound i).growthRate (absent := none) (by simp) x_eq).nonneg
     sign (Alike.self inRange, s)) (model.loadResponse.nonneg _ (load_pushOf_nonneg _ i))
 
+/-- What a rule states varies continuously if its bound is known. -/
+private theorem locallyLipschitz_valueOf_of_meets (i : start.alive)
+    {rule : Option (Rule model.names)}
+    (meets : Strain.meets rule ((strainAt i).rules model.mechanics.enabled none) fun _ => true) :
+    LocallyLipschitz fun p : Alike limits reach start × Sensed start =>
+      (strainAt i).valueOf (readingOf (start := p.1.state) p.2 i) 0 rule := by
+  cases rule with
+  | none => exact .const 0
+  | some rule =>
+    obtain ⟨x, x_eq, _⟩ := (Option.any_eq_true _ _).mp meets
+    exact ((readsOf inRange sound i).valueOf (absent := Option.none) (by simp) (fun _ => 0)
+      x_eq).lipschitz
+
 /-- **Cells swim at a speed that varies continuously.** -/
 theorem locallyLipschitz_swimOf (i : start.alive) :
     LocallyLipschitz fun p : Alike limits reach start × Sensed start =>
       swimOf (start := p.1.state) p.2 i := by
-  have meets : Strain.meets (strainAt i).swimming
-      ((strainAt i).rules model.mechanics.enabled none) fun _ => true := by
-    have strain := isSound_strain sound (start.cell i).mark.strain
-    simp only [Strain.isSound, Bool.and_eq_true] at strain
-    exact strain.2
   unfold swimOf
   simp only [strainAt_alike]
-  cases rule_eq : (strainAt i).swimming with
-  | none => exact .const 0
-  | some rule =>
-    rw [rule_eq] at meets
-    obtain ⟨x, x_eq, _⟩ := (Option.any_eq_true _ _).mp meets
-    exact ((readsOf inRange sound i).valueOf (absent := Option.none) (by simp) (fun _ => 0)
-      x_eq).lipschitz
+  exact locallyLipschitz_valueOf_of_meets inRange sound i
+    (Strain.meets_motility (isSound_strain sound _)).1
+
+/-- **They tumble at a rate that varies continuously.** -/
+theorem locallyLipschitz_tumbleOf (i : start.alive) :
+    LocallyLipschitz fun p : Alike limits reach start × Sensed start =>
+      tumbleOf (start := p.1.state) p.2 i := by
+  unfold tumbleOf
+  simp only [Alike.holds_eq, strainAt_alike]
+  split_ifs
+  · exact .const 0
+  · exact locallyLipschitz_max_zero
+      (locallyLipschitz_valueOf_of_meets inRange sound i
+        (Strain.meets_motility (isSound_strain sound _)).2)
 
 /-- A rate that the check accepts varies continuously. -/
 theorem locallyLipschitz_rateOf {i : start.alive}
@@ -766,6 +792,9 @@ theorem locallyLipschitz_changeOf :
     exact (locallyLipschitz_mul (locallyLipschitz_rateOf inRange sound
       (rule := fun strain => strain.expression q) (keeps_expression sound _ q))
         (locallyLipschitz_B i)).at_any
+  | waited =>
+    simp only [changeOf]
+    exact (locallyLipschitz_tumbleOf inRange sound i).at_any
 
 /-- **What the cells give varies continuously.** -/
 theorem locallyLipschitz_givesOf :
@@ -864,7 +893,7 @@ noncomputable def moving {μ : Measure ℝ³} (weights : Weights start μ) :
   gives_lipschitz := (locallyLipschitz_givesOf inRange sound).at_self inRange
   breaks_lipschitz := (locallyLipschitz_breaksOf inRange sound).at_self inRange
   change_nonneg t s j unsigned gone := by
-    obtain ⟨i, _ | _ | _ | _ | q⟩ := j
+    obtain ⟨i, _ | _ | _ | _ | q | _⟩ := j
     · exact absurd trivial unsigned
     · exact absurd trivial unsigned
     · exact changeOf_length_nonneg sound inRange _ s i gone
@@ -873,6 +902,7 @@ noncomputable def moving {μ : Measure ℝ³} (weights : Weights start μ) :
         (cellOf s.2 i).rest.B_pos.le
       change max (s.2 (i, .species q)) 0 / _ = 0
       rw [gone, max_self, zero_div]
+    · exact absurd trivial unsigned
   gives_nonneg s i k gone := by
     refine rateOf_nonneg inRange sound (keeps_exchange sound _ k) fun _ => ?_
     change max (s.1 i k) 0 = 0

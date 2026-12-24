@@ -38,11 +38,13 @@ noncomputable def dividing : Events space Empty Empty Unit where
     if long_enough : 2 * (now.cell i).rest.r ≤ (now.cell i).pressed.l then
       now.toState.divide i ⟨1 / 2, by norm_num, by norm_num, long_enough⟩ 0 nofun fun _ => ()
     else now.toState.change i ()
+  chance now i _ := now.toState.tumble i _ (now.cell i).rest.unit_p
   hazard_nonneg _ _ := le_rfl
   after_jump now i _ fresh := by
     split_ifs
     · exact now.toState.isAfterEvent_divide i _ _ _ _ fresh
     · exact now.toState.isAfterEvent_change i _
+  after_chance now i _ := now.toState.isAfterChance_tumble i _
 
 /-- Cells that grow at the rate one in still fluid, touch nothing, and divide. -/
 noncomputable def model : CoupledModel space Empty Empty Unit where
@@ -114,6 +116,7 @@ theorem isSolution_growing (start : State space Empty Empty Unit)
   c_start := nofun
   mark _ _ _ := rfl
   events _ _ _ := rfl
+  chances _ _ _ := rfl
   radius _ _ _ := rfl
   rod_x _ _ _ := rfl
   rod_p _ _ _ := rfl
@@ -193,7 +196,7 @@ noncomputable def coccus : Rod where
 noncomputable def founder : State space Empty Empty Unit where
   t := 0
   alive := {[0]}
-  cell _ := ⟨coccus, 0, nofun, (), 0, 0⟩
+  cell _ := ⟨coccus, 0, nofun, (), 0, 0, 0⟩
   c := nofun
 
 /-- The only cell that is alive at the start. -/
@@ -286,7 +289,10 @@ theorem isHistory (draws : Draws) (waits : ∀ i, 0 < (draws i).1) :
     | _ + 1, _, _, t_mem, _ => absurd t_mem.2 (not_lt.mpr t_mem.1)
   jumps
     | 0, _ => by
-      refine ⟨only, ⟨⟨some (), sub_nonneg.mpr long_enough⟩, fun i less => ?_⟩, rfl⟩
+      have room : ∃ kind, 0 ≤ dividing.margin (growth.posture growth.length) only kind :=
+        ⟨(), sub_nonneg.mpr long_enough⟩
+      refine ⟨only, ⟨⟨some (), sub_nonneg.mpr long_enough⟩, fun i less => ?_⟩,
+        (ite_eq_left room).symm⟩
       have same : i = only := Subtype.ext (Finset.mem_singleton.mp i.2)
       exact absurd less (same ▸ lt_irrefl _)
     | _ + 1, less => absurd less (by omega)

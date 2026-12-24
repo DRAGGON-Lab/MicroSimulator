@@ -86,6 +86,8 @@ structure CoupledModel.IsSolution {σ κ ξ M : Type*} {device : Device σ}
   mark : ∀ t ∈ Icc 0 T, ∀ i, (motion.cell t i).mark = (start.cell i).mark
   /-- nothing happens to a cell -/
   events : ∀ t ∈ Icc 0 T, ∀ i, (motion.cell t i).events = (start.cell i).events
+  /-- nor by chance -/
+  chances : ∀ t ∈ Icc 0 T, ∀ i, (motion.cell t i).chances = (start.cell i).chances
   /-- cells keep their radius -/
   radius : ∀ t ∈ Icc 0 T, ∀ i, (motion.cell t i).rest.r = (start.cell i).rest.r
   /-- a load does not move the center -/

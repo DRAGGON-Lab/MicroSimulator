@@ -57,6 +57,25 @@ theorem margin_eq {t : ℝ} {s : Sensed start} (senses : Senses motion t s) (i :
     rfl
   cases kind <;> simp only [margin, marginAt, strain_eq, condition_eq, cell_eq] <;> rfl
 
+/-- **How far a cell that senses `s` is past a cause** of an event: a condition, or the wait for its
+next tumble. -/
+noncomputable def excessAt (draws : Draws) (s : Sensed start) (i : start.alive) :
+    Option Condition → ℝ
+  | some kind => marginAt s i kind
+  | none => s.2 (i, .waited) - draws.wait i (start.cell i)
+
+/-- In a motion it is as far past as its numbers have it. -/
+theorem excess_eq {draws : Draws} {t : ℝ} {s : Sensed start} (senses : Senses motion t s)
+    (i : start.alive) (cause : Option Condition) :
+    model.events.excess draws (postureAt motion t) i cause = excessAt draws s i cause := by
+  cases cause with
+  | some kind => exact margin_eq senses i kind
+  | none =>
+    have cell_eq : (postureAt motion t).cell i = cellOf s.2 i := congrFun senses.cell_eq i
+    change ((postureAt motion t).cell i).waited - draws.wait i ((postureAt motion t).cell i) = _
+    rw [cell_eq]
+    rfl
+
 section Margins
 
 variable (inRange : InRange limits reach start) (sound : model.isSound)
@@ -156,27 +175,30 @@ instance : Finite Condition := by
   intro a b
   cases a <;> cases b <;> simp
 
-/-- **The times at which an event is due are closed**, for draws whose waits are positive. -/
-theorem isClosed_due {draws : Draws} (waits : ∀ name, 0 < (draws name).1) (sound : model.isSound)
+/-- **The times at which an event is due are closed.** -/
+theorem isClosed_due {draws : Draws} (sound : model.isSound)
     (covered : model.coversDevice) (inRange : InRange limits reach start) (T_nonneg : 0 ≤ T)
     (solves : model.coupled.IsSolution T start motion) :
     IsClosed {t ∈ Icc 0 T | ∃ i, model.events.IsDue draws (postureAt motion t) i} := by
   obtain ⟨s, continuous, senses⟩ := exists_senses sound covered inRange T_nonneg solves
   have same : {t ∈ Icc 0 T | ∃ i, model.events.IsDue draws (postureAt motion t) i} =
-      ⋃ i : start.alive, ⋃ kind : Condition, {t ∈ Icc 0 T | 0 ≤ marginAt (s t) i kind} := by
+      ⋃ i : start.alive, ⋃ cause : Option Condition,
+        {t ∈ Icc 0 T | 0 ≤ excessAt draws (s t) i cause} := by
     ext t
     simp only [mem_ofPred_eq, mem_iUnion]
     constructor
-    · rintro ⟨t_mem, i, due⟩
-      obtain ⟨far, within⟩ := exists_inRange solves inRange t_mem
-      obtain ⟨kind, past⟩ := within.orderly.exists_margin waits due
-      exact ⟨i, kind, t_mem, (margin_eq (senses t t_mem) i kind) ▸ past⟩
-    · rintro ⟨i, kind, t_mem, past⟩
-      exact ⟨t_mem, i, some kind, past.trans_eq (margin_eq (senses t t_mem) i kind).symm⟩
+    · rintro ⟨t_mem, i, cause, past⟩
+      exact ⟨i, cause, t_mem, (excess_eq (senses t t_mem) i cause) ▸ past⟩
+    · rintro ⟨i, cause, t_mem, past⟩
+      exact ⟨t_mem, i, cause, past.trans_eq (excess_eq (senses t t_mem) i cause).symm⟩
   rw [same]
-  refine isClosed_iUnion_of_finite fun i => isClosed_iUnion_of_finite fun kind => ?_
-  exact ((continuous_marginAt inRange sound i kind).comp_continuousOn
-    continuous).preimage_isClosed_of_isClosed isClosed_Icc isClosed_Ici
+  refine isClosed_iUnion_of_finite fun i => isClosed_iUnion_of_finite fun cause => ?_
+  have varies : Continuous fun s : Sensed start => excessAt draws s i cause := by
+    cases cause with
+    | some kind => exact continuous_marginAt inRange sound i kind
+    | none => exact ((continuous_apply _).comp continuous_snd).sub continuous_const
+  exact (varies.comp_continuousOn continuous).preimage_isClosed_of_isClosed isClosed_Icc
+    isClosed_Ici
 
 end Model
 

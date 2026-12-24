@@ -291,7 +291,8 @@ theorem exists_swimming_le (sound : model.isSound) (covered : model.coversDevice
     model.fall s (model.strain s).swimming
   obtain ⟨C, C_nonneg, speed⟩ := exists_value_le limits covered
     (fun s reading _ => |(model.strain s).valueOf reading 0 (model.strain s).swimming|) list
-    (fun K mark mark_mem => exists_abs_swimming_le (isSound_strain sound mark.1)
+    (fun K mark mark_mem => exists_abs_valueOf_le
+      (Strain.meets_motility (isSound_strain sound mark.1)).1
       (limits.least_property mark mark_mem) (limits.greatest_property mark mark_mem) K) K
   have subset s : list s ⊆ model.production .colony := fun t t_mem => by
     refine List.mem_append_right _ ?_
@@ -306,6 +307,45 @@ theorem exists_swimming_le (sound : model.isSound) (covered : model.coversDevice
   rw [mul_assoc]
   exact (speed reach now range bears i (within.of_subset (subset _))).trans
     (mul_le_mul_of_nonneg_left (part _ trivial _ range.census_nonneg) C_nonneg)
+
+/-- A quantity whose monomials read only what is at most `K` is bounded. -/
+theorem exists_total_le_of_le {κ ξ : Type*} [Fintype κ] [Fintype ξ] (list : List (Monomial κ ξ))
+    (K : ℝ) : ∃ D : ℝ, 0 ≤ D ∧ ∀ q : Document.Quantity κ ξ → ℝ, 0 ≤ q →
+      (∀ t ∈ list, ∀ w, t w ≠ 0 → q w ≤ K) → total list q ≤ D := by
+  let bound (t : Monomial κ ξ) : ℝ := ∏ w, max 1 K ^ (((t w).untopD 0 : ℚ≥0) : ℝ)
+  have bound_nonneg t : 0 ≤ bound t := Finset.prod_nonneg fun w _ =>
+    Real.rpow_nonneg (zero_le_one.trans (le_max_left _ _)) _
+  refine ⟨(list.map bound).sum, List.sum_nonneg (by simpa using fun t _ => bound_nonneg t),
+    fun q q_nonneg le => List.sum_le_sum fun t t_mem => ?_⟩
+  refine Finset.prod_le_prod₀ (fun w _ => Real.rpow_nonneg (q_nonneg w) _) fun w _ => ?_
+  by_cases absent : t w = 0
+  · simp [absent]
+  · exact Real.rpow_le_rpow (q_nonneg w) ((le t t_mem w absent).trans (le_max_right _ _))
+      (NNRat.cast_nonneg _)
+
+/-- **One rate for the tumbles** of all cells of a colony whose census is at most `K`. -/
+theorem exists_tumbling_le (sound : model.isSound) (covered : model.coversDevice) (K : ℝ) :
+    ∃ Λ : ℝ, 0 ≤ Λ ∧ ∀ (reach : ℝ) (now : model.Posture)
+      (_ : InRange limits reach now.toState) (_ : model.Bears now),
+      (∀ v, census now.toState reach v ≤ K) → ∀ i, model.tumbling now i ≤ Λ := by
+  let list (s : Fin model.names.strains) := model.rise s (model.strain s).tumbling ++
+    model.fall s (model.strain s).tumbling
+  obtain ⟨C, C_nonneg, rate⟩ := exists_value_le limits covered
+    (fun s reading _ => |(model.strain s).valueOf reading 0 (model.strain s).tumbling|) list
+    (fun K mark mark_mem => exists_abs_valueOf_le
+      (Strain.meets_motility (isSound_strain sound mark.1)).2
+      (limits.least_property mark mark_mem) (limits.greatest_property mark mark_mem) K) K
+  choose D D_nonneg small using fun s => exists_total_le_of_le (list s) K
+  refine ⟨C * ∑ s, D s, mul_nonneg C_nonneg (Finset.sum_nonneg fun s _ => D_nonneg s),
+    fun reach now range bears le i => ?_⟩
+  have nonneg : 0 ≤ C * ∑ s, D s := mul_nonneg C_nonneg (Finset.sum_nonneg fun s _ => D_nonneg s)
+  unfold tumbling
+  split_ifs
+  · exact nonneg
+  refine max_le ((le_abs_self _).trans ((rate reach now range bears i fun _ _ v _ => le v).trans
+    (mul_le_mul_of_nonneg_left ?_ C_nonneg))) nonneg
+  exact (small _ _ range.census_nonneg fun _ _ w _ => le w).trans
+    (Finset.single_le_sum (fun s _ => D_nonneg s) (Finset.mem_univ _))
 
 /-- **A cell makes a species** no faster than the check says. -/
 theorem exists_expression_le (sound : model.isSound) (covered : model.coversDevice)

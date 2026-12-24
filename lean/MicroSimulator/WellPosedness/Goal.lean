@@ -21,11 +21,11 @@ public import MicroSimulator.WellPosedness.Statement /- IsWellPosed -/
 The statement is about all documents at once, so its proof, `everyValidModelIsWellPosed`, covers
 models that nobody has written yet.
 
-It is no stronger than `Model.validates` is wide. A check that refused everything would make it true
-and worthless. `Model.isCovered` marks how far the check reaches: to cells that grow, swim, push
-on each other and on walls, exchange signals, divide, and die, in fluid that is at rest or flows
-through a straight channel. The work that is left is to take conditions out of `Model.isCovered`
-and prove the statement again, until every sound document of the format passes.
+It is no stronger than `Model.validates` is wide. A check that refused everything would make it
+true and worthless. `Model.isCovered` marks how far the check reaches: to cells that grow, swim,
+tumble, push on each other and on walls, exchange signals, divide, and die, in fluid that is at
+rest or flows through a straight channel. The work that is left is to take conditions out of
+`Model.isCovered` and prove the statement again, until every sound document of the format passes.
 -/
 
 @[expose] public section

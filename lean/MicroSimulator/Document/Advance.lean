@@ -110,11 +110,10 @@ theorem advance_cell (t_nonneg : 0 ≤ t) (i : start.alive) :
     ((Model.advance start t).cell i).rest.r = (start.cell i).rest.r ∧
       ((Model.advance start t).cell i).mark = (start.cell i).mark ∧
       ((Model.advance start t).cell i).events = (start.cell i).events ∧
-      ((Model.advance start t).cell i).waited = (start.cell i).waited := by
+      ((Model.advance start t).cell i).chances = (start.cell i).chances := by
   have solves := isSolution_solutionOf sound covered inRange t_nonneg
   have now : t ∈ Icc 0 t := ⟨t_nonneg, le_rfl⟩
-  have waited := congrArg Cell.waited (congrFun (cell_eq solves inRange.unpressed now) i)
-  exact ⟨solves.radius t now i, solves.mark t now i, solves.events t now i, waited⟩
+  exact ⟨solves.radius t now i, solves.mark t now i, solves.events t now i, solves.chances t now i⟩
 
 /-- **To advance twice is to advance by the sum of the times.** -/
 theorem advance_advance (s_nonneg : 0 ≤ s) (t_nonneg : 0 ≤ t) :
@@ -154,18 +153,27 @@ cell has it. -/
 noncomputable def marginOf (state : model.State) (name : Name) (kind : Condition) : ℝ :=
   if alive : name ∈ state.alive then model.margin (settled state) ⟨name, alive⟩ kind else -1
 
-/-- **An event is due** to the cell with a name. -/
-def IsDueTo (state : model.State) (name : Name) : Prop :=
-  ∃ kind, 0 ≤ marginOf state name kind
+open Classical in
+/-- **How far the cell with a name is past a cause** of an event: a condition, or the wait for its
+next tumble. -/
+noncomputable def excessOf (draws : Draws) (state : model.State) (name : Name) :
+    Option Condition → ℝ
+  | some kind => marginOf state name kind
+  | none => if alive : name ∈ state.alive then
+      (state.cell ⟨name, alive⟩).waited - draws.wait name (state.cell ⟨name, alive⟩) else -1
+
+/-- **An event is due** to the cell with a name, for given draws. -/
+def IsDueTo (draws : Draws) (state : model.State) (name : Name) : Prop :=
+  ∃ cause, 0 ≤ excessOf draws state name cause
 
 open Classical in
 /-- **What the event of the cell with a name leaves**, for given draws. -/
 noncomputable def leave (draws : Draws) (state : model.State) (name : Name) : model.State :=
   if alive : name ∈ state.alive then
-    model.jump (settled state) ⟨name, alive⟩ (draws.next (settled state) ⟨name, alive⟩).2
+    model.events.after draws (settled state) ⟨name, alive⟩
   else state
 
-variable {state : model.State} {name : Name}
+variable {draws : Draws} {state : model.State} {name : Name}
 
 /-- The margins of a living cell. -/
 theorem marginOf_eq (i : state.alive) (kind : Condition) :
@@ -174,43 +182,38 @@ theorem marginOf_eq (i : state.alive) (kind : Condition) :
 
 /-- What the event of a living cell leaves. -/
 theorem leave_eq (draws : Draws) (i : state.alive) :
-    leave draws state i = model.jump (settled state) i (draws.next (settled state) i).2 :=
+    leave draws state i = model.events.after draws (settled state) i :=
   dite_eq_left i.2
 
-/-- An event is due only to a cell that is alive. -/
-theorem IsDueTo.mem (due : IsDueTo state name) : name ∈ state.alive := by
-  obtain ⟨kind, past⟩ := due
-  by_contra gone
-  unfold marginOf at past
-  rw [dite_eq_right gone] at past
-  norm_num at past
+/-- How far a living cell is past a cause. -/
+theorem excessOf_eq (i : state.alive) (cause : Option Condition) :
+    excessOf draws state i cause = model.events.excess draws (settled state) i cause := by
+  cases cause with
+  | some kind => exact marginOf_eq i kind
+  | none => exact dite_eq_left i.2
 
-/-- **An event is due by name as it is due in the model**, for draws whose waits are positive. -/
-theorem isDue_iff {draws : Draws} (waits : ∀ name, 0 < (draws name).1) {limits : model.Limits}
-    {reach : ℝ} (inRange : InRange limits reach state) (i : state.alive) :
-    model.events.IsDue draws (settled state) i ↔ IsDueTo state i := by
-  constructor
-  · intro due
-    obtain ⟨kind, past⟩ := inRange.orderly.exists_margin (now := settled state) waits due
-    exact ⟨kind, past.trans_eq (marginOf_eq i kind).symm⟩
-  · rintro ⟨kind, past⟩
-    exact ⟨some kind, past.trans_eq (marginOf_eq i kind)⟩
+/-- An event is due only to a cell that is alive. -/
+theorem IsDueTo.mem (due : IsDueTo draws state name) : name ∈ state.alive := by
+  obtain ⟨cause, past⟩ := due
+  by_contra gone
+  cases cause <;> simp only [excessOf, marginOf, dite_eq_right gone] at past <;> norm_num at past
+
+/-- **An event is due by name as it is due in the model.** -/
+theorem isDue_iff (i : state.alive) :
+    model.events.IsDue draws (settled state) i ↔ IsDueTo draws state i :=
+  exists_congr fun cause => iff_of_eq (congrArg (0 ≤ ·) (excessOf_eq i cause).symm)
 
 /-- **An event keeps a colony in range.** -/
 theorem InRange.leave {limits : model.Limits} {reach : ℝ} (inRange : InRange limits reach state)
-    (due : IsDueTo state name) (draws : Draws) :
-    InRange limits reach (leave draws state name) := by
-  have alive := due.mem
-  obtain ⟨kind, past⟩ := due
-  rw [leave_eq draws ⟨name, alive⟩]
-  exact InRange.jump (now := settled state) inRange
-    ⟨kind, past.trans_eq (marginOf_eq ⟨name, alive⟩ kind)⟩ _
+    (due : IsDueTo draws state name) : InRange limits reach (leave draws state name) := by
+  rw [leave_eq draws ⟨name, due.mem⟩]
+  exact InRange.after (now := settled state) inRange ((isDue_iff ⟨name, due.mem⟩).mpr due)
 
 /-- An event takes no time. -/
 theorem leave_t (draws : Draws) : (Model.leave draws state name).t = state.t := by
   unfold Model.leave
   split_ifs
-  · exact jump_t _ _ _
+  · exact after_t _ _
   · rfl
 
 end MicroSimulator.Model

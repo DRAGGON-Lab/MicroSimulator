@@ -38,7 +38,7 @@ theorem InRange.of_marks {limits limits' : model.Limits} {reach : ℝ} {state : 
     orderly := {
       thick := fun i => (limits.thinnest_le _).trans (inRange.least_radius i)
       pressed := inRange.orderly.pressed
-      waited_eq := inRange.orderly.waited_eq
+      waited_nonneg := inRange.orderly.waited_nonneg
       descends := inRange.orderly.descends }
     least_radius := inRange.least_radius
     greatest_radius := inRange.greatest_radius
@@ -86,8 +86,8 @@ theorem eventually_reaches (valid : model.validates) :
   intro start allowed
   obtain ⟨sound, covered⟩ := isSound_of_validates valid
   obtain ⟨limits, reach, inRange⟩ := IsStart.exists_inRange allowed
-  filter_upwards [Draws.ae_waits_pos] with draws waits T later N stretch history crosses U U_mem
-  have path := Path.of_isHistory waits sound covered ⟨reach, inRange⟩ history (clean := True)
+  filter_upwards [Draws.ae_isEndless] with draws endless T later N stretch history crosses U U_mem
+  have path := Path.of_isHistory sound covered ⟨reach, inRange⟩ history (clean := True)
     fun _ => crosses
   have near := path.eventually_near sound covered ⟨reach, inRange⟩ U_mem
   have times : Tendsto (fun near : model.State => (near, T + (near.t - start.t)))
@@ -102,10 +102,10 @@ theorem eventually_reaches (valid : model.validates) :
       linarith
   filter_upwards [times.eventually near, eventually_mem_statesInRange inRange]
     with near ⟨_, stop, path, inside⟩ within
-  refine ⟨((proceeds sound covered waits limits).existsUnique_stop within
+  refine ⟨((proceeds sound covered endless limits).existsUnique_stop within
     (by linarith)).exists, ?_⟩
   rintro _ ⟨_, _, history, rfl⟩
-  have path' := Path.of_isHistory waits sound covered within history (clean := False) nofun
+  have path' := Path.of_isHistory sound covered within history (clean := False) nofun
   exact path.unique sound covered within path' ▸ inside
 
 end MicroSimulator.Model

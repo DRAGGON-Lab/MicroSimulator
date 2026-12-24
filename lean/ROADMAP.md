@@ -22,7 +22,7 @@ Sizes are estimates: *small* is a sitting, *medium* a day, *large* several, and 
 
 ### Well-posedness
 
-The aim is that every Model document which passes validation describes a well-posed model. [`EveryValidModelIsWellPosed`](MicroSimulator/WellPosedness/Goal.lean) says so, and [`Theorem`](MicroSimulator/WellPosedness/Theorem.lean) proves it for the documents that `Model.validates` accepts. `Model.isCovered` keeps those to the features the library has a meaning for. Their cells grow by any rules that pass, hold any number of species, swim, push on each other and on walls, exchange any number of signals, divide, and die, in fluid that is at rest or flows through a straight channel. [ADR 0042](../docs/development/decisions/0042-well-posed-models.md) gives the conditions on a document, and [the status page](../docs/development/well-posedness.md) lists each member that the theorem has yet to reach.
+The aim is that every Model document which passes validation describes a well-posed model. [`EveryValidModelIsWellPosed`](MicroSimulator/WellPosedness/Goal.lean) says so, and [`Theorem`](MicroSimulator/WellPosedness/Theorem.lean) proves it for the documents that `Model.validates` accepts. `Model.isCovered` keeps those to the features the library has a meaning for. Their cells grow by any rules that pass, hold any number of species, swim, tumble, push on each other and on walls, exchange any number of signals, divide, and die, in fluid that is at rest or flows through a straight channel. [ADR 0042](../docs/development/decisions/0042-well-posed-models.md) gives the conditions on a document, and [the status page](../docs/development/well-posedness.md) lists each member that the theorem has yet to reach.
 
 These packages make the theorem tell more about the documents it covers.
 
@@ -42,7 +42,6 @@ Each package below gives a feature its meaning in `Model.coupled`, adds what the
 | assigned-species | Species held at a value that rates read | medium |
 | strain-changes | Changes of strain, by a condition without loops and by a rate on contact | large |
 | molecule-counts | Reactions, partitions, and shares among whole counts | large |
-| tumbling | Turns at random times | large |
 | links-and-joints | Links that bind and let go, joints, and cohesion | research |
 | shedding | Particles of matrix at random times and places | large |
 | crowded-media | Drag and diffusivity that depend on the other cells | large |

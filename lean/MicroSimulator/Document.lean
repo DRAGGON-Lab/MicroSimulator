@@ -62,12 +62,13 @@ What the check says of a rule is true. `Growth` says what it means for a value t
 monomials, `Holds` and `Functions` prove the arithmetic of bounds, `Sound` concludes it for every
 rule, and `Reads` for the rules of a document on the cells of its colony. `Bounded` proves that
 quantities that grow no faster than a sound document allows stay bounded, and `Count` that a colony
-of bounded biomass has boundedly many events. `Rates`, `Census`, and `Production` prove that a
-colony produces no more at an instant than the check says, `Moves` that its cells push each other
-apart no faster than the size of the colony allows, and `Evolution` that it grows and spreads no
-faster between events. `Passage` proves what an event leaves, `Joined` makes one function of time of
-the stretches of a run, and `Run` follows a colony over many events. `Bounds` concludes that every
-run of a sound document up to a time stays below one bound and has boundedly many events.
+of bounded biomass, whose cells tumble at bounded rates, has boundedly many events. `Rates`,
+`Census`, and `Production` prove that a colony produces no more at an instant than the check says,
+`Moves` that its cells push each other apart no faster than the size of the colony allows, and
+`Evolution` that it grows and spreads no faster between events. `Passage` proves what an event
+leaves, `Joined` makes one function of time of the stretches of a run, and `Run` follows a colony
+over many events. `Bounds` concludes that every run of a sound document up to a time stays below one
+bound and has boundedly many events.
 
 Between events a document has one solution. `Numbers` describes its cells by finitely many numbers,
 the place and the axis of each among them, and proves that the rates of these numbers have no jumps,

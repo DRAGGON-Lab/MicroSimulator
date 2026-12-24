@@ -64,6 +64,8 @@ theorem CoupledModel.IsSolution.restart {model : CoupledModel device κ ξ M} {T
       mark := fun t t_mem i => (solves.mark _ (later t_mem) i).trans (solves.mark s s_mem i).symm
       events := fun t t_mem i =>
         (solves.events _ (later t_mem) i).trans (solves.events s s_mem i).symm
+      chances := fun t t_mem i =>
+        (solves.chances _ (later t_mem) i).trans (solves.chances s s_mem i).symm
       radius := fun t t_mem i =>
         (solves.radius _ (later t_mem) i).trans (solves.radius s s_mem i).symm
       rod_x := fun t t_mem => solves.rod_x _ (later t_mem)

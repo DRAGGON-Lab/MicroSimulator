@@ -207,11 +207,10 @@ theorem exists_inRange {t : ℝ} (t_mem : t ∈ Icc 0 T) :
     fun i s => solves.species_nonneg t t_mem i s, fun k => solves.c_nonneg k t t_mem, fun i => ?_,
     fun i => ?_, fun i _ => ?_, ?_⟩⟩
   · exact (inRange.orderly.thick i).trans_eq (solves.radius t t_mem i).symm
-  · refine ((solves.waits i).eq t t_mem).trans ?_
-    have still : ∀ s,
-        model.coupled.events.hazard (motion.posture start.t s) i = 0 := fun _ => rfl
-    simp only [still, intervalIntegral.integral_zero, add_zero, solves.cell_start]
-    exact inRange.orderly.waited_eq i
+  · refine le_of_le_of_eq ?_ ((solves.waits i).eq t t_mem).symm
+    rw [solves.cell_start]
+    exact add_nonneg (inRange.orderly.waited_nonneg i)
+      (intervalIntegral.integral_nonneg t_mem.1 fun _ _ => model.events.hazard_nonneg _ _)
   · exact (inRange.orderly.descends i j k rest descends).trans_eq
       (congrArg (2 * ·) (solves.events t t_mem i).symm)
   · change ((model.strain (motion.cell t i).mark.strain).leastRadius : ℝ) ≤
