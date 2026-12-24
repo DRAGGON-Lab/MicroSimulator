@@ -56,6 +56,9 @@ An overlap is closed over several substeps, at most `D` in each: the offset is h
 compliance is raised in proportion, so the force of the overlap, offset over compliance, is the
 one it would have without the limit.
 
+A contact between cells has a weight, the share of a full contact's force that it pushes with
+(`PairForce`). Its row is scaled by the root of the weight (`scaled_row_force`).
+
 A group of links holds the end of a pole at its anchor with one row along each axis `e`. Its unit
 force is `-e` at the end of the centerline, which lies at `σ L / 2` along the axis `p` from the
 center, with `σ = 1` at one pole and `-1` at the other. The lever is `σ p_e / 2`, whose sign says
@@ -164,6 +167,16 @@ theorem recoveredOffset_div_recoveredCompliance {c φ D : ℝ} (D_pos : 0 < D) :
   · rw [max_eq_right deep.le, div_div_eq_mul_div, mul_comm c D, neg_mul_neg,
       mul_div_mul_left _ _ D_pos.ne']
   · rw [max_eq_left (not_lt.mp deep)]
+
+/-- **A row scaled by the root of a weight pushes with that share of the force.** A contact of
+weight `w` has its unit force and its offset scaled by `√w`. A multiplier `m` then exerts the force
+`√w m`, and where the row's gap closes that is `w` times the force `-φ / c` of a full contact. -/
+theorem scaled_row_force {w c φ m : ℝ} (w_nonneg : 0 ≤ w) (c_pos : 0 < c)
+    (closed : √w * φ + c * m = 0) : √w * m = w * (-φ / c) := by
+  have multiplier : m = √w * (-φ / c) := by
+    field_simp
+    linarith
+  rw [multiplier, ← mul_assoc, Real.mul_self_sqrt w_nonneg]
 
 /-- **The raised compliance is that of a spring.** -/
 theorem recoveredCompliance_pos {c φ D : ℝ} (c_pos : 0 < c) (D_pos : 0 < D) :
