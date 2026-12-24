@@ -97,6 +97,8 @@ structure CoupledModel.IsSolution {σ κ ξ M : Type*} {device : Device σ}
   /-- a cell is shorter than at rest by its compression -/
   rod_l : ∀ t ∈ Icc 0 T, ∀ i,
     (motion.rod t i).l = (motion.cell t i).rest.l - (motion.cell t i).C
+  /-- no compression is negative -/
+  C_nonneg : ∀ t ∈ Icc 0 T, ∀ i, 0 ≤ (motion.cell t i).C
   /-- the contacts obey their law -/
   contact : ∀ t ∈ Icc 0 T,
     model.contact.Exerts (motion.rod t) (fun i => (motion.cell t i).mark) (motion.g t)
@@ -135,5 +137,28 @@ structure CoupledModel.IsSolution {σ κ ξ M : Type*} {device : Device σ}
   transports : ∀ k φ, device.IsTestSolute 0 φ →
     Integrates T (fun t => ∫ x in device.Ω, (motion.c t k).fst x * φ x)
       fun t => model.transport (motion.instant start.t t) k φ
+
+variable {σ κ ξ M : Type*} {device : Device σ} {model : CoupledModel device κ ξ M} {T : ℝ}
+  {start : State device κ ξ M} {motion : Motion device κ ξ M start.alive}
+
+/-- The compression of every cell of a solution is in order. -/
+theorem CoupledModel.IsSolution.isPressed (solves : model.IsSolution T start motion) {t : ℝ}
+    (t_mem : t ∈ Icc 0 T) (i : start.alive) : (motion.cell t i).IsPressed := by
+  have l_nonneg := (motion.rod t i).l_nonneg
+  rw [solves.rod_l t t_mem i] at l_nonneg
+  exact ⟨solves.C_nonneg t t_mem i, sub_nonneg.mp l_nonneg⟩
+
+/-- **The rods of a solution are those of its cells under their loads.** -/
+theorem CoupledModel.IsSolution.rod_eq_pressed (solves : model.IsSolution T start motion) {t : ℝ}
+    (t_mem : t ∈ Icc 0 T) (i : start.alive) : motion.rod t i = (motion.cell t i).pressed := by
+  have x_eq := solves.rod_x t t_mem i
+  have p_eq := solves.rod_p t t_mem i
+  have r_eq := solves.rod_r t t_mem i
+  have l_eq := (solves.rod_l t t_mem i).trans (solves.isPressed t_mem i).l_eq.symm
+  generalize motion.rod t i = rod at *
+  obtain ⟨x, p, l, r, _, _, _⟩ := rod
+  simp only at x_eq p_eq r_eq l_eq
+  subst x_eq p_eq r_eq l_eq
+  rfl
 
 end MicroSimulator

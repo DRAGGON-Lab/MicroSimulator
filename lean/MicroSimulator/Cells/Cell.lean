@@ -64,6 +64,39 @@ structure Cell (ξ M : Type*) where
   /-- how much of the wait for the cell's next random event is over -/
   waited : ℝ
 
+namespace Cell
+
+variable {ξ M : Type*} (cell : Cell ξ M)
+
+/-- **The rod of a cell under its load**, shorter by its compression than at rest. -/
+def pressed : Rod :=
+  cell.rest.lengthened (-cell.C)
+
+/-- **The compression of a cell is in order**: it is not negative, and leaves the cell no shorter
+than a point. -/
+def IsPressed : Prop :=
+  0 ≤ cell.C ∧ cell.C ≤ cell.rest.l
+
+variable {cell}
+
+/-- A cell is shorter than at rest by its compression. -/
+theorem IsPressed.l_eq (within : cell.IsPressed) : cell.pressed.l = cell.rest.l - cell.C :=
+  (max_eq_left (by linarith [within.2])).trans (sub_eq_add_neg _ _).symm
+
+/-- A load makes no cell longer. -/
+theorem IsPressed.l_le (within : cell.IsPressed) : cell.pressed.l ≤ cell.rest.l := by
+  linarith [within.l_eq, within.1]
+
+/-- A cell that is not compressed has its length at rest. -/
+theorem pressed_eq (none : cell.C = 0) : cell.pressed = cell.rest := by
+  simp only [pressed, Rod.lengthened, none, neg_zero, add_zero, max_eq_left cell.rest.l_nonneg]
+
+/-- No compression is in order. -/
+theorem isPressed_of_eq (none : cell.C = 0) : cell.IsPressed :=
+  ⟨none.ge, none.trans_le cell.rest.l_nonneg⟩
+
+end Cell
+
 /-- **What a cell's rules see**, with signals indexed by `κ`. -/
 structure Reading (κ ξ M : Type*) where
   /-- the time -/

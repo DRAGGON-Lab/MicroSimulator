@@ -330,7 +330,8 @@ theorem marginOf_eq_marginAt (i : start.alive) (kind : Condition) :
   have senses : Senses (rest start) 0 (fun i k => model.exchangeKernel.read (start.cell i).rest
       (start.c k), numbersOf start.cell) :=
     ⟨funext fun i => (cellOf_numbersOf (i := i) rfl rfl rfl rfl rfl rfl rfl
-      (inRange.species_nonneg i)).symm, fun _ => rfl, fun _ _ => rfl,
+      (inRange.species_nonneg i)).symm, fun i => Cell.pressed_eq (inRange.unpressed i),
+      fun _ _ => rfl,
       fun i k => read_nonneg (inRange.c_nonneg k) _⟩
   exact (marginOf_eq i kind).trans (margin_eq senses i kind)
 

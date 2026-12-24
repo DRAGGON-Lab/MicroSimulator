@@ -238,6 +238,7 @@ theorem isSolution_motionOf (T_nonneg : 0 ≤ T) (unpressed : ∀ i, (start.cell
   rod_l t _ i := by
     change (cellOf (z t) i).rest.l = (cellOf (z t) i).rest.l - (start.cell i).C
     rw [unpressed i, sub_zero]
+  C_nonneg _ _ i := (unpressed i).ge
   contact _ _ _ := rfl
   flow := .of_forall fun _ _ => rfl
   moves i := by

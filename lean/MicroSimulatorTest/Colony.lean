@@ -27,13 +27,13 @@ noncomputable def ball : Kernel space where
       measure_ball_lt_top.ne).ne'
 
 open Classical in
-/-- A cell divides in the middle when its length at rest is the width of its two new caps. -/
+/-- A cell divides in the middle when its length is the width of its two new caps. -/
 noncomputable def dividing : Events space Empty Empty Unit where
   Kind := Unit
   hazard _ _ := 0
-  margin now i _ := (now.cell i).rest.l - 2 * (now.cell i).rest.r
+  margin now i _ := (now.cell i).pressed.l - 2 * (now.cell i).rest.r
   jump now i _ :=
-    if long_enough : 2 * (now.cell i).rest.r ≤ (now.cell i).rest.l then
+    if long_enough : 2 * (now.cell i).rest.r ≤ (now.cell i).pressed.l then
       now.toState.divide i ⟨1 / 2, by norm_num, by norm_num, long_enough⟩ 0 nofun fun _ => ()
     else now.toState.change i ()
   hazard_nonneg _ _ := le_rfl
@@ -124,6 +124,7 @@ theorem isSolution_growing (start : State space Empty Empty Unit)
     refine integrates_zero T (start.cell i).C fun t => ?_
     change (_ * 0 / _ - (start.cell i).C) / _ = 0
     rw [unpressed i, mul_zero, zero_div, sub_zero, zero_div]
+  C_nonneg _ _ i := (unpressed i).ge
   contact _ _ _ := rfl
   flow := .of_forall fun _ _ => rfl
   moves i := by
@@ -211,8 +212,11 @@ noncomputable def birth : Stretch space Empty Empty Unit :=
   ⟨daughters, 0, growing daughters⟩
 
 /-- The founder has room for two daughters after the time `log 2`. -/
-theorem long_enough : 2 * (grown coccus (Real.log 2)).r ≤ (grown coccus (Real.log 2)).l := by
-  rw [l_grown _ (Real.log_nonneg one_le_two), Real.exp_log two_pos]
+theorem long_enough : 2 * (grown coccus (Real.log 2)).r ≤
+    ((growth.posture growth.length).cell only).pressed.l := by
+  rw [Cell.pressed_eq (cell := (growth.posture growth.length).cell only) rfl]
+  refine le_of_le_of_eq ?_ (l_grown _ (Real.log_nonneg one_le_two)).symm
+  rw [Real.exp_log two_pos]
   change (2 : ℝ) * 1 ≤ _
   norm_num
 
@@ -231,17 +235,20 @@ theorem daughter_eq : ∀ i, ((dividing.jump (growth.posture growth.length) only
     fun _ => 0).cell i).C = 0 := by
   rw [daughters_eq]
   intro i
-  have size : (grown coccus (Real.log 2)).l = 2 := by
-    rw [l_grown _ (Real.log_nonneg one_le_two), Real.exp_log two_pos]
+  have size : ((growth.posture growth.length).cell only).pressed.l = 2 := by
+    rw [Cell.pressed_eq (cell := (growth.posture growth.length).cell only) rfl]
+    refine (l_grown _ (Real.log_nonneg one_le_two)).trans ?_
+    rw [Real.exp_log two_pos]
     norm_num
-  have first : 1 / 2 * ((grown coccus (Real.log 2)).l - 2 * 1) = 0 := by rw [size]; norm_num
-  have second : (1 - 1 / 2) * ((grown coccus (Real.log 2)).l - 2 * 1) = 0 := by
-    rw [size]; norm_num
+  have half (α : ℝ) : max (α * (((growth.posture growth.length).cell only).pressed.l - 2 * 1) +
+      α * 0) 0 = 0 := by
+    rw [size]
+    norm_num
   have i_mem := i.2
   simp only [State.divide] at i_mem ⊢
   split_ifs with h₁ h₂ h₃
-  · exact ⟨first, rfl, rfl, mul_zero _⟩
-  · exact ⟨second, rfl, rfl, mul_zero _⟩
+  · exact ⟨half (1 / 2), rfl, rfl, mul_zero _⟩
+  · exact ⟨half (1 - 1 / 2), rfl, rfl, mul_zero _⟩
   · have founder_only : (i : Name) = only := Finset.mem_singleton.mp h₃
     simp only [Finset.mem_insert, h₁, h₂, false_or, Finset.mem_erase] at i_mem
     exact absurd founder_only i_mem.1
@@ -268,8 +275,9 @@ theorem isHistory (draws : Draws) (waits : ∀ i, 0 < (draws i).1) :
     | 0, _, t, t_mem, i => by
       rintro ⟨_ | _, due⟩
       · exact absurd (sub_nonneg.mp due) (not_le.mpr (waits _))
-      · change 0 ≤ (grown coccus t).l - 2 * 1 at due
-        rw [l_grown t t_mem.1] at due
+      · change 0 ≤ ((growth.posture t).cell i).pressed.l - 2 * 1 at due
+        rw [Cell.pressed_eq (cell := (growth.posture t).cell i) rfl,
+          show ((growth.posture t).cell i).rest.l = _ from l_grown t t_mem.1] at due
         have small := (Real.lt_log_iff_exp_lt two_pos).mp t_mem.2
         linarith
     | _ + 1, _, _, t_mem, _ => absurd t_mem.2 (not_lt.mpr t_mem.1)
@@ -284,12 +292,17 @@ theorem isHistory (draws : Draws) (waits : ∀ i, 0 < (draws i).1) :
     change (0 : ℝ) + Real.log 2 = _
     ring
   settled i := by
-    obtain ⟨l_eq, r_eq, waited_eq, _⟩ := daughter_eq i
+    obtain ⟨l_eq, r_eq, waited_eq, C_eq⟩ := daughter_eq i
     rintro ⟨_ | _, due⟩
     · refine absurd (sub_nonneg.mp due) (not_le.mpr ?_)
       change Cell.waited _ < _
       exact waited_eq.trans_lt (waits _)
-    · change 0 ≤ (_ + 2 * _) * Real.exp (max 0 0) - 2 * _ - 2 * _ at due
+    · have none : (((stretches 1).posture (stretches 1).length).cell i).pressed =
+          (((stretches 1).posture (stretches 1).length).cell i).rest := Cell.pressed_eq C_eq
+      replace due : 0 ≤ (((stretches 1).posture (stretches 1).length).cell i).pressed.l -
+        2 * (((stretches 1).posture (stretches 1).length).cell i).rest.r := due
+      rw [none] at due
+      change 0 ≤ (_ + 2 * _) * Real.exp (max 0 0) - 2 * _ - 2 * _ at due
       rw [l_eq, max_self, Real.exp_zero] at due
       have r_pos : 0 < (((stretches 1).posture (stretches 1).length).cell i).rest.r := Rod.r_pos _
       linarith

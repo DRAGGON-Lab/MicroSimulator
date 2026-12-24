@@ -84,6 +84,7 @@ theorem CoupledModel.IsSolution.restart {model : CoupledModel device κ ξ M} {T
       rod_p := fun t t_mem => solves.rod_p _ (later t_mem)
       rod_r := fun t t_mem => solves.rod_r _ (later t_mem)
       rod_l := fun t t_mem => solves.rod_l _ (later t_mem)
+      C_nonneg := fun t t_mem => solves.C_nonneg _ (later t_mem)
       contact := fun t t_mem => solves.contact _ (later t_mem)
       flow := ?_
       moves := fun i => ?_

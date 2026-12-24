@@ -29,19 +29,18 @@ variable {model : Model}
 
 /-! ### The posture of a state -/
 
-/-- **The posture of a state** whose cells bear no load. -/
+/-- **The posture of a state** whose cells nothing touches. -/
 def settled (state : model.State) : model.Posture where
   toState := state
-  rod i := (state.cell i).rest
+  rod i := (state.cell i).pressed
   g _ := ⟨0, 0, 0, 0⟩
 
 /-- A solution is in the posture of its state. -/
 theorem postureAt_eq_settled {start : model.State} {T t : ℝ} {motion : MotionFrom start}
-    (solves : model.coupled.IsSolution T start motion) (unpressed : ∀ i, (start.cell i).C = 0)
-    (t_mem : t ∈ Icc 0 T) :
+    (solves : model.coupled.IsSolution T start motion) (t_mem : t ∈ Icc 0 T) :
     postureAt motion t = settled (postureAt motion t).toState := by
-  have rods : motion.rod t = fun i => (motion.cell t i).rest :=
-    funext fun i => rod_eq solves unpressed t_mem i
+  have rods : motion.rod t = fun i => (motion.cell t i).pressed :=
+    funext (solves.rod_eq_pressed t_mem)
   have forces : motion.g t = fun _ => ⟨0, 0, 0, 0⟩ := funext fun i => solves.contact t t_mem i
   unfold postureAt Motion.posture settled
   rw [rods, forces]
@@ -51,7 +50,7 @@ theorem postureAt_eq_settled {start : model.State} {T t : ℝ} {motion : MotionF
 /-- A motion in which nothing happens. -/
 noncomputable def rest (start : model.State) : MotionFrom start where
   cell _ := start.cell
-  rod _ i := (start.cell i).rest
+  rod _ i := (start.cell i).pressed
   g _ _ := ⟨0, 0, 0, 0⟩
   u _ := 0
   c _ k := WithLp.toLp 2 (start.c k, 0)
@@ -90,7 +89,7 @@ theorem postureAt_eq_advance {motion : MotionFrom start}
   (posture_eq_of_isSolution sound covered inRange t_mem.1 (solves.mono t_mem)
     (isSolution_solutionOf sound covered inRange t_mem.1) ⟨t_mem.1, le_rfl⟩).trans
       (postureAt_eq_settled (isSolution_solutionOf sound covered inRange t_mem.1)
-        inRange.unpressed ⟨t_mem.1, le_rfl⟩)
+        ⟨t_mem.1, le_rfl⟩)
 
 /-- These states have the cells and the signals of the solution. -/
 theorem advance_parts {motion : MotionFrom start}

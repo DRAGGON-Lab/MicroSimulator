@@ -53,16 +53,47 @@ structure IsDaughter (parent : Cell (Fin model.names.species) (Mark model.names)
   r_eq : daughter.rest.r = parent.rest.r
   /-- it has its length at rest if its parent does -/
   unpressed : parent.C = 0 → daughter.C = 0
+  /-- its compression is in order -/
+  pressed : daughter.IsPressed
   /-- the other daughter takes at least the length of two caps -/
   L_le : daughter.rest.L + 2 * parent.rest.r ≤ parent.rest.L
   /-- it lies within its parent -/
   place_le : ‖daughter.rest.x‖ + daughter.rest.L ≤ ‖parent.rest.x‖ + parent.rest.L
   /-- a length is drawn at which it divides -/
   divisionLength_eq : daughter.mark.divisionLength =
-    (model.strain parent.mark.strain).nextDivision (drawFor u second 3) daughter.rest.l
+    (model.strain parent.mark.strain).nextDivision (drawFor u second 3) daughter.pressed.l
+
+/-- What one daughter is of the parent's length, for its share `α`: it leaves two caps, and lies
+within the parent. -/
+private theorem daughter_le {parent : Cell (Fin model.names.species) (Mark model.names)}
+    (pressed : parent.IsPressed) {α : ℝ} (α_pos : 0 < α) (α_lt_one : α < 1)
+    (room : 2 * parent.rest.r ≤ parent.pressed.l) {rod : Rod}
+    (l_eq : rod.l = α * (parent.pressed.l - 2 * parent.rest.r)) (r_eq : rod.r = parent.rest.r)
+    (near : ‖rod.x‖ ≤ ‖parent.rest.x‖ + (parent.pressed.l - rod.l) / 2) :
+    (rod.lengthened (α * parent.C)).L + 2 * parent.rest.r ≤ parent.rest.L ∧
+      ‖rod.x‖ + (rod.lengthened (α * parent.C)).L ≤ ‖parent.rest.x‖ + parent.rest.L := by
+  have share_nonneg := mul_nonneg α_pos.le pressed.1
+  have share_le : α * parent.C ≤ parent.C := mul_le_of_le_one_left pressed.1 α_lt_one.le
+  have shorter : rod.l ≤ parent.pressed.l - 2 * parent.rest.r :=
+    l_eq.trans_le (mul_le_of_le_one_left (sub_nonneg.mpr room) α_lt_one.le)
+  have length := pressed.l_eq
+  have r_pos := parent.rest.r_pos
+  have L_eq : (rod.lengthened (α * parent.C)).L = rod.l + α * parent.C + 2 * parent.rest.r := by
+    change max (rod.l + α * parent.C) 0 + 2 * rod.r = _
+    rw [max_eq_left (add_nonneg rod.l_nonneg share_nonneg), r_eq]
+  rw [L_eq]
+  unfold Rod.L
+  constructor <;> linarith
+
+/-- A rod that is made longer and then shorter by the same has its length. -/
+private theorem pressed_l_lengthened (rod : Rod) {C : ℝ} (C_nonneg : 0 ≤ C) :
+    ((rod.lengthened C).lengthened (-C)).l = rod.l := by
+  change max (max (rod.l + C) 0 + -C) 0 = _
+  rw [max_eq_left (add_nonneg rod.l_nonneg C_nonneg), add_neg_cancel_right,
+    max_eq_left rod.l_nonneg]
 
 /-- **Each cell after an event** is a daughter, or was there before. -/
-theorem jump_cases {now : model.Posture} {i : now.alive}
+theorem jump_cases {now : model.Posture} {i : now.alive} (pressed : (now.cell i).IsPressed)
     (due : ∃ kind, 0 ≤ model.margin now i kind) (u : ℕ → unitInterval)
     (j : (model.jump now i u).alive) :
     (∃ alive : ↑j ∈ now.alive, (model.jump now i u).cell j = now.cell ⟨j, alive⟩) ∨
@@ -72,47 +103,45 @@ theorem jump_cases {now : model.Posture} {i : now.alive}
   unfold jump at next_eq
   dsimp only at next_eq
   split_ifs at next_eq with divides leaves <;> subst next_eq
-  · generalize (model.strainOf now i).division u (now.cell i).rest divides.1 = division
+  · generalize (model.strainOf now i).division u (now.cell i).pressed divides.1 = division
     intro j
     have mem := j.2
     have room := divides.1
     have r_pos := (now.cell i).rest.r_pos
-    have l_nonneg := (now.cell i).rest.l_nonneg
     have α_pos := division.α_pos
     have α_lt_one := division.α_lt_one
+    have α_pos' : 0 < 1 - division.α := by linarith
+    have α_lt_one' : 1 - division.α < 1 := by linarith
+    have caps : 0 ≤ (now.cell i).pressed.l - 2 * (now.cell i).rest.r := sub_nonneg.mpr room
     simp only [State.divide, Finset.mem_insert, Finset.mem_erase] at mem
     by_cases first : (j : Name) = Name.daughter i (now.cell i).events false
     · refine .inr ⟨false, ?_⟩
       simp only [State.divide, ite_eq_left first]
-      have shorter : division.first.l ≤ (now.cell i).rest.l - 2 * (now.cell i).rest.r := by
-        change division.α * ((now.cell i).rest.l - 2 * (now.cell i).rest.r) ≤ _
-        nlinarith
-      have near := (norm_shift_le (x := (now.cell i).rest.x) (now.cell i).rest.unit_p
-        (l := (now.cell i).rest.l) (l' := division.first.l) (by linarith)).1
+      have share := mul_nonneg α_pos.le pressed.1
+      have shorter : division.first.l ≤ (now.cell i).pressed.l - 2 * (now.cell i).rest.r :=
+        mul_le_of_le_one_left caps α_lt_one.le
+      have near := (norm_shift_le (x := (now.cell i).pressed.x) (now.cell i).pressed.unit_p
+        (l := (now.cell i).pressed.l) (l' := division.first.l) (by linarith)).1
       rw [← division.x_first] at near
-      refine ⟨first, rfl, rfl, rfl, rfl, rfl, mul_eq_zero_of_right _, ?_, ?_, rfl⟩
-      · change division.first.l + 2 * (now.cell i).rest.r + 2 * (now.cell i).rest.r ≤
-          (now.cell i).rest.l + 2 * (now.cell i).rest.r
-        linarith
-      · change ‖division.first.x‖ + (division.first.l + 2 * (now.cell i).rest.r) ≤
-          _ + ((now.cell i).rest.l + 2 * (now.cell i).rest.r)
-        linarith
+      obtain ⟨L_le, place_le⟩ := daughter_le pressed α_pos α_lt_one room
+        (rod := division.first.towards _) rfl rfl near
+      exact ⟨first, rfl, rfl, rfl, rfl, rfl, mul_eq_zero_of_right _,
+        Cell.isPressed_lengthened _ share, L_le, place_le,
+        congrArg ((model.strain _).nextDivision _) (pressed_l_lengthened _ share).symm⟩
     by_cases second : (j : Name) = Name.daughter i (now.cell i).events true
     · refine .inr ⟨true, ?_⟩
       simp only [State.divide, ite_eq_right first, ite_eq_left second]
-      have shorter : division.second.l ≤ (now.cell i).rest.l - 2 * (now.cell i).rest.r := by
-        change (1 - division.α) * ((now.cell i).rest.l - 2 * (now.cell i).rest.r) ≤ _
-        nlinarith
-      have near := (norm_shift_le (x := (now.cell i).rest.x) (now.cell i).rest.unit_p
-        (l := (now.cell i).rest.l) (l' := division.second.l) (by linarith)).2
+      have share := mul_nonneg α_pos'.le pressed.1
+      have shorter : division.second.l ≤ (now.cell i).pressed.l - 2 * (now.cell i).rest.r :=
+        mul_le_of_le_one_left caps α_lt_one'.le
+      have near := (norm_shift_le (x := (now.cell i).pressed.x) (now.cell i).pressed.unit_p
+        (l := (now.cell i).pressed.l) (l' := division.second.l) (by linarith)).2
       rw [← division.x_second] at near
-      refine ⟨second, rfl, rfl, rfl, rfl, rfl, mul_eq_zero_of_right _, ?_, ?_, rfl⟩
-      · change division.second.l + 2 * (now.cell i).rest.r + 2 * (now.cell i).rest.r ≤
-          (now.cell i).rest.l + 2 * (now.cell i).rest.r
-        linarith
-      · change ‖division.second.x‖ + (division.second.l + 2 * (now.cell i).rest.r) ≤
-          _ + ((now.cell i).rest.l + 2 * (now.cell i).rest.r)
-        linarith
+      obtain ⟨L_le, place_le⟩ := daughter_le pressed α_pos' α_lt_one' room
+        (rod := division.second.towards _) rfl rfl near
+      exact ⟨second, rfl, rfl, rfl, rfl, rfl, mul_eq_zero_of_right _,
+        Cell.isPressed_lengthened _ share, L_le, place_le,
+        congrArg ((model.strain _).nextDivision _) (pressed_l_lengthened _ share).symm⟩
     have old := (mem.resolve_left first).resolve_left second
     refine .inl ⟨old.2, ?_⟩
     simp only [State.divide, ite_eq_right first, ite_eq_right second, dite_eq_left old.2]
@@ -132,7 +161,7 @@ theorem jump_biomass_le {now : model.Posture} {r₀ : ℝ} (orderly : now.IsOrde
   unfold jump
   dsimp only
   split_ifs
-  · exact (State.biomass_divide _ _ _ _ (orderly.isFresh i)).le
+  · exact (State.biomass_divide _ _ _ _ (orderly.pressed i) (orderly.isFresh i)).le
   · rw [State.biomass_remove]
     refine sub_le_self _ ?_
     have r_pos := (now.cell i).rest.r_pos
@@ -150,7 +179,7 @@ variable {limits : model.Limits} {reach : ℝ}
 theorem InRange.jump {now : model.Posture} (within : InRange limits reach now.toState)
     {i : now.alive} (due : ∃ kind, 0 ≤ model.margin now i kind) (u : ℕ → unitInterval) :
     InRange limits reach (model.jump now i u) := by
-  have cases := jump_cases due u
+  have cases := jump_cases (within.orderly.pressed i) due u
   have thin := limits.thinnest_pos
   obtain ⟨orderly, _⟩ := jump_le thin within.orderly due u
   refine ⟨orderly, fun j => ?_, fun j => ?_, fun j => ?_, fun j s => ?_, ?_, fun j => ?_,
@@ -191,7 +220,8 @@ theorem InRange.jump {now : model.Posture} (within : InRange limits reach now.to
       | none => simpa using within.reach_nonneg
       | some length' =>
         have drawn := limits.sample_le _ _ length bounded (drawFor u second 3)
-        have l_nonneg := ((model.jump now i u).cell j).rest.l_nonneg
+        have l_nonneg := ((model.jump now i u).cell j).pressed.l_nonneg
+        have l_le := daughter.pressed.l_le
         have r_pos := ((model.jump now i u).cell j).rest.r_pos
         have far := within.place_le i
         have inside := daughter.place_le
@@ -207,7 +237,7 @@ theorem InRange.jump {now : model.Posture} (within : InRange limits reach now.to
   · exact (jump_biomass_le within.orderly i u).trans within.biomass_le
 
 /-- **No number of the census but the species rises at an event.** -/
-theorem census_jump_le {now : model.Posture} {i : now.alive}
+theorem census_jump_le {now : model.Posture} {i : now.alive} (pressed : (now.cell i).IsPressed)
     (due : ∃ kind, 0 ≤ model.margin now i kind) (u : ℕ → unitInterval)
     {v : model.names.Quantity} (other : ∀ s, v ≠ .species s) :
     census (model.jump now i u) reach v ≤ census now.toState reach v := by
@@ -219,7 +249,7 @@ theorem census_jump_le {now : model.Posture} {i : now.alive}
     have each (i : now.alive) : (now.cell i).rest.L ≤ ‖fun i => (now.cell i).rest.L‖ :=
       (le_abs_self _).trans (norm_le_pi_norm (fun i => (now.cell i).rest.L) i)
     refine (abs_of_pos ((model.jump now i u).cell j).rest.L_pos).trans_le ?_
-    rcases jump_cases due u j with ⟨_, same⟩ | ⟨_, daughter⟩
+    rcases jump_cases pressed due u j with ⟨_, same⟩ | ⟨_, daughter⟩
     · exact same ▸ each _
     · linarith [daughter.L_le, (now.cell i).rest.r_pos, each i]
   | colony => exact le_rfl

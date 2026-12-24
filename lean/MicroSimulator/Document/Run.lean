@@ -148,7 +148,7 @@ theorem exists_made_le_of_ne (limits : model.Limits) (sound : model.isSound)
       obtain ⟨i, next, start_eq⟩ := run.jumps j (Nat.lt_of_succ_le j_lt)
       have orderly := (inRange_run_at sound waits run inRange j_le last).orderly
       have fall := census_jump_le (reach := reaches limits reach stretch (j + 1))
-        (orderly.exists_margin waits next.1)
+        (orderly.pressed i) (orderly.exists_margin waits next.1)
         (draws.next ((stretch j).posture (stretch j).length) i).2 other
       have made_eq : madeOf limits reach stretch v (j + 1) 0 = _ := (made_length _ j).symm
       rw [start_eq, made_eq]
@@ -347,7 +347,7 @@ theorem IsKept.jump {now : model.Posture} (within : InRange limits reach now.toS
         (model.strain n).inherits (draws p).2 q second s ≤ F * q s)
     {i : now.alive} (due : ∃ kind, 0 ≤ model.margin now i kind) :
     IsKept s cells limits.thinnest G T L₀ F τ a (model.jump now i (draws.next now i).2) := by
-  have cases := jump_cases due (draws.next now i).2
+  have cases := jump_cases (within.orderly.pressed i) due (draws.next now i).2
   have thin := limits.thinnest_pos
   refine ⟨fun j multiplies => ?_, fun j never => ?_⟩
   · rcases cases j with ⟨alive, same⟩ | ⟨second, daughter⟩

@@ -124,18 +124,7 @@ theorem C_eq (unpressed : ∀ i, (start.cell i).C = 0) {t : ℝ} (t_mem : t ∈ 
 /-- No load shortens a cell that nothing touches. -/
 theorem rod_eq (unpressed : ∀ i, (start.cell i).C = 0) {t : ℝ} (t_mem : t ∈ Icc 0 T)
     (i : start.alive) : motion.rod t i = (motion.cell t i).rest := by
-  have l_eq := solves.rod_l t t_mem i
-  rw [C_eq solves unpressed t_mem i] at l_eq
-  have x_eq := solves.rod_x t t_mem i
-  have p_eq := solves.rod_p t t_mem i
-  have r_eq := solves.rod_r t t_mem i
-  generalize (motion.cell t i).rest = rest at *
-  generalize motion.rod t i = rod at *
-  obtain ⟨x, p, l, r, _, _, _⟩ := rod
-  obtain ⟨x', p', l', r', _, _, _⟩ := rest
-  simp only [sub_zero] at x_eq p_eq r_eq l_eq
-  subst x_eq p_eq r_eq l_eq
-  rfl
+  rw [solves.rod_eq_pressed t_mem i, Cell.pressed_eq (C_eq solves unpressed t_mem i)]
 
 /-- A cell that is held in place stays there. -/
 theorem x_eq {t : ℝ} (t_mem : t ∈ Icc 0 T) (i : start.alive) :
@@ -226,9 +215,10 @@ theorem exists_inRange {t : ℝ} (t_mem : t ∈ Icc 0 T) :
     have := Finset.single_le_sum (f := fun i => |(motion.cell t i).mark.divisionLength|)
       (fun _ _ => abs_nonneg _) (Finset.mem_univ i)
     linarith
-  refine ⟨far, ⟨⟨fun i => ?_, fun i => ?_, fun i j k rest descends => ?_⟩, fun i => ?_, fun i => ?_,
-    C_eq solves inRange.unpressed t_mem, fun i s => solves.species_nonneg t t_mem i s,
-    fun k => solves.c_nonneg k t t_mem, fun i => ?_, fun i => ?_, fun i _ => ?_, ?_⟩⟩
+  refine ⟨far, ⟨⟨fun i => ?_, solves.isPressed t_mem, fun i => ?_, fun i j k rest descends => ?_⟩,
+    fun i => ?_, fun i => ?_, C_eq solves inRange.unpressed t_mem,
+    fun i s => solves.species_nonneg t t_mem i s, fun k => solves.c_nonneg k t t_mem, fun i => ?_,
+    fun i => ?_, fun i _ => ?_, ?_⟩⟩
   · exact (inRange.orderly.thick i).trans_eq (solves.radius t t_mem i).symm
   · refine ((solves.waits i).eq t t_mem).trans ?_
     have still : ∀ s,

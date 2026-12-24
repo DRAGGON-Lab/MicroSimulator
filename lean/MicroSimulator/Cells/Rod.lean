@@ -118,6 +118,17 @@ noncomputable def towards (d : ℝ³) : Rod where
   l_nonneg := rod.l_nonneg
   r_pos := rod.r_pos
 
+/-- **The rod made longer** by `d` at the same center, or shorter where `d` is negative. No rod is
+shorter than a point. -/
+def lengthened (d : ℝ) : Rod where
+  x := rod.x
+  p := rod.p
+  l := max (rod.l + d) 0
+  r := rod.r
+  unit_p := rod.unit_p
+  l_nonneg := le_max_right _ _
+  r_pos := rod.r_pos
+
 /-- A turn does not change the biomass. -/
 theorem B_towards (d : ℝ³) : (rod.towards d).B = rod.B :=
   rfl

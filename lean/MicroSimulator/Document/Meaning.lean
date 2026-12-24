@@ -32,9 +32,9 @@ breaks a signal down, is spread over a tent of a radius that the document states
 ## The events of a cell
 
 Four kinds of condition end in an event: the length at which a cell divides, a condition on which it
-divides, its death, and its removal. A cell divides only when it has room for two new caps, so the
-margin of both divisions is at most `l - 2r`. Where a cell can divide and die at one instant, it
-divides.
+divides, its death, and its removal. The length of a cell is that which it has under its load. A
+cell divides only when it has room for two new caps, so the margin of both divisions is at most
+`l - 2r`. Where a cell can divide and die at one instant, it divides.
 
 A division draws a share for the first daughter, and for each daughter a turn of its axis of at most
 a thousandth along each coordinate, a length at which to divide, and a factor for each species. The
@@ -195,12 +195,12 @@ inductive Condition where
 /-- **The margin of each condition** of a cell. -/
 noncomputable def margin (now : model.Posture) (i : now.alive) : Condition → ℝ
   | .divisionLength => (model.strainOf now i).divisionLength.elim (-1) fun _ =>
-    min ((now.cell i).rest.l - (now.cell i).mark.divisionLength)
-      ((now.cell i).rest.l - 2 * (now.cell i).rest.r)
+    min ((now.cell i).pressed.l - (now.cell i).mark.divisionLength)
+      ((now.cell i).pressed.l - 2 * (now.cell i).rest.r)
   | .divisionCondition => min
     ((model.strainOf now i).marginOf (model.reading now i)
       (model.strainOf now i).divisionCondition)
-    ((now.cell i).rest.l - 2 * (now.cell i).rest.r)
+    ((now.cell i).pressed.l - 2 * (now.cell i).rest.r)
   | .death => (model.strainOf now i).marginOf (model.reading now i) (model.strainOf now i).death
   | .removal => (model.strainOf now i).marginOf (model.reading now i) model.environment.removal
 
@@ -256,9 +256,9 @@ noncomputable def jump (now : model.Posture) (i : now.alive) (u : ℕ → unitIn
     model.State :=
   let cell := now.cell i
   let strain := model.strainOf now i
-  if due : 2 * cell.rest.r ≤ cell.rest.l ∧
+  if due : 2 * cell.rest.r ≤ cell.pressed.l ∧
       (0 ≤ model.margin now i .divisionLength ∨ 0 ≤ model.margin now i .divisionCondition) then
-    let division := strain.division u cell.rest due.1
+    let division := strain.division u cell.pressed due.1
     let length (second : Bool) : ℝ := if second then division.second.l else division.first.l
     now.toState.divide i division (strain.turn u) (strain.inherits u cell.q) fun second =>
       { cell.mark with

@@ -33,11 +33,13 @@ namespace State
 
 variable {σ : Type*} {device : Device σ} {κ ξ M : Type*} (state : State device κ ξ M)
 
-/-- **Orderly states.** No cell is thinner than `r₀`, none has waited, and a cell that descends from
-another comes from an event that has happened. -/
+/-- **Orderly states.** No cell is thinner than `r₀`, the compression of each is in order, none has
+waited, and a cell that descends from another comes from an event that has happened. -/
 structure IsOrderly (r₀ : ℝ) : Prop where
   /-- no cell is thinner -/
   thick : ∀ i, r₀ ≤ (state.cell i).rest.r
+  /-- the compression of a cell is in order -/
+  pressed : ∀ i, (state.cell i).IsPressed
   /-- no cell has waited -/
   waited_eq : ∀ i, (state.cell i).waited = 0
   /-- a cell that descends from another comes from an event that has happened -/
@@ -92,18 +94,26 @@ theorem biomass_remove (i : state.alive) :
 theorem IsOrderly.remove (orderly : state.IsOrderly r₀) (i : state.alive) :
     (state.remove i).IsOrderly r₀ where
   thick _ := orderly.thick _
+  pressed _ := orderly.pressed _
   waited_eq _ := orderly.waited_eq _
   descends j k := orderly.descends ⟨j, Finset.mem_of_mem_erase j.2⟩
     ⟨k, Finset.mem_of_mem_erase k.2⟩
 
 /-! ### A cell divides -/
 
+/-- A rod that is made longer by a compression leaves room for it. -/
+theorem _root_.MicroSimulator.Cell.isPressed_lengthened (rod : Rod) {C : ℝ} (C_nonneg : 0 ≤ C)
+    {q : ξ → ℝ} {mark : M} {events : ℕ} {waited : ℝ} :
+    (⟨rod.lengthened C, C, q, mark, events, waited⟩ : Cell ξ M).IsPressed :=
+  ⟨C_nonneg, (le_add_of_nonneg_left rod.l_nonneg).trans (le_max_left _ _)⟩
+
 /-- What a cell is after a division: a daughter, or a cell that was there. -/
-private theorem divide_cases {i : state.alive} (division : Division (state.cell i).rest)
+private theorem divide_cases {i : state.alive} (division : Division (state.cell i).pressed)
     (turn : Bool → ℝ³) (q : Bool → ξ → ℝ) (mark : Bool → M)
     (j : (state.divide i division turn q mark).alive) :
     (∃ second, (j : Name) = Name.daughter i (state.cell i).events second ∧
       ((state.divide i division turn q mark).cell j).rest.r = (state.cell i).rest.r ∧
+      ((state.cell i).IsPressed → ((state.divide i division turn q mark).cell j).IsPressed) ∧
       ((state.divide i division turn q mark).cell j).waited = 0) ∨
     ∃ alive : ↑j ∈ state.alive, (j : Name) ≠ i ∧
       (state.divide i division turn q mark).cell j = state.cell ⟨j, alive⟩ := by
@@ -112,25 +122,30 @@ private theorem divide_cases {i : state.alive} (division : Division (state.cell 
   by_cases first : (j : Name) = Name.daughter i (state.cell i).events false
   · refine .inl ⟨false, first, ?_⟩
     simp only [divide, ite_eq_left first]
-    exact ⟨rfl, trivial⟩
+    exact ⟨rfl, fun pressed => Cell.isPressed_lengthened _
+      (mul_nonneg division.α_pos.le pressed.1), trivial⟩
   by_cases second : (j : Name) = Name.daughter i (state.cell i).events true
   · refine .inl ⟨true, second, ?_⟩
     simp only [divide, ite_eq_right first, ite_eq_left second]
-    exact ⟨rfl, trivial⟩
+    exact ⟨rfl, fun pressed => Cell.isPressed_lengthened _
+      (mul_nonneg (sub_nonneg.mpr division.α_lt_one.le) pressed.1), trivial⟩
   have old := (j_mem.resolve_left first).resolve_left second
   refine .inr ⟨old.2, old.1, ?_⟩
   simp only [divide, ite_eq_right first, ite_eq_right second, dite_eq_left old.2]
 
 /-- A state stays orderly when a cell divides. -/
 theorem IsOrderly.divide (orderly : state.IsOrderly r₀) (i : state.alive)
-    (division : Division (state.cell i).rest) (turn : Bool → ℝ³) (q : Bool → ξ → ℝ)
+    (division : Division (state.cell i).pressed) (turn : Bool → ℝ³) (q : Bool → ξ → ℝ)
     (mark : Bool → M) : (state.divide i division turn q mark).IsOrderly r₀ := by
   have cases := divide_cases division turn q mark
-  refine ⟨fun j => ?_, fun j => ?_, fun a b k rest descends => ?_⟩
+  refine ⟨fun j => ?_, fun j => ?_, fun j => ?_, fun a b k rest descends => ?_⟩
   · rcases cases j with ⟨_, _, r_eq, _⟩ | ⟨_, _, same⟩
     · exact r_eq ▸ orderly.thick i
     · exact same ▸ orderly.thick _
-  · rcases cases j with ⟨_, _, _, waited⟩ | ⟨_, _, same⟩
+  · rcases cases j with ⟨_, _, _, pressed, _⟩ | ⟨_, _, same⟩
+    · exact pressed (orderly.pressed i)
+    · exact same ▸ orderly.pressed _
+  · rcases cases j with ⟨_, _, _, _, waited⟩ | ⟨_, _, same⟩
     · exact waited
     · exact same ▸ orderly.waited_eq _
   rcases cases a with ⟨second, a_eq, _⟩ | ⟨a_alive, a_ne, a_same⟩ <;>
@@ -157,7 +172,7 @@ theorem IsOrderly.divide (orderly : state.IsOrderly r₀) (i : state.alive)
     exact orderly.descends ⟨a, a_alive⟩ ⟨b, b_alive⟩ k rest descends
 
 /-- A division makes one cell more, where the names of the daughters are new. -/
-theorem card_divide {i : state.alive} (division : Division (state.cell i).rest)
+theorem card_divide {i : state.alive} (division : Division (state.cell i).pressed)
     (turn : Bool → ℝ³) (q : Bool → ξ → ℝ) (mark : Bool → M) (fresh : state.IsFresh i) :
     (state.divide i division turn q mark).alive.card = state.alive.card + 1 := by
   have second_new : Name.daughter i (state.cell i).events true ∉ state.alive.erase i :=
@@ -180,7 +195,7 @@ variable {model : Model} {r₀ : ℝ}
 
 /-- **A cell that is due divides or leaves.** -/
 theorem not_due {now : model.Posture} {i : now.alive}
-    (divides : ¬ (2 * (now.cell i).rest.r ≤ (now.cell i).rest.l ∧
+    (divides : ¬ (2 * (now.cell i).rest.r ≤ (now.cell i).pressed.l ∧
       (0 ≤ model.margin now i .divisionLength ∨ 0 ≤ model.margin now i .divisionCondition)))
     (leaves : ¬ (0 ≤ model.margin now i .death ∨ 0 ≤ model.margin now i .removal)) :
     ¬ ∃ kind, 0 ≤ model.margin now i kind := by
@@ -193,12 +208,12 @@ theorem not_due {now : model.Posture} {i : now.alive}
       rw [states] at past
       norm_num at past
     | some length =>
-      have room : 2 * (now.cell i).rest.r ≤ (now.cell i).rest.l := by
+      have room : 2 * (now.cell i).rest.r ≤ (now.cell i).pressed.l := by
         rw [states] at past
         linarith [(le_min_iff.mp past).2]
       exact divides ⟨room, .inl past⟩
   | divisionCondition =>
-    have room : 2 * (now.cell i).rest.r ≤ (now.cell i).rest.l := by
+    have room : 2 * (now.cell i).rest.r ≤ (now.cell i).pressed.l := by
       linarith [(le_min_iff.mp past).2]
     exact divides ⟨room, .inr past⟩
   | death => exact leaves (.inl past)
@@ -215,7 +230,7 @@ theorem jump_le (r₀_pos : 0 < r₀) {now : model.Posture} (orderly : now.IsOrd
   dsimp only
   split_ifs with divides leaves
   · refine ⟨orderly.divide _ _ _ _ _, ?_⟩
-    rw [State.biomass_divide _ _ _ _ (orderly.isFresh i),
+    rw [State.biomass_divide _ _ _ _ (orderly.pressed i) (orderly.isFresh i),
       State.card_divide _ _ _ _ (orderly.isFresh i)]
     push_cast
     linarith
@@ -249,7 +264,7 @@ private theorem isOrderly_posture {stretch : Stretch model.device (Fin model.nam
     (length_nonneg : 0 ≤ stretch.length) (orderly : stretch.start.IsOrderly r₀) :
     (stretch.posture stretch.length).IsOrderly r₀ := by
   have last : stretch.length ∈ Icc 0 stretch.length := ⟨length_nonneg, le_rfl⟩
-  refine ⟨fun i => ?_, fun i => ?_, fun i j k rest descends => ?_⟩
+  refine ⟨fun i => ?_, solves.isPressed last, fun i => ?_, fun i j k rest descends => ?_⟩
   · exact (orderly.thick i).trans_eq (solves.radius _ last i).symm
   · refine ((solves.waits i).eq _ last).trans ?_
     have still : ∀ s,
@@ -316,7 +331,8 @@ theorem card_events_le (r₀_pos : 0 < r₀) {draws : Draws} (waits : ∀ name, 
 /-- **The starts of a sound model are orderly**, for the least of the radii of its strains. -/
 theorem IsStart.isOrderly {state : model.State} (allowed : model.IsStart state)
     (thin : ∀ s, r₀ ≤ ((model.strain s).leastRadius : ℝ)) : state.IsOrderly r₀ :=
-  ⟨fun i => (thin _).trans (allowed.least_radius i), allowed.waited_eq, allowed.descends⟩
+  ⟨fun i => (thin _).trans (allowed.least_radius i),
+    fun i => Cell.isPressed_of_eq (allowed.unpressed i), allowed.waited_eq, allowed.descends⟩
 
 end Model
 

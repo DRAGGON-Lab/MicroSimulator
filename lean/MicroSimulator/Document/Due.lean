@@ -37,10 +37,10 @@ noncomputable def conditionOf (s : Sensed start) (i : start.alive)
 /-- **The margin of each condition** of a cell that senses `s`. -/
 noncomputable def marginAt (s : Sensed start) (i : start.alive) : Condition → ℝ
   | .divisionLength => (strainAt i).divisionLength.elim (-1) fun _ =>
-    min ((cellOf s.2 i).rest.l - (start.cell i).mark.divisionLength)
-      ((cellOf s.2 i).rest.l - 2 * (start.cell i).rest.r)
+    min ((cellOf s.2 i).pressed.l - (start.cell i).mark.divisionLength)
+      ((cellOf s.2 i).pressed.l - 2 * (start.cell i).rest.r)
   | .divisionCondition => min (conditionOf s i (strainAt i).divisionCondition)
-    ((cellOf s.2 i).rest.l - 2 * (start.cell i).rest.r)
+    ((cellOf s.2 i).pressed.l - 2 * (start.cell i).rest.r)
   | .death => conditionOf s i (strainAt i).death
   | .removal => conditionOf s i model.environment.removal
 
@@ -85,10 +85,15 @@ theorem continuous_marginAt_alike (i : start.alive) (kind : Condition) :
   simp only [Strain.isSound, Bool.and_eq_true, List.all_cons, List.all_nil] at strain
   obtain ⟨division, death, removal, _⟩ := strain.1.1.2
   have length : Continuous fun p : Alike limits reach start × Sensed start =>
-      (cellOf (start := p.1.state) p.2.2 i).rest.l :=
-    (locallyLipschitz_number_alike (i, none)).continuous.max continuous_const
+      (cellOf (start := p.1.state) p.2.2 i).pressed.l := by
+    have same (p : Alike limits reach start × Sensed start) :
+        (cellOf (start := p.1.state) p.2.2 i).pressed.l = max (p.2.2 (i, none)) 0 :=
+      (congrArg Rod.l (Cell.pressed_eq (cell := cellOf (start := p.1.state) p.2.2 i)
+        (p.1.inRange.unpressed i))).trans rfl
+    simp only [same]
+    exact (locallyLipschitz_number_alike (i, none)).continuous.max continuous_const
   have room : Continuous fun p : Alike limits reach start × Sensed start =>
-      (cellOf (start := p.1.state) p.2.2 i).rest.l - 2 * (p.1.cell i).rest.r :=
+      (cellOf (start := p.1.state) p.2.2 i).pressed.l - 2 * (p.1.cell i).rest.r :=
     length.sub (continuous_const.mul (locallyLipschitz_r i).continuous)
   have divisionLength : Continuous fun p : Alike limits reach start × Sensed start =>
       (p.1.cell i).mark.divisionLength :=

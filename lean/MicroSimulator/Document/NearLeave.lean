@@ -31,12 +31,13 @@ variable {names : Vocabulary} (strain : Strain names) (u : ℕ → unitInterval)
 
 /-- **The daughter of a cell** that has room to divide. -/
 noncomputable def Document.Strain.daughter
-    (parent : Cell (Fin names.species) (Mark names)) (room : 2 * parent.rest.r ≤ parent.rest.l)
+    (parent : Cell (Fin names.species) (Mark names)) (room : 2 * parent.rest.r ≤ parent.pressed.l)
     (second : Bool) : Cell (Fin names.species) (Mark names) :=
-  let division := strain.division u parent.rest room
+  let division := strain.division u parent.pressed room
   let rod := if second then division.second else division.first
-  ⟨rod.towards (parent.rest.p + strain.turn u second),
-    (if second then 1 - division.α else division.α) * parent.C, strain.inherits u parent.q second,
+  let share := (if second then 1 - division.α else division.α) * parent.C
+  ⟨(rod.towards (parent.rest.p + strain.turn u second)).lengthened share, share,
+    strain.inherits u parent.q second,
     { parent.mark with
       divisionLength := strain.nextDivision (drawFor u second 3) rod.l }, 0, 0⟩
 
@@ -81,28 +82,36 @@ def side (second : Bool) : ℝ :=
 section Formulas
 
 variable (parent : Cell (Fin names.species) (Mark names))
-  (room : 2 * parent.rest.r ≤ parent.rest.l) (second : Bool)
+  (room : 2 * parent.rest.r ≤ parent.pressed.l) (second : Bool)
 
-/-- The length of a daughter. -/
+/-- **The length that a daughter has under its load.** -/
+noncomputable def Document.Strain.daughterLength : ℝ :=
+  strain.part u second * (parent.pressed.l - 2 * parent.rest.r)
+
+/-- The length of a daughter at rest. -/
 theorem Document.Strain.l_daughter : (strain.daughter u parent room second).rest.l =
-    strain.part u second * (parent.rest.l - 2 * parent.rest.r) := by
-  have α := strain.α_division u parent.rest room
+    max (strain.daughterLength u parent second + strain.part u second * parent.C) 0 := by
+  have α := strain.α_division u parent.pressed room
   cases second
-  · exact congrArg (· * _) α
-  · exact congrArg (fun α => (1 - α) * _) α
+  · exact congrArg (fun α => max (α * _ + α * _) 0) α
+  · exact congrArg (fun α => max ((1 - α) * _ + (1 - α) * _) 0) α
 
 /-- The place of a daughter. -/
 theorem Document.Strain.x_daughter : (strain.daughter u parent room second).rest.x =
-    parent.rest.x + (side second * ((parent.rest.l -
-      strain.part u second * (parent.rest.l - 2 * parent.rest.r)) / 2)) • parent.rest.p := by
-  have length := strain.l_daughter u parent room second
+    parent.rest.x + (side second *
+      ((parent.pressed.l - strain.daughterLength u parent second) / 2)) • parent.rest.p := by
+  have α := strain.α_division u parent.pressed room
   cases second
-  · refine ((strain.division u parent.rest room).x_first).trans ?_
-    rw [← length, sub_eq_add_neg, ← neg_smul]
+  · refine ((strain.division u parent.pressed room).x_first).trans ?_
+    have length : (strain.division u parent.pressed room).first.l =
+        strain.daughterLength u parent false := congrArg (· * _) α
+    rw [length, sub_eq_add_neg, ← neg_smul]
     simp only [side, daughterShift, Bool.false_eq_true, ite_false, neg_one_mul]
     rfl
-  · refine ((strain.division u parent.rest room).x_second).trans ?_
-    rw [← length]
+  · refine ((strain.division u parent.pressed room).x_second).trans ?_
+    have length : (strain.division u parent.pressed room).second.l =
+        strain.daughterLength u parent true := congrArg (fun α => (1 - α) * _) α
+    rw [length]
     simp only [side, daughterShift, ite_true, one_mul]
     rfl
 
@@ -114,7 +123,7 @@ theorem Document.Strain.r_daughter :
 /-- The compression of a daughter. -/
 theorem Document.Strain.C_daughter :
     (strain.daughter u parent room second).C = strain.part u second * parent.C := by
-  have α := strain.α_division u parent.rest room
+  have α := strain.α_division u parent.pressed room
   cases second
   · exact congrArg (· * _) α
   · exact congrArg (fun α => (1 - α) * _) α
@@ -134,36 +143,42 @@ theorem Document.Strain.p_daughter : (strain.daughter u parent room second).rest
 /-- The length at which a daughter divides. -/
 theorem Document.Strain.divisionLength_daughter :
     (strain.daughter u parent room second).mark.divisionLength =
-      strain.nextDivision (drawFor u second 3)
-        (strain.part u second * (parent.rest.l - 2 * parent.rest.r)) := by
-  rw [← strain.l_daughter u parent room second]
-  cases second <;> rfl
+      strain.nextDivision (drawFor u second 3) (strain.daughterLength u parent second) := by
+  have α := strain.α_division u parent.pressed room
+  cases second
+  · exact congrArg (fun α => strain.nextDivision _ (α * _)) α
+  · exact congrArg (fun α => strain.nextDivision _ ((1 - α) * _)) α
 
 end Formulas
 
 variable {B : Type*} {l : Filter B} {f : B → Cell (Fin names.species) (Mark names)}
   {parent : Cell (Fin names.species) (Mark names)}
 
+/-- The lengths under load of cells that come near a cell come near. -/
+theorem _root_.Filter.Tendsto.cell_pressed_l (tendsto : Tendsto f l (𝓝 parent)) :
+    Tendsto (fun b => (f b).pressed.l) l (𝓝 parent.pressed.l) :=
+  (tendsto.cell_l.add tendsto.cell_C.neg).max tendsto_const_nhds
+
 /-- **The daughters of near cells are near**, where all have room to divide. -/
 theorem Document.Strain.tendsto_daughter (tendsto : Tendsto f l (𝓝 parent))
-    (room : 2 * parent.rest.r ≤ parent.rest.l)
-    (rooms : ∀ b, 2 * (f b).rest.r ≤ (f b).rest.l) (second : Bool) :
+    (room : 2 * parent.rest.r ≤ parent.pressed.l)
+    (rooms : ∀ b, 2 * (f b).rest.r ≤ (f b).pressed.l) (second : Bool) :
     Tendsto (fun b => strain.daughter u (f b) (rooms b) second) l
       (𝓝 (strain.daughter u parent room second)) := by
-  have len : Tendsto (fun b => strain.part u second * ((f b).rest.l - 2 * (f b).rest.r)) l
-      (𝓝 (strain.part u second * (parent.rest.l - 2 * parent.rest.r))) :=
-    tendsto_const_nhds.mul (tendsto.cell_l.sub (tendsto_const_nhds.mul tendsto.cell_r))
+  have len : Tendsto (fun b => strain.daughterLength u (f b) second) l
+      (𝓝 (strain.daughterLength u parent second)) :=
+    tendsto_const_nhds.mul (tendsto.cell_pressed_l.sub (tendsto_const_nhds.mul tendsto.cell_r))
   have axis := tendsto.cell_p.add_const (strain.turn u second)
   refine Cell.tendsto ?_ ?_ ?_ ?_ ?_ (fun q => ?_) (Mark.tendsto ?_ ?_ ?_)
     (.of_forall fun _ => rfl) tendsto_const_nhds
   · simp only [Strain.x_daughter]
     exact tendsto.cell_x.add
-      ((tendsto_const_nhds.mul ((tendsto.cell_l.sub len).div_const 2)).smul tendsto.cell_p)
+      ((tendsto_const_nhds.mul ((tendsto.cell_pressed_l.sub len).div_const 2)).smul tendsto.cell_p)
   · simp only [Strain.p_daughter]
     exact (axis.norm.inv₀ (norm_ne_zero_iff.mpr (strain.p_add_turn_ne_zero u parent second))).smul
       axis
   · simp only [Strain.l_daughter]
-    exact len
+    exact (len.add (tendsto_const_nhds.mul tendsto.cell_C)).max tendsto_const_nhds
   · simp only [Strain.r_daughter]
     exact tendsto.cell_r
   · simp only [Strain.C_daughter]
@@ -202,7 +217,7 @@ def Condition.Divides : Condition → Prop
 /-- **A cell that is due to divide has room.** -/
 theorem room_of_margin {state : model.State} {i : state.alive} {kind : Condition}
     (divides : kind.Divides) (due : 0 ≤ marginOf state i kind) :
-    2 * (state.cell i).rest.r ≤ (state.cell i).rest.l := by
+    2 * (state.cell i).rest.r ≤ (state.cell i).pressed.l := by
   rw [marginOf_eq] at due
   cases kind with
   | divisionLength =>
@@ -225,7 +240,8 @@ def drawn (draws : Draws) (state : model.State) (i : state.alive) : ℕ → unit
 theorem leave_of_divides (draws : Draws) {state : model.State} {i : state.alive} {kind : Condition}
     (divides : kind.Divides) (due : 0 ≤ marginOf state i kind) :
     leave draws state i = state.divide i
-      ((strainAt i).division (drawn draws state i) (state.cell i).rest (room_of_margin divides due))
+      ((strainAt i).division (drawn draws state i) (state.cell i).pressed
+        (room_of_margin divides due))
       ((strainAt i).turn (drawn draws state i))
       ((strainAt i).inherits (drawn draws state i) (state.cell i).q)
       fun second => ((strainAt i).daughter (drawn draws state i) (state.cell i)
@@ -299,9 +315,9 @@ private theorem tendsto_divide {kind : Condition} (divides : kind.Divides)
   -- a cell with room, for every colony alike
   let parent (alike : Alike limits reach start) :
       Cell (Fin model.names.species) (Mark model.names) :=
-    if 2 * (alike.cell i).rest.r ≤ (alike.cell i).rest.l then alike.cell i else start.cell i
+    if 2 * (alike.cell i).rest.r ≤ (alike.cell i).pressed.l then alike.cell i else start.cell i
   have rooms (alike : Alike limits reach start) :
-      2 * (parent alike).rest.r ≤ (parent alike).rest.l := by
+      2 * (parent alike).rest.r ≤ (parent alike).pressed.l := by
     unfold parent
     split_ifs with room'
     · exact room'
@@ -313,7 +329,7 @@ private theorem tendsto_divide {kind : Condition} (divides : kind.Divides)
   have daughters := (strainAt i).tendsto_daughter u parents room rooms
   have left : ∀ᶠ alike in F, ∃ due : 0 ≤ marginOf alike.state i kind,
       leave draws alike.state i = alike.state.divide i
-        ((strainAt i).division u (alike.cell i).rest
+        ((strainAt i).division u (alike.cell i).pressed
           (room_of_margin (state := alike.state) (i := i) divides due))
         ((strainAt i).turn u) ((strainAt i).inherits u (alike.cell i).q)
         fun second => ((strainAt i).daughter u (alike.cell i)

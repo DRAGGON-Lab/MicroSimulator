@@ -53,6 +53,7 @@ theorem IsSolution.mono {T t : ℝ} {start : State device κ ξ M}
       rod_p := fun s s_mem => solves.rod_p s (part s_mem)
       rod_r := fun s s_mem => solves.rod_r s (part s_mem)
       rod_l := fun s s_mem => solves.rod_l s (part s_mem)
+      C_nonneg := fun s s_mem => solves.C_nonneg s (part s_mem)
       contact := fun s s_mem => solves.contact s (part s_mem)
       flow := solves.flow.mono fun _ law s_mem => law (part s_mem)
       moves := fun i => (solves.moves i).mono t_mem

@@ -129,27 +129,27 @@ include numbers random in
 /-- **A daughter that chance decides is strongly measurable** if its parent is. -/
 theorem Document.Strain.stronglyMeasurable_daughter
     (other : Cell (Fin names.species) (Mark names)) :
-    StronglyMeasurable fun ω => if room : 2 * (parent ω).rest.r ≤ (parent ω).rest.l then
+    StronglyMeasurable fun ω => if room : 2 * (parent ω).rest.r ≤ (parent ω).pressed.l then
       strain.daughter (u ω) (parent ω) room second else other := by
   have parts := Cell.continuous_coordinates.comp_stronglyMeasurable random
   have x : StronglyMeasurable fun ω => (parent ω).rest.x := parts.fst.fst
   have p : StronglyMeasurable fun ω => (parent ω).rest.p := parts.fst.snd.fst
-  have l : StronglyMeasurable fun ω => (parent ω).rest.l := parts.fst.snd.snd.fst
+  have l : StronglyMeasurable fun ω => (parent ω).pressed.l :=
+    (parts.fst.snd.snd.fst.add parts.fst.snd.snd.snd.snd.neg).sup stronglyMeasurable_const
   have r : StronglyMeasurable fun ω => (parent ω).rest.r := parts.fst.snd.snd.snd.fst
   have compression : StronglyMeasurable fun ω => strain.part (u ω) second * (parent ω).C :=
     (measurable_part strain numbers second).stronglyMeasurable.mul parts.fst.snd.snd.snd.snd
   have q (s) : StronglyMeasurable fun ω => (parent ω).q s :=
     (continuous_apply s).comp_stronglyMeasurable parts.snd.fst
   have mark : StronglyMeasurable fun ω => (parent ω).mark := parts.snd.snd.fst
-  have room : MeasurableSet {ω | 2 * (parent ω).rest.r ≤ (parent ω).rest.l} :=
+  have room : MeasurableSet {ω | 2 * (parent ω).rest.r ≤ (parent ω).pressed.l} :=
     measurableSet_le (r.measurable.const_mul 2) l.measurable
-  have length : StronglyMeasurable fun ω =>
-      strain.part (u ω) second * ((parent ω).rest.l - 2 * (parent ω).rest.r) :=
+  have length : StronglyMeasurable fun ω => strain.daughterLength (u ω) (parent ω) second :=
     (measurable_part strain numbers second).stronglyMeasurable.mul (l.sub (r.const_mul 2))
   have axis : StronglyMeasurable fun ω => (parent ω).rest.p + strain.turn (u ω) second :=
     p.add (measurable_turn strain numbers second).stronglyMeasurable
   have divides : StronglyMeasurable fun ω => strain.nextDivision (drawFor (u ω) second 3)
-      (strain.part (u ω) second * ((parent ω).rest.l - 2 * (parent ω).rest.r)) := by
+      (strain.daughterLength (u ω) (parent ω) second) := by
     unfold nextDivision
     cases strain.divisionLength with
     | none => exact stronglyMeasurable_const
@@ -161,7 +161,7 @@ theorem Document.Strain.stronglyMeasurable_daughter
       · exact length.add sample
       · exact stronglyMeasurable_const.add sample
   let cell (ω : Ω) : Cell (Fin names.species) (Mark names) :=
-    if room : 2 * (parent ω).rest.r ≤ (parent ω).rest.l then
+    if room : 2 * (parent ω).rest.r ≤ (parent ω).pressed.l then
       strain.daughter (u ω) (parent ω) room second else other
   have each {E : Type} [TopologicalSpace E] (F : Cell (Fin names.species) (Mark names) → E)
       {g : Ω → E} (measurable : StronglyMeasurable g)
@@ -174,7 +174,8 @@ theorem Document.Strain.stronglyMeasurable_daughter
         (side second)).stronglyMeasurable.smul p)) fun ω here => strain.x_daughter _ _ here second)
     (each (fun cell => cell.rest.p) (axis.norm.measurable.inv.stronglyMeasurable.smul axis)
       fun ω here => strain.p_daughter _ _ here second)
-    (each (fun cell => cell.rest.l) length fun ω here => strain.l_daughter _ _ here second)
+    (each (fun cell => cell.rest.l) ((length.add compression).sup stronglyMeasurable_const)
+      fun ω here => strain.l_daughter _ _ here second)
     (each (fun cell => cell.rest.r) r fun ω here => strain.r_daughter _ _ here second)
     (each (fun cell => cell.C) compression fun ω here => strain.C_daughter _ _ here second)
     (fun s => ?_)
@@ -257,7 +258,7 @@ theorem stronglyMeasurable_leave
       (fun k => ((measurable_pi_apply _).comp random_draws).snd.stronglyMeasurable)
         fun _ => rfl).measurable
   let daughter (second : Bool) (ω : Ω) : Cell (Fin model.names.species) (Mark model.names) :=
-    if room : 2 * (parent ω).rest.r ≤ (parent ω).rest.l then
+    if room : 2 * (parent ω).rest.r ≤ (parent ω).pressed.l then
       (model.strain (parent ω).mark.strain).daughter (drawnFor (draws ω) name (parent ω))
         (parent ω) room second else other
   have random_daughter (second : Bool) : StronglyMeasurable (daughter second) :=
@@ -301,7 +302,7 @@ theorem stronglyMeasurable_leave
         have daughter_eq (second : Bool) : daughter second ω =
             (strainAt i).daughter (drawnFor (draws ω) i ((state ω).cell i)) ((state ω).cell i) room
               second := by
-          have room' : 2 * (parent ω).rest.r ≤ (parent ω).rest.l := parent_eq ▸ room
+          have room' : 2 * (parent ω).rest.r ≤ (parent ω).pressed.l := parent_eq ▸ room
           refine (dite_eq_left room').trans ?_
           unfold strainAt
           congr 1 <;> rw [parent_eq]
