@@ -27,6 +27,8 @@ public import MicroSimulator.Document.Balance
 public import MicroSimulator.Document.Passage
 public import MicroSimulator.Document.Joined
 public import MicroSimulator.Document.Run
+public import MicroSimulator.Document.Lineage
+public import MicroSimulator.Document.Levels
 public import MicroSimulator.Document.Bounds
 public import MicroSimulator.Document.Moves
 public import MicroSimulator.Document.Numbers
@@ -59,28 +61,29 @@ rules in the language of `Expression` and its random quantities in that of `Dist
 passes before it runs, for which `Bound` works out how large each rule can be and how it grows.
 `Contact` turns the walls and stiffnesses of a document into the surfaces and pairs that push its
 cells. `Meaning` is the coupled model that a document describes, `Counts` says what the descendants
-of a cell can hold once divisions have dealt its counts out, and `Start` gives the states that a
-document may start from.
+of a cell can hold once divisions have dealt its counts out and reactions have changed them, and
+`Start` gives the states that a document may start from.
 
 What the check says of a rule is true. `Growth` says what it means for a value to grow with
 monomials, `Holds` and `Functions` prove the arithmetic of bounds, `Sound` concludes it for every
 rule, and `Reads` for the rules of a document on the cells of its colony. `Bounded` proves that
 quantities that grow no faster than a sound document allows stay bounded, and `Count` that a colony
-of bounded biomass, whose cells tumble at bounded rates, has boundedly many events. `Rates`,
+of bounded biomass, whose random events have bounded rates, has boundedly many events. `Rates`,
 `Census`, and `Production` prove that a colony produces no more at an instant than the check says,
 `Moves` that its cells push each other apart no faster than the size of the colony allows, and
 `Evolution` that it grows and spreads no faster between events. `Passage` proves what an event
 leaves, `Joined` makes one function of time of the stretches of a run, and `Run` follows a colony
-over many events. `Bounds` concludes that every run of a sound document up to a time stays below one
-bound and has boundedly many events.
+over many events. `Lineage` follows a cell and its parents, and `Levels` bounds what they hand down,
+the levels of species and the counts of molecules. `Bounds` concludes that every run of a sound
+document up to a time stays below one bound and has boundedly many events.
 
 Between events a document has one solution. `Numbers` describes its cells by finitely many numbers,
 the place and the axis of each among them, and proves that the rates of these numbers have no jumps,
 also where cells touch. `Courses` shows that the laws of the numbers and of the signals are those of
 the document, and `Between` concludes that a solution exists for as long as is asked and that there
-is only one. `Due` proves
-that an event has a first time, and `History` that a valid document has one history for almost all
-draws. `NearStart` proves that near starts have near solutions between events.
+is only one. `Due` proves that an event has a first time, and `History` that a valid document has
+one history for almost all draws. `NearStart` proves that near starts have near solutions between
+events.
 
 `Advance` states a document by three functions of its state: the state after a time, the margin of
 each condition, and what an event leaves. `NearState` proves that the first two are continuous, and

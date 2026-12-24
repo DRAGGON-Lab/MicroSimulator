@@ -97,7 +97,8 @@ theorem comp (reads : strain.Reads range reading colony share) {f : Y → X}
   share_mem _ := reads.share_mem _
   unpressed none _ := reads.unpressed none _
   strain_eq _ _ := reads.strain_eq _ _
-  property_eq i _ _ := reads.property_eq i _ _
+  property_near i p := hf.continuous.continuousAt.eventually (reads.property_near i (f p))
+  property_finite i K := (reads.property_finite i K).subset fun _ ⟨p, small, eq⟩ => ⟨f p, small, eq⟩
   signal_lipschitz k := (reads.signal_lipschitz k).comp hf
   species_lipschitz s := (reads.species_lipschitz s).comp hf
   length_lipschitz := reads.length_lipschitz.comp hf
@@ -131,9 +132,6 @@ inductive CellNumber (names : Vocabulary) where
   /-- how much of its wait for the next random event of a sort is over -/
   | waited (sort : names.Chance)
 deriving DecidableEq, Fintype
-
--- there is one sort of random event, so `simp` sees that two of them are equal without this lemma
-attribute [nolint simpNF] CellNumber.waited.injEq
 
 /-- The coordinates of a center and of an axis may be negative, and nothing here needs that a wait
 is not. -/
@@ -268,9 +266,20 @@ noncomputable def tumbleOf (s : Sensed start) (i : start.alive) : ℝ :=
   if model.holds (start.cell i).mark then 0 else
     max ((strainAt i).valueOf (readingOf s i) 0 (strainAt i).tumbling) 0
 
+open Classical in
+/-- **The rate at which the reaction `j` of a strain happens in the cell**, zero in a cell of
+another strain and where a molecule that it takes is missing. -/
+noncomputable def reactOf (s : Sensed start) (i : start.alive) (strain : Fin model.names.strains)
+    (j : Fin model.names.reactions) : ℝ :=
+  ((model.strain strain).reactions j).elim 0 fun reaction =>
+    if (start.cell i).mark.strain = strain ∧ reaction.IsAllowed (start.cell i).mark.property then
+      max ((model.strain strain).valueOf (readingOf s i) 0 reaction.propensity) 0
+    else 0
+
 /-- **The rate of the random events** of each sort. -/
 noncomputable def hazardOf (s : Sensed start) (i : start.alive) : model.names.Chance → ℝ
   | .tumble => tumbleOf s i
+  | .react strain j => reactOf s i strain j
 
 /-- **The velocity that carries a cell** in fluid of the velocity `w`: that of the fluid, and its
 own along its axis. -/
@@ -531,8 +540,7 @@ end Moves
 
 /-- **What a cell sees** at any numbers, in a colony alike. -/
 noncomputable def sightOf (i : start.alive) (p : Alike limits reach start × Sensed start) :
-    Sight (strainAt i) (rangeAt i) (start.cell i).mark.strain
-      (start.cell i).mark.property where
+    Sight (strainAt i) (rangeAt i) (start.cell i).mark.strain limits.values where
   reading := readingOf (start := p.1.state) p.2 i
   colony := max reach ‖centerOf (start := p.1.state) p.2.2 i‖
   share := model.loadResponse (pushOf (start := p.1.state) p.2.2 i).load
@@ -549,7 +557,13 @@ noncomputable def sightOf (i : start.alive) (p : Alike limits reach start × Sen
     rw [none]
     rfl
   strain_eq := p.1.strain_eq i
-  property_eq := p.1.property_eq i
+  property_mem q := ⟨_, p.1.inRange.mark_mem i, rfl⟩
+  least_property := by
+    have least := (limits.properties _ (p.1.inRange.mark_mem i)).least
+    rwa [show (p.1.state.cell i).mark.strain = _ from p.1.strain_eq i] at least
+  greatest_property := by
+    have greatest := (limits.properties _ (p.1.inRange.mark_mem i)).greatest
+    rwa [show (p.1.state.cell i).mark.strain = _ from p.1.strain_eq i] at greatest
   levels_nonneg v := by
     cases v with
     | signal k => exact le_max_right _ _
@@ -557,6 +571,7 @@ noncomputable def sightOf (i : start.alive) (p : Alike limits reach start × Sen
       exact div_nonneg (le_max_right _ _) (cellOf (start := p.1.state) p.2.2 i).rest.B_pos.le
     | length => exact (cellOf (start := p.1.state) p.2.2 i).rest.l_nonneg
     | colony => exact le_max_of_le_right (norm_nonneg _)
+    | count => exact abs_nonneg _
   least_radius := by
     have least := p.1.inRange.least_radius i
     rwa [show (p.1.state.cell i).mark.strain = _ from p.1.strain_eq i] at least
@@ -594,7 +609,13 @@ theorem locallyLipschitz_sightOf (sound : model.isSound) (i : start.alive) :
       exact contDiffAt_fst.div contDiffAt_snd (cellOf (start := p.1.state) p.2.2 i).rest.B_pos.ne'
     · exact pressed.prodMk (((locallyLipschitz_lengthOf i).add
         (locallyLipschitz_compressionOf i)).prodMk (locallyLipschitz_shareOf sound i))
-  exact coordinates
+  -- where the coordinates are close, so is what the cell sees, since the properties are the same
+  refine fun p => ?_
+  obtain ⟨K, t, t_mem, lipschitz⟩ := coordinates p
+  refine ⟨K, t, t_mem, fun a a_mem b b_mem => ?_⟩
+  have same : (sightOf i a).reading.cell.mark.property = (sightOf i b).reading.cell.mark.property :=
+    (a.1.property_eq i).trans (b.1.property_eq i).symm
+  exact (ite_eq_left same).trans_le (lipschitz a_mem b_mem)
 
 /-- The strain of a cell in a colony alike. -/
 theorem strainAt_alike (alike : Alike limits reach start) (i : start.alive) :
@@ -609,8 +630,8 @@ theorem growthOf_alike (alike : Alike limits reach start) (s : Sensed start) (i 
   unfold growthOf
   rw [strainAt_alike]
 
-variable (inRange : InRange limits reach start) (sound : model.isSound)
-include inRange sound
+variable (sound : model.isSound)
+include sound
 
 /-- **The cells of all colonies alike read** as their strain does. -/
 theorem readsOf (i : start.alive) :
@@ -618,38 +639,34 @@ theorem readsOf (i : start.alive) :
       readingOf (start := p.1.state) p.2 i)
         (fun p => max reach ‖centerOf (start := p.1.state) p.2.2 i‖)
         fun p => model.loadResponse (pushOf (start := p.1.state) p.2.2 i).load :=
-  (Sight.reads (limits.properties _ (inRange.mark_mem i)).least
-    (limits.properties _ (inRange.mark_mem i)).greatest).comp (locallyLipschitz_sightOf sound i)
+  (Sight.reads (values := limits.values) limits.finite).comp (locallyLipschitz_sightOf sound i)
 
 /-- **What a rate that the check accepts takes of a level** is nothing where the level is zero. -/
-theorem rateOf_nonneg {i : start.alive} {rule : Option (Rule model.names)}
+theorem rateOf_nonneg (inRange : InRange limits reach start) {i : start.alive}
+    {rule : Option (Rule model.names)}
     {v : model.names.Quantity} (keeps : (strainAt i).keepsNonneg (rangeAt i) rule v)
     {s : Sensed start} (gone : ∀ colony, levels (readingOf s i) colony v = 0) :
     0 ≤ rateOf s i rule :=
-  ((readsOf inRange sound i).comp (f := fun _ : Unit => (Alike.self inRange, s))
+  ((readsOf sound i).comp (f := fun _ : Unit => (Alike.self inRange, s))
     (.const _)).valueOf_nonneg (fun _ => gone _) keeps ()
 
-omit inRange in
 /-- The conditions of the check on a rule of expression. -/
 theorem keeps_expression (n : Fin model.names.strains) (q : Fin model.names.species) :
     (model.strain n).keepsNonneg (model.rangeOf n) ((model.strain n).expression q)
       (.species q) :=
   (Strain.facts (isSound_strain sound n)).expression q
 
-omit inRange in
 /-- The conditions of the check on a rule of exchange. -/
 theorem keeps_exchange (n : Fin model.names.strains) (k : Fin model.names.signals) :
     (model.strain n).keepsNonneg (model.rangeOf n) ((model.strain n).exchange k)
       (.signal k) :=
   (Strain.facts (isSound_strain sound n)).exchange k
 
-omit inRange in
 /-- The growth of a cell has a bound that is not negative. -/
 theorem exists_growthBound (n : Fin model.names.strains) :
     ∃ x, (model.strain n).growthBound (model.rangeOf n) none = some x ∧ x.isNonneg :=
   (Option.any_eq_true _ _).mp (Strain.facts (isSound_strain sound n)).growth
 
-omit inRange in
 /-- The degradation of a signal has a bound that is not negative. -/
 theorem exists_degradation {i : start.alive} {k : Fin model.names.signals} :
     (strainAt i).degradation k = none ∨ ∃ rule x, (strainAt i).degradation k = some rule ∧
@@ -669,13 +686,14 @@ theorem locallyLipschitz_growthOf (i : start.alive) :
   obtain ⟨x, x_eq, _⟩ := exists_growthBound sound (start.cell i).mark.strain
   simp only [growthOf_alike]
   exact locallyLipschitz_mul
-    ((readsOf inRange sound i).growthRate (absent := none) (by simp) x_eq).lipschitz
+    ((readsOf sound i).growthRate (absent := none) (by simp) x_eq).lipschitz
     (locallyLipschitz_shareOf sound i)
 
 /-- No cell shrinks. -/
-theorem growthOf_nonneg (s : Sensed start) (i : start.alive) : 0 ≤ growthOf s i := by
+theorem growthOf_nonneg (inRange : InRange limits reach start) (s : Sensed start)
+    (i : start.alive) : 0 ≤ growthOf s i := by
   obtain ⟨x, x_eq, sign⟩ := exists_growthBound sound (start.cell i).mark.strain
-  exact mul_nonneg (((readsOf inRange sound i).growthRate (absent := none) (by simp) x_eq).nonneg
+  exact mul_nonneg (((readsOf sound i).growthRate (absent := none) (by simp) x_eq).nonneg
     sign (Alike.self inRange, s)) (model.loadResponse.nonneg _ (load_pushOf_nonneg _ i))
 
 /-- What a rule states varies continuously if its bound is known. -/
@@ -688,7 +706,7 @@ private theorem locallyLipschitz_valueOf_of_meets (i : start.alive)
   | none => exact .const 0
   | some rule =>
     obtain ⟨x, x_eq, _⟩ := (Option.any_eq_true _ _).mp meets
-    exact ((readsOf inRange sound i).valueOf (absent := Option.none) (by simp) (fun _ => 0)
+    exact ((readsOf sound i).valueOf (absent := Option.none) (by simp) (fun _ => 0)
       x_eq).lipschitz
 
 /-- **Cells swim at a speed that varies continuously.** -/
@@ -697,7 +715,7 @@ theorem locallyLipschitz_swimOf (i : start.alive) :
       swimOf (start := p.1.state) p.2 i := by
   unfold swimOf
   simp only [strainAt_alike]
-  exact locallyLipschitz_valueOf_of_meets inRange sound i
+  exact locallyLipschitz_valueOf_of_meets sound i
     (Strain.facts (isSound_strain sound _)).swimming
 
 /-- **They tumble at a rate that varies continuously.** -/
@@ -709,15 +727,44 @@ theorem locallyLipschitz_tumbleOf (i : start.alive) :
   split_ifs
   · exact .const 0
   · exact locallyLipschitz_max_zero
-      (locallyLipschitz_valueOf_of_meets inRange sound i
+      (locallyLipschitz_valueOf_of_meets sound i
         (Strain.facts (isSound_strain sound _)).tumbling)
+
+/-- **Their reactions happen at rates that vary continuously.** -/
+theorem locallyLipschitz_reactOf (i : start.alive) (strain : Fin model.names.strains)
+    (j : Fin model.names.reactions) :
+    LocallyLipschitz fun p : Alike limits reach start × Sensed start =>
+      reactOf (start := p.1.state) p.2 i strain j := by
+  classical
+  cases stated : (model.strain strain).reactions j with
+  | none =>
+    simp only [reactOf, stated, Option.elim_none]
+    exact .const 0
+  | some reaction =>
+    have alike (p : Alike limits reach start × Sensed start) :
+        reactOf (start := p.1.state) p.2 i strain j =
+          if (start.cell i).mark.strain = strain ∧
+              reaction.IsAllowed (start.cell i).mark.property then
+            max ((model.strain strain).valueOf (readingOf (start := p.1.state) p.2 i) 0
+              reaction.propensity) 0
+          else 0 := by
+      unfold reactOf
+      rw [stated]
+      exact if_congr (Iff.of_eq (congrArg₂ (fun s held => s = strain ∧ reaction.IsAllowed held)
+        (p.1.strain_eq i) (p.1.property_eq i))) rfl rfl
+    simp only [alike]
+    split_ifs with own
+    · obtain ⟨rfl, _⟩ := own
+      exact locallyLipschitz_max_zero (locallyLipschitz_valueOf_of_meets sound i
+        ((Strain.facts (isSound_strain sound _)).propensity j reaction stated))
+    · exact .const 0
 
 /-- **The rates of the random events vary continuously.** -/
 theorem locallyLipschitz_hazardOf (i : start.alive) (sort : model.names.Chance) :
     LocallyLipschitz fun p : Alike limits reach start × Sensed start =>
       hazardOf (start := p.1.state) p.2 i sort := by
   cases sort
-  exact locallyLipschitz_tumbleOf inRange sound i
+  exacts [locallyLipschitz_tumbleOf sound i, locallyLipschitz_reactOf sound i _ _]
 
 /-- A rate that the check accepts varies continuously. -/
 theorem locallyLipschitz_rateOf {i : start.alive}
@@ -727,9 +774,9 @@ theorem locallyLipschitz_rateOf {i : start.alive}
       rateOf (start := p.1.state) p.2 i (rule (strainAt (start := p.1.state) i)) := by
   unfold rateOf
   simp only [growthOf_alike, strainAt_alike]
-  exact (readsOf inRange sound i).locallyLipschitz_valueOf keeps
+  exact (readsOf sound i).locallyLipschitz_valueOf keeps
 
-omit inRange sound in
+omit sound in
 /-- What does not depend on the velocity of the fluid varies continuously with it too. -/
 theorem _root_.LocallyLipschitz.at_any {A W S F : Type*} [PseudoEMetricSpace A]
     [PseudoEMetricSpace W] [PseudoEMetricSpace S] [PseudoEMetricSpace F] {f : A × S → F}
@@ -737,7 +784,7 @@ theorem _root_.LocallyLipschitz.at_any {A W S F : Type*} [PseudoEMetricSpace A]
   hf.comp (LipschitzWith.prod_fst.locallyLipschitz.prodMk
     (LipschitzWith.prod_snd.comp LipschitzWith.prod_snd).locallyLipschitz)
 
-omit inRange sound in
+omit sound in
 /-- The axis of a cell, as contacts see it, varies continuously. -/
 theorem locallyLipschitz_axis (i : start.alive) :
     LocallyLipschitz fun p : Alike limits reach start × Sensed start =>
@@ -745,7 +792,7 @@ theorem locallyLipschitz_axis (i : start.alive) :
   (lipschitzWith_heldInBall zero_le_one).locallyLipschitz.comp
     (locallyLipschitz_toLp fun j => locallyLipschitz_number_alike (i, .axis j))
 
-omit inRange sound in
+omit sound in
 /-- A vector and a multiple of another vary continuously together. -/
 private theorem locallyLipschitz_add_smul {X : Type*} [PseudoEMetricSpace X] {v p : X → ℝ³}
     {c : X → ℝ} (hv : LocallyLipschitz v) (hc : LocallyLipschitz c) (hp : LocallyLipschitz p) :
@@ -759,14 +806,14 @@ theorem locallyLipschitz_carryOf (i : start.alive) :
     LocallyLipschitz fun p : Alike limits reach start × ℝ³ × Sensed start =>
       carryOf (start := p.1.state) p.2.2 i p.2.1 :=
   locallyLipschitz_add_smul (LipschitzWith.prod_fst.comp LipschitzWith.prod_snd).locallyLipschitz
-    (LocallyLipschitz.at_any (W := ℝ³) (locallyLipschitz_swimOf inRange sound i))
+    (LocallyLipschitz.at_any (W := ℝ³) (locallyLipschitz_swimOf sound i))
     (LocallyLipschitz.at_any (W := ℝ³) (locallyLipschitz_axis i))
 
 /-- The velocity of a cell varies continuously. -/
 theorem locallyLipschitz_driftOf (i : start.alive) :
     LocallyLipschitz fun p : Alike limits reach start × ℝ³ × Sensed start =>
     driftOf (start := p.1.state) p.2.2 i p.2.1 := by
-  have carries := locallyLipschitz_carryOf inRange sound i
+  have carries := locallyLipschitz_carryOf (limits := limits) (reach := reach) sound i
   unfold driftOf
   simp only [Alike.holds_eq]
   split_ifs
@@ -785,13 +832,13 @@ theorem locallyLipschitz_changeOf :
   cases n with
   | place j =>
     simp only [changeOf]
-    exact locallyLipschitz_coordinate (locallyLipschitz_driftOf inRange sound i) j
+    exact locallyLipschitz_coordinate (locallyLipschitz_driftOf sound i) j
   | axis j =>
     simp only [changeOf]
     exact (locallyLipschitz_coordinate (locallyLipschitz_turnOf sound i) j).at_any
   | length =>
     simp only [changeOf]
-    exact ((locallyLipschitz_mul (locallyLipschitz_growthOf inRange sound i)
+    exact ((locallyLipschitz_mul (locallyLipschitz_growthOf sound i)
       (((locallyLipschitz_lengthOf i).add (locallyLipschitz_compressionOf i)).add
         (locallyLipschitz_mul (.const 2) (locallyLipschitz_r i)))).sub
           (locallyLipschitz_pressOf sound i)).at_any
@@ -800,18 +847,18 @@ theorem locallyLipschitz_changeOf :
     exact (locallyLipschitz_pressOf sound i).at_any
   | species q =>
     simp only [changeOf]
-    exact (locallyLipschitz_mul (locallyLipschitz_rateOf inRange sound
+    exact (locallyLipschitz_mul (locallyLipschitz_rateOf sound
       (rule := fun strain => strain.expression q) (keeps_expression sound _ q))
         (locallyLipschitz_B i)).at_any
   | waited sort =>
     simp only [changeOf]
-    exact (locallyLipschitz_hazardOf inRange sound i sort).at_any
+    exact (locallyLipschitz_hazardOf sound i sort).at_any
 
 /-- **What the cells give varies continuously.** -/
 theorem locallyLipschitz_givesOf :
     LocallyLipschitz (β := start.alive → Fin model.names.signals → ℝ)
       fun p : Alike limits reach start × Sensed start => givesOf (start := p.1.state) p.2 :=
-  locallyLipschitz_pi fun _ => locallyLipschitz_pi fun k => locallyLipschitz_rateOf inRange sound
+  locallyLipschitz_pi fun _ => locallyLipschitz_pi fun k => locallyLipschitz_rateOf sound
     (rule := fun strain => strain.exchange k) (keeps_exchange sound _ k)
 
 /-- **What the cells break down varies continuously.** -/
@@ -826,10 +873,10 @@ theorem locallyLipschitz_breaksOf :
   · rw [none]
     exact .const 0
   · rw [rule_eq]
-    exact ((readsOf inRange sound i).valueOf (absent := Option.none) (by simp) (fun _ => 0)
+    exact ((readsOf sound i).valueOf (absent := Option.none) (by simp) (fun _ => 0)
       x_eq).lipschitz
 
-omit inRange sound in
+omit sound in
 /-- What varies continuously in all colonies alike does so in one. -/
 theorem _root_.LocallyLipschitz.at_self {E F : Type*} [PseudoEMetricSpace E]
     [PseudoEMetricSpace F] {f : Alike limits reach start × E → F} (hf : LocallyLipschitz f)
@@ -849,11 +896,10 @@ structure Weights (start : model.State) (μ : Measure ℝ³) where
   /-- so do these -/
   around_varies : ∀ i, Weight.Varies fun z => around z i
 
-omit inRange in
 /-- A cell without a length gains one. -/
 theorem changeOf_length_nonneg (inRange : InRange limits reach start) (w : ℝ³) (s : Sensed start)
     (i : start.alive) (gone : s.2 (i, .length) = 0) : 0 ≤ changeOf w s (i, .length) := by
-  have grows := mul_nonneg (growthOf_nonneg inRange sound s i) (cellOf s.2 i).rest.L_pos.le
+  have grows := mul_nonneg (growthOf_nonneg sound inRange s i) (cellOf s.2 i).rest.L_pos.le
   have no_length : lengthOf s.2 i = 0 := by rw [lengthOf, gone, max_self]
   suffices presses : pressOf s.2 i ≤ 0 from sub_nonneg.mpr (presses.trans grows)
   unfold pressOf
@@ -868,7 +914,7 @@ theorem changeOf_length_nonneg (inRange : InRange limits reach start) (w : ℝ³
     exact div_nonpos_of_nonpos_of_nonneg (neg_nonpos.mpr (compressionOf_nonneg _ i)) delay
   · exact le_rfl
 
-omit inRange sound in
+omit sound in
 /-- A cell without a compression is only pressed shorter. -/
 theorem changeOf_compression_nonneg (w : ℝ³) (s : Sensed start) (i : start.alive)
     (gone : s.2 (i, .compression) = 0) : 0 ≤ changeOf w s (i, .compression) := by
@@ -888,7 +934,8 @@ theorem changeOf_compression_nonneg (w : ℝ³) (s : Sensed start) (i : start.al
 
 /-- **The cells of a document between events**, in a device of the volume `μ`. The numbers change
 with the current, which follows the clock. -/
-noncomputable def moving {μ : Measure ℝ³} (weights : Weights start μ) :
+noncomputable def moving (inRange : InRange limits reach start) {μ : Measure ℝ³}
+    (weights : Weights start μ) :
     MovingColony μ (Fin model.names.signals) start.alive (Number start) where
   near := weights.near
   around := weights.around
@@ -899,23 +946,23 @@ noncomputable def moving {μ : Measure ℝ³} (weights : Weights start μ) :
   gives := givesOf
   breaks := breaksOf
   change_timed := .of_parameter (f := fun p : ℝ³ × Sensed start => changeOf p.1 p.2)
-    ((locallyLipschitz_changeOf inRange sound).at_self inRange) model.stronglyMeasurable_current
+    ((locallyLipschitz_changeOf sound).at_self inRange) model.stronglyMeasurable_current
       model.exists_norm_current_le.choose_spec.2
-  gives_lipschitz := (locallyLipschitz_givesOf inRange sound).at_self inRange
-  breaks_lipschitz := (locallyLipschitz_breaksOf inRange sound).at_self inRange
+  gives_lipschitz := (locallyLipschitz_givesOf sound).at_self inRange
+  breaks_lipschitz := (locallyLipschitz_breaksOf sound).at_self inRange
   change_nonneg t s j unsigned gone := by
     obtain ⟨i, _ | _ | _ | _ | q | _⟩ := j
     · exact absurd trivial unsigned
     · exact absurd trivial unsigned
     · exact changeOf_length_nonneg sound inRange _ s i gone
     · exact changeOf_compression_nonneg _ s i gone
-    · refine mul_nonneg (rateOf_nonneg inRange sound (keeps_expression sound _ q) fun _ => ?_)
+    · refine mul_nonneg (rateOf_nonneg sound inRange (keeps_expression sound _ q) fun _ => ?_)
         (cellOf s.2 i).rest.B_pos.le
       change max (s.2 (i, .species q)) 0 / _ = 0
       rw [gone, max_self, zero_div]
     · exact absurd trivial unsigned
   gives_nonneg s i k gone := by
-    refine rateOf_nonneg inRange sound (keeps_exchange sound _ k) fun _ => ?_
+    refine rateOf_nonneg sound inRange (keeps_exchange sound _ k) fun _ => ?_
     change max (s.1 i k) 0 = 0
     rw [gone, max_self]
   breaks_nonneg s i k := by
@@ -924,7 +971,7 @@ noncomputable def moving {μ : Measure ℝ³} (weights : Weights start μ) :
     · rw [none]
       exact le_rfl
     · rw [rule_eq]
-      exact ((readsOf inRange sound i).valueOf (absent := Option.none) (by simp) (fun _ => 0)
+      exact ((readsOf sound i).valueOf (absent := Option.none) (by simp) (fun _ => 0)
         x_eq).nonneg sign (Alike.self inRange, s)
 
 end Model

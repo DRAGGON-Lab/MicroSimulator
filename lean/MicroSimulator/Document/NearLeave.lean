@@ -644,6 +644,12 @@ private theorem tendsto_struck (sort : model.names.Chance) (u : ℕ → unitInte
     refine tendsto_const_nhds.congr fun alike => ?_
     exact congrArg (fun strain => tumbleDirection strain.tumblesInPlane u)
       (strainAt_alike alike i).symm
+  | react s j =>
+    have mark : Tendsto (fun alike => (model.struck (alike.cell i) (.react s j) u).mark) F
+        (𝓝 (model.struck (start.cell i) (.react s j) u).mark) :=
+      ((continuous_markAfter (.react s j)).tendsto _).comp cell.cell_mark
+    exact Cell.tendsto cell.cell_x cell.cell_p cell.cell_l cell.cell_r cell.cell_C cell.cell_q
+      mark cell.cell_events chances waited
 
 /-- **What near states leave where a random event is due is near.** -/
 private theorem tendsto_chance {sort : model.names.Chance}

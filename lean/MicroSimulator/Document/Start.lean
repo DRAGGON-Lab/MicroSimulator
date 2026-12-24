@@ -92,7 +92,8 @@ theorem r_founderRod (strain : Strain model.names) (founder : Founder model.name
   dsimp only
   split <;> rfl
 
-/-- **A founder**, with the numbers `u` drawn for it. -/
+/-- **A founder**, with the numbers `u` drawn for it. It starts with a whole number of whatever its
+strain shares out at division or changes in a reaction. -/
 noncomputable def founderCell (strain : Fin model.names.strains) (founder : Founder model.names)
     (u : ℕ → unitInterval) :
     model.names.Cell where
@@ -103,7 +104,8 @@ noncomputable def founderCell (strain : Fin model.names.strains) (founder : Foun
     { strain := strain
       property := fun p =>
         let drawn := ((model.strain strain).founderProperty founder p).sample (u (2 * p + 2))
-        if p ∈ (model.strain strain).shares then (countOf drawn : ℝ) else drawn
+        if p ∈ (model.strain strain).shares ∨ (model.strain strain).counts p then
+          (countOf drawn : ℝ) else drawn
       divisionLength := (model.strain strain).nextDivision (u 0) (founder.length : ℚ)
       fixed := founder.fixed }
   events := 0
@@ -222,26 +224,32 @@ theorem initialSpecies_nonneg (sound : model.isSound) (strain : Fin model.names.
 
 /-- The founders of a strain are in its range. -/
 theorem founded_within (sound : model.isSound) (s : Fin model.names.strains) :
-    ((model.strain s).founded model.mechanics.enabled).IsWithin (model.rangeOf s) := by
+    ((model.strain s).founded model.mechanics.enabled model.counts).IsWithin (model.rangeOf s) := by
   have lineal := (facts sound).lineal
   simp only [isLineal, Bool.and_eq_true, decide_eq_true_eq] at lineal
-  exact .of_within (lineal.1.1 s)
+  exact .of_within (lineal.1.1.1 s)
 
 /-- What a founder has of a property is at most the greatest of the founders, rounded up where it
 counts molecules. -/
 private theorem property_le (strain : Fin model.names.strains) {founder : Founder model.names}
     (mem : founder ∈ (model.strain strain).founders) (u : ℕ → unitInterval)
     {p : Fin model.names.properties} {most : ℚ}
-    (greatest : (model.strain strain).greatestFounder p = some most) :
+    (greatest : (model.strain strain).mostFounded model.counts p = some most) :
     (model.founderCell strain founder u).mark.property p ≤ (⌈most⌉₊ : ℕ) ∧
       (p ∉ (model.strain strain).shares →
         (model.founderCell strain founder u).mark.property p ≤ most) := by
+  unfold Strain.mostFounded at greatest
+  split_ifs at greatest with counted
+  have uncounted : ¬ (model.strain strain).counts p := fun own =>
+    counted (decide_eq_true ⟨strain, own⟩)
   obtain ⟨v, v_eq, le_most⟩ := (le_foldl_greatest _ _ greatest).2 _ (List.mem_map_of_mem mem)
   have drawn := (Distribution.sample_le_greatest v_eq (u (2 * p + 2))).trans
     (Rat.cast_le.mpr le_most)
   have rounded : (most : ℝ) ≤ (⌈most⌉₊ : ℕ) := by exact_mod_cast Nat.le_ceil most
-  change (if p ∈ (model.strain strain).shares then _ else _) ≤ _ ∧
-    (_ → (if p ∈ (model.strain strain).shares then _ else _) ≤ _)
+  change (if p ∈ (model.strain strain).shares ∨ (model.strain strain).counts p then _ else _) ≤
+    _ ∧ (_ → (if p ∈ (model.strain strain).shares ∨ (model.strain strain).counts p then _
+      else _) ≤ _)
+  simp only [or_iff_left uncounted]
   split_ifs with shared
   · exact ⟨by exact_mod_cast countOf_le (drawn.trans rounded), fun none => absurd shared none⟩
   · exact ⟨drawn.trans rounded, fun _ => drawn⟩
@@ -292,7 +300,7 @@ theorem isStart_founding (sound : model.isSound) (u : ℕ → ℕ → unitInterv
     · obtain ⟨own, own_eq, low_own⟩ := exists_of_isAtLeast (within.leastProperty p) least
       obtain ⟨v, v_eq, own_le⟩ := (foldl_least_le _ _ own_eq).2 _
         (List.mem_map_of_mem (founder_mem i))
-      change (low : ℝ) ≤ if p ∈ _ then _ else _
+      change (low : ℝ) ≤ if p ∈ _ ∨ _ then _ else _
       split_ifs
       · exact (Rat.cast_nonpos.mpr (Range.leastProperty_nonpos _ p low least)).trans
           (Nat.cast_nonneg _)

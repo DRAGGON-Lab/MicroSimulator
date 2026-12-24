@@ -25,7 +25,7 @@ def chamber {names : Vocabulary} : Shape names :=
 /-! ### A culture that passes -/
 
 /-- One signal, one species, and one strain. -/
-def names : Vocabulary := ⟨1, 1, 0, 1⟩
+def names : Vocabulary := { signals := 1, species := 1, properties := 0, strains := 1 }
 
 /-- The level of the nutrient around a cell. -/
 def nutrient : Rule names := .signal (0 : Fin 1)
@@ -88,6 +88,55 @@ def plasmids (partitions : List (List (Fin 3))) (shares : List (Fin 3)) : Model 
 -- a property that is dealt out twice has no one value
 #guard !(plasmids [[0, 1]] [1]).validates
 #guard !(plasmids [[0], [0, 1]] []).validates
+
+/-- Names with two counts and up to four reactions. -/
+def reacting : Vocabulary := { names with properties := 2, reactions := 4 }
+
+/-- The number of the first kind of molecule, and that of the second. -/
+def count (p : Fin 2) : Rule reacting := .property p
+
+/-- What a reaction adds to each count, and its rate. -/
+def reaction (first second : ℤ) (propensity : Rule reacting) : Option (Reaction reacting) :=
+  some ⟨![first, second], propensity⟩
+
+/-- Cells that grow, divide, and play out reactions among two counts, which they share out. -/
+def molecules (reactions : Fin 4 → Option (Reaction reacting))
+    (growth : Rule reacting := .constant 1) : Model where
+  names := reacting
+  strain _ :=
+    { growth := some growth
+      divisionLength := some { spread := .normal 3 (1 / 10) }
+      shares := [(0 : Fin 2), (1 : Fin 2)]
+      reactions := reactions
+      expression := fun _ => some (.binary .subtract
+        (.binary .divide (count 1) (.cell .volume)) (.species (0 : Fin 1)))
+      founders := [{}] }
+  environment := { device := chamber, media := fun _ => { diffusion := ⟨50, by norm_num⟩ } }
+
+-- a gene that is read at random into messages, and they into proteins, which decay
+#guard (molecules ![reaction 1 0 (.constant 5), reaction (-1) 0 (count 0),
+  reaction 0 1 (.binary .multiply (.constant 20) (count 0)), reaction 0 (-1) (count 1)]).validates
+-- a gene that its own protein switches on, at a rate that levels off
+#guard (molecules ![reaction 0 1 (saturating 10 (.binary .power (count 1) (.constant 2))),
+  reaction 0 (-1) (count 1), none, none]).validates
+-- molecules that pair up, and pairs that come apart
+#guard (molecules ![reaction 1 0 (.constant 5),
+  reaction (-2) 1 (.binary .multiply (count 0) (.binary .subtract (count 0) (.constant 1))),
+  reaction 1 (-1) (count 1), none]).validates
+-- molecules that each make one like themselves
+#guard (molecules ![reaction 1 0 (count 0), none, none, none]).validates
+-- molecules that make more of themselves in pairs run away
+#guard !(molecules ![reaction 1 0 (.binary .multiply (count 0) (count 0)),
+  none, none, none]).isSound
+-- so they do where one kind makes the other
+#guard !(molecules ![reaction 1 0 (.binary .multiply (count 1) (count 1)),
+  reaction 0 1 (count 0), none, none]).isSound
+-- a rate that a cell's growth is part of is known only within a step
+#guard !(molecules ![reaction 1 0 (.cell .volumeChangeRate), none, none, none]).isSound
+-- growth in proportion to a count that a reaction raises is refused, although it stays finite
+#guard !(molecules ![reaction 1 0 (.constant 5), none, none, none] (count 0)).isSound
+#guard (molecules ![reaction 1 0 (.constant 5), none, none, none]
+  (saturating 1 (count 0))).validates
 
 /-- Names with two strains. -/
 def paired : Vocabulary := { names with strains := 2 }

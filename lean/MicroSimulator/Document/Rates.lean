@@ -9,8 +9,8 @@ public import MicroSimulator.Document.Reads /- Strain.Reads -/
 `Strain.Reads` proves what the check says of a rule, for a family of readings. Here the family is
 all the readings that a cell of a strain can have, `Sight`, so that one constant holds for all of
 them: what a rule gives is at most a multiple of the monomials that the check lists for it. The
-constant depends on the strain and on the values of the properties, and on a bound of whatever a
-monomial hides.
+constant depends on the strain, on which values the properties may have, and on a bound of whatever
+a monomial hides.
 
 The levels of the cell may be exchanged for larger ones, such as those of the whole colony.
 -/
@@ -19,16 +19,17 @@ The levels of the cell may be exchanged for larger ones, such as those of the wh
 
 namespace MicroSimulator
 
-open Document Monomial
+open Document Monomial Topology
 
 /-! ### The analysis with more known -/
 
 /-- **The analysis finds the same** when more is known of the cell. -/
-theorem Expression.bound_mono {κ ξ π : Type*} [DecidableEq κ] [DecidableEq ξ] [Fintype κ]
-    [Fintype ξ] {less more : Known κ ξ π} (signal : more.signal = less.signal)
+theorem Expression.bound_mono {κ ξ π : Type*} [DecidableEq κ] [DecidableEq ξ] [DecidableEq π]
+    [Fintype κ] [Fintype ξ] [Fintype π] {less more : Known κ ξ π}
+    (signal : more.signal = less.signal)
     (species : more.species = less.species) (property : more.property = less.property)
     (cell : ∀ terminal x, less.cell terminal = some x → more.cell terminal = some x)
-    {e : Expression κ ξ π} {x : Bound κ ξ} (bounded : e.bound less = some x) :
+    {e : Expression κ ξ π} {x : Bound κ ξ π} (bounded : e.bound less = some x) :
     e.bound more = some x := by
   induction e generalizing x with
   | constant => exact bounded
@@ -59,10 +60,10 @@ theorem Expression.bound_mono {κ ξ π : Type*} [DecidableEq κ] [DecidableEq �
 
 /-! ### All that a cell can read -/
 
-/-- **What a cell of a strain can read**, with one value of each property, in a colony that reaches
-as far as `colony`. -/
+/-- **What a cell of a strain can read**, with one of the `values` of each property, in a colony
+that reaches as far as `colony`. -/
 structure Sight {names : Vocabulary} (strain : Strain names) (range : Range names)
-    (number : Fin names.strains) (property : Fin names.properties → ℝ) where
+    (number : Fin names.strains) (values : Fin names.properties → Set ℝ) where
   /-- the reading -/
   reading : names.Reading
   /-- how far the colony reaches -/
@@ -79,8 +80,14 @@ structure Sight {names : Vocabulary} (strain : Strain names) (range : Range name
   unpressed : range.pressed = false → reading.rod.l = reading.cell.rest.l ∧ share = 1
   /-- the cell is of the strain with this number -/
   strain_eq : reading.cell.mark.strain = number
-  /-- the cell has these properties -/
-  property_eq : reading.cell.mark.property = property
+  /-- each property has one of the values -/
+  property_mem : ∀ i, reading.cell.mark.property i ∈ values i
+  /-- no property is below the range of the strain -/
+  least_property : ∀ i, ∀ low ∈ range.leastProperty i,
+    (low : ℝ) ≤ reading.cell.mark.property i
+  /-- no property is above the range of the strain -/
+  greatest_property : ∀ i, ∀ high ∈ range.greatestProperty i,
+    reading.cell.mark.property i ≤ high
   /-- no level is negative -/
   levels_nonneg : 0 ≤ levels reading colony
   /-- the cell is not thinner than its strain -/
@@ -95,44 +102,69 @@ structure Sight {names : Vocabulary} (strain : Strain names) (range : Range name
 namespace Sight
 
 variable {names : Vocabulary} {strain : Strain names} {range : Range names}
-  {number : Fin names.strains} {property : Fin names.properties → ℝ}
+  {number : Fin names.strains} {values : Fin names.properties → Set ℝ}
 
 /-- What varies in what a cell reads, as a point of a product of spaces. -/
-def coordinates (sight : Sight strain range number property) :
+def coordinates (sight : Sight strain range number values) :
     (Fin names.signals → ℝ) × (Fin names.species → ℝ) × (Fin 3 → ℝ) × (ℝ × ℝ × ℝ) × ℝ × ℝ :=
   (sight.reading.c, sight.reading.cell.q, fun i => sight.reading.rod.x i,
     (sight.reading.rod.l, sight.reading.cell.rest.l, sight.share),
     sight.reading.rod.r, sight.reading.cell.mark.divisionLength)
 
-/-- What cells read is close where all that varies in it is. -/
-noncomputable instance : PseudoEMetricSpace (Sight strain range number property) :=
-  .induced coordinates inferInstance
+open Classical in
+/-- What cells read is close where all that varies in it is, and is nowhere near where a property
+differs. -/
+noncomputable instance : PseudoEMetricSpace (Sight strain range number values) where
+  edist a b := if a.reading.cell.mark.property = b.reading.cell.mark.property then
+    edist a.coordinates b.coordinates else ⊤
+  edist_self a := by simp
+  edist_comm a b := by simp only [eq_comm, edist_comm a.coordinates]
+  edist_triangle a b c := by
+    by_cases first : a.reading.cell.mark.property = b.reading.cell.mark.property
+    · by_cases second : b.reading.cell.mark.property = c.reading.cell.mark.property
+      · simpa only [first, second, ite_true] using
+          edist_triangle a.coordinates b.coordinates c.coordinates
+      · simp [second]
+    · simp [first]
+
+/-- Cells that read nearly the same have the same properties. -/
+theorem property_near (sight : Sight strain range number values) :
+    ∀ᶠ near in 𝓝 sight, near.reading.cell.mark.property = sight.reading.cell.mark.property := by
+  filter_upwards [Metric.eball_mem_nhds sight one_pos] with near close
+  by_contra differs
+  rw [Metric.mem_eball, show edist near sight = ⊤ from ite_eq_right differs] at close
+  exact absurd close (not_lt.mpr le_top)
 
 /-- The coordinates of what a cell reads vary continuously with it. -/
 theorem lipschitz_coordinates :
     LipschitzWith 1 (coordinates (strain := strain) (range := range) (number := number)
-      (property := property)) :=
-  .of_edist_le fun _ _ => le_rfl
+      (values := values)) := by
+  refine .of_edist_le fun a b => ?_
+  change _ ≤ ite _ _ _
+  split_ifs
+  exacts [le_rfl, le_top]
 
 /-- The lengths of a cell, and what a load leaves of its growth, vary continuously with what it
 reads. -/
 theorem lipschitz_lengths : LipschitzWith (1 * (1 * (1 * (1 * 1))))
-    fun sight : Sight strain range number property =>
+    fun sight : Sight strain range number values =>
       (sight.reading.rod.l, sight.reading.cell.rest.l, sight.share) :=
   LipschitzWith.prod_fst.comp (LipschitzWith.prod_snd.comp
     (LipschitzWith.prod_snd.comp (LipschitzWith.prod_snd.comp lipschitz_coordinates)))
 
-/-- **All that a cell can read** is a family of readings of its strain. -/
-theorem reads (least : ∀ i, ∀ low ∈ range.leastProperty i, (low : ℝ) ≤ property i)
-    (greatest : ∀ i, ∀ high ∈ range.greatestProperty i, property i ≤ high) :
-    strain.Reads range (fun sight : Sight strain range number property => sight.reading)
+/-- **All that a cell can read** is a family of readings of its strain, if there are finitely many
+values of a property below any size. -/
+theorem reads (finite : ∀ i, ∀ K : ℝ, {a | a ∈ values i ∧ |a| ≤ K}.Finite) :
+    strain.Reads range (fun sight : Sight strain range number values => sight.reading)
       (fun sight => sight.colony) fun sight => sight.share where
   radius_eq sight := sight.radius_eq
   pressed_le sight := sight.pressed_le
   share_mem sight := sight.share_mem
   unpressed none sight := sight.unpressed none
   strain_eq a b := a.strain_eq.trans b.strain_eq.symm
-  property_eq i a b := by rw [a.property_eq, b.property_eq]
+  property_near i sight := sight.property_near.mono fun _ same => congrFun same i
+  property_finite i K := (finite i K).subset fun _ ⟨sight, small, eq⟩ =>
+    eq ▸ ⟨sight.property_mem i, small⟩
   signal_lipschitz k := ((LipschitzWith.eval k).comp
     (LipschitzWith.prod_fst.comp lipschitz_coordinates)).locallyLipschitz
   species_lipschitz s := ((LipschitzWith.eval s).comp (LipschitzWith.prod_fst.comp
@@ -154,12 +186,8 @@ theorem reads (least : ∀ i, ∀ low ∈ range.leastProperty i, (low : ℝ) ≤
   levels_nonneg sight := sight.levels_nonneg
   least_radius sight := sight.least_radius
   greatest_radius sight := sight.greatest_radius
-  least_property i low low_mem sight := by
-    rw [sight.property_eq]
-    exact least i low low_mem
-  greatest_property i high high_mem sight := by
-    rw [sight.property_eq]
-    exact greatest i high high_mem
+  least_property i low low_mem sight := sight.least_property i low low_mem
+  greatest_property i high high_mem sight := sight.greatest_property i high high_mem
   place_le sight := sight.place_le
   divisionLength_le bounded sight := sight.divisionLength_le bounded
 
@@ -168,10 +196,10 @@ end Sight
 /-! ### One constant for all readings -/
 
 /-- **Larger levels** have larger monomials, up to a multiple. -/
-theorem Monomial.exists_total_le {κ ξ : Type*} [Fintype κ] [Fintype ξ] (W : ℝ)
-    (list : List (Monomial κ ξ)) : ∃ D : ℝ, 0 ≤ D ∧ ∀ q y : Document.Quantity κ ξ → ℝ, 0 ≤ q →
+theorem Monomial.exists_total_le {κ ξ π : Type*} [Fintype κ] [Fintype ξ] [Fintype π] (W : ℝ)
+    (list : List (Monomial κ ξ π)) : ∃ D : ℝ, 0 ≤ D ∧ ∀ q y : Document.Quantity κ ξ π → ℝ, 0 ≤ q →
       (∀ v, q v ≤ W * y v) → 0 ≤ y → total list q ≤ D * total list y := by
-  let weight (t : Monomial κ ξ) : ℝ := ∏ v, max 1 W ^ (((t v).untopD 0 : ℚ≥0) : ℝ)
+  let weight (t : Monomial κ ξ π) : ℝ := ∏ v, max 1 W ^ (((t v).untopD 0 : ℚ≥0) : ℝ)
   have weight_nonneg t : 0 ≤ weight t := Finset.prod_nonneg fun v _ =>
     Real.rpow_nonneg (zero_le_one.trans (le_max_left _ _)) _
   refine ⟨(list.map weight).sum, List.sum_nonneg fun a a_mem => ?_, fun q y q_nonneg below
@@ -191,10 +219,11 @@ theorem Monomial.exists_total_le {κ ξ : Type*} [Fintype κ] [Fintype ξ] (W : 
 
 namespace Model
 
-variable {model : Model} {s : Fin model.names.strains} {property : Fin model.names.properties → ℝ}
+variable {model : Model} {s : Fin model.names.strains}
+  {values : Fin model.names.properties → Set ℝ}
 
 /-- A growth with a bound has one for the analysis of rates as well. -/
-theorem rise_growth {x : Bound (Fin model.names.signals) (Fin model.names.species)}
+theorem rise_growth {x : model.names.Bound}
     (bounded : (model.strain s).growthBound (model.rangeOf s) none = some x) :
     (model.strain s).growth = none ∨ model.rise s (model.strain s).growth = x.rise := by
   cases growth : (model.strain s).growth with
@@ -212,12 +241,11 @@ theorem rise_growth {x : Bound (Fin model.names.signals) (Fin model.names.specie
       cases terminal <;> simp_all [Strain.rates, Strain.rules, Range.known]
     simp [rise, more]
 
-/-- **One constant for the growth** of all cells of a strain with the same properties. -/
+/-- **One constant for the growth** of all cells of a strain, whatever they count. -/
 theorem exists_growthRate_le
     (sound : (model.strain s).isSound (model.rangeOf s))
-    (least : ∀ i, ∀ low ∈ (model.rangeOf s).leastProperty i, (low : ℝ) ≤ property i)
-    (greatest : ∀ i, ∀ high ∈ (model.rangeOf s).greatestProperty i, property i ≤ high) (K : ℝ) :
-    ∃ C : ℝ, 0 ≤ C ∧ ∀ sight : Sight (model.strain s) (model.rangeOf s) s property,
+    (finite : ∀ i, ∀ K : ℝ, {a | a ∈ values i ∧ |a| ≤ K}.Finite) (K : ℝ) :
+    ∃ C : ℝ, 0 ≤ C ∧ ∀ sight : Sight (model.strain s) (model.rangeOf s) s values,
       Within (model.rise s (model.strain s).growth) (levels sight.reading sight.colony) K →
         0 ≤ (model.strain s).growthRate sight.reading ∧
         (model.strain s).growthRate sight.reading ≤
@@ -225,7 +253,7 @@ theorem exists_growthRate_le
   have bounded : ((model.strain s).growthBound (model.rangeOf s) none).any
       Bound.isNonneg := (Strain.facts sound).growth
   obtain ⟨x, x_eq, sign⟩ := (Option.any_eq_true _ _).mp bounded
-  have holds := (Sight.reads (number := s) least greatest).growthRate (absent := none)
+  have holds := (Sight.reads (number := s) finite).growthRate (absent := none)
     (by simp) x_eq
   obtain ⟨C, C_nonneg, bound⟩ := holds.rise K
   refine ⟨C, C_nonneg, fun sight within => ⟨holds.nonneg sign sight, ?_⟩⟩
@@ -234,12 +262,11 @@ theorem exists_growthRate_le
   · rw [same] at within ⊢
     exact bound sight within
 
-/-- **One constant for a rate** of all cells of a strain with the same properties. -/
+/-- **One constant for a rate** of all cells of a strain, whatever they count. -/
 theorem exists_valueOf_le {rule : Option (Rule model.names)} {v : model.names.Quantity}
     (keeps : (model.strain s).keepsNonneg (model.rangeOf s) rule v)
-    (least : ∀ i, ∀ low ∈ (model.rangeOf s).leastProperty i, (low : ℝ) ≤ property i)
-    (greatest : ∀ i, ∀ high ∈ (model.rangeOf s).greatestProperty i, property i ≤ high) (K : ℝ) :
-    ∃ C : ℝ, 0 ≤ C ∧ ∀ sight : Sight (model.strain s) (model.rangeOf s) s property,
+    (finite : ∀ i, ∀ K : ℝ, {a | a ∈ values i ∧ |a| ≤ K}.Finite) (K : ℝ) :
+    ∃ C : ℝ, 0 ≤ C ∧ ∀ sight : Sight (model.strain s) (model.rangeOf s) s values,
       Within (model.rise s rule) (levels sight.reading sight.colony) K →
         (model.strain s).valueOf sight.reading
             ((model.strain s).growthRate sight.reading * sight.share *
@@ -248,7 +275,7 @@ theorem exists_valueOf_le {rule : Option (Rule model.names)} {v : model.names.Qu
   rcases rule with _ | rule
   · exact ⟨0, le_rfl, fun sight _ => by simp [Strain.valueOf]⟩
   obtain ⟨x, x_eq, _⟩ := (Option.any_eq_true _ _).mp (Bool.and_eq_true_iff.mp keeps).1
-  have holds := (Sight.reads (number := s) least greatest).valueOf_gain (absent := none)
+  have holds := (Sight.reads (number := s) finite).valueOf_gain (absent := none)
     (by simp) x_eq
   have same : model.rise s (some rule) = x.rise := by simp [rise, x_eq]
   rw [same]
@@ -257,7 +284,7 @@ theorem exists_valueOf_le {rule : Option (Rule model.names)} {v : model.names.Qu
 
 /-- A rule that does not read how fast the cell gains biomass has the same bound among rates. -/
 theorem bound_rates {rule : Rule model.names}
-    {x : Bound (Fin model.names.signals) (Fin model.names.species)}
+    {x : model.names.Bound}
     (bounded : rule.bound ((model.strain s).rules (model.rangeOf s) none) = some x) :
     rule.bound ((model.strain s).rates (model.rangeOf s) none) = some x := by
   refine Expression.bound_mono
@@ -266,13 +293,30 @@ theorem bound_rates {rule : Rule model.names}
     rfl rfl rfl (fun terminal y y_mem => ?_) bounded
   cases terminal <;> simp_all [Strain.rates, Strain.rules, Range.known]
 
-/-- **One constant for the size of what a rule states** in cells of a strain with the same
-properties. -/
+/-- **One constant for what a rule states** in all cells of a strain, whatever they count. -/
+theorem exists_rule_le {rule : Option (Rule model.names)}
+    (meets : Strain.meets rule ((model.strain s).rules (model.rangeOf s) none) fun _ => true)
+    (finite : ∀ i, ∀ K : ℝ, {a | a ∈ values i ∧ |a| ≤ K}.Finite) (K : ℝ) :
+    ∃ C : ℝ, 0 ≤ C ∧ ∀ sight : Sight (model.strain s) (model.rangeOf s) s values,
+      Within (model.rise s rule) (levels sight.reading sight.colony) K →
+        (model.strain s).valueOf sight.reading 0 rule ≤
+          C * total (model.rise s rule) (levels sight.reading sight.colony) := by
+  cases rule with
+  | none => exact ⟨0, le_rfl, fun sight _ => by simp [Strain.valueOf]⟩
+  | some rule =>
+    obtain ⟨x, x_eq, _⟩ := (Option.any_eq_true _ _).mp meets
+    have holds := (Sight.reads (number := s) finite).valueOf (absent := none)
+      (by simp) (fun _ => 0) x_eq
+    rw [show model.rise s (some rule) = x.rise by simp [rise, bound_rates x_eq]]
+    obtain ⟨C, C_nonneg, bound⟩ := holds.rise K
+    exact ⟨C, C_nonneg, bound⟩
+
+/-- **One constant for the size of what a rule states** in all cells of a strain, whatever they
+count. -/
 theorem exists_abs_valueOf_le {rule : Option (Rule model.names)}
     (meets : Strain.meets rule ((model.strain s).rules (model.rangeOf s) none) fun _ => true)
-    (least : ∀ i, ∀ low ∈ (model.rangeOf s).leastProperty i, (low : ℝ) ≤ property i)
-    (greatest : ∀ i, ∀ high ∈ (model.rangeOf s).greatestProperty i, property i ≤ high) (K : ℝ) :
-    ∃ C : ℝ, 0 ≤ C ∧ ∀ sight : Sight (model.strain s) (model.rangeOf s) s property,
+    (finite : ∀ i, ∀ K : ℝ, {a | a ∈ values i ∧ |a| ≤ K}.Finite) (K : ℝ) :
+    ∃ C : ℝ, 0 ≤ C ∧ ∀ sight : Sight (model.strain s) (model.rangeOf s) s values,
       Within (model.rise s rule ++ model.fall s rule) (levels sight.reading sight.colony) K →
         |(model.strain s).valueOf sight.reading 0 rule| ≤
           C * total (model.rise s rule ++ model.fall s rule)
@@ -281,7 +325,7 @@ theorem exists_abs_valueOf_le {rule : Option (Rule model.names)}
   | none => exact ⟨0, le_rfl, fun sight _ => by simp [Strain.valueOf]⟩
   | some rule =>
     obtain ⟨x, x_eq, _⟩ := (Option.any_eq_true _ _).mp meets
-    have holds := (Sight.reads (number := s) least greatest).valueOf (absent := none)
+    have holds := (Sight.reads (number := s) finite).valueOf (absent := none)
       (by simp) (fun _ => 0) x_eq
     have rise_eq : model.rise s (some rule) = x.rise := by simp [rise, bound_rates x_eq]
     have fall_eq : model.fall s (some rule) = x.fall := by simp [fall, bound_rates x_eq]

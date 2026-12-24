@@ -1,7 +1,7 @@
 module
 
 public import MicroSimulator.Document.Bounded /- exists_bound_of_isTame -/
-public import MicroSimulator.Document.Run /- exists_made_le_species -/
+public import MicroSimulator.Document.Levels /- exists_made_le_species, exists_made_le_count -/
 
 /-!
 # A colony stays bounded
@@ -12,9 +12,9 @@ level of every species, the length and the place of every cell, and the number o
 can end before `T` only because someone ends it.
 
 The proof joins what the files before it say. A colony that starts is in range, for some limits.
-What a run makes of each number of the census is at most what `Run` allows, and joined over its
-stretches these numbers are quantities that `Bounded` keeps below one number. The biomass is one of
-them, and by `Count` it bounds the number of events.
+What a run makes of each number of the census is at most what `Run` and `Levels` allow, and joined
+over its stretches these numbers are quantities that `Bounded` keeps below one number. The biomass
+is one of them, and by `Count` it bounds the number of events.
 -/
 
 @[expose] public section
@@ -28,18 +28,19 @@ open Document Monomial
 /-! ### Sums of monomials of joined quantities -/
 
 /-- A sum of monomials is greater for greater quantities. -/
-theorem Monomial.total_mono {κ ξ : Type*} [Fintype κ] [Fintype ξ] (list : List (Monomial κ ξ))
-    {q y : Document.Quantity κ ξ → ℝ} (q_nonneg : 0 ≤ q) (le : q ≤ y) :
+theorem Monomial.total_mono {κ ξ π : Type*} [Fintype κ] [Fintype ξ] [Fintype π]
+    (list : List (Monomial κ ξ π))
+    {q y : Document.Quantity κ ξ π → ℝ} (q_nonneg : 0 ≤ q) (le : q ≤ y) :
     total list q ≤ total list y :=
   List.sum_le_sum fun _ _ => Finset.prod_le_prod₀
     (fun w _ => Real.rpow_nonneg (q_nonneg w) _)
     fun w _ => Real.rpow_le_rpow (q_nonneg w) (le w) (NNRat.cast_nonneg _)
 
 /-- A sum of monomials of bounded quantities can be integrated. -/
-theorem Monomial.intervalIntegrable_total {κ ξ : Type*} [Fintype κ] [Fintype ξ]
-    (list : List (Monomial κ ξ)) {y : Document.Quantity κ ξ → ℝ → ℝ}
+theorem Monomial.intervalIntegrable_total {κ ξ π : Type*} [Fintype κ] [Fintype ξ] [Fintype π]
+    (list : List (Monomial κ ξ π)) {y : Document.Quantity κ ξ π → ℝ → ℝ}
     (measurable : ∀ v, AEStronglyMeasurable (y v)) (y_nonneg : ∀ v t, 0 ≤ y v t)
-    {M : Document.Quantity κ ξ → ℝ} (y_le : ∀ v t, y v t ≤ M v) (a b : ℝ) :
+    {M : Document.Quantity κ ξ π → ℝ} (y_le : ∀ v t, y v t ≤ M v) (a b : ℝ) :
     IntervalIntegrable (fun t => total list fun v => y v t) volume a b := by
   have whole : AEStronglyMeasurable (fun t => total list fun v => y v t) := by
     induction list with
@@ -124,12 +125,19 @@ theorem IsStart.exists_inRange (sound : model.isSound) {start : model.State}
         · linarith [le_abs_self (high : ℝ), abs_nonneg (low : ℝ)]
       deals := fun mark ⟨may, holds⟩ u share second =>
         have nodup := (Strain.facts (isSound_strain sound mark.1)).nodup
-        ⟨may.deals nodup u share second,
+        ⟨may.deals _ u share second,
           holds.deals (model.greatestProperty_rangeOf _) nodup u share second⟩
       becomes := fun mark ⟨may, holds⟩ other becomes =>
         ⟨may, holds.becomes (facts sound).lineal becomes⟩
+      strikes := fun mark ⟨may, holds⟩ sort =>
+        ⟨MayHold.propertyAfter (mark := mark) may sort, Range.Holds.propertyAfter
+          (facts sound).pooled (Strain.facts (isSound_strain sound mark.strain)).nodup holds sort⟩
       lineal := (facts sound).lineal
-      finite := (finite_univ.prod (finite_mayHold _)).subset fun mark mem => ⟨mem_univ _, mem.1⟩
+      pooled := (facts sound).pooled
+      poolOf_deals := fun s p u share held second => poolOf_deals_le (facts sound).pooled
+        (Strain.facts (isSound_strain sound s)).nodup p u share held second
+      finite := fun p K => (finite_mayHold (fun i => (start.cell i).mark.property) p K).subset
+        fun _ ⟨⟨mark, mem, eq⟩, small⟩ => ⟨mark.2, mem.1, eq ▸ small, eq⟩
       properties := fun mark mem => mem.2 }
   have thin := limits.thinnest_pos
   let place (i : start.alive) : ℝ :=
@@ -175,24 +183,20 @@ variable {limits : model.Limits} {draws : Draws model.names.Chance}
 /-- **Every number of the census** in a run of at most the time `T` is at most a start and a
 multiple of what the run has made of it. -/
 theorem exists_made_le (sound : model.isSound) (covered : model.coversDevice)
-    (inRange : InRange limits reach start) (T : ℝ)
+    (endless : draws.IsEndless) (inRange : InRange limits reach start) (T : ℝ)
     (v : model.names.Quantity) (K : ℝ) :
-    ∃ A C : ℝ, 0 ≤ A ∧ 0 ≤ C ∧ ∀ (N : ℕ) (stretch : ℕ → model.Stretch),
-      model.coupled.IsJoined draws start N stretch →
-      beginning (fun j => (stretch j).length) (N + 1) ≤ T →
-      (∀ j ≤ N, ∀ t ∈ Icc 0 (stretch j).length, ∀ w ∈ model.feeders v, w ∉ model.loop v →
-        piece limits reach stretch j t w ≤ K) →
-      ∀ j ≤ N, ∀ t ∈ Icc 0 (stretch j).length,
-        piece limits reach stretch j t v ≤ A + C * madeOf limits reach stretch v j t := by
-  by_cases other : ∀ s, v ≠ .species s
-  · obtain ⟨C, C_nonneg, bound⟩ := exists_made_le_of_ne limits sound covered other K
+    ∃ A C : ℝ, 0 ≤ A ∧ 0 ≤ C ∧ IsMadeWithin limits draws start reach T v K A C := by
+  have alone (shared : v.IsShared) :
+      ∃ A C : ℝ, 0 ≤ A ∧ 0 ≤ C ∧ IsMadeWithin limits draws start reach T v K A C := by
+    obtain ⟨C, C_nonneg, bound⟩ := exists_made_le_of_isShared limits sound covered shared K
     exact ⟨census start reach v, C, inRange.census_nonneg v, C_nonneg,
       fun N stretch run _ outside => bound draws start N stretch reach run inRange
         fun j j_le t t_mem => within_of_outside (isTame_of_isSound sound)
           (outside j j_le t t_mem)⟩
-  · push Not at other
-    obtain ⟨s, rfl⟩ := other
-    exact exists_made_le_species sound covered inRange T s K
+  cases v with
+  | signal | length | colony => exact alone trivial
+  | species s => exact exists_made_le_species sound covered inRange T s K
+  | count p => exact exists_made_le_count sound covered endless inRange T p K
 
 /-- **The census of a run, joined over its stretches.** -/
 noncomputable def joinedCensus (limits : model.Limits) (reach : ℝ) (N : ℕ)
@@ -201,13 +205,13 @@ noncomputable def joinedCensus (limits : model.Limits) (reach : ℝ) (N : ℕ)
 
 /-- **One bound for the census of all runs** up to the time `T`. -/
 theorem exists_piece_le (sound : model.isSound) (covered : model.coversDevice)
-    (inRange : InRange limits reach start) (T : ℝ) :
+    (endless : draws.IsEndless) (inRange : InRange limits reach start) (T : ℝ) :
     ∃ B : ℝ, ∀ (N : ℕ) (stretch : ℕ → model.Stretch),
       model.coupled.IsJoined draws start N stretch →
       beginning (fun j => (stretch j).length) (N + 1) ≤ T →
       ∀ j ≤ N, ∀ t ∈ Icc 0 (stretch j).length, ∀ v, piece limits reach stretch j t v ≤ B := by
   have tame : model.isTame := isTame_of_isSound sound
-  choose A C A_nonneg C_nonneg bound using exists_made_le sound covered inRange T
+  choose A C A_nonneg C_nonneg bound using exists_made_le sound covered endless inRange T
   obtain ⟨B, below⟩ := exists_bound_of_isTame tame (A := fun K => ∑ v, A v K)
     (C := fun K => ∑ v, C v K) (fun K => Finset.sum_nonneg fun v _ => C_nonneg v K) T
   refine ⟨B, fun N stretch run short j j_le t t_mem v => ?_⟩
@@ -283,7 +287,7 @@ theorem exists_bound (sound : model.isSound) (covered : model.coversDevice)
         InRange limits B ((stretch j).posture t).toState ∧
         (∀ k, ∫ x in model.device.Ω, ((stretch j).posture t).c k x ≤ B) ∧
         ∀ i s, (((stretch j).posture t).cell i).q s ≤ B := by
-  obtain ⟨B, bound⟩ := exists_piece_le sound covered inRange T
+  obtain ⟨B, bound⟩ := exists_piece_le sound covered endless inRange T
   obtain ⟨Λ, Λ_nonneg, slow⟩ := exists_hazard_le limits sound covered B
   have thin := limits.thinnest_pos
   set m := 2 * Real.pi * limits.thinnest ^ 3

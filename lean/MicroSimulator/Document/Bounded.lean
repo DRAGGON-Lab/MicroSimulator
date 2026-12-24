@@ -149,7 +149,7 @@ variable {model}
 loop, where what feeds the loop from outside is at most `K`. -/
 private theorem value_le (tame : model.isTame) {v u : model.names.Quantity}
     (u_mem : u ∈ model.loop v)
-    {t : Monomial (Fin model.names.signals) (Fin model.names.species)}
+    {t : model.names.Monomial}
     (t_mem : t ∈ model.production u) (K : ℝ) {q : model.names.Quantity → ℝ} (q_nonneg : 0 ≤ q)
     (outside : ∀ w ∈ model.feeders u, w ∉ model.loop v → q w ≤ K) :
     t.value q ≤ (∏ w, max 1 K ^ (((t w).untopD 0 : ℚ≥0) : ℝ)) *
@@ -231,7 +231,7 @@ theorem exists_bound_of_isTame (tame : model.isTame) {A C : ℝ → ℝ} (C_nonn
           (Finset.mem_univ w)))⟩
   obtain ⟨K, outer⟩ := outer
   -- the constants of the loop
-  let weight (t : Monomial (Fin model.names.signals) (Fin model.names.species)) : ℝ :=
+  let weight (t : model.names.Monomial) : ℝ :=
     ∏ w, max 1 K ^ (((t w).untopD 0 : ℚ≥0) : ℝ)
   have weight_nonneg t : 0 ≤ weight t := Finset.prod_nonneg fun w _ =>
     Real.rpow_nonneg (zero_le_one.trans (le_max_left _ _)) _

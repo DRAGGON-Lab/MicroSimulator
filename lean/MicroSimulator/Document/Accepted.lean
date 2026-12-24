@@ -17,6 +17,10 @@ grow more slowly the harder they are pressed. `channel` is that colony with two 
 which medium flows at a speed and with a nutrient that change in time. `corner` opens two sides that
 meet at an edge instead, and the check refuses it.
 
+The cells of `noisy` read a gene into whole messages and these into whole proteins, one molecule at
+a time and at random. In `explosive` a molecule is made at the square of the number there is, and
+the check refuses it, since there would be infinitely many in finite time.
+
 The cells of `swimmers` also swim along their axes, faster where there is more nutrient. Those of
 `tumblers` turn at random times as well, more often where there is less. Those of `reporters` hold a
 species at a value that the level of another one gives. A species of `paradox` is assigned one more
@@ -144,6 +148,52 @@ def tumblers : Model :=
 
 /-- **The document passes the check.** -/
 theorem validates_tumblers : tumblers.validates := by
+  decide +kernel
+
+/-- The names of a document with one signal, one species, and two counts. -/
+def expressed : Vocabulary :=
+  { signals := 1, species := 1, properties := 2, strains := 1, reactions := 4 }
+
+/-- How many messages a cell has. -/
+def messages : Rule expressed := .property (0 : Fin 2)
+
+/-- How many proteins it has. -/
+def proteins : Rule expressed := .property (1 : Fin 2)
+
+/-- **Cells that read a gene at random.** A gene is read into messages, each message into proteins,
+and both decay. Each molecule goes to one of the daughters at a division. The concentration of the
+protein is a species, which the cells release a signal in proportion to. -/
+def noisy : Model where
+  names := expressed
+  strain _ :=
+    { growth := some (.constant (1 / 40))
+      divisionLength := some { spread := .uniform (16 / 5) (19 / 5) }
+      shares := [(0 : Fin 2), (1 : Fin 2)]
+      reactions := ![some ⟨![1, 0], .constant (1 / 4)⟩,
+        some ⟨![-1, 0], .binary .multiply (.constant (3 / 10)) messages⟩,
+        some ⟨![0, 1], .binary .multiply (.constant 6) messages⟩,
+        some ⟨![0, -1], .binary .multiply (.constant (1 / 10)) proteins⟩]
+      assignment := fun _ => some (.binary .divide proteins (.cell .volume))
+      exchange := fun _ => some (.species (0 : Fin 1))
+      founders := [{ properties := ![none, some 200] }] }
+  environment :=
+    { device := .chamber [] (some { shape := fun _ => 8 }) false []
+      media := fun _ => { diffusion := ⟨100, by norm_num⟩ } }
+
+/-- **The document passes the check.** -/
+theorem validates_noisy : noisy.validates := by
+  decide +kernel
+
+/-- **The same cells, with messages that make each other in pairs**, at the rate `n²`. -/
+def explosive : Model :=
+  { noisy with
+    strain := fun s =>
+      { noisy.strain s with
+        reactions := ![some ⟨![1, 0], .binary .multiply messages messages⟩, none, none, none] } }
+
+/-- **The check refuses it.** From `n` messages the next comes after the time `1 / n²` on average,
+and these times have a finite sum. -/
+theorem not_validates_explosive : explosive.validates = false := by
   decide +kernel
 
 /-- The names of a document with one signal and two species. -/

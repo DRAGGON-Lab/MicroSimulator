@@ -14,6 +14,8 @@ itself.
 * Its cells swim at the speed `w`, and spread it by at most `|w|`: `exists_swimming_le`.
 * The rule of a species gives `e`: `exists_expression_le`.
 * The cells release `∑ max(e, 0)` of a signal: `exists_release_le`.
+* The reactions `j` in a cell add `νⱼ` to a pool at the rates `aⱼ`, so `∑ νⱼ aⱼ` on average:
+  `exists_reacting_le`.
 
 Each holds with one constant for all colonies in range, and for a bound `K` of what the monomials
 hide.
@@ -79,9 +81,9 @@ theorem InRange.growthRate_nonneg (sound : model.isSound)
       (model.rangeOf (now.cell i).mark.strain) none).any Bound.isNonneg :=
     (Strain.facts (isSound_strain sound _)).growth
   obtain ⟨x, x_eq, sign⟩ := (Option.any_eq_true _ _).mp bounded
-  exact ((Sight.reads (limits.properties _ (within.mark_mem i)).least
-    (limits.properties _ (within.mark_mem i)).greatest).growthRate (absent := none) (by simp)
-    x_eq).nonneg sign (within.sight bears i)
+  exact ((Sight.reads (number := (now.cell i).mark.strain) (values := limits.values)
+    limits.finite).growthRate (absent := none) (by simp) x_eq).nonneg sign
+    (within.sight bears i)
 
 /-- A load slows growth or leaves it. -/
 theorem InRange.shareOf_mem (within : InRange limits reach now.toState) (bears : model.Bears now)
@@ -101,12 +103,12 @@ monomials of what the cell reads. -/
 private theorem exists_value_le (covered : model.coversDevice)
     (value : Fin model.names.strains → model.names.Reading → ℝ → ℝ)
     (list : Fin model.names.strains →
-      List (Monomial (Fin model.names.signals) (Fin model.names.species)))
-    (each : ∀ K : ℝ, ∀ mark ∈ limits.marks, ∃ C : ℝ, 0 ≤ C ∧
-      ∀ sight : Sight (model.strain mark.1) (model.rangeOf mark.1) mark.1 mark.2,
-        Within (list mark.1) (levels sight.reading sight.colony) K →
-          value mark.1 sight.reading sight.share ≤
-            C * total (list mark.1) (levels sight.reading sight.colony)) (K : ℝ) :
+      List model.names.Monomial)
+    (each : ∀ K : ℝ, ∀ s, ∃ C : ℝ, 0 ≤ C ∧
+      ∀ sight : Sight (model.strain s) (model.rangeOf s) s limits.values,
+        Within (list s) (levels sight.reading sight.colony) K →
+          value s sight.reading sight.share ≤
+            C * total (list s) (levels sight.reading sight.colony)) (K : ℝ) :
     ∃ C : ℝ, 0 ≤ C ∧ ∀ (reach : ℝ) (now : model.Posture)
       (_ : InRange limits reach now.toState) (_ : model.Bears now) (i : now.alive),
       Within (list (now.cell i).mark.strain) (census now.toState reach) K →
@@ -114,13 +116,13 @@ private theorem exists_value_le (covered : model.coversDevice)
           C * total (list (now.cell i).mark.strain) (census now.toState reach) := by
   obtain ⟨W, one_le, read_le⟩ := exists_read_le covered limits
   have W_nonneg : 0 ≤ W := zero_le_one.trans one_le
-  obtain ⟨C, C_nonneg, bound⟩ := exists_constant limits.finite
-    (P := fun mark C => ∀ sight : Sight (model.strain mark.1) (model.rangeOf mark.1) mark.1 mark.2,
-      Within (list mark.1) (levels sight.reading sight.colony) (W * K) →
-        value mark.1 sight.reading sight.share ≤
-          C * total (list mark.1) (levels sight.reading sight.colony))
-    (each (W * K))
-    (fun mark C D le holds sight within => (holds sight within).trans
+  obtain ⟨C, C_nonneg, bound⟩ := exists_constant (Set.finite_univ (α := Fin model.names.strains))
+    (P := fun s C => ∀ sight : Sight (model.strain s) (model.rangeOf s) s limits.values,
+      Within (list s) (levels sight.reading sight.colony) (W * K) →
+        value s sight.reading sight.share ≤
+          C * total (list s) (levels sight.reading sight.colony))
+    (fun s _ => each (W * K) s)
+    (fun s C D le holds sight within => (holds sight within).trans
       (mul_le_mul_of_nonneg_right le (total_nonneg sight.levels_nonneg)))
   obtain ⟨D, D_nonneg, larger⟩ := exists_constant (Set.finite_univ (α := Fin model.names.strains))
     (P := fun s D => ∀ q y : model.names.Quantity → ℝ, 0 ≤ q → (∀ v, q v ≤ W * y v) → 0 ≤ y →
@@ -130,7 +132,7 @@ private theorem exists_value_le (covered : model.coversDevice)
       (mul_le_mul_of_nonneg_right le (total_nonneg y_nonneg)))
   refine ⟨C * D, mul_nonneg C_nonneg D_nonneg, fun reach now range bears i within => ?_⟩
   have below := range.levels_le bears one_le read_le i
-  refine (bound _ (range.mark_mem i) (range.sight bears i) fun t t_mem v hidden =>
+  refine (bound _ trivial (range.sight bears i) fun t t_mem v hidden =>
     (below v).trans (mul_le_mul_of_nonneg_left (within t t_mem v hidden) W_nonneg)).trans ?_
   rw [mul_assoc]
   exact mul_le_mul_of_nonneg_left (larger _ trivial _ _ (range.sight bears i).levels_nonneg
@@ -148,9 +150,9 @@ theorem exists_growth_le (sound : model.isSound) (covered : model.coversDevice) 
             (census now.toState reach) :=
   exists_value_le limits covered
     (fun s reading share => (model.strain s).growthRate reading * share)
-    (fun s => model.rise s (model.strain s).growth) (fun K mark mark_mem => by
-      obtain ⟨C, C_nonneg, bound⟩ := exists_growthRate_le (isSound_strain sound mark.1)
-        (limits.properties mark mark_mem).least (limits.properties mark mark_mem).greatest K
+    (fun s => model.rise s (model.strain s).growth) (fun K s => by
+      obtain ⟨C, C_nonneg, bound⟩ := exists_growthRate_le (isSound_strain sound s)
+        limits.finite K
       refine ⟨C, C_nonneg, fun sight within => ?_⟩
       obtain ⟨nonneg, le⟩ := bound sight within
       exact (mul_le_of_le_one_right nonneg sight.share_mem.2).trans le) K
@@ -172,19 +174,18 @@ theorem exists_rate_le (covered : model.coversDevice)
   exists_value_le limits covered
     (fun s reading share => (model.strain s).valueOf reading
       ((model.strain s).growthRate reading * share * reading.cell.rest.B) (rule s))
-    (fun s => model.rise s (rule s)) (fun K mark mark_mem => exists_valueOf_le (keeps mark.1)
-      (limits.properties mark mark_mem).least (limits.properties mark mark_mem).greatest K) K
+    (fun s => model.rise s (rule s)) (fun K s => exists_valueOf_le (keeps s) limits.finite K) K
 
 /-- **The speed at which a cell swims**, backward where it is negative. -/
 noncomputable def swimmingOf (now : model.Posture) (i : now.alive) : ℝ :=
   (model.strainOf now i).valueOf (model.reading now i) 0 (model.strainOf now i).swimming
 
-/-! ### The five inequalities -/
+/-! ### The inequalities -/
 
 /-- What a strain adds to a production, times a quantity, is at most a multiple of the
 production. -/
 private theorem exists_part_le (list : Fin model.names.strains →
-      List (Monomial (Fin model.names.signals) (Fin model.names.species)))
+      List model.names.Monomial)
     (v w : model.names.Quantity) (subset : ∀ s, (list s).map (· + of w) ⊆ model.production v)
     (K : ℝ) : ∃ D : ℝ, 0 ≤ D ∧ ∀ s, ∀ q, 0 ≤ q → Within (model.production v) q K →
       total (list s) q * q w ≤ D * total (model.production v) q := by
@@ -203,8 +204,7 @@ private theorem exists_part_le (list : Fin model.names.strains →
   exact ⟨D, D_nonneg, fun s => bound s trivial⟩
 
 /-- A list that hides something hides it in the products with a quantity. -/
-private theorem within_of_map {list : List (Monomial (Fin model.names.signals)
-      (Fin model.names.species))} {v w : model.names.Quantity}
+private theorem within_of_map {list : List model.names.Monomial} {v w : model.names.Quantity}
     (subset : list.map (· + of w) ⊆ model.production v) {q : model.names.Quantity → ℝ} {K : ℝ}
     (within : Within (model.production v) q K) : Within list q K :=
   fun t t_mem u hidden => within _ (subset (List.mem_map_of_mem t_mem)) u
@@ -288,9 +288,8 @@ theorem exists_swimming_le (sound : model.isSound) (covered : model.coversDevice
     model.fall s (model.strain s).swimming
   obtain ⟨C, C_nonneg, speed⟩ := exists_value_le limits covered
     (fun s reading _ => |(model.strain s).valueOf reading 0 (model.strain s).swimming|) list
-    (fun K mark mark_mem => exists_abs_valueOf_le
-      (Strain.facts (isSound_strain sound mark.1)).swimming
-      (limits.properties mark mark_mem).least (limits.properties mark mark_mem).greatest K) K
+    (fun K s => exists_abs_valueOf_le (Strain.facts (isSound_strain sound s)).swimming
+      limits.finite K) K
   have subset s : list s ⊆ model.production .colony := fun t t_mem => by
     refine List.mem_append_right _ ?_
     rw [ite_eq_left pushes]
@@ -306,10 +305,11 @@ theorem exists_swimming_le (sound : model.isSound) (covered : model.coversDevice
     (mul_le_mul_of_nonneg_left (part _ trivial _ range.census_nonneg) C_nonneg)
 
 /-- A quantity whose monomials read only what is at most `K` is bounded. -/
-theorem exists_total_le_of_le {κ ξ : Type*} [Fintype κ] [Fintype ξ] (list : List (Monomial κ ξ))
-    (K : ℝ) : ∃ D : ℝ, 0 ≤ D ∧ ∀ q : Document.Quantity κ ξ → ℝ, 0 ≤ q →
+theorem exists_total_le_of_le {κ ξ π : Type*} [Fintype κ] [Fintype ξ] [Fintype π]
+    (list : List (Monomial κ ξ π)) (K : ℝ) :
+    ∃ D : ℝ, 0 ≤ D ∧ ∀ q : Document.Quantity κ ξ π → ℝ, 0 ≤ q →
       (∀ t ∈ list, ∀ w, t w ≠ 0 → q w ≤ K) → total list q ≤ D := by
-  let bound (t : Monomial κ ξ) : ℝ := ∏ w, max 1 K ^ (((t w).untopD 0 : ℚ≥0) : ℝ)
+  let bound (t : Monomial κ ξ π) : ℝ := ∏ w, max 1 K ^ (((t w).untopD 0 : ℚ≥0) : ℝ)
   have bound_nonneg t : 0 ≤ bound t := Finset.prod_nonneg fun w _ =>
     Real.rpow_nonneg (zero_le_one.trans (le_max_left _ _)) _
   refine ⟨(list.map bound).sum, List.sum_nonneg (by simpa using fun t _ => bound_nonneg t),
@@ -320,39 +320,158 @@ theorem exists_total_le_of_le {κ ξ : Type*} [Fintype κ] [Fintype ξ] (list : 
   · exact Real.rpow_le_rpow (q_nonneg w) ((le t t_mem w absent).trans (le_max_right _ _))
       (NNRat.cast_nonneg _)
 
-/-- **One rate for the tumbles** of all cells of a colony whose census is at most `K`. -/
-theorem exists_tumbling_le (sound : model.isSound) (covered : model.coversDevice) (K : ℝ) :
+/-- **One bound for what a rule states** in all cells of a colony whose census is at most `K`. -/
+private theorem exists_size_le (covered : model.coversDevice)
+    (rule : Fin model.names.strains → Option (Rule model.names))
+    (meets : ∀ s, Strain.meets (rule s) ((model.strain s).rules (model.rangeOf s) none)
+      fun _ => true) (K : ℝ) :
     ∃ Λ : ℝ, 0 ≤ Λ ∧ ∀ (reach : ℝ) (now : model.Posture)
       (_ : InRange limits reach now.toState) (_ : model.Bears now),
-      (∀ v, census now.toState reach v ≤ K) → ∀ i, model.tumbling now i ≤ Λ := by
-  let list (s : Fin model.names.strains) := model.rise s (model.strain s).tumbling ++
-    model.fall s (model.strain s).tumbling
+      (∀ v, census now.toState reach v ≤ K) → ∀ i,
+        (model.strainOf now i).valueOf (model.reading now i) 0
+          (rule (now.cell i).mark.strain) ≤ Λ := by
+  let list (s : Fin model.names.strains) := model.rise s (rule s)
   obtain ⟨C, C_nonneg, rate⟩ := exists_value_le limits covered
-    (fun s reading _ => |(model.strain s).valueOf reading 0 (model.strain s).tumbling|) list
-    (fun K mark mark_mem => exists_abs_valueOf_le
-      (Strain.facts (isSound_strain sound mark.1)).tumbling
-      (limits.properties mark mark_mem).least (limits.properties mark mark_mem).greatest K) K
+    (fun s reading _ => (model.strain s).valueOf reading 0 (rule s)) list
+    (fun K s => exists_rule_le (meets s) limits.finite K) K
   choose D D_nonneg small using fun s => exists_total_le_of_le (list s) K
   refine ⟨C * ∑ s, D s, mul_nonneg C_nonneg (Finset.sum_nonneg fun s _ => D_nonneg s),
     fun reach now range bears le i => ?_⟩
-  have nonneg : 0 ≤ C * ∑ s, D s := mul_nonneg C_nonneg (Finset.sum_nonneg fun s _ => D_nonneg s)
-  unfold tumbling
-  split_ifs
-  · exact nonneg
-  refine max_le ((le_abs_self _).trans ((rate reach now range bears i fun _ _ v _ => le v).trans
-    (mul_le_mul_of_nonneg_left ?_ C_nonneg))) nonneg
+  refine (rate reach now range bears i fun _ _ v _ => le v).trans
+    (mul_le_mul_of_nonneg_left ?_ C_nonneg)
   exact (small _ _ range.census_nonneg fun _ _ w _ => le w).trans
     (Finset.single_le_sum (fun s _ => D_nonneg s) (Finset.mem_univ _))
 
-/-- **One rate for the random events** of all cells of such a colony. -/
+/-- The propensity of the reaction of number `j` of each strain. -/
+private def propensityOf (model : Model) (j : Fin model.names.reactions)
+    (s : Fin model.names.strains) : Option (Rule model.names) :=
+  ((model.strain s).reactions j).map (·.propensity)
+
+/-- A propensity has a bound that the analysis finds. -/
+private theorem meets_propensityOf (sound : model.isSound) (j : Fin model.names.reactions)
+    (s : Fin model.names.strains) : Strain.meets (propensityOf model j s)
+      ((model.strain s).rules (model.rangeOf s) none) fun _ => true := by
+  unfold propensityOf
+  cases stated : (model.strain s).reactions j with
+  | none => rfl
+  | some reaction => exact (Strain.facts (isSound_strain sound s)).propensity j reaction stated
+
+/-- **One rate for the random events** of all cells of a colony whose census is at most `K`. -/
 theorem exists_hazard_le (sound : model.isSound) (covered : model.coversDevice) (K : ℝ) :
     ∃ Λ : ℝ, 0 ≤ Λ ∧ ∀ (reach : ℝ) (now : model.Posture)
       (_ : InRange limits reach now.toState) (_ : model.Bears now),
       (∀ v, census now.toState reach v ≤ K) → ∀ i sort, model.hazard now i sort ≤ Λ := by
-  obtain ⟨Λ, Λ_nonneg, slow⟩ := exists_tumbling_le limits sound covered K
-  refine ⟨Λ, Λ_nonneg, fun reach now range bears le i sort => ?_⟩
-  cases sort
-  exact slow reach now range bears le i
+  obtain ⟨Λ, Λ_nonneg, slow⟩ := exists_size_le limits covered
+    (fun s => (model.strain s).tumbling)
+    (fun s => (Strain.facts (isSound_strain sound s)).tumbling) K
+  choose Λ' Λ'_nonneg slow' using fun j => exists_size_le limits covered
+    (propensityOf model j) (meets_propensityOf sound j) K
+  have sum_nonneg : 0 ≤ ∑ j, Λ' j := Finset.sum_nonneg fun j _ => Λ'_nonneg j
+  refine ⟨Λ + ∑ j, Λ' j, add_nonneg Λ_nonneg sum_nonneg, fun reach now range bears le i sort => ?_⟩
+  cases sort with
+  | tumble =>
+    change model.tumbling now i ≤ _
+    unfold tumbling
+    split_ifs
+    · positivity
+    · exact max_le ((slow reach now range bears le i).trans (le_add_of_nonneg_right sum_nonneg))
+        (by positivity)
+  | react s j =>
+    change model.reacting now i s j ≤ _
+    have one := slow' j reach now range bears le i
+    unfold reacting
+    unfold propensityOf at one
+    cases stated : (model.strain s).reactions j with
+    | none => exact add_nonneg Λ_nonneg sum_nonneg
+    | some reaction =>
+      simp only [Option.elim_some]
+      split_ifs with own
+      · obtain ⟨rfl, _⟩ := own
+        rw [stated] at one
+        exact max_le (one.trans ((Finset.single_le_sum (fun j _ => Λ'_nonneg j)
+          (Finset.mem_univ j)).trans (le_add_of_nonneg_left Λ_nonneg)))
+            (add_nonneg Λ_nonneg sum_nonneg)
+      · exact add_nonneg Λ_nonneg sum_nonneg
+
+/-- **Reactions add to a pool** no faster than the check says. -/
+theorem exists_reacting_le (sound : model.isSound) (covered : model.coversDevice)
+    (p : Fin model.names.properties) (K : ℝ) :
+    ∃ C : ℝ, 0 ≤ C ∧ ∀ (reach : ℝ) (now : model.Posture)
+      (_ : InRange limits reach now.toState) (_ : model.Bears now),
+      Within (model.production (.count p)) (census now.toState reach) K → ∀ i : now.alive,
+        ∑ sort, model.gainOf p sort * model.hazard now i sort ≤
+          C * total (model.production (.count p)) (census now.toState reach) := by
+  -- one reaction of each strain, where it adds to the pool
+  let rule (j : Fin model.names.reactions) (s : Fin model.names.strains) :
+      Option (Rule model.names) := ((model.strain s).reactions j).bind fun reaction =>
+    if 0 < model.gain p reaction then some reaction.propensity else none
+  have meets j s : Strain.meets (rule j s) ((model.strain s).rules (model.rangeOf s) none)
+      fun _ => true := by
+    simp only [rule]
+    cases stated : (model.strain s).reactions j with
+    | none => rfl
+    | some reaction =>
+      simp only [Option.bind_some]
+      split_ifs
+      exacts [(Strain.facts (isSound_strain sound s)).propensity j reaction stated, rfl]
+  have subset j s : model.rise s (rule j s) ⊆ model.production (.count p) := fun t t_mem => by
+    refine List.mem_flatMap.mpr ⟨s, List.mem_finRange s, List.mem_append_left _
+      (List.mem_flatMap.mpr ⟨j, List.mem_finRange j, ?_⟩)⟩
+    simp only [rule] at t_mem
+    cases stated : (model.strain s).reactions j with
+    | none => simp [stated, rise] at t_mem
+    | some reaction =>
+      rw [stated] at t_mem
+      simp only [Option.bind_some, Option.elim_some] at t_mem ⊢
+      split_ifs at t_mem ⊢ with adds
+      · exact t_mem
+      · simp [rise] at t_mem
+  have each (sort : model.names.Chance) : ∃ C : ℝ, 0 ≤ C ∧ ∀ (reach : ℝ) (now : model.Posture)
+      (_ : InRange limits reach now.toState) (_ : model.Bears now),
+      Within (model.production (.count p)) (census now.toState reach) K → ∀ i : now.alive,
+        model.gainOf p sort * model.hazard now i sort ≤
+          C * total (model.production (.count p)) (census now.toState reach) := by
+    cases sort with
+    | tumble => exact ⟨0, le_rfl, fun _ _ _ _ _ _ => by simp [gainOf]⟩
+    | react s j =>
+      obtain ⟨C, C_nonneg, rate⟩ := exists_value_le limits covered
+        (fun s reading _ => (model.strain s).valueOf reading 0 (rule j s))
+        (fun s => model.rise s (rule j s))
+        (fun K s => exists_rule_le (meets j s) limits.finite K) K
+      obtain ⟨D, D_nonneg, longer⟩ := exists_total_le_of_subset (subset j s)
+      refine ⟨model.gainOf p (.react s j) * (C * D), by positivity,
+        fun reach now range bears within i => ?_⟩
+      have total_nonneg := total_nonneg (list := model.production (.count p)) range.census_nonneg
+      rw [mul_assoc]
+      by_cases adds : model.gainOf p (.react s j) = 0
+      · simp [adds]
+      refine mul_le_mul_of_nonneg_left ?_ (Nat.cast_nonneg _)
+      change model.reacting now i s j ≤ _
+      have made_nonneg : 0 ≤ C * D * total (model.production (.count p))
+        (census now.toState reach) := by positivity
+      simp only [gainOf] at adds
+      unfold reacting
+      cases stated : (model.strain s).reactions j with
+      | none => exact made_nonneg
+      | some reaction =>
+        rw [stated] at adds
+        simp only [Option.elim_some] at adds ⊢
+        split_ifs with own
+        · obtain ⟨rfl, _⟩ := own
+          have one := rate reach now range bears i (within.of_subset (subset j _))
+          have states : rule j (now.cell i).mark.strain = some reaction.propensity := by
+            simp only [rule, stated, Option.bind_some]
+            exact ite_eq_left (by omega)
+          rw [states] at one longer
+          refine max_le (one.trans ?_) made_nonneg
+          rw [mul_assoc]
+          exact mul_le_mul_of_nonneg_left (longer _ range.census_nonneg) C_nonneg
+        · exact made_nonneg
+  choose C C_nonneg bound using each
+  refine ⟨∑ sort, C sort, Finset.sum_nonneg fun sort _ => C_nonneg sort,
+    fun reach now range bears within i => ?_⟩
+  rw [Finset.sum_mul]
+  exact Finset.sum_le_sum fun sort _ => bound sort reach now range bears within i
 
 /-- **A cell makes a species** no faster than the check says. -/
 theorem exists_expression_le (sound : model.isSound) (covered : model.coversDevice)

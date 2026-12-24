@@ -79,8 +79,8 @@ theorem excess_eq {draws : Draws model.names.Chance} {t : ℝ} {s : Sensed start
 
 section Margins
 
-variable (inRange : InRange limits reach start) (sound : model.isSound)
-include inRange sound
+variable (sound : model.isSound)
+include sound
 
 /-- The margin of a sound condition varies continuously. -/
 theorem locallyLipschitz_conditionOf (i : start.alive) {condition : Option (Rule model.names)}
@@ -93,7 +93,7 @@ theorem locallyLipschitz_conditionOf (i : start.alive) {condition : Option (Rule
   cases condition with
   | none => exact .const _
   | some rule =>
-    have reads := readsOf inRange sound i
+    have reads := readsOf (limits := limits) (reach := reach) sound i
     exact Expression.locallyLipschitz_margin reads.levels_nonneg
       (reads.known (absent := none) (by simp) fun _ mem => reads.growthRate (by simp) mem) holds
 
@@ -122,15 +122,16 @@ theorem continuous_marginAt_alike (i : start.alive) (kind : model.Condition) :
     | none => exact continuous_const
     | some => exact (length.sub divisionLength).min room
   | divisionCondition =>
-    exact (locallyLipschitz_conditionOf inRange sound i division).continuous.min room
-  | death => exact (locallyLipschitz_conditionOf inRange sound i death).continuous
+    exact (locallyLipschitz_conditionOf sound i division).continuous.min room
+  | death => exact (locallyLipschitz_conditionOf sound i death).continuous
   | change k =>
-    exact (locallyLipschitz_conditionOf inRange sound i ((Strain.facts strain).change k)).continuous
+    exact (locallyLipschitz_conditionOf sound i ((Strain.facts strain).change k)).continuous
 
 /-- Every margin of one colony varies continuously with what its cells sense. -/
-theorem continuous_marginAt (i : start.alive) (kind : model.Condition) :
+theorem continuous_marginAt (inRange : InRange limits reach start) (i : start.alive)
+    (kind : model.Condition) :
     Continuous fun s : Sensed start => marginAt s i kind :=
-  (continuous_marginAt_alike inRange sound i kind).comp
+  (continuous_marginAt_alike sound i kind).comp
     (Continuous.prodMk_right (Alike.self inRange))
 
 end Margins
@@ -160,7 +161,7 @@ theorem exists_senses (sound : model.isSound) (covered : model.coversDevice)
     obtain ⟨weights, tents⟩ := exists_weights bounded start
     have course := isCourse_isSolution inRange sound tents T_nonneg solves
     obtain ⟨R, within⟩ := course.exists_le T_nonneg
-    refine (((moving inRange sound weights).isLipschitzWithin_senses R).continuousOn_comp
+    refine (((moving sound inRange weights).isLipschitzWithin_senses R).continuousOn_comp
       (course.continuousOn_contents T_nonneg) within).congr fun t t_mem => ?_
     refine Eq.trans ?_ (senses_contents inRange sound tents
       (fun k => solves.c_nonneg k t t_mem) _).symm
@@ -200,7 +201,7 @@ theorem isClosed_due {draws : Draws model.names.Chance} (sound : model.isSound)
   refine isClosed_iUnion_of_finite fun i => isClosed_iUnion_of_finite fun cause => ?_
   have varies : Continuous fun s : Sensed start => excessAt draws s i cause := by
     cases cause with
-    | inl kind => exact continuous_marginAt inRange sound i kind
+    | inl kind => exact continuous_marginAt sound inRange i kind
     | inr sort => exact ((continuous_apply _).comp continuous_snd).sub continuous_const
   exact (varies.comp_continuousOn continuous).preimage_isClosed_of_isClosed isClosed_Icc
     isClosed_Ici

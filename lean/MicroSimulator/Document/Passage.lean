@@ -8,7 +8,7 @@ public import MicroSimulator.Document.Count /- jump_le -/
 
 An event keeps a colony in range, `Model.InRange.jump`, and takes no time. No cell is longer after
 it, and the signals and the reach stay as they are. So of the census only the species can rise, by
-the factor that a daughter inherits.
+the factor that a daughter inherits, and the counts, by what a reaction adds.
 
 `Model.IsDaughter` says all that the bounds of a colony need to know of a daughter, and
 `jump_cases` that each cell after an event is a daughter or was there before.
@@ -45,6 +45,10 @@ structure IsDaughter (parent : model.names.Cell)
   name_eq : name' = Name.daughter name parent.events second
   /-- nothing has happened to it -/
   events_eq : daughter.events = 0
+  /-- it has had no random events -/
+  chances_eq : daughter.chances = 0
+  /-- it has waited for none -/
+  waited_eq : daughter.waited = 0
   /-- it is of the strain as which its parent divides -/
   strain_eq : daughter.mark.strain = next
   /-- it is dealt its counts and has the other properties of its parent -/
@@ -134,7 +138,7 @@ theorem jump_cases {now : model.Posture} {i : now.alive} (pressed : (now.cell i)
       rw [← division.x_first] at near
       obtain ⟨L_le, place_le⟩ := daughter_le pressed α_pos α_lt_one room
         (rod := division.first.towards _) rfl rfl near
-      exact ⟨first, rfl, rfl, rfl, rfl, rfl, mul_eq_zero_of_right _,
+      exact ⟨first, rfl, rfl, rfl, rfl, rfl, rfl, rfl, mul_eq_zero_of_right _,
         Cell.isPressed_lengthened _ share, L_le, place_le,
         congrArg ((model.strain _).nextDivision _) (pressed_l_lengthened _ share).symm⟩
     by_cases second : (j : Name) = Name.daughter i (now.cell i).events true
@@ -148,7 +152,7 @@ theorem jump_cases {now : model.Posture} {i : now.alive} (pressed : (now.cell i)
       rw [← division.x_second] at near
       obtain ⟨L_le, place_le⟩ := daughter_le pressed α_pos' α_lt_one' room
         (rod := division.second.towards _) rfl rfl near
-      exact ⟨second, rfl, rfl, rfl, rfl, rfl, mul_eq_zero_of_right _,
+      exact ⟨second, rfl, rfl, rfl, rfl, rfl, rfl, rfl, mul_eq_zero_of_right _,
         Cell.isPressed_lengthened _ share, L_le, place_le,
         congrArg ((model.strain _).nextDivision _) (pressed_l_lengthened _ share).symm⟩
     have old := (mem.resolve_left first).resolve_left second
@@ -278,7 +282,7 @@ theorem InRange.jump {now : model.Posture} (within : InRange limits reach now.to
           linarith
   · exact (jump_biomass_le within.orderly i u).trans within.biomass_le
 
-/-- After a random event a cell is what it was but for its axis and its wait. -/
+/-- After a random event a cell is what it was but for its axis, its counts, and its wait. -/
 theorem InRange.chance {now : model.Posture} (within : InRange limits reach now.toState)
     (i : now.alive) (sort : model.names.Chance) (u : ℕ → unitInterval) :
     InRange limits reach (model.chance now i sort u) := by
@@ -290,10 +294,11 @@ theorem InRange.chance {now : model.Posture} (within : InRange limits reach now.
     fun (j : now.alive) => ?_, fun (j : now.alive) => ?_, fun (j : now.alive) => ?_,
     (State.biomass_strike struck).trans_le within.biomass_le⟩ <;>
   unfold Model.chance <;> rcases cases j with ⟨eq, _⟩ | eq <;> rw [eq] <;>
-  try simp only [mark, struck.r_eq, struck.C_eq, struck.q_eq, struck.x_eq]
+  try simp only [mark, Rod.L, struck.l_eq, struck.r_eq, struck.C_eq, struck.q_eq, struck.x_eq]
   exacts [within.least_radius i, within.least_radius j, within.greatest_radius i,
     within.greatest_radius j, within.unpressed none i, within.unpressed none j,
-    within.species_nonneg i s, within.species_nonneg j s, within.mark_mem i, within.mark_mem j,
+    within.species_nonneg i s, within.species_nonneg j s,
+    limits.strikes _ (within.mark_mem i) sort, within.mark_mem j,
     within.place_le i, within.place_le j, within.divisionLength_le i, within.divisionLength_le j]
 
 /-- **An event that is due keeps a colony in range.** -/
@@ -304,15 +309,21 @@ theorem InRange.after {draws : Draws model.names.Chance} {now : model.Posture}
   rcases after_cases due with ⟨some, after_eq⟩ | ⟨_, _, _, after_eq⟩ <;> rw [after_eq]
   exacts [within.jump some _, within.chance i _ _]
 
-/-- **No number of the census but the species rises at an event on a condition.** -/
+/-- **What one cell does not carry on its own**: all of the census but the levels of the species and
+the counts, which `Lineage` follows along the lines of cells. -/
+def _root_.MicroSimulator.Document.Quantity.IsShared {names : Vocabulary} :
+    names.Quantity → Prop
+  | .species _ | .count _ => False
+  | _ => True
+
+/-- **None of these numbers rises at an event on a condition.** -/
 theorem census_jump_le {now : model.Posture} {i : now.alive} (pressed : (now.cell i).IsPressed)
-    (u : ℕ → unitInterval)
-    {v : model.names.Quantity} (other : ∀ s, v ≠ .species s) :
+    (u : ℕ → unitInterval) {v : model.names.Quantity} (shared : v.IsShared) :
     census (model.jump now i u) reach v ≤ census now.toState reach v := by
   cases v with
   | signal k =>
     exact (congrArg (fun c => model.device.above (model.highest k) (c k)) (jump_c now i u)).le
-  | species s => exact absurd rfl (other s)
+  | species | count => exact shared.elim
   | length =>
     refine (pi_norm_le_iff_of_nonneg (norm_nonneg _)).mpr fun j => ?_
     have each (i : now.alive) : (now.cell i).rest.L ≤ ‖fun i => (now.cell i).rest.L‖ :=
@@ -325,20 +336,15 @@ theorem census_jump_le {now : model.Posture} {i : now.alive} (pressed : (now.cel
     · linarith [daughter.L_le, (now.cell i).rest.r_pos, each i]
   | colony => exact le_rfl
 
-/-- **A random event leaves the census as it is.** -/
+/-- **A random event leaves them as they are.** -/
 theorem census_chance (now : model.Posture) (i : now.alive) (sort : model.names.Chance)
-    (u : ℕ → unitInterval) :
-    census (model.chance now i sort u) reach = census now.toState reach := by
+    (u : ℕ → unitInterval) {v : model.names.Quantity} (shared : v.IsShared) :
+    census (model.chance now i sort u) reach v = census now.toState reach v := by
   have struck := model.isStruck_struck (now.cell i) sort u
   have cases := State.cell_strike (state := now.toState) i (model.struck (now.cell i) sort u)
-  funext v
   cases v with
   | signal | colony => rfl
-  | species s =>
-    refine congrArg (fun q : now.alive → ℝ => ‖q‖) (funext fun j => ?_)
-    unfold Model.chance
-    rcases cases j with ⟨eq, same⟩ | eq <;> rw [eq]
-    rw [struck.q_eq, same]
+  | species | count => exact shared.elim
   | length =>
     refine congrArg (fun L : now.alive → ℝ => ‖L‖) (funext fun j => ?_)
     unfold Model.chance
@@ -346,13 +352,13 @@ theorem census_chance (now : model.Posture) (i : now.alive) (sort : model.names.
     unfold Rod.L
     rw [struck.l_eq, struck.r_eq, same]
 
-/-- **No number of the census but the species rises at an event that is due.** -/
+/-- **None of them rises at an event that is due.** -/
 theorem census_after_le {draws : Draws model.names.Chance} {now : model.Posture} {i : now.alive}
     (pressed : (now.cell i).IsPressed) (due : model.events.IsDue draws now i)
-    {v : model.names.Quantity} (other : ∀ s, v ≠ .species s) :
+    {v : model.names.Quantity} (shared : v.IsShared) :
     census (model.events.after draws now i) reach v ≤ census now.toState reach v := by
   rcases after_cases due with ⟨_, after_eq⟩ | ⟨_, _, _, after_eq⟩ <;> rw [after_eq]
-  exacts [census_jump_le pressed _ other, (congrFun (census_chance now i _ _) v).le]
+  exacts [census_jump_le pressed _ shared, (census_chance now i _ _ shared).le]
 
 end Model
 

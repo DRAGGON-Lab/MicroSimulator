@@ -44,6 +44,8 @@ structure Vocabulary where
   properties : ℕ
   /-- how many strains there are -/
   strains : ℕ
+  /-- how many reactions a strain has at most -/
+  reactions : ℕ := 0
 
 namespace Document
 
@@ -125,8 +127,8 @@ structure Strain (names : Vocabulary) where
   degradation : Fin names.signals → Option (Rule names) := fun _ => none
   /-- the value at which each species is held, in place of a rate -/
   assignment : Fin names.species → Option (Rule names) := fun _ => none
-  /-- the reactions among the molecules of a cell -/
-  reactions : List (Reaction names) := []
+  /-- the reactions among the molecules of a cell, by their number -/
+  reactions : Fin names.reactions → Option (Reaction names) := fun _ => none
   /-- the length at which a cell divides, drawn for each -/
   divisionLength : Option Distribution := none
   /-- the drawn length is what a cell grows by after its birth -/
@@ -180,6 +182,10 @@ def Strain.changeCondition {names : Vocabulary} (strain : Strain names) (k : ℕ
     match change.trigger with
     | .condition condition => some condition
     | .neighbors _ _ => none
+
+/-- **The strain counts a property**: one of its reactions changes it. -/
+def Strain.counts {names : Vocabulary} (strain : Strain names) (p : Fin names.properties) : Bool :=
+  decide (∃ j, (strain.reactions j).any fun reaction => reaction.changes p ≠ 0)
 
 /-! ### The device -/
 

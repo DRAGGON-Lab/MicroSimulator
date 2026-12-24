@@ -27,22 +27,24 @@ Two things follow for a rate that the check accepts. It is locally Lipschitz,
 
 namespace MicroSimulator
 
-open Document Monomial
+open Document Monomial Topology
 
 variable {names : Vocabulary} {X : Type*} [PseudoEMetricSpace X]
 
-/-- **The levels of a reading**: of each signal and species, the length at rest, and the
-number that says how much the colony has grown. -/
+/-- **The levels of a reading**: of each signal and species, the length at rest, the number that
+says how much the colony has grown, and the size of each property. -/
 def levels (reading : names.Reading) (colony : ℝ) : names.Quantity → ℝ
   | .signal k => reading.c k
   | .species s => reading.cell.q s
   | .length => reading.cell.rest.l
   | .colony => colony
+  | .count i => |reading.cell.mark.property i|
 
-/-- **Readings of a strain** between events, one for each point of `X`: of cells with the same
-properties, whose levels and radii are in the range that the check reckons with, in a colony that
-reaches as far as `colony`. A cell under a load is shorter than at rest and grows by the `share` of
-what it would, and neither happens where cells are not `pressed`. -/
+/-- **Readings of a strain**, one for each point of `X`: of cells whose levels and radii are in the
+range that the check reckons with, in a colony that reaches as far as `colony`. Only events change a
+property, so points near each other read cells with the same properties. A cell under a load is
+shorter than at rest and grows by the `share` of what it would, and neither happens where cells are
+not `pressed`. -/
 structure Document.Strain.Reads (strain : Strain names) (range : Range names)
     (reading : X → names.Reading) (colony share : X → ℝ) : Prop where
   /-- a load leaves a cell its radius -/
@@ -56,8 +58,12 @@ structure Document.Strain.Reads (strain : Strain names) (range : Range names)
     ∀ p, (reading p).rod.l = (reading p).cell.rest.l ∧ share p = 1
   /-- the cells are of one strain -/
   strain_eq : ∀ p p', (reading p).cell.mark.strain = (reading p').cell.mark.strain
-  /-- the cells have one value of each property -/
-  property_eq : ∀ i p p', (reading p).cell.mark.property i = (reading p').cell.mark.property i
+  /-- the cells have one value of each property near a point -/
+  property_near : ∀ i p, ∀ᶠ p' in 𝓝 p,
+    (reading p').cell.mark.property i = (reading p).cell.mark.property i
+  /-- there are finitely many values of a property below any size -/
+  property_finite : ∀ i, ∀ K : ℝ,
+    {a | ∃ p, |(reading p).cell.mark.property i| ≤ K ∧ (reading p).cell.mark.property i = a}.Finite
   /-- the signals vary continuously -/
   signal_lipschitz : ∀ k, LocallyLipschitz fun p => (reading p).c k
   /-- the species vary continuously -/
@@ -118,6 +124,32 @@ theorem level (v : names.Quantity)
       split_ifs <;> simp
     · simpa using ⟨1, one_pos, fun p => (one_mul _).le⟩
 
+/-- What is known of a property holds. -/
+theorem property (i : Fin names.properties) :
+    Holds (fun p => levels (reading p) (colony p)) (Strain.property range i)
+      fun p => (reading p).cell.mark.property i := by
+  refine ⟨.of_near fun p => ⟨fun _ => _, .const _, reads.property_near i p⟩,
+    reads.least_property i, reads.greatest_property i, fun _ => ⟨1, zero_le_one, fun p _ => ?_⟩,
+    fun _ => ⟨1, zero_le_one, fun p _ => ?_⟩, ?_, ?_⟩
+  · simpa [Strain.property, total, levels] using le_abs_self _
+  · simpa [Strain.property, total, levels] using neg_le_abs _
+  · unfold Strain.property
+    split_ifs
+    · simp only [List.mem_singleton, forall_eq]
+      intro w
+      unfold of
+      split_ifs <;> simp
+    · simp
+  · unfold Strain.property
+    split_ifs with sign
+    · obtain ⟨low, low_mem, low_nonneg⟩ := (Option.any_eq_true _ _).mp sign
+      have nonneg p : 0 ≤ (reading p).cell.mark.property i :=
+        (Rat.cast_nonneg.mpr (of_decide_eq_true low_nonneg)).trans
+          (reads.least_property i low low_mem p)
+      simpa [levels] using
+        ⟨1, one_pos, fun p => ((one_mul _).trans (abs_of_nonneg (nonneg p))).le⟩
+    · simp
+
 omit reads in
 /-- What is within the reach of the colony grows with it. -/
 theorem reach {f : X → ℝ} (lipschitz : LocallyLipschitz f) (within : ∀ p, |f p| ≤ colony p) :
@@ -156,7 +188,7 @@ theorem extent {least : ℚ} {f : X → ℝ} (lipschitz : LocallyLipschitz f)
 
 /-- **What the check takes to be known of a cell holds**, where the rate of growth is as known. -/
 theorem known (gone : ∀ v ∈ absent, ∀ p, levels (reading p) (colony p) v = 0)
-    {growth : Option (Bound (Fin names.signals) (Fin names.species))} {rate gain : X → ℝ}
+    {growth : Option names.Bound} {rate gain : X → ℝ}
     (grows : ∀ x ∈ growth,
       Holds (fun p => levels (reading p) (colony p)) x rate) :
     (range.known absent growth).Holds (fun p => levels (reading p) (colony p))
@@ -172,13 +204,8 @@ theorem known (gone : ∀ v ∈ absent, ∀ p, levels (reading p) (colony p) v =
     fun p => reads.place_le p i
   refine ⟨fun k => reads.level (.signal k) (reads.signal_lipschitz k) gone,
     fun s => reads.level (.species s) (reads.species_lipschitz s) gone,
-    fun i => ?_, fun terminal x x_mem => ?_, reads.property_eq,
+    reads.property, fun terminal x x_mem => ?_, reads.property_near, reads.property_finite,
     fun p p' => congrArg (fun s : Fin names.strains => ((s : ℕ) : ℝ)) (reads.strain_eq p p')⟩
-  · have steady := Holds.ofSteady (q := fun p => levels (reading p) (colony p))
-      (reads.property_eq i)
-    exact { steady with
-      least := reads.least_property i
-      greatest := reads.greatest_property i }
   · cases terminal with
     | x => exact Option.some.inj x_mem ▸ place 0
     | y => exact Option.some.inj x_mem ▸ place 1
@@ -196,17 +223,18 @@ theorem known (gone : ∀ v ∈ absent, ∀ p, levels (reading p) (colony p) v =
       · simpa [scope] using reads.greatest_radius
     | growthRate => exact grows x x_mem
     | strain =>
-      have steady := Holds.ofSteady (q := fun p => levels (reading p) (colony p)) fun p p' =>
-          congrArg (fun s : Fin names.strains => ((s : ℕ) : ℝ)) (reads.strain_eq p p')
-      refine Option.some.inj x_mem ▸ ⟨steady.lipschitz, ?_, ?_, steady.rise,
-        .of_nonpos fun p => neg_nonpos.mpr (Nat.cast_nonneg _), by simp, by simp⟩
+      have most p : (((reading p).cell.mark.strain : ℕ) : ℝ) ≤ names.strains :=
+        Nat.cast_le.mpr (reading p).cell.mark.strain.isLt.le
+      refine Option.some.inj x_mem ▸ ⟨.of_near fun p => ⟨fun _ => _, .const _, .of_forall fun p' =>
+          congrArg (fun s : Fin names.strains => ((s : ℕ) : ℝ)) (reads.strain_eq p' p)⟩,
+        ?_, ?_, .of_le _ most, .of_nonpos fun p => neg_nonpos.mpr (Nat.cast_nonneg _), by simp,
+        by simp⟩
       · intro a a_mem p
         obtain rfl := Option.some.inj a_mem
         exact (Rat.cast_zero (α := ℝ)).trans_le (Nat.cast_nonneg _)
       · intro a a_mem p
         obtain rfl := Option.some.inj a_mem
-        exact (Nat.cast_le.mpr (reading p).cell.mark.strain.isLt.le).trans_eq
-          (Rat.cast_natCast _).symm
+        exact (most p).trans_eq (Rat.cast_natCast _).symm
     | volume =>
       refine Option.some.inj x_mem ▸ ?_
       simp only [scope, Rod.B, ← reads.radius_eq]
@@ -277,7 +305,7 @@ theorem known (gone : ∀ v ∈ absent, ∀ p, levels (reading p) (colony p) v =
 
 /-- **The rate of growth** is as the check says. -/
 theorem growthRate (gone : ∀ v ∈ absent, ∀ p, levels (reading p) (colony p) v = 0)
-    {x : Bound (Fin names.signals) (Fin names.species)}
+    {x : names.Bound}
     (bounded : strain.growthBound range absent = some x) :
     Holds (fun p => levels (reading p) (colony p)) x
       fun p => strain.growthRate (reading p) := by
@@ -296,7 +324,7 @@ theorem growthRate (gone : ∀ v ∈ absent, ∀ p, levels (reading p) (colony p
 
 /-- **A rule** that does not read how fast the cell gains biomass is as the check says. -/
 theorem valueOf (gone : ∀ v ∈ absent, ∀ p, levels (reading p) (colony p) v = 0) (gain : X → ℝ)
-    {rule : Rule names} {x : Bound (Fin names.signals) (Fin names.species)}
+    {rule : Rule names} {x : names.Bound}
     (bounded : rule.bound (strain.rules range absent) = some x) :
     Holds (fun p => levels (reading p) (colony p)) x
       fun p => strain.valueOf (reading p) (gain p) (some rule) :=
@@ -306,7 +334,7 @@ theorem valueOf (gone : ∀ v ∈ absent, ∀ p, levels (reading p) (colony p) v
 /-- **A rate**, which may read how fast a cell gains biomass under its load, is as the check
 says. -/
 theorem valueOf_gain (gone : ∀ v ∈ absent, ∀ p, levels (reading p) (colony p) v = 0)
-    {rule : Rule names} {x : Bound (Fin names.signals) (Fin names.species)}
+    {rule : Rule names} {x : names.Bound}
     (bounded : rule.bound (strain.rates range absent) = some x) :
     Holds (fun p => levels (reading p) (colony p)) x fun p =>
       strain.valueOf (reading p) (strain.growthRate (reading p) * share p * (reading p).cell.rest.B)

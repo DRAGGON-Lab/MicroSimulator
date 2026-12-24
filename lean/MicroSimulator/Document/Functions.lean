@@ -17,15 +17,15 @@ namespace MicroSimulator
 
 open Monomial
 
-variable {κ ξ : Type*} [Fintype κ] [Fintype ξ] {X : Type*} [PseudoEMetricSpace X]
-  {q : X → Document.Quantity κ ξ → ℝ} {x y z : Bound κ ξ} {f g : X → ℝ}
+variable {κ ξ π : Type*} [Fintype κ] [Fintype ξ] [Fintype π] {X : Type*} [PseudoEMetricSpace X]
+  {q : X → Document.Quantity κ ξ π → ℝ} {x y z : Bound κ ξ π} {f g : X → ℝ}
 
 /-! ### Quotients -/
 
 /-- A monomial hides no more than what is left of it over a floor. -/
-theorem Monomial.over_eq_top [DecidableEq κ] [DecidableEq ξ] {t : Monomial κ ξ}
-    {floor : List (Monomial κ ξ)}
-    (finite : ∀ s ∈ floor, ∀ v, s v ≠ ⊤) {v : Document.Quantity κ ξ} (hidden : t v = ⊤) :
+theorem Monomial.over_eq_top [DecidableEq κ] [DecidableEq ξ] [DecidableEq π] {t : Monomial κ ξ π}
+    {floor : List (Monomial κ ξ π)}
+    (finite : ∀ s ∈ floor, ∀ v, s v ≠ ⊤) {v : Document.Quantity κ ξ π} (hidden : t v = ⊤) :
     t.over floor v = ⊤ := by
   unfold over
   split_ifs with power
@@ -43,9 +43,9 @@ theorem Monomial.over_eq_top [DecidableEq κ] [DecidableEq ξ] {t : Monomial κ 
       exact WithTop.top_sub_coe
 
 /-- **What is left of a monomial over a floor** bounds the quotient. -/
-theorem Holds.exists_value_div_le [DecidableEq κ] [DecidableEq ξ] (holds : Holds q y g)
-    (positive : y.isPositive)
-    (q_nonneg : ∀ p, 0 ≤ q p) (t : Monomial κ ξ) :
+theorem Holds.exists_value_div_le [DecidableEq κ] [DecidableEq ξ] [DecidableEq π]
+    (holds : Holds q y g) (positive : y.isPositive)
+    (q_nonneg : ∀ p, 0 ≤ q p) (t : Monomial κ ξ π) :
     ∃ C : ℝ, 0 ≤ C ∧ ∀ p, t.value (q p) / g p ≤ C * (t.over y.floor).value (q p) := by
   obtain ⟨b, b_pos, above⟩ := holds.exists_pos_le positive
   have g_pos p : 0 < g p := b_pos.trans_le (above p)
@@ -55,7 +55,7 @@ theorem Holds.exists_value_div_le [DecidableEq κ] [DecidableEq ξ] (holds : Hol
     obtain ⟨v, alone, below⟩ := of_decide_eq_true found
     obtain ⟨c, c_pos, floor⟩ := holds.floor s s_mem
     refine ⟨b⁻¹ + c⁻¹, by positivity, fun p => ?_⟩
-    have single (r : Monomial κ ξ) (r_alone : ∀ w, w ≠ v → r w = 0) :
+    have single (r : Monomial κ ξ π) (r_alone : ∀ w, w ≠ v → r w = 0) :
         r.value (q p) = q p v ^ (((r v).untopD 0 : ℚ≥0) : ℝ) :=
       Finset.prod_eq_single v (fun w _ other => by simp [r_alone w other]) (by simp)
     have t_alone w (other : w ≠ v) : t w = 0 := le_antisymm ((below w).trans_eq (alone w other))
@@ -118,7 +118,7 @@ theorem Holds.exists_value_div_le [DecidableEq κ] [DecidableEq ξ] (holds : Hol
       exact mul_le_mul_of_nonneg_right (inv_anti₀ b_pos (above p)) (value_nonneg (q_nonneg p))
 
 /-- **A quotient** grows with what is left of the monomials. -/
-theorem Grows.div [DecidableEq κ] [DecidableEq ξ] {list : List (Monomial κ ξ)}
+theorem Grows.div [DecidableEq κ] [DecidableEq ξ] [DecidableEq π] {list : List (Monomial κ ξ π)}
     (grows : Grows q list f)
     (holds : Holds q y g) (positive : y.isPositive) (q_nonneg : ∀ p, 0 ≤ q p) :
     Grows q (list.map (·.over y.floor)).dedup fun p => f p / g p := by
@@ -152,7 +152,7 @@ theorem Grows.div [DecidableEq κ] [DecidableEq ξ] {list : List (Monomial κ ξ
     _ = _ := (mul_assoc _ _ _).symm
 
 /-- **The bound of a quotient.** -/
-protected theorem Holds.div [DecidableEq κ] [DecidableEq ξ] (first : Holds q x f)
+protected theorem Holds.div [DecidableEq κ] [DecidableEq ξ] [DecidableEq π] (first : Holds q x f)
     (second : Holds q y g)
     (q_nonneg : ∀ p, 0 ≤ q p) (eq : x.div y = some z) : Holds q z fun p => f p / g p := by
   unfold Bound.div at eq
@@ -232,7 +232,7 @@ protected theorem Holds.exp (holds : Holds q x f) (q_nonneg : ∀ p, 0 ≤ q p) 
         · exact Real.rpow_le_rpow (q_nonneg p v)
             ((limited t t_mem v v_mem).trans (le_max_right _ _)) (NNRat.cast_nonneg _)
     have one_le : 1 ≤ total x.exp.rise (q p) := by
-      have := value_le_total (t := (0 : Monomial κ ξ)) (q_nonneg p)
+      have := value_le_total (t := (0 : Monomial κ ξ π)) (q_nonneg p)
         (List.mem_dedup.mpr (List.mem_cons_self (l := x.rise.map (·.unbounded))))
       rwa [value_zero] at this
     calc Real.exp (f p) ≤ Real.exp (C * M) := Real.exp_le_exp.mpr

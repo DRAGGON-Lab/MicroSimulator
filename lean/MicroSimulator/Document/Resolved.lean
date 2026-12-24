@@ -208,7 +208,7 @@ def resolved (removal : Option (Rule names)) : Strain names :=
     exchange := fun k => (strain.exchange k).map strain.resolve
     degradation := fun k => (strain.degradation k).map strain.resolve
     assignment := fun _ => none
-    reactions := strain.reactions.map fun reaction =>
+    reactions := fun j => (strain.reactions j).map fun reaction =>
       { reaction with propensity := strain.resolve reaction.propensity }
     divisionCondition := strain.divisionCondition.map strain.resolve
     inheritance := fun s => if (strain.assignment s).isSome then none else strain.inheritance s

@@ -6,16 +6,20 @@ public import MicroSimulator.Document.Valid /- greatestDealt, rangeOf, isLineal 
 /-!
 # What the cells of a line can hold
 
-The properties of a cell are those of its parent, but for the counts that a division deals out. A
-cell that changes its strain keeps its properties, and the new strain may deal out others. So the
-properties that the descendants of a colony can have are few, although its divisions draw many
-numbers. `Model.MayHold` says which they are, for a colony whose cells have the properties `first`:
-each is one of those, or a whole number, and the counts of a cell come to no more in all than those
-of the first cells. There are finitely many, `finite_mayHold`.
+The properties of a cell are those of its parent, but for the counts that a division deals out and
+those that reactions change. A cell that changes its strain keeps its properties, and the new strain
+may deal out others. `Model.MayHold` says what the descendants of a colony can hold, for a colony
+whose cells have the properties `first`: each property is a whole number, or differs from one of the
+first by a whole number. There are finitely many such values below any size, `finite_mayHold`.
 
 `Range.Holds` says that the properties of a cell are in the range that the check of a document
 reckons with. A daughter keeps to both, `MayHold.deals` and `Range.Holds.deals`, and so does a cell
-that changes its strain, `Range.Holds.becomes`.
+that changes its strain, `Range.Holds.becomes`, or in which a reaction happens,
+`Range.Holds.propertyAfter`.
+
+What a cell holds of a pool of properties, `Model.poolOf`, is no more after a division,
+`poolOf_deals_le`, and after a reaction it is more by at most what the reaction adds to the pool,
+`poolOf_propertyAfter_le`.
 
 A cell can change its strain only so often, since the changes have no loop. `changesLeft_nextOf_lt`
 says that each leaves fewer.
@@ -151,24 +155,6 @@ theorem deals_cases (p : Fin names.properties) :
       exact .inl ⟨.inr shared, _, rfl⟩
     · exact .inr (ite_eq_right shared)
 
-/-- **A division makes no counts**: those of a daughter come to no more in all than her parent's. -/
-theorem sum_countOf_deals_le :
-    ∑ p, countOf (strain.deals u share held second p) ≤ ∑ p, countOf (held p) := by
-  classical
-  have copies := (List.nodup_append.mp nodup).1
-  rw [← Finset.sum_add_sum_compl strain.partitions.flatten.toFinset,
-    ← Finset.sum_add_sum_compl strain.partitions.flatten.toFinset (fun p => countOf (held p))]
-  refine add_le_add (le_of_eq ?_) (Finset.sum_le_sum fun p p_mem => ?_)
-  · rw [List.sum_toFinset _ copies, List.sum_toFinset _ copies, List.map_flatten,
-      List.map_flatten, List.sum_flatten, List.sum_flatten, List.map_map, List.map_map]
-    exact congrArg List.sum (List.map_congr_left fun group mem =>
-      sum_deals nodup u share held second mem)
-  · rcases strain.deals_cases u share held second p with ⟨⟨group, mem, here⟩ | shared, _⟩ | same
-    · exact absurd (List.mem_toFinset.mpr (List.mem_flatten.mpr ⟨group, mem, here⟩))
-        (Finset.mem_compl.mp p_mem)
-    · exact countOf_deals_le nodup u share held second shared
-    · exact (congrArg countOf same).le
-
 end Nodup
 
 end Document.Strain
@@ -286,9 +272,10 @@ theorem lineal_of_becomes (lineal : model.isLineal) {s other : Fin model.names.s
     (model.rangeOf s).IsWithin (model.rangeOf other) ∧
       (∀ p, isAtMost ((model.rangeOf s).greatestProperty p) ((model.rangeOf other).most p)) ∧
       model.changesLeft other < model.changesLeft s ∧
-      ∀ q, model.multiplies s q = model.multiplies other q := by
+      (∀ q, model.multiplies s q = model.multiplies other q) ∧
+      ∀ p, model.raises s p = model.raises other p := by
   simp only [isLineal, Bool.and_eq_true, decide_eq_true_eq] at lineal
-  obtain ⟨within, rest⟩ := lineal.1.2 s other becomes
+  obtain ⟨within, rest⟩ := lineal.1.1.2 s other becomes
   exact ⟨.of_within within, rest⟩
 
 /-- **A cell that changes its strain is in the range of the new one.** -/
@@ -297,7 +284,7 @@ theorem _root_.MicroSimulator.Document.Range.Holds.becomes (lineal : model.isLin
     {held : Fin model.names.properties → ℝ}
     (holds : (model.rangeOf s).Holds (model.strain s) held) :
     (model.rangeOf other).Holds (model.strain other) held := by
-  obtain ⟨within, brings, _, _⟩ := lineal_of_becomes lineal becomes
+  obtain ⟨within, brings, _⟩ := lineal_of_becomes lineal becomes
   have le (p) (high) (most : (model.rangeOf other).most p = some high) : held p ≤ high := by
     obtain ⟨v, v_eq, v_le⟩ := exists_of_isAtMost (brings p) most
     exact (holds.greatest p v v_eq).trans (Rat.cast_le.mpr v_le)
@@ -379,47 +366,252 @@ theorem changed_cases (now : Posture model) (i : now.alive) :
       model.becomes (now.cell i).mark.strain (model.changed now i).mark.strain :=
   nextOf_cases _ _
 
-/-! ### Finitely many properties -/
+/-! ### Reactions -/
 
-/-- **What a cell may hold** whose line began in a colony with the properties `first`. -/
-structure MayHold {ι : Type*} [Fintype ι] (first : ι → Fin model.names.properties → ℝ)
-    (held : Fin model.names.properties → ℝ) : Prop where
-  /-- a property is one of the first cells, or a whole number -/
-  same : ∀ p, (∃ i, held p = first i p) ∨ ∃ n : ℕ, held p = n
-  /-- the counts are no more in all than those of the first cells -/
-  total : ∑ p, countOf (held p) ≤ ∑ i, ∑ p, countOf (first i p)
+/-- **A random event changes a property** only where a reaction of the strain changes it, by a whole
+number, and leaves it not negative then. -/
+theorem propertyAfter_cases (mark : Mark model.names) (sort : model.names.Chance)
+    (p : Fin model.names.properties) :
+    model.propertyAfter mark sort p = mark.property p ∨
+      (model.strain mark.strain).counts p ∧ 0 ≤ model.propertyAfter mark sort p ∧
+        ∃ z : ℤ, model.propertyAfter mark sort p = mark.property p + z := by
+  cases sort with
+  | tumble => exact .inl rfl
+  | react s j =>
+    cases stated : (model.strain s).reactions j with
+    | none => exact .inl (by simp [propertyAfter, stated])
+    | some reaction =>
+      simp only [propertyAfter, stated, Option.elim_some]
+      split_ifs with allowed
+      · obtain ⟨rfl, allowed⟩ := allowed
+        by_cases same : reaction.changes p = 0
+        · exact .inl (by simp [Reaction.after, same])
+        · exact .inr ⟨decide_eq_true ⟨j, by simp [stated, same]⟩, allowed p same, _, rfl⟩
+      · exact .inl rfl
 
-variable {ι : Type*} [Fintype ι] {first : ι → Fin model.names.properties → ℝ}
+/-- What a random event leaves of the properties depends on the strain and on what they were. -/
+theorem propertyAfter_congr {mark mark' : Mark model.names} (strain : mark.strain = mark'.strain)
+    (property : mark.property = mark'.property) (sort : model.names.Chance) :
+    model.propertyAfter mark sort = model.propertyAfter mark' sort := by
+  obtain ⟨_, _, _, _⟩ := mark
+  obtain ⟨_, _, _, _⟩ := mark'
+  simp only at strain property
+  subst strain property
+  rfl
+
+/-- A property that a reaction changes has no greatest value in the check. -/
+theorem greatestProperty_eq_none (pooled : model.isPooled) {s : Fin model.names.strains}
+    {p : Fin model.names.properties} (counts : (model.strain s).counts p) :
+    (model.rangeOf s).greatestProperty p = none := by
+  simp only [isPooled, Bool.and_eq_true, decide_eq_true_eq] at pooled
+  exact pooled.2 s p counts
+
+/-- **A cell in which a random event happens** stays in the range of its strain. -/
+theorem _root_.MicroSimulator.Document.Range.Holds.propertyAfter (pooled : model.isPooled)
+    {mark : Mark model.names}
+    (nodup : ((model.strain mark.strain).partitions.flatten ++
+      (model.strain mark.strain).shares).Nodup)
+    (holds : (model.rangeOf mark.strain).Holds (model.strain mark.strain) mark.property)
+    (sort : model.names.Chance) :
+    (model.rangeOf mark.strain).Holds (model.strain mark.strain)
+      (model.propertyAfter mark sort) := by
+  refine ⟨fun p low least => ?_, fun p high greatest => ?_, fun group mem high greatest => ?_⟩
+  · rcases model.propertyAfter_cases mark sort p with same | ⟨_, nonneg, _⟩
+    · exact (holds.least p low least).trans_eq same.symm
+    · exact (Rat.cast_nonpos.mpr (Range.leastProperty_nonpos _ p low least)).trans nonneg
+  · rcases model.propertyAfter_cases mark sort p with same | ⟨counts, _⟩
+    · exact same.trans_le (holds.greatest p high greatest)
+    · rw [greatestProperty_eq_none pooled counts] at greatest
+      simp at greatest
+  · refine (congrArg List.sum (List.map_congr_left fun p p_mem => ?_)).trans_le
+      (holds.counts group mem high greatest)
+    rcases model.propertyAfter_cases mark sort p with same | ⟨counts, _⟩
+    · rw [same]
+    · have none := greatestProperty_eq_none pooled counts
+      rw [model.greatestProperty_rangeOf] at none
+      unfold Strain.greatestDealt at none
+      rw [Strain.find_group nodup mem p_mem] at none
+      simp [greatest] at none
+
+/-! ### Pools -/
+
+/-- **How much of a pool a cell holds**, each property at its size rounded up. -/
+noncomputable def poolOf (model : Model) (p : Fin model.names.properties)
+    (held : Fin model.names.properties → ℝ) : ℕ :=
+  ∑ q ∈ model.pool p, ⌈|held q|⌉₊
+
+/-- A property is no larger than what the cell holds of its pool. -/
+theorem abs_le_poolOf (pooled : model.isPooled) (p : Fin model.names.properties)
+    (held : Fin model.names.properties → ℝ) : |held p| ≤ model.poolOf p held := by
+  simp only [isPooled, Bool.and_eq_true, decide_eq_true_eq] at pooled
+  exact (Nat.le_ceil _).trans (Nat.cast_le.mpr (Finset.single_le_sum
+    (f := fun q => ⌈|held q|⌉₊) (fun _ _ => Nat.zero_le _) (pooled.1 p).1))
+
+/-- A count is no more than a size rounded up. -/
+private theorem countOf_le_size (a : ℝ) : countOf a ≤ ⌈|a|⌉₊ :=
+  countOf_le ((le_abs_self a).trans (Nat.le_ceil _))
+
+/-- **A daughter holds no more of a pool** than her parent. -/
+theorem poolOf_deals_le (pooled : model.isPooled) {s : Fin model.names.strains}
+    (nodup : ((model.strain s).partitions.flatten ++ (model.strain s).shares).Nodup)
+    (p : Fin model.names.properties) (u : ℕ → unitInterval) (share : ℝ)
+    (held : Fin model.names.properties → ℝ) (second : Bool) :
+    model.poolOf p ((model.strain s).deals u share held second) ≤ model.poolOf p held := by
+  classical
+  simp only [isPooled, Bool.and_eq_true, decide_eq_true_eq] at pooled
+  have whole := (pooled.1 p).2 s
+  set strain := model.strain s
+  -- the groups that the pool holds
+  let groups := strain.partitions.filter fun group => ∀ q ∈ group, q ∈ model.pool p
+  have mem_groups {group} : group ∈ groups ↔
+      group ∈ strain.partitions ∧ ∀ q ∈ group, q ∈ model.pool p := by simp [groups]
+  have copies : groups.flatten.Nodup :=
+    ((List.nodup_append.mp nodup).1).sublist (List.Sublist.flatten List.filter_sublist)
+  have inside : groups.flatten.toFinset ⊆ model.pool p := fun q q_mem => by
+    obtain ⟨group, group_mem, here⟩ := List.mem_flatten.mp (List.mem_toFinset.mp q_mem)
+    exact (mem_groups.mp group_mem).2 q here
+  unfold poolOf
+  rw [← Finset.sum_sdiff inside, ← Finset.sum_sdiff inside (f := fun q => ⌈|held q|⌉₊)]
+  refine add_le_add (Finset.sum_le_sum fun q q_mem => ?_) ?_
+  · rcases strain.deals_cases u share held second q with
+      ⟨⟨group, mem, here⟩ | shared, n, n_eq⟩ | same
+    · obtain ⟨q_pool, q_out⟩ := Finset.mem_sdiff.mp q_mem
+      refine absurd (List.mem_toFinset.mpr (List.mem_flatten.mpr
+        ⟨group, mem_groups.mpr ⟨mem, ?_⟩, here⟩)) q_out
+      exact (whole group mem).resolve_right fun out => out q here q_pool
+    · have fewer := Strain.countOf_deals_le nodup u share held second shared
+      rw [n_eq, countOf_natCast] at fewer
+      rw [n_eq, Nat.abs_cast, Nat.ceil_natCast]
+      exact fewer.trans (countOf_le_size _)
+    · rw [same]
+  · rw [List.sum_toFinset _ copies, List.sum_toFinset _ copies, List.map_flatten,
+      List.map_flatten, List.sum_flatten, List.sum_flatten, List.map_map, List.map_map]
+    refine List.sum_le_sum fun group group_mem => ?_
+    have mem := (mem_groups.mp group_mem).1
+    calc (group.map fun q => ⌈|strain.deals u share held second q|⌉₊).sum
+        = (group.map fun q => countOf (strain.deals u share held second q)).sum := by
+          refine congrArg List.sum (List.map_congr_left fun q q_mem => ?_)
+          unfold Strain.deals
+          rw [Strain.find_group nodup mem q_mem]
+          simp only [Nat.abs_cast, Nat.ceil_natCast, countOf_natCast]
+      _ = (group.map fun q => countOf (held q)).sum :=
+          Strain.sum_deals nodup u share held second mem
+      _ ≤ _ := List.sum_le_sum fun q _ => countOf_le_size _
+
+/-- **What a sort of event adds to a pool** at most. -/
+def gainOf (model : Model) (p : Fin model.names.properties) : model.names.Chance → ℕ
+  | .tumble => 0
+  | .react s j => ((model.strain s).reactions j).elim 0 fun reaction =>
+    (model.gain p reaction).toNat
+
+/-- **After a random event a cell holds at most so much more of a pool.** -/
+theorem poolOf_propertyAfter_le (p : Fin model.names.properties) (mark : Mark model.names)
+    (sort : model.names.Chance) :
+    model.poolOf p (model.propertyAfter mark sort) ≤
+      model.poolOf p mark.property + model.gainOf p sort := by
+  cases sort with
+  | tumble => exact le_rfl
+  | react s j =>
+    cases stated : (model.strain s).reactions j with
+    | none => simp [propertyAfter, gainOf, stated]
+    | some reaction =>
+      simp only [propertyAfter, gainOf, stated, Option.elim_some]
+      split_ifs with allowed
+      · have each (q) : ((⌈|reaction.after mark.property q|⌉₊ : ℕ) : ℤ) ≤
+            (⌈|mark.property q|⌉₊ : ℕ) + reaction.changes q := by
+          by_cases same : reaction.changes q = 0
+          · simp [Reaction.after, same]
+          rw [abs_of_nonneg (allowed.2 q same), Int.natCast_ceil_eq_ceil (allowed.2 q same),
+            Int.natCast_ceil_eq_ceil (abs_nonneg _)]
+          unfold Reaction.after
+          rw [Int.ceil_add_intCast]
+          exact add_le_add (Int.ceil_mono (le_abs_self _)) le_rfl
+        have sum := Finset.sum_le_sum fun q (_ : q ∈ model.pool p) => each q
+        rw [Finset.sum_add_distrib] at sum
+        have more := Int.self_le_toNat (model.gain p reaction)
+        unfold gain at more ⊢
+        unfold poolOf
+        zify
+        linarith
+      · exact Nat.le_add_right _ _
+
+/-- **Where no reaction adds to a pool** a random event leaves a cell no more of it. -/
+theorem poolOf_propertyAfter_le_of_not_raises (lineal : model.isLineal)
+    (p : Fin model.names.properties) (mark : Mark model.names)
+    (never : ¬ model.raises mark.strain p) (sort : model.names.Chance) :
+    model.poolOf p (model.propertyAfter mark sort) ≤ model.poolOf p mark.property := by
+  replace never : ¬ model.raisesNow mark.strain p := fun now => by
+    simp only [isLineal, Bool.and_eq_true, decide_eq_true_eq] at lineal
+    exact never (lineal.2 _ p now)
+  cases sort with
+  | tumble => exact le_rfl
+  | react s j =>
+    by_cases own : mark.strain = s
+    · refine (model.poolOf_propertyAfter_le p mark (.react s j)).trans_eq ?_
+      have none : model.gainOf p (.react s j) = 0 := by
+        cases stated : (model.strain s).reactions j with
+        | none => simp [gainOf, stated]
+        | some reaction =>
+          simp only [gainOf, stated, Option.elim_some]
+          exact Int.toNat_eq_zero.mpr (not_lt.mp fun adds =>
+            never (decide_eq_true ⟨j, by simp [own, stated, adds]⟩))
+      rw [none, add_zero]
+    · refine (congrArg (model.poolOf p) ?_).le
+      cases stated : (model.strain s).reactions j with
+      | none => simp [propertyAfter, stated]
+      | some reaction => simp [propertyAfter, stated, own]
+
+/-! ### Finitely many properties below any size -/
+
+/-- **What a cell may hold** whose line began in a colony with the properties `first`: of each
+property a whole number, or what differs from one of the first cells by a whole number. -/
+def MayHold {ι : Type*} (first : ι → Fin model.names.properties → ℝ)
+    (held : Fin model.names.properties → ℝ) : Prop :=
+  ∀ p, ∃ z : ℤ, held p = z ∨ ∃ i, held p = first i p + z
+
+variable {ι : Type*} {first : ι → Fin model.names.properties → ℝ}
 
 /-- A first cell may hold what it holds. -/
 theorem mayHold_first (i : ι) : MayHold (model := model) first (first i) :=
-  ⟨fun _ => .inl ⟨i, rfl⟩, Finset.single_le_sum (f := fun i => ∑ p, countOf (first i p))
-    (fun _ _ => Nat.zero_le _) (Finset.mem_univ i)⟩
+  fun _ => ⟨0, .inr ⟨i, by simp⟩⟩
 
 /-- **A daughter holds what a cell may** whose line began in the colony. -/
 theorem MayHold.deals {held : Fin model.names.properties → ℝ}
-    (may : MayHold (model := model) first held) {strain : Strain model.names}
-    (nodup : (strain.partitions.flatten ++ strain.shares).Nodup) (u : ℕ → unitInterval)
-    (share : ℝ) (second : Bool) :
+    (may : MayHold (model := model) first held) (strain : Strain model.names)
+    (u : ℕ → unitInterval) (share : ℝ) (second : Bool) :
     MayHold (model := model) first (strain.deals u share held second) := by
-  refine ⟨fun p => ?_, (Strain.sum_countOf_deals_le nodup u share held second).trans may.total⟩
-  rcases strain.deals_cases u share held second p with ⟨_, whole⟩ | same
-  · exact .inr whole
-  · exact same ▸ may.same p
+  intro p
+  rcases strain.deals_cases u share held second p with ⟨_, n, whole⟩ | same
+  · exact ⟨n, .inl (by simpa using whole)⟩
+  · exact same ▸ may p
 
-/-- **The cells whose lines began in a colony hold finitely many things.** -/
-theorem finite_mayHold (first : ι → Fin model.names.properties → ℝ) :
-    {held | MayHold (model := model) first held}.Finite := by
-  refine (Set.Finite.pi' fun p => (finite_range fun i => first i p).union
-    ((finite_Iic (∑ i, ∑ p, countOf (first i p))).image ((↑) : ℕ → ℝ))).subset
-      fun held may p => ?_
-  rcases may.same p with ⟨i, same⟩ | ⟨n, n_eq⟩
-  · exact .inl ⟨i, same.symm⟩
-  · refine .inr ⟨n, ?_, n_eq.symm⟩
-    have one := Finset.single_le_sum (f := fun p => countOf (held p)) (fun _ _ => Nat.zero_le _)
-      (Finset.mem_univ p)
-    rw [n_eq, countOf_natCast] at one
-    exact one.trans may.total
+/-- **A cell in which a random event happens** holds what a cell may. -/
+theorem MayHold.propertyAfter {mark : Mark model.names}
+    (may : MayHold (model := model) first mark.property) (sort : model.names.Chance) :
+    MayHold (model := model) first (model.propertyAfter mark sort) := by
+  intro p
+  rcases model.propertyAfter_cases mark sort p with same | ⟨_, _, z, eq⟩
+  · exact same ▸ may p
+  · obtain ⟨n, whole | ⟨i, differs⟩⟩ := may p
+    · exact ⟨n + z, .inl (by rw [eq, whole]; push_cast; ring)⟩
+    · exact ⟨n + z, .inr ⟨i, by rw [eq, differs]; push_cast; ring⟩⟩
+
+/-- **The cells whose lines began in a colony hold finitely many values** of a property that are
+no larger than a number. -/
+theorem finite_mayHold [Finite ι] (first : ι → Fin model.names.properties → ℝ)
+    (p : Fin model.names.properties) (K : ℝ) :
+    {a | ∃ held, MayHold (model := model) first held ∧ |held p| ≤ K ∧ held p = a}.Finite := by
+  -- whole numbers that lie close enough to a number
+  have near (b : ℝ) : (range fun z : Icc ⌈-K - b⌉ ⌊K - b⌋ => b + (z : ℤ)).Finite :=
+    finite_range _
+  refine ((near 0).union (finite_iUnion fun i => near (first i p))).subset ?_
+  rintro _ ⟨held, may, small, rfl⟩
+  obtain ⟨low, high⟩ := abs_le.mp small
+  obtain ⟨z, whole | ⟨i, differs⟩⟩ := may p
+  · refine .inl ⟨⟨z, Int.ceil_le.mpr (by linarith), Int.le_floor.mpr (by linarith)⟩, ?_⟩
+    simp [whole]
+  · refine .inr (mem_iUnion.mpr ⟨i, ⟨z, Int.ceil_le.mpr (by linarith),
+      Int.le_floor.mpr (by linarith)⟩, differs.symm⟩)
 
 end Model
 

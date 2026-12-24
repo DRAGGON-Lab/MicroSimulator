@@ -105,6 +105,11 @@ def greatestFounder (p : Fin names.properties) : Option ℚ :=
   (strain.founders.map fun founder => (strain.founderProperty founder p).greatest).foldl
     (fun a b => a.bind fun a => b.map (max a)) (some 0)
 
+/-- What no founder of the strain has more of, where nothing is known of a property that is
+`counted`. -/
+def mostFounded (counted : Fin names.properties → Bool) (p : Fin names.properties) : Option ℚ :=
+  if counted p then none else strain.greatestFounder p
+
 /-- What the counts of a group come to at most, for cells with at most `most` of each kind. -/
 def greatestCount (most : Fin names.properties → Option ℚ) (group : List (Fin names.properties)) :
     Option ℕ :=
@@ -190,14 +195,15 @@ theorem foldl_least_nonpos (list : List (Option ℚ)) {a : Option ℚ} {low : �
     have eq : min a c = v := Option.some.inj v_eq
     exact (eq.symm.trans_le (min_le_left _ _)).trans (nonpos a rfl)
 
-/-- **The range of the founders** of a strain and of all that descend from them within it. -/
-def founded (pressed : Bool) : Range names where
+/-- **The range of the founders** of a strain and of all that descend from them within it. There is
+no greatest value of a property that is `counted`, one that a reaction of some strain changes. -/
+def founded (pressed : Bool) (counted : Fin names.properties → Bool) : Range names where
   pressed := pressed
   leastRadius := strain.leastRadius
   greatestRadius := strain.greatestRadius
   leastProperty := strain.leastFounder
-  most := strain.greatestFounder
-  greatestProperty := strain.greatestDealt strain.greatestFounder
+  most := strain.mostFounded counted
+  greatestProperty := strain.greatestDealt (strain.mostFounded counted)
   holdsLength := strain.holdsLength
   leastRadius_pos := foldl_min_pos _ (fun a a_mem => by
     rcases List.mem_cons.mp a_mem with rfl | a_mem
@@ -229,16 +235,33 @@ def joined (range other : Range names) : Range names :=
 
 /-- Quantities of a document. -/
 abbrev _root_.MicroSimulator.Vocabulary.Quantity (names : Vocabulary) :=
-  Document.Quantity (Fin names.signals) (Fin names.species)
+  Document.Quantity (Fin names.signals) (Fin names.species) (Fin names.properties)
+
+/-- The monomials of these quantities. -/
+abbrev _root_.MicroSimulator.Vocabulary.Monomial (names : Vocabulary) :=
+  MicroSimulator.Monomial (Fin names.signals) (Fin names.species) (Fin names.properties)
+
+/-- What is known of a number that a document computes from them. -/
+abbrev _root_.MicroSimulator.Vocabulary.Bound (names : Vocabulary) :=
+  MicroSimulator.Bound (Fin names.signals) (Fin names.species) (Fin names.properties)
+
+/-- What is known of all that its rules read. -/
+abbrev _root_.MicroSimulator.Vocabulary.Known (names : Vocabulary) :=
+  MicroSimulator.Known (Fin names.signals) (Fin names.species) (Fin names.properties)
 
 /-- A level, which is not negative and may be arbitrarily large, unless it is `absent`. -/
-def level (absent : Option names.Quantity) (v : names.Quantity) :
-    Bound (Fin names.signals) (Fin names.species) :=
+def level (absent : Option names.Quantity) (v : names.Quantity) : names.Bound :=
   if absent = some v then .constant 0 else ⟨some 0, none, [.of v], [], [.of v]⟩
+
+/-- **What is known of a property**: its range, and that it is no larger than its size, which may
+be arbitrarily large where reactions change it. -/
+def property (range : Range names) (p : Fin names.properties) : names.Bound :=
+  ⟨range.leastProperty p, range.greatestProperty p, [.of (.count p)], [.of (.count p)],
+    if (range.leastProperty p).any (0 ≤ ·) then [.of (.count p)] else []⟩
 
 /-- What is known of a volume or a surface, which is above `least` and at most linear in the length
 at rest. It is linear in that length where no load presses the cell shorter. -/
-def extent (pressed : Bool) (least : ℚ) : Bound (Fin names.signals) (Fin names.species) :=
+def extent (pressed : Bool) (least : ℚ) : names.Bound :=
   ⟨some least, none, [0, .of .length], [], if pressed then [] else [.of .length]⟩
 
 /-- **What is known of a cell** of the strain, where the level `absent` is zero and the bound of its
@@ -249,12 +272,10 @@ Where cells are pressed, a load may leave a cell any part of its length at rest,
 length it reads. Its volume is that of its rod at rest. -/
 def _root_.MicroSimulator.Document.Range.known (range : Range names)
     (absent : Option names.Quantity)
-    (growth : Option (Bound (Fin names.signals) (Fin names.species))) :
-    Known (Fin names.signals) (Fin names.species) (Fin names.properties) where
+    (growth : Option names.Bound) : names.Known where
   signal k := level absent (.signal k)
   species s := level absent (.species s)
-  property p := { Bound.ofSteady with
-    least := range.leastProperty p, greatest := range.greatestProperty p }
+  property p := property range p
   cell
     | .x | .y | .z => some .reach
     | .divisionLength => if range.holdsLength then some .reach else none
@@ -269,19 +290,16 @@ def _root_.MicroSimulator.Document.Range.known (range : Range names)
 
 /-- **The bound of a rule**, which may read the rate of growth and not the rate at which the cell
 gains biomass. A strain without growth has the rate zero. -/
-def growthBound (range : Range names) (absent : Option names.Quantity) :
-    Option (Bound (Fin names.signals) (Fin names.species)) :=
+def growthBound (range : Range names) (absent : Option names.Quantity) : Option names.Bound :=
   strain.growth.elim (some (.constant 0)) fun rule => rule.bound (range.known absent none)
 
 /-- What a rule can read. -/
-def rules (range : Range names) (absent : Option names.Quantity) :
-    Known (Fin names.signals) (Fin names.species) (Fin names.properties) :=
+def rules (range : Range names) (absent : Option names.Quantity) : names.Known :=
   range.known absent (strain.growthBound range absent)
 
 /-- What a rate can read: also the rate at which the cell gains biomass, which a load may
 lessen. -/
-def rates (range : Range names) (absent : Option names.Quantity) :
-    Known (Fin names.signals) (Fin names.species) (Fin names.properties) :=
+def rates (range : Range names) (absent : Option names.Quantity) : names.Known :=
   { strain.rules range absent with
     cell := fun
       | .volumeChangeRate => (strain.growthBound range absent).map fun growth =>
@@ -292,8 +310,8 @@ def rates (range : Range names) (absent : Option names.Quantity) :
 
 /-- Whatever a rule states, its bound meets a condition. -/
 def meets (rule : Option (Rule names))
-    (known : Known (Fin names.signals) (Fin names.species) (Fin names.properties))
-    (condition : Bound (Fin names.signals) (Fin names.species) → Bool) : Bool :=
+    (known : names.Known)
+    (condition : names.Bound → Bool) : Bool :=
   rule.all fun rule => (rule.bound known).any condition
 
 /-- **A rate keeps a level from becoming negative**: it has a bound, and is not negative where the
@@ -322,6 +340,8 @@ def isSound (range : Range names) : Bool :=
     share.least.any (0 < ·) && share.greatest.any (· < 1)) &&
   [strain.swimming, strain.tumbling].all
     (meets · (strain.rules range none) fun _ => true) &&
+  decide (∀ j, (strain.reactions j).all fun reaction =>
+    meets (some reaction.propensity) (strain.rules range none) fun _ => true) &&
   decide (strain.partitions.flatten ++ strain.shares).Nodup
 
 /-- **What the check says of a strain**, one fact for each condition. -/
@@ -349,6 +369,9 @@ structure Facts (range : Range names) (strain : Strain names) : Prop where
   swimming : meets strain.swimming (strain.rules range none) fun _ => true
   /-- the rate at which a cell tumbles varies continuously -/
   tumbling : meets strain.tumbling (strain.rules range none) fun _ => true
+  /-- the propensity of each reaction varies continuously between events -/
+  propensity : ∀ j, ∀ reaction ∈ strain.reactions j,
+    meets (some reaction.propensity) (strain.rules range none) fun _ => true
   /-- no property is dealt out twice -/
   nodup : (strain.partitions.flatten ++ strain.shares).Nodup
 
@@ -357,10 +380,11 @@ variable {strain} in
 theorem facts {range : Range names} (sound : strain.isSound range) : Facts range strain := by
   simp only [isSound, Bool.and_eq_true, List.all_cons, List.all_nil, decide_eq_true_eq,
     List.all_append, List.all_map] at sound
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨growth, expression⟩, exchange⟩, degradation⟩, conditions⟩, species⟩, _⟩, motility⟩,
-    nodup⟩ := sound
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨growth, expression⟩, exchange⟩, degradation⟩, conditions⟩, species⟩, _⟩,
+    motility⟩, propensity⟩, nodup⟩ := sound
   refine ⟨growth, expression, exchange, degradation, conditions.1.1, conditions.1.2.1, fun k => ?_,
-    fun s => (species s).1, motility.1, motility.2.1, nodup⟩
+    fun s => (species s).1, motility.1, motility.2.1,
+    fun j reaction mem => (Option.all_eq_true _ _).mp (propensity j) reaction mem, nodup⟩
   by_cases listed : k < strain.transitions.length
   · exact List.all_eq_true.mp conditions.2 k (List.mem_range.mpr listed)
   · simp [changeCondition, List.getElem?_eq_none (not_lt.mp listed)]
@@ -377,12 +401,16 @@ variable (model : Model)
 def becomes (strain other : Fin model.names.strains) : Bool :=
   (model.strain strain).transitions.any (·.target = other)
 
+/-- **The model counts a property**: a reaction of one of its strains changes it. -/
+def counts (p : Fin model.names.properties) : Bool :=
+  decide (∃ s, (model.strain s).counts p)
+
 /-- What `n` changes of strain bring into the range of a strain. -/
 def rangeAfter : ℕ → Fin model.names.strains → Range model.names
-  | 0, s => (model.strain s).founded model.mechanics.enabled
+  | 0, s => (model.strain s).founded model.mechanics.enabled model.counts
   | n + 1, s => ((List.finRange _).filter (model.becomes · s)).foldl
     (fun range other => (model.strain s).joined range (rangeAfter n other))
-      ((model.strain s).founded model.mechanics.enabled)
+      ((model.strain s).founded model.mechanics.enabled model.counts)
 
 /-- **The range of a strain**: that of its founders and of all cells that may become ones of it. -/
 def rangeOf (s : Fin model.names.strains) : Range model.names :=
@@ -415,17 +443,54 @@ have been of or may come to be. -/
 def multiplies (strain : Fin model.names.strains) (s : Fin model.names.species) : Bool :=
   decide (∃ other ∈ model.familyWithin strain model.names.strains, model.multipliesNow other s)
 
+/-! ### Pools of molecules -/
+
+/-- **Two properties are linked** where a reaction changes both, or where a division deals out
+copies of both together. -/
+def links (p q : Fin model.names.properties) : Bool :=
+  decide (∃ s, (∃ group ∈ (model.strain s).partitions, p ∈ group ∧ q ∈ group) ∨
+    ∃ j, ((model.strain s).reactions j).any fun reaction =>
+      reaction.changes p ≠ 0 && reaction.changes q ≠ 0)
+
+/-- **The pool of a property**: all that are linked to it, directly or through others. -/
+def pool (p : Fin model.names.properties) : Finset (Fin model.names.properties) :=
+  (fun found => found ∪ Finset.univ.filter fun q => ∃ r ∈ found, model.links r q)^[
+    model.names.properties] {p}
+
+/-- **What a reaction adds to a pool**, or takes from it. -/
+def gain (p : Fin model.names.properties) (reaction : Reaction model.names) : ℤ :=
+  ∑ q ∈ model.pool p, reaction.changes q
+
+/-- A reaction of this strain adds to the pool of a property. -/
+def raisesNow (strain : Fin model.names.strains) (p : Fin model.names.properties) : Bool :=
+  decide (∃ j, ((model.strain strain).reactions j).any fun reaction => 0 < model.gain p reaction)
+
+/-- **A line of cells may add to the pool of a property**: in this strain, or in another that its
+cells may have been of or may come to be. -/
+def raises (strain : Fin model.names.strains) (p : Fin model.names.properties) : Bool :=
+  decide (∃ other ∈ model.familyWithin strain model.names.strains, model.raisesNow other p)
+
+/-- **Pools hold what is dealt out together**, and no greatest value is claimed of a property that
+a reaction changes. -/
+def isPooled : Bool :=
+  decide (∀ p, p ∈ model.pool p ∧ ∀ s, ∀ group ∈ (model.strain s).partitions,
+    (∀ q ∈ group, q ∈ model.pool p) ∨ ∀ q ∈ group, q ∉ model.pool p) &&
+  decide (∀ s p, (model.strain s).counts p → (model.rangeOf s).greatestProperty p = none)
+
 /-- **Lines of cells change strain only so often**, since the changes have no loop. The range of
 each strain holds its founders and the cells that become ones of it, and all strains of a line are
-said to multiply the same species. -/
+said to multiply the same species and to add to the same pools. -/
 def isLineal : Bool :=
-  decide (∀ s, ((model.strain s).founded model.mechanics.enabled).within (model.rangeOf s)) &&
+  decide (∀ s, ((model.strain s).founded model.mechanics.enabled model.counts).within
+    (model.rangeOf s)) &&
   decide (∀ s other, model.becomes s other →
     (model.rangeOf s).within (model.rangeOf other) ∧
     (∀ p, isAtMost ((model.rangeOf s).greatestProperty p) ((model.rangeOf other).most p)) ∧
     model.changesLeft other < model.changesLeft s ∧
-    ∀ q, model.multiplies s q = model.multiplies other q) &&
-  decide (∀ s q, model.multipliesNow s q → model.multiplies s q)
+    (∀ q, model.multiplies s q = model.multiplies other q) ∧
+    ∀ p, model.raises s p = model.raises other p) &&
+  decide (∀ s q, model.multipliesNow s q → model.multiplies s q) &&
+  decide (∀ s p, model.raisesNow s p → model.raises s p)
 
 /-- What no cell of a strain has more of follows from what no cell brings to it. -/
 theorem greatestProperty_rangeOf (s : Fin model.names.strains) :
@@ -464,13 +529,13 @@ theorem pressed_rangeOf (s : Fin model.names.strains) :
 
 /-- What bounds the positive part of a rate. -/
 def rise (strain : Fin model.names.strains) (rule : Option (Rule model.names)) :
-    List (Monomial (Fin model.names.signals) (Fin model.names.species)) :=
+    List model.names.Monomial :=
   (rule.bind (·.bound ((model.strain strain).rates (model.rangeOf strain) none))).elim []
     Bound.rise
 
 /-- What bounds the negative part of a rate. -/
 def fall (strain : Fin model.names.strains) (rule : Option (Rule model.names)) :
-    List (Monomial (Fin model.names.signals) (Fin model.names.species)) :=
+    List model.names.Monomial :=
   (rule.bind (·.bound ((model.strain strain).rates (model.rangeOf strain) none))).elim []
     Bound.fall
 
@@ -479,9 +544,14 @@ and the colony gives as many times that as it has cells. A species is produced b
 division where daughters may have more of it than their parent. A line of cells divides as often as
 its growth allows, so division produces the species at the rate of growth times its level. A colony
 spreads as it grows. Where its cells push, it also spreads by at most a multiple of one more than
-its reach, and where they swim, by the speed at which they do, forward or backward. -/
+its reach, and where they swim, by the speed at which they do, forward or backward.
+
+A count grows with the propensity of every reaction that adds to its pool. One that only turns the
+molecules of a pool into each other, or takes some away, makes nothing. Each cell of a line begins
+its waits anew, and may be a little ahead of what its propensities allow. So a line whose reactions
+add to a pool is counted as if its divisions did so too. -/
 def production : model.names.Quantity →
-    List (Monomial (Fin model.names.signals) (Fin model.names.species))
+    List model.names.Monomial
   | .signal k => (List.finRange _).flatMap fun strain =>
     (model.rise strain ((model.strain strain).exchange k)).map (· + .of .colony)
   | .species s => (List.finRange _).flatMap fun strain =>
@@ -496,6 +566,12 @@ def production : model.names.Quantity →
       if model.mechanics.enabled then [0, .of .colony] ++ (List.finRange _).flatMap fun strain =>
         model.rise strain (model.strain strain).swimming ++
           model.fall strain (model.strain strain).swimming
+      else []
+  | .count p => (List.finRange _).flatMap fun strain =>
+    ((List.finRange _).flatMap fun j => ((model.strain strain).reactions j).elim [] fun reaction =>
+      if 0 < model.gain p reaction then model.rise strain (some reaction.propensity) else []) ++
+      if model.raises strain p then
+        (model.rise strain (model.strain strain).growth).map (· + .of (.count p))
       else []
 
 /-- What feeds a quantity directly. -/
@@ -567,7 +643,7 @@ def isStraight : Bool :=
 /-- **Sound models.** The conditions that a model needs to be well posed. -/
 def isSound : Bool :=
   decide (∀ s, (model.strain s).isSound (model.rangeOf s)) &&
-    model.isTame && model.fits && model.isStraight && model.isLineal
+    model.isTame && model.fits && model.isStraight && model.isLineal && model.isPooled
 
 variable {model} in
 /-- **What the check says of a model**, one fact for each condition. -/
@@ -582,20 +658,22 @@ structure Facts (model : Model) : Prop where
   straight : model.isStraight
   /-- lines of cells change strain only so often -/
   lineal : model.isLineal
+  /-- pools hold what is dealt out together -/
+  pooled : model.isPooled
 
 variable {model} in
 /-- **A sound model meets every condition.** -/
 theorem facts (sound : model.isSound) : Facts model := by
   simp only [isSound, Bool.and_eq_true, decide_eq_true_eq] at sound
-  obtain ⟨⟨⟨⟨strain, tame⟩, fits⟩, straight⟩, lineal⟩ := sound
-  exact ⟨strain, tame, fits, straight, lineal⟩
+  obtain ⟨⟨⟨⟨⟨strain, tame⟩, fits⟩, straight⟩, lineal⟩, pooled⟩ := sound
+  exact ⟨strain, tame, fits, straight, lineal, pooled⟩
 
 /-! ### What is covered -/
 
-/-- A strain uses only what is covered: growth, chemistry, runs and tumbles, division, death, and
-changes of strain on conditions. -/
+/-- A strain uses only what is covered: growth, chemistry, reactions among a few molecules, runs and
+tumbles, division, death, and changes of strain on conditions. -/
 def coversStrain (strain : Strain model.names) : Bool :=
-  strain.reactions.isEmpty && !strain.anchors &&
+  !strain.anchors &&
   decide (∀ s, (strain.cohesion s).isNone) && strain.jointStrength = 0 &&
   strain.diffusionInside.1 = 1 && decide (∀ s, (strain.shedding s).isNone) &&
   strain.transitions.all fun change => change.trigger matches .condition _
@@ -611,9 +689,9 @@ def coversDevice : Bool :=
   | .layout .. | .dish .. => false
 
 /-- **Covered models**: those whose every feature has a meaning in the library. Their cells grow,
-swim, tumble, push on each other and on walls, exchange signals, divide, change their strain on a
-condition, and die. They do not stick to anything. Fluid may flow through their chamber, and does
-not feel them. -/
+swim, tumble, push on each other and on walls, exchange signals, play out reactions among their
+molecules, divide, change their strain on a condition, and die. They do not stick to anything. Fluid
+may flow through their chamber, and does not feel them. -/
 def isCovered : Bool :=
   decide (∀ s, model.coversStrain (model.strain s)) && model.coversDevice &&
   !model.flowFeedback.enabled &&

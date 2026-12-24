@@ -644,8 +644,7 @@ theorem after_le (lineal : model.isLineal) (r₀_pos : 0 < r₀) (endless : draw
   · have struck := model.isStruck_struck (now.cell i) sort (draws.ofChance i (now.cell i) sort)
     have whole := (Draws.waitsBefore_succ_le long).trans (passed_le i sort)
     refine ⟨orderly.strike struck, fun (j : now.alive) other => ?_, .inr ⟨?_, fun D =>
-      State.potential_strike struck (congrArg
-      (fun mark : Mark model.names => model.changesLeft mark.strain) (model.mark_struck _ _ _))
+      State.potential_strike struck (by rw [model.mark_struck])
         (Nat.lt_of_succ_lt (endless.lt_most (whole.trans L_le)))⟩⟩
     · unfold passed
       rcases State.cell_strike (state := now.toState) i

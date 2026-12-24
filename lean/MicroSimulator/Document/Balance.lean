@@ -30,8 +30,8 @@ namespace MicroSimulator
 open Document Monomial
 
 /-- A sum of monomials of quantities that vary continuously does so. -/
-theorem Monomial.continuousOn_total {κ ξ : Type*} [Fintype κ] [Fintype ξ]
-    (list : List (Monomial κ ξ)) {y : ℝ → Document.Quantity κ ξ → ℝ} {s : Set ℝ}
+theorem Monomial.continuousOn_total {κ ξ π : Type*} [Fintype κ] [Fintype ξ] [Fintype π]
+    (list : List (Monomial κ ξ π)) {y : ℝ → Document.Quantity κ ξ π → ℝ} {s : Set ℝ}
     (continuous : ∀ v, ContinuousOn (fun t => y t v) s) :
     ContinuousOn (fun t => total list (y t)) s := by
   induction list with
@@ -104,7 +104,7 @@ theorem amount_le (sound : model.isSound) (covered : model.coversDevice)
     (numbersOf (motion.cell s))
   have cells (i) := (congrFun (cell_eq solves inRange.unpressed s_mem') i).symm
   simp only [cells] at senses_eq
-  change max (givesOf ((moving inRange sound weights).senses (MovingColony.contents _ _)) i k) 0 ≤ _
+  change max (givesOf ((moving sound inRange weights).senses (MovingColony.contents _ _)) i k) 0 ≤ _
   rw [senses_eq, ← senses.exchange_eq i k]
   unfold CoupledModel.exchange
   rw [gain_eq]
@@ -144,6 +144,10 @@ theorem continuousOn_censusAt (covered : model.coversDevice) (v : model.names.Qu
       rw [solves.radius t t_mem i]
       rfl
     exact parts.norm
+  | count p =>
+    refine (continuousOn_const (c := census start reach (.count p))).congr fun t t_mem => ?_
+    refine congrArg (fun held : start.alive → ℝ => ‖held‖) (funext fun i => ?_)
+    exact congrArg (fun mark => (model.poolOf p mark.property : ℝ)) (solves.mark t t_mem i)
   | colony =>
     have whole : ContinuousOn (fun t => ∑ i, (motion.cell t i).rest.B) (Icc 0 T) :=
       continuousOn_finsetSum _ fun i _ => mass i
@@ -227,7 +231,9 @@ end Laws
 
 /-- **How a census grows between events.** For what the monomials hide below `K`, there is one
 constant `C` for all motions of colonies in range: no number of the census rises by more than `C`
-times the integral of its production. For a species this holds of each cell. -/
+times the integral of its production. For a species this holds of each cell. The counts stay as they
+are, and for a pool it holds of what each cell has waited for the reactions that add to it, each
+wait times what its reaction adds. -/
 theorem exists_census_le (limits : model.Limits) (sound : model.isSound)
     (covered : model.coversDevice) (v : model.names.Quantity) (K : ℝ) :
     ∃ C : ℝ, 0 ≤ C ∧ ∀ (T reach : ℝ) (start : model.State) (motion : MotionFrom start),
@@ -237,8 +243,10 @@ theorem exists_census_le (limits : model.Limits) (sound : model.isSound)
         let made := C * ∫ u in 0..t, total (model.production v) (censusAt limits reach motion u)
         match v with
         | .species s => ∀ i, (motion.cell t i).q s ≤ (start.cell i).q s + made
+        | .count p => ∀ i, ∑ sort, model.gainOf p sort * (motion.cell t i).waited sort ≤
+            ∑ sort, model.gainOf p sort * (start.cell i).waited sort + made
         | _ => censusAt limits reach motion t v ≤ census start reach v + made := by
-  -- what all four cases share
+  -- what all cases share
   have shared {T reach : ℝ} {start : model.State} {motion : MotionFrom start}
       (solves : model.coupled.IsSolution T start motion) (inRange : InRange limits reach start)
       (T_nonneg : 0 ≤ T) (C : ℝ) :
@@ -288,6 +296,42 @@ theorem exists_census_le (limits : model.Limits) (sound : model.isSound)
     change (start.cell i).rest.l + 2 * (start.cell i).rest.r ≤ _ at before
     change _ ≤ ‖fun i => (start.cell i).rest.L‖ + _
     linarith
+  | count p =>
+    obtain ⟨C, C_nonneg, bound⟩ := exists_reacting_le limits sound covered p K
+    refine ⟨C, C_nonneg, fun T reach start motion solves inRange within t t_mem i => ?_⟩
+    have T_nonneg := t_mem.1.trans t_mem.2
+    have part {f : ℝ → ℝ} (integrable : IntervalIntegrable f volume 0 T) :
+        IntervalIntegrable f volume 0 t :=
+      integrable.mono_set (by
+        rw [uIcc_of_le t_mem.1, uIcc_of_le T_nonneg]
+        exact Icc_subset_Icc_right t_mem.2)
+    have waits (sort : model.names.Chance) : IntervalIntegrable
+        (fun u => model.hazard (postureAt motion u) i sort) volume 0 t :=
+      part ((solves.waits i sort).integrable_of_mem ⟨T_nonneg, le_rfl⟩)
+    have waited sort : (motion.cell t i).waited sort = (start.cell i).waited sort +
+        ∫ u in 0..t, model.hazard (postureAt motion u) i sort := by
+      have := (solves.waits i sort).eq t t_mem
+      rwa [solves.cell_start] at this
+    have sum : IntervalIntegrable (fun u => ∑ sort, model.gainOf p sort *
+        model.hazard (postureAt motion u) i sort) volume 0 t := by
+      have := IntervalIntegrable.sum Finset.univ fun sort _ =>
+        (waits sort).const_mul (model.gainOf p sort : ℝ)
+      simpa only [Finset.sum_fn] using this
+    simp only [waited, mul_add, Finset.sum_add_distrib]
+    refine add_le_add le_rfl ?_
+    calc ∑ sort, (model.gainOf p sort : ℝ) * ∫ u in 0..t, model.hazard (postureAt motion u) i sort
+        = ∫ u in 0..t, ∑ sort, model.gainOf p sort * model.hazard (postureAt motion u) i sort := by
+          rw [intervalIntegral.integral_finsetSum fun sort _ => (waits sort).const_mul _]
+          simp only [intervalIntegral.integral_const_mul]
+      _ ≤ ∫ u in 0..t, C *
+            total (model.production (.count p)) (censusAt limits reach motion u) := by
+          refine intervalIntegral.integral_mono_on t_mem.1
+            sum (part (shared solves inRange T_nonneg C))
+            fun u u_mem => ?_
+          have u_mem' : u ∈ Icc 0 T := ⟨u_mem.1, u_mem.2.trans t_mem.2⟩
+          exact bound _ _ (inRange_postureAt solves sound inRange u_mem') (bears solves u_mem')
+            (within u u_mem') i
+      _ = _ := intervalIntegral.integral_const_mul _ _
   | colony =>
     obtain ⟨C, C_nonneg, bound⟩ := exists_gain_le limits sound covered K
     obtain ⟨C', C'_nonneg, bound'⟩ := exists_drifting_le limits sound covered K

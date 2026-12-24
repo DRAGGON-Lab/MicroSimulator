@@ -59,6 +59,10 @@ copies or molecules are dealt out as `Cells.Dealing` says. The numbers drawn for
 event form one sequence. The first is for the share, and the others alternate between the two
 daughters.
 
+The reactions among the molecules of a cell happen at random, each at the rate that its propensity
+states, or not at all where that is negative or where the reaction would take a count below zero.
+One occurrence changes the counts by whole numbers and leaves all else.
+
 A cell also tumbles, at random and at the rate that its strain states, or not at all where the rate
 is negative. It turns about its center to a direction that points every way alike, or every way in
 the plane of `x` and `y`. A cell that is held in place does not tumble.
@@ -101,11 +105,19 @@ variable {names : Vocabulary}
 inductive Vocabulary.Chance (names : Vocabulary)
   /-- the cell turns to another direction -/
   | tumble
-  deriving DecidableEq
+  /-- a reaction of a strain happens in the cell -/
+  | react (strain : Fin names.strains) (j : Fin names.reactions)
+  deriving DecidableEq, Fintype
 
-/-- There are finitely many sorts of random event. -/
-instance (names : Vocabulary) : Fintype names.Chance :=
-  ⟨{.tumble}, fun | .tumble => Finset.mem_singleton_self _⟩
+/-- **The counts after a reaction.** -/
+def Document.Reaction.after (reaction : Reaction names) (held : Fin names.properties → ℝ) :
+    Fin names.properties → ℝ :=
+  fun p => held p + reaction.changes p
+
+/-- **The counts allow a reaction**: it takes none of those that it changes below zero. -/
+def Document.Reaction.IsAllowed (reaction : Reaction names) (held : Fin names.properties → ℝ) :
+    Prop :=
+  ∀ p, reaction.changes p ≠ 0 → 0 ≤ reaction.after held p
 
 /-- A cell of a document. -/
 abbrev Vocabulary.Cell (names : Vocabulary) :=
@@ -385,38 +397,73 @@ theorem tumbling_nonneg (now : model.Posture) (i : now.alive) : 0 ≤ model.tumb
   split_ifs
   exacts [le_rfl, le_max_right _ _]
 
+open Classical in
+/-- **The rate of a reaction in a cell**: its propensity, or zero where that is negative, where the
+counts do not allow the reaction, and in cells of other strains. -/
+noncomputable def reacting (now : model.Posture) (i : now.alive) (s : Fin model.names.strains)
+    (j : Fin model.names.reactions) : ℝ :=
+  ((model.strain s).reactions j).elim 0 fun reaction =>
+    if (now.cell i).mark.strain = s ∧ reaction.IsAllowed (now.cell i).mark.property then
+      max ((model.strain s).valueOf (model.reading now i) 0 (some reaction.propensity)) 0
+    else 0
+
+/-- A rate is not negative. -/
+theorem reacting_nonneg (now : model.Posture) (i : now.alive) (s : Fin model.names.strains)
+    (j : Fin model.names.reactions) : 0 ≤ model.reacting now i s j := by
+  unfold reacting
+  cases (model.strain s).reactions j with
+  | none => exact le_rfl
+  | some reaction =>
+    simp only [Option.elim]
+    split_ifs
+    exacts [le_max_right _ _, le_rfl]
+
 /-- **The rate of the random events** of each sort. -/
 noncomputable def hazard (now : model.Posture) (i : now.alive) : model.names.Chance → ℝ
   | .tumble => model.tumbling now i
+  | .react s j => model.reacting now i s j
 
 /-- A rate is not negative. -/
 theorem hazard_nonneg (now : model.Posture) (i : now.alive) (sort : model.names.Chance) :
     0 ≤ model.hazard now i sort := by
   cases sort
-  exact model.tumbling_nonneg now i
+  exacts [model.tumbling_nonneg now i, model.reacting_nonneg now i _ _]
+
+open Classical in
+/-- **The properties of a cell after a random event**: one reaction changes its counts, where they
+allow it, and a tumble leaves all of them. -/
+noncomputable def propertyAfter (mark : Mark model.names) (sort : model.names.Chance) :
+    Fin model.names.properties → ℝ :=
+  match sort with
+  | .tumble => mark.property
+  | .react s j => ((model.strain s).reactions j).elim mark.property fun reaction =>
+    if mark.strain = s ∧ reaction.IsAllowed mark.property then reaction.after mark.property
+    else mark.property
 
 /-- **What a cell is after a random event** of each sort. One that tumbles faces a direction that is
-drawn. -/
+drawn, and a reaction changes the counts of its cell. -/
 noncomputable def struck (cell : model.names.Cell) (sort : model.names.Chance)
     (u : ℕ → unitInterval) :
     model.names.Cell :=
   match sort with
   | .tumble => cell.tumbled .tumble _
     (norm_tumbleDirection (model.strain cell.mark.strain).tumblesInPlane u)
+  | .react s j => { cell.struck (.react s j) with
+    mark := { cell.mark with property := model.propertyAfter cell.mark (.react s j) } }
 
 /-- A random event leaves its cell as one does. -/
 theorem isStruck_struck (cell : model.names.Cell) (sort : model.names.Chance)
     (u : ℕ → unitInterval) :
     (model.struck cell sort u).IsStruck cell sort := by
   cases sort
-  exact cell.isStruck_tumbled _ _
+  exacts [cell.isStruck_tumbled _ _, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩]
 
-/-- It keeps its mark. -/
+/-- It keeps its mark but for the counts that a reaction changes. -/
 theorem mark_struck (cell : model.names.Cell) (sort : model.names.Chance)
     (u : ℕ → unitInterval) :
-    (model.struck cell sort u).mark = cell.mark := by
-  cases sort
-  rfl
+    (model.struck cell sort u).mark =
+      { cell.mark with property := model.propertyAfter cell.mark sort } := by
+  cases sort <;> rfl
 
 /-- **What a random event leaves**, by its sort. -/
 noncomputable def chance (now : model.Posture) (i : now.alive) (sort : model.names.Chance)
@@ -424,7 +471,7 @@ noncomputable def chance (now : model.Posture) (i : now.alive) (sort : model.nam
   now.toState.strike i (model.struck (now.cell i) sort u)
 
 /-- **The events of a document**: divisions, deaths, and changes of strain on their conditions, and
-tumbles at random. -/
+reactions and tumbles at random. -/
 noncomputable def events :
     Events model.device (Fin model.names.signals) (Fin model.names.species)
       model.names.Chance (Mark model.names) where

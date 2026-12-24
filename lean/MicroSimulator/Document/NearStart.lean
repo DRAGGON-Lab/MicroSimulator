@@ -112,14 +112,14 @@ theorem eventually_isNear {μ : Measure ℝ³}
     (around_near : ∀ᶠ alike in 𝓝 (self inRange), ∀ (z : Number start → ℝ) (i : start.alive) x,
       |((weights alike).around z i).w x - ((weights (self inRange)).around z i).w x| ≤ δ) :
     ∀ᶠ alike in 𝓝 (self inRange),
-      (moving inRange sound (weights (self inRange))).IsNear
-        (moving (start := alike.state) alike.inRange sound (weights alike)) M δ := by
+      (moving sound inRange (weights (self inRange))).IsNear
+        (moving (start := alike.state) sound alike.inRange (weights alike)) M δ := by
   filter_upwards [near_near, around_near,
-    eventually_norm_sub_le (locallyLipschitz_changeOf inRange sound).continuous (self inRange)
+    eventually_norm_sub_le (locallyLipschitz_changeOf sound).continuous (self inRange)
       (max model.exists_norm_current_le.choose M) δ_pos,
-    eventually_norm_sub_le (locallyLipschitz_givesOf inRange sound).continuous (self inRange) M
+    eventually_norm_sub_le (locallyLipschitz_givesOf sound).continuous (self inRange) M
       δ_pos,
-    eventually_norm_sub_le (locallyLipschitz_breaksOf inRange sound).continuous (self inRange) M
+    eventually_norm_sub_le (locallyLipschitz_breaksOf sound).continuous (self inRange) M
       δ_pos] with alike near_le around_le change_le gives_le breaks_le
   exact ⟨fun z _ => near_le z, fun z _ => around_le z, fun t s s_le => change_le (_, s)
     (max_le_max (model.exists_norm_current_le.choose_spec.2 t) s_le), gives_le, breaks_le⟩
@@ -128,18 +128,18 @@ theorem eventually_isNear {μ : Measure ℝ³}
 theorem exists_takes_le {μ : Measure ℝ³}
     (weights : ∀ alike : Alike limits reach start, Weights alike.state μ) (M : ℝ) :
     ∃ L : ℝ, ∀ᶠ alike in 𝓝 (self inRange), ∀ s : Sensed start, ‖s‖ ≤ M → ∀ i k, 0 ≤ s.1 i k →
-      (moving (start := alike.state) alike.inRange sound (weights alike)).takes s i k ≤
+      (moving (start := alike.state) sound alike.inRange (weights alike)).takes s i k ≤
         L * s.1 i k := by
   have gives (i : start.alive) (k : Fin model.names.signals) :
       LocallyLipschitz fun p : Alike limits reach start × Sensed start =>
         givesOf (start := p.1.state) p.2 i k :=
-    locallyLipschitz_rateOf inRange sound (rule := fun strain => strain.exchange k)
+    locallyLipschitz_rateOf sound (rule := fun strain => strain.exchange k)
       (keeps_exchange sound _ k)
   have one (i : start.alive) (k : Fin model.names.signals) := exists_le_mul_read (i := i) (k := k)
     (f := fun p : Alike limits reach start × Sensed start =>
       max (-givesOf (start := p.1.state) p.2 i k) 0)
     (locallyLipschitz_max_zero (LipschitzWith.id.neg.locallyLipschitz.comp (gives i k)))
-    (fun alike s gone => max_le (neg_nonpos.mpr ((moving (start := alike.state) alike.inRange sound
+    (fun alike s gone => max_le (neg_nonpos.mpr ((moving (start := alike.state) sound alike.inRange
       (weights alike)).gives_nonneg s i k gone)) le_rfl) (self inRange) M
   choose L L_nonneg takes_le using one
   refine ⟨∑ i, ∑ k, L i k, ?_⟩
@@ -167,12 +167,12 @@ theorem exists_course_near {device : Device Side} [IsFiniteMeasure device.volume
     (carries : ∀ k, device.Carries (level k) (D k) u)
     {c₀ : Fin model.names.signals → Lp ℝ 2 device.volume} {z₀ : Number start → ℝ}
     {p : ℝ → Fin model.names.signals → device.SoluteField} {z : ℝ → Number start → ℝ}
-    (course : (moving inRange sound (weights (self inRange))).IsCourseFrom
+    (course : (moving sound inRange (weights (self inRange))).IsCourseFrom
       level D u start.t T c₀ z₀ p z) {ε : ℝ} (ε_pos : 0 < ε) :
     ∃ δ > 0, ∀ᶠ alike in 𝓝 (self inRange), ∀ c₀' z₀' p' z', ∀ T' ∈ Icc 0 T,
       |alike.t - start.t| ≤ δ → alike.t + T' ≤ start.t + T →
         (∀ k, ‖c₀' k - c₀ k‖ ≤ δ) → ‖z₀' - z₀‖ ≤ δ →
-          (moving (start := alike.state) alike.inRange sound (weights alike)).IsCourseFrom
+          (moving (start := alike.state) sound alike.inRange (weights alike)).IsCourseFrom
             level D u alike.t T' c₀' z₀' p' z' →
               ∀ t ∈ Icc 0 T', (∀ k, ‖(p' t k).fst - (p t k).fst‖ < ε) ∧ ‖z' t - z t‖ < ε := by
   obtain ⟨M, course_near⟩ := MovingColony.IsCourse.exists_near course carries T_nonneg

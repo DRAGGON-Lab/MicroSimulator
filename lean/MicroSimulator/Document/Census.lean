@@ -10,7 +10,8 @@ public import MicroSimulator.Document.Rates /- Sight, exists_growthRate_le -/
 
 A colony has a few numbers that say how large everything in it is, `Model.census`: the amount of
 each signal in the device, the greatest level of each species, the greatest length of a cell, and a
-number `reach` that no cell lies beyond and that bounds the biomass.
+number `reach` that no cell lies beyond and that bounds the biomass. For each property it has the
+most that a cell holds of the pool of that property.
 
 Ports carry signals into a device, so the plain amount of a signal grows with what flows. The census
 counts every place where a signal stands lower than the highest level of its ports as if it stood
@@ -34,14 +35,14 @@ open Document Monomial
 /-! ### Monomials times a quantity -/
 
 /-- A list that hides no more than another. -/
-theorem Monomial.Within.of_subset {κ ξ : Type*} {list list' : List (Monomial κ ξ)}
-    {q : Document.Quantity κ ξ → ℝ} {K : ℝ} (within : Within list' q K) (subset : list ⊆ list') :
+theorem Monomial.Within.of_subset {κ ξ π : Type*} {list list' : List (Monomial κ ξ π)}
+    {q : Document.Quantity κ ξ π → ℝ} {K : ℝ} (within : Within list' q K) (subset : list ⊆ list') :
     Within list q K :=
   fun t t_mem => within t (subset t_mem)
 
 /-- A sum of monomials is at most that of a longer list, up to a multiple. -/
-theorem Monomial.exists_total_le_of_subset {κ ξ : Type*} [Fintype κ] [Fintype ξ]
-    {list list' : List (Monomial κ ξ)} (subset : list ⊆ list') :
+theorem Monomial.exists_total_le_of_subset {κ ξ π : Type*} [Fintype κ] [Fintype ξ] [Fintype π]
+    {list list' : List (Monomial κ ξ π)} (subset : list ⊆ list') :
     ∃ C : ℝ, 0 ≤ C ∧ ∀ q, 0 ≤ q → total list q ≤ C * total list' q := by
   refine ⟨list.length, by positivity, fun q q_nonneg => ?_⟩
   have := List.sum_le_length_nsmul (list.map fun t => t.value q) (total list' q)
@@ -49,8 +50,9 @@ theorem Monomial.exists_total_le_of_subset {κ ξ : Type*} [Fintype κ] [Fintype
   simpa [total, nsmul_eq_mul] using this
 
 /-- **A sum of monomials times a quantity** is at most a multiple of the sum of the products. -/
-theorem Monomial.exists_total_mul_le {κ ξ : Type*} [Fintype κ] [Fintype ξ] [DecidableEq κ]
-    [DecidableEq ξ] (list : List (Monomial κ ξ)) (v : Document.Quantity κ ξ) (K : ℝ) :
+theorem Monomial.exists_total_mul_le {κ ξ π : Type*} [Fintype κ] [Fintype ξ] [Fintype π]
+    [DecidableEq κ] [DecidableEq ξ] [DecidableEq π] (list : List (Monomial κ ξ π))
+    (v : Document.Quantity κ ξ π) (K : ℝ) :
     ∃ C : ℝ, 0 ≤ C ∧ ∀ q, 0 ≤ q → Within (list.map (· + of v)) q K →
       total list q * q v ≤ C * total (list.map (· + of v)) q := by
   induction list with
@@ -101,15 +103,27 @@ structure Limits where
     (mark.1, (model.strain mark.1).deals u share mark.2 second) ∈ marks
   /-- a cell among them stays among them when it changes its strain -/
   becomes : ∀ mark ∈ marks, ∀ other, model.becomes mark.1 other → (other, mark.2) ∈ marks
+  /-- a cell among them stays among them when a random event happens in it -/
+  strikes : ∀ mark : Mark model.names, (mark.strain, mark.property) ∈ marks → ∀ sort,
+    (mark.strain, model.propertyAfter mark sort) ∈ marks
   /-- cells change their strains only so often -/
   lineal : model.isLineal
-  /-- there are finitely many strains and properties -/
-  finite : marks.Finite
+  /-- every property is of its pool -/
+  pooled : model.isPooled
+  /-- a daughter holds no more of a pool than her parent -/
+  poolOf_deals : ∀ s p u share held second,
+    model.poolOf p ((model.strain s).deals u share held second) ≤ model.poolOf p held
+  /-- there are finitely many values of a property below any size -/
+  finite : ∀ p, ∀ K : ℝ, {a | (∃ mark ∈ marks, mark.2 p = a) ∧ |a| ≤ K}.Finite
   /-- the properties of each are in the range of its strain -/
   properties : ∀ mark ∈ marks,
     (model.rangeOf mark.1).Holds (model.strain mark.1) mark.2
 
 variable {model} (limits : model.Limits)
+
+/-- **The values that a property may have** in a history. -/
+def Limits.values (p : Fin model.names.properties) : Set ℝ :=
+  {a | ∃ mark ∈ limits.marks, mark.2 p = a}
 
 /-- **States in the range of the check**, within the reach of `reach`. -/
 structure InRange (reach : ℝ) (state : model.State) : Prop where
@@ -171,6 +185,7 @@ noncomputable def census (state : model.State) (reach : ℝ) : model.names.Quant
   | .species s => ‖fun i => (state.cell i).q s‖
   | .length => ‖fun i => (state.cell i).rest.L‖
   | .colony => reach
+  | .count p => ‖fun i => (model.poolOf p (state.cell i).mark.property : ℝ)‖
 
 /-- Nothing in a census is negative. -/
 theorem InRange.census_nonneg {reach : ℝ} {state : model.State}
@@ -178,7 +193,7 @@ theorem InRange.census_nonneg {reach : ℝ} {state : model.State}
   intro v
   cases v with
   | signal k => exact integral_nonneg fun x => (highest_nonneg k).trans (le_max_right _ _)
-  | species | length => exact norm_nonneg _
+  | species | length | count => exact norm_nonneg _
   | colony => exact within.reach_nonneg
 
 /-- A box has finite volume. -/
@@ -249,7 +264,7 @@ noncomputable def growing (now : model.Posture) (i : now.alive) : ℝ :=
 noncomputable def InRange.sight {reach : ℝ} {now : model.Posture}
     (within : InRange limits reach now.toState) (bears : model.Bears now) (i : now.alive) :
     Sight (model.strain (now.cell i).mark.strain) (model.rangeOf (now.cell i).mark.strain)
-      (now.cell i).mark.strain (now.cell i).mark.property where
+      (now.cell i).mark.strain limits.values where
   reading := model.reading now i
   colony := reach
   share := model.shareOf now i
@@ -262,7 +277,9 @@ noncomputable def InRange.sight {reach : ℝ} {now : model.Posture}
     exact ⟨congrArg Rod.l ((bears.rod_eq i).trans (Cell.pressed_eq (within.unpressed none i))),
       model.response_eq_one none _⟩
   strain_eq := rfl
-  property_eq := rfl
+  property_mem p := ⟨_, within.mark_mem i, rfl⟩
+  least_property := (limits.properties _ (within.mark_mem i)).least
+  greatest_property := (limits.properties _ (within.mark_mem i)).greatest
   levels_nonneg v := by
     cases v with
     | signal k =>
@@ -272,6 +289,7 @@ noncomputable def InRange.sight {reach : ℝ} {now : model.Posture}
     | species s => exact within.species_nonneg i s
     | length => exact (now.cell i).rest.l_nonneg
     | colony => exact within.reach_nonneg
+    | count => exact abs_nonneg _
   least_radius := (within.least_radius i).trans_eq (congrArg Rod.r (bears.rod_eq i)).symm
   greatest_radius := (congrArg Rod.r (bears.rod_eq i)).trans_le (within.greatest_radius i)
   place_le j := by
@@ -311,6 +329,9 @@ theorem InRange.levels_le {reach W : ℝ} {now : model.Posture}
     change (now.cell i).rest.l ≤ (now.cell i).rest.l + 2 * (now.cell i).rest.r
     linarith [(now.cell i).rest.r_pos]
   | colony => exact grow within.reach_nonneg
+  | count p =>
+    exact ((abs_le_poolOf limits.pooled p _).trans ((le_abs_self _).trans (norm_le_pi_norm
+      (fun i => (model.poolOf p (now.cell i).mark.property : ℝ)) i))).trans (grow (norm_nonneg _))
 
 end Model
 

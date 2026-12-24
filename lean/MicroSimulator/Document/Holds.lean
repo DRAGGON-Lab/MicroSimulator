@@ -21,7 +21,7 @@ bounds hold of `f` and `g`, then `Bound.add` of them holds of `f + g`, and so on
 
 namespace MicroSimulator
 
-open Monomial
+open Monomial Topology
 
 /-! ### Values that vary continuously -/
 
@@ -35,6 +35,17 @@ theorem LocallyLipschitz.contDiffAt_comp {X E : Type*} [PseudoEMetricSpace X]
   exact ⟨K * L, t ∩ f ⁻¹' s,
     Filter.inter_mem t_mem (f_lip.continuous.continuousAt.preimage_mem_nhds s_mem),
     on_s.comp (on_t.mono Set.inter_subset_left) fun _ mem => mem.2⟩
+
+/-- **A value that is locally Lipschitz near each point** is locally Lipschitz. -/
+theorem _root_.LocallyLipschitz.of_near {X : Type*} [PseudoEMetricSpace X] {f : X → ℝ}
+    (near : ∀ p, ∃ g : X → ℝ, LocallyLipschitz g ∧ ∀ᶠ p' in 𝓝 p, f p' = g p') :
+    LocallyLipschitz f := by
+  intro p
+  obtain ⟨g, g_lip, same⟩ := near p
+  obtain ⟨K, s, s_mem, on_s⟩ := g_lip p
+  refine ⟨K, s ∩ {p' | f p' = g p'}, Filter.inter_mem s_mem same, fun a a_mem b b_mem => ?_⟩
+  rw [a_mem.2, b_mem.2]
+  exact on_s a_mem.1 b_mem.1
 
 /-! ### Numbers that may be infinite -/
 
@@ -85,11 +96,11 @@ theorem Under.finite {r : ℝ} {w : WithTop ℚ≥0} (under : Under r w) {a : �
 
 /-! ### Bounds that hold -/
 
-variable {κ ξ : Type*} [Fintype κ] [Fintype ξ] {X : Type*} [PseudoEMetricSpace X]
+variable {κ ξ π : Type*} [Fintype κ] [Fintype ξ] [Fintype π] {X : Type*} [PseudoEMetricSpace X]
 
 /-- **A bound holds of a value** `f` that depends on a point of `X`, where `q` gives the level of
 each quantity at the point. -/
-structure Holds (q : X → Document.Quantity κ ξ → ℝ) (x : Bound κ ξ) (f : X → ℝ) :
+structure Holds (q : X → Document.Quantity κ ξ π → ℝ) (x : Bound κ ξ π) (f : X → ℝ) :
     Prop where
   /-- the value is locally Lipschitz -/
   lipschitz : LocallyLipschitz f
@@ -106,7 +117,7 @@ structure Holds (q : X → Document.Quantity κ ξ → ℝ) (x : Bound κ ξ) (f
   /-- the value is above a multiple of each monomial of the floor -/
   floor : ∀ t ∈ x.floor, ∃ c : ℝ, 0 < c ∧ ∀ p, c * t.value (q p) ≤ f p
 
-variable {q : X → Document.Quantity κ ξ → ℝ} {x y : Bound κ ξ} {f g h : X → ℝ}
+variable {q : X → Document.Quantity κ ξ π → ℝ} {x y : Bound κ ξ π} {f g h : X → ℝ}
 
 namespace Holds
 
@@ -150,26 +161,36 @@ theorem negativePart (holds : Holds q x f) (p : X) :
     rw [cast]
     exact max_le_max_right 0 (neg_le_neg (holds.least a least p))
 
-/-- **A value that does not change** has the bound of what only events change. -/
-theorem ofSteady (still_f : ∀ p p', f p = f p') : Holds q .ofSteady f := by
-  have below : ∃ a, ∀ p, f p = a := by
-    rcases isEmpty_or_nonempty X with empty | ⟨⟨p⟩⟩
-    · exact ⟨0, fun p => (empty.false p).elim⟩
-    · exact ⟨f p, fun p' => still_f p' p⟩
-  obtain ⟨a, eq⟩ := below
-  obtain rfl : f = fun _ => a := funext eq
-  exact ⟨.const a, by simp [Bound.ofSteady], by simp [Bound.ofSteady], .of_le a fun _ => le_rfl,
-    .of_le (-a) fun _ => le_rfl, by simp [Bound.ofSteady], by simp [Bound.ofSteady]⟩
+/-- **A value that does not change near any point**, and has finitely many values where what `t`
+hides is bounded, has the bound of what only events change. -/
+theorem ofSteady {t : Monomial κ ξ π} (hides : ∀ v, t v = 0 ∨ t v = ⊤)
+    (near : ∀ p, ∀ᶠ p' in 𝓝 p, f p' = f p)
+    (finite : ∀ K : ℝ, {a | ∃ p, (∀ v, t v = ⊤ → q p v ≤ K) ∧ f p = a}.Finite) :
+    Holds q (.ofSteady t) f := by
+  have one (y : Document.Quantity κ ξ π → ℝ) : total [t] y = 1 := by
+    simp only [total, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero]
+    exact Finset.prod_eq_one fun v _ => by rcases hides v with eq | eq <;> simp [eq]
+  refine ⟨.of_near fun p => ⟨fun _ => f p, .const _, near p⟩, by simp [Bound.ofSteady],
+    by simp [Bound.ofSteady], fun K => ?_, fun K => ?_, by simp [Bound.ofSteady],
+    by simp [Bound.ofSteady]⟩
+  · obtain ⟨C, above⟩ := (finite K).bddAbove
+    refine ⟨max C 0, le_max_right _ _, fun p within => ?_⟩
+    rw [Bound.ofSteady, one, mul_one]
+    exact (above ⟨p, within t List.mem_cons_self, rfl⟩).trans (le_max_left _ _)
+  · obtain ⟨C, below⟩ := (finite K).bddBelow
+    refine ⟨max (-C) 0, le_max_right _ _, fun p within => ?_⟩
+    rw [Bound.ofSteady, one, mul_one]
+    exact (neg_le_neg (below ⟨p, within t List.mem_cons_self, rfl⟩)).trans (le_max_left _ _)
 
 /-- The bound of a number. -/
 protected theorem constant (a : ℚ) : Holds q (.constant a) fun _ => (a : ℝ) :=
   ⟨.const _, by simp [Bound.constant], by simp [Bound.constant], .of_le a fun _ => le_rfl,
     .of_le (-a) fun _ => le_rfl, by simp [Bound.constant], by simp [Bound.constant]⟩
 
-/-- The bound of a value between zero and one that does not change. -/
-protected theorem share (still_f : ∀ p p', f p = f p') (range : ∀ p, 0 ≤ f p ∧ f p ≤ 1) :
+/-- The bound of a value between zero and one that does not change near any point. -/
+protected theorem share (near : ∀ p, ∀ᶠ p' in 𝓝 p, f p' = f p) (range : ∀ p, 0 ≤ f p ∧ f p ≤ 1) :
     Holds q .share f :=
-  ⟨(ofSteady (q := q) still_f).lipschitz,
+  ⟨.of_near fun p => ⟨fun _ => f p, .const _, near p⟩,
     by simpa [Bound.share] using fun p => (range p).1,
     by simpa [Bound.share] using fun p => (range p).2, .of_le 1 fun p => (range p).2,
     .of_nonpos fun p => neg_nonpos.mpr (range p).1, by simp [Bound.share], by simp [Bound.share]⟩
@@ -263,7 +284,7 @@ protected theorem under {pressed : Bool} (holds : Holds q x f) (lipschitz : Loca
       · exact (neg_le_neg inside.1).trans (bound p within)
 
 /-- What stays above a multiple of a monomial is not negative. -/
-theorem nonneg_of_floor (holds : Holds q x f) {t : Monomial κ ξ} (t_mem : t ∈ x.floor)
+theorem nonneg_of_floor (holds : Holds q x f) {t : Monomial κ ξ π} (t_mem : t ∈ x.floor)
     (p : X) : 0 ≤ f p := by
   obtain ⟨c, c_pos, below⟩ := holds.floor t t_mem
   exact (mul_nonneg c_pos.le (value_nonneg (q_nonneg p))).trans (below p)
@@ -272,7 +293,7 @@ theorem nonneg_of_floor (holds : Holds q x f) {t : Monomial κ ξ} (t_mem : t �
 private theorem floor_add (first : Holds q x f) (second : Holds q y g)
     (sign : (x.isNonneg && y.isNonneg) = true ∨
       (x.least.bind fun a => y.least.map (a + ·)).any (0 < ·) = true)
-    {t : Monomial κ ξ} (t_mem : t ∈ x.floor) :
+    {t : Monomial κ ξ π} (t_mem : t ∈ x.floor) :
     ∃ c : ℝ, 0 < c ∧ ∀ p, c * t.value (q p) ≤ f p + g p := by
   obtain ⟨c, c_pos, below⟩ := first.floor t t_mem
   have f_nonneg := first.nonneg_of_floor q_nonneg t_mem
@@ -333,7 +354,7 @@ protected theorem add (first : Holds q x f) (second : Holds q y g) :
         exact ⟨c, c_pos, fun p => (below p).trans_eq (add_comm _ _)⟩
     · simp
 
-omit [Fintype κ] [Fintype ξ] [PseudoEMetricSpace X] q_nonneg in
+omit [Fintype κ] [Fintype ξ] [Fintype π] [PseudoEMetricSpace X] q_nonneg in
 /-- A product in terms of the parts of its factors. -/
 private theorem mul_parts (a b : ℝ) :
     a * b = max a 0 * max b 0 + max (-a) 0 * max (-b) 0 -
@@ -427,47 +448,44 @@ protected theorem mul (first : Holds q x f) (second : Holds q y g) :
           (mul_nonneg d_pos.le (value_nonneg (q_nonneg p)))
           (first.nonneg_of_floor q_nonneg s_mem p)
 
-/-- **The bound of one of two values.** Which of them it is does not change. -/
-protected theorem either (first : Holds q x f)
-    (second : Holds q y g) (one : (∀ p, h p = f p) ∨ ∀ p, h p = g p) :
+/-- **The bound of one of two values.** Which of them it is may differ from point to point. -/
+protected theorem either (first : Holds q x f) (second : Holds q y g)
+    (lipschitz : LocallyLipschitz h) (one : ∀ p, h p = f p ∨ h p = g p) :
     Holds q (x.either y) h where
-  lipschitz := by
-    rcases one with eq | eq
-    · exact funext eq ▸ first.lipschitz
-    · exact funext eq ▸ second.lipschitz
+  lipschitz := lipschitz
   least s s_mem p := by
     obtain ⟨a, a_mem, s_mem⟩ := Option.bind_eq_some_iff.mp s_mem
     obtain ⟨b, b_mem, rfl⟩ := Option.map_eq_some_iff.mp s_mem
     rw [Rat.cast_min]
-    rcases one with eq | eq <;> rw [eq]
+    rcases one p with eq | eq <;> rw [eq]
     · exact (min_le_left _ _).trans (first.least a a_mem p)
     · exact (min_le_right _ _).trans (second.least b b_mem p)
   greatest s s_mem p := by
     obtain ⟨a, a_mem, s_mem⟩ := Option.bind_eq_some_iff.mp s_mem
     obtain ⟨b, b_mem, rfl⟩ := Option.map_eq_some_iff.mp s_mem
     rw [Rat.cast_max]
-    rcases one with eq | eq <;> rw [eq]
+    rcases one p with eq | eq <;> rw [eq]
     · exact (first.greatest a a_mem p).trans (le_max_left _ _)
     · exact (second.greatest b b_mem p).trans (le_max_right _ _)
-  rise := by
-    rcases one with eq | eq
-    · exact (first.rise.of_subset q_nonneg fun _ mem => List.mem_union_left mem _).mono
-        fun p => (eq p).le
-    · exact (second.rise.of_subset q_nonneg fun _ mem => List.mem_union_right _ mem).mono
-        fun p => (eq p).le
-  fall := by
-    rcases one with eq | eq
-    · exact (first.fall.of_subset q_nonneg fun _ mem => List.mem_union_left mem _).mono
-        fun p => (congrArg Neg.neg (eq p)).le
-    · exact (second.fall.of_subset q_nonneg fun _ mem => List.mem_union_right _ mem).mono
-        fun p => (congrArg Neg.neg (eq p)).le
+  rise := ((first.rise.positive q_nonneg).add q_nonneg (second.rise.positive q_nonneg)).mono
+    fun p => by
+      rcases one p with eq | eq <;> rw [eq]
+      · exact (le_max_left _ _).trans (le_add_of_nonneg_right (le_max_right _ _))
+      · exact (le_max_left _ _).trans (le_add_of_nonneg_left (le_max_right _ _))
+  fall := ((first.fall.positive q_nonneg).add q_nonneg (second.fall.positive q_nonneg)).mono
+    fun p => by
+      rcases one p with eq | eq <;> rw [eq]
+      · exact (le_max_left _ _).trans (le_add_of_nonneg_right (le_max_right _ _))
+      · exact (le_max_left _ _).trans (le_add_of_nonneg_left (le_max_right _ _))
   finite t t_mem := first.finite t (List.mem_inter_iff.mp t_mem).1
   floor t t_mem := by
-    rcases one with eq | eq
-    · exact (first.floor t (List.mem_inter_iff.mp t_mem).1).imp fun _ ⟨pos, below⟩ =>
-        ⟨pos, fun p => (below p).trans_eq (eq p).symm⟩
-    · exact (second.floor t (List.mem_inter_iff.mp t_mem).2).imp fun _ ⟨pos, below⟩ =>
-        ⟨pos, fun p => (below p).trans_eq (eq p).symm⟩
+    obtain ⟨c, c_pos, below⟩ := first.floor t (List.mem_inter_iff.mp t_mem).1
+    obtain ⟨d, d_pos, below'⟩ := second.floor t (List.mem_inter_iff.mp t_mem).2
+    have t_nonneg p : 0 ≤ t.value (q p) := value_nonneg (q_nonneg p)
+    refine ⟨min c d, lt_min c_pos d_pos, fun p => ?_⟩
+    rcases one p with eq | eq <;> rw [eq]
+    · exact (mul_le_mul_of_nonneg_right (min_le_left _ _) (t_nonneg p)).trans (below p)
+    · exact (mul_le_mul_of_nonneg_right (min_le_right _ _) (t_nonneg p)).trans (below' p)
 
 /-- **The bound of the lesser of two values.** -/
 protected theorem min (first : Holds q x f)

@@ -28,15 +28,15 @@ divisor.
 
 namespace MicroSimulator
 
-variable {κ ξ : Type*} [Fintype κ] [Fintype ξ]
+variable {κ ξ π : Type*} [Fintype κ] [Fintype ξ] [Fintype π]
 
 namespace Monomial
 
 /-- **The value of a monomial** at the levels `q`, where an infinite exponent counts as zero. -/
-noncomputable def value (t : Monomial κ ξ) (q : Document.Quantity κ ξ → ℝ) : ℝ :=
+noncomputable def value (t : Monomial κ ξ π) (q : Document.Quantity κ ξ π → ℝ) : ℝ :=
   ∏ v, q v ^ (((t v).untopD 0 : ℚ≥0) : ℝ)
 
-variable {t s : Monomial κ ξ} {q : Document.Quantity κ ξ → ℝ}
+variable {t s : Monomial κ ξ π} {q : Document.Quantity κ ξ π → ℝ}
 
 /-- A monomial is not negative. -/
 theorem value_nonneg (q_nonneg : 0 ≤ q) : 0 ≤ t.value q :=
@@ -44,40 +44,40 @@ theorem value_nonneg (q_nonneg : 0 ≤ q) : 0 ≤ t.value q :=
 
 /-- The monomial with no quantity is one. -/
 @[simp]
-theorem value_zero : value (0 : Monomial κ ξ) q = 1 :=
+theorem value_zero : value (0 : Monomial κ ξ π) q = 1 :=
   Finset.prod_eq_one fun v _ => by simp
 
 /-- The monomial of one quantity is its level. -/
 @[simp]
-theorem value_of [DecidableEq κ] [DecidableEq ξ] (v : Document.Quantity κ ξ) :
+theorem value_of [DecidableEq κ] [DecidableEq ξ] [DecidableEq π] (v : Document.Quantity κ ξ π) :
     (of v).value q = q v := by
   refine (Finset.prod_eq_single v (fun w _ other => ?_) (by simp)).trans ?_
   · simp [of, other]
   · simp [of]
 
 /-- What no infinite exponent of a list hides is at most `K`. -/
-def Within (list : List (Monomial κ ξ)) (q : Document.Quantity κ ξ → ℝ) (K : ℝ) : Prop :=
+def Within (list : List (Monomial κ ξ π)) (q : Document.Quantity κ ξ π → ℝ) (K : ℝ) : Prop :=
   ∀ t ∈ list, ∀ v, t v = ⊤ → q v ≤ K
 
 /-- The sum of the monomials of a list. -/
-noncomputable def total (list : List (Monomial κ ξ)) (q : Document.Quantity κ ξ → ℝ) : ℝ :=
+noncomputable def total (list : List (Monomial κ ξ π)) (q : Document.Quantity κ ξ π → ℝ) : ℝ :=
   (list.map fun t => t.value q).sum
 
 /-- A sum of monomials is not negative. -/
-theorem total_nonneg {list : List (Monomial κ ξ)} (q_nonneg : 0 ≤ q) : 0 ≤ total list q :=
+theorem total_nonneg {list : List (Monomial κ ξ π)} (q_nonneg : 0 ≤ q) : 0 ≤ total list q :=
   List.sum_nonneg fun a a_mem => by
     obtain ⟨t, _, rfl⟩ := List.mem_map.mp a_mem
     exact value_nonneg q_nonneg
 
 /-- A monomial is at most the sum of a list that has it. -/
-theorem value_le_total {list : List (Monomial κ ξ)} (q_nonneg : 0 ≤ q) (t_mem : t ∈ list) :
+theorem value_le_total {list : List (Monomial κ ξ π)} (q_nonneg : 0 ≤ q) (t_mem : t ∈ list) :
     t.value q ≤ total list q :=
   List.single_le_sum (fun a a_mem => by
     obtain ⟨t, _, rfl⟩ := List.mem_map.mp a_mem
     exact value_nonneg q_nonneg) _ (List.mem_map_of_mem t_mem)
 
 /-- A bound on each monomial of a list bounds their sum. -/
-theorem total_le {list list' : List (Monomial κ ξ)} {K : ℝ}
+theorem total_le {list list' : List (Monomial κ ξ π)} {K : ℝ}
     (each : ∀ t ∈ list, ∃ C : ℝ, 0 ≤ C ∧
       ∀ q, 0 ≤ q → Within list' q K → t.value q ≤ C * total list' q) :
     ∃ C : ℝ, 0 ≤ C ∧ ∀ q, 0 ≤ q → Within list' q K → total list q ≤ C * total list' q := by
@@ -93,9 +93,9 @@ theorem total_le {list list' : List (Monomial κ ξ)} {K : ℝ}
 
 /-- **A product of two monomials** is at most a multiple of the monomial of their sum, where what
 that hides is at most `K`. -/
-theorem value_mul_le (K : ℝ) : ∃ C : ℝ, 0 ≤ C ∧ ∀ q : Document.Quantity κ ξ → ℝ, 0 ≤ q →
+theorem value_mul_le (K : ℝ) : ∃ C : ℝ, 0 ≤ C ∧ ∀ q : Document.Quantity κ ξ π → ℝ, 0 ≤ q →
     (∀ v, (s + t) v = ⊤ → q v ≤ K) → s.value q * t.value q ≤ C * (s + t).value q := by
-  let e (v : Document.Quantity κ ξ) : ℝ :=
+  let e (v : Document.Quantity κ ξ π) : ℝ :=
     (((s v).untopD 0 : ℚ≥0) : ℝ) + (((t v).untopD 0 : ℚ≥0) : ℝ)
   have e_nonneg : ∀ v, 0 ≤ e v := fun v => by positivity
   refine ⟨∏ v, max 1 K ^ e v, Finset.prod_nonneg fun v _ =>
@@ -150,9 +150,9 @@ theorem value_pow (q_nonneg : 0 ≤ q) {p : ℚ≥0} (p_ne_zero : p ≠ 0) :
   · change ((((a : WithTop ℚ≥0) * (p : WithTop ℚ≥0)).untopD 0 : ℚ≥0) : ℝ) = (a : ℝ) * p
     rw [← WithTop.coe_mul, WithTop.untopD_coe, NNRat.cast_mul]
 
-omit [Fintype κ] [Fintype ξ] in
+omit [Fintype κ] [Fintype ξ] [Fintype π] in
 /-- A power hides what the monomial hides. -/
-theorem pow_eq_top {p : ℚ≥0} (p_ne_zero : p ≠ 0) {v : Document.Quantity κ ξ} (hidden : t v = ⊤) :
+theorem pow_eq_top {p : ℚ≥0} (p_ne_zero : p ≠ 0) {v : Document.Quantity κ ξ π} (hidden : t v = ⊤) :
     t.pow p v = ⊤ := by
   unfold pow
   rw [hidden]
@@ -160,7 +160,7 @@ theorem pow_eq_top {p : ℚ≥0} (p_ne_zero : p ≠ 0) {v : Document.Quantity κ
 
 /-- A sum of monomials to a power is at most a multiple of the sum of their powers. -/
 theorem total_rpow_le {p : ℚ≥0}
-    (p_ne_zero : p ≠ 0) (list : List (Monomial κ ξ)) : ∃ C : ℝ, 0 ≤ C ∧
+    (p_ne_zero : p ≠ 0) (list : List (Monomial κ ξ π)) : ∃ C : ℝ, 0 ≤ C ∧
       ∀ q, 0 ≤ q → total list q ^ (p : ℝ) ≤ C * total ((list.map (·.pow p)).dedup) q := by
   have p_pos : (0 : ℝ) < p := NNRat.cast_pos.mpr (pos_of_ne_zero p_ne_zero)
   refine ⟨(list.length : ℝ) ^ (p : ℝ), by positivity, fun q nonneg => ?_⟩
@@ -184,14 +184,14 @@ end Monomial
 
 open Monomial
 
-variable {X : Type*} (q : X → Document.Quantity κ ξ → ℝ)
+variable {X : Type*} (q : X → Document.Quantity κ ξ π → ℝ)
 
 /-- **A value grows with monomials**: where what they hide is at most `K`, a multiple of their sum
 bounds it. -/
-def Grows (list : List (Monomial κ ξ)) (f : X → ℝ) : Prop :=
+def Grows (list : List (Monomial κ ξ π)) (f : X → ℝ) : Prop :=
   ∀ K : ℝ, ∃ C : ℝ, 0 ≤ C ∧ ∀ p, Within list (q p) K → f p ≤ C * total list (q p)
 
-variable {q} {list list' : List (Monomial κ ξ)} {f g : X → ℝ}
+variable {q} {list list' : List (Monomial κ ξ π)} {f g : X → ℝ}
 
 namespace Grows
 

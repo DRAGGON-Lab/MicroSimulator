@@ -250,11 +250,24 @@ theorem tumbling_eq (i : start.alive) : model.tumbling (postureAt motion t) i = 
   rw [senses.holds_eq, senses.readingOf_eq i, ← senses.strain_eq i]
   rfl
 
+/-- Its reactions happen at the rates that its numbers have. -/
+theorem reacting_eq (i : start.alive) (strain : Fin model.names.strains)
+    (j : Fin model.names.reactions) :
+    model.reacting (postureAt motion t) i strain j = reactOf s i strain j := by
+  have mark : ((postureAt motion t).cell i).mark.strain = (start.cell i).mark.strain ∧
+      ((postureAt motion t).cell i).mark.property = (start.cell i).mark.property := by
+    change (motion.cell t i).mark.strain = _ ∧ (motion.cell t i).mark.property = _
+    rw [congrFun senses.cell_eq i]
+    exact ⟨rfl, rfl⟩
+  unfold reacting reactOf
+  rw [senses.readingOf_eq i, mark.1, mark.2]
+  rfl
+
 /-- The random events of a cell have the rates that its numbers have. -/
 theorem hazard_eq (i : start.alive) (sort : model.names.Chance) :
     model.hazard (postureAt motion t) i sort = hazardOf s i sort := by
   cases sort
-  exact senses.tumbling_eq i
+  exacts [senses.tumbling_eq i, senses.reacting_eq i _ _]
 
 /-- The cell grows as its numbers have it. -/
 theorem growing_eq (i : start.alive) : model.growing (postureAt motion t) i = growthOf s i := by
@@ -542,7 +555,7 @@ theorem transport_eq
           ⟪(motion.c t k).fst x • w x - model.coupled.D k • (motion.c t k).snd x, ∇ φ x⟫) -
         0 * (∫ x in model.device.Ω, (motion.c t k).fst x * φ x) +
         ∫ x in model.device.Ω,
-          (moving inRange sound weights).signalRate 2 s k (motion.c t k).fst x * φ x := by
+          (moving sound inRange weights).signalRate 2 s k (motion.c t k).fst x * φ x := by
   have near_read (i : start.alive) (f : ℝ³ → ℝ) :
       model.exchangeKernel.read (motion.rod t i) f =
         ∫ x in model.device.Ω, (weights.near s.2 i).w x * f x := by
@@ -581,7 +594,7 @@ theorem transport_eq
     change _ * _ * model.coupled.crowdKernel.w (motion.rod t i) x * _ * _ = _
     rw [weight, ← senses.degradation_eq i k, mul_assoc, mul_assoc]
     rfl
-  rw [(moving inRange sound weights).integral_signalRate_mul s k _ test.integrable_mul,
+  rw [(moving sound inRange weights).integral_signalRate_mul s k _ test.integrable_mul,
     zero_mul, sub_zero]
   unfold CoupledModel.transport
   refine (congrArg₂ (· + ·) (congrArg₂ (· - ·) spreads broken) (Finset.sum_congr rfl fun i _ => ?_ :

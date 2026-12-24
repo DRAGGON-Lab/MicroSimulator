@@ -22,13 +22,14 @@ Sizes are estimates: *small* is a sitting, *medium* a day, *large* several, and 
 
 ### Well-posedness
 
-The aim is that every Model document which passes validation describes a well-posed model. [`EveryValidModelIsWellPosed`](MicroSimulator/WellPosedness/Goal.lean) says so, and [`Theorem`](MicroSimulator/WellPosedness/Theorem.lean) proves it for the documents that `Model.validates` accepts. `Model.isCovered` keeps those to the features the library has a meaning for. Their cells grow by any rules that pass, hold any number of species, swim, tumble, push on each other and on walls, exchange any number of signals, divide, change their strain on a condition, and die, in fluid that is at rest or flows through a straight channel. [ADR 0042](../docs/development/decisions/0042-well-posed-models.md) gives the conditions on a document, and [the status page](../docs/development/well-posedness.md) lists each member that the theorem has yet to reach.
+The aim is that every Model document which passes validation describes a well-posed model. [`EveryValidModelIsWellPosed`](MicroSimulator/WellPosedness/Goal.lean) says so, and [`Theorem`](MicroSimulator/WellPosedness/Theorem.lean) proves it for the documents that `Model.validates` accepts. `Model.isCovered` keeps those to the features the library has a meaning for. Their cells grow by any rules that pass, hold any number of species, play out reactions among whole counts of molecules, swim, tumble, push on each other and on walls, exchange any number of signals, divide, change their strain on a condition, and die, in fluid that is at rest or flows through a straight channel. [ADR 0042](../docs/development/decisions/0042-well-posed-models.md) gives the conditions on a document, and [the status page](../docs/development/well-posedness.md) lists each member that the theorem has yet to reach.
 
 These packages make the theorem tell more about the documents it covers.
 
 | Package | Delivers | Size |
 | --- | --- | --- |
 | clean-crossings | That a cell which grows when it reaches the length at which it divides crosses that length cleanly, so that continuous dependence is not an empty promise | medium |
+| growth-by-counts | Growth in proportion to a count that reactions add to, which the check refuses although the colony stays finite: the law of large numbers for the waits of a whole line of cells and not of one | medium |
 | documents-in-lean | A reader of the format's JSON, so that Lean checks the repository's own documents and the engine's verdicts are compared with those of `Model.validates` | medium |
 
 Each package below gives a feature its meaning in `Model.coupled`, adds what the check must ask of it, proves the proposition again, and takes the feature out of `Model.isCovered`.
@@ -40,7 +41,6 @@ Each package below gives a feature its meaning in `Model.coupled`, adds what the
 | shallow-flow-law | The shallow flow as a law of flow, whose velocity jumps where the depth does | research |
 | reservoirs | Concentrations that answer what the ports carry | large |
 | strain-changes | Changes of strain at a rate on contact, and loops of conditions that a cell cannot meet at one instant | large |
-| molecule-counts | Reactions among whole counts of molecules | large |
 | links-and-joints | Links that bind and let go, joints, and cohesion | research |
 | shedding | Particles of matrix at random times and places | large |
 | crowded-media | Drag and diffusivity that depend on the other cells | large |

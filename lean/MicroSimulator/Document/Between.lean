@@ -46,7 +46,9 @@ theorem exists_solution_le (sound : model.isSound) (covered : model.coversDevice
       (∀ k, ∫ x in model.device.Ω, (motion.c t k).fst x ≤ B) ∧
         ∀ j, |numbersOf (motion.cell t) j| ≤ B := by
   let draws : Draws model.names.Chance := fun _ => (1, fun _ => 0)
-  obtain ⟨B, bound⟩ := exists_piece_le (draws := draws) sound covered inRange T
+  have endless : draws.IsEndless :=
+    ⟨fun _ => one_pos, 1, one_pos, fun _ _ => ⟨0, fun n => by simp [Draws.waitsBefore, draws]⟩⟩
+  obtain ⟨B, bound⟩ := exists_piece_le sound covered endless inRange T
   obtain ⟨Λ, Λ_nonneg, slow⟩ := exists_hazard_le limits sound covered |B|
   let mass : ℝ := Real.pi * limits.thickest ^ 2
   have mass_nonneg : 0 ≤ mass := by positivity
@@ -159,7 +161,7 @@ noncomputable abbrev noStream (_ : ℝ) : emptyBox.Flow := 0
 
 /-- **The cells of a document without signals, in the empty box.** -/
 noncomputable abbrev alone (inRange : InRange limits reach start) (sound : model.isSound) :=
-  moving inRange sound (.none start emptyBox.volume)
+  moving sound inRange (.none start emptyBox.volume)
 
 section Alone
 
@@ -226,7 +228,7 @@ theorem exists_isSolution (sound : model.isSound) (covered : model.coversDevice)
     have bounded := isBounded_device covered k₀
     have finite : IsFiniteMeasure model.device.volume := ⟨by simpa using bounded.measure_lt_top⟩
     obtain ⟨weights, tents⟩ := exists_weights bounded start
-    obtain ⟨p, z, course⟩ := ((moving inRange sound weights).later start.t).exists_isCourse
+    obtain ⟨p, z, course⟩ := ((moving sound inRange weights).later start.t).exists_isCourse
       (level := fun k t => model.level k (start.t + t)) (D := model.coupled.D)
       (u := fun t => model.stream (start.t + t)) (c₀ := start.c) (z₀ := numbersOf start.cell)
       (B := B) (fun k => (carries k (isStraight_of_isSound sound)).later start.t) T_nonneg

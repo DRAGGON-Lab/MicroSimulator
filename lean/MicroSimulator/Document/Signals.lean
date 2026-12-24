@@ -131,7 +131,7 @@ include tents
 theorem senses_contents
     {c : Fin model.names.signals → Lp ℝ 2 model.device.volume} (c_nonneg : ∀ k, 0 ≤ c k)
     (z : Number start → ℝ) :
-    (moving inRange sound weights).senses (MovingColony.contents c z) =
+    (moving sound inRange weights).senses (MovingColony.contents c z) =
       (fun i k => model.exchangeKernel.read (cellOf z i).rest (c k), z) := by
   refine Prod.ext (funext fun i => funext fun k => ?_) rfl
   refine ((weights.near z i).norm_weigh (toAmount_nonneg.mpr (c_nonneg k))).trans ?_
@@ -156,7 +156,7 @@ theorem flowing_eq (t : ℝ) :
 
 /-- **A solution of the document is a course** of its colony, from the time at which it starts. -/
 theorem isCourse_isSolution (T_nonneg : 0 ≤ T) (solves : model.coupled.IsSolution T start motion) :
-    (moving inRange sound weights).IsCourseFrom model.level model.coupled.D model.stream start.t T
+    (moving sound inRange weights).IsCourseFrom model.level model.coupled.D model.stream start.t T
       start.c (numbersOf start.cell) motion.c fun t => numbersOf (motion.cell t) := by
   have senses_eq (t) (t_mem : t ∈ Icc 0 T) := senses_contents inRange sound tents
     (fun k => solves.c_nonneg k t t_mem) (numbersOf (motion.cell t))
@@ -171,7 +171,7 @@ theorem isCourse_isSolution (T_nonneg : 0 ≤ T) (solves : model.coupled.IsSolut
   · refine (numbers_isSolution solves inRange.unpressed T_nonneg (fun _ _ _ _ => rfl)
       reads j).congr T_nonneg fun t t_mem => ?_
     change _ = changeOf (model.current (start.t + t))
-      ((moving inRange sound weights).senses (MovingColony.contents _ _)) j
+      ((moving sound inRange weights).senses (MovingColony.contents _ _)) j
     rw [senses_eq t t_mem]
     simp only [cells t t_mem]
   · filter_upwards [solves.c_mem k] with t t_mem inside
@@ -192,7 +192,7 @@ theorem isCourse_isSolution (T_nonneg : 0 ≤ T) (solves : model.coupled.IsSolut
 /-- **A course of the colony makes a solution of the document.** -/
 theorem isSolution_isCourse (T_nonneg : 0 ≤ T)
     {p : ℝ → Fin model.names.signals → model.device.SoluteField} {z : ℝ → Number start → ℝ}
-    (course : (moving inRange sound weights).IsCourseFrom model.level model.coupled.D model.stream
+    (course : (moving sound inRange weights).IsCourseFrom model.level model.coupled.D model.stream
       start.t T start.c (numbersOf start.cell) p z) :
     (∀ t ∈ Icc 0 T, IsOfCells (z t)) ∧ model.coupled.IsSolution T start (motionOf p z) := by
   let ρ (t : ℝ) (i : start.alive) (k : Fin model.names.signals) : ℝ :=
@@ -205,7 +205,7 @@ theorem isSolution_isCourse (T_nonneg : 0 ≤ T)
       changeOf (model.current (start.t + t)) (ρ t, z t) j := by
     refine (course.numbers j).congr T_nonneg fun t t_mem => ?_
     change changeOf (model.current (start.t + t))
-      ((moving inRange sound weights).senses (MovingColony.contents _ _)) j = _
+      ((moving sound inRange weights).senses (MovingColony.contents _ _)) j = _
     rw [senses_eq t t_mem]
   have ofCells (t) (t_mem : t ∈ Icc 0 T) : IsOfCells (z t) := isOfCells_of_integrates
     (s := fun t => (ρ t, z t)) inRange sound T_nonneg numbers course.z_start course.z_nonneg t_mem
