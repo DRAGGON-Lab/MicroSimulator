@@ -174,4 +174,11 @@ theorem planar_atHeight (h : EuclideanSpace ℝ (Fin 2)) (z : ℝ) : planar (atH
   ext i
   fin_cases i <;> simp [planar, atHeight]
 
+/-- The part of an offset across the axis varies continuously. -/
+theorem continuous_planar : Continuous planar :=
+  (PiLp.continuous_toLp 2 fun _ : Fin 2 => ℝ).comp <| continuous_pi fun i => by
+    fin_cases i
+    · exact PiLp.continuous_apply 2 _ 0
+    · exact PiLp.continuous_apply 2 _ 1
+
 end MicroSimulator

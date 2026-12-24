@@ -66,6 +66,12 @@ def ofChance (sort : η) : ℕ → unitInterval :=
 def ofDivision : ℕ → unitInterval :=
   (draws (name, none)).2
 
+/-- **The numbers drawn for its next event** of a cause: a condition of some kind, or the wait for a
+random event of some sort. -/
+def ofCause {K : Type*} : K ⊕ η → ℕ → unitInterval
+  | .inl _ => draws.ofDivision name
+  | .inr sort => draws.ofChance name cell sort
+
 end Draws
 
 namespace Events
@@ -166,8 +172,8 @@ def CoupledModel.PassesEvents (model : CoupledModel device κ ξ η M) (draws : 
       ∃ cause : model.events.Kind ⊕ η,
         (∀ other, 0 ≤ model.events.excess draws (motion.posture now.t 0) i other →
           other = cause) ∧
-        ¬ model.events.OnEdge (motion.posture now.t 0) i
-          (draws.ofDivision i) ∧
+        ¬ model.events.OnEdge (motion.posture now.t 0) i cause
+          (draws.ofCause i ((motion.posture now.t 0).cell i) cause) ∧
         ∃ δ > 0, ∃ further : Motion device κ ξ η M now.alive, model.IsSolution δ now further ∧
           ∀ t ∈ Ioc 0 δ, 0 < model.events.excess draws (further.posture now.t t) i cause
 

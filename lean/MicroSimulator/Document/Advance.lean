@@ -206,6 +206,21 @@ theorem becoming_of_not {i : state.alive} (stays : ∀ k, marginOf state i (.cha
   unfold becoming
   rw [nextOf_of_not fun k => not_le.mpr (stays k)]
 
+/-- **The event of a cell is on an edge**, for given draws, if it has this cause. -/
+def IsOnEdge (draws : Draws model.names.Chance) (state : model.State) (i : state.alive) :
+    model.Condition ⊕ model.names.Chance → Prop
+  | .inl _ =>
+    (model.strain (becoming state i).mark.strain).OnEdge (draws.ofDivision i) (state.cell i)
+  | .inr _ => False
+
+/-- It is on one in the state as it is in the model. -/
+theorem isOnEdge_iff (i : state.alive) (cause : model.Condition ⊕ model.names.Chance) :
+    IsOnEdge draws state i cause ↔ model.events.OnEdge (settled state) i cause
+      (draws.ofCause i ((settled state).cell i) cause) := by
+  cases cause with
+  | inl kind => exact iff_of_eq (by rw [IsOnEdge, ← changed_settled]; rfl)
+  | inr sort => exact Iff.rfl
+
 /-- How far a living cell is past a cause. -/
 theorem excessOf_eq (i : state.alive) (cause : model.Condition ⊕ model.names.Chance) :
     excessOf draws state i cause = model.events.excess draws (settled state) i cause := by

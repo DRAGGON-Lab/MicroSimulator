@@ -48,9 +48,7 @@ past if no event came, and is not on an edge. -/
 def Passes (draws : Draws model.names.Chance) (state : model.State) : Prop :=
   ∀ name, IsDueTo draws state name → ∃ cause : model.Condition ⊕ model.names.Chance,
     (∀ other, 0 ≤ excessOf draws state name other → other = cause) ∧
-      (∀ i : state.alive, i = name →
-        ¬ (model.strain (becoming state i).mark.strain).OnEdge (draws.ofDivision i)
-          (state.cell i)) ∧
+      (∀ i : state.alive, i = name → ¬ IsOnEdge draws state i cause) ∧
       ∃ δ > 0, ∀ t ∈ Ioc 0 δ, 0 < excessOf draws (advance state t) name cause
 
 /-- **Paths** from a state to another at the time `T`, through a number of events, for given draws.

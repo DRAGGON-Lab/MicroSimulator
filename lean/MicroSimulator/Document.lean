@@ -10,6 +10,7 @@ public import MicroSimulator.Document.Bound
 public import MicroSimulator.Document.Valid
 public import MicroSimulator.Document.Contact
 public import MicroSimulator.Document.Meeting
+public import MicroSimulator.Document.Shedding
 public import MicroSimulator.Document.Meaning
 public import MicroSimulator.Document.Counts
 public import MicroSimulator.Document.Start
@@ -61,8 +62,9 @@ rules in the language of `Expression` and its random quantities in that of `Dist
 `Resolved` writes out the species that a rule holds at a value. `Valid` is the check that a document
 passes before it runs, for which `Bound` works out how large each rule can be and how it grows.
 `Contact` turns the walls and stiffnesses of a document into the surfaces and pairs that push its
-cells, and `Meeting` gives the rate at which neighbors change the strain of a cell. `Meaning` is the
-coupled model that a document describes, `Counts` says what the descendants of a cell can hold once
+cells, `Meeting` gives the rate at which neighbors change the strain of a cell, and `Shedding` the
+place at which a particle of matrix starts. `Meaning` is the coupled model that a document
+describes, `Counts` says what the descendants of a cell can hold once
 divisions have dealt its counts out and reactions have changed them, and `Start` gives the states
 that a document may start from.
 

@@ -29,13 +29,6 @@ variable {o : ℝ³} {W a : ℝ}
 def dishRegion (o : ℝ³) (W a : ℝ) : Set ℝ³ :=
   {x | ‖planar (x - o)‖ < W ∧ |(x - o) 2| < a}
 
-/-- The part of an offset across the axis varies continuously. -/
-theorem continuous_planar : Continuous planar :=
-  (PiLp.continuous_toLp 2 fun _ : Fin 2 => ℝ).comp <| continuous_pi fun i => by
-    fin_cases i
-    · exact PiLp.continuous_apply 2 _ 0
-    · exact PiLp.continuous_apply 2 _ 1
-
 /-- The inside of a dish is open. -/
 theorem isOpen_dishRegion : IsOpen (dishRegion o W a) := by
   have offset : Continuous fun x : ℝ³ => x - o := continuous_id.sub continuous_const

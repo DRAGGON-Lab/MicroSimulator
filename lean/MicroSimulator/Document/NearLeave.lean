@@ -729,8 +729,7 @@ theorem tendsto_leave (sound : model.isSound) (covered : model.coversDevice)
     (inRange : InRange limits reach start) (draws : Draws model.names.Chance) {name : Name}
     (due : IsDueTo draws start name) {cause : model.Condition ⊕ model.names.Chance}
     (one : ∀ other, 0 ≤ excessOf draws start name other → other = cause)
-    (decided : ¬ (model.strain (becoming start ⟨name, due.mem⟩).mark.strain).OnEdge
-      (draws.ofDivision name) (start.cell ⟨name, due.mem⟩)) :
+    (decided : ¬ IsOnEdge draws start ⟨name, due.mem⟩ cause) :
     Tendsto (fun state => leave draws state name)
       (𝓝[statesInRange limits ∩ {state | IsDueTo draws state name}] start)
         (𝓝 (leave draws start name)) := by
@@ -790,7 +789,7 @@ theorem tendsto_leave (sound : model.isSound) (covered : model.coversDevice)
       exact (leave_of_dies (state := alike.state) (i := i) draws past).symm
     | change k => exact tendsto_change draws near i past only dues all_only
     | divisionLength | divisionCondition =>
-      rw [becoming_of_not (i := i) fun k => only _ (by simp)] at decided
+      rw [IsOnEdge, becoming_of_not (i := i) fun k => only _ (by simp)] at decided
       refine tendsto_divide draws near i ?_ only all_only past decided dues
       trivial
 

@@ -39,7 +39,7 @@ noncomputable def dividing : Events space Empty Empty Unit Unit where
       now.toState.divide i ⟨1 / 2, by norm_num, by norm_num, long_enough⟩ 0 nofun fun _ => ()
     else now.toState.change i ()
   chance now i sort _ := now.toState.strike i ((now.cell i).tumbled sort _ (now.cell i).rest.unit_p)
-  OnEdge _ _ _ := False
+  OnEdge _ _ _ _ := False
   hazard_nonneg _ _ _ := le_rfl
   jump_eq _ _ _ _ _ _ := rfl
   after_jump now i _ fresh := by

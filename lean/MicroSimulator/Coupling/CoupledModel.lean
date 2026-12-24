@@ -111,9 +111,9 @@ structure Events {σ : Type*} (device : Device σ) (κ ξ η M : Type*) [Decidab
   /-- the state that a random event of each sort leaves, by the numbers drawn for it -/
   chance : ∀ now : Posture device κ ξ η M, now.alive → η → (ℕ → unitInterval) →
     State device κ ξ η M
-  /-- the numbers drawn for an event on a condition leave it on an edge, where the least change of
+  /-- the numbers drawn for an event of some cause leave it on an edge, where the least change of
   the state changes much of what the event leaves -/
-  OnEdge : ∀ now : Posture device κ ξ η M, now.alive → (ℕ → unitInterval) → Prop
+  OnEdge : ∀ now : Posture device κ ξ η M, now.alive → Kind ⊕ η → (ℕ → unitInterval) → Prop
   /-- a rate is not negative -/
   hazard_nonneg : ∀ now i sort, 0 ≤ hazard now i sort
   /-- numbers are drawn only for an event that ends the cell, since they are drawn once -/

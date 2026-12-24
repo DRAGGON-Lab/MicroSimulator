@@ -544,8 +544,9 @@ noncomputable def events :
   margin := model.margin
   jump := model.jump
   chance := model.chance
-  OnEdge now i u :=
-    (model.strain (model.changed now i).mark.strain).OnEdge u (now.cell i)
+  OnEdge now i cause u := match cause with
+    | .inl _ => (model.strain (model.changed now i).mark.strain).OnEdge u (now.cell i)
+    | .inr _ => False
   hazard_nonneg := model.hazard_nonneg
   jump_eq now i u u' fresh stays := by
     unfold jump at stays ⊢
