@@ -48,7 +48,6 @@ theorem IsSolution.mono {T t : ℝ} {start : State device κ ξ η M}
     { cell_start := solves.cell_start
       c_start := solves.c_start
       mark := fun s s_mem => solves.mark s (part s_mem)
-      events := fun s s_mem => solves.events s (part s_mem)
       chances := fun s s_mem => solves.chances s (part s_mem)
       radius := fun s s_mem => solves.radius s (part s_mem)
       rod_x := fun s s_mem => solves.rod_x s (part s_mem)

@@ -84,9 +84,7 @@ structure CoupledModel.IsSolution {σ κ ξ η M : Type*} [DecidableEq η] {devi
   c_start : ∀ k, (motion.c 0 k).fst = start.c k
   /-- cells keep their marks -/
   mark : ∀ t ∈ Icc 0 T, ∀ i, (motion.cell t i).mark = (start.cell i).mark
-  /-- nothing happens to a cell -/
-  events : ∀ t ∈ Icc 0 T, ∀ i, (motion.cell t i).events = (start.cell i).events
-  /-- nor by chance -/
+  /-- nothing happens to a cell by chance -/
   chances : ∀ t ∈ Icc 0 T, ∀ i, (motion.cell t i).chances = (start.cell i).chances
   /-- cells keep their radius -/
   radius : ∀ t ∈ Icc 0 T, ∀ i, (motion.cell t i).rest.r = (start.cell i).rest.r

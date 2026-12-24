@@ -66,11 +66,11 @@ describe the events of a model.
   least turn of the parent decides which way she lies. A model says when an event is *on an edge*
   like this one.
 
-The numbers for an event are found by the name of the cell and how many events of its sort the cell
-has had, where all events on conditions are of one sort. They do not depend on what other cells do
-in the meantime, and since every event is counted, as `State.IsAfterEvent` and `State.IsAfterChance`
-say, no number is used twice. The numbers for each sort are apart, so what a division draws does not
-depend on how often the cell has tumbled.
+The numbers for a random event are found by the name of the cell and how many events of its sort the
+cell has had, and those for a division by the name alone, since a cell divides once. An event on a
+condition that keeps its cell, such as a change of strain, draws no numbers. So what a cell draws
+does not depend on what other cells do in the meantime, no number is used twice, and what a division
+draws does not depend on how often the cell has tumbled or changed its strain.
 
 ## What a model does not hold yet
 
@@ -86,11 +86,11 @@ open scoped Gradient RealInnerProductSpace
 
 namespace MicroSimulator
 
-/-- **Draws**: for each cell, each sort of event, and each number `k`, what is drawn for the event
-of that sort that comes after `k` others: a wait, and a sequence of numbers between zero and one
-that decide what the event does. The sorts are those of random events, `some`, and one for all
-events on conditions, `none`, which do not wait. -/
-abbrev Draws (η : Type*) := Name × Option η × ℕ → ℝ × (ℕ → unitInterval)
+/-- **Draws**: for each cell, each sort of random event, and each number `k`, what is drawn for the
+event of that sort that comes after `k` others: a wait, and a sequence of numbers between zero and
+one that decide what the event does. What is drawn for the division of the cell, which comes once
+and does not wait, is that of `none`. -/
+abbrev Draws (η : Type*) := Name × Option (η × ℕ) → ℝ × (ℕ → unitInterval)
 
 /-- **The distribution of the draws.** All are independent. Each wait is exponential, of mean one,
 and each other number is uniform. -/
@@ -116,6 +116,9 @@ structure Events {σ : Type*} (device : Device σ) (κ ξ η M : Type*) [Decidab
   OnEdge : ∀ now : Posture device κ ξ η M, now.alive → (ℕ → unitInterval) → Prop
   /-- a rate is not negative -/
   hazard_nonneg : ∀ now i sort, 0 ≤ hazard now i sort
+  /-- numbers are drawn only for an event that ends the cell, since they are drawn once -/
+  jump_eq : ∀ now i u u', now.IsFresh i → ↑i ∈ (jump now i u).alive →
+    jump now i u' = jump now i u
   /-- an event on a condition is one of its cell -/
   after_jump : ∀ now i u, now.IsFresh i → (jump now i u).IsAfterEvent now.toState i
   /-- a random event is one of its cell -/

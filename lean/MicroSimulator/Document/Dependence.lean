@@ -39,7 +39,7 @@ theorem InRange.of_marks {limits limits' : model.Limits} {reach : ℝ} {state : 
       thick := fun i => (limits.thinnest_le _).trans (inRange.least_radius i)
       pressed := inRange.orderly.pressed
       waited_nonneg := inRange.orderly.waited_nonneg
-      descends := inRange.orderly.descends }
+      apart := inRange.orderly.apart }
     least_radius := inRange.least_radius
     greatest_radius := inRange.greatest_radius
     unpressed := inRange.unpressed

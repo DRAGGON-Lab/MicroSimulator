@@ -476,7 +476,7 @@ theorem isStruck_struck (cell : model.names.Cell) (sort : model.names.Chance)
     (u : ℕ → unitInterval) :
     (model.struck cell sort u).IsStruck cell sort := by
   cases sort
-  exacts [cell.isStruck_tumbled _ _, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩]
+  exacts [cell.isStruck_tumbled _ _, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩]
 
 /-- It keeps its mark but for the counts that a reaction changes. -/
 theorem mark_struck (cell : model.names.Cell) (sort : model.names.Chance)
@@ -503,6 +503,16 @@ noncomputable def events :
   OnEdge now i u :=
     (model.strain (model.changed now i).mark.strain).OnEdge u (now.cell i)
   hazard_nonneg := model.hazard_nonneg
+  jump_eq now i u u' fresh stays := by
+    unfold jump at stays ⊢
+    dsimp only at stays ⊢
+    split_ifs at stays ⊢ with leaves divides
+    · rfl
+    · simp only [State.divide, Finset.mem_insert, Finset.mem_erase, ne_eq, not_true_eq_false,
+        false_and, or_false] at stays
+      exact (stays.elim (fun same => fresh false (same ▸ i.2))
+        fun same => fresh true (same ▸ i.2)).elim
+    · rfl
   after_jump now i u fresh := by
     unfold jump
     dsimp only

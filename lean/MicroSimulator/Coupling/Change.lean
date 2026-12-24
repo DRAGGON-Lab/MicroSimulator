@@ -37,8 +37,6 @@ structure Cell.IsStruck {ξ η M : Type*} [DecidableEq η] (after before : Cell 
   C_eq : after.C = before.C
   /-- it holds as much of each species -/
   q_eq : after.q = before.q
-  /-- it has had no event on a condition -/
-  events_eq : after.events = before.events
   /-- it has had one more random event of the sort -/
   chances_eq : after.chances = (before.struck sort).chances
   /-- it waits for the next one from the start -/
@@ -52,7 +50,7 @@ def Cell.tumbled {ξ η M : Type*} [DecidableEq η] (cell : Cell ξ η M) (sort 
 /-- A tumble leaves all but the axis. -/
 theorem Cell.isStruck_tumbled {ξ η M : Type*} [DecidableEq η] (cell : Cell ξ η M) (sort : η)
     {p : ℝ³} (unit_p : ‖p‖ = 1) : (cell.tumbled sort p unit_p).IsStruck cell sort :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 namespace State
 
@@ -63,8 +61,7 @@ variable {σ : Type*} {device : Device σ} {κ ξ η M : Type*} (state : State d
 def change (mark : M) : State device κ ξ η M where
   t := state.t
   alive := state.alive
-  cell j := if j = i then { state.cell i with mark := mark, events := (state.cell i).events + 1 }
-    else state.cell j
+  cell j := if j = i then { state.cell i with mark := mark } else state.cell j
   c := state.c
 
 /-- **A cell leaves the colony.** -/
@@ -76,7 +73,7 @@ def remove : State device κ ξ η M where
 
 /-- What a change makes of its cell. -/
 theorem cell_change_self (mark : M) : (state.change i mark).cell i =
-    { state.cell i with mark := mark, events := (state.cell i).events + 1 } :=
+    { state.cell i with mark := mark } :=
   ite_eq_left rfl
 
 /-- A change leaves the other cells as they are. -/
@@ -87,37 +84,28 @@ theorem cell_change_of_ne (mark : M) {j : state.alive} (other : j ≠ i) :
 /-- A change is an event of its cell. -/
 theorem isAfterEvent_change (mark : M) : (state.change i mark).IsAfterEvent state i where
   t_eq := rfl
-  events_acting j same :=
-    (congrArg (fun k => ((state.change i mark).cell k).events) (Subtype.ext same : j = i)).trans
-      (by rw [cell_change_self])
   chances_acting j same :=
     (congrArg (fun k => ((state.change i mark).cell k).chances) (Subtype.ext same : j = i)).trans
       (by rw [cell_change_self])
   waited_acting j same :=
     (congrArg (fun k => ((state.change i mark).cell k).waited) (Subtype.ext same : j = i)).trans
       (by rw [cell_change_self])
-  events_other j _ other := congrArg Cell.events
-    (state.cell_change_of_ne i mark (j := j) fun same => other (congrArg _ same))
   chances_other j _ other := congrArg Cell.chances
     (state.cell_change_of_ne i mark (j := j) fun same => other (congrArg _ same))
   waited_other j _ other := congrArg Cell.waited
     (state.cell_change_of_ne i mark (j := j) fun same => other (congrArg _ same))
   name_born j new := absurd j.2 new
-  events_born j new := absurd j.2 new
   chances_born j new := absurd j.2 new
   waited_born j new := absurd j.2 new
 
 /-- That a cell leaves is an event of it. -/
 theorem isAfterEvent_remove : (state.remove i).IsAfterEvent state i where
   t_eq := rfl
-  events_acting j same := absurd same (Finset.ne_of_mem_erase j.2)
   chances_acting j same := absurd same (Finset.ne_of_mem_erase j.2)
   waited_acting j same := absurd same (Finset.ne_of_mem_erase j.2)
-  events_other _ _ _ := rfl
   chances_other _ _ _ := rfl
   waited_other _ _ _ := rfl
   name_born j new := absurd (Finset.mem_of_mem_erase j.2) new
-  events_born j new := absurd (Finset.mem_of_mem_erase j.2) new
   chances_born j new := absurd (Finset.mem_of_mem_erase j.2) new
   waited_born j new := absurd (Finset.mem_of_mem_erase j.2) new
 
@@ -170,12 +158,6 @@ theorem isAfterChance_strike [DecidableEq η] {cell : Cell ξ η M} {sort : η}
   waited_acting j same :=
     (congrArg (fun k => ((state.strike i cell).cell k).waited)
       (Subtype.ext same : j = i)).trans (by rw [cell_strike_self]; exact struck.waited_eq)
-  events_eq j := by
-    by_cases same : j = i
-    · exact (congrArg (fun k => ((state.strike i cell).cell k).events) same).trans
-        ((congrArg Cell.events (state.cell_strike_self i cell)).trans
-          (struck.events_eq.trans (congrArg (fun k => (state.cell k).events) same.symm)))
-    · exact congrArg Cell.events (state.cell_strike_of_ne i cell (j := j) same)
   chances_other j other := congrArg Cell.chances
     (state.cell_strike_of_ne i cell (j := j) fun same => other (congrArg _ same))
   waited_other j other := congrArg Cell.waited

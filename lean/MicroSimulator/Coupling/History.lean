@@ -56,15 +56,15 @@ variable {ξ η M : Type*} (draws : Draws η) (name : Name) (cell : Cell ξ η M
 
 /-- **The wait** that is drawn for the next random event of each sort of a cell with a name. -/
 def wait (sort : η) : ℝ :=
-  (draws (name, some sort, cell.chances sort)).1
+  (draws (name, some (sort, cell.chances sort))).1
 
 /-- **The numbers drawn for its next random event** of each sort. -/
 def ofChance (sort : η) : ℕ → unitInterval :=
-  (draws (name, some sort, cell.chances sort)).2
+  (draws (name, some (sort, cell.chances sort))).2
 
-/-- **The numbers drawn for its next event on a condition.** -/
-def ofCondition : ℕ → unitInterval :=
-  (draws (name, none, cell.events)).2
+/-- **The numbers drawn for its division.** -/
+def ofDivision : ℕ → unitInterval :=
+  (draws (name, none)).2
 
 end Draws
 
@@ -96,7 +96,7 @@ one if none is. Almost never are random events of two sorts due at one instant, 
 matter which of them is taken. -/
 noncomputable def after (i : now.alive) : State device κ ξ η M :=
   if ∃ kind, 0 ≤ events.margin now i kind then
-    events.jump now i (draws.ofCondition i (now.cell i))
+    events.jump now i (draws.ofDivision i)
   else if some : ∃ sort, 0 ≤ events.excess draws now i (.inr sort) then
     events.chance now i some.choose (draws.ofChance i (now.cell i) some.choose)
   else now.toState
@@ -167,7 +167,7 @@ def CoupledModel.PassesEvents (model : CoupledModel device κ ξ η M) (draws : 
         (∀ other, 0 ≤ model.events.excess draws (motion.posture now.t 0) i other →
           other = cause) ∧
         ¬ model.events.OnEdge (motion.posture now.t 0) i
-          (draws.ofCondition i ((motion.posture now.t 0).cell i)) ∧
+          (draws.ofDivision i) ∧
         ∃ δ > 0, ∃ further : Motion device κ ξ η M now.alive, model.IsSolution δ now further ∧
           ∀ t ∈ Ioc 0 δ, 0 < model.events.excess draws (further.posture now.t t) i cause
 

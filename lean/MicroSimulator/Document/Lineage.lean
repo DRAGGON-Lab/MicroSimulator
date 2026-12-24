@@ -16,7 +16,7 @@ cell is stretched by at most `exp(G t)`. After `m` divisions a cell of length `L
 
 for the greatest length `L₀` at the start, and `m` has a bound. The cells that descend from the
 start by at most so many divisions have finitely many names, `descendants`, and since the draws of
-an event belong to a name and the number of the event, whatever is drawn at these divisions has a
+a division belong to the name of the cell, whatever is drawn at these divisions has a
 bound as well.
 
 `Model.Carries` says what the lines of cells have to do with a level for this to bound it. At a
@@ -47,19 +47,17 @@ variable {model : Model} {limits : model.Limits}
 
 /-! ### The cells of a line -/
 
-/-- **The names and events of the cells that descend** from some cells by `m` divisions, if no cell
-changes its strain more than `R` times. A cell divides after up to `R` events. -/
-def descendants (R : ℕ) (cells : Set (Name × ℕ)) : ℕ → Set (Name × ℕ)
-  | 0 => (fun p : (Name × ℕ) × ℕ => (p.1.1, p.1.2 + p.2)) '' cells ×ˢ Iic R
-  | m + 1 => (fun p : ((Name × ℕ) × Bool) × ℕ => (Name.daughter p.1.1.1 p.1.1.2 p.1.2, p.2)) ''
-      (descendants R cells m ×ˢ univ) ×ˢ Iic R
+/-- **The names of the cells that descend** from some cells by `m` divisions. -/
+def descendants (cells : Set Name) : ℕ → Set Name
+  | 0 => cells
+  | m + 1 => (fun p : Name × Bool => p.1.daughter p.2) '' descendants cells m ×ˢ univ
 
 /-- Finitely many cells have finitely many descendants after `m` divisions. -/
-theorem finite_descendants (R : ℕ) {cells : Set (Name × ℕ)} (finite : cells.Finite) (m : ℕ) :
-    (descendants R cells m).Finite := by
+theorem finite_descendants {cells : Set Name} (finite : cells.Finite) (m : ℕ) :
+    (descendants cells m).Finite := by
   induction m with
-  | zero => exact (finite.prod (finite_Iic R)).image _
-  | succ m ih => exact ((ih.prod finite_univ).prod (finite_Iic R)).image _
+  | zero => exact finite
+  | succ m ih => exact (ih.prod finite_univ).image _
 
 /-- In a tame model, whatever growth reads in a strain where it feeds a level feeds the level from
 outside of its loop. -/
@@ -91,7 +89,7 @@ variable {draws : Draws model.names.Chance} {start : model.State} {N : ℕ}
 for cells with at most `M` divisions behind them. Divisions may raise it in the strains that `grows`
 holds of. -/
 structure Carries (limits : model.Limits) (draws : Draws model.names.Chance)
-    (cells : Set (Name × ℕ)) (M : ℕ) (grows : Fin model.names.strains → Prop)
+    (cells : Set Name) (M : ℕ) (grows : Fin model.names.strains → Prop)
     (level : Name → model.names.Cell → ℝ) (F D : ℝ) : Prop where
   /-- the factor takes nothing away -/
   one_le : 1 ≤ F
@@ -99,21 +97,20 @@ structure Carries (limits : model.Limits) (draws : Draws model.names.Chance)
   nonneg : 0 ≤ D
   /-- a change of strain does not raise it -/
   change : ∀ (reach : ℝ) (now : model.Posture) (_ : InRange limits reach now.toState)
-    (i : now.alive), level i { now.cell i with
-      mark := (model.changed now i).mark, events := (now.cell i).events + 1 } ≤
-        level i (now.cell i)
+    (i : now.alive), level i { now.cell i with mark := (model.changed now i).mark } ≤
+      level i (now.cell i)
   /-- a daughter has a multiple of it, and a little more -/
   divide : ∀ (reach : ℝ) (now : model.Posture) (_ : InRange limits reach now.toState)
     (i : now.alive) (daughter : model.names.Cell) (second : Bool) (name : Name),
     IsDaughter (now.cell i) (model.changed now i).mark.strain i
-      (draws.ofCondition i (now.cell i)) daughter second name →
-    (∃ m ≤ M, ((i : Name), (now.cell i).events) ∈ descendants model.mostLeft cells m) →
+      (draws.ofDivision i) daughter second name →
+    (∃ m ≤ M, (i : Name) ∈ descendants cells m) →
       level name daughter ≤ F * level i (now.cell i) + D
   /-- in the other strains a daughter has no more than her parent -/
   keep : ∀ (reach : ℝ) (now : model.Posture) (_ : InRange limits reach now.toState)
     (i : now.alive) (daughter : model.names.Cell) (second : Bool) (name : Name),
     IsDaughter (now.cell i) (model.changed now i).mark.strain i
-      (draws.ofCondition i (now.cell i)) daughter second name →
+      (draws.ofDivision i) daughter second name →
     ¬ grows (now.cell i).mark.strain → level name daughter ≤ level i (now.cell i)
   /-- a random event does not raise it, once the wait for it is over -/
   strike : ∀ (reach : ℝ) (now : model.Posture) (_ : InRange limits reach now.toState)
@@ -125,19 +122,18 @@ structure Carries (limits : model.Limits) (draws : Draws model.names.Chance)
 /-- **What is known of a level along the lines of descent** at the time `τ`, where `a` is what a
 cell would have at most if no division had raised it. -/
 structure IsKept (grows : Fin model.names.strains → Prop)
-    (level : Name → model.names.Cell → ℝ) (cells : Set (Name × ℕ)) (r₀ G T L₀ F D τ a : ℝ)
+    (level : Name → model.names.Cell → ℝ) (cells : Set Name) (r₀ G T L₀ F D τ a : ℝ)
     (state : model.State) : Prop where
   /-- in a strain whose divisions may raise it, the divisions behind a cell are counted -/
   raised : ∀ i, grows (state.cell i).mark.strain →
-    ∃ m : ℕ, (∀ r ≤ model.changesLeft (state.cell i).mark.strain,
-        ((i : Name), (state.cell i).events + r) ∈ descendants model.mostLeft cells m) ∧
+    ∃ m : ℕ, (i : Name) ∈ descendants cells m ∧
       2 * r₀ * m * Real.exp (-(G * T)) + (state.cell i).rest.L * Real.exp (-(G * τ)) ≤ L₀ ∧
       level i (state.cell i) ≤ F ^ m * (a + m * D)
   /-- in any other strain no division raises it -/
   other : ∀ i, ¬ grows (state.cell i).mark.strain → level i (state.cell i) ≤ a
 
 variable {grows : Fin model.names.strains → Prop} {level : Name → model.names.Cell → ℝ}
-  {cells : Set (Name × ℕ)} {G T L₀ F D τ a : ℝ}
+  {cells : Set Name} {G T L₀ F D τ a : ℝ}
 
 /-- A cell that is kept has at most `M` divisions behind it. -/
 private theorem le_ceil (thin : 0 < limits.thinnest) {m : ℕ} {L : ℝ} (L_nonneg : 0 ≤ L)
@@ -165,10 +161,7 @@ theorem IsKept.evolve {length δ : ℝ} {motion : MotionFrom start}
   · change grows (motion.cell t i).mark.strain at raised
     rw [mark i] at raised
     obtain ⟨m, line, count, le⟩ := kept.raised i raised
-    refine ⟨m, ?_, ?_, ?_⟩
-    · change ∀ r ≤ model.changesLeft (motion.cell t i).mark.strain,
-        ((i : Name), (motion.cell t i).events + r) ∈ _
-      rwa [solves.events t t_mem i, mark i]
+    refine ⟨m, line, ?_, ?_⟩
     · have law := lengthens solves i
       have length_nonneg := t_mem.1.trans t_mem.2
       have continuous : ContinuousOn (fun u => (motion.cell u i).rest.L) (Icc 0 length) := by
@@ -205,10 +198,10 @@ theorem IsKept.jump {now : model.Posture} (within : InRange limits reach now.toS
     (carries : Carries limits draws cells ⌈L₀ * Real.exp (G * T) / (2 * limits.thinnest)⌉₊
       grows level F D)
     (alike : ∀ s other, model.becomes s other → (grows s ↔ grows other))
-    {i : now.alive} (due : ∃ kind, 0 ≤ model.margin now i kind) :
+    (i : now.alive) :
     IsKept grows level cells limits.thinnest G T L₀ F D τ a
-      (model.jump now i (draws.ofCondition i (now.cell i))) := by
-  have cases := jump_cases (within.orderly.pressed i) (draws.ofCondition i (now.cell i))
+      (model.jump now i (draws.ofDivision i)) := by
+  have cases := jump_cases (within.orderly.pressed i) (draws.ofDivision i)
   have thin := limits.thinnest_pos
   have F_nonneg : 0 ≤ F := zero_le_one.trans carries.one_le
   have lineal := limits.lineal
@@ -223,36 +216,25 @@ theorem IsKept.jump {now : model.Posture} (within : InRange limits reach now.toS
       exact kept.raised ⟨j, alive⟩ raised
     · rw [same] at raised ⊢
       obtain ⟨m, line, count, le⟩ := kept.raised i (alike.mp raised)
-      refine ⟨m, fun r r_le => ?_, count, ?_⟩
-      · -- an event that keeps the cell is a change of strain
-        have fewer : model.changesLeft (model.changed now i).mark.strain <
-            model.changesLeft (now.cell i).mark.strain :=
-          changesLeft_nextOf_lt lineal (change_of_kept due own.symm)
-        rw [own]
-        change r ≤ model.changesLeft (model.changed now i).mark.strain at r_le
-        have := line (1 + r) (by omega)
-        rwa [← Nat.add_assoc] at this
-      · rw [own]
-        exact (carries.change _ now within i).trans le
+      rw [own]
+      exact ⟨m, line, count, (carries.change _ now within i).trans le⟩
     rw [daughter.strain_eq, alike] at raised
     obtain ⟨m, line, count, le⟩ := kept.raised i raised
-    have line' := line 0 (Nat.zero_le _)
-    refine ⟨m + 1, fun r r_le => ?_, ?_, ?_⟩
-    · rw [daughter.name_eq, daughter.events_eq]
-      exact ⟨(((i, (now.cell i).events), second), r), ⟨⟨line', mem_univ _⟩,
-        r_le.trans (changesLeft_le _)⟩, by simp⟩
+    refine ⟨m + 1, ?_, ?_, ?_⟩
+    · rw [daughter.name_eq]
+      exact ⟨(i, second), ⟨line, mem_univ _⟩, rfl⟩
     · have shorter := daughter.L_le
       have thick := within.orderly.thick i
       have later : Real.exp (-(G * T)) ≤ Real.exp (-(G * τ)) :=
         Real.exp_le_exp.mpr (neg_le_neg (mul_le_mul_of_nonneg_left τ_le G_nonneg))
       have caps := mul_le_mul_of_nonneg_left later (show 0 ≤ 2 * limits.thinnest by positivity)
       have less := mul_le_mul_of_nonneg_right
-        (show ((model.jump now i (draws.ofCondition i (now.cell i))).cell j).rest.L ≤
+        (show ((model.jump now i (draws.ofDivision i)).cell j).rest.L ≤
           (now.cell i).rest.L - 2 * limits.thinnest by linarith) (Real.exp_pos (-(G * τ))).le
       push_cast
       linarith
     · have one := carries.divide _ now within i _ _ _ daughter
-        ⟨m, le_ceil thin (now.cell i).rest.L_pos.le count, line'⟩
+        ⟨m, le_ceil thin (now.cell i).rest.L_pos.le count, line⟩
       have more := le_mul_of_one_le_left carries.nonneg
         (one_le_pow₀ carries.one_le (n := m + 1))
       refine one.trans ((add_le_add (mul_le_mul_of_nonneg_left le F_nonneg) more).trans_eq ?_)
@@ -278,7 +260,7 @@ theorem IsKept.after {now : model.Posture} (within : InRange limits reach now.to
     {i : now.alive} (due : model.events.IsDue draws now i) :
     IsKept grows level cells limits.thinnest G T L₀ F D τ a (model.events.after draws now i) := by
   rcases after_cases due with ⟨some, after_eq⟩ | ⟨_, sort, long, after_eq⟩ <;> rw [after_eq]
-  · exact kept.jump within G_nonneg τ_le carries alike some
+  · exact kept.jump within G_nonneg τ_le carries alike i
   · have struck := model.isStruck_struck (now.cell i) sort (draws.ofChance i (now.cell i) sort)
     have strain : (model.struck (now.cell i) sort
         (draws.ofChance i (now.cell i) sort)).mark.strain = (now.cell i).mark.strain := by
@@ -290,7 +272,7 @@ theorem IsKept.after {now : model.Posture} (within : InRange limits reach now.to
     unfold Model.chance
     refine ⟨fun (j : now.alive) => ?_, fun (j : now.alive) => ?_⟩ <;>
     rcases cases j with ⟨eq, rfl⟩ | eq <;> rw [eq]
-    · rw [strain, struck.events_eq]
+    · rw [strain]
       unfold Rod.L
       rw [struck.l_eq, struck.r_eq]
       intro raised
@@ -317,7 +299,7 @@ theorem exists_level_le (sound : model.isSound) (covered : model.coversDevice)
         (∀ t ∈ Icc 0 T, Within (model.production v) (censusAt limits reach motion t) K) →
         ∀ t ∈ Icc 0 T, ∀ i : start.alive, level i (motion.cell t i) ≤ level i (start.cell i) +
           C * ∫ u in 0..t, total (model.production v) (censusAt limits reach motion u)) →
-      Carries limits draws (range fun i : start.alive => ((i : Name), (start.cell i).events)) M
+      Carries limits draws (range fun i : start.alive => (i : Name)) M
         grows level F D →
       ∀ (N : ℕ) (stretch : ℕ → model.Stretch), model.coupled.IsJoined draws start N stretch →
         beginning (fun j => (stretch j).length) (N + 1) ≤ T →
@@ -325,8 +307,7 @@ theorem exists_level_le (sound : model.isSound) (covered : model.coversDevice)
           piece limits reach stretch j t w ≤ K) →
         ∀ j ≤ N, ∀ t ∈ Icc 0 (stretch j).length, ∀ i : (stretch j).start.alive,
           (grows ((stretch j).motion.cell t i).mark.strain → ∃ m ≤ M,
-            ((i : Name), ((stretch j).motion.cell t i).events) ∈ descendants model.mostLeft
-              (range fun i : start.alive => ((i : Name), (start.cell i).events)) m) ∧
+            (i : Name) ∈ descendants (range fun i : start.alive => (i : Name)) m) ∧
           level i ((stretch j).motion.cell t i) ≤
             F ^ M * (A + C * madeOf limits reach stretch v j t + M * D) := by
   have tame : model.isTame := isTame_of_isSound sound
@@ -337,7 +318,7 @@ theorem exists_level_le (sound : model.isSound) (covered : model.coversDevice)
   set G := E * ∑ n, H n
   have G_nonneg : 0 ≤ G := mul_nonneg E_nonneg (Finset.sum_nonneg fun n _ => H_nonneg n)
   set L₀ := census start reach .length
-  set cells : Set (Name × ℕ) := range fun i : start.alive => ((i : Name), (start.cell i).events)
+  set cells : Set Name := range fun i : start.alive => (i : Name)
   refine ⟨⌈L₀ * Real.exp (G * T) / (2 * limits.thinnest)⌉₊,
     fun level A C F D A_nonneg C_nonneg first rises carries N stretch run short outside => ?_⟩
   set M := ⌈L₀ * Real.exp (G * T) / (2 * limits.thinnest)⌉₊ with M_eq
@@ -388,9 +369,8 @@ theorem exists_level_le (sound : model.isSound) (covered : model.coversDevice)
       have L_le (i : start.alive) : (start.cell i).rest.L ≤ L₀ :=
         (le_abs_self _).trans (norm_le_pi_norm (fun i => (start.cell i).rest.L) i)
       rw [none, mul_zero, add_zero]
-      exact ⟨fun i _ => ⟨0, fun r r_le =>
-        ⟨((i, _), r), ⟨⟨i, rfl⟩, r_le.trans (changesLeft_le _)⟩, rfl⟩,
-          by simpa [beginning] using L_le i, by simpa using first i⟩,
+      exact ⟨fun i _ => ⟨0, ⟨i, rfl⟩, by simpa [beginning] using L_le i,
+        by simpa using first i⟩,
         fun i _ => first i⟩
     | succ j ih =>
       intro j_lt
@@ -419,7 +399,7 @@ theorem exists_level_le (sound : model.isSound) (covered : model.coversDevice)
   · obtain ⟨m, line, count, le⟩ := kept.raised i raised
     have m_le : m ≤ M :=
       le_ceil thin ((postureAt (stretch j).motion t).cell i).rest.L_pos.le count
-    refine ⟨fun _ => ⟨m, m_le, line 0 (Nat.zero_le _)⟩, le.trans ?_⟩
+    refine ⟨fun _ => ⟨m, m_le, line⟩, le.trans ?_⟩
     have m_le' : (m : ℝ) ≤ M := Nat.cast_le.mpr m_le
     exact mul_le_mul (pow_le_pow_right₀ one_le m_le)
       (add_le_add le_rfl (mul_le_mul_of_nonneg_right m_le' D_nonneg)) (by positivity)

@@ -32,7 +32,7 @@ variable {η : Type*} (draws : Draws η) (name : Name) (sort : η)
 
 /-- **The sum of the first `n` waits** drawn for the random events of one sort of a cell. -/
 noncomputable def waitsBefore (n : ℕ) : ℝ :=
-  ∑ k ∈ Finset.range n, (draws (name, some sort, k)).1
+  ∑ k ∈ Finset.range n, (draws (name, some (sort, k))).1
 
 /-- **Draws whose waits do not run out**: each takes some time, and those of one cell for events of
 one sort add up to at least a multiple of their number, but for a constant. -/
@@ -52,7 +52,7 @@ variable {draws name sort}
 theorem waitsBefore_mono (wait_pos : ∀ event, 0 < (draws event).1) :
     Monotone (draws.waitsBefore name sort) := fun _ _ le =>
   Finset.sum_le_sum_of_subset_of_nonneg (Finset.range_subset_range.mpr le)
-    fun k _ _ => (wait_pos (name, some sort, k)).le
+    fun k _ _ => (wait_pos (name, some (sort, k))).le
 
 /-- A cell that has waited as long as was drawn has been through one wait more. -/
 theorem waitsBefore_succ_le {ξ M : Type*} {cell : Cell ξ η M}
@@ -117,10 +117,10 @@ instance : IsProbabilityMeasure lawOfOne :=
 
 /-- What almost all waits do, almost all draws do for each wait. -/
 private theorem ae_wait {p : ℝ → Prop} (all : ∀ᵐ x ∂expMeasure 1, p x)
-    (event : Name × Option η × ℕ) :
+    (event : Name × Option (η × ℕ)) :
     ∀ᵐ draws ∂law, p (draws event).1 := by
   have probability := isProbabilityMeasure_expMeasure one_pos
-  exact (measurePreserving_eval_infinitePi (fun _ : Name × Option η × ℕ => lawOfOne)
+  exact (measurePreserving_eval_infinitePi (fun _ : Name × Option (η × ℕ) => lawOfOne)
     event).quasiMeasurePreserving.ae (Measure.quasiMeasurePreserving_fst.ae all)
 
 /-- Almost all waits are positive. -/
@@ -163,17 +163,17 @@ private theorem pace_pos : 0 < pace := by
 private theorem ae_exists_le [Countable η] (name : Name) (sort : η) : ∀ᵐ draws ∂law, ∃ E, ∀ n : ℕ,
     pace / 2 * n ≤ draws.waitsBefore name sort n + E := by
   classical
-  have event_injective : Function.Injective fun k : ℕ => (name, some sort, k) :=
-    fun _ _ same => (Prod.mk.inj (Prod.mk.inj same).2).2
-  let X (k : ℕ) (draws : Draws η) : ℝ := min (draws (name, some sort, k)).1 1
+  have event_injective : Function.Injective fun k : ℕ => (name, some (sort, k)) :=
+    fun _ _ same => (Prod.mk.inj (Option.some.inj (Prod.mk.inj same).2)).2
+  let X (k : ℕ) (draws : Draws η) : ℝ := min (draws (name, some (sort, k))).1 1
   have measurable (k) : Measurable (X k) := by fun_prop
-  have preserves (k : ℕ) : MeasurePreserving (fun draws : Draws η => draws (name, some sort, k))
+  have preserves (k : ℕ) : MeasurePreserving (fun draws : Draws η => draws (name, some (sort, k)))
       law lawOfOne := measurePreserving_eval_infinitePi _ _
   have mean : ∫ draws, X 0 draws ∂law = pace := by
     unfold pace
     rw [← (preserves 0).map_eq, integral_map (preserves 0).measurable.aemeasurable (by fun_prop)]
   have independent : Pairwise ((· ⟂ᵢ[law] ·) on X) := fun j k other =>
-    (iIndepFun_infinitePi (P := fun _ : Name × Option η × ℕ => lawOfOne)
+    (iIndepFun_infinitePi (P := fun _ : Name × Option (η × ℕ) => lawOfOne)
       (X := fun _ x => min x.1 1) (by fun_prop)).indepFun (event_injective.ne other)
   have same (k) : IdentDistrib (X k) (X 0) law law :=
     ⟨(measurable k).aemeasurable, (measurable 0).aemeasurable, by
@@ -188,7 +188,7 @@ private theorem ae_exists_le [Countable η] (name : Name) (sort : η) : ∀ᵐ d
     (limit.eventually (lt_mem_nhds (half_lt_self pace_pos)))
   have half_pos := half_pos pace_pos
   have waits_nonneg (n) : 0 ≤ draws.waitsBefore name sort n :=
-    Finset.sum_nonneg fun k _ => (wait_pos (name, some sort, k)).le
+    Finset.sum_nonneg fun k _ => (wait_pos (name, some (sort, k))).le
   refine ⟨pace / 2 * m, fun n => ?_⟩
   rcases lt_or_ge n m with early | long
   · have := mul_le_mul_of_nonneg_left (Nat.cast_le (α := ℝ).mpr early.le) half_pos.le

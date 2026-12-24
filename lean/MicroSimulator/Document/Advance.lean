@@ -109,11 +109,10 @@ theorem InRange.advance (t_nonneg : 0 ≤ t) : ∃ far, InRange limits far (adva
 theorem advance_cell (t_nonneg : 0 ≤ t) (i : start.alive) :
     ((Model.advance start t).cell i).rest.r = (start.cell i).rest.r ∧
       ((Model.advance start t).cell i).mark = (start.cell i).mark ∧
-      ((Model.advance start t).cell i).events = (start.cell i).events ∧
       ((Model.advance start t).cell i).chances = (start.cell i).chances := by
   have solves := isSolution_solutionOf sound covered inRange t_nonneg
   have now : t ∈ Icc 0 t := ⟨t_nonneg, le_rfl⟩
-  exact ⟨solves.radius t now i, solves.mark t now i, solves.events t now i, solves.chances t now i⟩
+  exact ⟨solves.radius t now i, solves.mark t now i, solves.chances t now i⟩
 
 /-- **To advance twice is to advance by the sum of the times.** -/
 theorem advance_advance (s_nonneg : 0 ≤ s) (t_nonneg : 0 ≤ t) :

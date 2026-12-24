@@ -41,10 +41,8 @@ structure IsDaughter (parent : model.names.Cell)
     (next : Fin model.names.strains) (name : Name) (u : ℕ → unitInterval)
     (daughter : model.names.Cell)
     (second : Bool) (name' : Name) : Prop where
-  /-- it is named for the event -/
-  name_eq : name' = Name.daughter name parent.events second
-  /-- nothing has happened to it -/
-  events_eq : daughter.events = 0
+  /-- it is named for its parent -/
+  name_eq : name' = Name.daughter name second
   /-- it has had no random events -/
   chances_eq : daughter.chances = 0
   /-- it has waited for none -/
@@ -107,8 +105,7 @@ theorem jump_cases {now : model.Posture} {i : now.alive} (pressed : (now.cell i)
     (u : ℕ → unitInterval) (j : (model.jump now i u).alive) :
     (∃ alive : ↑j ∈ now.alive, (model.jump now i u).cell j = now.cell ⟨j, alive⟩) ∨
       ((j : Name) = i ∧ (model.jump now i u).cell j =
-        { now.cell i with
-          mark := (model.changed now i).mark, events := (now.cell i).events + 1 }) ∨
+        { now.cell i with mark := (model.changed now i).mark }) ∨
       ∃ second, IsDaughter (now.cell i) (model.changed now i).mark.strain i u
         ((model.jump now i u).cell j) second j := by
   revert j
@@ -129,7 +126,7 @@ theorem jump_cases {now : model.Posture} {i : now.alive} (pressed : (now.cell i)
     have α_lt_one' : 1 - division.α < 1 := by linarith
     have caps : 0 ≤ (now.cell i).pressed.l - 2 * (now.cell i).rest.r := sub_nonneg.mpr room
     simp only [State.divide, Finset.mem_insert, Finset.mem_erase] at mem
-    by_cases first : (j : Name) = Name.daughter i (now.cell i).events false
+    by_cases first : (j : Name) = Name.daughter i false
     · refine .inr (.inr ⟨false, ?_⟩)
       simp only [State.divide, ite_eq_left first]
       have share := mul_nonneg α_pos.le pressed.1
@@ -140,10 +137,10 @@ theorem jump_cases {now : model.Posture} {i : now.alive} (pressed : (now.cell i)
       rw [← division.x_first] at near
       obtain ⟨L_le, place_le⟩ := daughter_le pressed α_pos α_lt_one room
         (rod := division.first.towards _) rfl rfl near
-      exact ⟨first, rfl, rfl, rfl, rfl, rfl, rfl, rfl, mul_eq_zero_of_right _,
+      exact ⟨first, rfl, rfl, rfl, rfl, rfl, rfl, mul_eq_zero_of_right _,
         Cell.isPressed_lengthened _ share, L_le, place_le,
         congrArg ((model.strain _).nextDivision _) (pressed_l_lengthened _ share).symm, rfl⟩
-    by_cases second : (j : Name) = Name.daughter i (now.cell i).events true
+    by_cases second : (j : Name) = Name.daughter i true
     · refine .inr (.inr ⟨true, ?_⟩)
       simp only [State.divide, ite_eq_right first, ite_eq_left second]
       have share := mul_nonneg α_pos'.le pressed.1
@@ -154,7 +151,7 @@ theorem jump_cases {now : model.Posture} {i : now.alive} (pressed : (now.cell i)
       rw [← division.x_second] at near
       obtain ⟨L_le, place_le⟩ := daughter_le pressed α_pos' α_lt_one' room
         (rod := division.second.towards _) rfl rfl near
-      exact ⟨second, rfl, rfl, rfl, rfl, rfl, rfl, rfl, mul_eq_zero_of_right _,
+      exact ⟨second, rfl, rfl, rfl, rfl, rfl, rfl, mul_eq_zero_of_right _,
         Cell.isPressed_lengthened _ share, L_le, place_le,
         congrArg ((model.strain _).nextDivision _) (pressed_l_lengthened _ share).symm, rfl⟩
     have old := (mem.resolve_left first).resolve_left second

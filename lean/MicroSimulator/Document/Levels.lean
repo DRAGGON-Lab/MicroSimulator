@@ -55,21 +55,21 @@ def IsMadeWithin (limits : model.Limits) (draws : Draws model.names.Chance) (sta
 /-! ### Species -/
 
 /-- **One factor for all that is inherited** along at most `M` divisions. -/
-theorem exists_factor (draws : Draws model.names.Chance) {cells : Set (Name × ℕ)}
+theorem exists_factor (draws : Draws model.names.Chance) {cells : Set Name}
     (finite : cells.Finite) (M : ℕ) :
-    ∃ F : ℝ, 1 ≤ F ∧ ∀ m ≤ M, ∀ p ∈ descendants model.mostLeft cells m, ∀ n s second,
+    ∃ F : ℝ, 1 ≤ F ∧ ∀ m ≤ M, ∀ name ∈ descendants cells m, ∀ n s second,
       ∀ q : Fin model.names.species → ℝ, 0 ≤ q s →
-        (model.strain n).inherits (draws (p.1, none, p.2)).2 q second s ≤ F * q s := by
-  let family : Set (Name × ℕ) := ⋃ m ∈ Finset.range (M + 1), descendants model.mostLeft cells m
+        (model.strain n).inherits (draws.ofDivision name) q second s ≤ F * q s := by
+  let family : Set Name := ⋃ m ∈ Finset.range (M + 1), descendants cells m
   have family_finite : family.Finite :=
-    (Finset.range (M + 1)).finite_toSet.biUnion fun m _ => finite_descendants _ finite m
-  let factor (x : (Name × ℕ) × Fin model.names.strains × Fin model.names.species × Bool) : ℝ :=
+    (Finset.range (M + 1)).finite_toSet.biUnion fun m _ => finite_descendants finite m
+  let factor (x : Name × Fin model.names.strains × Fin model.names.species × Bool) : ℝ :=
     ((model.strain x.2.1).inheritance x.2.2.1).elim 1 fun factor =>
-      factor.sample (drawFor (draws (x.1.1, none, x.1.2)).2 x.2.2.2 (6 + x.2.2.1))
+      factor.sample (drawFor (draws.ofDivision x.1) x.2.2.2 (6 + x.2.2.1))
   obtain ⟨F, above⟩ := ((family_finite.prod finite_univ).image factor).bddAbove
-  refine ⟨max 1 F, le_max_left _ _, fun m m_le p p_mem n s second q q_nonneg => ?_⟩
-  have le := above (mem_image_of_mem factor (show (p, n, s, second) ∈ family ×ˢ univ from
-    ⟨mem_biUnion (Finset.mem_range.mpr (Nat.lt_succ_of_le m_le)) p_mem, mem_univ _⟩))
+  refine ⟨max 1 F, le_max_left _ _, fun m m_le name name_mem n s second q q_nonneg => ?_⟩
+  have le := above (mem_image_of_mem factor (show (name, n, s, second) ∈ family ×ˢ univ from
+    ⟨mem_biUnion (Finset.mem_range.mpr (Nat.lt_succ_of_le m_le)) name_mem, mem_univ _⟩))
   unfold Strain.inherits
   simp only [factor] at le
   cases share : (model.strain n).inheritance s with
@@ -117,12 +117,12 @@ theorem exists_made_le_species (sound : model.isSound) (covered : model.coversDe
       rw [ite_eq_left multiplies]
       exact List.mem_map_of_mem (f := (· + of (.species s))) t_mem) alike
   obtain ⟨F, one_le, factor⟩ := exists_factor (model := model) draws
-    (finite_range fun i : start.alive => ((i : Name), (start.cell i).events)) M
+    (finite_range fun i : start.alive => (i : Name)) M
   have F_nonneg : 0 ≤ F := zero_le_one.trans one_le
   set q₀ := census start reach (.species s)
   have q₀_nonneg : 0 ≤ q₀ := inRange.census_nonneg _
   have carries : Carries limits draws
-      (range fun i : start.alive => ((i : Name), (start.cell i).events)) M
+      (range fun i : start.alive => (i : Name)) M
         (fun n => model.multiplies n s) (fun _ cell => cell.q s) F 0 := by
     refine ⟨one_le, le_rfl, fun _ _ _ _ => le_rfl, ?_, ?_, ?_⟩
     · rintro _ now within i _ second _ daughter ⟨m, m_le, line⟩
@@ -185,17 +185,17 @@ theorem exists_made_le_count (sound : model.isSound) (covered : model.coversDevi
       refine List.mem_flatMap.mpr ⟨n, List.mem_finRange n, List.mem_append_right _ ?_⟩
       rw [ite_eq_left raises]
       exact List.mem_map_of_mem (f := (· + of (.count p))) t_mem) alike
-  set cells : Set (Name × ℕ) := range fun i : start.alive => ((i : Name), (start.cell i).events)
+  set cells : Set Name := range fun i : start.alive => (i : Name)
   -- how far the pool may be above its level, for all cells with few divisions behind them
   obtain ⟨V, V_nonneg, above⟩ : ∃ V : ℝ, 0 ≤ V ∧ ∀ (name : Name) (cell : model.names.Cell),
       (∀ sort, 0 ≤ cell.waited sort) → (model.raises cell.mark.strain p →
-        ∃ m ≤ M, (name, cell.events) ∈ descendants model.mostLeft cells m) →
+        ∃ m ≤ M, name ∈ descendants cells m) →
       model.poolOf p cell.mark.property ≤ countLevel draws c p name cell + V := by
-    let family : Set (Name × ℕ) := ⋃ m ∈ Finset.range (M + 1), descendants model.mostLeft cells m
+    let family : Set Name := ⋃ m ∈ Finset.range (M + 1), descendants cells m
     have family_finite : family.Finite := (Finset.range (M + 1)).finite_toSet.biUnion
-      fun m _ => finite_descendants _ (finite_range _) m
-    obtain ⟨V, most⟩ := (family_finite.image fun x : Name × ℕ =>
-      ∑ sort, model.gainOf p sort * (E x.1 sort / c)).bddAbove
+      fun m _ => finite_descendants (finite_range _) m
+    obtain ⟨V, most⟩ := (family_finite.image fun name : Name =>
+      ∑ sort, model.gainOf p sort * (E name sort / c)).bddAbove
     refine ⟨max V 0, le_max_right _ _, fun name cell waited_nonneg line => ?_⟩
     unfold countLevel
     split_ifs with raises
@@ -215,15 +215,13 @@ theorem exists_made_le_count (sound : model.isSound) (covered : model.coversDevi
         have more : 0 ≤ cell.waited sort / c := div_nonneg (waited_nonneg sort) c_pos.le
         rw [add_div] at few ⊢
         linarith
-      simp only at le
       linarith
     · simp
   have carries : Carries limits draws cells M (fun n => model.raises n p)
       (countLevel draws c p) 1 V := by
     refine ⟨le_rfl, V_nonneg, fun _ now _ i => ?_, ?_, ?_, ?_⟩
-    · unfold countLevel
-      simp only [changed now i]
-      rfl
+    · refine le_of_eq (congrArg (_ + ·) ?_)
+      exact if_congr (by rw [← changed now i]) rfl rfl
     · intro _ now within i daughter second name is_daughter line
       have pool : (model.poolOf p daughter.mark.property : ℝ) ≤
           model.poolOf p (now.cell i).mark.property := by

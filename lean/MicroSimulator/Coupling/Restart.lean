@@ -62,8 +62,6 @@ theorem CoupledModel.IsSolution.restart [DecidableEq η] {model : CoupledModel d
     { cell_start := congrArg motion.cell (add_zero s)
       c_start := fun k => congrArg (fun t => (motion.c t k).fst) (add_zero s)
       mark := fun t t_mem i => (solves.mark _ (later t_mem) i).trans (solves.mark s s_mem i).symm
-      events := fun t t_mem i =>
-        (solves.events _ (later t_mem) i).trans (solves.events s s_mem i).symm
       chances := fun t t_mem i =>
         (solves.chances _ (later t_mem) i).trans (solves.chances s s_mem i).symm
       radius := fun t t_mem i =>

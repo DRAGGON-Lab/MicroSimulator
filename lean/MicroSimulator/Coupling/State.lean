@@ -60,9 +60,9 @@ structure Instant {σ : Type*} (device : Device σ) (κ ξ η M : Type*) extends
 
 /-- What a cell is, as a point of a product of spaces. -/
 def Cell.coordinates {ξ η M : Type*} (cell : Cell ξ η M) :
-    (ℝ³ × ℝ³ × ℝ × ℝ × ℝ) × (ξ → ℝ) × M × ℕ × (η → ℕ) × (η → ℝ) :=
-  ((cell.rest.x, cell.rest.p, cell.rest.l, cell.rest.r, cell.C), cell.q, cell.mark, cell.events,
-    cell.chances, cell.waited)
+    (ℝ³ × ℝ³ × ℝ × ℝ × ℝ) × (ξ → ℝ) × M × (η → ℕ) × (η → ℝ) :=
+  ((cell.rest.x, cell.rest.p, cell.rest.l, cell.rest.r, cell.C), cell.q, cell.mark, cell.chances,
+    cell.waited)
 
 /-- Cells are close where their coordinates are. -/
 instance {ξ η M : Type*} [TopologicalSpace M] : TopologicalSpace (Cell ξ η M) :=
@@ -91,40 +91,31 @@ instance [TopologicalSpace M] : BorelSpace (State device κ ξ η M) :=
 
 variable (state : State device κ ξ η M) (i : state.alive)
 
-/-- **The names of the next daughters are new**: no living cell has a name that the next event of
+/-- **The names of the next daughters are new**: no living cell has a name that the division of
 cell `i` would give. -/
 def IsFresh : Prop :=
-  ∀ second, Name.daughter i (state.cell i).events second ∉ state.alive
+  ∀ second, Name.daughter i second ∉ state.alive
 
-/-- **A state comes after an event on a condition** of cell `i`. The event takes no time and counts
-as one event of that cell and of no other, so that the numbers drawn for it are never used again. A
-cell that it makes is named for it. A cell that lives on goes on waiting for its next random
-event. -/
+/-- **A state comes after an event on a condition** of cell `i`. The event takes no time. A
+cell that it makes is a daughter of that one. A cell that lives on goes on waiting for its next
+random event. -/
 structure IsAfterEvent (next state : State device κ ξ η M) (i : state.alive) : Prop where
   /-- an event takes no time -/
   t_eq : next.t = state.t
-  /-- the cell of the event has had one more -/
-  events_acting : ∀ j : next.alive, (j : Name) = i →
-    (next.cell j).events = (state.cell i).events + 1
-  /-- it has had no random event -/
+  /-- the cell of the event has had no random event -/
   chances_acting : ∀ j : next.alive, (j : Name) = i → (next.cell j).chances = (state.cell i).chances
   /-- it waits on -/
   waited_acting : ∀ j : next.alive, (j : Name) = i → (next.cell j).waited = (state.cell i).waited
-  /-- the other cells have had no event -/
-  events_other : ∀ (j : next.alive) (before : ↑j ∈ state.alive), (j : Name) ≠ i →
-    (next.cell j).events = (state.cell ⟨j, before⟩).events
-  /-- nor a random one -/
+  /-- nor have the other cells -/
   chances_other : ∀ (j : next.alive) (before : ↑j ∈ state.alive), (j : Name) ≠ i →
     (next.cell j).chances = (state.cell ⟨j, before⟩).chances
   /-- the other cells wait on -/
   waited_other : ∀ (j : next.alive) (before : ↑j ∈ state.alive), (j : Name) ≠ i →
     (next.cell j).waited = (state.cell ⟨j, before⟩).waited
-  /-- a new cell is named for the event -/
+  /-- a new cell is a daughter -/
   name_born : ∀ j : next.alive, ↑j ∉ state.alive →
-    ∃ second, (j : Name) = Name.daughter i (state.cell i).events second
-  /-- a new cell has had no event -/
-  events_born : ∀ j : next.alive, ↑j ∉ state.alive → (next.cell j).events = 0
-  /-- nor a random one -/
+    ∃ second, (j : Name) = Name.daughter i second
+  /-- a new cell has had no random event -/
   chances_born : ∀ j : next.alive, ↑j ∉ state.alive → (next.cell j).chances = 0
   /-- a new cell has waited for nothing -/
   waited_born : ∀ j : next.alive, ↑j ∉ state.alive → (next.cell j).waited = 0
@@ -146,9 +137,6 @@ structure IsAfterChance [DecidableEq η] (next state : State device κ ξ η M) 
   /-- it waits for the next one from the start -/
   waited_acting : ∀ j : next.alive, (j : Name) = i →
     (next.cell j).waited = Function.update (state.cell i).waited sort 0
-  /-- no cell has had an event on a condition -/
-  events_eq : ∀ j : next.alive,
-    (next.cell j).events = (state.cell ⟨j, alive_subset j.2⟩).events
   /-- the other cells have had no random event -/
   chances_other : ∀ j : next.alive, (j : Name) ≠ i →
     (next.cell j).chances = (state.cell ⟨j, alive_subset j.2⟩).chances

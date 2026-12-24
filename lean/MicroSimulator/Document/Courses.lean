@@ -72,7 +72,6 @@ theorem cellOf_numbersOf
     (unpressed : model.mechanics.enabled = false → (cell i).C = 0)
     (r_eq : (cell i).rest.r = (start.cell i).rest.r)
     (mark : (cell i).mark = (start.cell i).mark)
-    (events : (cell i).events = (start.cell i).events)
     (chances : (cell i).chances = (start.cell i).chances) (q_nonneg : ∀ q, 0 ≤ (cell i).q q) :
     cellOf (numbersOf cell) i = cell i := by
   have C_eq : compressionOf (numbersOf cell) i = (cell i).C := by
@@ -101,9 +100,9 @@ theorem cellOf_numbersOf
   unfold cellOf
   rw [q_eq, rest, C_eq, waited_eq]
   generalize cell i = this at *
-  obtain ⟨_, _, _, _, _, _, _⟩ := this
-  simp only at mark events chances
-  subst mark events chances
+  obtain ⟨_, _, _, _, _, _⟩ := this
+  simp only at mark chances
+  subst mark chances
   rfl
 
 /-- The cell that has numbers that cells can have has these numbers. -/
@@ -421,11 +420,10 @@ theorem isSolution_motionOf (T_nonneg : 0 ≤ T) (pressed : ∀ i, (start.cell i
       funext i
       change cellOf (z 0) i = _
       rw [z_start]
-      exact cellOf_numbersOf (pressed i) (fun none => unpressed none i) rfl rfl rfl rfl
+      exact cellOf_numbersOf (pressed i) (fun none => unpressed none i) rfl rfl rfl
         (q_nonneg i)
     c_start := c_start
     mark := fun _ _ _ => rfl
-    events := fun _ _ _ => rfl
     radius := fun _ _ _ => rfl
     rod_x := fun _ _ _ => rfl
     rod_p := fun _ _ _ => rfl
@@ -479,7 +477,7 @@ theorem cell_eq (t_mem : t ∈ Icc 0 T) : motion.cell t = cellOf (numbersOf (mot
   funext i
   exact (cellOf_numbersOf (solves.isPressed t_mem i)
     (fun none => C_eq solves none (unpressed none) t_mem i) (solves.radius t t_mem i)
-    (solves.mark t t_mem i) (solves.events t t_mem i) (solves.chances t t_mem i)
+    (solves.mark t t_mem i) (solves.chances t t_mem i)
     fun q => solves.species_nonneg t t_mem i q).symm
 
 /-- The numbers of a solution are those of cells. -/

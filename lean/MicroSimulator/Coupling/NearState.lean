@@ -34,16 +34,14 @@ theorem Cell.tendsto {f : B → Cell ξ η M} {cell : Cell ξ η M}
     (C : Tendsto (fun b => (f b).C) l (𝓝 cell.C))
     (q : ∀ s, Tendsto (fun b => (f b).q s) l (𝓝 (cell.q s)))
     (mark : Tendsto (fun b => (f b).mark) l (𝓝 cell.mark))
-    (events : ∀ᶠ b in l, (f b).events = cell.events)
     (chances : ∀ sort, ∀ᶠ b in l, (f b).chances sort = cell.chances sort)
     (waited : ∀ sort, Tendsto (fun b => (f b).waited sort) l (𝓝 (cell.waited sort))) :
     Tendsto f l (𝓝 cell) := by
   rw [nhds_induced, tendsto_comap_iff]
   exact (x.prodMk_nhds (p.prodMk_nhds (len.prodMk_nhds (r.prodMk_nhds C)))).prodMk_nhds
     ((tendsto_pi_nhds.mpr q).prodMk_nhds (mark.prodMk_nhds
-      ((tendsto_nhds_of_eventually_eq events).prodMk_nhds
-        ((tendsto_pi_nhds.mpr fun sort => tendsto_nhds_of_eventually_eq (chances sort)).prodMk_nhds
-          (tendsto_pi_nhds.mpr waited)))))
+      ((tendsto_pi_nhds.mpr fun sort => tendsto_nhds_of_eventually_eq (chances sort)).prodMk_nhds
+        (tendsto_pi_nhds.mpr waited))))
 
 section Parts
 
@@ -83,23 +81,18 @@ theorem _root_.Filter.Tendsto.cell_q (s : ξ) : Tendsto (fun b => (f b).q s) l (
 theorem _root_.Filter.Tendsto.cell_mark : Tendsto (fun b => (f b).mark) l (𝓝 cell.mark) :=
   (tendsto_coordinates tendsto).snd_nhds.snd_nhds.fst_nhds
 
-/-- The numbers of events are in the end the same. -/
-theorem _root_.Filter.Tendsto.cell_events : ∀ᶠ b in l, (f b).events = cell.events :=
-  (tendsto_coordinates tendsto).snd_nhds.snd_nhds.snd_nhds.fst_nhds.eventually
-    (show ∀ᶠ n in 𝓝 cell.events, n = cell.events by simp)
-
 /-- The numbers of random events are in the end the same. -/
 theorem _root_.Filter.Tendsto.cell_chances (sort : η) :
     ∀ᶠ b in l, (f b).chances sort = cell.chances sort :=
   (tendsto_pi_nhds.mp
-    (tendsto_coordinates tendsto).snd_nhds.snd_nhds.snd_nhds.snd_nhds.fst_nhds sort).eventually
+    (tendsto_coordinates tendsto).snd_nhds.snd_nhds.snd_nhds.fst_nhds sort).eventually
       (show ∀ᶠ n in 𝓝 (cell.chances sort), n = cell.chances sort by simp)
 
 /-- The waits come near. -/
 theorem _root_.Filter.Tendsto.cell_waited (sort : η) :
     Tendsto (fun b => (f b).waited sort) l (𝓝 (cell.waited sort)) :=
   tendsto_pi_nhds.mp
-    (tendsto_coordinates tendsto).snd_nhds.snd_nhds.snd_nhds.snd_nhds.snd_nhds sort
+    (tendsto_coordinates tendsto).snd_nhds.snd_nhds.snd_nhds.snd_nhds sort
 
 /-- The lengths under load come near. -/
 theorem _root_.Filter.Tendsto.cell_pressed_l :

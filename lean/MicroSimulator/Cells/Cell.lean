@@ -19,9 +19,9 @@ depend on the order in which cells far apart divide. That matters when two cells
 instant: a small change to the start decides which goes first, and the names, with the random draws
 that belong to them, stay the same.
 
-A daughter is named for how many events on a *condition*, such as a division, its parent has had.
-Random events, such as tumbles, are counted apart and leave the names alone, so the names in a
-colony do not depend on how often its cells tumble.
+A cell divides once, and its two daughters are the first and the second. So a name says nothing of
+what else has happened to a cell, and the names in a colony do not depend on how often its cells
+tumble or change their strain.
 
 ## Rules
 
@@ -39,18 +39,17 @@ release and negative for an uptake.
 
 namespace MicroSimulator
 
-/-- **The name of a cell**: the number of its founder, and then the number of each birth in its line
-of descent. Names are ordered as words are in a dictionary. -/
+/-- **The name of a cell**: the number of its founder, and then which daughter each cell of its line
+of descent is. Names are ordered as words are in a dictionary. -/
 abbrev Name := List ℕ
 
-/-- **The name of a daughter**, the first or the second of the event `k` of its parent. The two
-names of one birth differ from each other and from those of every other birth. -/
-def Name.daughter (parent : Name) (k : ℕ) (second : Bool) : Name :=
-  parent ++ [2 * k + second.toNat]
+/-- **The name of a daughter**, the first or the second of its parent. -/
+def Name.daughter (parent : Name) (second : Bool) : Name :=
+  parent ++ [second.toNat]
 
 /-- The two daughters of a division have different names. -/
-theorem Name.daughter_ne (parent : Name) (k : ℕ) :
-    parent.daughter k true ≠ parent.daughter k false := by
+theorem Name.daughter_ne (parent : Name) :
+    parent.daughter true ≠ parent.daughter false := by
   simp [daughter]
 
 /-- **Cells**, with species indexed by `ξ`, sorts of random event by `η`, and marks of type `M`. A
@@ -64,8 +63,6 @@ structure Cell (ξ η M : Type*) where
   q : ξ → ℝ
   /-- what only events change -/
   mark : M
-  /-- how many events on a condition have happened to the cell -/
-  events : ℕ
   /-- how many random events of each sort have happened to the cell -/
   chances : η → ℕ
   /-- how much of the wait for the cell's next random event of each sort is over -/

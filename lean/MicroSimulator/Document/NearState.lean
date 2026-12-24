@@ -305,7 +305,7 @@ theorem tendsto_advance {t : ℝ} (t_nonneg : 0 ≤ t) :
   refine (tendsto_pi_nhds.mpr fun i => ?_).prodMk_nhds
     (.prodMk_nhds ?_ (tendsto_pi_nhds.mpr c_tendsto))
   · have cell := tendsto_map'_iff.mp (Alike.tendsto_cell near i)
-    obtain ⟨r_eq, mark_eq, events_eq, chances_eq⟩ :=
+    obtain ⟨r_eq, mark_eq, chances_eq⟩ :=
       advance_cell sound covered inRange t_nonneg i
     have parts := nonneg.mono fun p p_nonneg =>
       advance_cell sound covered p.1.inRange p_nonneg i
@@ -326,7 +326,7 @@ theorem tendsto_advance {t : ℝ} (t_nonneg : 0 ≤ t) :
       rw [r_eq]
       exact cell.cell_r.congr' (parts.mono fun _ part => part.1.symm)
     refine Cell.tendsto (vector fun j => number (.place j)) (vector fun j => number (.axis j)) len
-      radius (number .compression) (fun q => ?_) ?_ ?_ (fun sort => ?_)
+      radius (number .compression) (fun q => ?_) ?_ (fun sort => ?_)
       fun sort => number (.waited sort)
     · have amount := number (.species q)
       have B : Tendsto (fun p : Alike limits (reach + 1) start × ℝ =>
@@ -340,11 +340,8 @@ theorem tendsto_advance {t : ℝ} (t_nonneg : 0 ≤ t) :
       refine (limit ▸ quotient).congr fun p => level ((advance p.1.state p.2).cell i)
     · rw [mark_eq]
       exact cell.cell_mark.congr' (parts.mono fun _ part => part.2.1.symm)
-    · filter_upwards [cell.cell_events, parts] with p same part
-      rw [part.2.2.1, events_eq]
-      exact same
     · filter_upwards [cell.cell_chances sort, parts] with p same part
-      rw [part.2.2.2, chances_eq]
+      rw [part.2.2, chances_eq]
       exact same
   · have time := tendsto_map'_iff.mp (Alike.tendsto_parts near).snd_nhds.fst_nhds
     exact time.add (tendsto_snd.mono_right nhdsWithin_le_nhds)
@@ -357,7 +354,7 @@ theorem marginOf_eq_marginAt (i : start.alive) (kind : model.Condition) :
     marginOf start i kind = marginAt (fun i k => model.exchangeKernel.read (start.cell i).rest
       (start.c k), numbersOf start.cell) i kind := by
   have cell (i : start.alive) := cellOf_numbersOf (cell := start.cell)
-    (inRange.orderly.pressed i) (fun none => inRange.unpressed none i) rfl rfl rfl rfl
+    (inRange.orderly.pressed i) (fun none => inRange.unpressed none i) rfl rfl rfl
       (inRange.species_nonneg i)
   have senses : Senses (rest start) 0 (fun i k => model.exchangeKernel.read (start.cell i).rest
       (start.c k), numbersOf start.cell) :=
@@ -385,7 +382,7 @@ private theorem tendsto_reads (bounded : Bornology.IsBounded model.device.Ω) :
     refine ((tents alike).near_eq _ i).trans (congrArg (fun cell : model.names.Cell =>
       model.exchangeKernel.w cell.rest) ?_)
     exact cellOf_numbersOf (start := alike.state) (cell := alike.cell)
-      (alike.inRange.orderly.pressed i) (fun none => alike.inRange.unpressed none i) rfl rfl rfl rfl
+      (alike.inRange.orderly.pressed i) (fun none => alike.inRange.unpressed none i) rfl rfl rfl
         (alike.inRange.species_nonneg i)
   refine tendsto_pi_nhds.mpr fun i => tendsto_pi_nhds.mpr fun k => ?_
   -- what is read is the amount of the weighed signal
@@ -484,16 +481,16 @@ theorem tendsto_excessOf (draws : Draws model.names.Chance) (name : Name)
       have cell : Tendsto (fun p : Draws model.names.Chance × Alike limits (reach + 1) start =>
           p.2.cell i) F (𝓝 (start.cell i)) := (Alike.tendsto_cell le_rfl i).comp tendsto_snd
       have drawn : Tendsto (fun p : Draws model.names.Chance × Alike limits (reach + 1) start =>
-          (p.1 (name, some sort, (start.cell i).chances sort)).1) F
+          (p.1 (name, some (sort, (start.cell i).chances sort))).1) F
             (𝓝 (draws.wait name (start.cell i) sort)) :=
-        (tendsto_pi_nhds.mp tendsto_fst (name, some sort, (start.cell i).chances sort)).fst_nhds
+        (tendsto_pi_nhds.mp tendsto_fst (name, some (sort, (start.cell i).chances sort))).fst_nhds
       have limit : excessOf draws start name (.inr sort) =
           (start.cell i).waited sort - draws.wait name (start.cell i) sort := dite_eq_left alive
       rw [limit]
       refine ((cell.cell_waited sort).sub drawn).congr' ?_
       filter_upwards [cell.cell_chances sort] with p same
       refine Eq.trans ?_ (dite_eq_left alive).symm
-      change _ = (p.2.cell i).waited sort - (p.1 (name, some sort, (p.2.cell i).chances sort)).1
+      change _ = (p.2.cell i).waited sort - (p.1 (name, some (sort, (p.2.cell i).chances sort))).1
       rw [same]
     · have limit : excessOf draws start name (.inr sort) = -1 := dite_eq_right alive
       rw [limit]

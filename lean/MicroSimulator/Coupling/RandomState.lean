@@ -100,11 +100,11 @@ theorem Cell.isEmbedding_coordinates {ξ η M : Type*} [TopologicalSpace M] :
     IsEmbedding (Cell.coordinates : Cell ξ η M → _) where
   eq_induced := rfl
   injective := by
-    rintro ⟨⟨x, p, l, r, _, _, _⟩, C, q, mark, events, chances, waited⟩
-      ⟨⟨x', p', l', r', _, _, _⟩, C', q', mark', events', chances', waited'⟩
+    rintro ⟨⟨x, p, l, r, _, _, _⟩, C, q, mark, chances, waited⟩
+      ⟨⟨x', p', l', r', _, _, _⟩, C', q', mark', chances', waited'⟩
         same
     simp only [coordinates, Prod.mk.injEq] at same
-    obtain ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl⟩ := same
+    obtain ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl⟩ := same
     rfl
 
 /-- The topology of cells comes from a metric. -/
@@ -119,15 +119,13 @@ theorem Cell.stronglyMeasurable {f : Ω → Cell ξ η M}
     (l : StronglyMeasurable fun ω => (f ω).rest.l) (r : StronglyMeasurable fun ω => (f ω).rest.r)
     (C : StronglyMeasurable fun ω => (f ω).C) (q : ∀ s, StronglyMeasurable fun ω => (f ω).q s)
     (mark : StronglyMeasurable fun ω => (f ω).mark)
-    (events : StronglyMeasurable fun ω => (f ω).events)
     (chances : ∀ sort, StronglyMeasurable fun ω => (f ω).chances sort)
     (waited : ∀ sort, StronglyMeasurable fun ω => (f ω).waited sort) : StronglyMeasurable f := by
   have := Fintype.ofFinite ξ
   have := Fintype.ofFinite η
   exact (Embedding.comp_stronglyMeasurable_iff Cell.isEmbedding_coordinates).mp
     ((x.prodMk (p.prodMk (l.prodMk (r.prodMk C)))).prodMk ((stronglyMeasurable_pi q).prodMk
-      (mark.prodMk (events.prodMk ((stronglyMeasurable_pi chances).prodMk
-        (stronglyMeasurable_pi waited))))))
+      (mark.prodMk ((stronglyMeasurable_pi chances).prodMk (stronglyMeasurable_pi waited)))))
 
 end Cells
 

@@ -49,7 +49,7 @@ def Passes (draws : Draws model.names.Chance) (state : model.State) : Prop :=
   ∀ name, IsDueTo draws state name → ∃ cause : model.Condition ⊕ model.names.Chance,
     (∀ other, 0 ≤ excessOf draws state name other → other = cause) ∧
       (∀ i : state.alive, i = name →
-        ¬ (model.strain (becoming state i).mark.strain).OnEdge (drawn draws state i)
+        ¬ (model.strain (becoming state i).mark.strain).OnEdge (draws.ofDivision i)
           (state.cell i)) ∧
       ∃ δ > 0, ∀ t ∈ Ioc 0 δ, 0 < excessOf draws (advance state t) name cause
 

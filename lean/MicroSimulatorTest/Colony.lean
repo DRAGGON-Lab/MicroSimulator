@@ -41,6 +41,7 @@ noncomputable def dividing : Events space Empty Empty Unit Unit where
   chance now i sort _ := now.toState.strike i ((now.cell i).tumbled sort _ (now.cell i).rest.unit_p)
   OnEdge _ _ _ := False
   hazard_nonneg _ _ _ := le_rfl
+  jump_eq _ _ _ _ _ _ := rfl
   after_jump now i _ fresh := by
     split_ifs
     · exact now.toState.isAfterEvent_divide i _ _ _ _ fresh
@@ -117,7 +118,6 @@ theorem isSolution_growing (start : State space Empty Empty Unit Unit)
     simp [growing, grown]
   c_start := nofun
   mark _ _ _ := rfl
-  events _ _ _ := rfl
   chances _ _ _ := rfl
   radius _ _ _ := rfl
   rod_x _ _ _ := rfl
@@ -198,7 +198,7 @@ noncomputable def coccus : Rod where
 noncomputable def founder : State space Empty Empty Unit Unit where
   t := 0
   alive := {[0]}
-  cell _ := ⟨coccus, 0, nofun, (), 0, 0, 0⟩
+  cell _ := ⟨coccus, 0, nofun, (), 0, 0⟩
   c := nofun
 
 /-- The only cell that is alive at the start. -/

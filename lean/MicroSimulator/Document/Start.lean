@@ -53,9 +53,8 @@ structure IsStart (state : model.State) : Prop where
   c_nonneg : ∀ k, 0 ≤ state.c k
   /-- every cell waits for its next event from the start -/
   waited_eq : ∀ i, (state.cell i).waited = 0
-  /-- a cell that descends from another comes from an event that has happened -/
-  descends : ∀ i j : state.alive, ∀ k rest, (j : Name) = (i : Name) ++ k :: rest →
-    k < 2 * (state.cell i).events
+  /-- no cell descends from another -/
+  apart : ∀ i j : state.alive, ∀ k rest, (j : Name) ≠ (i : Name) ++ k :: rest
 
 /-- **The starts of a model.** -/
 def starts : Set model.State :=
@@ -116,7 +115,6 @@ noncomputable def founderCell (strain : Fin model.names.strains) (founder : Foun
         attachment (model.founderRod (model.strain strain) founder)
           (u (2 * model.names.species + 1)) else 0
       fixed := founder.fixed }
-  events := 0
   chances := 0
   waited := 0
 

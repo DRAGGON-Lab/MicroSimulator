@@ -82,9 +82,9 @@ theorem leaves_of_follows (inRange : ∃ reach, InRange limits reach start)
 omit sound covered in
 /-- An event that is not on an edge in the posture is not on one in the state. -/
 theorem decided_of_eq {now : model.Posture} (same : now = settled state) {i : now.alive}
-    (decided : ¬ model.events.OnEdge now i (draws.ofCondition i (now.cell i))) (j : state.alive)
+    (decided : ¬ model.events.OnEdge now i (draws.ofDivision i)) (j : state.alive)
     (own : (j : Name) = i) :
-    ¬ (model.strain (becoming state j).mark.strain).OnEdge (drawn draws state j)
+    ¬ (model.strain (becoming state j).mark.strain).OnEdge (draws.ofDivision j)
       (state.cell j) := by
   subst same
   obtain rfl : j = i := Subtype.ext own
