@@ -268,16 +268,11 @@ def isSound : Bool :=
 
 /-! ### What is covered -/
 
-/-- **No founder is held in place** where cells push. Where they do not, every cell stays where it
-is. -/
-def holdsNone (strain : Strain model.names) : Bool :=
-  !model.mechanics.enabled || strain.founders.all (!·.fixed)
-
 /-- A strain uses only what is covered: growth, chemistry, division, and death. -/
 def coversStrain (strain : Strain model.names) : Bool :=
   decide (∀ s, (strain.assignment s).isNone) && strain.reactions.isEmpty &&
   strain.divisionAxis = .same && strain.partitions.isEmpty && strain.shares.isEmpty &&
-  !strain.anchors && model.holdsNone strain && strain.swimming.isNone && strain.tumbling.isNone &&
+  !strain.anchors && strain.swimming.isNone && strain.tumbling.isNone &&
   decide (∀ s, (strain.cohesion s).isNone) && strain.jointStrength = 0 &&
   strain.diffusionInside.1 = 1 && decide (∀ s, (strain.shedding s).isNone) &&
   strain.transitions.isEmpty

@@ -67,11 +67,11 @@ def pushing : Model := { culture with mechanics := {} }
 
 #guard pushing.validates
 
-/-- The same culture with a founder that nothing moves is sound, and not covered. -/
+/-- The same culture with a founder that nothing moves. -/
 def held : Model :=
   { pushing with strain := fun _ => { cell with founders := [{ fixed := true }] } }
 
-#guard held.isSound && !held.validates
+#guard held.validates
 
 /-- The culture in a sphere of the stated radius. -/
 def inSphere (radius : Positive) : Model :=

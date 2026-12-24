@@ -106,7 +106,8 @@ noncomputable def founderCell (strain : Fin model.names.strains) (founder : Foun
     { strain := strain
       property := fun p =>
         ((model.strain strain).founderProperty founder p).sample (u (2 * p + 2))
-      divisionLength := (model.strain strain).nextDivision (u 0) (founder.length : ℚ) }
+      divisionLength := (model.strain strain).nextDivision (u 0) (founder.length : ℚ)
+      fixed := founder.fixed }
   events := 0
   waited := 0
 

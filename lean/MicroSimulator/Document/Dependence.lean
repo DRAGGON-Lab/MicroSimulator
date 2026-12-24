@@ -64,9 +64,9 @@ theorem eventually_mem_statesInRange {limits : model.Limits} {reach : ℝ} {star
     have each (i : start.alive) : ∀ᶠ p in 𝓝 (start.cell, start.t, start.c),
         ((p.1 i).mark.strain, (p.1 i).mark.property) ∈ limits.marks := by
       have cells := tendsto_pi_nhds.mp (continuous_fst.tendsto (start.cell, start.t, start.c)) i
-      filter_upwards [cells.cell_mark.mark_strain, cells.cell_mark.mark_property]
-        with p strain property
-      rw [strain, property]
+      filter_upwards [cells.cell_mark.mark_strain, cells.cell_mark.mark_kept]
+        with p strain kept
+      rw [strain, show (p.1 i).mark.property = _ from congrArg Prod.fst kept]
       exact inRange.mark_mem i
     exact eventually_map.mpr (eventually_all.mpr each)
   filter_upwards [nhdsWithin_le_nhds marks, self_mem_nhdsWithin] with near marks allowed

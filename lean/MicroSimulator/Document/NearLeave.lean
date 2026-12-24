@@ -185,7 +185,7 @@ theorem Document.Strain.tendsto_daughter (tendsto : Tendsto f l (𝓝 parent))
     | none => exact tendsto.cell_q q
     | some factor => exact tendsto_const_nhds.max ((tendsto.cell_q q).mul_const _)
   · exact tendsto.cell_mark.mark_strain
-  · exact tendsto.cell_mark.mark_property
+  · exact tendsto.cell_mark.mark_kept
   · simp only [Strain.divisionLength_daughter]
     unfold nextDivision
     cases strain.divisionLength with

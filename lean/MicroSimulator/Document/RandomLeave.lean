@@ -53,17 +53,17 @@ variable {names : Vocabulary}
 /-- The topology of marks comes from a metric. -/
 instance : MetrizableSpace (Mark names) := by
   refine @metrizable_inf_discrete _ _ _ _ _ ⊥ (@DiscreteTopology.mk _ ⊥ rfl)
-    (fun mark : Mark names => (mark.strain, mark.divisionLength)) Mark.property ?_
-  rintro ⟨strain, property, length⟩ ⟨strain', property', length'⟩ same
-  simp only [Prod.mk.injEq] at same
-  obtain ⟨⟨rfl, rfl⟩, rfl⟩ := same
+    (fun mark : Mark names => (mark.strain, mark.divisionLength)) Mark.kept ?_
+  rintro ⟨strain, property, length, fixed⟩ ⟨strain', property', length', fixed'⟩ same
+  simp only [Mark.kept, Prod.mk.injEq] at same
+  obtain ⟨⟨rfl, rfl⟩, rfl, rfl⟩ := same
   rfl
 
 /-- A mark varies continuously with its division length and with the mark that it is made from. -/
 theorem Mark.continuous_withLength :
     Continuous fun p : Mark names × ℝ => { p.1 with divisionLength := p.2 } := by
   refine continuous_iff_continuousAt.mpr fun p => ?_
-  exact Mark.tendsto (continuous_fst.tendsto p).mark_strain (continuous_fst.tendsto p).mark_property
+  exact Mark.tendsto (continuous_fst.tendsto p).mark_strain (continuous_fst.tendsto p).mark_kept
     (continuous_snd.tendsto p)
 
 /-- The strain of a mark varies continuously with it. -/

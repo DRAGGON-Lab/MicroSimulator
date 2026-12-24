@@ -29,13 +29,13 @@ def statesInRange (limits : model.Limits) : Set model.State :=
 
 /-! ### Marks -/
 
-/-- Marks near a mark have its strain and properties, and a division length near its own. -/
+/-- Marks near a mark have its strain and keep what it does, with a division length near its own. -/
 theorem _root_.MicroSimulator.Mark.nhds_eq {names : Vocabulary} (mark : Mark names) :
     𝓝 mark = comap (fun mark : Mark names => (mark.strain, mark.divisionLength))
-      (𝓝 (mark.strain, mark.divisionLength)) ⊓ comap Mark.property (pure mark.property) := by
+      (𝓝 (mark.strain, mark.divisionLength)) ⊓ comap Mark.kept (pure mark.kept) := by
   refine (nhds_inf (t₁ := .induced (fun mark : Mark names => (mark.strain, mark.divisionLength))
-    inferInstance) (t₂ := .induced Mark.property ⊥)).trans ?_
-  have pure_eq : @nhds _ ⊥ mark.property = pure mark.property :=
+    inferInstance) (t₂ := .induced Mark.kept ⊥)).trans ?_
+  have pure_eq : @nhds _ ⊥ mark.kept = pure mark.kept :=
     congrFun (@nhds_discrete _ ⊥ (@DiscreteTopology.mk _ ⊥ rfl)) _
   rw [nhds_induced, @nhds_induced _ _ ⊥, pure_eq]
 
@@ -43,15 +43,15 @@ section Marks
 
 variable {names : Vocabulary} {B : Type*} {l : Filter B} {f : B → Mark names} {mark : Mark names}
 
-/-- **Marks come near a mark** if they have in the end its strain and properties, and their division
-lengths come near its own. -/
+/-- **Marks come near a mark** if they have in the end its strain and keep what it does, and their
+division lengths come near its own. -/
 theorem _root_.MicroSimulator.Mark.tendsto (strain : ∀ᶠ b in l, (f b).strain = mark.strain)
-    (property : ∀ᶠ b in l, (f b).property = mark.property)
+    (kept : ∀ᶠ b in l, (f b).kept = mark.kept)
     (length : Tendsto (fun b => (f b).divisionLength) l (𝓝 mark.divisionLength)) :
     Tendsto f l (𝓝 mark) := by
   rw [Mark.nhds_eq]
   exact tendsto_inf.mpr ⟨tendsto_comap_iff.mpr ((tendsto_nhds_of_eventually_eq strain).prodMk_nhds
-    length), tendsto_comap_iff.mpr (tendsto_pure.mpr property)⟩
+    length), tendsto_comap_iff.mpr (tendsto_pure.mpr kept)⟩
 
 variable (tendsto : Tendsto f l (𝓝 mark))
 include tendsto
@@ -62,8 +62,8 @@ theorem _root_.Filter.Tendsto.mark_strain : ∀ᶠ b in l, (f b).strain = mark.s
   exact (tendsto_comap_iff.mp (tendsto_inf.mp tendsto).1).fst_nhds.eventually
     (show ∀ᶠ n in 𝓝 mark.strain, n = mark.strain by simp)
 
-/-- The properties are in the end the same. -/
-theorem _root_.Filter.Tendsto.mark_property : ∀ᶠ b in l, (f b).property = mark.property := by
+/-- What the marks keep is in the end the same. -/
+theorem _root_.Filter.Tendsto.mark_kept : ∀ᶠ b in l, (f b).kept = mark.kept := by
   rw [Mark.nhds_eq] at tendsto
   exact tendsto_pure.mp (tendsto_comap_iff.mp (tendsto_inf.mp tendsto).2)
 
@@ -144,9 +144,8 @@ theorem nhdsWithin_le (inRange : InRange limits reach start) :
     ((continuous_apply i).comp continuous_fst).tendsto _
   have strain (i : start.alive) : ∀ᶠ p in F, (p.1 i).mark.strain = (start.cell i).mark.strain :=
     (cells i).cell_mark.mark_strain
-  have property (i : start.alive) :
-      ∀ᶠ p in F, (p.1 i).mark.property = (start.cell i).mark.property :=
-    (cells i).cell_mark.mark_property
+  have kept (i : start.alive) : ∀ᶠ p in F, (p.1 i).mark.kept = (start.cell i).mark.kept :=
+    (cells i).cell_mark.mark_kept
   have place (i : start.alive) : ∀ᶠ p in F,
       ‖(p.1 i).rest.x‖ + (p.1 i).rest.L + limits.longest < reach + 1 := by
     have L : Tendsto (fun p : (start.alive → Cell _ _) × ℝ × _ => (p.1 i).rest.L) F
@@ -169,10 +168,10 @@ theorem nhdsWithin_le (inRange : InRange limits reach start) :
       (tendsto_const_nhds.mul ((cells i).cell_r.pow 2)).mul
         ((cells i).cell_l.add (tendsto_const_nhds.mul (cells i).cell_r))
     exact sums.eventually_lt_const (inRange.biomass_le.trans_lt (by gcongr; linarith))
-  filter_upwards [eventually_all.mpr strain, eventually_all.mpr property, eventually_all.mpr place,
+  filter_upwards [eventually_all.mpr strain, eventually_all.mpr kept, eventually_all.mpr place,
     eventually_all.mpr length, biomass]
-    with p strain property place length biomass ⟨_, within⟩
-  refine ⟨⟨p.2.1, p.1, p.2.2, strain, property, ?_⟩, rfl⟩
+    with p strain kept place length biomass ⟨_, within⟩
+  refine ⟨⟨p.2.1, p.1, p.2.2, strain, kept, ?_⟩, rfl⟩
   exact { within with
     place_le := fun i => (place i).le
     divisionLength_le := fun i bounded => (length i (by rwa [← strain i])).le

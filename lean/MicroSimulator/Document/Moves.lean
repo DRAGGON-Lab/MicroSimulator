@@ -39,13 +39,15 @@ namespace Model
 
 variable {model : Model} (now : model.Posture) (i : now.alive)
 
-/-- **The velocity of a cell** that its contacts push. -/
+/-- **The velocity of a cell** that its contacts push, zero for one that is held in place. -/
 noncomputable def drifting : ℝ³ :=
+  if (now.cell i).mark.fixed then 0 else
   drift (model.environment.viscosity : ℚ) (model.environment.friction : ℚ) (now.rod i).place
     (now.g i)
 
 /-- **How fast its axis turns.** -/
 noncomputable def rotating : ℝ³ :=
+  if (now.cell i).mark.fixed then 0 else
   turn (model.environment.viscosity : ℚ) (model.environment.friction : ℚ) (now.rod i).place
     (now.g i)
 
@@ -68,8 +70,8 @@ theorem yielding_eq : model.coupled.yielding now i = shortening (model := model)
 /-- A cell of the coupled model moves so in fluid at rest. -/
 theorem velocity_eq (still : now.u = 0) :
     model.coupled.velocity now i = drifting (model := model) now.toPosture i := by
-  unfold CoupledModel.velocity
-  refine (ite_eq_right (show ¬ model.coupled.Fixed _ from not_false)).trans ?_
+  unfold CoupledModel.velocity drifting
+  refine ite_congr rfl (fun _ => rfl) fun _ => ?_
   have rest : model.coupled.dragKernel.read (now.rod i) now.u.fst = 0 := by
     rw [still]
     exact Kernel.read_zero _ _
@@ -87,8 +89,8 @@ theorem velocity_eq (still : now.u = 0) :
 /-- It turns so. -/
 theorem turning_eq (still : now.u = 0) :
     model.coupled.turning now i = rotating (model := model) now.toPosture i := by
-  unfold CoupledModel.turning
-  refine (ite_eq_right (show ¬ model.coupled.Fixed _ from not_false)).trans ?_
+  unfold CoupledModel.turning rotating
+  refine ite_congr rfl (fun _ => rfl) fun _ => ?_
   have rest : model.coupled.dragKernel.read (now.rod i) now.u.snd = 0 := by
     rw [still]
     exact Kernel.read_zero _ _
@@ -141,8 +143,7 @@ theorem InRange.card_le (within : InRange limits reach now.toState) :
 theorem drifting_eq_zero (none : model.mechanics.enabled = false) (bears : model.Bears now)
     (i : now.alive) : drifting now i = 0 := by
   unfold drifting
-  rw [bears.forces_eq i, contacts_eq_none model none, Contacts.on_none]
-  exact drift_zero _ _ _
+  rw [bears.forces_eq i, contacts_eq_none model none, Contacts.on_none, drift_zero, ite_self]
 
 variable (limits) in
 /-- **The cells of a colony spread** no faster than the check says. -/
@@ -176,7 +177,13 @@ theorem exists_drifting_le (sound : model.isSound) :
       (total_nonneg census_nonneg))).mpr fun i => ?_
     have slow := drift_le reach _ (range.places_mem bears) i
     rw [← bears.forces_eq i, Fintype.card_coe] at slow
-    refine slow.trans ?_
+    have held : ‖drifting now i‖ ≤ ‖drift (model.environment.viscosity : ℚ)
+        (model.environment.friction : ℚ) (now.rod i).place (now.g i)‖ := by
+      unfold drifting
+      split_ifs
+      · exact norm_zero.trans_le (norm_nonneg _)
+      · exact le_rfl
+    refine held.trans (slow.trans ?_)
     rw [mul_assoc]
     refine mul_le_mul_of_nonneg_left (le_trans ?_ (mul_le_mul_of_nonneg_left spreads
       (by positivity))) A_nonneg

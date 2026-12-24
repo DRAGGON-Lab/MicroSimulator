@@ -174,15 +174,22 @@ theorem push_eq (i : start.alive) : motion.g t i = pushOf s.2 i :=
   (senses.bears.forces_eq i).trans
     (congrArg (fun x => model.contacts.on x i) (funext senses.place_eq))
 
+/-- The cells that are held in place are those that were so at the start. -/
+theorem fixed_eq (i : start.alive) :
+    ((postureAt motion t).cell i).mark.fixed = (start.cell i).mark.fixed :=
+  (congrArg (fun cell : start.alive → Cell _ (Mark _) => (cell i).mark.fixed) senses.cell_eq :)
+
 /-- A cell moves as its numbers have it. -/
 theorem drifting_eq (i : start.alive) : drifting (postureAt motion t) i = driftOf s.2 i := by
   unfold drifting driftOf
-  exact congrArg₂ _ (senses.place_eq i) (senses.push_eq i)
+  rw [senses.fixed_eq]
+  exact congrArg (ite _ 0) (congrArg₂ _ (senses.place_eq i) (senses.push_eq i))
 
 /-- It turns so. -/
 theorem rotating_eq (i : start.alive) : rotating (postureAt motion t) i = turnOf s.2 i := by
   unfold rotating turnOf
-  exact congrArg₂ _ (senses.place_eq i) (senses.push_eq i)
+  rw [senses.fixed_eq]
+  exact congrArg (ite _ 0) (congrArg₂ _ (senses.place_eq i) (senses.push_eq i))
 
 /-- Its load presses it so. -/
 theorem shortening_eq (ofCells : IsOfCells s.2) (i : start.alive) :
@@ -300,8 +307,12 @@ theorem unit_of_integrates {limits : model.Limits} {reach : ℝ}
     (friction_nonneg model) limits.thinnest_pos (isRegular_of_isSound sound limits) R i
   have law : Integrates T (fun t => axisOf (s t).2 i) fun t => turnOf (s t).2 i :=
     integrates_coordinates.mpr fun j => numbers (i, .axis j)
-  exact law.norm_eq_one (unit i) A_nonneg (fun u u_mem => near _
-    (placeOf_mem (Alike.self inRange, (0, (s u).2)) (R_le u u_mem)) _ rfl) t_mem
+  refine law.norm_eq_one (unit i) A_nonneg (fun u u_mem => ?_) t_mem
+  unfold turnOf
+  split_ifs
+  · rw [inner_zero_right, abs_zero]
+    positivity
+  · exact near _ (placeOf_mem (Alike.self inRange, (0, (s u).2)) (R_le u u_mem)) _ rfl
 
 /-- **Numbers that obey the laws are those of cells**, if they start so and no length, compression,
 or amount is negative. -/

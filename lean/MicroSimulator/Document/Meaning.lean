@@ -24,8 +24,9 @@ which then is not its model, and `Model.validates` refuses it.
 Cells push on each other and on the walls, floor, and obstacles that the document states. A push
 moves and turns a cell against the drag of the fluid and the friction of a wall that it presses on.
 It also shortens the cell and slows its growth, as the document says. Where mechanics is off, cells
-grow and divide where they are and pass through each other. There is no flow in either case, since a
-covered device has no ports.
+grow and divide where they are and pass through each other. A founder that is held in place, and all
+that descend from it, neither move nor turn, though they push and yield as others do. There is no
+flow in either case, since a covered device has no ports.
 
 ## The surroundings of a cell
 
@@ -61,12 +62,18 @@ structure Mark (names : Vocabulary) where
   property : Fin names.properties → ℝ
   /-- the length at which the cell divides, where its strain has one -/
   divisionLength : ℝ
+  /-- the cell is held in place -/
+  fixed : Bool
 
-/-- **Marks are close** where their strains and properties are the same and their division lengths
-are close. A rule may switch on a property, so two values of one are never close. -/
+/-- **What a mark keeps**: the values of the properties, and whether the cell is held in place. -/
+def Mark.kept {names : Vocabulary} (mark : Mark names) : (Fin names.properties → ℝ) × Bool :=
+  (mark.property, mark.fixed)
+
+/-- **Marks are close** where their strains and what they keep are the same and their division
+lengths are close. A rule may switch on a property, so two values of one are never close. -/
 instance {names : Vocabulary} : TopologicalSpace (Mark names) :=
   .induced (fun mark => (mark.strain, mark.divisionLength)) inferInstance ⊓
-    .induced Mark.property ⊥
+    .induced Mark.kept ⊥
 
 section Rules
 
@@ -311,7 +318,7 @@ noncomputable def coupled :
     CoupledModel model.device (Fin model.names.signals) (Fin model.names.species)
       (Mark model.names) where
   rules := model.rules
-  Fixed _ := False
+  Fixed mark := mark.fixed = true
   contact := model.contacts.law model.presses_contacts
   drag := .open (model.environment.viscosity : ℚ) (model.environment.friction : ℚ)
     (Rat.cast_pos.mpr model.environment.viscosity.2)

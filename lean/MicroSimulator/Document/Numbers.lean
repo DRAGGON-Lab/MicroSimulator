@@ -218,13 +218,15 @@ noncomputable def pushOf : ContactForce := model.contacts.on (placeOf z) i
 theorem load_pushOf_nonneg : 0 ≤ (pushOf z i).load :=
   Contacts.load_on_nonneg model.presses_contacts (fun j => (start.cell j).rest.r_pos) i
 
-/-- **The velocity of a cell.** -/
+/-- **The velocity of a cell**, zero for one that is held in place. -/
 noncomputable def driftOf : ℝ³ :=
+  if (start.cell i).mark.fixed then 0 else
   drift (model.environment.viscosity : ℚ) (model.environment.friction : ℚ) (placeOf z i)
     (pushOf z i)
 
 /-- **How fast its axis turns.** -/
 noncomputable def turnOf : ℝ³ :=
+  if (start.cell i).mark.fixed then 0 else
   turn (model.environment.viscosity : ℚ) (model.environment.friction : ℚ) (placeOf z i)
     (pushOf z i)
 
@@ -315,8 +317,8 @@ structure Alike (limits : model.Limits) (reach : ℝ) (start : model.State) wher
   c : Fin model.names.signals → Lp ℝ 2 model.device.volume
   /-- the cells have the same strains -/
   strain_eq : ∀ i, (cell i).mark.strain = (start.cell i).mark.strain
-  /-- the cells have the same properties -/
-  property_eq : ∀ i, (cell i).mark.property = (start.cell i).mark.property
+  /-- the cells keep the same properties, and the same of them are held in place -/
+  kept_eq : ∀ i, (cell i).mark.kept = (start.cell i).mark.kept
   /-- the state is in range -/
   inRange : InRange limits reach ⟨t, start.alive, cell, c⟩
 
@@ -327,6 +329,16 @@ namespace Alike
 /-- The state that a colony alike is in. -/
 abbrev state (alike : Alike limits reach start) : model.State :=
   ⟨alike.t, start.alive, alike.cell, alike.c⟩
+
+/-- The cells have the same properties. -/
+theorem property_eq (alike : Alike limits reach start) (i : start.alive) :
+    (alike.cell i).mark.property = (start.cell i).mark.property :=
+  congrArg Prod.fst (alike.kept_eq i)
+
+/-- The same cells are held in place. -/
+theorem fixed_eq (alike : Alike limits reach start) (i : start.alive) :
+    (alike.cell i).mark.fixed = (start.cell i).mark.fixed :=
+  congrArg Prod.snd (alike.kept_eq i)
 
 /-- A colony is alike itself. -/
 def self (inRange : InRange limits reach start) : Alike limits reach start :=
@@ -448,16 +460,24 @@ include sound
 /-- The velocity of a cell. -/
 theorem locallyLipschitz_driftOf :
     LocallyLipschitz fun p : Alike limits reach start × Sensed start =>
-    driftOf (start := p.1.state) p.2.2 i :=
-  locallyLipschitz_steady_place fun R => Contacts.isSteady_drift (viscosity_pos model)
-    (friction_nonneg model) limits.thinnest_pos (isRegular_of_isSound sound limits) R i
+    driftOf (start := p.1.state) p.2.2 i := by
+  unfold driftOf
+  simp only [Alike.fixed_eq]
+  split_ifs
+  · exact .const 0
+  · exact locallyLipschitz_steady_place fun R => Contacts.isSteady_drift (viscosity_pos model)
+      (friction_nonneg model) limits.thinnest_pos (isRegular_of_isSound sound limits) R i
 
 /-- The turn of its axis. -/
 theorem locallyLipschitz_turnOf :
     LocallyLipschitz fun p : Alike limits reach start × Sensed start =>
-    turnOf (start := p.1.state) p.2.2 i :=
-  locallyLipschitz_steady_place fun R => Contacts.isSteady_turn (viscosity_pos model)
-    (friction_nonneg model) limits.thinnest_pos (isRegular_of_isSound sound limits) R i
+    turnOf (start := p.1.state) p.2.2 i := by
+  unfold turnOf
+  simp only [Alike.fixed_eq]
+  split_ifs
+  · exact .const 0
+  · exact locallyLipschitz_steady_place fun R => Contacts.isSteady_turn (viscosity_pos model)
+      (friction_nonneg model) limits.thinnest_pos (isRegular_of_isSound sound limits) R i
 
 /-- How fast it is pressed shorter. -/
 theorem locallyLipschitz_pressOf :
