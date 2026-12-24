@@ -460,7 +460,7 @@ export interface ChamberDevice {
     spacing?: Vec3;
   };
   /**
-   * Lattice sites inside a box or cylinder that keeps cells out are solid.
+   * Lattice sites inside a box or cylinder that keeps cells out are solid, and so are those outside one that holds them.
    * @default false
    */
   wallsBlockSignals?: boolean;

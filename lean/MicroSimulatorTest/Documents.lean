@@ -224,6 +224,17 @@ def inSphere (radius : Positive) : Model :=
 #guard (inSphere ⟨4, by norm_num⟩).validates
 #guard !(inSphere ⟨1 / 2, by norm_num⟩).isSound
 
+/-- The culture in a box of the stated half-width about its lattice, whose walls block signals. -/
+def walled (half : Positive) : Model :=
+  { pushing with
+    environment := { pushing.environment with
+      device := .chamber [.box ![9 / 2, 9 / 2, 9 / 2] (fun _ => half) true]
+        (some { shape := fun _ => 10 }) true [] } }
+
+#guard (walled ⟨5, by norm_num⟩).validates
+-- walls that block a part of the lattice have no meaning in the library
+#guard !(walled ⟨4, by norm_num⟩).isCovered
+
 /-- The culture in a dish of the stated radius, which is no deeper than a cell is wide. -/
 def inDish (radius : Positive) : Model :=
   { pushing with

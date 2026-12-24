@@ -212,7 +212,8 @@ struct Chamber {
   std::vector<BoxConstraintInit> boxes;
   std::vector<CylinderConstraintInit> cylinders;
   std::optional<Lattice> lattice;
-  // Lattice sites inside a box or cylinder that keeps cells out are solid.
+  // Lattice sites inside a box or cylinder that keeps cells out are solid, and
+  // so are those outside one that holds them.
   bool walls_block_signals{false};
   std::vector<Port> ports;
 

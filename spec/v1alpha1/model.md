@@ -345,7 +345,7 @@ Walls stated one by one, around an optional lattice for signals. Cells go wherev
 | `boxes` | list | `[]` | Each with `center` (`[0, 0, 0]`), `halfExtents` (`[1, 1, 1]`), and `allowedRegion` (`Outside`). |
 | `cylinders` | list | `[]` | About the z axis. Each with `center` (`[0, 0, 0]`), `radius` (`1`), `halfHeight` (`1`), and `allowedRegion` (`Outside`). |
 | `lattice` | object | none | The lattice the signals live on: `origin` (`[0, 0, 0]`), `shape` (required: three counts of at least 1, the sites along x, y, and z), and `spacing` (`[1, 1, 1]`). |
-| `wallsBlockSignals` | boolean | `false` | Lattice sites inside a box or cylinder that keeps cells out are solid. |
+| `wallsBlockSignals` | boolean | `false` | Lattice sites inside a box or cylinder that keeps cells out are solid, and so are those outside one that holds them. |
 | `ports` | list of [ports](#ports) | `[]` | A chamber with ports has a `lattice`. |
 
 `allowedRegion` is `Outside` or `Inside`: the side of the surface cells are kept on.

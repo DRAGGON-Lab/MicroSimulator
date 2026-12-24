@@ -142,7 +142,7 @@ function Chamber() {
             />
             <SwitchAt
               path={[...device, "wallsBlockSignals"]}
-              label="Sites inside a box or cylinder that keeps cells out are solid"
+              label="Boxes and cylinders keep signals out where they keep cells out"
             />
           </>
         ) : null}

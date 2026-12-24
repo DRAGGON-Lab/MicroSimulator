@@ -694,13 +694,25 @@ def coversStrain (strain : Strain model.names) : Bool :=
   decide (∀ s, (strain.cohesion s).isNone) && strain.jointStrength = 0 &&
   strain.diffusionInside.1 = 1 && decide (∀ s, (strain.shedding s).isNone)
 
-/-- A device is covered: a floor, a dish, or a chamber whose walls do not hold signals. A model with
-signals or ports has a region for them, and a port of a chamber opens its whole side. -/
+/-- **A wall leaves all of a lattice to the signals**, where walls block them. Flat walls and
+spheres never block a signal. A box that holds cells blocks what lies outside of it, which is
+nothing where it holds the lattice. -/
+def _root_.MicroSimulator.Document.Wall.leaves (lattice : Lattice) : Wall → Bool
+  | .plane .. | .sphere .. => true
+  | .box center half true => decide (∀ axis,
+      center axis - half axis ≤ lattice.origin axis - lattice.spacing axis / 2 ∧
+      lattice.origin axis - lattice.spacing axis / 2 +
+        (lattice.shape axis : ℕ) * lattice.spacing axis ≤ center axis + half axis)
+  | .box _ _ false | .cylinder .. => false
+
+/-- A device is covered: a floor, a dish, or a chamber whose walls hold no signals back. A model
+with signals or ports has a region for them, and a port of a chamber opens its whole side. -/
 def coversDevice : Bool :=
   match model.environment.device with
   | .substrate => model.names.signals = 0
-  | .chamber _ lattice wallsBlockSignals ports =>
-    (lattice.isSome || (model.names.signals = 0 && ports.isEmpty)) && !wallsBlockSignals &&
+  | .chamber walls lattice wallsBlockSignals ports =>
+    (lattice.isSome || (model.names.signals = 0 && ports.isEmpty)) &&
+      (!wallsBlockSignals || lattice.all fun lattice => walls.all (·.leaves lattice)) &&
       ports.all fun port => port.span.isNone && port.reservoir.isNone
   | .dish .. => true
   | .layout .. => false
