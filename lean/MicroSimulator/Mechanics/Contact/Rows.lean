@@ -46,11 +46,16 @@ the colony has a contact problem (`Colony.problem`), whose gap is the gap above.
 
 A contact with unit normal `n` out of the first cell pushes that cell along `-n` and the second
 along `n`. Its *lever* on a cell is the share of the cell's elongation that closes it: for a
-contact at `t l` along a centerline of length `l`, `|t| ≤ 1/2`, with outward normal `m`, it is
-`max(0, t ⟪p, m⟫)`. It is one half at a cap pushed along the axis and zero for a contact on the
-side. Both ends of a sphere's centerline are at its center, and of the two it is the one that
-elongation moves toward the contact that closes it, so the lever of a sphere is `|⟪p, m⟫| / 2`
-(`sphereLever_eq`).
+contact at the place `s` along a centerline of length `l`, `|s| ≤ l/2`, with outward normal `m`, it
+is `max(0, s ⟪p, m⟫) / l`. It is one half at a cap pushed along the axis and zero for a contact on
+the side. Both ends of a sphere's centerline are at its center, and of the two it is the one that
+elongation moves toward the contact that closes it, so the lever of a sphere is `|⟪p, m⟫| / 2`.
+
+On a cell of almost no length the first of these jumps by up to the second as the place passes from
+one end to the other. A cell shorter than `short`, a tenth of its radius, therefore has a lever
+between the two (`contactLever`), which is that of a rod from the length `short` on
+(`contactLever_rod`) and that of a sphere at the length zero (`contactLever_sphere`). At an end that
+elongation moves toward the contact all three agree (`contactLever_end`).
 
 An overlap is closed over several substeps, at most `D` in each: the offset is held to `-D`. The
 compliance is raised in proportion, so the force of the overlap, offset over compliance, is the
@@ -101,38 +106,16 @@ structure ContactRow (κ : Type*) where
 noncomputable def torqueOf (arm F : ℝ³) : ℝ³ :=
   WithLp.toLp 2 (WithLp.ofLp arm ⨯₃ WithLp.ofLp F)
 
-/-- **The lever of a contact** at `t l` along the centerline of a cell of axis `p` and length
-`l`, with the normal `m` out of the cell: the share of the cell's elongation that closes it. -/
-noncomputable def contactLever (p m : ℝ³) (t : ℝ) : ℝ :=
-  max 0 (t * ⟪p, m⟫)
-
-/-- **A lever is at most one half.** -/
-theorem contactLever_le_half {p m : ℝ³} {t : ℝ} (unit_p : ‖p‖ = 1) (unit_m : ‖m‖ = 1)
-    (on_cell : |t| ≤ 1 / 2) : contactLever p m t ≤ 1 / 2 := by
-  have aligned : |⟪p, m⟫| ≤ 1 := by
-    simpa [unit_p, unit_m] using abs_real_inner_le_norm p m
-  refine max_le (by norm_num) ((le_abs_self _).trans ?_)
-  rw [abs_mul]
-  nlinarith [abs_nonneg t, abs_nonneg ⟪p, m⟫]
-
-/-- **A cap pushed along the axis has the lever one half.** -/
-theorem contactLever_cap {p : ℝ³} (unit_p : ‖p‖ = 1) : contactLever p p (1 / 2) = 1 / 2 := by
-  unfold contactLever
-  rw [real_inner_self_eq_norm_sq, unit_p]
-  norm_num
-
-/-- **A contact on the side has no lever**, as elongation slides past it. -/
-theorem contactLever_side {p m : ℝ³} {t : ℝ} (side : ⟪p, m⟫ = 0) : contactLever p m t = 0 := by
-  simp [contactLever, side]
-
 section Definitions
 
 variable {K : Type*} [Neg K] [Mul K] [Div K]
 
-/-- **The lever of a contact on a sphere**, `|a| / 2`, for the part `a` of its normal along the
-axis the sphere elongates on. -/
-def sphereLever [Max K] [OfNat K 2] (a : K) : K :=
-  max (a / 2) (-(a / 2))
+/-- **The lever of a contact** at the place `s` along the centerline of a cell of length `l`, for
+the part `a` of its outward normal along the axis: the share of the cell's elongation that closes
+it. -/
+def contactLever [Zero K] [One K] [Add K] [Sub K] [Max K] [Min K] [OfNat K 2]
+    (a s l short : K) : K :=
+  max 0 (s * a) / max l short + (1 - min 1 (l / short)) * max (a / 2) (-(a / 2))
 
 /-- **The offset of a contact**: its signed distance `φ`, held to the most `D` that a substep
 closes. -/
@@ -146,18 +129,70 @@ def recoveredCompliance [LT K] [DecidableLT K] (c φ D : K) : K :=
 
 end Definitions
 
-/-- **The lever of a sphere is that of the end which elongation moves toward the contact**, the
-larger of those of its two ends. -/
-theorem sphereLever_eq (p m : ℝ³) :
-    sphereLever ⟪p, m⟫ = max (contactLever p m (1 / 2)) (contactLever p m (-(1 / 2))) := by
-  unfold sphereLever contactLever
-  rcases le_total 0 ⟪p, m⟫ with along | against
-  · rw [max_eq_left (by linarith), max_eq_right (by linarith : 0 ≤ 1 / 2 * ⟪p, m⟫),
-      max_eq_left (by linarith : -(1 / 2) * ⟪p, m⟫ ≤ 0), max_eq_left (by linarith)]
+section Lever
+
+variable {a s l short : ℝ}
+
+/-- **The lever of a rod** is the place of the contact as a share of the length, times `a`. -/
+theorem contactLever_rod (short_pos : 0 < short) (long : short ≤ l) :
+    contactLever a s l short = max 0 (s * a) / l := by
+  rw [contactLever, max_eq_left long, min_eq_left ((one_le_div short_pos).mpr long)]
+  ring
+
+/-- **The lever of a sphere** is `|a| / 2`, that of the end which elongation moves toward the
+contact. -/
+theorem contactLever_sphere :
+    contactLever a 0 0 short = |a| / 2 := by
+  rw [contactLever, zero_mul, zero_div, min_eq_right zero_le_one, max_self, zero_div, sub_zero,
+    one_mul, zero_add, ← abs_eq_max_neg, abs_div, abs_two]
+
+/-- **At an end that elongation moves toward the contact** the lever is `|a| / 2` for a cell of any
+length. -/
+theorem contactLever_end (l_nonneg : 0 ≤ l) (short_pos : 0 < short) (toward : s * a = l / 2 * |a|) :
+    contactLever a s l short = |a| / 2 := by
+  have half : max (a / 2) (-(a / 2)) = |a| / 2 := by rw [← abs_eq_max_neg, abs_div, abs_two]
+  rw [contactLever, half, toward, max_eq_right (by positivity)]
+  rcases le_total l short with near | far
+  · rw [max_eq_right near, min_eq_right ((div_le_one short_pos).mpr near)]
+    field_simp
     ring
-  · rw [max_eq_right (by linarith), max_eq_left (by linarith : 1 / 2 * ⟪p, m⟫ ≤ 0),
-      max_eq_right (by linarith : 0 ≤ -(1 / 2) * ⟪p, m⟫), max_eq_right (by linarith)]
+  · have l_pos := short_pos.trans_le far
+    rw [max_eq_left far, min_eq_left ((one_le_div short_pos).mpr far)]
+    field_simp
     ring
+
+/-- **A contact on the side of a rod has no lever**, as elongation slides past it. -/
+theorem contactLever_side : contactLever 0 s l short = 0 := by
+  simp [contactLever]
+
+/-- **A lever is never negative.** -/
+theorem contactLever_nonneg (short_pos : 0 < short) : 0 ≤ contactLever a s l short := by
+  have half : max (a / 2) (-(a / 2)) = |a| / 2 := by rw [← abs_eq_max_neg, abs_div, abs_two]
+  have share : 0 ≤ 1 - min 1 (l / short) := sub_nonneg.mpr (min_le_left _ _)
+  have longer : 0 < max l short := lt_max_of_lt_right short_pos
+  rw [contactLever, half]
+  positivity
+
+/-- **A lever is at most one half**, that of a cap pushed along the axis. -/
+theorem contactLever_le_half (short_pos : 0 < short) (unit : |a| ≤ 1) (on_cell : |s| ≤ l / 2) :
+    contactLever a s l short ≤ 1 / 2 := by
+  have l_nonneg : 0 ≤ l := by linarith [abs_nonneg s]
+  have bound : max 0 (s * a) ≤ l / 2 * |a| :=
+    max_le (by positivity) ((le_abs_self _).trans
+      ((abs_mul _ _).trans_le (mul_le_mul_of_nonneg_right on_cell (abs_nonneg _))))
+  have longer : 0 < max l short := lt_max_of_lt_right short_pos
+  obtain ⟨tip, toward⟩ : ∃ tip, tip * a = l / 2 * |a| := by
+    rcases abs_choice a with eq | eq
+    · exact ⟨l / 2, by rw [eq]⟩
+    · exact ⟨-(l / 2), by rw [eq]; ring⟩
+  have at_end := contactLever_end l_nonneg short_pos toward
+  rw [contactLever, toward, max_eq_right (by positivity)] at at_end
+  have : contactLever a s l short ≤ |a| / 2 := by
+    rw [← at_end, contactLever]
+    gcongr
+  linarith
+
+end Lever
 
 /-- **The limit on recovery leaves the force of an overlap as it is.** -/
 theorem recoveredOffset_div_recoveredCompliance {c φ D : ℝ} (D_pos : 0 < D) :

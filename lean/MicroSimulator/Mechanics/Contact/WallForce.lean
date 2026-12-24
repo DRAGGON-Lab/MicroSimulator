@@ -434,23 +434,30 @@ noncomputable def force (x : RodPlace E) : E := endsForce wall.push x + wall.bet
 noncomputable def moment (x : RodPlace E) : E :=
   endsMoment wall.push x + wall.between x • wall.betweenPush x
 
+/-- The place of the contact between the ends is steady. -/
+theorem isSteady_between (R : ℝ) : IsSteady (rodsWithin E R) wall.between :=
+  (isSteady_half E R).held (wall.isSteady_level R)
+
+/-- The push between the ends is steady. -/
+theorem isSteady_betweenPush (R : ℝ) : IsSteady (rodsWithin E R) wall.betweenPush := by
+  have half := isSteady_half E R
+  have between := wall.isSteady_between R
+  have distance {s : RodPlace E → ℝ} (steady : IsSteady (rodsWithin E R) s) :
+      IsSteady (rodsWithin E R) fun x => ‖wall.away (rodPoint x (s x))‖ :=
+    (IsSteady.comp wall.isSteady_away steady.rodPoint).norm
+  refine IsSteady.smul ?_ (IsSteady.comp wall.isSteady_push between.rodPoint)
+  simp only [div_eq_mul_inv]
+  exact (IsSteady.const 0).max ((IsSteady.const 1).min
+    ((((distance half.neg).min (distance half)).sub (distance between)).mul (.const _)))
+
 /-- **The force of an obstacle on a rod has no jump, and neither has its moment**: they are bounded,
 and they change by at most a multiple of how far the rod moves, whether it slides over an edge, tips
 over it, or lies flat. -/
 theorem isSteady_force (R : ℝ) : IsSteady (rodsWithin E R) wall.force ∧
     IsSteady (rodsWithin E R) wall.moment := by
-  have half := isSteady_half E R
-  have between : IsSteady (rodsWithin E R) wall.between := half.held (wall.isSteady_level R)
-  have distance {s : RodPlace E → ℝ} (steady : IsSteady (rodsWithin E R) s) :
-      IsSteady (rodsWithin E R) fun x => ‖wall.away (rodPoint x (s x))‖ :=
-    (IsSteady.comp wall.isSteady_away steady.rodPoint).norm
-  have push : IsSteady (rodsWithin E R) wall.betweenPush := by
-    refine IsSteady.smul ?_ (IsSteady.comp wall.isSteady_push between.rodPoint)
-    simp only [div_eq_mul_inv]
-    exact (IsSteady.const 0).max ((IsSteady.const 1).min
-      ((((distance half.neg).min (distance half)).sub (distance between)).mul (.const _)))
   have ends := isSteady_endsForce (R := R) wall.isSteady_push
-  exact ⟨ends.1.add push, ends.2.add (between.smul push)⟩
+  have push := wall.isSteady_betweenPush R
+  exact ⟨ends.1.add push, ends.2.add ((wall.isSteady_between R).smul push)⟩
 
 end Obstacle
 

@@ -30,7 +30,7 @@ form the balances between the parts can be read off.
    grows at the nominal rate times the load response at that load, and its length is what the load
    leaves of that, as in `YieldingLength`,
 
-     `dR/dt = g(c̄) · (R + 2r) · f(F)`,   `l = R (1 - F / K_a)`.
+     `dR/dt = g(c̄) · (R + 2r) · f(F)`,   `l = R / (1 + F / K_a)`.
 
 4. *The growth that happens sets the uptake.* The biomass `B_i` of a cell is that of its length at
    rest, so a load that shortens a cell takes none of it. A cell removes solute, through the same

@@ -4,7 +4,7 @@ public import MicroSimulator.Coordinates /- dotThree, crossThree -/
 public import MicroSimulator.Example /- Example, Rounded -/
 public import MicroSimulator.Growth.GrowthStep /- elongationRate -/
 public import MicroSimulator.Growth.YieldingLength /- yieldPerLoad, heldLoad -/
-public import MicroSimulator.Mechanics.Contact.Rows /- Colony, linkRow, contactLever, sphereLever -/
+public import MicroSimulator.Mechanics.Contact.Rows /- Colony, linkRow, contactLever -/
 public import MicroSimulator.Mechanics.Links /- LinkGroup -/
 public import MicroSimulator.Mechanics.Swimming /- DragBalance.swimming -/
 
@@ -75,14 +75,13 @@ structure RowSide (K : Type*) where
 /-- **A contact on one of its cells**, of center `x`, axis `p`, centerline `l` and radius `r`. The
 contact is at `y` on the surface of the cell, with the normal `m` out of it, and its force acts at
 `place`. -/
-def contactSide [Max K] [Min K] [LE K] [DecidableLE K] (x p : Fin 3 → K) (l r : K)
+def contactSide [Max K] [Min K] [OfNat K 10] (x p : Fin 3 → K) (l r : K)
     (place y m : Fin 3 → K) : RowSide K :=
   let push i := -m i
-  let t := dotThree p (fun i => y i - r * m i - x i) / l
+  let s := max (-(l / 2)) (min (l / 2) (dotThree p (fun i => y i - r * m i - x i)))
   { force := push
     torque := crossThree (fun i => place i - x i) push
-    lever := if l ≤ 0 then sphereLever (dotThree p m)
-      else max 0 (max (-(1 / 2)) (min (1 / 2) t) * dotThree p m) }
+    lever := contactLever (dotThree p m) s l (r / 10) }
 
 /-- **The end of the centerline** of a cell on the side `σ`. -/
 def poleEnd (x p : Fin 3 → K) (l σ : K) : Fin 3 → K := fun i => x i + σ * l / 2 * p i
@@ -161,19 +160,6 @@ theorem crossThree_eq_torqueOf (arm F : Fin 3 → ℝ) :
     WithLp.toLp 2 (crossThree arm F) = torqueOf (WithLp.toLp 2 arm) (WithLp.toLp 2 F) := by
   rw [crossThree_eq]
   rfl
-
-/-- **The lever of a contact** is that of `Rows`, at the place on the centerline nearest to it. -/
-theorem contactSide_lever (place : Fin 3 → ℝ) (l_pos : 0 < l) :
-    (contactSide x p l r place y m).lever = contactLever (WithLp.toLp 2 p) (WithLp.toLp 2 m)
-      (max (-(1 / 2)) (min (1 / 2) (dotThree p (fun i => y i - r * m i - x i) / l))) := by
-  rw [contactLever, inner_toLp]
-  exact ite_eq_right l_pos.not_ge
-
-/-- **The lever of a contact on a sphere** is that of `Rows`. -/
-theorem contactSide_lever_sphere (place : Fin 3 → ℝ) :
-    (contactSide x p 0 r place y m).lever = sphereLever ⟪WithLp.toLp 2 p, WithLp.toLp 2 m⟫ := by
-  rw [inner_toLp]
-  exact ite_eq_left le_rfl
 
 /-- **One axis of a group of links** is the row of `Rows`. -/
 theorem linkSide_eq {κ : Type*} [DecidableEq κ] (cell : κ) (axis : Fin 3)
@@ -494,7 +480,8 @@ def outcome (index : ℕ) (b : Cell) : Outcome :=
     ω := fun i => if b.held then 0 else twisted i + b.ζ 3 / tumble * b.Ω i
     load := load
     rate := loadedRate (elongationRate (b.growth : Rounded) b.r R) f
-      (yieldPerLoad R state.stiffness state.h) (heldLoad R b.C state.stiffness) load
+      (yieldPerLoad (b.l : Rounded) state.stiffness state.h)
+      (if b.l = 0 then 0 else heldLoad (b.l : Rounded) b.C state.stiffness) load
     f := f }
 
 /-- **The worked example of a substep**, from the rows to the state it ends in. -/
@@ -624,6 +611,19 @@ def pulledAndStalled : State where
     { cell := 1, σ := -1, anchor := ![5 / 2, 0, 1], compliance := 1 / 8, capacity := 8
       g := ![6, 2, 3] }]
 
+/-- A cell that is nearly round, whose length is less than a tenth of its radius. Walls press on it
+at an end, between its ends, and across its axis. -/
+def nearlyRound : State where
+  cells := [
+    { x := ![1, 1 / 2, 0], p := ![1, 0, 0], l := 1 / 32, r := 1 / 2, u := ![1 / 4, 0, 1 / 8]
+      Ω := ![0, 1 / 4, 0], growth := 1 / 2, C := 1 / 256
+      ζ := ![859 / 1024, 1883 / 1024, 1883 / 8192, 422153 / 4194304] }]
+  contacts := [
+    { first := 0, y := ![97 / 64, 1 / 2, 0], n := ![1, 0, 0], φ := -1 / 16, g := 1 },
+    { first := 0, y := ![177 / 128, 3 / 4, 0], n := ![3 / 4, 1 / 2, 0], φ := -1 / 32, g := 3 / 4 },
+    { first := 0, y := ![1, 0, 0], n := ![0, -1, 0], φ := -1 / 16, g := 1 / 2 }]
+  links := []
+
 /-- Three cells in a row, of two strains. The middle one holds on to both of the others, and its
 contact with one of them pulls, which takes off it some of the load of its contact with the other.
 A wall presses on each of them and holds none. -/
@@ -686,6 +686,7 @@ formulas to be asked, and some are not, so that every component has a part. -/
 def examples : List Example := [
   colony.worked "cells among walls, held by links",
   pulledAndStalled.worked "a cell that is pulled and a cell that has stalled",
+  nearlyRound.worked "a cell that is nearly round",
   holding.worked "cells that hold on to each other",
   chain.worked "a chain of cells"]
 

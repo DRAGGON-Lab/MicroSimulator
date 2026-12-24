@@ -296,9 +296,10 @@ __device__ inline void step_bodies(uint cell, const ContactStepBindings& b, Cont
     const float* rate = b.drift + 6u * cell;
     body.drift_angular = make_float4(rate[3], rate[4], rate[5], 0.0f);
   }
-  // The cell's length yields to its axial load by the compliance of its
-  // length at rest, and its compression holds a load already.
-  float yielding = p.axial_compliance * (center.w + rates.z);
+  // The load presses out of the cell a multiple of the length it has, and its
+  // compression holds a load already. A cell divided into halves without a
+  // length keeps what was pressed out of them, which stands for a length here.
+  float yielding = p.axial_compliance * (center.w > 0.0f ? center.w : rates.z);
   float elastic = p.dt > 0.0f ? yielding / p.dt : 0.0f;
   float held = yielding > 0.0f ? rates.z / yielding : 0.0f;
   body.drift_linear.w = elastic;
@@ -501,18 +502,19 @@ __device__ inline float step_compliance(ContactTouch touch, ContactStepParams p)
 // point is `point` and whose normal points out of the cell. The cylinder
 // stretches uniformly about its center and the caps ride on its ends. The
 // ends of a sphere are both at its center, and the one that moves toward the
-// contact closes it.
+// contact closes it. A cell shorter than a tenth of its radius lies between
+// the two, so that its load has no jump as a contact passes along it.
 __device__ inline float step_length_lever(float4 center, float4 axis, float3 point,
                                           float3 outward) {
   float length = center.w;
+  float shortest = short_cell_radii * axis.w;
   float3 direction = make_float3(axis.x, axis.y, axis.z);
-  if (length <= 1.0e-6f) {
-    return 0.5f * fabsf(dot(direction, outward));
-  }
   float3 position = make_float3(center.x, center.y, center.z);
-  float coordinate = dot(direction, (point - position)) / length;
-  float lever = fminf(fmaxf(coordinate, -0.5f), 0.5f) * dot(direction, outward);
-  return lever > 0.0f ? lever : 0.0f;
+  float along = dot(direction, outward);
+  float place = fminf(fmaxf(dot(direction, (point - position)), -0.5f * length), 0.5f * length);
+  float rod = fmaxf(place * along, 0.0f) / fmaxf(length, shortest);
+  float sphere = 0.5f * fabsf(along);
+  return rod + (1.0f - fminf(length / shortest, 1.0f)) * sphere;
 }
 
 // The most that the two cells of a touch pull at each other, by their
@@ -1028,7 +1030,8 @@ __device__ inline void step_move(uint cell, const ContactStepBindings& b, Contac
     direction = (turned * (1.0f / magnitude));
   }
   float length = center.w + response.linear_length.w * p.dt;
-  if (!step_finite(position) || !step_finite(direction) || !isfinite(length) || length < 0.0f) {
+  if (!step_finite(position) || !step_finite(direction) || !isfinite(length) || length < 0.0f ||
+      (length == 0.0f && center.w > 0.0f)) {
     b.status[MS_STEP_MOVE_INVALID] = 1u;
     return;
   }

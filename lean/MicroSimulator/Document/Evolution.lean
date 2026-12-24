@@ -78,7 +78,7 @@ theorem rod_eq {t : ℝ} (t_mem : t ∈ Icc 0 T) (i : start.alive) :
   generalize motion.rod t i = rod at *
   obtain ⟨x, p, l, r, _, _, _⟩ := rod
   obtain ⟨x', p', l', r', _, _, _⟩ := rest
-  simp only [lengthUnderLoad, zero_div, sub_zero, mul_one] at x_eq p_eq r_eq l_eq
+  simp only [lengthUnderLoad, zero_div, add_zero, div_one] at x_eq p_eq r_eq l_eq
   subst x_eq p_eq r_eq l_eq
   rfl
 

@@ -26,6 +26,7 @@ using microsimulator::shared::growth_load_law_exponential;
 using microsimulator::shared::growth_load_law_linear;
 using microsimulator::shared::pi;
 using microsimulator::shared::segment_minimization_iterations;
+using microsimulator::shared::short_cell_radii;
 
 #include "shared/device_types.h"
 

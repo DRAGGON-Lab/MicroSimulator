@@ -38,6 +38,16 @@ An obstacle that cells live outside pushes as a smaller convex body $K$ with a s
 
 Each end of the centerline is a contact. The third is at the point $s$ between them that minimizes $\delta(s)^2 + 10^{-3} s^2$, with $s$ measured from the middle of the cell. The second term picks one point where the cell lies flat, and makes the point move continuously. The weight of the third contact also has the factor $\min(1, (\delta_{\mathrm{end}} - \delta(s)) / \rho)$, where $\delta_{\mathrm{end}}$ is the distance of the nearer end, so that it vanishes where an end is as near.
 
+### The load along a cell
+
+A contact at the place $s$ along a cell of length $l$ presses on it along its axis with its force times a lever. For a rod that is $\max(0, s a) / l$, where $a$ is the part of the contact's outward normal along the axis, and for a sphere it is $|a|/2$. On a rod of almost no length the first jumps as the contact passes from one end to the other, by up to half of $|a|$ however short the rod is. With $l_0$ a tenth of the cell's radius, the lever is
+
+$$
+\frac{\max(0, s a)}{\max(l, l_0)} + \Bigl(1 - \min\bigl(1, \tfrac{l}{l_0}\bigr)\Bigr) \frac{|a|}{2} ,
+$$
+
+which is that of a rod from the length $l_0$ on and that of a sphere at the length zero. A contact at an end of the cell has the same lever under all three. [`Load`](../../../lean/MicroSimulator/Mechanics/Contact/Load.lean) proves that the load of cells and walls that push has no jump.
+
 ### Accepting a substep
 
 A substep is accepted when each overlap is no more than its force presses in. Where the weight fades that test says nothing, since a contact of no weight has no force at any depth. A substep therefore also may not deepen an overlap by more than 0.05 µm beyond where it began, once the overlap reaches the depth at which cells of a pair begin to lose their push, or at which a centerline enters a wall. A substep that does is tried again at a shorter length, so a cell can be pressed through another and cannot leap through it.

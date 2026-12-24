@@ -36,9 +36,7 @@ Each package below gives a feature its meaning in `Model.coupled`, adds what the
 | Package | Delivers | Size |
 | --- | --- | --- |
 | stokes-brinkman-weak-solutions | One weak Stokes-Brinkman flow for given bodies, which depends continuously on them, and that a classical flow is weak | large |
-| cells-that-push | Contact in a chamber and over a floor, whose force does not jump between cells or at walls ([`PairForce`](MicroSimulator/Mechanics/Contact/PairForce.lean), [`WallForce`](MicroSimulator/Mechanics/Contact/WallForce.lean)), and the condition that a round chamber is wider than its cells | research |
-| load-without-jumps | That the load along a cell varies no faster than a multiple of the cells' places, as their force and moments do ([`PairForce`](MicroSimulator/Mechanics/Contact/PairForce.lean)), down to the length zero of a sphere, or a law of load that does | medium |
-| shortening-cells | That a load leaves a cell a positive length, or a law of shortening that always does | research |
+| cells-that-push | Contact in a chamber and over a floor, whose force and load do not jump between cells or at walls ([`PairForce`](MicroSimulator/Mechanics/Contact/PairForce.lean), [`WallForce`](MicroSimulator/Mechanics/Contact/WallForce.lean), [`Load`](MicroSimulator/Mechanics/Contact/Load.lean)), the length and the load of a cell found from each other, and the condition that a round chamber is wider than its cells | research |
 | flow-through-ports | Speeds, pressures, and schedules at the ports, and signals that enter and leave with the flow | large |
 | shallow-flow-law | The shallow flow as a law of flow, whose velocity jumps where the depth does | research |
 | reservoirs | Concentrations that answer what the ports carry | large |

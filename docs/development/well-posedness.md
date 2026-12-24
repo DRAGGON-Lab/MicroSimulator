@@ -70,8 +70,8 @@ The aim is met when that list is the whole format: every document that can be wr
 | Member | Refused | Proved | To prove |
 | --- | --- | --- | --- |
 | `mechanics.enabled` false | | Growth and chemistry of cells that nothing moves | |
-| `contactStiffness`, `wallStiffness` | | | A motion under contact. The forces between cells, and of walls and obstacles on them, are proved to have no jump. The load along a cell is not |
-| `axialStiffness` | | | A length that shortens under load and must stay positive |
+| `contactStiffness`, `wallStiffness` | | | A motion under contact. The forces between cells, and of walls and obstacles on them, are proved to have no jump, and so is the load they put along a cell |
+| `axialStiffness` | | | A length that shortens under load. The law is proved to leave every cell a positive length |
 | `load` | | | Growth that depends on the contact force |
 | `flowFeedback.hindrance`, `maxVolumeFraction` | | | Drag that rises with crowding |
 | `flowFeedback.averagingRadius` | | | Forces spread over the fluid |

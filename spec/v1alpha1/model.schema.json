@@ -1421,7 +1421,7 @@
           "default": 20000.0
         },
         "axialStiffness": {
-          "description": "The axial load that would press a cell's length to nothing if its length went on yielding in proportion, in pN: the stiffness of the cell's wall times its cross-section. A cell under an axial load F is shorter than its length at rest by the fraction F over this.",
+          "description": "The stiffness of a cell's length, in pN: that of its wall times its cross-section. A cell under an axial load F has its length at rest divided by 1 + F over this, so a load equal to it halves the cell. For small loads the cell is shorter by the fraction F over this.",
           "$ref": "#/$defs/real",
           "default": 1000000.0
         },

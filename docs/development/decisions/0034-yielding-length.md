@@ -11,11 +11,11 @@ Cells under such loads are not rigid along their length. They shorten by a tenth
 
 ## Decision
 
-**A cell has a length at rest, and its length is that less what its load presses out.** The world keeps each cell's `compression`, its length at rest less its length. With axial stiffness `K`, a cell under axial load `F` has length `R (1 - F / K)`.
+**A cell has a length at rest, and its length is that less what its load presses out.** The world keeps each cell's `compression`, its length at rest less its length. With axial stiffness `K`, a cell under axial load `F` has length `R / (1 + F / K)`. That is `R (1 - F / K)`, the elastic rod, for loads well below `K`, and unlike the rod it leaves the cell a length under any load, which [a model needs to be well posed](../well-posedness.md).
 
 **The length at rest is what grows.** It elongates at the cell's rate times the factor of its load response. A stalled cell therefore holds a compression, and a cell freed of its load recovers.
 
-**The yield is part of a cell's response in the solve.** Over a substep the rate of change of a cell's length falls by `R / (K dt)` per unit of load, measured from the load its compression holds as the substep begins. The term is linear and decreasing in the load, as the linear load response is, so each substep stays a bounded convex problem and needs no new rows. When a substep is accepted, the length at rest advances by the growth the solve found and the compression is what remains over the new length.
+**The yield is part of a cell's response in the solve.** Over a substep the rate of change of a cell's length falls by `L / (K dt)` per unit of load, for the length `L` as the substep begins, measured from the load its compression holds as the substep begins. The term is linear and decreasing in the load, as the linear load response is, so each substep stays a bounded convex problem and needs no new rows. When a substep is accepted, the length at rest advances by the growth the solve found and the compression is what remains over the new length.
 
 **The default stiffness is a micronewton**, from the wall modulus that Tuson and colleagues fitted to *E. coli* in gels, a wall four nanometers thick, and a cell a micrometer wide.
 

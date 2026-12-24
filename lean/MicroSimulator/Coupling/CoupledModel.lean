@@ -29,7 +29,7 @@ The calculations of a device are joined by what each passes to the others.
      `dR/dt = g (R + 2r) f(F)`.
 
    A coccus, whose `R` is zero, therefore grows. The load also shortens the cell, to the length
-   `R (1 - F / K_a)` of `YieldingLength`.
+   `R / (1 + F / K_a)` of `YieldingLength`.
 3. *The growth that happens sets the exchange.* What a cell gives to the fluid or takes from it may
    depend on `dB/dt = πr² dR/dt`. A release is spread by the exchange kernel. An uptake is taken in
    proportion to what is there as well, `w c / ∫ w c`, so that a place that holds nothing gives

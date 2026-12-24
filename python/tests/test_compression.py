@@ -70,12 +70,11 @@ def test_a_stalled_cell_is_shorter_than_its_rest_length_by_its_load(backend: Bac
     held = simulation.cell(cell)
     load = result.axial_loads[held.slot]
     # The walls hold the cell at their separation, its growth stalls at the
-    # stall load, and that load has pressed the fraction load / stiffness out
-    # of its length at rest.
+    # stall load, and that load has pressed the fraction load / stiffness of its
+    # length out of it.
     assert math.isclose(held.length, 3.0, abs_tol=2e-3)
     assert math.isclose(load, 4.0, rel_tol=1e-3)
-    rest = held.length + held.compression
-    assert math.isclose(held.compression, rest * load / 100.0, rel_tol=1e-4)
+    assert math.isclose(held.compression, held.length * load / 100.0, rel_tol=1e-3)
 
     # The stalled cell stays as it is.
     again = simulation.step(0.05, parameters)
@@ -101,9 +100,25 @@ def test_a_cell_that_grows_whatever_its_load_stores_its_growth(backend: BackendK
     assert grown > 1.5 * rest
     # The load is that of the compression to first order in the growth of a
     # step, which is a twentieth of the cell here.
-    assert math.isclose(load, 100.0 * held.compression / grown, rel_tol=0.06)
+    assert math.isclose(load, 100.0 * held.compression / held.length, rel_tol=0.06)
     # Each wall yields to the load by its own stiffness.
     assert math.isclose(held.length, 3.0 + 2.0 * load / 1.0e4, abs_tol=2e-3)
+
+
+@pytest.mark.parametrize("backend", BACKENDS)
+def test_a_load_above_the_stiffness_leaves_a_cell_its_length(backend: BackendKind) -> None:
+    simulation = _simulation(backend)
+    _between_walls(simulation, 2.0)
+    cell = simulation.add_cell(_rod(3.0))
+    parameters = _parameters(axial_stiffness=100.0, stall_load=None)
+    for _ in range(29):
+        simulation.step(0.05, parameters)
+    result = simulation.step(0.05, parameters)
+    held = simulation.cell(cell)
+    load = result.axial_loads[held.slot]
+    assert load > 200.0
+    assert math.isclose(held.length, 3.0 + 2.0 * load / 1.0e4, abs_tol=5e-3)
+    assert math.isclose(load, 100.0 * held.compression / held.length, rel_tol=0.1)
 
 
 @pytest.mark.parametrize("backend", BACKENDS)

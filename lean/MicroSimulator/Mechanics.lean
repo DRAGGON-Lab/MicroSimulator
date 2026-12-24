@@ -14,6 +14,7 @@ public import MicroSimulator.Mechanics.Contact.Crossing
 public import MicroSimulator.Mechanics.Contact.ClosestPoints
 public import MicroSimulator.Mechanics.Contact.PairForce
 public import MicroSimulator.Mechanics.Contact.WallForce
+public import MicroSimulator.Mechanics.Contact.Load
 public import MicroSimulator.Mechanics.Contact.Rows
 public import MicroSimulator.Mechanics.Contact.Substep
 public import MicroSimulator.Mechanics.Drag.Crowded
@@ -29,5 +30,6 @@ The mechanics of cells in contact: the drag on a cell and the motion a force giv
 problem of a colony and its solution, the walls that confine it, the links that hold it, and the
 joints that keep its cells in chains. `Crossing` proves that a contact whose normal is chosen where
 two centerlines meet gives the cells two motions, `PairForce` that the force between two cells,
-which vanishes there, has no jump, and `WallForce` the same of walls and obstacles.
+which vanishes there, has no jump, `WallForce` the same of walls and obstacles, and
+`Load` the same of the load along a cell.
 -/
