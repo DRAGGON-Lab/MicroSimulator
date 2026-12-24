@@ -10,11 +10,13 @@ Each cell also has a stable identifier that never changes and is never given to 
 
 ## Finding contacts
 
-Every backend finds contacts natively in two phases. The broad phase pads each capsule's bounding box, places the boxes in a hashed uniform grid, and has each cell collect candidate partners from the 27 grid boxes around its own. The narrow phase then computes, for each candidate pair, the closest points of the two centerlines, a unit normal, and a signed separation that is negative when the capsules overlap. Two nearly parallel rods lying side by side produce two contacts, one toward each end, so that the pair resists turning as well as approach.
+Every backend finds contacts natively in two phases. The broad phase pads each capsule's bounding box, places the boxes in a hashed uniform grid, and has each cell collect candidate partners from the 27 grid boxes around its own. The narrow phase then computes, for each candidate pair, the closest points of the two centerlines, a unit normal, and a signed separation that is negative when the capsules overlap. Two nearly parallel rods lying side by side produce two contacts, one toward each end of the length they share, so that the pair resists turning as well as approach.
 
 Storage grows to hold whatever a detection finds, so the engine places no cap on the number of contacts a cell can have. Contacts are ordered by the identifiers of their cells, which makes the list the same from run to run.
 
-When two centerlines touch or cross, the closest points coincide and give no normal. The engine then tries the cross product of the two axes, then the center separation perpendicular to the axis, then a fixed perpendicular direction, so every normal is deterministic and of unit length.
+Each contact has a weight, the share of a full contact's force that it pushes with, and the weights make the force on a pair vary without a jump as the pair moves ([ADR 0043](../development/decisions/0043-contact-without-jumps.md)). Three things change continuously. As two rods turn apart, both contacts move to the closest points of the centerlines, which they reach when the sine of the angle between the axes is 0.1, and their weights fall from one each to one between them. As two rods side by side slide past each other's ends, the weights fall in the same way once the length they share is less than the sum of their radii. And where the closest points of two centerlines are less than half a radius apart, the weight falls in proportion to their distance, because centerlines that meet have no normal to push along.
+
+Two rods whose centerlines meet exactly therefore do not push on each other. They rest there until growth, division, or another cell moves one of them, after which they part. Give founders separate places.
 
 ## Contact with growth
 
@@ -30,7 +32,7 @@ $$
 
 The second term is the separation the contact forces produce: cells move at their force divided by what resists them, which the next section describes.
 
-The third term is the gap that growth closes. $\Lambda g$ is the axial load on each cell; a row contributes its multiplier times a lever, which is one half for a contact on a cap along the axis and zero for a contact on the side. $\rho$ is the nominal elongation rate of each cell, its growth rate times its full length, caps included, at the start of the step, and $f$ is the growth load response, a factor between zero and one. The last term is the compliance $c$ of each row, described below.
+The third term is the gap that growth closes. $\Lambda g$ is the axial load on each cell; a row contributes its multiplier times a lever, which is one half for a contact on a cap along the axis and zero for a contact on the side. $\rho$ is the nominal elongation rate of each cell, its growth rate times its full length, caps included, at the start of the step, and $f$ is the growth load response, a factor between zero and one. The last term is the compliance $c$ of each row, described below. A contact of weight $w$ has its row of $J$ and $\Lambda$ and its gap $\phi$ scaled by $\sqrt w$, which makes its force $w$ times that of a full contact.
 
 The solution satisfies, for every row,
 

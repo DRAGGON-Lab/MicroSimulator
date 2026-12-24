@@ -476,7 +476,7 @@ inline void step_touches_fill(uint index, const ContactStepBindings& b, ContactS
     ExternalContactRecord record = b.wall_records[index - cells];
     ulong id = b.constraints[record.constraint].id;
     touch.point = record.point;
-    touch.normal = record.normal;
+    touch.normal = float4{record.normal.x, record.normal.y, record.normal.z, 1.0f};
     touch.first = record.cell;
     touch.second = MS_STEP_NO_SECOND;
     touch.partner_low = uint(id & 0xffffffffu);
@@ -532,11 +532,17 @@ inline float step_hold(ContactTouch touch, const ContactStepBindings& b, Contact
 // deeper than the recovery limit asks for only that much separation, and is
 // stiffened in proportion so that a pair unable to separate still meets the
 // full contact force of its overlap.
+//
+// A contact of weight w pushes with w times the force of a full one. Its row is
+// scaled by the root of w, which leaves the solve as well conditioned as
+// that of full contacts: a multiplier m exerts the force sqrt(w) m, and the
+// row's gap is sqrt(w) times the contact's.
 inline ContactRowData step_make_row(ContactTouch touch, const ContactStepBindings& b,
                                     const float4* centers, const float4* axes,
                                     ContactStepParams p) {
   float separation = touch.point.w;
   float compliance = step_compliance(touch, p);
+  float scale = std::sqrt(touch.normal.w);
   Vec3f point = Vec3f{touch.point.x, touch.point.y, touch.point.z};
   Vec3f normal = Vec3f{touch.normal.x, touch.normal.y, touch.normal.z};
   float4 first_center = centers[touch.first];
@@ -544,7 +550,7 @@ inline ContactRowData step_make_row(ContactTouch touch, const ContactStepBinding
   ContactRowData row = {};
   row.first_slot = touch.first;
   row.second_slot = touch.second;
-  row.lower = -step_hold(touch, b, p);
+  row.lower = -scale * step_hold(touch, b, p);
   row.upper = INFINITY;
   float offset = separation > -p.recovery ? separation : -p.recovery;
   float row_compliance =
@@ -552,8 +558,10 @@ inline ContactRowData step_make_row(ContactTouch touch, const ContactStepBinding
   Vec3f first_arm = cross((point - Vec3f{first_center.x, first_center.y, first_center.z}), normal);
   Vec3f first_centerline = (point - (normal * first_axis.w));
   float first_lever = step_length_lever(first_center, first_axis, first_centerline, normal);
-  row.first_linear = float4{-normal.x, -normal.y, -normal.z, first_lever};
-  row.first_angular = float4{-first_arm.x, -first_arm.y, -first_arm.z, offset};
+  row.first_linear =
+      float4{-normal.x * scale, -normal.y * scale, -normal.z * scale, first_lever * scale};
+  row.first_angular =
+      float4{-first_arm.x * scale, -first_arm.y * scale, -first_arm.z * scale, offset * scale};
   row.second_linear = float4{0.0f, 0.0f, 0.0f, 0.0f};
   row.second_angular = float4{0.0f, 0.0f, 0.0f, row_compliance};
   if (touch.second != MS_STEP_NO_SECOND) {
@@ -564,7 +572,9 @@ inline ContactRowData step_make_row(ContactTouch touch, const ContactStepBinding
     Vec3f second_centerline = (point + (normal * (separation + second_axis.w)));
     float second_lever =
         step_length_lever(second_center, second_axis, second_centerline, (normal * -1.0f));
-    row.second_linear = float4{normal.x, normal.y, normal.z, second_lever};
+    row.second_linear =
+        float4{normal.x * scale, normal.y * scale, normal.z * scale, second_lever * scale};
+    second_arm = second_arm * scale;
     row.second_angular = float4{second_arm.x, second_arm.y, second_arm.z, row_compliance};
   }
   return row;
@@ -1052,10 +1062,12 @@ inline void step_overlap_flags(uint index, const ContactStepBindings& b, Contact
     step_raise(b, MS_STEP_MAX_OVERLAP, depth);
   }
   // A solve that stopped at the residual of rounding leaves overlaps of its
-  // size, which no further row would resolve.
-  float allowed = step_word_float(b, MS_STEP_SLACK) +
+  // size, which no further row would resolve. A multiplier presses in the
+  // overlap that its row scales by the root of the contact's weight.
+  float scale = std::sqrt(touch.normal.w);
+  float allowed = scale * step_word_float(b, MS_STEP_SLACK) +
                   std::max(force, 0.0f) * step_compliance(touch, p) + b.solve_state[0].floor;
-  b.found_flags[index] = touch.point.w < -allowed ? 1u : 0u;
+  b.found_flags[index] = scale * depth > allowed ? 1u : 0u;
 }
 
 // The rows of the overlapping contacts go after the rows already solved, for

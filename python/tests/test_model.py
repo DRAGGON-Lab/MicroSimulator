@@ -462,10 +462,13 @@ def test_floor_contact_recovers_after_resume_and_leaves_room_above(
         ms.Model.builder("stack")
         .on(ms.Backend(backend))
         .inside(ms.Substrate())
-        .inoculate(ms.Strain("rods").with_radius(0.5), [ms.Founder(), ms.Founder()])
+        .inoculate(
+            ms.Strain("rods").with_radius(0.5),
+            [ms.Founder(position=(0.0, 0.0, z)) for z in (0.5, 0.6)],
+        )
         .build()
     )
-    # Coincident rods separate vertically. The lower one must bear against the floor.
+    # One rod just above the other rises off it. The lower one must bear against the floor.
     model.run(steps=30, dt=0.02)
     np.testing.assert_allclose(sorted(model.positions()[:, 2]), [0.5, 1.5], atol=0.002)
 
@@ -484,14 +487,28 @@ def test_floor_contact_recovers_after_resume_and_leaves_room_above(
     assert math.isclose(resumed.positions()[i, 2], 0.5, abs_tol=0.002)
 
 
-def test_an_explicit_empty_chamber_preserves_free_three_dimensional_motion() -> None:
+def test_rods_at_one_place_rest_there_until_something_moves_them() -> None:
     model = (
-        ms.Model.builder("free")
+        ms.Model.builder("coincident")
         .inside(ms.Chamber())
         .inoculate(ms.Strain("rods").with_radius(0.5), [ms.Founder(), ms.Founder()])
         .build()
     )
+    model.run(steps=30, dt=0.02)
+    np.testing.assert_array_equal(model.positions(), np.zeros((2, 3)))
+
+
+def test_an_explicit_empty_chamber_preserves_free_three_dimensional_motion() -> None:
+    model = (
+        ms.Model.builder("free")
+        .inside(ms.Chamber())
+        .inoculate(
+            ms.Strain("rods").with_radius(0.5),
+            [ms.Founder(position=(0.0, 0.0, z)) for z in (-0.0625, 0.0625)],
+        )
+        .build()
+    )
     free = ms.Model.from_definition(model.definition)
-    np.testing.assert_array_equal(free.positions()[:, 2], [0, 0])
+    np.testing.assert_array_equal(free.positions()[:, 2], [-0.0625, 0.0625])
     free.run(steps=30, dt=0.02)
     np.testing.assert_allclose(sorted(free.positions()[:, 2]), [-0.5, 0.5], atol=0.002)

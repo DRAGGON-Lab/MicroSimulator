@@ -22,7 +22,7 @@ Storage grows to the candidates and contacts a detection finds; a device detecti
 
 There is no scientific contact cap. Allocation failure is explicit. In deterministic mode, contacts are ordered by stable endpoint IDs and contact ordinal. Fast mode may use backend-native ordering, but consumers must not infer identity from contact-array position.
 
-The narrow phase distinguishes one-row from two-row contacts and weights each row of a two-row contact by `1/sqrt(2)`. Degenerate normals are resolved deterministically by projecting center displacement perpendicular to the rod axis; if that also vanishes, the least-aligned Cartesian basis axis defines a perpendicular. Every emitted normal must be finite and unit length.
+The narrow phase distinguishes one-row from two-row contacts and gives each contact a weight, so that the force on a pair varies without a jump ([ADR 0043](0043-contact-without-jumps.md)). Every emitted normal must be finite and unit length.
 
 Contacts are the input to the [contact dynamics](0026-contact-dynamics.md) solve, which turns each one into a row with a non-negative force and solves contact together with growth. That record defines the cell drag, the solve, and how cells and walls are kept apart.
 

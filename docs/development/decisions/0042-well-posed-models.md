@@ -54,6 +54,6 @@ The check asks for the following. The first six concern the expressions of a doc
 - A prototype of the check on expressions, conditions, transitions, and diffusion accepts 46 of the repository's 51 model documents. The other five are `biopixel` and the conjugation tutorial, which state a probability of changing on contact; two examples of a layout's defaults, which leave diffusion at zero; and `everything`, which exists to use every operation. The prototype does not check reservoirs.
 - `Transition.probability` and the default of `diffusion` leave the format, and documents that rely on them are rewritten.
 - Changing a rate law can turn a model that runs into one that is refused. The refusal comes before the first step.
-- Three parts of the engine may have to change instead of being proved. The force between two cells jumps where their centerlines cross, the shallow flow jumps where the depth of a layout does, and cohesion depends on whether two cells have touched before.
+- Two parts of the engine may have to change instead of being proved. The shallow flow jumps where the depth of a layout does, and cohesion depends on whether two cells have touched before.
 - A model with continuous noise, such as the Brownian motion of cells, needs a theory that the library does not have, and is not added without it.
 - The state of a run that a program edits between steps is the start of a new history, and the check applies to it as to any start.

@@ -29,6 +29,9 @@ struct CellContact {
   Vec3 point_on_first{};
   Vec3 normal{};
   float signed_separation{0.0F};
+  // The share of a full contact's force that this one pushes with. It lets the
+  // force on a pair vary without a jump as the pair's contact points change.
+  float weight{1.0F};
 };
 
 void validate_contact_parameters(const ContactParameters& parameters);

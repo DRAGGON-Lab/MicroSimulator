@@ -288,7 +288,8 @@ struct CellContactData {
 };
 
 // One contact between two cells: the point on the first cell's surface with
-// the separation in w, the unit normal from the first cell to the second,
+// the separation in w, the unit normal from the first cell to the second with
+// the share of a full contact's force that it pushes with in w,
 // the two slots, and the contact's ordinal among the pair's contact points.
 struct CellContactRecord {
   float4 point;
@@ -300,7 +301,8 @@ struct CellContactRecord {
 };
 
 // A contact a substep's rows are made from: the point on the first cell's
-// surface with the separation in w, the unit normal, the first cell's
+// surface with the separation in w, the unit normal with the contact's weight
+// in w, the first cell's
 // slot, the second cell's slot or 0xffffffff for a wall, and the partner that
 // identifies the contact from one substep to the next, the second slot or the
 // constraint id, as two words.
