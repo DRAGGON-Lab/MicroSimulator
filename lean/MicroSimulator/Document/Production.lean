@@ -344,6 +344,16 @@ theorem exists_tumbling_le (sound : model.isSound) (covered : model.coversDevice
   exact (small _ _ range.census_nonneg fun _ _ w _ => le w).trans
     (Finset.single_le_sum (fun s _ => D_nonneg s) (Finset.mem_univ _))
 
+/-- **One rate for the random events** of all cells of such a colony. -/
+theorem exists_hazard_le (sound : model.isSound) (covered : model.coversDevice) (K : ℝ) :
+    ∃ Λ : ℝ, 0 ≤ Λ ∧ ∀ (reach : ℝ) (now : model.Posture)
+      (_ : InRange limits reach now.toState) (_ : model.Bears now),
+      (∀ v, census now.toState reach v ≤ K) → ∀ i sort, model.hazard now i sort ≤ Λ := by
+  obtain ⟨Λ, Λ_nonneg, slow⟩ := exists_tumbling_le limits sound covered K
+  refine ⟨Λ, Λ_nonneg, fun reach now range bears le i sort => ?_⟩
+  cases sort
+  exact slow reach now range bears le i
+
 /-- **A cell makes a species** no faster than the check says. -/
 theorem exists_expression_le (sound : model.isSound) (covered : model.coversDevice)
     (s : Fin model.names.species) (K : ℝ) :

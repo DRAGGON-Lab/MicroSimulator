@@ -6,32 +6,61 @@ public import MicroSimulator.Coupling.State /- State, IsAfterEvent -/
 # Events that change one cell
 
 Three events leave every other cell as it is. A cell may *change*, as when it becomes one of
-another strain, it may *leave* the colony, as when it dies, and it may *tumble*, which gives it
-another axis. The first two happen on a condition and the third by chance.
+another strain, it may *leave* the colony, as when it dies, and it may be *struck* by a random
+event, such as a tumble, which gives it another axis. The first two happen on a condition and the
+third by chance.
 -/
 
 @[expose] public section
 
 namespace MicroSimulator
 
-/-- **A cell after a tumble** has the axis `p`, and waits for its next random event from the
-start. -/
-def Cell.tumbled {ξ M : Type*} (cell : Cell ξ M) (p : ℝ³) (unit_p : ‖p‖ = 1) : Cell ξ M where
-  rest := { cell.rest with p := p, unit_p := unit_p }
-  C := cell.C
-  q := cell.q
-  mark := cell.mark
-  events := cell.events
-  chances := cell.chances + 1
-  waited := 0
+/-- **A cell after a random event of the sort `sort`** has had one more, and waits for the next one
+from the start. -/
+def Cell.struck {ξ η M : Type*} [DecidableEq η] (cell : Cell ξ η M) (sort : η) : Cell ξ η M :=
+  { cell with
+    chances := Function.update cell.chances sort (cell.chances sort + 1)
+    waited := Function.update cell.waited sort 0 }
+
+/-- **What a random event of the sort `sort` leaves of a cell as it was**: its place, its shape, and
+its species. It has had one more event of the sort, and waits for the next one from the start. Only
+its axis and its mark may change. -/
+structure Cell.IsStruck {ξ η M : Type*} [DecidableEq η] (after before : Cell ξ η M) (sort : η) :
+    Prop where
+  /-- it stays where it is -/
+  x_eq : after.rest.x = before.rest.x
+  /-- it is as long as before -/
+  l_eq : after.rest.l = before.rest.l
+  /-- it is as thick -/
+  r_eq : after.rest.r = before.rest.r
+  /-- it is as compressed -/
+  C_eq : after.C = before.C
+  /-- it holds as much of each species -/
+  q_eq : after.q = before.q
+  /-- it has had no event on a condition -/
+  events_eq : after.events = before.events
+  /-- it has had one more random event of the sort -/
+  chances_eq : after.chances = (before.struck sort).chances
+  /-- it waits for the next one from the start -/
+  waited_eq : after.waited = (before.struck sort).waited
+
+/-- **A cell after a tumble**, an event of the sort `sort`, has the axis `p`. -/
+def Cell.tumbled {ξ η M : Type*} [DecidableEq η] (cell : Cell ξ η M) (sort : η) (p : ℝ³)
+    (unit_p : ‖p‖ = 1) : Cell ξ η M :=
+  { cell.struck sort with rest := { cell.rest with p := p, unit_p := unit_p } }
+
+/-- A tumble leaves all but the axis. -/
+theorem Cell.isStruck_tumbled {ξ η M : Type*} [DecidableEq η] (cell : Cell ξ η M) (sort : η)
+    {p : ℝ³} (unit_p : ‖p‖ = 1) : (cell.tumbled sort p unit_p).IsStruck cell sort :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 namespace State
 
-variable {σ : Type*} {device : Device σ} {κ ξ M : Type*} (state : State device κ ξ M)
+variable {σ : Type*} {device : Device σ} {κ ξ η M : Type*} (state : State device κ ξ η M)
   (i : state.alive)
 
 /-- **A change of one cell.** Cell `i` takes the mark `mark`. -/
-def change (mark : M) : State device κ ξ M where
+def change (mark : M) : State device κ ξ η M where
   t := state.t
   alive := state.alive
   cell j := if j = i then { state.cell i with mark := mark, events := (state.cell i).events + 1 }
@@ -39,7 +68,7 @@ def change (mark : M) : State device κ ξ M where
   c := state.c
 
 /-- **A cell leaves the colony.** -/
-def remove : State device κ ξ M where
+def remove : State device κ ξ η M where
   t := state.t
   alive := state.alive.erase i
   cell j := state.cell ⟨j, Finset.mem_of_mem_erase j.2⟩
@@ -93,7 +122,7 @@ theorem isAfterEvent_remove : (state.remove i).IsAfterEvent state i where
   waited_born j new := absurd (Finset.mem_of_mem_erase j.2) new
 
 /-- **What is summed over the cells** loses what the cell that leaves adds. -/
-theorem sum_remove {A : Type*} [AddCommMonoid A] (f : Name → Cell ξ M → A) :
+theorem sum_remove {A : Type*} [AddCommMonoid A] (f : Name → Cell ξ η M → A) :
     f i (state.cell i) + ∑ j : (state.remove i).alive, f j ((state.remove i).cell j) =
       ∑ j : state.alive, f j (state.cell j) := by
   classical
@@ -109,48 +138,48 @@ theorem sum_remove {A : Type*} [AddCommMonoid A] (f : Name → Cell ξ M → A) 
   rw [before, after, ← Finset.add_sum_erase _ _ i.2]
   simp [each]
 
-/-! ### Tumbles -/
+/-! ### Random events -/
 
-/-- **A tumble.** Cell `i` takes the axis `p`, about its center, and waits for its next random event
-from the start. -/
-def tumble (p : ℝ³) (unit_p : ‖p‖ = 1) : State device κ ξ M where
+/-- **A random event that changes one cell.** Cell `i` becomes `cell`. -/
+def strike (cell : Cell ξ η M) : State device κ ξ η M where
   t := state.t
   alive := state.alive
-  cell j := if j = i then (state.cell i).tumbled p unit_p else state.cell j
+  cell j := if j = i then cell else state.cell j
   c := state.c
 
-variable {p : ℝ³} (unit_p : ‖p‖ = 1)
+variable (cell : Cell ξ η M)
 
-/-- What a tumble makes of its cell. -/
-theorem cell_tumble_self :
-    (state.tumble i p unit_p).cell i = (state.cell i).tumbled p unit_p :=
+/-- What such an event makes of its cell. -/
+theorem cell_strike_self : (state.strike i cell).cell i = cell :=
   ite_eq_left rfl
 
-/-- A tumble leaves the other cells as they are. -/
-theorem cell_tumble_of_ne {j : state.alive} (other : j ≠ i) :
-    (state.tumble i p unit_p).cell j = state.cell j :=
+/-- It leaves the other cells as they are. -/
+theorem cell_strike_of_ne {j : state.alive} (other : j ≠ i) :
+    (state.strike i cell).cell j = state.cell j :=
   ite_eq_right other
 
-/-- **A tumble is a random event of its cell.** -/
-theorem isAfterChance_tumble : (state.tumble i p unit_p).IsAfterChance state i where
+/-- **It is a random event of its cell** if it leaves the cell as one does. -/
+theorem isAfterChance_strike [DecidableEq η] {cell : Cell ξ η M} {sort : η}
+    (struck : cell.IsStruck (state.cell i) sort) :
+    (state.strike i cell).IsAfterChance state i sort where
   t_eq := rfl
   alive_subset := subset_rfl
   chances_acting j same :=
-    (congrArg (fun k => ((state.tumble i p unit_p).cell k).chances)
-      (Subtype.ext same : j = i)).trans (by rw [cell_tumble_self]; rfl)
+    (congrArg (fun k => ((state.strike i cell).cell k).chances)
+      (Subtype.ext same : j = i)).trans (by rw [cell_strike_self]; exact struck.chances_eq)
   waited_acting j same :=
-    (congrArg (fun k => ((state.tumble i p unit_p).cell k).waited)
-      (Subtype.ext same : j = i)).trans (by rw [cell_tumble_self]; rfl)
+    (congrArg (fun k => ((state.strike i cell).cell k).waited)
+      (Subtype.ext same : j = i)).trans (by rw [cell_strike_self]; exact struck.waited_eq)
   events_eq j := by
     by_cases same : j = i
-    · exact (congrArg (fun k => ((state.tumble i p unit_p).cell k).events) same).trans
-        ((congrArg Cell.events (state.cell_tumble_self i unit_p)).trans
-          (congrArg (fun k => (state.cell k).events) same.symm))
-    · exact congrArg Cell.events (state.cell_tumble_of_ne i unit_p (j := j) same)
+    · exact (congrArg (fun k => ((state.strike i cell).cell k).events) same).trans
+        ((congrArg Cell.events (state.cell_strike_self i cell)).trans
+          (struck.events_eq.trans (congrArg (fun k => (state.cell k).events) same.symm)))
+    · exact congrArg Cell.events (state.cell_strike_of_ne i cell (j := j) same)
   chances_other j other := congrArg Cell.chances
-    (state.cell_tumble_of_ne i unit_p (j := j) fun same => other (congrArg _ same))
+    (state.cell_strike_of_ne i cell (j := j) fun same => other (congrArg _ same))
   waited_other j other := congrArg Cell.waited
-    (state.cell_tumble_of_ne i unit_p (j := j) fun same => other (congrArg _ same))
+    (state.cell_strike_of_ne i cell (j := j) fun same => other (congrArg _ same))
 
 end State
 

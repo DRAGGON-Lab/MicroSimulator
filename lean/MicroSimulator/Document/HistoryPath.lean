@@ -19,7 +19,8 @@ namespace MicroSimulator.Model
 
 open Document
 
-variable {model : Model} {limits : model.Limits} {draws : Draws} {start state : model.State}
+variable {model : Model} {limits : model.Limits} {draws : Draws model.names.Chance}
+  {start state : model.State}
 
 /-! ### A posture is that of a state -/
 
@@ -31,7 +32,7 @@ theorem after_eq_leave {now : model.Posture} (same : now = settled state) (i : n
 
 /-- A cell is as far past a cause in the posture as in the state. -/
 theorem excess_eq_excessOf {now : model.Posture} (same : now = settled state) (i : now.alive)
-    (cause : Option model.Condition) :
+    (cause : model.Condition ⊕ model.names.Chance) :
     model.events.excess draws now i cause = excessOf draws state i cause := by
   subst same
   exact (excessOf_eq (i : state.alive) cause).symm

@@ -155,25 +155,27 @@ noncomputable def marginOf (state : model.State) (name : Name) (kind : model.Con
 
 open Classical in
 /-- **How far the cell with a name is past a cause** of an event: a condition, or the wait for its
-next tumble. -/
-noncomputable def excessOf (draws : Draws) (state : model.State) (name : Name) :
-    Option model.Condition → ℝ
-  | some kind => marginOf state name kind
-  | none => if alive : name ∈ state.alive then
-      (state.cell ⟨name, alive⟩).waited - draws.wait name (state.cell ⟨name, alive⟩) else -1
+next random event of a sort. -/
+noncomputable def excessOf (draws : Draws model.names.Chance) (state : model.State) (name : Name) :
+    model.Condition ⊕ model.names.Chance → ℝ
+  | .inl kind => marginOf state name kind
+  | .inr sort => if alive : name ∈ state.alive then
+      (state.cell ⟨name, alive⟩).waited sort - draws.wait name (state.cell ⟨name, alive⟩) sort
+    else -1
 
 /-- **An event is due** to the cell with a name, for given draws. -/
-def IsDueTo (draws : Draws) (state : model.State) (name : Name) : Prop :=
+def IsDueTo (draws : Draws model.names.Chance) (state : model.State) (name : Name) : Prop :=
   ∃ cause, 0 ≤ excessOf draws state name cause
 
 open Classical in
 /-- **What the event of the cell with a name leaves**, for given draws. -/
-noncomputable def leave (draws : Draws) (state : model.State) (name : Name) : model.State :=
+noncomputable def leave (draws : Draws model.names.Chance) (state : model.State) (name : Name) :
+    model.State :=
   if alive : name ∈ state.alive then
     model.events.after draws (settled state) ⟨name, alive⟩
   else state
 
-variable {draws : Draws} {state : model.State} {name : Name}
+variable {draws : Draws model.names.Chance} {state : model.State} {name : Name}
 
 /-- The margins of a living cell. -/
 theorem marginOf_eq (i : state.alive) (kind : model.Condition) :
@@ -181,13 +183,13 @@ theorem marginOf_eq (i : state.alive) (kind : model.Condition) :
   dite_eq_left i.2
 
 /-- What the event of a living cell leaves. -/
-theorem leave_eq (draws : Draws) (i : state.alive) :
+theorem leave_eq (draws : Draws model.names.Chance) (i : state.alive) :
     leave draws state i = model.events.after draws (settled state) i :=
   dite_eq_left i.2
 
 /-- **A cell of a state after its change of strain**, or as it is where none is due. -/
 noncomputable def becoming (state : model.State) (i : state.alive) :
-    Cell (Fin model.names.species) (Mark model.names) :=
+    model.names.Cell :=
   { state.cell i with
     mark := { (state.cell i).mark with
       strain := model.nextOf (state.cell i).mark.strain fun k =>
@@ -206,11 +208,11 @@ theorem becoming_of_not {i : state.alive} (stays : ∀ k, marginOf state i (.cha
   rw [nextOf_of_not fun k => not_le.mpr (stays k)]
 
 /-- How far a living cell is past a cause. -/
-theorem excessOf_eq (i : state.alive) (cause : Option model.Condition) :
+theorem excessOf_eq (i : state.alive) (cause : model.Condition ⊕ model.names.Chance) :
     excessOf draws state i cause = model.events.excess draws (settled state) i cause := by
   cases cause with
-  | some kind => exact marginOf_eq i kind
-  | none => exact dite_eq_left i.2
+  | inl kind => exact marginOf_eq i kind
+  | inr sort => exact dite_eq_left i.2
 
 /-- An event is due only to a cell that is alive. -/
 theorem IsDueTo.mem (due : IsDueTo draws state name) : name ∈ state.alive := by
@@ -230,7 +232,8 @@ theorem InRange.leave {limits : model.Limits} {reach : ℝ} (inRange : InRange l
   exact InRange.after (now := settled state) inRange ((isDue_iff ⟨name, due.mem⟩).mpr due)
 
 /-- An event takes no time. -/
-theorem leave_t (draws : Draws) : (Model.leave draws state name).t = state.t := by
+theorem leave_t (draws : Draws model.names.Chance) :
+    (Model.leave draws state name).t = state.t := by
   unfold Model.leave
   split_ifs
   · exact after_t _ _

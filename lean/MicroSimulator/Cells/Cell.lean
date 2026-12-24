@@ -53,8 +53,9 @@ theorem Name.daughter_ne (parent : Name) (k : ℕ) :
     parent.daughter k true ≠ parent.daughter k false := by
   simp [daughter]
 
-/-- **Cells**, with species indexed by `ξ` and marks of type `M`. -/
-structure Cell (ξ M : Type*) where
+/-- **Cells**, with species indexed by `ξ`, sorts of random event by `η`, and marks of type `M`. A
+cell has a clock for each sort of random event. -/
+structure Cell (ξ η M : Type*) where
   /-- the rod of the cell with no load on it -/
   rest : Rod
   /-- `C`, how much shorter the cell is than that -/
@@ -65,14 +66,14 @@ structure Cell (ξ M : Type*) where
   mark : M
   /-- how many events on a condition have happened to the cell -/
   events : ℕ
-  /-- how many random events have happened to the cell -/
-  chances : ℕ
-  /-- how much of the wait for the cell's next random event is over -/
-  waited : ℝ
+  /-- how many random events of each sort have happened to the cell -/
+  chances : η → ℕ
+  /-- how much of the wait for the cell's next random event of each sort is over -/
+  waited : η → ℝ
 
 namespace Cell
 
-variable {ξ M : Type*} (cell : Cell ξ M)
+variable {ξ η M : Type*} (cell : Cell ξ η M)
 
 /-- **The rod of a cell under its load**, shorter by its compression than at rest. -/
 def pressed : Rod :=
@@ -104,27 +105,27 @@ theorem isPressed_of_eq (none : cell.C = 0) : cell.IsPressed :=
 end Cell
 
 /-- **What a cell's rules see**, with signals indexed by `κ`. -/
-structure Reading (κ ξ M : Type*) where
+structure Reading (κ ξ η M : Type*) where
   /-- the time -/
   t : ℝ
   /-- the concentration of each signal around the cell -/
   c : κ → ℝ
   /-- the cell -/
-  cell : Cell ξ M
+  cell : Cell ξ η M
   /-- the rod of the cell under its load -/
   rod : Rod
 
 /-- **The rules of a cell**, as functions of what it sees. -/
-structure CellRules (κ ξ M : Type*) where
+structure CellRules (κ ξ η M : Type*) where
   /-- the rate at which biomass grows with no load, as a fraction of itself -/
-  growth : Reading κ ξ M → ℝ
+  growth : Reading κ ξ η M → ℝ
   /-- the speed at which the cell swims in fluid that nothing disturbs -/
-  swimming : Reading κ ξ M → ℝ
+  swimming : Reading κ ξ η M → ℝ
   /-- the rate of change of each species, given `dB/dt`, besides its dilution by growth -/
-  expression : Reading κ ξ M → ℝ → ξ → ℝ
+  expression : Reading κ ξ η M → ℝ → ξ → ℝ
   /-- the amount of each signal that the cell gives to the fluid per unit time, given `dB/dt` -/
-  exchange : Reading κ ξ M → ℝ → κ → ℝ
+  exchange : Reading κ ξ η M → ℝ → κ → ℝ
   /-- the rate at which the cell's biomass breaks each signal down in the fluid it sits in -/
-  degradation : Reading κ ξ M → κ → ℝ
+  degradation : Reading κ ξ η M → κ → ℝ
 
 end MicroSimulator

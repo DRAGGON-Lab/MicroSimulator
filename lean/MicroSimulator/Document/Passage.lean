@@ -37,9 +37,9 @@ variable {model : Model}
 
 /-- **What a daughter is**, of a parent with the name `name` that divides as a cell of the strain
 `next`, for the numbers `u`. -/
-structure IsDaughter (parent : Cell (Fin model.names.species) (Mark model.names))
+structure IsDaughter (parent : model.names.Cell)
     (next : Fin model.names.strains) (name : Name) (u : ℕ → unitInterval)
-    (daughter : Cell (Fin model.names.species) (Mark model.names))
+    (daughter : model.names.Cell)
     (second : Bool) (name' : Name) : Prop where
   /-- it is named for the event -/
   name_eq : name' = Name.daughter name parent.events second
@@ -68,7 +68,7 @@ structure IsDaughter (parent : Cell (Fin model.names.species) (Mark model.names)
 
 /-- What one daughter is of the parent's length, for its share `α`: it leaves two caps, and lies
 within the parent. -/
-private theorem daughter_le {parent : Cell (Fin model.names.species) (Mark model.names)}
+private theorem daughter_le {parent : model.names.Cell}
     (pressed : parent.IsPressed) {α : ℝ} (α_pos : 0 < α) (α_lt_one : α < 1)
     (room : 2 * parent.rest.r ≤ parent.pressed.l) {rod : Rod}
     (l_eq : rod.l = α * (parent.pressed.l - 2 * parent.rest.r)) (r_eq : rod.r = parent.rest.r)
@@ -278,28 +278,31 @@ theorem InRange.jump {now : model.Posture} (within : InRange limits reach now.to
           linarith
   · exact (jump_biomass_le within.orderly i u).trans within.biomass_le
 
-/-- After a tumble a cell is what it was but for its axis and its wait. -/
-theorem InRange.tumble {now : model.Posture} (within : InRange limits reach now.toState)
-    (i : now.alive) (u : ℕ → unitInterval) : InRange limits reach (model.tumble now i u) := by
-  have unit_p := norm_tumbleDirection (model.strainOf now i).tumblesInPlane u
-  have cases := State.cell_tumble (state := now.toState) i unit_p
-  refine ⟨within.orderly.tumble i unit_p, fun (j : now.alive) => ?_, fun (j : now.alive) => ?_,
+/-- After a random event a cell is what it was but for its axis and its wait. -/
+theorem InRange.chance {now : model.Posture} (within : InRange limits reach now.toState)
+    (i : now.alive) (sort : model.names.Chance) (u : ℕ → unitInterval) :
+    InRange limits reach (model.chance now i sort u) := by
+  have struck := model.isStruck_struck (now.cell i) sort u
+  have mark := model.mark_struck (now.cell i) sort u
+  have cases := State.cell_strike (state := now.toState) i (model.struck (now.cell i) sort u)
+  refine ⟨within.orderly.strike struck, fun (j : now.alive) => ?_, fun (j : now.alive) => ?_,
     fun none (j : now.alive) => ?_, fun (j : now.alive) s => ?_, within.c_nonneg,
     fun (j : now.alive) => ?_, fun (j : now.alive) => ?_, fun (j : now.alive) => ?_,
-    (State.biomass_tumble (state := now.toState) i unit_p).trans_le within.biomass_le⟩ <;>
-  unfold Model.tumble <;> rcases cases j with ⟨eq, _⟩ | eq <;> rw [eq]
-  exacts [within.least_radius j, within.least_radius j, within.greatest_radius j,
-    within.greatest_radius j, within.unpressed none j, within.unpressed none j,
-    within.species_nonneg j s, within.species_nonneg j s, within.mark_mem j, within.mark_mem j,
-    within.place_le j, within.place_le j, within.divisionLength_le j, within.divisionLength_le j]
+    (State.biomass_strike struck).trans_le within.biomass_le⟩ <;>
+  unfold Model.chance <;> rcases cases j with ⟨eq, _⟩ | eq <;> rw [eq] <;>
+  try simp only [mark, struck.r_eq, struck.C_eq, struck.q_eq, struck.x_eq]
+  exacts [within.least_radius i, within.least_radius j, within.greatest_radius i,
+    within.greatest_radius j, within.unpressed none i, within.unpressed none j,
+    within.species_nonneg i s, within.species_nonneg j s, within.mark_mem i, within.mark_mem j,
+    within.place_le i, within.place_le j, within.divisionLength_le i, within.divisionLength_le j]
 
 /-- **An event that is due keeps a colony in range.** -/
-theorem InRange.after {draws : Draws} {now : model.Posture}
+theorem InRange.after {draws : Draws model.names.Chance} {now : model.Posture}
     (within : InRange limits reach now.toState) {i : now.alive}
     (due : model.events.IsDue draws now i) :
     InRange limits reach (model.events.after draws now i) := by
-  rcases after_cases due with ⟨some, after_eq⟩ | ⟨_, _, after_eq⟩ <;> rw [after_eq]
-  exacts [within.jump some _, within.tumble i _]
+  rcases after_cases due with ⟨some, after_eq⟩ | ⟨_, _, _, after_eq⟩ <;> rw [after_eq]
+  exacts [within.jump some _, within.chance i _ _]
 
 /-- **No number of the census but the species rises at an event on a condition.** -/
 theorem census_jump_le {now : model.Posture} {i : now.alive} (pressed : (now.cell i).IsPressed)
@@ -322,32 +325,34 @@ theorem census_jump_le {now : model.Posture} {i : now.alive} (pressed : (now.cel
     · linarith [daughter.L_le, (now.cell i).rest.r_pos, each i]
   | colony => exact le_rfl
 
-/-- **A tumble leaves the census as it is.** -/
-theorem census_tumble (now : model.Posture) (i : now.alive) (u : ℕ → unitInterval) :
-    census (model.tumble now i u) reach = census now.toState reach := by
-  have cases := State.cell_tumble (state := now.toState) i
-    (norm_tumbleDirection (model.strainOf now i).tumblesInPlane u)
+/-- **A random event leaves the census as it is.** -/
+theorem census_chance (now : model.Posture) (i : now.alive) (sort : model.names.Chance)
+    (u : ℕ → unitInterval) :
+    census (model.chance now i sort u) reach = census now.toState reach := by
+  have struck := model.isStruck_struck (now.cell i) sort u
+  have cases := State.cell_strike (state := now.toState) i (model.struck (now.cell i) sort u)
   funext v
   cases v with
   | signal | colony => rfl
   | species s =>
     refine congrArg (fun q : now.alive → ℝ => ‖q‖) (funext fun j => ?_)
-    unfold Model.tumble
-    rcases cases j with ⟨eq, _⟩ | eq <;> rw [eq]
-    rfl
+    unfold Model.chance
+    rcases cases j with ⟨eq, same⟩ | eq <;> rw [eq]
+    rw [struck.q_eq, same]
   | length =>
     refine congrArg (fun L : now.alive → ℝ => ‖L‖) (funext fun j => ?_)
-    unfold Model.tumble
-    rcases cases j with ⟨eq, _⟩ | eq <;> rw [eq]
-    rfl
+    unfold Model.chance
+    rcases cases j with ⟨eq, same⟩ | eq <;> rw [eq]
+    unfold Rod.L
+    rw [struck.l_eq, struck.r_eq, same]
 
 /-- **No number of the census but the species rises at an event that is due.** -/
-theorem census_after_le {draws : Draws} {now : model.Posture} {i : now.alive}
+theorem census_after_le {draws : Draws model.names.Chance} {now : model.Posture} {i : now.alive}
     (pressed : (now.cell i).IsPressed) (due : model.events.IsDue draws now i)
     {v : model.names.Quantity} (other : ∀ s, v ≠ .species s) :
     census (model.events.after draws now i) reach v ≤ census now.toState reach v := by
-  rcases after_cases due with ⟨_, after_eq⟩ | ⟨_, _, after_eq⟩ <;> rw [after_eq]
-  exacts [census_jump_le pressed _ other, (congrFun (census_tumble now i _) v).le]
+  rcases after_cases due with ⟨_, after_eq⟩ | ⟨_, _, _, after_eq⟩ <;> rw [after_eq]
+  exacts [census_jump_le pressed _ other, (congrFun (census_chance now i _ _) v).le]
 
 end Model
 

@@ -28,7 +28,7 @@ namespace Model
 
 open Document
 
-variable {model : Model} {draws : Draws}
+variable {model : Model} {draws : Draws model.names.Chance}
 
 /-- An event takes no time. -/
 theorem jump_t (now : model.Posture) (i : now.alive) (u : ℕ → unitInterval) :
@@ -37,12 +37,12 @@ theorem jump_t (now : model.Posture) (i : now.alive) (u : ℕ → unitInterval) 
   dsimp only
   split_ifs <;> rfl
 
-/-- So does a tumble. -/
+/-- So does a random event. -/
 theorem after_t (now : model.Posture) (i : now.alive) :
     (model.events.after draws now i).t = now.t := by
   unfold Events.after
   split_ifs
-  exacts [jump_t _ _ _, rfl]
+  exacts [jump_t _ _ _, rfl, rfl]
 
 /-- **A sound document goes on** from every colony in range, for draws whose waits do not run
 out. -/

@@ -30,65 +30,66 @@ open MeasureTheory
 
 namespace MicroSimulator
 
-/-- **States** of a colony in a device, with signals indexed by `κ`, species by `ξ`, and marks of
-type `M`. -/
-structure State {σ : Type*} (device : Device σ) (κ ξ M : Type*) where
+/-- **States** of a colony in a device, with signals indexed by `κ`, species by `ξ`, sorts
+of random event by `η`, and marks of type `M`. -/
+structure State {σ : Type*} (device : Device σ) (κ ξ η M : Type*) where
   /-- the time -/
   t : ℝ
   /-- the names of the cells that are alive -/
   alive : Finset Name
   /-- the cell of each name -/
-  cell : alive → Cell ξ M
+  cell : alive → Cell ξ η M
   /-- `c`, the concentration of each signal -/
   c : κ → Lp ℝ 2 device.volume
 
 /-- **Postures**: a state, with the rods that its loads have left and the forces of its contacts. -/
-structure Posture {σ : Type*} (device : Device σ) (κ ξ M : Type*) extends State device κ ξ M where
+structure Posture {σ : Type*} (device : Device σ) (κ ξ η M : Type*) extends
+    State device κ ξ η M where
   /-- the rod of each cell under its load -/
   rod : alive → Rod
   /-- what contacts do to each cell -/
   g : alive → ContactForce
 
 /-- **Instants**: a posture, with the flow and the gradients of the concentrations. -/
-structure Instant {σ : Type*} (device : Device σ) (κ ξ M : Type*) extends
-    Posture device κ ξ M where
+structure Instant {σ : Type*} (device : Device σ) (κ ξ η M : Type*) extends
+    Posture device κ ξ η M where
   /-- `u`, the velocity of the fluid, with its gradient -/
   u : device.VelocityField
   /-- `∇c`, the gradient of each concentration -/
   dc : κ → Lp ℝ³ 2 device.volume
 
 /-- What a cell is, as a point of a product of spaces. -/
-def Cell.coordinates {ξ M : Type*} (cell : Cell ξ M) :
-    (ℝ³ × ℝ³ × ℝ × ℝ × ℝ) × (ξ → ℝ) × M × ℕ × ℕ × ℝ :=
+def Cell.coordinates {ξ η M : Type*} (cell : Cell ξ η M) :
+    (ℝ³ × ℝ³ × ℝ × ℝ × ℝ) × (ξ → ℝ) × M × ℕ × (η → ℕ) × (η → ℝ) :=
   ((cell.rest.x, cell.rest.p, cell.rest.l, cell.rest.r, cell.C), cell.q, cell.mark, cell.events,
     cell.chances, cell.waited)
 
 /-- Cells are close where their coordinates are. -/
-instance {ξ M : Type*} [TopologicalSpace M] : TopologicalSpace (Cell ξ M) :=
+instance {ξ η M : Type*} [TopologicalSpace M] : TopologicalSpace (Cell ξ η M) :=
   .induced Cell.coordinates inferInstance
 
 namespace State
 
-variable {σ : Type*} {device : Device σ} {κ ξ M : Type*}
+variable {σ : Type*} {device : Device σ} {κ ξ η M : Type*}
 
 /-- What a state is, as a point of a product of spaces, one for each set of living cells. -/
-def coordinates (state : State device κ ξ M) :
-    (Σ alive : Finset Name, alive → Cell ξ M) × ℝ × (κ → Lp ℝ 2 device.volume) :=
+def coordinates (state : State device κ ξ η M) :
+    (Σ alive : Finset Name, alive → Cell ξ η M) × ℝ × (κ → Lp ℝ 2 device.volume) :=
   (⟨state.alive, state.cell⟩, state.t, state.c)
 
 /-- States are close where the same cells are alive and all else is close. -/
-noncomputable instance [TopologicalSpace M] : TopologicalSpace (State device κ ξ M) :=
+noncomputable instance [TopologicalSpace M] : TopologicalSpace (State device κ ξ η M) :=
   .induced coordinates inferInstance
 
 /-- The sets of states that have a probability. -/
-noncomputable instance [TopologicalSpace M] : MeasurableSpace (State device κ ξ M) :=
+noncomputable instance [TopologicalSpace M] : MeasurableSpace (State device κ ξ η M) :=
   borel _
 
 /-- The sets of states that have a probability are those that open sets generate. -/
-instance [TopologicalSpace M] : BorelSpace (State device κ ξ M) :=
+instance [TopologicalSpace M] : BorelSpace (State device κ ξ η M) :=
   ⟨rfl⟩
 
-variable (state : State device κ ξ M) (i : state.alive)
+variable (state : State device κ ξ η M) (i : state.alive)
 
 /-- **The names of the next daughters are new**: no living cell has a name that the next event of
 cell `i` would give. -/
@@ -99,7 +100,7 @@ def IsFresh : Prop :=
 as one event of that cell and of no other, so that the numbers drawn for it are never used again. A
 cell that it makes is named for it. A cell that lives on goes on waiting for its next random
 event. -/
-structure IsAfterEvent (next state : State device κ ξ M) (i : state.alive) : Prop where
+structure IsAfterEvent (next state : State device κ ξ η M) (i : state.alive) : Prop where
   /-- an event takes no time -/
   t_eq : next.t = state.t
   /-- the cell of the event has had one more -/
@@ -128,19 +129,23 @@ structure IsAfterEvent (next state : State device κ ξ M) (i : state.alive) : P
   /-- a new cell has waited for nothing -/
   waited_born : ∀ j : next.alive, ↑j ∉ state.alive → (next.cell j).waited = 0
 
-/-- **A state comes after a random event** of cell `i`. The event takes no time and counts as one
-random event of that cell and of no other. The cell waits for the next one from the start. A random
-event makes no cell. -/
-structure IsAfterChance (next state : State device κ ξ M) (i : state.alive) : Prop where
+/-- **A state comes after a random event** of cell `i`, of the sort `sort`. The event takes no time
+and counts as one random event of that sort and that cell, and of no other. The cell waits for the
+next one of the sort from the start, and for those of other sorts as before. A random event makes no
+cell. -/
+structure IsAfterChance [DecidableEq η] (next state : State device κ ξ η M) (i : state.alive)
+    (sort : η) : Prop where
   /-- an event takes no time -/
   t_eq : next.t = state.t
   /-- it makes no cell -/
   alive_subset : next.alive ⊆ state.alive
   /-- the cell of the event has had one more -/
   chances_acting : ∀ j : next.alive, (j : Name) = i →
-    (next.cell j).chances = (state.cell i).chances + 1
+    (next.cell j).chances =
+      Function.update (state.cell i).chances sort ((state.cell i).chances sort + 1)
   /-- it waits for the next one from the start -/
-  waited_acting : ∀ j : next.alive, (j : Name) = i → (next.cell j).waited = 0
+  waited_acting : ∀ j : next.alive, (j : Name) = i →
+    (next.cell j).waited = Function.update (state.cell i).waited sort 0
   /-- no cell has had an event on a condition -/
   events_eq : ∀ j : next.alive,
     (next.cell j).events = (state.cell ⟨j, alive_subset j.2⟩).events

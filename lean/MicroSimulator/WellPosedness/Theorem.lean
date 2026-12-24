@@ -32,7 +32,7 @@ variable {model : Model}
 measurable function of the draws. -/
 theorem exists_outcome (sound : model.isSound) (covered : model.coversDevice) :
     ∀ start ∈ model.starts, ∀ T ≥ start.t,
-      ∃ outcome : Draws → model.State, AEMeasurable outcome Draws.law ∧
+      ∃ outcome : Draws model.names.Chance → model.State, AEMeasurable outcome Draws.law ∧
         ∀ᵐ draws ∂Draws.law, model.coupled.Reaches draws start T (outcome draws) := by
   intro start allowed T later
   obtain ⟨limits, reach, inRange⟩ := IsStart.exists_inRange sound allowed

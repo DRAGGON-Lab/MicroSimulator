@@ -126,7 +126,7 @@ theorem tendsto_numbersOf : Tendsto (fun alike : Alike limits reach start =>
   | species q =>
     exact (cell.cell_q q).mul ((tendsto_const_nhds.mul (cell.cell_r.pow 2)).mul
       (cell.cell_l.add (tendsto_const_nhds.mul cell.cell_r)))
-  | waited => exact cell.cell_waited
+  | waited sort => exact cell.cell_waited sort
 
 end Near
 
@@ -141,7 +141,7 @@ theorem nhdsWithin_le (inRange : InRange limits reach start) :
   rw [eventually_nhdsWithin_iff, State.nhds_eq, eventually_map]
   set F := 𝓝 (start.cell, start.t, start.c)
   have cells (i : start.alive) :
-      Tendsto (fun p : (start.alive → Cell _ _) × ℝ × _ => p.1 i) F (𝓝 (start.cell i)) :=
+      Tendsto (fun p : (start.alive → model.names.Cell) × ℝ × _ => p.1 i) F (𝓝 (start.cell i)) :=
     ((continuous_apply i).comp continuous_fst).tendsto _
   have strain (i : start.alive) : ∀ᶠ p in F, (p.1 i).mark.strain = (start.cell i).mark.strain :=
     (cells i).cell_mark.mark_strain
@@ -149,7 +149,7 @@ theorem nhdsWithin_le (inRange : InRange limits reach start) :
     (cells i).cell_mark.mark_kept
   have place (i : start.alive) : ∀ᶠ p in F,
       ‖(p.1 i).rest.x‖ + (p.1 i).rest.L + limits.longest < reach + 1 := by
-    have L : Tendsto (fun p : (start.alive → Cell _ _) × ℝ × _ => (p.1 i).rest.L) F
+    have L : Tendsto (fun p : (start.alive → model.names.Cell) × ℝ × _ => (p.1 i).rest.L) F
         (𝓝 (start.cell i).rest.L) :=
       (cells i).cell_l.add (tendsto_const_nhds.mul (cells i).cell_r)
     exact (((cells i).cell_x.norm.add L).add_const _).eventually_lt_const
@@ -164,7 +164,7 @@ theorem nhdsWithin_le (inRange : InRange limits reach start) :
   have biomass : ∀ᶠ p in F,
       ∑ i, (p.1 i).rest.B < Real.pi * limits.thinnest ^ 2 * (reach + 1) := by
     have thin := limits.thinnest_pos
-    have sums : Tendsto (fun p : (start.alive → Cell _ _) × ℝ × _ => ∑ i, (p.1 i).rest.B) F
+    have sums : Tendsto (fun p : (start.alive → model.names.Cell) × ℝ × _ => ∑ i, (p.1 i).rest.B) F
         (𝓝 (∑ i, (start.cell i).rest.B)) := tendsto_finsetSum _ fun i _ =>
       (tendsto_const_nhds.mul ((cells i).cell_r.pow 2)).mul
         ((cells i).cell_l.add (tendsto_const_nhds.mul (cells i).cell_r))
@@ -300,13 +300,14 @@ theorem tendsto_advance {t : ℝ} (t_nonneg : 0 ≤ t) :
       rw [r_eq]
       exact cell.cell_r.congr' (parts.mono fun _ part => part.1.symm)
     refine Cell.tendsto (vector fun j => number (.place j)) (vector fun j => number (.axis j)) len
-      radius (number .compression) (fun q => ?_) ?_ ?_ ?_ (number .waited)
+      radius (number .compression) (fun q => ?_) ?_ ?_ (fun sort => ?_)
+      fun sort => number (.waited sort)
     · have amount := number (.species q)
       have B : Tendsto (fun p : Alike limits (reach + 1) start × ℝ =>
           ((advance p.1.state p.2).cell i).rest.B) H (𝓝 ((advance start t).cell i).rest.B) :=
         (tendsto_const_nhds.mul (radius.pow 2)).mul (len.add (tendsto_const_nhds.mul radius))
       have quotient := amount.div B ((advance start t).cell i).rest.B_pos.ne'
-      have level (cell : Cell (Fin model.names.species) (Mark model.names)) :
+      have level (cell : model.names.Cell) :
           cell.q q * cell.rest.B / cell.rest.B = cell.q q :=
         mul_div_cancel_right₀ _ cell.rest.B_pos.ne'
       have limit := level ((advance start t).cell i)
@@ -316,7 +317,7 @@ theorem tendsto_advance {t : ℝ} (t_nonneg : 0 ≤ t) :
     · filter_upwards [cell.cell_events, parts] with p same part
       rw [part.2.2.1, events_eq]
       exact same
-    · filter_upwards [cell.cell_chances, parts] with p same part
+    · filter_upwards [cell.cell_chances sort, parts] with p same part
       rw [part.2.2.2, chances_eq]
       exact same
   · have time := tendsto_map'_iff.mp (Alike.tendsto_parts near).snd_nhds.fst_nhds
@@ -335,7 +336,7 @@ theorem marginOf_eq_marginAt (i : start.alive) (kind : model.Condition) :
   have senses : Senses (rest start) 0 (fun i k => model.exchangeKernel.read (start.cell i).rest
       (start.c k), numbersOf start.cell) :=
     ⟨funext fun i => (cell i).symm, ⟨fun _ => rfl, fun _ => rfl⟩,
-      fun i => (start.cell i).rest.unit_p, fun i k => congrArg (fun cell : Cell _ _ =>
+      fun i => (start.cell i).rest.unit_p, fun i k => congrArg (fun cell : model.names.Cell =>
         model.exchangeKernel.read cell.rest (start.c k)) (cell i),
       fun i k => read_nonneg (inRange.c_nonneg k) _⟩
   exact (marginOf_eq i kind).trans (margin_eq senses i kind)
@@ -355,7 +356,7 @@ private theorem tendsto_reads (bounded : Bornology.IsBounded model.device.Ω) :
       Weight model.device.volume := (weights alike).near (numbersOf alike.cell) i
   have near_eq (alike : Alike limits (reach + 1) start) (i : start.alive) :
       (near alike i).w = model.exchangeKernel.w (alike.cell i).rest := by
-    refine ((tents alike).near_eq _ i).trans (congrArg (fun cell : Cell _ _ =>
+    refine ((tents alike).near_eq _ i).trans (congrArg (fun cell : model.names.Cell =>
       model.exchangeKernel.w cell.rest) ?_)
     exact cellOf_numbersOf (start := alike.state) (cell := alike.cell)
       (alike.inRange.orderly.pressed i) (fun none => alike.inRange.unpressed none i) rfl rfl rfl rfl
@@ -439,33 +440,36 @@ theorem tendsto_marginOf (name : Name) (kind : model.Condition) :
     exact tendsto_const_nhds.congr fun alike => (gone alike).symm
 
 /-- **How far a cell is past any cause is continuous in the draws and the state together.** The wait
-that is drawn for its next tumble is one of the draws, and near states have been through as many. -/
-theorem tendsto_excessOf (draws : Draws) (name : Name) (cause : Option model.Condition) :
-    Tendsto (fun p : Draws × model.State => excessOf p.1 p.2 name cause)
+that is drawn for its next random event of a sort is one of the draws, and near states have been
+through as many. -/
+theorem tendsto_excessOf (draws : Draws model.names.Chance) (name : Name)
+    (cause : model.Condition ⊕ model.names.Chance) :
+    Tendsto (fun p : Draws model.names.Chance × model.State => excessOf p.1 p.2 name cause)
       (𝓝 draws ×ˢ 𝓝[statesInRange limits] start) (𝓝 (excessOf draws start name cause)) := by
   cases cause with
-  | some kind => exact (tendsto_marginOf sound covered inRange name kind).comp tendsto_snd
-  | none =>
+  | inl kind => exact (tendsto_marginOf sound covered inRange name kind).comp tendsto_snd
+  | inr sort =>
     refine Tendsto.mono_left ?_ (Filter.prod_mono le_rfl (Alike.nhdsWithin_le inRange))
     rw [← map_id (f := 𝓝 draws), Filter.prod_map_map_eq]
     refine tendsto_map'_iff.mpr ?_
     by_cases alive : name ∈ start.alive
     · let i : start.alive := ⟨name, alive⟩
       set F := 𝓝 draws ×ˢ Alike.nearState limits (reach + 1) start
-      have cell : Tendsto (fun p : Draws × Alike limits (reach + 1) start => p.2.cell i) F
-          (𝓝 (start.cell i)) := (Alike.tendsto_cell le_rfl i).comp tendsto_snd
-      have drawn : Tendsto (fun p : Draws × Alike limits (reach + 1) start =>
-          (p.1 (name, (start.cell i).chances)).1) F (𝓝 (draws.wait name (start.cell i))) :=
-        (tendsto_pi_nhds.mp tendsto_fst (name, (start.cell i).chances)).fst_nhds
-      have limit : excessOf draws start name none =
-          (start.cell i).waited - draws.wait name (start.cell i) := dite_eq_left alive
+      have cell : Tendsto (fun p : Draws model.names.Chance × Alike limits (reach + 1) start =>
+          p.2.cell i) F (𝓝 (start.cell i)) := (Alike.tendsto_cell le_rfl i).comp tendsto_snd
+      have drawn : Tendsto (fun p : Draws model.names.Chance × Alike limits (reach + 1) start =>
+          (p.1 (name, some sort, (start.cell i).chances sort)).1) F
+            (𝓝 (draws.wait name (start.cell i) sort)) :=
+        (tendsto_pi_nhds.mp tendsto_fst (name, some sort, (start.cell i).chances sort)).fst_nhds
+      have limit : excessOf draws start name (.inr sort) =
+          (start.cell i).waited sort - draws.wait name (start.cell i) sort := dite_eq_left alive
       rw [limit]
-      refine (cell.cell_waited.sub drawn).congr' ?_
-      filter_upwards [cell.cell_chances] with p same
+      refine ((cell.cell_waited sort).sub drawn).congr' ?_
+      filter_upwards [cell.cell_chances sort] with p same
       refine Eq.trans ?_ (dite_eq_left alive).symm
-      change _ = (p.2.cell i).waited - (p.1 (name, (p.2.cell i).chances)).1
+      change _ = (p.2.cell i).waited sort - (p.1 (name, some sort, (p.2.cell i).chances sort)).1
       rw [same]
-    · have limit : excessOf draws start name none = -1 := dite_eq_right alive
+    · have limit : excessOf draws start name (.inr sort) = -1 := dite_eq_right alive
       rw [limit]
       exact tendsto_const_nhds.congr fun p => (dite_eq_right alive).symm
 

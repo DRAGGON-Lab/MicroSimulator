@@ -17,11 +17,11 @@ open MeasureTheory Set
 
 namespace MicroSimulator
 
-variable {σ κ ξ M : Type*} {device : Device σ}
+variable {σ κ ξ η M : Type*} {device : Device σ}
 
 /-- **What a motion does after the time `s`.** -/
-def Motion.after {alive : Finset Name} (motion : Motion device κ ξ M alive) (s : ℝ) :
-    Motion device κ ξ M alive where
+def Motion.after {alive : Finset Name} (motion : Motion device κ ξ η M alive) (s : ℝ) :
+    Motion device κ ξ η M alive where
   cell t := motion.cell (s + t)
   rod t := motion.rod (s + t)
   g t := motion.g (s + t)
@@ -29,7 +29,7 @@ def Motion.after {alive : Finset Name} (motion : Motion device κ ξ M alive) (s
   c t := motion.c (s + t)
 
 /-- Its postures are those of the motion, later. -/
-theorem Motion.posture_after {alive : Finset Name} (motion : Motion device κ ξ M alive)
+theorem Motion.posture_after {alive : Finset Name} (motion : Motion device κ ξ η M alive)
     (t₀ s t : ℝ) : (motion.after s).posture (t₀ + s) t = motion.posture t₀ (s + t) := by
   unfold posture
   rw [add_assoc]
@@ -37,7 +37,7 @@ theorem Motion.posture_after {alive : Finset Name} (motion : Motion device κ ξ
 
 /-- The instant of a motion after the time `t`, when a clock shows `now`. -/
 private noncomputable abbrev Motion.instantAt {alive : Finset Name}
-    (motion : Motion device κ ξ M alive) (now t : ℝ) : Instant device κ ξ M where
+    (motion : Motion device κ ξ η M alive) (now t : ℝ) : Instant device κ ξ η M where
   toPosture := { motion.posture 0 t with t := now }
   u := motion.u t
   dc k := (motion.c t k).snd
@@ -50,8 +50,8 @@ private theorem ae_after {T s : ℝ} (s_nonneg : 0 ≤ s) {p : ℝ → Prop}
   exact holds ⟨add_nonneg s_nonneg t_mem.1, by linarith [t_mem.2]⟩
 
 /-- **A solution goes on from each of its states.** -/
-theorem CoupledModel.IsSolution.restart {model : CoupledModel device κ ξ M} {T s : ℝ}
-    {start : State device κ ξ M} {motion : Motion device κ ξ M start.alive}
+theorem CoupledModel.IsSolution.restart [DecidableEq η] {model : CoupledModel device κ ξ η M}
+    {T s : ℝ} {start : State device κ ξ η M} {motion : Motion device κ ξ η M start.alive}
     (solves : model.IsSolution T start motion) (s_mem : s ∈ Icc 0 T) :
     model.IsSolution (T - s) (motion.posture start.t s).toState (motion.after s) := by
   have later {t : ℝ} (t_mem : t ∈ Icc 0 (T - s)) : s + t ∈ Icc 0 T :=
@@ -81,7 +81,7 @@ theorem CoupledModel.IsSolution.restart {model : CoupledModel device κ ξ M} {T
       yields := fun i => ?_
       expresses := fun i q => ?_
       species_nonneg := fun t t_mem => solves.species_nonneg _ (later t_mem)
-      waits := fun i => ?_
+      waits := fun i sort => ?_
       c_continuous := fun k => (solves.c_continuous k).comp (f := fun t => s + t)
         (continuous_const.add continuous_id).continuousOn fun _ => later
       square_integrable := fun k => ?_
@@ -105,8 +105,8 @@ theorem CoupledModel.IsSolution.restart {model : CoupledModel device κ ξ M} {T
       congrArg (fun now => model.rules.expression (model.reading (motion.instantAt now (s + t)) i)
         (model.gain (motion.instantAt now (s + t)) i) q * (motion.cell (s + t) i).rest.B)
           (time t).symm
-  · exact ((solves.waits i).restart s_mem).congr length_nonneg fun t _ =>
-      congrArg (fun now => model.events.hazard (motion.instantAt now (s + t)).toPosture i)
+  · exact ((solves.waits i sort).restart s_mem).congr length_nonneg fun t _ =>
+      congrArg (fun now => model.events.hazard (motion.instantAt now (s + t)).toPosture i sort)
         (time t).symm
   · have moved := (solves.square_integrable k).comp_measurePreserving
       ((measurePreserving_add_left volume s).restrict_preimage measurableSet_Icc)

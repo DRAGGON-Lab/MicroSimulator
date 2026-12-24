@@ -169,7 +169,8 @@ theorem IsStart.exists_inRange (sound : model.isSound) {start : model.State}
 
 /-! ### One bound for all runs -/
 
-variable {limits : model.Limits} {draws : Draws} {start : model.State} {reach : ℝ}
+variable {limits : model.Limits} {draws : Draws model.names.Chance}
+  {start : model.State} {reach : ℝ}
 
 /-- **Every number of the census** in a run of at most the time `T` is at most a start and a
 multiple of what the run has made of it. -/
@@ -283,13 +284,13 @@ theorem exists_bound (sound : model.isSound) (covered : model.coversDevice)
         (∀ k, ∫ x in model.device.Ω, ((stretch j).posture t).c k x ≤ B) ∧
         ∀ i s, (((stretch j).posture t).cell i).q s ≤ B := by
   obtain ⟨B, bound⟩ := exists_piece_le sound covered inRange T
-  obtain ⟨Λ, Λ_nonneg, slow⟩ := exists_tumbling_le limits sound covered B
+  obtain ⟨Λ, Λ_nonneg, slow⟩ := exists_hazard_le limits sound covered B
   have thin := limits.thinnest_pos
   set m := 2 * Real.pi * limits.thinnest ^ 3
   set E := Real.pi * limits.thinnest ^ 2
   have E_pos : 0 < E := by positivity
   have m_pos : 0 < m := by positivity
-  set U := ∑ i, |passed draws start i|
+  set U := ∑ i, ∑ sort, |passed draws start i sort|
   refine ⟨B, Model.potential draws (U + Λ * T) ⌈2 * (start.biomass + (B - reach) * E) / m⌉₊ start,
     fun N stretch run short => ⟨?_, fun j j_le t t_mem => ?_⟩⟩
   · -- the gain of the run
@@ -327,12 +328,16 @@ theorem exists_bound (sound : model.isSound) (covered : model.coversDevice)
       (fun n n_le => (gains n n_le).trans
         (mul_le_mul_of_nonneg_right (sub_le_sub_right (rises n n_le) _) E_pos.le))
       ((div_le_iff₀ m_pos).mp (Nat.le_ceil _)) Λ_nonneg
-      (Finset.sum_nonneg fun i _ => abs_nonneg _) (fun j j_le t t_mem i => ?_)
-      (fun i => (le_abs_self _).trans (Finset.single_le_sum
-        (f := fun i => |passed draws start i|) (fun i _ => abs_nonneg _) (Finset.mem_univ i)))
+      (Finset.sum_nonneg fun i _ => Finset.sum_nonneg fun _ _ => abs_nonneg _)
+      (fun j j_le t t_mem i sort => ?_)
+      (fun i sort => (le_abs_self _).trans ((Finset.single_le_sum
+        (f := fun sort => |passed draws start i sort|) (fun _ _ => abs_nonneg _)
+          (Finset.mem_univ sort)).trans (Finset.single_le_sum
+            (f := fun i => ∑ sort, |passed draws start i sort|)
+              (fun _ _ => Finset.sum_nonneg fun _ _ => abs_nonneg _) (Finset.mem_univ i))))
       short
     exact slow _ _ (inRange_run_at sound run inRange j_le t_mem) (bears (run.solves j j_le) t_mem)
-      (bound N stretch run short j j_le t t_mem) i
+      (bound N stretch run short j j_le t t_mem) i sort
   · have all := bound N stretch run short j j_le t t_mem
     refine ⟨(inRange_run_at sound run inRange j_le t_mem).mono (all .colony),
       fun k => ?_, fun i s => ?_⟩

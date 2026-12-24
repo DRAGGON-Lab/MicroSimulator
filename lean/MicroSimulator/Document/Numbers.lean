@@ -128,14 +128,17 @@ inductive CellNumber (names : Vocabulary) where
   | compression
   /-- the amount of a species in it -/
   | species (s : Fin names.species)
-  /-- how much of its wait is over -/
-  | waited
+  /-- how much of its wait for the next random event of a sort is over -/
+  | waited (sort : names.Chance)
 deriving DecidableEq, Fintype
+
+-- there is one sort of random event, so `simp` sees that two of them are equal without this lemma
+attribute [nolint simpNF] CellNumber.waited.injEq
 
 /-- The coordinates of a center and of an axis may be negative, and nothing here needs that a wait
 is not. -/
 def CellNumber.IsSigned {names : Vocabulary} : CellNumber names → Prop
-  | .place _ | .axis _ | .waited => True
+  | .place _ | .axis _ | .waited _ => True
   | _ => False
 
 namespace Model
@@ -192,12 +195,12 @@ noncomputable def rodOf : Rod where
   r_pos := (start.cell i).rest.r_pos
 
 /-- **The cell that has the numbers** `z`. -/
-noncomputable def cellOf : Cell (Fin model.names.species) (Mark model.names) :=
+noncomputable def cellOf : model.names.Cell :=
   { start.cell i with
     rest := rodOf z i
     C := compressionOf z i
     q := fun s => max (z (i, .species s)) 0 / (rodOf z i).B
-    waited := z (i, .waited) }
+    waited := fun sort => z (i, .waited sort) }
 
 /-- The compression of such a cell is in order. -/
 theorem isPressed_cellOf : (cellOf z i).IsPressed :=
@@ -265,6 +268,10 @@ noncomputable def tumbleOf (s : Sensed start) (i : start.alive) : ℝ :=
   if model.holds (start.cell i).mark then 0 else
     max ((strainAt i).valueOf (readingOf s i) 0 (strainAt i).tumbling) 0
 
+/-- **The rate of the random events** of each sort. -/
+noncomputable def hazardOf (s : Sensed start) (i : start.alive) : model.names.Chance → ℝ
+  | .tumble => tumbleOf s i
+
 /-- **The velocity that carries a cell** in fluid of the velocity `w`: that of the fluid, and its
 own along its axis. -/
 noncomputable def carryOf (s : Sensed start) (i : start.alive) (w : ℝ³) : ℝ³ :=
@@ -288,14 +295,14 @@ noncomputable def rateOf (s : Sensed start) (i : start.alive) (rule : Option (Ru
 
 /-- **How fast each number changes** in fluid of the velocity `w`: what pulls and pushes a cell
 moves it, turns it, and presses it shorter, growth lengthens it, its chemistry changes the
-amounts, and its wait passes at the rate at which it tumbles. -/
+amounts, and its wait for each sort of random event passes at the rate of these. -/
 noncomputable def changeOf (w : ℝ³) (s : Sensed start) : Number start → ℝ
   | (i, .place j) => driftOf s i w j
   | (i, .axis j) => turnOf s.2 i j
   | (i, .length) => growthOf s i * (cellOf s.2 i).rest.L - pressOf s.2 i
   | (i, .compression) => pressOf s.2 i
   | (i, .species q) => rateOf s i ((strainAt i).expression q) * (cellOf s.2 i).rest.B
-  | (i, .waited) => tumbleOf s i
+  | (i, .waited sort) => hazardOf s i sort
 
 /-- **What each cell gives** of each signal. -/
 noncomputable def givesOf (s : Sensed start) (i : start.alive) (k : Fin model.names.signals) : ℝ :=
@@ -341,7 +348,7 @@ structure Alike (limits : model.Limits) (reach : ℝ) (start : model.State) wher
   /-- the time -/
   t : ℝ
   /-- the cells -/
-  cell : start.alive → Cell (Fin model.names.species) (Mark model.names)
+  cell : start.alive → model.names.Cell
   /-- the signals -/
   c : Fin model.names.signals → Lp ℝ 2 model.device.volume
   /-- the cells have the same strains -/
@@ -705,6 +712,13 @@ theorem locallyLipschitz_tumbleOf (i : start.alive) :
       (locallyLipschitz_valueOf_of_meets inRange sound i
         (Strain.facts (isSound_strain sound _)).tumbling)
 
+/-- **The rates of the random events vary continuously.** -/
+theorem locallyLipschitz_hazardOf (i : start.alive) (sort : model.names.Chance) :
+    LocallyLipschitz fun p : Alike limits reach start × Sensed start =>
+      hazardOf (start := p.1.state) p.2 i sort := by
+  cases sort
+  exact locallyLipschitz_tumbleOf inRange sound i
+
 /-- A rate that the check accepts varies continuously. -/
 theorem locallyLipschitz_rateOf {i : start.alive}
     {rule : Strain model.names → Option (Rule model.names)} {v : model.names.Quantity}
@@ -789,9 +803,9 @@ theorem locallyLipschitz_changeOf :
     exact (locallyLipschitz_mul (locallyLipschitz_rateOf inRange sound
       (rule := fun strain => strain.expression q) (keeps_expression sound _ q))
         (locallyLipschitz_B i)).at_any
-  | waited =>
+  | waited sort =>
     simp only [changeOf]
-    exact (locallyLipschitz_tumbleOf inRange sound i).at_any
+    exact (locallyLipschitz_hazardOf inRange sound i sort).at_any
 
 /-- **What the cells give varies continuously.** -/
 theorem locallyLipschitz_givesOf :

@@ -31,7 +31,7 @@ variable {model : Model}
 open Classical in
 /-- **The cell that has a name**, where one does. -/
 noncomputable def look (state : model.State) (name : Name) :
-    Option (Cell (Fin model.names.species) (Mark model.names)) :=
+    Option model.names.Cell :=
   if here : name ∈ state.alive then some (state.cell ⟨name, here⟩) else none
 
 /-- A living cell is found. -/
@@ -46,7 +46,7 @@ theorem look_of_notMem {state : model.State} {name : Name} (gone : name ∉ stat
 
 /-- A name under which a cell is found is that of a living cell. -/
 theorem mem_of_look {state : model.State} {name : Name}
-    {cell : Cell (Fin model.names.species) (Mark model.names)}
+    {cell : model.names.Cell}
     (found : look state name = some cell) : name ∈ state.alive := by
   by_contra gone
   rw [look_of_notMem gone] at found
@@ -93,15 +93,15 @@ theorem marginOf_congr {state state' : model.State} {name : Name} (t : state.t =
     rw [dite_eq_right here, dite_eq_right gone]
 
 /-- So is how far the cell is past each cause. -/
-theorem excessOf_congr {draws : Draws} {state state' : model.State} {name : Name}
+theorem excessOf_congr {draws : Draws model.names.Chance} {state state' : model.State} {name : Name}
     (t : state.t = state'.t) (c : state.c = state'.c) (same : look state name = look state' name)
-    (cause : Option model.Condition) :
+    (cause : model.Condition ⊕ model.names.Chance) :
     excessOf draws state name cause = excessOf draws state' name cause := by
   cases cause with
-  | some kind => exact marginOf_congr t c same kind
-  | none =>
-    have found (state : model.State) : excessOf draws state name none =
-        (look state name).elim (-1) fun cell => cell.waited - draws.wait name cell := by
+  | inl kind => exact marginOf_congr t c same kind
+  | inr sort =>
+    have found (state : model.State) : excessOf draws state name (.inr sort) =
+        (look state name).elim (-1) fun cell => cell.waited sort - draws.wait name cell sort := by
       by_cases here : name ∈ state.alive
       · rw [look_of_mem here]
         exact dite_eq_left here
@@ -118,7 +118,7 @@ theorem becoming_congr {state state' : model.State} {i : state.alive} {i' : stat
   simp only [cell_eq, margins]
 
 /-- **What the event of a cell does**: it is gone, or divides, or changes its strain, or, where it
-meets no condition, tumbles. -/
+meets no condition, has a random event. -/
 theorem event_cases (state : model.State) (name : Name) :
     0 ≤ marginOf state name .death ∨
       (marginOf state name .death < 0 ∧
@@ -151,7 +151,7 @@ noncomputable def eventsOf (state : model.State) (name : Name) : ℕ :=
 def Touches (state : model.State) (name other : Name) : Prop :=
   other = name ∨ ∃ second, other = Name.daughter name (eventsOf state name) second
 
-variable {state : model.State} {draws : Draws} {name other : Name}
+variable {state : model.State} {draws : Draws model.names.Chance} {name other : Name}
 
 /-- The number of events of a living cell. -/
 theorem eventsOf_eq (i : state.alive) : eventsOf state i = (state.cell i).events := by
@@ -160,8 +160,8 @@ theorem eventsOf_eq (i : state.alive) : eventsOf state i = (state.cell i).events
   rfl
 
 /-- The numbers that the event of a cell with a name draws. -/
-def drawnFor (draws : Draws) (name : Name)
-    (cell : Cell (Fin model.names.species) (Mark model.names)) : ℕ → unitInterval :=
+def drawnFor (draws : Draws model.names.Chance) (name : Name)
+    (cell : model.names.Cell) : ℕ → unitInterval :=
   draws.ofCondition name cell
 
 open Classical in
@@ -239,26 +239,32 @@ theorem look_change (i : state.alive) (mark : Mark model.names) (other : Name) :
     exact look_of_notMem (state := state.change i mark) here
 
 open Classical in
-/-- **What is found after a cell tumbles**: under its name the cell with a new axis, and under any
-other what was there. -/
-theorem look_leave_of_tumbles {i : state.alive}
-    (stays : ∀ kind : model.Condition, marginOf state i kind < 0) (other : Name) :
-    look (leave draws state i) other =
-      if other = i then some ((state.cell i).tumbled _ (norm_heading draws state i))
-      else look state other := by
-  rw [leave_of_tumbles draws stays]
+/-- **What is found after a random event**: under its name what the event makes of the cell, and
+under any other what was there. -/
+theorem look_strike (i : state.alive) (cell : model.names.Cell) (other : Name) :
+    look (state.strike i cell) other = if other = i then some cell else look state other := by
   by_cases here : other ∈ state.alive
-  · refine (look_of_mem (state := state.tumble i _ _) here).trans ?_
+  · refine (look_of_mem (state := state.strike i cell) here).trans ?_
     by_cases own : other = i
     · subst own
       rw [ite_eq_left rfl]
-      exact congrArg some (state.cell_tumble_self i _)
+      exact congrArg some (state.cell_strike_self i cell)
     · rw [ite_eq_right own, look_of_mem here]
-      exact congrArg some (state.cell_tumble_of_ne i _ (j := ⟨other, here⟩)
+      exact congrArg some (state.cell_strike_of_ne i cell (j := ⟨other, here⟩)
         fun same => own (congrArg Subtype.val same))
   · have not_own : other ≠ i := fun own => here (own.symm ▸ i.2)
     rw [ite_eq_right not_own, look_of_notMem here]
-    exact look_of_notMem (state := state.tumble i _ _) here
+    exact look_of_notMem (state := state.strike i cell) here
+
+/-- **A cell to which something is due, and which meets no condition, has a random event.** -/
+theorem IsDueTo.exists_sortOf (due : IsDueTo draws state name)
+    (stays : ∀ kind : model.Condition, marginOf state name kind < 0) :
+    ∃ sort, sortOf (fun sort => 0 ≤ excessOf draws state name (.inr sort)) = some sort := by
+  obtain ⟨kind | sort, past⟩ := due
+  · exact absurd past (not_le.mpr (stays kind))
+  · obtain ⟨sort, happens, _⟩ := Model.exists_sortOf
+      (due := fun sort => 0 ≤ excessOf draws state name (.inr sort)) ⟨sort, past⟩
+    exact ⟨sort, happens⟩
 
 /-- **An event leaves all other names as they are.** -/
 theorem look_leave_of_ne (due : IsDueTo draws state name) (apart : ¬ Touches state name other) :
@@ -275,7 +281,9 @@ theorem look_leave_of_ne (due : IsDueTo draws state name) (apart : ¬ Touches st
     rw [ite_eq_right (daughters false), ite_eq_right (daughters true), ite_eq_right own]
   · rw [show leave draws state name = _ from leave_of_changes (i := i) draws lives whole past,
       look_change, ite_eq_right own]
-  · exact (look_leave_of_tumbles (i := i) stays other).trans (ite_eq_right own)
+  · obtain ⟨sort, happens⟩ := due.exists_sortOf stays
+    rw [show leave draws state name = _ from leave_of_sortOf (i := i) draws stays happens,
+      look_strike, ite_eq_right own]
 
 /-- **What an event puts under the names that it changes** depends on its cell, the signals, and
 the time. -/
@@ -301,7 +309,7 @@ theorem look_leave_congr {state' : model.State} (due : IsDueTo draws state name)
   · have past' : 0 ≤ marginOf state' name kind := margins kind ▸ past
     refine (look_leave_of_divides (i := i) lives divides past other).trans
       (Eq.trans ?_ (look_leave_of_divides (i := i') (margins _ ▸ lives) divides past' other).symm)
-    have born (cell cell' next next' : Cell (Fin model.names.species) (Mark model.names))
+    have born (cell cell' next next' : model.names.Cell)
         (room room') (same : cell = cell') (alike : next = next') (second : Bool) :
         (model.strain next.mark.strain).daughter (drawnFor draws name cell) next room second =
           (model.strain next'.mark.strain).daughter (drawnFor draws name cell') next' room'
@@ -326,19 +334,17 @@ theorem look_leave_congr {state' : model.State} (due : IsDueTo draws state name)
       show leave draws state' name = _ from leave_of_changes (i := i') draws (margins _ ▸ lives)
         (fun kind divides => margins kind ▸ whole kind divides) (margins _ ▸ past),
       look_change, look_change, agree other touches, cell_eq, becoming_congr cell_eq margins]
-  · refine (look_leave_of_tumbles (i := i) stays other).trans (Eq.trans ?_
-      (look_leave_of_tumbles (i := i') (fun kind => margins kind ▸ stays kind) other).symm)
-    have turned (cell cell' : Cell (Fin model.names.species) (Mark model.names))
-        (same : cell = cell') : cell.tumbled _ (norm_tumbleDirection
-          (model.strain cell.mark.strain).tumblesInPlane (draws.ofChance name cell)) =
-            cell'.tumbled _ (norm_tumbleDirection
-              (model.strain cell'.mark.strain).tumblesInPlane (draws.ofChance name cell')) := by
-      subst same
-      rfl
-    by_cases own : other = name
-    · exact (ite_eq_left own).trans
-        ((congrArg some (turned _ _ cell_eq)).trans (ite_eq_left own).symm)
-    · exact (ite_eq_right own).trans ((agree other touches).trans (ite_eq_right own).symm)
+  · obtain ⟨sort, happens⟩ := due.exists_sortOf stays
+    have happens' : sortOf (fun sort => 0 ≤ excessOf draws state' name (.inr sort)) =
+        some sort := by
+      rw [← happens]
+      exact congrArg sortOf (funext fun sort => by rw [excessOf_congr t c same])
+    have struck : struckOf draws state i sort = struckOf draws state' i' sort :=
+      congrArg (fun cell => model.struck cell sort (draws.ofChance name cell sort)) cell_eq
+    rw [show leave draws state name = _ from leave_of_sortOf (i := i) draws stays happens,
+      show leave draws state' name = _ from leave_of_sortOf (i := i') draws
+        (fun kind => margins kind ▸ stays kind) happens',
+      look_strike, look_strike, agree other touches, struck]
 
 /-! ### Two events -/
 
@@ -348,7 +354,7 @@ theorem leave_c : (leave draws state name).c = state.c := by
   split_ifs
   · unfold Events.after
     split_ifs
-    exacts [jump_c _ _ _, rfl]
+    exacts [jump_c _ _ _, rfl, rfl]
   · rfl
 
 section Two

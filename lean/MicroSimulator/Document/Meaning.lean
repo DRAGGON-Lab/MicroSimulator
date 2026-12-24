@@ -97,9 +97,23 @@ section Rules
 
 variable {names : Vocabulary}
 
+/-- **The sorts of random event** that happen to a cell. -/
+inductive Vocabulary.Chance (names : Vocabulary)
+  /-- the cell turns to another direction -/
+  | tumble
+  deriving DecidableEq
+
+/-- There are finitely many sorts of random event. -/
+instance (names : Vocabulary) : Fintype names.Chance :=
+  ⟨{.tumble}, fun | .tumble => Finset.mem_singleton_self _⟩
+
+/-- A cell of a document. -/
+abbrev Vocabulary.Cell (names : Vocabulary) :=
+  MicroSimulator.Cell (Fin names.species) names.Chance (Mark names)
+
 /-- What a cell of a document reads. -/
 abbrev Vocabulary.Reading (names : Vocabulary) :=
-  MicroSimulator.Reading (Fin names.signals) (Fin names.species) (Mark names)
+  MicroSimulator.Reading (Fin names.signals) (Fin names.species) names.Chance (Mark names)
 
 /-- **What a rule is evaluated on**, for a cell that grows at the rate `growth` with no load and
 gains biomass at the rate `gain`. -/
@@ -161,12 +175,12 @@ noncomputable def exchangeKernel : Kernel model.device :=
 /-- Postures of the cells of a document. -/
 abbrev Posture :=
   MicroSimulator.Posture model.device (Fin model.names.signals) (Fin model.names.species)
-    (Mark model.names)
+    model.names.Chance (Mark model.names)
 
 /-- States of a document. -/
 abbrev State :=
   MicroSimulator.State model.device (Fin model.names.signals) (Fin model.names.species)
-    (Mark model.names)
+    model.names.Chance (Mark model.names)
 
 /-- The strain of a cell. -/
 def strainOf (now : model.Posture) (i : now.alive) : Strain model.names :=
@@ -217,7 +231,7 @@ noncomputable def nextOf (s : Fin model.names.strains) (due : Fin model.mostChan
 
 /-- **A cell after its change of strain**, or as it was where none is due. -/
 noncomputable def changed (now : model.Posture) (i : now.alive) :
-    Cell (Fin model.names.species) (Mark model.names) :=
+    model.names.Cell :=
   { now.cell i with
     mark := { (now.cell i).mark with
       strain := model.nextOf (now.cell i).mark.strain fun k =>
@@ -273,7 +287,7 @@ noncomputable def Document.Strain.share : ℝ :=
 /-- **The share of the biomass of a cell that its first daughter gets**, where it has room to
 divide. -/
 noncomputable def Document.Strain.biomassShare
-    (parent : Cell (Fin names.species) (Mark names)) : ℝ :=
+    (parent : names.Cell) : ℝ :=
   ({ parent.rest with
     l := max (strain.share u * (parent.pressed.l - 2 * parent.rest.r) + strain.share u * parent.C) 0
     l_nonneg := le_max_right _ _ } : Rod).B / parent.rest.B
@@ -304,7 +318,7 @@ noncomputable def Document.Strain.deals (share : ℝ) (held : Fin names.properti
 /-- **A division is on an edge** where a daughter is to lie across her parent, and the direction
 drawn for her is the parent's axis. It is also on one where the number drawn for a molecule is just
 the share of the biomass that decides which daughter gets it. -/
-def Document.Strain.OnEdge (parent : Cell (Fin names.species) (Mark names)) : Prop :=
+def Document.Strain.OnEdge (parent : names.Cell) : Prop :=
   (strain.divisionAxis = .across ∧ ∃ second, strain.drawnAcross u parent.rest.p second = 0) ∨
     ∃ p ∈ strain.shares, ∃ m < countOf (parent.mark.property p),
       (strain.moleculesFor u p m : ℝ) = strain.biomassShare u parent
@@ -371,24 +385,57 @@ theorem tumbling_nonneg (now : model.Posture) (i : now.alive) : 0 ≤ model.tumb
   split_ifs
   exacts [le_rfl, le_max_right _ _]
 
-/-- **What a tumble leaves**: the cell faces a direction that is drawn. -/
-noncomputable def tumble (now : model.Posture) (i : now.alive) (u : ℕ → unitInterval) :
-    model.State :=
-  now.toState.tumble i _ (norm_tumbleDirection (model.strainOf now i).tumblesInPlane u)
+/-- **The rate of the random events** of each sort. -/
+noncomputable def hazard (now : model.Posture) (i : now.alive) : model.names.Chance → ℝ
+  | .tumble => model.tumbling now i
+
+/-- A rate is not negative. -/
+theorem hazard_nonneg (now : model.Posture) (i : now.alive) (sort : model.names.Chance) :
+    0 ≤ model.hazard now i sort := by
+  cases sort
+  exact model.tumbling_nonneg now i
+
+/-- **What a cell is after a random event** of each sort. One that tumbles faces a direction that is
+drawn. -/
+noncomputable def struck (cell : model.names.Cell) (sort : model.names.Chance)
+    (u : ℕ → unitInterval) :
+    model.names.Cell :=
+  match sort with
+  | .tumble => cell.tumbled .tumble _
+    (norm_tumbleDirection (model.strain cell.mark.strain).tumblesInPlane u)
+
+/-- A random event leaves its cell as one does. -/
+theorem isStruck_struck (cell : model.names.Cell) (sort : model.names.Chance)
+    (u : ℕ → unitInterval) :
+    (model.struck cell sort u).IsStruck cell sort := by
+  cases sort
+  exact cell.isStruck_tumbled _ _
+
+/-- It keeps its mark. -/
+theorem mark_struck (cell : model.names.Cell) (sort : model.names.Chance)
+    (u : ℕ → unitInterval) :
+    (model.struck cell sort u).mark = cell.mark := by
+  cases sort
+  rfl
+
+/-- **What a random event leaves**, by its sort. -/
+noncomputable def chance (now : model.Posture) (i : now.alive) (sort : model.names.Chance)
+    (u : ℕ → unitInterval) : model.State :=
+  now.toState.strike i (model.struck (now.cell i) sort u)
 
 /-- **The events of a document**: divisions, deaths, and changes of strain on their conditions, and
 tumbles at random. -/
 noncomputable def events :
     Events model.device (Fin model.names.signals) (Fin model.names.species)
-      (Mark model.names) where
+      model.names.Chance (Mark model.names) where
   Kind := model.Condition
-  hazard := model.tumbling
+  hazard := model.hazard
   margin := model.margin
   jump := model.jump
-  chance := model.tumble
+  chance := model.chance
   OnEdge now i u :=
     (model.strain (model.changed now i).mark.strain).OnEdge u (now.cell i)
-  hazard_nonneg := model.tumbling_nonneg
+  hazard_nonneg := model.hazard_nonneg
   after_jump now i u fresh := by
     unfold jump
     dsimp only
@@ -396,13 +443,15 @@ noncomputable def events :
     · exact now.toState.isAfterEvent_remove i
     · exact now.toState.isAfterEvent_divide i _ _ _ _ fresh
     · exact now.toState.isAfterEvent_change i _
-  after_chance now i _ := now.toState.isAfterChance_tumble i _
+  after_chance now i _ _ :=
+    now.toState.isAfterChance_strike i (model.isStruck_struck _ _ _)
 
 /-! ### The model -/
 
 /-- **The rules of the cells** of a document. -/
 noncomputable def rules :
-    CellRules (Fin model.names.signals) (Fin model.names.species) (Mark model.names) where
+    CellRules (Fin model.names.signals) (Fin model.names.species) model.names.Chance
+      (Mark model.names) where
   growth reading := (model.strain reading.cell.mark.strain).growthRate reading
   swimming reading :=
     let strain := model.strain reading.cell.mark.strain
@@ -421,7 +470,7 @@ noncomputable def rules :
 for. -/
 noncomputable def coupled :
     CoupledModel model.device (Fin model.names.signals) (Fin model.names.species)
-      (Mark model.names) where
+      model.names.Chance (Mark model.names) where
   rules := model.rules
   Fixed mark := model.holds mark = true
   contact := model.contacts.law model.presses_contacts

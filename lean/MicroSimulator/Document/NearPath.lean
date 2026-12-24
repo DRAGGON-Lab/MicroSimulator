@@ -55,7 +55,7 @@ theorem exists_eventually_Icc {E : Type*} {l : Filter E} {P : E → ℝ → Prop
 section Times
 
 variable (sound : model.isSound) (covered : model.coversDevice)
-  (inRange : ∃ reach, InRange limits reach start) {draws : Draws}
+  (inRange : ∃ reach, InRange limits reach start) {draws : Draws model.names.Chance}
 include sound covered inRange
 
 /-! ### Where nothing is due -/
@@ -99,7 +99,8 @@ theorem eventually_quiet_at {t : ℝ} (t_nonneg : 0 ≤ t)
   have within : ∃ reach, InRange limits reach (advance start t) := by
     obtain ⟨_, inRange⟩ := inRange
     exact inRange.advance sound covered t_nonneg
-  have near : Tendsto (fun p : (Draws × model.State) × ℝ => (p.1.1, advance p.1.2 p.2))
+  have near : Tendsto (fun p : (Draws model.names.Chance × model.State) × ℝ =>
+      (p.1.1, advance p.1.2 p.2))
       ((𝓝 draws ×ˢ 𝓝[statesInRange limits] start) ×ˢ 𝓝[Ici 0] t)
         (𝓝 draws ×ˢ 𝓝[statesInRange limits] (advance start t)) :=
     (tendsto_fst.comp tendsto_fst).prodMk ((tendsto_advance_inRange sound covered inRange
@@ -113,12 +114,14 @@ theorem exists_quiet {t : ℝ} (t_nonneg : 0 ≤ t)
     ∃ η > 0, ∀ᶠ p in 𝓝 draws ×ˢ 𝓝[statesInRange limits] start,
       ∀ s ∈ Icc 0 (t + η), ∀ name, ¬ IsDueTo p.1 (advance p.2 s) name :=
   exists_eventually_Icc t_nonneg
-    (P := fun (p : Draws × model.State) s => ∀ name, ¬ IsDueTo p.1 (advance p.2 s) name)
+    (P := fun (p : Draws model.names.Chance × model.State) s =>
+      ∀ name, ¬ IsDueTo p.1 (advance p.2 s) name)
     fun s s_mem => eventually_quiet_at sound covered inRange s_mem.1 (quiet s s_mem)
 
 omit sound covered inRange in
 /-- What holds nearby for near draws holds nearby for the draws themselves. -/
-theorem eventually_of_draws {P : Draws × model.State → Prop} {l : Filter model.State}
+theorem eventually_of_draws {P : Draws model.names.Chance × model.State → Prop}
+    {l : Filter model.State}
     (near : ∀ᶠ p in 𝓝 draws ×ˢ l, P p) : ∀ᶠ state in l, P (draws, state) :=
   (tendsto_const_nhds.prodMk tendsto_id).eventually near
 
@@ -201,7 +204,8 @@ end Times
 
 section Paths
 
-variable (sound : model.isSound) (covered : model.coversDevice) {draws : Draws} {T : ℝ}
+variable (sound : model.isSound) (covered : model.coversDevice) {draws : Draws model.names.Chance}
+  {T : ℝ}
 include sound covered
 
 /-- The state when the time is over is near, where no event comes. -/

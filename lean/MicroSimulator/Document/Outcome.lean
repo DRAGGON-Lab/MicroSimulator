@@ -26,15 +26,15 @@ variable {model : Model}
 /-! ### One step -/
 
 /-- The times after which an event is due. -/
-def dueTimes (draws : Draws) (state : model.State) : Set ℝ :=
+def dueTimes (draws : Draws model.names.Chance) (state : model.State) : Set ℝ :=
   {t | 0 ≤ t ∧ ∃ name, IsDueTo draws (advance state t) name}
 
 /-- **The first time at which an event is due**, and `0` where none ever is. -/
-noncomputable def firstTime (draws : Draws) (state : model.State) : ℝ :=
+noncomputable def firstTime (draws : Draws model.names.Chance) (state : model.State) : ℝ :=
   sInf (dueTimes draws state)
 
 /-- **An event is due** before the time `T` is over. -/
-def IsDueBy (T : ℝ) (draws : Draws) (state : model.State) : Prop :=
+def IsDueBy (T : ℝ) (draws : Draws model.names.Chance) (state : model.State) : Prop :=
   ∃ t ∈ Icc 0 (T - state.t), ∃ name, IsDueTo draws (advance state t) name
 
 /-- The names of cells, counted. -/
@@ -42,28 +42,30 @@ def nameAt (n : ℕ) : Name :=
   (Encodable.decode n).getD []
 
 /-- **The cell of the next event**: of those to which one is due, the first that is counted. -/
-noncomputable def chosen (draws : Draws) (state : model.State) : ℕ :=
+noncomputable def chosen (draws : Draws model.names.Chance) (state : model.State) : ℕ :=
   sInf {n | IsDueTo draws state (nameAt n)}
 
 open Classical in
 /-- **One step** of a history up to the time `T`: the next event, if there is one. -/
-noncomputable def step (T : ℝ) (draws : Draws) (state : model.State) : model.State :=
+noncomputable def step (T : ℝ) (draws : Draws model.names.Chance) (state : model.State) :
+    model.State :=
   if IsDueBy T draws state then
     leave draws (advance state (firstTime draws state))
       (nameAt (chosen draws (advance state (firstTime draws state))))
   else state
 
 /-- **How many steps** a history takes until the time is over. -/
-noncomputable def stepCount (T : ℝ) (draws : Draws) (start : model.State) : ℕ :=
+noncomputable def stepCount (T : ℝ) (draws : Draws model.names.Chance) (start : model.State) : ℕ :=
   sInf {n | ¬ IsDueBy T draws ((step T draws)^[n] start)}
 
 /-- **The outcome** at the time `T`: the state after all steps and the time that is left. -/
-noncomputable def outcome (T : ℝ) (draws : Draws) (start : model.State) : model.State :=
+noncomputable def outcome (T : ℝ) (draws : Draws model.names.Chance) (start : model.State) :
+    model.State :=
   let last := (step T draws)^[stepCount T draws start] start
   advance last (T - last.t)
 
 /-- An event that is due to some cell is due to that which is chosen. -/
-theorem isDueTo_chosen {draws : Draws} {state : model.State}
+theorem isDueTo_chosen {draws : Draws model.names.Chance} {state : model.State}
     (some : ∃ name, IsDueTo draws state name) :
     IsDueTo draws state (nameAt (chosen draws state)) := by
   obtain ⟨name, due⟩ := some
@@ -74,7 +76,8 @@ theorem isDueTo_chosen {draws : Draws} {state : model.State}
 section Steps
 
 variable (sound : model.isSound) (covered : model.coversDevice) {limits : model.Limits}
-  {state : model.State} (inRange : ∃ reach, InRange limits reach state) {T : ℝ} {draws : Draws}
+  {state : model.State} (inRange : ∃ reach, InRange limits reach state) {T : ℝ}
+  {draws : Draws model.names.Chance}
 include sound covered inRange
 
 /-- The first time is the least at which an event is due. -/
@@ -212,7 +215,7 @@ theorem measurableSet_sInf_eq {Ω : Type*} [MeasurableSpace Ω] {S : Ω → Set 
 section Random
 
 variable {Ω : Type*} [MeasurableSpace Ω] (sound : model.isSound) (covered : model.coversDevice)
-  {limits : model.Limits} {draws : Ω → Draws} (random_draws : Measurable draws)
+  {limits : model.Limits} {draws : Ω → Draws model.names.Chance} (random_draws : Measurable draws)
   {state : Ω → model.State} (random : StronglyMeasurable state)
   (mem : ∀ ω, state ω ∈ statesInRange limits)
 include sound covered random_draws random mem
@@ -229,15 +232,15 @@ private theorem mem_pair (ω : Ω) : (draws ω, state ω) ∈ univ ×ˢ statesIn
 
 omit sound covered random_draws random mem in
 /-- Draws and states in range near a pair are near its parts. -/
-private theorem nhdsWithin_pair (p : Draws × model.State) :
+private theorem nhdsWithin_pair (p : Draws model.names.Chance × model.State) :
     𝓝[univ ×ˢ statesInRange limits] p = 𝓝 p.1 ×ˢ 𝓝[statesInRange limits] p.2 := by
   rw [← nhdsWithin_univ, ← nhdsWithin_prod_eq]
 
 /-- It is measurable whether a cell is past a cause. -/
-theorem measurableSet_excess (name : Name) (cause : Option model.Condition) :
+theorem measurableSet_excess (name : Name) (cause : model.Condition ⊕ model.names.Chance) :
     MeasurableSet {ω | 0 ≤ excessOf (draws ω) (state ω) name cause} := by
   have := measurableSet_of_eventually (stronglyMeasurable_pair random_draws random) (mem_pair mem)
-    (P := fun p : Draws × model.State => excessOf p.1 p.2 name cause < 0)
+    (P := fun p : Draws model.names.Chance × model.State => excessOf p.1 p.2 name cause < 0)
     fun p ⟨_, _, inRange⟩ less => by
       rw [nhdsWithin_pair]
       exact (tendsto_excessOf sound covered inRange p.1 name cause).eventually_lt_const less
@@ -260,7 +263,7 @@ theorem measurableSet_isDueTo (name : Name) :
 theorem measurableSet_due_within {t : ℝ} (t_nonneg : 0 ≤ t) :
     MeasurableSet {ω | ∃ s ∈ Icc 0 t, ∃ name, IsDueTo (draws ω) (advance (state ω) s) name} := by
   have := measurableSet_of_eventually (stronglyMeasurable_pair random_draws random) (mem_pair mem)
-    (P := fun p : Draws × model.State =>
+    (P := fun p : Draws model.names.Chance × model.State =>
       ∀ s ∈ Icc 0 t, ∀ name, ¬ IsDueTo p.1 (advance p.2 s) name)
     fun p ⟨_, inRange⟩ quiet => by
       rw [nhdsWithin_pair]
@@ -374,7 +377,7 @@ end Random
 theorem stronglyMeasurable_outcome (sound : model.isSound) (covered : model.coversDevice)
     {limits : model.Limits} {start : model.State} (inRange : ∃ reach, InRange limits reach start)
     {T : ℝ} (later : start.t ≤ T) : StronglyMeasurable fun draws => outcome T draws start := by
-  have within (draws : Draws) (n : ℕ) :=
+  have within (draws : Draws model.names.Chance) (n : ℕ) :=
     steps_inRange sound covered inRange (draws := draws) later n
   have steps (n : ℕ) : StronglyMeasurable fun draws => (step T draws)^[n] start := by
     induction n with

@@ -58,21 +58,22 @@ theorem margin_eq {t : ℝ} {s : Sensed start} (senses : Senses motion t s) (i :
   cases kind <;> simp only [margin, marginAt, strain_eq, condition_eq, cell_eq] <;> rfl
 
 /-- **How far a cell that senses `s` is past a cause** of an event: a condition, or the wait for its
-next tumble. -/
-noncomputable def excessAt (draws : Draws) (s : Sensed start) (i : start.alive) :
-    Option model.Condition → ℝ
-  | some kind => marginAt s i kind
-  | none => s.2 (i, .waited) - draws.wait i (start.cell i)
+next random event of a sort. -/
+noncomputable def excessAt (draws : Draws model.names.Chance) (s : Sensed start) (i : start.alive) :
+    model.Condition ⊕ model.names.Chance → ℝ
+  | .inl kind => marginAt s i kind
+  | .inr sort => s.2 (i, .waited sort) - draws.wait i (start.cell i) sort
 
 /-- In a motion it is as far past as its numbers have it. -/
-theorem excess_eq {draws : Draws} {t : ℝ} {s : Sensed start} (senses : Senses motion t s)
-    (i : start.alive) (cause : Option model.Condition) :
+theorem excess_eq {draws : Draws model.names.Chance} {t : ℝ} {s : Sensed start}
+    (senses : Senses motion t s) (i : start.alive) (cause : model.Condition ⊕ model.names.Chance) :
     model.events.excess draws (postureAt motion t) i cause = excessAt draws s i cause := by
   cases cause with
-  | some kind => exact margin_eq senses i kind
-  | none =>
+  | inl kind => exact margin_eq senses i kind
+  | inr sort =>
     have cell_eq : (postureAt motion t).cell i = cellOf s.2 i := congrFun senses.cell_eq i
-    change ((postureAt motion t).cell i).waited - draws.wait i ((postureAt motion t).cell i) = _
+    change ((postureAt motion t).cell i).waited sort -
+      draws.wait i ((postureAt motion t).cell i) sort = _
     rw [cell_eq]
     rfl
 
@@ -163,8 +164,9 @@ theorem exists_senses (sound : model.isSound) (covered : model.coversDevice)
       (course.continuousOn_contents T_nonneg) within).congr fun t t_mem => ?_
     refine Eq.trans ?_ (senses_contents inRange sound tents
       (fun k => solves.c_nonneg k t t_mem) _).symm
-    exact congrArg (fun cell : start.alive → Cell _ _ => ((fun i k => model.exchangeKernel.read
-      (cell i).rest (motion.c t k).fst), numbersOf (motion.cell t)))
+    exact congrArg (fun cell : start.alive → model.names.Cell =>
+      ((fun i k => model.exchangeKernel.read (cell i).rest (motion.c t k).fst),
+        numbersOf (motion.cell t)))
         (cell_eq solves inRange.unpressed t_mem)
 
 /-! ### The times at which an event is due -/
@@ -179,13 +181,13 @@ instance : Finite model.Condition := by
   cases a <;> cases b <;> simp
 
 /-- **The times at which an event is due are closed.** -/
-theorem isClosed_due {draws : Draws} (sound : model.isSound)
+theorem isClosed_due {draws : Draws model.names.Chance} (sound : model.isSound)
     (covered : model.coversDevice) (inRange : InRange limits reach start) (T_nonneg : 0 ≤ T)
     (solves : model.coupled.IsSolution T start motion) :
     IsClosed {t ∈ Icc 0 T | ∃ i, model.events.IsDue draws (postureAt motion t) i} := by
   obtain ⟨s, continuous, senses⟩ := exists_senses sound covered inRange T_nonneg solves
   have same : {t ∈ Icc 0 T | ∃ i, model.events.IsDue draws (postureAt motion t) i} =
-      ⋃ i : start.alive, ⋃ cause : Option model.Condition,
+      ⋃ i : start.alive, ⋃ cause : model.Condition ⊕ model.names.Chance,
         {t ∈ Icc 0 T | 0 ≤ excessAt draws (s t) i cause} := by
     ext t
     simp only [mem_ofPred_eq, mem_iUnion]
@@ -198,8 +200,8 @@ theorem isClosed_due {draws : Draws} (sound : model.isSound)
   refine isClosed_iUnion_of_finite fun i => isClosed_iUnion_of_finite fun cause => ?_
   have varies : Continuous fun s : Sensed start => excessAt draws s i cause := by
     cases cause with
-    | some kind => exact continuous_marginAt inRange sound i kind
-    | none => exact ((continuous_apply _).comp continuous_snd).sub continuous_const
+    | inl kind => exact continuous_marginAt inRange sound i kind
+    | inr sort => exact ((continuous_apply _).comp continuous_snd).sub continuous_const
   exact (varies.comp_continuousOn continuous).preimage_isClosed_of_isClosed isClosed_Icc
     isClosed_Ici
 

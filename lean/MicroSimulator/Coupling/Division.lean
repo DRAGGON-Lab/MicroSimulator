@@ -25,12 +25,12 @@ namespace MicroSimulator
 
 namespace State
 
-variable {σ : Type*} {device : Device σ} {κ ξ M : Type*} (state : State device κ ξ M)
+variable {σ : Type*} {device : Device σ} {κ ξ η M : Type*} (state : State device κ ξ η M)
 
 /-- **Division.** The state in which two daughters stand in the place of cell `i`, with the species
 `q` and marks `mark` that they inherit. The axis of each is the parent's, turned by `turn`. -/
 noncomputable def divide (i : state.alive) (division : Division (state.cell i).pressed)
-    (turn : Bool → ℝ³) (q : Bool → ξ → ℝ) (mark : Bool → M) : State device κ ξ M where
+    (turn : Bool → ℝ³) (q : Bool → ξ → ℝ) (mark : Bool → M) : State device κ ξ η M where
   t := state.t
   alive := insert (Name.daughter i (state.cell i).events false)
     (insert (Name.daughter i (state.cell i).events true) (state.alive.erase i))
@@ -116,7 +116,8 @@ theorem _root_.MicroSimulator.Rod.B_lengthened (rod : Rod) {d : ℝ} (d_nonneg :
   ring
 
 /-- The two daughters of a cell have its biomass. -/
-theorem _root_.MicroSimulator.Division.B_add_B {cell : Cell ξ M} (division : Division cell.pressed)
+theorem _root_.MicroSimulator.Division.B_add_B {cell : Cell ξ η M}
+    (division : Division cell.pressed)
     (pressed : cell.IsPressed) (d d' : ℝ³) :
     ((division.first.towards d).lengthened (division.α * cell.C)).B +
       ((division.second.towards d').lengthened ((1 - division.α) * cell.C)).B = cell.rest.B := by
@@ -136,10 +137,10 @@ theorem _root_.MicroSimulator.Division.B_add_B {cell : Cell ξ M} (division : Di
 variable {state} in
 /-- **What is summed over the cells** loses what the parent adds and gains what its daughters add,
 for anything that depends on the name of a cell and on the cell. -/
-theorem exists_sum_divide {A : Type*} [AddCommMonoid A] (f : Name → Cell ξ M → A)
+theorem exists_sum_divide {A : Type*} [AddCommMonoid A] (f : Name → Cell ξ η M → A)
     {i : state.alive} (division : Division (state.cell i).pressed)
     (turn : Bool → ℝ³) (q : Bool → ξ → ℝ) (mark : Bool → M) (fresh : state.IsFresh i) :
-    ∃ daughter : Bool → Cell ξ M, (∀ second, (daughter second).events = 0 ∧
+    ∃ daughter : Bool → Cell ξ η M, (∀ second, (daughter second).events = 0 ∧
         (daughter second).chances = 0) ∧
       f i (state.cell i) + ∑ j : (state.divide i division turn q mark).alive,
           f j ((state.divide i division turn q mark).cell j) =

@@ -51,9 +51,10 @@ Whatever happens at once happens to one cell, though others may feel it: a divis
 reaction, a death, a change of strain, a link that binds, a joint that lets go. Four functions
 describe the events of a model.
 
-* The *hazard* of a cell is the rate at which its random events happen, all together. A random
-  number, its *wait*, is drawn for each event from the exponential distribution, and the event
-  happens when the integral of the hazard reaches it.
+* The *hazard* of a cell is the rate at which its random events happen, one rate for each sort of
+  them, such as tumbles. A random number, its *wait*, is drawn for each event from the exponential
+  distribution, and the event happens when the integral of the hazard reaches it. Every sort has a
+  clock of its own, so how often one happens is a matter of its own rate alone.
 * The *margins* of a cell say how far past the boundary of each condition it is. A condition is of a
   *kind*, such as division or death, and its event happens as soon as its margin is zero. A cell
   that divides at the length `L` has the margin `l - L`.
@@ -66,10 +67,10 @@ describe the events of a model.
   like this one.
 
 The numbers for an event are found by the name of the cell and how many events of its sort the cell
-has had, on conditions or by chance. They do not depend on what other cells do in the meantime, and
-since every event is counted, as `State.IsAfterEvent` and `State.IsAfterChance` say, no number is
-used twice. The numbers for the two sorts are apart, so what a division draws does not depend on how
-often the cell has tumbled.
+has had, where all events on conditions are of one sort. They do not depend on what other cells do
+in the meantime, and since every event is counted, as `State.IsAfterEvent` and `State.IsAfterChance`
+say, no number is used twice. The numbers for each sort are apart, so what a division draws does not
+depend on how often the cell has tumbled.
 
 ## What a model does not hold yet
 
@@ -85,45 +86,46 @@ open scoped Gradient RealInnerProductSpace
 
 namespace MicroSimulator
 
-/-- **Draws**: for each cell and each number `k`, the wait for the random event that comes after `k`
-others, and two sequences of numbers between zero and one. The first decides what that event does,
-and the second what the event on a condition does that comes after `k` others. -/
-abbrev Draws := Name × ℕ → ℝ × (ℕ → unitInterval) × (ℕ → unitInterval)
+/-- **Draws**: for each cell, each sort of event, and each number `k`, what is drawn for the event
+of that sort that comes after `k` others: a wait, and a sequence of numbers between zero and one
+that decide what the event does. The sorts are those of random events, `some`, and one for all
+events on conditions, `none`, which do not wait. -/
+abbrev Draws (η : Type*) := Name × Option η × ℕ → ℝ × (ℕ → unitInterval)
 
 /-- **The distribution of the draws.** All are independent. Each wait is exponential, of mean one,
 and each other number is uniform. -/
-noncomputable def Draws.law : Measure Draws :=
-  Measure.infinitePi fun _ => (expMeasure 1).prod
-    ((Measure.infinitePi fun _ => (volume : Measure unitInterval)).prod
-      (Measure.infinitePi fun _ => (volume : Measure unitInterval)))
+noncomputable def Draws.law {η : Type*} : Measure (Draws η) :=
+  Measure.infinitePi fun _ =>
+    (expMeasure 1).prod (Measure.infinitePi fun _ => (volume : Measure unitInterval))
 
 /-- **Events**: when they happen to each cell, and what they do. -/
-structure Events {σ : Type*} (device : Device σ) (κ ξ M : Type*) where
+structure Events {σ : Type*} (device : Device σ) (κ ξ η M : Type*) [DecidableEq η] where
   /-- the kinds of condition that end in an event -/
   Kind : Type
-  /-- the rate of a cell's random events -/
-  hazard : ∀ now : Posture device κ ξ M, now.alive → ℝ
+  /-- the rate of a cell's random events of each sort -/
+  hazard : ∀ now : Posture device κ ξ η M, now.alive → η → ℝ
   /-- how far a cell is past the boundary of a condition of each kind, negative before it -/
-  margin : ∀ now : Posture device κ ξ M, now.alive → Kind → ℝ
+  margin : ∀ now : Posture device κ ξ η M, now.alive → Kind → ℝ
   /-- the state that an event on a condition leaves, by the numbers drawn for it -/
-  jump : ∀ now : Posture device κ ξ M, now.alive → (ℕ → unitInterval) → State device κ ξ M
-  /-- the state that a random event leaves, by the numbers drawn for it -/
-  chance : ∀ now : Posture device κ ξ M, now.alive → (ℕ → unitInterval) → State device κ ξ M
+  jump : ∀ now : Posture device κ ξ η M, now.alive → (ℕ → unitInterval) → State device κ ξ η M
+  /-- the state that a random event of each sort leaves, by the numbers drawn for it -/
+  chance : ∀ now : Posture device κ ξ η M, now.alive → η → (ℕ → unitInterval) →
+    State device κ ξ η M
   /-- the numbers drawn for an event on a condition leave it on an edge, where the least change of
   the state changes much of what the event leaves -/
-  OnEdge : ∀ now : Posture device κ ξ M, now.alive → (ℕ → unitInterval) → Prop
+  OnEdge : ∀ now : Posture device κ ξ η M, now.alive → (ℕ → unitInterval) → Prop
   /-- a rate is not negative -/
-  hazard_nonneg : ∀ now i, 0 ≤ hazard now i
+  hazard_nonneg : ∀ now i sort, 0 ≤ hazard now i sort
   /-- an event on a condition is one of its cell -/
   after_jump : ∀ now i u, now.IsFresh i → (jump now i u).IsAfterEvent now.toState i
   /-- a random event is one of its cell -/
-  after_chance : ∀ now i u, (chance now i u).IsAfterChance now.toState i
+  after_chance : ∀ now i sort u, (chance now i sort u).IsAfterChance now.toState i sort
 
 /-- **The coupled model.** What a model states of a colony in a device, with signals indexed by
-`κ`, species by `ξ`, and marks of type `M`. -/
-structure CoupledModel {σ : Type*} (device : Device σ) (κ ξ M : Type*) where
+`κ`, species by `ξ`, sorts of random event by `η`, and marks of type `M`. -/
+structure CoupledModel {σ : Type*} (device : Device σ) (κ ξ η M : Type*) [DecidableEq η] where
   /-- the rules of the cells -/
-  rules : CellRules κ ξ M
+  rules : CellRules κ ξ η M
   /-- a mark that holds a cell in place -/
   Fixed : M → Prop
   /-- the law of contact -/
@@ -149,7 +151,7 @@ structure CoupledModel {σ : Type*} (device : Device σ) (κ ξ M : Type*) where
   /-- the concentration of each signal at each time in each port -/
   level : κ → ℝ → σ → ℝ
   /-- the events -/
-  events : Events device κ ξ M
+  events : Events device κ ξ η M
   /-- a cell resists its load -/
   stiffness_pos : 0 < stiffness
   /-- every signal diffuses -/
@@ -165,11 +167,12 @@ structure CoupledModel {σ : Type*} (device : Device σ) (κ ξ M : Type*) where
 
 namespace CoupledModel
 
-variable {σ κ ξ M : Type*} {device : Device σ} (model : CoupledModel device κ ξ M)
-  (now : Instant device κ ξ M) (i : now.alive)
+variable {σ κ ξ η M : Type*} [DecidableEq η] {device : Device σ}
+  (model : CoupledModel device κ ξ η M)
+  (now : Instant device κ ξ η M) (i : now.alive)
 
 /-- **What the rules of a cell see.** -/
-noncomputable def reading : Reading κ ξ M where
+noncomputable def reading : Reading κ ξ η M where
   t := now.t
   c k := model.exchangeKernel.read (now.rod i) (now.c k)
   cell := now.cell i

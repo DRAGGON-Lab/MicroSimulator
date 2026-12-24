@@ -46,7 +46,7 @@ variable {model : Model} {limits : model.Limits}
 /-- The stretches of a run of a document. -/
 abbrev Stretch (model : Model) :=
   MicroSimulator.Stretch model.device (Fin model.names.signals) (Fin model.names.species)
-    (Mark model.names)
+    model.names.Chance (Mark model.names)
 
 /-- **The reach of a colony** at the start of each stretch. -/
 noncomputable def reaches (limits : model.Limits) (reach : ℝ) (stretch : ℕ → model.Stretch) :
@@ -65,7 +65,8 @@ noncomputable def madeOf (limits : model.Limits) (reach : ℝ) (stretch : ℕ �
   made (fun j => (stretch j).length)
     (fun j u => total (model.production v) (piece limits reach stretch j u)) j t
 
-variable {draws : Draws} {start : model.State} {N : ℕ} {stretch : ℕ → model.Stretch} {reach : ℝ}
+variable {draws : Draws model.names.Chance} {start : model.State} {N : ℕ}
+  {stretch : ℕ → model.Stretch} {reach : ℝ}
 
 /-- **A colony stays in range for all of a run.** -/
 theorem inRange_run (sound : model.isSound)
@@ -113,7 +114,7 @@ theorem madeOf_eq (v : model.names.Quantity) (j : ℕ) (t : ℝ) :
 run has made of them. -/
 theorem exists_made_le_of_ne (limits : model.Limits) (sound : model.isSound)
     (covered : model.coversDevice) {v : model.names.Quantity} (other : ∀ s, v ≠ .species s)
-    (K : ℝ) : ∃ C : ℝ, 0 ≤ C ∧ ∀ (draws : Draws) (start : model.State) (N : ℕ)
+    (K : ℝ) : ∃ C : ℝ, 0 ≤ C ∧ ∀ (draws : Draws model.names.Chance) (start : model.State) (N : ℕ)
       (stretch : ℕ → model.Stretch) (reach : ℝ),
       model.coupled.IsJoined draws start N stretch → InRange limits reach start →
       (∀ j ≤ N, ∀ t ∈ Icc 0 (stretch j).length,
@@ -182,16 +183,17 @@ theorem finite_descendants (R : ℕ) {cells : Set (Name × ℕ)} (finite : cells
   | succ m ih => exact ((ih.prod finite_univ).prod (finite_Iic R)).image _
 
 /-- **One factor for all that is inherited** along at most `M` divisions. -/
-theorem exists_factor (draws : Draws) {cells : Set (Name × ℕ)} (finite : cells.Finite) (M : ℕ) :
+theorem exists_factor (draws : Draws model.names.Chance) {cells : Set (Name × ℕ)}
+    (finite : cells.Finite) (M : ℕ) :
     ∃ F : ℝ, 1 ≤ F ∧ ∀ m ≤ M, ∀ p ∈ descendants model.mostLeft cells m, ∀ n s second,
       ∀ q : Fin model.names.species → ℝ, 0 ≤ q s →
-        (model.strain n).inherits (draws p).2.2 q second s ≤ F * q s := by
+        (model.strain n).inherits (draws (p.1, none, p.2)).2 q second s ≤ F * q s := by
   let family : Set (Name × ℕ) := ⋃ m ∈ Finset.range (M + 1), descendants model.mostLeft cells m
   have family_finite : family.Finite :=
     (Finset.range (M + 1)).finite_toSet.biUnion fun m _ => finite_descendants _ finite m
   let factor (x : (Name × ℕ) × Fin model.names.strains × Fin model.names.species × Bool) : ℝ :=
     ((model.strain x.2.1).inheritance x.2.2.1).elim 1 fun factor =>
-      factor.sample (drawFor (draws x.1).2.2 x.2.2.2 (6 + x.2.2.1))
+      factor.sample (drawFor (draws (x.1.1, none, x.1.2)).2 x.2.2.2 (6 + x.2.2.1))
   obtain ⟨F, above⟩ := ((family_finite.prod finite_univ).image factor).bddAbove
   refine ⟨max 1 F, le_max_left _ _, fun m m_le p p_mem n s second q q_nonneg => ?_⟩
   have le := above (mem_image_of_mem factor (show (p, n, s, second) ∈ family ×ˢ univ from
@@ -285,8 +287,7 @@ private theorem le_ceil (thin : 0 < limits.thinnest) {m : ℕ} {L : ℝ} (L_nonn
   linarith
 
 /-- **Between events** a cell is stretched by at most `exp(G t)`. -/
-theorem IsKept.evolve {length δ : ℝ} {motion : Motion model.device (Fin model.names.signals)
-      (Fin model.names.species) (Mark model.names) start.alive}
+theorem IsKept.evolve {length δ : ℝ} {motion : MotionFrom start}
     (kept : IsKept s cells limits.thinnest G T L₀ F τ a start)
     (solves : model.coupled.IsSolution length start motion) (one_le : 1 ≤ F) (G_nonneg : 0 ≤ G)
     (δ_nonneg : 0 ≤ δ) {t : ℝ} (t_mem : t ∈ Icc 0 length)
@@ -338,7 +339,7 @@ theorem IsKept.jump {now : model.Posture} (within : InRange limits reach now.toS
     (factor : ∀ m ≤ ⌈L₀ * Real.exp (G * T) / (2 * limits.thinnest)⌉₊,
       ∀ p ∈ descendants model.mostLeft cells m, ∀ n s second,
         ∀ q : Fin model.names.species → ℝ, 0 ≤ q s →
-          (model.strain n).inherits (draws p).2.2 q second s ≤ F * q s)
+          (model.strain n).inherits (draws (p.1, none, p.2)).2 q second s ≤ F * q s)
     (lineal : model.isLineal) {i : now.alive} (due : ∃ kind, 0 ≤ model.margin now i kind) :
     IsKept s cells limits.thinnest G T L₀ F τ a
       (model.jump now i (draws.ofCondition i (now.cell i))) := by
@@ -396,23 +397,25 @@ theorem IsKept.jump {now : model.Posture} (within : InRange limits reach now.toS
     exact (inherits_le lineal never _ _ _ (within.species_nonneg i s)).trans
       (kept.other i (alike ▸ never))
 
-/-- **An event that is due** keeps what is known. A tumble has no part in it. -/
+/-- **An event that is due** keeps what is known. A random event has no part in it. -/
 theorem IsKept.after {now : model.Posture} (within : InRange limits reach now.toState)
     (kept : IsKept s cells limits.thinnest G T L₀ F τ a now.toState) (one_le : 1 ≤ F)
     (G_nonneg : 0 ≤ G) (τ_le : τ ≤ T)
     (factor : ∀ m ≤ ⌈L₀ * Real.exp (G * T) / (2 * limits.thinnest)⌉₊,
       ∀ p ∈ descendants model.mostLeft cells m, ∀ n s second,
         ∀ q : Fin model.names.species → ℝ, 0 ≤ q s →
-          (model.strain n).inherits (draws p).2.2 q second s ≤ F * q s)
+          (model.strain n).inherits (draws (p.1, none, p.2)).2 q second s ≤ F * q s)
     (lineal : model.isLineal) {i : now.alive} (due : model.events.IsDue draws now i) :
     IsKept s cells limits.thinnest G T L₀ F τ a (model.events.after draws now i) := by
-  rcases after_cases due with ⟨some, after_eq⟩ | ⟨_, _, after_eq⟩ <;> rw [after_eq]
+  rcases after_cases due with ⟨some, after_eq⟩ | ⟨_, sort, _, after_eq⟩ <;> rw [after_eq]
   · exact kept.jump within one_le G_nonneg τ_le factor lineal some
-  · have cases := State.cell_tumble (state := now.toState) i (norm_tumbleDirection
-      (model.strainOf now i).tumblesInPlane (draws.ofChance i (now.cell i)))
-    unfold Model.tumble
+  · have struck := model.isStruck_struck (now.cell i) sort (draws.ofChance i (now.cell i) sort)
+    have cases := State.cell_strike (state := now.toState) i
+      (model.struck (now.cell i) sort (draws.ofChance i (now.cell i) sort))
+    unfold Model.chance
     refine ⟨fun (j : now.alive) => ?_, fun (j : now.alive) => ?_⟩ <;>
-    rcases cases j with ⟨eq, _⟩ | eq <;> rw [eq]
+    rcases cases j with ⟨eq, rfl⟩ | eq <;> rw [eq] <;>
+    try simp only [struck.q_eq, struck.events_eq]
     exacts [kept.multiplied j, kept.multiplied j, kept.other j, kept.other j]
 
 /-- What is hidden in the production of a quantity, in a tame model, feeds it from outside. -/

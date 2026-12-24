@@ -247,7 +247,7 @@ end Counts
 section Daughters
 
 variable {names : Vocabulary} (strain : Strain names) {u : Ω → ℕ → unitInterval}
-  (numbers : Measurable u) {parent : Ω → Cell (Fin names.species) (Mark names)}
+  (numbers : Measurable u) {parent : Ω → names.Cell}
   (random : StronglyMeasurable parent) (second : Bool)
 
 include numbers in
@@ -317,7 +317,7 @@ open Classical in
 include numbers random in
 /-- **A daughter that chance decides is strongly measurable** if its parent is. -/
 theorem Document.Strain.stronglyMeasurable_daughter
-    (other : Cell (Fin names.species) (Mark names)) :
+    (other : names.Cell) :
     StronglyMeasurable fun ω => if room : 2 * (parent ω).rest.r ≤ (parent ω).pressed.l then
       strain.daughter (u ω) (parent ω) room second else other := by
   have parts := Cell.continuous_coordinates.comp_stronglyMeasurable random
@@ -357,10 +357,10 @@ theorem Document.Strain.stronglyMeasurable_daughter
       split_ifs
       · exact length.add sample
       · exact stronglyMeasurable_const.add sample
-  let cell (ω : Ω) : Cell (Fin names.species) (Mark names) :=
+  let cell (ω : Ω) : names.Cell :=
     if room : 2 * (parent ω).rest.r ≤ (parent ω).pressed.l then
       strain.daughter (u ω) (parent ω) room second else other
-  have each {E : Type} [TopologicalSpace E] (F : Cell (Fin names.species) (Mark names) → E)
+  have each {E : Type} [TopologicalSpace E] (F : names.Cell → E)
       {g : Ω → E} (measurable : StronglyMeasurable g)
       (eq : ∀ ω here, F (strain.daughter (u ω) (parent ω) here second) = g ω) :
       StronglyMeasurable fun ω => F (cell ω) :=
@@ -381,8 +381,10 @@ theorem Document.Strain.stronglyMeasurable_daughter
         ((strain.stronglyMeasurable_dealt numbers share mark second).prodMk divides))
       fun ω here => ?_)
     (each (fun cell => cell.events) (g := fun _ => 0) stronglyMeasurable_const fun _ _ => rfl)
-    (each (fun cell => cell.chances) (g := fun _ => 0) stronglyMeasurable_const fun _ _ => rfl)
-    (each (fun cell => cell.waited) (g := fun _ => 0) stronglyMeasurable_const fun _ _ => rfl)
+    (fun sort => each (fun cell => cell.chances sort) (g := fun _ => 0) stronglyMeasurable_const
+      fun _ _ => rfl)
+    (fun sort => each (fun cell => cell.waited sort) (g := fun _ => 0) stronglyMeasurable_const
+      fun _ _ => rfl)
   · have inherits : StronglyMeasurable fun ω => strain.inherits (u ω) (parent ω).q second s := by
       unfold Strain.inherits
       cases strain.inheritance s with
@@ -396,36 +398,66 @@ theorem Document.Strain.stronglyMeasurable_daughter
 
 end Daughters
 
-/-! ### Cells that tumble -/
+/-! ### Cells after a random event -/
+
+/-- **A cell that has had a random event is strongly measurable** if it is before. -/
+theorem Cell.stronglyMeasurable_struck {ξ η M : Type*} [Finite ξ] [Finite η] [DecidableEq η]
+    [TopologicalSpace M] [MetrizableSpace M] {parent : Ω → Cell ξ η M}
+    (random : StronglyMeasurable parent) (sort : η) :
+    StronglyMeasurable fun ω => (parent ω).struck sort := by
+  have parts := Cell.continuous_coordinates.comp_stronglyMeasurable random
+  have chances := parts.snd.snd.snd.snd.fst
+  have waited := parts.snd.snd.snd.snd.snd
+  refine Cell.stronglyMeasurable parts.fst.fst parts.fst.snd.fst parts.fst.snd.snd.fst
+    parts.fst.snd.snd.snd.fst parts.fst.snd.snd.snd.snd
+    (fun s => (continuous_apply s).comp_stronglyMeasurable parts.snd.fst)
+    parts.snd.snd.fst parts.snd.snd.snd.fst (fun other => ?_) fun other => ?_
+  · by_cases own : other = sort
+    · subst own
+      simp only [Cell.struck, Function.update_self]
+      exact ((measurable_from_top (f := (· + 1))).comp
+        ((continuous_apply other).comp_stronglyMeasurable chances).measurable).stronglyMeasurable
+    · simp only [Cell.struck, Function.update_of_ne own]
+      exact (continuous_apply other).comp_stronglyMeasurable chances
+  · by_cases own : other = sort
+    · subst own
+      simp only [Cell.struck, Function.update_self]
+      exact stronglyMeasurable_const
+    · simp only [Cell.struck, Function.update_of_ne own]
+      exact (continuous_apply other).comp_stronglyMeasurable waited
 
 /-- **A cell that tumbles is strongly measurable** if it is before and its new axis is. -/
-theorem Cell.stronglyMeasurable_tumbled {ξ M : Type*} [Finite ξ] [TopologicalSpace M]
-    [MetrizableSpace M] {parent : Ω → Cell ξ M} (random : StronglyMeasurable parent)
+theorem Cell.stronglyMeasurable_tumbled {ξ η M : Type*} [Finite ξ] [Finite η] [DecidableEq η]
+    [TopologicalSpace M] [MetrizableSpace M] {parent : Ω → Cell ξ η M}
+    (random : StronglyMeasurable parent) (sort : η)
     {p : Ω → ℝ³} (unit : ∀ ω, ‖p ω‖ = 1) (axis : StronglyMeasurable p) :
-    StronglyMeasurable fun ω => (parent ω).tumbled (p ω) (unit ω) := by
-  have parts := Cell.continuous_coordinates.comp_stronglyMeasurable random
+    StronglyMeasurable fun ω => (parent ω).tumbled sort (p ω) (unit ω) := by
+  have parts := Cell.continuous_coordinates.comp_stronglyMeasurable
+    (Cell.stronglyMeasurable_struck random sort)
   exact Cell.stronglyMeasurable parts.fst.fst axis parts.fst.snd.snd.fst parts.fst.snd.snd.snd.fst
     parts.fst.snd.snd.snd.snd (fun s => (continuous_apply s).comp_stronglyMeasurable parts.snd.fst)
     parts.snd.snd.fst parts.snd.snd.snd.fst
-    ((measurable_from_top (f := (· + 1))).comp
-      parts.snd.snd.snd.snd.fst.measurable).stronglyMeasurable stronglyMeasurable_const
+    (fun other => (continuous_apply other).comp_stronglyMeasurable parts.snd.snd.snd.snd.fst)
+    fun other => (continuous_apply other).comp_stronglyMeasurable parts.snd.snd.snd.snd.snd
 
 /-! ### Cells that change their mark -/
 
 /-- **A cell with another mark is strongly measurable** if it is before and the mark is. -/
-theorem Cell.stronglyMeasurable_withMark {ξ M : Type*} [Finite ξ] [TopologicalSpace M]
-    [MetrizableSpace M] {parent : Ω → Cell ξ M} (random : StronglyMeasurable parent)
+theorem Cell.stronglyMeasurable_withMark {ξ η M : Type*} [Finite ξ] [Finite η] [TopologicalSpace M]
+    [MetrizableSpace M] {parent : Ω → Cell ξ η M} (random : StronglyMeasurable parent)
     {mark : Ω → M} (random_mark : StronglyMeasurable mark) :
     StronglyMeasurable fun ω => { parent ω with mark := mark ω } := by
   have parts := Cell.continuous_coordinates.comp_stronglyMeasurable random
   exact Cell.stronglyMeasurable parts.fst.fst parts.fst.snd.fst parts.fst.snd.snd.fst
     parts.fst.snd.snd.snd.fst parts.fst.snd.snd.snd.snd
     (fun s => (continuous_apply s).comp_stronglyMeasurable parts.snd.fst) random_mark
-    parts.snd.snd.snd.fst parts.snd.snd.snd.snd.fst parts.snd.snd.snd.snd.snd
+    parts.snd.snd.snd.fst
+    (fun sort => (continuous_apply sort).comp_stronglyMeasurable parts.snd.snd.snd.snd.fst)
+    fun sort => (continuous_apply sort).comp_stronglyMeasurable parts.snd.snd.snd.snd.snd
 
 /-- **A cell to which one more event has happened is strongly measurable** if it is before. -/
-theorem Cell.stronglyMeasurable_counted {ξ M : Type*} [Finite ξ] [TopologicalSpace M]
-    [MetrizableSpace M] {parent : Ω → Cell ξ M} (random : StronglyMeasurable parent) :
+theorem Cell.stronglyMeasurable_counted {ξ η M : Type*} [Finite ξ] [Finite η] [TopologicalSpace M]
+    [MetrizableSpace M] {parent : Ω → Cell ξ η M} (random : StronglyMeasurable parent) :
     StronglyMeasurable fun ω => { parent ω with events := (parent ω).events + 1 } := by
   have parts := Cell.continuous_coordinates.comp_stronglyMeasurable random
   exact Cell.stronglyMeasurable parts.fst.fst parts.fst.snd.fst parts.fst.snd.snd.fst
@@ -433,17 +465,18 @@ theorem Cell.stronglyMeasurable_counted {ξ M : Type*} [Finite ξ] [TopologicalS
     (fun s => (continuous_apply s).comp_stronglyMeasurable parts.snd.fst) parts.snd.snd.fst
     ((measurable_from_top (f := (· + 1))).comp
       parts.snd.snd.snd.fst.measurable).stronglyMeasurable
-    parts.snd.snd.snd.snd.fst parts.snd.snd.snd.snd.snd
+    (fun sort => (continuous_apply sort).comp_stronglyMeasurable parts.snd.snd.snd.snd.fst)
+    fun sort => (continuous_apply sort).comp_stronglyMeasurable parts.snd.snd.snd.snd.snd
 
 /-! ### What is left -/
 
 namespace Model
 
-variable {model : Model} {draws : Ω → Draws} (random_draws : Measurable draws)
+variable {model : Model} {draws : Ω → Draws model.names.Chance} (random_draws : Measurable draws)
   {state : Ω → model.State} (random : StronglyMeasurable state) (name : Name)
 
 /-- The cell with a name is what is found under it. -/
-theorem cellOr_eq_look (other : Cell (Fin model.names.species) (Mark model.names))
+theorem cellOr_eq_look (other : model.names.Cell)
     (state : model.State) (name : Name) :
     State.cellOr other state name = (look state name).getD other := by
   by_cases here : name ∈ state.alive
@@ -477,13 +510,13 @@ theorem stronglyMeasurable_leave
     (excesses : ∀ cause, MeasurableSet {ω | 0 ≤ excessOf (draws ω) (state ω) name cause}) :
     StronglyMeasurable fun ω =>
       if IsDueTo (draws ω) (state ω) name then leave (draws ω) (state ω) name else state ω := by
-  rcases isEmpty_or_nonempty (Cell (Fin model.names.species) (Mark model.names)) with
+  rcases isEmpty_or_nonempty model.names.Cell with
     none | ⟨⟨other⟩⟩
   · have never (ω) : ¬ IsDueTo (draws ω) (state ω) name := fun due =>
       none.elim ((state ω).cell ⟨name, due.mem⟩)
     simpa only [never, ite_false] using random
   have margins (kind : model.Condition) : MeasurableSet {ω | 0 ≤ marginOf (state ω) name kind} :=
-    excesses (some kind)
+    excesses (.inl kind)
   -- the parent and the numbers that its event draws
   let parent (ω : Ω) := State.cellOr other (state ω) name
   have random_parent : StronglyMeasurable parent :=
@@ -495,8 +528,8 @@ theorem stronglyMeasurable_leave
     (Mark.continuous_strain.comp_stronglyMeasurable parts.snd.snd.fst).measurable
       (measurableSet_singleton s)
   have numbers : Measurable fun ω => drawnFor (draws ω) name (parent ω) :=
-    (stronglyMeasurable_choose events (h := fun k ω => (draws ω (name, k)).2.2)
-      (fun k => ((measurable_pi_apply _).comp random_draws).snd.snd.stronglyMeasurable)
+    (stronglyMeasurable_choose events (h := fun k ω => (draws ω (name, none, k)).2)
+      (fun k => ((measurable_pi_apply _).comp random_draws).snd.stronglyMeasurable)
         fun _ => rfl).measurable
   -- the strain that it becomes one of
   let next (ω : Ω) := model.nextOf (parent ω).mark.strain
@@ -513,18 +546,18 @@ theorem stronglyMeasurable_leave
       simp [next]
     have : Measurable next := eq ▸ (measurable_of_countable _).comp some
     exact this (measurableSet_singleton s)
-  let changed (ω : Ω) : Cell (Fin model.names.species) (Mark model.names) :=
+  let changed (ω : Ω) : model.names.Cell :=
     { parent ω with mark := { (parent ω).mark with strain := next ω } }
   have random_changed : StronglyMeasurable changed :=
     Cell.stronglyMeasurable_withMark random_parent (stronglyMeasurable_choose nexts
       (h := fun s ω => { (parent ω).mark with strain := s })
       (fun s => (Mark.continuous_withStrain s).comp_stronglyMeasurable parts.snd.snd.fst)
         fun _ => rfl)
-  let counted (ω : Ω) : Cell (Fin model.names.species) (Mark model.names) :=
+  let counted (ω : Ω) : model.names.Cell :=
     { changed ω with events := (changed ω).events + 1 }
   have random_counted : StronglyMeasurable counted :=
     Cell.stronglyMeasurable_counted random_changed
-  let daughter (second : Bool) (ω : Ω) : Cell (Fin model.names.species) (Mark model.names) :=
+  let daughter (second : Bool) (ω : Ω) : model.names.Cell :=
     if room : 2 * (changed ω).rest.r ≤ (changed ω).pressed.l then
       (model.strain (next ω)).daughter (drawnFor (draws ω) name (parent ω))
         (changed ω) room second else other
@@ -532,22 +565,46 @@ theorem stronglyMeasurable_leave
     stronglyMeasurable_choose nexts
       (fun s => (model.strain s).stronglyMeasurable_daughter numbers random_changed second other)
         fun _ => rfl
-  -- the parent after a tumble
-  have chances (k : ℕ) : MeasurableSet {ω | (parent ω).chances = k} :=
-    (parts.snd.snd.snd.snd.fst.measurable) (measurableSet_singleton k)
-  have numbers' : Measurable fun ω => (draws ω).ofChance name (parent ω) :=
-    (stronglyMeasurable_choose chances (h := fun k ω => (draws ω (name, k)).2.1)
-      (fun k => ((measurable_pi_apply _).comp random_draws).snd.fst.stronglyMeasurable)
-        fun _ => rfl).measurable
-  let tumbles (ω : Ω) : Cell (Fin model.names.species) (Mark model.names) :=
-    (parent ω).tumbled _ (norm_tumbleDirection
-      (model.strain (parent ω).mark.strain).tumblesInPlane ((draws ω).ofChance name (parent ω)))
-  have random_tumbles : StronglyMeasurable tumbles :=
-    Cell.stronglyMeasurable_tumbled random_parent _ (stronglyMeasurable_choose strains
-      (h := fun s ω => tumbleDirection (model.strain s).tumblesInPlane
-        ((draws ω).ofChance name (parent ω)))
-      (fun s => ((measurable_tumbleDirection _).comp numbers').stronglyMeasurable) fun _ => rfl)
-  -- whether it is gone, divides, changes its strain, or tumbles
+  -- the parent after a random event
+  have random_struck (sort) : StronglyMeasurable fun ω =>
+      model.struck (parent ω) sort ((draws ω).ofChance name (parent ω) sort) := by
+    have chances (k : ℕ) : MeasurableSet {ω | (parent ω).chances sort = k} :=
+      ((continuous_apply sort).comp_stronglyMeasurable parts.snd.snd.snd.snd.fst).measurable
+        (measurableSet_singleton k)
+    have numbers : Measurable fun ω => (draws ω).ofChance name (parent ω) sort :=
+      (stronglyMeasurable_choose chances (h := fun k ω => (draws ω (name, some sort, k)).2)
+        (fun k => ((measurable_pi_apply _).comp random_draws).snd.stronglyMeasurable)
+          fun _ => rfl).measurable
+    cases sort with
+    | tumble =>
+      exact Cell.stronglyMeasurable_tumbled random_parent _ _ (stronglyMeasurable_choose strains
+        (h := fun s ω => tumbleDirection (model.strain s).tumblesInPlane
+          ((draws ω).ofChance name (parent ω) .tumble))
+        (fun s => ((measurable_tumbleDirection _).comp numbers).stronglyMeasurable) fun _ => rfl)
+  let happens (ω : Ω) : Option model.names.Chance :=
+    sortOf fun sort => 0 ≤ excessOf (draws ω) (state ω) name (.inr sort)
+  have random_happens (sort) : MeasurableSet {ω | happens ω = sort} := by
+    have some : Measurable fun ω => fun sort =>
+        decide (0 ≤ excessOf (draws ω) (state ω) name (.inr sort)) :=
+      measurable_pi_iff.mpr fun sort =>
+        measurable_to_bool (by simpa [preimage] using excesses (.inr sort))
+    have eq : {ω | happens ω = sort} = (fun ω => fun sort =>
+        decide (0 ≤ excessOf (draws ω) (state ω) name (.inr sort))) ⁻¹'
+          {due : model.names.Chance → Bool | sortOf (fun sort => due sort = true) = sort} := by
+      ext ω
+      simp [happens]
+    exact eq ▸ some (Set.to_countable _).measurableSet
+  let struck (ω : Ω) : model.names.Cell := (happens ω).elim (parent ω) fun sort =>
+    model.struck (parent ω) sort ((draws ω).ofChance name (parent ω) sort)
+  have measurable_struck : StronglyMeasurable struck :=
+    stronglyMeasurable_choose random_happens
+      (h := fun sort ω => sort.elim (parent ω) fun sort =>
+        model.struck (parent ω) sort ((draws ω).ofChance name (parent ω) sort))
+      (fun sort => by
+        cases sort with
+        | none => exact random_parent
+        | some sort => exact random_struck sort) fun _ => rfl
+  -- whether it is gone, divides, changes its strain, or has a random event
   let divides (ω : Ω) : Prop :=
     ∃ kind : model.Condition, kind.Divides ∧ 0 ≤ marginOf (state ω) name kind
   have random_divides : MeasurableSet {ω | divides ω} := by
@@ -584,7 +641,7 @@ theorem stronglyMeasurable_leave
       else if changes ω then
         if found_name = name then some (counted ω) else look (state ω) found_name
       else if IsDueTo (draws ω) (state ω) name then
-        if found_name = name then some (tumbles ω) else look (state ω) found_name
+        if found_name = name then some (struck ω) else look (state ω) found_name
       else look (state ω) found_name := by
     by_cases due : IsDueTo (draws ω) (state ω) name
     · have after_eq : after ω = leave (draws ω) (state ω) name := ite_eq_left due
@@ -604,7 +661,7 @@ theorem stronglyMeasurable_leave
         have daughter_eq (second : Bool) : daughter second ω =
             (model.strain (becoming (state ω) i).mark.strain).daughter
               (drawnFor (draws ω) i ((state ω).cell i)) (becoming (state ω) i) room second := by
-          have born (cell cell' : Cell (Fin model.names.species) (Mark model.names)) (u)
+          have born (cell cell' : model.names.Cell) (u)
               (room : 2 * cell.rest.r ≤ cell.pressed.l) (room') (same : cell = cell') :
               (model.strain cell.mark.strain).daughter u cell room second =
                 (model.strain cell'.mark.strain).daughter u cell' room' second := by
@@ -629,23 +686,18 @@ theorem stronglyMeasurable_leave
         exact look_change i _ found_name
       · have not_here : ¬ divides ω := fun ⟨kind, _, past⟩ => not_lt.mpr past (stays kind)
         have not_changed : ¬ changes ω := fun ⟨k, past⟩ => not_lt.mpr past (stays (.change k))
-        have tumbles_eq : tumbles ω = ((state ω).cell i).tumbled _
-            (norm_heading (draws ω) (state ω) i) := by
-          have turned (cell cell' : Cell (Fin model.names.species) (Mark model.names))
-              (same : cell = cell') : cell.tumbled _ (norm_tumbleDirection
-                (model.strain cell.mark.strain).tumblesInPlane ((draws ω).ofChance name cell)) =
-                  cell'.tumbled _ (norm_tumbleDirection (model.strain
-                    cell'.mark.strain).tumblesInPlane ((draws ω).ofChance name cell')) := by
-            subst same
-            rfl
-          exact turned _ _ parent_eq
+        obtain ⟨sort, happens_eq⟩ := due.exists_sortOf stays
+        have struck_eq : struck ω = struckOf (draws ω) (state ω) i sort := by
+          simp only [struck, happens, happens_eq, parent_eq]
+          rfl
         rw [ite_eq_right (not_le.mpr (stays _)), ite_eq_right not_here, ite_eq_right not_changed,
-          ite_eq_left due, tumbles_eq]
-        exact look_leave_of_tumbles (i := i) stays found_name
+          ite_eq_left due, struck_eq, show leave (draws ω) (state ω) name = _ from
+            leave_of_sortOf (i := i) (draws ω) stays happens_eq]
+        exact look_strike i _ found_name
     · have not_gone : ¬ 0 ≤ marginOf (state ω) name .death := fun past =>
-        due ⟨some .death, past⟩
-      have not_here : ¬ divides ω := fun ⟨kind, _, past⟩ => due ⟨some kind, past⟩
-      have not_changed : ¬ changes ω := fun ⟨k, past⟩ => due ⟨some (.change k), past⟩
+        due ⟨.inl .death, past⟩
+      have not_here : ¬ divides ω := fun ⟨kind, _, past⟩ => due ⟨.inl kind, past⟩
+      have not_changed : ¬ changes ω := fun ⟨k, past⟩ => due ⟨.inl (.change k), past⟩
       rw [ite_eq_right not_gone, ite_eq_right not_here, ite_eq_right not_changed,
         ite_eq_right due]
       exact congrArg (look · found_name) (ite_eq_right due)
@@ -692,7 +744,7 @@ theorem stronglyMeasurable_leave
       else if changes ω then
         if found_name = name then counted ω else State.cellOr other (state ω) found_name
       else if IsDueTo (draws ω) (state ω) name then
-        if found_name = name then tumbles ω else State.cellOr other (state ω) found_name
+        if found_name = name then struck ω else State.cellOr other (state ω) found_name
       else State.cellOr other (state ω) found_name := by
       funext ω
       simp only [cellOr_eq_look, found]
@@ -707,7 +759,7 @@ theorem stronglyMeasurable_leave
       (.ite (named false found_name) (random_daughter false)
         (.ite (named true found_name) (random_daughter true) less))
       (.ite random_changes (random_counted.ite (.const _) old)
-        (.ite random_due (random_tumbles.ite (.const _) old) old)))
+        (.ite random_due (measurable_struck.ite (.const _) old) old)))
   · have t_eq : (fun ω => (after ω).t) = fun ω => (state ω).t := by
       funext ω
       change (if _ then _ else _ : model.State).t = _

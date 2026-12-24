@@ -46,14 +46,12 @@ theorem Monomial.continuousOn_total {κ ξ : Type*} [Fintype κ] [Fintype ξ]
 namespace Model
 
 variable {model : Model} {limits : model.Limits} {reach T : ℝ} {start : model.State}
-  {motion : Motion model.device (Fin model.names.signals) (Fin model.names.species)
-    (Mark model.names) start.alive}
+  {motion : MotionFrom start}
 
 /-! ### The census in time -/
 
 /-- **The census of a motion** after the time `t`. -/
-noncomputable def censusAt (limits : model.Limits) (reach : ℝ) (motion : Motion model.device
-    (Fin model.names.signals) (Fin model.names.species) (Mark model.names) start.alive)
+noncomputable def censusAt (limits : model.Limits) (reach : ℝ) (motion : MotionFrom start)
     (t : ℝ) : model.names.Quantity → ℝ :=
   census (postureAt motion t).toState (reachAt limits reach motion t)
 
@@ -232,8 +230,7 @@ constant `C` for all motions of colonies in range: no number of the census rises
 times the integral of its production. For a species this holds of each cell. -/
 theorem exists_census_le (limits : model.Limits) (sound : model.isSound)
     (covered : model.coversDevice) (v : model.names.Quantity) (K : ℝ) :
-    ∃ C : ℝ, 0 ≤ C ∧ ∀ (T reach : ℝ) (start : model.State) (motion : Motion model.device
-        (Fin model.names.signals) (Fin model.names.species) (Mark model.names) start.alive),
+    ∃ C : ℝ, 0 ≤ C ∧ ∀ (T reach : ℝ) (start : model.State) (motion : MotionFrom start),
       model.coupled.IsSolution T start motion → InRange limits reach start →
       (∀ t ∈ Icc 0 T, Within (model.production v) (censusAt limits reach motion t) K) →
       ∀ t ∈ Icc 0 T,
@@ -242,8 +239,7 @@ theorem exists_census_le (limits : model.Limits) (sound : model.isSound)
         | .species s => ∀ i, (motion.cell t i).q s ≤ (start.cell i).q s + made
         | _ => censusAt limits reach motion t v ≤ census start reach v + made := by
   -- what all four cases share
-  have shared {T reach : ℝ} {start : model.State} {motion : Motion model.device
-        (Fin model.names.signals) (Fin model.names.species) (Mark model.names) start.alive}
+  have shared {T reach : ℝ} {start : model.State} {motion : MotionFrom start}
       (solves : model.coupled.IsSolution T start motion) (inRange : InRange limits reach start)
       (T_nonneg : 0 ≤ T) (C : ℝ) :
       IntervalIntegrable

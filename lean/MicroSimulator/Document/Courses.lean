@@ -37,15 +37,15 @@ variable {model : Model} {start : model.State}
 
 /-- **The numbers of given cells.** -/
 noncomputable def numbersOf
-    (cell : start.alive → Cell (Fin model.names.species) (Mark model.names)) (j : Number start) :
-    ℝ :=
+    (cell : start.alive → model.names.Cell)
+    (j : Number start) : ℝ :=
   match j.2 with
   | .place k => (cell j.1).rest.x k
   | .axis k => (cell j.1).rest.p k
   | .length => (cell j.1).pressed.l
   | .compression => (cell j.1).C
   | .species q => (cell j.1).q q * (cell j.1).rest.B
-  | .waited => (cell j.1).waited
+  | .waited sort => (cell j.1).waited sort
 
 /-- **Numbers that cells can have**: every axis has length one, no number is negative that may not
 be, and nothing is pressed where nothing pushes. -/
@@ -66,7 +66,8 @@ theorem IsOfCells.compressionOf_eq {z : Number start → ℝ} (ofCells : IsOfCel
   · exact (ofCells.unpressed (Bool.eq_false_iff.mpr pushes) i).symm
 
 /-- **A cell that differs from the start only in its numbers is the one that has them.** -/
-theorem cellOf_numbersOf {cell : start.alive → Cell (Fin model.names.species) (Mark model.names)}
+theorem cellOf_numbersOf
+    {cell : start.alive → model.names.Cell}
     {i : start.alive} (pressed : (cell i).IsPressed)
     (unpressed : model.mechanics.enabled = false → (cell i).C = 0)
     (r_eq : (cell i).rest.r = (start.cell i).rest.r)
@@ -96,7 +97,7 @@ theorem cellOf_numbersOf {cell : start.alive → Cell (Fin model.names.species) 
     funext q
     change max ((cell i).q q * (cell i).rest.B) 0 / _ = _
     rw [rest, max_eq_left (mul_nonneg (q_nonneg q) B_pos.le), mul_div_cancel_right₀ _ B_pos.ne']
-  have waited_eq : numbersOf cell (i, .waited) = (cell i).waited := rfl
+  have waited_eq : (fun sort => numbersOf cell (i, .waited sort)) = (cell i).waited := rfl
   unfold cellOf
   rw [q_eq, rest, C_eq, waited_eq]
   generalize cell i = this at *
@@ -121,7 +122,7 @@ theorem numbersOf_cellOf {z : Number start → ℝ} (ofCells : IsOfCells z) :
 
 /-- The numbers of cells are such numbers. -/
 theorem isOfCells_numbersOf
-    {cell : start.alive → Cell (Fin model.names.species) (Mark model.names)}
+    {cell : start.alive → model.names.Cell}
     (pressed : ∀ i, (cell i).IsPressed)
     (unpressed : model.mechanics.enabled = false → ∀ i, (cell i).C = 0)
     (q_nonneg : ∀ i q, 0 ≤ (cell i).q q) : IsOfCells (numbersOf cell) where
@@ -137,11 +138,6 @@ theorem isOfCells_numbersOf
   unpressed := unpressed
 
 /-! ### What is read along a motion -/
-
-/-- **Motions** of the cells of a state of a document. -/
-abbrev MotionFrom (start : model.State) :=
-  Motion model.device (Fin model.names.signals) (Fin model.names.species) (Mark model.names)
-    start.alive
 
 variable {T t : ℝ} {motion : MotionFrom start}
 
@@ -181,7 +177,7 @@ theorem push_eq (i : start.alive) : motion.g t i = pushOf s.2 i :=
 /-- The cells that stay where they are are those that did so at the start. -/
 theorem holds_eq (i : start.alive) :
     model.holds ((postureAt motion t).cell i).mark = model.holds (start.cell i).mark :=
-  (congrArg (fun cell : start.alive → Cell _ (Mark _) => model.holds (cell i).mark)
+  (congrArg (fun cell : start.alive → model.names.Cell => model.holds (cell i).mark)
     senses.cell_eq :)
 
 /-- A cell turns as its numbers have it. -/
@@ -253,6 +249,12 @@ theorem tumbling_eq (i : start.alive) : model.tumbling (postureAt motion t) i = 
   unfold tumbling tumbleOf
   rw [senses.holds_eq, senses.readingOf_eq i, ← senses.strain_eq i]
   rfl
+
+/-- The random events of a cell have the rates that its numbers have. -/
+theorem hazard_eq (i : start.alive) (sort : model.names.Chance) :
+    model.hazard (postureAt motion t) i sort = hazardOf s i sort := by
+  cases sort
+  exact senses.tumbling_eq i
 
 /-- The cell grows as its numbers have it. -/
 theorem growing_eq (i : start.alive) : model.growing (postureAt motion t) i = growthOf s i := by
@@ -443,8 +445,8 @@ theorem isSolution_motionOf (T_nonneg : 0 ≤ T) (pressed : ∀ i, (start.cell i
     species_nonneg := fun t _ i q =>
       div_nonneg (le_max_right _ _) (cellOf (z t) i).rest.B_pos.le
     chances := fun _ _ _ => rfl
-    waits := fun i => (numbers (i, .waited)).congr T_nonneg fun t t_mem =>
-      ((senses t t_mem).tumbling_eq i).symm
+    waits := fun i sort => (numbers (i, .waited sort)).congr T_nonneg fun t t_mem =>
+      ((senses t t_mem).hazard_eq i sort).symm
     c_continuous := c_continuous
     square_integrable := square_integrable
     c_mem := c_mem
@@ -481,7 +483,7 @@ theorem senses_isSolution (t_mem : t ∈ Icc 0 T)
   refine ⟨same, bears solves t_mem, fun i => (motion.cell t i).rest.unit_p, fun i k => ?_,
     read_nonneg⟩
   refine Eq.trans ?_ (read_eq i k)
-  exact congrArg (fun cell : Cell _ _ => model.exchangeKernel.read cell.rest _)
+  exact congrArg (fun cell : model.names.Cell => model.exchangeKernel.read cell.rest _)
     (congrFun same i).symm
 
 /-- **The numbers of a solution change at their rates.** -/
@@ -510,7 +512,8 @@ theorem numbers_isSolution (T_nonneg : 0 ≤ T)
   · exact (solves.yields i).congr T_nonneg fun t t_mem => presses t t_mem i
   · exact (solves.expresses i q).congr T_nonneg fun t t_mem =>
       (senses t t_mem).expression_eq i q _
-  · exact (solves.waits i).congr T_nonneg fun t t_mem => (senses t t_mem).tumbling_eq i
+  · rename_i sort
+    exact (solves.waits i sort).congr T_nonneg fun t t_mem => (senses t t_mem).hazard_eq i sort
 
 end Solution
 

@@ -39,16 +39,16 @@ open MeasureTheory Topology
 
 namespace MicroSimulator.CoupledModel
 
-variable {σ κ ξ M : Type*} [TopologicalSpace M] {device : Device σ}
+variable {σ κ ξ η M : Type*} [DecidableEq η] [TopologicalSpace M] {device : Device σ}
 
 /-- **Well-posed models** (Hadamard 1902), for the starts in `S`. -/
-structure IsWellPosed (model : CoupledModel device κ ξ M) (S : Set (State device κ ξ M)) :
+structure IsWellPosed (model : CoupledModel device κ ξ η M) (S : Set (State device κ ξ η M)) :
     Prop where
   /-- one history for almost all draws -/
   existsUnique : ∀ start ∈ S, ∀ᵐ draws ∂Draws.law, ∀ T ≥ start.t,
     ∃! stop, model.Reaches draws start T stop
   /-- one distribution at each time -/
-  measurable : ∀ start ∈ S, ∀ T ≥ start.t, ∃ outcome : Draws → State device κ ξ M,
+  measurable : ∀ start ∈ S, ∀ T ≥ start.t, ∃ outcome : Draws η → State device κ ξ η M,
     AEMeasurable outcome Draws.law ∧
       ∀ᵐ draws ∂Draws.law, model.Reaches draws start T (outcome draws)
   /-- continuous dependence on the start, where thresholds are crossed cleanly -/
@@ -60,15 +60,16 @@ structure IsWellPosed (model : CoupledModel device κ ξ M) (S : Set (State devi
 
 /-- **The distribution of the state** at the time `T`, of the states that a function of the draws
 gives. -/
-noncomputable def distribution (outcome : Draws → State device κ ξ M) :
-    Measure (State device κ ξ M) :=
+noncomputable def distribution (outcome : Draws η → State device κ ξ η M) :
+    Measure (State device κ ξ η M) :=
   Draws.law.map outcome
 
 /-- **A well-posed model has one distribution** at each time: any two functions of the draws that
 give the state it reaches have the same. -/
-theorem IsWellPosed.distribution_eq {model : CoupledModel device κ ξ M}
-    {S : Set (State device κ ξ M)} (wellPosed : model.IsWellPosed S) {start : State device κ ξ M}
-    (allowed : start ∈ S) {T : ℝ} (later : T ≥ start.t) {f g : Draws → State device κ ξ M}
+theorem IsWellPosed.distribution_eq {model : CoupledModel device κ ξ η M}
+    {S : Set (State device κ ξ η M)} (wellPosed : model.IsWellPosed S)
+    {start : State device κ ξ η M} (allowed : start ∈ S) {T : ℝ} (later : T ≥ start.t)
+    {f g : Draws η → State device κ ξ η M}
     (reaches_f : ∀ᵐ draws ∂Draws.law, model.Reaches draws start T (f draws))
     (reaches_g : ∀ᵐ draws ∂Draws.law, model.Reaches draws start T (g draws)) :
     distribution f = distribution g := by

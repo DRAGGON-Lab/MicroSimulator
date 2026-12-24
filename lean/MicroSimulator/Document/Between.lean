@@ -45,52 +45,54 @@ theorem exists_solution_le (sound : model.isSound) (covered : model.coversDevice
     ∃ B : ℝ, 0 ≤ B ∧ ∀ t ∈ Icc 0 T, ∀ motion, model.coupled.IsSolution t start motion →
       (∀ k, ∫ x in model.device.Ω, (motion.c t k).fst x ≤ B) ∧
         ∀ j, |numbersOf (motion.cell t) j| ≤ B := by
-  let draws : Draws := fun _ => (1, fun _ => 0, fun _ => 0)
+  let draws : Draws model.names.Chance := fun _ => (1, fun _ => 0)
   obtain ⟨B, bound⟩ := exists_piece_le (draws := draws) sound covered inRange T
-  obtain ⟨Λ, Λ_nonneg, slow⟩ := exists_tumbling_le limits sound covered |B|
+  obtain ⟨Λ, Λ_nonneg, slow⟩ := exists_hazard_le limits sound covered |B|
   let mass : ℝ := Real.pi * limits.thickest ^ 2
   have mass_nonneg : 0 ≤ mass := by positivity
-  let most : ℝ := ∑ i, |(start.cell i).waited| + Λ * T
+  let most : ℝ := ∑ i, ∑ sort, |(start.cell i).waited sort| + Λ * T
   refine ⟨max (max (max 1 |B|) (|B| * (mass * |B|))) most,
     zero_le_one.trans (((le_max_left _ _).trans (le_max_left _ _)).trans (le_max_left _ _)),
     fun t t_mem motion solves => ?_⟩
   suffices parts : (∀ k, ∫ x in model.device.Ω, (motion.c t k).fst x ≤
-      max (max 1 |B|) (|B| * (mass * |B|))) ∧ ∀ j : Number start, j.2 ≠ .waited →
+      max (max 1 |B|) (|B| * (mass * |B|))) ∧ ∀ j : Number start, (∀ sort, j.2 ≠ .waited sort) →
         |numbersOf (motion.cell t) j| ≤ max (max 1 |B|) (|B| * (mass * |B|)) by
     refine ⟨fun k => (parts.1 k).trans (le_max_left _ _), fun ⟨i, number⟩ => ?_⟩
-    by_cases waits : number = .waited
-    · subst waits
+    by_cases waits : ∃ sort, number = .waited sort
+    · obtain ⟨sort, rfl⟩ := waits
       refine le_trans ?_ (le_max_right _ _)
       let stretch : ℕ → model.Stretch := fun _ => ⟨start, t, motion⟩
       have joined : model.coupled.IsJoined draws start 0 stretch :=
         ⟨rfl, fun _ _ => t_mem.1, fun _ _ => solves, fun _ none => absurd none (Nat.not_lt_zero _)⟩
-      have law := solves.waits i
+      have law := solves.waits i sort
       have last : t ∈ Icc 0 t := ⟨t_mem.1, le_rfl⟩
       have rate (u) (u_mem : u ∈ Icc 0 t) :
-          model.tumbling (motion.posture start.t u) i ≤ Λ :=
+          model.hazard (motion.posture start.t u) i sort ≤ Λ :=
         slow _ _ (inRange_postureAt solves sound inRange u_mem) (bears solves u_mem) (fun v =>
           (bound 0 stretch joined (by simpa [beginning, stretch] using t_mem.2) 0 le_rfl u
-            u_mem v).trans (le_abs_self B)) i
-      have more : ∫ u in 0..t, model.tumbling (motion.posture start.t u) i ≤ Λ * t := by
+            u_mem v).trans (le_abs_self B)) i sort
+      have more : ∫ u in 0..t, model.hazard (motion.posture start.t u) i sort ≤ Λ * t := by
         have := intervalIntegral.integral_mono_on t_mem.1 (law.integrable_of_mem last)
           (intervalIntegrable_const (c := Λ)) rate
         refine this.trans_eq ?_
         rw [intervalIntegral.integral_const, sub_zero, smul_eq_mul, mul_comm]
-      have nonneg : 0 ≤ ∫ u in 0..t, model.tumbling (motion.posture start.t u) i :=
-        intervalIntegral.integral_nonneg t_mem.1 fun _ _ => model.tumbling_nonneg _ _
-      have waited_eq : (motion.cell t i).waited = (start.cell i).waited +
-          ∫ u in 0..t, model.tumbling (motion.posture start.t u) i := by
+      have nonneg : 0 ≤ ∫ u in 0..t, model.hazard (motion.posture start.t u) i sort :=
+        intervalIntegral.integral_nonneg t_mem.1 fun _ _ => model.hazard_nonneg _ _ _
+      have waited_eq : (motion.cell t i).waited sort = (start.cell i).waited sort +
+          ∫ u in 0..t, model.hazard (motion.posture start.t u) i sort := by
         have := law.eq t last
         rwa [solves.cell_start] at this
-      have one := Finset.single_le_sum (f := fun i => |(start.cell i).waited|)
-        (fun _ _ => abs_nonneg _) (Finset.mem_univ i)
+      have one := (Finset.single_le_sum (f := fun sort => |(start.cell i).waited sort|)
+        (fun _ _ => abs_nonneg _) (Finset.mem_univ sort)).trans
+          (Finset.single_le_sum (f := fun i => ∑ sort, |(start.cell i).waited sort|)
+            (fun _ _ => Finset.sum_nonneg fun _ _ => abs_nonneg _) (Finset.mem_univ i))
       have longer := mul_le_mul_of_nonneg_left t_mem.2 Λ_nonneg
-      change |(motion.cell t i).waited| ≤ most
+      change |(motion.cell t i).waited sort| ≤ most
       rw [waited_eq]
       refine (abs_add_le _ _).trans ?_
       rw [abs_of_nonneg nonneg]
       exact add_le_add one (more.trans longer)
-    · exact (parts.2 _ waits).trans (le_max_left _ _)
+    · exact (parts.2 _ (not_exists.mp waits)).trans (le_max_left _ _)
   have B_le : |B| ≤ max (max 1 |B|) (|B| * (mass * |B|)) :=
     (le_max_right _ _).trans (le_max_left _ _)
   let stretch : ℕ → model.Stretch := fun _ => ⟨start, t, motion⟩
@@ -141,7 +143,7 @@ theorem exists_solution_le (sound : model.isSound) (covered : model.coversDevice
       (motion.cell t i).rest.B_pos.le)).trans_le ?_
     exact (mul_le_mul q_le mass_le (motion.cell t i).rest.B_pos.le (abs_nonneg B)).trans
       (le_max_right _ _)
-  · exact absurd rfl moves
+  · exact absurd rfl (moves _)
 
 /-! ### Where there are no signals -/
 

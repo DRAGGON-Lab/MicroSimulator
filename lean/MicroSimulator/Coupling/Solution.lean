@@ -39,9 +39,9 @@ namespace MicroSimulator
 
 /-- **Motions** of the cells `alive`: all that a colony does over a stretch of time, whose times
 count from its start. -/
-structure Motion {σ : Type*} (device : Device σ) (κ ξ M : Type*) (alive : Finset Name) where
+structure Motion {σ : Type*} (device : Device σ) (κ ξ η M : Type*) (alive : Finset Name) where
   /-- each cell -/
-  cell : ℝ → alive → Cell ξ M
+  cell : ℝ → alive → Cell ξ η M
   /-- the rod of each cell under its load -/
   rod : ℝ → alive → Rod
   /-- what contacts do to each cell -/
@@ -53,11 +53,11 @@ structure Motion {σ : Type*} (device : Device σ) (κ ξ M : Type*) (alive : Fi
 
 namespace Motion
 
-variable {σ κ ξ M : Type*} {device : Device σ} {alive : Finset Name}
-  (motion : Motion device κ ξ M alive) (t₀ t : ℝ)
+variable {σ κ ξ η M : Type*} {device : Device σ} {alive : Finset Name}
+  (motion : Motion device κ ξ η M alive) (t₀ t : ℝ)
 
 /-- The posture of a motion that starts at `t₀`, after the time `t`. -/
-noncomputable def posture : Posture device κ ξ M where
+noncomputable def posture : Posture device κ ξ η M where
   t := t₀ + t
   alive := alive
   cell := motion.cell t
@@ -66,7 +66,7 @@ noncomputable def posture : Posture device κ ξ M where
   g := motion.g t
 
 /-- The instant of a motion that starts at `t₀`, after the time `t`. -/
-noncomputable def instant : Instant device κ ξ M where
+noncomputable def instant : Instant device κ ξ η M where
   toPosture := motion.posture t₀ t
   u := motion.u t
   dc k := (motion.c t k).snd
@@ -75,9 +75,9 @@ end Motion
 
 /-- **Solutions between events.** A motion that starts from `start` and obeys the laws of the model
 for the time `T`. -/
-structure CoupledModel.IsSolution {σ κ ξ M : Type*} {device : Device σ}
-    (model : CoupledModel device κ ξ M) (T : ℝ) (start : State device κ ξ M)
-    (motion : Motion device κ ξ M start.alive) : Prop where
+structure CoupledModel.IsSolution {σ κ ξ η M : Type*} [DecidableEq η] {device : Device σ}
+    (model : CoupledModel device κ ξ η M) (T : ℝ) (start : State device κ ξ η M)
+    (motion : Motion device κ ξ η M start.alive) : Prop where
   /-- the cells start as stated -/
   cell_start : motion.cell 0 = start.cell
   /-- the signals start as stated -/
@@ -127,8 +127,8 @@ structure CoupledModel.IsSolution {σ κ ξ M : Type*} {device : Device σ}
   /-- no level of a species is negative -/
   species_nonneg : ∀ t ∈ Icc 0 T, ∀ i s, 0 ≤ (motion.cell t i).q s
   /-- the wait for a random event passes at the rate of the hazard -/
-  waits : ∀ i, Integrates T (fun t => (motion.cell t i).waited)
-    fun t => model.events.hazard (motion.posture start.t t) i
+  waits : ∀ i sort, Integrates T (fun t => (motion.cell t i).waited sort)
+    fun t => model.events.hazard (motion.posture start.t t) i sort
   /-- the signals are continuous in time -/
   c_continuous : ∀ k, ContinuousOn (fun t => (motion.c t k).fst) (Icc 0 T)
   /-- the signals and their gradients are square-integrable in time -/
@@ -142,8 +142,9 @@ structure CoupledModel.IsSolution {σ κ ξ M : Type*} {device : Device σ}
     Integrates T (fun t => ∫ x in device.Ω, (motion.c t k).fst x * φ x)
       fun t => model.transport (motion.instant start.t t) k φ
 
-variable {σ κ ξ M : Type*} {device : Device σ} {model : CoupledModel device κ ξ M} {T : ℝ}
-  {start : State device κ ξ M} {motion : Motion device κ ξ M start.alive}
+variable {σ κ ξ η M : Type*} [DecidableEq η] {device : Device σ}
+  {model : CoupledModel device κ ξ η M} {T : ℝ}
+  {start : State device κ ξ η M} {motion : Motion device κ ξ η M start.alive}
 
 /-- The compression of every cell of a solution is in order. -/
 theorem CoupledModel.IsSolution.isPressed (solves : model.IsSolution T start motion) {t : ℝ}

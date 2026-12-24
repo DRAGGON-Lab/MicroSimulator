@@ -61,7 +61,7 @@ noncomputable def shortening : ℝ :=
 section Instant
 
 variable (now : Instant model.device (Fin model.names.signals) (Fin model.names.species)
-  (Mark model.names)) (i : now.alive)
+  model.names.Chance (Mark model.names)) (i : now.alive)
 
 /-- The load presses a cell of the coupled model so. -/
 theorem yielding_eq : model.coupled.yielding now i = shortening (model := model) now.toPosture i :=

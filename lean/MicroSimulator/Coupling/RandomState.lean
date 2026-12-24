@@ -93,11 +93,11 @@ end General
 
 section Cells
 
-variable {ξ M : Type*} [Finite ξ] [TopologicalSpace M] [MetrizableSpace M]
+variable {ξ η M : Type*} [Finite ξ] [Finite η] [TopologicalSpace M] [MetrizableSpace M]
 
 /-- A cell is what its coordinates say. -/
-theorem Cell.isEmbedding_coordinates {ξ M : Type*} [TopologicalSpace M] :
-    IsEmbedding (Cell.coordinates : Cell ξ M → _) where
+theorem Cell.isEmbedding_coordinates {ξ η M : Type*} [TopologicalSpace M] :
+    IsEmbedding (Cell.coordinates : Cell ξ η M → _) where
   eq_induced := rfl
   injective := by
     rintro ⟨⟨x, p, l, r, _, _, _⟩, C, q, mark, events, chances, waited⟩
@@ -108,23 +108,26 @@ theorem Cell.isEmbedding_coordinates {ξ M : Type*} [TopologicalSpace M] :
     rfl
 
 /-- The topology of cells comes from a metric. -/
-instance : MetrizableSpace (Cell ξ M) :=
+instance : MetrizableSpace (Cell ξ η M) :=
   have := Fintype.ofFinite ξ
+  have := Fintype.ofFinite η
   Cell.isEmbedding_coordinates.metrizableSpace
 
 /-- **A cell that chance decides** is strongly measurable if all that it is is so. -/
-theorem Cell.stronglyMeasurable {f : Ω → Cell ξ M}
+theorem Cell.stronglyMeasurable {f : Ω → Cell ξ η M}
     (x : StronglyMeasurable fun ω => (f ω).rest.x) (p : StronglyMeasurable fun ω => (f ω).rest.p)
     (l : StronglyMeasurable fun ω => (f ω).rest.l) (r : StronglyMeasurable fun ω => (f ω).rest.r)
     (C : StronglyMeasurable fun ω => (f ω).C) (q : ∀ s, StronglyMeasurable fun ω => (f ω).q s)
     (mark : StronglyMeasurable fun ω => (f ω).mark)
     (events : StronglyMeasurable fun ω => (f ω).events)
-    (chances : StronglyMeasurable fun ω => (f ω).chances)
-    (waited : StronglyMeasurable fun ω => (f ω).waited) : StronglyMeasurable f := by
+    (chances : ∀ sort, StronglyMeasurable fun ω => (f ω).chances sort)
+    (waited : ∀ sort, StronglyMeasurable fun ω => (f ω).waited sort) : StronglyMeasurable f := by
   have := Fintype.ofFinite ξ
+  have := Fintype.ofFinite η
   exact (Embedding.comp_stronglyMeasurable_iff Cell.isEmbedding_coordinates).mp
     ((x.prodMk (p.prodMk (l.prodMk (r.prodMk C)))).prodMk ((stronglyMeasurable_pi q).prodMk
-      (mark.prodMk (events.prodMk (chances.prodMk waited)))))
+      (mark.prodMk (events.prodMk ((stronglyMeasurable_pi chances).prodMk
+        (stronglyMeasurable_pi waited))))))
 
 end Cells
 
@@ -132,11 +135,11 @@ end Cells
 
 namespace State
 
-variable {σ κ ξ M : Type*} [TopologicalSpace M] {device : Device σ}
+variable {σ κ ξ η M : Type*} [TopologicalSpace M] {device : Device σ}
 
 /-- A state is what its coordinates say. -/
 theorem isEmbedding_coordinates :
-    IsEmbedding (coordinates : State device κ ξ M → _) where
+    IsEmbedding (coordinates : State device κ ξ η M → _) where
   eq_induced := rfl
   injective := by
     rintro ⟨t, alive, cell, c⟩ ⟨t', alive', cell', c'⟩ same
@@ -145,37 +148,37 @@ theorem isEmbedding_coordinates :
     obtain rfl := eq_of_heq same
     rfl
 
-variable [Finite κ] [Finite ξ] [MetrizableSpace M]
+variable [Finite κ] [Finite ξ] [Finite η] [MetrizableSpace M]
 
 /-- The topology of states comes from a metric. -/
-instance : MetrizableSpace (State device κ ξ M) := by
+instance : MetrizableSpace (State device κ ξ η M) := by
   have := Fintype.ofFinite κ
-  let (alive : Finset Name) : MetricSpace (alive → Cell ξ M) := metrizableSpaceMetric _
-  let : MetricSpace (Σ alive : Finset Name, alive → Cell ξ M) := Metric.Sigma.metricSpace
+  let (alive : Finset Name) : MetricSpace (alive → Cell ξ η M) := metrizableSpaceMetric _
+  let : MetricSpace (Σ alive : Finset Name, alive → Cell ξ η M) := Metric.Sigma.metricSpace
   exact isEmbedding_coordinates.metrizableSpace
 
 open Classical in
 /-- The cell with a name, or another where no living cell has the name. -/
-noncomputable def cellOr (other : Cell ξ M) (state : State device κ ξ M) (name : Name) :
-    Cell ξ M :=
+noncomputable def cellOr (other : Cell ξ η M) (state : State device κ ξ η M) (name : Name) :
+    Cell ξ η M :=
   if here : name ∈ state.alive then state.cell ⟨name, here⟩ else other
 
-omit [Finite κ] [Finite ξ] [MetrizableSpace M] [TopologicalSpace M] in
+omit [Finite κ] [Finite ξ] [Finite η] [MetrizableSpace M] [TopologicalSpace M] in
 /-- The cell of a living cell's name is that cell. -/
-theorem cellOr_of_mem (other : Cell ξ M) {state : State device κ ξ M} {name : Name}
+theorem cellOr_of_mem (other : Cell ξ η M) {state : State device κ ξ η M} {name : Name}
     (here : name ∈ state.alive) : cellOr other state name = state.cell ⟨name, here⟩ :=
   dite_eq_left here
 
-omit [Finite κ] [Finite ξ] [MetrizableSpace M] [TopologicalSpace M] in
+omit [Finite κ] [Finite ξ] [Finite η] [MetrizableSpace M] [TopologicalSpace M] in
 /-- Of any other name it is the other. -/
-theorem cellOr_of_notMem (other : Cell ξ M) {state : State device κ ξ M} {name : Name}
+theorem cellOr_of_notMem (other : Cell ξ η M) {state : State device κ ξ η M} {name : Name}
     (gone : name ∉ state.alive) : cellOr other state name = other :=
   dite_eq_right gone
 
-omit [Finite κ] [Finite ξ] [MetrizableSpace M] in
+omit [Finite κ] [Finite ξ] [Finite η] [MetrizableSpace M] in
 /-- The cell with a name varies continuously with the state. -/
-theorem continuous_cellOr (other : Cell ξ M) (name : Name) :
-    Continuous fun state : State device κ ξ M => cellOr other state name := by
+theorem continuous_cellOr (other : Cell ξ η M) (name : Name) :
+    Continuous fun state : State device κ ξ η M => cellOr other state name := by
   refine continuous_iff_continuousAt.mpr fun state => ?_
   unfold ContinuousAt
   rw [nhds_eq, tendsto_map'_iff]
@@ -195,7 +198,7 @@ theorem continuous_cellOr (other : Cell ξ M) (name : Name) :
 
 /-- **A state that chance decides** is strongly measurable if its time, its signals, and the cell of
 each name are so. -/
-theorem stronglyMeasurable_of_names {f : Ω → State device κ ξ M} (other : Cell ξ M)
+theorem stronglyMeasurable_of_names {f : Ω → State device κ ξ η M} (other : Cell ξ η M)
     (alive : ∀ name, MeasurableSet {ω | name ∈ (f ω).alive})
     (cells : ∀ name, StronglyMeasurable fun ω => cellOr other (f ω) name)
     (t : StronglyMeasurable fun ω => (f ω).t) (c : StronglyMeasurable fun ω => (f ω).c) :
@@ -214,10 +217,10 @@ theorem stronglyMeasurable_of_names {f : Ω → State device κ ξ M} (other : C
         simp [here]
       exact this ▸ (alive name).compl
   have continuous (names : Finset Name) :
-      Continuous fun p : (names → Cell ξ M) × ℝ × (κ → Lp ℝ 2 device.volume) =>
-        (ofCells names p : State device κ ξ M) := by
+      Continuous fun p : (names → Cell ξ η M) × ℝ × (κ → Lp ℝ 2 device.volume) =>
+        (ofCells names p : State device κ ξ η M) := by
     refine continuous_induced_rng.mpr ?_
-    exact ((continuous_sigmaMk (σ := fun names : Finset Name => names → Cell ξ M)
+    exact ((continuous_sigmaMk (σ := fun names : Finset Name => names → Cell ξ η M)
       (i := names)).comp continuous_fst).prodMk continuous_snd
   refine stronglyMeasurable_choose choice (h := fun names ω =>
     ofCells names (fun i => cellOr other (f ω) i, (f ω).t, (f ω).c)) (fun names =>

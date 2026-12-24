@@ -36,8 +36,8 @@ variable {names : Vocabulary} (strain : Strain names) (u : ℕ → unitInterval)
 
 /-- **The daughter of a cell** that has room to divide. -/
 noncomputable def Document.Strain.daughter
-    (parent : Cell (Fin names.species) (Mark names)) (room : 2 * parent.rest.r ≤ parent.pressed.l)
-    (second : Bool) : Cell (Fin names.species) (Mark names) :=
+    (parent : names.Cell) (room : 2 * parent.rest.r ≤ parent.pressed.l)
+    (second : Bool) : names.Cell :=
   let division := strain.division u parent.pressed room
   let rod := if second then division.second else division.first
   let share := (if second then 1 - division.α else division.α) * parent.C
@@ -82,7 +82,7 @@ def side (second : Bool) : ℝ :=
 
 section Formulas
 
-variable (parent : Cell (Fin names.species) (Mark names))
+variable (parent : names.Cell)
   (room : 2 * parent.rest.r ≤ parent.pressed.l) (second : Bool)
 
 /-- **The length that a daughter has under its load.** -/
@@ -192,8 +192,8 @@ theorem eventually_taken_eq {B : Type*} {l : Filter B} {f : B → ℝ} {share : 
   obtain ⟨m, m_mem, rfl⟩ := List.mem_map.mp v_mem
   simpa using same m (by simpa using m_mem)
 
-variable {B : Type*} {l : Filter B} {f : B → Cell (Fin names.species) (Mark names)}
-  {parent : Cell (Fin names.species) (Mark names)}
+variable {B : Type*} {l : Filter B} {f : B → names.Cell}
+  {parent : names.Cell}
 
 /-- **The turns of the daughters of near cells are near**, unless the division is on an edge. -/
 theorem Document.Strain.tendsto_turn (tendsto : Tendsto f l (𝓝 parent))
@@ -266,7 +266,7 @@ theorem Document.Strain.tendsto_daughter (tendsto : Tendsto f l (𝓝 parent))
     tendsto_const_nhds.mul (tendsto.cell_pressed_l.sub (tendsto_const_nhds.mul tendsto.cell_r))
   have axis := tendsto.cell_p.add (strain.tendsto_turn u tendsto decided second)
   refine Cell.tendsto ?_ ?_ ?_ ?_ ?_ (fun q => ?_) (Mark.tendsto ?_ ?_ ?_)
-    (.of_forall fun _ => rfl) (.of_forall fun _ => rfl) tendsto_const_nhds
+    (.of_forall fun _ => rfl) (fun _ => .of_forall fun _ => rfl) fun _ => tendsto_const_nhds
   · simp only [Strain.x_daughter]
     exact tendsto.cell_x.add
       ((tendsto_const_nhds.mul ((tendsto.cell_pressed_l.sub len).div_const 2)).smul tendsto.cell_p)
@@ -332,11 +332,12 @@ theorem room_of_margin {state : model.State} {i : state.alive} {kind : model.Con
   | death | change => exact divides.elim
 
 /-- The numbers that an event of a cell draws. -/
-def drawn (draws : Draws) (state : model.State) (i : state.alive) : ℕ → unitInterval :=
+def drawn (draws : Draws model.names.Chance) (state : model.State) (i : state.alive) :
+    ℕ → unitInterval :=
   draws.ofCondition i (state.cell i)
 
 /-- **A cell that is due to die is gone**, whatever else it is due. -/
-theorem leave_of_dies (draws : Draws) {state : model.State} {i : state.alive}
+theorem leave_of_dies (draws : Draws model.names.Chance) {state : model.State} {i : state.alive}
     (dies : 0 ≤ marginOf state i .death) : leave draws state i = state.remove i := by
   rw [marginOf_eq] at dies
   have met : ∃ kind, 0 ≤ model.events.margin (settled state) i kind := ⟨.death, dies⟩
@@ -348,7 +349,7 @@ theorem leave_of_dies (draws : Draws) {state : model.State} {i : state.alive}
 
 /-- **A cell that is due to divide leaves its daughters**, which are of the strain that it becomes
 one of. -/
-theorem leave_of_divides (draws : Draws) {state : model.State} {i : state.alive}
+theorem leave_of_divides (draws : Draws model.names.Chance) {state : model.State} {i : state.alive}
     (lives : marginOf state i .death < 0) {kind : model.Condition} (divides : kind.Divides)
     (due : 0 ≤ marginOf state i kind) :
     leave draws state i = state.divide i
@@ -383,7 +384,7 @@ theorem leave_of_divides (draws : Draws) {state : model.State} {i : state.alive}
   exact (ite_eq_right (not_le.mpr lives)).trans ((dite_eq_left ⟨room, some⟩).trans rfl)
 
 /-- **A cell that is due to change its strain, and nothing else, does so.** -/
-theorem leave_of_changes (draws : Draws) {state : model.State} {i : state.alive}
+theorem leave_of_changes (draws : Draws model.names.Chance) {state : model.State} {i : state.alive}
     (lives : marginOf state i .death < 0)
     (whole : ∀ kind : model.Condition, kind.Divides → marginOf state i kind < 0)
     {k : Fin model.mostChanges} (due : 0 ≤ marginOf state i (.change k)) :
@@ -400,34 +401,64 @@ theorem leave_of_changes (draws : Draws) {state : model.State} {i : state.alive}
   exact divides.2.elim (not_le.mpr (whole .divisionLength trivial))
     (not_le.mpr (whole .divisionCondition trivial))
 
-/-- The numbers that a tumble of a cell draws. -/
-def turned (draws : Draws) (state : model.State) (i : state.alive) : ℕ → unitInterval :=
-  draws.ofChance i (state.cell i)
+/-- **What a cell is after a random event** of the sort `sort`. -/
+noncomputable def struckOf (draws : Draws model.names.Chance) (state : model.State)
+    (i : state.alive) (sort : model.names.Chance) :
+    model.names.Cell :=
+  model.struck (state.cell i) sort (draws.ofChance i (state.cell i) sort)
 
-/-- **The axis of a cell after a tumble.** -/
-noncomputable def heading (draws : Draws) (state : model.State) (i : state.alive) : ℝ³ :=
-  tumbleDirection (strainAt i).tumblesInPlane (turned draws state i)
+open Classical in
+/-- **The sort of the random event that happens** among those that are due. Two are due at one
+instant only for draws that almost never occur. -/
+noncomputable def sortOf {names : Vocabulary} (due : names.Chance → Prop) : Option names.Chance :=
+  if some : ∃ sort, due sort then Option.some some.choose else none
 
-/-- It has length one. -/
-theorem norm_heading (draws : Draws) (state : model.State) (i : state.alive) :
-    ‖heading draws state i‖ = 1 :=
-  norm_tumbleDirection _ _
+/-- Some sort of event happens if one is due. -/
+theorem exists_sortOf {names : Vocabulary} {due : names.Chance → Prop} (some : ∃ sort, due sort) :
+    ∃ sort, sortOf due = Option.some sort ∧ due sort :=
+  ⟨some.choose, dite_eq_left some, some.choose_spec⟩
 
-/-- **A cell that meets no condition tumbles.** -/
-theorem leave_of_tumbles (draws : Draws) {state : model.State} {i : state.alive}
-    (stays : ∀ kind : model.Condition, marginOf state i kind < 0) :
-    leave draws state i = state.tumble i _ (norm_heading draws state i) := by
+/-- The only one that is due happens. -/
+theorem sortOf_eq {names : Vocabulary} {due : names.Chance → Prop} {sort : names.Chance}
+    (past : due sort) (only : ∀ other ≠ sort, ¬ due other) : sortOf due = some sort := by
+  obtain ⟨other, eq, past'⟩ := exists_sortOf ⟨sort, past⟩
+  by_cases same : other = sort
+  · exact same ▸ eq
+  · exact absurd past' (only other same)
+
+/-- **A cell that meets no condition has a random event that is due.** -/
+theorem leave_of_sortOf (draws : Draws model.names.Chance) {state : model.State} {i : state.alive}
+    (stays : ∀ kind : model.Condition, marginOf state i kind < 0) {sort : model.names.Chance}
+    (happens : sortOf (fun sort => 0 ≤ excessOf draws state i (.inr sort)) = some sort) :
+    leave draws state i = state.strike i (struckOf draws state i sort) := by
   simp only [marginOf_eq] at stays
+  simp only [excessOf_eq] at happens
   have none : ¬ ∃ kind, 0 ≤ model.events.margin (settled state) i kind :=
     fun ⟨kind, past⟩ => not_lt.mpr past (stays kind)
+  have waits : ∃ sort, 0 ≤ model.events.excess draws (settled state) i (.inr sort) := by
+    by_contra never
+    exact Option.some_ne_none _ (happens.symm.trans (dite_eq_right never))
+  have same : waits.choose = sort := Option.some.inj ((dite_eq_left waits).symm.trans happens)
   rw [leave_eq]
-  exact (ite_eq_right none).trans rfl
+  refine (ite_eq_right none).trans ((dite_eq_left waits).trans ?_)
+  rw [same]
+  rfl
+
+/-- It has the only one that is due. -/
+theorem leave_of_chance (draws : Draws model.names.Chance) {state : model.State} {i : state.alive}
+    (stays : ∀ kind : model.Condition, marginOf state i kind < 0) {sort : model.names.Chance}
+    (past : 0 ≤ excessOf draws state i (.inr sort))
+    (only : ∀ other ≠ sort, excessOf draws state i (.inr other) < 0) :
+    leave draws state i = state.strike i (struckOf draws state i sort) :=
+  leave_of_sortOf draws stays
+    (sortOf_eq past fun other different => not_le.mpr (only other different))
 
 /-! ### What is left is continuous -/
 
 section Near
 
-variable {limits : model.Limits} {reach : ℝ} {start : model.State} (draws : Draws)
+variable {limits : model.Limits} {reach : ℝ} {start : model.State}
+  (draws : Draws model.names.Chance)
   {F : Filter (Alike limits reach start)} (near : F ≤ Alike.nearState limits reach start)
   (i : start.alive)
 include near
@@ -465,7 +496,7 @@ private theorem tendsto_divide {kind : model.Condition} (divides : kind.Divides)
   let u := drawn draws start i
   -- a cell with room, for every colony alike
   let parent (alike : Alike limits reach start) :
-      Cell (Fin model.names.species) (Mark model.names) :=
+      model.names.Cell :=
     if 2 * (alike.cell i).rest.r ≤ (alike.cell i).pressed.l then alike.cell i else start.cell i
   have rooms (alike : Alike limits reach start) :
       2 * (parent alike).rest.r ≤ (parent alike).pressed.l := by
@@ -588,41 +619,69 @@ private theorem tendsto_change {k : Fin model.mostChanges}
         fun alike => alike.state.cell_change_of_ne i _ own]
     exact Alike.tendsto_cell near j
 
-/-- **What near states leave where the cell tumbles is near**: it turns to the same direction. -/
-private theorem tendsto_tumble (stays : ∀ kind : model.Condition, marginOf start i kind < 0)
-    (all_stay : ∀ᶠ alike in F, ∀ kind : model.Condition, marginOf alike.state i kind < 0) :
+/-- **Cells that are near are near after a random event** that draws the same numbers. -/
+private theorem tendsto_struck (sort : model.names.Chance) (u : ℕ → unitInterval) :
+    Tendsto (fun alike => model.struck (alike.cell i) sort u) F
+      (𝓝 (model.struck (start.cell i) sort u)) := by
+  have cell := Alike.tendsto_cell near i
+  have chances (other) := (cell.cell_chances other).mono fun alike same =>
+    show ((alike.cell i).struck sort).chances other = ((start.cell i).struck sort).chances other by
+      by_cases own : other = sort
+      · subst own
+        simp only [Cell.struck, Function.update_self]
+        exact congrArg (· + 1) same
+      · simpa only [Cell.struck, Function.update_of_ne own] using same
+  have waited (other) : Tendsto (fun alike => ((alike.cell i).struck sort).waited other) F
+      (𝓝 (((start.cell i).struck sort).waited other)) := by
+    by_cases own : other = sort
+    · subst own
+      simpa only [Cell.struck, Function.update_self] using tendsto_const_nhds
+    · simpa only [Cell.struck, Function.update_of_ne own] using cell.cell_waited other
+  cases sort with
+  | tumble =>
+    refine Cell.tendsto cell.cell_x ?_ cell.cell_l cell.cell_r cell.cell_C cell.cell_q
+      cell.cell_mark cell.cell_events chances waited
+    refine tendsto_const_nhds.congr fun alike => ?_
+    exact congrArg (fun strain => tumbleDirection strain.tumblesInPlane u)
+      (strainAt_alike alike i).symm
+
+/-- **What near states leave where a random event is due is near.** -/
+private theorem tendsto_chance {sort : model.names.Chance}
+    (stays : ∀ kind : model.Condition, marginOf start i kind < 0)
+    (past : 0 ≤ excessOf draws start i (.inr sort))
+    (only : ∀ other ≠ sort, excessOf draws start i (.inr other) < 0)
+    (all : ∀ᶠ alike in F, (∀ kind : model.Condition, marginOf alike.state i kind < 0) ∧
+      0 ≤ excessOf draws alike.state i (.inr sort) ∧
+        ∀ other ≠ sort, excessOf draws alike.state i (.inr other) < 0) :
     Tendsto (fun alike => leave draws alike.state i) F (𝓝 (leave draws start i)) := by
   have cell := Alike.tendsto_cell near i
+  set u := draws.ofChance i (start.cell i) sort
   have same : ∀ᶠ alike in F, leave draws alike.state i =
-      alike.state.tumble i _ (norm_heading draws start i) := by
-    filter_upwards [all_stay, cell.cell_chances] with alike stays chances
-    refine (leave_of_tumbles (state := alike.state) (i := i) draws stays).trans ?_
-    have numbers : turned draws alike.state i = turned draws start i := by
-      unfold turned Draws.ofChance
-      rw [show (alike.state.cell i).chances = _ from chances]
-    have axis : heading draws alike.state i = heading draws start i := by
-      unfold heading
-      rw [numbers, strainAt_alike]
-    simp only [axis]
-  rw [leave_of_tumbles draws stays]
+      alike.state.strike i (model.struck (alike.cell i) sort u) := by
+    filter_upwards [all, cell.cell_chances sort] with alike all chances
+    refine (leave_of_chance (state := alike.state) (i := i) draws all.1 all.2.1 all.2.2).trans ?_
+    have numbers : draws.ofChance i (alike.state.cell i) sort = u := by
+      unfold u Draws.ofChance
+      rw [show (alike.state.cell i).chances sort = _ from chances]
+    unfold struckOf
+    rw [numbers]
+  rw [leave_of_chance draws stays past only]
   refine Tendsto.congr' (same.mono fun _ same => same.symm) ?_
   refine State.tendsto_of_names (.of_forall fun _ => rfl)
-    (fun j alike => (alike.state.tumble i _ (norm_heading draws start i)).cell j)
+    (fun j alike => (alike.state.strike i (model.struck (alike.cell i) sort u)).cell j)
     (fun (j : start.alive) => ?_) (fun _ => .of_forall fun _ _ => rfl) (tendsto_t near)
     (tendsto_c' near)
   by_cases own : j = i
   · subst own
-    rw [State.cell_tumble_self]
+    rw [State.cell_strike_self]
     simp only [show ∀ alike : Alike limits reach start,
-      (alike.state.tumble j _ (norm_heading draws start j)).cell j = _ from
-        fun alike => alike.state.cell_tumble_self j _]
-    exact Cell.tendsto cell.cell_x tendsto_const_nhds cell.cell_l cell.cell_r cell.cell_C
-      cell.cell_q cell.cell_mark cell.cell_events
-      (cell.cell_chances.mono fun _ same => congrArg (· + 1) same) tendsto_const_nhds
-  · rw [State.cell_tumble_of_ne _ _ _ own]
+      (alike.state.strike j (model.struck (alike.cell j) sort u)).cell j = _ from
+        fun alike => alike.state.cell_strike_self j _]
+    exact tendsto_struck near j sort u
+  · rw [State.cell_strike_of_ne _ _ _ own]
     simp only [show ∀ alike : Alike limits reach start,
-      (alike.state.tumble i _ (norm_heading draws start i)).cell j = _ from
-        fun alike => alike.state.cell_tumble_of_ne i _ own]
+      (alike.state.strike i (model.struck (alike.cell i) sort u)).cell j = _ from
+        fun alike => alike.state.cell_strike_of_ne i _ own]
     exact Alike.tendsto_cell near j
 
 end Near
@@ -631,8 +690,8 @@ end Near
 which it is due, unless the event is on an edge. -/
 theorem tendsto_leave (sound : model.isSound) (covered : model.coversDevice)
     {limits : model.Limits} {reach : ℝ} {start : model.State}
-    (inRange : InRange limits reach start) (draws : Draws) {name : Name}
-    (due : IsDueTo draws start name) {cause : Option model.Condition}
+    (inRange : InRange limits reach start) (draws : Draws model.names.Chance) {name : Name}
+    (due : IsDueTo draws start name) {cause : model.Condition ⊕ model.names.Chance}
     (one : ∀ other, 0 ≤ excessOf draws start name other → other = cause)
     (decided : ¬ (model.strain (becoming start ⟨name, due.mem⟩).mark.strain).OnEdge
       (drawn draws start ⟨name, due.mem⟩) (start.cell ⟨name, due.mem⟩)) :
@@ -671,16 +730,22 @@ theorem tendsto_leave (sound : model.isSound) (covered : model.coversDevice)
     · exact same ▸ past
     · exact absurd past (not_le.mpr (others other same))
   cases cause with
-  | none =>
-    exact tendsto_tumble draws near i
-      (fun kind => not_le.mp fun past => Option.some_ne_none kind (one (some kind) past))
-      (others.mono fun _ others kind => others (some kind) (Option.some_ne_none kind))
-  | some cause =>
+  | inr sort =>
+    have different {other} (other_ne : other ≠ sort) :
+        (.inr other : model.Condition ⊕ model.names.Chance) ≠ .inr sort :=
+      fun same => other_ne (Sum.inr.inj same)
+    refine tendsto_chance draws near i
+      (fun kind => not_le.mp fun past => Sum.inl_ne_inr (one (.inl kind) past)) past
+      (fun other other_ne => not_le.mp fun past => different other_ne (one _ past)) ?_
+    filter_upwards [others, dues] with alike others due
+    exact ⟨fun kind => others (.inl kind) Sum.inl_ne_inr, due,
+      fun other other_ne => others _ (different other_ne)⟩
+  | inl cause =>
     have only (other) (different : other ≠ cause) : marginOf start name other < 0 :=
-      not_le.mp fun past => different (Option.some.inj (one (some other) past))
+      not_le.mp fun past => different (Sum.inl.inj (one (.inl other) past))
     have all_only : ∀ᶠ alike in F, ∀ other, other ≠ cause → marginOf alike.state name other < 0 :=
       others.mono fun _ others other different =>
-        others (some other) fun same => different (Option.some.inj same)
+        others (.inl other) fun same => different (Sum.inl.inj same)
     cases cause with
     | death =>
       rw [leave_of_dies (i := i) draws past]

@@ -23,17 +23,20 @@ open Document Monomial
 namespace Model
 
 variable {model : Model} {limits : model.Limits} {reach T : ℝ} {start : model.State}
-  {motion : Motion model.device (Fin model.names.signals) (Fin model.names.species)
-    (Mark model.names) start.alive}
+
+/-- **Motions** of the cells of a state of a document. -/
+abbrev MotionFrom (start : model.State) :=
+  Motion model.device (Fin model.names.signals) (Fin model.names.species)
+    model.names.Chance (Mark model.names) start.alive
+
+variable {motion : MotionFrom start}
 
 /-- **The posture of a motion** after the time `t`. -/
-noncomputable abbrev postureAt (motion : Motion model.device (Fin model.names.signals)
-    (Fin model.names.species) (Mark model.names) start.alive) (t : ℝ) : model.Posture :=
+noncomputable abbrev postureAt (motion : MotionFrom start) (t : ℝ) : model.Posture :=
   motion.posture start.t t
 
 /-- The rate at which a cell grows in a motion, under its load. -/
-noncomputable abbrev rateAt (motion : Motion model.device (Fin model.names.signals)
-    (Fin model.names.species) (Mark model.names) start.alive) (i : start.alive) (t : ℝ) : ℝ :=
+noncomputable abbrev rateAt (motion : MotionFrom start) (i : start.alive) (t : ℝ) : ℝ :=
   model.growing (postureAt motion t) i
 
 section Laws
@@ -201,16 +204,16 @@ theorem exists_inRange {t : ℝ} (t_mem : t ∈ Icc 0 T) :
     have := Finset.single_le_sum (f := fun i => |(motion.cell t i).mark.divisionLength|)
       (fun _ _ => abs_nonneg _) (Finset.mem_univ i)
     linarith
-  refine ⟨far, ⟨⟨fun i => ?_, solves.isPressed t_mem, fun i => ?_, fun i j k rest descends => ?_⟩,
-    fun i => ?_, fun i => ?_,
+  refine ⟨far, ⟨⟨fun i => ?_, solves.isPressed t_mem, fun i sort => ?_,
+    fun i j k rest descends => ?_⟩, fun i => ?_, fun i => ?_,
     fun none => C_eq solves none (inRange.unpressed none) t_mem,
     fun i s => solves.species_nonneg t t_mem i s, fun k => solves.c_nonneg k t t_mem, fun i => ?_,
     fun i => ?_, fun i _ => ?_, ?_⟩⟩
   · exact (inRange.orderly.thick i).trans_eq (solves.radius t t_mem i).symm
-  · refine le_of_le_of_eq ?_ ((solves.waits i).eq t t_mem).symm
+  · refine le_of_le_of_eq ?_ ((solves.waits i sort).eq t t_mem).symm
     rw [solves.cell_start]
-    exact add_nonneg (inRange.orderly.waited_nonneg i)
-      (intervalIntegral.integral_nonneg t_mem.1 fun _ _ => model.events.hazard_nonneg _ _)
+    exact add_nonneg (inRange.orderly.waited_nonneg i sort)
+      (intervalIntegral.integral_nonneg t_mem.1 fun _ _ => model.events.hazard_nonneg _ _ _)
   · exact (inRange.orderly.descends i j k rest descends).trans_eq
       (congrArg (2 * ·) (solves.events t t_mem i).symm)
   · change ((model.rangeOf (motion.cell t i).mark.strain).leastRadius : ℝ) ≤
@@ -256,8 +259,7 @@ theorem B_mono {s t : ℝ} (s_mem : s ∈ Icc 0 T) (t_mem : t ∈ Icc 0 T) (le :
   linarith
 
 /-- **How fast a colony spreads**: the greatest speed of its cells. -/
-noncomputable def spreading (motion : Motion model.device (Fin model.names.signals)
-    (Fin model.names.species) (Mark model.names) start.alive) (t : ℝ) : ℝ :=
+noncomputable def spreading (motion : MotionFrom start) (t : ℝ) : ℝ :=
   ‖fun i => drifting (postureAt motion t) i‖
 
 omit solves sound inRange in
@@ -296,8 +298,7 @@ theorem norm_x_le {t : ℝ} (t_mem : t ∈ Icc 0 T) (i : start.alive) :
       (by rwa [uIcc_of_le T_nonneg])))
 
 /-- **The reach of a colony** in a motion, which grows with its biomass and as it spreads. -/
-noncomputable def reachAt (limits : model.Limits) (reach : ℝ) (motion : Motion model.device
-    (Fin model.names.signals) (Fin model.names.species) (Mark model.names) start.alive)
+noncomputable def reachAt (limits : model.Limits) (reach : ℝ) (motion : MotionFrom start)
     (t : ℝ) : ℝ :=
   reach + ((postureAt motion t).biomass - start.biomass) / (Real.pi * limits.thinnest ^ 2) +
     ∫ s in 0..t, spreading motion s

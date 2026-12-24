@@ -36,11 +36,12 @@ theorem Integrates.mono {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] {
 
 namespace CoupledModel
 
-variable {σ κ ξ M : Type*} {device : Device σ} {model : CoupledModel device κ ξ M}
+variable {σ κ ξ η M : Type*} [DecidableEq η] {device : Device σ}
+  {model : CoupledModel device κ ξ η M}
 
 /-- **A solution is one for shorter times.** -/
-theorem IsSolution.mono {T t : ℝ} {start : State device κ ξ M}
-    {motion : Motion device κ ξ M start.alive} (solves : model.IsSolution T start motion)
+theorem IsSolution.mono {T t : ℝ} {start : State device κ ξ η M}
+    {motion : Motion device κ ξ η M start.alive} (solves : model.IsSolution T start motion)
     (t_mem : t ∈ Icc 0 T) : model.IsSolution t start motion := by
   have part : Icc 0 t ⊆ Icc 0 T := Icc_subset_Icc_right t_mem.2
   exact
@@ -63,7 +64,7 @@ theorem IsSolution.mono {T t : ℝ} {start : State device κ ξ M}
       yields := fun i => (solves.yields i).mono t_mem
       expresses := fun i s => (solves.expresses i s).mono t_mem
       species_nonneg := fun s s_mem => solves.species_nonneg s (part s_mem)
-      waits := fun i => (solves.waits i).mono t_mem
+      waits := fun i sort => (solves.waits i sort).mono t_mem
       c_continuous := fun k => (solves.c_continuous k).mono part
       square_integrable := fun k => (solves.square_integrable k).mono_measure
         (Measure.restrict_mono part le_rfl)
@@ -72,8 +73,8 @@ theorem IsSolution.mono {T t : ℝ} {start : State device κ ξ M}
       transports := fun k φ test => (solves.transports k φ test).mono t_mem }
 
 /-- **What makes a model go on** from the states that are *good*, for given draws. -/
-structure Proceeds (model : CoupledModel device κ ξ M) (draws : Draws)
-    (Good : State device κ ξ M → Prop) : Prop where
+structure Proceeds (model : CoupledModel device κ ξ η M) (draws : Draws η)
+    (Good : State device κ ξ η M → Prop) : Prop where
   /-- there is a solution for as long as is asked -/
   exists_isSolution : ∀ start, Good start → ∀ T, 0 ≤ T →
     ∃ motion, model.IsSolution T start motion
@@ -96,8 +97,9 @@ structure Proceeds (model : CoupledModel device κ ξ M) (draws : Draws)
 
 namespace Proceeds
 
-variable {draws : Draws} {Good : State device κ ξ M → Prop} (proceeds : model.Proceeds draws Good)
-  {start : State device κ ξ M} {N : ℕ} {stretch : ℕ → Stretch device κ ξ M}
+variable {draws : Draws η} {Good : State device κ ξ η M → Prop}
+  (proceeds : model.Proceeds draws Good)
+  {start : State device κ ξ η M} {N : ℕ} {stretch : ℕ → Stretch device κ ξ η M}
 include proceeds
 
 /-- The stretches start from good states, each when the ones before it are over. -/
@@ -119,7 +121,7 @@ theorem good_start (good : Good start) (joined : model.IsJoined draws start N st
 
 /-- **Where an event is due there is a first time** at which one is. -/
 theorem exists_first (good : Good start) {T : ℝ} (T_nonneg : 0 ≤ T)
-    {motion : Motion device κ ξ M start.alive} (solves : model.IsSolution T start motion)
+    {motion : Motion device κ ξ η M start.alive} (solves : model.IsSolution T start motion)
     (some : ∃ t ∈ Icc 0 T, ∃ i, model.events.IsDue draws (motion.posture start.t t) i) :
     ∃ t ∈ Icc 0 T, (∃ i, model.events.IsNext draws (motion.posture start.t t) i) ∧
       ∀ s ∈ Ico 0 t, ∀ i, ¬ model.events.IsDue draws (motion.posture start.t s) i := by
@@ -136,7 +138,7 @@ theorem exists_first (good : Good start) {T : ℝ} (T_nonneg : 0 ≤ T)
 omit proceeds in
 /-- A run whose last stretch is replaced. -/
 private theorem isRun_replace (run : model.IsRun draws start N stretch)
-    {motion : Motion device κ ξ M (stretch N).start.alive} {T : ℝ} (T_nonneg : 0 ≤ T)
+    {motion : Motion device κ ξ η M (stretch N).start.alive} {T : ℝ} (T_nonneg : 0 ≤ T)
     (solves : model.IsSolution T (stretch N).start motion)
     (quiet : ∀ s ∈ Ico 0 T, ∀ i,
       ¬ model.events.IsDue draws (motion.posture (stretch N).start.t s) i) :
@@ -166,9 +168,9 @@ private theorem isRun_replace (run : model.IsRun draws start N stretch)
     · rw [Function.update_of_ne other]
       exact run.quiet j j_le
 
-omit proceeds in
+omit proceeds [DecidableEq η] in
 /-- A sum over stretches does not see a stretch that is replaced later. -/
-private theorem sum_replace (new : Stretch device κ ξ M) :
+private theorem sum_replace (new : Stretch device κ ξ η M) :
     ∑ j ∈ Finset.range N, (Function.update stretch N new j).length =
       ∑ j ∈ Finset.range N, (stretch j).length :=
   Finset.sum_congr rfl fun j j_mem => by
@@ -255,7 +257,7 @@ theorem exists_isHistory (good : Good start) {T : ℝ} (later : start.t ≤ T) :
 
 /-- Two runs that start a stretch from the same state are in the same posture for as long as both
 last. -/
-private theorem posture_eq_of_start {stretch stretch' : Stretch device κ ξ M}
+private theorem posture_eq_of_start {stretch stretch' : Stretch device κ ξ η M}
     (good : Good stretch.start) (same : stretch.start = stretch'.start)
     (solves : model.IsSolution stretch.length stretch.start stretch.motion)
     (solves' : model.IsSolution stretch'.length stretch'.start stretch'.motion) {t : ℝ}
@@ -269,14 +271,14 @@ private theorem posture_eq_of_start {stretch stretch' : Stretch device κ ξ M}
 
 omit proceeds in
 /-- At most one event is next. -/
-theorem _root_.MicroSimulator.Events.IsNext.unique {now : Posture device κ ξ M} {i j : now.alive}
+theorem _root_.MicroSimulator.Events.IsNext.unique {now : Posture device κ ξ η M} {i j : now.alive}
     (hi : model.events.IsNext draws now i) (hj : model.events.IsNext draws now j) : i = j := by
   rcases lt_trichotomy i j with before | same | after
   · exact absurd hi.1 (hj.2 i before)
   · exact same
   · exact absurd hj.1 (hi.2 j after)
 
-variable {N' : ℕ} {stretch' : ℕ → Stretch device κ ξ M} {T : ℝ}
+variable {N' : ℕ} {stretch' : ℕ → Stretch device κ ξ η M} {T : ℝ}
 
 /-- When a stretch of a history ends, an event is due or the time is over. -/
 private theorem not_lt_length (good : Good start)

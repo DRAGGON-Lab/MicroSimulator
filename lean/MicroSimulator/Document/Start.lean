@@ -94,7 +94,8 @@ theorem r_founderRod (strain : Strain model.names) (founder : Founder model.name
 
 /-- **A founder**, with the numbers `u` drawn for it. -/
 noncomputable def founderCell (strain : Fin model.names.strains) (founder : Founder model.names)
-    (u : ℕ → unitInterval) : Cell (Fin model.names.species) (Mark model.names) where
+    (u : ℕ → unitInterval) :
+    model.names.Cell where
   rest := model.founderRod (model.strain strain) founder
   C := 0
   q s := ((model.strain strain).founderSpecies founder s).sample (u (2 * s + 1))

@@ -30,25 +30,26 @@ noncomputable def ball : Kernel space where
 
 open Classical in
 /-- A cell divides in the middle when its length is the width of its two new caps. -/
-noncomputable def dividing : Events space Empty Empty Unit where
+noncomputable def dividing : Events space Empty Empty Unit Unit where
   Kind := Unit
-  hazard _ _ := 0
+  hazard _ _ _ := 0
   margin now i _ := (now.cell i).pressed.l - 2 * (now.cell i).rest.r
   jump now i _ :=
     if long_enough : 2 * (now.cell i).rest.r ≤ (now.cell i).pressed.l then
       now.toState.divide i ⟨1 / 2, by norm_num, by norm_num, long_enough⟩ 0 nofun fun _ => ()
     else now.toState.change i ()
-  chance now i _ := now.toState.tumble i _ (now.cell i).rest.unit_p
+  chance now i sort _ := now.toState.strike i ((now.cell i).tumbled sort _ (now.cell i).rest.unit_p)
   OnEdge _ _ _ := False
-  hazard_nonneg _ _ := le_rfl
+  hazard_nonneg _ _ _ := le_rfl
   after_jump now i _ fresh := by
     split_ifs
     · exact now.toState.isAfterEvent_divide i _ _ _ _ fresh
     · exact now.toState.isAfterEvent_change i _
-  after_chance now i _ := now.toState.isAfterChance_tumble i _
+  after_chance now i _ _ :=
+    now.toState.isAfterChance_strike i ((now.cell i).isStruck_tumbled _ _)
 
 /-- Cells that grow at the rate one in still fluid, touch nothing, and divide. -/
-noncomputable def model : CoupledModel space Empty Empty Unit where
+noncomputable def model : CoupledModel space Empty Empty Unit Unit where
   rules := ⟨fun _ => 1, fun _ => 0, fun _ _ => nofun, fun _ _ => nofun, fun _ => nofun⟩
   Fixed _ := False
   contact := .none
@@ -78,8 +79,8 @@ noncomputable def grown (rod : Rod) (t : ℝ) : Rod :=
       nlinarith [rod.l_nonneg, rod.r_pos] }
 
 /-- The motion of a colony whose cells grow where they are. -/
-noncomputable def growing (start : State space Empty Empty Unit) :
-    Motion space Empty Empty Unit start.alive where
+noncomputable def growing (start : State space Empty Empty Unit Unit) :
+    Motion space Empty Empty Unit Unit start.alive where
   cell t i := { start.cell i with rest := grown (start.cell i).rest t }
   rod t i := grown (start.cell i).rest t
   g _ _ := ⟨0, 0, 0, 0⟩
@@ -108,7 +109,7 @@ theorem read_zero (rod : Rod) :
 
 /-- **The motion obeys the laws of the model**, from every start whose cells have their length at
 rest, and for every time. -/
-theorem isSolution_growing (start : State space Empty Empty Unit)
+theorem isSolution_growing (start : State space Empty Empty Unit Unit)
     (unpressed : ∀ i, (start.cell i).C = 0) (T : ℝ) :
     model.IsSolution T start (growing start) where
   cell_start := by
@@ -176,7 +177,7 @@ theorem isSolution_growing (start : State space Empty Empty Unit)
     ring
   expresses _ := nofun
   species_nonneg _ _ _ := nofun
-  waits i := integrates_zero T _ fun _ => rfl
+  waits _ _ := integrates_zero T _ fun _ => rfl
   c_continuous := nofun
   square_integrable := nofun
   c_mem := nofun
@@ -194,7 +195,7 @@ noncomputable def coccus : Rod where
   r_pos := one_pos
 
 /-- The colony of one founder. -/
-noncomputable def founder : State space Empty Empty Unit where
+noncomputable def founder : State space Empty Empty Unit Unit where
   t := 0
   alive := {[0]}
   cell _ := ⟨coccus, 0, nofun, (), 0, 0, 0⟩
@@ -210,11 +211,11 @@ theorem l_grown (t : ℝ) (t_nonneg : 0 ≤ t) : (grown coccus t).l = 2 * Real.e
   ring
 
 /-- The first stretch: the founder grows for the time `log 2`. -/
-noncomputable def growth : Stretch space Empty Empty Unit :=
+noncomputable def growth : Stretch space Empty Empty Unit Unit :=
   ⟨founder, Real.log 2, growing founder⟩
 
 /-- The second stretch: its daughters, at the instant of their birth. -/
-noncomputable def birth : Stretch space Empty Empty Unit :=
+noncomputable def birth : Stretch space Empty Empty Unit Unit :=
   let daughters := dividing.jump (growth.posture growth.length) only fun _ => 0
   ⟨daughters, 0, growing daughters⟩
 
@@ -263,13 +264,13 @@ theorem daughter_eq : ∀ i, ((dividing.jump (growth.posture growth.length) only
     exact absurd i_mem.2 h₃
 
 /-- The history of the colony. -/
-noncomputable def stretches : ℕ → Stretch space Empty Empty Unit
+noncomputable def stretches : ℕ → Stretch space Empty Empty Unit Unit
   | 0 => growth
   | _ + 1 => birth
 
 /-- **A founder has a history** up to the time `log 2`, at which it divides, whatever the draws, as
 long as every wait takes some time. -/
-theorem isHistory (draws : Draws) (waits : ∀ i, 0 < (draws i).1) :
+theorem isHistory (draws : Draws Unit) (waits : ∀ i, 0 < (draws i).1) :
     model.IsHistory draws founder (Real.log 2) 1 stretches where
   starts := rfl
   length_nonneg
@@ -281,18 +282,18 @@ theorem isHistory (draws : Draws) (waits : ∀ i, 0 < (draws i).1) :
   quiet
     | 0, _, t, t_mem, i => by
       rintro ⟨_ | _, due⟩
-      · exact absurd (sub_nonneg.mp due) (not_le.mpr (waits _))
       · change 0 ≤ ((growth.posture t).cell i).pressed.l - 2 * 1 at due
         rw [Cell.pressed_eq (cell := (growth.posture t).cell i) rfl,
           show ((growth.posture t).cell i).rest.l = _ from l_grown t t_mem.1] at due
         have small := (Real.lt_log_iff_exp_lt two_pos).mp t_mem.2
         linarith
+      · exact absurd (sub_nonneg.mp due) (not_le.mpr (waits _))
     | _ + 1, _, _, t_mem, _ => absurd t_mem.2 (not_lt.mpr t_mem.1)
   jumps
     | 0, _ => by
       have room : ∃ kind, 0 ≤ dividing.margin (growth.posture growth.length) only kind :=
         ⟨(), sub_nonneg.mpr long_enough⟩
-      refine ⟨only, ⟨⟨some (), sub_nonneg.mpr long_enough⟩, fun i less => ?_⟩,
+      refine ⟨only, ⟨⟨.inl (), sub_nonneg.mpr long_enough⟩, fun i less => ?_⟩,
         (ite_eq_left room).symm⟩
       have same : i = only := Subtype.ext (Finset.mem_singleton.mp i.2)
       exact absurd less (same ▸ lt_irrefl _)
@@ -304,9 +305,6 @@ theorem isHistory (draws : Draws) (waits : ∀ i, 0 < (draws i).1) :
   settled i := by
     obtain ⟨l_eq, r_eq, waited_eq, C_eq⟩ := daughter_eq i
     rintro ⟨_ | _, due⟩
-    · refine absurd (sub_nonneg.mp due) (not_le.mpr ?_)
-      change Cell.waited _ < _
-      exact waited_eq.trans_lt (waits _)
     · have none : (((stretches 1).posture (stretches 1).length).cell i).pressed =
           (((stretches 1).posture (stretches 1).length).cell i).rest := Cell.pressed_eq C_eq
       replace due : 0 ≤ (((stretches 1).posture (stretches 1).length).cell i).pressed.l -
@@ -316,5 +314,8 @@ theorem isHistory (draws : Draws) (waits : ∀ i, 0 < (draws i).1) :
       rw [l_eq, max_self, Real.exp_zero] at due
       have r_pos : 0 < (((stretches 1).posture (stretches 1).length).cell i).rest.r := Rod.r_pos _
       linarith
+    · refine absurd (sub_nonneg.mp due) (not_le.mpr ?_)
+      change Cell.waited _ _ < _
+      exact (congrFun waited_eq _).trans_lt (waits _)
 
 end Colony

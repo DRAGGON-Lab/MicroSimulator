@@ -28,7 +28,7 @@ open Document
 variable {model : Model}
 
 /-- **What events at one instant can leave** of a state, taken in any order. -/
-inductive Follows (draws : Draws) (state : model.State) : model.State → Prop
+inductive Follows (draws : Draws model.names.Chance) (state : model.State) : model.State → Prop
   /-- none is taken -/
   | none : Follows draws state state
   /-- one more is taken -/
@@ -36,7 +36,7 @@ inductive Follows (draws : Draws) (state : model.State) : model.State → Prop
     (due : IsDueTo draws now name) : Follows draws state (leave draws now name)
 
 /-- What follows a state that follows another follows that one. -/
-theorem Follows.trans {draws : Draws} {first second third : model.State}
+theorem Follows.trans {draws : Draws model.names.Chance} {first second third : model.State}
     (one : Follows draws first second) (two : Follows draws second third) :
     Follows draws first third := by
   induction two with
@@ -45,8 +45,8 @@ theorem Follows.trans {draws : Draws} {first second third : model.State}
 
 /-- **A state passes its events** if each that is due has one cause, which the cell would at once be
 past if no event came, and is not on an edge. -/
-def Passes (draws : Draws) (state : model.State) : Prop :=
-  ∀ name, IsDueTo draws state name → ∃ cause : Option model.Condition,
+def Passes (draws : Draws model.names.Chance) (state : model.State) : Prop :=
+  ∀ name, IsDueTo draws state name → ∃ cause : model.Condition ⊕ model.names.Chance,
     (∀ other, 0 ≤ excessOf draws state name other → other = cause) ∧
       (∀ i : state.alive, i = name →
         ¬ (model.strain (becoming state i).mark.strain).OnEdge (drawn draws state i)
@@ -56,7 +56,8 @@ def Passes (draws : Draws) (state : model.State) : Prop :=
 /-- **Paths** from a state to another at the time `T`, through a number of events, for given draws.
 A clean path passes the events of each instant, in whatever order they come, and goes on for some
 time after the last. -/
-inductive Path (draws : Draws) (T : ℝ) (clean : Prop) : model.State → ℕ → model.State → Prop
+inductive Path (draws : Draws model.names.Chance) (T : ℝ) (clean : Prop) :
+    model.State → ℕ → model.State → Prop
   /-- no event is due until the time is over -/
   | rest {state : model.State} (later : state.t ≤ T)
     (quiet : ∀ t ∈ Icc 0 (T - state.t), ∀ name, ¬ IsDueTo draws (advance state t) name) :
@@ -72,7 +73,8 @@ inductive Path (draws : Draws) (T : ℝ) (clean : Prop) : model.State → ℕ �
 
 namespace Path
 
-variable {draws : Draws} {T : ℝ} {clean : Prop} {state stop : model.State} {n : ℕ}
+variable {draws : Draws model.names.Chance} {T : ℝ} {clean : Prop}
+  {state stop : model.State} {n : ℕ}
 
 /-- A path does not end before it starts. -/
 theorem le (path : Path draws T clean state n stop) : state.t ≤ T := by
