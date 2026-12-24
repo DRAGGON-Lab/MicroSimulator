@@ -39,6 +39,8 @@ structure IsStart (state : model.State) : Prop where
   /-- no cell is thicker than its strain -/
   greatest_radius : ∀ i,
     (state.cell i).rest.r ≤ ((model.strain (state.cell i).mark.strain).greatestRadius : ℝ)
+  /-- every cell has its length at rest -/
+  unpressed : ∀ i, (state.cell i).C = 0
   /-- no level of a species is negative -/
   species_nonneg : ∀ i s, 0 ≤ (state.cell i).q s
   /-- no property is below the range of its strain -/
@@ -96,6 +98,7 @@ theorem r_founderRod (strain : Strain model.names) (founder : Founder model.name
 noncomputable def founderCell (strain : Fin model.names.strains) (founder : Founder model.names)
     (u : ℕ → unitInterval) : Cell (Fin model.names.species) (Mark model.names) where
   rest := model.founderRod (model.strain strain) founder
+  C := 0
   q s := ((model.strain strain).founderSpecies founder s).sample (u (2 * s + 1))
   mark :=
     { strain := strain
@@ -234,6 +237,7 @@ theorem isStart_founding (sound : model.isSound) (u : ℕ → ℕ → unitInterv
     refine (model.r_founderRod _ _).trans_le (Rat.cast_le.mpr ?_)
     exact (le_foldl_max _ _).2 _
       (List.mem_cons_of_mem _ (List.mem_map_of_mem (founder_mem i)))
+  · exact fun _ => rfl
   · intro i s
     change 0 ≤ (Strain.founderSpecies _ _ s).sample _
     unfold Strain.founderSpecies

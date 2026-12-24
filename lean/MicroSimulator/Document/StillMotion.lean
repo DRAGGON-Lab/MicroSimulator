@@ -41,7 +41,8 @@ noncomputable def numbersOf
 theorem cellOf_numbersOf {cell : start.alive → Cell (Fin model.names.species) (Mark model.names)}
     {i : start.alive} (x_eq : (cell i).rest.x = (start.cell i).rest.x)
     (p_eq : (cell i).rest.p = (start.cell i).rest.p)
-    (r_eq : (cell i).rest.r = (start.cell i).rest.r) (mark : (cell i).mark = (start.cell i).mark)
+    (r_eq : (cell i).rest.r = (start.cell i).rest.r) (C_eq : (cell i).C = (start.cell i).C)
+    (mark : (cell i).mark = (start.cell i).mark)
     (events : (cell i).events = (start.cell i).events)
     (waited : (cell i).waited = (start.cell i).waited) (q_nonneg : ∀ q, 0 ≤ (cell i).q q) :
     cellOf (numbersOf cell) i = cell i := by
@@ -64,9 +65,9 @@ theorem cellOf_numbersOf {cell : start.alive → Cell (Fin model.names.species) 
   change { start.cell i with rest := rodOf i (cell i).rest.l, q := (cell i).q } = cell i
   rw [rest]
   generalize cell i = this at *
-  obtain ⟨_, _, _, _, _⟩ := this
-  simp only at mark events waited
-  subst mark events waited
+  obtain ⟨_, _, _, _, _, _⟩ := this
+  simp only at C_eq mark events waited
+  subst C_eq mark events waited
   rfl
 
 /-- The cell that has numbers that are not negative has these numbers. -/
@@ -207,7 +208,7 @@ theorem senses_motionOf
   ⟨rfl, fun _ => rfl, read_eq, read_nonneg⟩
 
 /-- **Numbers and signals that obey the laws make a solution.** -/
-theorem isSolution_motionOf (T_nonneg : 0 ≤ T)
+theorem isSolution_motionOf (T_nonneg : 0 ≤ T) (unpressed : ∀ i, (start.cell i).C = 0)
     (q_nonneg : ∀ i q, 0 ≤ (start.cell i).q q)
     (read_eq : ∀ t ∈ Icc 0 T, ∀ i k,
       model.exchangeKernel.read (start.cell i).rest (p t k).fst = ρ t i k)
@@ -226,7 +227,7 @@ theorem isSolution_motionOf (T_nonneg : 0 ≤ T)
     funext i
     change cellOf (z 0) i = _
     rw [z_start]
-    exact cellOf_numbersOf rfl rfl rfl rfl rfl rfl (q_nonneg i)
+    exact cellOf_numbersOf rfl rfl rfl rfl rfl rfl rfl (q_nonneg i)
   c_start := c_start
   mark _ _ _ := rfl
   events _ _ _ := rfl
@@ -234,7 +235,9 @@ theorem isSolution_motionOf (T_nonneg : 0 ≤ T)
   rod_x _ _ _ := rfl
   rod_p _ _ _ := rfl
   rod_r _ _ _ := rfl
-  rod_l _ _ _ := lengthUnderLoad_zero.symm
+  rod_l t _ i := by
+    change (cellOf (z t) i).rest.l = (cellOf (z t) i).rest.l - (start.cell i).C
+    rw [unpressed i, sub_zero]
   contact _ _ _ := rfl
   flow := .of_forall fun _ _ => rfl
   moves i := by
@@ -252,6 +255,14 @@ theorem isSolution_motionOf (T_nonneg : 0 ≤ T)
     · exact (max_eq_left (z_nonneg t t_mem (i, none))).symm
     · exact ((senses_motionOf (z := z) (read_eq t t_mem) (read_nonneg t t_mem)).elongation_eq
         i).symm
+  yields i := by
+    have still : (fun t => model.coupled.yielding ((motionOf p z).instant start.t t) i) =
+        fun _ => 0 := by
+      funext t
+      change ((cellOf (z t) i).rest.l * 0 / _ - (start.cell i).C) / _ = 0
+      rw [unpressed i, mul_zero, zero_div, sub_zero, zero_div]
+    rw [still]
+    exact integrates_const T (start.cell i).C
   expresses i q := by
     refine (numbers (i, some q)).congr_ae T_nonneg (fun t t_mem => ?_)
       (.of_forall fun t t_mem => ?_)
@@ -281,11 +292,13 @@ theorem p_eq (t_mem : t ∈ Icc 0 T) (i : start.alive) :
   simpa [still, solves.cell_start] using this
 
 /-- **The cells of a solution are those that have its numbers.** -/
-theorem cell_eq (t_mem : t ∈ Icc 0 T) :
+theorem cell_eq (unpressed : ∀ i, (start.cell i).C = 0) (t_mem : t ∈ Icc 0 T) :
     motion.cell t = cellOf (numbersOf (motion.cell t)) := by
   funext i
   refine (cellOf_numbersOf (x_eq solves t_mem i) (p_eq solves t_mem i)
-    (solves.radius t t_mem i) (solves.mark t t_mem i) (solves.events t t_mem i) ?_
+    (solves.radius t t_mem i)
+    ((C_eq solves unpressed t_mem i).trans (unpressed i).symm) (solves.mark t t_mem i)
+    (solves.events t t_mem i) ?_
     fun q => solves.species_nonneg t t_mem i q).symm
   have still : ∀ s, model.coupled.events.hazard (motion.posture start.t s) i = 0 := fun _ => rfl
   have := (solves.waits i).eq t t_mem
@@ -298,13 +311,13 @@ theorem numbersOf_nonneg (t_mem : t ∈ Icc 0 T) : 0 ≤ numbersOf (motion.cell 
   · exact mul_nonneg (solves.species_nonneg t t_mem i q) (motion.cell t i).rest.B_pos.le
 
 /-- **The cells of a solution sense its numbers** and what they read of its signals. -/
-theorem senses_isSolution (t_mem : t ∈ Icc 0 T)
+theorem senses_isSolution (unpressed : ∀ i, (start.cell i).C = 0) (t_mem : t ∈ Icc 0 T)
     (read_eq : ∀ i k, model.exchangeKernel.read (start.cell i).rest (motion.c t k).fst = ρ t i k)
     (read_nonneg : ∀ i k, 0 ≤ ρ t i k) : Senses motion t (ρ t, numbersOf (motion.cell t)) :=
-  ⟨cell_eq solves t_mem, fun i => rod_eq solves t_mem i, read_eq, read_nonneg⟩
+  ⟨cell_eq solves unpressed t_mem, fun i => rod_eq solves unpressed t_mem i, read_eq, read_nonneg⟩
 
 /-- **The numbers of a solution change at their rates.** -/
-theorem numbers_isSolution (T_nonneg : 0 ≤ T)
+theorem numbers_isSolution (T_nonneg : 0 ≤ T) (unpressed : ∀ i, (start.cell i).C = 0)
     (read_eq : ∀ t ∈ Icc 0 T, ∀ i k,
       model.exchangeKernel.read (start.cell i).rest (motion.c t k).fst = ρ t i k)
     (read_nonneg : ∀ t ∈ Icc 0 T, ∀ i k, 0 ≤ ρ t i k) (j : Number start) :
@@ -312,9 +325,11 @@ theorem numbers_isSolution (T_nonneg : 0 ≤ T)
       changeOf (ρ t, numbersOf (motion.cell t)) j := by
   obtain ⟨i, _ | q⟩ := j
   · exact (solves.elongates i).congr T_nonneg fun t t_mem =>
-      (senses_isSolution solves t_mem (read_eq t t_mem) (read_nonneg t t_mem)).elongation_eq i
+      (senses_isSolution solves unpressed t_mem (read_eq t t_mem)
+        (read_nonneg t t_mem)).elongation_eq i
   · exact (solves.expresses i q).congr T_nonneg fun t t_mem =>
-      (senses_isSolution solves t_mem (read_eq t t_mem) (read_nonneg t t_mem)).expression_eq i q
+      (senses_isSolution solves unpressed t_mem (read_eq t t_mem)
+        (read_nonneg t t_mem)).expression_eq i q
 
 end Solution
 

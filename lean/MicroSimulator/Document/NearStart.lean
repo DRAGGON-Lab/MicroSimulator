@@ -184,7 +184,7 @@ theorem isCourse_numbers [none : IsEmpty (Fin model.names.signals)] {device : De
         fun t => numbersOf (motion.cell t) := by
   refine ⟨isEmptyElim, congrArg numbersOf solves.cell_start, fun _ _ => isEmptyElim,
     fun t t_mem => numbersOf_nonneg solves t_mem, fun j => ?_, isEmptyElim⟩
-  refine (numbers_isSolution (ρ := fun _ _ => isEmptyElim) solves T_nonneg
+  refine (numbers_isSolution (ρ := fun _ _ => isEmptyElim) solves T_nonneg inRange.unpressed
     (fun _ _ _ => isEmptyElim) (fun _ _ _ => isEmptyElim) j).congr T_nonneg fun t _ => ?_
   exact congrArg (fun reads => changeOf (reads, numbersOf (motion.cell t)) j)
     (funext fun _ => funext isEmptyElim)

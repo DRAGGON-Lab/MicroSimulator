@@ -126,14 +126,14 @@ theorem exists_senses (sound : model.isSound) (covered : model.coversDevice)
   let s (t : ℝ) : Sensed start :=
     (fun i k => model.exchangeKernel.read (start.cell i).rest (motion.c t k).fst,
       numbersOf (motion.cell t))
-  refine ⟨s, ?_, fun t t_mem => senses_isSolution (ρ := fun t => (s t).1) solves t_mem
-    (fun _ _ => rfl) (reads t t_mem)⟩
+  refine ⟨s, ?_, fun t t_mem => senses_isSolution (ρ := fun t => (s t).1) solves
+    inRange.unpressed t_mem (fun _ _ => rfl) (reads t t_mem)⟩
   rcases isEmpty_or_nonempty (Fin model.names.signals) with none | ⟨⟨k₀⟩⟩
   · refine (continuousOn_const (c := fun _ => isEmptyElim)).prodMk
       (continuousOn_pi.mpr fun j => ?_) |>.congr fun t _ =>
         Prod.ext (funext fun _ => funext isEmptyElim) rfl
-    exact (numbers_isSolution (ρ := fun t => (s t).1) solves T_nonneg (fun _ _ _ _ => rfl) reads
-      j).continuousOn T_nonneg
+    exact (numbers_isSolution (ρ := fun t => (s t).1) solves T_nonneg inRange.unpressed
+      (fun _ _ _ _ => rfl) reads j).continuousOn T_nonneg
   · have bounded := isBounded_device covered k₀
     have finite : IsFiniteMeasure model.device.volume := ⟨by simpa using bounded.measure_lt_top⟩
     choose near near_eq using fun i : start.alive => exists_weight bounded

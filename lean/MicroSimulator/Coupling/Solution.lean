@@ -1,7 +1,6 @@
 module
 
 public import MicroSimulator.Coupling.CoupledModel /- CoupledModel -/
-public import MicroSimulator.Growth.YieldingLength /- lengthUnderLoad -/
 public import MicroSimulator.Integrates /- Integrates -/
 
 /-!
@@ -95,9 +94,9 @@ structure CoupledModel.IsSolution {σ κ ξ M : Type*} {device : Device σ}
   rod_p : ∀ t ∈ Icc 0 T, ∀ i, (motion.rod t i).p = (motion.cell t i).rest.p
   /-- a load takes nothing from the radius -/
   rod_r : ∀ t ∈ Icc 0 T, ∀ i, (motion.rod t i).r = (motion.cell t i).rest.r
-  /-- a load shortens the cell -/
-  rod_l : ∀ t ∈ Icc 0 T, ∀ i, (motion.rod t i).l =
-    lengthUnderLoad (motion.cell t i).rest.l (motion.g t i).load model.stiffness
+  /-- a cell is shorter than at rest by its compression -/
+  rod_l : ∀ t ∈ Icc 0 T, ∀ i,
+    (motion.rod t i).l = (motion.cell t i).rest.l - (motion.cell t i).C
   /-- the contacts obey their law -/
   contact : ∀ t ∈ Icc 0 T,
     model.contact.Exerts (motion.rod t) (fun i => (motion.cell t i).mark) (motion.g t)
@@ -113,6 +112,9 @@ structure CoupledModel.IsSolution {σ κ ξ M : Type*} {device : Device σ}
   /-- growth lengthens a cell -/
   elongates : ∀ i, Integrates T (fun t => (motion.cell t i).rest.l)
     fun t => model.elongation (motion.instant start.t t) i
+  /-- a load shortens a cell -/
+  yields : ∀ i, Integrates T (fun t => (motion.cell t i).C)
+    fun t => model.yielding (motion.instant start.t t) i
   /-- the chemistry of a cell changes the amounts of its species -/
   expresses : ∀ i s,
     Integrates T (fun t => (motion.cell t i).q s * (motion.cell t i).rest.B) fun t =>

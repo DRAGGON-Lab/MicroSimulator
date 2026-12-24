@@ -3,7 +3,7 @@ module
 public import MicroSimulator.Coordinates /- dotThree, crossThree -/
 public import MicroSimulator.Example /- Example, Rounded -/
 public import MicroSimulator.Growth.GrowthStep /- elongationRate -/
-public import MicroSimulator.Growth.YieldingLength /- yieldPerLoad, heldLoad -/
+public import MicroSimulator.Growth.YieldingLength /- yieldPerLoad, yieldDelay, heldLoad -/
 public import MicroSimulator.Mechanics.Contact.Rows /- Colony, linkRow, contactLever -/
 public import MicroSimulator.Mechanics.Links /- LinkGroup -/
 public import MicroSimulator.Mechanics.Swimming /- DragBalance.swimming -/
@@ -480,7 +480,7 @@ def outcome (index : ℕ) (b : Cell) : Outcome :=
     ω := fun i => if b.held then 0 else twisted i + b.ζ 3 / tumble * b.Ω i
     load := load
     rate := loadedRate (elongationRate (b.growth : Rounded) b.r R) f
-      (yieldPerLoad (b.l : Rounded) state.stiffness state.h)
+      (yieldPerLoad (b.l : Rounded) state.stiffness state.h (yieldDelay (b.ζ 0) L state.stiffness))
       (if b.l = 0 then 0 else heldLoad (b.l : Rounded) b.C state.stiffness) load
     f := f }
 

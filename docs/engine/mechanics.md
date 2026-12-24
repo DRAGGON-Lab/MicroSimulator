@@ -95,15 +95,23 @@ A contact that starts a substep deeper than 0.05 asks for only that much separat
 
 ### A cell's length yields to its load
 
-What grows is a cell's length at rest. Its length is shorter than that by what the load along its axis presses out of it:
+What grows is a cell's length at rest. A steady load along its axis presses it to a shorter one:
 
 $$
 L = \frac{R}{1 + F / K},
 $$
 
-for length at rest $R$, axial load $F$, and `axial_stiffness` $K$, the stiffness of the cell's wall times its cross-section. No load presses a cell to nothing, and a load of $K$ halves it. For loads well below $K$, where a cell shortens by the fraction $F/K$, this is the elastic rod of [Tuson and colleagues](https://doi.org/10.1111/j.1365-2958.2012.08063.x), whose fit to *E. coli* growing in gels gives $K$ near 1 µN, the default. The length at rest elongates at the cell's rate times its full length $R+2r$ and the factor of its load response, so a cell held by a wall keeps a load that its compression carries, and a cell whose load is taken away recovers its length at rest in the step that frees it.
+for length at rest $R$, axial load $F$, and `axial_stiffness` $K$, the stiffness of the cell's wall times its cross-section. No load presses a cell to nothing, and a load of $K$ halves it. For loads well below $K$, where a cell shortens by the fraction $F/K$, this is the elastic rod of [Tuson and colleagues](https://doi.org/10.1111/j.1365-2958.2012.08063.x), whose fit to *E. coli* growing in gels gives $K$ near 1 µN, the default. The length at rest elongates at the cell's rate times its full length $R+2r$ and the factor of its load response, so a cell held by a wall keeps a load that its compression carries, and a cell whose load is taken away recovers its length at rest.
 
-The solve takes the yield as part of each cell's response: the rate at which its length changes falls with its load by $L / (K\,\Delta t)$ per unit of load over a substep $\Delta t$, from the load its compression holds as the substep begins. That is a spring in series with the cell's contacts, so the problem stays convex. It is exact for a load that is steady and accurate to first order in how much a cell grows in one step. A cell's `compression`, $R - L$, is part of its state. Daughters share their parent's in proportion to their lengths.
+The compression $C = R - L$ follows the load with a short delay, because a cell that shortens moves its ends through the fluid:
+
+$$
+\frac{dC}{dt} = \frac{1}{\tau}\left(\frac{L F}{K} - C\right), \qquad \tau = \frac{\zeta\,(L + 2r)}{12 K}.
+$$
+
+Here $\zeta$ is the fluid's drag on the cell along its axis. Each part of the cell moves toward the middle at a speed in proportion to its distance from it, and the mean square of those speeds gives the twelfth. For a bacterium in water at the default stiffness the delay is a few billionths of a second, far below any step, and it shows only for soft cells in a thick fluid. It matters to the model itself, because a length that answered its load at once would not always be [one length](../development/decisions/0034-yielding-length.md).
+
+The solve takes the yield as part of each cell's response: the rate at which its length changes falls with its load by $L / (K(\Delta t + \tau))$ per unit of load over a substep $\Delta t$, from the load its compression holds as the substep begins. That is a spring in series with the cell's contacts, so the problem stays convex. It is exact for a load that is steady and accurate to first order in how much a cell grows in one step. A cell's `compression`, $R - L$, is part of its state. Daughters share their parent's in proportion to their lengths.
 
 [Yang and colleagues](https://doi.org/10.3389/fmicb.2018.00871) estimated a stall force of 0.1 to 0.4 µN (100,000 to 400,000 pN) from compressed *E. coli* in narrow channels. That estimate depends on cell dimensions and elastic assumptions. A linear law with a stall load in this range is one possible model for those conditions. The illustrative 200 pN in the trap example is on a different force scale.
 

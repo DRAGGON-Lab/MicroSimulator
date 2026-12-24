@@ -204,7 +204,7 @@ theorem continuousOn_solution {T : ℝ} (T_nonneg : 0 ≤ T) {motion : MotionFro
     exact course.continuousOn_signal diffusion T_nonneg within k
   · refine continuousOn_pi.mpr fun j => ?_
     exact (numbers_isSolution (ρ := fun t i k => model.exchangeKernel.read (start.cell i).rest
-      (motion.c t k).fst) solves T_nonneg (fun _ _ _ _ => rfl) (fun t t_mem i k =>
+      (motion.c t k).fst) solves T_nonneg inRange.unpressed (fun _ _ _ _ => rfl) (fun t t_mem i k =>
         read_nonneg (solves.c_nonneg k t t_mem) (start.cell i).rest) j).continuousOn T_nonneg
 
 /-! ### To advance is continuous in the state and the time -/
@@ -282,7 +282,7 @@ theorem tendsto_advance {t : ℝ} (t_nonneg : 0 ≤ t) :
   refine (tendsto_pi_nhds.mpr fun i => ?_).prodMk_nhds
     (.prodMk_nhds ?_ (tendsto_pi_nhds.mpr c_tendsto))
   · have cell := tendsto_map'_iff.mp (Alike.tendsto_cell near i)
-    obtain ⟨x_eq, p_eq, r_eq, mark_eq, events_eq, waited_eq⟩ :=
+    obtain ⟨x_eq, p_eq, r_eq, C_eq, mark_eq, events_eq, waited_eq⟩ :=
       advance_cell sound covered inRange t_nonneg i
     have parts := nonneg.mono fun p p_nonneg =>
       advance_cell sound covered p.1.inRange p_nonneg i
@@ -293,11 +293,13 @@ theorem tendsto_advance {t : ℝ} (t_nonneg : 0 ≤ t) :
         ((advance p.1.state p.2).cell i).rest.r) H (𝓝 ((advance start t).cell i).rest.r) := by
       rw [r_eq]
       exact cell.cell_r.congr' (parts.mono fun _ part => part.2.2.1.symm)
-    refine Cell.tendsto ?_ ?_ len radius (fun q => ?_) ?_ ?_ ?_
+    refine Cell.tendsto ?_ ?_ len radius ?_ (fun q => ?_) ?_ ?_ ?_
     · rw [x_eq]
       exact cell.cell_x.congr' (parts.mono fun _ part => part.1.symm)
     · rw [p_eq]
       exact cell.cell_p.congr' (parts.mono fun _ part => part.2.1.symm)
+    · rw [C_eq]
+      exact cell.cell_C.congr' (parts.mono fun _ part => part.2.2.2.1.symm)
     · have amount := tendsto_pi_nhds.mp z_tendsto (i, some q)
       have B : Tendsto (fun p : Alike limits (reach + 1) start × ℝ =>
           ((advance p.1.state p.2).cell i).rest.B) H (𝓝 ((advance start t).cell i).rest.B) :=
@@ -309,12 +311,12 @@ theorem tendsto_advance {t : ℝ} (t_nonneg : 0 ≤ t) :
       have limit := level ((advance start t).cell i)
       refine (limit ▸ quotient).congr fun p => level ((advance p.1.state p.2).cell i)
     · rw [mark_eq]
-      exact cell.cell_mark.congr' (parts.mono fun _ part => part.2.2.2.1.symm)
+      exact cell.cell_mark.congr' (parts.mono fun _ part => part.2.2.2.2.1.symm)
     · filter_upwards [cell.cell_events, parts] with p same part
-      rw [part.2.2.2.2.1, events_eq]
+      rw [part.2.2.2.2.2.1, events_eq]
       exact same
     · rw [waited_eq]
-      exact cell.cell_waited.congr' (parts.mono fun _ part => part.2.2.2.2.2.symm)
+      exact cell.cell_waited.congr' (parts.mono fun _ part => part.2.2.2.2.2.2.symm)
   · have time := tendsto_map'_iff.mp (Alike.tendsto_parts near).snd_nhds.fst_nhds
     exact time.add (tendsto_snd.mono_right nhdsWithin_le_nhds)
 
@@ -327,7 +329,7 @@ theorem marginOf_eq_marginAt (i : start.alive) (kind : Condition) :
       (start.c k), numbersOf start.cell) i kind := by
   have senses : Senses (rest start) 0 (fun i k => model.exchangeKernel.read (start.cell i).rest
       (start.c k), numbersOf start.cell) :=
-    ⟨funext fun i => (cellOf_numbersOf (i := i) rfl rfl rfl rfl rfl rfl
+    ⟨funext fun i => (cellOf_numbersOf (i := i) rfl rfl rfl rfl rfl rfl rfl
       (inRange.species_nonneg i)).symm, fun _ => rfl, fun _ _ => rfl,
       fun i k => read_nonneg (inRange.c_nonneg k) _⟩
   exact (marginOf_eq i kind).trans (margin_eq senses i kind)

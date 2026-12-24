@@ -135,6 +135,7 @@ theorem IsStart.exists_inRange {start : model.State} (allowed : model.IsStart st
     { orderly := allowed.isOrderly limits.thinnest_le
       least_radius := allowed.least_radius
       greatest_radius := allowed.greatest_radius
+      unpressed := allowed.unpressed
       species_nonneg := allowed.species_nonneg
       c_nonneg := allowed.c_nonneg
       mark_mem := fun i => mem_range_self i

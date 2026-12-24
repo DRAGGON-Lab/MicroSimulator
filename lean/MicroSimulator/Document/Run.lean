@@ -449,7 +449,7 @@ theorem exists_made_le_species (sound : model.isSound) (covered : model.coversDe
             piece limits reach stretch j u w ≤ K := fun t t_mem w reads =>
         have feeds := feeds_of_multiplies tame multiplies t_mem reads
         outside j j_le u u_mem w feeds.1 feeds.2
-      have rate := growth _ _ range (rod_eq solves u_mem) i
+      have rate := growth _ _ range (rod_eq solves within.unpressed u_mem) i
       unfold strainOf at rate
       rw [strain] at rate
       have small := rate fun t t_mem w hidden => read t t_mem w (by simp [hidden])

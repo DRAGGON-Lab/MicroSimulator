@@ -41,6 +41,7 @@ theorem InRange.of_marks {limits limits' : model.Limits} {reach : ℝ} {state : 
       descends := inRange.orderly.descends }
     least_radius := inRange.least_radius
     greatest_radius := inRange.greatest_radius
+    unpressed := inRange.unpressed
     species_nonneg := inRange.species_nonneg
     c_nonneg := inRange.c_nonneg
     mark_mem := marks

@@ -85,8 +85,9 @@ struct ContactDynamicsParameters {
   // How cells stick to the surfaces they touch.
   Adhesion adhesion{};
   // The stiffness of a cell's length, in pN: that of its wall times its
-  // cross-section. A cell under an axial load F has its length at rest divided
-  // by 1 + F over this. Infinity is a cell whose length does not yield.
+  // cross-section. A cell under a steady axial load F comes to its length at
+  // rest divided by 1 + F over this, as fast as the fluid's drag lets it.
+  // Infinity is a cell whose length does not yield.
   float axial_stiffness{1.0e6F};
   // The viscosity of the fluid, which drags on every cell as it does on a
   // spheroid of the cell's length and width. With lengths in µm and forces

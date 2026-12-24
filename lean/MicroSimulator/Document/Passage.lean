@@ -51,6 +51,8 @@ structure IsDaughter (parent : Cell (Fin model.names.species) (Mark model.names)
   q_eq : daughter.q = (model.strain parent.mark.strain).inherits u parent.q second
   /-- it is as thick as its parent -/
   r_eq : daughter.rest.r = parent.rest.r
+  /-- it has its length at rest if its parent does -/
+  unpressed : parent.C = 0 → daughter.C = 0
   /-- the other daughter takes at least the length of two caps -/
   L_le : daughter.rest.L + 2 * parent.rest.r ≤ parent.rest.L
   /-- it lies within its parent -/
@@ -88,7 +90,7 @@ theorem jump_cases {now : model.Posture} {i : now.alive}
       have near := (norm_shift_le (x := (now.cell i).rest.x) (now.cell i).rest.unit_p
         (l := (now.cell i).rest.l) (l' := division.first.l) (by linarith)).1
       rw [← division.x_first] at near
-      refine ⟨first, rfl, rfl, rfl, rfl, rfl, ?_, ?_, rfl⟩
+      refine ⟨first, rfl, rfl, rfl, rfl, rfl, mul_eq_zero_of_right _, ?_, ?_, rfl⟩
       · change division.first.l + 2 * (now.cell i).rest.r + 2 * (now.cell i).rest.r ≤
           (now.cell i).rest.l + 2 * (now.cell i).rest.r
         linarith
@@ -104,7 +106,7 @@ theorem jump_cases {now : model.Posture} {i : now.alive}
       have near := (norm_shift_le (x := (now.cell i).rest.x) (now.cell i).rest.unit_p
         (l := (now.cell i).rest.l) (l' := division.second.l) (by linarith)).2
       rw [← division.x_second] at near
-      refine ⟨second, rfl, rfl, rfl, rfl, rfl, ?_, ?_, rfl⟩
+      refine ⟨second, rfl, rfl, rfl, rfl, rfl, mul_eq_zero_of_right _, ?_, ?_, rfl⟩
       · change division.second.l + 2 * (now.cell i).rest.r + 2 * (now.cell i).rest.r ≤
           (now.cell i).rest.l + 2 * (now.cell i).rest.r
         linarith
@@ -151,8 +153,8 @@ theorem InRange.jump {now : model.Posture} (within : InRange limits reach now.to
   have cases := jump_cases due u
   have thin := limits.thinnest_pos
   obtain ⟨orderly, _⟩ := jump_le thin within.orderly due u
-  refine ⟨orderly, fun j => ?_, fun j => ?_, fun j s => ?_, ?_, fun j => ?_, fun j => ?_,
-    fun j => ?_, ?_⟩
+  refine ⟨orderly, fun j => ?_, fun j => ?_, fun j => ?_, fun j s => ?_, ?_, fun j => ?_,
+    fun j => ?_, fun j => ?_, ?_⟩
   · rcases cases j with ⟨_, same⟩ | ⟨_, daughter⟩
     · exact same ▸ within.least_radius _
     · rw [daughter.strain_eq, daughter.r_eq]
@@ -161,6 +163,9 @@ theorem InRange.jump {now : model.Posture} (within : InRange limits reach now.to
     · exact same ▸ within.greatest_radius _
     · rw [daughter.strain_eq, daughter.r_eq]
       exact within.greatest_radius i
+  · rcases cases j with ⟨_, same⟩ | ⟨_, daughter⟩
+    · exact same ▸ within.unpressed _
+    · exact daughter.unpressed (within.unpressed i)
   · rcases cases j with ⟨_, same⟩ | ⟨_, daughter⟩
     · exact same ▸ within.species_nonneg _ s
     · rw [daughter.q_eq]

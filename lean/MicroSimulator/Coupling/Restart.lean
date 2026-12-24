@@ -89,6 +89,7 @@ theorem CoupledModel.IsSolution.restart {model : CoupledModel device κ ξ M} {T
       moves := fun i => ?_
       turns := fun i => ?_
       elongates := fun i => ?_
+      yields := fun i => ?_
       expresses := fun i q => ?_
       species_nonneg := fun t t_mem => solves.species_nonneg _ (later t_mem)
       waits := fun i => ?_
@@ -107,6 +108,8 @@ theorem CoupledModel.IsSolution.restart {model : CoupledModel device κ ξ M} {T
       congrArg (fun now => model.turning (motion.instantAt now (s + t)) i) (time t).symm
   · exact ((solves.elongates i).restart s_mem).congr length_nonneg fun t _ =>
       congrArg (fun now => model.elongation (motion.instantAt now (s + t)) i) (time t).symm
+  · exact ((solves.yields i).restart s_mem).congr length_nonneg fun t _ =>
+      congrArg (fun now => model.yielding (motion.instantAt now (s + t)) i) (time t).symm
   · exact ((solves.expresses i q).restart s_mem).congr length_nonneg fun t _ =>
       congrArg (fun now => model.rules.expression (model.reading (motion.instantAt now (s + t)) i)
         (model.gain (motion.instantAt now (s + t)) i) q * (motion.cell (s + t) i).rest.B)

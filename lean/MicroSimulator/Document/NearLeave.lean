@@ -35,7 +35,8 @@ noncomputable def Document.Strain.daughter
     (second : Bool) : Cell (Fin names.species) (Mark names) :=
   let division := strain.division u parent.rest room
   let rod := if second then division.second else division.first
-  ⟨rod.towards (parent.rest.p + strain.turn u second), strain.inherits u parent.q second,
+  ⟨rod.towards (parent.rest.p + strain.turn u second),
+    (if second then 1 - division.α else division.α) * parent.C, strain.inherits u parent.q second,
     { parent.mark with
       divisionLength := strain.nextDivision (drawFor u second 3) rod.l }, 0, 0⟩
 
@@ -110,6 +111,14 @@ theorem Document.Strain.r_daughter :
     (strain.daughter u parent room second).rest.r = parent.rest.r := by
   cases second <;> rfl
 
+/-- The compression of a daughter. -/
+theorem Document.Strain.C_daughter :
+    (strain.daughter u parent room second).C = strain.part u second * parent.C := by
+  have α := strain.α_division u parent.rest room
+  cases second
+  · exact congrArg (· * _) α
+  · exact congrArg (fun α => (1 - α) * _) α
+
 /-- An axis and a turn do not cancel. -/
 theorem Document.Strain.p_add_turn_ne_zero : parent.rest.p + strain.turn u second ≠ 0 := by
   intro none
@@ -145,8 +154,8 @@ theorem Document.Strain.tendsto_daughter (tendsto : Tendsto f l (𝓝 parent))
       (𝓝 (strain.part u second * (parent.rest.l - 2 * parent.rest.r))) :=
     tendsto_const_nhds.mul (tendsto.cell_l.sub (tendsto_const_nhds.mul tendsto.cell_r))
   have axis := tendsto.cell_p.add_const (strain.turn u second)
-  refine Cell.tendsto ?_ ?_ ?_ ?_ (fun q => ?_) (Mark.tendsto ?_ ?_ ?_) (.of_forall fun _ => rfl)
-    tendsto_const_nhds
+  refine Cell.tendsto ?_ ?_ ?_ ?_ ?_ (fun q => ?_) (Mark.tendsto ?_ ?_ ?_)
+    (.of_forall fun _ => rfl) tendsto_const_nhds
   · simp only [Strain.x_daughter]
     exact tendsto.cell_x.add
       ((tendsto_const_nhds.mul ((tendsto.cell_l.sub len).div_const 2)).smul tendsto.cell_p)
@@ -157,6 +166,8 @@ theorem Document.Strain.tendsto_daughter (tendsto : Tendsto f l (𝓝 parent))
     exact len
   · simp only [Strain.r_daughter]
     exact tendsto.cell_r
+  · simp only [Strain.C_daughter]
+    exact tendsto_const_nhds.mul tendsto.cell_C
   · change Tendsto (fun b => strain.inherits u (f b).q second q) l
       (𝓝 (strain.inherits u parent.q second q))
     unfold inherits

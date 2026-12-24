@@ -5,7 +5,7 @@ public import MicroSimulator.Flow.Drag /- DragBalance -/
 public import MicroSimulator.Flow.Stokes.Equation /- StokesBrinkmanFlow -/
 public import MicroSimulator.Growth.LoadResponse /- LoadResponse -/
 public import MicroSimulator.Growth.Monod /- monod -/
-public import MicroSimulator.Growth.YieldingLength /- lengthUnderLoad -/
+public import MicroSimulator.Growth.YieldingLength /- yieldRate, yieldDelay -/
 public import MicroSimulator.Transport.Equation /- Transport -/
 public import Mathlib.Analysis.Calculus.Deriv.Add /- deriv_add_const -/
 public import Mathlib.Analysis.Calculus.Deriv.Mul /- deriv_const_mul_field -/
@@ -27,10 +27,10 @@ form the balances between the parts can be read off.
    `n_ij` in which it pushes cell `i`, and its lever `Λ_ij` on the cell's length, as in
    `Complementarity`. A contact only pushes; a link also pulls, and either can stretch a cell. The
    axial load of a cell is what presses it, `F_i = max(Σ_j Λ_ij g_j, 0)`. Its length at rest `R`
-   grows at the nominal rate times the load response at that load, and its length is what the load
-   leaves of that, as in `YieldingLength`,
+   grows at the nominal rate times the load response at that load, and its compression `C` follows
+   the load with a delay `τ`, as in `YieldingLength`,
 
-     `dR/dt = g(c̄) · (R + 2r) · f(F)`,   `l = R / (1 + F / K_a)`.
+     `dR/dt = g(c̄) · (R + 2r) · f(F)`,   `l = R - C`,   `dC/dt = (l F / K_a - C) / τ`.
 
 4. *The growth that happens sets the uptake.* The biomass `B_i` of a cell is that of its length at
    rest, so a load that shortens a cell takes none of it. A cell removes solute, through the same
@@ -118,9 +118,10 @@ structure ClassicalSolution {σ : Type*} (device : Device σ) (κ ι : Type*) [F
   radius : ∀ i t, (rest i t).r = (rest i 0).r
   /-- a load takes nothing from the radius -/
   radius_under_load : ∀ i t, (rod i t).r = (rest i t).r
-  /-- a load shortens a cell -/
-  yields : ∀ i t, (rod i t).l =
-    lengthUnderLoad (rest i t).l (max (∑ j, Λ i j t * g j t) 0) stiffness
+  /-- a load shortens a cell, against the drag of the fluid along its axis -/
+  yields : ∀ i t, HasDerivAt (fun τ => (rest i τ).l - (rod i τ).l)
+    (yieldRate (rod i t).l ((rest i t).l - (rod i t).l) (max (∑ j, Λ i j t * g j t) 0) stiffness
+      (yieldDelay (balance i t).ζAlong (rod i t).L stiffness)) t
   /-- the flow carries the solute -/
   carries : ∀ t, transport.u t = (flow t).u
   /-- the full length at rest, and with it the biomass, grows at the Monod rate of the sampled
@@ -159,11 +160,15 @@ noncomputable def load (i : κ) (t : ℝ) : ℝ :=
 theorem load_nonneg (i : κ) (t : ℝ) : 0 ≤ model.load i t :=
   le_max_right _ _
 
-/-- **A cell is never longer than it is at rest.** -/
-theorem l_le_rest (stiffness_pos : 0 < model.stiffness) (i : κ) (t : ℝ) :
-    (model.rod i t).l ≤ (model.rest i t).l := by
-  rw [model.yields]
-  exact lengthUnderLoad_le (model.rest i t).l_nonneg (model.load_nonneg i t) stiffness_pos
+/-- **A cell is never longer than it is at rest**, if it is not at the start. -/
+theorem l_le_rest (stiffness_pos : 0 < model.stiffness) (i : κ)
+    (start : (model.rod i 0).l ≤ (model.rest i 0).l) {t : ℝ} (t_nonneg : 0 ≤ t) :
+    (model.rod i t).l ≤ (model.rest i t).l :=
+  sub_nonneg.mp <| compression_nonneg stiffness_pos (fun t _ => (model.rod i t).l_nonneg)
+    (fun t _ => model.load_nonneg i t)
+    (fun t _ => div_pos (mul_pos (model.balance i t).ζAlong_pos (model.rod i t).L_pos)
+      (mul_pos (by norm_num) stiffness_pos))
+    (fun t _ => model.yields i t) (sub_nonneg.mpr start) t_nonneg
 
 /-- **Biomass grows with the length at rest**, `dB/dt = πr² dR/dt`, at constant radius. -/
 theorem deriv_B (i : κ) (t : ℝ) :

@@ -312,19 +312,23 @@ inline void step_bodies(uint cell, const ContactStepBindings& b, ContactStepPara
     const float* rate = b.drift + 6u * cell;
     body.drift_angular = float4{rate[3], rate[4], rate[5], 0.0f};
   }
-  // The load presses out of the cell a multiple of the length it has, and its
-  // compression holds a load already. A cell divided into halves without a
-  // length keeps what was pressed out of them, which stands for a length here.
-  float yielding = p.axial_compliance * (center.w > 0.0f ? center.w : rates.z);
-  float elastic = p.dt > 0.0f ? yielding / p.dt : 0.0f;
-  float held = yielding > 0.0f ? rates.z / yielding : 0.0f;
-  body.drift_linear.w = elastic;
-  body.drift_angular.w = held;
   float radius = axis.w;
   float total_length = center.w + 2.0f * radius;
   float4 open_fluid = step_spheroid_drag(0.5f * total_length, radius, p.viscosity);
   float4 fluid = step_crowded_drag(open_fluid, b.crowding[cell], total_length, radius, p.viscosity);
   b.fluid_drag[cell] = fluid;
+  // The load presses out of the cell a multiple of the length it has, and its
+  // compression holds a load already. A cell divided into halves without a
+  // length keeps what was pressed out of them, which stands for a length here.
+  // The fluid drags on a cell that shortens, each part of it at the speed of
+  // that part, which gives it a twelfth of the drag along its axis. So its
+  // length follows its load with a delay, which adds to the step.
+  float yielding = p.axial_compliance * (center.w > 0.0f ? center.w : rates.z);
+  float delay = p.axial_compliance * total_length * fluid.x / 12.0f;
+  float elastic = p.dt > 0.0f ? yielding / (p.dt + delay) : 0.0f;
+  float held = yielding > 0.0f ? rates.z / yielding : 0.0f;
+  body.drift_linear.w = elastic;
+  body.drift_angular.w = held;
   if (b.fixed_cells[cell] == 0u) {
     body = step_resisted(body, fluid, 0.0f, total_length, radius);
   } else {

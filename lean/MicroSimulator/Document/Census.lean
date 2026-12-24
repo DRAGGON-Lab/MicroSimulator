@@ -110,6 +110,8 @@ structure InRange (reach : ℝ) (state : model.State) : Prop where
   /-- no cell is thicker than its strain -/
   greatest_radius : ∀ i,
     (state.cell i).rest.r ≤ ((model.strain (state.cell i).mark.strain).greatestRadius : ℝ)
+  /-- every cell has its length at rest -/
+  unpressed : ∀ i, (state.cell i).C = 0
   /-- no level of a species is negative -/
   species_nonneg : ∀ i s, 0 ≤ (state.cell i).q s
   /-- no concentration is negative -/

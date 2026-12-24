@@ -37,10 +37,11 @@ def settled (state : model.State) : model.Posture where
 
 /-- A solution is in the posture of its state. -/
 theorem postureAt_eq_settled {start : model.State} {T t : ℝ} {motion : MotionFrom start}
-    (solves : model.coupled.IsSolution T start motion) (t_mem : t ∈ Icc 0 T) :
+    (solves : model.coupled.IsSolution T start motion) (unpressed : ∀ i, (start.cell i).C = 0)
+    (t_mem : t ∈ Icc 0 T) :
     postureAt motion t = settled (postureAt motion t).toState := by
   have rods : motion.rod t = fun i => (motion.cell t i).rest :=
-    funext fun i => rod_eq solves t_mem i
+    funext fun i => rod_eq solves unpressed t_mem i
   have forces : motion.g t = fun _ => ⟨0, 0, 0, 0⟩ := funext fun i => solves.contact t t_mem i
   unfold postureAt Motion.posture settled
   rw [rods, forces]
@@ -89,7 +90,7 @@ theorem postureAt_eq_advance {motion : MotionFrom start}
   (posture_eq_of_isSolution sound covered inRange t_mem.1 (solves.mono t_mem)
     (isSolution_solutionOf sound covered inRange t_mem.1) ⟨t_mem.1, le_rfl⟩).trans
       (postureAt_eq_settled (isSolution_solutionOf sound covered inRange t_mem.1)
-        ⟨t_mem.1, le_rfl⟩)
+        inRange.unpressed ⟨t_mem.1, le_rfl⟩)
 
 /-- These states have the cells and the signals of the solution. -/
 theorem advance_parts {motion : MotionFrom start}
@@ -107,13 +108,15 @@ theorem advance_cell (t_nonneg : 0 ≤ t) (i : start.alive) :
     ((Model.advance start t).cell i).rest.x = (start.cell i).rest.x ∧
       ((Model.advance start t).cell i).rest.p = (start.cell i).rest.p ∧
       ((Model.advance start t).cell i).rest.r = (start.cell i).rest.r ∧
+      ((Model.advance start t).cell i).C = (start.cell i).C ∧
       ((Model.advance start t).cell i).mark = (start.cell i).mark ∧
       ((Model.advance start t).cell i).events = (start.cell i).events ∧
       ((Model.advance start t).cell i).waited = (start.cell i).waited := by
   have solves := isSolution_solutionOf sound covered inRange t_nonneg
   have now : t ∈ Icc 0 t := ⟨t_nonneg, le_rfl⟩
-  have waited := congrArg Cell.waited (congrFun (cell_eq solves now) i)
-  exact ⟨x_eq solves now i, p_eq solves now i, solves.radius t now i, solves.mark t now i,
+  have waited := congrArg Cell.waited (congrFun (cell_eq solves inRange.unpressed now) i)
+  exact ⟨x_eq solves now i, p_eq solves now i, solves.radius t now i,
+    (C_eq solves inRange.unpressed now i).trans (inRange.unpressed i).symm, solves.mark t now i,
     solves.events t now i, waited⟩
 
 /-- **To advance twice is to advance by the sum of the times.** -/

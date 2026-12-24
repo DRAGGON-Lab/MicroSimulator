@@ -5,11 +5,11 @@ public import MicroSimulator.Cells.Rod /- Rod -/
 /-!
 # A cell and its rules
 
-A *cell* is a rod with contents. Two kinds of quantity describe it. Its place, axis, length, and the
-concentrations `q` of its species change all the time. Its *mark* changes only when something
-happens to the cell: which strain it is, whether it is held in place, how many copies of a plasmid
-it holds, the length at which it will divide, and the links and joints it has. The library leaves
-the type `M` of marks open.
+A *cell* is a rod with contents. Two kinds of quantity describe it. Its place, axis, length,
+compression, and the concentrations `q` of its species change all the time. Its *mark* changes only
+when something happens to the cell: which strain it is, whether it is held in place, how many
+copies of a plasmid it holds, the length at which it will divide, and the links and joints it has.
+The library leaves the type `M` of marks open.
 
 ## Names
 
@@ -53,6 +53,8 @@ theorem Name.daughter_ne (parent : Name) (k : ℕ) :
 structure Cell (ξ M : Type*) where
   /-- the rod of the cell with no load on it -/
   rest : Rod
+  /-- `C`, how much shorter the cell is than that -/
+  C : ℝ
   /-- `q`, the concentration of each species -/
   q : ξ → ℝ
   /-- what only events change -/

@@ -31,12 +31,13 @@ theorem Cell.tendsto {f : B → Cell ξ M} {cell : Cell ξ M}
     (p : Tendsto (fun b => (f b).rest.p) l (𝓝 cell.rest.p))
     (len : Tendsto (fun b => (f b).rest.l) l (𝓝 cell.rest.l))
     (r : Tendsto (fun b => (f b).rest.r) l (𝓝 cell.rest.r))
+    (C : Tendsto (fun b => (f b).C) l (𝓝 cell.C))
     (q : ∀ s, Tendsto (fun b => (f b).q s) l (𝓝 (cell.q s)))
     (mark : Tendsto (fun b => (f b).mark) l (𝓝 cell.mark))
     (events : ∀ᶠ b in l, (f b).events = cell.events)
     (waited : Tendsto (fun b => (f b).waited) l (𝓝 cell.waited)) : Tendsto f l (𝓝 cell) := by
   rw [nhds_induced, tendsto_comap_iff]
-  exact (x.prodMk_nhds (p.prodMk_nhds (len.prodMk_nhds r))).prodMk_nhds
+  exact (x.prodMk_nhds (p.prodMk_nhds (len.prodMk_nhds (r.prodMk_nhds C)))).prodMk_nhds
     ((tendsto_pi_nhds.mpr q).prodMk_nhds (mark.prodMk_nhds
       ((tendsto_nhds_of_eventually_eq events).prodMk_nhds waited)))
 
@@ -64,7 +65,11 @@ theorem _root_.Filter.Tendsto.cell_l : Tendsto (fun b => (f b).rest.l) l (𝓝 c
 
 /-- The radii come near. -/
 theorem _root_.Filter.Tendsto.cell_r : Tendsto (fun b => (f b).rest.r) l (𝓝 cell.rest.r) :=
-  (tendsto_coordinates tendsto).fst_nhds.snd_nhds.snd_nhds.snd_nhds
+  (tendsto_coordinates tendsto).fst_nhds.snd_nhds.snd_nhds.snd_nhds.fst_nhds
+
+/-- The compressions come near. -/
+theorem _root_.Filter.Tendsto.cell_C : Tendsto (fun b => (f b).C) l (𝓝 cell.C) :=
+  (tendsto_coordinates tendsto).fst_nhds.snd_nhds.snd_nhds.snd_nhds.snd_nhds
 
 /-- The levels of each species come near. -/
 theorem _root_.Filter.Tendsto.cell_q (s : ξ) : Tendsto (fun b => (f b).q s) l (𝓝 (cell.q s)) :=

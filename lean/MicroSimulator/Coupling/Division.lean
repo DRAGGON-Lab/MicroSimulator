@@ -8,7 +8,8 @@ public import MicroSimulator.Coupling.State /- State, IsAfterEvent -/
 
 In a colony, a division takes one cell away and puts two in its place. They are the daughters of
 `Division`, and each is named for its parent and the number of the event that made it. A daughter
-starts with no events and none of its wait over.
+starts with no events and none of its wait over. The two share the compression of the parent in
+proportion to their lengths.
 
 The biomass of the colony is that of its cells together, and no division changes it. A division
 needs a cell with room for two new caps, whose biomass is more than that of two spheres of its
@@ -32,9 +33,11 @@ noncomputable def divide (i : state.alive) (division : Division (state.cell i).r
     (insert (Name.daughter i (state.cell i).events true) (state.alive.erase i))
   cell j :=
     if j = Name.daughter i (state.cell i).events false then
-      ⟨division.first.towards ((state.cell i).rest.p + turn false), q false, mark false, 0, 0⟩
+      ⟨division.first.towards ((state.cell i).rest.p + turn false),
+        division.α * (state.cell i).C, q false, mark false, 0, 0⟩
     else if j = Name.daughter i (state.cell i).events true then
-      ⟨division.second.towards ((state.cell i).rest.p + turn true), q true, mark true, 0, 0⟩
+      ⟨division.second.towards ((state.cell i).rest.p + turn true),
+        (1 - division.α) * (state.cell i).C, q true, mark true, 0, 0⟩
     else if alive : ↑j ∈ state.alive then state.cell ⟨j, alive⟩
     else state.cell i
   c := state.c

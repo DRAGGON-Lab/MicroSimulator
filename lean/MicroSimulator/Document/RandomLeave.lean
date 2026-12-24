@@ -135,7 +135,9 @@ theorem Document.Strain.stronglyMeasurable_daughter
   have x : StronglyMeasurable fun ω => (parent ω).rest.x := parts.fst.fst
   have p : StronglyMeasurable fun ω => (parent ω).rest.p := parts.fst.snd.fst
   have l : StronglyMeasurable fun ω => (parent ω).rest.l := parts.fst.snd.snd.fst
-  have r : StronglyMeasurable fun ω => (parent ω).rest.r := parts.fst.snd.snd.snd
+  have r : StronglyMeasurable fun ω => (parent ω).rest.r := parts.fst.snd.snd.snd.fst
+  have compression : StronglyMeasurable fun ω => strain.part (u ω) second * (parent ω).C :=
+    (measurable_part strain numbers second).stronglyMeasurable.mul parts.fst.snd.snd.snd.snd
   have q (s) : StronglyMeasurable fun ω => (parent ω).q s :=
     (continuous_apply s).comp_stronglyMeasurable parts.snd.fst
   have mark : StronglyMeasurable fun ω => (parent ω).mark := parts.snd.snd.fst
@@ -174,6 +176,7 @@ theorem Document.Strain.stronglyMeasurable_daughter
       fun ω here => strain.p_daughter _ _ here second)
     (each (fun cell => cell.rest.l) length fun ω here => strain.l_daughter _ _ here second)
     (each (fun cell => cell.rest.r) r fun ω here => strain.r_daughter _ _ here second)
+    (each (fun cell => cell.C) compression fun ω here => strain.C_daughter _ _ here second)
     (fun s => ?_)
     (each (fun cell => cell.mark)
       (Mark.continuous_withLength.comp_stronglyMeasurable (mark.prodMk divides)) fun ω here => ?_)

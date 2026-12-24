@@ -52,8 +52,8 @@ struct Founder {
 struct Mechanics {
   float contact_stiffness{1.0e4F};
   float wall_stiffness{2.0e4F};
-  // The stiffness of a cell's length, in pN. A cell under an axial load F has
-  // its length at rest divided by 1 + F over this.
+  // The stiffness of a cell's length, in pN. A cell under a steady axial load F
+  // comes to its length at rest divided by 1 + F over this.
   float axial_stiffness{1.0e6F};
   float overlap_tolerance{1.0e-3F};
   std::uint32_t max_iterations{20000};

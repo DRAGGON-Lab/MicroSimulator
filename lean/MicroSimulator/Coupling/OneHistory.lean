@@ -58,6 +58,7 @@ theorem IsSolution.mono {T t : ℝ} {start : State device κ ξ M}
       moves := fun i => (solves.moves i).mono t_mem
       turns := fun i => (solves.turns i).mono t_mem
       elongates := fun i => (solves.elongates i).mono t_mem
+      yields := fun i => (solves.yields i).mono t_mem
       expresses := fun i s => (solves.expresses i s).mono t_mem
       species_nonneg := fun s s_mem => solves.species_nonneg s (part s_mem)
       waits := fun i => (solves.waits i).mono t_mem

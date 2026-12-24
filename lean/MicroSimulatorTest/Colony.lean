@@ -101,8 +101,10 @@ theorem read_zero (rod : Rod) :
     change ball.w rod x • (0 : Lp VelocityGradient 2 space.volume) x = 0
     rw [zero, Pi.zero_apply, smul_zero]
 
-/-- **The motion obeys the laws of the model**, from every start and for every time. -/
-theorem isSolution_growing (start : State space Empty Empty Unit) (T : ℝ) :
+/-- **The motion obeys the laws of the model**, from every start whose cells have their length at
+rest, and for every time. -/
+theorem isSolution_growing (start : State space Empty Empty Unit)
+    (unpressed : ∀ i, (start.cell i).C = 0) (T : ℝ) :
     model.IsSolution T start (growing start) where
   cell_start := by
     funext i
@@ -114,7 +116,14 @@ theorem isSolution_growing (start : State space Empty Empty Unit) (T : ℝ) :
   rod_x _ _ _ := rfl
   rod_p _ _ _ := rfl
   rod_r _ _ _ := rfl
-  rod_l _ _ _ := lengthUnderLoad_zero.symm
+  rod_l _ _ i := by
+    change _ = _ - (start.cell i).C
+    rw [unpressed i, sub_zero]
+    rfl
+  yields i := by
+    refine integrates_zero T (start.cell i).C fun t => ?_
+    change (_ * 0 / _ - (start.cell i).C) / _ = 0
+    rw [unpressed i, mul_zero, zero_div, sub_zero, zero_div]
   contact _ _ _ := rfl
   flow := .of_forall fun _ _ => rfl
   moves i := by
@@ -178,7 +187,7 @@ noncomputable def coccus : Rod where
 noncomputable def founder : State space Empty Empty Unit where
   t := 0
   alive := {[0]}
-  cell _ := ⟨coccus, nofun, (), 0, 0⟩
+  cell _ := ⟨coccus, 0, nofun, (), 0, 0⟩
   c := nofun
 
 /-- The only cell that is alive at the start. -/
@@ -211,11 +220,13 @@ theorem daughters_eq : dividing.jump (growth.posture growth.length) only (fun _ 
       ⟨1 / 2, by norm_num, by norm_num, long_enough⟩ 0 nofun fun _ => () :=
   dite_eq_left long_enough
 
-/-- The daughters are cocci as the founder was, and have waited for nothing. -/
+/-- The daughters are cocci as the founder was, and have waited for nothing. No load has
+pressed them. -/
 theorem daughter_eq : ∀ i, ((dividing.jump (growth.posture growth.length) only
     fun _ => 0).cell i).rest.l = 0 ∧ ((dividing.jump (growth.posture growth.length) only
     fun _ => 0).cell i).rest.r = 1 ∧ ((dividing.jump (growth.posture growth.length) only
-    fun _ => 0).cell i).waited = 0 := by
+    fun _ => 0).cell i).waited = 0 ∧ ((dividing.jump (growth.posture growth.length) only
+    fun _ => 0).cell i).C = 0 := by
   rw [daughters_eq]
   intro i
   have size : (grown coccus (Real.log 2)).l = 2 := by
@@ -227,8 +238,8 @@ theorem daughter_eq : ∀ i, ((dividing.jump (growth.posture growth.length) only
   have i_mem := i.2
   simp only [State.divide] at i_mem ⊢
   split_ifs with h₁ h₂ h₃
-  · exact ⟨first, rfl, rfl⟩
-  · exact ⟨second, rfl, rfl⟩
+  · exact ⟨first, rfl, rfl, mul_zero _⟩
+  · exact ⟨second, rfl, rfl, mul_zero _⟩
   · have founder_only : (i : Name) = only := Finset.mem_singleton.mp h₃
     simp only [Finset.mem_insert, h₁, h₂, false_or, Finset.mem_erase] at i_mem
     exact absurd founder_only i_mem.1
@@ -249,8 +260,8 @@ theorem isHistory (draws : Draws) (waits : ∀ i, 0 < (draws i).1) :
     | 0, _ => Real.log_nonneg one_le_two
     | _ + 1, _ => le_rfl
   solves
-    | 0, _ => isSolution_growing _ _
-    | _ + 1, _ => isSolution_growing _ _
+    | 0, _ => isSolution_growing _ (fun _ => rfl) _
+    | _ + 1, _ => isSolution_growing _ (fun i => (daughter_eq i).2.2.2) _
   quiet
     | 0, _, t, t_mem, i => by
       rintro ⟨_ | _, due⟩
@@ -271,7 +282,7 @@ theorem isHistory (draws : Draws) (waits : ∀ i, 0 < (draws i).1) :
     change (0 : ℝ) + Real.log 2 = _
     ring
   settled i := by
-    obtain ⟨l_eq, r_eq, waited_eq⟩ := daughter_eq i
+    obtain ⟨l_eq, r_eq, waited_eq, _⟩ := daughter_eq i
     rintro ⟨_ | _, due⟩
     · refine absurd (sub_nonneg.mp due) (not_le.mpr ?_)
       change Cell.waited _ < _

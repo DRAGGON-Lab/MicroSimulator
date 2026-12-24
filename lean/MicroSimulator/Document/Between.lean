@@ -117,8 +117,8 @@ theorem isCourse_isSolution (T_nonneg : 0 ≤ T) (solves : model.coupled.IsSolut
   refine ⟨solves.c_start, congrArg numbersOf solves.cell_start,
     fun t t_mem k => solves.c_nonneg k t t_mem, fun t t_mem => numbersOf_nonneg solves t_mem,
     fun j => ?_, fun k => ⟨solves.square_integrable k, ?_, fun φ test => ?_⟩⟩
-  · refine (numbers_isSolution solves T_nonneg (fun _ _ _ _ => rfl) reads j).congr T_nonneg
-      fun t t_mem => ?_
+  · refine (numbers_isSolution solves T_nonneg inRange.unpressed (fun _ _ _ _ => rfl)
+      reads j).congr T_nonneg fun t t_mem => ?_
     rw [senses_eq t t_mem]
     rfl
   · filter_upwards [solves.c_mem k] with t t_mem inside
@@ -127,7 +127,8 @@ theorem isCourse_isSolution (T_nonneg : 0 ≤ T) (solves : model.coupled.IsSolut
     filter_upwards [solves.flow] with t still t_mem
     have law := transport_eq inRange sound near_eq around_eq
       (senses_isSolution (ρ := fun t i k => model.exchangeKernel.read (start.cell i).rest
-        (motion.c t k).fst) solves t_mem (fun _ _ => rfl) (reads t t_mem)) (still t_mem) k test
+        (motion.c t k).fst) solves inRange.unpressed t_mem (fun _ _ => rfl) (reads t t_mem))
+      (still t_mem) k test
     rw [← senses_eq t t_mem] at law
     exact law
 
@@ -140,8 +141,8 @@ theorem isSolution_isCourse (T_nonneg : 0 ≤ T)
     near_eq (course.c_nonneg t t_mem) (z t)
   have reads (t) (t_mem : t ∈ Icc 0 T) (i k) :=
     read_nonneg (course.c_nonneg t t_mem k) (start.cell i).rest
-  refine isSolution_motionOf T_nonneg inRange.species_nonneg (fun _ _ _ _ => rfl) reads
-    course.z_start course.z_nonneg (fun j => ?_) course.c_start
+  refine isSolution_motionOf T_nonneg inRange.unpressed inRange.species_nonneg
+    (fun _ _ _ _ => rfl) reads course.z_start course.z_nonneg (fun j => ?_) course.c_start
     (fun k => (course.signals k).square_integrable) (fun k => (course.signals k).mem)
     (fun k t t_mem => course.c_nonneg t t_mem k) fun k φ test => ?_
   · refine (course.numbers j).congr T_nonneg fun t t_mem => ?_
@@ -219,7 +220,8 @@ theorem exists_isSolution (sound : model.isSound) (covered : model.coversDevice)
         {z : ℝ → Number start → ℝ} (course : colony.IsCourse (fun _ => nofun) model.coupled.D t
           isEmptyElim (numbersOf start.cell) p z) :
         model.coupled.IsSolution t start (motionOf (fun _ => isEmptyElim) z) := by
-      refine isSolution_motionOf (ρ := fun _ _ => isEmptyElim) t_nonneg inRange.species_nonneg
+      refine isSolution_motionOf (ρ := fun _ _ => isEmptyElim) t_nonneg inRange.unpressed
+        inRange.species_nonneg
         (fun _ _ _ => isEmptyElim) (fun _ _ _ => isEmptyElim) course.z_start course.z_nonneg
         (fun j => (course.numbers j).congr t_nonneg fun s _ => ?_) isEmptyElim isEmptyElim
         isEmptyElim isEmptyElim isEmptyElim
@@ -274,7 +276,8 @@ theorem eq_of_isSolution (sound : model.isSound) (covered : model.coversDevice)
       ∀ k, (motion.c t k).fst = (motion'.c t k).fst := by
   suffices same : ∀ t ∈ Icc 0 T, (∀ k, (motion.c t k).fst = (motion'.c t k).fst) ∧
       numbersOf (motion.cell t) = numbersOf (motion'.cell t) from fun t t_mem =>
-    ⟨by rw [cell_eq solves t_mem, cell_eq solves' t_mem, (same t t_mem).2], (same t t_mem).1⟩
+    ⟨by rw [cell_eq solves inRange.unpressed t_mem, cell_eq solves' inRange.unpressed t_mem,
+      (same t t_mem).2], (same t t_mem).1⟩
   rcases isEmpty_or_nonempty (Fin model.names.signals) with none | ⟨⟨k₀⟩⟩
   · let box : Device Empty := .box (fun _ => 0) (fun _ => 1) nofun nofun
     have finite : IsFiniteMeasure box.volume := isFiniteMeasure_boxRegion
@@ -284,7 +287,7 @@ theorem eq_of_isSolution (sound : model.isSound) (covered : model.coversDevice)
           (fun _ => isEmptyElim) fun t => numbersOf (motion.cell t) := by
       refine ⟨isEmptyElim, congrArg numbersOf solves.cell_start, fun _ _ => isEmptyElim,
         fun t t_mem => numbersOf_nonneg solves t_mem, fun j => ?_, isEmptyElim⟩
-      refine (numbers_isSolution (ρ := fun _ _ => isEmptyElim) solves T_nonneg
+      refine (numbers_isSolution (ρ := fun _ _ => isEmptyElim) solves T_nonneg inRange.unpressed
         (fun _ _ _ => isEmptyElim) (fun _ _ _ => isEmptyElim) j).congr T_nonneg fun t _ => ?_
       exact congrArg (fun reads => changeOf (reads, numbersOf (motion.cell t)) j)
         (funext fun _ => funext isEmptyElim)
@@ -310,7 +313,8 @@ theorem posture_eq_of_isSolution (sound : model.isSound) (covered : model.covers
   obtain ⟨cell_same, c_same⟩ :=
     eq_of_isSolution sound covered inRange T_nonneg solves solves' t t_mem
   have rod_same : motion.rod t = motion'.rod t := funext fun i => by
-    rw [rod_eq solves t_mem i, rod_eq solves' t_mem i, cell_same]
+    rw [rod_eq solves inRange.unpressed t_mem i, rod_eq solves' inRange.unpressed t_mem i,
+      cell_same]
   have g_same : motion.g t = motion'.g t := funext fun i =>
     (solves.contact t t_mem i).trans (solves'.contact t t_mem i).symm
   unfold postureAt Motion.posture

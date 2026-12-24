@@ -131,9 +131,33 @@ def test_a_compressed_cell_recovers_its_length_when_its_load_is_gone(
     held = simulation.add_cell(cell)
     result = simulation.step(0.05, _parameters(axial_stiffness=100.0, stall_load=4.0))
     released = simulation.cell(held)
-    assert math.isclose(released.length, 2.2, rel_tol=1e-6)
-    assert released.compression == 0.0
-    assert math.isclose(result.length_increments[released.slot], 0.2, rel_tol=1e-5)
+    assert math.isclose(released.length + released.compression, 2.2, rel_tol=1e-6)
+    # The drag of the fluid leaves a trace of it.
+    assert 0.0 <= released.compression < 1e-4
+    recovered = 0.2 - released.compression
+    assert math.isclose(result.length_increments[released.slot], recovered, rel_tol=1e-5)
+
+
+@pytest.mark.parametrize("backend", BACKENDS)
+@pytest.mark.parametrize("dt", [0.01, 0.04])
+def test_a_thick_fluid_delays_how_a_cell_recovers(backend: BackendKind, dt: float) -> None:
+    """The delay is a twelfth of the drag along the cell, times its full length
+    over its stiffness. An implicit step leaves the share tau / (dt + tau)."""
+    viscosity, stiffness = 1.0, 100.0
+    simulation = _simulation(backend)
+    cell = _rod()
+    cell.compression, cell.growth_rate = 0.2, 0.0
+    held = simulation.add_cell(cell)
+    parameters = _parameters(axial_stiffness=stiffness, stall_load=4.0)
+    parameters.viscosity = viscosity
+    simulation.step(dt, parameters)
+
+    half = 0.5 * cell.length + cell.radius
+    e = math.sqrt(1.0 - (cell.radius / half) ** 2)
+    span = math.log((1.0 + e) / (1.0 - e))
+    drag = 6.0 * math.pi * viscosity * half * (8.0 / 3.0) * e**3 / ((1.0 + e**2) * span - 2.0 * e)
+    delay = drag * 2.0 * half / (12.0 * stiffness)
+    assert math.isclose(simulation.cell(held).compression, 0.2 * delay / (dt + delay), rel_tol=1e-4)
 
 
 @pytest.mark.parametrize("backend", BACKENDS)

@@ -1,5 +1,6 @@
 module
 
+public import MicroSimulator.Growth.YieldingLength /- yieldRate, yieldDelay -/
 public import MicroSimulator.Mechanics.Contact.PairForce /- the force between rods -/
 public import MicroSimulator.Mechanics.Contact.Rows /- contactLever -/
 public import MicroSimulator.Mechanics.Contact.WallForce /- the force of walls -/
@@ -22,6 +23,9 @@ never below `short`, and the lever of a sphere enters with a weight that is one 
 So the load is steady wherever the force and its place are: between two cells
 (`PairLaw.isSteady_load`), at a wall (`isSteady_endsLoad`), and at an obstacle
 (`Obstacle.isSteady_load`).
+
+The load says how fast the compression of a cell changes, and that rate has no jump either
+(`IsSteady.yieldRate`). It divides by the delay, which is never below that of the width of the cell.
 -/
 
 @[expose] public section
@@ -103,6 +107,30 @@ theorem isSteady_load (short_pos : 0 < short) (R : ℝ) :
   exact ⟨(first _).add (first _), (second _).add (second _)⟩
 
 end PairLaw
+
+/-! ## The rate of compression -/
+
+/-- **The rate at which a load shortens a cell has no jump**, where the load `F`, the drag `ζ` along
+the axis, the length `l`, and the compression `C` have none, and the drag is never below a positive
+number. The full length of the cell is `l + 2r`. -/
+theorem IsSteady.yieldRate {X : Type*} [PseudoMetricSpace X] {S : Set X} {l C F ζ : X → ℝ}
+    {K r least : ℝ} (K_pos : 0 < K) (r_pos : 0 < r) (least_pos : 0 < least)
+    (steady_l : IsSteady S l) (steady_C : IsSteady S C) (steady_F : IsSteady S F)
+    (steady_ζ : IsSteady S ζ) (l_nonneg : ∀ x ∈ S, 0 ≤ l x) (least_le : ∀ x ∈ S, least ≤ ζ x) :
+    IsSteady S fun x =>
+      MicroSimulator.yieldRate (l x) (C x) (F x) K (yieldDelay (ζ x) (l x + 2 * r) K) := by
+  have delay : IsSteady S fun x => ζ x * (l x + 2 * r) * (12 * K)⁻¹ :=
+    (steady_ζ.mul (steady_l.add (.const _))).mul (.const _)
+  have above : ∀ x ∈ S, least * (2 * r) * (12 * K)⁻¹ ≤ ζ x * (l x + 2 * r) * (12 * K)⁻¹ := by
+    intro x x_mem
+    have := l_nonneg x x_mem
+    have := least_le x x_mem
+    have : 0 < ζ x := by linarith
+    gcongr
+    linarith
+  have pressed : IsSteady S fun x => l x * F x * K⁻¹ - C x :=
+    ((steady_l.mul steady_F).mul (.const _)).sub steady_C
+  exact pressed.mul (delay.inv (by positivity) above)
 
 /-! ## At walls and obstacles -/
 

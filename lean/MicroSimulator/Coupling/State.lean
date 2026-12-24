@@ -13,15 +13,15 @@ last.
 
 * The *state* is what the future depends on: the time, the cells that are alive, and the
   concentrations.
-* A *posture* adds what the state decides at once, with no memory: the rod of each cell under its
-  load and the forces of its contacts. An event may depend on these. A joint, for example, lets go
-  at a force.
+* A *posture* adds what the state decides at once, with no memory: the rod of each cell as its load
+  has shortened it and the forces of its contacts. An event may depend on these. A joint, for
+  example, lets go at a force.
 * An *instant* adds the flow and the gradients of the concentrations. These are known at almost
   every time and not at each, so an event does not depend on them.
 
-A state is close to another when the same cells are alive, and their rods, species, marks, and
-clocks are close, and so are the concentrations, in the mean square. This is the topology that
-continuous dependence is about.
+A state is close to another when the same cells are alive, and their rods, compressions, species,
+marks, and clocks are close, and so are the concentrations, in the mean square. This is the
+topology that continuous dependence is about.
 -/
 
 @[expose] public section
@@ -42,7 +42,7 @@ structure State {σ : Type*} (device : Device σ) (κ ξ M : Type*) where
   /-- `c`, the concentration of each signal -/
   c : κ → Lp ℝ 2 device.volume
 
-/-- **Postures**: a state, with the rods that its loads leave and the forces of its contacts. -/
+/-- **Postures**: a state, with the rods that its loads have left and the forces of its contacts. -/
 structure Posture {σ : Type*} (device : Device σ) (κ ξ M : Type*) extends State device κ ξ M where
   /-- the rod of each cell under its load -/
   rod : alive → Rod
@@ -59,8 +59,8 @@ structure Instant {σ : Type*} (device : Device σ) (κ ξ M : Type*) extends
 
 /-- What a cell is, as a point of a product of spaces. -/
 def Cell.coordinates {ξ M : Type*} (cell : Cell ξ M) :
-    (ℝ³ × ℝ³ × ℝ × ℝ) × (ξ → ℝ) × M × ℕ × ℝ :=
-  ((cell.rest.x, cell.rest.p, cell.rest.l, cell.rest.r), cell.q, cell.mark, cell.events,
+    (ℝ³ × ℝ³ × ℝ × ℝ × ℝ) × (ξ → ℝ) × M × ℕ × ℝ :=
+  ((cell.rest.x, cell.rest.p, cell.rest.l, cell.rest.r, cell.C), cell.q, cell.mark, cell.events,
     cell.waited)
 
 /-- Cells are close where their coordinates are. -/

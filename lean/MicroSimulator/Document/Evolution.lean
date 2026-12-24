@@ -65,12 +65,58 @@ section Laws
 variable (solves : model.coupled.IsSolution T start motion)
 include solves
 
+/-- A cell that nothing touches keeps its length at rest. -/
+theorem C_eq (unpressed : ∀ i, (start.cell i).C = 0) {t : ℝ} (t_mem : t ∈ Icc 0 T)
+    (i : start.alive) : (motion.cell t i).C = 0 := by
+  have T_nonneg : 0 ≤ T := t_mem.1.trans t_mem.2
+  set K : ℝ := model.coupled.stiffness
+  have K_pos : 0 < K := model.coupled.stiffness_pos
+  set r := (start.cell i).rest.r
+  have r_pos : 0 < r := (start.cell i).rest.r_pos
+  have law := solves.yields i
+  have continuous := law.continuousOn T_nonneg
+  have start_eq : (motion.cell 0 i).C = 0 := by rw [solves.cell_start, unpressed i]
+  -- the delay is that of the width of the cell at least
+  have rate_le : ∀ s ∈ Icc 0 T, ‖model.coupled.yielding (motion.instant start.t s) i‖ ≤
+      12 * K / (2 * r) * ‖(motion.cell s i).C‖ := by
+    intro s s_mem
+    have free : motion.g s i = ⟨0, 0, 0, 0⟩ := solves.contact s s_mem i
+    have wide : 2 * r ≤ (motion.rod s i).L := by
+      have same : (motion.rod s i).r = r :=
+        (solves.rod_r s s_mem i).trans (solves.radius s s_mem i)
+      have := (motion.rod s i).l_nonneg
+      unfold Rod.L
+      linarith
+    have rate : model.coupled.yielding (motion.instant start.t s) i =
+        -(12 * K / (motion.rod s i).L * (motion.cell s i).C) := by
+      change ((motion.rod s i).l * (motion.g s i).load / K - (motion.cell s i).C) /
+        (1 * (motion.rod s i).L / (12 * K)) = _
+      have L_pos := (motion.rod s i).L_pos
+      rw [free]
+      field_simp
+      ring
+    rw [rate, norm_neg, norm_mul]
+    refine mul_le_mul_of_nonneg_right ?_ (norm_nonneg _)
+    rw [Real.norm_of_nonneg (by have := (motion.rod s i).L_pos; positivity)]
+    gcongr
+  have integrable : IntervalIntegrable (fun s => ‖(motion.cell s i).C‖) volume 0 T :=
+    ContinuousOn.intervalIntegrable (by rw [uIcc_of_le T_nonneg]; exact continuous.norm)
+  have bound := le_mul_exp_of_le_integral (a := 0) (b := 12 * K / (2 * r)) (by positivity)
+    integrable (fun s s_mem => ?_) t t_mem
+  · rw [zero_mul] at bound
+    exact norm_le_zero_iff.mp bound
+  · rw [law.eq s s_mem, start_eq, zero_add, zero_add,
+      ← intervalIntegral.integral_const_mul]
+    refine intervalIntegral.norm_integral_le_of_norm_le s_mem.1
+      (.of_forall fun u u_mem => rate_le u ⟨u_mem.1.le, u_mem.2.trans s_mem.2⟩)
+      ((integrable.mono_set (uIcc_subset_uIcc_left
+        (by rwa [uIcc_of_le T_nonneg]))).const_mul _)
+
 /-- No load shortens a cell that nothing touches. -/
-theorem rod_eq {t : ℝ} (t_mem : t ∈ Icc 0 T) (i : start.alive) :
-    motion.rod t i = (motion.cell t i).rest := by
-  have free : motion.g t i = ⟨0, 0, 0, 0⟩ := solves.contact t t_mem i
+theorem rod_eq (unpressed : ∀ i, (start.cell i).C = 0) {t : ℝ} (t_mem : t ∈ Icc 0 T)
+    (i : start.alive) : motion.rod t i = (motion.cell t i).rest := by
   have l_eq := solves.rod_l t t_mem i
-  rw [free] at l_eq
+  rw [C_eq solves unpressed t_mem i] at l_eq
   have x_eq := solves.rod_x t t_mem i
   have p_eq := solves.rod_p t t_mem i
   have r_eq := solves.rod_r t t_mem i
@@ -78,7 +124,7 @@ theorem rod_eq {t : ℝ} (t_mem : t ∈ Icc 0 T) (i : start.alive) :
   generalize motion.rod t i = rod at *
   obtain ⟨x, p, l, r, _, _, _⟩ := rod
   obtain ⟨x', p', l', r', _, _, _⟩ := rest
-  simp only [lengthUnderLoad, zero_div, add_zero, div_one] at x_eq p_eq r_eq l_eq
+  simp only [sub_zero] at x_eq p_eq r_eq l_eq
   subst x_eq p_eq r_eq l_eq
   rfl
 
@@ -172,8 +218,8 @@ theorem exists_inRange {t : ℝ} (t_mem : t ∈ Icc 0 T) :
       (fun _ _ => abs_nonneg _) (Finset.mem_univ i)
     linarith
   refine ⟨far, ⟨⟨fun i => ?_, fun i => ?_, fun i j k rest descends => ?_⟩, fun i => ?_, fun i => ?_,
-    fun i s => solves.species_nonneg t t_mem i s, fun k => solves.c_nonneg k t t_mem, fun i => ?_,
-    fun i => ?_, fun i _ => ?_, ?_⟩⟩
+    C_eq solves inRange.unpressed t_mem, fun i s => solves.species_nonneg t t_mem i s,
+    fun k => solves.c_nonneg k t t_mem, fun i => ?_, fun i => ?_, fun i _ => ?_, ?_⟩⟩
   · exact (inRange.orderly.thick i).trans_eq (solves.radius t t_mem i).symm
   · refine ((solves.waits i).eq t t_mem).trans ?_
     have still : ∀ s,
@@ -205,7 +251,7 @@ theorem exists_inRange {t : ℝ} (t_mem : t ∈ Icc 0 T) :
 /-- No cell shrinks. -/
 theorem rateAt_nonneg {t : ℝ} (t_mem : t ∈ Icc 0 T) (i : start.alive) : 0 ≤ rateAt motion i t := by
   obtain ⟨far, within⟩ := exists_inRange solves inRange t_mem
-  exact within.growthRate_nonneg sound (rod_eq solves t_mem) i
+  exact within.growthRate_nonneg sound (rod_eq solves inRange.unpressed t_mem) i
 
 /-- The biomass of a cell never falls. -/
 theorem B_mono {s t : ℝ} (s_mem : s ∈ Icc 0 T) (t_mem : t ∈ Icc 0 T) (le : s ≤ t)
@@ -359,7 +405,7 @@ theorem exists_amount (sound : model.isSound) (covered : model.coversDevice)
         obtain ⟨x, x_eq, sign⟩ := (Option.any_eq_true _ _).mp meets
         exact ((Sight.reads (limits.least_property _ (within.mark_mem i))
           (limits.greatest_property _ (within.mark_mem i))).valueOf (absent := none) (by simp)
-            (fun _ => 0) x_eq).nonneg sign (within.sight (rod_eq solves t_mem) i)
+            (fun _ => 0) x_eq).nonneg sign (within.sight (rod_eq solves inRange.unpressed t_mem) i)
     · have r_pos := (motion.cell t i).rest.r_pos
       have l_nonneg := (motion.cell t i).rest.l_nonneg
       change 0 ≤ (motion.cell t i).rest.B
@@ -539,7 +585,8 @@ theorem exists_census_le (limits : model.Limits) (sound : model.isSound)
     have T_nonneg := t_mem.1.trans t_mem.2
     obtain ⟨rate, law, le⟩ := exists_amount solves sound covered inRange k
     have := law.le (shared solves inRange T_nonneg C) (fun u u_mem => (le u u_mem).trans
-      (bound _ _ (inRange_postureAt solves sound inRange u_mem) (rod_eq solves u_mem)
+      (bound _ _ (inRange_postureAt solves sound inRange u_mem)
+        (rod_eq solves inRange.unpressed u_mem)
         (within u u_mem))) t_mem
     rw [intervalIntegral.integral_const_mul, solves.c_start] at this
     exact this
@@ -551,7 +598,7 @@ theorem exists_census_le (limits : model.Limits) (sound : model.isSound)
       (fun u u_mem => mul_nonneg C_nonneg
         (total_nonneg (inRange_postureAt solves sound inRange u_mem).census_nonneg)) i s
       (fun u u_mem => bound _ _ (inRange_postureAt solves sound inRange u_mem)
-        (rod_eq solves u_mem) (within u u_mem) i) t_mem
+        (rod_eq solves inRange.unpressed u_mem) (within u u_mem) i) t_mem
     rwa [intervalIntegral.integral_const_mul] at this
   | length =>
     obtain ⟨C, C_nonneg, bound⟩ := exists_length_le limits sound covered K
@@ -563,7 +610,8 @@ theorem exists_census_le (limits : model.Limits) (sound : model.isSound)
         (inRange_postureAt solves sound inRange ⟨u_mem.1, u_mem.2.trans t_mem.2⟩).census_nonneg)
     refine (pi_norm_le_iff_of_nonneg (add_nonneg (norm_nonneg _) made_nonneg)).mpr fun i => ?_
     have law := (lengthens solves i).le (shared solves inRange T_nonneg C) (fun u u_mem =>
-      bound _ _ (inRange_postureAt solves sound inRange u_mem) (rod_eq solves u_mem)
+      bound _ _ (inRange_postureAt solves sound inRange u_mem)
+        (rod_eq solves inRange.unpressed u_mem)
         (within u u_mem) i) t_mem
     rw [intervalIntegral.integral_const_mul, solves.cell_start] at law
     have before := (le_abs_self _).trans (norm_le_pi_norm (fun i => (start.cell i).rest.L) i)
@@ -581,7 +629,8 @@ theorem exists_census_le (limits : model.Limits) (sound : model.isSound)
     have T_nonneg := t_mem.1.trans t_mem.2
     have := reach_le (limits := limits) (reach := reach) solves T_nonneg
       (shared solves inRange T_nonneg C) (fun u u_mem => bound _ _
-        (inRange_postureAt solves sound inRange u_mem) (rod_eq solves u_mem) (within u u_mem)) t_mem
+        (inRange_postureAt solves sound inRange u_mem) (rod_eq solves inRange.unpressed u_mem)
+        (within u u_mem)) t_mem
     rw [intervalIntegral.integral_const_mul, mul_div_right_comm] at this
     exact this
 

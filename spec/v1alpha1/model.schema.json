@@ -1421,7 +1421,7 @@
           "default": 20000.0
         },
         "axialStiffness": {
-          "description": "The stiffness of a cell's length, in pN: that of its wall times its cross-section. A cell under an axial load F has its length at rest divided by 1 + F over this, so a load equal to it halves the cell. For small loads the cell is shorter by the fraction F over this.",
+          "description": "The stiffness of a cell's length, in pN: that of its wall times its cross-section. A cell under a steady axial load F comes to its length at rest divided by 1 + F over this, so a load equal to it halves the cell. For small loads the cell is shorter by the fraction F over this.",
           "$ref": "#/$defs/real",
           "default": 1000000.0
         },

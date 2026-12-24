@@ -4,6 +4,7 @@ public import MicroSimulator.Coupling.State /- Instant, Posture -/
 public import MicroSimulator.Flow.Law /- FlowLaw, Body -/
 public import MicroSimulator.Flow.Drift.Jeffery /- jefferyRate -/
 public import MicroSimulator.Growth.LoadResponse /- LoadResponse -/
+public import MicroSimulator.Growth.YieldingLength /- yieldRate, yieldDelay -/
 public import MicroSimulator.Mechanics.Drag.Law /- DragLaw -/
 public import MicroSimulator.Mechanics.Swimming /- swimming -/
 public import Mathlib.MeasureTheory.Constructions.UnitInterval /- the uniform distribution -/
@@ -28,8 +29,8 @@ The calculations of a device are joined by what each passes to the others.
 
      `dR/dt = g (R + 2r) f(F)`.
 
-   A coccus, whose `R` is zero, therefore grows. The load also shortens the cell, to the length
-   `R / (1 + F / K_a)` of `YieldingLength`.
+   A coccus, whose `R` is zero, therefore grows. The load also shortens the cell, towards the length
+   `R / (1 + F / K_a)` and with the delay of `YieldingLength`.
 3. *The growth that happens sets the exchange.* What a cell gives to the fluid or takes from it may
    depend on `dB/dt = πr² dR/dt`. A release is spread by the exchange kernel. An uptake is taken in
    proportion to what is there as well, `w c / ∫ w c`, so that a place that holds nothing gives
@@ -172,6 +173,11 @@ noncomputable def gain : ℝ :=
 /-- What resists a cell. -/
 noncomputable def resistance : Resistance :=
   model.drag.resistance now.rod now.g i
+
+/-- **How fast a load presses a cell shorter**, against the drag of the fluid along its axis. -/
+noncomputable def yielding : ℝ :=
+  yieldRate (now.rod i).l (now.cell i).C (now.g i).load model.stiffness
+    (yieldDelay (model.resistance now i).ζAlong (now.rod i).L model.stiffness)
 
 /-- **The balance of forces on a cell**, with its thrust. -/
 noncomputable def balance : DragBalance :=

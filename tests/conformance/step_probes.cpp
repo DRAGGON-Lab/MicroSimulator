@@ -148,7 +148,7 @@ ProbeOutputs run_contact_substep(ComputeBackend& backend, const KernelProbe& pro
   params.recovery = probe.scalar("recovery");
   params.surface_friction = probe.scalar("surface_friction");
   params.axial_compliance = probe.scalar("axial_compliance");
-  params.viscosity = 1.0F;
+  params.viscosity = 1.0e-3F;
   params.tolerance = 1.0F;
   // No turn of an example is too large for the substep to end.
   params.max_rotation = 1.0e6F;
@@ -174,7 +174,6 @@ ProbeOutputs run_contact_substep(ComputeBackend& backend, const KernelProbe& pro
   }
   step.upload(StepBuffer::cell_rates, rates);
   step.upload(StepBuffer::fixed_cells, probe.mask("fixed_cells"));
-  step.upload(StepBuffer::crowding, std::vector<float>(cells, 0.0F));
   step.upload(StepBuffer::drift, probe.floats("drift"));
   step.upload(StepBuffer::strains, probe.indices("strains"));
   const auto holds = probe.floats("holds");
@@ -215,11 +214,27 @@ ProbeOutputs run_contact_substep(ComputeBackend& backend, const KernelProbe& pro
 
   step.run(StepKernel::substep_begin, 1, params);
   step.run(StepKernel::round_begin, 1, params);
-  step.run(StepKernel::bodies, cells, params);
   // The drags of the example stand for those of a spheroid, which are not
-  // rational. The surface stage takes them up for the cells that a wall
-  // presses on, which is every cell of an example that moves.
-  step.upload(StepBuffer::fluid_drag, vectors(probe.floats("drags")));
+  // rational. The bodies stage takes up the drag along the axis, which delays
+  // how a cell yields, and crowding adds to it in proportion. So each cell is
+  // crowded by what brings that drag to the example's.
+  const auto drags = vectors(probe.floats("drags"));
+  const auto dragged = [&](float crowding) {
+    step.upload(StepBuffer::crowding, std::vector<float>(cells, crowding));
+    step.run(StepKernel::bodies, cells, params);
+    return step.download<device::float4>(StepBuffer::fluid_drag, cells);
+  };
+  const auto open = dragged(0.0F);
+  const auto crowded = dragged(1.0F);
+  std::vector<float> crowding(cells);
+  for (std::size_t cell = 0; cell < cells; ++cell) {
+    crowding[cell] = (drags[cell].x - open[cell].x) / (crowded[cell].x - open[cell].x);
+  }
+  step.upload(StepBuffer::crowding, crowding);
+  step.run(StepKernel::bodies, cells, params);
+  // The surface stage takes up all of them for the cells that a wall presses
+  // on, which is every cell of an example that moves.
+  step.upload(StepBuffer::fluid_drag, drags);
   status = step.download<std::uint32_t>(StepBuffer::status, MS_STEP_WORDS);
   status[MS_STEP_TOUCHES] = static_cast<std::uint32_t>(contacts);
   status[MS_STEP_CELL_CONTACTS] = static_cast<std::uint32_t>(contacts);
