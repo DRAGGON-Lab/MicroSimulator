@@ -1,0 +1,219 @@
+module
+
+public import MicroSimulator.Document.Valid /- Model.fits -/
+public import MicroSimulator.Growth.LoadResponse /- LoadResponse -/
+public import MicroSimulator.Mechanics.Contact.Bodies /- ballObstacle, boxObstacle -/
+public import MicroSimulator.Mechanics.Contact.ColonyForce /- Contacts -/
+
+/-!
+# What pushes in a document
+
+A document lists the walls of its device and states how stiff cells and walls are. This module makes
+them the `Contacts` of the coupled model. A floor and a plane are one flat wall. A box that holds
+cells is six, and a cylinder that holds cells is a round barrel and two flat ends. A sphere that
+holds cells is a round wall. A box, a cylinder, or a ball with the cells outside is an obstacle.
+
+They are regular, as `Contacts.IsRegular` says, for every document that the check accepts
+(`Model.isRegular_contacts`). The one condition is on round walls that hold cells: each must be
+wider than the thickest cell. A cell as wide as its chamber would be pushed at its center from
+every side at once, and which way it then goes would depend on nothing that the document states.
+
+Where mechanics is off, nothing pushes.
+-/
+
+@[expose] public section
+
+namespace MicroSimulator
+
+open Document
+
+/-! ### Walls -/
+
+/-- The part of a vector across the vertical axis. -/
+noncomputable def acrossVertical : ℝ³ →L[ℝ] ℝ³ :=
+  LinearMap.toContinuousLinearMap
+    { toFun := fun v => WithLp.toLp 2 ![v 0, v 1, 0]
+      map_add' := fun v w => by ext i; fin_cases i <;> simp
+      map_smul' := fun a v => by ext i; fin_cases i <;> simp }
+
+/-- A point that a document states. -/
+noncomputable def pointOf (x : Fin 3 → ℚ) : ℝ³ := WithLp.toLp 2 fun i => (x i : ℝ)
+
+/-- **A flat wall** of stiffness `k` through `o`, whose normal points to the cells. -/
+noncomputable def Surface.flat (k : ℝ) (o normal : ℝ³) : Surface :=
+  .ofEnds (planePush k o (‖normal‖⁻¹ • normal))
+
+/-- The unit vector along an axis, or against it. -/
+noncomputable def axisVector (i : Fin 3) (sign : ℝ) : ℝ³ := EuclideanSpace.single i sign
+
+/-- `κ`, how strongly an obstacle prefers the middle of a cell among points equally near. -/
+noncomputable def middlePreference : ℝ := 1 / 1000
+
+namespace Document.Wall
+
+/-- **The surfaces of a wall** of stiffness `k`. -/
+noncomputable def surfaces (k : Positive) : Wall → List Surface
+  | .plane point normal => [.flat (k : ℚ) (pointOf point) (pointOf normal)]
+  | .sphere center radius true =>
+    [.ofEnds (roundPush (k : ℚ) (radius : ℚ) (pointOf center) (.id ℝ ℝ³))]
+  | .sphere center radius false =>
+    [.ofObstacle (ballObstacle (pointOf center) (k := (k : ℚ)) (κ := middlePreference)
+      (Rat.cast_pos.mpr k.2).le (by norm_num [middlePreference]) (Rat.cast_pos.mpr radius.2))]
+  | .box center half true =>
+    (List.finRange 3).flatMap fun i =>
+      [.flat (k : ℚ) (pointOf center + axisVector i (-(half i : ℚ))) (axisVector i 1),
+        .flat (k : ℚ) (pointOf center + axisVector i (half i : ℚ)) (axisVector i (-1))]
+  | .box center half false =>
+    [.ofObstacle (boxObstacle (pointOf center) (k := (k : ℚ)) (κ := middlePreference)
+      (half := fun i => ((half i : ℚ) : ℝ)) (Rat.cast_pos.mpr k.2).le
+      (by norm_num [middlePreference]) fun i => Rat.cast_pos.mpr (half i).2)]
+  | .cylinder center radius halfHeight true =>
+    [.ofEnds (roundPush (k : ℚ) (radius : ℚ) (pointOf center) acrossVertical),
+      .flat (k : ℚ) (pointOf center + axisVector 2 (-(halfHeight : ℚ))) (axisVector 2 1),
+      .flat (k : ℚ) (pointOf center + axisVector 2 (halfHeight : ℚ)) (axisVector 2 (-1))]
+  | .cylinder center radius halfHeight false =>
+    [.ofObstacle (cylinderObstacle (pointOf center) (k := (k : ℚ)) (κ := middlePreference)
+      (Rat.cast_pos.mpr k.2).le (by norm_num [middlePreference]) (Rat.cast_pos.mpr radius.2)
+      (Rat.cast_pos.mpr halfHeight.2))]
+
+variable {k : Positive}
+
+/-- **The surfaces of a wall press.** -/
+theorem presses_surfaces (wall : Wall) : ∀ surface ∈ wall.surfaces k, surface.Presses := by
+  intro surface mem
+  rcases wall with _ | ⟨_, _, _ | _⟩ | ⟨_, _, _ | _⟩ | ⟨_, _, _, _ | _⟩ <;>
+    simp only [surfaces, List.mem_flatMap, List.mem_cons, List.not_mem_nil, or_false] at mem
+  · exact mem ▸ Surface.presses_ofEnds _
+  · exact mem ▸ Surface.presses_ofObstacle _
+  · exact mem ▸ Surface.presses_ofEnds _
+  · exact mem ▸ Surface.presses_ofObstacle _
+  · obtain ⟨_, _, rfl | rfl⟩ := mem <;> exact Surface.presses_ofEnds _
+  · exact mem ▸ Surface.presses_ofObstacle _
+  · rcases mem with rfl | rfl | rfl <;> exact Surface.presses_ofEnds _
+
+/-- **The surfaces of a wall are regular**, where every round wall that holds cells is wider than
+they are. -/
+theorem isRegular_surfaces {thin thick : ℝ} (thin_pos : 0 < thin) (wall : Wall)
+    (fits : ∀ W ∈ wall.bore, thick < ((W : ℚ) : ℝ)) :
+    ∀ surface ∈ wall.surfaces k, surface.IsRegular thin thick := by
+  have k_nonneg : (0 : ℝ) ≤ (k : ℚ) := (Rat.cast_pos.mpr k.2).le
+  have flat (o normal : ℝ³) : (Surface.flat (k : ℚ) o normal).IsRegular thin thick :=
+    Surface.isRegular_ofEnds thin_pos (isSteady_planePush thin_pos _ _ _)
+      (Surface.isLinearPush_plane k_nonneg _ _)
+  have round (o : ℝ³) (across : ℝ³ →L[ℝ] ℝ³) {W : ℝ} (W_fits : thick < W) :
+      (Surface.ofEnds (roundPush (k : ℚ) W o across)).IsRegular thin thick :=
+    Surface.isRegular_ofEnds thin_pos (isSteady_roundPush thin_pos _ _ _ W_fits)
+      (Surface.isLinearPush_round k_nonneg _ _ W_fits)
+  intro surface mem
+  rcases wall with _ | ⟨_, _, _ | _⟩ | ⟨_, _, _ | _⟩ | ⟨_, _, _, _ | _⟩ <;>
+    simp only [surfaces, List.mem_flatMap, List.mem_cons, List.not_mem_nil, or_false] at mem
+  · exact mem ▸ flat _ _
+  · exact mem ▸ Surface.isRegular_ofObstacle thin_pos _
+  · exact mem ▸ round _ _ (fits _ rfl)
+  · exact mem ▸ Surface.isRegular_ofObstacle thin_pos _
+  · obtain ⟨_, _, rfl | rfl⟩ := mem <;> exact flat _ _
+  · exact mem ▸ Surface.isRegular_ofObstacle thin_pos _
+  · rcases mem with rfl | rfl | rfl
+    · exact round _ _ (fits _ rfl)
+    · exact flat _ _
+    · exact flat _ _
+
+end Document.Wall
+
+/-! ### The contacts of a model -/
+
+namespace Model
+
+variable (model : Model)
+
+/-- **What pushes in a model.** The sine from which two rods touch at one place is a tenth. -/
+noncomputable def contacts : Contacts :=
+  if model.mechanics.enabled then
+    { surfaces := match model.environment.device with
+        | .substrate => [.flat (model.mechanics.wallStiffness : ℚ) 0 (axisVector 2 1)]
+        | device => device.walls.flatMap (·.surfaces model.mechanics.wallStiffness)
+      pair := ⟨(model.mechanics.contactStiffness : ℚ), 1 / 10,
+        (Rat.cast_pos.mpr model.mechanics.contactStiffness.2).le, by norm_num⟩ }
+  else .none
+
+/-- **How a load slows growth** in a model. -/
+noncomputable def loadResponse : LoadResponse :=
+  if model.mechanics.enabled then
+    match model.mechanics.load with
+    | .none => .none
+    | .exponential sensitivity => .exponential (sensitivity : ℚ) (by exact_mod_cast sensitivity.2)
+    | .linear free stall ordered => .linear free stall (Rat.cast_lt.mpr ordered)
+  else .none
+
+/-- Nothing in a model pulls. -/
+theorem presses_contacts : model.contacts.Presses := by
+  intro surface mem
+  unfold contacts at mem
+  split_ifs at mem
+  · dsimp only at mem
+    split at mem
+    · simp only [List.mem_cons, List.not_mem_nil, or_false] at mem
+      exact mem ▸ Surface.presses_ofEnds _
+    · obtain ⟨wall, _, mem⟩ := List.mem_flatMap.mp mem
+      exact wall.presses_surfaces surface mem
+  · simp [Contacts.none] at mem
+
+variable {model}
+
+/-- **What pushes in a model is regular** among cells that fit its round walls. -/
+theorem isRegular_contacts {thin thick : ℝ} (thin_pos : 0 < thin)
+    (fits : ∀ wall ∈ model.environment.device.walls, ∀ W ∈ wall.bore, thick < ((W : ℚ) : ℝ)) :
+    model.contacts.IsRegular thin thick := by
+  intro surface mem
+  unfold contacts at mem
+  split_ifs at mem
+  · dsimp only at mem
+    split at mem
+    · simp only [List.mem_cons, List.not_mem_nil, or_false] at mem
+      exact mem ▸ Surface.isRegular_ofEnds thin_pos (isSteady_planePush thin_pos _ _ _)
+        (Surface.isLinearPush_plane (Rat.cast_pos.mpr model.mechanics.wallStiffness.2).le _ _)
+    · obtain ⟨wall, wall_mem, mem⟩ := List.mem_flatMap.mp mem
+      exact wall.isRegular_surfaces thin_pos (fits wall wall_mem) surface mem
+  · simp [Contacts.none] at mem
+
+/-- **The response to a load has no jump.** -/
+theorem exists_loadResponse_sub_le (model : Model) : ∃ K, 0 ≤ K ∧ ∀ F F' : ℝ, 0 ≤ F → 0 ≤ F' →
+    |model.loadResponse F - model.loadResponse F'| ≤ K * |F - F'| := by
+  have none : ∃ K, 0 ≤ K ∧ ∀ F F' : ℝ, 0 ≤ F → 0 ≤ F' →
+      |LoadResponse.none F - LoadResponse.none F'| ≤ K * |F - F'| :=
+    ⟨0, le_rfl, fun F F' _ _ => by simp [LoadResponse.none]⟩
+  unfold loadResponse
+  split_ifs
+  · cases model.mechanics.load with
+    | none => exact none
+    | exponential sensitivity =>
+      have s_nonneg : (0 : ℝ) ≤ (sensitivity : ℚ) := by exact_mod_cast sensitivity.2
+      refine ⟨(sensitivity : ℚ), s_nonneg, fun F F' F_nonneg F'_nonneg => ?_⟩
+      change |Real.exp (-(((sensitivity : ℚ) : ℝ) * F)) -
+        Real.exp (-(((sensitivity : ℚ) : ℝ) * F'))| ≤ _
+      have key := Convex.norm_image_sub_le_of_norm_deriv_le (𝕜 := ℝ) (f := Real.exp) (C := 1)
+        (s := Set.Iic 0) (x := -(((sensitivity : ℚ) : ℝ) * F'))
+        (y := -(((sensitivity : ℚ) : ℝ) * F))
+        (fun x _ => Real.differentiableAt_exp) (fun x x_mem => by
+          rw [Real.deriv_exp, Real.norm_of_nonneg (Real.exp_pos x).le]
+          exact Real.exp_le_one_iff.mpr x_mem) (convex_Iic 0)
+        (neg_nonpos.mpr (mul_nonneg s_nonneg F'_nonneg))
+        (neg_nonpos.mpr (mul_nonneg s_nonneg F_nonneg))
+      rw [one_mul, neg_sub_neg, ← mul_sub, norm_mul, Real.norm_of_nonneg s_nonneg] at key
+      rw [abs_sub_comm F]
+      exact key
+    | linear free stall ordered =>
+      have range_pos : (0 : ℝ) < stall - free := sub_pos.mpr (Rat.cast_lt.mpr ordered)
+      refine ⟨((stall : ℝ) - free)⁻¹, by positivity, fun F F' _ _ => ?_⟩
+      change |max 0 (min 1 (((stall : ℝ) - F) / (stall - free))) -
+        max 0 (min 1 (((stall : ℝ) - F') / (stall - free)))| ≤ _
+      refine (abs_max_sub_max_le_max _ _ _ _).trans ?_
+      rw [sub_self, abs_zero, max_eq_right (abs_nonneg _)]
+      refine (abs_min_sub_min_le_max _ _ _ _).trans ?_
+      rw [sub_self, abs_zero, max_eq_right (abs_nonneg _), ← sub_div, abs_div,
+        abs_of_pos range_pos, sub_sub_sub_cancel_left, abs_sub_comm, div_eq_inv_mul]
+  · exact none
+
+end Model
+
+end MicroSimulator

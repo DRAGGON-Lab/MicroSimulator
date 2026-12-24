@@ -227,8 +227,8 @@ theorem exists_moves_le : ∃ K, 0 ≤ K ∧
 /-- The axes of rods have an inner product of at most one. -/
 theorem abs_cosine_le {q : RodPlace E × RodPlace E} (within : q ∈ pairsWithin E thin thick R) :
     |cosine q| ≤ 1 := by
-  refine (abs_real_inner_le_norm q.1.2.1 q.2.2.1).trans_eq ?_
-  rw [within.1.2.1, within.2.2.1, one_mul]
+  exact (abs_real_inner_le_norm q.1.2.1 q.2.2.1).trans
+    ((mul_le_of_le_one_left (norm_nonneg _) within.1.2.1).trans within.2.2.1)
 
 /-- How far rods have turned lies between zero and one. -/
 theorem turned_mem {q : RodPlace E × RodPlace E} (within : q ∈ pairsWithin E thin thick R) :

@@ -233,6 +233,24 @@ def isTame : Bool :=
 def isSound : Bool :=
   decide (∀ s, (model.strain s).isSound model.environment.removal) && model.isTame
 
+/-! ### What fits -/
+
+/-- **The walls that a device lists.** -/
+def _root_.MicroSimulator.Document.Shape.walls {names : Vocabulary} : Shape names → List Wall
+  | .chamber walls _ _ _ => walls
+  | _ => []
+
+/-- The radius of a round wall that holds cells. -/
+def _root_.MicroSimulator.Document.Wall.bore : Wall → Option Positive
+  | .sphere _ radius true | .cylinder _ radius _ true => some radius
+  | _ => none
+
+/-- **Every round wall that holds cells is wider than the thickest of them.** The push of such a
+wall is toward its middle, which is no direction for a cell that is there. -/
+def fits : Bool :=
+  !model.mechanics.enabled || model.environment.device.walls.all fun wall =>
+    wall.bore.all fun W => decide (∀ s, (model.strain s).greatestRadius < W)
+
 /-! ### What is covered -/
 
 /-- A strain uses only what is covered: growth, chemistry, division, and death. -/

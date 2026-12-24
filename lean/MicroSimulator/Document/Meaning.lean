@@ -310,7 +310,9 @@ noncomputable def coupled :
   rules := model.rules
   Fixed _ := True
   contact := .none
-  drag := .uniform 1 one_pos
+  drag := .open (model.environment.viscosity : ℚ) (model.environment.friction : ℚ)
+    (Rat.cast_pos.mpr model.environment.viscosity.2)
+    (by exact_mod_cast model.environment.friction.2)
   flow := .still
   dragKernel := model.tentOf (fun _ => (model.flowFeedback.averagingRadius : ℚ)) fun _ =>
     Rat.cast_pos.mpr model.flowFeedback.averagingRadius.2

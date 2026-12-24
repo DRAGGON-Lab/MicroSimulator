@@ -73,12 +73,14 @@ theorem C_eq (unpressed : ∀ i, (start.cell i).C = 0) {t : ℝ} (t_mem : t ∈ 
   have K_pos : 0 < K := model.coupled.stiffness_pos
   set r := (start.cell i).rest.r
   have r_pos : 0 < r := (start.cell i).rest.r_pos
+  set μ : ℝ := ((model.environment.viscosity : ℚ) : ℝ)
+  have μ_pos : 0 < μ := Rat.cast_pos.mpr model.environment.viscosity.2
   have law := solves.yields i
   have continuous := law.continuousOn T_nonneg
   have start_eq : (motion.cell 0 i).C = 0 := by rw [solves.cell_start, unpressed i]
-  -- the delay is that of the width of the cell at least
+  -- the delay is that of a sphere of the width of the cell at least
   have rate_le : ∀ s ∈ Icc 0 T, ‖model.coupled.yielding (motion.instant start.t s) i‖ ≤
-      12 * K / (2 * r) * ‖(motion.cell s i).C‖ := by
+      12 * K / (Real.pi * μ * r / 5 * (2 * r)) * ‖(motion.cell s i).C‖ := by
     intro s s_mem
     have free : motion.g s i = ⟨0, 0, 0, 0⟩ := solves.contact s s_mem i
     have wide : 2 * r ≤ (motion.rod s i).L := by
@@ -87,21 +89,28 @@ theorem C_eq (unpressed : ∀ i, (start.cell i).C = 0) {t : ℝ} (t_mem : t ∈ 
       have := (motion.rod s i).l_nonneg
       unfold Rod.L
       linarith
+    set ζ := dragAlong μ (motion.rod s i).l (motion.rod s i).r with ζ_eq
+    have ζ_le : Real.pi * μ * r / 5 ≤ ζ := by
+      have r_eq : (motion.rod s i).r = r :=
+        (solves.rod_r s s_mem i).trans (solves.radius s s_mem i)
+      exact r_eq ▸ le_dragAlong μ_pos (motion.rod s i).l_nonneg (motion.rod s i).r_pos
+    have ζ_pos : 0 < ζ := (by positivity : 0 < Real.pi * μ * r / 5).trans_le ζ_le
+    have L_pos := (motion.rod s i).L_pos
     have rate : model.coupled.yielding (motion.instant start.t s) i =
-        -(12 * K / (motion.rod s i).L * (motion.cell s i).C) := by
+        -(12 * K / (ζ * (motion.rod s i).L) * (motion.cell s i).C) := by
       change ((motion.rod s i).l * (motion.g s i).load / K - (motion.cell s i).C) /
-        (1 * (motion.rod s i).L / (12 * K)) = _
-      have L_pos := (motion.rod s i).L_pos
+        (ζ * (motion.rod s i).L / (12 * K)) = _
       rw [free]
       field_simp
       ring
     rw [rate, norm_neg, norm_mul]
     refine mul_le_mul_of_nonneg_right ?_ (norm_nonneg _)
-    rw [Real.norm_of_nonneg (by have := (motion.rod s i).L_pos; positivity)]
+    rw [Real.norm_of_nonneg (by positivity)]
     gcongr
   have integrable : IntervalIntegrable (fun s => ‖(motion.cell s i).C‖) volume 0 T :=
     ContinuousOn.intervalIntegrable (by rw [uIcc_of_le T_nonneg]; exact continuous.norm)
-  have bound := le_mul_exp_of_le_integral (a := 0) (b := 12 * K / (2 * r)) (by positivity)
+  have bound := le_mul_exp_of_le_integral (a := 0)
+    (b := 12 * K / (Real.pi * μ * r / 5 * (2 * r))) (by positivity)
     integrable (fun s s_mem => ?_) t t_mem
   · rw [zero_mul] at bound
     exact norm_le_zero_iff.mp bound

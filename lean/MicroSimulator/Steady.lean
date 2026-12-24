@@ -133,6 +133,27 @@ theorem min (steady_a : IsSteady S a) (steady_b : IsSteady S b) :
     IsSteady S fun x => min (a x) (b x) := by
   simpa only [max_neg_neg, neg_neg] using (steady_a.neg.max steady_b.neg).neg
 
+/-- A finite sum of steady quantities is steady. -/
+theorem sum {ι : Type*} {f : ι → X → E} (s : Finset ι) (steady : ∀ i ∈ s, IsSteady S (f i)) :
+    IsSteady S fun x => ∑ i ∈ s, f i x := by
+  classical
+  induction s using Finset.induction_on with
+  | empty => simpa using IsSteady.const (S := S) (0 : E)
+  | insert i s new step =>
+    simp only [Finset.sum_insert new]
+    exact (steady i (Finset.mem_insert_self _ _)).add
+      (step fun j j_mem => steady j (Finset.mem_insert_of_mem j_mem))
+
+/-- What is steady stays so where its argument is read off a larger space by a map that moves no
+point farther. -/
+theorem along {Y : Type*} [PseudoMetricSpace Y] {S' : Set Y} {g : Y → X} (steady : IsSteady S f)
+    (maps : Set.MapsTo g S' S) (le : ∀ y z, dist (g y) (g z) ≤ dist y z) :
+    IsSteady S' fun y => f (g y) := by
+  obtain ⟨⟨B, B_le⟩, K, K_le⟩ := steady
+  refine ⟨⟨B, fun y y_mem => B_le _ (maps y_mem)⟩, |K|, fun y y_mem z z_mem => ?_⟩
+  exact (K_le _ (maps y_mem) _ (maps z_mem)).trans ((mul_le_mul_of_nonneg_right (le_abs_self K)
+    dist_nonneg).trans (mul_le_mul_of_nonneg_left (le y z) (abs_nonneg K)))
+
 /-- The inverse of a steady number that stays above a positive one is steady. -/
 theorem inv (steady : IsSteady S a) {δ : ℝ} (δ_pos : 0 < δ) (above : ∀ x ∈ S, δ ≤ a x) :
     IsSteady S fun x => (a x)⁻¹ := by

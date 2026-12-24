@@ -426,8 +426,8 @@ theorem exists_slope_sub_le (thick R B : ℝ) : ∃ K, ∀ x ∈ rodsWithin E th
     have moved := wall.norm_away_sub_le' x_pos.le le_rfl (rodPoint x s) 0
     have length : ‖rodPoint x s‖ ≤ R + B := by
       refine (norm_add_le _ _).trans (add_le_add x_mem.1 ?_)
-      rw [norm_smul, x_mem.2.1, mul_one]
-      exact s_le
+      rw [norm_smul]
+      exact (mul_le_of_le_one_right (norm_nonneg _) x_mem.2.1).trans s_le
     rw [sub_zero, sub_zero, abs_of_pos x_pos] at moved
     linarith [norm_le_norm_add_norm_sub' (wall.away x.2.2.2 (rodPoint x s)) (wall.away 0 0),
       x_mem.2.2.2.2]
@@ -442,7 +442,7 @@ theorem exists_slope_sub_le (thick R B : ℝ) : ∃ K, ∀ x ∈ rodsWithin E th
   · exact (abs_real_inner_le_norm _ _).trans
       (mul_le_mul size axes (norm_nonneg _) ((norm_nonneg _).trans size))
   · refine (abs_real_inner_le_norm _ _).trans ?_
-    rw [y_mem.2.1, mul_one]
+    refine (mul_le_of_le_one_right (norm_nonneg _) y_mem.2.1).trans ?_
     refine (wall.norm_away_sub_le' x_pos.le y_pos.le _ _).trans ?_
     linarith
 
@@ -459,8 +459,8 @@ theorem isSteady_level (R : ℝ) : IsSteady (rodsWithin E thin thick R) wall.lev
       have moved := wall.norm_away_sub_le' x_pos.le le_rfl x.1 0
       rw [sub_zero, sub_zero, abs_of_pos x_pos] at moved
       have := norm_le_norm_add_norm_sub' (wall.away x.2.2.2 x.1) (wall.away 0 0)
-      have inner_le := abs_real_inner_le_norm (wall.away x.2.2.2 x.1) x.2.1
-      rw [x_mem.2.1, mul_one] at inner_le
+      have inner_le := (abs_real_inner_le_norm (wall.away x.2.2.2 x.1) x.2.1).trans
+        (mul_le_of_le_one_right (norm_nonneg _) x_mem.2.1)
       simp only [slope, rodPoint, zero_smul, add_zero, mul_zero]
       linarith [x_mem.1, x_mem.2.2.2.2]
     rw [le_div_iff₀ κ_pos]

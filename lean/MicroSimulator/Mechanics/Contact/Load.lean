@@ -129,19 +129,22 @@ end PairLaw
 /-! ## The rate of compression -/
 
 /-- **The rate at which a load shortens a cell has no jump**, where the load `F`, the drag `ζ` along
-the axis, the length `l`, and the compression `C` have none, and the drag is never below a positive
-number. The full length of the cell is `l + 2r`. -/
-theorem IsSteady.yieldRate {X : Type*} [PseudoMetricSpace X] {S : Set X} {l C F ζ : X → ℝ}
-    {K r least : ℝ} (K_pos : 0 < K) (r_pos : 0 < r) (least_pos : 0 < least)
-    (steady_l : IsSteady S l) (steady_C : IsSteady S C) (steady_F : IsSteady S F)
-    (steady_ζ : IsSteady S ζ) (l_nonneg : ∀ x ∈ S, 0 ≤ l x) (least_le : ∀ x ∈ S, least ≤ ζ x) :
+the axis, the length `l`, the radius `r`, and the compression `C` have none, and the drag and the
+radius are never below positive numbers. The full length of the cell is `l + 2r`. -/
+theorem IsSteady.yieldRate {X : Type*} [PseudoMetricSpace X] {S : Set X} {l r C F ζ : X → ℝ}
+    {K thin least : ℝ} (K_pos : 0 < K) (thin_pos : 0 < thin) (least_pos : 0 < least)
+    (steady_l : IsSteady S l) (steady_r : IsSteady S r) (steady_C : IsSteady S C)
+    (steady_F : IsSteady S F) (steady_ζ : IsSteady S ζ) (l_nonneg : ∀ x ∈ S, 0 ≤ l x)
+    (thin_le : ∀ x ∈ S, thin ≤ r x) (least_le : ∀ x ∈ S, least ≤ ζ x) :
     IsSteady S fun x =>
-      MicroSimulator.yieldRate (l x) (C x) (F x) K (yieldDelay (ζ x) (l x + 2 * r) K) := by
-  have delay : IsSteady S fun x => ζ x * (l x + 2 * r) * (12 * K)⁻¹ :=
-    (steady_ζ.mul (steady_l.add (.const _))).mul (.const _)
-  have above : ∀ x ∈ S, least * (2 * r) * (12 * K)⁻¹ ≤ ζ x * (l x + 2 * r) * (12 * K)⁻¹ := by
+      MicroSimulator.yieldRate (l x) (C x) (F x) K (yieldDelay (ζ x) (l x + 2 * r x) K) := by
+  have delay : IsSteady S fun x => ζ x * (l x + 2 * r x) * (12 * K)⁻¹ :=
+    (steady_ζ.mul (steady_l.add ((IsSteady.const 2).mul steady_r))).mul (.const _)
+  have above : ∀ x ∈ S,
+      least * (2 * thin) * (12 * K)⁻¹ ≤ ζ x * (l x + 2 * r x) * (12 * K)⁻¹ := by
     intro x x_mem
     have := l_nonneg x x_mem
+    have := thin_le x x_mem
     have := least_le x x_mem
     have : 0 < ζ x := by linarith
     gcongr

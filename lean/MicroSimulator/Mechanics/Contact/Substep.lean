@@ -5,6 +5,7 @@ public import MicroSimulator.Example /- Example, Rounded -/
 public import MicroSimulator.Growth.GrowthStep /- elongationRate -/
 public import MicroSimulator.Growth.YieldingLength /- yieldPerLoad, yieldDelay, heldLoad -/
 public import MicroSimulator.Mechanics.Contact.Rows /- Colony, linkRow, contactLever -/
+public import MicroSimulator.Mechanics.Drag.Mobility /- wallFriction -/
 public import MicroSimulator.Mechanics.Links /- LinkGroup -/
 public import MicroSimulator.Mechanics.Swimming /- DragBalance.swimming -/
 
@@ -103,10 +104,6 @@ def jointSide (p : Fin 3 → K) (l r σ : K) (axis : Fin 3) : RowSide K :=
   { force := pull
     torque := crossThree (fun i => σ * (l / 2 + r) * p i) pull
     lever := p axis / 2 }
-
-/-- **The friction of a wall** that presses on a cell of full length `L` with the force `P`,
-`κ P L / 2` for the friction `κ` per unit of length and of force. -/
-def wallFriction (friction L P : K) : K := friction * P * L / 2
 
 /-- **What resists spin**, `s r² / 2 + ζ`. -/
 def spinResistance (s r ζ : K) : K := s * (r * r) / 2 + ζ

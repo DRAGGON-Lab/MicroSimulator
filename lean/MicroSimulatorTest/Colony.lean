@@ -47,7 +47,7 @@ noncomputable def model : CoupledModel space Empty Empty Unit where
   rules := ⟨fun _ => 1, fun _ => 0, fun _ _ => nofun, fun _ _ => nofun, fun _ => nofun⟩
   Fixed _ := False
   contact := .none
-  drag := .uniform 1 one_pos
+  drag := .open 1 0 one_pos le_rfl
   flow := .still
   dragKernel := ball
   exchangeKernel := ball
@@ -131,7 +131,9 @@ theorem isSolution_growing (start : State space Empty Empty Unit)
     have still := (read_zero (grown (start.cell i).rest t)).1
     unfold CoupledModel.velocity
     refine (ite_eq_right (show ¬ model.Fixed _ from not_false)).trans ?_
-    refine (DragBalance.v_swimming_free _ _ rfl rfl).trans ?_
+    refine (DragBalance.v_swimming_free _ _ rfl (by
+      change wallFriction 0 _ _ = 0
+      simp [wallFriction])).trans ?_
     change ball.read (grown (start.cell i).rest t) ((0 : space.VelocityField).fst : ℝ³ → ℝ³) +
       (0 : ℝ) • (grown (start.cell i).rest t).p = 0
     rw [zero_smul, add_zero, still]
@@ -140,7 +142,7 @@ theorem isSolution_growing (start : State space Empty Empty Unit)
     have still := (read_zero (grown (start.cell i).rest t)).2
     unfold CoupledModel.turning
     refine (ite_eq_right (show ¬ model.Fixed _ from not_false)).trans ?_
-    change (1 / _ : ℝ) • ((1 : ℝ) • jefferyRate _ (VelocityGradient.toMap
+    change (1 / _ : ℝ) • ((_ : ℝ) • jefferyRate _ (VelocityGradient.toMap
       (ball.read (grown (start.cell i).rest t)
         ((0 : space.VelocityField).snd : ℝ³ → VelocityGradient))) _ +
       ((0 : ℝ³) - inner ℝ _ (0 : ℝ³) • _)) = 0

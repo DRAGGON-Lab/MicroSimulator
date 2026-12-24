@@ -113,6 +113,11 @@ theorem axial_add_axial : axial p a c w + axial p a' c' w = axial p (a + a') (c 
 
 end Axial
 
+/-- **The friction of a wall** that presses on a cell of full length `L` with the force `P`,
+`κ P L / 2` for the friction `κ` per unit of length and of force. -/
+def wallFriction {K : Type*} [Mul K] [Div K] [OfNat K 2] (friction L P : K) : K :=
+  friction * P * L / 2
+
 /-- **What resists a cell**: its axis, the fluid's drags, and the friction of the surfaces that
 press on it. -/
 structure Resistance where

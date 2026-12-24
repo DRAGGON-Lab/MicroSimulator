@@ -16,7 +16,8 @@ four quantities that the rest of the model needs:
 
 A *law of contact* says which of these a colony can exert, given its rods and marks. It is a
 relation because a law need not decide everything: two contacts of one pair of parallel rods can
-share their force in many ways that move the rods alike.
+share their force in many ways that move the rods alike. The cells have an order, that of their
+names, for a law that treats the two cells of a pair differently.
 
 `Complementarity` states the law of rows of contacts, each a spring that pushes, for a step of time.
 -/
@@ -40,12 +41,12 @@ structure ContactForce where
 /-- **Laws of contact.** The forces that a colony of given rods and marks can exert. -/
 structure ContactLaw (M : Type*) where
   /-- the colony can exert the forces -/
-  Exerts : ∀ {ι : Type} [Fintype ι], (ι → Rod) → (ι → M) → (ι → ContactForce) → Prop
+  Exerts : ∀ {ι : Type} [Fintype ι] [LinearOrder ι], (ι → Rod) → (ι → M) → (ι → ContactForce) → Prop
   /-- a load presses and never pulls -/
-  load_nonneg : ∀ {ι : Type} [Fintype ι] {rod : ι → Rod} {mark : ι → M} {g : ι → ContactForce},
-    Exerts rod mark g → ∀ i, 0 ≤ (g i).load
+  load_nonneg : ∀ {ι : Type} [Fintype ι] [LinearOrder ι] {rod : ι → Rod} {mark : ι → M}
+    {g : ι → ContactForce}, Exerts rod mark g → ∀ i, 0 ≤ (g i).load
   /-- walls push and never pull -/
-  pressing_nonneg : ∀ {ι : Type} [Fintype ι] {rod : ι → Rod} {mark : ι → M}
+  pressing_nonneg : ∀ {ι : Type} [Fintype ι] [LinearOrder ι] {rod : ι → Rod} {mark : ι → M}
     {g : ι → ContactForce}, Exerts rod mark g → ∀ i, 0 ≤ (g i).pressing
 
 /-- **No contact.** Cells pass through each other and through walls. -/

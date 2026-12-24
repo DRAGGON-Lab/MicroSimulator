@@ -10,9 +10,9 @@ public import Mathlib.Topology.MetricSpace.Pseudo.Constructions /- distance in a
 What a contact depends on of a cell is its *place*: its center, its axis, the length of its
 centerline, and its radius. A force has no jump if it is steady among the rods *within a region*
 (`rodsWithin`), whose centers and lengths are bounded and whose radii lie between two positive
-numbers.
-This module says that the four parts of a place are steady there, and so is any point of the
-centerline at a steady place.
+numbers. The axis there is any vector no longer than one. A force is thereby defined, and steady,
+around the unit vectors too, which is where the coordinates of an axis vary. This module says that
+the four parts of a place are steady there, and so is any point of the centerline at a steady place.
 
 The radius of a cell does not change in time. It is part of the place because two starts of a model
 may differ in the radius of a cell, and what follows from near starts should be near.
@@ -27,7 +27,7 @@ abbrev RodPlace (E : Type*) := E × E × ℝ × ℝ
 
 /-- **Rods within a region** of size `R`, with radii from `thin` to `thick`. -/
 def rodsWithin (E : Type*) [NormedAddCommGroup E] (thin thick R : ℝ) : Set (RodPlace E) :=
-  {x | ‖x.1‖ ≤ R ∧ ‖x.2.1‖ = 1 ∧ (0 ≤ x.2.2.1 ∧ x.2.2.1 ≤ R) ∧
+  {x | ‖x.1‖ ≤ R ∧ ‖x.2.1‖ ≤ 1 ∧ (0 ≤ x.2.2.1 ∧ x.2.2.1 ≤ R) ∧
     thin ≤ x.2.2.2 ∧ x.2.2.2 ≤ thick}
 
 /-- **Pairs of rods within a region.** -/
@@ -62,7 +62,7 @@ theorem isSteady_center : IsSteady (rodsWithin E thin thick R) fun x => x.1 :=
 
 /-- The axis of a rod is steady. -/
 theorem isSteady_axis : IsSteady (rodsWithin E thin thick R) fun x => x.2.1 :=
-  .of_coordinate (fun _ within => within.2.1.le) fun _ _ =>
+  .of_coordinate (fun _ within => within.2.1) fun _ _ =>
     (le_max_left _ _).trans (le_max_right _ _)
 
 /-- The length of a rod is steady. -/
@@ -81,24 +81,17 @@ theorem isSteady_radius {thin : ℝ} (thin_pos : 0 < thin) {thick R : ℝ} :
       (thin_pos.le.trans within.2.2.2.1)).trans_le within.2.2.2.2)
     fun _ _ => (le_max_right _ _).trans ((le_max_right _ _).trans (le_max_right _ _))
 
-
 /-- What is steady for rods is steady for the first of a pair. -/
 theorem IsSteady.first {F : Type*} [NormedAddCommGroup F] {f : RodPlace E → F}
     (steady : IsSteady (rodsWithin E thin thick R) f) :
-    IsSteady (pairsWithin E thin thick R) fun q => f q.1 := by
-  obtain ⟨⟨B, B_le⟩, K, K_le⟩ := steady
-  refine ⟨⟨B, fun q within => B_le _ within.1⟩, |K|, fun q within q' within' => ?_⟩
-  exact (K_le _ within.1 _ within'.1).trans ((mul_le_mul_of_nonneg_right (le_abs_self K)
-    dist_nonneg).trans (mul_le_mul_of_nonneg_left (le_max_left _ _) (abs_nonneg K)))
+    IsSteady (pairsWithin E thin thick R) fun q => f q.1 :=
+  steady.along (fun _ within => within.1) fun _ _ => le_max_left _ _
 
 /-- What is steady for rods is steady for the second of a pair. -/
 theorem IsSteady.second {F : Type*} [NormedAddCommGroup F] {f : RodPlace E → F}
     (steady : IsSteady (rodsWithin E thin thick R) f) :
-    IsSteady (pairsWithin E thin thick R) fun q => f q.2 := by
-  obtain ⟨⟨B, B_le⟩, K, K_le⟩ := steady
-  refine ⟨⟨B, fun q within => B_le _ within.2⟩, |K|, fun q within q' within' => ?_⟩
-  exact (K_le _ within.2 _ within'.2).trans ((mul_le_mul_of_nonneg_right (le_abs_self K)
-    dist_nonneg).trans (mul_le_mul_of_nonneg_left (le_max_right _ _) (abs_nonneg K)))
+    IsSteady (pairsWithin E thin thick R) fun q => f q.2 :=
+  steady.along (fun _ within => within.2) fun _ _ => le_max_right _ _
 
 /-- The point at a steady place along a rod is steady. -/
 theorem IsSteady.rodPoint [NormedSpace ℝ E] {s : RodPlace E → ℝ}
