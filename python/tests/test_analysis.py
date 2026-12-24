@@ -243,7 +243,7 @@ def test_export_dataset_preserves_typed_state_contacts_and_signals(tmp_path: Pat
 def test_external_contact_export_records_interior_centerline_location(tmp_path: Path) -> None:
     simulation = Simulation()
     cell = CellInit()
-    cell.position = Vec3(0.0, 0.75, 0.0)
+    cell.position = Vec3(0.0, 1.25, 0.0)
     cell.direction = Vec3(1.0, 0.0, 0.0)
     cell.length = 3.5
     cell.radius = 0.5

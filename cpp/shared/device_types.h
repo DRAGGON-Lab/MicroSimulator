@@ -45,6 +45,8 @@ struct ContactRowData {
   uint block;
   // Reference displacement for the residual, on the first row of a link.
   float link_scale;
+  // The share of a full contact's force that a contact pushes with.
+  float weight;
 };
 
 // A group of links that hold one pole of a cell to a surface, or a joint of a
@@ -261,9 +263,9 @@ struct ExternalContactData {
 };
 
 // One contact between a cell and a constraint: the point on the cell's
-// surface with the separation in w, the normal out of the constraint, the
-// cell's slot, the constraint's index among the constraints in ascending id
-// order, and the location on the rod.
+// surface with the separation in w, the normal out of the constraint with the
+// contact's weight in w, the cell's slot, the constraint's index among the constraints in ascending
+// id order, and the location on the rod.
 struct ExternalContactRecord {
   float4 point;
   float4 normal;

@@ -334,10 +334,11 @@ def test_layout_device_walls_confine_cells_to_the_fluid() -> None:
     assert _deepest_wall_contact(device, (50.0, 150.0, 5.0)) > 0.0
     assert _deepest_wall_contact(device, (140.0, 150.0, 0.825)) > 0.0
     # Above the cavity's roof, in the wall beside it, behind its back, and outside the channel.
-    assert _deepest_wall_contact(device, (140.0, 150.0, 5.0)) < -1.0
-    assert _deepest_wall_contact(device, (140.0, 50.0, 0.825)) < -1.0
-    assert _deepest_wall_contact(device, (190.0, 150.0, 0.825)) < -1.0
-    assert _deepest_wall_contact(device, (-3.0, 150.0, 5.0)) < -1.0
+    # A cell whose centerline is in a wall overlaps it by more than its radius.
+    assert _deepest_wall_contact(device, (140.0, 150.0, 5.0)) < -0.5
+    assert _deepest_wall_contact(device, (140.0, 50.0, 0.825)) < -0.5
+    assert _deepest_wall_contact(device, (190.0, 150.0, 0.825)) < -0.5
+    assert _deepest_wall_contact(device, (-3.0, 150.0, 5.0)) < -0.5
     # Pressed against the cavity's roof and the channel's floor by less than its radius.
     assert -0.5 < _deepest_wall_contact(device, (140.0, 150.0, 1.4)) < 0.0
     assert -0.5 < _deepest_wall_contact(device, (50.0, 150.0, 0.3)) < 0.0

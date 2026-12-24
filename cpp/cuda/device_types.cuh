@@ -20,6 +20,7 @@ using ::float4;
 using ::uint2;
 using ::uint4;
 using microsimulator::shared::contact_reduction_width;
+using microsimulator::shared::external_middle_preference;
 using microsimulator::shared::float_epsilon;
 using microsimulator::shared::growth_load_law_exponential;
 using microsimulator::shared::growth_load_law_linear;

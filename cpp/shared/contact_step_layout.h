@@ -121,6 +121,8 @@ struct ContactStepBindings {
 #define MS_STEP_LINK_ROWS 29u
 // The farthest a cell swims over the step, in radii.
 #define MS_STEP_SWUM 30u
+// Whether a move took a cell through another or into a wall.
+#define MS_STEP_CROSSED 31u
 #define MS_STEP_WORDS 32u
 
 // Why an attempt at a substep failed: its solve did not converge, a cell

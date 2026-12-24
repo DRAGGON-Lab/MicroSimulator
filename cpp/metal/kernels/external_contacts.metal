@@ -13,11 +13,11 @@
 // endpoints. A constraint of kind plane holds cells on the side its inward
 // normal points to; a sphere, box, or cylinder holds them inside or outside
 // itself. Every endpoint within the activation margin of the surface makes a
-// row. A cell outside a finite body instead touches it where its centerline
-// comes nearest: at its active endpoints when the nearest point is an
-// endpoint, and at that interior point otherwise. With `every_face`, a cell
-// inside a box or cylinder makes one row for every face an endpoint is near,
-// so a cell in a corner is held by each wall that meets there.
+// row. A cell outside a finite body also touches it between its endpoints,
+// where its centerline comes nearer to the body than either of them. With
+// `every_face`, a cell inside a box or cylinder makes one row for every face
+// an endpoint is near, so a cell in a corner is held by each wall that meets
+// there.
 
 // The constraint kinds and regions, as ExternalConstraintKind and
 // ConstraintRegion number them.
@@ -111,120 +111,6 @@ inline ExternalSurfacePoint external_surface(float3 point, ExternalConstraint co
   return external_surface_point(axial_excess, axial);
 }
 
-// Whether the segment from `start` to `end` meets the axis-aligned box from
-// `lower` to `upper`.
-inline bool external_segment_meets_bounds(float3 start, float3 end, float3 lower, float3 upper) {
-  const float starts[3] = {start.x, start.y, start.z};
-  const float deltas[3] = {end.x - start.x, end.y - start.y, end.z - start.z};
-  const float lowers[3] = {lower.x, lower.y, lower.z};
-  const float uppers[3] = {upper.x, upper.y, upper.z};
-  float entry = 0.0f;
-  float exit = 1.0f;
-  for (uint axis = 0u; axis < 3u; ++axis) {
-    if (deltas[axis] == 0.0f) {
-      if (starts[axis] < lowers[axis] || starts[axis] > uppers[axis]) {
-        return false;
-      }
-      continue;
-    }
-    float first = (lowers[axis] - starts[axis]) / deltas[axis];
-    float second = (uppers[axis] - starts[axis]) / deltas[axis];
-    if (first > second) {
-      const float swapped = first;
-      first = second;
-      second = swapped;
-    }
-    entry = first > entry ? first : entry;
-    exit = second < exit ? second : exit;
-    if (entry > exit) {
-      return false;
-    }
-  }
-  return true;
-}
-
-struct ExternalMinimum {
-  float3 point;
-  ExternalSurfacePoint surface;
-};
-
-inline ExternalMinimum external_minimum(float3 point, ExternalSurfacePoint surface) {
-  ExternalMinimum result;
-  result.point = point;
-  result.surface = surface;
-  return result;
-}
-
-// The point of the segment nearest the surface of a sphere, box, or
-// cylinder. A sphere's is found exactly; a box's and a cylinder's by ternary
-// search, then by comparing candidates the search can miss.
-inline ExternalMinimum external_segment_minimum(float3 start, float3 end,
-                                                ExternalConstraint constraint, float epsilon) {
-  const float3 delta = (end - start);
-  if (constraint.kind == constraint_sphere) {
-    const float3 center =
-        float3(constraint.geometry.x, constraint.geometry.y, constraint.geometry.z);
-    const float length_squared = dot(delta, delta);
-    const float parameter = length_squared > epsilon * epsilon
-                                ? clamp(-dot((start - center), delta) / length_squared, 0.0f, 1.0f)
-                                : 0.0f;
-    const float3 point = (start + (delta * parameter));
-    return external_minimum(point, external_surface(point, constraint, epsilon));
-  }
-  float lower = 0.0f;
-  float upper = 1.0f;
-  for (uint iteration = 0u; iteration < segment_minimization_iterations; ++iteration) {
-    const float first_parameter = lower + (upper - lower) / 3.0f;
-    const float second_parameter = upper - (upper - lower) / 3.0f;
-    const ExternalSurfacePoint first =
-        external_surface((start + (delta * first_parameter)), constraint, epsilon);
-    const ExternalSurfacePoint second =
-        external_surface((start + (delta * second_parameter)), constraint, epsilon);
-    if (first.signed_distance < second.signed_distance) {
-      upper = second_parameter;
-    } else if (second.signed_distance < first.signed_distance) {
-      lower = first_parameter;
-    } else {
-      lower = first_parameter;
-      upper = second_parameter;
-    }
-  }
-  ExternalMinimum result = external_minimum(start, external_surface(start, constraint, epsilon));
-  const float candidates[5] = {1.0f, 0.5f, lower, (lower + upper) * 0.5f, upper};
-  for (uint index = 0u; index < 5u; ++index) {
-    const float3 point = (start + (delta * candidates[index]));
-    const ExternalSurfacePoint surface = external_surface(point, constraint, epsilon);
-    if (surface.signed_distance < result.surface.signed_distance) {
-      result = external_minimum(point, surface);
-    }
-  }
-  if (constraint.kind == constraint_cylinder) {
-    // The cylinder's mid-plane and the point nearest its axis.
-    float parameters[2] = {-1.0f, -1.0f};
-    if (fabs(delta.z) > epsilon) {
-      parameters[0] = (constraint.geometry.z - start.z) / delta.z;
-    }
-    const float radial_length_squared = delta.x * delta.x + delta.y * delta.y;
-    if (radial_length_squared > epsilon * epsilon) {
-      parameters[1] = -((start.x - constraint.geometry.x) * delta.x +
-                        (start.y - constraint.geometry.y) * delta.y) /
-                      radial_length_squared;
-    }
-    const bool present[2] = {fabs(delta.z) > epsilon, radial_length_squared > epsilon * epsilon};
-    for (uint index = 0u; index < 2u; ++index) {
-      if (!present[index]) {
-        continue;
-      }
-      const float3 point = (start + (delta * clamp(parameters[index], 0.0f, 1.0f)));
-      const ExternalSurfacePoint surface = external_surface(point, constraint, epsilon);
-      if (surface.signed_distance <= result.surface.signed_distance) {
-        result = external_minimum(point, surface);
-      }
-    }
-  }
-  return result;
-}
-
 // One contact: the centerline point it acts at, the contact normal pointing
 // out of the constraint into the cell, its separation, and its location.
 struct ExternalCandidate {
@@ -232,6 +118,8 @@ struct ExternalCandidate {
   float3 normal;
   float separation;
   uint location;
+  // The share of a full contact's force that it pushes with.
+  float weight;
 };
 
 // The contacts of one pair.
@@ -241,12 +129,96 @@ struct ExternalEvaluation {
 };
 
 inline void external_add(thread ExternalEvaluation& evaluation, uint location,
-                         float3 centerline_point, float3 normal, float separation) {
+                         float3 centerline_point, float3 normal, float separation, float weight) {
   const uint index = evaluation.count++;
   evaluation.contacts[index].centerline_point = centerline_point;
   evaluation.contacts[index].normal = normal;
   evaluation.contacts[index].separation = separation;
   evaluation.contacts[index].location = location;
+  evaluation.contacts[index].weight = weight;
+}
+
+// The point of a finite body nearest to `point`, for the body with its surface
+// moved in by `inset`.
+inline float3 external_nearest_point(float3 point, ExternalConstraint constraint, float inset) {
+  const float3 origin = float3(constraint.geometry.x, constraint.geometry.y, constraint.geometry.z);
+  const float3 delta = (point - origin);
+  if (constraint.kind == constraint_box) {
+    const float x = constraint.parameters.x - inset;
+    const float y = constraint.parameters.y - inset;
+    const float z = constraint.parameters.z - inset;
+    return (origin + float3(clamp(delta.x, -x, x), clamp(delta.y, -y, y), clamp(delta.z, -z, z)));
+  }
+  const bool sphere = constraint.kind == constraint_sphere;
+  const float3 radial = float3(delta.x, delta.y, sphere ? delta.z : 0.0f);
+  const float reach = constraint.geometry.w - inset;
+  const float distance = length(radial);
+  const float3 held = distance > reach ? (radial * (reach / distance)) : radial;
+  const float half_height = constraint.parameters.x - inset;
+  return (origin +
+          float3(held.x, held.y, sphere ? held.z : clamp(delta.z, -half_height, half_height)));
+}
+
+// The contacts of a cell with a finite body it lives outside of.
+//
+// The body pushes as a slightly smaller one with a skin of thickness `skin`,
+// which rounds its edges, so that the way out of it turns without a jump as a
+// cell passes an edge. The skin is a twentieth of the cell's radius, thin enough
+// that the seam between two blocks of one wall stays flat to a thousandth of it. Each endpoint
+// touches the body, and so does the point between them where the centerline comes nearest to it.
+// That contact gains its weight as the point comes nearer than both endpoints, over the thickness
+// of the skin. Of points equally near, a slight preference for the
+// middle of the cell picks one, so that the point moves without a jump too.
+// The push fades out where the centerline enters the smaller body.
+inline void external_obstacle_contacts(thread ExternalEvaluation& evaluation, float3 middle,
+                                       float3 direction, float half_length, float radius,
+                                       ExternalConstraint constraint, float margin, float epsilon) {
+  float least_extent = constraint.geometry.w;
+  if (constraint.kind == constraint_box) {
+    least_extent =
+        min(min(constraint.parameters.x, constraint.parameters.y), constraint.parameters.z);
+  } else if (constraint.kind == constraint_cylinder) {
+    least_extent = min(least_extent, constraint.parameters.x);
+  }
+  const float skin = min(0.05f * radius, least_extent);
+  const float3 nearest_middle = external_nearest_point(middle, constraint, skin);
+  if (length((middle - nearest_middle)) - half_length >= skin + radius + margin) {
+    return;
+  }
+  float lower = -half_length;
+  float upper = half_length;
+  for (uint iteration = 0u; iteration < segment_minimization_iterations; ++iteration) {
+    const float place = 0.5f * (lower + upper);
+    const float3 point = (middle + (direction * place));
+    const float3 away = (point - external_nearest_point(point, constraint, skin));
+    if (dot(away, direction) + external_middle_preference * place > 0.0f) {
+      upper = place;
+    } else {
+      lower = place;
+    }
+  }
+  const float places[3] = {-half_length, half_length, 0.5f * (lower + upper)};
+  float nearest_endpoint = INFINITY;
+  for (uint location = 0u; location < 3u; ++location) {
+    const float3 point = (middle + (direction * places[location]));
+    const float3 away = (point - external_nearest_point(point, constraint, skin));
+    const float distance = length(away);
+    float weight = min(distance / skin, 1.0f);
+    if (location == location_interior) {
+      weight *= clamp((nearest_endpoint - distance) / skin, 0.0f, 1.0f);
+    } else {
+      nearest_endpoint = min(nearest_endpoint, distance);
+    }
+    const float separation = distance - skin - radius;
+    if (separation >= margin || (location == location_interior && !(weight > 0.0f))) {
+      continue;
+    }
+    // Where the centerline has entered the smaller body the contact has no
+    // weight, and any unit vector serves.
+    const float3 normal =
+        distance > epsilon ? (away * (-1.0f / distance)) : float3(-1.0f, 0.0f, 0.0f);
+    external_add(evaluation, location, point, normal, separation, weight);
+  }
 }
 
 // Every face of a box or cylinder container that an endpoint is near, one
@@ -272,7 +244,7 @@ inline void external_container_faces(thread ExternalEvaluation& evaluation, floa
           external_add(
               evaluation, endpoint, endpoints[endpoint],
               float3(axis == 0u ? sign : 0.0f, axis == 1u ? sign : 0.0f, axis == 2u ? sign : 0.0f),
-              separation);
+              separation, 1.0f);
         }
       }
       continue;
@@ -283,14 +255,14 @@ inline void external_container_faces(thread ExternalEvaluation& evaluation, floa
                                                     : float3(1.0f, 0.0f, 0.0f);
     const float barrel = constraint.geometry.w - radial_distance - radius;
     if (barrel < margin) {
-      external_add(evaluation, endpoint, endpoints[endpoint], radial, barrel);
+      external_add(evaluation, endpoint, endpoints[endpoint], radial, barrel, 1.0f);
     }
     for (uint side = 0u; side < 2u; ++side) {
       const float sign = side == 0u ? -1.0f : 1.0f;
       const float separation = constraint.parameters.x - sign * delta.z - radius;
       if (separation < margin) {
         external_add(evaluation, endpoint, endpoints[endpoint], float3(0.0f, 0.0f, sign),
-                     separation);
+                     separation, 1.0f);
       }
     }
   }
@@ -313,7 +285,6 @@ inline ExternalEvaluation external_evaluate(float4 center, float4 axis,
       (middle - (direction * half_length)),
       (middle + (direction * half_length)),
   };
-  const bool finite = constraint.kind != constraint_plane;
   const bool outside =
       constraint.kind == constraint_plane || constraint.allowed_region == region_outside;
   if (data.every_face != 0u && !outside &&
@@ -322,59 +293,18 @@ inline ExternalEvaluation external_evaluate(float4 center, float4 axis,
                              epsilon);
     return evaluation;
   }
-  const ExternalSurfacePoint surfaces[2] = {
-      external_surface(endpoints[0], constraint, epsilon),
-      external_surface(endpoints[1], constraint, epsilon),
-  };
-  if (finite && outside) {
-    if (constraint.kind != constraint_sphere) {
-      const float reach = radius + margin;
-      float3 extent =
-          constraint.kind == constraint_box
-              ? float3(constraint.parameters.x, constraint.parameters.y, constraint.parameters.z)
-              : float3(constraint.geometry.w, constraint.geometry.w, constraint.parameters.x);
-      extent = float3(extent.x + reach, extent.y + reach, extent.z + reach);
-      const float3 origin =
-          float3(constraint.geometry.x, constraint.geometry.y, constraint.geometry.z);
-      if (!external_segment_meets_bounds(endpoints[0], endpoints[1], (origin - extent),
-                                         (origin + extent))) {
-        return evaluation;
-      }
-    }
-    const ExternalMinimum minimum =
-        external_segment_minimum(endpoints[0], endpoints[1], constraint, epsilon);
-    if (minimum.surface.signed_distance - radius >= margin) {
-      return evaluation;
-    }
-    // A minimum at an endpoint leaves the other endpoint free to be inside
-    // the surface too. Each active endpoint then needs its own row: a single
-    // row lets the solve answer with a rotation about the rod's center that
-    // drives the unconstrained end deeper.
-    const float nearest = surfaces[0].signed_distance < surfaces[1].signed_distance
-                              ? surfaces[0].signed_distance
-                              : surfaces[1].signed_distance;
-    const bool at_endpoint = nearest - minimum.surface.signed_distance <= epsilon;
-    for (uint endpoint = 0u; at_endpoint && endpoint < 2u; ++endpoint) {
-      const float separation = surfaces[endpoint].signed_distance - radius;
-      if (separation < margin) {
-        external_add(evaluation, endpoint, endpoints[endpoint],
-                     (surfaces[endpoint].outward * -1.0f), separation);
-      }
-    }
-    if (evaluation.count == 0u) {
-      external_add(evaluation, location_interior, minimum.point, (minimum.surface.outward * -1.0f),
-                   minimum.surface.signed_distance - radius);
-    }
-  } else {
-    for (uint endpoint = 0u; endpoint < 2u; ++endpoint) {
-      const float separation =
-          (outside ? surfaces[endpoint].signed_distance : -surfaces[endpoint].signed_distance) -
-          radius;
-      if (separation < margin) {
-        external_add(evaluation, endpoint, endpoints[endpoint],
-                     outside ? (surfaces[endpoint].outward * -1.0f) : surfaces[endpoint].outward,
-                     separation);
-      }
+  if (constraint.kind != constraint_plane && outside) {
+    external_obstacle_contacts(evaluation, middle, direction, half_length, radius, constraint,
+                               margin, epsilon);
+    return evaluation;
+  }
+  for (uint endpoint = 0u; endpoint < 2u; ++endpoint) {
+    const ExternalSurfacePoint surface = external_surface(endpoints[endpoint], constraint, epsilon);
+    const float separation =
+        (outside ? surface.signed_distance : -surface.signed_distance) - radius;
+    if (separation < margin) {
+      external_add(evaluation, endpoint, endpoints[endpoint],
+                   outside ? (surface.outward * -1.0f) : surface.outward, separation, 1.0f);
     }
   }
   return evaluation;
@@ -412,7 +342,7 @@ inline void external_pair_fill(uint pair, ExternalContactData data, device const
     record->normal.x = contact.normal.x;
     record->normal.y = contact.normal.y;
     record->normal.z = contact.normal.z;
-    record->normal.w = 0.0f;
+    record->normal.w = contact.weight;
     record->cell = cell;
     record->constraint = constraint;
     record->location = contact.location;

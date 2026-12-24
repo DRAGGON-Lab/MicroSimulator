@@ -32,9 +32,21 @@ The square in $\lambda$ is what makes the closest points usable. They move at a 
 
 In the solve, a contact of weight $w$ has its row scaled by $\sqrt w$: its unit force, torques, levers, offset, and the most it pulls. Its compliance stays as it is. The force is then $w$ times the spring's, and the diagonal of the problem keeps the size it has for full contacts, where dividing the compliance by $w$ would let a contact of little weight set the solver's step length.
 
+### Obstacles
+
+An obstacle that cells live outside pushes as a smaller convex body $K$ with a skin of thickness $\rho = r/20$, or the obstacle's least half-extent if that is less. A point $p$ of the centerline is a distance $\delta(p) = |p - \pi_K(p)|$ from $K$, where $\pi_K$ takes the nearest point of $K$. The contact there has separation $\delta - \rho - r$, its normal lies along $p - \pi_K(p)$, and it has the weight $\min(1, \delta/\rho)$. Because $\pi_K$ moves no farther than $p$ does, the normal turns continuously around an edge. On a flat face the skin changes nothing, and at the seam between two flush blocks the surface dips by about $\rho^2 / 2(r + \rho)$, a thousandth of the radius. A thicker skin deepens that seam and rounds the mouths of narrow traps.
+
+Each end of the centerline is a contact. The third is at the point $s$ between them that minimizes $\delta(s)^2 + 10^{-3} s^2$, with $s$ measured from the middle of the cell. The second term picks one point where the cell lies flat, and makes the point move continuously. The weight of the third contact also has the factor $\min(1, (\delta_{\mathrm{end}} - \delta(s)) / \rho)$, where $\delta_{\mathrm{end}}$ is the distance of the nearer end, so that it vanishes where an end is as near.
+
+### Accepting a substep
+
+A substep is accepted when each overlap is no more than its force presses in. Where the weight fades that test says nothing, since a contact of no weight has no force at any depth. A substep therefore also may not deepen an overlap by more than 0.05 µm beyond where it began, once the overlap reaches the depth at which cells of a pair begin to lose their push, or at which a centerline enters a wall. A substep that does is tried again at a shorter length, so a cell can be pressed through another and cannot leap through it.
+
 ## Consequences
 
 - Rods whose centerlines meet exactly do not push on each other. Two founders at one place stay there until growth, division, or another cell moves one of them. A planar arrangement of rods stays planar.
 - Compared with a rule that switches between one contact and two, colonies grown from 16 seeds each show no change that the spread between seeds does not cover, in extent, packing, shape, and local alignment. That holds for free colonies of 1,024 cells and for 256 cells in a channel 10 µm wide. The solver takes 7% fewer iterations on the free colonies and the same number in the channel.
+- The force on a cell that tips over the edge of a box or cylinder has no jump, where a rule that keeps only the nearest point of the centerline moves the push from one end of the cell to the other. Eight colonies grown against the walls of a trap hold 257 to 277 cells, and 256 to 279 with contacts that jump at those edges.
+- A cell placed with its centerline inside an obstacle stays there until something moves it.
 - A pair just past the end of the length it shares pushes with half the force of a pair well inside it.
 - The weight has a place in the contact record that the backends share, and each backend computes it in its own narrow phase.

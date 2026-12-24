@@ -382,7 +382,7 @@ def test_box_constraints_participate_in_the_contact_solve(backend: BackendKind) 
     cell_id = simulation.add_cell(cell)
 
     box = BoxConstraintInit()
-    box.half_extents = Vec3(1.0, 1.0, 1.0)
+    box.half_extents = Vec3(1.0, 2.0, 1.0)
     box.allowed_region = ConstraintRegion.OUTSIDE
     constraint_id = simulation.add_box_constraint(box)
 
@@ -405,7 +405,7 @@ def test_finite_wall_detects_midspan_capsule_contact(backend: BackendKind) -> No
         pytest.skip("native backend is not built")
     simulation = Simulation(backend)
     cell = CellInit()
-    cell.position = Vec3(0.0, 0.75, 0.0)
+    cell.position = Vec3(0.0, 1.25, 0.0)
     cell.direction = Vec3(1.0, 0.0, 0.0)
     cell.length = 3.5
     cell.radius = 0.5
@@ -422,12 +422,12 @@ def test_finite_wall_detects_midspan_capsule_contact(backend: BackendKind) -> No
     assert contact.constraint_kind == ExternalConstraintKind.BOX
     assert contact.location == RodContactLocation.INTERIOR
     assert math.isclose(contact.point_on_cell.x, 0.0, abs_tol=2.0e-5)
-    assert math.isclose(contact.point_on_cell.y, 0.25, abs_tol=2.0e-5)
+    assert math.isclose(contact.point_on_cell.y, 0.75, abs_tol=2.0e-5)
     assert math.isclose(contact.normal.y, -1.0, abs_tol=2.0e-5)
-    assert math.isclose(contact.signed_separation, -0.75, abs_tol=2.0e-5)
+    assert math.isclose(contact.signed_separation, -0.25, abs_tol=2.0e-5)
 
     simulation.step(0.05, ContactDynamicsParameters())
-    assert simulation.cell(cell_id).position.y > 0.75
+    assert simulation.cell(cell_id).position.y > 1.25
 
 
 @pytest.mark.parametrize("backend", [BackendKind.METAL, BackendKind.CUDA])

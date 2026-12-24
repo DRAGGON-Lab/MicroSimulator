@@ -187,7 +187,7 @@ class ResidentStep : private detail::ContactDetection {
     for (std::uint32_t refinement = 0;; ++refinement) {
       result.iterations = words[MS_STEP_ITERATIONS];
       result.rotation = word_float(words[MS_STEP_ROTATION]);
-      if (words[MS_STEP_FAILED] != 0) {
+      if (words[MS_STEP_FAILED] != 0 || words[MS_STEP_CROSSED] != 0) {
         return result;
       }
       rows_hint_ = words[MS_STEP_ROWS];

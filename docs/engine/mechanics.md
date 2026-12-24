@@ -150,7 +150,9 @@ Uptake tied to volume change is therefore charged for the growth that contact al
 
 A device confines cells with constraints: planes, spheres, axis-aligned boxes, and cylinders whose axis is along $z$. A plane permits the half-space on its inward side. Each finite constraint states whether cells live inside or outside it, so a closed chamber is one inside box, a dish is one inside cylinder, and a wall or pillar is an outside box or cylinder. Oriented boxes and tilted cylinders are not provided.
 
-Constraints become rows in the same solve as cell contacts, with the wall stiffness. For a region cells live inside, both ends of the capsule are tested, and each face an end is near contributes its own row, which keeps an end in a corner from crossing the second wall. For an obstacle cells live outside, the engine minimizes the signed distance to the obstacle over the whole centerline, so a rod that straddles a thin wall or pillar at mid-span is caught even when both ends are clear. A rod lying against a flat face at a slight angle gets a row at each end, which stops the solve from turning its shallow end further in.
+Constraints become rows in the same solve as cell contacts, with the wall stiffness. For a region cells live inside, both ends of the capsule are tested, and each face an end is near contributes its own row, which keeps an end in a corner from crossing the second wall. An obstacle that cells live outside is also tested where the centerline comes nearest to it, so a rod that straddles a thin wall or pillar at mid-span is caught even when both ends are clear.
+
+The push of an obstacle varies continuously as a cell slides or tips over its edge. Edges are rounded by a twentieth of the cell's radius, so the direction of the push turns as the cell passes, and the contact between the ends gains its force as that point comes nearer than either end. An obstacle does not push a cell whose centerline lies deeper inside it than that rounding, so a founder has to be placed clear of obstacles.
 
 ### Cells that hold on to each other
 

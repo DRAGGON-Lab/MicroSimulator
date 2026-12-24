@@ -106,6 +106,7 @@ __device__ inline void step_round_begin(uint index, const ContactStepBindings& b
   b.status[MS_STEP_MOVE_ROTATION] = 0u;
   b.status[MS_STEP_MOVE_INVALID] = 0u;
   b.status[MS_STEP_MAX_OVERLAP] = 0u;
+  b.status[MS_STEP_CROSSED] = 0u;
   b.status[MS_STEP_FOUND] = 0u;
   b.status[MS_STEP_OVERLAPPING] = 0u;
 }
@@ -470,7 +471,7 @@ __device__ inline void step_touches_fill(uint index, const ContactStepBindings& 
     ExternalContactRecord record = b.wall_records[index - cells];
     ulong id = b.constraints[record.constraint].id;
     touch.point = record.point;
-    touch.normal = make_float4(record.normal.x, record.normal.y, record.normal.z, 1.0f);
+    touch.normal = record.normal;
     touch.first = record.cell;
     touch.second = MS_STEP_NO_SECOND;
     touch.partner_low = uint(id & 0xffffffffu);
@@ -548,6 +549,7 @@ __device__ inline ContactRowData step_make_row(ContactTouch touch, const Contact
   row.second_slot = touch.second;
   row.lower = -scale * step_hold(touch, b, p);
   row.upper = INFINITY;
+  row.weight = touch.normal.w;
   float offset = separation > -p.recovery ? separation : -p.recovery;
   float row_compliance =
       separation < -p.recovery ? compliance * p.recovery / -separation : compliance;
@@ -824,7 +826,8 @@ __device__ inline void step_surface(uint cell, const ContactStepBindings& b, Con
     // A wall's row pushes and never pulls, which sets it apart from a link's.
     if (b.rows[row].second_slot == MS_STEP_NO_SECOND && b.rows[row].lower == 0.0f &&
         separation < 0.0f) {
-      pressed += -separation / b.rows[row].second_angular.w;
+      // The row's gap and its force are each scaled by the root of its weight.
+      pressed += sqrtf(b.rows[row].weight) * -separation / b.rows[row].second_angular.w;
     }
   }
   if (!(pressed > 0.0f)) {
@@ -1046,7 +1049,8 @@ __device__ inline void step_move_check(uint index, const ContactStepBindings& b,
 }
 
 // Flags each contact at the trial geometry that overlaps by more than the
-// slack plus what its own force presses in.
+// slack plus what its own force presses in, and records a move that takes a
+// cell through another or into a wall.
 __device__ inline void step_overlap_flags(uint index, const ContactStepBindings& b,
                                           ContactStepParams p) {
   if (index >= p.touch_capacity || step_gated(b)) {
@@ -1059,15 +1063,32 @@ __device__ inline void step_overlap_flags(uint index, const ContactStepBindings&
   ContactTouch touch = b.found[index];
   uint4 key = step_key(touch);
   float force = 0.0f;
+  float started = 0.0f;
   for (uint entry = b.keyed_offsets[key.x]; entry < b.keyed_offsets[key.x + 1u]; ++entry) {
     uint row = b.keyed_rows[entry];
     if (step_same_key(b.keys[row], key)) {
       force += b.multipliers[row];
+      // The rows of the contacts the substep begins with come first.
+      if (row < b.status[MS_STEP_TOUCHES]) {
+        started = fmaxf(started, -b.touches[row].point.w);
+      }
     }
   }
   float depth = -touch.point.w;
   if (depth > 0.0f) {
     step_raise(b, MS_STEP_MAX_OVERLAP, depth);
+  }
+  // The push of a contact fades as centerlines meet, or as one enters a wall,
+  // so its force cannot tell a cell that was pressed there from one that leapt
+  // there. A move that takes a contact so deep has to do it gradually.
+  float first_radius = b.base_axes[touch.first].w;
+  float fading = first_radius;
+  if (touch.second != MS_STEP_NO_SECOND) {
+    float second_radius = b.base_axes[touch.second].w;
+    fading += second_radius - 0.5f * fminf(first_radius, second_radius);
+  }
+  if (depth > fading && depth > started + p.recovery) {
+    b.status[MS_STEP_CROSSED] = 1u;
   }
   // A solve that stopped at the residual of rounding leaves overlaps of its
   // size, which no further row would resolve. A multiplier presses in the

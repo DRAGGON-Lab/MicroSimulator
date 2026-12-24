@@ -98,6 +98,7 @@ ExternalContactGraph finish_external_contacts(
         .point_on_cell = {record.point.x, record.point.y, record.point.z},
         .normal = {record.normal.x, record.normal.y, record.normal.z},
         .signed_separation = record.point.w,
+        .weight = record.normal.w,
     });
   }
   std::ranges::stable_sort(contacts, {}, [](const ExternalContact& contact) {
