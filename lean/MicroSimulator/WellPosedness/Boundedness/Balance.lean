@@ -80,10 +80,10 @@ theorem amount_le (sound : model.isSound) (covered : model.coversDevice)
   have carries := (carries k (isStraight_of_isSound sound)).later start.t
   obtain ⟨U, u_le⟩ := carries.bounded
   have whole (z : Number start → ℝ) (i : start.alive) :
-      ∫ x, (weights.near z i).w x ∂model.device.volume = 1 := by
+      ∫ x, (weights.near z i).w x ∂model.device.volume ≤ 1 := by
     rw [tents.near_eq z i]
-    exact Kernel.setIntegral_tent model.device model.environment.device.region.nearest
-      model.environment.device.region.nearest_mem (fun rod => 5 / 2 * rod.r)
+    exact Kernel.setIntegral_tent_le_one model.device model.environment.device.region.seat
+      model.environment.device.region.seat_mem (fun rod => 5 / 2 * rod.r)
         (fun rod => mul_pos (by norm_num) rod.r_pos) _
   have grows := course.above_le T_nonneg bounded carries.D_pos carries.measurable u_le
     (fun t => model.passes_stream _) (M := model.highest k)

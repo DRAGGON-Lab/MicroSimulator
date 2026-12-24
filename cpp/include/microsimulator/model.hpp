@@ -131,6 +131,10 @@ struct StepReport {
   std::size_t divisions{0};
   std::size_t removals{0};
   std::size_t transitions{0};
+  // The cells whose centers the step left inside a wall that blocks signals.
+  // Such a cell reads and exchanges less than one in open fluid, and nothing
+  // where its center lies its own radius deep.
+  std::size_t cells_in_walls{0};
   bool flow_resolved{false};
   // The sum of the forces the fluid exerted on the cells over the step's
   // last contact substep, in pN. Zero for a model without mechanics.

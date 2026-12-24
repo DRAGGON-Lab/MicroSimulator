@@ -89,6 +89,12 @@ class Simulation {
       const ContactParameters& parameters = ContactParameters{});
   [[nodiscard]] ExternalContactGraph find_external_contacts(
       const ConstraintContactParameters& parameters = ConstraintContactParameters{});
+  // Each cell's touch with the fluid of the signal grid, by slot: one in open
+  // fluid, falling to none where a cell's center lies its radius deep in a
+  // wall that blocks signals. Empty without a grid.
+  [[nodiscard]] std::vector<FluidContact> fluid_contacts() const;
+  // How many cells have their center inside a wall that blocks signals.
+  [[nodiscard]] std::size_t cells_in_walls() const;
   // How much room the constraints leave each of these spheres of one radius,
   // from one for a sphere that overlaps none of them down to zero for one
   // whose center has reached a surface.

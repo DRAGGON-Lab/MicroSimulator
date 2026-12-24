@@ -765,6 +765,7 @@ void bind_model(nb::module_& module) {
       .def_ro("divisions", &ms::StepReport::divisions)
       .def_ro("removals", &ms::StepReport::removals)
       .def_ro("transitions", &ms::StepReport::transitions)
+      .def_ro("cells_in_walls", &ms::StepReport::cells_in_walls)
       .def_ro("flow_resolved", &ms::StepReport::flow_resolved)
       .def_ro("flow_coupling_residual", &ms::StepReport::flow_coupling_residual)
       .def_ro("fluid_force", &ms::StepReport::fluid_force)

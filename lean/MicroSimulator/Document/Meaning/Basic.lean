@@ -40,7 +40,11 @@ do not hold it back.
 ## The surroundings of a cell
 
 A cell reads and exchanges signals through a tent of `5/2` of its radius. Its biomass, where it
-breaks a signal down, is spread over a tent of a radius that the document states.
+breaks a signal down, is spread over a tent of a radius that the document states. A tent leaves out
+the walls that block signals, and it reaches past one that is thinner than the tent is wide. A cell
+whose center is pushed into such a wall loses touch with the fluid by degrees, `exposure`, and reads
+and exchanges nothing where its center is one of its radii deep. Its breakdown of a signal ends at
+two fifths of the radius over which that is spread.
 
 ## The events of a cell
 
@@ -209,8 +213,8 @@ variable (model : Model)
 
 /-- A tent kernel in the device of a document. -/
 noncomputable def tentOf (R : Rod → ℝ) (R_pos : ∀ rod, 0 < R rod) : Kernel model.device :=
-  .tent model.device model.environment.device.region.nearest
-    model.environment.device.region.nearest_mem R R_pos
+  .tent model.device model.environment.device.region.seat
+    model.environment.device.region.seat_mem R R_pos
 
 /-- **The kernel through which a cell reads and exchanges signals**, a tent of `5/2` of its
 radius. -/

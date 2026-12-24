@@ -68,6 +68,12 @@ theorem yielding_eq : model.coupled.yielding now i = shortening (model := model)
 /-- **A cell reads the velocity of fluid that moves alike everywhere.** -/
 theorem read_current (rod : Rod) (t : ℝ) : model.coupled.dragKernel.read rod
     (model.device.uniformVelocity (model.current t)).fst = model.current t := by
+  by_cases still : model.current t = 0
+  · rw [still]
+    refine integral_eq_zero_of_ae ?_
+    filter_upwards [model.device.coeFn_uniformVelocity_zero] with x zero
+    exact (congrArg _ zero).trans (smul_zero _)
+  have seated := model.seat_mem_closure still rod.x
   have same : model.coupled.dragKernel.read rod
       (model.device.uniformVelocity (model.current t)).fst =
         ∫ x in model.device.Ω, model.coupled.dragKernel.w rod x • model.current t := by
@@ -76,9 +82,11 @@ theorem read_current (rod : Rod) (t : ℝ) : model.coupled.dragKernel.read rod
     rw [same]
   rw [same, integral_smul_const]
   refine (congrArg (· • model.current t) ?_).trans (one_smul ℝ _)
-  exact Kernel.setIntegral_tent model.device model.environment.device.region.nearest
-    model.environment.device.region.nearest_mem (fun _ => (model.flowFeedback.averagingRadius : ℚ))
-      (fun _ => Rat.cast_pos.mpr model.flowFeedback.averagingRadius.2) rod
+  exact (Kernel.setIntegral_tent model.device (closure_nonempty_iff.mp ⟨_, seated⟩)
+    model.environment.device.region.seat model.environment.device.region.seat_mem
+    (fun _ => (model.flowFeedback.averagingRadius : ℚ))
+    (fun _ => Rat.cast_pos.mpr model.flowFeedback.averagingRadius.2) rod).trans
+      (exposure_eq_one _ _ seated)
 
 /-- A cell of the coupled model moves so. -/
 theorem velocity_eq (flowing : now.u = model.device.uniformVelocity (model.current now.t)) :

@@ -78,7 +78,7 @@ struct Deposition::Impl {
   id<MTLComputePipelineState> fill;
   id<MTLComputePipelineState> sites;
 
-  Buffer centers, radii, channels, solid, boxes, cell_weights, status, counts, scan_totals, cursors,
+  Buffer centers, radii, channels, solid, boxes, cell_weights, counts, scan_totals, cursors,
       entries, density, channel_density, samples, sampled;
 
   // Encodes the inclusive prefix sum of the `count` values in `values`, in
@@ -129,7 +129,6 @@ BiomassDeposit Deposition::deposit(const SignalGridSpec& spec, const DepositCell
     impl.boxes.reserve(impl.device, plan.centers.size() * sizeof(device::DepositBox),
                        "deposit boxes");
     impl.cell_weights.reserve(impl.device, plan.weight_count() * sizeof(float), "deposit weights");
-    impl.status.zero(impl.device, cell_count * sizeof(std::uint32_t), "deposit status");
     const auto site_bytes = static_cast<std::size_t>(site_count) * sizeof(std::uint32_t);
     impl.counts.zero(impl.device, site_bytes, "deposit counts");
     impl.cursors.zero(impl.device, site_bytes, "deposit cursors");
@@ -155,8 +154,7 @@ BiomassDeposit Deposition::deposit(const SignalGridSpec& spec, const DepositCell
     [encoder setBuffer:impl.solid offset:0 atIndex:1];
     [encoder setBuffer:impl.boxes offset:0 atIndex:2];
     [encoder setBuffer:impl.cell_weights offset:0 atIndex:3];
-    [encoder setBuffer:impl.status offset:0 atIndex:4];
-    [encoder setBytes:&grid length:sizeof(grid) atIndex:5];
+    [encoder setBytes:&grid length:sizeof(grid) atIndex:4];
     dispatch(encoder, impl.weights, cell_count);
 
     if (sampled_values != 0) {
@@ -199,7 +197,6 @@ BiomassDeposit Deposition::deposit(const SignalGridSpec& spec, const DepositCell
     [encoder endEncoding];
     wait_for_command(command, "Metal deposition command failed");
   }
-  detail::check_deposit_status(impl.status.read<std::uint32_t>(cell_count));
   BiomassDeposit result;
   result.density = impl.density.read<float>(site_count);
   result.channel_count = plan.grid.channel_count;

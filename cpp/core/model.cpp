@@ -15,6 +15,7 @@
 #include "core/crowding.hpp"
 #include "core/division.hpp"
 #include "core/flow_grid.hpp"
+#include "core/fluid_contact.hpp"
 #include "core/model_access.hpp"
 #include "core/model_documents.hpp"
 #include "core/random.hpp"
@@ -671,9 +672,9 @@ void Model::Impl::build() {
   assemble_simulation();
   compile();
   add_founders();
-  if (const auto* grid = simulation->signal_grid(); grid != nullptr) {
+  if (simulation->has_signal_grid()) {
     try {
-      validate_cell_rule_samples(simulation->world(), *grid);
+      static_cast<void>(simulation->fluid_contacts());
     } catch (const std::exception& error) {
       throw ModelError(
           std::string("a founder lies where the device's signals cannot be sampled: ") +
@@ -1314,10 +1315,17 @@ void Model::Impl::refresh_medium(std::span<const float> values) {
   const auto channel_count = degraded + (slowed_diffusion ? 2 : 0);
   cells.channel_count = static_cast<std::uint32_t>(channel_count);
   cells.channels.resize(cell_count * channel_count);
+  const auto geometry = simulation->world().geometry_state();
   for (std::size_t cell = 0; cell < cell_count; ++cell) {
+    const auto share =
+        degraded == 0 ? 0.0F
+                      : detail::fluid_share(spec, simulation->constraints(),
+                                            {geometry.position_x[cell], geometry.position_y[cell],
+                                             geometry.position_z[cell]},
+                                            detail::tent_fade * definition.degradation_radius);
     for (std::size_t channel = 0; channel < degraded; ++channel) {
       cells.channels[(channel * cell_count) + cell] =
-          values[(cell * width) + degradation_outputs[channel].second];
+          share * values[(cell * width) + degradation_outputs[channel].second];
     }
   }
   if (slowed_diffusion) {
@@ -2275,6 +2283,7 @@ void Model::Impl::step(float dt) {
   } else {
     std::ignore = step.advance(dt);
   }
+  report.cells_in_walls = simulation->cells_in_walls();
   report.signals = simulation->last_signal_solve_report();
   advance_reservoirs(dt, overflows, report);
   for (const auto& levels : reservoir_levels) {

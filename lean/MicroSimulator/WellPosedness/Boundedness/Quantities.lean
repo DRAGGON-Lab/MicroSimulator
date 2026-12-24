@@ -139,8 +139,7 @@ theorem isBounded_device (covered : model.coversDevice) (k : Fin model.names.sig
     cases lattice with
     | none => simp [shape, some_signal] at covered
     | some lattice =>
-      simp only [Shape.region, Lattice.region, Device.box]
-      exact isBounded_boxRegion _ _
+      exact (isBounded_boxRegion lattice.low lattice.high).subset (Wall.cutAll_subset _)
 
 /-- **A cell reads at most a multiple of the amount** of a signal, the same for all cells. -/
 theorem exists_read_le (covered : model.coversDevice) (limits : model.Limits) :
@@ -151,7 +150,7 @@ theorem exists_read_le (covered : model.coversDevice) (limits : model.Limits) :
   · exact ⟨1, le_rfl, fun _ _ _ k => none.elim k⟩
   have bounded := isBounded_device covered k₀
   obtain ⟨W, W_nonneg, weight_le⟩ := Kernel.exists_tent_le model.device bounded
-    model.environment.device.region.nearest model.environment.device.region.nearest_mem
+    model.environment.device.region.seat model.environment.device.region.seat_mem
     (fun rod => 5 / 2 * rod.r) (fun rod => mul_pos (by norm_num) rod.r_pos)
     (greatest := 5 / 2 * limits.thickest) (mul_pos (by norm_num : (0 : ℝ) < 5 / 2)
       limits.thinnest_pos)

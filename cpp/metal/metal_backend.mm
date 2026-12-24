@@ -118,8 +118,9 @@ class MetalBackend final : public ComputeBackend {
 
   [[nodiscard]] std::vector<float> evaluate_cell_rules(const WorldState& state,
                                                        const SignalGrid* grid,
+                                                       std::span<const FluidContact> contacts,
                                                        const CellRulePlan& plan) override {
-    const auto launch = detail::plan_cell_rules(state, grid, plan);
+    const auto launch = detail::plan_cell_rules(state, grid, contacts, plan);
     std::vector<float> results(launch.result_count());
     if (results.empty()) {
       return results;
@@ -139,6 +140,7 @@ class MetalBackend final : public ComputeBackend {
         [encoder setBuffer:buffers[slot] offset:0 atIndex:slot];
       }
       [encoder setBytes:&launch.data length:sizeof(launch.data) atIndex:buffers.size()];
+      [encoder setBuffer:cell_rule_contacts_ offset:0 atIndex:buffers.size() + 1];
       dispatch(encoder, cell_rules_pipeline_, launch.data.cell_count);
       [encoder endEncoding];
       wait_for_command(command_buffer, "Metal cell-rule command failed");
@@ -148,9 +150,10 @@ class MetalBackend final : public ComputeBackend {
     return results;
   }
 
-  void advance_reactions(WorldState& state, const SignalGrid* grid, const ReactionPlan& plan,
+  void advance_reactions(WorldState& state, const SignalGrid* grid,
+                         std::span<const FluidContact> contacts, const ReactionPlan& plan,
                          std::span<const std::uint64_t> streams, float dt) override {
-    const auto launch = detail::plan_reactions(state, grid, plan, streams, dt);
+    const auto launch = detail::plan_reactions(state, grid, contacts, plan, streams, dt);
     write_cell_rules(launch.rules);
     auto& buffers = reaction_buffers_;
     constexpr auto what = "reaction storage";
@@ -178,6 +181,7 @@ class MetalBackend final : public ComputeBackend {
         [encoder setBytes:&launch.data
                    length:sizeof(launch.data)
                   atIndex:inputs + buffers.size() + 1];
+        [encoder setBuffer:cell_rule_contacts_ offset:0 atIndex:inputs + buffers.size() + 2];
         dispatch(encoder, reactions_pipeline_, data.cell_count);
         [encoder endEncoding];
         wait_for_command(command_buffer, "Metal reaction command failed");
@@ -188,11 +192,13 @@ class MetalBackend final : public ComputeBackend {
   }
 
   std::optional<SignalSolveReport> advance_rates(WorldState& state, SignalGrid* grid,
+                                                 std::span<const FluidContact> contacts,
                                                  const RatePlan& plan,
                                                  std::span<const float> previous_lengths,
                                                  std::span<const float> increments,
                                                  float dt) override {
-    const auto launch = detail::plan_rates(state, grid, plan, previous_lengths, increments, dt);
+    const auto launch =
+        detail::plan_rates(state, grid, contacts, plan, previous_lengths, increments, dt);
     const auto& [shape, origin, spacing] = std::tie(launch.shape, launch.origin, launch.spacing);
     const auto cell_count = launch.cell_count;
     if (cell_count == 0 && grid == nullptr) {
@@ -204,6 +210,7 @@ class MetalBackend final : public ComputeBackend {
     coupled_cell_types_.write(device_, launch.cell_types, "coupled cell types");
     coupled_properties_.write(device_, launch.properties, "coupled cell properties");
     coupled_centers_.write(device_, launch.centers, "coupled cell centers");
+    coupled_contacts_.write(device_, launch.contacts, "coupled fluid contacts");
     coupled_geometry_.write(device_, launch.geometry, "coupled cell geometry");
     coupled_instructions_.write(device_, launch.instructions, "coupled rate instructions");
     coupled_species_outputs_.write(device_, launch.species_outputs, "coupled species outputs");
@@ -259,13 +266,14 @@ class MetalBackend final : public ComputeBackend {
         [encoder setBytes:&cell_count length:sizeof(cell_count) atIndex:20];
         [encoder setBuffer:obstacles_buffer offset:0 atIndex:21];
         [encoder setBytes:&launch.property_count length:sizeof(launch.property_count) atIndex:22];
+        [encoder setBuffer:coupled_contacts_ offset:0 atIndex:23];
         dispatch(encoder, coupled_cells_pipeline_, cell_count);
         if (launch.exchanges()) {
           id<MTLBuffer> scatter_ends =
               encode_coupled_scatter_lists(encoder, shape, origin, spacing, cell_count);
           [encoder setBuffer:coupled_grid_levels_ offset:0 atIndex:0];
           [encoder setBuffer:coupled_grid_output_ offset:0 atIndex:1];
-          [encoder setBuffer:coupled_centers_ offset:0 atIndex:2];
+          [encoder setBuffer:coupled_contacts_ offset:0 atIndex:2];
           [encoder setBuffer:coupled_cell_signal_rates_ offset:0 atIndex:3];
           [encoder setBuffer:coupled_error_ offset:0 atIndex:4];
           [encoder setBytes:&shape length:sizeof(shape) atIndex:5];
@@ -342,6 +350,7 @@ class MetalBackend final : public ComputeBackend {
     buffers[9].write(device_, launch.outputs, what);
     buffers[10].reserve(device_, launch.sample_count() * sizeof(float), what);
     buffers[11].reserve(device_, launch.workspace_count() * sizeof(float), what);
+    cell_rule_contacts_.write(device_, launch.contacts, what);
   }
 
   // What the transport kernels are told of the grid on the device.
@@ -663,7 +672,7 @@ class MetalBackend final : public ComputeBackend {
     coupled_scatter_scan_a_.reserve(device_, site_bytes, "coupled scatter scan A");
     coupled_scatter_scan_b_.reserve(device_, site_bytes, "coupled scatter scan B");
 
-    [encoder setBuffer:coupled_centers_ offset:0 atIndex:0];
+    [encoder setBuffer:coupled_contacts_ offset:0 atIndex:0];
     [encoder setBuffer:coupled_scatter_stencils_ offset:0 atIndex:1];
     [encoder setBytes:&shape length:sizeof(shape) atIndex:2];
     [encoder setBytes:&origin length:sizeof(origin) atIndex:3];
@@ -719,10 +728,10 @@ class MetalBackend final : public ComputeBackend {
   id<MTLComputePipelineState> inclusive_scan_pipeline_{nil};
   id<MTLComputePipelineState> cell_rules_pipeline_{nil};
   id<MTLComputePipelineState> reactions_pipeline_{nil};
-  // The buffers of a cell rule evaluation, in the order its kernel binds them.
   // The inputs, scratch, results, and status of a cell rule evaluation, in the
   // order its kernel binds them. The reactions bind the first twelve too.
   std::array<Buffer, 14> cell_rule_buffers_{};
+  Buffer cell_rule_contacts_;
   std::array<Buffer, 5> reaction_buffers_{};
   std::unique_ptr<metal::FlowSolver> flow_solver_;
   std::unique_ptr<metal::Deposition> deposition_;
@@ -752,6 +761,7 @@ class MetalBackend final : public ComputeBackend {
 
   Buffer coupled_species_levels_;
   Buffer coupled_centers_;
+  Buffer coupled_contacts_;
   Buffer coupled_geometry_;
   Buffer coupled_growth_rates_;
   Buffer coupled_cell_types_;

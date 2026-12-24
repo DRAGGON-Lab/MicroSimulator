@@ -762,14 +762,22 @@ def _root_.MicroSimulator.Document.Wall.leaves (lattice : Lattice) : Wall → Bo
         (lattice.shape axis : ℕ) * lattice.spacing axis ≤ center axis + half axis)
   | .box _ _ false | .cylinder .. => false
 
-/-- A device is covered: a floor, a dish, or a chamber whose walls hold no signals back. A model
-with signals or ports has a region for them, and a port of a chamber opens its whole side. -/
+/-- **No wall stands in the way of the fluid**: where a device has ports, walls that block signals
+leave all of its lattice. -/
+def _root_.MicroSimulator.Document.Shape.isClear {names : Vocabulary} : Shape names → Bool
+  | .chamber walls (some lattice) blocks ports =>
+    !blocks || ports.isEmpty || walls.all (·.leaves lattice)
+  | _ => true
+
+/-- A device is covered: a floor, a dish, or a chamber. A model with signals or ports has a region
+for them, and a port of a chamber opens its whole side. Walls that block signals may stand anywhere
+in a chamber without ports, and in one with ports they leave the lattice to the fluid. -/
 def coversDevice : Bool :=
   match model.environment.device with
   | .substrate => model.names.signals = 0
-  | .chamber walls lattice wallsBlockSignals ports =>
+  | .chamber _ lattice _ ports =>
     (lattice.isSome || (model.names.signals = 0 && ports.isEmpty)) &&
-      (!wallsBlockSignals || lattice.all fun lattice => walls.all (·.leaves lattice)) &&
+      model.environment.device.isClear &&
       ports.all fun port => port.span.isNone && port.reservoir.isNone
   | .dish .. => true
   | .layout .. => false

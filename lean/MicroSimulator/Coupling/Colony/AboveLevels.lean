@@ -82,7 +82,7 @@ variable {σ κ ι J : Type*} [Fintype κ] [Fintype ι] [Fintype J] {device : De
 
 /-- **The cells make no more of a signal than they release.** -/
 theorem excess_signalRate_le {s : Senses κ ι J} (k : κ) (read_nonneg : ∀ i, 0 ≤ s.1 i k)
-    (whole : ∀ z i, ∫ x, (colony.near z i).w x ∂device.volume = 1) {f : Lp ℝ 2 device.volume}
+    (whole : ∀ z i, ∫ x, (colony.near z i).w x ∂device.volume ≤ 1) {f : Lp ℝ 2 device.volume}
     (f_nonneg : 0 ≤ f) :
     excess (colony.signalRate 2 s k f) ≤ ∑ i, colony.releases s i k := by
   have less : colony.signalRate 2 s k f ≤
@@ -93,9 +93,11 @@ theorem excess_signalRate_le {s : Senses κ ι J} (k : κ) (read_nonneg : ∀ i,
     have broken := smul_field_nonneg (colony.breaks_nonneg s i k)
       ((colony.around s.2 i).weigh_nonneg 2 f_nonneg)
     exact (sub_le_self _ broken).trans (sub_le_self _ taken)
-  refine (excess_mono less).trans ((excess_sum_le _ _).trans_eq ?_)
-  refine Finset.sum_congr rfl fun i _ => ?_
-  rw [excess_smul_field _ (show 0 ≤ colony.releases s i k from le_max_right _ _), whole, mul_one]
+  refine (excess_mono less).trans ((excess_sum_le _ _).trans ?_)
+  refine Finset.sum_le_sum fun i _ => ?_
+  have released : 0 ≤ colony.releases s i k := le_max_right _ _
+  rw [excess_smul_field _ released]
+  exact mul_le_of_le_one_right released (whole _ i)
 
 variable {level : κ → ℝ → σ → ℝ} {D : κ → ℝ} {u : ℝ → device.Flow} {T U : ℝ}
   {c₀ : κ → Lp ℝ 2 device.volume} {z₀ : J → ℝ} {p : ℝ → κ → device.SoluteField} {z : ℝ → J → ℝ}
@@ -119,7 +121,7 @@ theorem IsCourse.above_le (course : colony.IsCourse level D u T c₀ z₀ p z) (
     (bounded : Bornology.IsBounded device.Ω) {k : κ} (D_pos : 0 < D k)
     (measurable : AEStronglyMeasurable u) (u_le : ∀ t, ‖u t‖ ≤ U)
     (passes : ∀ t, device.Passes (u t)) {M : ℝ} (level_le : ∀ t i, level k t i ≤ M)
-    (whole : ∀ z i, ∫ x, (colony.near z i).w x ∂device.volume = 1) {t : ℝ} (t_mem : t ∈ Icc 0 T) :
+    (whole : ∀ z i, ∫ x, (colony.near z i).w x ∂device.volume ≤ 1) {t : ℝ} (t_mem : t ∈ Icc 0 T) :
     device.above M (p t k).fst ≤ device.above M (c₀ k) + ∫ s in 0..t,
       ∑ i, colony.releases (colony.senses (contents (fun k => (p s k).fst) (z s))) i k := by
   have square := (course.law_signal T_nonneg le_rfl k).1

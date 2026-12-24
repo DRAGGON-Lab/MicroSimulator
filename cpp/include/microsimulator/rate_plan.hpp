@@ -10,6 +10,7 @@ namespace microsimulator {
 
 class SignalGrid;
 class WorldState;
+struct FluidContact;
 struct SignalSolveReport;
 
 enum class RateOp : std::uint8_t {
@@ -88,9 +89,10 @@ struct MaterialBalance {
 
 // Checks a step of a plan: the state holds the plan's species and the
 // properties it reads, the plan's signals are the grid's when it has any, there
-// is one length and one increment per cell, and every cell that samples the
-// grid lies outside its obstacles.
-void validate_rate_step(const WorldState& state, const SignalGrid* grid, const RatePlan& plan,
+// is one length and one increment per cell, and each cell has its touch with
+// the fluid when the plan has signals.
+void validate_rate_step(const WorldState& state, const SignalGrid* grid,
+                        std::span<const FluidContact> contacts, const RatePlan& plan,
                         std::span<const float> previous_lengths, std::span<const float> increments,
                         float dt);
 
@@ -98,6 +100,7 @@ void validate_rate_step(const WorldState& state, const SignalGrid* grid, const R
 // rates over `dt`. A grid takes its implicit step, which the cells' releases
 // enter, and whose report this returns.
 std::optional<SignalSolveReport> advance_rates_cpu(WorldState& state, SignalGrid* grid,
+                                                   std::span<const FluidContact> contacts,
                                                    const RatePlan& plan,
                                                    std::span<const float> previous_lengths,
                                                    std::span<const float> increments, float dt);

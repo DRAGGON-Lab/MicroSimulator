@@ -16,8 +16,13 @@ The radius `R` is a length and not a number of sites, so what a cell feels does 
 calculation divides space. Beside a wall the part behind the wall is left out, and the rest is
 divided by its integral, so that the weights still sum to one.
 
-A cell whose center has left the device is taken to be at the nearest point of it. The kernel then
-varies continuously with the place of the cell, wherever that is.
+A cell whose center has left the device is taken to be at another place, the nearest point of a
+simple shape that holds the device, such as a box. An obstacle inside the box is not left in this
+way, since the nearest point outside of it jumps from one side to the other as a cell moves through
+it. A cell whose center is pushed into an obstacle loses touch with the fluid instead: its
+`exposure` falls from one, where the center is in the fluid, to zero, where it is two fifths of the
+radius of the tent away from any. So the kernel varies continuously with the place of the cell,
+wherever that is, and a cell whose center is in the fluid is touched by nothing of this.
 -/
 
 @[expose] public section
@@ -78,30 +83,58 @@ variable {σ : Type*} (device : Device σ)
 noncomputable def tentMass (R : ℝ) (y : ℝ³) : ℝ :=
   ∫ x in device.Ω, tent R y x
 
-/-- A tent about a point of a device, or of its boundary, has a mass. -/
-theorem tentMass_pos {R : ℝ} (R_pos : 0 < R) {y : ℝ³} (y_mem : y ∈ closure device.Ω) :
-    0 < tentMass device R y := by
+/-- A tent that reaches the fluid has a mass there. -/
+theorem tentMass_pos {R : ℝ} (R_pos : 0 < R) {y : ℝ³} (part : device.Ω.Nonempty)
+    (near : Metric.infDist y device.Ω < R) : 0 < tentMass device R y := by
   have open_part : IsOpen (Metric.ball y R ∩ device.Ω) := Metric.isOpen_ball.inter device.open_Ω
-  have part : (Metric.ball y R ∩ device.Ω).Nonempty :=
-    mem_closure_iff.mp y_mem _ Metric.isOpen_ball (Metric.mem_ball_self R_pos)
+  obtain ⟨z, z_mem, z_near⟩ := (Metric.infDist_lt_iff part).mp near
   refine (setIntegral_pos_iff_support_of_nonneg_ae (.of_forall fun x => tent_nonneg R y x)
     (integrable_tent R_pos y).integrableOn).mpr ?_
-  refine (open_part.measure_pos _ part).trans_le (measure_mono fun x x_mem => ⟨?_, x_mem.2⟩)
+  refine (open_part.measure_pos _ ⟨z, Metric.mem_ball'.mpr z_near, z_mem⟩).trans_le
+    (measure_mono fun x x_mem => ⟨?_, x_mem.2⟩)
   exact (tent_pos R_pos x_mem.1).ne'
 
-/-- **The tent kernel**, of a radius `R` that may depend on the cell. The function
-`nearest` gives the point of the device, or of its boundary, that is nearest to a place. -/
-noncomputable def Kernel.tent (nearest : ℝ³ → ℝ³) (nearest_mem : ∀ x, nearest x ∈ closure device.Ω)
-    (R : Rod → ℝ) (R_pos : ∀ rod, 0 < R rod) : Kernel device where
-  w rod := device.Ω.indicator fun x =>
-    MicroSimulator.tent (R rod) (nearest rod.x) x / tentMass device (R rod) (nearest rod.x)
-  nonneg rod _ := indicator_nonneg (fun _ _ => div_nonneg (tent_nonneg _ _ _)
-    (tentMass_pos device (R_pos rod) (nearest_mem _)).le) _
+/-- **How much a cell at `y` is in touch with the fluid**: fully where `y` is in the fluid, and not
+at all where it is two fifths of the radius of its tent away from any. -/
+noncomputable def exposure (R : ℝ) (y : ℝ³) : ℝ :=
+  max 0 (1 - Metric.infDist y device.Ω / (2 / 5 * R))
+
+/-- A cell is in touch with the fluid by a share that is not negative. -/
+theorem exposure_nonneg (R : ℝ) (y : ℝ³) : 0 ≤ exposure device R y := le_max_left _ _
+
+/-- The share is at most one. -/
+theorem exposure_le_one {R : ℝ} (R_pos : 0 < R) (y : ℝ³) : exposure device R y ≤ 1 :=
+  max_le zero_le_one (sub_le_self _ (div_nonneg Metric.infDist_nonneg (by positivity)))
+
+/-- **A cell in the fluid, or at its boundary, is fully in touch with it.** -/
+theorem exposure_eq_one (R : ℝ) {y : ℝ³} (y_mem : y ∈ closure device.Ω) :
+    exposure device R y = 1 := by
+  simp [exposure, Metric.infDist_zero_of_mem_closure y_mem]
+
+/-- A cell in touch with the fluid is near it. -/
+theorem infDist_lt_of_exposure {R : ℝ} (R_pos : 0 < R) {y : ℝ³}
+    (touches : exposure device R y ≠ 0) : Metric.infDist y device.Ω < 2 / 5 * R := by
+  by_contra far
+  exact touches (max_eq_left (sub_nonpos.mpr ((one_le_div (by positivity)).mpr (not_lt.mp far))))
+
+/-- **The tent kernel**, of a radius `R` that may depend on the cell. The function `seat` gives the
+place at which a cell is taken to be, which is in the fluid or at its boundary where the cell is. -/
+noncomputable def Kernel.tent (seat : ℝ³ → ℝ³)
+    (seat_mem : ∀ x ∈ device.Ω, seat x ∈ closure device.Ω) (R : Rod → ℝ)
+    (R_pos : ∀ rod, 0 < R rod) : Kernel device where
+  w rod := device.Ω.indicator fun x => exposure device (R rod) (seat rod.x) *
+    (MicroSimulator.tent (R rod) (seat rod.x) x / tentMass device (R rod) (seat rod.x))
+  nonneg rod _ := indicator_nonneg (fun _ _ => mul_nonneg (exposure_nonneg _ _ _)
+    (div_nonneg (tent_nonneg _ _ _) (integral_nonneg (tent_nonneg _ _)))) _
   supported _ _ outside := indicator_of_notMem outside _
-  integrable rod := ((integrable_tent (R_pos rod) _).div_const _).indicator
+  integrable rod := (((integrable_tent (R_pos rod) _).div_const _).const_mul _).indicator
     device.open_Ω.measurableSet
-  integral_eq_one rod _ := by
-    rw [integral_indicator device.open_Ω.measurableSet, integral_div]
-    exact div_self (tentMass_pos device (R_pos rod) (nearest_mem _)).ne'
+  integral_eq_one rod inside := by
+    have at_seat := seat_mem _ inside
+    rw [integral_indicator device.open_Ω.measurableSet, integral_const_mul, integral_div,
+      exposure_eq_one device _ at_seat, one_mul]
+    refine div_self (tentMass_pos device (R_pos rod) ⟨_, inside⟩ ?_).ne'
+    rw [Metric.infDist_zero_of_mem_closure at_seat]
+    exact R_pos rod
 
 end MicroSimulator

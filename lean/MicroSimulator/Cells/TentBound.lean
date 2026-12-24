@@ -10,7 +10,8 @@ What a cell reads of a signal is at most a multiple of the amount of the signal 
 multiple is the greatest weight of its kernel, and in a bounded device one number is above the
 weights of all cells whose tents have radii between two positive numbers. The tent itself is at most
 one, so the question is how small its mass can be. The mass varies continuously with the radius and
-the place of the tent, and it is positive for all places of the closed device, which is compact.
+the place of the tent, and it is positive for all places that touch the fluid, which form a compact
+set.
 
 The weights follow the radius and the place of the tent, at all points of the device alike, and
 change by at most a multiple of what these change by, `Kernel.exists_tent_sub_le`. So a cell that
@@ -106,127 +107,260 @@ theorem continuousOn_tentMass (finite : volume device.Ω ≠ ⊤) :
     · fun_prop
     · exact fun p p_mem => (ne_of_gt p_mem.1)
 
-/-- **One number is above the inverse of the mass** of all tents in a bounded device whose radii lie
-between two positive numbers. -/
+/-- The places that a tent of at most some radius may have and touch the fluid lie in a ball. -/
+private theorem exists_dist_le (bounded : Bornology.IsBounded device.Ω) (greatest : ℝ) :
+    ∃ D : ℝ, 0 ≤ D ∧ ∀ x ∈ device.Ω, ∀ y, Metric.infDist y device.Ω ≤ 2 / 5 * greatest →
+      dist x y ≤ D := by
+  obtain ⟨D, D_le⟩ := Metric.isBounded_iff.mp bounded
+  refine ⟨|D| + |2 / 5 * greatest + 1|, by positivity, fun x x_mem y near => ?_⟩
+  obtain ⟨z, z_mem, z_near⟩ :=
+    (Metric.infDist_lt_iff ⟨x, x_mem⟩).mp (near.trans_lt (lt_add_one _))
+  refine (dist_triangle x z y).trans (add_le_add ((D_le x_mem z_mem).trans (le_abs_self D)) ?_)
+  rw [dist_comm]
+  exact z_near.le.trans (le_abs_self _)
+
+/-- **One number is above the inverse of the mass** of all tents that touch the fluid of a bounded
+device and whose radii lie between two positive numbers. -/
 theorem exists_inv_tentMass_le (bounded : Bornology.IsBounded device.Ω) {least greatest : ℝ}
     (least_pos : 0 < least) : ∃ W : ℝ, 0 ≤ W ∧ ∀ R y, least ≤ R → R ≤ greatest →
-      y ∈ closure device.Ω → (tentMass device R y)⁻¹ ≤ W := by
+      Metric.infDist y device.Ω ≤ 2 / 5 * R → (tentMass device R y)⁻¹ ≤ W := by
+  rcases device.Ω.eq_empty_or_nonempty with empty | ⟨x₀, x₀_mem⟩
+  · exact ⟨0, le_rfl, fun R y _ _ _ => by simp [tentMass, empty]⟩
   have finite : volume device.Ω ≠ ⊤ := bounded.measure_lt_top.ne
-  let places := Icc least greatest ×ˢ closure device.Ω
-  have compact : IsCompact places := isCompact_Icc.prod bounded.isCompact_closure
+  obtain ⟨D, -, D_le⟩ := exists_dist_le device bounded greatest
+  let places := {p : ℝ × ℝ³ | p.1 ∈ Icc least greatest ∧ Metric.infDist p.2 device.Ω ≤ 2 / 5 * p.1}
+  have closed : IsClosed places := (isClosed_Icc.preimage continuous_fst).inter
+    (isClosed_le ((Metric.continuous_infDist_pt _).comp continuous_snd) (by fun_prop))
+  have compact : IsCompact places :=
+    (isCompact_Icc.prod (isCompact_closedBall x₀ D)).of_isClosed_subset closed
+      fun p ⟨within, near⟩ => ⟨within, Metric.mem_closedBall'.mpr
+        (D_le x₀ x₀_mem _ (near.trans (by linarith [within.2])))⟩
   have inside : places ⊆ Ioi 0 ×ˢ univ := fun p p_mem => ⟨least_pos.trans_le p_mem.1.1, trivial⟩
   rcases places.eq_empty_or_nonempty with empty | nonempty
-  · exact ⟨0, le_rfl, fun R y low high y_mem =>
-      absurd (show (R, y) ∈ places from ⟨⟨low, high⟩, y_mem⟩) (empty ▸ notMem_empty _)⟩
+  · exact ⟨0, le_rfl, fun R y low high near =>
+      absurd (show (R, y) ∈ places from ⟨⟨low, high⟩, near⟩) (empty ▸ notMem_empty _)⟩
   · obtain ⟨p, p_mem, smallest⟩ :=
       compact.exists_isMinOn nonempty ((continuousOn_tentMass device finite).mono inside)
-    have pos := tentMass_pos device (inside p_mem).1 p_mem.2
-    refine ⟨(tentMass device p.1 p.2)⁻¹, (inv_pos.mpr pos).le, fun R y low high y_mem => ?_⟩
-    have le := isMinOn_iff.mp smallest (R, y) ⟨⟨low, high⟩, y_mem⟩
-    exact inv_anti₀ pos le
+    have p_pos : 0 < p.1 := (inside p_mem).1
+    have pos := tentMass_pos device p_pos ⟨x₀, x₀_mem⟩ (p_mem.2.trans_lt (by linarith))
+    refine ⟨(tentMass device p.1 p.2)⁻¹, (inv_pos.mpr pos).le, fun R y low high near => ?_⟩
+    exact inv_anti₀ pos (isMinOn_iff.mp smallest (R, y) ⟨⟨low, high⟩, near⟩)
 
 /-- **One number is above the weights** of all tents in a bounded device whose radii lie between two
 positive numbers. -/
-theorem Kernel.exists_tent_le (bounded : Bornology.IsBounded device.Ω) (nearest : ℝ³ → ℝ³)
-    (nearest_mem : ∀ x, nearest x ∈ closure device.Ω) (R : Rod → ℝ) (R_pos : ∀ rod, 0 < R rod)
-    {least greatest : ℝ} (least_pos : 0 < least) :
+theorem Kernel.exists_tent_le (bounded : Bornology.IsBounded device.Ω) (seat : ℝ³ → ℝ³)
+    (seat_mem : ∀ x ∈ device.Ω, seat x ∈ closure device.Ω) (R : Rod → ℝ)
+    (R_pos : ∀ rod, 0 < R rod) {least greatest : ℝ} (least_pos : 0 < least) :
     ∃ W : ℝ, 0 ≤ W ∧ ∀ rod, least ≤ R rod → R rod ≤ greatest →
-      ∀ x, (Kernel.tent device nearest nearest_mem R R_pos).w rod x ≤ W := by
+      ∀ x, (Kernel.tent device seat seat_mem R R_pos).w rod x ≤ W := by
   obtain ⟨W, W_nonneg, W_le⟩ :=
     exists_inv_tentMass_le device bounded (greatest := greatest) least_pos
   refine ⟨W, W_nonneg, fun rod low high x => ?_⟩
   simp only [Kernel.tent]
-  by_cases inside : x ∈ device.Ω
-  · rw [indicator_of_mem inside, div_eq_mul_inv]
-    have mass_pos := tentMass_pos device (R_pos rod) (nearest_mem rod.x)
-    exact (mul_le_of_le_one_left (inv_pos.mpr mass_pos).le (tent_le_one (R_pos rod) _ _)).trans
-      (W_le _ _ low high (nearest_mem _))
-  · rw [indicator_of_notMem inside]
-    exact W_nonneg
+  refine indicator_le' (fun x _ => ?_) (fun _ _ => W_nonneg) x
+  by_cases touches : exposure device (R rod) (seat rod.x) = 0
+  · rwa [touches, zero_mul]
+  have mass_nonneg : 0 ≤ (tentMass device (R rod) (seat rod.x))⁻¹ :=
+    inv_nonneg.mpr (integral_nonneg (tent_nonneg _ _))
+  rw [div_eq_mul_inv]
+  refine (mul_le_of_le_one_left (mul_nonneg (tent_nonneg _ _ _) mass_nonneg)
+    (exposure_le_one device (R_pos rod) _)).trans ?_
+  exact (mul_le_of_le_one_left mass_nonneg (tent_le_one (R_pos rod) _ _)).trans
+    (W_le _ _ low high (infDist_lt_of_exposure device (R_pos rod) touches).le)
 
-/-- **The weights of a tent follow its radius and its place**, at all points of a bounded device
-alike, for radii that are at least `least`. -/
-theorem Kernel.exists_tent_sub_le (bounded : Bornology.IsBounded device.Ω) (nearest : ℝ³ → ℝ³)
-    (nearest_mem : ∀ x, nearest x ∈ closure device.Ω) (R : Rod → ℝ) (R_pos : ∀ rod, 0 < R rod)
+/-- How much a cell is in touch with the fluid follows the radius and the place of its tent, where
+the second of two tents touches the fluid. -/
+private theorem abs_exposure_sub_le {r R R' : ℝ} (r_pos : 0 < r) (le : r ≤ R) (le' : r ≤ R')
+    {D : ℝ} {y y' : ℝ³} (near : Metric.infDist y' device.Ω ≤ D) :
+    |exposure device R y - exposure device R' y'| ≤
+      5 / 2 / r * dist y y' + 5 / 2 * D / r ^ 2 * |R - R'| := by
+  refine (abs_factor_sub_le (r := 2 / 5 * r) (by positivity) (by linarith) (by linarith)
+    Metric.infDist_nonneg near).trans (add_le_add ?_ (le_of_eq ?_))
+  · rw [div_le_iff₀ (by positivity)]
+    refine (Metric.lipschitz_infDist_pt device.Ω).dist_le_mul y y' |>.trans_eq ?_
+    rw [NNReal.coe_one]
+    field_simp
+  · rw [← mul_sub, abs_mul, abs_of_pos (by norm_num : (0 : ℝ) < 2 / 5)]
+    field_simp
+
+/-- What two tents that touch the fluid weigh at a point of it follows their radii and places. -/
+private theorem exists_quotient_sub_le (bounded : Bornology.IsBounded device.Ω)
     {least greatest : ℝ} (least_pos : 0 < least) :
-    ∃ K : ℝ, 0 ≤ K ∧ ∀ rod rod' : Rod, least ≤ R rod → R rod ≤ greatest → least ≤ R rod' →
-      R rod' ≤ greatest → ∀ x, |(Kernel.tent device nearest nearest_mem R R_pos).w rod x -
-        (Kernel.tent device nearest nearest_mem R R_pos).w rod' x| ≤
-          K * (dist (nearest rod.x) (nearest rod'.x) + |R rod - R rod'|) := by
+    ∃ K : ℝ, 0 ≤ K ∧ ∀ R R' y y', least ≤ R → R ≤ greatest → least ≤ R' → R' ≤ greatest →
+      Metric.infDist y device.Ω < 2 / 5 * R → Metric.infDist y' device.Ω < 2 / 5 * R' →
+      ∀ x ∈ device.Ω,
+        |tent R y x / tentMass device R y - tent R' y' x / tentMass device R' y'| ≤
+          K * (dist y y' + |R - R'|) := by
   have finite : volume device.Ω ≠ ⊤ := bounded.measure_lt_top.ne
   have : IsFiniteMeasure (volume.restrict device.Ω) := ⟨by simpa using finite.lt_top⟩
   obtain ⟨W, W_nonneg, W_le⟩ :=
     exists_inv_tentMass_le device bounded (greatest := greatest) least_pos
-  obtain ⟨D, D_le⟩ := Metric.isBounded_iff.mp bounded.closure
+  obtain ⟨D, D_nonneg, D_le⟩ := exists_dist_le device bounded greatest
   set V := (volume.restrict device.Ω).real univ
-  let K := 3 * (1 / least + |D| / least ^ 2)
+  let K := 3 * (1 / least + D / least ^ 2)
   have K_nonneg : 0 ≤ K := by positivity
-  refine ⟨W * V * K * W + W * K, by positivity, fun rod rod' low high low' high' x => ?_⟩
-  set d := dist (nearest rod.x) (nearest rod'.x) + |R rod - R rod'| with d_eq
+  refine ⟨W * V * K * W + W * K, by positivity,
+    fun R R' y y' low high low' high' near near' x inside => ?_⟩
+  have R_pos := least_pos.trans_le low
+  have R'_pos := least_pos.trans_le low'
+  set d := dist y y' + |R - R'| with d_eq
   have d_nonneg : 0 ≤ d := by positivity
-  have tents : ∀ x ∈ device.Ω, |MicroSimulator.tent (R rod) (nearest rod.x) x -
-      MicroSimulator.tent (R rod') (nearest rod'.x) x| ≤ K * d := by
+  have tents : ∀ x ∈ device.Ω, |tent R y x - tent R' y' x| ≤ K * d := by
     intro x x_mem
-    refine (abs_tent_sub_le (D := |D|) least_pos low low' ?_).trans ?_
+    refine (abs_tent_sub_le (D := D) least_pos low low' ?_).trans ?_
     · rw [← dist_eq_norm]
-      exact (D_le (subset_closure x_mem) (nearest_mem _)).trans (le_abs_self D)
+      exact D_le x x_mem _ (near'.le.trans (by linarith))
     · simp only [K, d_eq]
-      have a : 0 ≤ 1 / least * |R rod - R rod'| := by positivity
-      have b : 0 ≤ |D| / least ^ 2 * dist (nearest rod.x) (nearest rod'.x) := by positivity
+      have a : 0 ≤ 1 / least * |R - R'| := by positivity
+      have b : 0 ≤ D / least ^ 2 * dist y y' := by positivity
       rw [div_eq_mul_one_div (dist _ _)]
       linarith
-  set m := tentMass device (R rod) (nearest rod.x) with m_eq
-  set m' := tentMass device (R rod') (nearest rod'.x) with m'_eq
-  have m_pos : 0 < m := tentMass_pos device (R_pos rod) (nearest_mem _)
-  have m'_pos : 0 < m' := tentMass_pos device (R_pos rod') (nearest_mem _)
-  have integrable (rod : Rod) : Integrable (MicroSimulator.tent (R rod) (nearest rod.x))
-      (volume.restrict device.Ω) := (integrable_tent (R_pos rod) _).integrableOn
+  set m := tentMass device R y with m_eq
+  set m' := tentMass device R' y' with m'_eq
+  have m_pos : 0 < m := tentMass_pos device R_pos ⟨x, inside⟩ (near.trans (by linarith))
+  have m'_pos : 0 < m' :=
+    tentMass_pos device R'_pos ⟨x, inside⟩ (near'.trans (by linarith))
   have masses : |m' - m| ≤ K * d * V := by
     rw [abs_sub_comm, m_eq, m'_eq]
     unfold tentMass
-    rw [← integral_sub (integrable rod) (integrable rod')]
+    rw [← integral_sub (integrable_tent R_pos y).integrableOn
+      (integrable_tent R'_pos y').integrableOn]
     refine (norm_setIntegral_le_of_norm_le_const (C := K * d) finite.lt_top
       fun x x_mem => (Real.norm_eq_abs _).trans_le (tents x x_mem)).trans_eq ?_
     simp [V, measureReal_def]
+  set t := tent R y x
+  set t' := tent R' y' x
+  have split : t / m - t' / m' = m⁻¹ * (t * (m' - m)) * m'⁻¹ + m'⁻¹ * (t - t') := by
+    field_simp
+    ring
+  have low_m : m⁻¹ ≤ W := W_le _ _ low high near.le
+  have low_m' : m'⁻¹ ≤ W := W_le _ _ low' high' near'.le
+  have first : |t * (m' - m)| ≤ V * K * d := by
+    rw [abs_mul, abs_of_nonneg (tent_nonneg _ _ _)]
+    refine (mul_le_of_le_one_left (abs_nonneg _) (tent_le_one R_pos _ _)).trans
+      (masses.trans_eq (by ring))
+  rw [split]
+  refine (abs_add_le _ _).trans ?_
+  rw [abs_mul, abs_mul, abs_mul (m'⁻¹), abs_of_pos (inv_pos.mpr m_pos),
+    abs_of_pos (inv_pos.mpr m'_pos), add_mul]
+  refine add_le_add ?_ ?_
+  · calc m⁻¹ * |t * (m' - m)| * m'⁻¹ ≤ W * (V * K * d) * W := by gcongr
+      _ = _ := by ring
+  · calc m'⁻¹ * |t - t'| ≤ W * (K * d) := by
+          gcongr
+          exact tents x inside
+      _ = _ := by ring
+
+/-- **The weights of a tent follow its radius and its place**, at all points of a bounded device
+alike, for radii that are at least `least`. -/
+theorem Kernel.exists_tent_sub_le (bounded : Bornology.IsBounded device.Ω) (seat : ℝ³ → ℝ³)
+    (seat_mem : ∀ x ∈ device.Ω, seat x ∈ closure device.Ω) (R : Rod → ℝ)
+    (R_pos : ∀ rod, 0 < R rod) {least greatest : ℝ} (least_pos : 0 < least) :
+    ∃ K : ℝ, 0 ≤ K ∧ ∀ rod rod' : Rod, least ≤ R rod → R rod ≤ greatest → least ≤ R rod' →
+      R rod' ≤ greatest → ∀ x, |(Kernel.tent device seat seat_mem R R_pos).w rod x -
+        (Kernel.tent device seat seat_mem R R_pos).w rod' x| ≤
+          K * (dist (seat rod.x) (seat rod'.x) + |R rod - R rod'|) := by
+  obtain ⟨W, W_nonneg, W_le⟩ :=
+    exists_inv_tentMass_le device bounded (greatest := greatest) least_pos
+  obtain ⟨K, K_nonneg, quotient_near⟩ :=
+    exists_quotient_sub_le device bounded (greatest := greatest) least_pos
+  let C := 5 / 2 / least + 5 / 2 * |2 / 5 * greatest| / least ^ 2
+  have C_nonneg : 0 ≤ C := by positivity
+  refine ⟨C * W + K, by positivity, ?_⟩
+  -- the second of the two cells may be taken to touch the fluid
+  suffices half : ∀ rod rod' : Rod, least ≤ R rod → R rod ≤ greatest → least ≤ R rod' →
+      R rod' ≤ greatest → exposure device (R rod') (seat rod'.x) ≠ 0 → ∀ x,
+        |(Kernel.tent device seat seat_mem R R_pos).w rod x -
+          (Kernel.tent device seat seat_mem R R_pos).w rod' x| ≤
+            (C * W + K) * (dist (seat rod.x) (seat rod'.x) + |R rod - R rod'|) by
+    intro rod rod' low high low' high' x
+    by_cases touches' : exposure device (R rod') (seat rod'.x) = 0
+    · by_cases touches : exposure device (R rod) (seat rod.x) = 0
+      · have none {rod : Rod} (zero : exposure device (R rod) (seat rod.x) = 0) :
+            (Kernel.tent device seat seat_mem R R_pos).w rod x = 0 := by
+          simp [Kernel.tent, zero]
+        rw [none touches, none touches', sub_self, abs_zero]
+        positivity
+      · rw [abs_sub_comm, dist_comm, abs_sub_comm (R rod)]
+        exact half rod' rod low' high' low high touches x
+    · exact half rod rod' low high low' high' touches' x
+  intro rod rod' low high low' high' touches' x
+  set d := dist (seat rod.x) (seat rod'.x) + |R rod - R rod'| with d_eq
+  have d_nonneg : 0 ≤ d := by positivity
+  have near' := infDist_lt_of_exposure device (R_pos rod') touches'
   simp only [Kernel.tent]
   by_cases inside : x ∈ device.Ω
-  · rw [indicator_of_mem inside, indicator_of_mem inside]
-    set t := MicroSimulator.tent (R rod) (nearest rod.x) x
-    set t' := MicroSimulator.tent (R rod') (nearest rod'.x) x
-    have split : t / m - t' / m' = m⁻¹ * (t * (m' - m)) * m'⁻¹ + m'⁻¹ * (t - t') := by
-      field_simp
-      ring
-    have low_m : m⁻¹ ≤ W := W_le _ _ low high (nearest_mem _)
-    have low_m' : m'⁻¹ ≤ W := W_le _ _ low' high' (nearest_mem _)
-    have first : |t * (m' - m)| ≤ V * K * d := by
-      rw [abs_mul, abs_of_nonneg (tent_nonneg _ _ _)]
-      refine (mul_le_of_le_one_left (abs_nonneg _) (tent_le_one (R_pos rod) _ _)).trans
-        (masses.trans_eq (by ring))
-    rw [split]
-    refine (abs_add_le _ _).trans ?_
-    rw [abs_mul, abs_mul, abs_mul (m'⁻¹), abs_of_pos (inv_pos.mpr m_pos),
-      abs_of_pos (inv_pos.mpr m'_pos), add_mul]
-    refine add_le_add ?_ ?_
-    · calc m⁻¹ * |t * (m' - m)| * m'⁻¹ ≤ W * (V * K * d) * W := by gcongr
-        _ = _ := by ring
-    · calc m'⁻¹ * |t - t'| ≤ W * (K * d) := by
-            gcongr
-            exact tents x inside
-        _ = _ := by ring
+  swap
   · rw [indicator_of_notMem inside, indicator_of_notMem inside, sub_self, abs_zero]
     positivity
+  rw [indicator_of_mem inside, indicator_of_mem inside]
+  have quotient_nonneg (rod : Rod) : 0 ≤ MicroSimulator.tent (R rod) (seat rod.x) x /
+      tentMass device (R rod) (seat rod.x) :=
+    div_nonneg (tent_nonneg _ _ _) (integral_nonneg (tent_nonneg _ _))
+  have quotient_le (rod : Rod) (low : least ≤ R rod) (high : R rod ≤ greatest)
+      (near : Metric.infDist (seat rod.x) device.Ω < 2 / 5 * R rod) :
+      MicroSimulator.tent (R rod) (seat rod.x) x / tentMass device (R rod) (seat rod.x) ≤ W := by
+    rw [div_eq_mul_inv]
+    exact (mul_le_of_le_one_left (inv_nonneg.mpr (integral_nonneg (tent_nonneg _ _)))
+      (tent_le_one (R_pos rod) _ _)).trans (W_le _ _ low high near.le)
+  have touch : |exposure device (R rod) (seat rod.x) - exposure device (R rod') (seat rod'.x)| ≤
+      C * d := by
+    refine (abs_exposure_sub_le device least_pos low low'
+      (near'.le.trans ((mul_le_mul_of_nonneg_left high' (by norm_num)).trans
+        (le_abs_self _)))).trans ?_
+    simp only [C, d_eq]
+    have a : 0 ≤ 5 / 2 / least * |R rod - R rod'| := by positivity
+    have b : 0 ≤ 5 / 2 * |2 / 5 * greatest| / least ^ 2 * dist (seat rod.x) (seat rod'.x) := by
+      positivity
+    linarith
+  set e := exposure device (R rod) (seat rod.x)
+  set e' := exposure device (R rod') (seat rod'.x)
+  set q := MicroSimulator.tent (R rod) (seat rod.x) x / tentMass device (R rod) (seat rod.x)
+  set q' := MicroSimulator.tent (R rod') (seat rod'.x) x / tentMass device (R rod') (seat rod'.x)
+  by_cases touches : e = 0
+  · have e'_le : e' ≤ C * d := by
+      rw [touches, zero_sub, abs_neg] at touch
+      exact (le_abs_self _).trans touch
+    rw [touches, zero_mul, zero_sub, abs_neg,
+      abs_of_nonneg (mul_nonneg (exposure_nonneg _ _ _) (quotient_nonneg rod'))]
+    calc e' * q' ≤ C * d * W := mul_le_mul e'_le (quotient_le rod' low' high' near')
+          (quotient_nonneg rod') (by positivity)
+      _ ≤ (C * W + K) * d := by nlinarith [mul_nonneg K_nonneg d_nonneg]
+  · have near := infDist_lt_of_exposure device (R_pos rod) touches
+    have split : e * q - e' * q' = (e - e') * q + e' * (q - q') := by ring
+    rw [split, add_mul]
+    refine (abs_add_le _ _).trans (add_le_add ?_ ?_)
+    · rw [abs_mul, abs_of_nonneg (quotient_nonneg rod)]
+      calc |e - e'| * q ≤ C * d * W :=
+            mul_le_mul touch (quotient_le rod low high near) (quotient_nonneg rod) (by positivity)
+        _ = C * W * d := by ring
+    · rw [abs_mul, abs_of_nonneg (exposure_nonneg _ _ _)]
+      exact (mul_le_of_le_one_left (abs_nonneg _) (exposure_le_one device (R_pos rod') _)).trans
+        (quotient_near _ _ _ _ low high low' high' near near' x inside)
 
-/-- The weights of a tent in the device sum to one, wherever its cell is. -/
-theorem Kernel.setIntegral_tent (nearest : ℝ³ → ℝ³)
-    (nearest_mem : ∀ x, nearest x ∈ closure device.Ω) (R : Rod → ℝ) (R_pos : ∀ rod, 0 < R rod)
-    (rod : Rod) :
-    ∫ x in device.Ω, (Kernel.tent device nearest nearest_mem R R_pos).w rod x = 1 := by
-  have same : ∀ x ∈ device.Ω, (Kernel.tent device nearest nearest_mem R R_pos).w rod x =
-      MicroSimulator.tent (R rod) (nearest rod.x) x / tentMass device (R rod) (nearest rod.x) :=
-    fun x x_mem => by
-      simp only [Kernel.tent, indicator_of_mem x_mem]
-  rw [setIntegral_congr_fun device.open_Ω.measurableSet same, integral_div]
-  exact div_self (tentMass_pos device (R_pos rod) (nearest_mem _)).ne'
+/-- **The weights of a tent in the device sum to how much its cell is in touch with the fluid.** -/
+theorem Kernel.setIntegral_tent (part : device.Ω.Nonempty) (seat : ℝ³ → ℝ³)
+    (seat_mem : ∀ x ∈ device.Ω, seat x ∈ closure device.Ω) (R : Rod → ℝ)
+    (R_pos : ∀ rod, 0 < R rod) (rod : Rod) :
+    ∫ x in device.Ω, (Kernel.tent device seat seat_mem R R_pos).w rod x =
+      exposure device (R rod) (seat rod.x) := by
+  simp only [Kernel.tent]
+  rw [setIntegral_indicator device.open_Ω.measurableSet, inter_self, integral_const_mul,
+    integral_div]
+  by_cases touches : exposure device (R rod) (seat rod.x) = 0
+  · rw [touches, zero_mul]
+  · refine (congrArg _ (div_self (tentMass_pos device (R_pos rod) part ?_).ne')).trans (mul_one _)
+    exact (infDist_lt_of_exposure device (R_pos rod) touches).trans (by linarith [R_pos rod])
+
+/-- The weights of a tent in the device sum to at most one. -/
+theorem Kernel.setIntegral_tent_le_one (seat : ℝ³ → ℝ³)
+    (seat_mem : ∀ x ∈ device.Ω, seat x ∈ closure device.Ω) (R : Rod → ℝ)
+    (R_pos : ∀ rod, 0 < R rod) (rod : Rod) :
+    ∫ x in device.Ω, (Kernel.tent device seat seat_mem R R_pos).w rod x ≤ 1 := by
+  rcases device.Ω.eq_empty_or_nonempty with empty | part
+  · simp [empty]
+  · rw [Kernel.setIntegral_tent device part]
+    exact exposure_le_one device (R_pos rod) _
 
 /-- **What a cell reads of a field that is not negative** is at most a multiple of its amount. -/
 theorem Kernel.read_le {device : Device σ} (kernel : Kernel device) {rod : Rod} {W : ℝ}

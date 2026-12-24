@@ -155,10 +155,10 @@ __device__ unsigned int box_site(const kernels::DepositGrid& grid, const kernels
 // The box and weights of one cell, which sum to one. Where the grid has
 // obstacles, only the face-connected fluid region holding the strongest
 // weight carries weight: corner contact is not fluid, and biomass does not
-// reach through a wall. Status is one when no fluid site carries weight.
+// reach through a wall. All weights are zero where the box holds no fluid.
 __global__ void deposit_weights(kernels::DepositGrid grid, const float4* centers,
                                 const unsigned char* solid, kernels::DepositBox* boxes,
-                                float* weights, unsigned int* status) {
+                                float* weights) {
   const auto cell = element_index();
   if (cell >= grid.cell_count) {
     return;
@@ -166,7 +166,6 @@ __global__ void deposit_weights(kernels::DepositGrid grid, const float4* centers
   const float4 center = centers[cell];
   const auto box = cell_box(grid, center);
   boxes[cell] = box;
-  status[cell] = 0;
   if (box.lower.w == 0) {
     return;
   }
@@ -198,7 +197,6 @@ __global__ void deposit_weights(kernels::DepositGrid grid, const float4* centers
     }
   }
   if (!(strongest > 0.0f)) {
-    status[cell] = 1;
     return;
   }
   if (grid.has_obstacles != 0) {
@@ -406,8 +404,8 @@ struct DepositionState::Impl {
   DeviceArray<unsigned char> scan;
   struct DepositState {
     PackedInputs inputs;
-    CudaBuffer<std::uint32_t> output;
-    std::vector<std::uint32_t> readback;
+    CudaBuffer<float> output;
+    std::vector<float> readback;
     DeviceArray<kernels::DepositBox> boxes;
     DeviceArray<float> weights;
     DeviceArray<unsigned int> counts;
@@ -433,18 +431,15 @@ BiomassDeposit deposit_biomass(DepositionState& storage, const SignalGridSpec& s
   const auto [centers, radii, channels, samples, solid] =
       storage.impl().deposit.inputs.upload<float4, float, float, float, unsigned char>(
           stream, plan.centers, plan.radii, plan.channels, plan.samples, plan.solid);
-  // Status, density, channels and gathered samples share a single readback.
-  // All four arrays contain 32-bit words. Check status before publishing any floats.
-  static_assert(sizeof(float) == sizeof(std::uint32_t));
+  // Density, channels and gathered samples share a single readback.
   auto& deposit = storage.impl().deposit;
-  const auto base = static_cast<std::size_t>(cell_count) + site_count;
+  const std::size_t base = site_count;
   if (channel_values > SIZE_MAX - base || sampled_values > SIZE_MAX - base - channel_values)
     throw std::overflow_error("CUDA deposition output size overflow");
   const auto words = base + channel_values + sampled_values;
   deposit.output.reserve(words, "deposit output");
   deposit.readback.resize(words);
-  auto* status = deposit.output.data();
-  auto* density = reinterpret_cast<float*>(status + cell_count);
+  auto* density = deposit.output.data();
   auto* channel_density = density + site_count;
   auto* sampled = channel_density + channel_values;
   auto& boxes = storage.impl().deposit.boxes;
@@ -458,14 +453,12 @@ BiomassDeposit deposit_biomass(DepositionState& storage, const SignalGridSpec& s
   // Each cell enters at most every site of its box.
   auto& entries = storage.impl().deposit.entries;
   entries.resize(plan.weight_count(), "failed to allocate CUDA deposit entries");
-  check_cuda(cudaMemsetAsync(status, 0, cell_count * sizeof(*status), stream),
-             "failed to clear CUDA deposit status");
   counts.zero(stream, "failed to clear CUDA deposit counts");
   cursors.zero(stream, "failed to clear CUDA deposit cursors");
 
   if (cell_count > 0) {
-    deposit_weights<<<blocks(cell_count), block_size, 0, stream>>>(
-        grid, centers, solid, boxes.data(), weights.data(), status);
+    deposit_weights<<<blocks(cell_count), block_size, 0, stream>>>(grid, centers, solid,
+                                                                   boxes.data(), weights.data());
     check_launch("failed to launch the CUDA deposit-weights kernel");
     if (sampled_values != 0) {
       deposit_gather<<<blocks(cell_count), block_size, 0, stream>>>(
@@ -494,19 +487,18 @@ BiomassDeposit deposit_biomass(DepositionState& storage, const SignalGridSpec& s
       channel_density);
   check_launch("failed to launch the CUDA deposit-sites kernel");
 
-  check_cuda(cudaMemcpyAsync(deposit.readback.data(), status, words * sizeof(*status),
+  check_cuda(cudaMemcpyAsync(deposit.readback.data(), density, words * sizeof(*density),
                              cudaMemcpyDeviceToHost, stream),
              "failed to read CUDA deposition");
   check_cuda(cudaStreamSynchronize(stream), "CUDA deposition failed");
   const auto* data = deposit.readback.data();
-  detail::check_deposit_status({data, cell_count});
   BiomassDeposit result;
   result.channel_count = grid.channel_count;
   auto unpack = [&](std::vector<float>& out, std::size_t offset, std::size_t count) {
     out.resize(count);
     if (count) std::memcpy(out.data(), data + offset, count * sizeof(float));
   };
-  unpack(result.density, cell_count, site_count);
+  unpack(result.density, 0, site_count);
   unpack(result.channels, base, channel_values);
   unpack(result.sampled, base + channel_values, sampled_values);
   return result;

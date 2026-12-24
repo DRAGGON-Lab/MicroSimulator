@@ -10,12 +10,9 @@
 namespace microsimulator::detail {
 
 CellRuleLaunch plan_cell_rules(const WorldState& state, const SignalGrid* grid,
-                               const CellRulePlan& plan) {
-  validate_cell_rules(state, grid, plan);
+                               std::span<const FluidContact> contacts, const CellRulePlan& plan) {
+  validate_cell_rules(state, grid, contacts, plan);
   const auto samples = plan.reads_signals();
-  if (samples) {
-    validate_cell_rule_samples(state, *grid);
-  }
   constexpr auto limit = std::size_t{std::numeric_limits<std::uint32_t>::max()};
   const auto cell_count = state.size();
   // Every per-cell table a kernel indexes is addressed in 32 bits.
@@ -50,6 +47,7 @@ CellRuleLaunch plan_cell_rules(const WorldState& state, const SignalGrid* grid,
     if (spec.has_obstacles()) {
       launch.solid = spec.obstacles;
     }
+    launch.contacts = device_contacts(contacts);
   }
 
   const auto geometry = state.geometry_state();

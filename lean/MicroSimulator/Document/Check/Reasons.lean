@@ -179,11 +179,11 @@ def unsound : List String :=
 def uncoveredDevice : List String :=
   match model.environment.device with
   | .substrate => need (model.names.signals = 0) "signals over a Substrate"
-  | .chamber walls lattice wallsBlockSignals ports =>
+  | .chamber _ lattice _ ports =>
     need (lattice.isSome || (model.names.signals = 0 && ports.isEmpty))
       "signals or ports in a Chamber with no lattice" ++
-    need (!wallsBlockSignals || lattice.all fun lattice => walls.all (·.leaves lattice))
-      "walls that block signals inside the lattice" ++
+    need model.environment.device.isClear
+      "walls that block signals inside the lattice of a Chamber with ports" ++
     need (ports.all fun port => port.span.isNone && port.reservoir.isNone)
       "a port of a Chamber onto a reservoir or on part of a side"
   | .dish .. => []

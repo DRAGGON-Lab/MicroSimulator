@@ -5,11 +5,11 @@
 namespace microsimulator::detail {
 
 ReactionLaunch plan_reactions(const WorldState& state, const SignalGrid* grid,
-                              const ReactionPlan& plan, std::span<const std::uint64_t> streams,
-                              float dt) {
-  validate_reactions(state, grid, plan, streams, dt);
+                              std::span<const FluidContact> contacts, const ReactionPlan& plan,
+                              std::span<const std::uint64_t> streams, float dt) {
+  validate_reactions(state, grid, contacts, plan, streams, dt);
   ReactionLaunch launch;
-  launch.rules = plan_cell_rules(state, grid, plan.propensities());
+  launch.rules = plan_cell_rules(state, grid, contacts, plan.propensities());
   launch.data = {
       .dt = dt,
       .first_changing = static_cast<std::uint32_t>(plan.first_changing()),

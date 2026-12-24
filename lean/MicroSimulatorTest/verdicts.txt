@@ -1,8 +1,7 @@
 biopixel.model.json: refused
   strain donor assigns GFP, and recipient, which its cells become, does not
   not covered: a Layout
-chamber.model.json: not yet proved
-  not covered: walls that block signals inside the lattice
+chamber.model.json: proved
 colony.model.json: proved
 cpp-colony.model.json: proved
 cpp-quorum-clock.model.json: not yet proved
@@ -37,7 +36,7 @@ trap-channel.model.json: not yet proved
 tutorial-biofilm.model.json: not yet proved
   not covered: strain cell: diffusionInside other than one
   not covered: strain matrix: diffusionInside other than one
-  not covered: walls that block signals inside the lattice
+  not covered: walls that block signals inside the lattice of a Chamber with ports
 tutorial-biophysics-box.model.json: proved
 tutorial-biophysics-cocci.model.json: proved
 tutorial-biophysics-competition.model.json: proved
@@ -61,7 +60,7 @@ tutorial-gene-expression-oscillator.model.json: proved
 tutorial-gene-expression.model.json: proved
 tutorial-gene-noise.model.json: proved
 tutorial-pillar-channel.model.json: not yet proved
-  not covered: walls that block signals inside the lattice
+  not covered: walls that block signals inside the lattice of a Chamber with ports
   not covered: a flow that is solved again as the cells move
 tutorial-plasmid-segregation.model.json: proved
 tutorial-signaling-communication.model.json: proved

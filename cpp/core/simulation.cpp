@@ -8,6 +8,7 @@
 
 #include "core/contact_detection.hpp"
 #include "core/contact_stepper.hpp"
+#include "core/fluid_contact.hpp"
 #include "core/links.hpp"
 #include "core/step_rollback.hpp"
 
@@ -255,8 +256,8 @@ ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsParamet
   }
   const auto geometry = state_.geometry_state();
   if (rate_plan_.signal_count() != 0) {
-    validate_rate_step(state_, signal_grid_ ? &*signal_grid_ : nullptr, rate_plan_,
-                       geometry.lengths, geometry.lengths, dt);
+    validate_rate_step(state_, signal_grid_ ? &*signal_grid_ : nullptr, fluid_contacts(),
+                       rate_plan_, geometry.lengths, geometry.lengths, dt);
   }
   // Division precedes motion. The initial lengths for dilution belong to
   // the cells about to move, which may differ from the saved population.
@@ -313,7 +314,9 @@ ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsParamet
   last_signal_solve_report_.reset();
   if (has_rates) {
     last_signal_solve_report_ = backend_->advance_rates(
-        state_, signal_grid_ ? &*signal_grid_ : nullptr, rate_plan_, initial_rest, increments, dt);
+        state_, signal_grid_ ? &*signal_grid_ : nullptr,
+        rate_plan_.signal_count() != 0 ? fluid_contacts() : std::vector<FluidContact>{}, rate_plan_,
+        initial_rest, increments, dt);
   }
   if (last_signal_solve_report_.has_value()) {
     last_signal_solve_report_->boundary_amounts =
@@ -324,7 +327,9 @@ ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsParamet
 }
 
 std::vector<float> Simulation::evaluate_cell_rules(const CellRulePlan& plan) {
-  return backend_->evaluate_cell_rules(state_, signal_grid(), plan);
+  return backend_->evaluate_cell_rules(
+      state_, signal_grid(), plan.reads_signals() ? fluid_contacts() : std::vector<FluidContact>{},
+      plan);
 }
 
 void Simulation::advance_reactions(const ReactionPlan& plan, std::span<const std::uint64_t> streams,
@@ -332,7 +337,10 @@ void Simulation::advance_reactions(const ReactionPlan& plan, std::span<const std
   if (plan.size() == 0 || state_.empty()) {
     return;
   }
-  backend_->advance_reactions(state_, signal_grid(), plan, streams, dt);
+  backend_->advance_reactions(
+      state_, signal_grid(),
+      plan.propensities().reads_signals() ? fluid_contacts() : std::vector<FluidContact>{}, plan,
+      streams, dt);
 }
 
 ContactGraph Simulation::find_cell_contacts(const ContactParameters& parameters) {
@@ -343,6 +351,27 @@ ExternalContactGraph Simulation::find_external_contacts(
     const ConstraintContactParameters& parameters) {
   return detail::find_external_contacts(backend_->contact_step_device(), state_, constraints_,
                                         parameters);
+}
+
+std::vector<FluidContact> Simulation::fluid_contacts() const {
+  if (!signal_grid_.has_value()) {
+    return {};
+  }
+  return detail::fluid_contacts(signal_grid_->spec(), constraints_, state_);
+}
+
+std::size_t Simulation::cells_in_walls() const {
+  if (!signal_grid_.has_value() || !signal_grid_->spec().has_obstacles()) {
+    return 0;
+  }
+  const auto geometry = state_.geometry_state();
+  std::size_t count = 0;
+  for (std::size_t cell = 0; cell < state_.size(); ++cell) {
+    const Vec3 center{geometry.position_x[cell], geometry.position_y[cell],
+                      geometry.position_z[cell]};
+    count += detail::depth_in_walls(constraints_, center) > 0.0F ? 1 : 0;
+  }
+  return count;
 }
 
 std::vector<float> Simulation::room_between_walls(std::span<const Vec3> centers, float radius) {

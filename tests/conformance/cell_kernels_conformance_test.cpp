@@ -158,7 +158,8 @@ void test_wall_separates_support() {
                 "conservation beside a wall");
 }
 
-void test_solid_support_is_rejected() {
+// A cell whose tent holds no fluid deposits nothing, and reads nothing.
+void test_no_fluid_in_reach(BackendKind backend, std::uint32_t device_index) {
   auto spec = box(30, 30, 1);
   spec.obstacles.assign(spec.site_count(), 1);
   spec.obstacles[site(spec, 0, 0, 0)] = 0;
@@ -166,14 +167,12 @@ void test_solid_support_is_rejected() {
   cells.positions = {{0.0F, 0.0F, 0.0F}};
   cells.lengths = {1.0F};
   cells.radii = {0.5F};
-  Simulation simulation({.backend = microsimulator::Backend::cpu()});
-  bool rejected = false;
-  try {
-    static_cast<void>(simulation.deposit_biomass(spec, cells));
-  } catch (const std::invalid_argument&) {
-    rejected = true;
-  }
-  require(rejected, "a tent with no fluid support is rejected");
+  cells.sample_count = 1;
+  cells.samples.assign(spec.site_count(), 3.0F);
+  Simulation simulation({.backend = {.kind = backend, .device_index = device_index}});
+  const auto deposit = simulation.deposit_biomass(spec, cells);
+  require(total(deposit.density, 0, spec.site_count()) == 0.0, "no biomass without fluid");
+  require(deposit.sampled == std::vector<float>{0.0F}, "no sample without fluid");
 }
 
 struct Reference {
@@ -514,7 +513,7 @@ void require_close_cell_contacts(const microsimulator::ContactGraph& actual,
 int main() {
   test_conservation_and_truncation();
   test_wall_separates_support();
-  test_solid_support_is_rejected();
+  microsimulator::test::for_each_backend_device(test_no_fluid_in_reach);
 
   microsimulator::set_cpu_thread_count(1);
   const auto reference = run(BackendKind::cpu, 0);

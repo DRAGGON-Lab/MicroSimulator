@@ -171,12 +171,18 @@ struct SignalGridStencil {
   std::array<float, 8> weights{};
   std::uint32_t count{0};
   // Every site of the stencil is solid, so it carries no fluid to interpolate
-  // and every weight is zero. Concentration there is undefined and sampling it
-  // is a model error; velocity there is zero by the field's own validation.
+  // and every weight is zero. A concentration read there is zero.
   bool entirely_solid{false};
 };
 
 [[nodiscard]] SignalGridStencil signal_grid_stencil(const SignalGridSpec& spec, Vec3 position);
+
+// How a cell touches the fluid of a grid: where it reads and feeds the grid,
+// and the share of a cell in open fluid that it reads and feeds.
+struct FluidContact {
+  Vec3 position{};
+  float share{1.0F};
+};
 
 // What transport derives from a grid's specification and reuses from step to
 // step. Transport visits the fluid sites alone, so a step costs what the

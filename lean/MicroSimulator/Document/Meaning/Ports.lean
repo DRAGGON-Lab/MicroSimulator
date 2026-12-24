@@ -1,6 +1,7 @@
 module
 
 public import MicroSimulator.Device.Boundless /- space, overFloor, nearestInBox -/
+public import MicroSimulator.Device.Cut /- carve, within -/
 public import MicroSimulator.Device.Dish /- dish, nearestInDish -/
 public import MicroSimulator.Device.Uniform /- uniform -/
 public import MicroSimulator.Document.Meaning.Schedule /- Schedule.value -/
@@ -52,14 +53,15 @@ theorem isBounded_boxRegion (a b : Fin 3 → ℝ) : Bornology.IsBounded (boxRegi
   exact cube.subset fun x inside => ⟨fun axis => (inside axis).1.le, fun axis => (inside axis).2.le⟩
 
 /-- **A region** for cells and signals, with a port for each side, which is empty where the side is
-closed, and the nearest point of the region to each place. -/
+closed. A cell at a place feels its surroundings at the `seat` of that place: the nearest point of
+the region without the walls that stand inside it. -/
 structure Region where
   /-- the device that the region is -/
   device : Device Side
-  /-- the nearest point of the region, or of its boundary -/
-  nearest : ℝ³ → ℝ³
-  /-- it is such a point -/
-  nearest_mem : ∀ x, nearest x ∈ closure device.Ω
+  /-- where a cell at a place feels its surroundings -/
+  seat : ℝ³ → ℝ³
+  /-- a cell in the fluid feels them where it is, or at a point of the region -/
+  seat_mem : ∀ x ∈ device.Ω, seat x ∈ closure device.Ω
 
 namespace Document
 
@@ -108,9 +110,114 @@ noncomputable def region (isOpen : Side → Bool) : Region :=
       fun side => by
         split_ifs
         exacts [lattice.face_subset side, empty_subset _],
-    nearestInBox lattice.low lattice.high, nearestInBox_mem lattice.low_lt_high⟩
+    nearestInBox lattice.low lattice.high, fun x _ => nearestInBox_mem lattice.low_lt_high x⟩
 
 end Lattice
+
+/-! ### Walls that block signals -/
+
+namespace Wall
+
+/-- **What a wall leaves of a device** to the signals: what lies outside of a box or a cylinder that
+keeps cells out, and what lies inside of one that holds them. Flat walls and spheres take nothing
+away. -/
+noncomputable def cut (device : Device Side) : Wall → Device Side
+  | .plane .. | .sphere .. => device
+  | .box center half holdsCells =>
+    let shape : Device Empty := .box (fun i => (center i : ℝ) - (half i : ℚ))
+      (fun i => (center i : ℝ) + (half i : ℚ)) nofun nofun
+    if holdsCells then device.within shape else device.carve shape
+  | .cylinder center radius halfHeight holdsCells =>
+    let shape : Device Empty :=
+      .dish (WithLp.toLp 2 fun i => (center i : ℝ)) (radius : ℚ) (halfHeight : ℚ)
+    if holdsCells then device.within shape else device.carve shape
+
+variable {device : Device Side} (wall : Wall)
+
+/-- A wall leaves a part of a device. -/
+theorem cut_subset : (wall.cut device).Ω ⊆ device.Ω := by
+  cases wall with
+  | plane | sphere => exact subset_rfl
+  | box | cylinder =>
+    simp only [cut]
+    split_ifs
+    exacts [device.within_subset _, device.carve_subset _]
+
+/-- A wall leaves a part of each port. -/
+theorem port_cut_subset (side : Side) : (wall.cut device).port side ⊆ device.port side := by
+  cases wall with
+  | plane | sphere => exact subset_rfl
+  | box | cylinder =>
+    simp only [cut]
+    split_ifs <;> exact device.port_cut_subset _ side
+
+variable {wall} {lattice : Lattice}
+
+/-- **A wall that leaves a lattice takes nothing away** from a device in it. -/
+theorem cut_eq (leaves : wall.leaves lattice)
+    (inside : device.Ω ⊆ boxRegion lattice.low lattice.high) :
+    (wall.cut device).Ω = device.Ω ∧ ∀ side, (wall.cut device).port side = device.port side := by
+  cases wall with
+  | plane | sphere => exact ⟨rfl, fun _ => rfl⟩
+  | cylinder => simp [Wall.leaves] at leaves
+  | box center half holdsCells =>
+    cases holdsCells with
+    | false => simp [Wall.leaves] at leaves
+    | true =>
+      simp only [Wall.leaves, decide_eq_true_eq] at leaves
+      have whole : (device.within (Device.box (σ := Empty) (fun i => (center i : ℝ) - (half i : ℚ))
+          (fun i => (center i : ℝ) + (half i : ℚ)) nofun nofun)).Ω = device.Ω := by
+        refine inter_eq_left.mpr fun x x_mem axis => ?_
+        obtain ⟨above, below⟩ := inside x_mem axis
+        obtain ⟨low, high⟩ := leaves axis
+        have low' : (center axis : ℝ) - (half axis : ℚ) ≤ lattice.low axis := by
+          unfold Lattice.low
+          exact_mod_cast low
+        have high' : lattice.high axis ≤ (center axis : ℝ) + (half axis : ℚ) := by
+          unfold Lattice.high Lattice.low Lattice.length
+          exact_mod_cast high
+        exact ⟨low'.trans_lt above, below.trans_le high'⟩
+      exact ⟨whole, fun side => device.port_cut _ whole side⟩
+
+/-- **What several walls leave** of a device. -/
+noncomputable def cutAll (device : Device Side) (walls : List Wall) : Device Side :=
+  walls.foldr (fun wall left => wall.cut left) device
+
+/-- Walls leave a part of a device. -/
+theorem cutAll_subset (walls : List Wall) : (cutAll device walls).Ω ⊆ device.Ω := by
+  induction walls with
+  | nil => exact subset_rfl
+  | cons wall walls subset => exact (wall.cut_subset).trans subset
+
+/-- Walls leave a part of each port. -/
+theorem port_cutAll_subset (walls : List Wall) (side : Side) :
+    (cutAll device walls).port side ⊆ device.port side := by
+  induction walls with
+  | nil => exact subset_rfl
+  | cons wall walls subset => exact (wall.port_cut_subset side).trans subset
+
+/-- **Walls that leave a lattice take nothing away.** -/
+theorem cutAll_eq {walls : List Wall} (leaves : walls.all (·.leaves lattice))
+    (inside : device.Ω ⊆ boxRegion lattice.low lattice.high) :
+    (cutAll device walls).Ω = device.Ω ∧
+      ∀ side, (cutAll device walls).port side = device.port side := by
+  induction walls with
+  | nil => exact ⟨rfl, fun _ => rfl⟩
+  | cons wall walls whole =>
+    simp only [List.all_cons, Bool.and_eq_true] at leaves
+    obtain ⟨region, port⟩ := whole leaves.2
+    obtain ⟨region', port'⟩ := cut_eq leaves.1 (region.trans_subset inside)
+    exact ⟨region'.trans region, fun side => (port' side).trans (port side)⟩
+
+end Wall
+
+/-- **A region with walls inside it.** Cells feel their surroundings where they did without the
+walls. -/
+noncomputable def _root_.MicroSimulator.Region.cutAll (region : Region) (walls : List Wall)
+    (seat_eq : ∀ x ∈ region.device.Ω, region.seat x = x) : Region :=
+  ⟨Wall.cutAll region.device walls, region.seat, fun x x_mem => by
+    rw [seat_eq x (Wall.cutAll_subset walls x_mem)]
+    exact subset_closure x_mem⟩
 
 namespace Shape
 
@@ -130,14 +237,17 @@ def conductance (μ : ℚ) : Shape names → Fin 3 → ℚ
 space. -/
 noncomputable def region : Shape names → Region
   | .chamber walls (some lattice) blocks ports =>
-    lattice.region fun side => (portAt (.chamber walls (some lattice) blocks ports) side).isSome
-  | .substrate => ⟨.overFloor, nearestOverFloor, nearestOverFloor_mem⟩
+    let whole := lattice.region fun side =>
+      (portAt (.chamber walls (some lattice) blocks ports) side).isSome
+    whole.cutAll (if blocks then walls else []) fun _ => nearestInBox_eq
+  | .substrate => ⟨.overFloor, nearestOverFloor, fun x _ => nearestOverFloor_mem x⟩
   | .dish radius height center =>
     let o := WithLp.toLp 2 fun i => (center i : ℝ)
     let half : ℝ := (height : ℚ) / 2
     ⟨.dish o (radius : ℚ) half, nearestInDish o (radius : ℚ) half,
-      nearestInDish_mem (Rat.cast_pos.mpr radius.2) (half_pos (Rat.cast_pos.mpr height.2))⟩
-  | _ => ⟨.space, id, fun _ => subset_closure trivial⟩
+      fun x _ => nearestInDish_mem (Rat.cast_pos.mpr radius.2)
+        (half_pos (Rat.cast_pos.mpr height.2)) x⟩
+  | _ => ⟨.space, id, fun _ _ => subset_closure trivial⟩
 
 /-- A concentration stands at any levels where no port is. -/
 private theorem nonempty_solutes_of_closed {device : Device Side}
@@ -155,9 +265,12 @@ theorem nonempty_solutes (shape : Shape names) (axis : Fin 3)
     (shape.region.device.solutes level).Nonempty := by
   match shape with
   | .chamber walls (some lattice) blocks ports =>
-    refine Device.nonempty_solutes_box lattice.low_lt_high axis (level ⟨axis, false⟩)
+    refine Device.nonempty_solutes_of_sides _ axis (lattice.low_lt_high axis) (level ⟨axis, false⟩)
       (level ⟨axis, true⟩) (fun side x x_mem => ?_) (isBounded_boxRegion _ _).closure
-    simp only at x_mem
+      fun side => ((Wall.port_cutAll_subset _ side).trans (Device.port_subset _ side)).trans
+        frontier_subset_closure
+    have x_mem := Wall.port_cutAll_subset _ side x_mem
+    simp only [Lattice.region, Device.box] at x_mem
     split_ifs at x_mem with isOpen
     · obtain ⟨on, upper⟩ := side
       obtain rfl : on = axis := straight _ isOpen
@@ -169,8 +282,28 @@ theorem nonempty_solutes (shape : Shape names) (axis : Fin 3)
   | .chamber _ none _ _ | .substrate | .layout .. | .dish .. =>
     exact nonempty_solutes_of_closed (fun _ => rfl) level
 
-/-- **Fluid that moves from one open side to the other** carries as much out as in. -/
+/-- **A chamber with an open side and no wall in its way** is all of its lattice. -/
+theorem cutAll_eq_of_isClear {walls : List Wall} {lattice : Lattice} {blocks : Bool}
+    {ports : List (Port names)}
+    (clear : isClear (.chamber walls (some lattice) blocks ports)) {side : Side}
+    (isOpen : (portAt (.chamber walls (some lattice) blocks ports) side).isSome) :
+    let device := (lattice.region fun side =>
+      (portAt (.chamber walls (some lattice) blocks ports) side).isSome).device
+    let left := (region (.chamber walls (some lattice) blocks ports)).device
+    left.Ω = device.Ω ∧ ∀ side, left.port side = device.port side := by
+  refine Wall.cutAll_eq (lattice := lattice) ?_ subset_rfl
+  have some_port : ports.isEmpty = false := by
+    cases ports with
+    | nil => simp [portAt] at isOpen
+    | cons => rfl
+  cases blocks with
+  | false => rfl
+  | true => simpa [isClear, some_port] using clear
+
+/-- **Fluid that moves from one open side to the other** carries as much out as in, where no wall
+stands in its way. -/
 theorem integral_inner_gradient (shape : Shape names) (axis : Fin 3) {s : ℝ}
+    (clear : s ≠ 0 → shape.isClear)
     (isOpen : s ≠ 0 → ∀ upper, (shape.portAt ⟨axis, upper⟩).isSome) {φ : ℝ³ → ℝ}
     (test : shape.region.device.IsTestSolute 0 φ) :
     ∫ x in shape.region.device.Ω, ⟪EuclideanSpace.single axis s, ∇ φ x⟫ = 0 := by
@@ -180,13 +313,17 @@ theorem integral_inner_gradient (shape : Shape names) (axis : Fin 3) {s : ℝ}
       simp
     simp only [still, none, inner_zero_left, integral_zero]
   replace isOpen := isOpen still
+  replace clear := clear still
   match shape with
   | .chamber walls (some lattice) blocks ports =>
+    obtain ⟨region_eq, port_eq⟩ := cutAll_eq_of_isClear clear (isOpen true)
+    rw [region_eq]
     refine integral_inner_gradient_box lattice.low_lt_high axis test.smooth
       (fun x x_mem on => ?_) s
     have zero (upper : Bool) (x_eq : x axis = if upper then lattice.high axis
         else lattice.low axis) : φ x = 0 := by
       refine (eventually_nhdsSet_iff_forall.mp (test.at_port ⟨axis, upper⟩) x ?_).self_of_nhds
+      rw [port_eq]
       change x ∈ if _ then _ else _
       rw [ite_eq_left (isOpen upper)]
       exact ⟨x_mem, x_eq⟩
@@ -213,15 +350,16 @@ def portAt (side : Side) : Option (Port model.names) :=
 /-! ### The flow -/
 
 /-- **How fast the fluid moves along an axis** at the time `t`, where both of the sides across it
-are open. -/
+are open and no wall stands in its way. Fluid that has to go around a wall does not move at one
+velocity, so there this one is zero and `Shape.isClear` keeps the model from being covered. -/
 noncomputable def speed (axis : Fin 3) (t : ℝ) : ℝ :=
-  match model.portAt ⟨axis, false⟩, model.portAt ⟨axis, true⟩ with
-  | some low, some high =>
+  match model.environment.device.isClear, model.portAt ⟨axis, false⟩, model.portAt ⟨axis, true⟩ with
+  | true, some low, some high =>
     if low.statesSpeed then low.value.value t
     else if high.statesSpeed then -high.value.value t
     else (model.environment.device.conductance model.environment.viscosity axis : ℝ) *
       (low.value.value t - high.value.value t)
-  | _, _ => 0
+  | _, _, _ => 0
 
 /-- **The velocity of the fluid** at the time `t`. -/
 noncomputable def current (t : ℝ) : ℝ³ :=
@@ -255,7 +393,7 @@ theorem exists_norm_current_le : ∃ U : ℝ, 0 ≤ U ∧ ∀ t, ‖model.curren
   have each (axis : Fin 3) : ∃ B : ℝ, ∀ t, |model.speed axis t| ≤ B := by
     unfold speed
     split
-    · rename_i low high _ _
+    · rename_i low high _ _ _
       obtain ⟨B, low_le⟩ := low.value.exists_abs_value_le
       obtain ⟨B', high_le⟩ := high.value.exists_abs_value_le
       split_ifs
@@ -285,11 +423,37 @@ theorem coeFn_uniformVelocity_current (t : ℝ) :
     have finite : IsFiniteMeasure
         (Shape.region (.chamber walls (some lattice) blocks ports)).device.volume :=
       ⟨(Measure.restrict_apply_univ _).trans_lt
-        (isBounded_boxRegion lattice.low lattice.high).measure_lt_top⟩
+        ((isBounded_boxRegion lattice.low lattice.high).subset
+          (Wall.cutAll_subset _)).measure_lt_top⟩
     exact Device.coeFn_uniformVelocity _ _
   | .chamber _ none _ _ | .substrate | .layout .. | .dish .. =>
     rw [still fun side => by rw [portAt, shape]; rfl]
     exact Device.coeFn_uniformVelocity_zero _
+
+/-- **Where the fluid moves, a cell is in it wherever its center is**, once it is seated. -/
+theorem seat_mem_closure {t : ℝ} (moves : model.current t ≠ 0) (x : ℝ³) :
+    model.environment.device.region.seat x ∈ closure model.device.Ω := by
+  have ⟨axis, axis_moves⟩ : ∃ axis, model.speed axis t ≠ 0 := by
+    by_contra! still
+    exact moves (by ext axis; exact still axis)
+  unfold speed at axis_moves
+  split at axis_moves
+  swap
+  · exact absurd rfl axis_moves
+  rename_i clear low_eq high_eq
+  have isOpen : (model.environment.device.portAt ⟨axis, false⟩).isSome := by
+    change (model.portAt _).isSome
+    rw [low_eq]
+    rfl
+  unfold device
+  match shape : model.environment.device with
+  | .chamber walls (some lattice) blocks ports =>
+    rw [shape] at clear isOpen
+    rw [(Shape.cutAll_eq_of_isClear clear isOpen).1]
+    exact nearestInBox_mem lattice.low_lt_high x
+  | .chamber _ none _ _ | .substrate | .layout .. | .dish .. =>
+    rw [shape] at isOpen
+    exact absurd isOpen (by simp [Shape.portAt])
 
 /-- **The stream** that carries the signals: the velocity at almost every place. -/
 noncomputable def stream (t : ℝ) : model.device.Flow :=
@@ -399,10 +563,14 @@ theorem passes_stream (model : Model) (t : ℝ) : model.device.Passes (model.str
     ext axis
     simp [current, Finset.sum_apply]
   have each (axis : Fin 3) := model.environment.device.integral_inner_gradient axis
-    (s := model.speed axis t) (fun moves upper => by
+    (s := model.speed axis t) (fun moves => by
       unfold speed at moves
       split at moves
-      · rename_i low high low_eq high_eq
+      · assumption
+      · exact absurd rfl moves) (fun moves upper => by
+      unfold speed at moves
+      split at moves
+      · rename_i low high _ low_eq high_eq
         change (model.portAt _).isSome
         cases upper
         · rw [low_eq]; rfl

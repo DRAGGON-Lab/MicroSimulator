@@ -290,8 +290,19 @@ def walled (half : Positive) : Model :=
         (some { shape := fun _ => 10 }) true [] } }
 
 #guard (walled ⟨5, by norm_num⟩).validates
--- walls that block a part of the lattice have no meaning in the library
-#guard !(walled ⟨4, by norm_num⟩).isCovered
+#guard (walled ⟨4, by norm_num⟩).validates
+
+/-- The culture around a pillar that signals do not pass, in a chamber with the stated ports. -/
+def aroundPillar (ports : List (Port names)) : Model :=
+  { pushing with
+    environment := { pushing.environment with
+      device := .chamber [.cylinder ![7, 7, 9 / 2] ⟨1, by norm_num⟩ ⟨5, by norm_num⟩ false]
+        (some { shape := fun _ => 10 }) true ports } }
+
+#guard (aroundPillar []).validates
+-- fluid that goes around a wall has no meaning in the library
+#guard (aroundPillar [{ side := ⟨0, false⟩ }, { side := ⟨0, true⟩ }]).isSound
+#guard !(aroundPillar [{ side := ⟨0, false⟩ }, { side := ⟨0, true⟩ }]).isCovered
 
 /-- The culture in a dish of the stated radius, which is no deeper than a cell is wide. -/
 def inDish (radius : Positive) : Model :=

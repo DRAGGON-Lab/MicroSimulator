@@ -75,6 +75,7 @@ add_library(microsimulator_core STATIC
   cpp/core/rate_launch.cpp
   cpp/core/signals.cpp
   cpp/core/rate_plan.cpp
+  cpp/core/fluid_contact.cpp
   cpp/core/reaction_launch.cpp
   cpp/core/reactions.cpp
   cpp/core/strain.cpp
@@ -416,6 +417,10 @@ if(MICROSIMULATOR_BUILD_TESTS)
   add_executable(microsimulator_device_projection_test tests/cpp/device_projection_test.cpp)
   target_link_libraries(microsimulator_device_projection_test PRIVATE microsimulator::internal)
   add_test(NAME device_projection COMMAND microsimulator_device_projection_test)
+
+  add_executable(microsimulator_fluid_contact_test tests/cpp/fluid_contact_test.cpp)
+  target_link_libraries(microsimulator_fluid_contact_test PRIVATE microsimulator::internal)
+  add_test(NAME fluid_contact COMMAND microsimulator_fluid_contact_test)
 
   # The documented examples run for a few steps, so that they keep compiling
   # and running as the library changes.

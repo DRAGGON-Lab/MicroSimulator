@@ -44,19 +44,19 @@ class CellRulePlan {
 
 class SignalGrid;
 class WorldState;
+struct FluidContact;
 
 // Checks a plan against the state it is evaluated on. `grid` is null when
-// the simulation has no signal grid.
-void validate_cell_rules(const WorldState& state, const SignalGrid* grid, const CellRulePlan& plan);
-
-// Throws unless every cell lies where the grid's signals can be sampled: on
-// the lattice, and not wholly inside an obstacle.
-void validate_cell_rule_samples(const WorldState& state, const SignalGrid& grid);
+// the simulation has no signal grid. `contacts` holds each cell's touch with
+// the grid's fluid, which only a plan that reads signals needs.
+void validate_cell_rules(const WorldState& state, const SignalGrid* grid,
+                         std::span<const FluidContact> contacts, const CellRulePlan& plan);
 
 // Every output of the plan for every cell, cell by cell: the value of output
 // `k` for the cell in slot `s` is at `s * outputs + k`.
 [[nodiscard]] std::vector<float> evaluate_cell_rules_cpu(const WorldState& state,
                                                          const SignalGrid* grid,
+                                                         std::span<const FluidContact> contacts,
                                                          const CellRulePlan& plan);
 
 }  // namespace microsimulator

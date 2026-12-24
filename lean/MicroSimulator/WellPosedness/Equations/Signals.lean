@@ -40,9 +40,9 @@ variable {model : Model} {start : model.State} {limits : model.Limits} {reach T 
 
 /-! ### The weights of the cells -/
 
-/-- **The nearest point of a region** moves no farther than its point. -/
-theorem lipschitzWith_nearest (model : Model) :
-    LipschitzWith 1 model.environment.device.region.nearest := by
+/-- **The seat of a cell** moves no farther than the cell. -/
+theorem lipschitzWith_seat (model : Model) :
+    LipschitzWith 1 model.environment.device.region.seat := by
   cases model.environment.device with
   | chamber _ lattice =>
     cases lattice with
@@ -59,12 +59,12 @@ theorem exists_tentOf_sub_le (bounded : Bornology.IsBounded model.device.Ω) (R 
       R rod' ≤ greatest → ∀ x, |(model.tentOf R R_pos).w rod x - (model.tentOf R R_pos).w rod' x| ≤
         K * (dist rod.x rod'.x + |R rod - R rod'|) := by
   obtain ⟨K, K_nonneg, near⟩ := Kernel.exists_tent_sub_le model.device bounded
-    model.environment.device.region.nearest model.environment.device.region.nearest_mem R R_pos
+    model.environment.device.region.seat model.environment.device.region.seat_mem R R_pos
     (greatest := greatest) least_pos
   refine ⟨K, K_nonneg, fun rod rod' low high low' high' x =>
     (near rod rod' low high low' high' x).trans ?_⟩
   refine mul_le_mul_of_nonneg_left (add_le_add ?_ le_rfl) K_nonneg
-  simpa using model.lipschitzWith_nearest.dist_le_mul rod.x rod'.x
+  simpa using model.lipschitzWith_seat.dist_le_mul rod.x rod'.x
 
 /-- The place of a cell follows its numbers. -/
 theorem exists_dist_centerOf_le (i : start.alive) : ∃ C : ℝ, 0 ≤ C ∧
@@ -86,7 +86,7 @@ private theorem exists_weight (bounded : Bornology.IsBounded model.device.Ω) (R
   set r := R (cellOf (0 : Number start → ℝ) i).rest
   have r_eq (z : Number start → ℝ) : R (cellOf z i).rest = r := keeps z 0 i
   obtain ⟨W, W_nonneg, le⟩ := Kernel.exists_tent_le model.device bounded
-    model.environment.device.region.nearest model.environment.device.region.nearest_mem R R_pos
+    model.environment.device.region.seat model.environment.device.region.seat_mem R R_pos
     (least := r) (greatest := r) (R_pos _)
   obtain ⟨K, K_nonneg, near⟩ := exists_tentOf_sub_le bounded R R_pos (least := r) (greatest := r)
     (R_pos _)

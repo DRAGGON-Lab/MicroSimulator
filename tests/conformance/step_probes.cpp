@@ -488,7 +488,7 @@ ProbeOutputs step_transport(ComputeBackend& backend, const KernelProbe& probe,
   spec.solver.relative_tolerance = 0x1p-22F;
   SignalGrid grid(spec, copies(probe.floats("levels")));
   WorldState state;
-  (void)backend.advance_rates(state, &grid, RatePlan::zero(0), {}, {}, probe.scalar("dt"));
+  (void)backend.advance_rates(state, &grid, {}, RatePlan::zero(0), {}, {}, probe.scalar("dt"));
   const auto last = grid.levels().last(spec.site_count());
   return {{"levels", {last.begin(), last.end()}}};
 }
@@ -599,7 +599,7 @@ ProbeOutputs probe_reactions(ComputeBackend& backend, const KernelProbe& probe) 
     }
   }
   backend.advance_reactions(
-      state, nullptr,
+      state, nullptr, {},
       ReactionPlan(CellRulePlan(0, 0, kinds, std::move(program), std::move(propensities)), changes),
       streams, probe.scalar("dt"));
   const auto after = state.property_state().values;

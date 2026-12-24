@@ -80,6 +80,13 @@ theorem lipschitzWith_nearestOverFloor : LipschitzWith 1 nearestOverFloor := by
 noncomputable def nearestInBox (a b : Fin 3 → ℝ) (x : ℝ³) : ℝ³ :=
   WithLp.toLp 2 fun i => max (a i) (min (x i) (b i))
 
+/-- A cell in a box is at its nearest point. -/
+theorem nearestInBox_eq {a b : Fin 3 → ℝ} {x : ℝ³}
+    (inside : x ∈ boxRegion a b) : nearestInBox a b x = x := by
+  ext i
+  change max (a i) (min (x i) (b i)) = x i
+  rw [min_eq_left (inside i).2.le, max_eq_right (inside i).1.le]
+
 /-- **The nearest point of a box** moves no farther than its point. -/
 theorem lipschitzWith_nearestInBox (a b : Fin 3 → ℝ) : LipschitzWith 1 (nearestInBox a b) := by
   refine .of_dist_le_mul fun x y => ?_

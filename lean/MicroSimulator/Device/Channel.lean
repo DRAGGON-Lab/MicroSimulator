@@ -12,10 +12,10 @@ public import MicroSimulator.Device.Fields /- solutes, IsTestSolute -/
 A straight channel is a box with a port at each end. Two facts about it are used where signals are
 carried through it.
 
-* **A concentration stands at any two levels** in the ports, `Device.nonempty_solutes_box`, where
-  the ports lie on two opposite faces: it goes from one level to the other between them. Ports on
-  faces that meet at an edge would have none if their levels differ, since no concentration with a
-  square-integrable gradient jumps at an edge.
+* **A concentration stands at any two levels** in the ports, `Device.nonempty_solutes_of_sides`,
+  where the ports lie on two opposite faces: it goes from one level to the other between them. Ports
+  on faces that meet at an edge would have none if their levels differ, since no concentration with
+  a square-integrable gradient jumps at an edge.
 * **A uniform flow from end to end makes nothing of a signal**, `integral_inner_gradient_box`:
   tested with a field that is zero at both ends, the rate at which it carries a uniform
   concentration is zero. What it brings in at one end it takes out at the other.
@@ -43,18 +43,17 @@ theorem exists_cutoff {s : Set ℝ³} (bounded : Bornology.IsBounded s) :
   exact ⟨bump, bump.contDiff, bump.hasCompactSupport, fun x x_mem =>
     bump.eventuallyEq_one_of_mem_ball (Metric.ball_subset_ball (le_max_left _ _) (inside x_mem))⟩
 
-/-- **A concentration stands at the levels of the ports**, where every port lies on one of the two
-faces across one axis and all ports on a face stand at one level. -/
-theorem Device.nonempty_solutes_box {σ : Type*} (ordered : ∀ i, a i < b i) {port : σ → Set ℝ³}
-    {port_subset : ∀ i, port i ⊆ frontier (boxRegion a b)} (axis : Fin 3) {level : σ → ℝ}
-    (low high : ℝ) (sides : ∀ i, ∀ x ∈ port i,
-      x axis = a axis ∧ level i = low ∨ x axis = b axis ∧ level i = high)
-    (bounded : Bornology.IsBounded (closure (boxRegion a b))) :
-    ((Device.box a b port port_subset).solutes level).Nonempty := by
+/-- **A concentration stands at the levels of the ports**, where every port lies in one of two
+planes across one axis and all ports in a plane stand at one level. -/
+theorem Device.nonempty_solutes_of_sides {σ : Type*} (device : Device σ) (axis : Fin 3) {a b : ℝ}
+    (ordered : a < b) {level : σ → ℝ} (low high : ℝ) (sides : ∀ i, ∀ x ∈ device.port i,
+      x axis = a ∧ level i = low ∨ x axis = b ∧ level i = high) {s : Set ℝ³}
+    (bounded : Bornology.IsBounded s) (within : ∀ i, device.port i ⊆ s) :
+    (device.solutes level).Nonempty := by
   obtain ⟨χ, χ_smooth, χ_compact, χ_one⟩ := exists_cutoff bounded
-  have wide : 0 < b axis - a axis := sub_pos.mpr (ordered axis)
-  -- how far along the axis a point is, from `-1` on the lower face to `2` on the upper
-  let along (x : ℝ³) : ℝ := 3 * (b axis - a axis)⁻¹ * (x axis - a axis) - 1
+  have wide : 0 < b - a := sub_pos.mpr ordered
+  -- how far along the axis a point is, from `-1` in the lower plane to `2` in the upper
+  let along (x : ℝ³) : ℝ := 3 * (b - a)⁻¹ * (x axis - a) - 1
   have along_smooth : ContDiff ℝ ∞ along :=
     (contDiff_const.mul ((contDiff_coordinate axis).sub contDiff_const)).sub contDiff_const
   let φ (x : ℝ³) : ℝ := χ x * (low + (high - low) * Real.smoothTransition (along x))
@@ -62,9 +61,9 @@ theorem Device.nonempty_solutes_box {σ : Type*} (ordered : ∀ i, a i < b i) {p
     χ_smooth.mul (contDiff_const.add (contDiff_const.mul
       (Real.smoothTransition.contDiff.comp along_smooth)))
   have compact : HasCompactSupport φ := χ_compact.mul_right
-  have test : (Device.box a b port port_subset).IsTestSolute level φ := by
+  have test : device.IsTestSolute level φ := by
     refine ⟨smooth, compact, fun i => eventually_nhdsSet_iff_forall.mpr fun x x_mem => ?_⟩
-    have near := χ_one x (frontier_subset_closure (port_subset i x_mem))
+    have near := χ_one x (within i x_mem)
     rcases sides i x x_mem with ⟨at_low, level_eq⟩ | ⟨at_high, level_eq⟩
     · have before : along x < 0 := by simp [along, at_low]
       filter_upwards [near, along_smooth.continuous.continuousAt.eventually_lt_const before]
@@ -86,9 +85,9 @@ theorem Device.nonempty_solutes_box {σ : Type*} (ordered : ∀ i, a i < b i) {p
   have slope_continuous : Continuous (∇ φ) :=
     (InnerProductSpace.toDual ℝ ℝ³).symm.continuous.comp (smooth.continuous_fderiv (by simp))
   have value := smooth.continuous.memLp_of_hasCompactSupport compact (p := 2)
-    (μ := (Device.box a b port port_subset).volume)
+    (μ := device.volume)
   have slope := slope_continuous.memLp_of_hasCompactSupport slope_compact (p := 2)
-    (μ := (Device.box a b port port_subset).volume)
+    (μ := device.volume)
   exact ⟨WithLp.toLp 2 (value.toLp, slope.toLp),
     subset_closure ⟨φ, test, value.coeFn_toLp, slope.coeFn_toLp⟩⟩
 
