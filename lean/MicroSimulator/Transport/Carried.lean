@@ -20,7 +20,7 @@ finite.
 
 Diffusion controls the gradient of the signal, and a bounded flow leaves half of that control,
 `Device.isWeakForm_fall`. So the theory of weak laws applies. From every start there is a signal,
-`Device.exists_isCarried_const`, where some concentration stands at the levels of the ports. Where
+`Device.exists_isCarried_line`, where some concentration stands at the levels of the ports. Where
 two ports that touch hold different levels there is none, and no signal either.
 -/
 
@@ -283,40 +283,52 @@ theorem isCarried_of_isWeakLaw
     simp only [← test.inner_pair]
     exact law.weak ⟨test.pair, test.pair_mem⟩
 
-/-- **Signals exist**, from every start, where some concentration stands at the levels of the
-ports and the levels stay as they are. -/
-theorem exists_isCarried_const {level : σ → ℝ} (T_pos : 0 < T) (D_pos : 0 < D) (v_nonneg : 0 ≤ v)
+/-- **Signals exist**, from every start, where the levels of the ports move along a line and some
+concentration stands at each end of it. -/
+theorem exists_isCarried_line {level slope : σ → ℝ} (T_pos : 0 < T) (D_pos : 0 < D)
+    (v_nonneg : 0 ≤ v)
     (measurable : AEStronglyMeasurable u (MeasureTheory.volume.restrict (Icc 0 T)))
     (u_le : ∀ t, ‖u t‖ ≤ U) (allowed : (device.solutes level).Nonempty)
+    (allowed' : (device.solutes slope).Nonempty)
     (g_square : MemLp g 2 (MeasureTheory.volume.restrict (Icc 0 T)))
     (x : Lp ℝ 2 device.volume) :
-    ∃ p, device.IsCarried (fun _ => level) D v u T p g ∧ (p 0).fst = x := by
+    ∃ p, device.IsCarried (fun t => level + t • slope) D v u T p g ∧ (p 0).fst = x := by
   obtain ⟨ψ, ψ_mem⟩ := allowed
-  have fixed : MemLp (fun _ : ℝ => ψ) 2 (MeasureTheory.volume.restrict (Icc 0 T)) := memLp_const ψ
-  have f_square := memLp_rate D_pos.le v_nonneg measurable u_le fixed g_square
+  obtain ⟨χ, χ_mem⟩ := allowed'
+  -- a field that stands at the levels
+  let held (t : ℝ) : device.SoluteField := ψ + t • χ
+  have held_square : MemLp held 2 (MeasureTheory.volume.restrict (Icc 0 T)) :=
+    memLp_course_of_continuous (by fun_prop) T
+  have f_square := (memLp_rate D_pos.le v_nonneg measurable u_le held_square g_square).sub
+    (memLp_const (device.gift χ.fst))
   obtain ⟨c, w, law, w_square, same, start⟩ := (isWeakForm_fall D_pos v_nonneg measurable
     u_le).exists_isWeakLaw T_pos denseRange_value f_square (x - ψ.fst)
-  let p (t : ℝ) : device.SoluteField := WithLp.toLp 2 (c t + ψ.fst, (w t).1.snd + ψ.snd)
-  have p_eq : ∀ᵐ t, t ∈ Icc 0 T → (w t).1 + ψ = p t := by
+  let p (t : ℝ) : device.SoluteField :=
+    WithLp.toLp 2 (c t + (ψ.fst + t • χ.fst), (w t).1.snd + (ψ.snd + t • χ.snd))
+  have p_eq : ∀ᵐ t, t ∈ Icc 0 T → (w t).1 + held t = p t := by
     filter_upwards [same] with t t_same t_mem
     refine (WithLp.equiv 2 _).injective (Prod.ext ?_ rfl)
-    exact congrArg (· + ψ.fst) (t_same t_mem)
+    exact congrArg (· + (ψ.fst + t • χ.fst)) (t_same t_mem)
   have p_square : MemLp p 2 (MeasureTheory.volume.restrict (Icc 0 T)) :=
-    ((device.differences.subtypeL.comp_memLp' w_square).add fixed).ae_eq
+    ((device.differences.subtypeL.comp_memLp' w_square).add held_square).ae_eq
       ((ae_restrict_iff' measurableSet_Icc).mpr p_eq)
   refine ⟨p, isCarried_of_isWeakLaw ?_ p_square ?_, ?_⟩
-  · refine law.add_const T_pos.le ψ.fst ?_
+  · refine law.add_line T_pos.le ψ.fst χ.fst ?_
     filter_upwards [p_eq] with t t_eq t_mem
     have split : device.fall D v (u t) (p t) =
-        device.fall D v (u t) ψ + device.fall D v (u t) (w t).1 := by
+        device.fall D v (u t) (held t) + device.fall D v (u t) (w t).1 := by
       rw [← t_eq t_mem, add_comm, ContinuousLinearMap.map_add]
-    exact (sub_sub _ _ _).trans (congrArg (device.gift (g t) - ·) split.symm)
+    change device.gift (g t) - device.fall D v (u t) (held t) - device.gift χ.fst -
+      device.fall D v (u t) (w t).1 + device.gift χ.fst =
+        device.gift (g t) - device.fall D v (u t) (p t)
+    rw [split]
+    abel
   · filter_upwards [p_eq] with t t_eq t_mem
     rw [← t_eq t_mem]
-    have := combine_mem (w t).2 ψ_mem 1 1
-    simpa using this
-  · change c 0 + ψ.fst = x
-    rw [start, sub_add_cancel]
+    have := combine_mem (combine_mem ψ_mem χ_mem 1 t) (w t).2 1 1
+    simpa [held, add_comm] using this
+  · change c 0 + (ψ.fst + (0 : ℝ) • χ.fst) = x
+    rw [start, zero_smul, add_zero, sub_add_cancel]
 
 end Device
 

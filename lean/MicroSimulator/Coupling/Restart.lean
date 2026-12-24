@@ -1,7 +1,7 @@
 module
 
 public import MicroSimulator.Coupling.Solution /- IsSolution -/
-public import MicroSimulator.Integrates /- Integrates.integrable_of_mem -/
+public import MicroSimulator.Integrates /- Integrates.restart -/
 
 /-!
 # A solution goes on from each of its states
@@ -16,20 +16,6 @@ event may then be described by the state in which it falls.
 open MeasureTheory Set
 
 namespace MicroSimulator
-
-/-- **A law of change holds from every time on.** -/
-theorem Integrates.restart {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] {T s : ℝ}
-    {f rate : ℝ → E} (integrates : Integrates T f rate) (s_mem : s ∈ Icc 0 T) :
-    Integrates (T - s) (fun t => f (s + t)) fun t => rate (s + t) := by
-  have part : IntervalIntegrable rate volume s T :=
-    (integrates.integrable_of_mem s_mem).symm.trans
-      (integrates.integrable_of_mem ⟨s_mem.1.trans s_mem.2, le_rfl⟩)
-  refine ⟨by simpa using part.comp_add_left s, fun t t_mem => ?_⟩
-  have now : s + t ∈ Icc 0 T := ⟨add_nonneg s_mem.1 t_mem.1, by linarith [t_mem.2]⟩
-  rw [intervalIntegral.integral_comp_add_left (fun t => rate t) s, add_zero,
-    integrates.eq _ now, integrates.eq _ s_mem, add_assoc,
-    intervalIntegral.integral_add_adjacent_intervals (integrates.integrable_of_mem s_mem)
-      ((integrates.integrable_of_mem s_mem).symm.trans (integrates.integrable_of_mem now))]
 
 variable {σ κ ξ M : Type*} {device : Device σ}
 

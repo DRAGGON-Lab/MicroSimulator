@@ -55,6 +55,20 @@ theorem Integrates.integrable_of_mem {E : Type*} [NormedAddCommGroup E] [NormedS
   integrates.integrable.mono_set (uIcc_subset_uIcc_left
     (by rwa [uIcc_of_le (t_mem.1.trans t_mem.2)]))
 
+/-- **A law of change holds from every time on.** -/
+theorem Integrates.restart {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] {T s : ℝ}
+    {f rate : ℝ → E} (integrates : Integrates T f rate) (s_mem : s ∈ Icc 0 T) :
+    Integrates (T - s) (fun t => f (s + t)) fun t => rate (s + t) := by
+  have part : IntervalIntegrable rate volume s T :=
+    (integrates.integrable_of_mem s_mem).symm.trans
+      (integrates.integrable_of_mem ⟨s_mem.1.trans s_mem.2, le_rfl⟩)
+  refine ⟨by simpa using part.comp_add_left s, fun t t_mem => ?_⟩
+  have now : s + t ∈ Icc 0 T := ⟨add_nonneg s_mem.1 t_mem.1, by linarith [t_mem.2]⟩
+  rw [intervalIntegral.integral_comp_add_left (fun t => rate t) s, add_zero,
+    integrates.eq _ now, integrates.eq _ s_mem, add_assoc,
+    intervalIntegral.integral_add_adjacent_intervals (integrates.integrable_of_mem s_mem)
+      ((integrates.integrable_of_mem s_mem).symm.trans (integrates.integrable_of_mem now))]
+
 /-- **A law of change is about its times**: the quantity counts at each of them, and the rate at
 almost every one. -/
 theorem Integrates.congr_ae {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] {T : ℝ}

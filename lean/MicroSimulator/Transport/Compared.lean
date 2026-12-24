@@ -482,9 +482,10 @@ theorem IsCarried.excess_neg_le [IsFiniteMeasure device.volume]
   simpa using this
 
 /-- **Near starts and near rates give near signals**, for square-integrable fields. -/
-theorem exists_norm_sub_le (D_pos : 0 < D) (v_nonneg : 0 ≤ v) (T₀ : ℝ)
-    (measurable : AEStronglyMeasurable u MeasureTheory.volume) (u_le : ∀ t, ‖u t‖ ≤ U) :
-    ∃ A : ℝ, 1 ≤ A ∧ ∀ (T : ℝ) (p p' : ℝ → device.SoluteField) (g g' : ℝ → Lp ℝ 2 device.volume),
+theorem exists_norm_sub_le (D_pos : 0 < D) (v_nonneg : 0 ≤ v) (T₀ U : ℝ) :
+    ∃ A : ℝ, 1 ≤ A ∧ ∀ (level : ℝ → σ → ℝ) (u : ℝ → device.Flow),
+      AEStronglyMeasurable u MeasureTheory.volume → (∀ t, ‖u t‖ ≤ U) →
+      ∀ (T : ℝ) (p p' : ℝ → device.SoluteField) (g g' : ℝ → Lp ℝ 2 device.volume),
       T ∈ Icc 0 T₀ → device.IsCarried level D v u T p g → device.IsCarried level D v u T p' g' →
       MemLp g 2 (MeasureTheory.volume.restrict (Icc 0 T)) →
       MemLp g' 2 (MeasureTheory.volume.restrict (Icc 0 T)) → ∀ t ∈ Icc 0 T,
@@ -494,7 +495,7 @@ theorem exists_norm_sub_le (D_pos : 0 < D) (v_nonneg : 0 ≤ v) (T₀ : ℝ)
   have κ_nonneg : 0 ≤ κ := by positivity
   refine ⟨2 * Real.exp (2 * κ * max T₀ 0), ?_, ?_⟩
   · linarith [Real.one_le_exp (by positivity : 0 ≤ 2 * κ * max T₀ 0)]
-  intro T p p' g g' T_mem signal signal' g_square g'_square t t_mem
+  intro level u measurable u_le T p p' g g' T_mem signal signal' g_square g'_square t t_mem
   have form := isWeakForm_fall (T := T) D_pos v_nonneg measurable.restrict u_le
   -- their difference is zero in the ports
   let w (s : ℝ) : device.differences :=
@@ -513,12 +514,10 @@ theorem exists_norm_sub_le (D_pos : 0 < D) (v_nonneg : 0 ≤ v) (T₀ : ℝ)
   have law' : IsWeakLaw device.value T (fun t => (p t - p' t).fst) fun s =>
       device.gift (g s - g' s) -
         ((device.fall D v (u s)).comp device.differences.subtypeL) (w s) := by
-    have := law.add_const T_mem.1 0 (ℓ' := fun s => device.gift (g s - g' s) -
-      ((device.fall D v (u s)).comp device.differences.subtypeL) (w s)) (by
-        filter_upwards [w_eq] with s s_eq s_mem
-        exact congrArg (fun q => device.gift (g s - g' s) - device.fall D v (u s) q)
-          (s_eq s_mem).symm)
-    simpa only [add_zero] using this
+    refine law.congr_rate T_mem.1 ?_
+    filter_upwards [w_eq] with s s_eq s_mem
+    exact congrArg (fun q => device.gift (g s - g' s) - device.fall D v (u s) q)
+      (s_eq s_mem).symm
   have bound := form.norm_le law' w_square (by
     filter_upwards [w_eq] with s s_eq s_mem
     exact congrArg WithLp.fst (s_eq s_mem)) (b := fun s => ‖g s - g' s‖) (fun _ => norm_nonneg _)

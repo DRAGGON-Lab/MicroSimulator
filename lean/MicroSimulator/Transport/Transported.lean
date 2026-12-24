@@ -1,6 +1,6 @@
 module
 
-public import MicroSimulator.Transport.Limits /- limitLaw -/
+public import MicroSimulator.Transport.Clocked /- IsClocked, isClocked_limitLaw -/
 public import MicroSimulator.Transport.Stepped /- exists_isCarried, IsStepped -/
 public import Mathlib.Analysis.Normed.Order.Lattice /- positive parts -/
 
@@ -13,8 +13,9 @@ rate at which the signal is made, two courses are no farther apart than their st
 explain, and nothing becomes negative. This file states these facts for signals in a flow.
 
 `Device.Carries` lists what is asked: the signal diffuses, the flow is bounded and can be measured,
-and the levels of the ports change in steps and are not negative. The law of a signal is then a
-law of spreading in two ways. `Device.transport` is the law for square-integrable fields. The other
+and the levels of the ports move along lines but at finitely many times and are not negative. The
+law of a signal is then a law of spreading in two ways, and it depends on the clock as `IsClocked`
+asks. `Device.transport` is the law for square-integrable fields. The other
 one, `Device.transportAmounts`, is for fields with a finite amount, which is how cells sense a
 signal. It is the law of limits, and it has the constant one because transport brings no two amounts
 farther apart.
@@ -30,24 +31,30 @@ namespace MicroSimulator
 variable {σ : Type*} {device : Device σ} {level : ℝ → σ → ℝ} {D v T T₀ : ℝ}
   {u : ℝ → device.Flow} {p : ℝ → device.SoluteField} {g : ℝ → Lp ℝ 2 device.volume}
 
-/-- **A device that carries a signal** over the times from zero to `T₀`. -/
-structure Device.Carries (device : Device σ) (level : ℝ → σ → ℝ) (D : ℝ) (u : ℝ → device.Flow)
-    (T₀ : ℝ) : Prop where
+/-- **A device that carries a signal** at all times. -/
+structure Device.Carries (device : Device σ) (level : ℝ → σ → ℝ) (D : ℝ) (u : ℝ → device.Flow) :
+    Prop where
   /-- the signal diffuses -/
   D_pos : 0 < D
   /-- the flow can be measured in time -/
   measurable : AEStronglyMeasurable u MeasureTheory.volume
   /-- the flow has a greatest speed -/
   bounded : ∃ U, ∀ t, ‖u t‖ ≤ U
-  /-- the levels of the ports change in steps -/
-  stepped : device.IsStepped level T₀
+  /-- from any time on, the levels of the ports change in steps -/
+  stepped : ∀ a T, 0 ≤ T → device.IsStepped (fun t => level (a + t)) T
   /-- no level is negative -/
   level_nonneg : ∀ t i, 0 ≤ level t i
 
-/-- What carries a signal for some time does so for a shorter one. -/
-theorem Device.Carries.mono (carries : device.Carries level D u T₀) (T_mem : T ∈ Icc 0 T₀) :
-    device.Carries level D u T :=
-  { carries with stepped := carries.stepped.mono T_mem }
+/-- What carries a signal does so from any time on. -/
+theorem Device.Carries.later (carries : device.Carries level D u) (a : ℝ) :
+    device.Carries (fun t => level (a + t)) D fun t => u (a + t) where
+  D_pos := carries.D_pos
+  measurable := carries.measurable.comp_measurePreserving (measurePreserving_add_left _ a)
+  bounded := carries.bounded.imp fun _ le t => le _
+  stepped b T T_nonneg := by
+    simp only [← add_assoc]
+    exact carries.stepped (a + b) T T_nonneg
+  level_nonneg _ := carries.level_nonneg _
 
 /-- **A loss is something made**, with the opposite sign. -/
 theorem Device.IsCarried.shift [IsFiniteMeasure device.volume]
@@ -76,36 +83,85 @@ def Device.transport (device : Device σ) (level : ℝ → σ → ℝ) (D v : �
   MemLp g 2 (MeasureTheory.volume.restrict (Icc 0 T)) ∧
     ∃ p, device.IsCarried level D v u T p g ∧ ∀ t ∈ Icc 0 T, (p t).fst = y t
 
-/-- **It is a law of spreading.** -/
-theorem Device.Carries.exists_isSpreading (carries : device.Carries level D u T₀)
-    (v_nonneg : 0 ≤ v) : ∃ A, IsSpreading (device.transport level D v u) T₀ A := by
-  obtain ⟨U, u_le⟩ := carries.bounded
-  obtain ⟨A, one_le, near⟩ := Device.exists_norm_sub_le (level := level) carries.D_pos v_nonneg T₀
-    carries.measurable u_le
-  refine ⟨A, one_le, ?_, fun law => law.1, ?_, ?_, ?_, ?_⟩
+/-- **It is a law of spreading**, with one constant for all flows that are no faster than `U`. -/
+theorem Device.exists_isSpreading (device : Device σ) (D_pos : 0 < D) (v_nonneg : 0 ≤ v)
+    (T₀ U : ℝ) : ∃ A, ∀ (level : ℝ → σ → ℝ) (u : ℝ → device.Flow), device.Carries level D u →
+      (∀ t, ‖u t‖ ≤ U) → IsSpreading (device.transport level D v u) T₀ A := by
+  obtain ⟨A, one_le, near⟩ := Device.exists_norm_sub_le (device := device) D_pos v_nonneg T₀ U
+  refine ⟨A, fun level u carries u_le => ⟨one_le, ?_, fun law => law.1, ?_, ?_, ?_, ?_⟩⟩
   · rintro T g y ⟨-, p, signal, same⟩
     exact signal.continuousOn.congr fun t t_mem => (same t t_mem).symm
   · intro T g T_mem square x
-    obtain ⟨p, signal, start⟩ := Device.exists_isCarried (carries.stepped.mono T_mem) carries.D_pos
-      v_nonneg carries.measurable u_le square x
+    have stepped := carries.stepped 0 T T_mem.1
+    simp only [zero_add] at stepped
+    obtain ⟨p, signal, start⟩ := Device.exists_isCarried stepped D_pos v_nonneg carries.measurable
+      u_le square x
     exact ⟨fun t => (p t).fst, ⟨square, p, signal, fun _ _ => rfl⟩, start⟩
   · rintro T g g' y y' T_mem ⟨square, p, signal, same⟩ ⟨square', p', signal', same'⟩ t t_mem
     have zero_mem : (0 : ℝ) ∈ Icc 0 T := ⟨le_rfl, T_mem.1⟩
     rw [← same t t_mem, ← same' t t_mem, ← same 0 zero_mem, ← same' 0 zero_mem]
-    exact near T p p' g g' T_mem signal signal' square square' t t_mem
+    exact near level u carries.measurable u_le T p p' g g' T_mem signal signal' square square' t
+      t_mem
   · rintro T T' g y ⟨square, p, signal, same⟩ T'_mem
     have sub : Icc 0 T' ⊆ Icc 0 T := Icc_subset_Icc_right T'_mem.2
     exact ⟨square.mono_measure (Measure.restrict_mono sub le_rfl), p, signal.mono T'_mem,
       fun t t_mem => same t (sub t_mem)⟩
   · rintro T g g' y y' T_nonneg ⟨square, p, signal, same⟩ same_g same_y
     exact ⟨square.ae_eq ((ae_restrict_iff' measurableSet_Icc).mpr (.of_forall same_g)), p,
-      signal.congr T_nonneg (fun _ _ => rfl) (.of_forall fun _ _ => rfl) (.of_forall fun _ _ => rfl)
-        (.of_forall same_g), fun t t_mem => (same t t_mem).trans (same_y t t_mem)⟩
+      signal.congr T_nonneg (fun _ _ => rfl) (.of_forall fun _ _ => rfl)
+        (.of_forall fun _ _ => rfl) (.of_forall same_g),
+      fun t t_mem => (same t t_mem).trans (same_y t t_mem)⟩
+
+/-- It is one in the flow that carries the signal. -/
+theorem Device.Carries.exists_isSpreading (carries : device.Carries level D u) (v_nonneg : 0 ≤ v)
+    (T₀ : ℝ) : ∃ A, IsSpreading (device.transport level D v u) T₀ A := by
+  obtain ⟨U, u_le⟩ := carries.bounded
+  obtain ⟨A, spreading⟩ := device.exists_isSpreading carries.D_pos v_nonneg T₀ U
+  exact ⟨A, spreading level u carries u_le⟩
+
+/-- **The law of transport by the clock** depends on it as a law of spreading may. -/
+theorem Device.Carries.exists_isClocked (carries : device.Carries level D u) (v_nonneg : 0 ≤ v)
+    (T₀ : ℝ) : ∃ A, IsClocked (fun a => device.transport (fun t => level (a + t)) D v
+      fun t => u (a + t)) T₀ A := by
+  obtain ⟨U, u_le⟩ := carries.bounded
+  obtain ⟨A, spreading⟩ := device.exists_isSpreading carries.D_pos v_nonneg T₀ U
+  refine ⟨A, fun a => spreading _ _ (carries.later a) fun _ => u_le _, ?_, ?_⟩
+  · rintro a T r g y ⟨square, p, signal, same⟩ r_mem
+    refine ⟨memLp_later r_mem.1 (by rwa [add_sub_cancel]), fun t => p (t + r), ?_,
+      fun t t_mem => same _ ⟨by linarith [t_mem.1, r_mem.1], by linarith [t_mem.2]⟩⟩
+    have moved (t : ℝ) : a + (t + r) = a + r + t := by ring
+    have law := signal.later r_mem
+    simp only [moved] at law
+    exact law
+  · intro b x ε ε_pos
+    obtain ⟨η, η_pos, now, slope, allowed, allowed', line⟩ :=
+      (carries.stepped (b - 1) 1 zero_le_one).exists_last one_pos
+    obtain ⟨η', η'_pos, settled⟩ := Device.exists_settled carries.D_pos v_nonneg U allowed
+      allowed' x ε_pos
+    refine ⟨min η η', by positivity, ?_⟩
+    rintro a a_mem y ⟨-, p, signal, same⟩ start t t_mem
+    have r_nonneg : 0 ≤ b - a := sub_nonneg.mpr a_mem.2
+    rw [← same t t_mem]
+    refine settled (b - a) ⟨r_nonneg, by linarith [a_mem.1, min_le_right η η']⟩
+      (fun t => u (a + t)) p (carries.later a).measurable (fun _ => u_le _)
+      (signal.congr r_nonneg (fun _ _ => rfl) (.of_forall fun _ _ => rfl) ?_
+        (.of_forall fun _ _ => rfl)) ((same 0 ⟨le_rfl, r_nonneg⟩).trans start) t t_mem
+    have inner : ∀ᵐ t : ℝ, t ≠ 0 ∧ t ≠ b - a :=
+      (Measure.ae_ne MeasureTheory.volume 0).and (Measure.ae_ne MeasureTheory.volume (b - a))
+    filter_upwards [inner] with t t_ne t_mem
+    have later := t_mem.1.lt_of_ne' t_ne.1
+    have before := t_mem.2.lt_of_ne t_ne.2
+    have at_time := line (a + t - (b - 1))
+      ⟨by linarith [a_mem.1, min_le_left η η'], by linarith⟩
+    rw [add_sub_cancel] at at_time
+    rw [at_time]
+    congr 2
+    ring
 
 variable [IsFiniteMeasure device.volume]
 
 /-- **Transport brings no two amounts farther apart.** -/
-theorem Device.Carries.isContraction (carries : device.Carries level D u T₀) (v_nonneg : 0 ≤ v) :
+theorem Device.Carries.isContraction (carries : device.Carries level D u) (v_nonneg : 0 ≤ v) :
     IsContraction (device.transport level D v u) (toAmount device.volume) T₀ := by
   obtain ⟨U, u_le⟩ := carries.bounded
   rintro T g g' y y' T_mem ⟨square, p, signal, same⟩ ⟨square', p', signal', same'⟩ t t_mem
@@ -121,10 +177,17 @@ abbrev Device.transportAmounts (device : Device σ) [IsFiniteMeasure device.volu
   limitLaw (device.transport level D v u) (toAmount device.volume)
 
 /-- **It is a law of spreading**, with the constant one. -/
-theorem Device.Carries.isSpreading_amounts (carries : device.Carries level D u T₀)
-    (v_nonneg : 0 ≤ v) : IsSpreading (device.transportAmounts level D v u) T₀ 1 :=
-  isSpreading_limitLaw (carries.exists_isSpreading v_nonneg).choose_spec denseRange_toAmount
-    (carries.isContraction v_nonneg)
+theorem Device.Carries.isSpreading_amounts (carries : device.Carries level D u)
+    (v_nonneg : 0 ≤ v) : IsSpreading (device.transportAmounts level D v u) T₀ 1 := by
+  exact isSpreading_limitLaw (carries.exists_isSpreading v_nonneg T₀).choose_spec
+    denseRange_toAmount (carries.isContraction v_nonneg)
+
+/-- **By the clock** it depends on it as a law of spreading may. -/
+theorem Device.Carries.isClocked_amounts (carries : device.Carries level D u) (v_nonneg : 0 ≤ v)
+    (T₀_pos : 0 < T₀) : IsClocked (fun a => device.transportAmounts (fun t => level (a + t)) D v
+      fun t => u (a + t)) T₀ 1 :=
+  isClocked_limitLaw (carries.exists_isClocked v_nonneg T₀).choose_spec T₀_pos denseRange_toAmount
+    fun a => (carries.later a).isContraction v_nonneg
 
 /-- The amount by which a field is positive is the norm of its positive part. -/
 theorem excess_eq (f : Lp ℝ 2 device.volume) : excess f = ‖(toAmount _ f)⁺‖ := by
@@ -142,7 +205,7 @@ theorem norm_posPart_le_add {μ : Measure ℝ³} (x y : AmountField μ) : ‖x�
   linarith [norm_sub_norm_le x⁺ y⁺]
 
 /-- **No amount becomes negative** where nothing is taken. -/
-theorem Device.Carries.nonneg (carries : device.Carries level D u T₀) (v_nonneg : 0 ≤ v)
+theorem Device.Carries.nonneg (carries : device.Carries level D u) (v_nonneg : 0 ≤ v)
     (T_nonneg : 0 ≤ T) {g y : ℝ → AmountField device.volume}
     (law : device.transportAmounts level D v u T g y) (start : 0 ≤ y 0)
     (made : ∀ t ∈ Icc 0 T, 0 ≤ g t) : ∀ t ∈ Icc 0 T, 0 ≤ y t := by

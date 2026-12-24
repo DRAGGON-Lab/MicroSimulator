@@ -25,6 +25,7 @@ public import MicroSimulator.Transport.Carried
 public import MicroSimulator.Transport.Compared
 public import MicroSimulator.Transport.Stepped
 public import MicroSimulator.Transport.Limits
+public import MicroSimulator.Transport.Clocked
 public import MicroSimulator.Transport.Transported
 
 /-!
@@ -40,13 +41,15 @@ what changes weakly is continuous in time, and `WeakExistence` that a law whose 
 gradient has a solution from every start. `Solutes` is the space of concentrations with which a
 device tests a signal, and `Cut` makes a test field of the positive part of a concentration.
 `Carried` proves that signals exist in any bounded flow, with ports, and `Stepped` that they do
-where the levels of the ports change in steps. `Compared` proves that no signal appears from
-nowhere, so two signals are never farther apart than their starts and what was made of them explain.
+where the levels of the ports move along lines but at finitely many times. `Compared` proves that no
+signal appears from nowhere, so two signals are never farther apart than their starts and what was
+made of them explain.
 
 The second part is what cells do to it. `Reacting` proves that what spreads and reacts has one
 course from each start. `Amounts` measures signals by their amount, which is what cells read,
-`Limits` extends a law to all fields with a finite amount, and `Transported` proves that the law of
-a signal is one of spreading in this sense. `Uptake` proves that what cells take up varies smoothly
+`Limits` extends a law to all fields with a finite amount, `Clocked` compares what starts at near
+times where a law depends on the clock, and `Transported` proves that the law of a signal is one of
+spreading in this sense. `Uptake` proves that what cells take up varies smoothly
 even where a signal runs out, `Positive` holds the facts about fields that are not negative,
 `Cutoff` proves that a bound on solutions makes them last, and `Nearby` that near starts and near
 rates give near solutions.

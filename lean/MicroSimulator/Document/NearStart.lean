@@ -120,7 +120,7 @@ theorem eventually_isNear {μ : Measure ℝ³}
       δ_pos,
     eventually_norm_sub_le (locallyLipschitz_breaksOf inRange sound).continuous (self inRange) M
       δ_pos] with alike near_le around_le change_le gives_le breaks_le
-  exact ⟨fun z _ => near_le z, fun z _ => around_le z, change_le, gives_le, breaks_le⟩
+  exact ⟨fun z _ => near_le z, fun z _ => around_le z, fun _ => change_le, gives_le, breaks_le⟩
 
 /-- **Near colonies take at most one multiple of what they read.** -/
 theorem exists_takes_le {μ : Measure ℝ³}
@@ -161,7 +161,7 @@ theorem exists_course_near {device : Device Empty} [IsFiniteMeasure device.volum
       ∀ (z : Number start → ℝ) (i : start.alive) x,
         |((weights alike).around z i).w x - ((weights (self inRange)).around z i).w x| ≤ δ)
     {level : Fin model.names.signals → ℝ → Empty → ℝ} {T : ℝ} (T_nonneg : 0 ≤ T)
-    (carries : ∀ k, device.Carries (level k) (model.coupled.D k) 0 T)
+    (carries : ∀ k, device.Carries (level k) (model.coupled.D k) 0)
     {c₀ : Fin model.names.signals → Lp ℝ 2 device.volume} {z₀ : Number start → ℝ}
     {p : ℝ → Fin model.names.signals → device.SoluteField} {z : ℝ → Number start → ℝ}
     (course : (moving inRange sound (weights (self inRange))).IsCourse
@@ -171,13 +171,16 @@ theorem exists_course_near {device : Device Empty} [IsFiniteMeasure device.volum
         (moving (start := alike.state) alike.inRange sound (weights alike)).IsCourse
           level model.coupled.D 0 T' c₀' z₀' p' z' →
             ∀ t ∈ Icc 0 T', (∀ k, ‖(p' t k).fst - (p t k).fst‖ < ε) ∧ ‖z' t - z t‖ < ε := by
-  obtain ⟨M, course_near⟩ := course.exists_near carries T_nonneg
+  obtain ⟨M, course_near⟩ := MovingColony.IsCourse.exists_near
+    (MovingColony.isCourseFrom_zero.mpr course) carries T_nonneg
   obtain ⟨L, takes_le⟩ := exists_takes_le inRange sound weights M
   obtain ⟨δ, δ_pos, course_near⟩ := course_near L ε ε_pos
   refine ⟨δ, δ_pos, ?_⟩
   filter_upwards [eventually_isNear inRange sound (M := M) δ_pos (near_near δ δ_pos)
     (around_near δ δ_pos), takes_le] with alike isNear takes_le
-  exact course_near _ isNear takes_le
+  intro c₀' z₀' p' z' T' T'_mem c₀_near z₀_near course'
+  exact course_near _ isNear takes_le 0 c₀' z₀' p' z' T' T'_mem (by simpa using δ_pos.le)
+    (by simpa using T'_mem.2) c₀_near z₀_near (MovingColony.isCourseFrom_zero.mpr course')
 
 /-- **The solutions from near colonies alike are near** a motion for the time `T`: the signals to
 within `ε` in the mean square, and the numbers of the cells to within `ε`. -/
@@ -246,7 +249,7 @@ theorem solutionsNear_of_isBounded
       exact eventually_tent_near bounded (fun _ => (model.degradationRadius : ℚ))
         (fun _ => Rat.cast_pos.mpr model.degradationRadius.2) (fun _ _ _ => rfl)
           (fun _ => continuous_const) _ δ_pos)
-    T_nonneg (fun k => model.carries_device k T_nonneg)
+    T_nonneg model.carries_device
     (isCourse_isSolution inRange sound (tents (self inRange)) T_nonneg solves) ε_pos
   refine ⟨δ, δ_pos, ?_⟩
   filter_upwards [course_near]

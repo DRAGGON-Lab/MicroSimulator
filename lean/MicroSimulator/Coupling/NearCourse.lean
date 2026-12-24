@@ -9,13 +9,15 @@ public import MicroSimulator.Transport.Nearby /- IsMild.exists_near -/
 
 `MovingColony.IsCourse.exists_near` is the continuous dependence of a course on everything that
 decides it: on the signals and the numbers at the start, and on the colony itself, its weights and
-its rules. A course that lasts a time `T` has others near it for all that time.
+its rules. A course that lasts a time `T` has others near it for all that time. The start may come a
+moment earlier or later as well, though the flow, the ports, and the rates of the colony follow a
+clock and may jump.
 
 The proof takes two steps. The amounts of the signals and the numbers of the cells solve one
 equation, whose rate is Lipschitz, so they are near by Grönwall's inequality. But states are
 compared by the square of the difference of their concentrations, and a small amount can have a
 large square. With what the cells sense known to be near, the equation of each signal is linear, and
-Grönwall's inequality holds for it in the square-integrable fields too.
+the same holds for it in the square-integrable fields.
 
 Uptake is again what needs care in the second step. A cell that takes up a signal divides by what it
 reads, and where it reads almost nothing the quotient may be far off. But there it finds almost
@@ -360,52 +362,75 @@ private theorem eventually_mul_le {a b : ℝ} (b_pos : 0 < b) : ∀ᶠ δ in �
     ?_).mono fun _ => le_of_lt)
   simpa using b_pos
 
-/-- **Near colonies with near starts have near contents.** -/
-theorem IsCourse.exists_contents_near (course : colony.IsCourse level D u T c₀ z₀ p z)
-    (carries : ∀ k, device.Carries (level k) (D k) u T) (T_nonneg : 0 ≤ T) :
+variable (colony level D u) in
+/-- **Courses that start at the time `a`**, by a clock that the flow, the ports, and the rates of
+the colony follow. -/
+abbrev IsCourseFrom (a T : ℝ) (c₀ : κ → Lp ℝ 2 device.volume) (z₀ : J → ℝ)
+    (p : ℝ → κ → device.SoluteField) (z : ℝ → J → ℝ) : Prop :=
+  (colony.later a).IsCourse (fun k t => level k (a + t)) D (fun t => u (a + t)) T c₀ z₀ p z
+
+/-- From the time zero on, a course is one by the clock. -/
+theorem isCourseFrom_zero :
+    colony.IsCourseFrom level D u 0 T c₀ z₀ p z ↔ colony.IsCourse level D u T c₀ z₀ p z := by
+  have same : colony.later 0 = colony := by
+    obtain ⟨near, around, signed, change, gives, breaks, _, _, _, _, _, _, _, _⟩ := colony
+    simp only [later, zero_add]
+  unfold IsCourseFrom
+  simp only [same, zero_add]
+
+variable {b : ℝ}
+
+/-- **Near colonies with near starts have near contents**, at the same time of the clock. -/
+theorem IsCourse.exists_contents_near (course : colony.IsCourseFrom level D u b T c₀ z₀ p z)
+    (carries : ∀ k, device.Carries (level k) (D k) u) (T_nonneg : 0 ≤ T) :
     ∃ M : ℝ, ∀ ε > 0, ∀ᶠ δ in 𝓝[>] (0 : ℝ), ∀ colony' : MovingColony device.volume κ ι J,
-      colony.IsNear colony' M δ → ∀ c₀' z₀' p' z', ∀ T' ∈ Icc 0 T, (∀ k, ‖c₀' k - c₀ k‖ ≤ δ) →
-        ‖z₀' - z₀‖ ≤ δ → colony'.IsCourse level D u T' c₀' z₀' p' z' → ∀ t ∈ Icc 0 T',
-          ‖contents (fun k => (p' t k).fst) (z' t) - contents (fun k => (p t k).fst) (z t)‖ <
-            ε := by
+      colony.IsNear colony' M δ → ∀ a c₀' z₀' p' z' T', |a - b| ≤ δ → 0 ≤ T' → a + T' ≤ b + T →
+        (∀ k, ‖c₀' k - c₀ k‖ ≤ δ) → ‖z₀' - z₀‖ ≤ δ →
+          colony'.IsCourseFrom level D u a T' c₀' z₀' p' z' → ∀ t ∈ Icc 0 T',
+            ‖contents (fun k => (p' t k).fst) (z' t) -
+              contents (fun k => (p (since b a t) k).fst) (z (since b a t))‖ < ε := by
   obtain ⟨R, within⟩ := course.exists_le T_nonneg
-  have spreading := isSpreading_carriedContents (J := J) carries le_rfl
-  have mild := course.isMild carries le_rfl T_nonneg
-  obtain ⟨K, K_nonneg, lipschitz⟩ := colony.isLipschitzWithin_shifted (R + 1) 0
+  have clocked := isClocked_carriedContents (J := J) (T := T + 1) carries le_rfl (by linarith)
+  have mild := course.isMild (fun k => (carries k).later b) le_rfl T_nonneg
+  obtain ⟨K, C, K_nonneg, reaction⟩ := colony.exists_isReactionWithin (R + 1) 0
   obtain ⟨M, reacts⟩ := colony.exists_reaction_near (R + 1)
   refine ⟨M, fun ε ε_pos => ?_⟩
-  obtain ⟨δ₁, δ₁_pos, near_amounts⟩ := mild.exists_near spreading ⟨T_nonneg, le_rfl⟩ within
-    K_nonneg (fun _ => lipschitz) ε_pos
+  obtain ⟨δ₁, δ₁_pos, near_amounts⟩ := IsMild.exists_near
+    (F := fun t y => (0 : ℝ) • y + colony.reaction t y) mild clocked T_nonneg le_rfl within K_nonneg
+      reaction.lipschitz reaction.zero_le ε_pos
   obtain ⟨δ₂, δ₂_pos, near_reaction⟩ := reacts δ₁ δ₁_pos
   filter_upwards [eventually_mul_le (a := 1) δ₂_pos, eventually_mul_le (a := 1) δ₁_pos,
     eventually_mul_le (a := ‖toAmount device.volume‖) δ₁_pos] with δ le₂ le₁ amount_le
   rw [one_mul] at le₂ le₁
-  intro colony' near c₀' z₀' p' z' T' T'_mem c₀_near z₀_near course'
-  refine near_amounts (fun _ y => (0 : ℝ) • y + colony'.reaction y) _ _ T' T'_mem
-    (course'.isMild (fun k => (carries k).mono T'_mem) le_rfl T'_mem.1) ?_ fun _ x x_le => ?_
+  intro colony' near a c₀' z₀' p' z' T' a_near T'_nonneg ends c₀_near z₀_near course'
+  refine near_amounts (fun t y => (0 : ℝ) • y + colony'.reaction t y) a _ _ T' (a_near.trans le₁)
+    T'_nonneg ends (course'.isMild (fun k => (carries k).later a) le_rfl T'_nonneg) ?_
+      fun t x x_le => ?_
   · refine max_le ((pi_norm_le_iff_of_nonneg δ₁_pos.le).mpr fun k => ?_) (z₀_near.trans le₁)
     change ‖toAmount _ (c₀' k) - toAmount _ (c₀ k)‖ ≤ δ₁
     rw [← map_sub]
     exact ((toAmount device.volume).le_opNorm _).trans
       ((mul_le_mul_of_nonneg_left (c₀_near k) (norm_nonneg _)).trans amount_le)
   · rw [add_sub_add_left_eq_sub]
-    exact near_reaction colony' (near.mono le_rfl le₂) x x_le
+    exact near_reaction colony' (near.mono le_rfl le₂) t x x_le
 
-/-- **Near colonies with near starts have near courses.** The cells of the other colony may take no
-more of what they read than `L` times as much, for one `L` that is given beforehand. -/
-theorem IsCourse.exists_near (course : colony.IsCourse level D u T c₀ z₀ p z)
-    (carries : ∀ k, device.Carries (level k) (D k) u T) (T_nonneg : 0 ≤ T) :
+/-- **Near colonies with near starts have near courses**, at the same time of the clock. The cells
+of the other colony may take no more of what they read than `L` times as much, for one `L` that is
+given beforehand. -/
+theorem IsCourse.exists_near_since (course : colony.IsCourseFrom level D u b T c₀ z₀ p z)
+    (carries : ∀ k, device.Carries (level k) (D k) u) (T_nonneg : 0 ≤ T) :
     ∃ M : ℝ, ∀ L : ℝ, ∀ ε > 0, ∃ δ > 0, ∀ colony' : MovingColony device.volume κ ι J,
       colony.IsNear colony' M δ →
       (∀ s, ‖s‖ ≤ M → ∀ i k, 0 ≤ s.1 i k → colony'.takes s i k ≤ L * s.1 i k) →
-      ∀ c₀' z₀' p' z', ∀ T' ∈ Icc 0 T, (∀ k, ‖c₀' k - c₀ k‖ ≤ δ) → ‖z₀' - z₀‖ ≤ δ →
-        colony'.IsCourse level D u T' c₀' z₀' p' z' →
-          ∀ t ∈ Icc 0 T', (∀ k, ‖(p' t k).fst - (p t k).fst‖ < ε) ∧ ‖z' t - z t‖ < ε := by
+      ∀ a c₀' z₀' p' z' T', |a - b| ≤ δ → 0 ≤ T' → a + T' ≤ b + T →
+        (∀ k, ‖c₀' k - c₀ k‖ ≤ δ) → ‖z₀' - z₀‖ ≤ δ →
+          colony'.IsCourseFrom level D u a T' c₀' z₀' p' z' → ∀ t ∈ Icc 0 T',
+            (∀ k, ‖(p' t k).fst - (p (since b a t) k).fst‖ < ε) ∧
+              ‖z' t - z (since b a t)‖ < ε := by
   obtain ⟨M₁, near_contents⟩ := course.exists_contents_near carries T_nonneg
   obtain ⟨R, within⟩ := course.exists_le T_nonneg
   -- how far apart two signals get
-  choose A spreading using fun k => (carries k).exists_isSpreading le_rfl
-  have A_pos (k : κ) : 0 < A k := zero_lt_one.trans_le (spreading k).one_le
+  choose A clocked using fun k => (carries k).exists_isClocked le_rfl (T + 1)
   have R_nonneg : 0 ≤ R := (norm_nonneg _).trans (within 0 ⟨le_rfl, T_nonneg⟩)
   obtain ⟨m, m_nonneg, senses_le⟩ := (colony.isLipschitzWithin_senses R).exists_le
   obtain ⟨K', K'_nonneg, senses_near⟩ := colony.isLipschitzWithin_senses (R + 1)
@@ -422,16 +447,8 @@ theorem IsCourse.exists_near (course : colony.IsCourse level D u T c₀ z₀ p z
     z_continuous (fun t t_mem => senses_le _ (within t t_mem)) (fun _ _ _ => rfl)
     (fun t t_mem i => (takes_le _ (within t t_mem) i k).trans
       (mul_le_mul_of_nonneg_right (le_max_right _ _) (norm_nonneg _)))
-  let growth (k : κ) : ℝ := A k * (1 + T) * Real.exp (A k * K₂ k * T)
-  have growth_pos (k : κ) : 0 < growth k := by
-    have := A_pos k
-    positivity
-  let slack (k : κ) : ℝ := ε / (2 * growth k)
-  have slack_pos (k : κ) : 0 < slack k := div_pos ε_pos (mul_pos two_pos (growth_pos k))
-  have slack_eq (k : κ) : growth k * slack k = ε / 2 := by
-    have := (growth_pos k).ne'
-    simp only [slack]
-    field_simp
+  choose slack slack_pos signals_near using fun k => (clocked k).exists_near T_nonneg le_rfl
+    (course.law_signal T_nonneg le_rfl k) (K₂_nonneg k) le_rfl ε_pos
   obtain ⟨δ₂, ⟨near_rates, δ₂_le⟩, δ₂_pos⟩ := (((eventually_all.mpr fun k =>
     rates k (slack k) (slack_pos k)).and (eventually_mul_le (a := 1) one_pos)).and
       self_mem_nhdsWithin).exists
@@ -452,17 +469,19 @@ theorem IsCourse.exists_near (course : colony.IsCourse level D u T c₀ z₀ p z
   simp only [one_mul] at le₂ slack_le
   replace δ_pos : 0 < δ := δ_pos
   refine ⟨δ, δ_pos, ?_⟩
-  intro colony' near takes'_le c₀' z₀' p' z' T' T'_mem c₀_near z₀_near course'
-  have amounts := near_all colony' (near.mono (le_max_left _ _) le_rfl) c₀' z₀' p' z' T' T'_mem
-    c₀_near z₀_near course'
+  intro colony' near takes'_le a c₀' z₀' p' z' T' a_near T'_nonneg ends c₀_near z₀_near course'
+  have amounts := near_all colony' (near.mono (le_max_left _ _) le_rfl) a c₀' z₀' p' z' T'
+    a_near T'_nonneg ends c₀_near z₀_near course'
+  have s_mem {t : ℝ} (t_mem : t ∈ Icc 0 T') : since b a t ∈ Icc 0 T :=
+    since_mem T_nonneg ends t_mem
   -- what the cells sense
   have sensed : ∀ t ∈ Icc 0 T', ‖colony'.senses (contents (fun k => (p' t k).fst) (z' t)) -
-      colony.senses (contents (fun k => (p t k).fst) (z t))‖ ≤ δ₂ := by
+      colony.senses (contents (fun k => (p (since b a t) k).fst) (z (since b a t)))‖ ≤ δ₂ := by
     intro t t_mem
     have apart := (amounts t t_mem).le
-    have y_le := within t ⟨t_mem.1, t_mem.2.trans T'_mem.2⟩
+    have y_le := within _ (s_mem t_mem)
     generalize contents (fun k => (p' t k).fst) (z' t) = y' at *
-    generalize contents (fun k => (p t k).fst) (z t) = y at *
+    generalize contents (fun k => (p (since b a t) k).fst) (z (since b a t)) = y at *
     have y'_le : ‖y'‖ ≤ R + 1 := by
       have := norm_sub_norm_le y' y
       have : ε₁ ≤ 1 := (min_le_left _ _).trans (min_le_right _ _)
@@ -477,21 +496,62 @@ theorem IsCourse.exists_near (course : colony.IsCourse level D u T c₀ z₀ p z
     linarith
   refine fun t t_mem => ⟨fun k => ?_, (norm_snd_le _).trans_lt
     ((amounts t t_mem).trans_le ((min_le_left _ _).trans (min_le_left _ _)))⟩
-  refine (spreading k).norm_sub_lt_of_known le_rfl (course.law_signal T_nonneg le_rfl k)
-    (course'.law_signal T'_mem.1 le_rfl k) T'_mem (K₂_nonneg k) (slack_pos k).le ε_pos
-    (slack_eq k).le ?_ (fun t t_mem => ?_) t t_mem
+  refine signals_near k a T' _ _ (a_near.trans (slack_le k)) T'_nonneg ends
+    (course'.law_signal T'_nonneg le_rfl k) ?_ (fun t t_mem => ?_) t t_mem
   · rw [course.c_start, course'.c_start]
     exact (c₀_near k).trans (slack_le k)
-  have t_mem' : t ∈ Icc 0 T := ⟨t_mem.1, t_mem.2.trans T'_mem.2⟩
   have now := sensed t t_mem
   have s'_le : ‖colony'.senses (contents (fun k => (p' t k).fst) (z' t))‖ ≤
       max M₁ (max (m + 1) (R + 1)) := by
     refine le_trans ?_ ((le_max_left _ _).trans (le_max_right _ _))
     linarith [norm_sub_norm_le (colony'.senses (contents (fun k => (p' t k).fst) (z' t)))
-      (colony.senses (contents (fun k => (p t k).fst) (z t))), senses_le _ (within t t_mem')]
-  simp only [made, zero_smul, zero_add]
-  exact near_rates k colony' (near.mono ((le_max_left _ _).trans (le_max_right _ _)) le₂) t t_mem'
+      (colony.senses (contents (fun k => (p (since b a t) k).fst) (z (since b a t)))),
+      senses_le _ (within _ (s_mem t_mem))]
+  simp only [made, zero_smul, zero_add, indicator_zero, add_zero]
+  exact near_rates k colony' (near.mono ((le_max_left _ _).trans (le_max_right _ _)) le₂) _
+    (s_mem t_mem)
     _ now (fun i => ⟨norm_nonneg _, (takes'_le _ s'_le i k (norm_nonneg _)).trans
       (mul_le_mul_of_nonneg_right (le_max_left _ _) (norm_nonneg _))⟩) _
+
+/-- **Near colonies with near starts have near courses**, as long after their starts. -/
+theorem IsCourse.exists_near (course : colony.IsCourseFrom level D u b T c₀ z₀ p z)
+    (carries : ∀ k, device.Carries (level k) (D k) u) (T_nonneg : 0 ≤ T) :
+    ∃ M : ℝ, ∀ L : ℝ, ∀ ε > 0, ∃ δ > 0, ∀ colony' : MovingColony device.volume κ ι J,
+      colony.IsNear colony' M δ →
+      (∀ s, ‖s‖ ≤ M → ∀ i k, 0 ≤ s.1 i k → colony'.takes s i k ≤ L * s.1 i k) →
+      ∀ a c₀' z₀' p' z', ∀ T' ∈ Icc 0 T, |a - b| ≤ δ → a + T' ≤ b + T →
+        (∀ k, ‖c₀' k - c₀ k‖ ≤ δ) → ‖z₀' - z₀‖ ≤ δ →
+          colony'.IsCourseFrom level D u a T' c₀' z₀' p' z' →
+            ∀ t ∈ Icc 0 T', (∀ k, ‖(p' t k).fst - (p t k).fst‖ < ε) ∧ ‖z' t - z t‖ < ε := by
+  obtain ⟨M, near_since⟩ := course.exists_near_since carries T_nonneg
+  refine ⟨M, fun L ε ε_pos => ?_⟩
+  obtain ⟨δ, δ_pos, near⟩ := near_since L (ε / 2) (half_pos ε_pos)
+  -- the first course hardly moves in the moment between the starts
+  have signals_continuous : ContinuousOn (fun t k => (p t k).fst) (Icc 0 T) :=
+    continuousOn_pi.mpr fun k => (course.signals k).continuousOn
+  have numbers_continuous : ContinuousOn z (Icc 0 T) :=
+    continuousOn_pi.mpr fun j => (course.numbers j).continuousOn T_nonneg
+  obtain ⟨δ', δ'_pos, moment⟩ := Metric.uniformContinuousOn_iff.mp
+    (isCompact_Icc.uniformContinuousOn_of_continuous (signals_continuous.prodMk
+      numbers_continuous)) (ε / 2) (half_pos ε_pos)
+  refine ⟨min δ (δ' / 2), by positivity, ?_⟩
+  intro colony' alike takes_le a c₀' z₀' p' z' T' T'_mem a_near ends c₀_near z₀_near course' t t_mem
+  have le : min δ (δ' / 2) ≤ δ := min_le_left _ _
+  have close := near colony' (alike.mono le_rfl le) takes_le a c₀' z₀' p' z' T' (a_near.trans le)
+    T'_mem.1 ends (fun k => (c₀_near k).trans le) (z₀_near.trans le) course' t t_mem
+  have moved := moment _ (since_mem T_nonneg ends t_mem) t ⟨t_mem.1, t_mem.2.trans T'_mem.2⟩ (by
+    rw [Real.dist_eq]
+    exact ((abs_since_sub_le t_mem.1).trans (a_near.trans (min_le_right _ _))).trans_lt
+      (half_lt_self δ'_pos))
+  refine ⟨fun k => ?_, ?_⟩
+  · have part : dist (p (since b a t) k).fst (p t k).fst < ε / 2 :=
+      ((dist_le_pi_dist _ _ k).trans (le_max_left _ _)).trans_lt moved
+    have near_signal := close.1 k
+    rw [← dist_eq_norm] at near_signal ⊢
+    linarith [dist_triangle (p' t k).fst (p (since b a t) k).fst (p t k).fst]
+  · have part : dist (z (since b a t)) (z t) < ε / 2 := (le_max_right _ _).trans_lt moved
+    have near_numbers := close.2
+    rw [← dist_eq_norm] at near_numbers ⊢
+    linarith [dist_triangle (z' t) (z (since b a t)) (z t)]
 
 end MicroSimulator.MovingColony

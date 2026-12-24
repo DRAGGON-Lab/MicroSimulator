@@ -770,13 +770,13 @@ noncomputable def moving {μ : Measure ℝ³} (weights : Weights start μ) :
   signed j := j.2.IsSigned
   near_varies := weights.near_varies
   around_varies := weights.around_varies
-  change := changeOf
+  change _ := changeOf
   gives := givesOf
   breaks := breaksOf
-  change_lipschitz := (locallyLipschitz_changeOf inRange sound).at_self inRange
+  change_timed := .of_locallyLipschitz ((locallyLipschitz_changeOf inRange sound).at_self inRange)
   gives_lipschitz := (locallyLipschitz_givesOf inRange sound).at_self inRange
   breaks_lipschitz := (locallyLipschitz_breaksOf inRange sound).at_self inRange
-  change_nonneg s j unsigned gone := by
+  change_nonneg _ s j unsigned gone := by
     obtain ⟨i, _ | _ | _ | _ | q⟩ := j
     · exact absurd trivial unsigned
     · exact absurd trivial unsigned

@@ -59,7 +59,7 @@ structure IsNear (colony' : MovingColony μ κ ι J) (M δ : ℝ) : Prop where
   /-- the biomass is spread alike -/
   around_le : ∀ z, ‖z‖ ≤ M → ∀ i x, |(colony'.around z i).w x - (colony.around z i).w x| ≤ δ
   /-- the numbers change alike -/
-  change_le : ∀ s, ‖s‖ ≤ M → ‖colony'.change s - colony.change s‖ ≤ δ
+  change_le : ∀ t s, ‖s‖ ≤ M → ‖colony'.change t s - colony.change t s‖ ≤ δ
   /-- the cells give alike -/
   gives_le : ∀ s, ‖s‖ ≤ M → ‖colony'.gives s - colony.gives s‖ ≤ δ
   /-- they break down alike -/
@@ -71,7 +71,7 @@ theorem IsNear.mono {colony : MovingColony μ κ ι J} {colony' : MovingColony �
     colony.IsNear colony' M' δ' where
   near_le z z_le i x := (near.near_le z (z_le.trans less) i x).trans le
   around_le z z_le i x := (near.around_le z (z_le.trans less) i x).trans le
-  change_le s s_le := (near.change_le s (s_le.trans less)).trans le
+  change_le t s s_le := (near.change_le t s (s_le.trans less)).trans le
   gives_le s s_le := (near.gives_le s (s_le.trans less)).trans le
   breaks_le s s_le := (near.breaks_le s (s_le.trans less)).trans le
 
@@ -93,14 +93,14 @@ variable [IsFiniteMeasure μ]
 /-- **Near colonies react at near rates**, to all contents below a bound. -/
 theorem exists_reaction_near (R : ℝ) : ∃ M : ℝ, ∀ ε > 0, ∃ δ > 0,
     ∀ colony' : MovingColony μ κ ι J, colony.IsNear colony' M δ →
-      ∀ y : Contents μ κ J, ‖y‖ ≤ R → ‖colony'.reaction y - colony.reaction y‖ ≤ ε := by
+      ∀ (t : ℝ) (y : Contents μ κ J), ‖y‖ ≤ R →
+        ‖colony'.reaction t y - colony.reaction t y‖ ≤ ε := by
   rcases lt_or_ge R 0 with none | R_nonneg
-  · exact ⟨0, fun ε _ => ⟨1, one_pos, fun _ _ y y_le =>
+  · exact ⟨0, fun ε _ => ⟨1, one_pos, fun _ _ _ y y_le =>
       absurd ((norm_nonneg y).trans y_le) (not_le.mpr none)⟩⟩
   obtain ⟨m, m_nonneg, senses_le⟩ := (colony.isLipschitzWithin_senses R).exists_le
   let M := m + R
-  obtain ⟨K₁, K₁_nonneg, change_near⟩ :=
-    IsLipschitzWithin.of_locallyLipschitz (R := M) colony.change_lipschitz
+  obtain ⟨K₁, K₁_nonneg, change_near⟩ := colony.change_timed.near M
   have gives_lipschitz := IsLipschitzWithin.of_locallyLipschitz (R := M) colony.gives_lipschitz
   have breaks_lipschitz := IsLipschitzWithin.of_locallyLipschitz (R := M) colony.breaks_lipschitz
   obtain ⟨G, G_nonneg, gives_le⟩ := gives_lipschitz.exists_le
@@ -125,7 +125,7 @@ theorem exists_reaction_near (R : ℝ) : ∃ M : ℝ, ∀ ε > 0, ∃ δ > 0,
   let C := ∑ i, each i + K
   have C_nonneg : 0 ≤ C := add_nonneg (Finset.sum_nonneg fun i _ => each_nonneg i) K_nonneg
   refine ⟨M, fun ε ε_pos => ⟨min 1 (ε / (C + 1)), lt_min one_pos (by positivity), ?_⟩⟩
-  intro colony' near y y_le
+  intro colony' near t y y_le
   set δ := min 1 (ε / (C + 1))
   have δ_nonneg : 0 ≤ δ := le_min zero_le_one (by positivity)
   have δ_le : δ ≤ 1 := min_le_left _ _
@@ -153,8 +153,8 @@ theorem exists_reaction_near (R : ℝ) : ∃ M : ℝ, ∀ ε > 0, ∃ δ > 0,
     have := mul_le_mul_of_nonneg_right k_le (mul_nonneg δ_nonneg R_nonneg)
     simp only [K]
     linarith
-  have change := (norm_answer_sub_le K₁_nonneg s_le s'_le s_near near.change_le
-    change_near).trans (fold (by linarith))
+  have change := (norm_answer_sub_le K₁_nonneg s_le s'_le s_near (near.change_le t)
+    (change_near t)).trans (fold (by linarith))
   have gives := (norm_answer_sub_le K₂_nonneg s_le s'_le s_near near.gives_le
     gives_near).trans (fold (by linarith))
   have breaks := (norm_answer_sub_le K₃_nonneg s_le s'_le s_near near.breaks_le

@@ -49,12 +49,12 @@ variable {model : Model} {start : model.State} {limits : model.Limits} {reach T 
 /-! ### The device of a document with signals -/
 
 /-- **The device of a document carries its signals** in a fluid at rest. -/
-theorem carries_device (model : Model) (k : Fin model.names.signals) (T_nonneg : 0 ≤ T) :
-    model.device.Carries (fun _ => nofun) (model.coupled.D k) 0 T where
+theorem carries_device (model : Model) (k : Fin model.names.signals) :
+    model.device.Carries (fun _ => nofun) (model.coupled.D k) 0 where
   D_pos := model.coupled.D_pos k
   measurable := aestronglyMeasurable_const
   bounded := ⟨0, fun _ => norm_zero.le⟩
-  stepped := by
+  stepped _ _ T_nonneg := by
     have same : (fun _ => nofun : ℝ → Empty → ℝ) = fun _ => 0 := Subsingleton.elim _ _
     rw [same]
     exact Device.isStepped_const ⟨0, model.device.differences.zero_mem⟩ T_nonneg
@@ -341,7 +341,7 @@ theorem exists_isSolution (sound : model.isSound) (covered : model.coversDevice)
     obtain ⟨weights, tents⟩ := exists_weights bounded start
     obtain ⟨p, z, course⟩ := (moving inRange sound weights).exists_isCourse
       (level := fun _ _ => nofun) (D := model.coupled.D) (u := 0) (c₀ := start.c)
-      (z₀ := numbersOf start.cell) (B := B) (fun k => model.carries_device k T_nonneg) T_nonneg
+      (z₀ := numbersOf start.cell) (B := B) model.carries_device T_nonneg
       inRange.c_nonneg start_nonneg
       fun t t_mem p z course => by
         obtain ⟨ofCells, solves⟩ := isSolution_isCourse inRange sound tents t_mem.1 course
@@ -392,7 +392,7 @@ theorem eq_of_isSolution (sound : model.isSound) (covered : model.coversDevice)
     obtain ⟨weights, tents⟩ := exists_weights bounded start
     exact (isCourse_isSolution inRange sound tents T_nonneg solves).unique
       (isCourse_isSolution inRange sound tents T_nonneg solves')
-      (fun k => model.carries_device k T_nonneg) T_nonneg
+      model.carries_device T_nonneg
 
 /-- **The postures of two solutions are the same**, and with them all that an event depends on. -/
 theorem posture_eq_of_isSolution (sound : model.isSound) (covered : model.coversDevice)
