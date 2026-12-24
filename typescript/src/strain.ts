@@ -85,21 +85,31 @@ export function noisy(lower: number, upper: number): Distribution {
   return uniform(lower, upper);
 }
 
+// How far apart two cells can be and still act on each other by contact, where
+// a model does not say.
+const contactReach = 0.1;
+
 // What makes a cell of one strain become a cell of another.
 export interface Trigger {
   readonly neighbors: readonly string[];
-  readonly probability: number;
+  readonly rate: number;
+  readonly reach: number;
   readonly condition?: Expr;
 }
 
-// With `probability`, per step, for each neighbor the cell touches whose
-// strain is listed.
+// At `rate`, per unit time, for each neighbor the cell touches whose strain is
+// listed. The rate falls in proportion to the gap between two cells, to nothing
+// at `reach`.
 export function onContactWith(
   neighbors: ReadonlyArray<Strain | string>,
-  probability: number,
+  rate: number,
+  reach = contactReach,
 ): Trigger {
-  if (!(probability >= 0 && probability <= 1)) {
-    throw new ModelError("a contact probability must lie between zero and one");
+  if (!(rate >= 0 && Number.isFinite(rate))) {
+    throw new ModelError("a contact rate must be finite and non-negative");
+  }
+  if (!(reach > 0 && Number.isFinite(reach))) {
+    throw new ModelError("the reach of a contact must be finite and positive");
   }
   if (neighbors.length === 0) {
     throw new ModelError(
@@ -110,13 +120,19 @@ export function onContactWith(
     neighbors: neighbors.map((neighbor) =>
       typeof neighbor === "string" ? neighbor : neighbor.name,
     ),
-    probability,
+    rate,
+    reach,
   };
 }
 
 // When the condition is not zero.
 export function when(condition: ExprLike): Trigger {
-  return { neighbors: [], probability: 0, condition: Expr.of(condition) };
+  return {
+    neighbors: [],
+    rate: 0,
+    reach: contactReach,
+    condition: Expr.of(condition),
+  };
 }
 
 type Named<Value> = Array<{ name: string; value: Value }>;
@@ -298,8 +314,9 @@ export class Strain {
     return this;
   }
 
-  // When a fixed cell divides, the daughter nearer the place its lineage was
-  // first fixed stays fixed and the other is released.
+  // A fixed founder is attached at one place along its length, drawn evenly.
+  // When a fixed cell divides, the daughter on that place's side of the split
+  // stays fixed and the other is released.
   anchoring(): this {
     this.#rules.anchors = true;
     return this;
@@ -399,7 +416,10 @@ export class Strain {
     };
     if (trigger.condition === undefined) {
       transition.neighbors = [...trigger.neighbors];
-      transition.probability = trigger.probability;
+      transition.rate = trigger.rate;
+      if (trigger.reach !== contactReach) {
+        transition.reach = trigger.reach;
+      }
     } else {
       transition.condition = trigger.condition.toJSON();
     }

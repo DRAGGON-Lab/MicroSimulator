@@ -184,7 +184,7 @@ A strain is a kind of cell and what it does.
 | `inheritance` | named distributions | `[]` | Each daughter takes the parent's level of a species times a draw. |
 | `partitions` | list of lists of strings | `[]` | Groups of properties that are whole counts of things a cell copies before dividing. Each is doubled and the copies are dealt at random, so each daughter holds as many in all as its parent did. A group holds at least one property. |
 | `shares` | list of strings | `[]` | Properties that are whole counts of molecules. At division each molecule goes to one of the daughters at random, with the probability of that daughter's share of the biomass. A property is not in both `shares` and `partitions`. |
-| `anchors` | boolean | `false` | When a fixed cell divides, the daughter nearer the place its lineage was first fixed stays fixed and the other is released. Otherwise both daughters of a fixed cell are fixed. |
+| `anchors` | boolean | `false` | When a fixed cell divides, the daughter on the side of the split where its lineage is attached stays fixed and the other is released. A fixed founder is attached at one place, drawn evenly from one of its tips to the other. Otherwise both daughters of a fixed cell are fixed. |
 | `swimming` | expression | none | The speed, in length per unit time, at which a cell swims along its axis through fluid that nothing else disturbs. A cell swims by a thrust, its drag along its axis times this speed, so friction and neighbors slow it and a wall can stop it. The cell pushes the fluid backward as hard as the fluid pushes it on. Needs the model's mechanics. |
 | `tumbling` | expression | none | The rate, per unit time, at which a cell turns to a new direction, as it does at once. Over a step `dt` a cell turns with the probability `1 - exp(-rate dt)`, at the start of the step. A negative rate is none. A fixed cell does not turn. Needs the model's mechanics. |
 | `tumblesInPlane` | boolean | `false` | Whether a tumble draws the new direction in the x/y plane. Otherwise it draws from all directions alike. |
@@ -232,11 +232,14 @@ A transition makes a cell of one strain become a cell of another.
 | Member | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `target` | string | required | The strain the cell becomes. A strain of the model. |
-| `neighbors` | list of strings | `[]` | Strains of the model. The cell changes with `probability`, per step, for each neighbor it touches whose strain is listed. |
-| `probability` | real | `0` | Between 0 and 1. |
+| `neighbors` | list of strings | `[]` | Strains of the model. Each neighbor whose strain is listed can change the cell, at a rate that falls with the gap between them. |
+| `rate` | real | `0` | The rate at which a neighbor that touches the cell changes it, per unit time. At least 0. |
+| `reach` | real | `0.1` | The gap at which a neighbor no longer changes the cell. Positive. |
 | `condition` | expression | none | The cell changes when this is not zero. |
 
 A transition states exactly one of a non-empty `neighbors` and a `condition`.
+
+The gap `g` between two cells is the least distance between their centerlines less their radii. A listed neighbor changes the cell at the rate `rate * min(1, max(0, 1 - g / reach))`, so it does so at the full rate where the two touch or overlap. The rates of all neighbors add up to a rate `R`, and the cell changes within a step `dt` with the probability `1 - exp(-R dt)`.
 
 ### Distributions
 

@@ -79,7 +79,7 @@ export function everything(): Model {
     )
     .startingWith(gfp, api.constant(1).atLeast(0))
     .startingWith(copies, 10)
-    .becomes(other, api.onContactWith([other, "E. coli K-12"], 0.1))
+    .becomes(other, api.onContactWith([other, "E. coli K-12"], 0.5, 0.2))
     .becomes(other, api.when(copies.lessThan(1)));
   const chip = api
     .layout({

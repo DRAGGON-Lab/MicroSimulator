@@ -7,10 +7,11 @@ ms::ModelBuilder build() {
     .with_radius(0.4F)
     .grows(1.0F)
     .divides_after_adding(ms::normal(1.9F, 0.45F).at_least(0.1F))
-    .becomes(
-      ms::Strain{"transconjugant"},
-      ms::on_contact_with({ms::Strain{"donor"}, ms::Strain{"transconjugant"}}, 0.1F)
-    );
+    .becomes(ms::Strain{"transconjugant"}, ms::on_contact_with(
+      {ms::Strain{"donor"}, ms::Strain{"transconjugant"}},
+      5.0F,
+      0.1F
+    ));
   auto donor = ms::Strain{"donor"}
     .with_radius(0.4F)
     .grows(1.0F)

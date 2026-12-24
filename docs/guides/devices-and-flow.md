@@ -136,7 +136,7 @@ shear = model.wall_shear_stress()
 floor = shear[:, :, 1]  # the lowest fluid sites, beside the floor
 ```
 
-Cells that should stay put whatever pulls on them are fixed. A `Founder(fixed=True)` never moves, and a strain with `anchoring()` treats the founder's position as its lineage's adhesion site: at each division the daughter nearer that site stays fixed and the other is released into the flow. The pillar channel uses this to keep small attached populations in the wakes of its pillars while their released daughters travel downstream. Anchoring is a prescribed rule and makes no prediction about when real cells detach.
+Cells that should stay put whatever pulls on them are fixed. A `Founder(fixed=True)` never moves, and a strain with `anchoring()` attaches each founder at one place along its length, drawn evenly: at each division the daughter on that place's side of the split stays fixed and the other is released into the flow. The pillar channel uses this to keep small attached populations in the wakes of its pillars while their released daughters travel downstream. Anchoring is a prescribed rule and makes no prediction about when real cells detach.
 
 Cells leave the model through removal rules. A device's `removing_cells_where(condition)` takes any condition over a cell, such as `ms.abs(ms.cell.y - 60) > 50` for cells carried more than 50 micrometers along a channel from its middle. A strain's `dies_when(condition)` removes cells of that strain alone. Removal keeps stable identifiers and lineage, so analysis can count washout events and trace the ancestry of cells that are gone, and `model.last_step.removals` counts the removals of the last step.
 

@@ -368,7 +368,8 @@ void read_named(ObjectReader& reader, std::string_view key,
   Members members;
   members.put("target", text(transition.first));
   members.put("neighbors", array_json(trigger.neighbors, text));
-  members.put("probability", number(trigger.probability));
+  members.put("rate", number(trigger.rate));
+  members.put("reach", number(trigger.reach));
   put_expr(members, "condition", trigger.condition);
   return members.done();
 }
@@ -379,9 +380,13 @@ void read_named(ObjectReader& reader, std::string_view key,
   auto target = expect_string(reader.require("target"), reader.at("target"));
   Trigger trigger;
   reader.read("neighbors", trigger.neighbors, decode_names);
-  read_real(reader, "probability", trigger.probability);
-  if (trigger.probability < 0.0F || trigger.probability > 1.0F) {
-    fail(reader.at("probability"), "a probability must lie between zero and one");
+  read_real(reader, "rate", trigger.rate);
+  if (trigger.rate < 0.0F) {
+    fail(reader.at("rate"), "a contact rate must not be negative");
+  }
+  read_real(reader, "reach", trigger.reach);
+  if (trigger.reach <= 0.0F) {
+    fail(reader.at("reach"), "the reach of a contact must be positive");
   }
   read_expr(reader, "condition", trigger.condition);
   reader.finish();

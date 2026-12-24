@@ -47,7 +47,7 @@ pub fn build() -> ModelBuilder {
         .starting_with(&copies, 10.0)
         .becomes(
             &strain("other"),
-            on_contact_with([&strain("other"), &strain("E. coli K-12")], 0.1),
+            on_contact_with([&strain("other"), &strain("E. coli K-12")], 0.5, 0.2),
         )
         .becomes(&strain("other"), when(copies.less_than(1.0)));
     let other = strain("other")

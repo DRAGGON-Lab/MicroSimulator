@@ -48,7 +48,7 @@ ms::ModelBuilder build() {
     .starting_with(copies, 10.0F)
     .becomes(
       ms::Strain{"other"},
-      ms::on_contact_with({ms::Strain{"other"}, ms::Strain{"E. coli K-12"}}, 0.1F)
+      ms::on_contact_with({ms::Strain{"other"}, ms::Strain{"E. coli K-12"}}, 0.5F, 0.2F)
     )
     .becomes(ms::Strain{"other"}, ms::when(copies < 1.0F));
   auto other = ms::Strain{"other"}

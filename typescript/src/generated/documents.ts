@@ -178,15 +178,20 @@ export interface Transition {
   /** The strain the cell becomes. */
   target: string;
   /**
-   * The strains whose touch can change the cell.
+   * The strains whose nearness can change the cell.
    * @default []
    */
   neighbors?: string[];
   /**
-   * The chance, per step and per touching neighbor, that the cell changes.
+   * The rate at which each neighbor that touches the cell changes it: the probability per unit time that it does so next.
    * @default 0
    */
-  probability?: number;
+  rate?: number;
+  /**
+   * The gap between the surfaces of two cells at which a neighbor no longer changes the cell. Its rate falls in proportion to the gap, from all of it where the cells touch to nothing here.
+   * @default 0.1
+   */
+  reach?: number;
   /** The cell changes when this is not zero. */
   condition?: Expression;
 }
@@ -289,7 +294,7 @@ export interface Strain {
    */
   shares?: string[];
   /**
-   * When a fixed cell divides, the daughter nearer the place its lineage was first fixed stays fixed and the other is released.
+   * When a fixed cell divides, the daughter on the side of the split where its lineage is attached stays fixed and the other is released. A fixed founder is attached at a place drawn evenly over its length.
    * @default false
    */
   anchors?: boolean;

@@ -43,7 +43,7 @@ def build(context: ms.ModelContext) -> ms.Model:
         .starting_with(copies, 10)
         .becomes(
             ms.Strain("other"),
-            ms.on_contact_with([ms.Strain("other"), ms.Strain("E. coli K-12")], 0.1),
+            ms.on_contact_with([ms.Strain("other"), ms.Strain("E. coli K-12")], 0.5, 0.2),
         )
         .becomes(ms.Strain("other"), ms.when(copies < 1))
     )

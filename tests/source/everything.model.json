@@ -471,7 +471,8 @@
               "other",
               "E. coli K-12"
             ],
-            "probability": 0.1
+            "rate": 0.5,
+            "reach": 0.2
           },
           {
             "target": "other",

@@ -5,7 +5,7 @@
 
 ## Context
 
-A simulation is worth trusting when the model behind it has an answer for the simulation to approach. Some documents that the format allows describe no such model. A species whose rate of production is the square of its own level reaches infinity in finite time. A rate that is one below a threshold and minus one above it has no solution once the level arrives at the threshold, and a run of it flickers there at a pace set by the time step. A strain that changes on contact with a stated probability per step changes about twice as often when the step is halved, so that shortening the step approaches nothing. In each case the engine returns numbers, and nothing in them shows that they belong to the step and not to the model.
+A simulation is worth trusting when the model behind it has an answer for the simulation to approach. Some documents that the format allows describe no such model. A species whose rate of production is the square of its own level reaches infinity in finite time. A rate that is one below a threshold and minus one above it has no solution once the level arrives at the threshold, and a run of it flickers there at a pace set by the time step. A strain that changed on contact with a stated probability per step would change about twice as often when the step is halved, so that shortening the step approaches nothing. In each case the engine returns numbers, and nothing in them shows that they belong to the step and not to the model.
 
 The user is the wrong person to find this out. Whether a set of rate laws can run away, or a switch can stall, is a question about the whole document, and halving the step to see whether a result settles is evidence only for the run that was tried.
 
@@ -37,7 +37,9 @@ The check asks for the following. The first six concern the expressions of a doc
 
 **Changes of strain on a condition do not form a loop.** Two strains whose conditions each lead to the other can change forever at one instant. A loop that also passes through a change at a rate is accepted, because that rate is bounded. Division needs no such rule: it conserves a cell's length plus the diameter of its caps and happens only to a cell that has room for two more caps, so a colony that has grown by a bounded amount has divided a bounded number of times.
 
-**A change of strain on contact happens at a rate.** A transition states `rate`, per unit time and per touching neighbor, in place of `probability`. A cell that touches `n` such neighbors changes within a step `dt` with the probability `1 - exp(-rate n dt)`. A probability `p` that was fitted at a step `dt` is the rate `-ln(1 - p) / dt`.
+**A change of strain on contact happens at a rate that fades with the gap.** A transition states `rate`, per unit time and per neighbor, and `reach`. A neighbor that touches the cell changes it at the full rate, and one across a gap `g` at the share `1 - g / reach` of it, down to nothing. Cells at rest against each other sit at a gap of zero, so a rate that switched on there would depend on the least change of their places. The machinery that acts between touching cells also reaches past their surfaces, from tens of nanometers to micrometers, and the model states how far. With the rates of a cell's neighbors adding up to `R`, it changes within a step `dt` with the probability `1 - exp(-R dt)`.
+
+**A held lineage is attached at one place.** A fixed founder of a strain that `anchors` is attached at a place drawn evenly over its length, and the daughter on that place's side of a split stays. A founder attached at its middle would divide right there, and nothing in the model would say which daughter stays.
 
 **A signal diffuses.** `diffusion` is stated and positive. A medium that is mixed so well, or diffuses so slowly, that its diffusion does not matter still has a value for it. `diffusionInside` is positive too, because cells that fill the space around them and let nothing through would stop diffusion altogether.
 
@@ -51,8 +53,8 @@ The check asks for the following. The first six concern the expressions of a doc
 
 ## Consequences
 
-- A prototype of the check on expressions, conditions, transitions, and diffusion accepts 46 of the repository's 51 model documents. The other five are `biopixel` and the conjugation tutorial, which state a probability of changing on contact; two examples of a layout's defaults, which leave diffusion at zero; and `everything`, which exists to use every operation. The prototype does not check reservoirs.
-- `Transition.probability` and the default of `diffusion` leave the format, and documents that rely on them are rewritten.
+- A prototype of the check on expressions, conditions, transitions, and diffusion accepts 46 of the repository's 51 model documents. The other five are `biopixel` and the conjugation tutorial, which were tried with a probability of changing per step; two examples of a layout's defaults, which leave diffusion at zero; and `everything`, which exists to use every operation. The prototype does not check reservoirs.
+- The default of `diffusion` leaves the format, and documents that rely on it are rewritten.
 - Changing a rate law can turn a model that runs into one that is refused. The refusal comes before the first step.
 - Two parts of the engine may have to change instead of being proved. The shallow flow jumps where the depth of a layout does, and cohesion depends on whether two cells have touched before.
 - A model with continuous noise, such as the Brownian motion of cells, needs a theory that the library does not have, and is not added without it.

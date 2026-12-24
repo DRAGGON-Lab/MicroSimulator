@@ -292,7 +292,7 @@ void test_strains_change_on_contact_and_partition_counts() {
                                    .starting_with(copies_a, 6.0F)
                                    .starting_with(copies_b, 2.0F)
                                    .becomes(transconjugant,
-                                            ms::on_contact_with({donor, transconjugant}, 1.0F));
+                                            ms::on_contact_with({donor, transconjugant}, 1.0e6F));
   auto model = ms::Model::builder("conjugation")
                    .inoculate(recipient, {{.position = {-1.9F, 0, 0}, .length = 3.0F}})
                    .inoculate(donor, {{.position = {1.9F, 0, 0}, .length = 3.0F}})
@@ -382,6 +382,85 @@ void test_port_schedule() {
   assert(at(2.0) == -2.0F && at(2.5) == 0.0F && at(4.0) == 6.0F && at(100.0) == 6.0F);
   port.speed.reset();
   assert(at(0.0) == 9.0F);
+}
+
+// How many of a thousand cells change over a time of one half, each beside one
+// neighbor across `gap`, at the rate 2 and the reach 0.2.
+std::size_t changed_across(float gap, int steps) {
+  constexpr int pairs = 1000;
+  const ms::Strain changed{"changed"};
+  const ms::Strain source{"source"};
+  const ms::Strain target =
+      ms::Strain{"target"}.becomes(changed, ms::on_contact_with({source}, 2.0F, 0.2F));
+  std::vector<ms::Founder> targets;
+  std::vector<ms::Founder> sources;
+  for (int pair = 0; pair < pairs; ++pair) {
+    const auto x = 10.0F * static_cast<float>(pair % 40);
+    const auto y = 10.0F * static_cast<float>(pair / 40);
+    // Rods side by side, which have two contact points and are one neighbor.
+    targets.push_back({.position = {x, y, 0}, .length = 2.0F, .fixed = true});
+    sources.push_back({.position = {x, y + 1.0F + gap, 0}, .length = 2.0F, .fixed = true});
+  }
+  auto model = ms::Model::builder("pairs")
+                   .inoculate(target, targets)
+                   .inoculate(source, sources)
+                   .inoculate(changed)
+                   .build();
+  for (int step = 0; step < steps; ++step) {
+    model.step(0.5F / static_cast<float>(steps));
+  }
+  return model.cell_count(changed);
+}
+
+void test_change_on_contact_fades_with_the_gap() {
+  // The chance is 1 - exp(-rate * share * time), within four deviations of the
+  // count of a thousand draws, whatever the step.
+  const auto close = [](std::size_t count, double share) {
+    const auto chance = 1.0 - std::exp(-2.0 * share * 0.5);
+    return std::abs(static_cast<double>(count) - (1000.0 * chance)) <
+           4.0 * std::sqrt(1000.0 * chance * (1.0 - chance));
+  };
+  for (const auto steps : {1, 10}) {
+    assert(close(changed_across(-0.05F, steps), 1.0));
+    assert(close(changed_across(0.0F, steps), 1.0));
+    assert(close(changed_across(0.1F, steps), 0.5));
+    assert(close(changed_across(0.15F, steps), 0.25));
+    assert(changed_across(0.21F, steps) == 0);
+  }
+}
+
+// A held cell stays over the place its founder is attached at, which lies
+// anywhere along the founder.
+void test_anchored_lineage_keeps_its_place() {
+  const auto biofilm = ms::Strain{"biofilm"}
+                           .grows(1.0F)
+                           .divides_at(3.0F, ms::Jitter::none)
+                           .splitting_at(ms::uniform(0.3F, 0.7F))
+                           .anchoring();
+  bool before = false;
+  bool after = false;
+  for (std::uint64_t seed = 0; seed < 16; ++seed) {
+    auto model = ms::Model::builder("place")
+                     .seed(seed)
+                     .inoculate(biofilm, {{.position = {2, 1, 0}, .length = 2.9F, .fixed = true}})
+                     .build();
+    const auto place = model.cells()[0][ms::Property{"anchor x"}];
+    assert(std::abs(place - 2.0F) <= 0.5F * 2.9F + 0.5F);
+    before = before || place < 2.0F;
+    after = after || place > 2.0F;
+    while (model.cell_count() < 8) {
+      model.step(0.02F);
+      std::size_t held = 0;
+      for (const auto cell : model.cells()) {
+        if (cell.fixed()) {
+          ++held;
+          assert(std::abs(cell.position().x - place) <= (0.5F * cell.length()) + 0.5F + 1.0e-4F);
+        }
+      }
+      assert(held == 1);
+    }
+  }
+  assert(before && after);
 }
 
 void test_anchored_lineage_stays_and_releases_its_daughters() {
@@ -705,6 +784,8 @@ int main() {
   test_strains_change_on_contact_and_partition_counts();
   test_condition_transition_death_and_inlet_schedule();
   test_port_schedule();
+  test_change_on_contact_fades_with_the_gap();
+  test_anchored_lineage_keeps_its_place();
   test_anchored_lineage_stays_and_releases_its_daughters();
   test_declaration_errors_name_what_was_written();
   test_definition_json_round_trip();

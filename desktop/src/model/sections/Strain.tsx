@@ -367,7 +367,7 @@ function Transitions({ path, strains }: { path: Path; strains: string[] }) {
                       ? {
                           target: item.target,
                           neighbors: strains.slice(0, 1),
-                          probability: 0.1,
+                          rate: 1,
                         }
                       : { target: item.target, condition: 0 },
                   )
@@ -378,7 +378,7 @@ function Transitions({ path, strains }: { path: Path; strains: string[] }) {
               <>
                 <Field
                   label="With cells of"
-                  hint="Each touching neighbor of a listed strain gives the chance below, every step."
+                  hint="Each neighbor of a listed strain can change the cell, at the rate below where the two touch."
                 >
                   <div className="flex flex-col gap-1.5">
                     {strains.map((name) => (
@@ -399,10 +399,15 @@ function Transitions({ path, strains }: { path: Path; strains: string[] }) {
                   </div>
                 </Field>
                 <NumberAt
-                  path={[...path, index, "probability"]}
-                  label="Chance per step"
+                  path={[...path, index, "rate"]}
+                  label="Rate on contact"
+                  hint="Per unit time and neighbor. It falls in proportion to the gap between the cells."
                   minimum={0}
-                  maximum={1}
+                />
+                <NumberAt
+                  path={[...path, index, "reach"]}
+                  label="Reach"
+                  hint="The gap at which a neighbor no longer changes the cell."
                 />
               </>
             ) : (

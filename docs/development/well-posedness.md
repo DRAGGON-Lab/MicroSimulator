@@ -38,14 +38,14 @@ The aim is met when that list is the whole format: every document that can be wr
 | `inheritance` | A negative factor | Levels dealt to daughters | |
 | `partitions`, `shares` | A property that is dealt out twice | Copies dealt evenly, and molecules by the biomass of the daughters | |
 | a founder's `fixed` | | Cells that nothing moves, and their descendants | |
-| `anchors` | | | One daughter of a held cell let go. The daughters of a founder that divides evenly lie equally near its anchor, so the rule that the nearer one stays does not decide between them |
+| `anchors` | | | One daughter of a held cell let go, by the side of the split on which its lineage is attached |
 | `swimming` | A speed that jumps, or that rises with the place faster than in proportion to it | Thrust along the axis | Its reaction on the fluid |
 | `tumbling`, `tumblesInPlane` | A rate that jumps | Turns at random times, to a direction in space or in the plane | |
 | `cohesion` | | | A pull that begins on touching and ends at a distance |
 | `jointStrength` | | | Joints, and their letting go at a force |
 | `diffusionInside` | Zero | A share of one | Diffusivity that depends on where the cells are |
 | `shedding` | A rate that jumps or runs away | | New cells at random times and places |
-| `transitions` by contact | A probability per step | | Changes at a rate that jumps as contacts form |
+| `transitions` by contact | | | Changes at a rate that the gaps between cells set |
 | `transitions` by condition | A loop of conditions, and a change to a strain that does not assign a species which the old one does | Changes on reaching a boundary, which daughters inherit | Loops whose conditions cannot hold together, such as a switch that turns on at one level and off at a lower one |
 | `initialSpecies`, `initialProperties`, founders | A negative level | Every start that they can give | A distribution over random starts |
 | `radius` | | Cells of different radii, and spheres | |

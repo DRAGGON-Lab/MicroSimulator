@@ -33,7 +33,7 @@
               "donor",
               "transconjugant"
             ],
-            "probability": 0.10000000149011612,
+            "rate": 5.0,
             "target": "transconjugant"
           }
         ]

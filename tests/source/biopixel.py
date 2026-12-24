@@ -9,7 +9,7 @@ def build(context: ms.ModelContext) -> ms.Model:
         .grows(0.3)
         .divides_after_adding(3.5)
         .inheriting([luxi], ms.uniform(0.9, 1.1))
-        .becomes(ms.Strain("donor"), ms.on_contact_with([ms.Strain("donor")], 0.02))
+        .becomes(ms.Strain("donor"), ms.on_contact_with([ms.Strain("donor")], 1, 0.1))
     )
     ahl = ms.Signal("AHL")
     gfp = ms.Species("GFP")

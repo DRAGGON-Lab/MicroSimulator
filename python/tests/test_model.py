@@ -183,7 +183,7 @@ def test_strains_species_and_devices_take_keywords() -> None:
         .partitioning([copies])
         .starting_with(luxi, 1.0)
         .starting_with(copies, 4.0)
-        .becomes(donor, ms.on_contact_with([donor], 0.5))
+        .becomes(donor, ms.on_contact_with([donor], 0.5, reach=0.2))
         .dies_when(ms.cell.x > 1.0e3)
     )
     bath = ms.Chamber(

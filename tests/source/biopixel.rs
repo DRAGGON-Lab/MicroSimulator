@@ -8,7 +8,7 @@ pub fn build() -> ModelBuilder {
         .grows(0.3)
         .divides_after_adding(3.5)
         .inheriting([&luxi], uniform(0.9, 1.1))
-        .becomes(&strain("donor"), on_contact_with([&strain("donor")], 0.02));
+        .becomes(&strain("donor"), on_contact_with([&strain("donor")], 1.0, 0.1));
     let ahl = signal("AHL");
     let gfp = species("GFP");
     let target = property("target");

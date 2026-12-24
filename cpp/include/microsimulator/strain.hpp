@@ -92,18 +92,26 @@ struct MonodParameters {
 
 class Strain;
 
+// How far apart two cells can be and still act on each other by contact,
+// where a model does not say.
+inline constexpr float contact_reach = 0.1F;
+
 // What makes a cell of one strain become a cell of another.
 struct Trigger {
-  // A cell changes with this probability, per step, for each neighbor it
-  // touches whose strain is one of these.
+  // Each neighbor whose strain is one of these adds to the rate at which a
+  // cell changes. It adds `rate` where the two touch or overlap, and less in
+  // proportion as the gap between them widens, to nothing at `reach`.
   std::vector<std::string> neighbors;
-  float probability{0.0F};
+  float rate{0.0F};
+  float reach{contact_reach};
   // A cell changes when this is not zero.
   std::optional<Expr> condition;
 };
 
-[[nodiscard]] Trigger on_contact_with(std::initializer_list<Strain> neighbors, float probability);
-[[nodiscard]] Trigger on_contact_with(std::vector<std::string> neighbors, float probability);
+[[nodiscard]] Trigger on_contact_with(std::initializer_list<Strain> neighbors, float rate,
+                                      float reach = contact_reach);
+[[nodiscard]] Trigger on_contact_with(std::vector<std::string> neighbors, float rate,
+                                      float reach = contact_reach);
 [[nodiscard]] Trigger when(Expr condition);
 
 // A reaction among molecules that a cell holds in whole numbers.
@@ -158,8 +166,9 @@ struct StrainRules {
   // either with the probability of its share of the biomass.
   std::vector<Property> shares;
 
-  // When a fixed cell divides, the daughter nearer the place its lineage was
-  // first fixed stays fixed and the other is released.
+  // A fixed founder is attached at one place along its length, drawn evenly.
+  // When a fixed cell divides, the daughter on that place's side of the split
+  // stays fixed and the other is released.
   bool anchors{false};
 
   // The most that a cell pulls, in pN, at a touching cell of each strain named
@@ -255,9 +264,10 @@ class Strain {
   // at random, with the probability of that daughter's share of the biomass.
   Strain& sharing(const std::vector<Property>& counts);
 
-  // A fixed cell stays where it was first fixed through its divisions: the
-  // daughter nearer that place stays fixed and the other is released into
-  // the medium. Without this both daughters of a fixed cell are fixed.
+  // A fixed lineage stays where it is attached: at one place along its
+  // founder, drawn evenly over the founder's length. At each division the
+  // daughter on that place's side of the split stays fixed and the other is
+  // released into the medium. Without this both daughters of a fixed cell are fixed.
   Strain& anchoring();
 
   // Holds on to the cells of a strain that it touches, as through the polymers

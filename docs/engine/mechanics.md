@@ -228,7 +228,7 @@ The second argument of `divides_at` is the orientation jitter. `Jitter.XY`, the 
 
 Fixedness is a persistent attribute of a cell that models an attached population. A fixed cell has no mobility in the contact solve: forces do not move or turn it, and flow does not carry it. Movable cells react to it as they do to a wall. It remains a living rod in every other respect. It grows at its load-scaled rate, its elongation closes the gaps of its contacts, and its chemistry and division proceed as usual.
 
-Daughters inherit fixedness, which would make an attached colony grow without bound. A strain's `anchoring()` rule changes that: at each division the daughter nearer the founder's attachment point stays fixed and the other is released into the flow.
+Daughters inherit fixedness, which would make an attached colony grow without bound. A strain's `anchoring()` rule changes that. A fixed founder is attached at one place, drawn evenly from one of its tips to the other, and at each division the daughter on that place's side of the split stays fixed and the other is released into the flow. The lineage therefore stays within a cell's length of its place.
 
 ## Removal and washout
 

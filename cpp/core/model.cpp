@@ -140,6 +140,12 @@ struct ShedParticle {
   std::uint32_t particle;
 };
 
+// How much of its full rate a change of strain on contact has across a gap:
+// all of it where the cells touch or overlap, and none at `reach`.
+[[nodiscard]] double contact_nearness(float gap, float reach) noexcept {
+  return std::clamp(1.0 - (static_cast<double>(gap) / reach), 0.0, 1.0);
+}
+
 // The most particles that a cell sheds in a step under one rule, and how many
 // places are tried for each.
 constexpr std::uint32_t max_particles_shed = 1000;
@@ -224,7 +230,9 @@ struct Model::Impl {
   ReactionPlan reactions;
   CellRulePlan assignments;
   std::vector<std::size_t> assigned_species;
-  bool contact_transitions{false};
+  // The farthest reach of the changes of strain on contact, zero where no
+  // strain changes on contact.
+  float contact_reach{0.0F};
   std::optional<std::size_t> division_property;
   // The first of the three anchor properties.
   std::optional<std::size_t> anchor_property;
@@ -790,7 +798,7 @@ void Model::Impl::compile() {
               strain_path(index, "transitions"));
         condition_transitions.push_back({index, transition, emit(*trigger.condition)});
       } else {
-        contact_transitions = true;
+        contact_reach = std::max(contact_reach, trigger.reach);
       }
     }
   }
@@ -1231,10 +1239,17 @@ void Model::Impl::add_founder(std::size_t index, const Founder& founder) {
   if (cell.length != founder.length || cell.position.z != founder.position.z) {
     simulation->set_cell_geometry(id, cell.position, cell.direction, cell.length);
   }
-  if (rules.anchors && founder.fixed) {
-    properties[*anchor_property] = cell.position.x;
-    properties[*anchor_property + 1] = cell.position.y;
-    properties[*anchor_property + 2] = cell.position.z;
+  // A fixed founder is attached at a place drawn evenly from one of its tips
+  // to the other. Its strain need not anchor, since it may become one that does.
+  if (anchor_property.has_value() && founder.fixed) {
+    const auto place = static_cast<float>(
+        detail::draw_unit({.seed = definition.seed, .cell = id, .purpose = DrawPurpose::anchor}) -
+        0.5);
+    const auto anchor = cell.position + (normalized(cell.direction) *
+                                         (place * (cell.length + (2.0F * cell.radius))));
+    properties[*anchor_property] = anchor.x;
+    properties[*anchor_property + 1] = anchor.y;
+    properties[*anchor_property + 2] = anchor.z;
   }
   if (!properties.empty()) {
     simulation->set_properties(id, properties);
@@ -2000,8 +2015,10 @@ void Model::Impl::divide(CellId parent_id) {
   if (rules.anchors && parent.fixed) {
     const Vec3 anchor{parent.properties[*anchor_property], parent.properties[*anchor_property + 1],
                       parent.properties[*anchor_property + 2]};
-    const auto away = [&](CellId id) { return norm(simulation->cell(id).position - anchor); };
-    simulation->set_cell_fixed(away(first) <= away(second) ? second : first, false);
+    // The first daughter lies behind the split along the parent's axis.
+    const auto along = dot(anchor - parent.position, parent.direction);
+    const auto split = (simulation->cell(first).length + parent.radius) - (0.5F * parent.length);
+    simulation->set_cell_fixed(along <= split ? second : first, false);
   }
 
   // Each count is doubled and the copies dealt one at a time: the first
@@ -2076,7 +2093,7 @@ void Model::Impl::step(float dt) {
   detail::SimulationStep step(*simulation, changes_grid);
   auto material = step.protect_material();
   const bool may_resize = division_output || removal_output;
-  const bool may_switch = contact_transitions || !condition_transitions.empty();
+  const bool may_switch = contact_reach > 0.0F || !condition_transitions.empty();
   auto growth_before = step.protect_growth(may_resize || growth_output);
   auto types_before = step.protect_types(may_resize || may_switch);
   detail::StepRollback controller(true, completed_steps, reservoir_levels, ports, port_states,
@@ -2126,25 +2143,34 @@ void Model::Impl::step(float dt) {
     for (const auto& entry : definition.strains) {
       widest = std::max(widest, entry.rules().transitions.size());
     }
-    std::vector<std::uint32_t> touching(cell_count * widest, 0);
-    if (contact_transitions) {
-      const auto graph = simulation->find_cell_contacts();
-      const auto count = [&](Slot cell, Slot neighbor) {
+    // The rate at which each cell changes on contact, by transition.
+    std::vector<double> contact_rates(cell_count * widest, 0.0);
+    if (contact_reach > 0.0F) {
+      const auto graph = simulation->find_cell_contacts({.activation_margin = contact_reach});
+      const auto add = [&](Slot cell, Slot neighbor, float gap) {
         const auto& transitions = strain(static_cast<std::size_t>(types[cell])).transitions;
         const auto& neighbor_name = strain_names[static_cast<std::size_t>(types[neighbor])];
         for (std::size_t transition = 0; transition < transitions.size(); ++transition) {
-          const auto& neighbors = transitions[transition].second.neighbors;
-          if (std::ranges::find(neighbors, neighbor_name) != neighbors.end()) {
-            ++touching[(cell * widest) + transition];
+          const auto& trigger = transitions[transition].second;
+          if (std::ranges::find(trigger.neighbors, neighbor_name) != trigger.neighbors.end()) {
+            contact_rates[(cell * widest) + transition] +=
+                trigger.rate * contact_nearness(gap, trigger.reach);
           }
         }
       };
-      for (const auto& contact : graph.contacts()) {
-        // A pair that touches at several points is one neighbor.
-        if (contact.ordinal == 0) {
-          count(contact.first_slot, contact.second_slot);
-          count(contact.second_slot, contact.first_slot);
+      const auto contacts = graph.contacts();
+      for (std::size_t item = 0; item < contacts.size(); ++item) {
+        const auto& contact = contacts[item];
+        auto gap = contact.signed_separation;
+        // A pair with two contact points is one neighbor, as near as the
+        // nearer of them. The points of a pair follow each other.
+        if (item + 1 < contacts.size() && contacts[item + 1].first_id == contact.first_id &&
+            contacts[item + 1].second_id == contact.second_id) {
+          ++item;
+          gap = std::min(gap, contacts[item].signed_separation);
         }
+        add(contact.first_slot, contact.second_slot, gap);
+        add(contact.second_slot, contact.first_slot, gap);
       }
     }
     std::vector<bool> conditioned(cell_count * widest, false);
@@ -2159,11 +2185,10 @@ void Model::Impl::step(float dt) {
     for (std::size_t cell = 0; cell < cell_count; ++cell) {
       const auto& transitions = strain(static_cast<std::size_t>(types[cell])).transitions;
       for (std::size_t transition = 0; transition < transitions.size(); ++transition) {
-        const auto& [target, trigger] = transitions[transition];
+        const auto& target = transitions[transition].first;
         bool fires = conditioned[(cell * widest) + transition];
-        if (const auto neighbors = touching[(cell * widest) + transition]; neighbors != 0) {
-          const auto chance =
-              1.0 - std::pow(1.0 - static_cast<double>(trigger.probability), neighbors);
+        if (const auto rate = contact_rates[(cell * widest) + transition]; rate > 0.0) {
+          const auto chance = -std::expm1(-rate * dt);
           fires = detail::draw_unit({.seed = definition.seed,
                                      .cell = ids[cell],
                                      .step = completed_steps,

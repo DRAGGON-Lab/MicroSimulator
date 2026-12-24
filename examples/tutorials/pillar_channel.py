@@ -75,7 +75,8 @@ def _device() -> ms.Chamber:
 
 def build(context: ms.ModelContext) -> ms.Model:
     nutrient = ms.Signal("nutrient")
-    # Daughters inherit adhesion. The daughter nearer the adhesion site stays
+    # Daughters inherit adhesion. A founder is attached at one place along its
+    # length, and the daughter that lies there after a division stays
     # attached and the other is released into the stream; anchoring by site,
     # not by daughter order, keeps the attached lineage at its wake instead of
     # random-walking with every division (fixed cells are never moved by

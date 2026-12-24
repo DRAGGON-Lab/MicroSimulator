@@ -219,7 +219,7 @@ describe("a strain", () => {
       tumblesInPlane: true,
       death: json(gfp.greaterThan(9)),
       transitions: [
-        { target: "sender", neighbors: ["sender"], probability: 0.25 },
+        { target: "sender", neighbors: ["sender"], rate: 0.25 },
         { target: "sender", condition: json(copies.equals(0)) },
       ],
       initialSpecies: [{ name: "GFP", value: { type: "Constant", value: 1 } }],
@@ -263,7 +263,8 @@ describe("a strain", () => {
     expect(() => strain("c").reacts({}, 1)).toThrowError(ModelError);
     expect(() => strain("c").reacts({ n: 0.5 }, 1)).toThrowError(ModelError);
     expect(() => onContactWith([], 0.5)).toThrowError(ModelError);
-    expect(() => onContactWith(["c"], 1.5)).toThrowError(ModelError);
+    expect(() => onContactWith(["c"], -1)).toThrowError(ModelError);
+    expect(() => onContactWith(["c"], 1, 0)).toThrowError(ModelError);
   });
 });
 

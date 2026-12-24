@@ -9,7 +9,10 @@ ms::ModelBuilder build() {
     .grows(0.3F)
     .divides_after_adding(3.5F)
     .inheriting({luxi}, ms::uniform(0.9F, 1.1F))
-    .becomes(ms::Strain{"donor"}, ms::on_contact_with({ms::Strain{"donor"}}, 0.02F));
+    .becomes(
+      ms::Strain{"donor"},
+      ms::on_contact_with({ms::Strain{"donor"}}, 1.0F, 0.1F)
+    );
   const ms::Signal ahl{"AHL"};
   const ms::Species gfp{"GFP"};
   const ms::Property target{"target"};

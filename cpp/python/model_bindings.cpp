@@ -303,14 +303,14 @@ void bind_model(nb::module_& module) {
   auto strain = nb::class_<ms::Strain>(module, "Strain");
   module.def(
       "on_contact_with",
-      [](const std::vector<ms::Strain>& neighbors, float probability) {
+      [](const std::vector<ms::Strain>& neighbors, float rate, float reach) {
         std::vector<std::string> names;
         for (const auto& neighbor : neighbors) {
           names.push_back(neighbor.name());
         }
-        return ms::on_contact_with(std::move(names), probability);
+        return ms::on_contact_with(std::move(names), rate, reach);
       },
-      "neighbors"_a, "probability"_a);
+      "neighbors"_a, "rate"_a, "reach"_a = ms::contact_reach);
   module.def("when", [](const ms::Expr& condition) { return ms::when(condition); }, "condition"_a);
 
   // Each verb returns the strain it was called on, so verbs chain.
