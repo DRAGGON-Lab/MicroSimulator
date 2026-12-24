@@ -2,13 +2,86 @@ module
 
 public import MicroSimulator.WellPosedness.Statement
 public import MicroSimulator.WellPosedness.Goal
+public import MicroSimulator.WellPosedness.Equations.Reads
+public import MicroSimulator.WellPosedness.Equations.Rates
+public import MicroSimulator.WellPosedness.Equations.Evolution
+public import MicroSimulator.WellPosedness.Equations.Moves
+public import MicroSimulator.WellPosedness.Equations.Numbers
+public import MicroSimulator.WellPosedness.Equations.Courses
+public import MicroSimulator.WellPosedness.Equations.Signals
+public import MicroSimulator.WellPosedness.Boundedness.Count
+public import MicroSimulator.WellPosedness.Boundedness.Quantities
+public import MicroSimulator.WellPosedness.Boundedness.Production
+public import MicroSimulator.WellPosedness.Boundedness.Balance
+public import MicroSimulator.WellPosedness.Boundedness.Passage
+public import MicroSimulator.WellPosedness.Boundedness.Joined
+public import MicroSimulator.WellPosedness.Boundedness.Run
+public import MicroSimulator.WellPosedness.Boundedness.Lineage
+public import MicroSimulator.WellPosedness.Boundedness.Levels
+public import MicroSimulator.WellPosedness.Boundedness.Particles
+public import MicroSimulator.WellPosedness.Boundedness.Bounds
+public import MicroSimulator.WellPosedness.Uniqueness.Between
+public import MicroSimulator.WellPosedness.Uniqueness.Due
+public import MicroSimulator.WellPosedness.Uniqueness.History
+public import MicroSimulator.WellPosedness.Continuity.NearStart
+public import MicroSimulator.WellPosedness.Continuity.Advance
+public import MicroSimulator.WellPosedness.Continuity.NearState
+public import MicroSimulator.WellPosedness.Continuity.NearLeave
+public import MicroSimulator.WellPosedness.Continuity.Commute
+public import MicroSimulator.WellPosedness.Continuity.Path
+public import MicroSimulator.WellPosedness.Continuity.NearPath
+public import MicroSimulator.WellPosedness.Continuity.HistoryPath
+public import MicroSimulator.WellPosedness.Continuity.Dependence
+public import MicroSimulator.WellPosedness.Measurability.Random
+public import MicroSimulator.WellPosedness.Measurability.RandomLeave
+public import MicroSimulator.WellPosedness.Measurability.Outcome
 public import MicroSimulator.WellPosedness.Theorem
 
 /-!
 # Well-posedness
 
 Every document that passes validation describes a well-posed model. `Statement` says what a
-well-posed model is, `Goal` states the sentence about all documents, and `Theorem` proves it. The
-validation accepts the features that `Model.isCovered` lists, and to widen that list is the work
+well-posed model is: from each start, and for almost all draws, it has one history, the state that
+the history reaches depends continuously on the start, and it is a measurable function of the draws.
+`Goal` states the sentence about all documents, and `Theorem` proves it. The proof has five steps,
+each a directory.
+
+1. **Equations.** Between events a colony solves equations whose rates have no jumps. `Reads` and
+   `Rates` bound what a rule can give by what a cell reads. `Moves` states how its cells move, and
+   `Evolution` that a colony in range stays in range between events. `Numbers` describes the cells
+   by finitely many numbers, and proves that the rates of these are locally Lipschitz, also where
+   cells touch. `Courses` and `Signals` show that the laws of the numbers and of the signals are
+   those of the document.
+
+2. **Boundedness.** Nothing runs away in finite time, and events do not pile up. A colony has a few
+   numbers that say how large everything in it is, its `Quantities`. `Production` proves that they
+   are made no faster than the check says, `Balance` adds this up between two events, and `Passage`
+   says what an event does to them. `Count` bounds the number of events by the biomass that a colony
+   gains. `Joined` and `Run` follow the colony over many events, and `Lineage`, `Levels`, and
+   `Particles` what its cells hand down and shed. `Bounds` concludes with one bound for all runs up
+   to a time, `Model.exists_bound`.
+
+3. **Uniqueness.** There is exactly one history: there is one, and there is no other. Rates with no
+   jumps give at most one solution between events, and since it stays bounded it lasts for as long
+   as is asked, which is `Between`. `Due` proves that an event has a first time. As boundedly many
+   events fall in a finite time, `History` joins the solutions to one history,
+   `Model.existsUnique_reaches`.
+
+4. **Continuity.** The history depends continuously on its start. This is not its continuity in
+   time, for a state jumps at every event. As there is one solution from each state, `Advance`
+   states a document by three functions of its state: the state after a time, the margin of each
+   condition, and what an event leaves. `NearStart` and `NearState` prove that the first two are
+   continuous, and `NearLeave` that the third is where an event has one cause. Events that fall at
+   one instant commute, by `Commute`, so `Path` can take them in any order, and `NearPath` proves by
+   induction on the events that near starts have near paths. `HistoryPath` shows that a history is a
+   path, and `Dependence` concludes, `Model.eventually_reaches`.
+
+5. **Measurability.** The state that a history reaches is a measurable function of the draws, so it
+   has a distribution. `Random` proves it of what a document draws, `RandomLeave` of what an event
+   leaves, and `Outcome` of the whole history, one step after another,
+   `Model.stronglyMeasurable_outcome`. It comes after the fourth step, though `Statement` lists it
+   before, because it uses that the first two of these functions are continuous.
+
+The validation accepts the features that `Model.isCovered` lists, and to widen that list is the work
 that is left.
 -/

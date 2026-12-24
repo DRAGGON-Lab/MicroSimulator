@@ -12,7 +12,7 @@ given what the cells do to the fluid.
 
 A cell acts on the fluid through its kernel `w` in two ways: a drag density `ζ w`, which resists
 whatever velocity the fluid has there, and a force density `F w`. Together they are the opposite of
-the fluid's force on the cell, as `Coupling.CoupledModel` arranges.
+the fluid's force on the cell, as `CoupledModel` arranges.
 
 Three laws are stated here.
 

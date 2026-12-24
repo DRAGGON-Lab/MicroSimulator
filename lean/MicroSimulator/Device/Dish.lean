@@ -1,7 +1,7 @@
 module
 
 public import MicroSimulator.Device.Box /- facePoint -/
-public import MicroSimulator.Nearest /- planar, atHeight, heldInBall, held -/
+public import MicroSimulator.Foundations.Nearest /- planar, atHeight, heldInBall, held -/
 
 /-!
 # A dish

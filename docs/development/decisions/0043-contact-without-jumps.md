@@ -7,7 +7,7 @@
 
 A model of cells that push on each other has one history only if the force between two cells varies continuously with where they are. A pair of rods makes that harder than it looks, because the natural description of their contact changes kind. Rods side by side touch along a stretch and need two contact points to resist turning, while rods that cross touch at one. A rule that switches between the two changes the force at the switch, by up to half for rods that slide past each other's ends, and changes the moment that turns them from tens of pN µm to nothing.
 
-Centerlines that meet are worse. The force there is largest and has no direction, and any direction a rule picks gives the pair two motions: the rods can part along it or against it, since on either side the push points away from the other rod ([`Crossing`](../../../lean/MicroSimulator/Mechanics/Contact/Crossing.lean)). A document can state this case by putting two founders at one place.
+Centerlines that meet are worse. The force there is largest and has no direction, and any direction a rule picks gives the pair two motions: the rods can part along it or against it, since on either side the push points away from the other rod ([`Crossing`](../../../lean/MicroSimulator/Mechanics/Contact/Force/Crossing.lean)). A document can state this case by putting two founders at one place.
 
 ## Decision
 
@@ -34,7 +34,7 @@ In the solve, a contact of weight $w$ has its row scaled by $\sqrt w$: its unit 
 
 ### Obstacles
 
-An obstacle that cells live outside pushes as a smaller convex body $K$ with a skin of thickness $\rho = r/20$, or the obstacle's least half-extent if that is less. A point $p$ of the centerline is a distance $\delta(p) = |p - \pi_K(p)|$ from $K$, where $\pi_K$ takes the nearest point of $K$. The contact there has separation $\delta - \rho - r$, its normal lies along $p - \pi_K(p)$, and it has the weight $\min(1, \delta/\rho)$. Because $\pi_K$ moves no farther than $p$ does, the normal turns continuously around an edge. On a flat face the skin changes nothing, and at the seam between two flush blocks the surface dips by about $\rho^2 / 2(r + \rho)$, a thousandth of the radius. A thicker skin deepens that seam and rounds the mouths of narrow traps. [`WallForce`](../../../lean/MicroSimulator/Mechanics/Contact/WallForce.lean) proves that this force and its moment change by at most a multiple of how far the cell moves.
+An obstacle that cells live outside pushes as a smaller convex body $K$ with a skin of thickness $\rho = r/20$, or the obstacle's least half-extent if that is less. A point $p$ of the centerline is a distance $\delta(p) = |p - \pi_K(p)|$ from $K$, where $\pi_K$ takes the nearest point of $K$. The contact there has separation $\delta - \rho - r$, its normal lies along $p - \pi_K(p)$, and it has the weight $\min(1, \delta/\rho)$. Because $\pi_K$ moves no farther than $p$ does, the normal turns continuously around an edge. On a flat face the skin changes nothing, and at the seam between two flush blocks the surface dips by about $\rho^2 / 2(r + \rho)$, a thousandth of the radius. A thicker skin deepens that seam and rounds the mouths of narrow traps. [`WallForce`](../../../lean/MicroSimulator/Mechanics/Contact/Force/WallForce.lean) proves that this force and its moment change by at most a multiple of how far the cell moves.
 
 Each end of the centerline is a contact. The third is at the point $s$ between them that minimizes $\delta(s)^2 + 10^{-3} s^2$, with $s$ measured from the middle of the cell. The second term picks one point where the cell lies flat, and makes the point move continuously. The weight of the third contact also has the factor $\min(1, (\delta_{\mathrm{end}} - \delta(s)) / \rho)$, where $\delta_{\mathrm{end}}$ is the distance of the nearer end, so that it vanishes where an end is as near.
 
@@ -46,7 +46,7 @@ $$
 \frac{\max(0, s a)}{\max(l, l_0)} + \Bigl(1 - \min\bigl(1, \tfrac{l}{l_0}\bigr)\Bigr) \frac{|a|}{2} ,
 $$
 
-which is that of a rod from the length $l_0$ on and that of a sphere at the length zero. A contact at an end of the cell has the same lever under all three. [`Load`](../../../lean/MicroSimulator/Mechanics/Contact/Load.lean) proves that the load of cells and walls that push has no jump.
+which is that of a rod from the length $l_0$ on and that of a sphere at the length zero. A contact at an end of the cell has the same lever under all three. [`Load`](../../../lean/MicroSimulator/Mechanics/Contact/Force/Load.lean) proves that the load of cells and walls that push has no jump.
 
 ### Accepting a substep
 

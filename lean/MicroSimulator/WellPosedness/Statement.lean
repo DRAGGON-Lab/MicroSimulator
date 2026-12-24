@@ -1,6 +1,6 @@
 module
 
-public import MicroSimulator.Coupling.History /- Reaches, CrossesCleanly -/
+public import MicroSimulator.Coupling.History.History /- Reaches, CrossesCleanly -/
 
 /-!
 # What it means for a model to be well posed

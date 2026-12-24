@@ -1,6 +1,6 @@
 module
 
-public import MicroSimulator.Mechanics.Contact.Load /- IsSteady.yieldRate -/
+public import MicroSimulator.Mechanics.Contact.Force.Load /- IsSteady.yieldRate -/
 public import MicroSimulator.Mechanics.Contact.Law /- ContactForce -/
 public import MicroSimulator.Mechanics.Drag.Mobility /- axial, wallFriction -/
 public import MicroSimulator.Mechanics.Drag.OpenFluid /- dragAlong -/

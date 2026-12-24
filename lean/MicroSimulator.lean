@@ -1,12 +1,7 @@
 module
 
-public import MicroSimulator.Calculus
-public import MicroSimulator.Coordinates
-public import MicroSimulator.Integrates
-public import MicroSimulator.Nearest
-public import MicroSimulator.Steady
+public import MicroSimulator.Foundations
 public import MicroSimulator.Grid
-public import MicroSimulator.WeightedGraph
 public import MicroSimulator.Example
 public import MicroSimulator.Device
 public import MicroSimulator.Cells

@@ -1,4 +1,4 @@
-import MicroSimulator.Document.Read
+import MicroSimulator.Document.Check.Read
 
 /-!
 # Checking model files

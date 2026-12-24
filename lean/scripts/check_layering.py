@@ -10,6 +10,7 @@ import re
 import sys
 
 SUBSYSTEMS = [
+    "Foundations",
     "Grid",
     "Device",
     "Cells",
@@ -27,7 +28,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 def rank(module: str) -> int:
     """The place of a module's subsystem in the order."""
     subsystem = module.split(".")[1]
-    return SUBSYSTEMS.index(subsystem) if subsystem in SUBSYSTEMS else 0
+    return SUBSYSTEMS.index(subsystem if subsystem in SUBSYSTEMS else "Grid")
 
 
 def main() -> int:

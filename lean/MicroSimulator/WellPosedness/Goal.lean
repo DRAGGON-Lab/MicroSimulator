@@ -1,6 +1,6 @@
 module
 
-public import MicroSimulator.Document.Start /- Model.starts, Model.validates -/
+public import MicroSimulator.Document.Meaning.Start /- Model.starts, Model.validates -/
 public import MicroSimulator.WellPosedness.Statement /- IsWellPosed -/
 
 /-!

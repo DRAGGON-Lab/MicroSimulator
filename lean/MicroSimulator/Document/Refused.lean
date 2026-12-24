@@ -1,6 +1,6 @@
 module
 
-public import MicroSimulator.Document.Expression /- Expression, value -/
+public import MicroSimulator.Document.Format.Expression /- Expression, value -/
 public import Mathlib.Analysis.Calculus.MeanValue /- monotone from the derivative -/
 public import Mathlib.Analysis.Calculus.Deriv.Inv /- derivative of an inverse -/
 public import Mathlib.Analysis.Calculus.Deriv.Mul /- derivative of a product -/

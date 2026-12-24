@@ -28,7 +28,7 @@ spread evenly, the drag on the shortening is the mean of the squares of these sp
 is a few billionths of a second for a bacterium in water.
 
 However short, the delay is what gives a cell one length. Were the length to follow the load at
-once, a cell deep in a neighbour could have two (`Mechanics.Contact.TwoLengths`). With it, the
+once, a cell deep in a neighbour could have two (`TwoLengths`). With it, the
 load is that of the length the cell has, and says only how fast the length changes. A compression
 is never negative (`compression_nonneg`), and a cell that has a length keeps one
 (`compression_lt_rest`).
@@ -43,7 +43,7 @@ rate
 
   `ρ f(F) - e (F - held)`,   `e = L / (K (Δt + τ))`,   `held = K C / L`.
 
-This is the rate at which the contact problem (`Mechanics.Contact.Complementarity`) lengthens a
+This is the rate at which the contact problem (`Complementarity`) lengthens a
 cell, so solving it for the loads advances the growth of the cells as well.
 -/
 

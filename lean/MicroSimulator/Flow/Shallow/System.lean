@@ -3,7 +3,7 @@ module
 public import MicroSimulator.Flow.Resolved.PressureOperator /- P -/
 public import MicroSimulator.Flow.Resolved.SolveError /- exists_lift -/
 public import MicroSimulator.Flow.Shallow.FaceFlux /- shallowVelocity -/
-public import MicroSimulator.WeightedGraph /- exists_source_max -/
+public import MicroSimulator.Foundations.WeightedGraph /- exists_source_max -/
 
 /-!
 # The pressure of a shallow device

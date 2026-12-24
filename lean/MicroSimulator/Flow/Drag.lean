@@ -1,6 +1,6 @@
 module
 
-public import MicroSimulator.Calculus /- ℝ³ -/
+public import MicroSimulator.Foundations.Calculus /- ℝ³ -/
 
 /-!
 # What resists a cell

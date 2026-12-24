@@ -1,6 +1,6 @@
 module
 
-public import MicroSimulator.Calculus /- ℝ³, div -/
+public import MicroSimulator.Foundations.Calculus /- ℝ³, div -/
 public import Mathlib.Analysis.Calculus.ContDiff.Defs /- ContDiffOn -/
 public import Mathlib.Analysis.Normed.Lp.MeasurableSpace /- measurable sets of ℝ³ -/
 public import Mathlib.MeasureTheory.Integral.Bochner.Basic /- ∫ -/

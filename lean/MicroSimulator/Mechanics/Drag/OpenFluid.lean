@@ -1,7 +1,7 @@
 module
 
 public import MicroSimulator.Mechanics.Drag.Spheroid /- span, openAlong -/
-public import MicroSimulator.Steady /- IsSteady -/
+public import MicroSimulator.Foundations.Steady /- IsSteady -/
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic /- π -/
 
 /-!

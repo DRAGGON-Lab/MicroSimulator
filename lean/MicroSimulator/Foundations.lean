@@ -1,0 +1,18 @@
+module
+
+public import MicroSimulator.Foundations.Calculus
+public import MicroSimulator.Foundations.Coordinates
+public import MicroSimulator.Foundations.Integrates
+public import MicroSimulator.Foundations.Nearest
+public import MicroSimulator.Foundations.Steady
+public import MicroSimulator.Foundations.WeightedGraph
+
+/-!
+# Foundations
+
+The mathematics that the subsystems share and that is about none of them. `Calculus` holds fields on
+space and their divergence, and `Coordinates` vectors written out in coordinates. `Integrates` is a
+quantity that is the integral of its rate. `Nearest` gives the nearest point of a ball, an interval,
+and a cylinder, `Steady` functions that have no jump on a set, and `WeightedGraph` the Laplacian of
+a graph and when it is positive definite.
+-/

@@ -1,8 +1,8 @@
 module
 
 public import MicroSimulator.Growth.LoadResponse /- LoadResponse -/
-public import MicroSimulator.Mechanics.Contact.Bodies /- heldInBall -/
-public import MicroSimulator.Mechanics.Contact.ColonyForce /- Contacts.isSteady_on -/
+public import MicroSimulator.Mechanics.Contact.Force.Bodies /- heldInBall -/
+public import MicroSimulator.Mechanics.Contact.Force.ColonyForce /- Contacts.isSteady_on -/
 public import MicroSimulator.Mechanics.PushedCell /- drift, turn, press -/
 
 /-!

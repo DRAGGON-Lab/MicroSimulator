@@ -12,9 +12,9 @@ import MicroSimulator.Flow.Ports.Combination
 import MicroSimulator.Flow.Drift.Rates
 import MicroSimulator.Growth.GrowthStep
 import MicroSimulator.Growth.Species
-import MicroSimulator.Mechanics.Contact.Substep
+import MicroSimulator.Mechanics.Contact.Problem.Substep
 import MicroSimulator.Mechanics.Links
-import MicroSimulator.Transport.LatticeStep
+import MicroSimulator.Transport.Scheme.LatticeStep
 
 /-!
 # Writing the worked examples

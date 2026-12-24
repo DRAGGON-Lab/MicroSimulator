@@ -1,32 +1,32 @@
 module
 
-public import MicroSimulator.Coupling.MixtureVelocity
-public import MicroSimulator.Coupling.State
-public import MicroSimulator.Coupling.CoupledModel
-public import MicroSimulator.Coupling.Solution
-public import MicroSimulator.Coupling.History
-public import MicroSimulator.Coupling.Waits
-public import MicroSimulator.Coupling.OneHistory
-public import MicroSimulator.Coupling.Change
-public import MicroSimulator.Coupling.Division
-public import MicroSimulator.Coupling.MovingColony
-public import MicroSimulator.Coupling.MovingCourse
-public import MicroSimulator.Coupling.AboveLevels
-public import MicroSimulator.Coupling.NearColony
-public import MicroSimulator.Coupling.NearCourse
-public import MicroSimulator.Coupling.NearState
-public import MicroSimulator.Coupling.RandomState
-public import MicroSimulator.Coupling.Restart
-public import MicroSimulator.Coupling.SharedBound
-public import MicroSimulator.Coupling.Classical
-public import MicroSimulator.Coupling.Exchange
-public import MicroSimulator.Coupling.Uptake
-public import MicroSimulator.Coupling.Deposition
-public import MicroSimulator.Coupling.Interpolation
-public import MicroSimulator.Coupling.VolumeFraction
-public import MicroSimulator.Coupling.ShallowForce
-public import MicroSimulator.Coupling.PressureRise
-public import MicroSimulator.Coupling.MomentumExchange
+public import MicroSimulator.Coupling.Exchange.MixtureVelocity
+public import MicroSimulator.Coupling.Exchange.Basic
+public import MicroSimulator.Coupling.Exchange.Uptake
+public import MicroSimulator.Coupling.Exchange.Deposition
+public import MicroSimulator.Coupling.Exchange.Interpolation
+public import MicroSimulator.Coupling.Exchange.VolumeFraction
+public import MicroSimulator.Coupling.Exchange.ShallowForce
+public import MicroSimulator.Coupling.Exchange.PressureRise
+public import MicroSimulator.Coupling.Exchange.MomentumExchange
+public import MicroSimulator.Coupling.Model.State
+public import MicroSimulator.Coupling.Model.CoupledModel
+public import MicroSimulator.Coupling.Model.Solution
+public import MicroSimulator.Coupling.Model.NearState
+public import MicroSimulator.Coupling.Model.RandomState
+public import MicroSimulator.Coupling.Model.Restart
+public import MicroSimulator.Coupling.Model.Classical
+public import MicroSimulator.Coupling.History.History
+public import MicroSimulator.Coupling.History.Waits
+public import MicroSimulator.Coupling.History.OneHistory
+public import MicroSimulator.Coupling.History.Change
+public import MicroSimulator.Coupling.History.Division
+public import MicroSimulator.Coupling.Colony.MovingColony
+public import MicroSimulator.Coupling.Colony.MovingCourse
+public import MicroSimulator.Coupling.Colony.AboveLevels
+public import MicroSimulator.Coupling.Colony.NearColony
+public import MicroSimulator.Coupling.Colony.NearCourse
+public import MicroSimulator.Coupling.Colony.SharedBound
 
 /-!
 # Coupling

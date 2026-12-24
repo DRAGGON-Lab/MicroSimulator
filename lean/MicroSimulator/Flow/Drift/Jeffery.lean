@@ -1,6 +1,6 @@
 module
 
-public import MicroSimulator.Calculus /- ℝ³ -/
+public import MicroSimulator.Foundations.Calculus /- ℝ³ -/
 public import Mathlib.Analysis.InnerProductSpace.Adjoint /- G† -/
 public import Mathlib.Analysis.InnerProductSpace.Calculus /- HasDerivAt.inner -/
 public import Mathlib.Analysis.ODE.Gronwall

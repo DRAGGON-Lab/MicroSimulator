@@ -1,9 +1,9 @@
 module
 
 public import MicroSimulator.Document.Accepted /- quorum, crowd -/
-public import MicroSimulator.Document.Dependence /- eventually_reaches -/
-public import MicroSimulator.Document.Outcome /- outcome -/
-public import MicroSimulator.Document.Read /- File -/
+public import MicroSimulator.WellPosedness.Continuity.Dependence /- eventually_reaches -/
+public import MicroSimulator.WellPosedness.Measurability.Outcome /- outcome -/
+public import MicroSimulator.Document.Check.Read /- File -/
 public import MicroSimulator.WellPosedness.Goal /- EveryValidModelIsWellPosed -/
 
 /-!

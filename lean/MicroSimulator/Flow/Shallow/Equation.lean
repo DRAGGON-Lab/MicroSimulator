@@ -1,6 +1,6 @@
 module
 
-public import MicroSimulator.Calculus /- ℝ², div -/
+public import MicroSimulator.Foundations.Calculus /- ℝ², div -/
 public import Mathlib.Analysis.Calculus.Gradient.Basic /- ∇ -/
 
 /-!

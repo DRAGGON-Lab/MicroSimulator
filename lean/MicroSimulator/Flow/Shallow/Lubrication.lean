@@ -1,6 +1,6 @@
 module
 
-public import MicroSimulator.Calculus /- div_comp_smul, div_gradient -/
+public import MicroSimulator.Foundations.Calculus /- div_comp_smul, div_gradient -/
 public import MicroSimulator.Flow.Shallow.PlanePoiseuille /- planePoiseuille, its flux -/
 public import Mathlib.Analysis.SpecialFunctions.Integrals.Basic /- integral_id, integral_pow -/
 

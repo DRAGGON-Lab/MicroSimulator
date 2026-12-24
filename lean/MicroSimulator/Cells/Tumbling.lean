@@ -4,7 +4,7 @@ public import Mathlib.Analysis.SpecialFunctions.Exp
 public import Mathlib.Analysis.SpecialFunctions.ExpDeriv
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
 public import Mathlib.Topology.UnitInterval /- unitInterval -/
-public import MicroSimulator.Calculus /- ℝ³ -/
+public import MicroSimulator.Foundations.Calculus /- ℝ³ -/
 
 /-!
 # Runs and tumbles

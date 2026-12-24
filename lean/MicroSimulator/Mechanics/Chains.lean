@@ -1,7 +1,7 @@
 module
 
 public import MicroSimulator.Cells.Division /- Division -/
-public import MicroSimulator.Mechanics.Contact.Rows /- jointRow -/
+public import MicroSimulator.Mechanics.Contact.Problem.Rows /- jointRow -/
 
 /-!
 # Chains

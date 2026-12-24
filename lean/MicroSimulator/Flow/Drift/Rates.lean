@@ -1,6 +1,6 @@
 module
 
-public import MicroSimulator.Coordinates /- dotThree, crossThree, unitVector -/
+public import MicroSimulator.Foundations.Coordinates /- dotThree, crossThree, unitVector -/
 public import MicroSimulator.Flow.Drift.Jeffery /- jefferyRate, shapeFactor -/
 public import MicroSimulator.Flow.Drift.Sampling /- velocityAt, gradientAt -/
 public import MicroSimulator.Grid.Examples /- scatter -/
