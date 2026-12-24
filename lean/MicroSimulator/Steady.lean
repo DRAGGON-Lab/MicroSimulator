@@ -147,6 +147,22 @@ theorem inv (steady : IsSteady S a) {δ : ℝ} (δ_pos : 0 < δ) (above : ∀ x 
     have := mul_le_mul (above x x_mem) (above y y_mem) δ_pos.le (positive x x_mem).le
     gcongr
 
+/-- A quantity that is steady on every ball, taken at a steady place, is steady. -/
+theorem comp {F : Type*} [NormedAddCommGroup F] {push : E → F}
+    (steady_push : ∀ R, IsSteady {p : E | ‖p‖ ≤ R} push) (steady : IsSteady S f) :
+    IsSteady S fun x => push (f x) := by
+  obtain ⟨R, R_le⟩ := steady.bounded
+  obtain ⟨⟨B, B_le⟩, K, K_le⟩ := steady_push R
+  refine of_le ⟨B, fun x x_mem => B_le _ (R_le x x_mem)⟩ steady (abs_nonneg K)
+    fun x x_mem y y_mem => ?_
+  refine (K_le _ (R_le x x_mem) _ (R_le y y_mem)).trans ?_
+  rw [dist_eq_norm]
+  exact mul_le_mul_of_nonneg_right (le_abs_self K) (norm_nonneg _)
+
+/-- A place within a ball is steady. -/
+theorem place (R : ℝ) : IsSteady {p : E | ‖p‖ ≤ R} fun p => p :=
+  ⟨⟨R, fun _ within => within⟩, 1, fun p _ q _ => by rw [one_mul, dist_eq_norm]⟩
+
 end IsSteady
 
 end MicroSimulator
