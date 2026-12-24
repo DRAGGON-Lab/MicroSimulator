@@ -69,20 +69,18 @@ variable {model : Model}
 theorem IsStart.exists_inRange (sound : model.isSound) {start : model.State}
     (allowed : model.IsStart start) :
     ∃ (limits : model.Limits) (reach : ℝ), InRange limits reach start := by
-  have nodup (i : start.alive) := (Strain.facts
-    (isSound_strain sound (start.cell i).mark.strain)).nodup
   -- a radius below all others
-  let thinner : ℝ := ∑ s, (((model.strain s).leastRadius : ℚ) : ℝ)⁻¹
-  have least_pos (s) : 0 < (((model.strain s).leastRadius : ℚ) : ℝ) :=
-    Rat.cast_pos.mpr (model.strain s).leastRadius_pos
+  let thinner : ℝ := ∑ s, ((model.rangeOf s).leastRadius : ℝ)⁻¹
+  have least_pos (s) : 0 < ((model.rangeOf s).leastRadius : ℝ) :=
+    Rat.cast_pos.mpr (model.rangeOf s).leastRadius_pos
   have thinner_nonneg : 0 ≤ thinner := Finset.sum_nonneg fun s _ => (inv_pos.mpr (least_pos s)).le
   obtain ⟨thickest, le_thickest, thickest_lt⟩ : ∃ thickest : ℝ,
-      (∀ s, ((model.strain s).greatestRadius : ℝ) ≤ thickest) ∧
-        ∀ W : ℝ, 0 < W → (∀ s, ((model.strain s).greatestRadius : ℝ) < W) → thickest < W := by
+      (∀ s, ((model.rangeOf s).greatestRadius : ℝ) ≤ thickest) ∧
+        ∀ W : ℝ, 0 < W → (∀ s, ((model.rangeOf s).greatestRadius : ℝ) < W) → thickest < W := by
     rcases isEmpty_or_nonempty (Fin model.names.strains) with none | some
     · exact ⟨0, none.elim, fun W W_pos _ => W_pos⟩
     · obtain ⟨s, thick⟩ :=
-        Finite.exists_max fun s => ((model.strain s).greatestRadius : ℝ)
+        Finite.exists_max fun s => ((model.rangeOf s).greatestRadius : ℝ)
       exact ⟨_, thick, fun W _ less => less s⟩
   let longest : ℝ := ∑ s, (model.strain s).divisionLength.elim 0 fun length =>
     |((length.least.getD 0 : ℚ) : ℝ)| + |((length.greatest.getD 0 : ℚ) : ℝ)|
@@ -97,13 +95,13 @@ theorem IsStart.exists_inRange (sound : model.isSound) {start : model.State}
     { thinnest := (1 + thinner)⁻¹
       thickest := thickest
       longest := longest
-      marks := ⋃ i, Prod.mk (start.cell i).mark.strain ''
-        {held | (model.strain (start.cell i).mark.strain).MayHold (start.cell i).mark.property held}
+      marks := {mark | MayHold (model := model) (fun i => (start.cell i).mark.property) mark.2 ∧
+        (model.rangeOf mark.1).Holds (model.strain mark.1) mark.2}
       thinnest_pos := by positivity
       longest_nonneg := Finset.sum_nonneg fun s _ => part_nonneg s
       thinnest_le := fun s => by
         refine inv_le_of_inv_le₀ (least_pos s) ?_
-        exact (Finset.single_le_sum (f := fun s => (((model.strain s).leastRadius : ℚ) : ℝ)⁻¹)
+        exact (Finset.single_le_sum (f := fun s => ((model.rangeOf s).leastRadius : ℝ)⁻¹)
           (fun s _ => (inv_pos.mpr (least_pos s)).le) (Finset.mem_univ s)).trans
             (le_add_of_nonneg_left zero_le_one)
       le_thickest := le_thickest
@@ -111,7 +109,9 @@ theorem IsStart.exists_inRange (sound : model.isSound) {start : model.State}
       sample_le := fun s length length_eq bounded u => by
         have part := Finset.single_le_sum (fun s _ => part_nonneg s) (Finset.mem_univ s)
         refine le_trans ?_ part
-        unfold Strain.HoldsDivisionLength at bounded
+        replace bounded := (founded_within sound s).holdsLength bounded
+        change (model.strain s).holdsLength at bounded
+        unfold Strain.holdsLength at bounded
         rw [length_eq] at bounded ⊢
         simp only [Option.all_some, Bool.and_eq_true] at bounded
         obtain ⟨low, low_eq⟩ := Option.isSome_iff_exists.mp bounded.1
@@ -122,19 +122,15 @@ theorem IsStart.exists_inRange (sound : model.isSound) {start : model.State}
         refine abs_le.mpr ⟨?_, ?_⟩
         · linarith [neg_abs_le (low : ℝ), abs_nonneg (high : ℝ)]
         · linarith [le_abs_self (high : ℝ), abs_nonneg (low : ℝ)]
-      deals := fun mark mem u share second => by
-        obtain ⟨i, held, may, rfl⟩ := mem_iUnion.mp mem
-        exact mem_iUnion.mpr ⟨i, _, may.deals (nodup i) u share second, rfl⟩
-      finite := finite_iUnion fun i => (Strain.finite_mayHold _ _).image _
-      least_property := by
-        intro mark mem p low low_eq
-        obtain ⟨i, held, may, rfl⟩ := mem_iUnion.mp mem
-        exact may.least_le low_eq (allowed.least_property i p low low_eq)
-      greatest_property := by
-        intro mark mem p high high_eq
-        obtain ⟨i, held, may, rfl⟩ := mem_iUnion.mp mem
-        exact may.le_greatest (nodup i) (allowed.counts_le i) high_eq
-          (allowed.greatest_property i p high high_eq) }
+      deals := fun mark ⟨may, holds⟩ u share second =>
+        have nodup := (Strain.facts (isSound_strain sound mark.1)).nodup
+        ⟨may.deals nodup u share second,
+          holds.deals (model.greatestProperty_rangeOf _) nodup u share second⟩
+      becomes := fun mark ⟨may, holds⟩ other becomes =>
+        ⟨may, holds.becomes (facts sound).lineal becomes⟩
+      lineal := (facts sound).lineal
+      finite := (finite_univ.prod (finite_mayHold _)).subset fun mark mem => ⟨mem_univ _, mem.1⟩
+      properties := fun mark mem => mem.2 }
   have thin := limits.thinnest_pos
   let place (i : start.alive) : ℝ :=
     ‖(start.cell i).rest.x‖ + (start.cell i).rest.L + limits.longest
@@ -154,7 +150,7 @@ theorem IsStart.exists_inRange (sound : model.isSound) {start : model.State}
       unpressed := allowed.unpressed
       species_nonneg := allowed.species_nonneg
       c_nonneg := allowed.c_nonneg
-      mark_mem := fun i => mem_iUnion.mpr ⟨i, _, .refl, rfl⟩
+      mark_mem := fun i => ⟨mayHold_first i, allowed.properties i⟩
       place_le := fun i => by
         have := Finset.single_le_sum (fun i _ => place_nonneg i) (Finset.mem_univ i)
         change place i ≤ _
@@ -294,7 +290,7 @@ theorem exists_bound (sound : model.isSound) (covered : model.coversDevice)
   have E_pos : 0 < E := by positivity
   have m_pos : 0 < m := by positivity
   set U := ∑ i, |passed draws start i|
-  refine ⟨B, State.potential draws (U + Λ * T) ⌈2 * (start.biomass + (B - reach) * E) / m⌉₊ start,
+  refine ⟨B, Model.potential draws (U + Λ * T) ⌈2 * (start.biomass + (B - reach) * E) / m⌉₊ start,
     fun N stretch run short => ⟨?_, fun j j_le t t_mem => ?_⟩⟩
   · -- the gain of the run
     have gains : ∀ n ≤ N + 1, ∑ j ∈ Finset.range n,
@@ -327,8 +323,9 @@ theorem exists_bound (sound : model.isSound) (covered : model.coversDevice)
         simp [reachAt, same]
       · have n_le := Nat.le_of_succ_le_succ n_le
         exact bound N stretch run short n n_le _ ⟨run.length_nonneg n n_le, le_rfl⟩ .colony
-    refine card_events_le thin endless inRange.orderly run (fun n n_le => (gains n n_le).trans
-      (mul_le_mul_of_nonneg_right (sub_le_sub_right (rises n n_le) _) E_pos.le))
+    refine card_events_le limits.lineal thin endless inRange.orderly run
+      (fun n n_le => (gains n n_le).trans
+        (mul_le_mul_of_nonneg_right (sub_le_sub_right (rises n n_le) _) E_pos.le))
       ((div_le_iff₀ m_pos).mp (Nat.le_ceil _)) Λ_nonneg
       (Finset.sum_nonneg fun i _ => abs_nonneg _) (fun j j_le t t_mem i => ?_)
       (fun i => (le_abs_self _).trans (Finset.single_le_sum

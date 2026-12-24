@@ -67,6 +67,13 @@ theorem Mark.continuous_withLength :
   exact Mark.tendsto (continuous_fst.tendsto p).mark_strain (continuous_fst.tendsto p).mark_kept
     (continuous_snd.tendsto p)
 
+/-- A mark varies continuously with the one that it is made from by stating another strain. -/
+theorem Mark.continuous_withStrain (s : Fin names.strains) :
+    Continuous fun mark : Mark names => { mark with strain := s } := by
+  refine continuous_iff_continuousAt.mpr fun mark => ?_
+  have near := tendsto_id (x := 𝓝 mark)
+  exact Mark.tendsto (.of_forall fun _ => rfl) near.mark_kept near.mark_divisionLength
+
 /-- The strain of a mark varies continuously with it. -/
 theorem Mark.continuous_strain : Continuous (Mark.strain : Mark names → _) :=
   continuous_iff_continuousAt.mpr fun _ =>
@@ -403,6 +410,31 @@ theorem Cell.stronglyMeasurable_tumbled {ξ M : Type*} [Finite ξ] [TopologicalS
     ((measurable_from_top (f := (· + 1))).comp
       parts.snd.snd.snd.snd.fst.measurable).stronglyMeasurable stronglyMeasurable_const
 
+/-! ### Cells that change their mark -/
+
+/-- **A cell with another mark is strongly measurable** if it is before and the mark is. -/
+theorem Cell.stronglyMeasurable_withMark {ξ M : Type*} [Finite ξ] [TopologicalSpace M]
+    [MetrizableSpace M] {parent : Ω → Cell ξ M} (random : StronglyMeasurable parent)
+    {mark : Ω → M} (random_mark : StronglyMeasurable mark) :
+    StronglyMeasurable fun ω => { parent ω with mark := mark ω } := by
+  have parts := Cell.continuous_coordinates.comp_stronglyMeasurable random
+  exact Cell.stronglyMeasurable parts.fst.fst parts.fst.snd.fst parts.fst.snd.snd.fst
+    parts.fst.snd.snd.snd.fst parts.fst.snd.snd.snd.snd
+    (fun s => (continuous_apply s).comp_stronglyMeasurable parts.snd.fst) random_mark
+    parts.snd.snd.snd.fst parts.snd.snd.snd.snd.fst parts.snd.snd.snd.snd.snd
+
+/-- **A cell to which one more event has happened is strongly measurable** if it is before. -/
+theorem Cell.stronglyMeasurable_counted {ξ M : Type*} [Finite ξ] [TopologicalSpace M]
+    [MetrizableSpace M] {parent : Ω → Cell ξ M} (random : StronglyMeasurable parent) :
+    StronglyMeasurable fun ω => { parent ω with events := (parent ω).events + 1 } := by
+  have parts := Cell.continuous_coordinates.comp_stronglyMeasurable random
+  exact Cell.stronglyMeasurable parts.fst.fst parts.fst.snd.fst parts.fst.snd.snd.fst
+    parts.fst.snd.snd.snd.fst parts.fst.snd.snd.snd.snd
+    (fun s => (continuous_apply s).comp_stronglyMeasurable parts.snd.fst) parts.snd.snd.fst
+    ((measurable_from_top (f := (· + 1))).comp
+      parts.snd.snd.snd.fst.measurable).stronglyMeasurable
+    parts.snd.snd.snd.snd.fst parts.snd.snd.snd.snd.snd
+
 /-! ### What is left -/
 
 namespace Model
@@ -450,7 +482,7 @@ theorem stronglyMeasurable_leave
   · have never (ω) : ¬ IsDueTo (draws ω) (state ω) name := fun due =>
       none.elim ((state ω).cell ⟨name, due.mem⟩)
     simpa only [never, ite_false] using random
-  have margins (kind : Condition) : MeasurableSet {ω | 0 ≤ marginOf (state ω) name kind} :=
+  have margins (kind : model.Condition) : MeasurableSet {ω | 0 ≤ marginOf (state ω) name kind} :=
     excesses (some kind)
   -- the parent and the numbers that its event draws
   let parent (ω : Ω) := State.cellOr other (state ω) name
@@ -466,13 +498,39 @@ theorem stronglyMeasurable_leave
     (stronglyMeasurable_choose events (h := fun k ω => (draws ω (name, k)).2.2)
       (fun k => ((measurable_pi_apply _).comp random_draws).snd.snd.stronglyMeasurable)
         fun _ => rfl).measurable
+  -- the strain that it becomes one of
+  let next (ω : Ω) := model.nextOf (parent ω).mark.strain
+    fun k => 0 ≤ marginOf (state ω) name (.change k)
+  have nexts (s) : MeasurableSet {ω | next ω = s} := by
+    have some : Measurable fun ω => ((parent ω).mark.strain,
+        fun k => decide (0 ≤ marginOf (state ω) name (.change k))) := by
+      refine .prodMk (measurable_to_countable' strains) (measurable_pi_iff.mpr fun k => ?_)
+      exact measurable_to_bool (by simpa [preimage] using margins (.change k))
+    have eq : next = (fun p : Fin model.names.strains × (Fin model.mostChanges → Bool) =>
+        model.nextOf p.1 fun k => p.2 k = true) ∘ fun ω => ((parent ω).mark.strain,
+          fun k => decide (0 ≤ marginOf (state ω) name (.change k))) := by
+      funext ω
+      simp [next]
+    have : Measurable next := eq ▸ (measurable_of_countable _).comp some
+    exact this (measurableSet_singleton s)
+  let changed (ω : Ω) : Cell (Fin model.names.species) (Mark model.names) :=
+    { parent ω with mark := { (parent ω).mark with strain := next ω } }
+  have random_changed : StronglyMeasurable changed :=
+    Cell.stronglyMeasurable_withMark random_parent (stronglyMeasurable_choose nexts
+      (h := fun s ω => { (parent ω).mark with strain := s })
+      (fun s => (Mark.continuous_withStrain s).comp_stronglyMeasurable parts.snd.snd.fst)
+        fun _ => rfl)
+  let counted (ω : Ω) : Cell (Fin model.names.species) (Mark model.names) :=
+    { changed ω with events := (changed ω).events + 1 }
+  have random_counted : StronglyMeasurable counted :=
+    Cell.stronglyMeasurable_counted random_changed
   let daughter (second : Bool) (ω : Ω) : Cell (Fin model.names.species) (Mark model.names) :=
-    if room : 2 * (parent ω).rest.r ≤ (parent ω).pressed.l then
-      (model.strain (parent ω).mark.strain).daughter (drawnFor (draws ω) name (parent ω))
-        (parent ω) room second else other
+    if room : 2 * (changed ω).rest.r ≤ (changed ω).pressed.l then
+      (model.strain (next ω)).daughter (drawnFor (draws ω) name (parent ω))
+        (changed ω) room second else other
   have random_daughter (second : Bool) : StronglyMeasurable (daughter second) :=
-    stronglyMeasurable_choose strains
-      (fun s => (model.strain s).stronglyMeasurable_daughter numbers random_parent second other)
+    stronglyMeasurable_choose nexts
+      (fun s => (model.strain s).stronglyMeasurable_daughter numbers random_changed second other)
         fun _ => rfl
   -- the parent after a tumble
   have chances (k : ℕ) : MeasurableSet {ω | (parent ω).chances = k} :=
@@ -489,22 +547,23 @@ theorem stronglyMeasurable_leave
       (h := fun s ω => tumbleDirection (model.strain s).tumblesInPlane
         ((draws ω).ofChance name (parent ω)))
       (fun s => ((measurable_tumbleDirection _).comp numbers').stronglyMeasurable) fun _ => rfl)
-  -- whether it divides, is gone, or tumbles
-  let divides (ω : Ω) : Prop := ∃ kind : Condition, kind.Divides ∧ 0 ≤ marginOf (state ω) name kind
+  -- whether it is gone, divides, changes its strain, or tumbles
+  let divides (ω : Ω) : Prop :=
+    ∃ kind : model.Condition, kind.Divides ∧ 0 ≤ marginOf (state ω) name kind
   have random_divides : MeasurableSet {ω | divides ω} := by
     have : {ω | divides ω} =
-        ⋃ kind : Condition, {ω | kind.Divides ∧ 0 ≤ marginOf (state ω) name kind} := by
+        ⋃ kind : model.Condition, {ω | kind.Divides ∧ 0 ≤ marginOf (state ω) name kind} := by
       ext ω
       simp [divides]
     rw [this]
     exact .iUnion fun kind => (MeasurableSet.const _).inter (margins kind)
-  let leaves (ω : Ω) : Prop := ∃ kind : Condition, 0 ≤ marginOf (state ω) name kind
-  have random_leaves : MeasurableSet {ω | leaves ω} := by
-    have : {ω | leaves ω} = ⋃ kind : Condition, {ω | 0 ≤ marginOf (state ω) name kind} := by
+  let changes (ω : Ω) : Prop := ∃ k, 0 ≤ marginOf (state ω) name (.change k)
+  have random_changes : MeasurableSet {ω | changes ω} := by
+    have : {ω | changes ω} = ⋃ k, {ω | 0 ≤ marginOf (state ω) name (.change k)} := by
       ext ω
-      simp [leaves]
+      simp [changes]
     rw [this]
-    exact .iUnion margins
+    exact .iUnion fun k => margins (.change k)
   have random_due : MeasurableSet {ω | IsDueTo (draws ω) (state ω) name} := by
     have : {ω | IsDueTo (draws ω) (state ω) name} =
         ⋃ cause, {ω | 0 ≤ excessOf (draws ω) (state ω) name cause} := by
@@ -516,12 +575,14 @@ theorem stronglyMeasurable_leave
     if IsDueTo (draws ω) (state ω) name then leave (draws ω) (state ω) name else state ω
   -- what is found under each name
   have found (ω : Ω) (found_name : Name) : look (after ω) found_name =
-      if divides ω then
+      if 0 ≤ marginOf (state ω) name .death then
+        if found_name = name then none else look (state ω) found_name
+      else if divides ω then
         if found_name = Name.daughter name (parent ω).events false then some (daughter false ω)
         else if found_name = Name.daughter name (parent ω).events true then some (daughter true ω)
         else if found_name = name then none else look (state ω) found_name
-      else if leaves ω then
-        if found_name = name then none else look (state ω) found_name
+      else if changes ω then
+        if found_name = name then some (counted ω) else look (state ω) found_name
       else if IsDueTo (draws ω) (state ω) name then
         if found_name = name then some (tumbles ω) else look (state ω) found_name
       else look (state ω) found_name := by
@@ -529,29 +590,45 @@ theorem stronglyMeasurable_leave
     · have after_eq : after ω = leave (draws ω) (state ω) name := ite_eq_left due
       let i : (state ω).alive := ⟨name, due.mem⟩
       have parent_eq : parent ω = (state ω).cell i := State.cellOr_of_mem other due.mem
+      have changed_eq : changed ω = becoming (state ω) i := by
+        simp only [changed, next, parent_eq]
+        rfl
       rw [after_eq]
       rcases event_cases (state ω) name with
-        ⟨kind, kind_divides, past⟩ | ⟨stays, kind, gone, past⟩ | stays
+        dies | ⟨lives, kind, kind_divides, past⟩ | ⟨lives, whole, k, past⟩ | stays
+      · rw [ite_eq_left dies, show leave (draws ω) (state ω) name = _ from
+          leave_of_dies (i := i) (draws ω) dies]
+        exact look_remove i found_name
       · have here : divides ω := ⟨kind, kind_divides, past⟩
         have room := room_of_margin (i := i) kind_divides past
         have daughter_eq (second : Bool) : daughter second ω =
-            (strainAt i).daughter (drawnFor (draws ω) i ((state ω).cell i)) ((state ω).cell i) room
-              second := by
-          have room' : 2 * (parent ω).rest.r ≤ (parent ω).pressed.l := parent_eq ▸ room
+            (model.strain (becoming (state ω) i).mark.strain).daughter
+              (drawnFor (draws ω) i ((state ω).cell i)) (becoming (state ω) i) room second := by
+          have born (cell cell' : Cell (Fin model.names.species) (Mark model.names)) (u)
+              (room : 2 * cell.rest.r ≤ cell.pressed.l) (room') (same : cell = cell') :
+              (model.strain cell.mark.strain).daughter u cell room second =
+                (model.strain cell'.mark.strain).daughter u cell' room' second := by
+            subst same
+            rfl
+          have room' : 2 * (changed ω).rest.r ≤ (changed ω).pressed.l := changed_eq ▸ room
           refine (dite_eq_left room').trans ?_
-          unfold strainAt
-          congr 1 <;> rw [parent_eq]
-        rw [ite_eq_left here, daughter_eq, daughter_eq, parent_eq]
-        exact look_leave_of_divides (i := i) kind_divides past found_name
+          rw [parent_eq]
+          exact born _ (becoming (state ω) i) _ room' room changed_eq
+        rw [ite_eq_right (not_le.mpr lives), ite_eq_left here, daughter_eq, daughter_eq, parent_eq]
+        exact look_leave_of_divides (i := i) lives kind_divides past found_name
       · have not_here : ¬ divides ω := fun ⟨kind, kind_divides, past⟩ =>
-          not_lt.mpr past (stays kind kind_divides)
-        have here : leaves ω := ⟨kind, past⟩
-        rw [ite_eq_right not_here, ite_eq_left here,
+          not_lt.mpr past (whole kind kind_divides)
+        have here : changes ω := ⟨k, past⟩
+        have counted_eq : counted ω = { (state ω).cell i with
+            mark := (becoming (state ω) i).mark, events := ((state ω).cell i).events + 1 } := by
+          simp only [counted, changed_eq]
+          rfl
+        rw [ite_eq_right (not_le.mpr lives), ite_eq_right not_here, ite_eq_left here, counted_eq,
           show leave (draws ω) (state ω) name = _ from
-            leave_of_leaves (i := i) (draws ω) stays gone past]
-        exact look_remove i found_name
+            leave_of_changes (i := i) (draws ω) lives whole past]
+        exact look_change i _ found_name
       · have not_here : ¬ divides ω := fun ⟨kind, _, past⟩ => not_lt.mpr past (stays kind)
-        have not_gone : ¬ leaves ω := fun ⟨kind, past⟩ => not_lt.mpr past (stays kind)
+        have not_changed : ¬ changes ω := fun ⟨k, past⟩ => not_lt.mpr past (stays (.change k))
         have tumbles_eq : tumbles ω = ((state ω).cell i).tumbled _
             (norm_heading (draws ω) (state ω) i) := by
           have turned (cell cell' : Cell (Fin model.names.species) (Mark model.names))
@@ -562,11 +639,15 @@ theorem stronglyMeasurable_leave
             subst same
             rfl
           exact turned _ _ parent_eq
-        rw [ite_eq_right not_here, ite_eq_right not_gone, ite_eq_left due, tumbles_eq]
+        rw [ite_eq_right (not_le.mpr (stays _)), ite_eq_right not_here, ite_eq_right not_changed,
+          ite_eq_left due, tumbles_eq]
         exact look_leave_of_tumbles (i := i) stays found_name
-    · have not_here : ¬ divides ω := fun ⟨kind, _, past⟩ => due ⟨some kind, past⟩
-      have not_gone : ¬ leaves ω := fun ⟨kind, past⟩ => due ⟨some kind, past⟩
-      rw [ite_eq_right not_here, ite_eq_right not_gone, ite_eq_right due]
+    · have not_gone : ¬ 0 ≤ marginOf (state ω) name .death := fun past =>
+        due ⟨some .death, past⟩
+      have not_here : ¬ divides ω := fun ⟨kind, _, past⟩ => due ⟨some kind, past⟩
+      have not_changed : ¬ changes ω := fun ⟨k, past⟩ => due ⟨some (.change k), past⟩
+      rw [ite_eq_right not_gone, ite_eq_right not_here, ite_eq_right not_changed,
+        ite_eq_right due]
       exact congrArg (look · found_name) (ite_eq_right due)
   have named (second : Bool) (found_name : Name) :
       MeasurableSet {ω | found_name = Name.daughter name (parent ω).events second} :=
@@ -574,12 +655,15 @@ theorem stronglyMeasurable_leave
       (MeasurableSet.of_discrete (s := {k | found_name = Name.daughter name k second}))
   refine State.stronglyMeasurable_of_names (f := after) other (fun found_name => ?_)
     (fun found_name => ?_) ?_ ?_
-  · have : {ω | found_name ∈ (after ω).alive} = {ω | if divides ω then
+  · have : {ω | found_name ∈ (after ω).alive} =
+      {ω | if 0 ≤ marginOf (state ω) name .death then
+        if found_name = name then False else found_name ∈ (state ω).alive
+      else if divides ω then
         if found_name = Name.daughter name (parent ω).events false then True
         else if found_name = Name.daughter name (parent ω).events true then True
         else if found_name = name then False else found_name ∈ (state ω).alive
-      else if leaves ω then
-        if found_name = name then False else found_name ∈ (state ω).alive
+      else if changes ω then
+        if found_name = name then True else found_name ∈ (state ω).alive
       else if IsDueTo (draws ω) (state ω) name then
         if found_name = name then True else found_name ∈ (state ω).alive
       else found_name ∈ (state ω).alive} := by
@@ -591,16 +675,22 @@ theorem stronglyMeasurable_leave
     have less : MeasurableSet
         {ω | if found_name = name then False else found_name ∈ (state ω).alive} :=
       measurableSet_ite (.const _) (.const _) old
-    exact measurableSet_ite random_divides (measurableSet_ite (named false found_name) (.const _)
-      (measurableSet_ite (named true found_name) (.const _) less))
-        (measurableSet_ite random_leaves less
-          (measurableSet_ite random_due (measurableSet_ite (.const _) (.const _) old) old))
-  · have eq : (fun ω => State.cellOr other (after ω) found_name) = fun ω => if divides ω then
+    have more : MeasurableSet
+        {ω | if found_name = name then True else found_name ∈ (state ω).alive} :=
+      measurableSet_ite (.const _) (.const _) old
+    exact measurableSet_ite (margins .death) less
+      (measurableSet_ite random_divides (measurableSet_ite (named false found_name) (.const _)
+        (measurableSet_ite (named true found_name) (.const _) less))
+          (measurableSet_ite random_changes more (measurableSet_ite random_due more old)))
+  · have eq : (fun ω => State.cellOr other (after ω) found_name) = fun ω =>
+      if 0 ≤ marginOf (state ω) name .death then
+        if found_name = name then other else State.cellOr other (state ω) found_name
+      else if divides ω then
         if found_name = Name.daughter name (parent ω).events false then daughter false ω
         else if found_name = Name.daughter name (parent ω).events true then daughter true ω
         else if found_name = name then other else State.cellOr other (state ω) found_name
-      else if leaves ω then
-        if found_name = name then other else State.cellOr other (state ω) found_name
+      else if changes ω then
+        if found_name = name then counted ω else State.cellOr other (state ω) found_name
       else if IsDueTo (draws ω) (state ω) name then
         if found_name = name then tumbles ω else State.cellOr other (state ω) found_name
       else State.cellOr other (state ω) found_name := by
@@ -613,9 +703,11 @@ theorem stronglyMeasurable_leave
     have less : StronglyMeasurable fun ω =>
         if found_name = name then other else State.cellOr other (state ω) found_name :=
       stronglyMeasurable_const.ite (.const _) old
-    exact .ite random_divides (.ite (named false found_name) (random_daughter false)
-      (.ite (named true found_name) (random_daughter true) less)) (.ite random_leaves less
-        (.ite random_due (random_tumbles.ite (.const _) old) old))
+    exact .ite (margins .death) less (.ite random_divides
+      (.ite (named false found_name) (random_daughter false)
+        (.ite (named true found_name) (random_daughter true) less))
+      (.ite random_changes (random_counted.ite (.const _) old)
+        (.ite random_due (random_tumbles.ite (.const _) old) old)))
   · have t_eq : (fun ω => (after ω).t) = fun ω => (state ω).t := by
       funext ω
       change (if _ then _ else _ : model.State).t = _

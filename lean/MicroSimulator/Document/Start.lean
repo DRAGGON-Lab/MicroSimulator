@@ -1,8 +1,8 @@
 module
 
-public import MicroSimulator.Document.Counts /- Strain.sum_le_greatestCount -/
+public import MicroSimulator.Document.Counts /- Range.Holds -/
 public import MicroSimulator.Document.Meaning /- Model.State, Mark -/
-public import MicroSimulator.Document.Valid /- Model.isSound, leastProperty, leastRadius -/
+public import MicroSimulator.Document.Valid /- Model.isSound, rangeOf -/
 public import Mathlib.MeasureTheory.Function.LpOrder /- order of L² -/
 
 /-!
@@ -36,28 +36,19 @@ variable (model : Model)
 structure IsStart (state : model.State) : Prop where
   /-- no cell is thinner than its strain -/
   least_radius : ∀ i,
-    ((model.strain (state.cell i).mark.strain).leastRadius : ℝ) ≤ (state.cell i).rest.r
+    ((model.rangeOf (state.cell i).mark.strain).leastRadius : ℝ) ≤ (state.cell i).rest.r
   /-- no cell is thicker than its strain -/
   greatest_radius : ∀ i,
-    (state.cell i).rest.r ≤ ((model.strain (state.cell i).mark.strain).greatestRadius : ℝ)
+    (state.cell i).rest.r ≤ ((model.rangeOf (state.cell i).mark.strain).greatestRadius : ℝ)
   /-- no cell is shorter than its compression allows -/
   pressed : ∀ i, (state.cell i).IsPressed
   /-- every cell has its length at rest where nothing pushes -/
   unpressed : model.mechanics.enabled = false → ∀ i, (state.cell i).C = 0
   /-- no level of a species is negative -/
   species_nonneg : ∀ i s, 0 ≤ (state.cell i).q s
-  /-- no property is below the range of its strain -/
-  least_property : ∀ i p low,
-    (model.strain (state.cell i).mark.strain).leastProperty p = some low →
-      (low : ℝ) ≤ (state.cell i).mark.property p
-  /-- no property is above the range of its strain -/
-  greatest_property : ∀ i p high,
-    (model.strain (state.cell i).mark.strain).greatestProperty p = some high →
-      (state.cell i).mark.property p ≤ high
-  /-- the copies of a group are no more than its strain starts with -/
-  counts_le : ∀ i, ∀ group ∈ (model.strain (state.cell i).mark.strain).partitions, ∀ high,
-    (model.strain (state.cell i).mark.strain).greatestCount group = some high →
-      (group.map fun p => countOf ((state.cell i).mark.property p)).sum ≤ high
+  /-- the properties of a cell are in the range of its strain -/
+  properties : ∀ i, (model.rangeOf (state.cell i).mark.strain).Holds
+    (model.strain (state.cell i).mark.strain) (state.cell i).mark.property
   /-- no concentration is negative -/
   c_nonneg : ∀ k, 0 ≤ state.c k
   /-- every cell waits for its next event from the start -/
@@ -225,9 +216,15 @@ theorem mem_founders {strain : Fin model.names.strains} {founder : Founder model
 /-- A sound strain draws no negative level. -/
 theorem initialSpecies_nonneg (sound : model.isSound) (strain : Fin model.names.strains)
     (s : Fin model.names.species) :
-    Strain.hasNonneg ((model.strain strain).initialSpecies s) := by
-  simp only [isSound, Bool.and_eq_true, decide_eq_true_eq] at sound
-  exact (Strain.facts (sound.1.1.1 strain)).initialSpecies s
+    Strain.hasNonneg ((model.strain strain).initialSpecies s) :=
+  (Strain.facts ((facts sound).strain strain)).initialSpecies s
+
+/-- The founders of a strain are in its range. -/
+theorem founded_within (sound : model.isSound) (s : Fin model.names.strains) :
+    ((model.strain s).founded model.mechanics.enabled).IsWithin (model.rangeOf s) := by
+  have lineal := (facts sound).lineal
+  simp only [isLineal, Bool.and_eq_true, decide_eq_true_eq] at lineal
+  exact .of_within (lineal.1.1 s)
 
 /-- What a founder has of a property is at most the greatest of the founders, rounded up where it
 counts molecules. -/
@@ -258,10 +255,12 @@ theorem isStart_founding (sound : model.isSound) (u : ℕ → ℕ → unitInterv
   constructor
   · intro i
     refine (Rat.cast_le.mpr ?_).trans_eq (model.r_founderRod _ _).symm
+    refine (founded_within sound _).leastRadius.trans ?_
     exact (foldl_min_le _ _).2 _
       (List.mem_cons_of_mem _ (List.mem_map_of_mem (founder_mem i)))
   · intro i
     refine (model.r_founderRod _ _).trans_le (Rat.cast_le.mpr ?_)
+    refine le_trans ?_ (founded_within sound _).greatestRadius
     exact (le_foldl_max _ _).2 _
       (List.mem_cons_of_mem _ (List.mem_map_of_mem (founder_mem i)))
   · exact fun _ => Cell.isPressed_of_eq rfl
@@ -283,29 +282,25 @@ theorem isStart_founding (sound : model.isSound) (u : ℕ → ℕ → unitInterv
           at drawn
         obtain ⟨low, least, low_nonneg⟩ := drawn
         exact (Rat.cast_nonneg.mpr low_nonneg).trans (Distribution.least_le_sample least _)
-  · intro i p low least
-    obtain ⟨v, v_eq, low_le⟩ := (foldl_least_le _ _ least).2 _
-      (List.mem_map_of_mem (founder_mem i))
-    change (low : ℝ) ≤ if p ∈ _ then _ else _
-    split_ifs
-    · exact (Rat.cast_nonpos.mpr (Strain.leastProperty_nonpos least)).trans (Nat.cast_nonneg _)
-    · exact (Rat.cast_le.mpr low_le).trans (Distribution.least_le_sample v_eq _)
-  · intro i p high greatest
-    have le {most} := property_le (most := most) (p := p) _ (founder_mem i) (u (i : Name).headI)
-    unfold Strain.greatestProperty at greatest
-    split at greatest
-    · next group found =>
-      obtain ⟨sum, sum_eq, rfl⟩ := Option.map_eq_some_iff.mp greatest
-      have p_mem : p ∈ group := by simpa using List.find?_some found
-      obtain ⟨most, most_eq, most_le⟩ := Strain.le_greatestCount sum_eq p_mem
-      exact (le most_eq).1.trans (by exact_mod_cast most_le)
-    · split_ifs at greatest with shared
-      · obtain ⟨most, most_eq, rfl⟩ := Option.map_eq_some_iff.mp greatest
-        exact_mod_cast (le most_eq).1
-      · exact (le greatest).2 shared
-  · intro i group _ high greatest
-    exact Strain.sum_le_greatestCount (fun p most most_eq =>
-      countOf_le (property_le _ (founder_mem i) _ most_eq).1) greatest
+  · intro i
+    have at_most {p} {most} := property_le (most := most) (p := p) _ (founder_mem i)
+      (u (i : Name).headI)
+    have within := founded_within sound (model.founders[(i : Name).headI]'(head_lt i.2)).1
+    refine .of_most (model.greatestProperty_rangeOf _) (fun p low least => ?_)
+      (fun p high most => ?_) fun p high most shared => ?_
+    · obtain ⟨own, own_eq, low_own⟩ := exists_of_isAtLeast (within.leastProperty p) least
+      obtain ⟨v, v_eq, own_le⟩ := (foldl_least_le _ _ own_eq).2 _
+        (List.mem_map_of_mem (founder_mem i))
+      change (low : ℝ) ≤ if p ∈ _ then _ else _
+      split_ifs
+      · exact (Rat.cast_nonpos.mpr (Range.leastProperty_nonpos _ p low least)).trans
+          (Nat.cast_nonneg _)
+      · exact (Rat.cast_le.mpr (low_own.trans own_le)).trans
+          (Distribution.least_le_sample v_eq _)
+    · obtain ⟨own, own_eq, own_le⟩ := exists_of_isAtMost (within.most p) most
+      exact (at_most own_eq).1.trans (by exact_mod_cast Nat.ceil_mono own_le)
+    · obtain ⟨own, own_eq, own_le⟩ := exists_of_isAtMost (within.most p) most
+      exact ((at_most own_eq).2 shared).trans (Rat.cast_le.mpr own_le)
   · exact fun k => uniformField_nonneg _ (by exact_mod_cast (model.environment.media k).initial.2)
   · exact fun _ => rfl
   · intro i j k rest descends

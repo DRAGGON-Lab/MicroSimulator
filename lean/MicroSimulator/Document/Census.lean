@@ -88,25 +88,26 @@ structure Limits where
   /-- a bound of lengths is not negative -/
   longest_nonneg : 0 ≤ longest
   /-- no strain is thinner -/
-  thinnest_le : ∀ s, thinnest ≤ ((model.strain s).leastRadius : ℝ)
+  thinnest_le : ∀ s, thinnest ≤ ((model.rangeOf s).leastRadius : ℝ)
   /-- no strain is thicker -/
-  le_thickest : ∀ s, ((model.strain s).greatestRadius : ℝ) ≤ thickest
+  le_thickest : ∀ s, ((model.rangeOf s).greatestRadius : ℝ) ≤ thickest
   /-- the thickest cell is one of a strain, so it fits where all strains do -/
-  thickest_lt : ∀ W : ℝ, 0 < W → (∀ s, ((model.strain s).greatestRadius : ℝ) < W) → thickest < W
+  thickest_lt : ∀ W : ℝ, 0 < W → (∀ s, ((model.rangeOf s).greatestRadius : ℝ) < W) → thickest < W
   /-- the drawn lengths are below their bound -/
   sample_le : ∀ s length, (model.strain s).divisionLength = some length →
-    (model.strain s).HoldsDivisionLength → ∀ u, |length.sample u| ≤ longest
+    (model.rangeOf s).holdsLength → ∀ u, |length.sample u| ≤ longest
   /-- the properties of a daughter are among them where those of her parent are -/
   deals : ∀ mark ∈ marks, ∀ u share second,
     (mark.1, (model.strain mark.1).deals u share mark.2 second) ∈ marks
+  /-- a cell among them stays among them when it changes its strain -/
+  becomes : ∀ mark ∈ marks, ∀ other, model.becomes mark.1 other → (other, mark.2) ∈ marks
+  /-- cells change their strains only so often -/
+  lineal : model.isLineal
   /-- there are finitely many strains and properties -/
   finite : marks.Finite
-  /-- no property is below the range of its strain -/
-  least_property : ∀ mark ∈ marks, ∀ i, ∀ low ∈ (model.strain mark.1).leastProperty i,
-    (low : ℝ) ≤ mark.2 i
-  /-- no property is above the range of its strain -/
-  greatest_property : ∀ mark ∈ marks, ∀ i, ∀ high ∈ (model.strain mark.1).greatestProperty i,
-    mark.2 i ≤ high
+  /-- the properties of each are in the range of its strain -/
+  properties : ∀ mark ∈ marks,
+    (model.rangeOf mark.1).Holds (model.strain mark.1) mark.2
 
 variable {model} (limits : model.Limits)
 
@@ -116,10 +117,10 @@ structure InRange (reach : ℝ) (state : model.State) : Prop where
   orderly : state.IsOrderly limits.thinnest
   /-- no cell is thinner than its strain -/
   least_radius : ∀ i,
-    ((model.strain (state.cell i).mark.strain).leastRadius : ℝ) ≤ (state.cell i).rest.r
+    ((model.rangeOf (state.cell i).mark.strain).leastRadius : ℝ) ≤ (state.cell i).rest.r
   /-- no cell is thicker than its strain -/
   greatest_radius : ∀ i,
-    (state.cell i).rest.r ≤ ((model.strain (state.cell i).mark.strain).greatestRadius : ℝ)
+    (state.cell i).rest.r ≤ ((model.rangeOf (state.cell i).mark.strain).greatestRadius : ℝ)
   /-- every cell has its length at rest where nothing pushes -/
   unpressed : model.mechanics.enabled = false → ∀ i, (state.cell i).C = 0
   /-- no level of a species is negative -/
@@ -131,7 +132,7 @@ structure InRange (reach : ℝ) (state : model.State) : Prop where
   /-- no cell reaches farther, with room for the length at which a daughter divides -/
   place_le : ∀ i, ‖(state.cell i).rest.x‖ + (state.cell i).rest.L + limits.longest ≤ reach
   /-- a length at which a cell divides that has a bound is within the reach -/
-  divisionLength_le : ∀ i, (model.strain (state.cell i).mark.strain).HoldsDivisionLength →
+  divisionLength_le : ∀ i, (model.rangeOf (state.cell i).mark.strain).holdsLength →
     |(state.cell i).mark.divisionLength| ≤ reach
   /-- the reach bounds the biomass -/
   biomass_le : state.biomass ≤ Real.pi * limits.thinnest ^ 2 * reach
@@ -247,8 +248,8 @@ noncomputable def growing (now : model.Posture) (i : now.alive) : ℝ :=
 /-- What a cell sees in a colony in range. -/
 noncomputable def InRange.sight {reach : ℝ} {now : model.Posture}
     (within : InRange limits reach now.toState) (bears : model.Bears now) (i : now.alive) :
-    Sight (model.strain (now.cell i).mark.strain) model.mechanics.enabled (now.cell i).mark.strain
-      (now.cell i).mark.property where
+    Sight (model.strain (now.cell i).mark.strain) (model.rangeOf (now.cell i).mark.strain)
+      (now.cell i).mark.strain (now.cell i).mark.property where
   reading := model.reading now i
   colony := reach
   share := model.shareOf now i
@@ -256,8 +257,9 @@ noncomputable def InRange.sight {reach : ℝ} {now : model.Posture}
   pressed_le := (congrArg Rod.l (bears.rod_eq i)).trans_le (within.orderly.pressed i).l_le
   share_mem := ⟨model.coupled.f.nonneg _ (bears.load_nonneg i),
     model.coupled.f.le_one _ (bears.load_nonneg i)⟩
-  unpressed none :=
-    ⟨congrArg Rod.l ((bears.rod_eq i).trans (Cell.pressed_eq (within.unpressed none i))),
+  unpressed none := by
+    rw [pressed_rangeOf] at none
+    exact ⟨congrArg Rod.l ((bears.rod_eq i).trans (Cell.pressed_eq (within.unpressed none i))),
       model.response_eq_one none _⟩
   strain_eq := rfl
   property_eq := rfl

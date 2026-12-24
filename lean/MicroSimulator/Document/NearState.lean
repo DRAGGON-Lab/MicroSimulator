@@ -155,9 +155,9 @@ theorem nhdsWithin_le (inRange : InRange limits reach start) :
     exact (((cells i).cell_x.norm.add L).add_const _).eventually_lt_const
       ((inRange.place_le i).trans_lt (lt_add_one reach))
   have length (i : start.alive) : ∀ᶠ p in F,
-      (model.strain (start.cell i).mark.strain).HoldsDivisionLength →
+      (model.rangeOf (start.cell i).mark.strain).holdsLength →
         |(p.1 i).mark.divisionLength| < reach + 1 := by
-    by_cases bounded : (model.strain (start.cell i).mark.strain).HoldsDivisionLength
+    by_cases bounded : (model.rangeOf (start.cell i).mark.strain).holdsLength
     · exact ((cells i).cell_mark.mark_divisionLength.abs.eventually_lt_const
         ((inRange.divisionLength_le i bounded).trans_lt (lt_add_one reach))).mono fun _ le _ => le
     · exact .of_forall fun _ holds => absurd holds bounded
@@ -326,7 +326,7 @@ theorem tendsto_advance {t : ℝ} (t_nonneg : 0 ≤ t) :
 
 omit sound covered in
 /-- **The margins of a state** are those of what its cells read and of their numbers. -/
-theorem marginOf_eq_marginAt (i : start.alive) (kind : Condition) :
+theorem marginOf_eq_marginAt (i : start.alive) (kind : model.Condition) :
     marginOf start i kind = marginAt (fun i k => model.exchangeKernel.read (start.cell i).rest
       (start.c k), numbersOf start.cell) i kind := by
   have cell (i : start.alive) := cellOf_numbersOf (cell := start.cell)
@@ -407,7 +407,7 @@ private theorem tendsto_reads (bounded : Bornology.IsBounded model.device.Ω) :
   exact weighed.norm
 
 /-- **The margin of every condition is continuous in the state**, among states in range. -/
-theorem tendsto_marginOf (name : Name) (kind : Condition) :
+theorem tendsto_marginOf (name : Name) (kind : model.Condition) :
     Tendsto (fun state => marginOf state name kind) (𝓝[statesInRange limits] start)
       (𝓝 (marginOf start name kind)) := by
   have wider : InRange limits (reach + 1) start := inRange.mono (by linarith)
@@ -440,7 +440,7 @@ theorem tendsto_marginOf (name : Name) (kind : Condition) :
 
 /-- **How far a cell is past any cause is continuous in the draws and the state together.** The wait
 that is drawn for its next tumble is one of the draws, and near states have been through as many. -/
-theorem tendsto_excessOf (draws : Draws) (name : Name) (cause : Option Condition) :
+theorem tendsto_excessOf (draws : Draws) (name : Name) (cause : Option model.Condition) :
     Tendsto (fun p : Draws × model.State => excessOf p.1 p.2 name cause)
       (𝓝 draws ×ˢ 𝓝[statesInRange limits] start) (𝓝 (excessOf draws start name cause)) := by
   cases cause with

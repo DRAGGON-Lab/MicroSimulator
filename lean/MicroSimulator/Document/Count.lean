@@ -24,15 +24,20 @@ and no biomass. A cell that leaves takes twice its own biomass from `2 B` and gi
 takes at least `m` as well. Only growth adds to it. So a colony that starts with the biomass `B₀`
 and gains `G` has at most `2 (B₀ + G) / m` such events. A tumble changes neither `B` nor `n`.
 
+## Changes of strain
+
+A change of strain changes neither `B` nor `n`. But the changes of a sound document have no loop, so
+a cell has only so many left, `Model.changesLeft`, and a daughter no more than `Model.mostLeft`.
+
 ## Tumbles
 
 A cell that tumbles at a rate of at most `Λ` has been through waits of at most `Λ T` in the time
 `T`, and for almost all draws only so many waits are so short, `Draws.most`. A cell therefore has
 only so many tumbles left. When it divides, its daughters begin anew, but only so many divisions are
-left. `State.potential` adds up the most events that can still come: for each cell the tumbles that
-it has left, and, for as many divisions as are left, one for its end and all that its daughters may
-have. Every event lowers it, so there are no more events than it says at the start, which is
-`Model.card_events_le`.
+left. `State.potential` adds up the most events that can still come: for each cell the tumbles and
+the changes that it has left, and, for as many divisions as are left, one for its end and all that
+its daughters may have. Every event lowers it, so there are no more events than it says at the
+start, which is `Model.card_events_le`.
 
 ## Names
 
@@ -223,88 +228,198 @@ theorem card_divide {i : state.alive} (division : Division (state.cell i).presse
   have := Finset.card_pos.mpr ⟨_, i.2⟩
   omega
 
+/-! ### A cell changes its mark -/
+
+/-- What a cell is after a change of some cell: as it was, or that cell with its new mark and one
+event more. -/
+theorem cell_change (i : state.alive) (mark : M) (j : state.alive) :
+    ((state.change i mark).cell j =
+        { state.cell i with mark := mark, events := (state.cell i).events + 1 } ∧ j = i) ∨
+      (state.change i mark).cell j = state.cell j := by
+  by_cases same : j = i
+  · subst same
+    exact .inl ⟨cell_change_self _ _ _, rfl⟩
+  · exact .inr (cell_change_of_ne _ _ _ same)
+
+/-- A state stays orderly when a cell changes its mark. -/
+theorem IsOrderly.change (orderly : state.IsOrderly r₀) (i : state.alive) (mark : M) :
+    (state.change i mark).IsOrderly r₀ := by
+  have cases := state.cell_change i mark
+  refine ⟨fun j => ?_, fun j => ?_, fun j => ?_, fun j k n rest descends => ?_⟩
+  · rcases cases j with ⟨eq, _⟩ | eq <;> rw [eq]
+    exacts [orderly.thick i, orderly.thick j]
+  · rcases cases j with ⟨eq, _⟩ | eq <;> rw [eq]
+    exacts [orderly.pressed i, orderly.pressed j]
+  · rcases cases j with ⟨eq, _⟩ | eq <;> rw [eq]
+    exacts [orderly.waited_nonneg i, orderly.waited_nonneg j]
+  · have less := orderly.descends j k n rest descends
+    rcases cases j with ⟨eq, same⟩ | eq <;> rw [eq]
+    · rw [same] at less
+      change n < 2 * ((state.cell i).events + 1)
+      omega
+    · exact less
+
+/-- A change of a mark takes no biomass and brings none. -/
+theorem biomass_change (i : state.alive) (mark : M) :
+    (state.change i mark).biomass = state.biomass :=
+  Finset.sum_congr (s₁ := (Finset.univ : Finset state.alive)) rfl fun j _ => by
+    rcases state.cell_change i mark j with ⟨eq, rfl⟩ | eq <;> rw [eq]
+
 /-! ### How many events are left -/
 
-/-- **The most events that can come of a cell after its tumbles**, if `D` divisions and deaths are
-left: its end, and all events of its daughters. -/
-noncomputable def _root_.MicroSimulator.Draws.afterTumbles (draws : Draws) (W : ℝ) :
+/-- **The most events that can come of the end of a cell**, if `D` divisions and deaths are left and
+no cell changes its strain more than `R` times: its end, and all events of its daughters. -/
+noncomputable def _root_.MicroSimulator.Draws.afterEnd (draws : Draws) (R : ℕ) (W : ℝ) :
     ℕ → Name → ℕ → ℕ
   | 0, _, _ => 0
-  | D + 1, name, events => 1 + ∑ second : Bool,
-    (draws.most (name.daughter events second) W +
-      draws.afterTumbles W D (name.daughter events second) 0)
+  | D + 1, name, events => 1 + ∑ second : Bool, (draws.most (name.daughter events second) W +
+      (R + ∑ k ∈ Finset.range (R + 1), draws.afterEnd R W D (name.daughter events second) k))
 
 /-- With more divisions left more events can come. -/
-theorem _root_.MicroSimulator.Draws.afterTumbles_le_succ (draws : Draws) (W : ℝ) (D : ℕ)
+theorem _root_.MicroSimulator.Draws.afterEnd_le_succ (draws : Draws) (R : ℕ) (W : ℝ) (D : ℕ)
     (name : Name) (events : ℕ) :
-    draws.afterTumbles W D name events ≤ draws.afterTumbles W (D + 1) name events := by
+    draws.afterEnd R W D name events ≤ draws.afterEnd R W (D + 1) name events := by
   induction D generalizing name events with
   | zero => exact Nat.zero_le _
   | succ D step =>
-    exact Nat.add_le_add_left (Finset.sum_le_sum fun _ _ => Nat.add_le_add_left (step _ _) _) _
+    exact Nat.add_le_add_left (Finset.sum_le_sum fun _ _ => Nat.add_le_add_left
+      (Nat.add_le_add_left (Finset.sum_le_sum fun _ _ => step _ _) _) _) _
+
+/-- **The most events that can come of a cell besides its tumbles**, if it can change its strain `r`
+times more: these changes, and its end after any number of them. -/
+noncomputable def _root_.MicroSimulator.Draws.afterTumbles (draws : Draws) (R : ℕ) (W : ℝ) (D r : ℕ)
+    (name : Name) (events : ℕ) : ℕ :=
+  r + ∑ k ∈ Finset.range (r + 1), draws.afterEnd R W D name (events + k)
+
+/-- With more divisions left more events can come. -/
+theorem _root_.MicroSimulator.Draws.afterTumbles_le_succ (draws : Draws) (R : ℕ) (W : ℝ)
+    (D r : ℕ) (name : Name) (events : ℕ) :
+    draws.afterTumbles R W D r name events ≤ draws.afterTumbles R W (D + 1) r name events :=
+  Nat.add_le_add_left (Finset.sum_le_sum fun _ _ => draws.afterEnd_le_succ R W D _ _) _
+
+/-- With more changes left more events can come. -/
+theorem _root_.MicroSimulator.Draws.afterTumbles_mono (draws : Draws) (R : ℕ) (W : ℝ) (D : ℕ)
+    {r r' : ℕ} (le : r ≤ r') (name : Name) (events : ℕ) :
+    draws.afterTumbles R W D r name events ≤ draws.afterTumbles R W D r' name events :=
+  Nat.add_le_add le (Finset.sum_le_sum_of_subset
+    (Finset.range_subset_range.mpr (Nat.succ_le_succ le)))
+
+/-- **A change leaves fewer events.** -/
+theorem _root_.MicroSimulator.Draws.afterTumbles_change (draws : Draws) (R : ℕ) (W : ℝ) (D : ℕ)
+    {r r' : ℕ} (less : r' < r) (name : Name) (events : ℕ) :
+    draws.afterTumbles R W D r' name (events + 1) + 1 ≤
+      draws.afterTumbles R W D r name events := by
+  refine le_trans ?_ (draws.afterTumbles_mono R W D (Nat.succ_le_of_lt less) name events)
+  unfold Draws.afterTumbles
+  rw [Finset.sum_range_succ' _ (r' + 1)]
+  simp only [Nat.add_assoc, Nat.add_comm 1]
+  omega
+
+/-- The end of a cell is among what can come of it. -/
+theorem _root_.MicroSimulator.Draws.afterEnd_le (draws : Draws) (R : ℕ) (W : ℝ) (D r : ℕ)
+    (name : Name) (events : ℕ) :
+    draws.afterEnd R W D name events ≤ draws.afterTumbles R W D r name events :=
+  (Finset.single_le_sum (f := fun k => draws.afterEnd R W D name (events + k))
+    (fun _ _ => Nat.zero_le _) (Finset.mem_range.mpr (Nat.succ_pos r))).trans
+      (Nat.le_add_left _ _)
 
 /-- **The most events that can still come** in a colony whose cells each go through waits of at most
-`W` in all, if `D` divisions and deaths are left. -/
-noncomputable def potential (draws : Draws) (W : ℝ) (D : ℕ) (state : State device κ ξ M) : ℕ :=
+`W` in all, if `D` divisions and deaths are left, and a cell with the mark `mark` can change it
+`left mark` times, which is at most `R`. -/
+noncomputable def potential (draws : Draws) (left : M → ℕ) (R : ℕ) (W : ℝ) (D : ℕ)
+    (state : State device κ ξ M) : ℕ :=
   ∑ i : state.alive, (draws.most i W - (state.cell i).chances +
-    draws.afterTumbles W D i (state.cell i).events)
+    draws.afterTumbles R W D (left (state.cell i).mark) i (state.cell i).events)
 
-variable {draws : Draws} {W : ℝ} {D : ℕ}
+variable {draws : Draws} {left : M → ℕ} {R : ℕ} {W : ℝ} {D : ℕ}
 
 /-- **A tumble lowers the potential.** -/
 theorem potential_tumble {i : state.alive} {p : ℝ³} (unit_p : ‖p‖ = 1)
-    (left : (state.cell i).chances < draws.most i W) :
-    potential draws W D (state.tumble i p unit_p) + 1 ≤ potential draws W D state := by
+    (fewer : (state.cell i).chances < draws.most i W) :
+    potential draws left R W D (state.tumble i p unit_p) + 1 ≤
+      potential draws left R W D state := by
   refine Nat.succ_le_of_lt (Finset.sum_lt_sum (s := (Finset.univ : Finset state.alive))
     (fun j _ => ?_) ⟨i, Finset.mem_univ _, ?_⟩)
   · rcases cell_tumble i unit_p j with ⟨eq, _⟩ | eq
     · rw [eq]
-      change _ - ((state.cell j).chances + 1) + draws.afterTumbles W D j (state.cell j).events ≤ _
+      change _ - ((state.cell j).chances + 1) +
+        draws.afterTumbles R W D (left (state.cell j).mark) j (state.cell j).events ≤ _
       omega
     · rw [eq]
   · rw [state.cell_tumble_self i unit_p]
-    change _ - ((state.cell i).chances + 1) + draws.afterTumbles W D i (state.cell i).events < _
+    change _ - ((state.cell i).chances + 1) +
+      draws.afterTumbles R W D (left (state.cell i).mark) i (state.cell i).events < _
+    omega
+
+/-- **A change that leaves fewer lowers the potential.** -/
+theorem potential_change {i : state.alive} {mark : M}
+    (fewer : left mark < left (state.cell i).mark) :
+    potential draws left R W D (state.change i mark) + 1 ≤ potential draws left R W D state := by
+  have less := draws.afterTumbles_change R W D fewer i (state.cell i).events
+  refine Nat.succ_le_of_lt (Finset.sum_lt_sum (s := (Finset.univ : Finset state.alive))
+    (fun j _ => ?_) ⟨i, Finset.mem_univ _, ?_⟩)
+  · rcases state.cell_change i mark j with ⟨eq, rfl⟩ | eq <;> rw [eq]
+    dsimp only
+    omega
+  · rw [state.cell_change_self i mark]
+    dsimp only
     omega
 
 /-- With more divisions left the potential is no less. -/
-private theorem potential_le_succ : potential draws W D state ≤ potential draws W (D + 1) state :=
-  Finset.sum_le_sum fun _ _ => Nat.add_le_add_left (draws.afterTumbles_le_succ W D _ _) _
+private theorem potential_le_succ :
+    potential draws left R W D state ≤ potential draws left R W (D + 1) state :=
+  Finset.sum_le_sum fun _ _ => Nat.add_le_add_left (draws.afterTumbles_le_succ R W D _ _ _) _
 
 /-- **A cell that leaves lowers the potential.** -/
 theorem potential_remove (i : state.alive) :
-    potential draws W D (state.remove i) + 1 ≤ potential draws W (D + 1) state := by
+    potential draws left R W D (state.remove i) + 1 ≤ potential draws left R W (D + 1) state := by
   have sum := state.sum_remove i fun name cell => draws.most name W - cell.chances +
-    draws.afterTumbles W (D + 1) name cell.events
-  have less : potential draws W D (state.remove i) ≤ _ := potential_le_succ
-  have one : 1 ≤ draws.afterTumbles W (D + 1) i (state.cell i).events := Nat.le_add_right _ _
+    draws.afterTumbles R W (D + 1) (left cell.mark) name cell.events
+  have less : potential draws left R W D (state.remove i) ≤ _ := potential_le_succ
+  have one : 1 ≤ draws.afterTumbles R W (D + 1) (left (state.cell i).mark) i
+      (state.cell i).events :=
+    (Nat.le_add_right 1 _).trans (draws.afterEnd_le R W (D + 1) _ _ _)
   unfold potential at less ⊢
   omega
 
 /-- **A division lowers the potential.** -/
-theorem potential_divide {i : state.alive} (division : Division (state.cell i).pressed)
+theorem potential_divide (left_le : ∀ mark, left mark ≤ R) {i : state.alive}
+    (division : Division (state.cell i).pressed)
     (turn : Bool → ℝ³) (q : Bool → ξ → ℝ) (mark : Bool → M) (fresh : state.IsFresh i) :
-    potential draws W D (state.divide i division turn q mark) + 1 ≤
-      potential draws W (D + 1) state := by
+    potential draws left R W D (state.divide i division turn q mark) + 1 ≤
+      potential draws left R W (D + 1) state := by
   obtain ⟨daughter, born, sum⟩ := exists_sum_divide (fun name cell =>
-    draws.most name W - cell.chances + draws.afterTumbles W D name cell.events) division turn q
-      mark fresh
+    draws.most name W - cell.chances + draws.afterTumbles R W D (left cell.mark) name cell.events)
+      division turn q mark fresh
   simp only [(born _).1, (born _).2, Nat.sub_zero] at sum
   have others := Finset.add_sum_erase (Finset.univ : Finset state.alive)
     (fun j => draws.most j W - (state.cell j).chances +
-      draws.afterTumbles W D j (state.cell j).events) (Finset.mem_univ i)
+      draws.afterTumbles R W D (left (state.cell j).mark) j (state.cell j).events)
+        (Finset.mem_univ i)
   have others' := Finset.add_sum_erase (Finset.univ : Finset state.alive)
     (fun j => draws.most j W - (state.cell j).chances +
-      draws.afterTumbles W (D + 1) j (state.cell j).events) (Finset.mem_univ i)
+      draws.afterTumbles R W (D + 1) (left (state.cell j).mark) j (state.cell j).events)
+        (Finset.mem_univ i)
   have less : ∑ j ∈ (Finset.univ : Finset state.alive).erase i,
       (draws.most j W - (state.cell j).chances +
-        draws.afterTumbles W D j (state.cell j).events) ≤
+        draws.afterTumbles R W D (left (state.cell j).mark) j (state.cell j).events) ≤
       ∑ j ∈ (Finset.univ : Finset state.alive).erase i,
         (draws.most j W - (state.cell j).chances +
-          draws.afterTumbles W (D + 1) j (state.cell j).events) :=
-    Finset.sum_le_sum fun _ _ => Nat.add_le_add_left (draws.afterTumbles_le_succ W D _ _) _
-  have parent : draws.afterTumbles W (D + 1) i (state.cell i).events =
+          draws.afterTumbles R W (D + 1) (left (state.cell j).mark) j (state.cell j).events) :=
+    Finset.sum_le_sum fun _ _ => Nat.add_le_add_left (draws.afterTumbles_le_succ R W D _ _ _) _
+  have parent : draws.afterEnd R W (D + 1) i (state.cell i).events =
       1 + ∑ second : Bool, (draws.most (Name.daughter i (state.cell i).events second) W +
-        draws.afterTumbles W D (Name.daughter i (state.cell i).events second) 0) := rfl
+        (R + ∑ k ∈ Finset.range (R + 1),
+          draws.afterEnd R W D (Name.daughter i (state.cell i).events second) k)) := rfl
+  have parent_le := draws.afterEnd_le R W (D + 1) (left (state.cell i).mark) i
+    (state.cell i).events
+  have born_le (second : Bool) : draws.afterTumbles R W D (left (daughter second).mark)
+      (Name.daughter i (state.cell i).events second) 0 ≤ R + ∑ k ∈ Finset.range (R + 1),
+        draws.afterEnd R W D (Name.daughter i (state.cell i).events second) k := by
+    refine (draws.afterTumbles_mono R W D (left_le _) _ _).trans (le_of_eq ?_)
+    simp only [Draws.afterTumbles, Nat.zero_add]
+  have first := born_le false
+  have second := born_le true
   rw [Fintype.sum_bool] at parent
   unfold potential
   beta_reduce at others others'
@@ -316,13 +431,14 @@ namespace Model
 
 variable {model : Model} {r₀ : ℝ}
 
-/-- **A cell that is due divides or leaves.** -/
-theorem not_due {now : model.Posture} {i : now.alive}
-    (divides : ¬ (2 * (now.cell i).rest.r ≤ (now.cell i).pressed.l ∧
+/-- **A cell that is due dies, divides, or changes its strain.** -/
+theorem change_of_due {now : model.Posture} {i : now.alive}
+    (lives : ¬ 0 ≤ model.margin now i .death)
+    (whole : ¬ (2 * (now.cell i).rest.r ≤ (now.cell i).pressed.l ∧
       (0 ≤ model.margin now i .divisionLength ∨ 0 ≤ model.margin now i .divisionCondition)))
-    (stays : ¬ 0 ≤ model.margin now i .death) :
-    ¬ ∃ kind, 0 ≤ model.margin now i kind := by
-  rintro ⟨kind, past⟩
+    (due : ∃ kind, 0 ≤ model.margin now i kind) :
+    ∃ k, 0 ≤ model.margin now i (.change k) := by
+  obtain ⟨kind, past⟩ := due
   cases kind with
   | divisionLength =>
     unfold margin at past
@@ -334,36 +450,72 @@ theorem not_due {now : model.Posture} {i : now.alive}
       have room : 2 * (now.cell i).rest.r ≤ (now.cell i).pressed.l := by
         rw [states] at past
         linarith [(le_min_iff.mp past).2]
-      exact divides ⟨room, .inl past⟩
+      exact absurd ⟨room, .inl past⟩ whole
   | divisionCondition =>
     have room : 2 * (now.cell i).rest.r ≤ (now.cell i).pressed.l := by
       linarith [(le_min_iff.mp past).2]
-    exact divides ⟨room, .inr past⟩
-  | death => exact stays past
+    exact absurd ⟨room, .inr past⟩ whole
+  | death => exact absurd past lives
+  | change k => exact ⟨k, past⟩
 
-/-- **What an event leaves**: an orderly state, for which `2 B - m n` is less by at least `m`. -/
-theorem jump_le (r₀_pos : 0 < r₀) {now : model.Posture} (orderly : now.IsOrderly r₀)
-    {i : now.alive} (due : ∃ kind, 0 ≤ model.margin now i kind) (u : ℕ → unitInterval) :
+/-- **An event that is due and keeps its cell** is a change of strain. -/
+theorem change_of_kept {now : model.Posture} {i : now.alive}
+    (due : ∃ kind, 0 ≤ model.margin now i kind) {u : ℕ → unitInterval}
+    {j : (model.jump now i u).alive} (own : (i : Name) = j) :
+    ∃ k, 0 ≤ model.margin now i (.change k) := by
+  have mem : (i : Name) ∈ (model.jump now i u).alive := own ▸ j.2
+  unfold jump at mem
+  dsimp only at mem
+  split_ifs at mem with leaves divides
+  · exact absurd rfl (Finset.ne_of_mem_erase mem)
+  · simp only [State.divide, Finset.mem_insert, Finset.mem_erase, ne_eq, not_true_eq_false,
+      false_and, or_false] at mem
+    rcases mem with same | same <;>
+      exact absurd (congrArg List.length same) (by simp [Name.daughter])
+  · exact change_of_due leaves divides due
+
+/-- **The most events that can still come** in a colony of a document. -/
+noncomputable abbrev potential (draws : Draws) (W : ℝ) (D : ℕ) (state : model.State) : ℕ :=
+  State.potential draws (fun mark => model.changesLeft mark.strain) model.mostLeft W D state
+
+/-- **What an event on a condition leaves**: an orderly state with a lower potential. A division or
+a death leaves less of `2 B - m n`, by at least `m`, and one division or death less to come. A
+change of strain leaves both as they are. -/
+theorem jump_le (lineal : model.isLineal) (r₀_pos : 0 < r₀) {now : model.Posture}
+    (orderly : now.IsOrderly r₀) {i : now.alive} (due : ∃ kind, 0 ≤ model.margin now i kind)
+    (u : ℕ → unitInterval) :
     (model.jump now i u).IsOrderly r₀ ∧
-      2 * (model.jump now i u).biomass -
-          2 * Real.pi * r₀ ^ 3 * (model.jump now i u).alive.card + 2 * Real.pi * r₀ ^ 3 ≤
-        2 * now.biomass - 2 * Real.pi * r₀ ^ 3 * now.alive.card := by
+      ((2 * (model.jump now i u).biomass -
+            2 * Real.pi * r₀ ^ 3 * (model.jump now i u).alive.card + 2 * Real.pi * r₀ ^ 3 ≤
+            2 * now.biomass - 2 * Real.pi * r₀ ^ 3 * now.alive.card ∧
+          ∀ (draws : Draws) W D, potential draws W D (model.jump now i u) + 1 ≤
+            potential draws W (D + 1) now.toState) ∨
+        (2 * (model.jump now i u).biomass -
+            2 * Real.pi * r₀ ^ 3 * (model.jump now i u).alive.card =
+            2 * now.biomass - 2 * Real.pi * r₀ ^ 3 * now.alive.card ∧
+          ∀ (draws : Draws) W D, potential draws W D (model.jump now i u) + 1 ≤
+            potential draws W D now.toState)) := by
   unfold jump
   dsimp only
-  split_ifs with divides leaves
-  · refine ⟨orderly.divide _ _ _ _ _, ?_⟩
-    rw [State.biomass_divide _ _ _ _ (orderly.pressed i) (orderly.isFresh i),
-      State.card_divide _ _ _ _ (orderly.isFresh i)]
-    push_cast
-    linarith
-  · refine ⟨orderly.remove i, ?_⟩
+  split_ifs with leaves divides
+  · refine ⟨orderly.remove i, .inl ⟨?_, fun _ _ _ => State.potential_remove i⟩⟩
     have mass := orderly.le_B r₀_pos i
     have card : ((now.toState.remove i).alive.card : ℝ) = now.alive.card - 1 := by
       change ((now.alive.erase i).card : ℝ) = _
       rw [Finset.card_erase_of_mem i.2, Nat.cast_sub (Finset.card_pos.mpr ⟨_, i.2⟩), Nat.cast_one]
     rw [State.biomass_remove, card]
     linarith
-  · exact absurd due (not_due divides leaves)
+  · refine ⟨orderly.divide _ _ _ _ _, .inl ⟨?_, fun _ _ _ =>
+      State.potential_divide (fun mark => changesLeft_le mark.strain) _ _ _ _
+        (orderly.isFresh i)⟩⟩
+    rw [State.biomass_divide _ _ _ _ (orderly.pressed i) (orderly.isFresh i),
+      State.card_divide _ _ _ _ (orderly.isFresh i)]
+    push_cast
+    linarith
+  · refine ⟨orderly.change i _, .inr ⟨?_, fun _ _ _ => State.potential_change
+      (changesLeft_nextOf_lt lineal (change_of_due leaves divides due))⟩⟩
+    rw [State.biomass_change]
+    rfl
 
 /-- **What an event that is due leaves**: what its condition does, or, where no condition is met,
 what a tumble does, once the cell has waited as long as was drawn. -/
@@ -382,18 +534,6 @@ theorem after_cases {draws : Draws} {now : model.Posture} {i : now.alive}
     | some kind => exact absurd ⟨kind, past⟩ some
     | none => exact .inr ⟨some, sub_nonneg.mp past, ite_eq_right some⟩
 
-/-- **An event on a condition lowers the potential**, with one division or death less left. -/
-theorem potential_jump {now : model.Posture} (orderly : now.IsOrderly r₀) {i : now.alive}
-    (due : ∃ kind, 0 ≤ model.margin now i kind) (u : ℕ → unitInterval) {draws : Draws} {W : ℝ}
-    {D : ℕ} : State.potential draws W D (model.jump now i u) + 1 ≤
-      State.potential draws W (D + 1) now.toState := by
-  unfold jump
-  dsimp only
-  split_ifs with divides leaves
-  · exact State.potential_divide _ _ _ _ (orderly.isFresh i)
-  · exact State.potential_remove i
-  · exact absurd due (not_due divides leaves)
-
 section Runs
 
 variable {draws : Draws} {start : model.State} {N : ℕ}
@@ -405,18 +545,22 @@ part of the next. -/
 noncomputable def passed (draws : Draws) (state : model.State) (i : state.alive) : ℝ :=
   draws.waitsBefore i (state.cell i).chances + (state.cell i).waited
 
-/-- After an event on a condition each cell is new or as it was. -/
-theorem cell_jump {now : model.Posture} {i : now.alive}
-    (due : ∃ kind, 0 ≤ model.margin now i kind) (u : ℕ → unitInterval)
+/-- After an event on a condition each cell is new or waits as it did. -/
+theorem cell_jump (now : model.Posture) (i : now.alive) (u : ℕ → unitInterval)
     (j : (model.jump now i u).alive) :
     (((model.jump now i u).cell j).chances = 0 ∧ ((model.jump now i u).cell j).waited = 0) ∨
-      ∃ alive : (j : Name) ∈ now.alive, (model.jump now i u).cell j = now.cell ⟨j, alive⟩ := by
+      ∃ alive : (j : Name) ∈ now.alive,
+        ((model.jump now i u).cell j).chances = (now.cell ⟨j, alive⟩).chances ∧
+          ((model.jump now i u).cell j).waited = (now.cell ⟨j, alive⟩).waited := by
   suffices all : ∀ next : model.State, model.jump now i u = next → ∀ j : next.alive,
       ((next.cell j).chances = 0 ∧ (next.cell j).waited = 0) ∨
-        ∃ alive : (j : Name) ∈ now.alive, next.cell j = now.cell ⟨j, alive⟩ from all _ rfl j
+        ∃ alive : (j : Name) ∈ now.alive, (next.cell j).chances = (now.cell ⟨j, alive⟩).chances ∧
+          (next.cell j).waited = (now.cell ⟨j, alive⟩).waited from all _ rfl j
   unfold jump
   dsimp only
-  split_ifs with divides leaves
+  split_ifs with leaves divides
+  · rintro _ rfl j
+    exact .inr ⟨Finset.mem_of_mem_erase j.2, rfl, rfl⟩
   · rintro _ rfl ⟨j, j_mem⟩
     unfold State.divide
     dsimp only
@@ -426,15 +570,17 @@ theorem cell_jump {now : model.Posture} {i : now.alive}
     · simp only [ite_eq_right first, ite_eq_left second, true_and, true_or]
     have alive : j ∈ now.alive := by simp_all [State.divide]
     simp only [ite_eq_right first, ite_eq_right second, dite_eq_left alive]
-    exact .inr ⟨alive, trivial⟩
-  · rintro _ rfl j
-    exact .inr ⟨Finset.mem_of_mem_erase j.2, rfl⟩
-  · exact absurd due (not_due divides leaves)
+    exact .inr ⟨alive, trivial, trivial⟩
+  · rintro _ rfl (j : now.alive)
+    refine .inr ⟨j.2, ?_⟩
+    rcases State.cell_change (state := now.toState) i (model.changed now i).mark j with
+      ⟨eq, rfl⟩ | eq <;> rw [eq] <;> exact ⟨rfl, rfl⟩
 
 /-- **What an event changes.** The state stays orderly, no cell has been through more of its waits,
 and the potential falls. A division or a death takes a share of the biomass, or a cell, away from
 the level that allows more of them, and a tumble leaves that level as it is. -/
-theorem after_le (r₀_pos : 0 < r₀) (endless : draws.IsEndless) {now : model.Posture}
+theorem after_le (lineal : model.isLineal) (r₀_pos : 0 < r₀) (endless : draws.IsEndless)
+    {now : model.Posture}
     (orderly : now.IsOrderly r₀) {i : now.alive} (due : model.events.IsDue draws now i) {L W : ℝ}
     (L_nonneg : 0 ≤ L) (L_le : L ≤ W)
     (passed_le : ∀ j : now.alive, passed draws now.toState j ≤ L) :
@@ -444,21 +590,22 @@ theorem after_le (r₀_pos : 0 < r₀) (endless : draws.IsEndless) {now : model.
             2 * Real.pi * r₀ ^ 3 * (model.events.after draws now i).alive.card +
               2 * Real.pi * r₀ ^ 3 ≤
             2 * now.biomass - 2 * Real.pi * r₀ ^ 3 * now.alive.card ∧
-          ∀ D, State.potential draws W D (model.events.after draws now i) + 1 ≤
-            State.potential draws W (D + 1) now.toState) ∨
+          ∀ D, potential draws W D (model.events.after draws now i) + 1 ≤
+            potential draws W (D + 1) now.toState) ∨
         (2 * (model.events.after draws now i).biomass -
             2 * Real.pi * r₀ ^ 3 * (model.events.after draws now i).alive.card =
             2 * now.biomass - 2 * Real.pi * r₀ ^ 3 * now.alive.card ∧
-          ∀ D, State.potential draws W D (model.events.after draws now i) + 1 ≤
-            State.potential draws W D now.toState)) := by
+          ∀ D, potential draws W D (model.events.after draws now i) + 1 ≤
+            potential draws W D now.toState)) := by
   rcases after_cases due with ⟨some, after_eq⟩ | ⟨_, long, after_eq⟩ <;> rw [after_eq]
-  · obtain ⟨orderly', less⟩ := jump_le r₀_pos orderly some (draws.ofCondition i (now.cell i))
-    refine ⟨orderly', fun j => ?_, .inl ⟨less, fun D => potential_jump orderly some _⟩⟩
+  · obtain ⟨orderly', less⟩ := jump_le lineal r₀_pos orderly some
+      (draws.ofCondition i (now.cell i))
+    refine ⟨orderly', fun j => ?_, less.imp (.imp_right (· draws W)) (.imp_right (· draws W))⟩
     unfold passed
-    rcases cell_jump some _ j with ⟨none, new⟩ | ⟨alive, eq⟩
+    rcases cell_jump now i _ j with ⟨none, new⟩ | ⟨alive, chances, waited⟩
     · rw [none, new]
       simpa [Draws.waitsBefore] using L_nonneg
-    · rw [eq]
+    · rw [chances, waited]
       exact passed_le ⟨j, alive⟩
   · have unit_p := norm_tumbleDirection (model.strainOf now i).tumblesInPlane
       (draws.ofChance i (now.cell i))
@@ -496,7 +643,8 @@ private theorem isOrderly_posture {stretch : Stretch model.device (Fin model.nam
 stretches gain at most the biomass `G`, and let them last for at most the time `T`. The run has at
 most as many events as the potential of its start, for waits of at most `U + Λ T` and as many
 divisions and deaths as the biomass allows. -/
-theorem card_events_le (r₀_pos : 0 < r₀) (endless : draws.IsEndless) (orderly : start.IsOrderly r₀)
+theorem card_events_le (lineal : model.isLineal) (r₀_pos : 0 < r₀)
+    (endless : draws.IsEndless) (orderly : start.IsOrderly r₀)
     (run : model.coupled.IsJoined draws start N stretch) {G Λ T U : ℝ} {D : ℕ}
     (gain : ∀ n ≤ N + 1, ∑ j ∈ Finset.range n,
       ((stretch j).stop.biomass - (stretch j).start.biomass) ≤ G)
@@ -505,7 +653,7 @@ theorem card_events_le (r₀_pos : 0 < r₀) (endless : draws.IsEndless) (orderl
       model.tumbling ((stretch j).posture t) i ≤ Λ)
     (passed_le : ∀ i, passed draws start i ≤ U)
     (short : ∑ j ∈ Finset.range (N + 1), (stretch j).length ≤ T) :
-    N ≤ State.potential draws (U + Λ * T) D start := by
+    N ≤ potential draws (U + Λ * T) D start := by
   set m := 2 * Real.pi * r₀ ^ 3 with m_eq
   have m_pos : 0 < m := by positivity
   let level (state : model.State) : ℝ := 2 * state.biomass - m * state.alive.card
@@ -524,8 +672,8 @@ theorem card_events_le (r₀_pos : 0 < r₀) (endless : draws.IsEndless) (orderl
       ∃ d E, d + E = D ∧
         level (stretch n).start + d * m ≤ level start +
           2 * ∑ j ∈ Finset.range n, ((stretch j).stop.biomass - (stretch j).start.biomass) ∧
-        n + State.potential draws (U + Λ * T) E (stretch n).start ≤
-          State.potential draws (U + Λ * T) D start := by
+        n + potential draws (U + Λ * T) E (stretch n).start ≤
+          potential draws (U + Λ * T) D start := by
     intro n
     induction n with
     | zero =>
@@ -559,14 +707,16 @@ theorem card_events_le (r₀_pos : 0 < r₀) (endless : draws.IsEndless) (orderl
           ((stretch n).motion.cell (stretch n).length i).waited ≤ _
         rw [solves.chances _ last i, waited_eq, Finset.sum_range_succ, mul_add]
         linarith
-      have left' : n + State.potential draws (U + Λ * T) E (stretch n).stop ≤
-          State.potential draws (U + Λ * T) D start := by
+      have left' : n + potential draws (U + Λ * T) E (stretch n).stop ≤
+          potential draws (U + Λ * T) D start := by
         refine le_of_eq_of_le (congrArg (n + ·) ?_) left
         refine Finset.sum_congr (s₁ := (Finset.univ : Finset (stretch n).start.alive)) rfl
           fun i _ => ?_
         change draws.most i _ - ((stretch n).motion.cell (stretch n).length i).chances +
-          draws.afterTumbles _ E i ((stretch n).motion.cell (stretch n).length i).events = _
-        rw [solves.chances _ last i, solves.events _ last i]
+          draws.afterTumbles _ _ E
+            (model.changesLeft ((stretch n).motion.cell (stretch n).length i).mark.strain) i
+              ((stretch n).motion.cell (stretch n).length i).events = _
+        rw [solves.chances _ last i, solves.events _ last i, solves.mark _ last i]
       have count' : level (stretch n).stop + d * m ≤ level start +
           2 * ∑ j ∈ Finset.range (n + 1),
             ((stretch j).stop.biomass - (stretch j).start.biomass) := by
@@ -579,14 +729,14 @@ theorem card_events_le (r₀_pos : 0 < r₀) (endless : draws.IsEndless) (orderl
       have lengths_nonneg : 0 ≤ ∑ j ∈ Finset.range (n + 1), (stretch j).length :=
         Finset.sum_nonneg fun j j_mem => run.length_nonneg j
           ((Nat.lt_succ_iff.mp (Finset.mem_range.mp j_mem)).trans n_le)
-      obtain ⟨orderly', passed', change⟩ := after_le r₀_pos endless after next.1
+      obtain ⟨orderly', passed', change⟩ := after_le lineal r₀_pos endless after next.1
         (add_nonneg U_nonneg (mul_nonneg Λ_nonneg lengths_nonneg))
         (add_le_add le_rfl (mul_le_mul_of_nonneg_left (part (Nat.le_succ_of_le n_lt)) Λ_nonneg))
         waited'
       have start_eq' : (stretch (n + 1)).start = model.events.after draws _ i := start_eq
       rw [← start_eq'] at orderly' passed' change
       refine ⟨orderly', passed', ?_⟩
-      rcases change with ⟨less, potential⟩ | ⟨same, potential⟩
+      rcases change with ⟨less, falls⟩ | ⟨same, falls⟩
       · have count'' : level (stretch (n + 1)).start + (d + 1 : ℕ) * m ≤ level start +
             2 * ∑ j ∈ Finset.range (n + 1),
               ((stretch j).stop.biomass - (stretch j).start.biomass) := by
@@ -604,10 +754,10 @@ theorem card_events_le (r₀_pos : 0 < r₀) (endless : draws.IsEndless) (orderl
             linarith
           exact_mod_cast le_of_mul_le_mul_right this m_pos
         obtain ⟨E, rfl⟩ : ∃ E', E = E' + 1 := ⟨E - 1, by omega⟩
-        have potential' : _ + 1 ≤ State.potential _ _ _ (stretch n).stop := potential E
+        have potential' : _ + 1 ≤ potential _ _ _ (stretch n).stop := falls E
         exact ⟨d + 1, E, by omega, count'', by omega⟩
       · have same' : level (stretch (n + 1)).start = level (stretch n).stop := same
-        have potential' : _ + 1 ≤ State.potential _ _ _ (stretch n).stop := potential E
+        have potential' : _ + 1 ≤ potential _ _ _ (stretch n).stop := falls E
         exact ⟨d, E, sum, by rw [same']; exact count', by omega⟩
   obtain ⟨_, _, _, _, _, _, left⟩ := each N le_rfl
   omega
@@ -616,7 +766,7 @@ end Runs
 
 /-- **The starts of a sound model are orderly**, for the least of the radii of its strains. -/
 theorem IsStart.isOrderly {state : model.State} (allowed : model.IsStart state)
-    (thin : ∀ s, r₀ ≤ ((model.strain s).leastRadius : ℝ)) : state.IsOrderly r₀ :=
+    (thin : ∀ s, r₀ ≤ ((model.rangeOf s).leastRadius : ℝ)) : state.IsOrderly r₀ :=
   ⟨fun i => (thin _).trans (allowed.least_radius i),
     allowed.pressed, fun i => (allowed.waited_eq i).ge, allowed.descends⟩
 

@@ -46,10 +46,11 @@ theorem Follows.trans {draws : Draws} {first second third : model.State}
 /-- **A state passes its events** if each that is due has one cause, which the cell would at once be
 past if no event came, and is not on an edge. -/
 def Passes (draws : Draws) (state : model.State) : Prop :=
-  ∀ name, IsDueTo draws state name → ∃ cause : Option Condition,
+  ∀ name, IsDueTo draws state name → ∃ cause : Option model.Condition,
     (∀ other, 0 ≤ excessOf draws state name other → other = cause) ∧
       (∀ i : state.alive, i = name →
-        ¬ (strainAt i).OnEdge (drawn draws state i) (state.cell i)) ∧
+        ¬ (model.strain (becoming state i).mark.strain).OnEdge (drawn draws state i)
+          (state.cell i)) ∧
       ∃ δ > 0, ∀ t ∈ Ioc 0 δ, 0 < excessOf draws (advance state t) name cause
 
 /-- **Paths** from a state to another at the time `T`, through a number of events, for given draws.

@@ -31,7 +31,7 @@ theorem after_eq_leave {now : model.Posture} (same : now = settled state) (i : n
 
 /-- A cell is as far past a cause in the posture as in the state. -/
 theorem excess_eq_excessOf {now : model.Posture} (same : now = settled state) (i : now.alive)
-    (cause : Option Condition) :
+    (cause : Option model.Condition) :
     model.events.excess draws now i cause = excessOf draws state i cause := by
   subst same
   exact (excessOf_eq (i : state.alive) cause).symm
@@ -83,10 +83,11 @@ omit sound covered in
 theorem decided_of_eq {now : model.Posture} (same : now = settled state) {i : now.alive}
     (decided : ¬ model.events.OnEdge now i (draws.ofCondition i (now.cell i))) (j : state.alive)
     (own : (j : Name) = i) :
-    ¬ (strainAt j).OnEdge (drawn draws state j) (state.cell j) := by
+    ¬ (model.strain (becoming state j).mark.strain).OnEdge (drawn draws state j)
+      (state.cell j) := by
   subst same
   obtain rfl : j = i := Subtype.ext own
-  exact decided
+  exact changed_settled (state := state) j ▸ decided
 
 /-- **A state that passes its events in the model passes them in the document.** -/
 theorem passes_of_passesEvents (inRange : ∃ reach, InRange limits reach state)

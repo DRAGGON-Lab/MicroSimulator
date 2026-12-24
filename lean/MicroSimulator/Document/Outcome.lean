@@ -234,7 +234,7 @@ private theorem nhdsWithin_pair (p : Draws × model.State) :
   rw [← nhdsWithin_univ, ← nhdsWithin_prod_eq]
 
 /-- It is measurable whether a cell is past a cause. -/
-theorem measurableSet_excess (name : Name) (cause : Option Condition) :
+theorem measurableSet_excess (name : Name) (cause : Option model.Condition) :
     MeasurableSet {ω | 0 ≤ excessOf (draws ω) (state ω) name cause} := by
   have := measurableSet_of_eventually (stronglyMeasurable_pair random_draws random) (mem_pair mem)
     (P := fun p : Draws × model.State => excessOf p.1 p.2 name cause < 0)

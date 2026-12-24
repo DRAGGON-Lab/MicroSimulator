@@ -172,6 +172,15 @@ structure Strain (names : Vocabulary) where
   /-- the cells of the strain that the model starts with -/
   founders : List (Founder names) := []
 
+/-- **The condition on which a cell changes its strain** in the change of number `k`, which there is
+none of where the change comes of contact. -/
+def Strain.changeCondition {names : Vocabulary} (strain : Strain names) (k : ℕ) :
+    Option (Rule names) :=
+  strain.transitions[k]?.bind fun change =>
+    match change.trigger with
+    | .condition condition => some condition
+    | .neighbors _ _ => none
+
 /-! ### The device -/
 
 /-- **A side** of a device: the lower or the upper face across an axis. -/

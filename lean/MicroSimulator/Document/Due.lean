@@ -35,17 +35,18 @@ noncomputable def conditionOf (s : Sensed start) (i : start.alive)
   (strainAt i).marginOf (readingOf s i) condition
 
 /-- **The margin of each condition** of a cell that senses `s`. -/
-noncomputable def marginAt (s : Sensed start) (i : start.alive) : Condition → ℝ
+noncomputable def marginAt (s : Sensed start) (i : start.alive) : model.Condition → ℝ
   | .divisionLength => (strainAt i).divisionLength.elim (-1) fun _ =>
     min ((cellOf s.2 i).pressed.l - (start.cell i).mark.divisionLength)
       ((cellOf s.2 i).pressed.l - 2 * (start.cell i).rest.r)
   | .divisionCondition => min (conditionOf s i (strainAt i).divisionCondition)
     ((cellOf s.2 i).pressed.l - 2 * (start.cell i).rest.r)
   | .death => conditionOf s i (strainAt i).death
+  | .change k => conditionOf s i ((strainAt i).changeCondition k)
 
 /-- The margins of a motion are those of what its cells sense. -/
 theorem margin_eq {t : ℝ} {s : Sensed start} (senses : Senses motion t s) (i : start.alive)
-    (kind : Condition) : model.margin (postureAt motion t) i kind = marginAt s i kind := by
+    (kind : model.Condition) : model.margin (postureAt motion t) i kind = marginAt s i kind := by
   have cell_eq : (postureAt motion t).cell i = cellOf s.2 i := congrFun senses.cell_eq i
   have strain_eq : model.strainOf (postureAt motion t) i = strainAt i := senses.strain_eq i
   have condition_eq (condition : Option (Rule model.names)) :
@@ -59,13 +60,13 @@ theorem margin_eq {t : ℝ} {s : Sensed start} (senses : Senses motion t s) (i :
 /-- **How far a cell that senses `s` is past a cause** of an event: a condition, or the wait for its
 next tumble. -/
 noncomputable def excessAt (draws : Draws) (s : Sensed start) (i : start.alive) :
-    Option Condition → ℝ
+    Option model.Condition → ℝ
   | some kind => marginAt s i kind
   | none => s.2 (i, .waited) - draws.wait i (start.cell i)
 
 /-- In a motion it is as far past as its numbers have it. -/
 theorem excess_eq {draws : Draws} {t : ℝ} {s : Sensed start} (senses : Senses motion t s)
-    (i : start.alive) (cause : Option Condition) :
+    (i : start.alive) (cause : Option model.Condition) :
     model.events.excess draws (postureAt motion t) i cause = excessAt draws s i cause := by
   cases cause with
   | some kind => exact margin_eq senses i kind
@@ -83,7 +84,7 @@ include inRange sound
 /-- The margin of a sound condition varies continuously. -/
 theorem locallyLipschitz_conditionOf (i : start.alive) {condition : Option (Rule model.names)}
     (holds : condition.all fun rule =>
-      rule.isSoundCondition ((strainAt i).rules model.mechanics.enabled none)) :
+      rule.isSoundCondition ((strainAt i).rules (rangeAt i) none)) :
     LocallyLipschitz fun p : Alike limits reach start × Sensed start =>
       conditionOf (start := p.1.state) p.2 i condition := by
   unfold conditionOf
@@ -96,7 +97,7 @@ theorem locallyLipschitz_conditionOf (i : start.alive) {condition : Option (Rule
       (reads.known (absent := none) (by simp) fun _ mem => reads.growthRate (by simp) mem) holds
 
 /-- **Every margin varies continuously** with the colony and with what its cells sense. -/
-theorem continuous_marginAt_alike (i : start.alive) (kind : Condition) :
+theorem continuous_marginAt_alike (i : start.alive) (kind : model.Condition) :
     Continuous fun p : Alike limits reach start × Sensed start =>
       marginAt (start := p.1.state) p.2 i kind := by
   have strain := isSound_strain sound (start.cell i).mark.strain
@@ -122,9 +123,11 @@ theorem continuous_marginAt_alike (i : start.alive) (kind : Condition) :
   | divisionCondition =>
     exact (locallyLipschitz_conditionOf inRange sound i division).continuous.min room
   | death => exact (locallyLipschitz_conditionOf inRange sound i death).continuous
+  | change k =>
+    exact (locallyLipschitz_conditionOf inRange sound i ((Strain.facts strain).change k)).continuous
 
 /-- Every margin of one colony varies continuously with what its cells sense. -/
-theorem continuous_marginAt (i : start.alive) (kind : Condition) :
+theorem continuous_marginAt (i : start.alive) (kind : model.Condition) :
     Continuous fun s : Sensed start => marginAt s i kind :=
   (continuous_marginAt_alike inRange sound i kind).comp
     (Continuous.prodMk_right (Alike.self inRange))
@@ -167,9 +170,11 @@ theorem exists_senses (sound : model.isSound) (covered : model.coversDevice)
 /-! ### The times at which an event is due -/
 
 /-- There are finitely many kinds of condition. -/
-instance : Finite Condition := by
-  refine Finite.of_injective (fun kind : Condition => match kind with
-    | .divisionLength => (0 : Fin 3) | .divisionCondition => 1 | .death => 2) ?_
+instance : Finite model.Condition := by
+  refine Finite.of_injective (β := Option (Option (Option (Fin model.mostChanges))))
+    (fun kind => match kind with
+      | .divisionLength => none | .divisionCondition => some none | .death => some (some none)
+      | .change k => some (some (some k))) ?_
   intro a b
   cases a <;> cases b <;> simp
 
@@ -180,7 +185,7 @@ theorem isClosed_due {draws : Draws} (sound : model.isSound)
     IsClosed {t ∈ Icc 0 T | ∃ i, model.events.IsDue draws (postureAt motion t) i} := by
   obtain ⟨s, continuous, senses⟩ := exists_senses sound covered inRange T_nonneg solves
   have same : {t ∈ Icc 0 T | ∃ i, model.events.IsDue draws (postureAt motion t) i} =
-      ⋃ i : start.alive, ⋃ cause : Option Condition,
+      ⋃ i : start.alive, ⋃ cause : Option model.Condition,
         {t ∈ Icc 0 T | 0 ≤ excessAt draws (s t) i cause} := by
     ext t
     simp only [mem_ofPred_eq, mem_iUnion]

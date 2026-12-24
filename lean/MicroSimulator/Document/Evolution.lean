@@ -213,12 +213,12 @@ theorem exists_inRange {t : ℝ} (t_mem : t ∈ Icc 0 T) :
       (intervalIntegral.integral_nonneg t_mem.1 fun _ _ => model.events.hazard_nonneg _ _)
   · exact (inRange.orderly.descends i j k rest descends).trans_eq
       (congrArg (2 * ·) (solves.events t t_mem i).symm)
-  · change ((model.strain (motion.cell t i).mark.strain).leastRadius : ℝ) ≤
+  · change ((model.rangeOf (motion.cell t i).mark.strain).leastRadius : ℝ) ≤
       (motion.cell t i).rest.r
     rw [mark i, solves.radius t t_mem i]
     exact inRange.least_radius i
   · change (motion.cell t i).rest.r ≤
-      ((model.strain (motion.cell t i).mark.strain).greatestRadius : ℝ)
+      ((model.rangeOf (motion.cell t i).mark.strain).greatestRadius : ℝ)
     rw [mark i, solves.radius t t_mem i]
     exact inRange.greatest_radius i
   · change ((motion.cell t i).mark.strain, (motion.cell t i).mark.property) ∈ limits.marks
@@ -362,7 +362,7 @@ theorem inRange_postureAt {t : ℝ} (t_mem : t ∈ Icc 0 T) :
     linarith [norm_x_le solves t_mem i]
   · have mark := solves.mark t t_mem i
     change |(motion.cell t i).mark.divisionLength| ≤ _
-    change (model.strain (motion.cell t i).mark.strain).HoldsDivisionLength at bounded
+    change (model.rangeOf (motion.cell t i).mark.strain).holdsLength at bounded
     rw [mark] at bounded ⊢
     refine (inRange.divisionLength_le i bounded).trans ?_
     have more : 0 ≤ ((postureAt motion t).biomass - start.biomass) /

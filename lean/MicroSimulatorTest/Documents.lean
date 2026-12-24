@@ -89,6 +89,31 @@ def plasmids (partitions : List (List (Fin 3))) (shares : List (Fin 3)) : Model 
 #guard !(plasmids [[0, 1]] [1]).validates
 #guard !(plasmids [[0], [0, 1]] []).validates
 
+/-- Names with two strains. -/
+def paired : Vocabulary := { names with strains := 2 }
+
+/-- The level of the species, where there are two strains. -/
+def level : Rule paired := .species (0 : Fin 1)
+
+/-- A culture whose cells become persisters, which do not grow, as they gather a species. The
+changes that lead a persister back are stated. -/
+def persisters (back : List (Transition paired)) : Model where
+  names := paired
+  strain := ![
+    { growth := some (.constant 1)
+      expression := fun _ => some (.binary .subtract (.constant 2) level)
+      divisionLength := some { spread := .normal 3 (1 / 10) }
+      transitions := [⟨(1 : Fin 2), .condition (.binary .greater level (.constant 1))⟩]
+      founders := [{}] },
+    { transitions := back }]
+  environment := { device := chamber, media := fun _ => { diffusion := ⟨50, by norm_num⟩ } }
+
+#guard (persisters []).validates
+-- changes that lead back could follow each other without end
+#guard !(persisters [⟨(0 : Fin 2), .condition (.binary .greater level (.constant 1))⟩]).isSound
+-- a change on contact has no meaning in the library
+#guard !(persisters [⟨(0 : Fin 2), .neighbors [(0 : Fin 2)] 1⟩]).validates
+
 /-- The same culture with daughters that lie across their parent, or any way. -/
 def crossing (axis : DivisionAxis) : Model :=
   { pushing with strain := fun _ => { cell with divisionAxis := axis } }

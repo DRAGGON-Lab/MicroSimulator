@@ -42,10 +42,15 @@ breaks a signal down, is spread over a tent of a radius that the document states
 
 ## The events of a cell
 
-Three kinds of condition end in an event: the length at which a cell divides, a condition on which
-it divides and its death. The length of a cell is that which it has under its load. A cell divides
-only when it has room for two new caps, so the margin of both divisions is at most `l - 2r`. Where a
-cell can divide and die at one instant, it divides.
+Four kinds of condition end in an event: the length at which a cell divides, a condition on which it
+divides, its death, and a condition on which it becomes a cell of another strain. The length of a
+cell is that which it has under its load. A cell divides only when it has room for two new caps, so
+the margin of both divisions is at most `l - 2r`.
+
+Where a cell meets several conditions at one instant, its death comes before all else. Of the
+changes of strain, which a document lists in order, the first counts. A cell that also divides does
+so as a cell of the new strain, and so do its daughters begin. A cell that changes its strain keeps
+all else: its shape, its species and properties, and the length at which it divides.
 
 A division draws a share for the first daughter, and for each daughter a length at which to divide,
 a factor for each species, and a jitter of its axis of at most a thousandth along each coordinate. A
@@ -174,6 +179,10 @@ noncomputable def reading (now : model.Posture) (i : now.alive) : model.names.Re
   cell := now.cell i
   rod := now.rod i
 
+/-- The most changes of strain that a strain of the document lists. -/
+def mostChanges : ℕ :=
+  Finset.univ.sup fun s => (model.strain s).transitions.length
+
 /-- **The kinds of condition** that end in an event of a cell. -/
 inductive Condition where
   /-- the cell reaches the length at which it divides -/
@@ -182,9 +191,11 @@ inductive Condition where
   | divisionCondition
   /-- the cell dies -/
   | death
+  /-- the cell becomes one of another strain, by the change of this number -/
+  | change (k : Fin model.mostChanges)
 
 /-- **The margin of each condition** of a cell. -/
-noncomputable def margin (now : model.Posture) (i : now.alive) : Condition → ℝ
+noncomputable def margin (now : model.Posture) (i : now.alive) : model.Condition → ℝ
   | .divisionLength => (model.strainOf now i).divisionLength.elim (-1) fun _ =>
     min ((now.cell i).pressed.l - (now.cell i).mark.divisionLength)
       ((now.cell i).pressed.l - 2 * (now.cell i).rest.r)
@@ -193,6 +204,24 @@ noncomputable def margin (now : model.Posture) (i : now.alive) : Condition → �
       (model.strainOf now i).divisionCondition)
     ((now.cell i).pressed.l - 2 * (now.cell i).rest.r)
   | .death => (model.strainOf now i).marginOf (model.reading now i) (model.strainOf now i).death
+  | .change k =>
+    (model.strainOf now i).marginOf (model.reading now i) ((model.strainOf now i).changeCondition k)
+
+open Classical in
+/-- **The strain that a cell of the strain `s` becomes one of**, where the changes that are due are
+those of which `due` holds: that of the first, or its own. -/
+noncomputable def nextOf (s : Fin model.names.strains) (due : Fin model.mostChanges → Prop) :
+    Fin model.names.strains :=
+  ((List.finRange _).find? fun k => decide (due k)).elim s fun k =>
+    (model.strain s).transitions[(k : ℕ)]?.elim s (·.target)
+
+/-- **A cell after its change of strain**, or as it was where none is due. -/
+noncomputable def changed (now : model.Posture) (i : now.alive) :
+    Cell (Fin model.names.species) (Mark model.names) :=
+  { now.cell i with
+    mark := { (now.cell i).mark with
+      strain := model.nextOf (now.cell i).mark.strain fun k =>
+        0 ≤ model.margin now i (.change k) } }
 
 end Model
 
@@ -307,24 +336,24 @@ namespace Model
 variable (model : Model)
 
 open Classical in
-/-- **What an event leaves.** A cell that is due to divide, and has room, divides. One that is due
-to die leaves the colony. -/
+/-- **What an event leaves.** A cell that is due to die leaves the colony. One that is due to
+divide, and has room, divides. Any other changes its strain. -/
 noncomputable def jump (now : model.Posture) (i : now.alive) (u : ℕ → unitInterval) :
     model.State :=
   let cell := now.cell i
-  let strain := model.strainOf now i
-  if due : 2 * cell.rest.r ≤ cell.pressed.l ∧
+  let next := (model.changed now i).mark
+  let strain := model.strain next.strain
+  if 0 ≤ model.margin now i .death then now.toState.remove i
+  else if due : 2 * cell.rest.r ≤ cell.pressed.l ∧
       (0 ≤ model.margin now i .divisionLength ∨ 0 ≤ model.margin now i .divisionCondition) then
     let division := strain.division u cell.pressed due.1
     let length (second : Bool) : ℝ := if second then division.second.l else division.first.l
     now.toState.divide i division (strain.turn u cell.rest.p) (strain.inherits u cell.q) fun
       second =>
-      { cell.mark with
-        property := strain.deals u (strain.biomassShare u cell) cell.mark.property second
+      { next with
+        property := strain.deals u (strain.biomassShare u cell) next.property second
         divisionLength := strain.nextDivision (drawFor u second 3) (length second) }
-  else if 0 ≤ model.margin now i .death then
-    now.toState.remove i
-  else now.toState.change i cell.mark
+  else now.toState.change i next
 
 /-- **A cell with this mark stays where it is**: it is held in place, or the model has no
 mechanics. -/
@@ -347,24 +376,25 @@ noncomputable def tumble (now : model.Posture) (i : now.alive) (u : ℕ → unit
     model.State :=
   now.toState.tumble i _ (norm_tumbleDirection (model.strainOf now i).tumblesInPlane u)
 
-/-- **The events of a document**: divisions and deaths on their conditions, and tumbles
-at random. -/
+/-- **The events of a document**: divisions, deaths, and changes of strain on their conditions, and
+tumbles at random. -/
 noncomputable def events :
     Events model.device (Fin model.names.signals) (Fin model.names.species)
       (Mark model.names) where
-  Kind := Condition
+  Kind := model.Condition
   hazard := model.tumbling
   margin := model.margin
   jump := model.jump
   chance := model.tumble
-  OnEdge now i u := (model.strainOf now i).OnEdge u (now.cell i)
+  OnEdge now i u :=
+    (model.strain (model.changed now i).mark.strain).OnEdge u (now.cell i)
   hazard_nonneg := model.tumbling_nonneg
   after_jump now i u fresh := by
     unfold jump
     dsimp only
     split_ifs
-    · exact now.toState.isAfterEvent_divide i _ _ _ _ fresh
     · exact now.toState.isAfterEvent_remove i
+    · exact now.toState.isAfterEvent_divide i _ _ _ _ fresh
     · exact now.toState.isAfterEvent_change i _
   after_chance now i _ := now.toState.isAfterChance_tumble i _
 

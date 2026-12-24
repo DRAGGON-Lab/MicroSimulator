@@ -85,13 +85,13 @@ theorem locallyLipschitz_toLp {X : Type*} [PseudoEMetricSpace X] {f : X → Fin 
 namespace Document.Strain.Reads
 
 variable {names : Vocabulary} {X Y : Type*} [PseudoEMetricSpace X] [PseudoEMetricSpace Y]
-  {strain : Strain names} {pressed : Bool} {reading : X → names.Reading}
+  {strain : Strain names} {range : Range names} {reading : X → names.Reading}
   {colony share : X → ℝ}
 
 /-- Readings along what varies continuously. -/
-theorem comp (reads : strain.Reads pressed reading colony share) {f : Y → X}
+theorem comp (reads : strain.Reads range reading colony share) {f : Y → X}
     (hf : LocallyLipschitz f) :
-    strain.Reads pressed (reading ∘ f) (colony ∘ f) (share ∘ f) where
+    strain.Reads range (reading ∘ f) (colony ∘ f) (share ∘ f) where
   radius_eq _ := reads.radius_eq _
   pressed_le _ := reads.pressed_le _
   share_mem _ := reads.share_mem _
@@ -251,6 +251,10 @@ noncomputable def readingOf (s : Sensed start) (i : start.alive) : model.names.R
 /-- The strain of a cell. -/
 abbrev strainAt (i : start.alive) : Strain model.names :=
   model.strain (start.cell i).mark.strain
+
+/-- What is known of the cells of its strain. -/
+abbrev rangeAt (i : start.alive) : Range model.names :=
+  model.rangeOf (start.cell i).mark.strain
 
 /-- The speed at which the cell swims. -/
 noncomputable def swimOf (s : Sensed start) (i : start.alive) : ℝ :=
@@ -520,7 +524,7 @@ end Moves
 
 /-- **What a cell sees** at any numbers, in a colony alike. -/
 noncomputable def sightOf (i : start.alive) (p : Alike limits reach start × Sensed start) :
-    Sight (strainAt i) model.mechanics.enabled (start.cell i).mark.strain
+    Sight (strainAt i) (rangeAt i) (start.cell i).mark.strain
       (start.cell i).mark.property where
   reading := readingOf (start := p.1.state) p.2 i
   colony := max reach ‖centerOf (start := p.1.state) p.2.2 i‖
@@ -531,6 +535,7 @@ noncomputable def sightOf (i : start.alive) (p : Alike limits reach start × Sen
     have presses := load_pushOf_nonneg (start := p.1.state) p.2.2 i
     ⟨model.loadResponse.nonneg _ presses, model.loadResponse.le_one _ presses⟩
   unpressed none := by
+    rw [pressed_rangeOf] at none
     refine ⟨congrArg Rod.l (Cell.pressed_eq ?_), model.response_eq_one none _⟩
     change compressionOf (start := p.1.state) p.2.2 i = 0
     unfold compressionOf
@@ -602,16 +607,16 @@ include inRange sound
 
 /-- **The cells of all colonies alike read** as their strain does. -/
 theorem readsOf (i : start.alive) :
-    (strainAt i).Reads model.mechanics.enabled (fun p : Alike limits reach start × Sensed start =>
+    (strainAt i).Reads (rangeAt i) (fun p : Alike limits reach start × Sensed start =>
       readingOf (start := p.1.state) p.2 i)
         (fun p => max reach ‖centerOf (start := p.1.state) p.2.2 i‖)
         fun p => model.loadResponse (pushOf (start := p.1.state) p.2.2 i).load :=
-  (Sight.reads (limits.least_property _ (inRange.mark_mem i))
-    (limits.greatest_property _ (inRange.mark_mem i))).comp (locallyLipschitz_sightOf sound i)
+  (Sight.reads (limits.properties _ (inRange.mark_mem i)).least
+    (limits.properties _ (inRange.mark_mem i)).greatest).comp (locallyLipschitz_sightOf sound i)
 
 /-- **What a rate that the check accepts takes of a level** is nothing where the level is zero. -/
 theorem rateOf_nonneg {i : start.alive} {rule : Option (Rule model.names)}
-    {v : model.names.Quantity} (keeps : (strainAt i).keepsNonneg model.mechanics.enabled rule v)
+    {v : model.names.Quantity} (keeps : (strainAt i).keepsNonneg (rangeAt i) rule v)
     {s : Sensed start} (gone : ∀ colony, levels (readingOf s i) colony v = 0) :
     0 ≤ rateOf s i rule :=
   ((readsOf inRange sound i).comp (f := fun _ : Unit => (Alike.self inRange, s))
@@ -620,28 +625,28 @@ theorem rateOf_nonneg {i : start.alive} {rule : Option (Rule model.names)}
 omit inRange in
 /-- The conditions of the check on a rule of expression. -/
 theorem keeps_expression (n : Fin model.names.strains) (q : Fin model.names.species) :
-    (model.strain n).keepsNonneg model.mechanics.enabled ((model.strain n).expression q)
+    (model.strain n).keepsNonneg (model.rangeOf n) ((model.strain n).expression q)
       (.species q) :=
   (Strain.facts (isSound_strain sound n)).expression q
 
 omit inRange in
 /-- The conditions of the check on a rule of exchange. -/
 theorem keeps_exchange (n : Fin model.names.strains) (k : Fin model.names.signals) :
-    (model.strain n).keepsNonneg model.mechanics.enabled ((model.strain n).exchange k)
+    (model.strain n).keepsNonneg (model.rangeOf n) ((model.strain n).exchange k)
       (.signal k) :=
   (Strain.facts (isSound_strain sound n)).exchange k
 
 omit inRange in
 /-- The growth of a cell has a bound that is not negative. -/
 theorem exists_growthBound (n : Fin model.names.strains) :
-    ∃ x, (model.strain n).growthBound model.mechanics.enabled none = some x ∧ x.isNonneg :=
+    ∃ x, (model.strain n).growthBound (model.rangeOf n) none = some x ∧ x.isNonneg :=
   (Option.any_eq_true _ _).mp (Strain.facts (isSound_strain sound n)).growth
 
 omit inRange in
 /-- The degradation of a signal has a bound that is not negative. -/
 theorem exists_degradation {i : start.alive} {k : Fin model.names.signals} :
     (strainAt i).degradation k = none ∨ ∃ rule x, (strainAt i).degradation k = some rule ∧
-      rule.bound ((strainAt i).rules model.mechanics.enabled none) = some x ∧ x.isNonneg := by
+      rule.bound ((strainAt i).rules (rangeAt i) none) = some x ∧ x.isNonneg := by
   have meets := (Strain.facts (isSound_strain sound (start.cell i).mark.strain)).degradation k
   cases rule : (strainAt i).degradation k with
   | none => exact .inl rfl
@@ -669,7 +674,7 @@ theorem growthOf_nonneg (s : Sensed start) (i : start.alive) : 0 ≤ growthOf s 
 /-- What a rule states varies continuously if its bound is known. -/
 private theorem locallyLipschitz_valueOf_of_meets (i : start.alive)
     {rule : Option (Rule model.names)}
-    (meets : Strain.meets rule ((strainAt i).rules model.mechanics.enabled none) fun _ => true) :
+    (meets : Strain.meets rule ((strainAt i).rules (rangeAt i) none) fun _ => true) :
     LocallyLipschitz fun p : Alike limits reach start × Sensed start =>
       (strainAt i).valueOf (readingOf (start := p.1.state) p.2 i) 0 rule := by
   cases rule with
@@ -703,7 +708,7 @@ theorem locallyLipschitz_tumbleOf (i : start.alive) :
 /-- A rate that the check accepts varies continuously. -/
 theorem locallyLipschitz_rateOf {i : start.alive}
     {rule : Strain model.names → Option (Rule model.names)} {v : model.names.Quantity}
-    (keeps : (strainAt i).keepsNonneg model.mechanics.enabled (rule (strainAt i)) v) :
+    (keeps : (strainAt i).keepsNonneg (rangeAt i) (rule (strainAt i)) v) :
     LocallyLipschitz fun p : Alike limits reach start × Sensed start =>
       rateOf (start := p.1.state) p.2 i (rule (strainAt (start := p.1.state) i)) := by
   unfold rateOf

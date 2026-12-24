@@ -44,6 +44,13 @@ in finite time, although neither rate is more than linear for one cell. The plac
 with the colony too, so growth that rises with the place without a limit is refused, and so is a
 cell that swims at the speed `x²`.
 
+*Changes of strain come to an end.* Two strains whose conditions each lead to the other could change
+forever at one instant, so conditions that form a loop are refused. A cell then changes only as
+often as `changesLeft` says. A strain also receives the cells of others, so its rules are checked
+over a `Range` that holds its founders and every cell that may come to be one of it. The check asks
+whether daughters may multiply a species of the whole line, since a line may do so in one strain and
+grow on it in the next.
+
 *Every push has a direction.* A round wall pushes a cell toward its middle, so it must be wider than
 the cells that it holds.
 
@@ -88,29 +95,135 @@ def founderSpecies (founder : Founder names) (s : Fin names.species) : Distribut
   | some level => { spread := .constant level }
   | none => (strain.initialSpecies s).getD { spread := .constant 0 }
 
-/-- What no cell of the strain has less of, for a property. It is not above zero, so a count that a
-division deals out is not below it. -/
-def leastProperty (p : Fin names.properties) : Option ℚ :=
+/-- What no founder of the strain has less of, for a property, or zero. -/
+def leastFounder (p : Fin names.properties) : Option ℚ :=
   (strain.founders.map fun founder => (strain.founderProperty founder p).least).foldl
     (fun a b => a.bind fun a => b.map (min a)) (some 0)
 
-/-- What no founder of the strain has more of. -/
+/-- What no founder of the strain has more of, for a property, or zero. -/
 def greatestFounder (p : Fin names.properties) : Option ℚ :=
   (strain.founders.map fun founder => (strain.founderProperty founder p).greatest).foldl
     (fun a b => a.bind fun a => b.map (max a)) (some 0)
 
-/-- What the counts of a group come to in no founder of the strain. -/
-def greatestCount (group : List (Fin names.properties)) : Option ℕ :=
-  group.foldr (fun p sum => sum.bind fun sum =>
-    (strain.greatestFounder p).map fun most => ⌈most⌉₊ + sum) (some 0)
+/-- What the counts of a group come to at most, for cells with at most `most` of each kind. -/
+def greatestCount (most : Fin names.properties → Option ℚ) (group : List (Fin names.properties)) :
+    Option ℕ :=
+  group.foldr (fun p sum => sum.bind fun sum => (most p).map fun most => ⌈most⌉₊ + sum) (some 0)
 
-/-- **What no cell of the strain has more of.** A daughter may get all copies of a group in one
-kind, and a founder's molecules are rounded to a whole number. -/
-def greatestProperty (p : Fin names.properties) : Option ℚ :=
+/-- **What no descendant has more of**, in a line of the strain whose first cell has at most `most`
+of each kind. A daughter may get all copies of a group in one kind, and molecules are rounded to a
+whole number. -/
+def greatestDealt (most : Fin names.properties → Option ℚ) (p : Fin names.properties) : Option ℚ :=
   match strain.partitions.find? (p ∈ ·) with
-  | some group => (strain.greatestCount group).map (↑)
-  | none => if p ∈ strain.shares then (strain.greatestFounder p).map fun most => (⌈most⌉₊ : ℚ)
-    else strain.greatestFounder p
+  | some group => (greatestCount most group).map (↑)
+  | none => if p ∈ strain.shares then (most p).map fun most => (⌈most⌉₊ : ℚ) else most p
+
+/-- **The lengths drawn for the strain have bounds.** -/
+def holdsLength : Bool :=
+  strain.divisionLength.all fun length => length.least.isSome && length.greatest.isSome
+
+end Document.Strain
+
+/-! ### The range of a strain -/
+
+/-- The one number is known to be at most the other, which is none where no number bounds it. -/
+def isAtMost (a b : Option ℚ) : Bool :=
+  b.all fun b => a.any (· ≤ b)
+
+/-- The one number is known to be at least the other, which is none where no number bounds it. -/
+def isAtLeast (a b : Option ℚ) : Bool :=
+  b.all fun b => a.any (b ≤ ·)
+
+/-- **What is known of all cells of a strain**, whichever strain their line began in. -/
+structure Document.Range (names : Vocabulary) where
+  /-- a load may make cells shorter -/
+  pressed : Bool
+  /-- no cell is thinner -/
+  leastRadius : ℚ
+  /-- no cell is thicker -/
+  greatestRadius : ℚ
+  /-- no cell has less of a property -/
+  leastProperty : Fin names.properties → Option ℚ
+  /-- no cell has more of a property when it first is of the strain -/
+  most : Fin names.properties → Option ℚ
+  /-- no cell has more of a property -/
+  greatestProperty : Fin names.properties → Option ℚ
+  /-- the lengths at which the cells divide have bounds -/
+  holdsLength : Bool
+  /-- a cell has a radius -/
+  leastRadius_pos : 0 < leastRadius
+  /-- counts may fall to zero -/
+  leastProperty_nonpos : ∀ p low, leastProperty p = some low → low ≤ 0
+
+/-- **The cells of the one range are in the other** as they first come to it. -/
+def Document.Range.within {names : Vocabulary} (range other : Range names) : Bool :=
+  other.leastRadius ≤ range.leastRadius && range.greatestRadius ≤ other.greatestRadius &&
+  decide (∀ p, isAtLeast (range.leastProperty p) (other.leastProperty p)) &&
+  decide (∀ p, isAtMost (range.most p) (other.most p)) &&
+  (!other.holdsLength || range.holdsLength)
+
+namespace Document.Strain
+
+variable {names : Vocabulary} (strain : Strain names)
+
+/-- A list of positive numbers has a positive least. -/
+theorem foldl_min_pos (list : List ℚ) (pos : ∀ a ∈ list, 0 < a) {b : ℚ} (b_pos : 0 < b) :
+    0 < list.foldl min b := by
+  induction list generalizing b with
+  | nil => exact b_pos
+  | cons a list step =>
+    exact step (fun c c_mem => pos c (List.mem_cons_of_mem _ c_mem))
+      (lt_min b_pos (pos a List.mem_cons_self))
+
+/-- A list of numbers has no greater least than what it starts with. -/
+theorem foldl_least_nonpos (list : List (Option ℚ)) {a : Option ℚ} {low : ℚ}
+    (nonpos : ∀ v, a = some v → v ≤ 0)
+    (least : list.foldl (fun a b => a.bind fun a => b.map (min a)) a = some low) : low ≤ 0 := by
+  induction list generalizing a with
+  | nil => exact nonpos low least
+  | cons c list step =>
+    refine step (fun v v_eq => ?_) least
+    rcases a with _ | a
+    · simp at v_eq
+    rcases c with _ | c
+    · simp at v_eq
+    have eq : min a c = v := Option.some.inj v_eq
+    exact (eq.symm.trans_le (min_le_left _ _)).trans (nonpos a rfl)
+
+/-- **The range of the founders** of a strain and of all that descend from them within it. -/
+def founded (pressed : Bool) : Range names where
+  pressed := pressed
+  leastRadius := strain.leastRadius
+  greatestRadius := strain.greatestRadius
+  leastProperty := strain.leastFounder
+  most := strain.greatestFounder
+  greatestProperty := strain.greatestDealt strain.greatestFounder
+  holdsLength := strain.holdsLength
+  leastRadius_pos := foldl_min_pos _ (fun a a_mem => by
+    rcases List.mem_cons.mp a_mem with rfl | a_mem
+    · exact strain.radius.2
+    · obtain ⟨founder, _, rfl⟩ := List.mem_map.mp a_mem
+      exact (founder.radius.getD strain.radius).2) strain.radius.2
+  leastProperty_nonpos _ _ := foldl_least_nonpos _ (by simp)
+
+/-- **A range with more cells in it**: those that come from another strain, with the range
+`other`. -/
+def joined (range other : Range names) : Range names :=
+  let most (p : Fin names.properties) : Option ℚ :=
+    (range.most p).bind fun a => (other.greatestProperty p).map (max a)
+  { pressed := range.pressed
+    leastRadius := min range.leastRadius other.leastRadius
+    greatestRadius := max range.greatestRadius other.greatestRadius
+    leastProperty := fun p =>
+      (range.leastProperty p).bind fun a => (other.leastProperty p).map (min a)
+    most := most
+    greatestProperty := strain.greatestDealt most
+    holdsLength := range.holdsLength && other.holdsLength
+    leastRadius_pos := lt_min range.leastRadius_pos other.leastRadius_pos
+    leastProperty_nonpos := fun p low low_eq => by
+      obtain ⟨a, a_eq, rest⟩ := Option.bind_eq_some_iff.mp low_eq
+      obtain ⟨b, _, rfl⟩ := Option.map_eq_some_iff.mp rest
+      exact (min_le_left _ _).trans (range.leastProperty_nonpos p a a_eq) }
 
 /-! ### What is known of a cell -/
 
@@ -132,48 +245,48 @@ def extent (pressed : Bool) (least : ℚ) : Bound (Fin names.signals) (Fin names
 growth is `growth`. The volume and the surface of a rod of radius `r` are more than `6 r³` and
 `12 r²`. The length at which a cell divides is known where its draws have bounds.
 
-Where cells are `pressed`, a load may leave a cell any part of its length at rest, and that is the
+Where cells are pressed, a load may leave a cell any part of its length at rest, and that is the
 length it reads. Its volume is that of its rod at rest. -/
-def known (pressed : Bool) (absent : Option names.Quantity)
+def _root_.MicroSimulator.Document.Range.known (range : Range names)
+    (absent : Option names.Quantity)
     (growth : Option (Bound (Fin names.signals) (Fin names.species))) :
     Known (Fin names.signals) (Fin names.species) (Fin names.properties) where
   signal k := level absent (.signal k)
   species s := level absent (.species s)
   property p := { Bound.ofSteady with
-    least := strain.leastProperty p, greatest := strain.greatestProperty p }
+    least := range.leastProperty p, greatest := range.greatestProperty p }
   cell
     | .x | .y | .z => some .reach
-    | .divisionLength => if strain.divisionLength.all fun length =>
-        length.least.isSome && length.greatest.isSome then some .reach else none
-    | .length => some ((level none .length).under pressed)
+    | .divisionLength => if range.holdsLength then some .reach else none
+    | .length => some ((level none .length).under range.pressed)
     | .radius => some
-      ⟨some strain.leastRadius, some strain.greatestRadius, [0], [], []⟩
-    | .volume => some (extent false (6 * strain.leastRadius ^ 3))
-    | .surfaceArea => some (extent pressed (12 * strain.leastRadius ^ 2))
+      ⟨some range.leastRadius, some range.greatestRadius, [0], [], []⟩
+    | .volume => some (extent false (6 * range.leastRadius ^ 3))
+    | .surfaceArea => some (extent range.pressed (12 * range.leastRadius ^ 2))
     | .strain => some ⟨some 0, some names.strains, [0], [], []⟩
     | .growthRate => growth
     | .volumeChangeRate | .anchor _ => none
 
 /-- **The bound of a rule**, which may read the rate of growth and not the rate at which the cell
 gains biomass. A strain without growth has the rate zero. -/
-def growthBound (pressed : Bool) (absent : Option names.Quantity) :
+def growthBound (range : Range names) (absent : Option names.Quantity) :
     Option (Bound (Fin names.signals) (Fin names.species)) :=
-  strain.growth.elim (some (.constant 0)) fun rule => rule.bound (strain.known pressed absent none)
+  strain.growth.elim (some (.constant 0)) fun rule => rule.bound (range.known absent none)
 
 /-- What a rule can read. -/
-def rules (pressed : Bool) (absent : Option names.Quantity) :
+def rules (range : Range names) (absent : Option names.Quantity) :
     Known (Fin names.signals) (Fin names.species) (Fin names.properties) :=
-  strain.known pressed absent (strain.growthBound pressed absent)
+  range.known absent (strain.growthBound range absent)
 
 /-- What a rate can read: also the rate at which the cell gains biomass, which a load may
 lessen. -/
-def rates (pressed : Bool) (absent : Option names.Quantity) :
+def rates (range : Range names) (absent : Option names.Quantity) :
     Known (Fin names.signals) (Fin names.species) (Fin names.properties) :=
-  { strain.rules pressed absent with
+  { strain.rules range absent with
     cell := fun
-      | .volumeChangeRate => (strain.growthBound pressed absent).map fun growth =>
-        (growth.mul (extent false (6 * strain.leastRadius ^ 3)).tidy).tidy.under pressed
-      | terminal => (strain.rules pressed absent).cell terminal }
+      | .volumeChangeRate => (strain.growthBound range absent).map fun growth =>
+        (growth.mul (extent false (6 * range.leastRadius ^ 3)).tidy).tidy.under range.pressed
+      | terminal => (strain.rules range absent).cell terminal }
 
 /-! ### The conditions on one strain -/
 
@@ -185,9 +298,9 @@ def meets (rule : Option (Rule names))
 
 /-- **A rate keeps a level from becoming negative**: it has a bound, and is not negative where the
 level is zero. -/
-def keepsNonneg (pressed : Bool) (rule : Option (Rule names)) (v : names.Quantity) : Bool :=
-  meets rule (strain.rates pressed none) (fun _ => true) &&
-    meets rule (strain.rates pressed (some v)) Bound.isNonneg
+def keepsNonneg (range : Range names) (rule : Option (Rule names)) (v : names.Quantity) : Bool :=
+  meets rule (strain.rates range none) (fun _ => true) &&
+    meets rule (strain.rates range (some v)) Bound.isNonneg
 
 /-- A distribution has no negative draw. -/
 def hasNonneg (distribution : Option Distribution) : Bool :=
@@ -196,53 +309,61 @@ def hasNonneg (distribution : Option Distribution) : Bool :=
 /-- **A sound strain**: its rates vary continuously and make nothing negative, its conditions have
 boundaries, what it draws can be used, its cells swim at a speed and tumble at a rate that vary
 continuously, and no property is dealt out twice at division. -/
-def isSound (pressed : Bool) : Bool :=
-  (strain.growthBound pressed none).any Bound.isNonneg &&
-  decide (∀ s, strain.keepsNonneg pressed (strain.expression s) (.species s)) &&
-  decide (∀ k, strain.keepsNonneg pressed (strain.exchange k) (.signal k)) &&
-  decide (∀ k, meets (strain.degradation k) (strain.rules pressed none) Bound.isNonneg) &&
-  [strain.divisionCondition, strain.death].all
-    (·.all fun condition => condition.isSoundCondition (strain.rules pressed none)) &&
+def isSound (range : Range names) : Bool :=
+  (strain.growthBound range none).any Bound.isNonneg &&
+  decide (∀ s, strain.keepsNonneg range (strain.expression s) (.species s)) &&
+  decide (∀ k, strain.keepsNonneg range (strain.exchange k) (.signal k)) &&
+  decide (∀ k, meets (strain.degradation k) (strain.rules range none) Bound.isNonneg) &&
+  ([strain.divisionCondition, strain.death] ++
+    (List.range strain.transitions.length).map strain.changeCondition).all
+    (·.all fun condition => condition.isSoundCondition (strain.rules range none)) &&
   decide (∀ s, hasNonneg (strain.initialSpecies s) && hasNonneg (strain.inheritance s)) &&
   strain.divisionFraction.all (fun share =>
     share.least.any (0 < ·) && share.greatest.any (· < 1)) &&
   [strain.swimming, strain.tumbling].all
-    (meets · (strain.rules pressed none) fun _ => true) &&
+    (meets · (strain.rules range none) fun _ => true) &&
   decide (strain.partitions.flatten ++ strain.shares).Nodup
 
 /-- **What the check says of a strain**, one fact for each condition. -/
-structure Facts (pressed : Bool) (strain : Strain names) : Prop where
+structure Facts (range : Range names) (strain : Strain names) : Prop where
   /-- growth varies continuously and is not negative -/
-  growth : (strain.growthBound pressed none).any Bound.isNonneg
+  growth : (strain.growthBound range none).any Bound.isNonneg
   /-- expression makes no level negative -/
-  expression : ∀ s, strain.keepsNonneg pressed (strain.expression s) (.species s)
+  expression : ∀ s, strain.keepsNonneg range (strain.expression s) (.species s)
   /-- exchange makes no concentration negative -/
-  exchange : ∀ k, strain.keepsNonneg pressed (strain.exchange k) (.signal k)
+  exchange : ∀ k, strain.keepsNonneg range (strain.exchange k) (.signal k)
   /-- degradation varies continuously and is not negative -/
-  degradation : ∀ k, meets (strain.degradation k) (strain.rules pressed none) Bound.isNonneg
+  degradation : ∀ k, meets (strain.degradation k) (strain.rules range none) Bound.isNonneg
   /-- the condition of division has a boundary -/
   divisionCondition : strain.divisionCondition.all fun condition =>
-    condition.isSoundCondition (strain.rules pressed none)
+    condition.isSoundCondition (strain.rules range none)
   /-- the condition of death has a boundary -/
   death : strain.death.all fun condition =>
-    condition.isSoundCondition (strain.rules pressed none)
+    condition.isSoundCondition (strain.rules range none)
+  /-- the condition of each change of strain has a boundary -/
+  change : ∀ k, (strain.changeCondition k).all fun condition =>
+    condition.isSoundCondition (strain.rules range none)
   /-- no founder draws a negative level -/
   initialSpecies : ∀ s, hasNonneg (strain.initialSpecies s)
   /-- the speed at which a cell swims varies continuously -/
-  swimming : meets strain.swimming (strain.rules pressed none) fun _ => true
+  swimming : meets strain.swimming (strain.rules range none) fun _ => true
   /-- the rate at which a cell tumbles varies continuously -/
-  tumbling : meets strain.tumbling (strain.rules pressed none) fun _ => true
+  tumbling : meets strain.tumbling (strain.rules range none) fun _ => true
   /-- no property is dealt out twice -/
   nodup : (strain.partitions.flatten ++ strain.shares).Nodup
 
 variable {strain} in
 /-- **A sound strain meets every condition.** -/
-theorem facts {pressed : Bool} (sound : strain.isSound pressed) : Facts pressed strain := by
-  simp only [isSound, Bool.and_eq_true, List.all_cons, List.all_nil, decide_eq_true_eq] at sound
+theorem facts {range : Range names} (sound : strain.isSound range) : Facts range strain := by
+  simp only [isSound, Bool.and_eq_true, List.all_cons, List.all_nil, decide_eq_true_eq,
+    List.all_append, List.all_map] at sound
   obtain ⟨⟨⟨⟨⟨⟨⟨⟨growth, expression⟩, exchange⟩, degradation⟩, conditions⟩, species⟩, _⟩, motility⟩,
     nodup⟩ := sound
-  exact ⟨growth, expression, exchange, degradation, conditions.1, conditions.2.1,
+  refine ⟨growth, expression, exchange, degradation, conditions.1.1, conditions.1.2.1, fun k => ?_,
     fun s => (species s).1, motility.1, motility.2.1, nodup⟩
+  by_cases listed : k < strain.transitions.length
+  · exact List.all_eq_true.mp conditions.2 k (List.mem_range.mpr listed)
+  · simp [changeCondition, List.getElem?_eq_none (not_lt.mp listed)]
 
 end Document.Strain
 
@@ -250,23 +371,108 @@ namespace Model
 
 variable (model : Model)
 
+/-! ### Lines of cells -/
+
+/-- **A cell of the one strain may become one of the other**, in one change. -/
+def becomes (strain other : Fin model.names.strains) : Bool :=
+  (model.strain strain).transitions.any (·.target = other)
+
+/-- What `n` changes of strain bring into the range of a strain. -/
+def rangeAfter : ℕ → Fin model.names.strains → Range model.names
+  | 0, s => (model.strain s).founded model.mechanics.enabled
+  | n + 1, s => ((List.finRange _).filter (model.becomes · s)).foldl
+    (fun range other => (model.strain s).joined range (rangeAfter n other))
+      ((model.strain s).founded model.mechanics.enabled)
+
+/-- **The range of a strain**: that of its founders and of all cells that may become ones of it. -/
+def rangeOf (s : Fin model.names.strains) : Range model.names :=
+  model.rangeAfter model.names.strains s
+
+/-- The most changes of strain that a cell of a strain can go through, counted up to `n`. -/
+def changesWithin : ℕ → Fin model.names.strains → ℕ
+  | 0, _ => 0
+  | n + 1, s => ((List.finRange _).filter (model.becomes s)).foldl
+    (fun most other => max most (changesWithin n other + 1)) 0
+
+/-- **The most changes of strain that a cell can go through**, where they have no loop. -/
+def changesLeft (s : Fin model.names.strains) : ℕ :=
+  model.changesWithin model.names.strains s
+
+/-- The strains that a cell and all of its line may have been of or may come to be, found in `n`
+steps. -/
+def familyWithin (s : Fin model.names.strains) : ℕ → Finset (Fin model.names.strains)
+  | 0 => {s}
+  | n + 1 => familyWithin s n ∪
+    Finset.univ.filter fun other => ∃ known ∈ familyWithin s n,
+      model.becomes known other ∨ model.becomes other known
+
+/-- Some daughter may have more of a species than its parent had. -/
+def multipliesNow (strain : Fin model.names.strains) (s : Fin model.names.species) : Bool :=
+  ((model.strain strain).inheritance s).any fun factor => !factor.greatest.any (· ≤ 1)
+
+/-- **A line of cells may multiply a species**: in this strain, or in another that its cells may
+have been of or may come to be. -/
+def multiplies (strain : Fin model.names.strains) (s : Fin model.names.species) : Bool :=
+  decide (∃ other ∈ model.familyWithin strain model.names.strains, model.multipliesNow other s)
+
+/-- **Lines of cells change strain only so often**, since the changes have no loop. The range of
+each strain holds its founders and the cells that become ones of it, and all strains of a line are
+said to multiply the same species. -/
+def isLineal : Bool :=
+  decide (∀ s, ((model.strain s).founded model.mechanics.enabled).within (model.rangeOf s)) &&
+  decide (∀ s other, model.becomes s other →
+    (model.rangeOf s).within (model.rangeOf other) ∧
+    (∀ p, isAtMost ((model.rangeOf s).greatestProperty p) ((model.rangeOf other).most p)) ∧
+    model.changesLeft other < model.changesLeft s ∧
+    ∀ q, model.multiplies s q = model.multiplies other q) &&
+  decide (∀ s q, model.multipliesNow s q → model.multiplies s q)
+
+/-- What no cell of a strain has more of follows from what no cell brings to it. -/
+theorem greatestProperty_rangeOf (s : Fin model.names.strains) :
+    (model.rangeOf s).greatestProperty =
+      (model.strain s).greatestDealt (model.rangeOf s).most := by
+  have joins (list : List (Fin model.names.strains)) (other : Fin model.names.strains → Range _)
+      (range : Range model.names)
+      (eq : range.greatestProperty = (model.strain s).greatestDealt range.most) :
+      let last := list.foldl (fun range t => (model.strain s).joined range (other t)) range
+      last.greatestProperty = (model.strain s).greatestDealt last.most := by
+    induction list generalizing range with
+    | nil => exact eq
+    | cons t list step => exact step _ rfl
+  unfold rangeOf
+  cases model.names.strains with
+  | zero => rfl
+  | succ n => exact joins _ _ _ rfl
+
+/-- Whether a load presses cells is a matter of the model. -/
+@[simp]
+theorem pressed_rangeOf (s : Fin model.names.strains) :
+    (model.rangeOf s).pressed = model.mechanics.enabled := by
+  have joins (list : List (Fin model.names.strains)) (other : Fin model.names.strains → Range _)
+      (range : Range model.names) :
+      (list.foldl (fun range t => (model.strain s).joined range (other t)) range).pressed =
+        range.pressed := by
+    induction list generalizing range with
+    | nil => rfl
+    | cons t list step => exact step _
+  unfold rangeOf
+  cases model.names.strains with
+  | zero => rfl
+  | succ n => exact joins _ _ _
+
 /-! ### Nothing runs away -/
 
 /-- What bounds the positive part of a rate. -/
 def rise (strain : Fin model.names.strains) (rule : Option (Rule model.names)) :
     List (Monomial (Fin model.names.signals) (Fin model.names.species)) :=
-  (rule.bind (·.bound ((model.strain strain).rates model.mechanics.enabled none))).elim []
+  (rule.bind (·.bound ((model.strain strain).rates (model.rangeOf strain) none))).elim []
     Bound.rise
 
 /-- What bounds the negative part of a rate. -/
 def fall (strain : Fin model.names.strains) (rule : Option (Rule model.names)) :
     List (Monomial (Fin model.names.signals) (Fin model.names.species)) :=
-  (rule.bind (·.bound ((model.strain strain).rates model.mechanics.enabled none))).elim []
+  (rule.bind (·.bound ((model.strain strain).rates (model.rangeOf strain) none))).elim []
     Bound.fall
-
-/-- Some daughter may have more of a species than its parent had. -/
-def multiplies (strain : Fin model.names.strains) (s : Fin model.names.species) : Bool :=
-  ((model.strain strain).inheritance s).any fun factor => !factor.greatest.any (· ≤ 1)
 
 /-- **What the production of a quantity grows with.** A cell gives a signal what its rule states,
 and the colony gives as many times that as it has cells. A species is produced by its rule, and by
@@ -325,7 +531,7 @@ def _root_.MicroSimulator.Document.Wall.bore : Wall → Option Positive
 wall is toward its middle, which is no direction for a cell that is there. -/
 def fits : Bool :=
   !model.mechanics.enabled || model.environment.device.walls.all fun wall =>
-    wall.bore.all fun W => decide (∀ s, (model.strain s).greatestRadius < W)
+    wall.bore.all fun W => decide (∀ s, (model.rangeOf s).greatestRadius < W)
 
 /-! ### What flows -/
 
@@ -360,18 +566,39 @@ def isStraight : Bool :=
 
 /-- **Sound models.** The conditions that a model needs to be well posed. -/
 def isSound : Bool :=
-  decide (∀ s, (model.strain s).isSound model.mechanics.enabled) &&
-    model.isTame && model.fits && model.isStraight
+  decide (∀ s, (model.strain s).isSound (model.rangeOf s)) &&
+    model.isTame && model.fits && model.isStraight && model.isLineal
+
+variable {model} in
+/-- **What the check says of a model**, one fact for each condition. -/
+structure Facts (model : Model) : Prop where
+  /-- every strain is sound -/
+  strain : ∀ s, (model.strain s).isSound (model.rangeOf s)
+  /-- nothing runs away -/
+  tame : model.isTame
+  /-- round walls are wide enough -/
+  fits : model.fits
+  /-- open sides lie across one axis -/
+  straight : model.isStraight
+  /-- lines of cells change strain only so often -/
+  lineal : model.isLineal
+
+variable {model} in
+/-- **A sound model meets every condition.** -/
+theorem facts (sound : model.isSound) : Facts model := by
+  simp only [isSound, Bool.and_eq_true, decide_eq_true_eq] at sound
+  obtain ⟨⟨⟨⟨strain, tame⟩, fits⟩, straight⟩, lineal⟩ := sound
+  exact ⟨strain, tame, fits, straight, lineal⟩
 
 /-! ### What is covered -/
 
-/-- A strain uses only what is covered: growth, chemistry, runs and tumbles, division, and
-death. -/
+/-- A strain uses only what is covered: growth, chemistry, runs and tumbles, division, death, and
+changes of strain on conditions. -/
 def coversStrain (strain : Strain model.names) : Bool :=
   strain.reactions.isEmpty && !strain.anchors &&
   decide (∀ s, (strain.cohesion s).isNone) && strain.jointStrength = 0 &&
   strain.diffusionInside.1 = 1 && decide (∀ s, (strain.shedding s).isNone) &&
-  strain.transitions.isEmpty
+  strain.transitions.all fun change => change.trigger matches .condition _
 
 /-- A device is covered: a floor, or a chamber whose walls do not hold signals. A model with signals
 or ports has a region for them, and a port of a chamber opens its whole side. -/
@@ -384,8 +611,9 @@ def coversDevice : Bool :=
   | .layout .. | .dish .. => false
 
 /-- **Covered models**: those whose every feature has a meaning in the library. Their cells grow,
-swim, tumble, push on each other and on walls, exchange signals, divide, and die. They do not stick
-to anything. Fluid may flow through their chamber, and does not feel them. -/
+swim, tumble, push on each other and on walls, exchange signals, divide, change their strain on a
+condition, and die. They do not stick to anything. Fluid may flow through their chamber, and does
+not feel them. -/
 def isCovered : Bool :=
   decide (∀ s, model.coversStrain (model.strain s)) && model.coversDevice &&
   !model.flowFeedback.enabled &&
@@ -396,12 +624,18 @@ def isCovered : Bool :=
 /-- **Every assigned species has a value**, and it varies continuously with what a cell reads. -/
 def isSettled : Bool :=
   decide (∀ s, (model.strain s).isSettled ∧ ∀ v, Strain.meets ((model.strain s).assigned v)
-    ((model.resolved.strain s).rules model.mechanics.enabled none) fun _ => true)
+    ((model.resolved.strain s).rules (model.resolved.rangeOf s) none) fun _ => true)
+
+/-- **A cell keeps to its assigned species** as it changes its strain: the new strain assigns all
+that the old one does. -/
+def keepsAssigned : Bool :=
+  decide (∀ s other, model.becomes s other → ∀ v,
+    ((model.strain s).assignment v).isSome → ((model.strain other).assignment v).isSome)
 
 /-- **The check of a document.** Its assigned species have values, and the document in which these
 are written out is sound and covered. -/
 def validates : Bool :=
-  model.isSettled && model.resolved.isCovered && model.resolved.isSound
+  model.isSettled && model.keepsAssigned && model.resolved.isCovered && model.resolved.isSound
 
 end Model
 

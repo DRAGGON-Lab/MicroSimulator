@@ -44,22 +44,21 @@ variable {model : Model} {limits : model.Limits} {reach : ℝ} {now : model.Post
 
 /-- The strain of a cell in range is sound. -/
 theorem isSound_strain (sound : model.isSound) (s : Fin model.names.strains) :
-    (model.strain s).isSound model.mechanics.enabled :=
-  of_decide_eq_true (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp
-    (Bool.and_eq_true_iff.mp sound).1).1).1 s
+    (model.strain s).isSound (model.rangeOf s) :=
+  (facts sound).strain s
 
 /-- Nothing in a sound model runs away. -/
 theorem isTame_of_isSound (sound : model.isSound) : model.isTame :=
-  (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp sound).1).1).2
+  (facts sound).tame
 
 /-- The open sides of a sound model lie across one axis. -/
 theorem isStraight_of_isSound (sound : model.isSound) : model.isStraight :=
-  (Bool.and_eq_true_iff.mp sound).2
+  (facts sound).straight
 
 /-- **What pushes in a sound model is regular** among cells in range. -/
 theorem isRegular_of_isSound (sound : model.isSound) (limits : model.Limits) :
     model.contacts.IsRegular limits.thinnest limits.thickest := by
-  have fits := (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp sound).1).2
+  have fits := (facts sound).fits
   unfold Model.fits at fits
   by_cases pushes : model.mechanics.enabled
   · simp only [pushes, Bool.not_true, Bool.false_or, List.all_eq_true, Option.all_eq_true,
@@ -77,11 +76,11 @@ theorem InRange.growthRate_nonneg (sound : model.isSound)
     (within : InRange limits reach now.toState) (bears : model.Bears now)
     (i : now.alive) : 0 ≤ (model.strainOf now i).growthRate (model.reading now i) := by
   have bounded : ((model.strain (now.cell i).mark.strain).growthBound
-      model.mechanics.enabled none).any Bound.isNonneg :=
+      (model.rangeOf (now.cell i).mark.strain) none).any Bound.isNonneg :=
     (Strain.facts (isSound_strain sound _)).growth
   obtain ⟨x, x_eq, sign⟩ := (Option.any_eq_true _ _).mp bounded
-  exact ((Sight.reads (limits.least_property _ (within.mark_mem i))
-    (limits.greatest_property _ (within.mark_mem i))).growthRate (absent := none) (by simp)
+  exact ((Sight.reads (limits.properties _ (within.mark_mem i)).least
+    (limits.properties _ (within.mark_mem i)).greatest).growthRate (absent := none) (by simp)
     x_eq).nonneg sign (within.sight bears i)
 
 /-- A load slows growth or leaves it. -/
@@ -104,7 +103,7 @@ private theorem exists_value_le (covered : model.coversDevice)
     (list : Fin model.names.strains →
       List (Monomial (Fin model.names.signals) (Fin model.names.species)))
     (each : ∀ K : ℝ, ∀ mark ∈ limits.marks, ∃ C : ℝ, 0 ≤ C ∧
-      ∀ sight : Sight (model.strain mark.1) model.mechanics.enabled mark.1 mark.2,
+      ∀ sight : Sight (model.strain mark.1) (model.rangeOf mark.1) mark.1 mark.2,
         Within (list mark.1) (levels sight.reading sight.colony) K →
           value mark.1 sight.reading sight.share ≤
             C * total (list mark.1) (levels sight.reading sight.colony)) (K : ℝ) :
@@ -116,7 +115,7 @@ private theorem exists_value_le (covered : model.coversDevice)
   obtain ⟨W, one_le, read_le⟩ := exists_read_le covered limits
   have W_nonneg : 0 ≤ W := zero_le_one.trans one_le
   obtain ⟨C, C_nonneg, bound⟩ := exists_constant limits.finite
-    (P := fun mark C => ∀ sight : Sight (model.strain mark.1) model.mechanics.enabled mark.1 mark.2,
+    (P := fun mark C => ∀ sight : Sight (model.strain mark.1) (model.rangeOf mark.1) mark.1 mark.2,
       Within (list mark.1) (levels sight.reading sight.colony) (W * K) →
         value mark.1 sight.reading sight.share ≤
           C * total (list mark.1) (levels sight.reading sight.colony))
@@ -151,7 +150,7 @@ theorem exists_growth_le (sound : model.isSound) (covered : model.coversDevice) 
     (fun s reading share => (model.strain s).growthRate reading * share)
     (fun s => model.rise s (model.strain s).growth) (fun K mark mark_mem => by
       obtain ⟨C, C_nonneg, bound⟩ := exists_growthRate_le (isSound_strain sound mark.1)
-        (limits.least_property mark mark_mem) (limits.greatest_property mark mark_mem) K
+        (limits.properties mark mark_mem).least (limits.properties mark mark_mem).greatest K
       refine ⟨C, C_nonneg, fun sight within => ?_⟩
       obtain ⟨nonneg, le⟩ := bound sight within
       exact (mul_le_of_le_one_right nonneg sight.share_mem.2).trans le) K
@@ -159,7 +158,7 @@ theorem exists_growth_le (sound : model.isSound) (covered : model.coversDevice) 
 /-- **One constant for a rate of all cells in range.** -/
 theorem exists_rate_le (covered : model.coversDevice)
     (rule : Fin model.names.strains → Option (Rule model.names)) (v : model.names.Quantity)
-    (keeps : ∀ s, (model.strain s).keepsNonneg model.mechanics.enabled (rule s) v) (K : ℝ) :
+    (keeps : ∀ s, (model.strain s).keepsNonneg (model.rangeOf s) (rule s) v) (K : ℝ) :
     ∃ C : ℝ, 0 ≤ C ∧ ∀ (reach : ℝ) (now : model.Posture)
       (_ : InRange limits reach now.toState) (_ : model.Bears now)
       (i : now.alive),
@@ -174,7 +173,7 @@ theorem exists_rate_le (covered : model.coversDevice)
     (fun s reading share => (model.strain s).valueOf reading
       ((model.strain s).growthRate reading * share * reading.cell.rest.B) (rule s))
     (fun s => model.rise s (rule s)) (fun K mark mark_mem => exists_valueOf_le (keeps mark.1)
-      (limits.least_property mark mark_mem) (limits.greatest_property mark mark_mem) K) K
+      (limits.properties mark mark_mem).least (limits.properties mark mark_mem).greatest K) K
 
 /-- **The speed at which a cell swims**, backward where it is negative. -/
 noncomputable def swimmingOf (now : model.Posture) (i : now.alive) : ℝ :=
@@ -291,7 +290,7 @@ theorem exists_swimming_le (sound : model.isSound) (covered : model.coversDevice
     (fun s reading _ => |(model.strain s).valueOf reading 0 (model.strain s).swimming|) list
     (fun K mark mark_mem => exists_abs_valueOf_le
       (Strain.facts (isSound_strain sound mark.1)).swimming
-      (limits.least_property mark mark_mem) (limits.greatest_property mark mark_mem) K) K
+      (limits.properties mark mark_mem).least (limits.properties mark mark_mem).greatest K) K
   have subset s : list s ⊆ model.production .colony := fun t t_mem => by
     refine List.mem_append_right _ ?_
     rw [ite_eq_left pushes]
@@ -332,7 +331,7 @@ theorem exists_tumbling_le (sound : model.isSound) (covered : model.coversDevice
     (fun s reading _ => |(model.strain s).valueOf reading 0 (model.strain s).tumbling|) list
     (fun K mark mark_mem => exists_abs_valueOf_le
       (Strain.facts (isSound_strain sound mark.1)).tumbling
-      (limits.least_property mark mark_mem) (limits.greatest_property mark mark_mem) K) K
+      (limits.properties mark mark_mem).least (limits.properties mark mark_mem).greatest K) K
   choose D D_nonneg small using fun s => exists_total_le_of_le (list s) K
   refine ⟨C * ∑ s, D s, mul_nonneg C_nonneg (Finset.sum_nonneg fun s _ => D_nonneg s),
     fun reach now range bears le i => ?_⟩
@@ -355,7 +354,7 @@ theorem exists_expression_le (sound : model.isSound) (covered : model.coversDevi
             (model.growing now i * (now.cell i).rest.B)
             ((model.strainOf now i).expression s) ≤
           C * total (model.production (.species s)) (census now.toState reach) := by
-  have keeps n : (model.strain n).keepsNonneg model.mechanics.enabled
+  have keeps n : (model.strain n).keepsNonneg (model.rangeOf n)
       ((model.strain n).expression s) (.species s) :=
     (Strain.facts (isSound_strain sound n)).expression s
   obtain ⟨C, C_nonneg, rate⟩ := exists_rate_le limits covered
@@ -384,7 +383,7 @@ theorem exists_release_le (sound : model.isSound) (covered : model.coversDevice)
             (model.growing now i * (now.cell i).rest.B)
             ((model.strainOf now i).exchange k)) 0 ≤
           C * total (model.production (.signal k)) (census now.toState reach) := by
-  have keeps n : (model.strain n).keepsNonneg model.mechanics.enabled
+  have keeps n : (model.strain n).keepsNonneg (model.rangeOf n)
       ((model.strain n).exchange k) (.signal k) :=
     (Strain.facts (isSound_strain sound n)).exchange k
   obtain ⟨C, C_nonneg, rate⟩ := exists_rate_le limits covered

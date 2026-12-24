@@ -14,7 +14,7 @@ It also meets the third, that the outcome depends continuously on the start ([`D
 
 [`Goal`](../../lean/MicroSimulator/WellPosedness/Goal.lean) states the theorem as a proposition about all documents, [`Valid`](../../lean/MicroSimulator/Document/Valid.lean) is the validation it speaks of, and [`Meaning`](../../lean/MicroSimulator/Document/Meaning.lean) the model that a document describes. The check accepts only documents whose features have a meaning in Lean. Those are:
 
-- strains with `radius`, `growth`, `swimming`, `tumbling`, `tumblesInPlane`, `expression`, `assignment`, `exchange`, `degradation`, `divisionLength`, `addsLength`, `divisionCondition`, `divisionFraction`, `divisionAxis`, `jitter`, `inheritance`, `partitions`, `shares`, `death`, `initialSpecies`, `initialProperties`, and founders, and the environment's `removal`;
+- strains with `radius`, `growth`, `swimming`, `tumbling`, `tumblesInPlane`, `expression`, `assignment`, `exchange`, `degradation`, `divisionLength`, `addsLength`, `divisionCondition`, `divisionFraction`, `divisionAxis`, `jitter`, `inheritance`, `partitions`, `shares`, `death`, `transitions` by condition, `initialSpecies`, `initialProperties`, and founders, and the environment's `removal`;
 - a `Substrate`, or a `Chamber` whose walls do not hold signals, and any number of media with their `inlet` and `outlet`;
 - `ports` of a `Chamber` that open whole sides across one axis, by pressure or speed, with their `schedule` and `media`;
 - `mechanics` with all its members, and `surface.friction`, but no `adhesion`.
@@ -46,7 +46,7 @@ The aim is met when that list is the whole format: every document that can be wr
 | `diffusionInside` | Zero | A share of one | Diffusivity that depends on where the cells are |
 | `shedding` | A rate that jumps or runs away | | New cells at random times and places |
 | `transitions` by contact | A probability per step | | Changes at a rate that jumps as contacts form |
-| `transitions` by condition | A loop of conditions | | Changes on reaching a boundary |
+| `transitions` by condition | A loop of conditions, and a change to a strain that does not assign a species which the old one does | Changes on reaching a boundary, which daughters inherit | Loops whose conditions cannot hold together, such as a switch that turns on at one level and off at a lower one |
 | `initialSpecies`, `initialProperties`, founders | A negative level | Every start that they can give | A distribution over random starts |
 | `radius` | | Cells of different radii, and spheres | |
 

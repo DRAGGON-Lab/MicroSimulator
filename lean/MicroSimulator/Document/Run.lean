@@ -23,7 +23,9 @@ most `exp(G t)`. After `m` divisions a cell of length `L` therefore has
 
 for the greatest length `L₀` at the start, and `m` has a bound. The factors are bounded as well,
 since the cells that descend from the start by at most so many divisions have finitely many names,
-and the draws of an event belong to a name.
+and the draws of an event belong to a name and the number of the event. A cell comes to its division
+after as many events as it has changed its strain, which are few as well. All strains of a line
+count as multiplying the same species, `Model.multiplies`, so a change of strain keeps the bound.
 
 That `G` exists is what the check asks of such a strain. `Model.production` counts growth in what a
 species is made of, and in a tame model whatever growth reads is then bounded before the species is.
@@ -165,27 +167,28 @@ theorem exists_made_le_of_ne (limits : model.Limits) (sound : model.isSound)
 
 /-! ### A line of descent -/
 
-/-- **The names and events of the cells that descend** from some cells by `m` divisions. -/
-def descendants (cells : Set (Name × ℕ)) : ℕ → Set (Name × ℕ)
-  | 0 => cells
-  | m + 1 => (fun p : (Name × ℕ) × Bool => (Name.daughter p.1.1 p.1.2 p.2, 0)) ''
-      descendants cells m ×ˢ univ
+/-- **The names and events of the cells that descend** from some cells by `m` divisions, if no cell
+changes its strain more than `R` times. A cell divides after up to `R` events. -/
+def descendants (R : ℕ) (cells : Set (Name × ℕ)) : ℕ → Set (Name × ℕ)
+  | 0 => (fun p : (Name × ℕ) × ℕ => (p.1.1, p.1.2 + p.2)) '' cells ×ˢ Iic R
+  | m + 1 => (fun p : ((Name × ℕ) × Bool) × ℕ => (Name.daughter p.1.1.1 p.1.1.2 p.1.2, p.2)) ''
+      (descendants R cells m ×ˢ univ) ×ˢ Iic R
 
 /-- Finitely many cells have finitely many descendants after `m` divisions. -/
-theorem finite_descendants {cells : Set (Name × ℕ)} (finite : cells.Finite) (m : ℕ) :
-    (descendants cells m).Finite := by
+theorem finite_descendants (R : ℕ) {cells : Set (Name × ℕ)} (finite : cells.Finite) (m : ℕ) :
+    (descendants R cells m).Finite := by
   induction m with
-  | zero => exact finite
-  | succ m ih => exact (ih.prod finite_univ).image _
+  | zero => exact (finite.prod (finite_Iic R)).image _
+  | succ m ih => exact ((ih.prod finite_univ).prod (finite_Iic R)).image _
 
 /-- **One factor for all that is inherited** along at most `M` divisions. -/
 theorem exists_factor (draws : Draws) {cells : Set (Name × ℕ)} (finite : cells.Finite) (M : ℕ) :
-    ∃ F : ℝ, 1 ≤ F ∧ ∀ m ≤ M, ∀ p ∈ descendants cells m, ∀ n s second,
+    ∃ F : ℝ, 1 ≤ F ∧ ∀ m ≤ M, ∀ p ∈ descendants model.mostLeft cells m, ∀ n s second,
       ∀ q : Fin model.names.species → ℝ, 0 ≤ q s →
         (model.strain n).inherits (draws p).2.2 q second s ≤ F * q s := by
-  let family : Set (Name × ℕ) := ⋃ m ∈ Finset.range (M + 1), descendants cells m
+  let family : Set (Name × ℕ) := ⋃ m ∈ Finset.range (M + 1), descendants model.mostLeft cells m
   have family_finite : family.Finite :=
-    (Finset.range (M + 1)).finite_toSet.biUnion fun m _ => finite_descendants finite m
+    (Finset.range (M + 1)).finite_toSet.biUnion fun m _ => finite_descendants _ finite m
   let factor (x : (Name × ℕ) × Fin model.names.strains × Fin model.names.species × Bool) : ℝ :=
     ((model.strain x.2.1).inheritance x.2.2.1).elim 1 fun factor =>
       factor.sample (drawFor (draws x.1).2.2 x.2.2.2 (6 + x.2.2.1))
@@ -204,11 +207,15 @@ theorem exists_factor (draws : Draws) {cells : Set (Name × ℕ)} (finite : cell
     exact mul_le_mul_of_nonneg_right (le.trans (le_max_right _ _)) q_nonneg
 
 /-- A strain that never gives more than it has. -/
-theorem inherits_le {n : Fin model.names.strains} {s : Fin model.names.species}
-    (never : ¬ model.multiplies n s) (u : ℕ → unitInterval) (q : Fin model.names.species → ℝ)
-    (second : Bool) (q_nonneg : 0 ≤ q s) : (model.strain n).inherits u q second s ≤ q s := by
+theorem inherits_le (lineal : model.isLineal) {n : Fin model.names.strains}
+    {s : Fin model.names.species} (never : ¬ model.multiplies n s) (u : ℕ → unitInterval)
+    (q : Fin model.names.species → ℝ) (second : Bool) (q_nonneg : 0 ≤ q s) :
+    (model.strain n).inherits u q second s ≤ q s := by
+  replace never : ¬ model.multipliesNow n s := fun now => by
+    simp only [isLineal, Bool.and_eq_true, decide_eq_true_eq] at lineal
+    exact never (lineal.2 n s now)
   unfold Strain.inherits
-  unfold multiplies at never
+  unfold multipliesNow at never
   cases share : (model.strain n).inheritance s with
   | none => exact le_rfl
   | some factor =>
@@ -256,7 +263,8 @@ structure IsKept (s : Fin model.names.species) (cells : Set (Name × ℕ)) (r₀
     (state : model.State) : Prop where
   /-- in a strain that multiplies the species, the divisions behind a cell are counted -/
   multiplied : ∀ i, model.multiplies (state.cell i).mark.strain s →
-    ∃ m : ℕ, ((i : Name), (state.cell i).events) ∈ descendants cells m ∧
+    ∃ m : ℕ, (∀ r ≤ model.changesLeft (state.cell i).mark.strain,
+        ((i : Name), (state.cell i).events + r) ∈ descendants model.mostLeft cells m) ∧
       2 * r₀ * m * Real.exp (-(G * T)) + (state.cell i).rest.L * Real.exp (-(G * τ)) ≤ L₀ ∧
       (state.cell i).q s ≤ F ^ m * a
   /-- in any other strain nothing multiplies it -/
@@ -292,8 +300,9 @@ theorem IsKept.evolve {length δ : ℝ} {motion : Motion model.device (Fin model
     rw [mark i] at multiplies
     obtain ⟨m, line, count, q_le⟩ := kept.multiplied i multiplies
     refine ⟨m, ?_, ?_, ?_⟩
-    · change ((i : Name), (motion.cell t i).events) ∈ _
-      rwa [solves.events t t_mem i]
+    · change ∀ r ≤ model.changesLeft (motion.cell t i).mark.strain,
+        ((i : Name), (motion.cell t i).events + r) ∈ _
+      rwa [solves.events t t_mem i, mark i]
     · have law := lengthens solves i
       have length_nonneg := t_mem.1.trans t_mem.2
       have continuous : ContinuousOn (fun u => (motion.cell u i).rest.L) (Icc 0 length) := by
@@ -327,22 +336,42 @@ theorem IsKept.jump {now : model.Posture} (within : InRange limits reach now.toS
     (kept : IsKept s cells limits.thinnest G T L₀ F τ a now.toState) (one_le : 1 ≤ F)
     (G_nonneg : 0 ≤ G) (τ_le : τ ≤ T)
     (factor : ∀ m ≤ ⌈L₀ * Real.exp (G * T) / (2 * limits.thinnest)⌉₊,
-      ∀ p ∈ descendants cells m, ∀ n s second, ∀ q : Fin model.names.species → ℝ, 0 ≤ q s →
-        (model.strain n).inherits (draws p).2.2 q second s ≤ F * q s)
-    {i : now.alive} (due : ∃ kind, 0 ≤ model.margin now i kind) :
+      ∀ p ∈ descendants model.mostLeft cells m, ∀ n s second,
+        ∀ q : Fin model.names.species → ℝ, 0 ≤ q s →
+          (model.strain n).inherits (draws p).2.2 q second s ≤ F * q s)
+    (lineal : model.isLineal) {i : now.alive} (due : ∃ kind, 0 ≤ model.margin now i kind) :
     IsKept s cells limits.thinnest G T L₀ F τ a
       (model.jump now i (draws.ofCondition i (now.cell i))) := by
-  have cases := jump_cases (within.orderly.pressed i) due (draws.ofCondition i (now.cell i))
+  have cases := jump_cases (within.orderly.pressed i) (draws.ofCondition i (now.cell i))
   have thin := limits.thinnest_pos
+  -- all strains of a line multiply the same species
+  have alike : model.multiplies (model.changed now i).mark.strain s =
+      model.multiplies (now.cell i).mark.strain s := by
+    rcases changed_cases now i with same | becomes
+    · rw [same]
+    · exact ((lineal_of_becomes lineal becomes).2.2.2 s).symm
   refine ⟨fun j multiplies => ?_, fun j never => ?_⟩
-  · rcases cases j with ⟨alive, same⟩ | ⟨second, daughter⟩
+  · rcases cases j with ⟨alive, same⟩ | ⟨own, same⟩ | ⟨second, daughter⟩
     · rw [same] at multiplies ⊢
       exact kept.multiplied ⟨j, alive⟩ multiplies
-    rw [daughter.strain_eq] at multiplies
+    · rw [same] at multiplies ⊢
+      obtain ⟨m, line, rest⟩ := kept.multiplied i (alike ▸ multiplies)
+      refine ⟨m, fun r r_le => ?_, rest⟩
+      -- an event that keeps the cell is a change of strain
+      have fewer : model.changesLeft (model.changed now i).mark.strain <
+          model.changesLeft (now.cell i).mark.strain :=
+        changesLeft_nextOf_lt lineal (change_of_kept due own.symm)
+      rw [own]
+      change r ≤ model.changesLeft (model.changed now i).mark.strain at r_le
+      have := line (1 + r) (by omega)
+      rwa [← Nat.add_assoc] at this
+    rw [daughter.strain_eq, alike] at multiplies
     obtain ⟨m, line, count, q_le⟩ := kept.multiplied i multiplies
-    refine ⟨m + 1, ?_, ?_, ?_⟩
+    have line' := line 0 (Nat.zero_le _)
+    refine ⟨m + 1, fun r r_le => ?_, ?_, ?_⟩
     · rw [daughter.name_eq, daughter.events_eq]
-      exact ⟨((i, (now.cell i).events), second), ⟨line, mem_univ _⟩, rfl⟩
+      exact ⟨(((i, (now.cell i).events), second), r), ⟨⟨line', mem_univ _⟩,
+        r_le.trans (changesLeft_le _)⟩, by simp⟩
     · have shorter := daughter.L_le
       have thick := within.orderly.thick i
       have later : Real.exp (-(G * T)) ≤ Real.exp (-(G * τ)) :=
@@ -354,27 +383,31 @@ theorem IsKept.jump {now : model.Posture} (within : InRange limits reach now.toS
       push_cast
       linarith
     · rw [daughter.q_eq, pow_succ, mul_comm (F ^ m), mul_assoc]
-      exact (factor m (le_ceil thin (now.cell i).rest.L_pos.le count) _ line _ s second _
+      exact (factor m (le_ceil thin (now.cell i).rest.L_pos.le count) _ line' _ s second _
         (within.species_nonneg i s)).trans
           (mul_le_mul_of_nonneg_left q_le (zero_le_one.trans one_le))
-  · rcases cases j with ⟨alive, same⟩ | ⟨second, daughter⟩
+  · rcases cases j with ⟨alive, same⟩ | ⟨_, same⟩ | ⟨second, daughter⟩
     · rw [same] at never ⊢
       exact kept.other ⟨j, alive⟩ never
+    · rw [same] at never ⊢
+      exact kept.other i (alike ▸ never)
     rw [daughter.strain_eq] at never
     rw [daughter.q_eq]
-    exact (inherits_le never _ _ _ (within.species_nonneg i s)).trans (kept.other i never)
+    exact (inherits_le lineal never _ _ _ (within.species_nonneg i s)).trans
+      (kept.other i (alike ▸ never))
 
 /-- **An event that is due** keeps what is known. A tumble has no part in it. -/
 theorem IsKept.after {now : model.Posture} (within : InRange limits reach now.toState)
     (kept : IsKept s cells limits.thinnest G T L₀ F τ a now.toState) (one_le : 1 ≤ F)
     (G_nonneg : 0 ≤ G) (τ_le : τ ≤ T)
     (factor : ∀ m ≤ ⌈L₀ * Real.exp (G * T) / (2 * limits.thinnest)⌉₊,
-      ∀ p ∈ descendants cells m, ∀ n s second, ∀ q : Fin model.names.species → ℝ, 0 ≤ q s →
-        (model.strain n).inherits (draws p).2.2 q second s ≤ F * q s)
-    {i : now.alive} (due : model.events.IsDue draws now i) :
+      ∀ p ∈ descendants model.mostLeft cells m, ∀ n s second,
+        ∀ q : Fin model.names.species → ℝ, 0 ≤ q s →
+          (model.strain n).inherits (draws p).2.2 q second s ≤ F * q s)
+    (lineal : model.isLineal) {i : now.alive} (due : model.events.IsDue draws now i) :
     IsKept s cells limits.thinnest G T L₀ F τ a (model.events.after draws now i) := by
   rcases after_cases due with ⟨some, after_eq⟩ | ⟨_, _, after_eq⟩ <;> rw [after_eq]
-  · exact kept.jump within one_le G_nonneg τ_le factor some
+  · exact kept.jump within one_le G_nonneg τ_le factor lineal some
   · have cases := State.cell_tumble (state := now.toState) i (norm_tumbleDirection
       (model.strainOf now i).tumblesInPlane (draws.ofChance i (now.cell i)))
     unfold Model.tumble
@@ -472,7 +505,9 @@ theorem exists_made_le_species (sound : model.isSound) (covered : model.coversDe
       have L_le (i : start.alive) : (start.cell i).rest.L ≤ L₀ :=
         (le_abs_self _).trans (norm_le_pi_norm (fun i => (start.cell i).rest.L) i)
       rw [none, mul_zero, add_zero]
-      exact ⟨fun i _ => ⟨0, ⟨i, rfl⟩, by simpa [beginning] using L_le i, by simpa using q_le i⟩,
+      exact ⟨fun i _ => ⟨0, fun r r_le =>
+        ⟨((i, _), r), ⟨⟨i, rfl⟩, r_le.trans (changesLeft_le _)⟩, rfl⟩,
+          by simpa [beginning] using L_le i, by simpa using q_le i⟩,
         fun i _ => q_le i⟩
     | succ j ih =>
       intro j_lt
@@ -490,7 +525,7 @@ theorem exists_made_le_species (sound : model.isSound) (covered : model.coversDe
       rw [start_eq]
       exact kept.after range one_le G_nonneg
         ((beginning_le (N := N) run.length_nonneg (Nat.le_succ_of_le j_lt) le_rfl).trans short)
-        factor next.1
+        factor (facts sound).lineal next.1
   intro j j_le t t_mem
   have kept := evolve j j_le (starts j j_le) t t_mem
   have made_nonneg := madeOf_nonneg sound run inRange (.species s) j_le t_mem

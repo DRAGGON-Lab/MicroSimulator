@@ -150,14 +150,14 @@ end Advance
 open Classical in
 /-- **The margin of a condition** of the cell with a name, which is never reached where no living
 cell has it. -/
-noncomputable def marginOf (state : model.State) (name : Name) (kind : Condition) : ℝ :=
+noncomputable def marginOf (state : model.State) (name : Name) (kind : model.Condition) : ℝ :=
   if alive : name ∈ state.alive then model.margin (settled state) ⟨name, alive⟩ kind else -1
 
 open Classical in
 /-- **How far the cell with a name is past a cause** of an event: a condition, or the wait for its
 next tumble. -/
 noncomputable def excessOf (draws : Draws) (state : model.State) (name : Name) :
-    Option Condition → ℝ
+    Option model.Condition → ℝ
   | some kind => marginOf state name kind
   | none => if alive : name ∈ state.alive then
       (state.cell ⟨name, alive⟩).waited - draws.wait name (state.cell ⟨name, alive⟩) else -1
@@ -176,7 +176,7 @@ noncomputable def leave (draws : Draws) (state : model.State) (name : Name) : mo
 variable {draws : Draws} {state : model.State} {name : Name}
 
 /-- The margins of a living cell. -/
-theorem marginOf_eq (i : state.alive) (kind : Condition) :
+theorem marginOf_eq (i : state.alive) (kind : model.Condition) :
     marginOf state i kind = model.margin (settled state) i kind :=
   dite_eq_left i.2
 
@@ -185,8 +185,28 @@ theorem leave_eq (draws : Draws) (i : state.alive) :
     leave draws state i = model.events.after draws (settled state) i :=
   dite_eq_left i.2
 
+/-- **A cell of a state after its change of strain**, or as it is where none is due. -/
+noncomputable def becoming (state : model.State) (i : state.alive) :
+    Cell (Fin model.names.species) (Mark model.names) :=
+  { state.cell i with
+    mark := { (state.cell i).mark with
+      strain := model.nextOf (state.cell i).mark.strain fun k =>
+        0 ≤ marginOf state i (.change k) } }
+
+/-- It is what it is in the posture of the state. -/
+theorem changed_settled (i : state.alive) : model.changed (settled state) i = becoming state i := by
+  unfold changed becoming
+  simp only [marginOf_eq]
+  rfl
+
+/-- A cell to which no change of strain is due stays as it is. -/
+theorem becoming_of_not {i : state.alive} (stays : ∀ k, marginOf state i (.change k) < 0) :
+    becoming state i = state.cell i := by
+  unfold becoming
+  rw [nextOf_of_not fun k => not_le.mpr (stays k)]
+
 /-- How far a living cell is past a cause. -/
-theorem excessOf_eq (i : state.alive) (cause : Option Condition) :
+theorem excessOf_eq (i : state.alive) (cause : Option model.Condition) :
     excessOf draws state i cause = model.events.excess draws (settled state) i cause := by
   cases cause with
   | some kind => exact marginOf_eq i kind

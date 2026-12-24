@@ -1,6 +1,6 @@
 module
 
-public import MicroSimulator.Document.NearLeave /- leave_of_divides, leave_of_leaves -/
+public import MicroSimulator.Document.NearLeave /- leave_of_divides, leave_of_dies -/
 
 /-!
 # Events that fall at one instant commute
@@ -73,7 +73,7 @@ theorem eq_of_look {state state' : model.State} (t : state.t = state'.t) (c : st
 
 /-- The margins of a cell are the same in two states that agree on it. -/
 theorem marginOf_congr {state state' : model.State} {name : Name} (t : state.t = state'.t)
-    (c : state.c = state'.c) (same : look state name = look state' name) (kind : Condition) :
+    (c : state.c = state'.c) (same : look state name = look state' name) (kind : model.Condition) :
     marginOf state name kind = marginOf state' name kind := by
   by_cases here : name ∈ state.alive
   · have here' : name ∈ state'.alive := mem_of_look (same.symm.trans (look_of_mem here))
@@ -95,7 +95,7 @@ theorem marginOf_congr {state state' : model.State} {name : Name} (t : state.t =
 /-- So is how far the cell is past each cause. -/
 theorem excessOf_congr {draws : Draws} {state state' : model.State} {name : Name}
     (t : state.t = state'.t) (c : state.c = state'.c) (same : look state name = look state' name)
-    (cause : Option Condition) :
+    (cause : Option model.Condition) :
     excessOf draws state name cause = excessOf draws state' name cause := by
   cases cause with
   | some kind => exact marginOf_congr t c same kind
@@ -109,22 +109,39 @@ theorem excessOf_congr {draws : Draws} {state state' : model.State} {name : Name
         exact dite_eq_right here
     rw [found, found, same]
 
-/-- **What the event of a cell does**: it divides, or is gone, or, where it meets no condition,
-tumbles. -/
+/-- **What a cell becomes** is the same in two states that agree on it. -/
+theorem becoming_congr {state state' : model.State} {i : state.alive} {i' : state'.alive}
+    (cell_eq : state.cell i = state'.cell i')
+    (margins : ∀ kind, marginOf state i kind = marginOf state' i' kind) :
+    becoming state i = becoming state' i' := by
+  unfold becoming
+  simp only [cell_eq, margins]
+
+/-- **What the event of a cell does**: it is gone, or divides, or changes its strain, or, where it
+meets no condition, tumbles. -/
 theorem event_cases (state : model.State) (name : Name) :
-    (∃ kind : Condition, kind.Divides ∧ 0 ≤ marginOf state name kind) ∨
-      ((∀ kind : Condition, kind.Divides → marginOf state name kind < 0) ∧
-        ∃ kind : Condition, ¬ kind.Divides ∧ 0 ≤ marginOf state name kind) ∨
-      ∀ kind : Condition, marginOf state name kind < 0 := by
-  by_cases some : ∃ kind : Condition, kind.Divides ∧ 0 ≤ marginOf state name kind
-  · exact .inl some
+    0 ≤ marginOf state name .death ∨
+      (marginOf state name .death < 0 ∧
+        ∃ kind : model.Condition, kind.Divides ∧ 0 ≤ marginOf state name kind) ∨
+      (marginOf state name .death < 0 ∧
+        (∀ kind : model.Condition, kind.Divides → marginOf state name kind < 0) ∧
+          ∃ k, 0 ≤ marginOf state name (.change k)) ∨
+      ∀ kind : model.Condition, marginOf state name kind < 0 := by
+  rcases le_or_gt 0 (marginOf state name .death) with dies | lives
+  · exact .inl dies
+  by_cases some : ∃ kind : model.Condition, kind.Divides ∧ 0 ≤ marginOf state name kind
+  · exact .inr (.inl ⟨lives, some⟩)
   push Not at some
-  by_cases leaves : ∃ kind : Condition, ¬ kind.Divides ∧ 0 ≤ marginOf state name kind
-  · exact .inr (.inl ⟨some, leaves⟩)
-  push Not at leaves
-  refine .inr (.inr fun kind => ?_)
-  by_cases divides : kind.Divides
-  exacts [some kind divides, leaves kind divides]
+  by_cases changes : ∃ k, 0 ≤ marginOf state name (.change k)
+  · exact .inr (.inr (.inl ⟨lives, some, changes⟩))
+  push Not at changes
+  refine .inr (.inr (.inr fun kind => ?_))
+  cases kind with
+  | death => exact lives
+  | change k => exact changes k
+  | divisionLength | divisionCondition =>
+    refine some _ ?_
+    trivial
 
 /-- The events that have happened to the cell of a name. -/
 noncomputable def eventsOf (state : model.State) (name : Name) : ℕ :=
@@ -150,17 +167,18 @@ def drawnFor (draws : Draws) (name : Name)
 open Classical in
 /-- **What is found after a division**: the daughters under their names, nothing under that of the
 parent, and under any other what was there. -/
-theorem look_leave_of_divides {i : state.alive} {kind : Condition} (divides : kind.Divides)
+theorem look_leave_of_divides {i : state.alive} (lives : marginOf state i .death < 0)
+    {kind : model.Condition} (divides : kind.Divides)
     (due : 0 ≤ marginOf state i kind) (other : Name) :
     look (leave draws state i) other =
       if other = Name.daughter i (state.cell i).events false then
-        some ((strainAt i).daughter (drawnFor draws i (state.cell i)) (state.cell i)
-          (room_of_margin divides due) false)
+        some ((model.strain (becoming state i).mark.strain).daughter
+          (drawnFor draws i (state.cell i)) (becoming state i) (room_of_margin divides due) false)
       else if other = Name.daughter i (state.cell i).events true then
-        some ((strainAt i).daughter (drawnFor draws i (state.cell i)) (state.cell i)
-          (room_of_margin divides due) true)
+        some ((model.strain (becoming state i).mark.strain).daughter
+          (drawnFor draws i (state.cell i)) (becoming state i) (room_of_margin divides due) true)
       else if other = i then none else look state other := by
-  rw [leave_of_divides draws divides due]
+  rw [leave_of_divides draws lives divides due]
   generalize next_eq : state.divide i _ _ _ _ = next
   by_cases here : other ∈ next.alive
   · rw [look_of_mem here]
@@ -200,10 +218,31 @@ theorem look_remove (i : state.alive) (other : Name) :
     · exact (look_of_notMem fun old => here (Finset.mem_erase.mpr ⟨own, old⟩)).symm
 
 open Classical in
+/-- **What is found after a cell changes its strain**: under its name the cell with a new mark, and
+under any other what was there. -/
+theorem look_change (i : state.alive) (mark : Mark model.names) (other : Name) :
+    look (state.change i mark) other =
+      if other = i then
+        some { state.cell i with mark := mark, events := (state.cell i).events + 1 }
+      else look state other := by
+  by_cases here : other ∈ state.alive
+  · refine (look_of_mem (state := state.change i mark) here).trans ?_
+    by_cases own : other = i
+    · subst own
+      rw [ite_eq_left rfl]
+      exact congrArg some (state.cell_change_self i mark)
+    · rw [ite_eq_right own, look_of_mem here]
+      exact congrArg some (state.cell_change_of_ne i mark (j := ⟨other, here⟩)
+        fun same => own (congrArg Subtype.val same))
+  · have not_own : other ≠ i := fun own => here (own.symm ▸ i.2)
+    rw [ite_eq_right not_own, look_of_notMem here]
+    exact look_of_notMem (state := state.change i mark) here
+
+open Classical in
 /-- **What is found after a cell tumbles**: under its name the cell with a new axis, and under any
 other what was there. -/
 theorem look_leave_of_tumbles {i : state.alive}
-    (stays : ∀ kind : Condition, marginOf state i kind < 0) (other : Name) :
+    (stays : ∀ kind : model.Condition, marginOf state i kind < 0) (other : Name) :
     look (leave draws state i) other =
       if other = i then some ((state.cell i).tumbled _ (norm_heading draws state i))
       else look state other := by
@@ -228,11 +267,14 @@ theorem look_leave_of_ne (due : IsDueTo draws state name) (apart : ¬ Touches st
   obtain ⟨own, daughters⟩ := not_or.mp apart
   push Not at daughters
   rw [show eventsOf state name = _ from eventsOf_eq i] at daughters
-  rcases event_cases state name with ⟨kind, divides, past⟩ | ⟨stays, kind, leaves, past⟩ | stays
-  · refine (look_leave_of_divides (i := i) divides past other).trans ?_
+  rcases event_cases state name with
+    dies | ⟨lives, kind, divides, past⟩ | ⟨lives, whole, k, past⟩ | stays
+  · rw [show leave draws state name = _ from leave_of_dies (i := i) draws dies, look_remove,
+      ite_eq_right own]
+  · refine (look_leave_of_divides (i := i) lives divides past other).trans ?_
     rw [ite_eq_right (daughters false), ite_eq_right (daughters true), ite_eq_right own]
-  · rw [show leave draws state name = _ from leave_of_leaves (i := i) draws stays leaves past,
-      look_remove, ite_eq_right own]
+  · rw [show leave draws state name = _ from leave_of_changes (i := i) draws lives whole past,
+      look_change, ite_eq_right own]
   · exact (look_leave_of_tumbles (i := i) stays other).trans (ite_eq_right own)
 
 /-- **What an event puts under the names that it changes** depends on its cell, the signals, and
@@ -251,19 +293,24 @@ theorem look_leave_congr {state' : model.State} (due : IsDueTo draws state name)
   have cell_eq : state.cell i = state'.cell i' := by
     rw [look_of_mem due.mem, look_of_mem due'.mem] at same
     exact Option.some.inj same
-  rcases event_cases state name with ⟨kind, divides, past⟩ | ⟨stays, kind, leaves, past⟩ | stays
+  rcases event_cases state name with
+    dies | ⟨lives, kind, divides, past⟩ | ⟨lives, whole, k, past⟩ | stays
+  · rw [show leave draws state name = _ from leave_of_dies (i := i) draws dies,
+      show leave draws state' name = _ from leave_of_dies (i := i') draws (margins _ ▸ dies),
+      look_remove, look_remove, agree other touches]
   · have past' : 0 ≤ marginOf state' name kind := margins kind ▸ past
-    refine (look_leave_of_divides (i := i) divides past other).trans
-      (Eq.trans ?_ (look_leave_of_divides (i := i') divides past' other).symm)
-    have born (cell cell' : Cell (Fin model.names.species) (Mark model.names)) (room room')
-        (same : cell = cell') (second : Bool) :
-        (model.strain cell.mark.strain).daughter (drawnFor draws name cell) cell room second =
-          (model.strain cell'.mark.strain).daughter (drawnFor draws name cell') cell' room'
+    refine (look_leave_of_divides (i := i) lives divides past other).trans
+      (Eq.trans ?_ (look_leave_of_divides (i := i') (margins _ ▸ lives) divides past' other).symm)
+    have born (cell cell' next next' : Cell (Fin model.names.species) (Mark model.names))
+        (room room') (same : cell = cell') (alike : next = next') (second : Bool) :
+        (model.strain next.mark.strain).daughter (drawnFor draws name cell) next room second =
+          (model.strain next'.mark.strain).daughter (drawnFor draws name cell') next' room'
             second := by
-      subst same
+      subst same alike
       rfl
-    have daughters := born _ _ (room_of_margin (i := i) divides past)
-      (room_of_margin (i := i') divides past') cell_eq
+    have daughters := born _ _ (becoming state i) (becoming state' i')
+      (room_of_margin (i := i) divides past)
+      (room_of_margin (i := i') divides past') cell_eq (becoming_congr cell_eq margins)
     have events : (state.cell i).events = (state'.cell i').events := congrArg Cell.events cell_eq
     rw [← events]
     by_cases first : other = Name.daughter name (state.cell i).events false
@@ -275,10 +322,10 @@ theorem look_leave_congr {state' : model.State} (due : IsDueTo draws state name)
         ((congrArg some (daughters true)).trans (ite_eq_left second).symm)
     refine (ite_eq_right second).trans (Eq.trans ?_ (ite_eq_right second).symm)
     exact congrArg (fun found => if other = name then none else found) (agree other touches)
-  · rw [show leave draws state name = _ from leave_of_leaves (i := i) draws stays leaves past,
-      show leave draws state' name = _ from leave_of_leaves (i := i') draws
-        (fun kind divides => margins kind ▸ stays kind divides) leaves (margins kind ▸ past),
-      look_remove, look_remove, agree other touches]
+  · rw [show leave draws state name = _ from leave_of_changes (i := i) draws lives whole past,
+      show leave draws state' name = _ from leave_of_changes (i := i') draws (margins _ ▸ lives)
+        (fun kind divides => margins kind ▸ whole kind divides) (margins _ ▸ past),
+      look_change, look_change, agree other touches, cell_eq, becoming_congr cell_eq margins]
   · refine (look_leave_of_tumbles (i := i) stays other).trans (Eq.trans ?_
       (look_leave_of_tumbles (i := i') (fun kind => margins kind ▸ stays kind) other).symm)
     have turned (cell cell' : Cell (Fin model.names.species) (Mark model.names))
