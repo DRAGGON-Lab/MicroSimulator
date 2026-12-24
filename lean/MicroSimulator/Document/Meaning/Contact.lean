@@ -22,6 +22,10 @@ Cells of two strains that hold on to each other pull across a gap, up to a tenth
 length, `Model.pairLaw`. The force that they hold on with is stated by one of the two strains, and
 is less than the spring of a contact pulls with at that gap.
 
+The two daughters of a division stay joined where their strain grows in chains, `Model.jointLaw`.
+The joint is a spring a tenth as stiff as a contact, and it carries the lesser of what the strains
+of its two cells state.
+
 Where mechanics is off, nothing pushes or pulls. The check refuses a document that states a pull
 all the same.
 -/
@@ -172,13 +176,22 @@ theorem hold_pairLaw (sound : model.isSound) (s other : Fin model.names.strains)
   push_cast
   rfl
 
-/-- **What pushes in a model.** -/
+/-- **The joint between two cells**, by their strains. -/
+noncomputable def jointLaw (s other : Fin model.names.strains) : JointLaw where
+  k := (model.mechanics.contactStiffness : ℚ) / 10
+  strength := min ((model.strain s).jointStrength : ℚ) ((model.strain other).jointStrength : ℚ)
+  k_nonneg := div_nonneg (Rat.cast_pos.mpr model.mechanics.contactStiffness.2).le (by norm_num)
+  strength_nonneg := le_min (by exact_mod_cast (model.strain s).jointStrength.2)
+    (by exact_mod_cast (model.strain other).jointStrength.2)
+
+/-- **What pushes and pulls in a model.** -/
 noncomputable def contacts : Contacts (Fin model.names.strains) :=
   if model.mechanics.enabled then
     { surfaces := match model.environment.device with
         | .substrate => [.flat (model.mechanics.wallStiffness : ℚ) 0 (axisVector 2 1)]
         | device => device.walls.flatMap (·.surfaces model.mechanics.wallStiffness)
-      pair := model.pairLaw }
+      pair := model.pairLaw
+      joint := model.jointLaw }
   else .none
 
 /-- **How a load slows growth** in a model. -/

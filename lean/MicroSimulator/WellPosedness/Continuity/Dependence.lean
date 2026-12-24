@@ -101,11 +101,10 @@ theorem eventually_reaches (sound : model.isSound) (covered : model.coversDevice
     · change near.t ≤ T + (near.t - start.t)
       linarith
   filter_upwards [times.eventually near, eventually_mem_statesInRange sound inRange]
-    with near ⟨_, stop, path, inside⟩ within
+    with near ends within
   refine ⟨((proceeds sound covered endless limits).existsUnique_stop within
     (by linarith)).exists, ?_⟩
   rintro _ ⟨_, _, history, rfl⟩
-  have path' := Path.of_isHistory sound covered within history (clean := False) nofun
-  exact path.unique sound covered within path' ▸ inside
+  exact ends _ _ (Path.of_isHistory sound covered within history nofun)
 
 end MicroSimulator.Model

@@ -224,7 +224,7 @@ theorem place_cellOf (unit : ‖axisOf z i‖ = 1) : (cellOf z i).pressed.place 
 
 /-- **What pushes on a cell.** -/
 noncomputable def pushOf : ContactForce :=
-  model.contacts.on (fun j => (start.cell j).mark.strain) (placeOf z) i
+  model.contacts.on (fun j => (start.cell j).mark.who) (placeOf z) i
 
 /-- The load on a cell presses. -/
 theorem load_pushOf_nonneg : 0 ≤ (pushOf z i).load :=
@@ -391,7 +391,12 @@ theorem property_eq (alike : Alike limits reach start) (i : start.alive) :
 /-- The same cells stay where they are. -/
 theorem holds_eq (alike : Alike limits reach start) (i : start.alive) :
     model.holds (alike.cell i).mark = model.holds (start.cell i).mark :=
-  congrArg (· || !model.mechanics.enabled) (congrArg Prod.snd (alike.kept_eq i))
+  congrArg (· || !model.mechanics.enabled) (congrArg (·.2.1) (alike.kept_eq i))
+
+/-- Others push and pull the cells alike. -/
+theorem who_eq (alike : Alike limits reach start) (i : start.alive) :
+    (alike.cell i).mark.who = (start.cell i).mark.who :=
+  Prod.ext (alike.strain_eq i) (congrArg (·.2.2) (alike.kept_eq i))
 
 /-- A colony is alike itself. -/
 def self (inRange : InRange limits reach start) : Alike limits reach start :=
@@ -514,15 +519,15 @@ variable (sound : model.isSound) (i : start.alive)
 include sound
 
 omit sound in
-/-- Alike colonies hold on to each other alike, so what pushes on a cell is a function of the
+/-- Alike colonies push and pull each other alike, so what pushes on a cell is a function of the
 places. -/
 theorem Alike.pushOf_eq (alike : Alike limits reach start) (z : Number start → ℝ) :
     pushOf (start := alike.state) z i =
-      model.contacts.on (fun j => (start.cell j).mark.strain)
+      model.contacts.on (fun j => (start.cell j).mark.who)
         (placeOf (start := alike.state) z) i := by
   unfold pushOf
   exact congrArg (fun kind => model.contacts.on kind (placeOf (start := alike.state) z) i)
-    (funext alike.strain_eq)
+    (funext alike.who_eq)
 
 /-- The turn of its axis. -/
 theorem locallyLipschitz_turnOf :
@@ -534,7 +539,7 @@ theorem locallyLipschitz_turnOf :
   · exact .const 0
   · exact locallyLipschitz_steady_place fun R => Contacts.isSteady_turn (viscosity_pos model)
       (friction_nonneg model) limits.thinnest_pos (isRegular_of_isSound sound limits) R
-        (fun j => (start.cell j).mark.strain) i
+        (fun j => (start.cell j).mark.who) i
 
 /-- How fast it is pressed shorter. -/
 theorem locallyLipschitz_pressOf :
@@ -546,7 +551,7 @@ theorem locallyLipschitz_pressOf :
   · exact locallyLipschitz_steady (fun R => Contacts.isSteady_press (viscosity_pos model)
       limits.thinnest_pos (isRegular_of_isSound sound limits)
         (Rat.cast_pos.mpr model.mechanics.axialStiffness.2) R
-          (fun j => (start.cell j).mark.strain) i) .id (locallyLipschitz_compressionOf i)
+          (fun j => (start.cell j).mark.who) i) .id (locallyLipschitz_compressionOf i)
   · exact .const 0
 
 /-- What its load leaves of its growth. -/
@@ -556,7 +561,7 @@ theorem locallyLipschitz_shareOf :
   simp only [Alike.pushOf_eq]
   exact locallyLipschitz_steady_place fun R => Contacts.isSteady_response limits.thinnest_pos
     (isRegular_of_isSound sound limits) model.loadResponse
-      model.exists_loadResponse_sub_le R (fun j => (start.cell j).mark.strain) i
+      model.exists_loadResponse_sub_le R (fun j => (start.cell j).mark.who) i
 
 end Moves
 
@@ -874,7 +879,7 @@ theorem locallyLipschitz_driftOf (i : start.alive) :
   · exact .const 0
   · exact locallyLipschitz_steady (fun R => Contacts.isSteady_drift (viscosity_pos model)
       (friction_nonneg model) limits.thinnest_pos (isRegular_of_isSound sound limits) R
-        (fun j => (start.cell j).mark.strain) i)
+        (fun j => (start.cell j).mark.who) i)
         (LipschitzWith.prod_fst.locallyLipschitz.prodMk
           (LipschitzWith.prod_snd.comp LipschitzWith.prod_snd).locallyLipschitz) carries
 

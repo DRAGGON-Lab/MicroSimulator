@@ -174,10 +174,15 @@ theorem markStrain_eq (i : start.alive) :
   rw [congrFun senses.cell_eq i]
   rfl
 
+/-- Others push and pull a cell as they did at the start. -/
+theorem who_eq (i : start.alive) : (motion.cell t i).mark.who = (start.cell i).mark.who := by
+  rw [congrFun senses.cell_eq i]
+  rfl
+
 /-- What pushes on a cell is what pushes at these places. -/
 theorem push_eq (i : start.alive) : motion.g t i = pushOf s.2 i :=
   (senses.bears.forces_eq i).trans
-    (congrArg₂ (fun kind x => model.contacts.on kind x i) (funext senses.markStrain_eq)
+    (congrArg₂ (fun kind x => model.contacts.on kind x i) (funext senses.who_eq)
       (funext senses.place_eq))
 
 /-- The cells that stay where they are are those that did so at the start. -/
@@ -371,7 +376,7 @@ theorem unit_of_integrates {limits : model.Limits} {reach : ℝ}
     (places.comp_continuousOn continuous)
   obtain ⟨A, A_nonneg, near⟩ := Contacts.exists_inner_turn_le (viscosity_pos model)
     (friction_nonneg model) limits.thinnest_pos (isRegular_of_isSound sound limits) R
-      (fun j => (start.cell j).mark.strain) i
+      (fun j => (start.cell j).mark.who) i
   have law : Integrates T (fun t => axisOf (s t).2 i) fun t => turnOf (s t).2 i :=
     integrates_coordinates.mpr fun j => numbers (i, .axis j)
   refine law.norm_eq_one (unit i) A_nonneg (fun u u_mem => ?_) t_mem
@@ -408,7 +413,7 @@ noncomputable def motionOf (p : ℝ → Fin model.names.signals → model.device
     (z : ℝ → Number start → ℝ) : MotionFrom start where
   cell t := cellOf (z t)
   rod t i := (cellOf (z t) i).pressed
-  g t := model.contacts.on (fun i => (start.cell i).mark.strain) fun i =>
+  g t := model.contacts.on (fun i => (start.cell i).mark.who) fun i =>
     (cellOf (z t) i).pressed.place
   u t := model.device.uniformVelocity (model.current (start.t + t))
   c := p

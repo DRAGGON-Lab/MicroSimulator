@@ -52,8 +52,7 @@ tutorial-conjugation.model.json: proved
 tutorial-danino-clock.model.json: not yet proved
   not covered: a Layout
   not covered: a flow that is solved again as the cells move
-tutorial-filament.model.json: not yet proved
-  not covered: strain cell: jointStrength
+tutorial-filament.model.json: proved
 tutorial-gene-expression-derepression.model.json: proved
 tutorial-gene-expression-dilution.model.json: proved
 tutorial-gene-expression-oscillator.model.json: proved

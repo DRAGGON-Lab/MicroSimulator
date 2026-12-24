@@ -25,6 +25,7 @@ public import MicroSimulator.Mechanics.Contact.Force.PairForce
 public import MicroSimulator.Mechanics.Contact.Force.WallForce
 public import MicroSimulator.Mechanics.Contact.Force.Bodies
 public import MicroSimulator.Mechanics.Contact.Force.Load
+public import MicroSimulator.Mechanics.Contact.Force.JointForce
 public import MicroSimulator.Mechanics.Contact.Force.TwoLengths
 public import MicroSimulator.Mechanics.Chains
 public import MicroSimulator.Mechanics.Links
@@ -42,7 +43,8 @@ joints that keep its cells in chains.
 `Nearness` measures how near two cells are, which has no jump either. `Crossing` proves that a
 contact whose normal is chosen where two centerlines meet gives the cells two motions, `PairForce`
 that the force between two cells, which vanishes there, has no jump, `WallForce` and `Bodies` the
-same of walls and obstacles, and `Load` the same of the load along a cell. `Surface` and
+same of walls and obstacles, `JointForce` the same of a joint, and `Load` the same of the load along
+a cell. `Surface` and
 `ColonyForce` add up all that pushes on a cell of a colony. `OpenFluid` proves that the drag on a
 cell has no jump either, down to the length of a sphere, and `PushedCell` that neither has the
 motion of a cell that is pushed. `PushedColony` says so of all the cells of a colony at once, and

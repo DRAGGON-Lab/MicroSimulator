@@ -237,7 +237,9 @@ def against (text : String) : Option (List String × List String) :=
 #guard (file (small ", \"growth\": {\"op\": \"Add\", \"args\": [1]}")).isNone
 #guard (file (small "" "{\"media\": [{\"signal\": \"S\"}]}")).isNone
 #guard against (small ", \"growth\": 1") = some ([], [])
-#guard against (small ", \"jointStrength\": 1") = some ([], ["strain cell: jointStrength"])
+#guard against (small ", \"jointStrength\": 1") = some ([], [])
+#guard against (small ", \"jointStrength\": 1, \"divisionAxis\": \"Any\"") = some
+  (["strain cell: jointStrength needs mechanics, a divisionAxis of Same, and no tumbling"], [])
 #guard against (small (", \"expression\": [{\"name\": \"X\", \"value\": " ++
     "{\"op\": \"Multiply\", \"args\": [{\"species\": \"X\"}, {\"species\": \"X\"}]}}]")) =
   some (["the species X may run away, since it feeds its own increase"], [])

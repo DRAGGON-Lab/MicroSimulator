@@ -35,7 +35,8 @@ the harder the sharper it is, and a chain has a stiffness that no constant of it
 
 A joint is a spring along each axis of the contact problem (`jointRow`), and it holds through a
 substep whatever force it carries. One that carried more than its strength lets go of the two cells
-at the end of the step.
+at the end of the step. In the coupled model it lets go at the instant at which its pull reaches the
+strength, so no joint ever pulls harder than that (`JointLaw`).
 -/
 
 @[expose] public section

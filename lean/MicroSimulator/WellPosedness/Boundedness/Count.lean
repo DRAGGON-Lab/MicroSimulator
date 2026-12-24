@@ -29,11 +29,12 @@ A cell that sheds a particle adds its biomass as well as a cell. The biomass tha
 a run, `Model.shedOver`, is therefore counted with what it gains, and since each particle has a
 biomass of at least `m`, it bounds the number of particles.
 
-## Changes of strain
+## Changes of strain and joints
 
-A change of strain changes neither `B` nor `n`. But changes on conditions have no loop, so a cell
-has only so many left, `Model.changesLeft`. A random event may leave it with as many as any cell
-has, `Model.mostLeft`, and so may its birth.
+A change of strain changes neither `B` nor `n`, and nor does a joint that lets go. But changes on
+conditions have no loop, and a cell has one joint at its upper tip, so it has only so many of these
+events left, `Model.eventsLeft`. A random event may leave it with as many as any cell has,
+`Model.mostLeft`, and so may its birth.
 
 ## Random events
 
@@ -488,13 +489,13 @@ namespace Model
 
 variable {model : Model} {r₀ : ℝ}
 
-/-- **A cell that is due dies, divides, or changes its strain.** -/
+/-- **A cell that is due dies, divides, changes its strain, or lets go of its joint.** -/
 theorem change_of_due {now : model.Posture} {i : now.alive}
     (lives : ¬ 0 ≤ model.margin now i .death)
     (whole : ¬ (2 * (now.cell i).rest.r ≤ (now.cell i).pressed.l ∧
       (0 ≤ model.margin now i .divisionLength ∨ 0 ≤ model.margin now i .divisionCondition)))
     (due : ∃ kind, 0 ≤ model.margin now i kind) :
-    ∃ k, 0 ≤ model.margin now i (.change k) := by
+    (∃ k, 0 ≤ model.margin now i (.change k)) ∨ 0 ≤ model.margin now i .joint := by
   obtain ⟨kind, past⟩ := due
   cases kind with
   | divisionLength =>
@@ -513,21 +514,17 @@ theorem change_of_due {now : model.Posture} {i : now.alive}
       linarith [(le_min_iff.mp past).2]
     exact absurd ⟨room, .inr past⟩ whole
   | death => exact absurd past lives
-  | change k => exact ⟨k, past⟩
+  | change k => exact .inl ⟨k, past⟩
+  | joint => exact .inr past
 
 /-- **The most events that can still come** in a colony of a document. -/
 noncomputable abbrev potential (draws : Draws model.names.Chance) (W : ℝ) (D : ℕ)
     (state : model.State) : ℕ :=
-  State.potential draws (fun mark => model.changesLeft mark.strain) model.mostLeft W D state
-
-/-- No cell has more changes of its strain left than any cell can go through. -/
-private theorem left_le (mark : Mark model.names) :
-    model.changesLeft mark.strain ≤ model.mostLeft :=
-  changesLeft_le mark.strain
+  State.potential draws model.eventsLeft model.mostLeft W D state
 
 /-- **What an event on a condition leaves**: an orderly state with a lower potential. A division or
 a death leaves less of `2 B - m n`, by at least `m`, and one division or death less to come. A
-change of strain leaves both as they are. -/
+change of strain leaves both as they are, and so does a joint that lets go. -/
 theorem jump_le (lineal : model.isLineal) (r₀_pos : 0 < r₀) {now : model.Posture}
     (orderly : now.IsOrderly r₀) {i : now.alive} (due : ∃ kind, 0 ≤ model.margin now i kind)
     (u : ℕ → unitInterval) :
@@ -554,7 +551,7 @@ theorem jump_le (lineal : model.isLineal) (r₀_pos : 0 < r₀) {now : model.Pos
     rw [State.biomass_remove, card]
     linarith
   · refine ⟨orderly.divide _ _ _ _ _, .inl ⟨?_, fun _ _ _ =>
-      State.potential_divide left_le _ _ _ _
+      State.potential_divide eventsLeft_le _ _ _ _
         (orderly.isFresh i)⟩⟩
     rw [State.biomass_divide _ _ _ _ (orderly.pressed i) (orderly.isFresh i),
       State.card_divide _ _ _ _ (orderly.isFresh i)]
@@ -562,7 +559,7 @@ theorem jump_le (lineal : model.isLineal) (r₀_pos : 0 < r₀) {now : model.Pos
     linarith
   · refine ⟨orderly.change i _, .inr ⟨?_, State.biomass_change _ _, fun _ _ _ =>
       State.potential_change
-      (changesLeft_nextOf_lt lineal (change_of_due leaves divides due))⟩⟩
+      (eventsLeft_changed_lt lineal (change_of_due leaves divides due))⟩⟩
     rw [State.biomass_change]
     rfl
 
@@ -695,7 +692,7 @@ theorem after_le (lineal : model.isLineal) (r₀_pos : 0 < r₀)
     rcases model.chance_cases now i sort (draws.ofChance i (now.cell i) sort) with
       eq | ⟨m, x, sheds, _, eq⟩ <;> rw [eq]
     · refine ⟨orderly.strike struck, waits, .inr (.inl ⟨?_, State.biomass_strike struck, fun D =>
-        State.potential_strike left_le struck fewer⟩)⟩
+        State.potential_strike eventsLeft_le struck fewer⟩)⟩
       exact congrArg (fun B => 2 * B - 2 * Real.pi * r₀ ^ 3 * now.alive.card)
         (State.biomass_strike struck)
     · have new := orderly.shed_notMem i sort
@@ -706,7 +703,7 @@ theorem after_le (lineal : model.isLineal) (r₀_pos : 0 < r₀)
       have orderly' := orderly.shed (sort := sort) struck thick pressed rfl
       refine ⟨orderly', fun j other => ?_, .inr (.inr ⟨Finset.card_insert_of_notMem new, ?_, sort,
         fewer, decide_eq_true ⟨m, sheds⟩, fun D =>
-          State.potential_shed left_le struck fewer new rfl⟩)⟩
+          State.potential_shed eventsLeft_le struck fewer new rfl⟩)⟩
       · unfold passed
         by_cases before : ↑j ∈ now.alive
         · rw [now.toState.cell_shed_of_mem i _ j before]
@@ -844,7 +841,7 @@ theorem card_events_le (lineal : model.isLineal) (r₀_pos : 0 < r₀)
           fun i _ => ?_
         change State.eventsWithin _
           (draws.remaining i _ ((stretch n).motion.cell (stretch n).length i).chances)
-            (model.changesLeft ((stretch n).motion.cell (stretch n).length i).mark.strain) +
+            (model.eventsLeft ((stretch n).motion.cell (stretch n).length i).mark) +
               draws.afterEnd _ _ E i = _
         rw [solves.chances _ last i, solves.mark _ last i]
       have count' : level (stretch n).stop + d * m ≤ level start +

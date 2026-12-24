@@ -142,6 +142,17 @@ def unclung : List String :=
 theorem unclung_eq_nil : model.unclung labels = [] ↔ model.clings := by
   simp only [unclung, clings, each_eq_nil, need_eq_nil, decide_eq_true_eq]
 
+/-- The strains that cannot grow in chains although they join their daughters. -/
+def unchained : List String :=
+  each fun s => need (decide ((model.strain s).jointStrength = 0 ∨
+    (model.mechanics.enabled = true ∧ (model.strain s).divisionAxis = .same ∧
+      (model.strain s).tumbling = none)))
+    s!"strain {labels.strain s}: jointStrength needs mechanics, a divisionAxis of Same, and no \
+      tumbling"
+
+theorem unchained_eq_nil : model.unchained labels = [] ↔ model.chains := by
+  simp only [unchained, chains, each_eq_nil, need_eq_nil, decide_eq_true_eq]
+
 /-- **What is unsound in a document** whose assigned species are written out. -/
 def unsoundParts : List String :=
   each (fun s => ((model.strain s).unsound labels (model.rangeOf s)).map
@@ -155,12 +166,13 @@ def unsoundParts : List String :=
     "or a bound is claimed of a count that a reaction changes") ++
   need model.holdsMatrix ("what cells shed may itself shed, multiply, gain molecules, or start " ++
     "with properties drawn at random") ++
-  model.unclung labels
+  model.unclung labels ++
+  model.unchained labels
 
 theorem unsoundParts_eq_nil : model.unsoundParts labels = [] ↔ model.isSound := by
   simp only [unsoundParts, isSound, List.append_eq_nil_iff, each_eq_nil, List.map_eq_nil_iff,
-    Strain.unsound_eq_nil, untamed_eq_nil, unclung_eq_nil, need_eq_nil, Bool.and_eq_true,
-    decide_eq_true_eq]
+    Strain.unsound_eq_nil, untamed_eq_nil, unclung_eq_nil, unchained_eq_nil, need_eq_nil,
+    Bool.and_eq_true, decide_eq_true_eq]
 
 /-- **What is unsound in a document.** -/
 def unsound : List String :=
@@ -195,10 +207,8 @@ theorem uncoveredDevice_eq_nil : model.uncoveredDevice = [] ↔ model.coversDevi
 
 /-- **What the theorem does not speak of** in a document. -/
 def uncovered : List String :=
-  each (fun s => need ((model.strain s).jointStrength = 0)
-    s!"strain {labels.strain s}: jointStrength" ++
-    need ((model.strain s).diffusionInside.1 = 1)
-      s!"strain {labels.strain s}: diffusionInside other than one") ++
+  each (fun s => need ((model.strain s).diffusionInside.1 = 1)
+    s!"strain {labels.strain s}: diffusionInside other than one") ++
   model.uncoveredDevice ++
   need (!model.flowFeedback.enabled) "a flow that is solved again as the cells move" ++
   need model.environment.reservoirs.isEmpty "reservoirs" ++

@@ -3,14 +3,15 @@ module
 public import MicroSimulator.WellPosedness.Continuity.Path /- Path, Path.of_due -/
 
 /-!
-# Near starts have near paths
+# Near starts have near ends
 
 A clean path depends continuously on its start. From a near start no event is due long before the
 first one of the path, since a margin that is negative stays so for near states, and one is due soon
 after, since the path would at once be past its cause. So the first event comes at nearly the same
 time, to one of the cells that are due on the path, for the same cause, and what it leaves is near
-what it leaves there. Whichever cell that is, the rest of the path leads to the same end. The proof
-is by induction on the number of events, `Path.eventually_near`.
+what it leaves there. Whichever cell that is, the rest of the clean path leads to the same end. So
+every path from a near start ends near the end of the clean one. The proof is by induction on the
+number of events, `Path.eventually_near`.
 -/
 
 @[expose] public section
@@ -200,7 +201,7 @@ theorem eventually_first {t : ℝ} (t_nonneg : 0 ≤ t)
 
 end Times
 
-/-! ### Paths -/
+/-! ### Ends -/
 
 section Paths
 
@@ -208,12 +209,12 @@ variable (sound : model.isSound) (covered : model.coversDevice) {draws : Draws m
   {T : ℝ}
 include sound covered
 
-/-- The state when the time is over is near, where no event comes. -/
+/-- Where no event comes, every path from a near start ends near. -/
 private theorem eventually_near_rest (inRange : ∃ reach, InRange limits reach start)
     (later : start.t ≤ T)
     (quiet : ∀ t ∈ Icc 0 (T - start.t), ∀ name, ¬ IsDueTo draws (advance start t) name)
     {U : Set model.State} (U_mem : U ∈ 𝓝 (advance start (T - start.t))) :
-    ∀ᶠ p in nearby limits start T, ∃ m stop, Path draws p.2 False p.1 m stop ∧ stop ∈ U := by
+    ∀ᶠ p in nearby limits start T, ∀ m stop, Path draws p.2 False p.1 m stop → stop ∈ U := by
   have rest_nonneg : 0 ≤ T - start.t := by linarith
   obtain ⟨η, η_pos, quiet⟩ := exists_quiet sound covered inRange rest_nonneg quiet
   obtain ⟨_, within⟩ := inRange
@@ -232,32 +233,37 @@ private theorem eventually_near_rest (inRange : ∃ reach, InRange limits reach 
     time.eventually_lt_const (lt_add_of_pos_right _ η_pos),
     ((tendsto_advance sound covered within rest_nonneg).comp (state.prodMk rests)) U_mem]
     with p quiet after short inside
-  exact ⟨0, _, .rest after fun t t_mem => quiet t ⟨t_mem.1, t_mem.2.trans short.le⟩, inside⟩
+  intro m stop path
+  cases path with
+  | rest => exact inside
+  | event t_nonneg _ due _ _ rest =>
+    have before := rest.le
+    rw [leave_t, advance_t] at before
+    exact absurd due (quiet _ ⟨t_nonneg, by linarith⟩ _)
 
-/-- **Near starts have near paths**: from a near start, and up to a near time, there is a path to a
-state near the end of a clean one. -/
+/-- **Near starts have near ends**: from a near start, and up to a near time, every path ends near
+the end of a clean one. -/
 theorem Path.eventually_near {n : ℕ} {stop : model.State}
     (inRange : ∃ reach, InRange limits reach start) (path : Path draws T True start n stop)
     {U : Set model.State} (U_mem : U ∈ 𝓝 stop) :
-    ∀ᶠ p in nearby limits start T, ∃ m stop, Path draws p.2 False p.1 m stop ∧ stop ∈ U := by
+    ∀ᶠ p in nearby limits start T, ∀ m stop, Path draws p.2 False p.1 m stop → stop ∈ U := by
   induction n generalizing start with
   | zero =>
     cases path with
     | rest later quiet => exact eventually_near_rest sound covered inRange later quiet U_mem
   | succ n step =>
     cases path with
-    | @event _ _ t name _ t_nonneg quiet due passes after =>
+    | @event _ _ t name _ t_nonneg quiet due _ passes after =>
     obtain ⟨passes, before⟩ := passes trivial
-    have here : Passes draws (advance start t) := passes _ .none
+    have here : Passes draws (advance start t) := (passes _ .none).1
     have within : ∃ reach, InRange limits reach (advance start t) := by
       obtain ⟨_, inRange⟩ := inRange
       exact inRange.advance sound covered t_nonneg
-    have whole := Path.now sound covered within due (clean := True) (fun _ => ⟨passes, before⟩)
-      after
-    -- whichever cell comes first, a near state leaves one with a near path
+    have whole := Path.now sound covered within due ⟨passes, before⟩ after
+    -- whichever cell comes first, a near state leaves one whose paths end near
     have leaves : ∀ᶠ p in 𝓝[statesInRange limits] (advance start t) ×ˢ 𝓝 T,
         ∀ i : (advance start t).alive, IsDueTo draws p.1 i → p.1.t ≤ p.2 →
-          ∃ m stop, Path draws p.2 False (leave draws p.1 i) m stop ∧ stop ∈ U := by
+          ∀ m stop, Path draws p.2 False (leave draws p.1 i) m stop → stop ∈ U := by
       refine eventually_all.mpr fun i => ?_
       by_cases due : IsDueTo draws (advance start t) i
       · obtain ⟨m, same, rest⟩ := whole.of_due sound covered within due
@@ -282,7 +288,7 @@ theorem Path.eventually_near {n : ℕ} {stop : model.State}
           fun _ not_due due => absurd due not_due
     have good : ∀ᶠ p in 𝓝[statesInRange limits] (advance start t) ×ˢ 𝓝 T, p.1.t < p.2 ∧
         ∀ name, IsDueTo draws p.1 name →
-          ∃ m stop, Path draws p.2 False (leave draws p.1 name) m stop ∧ stop ∈ U := by
+          ∀ m stop, Path draws p.2 False (leave draws p.1 name) m stop → stop ∈ U := by
       have clock : Tendsto (fun state : model.State => state.t)
           (𝓝[statesInRange limits] (advance start t)) (𝓝 (start.t + t)) :=
         (State.continuous_t.tendsto (advance start t)).mono_left nhdsWithin_le_nhds
@@ -299,9 +305,18 @@ theorem Path.eventually_near {n : ℕ} {stop : model.State}
     refine Filter.Eventually.filter_mono inf_le_left ?_
     filter_upwards [(states.and first).prod_mk times] with p ⟨⟨state, first⟩, time⟩
     obtain ⟨s, s_nonneg, near, ⟨name, due⟩, quiet⟩ := first
-    obtain ⟨_, rest⟩ := both (pair state (inside ⟨near, s_nonneg⟩)) time
-    obtain ⟨m, stop, path, stop_mem⟩ := rest name due
-    exact ⟨m + 1, stop, .event s_nonneg quiet due nofun path, stop_mem⟩
+    obtain ⟨before, rest⟩ := both (pair state (inside ⟨near, s_nonneg⟩)) time
+    change p.1.t + s < p.2 at before
+    intro m stop path
+    cases path with
+    | rest _ quiet' => exact absurd due (quiet' s ⟨s_nonneg, by linarith⟩ name)
+    | @event _ _ s' name' _ s'_nonneg quiet' due' _ _ after =>
+      obtain rfl : s = s' := by
+        rcases lt_trichotomy s s' with before | same | after
+        · exact absurd due (quiet' s ⟨s_nonneg, before⟩ name)
+        · exact same
+        · exact absurd due' (quiet s' ⟨s'_nonneg, after⟩ name')
+      exact rest name' due' _ _ after
 
 end Paths
 

@@ -55,10 +55,10 @@ variable {names : Vocabulary}
 instance : MetrizableSpace (Mark names) := by
   refine @metrizable_inf_discrete _ _ _ _ _ ⊥ (@DiscreteTopology.mk _ ⊥ rfl)
     (fun mark : Mark names => (mark.strain, mark.divisionLength, mark.anchor)) Mark.kept ?_
-  rintro ⟨strain, property, length, anchor, fixed⟩ ⟨strain', property', length', anchor', fixed'⟩
-    same
+  rintro ⟨strain, property, length, anchor, fixed, tips⟩
+    ⟨strain', property', length', anchor', fixed', tips'⟩ same
   simp only [Mark.kept, Prod.mk.injEq] at same
-  obtain ⟨⟨rfl, rfl, rfl⟩, rfl, rfl⟩ := same
+  obtain ⟨⟨rfl, rfl, rfl⟩, rfl, rfl, rfl⟩ := same
   rfl
 
 /-- A mark varies continuously with its division length and with the mark that it is made from. -/
@@ -68,13 +68,17 @@ theorem Mark.continuous_withLength :
   exact Mark.tendsto (continuous_fst.tendsto p).mark_strain (continuous_fst.tendsto p).mark_kept
     (continuous_snd.tendsto p) (continuous_fst.tendsto p).mark_anchor
 
-/-- A mark varies continuously with the one that it is made from by stating another strain. -/
-theorem Mark.continuous_withStrain (s : Fin names.strains) :
-    Continuous fun mark : Mark names => { mark with strain := s } := by
+/-- A mark varies continuously with the one that it is made from by changing its joints. -/
+theorem Mark.continuous_withTips (change : Tips → Tips) :
+    Continuous fun mark : Mark names => { mark with tips := change mark.tips } := by
   refine continuous_iff_continuousAt.mpr fun mark => ?_
   have near := tendsto_id (x := 𝓝 mark)
-  exact Mark.tendsto (.of_forall fun _ => rfl) near.mark_kept near.mark_divisionLength
-    near.mark_anchor
+  exact Mark.tendsto near.mark_strain
+    (near.mark_kept.mono fun near kept =>
+      Prod.ext (show near.property = mark.property from congrArg Prod.fst kept)
+        (Prod.ext (show near.fixed = mark.fixed from congrArg (·.2.1) kept)
+          (congrArg change (show near.tips = mark.tips from congrArg (·.2.2) kept))))
+    near.mark_divisionLength near.mark_anchor
 
 /-- A mark varies continuously with the one that it is made from by stating whether it is held. -/
 theorem Mark.continuous_withFixed (held : Bool) :
@@ -83,13 +87,14 @@ theorem Mark.continuous_withFixed (held : Bool) :
   have near := tendsto_id (x := 𝓝 mark)
   exact Mark.tendsto near.mark_strain
     (near.mark_kept.mono fun near kept =>
-      Prod.ext (show near.property = mark.property from congrArg Prod.fst kept) rfl)
+      Prod.ext (show near.property = mark.property from congrArg Prod.fst kept)
+        (Prod.ext rfl (show near.tips = mark.tips from congrArg (·.2.2) kept)))
     near.mark_divisionLength near.mark_anchor
 
 /-- Whether a mark is held varies continuously with it. -/
 theorem Mark.continuous_fixed : Continuous (Mark.fixed : Mark names → Bool) :=
   continuous_iff_continuousAt.mpr fun _ => tendsto_nhds_of_eventually_eq
-    ((tendsto_id (x := 𝓝 _)).mark_kept.mono fun _ kept => congrArg Prod.snd kept)
+    ((tendsto_id (x := 𝓝 _)).mark_kept.mono fun _ kept => congrArg (·.2.1) kept)
 
 /-- The anchor of a mark varies continuously with it. -/
 theorem Mark.continuous_anchor : Continuous (Mark.anchor : Mark names → ℝ³) :=
@@ -213,7 +218,7 @@ theorem Mark.continuous_withProperty (held : Fin names.properties → ℝ) :
   have near := tendsto_id (x := 𝓝 mark)
   exact Mark.tendsto near.mark_strain
     (near.mark_kept.mono fun near kept => Prod.ext rfl
-      (show near.fixed = mark.fixed from congrArg Prod.snd kept))
+      (show (near.fixed, near.tips) = (mark.fixed, mark.tips) from congrArg Prod.snd kept))
     near.mark_divisionLength near.mark_anchor
 
 /-- **The mark that a daughter is dealt** is strongly measurable. -/
@@ -338,9 +343,9 @@ open Classical in
 include numbers random in
 /-- **A daughter that chance decides is strongly measurable** if its parent is. -/
 theorem Document.Strain.stronglyMeasurable_daughter
-    (other : names.Cell) :
+    (name : Name) (other : names.Cell) :
     StronglyMeasurable fun ω => if room : 2 * (parent ω).rest.r ≤ (parent ω).pressed.l then
-      strain.daughter (u ω) (parent ω) room second else other := by
+      strain.daughter (u ω) (parent ω) name room second else other := by
   have parts := Cell.continuous_coordinates.comp_stronglyMeasurable random
   have x : StronglyMeasurable fun ω => (parent ω).rest.x := parts.fst.fst
   have p : StronglyMeasurable fun ω => (parent ω).rest.p := parts.fst.snd.fst
@@ -391,22 +396,23 @@ theorem Document.Strain.stronglyMeasurable_daughter
         ((Mark.continuous_fixed.comp_stronglyMeasurable mark).measurable.prodMk side)
   let cell (ω : Ω) : names.Cell :=
     if room : 2 * (parent ω).rest.r ≤ (parent ω).pressed.l then
-      strain.daughter (u ω) (parent ω) room second else other
+      strain.daughter (u ω) (parent ω) name room second else other
   have each {E : Type} [TopologicalSpace E] (F : names.Cell → E)
       {g : Ω → E} (measurable : StronglyMeasurable g)
-      (eq : ∀ ω here, F (strain.daughter (u ω) (parent ω) here second) = g ω) :
+      (eq : ∀ ω here, F (strain.daughter (u ω) (parent ω) name here second) = g ω) :
       StronglyMeasurable fun ω => F (cell ω) :=
     stronglyMeasurable_dite room F measurable eq
   refine Cell.stronglyMeasurable (f := cell)
     (each (fun cell => cell.rest.x)
       (x.add ((((l.sub length).measurable.div_const 2).const_mul
-        (side second)).stronglyMeasurable.smul p)) fun ω here => strain.x_daughter _ _ here second)
+        (side second)).stronglyMeasurable.smul p))
+          fun ω here => strain.x_daughter _ _ name here second)
     (each (fun cell => cell.rest.p) (axis.norm.measurable.inv.stronglyMeasurable.smul axis)
-      fun ω here => strain.p_daughter _ _ here second)
+      fun ω here => strain.p_daughter _ _ name here second)
     (each (fun cell => cell.rest.l) ((length.add compression).sup stronglyMeasurable_const)
-      fun ω here => strain.l_daughter _ _ here second)
-    (each (fun cell => cell.rest.r) r fun ω here => strain.r_daughter _ _ here second)
-    (each (fun cell => cell.C) compression fun ω here => strain.C_daughter _ _ here second)
+      fun ω here => strain.l_daughter _ _ name here second)
+    (each (fun cell => cell.rest.r) r fun ω here => strain.r_daughter _ _ name here second)
+    (each (fun cell => cell.C) compression fun ω here => strain.C_daughter _ _ name here second)
     (fun s => ?_)
     (each (fun cell => cell.mark)
       (stronglyMeasurable_choose (n := fun ω => strain.keepsHeld (u ω) (parent ω) second)
@@ -415,11 +421,14 @@ theorem Document.Strain.stronglyMeasurable_daughter
             (parent ω).mark.property second
           divisionLength := strain.nextDivision (drawFor (u ω) second 3)
             (strain.daughterLength (u ω) (parent ω) second)
-          fixed := fixed })
+          fixed := fixed
+          tips := (parent ω).mark.tips.daughter name strain.growsInChains second })
         (fun fixed => held (measurableSet_singleton fixed))
-        (fun fixed => (Mark.continuous_withFixed fixed).comp_stronglyMeasurable
-          (Mark.continuous_withLength.comp_stronglyMeasurable
-            ((strain.stronglyMeasurable_dealt numbers share mark second).prodMk divides)))
+        (fun fixed => (Mark.continuous_withTips
+          (Tips.daughter · name strain.growsInChains second)).comp_stronglyMeasurable
+            ((Mark.continuous_withFixed fixed).comp_stronglyMeasurable
+              (Mark.continuous_withLength.comp_stronglyMeasurable
+                ((strain.stronglyMeasurable_dealt numbers share mark second).prodMk divides))))
         fun _ => rfl)
       fun ω here => ?_)
     (fun sort => each (fun cell => cell.chances sort) (g := fun _ => 0) stronglyMeasurable_const
@@ -434,7 +443,7 @@ theorem Document.Strain.stronglyMeasurable_daughter
         exact (measurable_const.max ((q s).measurable.mul (factor.measurable_sample.comp
           (measurable_drawFor numbers second (6 + s))))).stronglyMeasurable
     exact each (fun cell => cell.q s) inherits fun _ _ => rfl
-  · rw [← strain.divisionLength_daughter _ _ here second]
+  · rw [← strain.divisionLength_daughter _ _ name here second]
     rfl
 
 end Daughters
@@ -709,35 +718,30 @@ theorem stronglyMeasurable_leave (sound : model.isSound)
       (measurableSet_singleton s)
   have numbers : Measurable fun ω => (draws ω).ofDivision name :=
     ((measurable_pi_apply _).comp random_draws).snd
-  -- the strain that it becomes one of
-  let next (ω : Ω) := model.nextOf (parent ω).mark.strain
-    fun k => 0 ≤ marginOf (state ω) name (.change k)
-  have nexts (s) : MeasurableSet {ω | next ω = s} := by
-    have some : Measurable fun ω => ((parent ω).mark.strain,
-        fun k => decide (0 ≤ marginOf (state ω) name (.change k))) := by
-      refine .prodMk (measurable_to_countable' strains) (measurable_pi_iff.mpr fun k => ?_)
-      exact measurable_to_bool (by simpa [preimage] using margins (.change k))
-    have eq : next = (fun p : Fin model.names.strains × (Fin model.mostChanges → Bool) =>
-        model.nextOf p.1 fun k => p.2 k = true) ∘ fun ω => ((parent ω).mark.strain,
-          fun k => decide (0 ≤ marginOf (state ω) name (.change k))) := by
-      funext ω
-      simp [next]
-    have : Measurable next := eq ▸ (measurable_of_countable _).comp some
-    exact this (measurableSet_singleton s)
+  -- what it becomes, by the conditions that are due
+  let dues (ω : Ω) (kind : model.Condition) : Bool := decide (0 ≤ marginOf (state ω) name kind)
+  have random_dues : Measurable dues := measurable_pi_iff.mpr fun kind =>
+    measurable_to_bool (by simpa [preimage, dues] using margins kind)
   let changed (ω : Ω) : model.names.Cell :=
-    { parent ω with mark := { (parent ω).mark with strain := next ω } }
+    { parent ω with
+      mark := model.changedMark (parent ω).mark fun kind => 0 ≤ marginOf (state ω) name kind }
   have random_changed : StronglyMeasurable changed :=
-    Cell.stronglyMeasurable_withMark random_parent (stronglyMeasurable_choose nexts
-      (h := fun s ω => { (parent ω).mark with strain := s })
-      (fun s => (Mark.continuous_withStrain s).comp_stronglyMeasurable parts.snd.snd.fst)
-        fun _ => rfl)
+    Cell.stronglyMeasurable_withMark random_parent (stronglyMeasurable_choose (n := dues)
+      (fun due => random_dues (measurableSet_singleton due))
+      (h := fun due ω => model.changedMark (parent ω).mark fun kind => due kind = true)
+      (fun due => (continuous_changedMark _).comp_stronglyMeasurable parts.snd.snd.fst)
+        fun _ => by simp only [dues, decide_eq_true_eq])
+  have nexts (s) : MeasurableSet {ω | (changed ω).mark.strain = s} :=
+    (Mark.continuous_strain.comp_stronglyMeasurable
+      (Cell.continuous_coordinates.comp_stronglyMeasurable random_changed).snd.snd.fst).measurable
+        (measurableSet_singleton s)
   let daughter (second : Bool) (ω : Ω) : model.names.Cell :=
     if room : 2 * (changed ω).rest.r ≤ (changed ω).pressed.l then
-      (model.strain (next ω)).daughter ((draws ω).ofDivision name)
-        (changed ω) room second else other
+      (model.strain (changed ω).mark.strain).daughter ((draws ω).ofDivision name)
+        (changed ω) name room second else other
   have random_daughter (second : Bool) : StronglyMeasurable (daughter second) :=
-    stronglyMeasurable_choose nexts
-      (fun s => (model.strain s).stronglyMeasurable_daughter numbers random_changed second other)
+    stronglyMeasurable_choose nexts (fun s =>
+      (model.strain s).stronglyMeasurable_daughter numbers random_changed second name other)
         fun _ => rfl
   -- the parent after a random event, and what it sheds
   have chances (sort) (k : ℕ) : MeasurableSet {ω | (parent ω).chances sort = k} :=
@@ -811,7 +815,7 @@ theorem stronglyMeasurable_leave (sound : model.isSound)
       (((MeasurableSet.iUnion fun k => (chances sort k).inter (.const _)).inter
         (measurableSet_mem_alive random found_name).compl).inter
           (stronglyMeasurable_shedBy sound random_parent (random_numbers sort) sort other).1)
-  -- whether it is gone, divides, changes its strain, or has a random event
+  -- whether it is gone, divides, changes its strain or lets go of its joint, or has a random event
   let divides (ω : Ω) : Prop :=
     ∃ kind : model.Condition, kind.Divides ∧ 0 ≤ marginOf (state ω) name kind
   have random_divides : MeasurableSet {ω | divides ω} := by
@@ -821,13 +825,13 @@ theorem stronglyMeasurable_leave (sound : model.isSound)
       simp [divides]
     rw [this]
     exact .iUnion fun kind => (MeasurableSet.const _).inter (margins kind)
-  let changes (ω : Ω) : Prop := ∃ k, 0 ≤ marginOf (state ω) name (.change k)
+  let changes (ω : Ω) : Prop := ∃ kind : model.Condition, 0 ≤ marginOf (state ω) name kind
   have random_changes : MeasurableSet {ω | changes ω} := by
-    have : {ω | changes ω} = ⋃ k, {ω | 0 ≤ marginOf (state ω) name (.change k)} := by
+    have : {ω | changes ω} = ⋃ kind, {ω | 0 ≤ marginOf (state ω) name kind} := by
       ext ω
       simp [changes]
     rw [this]
-    exact .iUnion fun k => margins (.change k)
+    exact .iUnion margins
   have random_due : MeasurableSet {ω | IsDueTo (draws ω) (state ω) name} := by
     have : {ω | IsDueTo (draws ω) (state ω) name} =
         ⋃ cause, {ω | 0 ≤ excessOf (draws ω) (state ω) name cause} := by
@@ -856,7 +860,7 @@ theorem stronglyMeasurable_leave (sound : model.isSound)
       let i : (state ω).alive := ⟨name, due.mem⟩
       have parent_eq : parent ω = (state ω).cell i := State.cellOr_of_mem other due.mem
       have changed_eq : changed ω = becoming (state ω) i := by
-        simp only [changed, next, parent_eq]
+        simp only [changed, parent_eq]
         rfl
       rw [after_eq]
       rcases event_cases (state ω) name with
@@ -868,11 +872,11 @@ theorem stronglyMeasurable_leave (sound : model.isSound)
         have room := room_of_margin (i := i) kind_divides past
         have daughter_eq (second : Bool) : daughter second ω =
             (model.strain (becoming (state ω) i).mark.strain).daughter
-              ((draws ω).ofDivision i) (becoming (state ω) i) room second := by
+              ((draws ω).ofDivision i) (becoming (state ω) i) i room second := by
           have born (cell cell' : model.names.Cell) (u)
               (room : 2 * cell.rest.r ≤ cell.pressed.l) (room') (same : cell = cell') :
-              (model.strain cell.mark.strain).daughter u cell room second =
-                (model.strain cell'.mark.strain).daughter u cell' room' second := by
+              (model.strain cell.mark.strain).daughter u cell i room second =
+                (model.strain cell'.mark.strain).daughter u cell' i room' second := by
             subst same
             rfl
           have room' : 2 * (changed ω).rest.r ≤ (changed ω).pressed.l := changed_eq ▸ room
@@ -888,7 +892,7 @@ theorem stronglyMeasurable_leave (sound : model.isSound)
             leave_of_changes (i := i) (draws ω) lives whole past]
         exact look_change i _ found_name
       · have not_here : ¬ divides ω := fun ⟨kind, _, past⟩ => not_lt.mpr past (stays kind)
-        have not_changed : ¬ changes ω := fun ⟨k, past⟩ => not_lt.mpr past (stays (.change k))
+        have not_changed : ¬ changes ω := fun ⟨kind, past⟩ => not_lt.mpr past (stays kind)
         obtain ⟨sort, happens_eq⟩ := due.exists_sortOf stays
         have struck_eq : struck ω = struckOf (draws ω) (state ω) i sort := by
           simp only [struck, happens, happens_eq, parent_eq]
@@ -918,7 +922,7 @@ theorem stronglyMeasurable_leave (sound : model.isSound)
     · have not_gone : ¬ 0 ≤ marginOf (state ω) name .death := fun past =>
         due ⟨.inl .death, past⟩
       have not_here : ¬ divides ω := fun ⟨kind, _, past⟩ => due ⟨.inl kind, past⟩
-      have not_changed : ¬ changes ω := fun ⟨k, past⟩ => due ⟨.inl (.change k), past⟩
+      have not_changed : ¬ changes ω := fun ⟨kind, past⟩ => due ⟨.inl kind, past⟩
       rw [ite_eq_right not_gone, ite_eq_right not_here, ite_eq_right not_changed,
         ite_eq_right due]
       exact congrArg (look · found_name) (ite_eq_right due)

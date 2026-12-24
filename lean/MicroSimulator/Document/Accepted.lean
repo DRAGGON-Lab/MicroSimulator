@@ -13,9 +13,10 @@ of the species the more of the signal there is, up to a limit. They divide at le
 drawn, into two shares that are drawn, and die where the signal is strong.
 
 `crowd` is the same colony in a closed box, where its cells push on each other and on the walls, and
-grow more slowly the harder they are pressed. `channel` is that colony with two sides open, through
-which medium flows at a speed and with a nutrient that change in time. `corner` opens two sides that
-meet at an edge instead, and the check refuses it.
+grow more slowly the harder they are pressed. The cells of `filaments` stay joined to their
+daughters as well, until a pull tears them apart. `channel` is the colony of `crowd` with two sides
+open, through which medium flows at a speed and with a nutrient that change in time. `corner` opens
+two sides that meet at an edge instead, and the check refuses it.
 
 The cells of `noisy` read a gene into whole messages and these into whole proteins, one molecule at
 a time and at random. In `explosive` a molecule is made at the square of the number there is, and
@@ -88,6 +89,15 @@ def crowd : Model where
 
 /-- **The document passes the check.** -/
 theorem validates_crowd : crowd.validates := by
+  decide +kernel
+
+/-- **The same cells in chains**: a division leaves its daughters joined, and a joint lets go when
+it is pulled with a force of `50`. -/
+def filaments : Model :=
+  { crowd with strain := fun s => { crowd.strain s with jointStrength := 50 } }
+
+/-- **The document passes the check.** -/
+theorem validates_filaments : filaments.validates := by
   decide +kernel
 
 /-- **The same cells in a channel** through which medium flows. The medium enters at a speed that

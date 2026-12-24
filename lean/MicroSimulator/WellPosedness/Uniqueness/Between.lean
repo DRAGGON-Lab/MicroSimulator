@@ -285,7 +285,7 @@ theorem posture_eq_of_isSolution (sound : model.isSound) (covered : model.covers
     refine ((bears solves t_mem).forces_eq i).trans (Eq.trans ?_
       ((bears solves' t_mem).forces_eq i).symm)
     exact congrArg₂ (fun (cell : start.alive → model.names.Cell) (rod : start.alive → Rod) =>
-      model.contacts.on (fun j => (cell j).mark.strain) (fun j => (rod j).place) i)
+      model.contacts.on (fun j => (cell j).mark.who) (fun j => (rod j).place) i)
         cell_same rod_same
   unfold postureAt Motion.posture
   rw [cell_same, rod_same, g_same, funext c_same]

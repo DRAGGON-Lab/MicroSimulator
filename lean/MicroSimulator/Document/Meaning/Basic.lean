@@ -48,23 +48,26 @@ two fifths of the radius over which that is spread.
 
 ## The events of a cell
 
-Four kinds of condition end in an event: the length at which a cell divides, a condition on which it
-divides, its death, and a condition on which it becomes a cell of another strain. The length of a
+Five kinds of condition end in an event: the length at which a cell divides, a condition on which
+it divides, its death, a condition on which it becomes a cell of another strain, and a joint at its
+upper tip that is pulled as hard as it is strong. The length of a
 cell is that which it has under its load. A cell divides only when it has room for two new caps, so
 the margin of both divisions is at most `l - 2r`.
 
 Where a cell meets several conditions at one instant, its death comes before all else. Of the
 changes of strain, which a document lists in order, the first counts. A cell that also divides does
 so as a cell of the new strain, and so do its daughters begin. A cell that changes its strain keeps
-all else: its shape, its species and properties, and the length at which it divides.
+all else: its shape, its species and properties, and the length at which it divides. It keeps its
+joints too, if the new strain grows in chains. The event of a joint is that its cell lets go.
 
 A division draws a share for the first daughter, and for each daughter a length at which to divide,
 a factor for each species, and a jitter of its axis of at most a thousandth along each coordinate. A
 strain may also draw the axis itself, any way or across that of the parent. Properties that count
 copies or molecules are dealt out as `Cells.Dealing` says. The daughters of a cell that is held in
 place are held too, unless the strain anchors its lineage. Then the lineage is attached at one
-place, and only the daughter on that side of the split is held. The numbers drawn for an
-event form one sequence. The first is for the share, and the others alternate between the two
+place, and only the daughter on that side of the split is held. Where the strain grows in chains, a
+joint holds the daughters to each other, and they keep those of their parent. The numbers drawn for
+an event form one sequence. The first is for the share, and the others alternate between the two
 daughters.
 
 The reactions among the molecules of a cell happen at random, each at the rate that its propensity
@@ -104,10 +107,18 @@ structure Mark (names : Vocabulary) where
   anchor : ℝ³
   /-- the cell is held in place -/
   fixed : Bool
+  /-- the joints at the two tips -/
+  tips : Tips
 
-/-- **What a mark keeps**: the values of the properties, and whether the cell is held in place. -/
-def Mark.kept {names : Vocabulary} (mark : Mark names) : (Fin names.properties → ℝ) × Bool :=
-  (mark.property, mark.fixed)
+/-- **What a mark keeps**: the values of the properties, whether the cell is held in place, and its
+joints. -/
+def Mark.kept {names : Vocabulary} (mark : Mark names) :
+    (Fin names.properties → ℝ) × Bool × Tips :=
+  (mark.property, mark.fixed, mark.tips)
+
+/-- **What decides how others push and pull a cell**: its strain and its joints. -/
+def Mark.who {names : Vocabulary} (mark : Mark names) : Fin names.strains × Tips :=
+  (mark.strain, mark.tips)
 
 /-- **Marks are close** where their strains and what they keep are the same and their division
 lengths and the places where they are attached are close. A rule may switch on a property, so two
@@ -237,6 +248,11 @@ abbrev State :=
 def strainOf (now : model.Posture) (i : now.alive) : Strain model.names :=
   model.strain (now.cell i).mark.strain
 
+/-- **A strain grows in chains**: its daughters stay joined. -/
+def _root_.MicroSimulator.Document.Strain.growsInChains {names : Vocabulary}
+    (strain : Strain names) : Bool :=
+  decide (0 < strain.jointStrength)
+
 /-- What the conditions of a cell see. -/
 noncomputable def reading (now : model.Posture) (i : now.alive) : model.names.Reading where
   t := now.t
@@ -258,6 +274,8 @@ inductive Condition where
   | death
   /-- the cell becomes one of another strain, by the change of this number -/
   | change (k : Fin model.mostChanges)
+  /-- the joint at the upper tip of the cell lets go -/
+  | joint
 
 /-- **The margin of each condition** of a cell. -/
 noncomputable def margin (now : model.Posture) (i : now.alive) : model.Condition → ℝ
@@ -271,6 +289,8 @@ noncomputable def margin (now : model.Posture) (i : now.alive) : model.Condition
   | .death => (model.strainOf now i).marginOf (model.reading now i) (model.strainOf now i).death
   | .change k =>
     (model.strainOf now i).marginOf (model.reading now i) ((model.strainOf now i).changeCondition k)
+  | .joint =>
+    model.contacts.past (fun j => (now.cell j).mark.who) (fun j => (now.rod j).place) i
 
 open Classical in
 /-- **The strain that a cell of the strain `s` becomes one of**, where the changes that are due are
@@ -280,13 +300,27 @@ noncomputable def nextOf (s : Fin model.names.strains) (due : Fin model.mostChan
   ((List.finRange _).find? fun k => decide (due k)).elim s fun k =>
     (model.strain s).transitions[(k : ℕ)]?.elim s (·.target)
 
-/-- **A cell after its change of strain**, or as it was where none is due. -/
+/-- **The joints that a cell keeps** as it goes from the strain `s` to the strain `next`: all,
+unless it becomes one of a strain that does not grow in chains. -/
+def tipsIn (s next : Fin model.names.strains) (tips : Tips) : Tips :=
+  if s = next ∨ (model.strain next).growsInChains then tips else .free
+
+open Classical in
+/-- **The mark of a cell after its change of strain and after its joint lets go**, where the
+conditions that are due are those of which `due` holds. -/
+noncomputable def changedMark (mark : Mark model.names) (due : model.Condition → Prop) :
+    Mark model.names :=
+  let next := model.nextOf mark.strain fun k => due (.change k)
+  { mark with
+    strain := next
+    tips := model.tipsIn mark.strain next (if due .joint then mark.tips.letGo else mark.tips) }
+
+/-- **A cell after its change of strain and after its joint lets go**, or as it was where neither is
+due. -/
 noncomputable def changed (now : model.Posture) (i : now.alive) :
     model.names.Cell :=
   { now.cell i with
-    mark := { (now.cell i).mark with
-      strain := model.nextOf (now.cell i).mark.strain fun k =>
-        0 ≤ model.margin now i (.change k) } }
+    mark := model.changedMark (now.cell i).mark fun kind => 0 ≤ model.margin now i kind }
 
 end Model
 
@@ -416,7 +450,7 @@ variable (model : Model)
 
 open Classical in
 /-- **What an event leaves.** A cell that is due to die leaves the colony. One that is due to
-divide, and has room, divides. Any other changes its strain. -/
+divide, and has room, divides. Any other changes its strain or lets go of its joint. -/
 noncomputable def jump (now : model.Posture) (i : now.alive) (u : ℕ → unitInterval) :
     model.State :=
   let cell := now.cell i
@@ -432,7 +466,8 @@ noncomputable def jump (now : model.Posture) (i : now.alive) (u : ℕ → unitIn
       { next with
         property := strain.deals u (strain.biomassShare u cell) next.property second
         divisionLength := strain.nextDivision (drawFor u second 3) (length second)
-        fixed := strain.keepsHeld u cell second }
+        fixed := strain.keepsHeld u cell second
+        tips := next.tips.daughter i strain.growsInChains second }
   else now.toState.change i next
 
 /-- **A cell with this mark stays where it is**: it is held in place, or the model has no
@@ -524,11 +559,19 @@ def strainAfter (s : Fin model.names.strains) :
   | .meet target => if (model.strain s).mayMeet target then target else s
   | .tumble | .react .. | .shed _ => s
 
+/-- **The joints of a cell after a random event**: those that its strain keeps where its neighbors
+change that, and its own after all else. -/
+def tipsAfter (mark : Mark model.names) : model.names.Chance → Tips
+  | .meet target =>
+    model.tipsIn mark.strain (model.strainAfter mark.strain (.meet target)) mark.tips
+  | .tumble | .react .. | .shed _ => mark.tips
+
 /-- **The mark of a cell after a random event.** -/
 noncomputable def markAfter (mark : Mark model.names) (sort : model.names.Chance) :
     Mark model.names :=
   { mark with
     strain := model.strainAfter mark.strain sort
+    tips := model.tipsAfter mark sort
     property := model.propertyAfter mark sort }
 
 /-- **What a cell is after a random event** of each sort. One that tumbles faces a direction that is
@@ -553,7 +596,7 @@ theorem isStruck_struck (cell : model.names.Cell) (sort : model.names.Chance)
   exacts [cell.isStruck_tumbled _ _, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
     ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩]
 
-/-- It keeps its mark but for its strain and its counts. -/
+/-- It keeps its mark but for its strain, its counts, and its joints. -/
 theorem mark_struck (cell : model.names.Cell) (sort : model.names.Chance)
     (u : ℕ → unitInterval) :
     (model.struck cell sort u).mark = model.markAfter cell.mark sort := by
@@ -575,7 +618,8 @@ noncomputable def foundedCell (strain : Fin model.names.strains) (founder : Foun
           (countOf drawn : ℝ) else drawn
       divisionLength := (model.strain strain).nextDivision (u 0) (founder.length : ℚ)
       anchor := anchor
-      fixed := founder.fixed }
+      fixed := founder.fixed
+      tips := .free }
   chances := 0
   waited := 0
 
@@ -730,7 +774,7 @@ noncomputable def coupled :
       model.names.Chance (Mark model.names) where
   rules := model.rules
   Fixed mark := model.holds mark = true
-  contact := model.contacts.law model.presses_contacts Mark.strain
+  contact := model.contacts.law model.presses_contacts Mark.who
   drag := .open (model.environment.viscosity : ℚ) (model.environment.friction : ℚ)
     (Rat.cast_pos.mpr model.environment.viscosity.2)
     (by exact_mod_cast model.environment.friction.2)

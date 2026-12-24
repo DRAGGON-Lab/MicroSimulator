@@ -235,7 +235,7 @@ structure Bears (now : model.Posture) : Prop where
   /-- a cell is as long as its compression leaves it -/
   rod_eq : ∀ i, now.rod i = (now.cell i).pressed
   /-- the forces are those of the contacts -/
-  forces_eq : ∀ i, now.g i = model.contacts.on (fun j => (now.cell j).mark.strain)
+  forces_eq : ∀ i, now.g i = model.contacts.on (fun j => (now.cell j).mark.who)
     (fun j => (now.rod j).place) i
 
 /-- A load presses. -/

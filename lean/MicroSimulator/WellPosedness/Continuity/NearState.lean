@@ -90,11 +90,29 @@ theorem continuous_markAfter (sort : model.names.Chance) :
     Continuous fun mark : Mark model.names => model.markAfter mark sort := by
   refine continuous_iff_continuousAt.mpr fun mark => ?_
   have near := Filter.tendsto_id (x := 𝓝 mark)
-  exact Mark.tendsto (near.mark_strain.mono fun _ same => congrArg (model.strainAfter · sort) same)
-    (near.mark_strain.and near.mark_kept |>.mono fun near ⟨strain, kept⟩ => Prod.ext
-      (propertyAfter_congr strain (congrArg Prod.fst kept) sort)
-        (show near.fixed = mark.fixed from congrArg Prod.snd kept))
+  refine Mark.tendsto (near.mark_strain.mono fun _ same => congrArg (model.strainAfter · sort) same)
+    (near.mark_strain.and near.mark_kept |>.mono fun near ⟨(strain : near.strain = _), kept⟩ => ?_)
     near.mark_divisionLength near.mark_anchor
+  have tips : near.tips = mark.tips := congrArg (·.2.2) kept
+  refine Prod.ext (propertyAfter_congr strain (congrArg Prod.fst kept) sort) (Prod.ext
+    (show near.fixed = mark.fixed from congrArg (·.2.1) kept) ?_)
+  change model.tipsAfter near sort = model.tipsAfter mark sort
+  cases sort <;> simp only [tipsAfter, strain, tips]
+
+/-- **The mark of a cell after its change of strain and after its joint lets go** varies
+continuously with the mark before, where the same conditions are due. -/
+theorem continuous_changedMark (due : model.Condition → Prop) :
+    Continuous fun mark : Mark model.names => model.changedMark mark due := by
+  refine continuous_iff_continuousAt.mpr fun mark => ?_
+  have near := Filter.tendsto_id (x := 𝓝 mark)
+  refine Mark.tendsto (near.mark_strain.mono fun _ same =>
+    congrArg (fun s => model.nextOf s fun k => due (.change k)) same)
+    (near.mark_strain.and near.mark_kept |>.mono fun near ⟨(strain : near.strain = _), kept⟩ => ?_)
+    near.mark_divisionLength near.mark_anchor
+  have tips : near.tips = mark.tips := congrArg (·.2.2) kept
+  refine Prod.ext (show near.property = mark.property from congrArg Prod.fst kept) (Prod.ext
+    (show near.fixed = mark.fixed from congrArg (·.2.1) kept) ?_)
+  simp only [Mark.kept, changedMark, strain, tips]
 
 /-! ### Colonies alike near a state -/
 

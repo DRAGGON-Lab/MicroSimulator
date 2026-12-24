@@ -43,6 +43,7 @@ noncomputable def marginAt (s : Sensed start) (i : start.alive) : model.Conditio
     ((cellOf s.2 i).pressed.l - 2 * (start.cell i).rest.r)
   | .death => conditionOf s i (strainAt i).death
   | .change k => conditionOf s i ((strainAt i).changeCondition k)
+  | .joint => model.contacts.past (fun j => (start.cell j).mark.who) (placeOf s.2) i
 
 /-- The margins of a motion are those of what its cells sense. -/
 theorem margin_eq {t : ℝ} {s : Sensed start} (senses : Senses motion t s) (i : start.alive)
@@ -55,7 +56,15 @@ theorem margin_eq {t : ℝ} {s : Sensed start} (senses : Senses motion t s) (i :
     unfold conditionOf
     rw [senses.readingOf_eq i]
     rfl
-  cases kind <;> simp only [margin, marginAt, strain_eq, condition_eq, cell_eq] <;> rfl
+  cases kind with
+  | joint =>
+    exact congrArg₂ (fun who x => model.contacts.past who x i) (funext senses.who_eq)
+      (funext senses.place_eq)
+  | divisionLength | divisionCondition =>
+    simp only [margin, marginAt, strain_eq, condition_eq, cell_eq]
+    rfl
+  | death | change =>
+    simp only [margin, marginAt, strain_eq, condition_eq]
 
 /-- **How far a cell that senses `s` is past a cause** of an event: a condition, or the wait for its
 next random event of a sort. -/
@@ -127,6 +136,10 @@ theorem continuous_marginAt_alike (i : start.alive) (kind : model.Condition) :
   | death => exact (locallyLipschitz_conditionOf sound i death).continuous
   | change k =>
     exact (locallyLipschitz_conditionOf sound i ((Strain.facts strain).change k)).continuous
+  | joint =>
+    simp only [Alike.who_eq]
+    exact (Contacts.continuous_past model.contacts (fun j => (start.cell j).mark.who) i).comp
+      (locallyLipschitz_placeOf (limits := limits) (reach := reach)).continuous
 
 /-- Every margin of one colony varies continuously with what its cells sense. -/
 theorem continuous_marginAt (inRange : InRange limits reach start) (i : start.alive)
@@ -175,10 +188,10 @@ theorem exists_senses (sound : model.isSound) (covered : model.coversDevice)
 
 /-- There are finitely many kinds of condition. -/
 instance : Finite model.Condition := by
-  refine Finite.of_injective (β := Option (Option (Option (Fin model.mostChanges))))
+  refine Finite.of_injective (β := Option (Option (Option (Option (Fin model.mostChanges)))))
     (fun kind => match kind with
       | .divisionLength => none | .divisionCondition => some none | .death => some (some none)
-      | .change k => some (some (some k))) ?_
+      | .joint => some (some (some none)) | .change k => some (some (some (some k)))) ?_
   intro a b
   cases a <;> cases b <;> simp
 

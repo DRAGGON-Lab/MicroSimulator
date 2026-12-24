@@ -32,9 +32,11 @@ remains conservative.
 
 Trilinear sampling and scatter renormalize over fluid sites: stencil weights at solid sites
 are zeroed and the remaining weights are divided by their sum, so sampling and scatter stay
-adjoint and every scattered amount lands in fluid volume. A cell whose entire stencil is solid
-is a model error detected before mutation, like an out-of-domain cell. This admits the common
-case of a cell pressed against a wall, whose interpolation cube straddles the wall surface.
+adjoint and every scattered amount lands in fluid volume. This admits the common case of a cell
+pressed against a wall, whose interpolation cube straddles the wall surface. A cell whose entire
+stencil is solid reads and feeds the nearest fluid site within its radius and one voxel, and the
+share of its exchange that it keeps falls to zero as its center goes one radius deep into the
+wall, as [the transport page](../../engine/transport.md) describes.
 
 Obstacle masks are exact checkpoint state. CPU, Metal, and CUDA implement the same closed-face operator natively; a backend
 without obstacle support must reject a masked grid explicitly rather than transport through
@@ -45,8 +47,8 @@ walls.
 1. CPU closed-face transport against hand-computed stencils, for interior walls, wall-adjacent
    upwind advection, and periodic wrap onto a solid site.
 2. Conservation of total signal mass in a closed masked region under diffusion and advection.
-3. Renormalized sampling and scatter adjointness beside a wall, and the all-solid stencil
-   error.
+3. Renormalized sampling and scatter adjointness beside a wall, and the exchange of a cell pushed
+   into one.
 4. Crank-Nicolson convergence on masked grids with the diagonal matching the closed-face
    operator.
 5. Native Metal conformance on shared masked fixtures.

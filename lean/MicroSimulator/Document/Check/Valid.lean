@@ -491,6 +491,12 @@ def clings : Bool :=
     model.mechanics.enabled && decide ((force : ℚ) < model.mechanics.contactStiffness * (1 / 10)) &&
       (s = other || ((model.strain other).cohesion s).isNone))
 
+/-- **Chains can form** where a strain joins its daughters: cells push, daughters lie along the axis
+of their parent, and no cell tumbles out of its chain. -/
+def chains : Bool :=
+  decide (∀ s, (model.strain s).jointStrength = 0 ∨ (model.mechanics.enabled = true ∧
+    (model.strain s).divisionAxis = .same ∧ (model.strain s).tumbling = none))
+
 /-! ### Pools of molecules -/
 
 /-- **Two properties are linked** where a reaction changes both, or where a division deals out
@@ -713,7 +719,7 @@ def isStraight : Bool :=
 def isSound : Bool :=
   decide (∀ s, (model.strain s).isSound (model.rangeOf s)) &&
     model.isTame && model.fits && model.isStraight && model.isLineal && model.isPooled &&
-    model.holdsMatrix && model.clings
+    model.holdsMatrix && model.clings && model.chains
 
 variable {model} in
 /-- **What the check says of a model**, one fact for each condition. -/
@@ -741,15 +747,16 @@ variable {model} in
 /-- **A sound model meets every condition.** -/
 theorem facts (sound : model.isSound) : Facts model := by
   simp only [isSound, Bool.and_eq_true, decide_eq_true_eq] at sound
-  obtain ⟨⟨⟨⟨⟨⟨⟨strain, tame⟩, fits⟩, straight⟩, lineal⟩, pooled⟩, matrix⟩, clings⟩ := sound
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨strain, tame⟩, fits⟩, straight⟩, lineal⟩, pooled⟩, matrix⟩, clings⟩, _⟩ := sound
   exact ⟨strain, tame, fits, straight, lineal, pooled, matrix, by simpa [Model.clings] using clings⟩
 
 /-! ### What is covered -/
 
 /-- A strain uses only what is covered: growth, chemistry, reactions among a few molecules, runs and
-tumbles, division, death, changes of strain, shedding, and cells that hold on to each other. -/
+tumbles, division, death, changes of strain, shedding, chains, and cells that hold on to each
+other. -/
 def coversStrain (strain : Strain model.names) : Bool :=
-  strain.jointStrength = 0 && strain.diffusionInside.1 = 1
+  strain.diffusionInside.1 = 1
 
 /-- **A wall leaves all of a lattice to the signals**, where walls block them. Flat walls and
 spheres never block a signal. A box that holds cells blocks what lies outside of it, which is
@@ -784,9 +791,9 @@ def coversDevice : Bool :=
 
 /-- **Covered models**: those whose every feature has a meaning in the library. Their cells grow,
 swim, tumble, push on each other and on walls, exchange signals, play out reactions among their
-molecules, divide, change their strain on a condition or on contact, shed matrix, hold on to each
-other, and die. They do not stick to surfaces. Fluid may flow through their chamber, and does not
-feel them. -/
+molecules, divide, stay joined in chains, change their strain on a condition or on contact, shed
+matrix, hold on to each other, and die. They do not stick to surfaces. Fluid may flow through their
+chamber, and does not feel them. -/
 def isCovered : Bool :=
   decide (∀ s, model.coversStrain (model.strain s)) && model.coversDevice &&
   !model.flowFeedback.enabled &&

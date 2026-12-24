@@ -21,8 +21,9 @@ What a cell holds of a pool of properties, `Model.poolOf`, is no more after a di
 `poolOf_deals_le`, and after a reaction it is more by at most what the reaction adds to the pool,
 `poolOf_propertyAfter_le`.
 
-A cell can change its strain on conditions only so often, since these changes have no loop.
-`changesLeft_nextOf_lt` says that each leaves fewer.
+A cell can change its strain on conditions only so often, since these changes have no loop, and it
+can let go of the joint at its upper tip only once. `eventsLeft_changed_lt` says that each leaves
+fewer such events.
 -/
 
 @[expose] public section
@@ -369,21 +370,45 @@ theorem listed_of_margin {now : Posture model} {i : now.alive} {k : Fin model.mo
   unfold Strain.marginOf at due
   norm_num at due
 
-/-- The most changes of strain on conditions that any cell can go through. -/
+/-- **How many events a cell has left** that change nothing but its mark: at most this many changes
+of strain on conditions, and one in which it lets go of the joint at its upper tip. -/
+def eventsLeft (model : Model) (mark : Mark model.names) : ℕ :=
+  2 * model.changesLeft mark.strain + mark.tips.upper.isSome.toNat
+
+/-- The most such events that any cell can go through. -/
 def mostLeft (model : Model) : ℕ :=
-  ∑ s, model.changesLeft s
+  2 * ∑ s, model.changesLeft s + 1
 
-/-- No strain has more changes left. -/
-theorem changesLeft_le (s : Fin model.names.strains) : model.changesLeft s ≤ model.mostLeft :=
-  Finset.single_le_sum (fun _ _ => Nat.zero_le _) (Finset.mem_univ s)
+/-- No cell has more of them left. -/
+theorem eventsLeft_le (mark : Mark model.names) : model.eventsLeft mark ≤ model.mostLeft :=
+  Nat.add_le_add (Nat.mul_le_mul_left _ (Finset.single_le_sum (f := model.changesLeft)
+    (fun _ _ => Nat.zero_le _) (Finset.mem_univ mark.strain))) (Bool.toNat_le _)
 
-/-- **A change leaves fewer changes.** -/
-theorem changesLeft_nextOf_lt (lineal : model.isLineal) {now : Posture model} {i : now.alive}
-    (due : ∃ k, 0 ≤ model.margin now i (.change k)) :
-    model.changesLeft (model.changed now i).mark.strain <
-      model.changesLeft (now.cell i).mark.strain :=
-  have switches := switches_nextOf (fun _ => listed_of_margin) due
-  (lineal_of_becomes lineal (becomes_of_switches switches)).2.2.1 switches
+/-- **A change of strain and a joint that lets go leave fewer.** -/
+theorem eventsLeft_changed_lt (lineal : model.isLineal) {now : Posture model} {i : now.alive}
+    (due : (∃ k, 0 ≤ model.margin now i (.change k)) ∨ 0 ≤ model.margin now i .joint) :
+    model.eventsLeft (model.changed now i).mark < model.eventsLeft (now.cell i).mark := by
+  have fewer (changes : ∃ k, 0 ≤ model.margin now i (.change k)) :
+      model.changesLeft (model.changed now i).mark.strain <
+        model.changesLeft (now.cell i).mark.strain :=
+    have switches := switches_nextOf (fun _ => listed_of_margin) changes
+    (lineal_of_becomes lineal (becomes_of_switches switches)).2.2.1 switches
+  unfold eventsLeft
+  by_cases changes : ∃ k, 0 ≤ model.margin now i (.change k)
+  · have := fewer changes
+    have := Bool.toNat_le (model.changed now i).mark.tips.upper.isSome
+    omega
+  have past := due.resolve_left changes
+  have held : (now.cell i).mark.tips.upper.isSome :=
+    Contacts.upper_isSome_of_past (contacts := model.contacts)
+      (who := fun j : now.alive => (now.cell j).mark.who) (x := fun j => (now.rod j).place) past
+  have same : (model.changed now i).mark.strain = (now.cell i).mark.strain := by
+    exact nextOf_of_not fun k past => changes ⟨k, past⟩
+  have free : (model.changed now i).mark.tips.upper = none := by
+    simp only [changed, changedMark, tipsIn, ite_eq_left past]
+    split_ifs <;> rfl
+  rw [same, free, held]
+  simp
 
 /-- What a cell keeps as it changes its strain, it keeps where it does not. -/
 theorem changed_cases (now : Posture model) (i : now.alive) :

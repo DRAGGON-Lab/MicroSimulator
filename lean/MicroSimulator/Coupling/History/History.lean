@@ -177,6 +177,19 @@ def CoupledModel.PassesEvents (model : CoupledModel device κ ξ η M) (draws : 
         ∃ δ > 0, ∃ further : Motion device κ ξ η M now.alive, model.IsSolution δ now further ∧
           ∀ t ∈ Ioc 0 δ, 0 < model.events.excess draws (further.posture now.t t) i cause
 
+/-- **A state keeps its events apart** if the event of one cell leaves what is due to another as it
+was, where something is due to both. Only a joint can keep a state from it, since what is due to one
+cell depends on another only through the joint between them. -/
+def CoupledModel.KeepsApart (model : CoupledModel device κ ξ η M) (draws : Draws η)
+    (now : State device κ ξ η M) : Prop :=
+  ∀ motion, model.IsSolution 0 now motion →
+    ∀ i, model.events.IsDue draws (motion.posture now.t 0) i →
+      ∀ j ≠ i, model.events.IsDue draws (motion.posture now.t 0) j →
+        ∀ next, next = model.events.after draws (motion.posture now.t 0) i →
+          ∀ further, model.IsSolution 0 next further → ∀ j' : next.alive, (j' : Name) = j →
+            ∀ cause, 0 ≤ model.events.excess draws (further.posture next.t 0) j' cause ↔
+              0 ≤ model.events.excess draws (motion.posture now.t 0) j cause
+
 /-- **A history crosses cleanly** if its thresholds are crossed and not only touched. Where a cell
 reaches the length at which it divides just as it dies, the least change decides which comes first.
 
@@ -184,7 +197,9 @@ Events of several cells may fall at one instant, as those of sisters do that gro
 takes them in the order of the names, and one from a near start takes them in any order, a moment
 apart. So each state that they can leave, in any order, has to pass its events. A cell may reach the
 level of a signal at which it dies just as the cell that releases the signal dies. The history does
-not cross cleanly, since the first cell lives if the other dies a moment before.
+not cross cleanly, since the first cell lives if the other dies a moment before. A joint may be
+pulled as hard as it is strong just as the cell that it holds divides or dies. Whether it lets go
+then depends on which comes first, so the events at one instant must also be kept apart.
 
 The last stretch, unless it is the only one, lasts for some time, so no event falls just at the
 end. -/
@@ -192,6 +207,8 @@ structure CoupledModel.CrossesCleanly (model : CoupledModel device κ ξ η M) (
     (N : ℕ) (stretch : ℕ → Stretch device κ ξ η M) : Prop where
   /-- the events at the end of a stretch are passed, in whatever order they come -/
   passes : ∀ j < N, ∀ now, model.Leaves draws (stretch j).stop now → model.PassesEvents draws now
+  /-- the event of one cell leaves what is due to another -/
+  apart : ∀ j < N, ∀ now, model.Leaves draws (stretch j).stop now → model.KeepsApart draws now
   /-- no event falls at the end -/
   length_pos : 0 < N → 0 < (stretch N).length
 

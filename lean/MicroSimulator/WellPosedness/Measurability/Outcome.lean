@@ -41,9 +41,13 @@ def IsDueBy (T : ℝ) (draws : Draws model.names.Chance) (state : model.State) :
 def nameAt (n : ℕ) : Name :=
   (Encodable.decode n).getD []
 
-/-- **The cell of the next event**: of those to which one is due, the first that is counted. -/
+/-- **An event comes first** if it is due, and none is due to a cell whose name comes before. -/
+def IsFirst (draws : Draws model.names.Chance) (state : model.State) (name : Name) : Prop :=
+  IsDueTo draws state name ∧ ∀ other < name, ¬ IsDueTo draws state other
+
+/-- **The cell of the next event**, by the number that its name has. -/
 noncomputable def chosen (draws : Draws model.names.Chance) (state : model.State) : ℕ :=
-  sInf {n | IsDueTo draws state (nameAt n)}
+  sInf {n | IsFirst draws state (nameAt n)}
 
 open Classical in
 /-- **One step** of a history up to the time `T`: the next event, if there is one. -/
@@ -64,14 +68,25 @@ noncomputable def outcome (T : ℝ) (draws : Draws model.names.Chance) (start : 
   let last := (step T draws)^[stepCount T draws start] start
   advance last (T - last.t)
 
-/-- An event that is due to some cell is due to that which is chosen. -/
-theorem isDueTo_chosen {draws : Draws model.names.Chance} {state : model.State}
+/-- Only one event comes first. -/
+theorem IsFirst.unique {draws : Draws model.names.Chance} {state : model.State} {name other : Name}
+    (first : IsFirst draws state name) (first' : IsFirst draws state other) : name = other := by
+  rcases lt_trichotomy name other with before | same | after
+  · exact absurd first.1 (first'.2 name before)
+  · exact same
+  · exact absurd first'.1 (first.2 other after)
+
+/-- **Where an event is due to some cell**, that of the cell which is chosen comes first. -/
+theorem isFirst_chosen {draws : Draws model.names.Chance} {state : model.State}
     (some : ∃ name, IsDueTo draws state name) :
-    IsDueTo draws state (nameAt (chosen draws state)) := by
-  obtain ⟨name, due⟩ := some
-  refine Nat.sInf_mem (s := {n | IsDueTo draws state (nameAt n)}) ⟨Encodable.encode name, ?_⟩
-  change IsDueTo draws state (nameAt _)
-  rwa [nameAt, Encodable.encodek]
+    IsFirst draws state (nameAt (chosen draws state)) := by
+  have finite : {name | IsDueTo draws state name}.Finite :=
+    state.alive.finite_toSet.subset fun _ due => due.mem
+  obtain ⟨name, due, least⟩ := finite.exists_minimal some
+  refine Nat.sInf_mem (s := {n | IsFirst draws state (nameAt n)}) ⟨Encodable.encode name, ?_⟩
+  change IsFirst draws state (nameAt _)
+  rw [nameAt, Encodable.encodek]
+  exact ⟨due, fun other before due => not_lt.mpr (least due before.le) before⟩
 
 section Steps
 
@@ -110,7 +125,7 @@ theorem step_inRange (later : state.t ≤ T) :
     have first := (isLeast_firstTime sound covered inRange some).1
     obtain ⟨_, within⟩ := inRange
     obtain ⟨far, within⟩ := within.advance sound covered first.1
-    refine ⟨(within.leave (isDueTo_chosen first.2)), ?_⟩
+    refine ⟨(within.leave (isFirst_chosen first.2).1), ?_⟩
     rw [leave_t, advance_t]
     linarith
   · exact ⟨inRange, later⟩
@@ -135,7 +150,7 @@ theorem Path.steps {n : ℕ} {stop : model.State} (path : Path draws T False sta
     | rest later quiet => exact ⟨fun ⟨t, t_mem, name, due⟩ => quiet t t_mem name due, rfl⟩
   | succ n rest =>
     cases path with
-    | @event _ _ t name _ t_nonneg quiet due _ after =>
+    | @event _ _ t name _ t_nonneg quiet due first _ after =>
     have before := after.le
     rw [leave_t, advance_t] at before
     have least : IsLeast (dueTimes draws state) t := ⟨⟨t_nonneg, name, due⟩,
@@ -148,13 +163,11 @@ theorem Path.steps {n : ℕ} {stop : model.State} (path : Path draws T False sta
     have within : ∃ reach, InRange limits reach (advance state t) := by
       obtain ⟨_, inRange⟩ := inRange
       exact inRange.advance sound covered t_nonneg
-    have first := isDueTo_chosen ⟨name, due⟩
-    obtain ⟨m, same, path⟩ := Path.of_due sound covered within first
-      (Path.now sound covered within due (clean := False) nofun after)
-    obtain rfl : n = m := Nat.succ.inj same
-    rw [Function.iterate_succ_apply, step_eq]
+    have next : nameAt (chosen draws (advance state t)) = name :=
+      (isFirst_chosen ⟨name, due⟩).unique ⟨due, first id⟩
+    rw [Function.iterate_succ_apply, step_eq, next]
     obtain ⟨reach, within⟩ := within
-    exact rest (within.leave first) path
+    exact rest (within.leave due) after
 
 /-- **The outcome is the end of the path.** -/
 theorem outcome_eq {n : ℕ} {stop : model.State} (path : Path draws T False state n stop) :
@@ -259,6 +272,16 @@ theorem measurableSet_isDueTo (name : Name) :
   exact this ▸ .iUnion fun cause =>
     measurableSet_excess sound covered random_draws random mem name cause
 
+/-- It is measurable whether the event of a cell comes first. -/
+theorem measurableSet_isFirst (name : Name) :
+    MeasurableSet {ω | IsFirst (draws ω) (state ω) name} := by
+  have due := measurableSet_isDueTo sound covered random_draws random mem
+  have : {ω | IsFirst (draws ω) (state ω) name} = {ω | IsDueTo (draws ω) (state ω) name} ∩
+      ⋂ other, ⋂ _ : other < name, {ω | IsDueTo (draws ω) (state ω) other}ᶜ := by
+    ext ω
+    simp [IsFirst]
+  exact this ▸ (due name).inter (.iInter fun other => .iInter fun _ => (due other).compl)
+
 /-- It is measurable whether an event is due within a time. -/
 theorem measurableSet_due_within {t : ℝ} (t_nonneg : 0 ≤ t) :
     MeasurableSet {ω | ∃ s ∈ Icc 0 t, ∃ name, IsDueTo (draws ω) (advance (state ω) s) name} := by
@@ -353,7 +376,7 @@ theorem stronglyMeasurable_step (T : ℝ) :
       leave (draws ω) (there ω) (nameAt (chosen (draws ω) (there ω))) else there ω :=
     stronglyMeasurable_choose (n := fun ω => chosen (draws ω) (there ω))
       (measurableSet_sInf_eq fun n =>
-        measurableSet_isDueTo sound covered random_draws random_there mem_there (nameAt n))
+        measurableSet_isFirst sound covered random_draws random_there mem_there (nameAt n))
       (fun n => stronglyMeasurable_leave random_draws random_there (nameAt n) sound fun cause =>
         measurableSet_excess sound covered random_draws random_there mem_there (nameAt n) cause)
           fun _ => rfl
@@ -366,7 +389,7 @@ theorem stronglyMeasurable_step (T : ℝ) :
     by_cases due : IsDueBy T (draws ω) (state ω)
     · have some := ((isDueBy_iff sound covered (mem ω)).mp due).1
       have first := (isLeast_firstTime sound covered (mem ω) some).1
-      rw [ite_eq_left due, ite_eq_left due, ite_eq_left (isDueTo_chosen first.2)]
+      rw [ite_eq_left due, ite_eq_left due, ite_eq_left (isFirst_chosen first.2).1]
     · rw [ite_eq_right due, ite_eq_right due]
   rw [eq]
   exact left.ite (measurableSet_isDueBy sound covered random_draws random mem T) random

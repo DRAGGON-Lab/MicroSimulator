@@ -104,6 +104,26 @@ theorem passes_of_passesEvents (inRange : ∃ reach, InRange limits reach state)
   have along := postureAt_eq_advance sound covered within solves' ⟨t_mem.1.le, t_mem.2⟩
   exact (past t t_mem).trans_eq (excess_eq_excessOf along ⟨name, _⟩ cause)
 
+/-- **A state that keeps its events apart in the model keeps them so in the document.** -/
+theorem keepsApart_of_eq (inRange : ∃ reach, InRange limits reach state)
+    (keeps : model.coupled.KeepsApart draws state) : KeepsApart draws state := by
+  intro name due other different due' cause
+  obtain ⟨reach, within⟩ := inRange
+  obtain ⟨motion, solves⟩ := exists_isSolution sound covered within le_rfl
+  have same := postureAt_zero sound covered ⟨reach, within⟩ le_rfl solves
+  have within' := within.leave due
+  obtain ⟨further, solves'⟩ := exists_isSolution sound covered within'.choose_spec le_rfl
+  have same' := postureAt_zero sound covered within' le_rfl solves'
+  have alive : other ∈ (leave draws state name).alive := mem_of_look
+    ((look_leave_other within due due' different.symm).trans (look_of_mem due'.mem))
+  have apart := keeps motion solves ⟨name, due.mem⟩
+    ((isDue_iff_of_eq same ⟨name, due.mem⟩).mpr due) ⟨other, due'.mem⟩
+    (fun own => different (congrArg Subtype.val own))
+    ((isDue_iff_of_eq same ⟨other, due'.mem⟩).mpr due') _
+    (after_eq_leave same ⟨name, due.mem⟩).symm further solves' ⟨other, alive⟩ rfl cause
+  exact (iff_of_eq (congrArg (0 ≤ ·) (excess_eq_excessOf same' ⟨other, alive⟩ cause).symm)).trans
+    (apart.trans (iff_of_eq (congrArg (0 ≤ ·) (excess_eq_excessOf same ⟨other, due'.mem⟩ cause))))
+
 /-- **A history is a path**, and a clean one if it crosses its thresholds cleanly. -/
 theorem Path.of_isHistory (inRange : ∃ reach, InRange limits reach start) {T : ℝ} {N : ℕ}
     {stretch : ℕ → model.Stretch} (history : model.coupled.IsHistory draws start T N stretch)
@@ -164,13 +184,18 @@ theorem Path.of_isHistory (inRange : ∃ reach, InRange limits reach start) {T :
       have clock : (stretch (j + 1)).start.t = (stretch j).start.t + (stretch j).length := by
         rw [left, leave_t, advance_t]
       refine ⟨?_, fun is_clean some => by linarith [before is_clean some]⟩
-      refine .event nonneg (quiet j j_lt.le within) due
+      have first (other : Name) (before : other < i) :
+          ¬ IsDueTo draws (advance (stretch j).start (stretch j).length) other := fun due' =>
+        next.2 ⟨other, due'.mem⟩ before ((isDue_iff_of_eq last ⟨other, due'.mem⟩).mpr due')
+      refine .event nonneg (quiet j j_lt.le within) due (fun _ => first)
         (fun is_clean => ⟨fun now follows => ?_, ?_⟩) (left ▸ after)
       · obtain ⟨leaves, within⟩ := leaves_of_follows sound covered far follows
         have stop : (stretch j).stop = advance (stretch j).start (stretch j).length :=
           (congrArg (fun now : model.Posture => now.toState) last).trans rfl
-        exact passes_of_passesEvents sound covered within
-          ((crosses is_clean).passes j j_lt now (stop ▸ leaves))
+        exact ⟨passes_of_passesEvents sound covered within
+          ((crosses is_clean).passes j j_lt now (stop ▸ leaves)),
+          keepsApart_of_eq sound covered within
+            ((crosses is_clean).apart j j_lt now (stop ▸ leaves))⟩
       · exact clock ▸ before is_clean (by omega)
   have whole := (from_stretch N 0 (by omega) (history.starts ▸ inRange)).1
   rwa [history.starts] at whole
