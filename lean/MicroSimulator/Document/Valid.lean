@@ -59,6 +59,13 @@ cell grow at the rate `q`, and let its daughters hold three times the `q` of the
 generation is then shorter than the last by a fixed share, and infinitely many divisions fall in a
 finite time. A line of cells divides as often as its growth allows, so such a species is counted as
 produced at the rate of growth times its level, which is `q²` here and is refused.
+
+Counts of molecules are such quantities too. Reactions happen one at a time, but a reaction whose
+rate is the square of the count that it raises still adds infinitely many molecules in finite time.
+Reactions that turn molecules into each other raise one count and lower another, and nothing runs
+away by them. So what is held to the rule is the size of a `pool`, all counts that reactions or
+divisions exchange, and a reaction feeds it only if it leaves the pool larger. Growth that rises
+with a count is taken to produce it, as for a species that divisions multiply.
 -/
 
 @[expose] public section
