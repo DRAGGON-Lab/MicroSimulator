@@ -3,7 +3,7 @@ module
 public import MicroSimulator.Coupling.History.History /- IsJoined, Stretch -/
 public import MicroSimulator.Coupling.History.Waits /- IsEndless, most -/
 public import MicroSimulator.Document.Meaning.Basic /- Model.coupled, jump -/
-public import MicroSimulator.Document.Meaning.Start /- IsStart -/
+public import MicroSimulator.WellPosedness.Equations.InRange /- IsOrderly -/
 
 /-!
 # Events do not pile up
@@ -62,55 +62,7 @@ namespace MicroSimulator
 
 namespace State
 
-variable {σ : Type*} {device : Device σ} {κ ξ η M : Type*} (state : State device κ ξ η M)
-
-/-- **Orderly states.** No cell is thinner than `r₀`, the compression of each is in order, no wait
-is negative, and a living cell descends from another only through what that one has shed. -/
-structure IsOrderly [Encodable η] (r₀ : ℝ) : Prop where
-  /-- no cell is thinner -/
-  thick : ∀ i, r₀ ≤ (state.cell i).rest.r
-  /-- the compression of a cell is in order -/
-  pressed : ∀ i, (state.cell i).IsPressed
-  /-- no wait is negative -/
-  waited_nonneg : ∀ i sort, 0 ≤ (state.cell i).waited sort
-  /-- a cell that descends from another comes from what a random event of that one shed -/
-  apart : ∀ i j : state.alive, ∀ k rest, (j : Name) = (i : Name) ++ k :: rest →
-    ∃ sort, ∃ count < (state.cell i).chances sort, k = Name.shedNumber (Encodable.encode sort) count
-
-variable {state} {r₀ : ℝ}
-
-section Orderly
-
-variable [Encodable η]
-
-/-- The daughters of a cell of an orderly state have new names. -/
-theorem IsOrderly.isFresh (orderly : state.IsOrderly r₀) (i : state.alive) : state.IsFresh i :=
-  fun second mem =>
-    have ⟨_, _, _, same⟩ := orderly.apart i ⟨_, mem⟩ second.toNat [] rfl
-    Name.toNat_ne_shedNumber _ _ _ same
-
-/-- **What a cell of an orderly state sheds next has a new name.** -/
-theorem IsOrderly.shed_notMem (orderly : state.IsOrderly r₀) (i : state.alive) (sort : η) :
-    Name.shed i (Encodable.encode sort) ((state.cell i).chances sort) ∉ state.alive := fun mem => by
-  obtain ⟨sort', count, less, same⟩ := orderly.apart i ⟨_, mem⟩ _ [] rfl
-  obtain ⟨sort_eq, count_eq⟩ := Name.shedNumber_inj.mp same
-  cases Encodable.encode_injective sort_eq
-  omega
-
-/-- The biomass of a cell of an orderly state is at least `2πr₀³`. -/
-theorem IsOrderly.le_B (orderly : state.IsOrderly r₀) (r₀_pos : 0 < r₀) (i : state.alive) :
-    2 * Real.pi * r₀ ^ 3 ≤ (state.cell i).rest.B :=
-  (state.cell i).rest.le_B r₀_pos.le (orderly.thick i)
-
-/-- An orderly state has biomass for all its cells. -/
-theorem IsOrderly.card_le (orderly : state.IsOrderly r₀) (r₀_pos : 0 < r₀) :
-    2 * Real.pi * r₀ ^ 3 * state.alive.card ≤ state.biomass := by
-  have := Finset.card_nsmul_le_sum Finset.univ (fun i => (state.cell i).rest.B) _
-    fun i _ => orderly.le_B r₀_pos i
-  rw [Finset.card_univ, Fintype.card_coe, nsmul_eq_mul, mul_comm] at this
-  exact this
-
-end Orderly
+variable {σ : Type*} {device : Device σ} {κ ξ η M : Type*} {state : State device κ ξ η M} {r₀ : ℝ}
 
 /-! ### A cell leaves -/
 

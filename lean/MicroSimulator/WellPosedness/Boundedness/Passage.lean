@@ -1,14 +1,15 @@
 module
 
-public import MicroSimulator.WellPosedness.Boundedness.Quantities /- InRange, census -/
+public import MicroSimulator.WellPosedness.Boundedness.Quantities /- quantities, reachAfter -/
 public import MicroSimulator.WellPosedness.Boundedness.Count /- jump_le -/
 
 /-!
 # What an event leaves
 
 An event keeps a colony in range, `Model.InRange.jump`, and takes no time. No cell is longer after
-it, and the signals and the reach stay as they are. So of the census only the species can rise, by
-the factor that a daughter inherits, and the counts, by what a reaction adds.
+it, and the signals and the reach stay as they are. So of the quantities of a
+colony only the species can rise, by the factor that a daughter inherits, and the counts, by what a
+reaction adds.
 
 `Model.IsDaughter` says all that the bounds of a colony need to know of a daughter, and
 `jump_cases` that each cell after an event is a daughter or was there before.
@@ -432,17 +433,17 @@ theorem InRange.after {draws : Draws model.names.Chance} {now : model.Posture}
   rcases after_cases due with ⟨some, after_eq⟩ | ⟨_, _, _, after_eq⟩ <;> rw [after_eq]
   exacts [(within.jump some _).mono (le_reachAfter _ _ _ _), within.chance i _ _]
 
-/-- **What one cell does not carry on its own**: all of the census but the levels of the species and
-the counts, which `Lineage` follows along the lines of cells. -/
+/-- **What one cell does not carry on its own**: all of the quantities but the levels of the species
+and the counts, which `Lineage` follows along the lines of cells. -/
 def _root_.MicroSimulator.Document.Quantity.IsShared {names : Vocabulary} :
     names.Quantity → Prop
   | .species _ | .count _ => False
   | _ => True
 
 /-- **None of these numbers rises at an event on a condition.** -/
-theorem census_jump_le {now : model.Posture} {i : now.alive} (pressed : (now.cell i).IsPressed)
+theorem quantities_jump_le {now : model.Posture} {i : now.alive} (pressed : (now.cell i).IsPressed)
     (u : ℕ → unitInterval) {v : model.names.Quantity} (shared : v.IsShared) :
-    census (model.jump now i u) reach v ≤ census now.toState reach v := by
+    quantities (model.jump now i u) reach v ≤ quantities now.toState reach v := by
   cases v with
   | signal k =>
     exact (congrArg (fun c => model.device.above (model.highest k) (c k)) (jump_c now i u)).le
@@ -459,7 +460,7 @@ theorem census_jump_le {now : model.Posture} {i : now.alive} (pressed : (now.cel
     · linarith [daughter.L_le, (now.cell i).rest.r_pos, each i]
   | colony => exact le_rfl
 
-/-- **How much farther a colony reaches** after an event, among the numbers of the census: the reach
+/-- **How much farther a colony reaches** after an event, among its quantities: the reach
 grows with what is shed, and the others do not. -/
 noncomputable def reachedBy (limits : model.Limits) (B : ℝ) : model.names.Quantity → ℝ
   | .colony => limits.reachPer * B
@@ -474,12 +475,12 @@ theorem reachedBy_nonneg {B : ℝ} (B_nonneg : 0 ≤ B) (v : model.names.Quantit
 
 /-- **None of these numbers rises at an event that is due**, but that a particle has a length, and
 that a colony reaches farther with what its cells shed. -/
-theorem census_after_le {draws : Draws model.names.Chance} {now : model.Posture} {i : now.alive}
+theorem quantities_after_le {draws : Draws model.names.Chance} {now : model.Posture} {i : now.alive}
     (pressed : (now.cell i).IsPressed) (due : model.events.IsDue draws now i)
     {v : model.names.Quantity} (shared : v.IsShared) :
-    census (model.events.after draws now i)
+    quantities (model.events.after draws now i)
         (reachAfter limits reach now.toState (model.events.after draws now i)) v ≤
-      max (census now.toState reach v) (2 * |limits.thickest|) +
+      max (quantities now.toState reach v) (2 * |limits.thickest|) +
         reachedBy limits
           (max ((model.events.after draws now i).biomass - now.biomass) 0) v := by
   cases v with
@@ -488,13 +489,13 @@ theorem census_after_le {draws : Draws model.names.Chance} {now : model.Posture}
   | signal k =>
     refine le_trans ?_ (le_add_of_le_of_nonneg (le_max_left _ _) le_rfl)
     rcases after_cases due with ⟨_, after_eq⟩ | ⟨_, sort, _, after_eq⟩ <;> rw [after_eq]
-    · exact census_jump_le (reach := reach) (v := .signal k) pressed _ trivial
+    · exact quantities_jump_le (reach := reach) (v := .signal k) pressed _ trivial
     · rcases model.chance_cases now i sort (draws.ofChance i (now.cell i) sort) with
         eq | ⟨_, _, _, _, eq⟩ <;> rw [eq] <;> exact le_rfl
   | length =>
     refine le_trans ?_ (le_add_of_le_of_nonneg le_rfl le_rfl)
     rcases after_cases due with ⟨_, after_eq⟩ | ⟨_, sort, _, after_eq⟩ <;> rw [after_eq]
-    · exact (census_jump_le (reach := reach) (v := .length) pressed _ trivial).trans
+    · exact (quantities_jump_le (reach := reach) (v := .length) pressed _ trivial).trans
         (le_max_left _ _)
     have each (i : now.alive) : (now.cell i).rest.L ≤ ‖fun i => (now.cell i).rest.L‖ :=
       (le_abs_self _).trans (norm_le_pi_norm (fun i => (now.cell i).rest.L) i)
@@ -508,7 +509,7 @@ theorem census_after_le {draws : Draws model.names.Chance} {now : model.Posture}
         rw [struck.l_eq, struck.r_eq]
         exact each i
       · exact each j
-    have most_nonneg : 0 ≤ max (census now.toState reach .length) (2 * |limits.thickest|) :=
+    have most_nonneg : 0 ≤ max (quantities now.toState reach .length) (2 * |limits.thickest|) :=
       (norm_nonneg _).trans (le_max_left _ _)
     refine (pi_norm_le_iff_of_nonneg most_nonneg).mpr fun j => ?_
     refine (abs_of_pos (Rod.L_pos _)).trans_le ?_

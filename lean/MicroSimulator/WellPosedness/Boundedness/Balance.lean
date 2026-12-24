@@ -1,18 +1,19 @@
 module
 
 public import MicroSimulator.Coupling.Colony.AboveLevels /- IsCourse.above_le -/
+public import MicroSimulator.WellPosedness.Boundedness.Production /- production, exists_drifting_le -/
 public import MicroSimulator.WellPosedness.Equations.Signals /- isCourse_isSolution -/
 public import Mathlib.MeasureTheory.SpecificCodomains.Pi /- Integrable.of_eval -/
 
 /-!
-# The census grows as the check says
+# The quantities grow as the check says
 
-Between events the census of a colony grows by no more than what `Production` allows at each
+Between events a quantity of a colony grows by no more than what `Production` allows at each
 instant,
 
   `y_v(t) ≤ y_v(0) + C ∫₀ᵗ (t₁(y) + ⋯ + tₙ(y))`,
 
-which is `Model.exists_census_le`.
+which is `Model.exists_quantity_le`.
 
 The reach of the colony grows by what its cells lengthen, by how far they push each other, and by
 how far the fluid carries them. A species is diluted as its cell grows, and only its rule adds to
@@ -48,12 +49,12 @@ namespace Model
 variable {model : Model} {limits : model.Limits} {reach T : ℝ} {start : model.State}
   {motion : MotionFrom start}
 
-/-! ### The census in time -/
+/-! ### The quantities in time -/
 
-/-- **The census of a motion** after the time `t`. -/
-noncomputable def censusAt (limits : model.Limits) (reach : ℝ) (motion : MotionFrom start)
+/-- **The quantities of a motion** after the time `t`. -/
+noncomputable def quantitiesAt (limits : model.Limits) (reach : ℝ) (motion : MotionFrom start)
     (t : ℝ) : model.names.Quantity → ℝ :=
-  census (postureAt motion t).toState (reachAt limits reach motion t)
+  quantities (postureAt motion t).toState (reachAt limits reach motion t)
 
 section Laws
 
@@ -114,9 +115,9 @@ variable (T_nonneg : 0 ≤ T) (sound : model.isSound) (inRange : InRange limits 
 include T_nonneg sound inRange
 
 omit sound inRange in
-/-- The numbers of a census vary continuously between events. -/
-theorem continuousOn_censusAt (covered : model.coversDevice) (v : model.names.Quantity) :
-    ContinuousOn (fun t => censusAt limits reach motion t v) (Icc 0 T) := by
+/-- The quantities vary continuously between events. -/
+theorem continuousOn_quantitiesAt (covered : model.coversDevice) (v : model.names.Quantity) :
+    ContinuousOn (fun t => quantitiesAt limits reach motion t v) (Icc 0 T) := by
   have mass (i : start.alive) := (gains solves T_nonneg i).continuousOn T_nonneg
   cases v with
   | signal k =>
@@ -145,7 +146,7 @@ theorem continuousOn_censusAt (covered : model.coversDevice) (v : model.names.Qu
       rfl
     exact parts.norm
   | count p =>
-    refine (continuousOn_const (c := census start reach (.count p))).congr fun t t_mem => ?_
+    refine (continuousOn_const (c := quantities start reach (.count p))).congr fun t t_mem => ?_
     refine congrArg (fun held : start.alive → ℝ => ‖held‖) (funext fun i => ?_)
     exact congrArg (fun mark => (model.poolOf p mark.property : ℝ)) (solves.mark t t_mem i)
   | colony =>
@@ -227,35 +228,35 @@ theorem reach_le {h h' : ℝ → ℝ} (integrable : IntervalIntegrable h volume 
 
 end Laws
 
-/-! ### The census grows as the check says -/
+/-! ### The quantities grow as the check says -/
 
-/-- What the census allows to be made can be integrated over a motion. -/
+/-- What the quantities allow to be made can be integrated over a motion. -/
 private theorem integrable_production {T reach : ℝ} {start : model.State}
     {motion : MotionFrom start} (solves : model.coupled.IsSolution T start motion)
     (covered : model.coversDevice) (v : model.names.Quantity) (T_nonneg : 0 ≤ T) (C : ℝ) :
     IntervalIntegrable
-      (fun u => C * total (model.production v) (censusAt limits reach motion u)) volume 0 T :=
+      (fun u => C * total (model.production v) (quantitiesAt limits reach motion u)) volume 0 T :=
   ((continuousOn_total _ fun w =>
-    continuousOn_censusAt solves T_nonneg covered w).const_smul
+    continuousOn_quantitiesAt solves T_nonneg covered w).const_smul
       C).intervalIntegrable_of_Icc T_nonneg
 
-/-- **How a census grows between events.** For what the monomials hide below `K`, there is one
-constant `C` for all motions of colonies in range: no number of the census rises by more than `C`
+/-- **How the quantities grow between events.** For what the monomials hide below `K`, there is one
+constant `C` for all motions of colonies in range: no quantity rises by more than `C`
 times the integral of its production. For a species this holds of each cell. The counts stay as they
 are, and for a pool it holds of what each cell has waited for the reactions that add to it, each
 wait times what its reaction adds. -/
-theorem exists_census_le (limits : model.Limits) (sound : model.isSound)
+theorem exists_quantity_le (limits : model.Limits) (sound : model.isSound)
     (covered : model.coversDevice) (v : model.names.Quantity) (K : ℝ) :
     ∃ C : ℝ, 0 ≤ C ∧ ∀ (T reach : ℝ) (start : model.State) (motion : MotionFrom start),
       model.coupled.IsSolution T start motion → InRange limits reach start →
-      (∀ t ∈ Icc 0 T, Within (model.production v) (censusAt limits reach motion t) K) →
+      (∀ t ∈ Icc 0 T, Within (model.production v) (quantitiesAt limits reach motion t) K) →
       ∀ t ∈ Icc 0 T,
-        let made := C * ∫ u in 0..t, total (model.production v) (censusAt limits reach motion u)
+        let made := C * ∫ u in 0..t, total (model.production v) (quantitiesAt limits reach motion u)
         match v with
         | .species s => ∀ i, (motion.cell t i).q s ≤ (start.cell i).q s + made
         | .count p => ∀ i, ∑ sort, model.gainOf p sort * (motion.cell t i).waited sort ≤
             ∑ sort, model.gainOf p sort * (start.cell i).waited sort + made
-        | _ => censusAt limits reach motion t v ≤ census start reach v + made := by
+        | _ => quantitiesAt limits reach motion t v ≤ quantities start reach v + made := by
   cases v with
   | signal k =>
     obtain ⟨C, C_nonneg, bound⟩ := exists_release_le limits sound covered k K
@@ -274,7 +275,7 @@ theorem exists_census_le (limits : model.Limits) (sound : model.isSound)
     have := species_le solves T_nonneg sound inRange
       (integrable_production solves covered _ T_nonneg C)
       (fun u u_mem => mul_nonneg C_nonneg
-        (total_nonneg (inRange_postureAt solves sound inRange u_mem).census_nonneg)) i s
+        (total_nonneg (inRange_postureAt solves sound inRange u_mem).quantities_nonneg)) i s
       (fun u u_mem => bound _ _ (inRange_postureAt solves sound inRange u_mem)
         (bears solves u_mem) (within u u_mem) i) t_mem
     rwa [intervalIntegral.integral_const_mul] at this
@@ -283,9 +284,9 @@ theorem exists_census_le (limits : model.Limits) (sound : model.isSound)
     refine ⟨C, C_nonneg, fun T reach start motion solves inRange within t t_mem => ?_⟩
     have T_nonneg := t_mem.1.trans t_mem.2
     have made_nonneg : 0 ≤ C * ∫ u in 0..t,
-        total (model.production .length) (censusAt limits reach motion u) :=
+        total (model.production .length) (quantitiesAt limits reach motion u) :=
       mul_nonneg C_nonneg (intervalIntegral.integral_nonneg t_mem.1 fun u u_mem => total_nonneg
-        (inRange_postureAt solves sound inRange ⟨u_mem.1, u_mem.2.trans t_mem.2⟩).census_nonneg)
+        (inRange_postureAt solves sound inRange ⟨u_mem.1, u_mem.2.trans t_mem.2⟩).quantities_nonneg)
     refine (pi_norm_le_iff_of_nonneg (add_nonneg (norm_nonneg _) made_nonneg)).mpr fun i => ?_
     have law := (lengthens solves i).le (integrable_production solves covered _ T_nonneg C)
       (fun u u_mem => bound _ _ (inRange_postureAt solves sound inRange u_mem)
@@ -327,7 +328,7 @@ theorem exists_census_le (limits : model.Limits) (sound : model.isSound)
           rw [intervalIntegral.integral_finsetSum fun sort _ => (waits sort).const_mul _]
           simp only [intervalIntegral.integral_const_mul]
       _ ≤ ∫ u in 0..t, C *
-            total (model.production (.count p)) (censusAt limits reach motion u) := by
+            total (model.production (.count p)) (quantitiesAt limits reach motion u) := by
           refine intervalIntegral.integral_mono_on t_mem.1
             sum (part (integrable_production solves covered _ T_nonneg C))
             fun u u_mem => ?_
@@ -359,10 +360,11 @@ theorem exists_waited_shed_le (limits : model.Limits) (sound : model.isSound)
     (covered : model.coversDevice) (m : Fin model.names.strains) (K : ℝ) :
     ∃ C : ℝ, 0 ≤ C ∧ ∀ (T reach : ℝ) (start : model.State) (motion : MotionFrom start),
       model.coupled.IsSolution T start motion → InRange limits reach start →
-      (∀ t ∈ Icc 0 T, Within (model.production .colony) (censusAt limits reach motion t) K) →
+      (∀ t ∈ Icc 0 T, Within (model.production .colony) (quantitiesAt limits reach motion t) K) →
       ∀ t ∈ Icc 0 T, ∀ i : start.alive,
         (motion.cell t i).waited (.shed m) ≤ (start.cell i).waited (.shed m) +
-          C * ∫ u in 0..t, total (model.production .colony) (censusAt limits reach motion u) := by
+          C * ∫ u in 0..t,
+            total (model.production .colony) (quantitiesAt limits reach motion u) := by
   obtain ⟨C, C_nonneg, bound⟩ := exists_shedding_le limits sound covered m K
   refine ⟨C, C_nonneg, fun T reach start motion solves inRange within t t_mem i => ?_⟩
   have T_nonneg := t_mem.1.trans t_mem.2

@@ -110,7 +110,7 @@ theorem exists_made_le_species (sound : model.isSound) (covered : model.coversDe
   have alike s' other (becomes : model.becomes s' other) :
       (model.multiplies s' s : Prop) ↔ model.multiplies other s := by
     rw [(lineal_of_becomes lineal becomes).2.2.2.1 s]
-  obtain ⟨C, C_nonneg, bound⟩ := exists_census_le limits sound covered (.species s) K
+  obtain ⟨C, C_nonneg, bound⟩ := exists_quantity_le limits sound covered (.species s) K
   obtain ⟨M, below⟩ := exists_level_le (draws := draws) sound covered inRange T (.species s) K
     (fun n => model.multiplies n s) (fun n multiplies t t_mem => by
       refine List.mem_flatMap.mpr ⟨n, List.mem_finRange n, List.mem_append_right _ ?_⟩
@@ -128,15 +128,15 @@ theorem exists_made_le_species (sound : model.isSound) (covered : model.coversDe
     · exact ⟨0, le_rfl, fun is => absurd is matrix⟩
   choose most most_nonneg born_le using born
   have most_sum : 0 ≤ ∑ m, most m := Finset.sum_nonneg fun m _ => most_nonneg m
-  set q₀ := census start reach (.species s) + ∑ m, most m
-  have census_nonneg : 0 ≤ census start reach (.species s) := inRange.census_nonneg _
-  have q₀_nonneg : 0 ≤ q₀ := add_nonneg census_nonneg most_sum
+  set q₀ := quantities start reach (.species s) + ∑ m, most m
+  have quantities_nonneg : 0 ≤ quantities start reach (.species s) := inRange.quantities_nonneg _
+  have q₀_nonneg : 0 ≤ q₀ := add_nonneg quantities_nonneg most_sum
   have begins : BeginsBelow (fun n => model.multiplies n s)
       (fun _ (cell : model.names.Cell) => cell.q s) q₀ := fun _ m sheds => by
     have matrix := matrix_of_shedding sound sheds
     refine ⟨?_, fun _ x u => ((born_le m matrix x u).trans (Finset.single_le_sum
       (fun m _ => most_nonneg m) (Finset.mem_univ m))).trans
-        (le_add_of_nonneg_left census_nonneg)⟩
+        (le_add_of_nonneg_left quantities_nonneg)⟩
     simp only [isMatrix, Bool.and_eq_true, decide_eq_true_eq] at matrix
     simpa using matrix.1.1.1.2 s
   have carries : Carries limits draws
@@ -203,7 +203,7 @@ theorem exists_made_le_count (sound : model.isSound) (covered : model.coversDevi
     · exact ((lineal_of_becomes lineal becomes).2.2.2.2 p).symm
   obtain ⟨c, c_pos, fast⟩ := endless.exists_le
   choose E events_le using fast
-  obtain ⟨C, C_nonneg, bound⟩ := exists_census_le limits sound covered (.count p) K
+  obtain ⟨C, C_nonneg, bound⟩ := exists_quantity_le limits sound covered (.count p) K
   obtain ⟨M, below⟩ := exists_level_le (draws := draws) sound covered inRange T (.count p) K
     (fun n => model.raises n p) (fun n raises t t_mem => by
       refine List.mem_flatMap.mpr ⟨n, List.mem_finRange n, List.mem_append_right _ ?_⟩
@@ -329,10 +329,10 @@ theorem exists_made_le_count (sound : model.isSound) (covered : model.coversDevi
     (fun T reach start motion solves inRange within t t_mem i => by
       have waits := bound T reach start motion solves inRange within t t_mem i
       have made_nonneg : 0 ≤ C / c *
-          ∫ u in 0..t, total (model.production (.count p)) (censusAt limits reach motion u) :=
+          ∫ u in 0..t, total (model.production (.count p)) (quantitiesAt limits reach motion u) :=
         mul_nonneg (by positivity) (intervalIntegral.integral_nonneg t_mem.1 fun u u_mem =>
           total_nonneg (inRange_postureAt solves sound inRange
-            ⟨u_mem.1, u_mem.2.trans t_mem.2⟩).census_nonneg)
+            ⟨u_mem.1, u_mem.2.trans t_mem.2⟩).quantities_nonneg)
       unfold countLevel
       rw [solves.mark t t_mem i, solves.chances t t_mem i]
       split_ifs

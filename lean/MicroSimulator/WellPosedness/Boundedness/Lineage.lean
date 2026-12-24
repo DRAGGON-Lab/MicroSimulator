@@ -325,9 +325,9 @@ theorem exists_level_le (sound : model.isSound) (covered : model.coversDevice)
       (∀ i : start.alive, level i (start.cell i) ≤ A) → BeginsBelow grows level A →
       (∀ (T reach : ℝ) (start : model.State) (motion : MotionFrom start),
         model.coupled.IsSolution T start motion → InRange limits reach start →
-        (∀ t ∈ Icc 0 T, Within (model.production v) (censusAt limits reach motion t) K) →
+        (∀ t ∈ Icc 0 T, Within (model.production v) (quantitiesAt limits reach motion t) K) →
         ∀ t ∈ Icc 0 T, ∀ i : start.alive, level i (motion.cell t i) ≤ level i (start.cell i) +
-          C * ∫ u in 0..t, total (model.production v) (censusAt limits reach motion u)) →
+          C * ∫ u in 0..t, total (model.production v) (quantitiesAt limits reach motion u)) →
       Carries limits draws (range fun i : start.alive => (i : Name)) M
         grows level F D →
       ∀ (N : ℕ) (stretch : ℕ → model.Stretch), model.coupled.IsJoined draws start N stretch →
@@ -346,7 +346,7 @@ theorem exists_level_le (sound : model.isSound) (covered : model.coversDevice)
     exists_total_le_of_le (model.rise n (model.strain n).growth) K
   set G := E * ∑ n, H n
   have G_nonneg : 0 ≤ G := mul_nonneg E_nonneg (Finset.sum_nonneg fun n _ => H_nonneg n)
-  set L₀ := census start reach .length
+  set L₀ := quantities start reach .length
   set cells : Set Name := range fun i : start.alive => (i : Name)
   refine ⟨⌈L₀ * Real.exp (G * T) / (2 * limits.thinnest)⌉₊,
     fun level A C F D A_nonneg C_nonneg first begins rises carries N stretch run short
@@ -371,7 +371,7 @@ theorem exists_level_le (sound : model.isSound) (covered : model.coversDevice)
     refine kept.evolve solves one_le G_nonneg (mul_nonneg C_nonneg ?_) t_mem ?_ rises
     · exact intervalIntegral.integral_nonneg t_mem.1 fun u u_mem => total_nonneg
         (inRange_run_at sound run inRange j_le
-          ⟨u_mem.1, u_mem.2.trans t_mem.2⟩).census_nonneg
+          ⟨u_mem.1, u_mem.2.trans t_mem.2⟩).quantities_nonneg
     · intro i raised u u_mem
       have range := inRange_run_at sound run inRange j_le u_mem
       have strain : ((postureAt (stretch j).motion u).cell i).mark.strain =
@@ -385,7 +385,7 @@ theorem exists_level_le (sound : model.isSound) (covered : model.coversDevice)
       unfold strainOf at rate
       rw [strain] at rate
       have small := rate fun t t_mem w hidden => read t t_mem w (by simp [hidden])
-      have total_le := reads _ _ range.census_nonneg read
+      have total_le := reads _ _ range.quantities_nonneg read
       exact small.trans (mul_le_mul_of_nonneg_left (total_le.trans
         (Finset.single_le_sum (fun n _ => H_nonneg n) (Finset.mem_univ _))) E_nonneg)
   have starts : ∀ j ≤ N, IsKept grows level cells limits.thinnest G T L₀ F D (beginning length j)

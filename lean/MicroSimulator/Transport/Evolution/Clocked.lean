@@ -1,7 +1,7 @@
 module
 
 public import MicroSimulator.Transport.Evolution.Limits /- limitLaw -/
-public import MicroSimulator.Transport.Signals.Stepped /- memLp_append, memLp_later -/
+public import MicroSimulator.Transport.Evolution.Stretches /- memLp_append, memLp_later -/
 
 /-!
 # Laws that depend on the clock

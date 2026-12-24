@@ -1,7 +1,7 @@
 module
 
 public import MicroSimulator.Coupling.Colony.MovingColony /- MovingColony, Senses -/
-public import MicroSimulator.WellPosedness.Boundedness.Production /- InRange, isRegular_of_isSound -/
+public import MicroSimulator.WellPosedness.Equations.InRange /- InRange, isRegular_of_isSound -/
 public import MicroSimulator.Mechanics.PushedColony /- Contacts.isSteady_drift -/
 
 /-!

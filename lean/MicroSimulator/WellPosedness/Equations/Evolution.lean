@@ -1,7 +1,7 @@
 module
 
 public import MicroSimulator.Coupling.History.History /- Stretch -/
-public import MicroSimulator.WellPosedness.Equations.Moves /- drifting, exists_drifting_le -/
+public import MicroSimulator.WellPosedness.Equations.Moves /- drifting, rotating -/
 public import Mathlib.MeasureTheory.SpecificCodomains.Pi /- Integrable.of_eval -/
 
 /-!

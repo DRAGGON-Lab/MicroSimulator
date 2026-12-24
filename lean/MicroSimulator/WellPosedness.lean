@@ -2,6 +2,7 @@ module
 
 public import MicroSimulator.WellPosedness.Statement
 public import MicroSimulator.WellPosedness.Goal
+public import MicroSimulator.WellPosedness.Equations.InRange
 public import MicroSimulator.WellPosedness.Equations.Reads
 public import MicroSimulator.WellPosedness.Equations.Rates
 public import MicroSimulator.WellPosedness.Equations.Evolution
@@ -44,14 +45,14 @@ Every document that passes validation describes a well-posed model. `Statement` 
 well-posed model is: from each start, and for almost all draws, it has one history, the state that
 the history reaches depends continuously on the start, and it is a measurable function of the draws.
 `Goal` states the sentence about all documents, and `Theorem` proves it. The proof has five steps,
-each a directory.
+each a directory that uses only those before it.
 
-1. **Equations.** Between events a colony solves equations whose rates have no jumps. `Reads` and
-   `Rates` bound what a rule can give by what a cell reads. `Moves` states how its cells move, and
-   `Evolution` that a colony in range stays in range between events. `Numbers` describes the cells
-   by finitely many numbers, and proves that the rates of these are locally Lipschitz, also where
-   cells touch. `Courses` and `Signals` show that the laws of the numbers and of the signals are
-   those of the document.
+1. **Equations.** Between events a colony solves equations whose rates have no jumps. `InRange` says
+   which states the proof is about, and `Reads` and `Rates` bound what a rule can give by what a
+   cell reads. `Moves` states how its cells move, and `Evolution` that a colony in range stays in
+   range between events. `Numbers` describes the cells by finitely many numbers, and proves that the
+   rates of these are locally Lipschitz, also where cells touch. `Courses` and `Signals` show that
+   the laws of the numbers and of the signals are those of the document.
 
 2. **Boundedness.** Nothing runs away in finite time, and events do not pile up. A colony has a few
    numbers that say how large everything in it is, its `Quantities`. `Production` proves that they

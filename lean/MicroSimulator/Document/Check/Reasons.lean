@@ -114,21 +114,21 @@ def quantityName : model.names.Quantity → String
   | .count p => s!"the count {labels.property p}"
 
 /-- All quantities of a document. -/
-def quantities : List model.names.Quantity :=
+def allQuantities : List model.names.Quantity :=
   (List.finRange _).map .signal ++ (List.finRange _).map .species ++ [.length, .colony] ++
     (List.finRange _).map .count
 
-theorem mem_quantities (v : model.names.Quantity) : v ∈ model.quantities := by
-  cases v <;> simp [quantities]
+theorem mem_allQuantities (v : model.names.Quantity) : v ∈ model.allQuantities := by
+  cases v <;> simp [allQuantities]
 
 /-- What can run away. -/
 def untamed : List String :=
-  model.quantities.flatMap fun v =>
+  model.allQuantities.flatMap fun v =>
     need (decide (∀ t ∈ model.production v, ∑ w ∈ model.loop v, t w ≤ 1))
       s!"{model.quantityName labels v} may run away, since it feeds its own increase"
 
 theorem untamed_eq_nil : model.untamed labels = [] ↔ model.isTame := by
-  simp [untamed, isTame, List.flatMap_eq_nil_iff, mem_quantities]
+  simp [untamed, isTame, List.flatMap_eq_nil_iff, mem_allQuantities]
 
 /-- What pulls at cells and cannot. -/
 def unclung : List String :=

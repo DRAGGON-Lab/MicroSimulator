@@ -1,14 +1,14 @@
 module
 
-public import MicroSimulator.WellPosedness.Boundedness.Balance /- exists_census_le -/
+public import MicroSimulator.WellPosedness.Boundedness.Balance /- exists_quantity_le -/
 public import MicroSimulator.WellPosedness.Boundedness.Joined /- made -/
-public import MicroSimulator.WellPosedness.Boundedness.Passage /- InRange.after, census_after_le -/
+public import MicroSimulator.WellPosedness.Boundedness.Passage /- InRange.after, quantities_after_le -/
 
 /-!
 # A colony over many events
 
 A run goes from stretch to stretch, and `Evolution` and `Passage` say what a colony does in each and
-between them. Here the two are put together: every number of the census that no cell carries on its
+between them. Here the two are put together: every quantity that no cell carries on its
 own is at most its start and a multiple of what the run has made of it,
 `Model.exists_made_le_of_isShared`. That is a sum over the stretches, since such a number does not
 rise at an event. The one that does is the reach of the colony, which grows with the biomass that
@@ -40,10 +40,10 @@ noncomputable def reaches (limits : model.Limits) (reach : ℝ) (stretch : ℕ �
       (reachAt limits (reaches limits reach stretch j) (stretch j).motion (stretch j).length)
         (stretch j).stop (stretch (j + 1)).start
 
-/-- **The census of a run**, a piece for each stretch. -/
+/-- **The quantities of a run**, a piece for each stretch. -/
 noncomputable def piece (limits : model.Limits) (reach : ℝ) (stretch : ℕ → model.Stretch) (j : ℕ)
     (t : ℝ) : model.names.Quantity → ℝ :=
-  censusAt limits (reaches limits reach stretch j) (stretch j).motion t
+  quantitiesAt limits (reaches limits reach stretch j) (stretch j).motion t
 
 /-- **What a run has made** of a quantity, up to the time `t` of the stretch `j`. -/
 noncomputable def madeOf (limits : model.Limits) (reach : ℝ) (stretch : ℕ → model.Stretch)
@@ -87,13 +87,13 @@ theorem madeOf_nonneg (sound : model.isSound)
     (t_mem : t ∈ Icc 0 (stretch j).length) : 0 ≤ madeOf limits reach stretch v j t :=
   made_nonneg (N := N) (length := fun j => (stretch j).length) run.length_nonneg
     (fun _ j_le _ t_mem =>
-      total_nonneg (inRange_run_at sound run inRange j_le t_mem).census_nonneg) j_le t_mem
+      total_nonneg (inRange_run_at sound run inRange j_le t_mem).quantities_nonneg) j_le t_mem
 
 /-- What a run has made is what it had made before the stretch, and what it makes in it. -/
 theorem madeOf_eq (v : model.names.Quantity) (j : ℕ) (t : ℝ) :
     madeOf limits reach stretch v j t = madeOf limits reach stretch v j 0 +
       ∫ u in 0..t, total (model.production v)
-        (censusAt limits (reaches limits reach stretch j) (stretch j).motion u) := by
+        (quantitiesAt limits (reaches limits reach stretch j) (stretch j).motion u) := by
   simp [madeOf, made, piece]
 
 /-- What is hidden in the production of a quantity, in a tame model, feeds it from outside. -/
@@ -124,7 +124,7 @@ theorem madeOf_mono (sound : model.isSound)
       madeOf limits reach stretch v (k + 1) 0 := made_length _ k
     rw [← made_eq, madeOf_eq v k (stretch k).length]
     exact le_add_of_nonneg_right (intervalIntegral.integral_nonneg last.1 fun u u_mem =>
-      total_nonneg (inRange_run_at sound run inRange k_le' u_mem).census_nonneg)
+      total_nonneg (inRange_run_at sound run inRange k_le' u_mem).quantities_nonneg)
 
 /-- A stretch has made no less at its end than at its start. -/
 theorem madeOf_le (sound : model.isSound)
@@ -135,11 +135,11 @@ theorem madeOf_le (sound : model.isSound)
   rw [madeOf_eq v j t]
   exact le_add_of_nonneg_right (intervalIntegral.integral_nonneg t_mem.1 fun u u_mem =>
     total_nonneg (inRange_run_at sound run inRange j_le
-      ⟨u_mem.1, u_mem.2.trans t_mem.2⟩).census_nonneg)
+      ⟨u_mem.1, u_mem.2.trans t_mem.2⟩).quantities_nonneg)
 
 /-! ### What no cell carries on its own -/
 
-/-- **The numbers of the census that no cell carries on its own** are at most their start and a
+/-- **The quantities that no cell carries on its own** are at most their start and a
 multiple of what the run has made of them, and the reach grows with what is shed besides. -/
 theorem exists_made_le_of_isShared (limits : model.Limits) (sound : model.isSound)
     (covered : model.coversDevice) {v : model.names.Quantity} (shared : v.IsShared)
@@ -150,23 +150,23 @@ theorem exists_made_le_of_isShared (limits : model.Limits) (sound : model.isSoun
         Within (model.production v) (piece limits reach stretch j t) K) →
       ∀ j ≤ N, ∀ t ∈ Icc 0 (stretch j).length,
         piece limits reach stretch j t v ≤
-          max (census start reach v) (2 * |limits.thickest|) +
+          max (quantities start reach v) (2 * |limits.thickest|) +
             reachedBy limits (shedOver stretch j) v + C * madeOf limits reach stretch v j t := by
-  obtain ⟨C, C_nonneg, bound⟩ := exists_census_le limits sound covered v K
+  obtain ⟨C, C_nonneg, bound⟩ := exists_quantity_le limits sound covered v K
   refine ⟨C, C_nonneg, fun draws start N stretch reach run inRange within => ?_⟩
   -- in one stretch
   have one : ∀ j ≤ N, ∀ t ∈ Icc 0 (stretch j).length, piece limits reach stretch j t v ≤
-      census (stretch j).start (reaches limits reach stretch j) v +
+      quantities (stretch j).start (reaches limits reach stretch j) v +
         C * ∫ u in 0..t, total (model.production v)
-          (censusAt limits (reaches limits reach stretch j) (stretch j).motion u) := by
+          (quantitiesAt limits (reaches limits reach stretch j) (stretch j).motion u) := by
     intro j j_le t t_mem
     have := bound _ _ _ _ (run.solves j j_le) (inRange_run sound run inRange j j_le)
       (within j j_le) t t_mem
     cases v with
     | species | count => exact shared.elim
     | signal | length | colony => exact this
-  have starts : ∀ j ≤ N, census (stretch j).start (reaches limits reach stretch j) v ≤
-      max (census start reach v) (2 * |limits.thickest|) +
+  have starts : ∀ j ≤ N, quantities (stretch j).start (reaches limits reach stretch j) v ≤
+      max (quantities start reach v) (2 * |limits.thickest|) +
         reachedBy limits (shedOver stretch j) v + C * madeOf limits reach stretch v j 0 := by
     intro j
     induction j with
@@ -184,11 +184,11 @@ theorem exists_made_le_of_isShared (limits : model.Limits) (sound : model.isSoun
         ⟨run.length_nonneg j j_le, le_rfl⟩
       obtain ⟨i, next, start_eq⟩ := run.jumps j (Nat.lt_of_succ_le j_lt)
       have orderly := (inRange_run_at sound run inRange j_le last).orderly
-      have fall : census (stretch (j + 1)).start (reaches limits reach stretch (j + 1)) v ≤
+      have fall : quantities (stretch (j + 1)).start (reaches limits reach stretch (j + 1)) v ≤
           max (piece limits reach stretch j (stretch j).length v) (2 * |limits.thickest|) +
             reachedBy limits
               (max ((stretch (j + 1)).start.biomass - (stretch j).stop.biomass) 0) v := by
-        have after := census_after_le (limits := limits)
+        have after := quantities_after_le (limits := limits)
           (reach := reachAt limits (reaches limits reach stretch j) (stretch j).motion
             (stretch j).length) (orderly.pressed i) next.1 shared
         unfold reaches
@@ -207,17 +207,17 @@ theorem exists_made_le_of_isShared (limits : model.Limits) (sound : model.isSoun
       have shed_nonneg : 0 ≤ reachedBy limits (shedOver stretch j) v :=
         reachedBy_nonneg (shedOver_nonneg stretch j) v
       refine fall.trans ?_
-      have low := le_max_right (census start reach v) (2 * |limits.thickest|)
+      have low := le_max_right (quantities start reach v) (2 * |limits.thickest|)
       have made_nonneg' := mul_nonneg C_nonneg made_nonneg
       rw [madeOf_eq, mul_add] at made_nonneg'
       rw [more, made_eq, ← add_assoc, madeOf_eq v j (stretch j).length, mul_add]
       have all : max (piece limits reach stretch j (stretch j).length v)
           (2 * |limits.thickest|) ≤
-          max (census start reach v) (2 * |limits.thickest|) +
+          max (quantities start reach v) (2 * |limits.thickest|) +
             reachedBy limits (shedOver stretch j) v +
               (C * madeOf limits reach stretch v j 0 + C * ∫ u in 0..(stretch j).length,
                 total (model.production v)
-                  (censusAt limits (reaches limits reach stretch j) (stretch j).motion u)) :=
+                  (quantitiesAt limits (reaches limits reach stretch j) (stretch j).motion u)) :=
         max_le (during.trans (by linarith)) (by linarith)
       linarith
   intro j j_le t t_mem

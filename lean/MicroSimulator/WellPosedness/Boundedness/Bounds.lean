@@ -13,7 +13,7 @@ level of every species, the length and the place of every cell, and the number o
 can end before `T` only because someone ends it.
 
 The proof joins what the files before it say. A colony that starts is in range, for some limits.
-What a run makes of each number of the census is at most what `Run` and `Levels` allow, and joined
+What a run makes of each quantity is at most what `Run` and `Levels` allow, and joined
 over its stretches these numbers are quantities that `Bounded` keeps below one number. The biomass
 is one of them, with what the cells shed, and by `Count` it bounds the number of events.
 -/
@@ -196,7 +196,7 @@ theorem IsStart.exists_inRange (sound : model.isSound) {start : model.State}
 variable {limits : model.Limits} {draws : Draws model.names.Chance}
   {start : model.State} {reach : ℝ}
 
-/-- **Every number of the census** in a run of at most the time `T` is at most a start and a
+/-- **Every quantity** in a run of at most the time `T` is at most a start and a
 multiple of what the run has made of it. -/
 theorem exists_made_le (sound : model.isSound) (covered : model.coversDevice)
     (endless : draws.IsEndless) (inRange : InRange limits reach start) (T : ℝ)
@@ -209,7 +209,7 @@ theorem exists_made_le (sound : model.isSound) (covered : model.coversDevice)
         ∀ j ≤ N, ∀ t ∈ Icc 0 (stretch j).length, piece limits reach stretch j t v ≤
           A + reachedBy limits (shedOver stretch j) v + C * madeOf limits reach stretch v j t := by
     obtain ⟨C, C_nonneg, bound⟩ := exists_made_le_of_isShared limits sound covered shared K
-    exact ⟨_, C, (inRange.census_nonneg v).trans (le_max_left _ _), C_nonneg,
+    exact ⟨_, C, (inRange.quantities_nonneg v).trans (le_max_left _ _), C_nonneg,
       fun N stretch run outside => bound draws start N stretch reach run inRange
         fun j j_le t t_mem => within_of_outside (isTame_of_isSound sound)
           (outside j j_le t t_mem)⟩
@@ -238,12 +238,12 @@ theorem exists_made_le (sound : model.isSound) (covered : model.coversDevice)
   | species s => exact exists_made_le_species sound covered inRange T s K
   | count p => exact exists_made_le_count sound covered endless inRange T p K
 
-/-- **The census of a run, joined over its stretches.** -/
-noncomputable def joinedCensus (limits : model.Limits) (reach : ℝ) (N : ℕ)
+/-- **The quantities of a run, joined over its stretches.** -/
+noncomputable def joinedQuantities (limits : model.Limits) (reach : ℝ) (N : ℕ)
     (stretch : ℕ → model.Stretch) (v : model.names.Quantity) : ℝ → ℝ :=
   joined N (fun j => (stretch j).length) fun j t => piece limits reach stretch j t v
 
-/-- **One bound for the census of all runs** up to the time `T`. -/
+/-- **One bound for the quantities of all runs** up to the time `T`. -/
 theorem exists_piece_le (sound : model.isSound) (covered : model.coversDevice)
     (endless : draws.IsEndless) (inRange : InRange limits reach start) (T : ℝ) :
     ∃ B : ℝ, ∀ (N : ℕ) (stretch : ℕ → model.Stretch),
@@ -256,13 +256,13 @@ theorem exists_piece_le (sound : model.isSound) (covered : model.coversDevice)
     (C := fun K => ∑ v, C v K) (fun K => Finset.sum_nonneg fun v _ => C_nonneg v K) T
   refine ⟨B, fun N stretch run short j j_le t t_mem v => ?_⟩
   set length := fun j => (stretch j).length
-  set y := joinedCensus limits reach N stretch with y_eq
+  set y := joinedQuantities limits reach N stretch with y_eq
   have continuous (v) : ∀ j ≤ N,
       ContinuousOn (fun t => piece limits reach stretch j t v) (Icc 0 (length j)) :=
-    fun j j_le => continuousOn_censusAt (run.solves j j_le) (run.length_nonneg j j_le)
+    fun j j_le => continuousOn_quantitiesAt (run.solves j j_le) (run.length_nonneg j j_le)
       covered v
   have piece_nonneg : ∀ j ≤ N, ∀ t ∈ Icc 0 (length j), 0 ≤ piece limits reach stretch j t :=
-    fun j j_le t t_mem => (inRange_run_at sound run inRange j_le t_mem).census_nonneg
+    fun j j_le t t_mem => (inRange_run_at sound run inRange j_le t_mem).quantities_nonneg
   have y_nonneg (v t) : 0 ≤ y v t := by
     rcases joined_cases (N := N) (length := length)
       (piece := fun j t => piece limits reach stretch j t v) t with

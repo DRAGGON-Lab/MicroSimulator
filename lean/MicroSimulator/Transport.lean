@@ -11,6 +11,7 @@ public import MicroSimulator.Transport.Scheme.Jacobi
 public import MicroSimulator.Transport.Scheme.Limited
 public import MicroSimulator.Transport.Scheme.LatticeStep
 public import MicroSimulator.Transport.Evolution.Reacting
+public import MicroSimulator.Transport.Evolution.Stretches
 public import MicroSimulator.Transport.Evolution.Cutoff
 public import MicroSimulator.Transport.Evolution.Nearby
 public import MicroSimulator.Transport.Evolution.WeakLaw
@@ -50,7 +51,8 @@ made of them explain. `Level` concludes that what enters through ports does not 
 a signal, if it is counted from the highest level of the ports.
 
 The second part is what cells do to it. `Reacting` proves that what spreads and reacts has one
-course from each start. `Amounts` measures signals by their amount, which is what cells read,
+course from each start. `Stretches` joins two
+stretches of time. `Amounts` measures signals by their amount, which is what cells read,
 `Limits` extends a law to all fields with a finite amount, `Clocked` compares what starts at near
 times where a law depends on the clock, and `Transported` proves that the law of a signal is one of
 spreading in this sense. `Uptake` proves that what cells take up varies smoothly

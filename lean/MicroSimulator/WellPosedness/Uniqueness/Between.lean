@@ -100,13 +100,13 @@ theorem exists_solution_le (sound : model.isSound) (covered : model.coversDevice
   let stretch : ℕ → model.Stretch := fun _ => ⟨start, t, motion⟩
   have joined : model.coupled.IsJoined draws start 0 stretch :=
     ⟨rfl, fun _ _ => t_mem.1, fun _ _ => solves, fun _ none => absurd none (Nat.not_lt_zero _)⟩
-  have census_le (v : model.names.Quantity) : censusAt limits reach motion t v ≤ |B| :=
+  have quantity_le (v : model.names.Quantity) : quantitiesAt limits reach motion t v ≤ |B| :=
     (bound 0 stretch joined (by simpa [beginning, stretch] using t_mem.2) 0 le_rfl t
       ⟨t_mem.1, le_rfl⟩ v).trans (le_abs_self B)
   have now : t ∈ Icc 0 t := ⟨t_mem.1, le_rfl⟩
   have L_le (i : start.alive) : (motion.cell t i).rest.L ≤ |B| :=
     ((le_abs_self _).trans (norm_le_pi_norm (fun i => (motion.cell t i).rest.L) i)).trans
-      (census_le .length)
+      (quantity_le .length)
   have l_le (i : start.alive) : (motion.cell t i).rest.l ≤ |B| := by
     refine le_trans ?_ (L_le i)
     change (motion.cell t i).rest.l ≤ (motion.cell t i).rest.l + 2 * (motion.cell t i).rest.r
@@ -114,9 +114,9 @@ theorem exists_solution_le (sound : model.isSound) (covered : model.coversDevice
   refine ⟨fun k => ?_, ?_⟩
   · have finite : IsFiniteMeasure model.device.volume :=
       ⟨by simpa using (isBounded_device covered k).measure_lt_top⟩
-    exact (Device.integral_le_above _ _).trans ((census_le (.signal k)).trans B_le)
+    exact (Device.integral_le_above _ _).trans ((quantity_le (.signal k)).trans B_le)
   rintro ⟨i, j | j | _ | _ | q | _⟩ moves
-  · refine le_trans ?_ ((census_le .colony).trans B_le)
+  · refine le_trans ?_ ((quantity_le .colony).trans B_le)
     have place := (inRange_postureAt solves sound inRange now).place_le i
     have longest := limits.longest_nonneg
     have L_pos := (motion.cell t i).rest.L_pos
@@ -133,7 +133,7 @@ theorem exists_solution_le (sound : model.isSound) (covered : model.coversDevice
     exact ((solves.isPressed now i).2.trans (l_le i)).trans B_le
   · have q_le : (motion.cell t i).q q ≤ |B| :=
       ((le_abs_self _).trans (norm_le_pi_norm (fun i => (motion.cell t i).q q) i)).trans
-        (census_le (.species q))
+        (quantity_le (.species q))
     have r_le : (motion.cell t i).rest.r ≤ limits.thickest := by
       rw [solves.radius t now i]
       exact (inRange.greatest_radius i).trans (limits.le_thickest _)
