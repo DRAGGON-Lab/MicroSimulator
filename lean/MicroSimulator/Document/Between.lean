@@ -15,7 +15,7 @@ Two theorems say that a document that passes the check has one answer between ev
 Neither mentions the events. A motion exists for as long as it would go on if no event came, and an
 event ends it where one is due.
 
-The proof reads the document as a `StillColony`, in which `exists_isCourse` gives a course for as
+The proof reads the document as a `MovingColony`, in which `exists_isCourse` gives a course for as
 long as its contents are bounded. That they are is what `Bounds` proves of all solutions of a
 document, for any length of time.
 
@@ -85,7 +85,7 @@ variable (inRange : InRange limits reach start) (sound : model.isSound)
 theorem senses_contents (near_eq : ∀ i, (near i).w = model.exchangeKernel.w (start.cell i).rest)
     {c : Fin model.names.signals → Lp ℝ 2 model.device.volume} (c_nonneg : ∀ k, 0 ≤ c k)
     (z : Number start → ℝ) :
-    (still inRange sound near around).senses (StillColony.contents c z) =
+    (still inRange sound near around).senses (MovingColony.contents c z) =
       (fun i k => model.exchangeKernel.read (start.cell i).rest (c k), z) := by
   refine Prod.ext (funext fun i => funext fun k => ?_) rfl
   refine ((near i).norm_weigh (toAmount_nonneg.mpr (c_nonneg k))).trans ?_
@@ -115,7 +115,7 @@ theorem isCourse_isSolution (T_nonneg : 0 ≤ T) (solves : model.coupled.IsSolut
   have reads (t) (t_mem : t ∈ Icc 0 T) (i k) :=
     read_nonneg (solves.c_nonneg k t t_mem) (start.cell i).rest
   refine ⟨solves.c_start, congrArg numbersOf solves.cell_start,
-    fun t t_mem k => solves.c_nonneg k t t_mem, fun t t_mem => numbersOf_nonneg solves t_mem,
+    fun t t_mem k => solves.c_nonneg k t t_mem, fun t t_mem j _ => numbersOf_nonneg solves t_mem j,
     fun j => ?_, fun k => ⟨solves.square_integrable k, ?_, fun φ test => ?_⟩⟩
   · refine (numbers_isSolution solves T_nonneg inRange.unpressed (fun _ _ _ _ => rfl)
       reads j).congr T_nonneg fun t t_mem => ?_
@@ -142,7 +142,8 @@ theorem isSolution_isCourse (T_nonneg : 0 ≤ T)
   have reads (t) (t_mem : t ∈ Icc 0 T) (i k) :=
     read_nonneg (course.c_nonneg t t_mem k) (start.cell i).rest
   refine isSolution_motionOf T_nonneg inRange.unpressed inRange.species_nonneg
-    (fun _ _ _ _ => rfl) reads course.z_start course.z_nonneg (fun j => ?_) course.c_start
+    (fun _ _ _ _ => rfl) reads course.z_start
+    (fun t t_mem j => course.z_nonneg t t_mem j not_false) (fun j => ?_) course.c_start
     (fun k => (course.signals k).square_integrable) (fun k => (course.signals k).mem)
     (fun k t t_mem => course.c_nonneg t t_mem k) fun k φ test => ?_
   · refine (course.numbers j).congr T_nonneg fun t t_mem => ?_
@@ -222,15 +223,17 @@ theorem exists_isSolution (sound : model.isSound) (covered : model.coversDevice)
         model.coupled.IsSolution t start (motionOf (fun _ => isEmptyElim) z) := by
       refine isSolution_motionOf (ρ := fun _ _ => isEmptyElim) t_nonneg inRange.unpressed
         inRange.species_nonneg
-        (fun _ _ _ => isEmptyElim) (fun _ _ _ => isEmptyElim) course.z_start course.z_nonneg
+        (fun _ _ _ => isEmptyElim) (fun _ _ _ => isEmptyElim) course.z_start
+        (fun t t_mem j => course.z_nonneg t t_mem j not_false)
         (fun j => (course.numbers j).congr t_nonneg fun s _ => ?_) isEmptyElim isEmptyElim
         isEmptyElim isEmptyElim isEmptyElim
       exact congrArg (fun reads => changeOf (reads, z s) j) (funext fun _ => funext isEmptyElim)
     obtain ⟨p, z, course⟩ := colony.exists_isCourse (level := fun _ => nofun)
       (D := model.coupled.D) (c₀ := isEmptyElim) (z₀ := numbersOf start.cell) (B := B)
-      isEmptyElim isEmptyElim T_nonneg isEmptyElim start_nonneg fun t t_mem p z course => by
+      isEmptyElim isEmptyElim T_nonneg isEmptyElim (fun j _ => start_nonneg j)
+      fun t t_mem p z course => by
         have le := (bound t t_mem _ (solution t_mem.1 course)).2
-        have z_nonneg := course.z_nonneg t ⟨t_mem.1, le_rfl⟩
+        have z_nonneg : 0 ≤ z t := fun j => course.z_nonneg t ⟨t_mem.1, le_rfl⟩ j not_false
         change ∀ j, numbersOf (cellOf (z t)) j ≤ B at le
         rw [numbersOf_cellOf z_nonneg] at le
         refine max_le ((pi_norm_le_iff_of_nonneg B_nonneg).mpr isEmptyElim)
@@ -248,11 +251,12 @@ theorem exists_isSolution (sound : model.isSound) (covered : model.coversDevice)
     obtain ⟨p, z, course⟩ := (still inRange sound near around).exists_isCourse
       (level := fun _ => nofun) (D := model.coupled.D) (c₀ := start.c)
       (z₀ := numbersOf start.cell) (B := B) (fun k => diffuses_device covered k _)
-      model.coupled.D_pos T_nonneg inRange.c_nonneg start_nonneg fun t t_mem p z course => by
+      model.coupled.D_pos T_nonneg inRange.c_nonneg (fun j _ => start_nonneg j)
+      fun t t_mem p z course => by
         obtain ⟨c_le, le⟩ := bound t t_mem _
           (isSolution_isCourse inRange sound near_eq around_eq t_mem.1 course)
         have now : t ∈ Icc 0 t := ⟨t_mem.1, le_rfl⟩
-        have z_nonneg := course.z_nonneg t now
+        have z_nonneg : 0 ≤ z t := fun j => course.z_nonneg t now j not_false
         change ∀ j, numbersOf (cellOf (z t)) j ≤ B at le
         rw [numbersOf_cellOf z_nonneg] at le
         refine max_le ((pi_norm_le_iff_of_nonneg B_nonneg).mpr fun k => ?_)
@@ -286,7 +290,7 @@ theorem eq_of_isSolution (sound : model.isSound) (covered : model.coversDevice)
         colony.IsCourse (fun _ => nofun) model.coupled.D T isEmptyElim (numbersOf start.cell)
           (fun _ => isEmptyElim) fun t => numbersOf (motion.cell t) := by
       refine ⟨isEmptyElim, congrArg numbersOf solves.cell_start, fun _ _ => isEmptyElim,
-        fun t t_mem => numbersOf_nonneg solves t_mem, fun j => ?_, isEmptyElim⟩
+        fun t t_mem j _ => numbersOf_nonneg solves t_mem j, fun j => ?_, isEmptyElim⟩
       refine (numbers_isSolution (ρ := fun _ _ => isEmptyElim) solves T_nonneg inRange.unpressed
         (fun _ _ _ => isEmptyElim) (fun _ _ _ => isEmptyElim) j).congr T_nonneg fun t _ => ?_
       exact congrArg (fun reads => changeOf (reads, numbersOf (motion.cell t)) j)

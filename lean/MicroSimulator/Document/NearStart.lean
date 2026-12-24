@@ -13,7 +13,7 @@ which they divide. All three enter the rates of the cells, and the first two ent
 which a cell reads the signals and fills the space around it. A small change of them makes a small
 change of each, and `Alike.eventually_isNear` says so for all that the cells can sense at once.
 
-`StillColony.IsCourse.exists_near` turns this into solutions that are near for as long as is asked,
+`MovingColony.IsCourse.exists_near` turns this into solutions that are near for as long as is asked,
 by `Alike.solutionsNear`.
 -/
 
@@ -102,7 +102,7 @@ theorem eventually_isNear {μ : Measure ℝ³} {near around : Alike limits reach
       δ_pos,
     eventually_norm_sub_le (locallyLipschitz_breaksOf inRange sound).continuous (self inRange) M
       δ_pos] with alike near_le around_le change_le gives_le breaks_le
-  exact ⟨near_le, around_le, change_le, gives_le, breaks_le⟩
+  exact ⟨fun _ _ => near_le, fun _ _ => around_le, change_le, gives_le, breaks_le⟩
 
 /-- **Near colonies take at most one multiple of what they read.** -/
 theorem exists_takes_le {μ : Measure ℝ³} (near around : Alike limits reach start → start.alive →
@@ -183,7 +183,7 @@ theorem isCourse_numbers [none : IsEmpty (Fin model.names.signals)] {device : De
       isEmptyElim (numbersOf start.cell) (fun _ => isEmptyElim)
         fun t => numbersOf (motion.cell t) := by
   refine ⟨isEmptyElim, congrArg numbersOf solves.cell_start, fun _ _ => isEmptyElim,
-    fun t t_mem => numbersOf_nonneg solves t_mem, fun j => ?_, isEmptyElim⟩
+    fun t t_mem j _ => numbersOf_nonneg solves t_mem j, fun j => ?_, isEmptyElim⟩
   refine (numbers_isSolution (ρ := fun _ _ => isEmptyElim) solves T_nonneg inRange.unpressed
     (fun _ _ _ => isEmptyElim) (fun _ _ _ => isEmptyElim) j).congr T_nonneg fun t _ => ?_
   exact congrArg (fun reads => changeOf (reads, numbersOf (motion.cell t)) j)

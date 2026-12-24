@@ -1,12 +1,12 @@
 module
 
-public import MicroSimulator.Coupling.StillColony /- StillColony, reaction -/
+public import MicroSimulator.Coupling.MovingColony /- MovingColony, reaction -/
 
 /-!
 # Colonies that are near react at near rates
 
 Two colonies are near if their cells weigh the space around them alike and answer what they sense
-alike. `StillColony.exists_reaction_near` says that such colonies then change the same contents at
+alike. `MovingColony.exists_reaction_near` says that such colonies then change the same contents at
 nearly the same rate, for all contents below a bound at once.
 
 A cell that moves a little is the case in mind. It reads the signals with other weights, and all
@@ -44,53 +44,20 @@ theorem norm_answer_sub_le {E F : Type*} [NormedAddCommGroup E] [NormedAddCommGr
   have second := (f_lipschitz s' s s'_le s_le).trans (mul_le_mul_of_nonneg_left s_near k_nonneg)
   linarith [f_near s' s'_le]
 
-/-! ### Near weights -/
-
-namespace Weight
-
-variable {μ : Measure ℝ³} {weight weight' : Weight μ} {δ : ℝ}
-
-/-- Near weights weigh a field alike. -/
-theorem norm_weigh_sub_le (near : ∀ x, |weight'.w x - weight.w x| ≤ δ)
-    (p : ENNReal) [Fact (1 ≤ p)] (f : Lp ℝ p μ) :
-    ‖weight'.weigh p f - weight.weigh p f‖ ≤ δ * ‖f‖ := by
-  refine Lp.norm_le_mul_norm_of_ae_le_mul ?_
-  filter_upwards [Lp.coeFn_sub (weight'.weigh p f) (weight.weigh p f), weight'.coeFn_weigh p f,
-    weight.coeFn_weigh p f] with x first second third
-  rw [first, Pi.sub_apply, second, third, ← sub_mul, norm_mul]
-  exact mul_le_mul_of_nonneg_right (near x) (norm_nonneg _)
-
-/-- **The norm of the field that is one**, `|Ω|` to the power `1 / p`. -/
-noncomputable def _root_.MicroSimulator.normOne (p : ENNReal) (μ : Measure ℝ³) : ℝ :=
-  (measureUnivNNReal μ : ℝ) ^ p.toReal⁻¹
-
-/-- Near weights are near as fields. -/
-theorem norm_field_sub_le [IsFiniteMeasure μ] (δ_nonneg : 0 ≤ δ)
-    (near : ∀ x, |weight'.w x - weight.w x| ≤ δ) (p : ENNReal) :
-    ‖weight'.field (μ := μ) p - weight.field p‖ ≤ δ * normOne p μ := by
-  rw [mul_comm]
-  refine Lp.norm_le_of_ae_bound δ_nonneg ?_
-  filter_upwards [Lp.coeFn_sub (weight'.field (μ := μ) p) (weight.field p),
-    weight'.coeFn_field (p := p), weight.coeFn_field (p := p)] with x first second third
-  rw [first, Pi.sub_apply, second, third]
-  exact near x
-
-end Weight
-
 /-! ### Near colonies -/
 
-namespace StillColony
+namespace MovingColony
 
 variable {μ : Measure ℝ³} {κ ι J : Type*} [Fintype κ] [Fintype ι] [Fintype J]
-  (colony : StillColony μ κ ι J)
+  (colony : MovingColony μ κ ι J)
 
 /-- **Colonies that are near**: their weights differ by at most `δ`, and so do their answers to what
 their cells can sense below the bound `M`. -/
-structure IsNear (colony' : StillColony μ κ ι J) (M δ : ℝ) : Prop where
+structure IsNear (colony' : MovingColony μ κ ι J) (M δ : ℝ) : Prop where
   /-- the cells read alike -/
-  near_le : ∀ i x, |(colony'.near i).w x - (colony.near i).w x| ≤ δ
+  near_le : ∀ z, ‖z‖ ≤ M → ∀ i x, |(colony'.near z i).w x - (colony.near z i).w x| ≤ δ
   /-- the biomass is spread alike -/
-  around_le : ∀ i x, |(colony'.around i).w x - (colony.around i).w x| ≤ δ
+  around_le : ∀ z, ‖z‖ ≤ M → ∀ i x, |(colony'.around z i).w x - (colony.around z i).w x| ≤ δ
   /-- the numbers change alike -/
   change_le : ∀ s, ‖s‖ ≤ M → ‖colony'.change s - colony.change s‖ ≤ δ
   /-- the cells give alike -/
@@ -99,24 +66,25 @@ structure IsNear (colony' : StillColony μ κ ι J) (M δ : ℝ) : Prop where
   breaks_le : ∀ s, ‖s‖ ≤ M → ‖colony'.breaks s - colony.breaks s‖ ≤ δ
 
 /-- Colonies that are near by some measure are near by a looser one. -/
-theorem IsNear.mono {colony : StillColony μ κ ι J} {colony' : StillColony μ κ ι J} {M M' δ δ' : ℝ}
+theorem IsNear.mono {colony : MovingColony μ κ ι J} {colony' : MovingColony μ κ ι J} {M M' δ δ' : ℝ}
     (near : colony.IsNear colony' M δ) (less : M' ≤ M) (le : δ ≤ δ') :
     colony.IsNear colony' M' δ' where
-  near_le i x := (near.near_le i x).trans le
-  around_le i x := (near.around_le i x).trans le
+  near_le z z_le i x := (near.near_le z (z_le.trans less) i x).trans le
+  around_le z z_le i x := (near.around_le z (z_le.trans less) i x).trans le
   change_le s s_le := (near.change_le s (s_le.trans less)).trans le
   gives_le s s_le := (near.gives_le s (s_le.trans less)).trans le
   breaks_le s s_le := (near.breaks_le s (s_le.trans less)).trans le
 
 /-- The cells of near colonies sense the same contents alike. -/
-theorem norm_senses_sub_le {colony' : StillColony μ κ ι J} {M δ : ℝ}
-    (near : colony.IsNear colony' M δ) (δ_nonneg : 0 ≤ δ) (y : Contents μ κ J) :
+theorem norm_senses_sub_le {colony' : MovingColony μ κ ι J} {M δ : ℝ}
+    (near : colony.IsNear colony' M δ) (δ_nonneg : 0 ≤ δ) {y : Contents μ κ J}
+    (y_le : ‖y‖ ≤ M) :
     ‖colony'.senses y - colony.senses y‖ ≤ δ * ‖y‖ := by
   have nonneg : 0 ≤ δ * ‖y‖ := by positivity
   refine max_le ((pi_norm_le_iff_of_nonneg nonneg).mpr fun i =>
     (pi_norm_le_iff_of_nonneg nonneg).mpr fun k => ?_) ?_
   · refine (abs_norm_sub_norm_le _ _).trans
-      ((Weight.norm_weigh_sub_le (near.near_le i) 1 _).trans ?_)
+      ((Weight.norm_weigh_sub_le (near.near_le _ ((norm_snd_le y).trans y_le) i) 1 _).trans ?_)
     exact mul_le_mul_of_nonneg_left (norm_signal_le y k) δ_nonneg
   · simpa [senses] using nonneg
 
@@ -124,7 +92,7 @@ variable [IsFiniteMeasure μ]
 
 /-- **Near colonies react at near rates**, to all contents below a bound. -/
 theorem exists_reaction_near (R : ℝ) : ∃ M : ℝ, ∀ ε > 0, ∃ δ > 0,
-    ∀ colony' : StillColony μ κ ι J, colony.IsNear colony' M δ →
+    ∀ colony' : MovingColony μ κ ι J, colony.IsNear colony' M δ →
       ∀ y : Contents μ κ J, ‖y‖ ≤ R → ‖colony'.reaction y - colony.reaction y‖ ≤ ε := by
   rcases lt_or_ge R 0 with none | R_nonneg
   · exact ⟨0, fun ε _ => ⟨1, one_pos, fun _ _ y y_le =>
@@ -140,15 +108,19 @@ theorem exists_reaction_near (R : ℝ) : ∃ M : ℝ, ∀ ε > 0, ∃ δ > 0,
   obtain ⟨K₂, K₂_nonneg, gives_near⟩ := gives_lipschitz
   obtain ⟨K₃, K₃_nonneg, breaks_near⟩ := breaks_lipschitz
   obtain ⟨L, L_nonneg, takes_le⟩ := colony.exists_takes_le R
+  choose A A_nonneg around_le using fun i => (colony.around_varies i).most_le R
+  choose Φ Φ_nonneg field_le using fun i =>
+    ((colony.near_varies i).isLipschitzWithin_field (μ := μ) 1 R).exists_le
   -- what multiplies `δ` in the bound of each term
   let K := 1 + (K₁ + K₂ + K₃) * R
   let m₀ := normOne 1 μ
   have m₀_nonneg : 0 ≤ m₀ := Real.rpow_nonneg (NNReal.coe_nonneg _) _
-  let each (i : ι) : ℝ := (K * (‖(colony.near i).field (μ := μ) 1‖ + m₀) + G * m₀) +
-    (2 * L * R + K) + (K * ((colony.around i).most * R + R) + B * R)
+  let each (i : ι) : ℝ := (K * (Φ i + m₀) + G * m₀) +
+    (2 * L * R + K) + (K * (A i * R + R) + B * R)
   have K_nonneg : 0 ≤ K := by positivity
   have each_nonneg (i : ι) : 0 ≤ each i := by
-    have := (colony.around i).most_nonneg
+    have := A_nonneg i
+    have := Φ_nonneg i
     positivity
   let C := ∑ i, each i + K
   have C_nonneg : 0 ≤ C := add_nonneg (Finset.sum_nonneg fun i _ => each_nonneg i) K_nonneg
@@ -164,8 +136,12 @@ theorem exists_reaction_near (R : ℝ) : ∃ M : ℝ, ∀ ε > 0, ∃ δ > 0,
   -- what the cells sense
   set s := colony.senses y
   set s' := colony'.senses y
-  have s_near : ‖s' - s‖ ≤ δ * R := (colony.norm_senses_sub_le near δ_nonneg y).trans
+  have s_near : ‖s' - s‖ ≤ δ * R := (colony.norm_senses_sub_le near δ_nonneg
+    (y_le.trans (le_add_of_nonneg_left m_nonneg))).trans
     (mul_le_mul_of_nonneg_left y_le δ_nonneg)
+  have numbers_le : ‖y.2‖ ≤ R := (norm_snd_le y).trans y_le
+  have nearby := near.near_le _ (numbers_le.trans (le_add_of_nonneg_left m_nonneg))
+  have nearby' := near.around_le _ (numbers_le.trans (le_add_of_nonneg_left m_nonneg))
   have s_le : ‖s‖ ≤ M := (senses_le y y_le).trans (le_add_of_nonneg_right R_nonneg)
   have s'_le : ‖s'‖ ≤ M := by
     have := norm_sub_norm_le s' s
@@ -208,24 +184,25 @@ theorem exists_reaction_near (R : ℝ) : ∃ M : ℝ, ∀ ε > 0, ∃ δ > 0,
         (le : ∀ x, |weight'.w x - weight.w x| ≤ δ) :
         ‖weight'.weigh 1 (y.1 k) - weight.weigh 1 (y.1 k)‖ ≤ δ * R :=
       (Weight.norm_weigh_sub_le le 1 _).trans (mul_le_mul_of_nonneg_left f_le δ_nonneg)
-    have released := norm_smul_sub_smul_le (releases_le i k) le_rfl (releases_near i k)
-      (Weight.norm_field_sub_le δ_nonneg (near.near_le i) 1)
-    have taken : ‖(colony'.takes s' i k / s'.1 i k) • (colony'.near i).weigh 1 (y.1 k) -
-        (colony.takes s i k / s.1 i k) • (colony.near i).weigh 1 (y.1 k)‖ ≤
+    have released := norm_smul_sub_smul_le (releases_le i k) (field_le i _ numbers_le)
+      (releases_near i k) (Weight.norm_field_sub_le δ_nonneg (nearby i) 1)
+    have taken : ‖(colony'.takes s' i k / s'.1 i k) • (colony'.near y.2 i).weigh 1 (y.1 k) -
+        (colony.takes s i k / s.1 i k) • (colony.near y.2 i).weigh 1 (y.1 k)‖ ≤
         2 * L * (δ * R) + K * δ := by
       rw [norm_sub_rev]
       refine (norm_share_sub_le L_nonneg (le_max_right _ _) (takes_le y y_le i k)).trans ?_
       refine add_le_add (mul_le_mul_of_nonneg_left ?_ (by positivity)) (takes_near i k)
       rw [norm_sub_rev]
-      exact weigh_near (near.near_le i)
+      exact weigh_near (nearby i)
     have broken := norm_smul_sub_smul_le (entry (breaks_le s s_le) i k)
-      (((colony.around i).norm_weigh_le 1 (y.1 k)).trans
-        (mul_le_mul_of_nonneg_left f_le (colony.around i).most_nonneg)) (entry breaks i k)
-      (weigh_near (near.around_le i))
+      (((colony.around y.2 i).norm_weigh_le 1 (y.1 k)).trans
+        (mul_le_mul (around_le i _ numbers_le) f_le (norm_nonneg _) (A_nonneg i)))
+      (entry breaks i k) (weigh_near (nearby' i))
     have split (a b c a' b' c' : AmountField μ) :
         a' - b' - c' - (a - b - c) = (a' - a) - (b' - b) - (c' - c) := by abel
     rw [split]
-    refine (norm_sub_le _ _).trans ((add_le_add_left (norm_sub_le _ _) _).trans ?_)
+    refine (norm_sub_le _ _).trans ((add_le_add ((norm_sub_le _ _).trans
+      (add_le_add released taken)) broken).trans ?_)
     have square : K * δ * (δ * m₀) ≤ K * δ * m₀ := by
       refine mul_le_mul_of_nonneg_left (mul_le_of_le_one_left m₀_nonneg δ_le) (by positivity)
     have square' : K * δ * (δ * R) ≤ K * δ * R := by
@@ -237,6 +214,6 @@ theorem exists_reaction_near (R : ℝ) : ∃ M : ℝ, ∀ ε > 0, ∃ δ > 0,
   · exact change.trans (mul_le_mul_of_nonneg_right
       (le_add_of_nonneg_left (Finset.sum_nonneg fun i _ => each_nonneg i)) δ_nonneg)
 
-end StillColony
+end MovingColony
 
 end MicroSimulator

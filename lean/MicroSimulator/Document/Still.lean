@@ -1,6 +1,6 @@
 module
 
-public import MicroSimulator.Coupling.StillColony /- StillColony, Senses -/
+public import MicroSimulator.Coupling.MovingColony /- MovingColony, Senses -/
 public import MicroSimulator.Document.Production /- InRange, isSound_strain -/
 
 /-!
@@ -13,7 +13,7 @@ concentrations `q`, since only the chemistry of the cell changes an amount, whil
 concentration.
 
 The rates of a document are functions of the numbers and of what each cell reads. `Model.still` puts
-them together to a `StillColony`. It is where the check of the document is used: a rate that the
+them together to a `MovingColony`. It is where the check of the document is used: a rate that the
 check accepts is locally Lipschitz and takes nothing from what is not there.
 
 Starts with the same cells may differ in where the cells lie and in their radii. `Alike` is the
@@ -428,16 +428,19 @@ theorem _root_.LocallyLipschitz.at_self {F : Type*} [PseudoEMetricSpace F]
 /-- **The cells of a document between events**, in a device of the volume `μ`, with the weights by
 which they read the signals and cover the space around them. -/
 noncomputable def still {μ : Measure ℝ³} (near around : start.alive → Weight μ) :
-    StillColony μ (Fin model.names.signals) start.alive (Number start) where
-  near := near
-  around := around
+    MovingColony μ (Fin model.names.signals) start.alive (Number start) where
+  near _ := near
+  around _ := around
+  signed _ := False
+  near_varies i := .const (near i)
+  around_varies i := .const (around i)
   change := changeOf
   gives := givesOf
   breaks := breaksOf
   change_lipschitz := (locallyLipschitz_changeOf inRange sound).at_self inRange
   gives_lipschitz := (locallyLipschitz_givesOf inRange sound).at_self inRange
   breaks_lipschitz := (locallyLipschitz_breaksOf inRange sound).at_self inRange
-  change_nonneg s j gone := by
+  change_nonneg s j _ gone := by
     obtain ⟨i, _ | q⟩ := j
     · exact mul_nonneg (growthOf_nonneg inRange sound s i) (cellOf s.2 i).rest.L_pos.le
     · refine mul_nonneg (rateOf_nonneg inRange (keeps_expression sound _ q) ?_)

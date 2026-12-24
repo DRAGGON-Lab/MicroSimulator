@@ -1,15 +1,15 @@
 module
 
-public import MicroSimulator.Coupling.StillColony /- StillColony -/
+public import MicroSimulator.Coupling.MovingColony /- MovingColony -/
 public import MicroSimulator.Transport.Cutoff /- exists_isMild_of_bound -/
 public import MicroSimulator.Transport.Diffusing /- Device.IsDiffusion -/
 
 /-!
-# The course of a colony whose cells stay
+# The course of a colony whose cells share signals
 
-A *course* of a `StillColony` is what its signals and numbers do over a time: each number is the
+A *course* of a `MovingColony` is what its signals and numbers do over a time: each number is the
 integral of its rate, and each signal solves the weak equation of diffusion, with what the cells
-make and take. `StillColony.IsCourse` states this, and it is what the coupled model demands of such
+make and take. `MovingColony.IsCourse` states this, and it is what the coupled model demands of such
 a colony.
 
 A course is the same as a solution of one equation for the contents of the colony, Duhamel's.
@@ -50,7 +50,7 @@ theorem isSpreading_spreadContents (spreading : ∀ k, IsSpreading (S k)) (v_non
   norm_le t y := by
     refine max_le ?_ ?_
     · refine (pi_norm_le_iff_of_nonneg (norm_nonneg y)).mpr fun k => ?_
-      exact ((spreading k).norm_le t _).trans (StillColony.norm_signal_le y k)
+      exact ((spreading k).norm_le t _).trans (MovingColony.norm_signal_le y k)
     · have small : Real.exp (-(v * max t 0)) ≤ 1 :=
         Real.exp_le_one_iff.mpr (neg_nonpos.mpr (mul_nonneg v_nonneg (le_max_right _ _)))
       change ‖Real.exp (-(v * max t 0)) • y.2‖ ≤ ‖y‖
@@ -96,43 +96,80 @@ theorem eq_spreadContents_iff (spreading : ∀ k, IsSpreading (S k)) (v_nonneg :
   · rw [← number j, ← number' j]
     rfl
 
-/-- **What starts and is made without anything negative** has nothing negative. -/
-theorem nonneg_of_eq_spreadContents (spreading : ∀ k, IsSpreading (S k)) (v_nonneg : 0 ≤ v)
+/-- **What starts proper and is made of what is proper** is proper. -/
+theorem isProper_of_eq_spreadContents {signed : J → Prop}
+    (spreading : ∀ k, IsSpreading (S k)) (v_nonneg : 0 ≤ v)
     (nonneg : ∀ k t f, 0 ≤ f → 0 ≤ S k t f)
     {g : ℝ → Contents μ κ J} {t : ℝ} (t_nonneg : 0 ≤ t)
     (integrable : IntervalIntegrable g volume 0 t)
     {y₀ y : Contents μ κ J}
     (eq : y = spreadContents S v t y₀ + ∫ s in 0..t, spreadContents S v (t - s) (g s))
-    (y₀_nonneg : 0 ≤ y₀) (g_nonneg : ∀ s ∈ Icc 0 t, 0 ≤ g s) : 0 ≤ y := by
+    (proper : IsProper signed y₀) (g_proper : ∀ s ∈ Icc 0 t, IsProper signed (g s)) :
+    IsProper signed y := by
   obtain ⟨signals, numbers⟩ :=
     (eq_spreadContents_iff spreading v_nonneg t_nonneg integrable y₀ y).mp eq
-  refine ⟨fun k => ?_, fun j => ?_⟩
+  refine ⟨fun k => ?_, fun j unsigned => ?_⟩
   · rw [signals k]
     have part : IntervalIntegrable (fun s => (g s).1 k) volume 0 t :=
       let part := (ContinuousLinearMap.proj (R := ℝ) (φ := fun _ : κ => AmountField μ) k).comp
         (ContinuousLinearMap.fst ℝ (κ → AmountField μ) (J → ℝ))
       ⟨part.integrable_comp integrable.1, part.integrable_comp integrable.2⟩
-    exact add_nonneg (nonneg k t _ (y₀_nonneg.1 k)) (integral_field_nonneg t_nonneg
+    exact add_nonneg (nonneg k t _ (proper.signals k)) (integral_field_nonneg t_nonneg
       ((spreading k).intervalIntegrable part t)
-      fun s s_mem => nonneg k _ _ ((g_nonneg s ⟨s_mem.1.le, s_mem.2⟩).1 k))
+      fun s s_mem => nonneg k _ _ ((g_proper s ⟨s_mem.1.le, s_mem.2⟩).signals k))
   · rw [numbers j]
-    exact add_nonneg (mul_nonneg (Real.exp_pos _).le (y₀_nonneg.2 j))
+    exact add_nonneg (mul_nonneg (Real.exp_pos _).le (proper.numbers j unsigned))
       (intervalIntegral.integral_nonneg t_nonneg fun s s_mem =>
-        mul_nonneg (Real.exp_pos _).le ((g_nonneg s s_mem).2 j))
+        mul_nonneg (Real.exp_pos _).le ((g_proper s s_mem).numbers j unsigned))
 
 end Spreading
 
+section Part
+
+variable {μ : Measure ℝ³} {κ J : Type*} [Fintype κ] [Fintype J] (signed : J → Prop)
+
+open Classical in
+/-- **The proper part** of contents: without what is negative and may not be. -/
+noncomputable def properPart (y : Contents μ κ J) : Contents μ κ J :=
+  (y.1⁺, fun j => if signed j then y.2 j else (y.2 j)⁺)
+
+omit [Fintype κ] [Fintype J] in
+/-- It is proper. -/
+theorem isProper_properPart (y : Contents μ κ J) : IsProper signed (properPart signed y) where
+  signals k := posPart_nonneg (y.1 k)
+  numbers j unsigned := by
+    simp only [properPart, unsigned, ite_false]
+    exact posPart_nonneg _
+
+variable {signed}
+
+omit [Fintype κ] [Fintype J] in
+/-- What is proper is its own proper part. -/
+theorem IsProper.properPart_eq {y : Contents μ κ J} (proper : IsProper signed y) :
+    properPart signed y = y := by
+  refine Prod.ext (funext fun k => posPart_eq_self.mpr (proper.signals k)) (funext fun j => ?_)
+  by_cases may : signed j
+  · simp [properPart, may]
+  · simpa [properPart, may] using proper.numbers j may
+
+variable (signed)
+
 /-- Leaving out what is negative brings no contents farther apart. -/
-theorem norm_posPart_sub_le {μ : Measure ℝ³} {κ J : Type*} [Fintype κ] [Fintype J]
-    (x y : Contents μ κ J) : ‖x⁺ - y⁺‖ ≤ ‖x - y‖ := by
+theorem norm_properPart_sub_le (x y : Contents μ κ J) :
+    ‖properPart signed x - properPart signed y‖ ≤ ‖x - y‖ := by
   refine max_le ((pi_norm_le_iff_of_nonneg (norm_nonneg _)).mpr fun k => ?_)
     ((pi_norm_le_iff_of_nonneg (norm_nonneg _)).mpr fun j => ?_)
   · have near := lipschitzWith_posPart.norm_sub_le (x.1 k) (y.1 k)
     rw [NNReal.coe_one, one_mul] at near
-    exact near.trans (StillColony.norm_signal_le (x - y) k)
-  · have near := lipschitzWith_posPart.norm_sub_le (x.2 j) (y.2 j)
-    rw [NNReal.coe_one, one_mul] at near
-    exact near.trans ((norm_le_pi_norm (x - y).2 j).trans (norm_snd_le (x - y)))
+    exact near.trans (MovingColony.norm_signal_le (x - y) k)
+  · refine le_trans ?_ ((norm_le_pi_norm (x - y).2 j).trans (norm_snd_le (x - y)))
+    by_cases may : signed j
+    · simp [properPart, may]
+    · have near := lipschitzWith_posPart.norm_sub_le (x.2 j) (y.2 j)
+      rw [NNReal.coe_one, one_mul] at near
+      simpa [properPart, may] using near
+
+end Part
 
 /-- What is Lipschitz on a ball varies continuously along what does and stays in the ball. -/
 theorem IsLipschitzWithin.continuousOn_comp {E F X : Type*} [NormedAddCommGroup E]
@@ -148,7 +185,7 @@ theorem IsLipschitzWithin.continuousOn_comp {E F X : Type*} [NormedAddCommGroup 
 
 /-! ### Courses -/
 
-namespace StillColony
+namespace MovingColony
 
 variable {σ κ ι J : Type*} [Fintype κ] [Fintype ι] [Fintype J] {device : Device σ}
   [IsFiniteMeasure device.volume]
@@ -158,7 +195,7 @@ noncomputable def contents (c : κ → Lp ℝ 2 device.volume) (z : J → ℝ) :
     Contents device.volume κ J :=
   (fun k => toAmount _ (c k), z)
 
-variable (colony : StillColony device.volume κ ι J)
+variable (colony : MovingColony device.volume κ ι J)
 
 /-- **Courses** of a colony over the times from zero to `T`: the signals `p`, with their gradients,
 that start from `c₀`, and the numbers `z` that start from `z₀`. -/
@@ -170,8 +207,8 @@ structure IsCourse (level : κ → σ → ℝ) (D : κ → ℝ) (T : ℝ) (c₀ 
   z_start : z 0 = z₀
   /-- no signal is negative -/
   c_nonneg : ∀ t ∈ Icc 0 T, ∀ k, 0 ≤ (p t k).fst
-  /-- no number is negative -/
-  z_nonneg : ∀ t ∈ Icc 0 T, 0 ≤ z t
+  /-- no number is negative that may not be -/
+  z_nonneg : ∀ t ∈ Icc 0 T, ∀ j, ¬colony.signed j → 0 ≤ z t j
   /-- the numbers change at their rates -/
   numbers : ∀ j, Integrates T (fun t => z t j) fun t =>
     colony.change (colony.senses (contents (fun k => (p t k).fst) (z t))) j
@@ -184,8 +221,7 @@ structure IsCourse (level : κ → σ → ℝ) (D : κ → ℝ) (T : ℝ) (c₀ 
 omit [IsFiniteMeasure device.volume] in
 /-- What the cells sense varies continuously with the contents. -/
 theorem continuous_senses : Continuous colony.senses :=
-  .prodMk (continuous_pi fun i => continuous_pi fun k => (((colony.near i).weigh 1).continuous.comp
-    ((continuous_apply k).comp continuous_fst)).norm) continuous_snd
+  .of_isLipschitzWithin colony.isLipschitzWithin_senses
 
 /-- **The signal rate where the contents are bounded** is Lipschitz in the signal, with one constant
 for all contents, and bounded where there is no signal. -/
@@ -199,13 +235,17 @@ theorem exists_signalRate_le (p : ENNReal) [Fact (1 ≤ p)] (R : ℝ) (k : κ) :
     (colony.isLipschitzWithin_comp_senses colony.breaks_lipschitz R).exists_le
   obtain ⟨G, G_nonneg, gives_le⟩ :=
     (colony.isLipschitzWithin_comp_senses colony.gives_lipschitz R).exists_le
-  refine ⟨∑ i, (L * (colony.near i).most + B * (colony.around i).most),
-    ∑ i, G * ‖(colony.near i).field (μ := device.volume) p‖, Finset.sum_nonneg fun i _ => add_nonneg
-      (mul_nonneg L_nonneg (colony.near i).most_nonneg)
-      (mul_nonneg B_nonneg (colony.around i).most_nonneg), fun y y_le => ⟨fun f g => ?_, ?_⟩⟩
+  choose N N_nonneg near_le using fun i => (colony.near_varies i).most_le R
+  choose A A_nonneg around_le using fun i => (colony.around_varies i).most_le R
+  choose Φ Φ_nonneg field_le using fun i =>
+    ((colony.near_varies i).isLipschitzWithin_field (μ := device.volume) p R).exists_le
+  refine ⟨∑ i, (L * N i + B * A i), ∑ i, G * Φ i, Finset.sum_nonneg fun i _ => add_nonneg
+      (mul_nonneg L_nonneg (N_nonneg i)) (mul_nonneg B_nonneg (A_nonneg i)),
+    fun y y_le => ⟨fun f g => ?_, ?_⟩⟩
   · unfold signalRate
     rw [← Finset.sum_sub_distrib, Finset.sum_mul]
     refine norm_sum_le_of_le _ fun i _ => ?_
+    have numbers_le : ‖y.2‖ ≤ R := (norm_snd_le y).trans y_le
     have read_nonneg : 0 ≤ (colony.senses y).1 i k := norm_nonneg _
     have share_nonneg : 0 ≤ colony.takes (colony.senses y) i k / (colony.senses y).1 i k :=
       div_nonneg (le_max_right _ _) read_nonneg
@@ -214,22 +254,26 @@ theorem exists_signalRate_le (p : ENNReal) [Fact (1 ≤ p)] (R : ℝ) (k : κ) :
     have broken_le : ‖colony.breaks (colony.senses y) i k‖ ≤ B :=
       ((norm_le_pi_norm (colony.breaks (colony.senses y) i) k).trans
         (norm_le_pi_norm (colony.breaks (colony.senses y)) i)).trans (breaks_le y y_le)
-    have split (a b' c : ℝ) : a • (colony.near i).field p - b' • (colony.near i).weigh p f -
-        c • (colony.around i).weigh p f - (a • (colony.near i).field p -
-          b' • (colony.near i).weigh p g - c • (colony.around i).weigh p g) =
-        -(b' • (colony.near i).weigh p (f - g) + c • (colony.around i).weigh p (f - g)) := by
+    have split (weight weight' : Weight device.volume) (a b' c : ℝ) :
+        a • weight.field p - b' • weight.weigh p f - c • weight'.weigh p f -
+          (a • weight.field p - b' • weight.weigh p g - c • weight'.weigh p g) =
+        -(b' • weight.weigh p (f - g) + c • weight'.weigh p (f - g)) := by
       rw [map_sub, map_sub]
       module
     rw [split, norm_neg, add_mul]
     refine (norm_add_le _ _).trans (add_le_add ?_ ?_)
     · rw [norm_smul, Real.norm_of_nonneg share_nonneg, mul_assoc]
-      exact mul_le_mul share_le ((colony.near i).norm_weigh_le p _) (norm_nonneg _) L_nonneg
+      exact mul_le_mul share_le (((colony.near (colony.senses y).2 i).norm_weigh_le p _).trans
+        (mul_le_mul_of_nonneg_right (near_le i _ numbers_le) (norm_nonneg _))) (norm_nonneg _)
+        L_nonneg
     · rw [norm_smul, mul_assoc]
-      exact mul_le_mul broken_le ((colony.around i).norm_weigh_le p _) (norm_nonneg _) B_nonneg
+      exact mul_le_mul broken_le (((colony.around (colony.senses y).2 i).norm_weigh_le p _).trans
+        (mul_le_mul_of_nonneg_right (around_le i _ numbers_le) (norm_nonneg _))) (norm_nonneg _)
+        B_nonneg
   · unfold signalRate
     refine norm_sum_le_of_le _ fun i _ => ?_
     rw [map_zero, map_zero, smul_zero, smul_zero, sub_zero, sub_zero, norm_smul]
-    refine mul_le_mul_of_nonneg_right ?_ (norm_nonneg _)
+    refine mul_le_mul ?_ (field_le i _ ((norm_snd_le y).trans y_le)) (norm_nonneg _) G_nonneg
     have one := ((norm_le_pi_norm (colony.gives (colony.senses y) i) k).trans
         (norm_le_pi_norm (colony.gives (colony.senses y)) i)).trans (gives_le y y_le)
     unfold releases
@@ -246,14 +290,19 @@ theorem aestronglyMeasurable_signalRate (p : ENNReal) [Fact (1 ≤ p)] (k : κ) 
     ((continuous_apply k).comp ((continuous_apply i).comp continuous)).measurable.comp_aemeasurable
       s_measurable
   have gives (i : ι) := entry colony.gives_lipschitz.continuous i
+  have numbers : AEMeasurable (fun t => (s t).2) ν := s_measurable.snd
   unfold signalRate
   refine Finset.aestronglyMeasurable_fun_sum _ fun i _ => .sub (.sub ?_ ?_) ?_
-  · exact ((gives i).max aemeasurable_const).aestronglyMeasurable.smul_const _
+  · exact ((gives i).max aemeasurable_const).aestronglyMeasurable.smul
+      ((colony.near_varies i).continuous_field p |>.comp_aestronglyMeasurable
+        numbers.aestronglyMeasurable)
   · exact (((gives i).neg.max aemeasurable_const).div
       (entry continuous_fst i)).aestronglyMeasurable.smul
-        (((colony.near i).weigh p).continuous.comp_aestronglyMeasurable f_measurable)
+        (((colony.near_varies i).continuous_weigh p).comp_aestronglyMeasurable
+          (numbers.aestronglyMeasurable.prodMk f_measurable))
   · exact (entry colony.breaks_lipschitz.continuous i).aestronglyMeasurable.smul
-      (((colony.around i).weigh p).continuous.comp_aestronglyMeasurable f_measurable)
+      (((colony.around_varies i).continuous_weigh p).comp_aestronglyMeasurable
+        (numbers.aestronglyMeasurable.prodMk f_measurable))
 
 /-- **The signal rate is a reaction** where the cells sense contents that are known, vary
 continuously, and are bounded. -/
@@ -292,7 +341,7 @@ theorem exists_isCourse_of_isMild
     (T_nonneg : 0 ≤ T) {y : ℝ → Contents device.volume κ J}
     (mild : IsMild (spreadContents S' v) (fun _ y => v • y + colony.reaction y) T
       (contents c₀ z₀) y)
-    (y_nonneg : ∀ t ∈ Icc 0 T, 0 ≤ y t) :
+    (proper : ∀ t ∈ Icc 0 T, IsProper colony.signed (y t)) :
     ∃ p z, colony.IsCourse level D T c₀ z₀ p z ∧
       ∀ t ∈ Icc 0 T, contents (fun k => (p t k).fst) (z t) = y t := by
   have zero_mem : (0 : ℝ) ∈ Icc 0 T := ⟨le_rfl, T_nonneg⟩
@@ -370,14 +419,14 @@ theorem exists_isCourse_of_isMild
       contents (fun k => (p k t).fst) (y t).2 = y t :=
     Prod.ext (funext fun k => p_eq k t t_mem) rfl
   refine ⟨fun t k => p k t, fun t => (y t).2, ⟨p_start, ?_, fun t t_mem k => ?_,
-    fun t t_mem => (y_nonneg t t_mem).2, fun j => ?_, fun k => ?_⟩, agrees⟩
+    fun t t_mem => (proper t t_mem).numbers, fun j => ?_, fun k => ?_⟩, agrees⟩
   · have := (mild.eq 0 zero_mem)
     funext j
     have := (parts 0 zero_mem).2 j
     simpa [contents] using this
   · refine toAmount_nonneg.mp ?_
     rw [p_eq k t t_mem]
-    exact (y_nonneg t t_mem).1 k
+    exact (proper t t_mem).signals k
   · have number_integrable : IntervalIntegrable
         (fun t => v * (y t).2 j + colony.change (colony.senses (y t)) j) volume 0 T :=
       (((continuous_apply j).comp continuous_snd).comp_continuousOn
@@ -421,9 +470,10 @@ theorem isFed (course : colony.IsCourse level D T c₀ z₀ p z)
       (volume.restrict (Icc 0 T)) := by
     refine AEMeasurable.prodMk (.of_eval fun i => .of_eval fun k => ?_)
       (z_continuous.aemeasurable measurableSet_Icc)
-    let reads := ((colony.near i).weigh 1).comp (toAmount device.volume)
-    exact (reads.continuous.comp_aestronglyMeasurable
-      (c_memLp k).aestronglyMeasurable).norm.aemeasurable
+    exact (((colony.near_varies i).continuous_weigh 1).comp_aestronglyMeasurable
+      ((z_continuous.aestronglyMeasurable measurableSet_Icc).prodMk
+        ((toAmount device.volume).continuous.comp_aestronglyMeasurable
+          (c_memLp k).aestronglyMeasurable))).norm.aemeasurable
   obtain ⟨K, C, K_nonneg, bound⟩ := colony.exists_signalRate_le 2 R k
   have c_integrable : Integrable (fun t => (p t k).fst) (volume.restrict (Icc 0 T)) :=
     (c_memLp k).integrable one_le_two
@@ -567,7 +617,8 @@ end IsCourse
 /-- **A colony has a course for as long as its contents stay bounded**: for the time `T`, where one
 number is above the contents at the end of every shorter course. -/
 theorem exists_isCourse (diffuses : ∀ k, device.Diffuses (level k)) (D_pos : ∀ k, 0 < D k)
-    (T_nonneg : 0 ≤ T) (c₀_nonneg : ∀ k, 0 ≤ c₀ k) (z₀_nonneg : 0 ≤ z₀) {B : ℝ}
+    (T_nonneg : 0 ≤ T) (c₀_nonneg : ∀ k, 0 ≤ c₀ k)
+    (z₀_nonneg : ∀ j, ¬colony.signed j → 0 ≤ z₀ j) {B : ℝ}
     (bound : ∀ t ∈ Icc 0 T, ∀ p z, colony.IsCourse level D t c₀ z₀ p z →
       ‖contents (fun k => (p t k).fst) (z t)‖ ≤ B) :
     ∃ p z, colony.IsCourse level D T c₀ z₀ p z := by
@@ -576,49 +627,53 @@ theorem exists_isCourse (diffuses : ∀ k, device.Diffuses (level k)) (D_pos : �
   choose _ diffuses using diffuses
   choose S S' diffusion using fun k => diffuses k (D k) v (D_pos k) v_nonneg
   have spreading := isSpreading_spreadContents (J := J) (fun k => (diffusion k).spreading') v_nonneg
-  have start_nonneg : 0 ≤ contents c₀ z₀ := ⟨fun k => toAmount_nonneg.mpr (c₀_nonneg k), z₀_nonneg⟩
-  -- the rate, of what is not negative of the contents
-  let F (y : Contents device.volume κ J) := v • y⁺ + colony.reaction y⁺
-  have part_le {y : Contents device.volume κ J} (y_le : ‖y‖ ≤ R) : ‖y⁺‖ ≤ R := by
-    have := norm_posPart_sub_le y 0
-    rw [posPart_zero, sub_zero, sub_zero] at this
+  have start_proper : IsProper colony.signed (contents c₀ z₀) :=
+    ⟨fun k => toAmount_nonneg.mpr (c₀_nonneg k), z₀_nonneg⟩
+  -- the rate, of the proper part of the contents
+  let part (y : Contents device.volume κ J) := properPart colony.signed y
+  let F (y : Contents device.volume κ J) := v • part y + colony.reaction (part y)
+  have part_le {y : Contents device.volume κ J} (y_le : ‖y‖ ≤ R) : ‖part y‖ ≤ R := by
+    have none : IsProper colony.signed (0 : Contents device.volume κ J) :=
+      ⟨fun _ => le_rfl, fun _ _ => le_rfl⟩
+    have := norm_properPart_sub_le colony.signed y 0
+    rw [none.properPart_eq, sub_zero, sub_zero] at this
     exact this.trans y_le
   obtain ⟨K, K_nonneg, lipschitz⟩ : IsLipschitzWithin R F :=
     (colony.isLipschitzWithin_shifted R v).comp (.of_le zero_le_one fun x y =>
-      (norm_posPart_sub_le x y).trans_eq (one_mul _).symm) fun y y_le => part_le y_le
+      (norm_properPart_sub_le _ x y).trans_eq (one_mul _).symm) fun y y_le => part_le y_le
   -- what solves the equation with it is not negative, so it solves the true one
   have true_of {t : ℝ} {y : ℝ → Contents device.volume κ J}
       (mild : IsMild (spreadContents S' v) (fun _ => F) t (contents c₀ z₀) y)
-      (within : ∀ s ∈ Icc 0 t, ‖y s‖ ≤ R) : (∀ s ∈ Icc 0 t, 0 ≤ y s) ∧
+      (within : ∀ s ∈ Icc 0 t, ‖y s‖ ≤ R) : (∀ s ∈ Icc 0 t, IsProper colony.signed (y s)) ∧
         IsMild (spreadContents S' v) (fun _ y => v • y + colony.reaction y) t
           (contents c₀ z₀) y := by
     have rate_continuous := IsLipschitzWithin.continuousOn_comp ⟨K, K_nonneg, lipschitz⟩
       mild.continuousOn within
-    have y_nonneg : ∀ s ∈ Icc 0 t, 0 ≤ y s := fun s s_mem =>
-      nonneg_of_eq_spreadContents (fun k => (diffusion k).spreading') v_nonneg
+    have proper : ∀ s ∈ Icc 0 t, IsProper colony.signed (y s) := fun s s_mem =>
+      isProper_of_eq_spreadContents (fun k => (diffusion k).spreading') v_nonneg
         (fun k => (diffusion k).nonneg) s_mem.1 ((rate_continuous.mono
           (Icc_subset_Icc_right s_mem.2)).intervalIntegrable_of_Icc s_mem.1)
-        (mild.eq s s_mem) start_nonneg fun r r_mem =>
-          gains _ (part_le (within r ⟨r_mem.1, r_mem.2.trans s_mem.2⟩)) (posPart_nonneg _)
-    refine ⟨y_nonneg, mild.continuousOn, fun s s_mem => (mild.eq s s_mem).trans ?_⟩
+        (mild.eq s s_mem) start_proper fun r r_mem =>
+          gains _ (part_le (within r ⟨r_mem.1, r_mem.2.trans s_mem.2⟩)) (isProper_properPart _ _)
+    refine ⟨proper, mild.continuousOn, fun s s_mem => (mild.eq s s_mem).trans ?_⟩
     refine congrArg (_ + ·) (intervalIntegral.integral_congr fun r r_mem => ?_)
     rw [uIcc_of_le s_mem.1] at r_mem
-    simp only [F, posPart_eq_self.mpr (y_nonneg r ⟨r_mem.1, r_mem.2.trans s_mem.2⟩)]
+    simp only [F, part, (proper r ⟨r_mem.1, r_mem.2.trans s_mem.2⟩).properPart_eq]
   have start_eq : spreadContents S' v 0 (contents c₀ z₀) = contents c₀ z₀ := by
     refine Prod.ext (funext fun k => (diffusion k).zero' _) ?_
     change Real.exp (-(v * max 0 0)) • z₀ = z₀
     simp
   obtain ⟨y, mild, within⟩ := exists_isMild_of_bound spreading K_nonneg T_nonneg lipschitz start_eq
     ((le_max_right _ _).trans (le_add_of_nonneg_right zero_le_one)) fun t t_mem y mild within => by
-      obtain ⟨y_nonneg, solves⟩ := true_of mild within
+      obtain ⟨proper, solves⟩ := true_of mild within
       obtain ⟨p, z, course, same⟩ :=
-        exists_isCourse_of_isMild diffusion v_nonneg t_mem.1 solves y_nonneg
+        exists_isCourse_of_isMild diffusion v_nonneg t_mem.1 solves proper
       rw [← same t ⟨t_mem.1, le_rfl⟩]
       exact ((bound t t_mem p z course).trans (le_max_left _ _)).trans_lt (lt_add_one _)
-  obtain ⟨y_nonneg, solves⟩ := true_of mild within
-  obtain ⟨p, z, course, _⟩ := exists_isCourse_of_isMild diffusion v_nonneg T_nonneg solves y_nonneg
+  obtain ⟨proper, solves⟩ := true_of mild within
+  obtain ⟨p, z, course, _⟩ := exists_isCourse_of_isMild diffusion v_nonneg T_nonneg solves proper
   exact ⟨p, z, course⟩
 
-end StillColony
+end MovingColony
 
 end MicroSimulator

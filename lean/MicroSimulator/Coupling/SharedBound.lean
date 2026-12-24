@@ -1,13 +1,13 @@
 module
 
-public import MicroSimulator.Coupling.StillColony /- Senses -/
+public import MicroSimulator.Coupling.MovingColony /- Senses -/
 
 /-!
 # One bound on uptake for near colonies
 
 A cell takes up at most a multiple of what it reads, because it takes nothing where it reads nothing
 and its rules vary continuously. `exists_le_mul_read` says that one multiple serves for all colonies
-near a given one. `StillColony.IsCourse.exists_near` asks for that.
+near a given one. `MovingColony.IsCourse.exists_near` asks for that.
 
 Near a point where nothing is read the multiple is a Lipschitz constant. Elsewhere what is read is
 above a positive number, and any bound of the uptake will do. What the cells can sense below a bound

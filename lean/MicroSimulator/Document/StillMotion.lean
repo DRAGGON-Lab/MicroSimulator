@@ -1,6 +1,6 @@
 module
 
-public import MicroSimulator.Coupling.StillCourse /- IsCourse -/
+public import MicroSimulator.Coupling.MovingCourse /- IsCourse -/
 public import MicroSimulator.Document.Evolution /- rod_eq, x_eq -/
 public import MicroSimulator.Document.Still /- Model.still -/
 
@@ -16,7 +16,7 @@ cell itself, `Model.cellOf_numbersOf`.
 `Model.isSolution_motionOf` makes a solution of numbers and signals that obey the laws, and
 `Model.numbers_isSolution` finds the laws of the numbers in a solution. For the signals,
 `Model.transport_eq` shows that the law of transport is the weak equation of a signal that the cells
-change at the rate of `StillColony.signalRate`.
+change at the rate of `MovingColony.signalRate`.
 -/
 
 @[expose] public section
