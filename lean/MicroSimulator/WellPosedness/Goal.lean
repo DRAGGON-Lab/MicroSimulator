@@ -14,7 +14,9 @@ public import MicroSimulator.WellPosedness.Statement /- IsWellPosed -/
 * It *passes validation* when `Model.validates` is true. This is a computation on the document and
   asks nothing of its user.
 * What it *describes* is `Model.coupled`, the laws of growth, chemistry, transport, and division
-  that the document stands for, and the states in `Model.starts`, among them its founders.
+  that the document stands for, and the states in `Model.starts`, among them its founders. They
+  are those of `Model.resolved`, in which each species that the document assigns a value has its
+  rule in its place.
 * *Well-posed* is `CoupledModel.IsWellPosed`: one history for almost all draws, one distribution at
   each time, and continuous dependence on the start.
 
@@ -32,9 +34,10 @@ rest or flows through a straight channel. The work that is left is to take condi
 
 namespace MicroSimulator
 
-/-- **A document describes a well-posed model.** -/
+/-- **A document describes a well-posed model.** The laws are those of the document in which the
+values of its assigned species are written out. -/
 def Model.IsWellPosed (model : Model) : Prop :=
-  model.coupled.IsWellPosed model.starts
+  model.resolved.coupled.IsWellPosed model.resolved.starts
 
 /-- **The goal**: every document that passes validation describes a well-posed model. -/
 def EveryValidModelIsWellPosed : Prop :=

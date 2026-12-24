@@ -207,7 +207,7 @@ variable {model : Model}
 /-- **The condition is one of the two on which a cell divides.** -/
 def Condition.Divides : Condition → Prop
   | .divisionLength | .divisionCondition => True
-  | .death | .removal => False
+  | .death => False
 
 /-- **A cell that is due to divide has room.** -/
 theorem room_of_margin {state : model.State} {i : state.alive} {kind : Condition}
@@ -225,7 +225,7 @@ theorem room_of_margin {state : model.State} {i : state.alive} {kind : Condition
       rw [length] at due
       exact sub_nonneg.mp (le_min_iff.mp due).2
   | divisionCondition => exact sub_nonneg.mp (le_min_iff.mp due).2
-  | death | removal => exact divides.elim
+  | death => exact divides.elim
 
 /-- The numbers that an event of a cell draws. -/
 def drawn (draws : Draws) (state : model.State) (i : state.alive) : ℕ → unitInterval :=
@@ -248,7 +248,7 @@ theorem leave_of_divides (draws : Draws) {state : model.State} {i : state.alive}
     cases kind with
     | divisionLength => exact .inl due
     | divisionCondition => exact .inr due
-    | death | removal => exact divides.elim
+    | death => exact divides.elim
   have met : ∃ kind, 0 ≤ model.events.margin (settled state) i kind :=
     ⟨kind, due.trans_eq (marginOf_eq i kind)⟩
   rw [leave_eq]
@@ -258,7 +258,7 @@ theorem leave_of_divides (draws : Draws) {state : model.State} {i : state.alive}
   dsimp only
   exact (dite_eq_left ⟨room, some⟩).trans rfl
 
-/-- **A cell that is due to die or to be removed, and not to divide, is gone.** -/
+/-- **A cell that is due to die, and not to divide, is gone.** -/
 theorem leave_of_leaves (draws : Draws) {state : model.State} {i : state.alive}
     (stays : ∀ kind : Condition, kind.Divides → marginOf state i kind < 0) {kind : Condition}
     (leaves : ¬ kind.Divides) (due : 0 ≤ marginOf state i kind) :
@@ -275,8 +275,7 @@ theorem leave_of_leaves (draws : Draws) {state : model.State} {i : state.alive}
       (not_le.mpr (stays .divisionCondition trivial))
   · cases kind with
     | divisionLength | divisionCondition => exact absurd trivial leaves
-    | death => exact .inl due
-    | removal => exact .inr due
+    | death => exact due
 
 /-- The numbers that a tumble of a cell draws. -/
 def turned (draws : Draws) (state : model.State) (i : state.alive) : ℕ → unitInterval :=

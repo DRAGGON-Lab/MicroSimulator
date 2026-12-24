@@ -39,7 +39,6 @@ Each package below gives a feature its meaning in `Model.coupled`, adds what the
 | port-spans | Ports that open a part of a side, where the velocity is not the same everywhere, and signals that enter and leave with such a flow | large |
 | shallow-flow-law | The shallow flow as a law of flow, whose velocity jumps where the depth does | research |
 | reservoirs | Concentrations that answer what the ports carry | large |
-| assigned-species | Species held at a value that rates read | medium |
 | strain-changes | Changes of strain, by a condition without loops and by a rate on contact | large |
 | molecule-counts | Reactions, partitions, and shares among whole counts | large |
 | links-and-joints | Links that bind and let go, joints, and cohesion | research |

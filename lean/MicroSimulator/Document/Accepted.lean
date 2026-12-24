@@ -18,7 +18,9 @@ which medium flows at a speed and with a nutrient that change in time. `corner` 
 meet at an edge instead, and the check refuses it.
 
 The cells of `swimmers` also swim along their axes, faster where there is more nutrient. Those of
-`tumblers` turn at random times as well, more often where there is less. The cells of `runaway` swim
+`tumblers` turn at random times as well, more often where there is less. Those of `reporters` hold a
+species at a value that the level of another one gives. A species of `paradox` is assigned one more
+than its own level, and the check refuses it. The cells of `runaway` swim
 faster the farther out they are, so fast that they are infinitely far away in finite time, and the
 check refuses them.
 -/
@@ -142,6 +144,39 @@ def tumblers : Model :=
 
 /-- **The document passes the check.** -/
 theorem validates_tumblers : tumblers.validates := by
+  decide +kernel
+
+/-- The names of a document with one signal and two species. -/
+def reported : Vocabulary :=
+  { signals := 1, species := 2, properties := 0, strains := 1 }
+
+/-- **Cells that report the share of a species**, `q / (1 + q)`, as a species of its own. They
+release the signal in proportion to it, and leave the device when it reaches nine tenths. -/
+def reporters : Model where
+  names := reported
+  strain _ :=
+    { expression := ![some (.constant 1), none]
+      assignment := ![none, some (.binary .divide (.species ⟨0, by decide⟩)
+        (.binary .add (.constant 1) (.species ⟨0, by decide⟩)))]
+      exchange := fun _ => some (.species ⟨1, by decide⟩) }
+  environment :=
+    { device := .chamber [] (some { shape := fun _ => 8 }) false []
+      media := fun _ => { diffusion := ⟨100, by norm_num⟩ }
+      removal := some (.binary .greater (.species ⟨1, by decide⟩) (.constant (9 / 10))) }
+
+/-- **The document passes the check.** -/
+theorem validates_reporters : reporters.validates := by
+  decide +kernel
+
+/-- **Cells with a species that is one more than itself.** -/
+def paradox : Model :=
+  { reporters with
+    strain := fun s =>
+      { reporters.strain s with
+        assignment := fun s => some (.binary .add (.species s) (.constant 1)) } }
+
+/-- **The check refuses it.** No number is one more than itself. -/
+theorem not_validates_paradox : paradox.validates = false := by
   decide +kernel
 
 /-- **Cells that swim faster the farther out they are**, at the speed `x²`. -/

@@ -42,7 +42,6 @@ noncomputable def marginAt (s : Sensed start) (i : start.alive) : Condition → 
   | .divisionCondition => min (conditionOf s i (strainAt i).divisionCondition)
     ((cellOf s.2 i).pressed.l - 2 * (start.cell i).rest.r)
   | .death => conditionOf s i (strainAt i).death
-  | .removal => conditionOf s i model.environment.removal
 
 /-- The margins of a motion are those of what its cells sense. -/
 theorem margin_eq {t : ℝ} {s : Sensed start} (senses : Senses motion t s) (i : start.alive)
@@ -102,7 +101,7 @@ theorem continuous_marginAt_alike (i : start.alive) (kind : Condition) :
       marginAt (start := p.1.state) p.2 i kind := by
   have strain := isSound_strain sound (start.cell i).mark.strain
   simp only [Strain.isSound, Bool.and_eq_true, List.all_cons, List.all_nil] at strain
-  obtain ⟨division, death, removal, _⟩ := strain.1.1.1.2
+  obtain ⟨division, death, _⟩ := strain.1.1.1.2
   have length : Continuous fun p : Alike limits reach start × Sensed start =>
       (cellOf (start := p.1.state) p.2.2 i).pressed.l := by
     simp only [pressed_cellOf_l]
@@ -123,7 +122,6 @@ theorem continuous_marginAt_alike (i : start.alive) (kind : Condition) :
   | divisionCondition =>
     exact (locallyLipschitz_conditionOf inRange sound i division).continuous.min room
   | death => exact (locallyLipschitz_conditionOf inRange sound i death).continuous
-  | removal => exact (locallyLipschitz_conditionOf inRange sound i removal).continuous
 
 /-- Every margin of one colony varies continuously with what its cells sense. -/
 theorem continuous_marginAt (i : start.alive) (kind : Condition) :
@@ -171,7 +169,7 @@ theorem exists_senses (sound : model.isSound) (covered : model.coversDevice)
 /-- There are finitely many kinds of condition. -/
 instance : Finite Condition := by
   refine Finite.of_injective (fun kind : Condition => match kind with
-    | .divisionLength => (0 : Fin 4) | .divisionCondition => 1 | .death => 2 | .removal => 3) ?_
+    | .divisionLength => (0 : Fin 3) | .divisionCondition => 1 | .death => 2) ?_
   intro a b
   cases a <;> cases b <;> simp
 

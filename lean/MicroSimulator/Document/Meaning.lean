@@ -42,7 +42,7 @@ breaks a signal down, is spread over a tent of a radius that the document states
 ## The events of a cell
 
 Four kinds of condition end in an event: the length at which a cell divides, a condition on which it
-divides, its death, and its removal. The length of a cell is that which it has under its load. A
+divides and its death. The length of a cell is that which it has under its load. A
 cell divides only when it has room for two new caps, so the margin of both divisions is at most
 `l - 2r`. Where a cell can divide and die at one instant, it divides.
 
@@ -179,8 +179,6 @@ inductive Condition where
   | divisionCondition
   /-- the cell dies -/
   | death
-  /-- the cell is removed -/
-  | removal
 
 /-- **The margin of each condition** of a cell. -/
 noncomputable def margin (now : model.Posture) (i : now.alive) : Condition → ℝ
@@ -192,7 +190,6 @@ noncomputable def margin (now : model.Posture) (i : now.alive) : Condition → �
       (model.strainOf now i).divisionCondition)
     ((now.cell i).pressed.l - 2 * (now.cell i).rest.r)
   | .death => (model.strainOf now i).marginOf (model.reading now i) (model.strainOf now i).death
-  | .removal => (model.strainOf now i).marginOf (model.reading now i) model.environment.removal
 
 end Model
 
@@ -241,7 +238,7 @@ variable (model : Model)
 
 open Classical in
 /-- **What an event leaves.** A cell that is due to divide, and has room, divides. One that is due
-to die or to be removed leaves the colony. -/
+to die leaves the colony. -/
 noncomputable def jump (now : model.Posture) (i : now.alive) (u : ℕ → unitInterval) :
     model.State :=
   let cell := now.cell i
@@ -253,7 +250,7 @@ noncomputable def jump (now : model.Posture) (i : now.alive) (u : ℕ → unitIn
     now.toState.divide i division (strain.turn u) (strain.inherits u cell.q) fun second =>
       { cell.mark with
         divisionLength := strain.nextDivision (drawFor u second 3) (length second) }
-  else if 0 ≤ model.margin now i .death ∨ 0 ≤ model.margin now i .removal then
+  else if 0 ≤ model.margin now i .death then
     now.toState.remove i
   else now.toState.change i cell.mark
 
@@ -278,7 +275,7 @@ noncomputable def tumble (now : model.Posture) (i : now.alive) (u : ℕ → unit
     model.State :=
   now.toState.tumble i _ (norm_tumbleDirection (model.strainOf now i).tumblesInPlane u)
 
-/-- **The events of a document**: divisions, deaths, and removals on their conditions, and tumbles
+/-- **The events of a document**: divisions and deaths on their conditions, and tumbles
 at random. -/
 noncomputable def events :
     Events model.device (Fin model.names.signals) (Fin model.names.species)

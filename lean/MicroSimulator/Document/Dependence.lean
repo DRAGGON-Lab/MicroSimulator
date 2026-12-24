@@ -74,8 +74,8 @@ theorem eventually_mem_statesInRange {limits : model.Limits} {reach : ℝ} {star
   exact within.of_marks marks
 
 /-- **Continuous dependence.** From a start near that of a history that crosses its thresholds
-cleanly, a valid document reaches a state near the end of that history. -/
-theorem eventually_reaches (valid : model.validates) :
+cleanly, a sound document reaches a state near the end of that history. -/
+theorem eventually_reaches (sound : model.isSound) (covered : model.coversDevice) :
     ∀ start ∈ model.starts, ∀ᵐ draws ∂Draws.law, ∀ T ≥ start.t, ∀ N stretch,
       model.coupled.IsHistory draws start T N stretch →
         model.coupled.CrossesCleanly draws N stretch → ∀ U ∈ 𝓝 (stretch N).stop,
@@ -84,7 +84,6 @@ theorem eventually_reaches (valid : model.validates) :
               ∀ stop, model.coupled.Reaches draws near (T + (near.t - start.t)) stop →
                 stop ∈ U := by
   intro start allowed
-  obtain ⟨sound, covered⟩ := isSound_of_validates valid
   obtain ⟨limits, reach, inRange⟩ := IsStart.exists_inRange allowed
   filter_upwards [Draws.ae_isEndless] with draws endless T later N stretch history crosses U U_mem
   have path := Path.of_isHistory sound covered ⟨reach, inRange⟩ history (clean := True)

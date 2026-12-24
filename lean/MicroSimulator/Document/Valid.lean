@@ -1,7 +1,7 @@
 module
 
 public import MicroSimulator.Document.Bound /- Bound, Expression.bound, isSoundCondition -/
-public import MicroSimulator.Document.Model /- Model -/
+public import MicroSimulator.Document.Resolved /- Model, Model.resolved -/
 
 /-!
 # Which documents are valid
@@ -9,6 +9,10 @@ public import MicroSimulator.Document.Model /- Model -/
 `Model.validates` is the check that a document passes before it runs. It is a computation on the
 document. The aim of the library is the theorem that every document that passes describes a
 well-posed model, so the check asks for what the proof needs and for what a document can show.
+
+A species that a rule holds at a value stands for that rule, so the check first writes these rules
+out. `Model.isSettled` asks that this can be done, and the rest of the check is of the document that
+results, `Model.resolved`.
 
 It has two halves. `Model.isSound` holds the conditions that a model needs. `Model.isCovered` holds
 the document to the features whose meaning and proof the library has, and it is there to be taken
@@ -177,12 +181,12 @@ def hasNonneg (distribution : Option Distribution) : Bool :=
 /-- **A sound strain**: its rates vary continuously and make nothing negative, its conditions have
 boundaries, what it draws can be used, and its cells swim at a speed and tumble at a rate that vary
 continuously. -/
-def isSound (pressed : Bool) (removal : Option (Rule names)) : Bool :=
+def isSound (pressed : Bool) : Bool :=
   (strain.growthBound pressed none).any Bound.isNonneg &&
   decide (∀ s, strain.keepsNonneg pressed (strain.expression s) (.species s)) &&
   decide (∀ k, strain.keepsNonneg pressed (strain.exchange k) (.signal k)) &&
   decide (∀ k, meets (strain.degradation k) (strain.rules pressed none) Bound.isNonneg) &&
-  [strain.divisionCondition, strain.death, removal].all
+  [strain.divisionCondition, strain.death].all
     (·.all fun condition => condition.isSoundCondition (strain.rules pressed none)) &&
   decide (∀ s, hasNonneg (strain.initialSpecies s) && hasNonneg (strain.inheritance s)) &&
   strain.divisionFraction.all (fun share =>
@@ -306,7 +310,7 @@ def isStraight : Bool :=
 
 /-- **Sound models.** The conditions that a model needs to be well posed. -/
 def isSound : Bool :=
-  decide (∀ s, (model.strain s).isSound model.mechanics.enabled model.environment.removal) &&
+  decide (∀ s, (model.strain s).isSound model.mechanics.enabled) &&
     model.isTame && model.fits && model.isStraight
 
 /-! ### What is covered -/
@@ -314,9 +318,8 @@ def isSound : Bool :=
 /-- A strain uses only what is covered: growth, chemistry, runs and tumbles, division, and
 death. -/
 def coversStrain (strain : Strain model.names) : Bool :=
-  decide (∀ s, (strain.assignment s).isNone) && strain.reactions.isEmpty &&
-  strain.divisionAxis = .same && strain.partitions.isEmpty && strain.shares.isEmpty &&
-  !strain.anchors &&
+  strain.reactions.isEmpty && strain.divisionAxis = .same && strain.partitions.isEmpty &&
+  strain.shares.isEmpty && !strain.anchors &&
   decide (∀ s, (strain.cohesion s).isNone) && strain.jointStrength = 0 &&
   strain.diffusionInside.1 = 1 && decide (∀ s, (strain.shedding s).isNone) &&
   strain.transitions.isEmpty
@@ -339,9 +342,17 @@ def isCovered : Bool :=
   !model.flowFeedback.enabled &&
   model.environment.reservoirs.isEmpty && model.environment.adhesion.strength = 0
 
-/-- **The check of a document.** -/
+/-! ### The check -/
+
+/-- **Every assigned species has a value**, and it varies continuously with what a cell reads. -/
+def isSettled : Bool :=
+  decide (∀ s, (model.strain s).isSettled ∧ ∀ v, Strain.meets ((model.strain s).assigned v)
+    ((model.resolved.strain s).rules model.mechanics.enabled none) fun _ => true)
+
+/-- **The check of a document.** Its assigned species have values, and the document in which these
+are written out is sound and covered. -/
 def validates : Bool :=
-  model.isCovered && model.isSound
+  model.isSettled && model.resolved.isCovered && model.resolved.isSound
 
 end Model
 

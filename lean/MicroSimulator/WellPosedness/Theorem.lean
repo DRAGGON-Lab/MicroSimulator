@@ -28,17 +28,17 @@ namespace Model
 
 variable {model : Model}
 
-/-- **A valid document has one distribution** at each time: the state that it reaches is a
+/-- **A sound document has one distribution** at each time: the state that it reaches is a
 measurable function of the draws. -/
-theorem exists_outcome (valid : model.validates) : ∀ start ∈ model.starts, ∀ T ≥ start.t,
-    ∃ outcome : Draws → model.State, AEMeasurable outcome Draws.law ∧
-      ∀ᵐ draws ∂Draws.law, model.coupled.Reaches draws start T (outcome draws) := by
+theorem exists_outcome (sound : model.isSound) (covered : model.coversDevice) :
+    ∀ start ∈ model.starts, ∀ T ≥ start.t,
+      ∃ outcome : Draws → model.State, AEMeasurable outcome Draws.law ∧
+        ∀ᵐ draws ∂Draws.law, model.coupled.Reaches draws start T (outcome draws) := by
   intro start allowed T later
-  obtain ⟨sound, covered⟩ := isSound_of_validates valid
   obtain ⟨limits, reach, inRange⟩ := IsStart.exists_inRange allowed
   refine ⟨fun draws => outcome T draws start,
     (stronglyMeasurable_outcome sound covered ⟨reach, inRange⟩ later).measurable.aemeasurable, ?_⟩
-  filter_upwards [existsUnique_reaches valid start allowed] with draws one
+  filter_upwards [existsUnique_reaches sound covered start allowed] with draws one
   obtain ⟨stop, reaches⟩ := (one T later).exists
   have ends : outcome T draws start = stop := by
     obtain ⟨_, _, history, rfl⟩ := reaches
@@ -47,10 +47,11 @@ theorem exists_outcome (valid : model.validates) : ∀ start ∈ model.starts, �
   exact ends ▸ reaches
 
 /-- **A valid document describes a well-posed model.** -/
-theorem isWellPosed_of_validates (valid : model.validates) : model.IsWellPosed where
-  existsUnique := existsUnique_reaches valid
-  measurable := exists_outcome valid
-  continuous := eventually_reaches valid
+theorem isWellPosed_of_validates (valid : model.validates) : model.IsWellPosed :=
+  have ⟨sound, covered⟩ := isSound_of_validates valid
+  { existsUnique := existsUnique_reaches sound covered
+    measurable := exists_outcome sound covered
+    continuous := eventually_reaches sound covered }
 
 end Model
 

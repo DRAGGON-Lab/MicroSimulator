@@ -214,7 +214,7 @@ theorem rise_growth {x : Bound (Fin model.names.signals) (Fin model.names.specie
 
 /-- **One constant for the growth** of all cells of a strain with the same properties. -/
 theorem exists_growthRate_le
-    (sound : (model.strain s).isSound model.mechanics.enabled model.environment.removal)
+    (sound : (model.strain s).isSound model.mechanics.enabled)
     (least : ∀ i, ∀ low ∈ (model.strain s).leastProperty i, (low : ℝ) ≤ property i)
     (greatest : ∀ i, ∀ high ∈ (model.strain s).greatestProperty i, property i ≤ high) (K : ℝ) :
     ∃ C : ℝ, 0 ≤ C ∧ ∀ sight : Sight (model.strain s) model.mechanics.enabled s property,
@@ -271,7 +271,7 @@ theorem bound_rates {rule : Rule model.names}
 /-- **The rules of motion of a sound strain have bounds**: the speed at which its cells swim, and
 the rate at which they tumble. -/
 theorem _root_.MicroSimulator.Document.Strain.meets_motility
-    (sound : (model.strain s).isSound model.mechanics.enabled model.environment.removal) :
+    (sound : (model.strain s).isSound model.mechanics.enabled) :
     Strain.meets (model.strain s).swimming
         ((model.strain s).rules model.mechanics.enabled none) (fun _ => true) ∧
       Strain.meets (model.strain s).tumbling

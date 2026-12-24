@@ -44,7 +44,7 @@ variable {model : Model} {limits : model.Limits} {reach : ℝ} {now : model.Post
 
 /-- The strain of a cell in range is sound. -/
 theorem isSound_strain (sound : model.isSound) (s : Fin model.names.strains) :
-    (model.strain s).isSound model.mechanics.enabled model.environment.removal :=
+    (model.strain s).isSound model.mechanics.enabled :=
   of_decide_eq_true (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp
     (Bool.and_eq_true_iff.mp sound).1).1).1 s
 

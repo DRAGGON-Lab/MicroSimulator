@@ -320,7 +320,7 @@ variable {model : Model} {r₀ : ℝ}
 theorem not_due {now : model.Posture} {i : now.alive}
     (divides : ¬ (2 * (now.cell i).rest.r ≤ (now.cell i).pressed.l ∧
       (0 ≤ model.margin now i .divisionLength ∨ 0 ≤ model.margin now i .divisionCondition)))
-    (leaves : ¬ (0 ≤ model.margin now i .death ∨ 0 ≤ model.margin now i .removal)) :
+    (stays : ¬ 0 ≤ model.margin now i .death) :
     ¬ ∃ kind, 0 ≤ model.margin now i kind := by
   rintro ⟨kind, past⟩
   cases kind with
@@ -339,8 +339,7 @@ theorem not_due {now : model.Posture} {i : now.alive}
     have room : 2 * (now.cell i).rest.r ≤ (now.cell i).pressed.l := by
       linarith [(le_min_iff.mp past).2]
     exact divides ⟨room, .inr past⟩
-  | death => exact leaves (.inl past)
-  | removal => exact leaves (.inr past)
+  | death => exact stays past
 
 /-- **What an event leaves**: an orderly state, for which `2 B - m n` is less by at least `m`. -/
 theorem jump_le (r₀_pos : 0 < r₀) {now : model.Posture} (orderly : now.IsOrderly r₀)
