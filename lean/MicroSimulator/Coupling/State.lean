@@ -122,14 +122,12 @@ structure IsAfterEvent (next state : State device κ ξ η M) (i : state.alive) 
 
 /-- **A state comes after a random event** of cell `i`, of the sort `sort`. The event takes no time
 and counts as one random event of that sort and that cell, and of no other. The cell waits for the
-next one of the sort from the start, and for those of other sorts as before. A random event makes no
-cell. -/
+next one of the sort from the start, and for those of other sorts as before. A cell that the event
+makes has a name that adds one number to that of cell `i`. -/
 structure IsAfterChance [DecidableEq η] (next state : State device κ ξ η M) (i : state.alive)
     (sort : η) : Prop where
   /-- an event takes no time -/
   t_eq : next.t = state.t
-  /-- it makes no cell -/
-  alive_subset : next.alive ⊆ state.alive
   /-- the cell of the event has had one more -/
   chances_acting : ∀ j : next.alive, (j : Name) = i →
     (next.cell j).chances =
@@ -138,11 +136,17 @@ structure IsAfterChance [DecidableEq η] (next state : State device κ ξ η M) 
   waited_acting : ∀ j : next.alive, (j : Name) = i →
     (next.cell j).waited = Function.update (state.cell i).waited sort 0
   /-- the other cells have had no random event -/
-  chances_other : ∀ j : next.alive, (j : Name) ≠ i →
-    (next.cell j).chances = (state.cell ⟨j, alive_subset j.2⟩).chances
+  chances_other : ∀ (j : next.alive) (before : ↑j ∈ state.alive), (j : Name) ≠ i →
+    (next.cell j).chances = (state.cell ⟨j, before⟩).chances
   /-- the other cells wait on -/
-  waited_other : ∀ j : next.alive, (j : Name) ≠ i →
-    (next.cell j).waited = (state.cell ⟨j, alive_subset j.2⟩).waited
+  waited_other : ∀ (j : next.alive) (before : ↑j ∈ state.alive), (j : Name) ≠ i →
+    (next.cell j).waited = (state.cell ⟨j, before⟩).waited
+  /-- a new cell is named for the cell of the event -/
+  name_born : ∀ j : next.alive, ↑j ∉ state.alive → ∃ number, (j : Name) = (i : Name) ++ [number]
+  /-- a new cell has had no random event -/
+  chances_born : ∀ j : next.alive, ↑j ∉ state.alive → (next.cell j).chances = 0
+  /-- a new cell has waited for nothing -/
+  waited_born : ∀ j : next.alive, ↑j ∉ state.alive → (next.cell j).waited = 0
 
 end State
 

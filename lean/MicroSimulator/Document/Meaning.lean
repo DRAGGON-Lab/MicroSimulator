@@ -120,6 +120,19 @@ inductive Vocabulary.Chance (names : Vocabulary)
   | meet (target : Fin names.strains)
   deriving DecidableEq, Fintype
 
+/-- **Each sort of random event has a number**, which is part of the names of what it sheds. -/
+instance (names : Vocabulary) : Encodable names.Chance :=
+  .ofLeftInverse
+    (fun
+      | .tumble => (none : Option (Fin names.strains × Fin names.reactions ⊕ Fin names.strains))
+      | .react strain j => some (.inl (strain, j))
+      | .meet target => some (.inr target))
+    (fun
+      | none => .tumble
+      | some (.inl (strain, j)) => .react strain j
+      | some (.inr target) => .meet target)
+    fun sort => by cases sort <;> rfl
+
 /-- **The counts after a reaction.** -/
 def Document.Reaction.after (reaction : Reaction names) (held : Fin names.properties → ℝ) :
     Fin names.properties → ℝ :=

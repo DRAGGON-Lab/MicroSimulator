@@ -1,6 +1,7 @@
 module
 
 public import MicroSimulator.Cells.Rod /- Rod -/
+public import Mathlib.Data.Nat.Pairing /- Nat.pair -/
 
 /-!
 # A cell and its rules
@@ -19,9 +20,11 @@ depend on the order in which cells far apart divide. That matters when two cells
 instant: a small change to the start decides which goes first, and the names, with the random draws
 that belong to them, stay the same.
 
-A cell divides once, and its two daughters are the first and the second. So a name says nothing of
-what else has happened to a cell, and the names in a colony do not depend on how often its cells
-tumble or change their strain.
+A cell divides once, and its two daughters are the first and the second. A cell may also *shed*
+others and live on. What it sheds is named for the sort of random event that made it, and for how
+many events of that sort had happened to the cell. So the name of a cell says nothing of what else
+has happened, and the names in a colony do not depend on how often its cells tumble or change their
+strain.
 
 ## Rules
 
@@ -51,6 +54,27 @@ def Name.daughter (parent : Name) (second : Bool) : Name :=
 theorem Name.daughter_ne (parent : Name) :
     parent.daughter true ≠ parent.daughter false := by
   simp [daughter]
+
+/-- The number that ends the name of what a cell sheds, for the number of the sort of random event
+and how many of that sort came before. The two daughters of a division have the numbers below. -/
+def Name.shedNumber (sort count : ℕ) : ℕ :=
+  2 + Nat.pair sort count
+
+/-- **The name of what a cell sheds.** -/
+def Name.shed (parent : Name) (sort count : ℕ) : Name :=
+  parent ++ [shedNumber sort count]
+
+/-- What is shed by another sort of event, or after another number of them, has another number. -/
+theorem Name.shedNumber_inj {sort count sort' count' : ℕ} :
+    shedNumber sort count = shedNumber sort' count' ↔ sort = sort' ∧ count = count' := by
+  rw [shedNumber, shedNumber, Nat.add_left_cancel_iff, Nat.pair_eq_pair]
+
+/-- A daughter has not the number of what is shed. -/
+theorem Name.toNat_ne_shedNumber (second : Bool) (sort count : ℕ) :
+    second.toNat ≠ shedNumber sort count := by
+  have := second.toNat_lt
+  unfold shedNumber
+  omega
 
 /-- **Cells**, with species indexed by `ξ`, sorts of random event by `η`, and marks of type `M`. A
 cell has a clock for each sort of random event. -/

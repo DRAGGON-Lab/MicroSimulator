@@ -211,7 +211,7 @@ theorem exists_inRange {t : ℝ} (t_mem : t ∈ Icc 0 T) :
       (fun _ _ => abs_nonneg _) (Finset.mem_univ i)
     linarith
   refine ⟨far, ⟨⟨fun i => ?_, solves.isPressed t_mem, fun i sort => ?_,
-    inRange.orderly.apart⟩, fun i => ?_, fun i => ?_,
+    fun i j k rest descends => ?_⟩, fun i => ?_, fun i => ?_,
     fun none => C_eq solves none (inRange.unpressed none) t_mem,
     fun i s => solves.species_nonneg t t_mem i s, fun k => solves.c_nonneg k t t_mem, fun i => ?_,
     fun i => ?_, fun i _ => ?_, anchor_le, ?_⟩⟩
@@ -220,6 +220,8 @@ theorem exists_inRange {t : ℝ} (t_mem : t ∈ Icc 0 T) :
     rw [solves.cell_start]
     exact add_nonneg (inRange.orderly.waited_nonneg i sort)
       (intervalIntegral.integral_nonneg t_mem.1 fun _ _ => model.events.hazard_nonneg _ _ _)
+  · obtain ⟨sort, count, less, same⟩ := inRange.orderly.apart i j k rest descends
+    exact ⟨sort, count, less.trans_eq (congrFun (solves.chances t t_mem i) sort).symm, same⟩
   · change ((model.rangeOf (motion.cell t i).mark.strain).leastRadius : ℝ) ≤
       (motion.cell t i).rest.r
     rw [mark i, solves.radius t t_mem i]

@@ -3,12 +3,12 @@ module
 public import MicroSimulator.Coupling.State /- State, IsAfterEvent -/
 
 /-!
-# Events that change one cell
+# Events that leave the other cells as they are
 
-Three events leave every other cell as it is. A cell may *change*, as when it becomes one of
-another strain, it may *leave* the colony, as when it dies, and it may be *struck* by a random
-event, such as a tumble, which gives it another axis. The first two happen on a condition and the
-third by chance.
+Four events leave every other cell as it is. A cell may *change*, as when it becomes one of another
+strain, it may *leave* the colony, as when it dies, and it may be *struck* by a random event, such
+as a tumble, which gives it another axis. A cell may also *shed* another, which is born beside it.
+The first two happen on a condition and the others by chance.
 -/
 
 @[expose] public section
@@ -151,17 +151,96 @@ theorem isAfterChance_strike [DecidableEq η] {cell : Cell ξ η M} {sort : η}
     (struck : cell.IsStruck (state.cell i) sort) :
     (state.strike i cell).IsAfterChance state i sort where
   t_eq := rfl
-  alive_subset := subset_rfl
   chances_acting j same :=
     (congrArg (fun k => ((state.strike i cell).cell k).chances)
       (Subtype.ext same : j = i)).trans (by rw [cell_strike_self]; exact struck.chances_eq)
   waited_acting j same :=
     (congrArg (fun k => ((state.strike i cell).cell k).waited)
       (Subtype.ext same : j = i)).trans (by rw [cell_strike_self]; exact struck.waited_eq)
-  chances_other j other := congrArg Cell.chances
+  chances_other j _ other := congrArg Cell.chances
     (state.cell_strike_of_ne i cell (j := j) fun same => other (congrArg _ same))
-  waited_other j other := congrArg Cell.waited
+  waited_other j _ other := congrArg Cell.waited
     (state.cell_strike_of_ne i cell (j := j) fun same => other (congrArg _ same))
+  name_born j new := absurd j.2 new
+  chances_born j new := absurd j.2 new
+  waited_born j new := absurd j.2 new
+
+/-! ### A cell sheds another -/
+
+/-- **A cell sheds another.** Cell `i` becomes `cell`, and `born` joins the colony under the name
+`name`, unless a cell has that name. -/
+def shed (name : Name) (born : Cell ξ η M) : State device κ ξ η M where
+  t := state.t
+  alive := insert name state.alive
+  cell j := if before : ↑j ∈ state.alive then (state.strike i cell).cell ⟨j, before⟩ else born
+  c := state.c
+
+variable {name : Name} {born : Cell ξ η M}
+
+/-- The cells that were there are as a random event of cell `i` leaves them. -/
+theorem cell_shed_of_mem (j : (state.shed i cell name born).alive) (before : ↑j ∈ state.alive) :
+    (state.shed i cell name born).cell j = (state.strike i cell).cell ⟨j, before⟩ :=
+  dite_eq_left before
+
+/-- A cell that was not there is the one that is born. -/
+theorem cell_shed_of_notMem (j : (state.shed i cell name born).alive) (new : ↑j ∉ state.alive) :
+    (state.shed i cell name born).cell j = born ∧ (j : Name) = name :=
+  ⟨dite_eq_right new, (Finset.mem_insert.mp j.2).resolve_right new⟩
+
+/-- **To shed a cell is a random event** of the cell that sheds, if it is left as one leaves it, and
+what is born has a name of one number more, has had no random event, and has waited for nothing. -/
+theorem isAfterChance_shed [DecidableEq η] {cell : Cell ξ η M} {sort : η}
+    (struck : cell.IsStruck (state.cell i) sort) {number : ℕ}
+    (name_eq : name = (i : Name) ++ [number])
+    (chances : born.chances = 0) (waited : born.waited = 0) :
+    (state.shed i cell name born).IsAfterChance state i sort := by
+  have strikes := state.isAfterChance_strike i struck
+  have old (j : (state.shed i cell name born).alive) (same : (j : Name) = i) :
+      ↑j ∈ state.alive := same ▸ i.2
+  exact {
+    t_eq := rfl
+    chances_acting := fun j same =>
+      (congrArg Cell.chances (state.cell_shed_of_mem i cell j (old j same))).trans
+        (strikes.chances_acting ⟨j, old j same⟩ same)
+    waited_acting := fun j same =>
+      (congrArg Cell.waited (state.cell_shed_of_mem i cell j (old j same))).trans
+        (strikes.waited_acting ⟨j, old j same⟩ same)
+    chances_other := fun j before other =>
+      (congrArg Cell.chances (state.cell_shed_of_mem i cell j before)).trans
+        (strikes.chances_other ⟨j, before⟩ before other)
+    waited_other := fun j before other =>
+      (congrArg Cell.waited (state.cell_shed_of_mem i cell j before)).trans
+        (strikes.waited_other ⟨j, before⟩ before other)
+    name_born := fun j new => ⟨number, (state.cell_shed_of_notMem i cell j new).2.trans name_eq⟩
+    chances_born := fun j new =>
+      (congrArg Cell.chances (state.cell_shed_of_notMem i cell j new).1).trans chances
+    waited_born := fun j new =>
+      (congrArg Cell.waited (state.cell_shed_of_notMem i cell j new).1).trans waited }
+
+/-- **What is summed over the cells** gains what the new cell adds, where its name is new. -/
+theorem sum_shed {A : Type*} [AddCommMonoid A] (f : Name → Cell ξ η M → A)
+    (new : name ∉ state.alive) :
+    ∑ j : (state.shed i cell name born).alive, f j ((state.shed i cell name born).cell j) =
+      f name born + ∑ j : (state.strike i cell).alive, f j ((state.strike i cell).cell j) := by
+  classical
+  let each : Name → A := fun j =>
+    if before : j ∈ state.alive then f j ((state.strike i cell).cell ⟨j, before⟩) else f j born
+  have after : ∑ j : (state.shed i cell name born).alive,
+      f j ((state.shed i cell name born).cell j) = ∑ j ∈ insert name state.alive, each j := by
+    refine Eq.trans ?_ (Finset.sum_coe_sort (insert name state.alive) each)
+    refine Finset.sum_congr rfl fun j _ => ?_
+    by_cases before : ↑j ∈ state.alive
+    · simp only [each, dite_eq_left before, state.cell_shed_of_mem i cell j before]
+    · simp only [each, dite_eq_right before, (state.cell_shed_of_notMem i cell j before).1]
+  have old : ∑ j : (state.strike i cell).alive, f j ((state.strike i cell).cell j) =
+      ∑ j ∈ state.alive, each j := by
+    refine Eq.trans ?_ (Finset.sum_coe_sort state.alive each)
+    exact Finset.sum_congr rfl fun (j : state.alive) _ => by
+      have here : (j : Name) ∈ state.alive := j.2
+      simp only [each, here, ↓reduceDIte]
+      rfl
+  rw [after, old, Finset.sum_insert new]
+  exact congrArg (· + _) (dite_eq_right new)
 
 end State
 

@@ -43,8 +43,10 @@ it, so there are no more events than it says at the start, which is `Model.card_
 
 ## Names
 
-This needs the names of daughters to be new. They are, because no living cell descends from another,
-which is part of what a history keeps, `State.IsOrderly`.
+This needs the names of daughters to be new. They are, because a living cell descends from another
+only through what that one has shed, and what is shed has other names than daughters. A history
+keeps this, `State.IsOrderly`. What a cell sheds next has a new name as well, since the name counts
+what the cell has shed.
 -/
 
 @[expose] public section
@@ -58,22 +60,37 @@ namespace State
 variable {σ : Type*} {device : Device σ} {κ ξ η M : Type*} (state : State device κ ξ η M)
 
 /-- **Orderly states.** No cell is thinner than `r₀`, the compression of each is in order, no wait
-is negative, and no living cell descends from another. -/
-structure IsOrderly (r₀ : ℝ) : Prop where
+is negative, and a living cell descends from another only through what that one has shed. -/
+structure IsOrderly [Encodable η] (r₀ : ℝ) : Prop where
   /-- no cell is thinner -/
   thick : ∀ i, r₀ ≤ (state.cell i).rest.r
   /-- the compression of a cell is in order -/
   pressed : ∀ i, (state.cell i).IsPressed
   /-- no wait is negative -/
   waited_nonneg : ∀ i sort, 0 ≤ (state.cell i).waited sort
-  /-- no cell descends from another -/
-  apart : ∀ i j : state.alive, ∀ k rest, (j : Name) ≠ (i : Name) ++ k :: rest
+  /-- a cell that descends from another comes from what a random event of that one shed -/
+  apart : ∀ i j : state.alive, ∀ k rest, (j : Name) = (i : Name) ++ k :: rest →
+    ∃ sort, ∃ count < (state.cell i).chances sort, k = Name.shedNumber (Encodable.encode sort) count
 
 variable {state} {r₀ : ℝ}
 
+section Orderly
+
+variable [Encodable η]
+
 /-- The daughters of a cell of an orderly state have new names. -/
 theorem IsOrderly.isFresh (orderly : state.IsOrderly r₀) (i : state.alive) : state.IsFresh i :=
-  fun second mem => orderly.apart i ⟨_, mem⟩ second.toNat [] rfl
+  fun second mem =>
+    have ⟨_, _, _, same⟩ := orderly.apart i ⟨_, mem⟩ second.toNat [] rfl
+    Name.toNat_ne_shedNumber _ _ _ same
+
+/-- **What a cell of an orderly state sheds next has a new name.** -/
+theorem IsOrderly.shed_notMem (orderly : state.IsOrderly r₀) (i : state.alive) (sort : η) :
+    Name.shed i (Encodable.encode sort) ((state.cell i).chances sort) ∉ state.alive := fun mem => by
+  obtain ⟨sort', count, less, same⟩ := orderly.apart i ⟨_, mem⟩ _ [] rfl
+  obtain ⟨sort_eq, count_eq⟩ := Name.shedNumber_inj.mp same
+  cases Encodable.encode_injective sort_eq
+  omega
 
 /-- The biomass of a cell of an orderly state is at least `2πr₀³`. -/
 theorem IsOrderly.le_B (orderly : state.IsOrderly r₀) (r₀_pos : 0 < r₀) (i : state.alive) :
@@ -94,6 +111,8 @@ theorem IsOrderly.card_le (orderly : state.IsOrderly r₀) (r₀_pos : 0 < r₀)
   rw [Finset.card_univ, Fintype.card_coe, nsmul_eq_mul, mul_comm] at this
   exact this
 
+end Orderly
+
 /-! ### A cell leaves -/
 
 /-- A cell that leaves takes its biomass with it. -/
@@ -103,7 +122,7 @@ theorem biomass_remove (i : state.alive) :
   exact eq_sub_of_add_eq' this
 
 /-- A state stays orderly when a cell leaves. -/
-theorem IsOrderly.remove (orderly : state.IsOrderly r₀) (i : state.alive) :
+theorem IsOrderly.remove [Encodable η] (orderly : state.IsOrderly r₀) (i : state.alive) :
     (state.remove i).IsOrderly r₀ where
   thick _ := orderly.thick _
   pressed _ := orderly.pressed _
@@ -129,11 +148,21 @@ variable [DecidableEq η] {i : state.alive} {cell : Cell ξ η M} {sort : η}
   (struck : cell.IsStruck (state.cell i) sort)
 include struck
 
+/-- A random event leaves no cell with fewer behind it. -/
+theorem chances_le_strike (j : state.alive) (other : η) :
+    (state.cell j).chances other ≤ ((state.strike i cell).cell j).chances other := by
+  rcases cell_strike i cell j with ⟨eq, rfl⟩ | eq <;> rw [eq]
+  rw [struck.chances_eq]
+  by_cases same : other = sort
+  · subst same
+    simp [Cell.struck]
+  · simp [Cell.struck, Function.update_of_ne same]
+
 /-- A state stays orderly when a random event strikes a cell. -/
-theorem IsOrderly.strike (orderly : state.IsOrderly r₀) :
+theorem IsOrderly.strike [Encodable η] (orderly : state.IsOrderly r₀) :
     (state.strike i cell).IsOrderly r₀ := by
   refine ⟨fun (j : state.alive) => ?_, fun (j : state.alive) => ?_,
-    fun (j : state.alive) sort' => ?_, orderly.apart⟩
+    fun (j : state.alive) sort' => ?_, fun (a : state.alive) b k rest descends => ?_⟩
   · rcases cell_strike i cell j with ⟨eq, _⟩ | eq <;> rw [eq]
     exacts [(orderly.thick i).trans_eq struck.r_eq.symm, orderly.thick j]
   · rcases cell_strike i cell j with ⟨eq, _⟩ | eq <;> rw [eq]
@@ -149,6 +178,60 @@ theorem IsOrderly.strike (orderly : state.IsOrderly r₀) :
       · rw [Function.update_of_ne same]
         exact orderly.waited_nonneg i sort'
     · exact orderly.waited_nonneg j sort'
+  · obtain ⟨other, count, less, same⟩ := orderly.apart a b k rest descends
+    exact ⟨other, count, less.trans_le (chances_le_strike struck a other), same⟩
+
+/-- **A state stays orderly when a cell sheds another** that is itself in order, under the name that
+is next. -/
+theorem IsOrderly.shed [Encodable η] (orderly : state.IsOrderly r₀) {born : Cell ξ η M}
+    (thick : r₀ ≤ born.rest.r) (pressed : born.IsPressed) (waited : born.waited = 0) :
+    (state.shed i cell (Name.shed i (Encodable.encode sort) ((state.cell i).chances sort))
+      born).IsOrderly r₀ := by
+  have strikes := orderly.strike struck
+  set name := Name.shed i (Encodable.encode sort) ((state.cell i).chances sort) with name_eq
+  set next := state.shed i cell name born with next_eq
+  have cases (j : next.alive) : (∃ before : ↑j ∈ state.alive,
+      next.cell j = (state.strike i cell).cell ⟨j, before⟩) ∨
+        next.cell j = born ∧ (j : Name) = name := by
+    by_cases before : ↑j ∈ state.alive
+    exacts [.inl ⟨before, state.cell_shed_of_mem i cell j before⟩,
+      .inr (state.cell_shed_of_notMem i cell j before)]
+  refine ⟨fun j => ?_, fun j => ?_, fun j other => ?_, fun a b k rest descends => ?_⟩
+  · rcases cases j with ⟨before, eq⟩ | ⟨eq, _⟩ <;> rw [eq]
+    exacts [strikes.thick ⟨j, before⟩, thick]
+  · rcases cases j with ⟨before, eq⟩ | ⟨eq, _⟩ <;> rw [eq]
+    exacts [strikes.pressed ⟨j, before⟩, pressed]
+  · rcases cases j with ⟨before, eq⟩ | ⟨eq, _⟩ <;> rw [eq]
+    exacts [strikes.waited_nonneg ⟨j, before⟩ other, (congrFun waited other).ge]
+  rcases cases a with ⟨a_mem, a_eq⟩ | ⟨_, a_name⟩ <;>
+    rcases cases b with ⟨b_mem, _⟩ | ⟨_, b_name⟩
+  · rw [a_eq]
+    exact strikes.apart ⟨a, a_mem⟩ ⟨b, b_mem⟩ k rest descends
+  · -- what is shed descends from its parent, and from what that one descends from
+    rw [a_eq]
+    rcases rest.eq_nil_or_concat with rfl | ⟨rest, last, rfl⟩
+    · have ends := List.append_inj' (b_name.symm.trans descends) rfl
+      have own : (⟨a, a_mem⟩ : (state.strike i cell).alive) = i := Subtype.ext ends.1.symm
+      refine ⟨sort, (state.cell i).chances sort, ?_, (List.cons.inj ends.2).1.symm⟩
+      have more : (state.cell i).chances sort < cell.chances sort := by
+        rw [struck.chances_eq]
+        simp [Cell.struck]
+      exact more.trans_eq (congrArg (fun cell : Cell ξ η M => cell.chances sort)
+        ((state.cell_strike_self i cell).symm.trans (congrArg (state.strike i cell).cell own.symm)))
+    · have : (i : Name) ++ [Name.shedNumber (Encodable.encode sort) ((state.cell i).chances sort)] =
+          (↑a ++ k :: rest) ++ [last] := by
+        refine b_name.symm.trans (descends.trans ?_)
+        simp
+      exact strikes.apart ⟨a, a_mem⟩ i k rest (List.append_inj' this rfl).1
+  · -- nothing descends from what is new
+    obtain ⟨other, count, less, same⟩ := orderly.apart i ⟨b, b_mem⟩
+      (Name.shedNumber (Encodable.encode sort) ((state.cell i).chances sort)) (k :: rest)
+      (descends.trans (by rw [a_name, name_eq, Name.shed]; simp))
+    obtain ⟨sort_eq, count_eq⟩ := Name.shedNumber_inj.mp same
+    cases Encodable.encode_injective sort_eq
+    omega
+  · have := congrArg List.length descends
+    simp [a_name, b_name] at this
 
 /-- A random event leaves the biomass of the colony as it is. -/
 theorem biomass_strike : (state.strike i cell).biomass = state.biomass := by
@@ -194,7 +277,7 @@ private theorem divide_cases {i : state.alive} (division : Division (state.cell 
   simp only [divide, ite_eq_right first, ite_eq_right second, dite_eq_left old.2]
 
 /-- A state stays orderly when a cell divides. -/
-theorem IsOrderly.divide (orderly : state.IsOrderly r₀) (i : state.alive)
+theorem IsOrderly.divide [Encodable η] (orderly : state.IsOrderly r₀) (i : state.alive)
     (division : Division (state.cell i).pressed) (turn : Bool → ℝ³) (q : Bool → ξ → ℝ)
     (mark : Bool → M) : (state.divide i division turn q mark).IsOrderly r₀ := by
   have cases := divide_cases division turn q mark
@@ -208,15 +291,17 @@ theorem IsOrderly.divide (orderly : state.IsOrderly r₀) (i : state.alive)
   · rcases cases j with ⟨_, _, _, _, waited⟩ | ⟨_, _, same⟩
     · exact waited.ge
     · exact same ▸ orderly.waited_nonneg _
-  rcases cases a with ⟨second, a_eq, _⟩ | ⟨a_alive, a_ne, _⟩ <;>
+  rcases cases a with ⟨second, a_eq, _⟩ | ⟨a_alive, a_ne, a_cell⟩ <;>
     rcases cases b with ⟨second', b_eq, _⟩ | ⟨b_alive, _, _⟩
   · -- both are daughters, whose names are as long
     have := congrArg List.length descends
     simp [a_eq, b_eq, Name.daughter] at this
   · -- a cell that was there does not descend from a new name
-    exact orderly.apart i ⟨b, b_alive⟩ second.toNat (k :: rest)
+    obtain ⟨_, _, _, same⟩ := orderly.apart i ⟨b, b_alive⟩ second.toNat (k :: rest)
       (by simp [descends, a_eq, Name.daughter])
+    exact absurd same (Name.toNat_ne_shedNumber _ _ _)
   · -- a daughter descends from what its parent descends from
+    rw [a_cell]
     rcases rest.eq_nil_or_concat with rfl | ⟨rest, last, rfl⟩
     · have : (i : Name) ++ [second'.toNat] = ↑a ++ [k] := b_eq.symm.trans descends
       exact absurd (List.append_inj' this rfl).1.symm a_ne
@@ -224,7 +309,8 @@ theorem IsOrderly.divide (orderly : state.IsOrderly r₀) (i : state.alive)
         refine b_eq.symm.trans (descends.trans ?_)
         simp
       exact orderly.apart ⟨a, a_alive⟩ i k rest (List.append_inj' this rfl).1
-  · exact orderly.apart ⟨a, a_alive⟩ ⟨b, b_alive⟩ k rest descends
+  · rw [a_cell]
+    exact orderly.apart ⟨a, a_alive⟩ ⟨b, b_alive⟩ k rest descends
 
 /-- A division makes one cell more, where the names of the daughters are new. -/
 theorem card_divide {i : state.alive} (division : Division (state.cell i).pressed)
@@ -255,10 +341,16 @@ theorem cell_change (i : state.alive) (mark : M) (j : state.alive) :
   · exact .inr (cell_change_of_ne _ _ _ same)
 
 /-- A state stays orderly when a cell changes its mark. -/
-theorem IsOrderly.change (orderly : state.IsOrderly r₀) (i : state.alive) (mark : M) :
+theorem IsOrderly.change [Encodable η] (orderly : state.IsOrderly r₀) (i : state.alive)
+    (mark : M) :
     (state.change i mark).IsOrderly r₀ := by
   have cases := state.cell_change i mark
-  refine ⟨fun j => ?_, fun j => ?_, fun j => ?_, orderly.apart⟩
+  refine ⟨fun j => ?_, fun j => ?_, fun j => ?_, fun a b k rest descends => ?_⟩
+  rotate_right
+  · have before := orderly.apart a b k rest descends
+    rcases cases a with ⟨eq, own⟩ | eq <;> rw [eq]
+    · rwa [own] at before
+    · exact before
   · rcases cases j with ⟨eq, _⟩ | eq <;> rw [eq]
     exacts [orderly.thick i, orderly.thick j]
   · rcases cases j with ⟨eq, _⟩ | eq <;> rw [eq]
@@ -609,7 +701,10 @@ private theorem isOrderly_posture {stretch : Stretch model.device (Fin model.nam
     (length_nonneg : 0 ≤ stretch.length) (orderly : stretch.start.IsOrderly r₀) :
     (stretch.posture stretch.length).IsOrderly r₀ := by
   have last : stretch.length ∈ Icc 0 stretch.length := ⟨length_nonneg, le_rfl⟩
-  refine ⟨fun i => ?_, solves.isPressed last, fun i sort => ?_, orderly.apart⟩
+  refine ⟨fun i => ?_, solves.isPressed last, fun i sort => ?_, fun i j k rest descends => ?_⟩
+  rotate_right
+  · obtain ⟨sort, count, less, same⟩ := orderly.apart i j k rest descends
+    exact ⟨sort, count, less.trans_eq (congrFun (solves.chances _ last i) sort).symm, same⟩
   · exact (orderly.thick i).trans_eq (solves.radius _ last i).symm
   · refine le_of_le_of_eq ?_ ((solves.waits i sort).eq _ last).symm
     rw [solves.cell_start]
@@ -747,7 +842,8 @@ end Runs
 theorem IsStart.isOrderly {state : model.State} (allowed : model.IsStart state)
     (thin : ∀ s, r₀ ≤ ((model.rangeOf s).leastRadius : ℝ)) : state.IsOrderly r₀ :=
   ⟨fun i => (thin _).trans (allowed.least_radius i),
-    allowed.pressed, fun i _ => (congrFun (allowed.waited_eq i) _).ge, allowed.apart⟩
+    allowed.pressed, fun i _ => (congrFun (allowed.waited_eq i) _).ge,
+    fun i j k rest descends => absurd descends (allowed.apart i j k rest)⟩
 
 end Model
 
