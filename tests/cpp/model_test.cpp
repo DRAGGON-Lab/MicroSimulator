@@ -429,6 +429,49 @@ void test_change_on_contact_fades_with_the_gap() {
   }
 }
 
+// How many particles four hundred cells shed in a step that are held at a
+// height between a floor and a roof one away from the middle. A cell sheds
+// three, level with its center, if each finds room.
+std::size_t particles_shed_at(float height) {
+  const ms::Strain matrix = ms::Strain{"matrix"}.with_radius(0.5F);
+  ms::BoxConstraintInit walls;
+  walls.half_extents = {200.0F, 200.0F, 1.0F};
+  walls.allowed_region = ms::ConstraintRegion::inside;
+  ms::Chamber chamber;
+  chamber.boxes = {walls};
+  std::vector<ms::Founder> founders;
+  for (int index = 0; index < 400; ++index) {
+    founders.push_back({.position = {static_cast<float>(10 * (index % 20)) - 95.0F,
+                                     static_cast<float>(10 * (index / 20)) - 95.0F, height},
+                        .length = 2.0F,
+                        .fixed = true});
+  }
+  auto model = ms::Model::builder("ledge")
+                   .seed(7)
+                   .inside(ms::Environment{chamber})
+                   .inoculate(ms::Strain{"cell"}.with_radius(0.5F).sheds(matrix, 1000.0F), founders)
+                   .inoculate(matrix)
+                   .stepping_by(0.001F)
+                   .build();
+  model.step(0.001F);
+  return model.cell_count(matrix);
+}
+
+void test_shedding_fades_into_a_wall() {
+  assert(particles_shed_at(0.5F) == 1200);
+  // A place is kept half the time, and one in 256 particles is dropped after
+  // eight.
+  const auto halfway = particles_shed_at(0.75F);
+  assert(halfway < 1200 && halfway > 1180);
+  // One place in ten is kept. The count is within four deviations.
+  const auto chance = 1.0 - std::pow(0.9, 8);
+  assert(std::abs(static_cast<double>(particles_shed_at(0.95F)) - (1200.0 * chance)) <
+         4.0 * std::sqrt(1200.0 * chance * (1.0 - chance)));
+  // On either side of the surface next to nothing is shed.
+  assert(particles_shed_at(0.9999F) < 10);
+  assert(particles_shed_at(1.0001F) == 0);
+}
+
 // A held cell stays over the place its founder is attached at, which lies
 // anywhere along the founder.
 void test_anchored_lineage_keeps_its_place() {
@@ -785,6 +828,7 @@ int main() {
   test_condition_transition_death_and_inlet_schedule();
   test_port_schedule();
   test_change_on_contact_fades_with_the_gap();
+  test_shedding_fades_into_a_wall();
   test_anchored_lineage_keeps_its_place();
   test_anchored_lineage_stays_and_releases_its_daughters();
   test_declaration_errors_name_what_was_written();

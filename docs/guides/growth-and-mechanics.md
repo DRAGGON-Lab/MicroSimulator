@@ -142,7 +142,7 @@ A chain bends freely at its joints until the caps of two cells press on each oth
 
 ## Cells in a matrix
 
-Most bacteria live in biofilms, where the cells sit in a matrix of polymers that they shed. `sheds` describes the matrix as round particles that are cells of another strain. A particle starts where it touches the cell that shed it, takes up space, and moves as the colony pushes it. The second strain says what the matrix is like: here its particles hold on to each other, and oxygen diffuses half as fast inside them as in the medium.
+Most bacteria live in biofilms, where the cells sit in a matrix of polymers that they shed. `sheds` describes the matrix as round particles that are cells of another strain. A particle starts where it touches the cell that shed it, takes up space, and moves as the colony pushes it. Beside a wall there is less room, and the deeper a particle would overlap the wall the less likely it is to start there. The second strain says what the matrix is like: here its particles hold on to each other, and oxygen diffuses half as fast inside them as in the medium.
 
 ```python
 matrix = ms.Strain("matrix").with_radius(0.5).slows_diffusion(0.5)
@@ -164,7 +164,7 @@ uv run microsimulator run \
   --output results/biofilm.json
 ```
 
-After 400 minutes the film holds 518 cells and 811 particles of matrix, and 95% of them lie within 43 µm of the floor. Without matrix, at `matrix=0`, there are 447 cells and the film reaches 27 µm. The matrix lifts the cells towards the oxygen, and they grow faster for it. It also slows the oxygen on its way down, which falls to 0.26 of its concentration in the medium at the floor. If cells and matrix left diffusion as it is, that would be 0.34.
+After 400 minutes the film holds 515 cells and 846 particles of matrix, and 95% of them lie within 43 µm of the floor. Without matrix, at `matrix=0`, there are 447 cells and the film reaches 27 µm. The matrix lifts the cells towards the oxygen, and they grow faster for it. It also slows the oxygen on its way down, which falls to 0.26 of its concentration in the medium at the floor. If cells and matrix left diffusion as it is, that would be 0.34.
 
 Each particle is a cell to the engine, so matrix costs what cells do. Larger particles make the same matrix of fewer.
 

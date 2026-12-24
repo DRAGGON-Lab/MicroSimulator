@@ -345,10 +345,10 @@ ExternalContactGraph Simulation::find_external_contacts(
                                         parameters);
 }
 
-std::vector<bool> Simulation::clear_of_walls(std::span<const Vec3> centers, float radius) {
-  std::vector<bool> clear(centers.size(), true);
+std::vector<float> Simulation::room_between_walls(std::span<const Vec3> centers, float radius) {
+  std::vector<float> room(centers.size(), 1.0F);
   if (centers.empty() || constraints_.empty()) {
-    return clear;
+    return room;
   }
   WorldState spheres(centers.size());
   for (const auto& center : centers) {
@@ -361,11 +361,10 @@ std::vector<bool> Simulation::clear_of_walls(std::span<const Vec3> centers, floa
   const auto graph =
       detail::find_external_contacts(backend_->contact_step_device(), spheres, constraints_, {});
   for (const auto& contact : graph.contacts()) {
-    if (contact.signed_separation < -radius) {
-      clear[contact.cell_slot] = false;
-    }
+    auto& left = room[contact.cell_slot];
+    left = std::min(left, std::max(1.0F + (contact.signed_separation / radius), 0.0F));
   }
-  return clear;
+  return room;
 }
 
 FlowResult Simulation::solve_flow(const SignalGridSpec& spec, std::span<const FlowPort> ports,

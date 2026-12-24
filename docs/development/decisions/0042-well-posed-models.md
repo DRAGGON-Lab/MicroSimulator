@@ -41,6 +41,8 @@ The check asks for the following. The first six concern the expressions of a doc
 
 **A held lineage is attached at one place.** A fixed founder of a strain that `anchors` is attached at a place drawn evenly over its length, and the daughter on that place's side of a split stays. A founder attached at its middle would divide right there, and nothing in the model would say which daughter stays.
 
+**The chance to shed into a wall fades.** A place drawn for a particle of matrix that overlaps a wall is kept with a chance that falls from one, where the particle just touches the wall, to zero, where its center reaches it. If a place counted as free up to the point where the center crosses the wall, a cell held with its center in the wall's surface would shed freely or not at all by the least change of its place.
+
 **A signal diffuses.** `diffusion` is stated and positive. A medium that is mixed so well, or diffuses so slowly, that its diffusion does not matter still has a value for it. `diffusionInside` is positive too, because cells that fill the space around them and let nothing through would stop diffusion altogether.
 
 **A reservoir is never overdrawn.** The check compares what a reservoir's ports draw, over the whole of their schedules, with what its feed and other ports bring in. Where the flow answers the cells, the ports' fluxes are not known beforehand, and a model with a reservoir is accepted only if its ports state speeds or every port of the device opens onto that reservoir.

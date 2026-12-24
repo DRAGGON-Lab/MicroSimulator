@@ -89,9 +89,10 @@ class Simulation {
       const ContactParameters& parameters = ContactParameters{});
   [[nodiscard]] ExternalContactGraph find_external_contacts(
       const ConstraintContactParameters& parameters = ConstraintContactParameters{});
-  // Whether the center of each of these spheres of one radius is in none of
-  // the constraints.
-  [[nodiscard]] std::vector<bool> clear_of_walls(std::span<const Vec3> centers, float radius);
+  // How much room the constraints leave each of these spheres of one radius,
+  // from one for a sphere that overlaps none of them down to zero for one
+  // whose center has reached a surface.
+  [[nodiscard]] std::vector<float> room_between_walls(std::span<const Vec3> centers, float radius);
   // Solves the flow driven through ports: openings in the grid's faces that
   // each carry a stated mean speed or hold a pressure.
   [[nodiscard]] FlowResult solve_flow(const SignalGridSpec& spec, std::span<const FlowPort> ports,

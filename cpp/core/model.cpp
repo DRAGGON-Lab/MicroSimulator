@@ -1955,8 +1955,9 @@ std::vector<ShedParticle> Model::Impl::matrix_to_shed(std::span<const float> val
 }
 
 void Model::Impl::shed_matrix(std::vector<ShedParticle> shed) {
-  // A place inside a wall is drawn again. A cell with no room beside it sheds
-  // nothing.
+  // A place that overlaps a wall is kept with a chance that falls to zero
+  // where the particle's center reaches the wall, and else drawn again. A cell
+  // with no room beside it sheds nothing.
   for (std::uint32_t attempt = 0; attempt < shedding_attempts && !shed.empty(); ++attempt) {
     std::vector<ShedParticle> blocked;
     for (std::size_t item = 0; item < shedding_rules.size(); ++item) {
@@ -1966,27 +1967,31 @@ void Model::Impl::shed_matrix(std::vector<ShedParticle> shed) {
       std::ranges::copy_if(shed, std::back_inserter(mine),
                            [&](const ShedParticle& particle) { return particle.item == item; });
       std::vector<Vec3> centers;
+      std::vector<double> chances;
       for (const auto& particle : mine) {
         const auto cell = simulation->cell(particle.cell);
         const auto planar = strain(static_cast<std::size_t>(cell.cell_type)).jitter == Jitter::xy;
-        // Each place takes three draws, after those of the counts.
+        // Each place takes four draws, after those of the counts.
         DrawKey key{.seed = definition.seed,
                     .cell = particle.cell,
                     .step = completed_steps,
                     .purpose = DrawPurpose::shedding,
                     .index = static_cast<std::uint32_t>(shedding_rules.size()) +
-                             (3 * ((((particle.particle * shedding_attempts) + attempt) *
+                             (4 * ((((particle.particle * shedding_attempts) + attempt) *
                                     static_cast<std::uint32_t>(shedding_rules.size())) +
                                    static_cast<std::uint32_t>(item)))};
         const auto height = detail::draw_unit(key);
+        auto keeping = key;
+        keeping.index += 3;
+        chances.push_back(detail::draw_unit(keeping));
         ++key.index;
         centers.push_back(detail::shed_place(cell.position, cell.direction, cell.length,
                                              cell.radius, radius, height,
                                              detail::draw_direction(key, planar)));
       }
-      const auto clear = simulation->clear_of_walls(centers, radius);
+      const auto room = simulation->room_between_walls(centers, radius);
       for (std::size_t index = 0; index < mine.size(); ++index) {
-        if (clear[index]) {
+        if (chances[index] < room[index]) {
           Founder place;
           place.position = centers[index];
           place.length = 0.0F;
