@@ -94,6 +94,8 @@ theorem CoupledModel.IsSolution.restart {model : CoupledModel device κ ξ M} {T
       expresses := fun i q => ?_
       species_nonneg := fun t t_mem => solves.species_nonneg _ (later t_mem)
       waits := fun i => ?_
+      c_continuous := fun k => (solves.c_continuous k).comp (f := fun t => s + t)
+        (continuous_const.add continuous_id).continuousOn fun _ => later
       square_integrable := fun k => ?_
       c_mem := fun k => ?_
       c_nonneg := fun k t t_mem => solves.c_nonneg k _ (later t_mem)

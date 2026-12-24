@@ -138,13 +138,9 @@ theorem exists_senses (sound : model.isSound) (covered : model.coversDevice)
     have finite : IsFiniteMeasure model.device.volume := ⟨by simpa using bounded.measure_lt_top⟩
     obtain ⟨weights, tents⟩ := exists_weights bounded start
     have course := isCourse_isSolution inRange sound tents T_nonneg solves
-    obtain ⟨R, within⟩ := course.exists_le (fun _ => bounded) T_nonneg
-    choose _ diffuses using fun k => diffuses_device covered k nofun
-    choose S S' diffusion using fun k => diffuses k (model.coupled.D k) 0 (model.coupled.D_pos k)
-      le_rfl
-    have mild := course.isMild diffusion le_rfl T_nonneg within
+    obtain ⟨R, within⟩ := course.exists_le T_nonneg
     refine (((moving inRange sound weights).isLipschitzWithin_senses R).continuousOn_comp
-      mild.continuousOn within).congr fun t t_mem => ?_
+      (course.continuousOn_contents T_nonneg) within).congr fun t t_mem => ?_
     refine Eq.trans ?_ (senses_contents inRange sound tents
       (fun k => solves.c_nonneg k t t_mem) _).symm
     exact congrArg (fun cell : start.alive → Cell _ _ => ((fun i k => model.exchangeKernel.read

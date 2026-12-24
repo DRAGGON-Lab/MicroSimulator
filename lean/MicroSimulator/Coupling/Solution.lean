@@ -127,6 +127,8 @@ structure CoupledModel.IsSolution {σ κ ξ M : Type*} {device : Device σ}
   /-- the wait for a random event passes at the rate of the hazard -/
   waits : ∀ i, Integrates T (fun t => (motion.cell t i).waited)
     fun t => model.events.hazard (motion.posture start.t t) i
+  /-- the signals are continuous in time -/
+  c_continuous : ∀ k, ContinuousOn (fun t => (motion.c t k).fst) (Icc 0 T)
   /-- the signals and their gradients are square-integrable in time -/
   square_integrable : ∀ k, MemLp (fun t => motion.c t k) 2 (volume.restrict (Icc 0 T))
   /-- the signals stand at their levels in the ports -/

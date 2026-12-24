@@ -48,22 +48,17 @@ variable {model : Model} {start : model.State} {limits : model.Limits} {reach T 
 
 /-! ### The device of a document with signals -/
 
-/-- **Signals diffuse in the device of a covered document.** -/
-theorem diffuses_device (covered : model.coversDevice) (k : Fin model.names.signals)
-    (level : Empty → ℝ) : model.device.Diffuses level := by
-  have some_signal : model.names.signals ≠ 0 := fun none => (none ▸ k).elim0
-  unfold coversDevice at covered
-  unfold device
-  cases shape : model.environment.device with
-  | substrate => simp [shape, some_signal] at covered
-  | layout | dish => simp [shape] at covered
-  | chamber walls lattice blocks ports =>
-    cases lattice with
-    | none => simp [shape, some_signal] at covered
-    | some lattice =>
-      exact Device.diffuses_box (fun i => lt_add_of_pos_right _ (mul_pos
-        (Nat.cast_pos.mpr (lattice.shape i).pos) (Rat.cast_pos.mpr (lattice.spacing i).2)))
-        nofun nofun level
+/-- **The device of a document carries its signals** in a fluid at rest. -/
+theorem carries_device (model : Model) (k : Fin model.names.signals) (T_nonneg : 0 ≤ T) :
+    model.device.Carries (fun _ => nofun) (model.coupled.D k) 0 T where
+  D_pos := model.coupled.D_pos k
+  measurable := aestronglyMeasurable_const
+  bounded := ⟨0, fun _ => norm_zero.le⟩
+  stepped := by
+    have same : (fun _ => nofun : ℝ → Empty → ℝ) = fun _ => 0 := Subsingleton.elim _ _
+    rw [same]
+    exact Device.isStepped_const ⟨0, model.device.differences.zero_mem⟩ T_nonneg
+  level_nonneg _ := nofun
 
 /-- **The nearest point of a region** moves no farther than its point. -/
 theorem lipschitzWith_nearest (model : Model) :
@@ -175,7 +170,7 @@ theorem read_nonneg {f : Lp ℝ 2 model.device.volume} (f_nonneg : 0 ≤ f) (rod
 
 /-- **A solution of the document is a course** of its colony. -/
 theorem isCourse_isSolution (T_nonneg : 0 ≤ T) (solves : model.coupled.IsSolution T start motion) :
-    (moving inRange sound weights).IsCourse (fun _ => nofun) model.coupled.D T start.c
+    (moving inRange sound weights).IsCourse (fun _ _ => nofun) model.coupled.D 0 T start.c
       (numbersOf start.cell) motion.c fun t => numbersOf (motion.cell t) := by
   have senses_eq (t) (t_mem : t ∈ Icc 0 T) := senses_contents inRange sound tents
     (fun k => solves.c_nonneg k t t_mem) (numbersOf (motion.cell t))
@@ -186,7 +181,7 @@ theorem isCourse_isSolution (T_nonneg : 0 ≤ T) (solves : model.coupled.IsSolut
   refine ⟨solves.c_start, congrArg numbersOf solves.cell_start,
     fun t t_mem k => solves.c_nonneg k t t_mem, fun t t_mem j =>
     (isOfCells_isSolution solves inRange.unpressed t_mem).nonneg j, fun j => ?_,
-    fun k => ⟨solves.square_integrable k, ?_, fun φ test => ?_⟩⟩
+    fun k => ⟨solves.c_continuous k, solves.square_integrable k, ?_, fun φ test => ?_⟩⟩
   · refine (numbers_isSolution solves inRange.unpressed T_nonneg (fun _ _ _ _ => rfl)
       reads j).congr T_nonneg fun t t_mem => ?_
     rw [senses_eq t t_mem]
@@ -199,7 +194,8 @@ theorem isCourse_isSolution (T_nonneg : 0 ≤ T) (solves : model.coupled.IsSolut
     have law := transport_eq inRange sound tents
       (senses_isSolution (ρ := fun t i k => model.exchangeKernel.read (motion.cell t i).rest
         (motion.c t k).fst) solves inRange.unpressed t_mem (fun _ _ => rfl) (reads t t_mem))
-      (still t_mem) k test
+      (w := 0) (by rw [still t_mem]; exact (Lp.coeFn_zero _ _ _).trans (Lp.coeFn_zero _ _ _).symm)
+      k test
     have same := senses_eq t t_mem
     simp only [cells t t_mem] at same
     rw [← same] at law
@@ -208,7 +204,7 @@ theorem isCourse_isSolution (T_nonneg : 0 ≤ T) (solves : model.coupled.IsSolut
 /-- **A course of the colony makes a solution of the document.** -/
 theorem isSolution_isCourse (T_nonneg : 0 ≤ T)
     {p : ℝ → Fin model.names.signals → model.device.SoluteField} {z : ℝ → Number start → ℝ}
-    (course : (moving inRange sound weights).IsCourse (fun _ => nofun) model.coupled.D T start.c
+    (course : (moving inRange sound weights).IsCourse (fun _ _ => nofun) model.coupled.D 0 T start.c
       (numbersOf start.cell) p z) :
     (∀ t ∈ Icc 0 T, IsOfCells (z t)) ∧ model.coupled.IsSolution T start (motionOf p z) := by
   let ρ (t : ℝ) (i : start.alive) (k : Fin model.names.signals) : ℝ :=
@@ -226,11 +222,13 @@ theorem isSolution_isCourse (T_nonneg : 0 ≤ T)
   refine ⟨ofCells, ?_⟩
   refine isSolution_motionOf T_nonneg inRange.orderly.pressed inRange.unpressed
     inRange.species_nonneg (fun _ _ _ _ => rfl) reads course.z_start ofCells numbers course.c_start
+    (fun k => (course.signals k).continuousOn)
     (fun k => (course.signals k).square_integrable) (fun k => (course.signals k).mem)
     (fun k t t_mem => course.c_nonneg t t_mem k) fun k φ test => ?_
   refine ((course.signals k).weak φ test).congr T_nonneg fun t t_mem => ?_
   have law := transport_eq (motion := motionOf p z) inRange sound tents
-    (senses_motionOf (ofCells t t_mem).unit (fun _ _ => rfl) (reads t t_mem)) rfl k test
+    (senses_motionOf (ofCells t t_mem).unit (fun _ _ => rfl) (reads t t_mem)) (w := 0)
+    ((Lp.coeFn_zero _ _ _).trans (Lp.coeFn_zero _ _ _).symm) k test
   rw [← senses_eq t t_mem] at law
   exact law.symm
 
@@ -311,10 +309,10 @@ theorem exists_isSolution (sound : model.isSound) (covered : model.coversDevice)
   rcases isEmpty_or_nonempty (Fin model.names.signals) with none | ⟨⟨k₀⟩⟩
   · -- without signals
     let box : Device Empty := .box (fun _ => 0) (fun _ => 1) nofun nofun
-    have finite : IsFiniteMeasure box.volume := isFiniteMeasure_boxRegion
+    have finite : IsFiniteMeasure box.volume := isFiniteMeasure_boxRegion _ _
     let colony := moving inRange sound (.none start box.volume)
     have solution {t : ℝ} (t_nonneg : 0 ≤ t) {p : ℝ → Fin model.names.signals → box.SoluteField}
-        {z : ℝ → Number start → ℝ} (course : colony.IsCourse (fun _ => nofun) model.coupled.D t
+        {z : ℝ → Number start → ℝ} (course : colony.IsCourse (fun _ _ => nofun) model.coupled.D 0 t
           isEmptyElim (numbersOf start.cell) p z) :
         IsOfCells (z t) ∧ model.coupled.IsSolution t start (motionOf (fun _ => isEmptyElim) z) := by
       have numbers (j) : Integrates t (fun t => z t j) fun t => changeOf (0, z t) j :=
@@ -325,10 +323,10 @@ theorem exists_isSolution (sound : model.isSound) (covered : model.coversDevice)
       exact ⟨ofCells t ⟨t_nonneg, le_rfl⟩, isSolution_motionOf t_nonneg inRange.orderly.pressed
         inRange.unpressed inRange.species_nonneg (fun _ _ _ => isEmptyElim)
         (fun _ _ _ => isEmptyElim) course.z_start ofCells numbers isEmptyElim isEmptyElim
-        isEmptyElim isEmptyElim isEmptyElim⟩
-    obtain ⟨p, z, course⟩ := colony.exists_isCourse (level := fun _ => nofun)
-      (D := model.coupled.D) (c₀ := isEmptyElim) (z₀ := numbersOf start.cell) (B := B)
-      isEmptyElim isEmptyElim T_nonneg isEmptyElim start_nonneg
+        isEmptyElim isEmptyElim isEmptyElim isEmptyElim⟩
+    obtain ⟨p, z, course⟩ := colony.exists_isCourse (level := fun _ _ => nofun)
+      (D := model.coupled.D) (u := 0) (c₀ := isEmptyElim) (z₀ := numbersOf start.cell) (B := B)
+      isEmptyElim T_nonneg isEmptyElim start_nonneg
       fun t t_mem p z course => by
         obtain ⟨ofCells, solves⟩ := solution t_mem.1 course
         have le := (bound t t_mem _ solves).2
@@ -342,9 +340,9 @@ theorem exists_isSolution (sound : model.isSound) (covered : model.coversDevice)
     have finite : IsFiniteMeasure model.device.volume := ⟨by simpa using bounded.measure_lt_top⟩
     obtain ⟨weights, tents⟩ := exists_weights bounded start
     obtain ⟨p, z, course⟩ := (moving inRange sound weights).exists_isCourse
-      (level := fun _ => nofun) (D := model.coupled.D) (c₀ := start.c)
-      (z₀ := numbersOf start.cell) (B := B) (fun k => diffuses_device covered k _)
-      model.coupled.D_pos T_nonneg inRange.c_nonneg start_nonneg
+      (level := fun _ _ => nofun) (D := model.coupled.D) (u := 0) (c₀ := start.c)
+      (z₀ := numbersOf start.cell) (B := B) (fun k => model.carries_device k T_nonneg) T_nonneg
+      inRange.c_nonneg start_nonneg
       fun t t_mem p z course => by
         obtain ⟨ofCells, solves⟩ := isSolution_isCourse inRange sound tents t_mem.1 course
         obtain ⟨c_le, le⟩ := bound t t_mem _ solves
@@ -375,10 +373,10 @@ theorem eq_of_isSolution (sound : model.isSound) (covered : model.coversDevice)
       (same t t_mem).2], (same t t_mem).1⟩
   rcases isEmpty_or_nonempty (Fin model.names.signals) with none | ⟨⟨k₀⟩⟩
   · let box : Device Empty := .box (fun _ => 0) (fun _ => 1) nofun nofun
-    have finite : IsFiniteMeasure box.volume := isFiniteMeasure_boxRegion
+    have finite : IsFiniteMeasure box.volume := isFiniteMeasure_boxRegion _ _
     let colony := moving inRange sound (.none start box.volume)
     have course {motion : MotionFrom start} (solves : model.coupled.IsSolution T start motion) :
-        colony.IsCourse (fun _ => nofun) model.coupled.D T isEmptyElim (numbersOf start.cell)
+        colony.IsCourse (fun _ _ => nofun) model.coupled.D 0 T isEmptyElim (numbersOf start.cell)
           (fun _ => isEmptyElim) fun t => numbersOf (motion.cell t) := by
       refine ⟨isEmptyElim, congrArg numbersOf solves.cell_start, fun _ _ => isEmptyElim,
         fun t t_mem j => (isOfCells_isSolution solves inRange.unpressed t_mem).nonneg j,
@@ -388,13 +386,13 @@ theorem eq_of_isSolution (sound : model.isSound) (covered : model.coversDevice)
       exact congrArg (fun reads => changeOf (reads, numbersOf (motion.cell t)) j)
         (funext fun _ => funext isEmptyElim)
     exact fun t t_mem => ⟨isEmptyElim, ((course solves).unique (course solves') isEmptyElim
-      isEmptyElim isEmptyElim T_nonneg t t_mem).2⟩
+      T_nonneg t t_mem).2⟩
   · have bounded := isBounded_device covered k₀
     have finite : IsFiniteMeasure model.device.volume := ⟨by simpa using bounded.measure_lt_top⟩
     obtain ⟨weights, tents⟩ := exists_weights bounded start
     exact (isCourse_isSolution inRange sound tents T_nonneg solves).unique
       (isCourse_isSolution inRange sound tents T_nonneg solves')
-      (fun k => diffuses_device covered k _) model.coupled.D_pos (fun _ => bounded) T_nonneg
+      (fun k => model.carries_device k T_nonneg) T_nonneg
 
 /-- **The postures of two solutions are the same**, and with them all that an event depends on. -/
 theorem posture_eq_of_isSolution (sound : model.isSound) (covered : model.coversDevice)

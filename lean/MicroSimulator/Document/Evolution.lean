@@ -2,7 +2,7 @@ module
 
 public import MicroSimulator.Coupling.History /- Stretch -/
 public import MicroSimulator.Document.Moves /- drifting, exists_drifting_le -/
-public import MicroSimulator.Transport.Diffusing /- exists_isTestSolute_one -/
+public import MicroSimulator.Transport.Solutes /- exists_isTestSolute_one -/
 public import Mathlib.MeasureTheory.SpecificCodomains.Pi /- Integrable.of_eval -/
 
 /-!

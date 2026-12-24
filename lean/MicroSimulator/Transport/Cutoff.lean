@@ -22,7 +22,19 @@ open MeasureTheory Set
 
 namespace MicroSimulator
 
-variable {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+variable {E : Type*} [NormedAddCommGroup E]
+
+/-- **A reaction in a ball** of radius `R`: a rate that may depend on time, with one Lipschitz
+constant `K` in the ball for all times, that can be measured in time. -/
+structure IsReactionWithin (R : ℝ) (F : ℝ → E → E) (K C : ℝ) : Prop where
+  /-- the rate is Lipschitz in the ball -/
+  lipschitz : ∀ t x y, ‖x‖ ≤ R → ‖y‖ ≤ R → ‖F t x - F t y‖ ≤ K * ‖x - y‖
+  /-- along a continuous course the rate can be measured in time -/
+  measurable : ∀ y : ℝ → E, Continuous y → AEStronglyMeasurable (fun t => F t (y t)) volume
+  /-- the rate at zero is bounded -/
+  zero_le : ∀ t, ‖F t 0‖ ≤ C
+
+variable [NormedSpace ℝ E]
 
 /-- **The nearest point of a ball along the ray** from its center. -/
 noncomputable def retract (R : ℝ) (x : E) : E :=
@@ -84,20 +96,21 @@ theorem norm_retract_sub_le {R : ℝ} (R_nonneg : 0 ≤ R) (x y : E) :
   linarith
 
 /-- **A rate that is Lipschitz in a ball**, read after moving back into it, is a reaction. -/
-theorem isReaction_retract {F : E → E} {K R : ℝ} (K_nonneg : 0 ≤ K) (R_nonneg : 0 ≤ R)
-    (lipschitz : ∀ x y, ‖x‖ ≤ R → ‖y‖ ≤ R → ‖F x - F y‖ ≤ K * ‖x - y‖) :
-    IsReaction (fun _ y => F (retract R y)) (2 * K) ‖F 0‖ := by
+theorem isReaction_retract {F : ℝ → E → E} {K C R : ℝ} (K_nonneg : 0 ≤ K) (R_nonneg : 0 ≤ R)
+    (reaction : IsReactionWithin R F K C) :
+    IsReaction (fun t y => F t (retract R y)) (2 * K) C := by
   have inside (x : E) : ‖retract R x‖ ≤ R := (norm_retract R_nonneg x).trans_le (min_le_right _ _)
-  have all (x y : E) : ‖F (retract R x) - F (retract R y)‖ ≤ 2 * K * ‖x - y‖ := by
-    refine (lipschitz _ _ (inside x) (inside y)).trans ?_
+  have continuous : Continuous (retract R : E → E) :=
+    (LipschitzWith.of_dist_le_mul (K := 2) fun x y => by
+      rw [dist_eq_norm, dist_eq_norm]
+      exact norm_retract_sub_le R_nonneg x y).continuous
+  refine ⟨fun t x y => ?_, fun y y_continuous => reaction.measurable _ (continuous.comp
+    y_continuous), fun t => ?_⟩
+  · refine (reaction.lipschitz t _ _ (inside x) (inside y)).trans ?_
     refine (mul_le_mul_of_nonneg_left (norm_retract_sub_le R_nonneg x y) K_nonneg).trans_eq ?_
     ring
-  have continuous : Continuous fun y : E => F (retract R y) :=
-    (LipschitzWith.of_dist_le_mul (K := (2 * K).toNNReal) fun x y => by
-      rw [dist_eq_norm, dist_eq_norm, Real.coe_toNNReal _ (by positivity)]
-      exact all x y).continuous
-  exact ⟨fun _ => all, fun y y_continuous => (continuous.comp y_continuous).aestronglyMeasurable,
-    fun _ => by rw [retract_of_le (by simpa using R_nonneg)]⟩
+  · rw [retract_of_le (by simpa using R_nonneg)]
+    exact reaction.zero_le t
 
 /-- **What can not cross a line stays below it.** A quantity that varies continuously, starts at
 most at `R`, and is below `R` whenever it has been at most `R` until then, never reaches `R`. -/
@@ -132,36 +145,36 @@ theorem lt_of_continuousOn {n : ℝ → ℝ} {R T : ℝ} (continuous : Continuou
 
 /-- **A solution of the equation that is cut off** at `R` solves the true equation where it has been
 within `R`. -/
-theorem IsMild.of_retract {S : ℝ → E →L[ℝ] E} {F : E → E} {T R : ℝ} {y₀ : E} {y : ℝ → E}
-    (mild : IsMild S (fun _ y => F (retract R y)) T y₀ y) {t : ℝ} (t_mem : t ∈ Icc 0 T)
-    (within : ∀ s ∈ Icc 0 t, ‖y s‖ ≤ R) : IsMild S (fun _ => F) t y₀ y := by
-  refine ⟨mild.continuousOn.mono (Icc_subset_Icc_right t_mem.2), fun r r_mem => ?_⟩
-  rw [mild.eq r ⟨r_mem.1, r_mem.2.trans t_mem.2⟩]
-  congr 1
-  refine intervalIntegral.integral_congr fun s s_mem => ?_
-  rw [uIcc_of_le r_mem.1] at s_mem
-  rw [retract_of_le (within s ⟨s_mem.1, s_mem.2.trans r_mem.2⟩)]
+theorem IsMild.of_retract {S : SpreadingLaw E} {F : ℝ → E → E} {T T₀ A R : ℝ} {y₀ : E}
+    {y : ℝ → E} (spreading : IsSpreading S T₀ A)
+    (mild : IsMild S (fun t y => F t (retract R y)) T y₀ y) {t : ℝ} (t_mem : t ∈ Icc 0 T)
+    (within : ∀ s ∈ Icc 0 t, ‖y s‖ ≤ R) : IsMild S F t y₀ y :=
+  (mild.mono spreading t_mem).congr spreading t_mem.1 fun s s_mem => by
+    rw [retract_of_le (within s s_mem)]
+
+/-- **A solution of the true equation** solves the one that is cut off, where it is within `R`. -/
+theorem IsMild.retract {S : SpreadingLaw E} {F : ℝ → E → E} {T T₀ A R : ℝ} {y₀ : E}
+    {y : ℝ → E} (spreading : IsSpreading S T₀ A) (T_nonneg : 0 ≤ T) (mild : IsMild S F T y₀ y)
+    (within : ∀ s ∈ Icc 0 T, ‖y s‖ ≤ R) :
+    IsMild S (fun t y => F t (MicroSimulator.retract R y)) T y₀ y :=
+  mild.congr spreading T_nonneg fun s s_mem => by rw [retract_of_le (within s s_mem)]
 
 variable [CompleteSpace E]
 
 /-- **A true solution exists** for the time `T` where a bound is known of all true solutions, and
-the rate is Lipschitz in a larger ball. -/
-theorem exists_isMild_of_bound {S : ℝ → E →L[ℝ] E} {F : E → E} {K R T : ℝ} {y₀ : E}
-    (spreading : IsSpreading S) (K_nonneg : 0 ≤ K) (T_nonneg : 0 ≤ T)
-    (lipschitz : ∀ x y, ‖x‖ ≤ R → ‖y‖ ≤ R → ‖F x - F y‖ ≤ K * ‖x - y‖)
-    (start : S 0 y₀ = y₀) (start_le : ‖y₀‖ ≤ R)
-    (bound : ∀ t ∈ Icc 0 T, ∀ y, IsMild S (fun _ => F) t y₀ y →
-      (∀ s ∈ Icc 0 t, ‖y s‖ ≤ R) → ‖y t‖ < R) :
-    ∃ y, IsMild S (fun _ => F) T y₀ y ∧ ∀ t ∈ Icc 0 T, ‖y t‖ ≤ R := by
+the rate is a reaction in a larger ball. -/
+theorem exists_isMild_of_bound {S : SpreadingLaw E} {F : ℝ → E → E} {K C R T T₀ A : ℝ} {y₀ : E}
+    (spreading : IsSpreading S T₀ A) (T_mem : T ∈ Icc 0 T₀) (K_nonneg : 0 ≤ K)
+    (reaction : IsReactionWithin R F K C) (start_le : ‖y₀‖ ≤ R)
+    (bound : ∀ t ∈ Icc 0 T, ∀ y, IsMild S F t y₀ y → (∀ s ∈ Icc 0 t, ‖y s‖ ≤ R) → ‖y t‖ < R) :
+    ∃ y, IsMild S F T y₀ y ∧ ∀ t ∈ Icc 0 T, ‖y t‖ ≤ R := by
   have R_nonneg : 0 ≤ R := (norm_nonneg _).trans start_le
-  obtain ⟨y, mild⟩ := exists_isMild spreading (isReaction_retract K_nonneg R_nonneg lipschitz)
-    (by positivity) T_nonneg y₀
-  have y_start : y 0 = y₀ := by
-    have := mild.eq 0 ⟨le_rfl, T_nonneg⟩
-    rwa [intervalIntegral.integral_same, add_zero, start] at this
-  have below := lt_of_continuousOn mild.continuousOn.norm (by rwa [y_start])
-    fun t t_mem within => bound t t_mem y (mild.of_retract t_mem within) within
-  exact ⟨y, mild.of_retract ⟨T_nonneg, le_rfl⟩ fun s s_mem => (below s s_mem).le,
+  obtain ⟨y, mild⟩ := exists_isMild spreading T_mem (isReaction_retract K_nonneg R_nonneg reaction)
+    (by positivity) y₀
+  have below := lt_of_continuousOn (spreading.continuousOn mild.law).norm
+    (by rwa [mild.start]) fun t t_mem within =>
+      bound t t_mem y (mild.of_retract spreading t_mem within) within
+  exact ⟨y, mild.of_retract spreading ⟨T_mem.1, le_rfl⟩ fun s s_mem => (below s s_mem).le,
     fun t t_mem => (below t t_mem).le⟩
 
 end MicroSimulator

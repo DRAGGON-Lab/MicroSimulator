@@ -160,18 +160,18 @@ theorem exists_course_near {device : Device Empty} [IsFiniteMeasure device.volum
     (around_near : ∀ δ > 0, ∀ᶠ alike in 𝓝 (self inRange),
       ∀ (z : Number start → ℝ) (i : start.alive) x,
         |((weights alike).around z i).w x - ((weights (self inRange)).around z i).w x| ≤ δ)
-    {level : Fin model.names.signals → Empty → ℝ} (diffuses : ∀ k, device.Diffuses (level k))
-    (bounded : Fin model.names.signals → Bornology.IsBounded device.Ω) {T : ℝ} (T_nonneg : 0 ≤ T)
+    {level : Fin model.names.signals → ℝ → Empty → ℝ} {T : ℝ} (T_nonneg : 0 ≤ T)
+    (carries : ∀ k, device.Carries (level k) (model.coupled.D k) 0 T)
     {c₀ : Fin model.names.signals → Lp ℝ 2 device.volume} {z₀ : Number start → ℝ}
     {p : ℝ → Fin model.names.signals → device.SoluteField} {z : ℝ → Number start → ℝ}
     (course : (moving inRange sound (weights (self inRange))).IsCourse
-      level model.coupled.D T c₀ z₀ p z) {ε : ℝ} (ε_pos : 0 < ε) :
+      level model.coupled.D 0 T c₀ z₀ p z) {ε : ℝ} (ε_pos : 0 < ε) :
     ∃ δ > 0, ∀ᶠ alike in 𝓝 (self inRange), ∀ c₀' z₀' p' z', ∀ T' ∈ Icc 0 T,
       (∀ k, ‖c₀' k - c₀ k‖ ≤ δ) → ‖z₀' - z₀‖ ≤ δ →
         (moving (start := alike.state) alike.inRange sound (weights alike)).IsCourse
-          level model.coupled.D T' c₀' z₀' p' z' →
+          level model.coupled.D 0 T' c₀' z₀' p' z' →
             ∀ t ∈ Icc 0 T', (∀ k, ‖(p' t k).fst - (p t k).fst‖ < ε) ∧ ‖z' t - z t‖ < ε := by
-  obtain ⟨M, course_near⟩ := course.exists_near diffuses model.coupled.D_pos bounded T_nonneg
+  obtain ⟨M, course_near⟩ := course.exists_near carries T_nonneg
   obtain ⟨L, takes_le⟩ := exists_takes_le inRange sound weights M
   obtain ⟨δ, δ_pos, course_near⟩ := course_near L ε ε_pos
   refine ⟨δ, δ_pos, ?_⟩
@@ -197,9 +197,9 @@ include sound
 /-- A solution where there are no signals is a course of numbers alone, in any device. -/
 theorem isCourse_numbers [none : IsEmpty (Fin model.names.signals)] {device : Device Empty}
     [IsFiniteMeasure device.volume] (weights : Weights start device.volume)
-    (level : Fin model.names.signals → Empty → ℝ) (T_nonneg : 0 ≤ T)
+    (level : Fin model.names.signals → ℝ → Empty → ℝ) (T_nonneg : 0 ≤ T)
     (solves : model.coupled.IsSolution T start motion) :
-    (moving inRange sound weights).IsCourse level model.coupled.D T
+    (moving inRange sound weights).IsCourse level model.coupled.D 0 T
       isEmptyElim (numbersOf start.cell) (fun _ => isEmptyElim)
         fun t => numbersOf (motion.cell t) := by
   refine ⟨isEmptyElim, congrArg numbersOf solves.cell_start, fun _ _ => isEmptyElim,
@@ -215,14 +215,13 @@ theorem solutionsNear_of_isEmpty [none : IsEmpty (Fin model.names.signals)] (T_n
     (solves : model.coupled.IsSolution T start motion) (ε_pos : 0 < ε) :
     SolutionsNear inRange T motion ε := by
   let box : Device Empty := .box (fun _ => 0) (fun _ => 1) nofun nofun
-  have finite : IsFiniteMeasure box.volume := isFiniteMeasure_boxRegion
+  have finite : IsFiniteMeasure box.volume := isFiniteMeasure_boxRegion _ _
   let weights (alike : Alike limits reach start) : Weights alike.state box.volume := .none _ _
   have same (δ : ℝ) (δ_pos : 0 < δ) (x : ℝ) : |x - x| ≤ δ := by simpa using δ_pos.le
   obtain ⟨δ, δ_pos, course_near⟩ := exists_course_near inRange sound weights
     (fun δ δ_pos => .of_forall fun _ _ _ _ => same δ δ_pos _)
     (fun δ δ_pos => .of_forall fun _ _ _ _ => same δ δ_pos _)
-    isEmptyElim isEmptyElim T_nonneg
-    (isCourse_numbers inRange sound _ (fun _ => 0) T_nonneg solves) ε_pos
+    T_nonneg isEmptyElim (isCourse_numbers inRange sound _ (fun _ => 0) T_nonneg solves) ε_pos
   refine ⟨δ, δ_pos, ?_⟩
   filter_upwards [course_near] with alike course_near _ z_near T' T'_mem motion' solves' t t_mem
   exact ⟨isEmptyElim, (course_near _ _ _ _ T' T'_mem isEmptyElim z_near
@@ -230,7 +229,7 @@ theorem solutionsNear_of_isEmpty [none : IsEmpty (Fin model.names.signals)] (T_n
       T'_mem.1 solves') t t_mem).2⟩
 
 /-- Solutions are near where there are signals, in a bounded device. -/
-theorem solutionsNear_of_isBounded (covered : model.coversDevice)
+theorem solutionsNear_of_isBounded
     (bounded : Bornology.IsBounded model.device.Ω) (T_nonneg : 0 ≤ T)
     (solves : model.coupled.IsSolution T start motion) (ε_pos : 0 < ε) :
     SolutionsNear inRange T motion ε := by
@@ -247,7 +246,7 @@ theorem solutionsNear_of_isBounded (covered : model.coversDevice)
       exact eventually_tent_near bounded (fun _ => (model.degradationRadius : ℚ))
         (fun _ => Rat.cast_pos.mpr model.degradationRadius.2) (fun _ _ _ => rfl)
           (fun _ => continuous_const) _ δ_pos)
-    (fun k => diffuses_device covered k _) (fun _ => bounded) T_nonneg
+    T_nonneg (fun k => model.carries_device k T_nonneg)
     (isCourse_isSolution inRange sound (tents (self inRange)) T_nonneg solves) ε_pos
   refine ⟨δ, δ_pos, ?_⟩
   filter_upwards [course_near]
@@ -262,7 +261,7 @@ theorem solutionsNear (covered : model.coversDevice) (T_nonneg : 0 ≤ T)
     SolutionsNear inRange T motion ε := by
   rcases isEmpty_or_nonempty (Fin model.names.signals) with none | ⟨⟨k₀⟩⟩
   · exact solutionsNear_of_isEmpty inRange sound T_nonneg solves ε_pos
-  · exact solutionsNear_of_isBounded inRange sound covered (isBounded_device covered k₀) T_nonneg
+  · exact solutionsNear_of_isBounded inRange sound (isBounded_device covered k₀) T_nonneg
       solves ε_pos
 
 end Alike

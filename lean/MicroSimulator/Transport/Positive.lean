@@ -1,13 +1,12 @@
 module
 
 public import MicroSimulator.Transport.Uptake /- Weight -/
-public import Mathlib.Analysis.Convex.Integral /- Convex.integral_mem -/
 
 /-!
 # Fields that are not negative
 
-Concentrations are not negative, and this file collects what follows for sums, multiples, and
-integrals over time of such fields. An order of fields holds at almost every place, so each fact is
+Concentrations are not negative, and this file collects what follows for sums and multiples
+of such fields. An order of fields holds at almost every place, so each fact is
 one about numbers.
 -/
 
@@ -28,23 +27,6 @@ theorem smul_field_nonneg {a : ℝ} {f : Lp ℝ p μ} (a_nonneg : 0 ≤ a) (f_no
   exact mul_nonneg a_nonneg x_nonneg
 
 variable [Fact (1 ≤ p)]
-
-/-- **What is made at a rate that is not negative** is not negative. -/
-theorem integral_field_nonneg {g : ℝ → Lp ℝ p μ} {t : ℝ} (t_nonneg : 0 ≤ t)
-    (integrable : IntervalIntegrable g volume 0 t) (g_nonneg : ∀ s ∈ Ioc 0 t, 0 ≤ g s) :
-    0 ≤ ∫ s in 0..t, g s := by
-  rcases t_nonneg.eq_or_lt with rfl | t_pos
-  · simp
-  have convex : Convex ℝ {f : Lp ℝ p μ | 0 ≤ f} := fun f f_mem h h_mem a b a_nonneg b_nonneg _ =>
-    add_nonneg (smul_field_nonneg a_nonneg f_mem) (smul_field_nonneg b_nonneg h_mem)
-  have mean : ⨍ s in Ioc 0 t, g s ∈ {f : Lp ℝ p μ | 0 ≤ f} :=
-    convex.set_average_mem isClosed_Ici (by simpa using t_pos) (by simp)
-      ((ae_restrict_iff' measurableSet_Ioc).mpr (.of_forall g_nonneg))
-      ((intervalIntegrable_iff_integrableOn_Ioc_of_le t_nonneg).mp integrable)
-  rw [setAverage_eq] at mean
-  have scaled := smul_field_nonneg t_nonneg mean
-  rwa [smul_smul, Real.volume_real_Ioc_of_le t_nonneg, sub_zero, mul_inv_cancel₀ t_pos.ne',
-    one_smul, ← intervalIntegral.integral_of_le t_nonneg] at scaled
 
 namespace Weight
 

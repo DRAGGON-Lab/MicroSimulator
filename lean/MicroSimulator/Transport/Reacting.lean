@@ -1,46 +1,67 @@
 module
 
 public import MicroSimulator.Integrates /- le_mul_exp_of_le_integral -/
-public import Mathlib.MeasureTheory.Integral.DominatedConvergence /- continuity of integrals -/
+public import Mathlib.Analysis.SpecialFunctions.Integrals.Basic /- integral_pow -/
+public import Mathlib.MeasureTheory.Function.L2Space /- square-integrable rates -/
+public import Mathlib.Topology.Algebra.Order.Floor /- powers over factorials -/
 public import Mathlib.Topology.ContinuousMap.Compact /- the norm of C([0, T], E) -/
 public import Mathlib.Topology.MetricSpace.Contracting /- fixed points of contractions -/
 
 /-!
 # What spreads and reacts
 
-Let `S t` be what spreading alone makes of a state after the time `t`, and let `F t y` be the rate
-at which the state `y` reacts at the time `t`. What reacted at the time `s` has spread for the time
-`t - s` since, so the state at the time `t` is
+A signal spreads by a law that says what becomes of it while something is added to it at a known
+rate. The rate at which cells change the signal is not known beforehand, because it depends on the
+signal itself. This file goes from the first law to the second, for states of any kind.
 
-  `y(t) = S(t) y₀ + ∫₀ᵗ S(t - s) F(s, y(s)) ds`.
+A `SpreadingLaw` relates a rate `g` to the courses `y` that it leads to over the times from zero to
+`T`. `IsSpreading` lists what is asked of it: there is a course from every start for every rate, and
+two courses are no farther apart than a constant times what they differed by at the start and what
+was added differently since. A state then *spreads and reacts* if its course is one for the rate
+`F(t, y(t))`, which is `IsMild`.
 
-`IsMild` states this equation, which is due to Duhamel. It asks for no derivative in space, and the
-states can be the members of any complete normed space.
-
-If spreading increases no norm and `F` is Lipschitz in the state, the equation has a solution for
-every start, `exists_isMild`, for as long as one likes. Two solutions move apart no faster than
-`exp(K t)`, `IsMild.norm_sub_le`, so that there is one solution for each start, and it depends
+If the reaction `F` is Lipschitz in the state, there is such a course from every start,
+`exists_isMild`, for as long as the law of spreading has courses. Two of them move apart no faster
+than an exponential function, `IsMild.norm_sub_le`, so there is one for each start, and it depends
 continuously on the start. The rate may jump in time, as it does when it depends on other cells.
 
-The solution is found as the limit of iteration. In the norm `sup exp(-μ t) ‖y(t)‖` with `μ` larger
-than twice the Lipschitz constant, putting one guess into the right-hand side halves the distance to
-the solution.
+The course is found as the limit of iteration: put a guess into the rate, and take the course that
+it leads to as the next guess. After `n` rounds two guesses are closer than at first by the factor
+`(L t)ⁿ / n!`, for a constant `L`, and that is small for a large `n`.
 -/
 
 @[expose] public section
 
 open MeasureTheory Set Filter Topology
+open scoped Nat
 
 namespace MicroSimulator
 
-variable {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+variable {E : Type*} [NormedAddCommGroup E]
 
-/-- **Spreading**: a family of linear operators that increases no norm and is continuous in time. -/
-structure IsSpreading (S : ℝ → E →L[ℝ] E) : Prop where
-  /-- no norm increases -/
-  norm_le : ∀ t x, ‖S t x‖ ≤ ‖x‖
-  /-- what becomes of a state is continuous in time -/
-  continuous : ∀ x, Continuous fun t => S t x
+/-- **Laws of spreading**: whether `y` is a course over the times from zero to `T` to which the rate
+`g` is added. -/
+abbrev SpreadingLaw (E : Type*) := ℝ → (ℝ → E) → (ℝ → E) → Prop
+
+/-- **What is asked of a law of spreading**, for times up to `T₀`, with the constant `A`. -/
+structure IsSpreading (S : SpreadingLaw E) (T₀ A : ℝ) : Prop where
+  /-- the constant is at least one -/
+  one_le : 1 ≤ A
+  /-- a course is continuous in time -/
+  continuousOn : ∀ {T g y}, S T g y → ContinuousOn y (Icc 0 T)
+  /-- what is added is square-integrable in time -/
+  square : ∀ {T g y}, S T g y → MemLp g 2 (volume.restrict (Icc 0 T))
+  /-- there is a course from every start -/
+  exists_of : ∀ {T g}, T ∈ Icc 0 T₀ → MemLp g 2 (volume.restrict (Icc 0 T)) → ∀ x,
+    ∃ y, S T g y ∧ y 0 = x
+  /-- near starts and near rates give near courses -/
+  near : ∀ {T g g' y y'}, T ∈ Icc 0 T₀ → S T g y → S T g' y' → ∀ t ∈ Icc 0 T,
+    ‖y t - y' t‖ ≤ A * (‖y 0 - y' 0‖ + ∫ s in 0..t, ‖g s - g' s‖)
+  /-- a course is one for a shorter time -/
+  mono : ∀ {T T' g y}, S T g y → T' ∈ Icc 0 T → S T' g y
+  /-- a law is about its times -/
+  congr : ∀ {T g g' y y'}, 0 ≤ T → S T g y → (∀ t ∈ Icc 0 T, g t = g' t) →
+    (∀ t ∈ Icc 0 T, y t = y' t) → S T g' y'
 
 /-- **A reaction**: a rate that is Lipschitz in the state, and bounded in time where the state is
 zero. -/
@@ -52,97 +73,22 @@ structure IsReaction (F : ℝ → E → E) (K C : ℝ) : Prop where
   /-- the rate at zero is bounded -/
   bounded : ∀ t, ‖F t 0‖ ≤ C
 
-/-- **Duhamel's equation** over the times from zero to `T`: `y` starts from `y₀`, spreads by `S`,
-and reacts at the rate `F`. -/
-structure IsMild (S : ℝ → E →L[ℝ] E) (F : ℝ → E → E) (T : ℝ) (y₀ : E) (y : ℝ → E) : Prop where
-  /-- the state is continuous in time -/
-  continuousOn : ContinuousOn y (Icc 0 T)
-  /-- the state is what is left of the start and of all that reacted since -/
-  eq : ∀ t ∈ Icc 0 T, y t = S t y₀ + ∫ s in 0..t, S (t - s) (F s (y s))
+/-- **What spreads and reacts** over the times from zero to `T`: `y` starts from `y₀`, spreads by
+`S`, and reacts at the rate `F`. -/
+structure IsMild (S : SpreadingLaw E) (F : ℝ → E → E) (T : ℝ) (y₀ : E) (y : ℝ → E) : Prop where
+  /-- the state is a course for the rate at which it reacts -/
+  law : S T (fun t => F t (y t)) y
+  /-- it starts as stated -/
+  start : y 0 = y₀
 
-namespace IsSpreading
-
-variable {S : ℝ → E →L[ℝ] E} (spreading : IsSpreading S)
-
-include spreading
-
-/-- What becomes of a state is continuous in the time and the state together. -/
-theorem continuous_pair : Continuous fun p : ℝ × E => S p.1 p.2 := by
-  refine continuous_iff_continuousAt.mpr fun ⟨t, x⟩ => ?_
-  refine tendsto_iff_norm_sub_tendsto_zero.mpr ?_
-  have bound : Tendsto (fun p : ℝ × E => ‖p.2 - x‖ + ‖S p.1 x - S t x‖) (𝓝 (t, x)) (𝓝 0) := by
-    have continuous : Continuous fun p : ℝ × E => ‖p.2 - x‖ + ‖S p.1 x - S t x‖ :=
-      (continuous_snd.sub continuous_const).norm.add
-        (((spreading.continuous x).comp continuous_fst).sub continuous_const).norm
-    simpa using continuous.tendsto (t, x)
-  refine squeeze_zero (fun _ => norm_nonneg _) (fun p => ?_) bound
-  have split : S p.1 p.2 - S t x = S p.1 (p.2 - x) + (S p.1 x - S t x) := by
-    rw [map_sub]
-    abel
-  rw [split]
-  exact (norm_add_le _ _).trans (add_le_add_left (spreading.norm_le _ _) _)
-
-/-- What has spread since it reacted can be integrated. -/
-theorem aestronglyMeasurable {g : ℝ → E} {μ : Measure ℝ} (measurable : AEStronglyMeasurable g μ)
-    (t : ℝ) : AEStronglyMeasurable (fun s => S (t - s) (g s)) μ :=
-  spreading.continuous_pair.comp_aestronglyMeasurable
-    ((continuous_const.sub continuous_id).aestronglyMeasurable.prodMk measurable)
-
-/-- What has spread since it reacted can be integrated over time. -/
-theorem intervalIntegrable {g : ℝ → E} {a b : ℝ} (integrable : IntervalIntegrable g volume a b)
-    (t : ℝ) : IntervalIntegrable (fun s => S (t - s) (g s)) volume a b :=
-  integrable.mono_fun (spreading.aestronglyMeasurable integrable.def'.aestronglyMeasurable t)
-    (.of_forall fun _ => spreading.norm_le _ _)
-
-/-- **What reacted and has spread since is continuous in time.** -/
-theorem continuousOn_integral {g : ℝ → E} {T : ℝ} (integrable : IntervalIntegrable g volume 0 T) :
-    ContinuousOn (fun t => ∫ s in 0..t, S (t - s) (g s)) (Icc 0 T) := by
-  intro t₀ t₀_mem
-  have T_nonneg : 0 ≤ T := t₀_mem.1.trans t₀_mem.2
-  -- over all times, with what is still to come left out
-  have whole : ∀ t ∈ Icc 0 T, ∫ s in 0..t, S (t - s) (g s) =
-      ∫ s in 0..T, (Iic t).indicator (fun s => S (t - s) (g s)) s := by
-    intro t t_mem
-    rw [intervalIntegral.integral_of_le t_mem.1, intervalIntegral.integral_of_le T_nonneg,
-      integral_indicator measurableSet_Iic, Measure.restrict_restrict measurableSet_Iic]
-    congr 2
-    ext s
-    simp only [mem_Ioc, mem_inter_iff, mem_Iic]
-    exact ⟨fun h => ⟨h.2, h.1, h.2.trans t_mem.2⟩, fun h => ⟨h.2.1, h.1⟩⟩
-  refine ContinuousWithinAt.congr ?_ whole (whole t₀ t₀_mem)
-  refine ContinuousAt.continuousWithinAt ?_
-  refine intervalIntegral.continuousAt_of_dominated_interval (bound := fun s => ‖g s‖)
-    (.of_forall fun t => ?_) (.of_forall fun t => .of_forall fun s _ => ?_) integrable.norm ?_
-  · exact (spreading.aestronglyMeasurable integrable.def'.aestronglyMeasurable t).indicator
-      measurableSet_Iic
-  · exact (norm_indicator_le_norm_self _ _).trans (spreading.norm_le _ _)
-  · have apart : ∀ᵐ s : ℝ, s ≠ t₀ := by simp [ae_iff]
-    filter_upwards [apart] with s ne _
-    have moving : Continuous fun t => S (t - s) (g s) :=
-      (spreading.continuous (g s)).comp (continuous_id.sub continuous_const)
-    rcases lt_or_gt_of_ne ne with before | after
-    · refine moving.continuousAt.congr ?_
-      filter_upwards [Ioi_mem_nhds before] with t t_gt
-      exact (indicator_of_mem (s := Iic t) (mem_Iic.mpr (le_of_lt t_gt))
-        fun s => S (t - s) (g s)).symm
-    · refine (continuousAt_const (y := (0 : E))).congr ?_
-      filter_upwards [Iio_mem_nhds after] with t t_lt
-      exact (indicator_of_notMem (s := Iic t) (by simpa using t_lt) fun s => S (t - s) (g s)).symm
-
-/-- Spreading with a loss at the rate `μ` is spreading. -/
-theorem lossy {μ : ℝ} (μ_nonneg : 0 ≤ μ) :
-    IsSpreading fun t => Real.exp (-(μ * max t 0)) • S t where
-  norm_le t x := by
-    have small : Real.exp (-(μ * max t 0)) ≤ 1 :=
-      Real.exp_le_one_iff.mpr (neg_nonpos.mpr (mul_nonneg μ_nonneg (le_max_right _ _)))
-    rw [_root_.smul_apply, norm_smul, Real.norm_eq_abs, Real.abs_exp]
-    exact (mul_le_of_le_one_left (norm_nonneg _) small).trans (spreading.norm_le t x)
-  continuous x := by
-    have := spreading.continuous x
-    simp only [_root_.smul_apply]
-    fun_prop
-
-end IsSpreading
+/-- The difference of two square-integrable rates can be integrated. -/
+theorem intervalIntegrable_norm_sub {T : ℝ} {g g' : ℝ → E}
+    (square : MemLp g 2 (volume.restrict (Icc 0 T)))
+    (square' : MemLp g' 2 (volume.restrict (Icc 0 T))) {t : ℝ} (t_mem : t ∈ Icc 0 T) :
+    IntervalIntegrable (fun s => ‖g s - g' s‖) volume 0 t := by
+  rw [intervalIntegrable_iff_integrableOn_Icc_of_le t_mem.1]
+  exact IntegrableOn.mono_set ((square.sub square').integrable one_le_two).norm
+    (Icc_subset_Icc_right t_mem.2)
 
 namespace IsReaction
 
@@ -150,7 +96,6 @@ variable {F : ℝ → E → E} {K C : ℝ} (reaction : IsReaction F K C)
 
 include reaction
 
-omit [NormedSpace ℝ E] in
 /-- The rate grows at most linearly with the state. -/
 theorem norm_le (t : ℝ) (x : E) : ‖F t x‖ ≤ K * ‖x‖ + C := by
   have := norm_add_le (F t x - F t 0) (F t 0)
@@ -158,7 +103,6 @@ theorem norm_le (t : ℝ) (x : E) : ‖F t x‖ ≤ K * ‖x‖ + C := by
   refine this.trans (add_le_add ?_ (reaction.bounded t))
   simpa using reaction.lipschitz t x 0
 
-omit [NormedSpace ℝ E] in
 /-- The rate along a state that is continuous over a stretch of time can be integrated. -/
 theorem intervalIntegrable {T : ℝ} {y : ℝ → E}
     (continuous : ContinuousOn y (Icc 0 T)) {t : ℝ} (t_mem : t ∈ Icc 0 T) :
@@ -177,133 +121,135 @@ theorem intervalIntegrable {T : ℝ} {y : ℝ → E}
   rw [uIoc_of_le t_mem.1] at s_mem
   rw [same s ⟨s_mem.1.le, s_mem.2.trans t_mem.2⟩]
 
+/-- That rate is square-integrable. -/
+theorem memLp {T : ℝ} {y : ℝ → E} (T_nonneg : 0 ≤ T) (continuous : ContinuousOn y (Icc 0 T)) :
+    MemLp (fun t => F t (y t)) 2 (volume.restrict (Icc 0 T)) := by
+  obtain ⟨M, y_le⟩ := isCompact_Icc.exists_bound_of_continuousOn continuous
+  have integrable := (intervalIntegrable_iff_integrableOn_Icc_of_le T_nonneg).mp
+    (reaction.intervalIntegrable continuous ⟨T_nonneg, le_rfl⟩)
+  refine .of_bound integrable.aestronglyMeasurable (|K| * M + C) ?_
+  refine (ae_restrict_iff' measurableSet_Icc).mpr (.of_forall fun t t_mem => ?_)
+  refine (reaction.norm_le t _).trans (add_le_add_left ?_ _)
+  exact mul_le_mul (le_abs_self _) (y_le t t_mem) (norm_nonneg _) (abs_nonneg _)
+
 end IsReaction
 
-/-- **Two solutions move apart no faster than `exp(K t)`.** -/
-theorem IsMild.norm_sub_le {S : ℝ → E →L[ℝ] E} {F : ℝ → E → E} {K C T : ℝ} {y₀ z₀ : E}
-    {y z : ℝ → E} (y_mild : IsMild S F T y₀ y) (z_mild : IsMild S F T z₀ z)
-    (spreading : IsSpreading S) (reaction : IsReaction F K C) (K_nonneg : 0 ≤ K) :
-    ∀ t ∈ Icc 0 T, ‖y t - z t‖ ≤ ‖y₀ - z₀‖ * Real.exp (K * t) := by
-  rcases lt_or_ge T 0 with none | T_nonneg
-  · intro t t_mem
-    exact absurd (t_mem.1.trans t_mem.2) (not_le.mpr none)
-  have distance := (y_mild.continuousOn.sub z_mild.continuousOn).norm
-  refine le_mul_exp_of_le_integral K_nonneg (distance.intervalIntegrable_of_Icc T_nonneg)
-    fun t t_mem => ?_
-  have y_rate := reaction.intervalIntegrable y_mild.continuousOn t_mem
-  have z_rate := reaction.intervalIntegrable z_mild.continuousOn t_mem
-  have difference : y t - z t = S t (y₀ - z₀) +
-      ∫ s in 0..t, S (t - s) (F s (y s) - F s (z s)) := by
-    simp only [map_sub]
-    rw [intervalIntegral.integral_sub (spreading.intervalIntegrable y_rate t)
-      (spreading.intervalIntegrable z_rate t), y_mild.eq t t_mem, z_mild.eq t t_mem]
-    abel
-  rw [difference]
-  refine (norm_add_le _ _).trans (add_le_add (spreading.norm_le _ _) ?_)
-  rw [← intervalIntegral.integral_const_mul]
-  refine intervalIntegral.norm_integral_le_of_norm_le t_mem.1 (.of_forall fun s _ => ?_)
-    (((distance.mono (Icc_subset_Icc_right t_mem.2)).intervalIntegrable_of_Icc t_mem.1).const_mul K)
-  exact (spreading.norm_le _ _).trans (reaction.lipschitz s _ _)
+namespace IsMild
+
+variable {S : SpreadingLaw E} {F : ℝ → E → E} {K C T T₀ A : ℝ} {y₀ z₀ : E} {y z : ℝ → E}
+
+/-- A solution is one for a shorter time. -/
+theorem mono (mild : IsMild S F T y₀ y) (spreading : IsSpreading S T₀ A) {T' : ℝ}
+    (T'_mem : T' ∈ Icc 0 T) : IsMild S F T' y₀ y :=
+  ⟨spreading.mono mild.law T'_mem, mild.start⟩
+
+/-- What counts is how the state reacts along its course. -/
+theorem congr (mild : IsMild S F T y₀ y) (spreading : IsSpreading S T₀ A) (T_nonneg : 0 ≤ T)
+    {F' : ℝ → E → E} (same : ∀ t ∈ Icc 0 T, F t (y t) = F' t (y t)) : IsMild S F' T y₀ y :=
+  ⟨spreading.congr T_nonneg mild.law same fun _ _ => rfl, mild.start⟩
+
+/-- **Two solutions move apart no faster than an exponential function.** -/
+theorem norm_sub_le (y_mild : IsMild S F T y₀ y) (z_mild : IsMild S F T z₀ z)
+    (spreading : IsSpreading S T₀ A) (T_mem : T ∈ Icc 0 T₀) (reaction : IsReaction F K C)
+    (K_nonneg : 0 ≤ K) :
+    ∀ t ∈ Icc 0 T, ‖y t - z t‖ ≤ A * ‖y₀ - z₀‖ * Real.exp (A * K * t) := by
+  have A_nonneg : 0 ≤ A := zero_le_one.trans spreading.one_le
+  have distance := ((spreading.continuousOn y_mild.law).sub
+    (spreading.continuousOn z_mild.law)).norm
+  refine le_mul_exp_of_le_integral (mul_nonneg A_nonneg K_nonneg)
+    (distance.intervalIntegrable_of_Icc T_mem.1) fun t t_mem => ?_
+  have near := spreading.near T_mem y_mild.law z_mild.law t t_mem
+  have rate : ∫ s in 0..t, ‖F s (y s) - F s (z s)‖ ≤ ∫ s in 0..t, K * ‖y s - z s‖ :=
+    intervalIntegral.integral_mono_on t_mem.1
+      (intervalIntegrable_norm_sub (spreading.square y_mild.law) (spreading.square z_mild.law)
+        t_mem)
+      (((distance.mono (Icc_subset_Icc_right t_mem.2)).intervalIntegrable_of_Icc
+        t_mem.1).const_mul K) fun s _ => reaction.lipschitz s _ _
+  rw [intervalIntegral.integral_const_mul] at rate
+  rw [y_mild.start, z_mild.start] at near
+  nlinarith [mul_le_mul_of_nonneg_left rate A_nonneg]
+
+end IsMild
 
 variable [CompleteSpace E]
 
 /-- **What spreads and reacts has a solution** from every start and for every time. -/
-theorem exists_isMild {S : ℝ → E →L[ℝ] E} {F : ℝ → E → E} {K C T : ℝ} (spreading : IsSpreading S)
-    (reaction : IsReaction F K C) (K_nonneg : 0 ≤ K) (T_nonneg : 0 ≤ T) (y₀ : E) :
-    ∃ y, IsMild S F T y₀ y := by
-  let μ : ℝ := 2 * (K + 1)
-  have μ_pos : 0 < μ := by positivity
-  -- the same equation for `exp(-μ t) y(t)`
-  let S' : ℝ → E →L[ℝ] E := fun t => Real.exp (-(μ * max t 0)) • S t
-  let G : ℝ → E → E := fun s x => Real.exp (-(μ * max s 0)) • F s (Real.exp (μ * max s 0) • x)
-  have S'_spreading : IsSpreading S' := spreading.lossy μ_pos.le
-  have G_reaction : IsReaction G K C := by
-    have shrinks (s : ℝ) : Real.exp (-(μ * max s 0)) ≤ 1 :=
-      Real.exp_le_one_iff.mpr (neg_nonpos.mpr (mul_nonneg μ_pos.le (le_max_right _ _)))
-    refine ⟨fun s x y => ?_, fun y y_continuous => ?_, fun s => ?_⟩
-    · simp only [G]
-      rw [← smul_sub, norm_smul, Real.norm_eq_abs, Real.abs_exp]
-      refine (mul_le_mul_of_nonneg_left (reaction.lipschitz s _ _) (Real.exp_pos _).le).trans_eq ?_
-      rw [← smul_sub, norm_smul, Real.norm_eq_abs, Real.abs_exp, Real.exp_neg]
-      field_simp
-    · refine AEStronglyMeasurable.smul (Continuous.aestronglyMeasurable (by fun_prop))
-        (reaction.measurable (fun s => Real.exp (μ * max s 0) • y s) (by fun_prop))
-    · simp only [G, smul_zero]
-      rw [norm_smul, Real.norm_eq_abs, Real.abs_exp]
-      exact (mul_le_of_le_one_left (norm_nonneg _) (shrinks s)).trans (reaction.bounded s)
+theorem exists_isMild {S : SpreadingLaw E} {F : ℝ → E → E} {K C T T₀ A : ℝ}
+    (spreading : IsSpreading S T₀ A) (T_mem : T ∈ Icc 0 T₀) (reaction : IsReaction F K C)
+    (K_nonneg : 0 ≤ K) (y₀ : E) : ∃ y, IsMild S F T y₀ y := by
+  have T_nonneg := T_mem.1
+  have A_nonneg : 0 ≤ A := zero_le_one.trans spreading.one_le
+  let L : ℝ := A * K
+  have L_nonneg : 0 ≤ L := mul_nonneg A_nonneg K_nonneg
   -- one step of the iteration
-  have extended (y : C(Icc 0 T, E)) : ContinuousOn (IccExtend T_nonneg y) (Icc 0 T) :=
-    y.continuous.Icc_extend'.continuousOn
-  have rate (y : C(Icc 0 T, E)) {t : ℝ} (t_mem : t ∈ Icc 0 T) :
-      IntervalIntegrable (fun s => G s (IccExtend T_nonneg y s)) volume 0 t :=
-    G_reaction.intervalIntegrable (extended y) t_mem
-  let step (y : C(Icc 0 T, E)) : C(Icc 0 T, E) :=
-    ⟨(Icc 0 T).domRestrict fun t =>
-        S' t y₀ + ∫ s in 0..t, S' (t - s) (G s (IccExtend T_nonneg y s)),
-      continuousOn_iff_continuous_domRestrict.mp ((S'_spreading.continuous y₀).continuousOn.add
-        (S'_spreading.continuousOn_integral (rate y (right_mem_Icc.mpr T_nonneg))))⟩
-  have contracts : ContractingWith (1 / 2) step := by
-    refine ⟨by norm_num, LipschitzWith.of_dist_le_mul fun y z => ?_⟩
+  let extended (w : C(Icc 0 T, E)) : ℝ → E := IccExtend T_nonneg w
+  have extended_continuous (w : C(Icc 0 T, E)) : Continuous (extended w) :=
+    w.continuous.Icc_extend'
+  have extended_eq (w : C(Icc 0 T, E)) (t) (t_mem : t ∈ Icc 0 T) : extended w t = w ⟨t, t_mem⟩ :=
+    IccExtend_of_mem _ _ t_mem
+  choose next next_law next_start using fun w : C(Icc 0 T, E) => spreading.exists_of T_mem
+    (reaction.memLp T_nonneg (extended_continuous w).continuousOn) y₀
+  let step (w : C(Icc 0 T, E)) : C(Icc 0 T, E) :=
+    ⟨(Icc 0 T).domRestrict (next w),
+      continuousOn_iff_continuous_domRestrict.mp (spreading.continuousOn (next_law w))⟩
+  -- after `n` steps
+  have closer (n : ℕ) (w w' : C(Icc 0 T, E)) : ∀ t (t_mem : t ∈ Icc 0 T),
+      ‖(step^[n] w) ⟨t, t_mem⟩ - (step^[n] w') ⟨t, t_mem⟩‖ ≤ (L * t) ^ n / n ! * dist w w' := by
+    induction n with
+    | zero =>
+      intro t t_mem
+      rw [pow_zero, Nat.factorial_zero, Nat.cast_one, div_one, one_mul, ← dist_eq_norm]
+      exact ContinuousMap.dist_apply_le_dist _
+    | succ n known =>
+      intro t t_mem
+      rw [Function.iterate_succ_apply', Function.iterate_succ_apply']
+      set v := step^[n] w
+      set v' := step^[n] w'
+      have near := spreading.near T_mem (next_law v) (next_law v') t t_mem
+      rw [next_start, next_start, sub_self, norm_zero, zero_add] at near
+      have power : ∫ s in 0..t, K * ((L * s) ^ n / n ! * dist w w') =
+          K * (L ^ n * t ^ (n + 1) / (n + 1)! * dist w w') := by
+        have each (s : ℝ) : K * ((L * s) ^ n / n ! * dist w w') =
+            K * (L ^ n / n ! * dist w w') * s ^ n := by
+          rw [mul_pow]
+          ring
+        simp only [each]
+        rw [intervalIntegral.integral_const_mul, integral_pow, Nat.factorial_succ]
+        push_cast
+        field_simp
+        ring
+      have rate : ∫ s in 0..t, ‖F s (extended v s) - F s (extended v' s)‖ ≤
+          ∫ s in 0..t, K * ((L * s) ^ n / n ! * dist w w') := by
+        refine intervalIntegral.integral_mono_on t_mem.1 (intervalIntegrable_norm_sub
+          (spreading.square (next_law v)) (spreading.square (next_law v')) t_mem)
+          (Continuous.intervalIntegrable (by fun_prop) _ _) fun s s_mem => ?_
+        have inside : s ∈ Icc 0 T := ⟨s_mem.1, s_mem.2.trans t_mem.2⟩
+        refine (reaction.lipschitz s _ _).trans (mul_le_mul_of_nonneg_left ?_ K_nonneg)
+        rw [extended_eq v s inside, extended_eq v' s inside]
+        exact known s inside
+      rw [power] at rate
+      refine (near.trans (mul_le_mul_of_nonneg_left rate A_nonneg)).trans_eq ?_
+      simp only [L, mul_pow]
+      ring
+  obtain ⟨n, small⟩ : ∃ n : ℕ, (L * T) ^ n / n ! < 1 :=
+    ((FloorSemiring.tendsto_pow_div_factorial_atTop (L * T)).eventually_lt_const one_pos).exists
+  have factor_nonneg : 0 ≤ (L * T) ^ n / n ! := by positivity
+  have contracts : ContractingWith ((L * T) ^ n / n !).toNNReal (step^[n]) := by
+    refine ⟨by rwa [← NNReal.coe_lt_coe, Real.coe_toNNReal _ factor_nonneg],
+      LipschitzWith.of_dist_le_mul fun w w' => ?_⟩
+    rw [Real.coe_toNNReal _ factor_nonneg]
     refine (ContinuousMap.dist_le (by positivity)).mpr fun ⟨t, t_mem⟩ => ?_
     rw [dist_eq_norm]
-    change ‖S' t y₀ + _ - (S' t y₀ + _)‖ ≤ _
-    rw [add_sub_add_left_eq_sub, ← intervalIntegral.integral_sub
-      (S'_spreading.intervalIntegrable (rate y t_mem) t)
-      (S'_spreading.intervalIntegrable (rate z t_mem) t)]
-    have weight : ∫ s in 0..t, K * dist y z * Real.exp (-(μ * (t - s))) ≤ 1 / 2 * dist y z := by
-      have primitive : ∫ s in 0..t, Real.exp (-(μ * (t - s))) =
-          (1 - Real.exp (-(μ * t))) / μ := by
-        have derivative (s : ℝ) : HasDerivAt (fun s => Real.exp (-(μ * (t - s))) / μ)
-            (Real.exp (-(μ * (t - s)))) s := by
-          have inner : HasDerivAt (fun s => -(μ * (t - s))) μ s := by
-            refine ((((hasDerivAt_id s).const_sub t).const_mul μ).neg).congr_deriv ?_
-            ring
-          convert inner.exp.div_const μ using 1
-          field_simp
-        rw [intervalIntegral.integral_eq_sub_of_hasDerivAt (fun s _ => derivative s)
-          (Continuous.intervalIntegrable (by fun_prop) _ _)]
-        simp
-        ring
-      rw [intervalIntegral.integral_const_mul, primitive]
-      have part : K * ((1 - Real.exp (-(μ * t))) / μ) ≤ 1 / 2 := by
-        rw [mul_div_assoc', div_le_iff₀ μ_pos]
-        have := Real.exp_pos (-(μ * t))
-        simp only [μ]
-        nlinarith
-      calc K * dist y z * ((1 - Real.exp (-(μ * t))) / μ)
-          = K * ((1 - Real.exp (-(μ * t))) / μ) * dist y z := by ring
-        _ ≤ 1 / 2 * dist y z := mul_le_mul_of_nonneg_right part dist_nonneg
-    refine (intervalIntegral.norm_integral_le_of_norm_le t_mem.1 (.of_forall fun s s_mem => ?_)
-      (Continuous.intervalIntegrable (by fun_prop) _ _)).trans (weight.trans_eq (by simp))
-    have inside : s ∈ Icc 0 T := ⟨s_mem.1.le, s_mem.2.trans t_mem.2⟩
-    rw [← map_sub]
-    simp only [S', _root_.smul_apply]
-    rw [norm_smul, Real.norm_eq_abs, Real.abs_exp, max_eq_left (sub_nonneg.mpr s_mem.2), mul_comm]
-    refine mul_le_mul_of_nonneg_right ?_ (Real.exp_pos _).le
-    refine (spreading.norm_le _ _).trans ((G_reaction.lipschitz s _ _).trans ?_)
-    refine mul_le_mul_of_nonneg_left ?_ K_nonneg
-    rw [IccExtend_of_mem _ _ inside, IccExtend_of_mem _ _ inside, ← dist_eq_norm]
-    exact ContinuousMap.dist_apply_le_dist _
+    refine (closer n w w' t t_mem).trans (mul_le_mul_of_nonneg_right ?_ dist_nonneg)
+    exact div_le_div_of_nonneg_right (pow_le_pow_left₀ (mul_nonneg L_nonneg t_mem.1)
+      (mul_le_mul_of_nonneg_left t_mem.2 L_nonneg) n) (by positivity)
   have : Nonempty C(Icc 0 T, E) := ⟨0⟩
-  obtain ⟨w, fixed, -⟩ := contracts.exists_fixedPoint 0 (edist_ne_top _ _)
-  refine ⟨fun t => Real.exp (μ * max t 0) • IccExtend T_nonneg w t,
-    (Continuous.continuousOn ?_), fun t t_mem => ?_⟩
-  · have := w.continuous.Icc_extend' (h := T_nonneg)
-    fun_prop
-  have value : IccExtend T_nonneg w t =
-      S' t y₀ + ∫ s in 0..t, S' (t - s) (G s (IccExtend T_nonneg w s)) := by
-    rw [IccExtend_of_mem _ _ t_mem]
-    exact (DFunLike.congr_fun fixed ⟨t, t_mem⟩).symm
-  rw [value, smul_add, ← intervalIntegral.integral_smul, max_eq_left t_mem.1]
-  congr 1
-  · simp only [S', _root_.smul_apply]
-    rw [smul_smul, max_eq_left t_mem.1, ← Real.exp_add, add_neg_cancel, Real.exp_zero, one_smul]
-  · refine intervalIntegral.integral_congr fun s s_mem => ?_
-    rw [uIcc_of_le t_mem.1] at s_mem
-    simp only [S', G, _root_.smul_apply, map_smul]
-    rw [smul_smul, smul_smul, max_eq_left s_mem.1, max_eq_left (sub_nonneg.mpr s_mem.2),
-      ← Real.exp_add, ← Real.exp_add]
-    have : μ * t + -(μ * s) + -(μ * (t - s)) = 0 := by ring
-    rw [this, Real.exp_zero, one_smul]
+  have fixed := contracts.isFixedPt_fixedPoint_iterate
+  set w := ContractingWith.fixedPoint (step^[n]) contracts
+  have same (t) (t_mem : t ∈ Icc 0 T) : next w t = extended w t := by
+    rw [extended_eq w t t_mem]
+    exact DFunLike.congr_fun fixed ⟨t, t_mem⟩
+  exact ⟨next w, spreading.congr T_nonneg (next_law w) (fun t t_mem => by rw [same t t_mem])
+    fun _ _ => rfl, next_start w⟩
 
 end MicroSimulator

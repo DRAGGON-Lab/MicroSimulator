@@ -1,5 +1,7 @@
 module
 
+public import Mathlib.Analysis.Calculus.BumpFunction.FiniteDimension /- a smooth cutoff -/
+public import Mathlib.Analysis.Calculus.BumpFunction.InnerProduct /- balls of space -/
 public import Mathlib.Analysis.Distribution.AEEqOfIntegralContDiff /- zero against tests -/
 public import Mathlib.Analysis.InnerProductSpace.Projection.Submodule /- orthogonal complements -/
 public import Mathlib.MeasureTheory.Measure.SeparableMeasure /- countably many are near all -/
@@ -159,6 +161,29 @@ theorem denseRange_value : DenseRange device.value := by
   have := Submodule.topologicalClosure_eq_top_iff.mpr trivial
   rw [Submodule.eq_top_iff'] at this
   exact fun f => this f
+
+/-- A test field times a square-integrable field can be integrated. -/
+theorem IsTestSolute.integrable_mul [IsFiniteMeasure device.volume]
+    {φ : ℝ³ → ℝ} (test : device.IsTestSolute 0 φ) (f : Lp ℝ 2 device.volume) :
+    Integrable (fun x => f x * φ x) device.volume := by
+  obtain ⟨M, le⟩ := test.compact.exists_bound_of_continuous test.smooth.continuous
+  exact (((Lp.memLp f).integrable one_le_two).mul_bdd (c := M)
+    test.smooth.continuous.aestronglyMeasurable (.of_forall le))
+
+/-- A test field that is one all over a bounded device without ports. -/
+theorem exists_isTestSolute_one [IsEmpty σ] {device : Device σ}
+    (bounded : Bornology.IsBounded device.Ω) :
+    ∃ φ, device.IsTestSolute 0 φ ∧ ∀ x ∈ device.Ω, φ x = 1 ∧ ∇ φ x = 0 := by
+  obtain ⟨R, inside⟩ := bounded.subset_ball 0
+  let bump : ContDiffBump (0 : ℝ³) :=
+    ⟨max R 1, max R 1 + 1, lt_max_of_lt_right one_pos, lt_add_one _⟩
+  refine ⟨bump, ⟨bump.contDiff, bump.hasCompactSupport, isEmptyElim⟩, fun x x_mem => ?_⟩
+  have near : x ∈ Metric.ball 0 (max R 1) :=
+    Metric.ball_subset_ball (le_max_left _ _) (inside x_mem)
+  have one := bump.eventuallyEq_one_of_mem_ball near
+  refine ⟨one.self_of_nhds, ?_⟩
+  rw [one.gradient_eq]
+  exact gradient_const x 1
 
 end Device
 

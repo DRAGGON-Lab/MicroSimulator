@@ -171,6 +171,7 @@ theorem isSolution_growing (start : State space Empty Empty Unit)
   expresses _ := nofun
   species_nonneg _ _ _ := nofun
   waits i := integrates_zero T _ fun _ => rfl
+  c_continuous := nofun
   square_integrable := nofun
   c_mem := nofun
   c_nonneg := nofun

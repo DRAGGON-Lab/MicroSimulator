@@ -178,6 +178,11 @@ theorem isBounded_boxRegion (a b : Fin 3 → ℝ) : Bornology.IsBounded (boxRegi
     (isCompact_Icc (a := a) (b := b))).isBounded.subset ?_
   exact fun x x_mem => ⟨fun i => (x_mem i).1.le, fun i => (x_mem i).2.le⟩
 
+/-- A box has finite volume. -/
+theorem isFiniteMeasure_boxRegion (a b : Fin 3 → ℝ) :
+    IsFiniteMeasure ((volume : Measure ℝ³).restrict (boxRegion a b)) :=
+  ⟨by simpa using (isBounded_boxRegion a b).measure_lt_top⟩
+
 /-- A device that carries signals is bounded. -/
 theorem isBounded_device (covered : model.coversDevice) (k : Fin model.names.signals) :
     Bornology.IsBounded model.device.Ω := by

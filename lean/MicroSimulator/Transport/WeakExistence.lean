@@ -371,6 +371,81 @@ theorem norm_sq_le (form : IsWeakForm j T a M α κ) {f : ℝ → V →L[ℝ] �
 
 variable [CompleteSpace V]
 
+omit [CompleteSpace V] in
+/-- **How far a solution gets**, by what is added to it. If the rate `f` tested with `v` is at most
+`b ‖j v‖`, the norm of the solution is at most a multiple of what it started with and the integral
+of `b`. -/
+theorem norm_le (form : IsWeakForm j T a M α κ) {f : ℝ → V →L[ℝ] ℝ} {b : ℝ → ℝ} {c : ℝ → H}
+    {v : ℝ → V} (law : IsWeakLaw j T c fun t => f t - a t (v t))
+    (square : MemLp v 2 (volume.restrict (Icc 0 T)))
+    (same : ∀ᵐ t, t ∈ Icc 0 T → j (v t) = c t) (b_nonneg : ∀ t, 0 ≤ b t)
+    (b_integrable : IntervalIntegrable b volume 0 T) (f_le : ∀ t v, f t v ≤ b t * ‖j v‖) :
+    ∀ t ∈ Icc 0 T, ‖c t‖ ≤ 2 * Real.exp (2 * κ * T) * (‖c 0‖ + ∫ s in 0..t, b s) := by
+  intro t₀ t₀_mem
+  have T_nonneg : 0 ≤ T := t₀_mem.1.trans t₀_mem.2
+  have κ_nonneg := form.nonneg
+  have inside : Icc 0 t₀ ⊆ Icc 0 T := Icc_subset_Icc_right t₀_mem.2
+  -- the time at which it is farthest
+  obtain ⟨t₁, t₁_mem, most⟩ := isCompact_Icc.exists_isMaxOn ⟨0, left_mem_Icc.mpr t₀_mem.1⟩
+    (law.continuousOn.norm.mono inside)
+  set m := ‖c t₁‖
+  have le_m (t) (t_mem : t ∈ Icc 0 t₀) : ‖c t‖ ≤ m := most t_mem
+  set B := ∫ s in 0..t₀, b s
+  have b_part {t : ℝ} (t_mem : t ∈ Icc 0 T) : IntervalIntegrable b volume 0 t :=
+    b_integrable.mono_set (uIcc_subset_uIcc_left (by rwa [uIcc_of_le T_nonneg]))
+  have B_nonneg : 0 ≤ B := intervalIntegral.integral_nonneg t₀_mem.1 fun s _ => b_nonneg s
+  have state : ContinuousOn (fun t => ‖c t‖ ^ 2) (Icc 0 T) := law.continuousOn.norm.pow 2
+  have bound : ∀ t ∈ Icc 0 t₀, ‖c t‖ ^ 2 ≤
+      (‖c 0‖ ^ 2 + 2 * m * B) + 2 * κ * ∫ s in 0..t, ‖c s‖ ^ 2 := by
+    intro t t_mem
+    have t_mem' := inside t_mem
+    have balance := law.norm_sq_le square same le_rfl t_mem.1 t_mem'.2
+    have grown : IntervalIntegrable (fun s => κ * ‖c s‖ ^ 2) volume 0 t :=
+      ((state.mono (Icc_subset_Icc_right t_mem'.2)).intervalIntegrable_of_Icc t_mem.1).const_mul κ
+    have rate_le : ∫ s in 0..t, (f s - a s (v s)) (v s) ≤
+        ∫ s in 0..t, (m * b s + κ * ‖c s‖ ^ 2) := by
+      refine intervalIntegral.integral_mono_ae_restrict t_mem.1
+        ((law.intervalIntegrable_rate square T_nonneg).mono_set
+          (uIcc_subset_uIcc_left (by rwa [uIcc_of_le T_nonneg])))
+        (((b_part t_mem').const_mul m).add grown) ?_
+      refine (ae_restrict_iff' measurableSet_Icc).mpr ?_
+      filter_upwards [same] with s same s_mem
+      have s_mem' : s ∈ Icc 0 t₀ := ⟨s_mem.1, s_mem.2.trans t_mem.2⟩
+      have control := form.coercive s (v s)
+      have fed := f_le s (v s)
+      rw [same (inside s_mem')] at control fed
+      have := mul_le_mul_of_nonneg_left (le_m s s_mem') (b_nonneg s)
+      have := mul_nonneg form.positive.le (sq_nonneg ‖v s‖)
+      change f s (v s) - a s (v s) (v s) ≤ _
+      linarith
+    rw [intervalIntegral.integral_add ((b_part t_mem').const_mul m) grown,
+      intervalIntegral.integral_const_mul, intervalIntegral.integral_const_mul] at rate_le
+    have part : ∫ s in 0..t, b s ≤ B := intervalIntegral.integral_mono_interval le_rfl t_mem.1
+      t_mem.2 (.of_forall b_nonneg) (b_part t₀_mem)
+    have := mul_le_mul_of_nonneg_left part (norm_nonneg (c t₁))
+    linarith
+  have growth := le_mul_exp_of_le_integral (mul_nonneg zero_le_two κ_nonneg)
+    ((state.mono inside).intervalIntegrable_of_Icc t₀_mem.1) bound t₁ t₁_mem
+  set E := Real.exp (2 * κ * T)
+  have one_le : 1 ≤ E := Real.one_le_exp (by positivity)
+  have exp_le : Real.exp (2 * κ * t₁) ≤ E := Real.exp_le_exp.mpr
+    (mul_le_mul_of_nonneg_left (inside t₁_mem).2 (by positivity))
+  have m_nonneg : 0 ≤ m := norm_nonneg _
+  have start_le : ‖c 0‖ ≤ m := le_m 0 ⟨le_rfl, t₀_mem.1⟩
+  have start_nonneg := norm_nonneg (c 0)
+  have square_le : m ^ 2 ≤ (‖c 0‖ ^ 2 + 2 * m * B) * E :=
+    growth.trans (mul_le_mul_of_nonneg_left exp_le (by positivity))
+  refine (le_m t₀ ⟨t₀_mem.1, le_rfl⟩).trans ?_
+  by_contra far
+  push Not at far
+  have more := mul_lt_mul_of_pos_right far ((by positivity : 0 ≤ 2 * E * (‖c 0‖ + B)).trans_lt far)
+  have start_sq : ‖c 0‖ ^ 2 ≤ ‖c 0‖ * m := by
+    rw [sq]
+    exact mul_le_mul_of_nonneg_left start_le start_nonneg
+  have : ‖c 0‖ ^ 2 * E ≤ ‖c 0‖ * m * E := mul_le_mul_of_nonneg_right start_sq (by positivity)
+  have : 0 ≤ ‖c 0‖ * m * E := by positivity
+  nlinarith
+
 /-- **The equations of all test functions have a common solution.** -/
 theorem exists_course (form : IsWeakForm j T a M α κ) (T_nonneg : 0 ≤ T) {f : ℝ → V →L[ℝ] ℝ}
     (f_square : MemLp f 2 (volume.restrict (Icc 0 T))) (x : H) :

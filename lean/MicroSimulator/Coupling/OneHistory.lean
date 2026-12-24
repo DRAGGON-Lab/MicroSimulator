@@ -63,6 +63,7 @@ theorem IsSolution.mono {T t : ℝ} {start : State device κ ξ M}
       expresses := fun i s => (solves.expresses i s).mono t_mem
       species_nonneg := fun s s_mem => solves.species_nonneg s (part s_mem)
       waits := fun i => (solves.waits i).mono t_mem
+      c_continuous := fun k => (solves.c_continuous k).mono part
       square_integrable := fun k => (solves.square_integrable k).mono_measure
         (Measure.restrict_mono part le_rfl)
       c_mem := fun k => (solves.c_mem k).mono fun _ law s_mem => law (part s_mem)

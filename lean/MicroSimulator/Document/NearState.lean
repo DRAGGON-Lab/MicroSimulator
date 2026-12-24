@@ -185,22 +185,14 @@ variable (sound : model.isSound) (covered : model.coversDevice)
   (inRange : InRange limits reach start)
 include sound covered inRange
 
+omit sound covered in
 /-- **The signals of a solution, and the numbers of its cells, are continuous in time.** -/
 theorem continuousOn_solution {T : ℝ} (T_nonneg : 0 ≤ T) {motion : MotionFrom start}
     (solves : model.coupled.IsSolution T start motion) :
     (∀ k, ContinuousOn (fun t => (motion.c t k).fst) (Icc 0 T)) ∧
       ContinuousOn (fun t => (numbersOf (motion.cell t) : Number start → ℝ)) (Icc 0 T) := by
   constructor
-  · intro k
-    have bounded := isBounded_device covered k
-    have finite : IsFiniteMeasure model.device.volume := ⟨by simpa using bounded.measure_lt_top⟩
-    obtain ⟨weights, tents⟩ := exists_weights bounded start
-    have course := isCourse_isSolution inRange sound tents T_nonneg solves
-    obtain ⟨R, within⟩ := course.exists_le (fun _ => bounded) T_nonneg
-    choose _ diffuses using fun k => diffuses_device covered k nofun
-    choose S S' diffusion using fun k => diffuses k (model.coupled.D k) 0 (model.coupled.D_pos k)
-      le_rfl
-    exact course.continuousOn_signal diffusion T_nonneg within k
+  · exact solves.c_continuous
   · refine continuousOn_pi.mpr fun j => ?_
     exact (numbers_isSolution (ρ := fun t i k => model.exchangeKernel.read (motion.cell t i).rest
       (motion.c t k).fst) solves inRange.unpressed T_nonneg (fun _ _ _ _ => rfl) (fun t t_mem i k =>
@@ -233,7 +225,7 @@ private theorem tendsto_advance_parts {t : ℝ} (t_nonneg : 0 ≤ t) :
   obtain ⟨cells, signals⟩ := advance_parts sound covered inRange solves t_mem
   have inside : Icc 0 (t + 1) ∈ 𝓝[Ici 0] t :=
     inter_mem_nhdsWithin (Ici 0) (Iic_mem_nhds (by linarith))
-  obtain ⟨c_continuous, z_continuous⟩ := continuousOn_solution sound covered inRange T_nonneg solves
+  obtain ⟨c_continuous, z_continuous⟩ := continuousOn_solution inRange T_nonneg solves
   have near {ε : ℝ} (ε_pos : 0 < ε) :
       ∀ᶠ p : Alike limits (reach + 1) start × ℝ in
         Alike.nearState limits (reach + 1) start ×ˢ 𝓝[Ici 0] t,

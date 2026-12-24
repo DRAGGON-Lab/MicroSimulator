@@ -2,6 +2,7 @@ module
 
 public import Mathlib.Analysis.Calculus.Deriv.CompMul /- deriv_comp_mul_left -/
 public import MicroSimulator.Transport.Amounts /- toAmount -/
+public import MicroSimulator.Transport.Reacting /- intervalIntegrable_norm_sub -/
 public import MicroSimulator.Transport.Carried /- IsCarried -/
 public import MicroSimulator.Transport.Cut /- IsCut -/
 
@@ -417,6 +418,116 @@ theorem _root_.MicroSimulator.norm_toAmount_eq {μ : Measure ℝ³} [IsFiniteMea
   refine Eq.trans ?_ parts
   refine integral_congr_ae (.of_forall fun x => ?_)
   exact (max_zero_add_max_neg_zero_eq_abs_self (f x)).symm
+
+/-- **Two signals are no farther apart in amount** than they were at the start and what was made of
+them differently since. -/
+theorem IsCarried.norm_toAmount_sub_le [IsFiniteMeasure device.volume]
+    (signal : device.IsCarried level D v u T p g)
+    (signal' : device.IsCarried level D v u T p' g') (D_pos : 0 < D) (v_nonneg : 0 ≤ v)
+    (measurable : AEStronglyMeasurable u (MeasureTheory.volume.restrict (Icc 0 T)))
+    (u_le : ∀ t, ‖u t‖ ≤ U) (g_square : MemLp g 2 (MeasureTheory.volume.restrict (Icc 0 T)))
+    (g'_square : MemLp g' 2 (MeasureTheory.volume.restrict (Icc 0 T))) {t : ℝ}
+    (t_mem : t ∈ Icc 0 T) :
+    ‖toAmount _ (p t).fst - toAmount _ (p' t).fst‖ ≤
+      ‖toAmount _ (p 0).fst - toAmount _ (p' 0).fst‖ +
+        ∫ s in 0..t, ‖toAmount _ (g s) - toAmount _ (g' s)‖ := by
+  have above := signal.excess_sub_le signal' D_pos v_nonneg measurable u_le (fun _ _ => le_rfl)
+    g_square g'_square t_mem
+  have below := signal'.excess_sub_le signal D_pos v_nonneg measurable u_le (fun _ _ => le_rfl)
+    g'_square g_square t_mem
+  have less : MeasureTheory.volume.restrict (Icc 0 t) ≤ MeasureTheory.volume.restrict (Icc 0 T) :=
+    Measure.restrict_mono (Icc_subset_Icc_right t_mem.2) le_rfl
+  have part {h h' : ℝ → Lp ℝ 2 device.volume}
+      (h_square : MemLp h 2 (MeasureTheory.volume.restrict (Icc 0 T)))
+      (h'_square : MemLp h' 2 (MeasureTheory.volume.restrict (Icc 0 T))) :
+      IntervalIntegrable (fun s => excess (h s - h' s)) MeasureTheory.volume 0 t := by
+    rw [intervalIntegrable_iff_integrableOn_Icc_of_le t_mem.1]
+    have square := (h_square.sub h'_square).mono_measure less
+    refine (((toAmount device.volume).comp_memLp' square).integrable one_le_two).norm.mono'
+      (continuous_excess.comp_aestronglyMeasurable square.aestronglyMeasurable)
+      (.of_forall fun s => ?_)
+    rw [Real.norm_of_nonneg (excess_nonneg _)]
+    exact excess_le_norm (h s - h' s)
+  have sum : ∫ s in 0..t, ‖toAmount _ (g s) - toAmount _ (g' s)‖ =
+      (∫ s in 0..t, excess (g s - g' s)) + ∫ s in 0..t, excess (g' s - g s) := by
+    rw [← intervalIntegral.integral_add (part g_square g'_square) (part g'_square g_square)]
+    refine intervalIntegral.integral_congr fun s _ => ?_
+    beta_reduce
+    rw [← map_sub, norm_toAmount_eq, neg_sub]
+  rw [sum, ← map_sub, ← map_sub, norm_toAmount_eq, norm_toAmount_eq, neg_sub, neg_sub]
+  linarith
+
+/-- **A signal does not become negative** but for what it was at the start and what is taken from
+it, where no level is negative. -/
+theorem IsCarried.excess_neg_le [IsFiniteMeasure device.volume]
+    (signal : device.IsCarried level D v u T p g) (D_pos : 0 < D) (v_nonneg : 0 ≤ v)
+    (measurable : AEStronglyMeasurable u (MeasureTheory.volume.restrict (Icc 0 T)))
+    (u_le : ∀ t, ‖u t‖ ≤ U) (level_nonneg : ∀ t i, 0 ≤ level t i)
+    (g_square : MemLp g 2 (MeasureTheory.volume.restrict (Icc 0 T))) {t : ℝ}
+    (t_mem : t ∈ Icc 0 T) :
+    excess (-(p t).fst) ≤ excess (-(p 0).fst) + ∫ s in 0..t, excess (-g s) := by
+  have none : device.IsCarried (fun _ => 0) D v u T (fun _ => 0) fun _ => 0 := by
+    refine isCarried_of_isWeakLaw ?_ MemLp.zero' (.of_forall fun t _ =>
+      (device.differences).zero_mem)
+    have rate_zero (t : ℝ) : device.rate D v u (fun _ => 0) (fun _ => 0) t = 0 := by
+      rw [rate, map_zero, map_zero]
+      exact sub_zero _
+    refine ⟨continuousOn_const, ?_, fun φ => ?_⟩
+    · rw [funext rate_zero]
+      exact MemLp.zero'
+    · simp only [rate_zero]
+      simpa using integrates_const T (0 : ℝ)
+  have := none.excess_sub_le signal D_pos v_nonneg measurable u_le level_nonneg MemLp.zero'
+    g_square t_mem
+  simpa using this
+
+/-- **Near starts and near rates give near signals**, for square-integrable fields. -/
+theorem exists_norm_sub_le (D_pos : 0 < D) (v_nonneg : 0 ≤ v) (T₀ : ℝ)
+    (measurable : AEStronglyMeasurable u MeasureTheory.volume) (u_le : ∀ t, ‖u t‖ ≤ U) :
+    ∃ A : ℝ, 1 ≤ A ∧ ∀ (T : ℝ) (p p' : ℝ → device.SoluteField) (g g' : ℝ → Lp ℝ 2 device.volume),
+      T ∈ Icc 0 T₀ → device.IsCarried level D v u T p g → device.IsCarried level D v u T p' g' →
+      MemLp g 2 (MeasureTheory.volume.restrict (Icc 0 T)) →
+      MemLp g' 2 (MeasureTheory.volume.restrict (Icc 0 T)) → ∀ t ∈ Icc 0 T,
+        ‖(p t).fst - (p' t).fst‖ ≤
+          A * (‖(p 0).fst - (p' 0).fst‖ + ∫ s in 0..t, ‖g s - g' s‖) := by
+  set κ := U ^ 2 / (2 * D) + D / 2
+  have κ_nonneg : 0 ≤ κ := by positivity
+  refine ⟨2 * Real.exp (2 * κ * max T₀ 0), ?_, ?_⟩
+  · linarith [Real.one_le_exp (by positivity : 0 ≤ 2 * κ * max T₀ 0)]
+  intro T p p' g g' T_mem signal signal' g_square g'_square t t_mem
+  have form := isWeakForm_fall (T := T) D_pos v_nonneg measurable.restrict u_le
+  -- their difference is zero in the ports
+  let w (s : ℝ) : device.differences :=
+    device.differences.orthogonalProjectionOnto (p s - p' s)
+  have w_square : MemLp w 2 (MeasureTheory.volume.restrict (Icc 0 T)) :=
+    device.differences.orthogonalProjectionOnto.comp_memLp'
+      (signal.square_integrable.sub signal'.square_integrable)
+  have w_eq : ∀ᵐ s, s ∈ Icc 0 T → (w s).1 = p s - p' s := by
+    filter_upwards [signal.mem, signal'.mem] with s first second s_mem
+    have inside := sub_mem (first s_mem) (second s_mem)
+    rw [sub_self] at inside
+    exact congrArg Subtype.val (Submodule.orthogonalProjectionOnto_mem_subspace_eq_self
+      (K := device.differences) ⟨_, inside⟩)
+  have law := signal.sub signal' T_mem.1 D_pos.le v_nonneg measurable.restrict u_le g_square
+    g'_square
+  have law' : IsWeakLaw device.value T (fun t => (p t - p' t).fst) fun s =>
+      device.gift (g s - g' s) -
+        ((device.fall D v (u s)).comp device.differences.subtypeL) (w s) := by
+    have := law.add_const T_mem.1 0 (ℓ' := fun s => device.gift (g s - g' s) -
+      ((device.fall D v (u s)).comp device.differences.subtypeL) (w s)) (by
+        filter_upwards [w_eq] with s s_eq s_mem
+        exact congrArg (fun q => device.gift (g s - g' s) - device.fall D v (u s) q)
+          (s_eq s_mem).symm)
+    simpa only [add_zero] using this
+  have bound := form.norm_le law' w_square (by
+    filter_upwards [w_eq] with s s_eq s_mem
+    exact congrArg WithLp.fst (s_eq s_mem)) (b := fun s => ‖g s - g' s‖) (fun _ => norm_nonneg _)
+    (intervalIntegrable_norm_sub g_square g'_square ⟨T_mem.1, le_rfl⟩)
+    (fun s w => (real_inner_le_norm (g s - g' s) (device.value w) :)) t t_mem
+  refine bound.trans (mul_le_mul_of_nonneg_right ?_ (add_nonneg (norm_nonneg _)
+    (intervalIntegral.integral_nonneg t_mem.1 fun _ _ => norm_nonneg _)))
+  refine mul_le_mul_of_nonneg_left (Real.exp_le_exp.mpr ?_) zero_le_two
+  exact mul_le_mul_of_nonneg_left (T_mem.2.trans (le_max_left _ _)) (by positivity)
 
 end Device
 

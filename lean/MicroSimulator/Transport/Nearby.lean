@@ -5,9 +5,9 @@ public import MicroSimulator.Transport.Reacting /- IsMild -/
 /-!
 # Near rates give near solutions
 
-`IsMild.exists_near` compares solutions of two of Duhamel's equations, whose starts are near and
-whose rates are near wherever the first solution goes. Its rate has to be Lipschitz only in a ball
-that is a little larger than what the solution needs, and nothing at all is asked of the other
+`IsMild.exists_near` compares two solutions that spread by the same law, whose starts are near
+and whose rates are near wherever the first solution goes. Its rate has to be Lipschitz only in a
+ball that is a little larger than what the solution needs, and nothing at all is asked of the other
 solution but that it exists. It cannot leave the ball, because it would have to move away from the
 first one before it did.
 
@@ -21,102 +21,86 @@ open MeasureTheory Set
 
 namespace MicroSimulator
 
-variable {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] {S : ℝ → E →L[ℝ] E}
+variable {E : Type*} [NormedAddCommGroup E] {S : SpreadingLaw E} {T₀ A : ℝ}
 
-/-- **Two solutions with rates that differ by `δ` more than their distance explains** are no farther
+/-- **Two courses with rates that differ by `δ` more than their distance explains** are no farther
 apart than Grönwall's inequality says. -/
-theorem IsMild.norm_sub_le_of_rate {F F' : ℝ → E → E} {K δ T : ℝ} {y₀ y₀' : E} {y y' : ℝ → E}
-    (mild : IsMild S F T y₀ y) (mild' : IsMild S F' T y₀' y') (spreading : IsSpreading S)
-    (K_nonneg : 0 ≤ K) (δ_nonneg : 0 ≤ δ)
-    (rate : IntervalIntegrable (fun t => F t (y t)) volume 0 T)
-    (rate' : IntervalIntegrable (fun t => F' t (y' t)) volume 0 T)
-    (near : ∀ t ∈ Icc 0 T, ‖F' t (y' t) - F t (y t)‖ ≤ δ + K * ‖y' t - y t‖) :
-    ∀ t ∈ Icc 0 T, ‖y' t - y t‖ ≤ (‖y₀' - y₀‖ + δ * T) * Real.exp (K * t) := by
-  rcases lt_or_ge T 0 with none | T_nonneg
-  · intro t t_mem
-    exact absurd (t_mem.1.trans t_mem.2) (not_le.mpr none)
-  have distance := (mild'.continuousOn.sub mild.continuousOn).norm
-  refine le_mul_exp_of_le_integral K_nonneg (distance.intervalIntegrable_of_Icc T_nonneg)
-    fun t t_mem => ?_
-  have part : uIcc 0 t ⊆ uIcc 0 T := uIcc_subset_uIcc_left (by rwa [uIcc_of_le T_nonneg])
-  have difference : y' t - y t = S t (y₀' - y₀) +
-      ∫ s in 0..t, S (t - s) (F' s (y' s) - F s (y s)) := by
-    simp only [map_sub]
-    rw [intervalIntegral.integral_sub (spreading.intervalIntegrable (rate'.mono_set part) t)
-      (spreading.intervalIntegrable (rate.mono_set part) t), mild.eq t t_mem, mild'.eq t t_mem]
-    abel
+theorem IsSpreading.norm_sub_le_of_rate (spreading : IsSpreading S T₀ A) {g g' y y' : ℝ → E}
+    {K δ T : ℝ} (T_mem : T ∈ Icc 0 T₀) (law : S T g y) (law' : S T g' y') (K_nonneg : 0 ≤ K)
+    (δ_nonneg : 0 ≤ δ) (near : ∀ t ∈ Icc 0 T, ‖g' t - g t‖ ≤ δ + K * ‖y' t - y t‖) :
+    ∀ t ∈ Icc 0 T, ‖y' t - y t‖ ≤ A * (‖y' 0 - y 0‖ + δ * T) * Real.exp (A * K * t) := by
+  have A_nonneg : 0 ≤ A := zero_le_one.trans spreading.one_le
+  have distance := ((spreading.continuousOn law').sub (spreading.continuousOn law)).norm
+  refine le_mul_exp_of_le_integral (mul_nonneg A_nonneg K_nonneg)
+    (distance.intervalIntegrable_of_Icc T_mem.1) fun t t_mem => ?_
+  have apart := spreading.near T_mem law' law t t_mem
   have distance_integrable : IntervalIntegrable (fun s => ‖y' s - y s‖) volume 0 t :=
     (distance.mono (Icc_subset_Icc_right t_mem.2)).intervalIntegrable_of_Icc t_mem.1
-  have made : ‖∫ s in 0..t, S (t - s) (F' s (y' s) - F s (y s))‖ ≤
-      ∫ s in 0..t, (δ + K * ‖y' s - y s‖) := by
-    refine intervalIntegral.norm_integral_le_of_norm_le t_mem.1 (.of_forall fun s s_mem => ?_)
+  have made : ∫ s in 0..t, ‖g' s - g s‖ ≤ ∫ s in 0..t, (δ + K * ‖y' s - y s‖) :=
+    intervalIntegral.integral_mono_on t_mem.1
+      (intervalIntegrable_norm_sub (spreading.square law') (spreading.square law) t_mem)
       (intervalIntegrable_const.add (distance_integrable.const_mul K))
-    exact (spreading.norm_le _ _).trans (near s ⟨s_mem.1.le, s_mem.2.trans t_mem.2⟩)
+      fun s s_mem => near s ⟨s_mem.1, s_mem.2.trans t_mem.2⟩
   rw [intervalIntegral.integral_add intervalIntegrable_const (distance_integrable.const_mul K),
     intervalIntegral.integral_const, intervalIntegral.integral_const_mul, sub_zero,
     smul_eq_mul] at made
   have short : t * δ ≤ δ * T := by
     rw [mul_comm]
     exact mul_le_mul_of_nonneg_left t_mem.2 δ_nonneg
-  rw [difference]
-  refine (norm_add_le _ _).trans ?_
-  linarith [spreading.norm_le t (y₀' - y₀)]
+  have := mul_le_mul_of_nonneg_left (made.trans (add_le_add_left short _)) A_nonneg
+  refine apart.trans ?_
+  linarith
 
-/-- **Two solutions with known rates** that differ by `δ` more than their distance explains are
-near, where `δ` is small. -/
-theorem IsMild.norm_sub_lt_of_known {g g' : ℝ → E} {K δ ε T T' : ℝ} {y₀ y₀' : E} {y y' : ℝ → E}
-    (mild : IsMild S (fun t _ => g t) T y₀ y) (mild' : IsMild S (fun t _ => g' t) T' y₀' y')
-    (spreading : IsSpreading S) (T'_mem : T' ∈ Icc 0 T) (K_nonneg : 0 ≤ K) (δ_nonneg : 0 ≤ δ)
-    (rate : IntervalIntegrable g volume 0 T) (rate' : IntervalIntegrable g' volume 0 T')
-    (ε_pos : 0 < ε) (small : (1 + T) * Real.exp (K * T) * δ ≤ ε / 2) (start : ‖y₀' - y₀‖ ≤ δ)
+/-- **Two courses with rates that differ by `δ`** more than their distance explains are near, where
+`δ` is small. -/
+theorem IsSpreading.norm_sub_lt_of_known (spreading : IsSpreading S T₀ A) {g g' y y' : ℝ → E}
+    {K δ ε T T' : ℝ} (T_le : T ≤ T₀) (law : S T g y) (law' : S T' g' y') (T'_mem : T' ∈ Icc 0 T)
+    (K_nonneg : 0 ≤ K) (δ_nonneg : 0 ≤ δ) (ε_pos : 0 < ε)
+    (small : A * (1 + T) * Real.exp (A * K * T) * δ ≤ ε / 2) (start : ‖y' 0 - y 0‖ ≤ δ)
     (near : ∀ t ∈ Icc 0 T', ‖g' t - g t‖ ≤ δ + K * ‖y' t - y t‖) :
     ∀ t ∈ Icc 0 T', ‖y' t - y t‖ < ε := by
   intro t t_mem
+  have A_nonneg : 0 ≤ A := zero_le_one.trans spreading.one_le
   have T_nonneg : 0 ≤ T := T'_mem.1.trans T'_mem.2
-  have short : IsMild S (fun t _ => g t) T' y₀ y :=
-    ⟨mild.continuousOn.mono (Icc_subset_Icc_right T'_mem.2),
-      fun t t_mem => mild.eq t ⟨t_mem.1, t_mem.2.trans T'_mem.2⟩⟩
-  have apart := short.norm_sub_le_of_rate mild' spreading K_nonneg δ_nonneg
-    (rate.mono_set (uIcc_subset_uIcc_left (by rwa [uIcc_of_le T_nonneg]))) rate' near t t_mem
-  have exp_le : Real.exp (K * t) ≤ Real.exp (K * T) :=
-    Real.exp_le_exp.mpr (mul_le_mul_of_nonneg_left (t_mem.2.trans T'_mem.2) K_nonneg)
-  have sum_le : ‖y₀' - y₀‖ + δ * T' ≤ (1 + T) * δ := by
+  have apart := spreading.norm_sub_le_of_rate ⟨T'_mem.1, T'_mem.2.trans T_le⟩
+    (spreading.mono law T'_mem) law' K_nonneg δ_nonneg near t t_mem
+  have exp_le : Real.exp (A * K * t) ≤ Real.exp (A * K * T) := Real.exp_le_exp.mpr
+    (mul_le_mul_of_nonneg_left (t_mem.2.trans T'_mem.2) (mul_nonneg A_nonneg K_nonneg))
+  have sum_le : ‖y' 0 - y 0‖ + δ * T' ≤ (1 + T) * δ := by
     linarith [mul_le_mul_of_nonneg_left T'_mem.2 δ_nonneg]
-  have := mul_le_mul sum_le exp_le (Real.exp_pos _).le (by positivity)
+  have := mul_le_mul (mul_le_mul_of_nonneg_left sum_le A_nonneg) exp_le (Real.exp_pos _).le
+    (by positivity)
   linarith
 
 /-- **Near starts and near rates give near solutions**, for as long as both last. -/
-theorem IsMild.exists_near {F : E → E} {K R T : ℝ} {y₀ : E} {y : ℝ → E}
-    (mild : IsMild S (fun _ => F) T y₀ y) (spreading : IsSpreading S) (T_nonneg : 0 ≤ T)
+theorem IsMild.exists_near {F : ℝ → E → E} {K R T : ℝ} {y₀ : E} {y : ℝ → E}
+    (mild : IsMild S F T y₀ y) (spreading : IsSpreading S T₀ A) (T_mem : T ∈ Icc 0 T₀)
     (within : ∀ t ∈ Icc 0 T, ‖y t‖ ≤ R) (K_nonneg : 0 ≤ K)
-    (lipschitz : ∀ x x', ‖x‖ ≤ R + 1 → ‖x'‖ ≤ R + 1 → ‖F x - F x'‖ ≤ K * ‖x - x'‖)
+    (lipschitz : ∀ t x x', ‖x‖ ≤ R + 1 → ‖x'‖ ≤ R + 1 → ‖F t x - F t x'‖ ≤ K * ‖x - x'‖)
     {ε : ℝ} (ε_pos : 0 < ε) :
-    ∃ δ > 0, ∀ (F' : E → E) (y₀' : E) (y' : ℝ → E), ∀ T' ∈ Icc 0 T,
-      IsMild S (fun _ => F') T' y₀' y' → ContinuousOn F' {x | ‖x‖ ≤ R + 1} →
-      S 0 y₀' = y₀' → S 0 y₀ = y₀ →
-      ‖y₀' - y₀‖ ≤ δ → (∀ x, ‖x‖ ≤ R + 1 → ‖F' x - F x‖ ≤ δ) →
-      ∀ t ∈ Icc 0 T', ‖y' t - y t‖ < ε := by
+    ∃ δ > 0, ∀ (F' : ℝ → E → E) (y₀' : E) (y' : ℝ → E), ∀ T' ∈ Icc 0 T, IsMild S F' T' y₀' y' →
+      ‖y₀' - y₀‖ ≤ δ → (∀ t x, ‖x‖ ≤ R + 1 → ‖F' t x - F t x‖ ≤ δ) →
+        ∀ t ∈ Icc 0 T', ‖y' t - y t‖ < ε := by
+  have A_nonneg : 0 ≤ A := zero_le_one.trans spreading.one_le
+  have T_nonneg := T_mem.1
   -- the distance that is not to be reached
   let far := min ε 1
   have far_pos : 0 < far := lt_min ε_pos one_pos
-  let growth := (1 + T) * Real.exp (K * T)
-  have growth_pos : 0 < growth := by positivity
+  let growth := A * (1 + T) * Real.exp (A * K * T)
   have one_le : 1 ≤ growth := by
-    have := Real.one_le_exp (mul_nonneg K_nonneg T_nonneg)
-    nlinarith
+    have exp_le := Real.one_le_exp (mul_nonneg (mul_nonneg A_nonneg K_nonneg) T_nonneg)
+    exact one_le_mul_of_one_le_of_one_le
+      (one_le_mul_of_one_le_of_one_le spreading.one_le (by linarith)) exp_le
+  have growth_pos : 0 < growth := zero_lt_one.trans_le one_le
   refine ⟨far / (2 * growth), by positivity, ?_⟩
-  intro F' y₀' y' T' T'_mem mild' continuous' zero' zero start rates
+  intro F' y₀' y' T' T'_mem mild' start rates
   set δ := far / (2 * growth)
   have δ_pos : 0 < δ := by positivity
-  have δ_growth : δ * growth = far / 2 := by
+  have δ_growth : growth * δ = far / 2 := by
     simp only [δ]
     field_simp
-  have distance := (mild'.continuousOn.sub
-    (mild.continuousOn.mono (Icc_subset_Icc_right T'_mem.2))).norm
-  have F_continuous : ContinuousOn F {x | ‖x‖ ≤ R + 1} :=
-    (LipschitzOnWith.of_dist_le_mul (K := K.toNNReal) fun x x_mem x' x'_mem => by
-      rw [dist_eq_norm, dist_eq_norm, Real.coe_toNNReal _ K_nonneg]
-      exact lipschitz x x' x_mem x'_mem).continuousOn
+  have distance := ((spreading.continuousOn mild'.law).sub
+    ((spreading.continuousOn mild.law).mono (Icc_subset_Icc_right T'_mem.2))).norm
   suffices all : ∀ t ∈ Icc 0 T', ‖y' t - y t‖ < far from
     fun t t_mem => (all t t_mem).trans_le (min_le_left _ _)
   by_contra some
@@ -131,12 +115,8 @@ theorem IsMild.exists_near {F : E → E} {K R T : ℝ} {y₀ : E} {y : ℝ → E
     exact not_le.mpr t_mem.2 (first ⟨⟨t_mem.1, t_mem.2.le.trans τ_mem.2⟩, not_lt.mp not⟩)
   have τ_pos : 0 < τ := by
     refine lt_of_le_of_ne τ_mem.1 fun none => ?_
-    have start_mem : (0 : ℝ) ∈ Icc 0 T' := ⟨le_rfl, T'_mem.1⟩
-    have y_start := mild.eq 0 ⟨le_rfl, T_nonneg⟩
-    have y'_start := mild'.eq 0 start_mem
-    rw [intervalIntegral.integral_same, add_zero] at y_start y'_start
-    rw [← none, y_start, y'_start, zero, zero'] at reached
-    have : δ ≤ δ * growth := le_mul_of_one_le_right δ_pos.le one_le
+    rw [← none, mild.start, mild'.start] at reached
+    have : δ ≤ growth * δ := le_mul_of_one_le_left δ_pos.le one_le
     linarith
   have until_τ : ∀ t ∈ Icc 0 τ, ‖y' t - y t‖ ≤ far := by
     have closure_eq : closure (Ico 0 τ) = Icc 0 τ := closure_Ico τ_pos.ne
@@ -153,27 +133,13 @@ theorem IsMild.exists_near {F : E → E} {K R T : ℝ} {y₀ : E} {y : ℝ → E
     have := until_τ t t_mem
     have := min_le_right ε 1
     linarith
-  have near := IsMild.norm_sub_le_of_rate (T := τ) (F := fun _ => F) (F' := fun _ => F')
-    ⟨mild.continuousOn.mono (Icc_subset_Icc_right τ_le),
-      fun t t_mem => mild.eq t ⟨t_mem.1, t_mem.2.trans τ_le⟩⟩
-    ⟨mild'.continuousOn.mono (Icc_subset_Icc_right τ_mem.2),
-      fun t t_mem => mild'.eq t ⟨t_mem.1, t_mem.2.trans τ_mem.2⟩⟩ spreading K_nonneg δ_pos.le
-    ((F_continuous.comp (mild.continuousOn.mono (Icc_subset_Icc_right τ_le))
-      y_le).intervalIntegrable_of_Icc τ_mem.1)
-    ((continuous'.comp (mild'.continuousOn.mono (Icc_subset_Icc_right τ_mem.2))
-      y'_le).intervalIntegrable_of_Icc τ_mem.1)
+  have near := spreading.norm_sub_lt_of_known (ε := far) (T := T) (T' := τ) T_mem.2 mild.law
+    (spreading.mono mild'.law τ_mem) ⟨τ_mem.1, τ_le⟩ K_nonneg δ_pos.le far_pos δ_growth.le
+    (by rwa [mild.start, mild'.start])
     (fun t t_mem => by
-      have split := norm_sub_le_norm_sub_add_norm_sub (F' (y' t)) (F (y' t)) (F (y t))
-      linarith [rates _ (y'_le t t_mem), lipschitz _ _ (y'_le t t_mem) (y_le t t_mem)])
+      have split := norm_sub_le_norm_sub_add_norm_sub (F' t (y' t)) (F t (y' t)) (F t (y t))
+      linarith [rates t _ (y'_le t t_mem), lipschitz t _ _ (y'_le t t_mem) (y_le t t_mem)])
     τ ⟨τ_mem.1, le_rfl⟩
-  have small : (‖y₀' - y₀‖ + δ * τ) * Real.exp (K * τ) ≤ δ * growth := by
-    have exp_le : Real.exp (K * τ) ≤ Real.exp (K * T) :=
-      Real.exp_le_exp.mpr (mul_le_mul_of_nonneg_left τ_le K_nonneg)
-    have sum_le : ‖y₀' - y₀‖ + δ * τ ≤ δ * (1 + T) := by
-      nlinarith [mul_le_mul_of_nonneg_left τ_le δ_pos.le]
-    calc _ ≤ δ * (1 + T) * Real.exp (K * T) :=
-          mul_le_mul sum_le exp_le (Real.exp_pos _).le (by positivity)
-      _ = δ * growth := by simp only [growth]; ring
-  linarith
+  exact not_lt.mpr reached near
 
 end MicroSimulator

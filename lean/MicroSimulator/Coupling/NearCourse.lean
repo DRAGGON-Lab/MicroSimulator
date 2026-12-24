@@ -349,21 +349,9 @@ end Rate
 /-! ### Courses -/
 
 variable {σ κ ι J : Type*} [Fintype κ] [Fintype ι] [Fintype J] {device : Device σ}
-  [IsFiniteMeasure device.volume] {colony : MovingColony device.volume κ ι J} {level : κ → σ → ℝ}
-  {D : κ → ℝ} {T : ℝ} {c₀ : κ → Lp ℝ 2 device.volume} {z₀ : J → ℝ}
-  {p : ℝ → κ → device.SoluteField} {z : ℝ → J → ℝ}
-
-/-- A signal of a course, as a solution whose rate is known. -/
-theorem IsCourse.isMild_signal (course : colony.IsCourse level D T c₀ z₀ p z) {v : ℝ}
-    {S : κ → ℝ → Lp ℝ 2 device.volume →L[ℝ] Lp ℝ 2 device.volume}
-    {S' : κ → ℝ → AmountField device.volume →L[ℝ] AmountField device.volume}
-    (diffusion : ∀ k, device.IsDiffusion (level k) (D k) v (S k) (S' k)) (T_nonneg : 0 ≤ T) {R : ℝ}
-    (within : ∀ t ∈ Icc 0 T, ‖contents (fun k => (p t k).fst) (z t)‖ ≤ R) (k : κ) :
-    IsMild (S k) (fun t _ => made colony v p z k t) T (c₀ k) fun t => (p t k).fst where
-  continuousOn := course.continuousOn_signal diffusion T_nonneg within k
-  eq t t_mem := by
-    rw [← course.c_start k]
-    exact (course.isFed diffusion T_nonneg within k).2 t t_mem
+  [IsFiniteMeasure device.volume] {colony : MovingColony device.volume κ ι J}
+  {level : κ → ℝ → σ → ℝ} {D : κ → ℝ} {u : ℝ → device.Flow} {T : ℝ}
+  {c₀ : κ → Lp ℝ 2 device.volume} {z₀ : J → ℝ} {p : ℝ → κ → device.SoluteField} {z : ℝ → J → ℝ}
 
 /-- A multiple of what is small is small. -/
 private theorem eventually_mul_le {a b : ℝ} (b_pos : 0 < b) : ∀ᶠ δ in 𝓝[>] (0 : ℝ), a * δ ≤ b := by
@@ -372,43 +360,29 @@ private theorem eventually_mul_le {a b : ℝ} (b_pos : 0 < b) : ∀ᶠ δ in �
     ?_).mono fun _ => le_of_lt)
   simpa using b_pos
 
-variable [IsEmpty σ]
-
 /-- **Near colonies with near starts have near contents.** -/
-theorem IsCourse.exists_contents_near (course : colony.IsCourse level D T c₀ z₀ p z)
-    (diffuses : ∀ k, device.Diffuses (level k)) (D_pos : ∀ k, 0 < D k)
-    (bounded : κ → Bornology.IsBounded device.Ω) (T_nonneg : 0 ≤ T) :
+theorem IsCourse.exists_contents_near (course : colony.IsCourse level D u T c₀ z₀ p z)
+    (carries : ∀ k, device.Carries (level k) (D k) u T) (T_nonneg : 0 ≤ T) :
     ∃ M : ℝ, ∀ ε > 0, ∀ᶠ δ in 𝓝[>] (0 : ℝ), ∀ colony' : MovingColony device.volume κ ι J,
       colony.IsNear colony' M δ → ∀ c₀' z₀' p' z', ∀ T' ∈ Icc 0 T, (∀ k, ‖c₀' k - c₀ k‖ ≤ δ) →
-        ‖z₀' - z₀‖ ≤ δ → colony'.IsCourse level D T' c₀' z₀' p' z' → ∀ t ∈ Icc 0 T',
+        ‖z₀' - z₀‖ ≤ δ → colony'.IsCourse level D u T' c₀' z₀' p' z' → ∀ t ∈ Icc 0 T',
           ‖contents (fun k => (p' t k).fst) (z' t) - contents (fun k => (p t k).fst) (z t)‖ <
             ε := by
-  obtain ⟨R, within⟩ := course.exists_le bounded T_nonneg
-  choose _ diffuses using diffuses
-  choose S S' diffusion using fun k => diffuses k (D k) 0 (D_pos k) le_rfl
-  have spreading := isSpreading_spreadContents (J := J) (fun k => (diffusion k).spreading')
-    (le_refl (0 : ℝ))
-  have mild := course.isMild diffusion le_rfl T_nonneg within
+  obtain ⟨R, within⟩ := course.exists_le T_nonneg
+  have spreading := isSpreading_carriedContents (J := J) carries le_rfl
+  have mild := course.isMild carries le_rfl T_nonneg
   obtain ⟨K, K_nonneg, lipschitz⟩ := colony.isLipschitzWithin_shifted (R + 1) 0
   obtain ⟨M, reacts⟩ := colony.exists_reaction_near (R + 1)
   refine ⟨M, fun ε ε_pos => ?_⟩
-  obtain ⟨δ₁, δ₁_pos, near_amounts⟩ := mild.exists_near spreading T_nonneg within K_nonneg
-    lipschitz ε_pos
+  obtain ⟨δ₁, δ₁_pos, near_amounts⟩ := mild.exists_near spreading ⟨T_nonneg, le_rfl⟩ within
+    K_nonneg (fun _ => lipschitz) ε_pos
   obtain ⟨δ₂, δ₂_pos, near_reaction⟩ := reacts δ₁ δ₁_pos
-  have zero (c : κ → Lp ℝ 2 device.volume) (z : J → ℝ) :
-      spreadContents S' 0 0 (contents c z) = contents c z := by
-    refine Prod.ext (funext fun k => (diffusion k).zero' _) ?_
-    change Real.exp (-(0 * max 0 0)) • z = z
-    simp
   filter_upwards [eventually_mul_le (a := 1) δ₂_pos, eventually_mul_le (a := 1) δ₁_pos,
     eventually_mul_le (a := ‖toAmount device.volume‖) δ₁_pos] with δ le₂ le₁ amount_le
   rw [one_mul] at le₂ le₁
   intro colony' near c₀' z₀' p' z' T' T'_mem c₀_near z₀_near course'
-  obtain ⟨R', within'⟩ := course'.exists_le bounded T'_mem.1
-  refine near_amounts (fun y => (0 : ℝ) • y + colony'.reaction y) _ _ T' T'_mem
-    (course'.isMild diffusion le_rfl T'_mem.1 within')
-    ((colony'.isLipschitzWithin_shifted (R + 1) 0).continuousOn_comp continuousOn_id
-      fun _ => id) (zero _ _) (zero _ _) ?_ fun x x_le => ?_
+  refine near_amounts (fun _ y => (0 : ℝ) • y + colony'.reaction y) _ _ T' T'_mem
+    (course'.isMild (fun k => (carries k).mono T'_mem) le_rfl T'_mem.1) ?_ fun _ x x_le => ?_
   · refine max_le ((pi_norm_le_iff_of_nonneg δ₁_pos.le).mpr fun k => ?_) (z₀_near.trans le₁)
     change ‖toAmount _ (c₀' k) - toAmount _ (c₀ k)‖ ≤ δ₁
     rw [← map_sub]
@@ -417,49 +391,27 @@ theorem IsCourse.exists_contents_near (course : colony.IsCourse level D T c₀ z
   · rw [add_sub_add_left_eq_sub]
     exact near_reaction colony' (near.mono le_rfl le₂) x x_le
 
-/-- **Signals that are changed at near rates are near**, for square-integrable fields. -/
-theorem IsCourse.norm_signal_sub_lt (course : colony.IsCourse level D T c₀ z₀ p z)
-    (bounded : κ → Bornology.IsBounded device.Ω) (diffuses : ∀ k, device.Diffuses (level k))
-    (D_pos : ∀ k, 0 < D k) {colony' : MovingColony device.volume κ ι J} {T' : ℝ}
-    (T'_mem : T' ∈ Icc 0 T) {c₀' : κ → Lp ℝ 2 device.volume} {z₀' : J → ℝ}
-    {p' : ℝ → κ → device.SoluteField} {z' : ℝ → J → ℝ}
-    (course' : colony'.IsCourse level D T' c₀' z₀' p' z') {k : κ} {K δ ε : ℝ} (K_nonneg : 0 ≤ K)
-    (ε_pos : 0 < ε) (δ_nonneg : 0 ≤ δ) (small : (1 + T) * Real.exp (K * T) * δ ≤ ε / 2)
-    (start : ‖c₀' k - c₀ k‖ ≤ δ)
-    (near : ∀ t ∈ Icc 0 T', ‖made colony' 0 p' z' k t - made colony 0 p z k t‖ ≤
-      δ + K * ‖(p' t k).fst - (p t k).fst‖) :
-    ∀ t ∈ Icc 0 T', ‖(p' t k).fst - (p t k).fst‖ < ε := by
-  have T_nonneg : 0 ≤ T := T'_mem.1.trans T'_mem.2
-  obtain ⟨R, within⟩ := course.exists_le bounded T_nonneg
-  obtain ⟨R', within'⟩ := course'.exists_le bounded T'_mem.1
-  choose _ diffuses using diffuses
-  choose S S' diffusion using fun k => diffuses k (D k) 0 (D_pos k) le_rfl
-  exact (course.isMild_signal diffusion T_nonneg within k).norm_sub_lt_of_known
-    (course'.isMild_signal diffusion T'_mem.1 within' k) (diffusion k).spreading T'_mem K_nonneg
-    δ_nonneg (course.isFed diffusion T_nonneg within k).1
-    (course'.isFed diffusion T'_mem.1 within' k).1 ε_pos small start near
-
 /-- **Near colonies with near starts have near courses.** The cells of the other colony may take no
 more of what they read than `L` times as much, for one `L` that is given beforehand. -/
-theorem IsCourse.exists_near (course : colony.IsCourse level D T c₀ z₀ p z)
-    (diffuses : ∀ k, device.Diffuses (level k)) (D_pos : ∀ k, 0 < D k)
-    (bounded : κ → Bornology.IsBounded device.Ω) (T_nonneg : 0 ≤ T) :
+theorem IsCourse.exists_near (course : colony.IsCourse level D u T c₀ z₀ p z)
+    (carries : ∀ k, device.Carries (level k) (D k) u T) (T_nonneg : 0 ≤ T) :
     ∃ M : ℝ, ∀ L : ℝ, ∀ ε > 0, ∃ δ > 0, ∀ colony' : MovingColony device.volume κ ι J,
       colony.IsNear colony' M δ →
       (∀ s, ‖s‖ ≤ M → ∀ i k, 0 ≤ s.1 i k → colony'.takes s i k ≤ L * s.1 i k) →
       ∀ c₀' z₀' p' z', ∀ T' ∈ Icc 0 T, (∀ k, ‖c₀' k - c₀ k‖ ≤ δ) → ‖z₀' - z₀‖ ≤ δ →
-        colony'.IsCourse level D T' c₀' z₀' p' z' →
+        colony'.IsCourse level D u T' c₀' z₀' p' z' →
           ∀ t ∈ Icc 0 T', (∀ k, ‖(p' t k).fst - (p t k).fst‖ < ε) ∧ ‖z' t - z t‖ < ε := by
-  obtain ⟨M₁, near_contents⟩ := course.exists_contents_near diffuses D_pos bounded T_nonneg
-  obtain ⟨R, within⟩ := course.exists_le bounded T_nonneg
+  obtain ⟨M₁, near_contents⟩ := course.exists_contents_near carries T_nonneg
+  obtain ⟨R, within⟩ := course.exists_le T_nonneg
+  -- how far apart two signals get
+  choose A spreading using fun k => (carries k).exists_isSpreading le_rfl
+  have A_pos (k : κ) : 0 < A k := zero_lt_one.trans_le (spreading k).one_le
   have R_nonneg : 0 ≤ R := (norm_nonneg _).trans (within 0 ⟨le_rfl, T_nonneg⟩)
   obtain ⟨m, m_nonneg, senses_le⟩ := (colony.isLipschitzWithin_senses R).exists_le
   obtain ⟨K', K'_nonneg, senses_near⟩ := colony.isLipschitzWithin_senses (R + 1)
   obtain ⟨L₀, L₀_nonneg, takes_le⟩ := colony.exists_takes_le R
-  have signal_continuous (k : κ) : ContinuousOn (fun t => (p t k).fst) (Icc 0 T) := by
-    choose _ diffuses using diffuses
-    choose S S' diffusion using fun k => diffuses k (D k) 0 (D_pos k) le_rfl
-    exact course.continuousOn_signal diffusion T_nonneg within k
+  have signal_continuous (k : κ) : ContinuousOn (fun t => (p t k).fst) (Icc 0 T) :=
+    (course.signals k).continuousOn
   have z_continuous : ContinuousOn z (Icc 0 T) :=
     continuousOn_pi.mpr fun j => (course.numbers j).continuousOn T_nonneg
   refine ⟨max M₁ (max (m + 1) (R + 1)), fun L ε ε_pos => ?_⟩
@@ -470,8 +422,10 @@ theorem IsCourse.exists_near (course : colony.IsCourse level D T c₀ z₀ p z)
     z_continuous (fun t t_mem => senses_le _ (within t t_mem)) (fun _ _ _ => rfl)
     (fun t t_mem i => (takes_le _ (within t t_mem) i k).trans
       (mul_le_mul_of_nonneg_right (le_max_right _ _) (norm_nonneg _)))
-  let growth (k : κ) : ℝ := (1 + T) * Real.exp (K₂ k * T)
-  have growth_pos (k : κ) : 0 < growth k := by positivity
+  let growth (k : κ) : ℝ := A k * (1 + T) * Real.exp (A k * K₂ k * T)
+  have growth_pos (k : κ) : 0 < growth k := by
+    have := A_pos k
+    positivity
   let slack (k : κ) : ℝ := ε / (2 * growth k)
   have slack_pos (k : κ) : 0 < slack k := div_pos ε_pos (mul_pos two_pos (growth_pos k))
   have slack_eq (k : κ) : growth k * slack k = ε / 2 := by
@@ -523,8 +477,11 @@ theorem IsCourse.exists_near (course : colony.IsCourse level D T c₀ z₀ p z)
     linarith
   refine fun t t_mem => ⟨fun k => ?_, (norm_snd_le _).trans_lt
     ((amounts t t_mem).trans_le ((min_le_left _ _).trans (min_le_left _ _)))⟩
-  refine course.norm_signal_sub_lt bounded diffuses D_pos T'_mem course' (K₂_nonneg k) ε_pos
-    (slack_pos k).le (slack_eq k).le ((c₀_near k).trans (slack_le k)) (fun t t_mem => ?_) t t_mem
+  refine (spreading k).norm_sub_lt_of_known le_rfl (course.law_signal T_nonneg le_rfl k)
+    (course'.law_signal T'_mem.1 le_rfl k) T'_mem (K₂_nonneg k) (slack_pos k).le ε_pos
+    (slack_eq k).le ?_ (fun t t_mem => ?_) t t_mem
+  · rw [course.c_start, course'.c_start]
+    exact (c₀_near k).trans (slack_le k)
   have t_mem' : t ∈ Icc 0 T := ⟨t_mem.1, t_mem.2.trans T'_mem.2⟩
   have now := sensed t t_mem
   have s'_le : ‖colony'.senses (contents (fun k => (p' t k).fst) (z' t))‖ ≤

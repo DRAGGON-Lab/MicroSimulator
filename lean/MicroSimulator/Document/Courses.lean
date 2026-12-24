@@ -364,6 +364,7 @@ theorem isSolution_motionOf (T_nonneg : 0 ≤ T) (pressed : ∀ i, (start.cell i
     (z_start : z 0 = numbersOf start.cell) (ofCells : ∀ t ∈ Icc 0 T, IsOfCells (z t))
     (numbers : ∀ j, Integrates T (fun t => z t j) fun t => changeOf (ρ t, z t) j)
     (c_start : ∀ k, (p 0 k).fst = start.c k)
+    (c_continuous : ∀ k, ContinuousOn (fun t => (p t k).fst) (Icc 0 T))
     (square_integrable : ∀ k, MemLp (fun t => p t k) 2 (volume.restrict (Icc 0 T)))
     (c_mem : ∀ k, ∀ᵐ t, t ∈ Icc 0 T → p t k ∈ model.device.solutes nofun)
     (c_nonneg : ∀ k, ∀ t ∈ Icc 0 T, 0 ≤ (p t k).fst)
@@ -419,6 +420,7 @@ theorem isSolution_motionOf (T_nonneg : 0 ≤ T) (pressed : ∀ i, (start.cell i
     species_nonneg := fun t _ i q =>
       div_nonneg (le_max_right _ _) (cellOf (z t) i).rest.B_pos.le
     waits := fun i => integrates_const T (start.cell i).waited
+    c_continuous := c_continuous
     square_integrable := square_integrable
     c_mem := c_mem
     c_nonneg := c_nonneg
@@ -507,10 +509,11 @@ variable {limits : model.Limits} {reach : ℝ} (inRange : InRange limits reach s
 change at their signal rate. -/
 theorem transport_eq
     (tents : weights.AreTents) {s : Sensed start} (senses : Senses motion t s)
-    (still : motion.u t = 0)
+    {w : model.device.Flow} (flowing : (motion.u t).fst =ᵐ[model.device.volume] w)
     (k : Fin model.names.signals) {φ : ℝ³ → ℝ} (test : model.device.IsTestSolute 0 φ) :
     model.coupled.transport (motion.instant start.t t) k φ =
-      -(model.coupled.D k * ∫ x in model.device.Ω, ⟪(motion.c t k).snd x, ∇ φ x⟫) -
+      (∫ x in model.device.Ω,
+          ⟪(motion.c t k).fst x • w x - model.coupled.D k • (motion.c t k).snd x, ∇ φ x⟫) -
         0 * (∫ x in model.device.Ω, (motion.c t k).fst x * φ x) +
         ∫ x in model.device.Ω,
           (moving inRange sound weights).signalRate 2 s k (motion.c t k).fst x * φ x := by
@@ -519,20 +522,16 @@ theorem transport_eq
         ∫ x in model.device.Ω, (weights.near s.2 i).w x * f x := by
     rw [tents.near_eq s.2 i, senses.rod_eq i]
     rfl
-  -- diffusion
+  -- flow and diffusion
   have spreads : ∫ x in model.device.Ω, ⟪(motion.c t k).fst x • (motion.u t).fst x -
       (model.coupled.D k * model.coupled.slowing (motion.rod t) (fun i => (motion.cell t i).mark) x)
         • (motion.c t k).snd x, ∇ φ x⟫ =
-      -(model.coupled.D k * ∫ x in model.device.Ω, ⟪(motion.c t k).snd x, ∇ φ x⟫) := by
-    rw [← integral_const_mul, ← integral_neg]
-    have none : (motion.u t).fst =ᵐ[model.device.volume] 0 := by
-      rw [still]
-      exact Lp.coeFn_zero _ _ _
+      ∫ x in model.device.Ω,
+        ⟪(motion.c t k).fst x • w x - model.coupled.D k • (motion.c t k).snd x, ∇ φ x⟫ := by
     refine integral_congr_ae ?_
-    filter_upwards [none] with x x_none
+    filter_upwards [flowing] with x same
     change ⟪_ - (model.coupled.D k * 1) • _, _⟫ = _
-    rw [x_none, Pi.zero_apply, smul_zero, zero_sub, inner_neg_left, mul_one, inner_smul_left]
-    rfl
+    rw [same, mul_one]
   -- what the cells break down
   have broken : ∫ x in model.device.Ω, model.coupled.loss (motion.instant start.t t) k x *
       (motion.c t k).fst x * φ x =
