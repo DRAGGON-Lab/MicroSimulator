@@ -10,6 +10,7 @@ public import MicroSimulator.Document.Bound
 public import MicroSimulator.Document.Valid
 public import MicroSimulator.Document.Contact
 public import MicroSimulator.Document.Meaning
+public import MicroSimulator.Document.Counts
 public import MicroSimulator.Document.Start
 public import MicroSimulator.Document.Growth
 public import MicroSimulator.Document.Holds
@@ -57,8 +58,9 @@ rules in the language of `Expression` and its random quantities in that of `Dist
 `Resolved` writes out the species that a rule holds at a value. `Valid` is the check that a document
 passes before it runs, for which `Bound` works out how large each rule can be and how it grows.
 `Contact` turns the walls and stiffnesses of a document into the surfaces and pairs that push its
-cells. `Meaning` is the coupled model that a document describes, and `Start` the states that it may
-start from.
+cells. `Meaning` is the coupled model that a document describes, `Counts` says what the descendants
+of a cell can hold once divisions have dealt its counts out, and `Start` gives the states that a
+document may start from.
 
 What the check says of a rule is true. `Growth` says what it means for a value to grow with
 monomials, `Holds` and `Functions` prove the arithmetic of bounds, `Sound` concludes it for every

@@ -83,7 +83,7 @@ omit sound covered in
 theorem decided_of_eq {now : model.Posture} (same : now = settled state) {i : now.alive}
     (decided : ¬ model.events.OnEdge now i (draws.ofCondition i (now.cell i))) (j : state.alive)
     (own : (j : Name) = i) :
-    ¬ (strainAt j).OnEdge (drawn draws state j) (state.cell j).rest.p := by
+    ¬ (strainAt j).OnEdge (drawn draws state j) (state.cell j) := by
   subst same
   obtain rfl : j = i := Subtype.ext own
   exact decided

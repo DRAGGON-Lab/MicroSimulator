@@ -43,12 +43,8 @@ noncomputable def Document.Strain.daughter
   ⟨(rod.towards (parent.rest.p + strain.turn u parent.rest.p second)).lengthened share, share,
     strain.inherits u parent.q second,
     { parent.mark with
+      property := strain.deals u (strain.biomassShare u parent) parent.mark.property second
       divisionLength := strain.nextDivision (drawFor u second 3) rod.l }, 0, 0, 0⟩
-
-/-- The share that the numbers drawn give the first daughter. -/
-noncomputable def Document.Strain.share : ℝ :=
-  let share : ℝ := strain.divisionFraction.elim (1 / 2) (·.sample (u 0))
-  open Classical in if 0 < share ∧ share < 1 then share else 1 / 2
 
 /-- The shares of a division depend on nothing but the numbers drawn. -/
 theorem Document.Strain.α_division (rod : Rod) (room : 2 * rod.r ≤ rod.l) :
@@ -178,12 +174,29 @@ theorem Document.Strain.divisionLength_daughter :
 
 end Formulas
 
+/-- **How many molecules a daughter takes** is the same for near shares of the biomass, unless the
+number drawn for one is just the share. -/
+theorem eventually_taken_eq {B : Type*} {l : Filter B} {f : B → ℝ} {share : ℝ}
+    (tendsto : Tendsto f l (𝓝 share)) {n : ℕ} {u : ℕ → unitInterval}
+    (decided : ∀ m < n, (u m : ℝ) ≠ share) : ∀ᶠ b in l, taken n (f b) u = taken n share u := by
+  have each : ∀ᶠ b in l, ∀ m ∈ Finset.range n, ((u m : ℝ) < f b ↔ (u m : ℝ) < share) := by
+    refine (Finset.eventually_all _).mpr fun m m_mem => ?_
+    rcases (decided m (Finset.mem_range.mp m_mem)).lt_or_gt with less | more
+    · exact (tendsto.eventually_const_lt less).mono fun _ near => iff_of_true near less
+    · exact (tendsto.eventually_lt_const more).mono fun _ near =>
+        iff_of_false near.not_gt more.not_gt
+  refine each.mono fun b same => ?_
+  unfold taken Reactions.dealt
+  refine List.countP_congr fun v v_mem => ?_
+  obtain ⟨m, m_mem, rfl⟩ := List.mem_map.mp v_mem
+  simpa using same m (by simpa using m_mem)
+
 variable {B : Type*} {l : Filter B} {f : B → Cell (Fin names.species) (Mark names)}
   {parent : Cell (Fin names.species) (Mark names)}
 
 /-- **The turns of the daughters of near cells are near**, unless the division is on an edge. -/
 theorem Document.Strain.tendsto_turn (tendsto : Tendsto f l (𝓝 parent))
-    (decided : ¬ strain.OnEdge u parent.rest.p) (second : Bool) :
+    (decided : ¬ strain.OnEdge u parent) (second : Bool) :
     Tendsto (fun b => strain.turn u (f b).rest.p second) l
       (𝓝 (strain.turn u parent.rest.p second)) := by
   refine Tendsto.add_const _ (Tendsto.sub ?_ tendsto.cell_p)
@@ -194,7 +207,7 @@ theorem Document.Strain.tendsto_turn (tendsto : Tendsto f l (𝓝 parent))
   | across =>
     dsimp only
     have some : strain.drawnAcross u parent.rest.p second ≠ 0 := fun none =>
-      decided ⟨axis, second, none⟩
+      decided (.inl ⟨axis, second, none⟩)
     have near : Tendsto (fun b => strain.drawnAcross u (f b).rest.p second) l
         (𝓝 (strain.drawnAcross u parent.rest.p second)) :=
       tendsto_const_nhds.sub ((tendsto_const_nhds.inner tendsto.cell_p).smul tendsto.cell_p)
@@ -202,10 +215,47 @@ theorem Document.Strain.tendsto_turn (tendsto : Tendsto f l (𝓝 parent))
     exact ((near.norm.inv₀ (norm_ne_zero_iff.mpr some)).smul near).congr'
       ((near.eventually_ne some).mono fun _ some => (ite_eq_right some).symm)
 
+/-- **The first daughter's share of the biomass varies continuously** with the cell. -/
+theorem Document.Strain.tendsto_biomassShare (tendsto : Tendsto f l (𝓝 parent)) :
+    Tendsto (fun b => strain.biomassShare u (f b)) l (𝓝 (strain.biomassShare u parent)) := by
+  have caps := (tendsto_const_nhds (x := (2 : ℝ))).mul tendsto.cell_r
+  have length := (((tendsto_const_nhds (x := strain.share u)).mul
+    (tendsto.cell_pressed_l.sub caps)).add
+      ((tendsto_const_nhds (x := strain.share u)).mul tendsto.cell_C)).max
+        (tendsto_const_nhds (x := (0 : ℝ)))
+  have disk := (tendsto_const_nhds (x := Real.pi)).mul (tendsto.cell_r.pow 2)
+  have r_pos := parent.rest.r_pos
+  have l_nonneg := parent.rest.l_nonneg
+  refine (disk.mul (length.add caps)).div (disk.mul (tendsto.cell_l.add caps)) ?_
+  exact (mul_pos (mul_pos Real.pi_pos (pow_pos r_pos 2)) (by linarith)).ne'
+
+/-- **The daughters of near cells are dealt the same**, unless the division is on an edge. -/
+theorem Document.Strain.eventually_deals_eq (tendsto : Tendsto f l (𝓝 parent))
+    (decided : ¬ strain.OnEdge u parent) (second : Bool) :
+    ∀ᶠ b in l, strain.deals u (strain.biomassShare u (f b)) (f b).mark.property second =
+      strain.deals u (strain.biomassShare u parent) parent.mark.property second := by
+  have near := strain.tendsto_biomassShare u tendsto
+  have molecules : ∀ᶠ b in l, ∀ p ∈ strain.shares,
+      taken (countOf (parent.mark.property p)) (strain.biomassShare u (f b))
+          (strain.moleculesFor u p) =
+        taken (countOf (parent.mark.property p)) (strain.biomassShare u parent)
+          (strain.moleculesFor u p) := by
+    refine eventually_all.mpr fun p => eventually_imp_distrib_left.mpr fun shared => ?_
+    exact eventually_taken_eq near fun m m_lt same => decided (.inr ⟨p, shared, m, m_lt, same⟩)
+  filter_upwards [tendsto.cell_mark.mark_kept, molecules] with b kept same
+  rw [show (f b).mark.property = parent.mark.property from congrArg Prod.fst kept]
+  funext p
+  unfold deals
+  split
+  · rfl
+  · by_cases shared : p ∈ strain.shares
+    · simp only [ite_eq_left shared, same p shared]
+    · simp only [ite_eq_right shared]
+
 /-- **The daughters of near cells are near**, where all have room to divide and the division is not
 on an edge. -/
 theorem Document.Strain.tendsto_daughter (tendsto : Tendsto f l (𝓝 parent))
-    (decided : ¬ strain.OnEdge u parent.rest.p)
+    (decided : ¬ strain.OnEdge u parent)
     (room : 2 * parent.rest.r ≤ parent.pressed.l)
     (rooms : ∀ b, 2 * (f b).rest.r ≤ (f b).pressed.l) (second : Bool) :
     Tendsto (fun b => strain.daughter u (f b) (rooms b) second) l
@@ -235,7 +285,10 @@ theorem Document.Strain.tendsto_daughter (tendsto : Tendsto f l (𝓝 parent))
     | none => exact tendsto.cell_q q
     | some factor => exact tendsto_const_nhds.max ((tendsto.cell_q q).mul_const _)
   · exact tendsto.cell_mark.mark_strain
-  · exact tendsto.cell_mark.mark_kept
+  · filter_upwards [strain.eventually_deals_eq u tendsto decided second,
+      tendsto.cell_mark.mark_kept] with b dealt kept
+    exact Prod.ext dealt
+      (show (f b).mark.fixed = parent.mark.fixed from congrArg Prod.snd kept)
   · simp only [Strain.divisionLength_daughter]
     unfold nextDivision
     cases strain.divisionLength with
@@ -381,7 +434,7 @@ private theorem tendsto_remove :
 /-- **What near states leave where the cell divides is near.** -/
 private theorem tendsto_divide {kind : Condition} (divides : kind.Divides)
     (due : 0 ≤ marginOf start i kind)
-    (decided : ¬ (strainAt i).OnEdge (drawn draws start i) (start.cell i).rest.p)
+    (decided : ¬ (strainAt i).OnEdge (drawn draws start i) (start.cell i))
     (dues : ∀ᶠ alike in F, 0 ≤ marginOf alike.state i kind) :
     Tendsto (fun alike => leave draws alike.state i) F (𝓝 (leave draws start i)) := by
   classical
@@ -499,7 +552,7 @@ theorem tendsto_leave (sound : model.isSound) (covered : model.coversDevice)
     (due : IsDueTo draws start name) {cause : Option Condition}
     (one : ∀ other, 0 ≤ excessOf draws start name other → other = cause)
     (decided : ¬ (strainAt ⟨name, due.mem⟩).OnEdge (drawn draws start ⟨name, due.mem⟩)
-      (start.cell ⟨name, due.mem⟩).rest.p) :
+      (start.cell ⟨name, due.mem⟩)) :
     Tendsto (fun state => leave draws state name)
       (𝓝[statesInRange limits ∩ {state | IsDueTo draws state name}] start)
         (𝓝 (leave draws start name)) := by

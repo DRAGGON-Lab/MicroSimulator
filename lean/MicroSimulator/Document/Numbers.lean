@@ -621,36 +621,28 @@ omit inRange in
 /-- The conditions of the check on a rule of expression. -/
 theorem keeps_expression (n : Fin model.names.strains) (q : Fin model.names.species) :
     (model.strain n).keepsNonneg model.mechanics.enabled ((model.strain n).expression q)
-      (.species q) := by
-  have strain := isSound_strain sound n
-  simp only [Strain.isSound, Bool.and_eq_true] at strain
-  exact of_decide_eq_true strain.1.1.1.1.1.1.2 q
+      (.species q) :=
+  (Strain.facts (isSound_strain sound n)).expression q
 
 omit inRange in
 /-- The conditions of the check on a rule of exchange. -/
 theorem keeps_exchange (n : Fin model.names.strains) (k : Fin model.names.signals) :
     (model.strain n).keepsNonneg model.mechanics.enabled ((model.strain n).exchange k)
-      (.signal k) := by
-  have strain := isSound_strain sound n
-  simp only [Strain.isSound, Bool.and_eq_true] at strain
-  exact of_decide_eq_true strain.1.1.1.1.1.2 k
+      (.signal k) :=
+  (Strain.facts (isSound_strain sound n)).exchange k
 
 omit inRange in
 /-- The growth of a cell has a bound that is not negative. -/
 theorem exists_growthBound (n : Fin model.names.strains) :
-    ∃ x, (model.strain n).growthBound model.mechanics.enabled none = some x ∧ x.isNonneg := by
-  have strain := isSound_strain sound n
-  simp only [Strain.isSound, Bool.and_eq_true] at strain
-  exact (Option.any_eq_true _ _).mp strain.1.1.1.1.1.1.1
+    ∃ x, (model.strain n).growthBound model.mechanics.enabled none = some x ∧ x.isNonneg :=
+  (Option.any_eq_true _ _).mp (Strain.facts (isSound_strain sound n)).growth
 
 omit inRange in
 /-- The degradation of a signal has a bound that is not negative. -/
 theorem exists_degradation {i : start.alive} {k : Fin model.names.signals} :
     (strainAt i).degradation k = none ∨ ∃ rule x, (strainAt i).degradation k = some rule ∧
       rule.bound ((strainAt i).rules model.mechanics.enabled none) = some x ∧ x.isNonneg := by
-  have strain := isSound_strain sound (start.cell i).mark.strain
-  simp only [Strain.isSound, Bool.and_eq_true] at strain
-  have meets := of_decide_eq_true strain.1.1.1.1.2 k
+  have meets := (Strain.facts (isSound_strain sound (start.cell i).mark.strain)).degradation k
   cases rule : (strainAt i).degradation k with
   | none => exact .inl rfl
   | some rule' =>
@@ -694,7 +686,7 @@ theorem locallyLipschitz_swimOf (i : start.alive) :
   unfold swimOf
   simp only [strainAt_alike]
   exact locallyLipschitz_valueOf_of_meets inRange sound i
-    (Strain.meets_motility (isSound_strain sound _)).1
+    (Strain.facts (isSound_strain sound _)).swimming
 
 /-- **They tumble at a rate that varies continuously.** -/
 theorem locallyLipschitz_tumbleOf (i : start.alive) :
@@ -706,7 +698,7 @@ theorem locallyLipschitz_tumbleOf (i : start.alive) :
   · exact .const 0
   · exact locallyLipschitz_max_zero
       (locallyLipschitz_valueOf_of_meets inRange sound i
-        (Strain.meets_motility (isSound_strain sound _)).2)
+        (Strain.facts (isSound_strain sound _)).tumbling)
 
 /-- A rate that the check accepts varies continuously. -/
 theorem locallyLipschitz_rateOf {i : start.alive}

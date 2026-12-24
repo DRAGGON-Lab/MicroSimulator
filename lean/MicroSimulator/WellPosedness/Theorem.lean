@@ -35,7 +35,7 @@ theorem exists_outcome (sound : model.isSound) (covered : model.coversDevice) :
       ∃ outcome : Draws → model.State, AEMeasurable outcome Draws.law ∧
         ∀ᵐ draws ∂Draws.law, model.coupled.Reaches draws start T (outcome draws) := by
   intro start allowed T later
-  obtain ⟨limits, reach, inRange⟩ := IsStart.exists_inRange allowed
+  obtain ⟨limits, reach, inRange⟩ := IsStart.exists_inRange sound allowed
   refine ⟨fun draws => outcome T draws start,
     (stronglyMeasurable_outcome sound covered ⟨reach, inRange⟩ later).measurable.aemeasurable, ?_⟩
   filter_upwards [existsUnique_reaches sound covered start allowed] with draws one

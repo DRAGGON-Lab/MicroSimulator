@@ -3,6 +3,7 @@ module
 public import MicroSimulator.Coupling.RandomState /- State.stronglyMeasurable_of_names -/
 public import MicroSimulator.Document.Commute /- look_leave_of_divides -/
 public import MicroSimulator.Document.Random /- Distribution.measurable_sample -/
+public import Mathlib.MeasureTheory.Function.Floor /- Nat.measurable_floor -/
 
 /-!
 # What an event leaves is measurable
@@ -91,6 +92,148 @@ theorem measurable_tumbleDirection (inPlane : Bool) :
   · exact width.mul (Real.measurable_cos.comp angle)
   · exact width.mul (Real.measurable_sin.comp angle)
   · exact height
+
+/-! ### Counts that are dealt out -/
+
+section Counts
+
+/-- How many molecules a daughter takes is measurable. -/
+theorem measurable_taken (n : ℕ) {share : Ω → ℝ} (measurable : Measurable share)
+    {u : Ω → ℕ → unitInterval} (numbers : Measurable u) :
+    Measurable fun ω => taken n (share ω) (u ω) := by
+  classical
+  induction n with
+  | zero => exact measurable_const
+  | succ n step =>
+    have last : MeasurableSet {ω | (u ω n : ℝ) < share ω} := measurableSet_lt
+      (measurable_subtype_coe.comp ((measurable_pi_apply n).comp numbers)) measurable
+    have eq : (fun ω => taken (n + 1) (share ω) (u ω)) = fun ω =>
+        taken n (share ω) (u ω) + if (u ω n : ℝ) < share ω then 1 else 0 := by
+      funext ω
+      unfold taken Reactions.dealt
+      rw [List.range_succ, List.map_append, List.countP_append]
+      simp [List.countP_singleton]
+    rw [eq]
+    exact step.add (.ite last measurable_const measurable_const)
+
+variable {π : Type*} [Finite π] [DecidableEq π]
+
+/-- What is left of the copies of a group is measurable. -/
+theorem measurable_drawMany (group : List π) (left : π → ℕ) (n : ℕ)
+    {u : Ω → ℕ → unitInterval} (numbers : Measurable u) :
+    Measurable fun ω => drawMany group (u ω) left n := by
+  induction n with
+  | zero => exact measurable_const
+  | succ n step =>
+    have one : Measurable fun p : (π → ℕ) × unitInterval => drawOne group p.1 p.2 := by
+      refine measurable_from_prod_countable_right fun left => ?_
+      have place : Measurable fun u : unitInterval =>
+          min ⌊(u : ℝ) * ((group.map left).sum : ℕ)⌋₊ ((group.map left).sum - 1) :=
+        (Nat.measurable_floor.comp (measurable_subtype_coe.mul_const _)).min measurable_const
+      exact (measurable_from_top (f := fun k => (kindOf left group k).elim left fun p =>
+        Function.update left p (left p - 1))).comp place
+    exact one.comp (step.prodMk ((measurable_pi_apply n).comp numbers))
+
+variable {names : Vocabulary} (strain : Strain names)
+
+/-- The properties of a daughter are measurable, for a parent with given ones. -/
+theorem Document.Strain.measurable_deals {u : Ω → ℕ → unitInterval} (numbers : Measurable u)
+    {share : Ω → ℝ} (measurable : Measurable share) (held : Fin names.properties → ℝ)
+    (second : Bool) : Measurable fun ω => strain.deals (u ω) (share ω) held second := by
+  have dealt (n : ℕ) : Measurable fun ω => dealFor (u ω) names n :=
+    measurable_pi_iff.mpr fun m =>
+      (measurable_pi_apply (2 * (6 + names.species + Nat.pair n m) + 0 + 1)).comp numbers
+  refine measurable_pi_iff.mpr fun p => ?_
+  unfold Strain.deals
+  split
+  · next group _ =>
+    have left := (measurable_pi_apply p).comp (measurable_drawMany group
+      (fun q => 2 * countOf (held q)) (group.map fun q => countOf (held q)).sum
+        (dealt (strain.partitions.idxOf group)))
+    refine (measurable_from_top (f := ((↑) : ℕ → ℝ))).comp ?_
+    cases second
+    · exact (measurable_from_top (f := fun n => 2 * countOf (held p) - n)).comp left
+    · exact left
+  · by_cases shared : p ∈ strain.shares
+    · simp only [ite_eq_left shared]
+      have first := measurable_taken (countOf (held p)) measurable
+        (dealt (strain.partitions.length + p))
+      refine (measurable_from_top (f := ((↑) : ℕ → ℝ))).comp ?_
+      cases second
+      · exact first
+      · exact (measurable_from_top (f := fun n => countOf (held p) - n)).comp first
+    · simp only [ite_eq_right shared]
+      exact measurable_const
+
+/-- What a daughter has of a property is what the parent had or a whole number. -/
+theorem Document.Strain.deals_eq (u : ℕ → unitInterval) (share : ℝ)
+    (held : Fin names.properties → ℝ) (second : Bool) (p : Fin names.properties) :
+    strain.deals u share held second p = held p ∨
+      ∃ n : ℕ, strain.deals u share held second p = n := by
+  unfold Strain.deals
+  split
+  · exact .inr ⟨_, rfl⟩
+  · by_cases shared : p ∈ strain.shares
+    · simp only [ite_eq_left shared]
+      exact .inr ⟨_, rfl⟩
+    · exact .inl (ite_eq_right shared)
+
+/-- A mark varies continuously with the one that it is made from by stating other properties. -/
+theorem Mark.continuous_withProperty (held : Fin names.properties → ℝ) :
+    Continuous fun mark : Mark names => { mark with property := held } := by
+  refine continuous_iff_continuousAt.mpr fun mark => ?_
+  have near := tendsto_id (x := 𝓝 mark)
+  exact Mark.tendsto near.mark_strain
+    (near.mark_kept.mono fun near kept => Prod.ext rfl
+      (show near.fixed = mark.fixed from congrArg Prod.snd kept))
+    near.mark_divisionLength
+
+/-- **The mark that a daughter is dealt** is strongly measurable. -/
+theorem Document.Strain.stronglyMeasurable_dealt {u : Ω → ℕ → unitInterval}
+    (numbers : Measurable u) {share : Ω → ℝ} (measurable : Measurable share)
+    {mark : Ω → Mark names} (random : StronglyMeasurable mark) (second : Bool) :
+    StronglyMeasurable fun ω =>
+      { mark ω with property := strain.deals (u ω) (share ω) (mark ω).property second } := by
+  -- the properties of the parent are among countably many
+  let kept (held : Fin names.properties → ℝ) : Set (Mark names) := {mark | mark.property = held}
+  have is_open (held) : IsOpen (kept held) := isOpen_iff_eventually.mpr fun mark here =>
+    (tendsto_id (x := 𝓝 mark)).mark_kept.mono fun _ same => (congrArg Prod.fst same).trans here
+  have few : (range fun ω => (mark ω).property).Countable := by
+    have separable := random.isSeparable_range
+    obtain ⟨dense, countable, subset⟩ := separable
+    refine (countable.image Mark.property).mono ?_
+    rintro _ ⟨ω, rfl⟩
+    obtain ⟨near, here, near_mem⟩ := mem_closure_iff.mp (subset (mem_range_self ω)) _
+      (is_open (mark ω).property) rfl
+    exact ⟨near, near_mem, here⟩
+  -- and so are those of the daughter
+  let all : Set (Fin names.properties → ℝ) := ⋃ held ∈ range fun ω => (mark ω).property,
+    {new | ∀ p, new p ∈ insert (held p) (range ((↑) : ℕ → ℝ))}
+  have countable : all.Countable := few.biUnion fun held _ =>
+    countable_pi fun p => (countable_range _).insert _
+  have mem (ω) : strain.deals (u ω) (share ω) (mark ω).property second ∈ all := by
+    refine mem_biUnion (mem_range_self ω) fun p => ?_
+    rcases strain.deals_eq (u ω) (share ω) (mark ω).property second p with same | ⟨n, eq⟩
+    · exact .inl same
+    · exact .inr ⟨n, eq.symm⟩
+  have : Countable all := countable.to_subtype
+  refine stronglyMeasurable_choose
+    (n := fun ω => (⟨strain.deals (u ω) (share ω) (mark ω).property second, mem ω⟩ : all))
+    (h := fun new ω => { mark ω with property := new.1 }) (fun new => ?_)
+    (fun new => (Mark.continuous_withProperty new.1).comp_stronglyMeasurable random) fun _ => rfl
+  have : {ω | (⟨strain.deals (u ω) (share ω) (mark ω).property second, mem ω⟩ : all) = new} =
+      ⋃ held ∈ range fun ω => (mark ω).property, mark ⁻¹' kept held ∩
+        {ω | strain.deals (u ω) (share ω) held second = new.1} := by
+    ext ω
+    simp only [Subtype.ext_iff, mem_ofPred_eq, mem_iUnion, mem_inter_iff, mem_preimage, kept,
+      exists_prop]
+    exact ⟨fun same => ⟨_, mem_range_self ω, rfl, same⟩, fun ⟨_, _, same, eq⟩ => same ▸ eq⟩
+  borelize (Mark names)
+  rw [this]
+  exact .biUnion few fun held _ => (random.measurable (is_open held).measurableSet).inter
+    (strain.measurable_deals numbers measurable held second (measurableSet_singleton _))
+
+end Counts
 
 /-! ### Daughters -/
 
@@ -188,6 +331,13 @@ theorem Document.Strain.stronglyMeasurable_daughter
   have axis : StronglyMeasurable fun ω => (parent ω).rest.p +
       strain.turn (u ω) (parent ω).rest.p second :=
     p.add (stronglyMeasurable_turn strain numbers second p)
+  have share : Measurable fun ω => strain.biomassShare (u ω) (parent ω) := by
+    have first := (measurable_part strain numbers false)
+    have caps := r.measurable.const_mul 2
+    have disk := (r.measurable.pow_const 2).const_mul Real.pi
+    exact (disk.mul ((((first.mul (l.measurable.sub caps)).add
+      (first.mul parts.fst.snd.snd.snd.snd.measurable)).max measurable_const).add caps)).div
+        (disk.mul (parts.fst.snd.snd.fst.measurable.add caps))
   have divides : StronglyMeasurable fun ω => strain.nextDivision (drawFor (u ω) second 3)
       (strain.daughterLength (u ω) (parent ω) second) := by
     unfold nextDivision
@@ -220,7 +370,9 @@ theorem Document.Strain.stronglyMeasurable_daughter
     (each (fun cell => cell.C) compression fun ω here => strain.C_daughter _ _ here second)
     (fun s => ?_)
     (each (fun cell => cell.mark)
-      (Mark.continuous_withLength.comp_stronglyMeasurable (mark.prodMk divides)) fun ω here => ?_)
+      (Mark.continuous_withLength.comp_stronglyMeasurable
+        ((strain.stronglyMeasurable_dealt numbers share mark second).prodMk divides))
+      fun ω here => ?_)
     (each (fun cell => cell.events) (g := fun _ => 0) stronglyMeasurable_const fun _ _ => rfl)
     (each (fun cell => cell.chances) (g := fun _ => 0) stronglyMeasurable_const fun _ _ => rfl)
     (each (fun cell => cell.waited) (g := fun _ => 0) stronglyMeasurable_const fun _ _ => rfl)

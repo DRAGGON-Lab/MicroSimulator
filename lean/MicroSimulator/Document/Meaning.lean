@@ -1,6 +1,7 @@
 module
 
 public import MicroSimulator.Cells.Tent /- Kernel.tent -/
+public import MicroSimulator.Cells.Dealing /- copiesOf, taken -/
 public import MicroSimulator.Cells.Tumbling /- tumbleDirection -/
 public import MicroSimulator.Coupling.Change /- change, remove -/
 public import MicroSimulator.Coupling.CoupledModel /- CoupledModel, Events -/
@@ -48,7 +49,8 @@ cell can divide and die at one instant, it divides.
 
 A division draws a share for the first daughter, and for each daughter a length at which to divide,
 a factor for each species, and a jitter of its axis of at most a thousandth along each coordinate. A
-strain may also draw the axis itself, any way or across that of the parent. The numbers drawn for an
+strain may also draw the axis itself, any way or across that of the parent. Properties that count
+copies or molecules are dealt out as `Cells.Dealing` says. The numbers drawn for an
 event form one sequence. The first is for the share, and the others alternate between the two
 daughters.
 
@@ -234,10 +236,49 @@ noncomputable def Document.Strain.newAxis (p : ℝ³) (second : Bool) : ℝ³ :=
 noncomputable def Document.Strain.turn (p : ℝ³) (second : Bool) : ℝ³ :=
   strain.newAxis u p second - p + strain.wobble u second
 
+/-- The share that the numbers drawn give the first daughter. -/
+noncomputable def Document.Strain.share : ℝ :=
+  let share : ℝ := strain.divisionFraction.elim (1 / 2) (·.sample (u 0))
+  open Classical in if 0 < share ∧ share < 1 then share else 1 / 2
+
+/-- **The share of the biomass of a cell that its first daughter gets**, where it has room to
+divide. -/
+noncomputable def Document.Strain.biomassShare
+    (parent : Cell (Fin names.species) (Mark names)) : ℝ :=
+  ({ parent.rest with
+    l := max (strain.share u * (parent.pressed.l - 2 * parent.rest.r) + strain.share u * parent.C) 0
+    l_nonneg := le_max_right _ _ } : Rod).B / parent.rest.B
+
+/-- **The numbers drawn to deal out** the counts of number `n`: those of a group of copies, or of a
+kind of molecule. -/
+def dealFor (names : Vocabulary) (n m : ℕ) : unitInterval :=
+  drawFor u false (6 + names.species + Nat.pair n m)
+
+/-- The numbers drawn to deal out the molecules that a property counts. -/
+def Document.Strain.moleculesFor (p : Fin names.properties) : ℕ → unitInterval :=
+  dealFor u names (strain.partitions.length + p)
+
+/-- **The properties of a daughter**, for a parent with the properties `held` whose first daughter
+gets the share `share` of the biomass. Copies are dealt evenly and molecules by biomass. Any other
+property is that of the parent. -/
+noncomputable def Document.Strain.deals (share : ℝ) (held : Fin names.properties → ℝ)
+    (second : Bool) (p : Fin names.properties) : ℝ :=
+  match strain.partitions.find? (p ∈ ·) with
+  | some group => (copiesOf group (fun q => countOf (held q))
+      (dealFor u names (strain.partitions.idxOf group)) second p : ℕ)
+  | none =>
+    if p ∈ strain.shares then
+      let first := taken (countOf (held p)) share (strain.moleculesFor u p)
+      ((if second then countOf (held p) - first else first : ℕ) : ℝ)
+    else held p
+
 /-- **A division is on an edge** where a daughter is to lie across her parent, and the direction
-drawn for her is the parent's axis. -/
-def Document.Strain.OnEdge (p : ℝ³) : Prop :=
-  strain.divisionAxis = .across ∧ ∃ second, strain.drawnAcross u p second = 0
+drawn for her is the parent's axis. It is also on one where the number drawn for a molecule is just
+the share of the biomass that decides which daughter gets it. -/
+def Document.Strain.OnEdge (parent : Cell (Fin names.species) (Mark names)) : Prop :=
+  (strain.divisionAxis = .across ∧ ∃ second, strain.drawnAcross u parent.rest.p second = 0) ∨
+    ∃ p ∈ strain.shares, ∃ m < countOf (parent.mark.property p),
+      (strain.moleculesFor u p m : ℝ) = strain.biomassShare u parent
 
 /-- **The length at which a cell divides**, for one born with the length `l`. -/
 noncomputable def Document.Strain.nextDivision (number : unitInterval) (l : ℝ) : ℝ :=
@@ -279,6 +320,7 @@ noncomputable def jump (now : model.Posture) (i : now.alive) (u : ℕ → unitIn
     now.toState.divide i division (strain.turn u cell.rest.p) (strain.inherits u cell.q) fun
       second =>
       { cell.mark with
+        property := strain.deals u (strain.biomassShare u cell) cell.mark.property second
         divisionLength := strain.nextDivision (drawFor u second 3) (length second) }
   else if 0 ≤ model.margin now i .death then
     now.toState.remove i
@@ -315,7 +357,7 @@ noncomputable def events :
   margin := model.margin
   jump := model.jump
   chance := model.tumble
-  OnEdge now i u := (model.strainOf now i).OnEdge u (now.cell i).rest.p
+  OnEdge now i u := (model.strainOf now i).OnEdge u (now.cell i)
   hazard_nonneg := model.tumbling_nonneg
   after_jump now i u fresh := by
     unfold jump

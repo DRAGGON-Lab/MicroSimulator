@@ -76,11 +76,9 @@ theorem isRegular_of_isSound (sound : model.isSound) (limits : model.Limits) :
 theorem InRange.growthRate_nonneg (sound : model.isSound)
     (within : InRange limits reach now.toState) (bears : model.Bears now)
     (i : now.alive) : 0 ≤ (model.strainOf now i).growthRate (model.reading now i) := by
-  have strain := isSound_strain sound (now.cell i).mark.strain
   have bounded : ((model.strain (now.cell i).mark.strain).growthBound
-      model.mechanics.enabled none).any Bound.isNonneg := by
-    simp only [Strain.isSound, Bool.and_eq_true] at strain
-    exact strain.1.1.1.1.1.1.1
+      model.mechanics.enabled none).any Bound.isNonneg :=
+    (Strain.facts (isSound_strain sound _)).growth
   obtain ⟨x, x_eq, sign⟩ := (Option.any_eq_true _ _).mp bounded
   exact ((Sight.reads (limits.least_property _ (within.mark_mem i))
     (limits.greatest_property _ (within.mark_mem i))).growthRate (absent := none) (by simp)
@@ -292,7 +290,7 @@ theorem exists_swimming_le (sound : model.isSound) (covered : model.coversDevice
   obtain ⟨C, C_nonneg, speed⟩ := exists_value_le limits covered
     (fun s reading _ => |(model.strain s).valueOf reading 0 (model.strain s).swimming|) list
     (fun K mark mark_mem => exists_abs_valueOf_le
-      (Strain.meets_motility (isSound_strain sound mark.1)).1
+      (Strain.facts (isSound_strain sound mark.1)).swimming
       (limits.least_property mark mark_mem) (limits.greatest_property mark mark_mem) K) K
   have subset s : list s ⊆ model.production .colony := fun t t_mem => by
     refine List.mem_append_right _ ?_
@@ -333,7 +331,7 @@ theorem exists_tumbling_le (sound : model.isSound) (covered : model.coversDevice
   obtain ⟨C, C_nonneg, rate⟩ := exists_value_le limits covered
     (fun s reading _ => |(model.strain s).valueOf reading 0 (model.strain s).tumbling|) list
     (fun K mark mark_mem => exists_abs_valueOf_le
-      (Strain.meets_motility (isSound_strain sound mark.1)).2
+      (Strain.facts (isSound_strain sound mark.1)).tumbling
       (limits.least_property mark mark_mem) (limits.greatest_property mark mark_mem) K) K
   choose D D_nonneg small using fun s => exists_total_le_of_le (list s) K
   refine ⟨C * ∑ s, D s, mul_nonneg C_nonneg (Finset.sum_nonneg fun s _ => D_nonneg s),
@@ -358,10 +356,8 @@ theorem exists_expression_le (sound : model.isSound) (covered : model.coversDevi
             ((model.strainOf now i).expression s) ≤
           C * total (model.production (.species s)) (census now.toState reach) := by
   have keeps n : (model.strain n).keepsNonneg model.mechanics.enabled
-      ((model.strain n).expression s) (.species s) := by
-    have strain := isSound_strain sound n
-    simp only [Strain.isSound, Bool.and_eq_true] at strain
-    exact of_decide_eq_true strain.1.1.1.1.1.1.2 s
+      ((model.strain n).expression s) (.species s) :=
+    (Strain.facts (isSound_strain sound n)).expression s
   obtain ⟨C, C_nonneg, rate⟩ := exists_rate_le limits covered
     (fun n => (model.strain n).expression s) (.species s) keeps K
   have subset n : model.rise n ((model.strain n).expression s) ⊆
@@ -389,10 +385,8 @@ theorem exists_release_le (sound : model.isSound) (covered : model.coversDevice)
             ((model.strainOf now i).exchange k)) 0 ≤
           C * total (model.production (.signal k)) (census now.toState reach) := by
   have keeps n : (model.strain n).keepsNonneg model.mechanics.enabled
-      ((model.strain n).exchange k) (.signal k) := by
-    have strain := isSound_strain sound n
-    simp only [Strain.isSound, Bool.and_eq_true] at strain
-    exact of_decide_eq_true strain.1.1.1.1.1.2 k
+      ((model.strain n).exchange k) (.signal k) :=
+    (Strain.facts (isSound_strain sound n)).exchange k
   obtain ⟨C, C_nonneg, rate⟩ := exists_rate_le limits covered
     (fun n => (model.strain n).exchange k) (.signal k) keeps K
   have subset n : (model.rise n ((model.strain n).exchange k)).map (· + of .colony) ⊆

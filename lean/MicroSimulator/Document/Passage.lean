@@ -45,8 +45,9 @@ structure IsDaughter (parent : Cell (Fin model.names.species) (Mark model.names)
   events_eq : daughter.events = 0
   /-- it is of the strain of its parent -/
   strain_eq : daughter.mark.strain = parent.mark.strain
-  /-- it has the properties of its parent -/
-  property_eq : daughter.mark.property = parent.mark.property
+  /-- it is dealt its counts and has the other properties of its parent -/
+  property_eq : daughter.mark.property = (model.strain parent.mark.strain).deals u
+    ((model.strain parent.mark.strain).biomassShare u parent) parent.mark.property second
   /-- it inherits the species -/
   q_eq : daughter.q = (model.strain parent.mark.strain).inherits u parent.q second
   /-- it is as thick as its parent -/
@@ -207,7 +208,7 @@ theorem InRange.jump {now : model.Posture} (within : InRange limits reach now.to
   · rcases cases j with ⟨_, same⟩ | ⟨_, daughter⟩
     · exact same ▸ within.mark_mem _
     · rw [daughter.strain_eq, daughter.property_eq]
-      exact within.mark_mem i
+      exact limits.deals _ (within.mark_mem i) _ _ _
   · rcases cases j with ⟨_, same⟩ | ⟨_, daughter⟩
     · exact same ▸ within.place_le _
     · linarith [within.place_le i, daughter.place_le]

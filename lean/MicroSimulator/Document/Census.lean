@@ -96,6 +96,9 @@ structure Limits where
   /-- the drawn lengths are below their bound -/
   sample_le : ∀ s length, (model.strain s).divisionLength = some length →
     (model.strain s).HoldsDivisionLength → ∀ u, |length.sample u| ≤ longest
+  /-- the properties of a daughter are among them where those of her parent are -/
+  deals : ∀ mark ∈ marks, ∀ u share second,
+    (mark.1, (model.strain mark.1).deals u share mark.2 second) ∈ marks
   /-- there are finitely many strains and properties -/
   finite : marks.Finite
   /-- no property is below the range of its strain -/

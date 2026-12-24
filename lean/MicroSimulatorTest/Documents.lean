@@ -67,6 +67,28 @@ def pushing : Model := { culture with mechanics := {} }
 
 #guard pushing.validates
 
+/-- Names with three properties: the copies of two plasmids and the molecules of a protein. -/
+def counted : Vocabulary := { names with properties := 3 }
+
+/-- A strain that holds two plasmids and dies when it has lost the first. -/
+def plasmids (partitions : List (List (Fin 3))) (shares : List (Fin 3)) : Model where
+  names := counted
+  strain _ :=
+    { growth := some (.constant 1)
+      divisionLength := some { spread := .normal 3 (1 / 10) }
+      partitions := partitions
+      shares := shares
+      initialProperties := fun _ => some { spread := .constant 5 }
+      death := some (.binary .less (.property ⟨0, by decide⟩) (.constant 1))
+      founders := [{}] }
+  environment := { device := chamber, media := fun _ => { diffusion := ⟨50, by norm_num⟩ } }
+
+#guard (plasmids [[0, 1]] [2]).validates
+#guard (plasmids [[0], [1]] []).validates
+-- a property that is dealt out twice has no one value
+#guard !(plasmids [[0, 1]] [1]).validates
+#guard !(plasmids [[0], [0, 1]] []).validates
+
 /-- The same culture with daughters that lie across their parent, or any way. -/
 def crossing (axis : DivisionAxis) : Model :=
   { pushing with strain := fun _ => { cell with divisionAxis := axis } }

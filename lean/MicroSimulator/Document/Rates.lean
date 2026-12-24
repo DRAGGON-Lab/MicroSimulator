@@ -223,9 +223,7 @@ theorem exists_growthRate_le
         (model.strain s).growthRate sight.reading ≤
           C * total (model.rise s (model.strain s).growth) (levels sight.reading sight.colony) := by
   have bounded : ((model.strain s).growthBound model.mechanics.enabled none).any
-      Bound.isNonneg := by
-    simp only [Strain.isSound, Bool.and_eq_true] at sound
-    exact sound.1.1.1.1.1.1.1
+      Bound.isNonneg := (Strain.facts sound).growth
   obtain ⟨x, x_eq, sign⟩ := (Option.any_eq_true _ _).mp bounded
   have holds := (Sight.reads (number := s) least greatest).growthRate (absent := none)
     (by simp) x_eq
@@ -267,17 +265,6 @@ theorem bound_rates {rule : Rule model.names}
     (more := (model.strain s).rates model.mechanics.enabled none)
     rfl rfl rfl (fun terminal y y_mem => ?_) bounded
   cases terminal <;> simp_all [Strain.rates, Strain.rules, Strain.known]
-
-/-- **The rules of motion of a sound strain have bounds**: the speed at which its cells swim, and
-the rate at which they tumble. -/
-theorem _root_.MicroSimulator.Document.Strain.meets_motility
-    (sound : (model.strain s).isSound model.mechanics.enabled) :
-    Strain.meets (model.strain s).swimming
-        ((model.strain s).rules model.mechanics.enabled none) (fun _ => true) ∧
-      Strain.meets (model.strain s).tumbling
-        ((model.strain s).rules model.mechanics.enabled none) fun _ => true := by
-  simp only [Strain.isSound, Bool.and_eq_true, List.all_cons, List.all_nil] at sound
-  exact ⟨sound.2.1, sound.2.2.1⟩
 
 /-- **One constant for the size of what a rule states** in cells of a strain with the same
 properties. -/

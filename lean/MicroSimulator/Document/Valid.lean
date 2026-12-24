@@ -1,5 +1,6 @@
 module
 
+public import Mathlib.Data.Rat.Floor /- ⌈⌉₊ -/
 public import MicroSimulator.Document.Bound /- Bound, Expression.bound, isSoundCondition -/
 public import MicroSimulator.Document.Resolved /- Model, Model.resolved -/
 
@@ -87,15 +88,29 @@ def founderSpecies (founder : Founder names) (s : Fin names.species) : Distribut
   | some level => { spread := .constant level }
   | none => (strain.initialSpecies s).getD { spread := .constant 0 }
 
-/-- What no cell of the strain has less of, for a property that its cells inherit unchanged. -/
+/-- What no cell of the strain has less of, for a property. It is not above zero, so a count that a
+division deals out is not below it. -/
 def leastProperty (p : Fin names.properties) : Option ℚ :=
   (strain.founders.map fun founder => (strain.founderProperty founder p).least).foldl
     (fun a b => a.bind fun a => b.map (min a)) (some 0)
 
-/-- What no cell of the strain has more of. -/
-def greatestProperty (p : Fin names.properties) : Option ℚ :=
+/-- What no founder of the strain has more of. -/
+def greatestFounder (p : Fin names.properties) : Option ℚ :=
   (strain.founders.map fun founder => (strain.founderProperty founder p).greatest).foldl
     (fun a b => a.bind fun a => b.map (max a)) (some 0)
+
+/-- What the counts of a group come to in no founder of the strain. -/
+def greatestCount (group : List (Fin names.properties)) : Option ℕ :=
+  group.foldr (fun p sum => sum.bind fun sum =>
+    (strain.greatestFounder p).map fun most => ⌈most⌉₊ + sum) (some 0)
+
+/-- **What no cell of the strain has more of.** A daughter may get all copies of a group in one
+kind, and a founder's molecules are rounded to a whole number. -/
+def greatestProperty (p : Fin names.properties) : Option ℚ :=
+  match strain.partitions.find? (p ∈ ·) with
+  | some group => (strain.greatestCount group).map (↑)
+  | none => if p ∈ strain.shares then (strain.greatestFounder p).map fun most => (⌈most⌉₊ : ℚ)
+    else strain.greatestFounder p
 
 /-! ### What is known of a cell -/
 
@@ -179,8 +194,8 @@ def hasNonneg (distribution : Option Distribution) : Bool :=
   distribution.all fun distribution => distribution.least.any (0 ≤ ·)
 
 /-- **A sound strain**: its rates vary continuously and make nothing negative, its conditions have
-boundaries, what it draws can be used, and its cells swim at a speed and tumble at a rate that vary
-continuously. -/
+boundaries, what it draws can be used, its cells swim at a speed and tumble at a rate that vary
+continuously, and no property is dealt out twice at division. -/
 def isSound (pressed : Bool) : Bool :=
   (strain.growthBound pressed none).any Bound.isNonneg &&
   decide (∀ s, strain.keepsNonneg pressed (strain.expression s) (.species s)) &&
@@ -192,7 +207,42 @@ def isSound (pressed : Bool) : Bool :=
   strain.divisionFraction.all (fun share =>
     share.least.any (0 < ·) && share.greatest.any (· < 1)) &&
   [strain.swimming, strain.tumbling].all
-    (meets · (strain.rules pressed none) fun _ => true)
+    (meets · (strain.rules pressed none) fun _ => true) &&
+  decide (strain.partitions.flatten ++ strain.shares).Nodup
+
+/-- **What the check says of a strain**, one fact for each condition. -/
+structure Facts (pressed : Bool) (strain : Strain names) : Prop where
+  /-- growth varies continuously and is not negative -/
+  growth : (strain.growthBound pressed none).any Bound.isNonneg
+  /-- expression makes no level negative -/
+  expression : ∀ s, strain.keepsNonneg pressed (strain.expression s) (.species s)
+  /-- exchange makes no concentration negative -/
+  exchange : ∀ k, strain.keepsNonneg pressed (strain.exchange k) (.signal k)
+  /-- degradation varies continuously and is not negative -/
+  degradation : ∀ k, meets (strain.degradation k) (strain.rules pressed none) Bound.isNonneg
+  /-- the condition of division has a boundary -/
+  divisionCondition : strain.divisionCondition.all fun condition =>
+    condition.isSoundCondition (strain.rules pressed none)
+  /-- the condition of death has a boundary -/
+  death : strain.death.all fun condition =>
+    condition.isSoundCondition (strain.rules pressed none)
+  /-- no founder draws a negative level -/
+  initialSpecies : ∀ s, hasNonneg (strain.initialSpecies s)
+  /-- the speed at which a cell swims varies continuously -/
+  swimming : meets strain.swimming (strain.rules pressed none) fun _ => true
+  /-- the rate at which a cell tumbles varies continuously -/
+  tumbling : meets strain.tumbling (strain.rules pressed none) fun _ => true
+  /-- no property is dealt out twice -/
+  nodup : (strain.partitions.flatten ++ strain.shares).Nodup
+
+variable {strain} in
+/-- **A sound strain meets every condition.** -/
+theorem facts {pressed : Bool} (sound : strain.isSound pressed) : Facts pressed strain := by
+  simp only [isSound, Bool.and_eq_true, List.all_cons, List.all_nil, decide_eq_true_eq] at sound
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨growth, expression⟩, exchange⟩, degradation⟩, conditions⟩, species⟩, _⟩, motility⟩,
+    nodup⟩ := sound
+  exact ⟨growth, expression, exchange, degradation, conditions.1, conditions.2.1,
+    fun s => (species s).1, motility.1, motility.2.1, nodup⟩
 
 end Document.Strain
 
@@ -318,8 +368,7 @@ def isSound : Bool :=
 /-- A strain uses only what is covered: growth, chemistry, runs and tumbles, division, and
 death. -/
 def coversStrain (strain : Strain model.names) : Bool :=
-  strain.reactions.isEmpty && strain.partitions.isEmpty && strain.shares.isEmpty &&
-  !strain.anchors &&
+  strain.reactions.isEmpty && !strain.anchors &&
   decide (∀ s, (strain.cohesion s).isNone) && strain.jointStrength = 0 &&
   strain.diffusionInside.1 = 1 && decide (∀ s, (strain.shedding s).isNone) &&
   strain.transitions.isEmpty

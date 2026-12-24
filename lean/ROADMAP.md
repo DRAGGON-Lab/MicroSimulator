@@ -40,7 +40,7 @@ Each package below gives a feature its meaning in `Model.coupled`, adds what the
 | shallow-flow-law | The shallow flow as a law of flow, whose velocity jumps where the depth does | research |
 | reservoirs | Concentrations that answer what the ports carry | large |
 | strain-changes | Changes of strain, by a condition without loops and by a rate on contact | large |
-| molecule-counts | Reactions, partitions, and shares among whole counts | large |
+| molecule-counts | Reactions among whole counts of molecules | large |
 | links-and-joints | Links that bind and let go, joints, and cohesion | research |
 | shedding | Particles of matrix at random times and places | large |
 | crowded-media | Drag and diffusivity that depend on the other cells | large |

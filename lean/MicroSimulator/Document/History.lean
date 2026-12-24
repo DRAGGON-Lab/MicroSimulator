@@ -76,7 +76,7 @@ theorem existsUnique_reaches (sound : model.isSound) (covered : model.coversDevi
     ∀ start ∈ model.starts, ∀ᵐ draws ∂Draws.law, ∀ T ≥ start.t,
       ∃! stop, model.coupled.Reaches draws start T stop := by
   intro start allowed
-  obtain ⟨limits, reach, inRange⟩ := IsStart.exists_inRange allowed
+  obtain ⟨limits, reach, inRange⟩ := IsStart.exists_inRange sound allowed
   filter_upwards [Draws.ae_isEndless] with draws endless T later
   exact (proceeds sound covered endless limits).existsUnique_stop ⟨reach, inRange⟩ later
 

@@ -66,8 +66,11 @@ variable {model : Model}
 /-! ### A start is in range -/
 
 /-- **A state that a model may start from is in range** of some limits. -/
-theorem IsStart.exists_inRange {start : model.State} (allowed : model.IsStart start) :
+theorem IsStart.exists_inRange (sound : model.isSound) {start : model.State}
+    (allowed : model.IsStart start) :
     ∃ (limits : model.Limits) (reach : ℝ), InRange limits reach start := by
+  have nodup (i : start.alive) := (Strain.facts
+    (isSound_strain sound (start.cell i).mark.strain)).nodup
   -- a radius below all others
   let thinner : ℝ := ∑ s, (((model.strain s).leastRadius : ℚ) : ℝ)⁻¹
   have least_pos (s) : 0 < (((model.strain s).leastRadius : ℚ) : ℝ) :=
@@ -94,7 +97,8 @@ theorem IsStart.exists_inRange {start : model.State} (allowed : model.IsStart st
     { thinnest := (1 + thinner)⁻¹
       thickest := thickest
       longest := longest
-      marks := range fun i => ((start.cell i).mark.strain, (start.cell i).mark.property)
+      marks := ⋃ i, Prod.mk (start.cell i).mark.strain ''
+        {held | (model.strain (start.cell i).mark.strain).MayHold (start.cell i).mark.property held}
       thinnest_pos := by positivity
       longest_nonneg := Finset.sum_nonneg fun s _ => part_nonneg s
       thinnest_le := fun s => by
@@ -118,13 +122,19 @@ theorem IsStart.exists_inRange {start : model.State} (allowed : model.IsStart st
         refine abs_le.mpr ⟨?_, ?_⟩
         · linarith [neg_abs_le (low : ℝ), abs_nonneg (high : ℝ)]
         · linarith [le_abs_self (high : ℝ), abs_nonneg (low : ℝ)]
-      finite := finite_range _
+      deals := fun mark mem u share second => by
+        obtain ⟨i, held, may, rfl⟩ := mem_iUnion.mp mem
+        exact mem_iUnion.mpr ⟨i, _, may.deals (nodup i) u share second, rfl⟩
+      finite := finite_iUnion fun i => (Strain.finite_mayHold _ _).image _
       least_property := by
-        rintro _ ⟨i, rfl⟩ p low low_eq
-        exact allowed.least_property i p low low_eq
+        intro mark mem p low low_eq
+        obtain ⟨i, held, may, rfl⟩ := mem_iUnion.mp mem
+        exact may.least_le low_eq (allowed.least_property i p low low_eq)
       greatest_property := by
-        rintro _ ⟨i, rfl⟩ p high high_eq
-        exact allowed.greatest_property i p high high_eq }
+        intro mark mem p high high_eq
+        obtain ⟨i, held, may, rfl⟩ := mem_iUnion.mp mem
+        exact may.le_greatest (nodup i) (allowed.counts_le i) high_eq
+          (allowed.greatest_property i p high high_eq) }
   have thin := limits.thinnest_pos
   let place (i : start.alive) : ℝ :=
     ‖(start.cell i).rest.x‖ + (start.cell i).rest.L + limits.longest
@@ -144,7 +154,7 @@ theorem IsStart.exists_inRange {start : model.State} (allowed : model.IsStart st
       unpressed := allowed.unpressed
       species_nonneg := allowed.species_nonneg
       c_nonneg := allowed.c_nonneg
-      mark_mem := fun i => mem_range_self i
+      mark_mem := fun i => mem_iUnion.mpr ⟨i, _, .refl, rfl⟩
       place_le := fun i => by
         have := Finset.single_le_sum (fun i _ => place_nonneg i) (Finset.mem_univ i)
         change place i ≤ _

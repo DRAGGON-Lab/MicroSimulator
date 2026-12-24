@@ -49,7 +49,7 @@ def Passes (draws : Draws) (state : model.State) : Prop :=
   ∀ name, IsDueTo draws state name → ∃ cause : Option Condition,
     (∀ other, 0 ≤ excessOf draws state name other → other = cause) ∧
       (∀ i : state.alive, i = name →
-        ¬ (strainAt i).OnEdge (drawn draws state i) (state.cell i).rest.p) ∧
+        ¬ (strainAt i).OnEdge (drawn draws state i) (state.cell i)) ∧
       ∃ δ > 0, ∀ t ∈ Ioc 0 δ, 0 < excessOf draws (advance state t) name cause
 
 /-- **Paths** from a state to another at the time `T`, through a number of events, for given draws.

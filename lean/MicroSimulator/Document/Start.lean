@@ -1,5 +1,6 @@
 module
 
+public import MicroSimulator.Document.Counts /- Strain.sum_le_greatestCount -/
 public import MicroSimulator.Document.Meaning /- Model.State, Mark -/
 public import MicroSimulator.Document.Valid /- Model.isSound, leastProperty, leastRadius -/
 public import Mathlib.MeasureTheory.Function.LpOrder /- order of L² -/
@@ -53,6 +54,10 @@ structure IsStart (state : model.State) : Prop where
   greatest_property : ∀ i p high,
     (model.strain (state.cell i).mark.strain).greatestProperty p = some high →
       (state.cell i).mark.property p ≤ high
+  /-- the copies of a group are no more than its strain starts with -/
+  counts_le : ∀ i, ∀ group ∈ (model.strain (state.cell i).mark.strain).partitions, ∀ high,
+    (model.strain (state.cell i).mark.strain).greatestCount group = some high →
+      (group.map fun p => countOf ((state.cell i).mark.property p)).sum ≤ high
   /-- no concentration is negative -/
   c_nonneg : ∀ k, 0 ≤ state.c k
   /-- every cell waits for its next event from the start -/
@@ -105,7 +110,8 @@ noncomputable def founderCell (strain : Fin model.names.strains) (founder : Foun
   mark :=
     { strain := strain
       property := fun p =>
-        ((model.strain strain).founderProperty founder p).sample (u (2 * p + 2))
+        let drawn := ((model.strain strain).founderProperty founder p).sample (u (2 * p + 2))
+        if p ∈ (model.strain strain).shares then (countOf drawn : ℝ) else drawn
       divisionLength := (model.strain strain).nextDivision (u 0) (founder.length : ℚ)
       fixed := founder.fixed }
   events := 0
@@ -221,9 +227,26 @@ theorem initialSpecies_nonneg (sound : model.isSound) (strain : Fin model.names.
     (s : Fin model.names.species) :
     Strain.hasNonneg ((model.strain strain).initialSpecies s) := by
   simp only [isSound, Bool.and_eq_true, decide_eq_true_eq] at sound
-  have strain_sound := sound.1.1.1 strain
-  simp only [Strain.isSound, Bool.and_eq_true, decide_eq_true_eq] at strain_sound
-  exact (strain_sound.1.1.2 s).1
+  exact (Strain.facts (sound.1.1.1 strain)).initialSpecies s
+
+/-- What a founder has of a property is at most the greatest of the founders, rounded up where it
+counts molecules. -/
+private theorem property_le (strain : Fin model.names.strains) {founder : Founder model.names}
+    (mem : founder ∈ (model.strain strain).founders) (u : ℕ → unitInterval)
+    {p : Fin model.names.properties} {most : ℚ}
+    (greatest : (model.strain strain).greatestFounder p = some most) :
+    (model.founderCell strain founder u).mark.property p ≤ (⌈most⌉₊ : ℕ) ∧
+      (p ∉ (model.strain strain).shares →
+        (model.founderCell strain founder u).mark.property p ≤ most) := by
+  obtain ⟨v, v_eq, le_most⟩ := (le_foldl_greatest _ _ greatest).2 _ (List.mem_map_of_mem mem)
+  have drawn := (Distribution.sample_le_greatest v_eq (u (2 * p + 2))).trans
+    (Rat.cast_le.mpr le_most)
+  have rounded : (most : ℝ) ≤ (⌈most⌉₊ : ℕ) := by exact_mod_cast Nat.le_ceil most
+  change (if p ∈ (model.strain strain).shares then _ else _) ≤ _ ∧
+    (_ → (if p ∈ (model.strain strain).shares then _ else _) ≤ _)
+  split_ifs with shared
+  · exact ⟨by exact_mod_cast countOf_le (drawn.trans rounded), fun none => absurd shared none⟩
+  · exact ⟨drawn.trans rounded, fun _ => drawn⟩
 
 /-- **The founders of a sound document are a start**, whatever is drawn for them. -/
 theorem isStart_founding (sound : model.isSound) (u : ℕ → ℕ → unitInterval) :
@@ -263,11 +286,26 @@ theorem isStart_founding (sound : model.isSound) (u : ℕ → ℕ → unitInterv
   · intro i p low least
     obtain ⟨v, v_eq, low_le⟩ := (foldl_least_le _ _ least).2 _
       (List.mem_map_of_mem (founder_mem i))
-    exact (Rat.cast_le.mpr low_le).trans (Distribution.least_le_sample v_eq _)
+    change (low : ℝ) ≤ if p ∈ _ then _ else _
+    split_ifs
+    · exact (Rat.cast_nonpos.mpr (Strain.leastProperty_nonpos least)).trans (Nat.cast_nonneg _)
+    · exact (Rat.cast_le.mpr low_le).trans (Distribution.least_le_sample v_eq _)
   · intro i p high greatest
-    obtain ⟨v, v_eq, le_high⟩ := (le_foldl_greatest _ _ greatest).2 _
-      (List.mem_map_of_mem (founder_mem i))
-    exact (Distribution.sample_le_greatest v_eq _).trans (Rat.cast_le.mpr le_high)
+    have le {most} := property_le (most := most) (p := p) _ (founder_mem i) (u (i : Name).headI)
+    unfold Strain.greatestProperty at greatest
+    split at greatest
+    · next group found =>
+      obtain ⟨sum, sum_eq, rfl⟩ := Option.map_eq_some_iff.mp greatest
+      have p_mem : p ∈ group := by simpa using List.find?_some found
+      obtain ⟨most, most_eq, most_le⟩ := Strain.le_greatestCount sum_eq p_mem
+      exact (le most_eq).1.trans (by exact_mod_cast most_le)
+    · split_ifs at greatest with shared
+      · obtain ⟨most, most_eq, rfl⟩ := Option.map_eq_some_iff.mp greatest
+        exact_mod_cast (le most_eq).1
+      · exact (le greatest).2 shared
+  · intro i group _ high greatest
+    exact Strain.sum_le_greatestCount (fun p most most_eq =>
+      countOf_le (property_le _ (founder_mem i) _ most_eq).1) greatest
   · exact fun k => uniformField_nonneg _ (by exact_mod_cast (model.environment.media k).initial.2)
   · exact fun _ => rfl
   · intro i j k rest descends
