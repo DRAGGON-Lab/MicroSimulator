@@ -128,10 +128,10 @@ theorem of_due {name : Name} (inRange : ∃ reach, InRange limits reach state)
       by_cases same : other = name
       · exact same ▸ after
       -- the other event is due after this one, and this one after the other
-      obtain ⟨m, rfl, rest⟩ := step ⟨reach, inRange.leave due'⟩
+      obtain ⟨m, rfl, rest⟩ := step (inRange.leave due')
         (IsDueTo.leave inRange due' due same) after
       rw [leave_comm inRange due' due same] at rest
-      refine now sound covered ⟨reach, inRange.leave due⟩
+      refine now sound covered (inRange.leave due)
         (IsDueTo.leave inRange due due' (Ne.symm same)) (fun is_clean => ?_) rest
       obtain ⟨passes, before⟩ := passes is_clean
       exact ⟨fun now follows => passes now ((Follows.event .none due).trans follows),
@@ -166,7 +166,7 @@ theorem unique {clean' : Prop} {n' : ℕ} {stop' : model.State}
       obtain ⟨m, _, rest⟩ := of_due sound covered (clean := False) within due
         (now sound covered within due' nofun after'.forget)
       obtain ⟨far, within⟩ := within
-      exact step ⟨far, within.leave due⟩ rest
+      exact step (within.leave due) rest
 
 end Path
 

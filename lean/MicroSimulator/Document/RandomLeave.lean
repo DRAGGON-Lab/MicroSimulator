@@ -495,6 +495,168 @@ theorem Cell.stronglyMeasurable_withMark {ξ η M : Type*} [Finite ξ] [Finite �
     (fun sort => (continuous_apply sort).comp_stronglyMeasurable parts.snd.snd.snd.fst)
     fun sort => (continuous_apply sort).comp_stronglyMeasurable parts.snd.snd.snd.snd
 
+/-! ### What is shed -/
+
+section Shed
+
+variable {rod : Ω → Rod} (x : StronglyMeasurable fun ω => (rod ω).x)
+  (p : StronglyMeasurable fun ω => (rod ω).p) (len : Measurable fun ω => (rod ω).l)
+  (r : Measurable fun ω => (rod ω).r) (ρ : ℝ) (inPlane : Bool) {u : Ω → ℕ → unitInterval}
+  (numbers : Measurable u)
+include x p len r numbers
+
+/-- **The place that is drawn for a particle** is strongly measurable. -/
+theorem stronglyMeasurable_shedPlace {height : Ω → unitInterval} (heights : Measurable height) :
+    StronglyMeasurable fun ω => shedPlace (rod ω) ρ inPlane (height ω) (u ω) := by
+  have drawn : StronglyMeasurable fun ω => tumbleDirection inPlane (u ω) :=
+    ((measurable_tumbleDirection _).comp numbers).stronglyMeasurable
+  have across : StronglyMeasurable fun ω => shedAcross inPlane (u ω) (rod ω).p :=
+    drawn.sub (StronglyMeasurable.smul (f := fun ω => inner ℝ (tumbleDirection inPlane (u ω))
+      (rod ω).p) (drawn.inner p) p)
+  have R := r.add_const ρ
+  have h : Measurable fun ω => shedHeight (rod ω).l ((rod ω).r + ρ) (height ω : ℝ) :=
+    (((measurable_subtype_coe.comp heights).const_mul 2).sub_const 1).mul
+      ((len.div_const 2).add R)
+  have ends : Measurable fun ω =>
+      beyond (rod ω).l (shedHeight (rod ω).l ((rod ω).r + ρ) (height ω : ℝ)) :=
+    ((continuous_abs.measurable.comp h).sub (len.div_const 2)).max measurable_const
+  have out : Measurable fun ω => shedReach Real.sqrt ((rod ω).r + ρ)
+      (beyond (rod ω).l (shedHeight (rod ω).l ((rod ω).r + ρ) (height ω : ℝ))) :=
+    ((R.mul R).sub (ends.mul ends)).sqrt
+  exact (x.add (h.stronglyMeasurable.smul p)).add (out.stronglyMeasurable.smul
+    (across.norm.measurable.inv.stronglyMeasurable.smul across))
+
+open Classical in
+/-- **The place that is kept** is strongly measurable, and so is whether one is. -/
+theorem Model.stronglyMeasurable_keptPlace (model : Model) :
+    MeasurableSet {ω | (model.keptPlace (rod ω) ρ inPlane (u ω)).isSome} ∧
+      StronglyMeasurable fun ω => (model.keptPlace (rod ω) ρ inPlane (u ω)).getD 0 := by
+  unfold keptPlace
+  generalize (8 : ℕ) = tries
+  generalize (0 : ℕ) = n
+  induction tries generalizing n with
+  | zero => exact ⟨by simp [keptFrom], stronglyMeasurable_const⟩
+  | succ tries step =>
+    have number (k : ℕ) : Measurable fun ω => u ω k := (measurable_pi_apply k).comp numbers
+    have place : StronglyMeasurable fun ω => triedPlace (rod ω) ρ inPlane (u ω) n :=
+      stronglyMeasurable_shedPlace x p len r ρ inPlane
+        (measurable_pi_iff.mpr fun k => number (4 * n + 1 + k)) (number (4 * n))
+    have kept : MeasurableSet {ω | (u ω (4 * n + 3) : ℝ) <
+        model.room ρ (triedPlace (rod ω) ρ inPlane (u ω) n)} :=
+      measurableSet_lt (measurable_subtype_coe.comp (number _))
+        ((model.continuous_room ρ).comp_stronglyMeasurable place).measurable
+    obtain ⟨some, later⟩ := step (n + 1)
+    constructor
+    · convert measurableSet_ite kept (.const True) some using 2
+      ext ω
+      simp only [keptFrom]
+      split_ifs <;> simp
+    · have same : (fun ω => (model.keptFrom (rod ω) ρ inPlane (u ω) (tries + 1) n).getD 0) =
+          fun ω => if (u ω (4 * n + 3) : ℝ) < model.room ρ (triedPlace (rod ω) ρ inPlane (u ω) n)
+            then triedPlace (rod ω) ρ inPlane (u ω) n
+            else (model.keptFrom (rod ω) ρ inPlane (u ω) tries (n + 1)).getD 0 := by
+        funext ω
+        simp only [keptFrom]
+        split_ifs <;> rfl
+      rw [same]
+      exact StronglyMeasurable.ite kept place later
+
+end Shed
+
+/-- **A particle of matrix** is strongly measurable if the place is at which it starts. -/
+theorem Model.stronglyMeasurable_particle {model : Model} {m : Fin model.names.strains}
+    (matrix : model.isMatrix m) {x : Ω → ℝ³} (place : StronglyMeasurable x)
+    {u : Ω → ℕ → unitInterval} (numbers : Measurable u) :
+    StronglyMeasurable fun ω => model.particle m (x ω) (u ω) := by
+  have sample (distribution : Distribution) (k : ℕ) :
+      Measurable fun ω => distribution.sample (u ω k) :=
+    distribution.measurable_sample.comp ((measurable_pi_apply k).comp numbers)
+  have length : Measurable fun ω => (model.strain m).nextDivision (u ω 32) ((0 : ℚ≥0) : ℚ) := by
+    unfold Strain.nextDivision
+    cases (model.strain m).divisionLength with
+    | none => exact measurable_const
+    | some distribution =>
+      simp only [Option.elim]
+      split_ifs
+      exacts [(sample distribution 32).const_add _, (sample distribution 32).const_add _]
+  have mark_eq (ω) : (model.particle m (x ω) (u ω)).mark = { (model.particle m 0 0).mark with
+      divisionLength := (model.strain m).nextDivision (u ω 32) ((0 : ℚ≥0) : ℚ) } := by
+    have property := property_particle matrix (x ω) (u ω)
+    exact congrArg (fun property => ({ (model.particle m 0 0).mark with
+      property := property
+      divisionLength := (model.strain m).nextDivision (u ω 32) ((0 : ℚ≥0) : ℚ) } :
+        Mark model.names)) property
+  refine Cell.stronglyMeasurable
+    ((model.continuous_x_particleRod m).comp_stronglyMeasurable place) ?_ ?_ ?_
+    stronglyMeasurable_const (fun s => (sample _ _).stronglyMeasurable) ?_
+    (fun _ => stronglyMeasurable_const) fun _ => stronglyMeasurable_const
+  · change StronglyMeasurable fun ω => (model.particleRod m (x ω)).p
+    simp only [p_particleRod]
+    exact stronglyMeasurable_const
+  · change StronglyMeasurable fun ω => (model.particleRod m (x ω)).l
+    simp only [l_particleRod]
+    exact stronglyMeasurable_const
+  · change StronglyMeasurable fun ω => (model.particleRod m (x ω)).r
+    simp only [r_particleRod]
+    exact stronglyMeasurable_const
+  · simp only [mark_eq]
+    exact Mark.continuous_withLength.comp_stronglyMeasurable
+      (stronglyMeasurable_const.prodMk length.stronglyMeasurable)
+
+/-- **What a cell sheds** is strongly measurable, and so is whether it sheds. -/
+theorem Model.stronglyMeasurable_shedBy {model : Model} (sound : model.isSound)
+    {parent : Ω → model.names.Cell} (random : StronglyMeasurable parent)
+    {u : Ω → ℕ → unitInterval} (numbers : Measurable u) (sort : model.names.Chance)
+    (other : model.names.Cell) :
+    MeasurableSet {ω | (model.shedBy (parent ω) sort (u ω)).isSome} ∧
+      StronglyMeasurable fun ω => (model.shedBy (parent ω) sort (u ω)).getD other := by
+  cases sort with
+  | tumble | react | meet => exact ⟨by simp [shedBy], stronglyMeasurable_const⟩
+  | shed m =>
+    have parts := Cell.continuous_coordinates.comp_stronglyMeasurable random
+    have strains (s) : MeasurableSet {ω | (parent ω).mark.strain = s} :=
+      (Mark.continuous_strain.comp_stronglyMeasurable parts.snd.snd.fst).measurable
+        (measurableSet_singleton s)
+    have kept (inPlane : Bool) := model.stronglyMeasurable_keptPlace
+      (rod := fun ω => (parent ω).pressed) parts.fst.fst parts.fst.snd.fst
+        ((parts.fst.snd.snd.fst.measurable.sub parts.fst.snd.snd.snd.snd.measurable).max
+          measurable_const) parts.fst.snd.snd.snd.fst.measurable ((model.strain m).radius : ℚ)
+            inPlane numbers
+    constructor
+    · have some : Measurable fun ω => (model.shedBy (parent ω) (.shed m) (u ω)).isSome := by
+        refine (stronglyMeasurable_choose strains (h := fun s ω =>
+          ((model.strain s).shedding m).isSome && (model.keptPlace (parent ω).pressed
+            ((model.strain m).radius : ℚ) ((model.strain s).jitter = .xy) (u ω)).isSome)
+              (fun s => ?_) fun ω => ?_).measurable
+        · have := measurable_to_bool (f := fun ω => (model.keptPlace (parent ω).pressed
+            ((model.strain m).radius : ℚ) ((model.strain s).jitter = .xy) (u ω)).isSome)
+              (by simpa [preimage] using (kept _).1)
+          exact ((measurable_of_finite fun b : Bool =>
+            ((model.strain s).shedding m).isSome && b).comp this).stronglyMeasurable
+        · rw [shedBy_shed]
+          split_ifs with states <;> simp [states]
+      exact some (measurableSet_singleton true)
+    · refine stronglyMeasurable_choose strains (h := fun s ω =>
+        if ((model.strain s).shedding m).isSome then
+          if (model.keptPlace (parent ω).pressed ((model.strain m).radius : ℚ)
+              ((model.strain s).jitter = .xy) (u ω)).isSome then
+            model.particle m ((model.keptPlace (parent ω).pressed ((model.strain m).radius : ℚ)
+              ((model.strain s).jitter = .xy) (u ω)).getD 0) (u ω) else other
+        else other) (fun s => ?_) fun ω => ?_
+      · by_cases states : ((model.strain s).shedding m).isSome
+        · simp only [ite_eq_left states]
+          exact (stronglyMeasurable_particle (matrix_of_shedding sound states) (kept _).2
+            numbers).ite (kept _).1 stronglyMeasurable_const
+        · simp only [ite_eq_right states]
+          exact stronglyMeasurable_const
+      · rw [shedBy_shed]
+        by_cases states : ((model.strain (parent ω).mark.strain).shedding m).isSome
+        · rw [ite_eq_left states, ite_eq_left states]
+          cases model.keptPlace (parent ω).pressed ((model.strain m).radius : ℚ)
+            ((model.strain (parent ω).mark.strain).jitter = .xy) (u ω) <;> rfl
+        · rw [ite_eq_right states, ite_eq_right states]
+          rfl
+
 /-! ### What is left -/
 
 namespace Model
@@ -512,13 +674,6 @@ theorem cellOr_eq_look (other : model.names.Cell)
   · rw [State.cellOr_of_notMem other here, look_of_notMem here]
     rfl
 
-/-- A living cell is found, and no other. -/
-theorem mem_alive_iff (state : model.State) (name : Name) :
-    name ∈ state.alive ↔ (look state name).isSome := by
-  by_cases here : name ∈ state.alive
-  · simp [look_of_mem here, here]
-  · simp [look_of_notMem here, here]
-
 include random in
 /-- It is measurable whether a name is that of a living cell. -/
 theorem measurableSet_mem_alive : MeasurableSet {ω | name ∈ (state ω).alive} := by
@@ -533,7 +688,7 @@ open Classical in
 include random_draws random in
 /-- **What the event of a cell leaves is strongly measurable**, where it is measurable for what the
 cell is due. Where nothing is due the state stays as it is. -/
-theorem stronglyMeasurable_leave
+theorem stronglyMeasurable_leave (sound : model.isSound)
     (excesses : ∀ cause, MeasurableSet {ω | 0 ≤ excessOf (draws ω) (state ω) name cause}) :
     StronglyMeasurable fun ω =>
       if IsDueTo (draws ω) (state ω) name then leave (draws ω) (state ω) name else state ω := by
@@ -584,23 +739,24 @@ theorem stronglyMeasurable_leave
     stronglyMeasurable_choose nexts
       (fun s => (model.strain s).stronglyMeasurable_daughter numbers random_changed second other)
         fun _ => rfl
-  -- the parent after a random event
+  -- the parent after a random event, and what it sheds
+  have chances (sort) (k : ℕ) : MeasurableSet {ω | (parent ω).chances sort = k} :=
+    ((continuous_apply sort).comp_stronglyMeasurable parts.snd.snd.snd.fst).measurable
+      (measurableSet_singleton k)
+  have random_numbers (sort) : Measurable fun ω => (draws ω).ofChance name (parent ω) sort :=
+    (stronglyMeasurable_choose (chances sort) (h := fun k ω => (draws ω (name, some (sort, k))).2)
+      (fun k => ((measurable_pi_apply _).comp random_draws).snd.stronglyMeasurable)
+        fun _ => rfl).measurable
   have random_struck (sort) : StronglyMeasurable fun ω =>
       model.struck (parent ω) sort ((draws ω).ofChance name (parent ω) sort) := by
-    have chances (k : ℕ) : MeasurableSet {ω | (parent ω).chances sort = k} :=
-      ((continuous_apply sort).comp_stronglyMeasurable parts.snd.snd.snd.fst).measurable
-        (measurableSet_singleton k)
-    have numbers : Measurable fun ω => (draws ω).ofChance name (parent ω) sort :=
-      (stronglyMeasurable_choose chances (h := fun k ω => (draws ω (name, some (sort, k))).2)
-        (fun k => ((measurable_pi_apply _).comp random_draws).snd.stronglyMeasurable)
-          fun _ => rfl).measurable
+    have numbers := random_numbers sort
     cases sort with
     | tumble =>
       exact Cell.stronglyMeasurable_tumbled random_parent _ _ (stronglyMeasurable_choose strains
         (h := fun s ω => tumbleDirection (model.strain s).tumblesInPlane
           ((draws ω).ofChance name (parent ω) .tumble))
         (fun s => ((measurable_tumbleDirection _).comp numbers).stronglyMeasurable) fun _ => rfl)
-    | react | meet =>
+    | react | meet | shed =>
       exact Cell.stronglyMeasurable_withMark (Cell.stronglyMeasurable_struck random_parent _)
         ((continuous_markAfter _).comp_stronglyMeasurable parts.snd.snd.fst)
   let happens (ω : Ω) : Option model.names.Chance :=
@@ -626,6 +782,35 @@ theorem stronglyMeasurable_leave
         cases sort with
         | none => exact random_parent
         | some sort => exact random_struck sort) fun _ => rfl
+  let born (ω : Ω) : model.names.Cell := (happens ω).elim other fun sort =>
+    (model.shedBy (parent ω) sort ((draws ω).ofChance name (parent ω) sort)).getD other
+  have random_born : StronglyMeasurable born :=
+    stronglyMeasurable_choose random_happens
+      (h := fun sort ω => sort.elim other fun sort =>
+        (model.shedBy (parent ω) sort ((draws ω).ofChance name (parent ω) sort)).getD other)
+      (fun sort => by
+        cases sort with
+        | none => exact stronglyMeasurable_const
+        | some sort =>
+          exact (stronglyMeasurable_shedBy sound random_parent (random_numbers sort) sort other).2)
+      fun _ => rfl
+  let sheds (ω : Ω) (found_name : Name) : Prop := ∃ sort, happens ω = some sort ∧
+    (found_name = Name.shed name (Encodable.encode sort) ((parent ω).chances sort) ∧
+      found_name ∉ (state ω).alive) ∧
+        (model.shedBy (parent ω) sort ((draws ω).ofChance name (parent ω) sort)).isSome
+  have random_sheds (found_name) : MeasurableSet {ω | sheds ω found_name} := by
+    have : {ω | sheds ω found_name} = ⋃ sort, {ω | happens ω = some sort} ∩
+        (((⋃ k, {ω | (parent ω).chances sort = k} ∩
+          {_ω | found_name = Name.shed name (Encodable.encode sort) k}) ∩
+            {ω | found_name ∈ (state ω).alive}ᶜ) ∩ {ω | (model.shedBy (parent ω) sort
+              ((draws ω).ofChance name (parent ω) sort)).isSome}) := by
+      ext ω
+      simp [sheds]
+    rw [this]
+    exact .iUnion fun sort => (random_happens _).inter
+      (((MeasurableSet.iUnion fun k => (chances sort k).inter (.const _)).inter
+        (measurableSet_mem_alive random found_name).compl).inter
+          (stronglyMeasurable_shedBy sound random_parent (random_numbers sort) sort other).1)
   -- whether it is gone, divides, changes its strain, or has a random event
   let divides (ω : Ω) : Prop :=
     ∃ kind : model.Condition, kind.Divides ∧ 0 ≤ marginOf (state ω) name kind
@@ -663,7 +848,8 @@ theorem stronglyMeasurable_leave
       else if changes ω then
         if found_name = name then some (changed ω) else look (state ω) found_name
       else if IsDueTo (draws ω) (state ω) name then
-        if found_name = name then some (struck ω) else look (state ω) found_name
+        if sheds ω found_name then some (born ω)
+        else if found_name = name then some (struck ω) else look (state ω) found_name
       else look (state ω) found_name := by
     by_cases due : IsDueTo (draws ω) (state ω) name
     · have after_eq : after ω = leave (draws ω) (state ω) name := ite_eq_left due
@@ -710,7 +896,25 @@ theorem stronglyMeasurable_leave
         rw [ite_eq_right (not_le.mpr (stays _)), ite_eq_right not_here, ite_eq_right not_changed,
           ite_eq_left due, struck_eq, show leave (draws ω) (state ω) name = _ from
             leave_of_sortOf (i := i) (draws ω) stays happens_eq]
-        exact look_strike i _ found_name
+        refine (look_chanceOf i sort found_name).trans ?_
+        have happens_eq' : happens ω = some sort := happens_eq
+        have born_eq : bornOf (draws ω) (state ω) i sort =
+            model.shedBy (parent ω) sort ((draws ω).ofChance name (parent ω) sort) := by
+          rw [parent_eq]
+          rfl
+        have sheds_iff : sheds ω found_name ↔
+            (found_name = Name.shed i (Encodable.encode sort) (((state ω).cell i).chances sort) ∧
+              found_name ∉ (state ω).alive) ∧ (bornOf (draws ω) (state ω) i sort).isSome := by
+          rw [born_eq]
+          simp only [sheds, happens_eq', Option.some.injEq, exists_eq_left', parent_eq]
+          rfl
+        by_cases here : sheds ω found_name
+        · rw [ite_eq_left here, ite_eq_left (sheds_iff.mp here)]
+          obtain ⟨cell, eq⟩ := Option.isSome_iff_exists.mp (sheds_iff.mp here).2
+          rw [eq]
+          rw [born_eq] at eq
+          simp only [born, happens_eq', Option.elim_some, eq, Option.getD_some]
+        · rw [ite_eq_right here, ite_eq_right (mt sheds_iff.mpr here)]
     · have not_gone : ¬ 0 ≤ marginOf (state ω) name .death := fun past =>
         due ⟨.inl .death, past⟩
       have not_here : ¬ divides ω := fun ⟨kind, _, past⟩ => due ⟨.inl kind, past⟩
@@ -730,7 +934,8 @@ theorem stronglyMeasurable_leave
       else if changes ω then
         if found_name = name then True else found_name ∈ (state ω).alive
       else if IsDueTo (draws ω) (state ω) name then
-        if found_name = name then True else found_name ∈ (state ω).alive
+        if sheds ω found_name then True
+        else if found_name = name then True else found_name ∈ (state ω).alive
       else found_name ∈ (state ω).alive} := by
       ext ω
       simp only [mem_ofPred_eq, mem_alive_iff, found]
@@ -746,7 +951,8 @@ theorem stronglyMeasurable_leave
     exact measurableSet_ite (margins .death) less
       (measurableSet_ite random_divides (measurableSet_ite (.const _) (.const _)
         (measurableSet_ite (.const _) (.const _) less))
-          (measurableSet_ite random_changes more (measurableSet_ite random_due more old)))
+          (measurableSet_ite random_changes more (measurableSet_ite random_due
+            (measurableSet_ite (random_sheds found_name) (.const _) more) old)))
   · have eq : (fun ω => State.cellOr other (after ω) found_name) = fun ω =>
       if 0 ≤ marginOf (state ω) name .death then
         if found_name = name then other else State.cellOr other (state ω) found_name
@@ -757,7 +963,8 @@ theorem stronglyMeasurable_leave
       else if changes ω then
         if found_name = name then changed ω else State.cellOr other (state ω) found_name
       else if IsDueTo (draws ω) (state ω) name then
-        if found_name = name then struck ω else State.cellOr other (state ω) found_name
+        if sheds ω found_name then born ω
+        else if found_name = name then struck ω else State.cellOr other (state ω) found_name
       else State.cellOr other (state ω) found_name := by
       funext ω
       simp only [cellOr_eq_look, found]
@@ -772,7 +979,8 @@ theorem stronglyMeasurable_leave
       (.ite (.const _) (random_daughter false)
         (.ite (.const _) (random_daughter true) less))
       (.ite random_changes (random_changed.ite (.const _) old)
-        (.ite random_due (measurable_struck.ite (.const _) old) old)))
+        (.ite random_due (random_born.ite (random_sheds found_name)
+          (measurable_struck.ite (.const _) old)) old)))
   · have t_eq : (fun ω => (after ω).t) = fun ω => (state ω).t := by
       funext ω
       change (if _ then _ else _ : model.State).t = _

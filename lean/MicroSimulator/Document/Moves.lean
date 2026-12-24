@@ -192,8 +192,12 @@ theorem exists_drifting_le (sound : model.isSound) (covered : model.coversDevice
       have swum := total_nonneg (list := (List.finRange _).flatMap fun strain =>
         model.rise strain (model.strain strain).swimming ++
           model.fall strain (model.strain strain).swimming) census_nonneg
-      simp only [total] at grown swum
-      change 1 + reach ≤ _ + (1 + reach + _)
+      have shed := total_nonneg (list := (List.finRange _).flatMap fun strain =>
+        (List.finRange _).flatMap fun m =>
+          (model.rise strain ((model.strain strain).shedding m)).map (· + .of .colony))
+            census_nonneg
+      simp only [total] at grown swum shed
+      change 1 + reach ≤ _ + (1 + reach + _) + _
       linarith
     refine (pi_norm_le_iff_of_nonneg (mul_nonneg (by positivity)
       (total_nonneg census_nonneg))).mpr fun i => ?_

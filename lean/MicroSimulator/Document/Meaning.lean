@@ -10,6 +10,7 @@ public import MicroSimulator.Document.Contact /- Model.contacts, Model.loadRespo
 public import MicroSimulator.Document.Meeting /- Strain.meeting -/
 public import MicroSimulator.Document.Model /- Model -/
 public import MicroSimulator.Document.Ports /- device, current, level -/
+public import MicroSimulator.Document.Shedding /- keptPlace, particleRod -/
 
 /-!
 # What a document means
@@ -72,6 +73,11 @@ rate that `Meeting` gives. It keeps all else, as on a condition.
 A cell also tumbles, at random and at the rate that its strain states, or not at all where the rate
 is negative. It turns about its center to a direction that points every way alike, or every way in
 the plane of `x` and `y`. A cell that is held in place does not tumble.
+
+A cell sheds particles of matrix, each a cell of another strain. If it sheds the share `κ` of its
+biomass `B` in a unit of time, and a particle has the biomass `B₀`, it sheds particles at the rate
+`κ B / B₀`. `Shedding` says where one starts. Its levels and properties are those of a founder that
+states none. Where no place is kept there is no particle.
 -/
 
 @[expose] public section
@@ -118,19 +124,24 @@ inductive Vocabulary.Chance (names : Vocabulary)
   | react (strain : Fin names.strains) (j : Fin names.reactions)
   /-- neighbors make the cell one of another strain -/
   | meet (target : Fin names.strains)
+  /-- the cell sheds a particle of a strain -/
+  | shed (matrix : Fin names.strains)
   deriving DecidableEq, Fintype
 
 /-- **Each sort of random event has a number**, which is part of the names of what it sheds. -/
 instance (names : Vocabulary) : Encodable names.Chance :=
   .ofLeftInverse
     (fun
-      | .tumble => (none : Option (Fin names.strains × Fin names.reactions ⊕ Fin names.strains))
+      | .tumble => (none : Option (Fin names.strains × Fin names.reactions ⊕
+          Fin names.strains ⊕ Fin names.strains))
       | .react strain j => some (.inl (strain, j))
-      | .meet target => some (.inr target))
+      | .meet target => some (.inr (.inl target))
+      | .shed matrix => some (.inr (.inr matrix)))
     (fun
       | none => .tumble
       | some (.inl (strain, j)) => .react strain j
-      | some (.inr target) => .meet target)
+      | some (.inr (.inl target)) => .meet target
+      | some (.inr (.inr matrix)) => .shed matrix)
     fun sort => by cases sort <;> rfl
 
 /-- **The counts after a reaction.** -/
@@ -464,18 +475,32 @@ noncomputable def meeting (now : model.Posture) (i : now.alive)
   (model.strainOf now i).meeting target (fun j => (now.rod j).place)
     (fun j => (now.cell j).mark.strain) i
 
+/-- **The rate at which a cell sheds particles** of the strain `m`: the biomass that it sheds in a
+unit of time, over that of one particle. -/
+noncomputable def shedding (now : model.Posture) (i : now.alive) (m : Fin model.names.strains) :
+    ℝ :=
+  max ((model.strainOf now i).valueOf (model.reading now i) 0 ((model.strainOf now i).shedding m))
+    0 * ((now.cell i).rest.B / (model.particleRod m 0).B)
+
+/-- A rate is not negative. -/
+theorem shedding_nonneg (now : model.Posture) (i : now.alive) (m : Fin model.names.strains) :
+    0 ≤ model.shedding now i m :=
+  mul_nonneg (le_max_right _ _)
+    (div_nonneg (now.cell i).rest.B_pos.le (model.particleRod m 0).B_pos.le)
+
 /-- **The rate of the random events** of each sort. -/
 noncomputable def hazard (now : model.Posture) (i : now.alive) : model.names.Chance → ℝ
   | .tumble => model.tumbling now i
   | .react s j => model.reacting now i s j
   | .meet target => model.meeting now i target
+  | .shed m => model.shedding now i m
 
 /-- A rate is not negative. -/
 theorem hazard_nonneg (now : model.Posture) (i : now.alive) (sort : model.names.Chance) :
     0 ≤ model.hazard now i sort := by
   cases sort
   exacts [model.tumbling_nonneg now i, model.reacting_nonneg now i _ _,
-    Strain.meeting_nonneg _ _ _ _ i]
+    Strain.meeting_nonneg _ _ _ _ i, model.shedding_nonneg now i _]
 
 open Classical in
 /-- **The properties of a cell after a random event**: one reaction changes its counts, where they
@@ -483,7 +508,7 @@ allow it, and all else leaves them. -/
 noncomputable def propertyAfter (mark : Mark model.names) (sort : model.names.Chance) :
     Fin model.names.properties → ℝ :=
   match sort with
-  | .tumble | .meet _ => mark.property
+  | .tumble | .meet _ | .shed _ => mark.property
   | .react s j => ((model.strain s).reactions j).elim mark.property fun reaction =>
     if mark.strain = s ∧ reaction.IsAllowed mark.property then reaction.after mark.property
     else mark.property
@@ -493,7 +518,7 @@ strain may change so, and its own after all else. -/
 def strainAfter (s : Fin model.names.strains) :
     model.names.Chance → Fin model.names.strains
   | .meet target => if (model.strain s).mayMeet target then target else s
-  | .tumble | .react .. => s
+  | .tumble | .react .. | .shed _ => s
 
 /-- **The mark of a cell after a random event.** -/
 noncomputable def markAfter (mark : Mark model.names) (sort : model.names.Chance) :
@@ -514,6 +539,7 @@ noncomputable def struck (cell : model.names.Cell) (sort : model.names.Chance)
     mark := model.markAfter cell.mark (.react s j) }
   | .meet target => { cell.struck (.meet target) with
     mark := model.markAfter cell.mark (.meet target) }
+  | .shed m => { cell.struck (.shed m) with mark := model.markAfter cell.mark (.shed m) }
 
 /-- A random event leaves its cell as one does. -/
 theorem isStruck_struck (cell : model.names.Cell) (sort : model.names.Chance)
@@ -521,7 +547,7 @@ theorem isStruck_struck (cell : model.names.Cell) (sort : model.names.Chance)
     (model.struck cell sort u).IsStruck cell sort := by
   cases sort
   exacts [cell.isStruck_tumbled _ _, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩]
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩]
 
 /-- It keeps its mark but for its strain and its counts. -/
 theorem mark_struck (cell : model.names.Cell) (sort : model.names.Chance)
@@ -529,13 +555,115 @@ theorem mark_struck (cell : model.names.Cell) (sort : model.names.Chance)
     (model.struck cell sort u).mark = model.markAfter cell.mark sort := by
   cases sort <;> rfl
 
-/-- **What a random event leaves**, by its sort. -/
+/-- **A cell that a strain founds** with the shape `rod`, for the numbers `u`. It starts with a
+whole number of whatever its strain shares out at division or changes in a reaction. One that is
+held is attached at the place `anchor`. -/
+noncomputable def foundedCell (strain : Fin model.names.strains) (founder : Founder model.names)
+    (rod : Rod) (anchor : ℝ³) (u : ℕ → unitInterval) : model.names.Cell where
+  rest := rod
+  C := 0
+  q s := ((model.strain strain).founderSpecies founder s).sample (u (2 * s + 1))
+  mark :=
+    { strain := strain
+      property := fun p =>
+        let drawn := ((model.strain strain).founderProperty founder p).sample (u (2 * p + 2))
+        if p ∈ (model.strain strain).shares ∨ (model.strain strain).counts p then
+          (countOf drawn : ℝ) else drawn
+      divisionLength := (model.strain strain).nextDivision (u 0) (founder.length : ℚ)
+      anchor := anchor
+      fixed := founder.fixed }
+  chances := 0
+  waited := 0
+
+/-- **A particle of the strain `m`** at the place `x`: a sphere, and otherwise a founder that states
+nothing. The places that are tried take 32 numbers, and it draws from those that follow. -/
+noncomputable def particle (m : Fin model.names.strains) (x : ℝ³) (u : ℕ → unitInterval) :
+    model.names.Cell :=
+  model.foundedCell m .particle (model.particleRod m x) 0 fun k => u (32 + k)
+
+/-- **What a cell sheds in a random event**, which is nothing where the event is of another sort or
+no place is kept. The cell sheds from the shape that it has under its load. -/
+noncomputable def shedBy (cell : model.names.Cell) (sort : model.names.Chance)
+    (u : ℕ → unitInterval) : Option model.names.Cell :=
+  match sort with
+  | .shed m =>
+    if ((model.strain cell.mark.strain).shedding m).isSome then
+      (model.keptPlace cell.pressed ((model.strain m).radius : ℚ)
+        ((model.strain cell.mark.strain).jitter = .xy) u).map fun x => model.particle m x u
+    else none
+  | _ => none
+
+/-- What a cell sheds in an event in which it sheds. -/
+theorem shedBy_shed (cell : model.names.Cell) (m : Fin model.names.strains)
+    (u : ℕ → unitInterval) : model.shedBy cell (.shed m) u =
+      if ((model.strain cell.mark.strain).shedding m).isSome then
+        (model.keptPlace cell.pressed ((model.strain m).radius : ℚ)
+          ((model.strain cell.mark.strain).jitter = .xy) u).map fun x => model.particle m x u
+      else none :=
+  rfl
+
+/-- **What a random event leaves**, by its sort. A particle is named for the cell that sheds it. -/
 noncomputable def chance (now : model.Posture) (i : now.alive) (sort : model.names.Chance)
     (u : ℕ → unitInterval) : model.State :=
-  now.toState.strike i (model.struck (now.cell i) sort u)
+  let struck := model.struck (now.cell i) sort u
+  (model.shedBy (now.cell i) sort u).elim (now.toState.strike i struck) fun born =>
+    now.toState.shed i struck
+      (Name.shed i (Encodable.encode sort) ((now.cell i).chances sort)) born
+
+/-- What a cell sheds is a particle at a place that is kept, of a strain of which it sheds any. -/
+theorem exists_of_shedBy {cell born : model.names.Cell} {sort : model.names.Chance}
+    {u : ℕ → unitInterval} (sheds : model.shedBy cell sort u = some born) :
+    ∃ m x, sort = .shed m ∧ ((model.strain cell.mark.strain).shedding m).isSome ∧
+      model.keptPlace cell.pressed ((model.strain m).radius : ℚ)
+        ((model.strain cell.mark.strain).jitter = .xy) u = some x ∧
+          born = model.particle m x u := by
+  unfold shedBy at sheds
+  split at sheds
+  · next m =>
+    split_ifs at sheds with states
+    obtain ⟨x, kept, rfl⟩ := Option.map_eq_some_iff.mp sheds
+    exact ⟨m, x, rfl, states, kept, rfl⟩
+  · simp at sheds
+
+/-- **A random event changes its cell**, and may add a particle that the cell sheds. -/
+theorem chance_cases (now : model.Posture) (i : now.alive) (sort : model.names.Chance)
+    (u : ℕ → unitInterval) :
+    model.chance now i sort u = now.toState.strike i (model.struck (now.cell i) sort u) ∨
+      ∃ m x, ((model.strain (now.cell i).mark.strain).shedding m).isSome ∧
+        model.keptPlace (now.cell i).pressed ((model.strain m).radius : ℚ)
+          ((model.strain (now.cell i).mark.strain).jitter = .xy) u = some x ∧
+        model.chance now i sort u =
+          now.toState.shed i (model.struck (now.cell i) sort u)
+            (Name.shed i (Encodable.encode sort) ((now.cell i).chances sort))
+            (model.particle m x u) := by
+  unfold chance
+  cases sheds : model.shedBy (now.cell i) sort u with
+  | none => exact .inl rfl
+  | some born =>
+    obtain ⟨m, x, _, states, kept, rfl⟩ := model.exists_of_shedBy sheds
+    exact .inr ⟨m, x, states, kept, rfl⟩
+
+/-- A random event takes no time. -/
+theorem chance_t (now : model.Posture) (i : now.alive) (sort : model.names.Chance)
+    (u : ℕ → unitInterval) : (model.chance now i sort u).t = now.t := by
+  rcases model.chance_cases now i sort u with eq | ⟨_, _, _, _, eq⟩ <;> rw [eq] <;> rfl
+
+/-- It leaves the signals as they are. -/
+theorem chance_c (now : model.Posture) (i : now.alive) (sort : model.names.Chance)
+    (u : ℕ → unitInterval) : (model.chance now i sort u).c = now.c := by
+  rcases model.chance_cases now i sort u with eq | ⟨_, _, _, _, eq⟩ <;> rw [eq] <;> rfl
+
+/-- **The numbers drawn for a random event leave it on an edge** where the cell sheds, and a place
+that is drawn for the particle is on one. -/
+def IsChanceOnEdge (cell : model.names.Cell) (sort : model.names.Chance)
+    (u : ℕ → unitInterval) : Prop :=
+  match sort with
+  | .shed m => model.IsShedOnEdge cell.pressed ((model.strain m).radius : ℚ)
+      ((model.strain cell.mark.strain).jitter = .xy) u
+  | _ => False
 
 /-- **The events of a document**: divisions, deaths, and changes of strain on their conditions, and
-reactions, tumbles, and changes of strain on contact at random. -/
+reactions, tumbles, changes of strain on contact, and the shedding of matrix at random. -/
 noncomputable def events :
     Events model.device (Fin model.names.signals) (Fin model.names.species)
       model.names.Chance (Mark model.names) where
@@ -546,7 +674,7 @@ noncomputable def events :
   chance := model.chance
   OnEdge now i cause u := match cause with
     | .inl _ => (model.strain (model.changed now i).mark.strain).OnEdge u (now.cell i)
-    | .inr _ => False
+    | .inr sort => model.IsChanceOnEdge (now.cell i) sort u
   hazard_nonneg := model.hazard_nonneg
   jump_eq now i u u' fresh stays := by
     unfold jump at stays ⊢
@@ -565,8 +693,11 @@ noncomputable def events :
     · exact now.toState.isAfterEvent_remove i
     · exact now.toState.isAfterEvent_divide i _ _ _ _ fresh
     · exact now.toState.isAfterEvent_change i _
-  after_chance now i _ _ :=
-    now.toState.isAfterChance_strike i (model.isStruck_struck _ _ _)
+  after_chance now i sort u := by
+    have struck := model.isStruck_struck (now.cell i) sort u
+    rcases model.chance_cases now i sort u with eq | ⟨m, x, _, _, eq⟩ <;> rw [eq]
+    exacts [now.toState.isAfterChance_strike i struck,
+      now.toState.isAfterChance_shed i struck rfl rfl rfl]
 
 /-! ### The model -/
 

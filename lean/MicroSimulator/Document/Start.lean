@@ -78,45 +78,25 @@ noncomputable def founderRod (strain : Strain model.names) (founder : Founder mo
       l_nonneg := by exact_mod_cast founder.length.2
       r_pos := Rat.cast_pos.mpr (founder.radius.getD strain.radius).2 }
   let turned := rod.towards (WithLp.toLp 2 fun i => (founder.direction i : ℝ))
-  match model.environment.device with
-  | .substrate => { turned with
-      x := WithLp.toLp 2 ![turned.x 0, turned.x 1,
-        max (turned.x 2) (turned.r + turned.l * |turned.p 2| / 2)] }
-  | _ => turned
+  model.raised turned
 
 /-- A founder has the radius that it or its strain states. -/
 theorem r_founderRod (strain : Strain model.names) (founder : Founder model.names) :
-    (model.founderRod strain founder).r = ((founder.radius.getD strain.radius : ℚ) : ℝ) := by
-  unfold founderRod
-  dsimp only
-  split <;> rfl
+    (model.founderRod strain founder).r = ((founder.radius.getD strain.radius : ℚ) : ℝ) :=
+  (model.r_raised _).trans rfl
 
 /-- **The place at which a rod is attached**, for the number `u`: evenly from one of its tips to the
 other. -/
 noncomputable def attachment (rod : Rod) (u : unitInterval) : ℝ³ :=
   rod.x + ((u - 1 / 2 : ℝ) * rod.L) • rod.p
 
-/-- **A founder**, with the numbers `u` drawn for it. It starts with a whole number of whatever its
-strain shares out at division or changes in a reaction. -/
+/-- **A founder**, with the numbers `u` drawn for it. -/
 noncomputable def founderCell (strain : Fin model.names.strains) (founder : Founder model.names)
     (u : ℕ → unitInterval) :
-    model.names.Cell where
-  rest := model.founderRod (model.strain strain) founder
-  C := 0
-  q s := ((model.strain strain).founderSpecies founder s).sample (u (2 * s + 1))
-  mark :=
-    { strain := strain
-      property := fun p =>
-        let drawn := ((model.strain strain).founderProperty founder p).sample (u (2 * p + 2))
-        if p ∈ (model.strain strain).shares ∨ (model.strain strain).counts p then
-          (countOf drawn : ℝ) else drawn
-      divisionLength := (model.strain strain).nextDivision (u 0) (founder.length : ℚ)
-      anchor := if founder.fixed then
-        attachment (model.founderRod (model.strain strain) founder)
-          (u (2 * model.names.species + 1)) else 0
-      fixed := founder.fixed }
-  chances := 0
-  waited := 0
+    model.names.Cell :=
+  model.foundedCell strain founder (model.founderRod (model.strain strain) founder)
+    (if founder.fixed then attachment (model.founderRod (model.strain strain) founder)
+      (u (2 * model.names.species + 1)) else 0) u
 
 /-- The number of a founder is the first of its name. -/
 theorem head_lt {n : ℕ} {name : Name} (alive : name ∈ (Finset.range n).image fun i => [i]) :
@@ -235,15 +215,16 @@ theorem founded_within (sound : model.isSound) (s : Fin model.names.strains) :
   simp only [isLineal, Bool.and_eq_true, decide_eq_true_eq] at lineal
   exact .of_within (lineal.1.1.1 s)
 
-/-- What a founder has of a property is at most the greatest of the founders, rounded up where it
-counts molecules. -/
+/-- What a cell that a strain founds has of a property is at most the greatest of the founders,
+rounded up where it counts molecules. -/
 private theorem property_le (strain : Fin model.names.strains) {founder : Founder model.names}
-    (mem : founder ∈ (model.strain strain).founders) (u : ℕ → unitInterval)
+    (mem : founder ∈ (model.strain strain).founds) (rod : Rod) (anchor : ℝ³)
+    (u : ℕ → unitInterval)
     {p : Fin model.names.properties} {most : ℚ}
     (greatest : (model.strain strain).mostFounded model.counts p = some most) :
-    (model.founderCell strain founder u).mark.property p ≤ (⌈most⌉₊ : ℕ) ∧
+    (model.foundedCell strain founder rod anchor u).mark.property p ≤ (⌈most⌉₊ : ℕ) ∧
       (p ∉ (model.strain strain).shares →
-        (model.founderCell strain founder u).mark.property p ≤ most) := by
+        (model.foundedCell strain founder rod anchor u).mark.property p ≤ most) := by
   unfold Strain.mostFounded at greatest
   split_ifs at greatest with counted
   have uncounted : ¬ (model.strain strain).counts p := fun own =>
@@ -259,6 +240,125 @@ private theorem property_le (strain : Fin model.names.strains) {founder : Founde
   split_ifs with shared
   · exact ⟨by exact_mod_cast countOf_le (drawn.trans rounded), fun none => absurd shared none⟩
   · exact ⟨drawn.trans rounded, fun _ => drawn⟩
+
+/-- **The properties of a cell that a sound strain founds** are in the range of the strain. -/
+theorem holds_foundedCell (sound : model.isSound) (strain : Fin model.names.strains)
+    {founder : Founder model.names} (mem : founder ∈ (model.strain strain).founds) (rod : Rod)
+    (anchor : ℝ³) (u : ℕ → unitInterval) :
+    (model.rangeOf strain).Holds (model.strain strain)
+      (model.foundedCell strain founder rod anchor u).mark.property := by
+  have at_most {p} {most} := property_le (most := most) (p := p) _ mem rod anchor u
+  have within := founded_within sound strain
+  refine .of_most (model.greatestProperty_rangeOf _) (fun p low least => ?_)
+    (fun p high most => ?_) fun p high most shared => ?_
+  · obtain ⟨own, own_eq, low_own⟩ := exists_of_isAtLeast (within.leastProperty p) least
+    obtain ⟨v, v_eq, own_le⟩ := (foldl_least_le _ _ own_eq).2 _ (List.mem_map_of_mem mem)
+    change (low : ℝ) ≤ if p ∈ _ ∨ _ then _ else _
+    split_ifs
+    · exact (Rat.cast_nonpos.mpr (Range.leastProperty_nonpos _ p low least)).trans
+        (Nat.cast_nonneg _)
+    · exact (Rat.cast_le.mpr (low_own.trans own_le)).trans (Distribution.least_le_sample v_eq _)
+  · obtain ⟨own, own_eq, own_le⟩ := exists_of_isAtMost (within.most p) most
+    exact (at_most own_eq).1.trans (by exact_mod_cast Nat.ceil_mono own_le)
+  · obtain ⟨own, own_eq, own_le⟩ := exists_of_isAtMost (within.most p) most
+    exact ((at_most own_eq).2 shared).trans (Rat.cast_le.mpr own_le)
+
+/-- **A cell that a sound strain founds** has no negative level. -/
+theorem foundedCell_nonneg (sound : model.isSound) (strain : Fin model.names.strains)
+    (founder : Founder model.names) (rod : Rod) (anchor : ℝ³) (u : ℕ → unitInterval)
+    (s : Fin model.names.species) :
+    0 ≤ (model.foundedCell strain founder rod anchor u).q s := by
+  change 0 ≤ (Strain.founderSpecies _ _ s).sample _
+  unfold Strain.founderSpecies
+  split
+  · next level _ =>
+    change (0 : ℝ) ≤ ((level : ℚ) : ℝ)
+    exact_mod_cast level.2
+  · have drawn := initialSpecies_nonneg sound strain s
+    rcases stated : (model.strain strain).initialSpecies s with _ | distribution
+    · simp [Distribution.sample, Spread.sample]
+    · rw [stated] at drawn
+      simp only [Strain.hasNonneg, Option.all_some, Option.any_eq_true, decide_eq_true_eq] at drawn
+      obtain ⟨low, least, low_nonneg⟩ := drawn
+      exact (Rat.cast_nonneg.mpr low_nonneg).trans (Distribution.least_le_sample least _)
+
+/-- **What cells shed is matrix**: its line sheds nothing, multiplies no species, and adds to no
+pool. -/
+theorem matrix_of_shedding (sound : model.isSound) {s m : Fin model.names.strains}
+    (sheds : ((model.strain s).shedding m).isSome) :
+    model.isMatrix m := by
+  have matrix := (facts sound).matrix
+  simp only [holdsMatrix, Bool.and_eq_true, decide_eq_true_eq] at matrix
+  exact matrix.2 s m sheds
+
+/-- The strains of a line are all said to shed, or none is. -/
+theorem sheds_of_becomes (sound : model.isSound) {s other : Fin model.names.strains}
+    (becomes : model.becomes s other) : model.sheds s = model.sheds other := by
+  have matrix := (facts sound).matrix
+  simp only [holdsMatrix, Bool.and_eq_true, decide_eq_true_eq] at matrix
+  exact matrix.1.1 s other becomes
+
+/-- Cells that shed are of a line that does. -/
+theorem sheds_of_shedsNow (sound : model.isSound) {s : Fin model.names.strains}
+    (sheds : model.shedsNow s) : model.sheds s := by
+  have matrix := (facts sound).matrix
+  simp only [holdsMatrix, Bool.and_eq_true, decide_eq_true_eq] at matrix
+  exact matrix.1.2 s sheds
+
+/-- **All particles of matrix have the same properties**, since these are not left to chance. -/
+theorem property_particle {m : Fin model.names.strains} (matrix : model.isMatrix m) (x : ℝ³)
+    (u : ℕ → unitInterval) :
+    (model.particle m x u).mark.property = (model.particle m 0 0).mark.property := by
+  simp only [isMatrix, Bool.and_eq_true, decide_eq_true_eq] at matrix
+  have same (p) (a b : unitInterval) : ((model.strain m).founderProperty .particle p).sample a =
+      ((model.strain m).founderProperty .particle p).sample b := by
+    change (((model.strain m).initialProperties p).getD _).sample a =
+      (((model.strain m).initialProperties p).getD _).sample b
+    cases stated : (model.strain m).initialProperties p with
+    | none => simp [Distribution.sample, Spread.sample]
+    | some value =>
+      have fixed := matrix.2 p
+      rw [stated] at fixed
+      simp only [Option.all_some, Bool.and_eq_true, decide_eq_true_eq] at fixed
+      obtain ⟨low, least⟩ := Option.isSome_iff_exists.mp fixed.1
+      have greatest := fixed.2.symm.trans least
+      exact (le_antisymm (Distribution.sample_le_greatest greatest a)
+        (Distribution.least_le_sample least a)).trans (le_antisymm
+          (Distribution.sample_le_greatest greatest b) (Distribution.least_le_sample least b)).symm
+  funext p
+  change (if _ then _ else _) = if _ then _ else _
+  rw [same p]
+
+/-- **There is a most that a particle of matrix has** of a species. -/
+theorem exists_particle_le {m : Fin model.names.strains} (matrix : model.isMatrix m)
+    (s : Fin model.names.species) :
+    ∃ A : ℝ, 0 ≤ A ∧ ∀ x u, (model.particle m x u).q s ≤ A := by
+  simp only [isMatrix, Bool.and_eq_true, decide_eq_true_eq] at matrix
+  have most := matrix.1.2 s
+  change ∃ A : ℝ, 0 ≤ A ∧ ∀ (_ : ℝ³) (u : ℕ → unitInterval),
+    (((model.strain m).initialSpecies s).getD _).sample (u _) ≤ A
+  cases stated : (model.strain m).initialSpecies s with
+  | none => exact ⟨0, le_rfl, by simp [Distribution.sample, Spread.sample]⟩
+  | some distribution =>
+    rw [stated] at most
+    obtain ⟨high, greatest⟩ := Option.isSome_iff_exists.mp (Option.all_some ▸ most)
+    exact ⟨max (high : ℝ) 0, le_max_right _ _, fun _ u =>
+      (Distribution.sample_le_greatest greatest _).trans (le_max_left _ _)⟩
+
+/-- The properties of a particle are in the range of its strain. -/
+theorem holds_particle (sound : model.isSound) (m : Fin model.names.strains) (x : ℝ³)
+    (u : ℕ → unitInterval) :
+    (model.rangeOf m).Holds (model.strain m) (model.particle m x u).mark.property :=
+  holds_foundedCell sound m List.mem_cons_self (model.particleRod m x) 0 fun k => u (32 + k)
+
+/-- **A particle of a sound strain** is as thick as cells of the strain may be. -/
+theorem r_particle (sound : model.isSound) (m : Fin model.names.strains) :
+    ((model.rangeOf m).leastRadius : ℝ) ≤ ((model.strain m).radius : ℚ) ∧
+      (((model.strain m).radius : ℚ) : ℝ) ≤ (model.rangeOf m).greatestRadius := by
+  have within := founded_within sound m
+  constructor <;> rw [Rat.cast_le]
+  · exact within.leastRadius.trans (foldl_min_le _ _).1
+  · exact (le_foldl_max _ _).1.trans within.greatestRadius
 
 /-- **The founders of a sound document are a start**, whatever is drawn for them. -/
 theorem isStart_founding (sound : model.isSound) (u : ℕ → ℕ → unitInterval) :
@@ -280,42 +380,8 @@ theorem isStart_founding (sound : model.isSound) (u : ℕ → ℕ → unitInterv
       (List.mem_cons_of_mem _ (List.mem_map_of_mem (founder_mem i)))
   · exact fun _ => Cell.isPressed_of_eq rfl
   · exact fun _ _ => rfl
-  · intro i s
-    change 0 ≤ (Strain.founderSpecies _ _ s).sample _
-    unfold Strain.founderSpecies
-    split
-    · next level _ =>
-      change (0 : ℝ) ≤ ((level : ℚ) : ℝ)
-      exact_mod_cast level.2
-    · have drawn := initialSpecies_nonneg sound
-        (model.founders[(i : Name).headI]'(head_lt i.2)).1 s
-      rcases stated : (model.strain
-        (model.founders[(i : Name).headI]'(head_lt i.2)).1).initialSpecies s with _ | distribution
-      · simp [Distribution.sample, Spread.sample]
-      · rw [stated] at drawn
-        simp only [Strain.hasNonneg, Option.all_some, Option.any_eq_true, decide_eq_true_eq]
-          at drawn
-        obtain ⟨low, least, low_nonneg⟩ := drawn
-        exact (Rat.cast_nonneg.mpr low_nonneg).trans (Distribution.least_le_sample least _)
-  · intro i
-    have at_most {p} {most} := property_le (most := most) (p := p) _ (founder_mem i)
-      (u (i : Name).headI)
-    have within := founded_within sound (model.founders[(i : Name).headI]'(head_lt i.2)).1
-    refine .of_most (model.greatestProperty_rangeOf _) (fun p low least => ?_)
-      (fun p high most => ?_) fun p high most shared => ?_
-    · obtain ⟨own, own_eq, low_own⟩ := exists_of_isAtLeast (within.leastProperty p) least
-      obtain ⟨v, v_eq, own_le⟩ := (foldl_least_le _ _ own_eq).2 _
-        (List.mem_map_of_mem (founder_mem i))
-      change (low : ℝ) ≤ if p ∈ _ ∨ _ then _ else _
-      split_ifs
-      · exact (Rat.cast_nonpos.mpr (Range.leastProperty_nonpos _ p low least)).trans
-          (Nat.cast_nonneg _)
-      · exact (Rat.cast_le.mpr (low_own.trans own_le)).trans
-          (Distribution.least_le_sample v_eq _)
-    · obtain ⟨own, own_eq, own_le⟩ := exists_of_isAtMost (within.most p) most
-      exact (at_most own_eq).1.trans (by exact_mod_cast Nat.ceil_mono own_le)
-    · obtain ⟨own, own_eq, own_le⟩ := exists_of_isAtMost (within.most p) most
-      exact ((at_most own_eq).2 shared).trans (Rat.cast_le.mpr own_le)
+  · exact fun i s => foundedCell_nonneg sound _ _ _ _ _ s
+  · exact fun i => holds_foundedCell sound _ (List.mem_cons_of_mem _ (founder_mem i)) _ _ _
   · exact fun k => uniformField_nonneg _ (by exact_mod_cast (model.environment.media k).initial.2)
   · exact fun _ => rfl
   · intro i j k rest descends

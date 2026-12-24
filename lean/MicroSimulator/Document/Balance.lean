@@ -229,6 +229,16 @@ end Laws
 
 /-! ### The census grows as the check says -/
 
+/-- What the census allows to be made can be integrated over a motion. -/
+private theorem integrable_production {T reach : ℝ} {start : model.State}
+    {motion : MotionFrom start} (solves : model.coupled.IsSolution T start motion)
+    (covered : model.coversDevice) (v : model.names.Quantity) (T_nonneg : 0 ≤ T) (C : ℝ) :
+    IntervalIntegrable
+      (fun u => C * total (model.production v) (censusAt limits reach motion u)) volume 0 T :=
+  ((continuousOn_total _ fun w =>
+    continuousOn_censusAt solves T_nonneg covered w).const_smul
+      C).intervalIntegrable_of_Icc T_nonneg
+
 /-- **How a census grows between events.** For what the monomials hide below `K`, there is one
 constant `C` for all motions of colonies in range: no number of the census rises by more than `C`
 times the integral of its production. For a species this holds of each cell. The counts stay as they
@@ -246,21 +256,13 @@ theorem exists_census_le (limits : model.Limits) (sound : model.isSound)
         | .count p => ∀ i, ∑ sort, model.gainOf p sort * (motion.cell t i).waited sort ≤
             ∑ sort, model.gainOf p sort * (start.cell i).waited sort + made
         | _ => censusAt limits reach motion t v ≤ census start reach v + made := by
-  -- what all cases share
-  have shared {T reach : ℝ} {start : model.State} {motion : MotionFrom start}
-      (solves : model.coupled.IsSolution T start motion) (inRange : InRange limits reach start)
-      (T_nonneg : 0 ≤ T) (C : ℝ) :
-      IntervalIntegrable
-        (fun u => C * total (model.production v) (censusAt limits reach motion u)) volume 0 T :=
-    ((continuousOn_total _ fun w =>
-      continuousOn_censusAt solves T_nonneg covered w).const_smul
-        C).intervalIntegrable_of_Icc T_nonneg
   cases v with
   | signal k =>
     obtain ⟨C, C_nonneg, bound⟩ := exists_release_le limits sound covered k K
     refine ⟨C, C_nonneg, fun T reach start motion solves inRange within t t_mem => ?_⟩
     have T_nonneg := t_mem.1.trans t_mem.2
-    have := amount_le solves sound covered inRange k (shared solves inRange T_nonneg C)
+    have := amount_le solves sound covered inRange k
+      (integrable_production solves covered _ T_nonneg C)
       (fun u u_mem => bound _ _ (inRange_postureAt solves sound inRange u_mem)
         (bears solves u_mem) (within u u_mem)) t_mem
     rw [intervalIntegral.integral_const_mul] at this
@@ -269,7 +271,8 @@ theorem exists_census_le (limits : model.Limits) (sound : model.isSound)
     obtain ⟨C, C_nonneg, bound⟩ := exists_expression_le limits sound covered s K
     refine ⟨C, C_nonneg, fun T reach start motion solves inRange within t t_mem i => ?_⟩
     have T_nonneg := t_mem.1.trans t_mem.2
-    have := species_le solves T_nonneg sound inRange (shared solves inRange T_nonneg C)
+    have := species_le solves T_nonneg sound inRange
+      (integrable_production solves covered _ T_nonneg C)
       (fun u u_mem => mul_nonneg C_nonneg
         (total_nonneg (inRange_postureAt solves sound inRange u_mem).census_nonneg)) i s
       (fun u u_mem => bound _ _ (inRange_postureAt solves sound inRange u_mem)
@@ -284,8 +287,8 @@ theorem exists_census_le (limits : model.Limits) (sound : model.isSound)
       mul_nonneg C_nonneg (intervalIntegral.integral_nonneg t_mem.1 fun u u_mem => total_nonneg
         (inRange_postureAt solves sound inRange ⟨u_mem.1, u_mem.2.trans t_mem.2⟩).census_nonneg)
     refine (pi_norm_le_iff_of_nonneg (add_nonneg (norm_nonneg _) made_nonneg)).mpr fun i => ?_
-    have law := (lengthens solves i).le (shared solves inRange T_nonneg C) (fun u u_mem =>
-      bound _ _ (inRange_postureAt solves sound inRange u_mem)
+    have law := (lengthens solves i).le (integrable_production solves covered _ T_nonneg C)
+      (fun u u_mem => bound _ _ (inRange_postureAt solves sound inRange u_mem)
         (bears solves u_mem)
         (within u u_mem) i) t_mem
     rw [intervalIntegral.integral_const_mul, solves.cell_start] at law
@@ -326,7 +329,7 @@ theorem exists_census_le (limits : model.Limits) (sound : model.isSound)
       _ ≤ ∫ u in 0..t, C *
             total (model.production (.count p)) (censusAt limits reach motion u) := by
           refine intervalIntegral.integral_mono_on t_mem.1
-            sum (part (shared solves inRange T_nonneg C))
+            sum (part (integrable_production solves covered _ T_nonneg C))
             fun u u_mem => ?_
           have u_mem' : u ∈ Icc 0 T := ⟨u_mem.1, u_mem.2.trans t_mem.2⟩
           exact bound _ _ (inRange_postureAt solves sound inRange u_mem') (bears solves u_mem')
@@ -340,7 +343,8 @@ theorem exists_census_le (limits : model.Limits) (sound : model.isSound)
       fun T reach start motion solves inRange within t t_mem => ?_⟩
     have T_nonneg := t_mem.1.trans t_mem.2
     have := reach_le (limits := limits) (reach := reach) solves T_nonneg
-      (shared solves inRange T_nonneg C) (shared solves inRange T_nonneg C')
+      (integrable_production solves covered _ T_nonneg C)
+      (integrable_production solves covered _ T_nonneg C')
       (fun u u_mem => bound _ _ (inRange_postureAt solves sound inRange u_mem)
         (bears solves u_mem) (within u u_mem))
       (fun u u_mem => bound' _ _ (inRange_postureAt solves sound inRange u_mem)
@@ -348,6 +352,24 @@ theorem exists_census_le (limits : model.Limits) (sound : model.isSound)
     rw [intervalIntegral.integral_const_mul, intervalIntegral.integral_const_mul,
       mul_div_right_comm, add_assoc, ← add_mul] at this
     exact this
+
+/-- **What a cell has waited to shed** a particle grows by at most a multiple of what the colony
+makes of its reach. -/
+theorem exists_waited_shed_le (limits : model.Limits) (sound : model.isSound)
+    (covered : model.coversDevice) (m : Fin model.names.strains) (K : ℝ) :
+    ∃ C : ℝ, 0 ≤ C ∧ ∀ (T reach : ℝ) (start : model.State) (motion : MotionFrom start),
+      model.coupled.IsSolution T start motion → InRange limits reach start →
+      (∀ t ∈ Icc 0 T, Within (model.production .colony) (censusAt limits reach motion t) K) →
+      ∀ t ∈ Icc 0 T, ∀ i : start.alive,
+        (motion.cell t i).waited (.shed m) ≤ (start.cell i).waited (.shed m) +
+          C * ∫ u in 0..t, total (model.production .colony) (censusAt limits reach motion u) := by
+  obtain ⟨C, C_nonneg, bound⟩ := exists_shedding_le limits sound covered m K
+  refine ⟨C, C_nonneg, fun T reach start motion solves inRange within t t_mem i => ?_⟩
+  have T_nonneg := t_mem.1.trans t_mem.2
+  have := (solves.waits i (.shed m)).le (integrable_production solves covered _ T_nonneg C)
+    (fun u u_mem => bound _ _ (inRange_postureAt solves sound inRange u_mem)
+      (bears solves u_mem) (within u u_mem) i) t_mem
+  rwa [intervalIntegral.integral_const_mul, solves.cell_start] at this
 
 end Model
 

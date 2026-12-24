@@ -42,7 +42,7 @@ theorem after_t (now : model.Posture) (i : now.alive) :
     (model.events.after draws now i).t = now.t := by
   unfold Events.after
   split_ifs
-  exacts [jump_t _ _ _, rfl, rfl]
+  exacts [jump_t _ _ _, model.chance_t _ _ _ _, rfl]
 
 /-- **A sound document goes on** from every colony in range, for draws whose waits do not run
 out. -/

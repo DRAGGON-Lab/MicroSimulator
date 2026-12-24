@@ -211,7 +211,7 @@ def IsOnEdge (draws : Draws model.names.Chance) (state : model.State) (i : state
     model.Condition ⊕ model.names.Chance → Prop
   | .inl _ =>
     (model.strain (becoming state i).mark.strain).OnEdge (draws.ofDivision i) (state.cell i)
-  | .inr _ => False
+  | .inr sort => model.IsChanceOnEdge (state.cell i) sort (draws.ofChance i (state.cell i) sort)
 
 /-- It is on one in the state as it is in the model. -/
 theorem isOnEdge_iff (i : state.alive) (cause : model.Condition ⊕ model.names.Chance) :
@@ -239,11 +239,12 @@ theorem isDue_iff (i : state.alive) :
     model.events.IsDue draws (settled state) i ↔ IsDueTo draws state i :=
   exists_congr fun cause => iff_of_eq (congrArg (0 ≤ ·) (excessOf_eq i cause).symm)
 
-/-- **An event keeps a colony in range.** -/
+/-- **An event keeps a colony in range**, of a farther reach where a cell sheds. -/
 theorem InRange.leave {limits : model.Limits} {reach : ℝ} (inRange : InRange limits reach state)
-    (due : IsDueTo draws state name) : InRange limits reach (leave draws state name) := by
+    (due : IsDueTo draws state name) : ∃ far, InRange limits far (leave draws state name) := by
   rw [leave_eq draws ⟨name, due.mem⟩]
-  exact InRange.after (now := settled state) inRange ((isDue_iff ⟨name, due.mem⟩).mpr due)
+  exact ⟨_, InRange.after (now := settled state) inRange
+    ((isDue_iff ⟨name, due.mem⟩).mpr due)⟩
 
 /-- An event takes no time. -/
 theorem leave_t (draws : Draws model.names.Chance) :

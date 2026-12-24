@@ -293,9 +293,9 @@ theorem InRange.jump {now : model.Posture} (within : InRange limits reach now.to
 
 /-- After a random event a cell is what it was but for its axis, its strain, its counts, and its
 wait. -/
-theorem InRange.chance {now : model.Posture} (within : InRange limits reach now.toState)
+theorem InRange.strike {now : model.Posture} (within : InRange limits reach now.toState)
     (i : now.alive) (sort : model.names.Chance) (u : ℕ → unitInterval) :
-    InRange limits reach (model.chance now i sort u) := by
+    InRange limits reach (now.toState.strike i (model.struck (now.cell i) sort u)) := by
   have struck := model.isStruck_struck (now.cell i) sort u
   have mark := model.mark_struck (now.cell i) sort u
   have cases := State.cell_strike (state := now.toState) i (model.struck (now.cell i) sort u)
@@ -311,7 +311,7 @@ theorem InRange.chance {now : model.Posture} (within : InRange limits reach now.
     fun none (j : now.alive) => ?_, fun (j : now.alive) s => ?_, within.c_nonneg,
     fun (j : now.alive) => ?_, fun (j : now.alive) => ?_, fun (j : now.alive) => ?_,
     fun (j : now.alive) => ?_, (State.biomass_strike struck).trans_le within.biomass_le⟩ <;>
-  unfold Model.chance <;> rcases cases j with ⟨eq, _⟩ | eq <;> rw [eq] <;>
+  rcases cases j with ⟨eq, _⟩ | eq <;> rw [eq] <;>
   try simp only [mark, markAfter, Rod.L, struck.l_eq, struck.r_eq, struck.C_eq, struck.q_eq,
     struck.x_eq]
   exacts [least, within.least_radius j, greatest,
@@ -322,13 +322,115 @@ theorem InRange.chance {now : model.Posture} (within : InRange limits reach now.
     within.divisionLength_le j,
     within.anchor_le i, within.anchor_le j]
 
-/-- **An event that is due keeps a colony in range.** -/
+/-- **A random event keeps a colony in range**, of a farther reach where a cell sheds. -/
+theorem InRange.chance {now : model.Posture} (within : InRange limits reach now.toState)
+    (i : now.alive) (sort : model.names.Chance) (u : ℕ → unitInterval) :
+    InRange limits (reachAfter limits reach now.toState (model.chance now i sort u))
+      (model.chance now i sort u) := by
+  have struck := model.isStruck_struck (now.cell i) sort u
+  have strikes := within.strike i sort u
+  have thin := limits.thinnest_pos
+  rcases model.chance_cases now i sort u with eq | ⟨m, x, sheds, kept, eq⟩ <;> rw [eq]
+  · exact strikes.mono (le_reachAfter _ _ _ _)
+  have new := within.orderly.shed_notMem i sort
+  set name := Name.shed i (Encodable.encode sort) ((now.cell i).chances sort)
+  set born := model.particle m x u with born_eq
+  have r_eq : born.rest.r = ((model.strain m).radius : ℚ) := model.r_particleRod m x
+  have l_eq : born.rest.l = 0 := model.l_particleRod m x
+  have thick : limits.thinnest ≤ born.rest.r := (limits.thinnest_le_radius m).trans_eq r_eq.symm
+  have mass : 2 * Real.pi * limits.thinnest ^ 3 ≤ born.rest.B := Rod.le_B _ thin.le thick
+  have B_pos := born.rest.B_pos
+  -- the reach grows enough
+  have grows : reachAfter limits reach now.toState (now.toState.shed i
+      (model.struck (now.cell i) sort u) name born) = reach + limits.reachPer * born.rest.B := by
+    unfold reachAfter
+    rw [State.biomass_shed struck new, add_sub_cancel_left, max_eq_left B_pos.le]
+  have parts : born.rest.B ≤ Real.pi * limits.thinnest ^ 2 * (limits.reachPer * born.rest.B) ∧
+      5 * |limits.thickest| ≤ limits.reachPer * born.rest.B := by
+    unfold Limits.reachPer
+    have first : 0 < Real.pi * limits.thinnest ^ 2 := by positivity
+    have second : 0 < 2 * Real.pi * limits.thinnest ^ 3 := by positivity
+    have five : 0 ≤ 5 * |limits.thickest| := by positivity
+    have one : 1 ≤ (2 * Real.pi * limits.thinnest ^ 3)⁻¹ * born.rest.B := by
+      rw [inv_mul_eq_div, one_le_div₀ second]
+      exact mass
+    constructor
+    · rw [add_mul, mul_add, ← mul_assoc, mul_inv_cancel₀ first.ne', one_mul]
+      exact le_add_of_nonneg_right (by positivity)
+    · rw [add_mul, mul_assoc]
+      exact (le_mul_of_one_le_right five one).trans (le_add_of_nonneg_left (by positivity))
+  have farther : reach ≤ reach + limits.reachPer * born.rest.B :=
+    le_add_of_nonneg_right (mul_nonneg limits.reachPer_nonneg B_pos.le)
+  rw [grows]
+  replace strikes := strikes.mono farther
+  have cases (j : (now.toState.shed i (model.struck (now.cell i) sort u) name born).alive) :
+      (∃ before : ↑j ∈ now.alive,
+        (now.toState.shed i (model.struck (now.cell i) sort u) name born).cell j =
+          (now.toState.strike i (model.struck (now.cell i) sort u)).cell ⟨j, before⟩) ∨
+        (now.toState.shed i (model.struck (now.cell i) sort u) name born).cell j = born := by
+    by_cases before : ↑j ∈ now.alive
+    exacts [.inl ⟨before, now.toState.cell_shed_of_mem i _ j before⟩,
+      .inr (now.toState.cell_shed_of_notMem i _ j before).1]
+  have radius_le := limits.radius_le_thickest m
+  have longest_le : limits.longest ≤ reach := by
+    have := within.place_le i
+    linarith [norm_nonneg (now.cell i).rest.x, (now.cell i).rest.L_pos]
+  refine ⟨within.orderly.shed struck thick (Cell.isPressed_of_eq rfl) rfl, fun j => ?_,
+    fun j => ?_, fun none j => ?_, fun j s => ?_, within.c_nonneg, fun j => ?_, fun j => ?_,
+    fun j => ?_, fun j => ?_, ?_⟩
+  · rcases cases j with ⟨before, eq⟩ | eq <;> rw [eq]
+    exacts [strikes.least_radius ⟨j, before⟩, (limits.round m).1.trans_eq r_eq.symm]
+  · rcases cases j with ⟨before, eq⟩ | eq <;> rw [eq]
+    exacts [strikes.greatest_radius ⟨j, before⟩, r_eq.trans_le (limits.round m).2]
+  · rcases cases j with ⟨before, eq⟩ | eq <;> rw [eq]
+    exacts [strikes.unpressed none ⟨j, before⟩, rfl]
+  · rcases cases j with ⟨before, eq⟩ | eq <;> rw [eq]
+    exacts [strikes.species_nonneg ⟨j, before⟩ s, limits.particle_nonneg m x u s]
+  · rcases cases j with ⟨before, eq⟩ | eq <;> rw [eq]
+    exacts [strikes.mark_mem ⟨j, before⟩, limits.sheds _ m sheds x u]
+  · rcases cases j with ⟨before, eq⟩ | eq <;> rw [eq]
+    · exact strikes.place_le ⟨j, before⟩
+    · have raised := model.norm_x_particleRod_le m x
+      obtain ⟨n, rfl⟩ := model.exists_of_keptPlace kept
+      have near := norm_shedPlace_le (now.cell i).pressed (ρ := ((model.strain m).radius : ℚ))
+        (Rat.cast_pos.mpr (model.strain m).radius.2)
+        ((model.strain (now.cell i).mark.strain).jitter = .xy) (u (4 * n))
+        fun k => u (4 * n + 1 + k)
+      have shorter : (now.cell i).pressed.L ≤ (now.cell i).rest.L :=
+        add_le_add (within.orderly.pressed i).l_le le_rfl
+      have inside := within.place_le i
+      have L_eq : born.rest.L = 2 * ((model.strain m).radius : ℚ) := by
+        unfold Rod.L
+        rw [l_eq, r_eq, zero_add]
+      have x_eq : ‖born.rest.x‖ ≤ _ := raised.trans (add_le_add near le_rfl)
+      have own : (now.cell i).pressed.x = (now.cell i).rest.x := rfl
+      rw [own] at x_eq
+      rw [L_eq]
+      linarith [parts.2]
+  · rcases cases j with ⟨before, eq⟩ | eq <;> rw [eq]
+    · exact strikes.divisionLength_le ⟨j, before⟩
+    · intro bounded
+      refine le_trans ?_ (longest_le.trans farther)
+      change |(model.strain m).nextDivision (u 32) ((0 : ℚ≥0) : ℚ)| ≤ _
+      change (model.rangeOf m).holdsLength at bounded
+      unfold Strain.nextDivision
+      cases length : (model.strain m).divisionLength with
+      | none => simpa using limits.longest_nonneg
+      | some length' => simpa using limits.sample_le _ _ length bounded (u 32)
+  · rcases cases j with ⟨before, eq⟩ | eq <;> rw [eq]
+    · exact strikes.anchor_le ⟨j, before⟩
+    · exact (norm_zero (E := ℝ³)).trans_le (within.reach_nonneg.trans farther)
+  · rw [State.biomass_shed struck new, mul_add]
+    exact add_le_add within.biomass_le parts.1
+
+/-- **An event that is due keeps a colony in range**, of a farther reach where a cell sheds. -/
 theorem InRange.after {draws : Draws model.names.Chance} {now : model.Posture}
     (within : InRange limits reach now.toState) {i : now.alive}
     (due : model.events.IsDue draws now i) :
-    InRange limits reach (model.events.after draws now i) := by
+    InRange limits (reachAfter limits reach now.toState (model.events.after draws now i))
+      (model.events.after draws now i) := by
   rcases after_cases due with ⟨some, after_eq⟩ | ⟨_, _, _, after_eq⟩ <;> rw [after_eq]
-  exacts [within.jump some _, within.chance i _ _]
+  exacts [(within.jump some _).mono (le_reachAfter _ _ _ _), within.chance i _ _]
 
 /-- **What one cell does not carry on its own**: all of the census but the levels of the species and
 the counts, which `Lineage` follows along the lines of cells. -/
@@ -357,29 +459,74 @@ theorem census_jump_le {now : model.Posture} {i : now.alive} (pressed : (now.cel
     · linarith [daughter.L_le, (now.cell i).rest.r_pos, each i]
   | colony => exact le_rfl
 
-/-- **A random event leaves them as they are.** -/
-theorem census_chance (now : model.Posture) (i : now.alive) (sort : model.names.Chance)
-    (u : ℕ → unitInterval) {v : model.names.Quantity} (shared : v.IsShared) :
-    census (model.chance now i sort u) reach v = census now.toState reach v := by
-  have struck := model.isStruck_struck (now.cell i) sort u
-  have cases := State.cell_strike (state := now.toState) i (model.struck (now.cell i) sort u)
-  cases v with
-  | signal | colony => rfl
-  | species | count => exact shared.elim
-  | length =>
-    refine congrArg (fun L : now.alive → ℝ => ‖L‖) (funext fun j => ?_)
-    unfold Model.chance
-    rcases cases j with ⟨eq, same⟩ | eq <;> rw [eq]
-    unfold Rod.L
-    rw [struck.l_eq, struck.r_eq, same]
+/-- **How much farther a colony reaches** after an event, among the numbers of the census: the reach
+grows with what is shed, and the others do not. -/
+noncomputable def reachedBy (limits : model.Limits) (B : ℝ) : model.names.Quantity → ℝ
+  | .colony => limits.reachPer * B
+  | _ => 0
 
-/-- **None of them rises at an event that is due.** -/
+/-- It is not nearer. -/
+theorem reachedBy_nonneg {B : ℝ} (B_nonneg : 0 ≤ B) (v : model.names.Quantity) :
+    0 ≤ reachedBy limits B v := by
+  cases v with
+  | colony => exact mul_nonneg limits.reachPer_nonneg B_nonneg
+  | _ => exact le_rfl
+
+/-- **None of these numbers rises at an event that is due**, but that a particle has a length, and
+that a colony reaches farther with what its cells shed. -/
 theorem census_after_le {draws : Draws model.names.Chance} {now : model.Posture} {i : now.alive}
     (pressed : (now.cell i).IsPressed) (due : model.events.IsDue draws now i)
     {v : model.names.Quantity} (shared : v.IsShared) :
-    census (model.events.after draws now i) reach v ≤ census now.toState reach v := by
-  rcases after_cases due with ⟨_, after_eq⟩ | ⟨_, _, _, after_eq⟩ <;> rw [after_eq]
-  exacts [census_jump_le pressed _ shared, (census_chance now i _ _ shared).le]
+    census (model.events.after draws now i)
+        (reachAfter limits reach now.toState (model.events.after draws now i)) v ≤
+      max (census now.toState reach v) (2 * |limits.thickest|) +
+        reachedBy limits
+          (max ((model.events.after draws now i).biomass - now.biomass) 0) v := by
+  cases v with
+  | species | count => exact shared.elim
+  | colony => exact add_le_add (le_max_left _ _) le_rfl
+  | signal k =>
+    refine le_trans ?_ (le_add_of_le_of_nonneg (le_max_left _ _) le_rfl)
+    rcases after_cases due with ⟨_, after_eq⟩ | ⟨_, sort, _, after_eq⟩ <;> rw [after_eq]
+    · exact census_jump_le (reach := reach) (v := .signal k) pressed _ trivial
+    · rcases model.chance_cases now i sort (draws.ofChance i (now.cell i) sort) with
+        eq | ⟨_, _, _, _, eq⟩ <;> rw [eq] <;> exact le_rfl
+  | length =>
+    refine le_trans ?_ (le_add_of_le_of_nonneg le_rfl le_rfl)
+    rcases after_cases due with ⟨_, after_eq⟩ | ⟨_, sort, _, after_eq⟩ <;> rw [after_eq]
+    · exact (census_jump_le (reach := reach) (v := .length) pressed _ trivial).trans
+        (le_max_left _ _)
+    have each (i : now.alive) : (now.cell i).rest.L ≤ ‖fun i => (now.cell i).rest.L‖ :=
+      (le_abs_self _).trans (norm_le_pi_norm (fun i => (now.cell i).rest.L) i)
+    set u := draws.ofChance i (now.cell i) sort
+    have struck := model.isStruck_struck (now.cell i) sort u
+    have strikes (j : now.alive) : ((now.toState.strike i
+        (model.struck (now.cell i) sort u)).cell j).rest.L ≤ ‖fun i => (now.cell i).rest.L‖ := by
+      rcases State.cell_strike (state := now.toState) i (model.struck (now.cell i) sort u) j with
+        ⟨eq, _⟩ | eq <;> rw [eq]
+      · unfold Rod.L
+        rw [struck.l_eq, struck.r_eq]
+        exact each i
+      · exact each j
+    have most_nonneg : 0 ≤ max (census now.toState reach .length) (2 * |limits.thickest|) :=
+      (norm_nonneg _).trans (le_max_left _ _)
+    refine (pi_norm_le_iff_of_nonneg most_nonneg).mpr fun j => ?_
+    refine (abs_of_pos (Rod.L_pos _)).trans_le ?_
+    rcases model.chance_cases now i sort u with eq | ⟨m, x, _, _, eq⟩
+    · revert j
+      rw [eq]
+      exact fun j => (strikes j).trans (le_max_left _ _)
+    · revert j
+      rw [eq]
+      intro j
+      by_cases before : ↑j ∈ now.alive
+      · rw [now.toState.cell_shed_of_mem i _ j before]
+        exact (strikes ⟨j, before⟩).trans (le_max_left _ _)
+      · rw [(now.toState.cell_shed_of_notMem i _ j before).1]
+        refine le_trans ?_ (le_max_right _ _)
+        change (model.particleRod m x).l + 2 * (model.particleRod m x).r ≤ _
+        rw [model.l_particleRod, model.r_particleRod, zero_add]
+        exact mul_le_mul_of_nonneg_left (limits.radius_le_thickest m) zero_le_two
 
 end Model
 

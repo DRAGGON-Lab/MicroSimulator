@@ -264,14 +264,14 @@ theorem Path.eventually_near {n : ℕ} {stop : model.State}
         obtain rfl : n = m := Nat.succ.inj same
         obtain ⟨cause, one, decided, _⟩ := here i due
         obtain ⟨reach, within⟩ := within
-        have near := step ⟨reach, within.leave due⟩ rest
+        have near := step (within.leave due) rest
         have left : Tendsto (fun state => leave draws state i)
             (𝓝[statesInRange limits ∩ {state | IsDueTo draws state i}] (advance start t))
               (𝓝[statesInRange limits] (leave draws (advance start t) i)) :=
           tendsto_nhdsWithin_iff.mpr
             ⟨tendsto_leave sound covered within draws due one (decided _ rfl), by
             filter_upwards [self_mem_nhdsWithin] with state ⟨⟨reach, within⟩, due⟩
-            exact ⟨reach, within.leave due⟩⟩
+            exact (within.leave due)⟩
         obtain ⟨_, states, _, times, both⟩ := eventually_prod_iff.mp
           ((left.prodMap (tendsto_id (x := 𝓝 T))).eventually (eventually_inf_principal.mp near))
         rw [nhdsWithin_inter', eventually_inf_principal] at states

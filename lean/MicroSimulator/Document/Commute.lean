@@ -8,12 +8,12 @@ public import MicroSimulator.Document.NearLeave /- leave_of_divides, leave_of_di
 Two sisters that grow alike divide at the same time. The model takes them in the order of their
 names, and a small change to the start may reverse it. The outcome is the same, `leave_comm`,
 because an event changes one cell and makes others named for it, and depends on nothing but that
-cell and the signals.
+cell and the signals. The same holds for a cell that sheds a particle.
 
 The proof looks a state up by name, `Model.look`. An event of cell `i` changes what is found under
-`i` and under the names of its two daughters, `look_leave_of_ne`, and what it puts there depends on
-the cell, the signals, and the time, `look_leave_congr`. The names that two cells change are
-different.
+`i` and under the names of its two daughters and of what it sheds next, `look_leave_of_ne`, and what
+it puts there depends on the cell, the signals, and the time, `look_leave_congr`. The names that two
+cells change are different.
 -/
 
 @[expose] public section
@@ -51,6 +51,13 @@ theorem mem_of_look {state : model.State} {name : Name}
   by_contra gone
   rw [look_of_notMem gone] at found
   exact Option.some_ne_none _ found.symm
+
+/-- A living cell is found, and no other. -/
+theorem mem_alive_iff (state : model.State) (name : Name) :
+    name ∈ state.alive ↔ (look state name).isSome := by
+  by_cases here : name ∈ state.alive
+  · simp [look_of_mem here, here]
+  · simp [look_of_notMem here, here]
 
 /-- **States are the same** if their times, signals, and cells by name are. -/
 theorem eq_of_look {state state' : model.State} (t : state.t = state'.t) (c : state.c = state'.c)
@@ -143,9 +150,19 @@ theorem event_cases (state : model.State) (name : Name) :
     refine some _ ?_
     trivial
 
-/-- **The names that an event of a cell changes**: its own and those of its daughters. -/
-def Touches (name other : Name) : Prop :=
-  other = name ∨ ∃ second, other = Name.daughter name second
+/-- **The names that an event of a cell changes**: its own, those of its daughters, and those of
+what it sheds next. -/
+def Touches (state : model.State) (name other : Name) : Prop :=
+  other = name ∨ (∃ second, other = Name.daughter name second) ∨
+    ∃ cell ∈ look state name, ∃ sort,
+      other = Name.shed name (Encodable.encode sort) (cell.chances sort)
+
+/-- They are the same in two states that agree on the cell. -/
+theorem touches_congr {state state' : model.State} {name : Name}
+    (same : look state name = look state' name) (other : Name) :
+    Touches state name other ↔ Touches state' name other := by
+  unfold Touches
+  rw [same]
 
 variable {state : model.State} {draws : Draws model.names.Chance} {name other : Name}
 
@@ -239,6 +256,46 @@ theorem look_strike (i : state.alive) (cell : model.names.Cell) (other : Name) :
     rw [ite_eq_right not_own, look_of_notMem here]
     exact look_of_notMem (state := state.strike i cell) here
 
+open Classical in
+/-- **What is found after a cell sheds another**: under its name what the event makes of it, under
+the name of the new cell that one, and under any other what was there. -/
+theorem look_shed (i : state.alive) (cell : model.names.Cell) (fresh : Name)
+    (born : model.names.Cell) (other : Name) :
+    look (state.shed i cell fresh born) other =
+      if other = fresh ∧ other ∉ state.alive then some born else
+        if other = i then some cell else look state other := by
+  rw [← look_strike]
+  by_cases own : other = fresh ∧ other ∉ state.alive
+  · obtain ⟨rfl, new⟩ := own
+    rw [ite_eq_left ⟨rfl, new⟩]
+    have here : other ∈ (state.shed i cell other born).alive := Finset.mem_insert_self _ _
+    rw [look_of_mem here]
+    exact congrArg some (state.cell_shed_of_notMem i cell ⟨other, here⟩ new).1
+  rw [ite_eq_right own]
+  by_cases here : other ∈ state.alive
+  · have here' : other ∈ (state.shed i cell fresh born).alive := Finset.mem_insert_of_mem here
+    rw [look_of_mem here']
+    exact (congrArg some (state.cell_shed_of_mem i cell ⟨other, here'⟩ here)).trans
+      (look_of_mem (state := state.strike i cell) here).symm
+  · rw [look_of_notMem fun mem =>
+      (Finset.mem_insert.mp mem).elim (fun same => own ⟨same, here⟩) here]
+    exact (look_of_notMem (state := state.strike i cell) here).symm
+
+open Classical in
+/-- **What is found after a random event**, whether or not the cell sheds a particle. -/
+theorem look_chanceOf (i : state.alive) (sort : model.names.Chance) (other : Name) :
+    look (chanceOf draws state i sort) other =
+      if (other = Name.shed i (Encodable.encode sort) ((state.cell i).chances sort) ∧
+          other ∉ state.alive) ∧ (bornOf draws state i sort).isSome then
+        bornOf draws state i sort
+      else if other = i then some (struckOf draws state i sort) else look state other := by
+  unfold chanceOf
+  cases sheds : bornOf draws state i sort with
+  | none => simpa using look_strike i _ other
+  | some born =>
+    refine (look_shed i _ _ born other).trans ?_
+    simp
+
 /-- **A cell to which something is due, and which meets no condition, has a random event.** -/
 theorem IsDueTo.exists_sortOf (due : IsDueTo draws state name)
     (stays : ∀ kind : model.Condition, marginOf state name kind < 0) :
@@ -250,10 +307,12 @@ theorem IsDueTo.exists_sortOf (due : IsDueTo draws state name)
     exact ⟨sort, happens⟩
 
 /-- **An event leaves all other names as they are.** -/
-theorem look_leave_of_ne (due : IsDueTo draws state name) (apart : ¬ Touches name other) :
+theorem look_leave_of_ne (due : IsDueTo draws state name)
+    (apart : ¬ Touches state name other) :
     look (leave draws state name) other = look state other := by
   let i : state.alive := ⟨name, due.mem⟩
-  obtain ⟨own, daughters⟩ := not_or.mp apart
+  obtain ⟨own, others⟩ := not_or.mp apart
+  obtain ⟨daughters, shed⟩ := not_or.mp others
   push Not at daughters
   rcases event_cases state name with
     dies | ⟨lives, kind, divides, past⟩ | ⟨lives, whole, k, past⟩ | stays
@@ -265,14 +324,15 @@ theorem look_leave_of_ne (due : IsDueTo draws state name) (apart : ¬ Touches na
       look_change, ite_eq_right own]
   · obtain ⟨sort, happens⟩ := due.exists_sortOf stays
     rw [show leave draws state name = _ from leave_of_sortOf (i := i) draws stays happens,
-      look_strike, ite_eq_right own]
+      look_chanceOf, ite_eq_right own, ite_eq_right]
+    exact fun same => shed ⟨_, look_of_mem due.mem, sort, same.1.1⟩
 
 /-- **What an event puts under the names that it changes** depends on its cell, the signals, and
 the time. -/
 theorem look_leave_congr {state' : model.State} (due : IsDueTo draws state name)
     (t : state.t = state'.t) (c : state.c = state'.c)
-    (agree : ∀ other, Touches name other → look state other = look state' other)
-    (touches : Touches name other) :
+    (agree : ∀ other, Touches state name other → look state other = look state' other)
+    (touches : Touches state name other) :
     look (leave draws state name) other = look (leave draws state' name) other := by
   have same := agree name (.inl rfl)
   have margins := marginOf_congr t c same
@@ -321,10 +381,15 @@ theorem look_leave_congr {state' : model.State} (due : IsDueTo draws state name)
       exact congrArg sortOf (funext fun sort => by rw [excessOf_congr t c same])
     have struck : struckOf draws state i sort = struckOf draws state' i' sort :=
       congrArg (fun cell => model.struck cell sort (draws.ofChance name cell sort)) cell_eq
+    have born : bornOf draws state i sort = bornOf draws state' i' sort :=
+      congrArg (fun cell => model.shedBy cell sort (draws.ofChance name cell sort)) cell_eq
     rw [show leave draws state name = _ from leave_of_sortOf (i := i) draws stays happens,
       show leave draws state' name = _ from leave_of_sortOf (i := i') draws
         (fun kind => margins kind ▸ stays kind) happens',
-      look_strike, look_strike, agree other touches, struck]
+      look_chanceOf, look_chanceOf, agree other touches, struck, born, cell_eq]
+    have here : other ∈ state.alive ↔ other ∈ state'.alive := by
+      rw [mem_alive_iff, mem_alive_iff, agree other touches]
+    exact if_congr (and_congr_left' (and_congr_right' (not_congr here))) rfl rfl
 
 /-! ### Two events -/
 
@@ -334,7 +399,7 @@ theorem leave_c : (leave draws state name).c = state.c := by
   split_ifs
   · unfold Events.after
     split_ifs
-    exacts [jump_c _ _ _, rfl, rfl]
+    exacts [jump_c _ _ _, model.chance_c _ _ _ _, rfl]
   · rfl
 
 section Two
@@ -345,15 +410,25 @@ variable {limits : model.Limits} {reach : ℝ} (inRange : InRange limits reach s
 include inRange due due' apart
 
 /-- Two cells change different names. -/
-theorem not_touches_both {name : Name} (touches : Touches first name) :
-    ¬ Touches second name := by
+theorem not_touches_both {name : Name} (touches : Touches state first name) :
+    ¬ Touches state second name := by
   have fresh (i : state.alive) (side : Bool) : Name.daughter i side ∉ state.alive :=
     inRange.orderly.isFresh i side
+  have shed (i : state.alive) (cell) (found : cell ∈ look state i) (sort) :
+      Name.shed i (Encodable.encode sort) (cell.chances sort) ∉ state.alive := by
+    cases (Option.some.inj ((look_of_mem i.2).symm.trans found) : state.cell i = cell)
+    exact inRange.orderly.shed_notMem i sort
   intro touches'
-  rcases touches with rfl | ⟨side, rfl⟩ <;> rcases touches' with same | ⟨side', same⟩
+  rcases touches with rfl | ⟨side, rfl⟩ | ⟨cell, found, sort, rfl⟩ <;>
+  rcases touches' with same | ⟨side', same⟩ | ⟨cell', found', sort', same⟩
   · exact apart same
   · exact fresh ⟨second, due'.mem⟩ side' (same ▸ due.mem)
+  · exact shed ⟨second, due'.mem⟩ _ found' sort' (same ▸ due.mem)
   · exact fresh ⟨first, due.mem⟩ side (same ▸ due'.mem)
+  · exact apart (List.append_inj_left' same rfl)
+  · exact apart (List.append_inj_left' same rfl)
+  · exact shed ⟨first, due.mem⟩ _ found sort (same ▸ due'.mem)
+  · exact apart (List.append_inj_left' same rfl)
   · exact apart (List.append_inj_left' same rfl)
 
 /-- **An event of one cell leaves another as it is.** -/
@@ -370,21 +445,25 @@ theorem leave_comm : Model.leave draws (Model.leave draws state first) second =
     Model.leave draws (Model.leave draws state second) first := by
   have after := IsDueTo.leave inRange due due' apart
   have after' := IsDueTo.leave inRange due' due apart.symm
+  -- an event of one leaves the names that one of the other changes as they are
+  have names := touches_congr (look_leave_other inRange due due' apart)
+  have names' := touches_congr (look_leave_other inRange due' due apart.symm)
   refine eq_of_look ?_ ?_ fun name => ?_
   · simp only [leave_t]
   · simp only [leave_c]
-  by_cases one : Touches first name
+  by_cases one : Touches state first name
   · have other := not_touches_both inRange due due' apart one
-    rw [look_leave_of_ne after other]
-    exact look_leave_congr due (leave_t draws).symm leave_c.symm (fun name changed =>
-      (look_leave_of_ne due' (not_touches_both inRange due due' apart changed)).symm) one
-  · rw [look_leave_of_ne after' one]
-    by_cases two : Touches second name
-    · exact (look_leave_congr due' (leave_t draws).symm leave_c.symm (fun name changed =>
-        (look_leave_of_ne due (not_touches_both inRange due' due apart.symm changed)).symm)
-          two).symm
-    · rw [look_leave_of_ne after (two), look_leave_of_ne due one,
-        look_leave_of_ne due' two]
+    rw [look_leave_of_ne after (mt (names name).mp other)]
+    exact look_leave_congr due (leave_t draws).symm leave_c.symm
+      (fun name changed => (look_leave_of_ne due'
+        (not_touches_both inRange due due' apart changed)).symm) one
+  · rw [look_leave_of_ne after' (mt (names' name).mp one)]
+    by_cases two : Touches state second name
+    · exact (look_leave_congr due' (leave_t draws).symm leave_c.symm
+        (fun name changed => (look_leave_of_ne due
+          (not_touches_both inRange due' due apart.symm changed)).symm) two).symm
+    · rw [look_leave_of_ne after (mt (names name).mp two),
+        look_leave_of_ne due one, look_leave_of_ne due' two]
 
 end Two
 

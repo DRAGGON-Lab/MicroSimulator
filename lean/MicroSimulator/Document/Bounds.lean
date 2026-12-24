@@ -2,6 +2,7 @@ module
 
 public import MicroSimulator.Document.Bounded /- exists_bound_of_isTame -/
 public import MicroSimulator.Document.Levels /- exists_made_le_species, exists_made_le_count -/
+public import MicroSimulator.Document.Particles /- exists_shed_le -/
 
 /-!
 # A colony stays bounded
@@ -14,7 +15,7 @@ can end before `T` only because someone ends it.
 The proof joins what the files before it say. A colony that starts is in range, for some limits.
 What a run makes of each number of the census is at most what `Run` and `Levels` allow, and joined
 over its stretches these numbers are quantities that `Bounded` keeps below one number. The biomass
-is one of them, and by `Count` it bounds the number of events.
+is one of them, with what the cells shed, and by `Count` it bounds the number of events.
 -/
 
 @[expose] public section
@@ -92,11 +93,15 @@ theorem IsStart.exists_inRange (sound : model.isSound) {start : model.State}
     | some length =>
       simp only [Option.elim]
       positivity
+  -- what a cell of the start holds, or a particle that is shed
+  let held : start.alive ⊕ Fin model.names.strains → Fin model.names.properties → ℝ :=
+    Sum.elim (fun i => (start.cell i).mark.property) fun m =>
+      (model.particle m 0 0).mark.property
   let limits : model.Limits :=
     { thinnest := (1 + thinner)⁻¹
       thickest := thickest
       longest := longest
-      marks := {mark | MayHold (model := model) (fun i => (start.cell i).mark.property) mark.2 ∧
+      marks := {mark | MayHold (model := model) held mark.2 ∧
         (model.rangeOf mark.1).Holds (model.strain mark.1) mark.2}
       thinnest_pos := by positivity
       longest_nonneg := Finset.sum_nonneg fun s _ => part_nonneg s
@@ -132,11 +137,17 @@ theorem IsStart.exists_inRange (sound : model.isSound) {start : model.State}
       strikes := fun mark ⟨may, holds⟩ sort =>
         ⟨MayHold.propertyAfter (mark := mark) may sort, Range.Holds.propertyAfter
           (facts sound).pooled (Strain.facts (isSound_strain sound mark.strain)).nodup holds sort⟩
+      sheds := fun s m states x u =>
+        ⟨(property_particle (matrix_of_shedding sound states) x u).symm ▸
+          mayHold_first (first := held) (.inr m),
+          holds_particle sound m x u⟩
+      round := r_particle sound
+      particle_nonneg := fun m x u s => foundedCell_nonneg sound m _ _ _ _ s
       lineal := (facts sound).lineal
       pooled := (facts sound).pooled
       poolOf_deals := fun s p u share held second => poolOf_deals_le (facts sound).pooled
         (Strain.facts (isSound_strain sound s)).nodup p u share held second
-      finite := fun p K => (finite_mayHold (fun i => (start.cell i).mark.property) p K).subset
+      finite := fun p K => (finite_mayHold held p K).subset
         fun _ ⟨⟨mark, mem, eq⟩, small⟩ => ⟨mark.2, mem.1, eq ▸ small, eq⟩
       properties := fun mark mem => mem.2 }
   have thin := limits.thinnest_pos
@@ -159,7 +170,7 @@ theorem IsStart.exists_inRange (sound : model.isSound) {start : model.State}
       unpressed := allowed.unpressed
       species_nonneg := allowed.species_nonneg
       c_nonneg := allowed.c_nonneg
-      mark_mem := fun i => ⟨mayHold_first i, allowed.properties i⟩
+      mark_mem := fun i => ⟨mayHold_first (first := held) (.inl i), allowed.properties i⟩
       place_le := fun i => by
         have := Finset.single_le_sum (fun i _ => place_nonneg i) (Finset.mem_univ i)
         change place i ≤ _
@@ -191,15 +202,39 @@ theorem exists_made_le (sound : model.isSound) (covered : model.coversDevice)
     (endless : draws.IsEndless) (inRange : InRange limits reach start) (T : ℝ)
     (v : model.names.Quantity) (K : ℝ) :
     ∃ A C : ℝ, 0 ≤ A ∧ 0 ≤ C ∧ IsMadeWithin limits draws start reach T v K A C := by
-  have alone (shared : v.IsShared) :
-      ∃ A C : ℝ, 0 ≤ A ∧ 0 ≤ C ∧ IsMadeWithin limits draws start reach T v K A C := by
+  have alone (shared : v.IsShared) : ∃ A C : ℝ, 0 ≤ A ∧ 0 ≤ C ∧
+      ∀ (N : ℕ) (stretch : ℕ → model.Stretch), model.coupled.IsJoined draws start N stretch →
+        (∀ j ≤ N, ∀ t ∈ Icc 0 (stretch j).length, ∀ w ∈ model.feeders v, w ∉ model.loop v →
+          piece limits reach stretch j t w ≤ K) →
+        ∀ j ≤ N, ∀ t ∈ Icc 0 (stretch j).length, piece limits reach stretch j t v ≤
+          A + reachedBy limits (shedOver stretch j) v + C * madeOf limits reach stretch v j t := by
     obtain ⟨C, C_nonneg, bound⟩ := exists_made_le_of_isShared limits sound covered shared K
-    exact ⟨census start reach v, C, inRange.census_nonneg v, C_nonneg,
-      fun N stretch run _ outside => bound draws start N stretch reach run inRange
+    exact ⟨_, C, (inRange.census_nonneg v).trans (le_max_left _ _), C_nonneg,
+      fun N stretch run outside => bound draws start N stretch reach run inRange
         fun j j_le t t_mem => within_of_outside (isTame_of_isSound sound)
           (outside j j_le t t_mem)⟩
   cases v with
-  | signal | length | colony => exact alone trivial
+  | signal | length =>
+    obtain ⟨A, C, A_nonneg, C_nonneg, bound⟩ := alone trivial
+    refine ⟨A, C, A_nonneg, C_nonneg, fun N stretch run _ outside j j_le t t_mem => ?_⟩
+    simpa [reachedBy] using bound N stretch run outside j j_le t t_mem
+  | colony =>
+    obtain ⟨A, C, A_nonneg, C_nonneg, bound⟩ := alone trivial
+    obtain ⟨_, A', C', A'_nonneg, C'_nonneg, sheds⟩ :=
+      exists_shed_le sound covered endless inRange T K
+    have per := limits.reachPer_nonneg
+    refine ⟨A + limits.reachPer * A', limits.reachPer * C' + C, by positivity, by positivity,
+      fun N stretch run short outside j j_le t t_mem => ?_⟩
+    have whole := bound N stretch run outside j j_le t t_mem
+    have shed := (sheds N stretch run short outside).2 j j_le
+    have made_le := madeOf_le sound run inRange .colony j_le t_mem
+    have reached : reachedBy limits (shedOver stretch j) .colony ≤ limits.reachPer * A' +
+        limits.reachPer * C' * madeOf limits reach stretch .colony j t := by
+      rw [mul_assoc, ← mul_add]
+      exact mul_le_mul_of_nonneg_left (shed.trans (add_le_add le_rfl
+        (mul_le_mul_of_nonneg_left made_le C'_nonneg))) per
+    rw [add_mul]
+    linarith
   | species s => exact exists_made_le_species sound covered inRange T s K
   | count p => exact exists_made_le_count sound covered endless inRange T p K
 
@@ -300,42 +335,69 @@ theorem exists_bound (sound : model.isSound) (covered : model.coversDevice)
   have E_pos : 0 < E := by positivity
   have m_pos : 0 < m := by positivity
   set U := ∑ i, ∑ sort, |passed draws start i sort|
-  refine ⟨B, Model.potential draws (U + Λ * T) ⌈2 * (start.biomass + (B - reach) * E) / m⌉₊ start,
+  -- the most events that can come of one particle
+  obtain ⟨family, _, _, _, _, sheds⟩ := exists_shed_le sound covered endless inRange T B
+  set D := ⌈2 * (start.biomass + (B - reach) * E) / m⌉₊
+  set S := ⌈(B - reach) * E / m⌉₊
+  let births (name : Name) (sort : model.names.Chance) (count : ℕ) : ℕ :=
+    draws.ofBirth model.mostLeft (U + Λ * T) D (Name.shed name (Encodable.encode sort) count)
+  set P := ∑ name ∈ family, ∑ sort, ∑ count ∈ Finset.range (draws.most name sort (U + Λ * T)),
+    births name sort count
+  refine ⟨B, Model.potential draws (U + Λ * T) D start + S * P,
     fun N stretch run short => ⟨?_, fun j j_le t t_mem => ?_⟩⟩
-  · -- the gain of the run
-    have gains : ∀ n ≤ N + 1, ∑ j ∈ Finset.range n,
-        ((stretch j).stop.biomass - (stretch j).start.biomass) ≤
+  · have first {j} (j_le : j ≤ N) : (0 : ℝ) ∈ Icc 0 (stretch j).length :=
+      ⟨le_rfl, run.length_nonneg j j_le⟩
+    have last {j} (j_le : j ≤ N) : (stretch j).length ∈ Icc 0 (stretch j).length :=
+      ⟨run.length_nonneg j j_le, le_rfl⟩
+    -- the gain of the run
+    have gains : ∀ n ≤ N, ∑ j ∈ Finset.range n,
+        ((stretch j).stop.biomass - (stretch j).start.biomass) + shedOver stretch n ≤
           (reaches limits reach stretch n - reach) * E := by
       intro n n_le
       induction n with
-      | zero => simp [reaches]
+      | zero => simp [reaches, shedOver]
       | succ n ih =>
-        rw [Finset.sum_range_succ]
+        rw [Finset.sum_range_succ, shedOver_succ]
         have before := ih (Nat.le_of_succ_le n_le)
         have spread := mul_nonneg (integral_spreading_nonneg (motion := (stretch n).motion)
-          (run.length_nonneg n (Nat.le_of_succ_le_succ n_le))) E_pos.le
+          (run.length_nonneg n (Nat.le_of_succ_le n_le))) E_pos.le
+        set shed := max ((stretch (n + 1)).start.biomass - (stretch n).stop.biomass) 0
+        have shed_nonneg : 0 ≤ shed := le_max_right _ _
+        have farther := le_mul_of_one_le_left shed_nonneg limits.one_le_reachPer
         change _ ≤ (reaches limits reach stretch n +
           ((stretch n).stop.biomass - (stretch n).start.biomass) / E +
-            (∫ s in 0..(stretch n).length, spreading (stretch n).motion s) - reach) * E
-        have split (a b c : ℝ) : (a + b / E + c - reach) * E = (a - reach) * E + b + c * E := by
+            (∫ s in 0..(stretch n).length, spreading (stretch n).motion s) +
+              limits.reachPer * shed - reach) * E
+        have split (a b c : ℝ) : (a + b / E + c + limits.reachPer * shed - reach) * E =
+            (a - reach) * E + b + c * E + E * limits.reachPer * shed := by
           field_simp
           ring
         rw [split]
         linarith
-    have rises : ∀ n ≤ N + 1, reaches limits reach stretch n ≤ B := by
-      rintro (_ | n) n_le
-      · refine le_of_eq_of_le ?_ (bound N stretch run short 0 (Nat.zero_le N) 0
-          ⟨le_rfl, run.length_nonneg 0 (Nat.zero_le N)⟩ .colony)
-        have cells := (run.solves 0 (Nat.zero_le N)).cell_start
-        have same : (postureAt (stretch 0).motion 0).biomass = (stretch 0).start.biomass :=
-          Finset.sum_congr rfl fun i _ => congrArg (·.rest.B) (congrFun cells i)
-        change reach = reachAt limits reach (stretch 0).motion 0
-        simp [reachAt, same]
-      · have n_le := Nat.le_of_succ_le_succ n_le
-        exact bound N stretch run short n n_le _ ⟨run.length_nonneg n n_le, le_rfl⟩ .colony
-    refine card_events_le limits.lineal thin endless inRange.orderly run
-      (fun n n_le => (gains n n_le).trans
-        (mul_le_mul_of_nonneg_right (sub_le_sub_right (rises n n_le) _) E_pos.le))
+    have rises : ∀ n ≤ N, reaches limits reach stretch n ≤ B := by
+      intro n n_le
+      refine le_of_eq_of_le ?_ (bound N stretch run short n n_le 0 (first n_le) .colony)
+      have cells := (run.solves n n_le).cell_start
+      have same : (postureAt (stretch n).motion 0).biomass = (stretch n).start.biomass :=
+        Finset.sum_congr rfl fun i _ => congrArg (·.rest.B) (congrFun cells i)
+      change _ = reachAt limits (reaches limits reach stretch n) (stretch n).motion 0
+      simp [reachAt, same]
+    have gains' : ∀ n ≤ N, ∑ j ∈ Finset.range n,
+        ((stretch j).stop.biomass - (stretch j).start.biomass) + shedOver stretch n ≤
+          (B - reach) * E := fun n n_le => (gains n n_le).trans
+      (mul_le_mul_of_nonneg_right (sub_le_sub_right (rises n n_le) _) E_pos.le)
+    have grown : 0 ≤ ∑ j ∈ Finset.range N,
+        ((stretch j).stop.biomass - (stretch j).start.biomass) := by
+      refine Finset.sum_nonneg fun j j_mem => sub_nonneg.mpr ?_
+      have j_le := (Finset.mem_range.mp j_mem).le
+      refine Finset.sum_le_sum fun i _ => ?_
+      have := B_mono (run.solves j j_le) sound (inRange_run sound run inRange j j_le) (first j_le)
+        (last j_le) (last j_le).1 i
+      rwa [(run.solves j j_le).cell_start] at this
+    refine card_events_le limits.lineal thin limits.thinnest_le_radius endless inRange.orderly run
+      gains' (((le_add_of_nonneg_left grown).trans (gains' N le_rfl)).trans
+        ((div_le_iff₀ m_pos).mp (Nat.le_ceil _)))
+      (fun j j_lt i shedding sort count count_lt => ?_)
       ((div_le_iff₀ m_pos).mp (Nat.le_ceil _)) Λ_nonneg
       (Finset.sum_nonneg fun i _ => Finset.sum_nonneg fun _ _ => abs_nonneg _)
       (fun j j_le t t_mem i sort => ?_)
@@ -345,6 +407,15 @@ theorem exists_bound (sound : model.isSound) (covered : model.coversDevice)
             (f := fun i => ∑ sort, |passed draws start i sort|)
               (fun _ _ => Finset.sum_nonneg fun _ _ => abs_nonneg _) (Finset.mem_univ i))))
       short
+    · have named := (sheds N stretch run short fun j j_le t t_mem w _ _ =>
+        bound N stretch run short j j_le t t_mem w).1 j j_lt.le i shedding
+      exact ((Finset.single_le_sum (f := births i sort) (fun _ _ => Nat.zero_le _)
+        (Finset.mem_range.mpr count_lt)).trans (Finset.single_le_sum (f := fun sort =>
+          ∑ count ∈ Finset.range (draws.most i sort (U + Λ * T)), births i sort count)
+            (fun _ _ => Nat.zero_le _) (Finset.mem_univ sort))).trans (Finset.single_le_sum
+              (f := fun name => ∑ sort, ∑ count ∈ Finset.range
+                (draws.most name sort (U + Λ * T)), births name sort count)
+                  (fun _ _ => Nat.zero_le _) named)
     exact slow _ _ (inRange_run_at sound run inRange j_le t_mem) (bears (run.solves j j_le) t_mem)
       (bound N stretch run short j j_le t t_mem) i sort
   · have all := bound N stretch run short j j_le t t_mem

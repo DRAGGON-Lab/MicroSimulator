@@ -25,6 +25,10 @@ takes at least `m` as well. Only growth adds to it. So a colony that starts with
 and gains `G` has at most `2 (B₀ + G) / m` such events. A random event changes
 neither `B` nor `n`.
 
+A cell that sheds a particle adds its biomass as well as a cell. The biomass that a colony sheds in
+a run, `Model.shedOver`, is therefore counted with what it gains, and since each particle has a
+biomass of at least `m`, it bounds the number of particles.
+
 ## Changes of strain
 
 A change of strain changes neither `B` nor `n`. But changes on conditions have no loop, so a cell
@@ -39,7 +43,8 @@ cell therefore has only so many random events left, `Draws.remaining`. When it d
 daughters begin anew, but only so many divisions are left. `State.potential` adds up the most events
 that can still come: for each cell the random events and the changes that it has left, and, for as
 many divisions as are left, one for its end and all that its daughters may have. Every event lowers
-it, so there are no more events than it says at the start, which is `Model.card_events_le`.
+it but the birth of a particle, which adds the events that may come of the particle. So there are no
+more events than it says at the start and for the particles, which is `Model.card_events_le`.
 
 ## Names
 
@@ -94,14 +99,8 @@ theorem IsOrderly.shed_notMem (orderly : state.IsOrderly r₀) (i : state.alive)
 
 /-- The biomass of a cell of an orderly state is at least `2πr₀³`. -/
 theorem IsOrderly.le_B (orderly : state.IsOrderly r₀) (r₀_pos : 0 < r₀) (i : state.alive) :
-    2 * Real.pi * r₀ ^ 3 ≤ (state.cell i).rest.B := by
-  have thick := orderly.thick i
-  have l_nonneg := (state.cell i).rest.l_nonneg
-  have r_pos := (state.cell i).rest.r_pos
-  have cube := pow_le_pow_left₀ r₀_pos.le thick 3
-  have more : 0 ≤ Real.pi * (state.cell i).rest.r ^ 2 * (state.cell i).rest.l := by positivity
-  unfold Rod.B
-  nlinarith [Real.pi_pos]
+    2 * Real.pi * r₀ ^ 3 ≤ (state.cell i).rest.B :=
+  (state.cell i).rest.le_B r₀_pos.le (orderly.thick i)
 
 /-- An orderly state has biomass for all its cells. -/
 theorem IsOrderly.card_le (orderly : state.IsOrderly r₀) (r₀_pos : 0 < r₀) :
@@ -241,6 +240,14 @@ theorem biomass_strike : (state.strike i cell).biomass = state.biomass := by
   rw [struck.l_eq, struck.r_eq, same]
 
 end Strike
+
+/-- **A cell that sheds another** adds the biomass of the new one. -/
+theorem biomass_shed [DecidableEq η] {i : state.alive} {cell : Cell ξ η M} {sort : η}
+    (struck : cell.IsStruck (state.cell i) sort) {name : Name} {born : Cell ξ η M}
+    (new : name ∉ state.alive) :
+    (state.shed i cell name born).biomass = state.biomass + born.rest.B := by
+  rw [← biomass_strike struck, add_comm]
+  exact state.sum_shed i cell (fun _ cell => cell.rest.B) new
 
 /-! ### A cell divides -/
 
@@ -385,6 +392,11 @@ noncomputable def _root_.MicroSimulator.Draws.afterEnd (draws : Draws η) (R : �
       (eventsWithin R (draws.remaining (name.daughter second) W 0) R +
         draws.afterEnd R W D (name.daughter second))
 
+/-- **The most events that can come of a new cell**, itself or its line. -/
+noncomputable def _root_.MicroSimulator.Draws.ofBirth (draws : Draws η) (R : ℕ) (W : ℝ) (D : ℕ)
+    (name : Name) : ℕ :=
+  eventsWithin R (draws.remaining name W 0) R + draws.afterEnd R W D name
+
 /-- With more divisions left more events can come. -/
 theorem _root_.MicroSimulator.Draws.afterEnd_le_succ (draws : Draws η) (R : ℕ) (W : ℝ) (D : ℕ)
     (name : Name) : draws.afterEnd R W D name ≤ draws.afterEnd R W (D + 1) name := by
@@ -426,6 +438,30 @@ theorem potential_strike [DecidableEq η] (left_le : ∀ mark, left mark ≤ R) 
     exact Nat.add_le_add_right events.le _
   · rw [state.cell_strike_self i cell]
     exact Nat.add_lt_add_right events _
+
+/-- **What a cell sheds adds what can come of it.** -/
+theorem potential_shed [DecidableEq η] (left_le : ∀ mark, left mark ≤ R) {i : state.alive}
+    {cell born : Cell ξ η M} {sort : η} (struck : cell.IsStruck (state.cell i) sort)
+    (fewer : (state.cell i).chances sort < draws.most i sort W) {name : Name}
+    (new : name ∉ state.alive) (chances : born.chances = 0) :
+    potential draws left R W D (state.shed i cell name born) + 1 ≤
+      potential draws left R W D state + draws.ofBirth R W D name := by
+  have strikes := potential_strike (D := D) left_le struck fewer
+  have sum := state.sum_shed i cell (born := born) (fun name cell =>
+    eventsWithin R (draws.remaining name W cell.chances) (left cell.mark) +
+      draws.afterEnd R W D name) new
+  have most := left_le born.mark
+  have birth : eventsWithin R (draws.remaining name W born.chances) (left born.mark) ≤
+      eventsWithin R (draws.remaining name W 0) R := by
+    rw [chances]
+    exact Nat.add_le_add_left (Nat.add_le_add_right most _) _
+  unfold potential Draws.ofBirth at *
+  omega
+
+/-- With more divisions left no fewer events can come of a new cell. -/
+theorem _root_.MicroSimulator.Draws.ofBirth_mono (draws : Draws η) (R : ℕ) (W : ℝ) (name : Name) :
+    Monotone fun D => draws.ofBirth R W D name :=
+  monotone_nat_of_le_succ fun D => Nat.add_le_add_left (draws.afterEnd_le_succ R W D name) _
 
 /-- **A change that leaves fewer lowers the potential.** -/
 theorem potential_change {i : state.alive} {mark : M}
@@ -552,6 +588,7 @@ theorem jump_le (lineal : model.isLineal) (r₀_pos : 0 < r₀) {now : model.Pos
         (2 * (model.jump now i u).biomass -
             2 * Real.pi * r₀ ^ 3 * (model.jump now i u).alive.card =
             2 * now.biomass - 2 * Real.pi * r₀ ^ 3 * now.alive.card ∧
+          (model.jump now i u).biomass = now.biomass ∧
           ∀ (draws : Draws model.names.Chance) W D, potential draws W D (model.jump now i u) + 1 ≤
             potential draws W D now.toState)) := by
   unfold jump
@@ -571,7 +608,8 @@ theorem jump_le (lineal : model.isLineal) (r₀_pos : 0 < r₀) {now : model.Pos
       State.card_divide _ _ _ _ (orderly.isFresh i)]
     push_cast
     linarith
-  · refine ⟨orderly.change i _, .inr ⟨?_, fun _ _ _ => State.potential_change
+  · refine ⟨orderly.change i _, .inr ⟨?_, State.biomass_change _ _, fun _ _ _ =>
+      State.potential_change
       (changesLeft_nextOf_lt lineal (change_of_due leaves divides due))⟩⟩
     rw [State.biomass_change]
     rfl
@@ -641,8 +679,10 @@ theorem cell_jump (now : model.Posture) (i : now.alive) (u : ℕ → unitInterva
 
 /-- **What an event changes.** The state stays orderly, no cell has been through more of its waits,
 and the potential falls. A division or a death takes a share of the biomass, or a cell, away from
-the level that allows more of them, and a random event leaves that level as it is. -/
-theorem after_le (lineal : model.isLineal) (r₀_pos : 0 < r₀) (endless : draws.IsEndless)
+the level that allows more of them, and a random event leaves that level as it is. A cell that sheds
+adds another, with its biomass and with what can come of it. -/
+theorem after_le (lineal : model.isLineal) (r₀_pos : 0 < r₀)
+    (round : ∀ m, r₀ ≤ ((model.strain m).radius : ℚ)) (endless : draws.IsEndless)
     {now : model.Posture} (orderly : now.IsOrderly r₀) {i : now.alive}
     (due : model.events.IsDue draws now i)
     {L W : ℝ} (L_nonneg : 0 ≤ L) (L_le : L ≤ W)
@@ -658,12 +698,21 @@ theorem after_le (lineal : model.isLineal) (r₀_pos : 0 < r₀) (endless : draw
         (2 * (model.events.after draws now i).biomass -
             2 * Real.pi * r₀ ^ 3 * (model.events.after draws now i).alive.card =
             2 * now.biomass - 2 * Real.pi * r₀ ^ 3 * now.alive.card ∧
+          (model.events.after draws now i).biomass = now.biomass ∧
           ∀ D, potential draws W D (model.events.after draws now i) + 1 ≤
-            potential draws W D now.toState)) := by
+            potential draws W D now.toState) ∨
+        (model.events.after draws now i).alive.card = now.alive.card + 1 ∧
+          now.biomass + 2 * Real.pi * r₀ ^ 3 ≤ (model.events.after draws now i).biomass ∧
+          ∃ sort, (now.cell i).chances sort < draws.most i sort W ∧
+            model.shedsNow (now.cell i).mark.strain ∧
+            ∀ D, potential draws W D (model.events.after draws now i) + 1 ≤
+              potential draws W D now.toState + draws.ofBirth model.mostLeft W D
+                (Name.shed i (Encodable.encode sort) ((now.cell i).chances sort))) := by
   rcases after_cases due with ⟨some, after_eq⟩ | ⟨_, sort, long, after_eq⟩ <;> rw [after_eq]
   · obtain ⟨orderly', less⟩ := jump_le lineal r₀_pos orderly some
       (draws.ofDivision i)
-    refine ⟨orderly', fun j sort => ?_, less.imp (.imp_right (· draws W)) (.imp_right (· draws W))⟩
+    refine ⟨orderly', fun j sort => ?_, less.imp (.imp_right (· draws W)) fun ⟨same, whole, less⟩ =>
+      .inl ⟨same, whole, less draws W⟩⟩
     unfold passed
     rcases cell_jump now i _ j with ⟨none, new⟩ | ⟨alive, chances, waited⟩
     · rw [none, new]
@@ -672,10 +721,10 @@ theorem after_le (lineal : model.isLineal) (r₀_pos : 0 < r₀) (endless : draw
       exact passed_le ⟨j, alive⟩ sort
   · have struck := model.isStruck_struck (now.cell i) sort (draws.ofChance i (now.cell i) sort)
     have whole := (Draws.waitsBefore_succ_le long).trans (passed_le i sort)
-    refine ⟨orderly.strike struck, fun (j : now.alive) other => ?_, .inr ⟨?_, fun D =>
-      State.potential_strike left_le struck
-        (Nat.lt_of_succ_lt (endless.lt_most (whole.trans L_le)))⟩⟩
-    · unfold passed
+    have fewer := Nat.lt_of_succ_lt (endless.lt_most (whole.trans L_le))
+    have waits (j : now.alive) (other) : passed draws (now.toState.strike i
+        (model.struck (now.cell i) sort (draws.ofChance i (now.cell i) sort))) j other ≤ L := by
+      unfold passed
       rcases State.cell_strike (state := now.toState) i
         (model.struck (now.cell i) sort (draws.ofChance i (now.cell i) sort)) j with
         ⟨eq, rfl⟩ | eq
@@ -691,8 +740,29 @@ theorem after_le (lineal : model.isLineal) (r₀_pos : 0 < r₀) (endless : draw
       · exact (congrArg (fun cell : model.names.Cell =>
           draws.waitsBefore j other (cell.chances other) + cell.waited other) eq).trans_le
             (passed_le j other)
-    · exact congrArg (fun B => 2 * B - 2 * Real.pi * r₀ ^ 3 * now.alive.card)
+    rcases model.chance_cases now i sort (draws.ofChance i (now.cell i) sort) with
+      eq | ⟨m, x, sheds, _, eq⟩ <;> rw [eq]
+    · refine ⟨orderly.strike struck, waits, .inr (.inl ⟨?_, State.biomass_strike struck, fun D =>
+        State.potential_strike left_le struck fewer⟩)⟩
+      exact congrArg (fun B => 2 * B - 2 * Real.pi * r₀ ^ 3 * now.alive.card)
         (State.biomass_strike struck)
+    · have new := orderly.shed_notMem i sort
+      have thick : r₀ ≤ (model.particle m x (draws.ofChance i (now.cell i) sort)).rest.r :=
+        (round m).trans_eq (model.r_particleRod m x).symm
+      have pressed : (model.particle m x (draws.ofChance i (now.cell i) sort)).IsPressed :=
+        Cell.isPressed_of_eq rfl
+      have orderly' := orderly.shed (sort := sort) struck thick pressed rfl
+      refine ⟨orderly', fun j other => ?_, .inr (.inr ⟨Finset.card_insert_of_notMem new, ?_, sort,
+        fewer, decide_eq_true ⟨m, sheds⟩, fun D =>
+          State.potential_shed left_le struck fewer new rfl⟩)⟩
+      · unfold passed
+        by_cases before : ↑j ∈ now.alive
+        · rw [now.toState.cell_shed_of_mem i _ j before]
+          exact waits ⟨j, before⟩ other
+        · rw [(now.toState.cell_shed_of_notMem i _ j before).1]
+          simpa [Draws.waitsBefore, particle, foundedCell] using L_nonneg
+      · rw [State.biomass_shed struck new]
+        exact add_le_add le_rfl (Rod.le_B _ r₀_pos.le thick)
 
 /-- A stretch keeps a state orderly. -/
 private theorem isOrderly_posture {stretch : Stretch model.device (Fin model.names.signals)
@@ -712,21 +782,53 @@ private theorem isOrderly_posture {stretch : Stretch model.device (Fin model.nam
       (intervalIntegral.integral_nonneg length_nonneg fun _ _ =>
         model.events.hazard_nonneg _ _ _)
 
-/-- **Events do not pile up.** Let the random events of a run have rates of at most `Λ`, let its
-stretches gain at most the biomass `G`, and let them last for at most the time `T`. The run has at
-most as many events as the potential of its start, for waits of at most `U + Λ T` and as many
-divisions and deaths as the biomass allows. -/
+/-- **The biomass that a run sheds** in its first `n` events. -/
+noncomputable def shedOver (stretch : ℕ → Stretch model.device (Fin model.names.signals)
+    (Fin model.names.species) model.names.Chance (Mark model.names)) (n : ℕ) : ℝ :=
+  ∑ j ∈ Finset.range n, max ((stretch (j + 1)).start.biomass - (stretch j).stop.biomass) 0
+
+/-- One event more sheds what it does. -/
+theorem shedOver_succ (stretch : ℕ → Stretch model.device (Fin model.names.signals)
+    (Fin model.names.species) model.names.Chance (Mark model.names)) (n : ℕ) :
+    shedOver stretch (n + 1) = shedOver stretch n +
+      max ((stretch (n + 1)).start.biomass - (stretch n).stop.biomass) 0 :=
+  Finset.sum_range_succ _ _
+
+/-- What is shed is not negative. -/
+theorem shedOver_nonneg (stretch : ℕ → Stretch model.device (Fin model.names.signals)
+    (Fin model.names.species) model.names.Chance (Mark model.names)) (n : ℕ) :
+    0 ≤ shedOver stretch n :=
+  Finset.sum_nonneg fun _ _ => le_max_right _ _
+
+/-- More events shed no less. -/
+theorem shedOver_mono (stretch : ℕ → Stretch model.device (Fin model.names.signals)
+    (Fin model.names.species) model.names.Chance (Mark model.names)) :
+    Monotone (shedOver stretch) := fun _ _ le =>
+  Finset.sum_le_sum_of_subset_of_nonneg (Finset.range_subset_range.mpr le)
+    fun _ _ _ => le_max_right _ _
+
+/-- **Events do not pile up.** Let the random events of a run have rates of at most `Λ`, let the run
+gain at most the biomass `G`, with what its cells shed, and let it last for at most the time `T`.
+The run has at most as many events as the potential of its start, for waits of at most `U + Λ T` and
+as many divisions and deaths as the biomass allows, and `P` more for each of the `S` particles that
+it may shed, if no more than `P` can come of one. -/
 theorem card_events_le (lineal : model.isLineal) (r₀_pos : 0 < r₀)
-    (endless : draws.IsEndless) (orderly : start.IsOrderly r₀)
-    (run : model.coupled.IsJoined draws start N stretch) {G Λ T U : ℝ} {D : ℕ}
-    (gain : ∀ n ≤ N + 1, ∑ j ∈ Finset.range n,
-      ((stretch j).stop.biomass - (stretch j).start.biomass) ≤ G)
+    (round : ∀ m, r₀ ≤ ((model.strain m).radius : ℚ)) (endless : draws.IsEndless)
+    (orderly : start.IsOrderly r₀) (run : model.coupled.IsJoined draws start N stretch)
+    {G Λ T U : ℝ} {D S P : ℕ}
+    (gain : ∀ n ≤ N, ∑ j ∈ Finset.range n,
+      ((stretch j).stop.biomass - (stretch j).start.biomass) + shedOver stretch n ≤ G)
+    (few : shedOver stretch N ≤ S * (2 * Real.pi * r₀ ^ 3))
+    (births : ∀ j < N, ∀ i : (stretch j).stop.alive,
+      model.shedsNow ((stretch j).stop.cell i).mark.strain →
+        ∀ sort, ∀ count < draws.most i sort (U + Λ * T), draws.ofBirth model.mostLeft (U + Λ * T) D
+          (Name.shed i (Encodable.encode sort) count) ≤ P)
     (enough : 2 * (start.biomass + G) ≤ D * (2 * Real.pi * r₀ ^ 3)) (Λ_nonneg : 0 ≤ Λ)
     (U_nonneg : 0 ≤ U) (hazard_le : ∀ j ≤ N, ∀ t ∈ Icc 0 (stretch j).length, ∀ i sort,
       model.hazard ((stretch j).posture t) i sort ≤ Λ)
     (passed_le : ∀ i sort, passed draws start i sort ≤ U)
     (short : ∑ j ∈ Finset.range (N + 1), (stretch j).length ≤ T) :
-    N ≤ potential draws (U + Λ * T) D start := by
+    N ≤ potential draws (U + Λ * T) D start + S * P := by
   set m := 2 * Real.pi * r₀ ^ 3 with m_eq
   have m_pos : 0 < m := by positivity
   let level (state : model.State) : ℝ := 2 * state.biomass - m * state.alive.card
@@ -742,21 +844,23 @@ theorem card_events_le (lineal : model.isLineal) (r₀_pos : 0 < r₀)
   have each : ∀ n ≤ N, (stretch n).start.IsOrderly r₀ ∧
       (∀ i sort, passed draws (stretch n).start i sort ≤
         U + Λ * ∑ j ∈ Finset.range n, (stretch j).length) ∧
-      ∃ d E, d + E = D ∧
+      ∃ d E s : ℕ, d + E = D ∧ s * m ≤ shedOver stretch n ∧
         level (stretch n).start + d * m ≤ level start +
-          2 * ∑ j ∈ Finset.range n, ((stretch j).stop.biomass - (stretch j).start.biomass) ∧
+          2 * (∑ j ∈ Finset.range n, ((stretch j).stop.biomass - (stretch j).start.biomass) +
+            shedOver stretch n) ∧
         n + potential draws (U + Λ * T) E (stretch n).start ≤
-          potential draws (U + Λ * T) D start := by
+          potential draws (U + Λ * T) D start + s * P := by
     intro n
     induction n with
     | zero =>
       intro _
       rw [run.starts]
-      exact ⟨orderly, by simpa using passed_le, 0, D, by simp, by simp, by simp⟩
+      exact ⟨orderly, by simpa using passed_le, 0, D, 0, by simp, by simp [shedOver],
+        by simp [shedOver], by simp⟩
     | succ n ih =>
       intro n_lt
       have n_le := (Nat.lt_of_succ_le n_lt).le
-      obtain ⟨before, waited, d, E, sum, count, left⟩ := ih n_le
+      obtain ⟨before, waited, d, E, s, sum, particles, count, left⟩ := ih n_le
       have solves := run.solves n n_le
       have length_nonneg := run.length_nonneg n n_le
       have last : (stretch n).length ∈ Icc 0 (stretch n).length := ⟨length_nonneg, le_rfl⟩
@@ -782,7 +886,7 @@ theorem card_events_le (lineal : model.isLineal) (r₀_pos : 0 < r₀)
         rw [solves.chances _ last i, waited_eq, Finset.sum_range_succ, mul_add]
         linarith
       have left' : n + potential draws (U + Λ * T) E (stretch n).stop ≤
-          potential draws (U + Λ * T) D start := by
+          potential draws (U + Λ * T) D start + s * P := by
         refine le_of_eq_of_le (congrArg (n + ·) ?_) left
         refine Finset.sum_congr (s₁ := (Finset.univ : Finset (stretch n).start.alive)) rfl
           fun i _ => ?_
@@ -792,8 +896,8 @@ theorem card_events_le (lineal : model.isLineal) (r₀_pos : 0 < r₀)
               draws.afterEnd _ _ E i = _
         rw [solves.chances _ last i, solves.mark _ last i]
       have count' : level (stretch n).stop + d * m ≤ level start +
-          2 * ∑ j ∈ Finset.range (n + 1),
-            ((stretch j).stop.biomass - (stretch j).start.biomass) := by
+          2 * (∑ j ∈ Finset.range (n + 1),
+            ((stretch j).stop.biomass - (stretch j).start.biomass) + shedOver stretch n) := by
         have alive : (stretch n).stop.alive.card = (stretch n).start.alive.card := rfl
         rw [Finset.sum_range_succ]
         simp only [level, alive] at count ⊢
@@ -803,17 +907,24 @@ theorem card_events_le (lineal : model.isLineal) (r₀_pos : 0 < r₀)
       have lengths_nonneg : 0 ≤ ∑ j ∈ Finset.range (n + 1), (stretch j).length :=
         Finset.sum_nonneg fun j j_mem => run.length_nonneg j
           ((Nat.lt_succ_iff.mp (Finset.mem_range.mp j_mem)).trans n_le)
-      obtain ⟨orderly', passed', change⟩ := after_le lineal r₀_pos endless after next.1
+      obtain ⟨orderly', passed', change⟩ := after_le lineal r₀_pos round endless after next.1
         (add_nonneg U_nonneg (mul_nonneg Λ_nonneg lengths_nonneg))
         (add_le_add le_rfl (mul_le_mul_of_nonneg_left (part (Nat.le_succ_of_le n_lt)) Λ_nonneg))
         waited'
       have start_eq' : (stretch (n + 1)).start = model.events.after draws _ i := start_eq
       rw [← start_eq'] at orderly' passed' change
       refine ⟨orderly', passed', ?_⟩
-      rcases change with ⟨less, falls⟩ | ⟨same, falls⟩
+      have shed : shedOver stretch (n + 1) = shedOver stretch n +
+          max ((stretch (n + 1)).start.biomass - (stretch n).stop.biomass) 0 :=
+        shedOver_succ stretch n
+      have more : shedOver stretch n ≤ shedOver stretch (n + 1) :=
+        shedOver_mono stretch (Nat.le_succ n)
+      rcases change with ⟨less, falls⟩ | ⟨same, _, falls⟩ |
+        ⟨cells, heavier, sort, fewer, sheds, falls⟩
       · have count'' : level (stretch (n + 1)).start + (d + 1 : ℕ) * m ≤ level start +
-            2 * ∑ j ∈ Finset.range (n + 1),
-              ((stretch j).stop.biomass - (stretch j).start.biomass) := by
+            2 * (∑ j ∈ Finset.range (n + 1),
+              ((stretch j).stop.biomass - (stretch j).start.biomass) +
+                shedOver stretch (n + 1)) := by
           have less' : level (stretch (n + 1)).start + m ≤ level (stretch n).stop := less
           push_cast
           linarith
@@ -821,7 +932,7 @@ theorem card_events_le (lineal : model.isLineal) (r₀_pos : 0 < r₀)
         have fits : d + 1 ≤ D := by
           have nonneg := level_nonneg orderly'
           have cells : 0 ≤ m * start.alive.card := by positivity
-          have gain := gain (n + 1) (Nat.le_succ_of_le n_lt)
+          have gain := gain (n + 1) n_lt
           have : ((d + 1 : ℕ) : ℝ) * m ≤ D * m := by
             refine le_trans ?_ enough
             have level_eq : level start = 2 * start.biomass - m * start.alive.card := rfl
@@ -829,11 +940,30 @@ theorem card_events_le (lineal : model.isLineal) (r₀_pos : 0 < r₀)
           exact_mod_cast le_of_mul_le_mul_right this m_pos
         obtain ⟨E, rfl⟩ : ∃ E', E = E' + 1 := ⟨E - 1, by omega⟩
         have potential' : _ + 1 ≤ potential _ _ _ (stretch n).stop := falls E
-        exact ⟨d + 1, E, by omega, count'', by omega⟩
+        exact ⟨d + 1, E, s, by omega, particles.trans more, count'', by omega⟩
       · have same' : level (stretch (n + 1)).start = level (stretch n).stop := same
         have potential' : _ + 1 ≤ potential _ _ _ (stretch n).stop := falls E
-        exact ⟨d, E, sum, by rw [same']; exact count', by omega⟩
-  obtain ⟨_, _, _, _, _, _, left⟩ := each N le_rfl
+        exact ⟨d, E, s, sum, particles.trans more, by rw [same']; linarith, by omega⟩
+      · -- a particle is new
+        have cells' : ((stretch (n + 1)).start.alive.card : ℝ) =
+            (stretch n).stop.alive.card + 1 := by exact_mod_cast cells
+        have heavier' : (stretch n).stop.biomass + m ≤ (stretch (n + 1)).start.biomass := heavier
+        have added := le_max_left ((stretch (n + 1)).start.biomass - (stretch n).stop.biomass) 0
+        have potential' : potential _ _ _ (stretch (n + 1)).start + 1 ≤
+          potential _ _ _ (stretch n).stop + _ := falls E
+        have birth := (draws.ofBirth_mono model.mostLeft (U + Λ * T) _
+          (show E ≤ D by omega)).trans (births n (Nat.lt_of_succ_le n_lt) i sheds sort _ fewer)
+        refine ⟨d, E, s + 1, sum, ?_, ?_, ?_⟩
+        · push_cast
+          linarith
+        · simp only [level, cells'] at count' ⊢
+          linarith
+        · have : (s + 1) * P = s * P + P := by ring
+          beta_reduce at birth
+          omega
+  obtain ⟨_, _, _, _, s, _, particles, _, left⟩ := each N le_rfl
+  have s_le : s ≤ S := by exact_mod_cast le_of_mul_le_mul_right (particles.trans few) m_pos
+  have := Nat.mul_le_mul_right P s_le
   omega
 
 end Runs

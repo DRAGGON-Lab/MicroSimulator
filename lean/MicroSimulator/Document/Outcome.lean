@@ -110,7 +110,7 @@ theorem step_inRange (later : state.t ≤ T) :
     have first := (isLeast_firstTime sound covered inRange some).1
     obtain ⟨_, within⟩ := inRange
     obtain ⟨far, within⟩ := within.advance sound covered first.1
-    refine ⟨⟨far, within.leave (isDueTo_chosen first.2)⟩, ?_⟩
+    refine ⟨(within.leave (isDueTo_chosen first.2)), ?_⟩
     rw [leave_t, advance_t]
     linarith
   · exact ⟨inRange, later⟩
@@ -154,7 +154,7 @@ theorem Path.steps {n : ℕ} {stop : model.State} (path : Path draws T False sta
     obtain rfl : n = m := Nat.succ.inj same
     rw [Function.iterate_succ_apply, step_eq]
     obtain ⟨reach, within⟩ := within
-    exact rest ⟨reach, within.leave first⟩ path
+    exact rest (within.leave first) path
 
 /-- **The outcome is the end of the path.** -/
 theorem outcome_eq {n : ℕ} {stop : model.State} (path : Path draws T False state n stop) :
@@ -354,7 +354,7 @@ theorem stronglyMeasurable_step (T : ℝ) :
     stronglyMeasurable_choose (n := fun ω => chosen (draws ω) (there ω))
       (measurableSet_sInf_eq fun n =>
         measurableSet_isDueTo sound covered random_draws random_there mem_there (nameAt n))
-      (fun n => stronglyMeasurable_leave random_draws random_there (nameAt n) fun cause =>
+      (fun n => stronglyMeasurable_leave random_draws random_there (nameAt n) sound fun cause =>
         measurableSet_excess sound covered random_draws random_there mem_there (nameAt n) cause)
           fun _ => rfl
   have eq : (fun ω => step T (draws ω) (state ω)) = fun ω => if IsDueBy T (draws ω) (state ω) then

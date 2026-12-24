@@ -103,14 +103,18 @@ def founderSpecies (founder : Founder names) (s : Fin names.species) : Distribut
   | some level => { spread := .constant level }
   | none => (strain.initialSpecies s).getD { spread := .constant 0 }
 
+/-- **The founders of a strain**, and the particle that another strain may shed. -/
+def founds : List (Founder names) :=
+  .particle :: strain.founders
+
 /-- What no founder of the strain has less of, for a property, or zero. -/
 def leastFounder (p : Fin names.properties) : Option ℚ :=
-  (strain.founders.map fun founder => (strain.founderProperty founder p).least).foldl
+  (strain.founds.map fun founder => (strain.founderProperty founder p).least).foldl
     (fun a b => a.bind fun a => b.map (min a)) (some 0)
 
 /-- What no founder of the strain has more of, for a property, or zero. -/
 def greatestFounder (p : Fin names.properties) : Option ℚ :=
-  (strain.founders.map fun founder => (strain.founderProperty founder p).greatest).foldl
+  (strain.founds.map fun founder => (strain.founderProperty founder p).greatest).foldl
     (fun a b => a.bind fun a => b.map (max a)) (some 0)
 
 /-- What no founder of the strain has more of, where nothing is known of a property that is
@@ -333,8 +337,8 @@ def hasNonneg (distribution : Option Distribution) : Bool :=
   distribution.all fun distribution => distribution.least.any (0 ≤ ·)
 
 /-- **A sound strain**: its rates vary continuously and make nothing negative, its conditions have
-boundaries, what it draws can be used, its cells swim at a speed and tumble at a rate that vary
-continuously, and no property is dealt out twice at division. -/
+boundaries, what it draws can be used, its cells swim at a speed and tumble and shed at rates that
+vary continuously, and no property is dealt out twice at division. -/
 def isSound (range : Range names) : Bool :=
   (strain.growthBound range none).any Bound.isNonneg &&
   decide (∀ s, strain.keepsNonneg range (strain.expression s) (.species s)) &&
@@ -350,6 +354,7 @@ def isSound (range : Range names) : Bool :=
     (meets · (strain.rules range none) fun _ => true) &&
   decide (∀ j, (strain.reactions j).all fun reaction =>
     meets (some reaction.propensity) (strain.rules range none) fun _ => true) &&
+  decide (∀ m, meets (strain.shedding m) (strain.rules range none) fun _ => true) &&
   decide (strain.partitions.flatten ++ strain.shares).Nodup
 
 /-- **What the check says of a strain**, one fact for each condition. -/
@@ -380,6 +385,8 @@ structure Facts (range : Range names) (strain : Strain names) : Prop where
   /-- the propensity of each reaction varies continuously between events -/
   propensity : ∀ j, ∀ reaction ∈ strain.reactions j,
     meets (some reaction.propensity) (strain.rules range none) fun _ => true
+  /-- the rate at which a cell sheds varies continuously -/
+  shedding : ∀ m, meets (strain.shedding m) (strain.rules range none) fun _ => true
   /-- no property is dealt out twice -/
   nodup : (strain.partitions.flatten ++ strain.shares).Nodup
 
@@ -388,11 +395,11 @@ variable {strain} in
 theorem facts {range : Range names} (sound : strain.isSound range) : Facts range strain := by
   simp only [isSound, Bool.and_eq_true, List.all_cons, List.all_nil, decide_eq_true_eq,
     List.all_append, List.all_map] at sound
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨growth, expression⟩, exchange⟩, degradation⟩, conditions⟩, species⟩, _⟩,
-    motility⟩, propensity⟩, nodup⟩ := sound
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨growth, expression⟩, exchange⟩, degradation⟩, conditions⟩, species⟩, _⟩,
+    motility⟩, propensity⟩, shedding⟩, nodup⟩ := sound
   refine ⟨growth, expression, exchange, degradation, conditions.1.1, conditions.1.2.1, fun k => ?_,
     fun s => (species s).1, motility.1, motility.2.1,
-    fun j reaction mem => (Option.all_eq_true _ _).mp (propensity j) reaction mem, nodup⟩
+    fun j reaction mem => (Option.all_eq_true _ _).mp (propensity j) reaction mem, shedding, nodup⟩
   by_cases listed : k < strain.transitions.length
   · exact List.all_eq_true.mp conditions.2 k (List.mem_range.mpr listed)
   · simp [changeCondition, List.getElem?_eq_none (not_lt.mp listed)]
@@ -458,6 +465,17 @@ have been of or may come to be. -/
 def multiplies (strain : Fin model.names.strains) (s : Fin model.names.species) : Bool :=
   decide (∃ other ∈ model.familyWithin strain model.names.strains, model.multipliesNow other s)
 
+/-! ### Matrix -/
+
+/-- Cells of this strain shed particles. -/
+def shedsNow (strain : Fin model.names.strains) : Bool :=
+  decide (∃ m, ((model.strain strain).shedding m).isSome)
+
+/-- **A line of cells may shed**: in this strain, or in another that its cells may have been of or
+may come to be. -/
+def sheds (strain : Fin model.names.strains) : Bool :=
+  decide (∃ other ∈ model.familyWithin strain model.names.strains, model.shedsNow other)
+
 /-! ### Pools of molecules -/
 
 /-- **Two properties are linked** where a reaction changes both, or where a division deals out
@@ -484,6 +502,22 @@ def raisesNow (strain : Fin model.names.strains) (p : Fin model.names.properties
 cells may have been of or may come to be. -/
 def raises (strain : Fin model.names.strains) (p : Fin model.names.properties) : Bool :=
   decide (∃ other ∈ model.familyWithin strain model.names.strains, model.raisesNow other p)
+
+/-- **What cells shed is matrix**: a strain whose cells shed nothing, multiply no species, and add
+to no pool, in all strains of their line. A particle starts with levels below a known number and
+with properties that are not left to chance. The lines that lead to more cells are then those of
+the founders alone. -/
+def isMatrix (m : Fin model.names.strains) : Bool :=
+  !model.sheds m && decide (∀ s, !model.multiplies m s) && decide (∀ p, !model.raises m p) &&
+  decide (∀ s, ((model.strain m).initialSpecies s).all (·.greatest.isSome)) &&
+  decide (∀ p, ((model.strain m).initialProperties p).all fun value =>
+    value.least.isSome && value.least = value.greatest)
+
+/-- **Only matrix is shed**, and all strains of a line are said to shed or none is. -/
+def holdsMatrix : Bool :=
+  decide (∀ s other, model.becomes s other → model.sheds s = model.sheds other) &&
+  decide (∀ s, model.shedsNow s → model.sheds s) &&
+  decide (∀ s m, ((model.strain s).shedding m).isSome → model.isMatrix m)
 
 /-- **Pools hold what is dealt out together**, and no greatest value is claimed of a property that
 a reaction changes. -/
@@ -559,8 +593,9 @@ def fall (strain : Fin model.names.strains) (rule : Option (Rule model.names)) :
 and the colony gives as many times that as it has cells. A species is produced by its rule, and by
 division where daughters may have more of it than their parent. A line of cells divides as often as
 its growth allows, so division produces the species at the rate of growth times its level. A colony
-spreads as it grows. Where its cells push, it also spreads by at most a multiple of one more than
-its reach, and where they swim, by the speed at which they do, forward or backward.
+spreads as it grows and as its cells shed, each at a rate that is a multiple of its biomass. Where
+its cells push, it also spreads by at most a multiple of one more than its reach, and where they
+swim, by the speed at which they do, forward or backward.
 
 A count grows with the propensity of every reaction that adds to its pool. One that only turns the
 molecules of a pool into each other, or takes some away, makes nothing. Each cell of a line begins
@@ -577,12 +612,13 @@ def production : model.names.Quantity →
       else []
   | .length => (List.finRange _).flatMap fun strain =>
     (model.rise strain (model.strain strain).growth).map (· + .of .length)
-  | .colony => ((List.finRange _).flatMap fun strain =>
+  | .colony => (((List.finRange _).flatMap fun strain =>
     (model.rise strain (model.strain strain).growth).map (· + .of .colony)) ++
       if model.mechanics.enabled then [0, .of .colony] ++ (List.finRange _).flatMap fun strain =>
         model.rise strain (model.strain strain).swimming ++
           model.fall strain (model.strain strain).swimming
-      else []
+      else []) ++ (List.finRange _).flatMap fun strain => (List.finRange _).flatMap fun m =>
+        (model.rise strain ((model.strain strain).shedding m)).map (· + .of .colony)
   | .count p => (List.finRange _).flatMap fun strain =>
     ((List.finRange _).flatMap fun j => ((model.strain strain).reactions j).elim [] fun reaction =>
       if 0 < model.gain p reaction then model.rise strain (some reaction.propensity) else []) ++
@@ -661,7 +697,8 @@ def isStraight : Bool :=
 /-- **Sound models.** The conditions that a model needs to be well posed. -/
 def isSound : Bool :=
   decide (∀ s, (model.strain s).isSound (model.rangeOf s)) &&
-    model.isTame && model.fits && model.isStraight && model.isLineal && model.isPooled
+    model.isTame && model.fits && model.isStraight && model.isLineal && model.isPooled &&
+    model.holdsMatrix
 
 variable {model} in
 /-- **What the check says of a model**, one fact for each condition. -/
@@ -678,21 +715,23 @@ structure Facts (model : Model) : Prop where
   lineal : model.isLineal
   /-- pools hold what is dealt out together -/
   pooled : model.isPooled
+  /-- only matrix is shed -/
+  matrix : model.holdsMatrix
 
 variable {model} in
 /-- **A sound model meets every condition.** -/
 theorem facts (sound : model.isSound) : Facts model := by
   simp only [isSound, Bool.and_eq_true, decide_eq_true_eq] at sound
-  obtain ⟨⟨⟨⟨⟨strain, tame⟩, fits⟩, straight⟩, lineal⟩, pooled⟩ := sound
-  exact ⟨strain, tame, fits, straight, lineal, pooled⟩
+  obtain ⟨⟨⟨⟨⟨⟨strain, tame⟩, fits⟩, straight⟩, lineal⟩, pooled⟩, matrix⟩ := sound
+  exact ⟨strain, tame, fits, straight, lineal, pooled, matrix⟩
 
 /-! ### What is covered -/
 
 /-- A strain uses only what is covered: growth, chemistry, reactions among a few molecules, runs and
-tumbles, division, death, and changes of strain. -/
+tumbles, division, death, changes of strain, and shedding. -/
 def coversStrain (strain : Strain model.names) : Bool :=
   decide (∀ s, (strain.cohesion s).isNone) && strain.jointStrength = 0 &&
-  strain.diffusionInside.1 = 1 && decide (∀ s, (strain.shedding s).isNone)
+  strain.diffusionInside.1 = 1
 
 /-- **A wall leaves all of a lattice to the signals**, where walls block them. Flat walls and
 spheres never block a signal. A box that holds cells blocks what lies outside of it, which is
@@ -719,8 +758,8 @@ def coversDevice : Bool :=
 
 /-- **Covered models**: those whose every feature has a meaning in the library. Their cells grow,
 swim, tumble, push on each other and on walls, exchange signals, play out reactions among their
-molecules, divide, change their strain on a condition or on contact, and die. They do not stick to
-anything. Fluid may flow through their chamber, and does not feel them. -/
+molecules, divide, change their strain on a condition or on contact, shed matrix, and die. They do
+not stick to anything. Fluid may flow through their chamber, and does not feel them. -/
 def isCovered : Bool :=
   decide (∀ s, model.coversStrain (model.strain s)) && model.coversDevice &&
   !model.flowFeedback.enabled &&

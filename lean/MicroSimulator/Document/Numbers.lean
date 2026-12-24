@@ -283,11 +283,17 @@ noncomputable def meetOf (s : Sensed start) (i : start.alive) (target : Fin mode
     ℝ :=
   (strainAt i).meeting target (placeOf s.2) (fun j => (start.cell j).mark.strain) i
 
+/-- **The rate at which the cell sheds particles** of the strain `m`. -/
+noncomputable def shedOf (s : Sensed start) (i : start.alive) (m : Fin model.names.strains) : ℝ :=
+  max ((strainAt i).valueOf (readingOf s i) 0 ((strainAt i).shedding m)) 0 *
+    ((cellOf s.2 i).rest.B / (model.particleRod m 0).B)
+
 /-- **The rate of the random events** of each sort. -/
 noncomputable def hazardOf (s : Sensed start) (i : start.alive) : model.names.Chance → ℝ
   | .tumble => tumbleOf s i
   | .react strain j => reactOf s i strain j
   | .meet target => meetOf s i target
+  | .shed m => shedOf s i m
 
 /-- **The velocity that carries a cell** in fluid of the velocity `w`: that of the fluid, and its
 own along its axis. -/
@@ -329,13 +335,6 @@ noncomputable def givesOf (s : Sensed start) (i : start.alive) (k : Fin model.na
 noncomputable def breaksOf (s : Sensed start) (i : start.alive) (k : Fin model.names.signals) :
     ℝ :=
   (strainAt i).valueOf (readingOf s i) 0 ((strainAt i).degradation k) * (cellOf s.2 i).rest.B
-
-/-- The biomass of a cell is positive. -/
-theorem _root_.MicroSimulator.Rod.B_pos (rod : Rod) : 0 < rod.B := by
-  have r_pos := rod.r_pos
-  have l_nonneg := rod.l_nonneg
-  unfold Rod.B
-  positivity
 
 /-- A cell yields to its load in some time that is not negative. -/
 theorem delay_nonneg (z : Number start → ℝ) (i : start.alive) :
@@ -786,13 +785,23 @@ theorem locallyLipschitz_meetOf (i : start.alive) (target : Fin model.names.stra
   simp only [alike]
   exact (strainAt i).locallyLipschitz_meeting target _ locallyLipschitz_placeOf
 
+/-- **They shed at rates that vary continuously.** -/
+theorem locallyLipschitz_shedOf (i : start.alive) (m : Fin model.names.strains) :
+    LocallyLipschitz fun p : Alike limits reach start × Sensed start =>
+      shedOf (start := p.1.state) p.2 i m := by
+  unfold shedOf
+  simp only [strainAt_alike, div_eq_mul_inv]
+  exact locallyLipschitz_mul (locallyLipschitz_max_zero (locallyLipschitz_valueOf_of_meets sound i
+    ((Strain.facts (isSound_strain sound _)).shedding m)))
+      (locallyLipschitz_mul (locallyLipschitz_B i) (.const _))
+
 /-- **The rates of the random events vary continuously.** -/
 theorem locallyLipschitz_hazardOf (i : start.alive) (sort : model.names.Chance) :
     LocallyLipschitz fun p : Alike limits reach start × Sensed start =>
       hazardOf (start := p.1.state) p.2 i sort := by
   cases sort
   exacts [locallyLipschitz_tumbleOf sound i, locallyLipschitz_reactOf sound i _ _,
-    locallyLipschitz_meetOf i _]
+    locallyLipschitz_meetOf i _, locallyLipschitz_shedOf sound i _]
 
 /-- A rate that the check accepts varies continuously. -/
 theorem locallyLipschitz_rateOf {i : start.alive}

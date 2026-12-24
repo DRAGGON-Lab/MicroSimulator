@@ -106,6 +106,14 @@ structure Limits where
   /-- a cell among them stays among them when a random event happens in it -/
   strikes : ∀ mark : Mark model.names, (mark.strain, mark.property) ∈ marks → ∀ sort,
     (mark.strain, model.propertyAfter mark sort) ∈ marks
+  /-- a particle that some cell may shed is among them -/
+  sheds : ∀ s m, ((model.strain s).shedding m).isSome → ∀ x u,
+    (m, (model.particle m x u).mark.property) ∈ marks
+  /-- a particle is as thick as cells of its strain may be -/
+  round : ∀ m, ((model.rangeOf m).leastRadius : ℝ) ≤ ((model.strain m).radius : ℚ) ∧
+    (((model.strain m).radius : ℚ) : ℝ) ≤ (model.rangeOf m).greatestRadius
+  /-- it has no negative level -/
+  particle_nonneg : ∀ m x u s, 0 ≤ (model.particle m x u).q s
   /-- cells change their strains only so often -/
   lineal : model.isLineal
   /-- every property is of its pool -/
@@ -124,6 +132,44 @@ variable {model} (limits : model.Limits)
 /-- **The values that a property may have** in a history. -/
 def Limits.values (p : Fin model.names.properties) : Set ℝ :=
   {a | ∃ mark ∈ limits.marks, mark.2 p = a}
+
+/-- No particle is thinner than the thinnest cell. -/
+theorem Limits.thinnest_le_radius (m : Fin model.names.strains) :
+    limits.thinnest ≤ ((model.strain m).radius : ℚ) :=
+  (limits.thinnest_le m).trans (limits.round m).1
+
+/-- None is thicker than the thickest. -/
+theorem Limits.radius_le_thickest (m : Fin model.names.strains) :
+    (((model.strain m).radius : ℚ) : ℝ) ≤ |limits.thickest| :=
+  ((limits.round m).2.trans (limits.le_thickest m)).trans (le_abs_self _)
+
+/-- **How far a colony may reach for the biomass that it sheds**, per unit of it: far enough for its
+biomass and for the place of each particle, which has a biomass of at least `2πr₀³`. -/
+noncomputable def Limits.reachPer : ℝ :=
+  (Real.pi * limits.thinnest ^ 2)⁻¹ +
+    5 * |limits.thickest| * (2 * Real.pi * limits.thinnest ^ 3)⁻¹
+
+/-- It is not negative. -/
+theorem Limits.reachPer_nonneg : 0 ≤ limits.reachPer := by
+  have := limits.thinnest_pos
+  unfold reachPer
+  positivity
+
+/-- It is far enough for its biomass. -/
+theorem Limits.one_le_reachPer : 1 ≤ Real.pi * limits.thinnest ^ 2 * limits.reachPer := by
+  have thin := limits.thinnest_pos
+  unfold reachPer
+  rw [mul_add, mul_inv_cancel₀ (by positivity)]
+  exact le_add_of_nonneg_right (by positivity)
+
+/-- **The reach of a colony after an event**, which is that before it unless a cell sheds. -/
+noncomputable def reachAfter (reach : ℝ) (before after : model.State) : ℝ :=
+  reach + limits.reachPer * max (after.biomass - before.biomass) 0
+
+/-- An event takes no reach away. -/
+theorem le_reachAfter (reach : ℝ) (before after : model.State) :
+    reach ≤ reachAfter limits reach before after :=
+  le_add_of_nonneg_right (mul_nonneg limits.reachPer_nonneg (le_max_right _ _))
 
 /-- **States in the range of the check**, within the reach of `reach`. -/
 structure InRange (reach : ℝ) (state : model.State) : Prop where

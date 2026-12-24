@@ -72,7 +72,7 @@ theorem leaves_of_follows (inRange : ∃ reach, InRange limits reach start)
   | none => exact ⟨.none, inRange⟩
   | @event now name _ due before =>
     obtain ⟨before, reach, within⟩ := before
-    refine ⟨?_, reach, within.leave due⟩
+    refine ⟨?_, within.leave due⟩
     obtain ⟨motion, solves⟩ := exists_isSolution sound covered within le_rfl
     have same := postureAt_zero sound covered ⟨reach, within⟩ le_rfl solves
     have left := after_eq_leave (draws := draws) same ⟨name, due.mem⟩
@@ -159,7 +159,7 @@ theorem Path.of_isHistory (inRange : ∃ reach, InRange limits reach start) {T :
       have left := jumps.trans (after_eq_leave last i)
       have within' : ∃ reach, InRange limits reach (stretch (j + 1)).start := by
         obtain ⟨reach, far⟩ := far
-        exact ⟨reach, left ▸ far.leave due⟩
+        exact (left ▸ far.leave due)
       obtain ⟨after, before⟩ := step (j + 1) (by omega) within'
       have clock : (stretch (j + 1)).start.t = (stretch j).start.t + (stretch j).length := by
         rw [left, leave_t, advance_t]

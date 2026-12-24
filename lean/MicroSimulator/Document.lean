@@ -31,6 +31,7 @@ public import MicroSimulator.Document.Joined
 public import MicroSimulator.Document.Run
 public import MicroSimulator.Document.Lineage
 public import MicroSimulator.Document.Levels
+public import MicroSimulator.Document.Particles
 public import MicroSimulator.Document.Bounds
 public import MicroSimulator.Document.Moves
 public import MicroSimulator.Document.Numbers
@@ -78,7 +79,8 @@ of bounded biomass, whose random events have bounded rates, has boundedly many e
 `Evolution` that it grows and spreads no faster between events. `Passage` proves what an event
 leaves, `Joined` makes one function of time of the stretches of a run, and `Run` follows a colony
 over many events. `Lineage` follows a cell and its parents, and `Levels` bounds what they hand down,
-the levels of species and the counts of molecules. `Bounds` concludes that every run of a sound
+the levels of species and the counts of molecules. `Particles` proves that a colony sheds no more
+matrix than a multiple of what it has grown by. `Bounds` concludes that every run of a sound
 document up to a time stays below one bound and has boundedly many events.
 
 Between events a document has one solution. `Numbers` describes its cells by finitely many numbers,

@@ -91,6 +91,21 @@ theorem L_pos : 0 < rod.L := by
   unfold L
   linarith
 
+/-- The biomass is positive. -/
+theorem B_pos : 0 < rod.B := by
+  have l_nonneg := rod.l_nonneg
+  have r_pos := rod.r_pos
+  unfold B
+  positivity
+
+/-- A rod that is at least as thick as `r₀` has at least the biomass `2πr₀³`. -/
+theorem le_B {r₀ : ℝ} (r₀_nonneg : 0 ≤ r₀) (thick : r₀ ≤ rod.r) : 2 * π * r₀ ^ 3 ≤ rod.B := by
+  have l_nonneg := rod.l_nonneg
+  have cube := pow_le_pow_left₀ r₀_nonneg thick 3
+  have more : 0 ≤ π * rod.r ^ 2 * rod.l := by positivity
+  unfold B
+  nlinarith [pi_pos]
+
 /-- **Biomass exceeds capsule volume** by `(2/3)πr³`, half the volume of the two caps. -/
 theorem B_sub_capsuleVolume : rod.B - rod.capsuleVolume = 2 / 3 * π * rod.r ^ 3 := by
   unfold B capsuleVolume

@@ -22,6 +22,10 @@ jump somewhere, since a sphere has no continuous field of tangents without a zer
 Where a strain anchors its lineages, the daughter that stays is the one on the side of the split
 where the lineage is attached. That side is the same for all near cells, unless the lineage is
 attached just at the split, and then the division is on an edge as well.
+
+A cell that sheds a particle tries places in turn until one is kept. Near cells keep the same try,
+and the places are near, unless the number that decides is just the room at the place, or the
+direction drawn is that of the axis. Then the event is on an edge, `Model.IsShedOnEdge`.
 -/
 
 @[expose] public section
@@ -439,6 +443,18 @@ noncomputable def struckOf (draws : Draws model.names.Chance) (state : model.Sta
     model.names.Cell :=
   model.struck (state.cell i) sort (draws.ofChance i (state.cell i) sort)
 
+/-- **What a cell sheds in a random event** of the sort `sort`, if anything. -/
+noncomputable def bornOf (draws : Draws model.names.Chance) (state : model.State)
+    (i : state.alive) (sort : model.names.Chance) : Option model.names.Cell :=
+  model.shedBy (state.cell i) sort (draws.ofChance i (state.cell i) sort)
+
+/-- **What a random event leaves**: the cell after the event, and what it sheds. -/
+noncomputable def chanceOf (draws : Draws model.names.Chance) (state : model.State)
+    (i : state.alive) (sort : model.names.Chance) : model.State :=
+  (bornOf draws state i sort).elim (state.strike i (struckOf draws state i sort)) fun born =>
+    state.shed i (struckOf draws state i sort)
+      (Name.shed i (Encodable.encode sort) ((state.cell i).chances sort)) born
+
 open Classical in
 /-- **The sort of the random event that happens** among those that are due. Two are due at one
 instant only for draws that almost never occur. -/
@@ -462,7 +478,7 @@ theorem sortOf_eq {names : Vocabulary} {due : names.Chance → Prop} {sort : nam
 theorem leave_of_sortOf (draws : Draws model.names.Chance) {state : model.State} {i : state.alive}
     (stays : ∀ kind : model.Condition, marginOf state i kind < 0) {sort : model.names.Chance}
     (happens : sortOf (fun sort => 0 ≤ excessOf draws state i (.inr sort)) = some sort) :
-    leave draws state i = state.strike i (struckOf draws state i sort) := by
+    leave draws state i = chanceOf draws state i sort := by
   simp only [marginOf_eq] at stays
   simp only [excessOf_eq] at happens
   have none : ¬ ∃ kind, 0 ≤ model.events.margin (settled state) i kind :=
@@ -481,7 +497,7 @@ theorem leave_of_chance (draws : Draws model.names.Chance) {state : model.State}
     (stays : ∀ kind : model.Condition, marginOf state i kind < 0) {sort : model.names.Chance}
     (past : 0 ≤ excessOf draws state i (.inr sort))
     (only : ∀ other ≠ sort, excessOf draws state i (.inr other) < 0) :
-    leave draws state i = state.strike i (struckOf draws state i sort) :=
+    leave draws state i = chanceOf draws state i sort :=
   leave_of_sortOf draws stays
     (sortOf_eq past fun other different => not_le.mpr (only other different))
 
@@ -680,45 +696,142 @@ private theorem tendsto_struck (sort : model.names.Chance) (u : ℕ → unitInte
     have mark := ((continuous_markAfter (.meet target)).tendsto _).comp cell.cell_mark
     exact Cell.tendsto cell.cell_x cell.cell_p cell.cell_l cell.cell_r cell.cell_C cell.cell_q
       mark chances waited
+  | shed m =>
+    have mark := ((continuous_markAfter (.shed m)).tendsto _).comp cell.cell_mark
+    exact Cell.tendsto cell.cell_x cell.cell_p cell.cell_l cell.cell_r cell.cell_C cell.cell_q
+      mark chances waited
 
-/-- **What near states leave where a random event is due is near.** -/
+/-- **What near cells shed is near**, for the same numbers: nothing, or particles that are near,
+unless a place that is drawn is on an edge. -/
+private theorem tendsto_shedBy (sort : model.names.Chance) (u : ℕ → unitInterval)
+    (decided : ¬ model.IsChanceOnEdge (start.cell i) sort u) :
+    (model.shedBy (start.cell i) sort u = none ∧
+        ∀ᶠ alike in F, model.shedBy (alike.cell i) sort u = none) ∨
+      ∃ born, model.shedBy (start.cell i) sort u = some born ∧
+        ∃ g : Alike limits reach start → model.names.Cell,
+          Tendsto g F (𝓝 born) ∧ ∀ᶠ alike in F, model.shedBy (alike.cell i) sort u = some (g alike)
+            := by
+  have cell := Alike.tendsto_cell near i
+  cases sort with
+  | tumble | react | meet => exact .inl ⟨rfl, .of_forall fun _ => rfl⟩
+  | shed m =>
+    have strain (alike : Alike limits reach start) :
+        (alike.cell i).mark.strain = (start.cell i).mark.strain := alike.strain_eq i
+    unfold shedBy
+    simp only [strain]
+    by_cases states : ((model.strain (start.cell i).mark.strain).shedding m).isSome
+    · simp only [ite_eq_left states]
+      rcases tendsto_keptPlace (f := fun alike : Alike limits reach start => (alike.cell i).pressed)
+        (rod := (start.cell i).pressed) cell.cell_x cell.cell_p cell.cell_pressed_l cell.cell_r
+          decided with ⟨none, nones⟩ | ⟨x, eq, g, g_near, somes⟩
+      · refine .inl ⟨by rw [none]; rfl, nones.mono fun alike none => ?_⟩
+        rw [none]
+        rfl
+      · refine .inr ⟨model.particle m x u, by rw [eq]; rfl,
+          fun alike => model.particle m (g alike) u,
+          ?_, somes.mono fun alike some => ?_⟩
+        · have place := ((model.continuous_x_particleRod m).tendsto x).comp g_near
+          refine Cell.tendsto place ?_ ?_ ?_ tendsto_const_nhds (fun _ => tendsto_const_nhds)
+            tendsto_const_nhds (fun _ => .of_forall fun _ => rfl) fun _ => tendsto_const_nhds
+          · change Tendsto (fun alike => (model.particleRod m (g alike)).p) F
+              (𝓝 (model.particleRod m x).p)
+            simp only [p_particleRod]
+            exact tendsto_const_nhds
+          · change Tendsto (fun alike => (model.particleRod m (g alike)).l) F
+              (𝓝 (model.particleRod m x).l)
+            simp only [l_particleRod]
+            exact tendsto_const_nhds
+          · change Tendsto (fun alike => (model.particleRod m (g alike)).r) F
+              (𝓝 (model.particleRod m x).r)
+            simp only [r_particleRod]
+            exact tendsto_const_nhds
+        · rw [some]
+          rfl
+    · simp only [ite_eq_right states]
+      exact .inl ⟨trivial, .of_forall fun _ => trivial⟩
+
+/-- **What near states leave where a random event is due is near**, unless the event is on an
+edge. -/
 private theorem tendsto_chance {sort : model.names.Chance}
     (stays : ∀ kind : model.Condition, marginOf start i kind < 0)
     (past : 0 ≤ excessOf draws start i (.inr sort))
     (only : ∀ other ≠ sort, excessOf draws start i (.inr other) < 0)
     (all : ∀ᶠ alike in F, (∀ kind : model.Condition, marginOf alike.state i kind < 0) ∧
       0 ≤ excessOf draws alike.state i (.inr sort) ∧
-        ∀ other ≠ sort, excessOf draws alike.state i (.inr other) < 0) :
+        ∀ other ≠ sort, excessOf draws alike.state i (.inr other) < 0)
+    (decided : ¬ model.IsChanceOnEdge (start.cell i) sort
+      (draws.ofChance i (start.cell i) sort)) :
     Tendsto (fun alike => leave draws alike.state i) F (𝓝 (leave draws start i)) := by
   have cell := Alike.tendsto_cell near i
   set u := draws.ofChance i (start.cell i) sort
-  have same : ∀ᶠ alike in F, leave draws alike.state i =
-      alike.state.strike i (model.struck (alike.cell i) sort u) := by
+  -- the cells that are there, after the event
+  have strikes (j : start.alive) : Tendsto (fun alike : Alike limits reach start =>
+      (alike.state.strike i (model.struck (alike.cell i) sort u)).cell j) F
+        (𝓝 ((start.strike i (model.struck (start.cell i) sort u)).cell j)) := by
+    by_cases own : j = i
+    · subst own
+      rw [State.cell_strike_self]
+      simp only [show ∀ alike : Alike limits reach start,
+        (alike.state.strike j (model.struck (alike.cell j) sort u)).cell j = _ from
+          fun alike => alike.state.cell_strike_self j _]
+      exact tendsto_struck near j sort u
+    · rw [State.cell_strike_of_ne _ _ _ own]
+      simp only [show ∀ alike : Alike limits reach start,
+        (alike.state.strike i (model.struck (alike.cell i) sort u)).cell j = _ from
+          fun alike => alike.state.cell_strike_of_ne i _ own]
+      exact Alike.tendsto_cell near j
+  have same : ∀ᶠ alike in F, (alike.cell i).chances sort = (start.cell i).chances sort ∧
+      leave draws alike.state i = (model.shedBy (alike.cell i) sort u).elim
+        (alike.state.strike i (model.struck (alike.cell i) sort u)) fun born =>
+          alike.state.shed i (model.struck (alike.cell i) sort u)
+            (Name.shed i (Encodable.encode sort) ((start.cell i).chances sort)) born := by
     filter_upwards [all, cell.cell_chances sort] with alike all chances
-    refine (leave_of_chance (state := alike.state) (i := i) draws all.1 all.2.1 all.2.2).trans ?_
+    refine ⟨chances,
+      (leave_of_chance (state := alike.state) (i := i) draws all.1 all.2.1 all.2.2).trans ?_⟩
+    have chances' : (alike.state.cell i).chances sort = (start.cell i).chances sort := chances
     have numbers : draws.ofChance i (alike.state.cell i) sort = u := by
       unfold u Draws.ofChance
-      rw [show (alike.state.cell i).chances sort = _ from chances]
-    unfold struckOf
-    rw [numbers]
+      rw [chances']
+    unfold chanceOf bornOf struckOf
+    rw [numbers, chances']
   rw [leave_of_chance draws stays past only]
-  refine Tendsto.congr' (same.mono fun _ same => same.symm) ?_
-  refine State.tendsto_of_names (.of_forall fun _ => rfl)
-    (fun j alike => (alike.state.strike i (model.struck (alike.cell i) sort u)).cell j)
-    (fun (j : start.alive) => ?_) (fun _ => .of_forall fun _ _ => rfl) (tendsto_t near)
-    (tendsto_c' near)
-  by_cases own : j = i
-  · subst own
-    rw [State.cell_strike_self]
-    simp only [show ∀ alike : Alike limits reach start,
-      (alike.state.strike j (model.struck (alike.cell j) sort u)).cell j = _ from
-        fun alike => alike.state.cell_strike_self j _]
-    exact tendsto_struck near j sort u
-  · rw [State.cell_strike_of_ne _ _ _ own]
-    simp only [show ∀ alike : Alike limits reach start,
-      (alike.state.strike i (model.struck (alike.cell i) sort u)).cell j = _ from
-        fun alike => alike.state.cell_strike_of_ne i _ own]
-    exact Alike.tendsto_cell near j
+  unfold chanceOf bornOf struckOf
+  rcases tendsto_shedBy near i sort u decided with ⟨none, nones⟩ | ⟨born, eq, g, g_near, somes⟩
+  · rw [none]
+    refine Tendsto.congr' (f₁ := fun alike : Alike limits reach start =>
+      alike.state.strike i (model.struck (alike.cell i) sort u)) ?_ ?_
+    · filter_upwards [same, nones] with alike same none
+      rw [same.2, none]
+      rfl
+    · exact State.tendsto_of_names (.of_forall fun _ => rfl)
+        (fun j alike => (alike.state.strike i (model.struck (alike.cell i) sort u)).cell j)
+        strikes (fun _ => .of_forall fun _ _ => rfl) (tendsto_t near) (tendsto_c' near)
+  · classical
+    rw [eq]
+    set name := Name.shed i (Encodable.encode sort) ((start.cell i).chances sort)
+    refine Tendsto.congr' (f₁ := fun alike : Alike limits reach start =>
+      alike.state.shed i (model.struck (alike.cell i) sort u) name (g alike)) ?_ ?_
+    · filter_upwards [same, somes] with alike same some
+      rw [same.2, some]
+      rfl
+    · change Tendsto _ _ (𝓝 (start.shed i (model.struck (start.cell i) sort u) name born))
+      refine State.tendsto_of_names (.of_forall fun _ => rfl) (fun j alike =>
+        if here : ↑j ∈ start.alive then
+          (alike.state.strike i (model.struck (alike.cell i) sort u)).cell ⟨j, here⟩
+        else g alike) (fun j => ?_) (fun j => .of_forall fun alike here => ?_) (tendsto_t near)
+          (tendsto_c' near)
+      · by_cases here : ↑j ∈ start.alive
+        · simp only [dite_eq_left here]
+          rw [start.cell_shed_of_mem i _ j here]
+          exact strikes ⟨j, here⟩
+        · simp only [dite_eq_right here]
+          rw [(start.cell_shed_of_notMem i _ j here).1]
+          exact g_near
+      · by_cases before : ↑j ∈ start.alive
+        · rw [dite_eq_left before]
+          exact alike.state.cell_shed_of_mem i _ ⟨j, here⟩ before
+        · rw [dite_eq_right before]
+          exact (alike.state.cell_shed_of_notMem i _ ⟨j, here⟩ before).1
 
 end Near
 
@@ -771,7 +884,7 @@ theorem tendsto_leave (sound : model.isSound) (covered : model.coversDevice)
       fun same => other_ne (Sum.inr.inj same)
     refine tendsto_chance draws near i
       (fun kind => not_le.mp fun past => Sum.inl_ne_inr (one (.inl kind) past)) past
-      (fun other other_ne => not_le.mp fun past => different other_ne (one _ past)) ?_
+      (fun other other_ne => not_le.mp fun past => different other_ne (one _ past)) ?_ decided
     filter_upwards [others, dues] with alike others due
     exact ⟨fun kind => others (.inl kind) Sum.inl_ne_inr, due,
       fun other other_ne => others _ (different other_ne)⟩

@@ -115,6 +115,9 @@ structure Founder (names : Vocabulary) where
   /-- the value of each property that is not left to the strain -/
   properties : Fin names.properties → Option ℚ := fun _ => none
 
+/-- **A particle that a cell sheds**, as a founder: a sphere that states nothing else. -/
+def Founder.particle {names : Vocabulary} : Founder names := { length := 0 }
+
 /-- **Strains**: a kind of cell and what it does. -/
 structure Strain (names : Vocabulary) where
   /-- the radius of a founder that states none -/

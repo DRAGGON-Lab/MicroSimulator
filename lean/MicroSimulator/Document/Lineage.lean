@@ -21,7 +21,9 @@ bound as well.
 
 `Model.Carries` says what the lines of cells have to do with a level for this to bound it. At a
 division a daughter has at most `F` times what her parent had, and `D` more, and at no other event
-does the level rise. `Model.exists_level_le` concludes that the level of every cell is at most
+does the level rise. What a cell sheds is of a strain that `grows` does not hold of, and starts
+with a level of at most `A`. `Model.exists_level_le` concludes that the level of every cell is at
+most
 
   `F^M (A + C ∫ made + M D)`
 
@@ -118,6 +120,13 @@ structure Carries (limits : model.Limits) (draws : Draws model.names.Chance)
     draws.waitsBefore i sort ((now.cell i).chances sort + 1) ≤
       draws.waitsBefore i sort ((now.cell i).chances sort) + (now.cell i).waited sort →
     level i (model.struck (now.cell i) sort u) ≤ level i (now.cell i)
+
+/-- **What is shed begins with a level of at most `A`**, in a strain that `grows` does not hold
+of. -/
+def BeginsBelow (grows : Fin model.names.strains → Prop)
+    (level : Name → model.names.Cell → ℝ) (A : ℝ) : Prop :=
+  ∀ s m, ((model.strain s).shedding m).isSome → ¬ grows m ∧
+    ∀ name x u, level name (model.particle m x u) ≤ A
 
 /-- **What is known of a level along the lines of descent** at the time `τ`, where `a` is what a
 cell would have at most if no division had raised it. -/
@@ -257,6 +266,7 @@ theorem IsKept.after {now : model.Posture} (within : InRange limits reach now.to
     (carries : Carries limits draws cells ⌈L₀ * Real.exp (G * T) / (2 * limits.thinnest)⌉₊
       grows level F D)
     (alike : ∀ s other, model.becomes s other → (grows s ↔ grows other))
+    (begins : BeginsBelow grows level a)
     {i : now.alive} (due : model.events.IsDue draws now i) :
     IsKept grows level cells limits.thinnest G T L₀ F D τ a (model.events.after draws now i) := by
   rcases after_cases due with ⟨some, after_eq⟩ | ⟨_, sort, long, after_eq⟩ <;> rw [after_eq]
@@ -272,19 +282,35 @@ theorem IsKept.after {now : model.Posture} (within : InRange limits reach now.to
       (Draws.waitsBefore_succ_le long)
     have cases := State.cell_strike (state := now.toState) i
       (model.struck (now.cell i) sort (draws.ofChance i (now.cell i) sort))
-    unfold Model.chance
-    refine ⟨fun (j : now.alive) => ?_, fun (j : now.alive) => ?_⟩ <;>
-    rcases cases j with ⟨eq, rfl⟩ | eq <;> rw [eq]
-    · rw [strain]
-      unfold Rod.L
-      rw [struck.l_eq, struck.r_eq]
-      intro raised
-      obtain ⟨m, line, count, le⟩ := kept.raised j raised
-      exact ⟨m, line, count, falls.trans le⟩
-    · exact kept.raised j
-    · rw [strain]
-      exact fun never => falls.trans (kept.other j never)
-    · exact kept.other j
+    have strikes : IsKept grows level cells limits.thinnest G T L₀ F D τ a
+        (now.toState.strike i
+          (model.struck (now.cell i) sort (draws.ofChance i (now.cell i) sort))) := by
+      refine ⟨fun (j : now.alive) => ?_, fun (j : now.alive) => ?_⟩ <;>
+      rcases cases j with ⟨eq, rfl⟩ | eq <;> rw [eq]
+      · rw [strain]
+        unfold Rod.L
+        rw [struck.l_eq, struck.r_eq]
+        intro raised
+        obtain ⟨m, line, count, le⟩ := kept.raised j raised
+        exact ⟨m, line, count, falls.trans le⟩
+      · exact kept.raised j
+      · rw [strain]
+        exact fun never => falls.trans (kept.other j never)
+      · exact kept.other j
+    rcases model.chance_cases now i sort (draws.ofChance i (now.cell i) sort) with
+      eq | ⟨m, x, sheds, _, eq⟩ <;> rw [eq]
+    · exact strikes
+    · obtain ⟨never, low⟩ := begins _ m sheds
+      refine ⟨fun j => ?_, fun j => ?_⟩ <;>
+      by_cases before : ↑j ∈ now.alive
+      · rw [now.toState.cell_shed_of_mem i _ j before]
+        exact strikes.raised ⟨j, before⟩
+      · rw [(now.toState.cell_shed_of_notMem i _ j before).1]
+        exact fun grows => absurd grows never
+      · rw [now.toState.cell_shed_of_mem i _ j before]
+        exact strikes.other ⟨j, before⟩
+      · rw [(now.toState.cell_shed_of_notMem i _ j before).1]
+        exact fun _ => low _ _ _
 
 /-- **The level of every cell in a run** of at most the time `T` is at most a multiple of what it is
 at the start and of what the run has made of it, and in the strains where divisions may raise it no
@@ -296,7 +322,7 @@ theorem exists_level_le (sound : model.isSound) (covered : model.coversDevice)
       t + of v ∈ model.production v)
     (alike : ∀ s other, model.becomes s other → (grows s ↔ grows other)) :
     ∃ M : ℕ, ∀ (level : Name → model.names.Cell → ℝ) (A C F D : ℝ), 0 ≤ A → 0 ≤ C →
-      (∀ i : start.alive, level i (start.cell i) ≤ A) →
+      (∀ i : start.alive, level i (start.cell i) ≤ A) → BeginsBelow grows level A →
       (∀ (T reach : ℝ) (start : model.State) (motion : MotionFrom start),
         model.coupled.IsSolution T start motion → InRange limits reach start →
         (∀ t ∈ Icc 0 T, Within (model.production v) (censusAt limits reach motion t) K) →
@@ -323,7 +349,8 @@ theorem exists_level_le (sound : model.isSound) (covered : model.coversDevice)
   set L₀ := census start reach .length
   set cells : Set Name := range fun i : start.alive => (i : Name)
   refine ⟨⌈L₀ * Real.exp (G * T) / (2 * limits.thinnest)⌉₊,
-    fun level A C F D A_nonneg C_nonneg first rises carries N stretch run short outside => ?_⟩
+    fun level A C F D A_nonneg C_nonneg first begins rises carries N stretch run short
+      outside => ?_⟩
   set M := ⌈L₀ * Real.exp (G * T) / (2 * limits.thinnest)⌉₊ with M_eq
   have one_le := carries.one_le
   have F_nonneg : 0 ≤ F := zero_le_one.trans one_le
@@ -391,7 +418,10 @@ theorem exists_level_le (sound : model.isSound) (covered : model.coversDevice)
       rw [start_eq]
       exact kept.after range G_nonneg
         ((beginning_le (N := N) run.length_nonneg (Nat.le_succ_of_le j_lt) le_rfl).trans short)
-        carries alike next.1
+        carries alike (fun s m sheds => (begins s m sheds).imp_right fun low name x u =>
+          (low name x u).trans (le_add_of_nonneg_right (mul_nonneg C_nonneg
+            (madeOf_nonneg sound run inRange v j_lt
+              ⟨le_rfl, run.length_nonneg _ j_lt⟩)))) next.1
   intro j j_le t t_mem i
   have kept := evolve j j_le (starts j j_le) t t_mem
   have made_nonneg := madeOf_nonneg sound run inRange v j_le t_mem

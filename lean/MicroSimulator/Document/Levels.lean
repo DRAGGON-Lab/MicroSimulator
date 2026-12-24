@@ -119,8 +119,26 @@ theorem exists_made_le_species (sound : model.isSound) (covered : model.coversDe
   obtain ⟨F, one_le, factor⟩ := exists_factor (model := model) draws
     (finite_range fun i : start.alive => (i : Name)) M
   have F_nonneg : 0 ≤ F := zero_le_one.trans one_le
-  set q₀ := census start reach (.species s)
-  have q₀_nonneg : 0 ≤ q₀ := inRange.census_nonneg _
+  -- the most that a cell starts with, or a particle
+  have born m : ∃ A : ℝ, 0 ≤ A ∧
+      (model.isMatrix m → ∀ x u, (model.particle m x u).q s ≤ A) := by
+    by_cases matrix : model.isMatrix m
+    · obtain ⟨A, A_nonneg, le⟩ := exists_particle_le matrix s
+      exact ⟨A, A_nonneg, fun _ => le⟩
+    · exact ⟨0, le_rfl, fun is => absurd is matrix⟩
+  choose most most_nonneg born_le using born
+  have most_sum : 0 ≤ ∑ m, most m := Finset.sum_nonneg fun m _ => most_nonneg m
+  set q₀ := census start reach (.species s) + ∑ m, most m
+  have census_nonneg : 0 ≤ census start reach (.species s) := inRange.census_nonneg _
+  have q₀_nonneg : 0 ≤ q₀ := add_nonneg census_nonneg most_sum
+  have begins : BeginsBelow (fun n => model.multiplies n s)
+      (fun _ (cell : model.names.Cell) => cell.q s) q₀ := fun _ m sheds => by
+    have matrix := matrix_of_shedding sound sheds
+    refine ⟨?_, fun _ x u => ((born_le m matrix x u).trans (Finset.single_le_sum
+      (fun m _ => most_nonneg m) (Finset.mem_univ m))).trans
+        (le_add_of_nonneg_left census_nonneg)⟩
+    simp only [isMatrix, Bool.and_eq_true, decide_eq_true_eq] at matrix
+    simpa using matrix.1.1.1.2 s
   have carries : Carries limits draws
       (range fun i : start.alive => (i : Name)) M
         (fun n => model.multiplies n s) (fun _ cell => cell.q s) F 0 := by
@@ -140,7 +158,8 @@ theorem exists_made_le_species (sound : model.isSound) (covered : model.coversDe
     fun N stretch run short outside j j_le t t_mem => ?_⟩
   have made_nonneg := madeOf_nonneg sound run inRange (.species s) j_le t_mem
   have level := below _ q₀ C F 0 q₀_nonneg C_nonneg
-    (fun i => (le_abs_self _).trans (norm_le_pi_norm (fun i => (start.cell i).q s) i))
+    (fun i => ((le_abs_self _).trans (norm_le_pi_norm (fun i => (start.cell i).q s) i)).trans
+      (le_add_of_nonneg_right most_sum)) begins
     bound carries N stretch run short outside j j_le t t_mem
   rw [show F ^ M * q₀ + F ^ M * C * madeOf limits reach stretch (.species s) j t =
     F ^ M * (q₀ + C * madeOf limits reach stretch (.species s) j t + M * 0) by ring]
@@ -277,15 +296,36 @@ theorem exists_made_le_count (sound : model.isSound) (covered : model.coversDevi
       · rw [add_zero, add_zero]
         exact Nat.cast_le.mpr
           (poolOf_propertyAfter_le_of_not_raises lineal p (now.cell i).mark raises sort)
-  set A := ∑ i : start.alive, |countLevel draws c p i (start.cell i)|
-  have A_nonneg : 0 ≤ A := Finset.sum_nonneg fun _ _ => abs_nonneg _
+  have first_nonneg : 0 ≤ ∑ i : start.alive, |countLevel draws c p i (start.cell i)| :=
+    Finset.sum_nonneg fun _ _ => abs_nonneg _
+  have born_nonneg : (0 : ℝ) ≤ ∑ m, (model.poolOf p (model.particle m 0 0).mark.property : ℝ) :=
+    Finset.sum_nonneg fun _ _ => Nat.cast_nonneg _
+  set A := ∑ i : start.alive, |countLevel draws c p i (start.cell i)| +
+    ∑ m, (model.poolOf p (model.particle m 0 0).mark.property : ℝ)
+  have A_nonneg : 0 ≤ A := add_nonneg first_nonneg born_nonneg
+  have begins : BeginsBelow (fun n => model.raises n p) (countLevel draws c p) A :=
+      fun _ m sheds => by
+    have matrix := matrix_of_shedding sound sheds
+    have property := property_particle matrix
+    simp only [isMatrix, Bool.and_eq_true, decide_eq_true_eq] at matrix
+    have never : ¬ model.raises m p := by simpa using matrix.1.1.2 p
+    refine ⟨never, fun name x u => ?_⟩
+    have level : countLevel draws c p name (model.particle m x u) =
+        model.poolOf p (model.particle m x u).mark.property :=
+      (congrArg (_ + ·) (ite_eq_right never)).trans (add_zero _)
+    rw [level, property]
+    exact (Finset.single_le_sum
+      (f := fun m => (model.poolOf p (model.particle m 0 0).mark.property : ℝ))
+      (fun _ _ => Nat.cast_nonneg _) (Finset.mem_univ m)).trans
+        (le_add_of_nonneg_left first_nonneg)
   refine ⟨A + M * V + V, C / c, by positivity, by positivity,
     fun N stretch run short outside j j_le t t_mem => ?_⟩
   have made_nonneg := madeOf_nonneg sound run inRange (.count p) j_le t_mem
   have level := below _ A (C / c) 1 V A_nonneg (by positivity)
-    (fun i => (le_abs_self _).trans (Finset.single_le_sum
+    (fun i => ((le_abs_self _).trans (Finset.single_le_sum
       (f := fun i : start.alive => |countLevel draws c p i (start.cell i)|)
-        (fun _ _ => abs_nonneg _) (Finset.mem_univ i)))
+        (fun _ _ => abs_nonneg _) (Finset.mem_univ i))).trans
+          (le_add_of_nonneg_right born_nonneg)) begins
     (fun T reach start motion solves inRange within t t_mem i => by
       have waits := bound T reach start motion solves inRange within t t_mem i
       have made_nonneg : 0 ≤ C / c *

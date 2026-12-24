@@ -325,7 +325,7 @@ theorem becomes_of_switches {s other : Fin model.names.strains}
 theorem strainAfter_cases (s : Fin model.names.strains) (sort : model.names.Chance) :
     model.strainAfter s sort = s ∨ model.becomes s (model.strainAfter s sort) := by
   cases sort with
-  | tumble | react => exact .inl rfl
+  | tumble | react | shed => exact .inl rfl
   | meet target =>
     unfold strainAfter
     simp only
@@ -401,7 +401,7 @@ theorem propertyAfter_cases (mark : Mark model.names) (sort : model.names.Chance
       (model.strain mark.strain).counts p ∧ 0 ≤ model.propertyAfter mark sort p ∧
         ∃ z : ℤ, model.propertyAfter mark sort p = mark.property p + z := by
   cases sort with
-  | tumble | meet => exact .inl rfl
+  | tumble | meet | shed => exact .inl rfl
   | react s j =>
     cases stated : (model.strain s).reactions j with
     | none => exact .inl (by simp [propertyAfter, stated])
@@ -525,7 +525,7 @@ theorem poolOf_deals_le (pooled : model.isPooled) {s : Fin model.names.strains}
 
 /-- **What a sort of event adds to a pool** at most. -/
 def gainOf (model : Model) (p : Fin model.names.properties) : model.names.Chance → ℕ
-  | .tumble | .meet _ => 0
+  | .tumble | .meet _ | .shed _ => 0
   | .react s j => ((model.strain s).reactions j).elim 0 fun reaction =>
     (model.gain p reaction).toNat
 
@@ -535,7 +535,7 @@ theorem poolOf_propertyAfter_le (p : Fin model.names.properties) (mark : Mark mo
     model.poolOf p (model.propertyAfter mark sort) ≤
       model.poolOf p mark.property + model.gainOf p sort := by
   cases sort with
-  | tumble | meet => exact le_rfl
+  | tumble | meet | shed => exact le_rfl
   | react s j =>
     cases stated : (model.strain s).reactions j with
     | none => simp [propertyAfter, gainOf, stated]
@@ -569,7 +569,7 @@ theorem poolOf_propertyAfter_le_of_not_raises (lineal : model.isLineal)
     simp only [isLineal, Bool.and_eq_true, decide_eq_true_eq] at lineal
     exact never (lineal.2 _ p now)
   cases sort with
-  | tumble | meet => exact le_rfl
+  | tumble | meet | shed => exact le_rfl
   | react s j =>
     by_cases own : mark.strain = s
     · refine (model.poolOf_propertyAfter_le p mark (.react s j)).trans_eq ?_

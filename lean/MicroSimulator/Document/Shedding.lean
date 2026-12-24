@@ -25,10 +25,13 @@ the cell sheds nothing.
 A place counted as free up to the point where the center crosses the wall would make what a cell
 sheds at a wall depend on the least change of its own place. The room has no such jump,
 `Model.continuous_room`.
+
+Over a floor any cell starts clear of it, `Model.raised`, a founder as well as a particle.
 -/
 
 @[expose] public section
 
+open Filter Topology
 open scoped RealInnerProductSpace
 
 namespace MicroSimulator
@@ -148,6 +151,110 @@ theorem norm_shedPlace_le (rod : Rod) {ρ : ℝ} (ρ_pos : 0 < ρ) (inPlane : Bo
     (unit (shedAcross inPlane u rod.p)) (norm_nonneg _) R_pos.le
   linarith
 
+/-- **Rods that are near shed near them** for the same numbers, unless the direction drawn is
+that of the axis. -/
+theorem tendsto_shedPlace {B : Type*} {l : Filter B} {f : B → Rod} {rod : Rod}
+    (x : Tendsto (fun b => (f b).x) l (𝓝 rod.x)) (p : Tendsto (fun b => (f b).p) l (𝓝 rod.p))
+    (len : Tendsto (fun b => (f b).l) l (𝓝 rod.l)) (r : Tendsto (fun b => (f b).r) l (𝓝 rod.r))
+    (ρ : ℝ) (inPlane : Bool) (height : unitInterval) {u : ℕ → unitInterval}
+    (some : shedAcross inPlane u rod.p ≠ 0) :
+    Tendsto (fun b => shedPlace (f b) ρ inPlane height u) l
+      (𝓝 (shedPlace rod ρ inPlane height u)) := by
+  have R := r.add_const ρ
+  have heights : Tendsto (fun b => shedHeight (f b).l ((f b).r + ρ) (height : ℝ)) l
+      (𝓝 (shedHeight rod.l (rod.r + ρ) (height : ℝ))) :=
+    ((len.div_const 2).add R).const_mul _
+  have ends : Tendsto (fun b => beyond (f b).l (shedHeight (f b).l ((f b).r + ρ) (height : ℝ))) l
+      (𝓝 (beyond rod.l (shedHeight rod.l (rod.r + ρ) (height : ℝ)))) :=
+    (heights.abs.sub (len.div_const 2)).max tendsto_const_nhds
+  have across : Tendsto (fun b => shedAcross inPlane u (f b).p) l
+      (𝓝 (shedAcross inPlane u rod.p)) :=
+    tendsto_const_nhds.sub ((tendsto_const_nhds.inner p).smul p)
+  have out := (Real.continuous_sqrt.tendsto _).comp ((R.mul R).sub (ends.mul ends))
+  exact (x.add (heights.smul p)).add
+    (out.smul ((across.norm.inv₀ (norm_ne_zero_iff.mpr some)).smul across))
+
+/-! ### Clear of the floor -/
+
+/-- **A rod that starts over a floor** is raised until it clears the floor. In any other device it
+stays where it is. -/
+noncomputable def Model.raised (model : Model) (rod : Rod) : Rod :=
+  match model.environment.device with
+  | .substrate => { rod with
+      x := WithLp.toLp 2 ![rod.x 0, rod.x 1, max (rod.x 2) (rod.r + rod.l * |rod.p 2| / 2)] }
+  | _ => rod
+
+/-- A rod that is raised is as thick as before. -/
+@[simp]
+theorem Model.r_raised (model : Model) (rod : Rod) : (model.raised rod).r = rod.r := by
+  unfold raised
+  split <;> rfl
+
+/-- **A particle of the strain `m`** is a sphere, as thick as a cell of that strain. -/
+noncomputable def Model.particleRod (model : Model) (m : Fin model.names.strains) (x : ℝ³) : Rod :=
+  model.raised
+    { x := x
+      p := EuclideanSpace.single 0 1
+      l := 0
+      r := ((model.strain m).radius : ℚ)
+      unit_p := by simp
+      l_nonneg := le_rfl
+      r_pos := Rat.cast_pos.mpr (model.strain m).radius.2 }
+
+/-- It is as thick as one. -/
+@[simp]
+theorem Model.r_particleRod (model : Model) (m : Fin model.names.strains) (x : ℝ³) :
+    (model.particleRod m x).r = ((model.strain m).radius : ℚ) :=
+  model.r_raised _
+
+/-- It has no length but that of its caps. -/
+@[simp]
+theorem Model.l_particleRod (model : Model) (m : Fin model.names.strains) (x : ℝ³) :
+    (model.particleRod m x).l = 0 := by
+  unfold particleRod raised
+  split <;> rfl
+
+/-- It points along the first axis. -/
+theorem Model.p_particleRod (model : Model) (m : Fin model.names.strains) (x : ℝ³) :
+    (model.particleRod m x).p = EuclideanSpace.single 0 1 := by
+  unfold particleRod raised
+  split <;> rfl
+
+/-- The place of a particle varies continuously with the one that is drawn. -/
+theorem Model.continuous_x_particleRod (model : Model) (m : Fin model.names.strains) :
+    Continuous fun x => (model.particleRod m x).x := by
+  have coordinate (i : Fin 3) : Continuous fun x : ℝ³ => x i := PiLp.continuous_apply 2 _ i
+  unfold particleRod raised
+  split
+  · refine (PiLp.continuous_toLp 2 fun _ : Fin 3 => ℝ).comp (continuous_pi fun i => ?_)
+    fin_cases i
+    · exact coordinate 0
+    · exact coordinate 1
+    · change Continuous fun x : ℝ³ => max (x 2) ((((model.strain m).radius : ℚ) : ℝ) +
+        0 * |(EuclideanSpace.single 0 (1 : ℝ) : ℝ³) 2| / 2)
+      exact (coordinate 2).max continuous_const
+  · exact continuous_id
+
+/-- **It is raised by at most its radius.** -/
+theorem Model.norm_x_particleRod_le (model : Model) (m : Fin model.names.strains) (x : ℝ³) :
+    ‖(model.particleRod m x).x‖ ≤ ‖x‖ + ((model.strain m).radius : ℚ) := by
+  have r_pos : (0 : ℝ) < ((model.strain m).radius : ℚ) :=
+    Rat.cast_pos.mpr (model.strain m).radius.2
+  unfold particleRod raised
+  split
+  · refine abs_le_of_sq_le_sq' ?_ (by positivity) |>.2
+    rw [EuclideanSpace.real_norm_sq_eq, Fin.sum_univ_three]
+    have norm := EuclideanSpace.real_norm_sq_eq x
+    rw [Fin.sum_univ_three] at norm
+    have height : max (x 2) (((model.strain m).radius : ℚ) : ℝ) ^ 2 ≤
+        x 2 ^ 2 + (((model.strain m).radius : ℚ) : ℝ) ^ 2 := by
+      rcases max_choice (x 2) (((model.strain m).radius : ℚ) : ℝ) with eq | eq <;> rw [eq] <;>
+        nlinarith [sq_nonneg (x 2), sq_nonneg (((model.strain m).radius : ℚ) : ℝ)]
+    simp only [zero_mul, zero_div, add_zero]
+    change x 0 ^ 2 + x 1 ^ 2 + max (x 2) (((model.strain m).radius : ℚ) : ℝ) ^ 2 ≤ _
+    nlinarith [mul_nonneg (norm_nonneg x) r_pos.le]
+  · linarith
+
 /-! ### The place that is kept -/
 
 namespace Model
@@ -196,6 +303,51 @@ number that decides whether it is kept is just its room. -/
 def IsShedOnEdge (rod : Rod) (ρ : ℝ) (inPlane : Bool) (u : ℕ → unitInterval) : Prop :=
   ∃ n < 8, shedAcross inPlane (fun k => u (4 * n + 1 + k)) rod.p = 0 ∨
     (u (4 * n + 3) : ℝ) = model.room ρ (triedPlace rod ρ inPlane u n)
+
+variable {model} {B : Type*} {l : Filter B} {f : B → Rod} {rod : Rod}
+
+/-- **Rods that are near keep the same try**, unless one is on an edge, and near places. -/
+theorem tendsto_keptPlace (x : Tendsto (fun b => (f b).x) l (𝓝 rod.x))
+    (p : Tendsto (fun b => (f b).p) l (𝓝 rod.p)) (len : Tendsto (fun b => (f b).l) l (𝓝 rod.l))
+    (r : Tendsto (fun b => (f b).r) l (𝓝 rod.r)) {ρ : ℝ} {inPlane : Bool}
+    {u : ℕ → unitInterval} (decided : ¬ model.IsShedOnEdge rod ρ inPlane u) :
+    (model.keptPlace rod ρ inPlane u = none ∧
+        ∀ᶠ b in l, model.keptPlace (f b) ρ inPlane u = none) ∨
+      ∃ place, model.keptPlace rod ρ inPlane u = some place ∧ ∃ g : B → ℝ³,
+        Tendsto g l (𝓝 place) ∧ ∀ᶠ b in l, model.keptPlace (f b) ρ inPlane u = some (g b) := by
+  unfold keptPlace
+  suffices all : ∀ tries n, tries + n ≤ 8 →
+      (model.keptFrom rod ρ inPlane u tries n = none ∧
+        ∀ᶠ b in l, model.keptFrom (f b) ρ inPlane u tries n = none) ∨
+      ∃ place, model.keptFrom rod ρ inPlane u tries n = some place ∧ ∃ g : B → ℝ³,
+        Tendsto g l (𝓝 place) ∧ ∀ᶠ b in l, model.keptFrom (f b) ρ inPlane u tries n = some (g b) by
+    exact all 8 0 le_rfl
+  intro tries
+  induction tries with
+  | zero => exact fun _ _ => .inl ⟨rfl, .of_forall fun _ => rfl⟩
+  | succ tries step =>
+    intro n n_le
+    have here := fun edge => decided ⟨n, by omega, edge⟩
+    obtain ⟨across, apart⟩ := not_or.mp here
+    have near : Tendsto (fun b => triedPlace (f b) ρ inPlane u n) l
+        (𝓝 (triedPlace rod ρ inPlane u n)) := tendsto_shedPlace x p len r ρ inPlane _ across
+    have rooms := ((model.continuous_room ρ).tendsto _).comp near
+    unfold keptFrom
+    rcases lt_or_gt_of_ne apart with kept | not_kept
+    · refine .inr ⟨_, ite_eq_left kept, _, near, ?_⟩
+      filter_upwards [rooms.eventually_const_lt kept] with b kept
+      exact ite_eq_left kept
+    · have later : ∀ᶠ b in l, ¬ (u (4 * n + 3) : ℝ) <
+          model.room ρ (triedPlace (f b) ρ inPlane u n) :=
+        (rooms.eventually_lt_const not_kept).mono fun _ less => less.not_gt
+      rw [ite_eq_right not_kept.not_gt]
+      rcases step (n + 1) (by omega) with ⟨none, nones⟩ | ⟨place, eq, g, g_near, somes⟩
+      · refine .inl ⟨none, ?_⟩
+        filter_upwards [later, nones] with b later none
+        rwa [ite_eq_right later]
+      · refine .inr ⟨place, eq, g, g_near, ?_⟩
+        filter_upwards [later, somes] with b later some
+        rwa [ite_eq_right later]
 
 end Model
 

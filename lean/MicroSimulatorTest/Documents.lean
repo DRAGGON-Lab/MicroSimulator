@@ -201,6 +201,36 @@ def conjugation (loses : Bool) : Model where
 -- a loop that takes one contact to close is no loop of conditions
 #guard (conjugation true).validates
 
+/-- Cells that shed particles of matrix at a rate, and what the matrix does. -/
+def shedders (rate : Rule paired) (matrix : Strain paired) : Model where
+  names := paired
+  strain := ![
+    { growth := some (.constant 1)
+      divisionLength := some { spread := .normal 3 (1 / 10) }
+      shedding := ![none, some rate]
+      founders := [{}] },
+    matrix]
+  environment := { device := chamber, media := fun _ => { diffusion := ⟨50, by norm_num⟩ } }
+
+/-- The level of the signal, where there are two strains. -/
+def signal : Rule paired := .signal (0 : Fin 1)
+
+#guard (shedders (.constant (1 / 5)) { radius := ⟨1 / 4, by norm_num⟩ }).validates
+-- a rate that reads what is around the cell
+#guard (shedders (saturating 1 signal) {}).validates
+-- matrix that dissolves on a condition, or that grows
+#guard (shedders (.constant 1)
+  { death := some (.binary .greater signal (.constant 1)) }).validates
+#guard (shedders (.constant 1) { growth := some (.constant 1) }).validates
+-- a rate that jumps
+#guard !(shedders (.select (.binary .less signal (.constant 1)) (.constant 1) (.constant 0))
+  {}).isSound
+-- matrix that releases the signal by which it is shed: the more there is, the faster it is made
+#guard !(shedders signal { exchange := fun _ => some (.constant 1) }).isSound
+#guard (shedders (saturating 1 signal) { exchange := fun _ => some (.constant 1) }).validates
+-- matrix that sheds matrix of its own kind
+#guard !(shedders (.constant 1) { shedding := ![none, some (.constant 1)] }).isSound
+
 /-- The same culture with daughters that lie across their parent, or any way. -/
 def crossing (axis : DivisionAxis) : Model :=
   { pushing with strain := fun _ => { cell with divisionAxis := axis } }
