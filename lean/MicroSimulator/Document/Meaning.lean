@@ -726,7 +726,7 @@ noncomputable def coupled :
       model.names.Chance (Mark model.names) where
   rules := model.rules
   Fixed mark := model.holds mark = true
-  contact := model.contacts.law model.presses_contacts
+  contact := model.contacts.law model.presses_contacts Mark.strain
   drag := .open (model.environment.viscosity : ℚ) (model.environment.friction : ℚ)
     (Rat.cast_pos.mpr model.environment.viscosity.2)
     (by exact_mod_cast model.environment.friction.2)

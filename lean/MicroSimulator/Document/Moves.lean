@@ -201,7 +201,7 @@ theorem exists_drifting_le (sound : model.isSound) (covered : model.coversDevice
       linarith
     refine (pi_norm_le_iff_of_nonneg (mul_nonneg (by positivity)
       (total_nonneg census_nonneg))).mpr fun i => ?_
-    have slow := drift_le reach _ (range.places_mem bears) i
+    have slow := drift_le (fun j => (now.cell j).mark.strain) reach _ (range.places_mem bears) i
     rw [← bears.forces_eq i, Fintype.card_coe] at slow
     have held : ‖drifting now i‖ ≤ ‖drift (model.environment.viscosity : ℚ)
         (model.environment.friction : ℚ) (now.rod i).place 0 (now.g i)‖ +

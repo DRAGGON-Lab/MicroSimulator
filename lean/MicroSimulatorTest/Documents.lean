@@ -231,6 +231,34 @@ def signal : Rule paired := .signal (0 : Fin 1)
 -- matrix that sheds matrix of its own kind
 #guard !(shedders (.constant 1) { shedding := ![none, some (.constant 1)] }).isSound
 
+/-- Cells that hold on to their own kind and to matrix, each with the force it states, and matrix
+that holds on to the cells with another. -/
+def sticky (own matrix back : Option Positive) (mechanics : Mechanics := {}) : Model where
+  names := paired
+  strain := ![
+    { growth := some (.constant 1)
+      divisionLength := some { spread := .normal 3 (1 / 10) }
+      shedding := ![none, some (.constant (1 / 5))]
+      cohesion := ![own, matrix]
+      founders := [{}] },
+    { radius := ⟨1 / 4, by norm_num⟩, cohesion := ![back, none] }]
+  environment := { device := chamber, media := fun _ => { diffusion := ⟨50, by norm_num⟩ } }
+  mechanics := mechanics
+
+/-- A force of a hundred. -/
+def hundred : Positive := ⟨100, by norm_num⟩
+
+#guard (sticky (some hundred) (some hundred) none).validates
+#guard (sticky none none (some hundred)).validates
+-- either strain of a pair states the force, and not both
+#guard !(sticky none (some hundred) (some hundred)).isSound
+-- a force that the spring of a contact does not reach before the cells are apart
+#guard !(sticky (some ⟨1000, by norm_num⟩) none none).isSound
+#guard (sticky (some ⟨1000, by norm_num⟩) none none
+  { contactStiffness := ⟨20000, by norm_num⟩ }).validates
+-- cells that do not push cannot pull
+#guard !(sticky (some hundred) none none { enabled := false }).isSound
+
 /-- The same culture with daughters that lie across their parent, or any way. -/
 def crossing (axis : DivisionAxis) : Model :=
   { pushing with strain := fun _ => { cell with divisionAxis := axis } }

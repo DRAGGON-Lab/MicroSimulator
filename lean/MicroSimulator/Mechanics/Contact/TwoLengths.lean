@@ -35,7 +35,7 @@ theorem exists_two_lengths : ∃ (law : PairLaw) (q : RodPlace ℝ × RodPlace �
     0 < K ∧ 0 < L ∧ 0 < L' ∧ L ≠ L' ∧
       L = lengthUnderLoad R (law.push q (reach - L / 2) / 2) K ∧
       L' = lengthUnderLoad R (law.push q (reach - L' / 2) / 2) K := by
-  refine ⟨⟨1, 1 / 10, zero_le_one, by norm_num⟩,
+  refine ⟨⟨1, 1 / 10, 0, 1, zero_le_one, le_rfl, by norm_num, by norm_num⟩,
     ((0, 1, 1, 1 / 2), (0, 1, 1, 1 / 2)), 1, 27 / 7, 27 / 14, 27 / 7, 3,
     one_pos, by norm_num, by norm_num, by norm_num, ?_, ?_⟩
   · norm_num [PairLaw.push, PairLaw.width, PairLaw.fade, lengthUnderLoad]

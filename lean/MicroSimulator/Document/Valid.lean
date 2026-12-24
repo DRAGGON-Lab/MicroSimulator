@@ -476,6 +476,21 @@ may come to be. -/
 def sheds (strain : Fin model.names.strains) : Bool :=
   decide (∃ other ∈ model.familyWithin strain model.names.strains, model.shedsNow other)
 
+/-! ### Cells that hold on to each other -/
+
+/-- **The most force with which cells of two strains pull at each other**, which either strain may
+state. -/
+def clinging (s other : Fin model.names.strains) : ℚ≥0 :=
+  (((model.strain s).cohesion other).or ((model.strain other).cohesion s)).elim 0 fun force =>
+    ⟨force, force.2.le⟩
+
+/-- **The pull that a strain states can act**: cells push, the spring of a contact pulls as hard
+before the cells are out of reach, and the other strain does not state a pull of its own. -/
+def clings : Bool :=
+  decide (∀ s other, ((model.strain s).cohesion other).all fun force : Positive =>
+    model.mechanics.enabled && decide ((force : ℚ) < model.mechanics.contactStiffness * (1 / 10)) &&
+      (s = other || ((model.strain other).cohesion s).isNone))
+
 /-! ### Pools of molecules -/
 
 /-- **Two properties are linked** where a reaction changes both, or where a division deals out
@@ -698,7 +713,7 @@ def isStraight : Bool :=
 def isSound : Bool :=
   decide (∀ s, (model.strain s).isSound (model.rangeOf s)) &&
     model.isTame && model.fits && model.isStraight && model.isLineal && model.isPooled &&
-    model.holdsMatrix
+    model.holdsMatrix && model.clings
 
 variable {model} in
 /-- **What the check says of a model**, one fact for each condition. -/
@@ -717,21 +732,24 @@ structure Facts (model : Model) : Prop where
   pooled : model.isPooled
   /-- only matrix is shed -/
   matrix : model.holdsMatrix
+  /-- cells that hold on to each other can -/
+  clings : ∀ s other, ((model.strain s).cohesion other).all fun force : Positive =>
+    model.mechanics.enabled && decide ((force : ℚ) < model.mechanics.contactStiffness * (1 / 10)) &&
+      (s = other || ((model.strain other).cohesion s).isNone)
 
 variable {model} in
 /-- **A sound model meets every condition.** -/
 theorem facts (sound : model.isSound) : Facts model := by
   simp only [isSound, Bool.and_eq_true, decide_eq_true_eq] at sound
-  obtain ⟨⟨⟨⟨⟨⟨strain, tame⟩, fits⟩, straight⟩, lineal⟩, pooled⟩, matrix⟩ := sound
-  exact ⟨strain, tame, fits, straight, lineal, pooled, matrix⟩
+  obtain ⟨⟨⟨⟨⟨⟨⟨strain, tame⟩, fits⟩, straight⟩, lineal⟩, pooled⟩, matrix⟩, clings⟩ := sound
+  exact ⟨strain, tame, fits, straight, lineal, pooled, matrix, by simpa [Model.clings] using clings⟩
 
 /-! ### What is covered -/
 
 /-- A strain uses only what is covered: growth, chemistry, reactions among a few molecules, runs and
-tumbles, division, death, changes of strain, and shedding. -/
+tumbles, division, death, changes of strain, shedding, and cells that hold on to each other. -/
 def coversStrain (strain : Strain model.names) : Bool :=
-  decide (∀ s, (strain.cohesion s).isNone) && strain.jointStrength = 0 &&
-  strain.diffusionInside.1 = 1
+  strain.jointStrength = 0 && strain.diffusionInside.1 = 1
 
 /-- **A wall leaves all of a lattice to the signals**, where walls block them. Flat walls and
 spheres never block a signal. A box that holds cells blocks what lies outside of it, which is
@@ -758,8 +776,9 @@ def coversDevice : Bool :=
 
 /-- **Covered models**: those whose every feature has a meaning in the library. Their cells grow,
 swim, tumble, push on each other and on walls, exchange signals, play out reactions among their
-molecules, divide, change their strain on a condition or on contact, shed matrix, and die. They do
-not stick to anything. Fluid may flow through their chamber, and does not feel them. -/
+molecules, divide, change their strain on a condition or on contact, shed matrix, hold on to each
+other, and die. They do not stick to surfaces. Fluid may flow through their chamber, and does not
+feel them. -/
 def isCovered : Bool :=
   decide (∀ s, model.coversStrain (model.strain s)) && model.coversDevice &&
   !model.flowFeedback.enabled &&

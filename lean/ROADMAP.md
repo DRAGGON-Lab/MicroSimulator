@@ -22,7 +22,7 @@ Sizes are estimates: *small* is a sitting, *medium* a day, *large* several, and 
 
 ### Well-posedness
 
-The aim is that every Model document which passes validation describes a well-posed model. [`EveryValidModelIsWellPosed`](MicroSimulator/WellPosedness/Goal.lean) says so, and [`Theorem`](MicroSimulator/WellPosedness/Theorem.lean) proves it for the documents that `Model.validates` accepts. `Model.isCovered` keeps those to the features the library has a meaning for. Their cells grow by any rules that pass, hold any number of species, play out reactions among whole counts of molecules, swim, tumble, push on each other and on walls, exchange any number of signals, divide, change their strain on a condition or on contact, shed particles of matrix, and die, in fluid that is at rest or flows through a straight channel. [ADR 0042](../docs/development/decisions/0042-well-posed-models.md) gives the conditions on a document, and [the status page](../docs/development/well-posedness.md) lists each member that the theorem has yet to reach.
+The aim is that every Model document which passes validation describes a well-posed model. [`EveryValidModelIsWellPosed`](MicroSimulator/WellPosedness/Goal.lean) says so, and [`Theorem`](MicroSimulator/WellPosedness/Theorem.lean) proves it for the documents that `Model.validates` accepts. `Model.isCovered` keeps those to the features the library has a meaning for. Their cells grow by any rules that pass, hold any number of species, play out reactions among whole counts of molecules, swim, tumble, push on each other and on walls, hold on to each other, exchange any number of signals, divide, change their strain on a condition or on contact, shed particles of matrix, and die, in fluid that is at rest or flows through a straight channel. [ADR 0042](../docs/development/decisions/0042-well-posed-models.md) gives the conditions on a document, and [the status page](../docs/development/well-posedness.md) lists each member that the theorem has yet to reach.
 
 These packages make the theorem tell more about the documents it covers.
 
@@ -41,7 +41,7 @@ Each package below gives a feature its meaning in `Model.coupled`, adds what the
 | shallow-flow-law | The shallow flow as a law of flow, whose velocity jumps where the depth does | research |
 | reservoirs | Concentrations that answer what the ports carry | large |
 | strain-changes | Loops of conditions that change the strain of a cell, where it cannot meet them all at one instant | medium |
-| links-and-joints | Links that bind and let go, joints, and cohesion | research |
+| links-and-joints | Links that bind and let go, and joints between daughters | research |
 | matrix-of-any-kind | Matrix that sheds in turn, that starts with properties drawn at random, or whose daughters inherit more of a species than their parent held | medium |
 | crowded-media | Drag and diffusivity that depend on the other cells | large |
 | whole-step-error | A run approaches its model in distribution as the step and the lattice are refined | research |

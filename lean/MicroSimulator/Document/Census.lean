@@ -294,13 +294,14 @@ structure Bears (now : model.Posture) : Prop where
   /-- a cell is as long as its compression leaves it -/
   rod_eq : ∀ i, now.rod i = (now.cell i).pressed
   /-- the forces are those of the contacts -/
-  forces_eq : ∀ i, now.g i = model.contacts.on (fun j => (now.rod j).place) i
+  forces_eq : ∀ i, now.g i = model.contacts.on (fun j => (now.cell j).mark.strain)
+    (fun j => (now.rod j).place) i
 
 /-- A load presses. -/
 theorem Bears.load_nonneg {now : model.Posture} (bears : model.Bears now) (i : now.alive) :
     0 ≤ (now.g i).load := by
   rw [bears.forces_eq i]
-  exact Contacts.load_on_nonneg model.presses_contacts (fun j => (now.rod j).r_pos) i
+  exact Contacts.load_on_nonneg _ _ i
 
 /-- What the load on a cell leaves of its growth. -/
 noncomputable def shareOf (now : model.Posture) (i : now.alive) : ℝ :=

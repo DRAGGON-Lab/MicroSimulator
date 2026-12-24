@@ -34,7 +34,8 @@ contacts push as they do where the cells lie. -/
 noncomputable def settled (state : model.State) : model.Posture where
   toState := state
   rod i := (state.cell i).pressed
-  g := model.contacts.on fun i => (state.cell i).pressed.place
+  g := model.contacts.on (fun i => (state.cell i).mark.strain) fun i =>
+    (state.cell i).pressed.place
 
 /-- A solution is in the posture of its state. -/
 theorem postureAt_eq_settled {start : model.State} {T t : ℝ} {motion : MotionFrom start}
@@ -42,9 +43,11 @@ theorem postureAt_eq_settled {start : model.State} {T t : ℝ} {motion : MotionF
     postureAt motion t = settled (postureAt motion t).toState := by
   have rods : motion.rod t = fun i => (motion.cell t i).pressed :=
     funext (solves.rod_eq_pressed t_mem)
-  have forces : motion.g t = model.contacts.on fun i => (motion.cell t i).pressed.place := by
+  have forces : motion.g t = model.contacts.on
+      (fun i => (motion.cell t i).mark.strain) fun i => (motion.cell t i).pressed.place := by
     refine (funext (bears solves t_mem).forces_eq).trans ?_
-    exact congrArg (fun rod : start.alive → Rod => model.contacts.on fun j => (rod j).place) rods
+    exact congrArg (fun rod : start.alive → Rod => model.contacts.on
+      (fun j => (motion.cell t j).mark.strain) fun j => (rod j).place) rods
   unfold postureAt Motion.posture settled
   rw [forces, rods]
 
@@ -54,7 +57,8 @@ theorem postureAt_eq_settled {start : model.State} {T t : ℝ} {motion : MotionF
 noncomputable def rest (start : model.State) : MotionFrom start where
   cell _ := start.cell
   rod _ i := (start.cell i).pressed
-  g _ := model.contacts.on fun i => (start.cell i).pressed.place
+  g _ := model.contacts.on (fun i => (start.cell i).mark.strain) fun i =>
+    (start.cell i).pressed.place
   u _ := 0
   c _ k := WithLp.toLp 2 (start.c k, 0)
 

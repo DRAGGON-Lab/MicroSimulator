@@ -24,18 +24,21 @@ open scoped RealInnerProductSpace
 
 namespace MicroSimulator.Contacts
 
-variable {contacts : Contacts} {ι : Type} [Fintype ι] [LinearOrder ι] {thin thick μ κ K : ℝ}
+variable {S : Type} {contacts : Contacts S} {ι : Type} [Fintype ι] [LinearOrder ι]
+  {thin thick μ κ K : ℝ}
   (μ_pos : 0 < μ) (κ_nonneg : 0 ≤ κ) (thin_pos : 0 < thin) (regular : contacts.IsRegular thin thick)
 include thin_pos regular
 
 /-- **What a load leaves of growth has no jump**, for a response that has none. -/
-theorem isSteady_response (presses : contacts.Presses) (f : LoadResponse)
+theorem isSteady_response (f : LoadResponse)
     (steady : ∃ K, 0 ≤ K ∧ ∀ F F' : ℝ, 0 ≤ F → 0 ≤ F' → |f F - f F'| ≤ K * |F - F'|) (R : ℝ)
-    (i : ι) : IsSteady (coloniesWithin ι thin thick R) fun x => f (contacts.on x i).load := by
+    (kind : ι → S) (i : ι) :
+    IsSteady (coloniesWithin ι thin thick R) fun x => f (contacts.on kind x i).load := by
   obtain ⟨K, K_nonneg, near⟩ := steady
-  have load_nonneg : ∀ x ∈ coloniesWithin ι thin thick R, 0 ≤ (contacts.on x i).load :=
-    fun x within => load_on_nonneg presses (fun j => thin_pos.trans_le (within j).2.2.2.1) i
-  refine .of_le ⟨1, fun x within => ?_⟩ (contacts.isSteady_on thin_pos regular R i).2.2.1 K_nonneg
+  have load_nonneg : ∀ x ∈ coloniesWithin ι thin thick R, 0 ≤ (contacts.on kind x i).load :=
+    fun x _ => load_on_nonneg kind x i
+  refine .of_le ⟨1, fun x within => ?_⟩
+    (contacts.isSteady_on thin_pos regular R kind i).2.2.1 K_nonneg
     fun x x_mem y y_mem => near _ _ (load_nonneg x x_mem) (load_nonneg y y_mem)
   rw [Real.norm_of_nonneg (f.nonneg _ (load_nonneg x within))]
   exact f.le_one _ (load_nonneg x within)
@@ -44,42 +47,42 @@ include μ_pos
 
 /-- **The rate at which its load presses a cell shorter has no jump**, for the places of the colony
 and the compression of the cell. -/
-theorem isSteady_press (K_pos : 0 < K) (R : ℝ) (i : ι) :
+theorem isSteady_press (K_pos : 0 < K) (R : ℝ) (kind : ι → S) (i : ι) :
     IsSteady (coloniesWithin ι thin thick R ×ˢ {C : ℝ | |C| ≤ R})
-      fun s => MicroSimulator.press μ K (s.1 i) s.2 (contacts.on s.1 i) := by
+      fun s => MicroSimulator.press μ K (s.1 i) s.2 (contacts.on kind s.1 i) := by
   have place {f : (ι → RodPlace ℝ³) → ℝ}
       (steady : IsSteady (coloniesWithin ι thin thick R) f) :
       IsSteady (coloniesWithin ι thin thick R ×ˢ {C : ℝ | |C| ≤ R}) fun s => f s.1 :=
     steady.along (fun _ within => within.1) fun _ _ => le_max_left _ _
   exact MicroSimulator.isSteady_press (x := fun s : (ι → RodPlace ℝ³) × ℝ => s.1 i)
-    (g := fun s => contacts.on s.1 i) μ_pos thin_pos (fun s within => within.1 i)
+    (g := fun s => contacts.on kind s.1 i) μ_pos thin_pos (fun s within => within.1 i)
     (place (isSteady_length.ofCell i)) (place ((isSteady_radius thin_pos).ofCell i)) K_pos
     (.of_coordinate (fun _ within => within.2) fun _ _ => le_max_right _ _)
-    (place (contacts.isSteady_on thin_pos regular R i).2.2.1)
+    (place (contacts.isSteady_on thin_pos regular R kind i).2.2.1)
 
 include κ_nonneg
 
 /-- **The velocity of each cell of a colony has no jump**, for the places of the colony and the
 velocity of the fluid. -/
-theorem isSteady_drift (R : ℝ) (i : ι) :
+theorem isSteady_drift (R : ℝ) (kind : ι → S) (i : ι) :
     IsSteady (coloniesWithin ι thin thick R ×ˢ {w : ℝ³ | ‖w‖ ≤ R})
-      fun s => drift μ κ (s.1 i) s.2 (contacts.on s.1 i) := by
-  obtain ⟨steady_F, _, _, steady_pressing⟩ := contacts.isSteady_on thin_pos regular R i
+      fun s => drift μ κ (s.1 i) s.2 (contacts.on kind s.1 i) := by
+  obtain ⟨steady_F, _, _, steady_pressing⟩ := contacts.isSteady_on thin_pos regular R kind i
   have place {F : Type} [NormedAddCommGroup F] {f : (ι → RodPlace ℝ³) → F}
       (steady : IsSteady (coloniesWithin ι thin thick R) f) :
       IsSteady (coloniesWithin ι thin thick R ×ˢ {w : ℝ³ | ‖w‖ ≤ R}) fun s => f s.1 :=
     steady.along (fun _ within => within.1) fun _ _ => le_max_left _ _
   exact MicroSimulator.isSteady_drift (x := fun s : (ι → RodPlace ℝ³) × ℝ³ => s.1 i)
-    (g := fun s => contacts.on s.1 i) μ_pos κ_nonneg thin_pos (fun _ within => within.1 i)
+    (g := fun s => contacts.on kind s.1 i) μ_pos κ_nonneg thin_pos (fun _ within => within.1 i)
     (place (isSteady_axis.ofCell i)) (place (isSteady_length.ofCell i))
     (place ((isSteady_radius thin_pos).ofCell i))
     (.of_coordinate (fun _ within => within.2) fun _ _ => le_max_right _ _)
     (place steady_F) (place steady_pressing)
 
 /-- **The turn of each cell of a colony has no jump.** -/
-theorem isSteady_turn (R : ℝ) (i : ι) : IsSteady (coloniesWithin ι thin thick R)
-    fun x => turn μ κ (x i) (contacts.on x i) := by
-  obtain ⟨_, steady_Q, _, steady_pressing⟩ := contacts.isSteady_on thin_pos regular R i
+theorem isSteady_turn (R : ℝ) (kind : ι → S) (i : ι) : IsSteady (coloniesWithin ι thin thick R)
+    fun x => turn μ κ (x i) (contacts.on kind x i) := by
+  obtain ⟨_, steady_Q, _, steady_pressing⟩ := contacts.isSteady_on thin_pos regular R kind i
   exact MicroSimulator.isSteady_turn μ_pos κ_nonneg thin_pos (fun _ within => within i)
     (isSteady_axis.ofCell i) (isSteady_length.ofCell i) ((isSteady_radius thin_pos).ofCell i)
     steady_Q steady_pressing
@@ -87,28 +90,29 @@ theorem isSteady_turn (R : ℝ) (i : ι) : IsSteady (coloniesWithin ι thin thic
 omit [Fintype ι] [LinearOrder ι] in
 /-- **No cell in fluid at rest moves faster than a multiple of the size of its colony**: of how far
 out it lies and how many cells there are. -/
-theorem exists_norm_drift_le : ∃ A, 0 ≤ A ∧ ∀ {ι : Type} [Fintype ι] [LinearOrder ι] (R : ℝ),
+theorem exists_norm_drift_le [Finite S] : ∃ A, 0 ≤ A ∧
+    ∀ {ι : Type} [Fintype ι] [LinearOrder ι] (kind : ι → S) (R : ℝ),
     ∀ x ∈ coloniesWithin ι thin thick R, ∀ i,
-      ‖drift μ κ (x i) 0 (contacts.on x i)‖ ≤ A * (1 + R + Fintype.card ι) := by
+      ‖drift μ κ (x i) 0 (contacts.on kind x i)‖ ≤ A * (1 + R + Fintype.card ι) := by
   obtain ⟨A, A_nonneg, drift_le⟩ := MicroSimulator.exists_norm_drift_le μ_pos κ_nonneg thin_pos
   obtain ⟨B, B_nonneg, F_le⟩ := contacts.exists_norm_F_le thin_pos regular
-  refine ⟨A * B, mul_nonneg A_nonneg B_nonneg, fun {ι} _ _ R x within i => ?_⟩
+  refine ⟨A * B, mul_nonneg A_nonneg B_nonneg, fun {ι} _ _ kind R x within i => ?_⟩
   rw [mul_assoc]
   exact (drift_le thick R _ (within i) _).trans
-    (mul_le_mul_of_nonneg_left (F_le R x within i) A_nonneg)
+    (mul_le_mul_of_nonneg_left (F_le kind R x within i) A_nonneg)
 
 /-- **A turn keeps the length of a unit axis.** For the axis `p`, held to the unit ball where it
 acts, `d‖p‖²/dt = 2 ⟪p, dp/dt⟫` is at most a multiple of `|1 - ‖p‖²|`. -/
-theorem exists_inner_turn_le (R : ℝ) (i : ι) : ∃ A, 0 ≤ A ∧
+theorem exists_inner_turn_le (R : ℝ) (kind : ι → S) (i : ι) : ∃ A, 0 ≤ A ∧
     ∀ x ∈ coloniesWithin ι thin thick R, ∀ p, (x i).2.1 = heldInBall 1 p →
-      |⟪p, turn μ κ (x i) (contacts.on x i)⟫| ≤ A * |1 - ‖p‖ ^ 2| := by
-  obtain ⟨⟨B, B_le⟩, _⟩ := (contacts.isSteady_on thin_pos regular R i).2.1
+      |⟪p, turn μ κ (x i) (contacts.on kind x i)⟫| ≤ A * |1 - ‖p‖ ^ 2| := by
+  obtain ⟨⟨B, B_le⟩, _⟩ := (contacts.isSteady_on thin_pos regular R kind i).2.1
   refine ⟨(Real.pi * μ * thin ^ 3 / 8)⁻¹ * |B|, by positivity, fun x within p axis => ?_⟩
-  have slow := one_div_tumbling_le μ_pos κ_nonneg thin_pos (within i) (contacts.on x i)
+  have slow := one_div_tumbling_le μ_pos κ_nonneg thin_pos (within i) (contacts.on kind x i)
   unfold turn
-  set c := 1 / (rubbing κ (x i) (contacts.on x i) * _ / 12 + _)
+  set c := 1 / (rubbing κ (x i) (contacts.on kind x i) * _ / 12 + _)
   have Q_le := (B_le x within).trans (le_abs_self B)
-  set Q := (contacts.on x i).Q
+  set Q := (contacts.on kind x i).Q
   rw [axis]
   rcases le_or_gt ‖p‖ 1 with inside | outside
   · have value : ⟪p, c • (Q - ⟪p, Q⟫ • p)⟫ = c * ⟪p, Q⟫ * (1 - ‖p‖ ^ 2) := by

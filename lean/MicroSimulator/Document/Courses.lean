@@ -168,10 +168,17 @@ theorem place_eq (i : start.alive) : (motion.rod t i).place = placeOf s.2 i := b
   rw [senses.rod_eq i]
   exact place_cellOf s.2 i (senses.unit i)
 
+/-- A cell is of the strain that it had at the start. -/
+theorem markStrain_eq (i : start.alive) :
+    (motion.cell t i).mark.strain = (start.cell i).mark.strain := by
+  rw [congrFun senses.cell_eq i]
+  rfl
+
 /-- What pushes on a cell is what pushes at these places. -/
 theorem push_eq (i : start.alive) : motion.g t i = pushOf s.2 i :=
   (senses.bears.forces_eq i).trans
-    (congrArg (fun x => model.contacts.on x i) (funext senses.place_eq))
+    (congrArg₂ (fun kind x => model.contacts.on kind x i) (funext senses.markStrain_eq)
+      (funext senses.place_eq))
 
 /-- The cells that stay where they are are those that did so at the start. -/
 theorem holds_eq (i : start.alive) :
@@ -363,7 +370,8 @@ theorem unit_of_integrates {limits : model.Limits} {reach : ℝ}
   obtain ⟨R, R_le⟩ := isCompact_Icc.exists_bound_of_continuousOn
     (places.comp_continuousOn continuous)
   obtain ⟨A, A_nonneg, near⟩ := Contacts.exists_inner_turn_le (viscosity_pos model)
-    (friction_nonneg model) limits.thinnest_pos (isRegular_of_isSound sound limits) R i
+    (friction_nonneg model) limits.thinnest_pos (isRegular_of_isSound sound limits) R
+      (fun j => (start.cell j).mark.strain) i
   have law : Integrates T (fun t => axisOf (s t).2 i) fun t => turnOf (s t).2 i :=
     integrates_coordinates.mpr fun j => numbers (i, .axis j)
   refine law.norm_eq_one (unit i) A_nonneg (fun u u_mem => ?_) t_mem
@@ -400,7 +408,8 @@ noncomputable def motionOf (p : ℝ → Fin model.names.signals → model.device
     (z : ℝ → Number start → ℝ) : MotionFrom start where
   cell t := cellOf (z t)
   rod t i := (cellOf (z t) i).pressed
-  g t := model.contacts.on fun i => (cellOf (z t) i).pressed.place
+  g t := model.contacts.on (fun i => (start.cell i).mark.strain) fun i =>
+    (cellOf (z t) i).pressed.place
   u t := model.device.uniformVelocity (model.current (start.t + t))
   c := p
 

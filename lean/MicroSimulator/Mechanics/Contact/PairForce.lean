@@ -26,6 +26,15 @@ spring of stiffness `k` on the overlap `r₁ + r₂ - ‖v‖`, times `min 1 (�
 force to zero as the centerlines meet. Together that is `k (r₁ + r₂ - ‖v‖)⁺ / max ‖v‖ δ` times `v`
 (`push_eq`).
 
+Two cells may *hold on* to each other with a force `H`. The same spring then pulls where a gap `φ`
+opens between their surfaces, with `k φ` until that reaches `H`, at the gap `H / k`. From there the
+pull falls in a straight line to nothing at the gap `d`,
+
+  `pull φ = min (k φ) (H min 1 ((d - φ) / (d - H / k)))`,
+
+and beyond `d` there is none (`pull_eq_zero`). A pull that ended at once at `d` would leave two
+cells that start just within it together and two just outside of it apart.
+
 **The force and its moments are steady** (`isSteady_force`, `isSteady_moment`): among rods within a
 bounded region they are bounded, and they change by at most a multiple of how far the rods move.
 The closest points are the one part that is not steady by itself, since they move as fast as
@@ -48,8 +57,16 @@ structure PairLaw where
   k : ℝ
   /-- `σ₀`, the sine of the angle from which rods touch at one place -/
   σ₀ : ℝ
-  /-- a contact pushes and does not pull -/
+  /-- `H`, the most that the two cells pull at each other -/
+  hold : ℝ
+  /-- `d`, the gap at which they no longer pull -/
+  reach : ℝ
+  /-- a contact that is closed pushes -/
   k_nonneg : 0 ≤ k
+  /-- one that is open pulls -/
+  hold_nonneg : 0 ≤ hold
+  /-- the spring reaches its greatest pull within the reach -/
+  hold_le : hold ≤ k * reach
   /-- rods turn through some angle to touch at one place -/
   σ₀_pos : 0 < σ₀
 
@@ -107,9 +124,26 @@ noncomputable def between (side : ℝ) : E :=
 noncomputable def push (v : E) : E :=
   (law.k * max 0 (width q - ‖v‖) * (max ‖v‖ (fade q))⁻¹) • v
 
+/-- **How hard a contact pulls** across a gap `φ`. -/
+noncomputable def pull (φ : ℝ) : ℝ :=
+  max 0 (min (law.k * φ)
+    (law.hold * min 1 ((law.reach - φ) * (law.reach - law.hold * law.k⁻¹)⁻¹)))
+
+/-- **The pull of a contact** on the first rod, for the vector `v` between its points. -/
+noncomputable def draw (v : E) : E :=
+  (law.pull (‖v‖ - width q) * (max ‖v‖ (fade q))⁻¹) • v
+
+/-- What a contact pushes the second rod with. -/
+noncomputable def pushForce (side : ℝ) : E :=
+  law.share q • law.push q (law.between q side)
+
+/-- What a contact pulls the first rod with. -/
+noncomputable def pullForce (side : ℝ) : E :=
+  law.share q • law.draw q (law.between q side)
+
 /-- **The force of a contact** on the second rod. The force on the first is the opposite. -/
 noncomputable def contactForce (side : ℝ) : E :=
-  law.share q • law.push q (law.between q side)
+  law.pushForce q side - law.pullForce q side
 
 /-- **The force** of the first rod on the second. -/
 noncomputable def force : E :=
@@ -161,6 +195,42 @@ theorem norm_push_le (wide : 0 ≤ width q) (v : E) : ‖law.push q v‖ ≤ law
   rw [norm_smul, Real.norm_of_nonneg (by positivity), mul_assoc]
   exact (mul_le_of_le_one_right (by positivity) share).trans
     (mul_le_mul_of_nonneg_left overlap_le k_nonneg)
+
+/-- A pull is no push, and no harder than the hold. -/
+theorem pull_mem (φ : ℝ) : 0 ≤ law.pull φ ∧ law.pull φ ≤ law.hold :=
+  ⟨le_max_left _ _, max_le law.hold_nonneg ((min_le_right _ _).trans
+    (mul_le_of_le_one_right law.hold_nonneg (min_le_left _ _)))⟩
+
+/-- **Cells pull at each other only within their reach**, and where a gap is open. -/
+theorem pull_eq_zero {φ : ℝ} (none : φ ≤ 0 ∨ law.reach ≤ φ) : law.pull φ = 0 := by
+  refine max_eq_left ?_
+  rcases none with closed | far
+  · exact (min_le_left _ _).trans (mul_nonpos_of_nonneg_of_nonpos law.k_nonneg closed)
+  rcases law.k_nonneg.eq_or_lt with zero | k_pos
+  · simp [← zero]
+  refine (min_le_right _ _).trans (mul_nonpos_of_nonneg_of_nonpos law.hold_nonneg
+    ((min_le_right _ _).trans (mul_nonpos_of_nonpos_of_nonneg (sub_nonpos.mpr far)
+      (inv_nonneg.mpr (sub_nonneg.mpr ?_)))))
+  rw [← div_eq_mul_inv, div_le_iff₀' k_pos]
+  exact law.hold_le
+
+/-- Cells that do not hold on to each other never pull. -/
+theorem pull_of_hold (none : law.hold = 0) (φ : ℝ) : law.pull φ = 0 :=
+  le_antisymm ((law.pull_mem φ).2.trans none.le) (law.pull_mem φ).1
+
+/-- **A contact pulls no harder than its two cells hold on.** -/
+theorem norm_draw_le (v : E) : ‖law.draw q v‖ ≤ law.hold := by
+  have ⟨pull_nonneg, pull_le⟩ := law.pull_mem (‖v‖ - width q)
+  rcases (norm_nonneg v).eq_or_lt with zero | pos
+  · rw [norm_eq_zero.mp zero.symm, draw, smul_zero, norm_zero]
+    exact law.hold_nonneg
+  have share : (max ‖v‖ (fade q))⁻¹ * ‖v‖ ≤ 1 := by
+    rw [inv_mul_le_iff₀ (lt_max_of_lt_left pos), mul_one]
+    exact le_max_left _ _
+  have inv_nonneg : 0 ≤ (max ‖v‖ (fade q))⁻¹ := inv_nonneg.mpr (le_max_of_le_left pos.le)
+  unfold draw
+  rw [norm_smul, Real.norm_of_nonneg (by positivity), mul_assoc]
+  exact (mul_le_of_le_one_right pull_nonneg share).trans pull_le
 
 /-- The closest points of a pair within a region are closest. -/
 theorem areClosest (within : q ∈ pairsWithin E thin thick R) :
@@ -368,15 +438,18 @@ theorem share_mem {q : RodPlace E × RodPlace E} (within : q ∈ pairsWithin E t
   unfold share
   constructor <;> nlinarith
 
-/-- **A contact pushes no harder than a spring** on the whole width of the pair. -/
+/-- **The force of a contact is bounded** by that of a spring on the whole width of the pair and by
+the hold. -/
 theorem norm_contactForce_le {q : RodPlace E × RodPlace E}
     (within : q ∈ pairsWithin E thin thick R) (side : ℝ) :
-    ‖law.contactForce q side‖ ≤ law.k * width q := by
+    ‖law.contactForce q side‖ ≤ law.k * width q + law.hold := by
   have ⟨share_nonneg, share_le⟩ := law.share_mem thin_pos within
-  unfold contactForce
-  rw [norm_smul, Real.norm_of_nonneg share_nonneg]
-  exact (mul_le_of_le_one_left (norm_nonneg _) share_le).trans
-    (law.norm_push_le (by linarith [(thin_le_width within).1]) _)
+  have shared (v : E) : ‖law.share q • v‖ ≤ ‖v‖ := by
+    rw [norm_smul, Real.norm_of_nonneg share_nonneg]
+    exact mul_le_of_le_one_left (norm_nonneg _) share_le
+  exact norm_sub_le_of_le
+    ((shared _).trans (law.norm_push_le (by linarith [(thin_le_width within).1]) _))
+    ((shared _).trans (law.norm_draw_le _))
 
 /-- The share of a contact is steady. -/
 theorem isSteady_share : IsSteady (pairsWithin E thin thick R) fun q => law.share q := by
@@ -387,17 +460,27 @@ theorem isSteady_share : IsSteady (pairsWithin E thin thick R) fun q => law.shar
       ((isSteady_width thin_pos).inv (mul_pos two_pos thin_pos)
         fun _ within => (thin_le_width within).1))))).mul (.const _)
 
-/-- **The force of a contact is steady.** -/
-theorem isSteady_contactForce (side : ℝ) :
-    IsSteady (pairsWithin E thin thick R) fun q => law.contactForce q side := by
+/-- What a contact pushes with and what it pulls with are steady. -/
+theorem isSteady_parts (side : ℝ) :
+    IsSteady (pairsWithin E thin thick R) (fun q => law.pushForce q side) ∧
+      IsSteady (pairsWithin E thin thick R) fun q => law.pullForce q side := by
   have between : IsSteady (pairsWithin E thin thick R) fun q => law.between q side :=
     (isSteady_center.second.add ((law.isSteady_secondPlace side).smul
       (isSteady_axis.second))).sub (isSteady_center.first.add
         ((law.isSteady_firstPlace side).smul (isSteady_axis.first)))
-  exact (law.isSteady_share thin_pos).smul ((((IsSteady.const _).mul ((IsSteady.const _).max
-    ((isSteady_width thin_pos).sub between.norm))).mul
-      ((between.norm.max (isSteady_fade thin_pos)).inv (half_pos thin_pos)
-        fun _ within => (thin_le_width within).2.trans (le_max_right _ _))).smul between)
+  have length := (between.norm.max (isSteady_fade thin_pos)).inv (half_pos thin_pos)
+    fun _ within => (thin_le_width within).2.trans (le_max_right _ _)
+  have gap := between.norm.sub (isSteady_width thin_pos)
+  exact ⟨(law.isSteady_share thin_pos).smul ((((IsSteady.const _).mul ((IsSteady.const _).max
+      ((isSteady_width thin_pos).sub between.norm))).mul length).smul between),
+    (law.isSteady_share thin_pos).smul ((((IsSteady.const _).max (((IsSteady.const _).mul gap).min
+      ((IsSteady.const _).mul ((IsSteady.const _).min
+        (((IsSteady.const _).sub gap).mul (.const _)))))).mul length).smul between)⟩
+
+/-- **The force of a contact is steady.** -/
+theorem isSteady_contactForce (side : ℝ) :
+    IsSteady (pairsWithin E thin thick R) fun q => law.contactForce q side :=
+  (law.isSteady_parts thin_pos side).1.sub (law.isSteady_parts thin_pos side).2
 
 /-- **The force between two rods has no jump**: it is bounded, and it changes by at most a multiple
 of how far the rods move, whether they cross, turn parallel, or slide past each other's ends. -/

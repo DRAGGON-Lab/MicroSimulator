@@ -84,7 +84,7 @@ theorem C_eq (none : model.mechanics.enabled = false) (unpressed : ∀ i, (start
     have free : motion.g s i = ⟨0, 0, 0, 0⟩ := by
       refine ((bears solves s_mem).forces_eq i).trans ?_
       rw [contacts_eq_none model none]
-      exact Contacts.on_none _ _
+      exact Contacts.on_none _ _ _
     have wide : 2 * r ≤ (motion.rod s i).L := by
       have same : (motion.rod s i).r = r :=
         (solves.rod_r s s_mem i).trans (solves.radius s s_mem i)

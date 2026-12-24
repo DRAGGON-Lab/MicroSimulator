@@ -18,6 +18,11 @@ The lever is proportional to how far the contact's normal lies along the axis. A
 (`mul_contactLever`), and that part needs no direction where the force is zero. The load of a
 contact is `contactLoad`, for the force `F` it exerts on the cell at the place `s`.
 
+A contact that pulls takes the same share of its force off the load that a push would add, so the
+load of a pair counts what its contacts push with less what they pull with. What is left on a cell
+after all its contacts is never below zero: a pull relieves a cell that is pressed and stretches
+none (`Contacts.on`).
+
 What remains is a formula in steady quantities. The length divides only as `max l short`, which is
 never below `short`, and the lever of a sphere enters with a weight that is one at the length zero.
 So the load is steady wherever the force and its place are: between two cells
@@ -93,19 +98,28 @@ namespace PairLaw
 
 variable (law : PairLaw) (q : RodPlace E × RodPlace E)
 
-/-- The load that a contact with the second cell puts on the first. -/
-noncomputable def firstLoad : ℝ :=
-  contactLoad (shortLength q.1.2.2.2) q.1.2.1 (-law.contactForce q (-1))
-      (law.firstPlace q (-1)) q.1.2.2.1 +
-    contactLoad (shortLength q.1.2.2.2) q.1.2.1 (-law.contactForce q 1)
-      (law.firstPlace q 1) q.1.2.2.1
+/-- The load that a contact with the second cell puts on the first: that of its push, less that of a
+push as hard as its pull. -/
+noncomputable def firstContactLoad (side : ℝ) : ℝ :=
+  contactLoad (shortLength q.1.2.2.2) q.1.2.1 (-law.pushForce q side)
+      (law.firstPlace q side) q.1.2.2.1 -
+    contactLoad (shortLength q.1.2.2.2) q.1.2.1 (-law.pullForce q side)
+      (law.firstPlace q side) q.1.2.2.1
 
 /-- The load that a contact with the first cell puts on the second. -/
+noncomputable def secondContactLoad (side : ℝ) : ℝ :=
+  contactLoad (shortLength q.2.2.2.2) q.2.2.1 (law.pushForce q side)
+      (law.secondPlace q side) q.2.2.2.1 -
+    contactLoad (shortLength q.2.2.2.2) q.2.2.1 (law.pullForce q side)
+      (law.secondPlace q side) q.2.2.2.1
+
+/-- The load that the second cell puts on the first. -/
+noncomputable def firstLoad : ℝ :=
+  law.firstContactLoad q (-1) + law.firstContactLoad q 1
+
+/-- The load that the first cell puts on the second. -/
 noncomputable def secondLoad : ℝ :=
-  contactLoad (shortLength q.2.2.2.2) q.2.2.1 (law.contactForce q (-1))
-      (law.secondPlace q (-1)) q.2.2.2.1 +
-    contactLoad (shortLength q.2.2.2.2) q.2.2.1 (law.contactForce q 1)
-      (law.secondPlace q 1) q.2.2.2.1
+  law.secondContactLoad q (-1) + law.secondContactLoad q 1
 
 /-- **The loads that two cells put on each other have no jump.** -/
 theorem isSteady_load {thin : ℝ} (thin_pos : 0 < thin) {thick R : ℝ} :
@@ -114,14 +128,22 @@ theorem isSteady_load {thin : ℝ} (thin_pos : 0 < thin) {thick R : ℝ} :
   have ⟨short, short_le⟩ :=
     isSteady_shortLength (E := E) (thick := thick) (R := R) thin_pos
   have tenth_pos : 0 < thin / 10 := by positivity
-  have first (side : ℝ) := IsSteady.contactLoad tenth_pos short.first
-    (fun q within => short_le _ within.1) isSteady_axis.first
-    (law.isSteady_contactForce thin_pos side).neg
-    (law.isSteady_firstPlace side) isSteady_length.first
-  have second (side : ℝ) := IsSteady.contactLoad tenth_pos short.second
-    (fun q within => short_le _ within.2) isSteady_axis.second
-    (law.isSteady_contactForce thin_pos side)
-    (law.isSteady_secondPlace side) isSteady_length.second
+  have first (side : ℝ) :
+      IsSteady (pairsWithin E thin thick R) fun q => law.firstContactLoad q side := by
+    have part {F : RodPlace E × RodPlace E → E}
+        (steady : IsSteady (pairsWithin E thin thick R) F) :=
+      IsSteady.contactLoad tenth_pos short.first (fun q within => short_le _ within.1)
+        isSteady_axis.first steady.neg (law.isSteady_firstPlace side) isSteady_length.first
+    have parts := law.isSteady_parts (E := E) (thick := thick) (R := R) thin_pos side
+    exact (part parts.1).sub (part parts.2)
+  have second (side : ℝ) :
+      IsSteady (pairsWithin E thin thick R) fun q => law.secondContactLoad q side := by
+    have part {F : RodPlace E × RodPlace E → E}
+        (steady : IsSteady (pairsWithin E thin thick R) F) :=
+      IsSteady.contactLoad tenth_pos short.second (fun q within => short_le _ within.2)
+        isSteady_axis.second steady (law.isSteady_secondPlace side) isSteady_length.second
+    have parts := law.isSteady_parts (E := E) (thick := thick) (R := R) thin_pos side
+    exact (part parts.1).sub (part parts.2)
   exact ⟨(first _).add (first _), (second _).add (second _)⟩
 
 end PairLaw

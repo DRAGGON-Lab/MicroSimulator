@@ -18,7 +18,12 @@ They are regular, as `Contacts.IsRegular` says, for every document that the chec
 wider than the thickest cell. A cell as wide as its chamber would be pushed at its center from
 every side at once, and which way it then goes would depend on nothing that the document states.
 
-Where mechanics is off, nothing pushes.
+Cells of two strains that hold on to each other pull across a gap, up to a tenth of the unit of
+length, `Model.pairLaw`. The force that they hold on with is stated by one of the two strains, and
+is less than the spring of a contact pulls with at that gap.
+
+Where mechanics is off, nothing pushes or pulls. The check refuses a document that states a pull
+all the same.
 -/
 
 @[expose] public section
@@ -126,14 +131,54 @@ namespace Model
 
 variable (model : Model)
 
-/-- **What pushes in a model.** The sine from which two rods touch at one place is a tenth. -/
-noncomputable def contacts : Contacts :=
+/-- **The force between two cells**, by their strains. The sine from which two rods touch at one
+place is a tenth, and so is the gap at which two cells that hold on to each other no longer
+pull. -/
+noncomputable def pairLaw (s other : Fin model.names.strains) : PairLaw where
+  k := (model.mechanics.contactStiffness : ℚ)
+  σ₀ := 1 / 10
+  hold := min ((model.clinging s other : ℚ) : ℝ) ((model.mechanics.contactStiffness : ℚ) * (1 / 10))
+  reach := 1 / 10
+  k_nonneg := (Rat.cast_pos.mpr model.mechanics.contactStiffness.2).le
+  hold_nonneg := le_min (by exact_mod_cast (model.clinging s other).2) (mul_nonneg
+    (Rat.cast_pos.mpr model.mechanics.contactStiffness.2).le (by norm_num))
+  hold_le := min_le_right _ _
+  σ₀_pos := by norm_num
+
+variable {model} in
+/-- In a sound model two cells hold on to each other with the force that is stated. -/
+theorem hold_pairLaw (sound : model.isSound) (s other : Fin model.names.strains) :
+    (model.pairLaw s other).hold = ((model.clinging s other : ℚ) : ℝ) := by
+  refine min_eq_left ?_
+  have k_pos := model.mechanics.contactStiffness.2
+  have stated (a b : Fin model.names.strains) (force : Positive)
+      (states : (model.strain a).cohesion b = some force) :
+      (force : ℚ) ≤ model.mechanics.contactStiffness * (1 / 10 : ℚ) := by
+    have fact := (Option.all_eq_true _ _).mp ((facts sound).clings a b) force states
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at fact
+    linarith [fact.1.2]
+  have whole : (model.clinging s other : ℚ) ≤
+      model.mechanics.contactStiffness * (1 / 10 : ℚ) := by
+    unfold clinging
+    cases first : (model.strain s).cohesion other with
+    | some force => exact stated s other force first
+    | none =>
+      cases second : (model.strain other).cohesion s with
+      | some force => exact stated other s force second
+      | none => exact mul_nonneg k_pos.le (by norm_num)
+  have cast : ((model.clinging s other : ℚ) : ℝ) ≤
+      ((model.mechanics.contactStiffness * (1 / 10 : ℚ) : ℚ) : ℝ) := Rat.cast_le.mpr whole
+  refine cast.trans_eq ?_
+  push_cast
+  rfl
+
+/-- **What pushes in a model.** -/
+noncomputable def contacts : Contacts (Fin model.names.strains) :=
   if model.mechanics.enabled then
     { surfaces := match model.environment.device with
         | .substrate => [.flat (model.mechanics.wallStiffness : ℚ) 0 (axisVector 2 1)]
         | device => device.walls.flatMap (·.surfaces model.mechanics.wallStiffness)
-      pair := ⟨(model.mechanics.contactStiffness : ℚ), 1 / 10,
-        (Rat.cast_pos.mpr model.mechanics.contactStiffness.2).le, by norm_num⟩ }
+      pair := model.pairLaw }
   else .none
 
 /-- **How a load slows growth** in a model. -/
@@ -145,7 +190,7 @@ noncomputable def loadResponse : LoadResponse :=
     | .linear free stall ordered => .linear free stall (Rat.cast_lt.mpr ordered)
   else .none
 
-/-- Nothing in a model pulls. -/
+/-- No surface of a model pulls. -/
 theorem presses_contacts : model.contacts.Presses := by
   intro surface mem
   unfold contacts at mem

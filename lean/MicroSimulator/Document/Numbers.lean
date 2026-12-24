@@ -223,11 +223,12 @@ theorem place_cellOf (unit : ‖axisOf z i‖ = 1) : (cellOf z i).pressed.place 
 /-! ### How they move -/
 
 /-- **What pushes on a cell.** -/
-noncomputable def pushOf : ContactForce := model.contacts.on (placeOf z) i
+noncomputable def pushOf : ContactForce :=
+  model.contacts.on (fun j => (start.cell j).mark.strain) (placeOf z) i
 
 /-- The load on a cell presses. -/
 theorem load_pushOf_nonneg : 0 ≤ (pushOf z i).load :=
-  Contacts.load_on_nonneg model.presses_contacts (fun j => (start.cell j).rest.r_pos) i
+  Contacts.load_on_nonneg _ _ i
 
 /-- **How fast its axis turns.** -/
 noncomputable def turnOf : ℝ³ :=
@@ -512,36 +513,50 @@ section Moves
 variable (sound : model.isSound) (i : start.alive)
 include sound
 
+omit sound in
+/-- Alike colonies hold on to each other alike, so what pushes on a cell is a function of the
+places. -/
+theorem Alike.pushOf_eq (alike : Alike limits reach start) (z : Number start → ℝ) :
+    pushOf (start := alike.state) z i =
+      model.contacts.on (fun j => (start.cell j).mark.strain)
+        (placeOf (start := alike.state) z) i := by
+  unfold pushOf
+  exact congrArg (fun kind => model.contacts.on kind (placeOf (start := alike.state) z) i)
+    (funext alike.strain_eq)
+
 /-- The turn of its axis. -/
 theorem locallyLipschitz_turnOf :
     LocallyLipschitz fun p : Alike limits reach start × Sensed start =>
     turnOf (start := p.1.state) p.2.2 i := by
   unfold turnOf
-  simp only [Alike.holds_eq]
+  simp only [Alike.holds_eq, Alike.pushOf_eq]
   split_ifs
   · exact .const 0
   · exact locallyLipschitz_steady_place fun R => Contacts.isSteady_turn (viscosity_pos model)
-      (friction_nonneg model) limits.thinnest_pos (isRegular_of_isSound sound limits) R i
+      (friction_nonneg model) limits.thinnest_pos (isRegular_of_isSound sound limits) R
+        (fun j => (start.cell j).mark.strain) i
 
 /-- How fast it is pressed shorter. -/
 theorem locallyLipschitz_pressOf :
     LocallyLipschitz fun p : Alike limits reach start × Sensed start =>
     pressOf (start := p.1.state) p.2.2 i := by
   unfold pressOf
+  simp only [Alike.pushOf_eq]
   split_ifs
   · exact locallyLipschitz_steady (fun R => Contacts.isSteady_press (viscosity_pos model)
       limits.thinnest_pos (isRegular_of_isSound sound limits)
-        (Rat.cast_pos.mpr model.mechanics.axialStiffness.2) R i) .id
-          (locallyLipschitz_compressionOf i)
+        (Rat.cast_pos.mpr model.mechanics.axialStiffness.2) R
+          (fun j => (start.cell j).mark.strain) i) .id (locallyLipschitz_compressionOf i)
   · exact .const 0
 
 /-- What its load leaves of its growth. -/
 theorem locallyLipschitz_shareOf :
     LocallyLipschitz fun p : Alike limits reach start × Sensed start =>
-      model.loadResponse (pushOf (start := p.1.state) p.2.2 i).load :=
-  locallyLipschitz_steady_place fun R => Contacts.isSteady_response limits.thinnest_pos
-    (isRegular_of_isSound sound limits) model.presses_contacts model.loadResponse
-      model.exists_loadResponse_sub_le R i
+      model.loadResponse (pushOf (start := p.1.state) p.2.2 i).load := by
+  simp only [Alike.pushOf_eq]
+  exact locallyLipschitz_steady_place fun R => Contacts.isSteady_response limits.thinnest_pos
+    (isRegular_of_isSound sound limits) model.loadResponse
+      model.exists_loadResponse_sub_le R (fun j => (start.cell j).mark.strain) i
 
 end Moves
 
@@ -851,12 +866,15 @@ theorem locallyLipschitz_driftOf (i : start.alive) :
     LocallyLipschitz fun p : Alike limits reach start × ℝ³ × Sensed start =>
     driftOf (start := p.1.state) p.2.2 i p.2.1 := by
   have carries := locallyLipschitz_carryOf (limits := limits) (reach := reach) sound i
+  have pushes (p : Alike limits reach start × ℝ³ × Sensed start) :=
+    p.1.pushOf_eq i p.2.2.2
   unfold driftOf
-  simp only [Alike.holds_eq]
+  simp only [Alike.holds_eq, pushes]
   split_ifs
   · exact .const 0
   · exact locallyLipschitz_steady (fun R => Contacts.isSteady_drift (viscosity_pos model)
-      (friction_nonneg model) limits.thinnest_pos (isRegular_of_isSound sound limits) R i)
+      (friction_nonneg model) limits.thinnest_pos (isRegular_of_isSound sound limits) R
+        (fun j => (start.cell j).mark.strain) i)
         (LipschitzWith.prod_fst.locallyLipschitz.prodMk
           (LipschitzWith.prod_snd.comp LipschitzWith.prod_snd).locallyLipschitz) carries
 
