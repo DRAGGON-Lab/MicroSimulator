@@ -65,7 +65,8 @@ include inRange sound
 omit sound in
 /-- The margin of a sound condition varies continuously. -/
 theorem locallyLipschitz_conditionOf (i : start.alive) {condition : Option (Rule model.names)}
-    (holds : condition.all fun rule => rule.isSoundCondition ((strainAt i).rules none)) :
+    (holds : condition.all fun rule =>
+      rule.isSoundCondition ((strainAt i).rules model.mechanics.enabled none)) :
     LocallyLipschitz fun p : Alike limits reach start × Sensed start =>
       conditionOf (start := p.1.state) p.2 i condition := by
   unfold conditionOf

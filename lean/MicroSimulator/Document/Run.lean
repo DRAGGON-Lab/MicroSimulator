@@ -449,13 +449,11 @@ theorem exists_made_le_species (sound : model.isSound) (covered : model.coversDe
             piece limits reach stretch j u w ≤ K := fun t t_mem w reads =>
         have feeds := feeds_of_multiplies tame multiplies t_mem reads
         outside j j_le u u_mem w feeds.1 feeds.2
-      have rate := growth _ _ range (rod_eq solves within.unpressed u_mem) i
+      have rate := growth _ _ range (bears solves u_mem) i
       unfold strainOf at rate
       rw [strain] at rate
       have small := rate fun t t_mem w hidden => read t t_mem w (by simp [hidden])
       have total_le := reads _ _ range.census_nonneg read
-      unfold rateAt strainOf
-      rw [strain]
       exact small.trans (mul_le_mul_of_nonneg_left (total_le.trans
         (Finset.single_le_sum (fun n _ => E_nonneg n) (Finset.mem_univ _))) D_nonneg)
   have starts : ∀ j ≤ N, IsKept s cells limits.thinnest G T L₀ F (beginning length j)

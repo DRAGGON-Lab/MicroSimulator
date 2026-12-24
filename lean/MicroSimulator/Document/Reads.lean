@@ -31,25 +31,33 @@ open Document Monomial
 
 variable {names : Vocabulary} {X : Type*} [PseudoEMetricSpace X]
 
-/-- **The levels of a reading**: of each signal and species, the length, and the number that says
-how much the colony has grown. -/
+/-- **The levels of a reading**: of each signal and species, the length at rest, and the
+number that says how much the colony has grown. -/
 def levels (reading : names.Reading) (colony : ℝ) : names.Quantity → ℝ
   | .signal k => reading.c k
   | .species s => reading.cell.q s
-  | .length => reading.rod.l
+  | .length => reading.cell.rest.l
   | .colony => colony
 
 /-- The lengths at which the cells of a strain divide have bounds. -/
 def Document.Strain.HoldsDivisionLength (strain : Strain names) : Prop :=
   strain.divisionLength.all fun length => length.least.isSome && length.greatest.isSome
 
-/-- **Readings of a strain** between events, one for each point of `X`: of cells that bear no load,
-with the same properties, whose levels and radii are in the range that the check reckons with, in a
-colony that reaches as far as `colony`. -/
-structure Document.Strain.Reads (strain : Strain names) (reading : X → names.Reading)
-    (colony : X → ℝ) : Prop where
-  /-- the cells bear no load -/
-  rod_eq : ∀ p, (reading p).rod = (reading p).cell.rest
+/-- **Readings of a strain** between events, one for each point of `X`: of cells with the same
+properties, whose levels and radii are in the range that the check reckons with, in a colony that
+reaches as far as `colony`. A cell under a load is shorter than at rest and grows by the `share` of
+what it would, and neither happens where cells are not `pressed`. -/
+structure Document.Strain.Reads (strain : Strain names) (pressed : Bool)
+    (reading : X → names.Reading) (colony share : X → ℝ) : Prop where
+  /-- a load leaves a cell its radius -/
+  radius_eq : ∀ p, (reading p).rod.r = (reading p).cell.rest.r
+  /-- a load makes no cell longer -/
+  pressed_le : ∀ p, (reading p).rod.l ≤ (reading p).cell.rest.l
+  /-- a load neither reverses growth nor speeds it -/
+  share_mem : ∀ p, share p ∈ Set.Icc 0 1
+  /-- there may be no loads -/
+  unpressed : pressed = false →
+    ∀ p, (reading p).rod.l = (reading p).cell.rest.l ∧ share p = 1
   /-- the cells are of one strain -/
   strain_eq : ∀ p p', (reading p).cell.mark.strain = (reading p').cell.mark.strain
   /-- the cells have one value of each property -/
@@ -60,6 +68,10 @@ structure Document.Strain.Reads (strain : Strain names) (reading : X → names.R
   species_lipschitz : ∀ s, LocallyLipschitz fun p => (reading p).cell.q s
   /-- the lengths vary continuously -/
   length_lipschitz : LocallyLipschitz fun p => (reading p).rod.l
+  /-- the lengths at rest vary continuously -/
+  rest_lipschitz : LocallyLipschitz fun p => (reading p).cell.rest.l
+  /-- what a load leaves of growth varies continuously -/
+  share_lipschitz : LocallyLipschitz share
   /-- places vary continuously -/
   place_lipschitz : ∀ i, LocallyLipschitz fun p => (reading p).rod.x i
   /-- radii vary continuously -/
@@ -101,8 +113,8 @@ theorem Document.Strain.leastRadius_pos (strain : Strain names) : 0 < strain.lea
 
 namespace Document.Strain.Reads
 
-variable {strain : Strain names} {reading : X → names.Reading} {colony : X → ℝ}
-  (reads : strain.Reads reading colony)
+variable {strain : Strain names} {pressed : Bool} {reading : X → names.Reading}
+  {colony share : X → ℝ} (reads : strain.Reads pressed reading colony share)
   {absent : Option names.Quantity}
 include reads
 
@@ -140,34 +152,41 @@ omit reads in
 /-- What is known of a volume or a surface holds of what is linear in the length. -/
 theorem extent {least : ℚ} {f : X → ℝ} (lipschitz : LocallyLipschitz f)
     (above : ∀ p, (least : ℝ) ≤ f p) (f_nonneg : ∀ p, 0 ≤ f p) {a b c : ℝ} (a_nonneg : 0 ≤ a)
-    (c_pos : 0 < c) (below : ∀ p, f p ≤ a + b * (reading p).rod.l)
-    (floor : ∀ p, c * (reading p).rod.l ≤ f p) :
-    Holds (fun p => levels (reading p) (colony p)) (Strain.extent least) f := by
+    (c_pos : 0 < c) (below : ∀ p, f p ≤ a + b * (reading p).cell.rest.l) {pressed : Bool}
+    (floor : pressed = false → ∀ p, c * (reading p).cell.rest.l ≤ f p) :
+    Holds (fun p => levels (reading p) (colony p)) (Strain.extent pressed least) f := by
   refine ⟨lipschitz, by simpa [Strain.extent] using above, by simp [Strain.extent], ?_, ?_, ?_, ?_⟩
   · refine fun _ => ⟨max a b, le_max_of_le_left a_nonneg, fun p _ => (below p).trans ?_⟩
-    have l_nonneg := (reading p).rod.l_nonneg
+    have l_nonneg := (reading p).cell.rest.l_nonneg
     simp only [Strain.extent, total, List.map_cons, value_zero, value_of, List.map_nil,
       List.sum_cons, List.sum_nil, add_zero, mul_add, mul_one]
     exact add_le_add (le_max_left _ _) (mul_le_mul_of_nonneg_right (le_max_right _ _) l_nonneg)
   · exact .of_nonpos fun p => neg_nonpos.mpr (f_nonneg p)
-  · simp only [Strain.extent, List.mem_singleton, forall_eq]
-    intro w
-    unfold of
-    split_ifs <;> simp
-  · simpa [Strain.extent] using ⟨c, c_pos, floor⟩
+  · cases pressed with
+    | true => simp [Strain.extent]
+    | false =>
+      simp only [Strain.extent, Bool.false_eq_true, ite_false, List.mem_singleton, forall_eq]
+      intro w
+      unfold of
+      split_ifs <;> simp
+  · cases pressed with
+    | true => simp [Strain.extent]
+    | false => simpa [Strain.extent] using ⟨c, c_pos, floor rfl⟩
 
 /-- **What the check takes to be known of a cell holds**, where the rate of growth is as known. -/
 theorem known (gone : ∀ v ∈ absent, ∀ p, levels (reading p) (colony p) v = 0)
     {growth : Option (Bound (Fin names.signals) (Fin names.species))} {rate gain : X → ℝ}
     (grows : ∀ x ∈ growth,
       Holds (fun p => levels (reading p) (colony p)) x rate) :
-    (strain.known absent growth).Holds (fun p => levels (reading p) (colony p))
+    (strain.known pressed absent growth).Holds (fun p => levels (reading p) (colony p))
       fun p => scope (reading p) (rate p) (gain p) := by
   have radius_pos : (0 : ℝ) < strain.leastRadius := Rat.cast_pos.mpr strain.leastRadius_pos
   have pi_gt := Real.pi_gt_three
   have length := reads.length_lipschitz
   have square : LocallyLipschitz fun p => ((reading p).rod.r, (reading p).rod.l) :=
     reads.radius_lipschitz.prodMk length
+  have square_rest : LocallyLipschitz fun p => ((reading p).rod.r, (reading p).cell.rest.l) :=
+    reads.radius_lipschitz.prodMk reads.rest_lipschitz
   have place (i : Fin 3) := reach (reading := reading) (reads.place_lipschitz i)
     fun p => reads.place_le p i
   refine ⟨fun k => reads.level (.signal k) (reads.signal_lipschitz k) gone,
@@ -183,8 +202,11 @@ theorem known (gone : ∀ v ∈ absent, ∀ p, levels (reading p) (colony p) v =
     | x => exact Option.some.inj x_mem ▸ place 0
     | y => exact Option.some.inj x_mem ▸ place 1
     | z => exact Option.some.inj x_mem ▸ place 2
-    | length => exact Option.some.inj x_mem ▸
-        reads.level (absent := none) .length reads.length_lipschitz (by simp)
+    | length =>
+      have whole := reads.level (absent := none) .length reads.rest_lipschitz (by simp)
+      exact Option.some.inj x_mem ▸ whole.under reads.levels_nonneg reads.length_lipschitz
+        (fun p => .inl ⟨(reading p).rod.l_nonneg, reads.pressed_le p⟩)
+        fun none p => (reads.unpressed none p).1
     | radius =>
       refine Option.some.inj x_mem ▸ ⟨reads.radius_lipschitz, ?_, ?_,
         .of_le _ reads.greatest_radius,
@@ -206,30 +228,30 @@ theorem known (gone : ∀ v ∈ absent, ∀ p, levels (reading p) (colony p) v =
           (Rat.cast_natCast _).symm
     | volume =>
       refine Option.some.inj x_mem ▸ ?_
-      simp only [scope, ← reads.rod_eq]
+      simp only [scope, Rod.B, ← reads.radius_eq]
       refine extent
         (a := Real.pi * strain.greatestRadius ^ 2 * (2 * |(strain.greatestRadius : ℝ)|))
         (b := Real.pi * strain.greatestRadius ^ 2) (c := Real.pi * strain.leastRadius ^ 2)
         (LocallyLipschitz.contDiffAt_comp
-          (φ := fun a : ℝ × ℝ => Real.pi * a.1 ^ 2 * (a.2 + 2 * a.1)) square
+          (φ := fun a : ℝ × ℝ => Real.pi * a.1 ^ 2 * (a.2 + 2 * a.1)) square_rest
           fun _ => by fun_prop) (fun p => ?_) (fun p => ?_) (by positivity) (by positivity)
-        (fun p => ?_) (fun p => ?_)
+        (fun p => ?_) (fun _ p => ?_)
       all_goals
         have low := reads.least_radius p
         have high := reads.greatest_radius p
-        have l_nonneg := (reading p).rod.l_nonneg
+        have l_nonneg := (reading p).cell.rest.l_nonneg
         have r_pos := (reading p).rod.r_pos
-        unfold Rod.B
       · have cube := pow_le_pow_left₀ radius_pos.le low 3
         have cube_pos := pow_pos r_pos 3
-        have more : 0 ≤ Real.pi * (reading p).rod.r ^ 2 * (reading p).rod.l := by positivity
+        have more : 0 ≤ Real.pi * (reading p).rod.r ^ 2 * (reading p).cell.rest.l := by
+          positivity
         push_cast
         nlinarith
       · positivity
       · rw [abs_of_nonneg (r_pos.le.trans high)]
-        calc Real.pi * (reading p).rod.r ^ 2 * ((reading p).rod.l + 2 * (reading p).rod.r)
+        calc Real.pi * (reading p).rod.r ^ 2 * ((reading p).cell.rest.l + 2 * (reading p).rod.r)
             ≤ Real.pi * strain.greatestRadius ^ 2 *
-                ((reading p).rod.l + 2 * strain.greatestRadius) := by gcongr
+                ((reading p).cell.rest.l + 2 * strain.greatestRadius) := by gcongr
           _ = _ := by ring
       · gcongr
         linarith
@@ -241,13 +263,14 @@ theorem known (gone : ∀ v ∈ absent, ∀ p, levels (reading p) (colony p) v =
         (LocallyLipschitz.contDiffAt_comp
           (φ := fun a : ℝ × ℝ => 2 * Real.pi * a.1 * (a.2 + 2 * a.1)) square
           fun _ => by fun_prop) (fun p => ?_) (fun p => ?_) (by positivity) (by positivity)
-        (fun p => ?_) (fun p => ?_)
+        (fun p => ?_) (fun none p => ?_)
       all_goals
+        have shorter := reads.pressed_le p
         have low := reads.least_radius p
         have high := reads.greatest_radius p
         have l_nonneg := (reading p).rod.l_nonneg
         have r_pos := (reading p).rod.r_pos
-        simp only [scope, Rod.L]
+        dsimp only
       · have square := pow_le_pow_left₀ radius_pos.le low 2
         have square_pos := pow_pos r_pos 2
         have more : 0 ≤ Real.pi * (reading p).rod.r * (reading p).rod.l := by positivity
@@ -258,9 +281,10 @@ theorem known (gone : ∀ v ∈ absent, ∀ p, levels (reading p) (colony p) v =
         rw [abs_of_nonneg high_nonneg]
         calc 2 * Real.pi * (reading p).rod.r * ((reading p).rod.l + 2 * (reading p).rod.r)
             ≤ 2 * Real.pi * strain.greatestRadius *
-                ((reading p).rod.l + 2 * strain.greatestRadius) := by gcongr
+                ((reading p).cell.rest.l + 2 * strain.greatestRadius) := by gcongr
           _ = _ := by ring
-      · gcongr
+      · rw [← (reads.unpressed none p).1]
+        gcongr
         linarith
     | volumeChangeRate | anchor => simp [Strain.known] at x_mem
     | divisionLength =>
@@ -273,7 +297,7 @@ theorem known (gone : ∀ v ∈ absent, ∀ p, levels (reading p) (colony p) v =
 /-- **The rate of growth** is as the check says. -/
 theorem growthRate (gone : ∀ v ∈ absent, ∀ p, levels (reading p) (colony p) v = 0)
     {x : Bound (Fin names.signals) (Fin names.species)}
-    (bounded : strain.growthBound absent = some x) :
+    (bounded : strain.growthBound pressed absent = some x) :
     Holds (fun p => levels (reading p) (colony p)) x
       fun p => strain.growthRate (reading p) := by
   unfold Strain.growthBound at bounded
@@ -292,37 +316,63 @@ theorem growthRate (gone : ∀ v ∈ absent, ∀ p, levels (reading p) (colony p
 /-- **A rule** that does not read how fast the cell gains biomass is as the check says. -/
 theorem valueOf (gone : ∀ v ∈ absent, ∀ p, levels (reading p) (colony p) v = 0) (gain : X → ℝ)
     {rule : Rule names} {x : Bound (Fin names.signals) (Fin names.species)}
-    (bounded : rule.bound (strain.rules absent) = some x) :
+    (bounded : rule.bound (strain.rules pressed absent) = some x) :
     Holds (fun p => levels (reading p) (colony p)) x
       fun p => strain.valueOf (reading p) (gain p) (some rule) :=
   Expression.holds_of_bound reads.levels_nonneg
     (reads.known gone fun _ mem => reads.growthRate gone mem) bounded
 
-/-- **A rate**, which may read how fast a cell with no load gains biomass, is as the check says. -/
+/-- **A rate**, which may read how fast a cell gains biomass under its load, is as the check
+says. -/
 theorem valueOf_gain (gone : ∀ v ∈ absent, ∀ p, levels (reading p) (colony p) v = 0)
     {rule : Rule names} {x : Bound (Fin names.signals) (Fin names.species)}
-    (bounded : rule.bound (strain.rates absent) = some x) :
+    (bounded : rule.bound (strain.rates pressed absent) = some x) :
     Holds (fun p => levels (reading p) (colony p)) x fun p =>
-      strain.valueOf (reading p) (strain.growthRate (reading p) * (reading p).cell.rest.B)
+      strain.valueOf (reading p) (strain.growthRate (reading p) * share p * (reading p).cell.rest.B)
         (some rule) := by
   refine Expression.holds_of_bound reads.levels_nonneg ?_ bounded
   have rules := reads.known gone (rate := fun p => strain.growthRate (reading p))
-    (gain := fun p => strain.growthRate (reading p) * (reading p).cell.rest.B)
+    (gain := fun p => strain.growthRate (reading p) * share p * (reading p).cell.rest.B)
     fun _ mem => reads.growthRate gone mem
   refine { rules with cell := fun terminal x x_mem => ?_ }
   cases terminal with
   | volumeChangeRate =>
     obtain ⟨growth, growth_mem, rfl⟩ := Option.map_eq_some_iff.mp x_mem
-    exact ((reads.growthRate gone growth_mem).mul reads.levels_nonneg
-      (rules.cell .volume _ rfl).tidy).tidy
+    have rate := reads.growthRate gone growth_mem
+    have volume := rules.cell .volume _ rfl
+    refine ((rate.mul reads.levels_nonneg volume.tidy).tidy).under reads.levels_nonneg
+      (LocallyLipschitz.contDiffAt_comp (φ := fun a : ℝ × ℝ × ℝ => a.1 * a.2.1 * a.2.2)
+        (rate.lipschitz.prodMk (reads.share_lipschitz.prodMk volume.lipschitz))
+        fun _ => by fun_prop) (fun p => ?_) fun none p => ?_
+    · obtain ⟨nonneg, le_one⟩ := reads.share_mem p
+      have B_nonneg : 0 ≤ (reading p).cell.rest.B := by
+        have r_pos := (reading p).cell.rest.r_pos
+        have l_nonneg := (reading p).cell.rest.l_nonneg
+        unfold Rod.B
+        positivity
+      change 0 ≤ strain.growthRate (reading p) * share p * (reading p).cell.rest.B ∧
+        strain.growthRate (reading p) * share p * (reading p).cell.rest.B ≤
+          strain.growthRate (reading p) * (reading p).cell.rest.B ∨
+        strain.growthRate (reading p) * (reading p).cell.rest.B ≤
+          strain.growthRate (reading p) * share p * (reading p).cell.rest.B ∧
+        strain.growthRate (reading p) * share p * (reading p).cell.rest.B ≤ 0
+      rw [mul_right_comm]
+      rcases le_total 0 (strain.growthRate (reading p)) with sign | sign
+      · have whole := mul_nonneg sign B_nonneg
+        exact .inl ⟨mul_nonneg whole nonneg, mul_le_of_le_one_right whole le_one⟩
+      · have whole := mul_nonpos_of_nonpos_of_nonneg sign B_nonneg
+        exact .inr ⟨by nlinarith, mul_nonpos_of_nonpos_of_nonneg whole nonneg⟩
+    · change strain.growthRate (reading p) * share p * _ = _
+      rw [(reads.unpressed none p).2, mul_one]
+      rfl
   | _ => exact rules.cell _ x x_mem
 
 /-- **A rate that the check accepts makes no level negative**: it is not negative where the level
 is zero. -/
 theorem valueOf_nonneg {v : names.Quantity} (gone : ∀ p, levels (reading p) (colony p) v = 0)
-    {rule : Option (Rule names)} (keeps : strain.keepsNonneg rule v) (p : X) :
-    0 ≤ strain.valueOf (reading p) (strain.growthRate (reading p) * (reading p).cell.rest.B)
-      rule := by
+    {rule : Option (Rule names)} (keeps : strain.keepsNonneg pressed rule v) (p : X) :
+    0 ≤ strain.valueOf (reading p)
+      (strain.growthRate (reading p) * share p * (reading p).cell.rest.B) rule := by
   rcases rule with _ | rule
   · exact le_rfl
   have meets := (Bool.and_eq_true_iff.mp keeps).2
@@ -331,10 +381,9 @@ theorem valueOf_nonneg {v : names.Quantity} (gone : ∀ p, levels (reading p) (c
 
 /-- **A rate that the check accepts is locally Lipschitz** in all that varies between events. -/
 theorem locallyLipschitz_valueOf {v : names.Quantity} {rule : Option (Rule names)}
-    (keeps : strain.keepsNonneg rule v) :
-    LocallyLipschitz fun p =>
-      strain.valueOf (reading p) (strain.growthRate (reading p) * (reading p).cell.rest.B)
-        rule := by
+    (keeps : strain.keepsNonneg pressed rule v) :
+    LocallyLipschitz fun p => strain.valueOf (reading p)
+      (strain.growthRate (reading p) * share p * (reading p).cell.rest.B) rule := by
   rcases rule with _ | rule
   · exact .const 0
   have meets := (Bool.and_eq_true_iff.mp keeps).1

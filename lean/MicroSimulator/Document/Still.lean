@@ -61,17 +61,24 @@ theorem locallyLipschitz_max_zero {X : Type*} [PseudoEMetricSpace X] {f : X → 
 namespace Document.Strain.Reads
 
 variable {names : Vocabulary} {X Y : Type*} [PseudoEMetricSpace X] [PseudoEMetricSpace Y]
-  {strain : Strain names} {reading : X → names.Reading} {colony : X → ℝ}
+  {strain : Strain names} {pressed : Bool} {reading : X → names.Reading}
+  {colony share : X → ℝ}
 
 /-- Readings along what varies continuously. -/
-theorem comp (reads : strain.Reads reading colony) {f : Y → X} (hf : LocallyLipschitz f) :
-    strain.Reads (reading ∘ f) (colony ∘ f) where
-  rod_eq _ := reads.rod_eq _
+theorem comp (reads : strain.Reads pressed reading colony share) {f : Y → X}
+    (hf : LocallyLipschitz f) :
+    strain.Reads pressed (reading ∘ f) (colony ∘ f) (share ∘ f) where
+  radius_eq _ := reads.radius_eq _
+  pressed_le _ := reads.pressed_le _
+  share_mem _ := reads.share_mem _
+  unpressed none _ := reads.unpressed none _
   strain_eq _ _ := reads.strain_eq _ _
   property_eq i _ _ := reads.property_eq i _ _
   signal_lipschitz k := (reads.signal_lipschitz k).comp hf
   species_lipschitz s := (reads.species_lipschitz s).comp hf
   length_lipschitz := reads.length_lipschitz.comp hf
+  rest_lipschitz := reads.rest_lipschitz.comp hf
+  share_lipschitz := reads.share_lipschitz.comp hf
   place_lipschitz i := (reads.place_lipschitz i).comp hf
   radius_lipschitz := reads.radius_lipschitz.comp hf
   divisionLength_lipschitz := reads.divisionLength_lipschitz.comp hf
@@ -232,10 +239,15 @@ theorem locallyLipschitz_B (i : start.alive) :
 
 /-- **What a cell sees** at any numbers, in a colony alike. -/
 noncomputable def sightOf (i : start.alive) (p : Alike limits reach start × Sensed start) :
-    Sight (strainAt i) (start.cell i).mark.strain (start.cell i).mark.property where
+    Sight (strainAt i) model.mechanics.enabled (start.cell i).mark.strain
+      (start.cell i).mark.property where
   reading := readingOf (start := p.1.state) p.2 i
   colony := reach
-  rod_eq := rfl
+  share := 1
+  radius_eq := rfl
+  pressed_le := le_rfl
+  share_mem := ⟨zero_le_one, le_rfl⟩
+  unpressed _ := ⟨rfl, rfl⟩
   strain_eq := p.1.strain_eq i
   property_eq := p.1.property_eq i
   levels_nonneg v := by
@@ -267,6 +279,8 @@ noncomputable def sightOf (i : start.alive) (p : Alike limits reach start × Sen
 /-- It varies continuously. -/
 theorem locallyLipschitz_sightOf (i : start.alive) :
     LocallyLipschitz (sightOf (limits := limits) (reach := reach) i) := by
+  have length : LocallyLipschitz fun p : Alike limits reach start × Sensed start =>
+      max (p.2.2 (i, none)) 0 := locallyLipschitz_max_zero (locallyLipschitz_number_alike (i, none))
   have parts := Alike.lipschitz_coordinates (limits := limits) (reach := reach) i
   have coordinates : LocallyLipschitz fun p : Alike limits reach start × Sensed start =>
       (sightOf i p).coordinates := by
@@ -283,7 +297,7 @@ theorem locallyLipschitz_sightOf (i : start.alive) :
         ((locallyLipschitz_max_zero (locallyLipschitz_number_alike (i, some q))).prodMk
           (locallyLipschitz_B i)) fun p => ?_
       exact contDiffAt_fst.div contDiffAt_snd (cellOf (start := p.1.state) p.2.2 i).rest.B_pos.ne'
-    · exact locallyLipschitz_max_zero (locallyLipschitz_number_alike (i, none))
+    · exact length.prodMk (length.prodMk (.const 1))
   exact coordinates
 
 /-- The strain of a cell in a colony alike. -/
@@ -303,17 +317,19 @@ include inRange
 
 /-- **The cells of all colonies alike read** as their strain does. -/
 theorem readsOf (i : start.alive) :
-    (strainAt i).Reads (fun p : Alike limits reach start × Sensed start =>
-      readingOf (start := p.1.state) p.2 i) fun _ => reach :=
+    (strainAt i).Reads model.mechanics.enabled (fun p : Alike limits reach start × Sensed start =>
+      readingOf (start := p.1.state) p.2 i) (fun _ => reach) fun _ => 1 :=
   (Sight.reads (limits.least_property _ (inRange.mark_mem i))
     (limits.greatest_property _ (inRange.mark_mem i))).comp (locallyLipschitz_sightOf i)
 
 /-- **What a rate that the check accepts takes of a level** is nothing where the level is zero. -/
 theorem rateOf_nonneg {i : start.alive} {rule : Option (Rule model.names)}
-    {v : model.names.Quantity} (keeps : (strainAt i).keepsNonneg rule v) {s : Sensed start}
-    (gone : levels (readingOf s i) reach v = 0) : 0 ≤ rateOf s i rule :=
-  ((readsOf inRange i).comp (f := fun _ : Unit => (Alike.self inRange, s))
-    (.const _)).valueOf_nonneg (fun _ => gone) keeps ()
+    {v : model.names.Quantity} (keeps : (strainAt i).keepsNonneg model.mechanics.enabled rule v)
+    {s : Sensed start} (gone : levels (readingOf s i) reach v = 0) : 0 ≤ rateOf s i rule :=
+  (((readsOf inRange i).comp (f := fun _ : Unit => (Alike.self inRange, s))
+    (.const _)).valueOf_nonneg (fun _ => gone) keeps ()).trans_eq (by
+      rw [Function.comp_apply, Function.comp_apply, mul_one]
+      rfl)
 
 variable (sound : model.isSound)
 include sound
@@ -321,7 +337,8 @@ include sound
 omit inRange in
 /-- The conditions of the check on a rule of expression. -/
 theorem keeps_expression (n : Fin model.names.strains) (q : Fin model.names.species) :
-    (model.strain n).keepsNonneg ((model.strain n).expression q) (.species q) := by
+    (model.strain n).keepsNonneg model.mechanics.enabled ((model.strain n).expression q)
+      (.species q) := by
   have strain := isSound_strain sound n
   simp only [Strain.isSound, Bool.and_eq_true] at strain
   exact of_decide_eq_true strain.1.1.1.1.1.2 q
@@ -329,7 +346,8 @@ theorem keeps_expression (n : Fin model.names.strains) (q : Fin model.names.spec
 omit inRange in
 /-- The conditions of the check on a rule of exchange. -/
 theorem keeps_exchange (n : Fin model.names.strains) (k : Fin model.names.signals) :
-    (model.strain n).keepsNonneg ((model.strain n).exchange k) (.signal k) := by
+    (model.strain n).keepsNonneg model.mechanics.enabled ((model.strain n).exchange k)
+      (.signal k) := by
   have strain := isSound_strain sound n
   simp only [Strain.isSound, Bool.and_eq_true] at strain
   exact of_decide_eq_true strain.1.1.1.1.2 k
@@ -337,7 +355,7 @@ theorem keeps_exchange (n : Fin model.names.strains) (k : Fin model.names.signal
 omit inRange in
 /-- The growth of a cell has a bound that is not negative. -/
 theorem exists_growthBound (n : Fin model.names.strains) :
-    ∃ x, (model.strain n).growthBound none = some x ∧ x.isNonneg := by
+    ∃ x, (model.strain n).growthBound model.mechanics.enabled none = some x ∧ x.isNonneg := by
   have strain := isSound_strain sound n
   simp only [Strain.isSound, Bool.and_eq_true] at strain
   exact (Option.any_eq_true _ _).mp strain.1.1.1.1.1.1
@@ -346,7 +364,7 @@ omit inRange in
 /-- The degradation of a signal has a bound that is not negative. -/
 theorem exists_degradation {i : start.alive} {k : Fin model.names.signals} :
     (strainAt i).degradation k = none ∨ ∃ rule x, (strainAt i).degradation k = some rule ∧
-      rule.bound ((strainAt i).rules none) = some x ∧ x.isNonneg := by
+      rule.bound ((strainAt i).rules model.mechanics.enabled none) = some x ∧ x.isNonneg := by
   have strain := isSound_strain sound (start.cell i).mark.strain
   simp only [Strain.isSound, Bool.and_eq_true] at strain
   have meets := of_decide_eq_true strain.1.1.1.2 k
@@ -375,12 +393,14 @@ omit sound in
 /-- A rate that the check accepts varies continuously. -/
 theorem locallyLipschitz_rateOf {i : start.alive}
     {rule : Strain model.names → Option (Rule model.names)} {v : model.names.Quantity}
-    (keeps : (strainAt i).keepsNonneg (rule (strainAt i)) v) :
+    (keeps : (strainAt i).keepsNonneg model.mechanics.enabled (rule (strainAt i)) v) :
     LocallyLipschitz fun p : Alike limits reach start × Sensed start =>
       rateOf (start := p.1.state) p.2 i (rule (strainAt (start := p.1.state) i)) := by
   unfold rateOf
   simp only [growthOf_alike, strainAt_alike]
-  exact (readsOf inRange i).locallyLipschitz_valueOf keeps
+  have steady := (readsOf inRange i).locallyLipschitz_valueOf keeps
+  simp only [mul_one] at steady
+  exact steady
 
 /-- **The numbers change at rates that vary continuously**, with the colony and with what it
 senses. -/

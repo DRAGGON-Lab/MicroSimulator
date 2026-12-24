@@ -43,39 +43,49 @@ variable {model : Model} {limits : model.Limits} {reach : ℝ} {now : model.Post
 
 /-- The strain of a cell in range is sound. -/
 theorem isSound_strain (sound : model.isSound) (s : Fin model.names.strains) :
-    (model.strain s).isSound model.environment.removal :=
+    (model.strain s).isSound model.mechanics.enabled model.environment.removal :=
   of_decide_eq_true (Bool.and_eq_true_iff.mp sound).1 s
 
-/-- **No cell in range shrinks.** -/
+/-- No cell in range would shrink with no load. -/
 theorem InRange.growthRate_nonneg (sound : model.isSound)
-    (within : InRange limits reach now.toState) (unloaded : ∀ i, now.rod i = (now.cell i).rest)
+    (within : InRange limits reach now.toState) (bears : model.Bears now)
     (i : now.alive) : 0 ≤ (model.strainOf now i).growthRate (model.reading now i) := by
   have strain := isSound_strain sound (now.cell i).mark.strain
-  have bounded : ((model.strain (now.cell i).mark.strain).growthBound none).any
-      Bound.isNonneg := by
+  have bounded : ((model.strain (now.cell i).mark.strain).growthBound
+      model.mechanics.enabled none).any Bound.isNonneg := by
     simp only [Strain.isSound, Bool.and_eq_true] at strain
     exact strain.1.1.1.1.1.1
   obtain ⟨x, x_eq, sign⟩ := (Option.any_eq_true _ _).mp bounded
   exact ((Sight.reads (limits.least_property _ (within.mark_mem i))
     (limits.greatest_property _ (within.mark_mem i))).growthRate (absent := none) (by simp)
-    x_eq).nonneg sign (within.sight unloaded i)
+    x_eq).nonneg sign (within.sight bears i)
+
+/-- A load slows growth or leaves it. -/
+theorem InRange.shareOf_mem (within : InRange limits reach now.toState) (bears : model.Bears now)
+    (i : now.alive) : model.shareOf now i ∈ Set.Icc 0 1 :=
+  (within.sight bears i).share_mem
+
+/-- **No cell in range shrinks.** -/
+theorem InRange.growing_nonneg (sound : model.isSound) (within : InRange limits reach now.toState)
+    (bears : model.Bears now) (i : now.alive) : 0 ≤ model.growing now i :=
+  mul_nonneg (within.growthRate_nonneg sound bears i) (within.shareOf_mem bears i).1
 
 variable (limits)
 
 /-- **One constant for the growth of all cells in range.** -/
 theorem exists_growth_le (sound : model.isSound) (covered : model.coversDevice) (K : ℝ) :
     ∃ C : ℝ, 0 ≤ C ∧ ∀ (reach : ℝ) (now : model.Posture)
-      (_ : InRange limits reach now.toState) (_ : ∀ i, now.rod i = (now.cell i).rest)
+      (_ : InRange limits reach now.toState) (_ : model.Bears now)
       (i : now.alive),
       Within (model.rise (now.cell i).mark.strain (model.strainOf now i).growth)
           (census now.toState reach) K →
-        (model.strainOf now i).growthRate (model.reading now i) ≤
+        model.growing now i ≤
           C * total (model.rise (now.cell i).mark.strain (model.strainOf now i).growth)
             (census now.toState reach) := by
   obtain ⟨W, one_le, read_le⟩ := exists_read_le covered limits
   have W_nonneg : 0 ≤ W := zero_le_one.trans one_le
   obtain ⟨C, C_nonneg, bound⟩ := exists_constant limits.finite
-    (P := fun mark C => ∀ sight : Sight (model.strain mark.1) mark.1 mark.2,
+    (P := fun mark C => ∀ sight : Sight (model.strain mark.1) model.mechanics.enabled mark.1 mark.2,
       Within (model.rise mark.1 (model.strain mark.1).growth)
           (levels sight.reading sight.colony) (W * K) →
         (model.strain mark.1).growthRate sight.reading ≤
@@ -94,35 +104,38 @@ theorem exists_growth_le (sound : model.isSound) (covered : model.coversDevice) 
     (fun s _ => exists_total_le W _)
     (fun s C D le holds q y q_nonneg below y_nonneg => (holds q y q_nonneg below y_nonneg).trans
       (mul_le_mul_of_nonneg_right le (total_nonneg y_nonneg)))
-  refine ⟨C * D, mul_nonneg C_nonneg D_nonneg, fun reach now range unloaded i within => ?_⟩
-  have below := range.levels_le unloaded one_le read_le i
-  refine (bound _ (range.mark_mem i) (range.sight unloaded i) fun t t_mem v hidden =>
+  refine ⟨C * D, mul_nonneg C_nonneg D_nonneg, fun reach now range bears i within => ?_⟩
+  have below := range.levels_le bears one_le read_le i
+  refine (mul_le_of_le_one_right (range.growthRate_nonneg sound bears i)
+    (range.shareOf_mem bears i).2).trans ?_
+  refine (bound _ (range.mark_mem i) (range.sight bears i) fun t t_mem v hidden =>
     (below v).trans (mul_le_mul_of_nonneg_left (within t t_mem v hidden) W_nonneg)).trans ?_
   rw [mul_assoc]
-  exact mul_le_mul_of_nonneg_left (larger _ trivial _ _ (range.sight unloaded i).levels_nonneg
+  exact mul_le_mul_of_nonneg_left (larger _ trivial _ _ (range.sight bears i).levels_nonneg
     below range.census_nonneg) C_nonneg
 
 /-- **One constant for a rate of all cells in range.** -/
 theorem exists_rate_le (covered : model.coversDevice)
     (rule : Fin model.names.strains → Option (Rule model.names)) (v : model.names.Quantity)
-    (keeps : ∀ s, (model.strain s).keepsNonneg (rule s) v) (K : ℝ) :
+    (keeps : ∀ s, (model.strain s).keepsNonneg model.mechanics.enabled (rule s) v) (K : ℝ) :
     ∃ C : ℝ, 0 ≤ C ∧ ∀ (reach : ℝ) (now : model.Posture)
-      (_ : InRange limits reach now.toState) (_ : ∀ i, now.rod i = (now.cell i).rest)
+      (_ : InRange limits reach now.toState) (_ : model.Bears now)
       (i : now.alive),
       Within (model.rise (now.cell i).mark.strain (rule (now.cell i).mark.strain))
           (census now.toState reach) K →
         (model.strainOf now i).valueOf (model.reading now i)
-            ((model.strainOf now i).growthRate (model.reading now i) * (now.cell i).rest.B)
+            (model.growing now i * (now.cell i).rest.B)
             (rule (now.cell i).mark.strain) ≤
           C * total (model.rise (now.cell i).mark.strain (rule (now.cell i).mark.strain))
             (census now.toState reach) := by
   obtain ⟨W, one_le, read_le⟩ := exists_read_le covered limits
   have W_nonneg : 0 ≤ W := zero_le_one.trans one_le
   obtain ⟨C, C_nonneg, bound⟩ := exists_constant limits.finite
-    (P := fun mark C => ∀ sight : Sight (model.strain mark.1) mark.1 mark.2,
+    (P := fun mark C => ∀ sight : Sight (model.strain mark.1) model.mechanics.enabled mark.1 mark.2,
       Within (model.rise mark.1 (rule mark.1)) (levels sight.reading sight.colony) (W * K) →
         (model.strain mark.1).valueOf sight.reading
-            ((model.strain mark.1).growthRate sight.reading * sight.reading.cell.rest.B)
+            ((model.strain mark.1).growthRate sight.reading * sight.share *
+              sight.reading.cell.rest.B)
             (rule mark.1) ≤
           C * total (model.rise mark.1 (rule mark.1)) (levels sight.reading sight.colony))
     (fun mark mark_mem => exists_valueOf_le (keeps mark.1)
@@ -135,12 +148,12 @@ theorem exists_rate_le (covered : model.coversDevice)
     (fun s _ => exists_total_le W _)
     (fun s C D le holds q y q_nonneg below y_nonneg => (holds q y q_nonneg below y_nonneg).trans
       (mul_le_mul_of_nonneg_right le (total_nonneg y_nonneg)))
-  refine ⟨C * D, mul_nonneg C_nonneg D_nonneg, fun reach now range unloaded i within => ?_⟩
-  have below := range.levels_le unloaded one_le read_le i
-  refine (bound _ (range.mark_mem i) (range.sight unloaded i) fun t t_mem v hidden =>
+  refine ⟨C * D, mul_nonneg C_nonneg D_nonneg, fun reach now range bears i within => ?_⟩
+  have below := range.levels_le bears one_le read_le i
+  refine (bound _ (range.mark_mem i) (range.sight bears i) fun t t_mem v hidden =>
     (below v).trans (mul_le_mul_of_nonneg_left (within t t_mem v hidden) W_nonneg)).trans ?_
   rw [mul_assoc]
-  exact mul_le_mul_of_nonneg_left (larger _ trivial _ _ (range.sight unloaded i).levels_nonneg
+  exact mul_le_mul_of_nonneg_left (larger _ trivial _ _ (range.sight bears i).levels_nonneg
     below range.census_nonneg) C_nonneg
 
 /-! ### The four inequalities -/
@@ -177,19 +190,19 @@ private theorem within_of_map {list : List (Monomial (Fin model.names.signals)
 /-- **The cells lengthen** no faster than the check says. -/
 theorem exists_length_le (sound : model.isSound) (covered : model.coversDevice) (K : ℝ) :
     ∃ C : ℝ, 0 ≤ C ∧ ∀ (reach : ℝ) (now : model.Posture)
-      (_ : InRange limits reach now.toState) (_ : ∀ i, now.rod i = (now.cell i).rest),
+      (_ : InRange limits reach now.toState) (_ : model.Bears now),
       Within (model.production .length) (census now.toState reach) K → ∀ i : now.alive,
-        (model.strainOf now i).growthRate (model.reading now i) * (now.cell i).rest.L ≤
+        model.growing now i * (now.cell i).rest.L ≤
           C * total (model.production .length) (census now.toState reach) := by
   obtain ⟨C, C_nonneg, growth⟩ := exists_growth_le limits sound covered K
   have subset s : (model.rise s (model.strain s).growth).map (· + of .length) ⊆
       model.production .length := fun t t_mem =>
     List.mem_flatMap.mpr ⟨s, List.mem_finRange s, t_mem⟩
   obtain ⟨D, D_nonneg, part⟩ := exists_part_le _ .length .length subset K
-  refine ⟨C * D, mul_nonneg C_nonneg D_nonneg, fun reach now range unloaded within i => ?_⟩
+  refine ⟨C * D, mul_nonneg C_nonneg D_nonneg, fun reach now range bears within i => ?_⟩
   have L_le : (now.cell i).rest.L ≤ census now.toState reach .length :=
     (le_abs_self _).trans (norm_le_pi_norm (fun i => (now.cell i).rest.L) i)
-  have rate := growth reach now range unloaded i (within_of_map (subset _) within)
+  have rate := growth reach now range bears i (within_of_map (subset _) within)
   calc _ ≤ C * total _ (census now.toState reach) * census now.toState reach .length :=
         mul_le_mul rate L_le (now.cell i).rest.L_pos.le
           (mul_nonneg C_nonneg (total_nonneg range.census_nonneg))
@@ -202,9 +215,9 @@ theorem exists_length_le (sound : model.isSound) (covered : model.coversDevice) 
 /-- **The colony gains biomass** no faster than the check says. -/
 theorem exists_gain_le (sound : model.isSound) (covered : model.coversDevice) (K : ℝ) :
     ∃ C : ℝ, 0 ≤ C ∧ ∀ (reach : ℝ) (now : model.Posture)
-      (_ : InRange limits reach now.toState) (_ : ∀ i, now.rod i = (now.cell i).rest),
+      (_ : InRange limits reach now.toState) (_ : model.Bears now),
       Within (model.production .colony) (census now.toState reach) K →
-        ∑ i, (model.strainOf now i).growthRate (model.reading now i) * (now.cell i).rest.B ≤
+        ∑ i, model.growing now i * (now.cell i).rest.B ≤
           C * total (model.production .colony) (census now.toState reach) := by
   obtain ⟨C, C_nonneg, growth⟩ := exists_growth_le limits sound covered K
   have subset s : (model.rise s (model.strain s).growth).map (· + of .colony) ⊆
@@ -214,16 +227,16 @@ theorem exists_gain_le (sound : model.isSound) (covered : model.coversDevice) (K
   have E_nonneg : 0 ≤ Real.pi * limits.thinnest ^ 2 := by positivity
   set E := Real.pi * limits.thinnest ^ 2
   refine ⟨C * D * (E * (model.names.strains : ℝ)), by positivity,
-    fun reach now range unloaded within => ?_⟩
+    fun reach now range bears within => ?_⟩
   set y := census now.toState reach
   have y_nonneg : 0 ≤ y := range.census_nonneg
   have B_nonneg (i : now.alive) : 0 ≤ (now.cell i).rest.B :=
     (by have := limits.thinnest_pos; positivity : (0 : ℝ) ≤ 2 * Real.pi * limits.thinnest ^ 3).trans
       (range.orderly.le_B limits.thinnest_pos i)
   let sum := ∑ s, total (model.rise s (model.strain s).growth) y
-  have each (i : now.alive) : (model.strainOf now i).growthRate (model.reading now i) ≤
+  have each (i : now.alive) : model.growing now i ≤
       C * sum :=
-    (growth reach now range unloaded i (within_of_map (subset _) within)).trans
+    (growth reach now range bears i (within_of_map (subset _) within)).trans
       (mul_le_mul_of_nonneg_left (Finset.single_le_sum
         (f := fun s => total (model.rise s (model.strain s).growth) y)
         (fun s _ => total_nonneg y_nonneg) (Finset.mem_univ _)) C_nonneg)
@@ -245,13 +258,14 @@ theorem exists_gain_le (sound : model.isSound) (covered : model.coversDevice) (K
 theorem exists_expression_le (sound : model.isSound) (covered : model.coversDevice)
     (s : Fin model.names.species) (K : ℝ) :
     ∃ C : ℝ, 0 ≤ C ∧ ∀ (reach : ℝ) (now : model.Posture)
-      (_ : InRange limits reach now.toState) (_ : ∀ i, now.rod i = (now.cell i).rest),
+      (_ : InRange limits reach now.toState) (_ : model.Bears now),
       Within (model.production (.species s)) (census now.toState reach) K → ∀ i : now.alive,
         (model.strainOf now i).valueOf (model.reading now i)
-            ((model.strainOf now i).growthRate (model.reading now i) * (now.cell i).rest.B)
+            (model.growing now i * (now.cell i).rest.B)
             ((model.strainOf now i).expression s) ≤
           C * total (model.production (.species s)) (census now.toState reach) := by
-  have keeps n : (model.strain n).keepsNonneg ((model.strain n).expression s) (.species s) := by
+  have keeps n : (model.strain n).keepsNonneg model.mechanics.enabled
+      ((model.strain n).expression s) (.species s) := by
     have strain := isSound_strain sound n
     simp only [Strain.isSound, Bool.and_eq_true] at strain
     exact of_decide_eq_true strain.1.1.1.1.1.2 s
@@ -266,22 +280,23 @@ theorem exists_expression_le (sound : model.isSound) (covered : model.coversDevi
     (fun n _ => exists_total_le_of_subset (subset n))
     (fun n C D le holds q q_nonneg => (holds q q_nonneg).trans
       (mul_le_mul_of_nonneg_right le (total_nonneg q_nonneg)))
-  refine ⟨C * D, mul_nonneg C_nonneg D_nonneg, fun reach now range unloaded within i => ?_⟩
+  refine ⟨C * D, mul_nonneg C_nonneg D_nonneg, fun reach now range bears within i => ?_⟩
   rw [mul_assoc]
-  exact (rate reach now range unloaded i (within.of_subset (subset _))).trans
+  exact (rate reach now range bears i (within.of_subset (subset _))).trans
     (mul_le_mul_of_nonneg_left (part _ trivial _ range.census_nonneg) C_nonneg)
 
 /-- **The cells release a signal** no faster than the check says. -/
 theorem exists_release_le (sound : model.isSound) (covered : model.coversDevice)
     (k : Fin model.names.signals) (K : ℝ) :
     ∃ C : ℝ, 0 ≤ C ∧ ∀ (reach : ℝ) (now : model.Posture)
-      (_ : InRange limits reach now.toState) (_ : ∀ i, now.rod i = (now.cell i).rest),
+      (_ : InRange limits reach now.toState) (_ : model.Bears now),
       Within (model.production (.signal k)) (census now.toState reach) K →
         ∑ i, max ((model.strainOf now i).valueOf (model.reading now i)
-            ((model.strainOf now i).growthRate (model.reading now i) * (now.cell i).rest.B)
+            (model.growing now i * (now.cell i).rest.B)
             ((model.strainOf now i).exchange k)) 0 ≤
           C * total (model.production (.signal k)) (census now.toState reach) := by
-  have keeps n : (model.strain n).keepsNonneg ((model.strain n).exchange k) (.signal k) := by
+  have keeps n : (model.strain n).keepsNonneg model.mechanics.enabled
+      ((model.strain n).exchange k) (.signal k) := by
     have strain := isSound_strain sound n
     simp only [Strain.isSound, Bool.and_eq_true] at strain
     exact of_decide_eq_true strain.1.1.1.1.2 k
@@ -293,16 +308,16 @@ theorem exists_release_le (sound : model.isSound) (covered : model.coversDevice)
   obtain ⟨D, D_nonneg, part⟩ := exists_part_le _ (.signal k) .colony subset K
   have thin := limits.thinnest_pos
   refine ⟨C * D * (model.names.strains / (2 * limits.thinnest)), by positivity,
-    fun reach now range unloaded within => ?_⟩
+    fun reach now range bears within => ?_⟩
   set y := census now.toState reach
   have y_nonneg : 0 ≤ y := range.census_nonneg
   let sum := ∑ n, total (model.rise n ((model.strain n).exchange k)) y
   have sum_nonneg : 0 ≤ sum := Finset.sum_nonneg fun s _ => total_nonneg y_nonneg
   have each (i : now.alive) : max ((model.strainOf now i).valueOf (model.reading now i)
-      ((model.strainOf now i).growthRate (model.reading now i) * (now.cell i).rest.B)
+      (model.growing now i * (now.cell i).rest.B)
       ((model.strainOf now i).exchange k)) 0 ≤ C * sum := by
     refine max_le ?_ (mul_nonneg C_nonneg sum_nonneg)
-    exact (rate reach now range unloaded i (within_of_map (subset _) within)).trans
+    exact (rate reach now range bears i (within_of_map (subset _) within)).trans
       (mul_le_mul_of_nonneg_left (Finset.single_le_sum
         (f := fun n => total (model.rise n ((model.strain n).exchange k)) y)
         (fun s _ => total_nonneg y_nonneg) (Finset.mem_univ _)) C_nonneg)

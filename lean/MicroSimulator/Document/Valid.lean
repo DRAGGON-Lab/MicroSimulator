@@ -100,14 +100,18 @@ def level (absent : Option names.Quantity) (v : names.Quantity) :
     Bound (Fin names.signals) (Fin names.species) :=
   if absent = some v then .constant 0 else ⟨some 0, none, [.of v], [], [.of v]⟩
 
-/-- What is known of a volume or a surface, which is above `least` and linear in the length. -/
-def extent (least : ℚ) : Bound (Fin names.signals) (Fin names.species) :=
-  ⟨some least, none, [0, .of .length], [], [.of .length]⟩
+/-- What is known of a volume or a surface, which is above `least` and at most linear in the length
+at rest. It is linear in that length where no load presses the cell shorter. -/
+def extent (pressed : Bool) (least : ℚ) : Bound (Fin names.signals) (Fin names.species) :=
+  ⟨some least, none, [0, .of .length], [], if pressed then [] else [.of .length]⟩
 
 /-- **What is known of a cell** of the strain, where the level `absent` is zero and the bound of its
 growth is `growth`. The volume and the surface of a rod of radius `r` are more than `6 r³` and
-`12 r²`. The length at which a cell divides is known where its draws have bounds. -/
-def known (absent : Option names.Quantity)
+`12 r²`. The length at which a cell divides is known where its draws have bounds.
+
+Where cells are `pressed`, a load may leave a cell any part of its length at rest, and that is the
+length it reads. Its volume is that of its rod at rest. -/
+def known (pressed : Bool) (absent : Option names.Quantity)
     (growth : Option (Bound (Fin names.signals) (Fin names.species))) :
     Known (Fin names.signals) (Fin names.species) (Fin names.properties) where
   signal k := level absent (.signal k)
@@ -118,34 +122,35 @@ def known (absent : Option names.Quantity)
     | .x | .y | .z => some .reach
     | .divisionLength => if strain.divisionLength.all fun length =>
         length.least.isSome && length.greatest.isSome then some .reach else none
-    | .length => some (level none .length)
+    | .length => some ((level none .length).under pressed)
     | .radius => some
       ⟨some strain.leastRadius, some strain.greatestRadius, [0], [], []⟩
-    | .volume => some (extent (6 * strain.leastRadius ^ 3))
-    | .surfaceArea => some (extent (12 * strain.leastRadius ^ 2))
+    | .volume => some (extent false (6 * strain.leastRadius ^ 3))
+    | .surfaceArea => some (extent pressed (12 * strain.leastRadius ^ 2))
     | .strain => some ⟨some 0, some names.strains, [0], [], []⟩
     | .growthRate => growth
     | .volumeChangeRate | .anchor _ => none
 
 /-- **The bound of a rule**, which may read the rate of growth and not the rate at which the cell
 gains biomass. A strain without growth has the rate zero. -/
-def growthBound (absent : Option names.Quantity) :
+def growthBound (pressed : Bool) (absent : Option names.Quantity) :
     Option (Bound (Fin names.signals) (Fin names.species)) :=
-  strain.growth.elim (some (.constant 0)) fun rule => rule.bound (strain.known absent none)
+  strain.growth.elim (some (.constant 0)) fun rule => rule.bound (strain.known pressed absent none)
 
 /-- What a rule can read. -/
-def rules (absent : Option names.Quantity) :
+def rules (pressed : Bool) (absent : Option names.Quantity) :
     Known (Fin names.signals) (Fin names.species) (Fin names.properties) :=
-  strain.known absent (strain.growthBound absent)
+  strain.known pressed absent (strain.growthBound pressed absent)
 
-/-- What a rate can read: also the rate at which the cell gains biomass. -/
-def rates (absent : Option names.Quantity) :
+/-- What a rate can read: also the rate at which the cell gains biomass, which a load may
+lessen. -/
+def rates (pressed : Bool) (absent : Option names.Quantity) :
     Known (Fin names.signals) (Fin names.species) (Fin names.properties) :=
-  { strain.rules absent with
+  { strain.rules pressed absent with
     cell := fun
-      | .volumeChangeRate => (strain.growthBound absent).map fun growth =>
-        (growth.mul (extent (6 * strain.leastRadius ^ 3)).tidy).tidy
-      | terminal => (strain.rules absent).cell terminal }
+      | .volumeChangeRate => (strain.growthBound pressed absent).map fun growth =>
+        (growth.mul (extent false (6 * strain.leastRadius ^ 3)).tidy).tidy.under pressed
+      | terminal => (strain.rules pressed absent).cell terminal }
 
 /-! ### The conditions on one strain -/
 
@@ -157,9 +162,9 @@ def meets (rule : Option (Rule names))
 
 /-- **A rate keeps a level from becoming negative**: it has a bound, and is not negative where the
 level is zero. -/
-def keepsNonneg (rule : Option (Rule names)) (v : names.Quantity) : Bool :=
-  meets rule (strain.rates none) (fun _ => true) &&
-    meets rule (strain.rates (some v)) Bound.isNonneg
+def keepsNonneg (pressed : Bool) (rule : Option (Rule names)) (v : names.Quantity) : Bool :=
+  meets rule (strain.rates pressed none) (fun _ => true) &&
+    meets rule (strain.rates pressed (some v)) Bound.isNonneg
 
 /-- A distribution has no negative draw. -/
 def hasNonneg (distribution : Option Distribution) : Bool :=
@@ -167,13 +172,13 @@ def hasNonneg (distribution : Option Distribution) : Bool :=
 
 /-- **A sound strain**: its rates vary continuously and make nothing negative, its conditions have
 boundaries, and what it draws can be used. -/
-def isSound (removal : Option (Rule names)) : Bool :=
-  (strain.growthBound none).any Bound.isNonneg &&
-  decide (∀ s, strain.keepsNonneg (strain.expression s) (.species s)) &&
-  decide (∀ k, strain.keepsNonneg (strain.exchange k) (.signal k)) &&
-  decide (∀ k, meets (strain.degradation k) (strain.rules none) Bound.isNonneg) &&
+def isSound (pressed : Bool) (removal : Option (Rule names)) : Bool :=
+  (strain.growthBound pressed none).any Bound.isNonneg &&
+  decide (∀ s, strain.keepsNonneg pressed (strain.expression s) (.species s)) &&
+  decide (∀ k, strain.keepsNonneg pressed (strain.exchange k) (.signal k)) &&
+  decide (∀ k, meets (strain.degradation k) (strain.rules pressed none) Bound.isNonneg) &&
   [strain.divisionCondition, strain.death, removal].all
-    (·.all fun condition => condition.isSoundCondition (strain.rules none)) &&
+    (·.all fun condition => condition.isSoundCondition (strain.rules pressed none)) &&
   decide (∀ s, hasNonneg (strain.initialSpecies s) && hasNonneg (strain.inheritance s)) &&
   strain.divisionFraction.all fun share => share.least.any (0 < ·) && share.greatest.any (· < 1)
 
@@ -188,7 +193,8 @@ variable (model : Model)
 /-- What bounds the positive part of a rate. -/
 def rise (strain : Fin model.names.strains) (rule : Option (Rule model.names)) :
     List (Monomial (Fin model.names.signals) (Fin model.names.species)) :=
-  (rule.bind (·.bound ((model.strain strain).rates none))).elim [] Bound.rise
+  (rule.bind (·.bound ((model.strain strain).rates model.mechanics.enabled none))).elim []
+    Bound.rise
 
 /-- Some daughter may have more of a species than its parent had. -/
 def multiplies (strain : Fin model.names.strains) (s : Fin model.names.species) : Bool :=
@@ -231,7 +237,8 @@ def isTame : Bool :=
 
 /-- **Sound models.** The conditions that a model needs to be well posed. -/
 def isSound : Bool :=
-  decide (∀ s, (model.strain s).isSound model.environment.removal) && model.isTame
+  decide (∀ s, (model.strain s).isSound model.mechanics.enabled model.environment.removal) &&
+    model.isTame
 
 /-! ### What fits -/
 

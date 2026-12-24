@@ -145,6 +145,11 @@ def ofSteady : Bound κ ξ :=
 def share : Bound κ ξ :=
   ⟨some 0, some 1, [0], [], []⟩
 
+/-- **The bound of a value that a load may lessen**, where `pressed` says that there are loads: of
+all that lies between zero and the value. It has no floor. -/
+def under (pressed : Bool) (x : Bound κ ξ) : Bound κ ξ :=
+  if pressed then ⟨x.least.map (min 0), x.greatest.map (max 0), x.rise, x.fall, []⟩ else x
+
 /-- **The range tells what grows.** A part that is bounded grows with nothing, and one that is
 absent is left out. Only a value that is not negative has a floor. -/
 def tidy (x : Bound κ ξ) : Bound κ ξ where

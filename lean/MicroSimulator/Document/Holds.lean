@@ -232,6 +232,36 @@ protected theorem neg (holds : Holds q x f) : Holds q x.neg fun p => -f p where
 variable (q_nonneg : ∀ p, 0 ≤ q p)
 include q_nonneg
 
+/-- **What lies between zero and a value** has the bound of what a load may lessen. -/
+protected theorem under {pressed : Bool} (holds : Holds q x f) (lipschitz : LocallyLipschitz g)
+    (between : ∀ p, 0 ≤ g p ∧ g p ≤ f p ∨ f p ≤ g p ∧ g p ≤ 0)
+    (same : pressed = false → ∀ p, g p = f p) : Holds q (x.under pressed) g := by
+  cases pressed with
+  | false => exact funext (same rfl) ▸ holds
+  | true =>
+    refine ⟨lipschitz, fun a a_mem p => ?_, fun a a_mem p => ?_, fun K => ?_, fun K => ?_,
+      by simp [Bound.under], by simp [Bound.under]⟩
+    · obtain ⟨b, b_mem, rfl⟩ := Option.map_eq_some_iff.mp a_mem
+      rw [Rat.cast_min, Rat.cast_zero]
+      rcases between p with inside | inside
+      · exact (min_le_left _ _).trans inside.1
+      · exact (min_le_right _ _).trans ((holds.least b b_mem p).trans inside.1)
+    · obtain ⟨b, b_mem, rfl⟩ := Option.map_eq_some_iff.mp a_mem
+      rw [Rat.cast_max, Rat.cast_zero]
+      rcases between p with inside | inside
+      · exact (inside.2.trans (holds.greatest b b_mem p)).trans (le_max_right _ _)
+      · exact inside.2.trans (le_max_left _ _)
+    · obtain ⟨C, C_nonneg, bound⟩ := holds.rise K
+      refine ⟨C, C_nonneg, fun p within => ?_⟩
+      rcases between p with inside | inside
+      · exact inside.2.trans (bound p within)
+      · exact inside.2.trans (mul_nonneg C_nonneg (total_nonneg (q_nonneg p)))
+    · obtain ⟨C, C_nonneg, bound⟩ := holds.fall K
+      refine ⟨C, C_nonneg, fun p within => ?_⟩
+      rcases between p with inside | inside
+      · exact (neg_nonpos.mpr inside.1).trans (mul_nonneg C_nonneg (total_nonneg (q_nonneg p)))
+      · exact (neg_le_neg inside.1).trans (bound p within)
+
 /-- What stays above a multiple of a monomial is not negative. -/
 theorem nonneg_of_floor (holds : Holds q x f) {t : Monomial κ ξ} (t_mem : t ∈ x.floor)
     (p : X) : 0 ≤ f p := by

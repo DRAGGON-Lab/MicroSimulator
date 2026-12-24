@@ -212,14 +212,36 @@ theorem exists_read_le (covered : model.coversDevice) (limits : model.Limits) :
     ((Lp.memLp (c k)).integrable one_le_two)).trans ?_
   exact mul_le_mul_of_nonneg_right (le_max_right _ _) (integral_nonneg_of_ae nonneg)
 
+/-- **The cells bear what pushes them**: each has the length that its compression leaves it, and no
+load pulls. -/
+structure Bears (now : model.Posture) : Prop where
+  /-- a cell is as long as its compression leaves it -/
+  rod_eq : ∀ i, now.rod i = (now.cell i).pressed
+  /-- a load presses -/
+  load_nonneg : ∀ i, 0 ≤ (now.g i).load
+
+/-- What the load on a cell leaves of its growth. -/
+noncomputable def shareOf (now : model.Posture) (i : now.alive) : ℝ :=
+  model.coupled.f (now.g i).load
+
+/-- **How fast a cell grows** under its load. -/
+noncomputable def growing (now : model.Posture) (i : now.alive) : ℝ :=
+  (model.strainOf now i).growthRate (model.reading now i) * model.shareOf now i
+
 /-- What a cell sees in a colony in range. -/
 noncomputable def InRange.sight {reach : ℝ} {now : model.Posture}
-    (within : InRange limits reach now.toState) (unloaded : ∀ i, now.rod i = (now.cell i).rest)
-    (i : now.alive) : Sight (model.strain (now.cell i).mark.strain) (now.cell i).mark.strain
+    (within : InRange limits reach now.toState) (bears : model.Bears now) (i : now.alive) :
+    Sight (model.strain (now.cell i).mark.strain) model.mechanics.enabled (now.cell i).mark.strain
       (now.cell i).mark.property where
   reading := model.reading now i
   colony := reach
-  rod_eq := unloaded i
+  share := model.shareOf now i
+  radius_eq := (congrArg Rod.r (bears.rod_eq i)).trans rfl
+  pressed_le := (congrArg Rod.l (bears.rod_eq i)).trans_le (within.orderly.pressed i).l_le
+  share_mem := ⟨model.coupled.f.nonneg _ (bears.load_nonneg i),
+    model.coupled.f.le_one _ (bears.load_nonneg i)⟩
+  unpressed _ := ⟨congrArg Rod.l ((bears.rod_eq i).trans (Cell.pressed_eq (within.unpressed i))),
+    rfl⟩
   strain_eq := rfl
   property_eq := rfl
   levels_nonneg v := by
@@ -229,16 +251,16 @@ noncomputable def InRange.sight {reach : ℝ} {now : model.Posture}
       filter_upwards [(Lp.coeFn_nonneg _).mpr (within.c_nonneg k)] with x x_nonneg
       exact mul_nonneg (model.exchangeKernel.nonneg _ x) x_nonneg
     | species s => exact within.species_nonneg i s
-    | length => exact (now.rod i).l_nonneg
+    | length => exact (now.cell i).rest.l_nonneg
     | colony => exact within.reach_nonneg
-  least_radius := (within.least_radius i).trans_eq (congrArg Rod.r (unloaded i)).symm
-  greatest_radius := (congrArg Rod.r (unloaded i)).trans_le (within.greatest_radius i)
+  least_radius := (within.least_radius i).trans_eq (congrArg Rod.r (bears.rod_eq i)).symm
+  greatest_radius := (congrArg Rod.r (bears.rod_eq i)).trans_le (within.greatest_radius i)
   place_le j := by
     have far := within.place_le i
     have L_pos := (now.cell i).rest.L_pos
     have longest := limits.longest_nonneg
     have coordinate : |(now.rod i).x j| ≤ ‖(now.cell i).rest.x‖ := by
-      rw [unloaded i]
+      rw [bears.rod_eq i]
       exact PiLp.norm_apply_le (now.cell i).rest.x j
     change |(now.rod i).x j| ≤ reach
     linarith
@@ -246,18 +268,17 @@ noncomputable def InRange.sight {reach : ℝ} {now : model.Posture}
 
 /-- **What a cell reads is at most a multiple of the census.** -/
 theorem InRange.levels_le {reach W : ℝ} {now : model.Posture}
-    (within : InRange limits reach now.toState) (unloaded : ∀ i, now.rod i = (now.cell i).rest)
-    (one_le : 1 ≤ W)
+    (within : InRange limits reach now.toState) (bears : model.Bears now) (one_le : 1 ≤ W)
     (read_le : ∀ rod : Rod, limits.thinnest ≤ rod.r → rod.r ≤ limits.thickest →
       ∀ k (c : Fin model.names.signals → Lp ℝ 2 model.device.volume), 0 ≤ c k →
         model.exchangeKernel.read rod (c k) ≤ W * ∫ x in model.device.Ω, c k x)
     (i : now.alive) (v : model.names.Quantity) :
-    levels (within.sight unloaded i).reading (within.sight unloaded i).colony v ≤
+    levels (within.sight bears i).reading (within.sight bears i).colony v ≤
       W * census now.toState reach v := by
   have grow {a : ℝ} (a_nonneg : 0 ≤ a) : a ≤ W * a := le_mul_of_one_le_left a_nonneg one_le
   cases v with
   | signal k =>
-    have r_eq := congrArg Rod.r (unloaded i)
+    have r_eq := congrArg Rod.r (bears.rod_eq i)
     exact read_le (now.rod i) ((within.orderly.thick i).trans_eq r_eq.symm)
       (r_eq.trans_le ((within.greatest_radius i).trans (limits.le_thickest _))) k now.c
       (within.c_nonneg k)
@@ -268,8 +289,7 @@ theorem InRange.levels_le {reach W : ℝ} {now : model.Posture}
     refine le_trans ?_ (grow (norm_nonneg _))
     refine le_trans ?_ ((le_abs_self _).trans
       (norm_le_pi_norm (fun i => (now.cell i).rest.L) i))
-    change (now.rod i).l ≤ (now.cell i).rest.l + 2 * (now.cell i).rest.r
-    rw [unloaded i]
+    change (now.cell i).rest.l ≤ (now.cell i).rest.l + 2 * (now.cell i).rest.r
     linarith [(now.cell i).rest.r_pos]
   | colony => exact grow within.reach_nonneg
 
