@@ -221,13 +221,6 @@ noncomputable def pushOf : ContactForce := model.contacts.on (placeOf z) i
 theorem load_pushOf_nonneg : 0 ≤ (pushOf z i).load :=
   Contacts.load_on_nonneg model.presses_contacts (fun j => (start.cell j).rest.r_pos) i
 
-/-- **The velocity of a cell** in fluid of the velocity `w`, zero for one that is held in
-place. -/
-noncomputable def driftOf (w : ℝ³) : ℝ³ :=
-  if model.holds (start.cell i).mark then 0 else
-  drift (model.environment.viscosity : ℚ) (model.environment.friction : ℚ) (placeOf z i) w
-    (pushOf z i)
-
 /-- **How fast its axis turns.** -/
 noncomputable def turnOf : ℝ³ :=
   if model.holds (start.cell i).mark then 0 else
@@ -254,6 +247,22 @@ noncomputable def readingOf (s : Sensed start) (i : start.alive) : model.names.R
 abbrev strainAt (i : start.alive) : Strain model.names :=
   model.strain (start.cell i).mark.strain
 
+/-- The speed at which the cell swims. -/
+noncomputable def swimOf (s : Sensed start) (i : start.alive) : ℝ :=
+  (strainAt i).valueOf (readingOf s i) 0 (strainAt i).swimming
+
+/-- **The velocity that carries a cell** in fluid of the velocity `w`: that of the fluid, and its
+own along its axis. -/
+noncomputable def carryOf (s : Sensed start) (i : start.alive) (w : ℝ³) : ℝ³ :=
+  w + swimOf s i • heldInBall 1 (axisOf s.2 i)
+
+/-- **The velocity of a cell** in fluid of the velocity `w`, zero for one that is held in
+place. -/
+noncomputable def driftOf (s : Sensed start) (i : start.alive) (w : ℝ³) : ℝ³ :=
+  if model.holds (start.cell i).mark then 0 else
+  drift (model.environment.viscosity : ℚ) (model.environment.friction : ℚ) (placeOf s.2 i)
+    (carryOf s i w) (pushOf s.2 i)
+
 /-- How fast the cell grows, under its load. -/
 noncomputable def growthOf (s : Sensed start) (i : start.alive) : ℝ :=
   (strainAt i).growthRate (readingOf s i) * model.loadResponse (pushOf s.2 i).load
@@ -267,7 +276,7 @@ noncomputable def rateOf (s : Sensed start) (i : start.alive) (rule : Option (Ru
 moves it, turns it, and presses it shorter, growth lengthens it, and its chemistry changes the
 amounts. -/
 noncomputable def changeOf (w : ℝ³) (s : Sensed start) : Number start → ℝ
-  | (i, .place j) => driftOf s.2 i w j
+  | (i, .place j) => driftOf s i w j
   | (i, .axis j) => turnOf s.2 i j
   | (i, .length) => growthOf s i * (cellOf s.2 i).rest.L - pressOf s.2 i
   | (i, .compression) => pressOf s.2 i
@@ -465,20 +474,6 @@ section Moves
 variable (sound : model.isSound) (i : start.alive)
 include sound
 
-/-- The velocity of a cell, which follows that of the fluid as well. -/
-theorem locallyLipschitz_driftOf :
-    LocallyLipschitz fun p : Alike limits reach start × ℝ³ × Sensed start =>
-    driftOf (start := p.1.state) p.2.2.2 i p.2.1 := by
-  unfold driftOf
-  simp only [Alike.holds_eq]
-  split_ifs
-  · exact .const 0
-  · exact locallyLipschitz_steady (fun R => Contacts.isSteady_drift (viscosity_pos model)
-      (friction_nonneg model) limits.thinnest_pos (isRegular_of_isSound sound limits) R i)
-        (LipschitzWith.prod_fst.locallyLipschitz.prodMk
-          (LipschitzWith.prod_snd.comp LipschitzWith.prod_snd).locallyLipschitz)
-        (LipschitzWith.prod_fst.comp LipschitzWith.prod_snd).locallyLipschitz
-
 /-- The turn of its axis. -/
 theorem locallyLipschitz_turnOf :
     LocallyLipschitz fun p : Alike limits reach start × Sensed start =>
@@ -618,7 +613,7 @@ theorem keeps_expression (n : Fin model.names.strains) (q : Fin model.names.spec
       (.species q) := by
   have strain := isSound_strain sound n
   simp only [Strain.isSound, Bool.and_eq_true] at strain
-  exact of_decide_eq_true strain.1.1.1.1.1.2 q
+  exact of_decide_eq_true strain.1.1.1.1.1.1.2 q
 
 omit inRange in
 /-- The conditions of the check on a rule of exchange. -/
@@ -627,7 +622,7 @@ theorem keeps_exchange (n : Fin model.names.strains) (k : Fin model.names.signal
       (.signal k) := by
   have strain := isSound_strain sound n
   simp only [Strain.isSound, Bool.and_eq_true] at strain
-  exact of_decide_eq_true strain.1.1.1.1.2 k
+  exact of_decide_eq_true strain.1.1.1.1.1.2 k
 
 omit inRange in
 /-- The growth of a cell has a bound that is not negative. -/
@@ -635,7 +630,7 @@ theorem exists_growthBound (n : Fin model.names.strains) :
     ∃ x, (model.strain n).growthBound model.mechanics.enabled none = some x ∧ x.isNonneg := by
   have strain := isSound_strain sound n
   simp only [Strain.isSound, Bool.and_eq_true] at strain
-  exact (Option.any_eq_true _ _).mp strain.1.1.1.1.1.1
+  exact (Option.any_eq_true _ _).mp strain.1.1.1.1.1.1.1
 
 omit inRange in
 /-- The degradation of a signal has a bound that is not negative. -/
@@ -644,7 +639,7 @@ theorem exists_degradation {i : start.alive} {k : Fin model.names.signals} :
       rule.bound ((strainAt i).rules model.mechanics.enabled none) = some x ∧ x.isNonneg := by
   have strain := isSound_strain sound (start.cell i).mark.strain
   simp only [Strain.isSound, Bool.and_eq_true] at strain
-  have meets := of_decide_eq_true strain.1.1.1.2 k
+  have meets := of_decide_eq_true strain.1.1.1.1.2 k
   cases rule : (strainAt i).degradation k with
   | none => exact .inl rfl
   | some rule' =>
@@ -668,6 +663,25 @@ theorem growthOf_nonneg (s : Sensed start) (i : start.alive) : 0 ≤ growthOf s 
   exact mul_nonneg (((readsOf inRange sound i).growthRate (absent := none) (by simp) x_eq).nonneg
     sign (Alike.self inRange, s)) (model.loadResponse.nonneg _ (load_pushOf_nonneg _ i))
 
+/-- **Cells swim at a speed that varies continuously.** -/
+theorem locallyLipschitz_swimOf (i : start.alive) :
+    LocallyLipschitz fun p : Alike limits reach start × Sensed start =>
+      swimOf (start := p.1.state) p.2 i := by
+  have meets : Strain.meets (strainAt i).swimming
+      ((strainAt i).rules model.mechanics.enabled none) fun _ => true := by
+    have strain := isSound_strain sound (start.cell i).mark.strain
+    simp only [Strain.isSound, Bool.and_eq_true] at strain
+    exact strain.2
+  unfold swimOf
+  simp only [strainAt_alike]
+  cases rule_eq : (strainAt i).swimming with
+  | none => exact .const 0
+  | some rule =>
+    rw [rule_eq] at meets
+    obtain ⟨x, x_eq, _⟩ := (Option.any_eq_true _ _).mp meets
+    exact ((readsOf inRange sound i).valueOf (absent := Option.none) (by simp) (fun _ => 0)
+      x_eq).lipschitz
+
 /-- A rate that the check accepts varies continuously. -/
 theorem locallyLipschitz_rateOf {i : start.alive}
     {rule : Strain model.names → Option (Rule model.names)} {v : model.names.Quantity}
@@ -686,6 +700,45 @@ theorem _root_.LocallyLipschitz.at_any {A W S F : Type*} [PseudoEMetricSpace A]
   hf.comp (LipschitzWith.prod_fst.locallyLipschitz.prodMk
     (LipschitzWith.prod_snd.comp LipschitzWith.prod_snd).locallyLipschitz)
 
+omit inRange sound in
+/-- The axis of a cell, as contacts see it, varies continuously. -/
+theorem locallyLipschitz_axis (i : start.alive) :
+    LocallyLipschitz fun p : Alike limits reach start × Sensed start =>
+      heldInBall 1 (axisOf (start := p.1.state) p.2.2 i) :=
+  (lipschitzWith_heldInBall zero_le_one).locallyLipschitz.comp
+    (locallyLipschitz_toLp fun j => locallyLipschitz_number_alike (i, .axis j))
+
+omit inRange sound in
+/-- A vector and a multiple of another vary continuously together. -/
+private theorem locallyLipschitz_add_smul {X : Type*} [PseudoEMetricSpace X] {v p : X → ℝ³}
+    {c : X → ℝ} (hv : LocallyLipschitz v) (hc : LocallyLipschitz c) (hp : LocallyLipschitz p) :
+    LocallyLipschitz fun x => v x + c x • p x :=
+  locallyLipschitz_toLp (f := fun x j => v x j + c x * p x j) fun j =>
+    (locallyLipschitz_coordinate hv j).add
+      (locallyLipschitz_mul hc (locallyLipschitz_coordinate hp j))
+
+/-- **The velocity that carries a cell** varies continuously, with that of the fluid as well. -/
+theorem locallyLipschitz_carryOf (i : start.alive) :
+    LocallyLipschitz fun p : Alike limits reach start × ℝ³ × Sensed start =>
+      carryOf (start := p.1.state) p.2.2 i p.2.1 :=
+  locallyLipschitz_add_smul (LipschitzWith.prod_fst.comp LipschitzWith.prod_snd).locallyLipschitz
+    (LocallyLipschitz.at_any (W := ℝ³) (locallyLipschitz_swimOf inRange sound i))
+    (LocallyLipschitz.at_any (W := ℝ³) (locallyLipschitz_axis i))
+
+/-- The velocity of a cell varies continuously. -/
+theorem locallyLipschitz_driftOf (i : start.alive) :
+    LocallyLipschitz fun p : Alike limits reach start × ℝ³ × Sensed start =>
+    driftOf (start := p.1.state) p.2.2 i p.2.1 := by
+  have carries := locallyLipschitz_carryOf inRange sound i
+  unfold driftOf
+  simp only [Alike.holds_eq]
+  split_ifs
+  · exact .const 0
+  · exact locallyLipschitz_steady (fun R => Contacts.isSteady_drift (viscosity_pos model)
+      (friction_nonneg model) limits.thinnest_pos (isRegular_of_isSound sound limits) R i)
+        (LipschitzWith.prod_fst.locallyLipschitz.prodMk
+          (LipschitzWith.prod_snd.comp LipschitzWith.prod_snd).locallyLipschitz) carries
+
 /-- **The numbers change at rates that vary continuously**, with the colony, with the velocity of
 the fluid, and with what the colony senses. -/
 theorem locallyLipschitz_changeOf :
@@ -695,7 +748,7 @@ theorem locallyLipschitz_changeOf :
   cases n with
   | place j =>
     simp only [changeOf]
-    exact locallyLipschitz_coordinate (locallyLipschitz_driftOf sound i) j
+    exact locallyLipschitz_coordinate (locallyLipschitz_driftOf inRange sound i) j
   | axis j =>
     simp only [changeOf]
     exact (locallyLipschitz_coordinate (locallyLipschitz_turnOf sound i) j).at_any

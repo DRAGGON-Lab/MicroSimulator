@@ -294,7 +294,7 @@ theorem exists_census_le (limits : model.Limits) (sound : model.isSound)
     linarith
   | colony =>
     obtain ⟨C, C_nonneg, bound⟩ := exists_gain_le limits sound covered K
-    obtain ⟨C', C'_nonneg, bound'⟩ := exists_drifting_le limits sound
+    obtain ⟨C', C'_nonneg, bound'⟩ := exists_drifting_le limits sound covered K
     have thin := limits.thinnest_pos
     refine ⟨C / (Real.pi * limits.thinnest ^ 2) + C', by positivity,
       fun T reach start motion solves inRange within t t_mem => ?_⟩
@@ -304,7 +304,7 @@ theorem exists_census_le (limits : model.Limits) (sound : model.isSound)
       (fun u u_mem => bound _ _ (inRange_postureAt solves sound inRange u_mem)
         (bears solves u_mem) (within u u_mem))
       (fun u u_mem => bound' _ _ (inRange_postureAt solves sound inRange u_mem)
-        (bears solves u_mem)) t_mem
+        (bears solves u_mem) (within u u_mem)) t_mem
     rw [intervalIntegral.integral_const_mul, intervalIntegral.integral_const_mul,
       mul_div_right_comm, add_assoc, ← add_mul] at this
     exact this

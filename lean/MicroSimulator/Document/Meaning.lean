@@ -281,7 +281,9 @@ def holds (mark : Mark model.names) : Bool :=
 noncomputable def rules :
     CellRules (Fin model.names.signals) (Fin model.names.species) (Mark model.names) where
   growth reading := (model.strain reading.cell.mark.strain).growthRate reading
-  swimming _ := 0
+  swimming reading :=
+    let strain := model.strain reading.cell.mark.strain
+    strain.valueOf reading 0 strain.swimming
   expression reading gain s :=
     let strain := model.strain reading.cell.mark.strain
     strain.valueOf reading gain (strain.expression s)

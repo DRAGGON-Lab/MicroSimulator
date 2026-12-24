@@ -16,6 +16,10 @@ drawn, into two shares that are drawn, and die where the signal is strong.
 grow more slowly the harder they are pressed. `channel` is that colony with two sides open, through
 which medium flows at a speed and with a nutrient that change in time. `corner` opens two sides that
 meet at an edge instead, and the check refuses it.
+
+The cells of `swimmers` also swim along their axes, faster where there is more nutrient. Those of
+`runaway` swim faster the farther out they are, so fast that they are infinitely far away in finite
+time, and the check refuses them.
 -/
 
 @[expose] public section
@@ -114,6 +118,29 @@ def corner : Model :=
 /-- **The check refuses it.** Two pressures that meet at an edge drive an infinite flux around
 it. -/
 theorem not_validates_corner : corner.validates = false := by
+  decide +kernel
+
+/-- **The cells of the channel, swimming** at a speed that levels off as the nutrient rises. -/
+def swimmers : Model :=
+  { channel with
+    strain := fun s =>
+      { channel.strain s with
+        swimming := some (.binary .multiply (.constant 20) (saturating (.signal nutrient))) } }
+
+/-- **The document passes the check.** -/
+theorem validates_swimmers : swimmers.validates := by
+  decide +kernel
+
+/-- **Cells that swim faster the farther out they are**, at the speed `x²`. -/
+def runaway : Model :=
+  { channel with
+    strain := fun s =>
+      { channel.strain s with
+        swimming := some (.binary .multiply (.cell .x) (.cell .x)) } }
+
+/-- **The check refuses it.** A cell whose axis lies along `x` moves as `x' = x²`, which reaches
+infinity in finite time. -/
+theorem not_validates_runaway : runaway.validates = false := by
   decide +kernel
 
 end MicroSimulator.Accepted

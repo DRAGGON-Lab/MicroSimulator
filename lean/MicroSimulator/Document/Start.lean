@@ -222,7 +222,7 @@ theorem initialSpecies_nonneg (sound : model.isSound) (strain : Fin model.names.
   simp only [isSound, Bool.and_eq_true, decide_eq_true_eq] at sound
   have strain_sound := sound.1.1.1 strain
   simp only [Strain.isSound, Bool.and_eq_true, decide_eq_true_eq] at strain_sound
-  exact (strain_sound.1.2 s).1
+  exact (strain_sound.1.1.2 s).1
 
 /-- **The founders of a sound document are a start**, whatever is drawn for them. -/
 theorem isStart_founding (sound : model.isSound) (u : ℕ → ℕ → unitInterval) :

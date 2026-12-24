@@ -225,7 +225,7 @@ theorem exists_growthRate_le
   have bounded : ((model.strain s).growthBound model.mechanics.enabled none).any
       Bound.isNonneg := by
     simp only [Strain.isSound, Bool.and_eq_true] at sound
-    exact sound.1.1.1.1.1.1
+    exact sound.1.1.1.1.1.1.1
   obtain ⟨x, x_eq, sign⟩ := (Option.any_eq_true _ _).mp bounded
   have holds := (Sight.reads (number := s) least greatest).growthRate (absent := none)
     (by simp) x_eq
@@ -256,6 +256,61 @@ theorem exists_valueOf_le {rule : Option (Rule model.names)} {v : model.names.Qu
   rw [same]
   obtain ⟨C, C_nonneg, bound⟩ := holds.rise K
   exact ⟨C, C_nonneg, bound⟩
+
+/-- A rule that does not read how fast the cell gains biomass has the same bound among rates. -/
+theorem bound_rates {rule : Rule model.names}
+    {x : Bound (Fin model.names.signals) (Fin model.names.species)}
+    (bounded : rule.bound ((model.strain s).rules model.mechanics.enabled none) = some x) :
+    rule.bound ((model.strain s).rates model.mechanics.enabled none) = some x := by
+  refine Expression.bound_mono
+    (less := (model.strain s).rules model.mechanics.enabled none)
+    (more := (model.strain s).rates model.mechanics.enabled none)
+    rfl rfl rfl (fun terminal y y_mem => ?_) bounded
+  cases terminal <;> simp_all [Strain.rates, Strain.rules, Strain.known]
+
+/-- **One constant for the speed** at which cells of a strain with the same properties swim, forward
+or backward. -/
+theorem exists_abs_swimming_le
+    (sound : (model.strain s).isSound model.mechanics.enabled model.environment.removal)
+    (least : ∀ i, ∀ low ∈ (model.strain s).leastProperty i, (low : ℝ) ≤ property i)
+    (greatest : ∀ i, ∀ high ∈ (model.strain s).greatestProperty i, property i ≤ high) (K : ℝ) :
+    ∃ C : ℝ, 0 ≤ C ∧ ∀ sight : Sight (model.strain s) model.mechanics.enabled s property,
+      Within (model.rise s (model.strain s).swimming ++ model.fall s (model.strain s).swimming)
+          (levels sight.reading sight.colony) K →
+        |(model.strain s).valueOf sight.reading 0 (model.strain s).swimming| ≤
+          C * total (model.rise s (model.strain s).swimming ++
+            model.fall s (model.strain s).swimming) (levels sight.reading sight.colony) := by
+  have meets : Strain.meets (model.strain s).swimming
+      ((model.strain s).rules model.mechanics.enabled none) fun _ => true := by
+    simp only [Strain.isSound, Bool.and_eq_true] at sound
+    exact sound.2
+  cases rule_eq : (model.strain s).swimming with
+  | none => exact ⟨0, le_rfl, fun sight _ => by simp [Strain.valueOf]⟩
+  | some rule =>
+    rw [rule_eq] at meets
+    obtain ⟨x, x_eq, _⟩ := (Option.any_eq_true _ _).mp meets
+    have holds := (Sight.reads (number := s) least greatest).valueOf (absent := none)
+      (by simp) (fun _ => 0) x_eq
+    have rise_eq : model.rise s (some rule) = x.rise := by simp [rise, bound_rates x_eq]
+    have fall_eq : model.fall s (some rule) = x.fall := by simp [fall, bound_rates x_eq]
+    rw [rise_eq, fall_eq]
+    obtain ⟨C, C_nonneg, forward⟩ := holds.rise K
+    obtain ⟨D, D_nonneg, backward⟩ := holds.fall K
+    refine ⟨C + D, add_nonneg C_nonneg D_nonneg, fun sight within => ?_⟩
+    have ahead := forward sight fun t t_mem => within t (List.mem_append_left _ t_mem)
+    have behind := backward sight fun t t_mem => within t (List.mem_append_right _ t_mem)
+    have rises := total_nonneg (list := x.rise) sight.levels_nonneg
+    have falls := total_nonneg (list := x.fall) sight.levels_nonneg
+    have split : total (x.rise ++ x.fall) (levels sight.reading sight.colony) =
+        total x.rise (levels sight.reading sight.colony) +
+          total x.fall (levels sight.reading sight.colony) := by
+      simp [total]
+    rw [split]
+    have := mul_nonneg C_nonneg rises
+    have := mul_nonneg C_nonneg falls
+    have := mul_nonneg D_nonneg rises
+    have := mul_nonneg D_nonneg falls
+    exact abs_le'.mpr ⟨by linarith, by linarith⟩
 
 end Model
 

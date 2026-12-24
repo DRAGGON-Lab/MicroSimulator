@@ -36,7 +36,8 @@ The size of the colony is one of these quantities. It feeds every signal that a 
 because twice the cells release twice as much. So a model whose cells release a signal and grow in
 proportion to it, without a limit, is refused: with `B' = c B` and `c' = B` the colony is infinite
 in finite time, although neither rate is more than linear for one cell. The place of a cell grows
-with the colony too, so growth that rises with the place without a limit is refused.
+with the colony too, so growth that rises with the place without a limit is refused, and so is a
+cell that swims at the speed `x²`.
 
 *Every push has a direction.* A round wall pushes a cell toward its middle, so it must be wider than
 the cells that it holds.
@@ -174,7 +175,7 @@ def hasNonneg (distribution : Option Distribution) : Bool :=
   distribution.all fun distribution => distribution.least.any (0 ≤ ·)
 
 /-- **A sound strain**: its rates vary continuously and make nothing negative, its conditions have
-boundaries, and what it draws can be used. -/
+boundaries, what it draws can be used, and its cells swim at a speed that varies continuously. -/
 def isSound (pressed : Bool) (removal : Option (Rule names)) : Bool :=
   (strain.growthBound pressed none).any Bound.isNonneg &&
   decide (∀ s, strain.keepsNonneg pressed (strain.expression s) (.species s)) &&
@@ -183,7 +184,9 @@ def isSound (pressed : Bool) (removal : Option (Rule names)) : Bool :=
   [strain.divisionCondition, strain.death, removal].all
     (·.all fun condition => condition.isSoundCondition (strain.rules pressed none)) &&
   decide (∀ s, hasNonneg (strain.initialSpecies s) && hasNonneg (strain.inheritance s)) &&
-  strain.divisionFraction.all fun share => share.least.any (0 < ·) && share.greatest.any (· < 1)
+  strain.divisionFraction.all (fun share =>
+    share.least.any (0 < ·) && share.greatest.any (· < 1)) &&
+  meets strain.swimming (strain.rules pressed none) fun _ => true
 
 end Document.Strain
 
@@ -199,6 +202,12 @@ def rise (strain : Fin model.names.strains) (rule : Option (Rule model.names)) :
   (rule.bind (·.bound ((model.strain strain).rates model.mechanics.enabled none))).elim []
     Bound.rise
 
+/-- What bounds the negative part of a rate. -/
+def fall (strain : Fin model.names.strains) (rule : Option (Rule model.names)) :
+    List (Monomial (Fin model.names.signals) (Fin model.names.species)) :=
+  (rule.bind (·.bound ((model.strain strain).rates model.mechanics.enabled none))).elim []
+    Bound.fall
+
 /-- Some daughter may have more of a species than its parent had. -/
 def multiplies (strain : Fin model.names.strains) (s : Fin model.names.species) : Bool :=
   ((model.strain strain).inheritance s).any fun factor => !factor.greatest.any (· ≤ 1)
@@ -207,8 +216,8 @@ def multiplies (strain : Fin model.names.strains) (s : Fin model.names.species) 
 and the colony gives as many times that as it has cells. A species is produced by its rule, and by
 division where daughters may have more of it than their parent. A line of cells divides as often as
 its growth allows, so division produces the species at the rate of growth times its level. A colony
-spreads as it grows, and where its cells push, no faster than a multiple of one more than its reach.
--/
+spreads as it grows. Where its cells push, it also spreads by at most a multiple of one more than
+its reach, and where they swim, by the speed at which they do, forward or backward. -/
 def production : model.names.Quantity →
     List (Monomial (Fin model.names.signals) (Fin model.names.species))
   | .signal k => (List.finRange _).flatMap fun strain =>
@@ -222,7 +231,10 @@ def production : model.names.Quantity →
     (model.rise strain (model.strain strain).growth).map (· + .of .length)
   | .colony => ((List.finRange _).flatMap fun strain =>
     (model.rise strain (model.strain strain).growth).map (· + .of .colony)) ++
-      if model.mechanics.enabled then [0, .of .colony] else []
+      if model.mechanics.enabled then [0, .of .colony] ++ (List.finRange _).flatMap fun strain =>
+        model.rise strain (model.strain strain).swimming ++
+          model.fall strain (model.strain strain).swimming
+      else []
 
 /-- What feeds a quantity directly. -/
 def feeders (v : model.names.Quantity) : Finset model.names.Quantity :=
@@ -297,11 +309,11 @@ def isSound : Bool :=
 
 /-! ### What is covered -/
 
-/-- A strain uses only what is covered: growth, chemistry, division, and death. -/
+/-- A strain uses only what is covered: growth, chemistry, swimming, division, and death. -/
 def coversStrain (strain : Strain model.names) : Bool :=
   decide (∀ s, (strain.assignment s).isNone) && strain.reactions.isEmpty &&
   strain.divisionAxis = .same && strain.partitions.isEmpty && strain.shares.isEmpty &&
-  !strain.anchors && strain.swimming.isNone && strain.tumbling.isNone &&
+  !strain.anchors && strain.tumbling.isNone &&
   decide (∀ s, (strain.cohesion s).isNone) && strain.jointStrength = 0 &&
   strain.diffusionInside.1 = 1 && decide (∀ s, (strain.shedding s).isNone) &&
   strain.transitions.isEmpty
@@ -317,8 +329,8 @@ def coversDevice : Bool :=
   | .layout .. | .dish .. => false
 
 /-- **Covered models**: those whose every feature has a meaning in the library. Their cells grow,
-push on each other and on walls, exchange signals, divide, and die. They do not stick to anything.
-Fluid may flow through their chamber, and does not feel them. -/
+swim, push on each other and on walls, exchange signals, divide, and die. They do not stick to
+anything. Fluid may flow through their chamber, and does not feel them. -/
 def isCovered : Bool :=
   decide (∀ s, model.coversStrain (model.strain s)) && model.coversDevice &&
   !model.flowFeedback.enabled &&

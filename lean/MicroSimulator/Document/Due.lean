@@ -83,7 +83,7 @@ theorem continuous_marginAt_alike (i : start.alive) (kind : Condition) :
       marginAt (start := p.1.state) p.2 i kind := by
   have strain := isSound_strain sound (start.cell i).mark.strain
   simp only [Strain.isSound, Bool.and_eq_true, List.all_cons, List.all_nil] at strain
-  obtain ⟨division, death, removal, _⟩ := strain.1.1.2
+  obtain ⟨division, death, removal, _⟩ := strain.1.1.1.2
   have length : Continuous fun p : Alike limits reach start × Sensed start =>
       (cellOf (start := p.1.state) p.2.2 i).pressed.l := by
     simp only [pressed_cellOf_l]

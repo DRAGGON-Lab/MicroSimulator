@@ -6,16 +6,17 @@ public import MicroSimulator.Mechanics.PushedColony /- Contacts.exists_norm_drif
 /-!
 # How the cells of a document move
 
-The cells of a covered document do not swim, so a cell moves only where the fluid carries it and
-its contacts push it. The fluid moves alike everywhere, so it turns no cell. This module states the
+A cell moves where the fluid carries it, where its contacts push it, and along its axis where it
+swims. The fluid moves alike everywhere, so it turns no cell. This module states the
 velocity of a cell, its turn, and how fast its load presses it shorter as functions of the posture
 of the colony, `Model.drifting`, `Model.rotating`, and `Model.shortening`, and shows that they are
 those of the coupled model.
 
 A colony that pushes spreads. The force on a cell is at most a multiple of one more than how far out
 the colony lies and how many cells it has, and both are at most a multiple of its reach. The fluid
-adds at most three times its own speed, which has a bound. So the reach grows no faster than a
-multiple of `1 + reach`, which is what `Model.production` counts for a model with mechanics, and
+adds at most three times its own speed, which has a bound, and a cell that swims adds three times
+the speed at which it does. So the reach grows no faster than a multiple of `1 + reach` and of the
+speeds, which is what `Model.production` counts for a model with mechanics, and
 `Model.exists_drifting_le` proves.
 -/
 
@@ -32,12 +33,17 @@ namespace Model
 
 variable {model : Model} (now : model.Posture) (i : now.alive)
 
-/-- **The velocity of a cell** that the fluid carries and its contacts push, zero for one that is
-held in place. -/
+/-- **The velocity that carries a cell**: that of the fluid, and its own along its axis. The thrust
+of a cell that swims moves it as fluid of that velocity would. -/
+noncomputable def carrying : ℝ³ :=
+  model.current now.t + swimmingOf now i • (now.rod i).p
+
+/-- **The velocity of a cell** that swims, that the fluid carries, and that its contacts push, zero
+for one that is held in place. -/
 noncomputable def drifting : ℝ³ :=
   if model.holds (now.cell i).mark then 0 else
   drift (model.environment.viscosity : ℚ) (model.environment.friction : ℚ) (now.rod i).place
-    (model.current now.t) (now.g i)
+    (carrying now i) (now.g i)
 
 /-- **How fast its axis turns.** -/
 noncomputable def rotating : ℝ³ :=
@@ -83,13 +89,10 @@ theorem velocity_eq (flowing : now.u = model.device.uniformVelocity (model.curre
   refine ite_congr rfl (fun _ => rfl) fun _ => ?_
   unfold CoupledModel.balance
   rw [flowing, read_current]
-  have none : ((model.coupled.resistance now i).balance (model.current now.t)
+  have swims : ((model.coupled.resistance now i).balance (model.current now.t)
       (now.g i).F).swimming (model.coupled.rules.swimming (model.coupled.reading now i)) =
-        (model.coupled.resistance now i).balance (model.current now.t) (now.g i).F := by
-    change DragBalance.swimming _ 0 = _
-    unfold DragBalance.swimming
-    rw [zero_smul, add_zero]
-  rw [none, Resistance.v_balance, ← map_add]
+        (model.coupled.resistance now i).balance (carrying now.toPosture i) (now.g i).F := rfl
+  rw [swims, Resistance.v_balance, ← map_add]
   rfl
 
 /-- It turns so. -/
@@ -155,14 +158,15 @@ theorem drifting_eq_zero (none : model.mechanics.enabled = false) (i : now.alive
 
 variable (limits) in
 /-- **The cells of a colony spread** no faster than the check says. -/
-theorem exists_drifting_le (sound : model.isSound) :
+theorem exists_drifting_le (sound : model.isSound) (covered : model.coversDevice) (K : ℝ) :
     ∃ C : ℝ, 0 ≤ C ∧ ∀ (reach : ℝ) (now : model.Posture)
       (_ : InRange limits reach now.toState) (_ : model.Bears now),
+      Within (model.production .colony) (census now.toState reach) K →
         ‖fun i => drifting now i‖ ≤ C * total (model.production .colony)
           (census now.toState reach) := by
   cases pushes : model.mechanics.enabled with
   | false =>
-    refine ⟨0, le_rfl, fun reach now range bears => ?_⟩
+    refine ⟨0, le_rfl, fun reach now range bears _ => ?_⟩
     rw [zero_mul, funext (drifting_eq_zero pushes)]
     exact norm_zero.le
   | true =>
@@ -173,8 +177,9 @@ theorem exists_drifting_le (sound : model.isSound) :
       (Rat.cast_pos.mpr model.environment.viscosity.2) friction_nonneg thin
         (isRegular_of_isSound sound limits)
     obtain ⟨U, U_nonneg, current_le⟩ := model.exists_norm_current_le
-    refine ⟨A * (1 + 1 / (2 * limits.thinnest)) + 3 * U, by positivity,
-      fun reach now range bears => ?_⟩
+    obtain ⟨S, S_nonneg, swimming_le⟩ := exists_swimming_le limits sound covered pushes K
+    refine ⟨A * (1 + 1 / (2 * limits.thinnest)) + 3 * U + 3 * S, by positivity,
+      fun reach now range bears within => ?_⟩
     have reach_nonneg := range.reach_nonneg
     have census_nonneg := range.census_nonneg
     have spreads : 1 + reach ≤ total (model.production .colony) (census now.toState reach) := by
@@ -182,24 +187,38 @@ theorem exists_drifting_le (sound : model.isSound) :
       rw [ite_eq_left pushes]
       simp only [total, List.map_append, List.sum_append, List.map_cons, List.map_nil,
         List.sum_cons, List.sum_nil, value_zero, value_of, add_zero]
-      exact le_add_of_nonneg_left (total_nonneg census_nonneg)
+      have grown := total_nonneg (list := (List.finRange _).flatMap fun strain =>
+        (model.rise strain (model.strain strain).growth).map (· + .of .colony)) census_nonneg
+      have swum := total_nonneg (list := (List.finRange _).flatMap fun strain =>
+        model.rise strain (model.strain strain).swimming ++
+          model.fall strain (model.strain strain).swimming) census_nonneg
+      simp only [total] at grown swum
+      change 1 + reach ≤ _ + (1 + reach + _)
+      linarith
     refine (pi_norm_le_iff_of_nonneg (mul_nonneg (by positivity)
       (total_nonneg census_nonneg))).mpr fun i => ?_
     have slow := drift_le reach _ (range.places_mem bears) i
     rw [← bears.forces_eq i, Fintype.card_coe] at slow
     have held : ‖drifting now i‖ ≤ ‖drift (model.environment.viscosity : ℚ)
-        (model.environment.friction : ℚ) (now.rod i).place 0 (now.g i)‖ + 3 * U := by
+        (model.environment.friction : ℚ) (now.rod i).place 0 (now.g i)‖ +
+          (3 * U + 3 * (S * total (model.production .colony) (census now.toState reach))) := by
       unfold drifting
       split_ifs
       · rw [norm_zero]
+        have := mul_nonneg S_nonneg (total_nonneg (list := model.production .colony) census_nonneg)
         positivity
       · have pulled := norm_drift_le_add (Rat.cast_pos.mpr model.environment.viscosity.2)
           friction_nonneg (x := (now.rod i).place) (now.rod i).unit_p (now.rod i).l_nonneg
-            (now.rod i).r_pos (model.current now.t) (now.g i)
-        linarith [current_le now.t]
-    rw [add_mul]
-    refine held.trans (add_le_add (slow.trans ?_)
-      (le_mul_of_one_le_right (by positivity) (by linarith)))
+            (now.rod i).r_pos (carrying now i) (now.g i)
+        have carried : ‖carrying now i‖ ≤
+            U + S * total (model.production .colony) (census now.toState reach) := by
+          refine (norm_add_le _ _).trans (add_le_add (current_le now.t) ?_)
+          rw [norm_smul, (now.rod i).unit_p, mul_one]
+          exact swimming_le reach now range bears within i
+        linarith
+    rw [add_assoc, add_mul, add_mul, mul_assoc 3 S]
+    refine held.trans (add_le_add (slow.trans ?_) (add_le_add
+      (le_mul_of_one_le_right (by positivity) (by linarith)) le_rfl))
     rw [mul_assoc]
     refine mul_le_mul_of_nonneg_left (le_trans ?_ (mul_le_mul_of_nonneg_left spreads
       (by positivity))) A_nonneg

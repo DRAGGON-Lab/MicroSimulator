@@ -180,15 +180,7 @@ theorem holds_eq (i : start.alive) :
   (congrArg (fun cell : start.alive → Cell _ (Mark _) => model.holds (cell i).mark)
     senses.cell_eq :)
 
-/-- A cell moves as its numbers have it. -/
-theorem drifting_eq (i : start.alive) :
-    drifting (postureAt motion t) i = driftOf s.2 i (model.current (start.t + t)) := by
-  unfold drifting driftOf
-  rw [senses.holds_eq]
-  exact congrArg (ite _ 0) (congrArg₂ (drift _ _ · (model.current (start.t + t)))
-    (senses.place_eq i) (senses.push_eq i))
-
-/-- It turns so. -/
+/-- A cell turns as its numbers have it. -/
 theorem rotating_eq (i : start.alive) : rotating (postureAt motion t) i = turnOf s.2 i := by
   unfold rotating turnOf
   rw [senses.holds_eq]
@@ -234,6 +226,23 @@ theorem strain_eq (i : start.alive) :
     model.strain (motion.cell t i).mark.strain = strainAt i := by
   rw [congrFun senses.cell_eq i]
   rfl
+
+/-- A cell moves as its numbers have it. -/
+theorem drifting_eq (i : start.alive) :
+    drifting (postureAt motion t) i = driftOf s i (model.current (start.t + t)) := by
+  have axis : (motion.rod t i).p = heldInBall 1 (axisOf s.2 i) :=
+    congrArg (fun x : RodPlace ℝ³ => x.2.1) (senses.place_eq i)
+  have swims : swimmingOf (postureAt motion t) i = swimOf s i := by
+    unfold swimOf
+    rw [senses.readingOf_eq i, ← senses.strain_eq i]
+    rfl
+  have carries : carrying (postureAt motion t) i = carryOf s i (model.current (start.t + t)) := by
+    unfold carrying carryOf
+    rw [swims]
+    exact congrArg (fun p => model.current (start.t + t) + swimOf s i • p) axis
+  unfold drifting driftOf
+  rw [senses.holds_eq, carries]
+  exact congrArg (ite _ 0) (congrArg₂ (drift _ _ · _) (senses.place_eq i) (senses.push_eq i))
 
 /-- The cell grows as its numbers have it. -/
 theorem growing_eq (i : start.alive) : model.growing (postureAt motion t) i = growthOf s i := by

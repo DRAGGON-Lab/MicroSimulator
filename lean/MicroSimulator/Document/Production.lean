@@ -11,6 +11,7 @@ itself.
 
 * A cell of rate `g` lengthens by `g L`: `exists_length_le`.
 * The colony gains the biomass `∑ g B`: `exists_gain_le`.
+* Its cells swim at the speed `w`, and spread it by at most `|w|`: `exists_swimming_le`.
 * The rule of a species gives `e`: `exists_expression_le`.
 * The cells release `∑ max(e, 0)` of a signal: `exists_release_le`.
 
@@ -79,7 +80,7 @@ theorem InRange.growthRate_nonneg (sound : model.isSound)
   have bounded : ((model.strain (now.cell i).mark.strain).growthBound
       model.mechanics.enabled none).any Bound.isNonneg := by
     simp only [Strain.isSound, Bool.and_eq_true] at strain
-    exact strain.1.1.1.1.1.1
+    exact strain.1.1.1.1.1.1.1
   obtain ⟨x, x_eq, sign⟩ := (Option.any_eq_true _ _).mp bounded
   exact ((Sight.reads (limits.least_property _ (within.mark_mem i))
     (limits.greatest_property _ (within.mark_mem i))).growthRate (absent := none) (by simp)
@@ -97,6 +98,47 @@ theorem InRange.growing_nonneg (sound : model.isSound) (within : InRange limits 
 
 variable (limits)
 
+/-- **One constant for all cells in range.** What a cell has of its reading, and of what a load
+leaves of its growth, is at most a multiple of monomials of the census, if it is one of the same
+monomials of what the cell reads. -/
+private theorem exists_value_le (covered : model.coversDevice)
+    (value : Fin model.names.strains → model.names.Reading → ℝ → ℝ)
+    (list : Fin model.names.strains →
+      List (Monomial (Fin model.names.signals) (Fin model.names.species)))
+    (each : ∀ K : ℝ, ∀ mark ∈ limits.marks, ∃ C : ℝ, 0 ≤ C ∧
+      ∀ sight : Sight (model.strain mark.1) model.mechanics.enabled mark.1 mark.2,
+        Within (list mark.1) (levels sight.reading sight.colony) K →
+          value mark.1 sight.reading sight.share ≤
+            C * total (list mark.1) (levels sight.reading sight.colony)) (K : ℝ) :
+    ∃ C : ℝ, 0 ≤ C ∧ ∀ (reach : ℝ) (now : model.Posture)
+      (_ : InRange limits reach now.toState) (_ : model.Bears now) (i : now.alive),
+      Within (list (now.cell i).mark.strain) (census now.toState reach) K →
+        value (now.cell i).mark.strain (model.reading now i) (model.shareOf now i) ≤
+          C * total (list (now.cell i).mark.strain) (census now.toState reach) := by
+  obtain ⟨W, one_le, read_le⟩ := exists_read_le covered limits
+  have W_nonneg : 0 ≤ W := zero_le_one.trans one_le
+  obtain ⟨C, C_nonneg, bound⟩ := exists_constant limits.finite
+    (P := fun mark C => ∀ sight : Sight (model.strain mark.1) model.mechanics.enabled mark.1 mark.2,
+      Within (list mark.1) (levels sight.reading sight.colony) (W * K) →
+        value mark.1 sight.reading sight.share ≤
+          C * total (list mark.1) (levels sight.reading sight.colony))
+    (each (W * K))
+    (fun mark C D le holds sight within => (holds sight within).trans
+      (mul_le_mul_of_nonneg_right le (total_nonneg sight.levels_nonneg)))
+  obtain ⟨D, D_nonneg, larger⟩ := exists_constant (Set.finite_univ (α := Fin model.names.strains))
+    (P := fun s D => ∀ q y : model.names.Quantity → ℝ, 0 ≤ q → (∀ v, q v ≤ W * y v) → 0 ≤ y →
+      total (list s) q ≤ D * total (list s) y)
+    (fun s _ => exists_total_le W _)
+    (fun s C D le holds q y q_nonneg below y_nonneg => (holds q y q_nonneg below y_nonneg).trans
+      (mul_le_mul_of_nonneg_right le (total_nonneg y_nonneg)))
+  refine ⟨C * D, mul_nonneg C_nonneg D_nonneg, fun reach now range bears i within => ?_⟩
+  have below := range.levels_le bears one_le read_le i
+  refine (bound _ (range.mark_mem i) (range.sight bears i) fun t t_mem v hidden =>
+    (below v).trans (mul_le_mul_of_nonneg_left (within t t_mem v hidden) W_nonneg)).trans ?_
+  rw [mul_assoc]
+  exact mul_le_mul_of_nonneg_left (larger _ trivial _ _ (range.sight bears i).levels_nonneg
+    below range.census_nonneg) C_nonneg
+
 /-- **One constant for the growth of all cells in range.** -/
 theorem exists_growth_le (sound : model.isSound) (covered : model.coversDevice) (K : ℝ) :
     ∃ C : ℝ, 0 ≤ C ∧ ∀ (reach : ℝ) (now : model.Posture)
@@ -106,38 +148,15 @@ theorem exists_growth_le (sound : model.isSound) (covered : model.coversDevice) 
           (census now.toState reach) K →
         model.growing now i ≤
           C * total (model.rise (now.cell i).mark.strain (model.strainOf now i).growth)
-            (census now.toState reach) := by
-  obtain ⟨W, one_le, read_le⟩ := exists_read_le covered limits
-  have W_nonneg : 0 ≤ W := zero_le_one.trans one_le
-  obtain ⟨C, C_nonneg, bound⟩ := exists_constant limits.finite
-    (P := fun mark C => ∀ sight : Sight (model.strain mark.1) model.mechanics.enabled mark.1 mark.2,
-      Within (model.rise mark.1 (model.strain mark.1).growth)
-          (levels sight.reading sight.colony) (W * K) →
-        (model.strain mark.1).growthRate sight.reading ≤
-          C * total (model.rise mark.1 (model.strain mark.1).growth)
-            (levels sight.reading sight.colony))
-    (fun mark mark_mem => by
+            (census now.toState reach) :=
+  exists_value_le limits covered
+    (fun s reading share => (model.strain s).growthRate reading * share)
+    (fun s => model.rise s (model.strain s).growth) (fun K mark mark_mem => by
       obtain ⟨C, C_nonneg, bound⟩ := exists_growthRate_le (isSound_strain sound mark.1)
-        (limits.least_property mark mark_mem) (limits.greatest_property mark mark_mem) (W * K)
-      exact ⟨C, C_nonneg, fun sight within => (bound sight within).2⟩)
-    (fun mark C D le holds sight within => (holds sight within).trans
-      (mul_le_mul_of_nonneg_right le (total_nonneg sight.levels_nonneg)))
-  obtain ⟨D, D_nonneg, larger⟩ := exists_constant (Set.finite_univ (α := Fin model.names.strains))
-    (P := fun s D => ∀ q y : model.names.Quantity → ℝ, 0 ≤ q → (∀ v, q v ≤ W * y v) → 0 ≤ y →
-      total (model.rise s (model.strain s).growth) q ≤
-        D * total (model.rise s (model.strain s).growth) y)
-    (fun s _ => exists_total_le W _)
-    (fun s C D le holds q y q_nonneg below y_nonneg => (holds q y q_nonneg below y_nonneg).trans
-      (mul_le_mul_of_nonneg_right le (total_nonneg y_nonneg)))
-  refine ⟨C * D, mul_nonneg C_nonneg D_nonneg, fun reach now range bears i within => ?_⟩
-  have below := range.levels_le bears one_le read_le i
-  refine (mul_le_of_le_one_right (range.growthRate_nonneg sound bears i)
-    (range.shareOf_mem bears i).2).trans ?_
-  refine (bound _ (range.mark_mem i) (range.sight bears i) fun t t_mem v hidden =>
-    (below v).trans (mul_le_mul_of_nonneg_left (within t t_mem v hidden) W_nonneg)).trans ?_
-  rw [mul_assoc]
-  exact mul_le_mul_of_nonneg_left (larger _ trivial _ _ (range.sight bears i).levels_nonneg
-    below range.census_nonneg) C_nonneg
+        (limits.least_property mark mark_mem) (limits.greatest_property mark mark_mem) K
+      refine ⟨C, C_nonneg, fun sight within => ?_⟩
+      obtain ⟨nonneg, le⟩ := bound sight within
+      exact (mul_le_of_le_one_right nonneg sight.share_mem.2).trans le) K
 
 /-- **One constant for a rate of all cells in range.** -/
 theorem exists_rate_le (covered : model.coversDevice)
@@ -152,36 +171,18 @@ theorem exists_rate_le (covered : model.coversDevice)
             (model.growing now i * (now.cell i).rest.B)
             (rule (now.cell i).mark.strain) ≤
           C * total (model.rise (now.cell i).mark.strain (rule (now.cell i).mark.strain))
-            (census now.toState reach) := by
-  obtain ⟨W, one_le, read_le⟩ := exists_read_le covered limits
-  have W_nonneg : 0 ≤ W := zero_le_one.trans one_le
-  obtain ⟨C, C_nonneg, bound⟩ := exists_constant limits.finite
-    (P := fun mark C => ∀ sight : Sight (model.strain mark.1) model.mechanics.enabled mark.1 mark.2,
-      Within (model.rise mark.1 (rule mark.1)) (levels sight.reading sight.colony) (W * K) →
-        (model.strain mark.1).valueOf sight.reading
-            ((model.strain mark.1).growthRate sight.reading * sight.share *
-              sight.reading.cell.rest.B)
-            (rule mark.1) ≤
-          C * total (model.rise mark.1 (rule mark.1)) (levels sight.reading sight.colony))
-    (fun mark mark_mem => exists_valueOf_le (keeps mark.1)
-      (limits.least_property mark mark_mem) (limits.greatest_property mark mark_mem) (W * K))
-    (fun mark C D le holds sight within => (holds sight within).trans
-      (mul_le_mul_of_nonneg_right le (total_nonneg sight.levels_nonneg)))
-  obtain ⟨D, D_nonneg, larger⟩ := exists_constant (Set.finite_univ (α := Fin model.names.strains))
-    (P := fun s D => ∀ q y : model.names.Quantity → ℝ, 0 ≤ q → (∀ v, q v ≤ W * y v) → 0 ≤ y →
-      total (model.rise s (rule s)) q ≤ D * total (model.rise s (rule s)) y)
-    (fun s _ => exists_total_le W _)
-    (fun s C D le holds q y q_nonneg below y_nonneg => (holds q y q_nonneg below y_nonneg).trans
-      (mul_le_mul_of_nonneg_right le (total_nonneg y_nonneg)))
-  refine ⟨C * D, mul_nonneg C_nonneg D_nonneg, fun reach now range bears i within => ?_⟩
-  have below := range.levels_le bears one_le read_le i
-  refine (bound _ (range.mark_mem i) (range.sight bears i) fun t t_mem v hidden =>
-    (below v).trans (mul_le_mul_of_nonneg_left (within t t_mem v hidden) W_nonneg)).trans ?_
-  rw [mul_assoc]
-  exact mul_le_mul_of_nonneg_left (larger _ trivial _ _ (range.sight bears i).levels_nonneg
-    below range.census_nonneg) C_nonneg
+            (census now.toState reach) :=
+  exists_value_le limits covered
+    (fun s reading share => (model.strain s).valueOf reading
+      ((model.strain s).growthRate reading * share * reading.cell.rest.B) (rule s))
+    (fun s => model.rise s (rule s)) (fun K mark mark_mem => exists_valueOf_le (keeps mark.1)
+      (limits.least_property mark mark_mem) (limits.greatest_property mark mark_mem) K) K
 
-/-! ### The four inequalities -/
+/-- **The speed at which a cell swims**, backward where it is negative. -/
+noncomputable def swimmingOf (now : model.Posture) (i : now.alive) : ℝ :=
+  (model.strainOf now i).valueOf (model.reading now i) 0 (model.strainOf now i).swimming
+
+/-! ### The five inequalities -/
 
 /-- What a strain adds to a production, times a quantity, is at most a multiple of the
 production. -/
@@ -279,6 +280,33 @@ theorem exists_gain_le (sound : model.isSound) (covered : model.coversDevice) (K
         mul_le_mul_of_nonneg_left parts (by positivity)
     _ = _ := by ring
 
+/-- **Cells swim** no faster than the check says. -/
+theorem exists_swimming_le (sound : model.isSound) (covered : model.coversDevice)
+    (pushes : model.mechanics.enabled) (K : ℝ) :
+    ∃ C : ℝ, 0 ≤ C ∧ ∀ (reach : ℝ) (now : model.Posture)
+      (_ : InRange limits reach now.toState) (_ : model.Bears now),
+      Within (model.production .colony) (census now.toState reach) K → ∀ i : now.alive,
+        |swimmingOf now i| ≤ C * total (model.production .colony) (census now.toState reach) := by
+  let list (s : Fin model.names.strains) := model.rise s (model.strain s).swimming ++
+    model.fall s (model.strain s).swimming
+  obtain ⟨C, C_nonneg, speed⟩ := exists_value_le limits covered
+    (fun s reading _ => |(model.strain s).valueOf reading 0 (model.strain s).swimming|) list
+    (fun K mark mark_mem => exists_abs_swimming_le (isSound_strain sound mark.1)
+      (limits.least_property mark mark_mem) (limits.greatest_property mark mark_mem) K) K
+  have subset s : list s ⊆ model.production .colony := fun t t_mem => by
+    refine List.mem_append_right _ ?_
+    rw [ite_eq_left pushes]
+    exact List.mem_append_right _ (List.mem_flatMap.mpr ⟨s, List.mem_finRange s, t_mem⟩)
+  obtain ⟨D, D_nonneg, part⟩ := exists_constant (Set.finite_univ (α := Fin model.names.strains))
+    (P := fun s D => ∀ q, 0 ≤ q → total (list s) q ≤ D * total (model.production .colony) q)
+    (fun s _ => exists_total_le_of_subset (subset s))
+    (fun s C D le holds q q_nonneg => (holds q q_nonneg).trans
+      (mul_le_mul_of_nonneg_right le (total_nonneg q_nonneg)))
+  refine ⟨C * D, mul_nonneg C_nonneg D_nonneg, fun reach now range bears within i => ?_⟩
+  rw [mul_assoc]
+  exact (speed reach now range bears i (within.of_subset (subset _))).trans
+    (mul_le_mul_of_nonneg_left (part _ trivial _ range.census_nonneg) C_nonneg)
+
 /-- **A cell makes a species** no faster than the check says. -/
 theorem exists_expression_le (sound : model.isSound) (covered : model.coversDevice)
     (s : Fin model.names.species) (K : ℝ) :
@@ -293,7 +321,7 @@ theorem exists_expression_le (sound : model.isSound) (covered : model.coversDevi
       ((model.strain n).expression s) (.species s) := by
     have strain := isSound_strain sound n
     simp only [Strain.isSound, Bool.and_eq_true] at strain
-    exact of_decide_eq_true strain.1.1.1.1.1.2 s
+    exact of_decide_eq_true strain.1.1.1.1.1.1.2 s
   obtain ⟨C, C_nonneg, rate⟩ := exists_rate_le limits covered
     (fun n => (model.strain n).expression s) (.species s) keeps K
   have subset n : model.rise n ((model.strain n).expression s) ⊆
@@ -324,7 +352,7 @@ theorem exists_release_le (sound : model.isSound) (covered : model.coversDevice)
       ((model.strain n).exchange k) (.signal k) := by
     have strain := isSound_strain sound n
     simp only [Strain.isSound, Bool.and_eq_true] at strain
-    exact of_decide_eq_true strain.1.1.1.1.2 k
+    exact of_decide_eq_true strain.1.1.1.1.1.2 k
   obtain ⟨C, C_nonneg, rate⟩ := exists_rate_le limits covered
     (fun n => (model.strain n).exchange k) (.signal k) keeps K
   have subset n : (model.rise n ((model.strain n).exchange k)).map (· + of .colony) ⊆
