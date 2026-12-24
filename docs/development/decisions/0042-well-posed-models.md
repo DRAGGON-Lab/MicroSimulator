@@ -1,4 +1,4 @@
-# ADR 0042: the engine runs only models that are well posed
+# ADR 0042: well-posedness is proved about the Model type
 
 - Status: proposed
 - Date: 2026-12-23
@@ -13,7 +13,9 @@ The Lean library ([ADR 0039](0039-lean-mathematics.md)) can settle the question 
 
 ## Decision
 
-**A model runs only if a theorem covers it.** The theorem says that every document the check accepts describes a well-posed model. There is no setting that skips the check. A feature that the engine gains is accepted once the theorem covers it.
+**The proof is about the Model type.** The Lean library holds a type of Model documents, a check that a computer can carry out on one, and a theorem that every document the check accepts describes a well-posed model. The aim is a check that refuses a document only for a reason in its mathematics.
+
+**A run does not depend on the check.** The engine validates a definition as the [format](../../../spec/v1alpha1/model.md) says and runs it, whether or not the theorem covers it. Nobody needs Lean to use MicroSimulator. The theorem does not cover every feature, and the check refuses some models that are harmless, so its verdict is information about a model and no reason to stop a run.
 
 **Well posed means three things.** From every start, and for almost every sequence of random draws, there is exactly one history of the model up to any time, with finitely many events in it. The state at any time then has one probability distribution. And with the same draws, a small enough change to the start makes a small change to the state at a given time. The third holds wherever a history crosses the thresholds of its events cleanly. It cannot hold for a cell that comes exactly to the length it divides at and stalls there, because the least change decides whether it divides, and no rule on documents removes that case. Nor can it hold where two events fall at one instant and one would prevent the other, as when a cell dies of a signal just as the cell that releases it dies. Events that fall together and do not disturb each other, like the divisions of two sisters that grow alike, are crossed cleanly.
 
@@ -49,17 +51,17 @@ The check asks for the following. The first six concern the expressions of a doc
 
 **A reservoir is never overdrawn.** The check compares what a reservoir's ports draw, over the whole of their schedules, with what its feed and other ports bring in. Where the flow answers the cells, the ports' fluxes are not known beforehand, and a model with a reservoir is accepted only if its ports state speeds or every port of the device opens onto that reservoir.
 
-**The check is conservative.** Whether a formula can reach infinity is not decidable in general, so the check refuses some models that are harmless. A refusal names the strain, the rule, the reason, and a form that passes.
+**The check is conservative.** Whether a formula can reach infinity is not decidable in general, so the check refuses some models that are harmless.
 
-**The check exists twice.** Lean holds the check that the theorem is about. The engine holds its own, where it validates a definition, so that documents, builders in every language, and imported SBML all meet it. The Lean library writes documents with their verdicts among its worked examples, and the engine's tests must reach the same verdict on each.
+**The check exists once, in Lean.** Someone who has Lean can read a model file with the library and evaluate the check on it. A second copy in the engine would have to be kept in step with the first, and would serve only to say what the library says already.
 
-**What is not yet proved is said to be so.** [Well-posedness](../well-posedness.md) lists every feature of a model as refused, proved, or to prove. The engine runs the features that are still to prove, and the documentation does not make the promise above until none is left.
+**What is not yet proved is said to be so.** [Well-posedness](../well-posedness.md) lists every feature of a model as refused, proved, or to prove.
 
 ## Consequences
 
 - A prototype of the check on expressions, conditions, transitions, and diffusion accepts 46 of the repository's 51 model documents. The other five are `biopixel` and the conjugation tutorial, which were tried with a probability of changing per step; two examples of a layout's defaults, which leave diffusion at zero; and `everything`, which exists to use every operation. The prototype does not check reservoirs.
 - The default of `diffusion` leaves the format, and documents that rely on it are rewritten.
-- Changing a rate law can turn a model that runs into one that is refused. The refusal comes before the first step.
+- The engine runs models that the check refuses, and nothing in a run says so. Whoever wants to know evaluates the check.
 - The shallow flow may have to change instead of being proved, since it jumps where the depth of a layout does.
 - A model with continuous noise, such as the Brownian motion of cells, needs a theory that the library does not have, and is not added without it.
-- The state of a run that a program edits between steps is the start of a new history, and the check applies to it as to any start.
+- The state of a run that a program edits between steps is the start of a new history.

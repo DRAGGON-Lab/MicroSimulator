@@ -43,7 +43,7 @@ These records state the reasoning behind each major interface of the engine at t
 - [Provider interfaces](0030-provider-interfaces.md)
 - [Contact dynamics steps held on the device](0031-resident-contact-steps.md)
 - [Models declared as data and run natively](0032-native-model.md)
-- [The engine runs only models that are well posed](0042-well-posed-models.md)
+- [Well-posedness is proved about the Model type](0042-well-posed-models.md)
 - [Threaded CPU execution](0027-cpu-threading.md)
 - [Deterministic batch execution](0005-batch-execution.md)
 - [Restartable native model controllers](0014-native-controllers.md) (superseded)
