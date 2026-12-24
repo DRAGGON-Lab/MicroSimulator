@@ -23,6 +23,11 @@ public import MicroSimulator.Transport.Uptake
 public import MicroSimulator.Transport.Positive
 public import MicroSimulator.Transport.Cutoff
 public import MicroSimulator.Transport.Nearby
+public import MicroSimulator.Transport.WeakLaw
+public import MicroSimulator.Transport.WeakContinuity
+public import MicroSimulator.Transport.WeakExistence
+public import MicroSimulator.Transport.Cut
+public import MicroSimulator.Transport.Solutes
 
 /-!
 # Transport
@@ -38,4 +43,10 @@ their amount, which is what cells read. `Diffusing` collects what a device must 
 diffuse in it. `Uptake` proves that what cells take up varies smoothly even where a signal runs out,
 `Positive` holds the facts about fields that are not negative, `Cutoff` proves that a bound on
 solutions makes them last, and `Nearby` that near starts and near rates give near solutions.
+
+`WeakLaw` states a law of change against test fields, for any space of states, and proves the
+inequality from which the balance of energy follows. `WeakContinuity` proves that what changes
+weakly is continuous in time, and `WeakExistence` that a law whose form controls the gradient has a
+solution from every start. `Solutes` is the space of concentrations with which a device tests a
+signal, and `Cut` makes a test field of the positive part of a concentration.
 -/

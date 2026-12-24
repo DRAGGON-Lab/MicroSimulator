@@ -1,5 +1,6 @@
 module
 
+public import MicroSimulator.Transport.Solutes /- contDiff_gradient -/
 public import MicroSimulator.Device.Fields /- solutes -/
 public import MicroSimulator.Transport.Spreading /- unitMode, boxBasis -/
 public import Mathlib.Analysis.Calculus.BumpFunction.FiniteDimension /- smooth cutoffs -/
@@ -33,11 +34,6 @@ variable {a b : Fin 3 → ℝ}
 /-- Fields on a box paired with fields of vectors, both square-integrable. -/
 abbrev BoxPair (a b : Fin 3 → ℝ) :=
   WithLp 2 (BoxField a b × Lp ℝ³ 2 ((volume : Measure ℝ³).restrict (boxRegion a b)))
-
-/-- The gradient of a smooth field is smooth. -/
-theorem contDiff_gradient {φ : ℝ³ → ℝ} (smooth : ContDiff ℝ ∞ φ) : ContDiff ℝ ∞ (∇ φ) :=
-  (InnerProductSpace.toDual ℝ ℝ³).symm.toContinuousLinearEquiv.contDiff.comp
-    (smooth.fderiv_right (by simp))
 
 /-- A continuous field is square-integrable over a box. -/
 theorem memLp_of_continuous {E : Type*} [NormedAddCommGroup E] {f : ℝ³ → E}
