@@ -10,20 +10,21 @@ public import MicroSimulator.Transport.Signals.Steep /- exists_slope_le -/
 # A colony in a flow that answers it
 
 Cells hold the fluid back, so where they are decides how the fluid flows, and the flow carries the
-signals that they read. Such a flow is a function `flow t z` of the time and the numbers of the
-cells. A course of the colony in it is one in the flow `t ↦ flow t (z t)`, which its own numbers
-make. The rates of the colony may depend on all of its numbers, so a cell that the flow moves needs
-nothing new.
+signals that they read. Cells that swim push the fluid as well, as fast as the signals have them
+swim. Such a flow is a function `flow t s` of the time and of what the cells sense, which is all of
+their numbers and what they read. A course of the colony in it is one in the flow that answers what
+its own cells sense, `t ↦ flow t (colony.sensed p z t)`. The rates of the colony may depend on all
+that the cells sense, so a cell that the flow moves needs nothing new.
 
 What is new is that two courses of one colony stand in two flows.
-`IsCourse.norm_contents_sub_le` compares them. The flows differ as the numbers do, and what that
+`IsCourse.norm_contents_sub_le` compares them. The flows differ as the contents do, and what that
 does to a signal is told by the gradient of the signal, `IsCarried.norm_toAmount_sub_le_of_flows`.
 A gradient may be large for a short time, but its square can be integrated over the time, and that
 is enough for Grönwall's inequality.
 
 So a colony has one course from each start, `IsCourse.unique_of_answer`, and it has one for as long
 as its contents stay bounded, `exists_isCourse_of_answer`. The course is found by iteration. Guess
-the numbers, let the flow answer them, and take the numbers of the course in that flow as the next
+what the cells sense, let the flow answer it, and take what they sense in that flow as the next
 guess. All these flows have a common bound, so the gradients have one as well, and each round
 brings two guesses closer by the same rule.
 
@@ -70,7 +71,28 @@ variable {σ κ ι J : Type*} [Fintype κ] [Fintype ι] [Fintype J] {device : De
   [IsFiniteMeasure device.volume] {colony colony' : MovingColony device.volume κ ι J}
   {level : κ → ℝ → σ → ℝ} {D : κ → ℝ} {u u' : ℝ → device.Flow} {T : ℝ}
   {c₀ c₀' : κ → Lp ℝ 2 device.volume} {z₀ z₀' : J → ℝ} {p p' : ℝ → κ → device.SoluteField}
-  {z z' : ℝ → J → ℝ} {flow flow' : ℝ → (J → ℝ) → device.Flow}
+  {z z' : ℝ → J → ℝ} {flow flow' : ℝ → Senses κ ι J → device.Flow}
+
+variable (colony) in
+/-- **What the cells sense** where the signals and the numbers are those of a course at the time
+`t`. -/
+noncomputable abbrev sensed (p : ℝ → κ → device.SoluteField) (z : ℝ → J → ℝ) (t : ℝ) :
+    Senses κ ι J :=
+  colony.senses (contents (fun k => (p t k).fst) (z t))
+
+omit [IsFiniteMeasure device.volume] in
+variable (colony) in
+/-- **A flow that follows what the cells sense follows the contents.** -/
+theorem exists_answer_sub_le (answers : IsTimedRate flow) (R : ℝ) :
+    ∃ L : ℝ, 0 ≤ L ∧ ∀ t (y y' : Contents device.volume κ J), ‖y‖ ≤ R → ‖y'‖ ≤ R →
+      ‖flow t (colony.senses y) - flow t (colony.senses y')‖ ≤ L * ‖y - y'‖ := by
+  obtain ⟨m, -, senses_le⟩ := (colony.isLipschitzWithin_senses R).exists_le
+  obtain ⟨Q, Q_nonneg, senses_near⟩ := colony.isLipschitzWithin_senses R
+  obtain ⟨L, L_nonneg, answer⟩ := answers.near m
+  refine ⟨L * Q, by positivity, fun t y y' y_le y'_le => ?_⟩
+  rw [mul_assoc]
+  exact (answer t _ _ (senses_le y y_le) (senses_le y' y'_le)).trans
+    (mul_le_mul_of_nonneg_left (senses_near y y' y_le y'_le) L_nonneg)
 
 /-! ### Courses in two flows -/
 
@@ -169,17 +191,17 @@ theorem norm_contents_sub_le (course : colony.IsCourse level D u T c₀ z₀ p z
         colony.change s (colony.senses (y s))) j).trans
           (norm_snd_le (colony'.reaction s (y' s) - colony.reaction s (y s)))
 
-/-- The numbers vary continuously along a course. -/
-theorem continuousOn_numbers (course : colony.IsCourse level D u T c₀ z₀ p z) (T_nonneg : 0 ≤ T) :
-    ContinuousOn z (Icc 0 T) :=
-  continuousOn_pi.mpr fun j => (course.numbers j).continuousOn T_nonneg
+/-- What the cells sense varies continuously along a course. -/
+theorem continuousOn_sensed (course : colony.IsCourse level D u T c₀ z₀ p z) (T_nonneg : 0 ≤ T) :
+    ContinuousOn (colony.sensed p z) (Icc 0 T) :=
+  colony.continuous_senses.comp_continuousOn (course.continuousOn_contents T_nonneg)
 
-/-- A flow that answers the numbers of a course can be measured, and it is bounded for its time. -/
+/-- A flow that answers the cells of a course can be measured, and it is bounded for its time. -/
 theorem memLp_answer (course : colony.IsCourse level D u T c₀ z₀ p z)
     (answers : IsTimedRate flow) (T_nonneg : 0 ≤ T) :
-    MemLp (fun t => flow t (z t)) 2 (volume.restrict (Icc 0 T)) := by
+    MemLp (fun t => flow t (colony.sensed p z t)) 2 (volume.restrict (Icc 0 T)) := by
   obtain ⟨w, measurable, ⟨U, w_le⟩, same⟩ := answers.exists_along T_nonneg
-    (course.continuousOn_numbers T_nonneg) 0
+    (course.continuousOn_sensed T_nonneg) 0
   refine (MemLp.of_bound measurable.aestronglyMeasurable U (.of_forall w_le)).ae_eq
     ((ae_restrict_iff' measurableSet_Icc).mpr (.of_forall fun t t_mem => ?_))
   have now := same t
@@ -258,15 +280,16 @@ theorem sq_norm_contents_sub_le (course : colony.IsCourse level D u T c₀ z₀ 
   exact t_mem.2
 
 /-- **A colony in a flow that answers it has one course** from each start. -/
-theorem unique_of_answer (course : colony.IsCourse level D (fun t => flow t (z t)) T c₀ z₀ p z)
-    (course' : colony.IsCourse level D (fun t => flow t (z' t)) T c₀ z₀ p' z')
+theorem unique_of_answer
+    (course : colony.IsCourse level D (fun t => flow t (colony.sensed p z t)) T c₀ z₀ p z)
+    (course' : colony.IsCourse level D (fun t => flow t (colony.sensed p' z' t)) T c₀ z₀ p' z')
     (D_nonneg : ∀ k, 0 ≤ D k) (answers : IsTimedRate flow) (T_nonneg : 0 ≤ T) :
     ∀ t ∈ Icc 0 T, (∀ k, (p t k).fst = (p' t k).fst) ∧ z t = z' t := by
   intro t t_mem
   obtain ⟨R, within⟩ := course.exists_le T_nonneg
   obtain ⟨R', within'⟩ := course'.exists_le T_nonneg
   obtain ⟨K, -, react⟩ := colony.exists_reaction_sub_le (max R R')
-  obtain ⟨L, L_nonneg, answer⟩ := answers.near (max R R')
+  obtain ⟨L, -, answer⟩ := colony.exists_answer_sub_le answers (max R R')
   have size (t) (t_mem : t ∈ Icc 0 T) := (within t t_mem).trans (le_max_left R R')
   have size' (t) (t_mem : t ∈ Icc 0 T) := (within' t t_mem).trans (le_max_right R R')
   have near := course.sq_norm_contents_sub_le course' D_nonneg
@@ -276,10 +299,7 @@ theorem unique_of_answer (course : colony.IsCourse level D (fun t => flow t (z t
       exact react t _ _ (size' t t_mem) (size t t_mem))
     (fun t t_mem => by
       rw [zero_add]
-      exact (answer t _ _ ((norm_snd_le _).trans (size' t t_mem))
-        ((norm_snd_le _).trans (size t t_mem))).trans (mul_le_mul_of_nonneg_left
-          (norm_snd_le (contents (fun k => (p' t k).fst) (z' t) -
-            contents (fun k => (p t k).fst) (z t))) L_nonneg)) le_rfl le_rfl t t_mem
+      exact answer t _ _ (size' t t_mem) (size t t_mem)) le_rfl le_rfl t t_mem
   have start : contents (device := device) (fun k => (p' 0 k).fst) (z' 0) =
       contents (fun k => (p 0 k).fst) (z 0) := by
     simp only [course.c_start, course'.c_start, course.z_start, course'.z_start]
@@ -350,38 +370,40 @@ theorem exists_isCourse_of_bound (carries : ∀ k, device.Carries (level k) (D k
     (z₀_nonneg : ∀ j, ¬colony.signed j → 0 ≤ z₀ j) {B : ℝ}
     (bound : ∀ t ∈ Icc 0 T, ∀ u p z, MemLp u 2 (volume.restrict (Icc 0 t)) →
       colony.IsCourse level D u t c₀ z₀ p z → ‖contents (fun k => (p t k).fst) (z t)‖ ≤ B) :
-    ∃ p z, colony.IsCourse level D (fun t => flow t (z t)) T c₀ z₀ p z := by
+    ∃ p z, colony.IsCourse level D (fun t => flow t (colony.sensed p z t)) T c₀ z₀ p z := by
   classical
   let R : ℝ := |B|
-  have R_nonneg : 0 ≤ R := abs_nonneg B
-  obtain ⟨L, L_nonneg, answer⟩ := answers.near R
+  obtain ⟨m, m_nonneg, senses_le⟩ := (colony.isLipschitzWithin_senses R).exists_le
+  obtain ⟨Q, Q_nonneg, senses_near⟩ := colony.isLipschitzWithin_senses R
+  obtain ⟨L, L_nonneg, answer⟩ := answers.near m
   obtain ⟨C, zero_le⟩ := answers.zero_le
   obtain ⟨K, K_nonneg, react⟩ := colony.exists_reaction_sub_le R
-  let W := |C| + L * R
+  let W := |C| + L * m
   have W_nonneg : 0 ≤ W := by positivity
   -- the flow that answers a guess, which is held within the bound
-  let held (w : J → ℝ) : J → ℝ := retract R w
-  have held_le (w : J → ℝ) : ‖held w‖ ≤ R := (norm_retract R_nonneg w).trans_le (min_le_right _ _)
-  have held_near (w w' : J → ℝ) : ‖held w - held w'‖ ≤ 2 * ‖w - w'‖ :=
-    norm_retract_sub_le R_nonneg w w'
+  let held (s : Senses κ ι J) : Senses κ ι J := retract m s
+  have held_le (s : Senses κ ι J) : ‖held s‖ ≤ m :=
+    (norm_retract m_nonneg s).trans_le (min_le_right _ _)
+  have held_near (s s' : Senses κ ι J) : ‖held s - held s'‖ ≤ 2 * ‖s - s'‖ :=
+    norm_retract_sub_le m_nonneg s s'
   have held_continuous : Continuous held := (LipschitzWith.of_dist_le_mul (K := 2) fun x y => by
     rw [dist_eq_norm, dist_eq_norm]
     exact held_near x y).continuous
-  let there (w : ℝ → J → ℝ) (t : ℝ) : device.Flow := flow t (held (w t))
-  have there_le (w : ℝ → J → ℝ) (t : ℝ) : ‖there w t‖ ≤ W := by
+  let there (w : ℝ → Senses κ ι J) (t : ℝ) : device.Flow := flow t (held (w t))
+  have there_le (w : ℝ → Senses κ ι J) (t : ℝ) : ‖there w t‖ ≤ W := by
     have moved := answer t (held (w t)) 0 (held_le _) (by rwa [norm_zero])
     rw [sub_zero] at moved
     simp only [W, there]
     linarith [norm_le_norm_add_norm_sub' (flow t (held (w t))) (flow t 0), zero_le t,
       le_abs_self C, mul_le_mul_of_nonneg_left (held_le (w t)) L_nonneg]
-  have there_measurable {w : ℝ → J → ℝ} (continuous : Continuous w) :
+  have there_measurable {w : ℝ → Senses κ ι J} (continuous : Continuous w) :
       AEStronglyMeasurable (there w) volume :=
     (answers.along (held_continuous.comp continuous)).aestronglyMeasurable
-  have there_square {w : ℝ → J → ℝ} (continuous : Continuous w) (t : ℝ) :
+  have there_square {w : ℝ → Senses κ ι J} (continuous : Continuous w) (t : ℝ) :
       MemLp (there w) 2 (volume.restrict (Icc 0 t)) :=
     .of_bound (there_measurable continuous).restrict W (.of_forall (there_le w))
   -- the course in that flow
-  have leads (w : ℝ → J → ℝ) (continuous : Continuous w) :
+  have leads (w : ℝ → Senses κ ι J) (continuous : Continuous w) :
       ∃ q : (ℝ → κ → device.SoluteField) × (ℝ → J → ℝ),
         colony.IsCourse level D (there w) T c₀ z₀ q.1 q.2 := by
     obtain ⟨p, z, course⟩ := colony.exists_isCourse (u := there w)
@@ -389,21 +411,22 @@ theorem exists_isCourse_of_bound (carries : ∀ k, device.Carries (level k) (D k
       c₀_nonneg c₀_bounded z₀_nonneg fun t t_mem p z course =>
         bound t t_mem _ p z (there_square continuous t) course
     exact ⟨(p, z), course⟩
-  let next (w : ℝ → J → ℝ) : (ℝ → κ → device.SoluteField) × (ℝ → J → ℝ) :=
+  let next (w : ℝ → Senses κ ι J) : (ℝ → κ → device.SoluteField) × (ℝ → J → ℝ) :=
     if continuous : Continuous w then (leads w continuous).choose else 0
-  have next_course {w : ℝ → J → ℝ} (continuous : Continuous w) :
+  have next_course {w : ℝ → Senses κ ι J} (continuous : Continuous w) :
       colony.IsCourse level D (there w) T c₀ z₀ (next w).1 (next w).2 := by
     simp only [next, dite_eq_left continuous]
     exact (leads w continuous).choose_spec
-  have within {w : ℝ → J → ℝ} (continuous : Continuous w) (t : ℝ) (t_mem : t ∈ Icc 0 T) :
+  have within {w : ℝ → Senses κ ι J} (continuous : Continuous w) (t : ℝ) (t_mem : t ∈ Icc 0 T) :
       ‖contents (device := device) (fun k => ((next w).1 t k).fst) ((next w).2 t)‖ ≤ R :=
     (bound t t_mem _ _ _ (there_square continuous t) ((next_course continuous).mono t_mem)).trans
       (le_abs_self B)
   obtain ⟨G, G_nonneg, steep_le⟩ := exists_steepness_le (colony := colony) carries T_nonneg W ‖c₀‖ R
   -- each round brings two guesses closer
-  have closer (w' w : ℝ → J → ℝ) (continuous' : Continuous w') (continuous : Continuous w) :
-      ∀ t ∈ Icc 0 T, ‖(next w').2 t - (next w).2 t‖ ^ 2 ≤
-        (4 * L * Real.exp (K * T)) ^ 2 * G * ∫ s in 0..t, ‖w' s - w s‖ ^ 2 := by
+  have closer (w' w : ℝ → Senses κ ι J) (continuous' : Continuous w') (continuous : Continuous w) :
+      ∀ t ∈ Icc 0 T, ‖colony.sensed (next w').1 (next w').2 t -
+        colony.sensed (next w).1 (next w).2 t‖ ^ 2 ≤
+          (Q * (4 * L) * Real.exp (K * T)) ^ 2 * G * ∫ s in 0..t, ‖w' s - w s‖ ^ 2 := by
     intro t t_mem
     have course := next_course continuous
     have course' := next_course continuous'
@@ -476,25 +499,27 @@ theorem exists_isCourse_of_bound (carries : ∀ k, device.Carries (level k) (D k
       intervalIntegral.integral_nonneg t_mem.1 fun _ _ => sq_nonneg _
     have gap_nonneg : 0 ≤ gap := intervalIntegral.integral_nonneg t_mem.1 fun s _ =>
       mul_nonneg (norm_nonneg _) (steepness_nonneg _ s)
-    calc ‖(next w').2 t - (next w).2 t‖ ^ 2 ≤ (4 * L * gap * Real.exp (K * t)) ^ 2 :=
-          pow_le_pow_left₀ (norm_nonneg _) ((norm_snd_le (y' t - y t)).trans near) 2
-      _ ≤ (4 * L * gap * Real.exp (K * T)) ^ 2 := by
+    have sensed := (senses_near _ _ (within continuous' t t_mem) (within continuous t t_mem)).trans
+      (mul_le_mul_of_nonneg_left near Q_nonneg)
+    calc ‖colony.sensed (next w').1 (next w').2 t - colony.sensed (next w).1 (next w).2 t‖ ^ 2 ≤
+        (Q * (4 * L * gap * Real.exp (K * t))) ^ 2 := pow_le_pow_left₀ (norm_nonneg _) sensed 2
+      _ ≤ (Q * (4 * L * gap * Real.exp (K * T))) ^ 2 := by
           gcongr
           exact t_mem.2
-      _ = (4 * L * Real.exp (K * T)) ^ 2 * gap ^ 2 := by ring
-      _ ≤ (4 * L * Real.exp (K * T)) ^ 2 * ((∫ s in 0..t, ‖w' s - w s‖ ^ 2) * G) :=
+      _ = (Q * (4 * L) * Real.exp (K * T)) ^ 2 * gap ^ 2 := by ring
+      _ ≤ (Q * (4 * L) * Real.exp (K * T)) ^ 2 * ((∫ s in 0..t, ‖w' s - w s‖ ^ 2) * G) :=
           mul_le_mul_of_nonneg_left (square.trans
             (mul_le_mul_of_nonneg_left steep rest_nonneg)) (sq_nonneg _)
       _ = _ := by ring
-  obtain ⟨w, continuous, fixed⟩ := exists_fixed_course (E := J → ℝ) T_nonneg (by positivity)
-    (fun w => (next w).2) (fun w continuous => continuousOn_pi.mpr fun j =>
-      ((next_course continuous).numbers j).continuousOn T_nonneg) closer
+  obtain ⟨w, continuous, fixed⟩ := exists_fixed_course (E := Senses κ ι J) T_nonneg
+    (by positivity) (fun w => colony.sensed (next w).1 (next w).2)
+    (fun w continuous => (next_course continuous).continuousOn_sensed T_nonneg) closer
   have course := next_course continuous
   refine ⟨(next w).1, (next w).2, course.congr_flow T_nonneg fun t t_mem => ?_⟩
-  have same : (next w).2 t = w t := fixed t t_mem
-  have w_le : ‖w t‖ ≤ R := by
+  have same : colony.sensed (next w).1 (next w).2 t = w t := fixed t t_mem
+  have w_le : ‖w t‖ ≤ m := by
     rw [← same]
-    exact (norm_snd_le _).trans (within continuous t t_mem)
+    exact senses_le _ (within continuous t t_mem)
   simp only [there, held, same, retract_of_le w_le]
 
 /-! ### Rates that are cut off -/
@@ -619,9 +644,10 @@ theorem exists_isCourse_of_answer (carries : ∀ k, device.Carries (level k) (D 
     (c₀_bounded : ∀ k, ∃ M, ∀ᵐ x ∂device.volume, |c₀ k x| ≤ M)
     (z₀_nonneg : ∀ j, ¬colony.signed j → 0 ≤ z₀ j)
     (whole : ∀ z i, ∫ x, (colony.near z i).w x ∂device.volume ≤ 1) {B : ℝ}
-    (bound : ∀ t ∈ Icc 0 T, ∀ p z, colony.IsCourse level D (fun t => flow t (z t)) t c₀ z₀ p z →
-      ‖contents (fun k => (p t k).fst) (z t)‖ ≤ B) :
-    ∃ p z, colony.IsCourse level D (fun t => flow t (z t)) T c₀ z₀ p z := by
+    (bound : ∀ t ∈ Icc 0 T, ∀ p z,
+      colony.IsCourse level D (fun t => flow t (colony.sensed p z t)) t c₀ z₀ p z →
+        ‖contents (fun k => (p t k).fst) (z t)‖ ≤ B) :
+    ∃ p z, colony.IsCourse level D (fun t => flow t (colony.sensed p z t)) T c₀ z₀ p z := by
   -- cut the rates off beyond what the cells sense of contents below this number
   let most : ℝ := max B ‖contents c₀ z₀‖ + 1
   obtain ⟨R, -, senses_le⟩ := (colony.isLipschitzWithin_senses most).exists_le
@@ -630,7 +656,7 @@ theorem exists_isCourse_of_answer (carries : ∀ k, device.Carries (level k) (D 
     answers c₀_nonneg c₀_bounded z₀_nonneg cut_le
   have true_of {t : ℝ} (t_mem : t ∈ Icc 0 T)
       (small : ∀ s ∈ Icc 0 t, ‖contents (fun k => (p s k).fst) (z s)‖ ≤ most) :
-      colony.IsCourse level D (fun t => flow t (z t)) t c₀ z₀ p z :=
+      colony.IsCourse level D (fun t => flow t (colony.sensed p z t)) t c₀ z₀ p z :=
     (course.mono t_mem).of_cut t_mem.1 fun s s_mem => senses_le _ (small s s_mem)
   have start : contents (device := device) (fun k => (p 0 k).fst) (z 0) = contents c₀ z₀ := by
     simp only [course.c_start, course.z_start]

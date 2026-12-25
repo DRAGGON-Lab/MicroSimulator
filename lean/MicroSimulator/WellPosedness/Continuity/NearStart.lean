@@ -205,7 +205,7 @@ theorem exists_course_near {device : Device Side} [IsFiniteMeasure device.volume
             level D u alike.t T' c₀' z₀' p' z' →
               ∀ t ∈ Icc 0 T', (∀ k, ‖(p' t k).fst - (p t k).fst‖ < ε) ∧ ‖z' t - z t‖ < ε := by
   -- the flow is the same whatever the cells do
-  have answers : IsTimedRate fun t (_ : Number start → ℝ) => u t :=
+  have answers : IsTimedRate fun t (_ : Sensed start) => u t :=
     ⟨fun _ => ⟨0, le_rfl, fun _ _ _ _ _ => by simp⟩, bounded, fun _ => measurable⟩
   obtain ⟨M, course_near⟩ := MovingColony.IsCourse.exists_near course carries answers T_nonneg
   obtain ⟨L, takes_le⟩ := exists_takes_le inRange sound weights M
