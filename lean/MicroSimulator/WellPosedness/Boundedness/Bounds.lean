@@ -384,7 +384,7 @@ theorem exists_bound (sound : model.isSound) (covered : model.coversDevice)
       beginning (fun j => (stretch j).length) (N + 1) ≤ T →
       N ≤ M ∧ ∀ j ≤ N, ∀ t ∈ Icc 0 (stretch j).length,
         InRange limits B ((stretch j).posture t).toState ∧
-        (∀ k, ∫ x in model.device.Ω, ((stretch j).posture t).c k x ≤ B) ∧
+        (∀ k, ∫ x, ((stretch j).posture t).c k x ∂model.device.volume ≤ B) ∧
         ∀ i s, (((stretch j).posture t).cell i).q s ≤ B := by
   obtain ⟨B, bound⟩ := exists_piece_le sound covered endless inRange T
   obtain ⟨Λ, Λ_nonneg, slow⟩ := exists_hazard_le limits sound covered B

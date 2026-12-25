@@ -1,6 +1,7 @@
 module
 
 public import MicroSimulator.Coupling.Colony.MovingCourse /- IsCourse -/
+public import MicroSimulator.Transport.Signals.Fed /- Device.fed -/
 public import MicroSimulator.WellPosedness.Equations.Evolution /- drifts, rotates -/
 public import MicroSimulator.WellPosedness.Equations.Moving /- Model.moving -/
 
@@ -503,7 +504,7 @@ theorem isSolution_motionOf (T_nonneg : 0 ≤ T) (pressed : ∀ i, (start.cell i
     (c_nonneg : ∀ k, ∀ t ∈ Icc 0 T, 0 ≤ (p t k).fst)
     (c_bounded : ∀ k, ∃ M, ∀ t ∈ Icc 0 T, ∀ᵐ x ∂model.device.volume, |(p t k).fst x| ≤ M)
     (transports : ∀ k φ, model.device.IsTestSolute 0 φ →
-      Integrates T (fun t => ∫ x in model.device.Ω, (p t k).fst x * φ x)
+      Integrates T (fun t => ∫ x, (p t k).fst x * φ x ∂model.device.volume)
         fun t => model.coupled.transport ((motionOf p z).instant start.t t) k φ) :
     model.coupled.IsSolution T start (motionOf p z) := by
   have senses (t) (t_mem : t ∈ Icc 0 T) : Senses (motionOf p z) t (sensedOf p z t) :=
@@ -650,6 +651,8 @@ structure Weights.AreTents (weights : Weights start model.device.volume) : Prop 
   near_eq : ∀ z i, (weights.near z i).w = model.exchangeKernel.w (cellOf z i).rest
   /-- it covers space by the crowd kernel -/
   around_eq : ∀ z i, (weights.around z i).w = model.coupled.crowdKernel.w (cellOf z i).rest
+  /-- the reservoirs are fed as the document says -/
+  feed_eq : ∀ k, weights.feed k = model.device.fed (model.feed k)
 
 variable {limits : model.Limits} {reach : ℝ} (inRange : InRange limits reach start)
   (sound : model.isSound) [IsFiniteMeasure model.device.volume]
@@ -662,31 +665,32 @@ theorem transport_eq
     {w : model.device.Flow} (flowing : motion.u t =ᵐ[model.device.volume] w.1)
     (k : Fin model.names.signals) {φ : ℝ³ → ℝ} (test : model.device.IsTestSolute 0 φ) :
     model.coupled.transport (motion.instant start.t t) k φ =
-      (∫ x in model.device.Ω,
-          ⟪(motion.c t k).fst x • w.1 x - model.coupled.D k • (motion.c t k).snd x, ∇ φ x⟫) -
-        0 * (∫ x in model.device.Ω, (motion.c t k).fst x * φ x) +
-        ∫ x in model.device.Ω,
-          (moving sound inRange weights).signalRate 2 s k (motion.c t k).fst x * φ x := by
+      (∫ x, ⟪(motion.c t k).fst x • w.1 x - model.coupled.D k • (motion.c t k).snd x, ∇ φ x⟫
+          ∂model.device.volume) -
+        0 * (∫ x, (motion.c t k).fst x * φ x ∂model.device.volume) -
+        (∫ x, model.device.overflow w.1 x * ((motion.c t k).fst x * φ x) ∂model.device.volume) +
+        ∫ x, (moving sound inRange weights).signalRate 2 s k (motion.c t k).fst x * φ x
+          ∂model.device.volume := by
   have near_read (i : start.alive) (f : ℝ³ → ℝ) :
       model.exchangeKernel.read (motion.rod t i) f =
-        ∫ x in model.device.Ω, (weights.near s.2 i).w x * f x := by
+        ∫ x, (weights.near s.2 i).w x * f x ∂model.device.volume := by
     rw [tents.near_eq s.2 i, senses.rod_eq i]
-    rfl
+    exact model.exchangeKernel.read_eq _ _
   -- flow and diffusion
-  have spreads : ∫ x in model.device.Ω, ⟪(motion.c t k).fst x • motion.u t x -
+  have spreads : ∫ x, ⟪(motion.c t k).fst x • motion.u t x -
       (model.coupled.D k * model.coupled.slowing (motion.rod t) (fun i => (motion.cell t i).mark) x)
-        • (motion.c t k).snd x, ∇ φ x⟫ =
-      ∫ x in model.device.Ω,
-        ⟪(motion.c t k).fst x • w.1 x - model.coupled.D k • (motion.c t k).snd x, ∇ φ x⟫ := by
+        • (motion.c t k).snd x, ∇ φ x⟫ ∂model.device.volume =
+      ∫ x, ⟪(motion.c t k).fst x • w.1 x - model.coupled.D k • (motion.c t k).snd x, ∇ φ x⟫
+        ∂model.device.volume := by
     refine integral_congr_ae ?_
     filter_upwards [flowing] with x same
     change ⟪_ - (model.coupled.D k * 1) • _, _⟫ = _
     rw [same, mul_one]
   -- what the cells break down
-  have broken : ∫ x in model.device.Ω, model.coupled.loss (motion.instant start.t t) k x *
-      (motion.c t k).fst x * φ x =
-      ∑ i, breaksOf s i k * ∫ x in model.device.Ω,
-        (weights.around s.2 i).w x * ((motion.c t k).fst x * φ x) := by
+  have broken : ∫ x, model.coupled.loss (motion.instant start.t t) k x *
+      (motion.c t k).fst x * φ x ∂model.device.volume =
+      ∑ i, breaksOf s i k * ∫ x, (weights.around s.2 i).w x * ((motion.c t k).fst x * φ x)
+        ∂model.device.volume := by
     have part (i : start.alive) : Integrable (fun x => breaksOf s i k *
         ((weights.around s.2 i).w x * ((motion.c t k).fst x * φ x))) model.device.volume :=
       ((test.integrable_mul (motion.c t k).fst).bdd_mul (c := (weights.around s.2 i).most)
@@ -705,13 +709,23 @@ theorem transport_eq
     change _ * _ * model.coupled.crowdKernel.w (motion.rod t i) x * _ * _ = _
     rw [weight, ← senses.degradation_eq i k, mul_assoc, mul_assoc]
     rfl
+  -- what runs over from the reservoirs, and what they are fed
+  have same : motion.u t = w.1 := Lp.ext flowing
+  have fed : ∫ x, (weights.feed k).w x * φ x ∂model.device.volume =
+      ∑ j ∈ model.device.reservoirs.held, model.device.reservoirs.size j *
+        (model.device.reservoirs.renewal j * model.feed k j *
+          φ (model.device.reservoirs.mouth j)) := by
+    rw [tents.feed_eq k]
+    exact Device.integral_atMouths_mul (areApart (opensApart_of_isSound sound)) _ φ
   rw [(moving sound inRange weights).integral_signalRate_mul s k _ test.integrable_mul,
     zero_mul, sub_zero]
   unfold CoupledModel.transport
-  refine (congrArg₂ (· + ·) (congrArg₂ (· - ·) spreads broken) (Finset.sum_congr rfl fun i _ => ?_ :
-    _ = ∑ i, (max (givesOf s i k) 0 * (∫ x in model.device.Ω, (weights.near s.2 i).w x * φ x) -
-      max (-givesOf s i k) 0 / s.1 i k * (∫ x in model.device.Ω,
-        (weights.near s.2 i).w x * ((motion.c t k).fst x * φ x))))).trans ?_
+  refine (congrArg₂ (· + ·) (congrArg₂ (· + ·) (congrArg₂ (· - ·) (congrArg₂ (· - ·) spreads broken)
+    (congrArg (fun u => ∫ x, model.device.overflow u x * ((motion.c t k).fst x * φ x)
+      ∂model.device.volume) same)) fed.symm) (Finset.sum_congr rfl fun i _ => ?_ :
+    _ = ∑ i, (max (givesOf s i k) 0 * (∫ x, (weights.near s.2 i).w x * φ x ∂model.device.volume) -
+      max (-givesOf s i k) 0 / s.1 i k * (∫ x, (weights.near s.2 i).w x *
+        ((motion.c t k).fst x * φ x) ∂model.device.volume)))).trans ?_
   · rw [senses.exchange_eq i k]
     change _ * model.exchangeKernel.read (motion.rod t i) φ - _ *
       (model.exchangeKernel.read (motion.rod t i) (fun x => (motion.c t k).fst x * φ x) /
@@ -721,9 +735,10 @@ theorem transport_eq
       rfl
     rw [reads, near_read, near_read]
     ring
-  · rw [sub_add, ← Finset.sum_sub_distrib, sub_eq_add_neg, ← Finset.sum_neg_distrib]
-    refine congrArg (_ + ·) (Finset.sum_congr rfl fun i _ => ?_)
-    rw [neg_sub]
-    rfl
+  · have regroup (a b o f x y : ℝ) (y_eq : y = x - b) :
+        a - b - o + f + x = a - o + (y + f) := by
+      rw [y_eq]
+      ring
+    exact regroup _ _ _ _ _ _ (Finset.sum_sub_distrib _ _)
 
 end MicroSimulator.Model

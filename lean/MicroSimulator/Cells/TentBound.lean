@@ -1,7 +1,7 @@
 module
 
+public import MicroSimulator.Cells.Reading /- Kernel.read_eq -/
 public import MicroSimulator.Cells.Tent /- tent, tentMass, Kernel.tent -/
-public import MicroSimulator.Device.Fields /- Device.volume -/
 
 /-!
 # Tents are bounded
@@ -388,9 +388,8 @@ theorem Kernel.setIntegral_tent_le_one (seat : ℝ³ → ℝ³)
 theorem Kernel.read_le {device : Device σ} (kernel : Kernel device) {rod : Rod} {W : ℝ}
     (weight_le : ∀ x, kernel.w rod x ≤ W) {f : ℝ³ → ℝ}
     (f_nonneg : 0 ≤ᵐ[device.volume] f) (integrable : Integrable f device.volume) :
-    kernel.read rod f ≤ W * ∫ x in device.Ω, f x := by
-  unfold Kernel.read
-  rw [← integral_const_mul]
+    kernel.read rod f ≤ W * ∫ x, f x ∂device.volume := by
+  rw [kernel.read_eq, ← integral_const_mul]
   refine integral_mono_of_nonneg ?_ (integrable.const_mul W) ?_
   · filter_upwards [f_nonneg] with x x_nonneg
     exact mul_nonneg (kernel.nonneg rod x) x_nonneg

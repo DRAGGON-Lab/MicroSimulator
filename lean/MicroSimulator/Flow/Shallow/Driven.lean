@@ -41,11 +41,11 @@ variable (device) in
 open Classical in
 /-- **A field that is one in the port `i`** and zero in all others, if there is one. -/
 noncomputable def mark (i : σ) : device.SoluteField :=
-  if stands : (device.solutes (Pi.single i 1)).Nonempty then stands.choose else 0
+  if stands : (device.untied.solutes (Pi.single i 1)).Nonempty then stands.choose else 0
 
 /-- It stands at these levels. -/
-theorem mark_mem {i : σ} (stands : (device.solutes (Pi.single i 1)).Nonempty) :
-    device.mark i ∈ device.solutes (Pi.single i 1) := by
+theorem mark_mem {i : σ} (stands : (device.untied.solutes (Pi.single i 1)).Nonempty) :
+    device.mark i ∈ device.untied.solutes (Pi.single i 1) := by
   rw [mark, dite_eq_left stands]
   exact stands.choose_spec
 
@@ -61,12 +61,12 @@ theorem intake_apply (i : σ) (w : device.Flow) :
 section Levels
 
 variable {F : Finset σ} (closed : ∀ i ∉ F, device.port i = ∅)
-  (stands : ∀ level, (device.solutes level).Nonempty)
+  (stands : ∀ level, (device.untied.solutes level).Nonempty)
 include closed stands
 
 /-- A combination of marks stands at any levels. -/
 theorem sum_mark_mem (level : σ → ℝ) :
-    ∑ i ∈ F, level i • device.mark i ∈ device.solutes level := by
+    ∑ i ∈ F, level i • device.mark i ∈ device.untied.solutes level := by
   refine (solutes_congr fun i some => ?_).subset (sum_mem_solutes F level fun i _ =>
     mark_mem (stands _))
   have i_mem : i ∈ F := by
@@ -76,7 +76,7 @@ theorem sum_mark_mem (level : σ → ℝ) :
 
 /-- **What a flow does to the slope of a field** is what it brings in at the level of each port. -/
 theorem inner_slope_eq_sum {level : σ → ℝ} {q : device.SoluteField}
-    (q_mem : q ∈ device.solutes level) (w : device.Flow) :
+    (q_mem : q ∈ device.untied.solutes level) (w : device.Flow) :
     ⟪q.snd, w.1⟫ = -∑ i ∈ F, level i * device.intake i w := by
   rw [inner_slope_eq q_mem (sum_mark_mem closed stands level) w, snd_sum, sum_inner,
     ← Finset.sum_neg_distrib]
@@ -183,7 +183,7 @@ theorem intake_driven (P : device.Push) {i : σ} (i_mem : i ∈ S) :
 /-- **It is the steady shallow flow** between ports at some pressures. Those that hold a pressure
 hold it, and the others take the pressure that their speed needs. -/
 theorem exists_isShallow_driven {F : Finset σ} (closed : ∀ i ∉ F, device.port i = ∅)
-    (stands : ∀ level, (device.solutes level).Nonempty) (S_subset : S ⊆ F) (P : σ → ℝ)
+    (stands : ∀ level, (device.untied.solutes level).Nonempty) (S_subset : S ⊆ F) (P : σ → ℝ)
     (v : device.Flow) : ∃ P' : σ → ℝ, (∀ i ∉ S, P' i = P i) ∧
       IsShallow R P' (R.driven S (v, -∑ i ∈ F, P i • (device.mark i).snd)) := by
   set f := -∑ i ∈ F, P i • (device.mark i).snd

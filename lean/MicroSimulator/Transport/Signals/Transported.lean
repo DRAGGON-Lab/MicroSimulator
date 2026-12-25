@@ -13,14 +13,14 @@ rate at which the signal is made, two courses are no farther apart than their st
 explain, and nothing becomes negative. This file states these facts for signals in a flow.
 
 `Device.Carries` lists what is asked: the device is bounded, the signal diffuses, the flow can be
-measured and has a greatest energy, and the levels of the ports move along lines but at finitely
-many times, and are bounded and not negative. A signal is bounded, so `Device.signals` is a law for
-bounded fields only. What spreads by the rules of `IsSpreading` are its limits. They are taken in
-two spaces: `Device.transport` is the law for square-integrable fields, and
-`Device.transportAmounts` the one for fields with a finite amount, which is how cells sense a
-signal. The second has the constant one, because transport brings no two amounts farther apart. The
-constant of the first knows the diffusion and the time, and nothing of the flow. Both laws depend on
-the clock as `IsClocked` asks.
+measured, has a greatest energy, and leaves no reservoir to run dry, and the levels of the ports
+move along lines but at finitely many times, and are bounded and not negative. A signal is bounded,
+so `Device.signals` is a law for bounded fields only. What spreads by the rules of `IsSpreading` are
+its limits. They are taken in two spaces: `Device.transport` is the law for square-integrable
+fields, and `Device.transportAmounts` the one for fields with a finite amount, which is how cells
+sense a signal. The second has the constant one, because transport brings no two amounts farther
+apart. The constant of the first knows the diffusion and the time, and nothing of the flow. Both
+laws depend on the clock as `IsClocked` asks.
 -/
 
 @[expose] public section
@@ -44,6 +44,8 @@ structure Device.Carries (device : Device σ) (level : ℝ → σ → ℝ) (D : 
   measurable : AEStronglyMeasurable u MeasureTheory.volume
   /-- the flow has a greatest energy -/
   bounded : ∃ U, ∀ t, ‖u t‖ ≤ U
+  /-- no reservoir runs dry -/
+  supplies : ∀ t, device.Supplies (u t).1
   /-- from any time on, the levels of the ports change in steps -/
   stepped : ∀ a T, 0 ≤ T → device.IsStepped (fun t => level (a + t)) T
   /-- no level is negative -/
@@ -58,19 +60,23 @@ theorem Device.Carries.later (carries : device.Carries level D u) (a : ℝ) :
   D_pos := carries.D_pos
   measurable := carries.measurable.comp_measurePreserving (measurePreserving_add_left _ a)
   bounded := carries.bounded.imp fun _ le t => le _
+  supplies _ := carries.supplies _
   stepped b T T_nonneg := by
     simp only [← add_assoc]
     exact carries.stepped (a + b) T T_nonneg
   level_nonneg _ := carries.level_nonneg _
   level_bounded := carries.level_bounded.imp fun _ le t => le _
 
-/-- What carries a signal in one flow does so in every flow of limited energy. -/
+/-- What carries a signal in one flow does so in every flow of limited energy that leaves no
+reservoir to run dry. -/
 theorem Device.Carries.in_flow (carries : device.Carries level D u) {u' : ℝ → device.Flow}
-    (measurable : AEStronglyMeasurable u' MeasureTheory.volume) (bounded : ∃ U, ∀ t, ‖u' t‖ ≤ U) :
+    (measurable : AEStronglyMeasurable u' MeasureTheory.volume) (bounded : ∃ U, ∀ t, ‖u' t‖ ≤ U)
+    (supplies : ∀ t, device.Supplies (u' t).1) :
     device.Carries level D u' :=
   { carries with
     measurable := measurable
-    bounded := bounded }
+    bounded := bounded
+    supplies := supplies }
 
 /-- The flow is square-integrable in time. -/
 theorem Device.Carries.memLp (carries : device.Carries level D u) (T : ℝ) :
@@ -86,10 +92,11 @@ theorem Device.IsCarried.shift [IsFiniteMeasure device.volume]
   bounded := signal.bounded
   square_integrable := signal.square_integrable
   mem := signal.mem
+  supplies := signal.supplies
   weak φ test := by
     refine (signal.weak φ test).congr T_nonneg fun t _ => ?_
-    have more : ∫ x in device.Ω, (w • (p t).fst + g t) x * φ x =
-        w * (∫ x in device.Ω, (p t).fst x * φ x) + ∫ x in device.Ω, g t x * φ x := by
+    have more : ∫ x, (w • (p t).fst + g t) x * φ x ∂device.volume =
+        w * (∫ x, (p t).fst x * φ x ∂device.volume) + ∫ x, g t x * φ x ∂device.volume := by
       rw [← integral_const_mul, ← integral_add ((test.integrable_mul _).const_mul w)
         (test.integrable_mul _)]
       refine integral_congr_ae ?_
@@ -155,8 +162,9 @@ theorem Device.Carries.isNearlySpreading (carries : device.Carries level D u) (v
       (MeasureTheory.volume.restrict (Icc 0 T)))
     have stepped := carries.stepped 0 T T_mem.1
     simp only [zero_add] at stepped
-    obtain ⟨p, signal, p_start⟩ := Device.exists_isCarried (N := N) (G := G) stepped carries.inside
-      carries.D_pos v_nonneg (carries.memLp T) h_square
+    obtain ⟨p, signal, p_start⟩ := Device.exists_isCarried (N := N) (G := G) stepped
+      carries.inside carries.D_pos v_nonneg (carries.memLp T) (fun t _ => carries.supplies t)
+      h_square
       (fun t i => (abs_of_nonneg (carries.level_nonneg t i)).trans_le (level_le t i))
       (.of_forall fun t _ => (h t).2.choose_spec.mono fun _ le =>
         le.trans ((le_abs_self _).trans (h_le t))) start_le
@@ -198,8 +206,9 @@ theorem Device.Carries.isNearlyClocked (carries : device.Carries level D u) (v_n
     obtain ⟨x', x'_near⟩ := measured.dense.exists_dist_lt x (half_pos ε_pos)
     obtain ⟨η, η_pos, now, slope, allowed, allowed', line⟩ :=
       (carries.stepped (b - 1) 1 zero_le_one).exists_last one_pos
-    obtain ⟨η', η'_pos, settled⟩ := Device.exists_settled carries.inside carries.D_pos v_nonneg U N
-      allowed allowed' x' (by positivity : 0 < ε / (2 * (‖j‖ + 1)))
+    obtain ⟨η', η'_pos, settled⟩ := Device.exists_settled
+      (carries.supplies 0).apart carries.inside carries.D_pos v_nonneg U N allowed allowed' x'
+        (by positivity : 0 < ε / (2 * (‖j‖ + 1)))
     refine ⟨min η η', by positivity, fun a a_mem => ?_⟩
     have r_nonneg : 0 ≤ b - a := sub_nonneg.mpr a_mem.2
     have levels (t : ℝ) (t_mem : t ∈ Ioo 0 (b - a)) :
@@ -212,7 +221,8 @@ theorem Device.Carries.isNearlyClocked (carries : device.Carries level D u) (v_n
       ring
     obtain ⟨p, signal, still⟩ := settled (b - a)
       ⟨r_nonneg, by linarith [a_mem.1, min_le_right η η']⟩ (fun t => u (a + t))
-      (carries.later a).measurable.restrict (fun _ => u_le _) fun t t_mem i => by
+      (carries.later a).measurable.restrict (fun _ => u_le _)
+      (fun _ _ => carries.supplies _) fun t t_mem i => by
         have same : now i + (t - (b - a)) * slope i = level (a + t) i := congrFun (levels t t_mem) i
         rw [same, abs_of_nonneg (carries.level_nonneg _ i)]
         exact level_le _ i

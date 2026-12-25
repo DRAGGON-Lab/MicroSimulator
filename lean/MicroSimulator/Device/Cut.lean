@@ -54,6 +54,18 @@ theorem carve_subset : (device.carve shape).Ω ⊆ device.Ω := sdiff_subset
 /-- A wall leaves a part of a device. -/
 theorem within_subset : (device.within shape).Ω ⊆ device.Ω := inter_subset_left
 
+/-- **A cut adds no area** to the boundary of a device. -/
+theorem area_cut_le {Ω : Set ℝ³} {open_Ω : IsOpen Ω} {sign : ℝ} {s : Set ℝ³}
+    (s_subset : s ⊆ frontier device.Ω) :
+    (device.cut shape Ω open_Ω sign).area s ≤ device.area s := by
+  have none : (shape.area.restrict (frontier Ω \ frontier device.Ω)) s = 0 := by
+    have measurable (s : Set ℝ³) : MeasurableSet (frontier s) := isClosed_frontier.measurableSet
+    rw [Measure.restrict_apply' ((measurable _).diff (measurable _)),
+      (disjoint_sdiff_right.mono_left s_subset).inter_eq, measure_empty]
+  change (device.area.restrict (frontier Ω) + _) s ≤ _
+  rw [Measure.add_apply, none, add_zero]
+  exact Measure.restrict_apply_le _ _
+
 /-- Of a port of a device, a cut leaves a part. -/
 theorem port_cut_subset {Ω : Set ℝ³} {open_Ω : IsOpen Ω} {sign : ℝ} (i : σ) :
     (device.cut shape Ω open_Ω sign).port i ⊆ device.port i := inter_subset_left

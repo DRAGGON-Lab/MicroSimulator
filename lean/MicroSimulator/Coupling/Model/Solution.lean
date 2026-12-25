@@ -140,7 +140,7 @@ structure CoupledModel.IsSolution {σ κ ξ η M : Type*} [DecidableEq η] {devi
   c_bounded : ∀ k, ∃ M, ∀ t ∈ Icc 0 T, ∀ᵐ x ∂device.volume, |(motion.c t k).fst x| ≤ M
   /-- the signals obey their law of transport -/
   transports : ∀ k φ, device.IsTestSolute 0 φ →
-    Integrates T (fun t => ∫ x in device.Ω, (motion.c t k).fst x * φ x)
+    Integrates T (fun t => ∫ x, (motion.c t k).fst x * φ x ∂device.volume)
       fun t => model.transport (motion.instant start.t t) k φ
 
 variable {σ κ ξ η M : Type*} [DecidableEq η] {device : Device σ}

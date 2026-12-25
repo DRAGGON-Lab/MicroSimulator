@@ -3,6 +3,7 @@ module
 public import Mathlib.Data.Rat.Floor /- ⌈⌉₊ -/
 public import MicroSimulator.Document.Check.Bound /- Bound, Expression.bound, isSoundCondition -/
 public import MicroSimulator.Document.Check.Passage /- Shape.isGap -/
+public import MicroSimulator.Document.Check.Supply /- isSupplied -/
 public import MicroSimulator.Document.Format.Resolved /- Model, Model.resolved -/
 
 /-!
@@ -53,6 +54,8 @@ random and at a bounded rate, so that only so many fall in any time. A strain al
 cells of others, so its rules are checked over a `Range` that holds its founders and every cell that
 may come to be one of it. The check asks whether daughters may multiply a species of the whole line,
 since a line may do so in one strain and grow on it in the next.
+
+*No reservoir is overdrawn.* `Supply` compares what the ports draw with what the feed replaces.
 
 *Every push has a direction.* A round wall pushes a cell toward its middle, so it must be wider than
 the cells that it holds.
@@ -716,12 +719,6 @@ def _root_.MicroSimulator.Document.Schedule.isOrdered (schedule : Schedule) : Bo
 def _root_.MicroSimulator.Document.Schedule.isNonneg (schedule : Schedule) : Bool :=
   0 ≤ schedule.initial && schedule.changes.all fun change => 0 ≤ change.2
 
-/-- **The ports that a device lists.** -/
-def _root_.MicroSimulator.Document.Shape.ports {names : Vocabulary} :
-    Shape names → List (Port names)
-  | .chamber _ _ _ ports | .layout _ _ _ ports _ => ports
-  | _ => []
-
 /-- **No two ports touch**, and one of them holds a pressure. Two that touch would drive an infinite
 flux around the edge where they meet if their pressures differ, and where all state a speed, the
 fluid may have nowhere to go. -/
@@ -742,7 +739,7 @@ def opensApart : Bool :=
 def isSound : Bool :=
   decide (∀ s, (model.strain s).isSound (model.rangeOf s)) &&
     model.isTame && model.fits && model.opensApart && model.isLineal && model.isPooled &&
-    model.holdsMatrix && model.clings && model.chains
+    model.holdsMatrix && model.clings && model.chains && model.isSupplied
 
 variable {model} in
 /-- **What the check says of a model**, one fact for each condition. -/
@@ -765,13 +762,17 @@ structure Facts (model : Model) : Prop where
   clings : ∀ s other, ((model.strain s).cohesion other).all fun force : Positive =>
     model.mechanics.enabled && decide ((force : ℚ) < model.mechanics.contactStiffness * (1 / 10)) &&
       (s = other || ((model.strain other).cohesion s).isNone)
+  /-- no reservoir is ever overdrawn -/
+  supplied : model.isSupplied
 
 variable {model} in
 /-- **A sound model meets every condition.** -/
 theorem facts (sound : model.isSound) : Facts model := by
   simp only [isSound, Bool.and_eq_true, decide_eq_true_eq] at sound
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨strain, tame⟩, fits⟩, opens⟩, lineal⟩, pooled⟩, matrix⟩, clings⟩, _⟩ := sound
-  exact ⟨strain, tame, fits, opens, lineal, pooled, matrix, by simpa [Model.clings] using clings⟩
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨strain, tame⟩, fits⟩, opens⟩, lineal⟩, pooled⟩, matrix⟩, clings⟩, _⟩,
+    supplied⟩ := sound
+  exact ⟨strain, tame, fits, opens, lineal, pooled, matrix, by simpa [Model.clings] using clings,
+    supplied⟩
 
 /-! ### What is covered -/
 
@@ -782,16 +783,14 @@ def coversStrain (strain : Strain model.names) : Bool :=
   strain.diffusionInside.1 = 1
 
 /-- A device is covered: a floor, a dish, or a chamber, as which a layout is written.
-A model with signals or ports has a region for them, and none of its ports opens onto a reservoir.
-Walls that block signals may stand anywhere in a chamber without ports, and in one with ports they
-leave a gap to the fluid, over one floor. -/
+A model with signals or ports has a region for them. Walls that block signals may stand anywhere in
+a chamber without ports, and in one with ports they leave a gap to the fluid, over one floor. -/
 def coversDevice : Bool :=
   match model.environment.device with
   | .substrate => model.names.signals = 0
   | .chamber _ lattice _ ports =>
     (lattice.isSome || (model.names.signals = 0 && ports.isEmpty)) &&
-      model.environment.device.isGap &&
-      ports.all (·.reservoir.isNone)
+      model.environment.device.isGap
   | .dish .. => true
   | .layout .. => false
 
@@ -813,7 +812,7 @@ chamber, and answer them. -/
 def isCovered : Bool :=
   decide (∀ s, model.coversStrain (model.strain s)) && model.coversDevice &&
   model.coversFeedback &&
-  model.environment.reservoirs.isEmpty && model.environment.adhesion.strength = 0
+  model.environment.adhesion.strength = 0
 
 /-! ### The check -/
 

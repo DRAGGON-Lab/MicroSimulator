@@ -199,6 +199,43 @@ theorem measurableEmbedding_facePoint (i : Fin 3) (c : ℝ) :
     · exact continuous_const.finInsertNth i continuous_id
   exact toCoordinates.symm.toHomeomorph.measurableEmbedding.comp inserted
 
+/-- **Of a rectangle in a side of a box** no more area lies in the boundary than its two edges
+span. -/
+theorem boxArea_rectangle_le (ordered : ∀ i, a i < b i) {i : Fin 3} {c : ℝ}
+    (side : c = a i ∨ c = b i) (low high : Fin 2 → ℝ) :
+    boxArea a b {x | x i = c ∧ ∀ j, low j ≤ x (i.succAbove j) ∧ x (i.succAbove j) ≤ high j} ≤
+      ∏ j, ENNReal.ofReal (high j - low j) := by
+  set S := {x : ℝ³ | x i = c ∧ ∀ j, low j ≤ x (i.succAbove j) ∧ x (i.succAbove j) ≤ high j}
+  have on_face (k : Fin 3) (d : ℝ) :
+      Measure.map (facePoint k d) (volume.restrict (openFace a b k)) S =
+        volume (facePoint k d ⁻¹' S ∩ openFace a b k) := by
+    rw [(measurableEmbedding_facePoint k d).map_apply]
+    exact Measure.restrict_apply' (MeasurableSet.univ_pi fun _ => measurableSet_Ioo)
+  have other {k : Fin 3} (ne : k ≠ i) (d : ℝ) : facePoint k d ⁻¹' S ∩ openFace a b k = ∅ := by
+    refine eq_empty_of_forall_notMem fun y ⟨y_mem, inside⟩ => ?_
+    obtain ⟨m, rfl⟩ := Fin.exists_succAbove_eq ne.symm
+    have on : y m = c := (facePoint_apply_succAbove k d y m).symm.trans y_mem.1
+    have between := inside m (mem_univ m)
+    rcases side with rfl | rfl
+    exacts [between.1.ne' on, between.2.ne on]
+  have same (d : ℝ) : volume (facePoint i d ⁻¹' S ∩ openFace a b i) ≤
+      ∏ j, ENNReal.ofReal (high j - low j) := by
+    rw [← Real.volume_Icc_pi]
+    refine measure_mono fun y y_mem => ⟨fun j => ?_, fun j => ?_⟩
+    · exact (y_mem.1.2 j).1.trans_eq (facePoint_apply_succAbove i d y j)
+    · exact (facePoint_apply_succAbove i d y j).symm.trans_le (y_mem.1.2 j).2
+  have beyond {d : ℝ} (ne : d ≠ c) : facePoint i d ⁻¹' S ∩ openFace a b i = ∅ :=
+    eq_empty_of_forall_notMem fun y y_mem =>
+      ne ((facePoint_apply_same i d y).symm.trans y_mem.1.1)
+  rw [boxArea, Measure.finsetSum_apply, Finset.sum_eq_single i (fun k _ ne => by
+    rw [Measure.add_apply, on_face, on_face, other ne, other ne, measure_empty, add_zero])
+    (by simp), Measure.add_apply, on_face, on_face]
+  rcases side with rfl | rfl
+  · rw [beyond (ordered i).ne', measure_empty, zero_add]
+    exact same _
+  · rw [beyond (ordered i).ne, measure_empty, add_zero]
+    exact same _
+
 /-- **On an open far face the normal is the unit vector of the face's axis.** -/
 theorem inner_boxNormal_front (ordered : ∀ i, a i < b i) (i : Fin 3) {y : Fin 2 → ℝ}
     (y_in : y ∈ openFace a b i) (v : ℝ³) :

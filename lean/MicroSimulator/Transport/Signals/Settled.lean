@@ -10,8 +10,8 @@ from it, and of which nothing is made, stays near it for a moment. How long depe
 on the energy of the flow, and on nothing else of the flow, `exists_settled`. The levels of the
 ports move along a line in that moment, up to its end, where they may step.
 
-The signal is compared with the smooth field, as that moves along with the levels. The flux of the
-difference does no work on the difference, so only the flux of the smooth field counts, and that is
+The signal is compared with the smooth field, as that moves along with the levels. The flow does not
+add to the energy of the difference, so only the flux of the smooth field counts, and that is
 as large as the field and the flow allow.
 -/
 
@@ -24,22 +24,15 @@ namespace MicroSimulator.Device
 
 variable {σ : Type*} {device : Device σ} {D v : ℝ}
 
-/-- A test field is bounded. -/
-theorem IsTestSolute.exists_abs_le {level : σ → ℝ} {φ : ℝ³ → ℝ}
-    (test : device.IsTestSolute level φ) : ∃ B, ∀ᵐ x ∂device.volume, |test.pair.fst x| ≤ B := by
-  obtain ⟨B, le⟩ := test.compact.exists_bound_of_continuous test.smooth.continuous
-  refine ⟨B, ?_⟩
-  filter_upwards [test.memLp.coeFn_toLp] with x same
-  exact (congrArg abs same).trans_le (le x)
-
 /-- **Near every field there is a smooth one** that stands at the levels of the ports, if any
 does. -/
-theorem exists_pair_near {level : σ → ℝ} (allowed : (device.solutes level).Nonempty)
+theorem exists_pair_near (apart : device.reservoirs.AreApart) {level : σ → ℝ}
+    (allowed : (device.solutes level).Nonempty)
     (x : Lp ℝ 2 device.volume) {ε : ℝ} (ε_pos : 0 < ε) :
     ∃ (φ : ℝ³ → ℝ) (test : device.IsTestSolute level φ), ‖test.pair.fst - x‖ < ε := by
   obtain ⟨_, φ, test, -⟩ := closure_nonempty_iff.mp allowed
   obtain ⟨_, near, _, ⟨ψ, test', rfl⟩, rfl⟩ := Metric.dense_iff.mp
-    (device.denseRange_value.dense_image device.value.continuous dense_pairs) (x - test.pair.fst)
+    ((denseRange_value apart).dense_image device.value.continuous dense_pairs) (x - test.pair.fst)
       ε ε_pos
   have both : device.IsTestSolute level (φ + ψ) := by
     simpa using test.combine test' 1 1
@@ -76,7 +69,8 @@ theorem IsCarried.norm_sub_held_sq_le {u : ℝ → device.Flow} {p : ℝ → dev
     (measurable : AEStronglyMeasurable u (MeasureTheory.volume.restrict (Icc 0 r)))
     (u_le : ∀ t, ‖u t‖ ≤ U) {t : ℝ} (t_mem : t ∈ Icc 0 r) :
     ‖(p t).fst - (ψ + (t - r) • χ).fst‖ ^ 2 ≤
-      r * (‖device.spread D v‖ * (‖ψ‖ + ‖χ‖) + ‖device.gift χ.fst‖ + |B| * U) ^ 2 / D *
+      r * (‖device.spread D v‖ * (‖ψ‖ + ‖χ‖) + ‖device.gift χ.fst‖ +
+        |B| * (‖device.current 0‖ + ‖device.stir‖ * U)) ^ 2 / D *
         Real.exp (2 * D * t) := by
   have r_nonneg : 0 ≤ r := t_mem.1.trans t_mem.2
   have U_nonneg : 0 ≤ U := (norm_nonneg _).trans (u_le 0)
@@ -85,7 +79,9 @@ theorem IsCarried.norm_sub_held_sq_le {u : ℝ → device.Flow} {p : ℝ → dev
   let held (t : ℝ) : device.SoluteField := ψ + (t - r) • χ
   have held_square : MemLp held 2 (MeasureTheory.volume.restrict (Icc 0 r)) :=
     memLp_course_of_continuous (by fun_prop) r
-  set K := ‖device.spread D v‖ * (‖ψ‖ + ‖χ‖) + ‖device.gift χ.fst‖ + |B| * U
+  set W := ‖device.current 0‖ + ‖device.stir‖ * U
+  have W_nonneg : 0 ≤ W := by positivity
+  set K := ‖device.spread D v‖ * (‖ψ‖ + ‖χ‖) + ‖device.gift χ.fst‖ + |B| * W
   obtain ⟨F, flux⟩ := signal.exists_isFlux u_square
   obtain ⟨M, p_le⟩ := signal.bounded
   obtain ⟨H, H_flux, H_le⟩ := Device.exists_isFlux held_square (.of_forall held_le) u_square
@@ -111,29 +107,27 @@ theorem IsCarried.norm_sub_held_sq_le {u : ℝ → device.Flow} {p : ℝ → dev
     filter_upwards [w_eq] with s s_eq s_mem
     exact congrArg WithLp.fst (s_eq s_mem)) (memLp_const K) (by
       filter_upwards [w_eq, flux.eq, H_flux.eq] with s s_eq one two s_mem
-      have still : ⟪F s - H s, (w s).1.snd⟫ = 0 := by
-        refine Flow.inner_flux (u s) (M := M + B) ?_ ?_ <;> rw [s_eq s_mem]
-        · filter_upwards [p_le s s_mem, held_le s s_mem, Lp.coeFn_sub (p s).fst (held s).fst]
-            with x first second difference
-          refine (congrArg abs difference).trans_le ?_
-          exact (abs_sub _ _).trans (add_le_add first second)
-        · filter_upwards [one s_mem, two s_mem, Lp.coeFn_sub (F s) (H s),
-            Lp.coeFn_sub (p s).fst (held s).fst] with x one two first second
-          have second : ((p - held) s).fst x = (p s).fst x - (held s).fst x := second
-          rw [first, Pi.sub_apply, one, two, second, sub_smul]
+      have still : ⟪F s - H s, (w s).1⟫ ≤ 0 := by
+        refine IsMoved.inner_self_le (signal.supplies s s_mem) (M := M + B) ?_ (by
+          rw [s_eq s_mem]
+          exact (one s_mem).sub (two s_mem))
+        rw [s_eq s_mem]
+        filter_upwards [p_le s s_mem, held_le s s_mem, Lp.coeFn_sub (p s).fst (held s).fst]
+          with x first second difference
+        refine (congrArg abs difference).trans_le ?_
+        exact (abs_sub _ _).trans (add_le_add first second)
       have held_norm : ‖held s‖ ≤ ‖ψ‖ + ‖χ‖ := by
         refine (norm_add_le _ _).trans (add_le_add_right ?_ _)
         rw [norm_smul]
         refine mul_le_of_le_one_left (norm_nonneg _) ?_
         rw [Real.norm_eq_abs, _root_.abs_le]
         constructor <;> linarith [s_mem.1, s_mem.2]
-      have moved : device.push (F s) (w s) ≤ |B| * U * ‖w s‖ := by
-        have same : ⟪F s, (w s).1.snd⟫ = ⟪H s, (w s).1.snd⟫ := by
-          rw [inner_sub_left] at still
-          linarith
-        refine (same.trans_le (real_inner_le_norm _ _)).trans (mul_le_mul ((H_le s).trans
-          (mul_le_mul_of_nonneg_left (u_le s) (abs_nonneg _))) ?_ (norm_nonneg _) (by positivity))
-        exact WithLp.norm_snd_le (p := 2) _ (w s).1
+      have moved : device.push (F s) (w s) ≤ |B| * W * ‖w s‖ := by
+        rw [inner_sub_left, sub_nonpos] at still
+        refine still.trans ((real_inner_le_norm _ _).trans (mul_le_mul_of_nonneg_right
+          ((H_le s).trans (mul_le_mul_of_nonneg_left ?_ (abs_nonneg _))) (norm_nonneg _)))
+        exact (norm_current_le _).trans
+          (add_le_add_right (mul_le_mul_of_nonneg_left (u_le s) (norm_nonneg _)) _)
       have fallen : -(device.spread D v (held s) (w s)) ≤
           ‖device.spread D v‖ * (‖ψ‖ + ‖χ‖) * ‖w s‖ :=
         ((neg_le_abs _).trans ((device.spread D v).le_opNorm₂ _ _)).trans
@@ -142,7 +136,7 @@ theorem IsCarried.norm_sub_held_sq_le {u : ℝ → device.Flow} {p : ℝ → dev
       have lost : -(device.gift χ.fst (w s)) ≤ ‖device.gift χ.fst‖ * ‖w s‖ :=
         (neg_le_abs _).trans ((device.gift χ.fst).le_opNorm _)
       have total : K * ‖w s‖ = ‖device.spread D v‖ * (‖ψ‖ + ‖χ‖) * ‖w s‖ +
-          ‖device.gift χ.fst‖ * ‖w s‖ + |B| * U * ‖w s‖ := by
+          ‖device.gift χ.fst‖ * ‖w s‖ + |B| * W * ‖w s‖ := by
         simp only [K]
         ring
       change device.push (F s) (w s) - device.spread D v (held s) (w s) -
@@ -158,21 +152,24 @@ theorem IsCarried.norm_sub_held_sq_le {u : ℝ → device.Flow} {p : ℝ → dev
 /-- **Near every field there is a start from which a signal hardly moves in a short moment**, in
 which nothing is made of it, whatever the flow of no more than a given energy. The levels of the
 ports move along a line to `now`. -/
-theorem exists_settled (bounded : Bornology.IsBounded device.Ω) (D_pos : 0 < D) (v_nonneg : 0 ≤ v)
-    (U N : ℝ) {now slope : σ → ℝ} (allowed : (device.solutes now).Nonempty)
+theorem exists_settled (apart : device.reservoirs.AreApart)
+    (bounded : Bornology.IsBounded device.Ω) (D_pos : 0 < D) (v_nonneg : 0 ≤ v) (U N : ℝ)
+    {now slope : σ → ℝ} (allowed : (device.solutes now).Nonempty)
     (allowed' : (device.solutes slope).Nonempty) (x : Lp ℝ 2 device.volume) {ε : ℝ}
     (ε_pos : 0 < ε) :
     ∃ η > 0, ∀ r ∈ Icc 0 η, ∀ u : ℝ → device.Flow,
       AEStronglyMeasurable u (MeasureTheory.volume.restrict (Icc 0 r)) → (∀ t, ‖u t‖ ≤ U) →
+      (∀ t ∈ Icc 0 r, device.Supplies (u t).1) →
       (∀ t ∈ Ioo 0 r, ∀ i, |now i + (t - r) * slope i| ≤ N) →
         ∃ p, device.IsCarried (fun t => now + (t - r) • slope) D v u r p (fun _ => 0) ∧
           ∀ t ∈ Icc 0 r, ‖(p t).fst - x‖ ≤ ε := by
-  obtain ⟨φ, test, near⟩ := exists_pair_near allowed x (by positivity : 0 < ε / 4)
+  obtain ⟨φ, test, near⟩ := exists_pair_near apart allowed x (by positivity : 0 < ε / 4)
   obtain ⟨_, ψ, test', -⟩ := closure_nonempty_iff.mp allowed'
   obtain ⟨B, φ_le⟩ := test.exists_abs_le
   obtain ⟨B', ψ_le⟩ := test'.exists_abs_le
   set χ := test'.pair
-  let K := ‖device.spread D v‖ * (‖test.pair‖ + ‖χ‖) + ‖device.gift χ.fst‖ + |B + B'| * U
+  let K := ‖device.spread D v‖ * (‖test.pair‖ + ‖χ‖) + ‖device.gift χ.fst‖ +
+    |B + B'| * (‖device.current 0‖ + ‖device.stir‖ * U)
   let far (r : ℝ) : ℝ := r * K ^ 2 / D * Real.exp (2 * D * r)
   obtain ⟨η, η_pos, small⟩ : ∃ η > 0, ∀ r ∈ Icc 0 η, far r ≤ (ε / 4) ^ 2 ∧
       r * ‖χ.fst‖ ≤ ε / 4 ∧ r ≤ 1 := by
@@ -189,7 +186,7 @@ theorem exists_settled (bounded : Bornology.IsBounded device.Ω) (D_pos : 0 < D)
     refine ⟨η / 2, by positivity, fun r r_mem => ?_⟩
     have := all (y := r) (by rw [Real.dist_eq, sub_zero, abs_of_nonneg r_mem.1]; linarith [r_mem.2])
     exact ⟨this.1.le, this.2.1.le, this.2.2.le⟩
-  refine ⟨η, η_pos, fun r r_mem u measurable u_le level_le => ?_⟩
+  refine ⟨η, η_pos, fun r r_mem u measurable u_le supplies level_le => ?_⟩
   obtain ⟨far_le, line_le, r_le⟩ := small r r_mem
   have r_nonneg := r_mem.1
   have held_le (t : ℝ) (t_mem : t ∈ Icc 0 r) :
@@ -211,10 +208,11 @@ theorem exists_settled (bounded : Bornology.IsBounded device.Ω) (D_pos : 0 < D)
   obtain ⟨p, signal, start⟩ : ∃ p, device.IsCarried (fun t => now + (t - r) • slope) D v u r p
       (fun _ => 0) ∧ (p 0).fst = (test.pair + (0 - r) • χ).fst := by
     rcases r_nonneg.eq_or_lt with rfl | r_pos
-    · exact ⟨fun _ => test.pair + (0 - 0 : ℝ) • χ, isCarried_zero (held_le 0 ⟨le_rfl, le_rfl⟩), rfl⟩
+    · exact ⟨fun _ => test.pair + (0 - 0 : ℝ) • χ, isCarried_zero (held_le 0 ⟨le_rfl, le_rfl⟩)
+        (supplies 0 ⟨le_rfl, le_rfl⟩), rfl⟩
     obtain ⟨p, signal, start⟩ := exists_isCarried_line (N := max N (B + B')) (G := 0)
-      (g := fun _ => 0) (level := now + (-r) • slope) (slope := slope) r_pos bounded
-      D_pos v_nonneg u_square
+      (g := fun _ => 0) (level := now + (-r) • slope) (slope := slope) r_pos
+      bounded D_pos v_nonneg u_square supplies
       ⟨_, by simpa using combine_mem test.pair_mem test'.pair_mem 1 (-r)⟩ ⟨_, test'.pair_mem⟩
       (memLp_const 0) (fun t t_mem i => by
         refine (congrArg abs ?_).trans_le ((level_le t t_mem i).trans (le_max_left _ _))

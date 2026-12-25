@@ -127,7 +127,7 @@ theorem Carries.exists_reacting (carries : device.Carries level D u) (v_nonneg :
   have level_within (t : ℝ) (i : σ) : |level t i| ≤ N :=
     (abs_of_nonneg (carries.level_nonneg t i)).trans_le (level_le t i)
   obtain ⟨p, signal, start⟩ := exists_isCarried (G := (L + 1) * m T) stepped carries.inside
-    carries.D_pos v_nonneg (carries.memLp T) g_square level_within
+    carries.D_pos v_nonneg (carries.memLp T) (fun t _ => carries.supplies t) g_square level_within
     (.of_forall fun t t_mem => (g_le t t_mem).mono fun _ le =>
       le.trans (mul_le_mul_of_nonneg_left (m_mono t_mem.2) (by positivity))) start_le
   have same (t : ℝ) (t_mem : t ∈ Icc 0 T) : (p t).fst = c t := by

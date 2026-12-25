@@ -121,29 +121,6 @@ namespace IsCut
 variable {β : ℝ → ℝ} {K ε : ℝ} (cut : IsCut β K) (mono : Monotone β)
 include cut mono
 
-/-- The area grows by at most the cut. -/
-theorem area_sub_le (x y : ℝ) : areaUnder β x - areaUnder β y ≤ β x * (x - y) := by
-  have integrable (a b : ℝ) : IntervalIntegrable β volume a b :=
-    cut.smooth.continuous.intervalIntegrable a b
-  have change : areaUnder β x - areaUnder β y = ∫ s in y..x, β s :=
-    intervalIntegral.integral_interval_sub_left (integrable 0 x) (integrable 0 y)
-  rw [change]
-  rcases le_total y x with le | le
-  · have := intervalIntegral.integral_mono_on le (integrable y x)
-      (intervalIntegrable_const (c := β x)) fun s s_mem => mono s_mem.2
-    rwa [intervalIntegral.integral_const, smul_eq_mul, mul_comm] at this
-  · have := intervalIntegral.integral_mono_on le (intervalIntegrable_const (c := β x))
-      (integrable x y) fun s s_mem => mono s_mem.1
-    rw [intervalIntegral.integral_const, smul_eq_mul] at this
-    rw [intervalIntegral.integral_symm]
-    linarith
-
-/-- A cut is not negative. -/
-theorem nonneg_apply (y : ℝ) : 0 ≤ β y := by
-  rcases le_total y 0 with le | le
-  · exact (cut.zero y le).ge
-  · exact (cut.zero 0 le_rfl).ge.trans (mono le)
-
 variable (le_one : ∀ y, β y ≤ 1)
 include le_one
 
@@ -223,14 +200,14 @@ namespace Device
 
 variable {σ : Type*} {device : Device σ} {level level' : ℝ → σ → ℝ} {D v T K : ℝ} {β : ℝ → ℝ}
   {u : ℝ → device.Flow} {p p' : ℝ → device.SoluteField} {g g' : ℝ → Lp ℝ 2 device.volume}
-  {F : ℝ → Lp ℝ³ 2 device.volume}
+  {F : ℝ → device.SoluteField}
 
 /-- **What the equation makes of a cut of a signal** is at most what is made of the signal where it
 is positive, and what a flux moves along it. -/
 theorem rate_field_le [IsFiniteMeasure device.volume] (D_nonneg : 0 ≤ D) (v_nonneg : 0 ≤ v)
     (cut : IsCut β K) (mono : Monotone β) (le_one : ∀ y, β y ≤ 1) {t : ℝ} {w : device.differences}
     (w_eq : w.1 = cut.field (p t)) :
-    device.rate D v p g F t w ≤ excess (g t) + ⟪F t, w.1.snd⟫ := by
+    device.rate D v p g F t w ≤ excess (g t) + ⟪F t, w.1⟫ := by
   have made : ⟪g t, w.1.fst⟫ ≤ excess (g t) := by
     rw [w_eq, L2.inner_def]
     refine integral_mono_ae (L2.integrable_inner _ _) (integrable_field _).pos_part ?_
@@ -258,7 +235,7 @@ theorem rate_field_le [IsFiniteMeasure device.volume] (D_nonneg : 0 ≤ D) (v_no
     rw [Pi.zero_apply, real_inner_smul_right]
     exact mul_nonneg mono.deriv_nonneg real_inner_self_nonneg
   change ⟪g t, w.1.fst⟫ - (D * ⟪(p t).snd, w.1.snd⟫ + v * ⟪(p t).fst, w.1.fst⟫) +
-    ⟪F t, w.1.snd⟫ ≤ _
+    ⟪F t, w.1⟫ ≤ _
   linarith [mul_nonneg v_nonneg lost, mul_nonneg D_nonneg spreads]
 
 /-- What is made of a signal, where it is positive, can be integrated in time. -/
@@ -283,7 +260,7 @@ theorem excess_le_of_moved [IsFiniteMeasure device.volume] (D_nonneg : 0 ≤ D) 
     (g_square : MemLp g 2 (MeasureTheory.volume.restrict (Icc 0 T))) {h : ℝ → ℝ}
     (h_integrable : IntervalIntegrable h MeasureTheory.volume 0 T)
     (moved : ∀ᵐ t, t ∈ Icc 0 T → ∀ {β : ℝ → ℝ} {K K₀ : ℝ} (cut : IsCut β K), Monotone β →
-      (∀ y, β y ≤ 1) → (∀ y, |y * deriv β y| ≤ K₀) → ⟪F t, (cut.field (p t)).snd⟫ ≤ h t)
+      (∀ y, β y ≤ 1) → (∀ y, |y * deriv β y| ≤ K₀) → ⟪F t, cut.field (p t)⟫ ≤ h t)
     {t : ℝ} (t_mem : t ∈ Icc 0 T) :
     excess (p t).fst ≤ excess (p 0).fst + ∫ s in 0..t, (excess (g s) + h s) := by
   obtain ⟨K₀, -, cuts⟩ := exists_cuts
@@ -339,15 +316,16 @@ most what it was at the start and what was made since. -/
 theorem excess_le_of_isWeakLaw [IsFiniteMeasure device.volume] (D_nonneg : 0 ≤ D)
     (v_nonneg : 0 ≤ v)
     (law : IsWeakLaw device.value T (fun t => (p t).fst) (device.rate D v p g F))
-    (flux : IsFlux T u p F) (square : MemLp p 2 (MeasureTheory.volume.restrict (Icc 0 T)))
+    (flux : IsFlux T u p F) (supplies : ∀ t ∈ Icc 0 T, device.Supplies (u t).1)
+    (square : MemLp p 2 (MeasureTheory.volume.restrict (Icc 0 T)))
     (mem : ∀ᵐ t, t ∈ Icc 0 T → ∃ now, p t ∈ device.solutes now ∧ ∀ i, now i ≤ 0)
     (g_square : MemLp g 2 (MeasureTheory.volume.restrict (Icc 0 T))) {t : ℝ} (t_mem : t ∈ Icc 0 T) :
     excess (p t).fst ≤ excess (p 0).fst + ∫ s in 0..t, excess (g s) := by
   refine (excess_le_of_moved D_nonneg v_nonneg law square mem g_square (h := fun _ => 0)
     intervalIntegrable_const ?_ t_mem).trans_eq (by simp only [add_zero])
-  filter_upwards [mem, flux.eq] with s s_mem s_flux inside β K K₀ cut _ _ slope_le
+  filter_upwards [mem, flux.eq] with s s_mem s_flux inside β K K₀ cut mono _ slope_le
   obtain ⟨now, now_mem, now_le⟩ := s_mem inside
-  exact (Flow.inner_flux_cut (u s) cut slope_le now_le now_mem (s_flux inside)).le
+  exact (s_flux inside).inner_cut_le (supplies s inside) cut mono slope_le now_le now_mem
 
 /-- **Signals keep their order**, but for what they differ by at the start and what more is made of
 the one that is smaller in the ports. -/
@@ -367,7 +345,8 @@ theorem IsCarried.excess_sub_le [IsFiniteMeasure device.volume]
   refine excess_le_of_isWeakLaw D_nonneg v_nonneg
     (isWeakLaw_sub (signal.isWeakLaw T_nonneg flux g_square)
       (signal'.isWeakLaw T_nonneg flux' g'_square)) (flux.sub flux')
-      (signal.square_integrable.sub signal'.square_integrable) ?_ (g_square.sub g'_square) t_mem
+      signal.supplies (signal.square_integrable.sub signal'.square_integrable) ?_
+        (g_square.sub g'_square) t_mem
   filter_upwards [signal.mem, signal'.mem] with s first second s_mem
   exact ⟨_, Device.sub_mem (first s_mem) (second s_mem), fun i => sub_nonpos.mpr (level_le s i)⟩
 
@@ -412,23 +391,28 @@ theorem IsCarried.norm_toAmount_sub_le [IsFiniteMeasure device.volume]
   linarith
 
 /-- Where there is no signal there is none later. -/
-theorem isCarried_none (T : ℝ) : device.IsCarried (fun _ => 0) D v u T (fun _ => 0) fun _ => 0 := by
+theorem isCarried_none (supplies : ∀ t ∈ Icc 0 T, device.Supplies (u t).1) :
+    device.IsCarried (fun _ => 0) D v u T (fun _ => 0) fun _ => 0 := by
   have zero : ∀ᵐ x ∂device.volume, (0 : device.SoluteField).fst x = 0 := Lp.coeFn_zero ℝ 2 _
   have slope : ∀ᵐ x ∂device.volume, (0 : device.SoluteField).snd x = 0 := Lp.coeFn_zero ℝ³ 2 _
   refine ⟨continuousOn_const, ⟨0, fun _ _ => ?_⟩, MemLp.zero',
-    .of_forall fun _ _ => device.differences.zero_mem, fun φ _ => ?_⟩
+    .of_forall fun _ _ => device.differences.zero_mem, supplies, fun φ _ => ?_⟩
   · filter_upwards [zero] with x none
     rw [none, abs_zero]
-  · have nothing : ∫ x in device.Ω, (0 : device.SoluteField).fst x * φ x = 0 :=
+  · have nothing : ∫ x, (0 : device.SoluteField).fst x * φ x ∂device.volume = 0 :=
       integral_eq_zero_of_ae (by
         filter_upwards [zero] with x none
         rw [none, zero_mul, Pi.zero_apply])
-    have made : ∫ x in device.Ω, (0 : Lp ℝ 2 device.volume) x * φ x = 0 := nothing
-    have moved (t : ℝ) : ∫ x in device.Ω, ⟪(0 : device.SoluteField).fst x • (u t).1 x -
-        D • (0 : device.SoluteField).snd x, ∇ φ x⟫ = 0 := integral_eq_zero_of_ae (by
+    have made : ∫ x, (0 : Lp ℝ 2 device.volume) x * φ x ∂device.volume = 0 := nothing
+    have moved (t : ℝ) : ∫ x, ⟪(0 : device.SoluteField).fst x • (u t).1 x -
+        D • (0 : device.SoluteField).snd x, ∇ φ x⟫ ∂device.volume = 0 := integral_eq_zero_of_ae (by
       filter_upwards [zero, slope] with x none flat
       rw [none, flat, zero_smul, smul_zero, sub_zero, inner_zero_left, Pi.zero_apply])
-    simp only [nothing, made, moved, mul_zero, sub_zero, add_zero]
+    have lost (t : ℝ) : ∫ x, device.overflow (u t).1 x *
+        ((0 : device.SoluteField).fst x * φ x) ∂device.volume = 0 := integral_eq_zero_of_ae (by
+      filter_upwards [zero] with x none
+      rw [none, zero_mul, mul_zero, Pi.zero_apply])
+    simp only [nothing, made, moved, lost, mul_zero, sub_zero, add_zero]
     exact integrates_const T 0
 
 /-- **A signal does not become negative** but for what it was at the start and what is taken from
@@ -440,8 +424,8 @@ theorem IsCarried.excess_neg_le [IsFiniteMeasure device.volume]
     (g_square : MemLp g 2 (MeasureTheory.volume.restrict (Icc 0 T))) {t : ℝ}
     (t_mem : t ∈ Icc 0 T) :
     excess (-(p t).fst) ≤ excess (-(p 0).fst) + ∫ s in 0..t, excess (-g s) := by
-  have := (isCarried_none T).excess_sub_le signal D_nonneg v_nonneg u_square level_nonneg
-    MemLp.zero' g_square t_mem
+  have := (isCarried_none signal.supplies).excess_sub_le signal D_nonneg v_nonneg u_square
+    level_nonneg MemLp.zero' g_square t_mem
   simpa using this
 
 /-! ### In the square mean -/
@@ -495,8 +479,8 @@ theorem IsCarried.norm_sub_le (signal : device.IsCarried level D v u T p g)
     exact congrArg WithLp.fst (s_eq s_mem)) (b := fun s => ‖g s - g' s‖) (fun _ => norm_nonneg _)
     (intervalIntegrable_norm_sub g_square g'_square ⟨T_nonneg, le_rfl⟩) ?_ t t_mem
   filter_upwards [w_eq, (flux.sub flux').eq] with s s_eq s_flux s_mem
-  have still : ⟪F s - F' s, (w s).1.snd⟫ = 0 := by
-    refine Flow.inner_flux (u s) (M := M + M') ?_ (by
+  have still : ⟪F s - F' s, (w s).1⟫ ≤ 0 := by
+    refine IsMoved.inner_self_le (signal.supplies s s_mem) (M := M + M') ?_ (by
       rw [s_eq s_mem]
       exact s_flux s_mem)
     rw [s_eq s_mem]
@@ -505,9 +489,55 @@ theorem IsCarried.norm_sub_le (signal : device.IsCarried level D v u T p g)
     have difference : (p s - p' s).fst x = (p s).fst x - (p' s).fst x := difference
     refine (congrArg abs difference).trans_le ?_
     exact (abs_sub _ _).trans (add_le_add first second)
-  change ⟪g s - g' s, (w s).1.fst⟫ + ⟪F s - F' s, (w s).1.snd⟫ ≤ _
-  rw [still, add_zero, s_eq s_mem]
+  change ⟪g s - g' s, (w s).1.fst⟫ + ⟪F s - F' s, (w s).1⟫ ≤ _
+  refine (add_le_of_nonpos_right still).trans ?_
+  rw [s_eq s_mem]
   exact real_inner_le_norm _ _
+
+/-- **Near flows carry signals to near places.** Two signals that two flows carry differ in the
+square mean by at most what they differ by at the start, what is made of them differently, and `M`
+times what the flows differ by, where `M` is above one of the signals. So do their gradients, over
+the time. -/
+theorem IsCarried.sq_norm_sub_le {u' : ℝ → device.Flow}
+    (signal : device.IsCarried level D v u T p g) (signal' : device.IsCarried level D v u' T p' g')
+    (D_pos : 0 < D) (v_nonneg : 0 ≤ v)
+    (u_square : MemLp u 2 (MeasureTheory.volume.restrict (Icc 0 T)))
+    (u'_square : MemLp u' 2 (MeasureTheory.volume.restrict (Icc 0 T)))
+    (g_square : MemLp g 2 (MeasureTheory.volume.restrict (Icc 0 T)))
+    (g'_square : MemLp g' 2 (MeasureTheory.volume.restrict (Icc 0 T))) {M : ℝ} (M_nonneg : 0 ≤ M)
+    (p'_le : ∀ t ∈ Icc 0 T, ∀ᵐ x ∂device.volume, |(p' t).fst x| ≤ M) :
+    ∀ t ∈ Icc 0 T, ‖(p t).fst - (p' t).fst‖ ^ 2 + D * ∫ s in 0..t, ‖p s - p' s‖ ^ 2 ≤
+      (‖(p 0).fst - (p' 0).fst‖ ^ 2 +
+        (∫ s in Icc 0 T, (‖g s - g' s‖ + M * (‖device.stir‖ * ‖u s - u' s‖)) ^ 2) / D) *
+          Real.exp (2 * D * t) := by
+  intro t t_mem
+  have T_nonneg : 0 ≤ T := t_mem.1.trans t_mem.2
+  obtain ⟨F, flux⟩ := signal.exists_isFlux u_square
+  obtain ⟨F', flux'⟩ := signal'.exists_isFlux u'_square
+  obtain ⟨N, le⟩ := signal.bounded
+  obtain ⟨w, w_square, w_eq⟩ := exists_differences
+    (signal.square_integrable.sub signal'.square_integrable) (signal.sub_mem signal')
+  have law := isWeakLaw_differences T_nonneg (isWeakLaw_sub
+    (signal.isWeakLaw T_nonneg flux g_square) (signal'.isWeakLaw T_nonneg flux' g'_square)) w_eq
+  have bound := (isWeakForm_spread D_pos v_nonneg T).norm_sq_le law w_square (by
+    filter_upwards [w_eq] with s s_eq s_mem
+    exact congrArg WithLp.fst (s_eq s_mem))
+    (b := fun s => ‖g s - g' s‖ + M * (‖device.stir‖ * ‖u s - u' s‖))
+    ((g_square.sub g'_square).norm.add
+      (((u_square.sub u'_square).norm.const_mul ‖device.stir‖).const_mul M)) (by
+      filter_upwards [w_eq, flux.eq, flux'.eq] with s s_eq moved moved' s_mem
+      change ⟪g s - g' s, (w s).1.fst⟫ + ⟪F s - F' s, (w s).1⟫ ≤ _
+      rw [add_mul]
+      exact add_le_add ((real_inner_le_norm _ _).trans (mul_le_mul_of_nonneg_left
+        (WithLp.norm_fst_le _ (w s).1) (norm_nonneg _))) ((moved s_mem).inner_sub_le
+          (signal.supplies s s_mem) (s_eq s_mem) M_nonneg (le s s_mem) (p'_le s s_mem)
+            (moved' s_mem))) t t_mem
+  refine le_of_eq_of_le (congrArg (_ + D * ·) (intervalIntegral.integral_congr_ae ?_)) bound
+  filter_upwards [w_eq] with s s_eq s_mem
+  rw [uIoc_of_le t_mem.1] at s_mem
+  have same : (w s).1 = p s - p' s := s_eq ⟨s_mem.1.le, s_mem.2.trans t_mem.2⟩
+  rw [← same]
+  rfl
 
 end Device
 

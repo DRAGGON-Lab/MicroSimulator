@@ -18,7 +18,8 @@ that:
 * the weights by which each cell reads the signals and exchanges them, and those by which its
   biomass covers the space around it. They follow the numbers, since a cell that moves takes its
   weights along (`Weight.Varies`);
-* how much of each signal each cell gives, negative for what it takes, and breaks down.
+* how much of each signal each cell gives, negative for what it takes, and breaks down;
+* what is made of each signal without the cells, as where fresh liquid runs into a reservoir.
 
 Every rate is a function of what a cell *senses*, the signals it reads and the numbers. So the
 fields enter the rates through finitely many numbers.
@@ -246,6 +247,8 @@ structure MovingColony (μ : Measure ℝ³) (κ ι J : Type*) [Fintype κ] [Fint
   gives : Senses κ ι J → ι → κ → ℝ
   /-- how fast each cell breaks each signal down -/
   breaks : Senses κ ι J → ι → κ → ℝ
+  /-- what is made of each signal at each place without the cells -/
+  feed : κ → Weight μ
   /-- a cell reads and exchanges by weights that vary with the numbers -/
   near_varies : ∀ i, Weight.Varies fun z => near z i
   /-- so does its biomass -/
@@ -277,7 +280,7 @@ def later (a : ℝ) : MovingColony μ κ ι J :=
 
 /-- From the time zero on it is the colony itself. -/
 theorem later_zero : colony.later 0 = colony := by
-  obtain ⟨near, around, signed, change, gives, breaks, _, _, _, _, _, _, _, _⟩ := colony
+  obtain ⟨near, around, signed, change, gives, breaks, feed, _, _, _, _, _, _, _, _⟩ := colony
   simp only [later, zero_add]
 
 /-- What the cells sense of the contents. -/
@@ -294,32 +297,34 @@ noncomputable def takes (s : Senses κ ι J) (i : ι) (k : κ) : ℝ :=
 
 variable [IsFiniteMeasure μ]
 
-/-- **How fast the cells change signal `k`**, where they sense `s` and the signal is `f`: what each
-releases, spread by its weights, less what it takes up, in proportion to what is there as well, and
-less what its biomass breaks down. -/
+/-- **How fast signal `k` changes at each place**, where the cells sense `s` and the signal is `f`:
+what each cell releases, spread by its weights, less what it takes up, in proportion to what is
+there as well, and less what its biomass breaks down, and what is made without the cells. -/
 noncomputable def signalRate (p : ENNReal) [Fact (1 ≤ p)] (s : Senses κ ι J) (k : κ)
     (f : Lp ℝ p μ) : Lp ℝ p μ :=
   ∑ i, (colony.releases s i k • (colony.near s.2 i).field p -
     (colony.takes s i k / s.1 i k) • (colony.near s.2 i).weigh p f -
-    colony.breaks s i k • (colony.around s.2 i).weigh p f)
+    colony.breaks s i k • (colony.around s.2 i).weigh p f) + (colony.feed k).field p
 
-/-- **How fast the cells change the contents**, at the time `t`. -/
+/-- **How fast the contents change**, at the time `t`. -/
 noncomputable def reaction (t : ℝ) (y : Contents μ κ J) : Contents μ κ J :=
   (fun k => colony.signalRate 1 (colony.senses y) k (y.1 k), colony.change t (colony.senses y))
 
 /-- The rate is the same for a signal measured by its amount. -/
 theorem toAmount_signalRate (s : Senses κ ι J) (k : κ) (f : Lp ℝ 2 μ) :
     toAmount μ (colony.signalRate 2 s k f) = colony.signalRate 1 s k (toAmount μ f) := by
-  simp only [signalRate, map_sum, map_sub, map_smul, Weight.toAmount_field, Weight.weigh_toAmount]
+  simp only [signalRate, map_add, map_sum, map_sub, map_smul, Weight.toAmount_field,
+    Weight.weigh_toAmount]
 
 /-- **The signal rate against a field `φ`**: each cell in turn, as it reads `φ` and the product of
-the signal with `φ`. -/
+the signal with `φ`, and what is made without them. -/
 theorem integral_signalRate_mul (s : Senses κ ι J) (k : κ) (f : Lp ℝ 2 μ) {φ : ℝ³ → ℝ}
     (integrable : ∀ g : Lp ℝ 2 μ, Integrable (fun x => g x * φ x) μ) :
     ∫ x, colony.signalRate 2 s k f x * φ x ∂μ =
       ∑ i, (colony.releases s i k * ∫ x, (colony.near s.2 i).w x * φ x ∂μ -
         colony.takes s i k / s.1 i k * ∫ x, (colony.near s.2 i).w x * (f x * φ x) ∂μ -
-        colony.breaks s i k * ∫ x, (colony.around s.2 i).w x * (f x * φ x) ∂μ) := by
+        colony.breaks s i k * ∫ x, (colony.around s.2 i).w x * (f x * φ x) ∂μ) +
+          ∫ x, (colony.feed k).w x * φ x ∂μ := by
   let against : Lp ℝ 2 μ →ₗ[ℝ] ℝ :=
     { toFun := fun g => ∫ x, g x * φ x ∂μ
       map_add' := fun g h => by
@@ -342,7 +347,7 @@ theorem integral_signalRate_mul (s : Senses κ ι J) (k : κ) (f : Lp ℝ 2 μ) 
     filter_upwards [weight.coeFn_field (p := 2)] with x same
     rw [same]
   change against (colony.signalRate 2 s k f) = _
-  simp only [signalRate, map_sum, map_sub, map_smul, smul_eq_mul, weighed, weights]
+  simp only [signalRate, map_add, map_sum, map_sub, map_smul, smul_eq_mul, weighed, weights]
 
 /-! ### It is Lipschitz -/
 
@@ -452,7 +457,8 @@ theorem exists_takes_le (R : ℝ) : ∃ L : ℝ, 0 ≤ L ∧ ∀ y : Contents μ
 /-- **The signal rates are Lipschitz** wherever the contents are bounded. -/
 theorem isLipschitzWithin_signalRates (R : ℝ) :
     IsLipschitzWithin R fun y k => colony.signalRate 1 (colony.senses y) k (y.1 k) := by
-  refine .pi fun k => .sum fun i => .sub (.sub ?_ ?_) ?_
+  refine .pi fun k => .add (.sum fun i => .sub (.sub ?_ ?_) ?_) (.of_le le_rfl fun _ _ => by
+    rw [sub_self, norm_zero, zero_mul])
   · exact (((colony.isLipschitzWithin_comp_senses colony.gives_lipschitz R).apply i).apply
       k).max_zero.smul (((colony.near_varies i).isLipschitzWithin_field 1 R).comp
         (isLipschitzWithin_numbers R) fun y y_le => (norm_snd_le y).trans y_le)
@@ -568,9 +574,10 @@ theorem exists_shift (R : ℝ) : ∃ v : ℝ, 0 ≤ v ∧ ∀ (t : ℝ) (y : Con
     have rest : 0 ≤ K • y.1 k := smul_field_nonneg K_nonneg c_nonneg
     change 0 ≤ (lost + K) • y.1 k + colony.signalRate 1 (colony.senses y) k (y.1 k)
     rw [add_smul]
-    refine (add_nonneg rest (neg_le_iff_add_nonneg'.mp all)).trans_eq ?_
-    unfold signalRate
-    abel
+    refine (add_nonneg (add_nonneg rest (neg_le_iff_add_nonneg'.mp all))
+      (colony.feed k).field_nonneg).trans_eq ?_
+    have sum (a b c d : AmountField μ) : a + (b + c) + d = b + a + (c + d) := by abel
+    exact sum _ _ _ _
   · -- a number
     have z_nonneg : 0 ≤ y.2 j := proper.numbers j unsigned
     set s := colony.senses y

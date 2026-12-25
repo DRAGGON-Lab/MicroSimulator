@@ -74,14 +74,20 @@ theorem amount_le (sound : model.isSound) (covered : model.coversDevice)
       model.device.above (model.highest k) (start.c k) + ∫ u in 0..t, h u := by
   have T_nonneg := t_mem.1.trans t_mem.2
   have bounded := isBounded_device covered k
-  have finite : IsFiniteMeasure model.device.volume := ⟨by simpa using bounded.measure_lt_top⟩
+  have finite : IsFiniteMeasure model.device.volume := model.device.isFiniteMeasure_volume bounded
   obtain ⟨weights, tents⟩ := exists_weights bounded start
-  have course := isCourse_isSolution inRange sound tents T_nonneg solves
-  have carries := (carries k (opensApart_of_isSound sound) bounded).later start.t
+  have course := isCourse_isSolution inRange sound tents covered bounded T_nonneg solves
+  have carries := (carries_of_isSound sound covered bounded k).later start.t
   obtain ⟨releases, grows⟩ := course.above_le_later T_nonneg bounded carries.D_pos.le
     (course.memLp_answer_later ((isTimedRate_flowOf sound inRange).later start.t) T_nonneg)
     (M := model.highest k) (fun t side => level_le_highest k _ side) tents.integral_near_le
+  have fed : (moving sound inRange weights).surplus k (model.highest k) = 0 := by
+    refine MovingColony.surplus_eq_zero ?_
+    change (weights.feed k).field 2 ≤ _
+    rw [tents.feed_eq k]
+    exact Device.field_fed_le fun j j_mem => feed_le_highest k j_mem
   refine (grows t t_mem).trans (add_le_add le_rfl ?_)
+  rw [fed, mul_zero, add_zero]
   have part : uIcc 0 t ⊆ Icc 0 T := by
     rw [uIcc_of_le t_mem.1]
     exact Icc_subset_Icc_right t_mem.2
@@ -115,7 +121,7 @@ theorem continuousOn_quantitiesAt (covered : model.coversDevice) (v : model.name
   cases v with
   | signal k =>
     have bounded := isBounded_device covered k
-    have finite : IsFiniteMeasure model.device.volume := ⟨by simpa using bounded.measure_lt_top⟩
+    have finite : IsFiniteMeasure model.device.volume := model.device.isFiniteMeasure_volume bounded
     exact (Device.continuous_above _).comp_continuousOn (solves.c_continuous k)
   | species s =>
     have parts : ContinuousOn (fun t i => (motion.cell t i).q s) (Icc 0 T) := by

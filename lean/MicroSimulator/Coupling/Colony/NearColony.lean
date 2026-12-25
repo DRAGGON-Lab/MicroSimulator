@@ -64,6 +64,8 @@ structure IsNear (colony' : MovingColony μ κ ι J) (M δ : ℝ) : Prop where
   gives_le : ∀ s, ‖s‖ ≤ M → ‖colony'.gives s - colony.gives s‖ ≤ δ
   /-- they break down alike -/
   breaks_le : ∀ s, ‖s‖ ≤ M → ‖colony'.breaks s - colony.breaks s‖ ≤ δ
+  /-- without them the same is made -/
+  feed_eq : colony'.feed = colony.feed
 
 /-- Colonies that are near by some measure are near by a looser one. -/
 theorem IsNear.mono {colony : MovingColony μ κ ι J} {colony' : MovingColony μ κ ι J} {M M' δ δ' : ℝ}
@@ -74,6 +76,7 @@ theorem IsNear.mono {colony : MovingColony μ κ ι J} {colony' : MovingColony �
   change_le t s s_le := (near.change_le t s (s_le.trans less)).trans le
   gives_le s s_le := (near.gives_le s (s_le.trans less)).trans le
   breaks_le s s_le := (near.breaks_le s (s_le.trans less)).trans le
+  feed_eq := near.feed_eq
 
 /-- The cells of near colonies sense the same contents alike. -/
 theorem norm_senses_sub_le {colony' : MovingColony μ κ ι J} {M δ : ℝ}
@@ -178,7 +181,7 @@ theorem exists_reaction_near (R : ℝ) : ∃ M : ℝ, ∀ ε > 0, ∃ δ > 0,
       (∑ i, each i) * δ := by
     have f_le : ‖y.1 k‖ ≤ R := (norm_signal_le y k).trans y_le
     unfold signalRate
-    rw [← Finset.sum_sub_distrib, Finset.sum_mul]
+    rw [near.feed_eq, add_sub_add_right_eq_sub, ← Finset.sum_sub_distrib, Finset.sum_mul]
     refine norm_sum_le_of_le _ fun i _ => ?_
     have weigh_near {weight weight' : Weight μ}
         (le : ∀ x, |weight'.w x - weight.w x| ≤ δ) :

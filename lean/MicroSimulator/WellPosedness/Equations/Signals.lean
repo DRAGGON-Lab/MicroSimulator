@@ -81,7 +81,7 @@ private theorem exists_weight (bounded : Bornology.IsBounded model.device.Ω) (R
     (R_pos _)
   obtain ⟨C, C_nonneg, moves⟩ := exists_dist_centerOf_le i
   refine ⟨fun z => ⟨_, W,
-    ((model.tentOf R R_pos).integrable (cellOf z i).rest).aestronglyMeasurable.restrict,
+    (model.tentOf R R_pos).aestronglyMeasurable (cellOf z i).rest,
     (model.tentOf R R_pos).nonneg _, le _ (r_eq z).ge (r_eq z).le⟩,
     ⟨fun _ => ⟨W, W_nonneg, fun _ _ => le_rfl⟩, fun _ => ⟨K * C, by positivity,
       fun z z' _ _ x => ?_⟩⟩, fun _ => rfl⟩
@@ -97,14 +97,15 @@ theorem exists_weights (bounded : Bornology.IsBounded model.device.Ω) (start : 
   choose around around_varies around_eq using exists_weight (start := start) bounded
     (fun _ => (model.degradationRadius : ℚ))
     (fun _ => Rat.cast_pos.mpr model.degradationRadius.2) fun _ _ _ => rfl
-  exact ⟨⟨fun z i => near i z, fun z i => around i z, near_varies, around_varies⟩,
-    fun z i => near_eq i z, fun z i => around_eq i z⟩
+  exact ⟨⟨fun z i => near i z, fun z i => around i z, near_varies, around_varies,
+    fun k => model.device.fed (model.feed k)⟩,
+    fun z i => near_eq i z, fun z i => around_eq i z, fun _ => rfl⟩
 
 /-- The weights by which a cell reads sum to at most one. -/
 theorem Weights.AreTents.integral_near_le {weights : Weights start model.device.volume}
     (tents : weights.AreTents) (z : Number start → ℝ) (i : start.alive) :
     ∫ x, (weights.near z i).w x ∂model.device.volume ≤ 1 := by
-  rw [tents.near_eq z i]
+  rw [tents.near_eq z i, model.device.integral_volume (model.exchangeKernel.supported _)]
   exact Kernel.setIntegral_tent_le_one model.device model.environment.device.region.seat
     model.environment.device.region.seat_mem (fun rod => 5 / 2 * rod.r)
       (fun rod => mul_pos (by norm_num) rod.r_pos) _
@@ -116,6 +117,7 @@ def Weights.none (start : model.State) (μ : Measure ℝ³) : Weights start μ w
   around _ _ := .none μ
   near_varies _ := .const _
   around_varies _ := .const _
+  feed _ := .none μ
 
 /-! ### Solutions and courses, where there are signals -/
 
@@ -134,7 +136,8 @@ theorem senses_contents
     (moving sound inRange weights).senses (MovingColony.contents c z) =
       (fun i k => model.exchangeKernel.read (cellOf z i).rest (c k), z) := by
   refine Prod.ext (funext fun i => funext fun k => ?_) rfl
-  refine ((weights.near z i).norm_weigh (toAmount_nonneg.mpr (c_nonneg k))).trans ?_
+  refine ((weights.near z i).norm_weigh (toAmount_nonneg.mpr (c_nonneg k))).trans
+    (Eq.trans ?_ (model.exchangeKernel.read_eq _ _).symm)
   refine integral_congr_ae ?_
   filter_upwards [coeFn_toAmount (c k)] with x same
   rw [same, tents.near_eq z i]
@@ -144,12 +147,15 @@ omit [IsFiniteMeasure model.device.volume] tents in
 /-- A cell reads nothing negative of such signals. -/
 theorem read_nonneg {f : Lp ℝ 2 model.device.volume} (f_nonneg : 0 ≤ f) (rod : Rod) :
     0 ≤ model.exchangeKernel.read rod f := by
+  rw [model.exchangeKernel.read_eq]
   refine integral_nonneg_of_ae ?_
   filter_upwards [(Lp.coeFn_nonneg _).mpr f_nonneg] with x x_nonneg
   exact mul_nonneg (model.exchangeKernel.nonneg _ x) x_nonneg
 
 /-- **A solution of the document is a course** of its colony, from the time at which it starts. -/
-theorem isCourse_isSolution (T_nonneg : 0 ≤ T) (solves : model.coupled.IsSolution T start motion) :
+theorem isCourse_isSolution (covered : model.coversDevice)
+    (bounded : Bornology.IsBounded model.device.Ω) (T_nonneg : 0 ≤ T)
+    (solves : model.coupled.IsSolution T start motion) :
     (moving sound inRange weights).IsAnsweredFrom model.level model.coupled.D
       (fun t s => flowOf s (model.settings t)) start.t T start.c (numbersOf start.cell) motion.c
         fun t => numbersOf (motion.cell t) := by
@@ -164,7 +170,7 @@ theorem isCourse_isSolution (T_nonneg : 0 ≤ T) (solves : model.coupled.IsSolut
     fun t t_mem k => solves.c_nonneg k t t_mem, fun t t_mem j =>
     (isOfCells_isSolution solves inRange.unpressed t_mem).nonneg j, fun j => ?_,
     fun k => ⟨solves.c_continuous k, solves.c_bounded k, solves.square_integrable k, ?_,
-      fun φ test => ?_⟩⟩
+      fun _ _ => supplies_flowOf sound covered bounded _ _, fun φ test => ?_⟩⟩
   · refine (numbers_isSolution solves inRange.unpressed T_nonneg (fun _ _ _ _ => rfl)
       reads j).congr T_nonneg fun t t_mem => ?_
     have same := senses_eq t t_mem

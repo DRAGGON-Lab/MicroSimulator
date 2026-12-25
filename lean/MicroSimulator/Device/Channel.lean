@@ -140,31 +140,35 @@ theorem exists_ramps {a b : ℝ} (ordered : a < b) (low high : ℝ) :
       ((ψ_tendsto t_mem).comp shift)
 
 /-- **A ramp across a device is a test field**, where every port lies in one of two planes across
-one axis and all ports in a plane stand at one level. -/
+one axis, and all ports in a plane stand at one level, whatever reservoir is behind them. -/
 theorem Device.isTestSolute_ramp {σ : Type*} {device : Device σ} {axis : Fin 3} {a b : ℝ}
     {level : σ → ℝ} {low high : ℝ} (sides : ∀ i, ∀ x ∈ device.port i,
       x axis = a ∧ level i = low ∨ x axis = b ∧ level i = high) {χ : ℝ³ → ℝ}
     (χ_smooth : ContDiff ℝ ∞ χ) (χ_compact : HasCompactSupport χ)
     (χ_one : ∀ i, ∀ x ∈ device.port i, χ =ᶠ[𝓝 x] fun _ => 1) {h : ℝ → ℝ} (smooth : ContDiff ℝ ∞ h)
     (at_low : ∀ᶠ t in 𝓝 a, h t = low) (at_high : ∀ᶠ t in 𝓝 b, h t = high) :
-    device.IsTestSolute level fun x => χ x * h (x axis) := by
-  refine ⟨χ_smooth.mul (smooth.comp (contDiff_coordinate axis)), χ_compact.mul_right,
+    device.untied.IsTestSolute level fun x => χ x * h (x axis) := by
+  refine ⟨χ_smooth.mul (smooth.comp (contDiff_coordinate axis)), χ_compact.mul_right, 0,
     fun i => eventually_nhdsSet_iff_forall.mpr fun x x_mem => ?_⟩
   have along : Tendsto (fun y : ℝ³ => y axis) (𝓝 x) (𝓝 (x axis)) :=
     (contDiff_coordinate axis).continuous.continuousAt
   rcases sides i x x_mem with ⟨x_eq, level_eq⟩ | ⟨x_eq, level_eq⟩ <;> rw [x_eq] at along
   · filter_upwards [χ_one i x x_mem, along.eventually at_low] with y one value
-    rw [one, value, one_mul, level_eq]
+    rw [one, value, one_mul, ← level_eq]
+    rfl
   · filter_upwards [χ_one i x x_mem, along.eventually at_high] with y one value
-    rw [one, value, one_mul, level_eq]
+    rw [one, value, one_mul, ← level_eq]
+    rfl
 
 /-- **A concentration stands at the levels of the ports**, where every port lies in one of two
-planes across one axis and all ports in a plane stand at one level. -/
+planes across one axis and all ports in a plane stand at one level, whatever reservoir is behind
+them. -/
 theorem Device.nonempty_solutes_of_sides {σ : Type*} (device : Device σ) (axis : Fin 3) {a b : ℝ}
-    (ordered : a < b) {level : σ → ℝ} (low high : ℝ) (sides : ∀ i, ∀ x ∈ device.port i,
+    (ordered : a < b) {level : σ → ℝ}
+    (low high : ℝ) (sides : ∀ i, ∀ x ∈ device.port i,
       x axis = a ∧ level i = low ∨ x axis = b ∧ level i = high) {s : Set ℝ³}
     (bounded : Bornology.IsBounded s) (within : ∀ i, device.port i ⊆ s) :
-    (device.solutes level).Nonempty := by
+    (device.untied.solutes level).Nonempty := by
   obtain ⟨χ, χ_smooth, χ_compact, χ_one⟩ := exists_cutoff bounded
   obtain ⟨h, _, smooth, at_low, at_high, _⟩ := exists_ramps ordered low high
   have test := isTestSolute_ramp sides χ_smooth χ_compact

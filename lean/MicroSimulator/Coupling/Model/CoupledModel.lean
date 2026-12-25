@@ -7,6 +7,7 @@ public import MicroSimulator.Growth.LoadResponse /- LoadResponse -/
 public import MicroSimulator.Growth.YieldingLength /- yieldRate, yieldDelay -/
 public import MicroSimulator.Mechanics.Drag.Law /- DragLaw -/
 public import MicroSimulator.Mechanics.Swimming /- swimming -/
+public import MicroSimulator.Transport.Signals.Overflow /- overflow -/
 public import Mathlib.MeasureTheory.Constructions.UnitInterval /- the uniform distribution -/
 public import Mathlib.Probability.Distributions.Exponential /- expMeasure -/
 public import Mathlib.Probability.ProductMeasure /- infinitePi -/
@@ -47,6 +48,9 @@ The calculations of a device are joined by what each passes to the others.
    acts on the fluid's own velocity.
 6. *The cells change what the signals meet.* A signal diffuses more slowly among cells, and the
    biomass of cells breaks it down, both by how much of the *crowd kernel* covers a place.
+7. *The ports carry the signals into the reservoirs and out of them.* A reservoir is a place of its
+   own in the volume of the device, and holds as much there as its volume. Fresh liquid is fed into
+   it, and what the ports do not draw of that runs over, at the concentration of the reservoir.
 
 ## Events
 
@@ -77,7 +81,6 @@ draws does not depend on how often the cell has tumbled or changed its strain.
 
 ## What a model does not hold yet
 
-Reservoirs, whose concentrations answer what the ports carry, are not part of the state.
 The level of a signal in a port is a function of the time. It can follow which way a given flow goes
 through the port, but not a flow that answers the cells.
 -/
@@ -85,7 +88,7 @@ through the port, but not a flow that answers the cells.
 @[expose] public section
 
 open MeasureTheory ProbabilityTheory
-open scoped Gradient RealInnerProductSpace
+open scoped Gradient NNReal RealInnerProductSpace
 
 namespace MicroSimulator
 
@@ -158,6 +161,8 @@ structure CoupledModel {σ : Type*} (device : Device σ) (κ ξ η M : Type*) [D
   slowing : ∀ {ι : Type} [Fintype ι], (ι → Rod) → (ι → M) → ℝ³ → ℝ
   /-- the concentration of each signal at each time in each port -/
   level : κ → ℝ → σ → ℝ
+  /-- the concentration of each signal in the fresh liquid that each reservoir is fed -/
+  feed : κ → ℕ → ℝ≥0
   /-- the events -/
   events : Events device κ ξ η M
   /-- a cell resists its load -/
@@ -255,13 +260,17 @@ noncomputable def loss (k : κ) (x : ℝ³) : ℝ :=
   ∑ i, model.rules.degradation (model.reading now i) k * (now.cell i).rest.B *
     model.crowdKernel.w (now.rod i) x
 
-/-- **How fast `∫ c φ` changes** for signal `k` and a test field `φ` that vanishes in the ports: by
-flow and diffusion, by what the cells break down, and by what each cell releases, spread by its
-kernel, and takes up, spread by its kernel times what is there. -/
+/-- **How fast `∫ c φ` changes** for signal `k` and a test field `φ` that vanishes in the ports, or
+stands at one value in all ports of a reservoir: by flow and diffusion, by what the cells break
+down, by what runs over from the reservoirs and what they are fed, and by what each cell releases,
+spread by its kernel, and takes up, spread by its kernel times what is there. -/
 noncomputable def transport (k : κ) (φ : ℝ³ → ℝ) : ℝ :=
-  (∫ x in device.Ω, ⟪now.c k x • now.u x -
-      (model.D k * model.slowing now.rod (fun i => (now.cell i).mark) x) • now.dc k x, ∇ φ x⟫) -
-    (∫ x in device.Ω, model.loss now k x * now.c k x * φ x) +
+  (∫ x, ⟪now.c k x • now.u x - (model.D k *
+      model.slowing now.rod (fun i => (now.cell i).mark) x) • now.dc k x, ∇ φ x⟫ ∂device.volume) -
+    (∫ x, model.loss now k x * now.c k x * φ x ∂device.volume) -
+    (∫ x, device.overflow now.u x * (now.c k x * φ x) ∂device.volume) +
+    (∑ j ∈ device.reservoirs.held, device.reservoirs.size j *
+      (device.reservoirs.renewal j * model.feed k j * φ (device.reservoirs.mouth j))) +
     ∑ i, (max (model.exchange now i k) 0 * model.exchangeKernel.read (now.rod i) φ -
       max (-model.exchange now i k) 0 *
         (model.exchangeKernel.read (now.rod i) (fun x => now.c k x * φ x) /

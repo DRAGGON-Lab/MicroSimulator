@@ -77,10 +77,11 @@ noncomputable def obstruction (answers : model.answers) (rod : Rod) (held : Prop
     rw [same]
     exact model.dragKernel.nonneg rod x
   integral_w_le :=
-    (integral_congr_ae (model.dragKernel.coeFn_weights (dragKernel_le answers rod))).trans_le
-      (Kernel.setIntegral_tent_le_one model.device model.environment.device.region.seat
-        model.environment.device.region.seat_mem model.flowReach model.flowReach_pos (fun _ => 0)
-          (norm_zero_le_tent model.flowReach_pos) rod)
+    ((integral_congr_ae (model.dragKernel.coeFn_weights (dragKernel_le answers rod))).trans
+      (model.device.integral_volume (model.dragKernel.supported rod))).trans_le
+        (Kernel.setIntegral_tent_le_one model.device model.environment.device.region.seat
+          model.environment.device.region.seat_mem model.flowReach model.flowReach_pos (fun _ => 0)
+            (norm_zero_le_tent model.flowReach_pos) rod)
   ζ_nonneg := meanDragIn_nonneg (viscosity_pos model) place crowd
   R_nonneg := inner_holdBack_nonneg held (viscosity_pos model) (friction_nonneg model) place crowd g
 
@@ -217,6 +218,23 @@ theorem flowOf_eq_zero (endless : ¬ Bornology.IsBounded model.device.Ω) (s : S
     (t : ℝ) : flowOf s (model.settings t) = 0 := by
   rw [flowOf_eq_fluid fun answers => endless (model.isBounded_of_answers answers)]
   exact model.isBounded_or_still.resolve_left endless t
+
+/-- **Whatever the cells sense, no reservoir runs dry.** The flow among them keeps to the speeds
+that the ports state. -/
+theorem supplies_flowOf (sound : model.isSound) (covered : model.coversDevice)
+    (bounded : Bornology.IsBounded model.device.Ω) (s : Sensed start) (t : ℝ) :
+    model.device.Supplies (flowOf s (model.settings t)).1 := by
+  have opens := opensApart_of_isSound sound
+  have gapped := isGap_of_coversDevice covered
+  refine supplies opens bounded (facts sound).supplied (t := t) fun n n_mem => ?_
+  by_cases answers : model.answers
+  · have := isFiniteMeasure_of_answers answers
+    have free := (Device.mem_holding_iff (flowOf s (model.settings t) - (model.push t).1)).mp
+      (resisted_flowOf answers s (model.settings t)).sub_mem n n_mem
+    rw [map_sub, sub_eq_zero] at free
+    exact free.trans (intake_push opens gapped n_mem t)
+  · rw [flowOf_eq_fluid answers]
+    exact intake_fluid_of_statesSpeed opens gapped n_mem t
 
 /-! ### It varies continuously -/
 

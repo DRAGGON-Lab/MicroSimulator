@@ -37,7 +37,7 @@ theorem exists_smooth_between {s t : Set ℝ³} (closed_s : IsClosed s) (closed_
   exact ⟨φ, contMDiff_iff_contDiff.mp φ.contMDiff, one, zero⟩
 
 /-- **A smooth concentration stands at any levels** in ports that lie in compact sets no two of
-which meet. All but finitely many ports are closed. -/
+which meet. All but finitely many ports are closed. In the reservoirs it is zero. -/
 theorem exists_isTestSolute {s : σ → Set ℝ³} (F : Finset σ)
     (closed : ∀ i ∉ F, device.port i = ∅) (within : ∀ i, device.port i ⊆ s i)
     (compact : ∀ i, IsCompact (s i)) (apart : ∀ i ∈ F, ∀ j ∈ F, i ≠ j → Disjoint (s i) (s j))
@@ -57,8 +57,9 @@ theorem exists_isTestSolute {s : σ → Set ℝ³} (F : Finset σ)
   choose φ smooth value using each
   obtain ⟨χ, χ_smooth, χ_compact, χ_one⟩ :=
     exists_cutoff (F.finite_toSet.isCompact_biUnion fun i _ => compact i).isBounded
-  refine ⟨fun x => χ x * ∑ i ∈ F, level i * φ i x, χ_smooth.mul
-    (.sum fun i _ => contDiff_const.mul (smooth i)), χ_compact.mul_right, fun i => ?_⟩
+  set stands : σ → ℝ := fun i => (device.reservoirs.behind i).elim (level i) 0
+  refine ⟨fun x => χ x * ∑ i ∈ F, stands i * φ i x, χ_smooth.mul
+    (.sum fun i _ => contDiff_const.mul (smooth i)), χ_compact.mul_right, 0, fun i => ?_⟩
   by_cases i_mem : i ∈ F
   · have near : ∀ᶠ x in 𝓝ˢ (s i), χ x = 1 := eventually_nhdsSet_iff_forall.mpr fun x x_mem =>
       χ_one x (mem_biUnion i_mem x_mem)
@@ -80,12 +81,12 @@ theorem solutes_congr {level level' : σ → ℝ}
     device.solutes level = device.solutes level' := by
   have one {level level' : σ → ℝ} (same : ∀ i, (device.port i).Nonempty → level i = level' i)
       {φ : ℝ³ → ℝ} (test : device.IsTestSolute level φ) : device.IsTestSolute level' φ :=
-    ⟨test.smooth, test.compact, fun i => by
+    ⟨test.smooth, test.compact, test.at_port.imp fun ρ at_port i => by
       rcases (device.port i).eq_empty_or_nonempty with none | some
       · rw [none, nhdsSet_empty]
         exact eventually_bot
       · rw [← same i some]
-        exact test.at_port i⟩
+        exact at_port i⟩
   refine congrArg closure (Set.ext fun c => exists_congr fun φ => and_congr ⟨one same, one ?_⟩ .rfl)
   exact fun i some => (same i some).symm
 
@@ -97,7 +98,7 @@ theorem sum_mem_solutes {ι : Type*} (F : Finset ι) (a : ι → ℝ) {level : �
   induction F using Finset.induction_on with
   | empty =>
     have test : device.IsTestSolute 0 fun _ => 0 :=
-      ⟨contDiff_const, .zero, fun _ => .of_forall fun _ => rfl⟩
+      .of_const contDiff_const .zero fun _ => .of_forall fun _ => rfl
     have zero := combine_mem test.pair_mem test.pair_mem 0 0
     simpa using zero
   | insert i F i_notMem known =>
@@ -118,20 +119,20 @@ theorem snd_sum {ι : Type*} (F : Finset ι) (c : ι → device.SoluteField) :
 /-- **A field that is one in every port makes nothing of a flow**: as much fluid leaves as
 enters. -/
 theorem Flow.inner_slope_one (bounded : Bornology.IsBounded device.Ω) (w : device.Flow)
-    {q : device.SoluteField} (q_mem : q ∈ device.solutes 1) : ⟪q.snd, w.1⟫ = 0 := by
+    {q : device.SoluteField} (q_mem : q ∈ device.untied.solutes 1) : ⟪q.snd, w.1⟫ = 0 := by
   obtain ⟨χ, smooth, compact, one⟩ := exists_cutoff bounded.closure
-  have test : device.IsTestSolute 1 χ := ⟨smooth, compact, fun i =>
+  have test : device.untied.IsTestSolute 1 χ := .of_const smooth compact fun i =>
     eventually_nhdsSet_iff_forall.mpr fun x x_mem =>
-      one x (frontier_subset_closure (device.port_subset i x_mem))⟩
-  have mem : q - test.pair ∈ device.solutes 0 := by
+      one x (frontier_subset_closure (device.port_subset i x_mem))
+  have mem : q - test.pair ∈ device.untied.solutes 0 := by
     simpa using Device.sub_mem q_mem test.pair_mem
   have same := Flow.inner_slope w ⟨q - test.pair, mem⟩
   have none : ⟪w.1, test.pair.snd⟫ = 0 := by
     rw [test.inner_slope]
-    refine setIntegral_eq_zero_of_forall_eq_zero fun x x_mem => ?_
+    refine integral_eq_zero_of_ae (device.ae_closure.mono fun x x_mem => ?_)
     have flat : ∇ χ x = 0 :=
-      ((one x (subset_closure x_mem)).gradient).self_of_nhds.trans (gradient_const x (1 : ℝ))
-    rw [flat, inner_zero_right]
+      ((one x x_mem).gradient).self_of_nhds.trans (gradient_const x (1 : ℝ))
+    exact (congrArg (⟪w.1 x, ·⟫) flat).trans (inner_zero_right _)
   rw [WithLp.sub_snd, inner_sub_right, none, sub_zero] at same
   rw [real_inner_comm, same]
 

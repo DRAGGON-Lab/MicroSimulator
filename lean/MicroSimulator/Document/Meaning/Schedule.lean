@@ -98,6 +98,50 @@ theorem value_nonneg {schedule : Schedule} (nonneg : schedule.isNonneg) (t : ℝ
     (fun change change_mem => ⟨by exact_mod_cast nonneg.2 change change_mem,
       (le_abs_self _).trans (changes_le change change_mem)⟩) t).1
 
+/-- The greatest value listed is not negative. -/
+theorem most_nonneg (schedule : Schedule) (sign : ℚ) : 0 ≤ schedule.most sign := by
+  unfold most
+  induction schedule.initial :: schedule.changes.map Prod.snd with
+  | nil => exact le_rfl
+  | cons value values nonneg => exact nonneg.trans (le_max_right _ _)
+
+/-- **A schedule is never above the greatest value that it lists**, nor is it with a sign. -/
+theorem sign_mul_value_le (schedule : Schedule) (sign : ℚ) (t : ℝ) :
+    sign * schedule.value t ≤ (schedule.most sign : ℚ) := by
+  have listed : ∀ value ∈ schedule.initial :: schedule.changes.map Prod.snd,
+      sign * value ≤ schedule.most sign := by
+    unfold most
+    generalize schedule.initial :: schedule.changes.map Prod.snd = values
+    induction values with
+    | nil => simp
+    | cons first values each =>
+      rw [List.forall_mem_cons]
+      exact ⟨le_max_left _ _, fun value mem => (each value mem).trans (le_max_right _ _)⟩
+  have scaled (value : ℚ) (mem : value ∈ schedule.initial :: schedule.changes.map Prod.snd) :
+      (sign * value : ℝ) ≤ (schedule.most sign : ℚ) := by exact_mod_cast listed value mem
+  obtain ⟨B, initial_le, changes_le⟩ := schedule.exists_most
+  have B_ge (value : ℚ) (mem : value ∈ schedule.initial :: schedule.changes.map Prod.snd) :
+      |(value : ℝ)| ≤ B := by
+    rcases List.mem_cons.mp mem with rfl | mem
+    · exact initial_le
+    · obtain ⟨change, change_mem, rfl⟩ := List.mem_map.mp mem
+      exact changes_le change change_mem
+  have between {a b : ℝ} (each : ∀ value ∈ schedule.initial :: schedule.changes.map Prod.snd,
+      (value : ℝ) ∈ Icc a b) : schedule.value t ∈ Icc a b :=
+    value_mem (each _ List.mem_cons_self) (fun change change_mem =>
+      each _ (.tail _ (List.mem_map_of_mem change_mem))) t
+  rcases lt_trichotomy sign 0 with neg | rfl | pos
+  · have neg : (sign : ℝ) < 0 := Rat.cast_lt_zero.mpr neg
+    have least := (between (a := (schedule.most sign : ℚ) / sign) (b := B) fun value mem =>
+      ⟨(div_le_iff_of_neg neg).mpr ((mul_comm _ _).trans_le (scaled value mem)),
+        (le_abs_self _).trans (B_ge value mem)⟩).1
+    exact (mul_comm _ _).trans_le ((div_le_iff_of_neg neg).mp least)
+  · simpa using schedule.most_nonneg 0
+  · have pos : (0 : ℝ) < sign := Rat.cast_pos.mpr pos
+    have most := (between (a := -B) (b := (schedule.most sign : ℚ) / sign) fun value mem =>
+      ⟨(abs_le.mp (B_ge value mem)).1, (le_div_iff₀' pos).mpr (scaled value mem)⟩).2
+    exact (le_div_iff₀' pos).mp most
+
 /-- **A schedule moves along lines** but at the times it lists. -/
 theorem isPiecewiseLine_value (schedule : Schedule) :
     IsPiecewiseLine fun t => schedule.value t := by

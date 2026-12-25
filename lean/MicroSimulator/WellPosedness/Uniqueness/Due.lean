@@ -171,9 +171,9 @@ theorem exists_senses (sound : model.isSound) (covered : model.coversDevice)
     exact (numbers_isSolution (ρ := fun t => (s t).1) solves inRange.unpressed T_nonneg
       (fun _ _ _ _ => rfl) reads j).continuousOn T_nonneg
   · have bounded := isBounded_device covered k₀
-    have finite : IsFiniteMeasure model.device.volume := ⟨by simpa using bounded.measure_lt_top⟩
+    have finite : IsFiniteMeasure model.device.volume := model.device.isFiniteMeasure_volume bounded
     obtain ⟨weights, tents⟩ := exists_weights bounded start
-    have course := isCourse_isSolution inRange sound tents T_nonneg solves
+    have course := isCourse_isSolution inRange sound tents covered bounded T_nonneg solves
     obtain ⟨R, within⟩ := course.exists_le T_nonneg
     refine (((moving sound inRange weights).isLipschitzWithin_senses R).continuousOn_comp
       (course.continuousOn_contents T_nonneg) within).congr fun t t_mem => ?_

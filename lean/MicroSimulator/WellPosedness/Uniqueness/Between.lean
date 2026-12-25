@@ -43,7 +43,7 @@ amount of each signal, and of the size of each number of the cells. -/
 theorem exists_solution_le (sound : model.isSound) (covered : model.coversDevice)
     (inRange : InRange limits reach start) (T : ℝ) :
     ∃ B : ℝ, 0 ≤ B ∧ ∀ t ∈ Icc 0 T, ∀ motion, model.coupled.IsSolution t start motion →
-      (∀ k, ∫ x in model.device.Ω, (motion.c t k).fst x ≤ B) ∧
+      (∀ k, ∫ x, (motion.c t k).fst x ∂model.device.volume ≤ B) ∧
         ∀ j, |numbersOf (motion.cell t) j| ≤ B := by
   let draws : Draws model.names.Chance := fun _ => (1, fun _ => 0)
   have endless : draws.IsEndless :=
@@ -56,7 +56,7 @@ theorem exists_solution_le (sound : model.isSound) (covered : model.coversDevice
   refine ⟨max (max (max 1 |B|) (|B| * (mass * |B|))) most,
     zero_le_one.trans (((le_max_left _ _).trans (le_max_left _ _)).trans (le_max_left _ _)),
     fun t t_mem motion solves => ?_⟩
-  suffices parts : (∀ k, ∫ x in model.device.Ω, (motion.c t k).fst x ≤
+  suffices parts : (∀ k, ∫ x, (motion.c t k).fst x ∂model.device.volume ≤
       max (max 1 |B|) (|B| * (mass * |B|))) ∧ ∀ j : Number start, (∀ sort, j.2 ≠ .waited sort) →
         |numbersOf (motion.cell t) j| ≤ max (max 1 |B|) (|B| * (mass * |B|)) by
     refine ⟨fun k => (parts.1 k).trans (le_max_left _ _), fun ⟨i, number⟩ => ?_⟩
@@ -154,7 +154,7 @@ noncomputable def emptyBox : Device ℕ :=
   .box (fun _ => 0) (fun _ => 1) (fun _ => ∅) fun _ => empty_subset _
 
 instance : IsFiniteMeasure emptyBox.volume :=
-  isFiniteMeasure_boxRegion _ _
+  emptyBox.isFiniteMeasure_volume (isBounded_boxRegion _ _)
 
 /-- Nothing flows through it, whatever the cells sense. -/
 noncomputable abbrev noStream (_ : ℝ) (_ : Sensed start) : emptyBox.Flow := 0
@@ -226,7 +226,8 @@ theorem exists_isSolution (sound : model.isSound) (covered : model.coversDevice)
     obtain ⟨p, z, course⟩ := (alone inRange sound).exists_isAnsweredFrom
       (level := fun _ _ _ => 0) (D := fun _ => 0) (flow := noStream) (u := fun _ => 0)
       (c₀ := isEmptyElim) (z₀ := numbersOf start.cell) (B := B) start.t isEmptyElim T_nonneg
-      isTimedRate_noStream isEmptyElim isEmptyElim start_nonneg
+      isTimedRate_noStream (fun _ _ => Device.supplies_of_alone rfl _) isEmptyElim isEmptyElim
+      start_nonneg
       (fun _ _ => (integral_zero _ _).trans_le zero_le_one)
       fun t t_mem p z course => by
         obtain ⟨ofCells, solves⟩ := isSolution_alone inRange sound t_mem.1 course
@@ -238,14 +239,14 @@ theorem exists_isSolution (sound : model.isSound) (covered : model.coversDevice)
     exact ⟨_, (isSolution_alone inRange sound T_nonneg course).2⟩
   · -- with signals
     have bounded := isBounded_device covered k₀
-    have finite : IsFiniteMeasure model.device.volume := ⟨by simpa using bounded.measure_lt_top⟩
+    have finite : IsFiniteMeasure model.device.volume := model.device.isFiniteMeasure_volume bounded
     obtain ⟨weights, tents⟩ := exists_weights bounded start
     obtain ⟨p, z, course⟩ := (moving sound inRange weights).exists_isAnsweredFrom
       (level := model.level) (D := model.coupled.D) (flow := fun t s => flowOf s (model.settings t))
       (c₀ := start.c) (z₀ := numbersOf start.cell) (B := B) start.t
-      (fun k => carries k (opensApart_of_isSound sound) bounded) T_nonneg
-      (isTimedRate_flowOf sound inRange) inRange.c_nonneg inRange.c_bounded start_nonneg
-      tents.integral_near_le
+      (carries_of_isSound sound covered bounded) T_nonneg (isTimedRate_flowOf sound inRange)
+      (fun t s => supplies_flowOf sound covered bounded s t) inRange.c_nonneg
+      inRange.c_bounded start_nonneg tents.integral_near_le
       fun t t_mem p z course => by
         obtain ⟨ofCells, solves⟩ := isSolution_isCourse inRange sound tents t_mem.1 course
         obtain ⟨c_le, le⟩ := bound t t_mem _ solves
@@ -280,11 +281,11 @@ theorem eq_of_isSolution (sound : model.isSound) (covered : model.coversDevice)
       (isCourse_alone inRange sound T_nonneg solves') isEmptyElim isTimedRate_noStream T_nonneg
         t t_mem).2⟩
   · have bounded := isBounded_device covered k₀
-    have finite : IsFiniteMeasure model.device.volume := ⟨by simpa using bounded.measure_lt_top⟩
+    have finite : IsFiniteMeasure model.device.volume := model.device.isFiniteMeasure_volume bounded
     obtain ⟨weights, tents⟩ := exists_weights bounded start
-    exact (isCourse_isSolution inRange sound tents T_nonneg solves).unique_answered
-      (isCourse_isSolution inRange sound tents T_nonneg solves')
-      (fun k => (carries k (opensApart_of_isSound sound) bounded).D_pos.le)
+    exact (isCourse_isSolution inRange sound tents covered bounded T_nonneg solves).unique_answered
+      (isCourse_isSolution inRange sound tents covered bounded T_nonneg solves')
+      (fun k => (carries_of_isSound sound covered bounded k).D_pos.le)
       (isTimedRate_flowOf sound inRange) T_nonneg
 
 /-- **The postures of two solutions are the same**, and with them all that an event depends on. -/

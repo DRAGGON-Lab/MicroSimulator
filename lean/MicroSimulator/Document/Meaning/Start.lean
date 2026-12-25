@@ -23,6 +23,7 @@ drawn.
 @[expose] public section
 
 open MeasureTheory
+open scoped NNReal
 
 namespace MicroSimulator
 
@@ -107,29 +108,57 @@ theorem head_lt {n : ℕ} {name : Name} (alive : name ∈ (Finset.range n).image
   exact Finset.mem_range.mp i_mem
 
 open Classical in
-/-- A signal that stands at the same concentration everywhere. In a region without end, where that
-would be an infinite amount, there is none. -/
-noncomputable def uniformField (device : Device ℕ) (level : ℝ) : Lp ℝ 2 device.volume :=
-  if finite : MemLp (fun _ : ℝ³ => level) 2 device.volume then finite.toLp else 0
+/-- **A signal that stands at given concentrations.** In a region without end, where that may be an
+infinite amount, there is none. -/
+noncomputable def fieldOf (device : Device ℕ) (level : ℝ³ → ℝ) : Lp ℝ 2 device.volume :=
+  if finite : MemLp level 2 device.volume then finite.toLp else 0
 
-/-- A signal that stands at a concentration that is not negative is not negative. -/
-theorem uniformField_nonneg (device : Device ℕ) {level : ℝ} (level_nonneg : 0 ≤ level) :
-    0 ≤ uniformField device level := by
-  unfold uniformField
+/-- A signal that stands at concentrations that are not negative is not negative. -/
+theorem fieldOf_nonneg (device : Device ℕ) {level : ℝ³ → ℝ} (level_nonneg : ∀ x, 0 ≤ level x) :
+    0 ≤ fieldOf device level := by
+  unfold fieldOf
   split_ifs with finite
   · rw [← Lp.coeFn_nonneg]
     filter_upwards [finite.coeFn_toLp] with x eq
     rw [eq]
-    exact level_nonneg
+    exact level_nonneg x
   · exact le_rfl
 
-/-- A signal that stands at the same concentration everywhere is bounded. -/
-theorem uniformField_mem (device : Device ℕ) (level : ℝ) :
-    uniformField device level ∈ boundedFields device.volume := by
-  unfold uniformField
+/-- A signal that stands at concentrations below a bound is bounded. -/
+theorem fieldOf_mem (device : Device ℕ) {level : ℝ³ → ℝ} {B : ℝ} (level_le : ∀ x, |level x| ≤ B) :
+    fieldOf device level ∈ boundedFields device.volume := by
+  unfold fieldOf
   split_ifs with finite
-  · exact ⟨|level|, finite.coeFn_toLp.mono fun x eq => (congrArg abs eq).le⟩
+  · exact ⟨B, finite.coeFn_toLp.mono fun x eq => (congrArg abs eq).le.trans (level_le x)⟩
   · exact zero_mem _
+
+/-- **Where a signal stands at the start**: at the concentration of the medium in the fluid, and at
+that of each reservoir where the reservoir is taken to be. -/
+noncomputable def startLevel (k : Fin model.names.signals) (x : ℝ³) : ℝ :=
+  if ∃ j ∈ model.openTanks, model.mouth j = x then
+    ((model.openTanks.filter (model.mouth · = x)).sup fun j =>
+      (model.tankOf j).elim 0 fun tank => (tank.initial k : ℝ≥0) : ℝ≥0)
+  else ((model.environment.media k).initial : ℚ)
+
+/-- It is nowhere negative. -/
+theorem startLevel_nonneg (k : Fin model.names.signals) (x : ℝ³) : 0 ≤ model.startLevel k x := by
+  unfold startLevel
+  split_ifs
+  · exact NNReal.coe_nonneg _
+  · exact_mod_cast (model.environment.media k).initial.2
+
+/-- It is nowhere above some number. -/
+theorem exists_abs_startLevel_le (k : Fin model.names.signals) :
+    ∃ B : ℝ, ∀ x, |model.startLevel k x| ≤ B := by
+  set initial : ℕ → ℝ≥0 := fun j => (model.tankOf j).elim 0 fun tank => (tank.initial k : ℝ≥0)
+  refine ⟨max (model.openTanks.sup initial : ℝ≥0) ((model.environment.media k).initial : ℚ),
+    fun x => ?_⟩
+  rw [abs_of_nonneg (model.startLevel_nonneg k x)]
+  unfold startLevel
+  split_ifs
+  · exact (NNReal.coe_le_coe.mpr (Finset.sup_mono (Finset.filter_subset _ _))).trans
+      (le_max_left _ _)
+  · exact le_max_right _ _
 
 /-- **The state in which a model starts**, for the numbers `u n` drawn for founder `n`, whose name
 is `[n]`. -/
@@ -139,7 +168,7 @@ noncomputable def founding (u : ℕ → ℕ → unitInterval) : model.State wher
   cell i :=
     let founder := model.founders[(i : Name).headI]'(head_lt i.2)
     model.founderCell founder.1 founder.2 (u (i : Name).headI)
-  c k := uniformField model.device ((model.environment.media k).initial : ℚ)
+  c k := fieldOf model.device (model.startLevel k)
 
 /-! ### Founders are a start -/
 
@@ -392,8 +421,8 @@ theorem isStart_founding (sound : model.isSound) (u : ℕ → ℕ → unitInterv
   · exact fun _ _ => rfl
   · exact fun i s => foundedCell_nonneg sound _ _ _ _ _ s
   · exact fun i => holds_foundedCell sound _ (List.mem_cons_of_mem _ (founder_mem i)) _ _ _
-  · exact fun k => uniformField_nonneg _ (by exact_mod_cast (model.environment.media k).initial.2)
-  · exact fun k => uniformField_mem _ _
+  · exact fun k => fieldOf_nonneg _ (model.startLevel_nonneg k)
+  · exact fun k => fieldOf_mem _ (model.exists_abs_startLevel_le k).choose_spec
   · exact fun _ => rfl
   · intro i j k rest descends
     obtain ⟨n, _, n_eq⟩ := Finset.mem_image.mp i.2

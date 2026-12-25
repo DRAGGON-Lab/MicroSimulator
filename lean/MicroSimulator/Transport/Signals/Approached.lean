@@ -1,17 +1,18 @@
 module
 
-public import MicroSimulator.Transport.Evolution.Limits /- exists_simpleFunc_near -/
+public import MicroSimulator.Transport.Evolution.Limits /- limits of courses -/
 public import MicroSimulator.Transport.Signals.Begun /- exists_isCarried_simple -/
 
 /-!
 # Signals in a flow of finite energy
 
 A flow of finite energy may be as fast as is asked somewhere, and then the rate at which it carries
-a signal is no bounded form. But it is a limit of bounded flows. Signals in near flows that start
-alike are near, `IsCarried.near_of_flow`: the flux of their difference is orthogonal to the gradient
-of the difference, but for `c' (u - u')`, and the signal `c'` is bounded by a number that knows
-nothing of the flow. So the signals in the bounded flows have a limit, with their gradients, and the
-limit is a signal in the limit of the flows, `exists_isCarried_line`.
+a signal is no bounded form. But it is a limit of bounded flows. If the flow leaves no reservoir to
+run dry, neither do these, `mem_closure_supplied`: the draws are finitely many numbers, so a small
+bounded flow sets them right. Signals in near flows that start alike are near,
+`IsCarried.near_of_flow`, by a bound on one of the signals that knows nothing of the flow. So the
+signals in the bounded flows have a limit, with their gradients, and the limit is a signal in the
+limit of the flows, `exists_isCarried_line`.
 -/
 
 @[expose] public noncomputable section
@@ -143,61 +144,18 @@ theorem IsCarried.near_of_flow (signal : device.IsCarried level D v u T p g)
     (u_square : MemLp u 2 (MeasureTheory.volume.restrict (Icc 0 T)))
     (u'_square : MemLp u' 2 (MeasureTheory.volume.restrict (Icc 0 T)))
     (g_square : MemLp g 2 (MeasureTheory.volume.restrict (Icc 0 T)))
-    (start : (p 0).fst = (p' 0).fst) {M : ℝ}
+    (start : (p 0).fst = (p' 0).fst) {M : ℝ} (M_nonneg : 0 ≤ M)
     (p'_le : ∀ t ∈ Icc 0 T, ∀ᵐ x ∂device.volume, |(p' t).fst x| ≤ M) {t : ℝ}
     (t_mem : t ∈ Icc 0 T) :
     ‖(p t).fst - (p' t).fst‖ ^ 2 + D * ∫ s in 0..t, ‖p s - p' s‖ ^ 2 ≤
-      M ^ 2 / D * Real.exp (2 * D * T) * ∫ s in Icc 0 T, ‖u s - u' s‖ ^ 2 := by
-  have T_nonneg : 0 ≤ T := t_mem.1.trans t_mem.2
-  obtain ⟨F, flux⟩ := signal.exists_isFlux u_square
-  obtain ⟨F', flux'⟩ := signal'.exists_isFlux u'_square
-  obtain ⟨M', p_le⟩ := signal.bounded
-  -- what the difference of the flows carries
-  obtain ⟨H, H_flux, H_le⟩ := Device.exists_isFlux signal'.square_integrable (.of_forall p'_le)
-    (u_square.sub u'_square)
-  obtain ⟨w, w_square, w_eq⟩ := exists_differences
-    (signal.square_integrable.sub signal'.square_integrable) (signal.sub_mem signal')
-  have law := isWeakLaw_differences T_nonneg (isWeakLaw_sub
-    (signal.isWeakLaw T_nonneg flux g_square) (signal'.isWeakLaw T_nonneg flux' g_square)) w_eq
-  have energy := (isWeakForm_spread D_pos v_nonneg T).norm_sq_le law w_square (by
-    filter_upwards [w_eq] with s s_eq s_mem
-    exact congrArg WithLp.fst (s_eq s_mem)) (b := fun s => |M| * ‖u s - u' s‖)
-    ((u_square.sub u'_square).norm.const_mul _) (by
-      filter_upwards [w_eq, flux.eq, flux'.eq, H_flux.eq] with s s_eq one two three s_mem
-      have still : ⟪F s - F' s - H s, (w s).1.snd⟫ = 0 := by
-        refine Flow.inner_flux (u s) (M := M' + M) ?_ ?_ <;> rw [s_eq s_mem]
-        · filter_upwards [p_le s s_mem, p'_le s s_mem, Lp.coeFn_sub (p s).fst (p' s).fst]
-            with x first second difference
-          refine (congrArg abs difference).trans_le ?_
-          exact (abs_sub _ _).trans (add_le_add first second)
-        · filter_upwards [one s_mem, two s_mem, three s_mem, Lp.coeFn_sub (F s - F' s) (H s),
-            Lp.coeFn_sub (F s) (F' s), Lp.coeFn_sub (p s).fst (p' s).fst,
-            Lp.coeFn_sub (u s).1 (u' s).1] with x one two three first second third fourth
-          have third : (p s - p' s).fst x = (p s).fst x - (p' s).fst x := third
-          have fourth : ((u - u') s).1 x = (u s).1 x - (u' s).1 x := fourth
-          have third' : ((p - p') s).fst x = (p s).fst x - (p' s).fst x := third
-          rw [first, Pi.sub_apply, second, Pi.sub_apply, one, two, three, fourth, third']
-          module
-      have split : F s - F' s = (F s - F' s - H s) + H s := by abel
-      change ⟪g s - g s, (w s).1.fst⟫ + ⟪F s - F' s, (w s).1.snd⟫ ≤ _
-      rw [sub_self, inner_zero_left, zero_add, split, inner_add_left, still, zero_add]
-      refine (real_inner_le_norm _ _).trans (mul_le_mul (H_le s) ?_ (norm_nonneg _)
-        (by positivity))
-      exact WithLp.norm_snd_le (p := 2) _ (w s).1) t t_mem
-  have start_zero : (p 0 - p' 0).fst = 0 := sub_eq_zero.mpr start
-  have steep : ∫ s in 0..t, ‖p s - p' s‖ ^ 2 = ∫ s in 0..t, ‖w s‖ ^ 2 := by
-    refine intervalIntegral.integral_congr_ae ?_
-    filter_upwards [w_eq] with s s_eq s_mem
-    rw [uIoc_of_le t_mem.1] at s_mem
-    have same : (w s).1 = p s - p' s := s_eq ⟨s_mem.1.le, s_mem.2.trans t_mem.2⟩
-    rw [← same]
-    rfl
-  rw [steep]
-  refine energy.trans ?_
-  rw [start_zero, norm_zero]
-  simp only [mul_pow, sq_abs]
-  rw [integral_const_mul, zero_pow two_ne_zero, zero_add]
-  have nonneg : 0 ≤ ∫ s in Icc 0 T, ‖u s - u' s‖ ^ 2 := integral_nonneg fun _ => sq_nonneg _
+      (M * ‖device.stir‖) ^ 2 / D * Real.exp (2 * D * T) *
+        ∫ s in Icc 0 T, ‖u s - u' s‖ ^ 2 := by
+  have near := signal.sq_norm_sub_le signal' D_pos v_nonneg u_square u'_square g_square g_square
+    M_nonneg p'_le t t_mem
+  simp only [start, sub_self, norm_zero, zero_add, ← mul_assoc, mul_pow _ ‖_‖] at near
+  rw [integral_const_mul, zero_pow two_ne_zero, zero_add] at near
+  refine near.trans ?_
+  have : 0 ≤ ∫ s in Icc 0 T, ‖u s - u' s‖ ^ 2 := integral_nonneg fun _ => sq_nonneg _
   refine (mul_le_mul_of_nonneg_left (Real.exp_le_exp.mpr
     (mul_le_mul_of_nonneg_left t_mem.2 (by positivity))) (by positivity)).trans_eq ?_
   ring
@@ -217,7 +175,7 @@ private theorem exists_limit {u : ℕ → ℝ → device.Flow} {u₀ : ℝ → d
     (u_near : Tendsto (fun n => eLpNorm (u n - u₀) 2 (MeasureTheory.volume.restrict (Icc 0 T)))
       atTop (𝓝 0))
     (g_square : MemLp g 2 (MeasureTheory.volume.restrict (Icc 0 T))) {x : Lp ℝ 2 device.volume}
-    (start : ∀ n, (p n 0).fst = x) {M : ℝ}
+    (start : ∀ n, (p n 0).fst = x) {M : ℝ} (M_nonneg : 0 ≤ M)
     (p_le : ∀ n, ∀ t ∈ Icc 0 T, ∀ᵐ y ∂device.volume, |(p n t).fst y| ≤ M) :
     ∃ q : ℝ → device.SoluteField, ContinuousOn (fun t => (q t).fst) (Icc 0 T) ∧
       MemLp q 2 (MeasureTheory.volume.restrict (Icc 0 T)) ∧
@@ -226,7 +184,7 @@ private theorem exists_limit {u : ℕ → ℝ → device.Flow} {u₀ : ℝ → d
         (𝓝 0) ∧
       ∀ᵐ t, t ∈ Icc 0 T → q t ∈ device.solutes (level t) := by
   -- how near they are to each other
-  let C : ℝ := M ^ 2 / D * Real.exp (2 * D * T)
+  let C : ℝ := (M * ‖device.stir‖) ^ 2 / D * Real.exp (2 * D * T)
   have C_nonneg : 0 ≤ C := by positivity
   have flows (ε : ℝ) (ε_pos : 0 < ε) : ∃ k, ∀ n ≥ k, ∀ m ≥ k,
       C * ∫ s in Icc 0 T, ‖u n s - u m s‖ ^ 2 ≤ ε := by
@@ -247,7 +205,7 @@ private theorem exists_limit {u : ℕ → ℝ → device.Flow} {u₀ : ℝ → d
       refine ⟨k, fun n n_ge m m_ge => ?_⟩
       have apart (t : ℝ) (t_mem : t ∈ Icc 0 T) :=
         ((signal n).near_of_flow (signal m) D_pos v_nonneg (u_square n) (u_square m) g_square
-          ((start n).trans (start m).symm) (p_le m) t_mem).trans (near n n_ge m m_ge)
+          ((start n).trans (start m).symm) M_nonneg (p_le m) t_mem).trans (near n n_ge m m_ge)
       refine ⟨fun t t_mem => ?_, ?_⟩
       · have steep := mul_nonneg D_pos.le (intervalIntegral.integral_nonneg (f := fun s =>
           ‖p n s - p m s‖ ^ 2) (μ := MeasureTheory.volume) t_mem.1 fun _ _ => sq_nonneg _)
@@ -278,23 +236,39 @@ flow and the signal, and a linear function of the signal. -/
 private theorem exists_rate_eq (D v : ℝ) {φ : ℝ³ → ℝ} (test : device.IsTestSolute 0 φ) :
     ∃ (carried : device.Flow →L[ℝ] device.SoluteField →L[ℝ] ℝ)
       (rest : ℝ →L[ℝ] device.SoluteField →L[ℝ] ℝ), ∀ (u : device.Flow) (c : device.SoluteField),
-        (∫ x in device.Ω, ⟪c.fst x • u.1 x - D • c.snd x, ∇ φ x⟫) -
-          v * (∫ x in device.Ω, c.fst x * φ x) = carried u c + rest 1 c := by
+        (∫ x, ⟪c.fst x • u.1 x - D • c.snd x, ∇ φ x⟫ ∂device.volume) -
+          v * (∫ x, c.fst x * φ x ∂device.volume) -
+            (∫ x, device.overflow u.1 x * (c.fst x * φ x) ∂device.volume) =
+              carried u c + rest 1 c := by
   have steep : MemLp (∇ φ) ⊤ device.volume := by
     obtain ⟨S, le⟩ := ((test.compact.fderiv (𝕜 := ℝ)).comp_left
       (g := (InnerProductSpace.toDual ℝ ℝ³).symm) (map_zero _)).exists_bound_of_continuous
         (contDiff_gradient test.smooth).continuous
     exact memLp_top_of_bound (contDiff_gradient test.smooth).continuous.aestronglyMeasurable S
       (.of_forall le)
+  have limited : MemLp φ ⊤ device.volume := by
+    obtain ⟨B, le⟩ := test.compact.exists_bound_of_continuous test.smooth.continuous
+    exact memLp_top_of_bound test.smooth.continuous.aestronglyMeasurable B (.of_forall le)
+  let scaled := device.carry limited.toLp
+  have scaled_eq (f : Lp ℝ 2 device.volume) (c : device.SoluteField) :
+      ⟪f, scaled c.fst⟫ = ∫ x, f x * (c.fst x * φ x) ∂device.volume := by
+    rw [L2.inner_def]
+    refine integral_congr_ae ?_
+    filter_upwards [device.coeFn_carry limited.toLp c.fst, limited.coeFn_toLp] with x one two
+    rw [one, two]
+    exact mul_comm _ _
   let carried : device.Flow →L[ℝ] device.SoluteField →L[ℝ] ℝ :=
     (pairing _).bilinearComp (Submodule.subtypeL _)
-      ((device.carry steep.toLp).comp device.fieldValue)
+      ((device.carry steep.toLp).comp device.fieldValue) +
+        (pairing _).bilinearComp (device.draw.comp (Submodule.subtypeL _))
+          (scaled.comp device.fieldValue)
   let rest : ℝ →L[ℝ] device.SoluteField →L[ℝ] ℝ := (ContinuousLinearMap.id ℝ ℝ).smulRight
     (-(D • (pairing _ test.pair.snd).comp device.fieldSlope) -
-      v • (pairing _ test.pair.fst).comp device.fieldValue)
+      v • (pairing _ test.pair.fst).comp device.fieldValue -
+        (pairing _ device.renewal).comp (scaled.comp device.fieldValue))
   refine ⟨carried, rest, fun u c => ?_⟩
   have product : ⟪u.1, device.carry steep.toLp c.fst⟫ =
-      ∫ x in device.Ω, ⟪c.fst x • u.1 x, ∇ φ x⟫ := by
+      ∫ x, ⟪c.fst x • u.1 x, ∇ φ x⟫ ∂device.volume := by
     rw [L2.inner_def]
     refine integral_congr_ae ?_
     filter_upwards [device.coeFn_carry steep.toLp c.fst, steep.coeFn_toLp] with x first second
@@ -308,13 +282,15 @@ private theorem exists_rate_eq (D v : ℝ) {φ : ℝ³ → ℝ} (test : device.I
     filter_upwards [test.memLp_gradient.coeFn_toLp] with x same
     rw [real_inner_smul_left]
     exact congrArg (fun y => D * ⟪c.snd x, y⟫) same
-  have spreads : ∫ x in device.Ω, ⟪D • c.snd x, ∇ φ x⟫ = D * ⟪c.snd, test.pair.snd⟫ := by
+  have spreads : ∫ x, ⟪D • c.snd x, ∇ φ x⟫ ∂device.volume = D * ⟪c.snd, test.pair.snd⟫ := by
     rw [test.inner_slope, ← integral_const_mul]
     simp only [real_inner_smul_left]
   simp only [inner_sub_left]
-  rw [integral_sub integrable integrable', ← product, spreads, ← test.inner_pair]
-  change _ = ⟪u.1, device.carry steep.toLp c.fst⟫ +
-    (1 : ℝ) * (-(D * ⟪test.pair.snd, c.snd⟫) - v * ⟪test.pair.fst, c.fst⟫)
+  rw [integral_sub integrable integrable', ← product, spreads, ← test.inner_pair, ← scaled_eq,
+    overflow, inner_sub_left]
+  change _ = ⟪u.1, device.carry steep.toLp c.fst⟫ + ⟪device.draw u.1, scaled c.fst⟫ +
+    (1 : ℝ) * (-(D * ⟪test.pair.snd, c.snd⟫) - v * ⟪test.pair.fst, c.fst⟫ -
+      ⟪device.renewal, scaled c.fst⟫)
   rw [real_inner_comm test.pair.snd, real_inner_comm test.pair.fst]
   ring
 
@@ -327,19 +303,20 @@ theorem exists_isCarried_of_tendsto {u : ℕ → ℝ → device.Flow} {u₀ : �
     (u_near : Tendsto (fun n => eLpNorm (u n - u₀) 2 (MeasureTheory.volume.restrict (Icc 0 T)))
       atTop (𝓝 0))
     (g_square : MemLp g 2 (MeasureTheory.volume.restrict (Icc 0 T))) {x : Lp ℝ 2 device.volume}
-    (start : ∀ n, (p n 0).fst = x) {M : ℝ}
-    (p_le : ∀ n, ∀ t ∈ Icc 0 T, ∀ᵐ y ∂device.volume, |(p n t).fst y| ≤ M) :
+    (start : ∀ n, (p n 0).fst = x) {M : ℝ} (M_nonneg : 0 ≤ M)
+    (p_le : ∀ n, ∀ t ∈ Icc 0 T, ∀ᵐ y ∂device.volume, |(p n t).fst y| ≤ M)
+    (supplies : ∀ t ∈ Icc 0 T, device.Supplies (u₀ t).1) :
     ∃ q, device.IsCarried level D v u₀ T q g ∧ (q 0).fst = x := by
   obtain ⟨q, q_continuous, q_square, q_limit, p_near, q_mem⟩ := exists_limit T_pos D_pos v_nonneg
-    signal u_square u₀_square u_near g_square start p_le
+    signal u_square u₀_square u_near g_square start M_nonneg p_le
   have zero_mem : (0 : ℝ) ∈ Icc 0 T := ⟨le_rfl, T_pos.le⟩
   have start_eq : (q 0).fst = x :=
     tendsto_nhds_unique (q_limit 0 zero_mem) (by simp only [start]; exact tendsto_const_nhds)
   refine ⟨q, ⟨q_continuous, ⟨M, fun t t_mem => (isClosed_abs_le M).mem_of_tendsto
-    (q_limit t t_mem) (.of_forall fun n => p_le n t t_mem)⟩, q_square, q_mem, fun φ test => ?_⟩,
-    start_eq⟩
+    (q_limit t t_mem) (.of_forall fun n => p_le n t t_mem)⟩, q_square, q_mem, supplies,
+    fun φ test => ?_⟩, start_eq⟩
   obtain ⟨carried, rest, rate_eq⟩ := exists_rate_eq (device := device) D v test
-  have g_integrable : IntervalIntegrable (fun t => ∫ x in device.Ω, g t x * φ x)
+  have g_integrable : IntervalIntegrable (fun t => ∫ x, g t x * φ x ∂device.volume)
       MeasureTheory.volume 0 T := by
     simp only [← test.inner_pair]
     refine (intervalIntegrable_iff_integrableOn_Icc_of_le T_pos.le).mpr ?_
@@ -356,9 +333,9 @@ theorem exists_isCarried_of_tendsto {u : ℕ → ℝ → device.Flow} {u₀ : �
   have whole : T ∈ Icc 0 T := ⟨T_pos.le, le_rfl⟩
   have total {u : ℝ → device.Flow} {c : ℝ → device.SoluteField} (u_square : MemLp u 2 clock)
       (c_square : MemLp c 2 clock) {t : ℝ} (t_mem : t ∈ Icc 0 T) :
-      ∫ s in 0..t, (carried (u s) (c s) + rest 1 (c s) + ∫ x in device.Ω, g s x * φ x) =
+      ∫ s in 0..t, (carried (u s) (c s) + rest 1 (c s) + ∫ x, g s x * φ x ∂device.volume) =
         (∫ s in 0..t, carried (u s) (c s)) + (∫ s in 0..t, rest 1 (c s)) +
-          ∫ s in 0..t, ∫ x in device.Ω, g s x * φ x := by
+          ∫ s in 0..t, ∫ x, g s x * φ x ∂device.volume := by
     rw [intervalIntegral.integral_add ((product carried u_square c_square t_mem).add
       (product rest one c_square t_mem)) (g_integrable.mono_set
         (uIcc_subset_uIcc_left (by rwa [uIcc_of_le T_pos.le]))),
@@ -368,8 +345,8 @@ theorem exists_isCarried_of_tendsto {u : ℕ → ℝ → device.Flow} {u₀ : �
   refine ⟨((product carried u₀_square q_square whole).add
     (product rest one q_square whole)).add g_integrable, fun t t_mem => ?_⟩
   have value (s : ℝ) (s_mem : s ∈ Icc 0 T) : Tendsto
-      (fun n => ∫ x in device.Ω, (p n s).fst x * φ x) atTop
-        (𝓝 (∫ x in device.Ω, (q s).fst x * φ x)) := by
+      (fun n => ∫ x, (p n s).fst x * φ x ∂device.volume) atTop
+        (𝓝 (∫ x, (q s).fst x * φ x ∂device.volume)) := by
     simp only [← test.inner_pair]
     exact (q_limit s s_mem).inner tendsto_const_nhds
   refine tendsto_nhds_unique (value t t_mem) ?_
@@ -377,17 +354,115 @@ theorem exists_isCarried_of_tendsto {u : ℕ → ℝ → device.Flow} {u₀ : �
     (fun n => (signal n).square_integrable) q_square u_near p_near t_mem).add
       (tendsto_integral_apply rest (a := fun _ _ => 1) (fun _ => one) one
         (fun n => (signal n).square_integrable) q_square (by simp) p_near t_mem)).add_const
-          (∫ s in 0..t, ∫ x in device.Ω, g s x * φ x))
+          (∫ s in 0..t, ∫ x, g s x * φ x ∂device.volume))
   rw [total u₀_square q_square t_mem]
   refine made.congr fun n => ?_
   have law := ((signal n).weak φ test).eq t t_mem
   simp only [rate_eq] at law
   rw [law, total (u_square n) (signal n).square_integrable t_mem]
-/-- **There is a signal from every bounded start**, in every flow of finite energy, where the levels
-of the ports move along a line and some concentration stands at each end of it. -/
+
+/-! ### Flows that leave no reservoir to run dry -/
+
+omit [IsFiniteMeasure device.volume] in
+/-- **Every flow that leaves no reservoir to run dry is a limit** of bounded flows that do the
+same. -/
+theorem mem_closure_supplied {u : device.Flow} (supplies : device.Supplies u.1) :
+    u ∈ closure (device.toFlow '' {b | device.Supplies b.1}) := by
+  -- what the ports of each reservoir take in a flow, as finitely many numbers
+  let taken : Lp ℝ³ 2 device.volume →L[ℝ] device.reservoirs.held → ℝ :=
+    .pi fun j => innerSL ℝ (device.plug j).snd
+  have draw_congr {a b : Lp ℝ³ 2 device.volume} (same : taken a = taken b) :
+      device.draw a = device.draw b := by
+    rw [draw_eq, draw_eq]
+    refine Finset.sum_congr rfl fun j j_mem => ?_
+    have : ⟪(device.plug j).snd, a⟫ = ⟪(device.plug j).snd, b⟫ := congrFun same ⟨j, j_mem⟩
+    rw [drawnFrom, drawnFrom, this]
+  let some := taken.comp device.boundedFlows.subtypeL
+  obtain ⟨b, b_mem, b_near⟩ := mem_closure_iff_seq_limit.mp u.2
+  -- bounded flows take whatever this one takes
+  have inside : taken u.1 ∈ some.toLinearMap.range := by
+    refine (Submodule.closed_of_finiteDimensional _).mem_of_tendsto
+      ((taken.continuous.tendsto _).comp b_near) (.of_forall fun n => ⟨⟨b n, b_mem n⟩, rfl⟩)
+  obtain ⟨back, back_eq⟩ := some.toLinearMap.rangeRestrict.exists_rightInverse_of_surjective
+    some.toLinearMap.range_rangeRestrict
+  have back_continuous : Continuous back := back.continuous_of_finiteDimensional
+  -- so a bounded flow sets right what one that is near takes too much or too little
+  let gap (n : ℕ) : some.toLinearMap.range :=
+    ⟨taken u.1, inside⟩ - some.toLinearMap.rangeRestrict ⟨b n, b_mem n⟩
+  let b' (n : ℕ) : device.boundedFlows := ⟨b n, b_mem n⟩ + back (gap n)
+  have b'_taken (n : ℕ) : taken (b' n).1 = taken u.1 := by
+    have right : some.toLinearMap.rangeRestrict (back (gap n)) = gap n :=
+      LinearMap.congr_fun back_eq (gap n)
+    have right : taken (back (gap n)).1 = taken u.1 - taken (b n) := congrArg Subtype.val right
+    change taken (b n + (back (gap n)).1) = _
+    rw [map_add, right, add_sub_cancel]
+  have gap_near : Tendsto gap atTop (𝓝 0) := by
+    refine tendsto_subtype_rng.mpr ?_
+    have near := ((taken.continuous.tendsto _).comp b_near).const_sub (taken u.1)
+    rw [sub_self] at near
+    exact near
+  have b'_near : Tendsto (fun n => device.toFlow (b' n)) atTop (𝓝 u) := by
+    refine tendsto_subtype_rng.mpr ?_
+    have small := (continuous_subtype_val.tendsto _).comp
+      ((back_continuous.tendsto _).comp gap_near)
+    rw [map_zero] at small
+    have both := b_near.add small
+    rw [ZeroMemClass.coe_zero, add_zero] at both
+    exact both
+  refine mem_closure_of_tendsto b'_near (.of_forall fun n => ⟨b' n, ⟨supplies.apart, ?_⟩, rfl⟩)
+  rw [overflow, draw_congr (b'_taken n)]
+  exact supplies.overflow_nonneg
+
+omit [IsFiniteMeasure device.volume] in
+/-- **So is every course of such flows**, in the square mean, of courses that take finitely many
+values. -/
+theorem exists_simple_supplied {u : ℝ → device.Flow} (T_nonneg : 0 ≤ T)
+    (u_square : MemLp u 2 (MeasureTheory.volume.restrict (Icc 0 T)))
+    (supplies : ∀ t ∈ Icc 0 T, device.Supplies (u t).1) {ε : ℝ} (ε_pos : 0 < ε) :
+    ∃ b : SimpleFunc ℝ device.boundedFlows, (∀ t, device.Supplies (b t).1) ∧
+      eLpNorm (fun s => device.toFlow (b s) - u s) 2 (MeasureTheory.volume.restrict (Icc 0 T)) ≤
+        .ofReal ε := by
+  have : Fact ((2 : ENNReal) ≠ ⊤) := ⟨ENNReal.ofNat_ne_top⟩
+  have fields : SecondCountableTopology (Lp ℝ³ 2 device.volume) := inferInstance
+  have flows : SecondCountableTopology device.Flow := inferInstance
+  borelize ↥device.Flow
+  let s : Set device.Flow := device.toFlow '' {b | device.Supplies b.1}
+  have zero_mem : (0 : device.Flow) ∈ s := by
+    refine ⟨0, ⟨(supplies 0 ⟨le_rfl, T_nonneg⟩).apart, ?_⟩, map_zero _⟩
+    change 0 ≤ device.renewal - device.draw 0
+    rw [map_zero, sub_zero]
+    exact renewal_nonneg
+  let f := u_square.aestronglyMeasurable.mk u
+  have f_eq : u =ᵐ[MeasureTheory.volume.restrict (Icc 0 T)] f :=
+    u_square.aestronglyMeasurable.ae_eq_mk
+  have f_measurable : Measurable f := u_square.aestronglyMeasurable.stronglyMeasurable_mk.measurable
+  have near := SimpleFunc.tendsto_approxOn_Lp_eLpNorm f_measurable zero_mem
+    ENNReal.ofNat_ne_top (μ := MeasureTheory.volume.restrict (Icc 0 T)) (p := 2) (by
+      filter_upwards [f_eq, ae_restrict_mem measurableSet_Icc] with t same t_mem
+      exact same ▸ mem_closure_supplied (supplies t t_mem)) (by
+      simpa using (u_square.ae_eq f_eq).eLpNorm_lt_top)
+  obtain ⟨n, le⟩ := (near.eventually_le_const (ENNReal.ofReal_pos.mpr ε_pos)).exists
+  let a := SimpleFunc.approxOn f f_measurable s 0 zero_mem n
+  have each (x : device.Flow) : ∃ b : device.boundedFlows, x ∈ s →
+      device.Supplies b.1 ∧ device.toFlow b = x := by
+    by_cases x_mem : x ∈ s
+    · obtain ⟨b, b_mem, same⟩ := x_mem
+      exact ⟨b, fun _ => ⟨b_mem, same⟩⟩
+    · exact ⟨0, fun mem => absurd mem x_mem⟩
+  choose pick picked using each
+  have a_mem (t : ℝ) : a t ∈ s := SimpleFunc.approxOn_mem f_measurable zero_mem n t
+  refine ⟨a.map pick, fun t => (picked _ (a_mem t)).1, le_of_eq_of_le (eLpNorm_congr_ae ?_) le⟩
+  filter_upwards [f_eq] with t same
+  rw [SimpleFunc.map_apply, (picked _ (a_mem t)).2, same]
+  rfl
+
+/-- **There is a signal from every bounded start**, in every flow of finite energy that leaves no
+reservoir to run dry, where the levels of the ports move along a line and some concentration stands
+at each end of it. -/
 theorem exists_isCarried_line {u : ℝ → device.Flow} {level slope : σ → ℝ} (T_pos : 0 < T)
     (bounded : Bornology.IsBounded device.Ω) (D_pos : 0 < D) (v_nonneg : 0 ≤ v)
     (u_square : MemLp u 2 (MeasureTheory.volume.restrict (Icc 0 T)))
+    (supplies : ∀ t ∈ Icc 0 T, device.Supplies (u t).1)
     (allowed : (device.solutes level).Nonempty) (allowed' : (device.solutes slope).Nonempty)
     (g_square : MemLp g 2 (MeasureTheory.volume.restrict (Icc 0 T))) {x : Lp ℝ 2 device.volume}
     {N G : ℝ} (level_le : ∀ t ∈ Ioo 0 T, ∀ i, |level i + t * slope i| ≤ N)
@@ -395,16 +470,16 @@ theorem exists_isCarried_line {u : ℝ → device.Flow} {level slope : σ → �
     (g_le : ∀ᵐ t, t ∈ Icc 0 T → ∀ᵐ y ∂device.volume, |g t y| ≤ G) :
     ∃ p, device.IsCarried (fun t => level + t • slope) D v u T p g ∧ (p 0).fst = x := by
   let ε (n : ℕ) : ℝ := 1 / ((n : ℝ) + 1)
-  choose b b_near using fun n =>
-    exists_simpleFunc_near denseRange_toFlow u_square (by positivity : 0 < ε n)
+  choose b b_supplies b_near using fun n =>
+    exists_simple_supplied T_pos.le u_square supplies (by positivity : 0 < ε n)
   choose p signal start p_le using fun n => exists_isCarried_simple T_pos bounded D_pos v_nonneg
-    (b n) allowed allowed' g_square (abs_nonneg N) (abs_nonneg G)
+    (b n) (b_supplies n) allowed allowed' g_square (abs_nonneg N) (abs_nonneg G)
     (fun t t_mem i => (level_le t t_mem i).trans (le_abs_self N))
     (start_le.mono fun _ le => le.trans (le_abs_self N))
     (g_le.mono fun _ le t_mem => (le t_mem).mono fun _ le => le.trans (le_abs_self G))
   refine exists_isCarried_of_tendsto T_pos D_pos v_nonneg signal
     (fun n => ((b n).map device.toFlow).memLp_of_isFiniteMeasure 2 _) u_square ?_ g_square start
-      p_le
+      (by positivity) p_le supplies
   refine tendsto_of_tendsto_of_tendsto_of_le_of_le tendsto_const_nhds ?_ (fun _ => bot_le) b_near
   rw [← ENNReal.ofReal_zero]
   exact ENNReal.tendsto_ofReal tendsto_one_div_add_atTop_nhds_zero_nat

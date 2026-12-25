@@ -49,7 +49,7 @@ The check asks for the following. The first six concern the expressions of a doc
 
 **A signal diffuses.** `diffusion` is stated and positive. A medium that is mixed so well, or diffuses so slowly, that its diffusion does not matter still has a value for it. `diffusionInside` is positive too, because cells that fill the space around them and let nothing through would stop diffusion altogether.
 
-**A reservoir is never overdrawn.** The check compares what a reservoir's ports draw, over the whole of their schedules, with what its feed and other ports bring in. Where the flow answers the cells, the ports' fluxes are not known beforehand, and a model with a reservoir is accepted only if its ports state speeds or every port of the device opens onto that reservoir.
+**A reservoir is never overdrawn.** The check compares the most that a reservoir's ports can draw, over the whole of their schedules, with what its feed brings in. Speeds tell how much that is. As much fluid leaves a device as enters it, so either all ports onto the reservoir state their speeds, or all others do. Where every port of the device opens onto one reservoir there are no others, and nothing is drawn. In any other case what a pressure drives depends on the walls and the cells, and the model is not accepted.
 
 **The check is conservative.** Whether a formula can reach infinity is not decidable in general, so the check refuses some models that are harmless.
 

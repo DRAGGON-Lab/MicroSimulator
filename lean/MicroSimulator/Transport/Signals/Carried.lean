@@ -9,16 +9,18 @@ public import MicroSimulator.Transport.Signals.Flows /- Flow -/
 A signal in a flow `u` diffuses, is carried, and may be lost at a steady rate. Tested with a smooth
 field `φ` that is zero in the ports, it changes at the rate
 
-  `∫ (c u - D ∇c) · ∇φ - v ∫ c φ + ∫ g φ`,
+  `∫ (c u - D ∇c) · ∇φ - v ∫ c φ - ∫ e c φ + ∫ g φ`,
 
-where `g` is what is made of it. `Device.IsCarried` is this equation, for a signal that is bounded
-and continuous in time, has a gradient, and stands at its levels in the ports. Nothing is asked of
-the flow but that its energy is finite, and nothing of the shape of the device.
+where `g` is what is made of it. The rate `e` is not zero only at a reservoir, where it is the part
+that runs over in a unit of time, `Device.overflow`. What a pump feeds into a reservoir is part of
+`g`. `Device.IsCarried` is this equation, for a signal that is bounded and continuous in time, has a
+gradient, and stands at its levels in the ports. Nothing is asked of the flow but that its energy is
+finite and that no reservoir runs dry, `Device.Supplies`, and nothing of the shape of the device.
 
 The theory of weak laws asks for a rate that can be tested with every concentration that is zero in
-the ports, not only with smooth ones. `Device.rate` is that rate. It takes the flux `c u` as a
-square-integrable field, which it is because the signal is bounded and the flow is square-integrable
-(`IsCarried.exists_isFlux`). The weak equation and the weak law are the same,
+the ports, not only with smooth ones. `Device.rate` is that rate. It takes the flux `c u`, with what
+runs over, as a square-integrable field, which it is because the signal is bounded and the flow is
+square-integrable (`IsCarried.exists_isFlux`). The weak equation and the weak law are the same,
 `IsCarried.isWeakLaw` and `isCarried_of_isWeakLaw`.
 -/
 
@@ -47,10 +49,15 @@ structure Device.IsCarried (device : Device σ) (level : ℝ → σ → ℝ) (D 
   square_integrable : MemLp p 2 (MeasureTheory.volume.restrict (Icc 0 T))
   /-- the signal stands at its levels in the ports -/
   mem : ∀ᵐ t, t ∈ Icc 0 T → p t ∈ device.solutes (level t)
+  /-- no reservoir runs dry -/
+  supplies : ∀ t ∈ Icc 0 T, device.Supplies (u t).1
   /-- the equation, for each test field -/
-  weak : ∀ φ, device.IsTestSolute 0 φ → Integrates T (fun t => ∫ x in device.Ω, (p t).fst x * φ x)
-    fun t => (∫ x in device.Ω, ⟪(p t).fst x • (u t).1 x - D • (p t).snd x, ∇ φ x⟫) -
-      v * (∫ x in device.Ω, (p t).fst x * φ x) + ∫ x in device.Ω, g t x * φ x
+  weak : ∀ φ, device.IsTestSolute 0 φ →
+    Integrates T (fun t => ∫ x, (p t).fst x * φ x ∂device.volume)
+      fun t => (∫ x, ⟪(p t).fst x • (u t).1 x - D • (p t).snd x, ∇ φ x⟫ ∂device.volume) -
+        v * (∫ x, (p t).fst x * φ x ∂device.volume) -
+          (∫ x, device.overflow (u t).1 x * ((p t).fst x * φ x) ∂device.volume) +
+            ∫ x, g t x * φ x ∂device.volume
 
 namespace Device
 
@@ -73,9 +80,9 @@ def fieldSlope (device : Device σ) : device.SoluteField →L[ℝ] Lp ℝ³ 2 de
 def gift (device : Device σ) : Lp ℝ 2 device.volume →L[ℝ] device.differences →L[ℝ] ℝ :=
   (pairing _).bilinearComp (.id ℝ _) device.value
 
-/-- What a flux does to a signal, tested with a difference: `∫ F · ∇φ`. -/
-def push (device : Device σ) : Lp ℝ³ 2 device.volume →L[ℝ] device.differences →L[ℝ] ℝ :=
-  (pairing _).bilinearComp (.id ℝ _) (device.fieldSlope.comp device.differences.subtypeL)
+/-- What a flow does to a signal, tested with a difference: `∫ F · (φ, ∇φ)`. -/
+def push (device : Device σ) : device.SoluteField →L[ℝ] device.differences →L[ℝ] ℝ :=
+  (pairing _).bilinearComp (.id ℝ _) device.differences.subtypeL
 
 /-- **How fast a signal falls** by diffusion at `D` and a loss at the rate `v`, tested with a
 difference `φ`: `D ∫ ∇c · ∇φ + v ∫ c φ`. -/
@@ -87,21 +94,21 @@ def spread (device : Device σ) (D v : ℝ) :
 
 /-- **The rate of a signal** with the flux `F`, tested with a difference. -/
 def rate (device : Device σ) (D v : ℝ) (p : ℝ → device.SoluteField) (g : ℝ → Lp ℝ 2 device.volume)
-    (F : ℝ → Lp ℝ³ 2 device.volume) (t : ℝ) : device.differences →L[ℝ] ℝ :=
+    (F : ℝ → device.SoluteField) (t : ℝ) : device.differences →L[ℝ] ℝ :=
   device.gift (g t) - device.spread D v (p t) + device.push (F t)
 
 /-- **The flux of a signal** `p` in the flow `u`, over the times from zero to `T`: what the flow
-carries of it, `c u`, as a square-integrable field. -/
+does to it, as a square-integrable field. -/
 structure IsFlux (T : ℝ) (u : ℝ → device.Flow) (p : ℝ → device.SoluteField)
-    (F : ℝ → Lp ℝ³ 2 device.volume) : Prop where
+    (F : ℝ → device.SoluteField) : Prop where
   /-- it is square-integrable in time -/
   square : MemLp F 2 (MeasureTheory.volume.restrict (Icc 0 T))
-  /-- it is the product at almost every place -/
-  eq : ∀ᵐ t, t ∈ Icc 0 T → F t =ᵐ[device.volume] fun x => (p t).fst x • (u t).1 x
+  /-- it is what the flow does, at almost every time -/
+  eq : ∀ᵐ t, t ∈ Icc 0 T → IsMoved (p t).fst (u t) (F t)
 
 variable {level level' : ℝ → σ → ℝ} {D v T : ℝ} {u : ℝ → device.Flow}
   {p p' : ℝ → device.SoluteField} {g g' : ℝ → Lp ℝ 2 device.volume}
-  {F F' : ℝ → Lp ℝ³ 2 device.volume}
+  {F F' : ℝ → device.SoluteField}
 
 /-- The difference of two signals has the difference of their fluxes. -/
 theorem IsFlux.sub (flux : IsFlux T u p F) (flux' : IsFlux T u p' F') :
@@ -109,17 +116,23 @@ theorem IsFlux.sub (flux : IsFlux T u p F) (flux' : IsFlux T u p' F') :
   square := flux.square.sub flux'.square
   eq := by
     filter_upwards [flux.eq, flux'.eq] with t first second t_mem
-    filter_upwards [first t_mem, second t_mem, Lp.coeFn_sub (F t) (F' t),
-      Lp.coeFn_sub (p t).fst (p' t).fst] with x one two three four
-    have four : (p t - p' t).fst x = (p t).fst x - (p' t).fst x := four
-    rw [three, Pi.sub_apply, one, two, four, sub_smul]
+    exact (first t_mem).sub (second t_mem)
 
-/-- **A bounded signal has a flux** in every flow of finite energy. -/
-theorem exists_isFlux {M : ℝ}
-    (p_square : MemLp p 2 (MeasureTheory.volume.restrict (Icc 0 T)))
-    (p_le : ∀ᵐ t, t ∈ Icc 0 T → ∀ᵐ x ∂device.volume, |(p t).fst x| ≤ M)
-    (u_square : MemLp u 2 (MeasureTheory.volume.restrict (Icc 0 T))) :
-    ∃ F, IsFlux T u p F ∧ ∀ t, ‖F t‖ ≤ |M| * ‖u t‖ := by
+/-- A flow with what runs over is square-integrable in time if the flow is. -/
+theorem memLp_current (u_square : MemLp u 2 (MeasureTheory.volume.restrict (Icc 0 T))) :
+    MemLp (fun t => device.current (u t).1) 2 (MeasureTheory.volume.restrict (Icc 0 T)) :=
+  ((device.stir.comp (Submodule.subtypeL _)).comp_memLp' u_square).sub (memLp_const _)
+
+/-- **A bounded signal times a field**, over time, as a course of square-integrable fields. -/
+private theorem exists_product {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] {M : ℝ}
+    {c : ℝ → Lp ℝ 2 device.volume} {q : ℝ → Lp E 2 device.volume}
+    (c_measurable : AEStronglyMeasurable c (MeasureTheory.volume.restrict (Icc 0 T)))
+    (c_le : ∀ᵐ t, t ∈ Icc 0 T → ∀ᵐ x ∂device.volume, |c t x| ≤ M)
+    (q_measurable : AEStronglyMeasurable q (MeasureTheory.volume.restrict (Icc 0 T))) :
+    ∃ F : ℝ → Lp E 2 device.volume,
+      AEStronglyMeasurable F (MeasureTheory.volume.restrict (Icc 0 T)) ∧
+        (∀ t, ‖F t‖ ≤ |M| * ‖q t‖) ∧
+          ∀ᵐ t, t ∈ Icc 0 T → F t =ᵐ[device.volume] fun x => c t x • q t x := by
   -- the signal, cut off at its bound
   let clip (y : ℝ) : ℝ := max (-|M|) (min |M| y)
   have clip_continuous : Continuous clip := by fun_prop
@@ -129,23 +142,40 @@ theorem exists_isFlux {M : ℝ}
     have := abs_le.mp (le.trans (le_abs_self M))
     simp only [clip]
     rw [min_eq_right this.2, max_eq_right this.1]
-  let F (t : ℝ) : Lp ℝ³ 2 device.volume :=
-    (memLp_comp_smul clip_continuous clip_le (p t).fst (u t).1).toLp
-  have F_le (t : ℝ) : ‖F t‖ ≤ |M| * ‖u t‖ := by
-    refine Lp.norm_le_mul_norm_of_ae_le_mul ?_
-    filter_upwards [(memLp_comp_smul clip_continuous clip_le (p t).fst (u t).1).coeFn_toLp]
-      with x same
+  have value (t : ℝ) := (memLp_comp_smul clip_continuous clip_le (c t) (q t)).coeFn_toLp
+  refine ⟨fun t => (memLp_comp_smul clip_continuous clip_le (c t) (q t)).toLp, ?_, fun t => ?_, ?_⟩
+  · exact (continuous_comp_smul clip_continuous clip_le).comp_aestronglyMeasurable
+      (c_measurable.prodMk q_measurable)
+  · refine Lp.norm_le_mul_norm_of_ae_le_mul ?_
+    filter_upwards [value t] with x same
     rw [same, norm_smul]
     exact mul_le_mul_of_nonneg_right (clip_le _) (norm_nonneg _)
-  refine ⟨F, ⟨u_square.of_le_mul ?_ (.of_forall F_le), ?_⟩, F_le⟩
-  · exact (continuous_comp_smul clip_continuous clip_le).comp_aestronglyMeasurable
-      (((WithLp.continuous_fst 2 _ _).comp_aestronglyMeasurable
-        p_square.aestronglyMeasurable).prodMk
-          (continuous_subtype_val.comp_aestronglyMeasurable u_square.aestronglyMeasurable))
-  · filter_upwards [p_le] with t le t_mem
-    filter_upwards [(memLp_comp_smul clip_continuous clip_le (p t).fst (u t).1).coeFn_toLp,
-      le t_mem] with x same small
+  · filter_upwards [c_le] with t le t_mem
+    filter_upwards [value t, le t_mem] with x same small
     rw [same, clip_eq small]
+
+/-- **A bounded signal has a flux** in every flow of finite energy. -/
+theorem exists_isFlux {M : ℝ}
+    (p_square : MemLp p 2 (MeasureTheory.volume.restrict (Icc 0 T)))
+    (p_le : ∀ᵐ t, t ∈ Icc 0 T → ∀ᵐ x ∂device.volume, |(p t).fst x| ≤ M)
+    (u_square : MemLp u 2 (MeasureTheory.volume.restrict (Icc 0 T))) :
+    ∃ F, IsFlux T u p F ∧ ∀ t, ‖F t‖ ≤ |M| * ‖device.current (u t).1‖ := by
+  have current_square := memLp_current (device := device) u_square
+  have value : AEStronglyMeasurable (fun t => (p t).fst)
+      (MeasureTheory.volume.restrict (Icc 0 T)) :=
+    (WithLp.continuous_fst 2 _ _).comp_aestronglyMeasurable p_square.aestronglyMeasurable
+  obtain ⟨G, G_measurable, G_le, G_eq⟩ := exists_product value p_le
+    ((WithLp.continuous_fst 2 _ _).comp_aestronglyMeasurable current_square.aestronglyMeasurable)
+  obtain ⟨H, H_measurable, H_le, H_eq⟩ := exists_product value p_le
+    ((WithLp.continuous_snd 2 _ _).comp_aestronglyMeasurable current_square.aestronglyMeasurable)
+  have le (t : ℝ) : ‖(WithLp.toLp 2 (G t, H t) : device.SoluteField)‖ ≤
+      |M| * ‖device.current (u t).1‖ := norm_pair_le (abs_nonneg M) (G_le t) (H_le t)
+  refine ⟨fun t => WithLp.toLp 2 (G t, H t), ⟨current_square.of_le_mul
+    ((WithLp.prod_continuous_toLp 2 _ _).comp_aestronglyMeasurable (G_measurable.prodMk
+      H_measurable)) (.of_forall le), ?_⟩, le⟩
+  filter_upwards [G_eq, H_eq] with t first second t_mem
+  refine ⟨first t_mem, (second t_mem).trans (.of_forall fun x => ?_)⟩
+  rw [snd_current]
 
 /-- A signal has a flux. -/
 theorem IsCarried.exists_isFlux (signal : device.IsCarried level D v u T p g)
@@ -165,29 +195,41 @@ theorem memLp_rate (p_square : MemLp p 2 (MeasureTheory.volume.restrict (Icc 0 T
 
 /-- The inner product with a test field is an integral. -/
 theorem IsTestSolute.inner_pair {φ : ℝ³ → ℝ} {level : σ → ℝ} (test : device.IsTestSolute level φ)
-    (f : Lp ℝ 2 device.volume) : ⟪f, test.pair.fst⟫ = ∫ x in device.Ω, f x * φ x := by
+    (f : Lp ℝ 2 device.volume) : ⟪f, test.pair.fst⟫ = ∫ x, f x * φ x ∂device.volume := by
   rw [L2.inner_def]
   refine integral_congr_ae ?_
   filter_upwards [test.memLp.coeFn_toLp] with x same
   exact (mul_comm _ _).trans (congrArg (f x * ·) same)
 
+/-- What is lost of a signal, tested with a smooth field, is an integral. -/
+theorem IsMoved.inner_pair {c : Lp ℝ 2 device.volume} {u : device.Flow} {F : device.SoluteField}
+    (moved : IsMoved c u F) {φ : ℝ³ → ℝ} {level : σ → ℝ} (test : device.IsTestSolute level φ) :
+    ⟪F.fst, test.pair.fst⟫ = -∫ x, device.overflow u.1 x * (c x * φ x) ∂device.volume := by
+  rw [moved.inner_fst, ← integral_neg]
+  refine integral_congr_ae ?_
+  filter_upwards [test.memLp.coeFn_toLp] with x same
+  exact congrArg (fun y => -(device.overflow u.1 x * (c x * y))) same
+
 /-- Tested with a smooth field, the rate is that of the equation. -/
 theorem rate_pair {φ : ℝ³ → ℝ} (test : device.IsTestSolute 0 φ) {t : ℝ}
-    (flux : F t =ᵐ[device.volume] fun x => (p t).fst x • (u t).1 x) :
+    (moved : IsMoved (p t).fst (u t) (F t)) :
     device.rate D v p g F t ⟨test.pair, test.pair_mem⟩ =
-      (∫ x in device.Ω, ⟪(p t).fst x • (u t).1 x - D • (p t).snd x, ∇ φ x⟫) -
-        v * (∫ x in device.Ω, (p t).fst x * φ x) + ∫ x in device.Ω, g t x * φ x := by
-  have moved : ⟪F t - D • (p t).snd, test.pair.snd⟫ =
-      ∫ x in device.Ω, ⟪(p t).fst x • (u t).1 x - D • (p t).snd x, ∇ φ x⟫ := by
+      (∫ x, ⟪(p t).fst x • (u t).1 x - D • (p t).snd x, ∇ φ x⟫ ∂device.volume) -
+        v * (∫ x, (p t).fst x * φ x ∂device.volume) -
+          (∫ x, device.overflow (u t).1 x * ((p t).fst x * φ x) ∂device.volume) +
+            ∫ x, g t x * φ x ∂device.volume := by
+  have carried : ⟪(F t).snd - D • (p t).snd, test.pair.snd⟫ =
+      ∫ x, ⟪(p t).fst x • (u t).1 x - D • (p t).snd x, ∇ φ x⟫ ∂device.volume := by
     rw [test.inner_slope]
     refine integral_congr_ae ?_
-    filter_upwards [flux, Lp.coeFn_sub (F t) (D • (p t).snd), Lp.coeFn_smul D (p t).snd]
+    filter_upwards [moved.snd, Lp.coeFn_sub (F t).snd (D • (p t).snd), Lp.coeFn_smul D (p t).snd]
       with x carried difference scaled
     rw [difference, Pi.sub_apply, carried, scaled, Pi.smul_apply]
-  rw [← moved, ← test.inner_pair, ← test.inner_pair, inner_sub_left, real_inner_smul_left]
+  rw [← carried, ← test.inner_pair, ← test.inner_pair, inner_sub_left, real_inner_smul_left]
+  have lost := moved.inner_pair test
   change ⟪g t, test.pair.fst⟫ - (D * ⟪(p t).snd, test.pair.snd⟫ + v * ⟪(p t).fst, test.pair.fst⟫) +
-    ⟪F t, test.pair.snd⟫ = _
-  ring
+    (⟪(F t).fst, test.pair.fst⟫ + ⟪(F t).snd, test.pair.snd⟫) = _
+  linarith
 
 /-- **The weak equation is a weak law**, tested with every difference. -/
 theorem IsCarried.isWeakLaw (signal : device.IsCarried level D v u T p g) (T_nonneg : 0 ≤ T)
@@ -206,12 +248,14 @@ theorem isCarried_of_isWeakLaw (T_nonneg : 0 ≤ T)
     (flux : IsFlux T u p F)
     (bounded : ∃ M, ∀ t ∈ Icc 0 T, ∀ᵐ x ∂device.volume, |(p t).fst x| ≤ M)
     (square : MemLp p 2 (MeasureTheory.volume.restrict (Icc 0 T)))
-    (mem : ∀ᵐ t, t ∈ Icc 0 T → p t ∈ device.solutes (level t)) :
+    (mem : ∀ᵐ t, t ∈ Icc 0 T → p t ∈ device.solutes (level t))
+    (supplies : ∀ t ∈ Icc 0 T, device.Supplies (u t).1) :
     device.IsCarried level D v u T p g where
   continuousOn := law.continuousOn
   bounded := bounded
   square_integrable := square
   mem := mem
+  supplies := supplies
   weak φ test := by
     refine (law.weak ⟨test.pair, test.pair_mem⟩).congr_ae T_nonneg
       (fun t _ => test.inner_pair _) ?_
@@ -247,6 +291,7 @@ theorem IsCarried.mono (signal : device.IsCarried level D v u T p g) {T' : ℝ}
   mem := by
     filter_upwards [signal.mem] with t t_mem inside
     exact t_mem ⟨inside.1, inside.2.trans T'_mem.2⟩
+  supplies t t_mem := signal.supplies t ⟨t_mem.1, t_mem.2.trans T'_mem.2⟩
   weak φ test :=
     ⟨(signal.weak φ test).integrable_of_mem T'_mem,
       fun t t_mem => (signal.weak φ test).eq t ⟨t_mem.1, t_mem.2.trans T'_mem.2⟩⟩

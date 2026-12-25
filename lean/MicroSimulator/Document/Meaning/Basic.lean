@@ -828,6 +828,7 @@ noncomputable def coupled :
   D k := ((model.environment.media k).diffusion : ℚ)
   slowing _ _ _ := 1
   level := model.level
+  feed := model.feed
   events := model.events
   stiffness_pos := Rat.cast_pos.mpr model.mechanics.axialStiffness.2
   D_pos k := Rat.cast_pos.mpr (model.environment.media k).diffusion.2

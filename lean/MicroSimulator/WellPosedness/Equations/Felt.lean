@@ -54,7 +54,7 @@ private theorem exists_read_sub_le (bounded : Bornology.IsBounded model.device.�
         ‖(model.tentBeside R R_pos shift small).read rod u -
           (model.tentBeside R R_pos shift small).read rod' u‖ ≤
             K * ‖u‖ * (dist rod.x rod'.x + |rod.r - rod'.r|) := by
-  have finite : IsFiniteMeasure model.device.volume := ⟨by simpa using bounded.measure_lt_top⟩
+  have finite : IsFiniteMeasure model.device.volume := model.device.isFiniteMeasure_volume bounded
   obtain ⟨a, a_pos, a_le⟩ := low
   obtain ⟨b, le_b⟩ := high
   obtain ⟨W, W_nonneg, W_le⟩ := Kernel.exists_tent_le model.device bounded
@@ -257,7 +257,7 @@ theorem exists_felt_sub_le (bounded : Bornology.IsBounded model.device.Ω) {leas
 theorem felt_sub (bounded : Bornology.IsBounded model.device.Ω)
     (u v : Lp ℝ³ 2 model.device.volume) (rod : Rod) :
     model.felt (u - v) rod = model.felt u rod - model.felt v rod := by
-  have finite : IsFiniteMeasure model.device.volume := ⟨by simpa using bounded.measure_lt_top⟩
+  have finite : IsFiniteMeasure model.device.volume := model.device.isFiniteMeasure_volume bounded
   have reads (R : Rod → ℝ) (R_pos : ∀ rod, 0 < R rod) (shift : Rod → ℝ³)
       (small : ∀ rod, ‖shift rod‖ ≤ 2 / 5 * R rod) :
       (model.tentBeside R R_pos shift small).read rod (u - v) =

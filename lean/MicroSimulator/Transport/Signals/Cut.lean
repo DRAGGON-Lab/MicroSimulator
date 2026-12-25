@@ -152,6 +152,16 @@ theorem continuous_field (cut : IsCut β K) :
   · exact (continuous_comp_smul cut.continuous_deriv cut.slope).comp
       (WithLp.prod_continuous_ofLp 2 _ _)
 
+/-- What is at most `K` times as large in value and in gradient is so as a pair. -/
+theorem _root_.MicroSimulator.Device.norm_pair_le {K : ℝ} (K_nonneg : 0 ≤ K)
+    {c c' : device.SoluteField} (value : ‖c.fst‖ ≤ K * ‖c'.fst‖) (slope : ‖c.snd‖ ≤ K * ‖c'.snd‖) :
+    ‖c‖ ≤ K * ‖c'‖ := by
+  refine abs_le_of_sq_le_sq' ?_ (mul_nonneg K_nonneg (norm_nonneg _)) |>.2
+  rw [mul_pow, WithLp.prod_norm_sq_eq_of_L2, WithLp.prod_norm_sq_eq_of_L2 c', mul_add, ← mul_pow,
+    ← mul_pow]
+  exact add_le_add (pow_le_pow_left₀ (norm_nonneg _) value 2)
+    (pow_le_pow_left₀ (norm_nonneg _) slope 2)
+
 /-- The cut is at most `K` times as large as the concentration. -/
 theorem norm_field_le (cut : IsCut β K) (c : device.SoluteField) :
     ‖cut.field c‖ ≤ K * ‖c‖ := by
@@ -165,11 +175,7 @@ theorem norm_field_le (cut : IsCut β K) (c : device.SoluteField) :
     refine (congrArg norm same).trans_le ?_
     rw [norm_smul]
     exact mul_le_mul_of_nonneg_right (cut.slope _) (norm_nonneg _)
-  refine abs_le_of_sq_le_sq' ?_ (mul_nonneg cut.nonneg (norm_nonneg _)) |>.2
-  rw [mul_pow, WithLp.prod_norm_sq_eq_of_L2, WithLp.prod_norm_sq_eq_of_L2 c, mul_add, ← mul_pow,
-    ← mul_pow]
-  exact add_le_add (pow_le_pow_left₀ (norm_nonneg _) first 2)
-    (pow_le_pow_left₀ (norm_nonneg _) second 2)
+  exact Device.norm_pair_le cut.nonneg first second
 
 /-- **The cut of a concentration that is not positive in the ports** is zero there. -/
 theorem field_mem (cut : IsCut β K) {level : σ → ℝ} (level_le : ∀ i, level i ≤ 0)
@@ -177,11 +183,9 @@ theorem field_mem (cut : IsCut β K) {level : σ → ℝ} (level_le : ∀ i, lev
     cut.field c ∈ device.solutes 0 := by
   refine closure_mono ?_ (image_closure_subset_closure_image cut.continuous_field ⟨c, c_mem, rfl⟩)
   rintro _ ⟨c, ⟨φ, test, value, slope⟩, rfl⟩
-  refine ⟨β ∘ φ, ⟨cut.smooth.comp test.smooth, test.compact.comp_left (cut.zero 0 le_rfl),
-    fun i => ?_⟩, ?_, ?_⟩
-  · filter_upwards [test.at_port i] with x x_eq
-    rw [Function.comp_apply, x_eq]
-    exact cut.zero _ (level_le i)
+  refine ⟨β ∘ φ, ?_, ?_, ?_⟩
+  · have none : β ∘ level = 0 := funext fun i => cut.zero _ (level_le i)
+    exact none ▸ test.comp cut.smooth (cut.zero 0 le_rfl)
   · filter_upwards [cut.lipschitz.coeFn_compLp (cut.zero 0 le_rfl) c.fst, value] with x one two
     exact one.trans (congrArg β two)
   · filter_upwards [(memLp_comp_smul cut.continuous_deriv cut.slope c.fst c.snd).coeFn_toLp,
@@ -233,6 +237,41 @@ theorem moved (slope_le : ∀ y, |y * deriv β y| ≤ K₀) :
     rw [cut.zero y y_le, mul_zero, flat, sub_zero]
   · rw [(slope y).deriv]
     exact slope_le y
+
+variable (mono : Monotone β)
+include mono
+
+/-- The area grows by at most the cut. -/
+theorem area_sub_le (x y : ℝ) : areaUnder β x - areaUnder β y ≤ β x * (x - y) := by
+  have integrable (a b : ℝ) : IntervalIntegrable β volume a b :=
+    cut.smooth.continuous.intervalIntegrable a b
+  have change : areaUnder β x - areaUnder β y = ∫ s in y..x, β s :=
+    intervalIntegral.integral_interval_sub_left (integrable 0 x) (integrable 0 y)
+  rw [change]
+  rcases le_total y x with le | le
+  · have := intervalIntegral.integral_mono_on le (integrable y x)
+      (intervalIntegrable_const (c := β x)) fun s s_mem => mono s_mem.2
+    rwa [intervalIntegral.integral_const, smul_eq_mul, mul_comm] at this
+  · have := intervalIntegral.integral_mono_on le (intervalIntegrable_const (c := β x))
+      (integrable x y) fun s s_mem => mono s_mem.1
+    rw [intervalIntegral.integral_const, smul_eq_mul] at this
+    rw [intervalIntegral.integral_symm]
+    linarith
+
+/-- A cut is not negative. -/
+theorem nonneg_apply (y : ℝ) : 0 ≤ β y := by
+  rcases le_total y 0 with le | le
+  · exact (cut.zero y le).ge
+  · exact (cut.zero 0 le_rfl).ge.trans (mono le)
+
+/-- **The area under a cut** is at most that of the rectangle around it. -/
+theorem area_mem (y : ℝ) : 0 ≤ areaUnder β y ∧ areaUnder β y ≤ y * β y := by
+  have zero : areaUnder β 0 = 0 := intervalIntegral.integral_same
+  have below := cut.area_sub_le mono 0 y
+  have above := cut.area_sub_le mono y 0
+  rw [zero, cut.zero 0 le_rfl, zero_mul] at below
+  rw [zero, sub_zero, sub_zero] at above
+  exact ⟨by linarith, by linarith⟩
 
 end IsCut
 

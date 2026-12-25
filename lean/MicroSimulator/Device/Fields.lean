@@ -21,7 +21,8 @@ the conditions at the boundary:
 
 * a velocity in `velocities` is incompressible, does not slip at the wall, crosses each port along
   its normal, and carries the stated speed through each port that states one;
-* a concentration in `solutes` stands at its stated level at each port.
+* a concentration in `solutes` stands at its stated level at each port, and at one level in all the
+  ports of a reservoir.
 
 A condition that holds of every field in these sets needs no equation of its own. That a port holds
 a pressure, and that no solute crosses the wall, follow from the weak equations instead.
@@ -49,9 +50,69 @@ namespace Device
 
 variable {σ : Type*} (device : Device σ)
 
-/-- **Volume** within the device. -/
+/-- **Volume** within the device and in the reservoirs behind its ports. -/
 noncomputable abbrev volume : Measure ℝ³ :=
-  MeasureTheory.volume.restrict device.Ω
+  MeasureTheory.volume.restrict device.Ω + device.reservoirs.measure
+
+/-- A bounded part of space holds a finite volume of the device. -/
+instance : IsLocallyFiniteMeasure device.volume where
+  finiteAtNhds x := by
+    obtain ⟨s, s_mem, small⟩ :=
+      (inferInstance : IsLocallyFiniteMeasure (MeasureTheory.volume.restrict device.Ω)).1 x
+    refine ⟨s, s_mem, ?_⟩
+    rw [Measure.add_apply]
+    exact ENNReal.add_lt_top.mpr ⟨small, measure_lt_top _ _⟩
+
+/-- A bounded device has a finite volume. -/
+theorem isFiniteMeasure_volume (bounded : Bornology.IsBounded device.Ω) :
+    IsFiniteMeasure device.volume := by
+  have : IsFiniteMeasure (MeasureTheory.volume.restrict device.Ω) :=
+    ⟨by simpa using bounded.measure_lt_top⟩
+  infer_instance
+
+/-- All of it lies in the device or in its boundary. -/
+theorem ae_closure : ∀ᵐ x ∂device.volume, x ∈ closure device.Ω :=
+  ae_add_measure_iff.mpr ⟨(ae_restrict_mem device.open_Ω.measurableSet).mono fun _ mem =>
+    subset_closure mem, device.reservoirs.ae_measure fun j j_mem => by
+      obtain ⟨i, mem⟩ := device.reservoirs.mouth_mem j j_mem
+      exact frontier_subset_closure (device.port_subset i mem)⟩
+
+/-- No reservoir lies in the fluid. -/
+theorem restrict_volume : device.volume.restrict device.Ω =
+    MeasureTheory.volume.restrict device.Ω := by
+  have none : device.reservoirs.measure device.Ω = 0 := by
+    refine measure_eq_zero_iff_ae_notMem.mpr (device.reservoirs.ae_measure fun j j_mem inside => ?_)
+    obtain ⟨i, mem⟩ := device.reservoirs.mouth_mem j j_mem
+    exact (disjoint_interior_frontier (s := device.Ω)).ne_of_mem
+      (device.open_Ω.interior_eq.symm ▸ inside) (device.port_subset i mem) rfl
+  rw [Measure.restrict_add, Measure.restrict_restrict_of_subset subset_rfl,
+    Measure.restrict_eq_zero.mpr none, add_zero]
+
+/-- **The integral of what is zero outside the fluid** is one over the fluid. -/
+theorem integral_volume {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] {f : ℝ³ → E}
+    (zero : ∀ x ∉ device.Ω, f x = 0) : ∫ x, f x ∂device.volume = ∫ x in device.Ω, f x := by
+  rw [← setIntegral_eq_integral_of_forall_compl_eq_zero zero, restrict_volume]
+
+/-- **Where no port opens onto a reservoir** all of the volume lies in the fluid. -/
+theorem ae_mem_of_alone (alone : device.reservoirs = .none device.port) :
+    ∀ᵐ x ∂device.volume, x ∈ device.Ω :=
+  ae_add_measure_iff.mpr ⟨ae_restrict_mem device.open_Ω.measurableSet,
+    device.reservoirs.ae_measure fun j j_mem => by simp [alone, Reservoirs.none] at j_mem⟩
+
+/-- What is measurable in the fluid and zero outside of it is measurable in the device. -/
+theorem aestronglyMeasurable_volume {E : Type*} [NormedAddCommGroup E] {f : ℝ³ → E}
+    (measurable : AEStronglyMeasurable f (MeasureTheory.volume.restrict device.Ω))
+    (zero : ∀ x ∉ device.Ω, f x = 0) : AEStronglyMeasurable f device.volume := by
+  have cut : device.Ω.indicator f = f := indicator_eq_self.mpr fun x x_mem => by
+    by_contra outside
+    exact x_mem (zero x outside)
+  rw [← cut, aestronglyMeasurable_indicator_iff device.open_Ω.measurableSet, restrict_volume]
+  exact measurable
+
+/-- **The device as the fluid sees it.** The fluid may cross each port at a pressure of its own,
+whatever reservoir is behind it. Solutes have as much room as before. -/
+abbrev untied : Device σ :=
+  { device with reservoirs := { device.reservoirs with behind := fun _ => none } }
 
 /-- **Velocity fields** with their gradients, both square-integrable over the device. -/
 abbrev VelocityField :=
@@ -90,17 +151,46 @@ def velocities (ports : σ → PortCondition) : Set device.VelocityField :=
   closure {u | ∃ φ, device.IsTestVelocity φ ∧ device.MeetsSpeeds ports φ ∧
     u.fst =ᵐ[device.volume] φ ∧ u.snd =ᵐ[device.volume] velocityGradient φ}
 
-/-- **Test concentrations.** Smooth fields that stand at `level i` near port `i`. -/
+/-- **Test concentrations.** Smooth fields that stand at `level i` near port `i`, and near the ports
+of one reservoir at one level, whichever it is. -/
 structure IsTestSolute (level : σ → ℝ) (φ : ℝ³ → ℝ) : Prop where
   /-- the field is smooth -/
   smooth : ContDiff ℝ ∞ φ
   /-- the field vanishes far away -/
   compact : HasCompactSupport φ
-  /-- the field stands at the level of each port near it -/
-  at_port : ∀ i, ∀ᶠ x in nhdsSet (device.port i), φ x = level i
+  /-- the field stands at the level of each port near it, which a reservoir may choose -/
+  at_port : ∃ ρ : ℕ → ℝ, ∀ i, ∀ᶠ x in nhdsSet (device.port i),
+    φ x = (device.reservoirs.behind i).elim (level i) ρ
 
-/-- **The concentrations a device allows** where port `i` stands at `level i`: limits of test
-concentrations, each with its gradient. -/
+namespace IsTestSolute
+
+variable {device} {level : σ → ℝ} {φ : ℝ³ → ℝ}
+
+/-- **A smooth function of a test field** is a test field, if it takes zero to zero. -/
+theorem comp (test : device.IsTestSolute level φ) {f : ℝ → ℝ} (smooth : ContDiff ℝ ∞ f)
+    (zero : f 0 = 0) : device.IsTestSolute (f ∘ level) (f ∘ φ) where
+  smooth := smooth.comp test.smooth
+  compact := test.compact.comp_left zero
+  at_port := by
+    obtain ⟨ρ, at_port⟩ := test.at_port
+    refine ⟨f ∘ ρ, fun i => ?_⟩
+    filter_upwards [at_port i] with x same
+    rw [Function.comp_apply, same]
+    cases device.reservoirs.behind i <;> rfl
+
+/-- A smooth field that has one value near every port is a test field. -/
+theorem of_const {c : ℝ} (smooth : ContDiff ℝ ∞ φ) (compact : HasCompactSupport φ)
+    (same : ∀ i, ∀ᶠ x in nhdsSet (device.port i), φ x = c) :
+    device.IsTestSolute (fun _ => c) φ where
+  smooth := smooth
+  compact := compact
+  at_port := ⟨fun _ => c, fun i => (same i).mono fun x eq => eq.trans (by
+    cases device.reservoirs.behind i <;> rfl)⟩
+
+end IsTestSolute
+
+/-- **The concentrations a device allows** where port `i` stands at `level i`, unless a
+reservoir is behind it: limits of test concentrations, each with its gradient. -/
 def solutes (level : σ → ℝ) : Set device.SoluteField :=
   closure {c | ∃ φ, device.IsTestSolute level φ ∧
     c.fst =ᵐ[device.volume] φ ∧ c.snd =ᵐ[device.volume] ∇ φ}

@@ -319,7 +319,7 @@ private theorem holds_gap : ∀ wall ∈ walls, wall.holds (lattice.gap walls) :
           shrink (each wall wall_mem) (le_max_left _ _) (min_le_left _ _)⟩
 
 /-- The fluid lies in the gap. -/
-private theorem mem_gap {device : Device ℕ}
+theorem mem_gap {device : Device ℕ}
     (inside : device.Ω ⊆ boxRegion lattice.low lattice.high)
     (x_mem : x ∈ (Wall.cutAll device walls).Ω) :
     ((lattice.gap walls).1 : ℝ) < x 2 ∧ x 2 < (lattice.gap walls).2 := by
@@ -433,9 +433,10 @@ theorem measurable_resistance (μ : Positive) (shape : Shape names) :
   measurable_const.div (shape.measurable_depthAt.pow_const 2)
 
 /-- **What the floor and the ceiling of a device resist**, `12 μ / H²` for the viscosity `μ` and the
-depth `H` at each place. -/
-noncomputable def resistance (μ : Positive) (shape : Shape names) :
-    shape.region.device.Resistance :=
+depth `H` at each place, whatever reservoirs are behind its ports. -/
+noncomputable def resistance (μ : Positive) (shape : Shape names)
+    (reservoirs : Reservoirs shape.region.device.port) :
+    (shape.region.device.withReservoirs reservoirs).Resistance :=
   .byPlace _ (shape.measurable_resistance μ) (shape.resistance_mem μ)
 
 end Shape

@@ -68,7 +68,7 @@ theorem crowding_nonneg {ι : Type} [Fintype ι] (x : ι → RodPlace ℝ³) (i 
 theorem isBounded_of_answers (answers : model.answers) :
     Bornology.IsBounded model.device.Ω := by
   unfold Model.answers at answers
-  unfold device
+  change Bornology.IsBounded model.environment.device.region.device.Ω
   split at answers
   · rename_i lattice _ _ shape
     rw [shape]

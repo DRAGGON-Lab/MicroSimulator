@@ -27,13 +27,14 @@ namespace MicroSimulator.Device
 variable {σ : Type*} {device : Device σ} {axis : Fin 3} {a b : ℝ} {level : σ → ℝ} {low high : ℝ}
 
 /-- **A field does to a flow what the straight slope between its ends does.** -/
-theorem inner_slope_of_ends (bounded : Bornology.IsBounded device.Ω) (ordered : a < b)
+theorem inner_slope_of_ends (alone : device.reservoirs = .none device.port)
+    (bounded : Bornology.IsBounded device.Ω) (ordered : a < b)
     (within : ∀ x ∈ device.Ω, x axis ∈ Ioo a b) (sides : ∀ i, ∀ x ∈ device.port i,
       x axis = a ∧ level i = low ∨ x axis = b ∧ level i = high) {q : device.SoluteField}
-    (q_mem : q ∈ device.solutes level) (w : device.Flow) :
+    (q_mem : q ∈ device.untied.solutes level) (w : device.Flow) :
     ⟪q.snd, w.1⟫ = (high - low) / (b - a) *
       ⟪device.uniformVelocity (EuclideanSpace.single axis 1), w.1⟫ := by
-  have finite : IsFiniteMeasure device.volume := ⟨by simpa using bounded.measure_lt_top⟩
+  have finite : IsFiniteMeasure device.volume := device.isFiniteMeasure_volume bounded
   obtain ⟨χ, χ_smooth, χ_compact, χ_one⟩ := exists_cutoff bounded.closure
   obtain ⟨h, C, smooth, at_low, at_high, slope_le, tends⟩ := exists_ramps ordered low high
   let e : ℝ³ := EuclideanSpace.single axis 1
@@ -53,21 +54,22 @@ theorem inner_slope_of_ends (bounded : Bornology.IsBounded device.Ω) (ordered :
       simp [e, EuclideanSpace.inner_single_left]
     · filter_upwards [χ_one x (subset_closure x_mem)] with y one
       simp [one]
-  have each (n) : ⟪q.snd, w.1⟫ = ∫ x in device.Ω, deriv (h n) (x axis) * ⟪w.1 x, e⟫ := by
+  have each (n) : ⟪q.snd, w.1⟫ = ∫ x, deriv (h n) (x axis) * ⟪w.1 x, e⟫ ∂device.volume := by
     rw [inner_slope_eq q_mem (test n).pair_mem w, real_inner_comm, (test n).inner_slope]
-    refine setIntegral_congr_fun device.open_Ω.measurableSet fun x x_mem => ?_
+    refine integral_congr_ae ?_
+    filter_upwards [device.ae_mem_of_alone alone] with x x_mem
     simp only [slope n x_mem, real_inner_smul_right]
   have integrable : Integrable (fun x => ⟪w.1 x, e⟫) device.volume :=
     ((Lp.memLp w.1).integrable one_le_two).inner_const e
-  have limit : Tendsto (fun n => ∫ x in device.Ω, deriv (h n) (x axis) * ⟪w.1 x, e⟫) atTop
-      (𝓝 (∫ x in device.Ω, s * ⟪w.1 x, e⟫)) := by
+  have limit : Tendsto (fun n => ∫ x, deriv (h n) (x axis) * ⟪w.1 x, e⟫ ∂device.volume)
+      atTop (𝓝 (∫ x, s * ⟪w.1 x, e⟫ ∂device.volume)) := by
     refine tendsto_integral_of_dominated_convergence (fun x => C * ‖⟪w.1 x, e⟫‖) (fun n => ?_)
       (integrable.norm.const_mul C) (fun n => .of_forall fun x => ?_) ?_
     · exact ((((smooth n).continuous_deriv (by simp)).comp
         (contDiff_coordinate axis).continuous).aestronglyMeasurable).mul integrable.1
     · rw [norm_mul]
       exact mul_le_mul_of_nonneg_right (slope_le n _) (norm_nonneg _)
-    · filter_upwards [ae_restrict_mem device.open_Ω.measurableSet] with x x_mem
+    · filter_upwards [device.ae_mem_of_alone alone] with x x_mem
       exact (tends _ (within x x_mem)).mul_const _
   rw [tendsto_nhds_unique (tendsto_const_nhds.congr each) limit, integral_const_mul, L2.inner_def]
   congr 1
@@ -87,16 +89,16 @@ theorem uniformVelocity_single [IsFiniteMeasure device.volume] (s : ℝ) :
 /-- **An even force drives the flow between two ends.** The steady shallow flow is the one that the
 force `(low - high) / (b - a)` along the axis drives, the same at every place. -/
 theorem isShallow_flow_uniformVelocity (R : Resistance device)
-    (bounded : Bornology.IsBounded device.Ω) (ordered : a < b)
-    (within : ∀ x ∈ device.Ω, x axis ∈ Ioo a b) (sides : ∀ i, ∀ x ∈ device.port i,
+    (alone : device.reservoirs = .none device.port) (bounded : Bornology.IsBounded device.Ω)
+    (ordered : a < b) (within : ∀ x ∈ device.Ω, x axis ∈ Ioo a b) (sides : ∀ i, ∀ x ∈ device.port i,
       x axis = a ∧ level i = low ∨ x axis = b ∧ level i = high) :
     IsShallow R level (R.flow (device.uniformVelocity
       (EuclideanSpace.single axis ((low - high) / (b - a))))) := by
-  have finite : IsFiniteMeasure device.volume := ⟨by simpa using bounded.measure_lt_top⟩
-  obtain ⟨q, q_mem⟩ := device.nonempty_solutes_of_sides axis ordered low high sides bounded.closure
-    fun i => (device.port_subset i).trans frontier_subset_closure
+  have finite : IsFiniteMeasure device.volume := device.isFiniteMeasure_volume bounded
+  obtain ⟨q, q_mem⟩ := device.nonempty_solutes_of_sides axis ordered low high sides
+    bounded.closure fun i => (device.port_subset i).trans frontier_subset_closure
   refine ⟨q, q_mem, fun w => ?_⟩
-  rw [Resistance.inner_flow, inner_slope_of_ends bounded ordered within sides q_mem,
+  rw [Resistance.inner_flow, inner_slope_of_ends alone bounded ordered within sides q_mem,
     uniformVelocity_single, real_inner_smul_left]
   ring
 

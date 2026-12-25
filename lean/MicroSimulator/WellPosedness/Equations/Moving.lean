@@ -153,7 +153,8 @@ end Rates
 /-! ### The colony that moves -/
 
 /-- **The weights of a colony that moves**, in a device of the volume `μ`: those by which its cells
-read the signals, and those by which they cover the space around them. -/
+read the signals, and those by which they cover the space around them, with what the reservoirs are
+fed. -/
 structure Weights (start : model.State) (μ : Measure ℝ³) where
   /-- the weights by which a cell reads and exchanges signals -/
   near : (Number start → ℝ) → start.alive → Weight μ
@@ -163,6 +164,8 @@ structure Weights (start : model.State) (μ : Measure ℝ³) where
   near_varies : ∀ i, Weight.Varies fun z => near z i
   /-- so do these -/
   around_varies : ∀ i, Weight.Varies fun z => around z i
+  /-- what is made of each signal where a reservoir is fed -/
+  feed : Fin model.names.signals → Weight μ
 
 variable (sound : model.isSound)
 include sound
@@ -217,6 +220,7 @@ noncomputable def moving (inRange : InRange limits reach start) {μ : Measure �
   change := changeAt
   gives := givesOf
   breaks := breaksOf
+  feed := weights.feed
   change_timed := .through (f := fun p : (start.alive → Felt) × Sensed start => changeOf p.1 p.2)
     ((locallyLipschitz_changeOf sound).at_self inRange) (isTimedRate_feltOf sound inRange)
   gives_lipschitz := (locallyLipschitz_givesOf sound).at_self inRange

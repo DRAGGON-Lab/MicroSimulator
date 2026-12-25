@@ -3,6 +3,7 @@ module
 public import MicroSimulator.Device.Boundless /- space, overFloor, nearestInBox -/
 public import MicroSimulator.Device.Cut /- carve, within -/
 public import MicroSimulator.Device.Dish /- dish, nearestInDish -/
+public import MicroSimulator.Document.Check.Supply /- Shape.openings -/
 public import MicroSimulator.Document.Check.Passage /- opening, Shape.solid -/
 public import MicroSimulator.Transport.Signals.Apart /- exists_isTestSolute -/
 
@@ -16,7 +17,7 @@ chamber without a lattice carries no signals and is all of space, and a floor ha
 it.
 
 A port opens a rectangle in a side of the lattice, `Lattice.rectangle`. Where no two of these touch,
-a concentration stands at any levels in the ports, `Shape.nonempty_solutes`.
+a smooth field stands at any levels near the ports, `Shape.exists_isTestSolute`.
 
 A device with walls inside it is smaller than the box, and its cells still feel their surroundings
 where they did, at the *seat* of their place.
@@ -191,11 +192,6 @@ namespace Shape
 
 variable {names : Vocabulary}
 
-/-- **The ports of a device**, which open onto the lattice of a chamber. -/
-def openings : Shape names → List (Port names)
-  | .chamber _ (some _) _ ports => ports
-  | _ => []
-
 /-- **The region of a device.** A chamber without a lattice carries no signals, and is all of
 space. -/
 noncomputable def region : Shape names → Region
@@ -221,16 +217,16 @@ theorem port_eq_empty (shape : Shape names) {n : ℕ} (n_notMem : n ∉ Finset.r
     exact subset_rfl
   | .chamber _ none _ _ | .substrate | .layout .. | .dish .. => rfl
 
-/-- **A concentration stands at any levels** of a device whose ports do not touch. -/
-theorem nonempty_solutes (shape : Shape names) (apart : ∀ walls lattice blocks ports,
+/-- **A smooth field stands at any levels** near the ports of a device, where no two touch. -/
+theorem exists_isTestSolute (shape : Shape names) (apart : ∀ walls lattice blocks ports,
       shape = .chamber walls (some lattice) blocks ports → ports.Pairwise (lattice.areApart · ·))
-    (level : ℕ → ℝ) : (shape.region.device.solutes level).Nonempty := by
-  suffices ∃ φ, shape.region.device.IsTestSolute level φ from
-    this.elim fun φ test => ⟨_, test.pair_mem⟩
+    (level : ℕ → ℝ) : ∃ φ, shape.region.device.untied.IsTestSolute level φ := by
   match shape with
   | .chamber walls (some lattice) blocks ports =>
     have apart := List.pairwise_iff_getElem.mp (apart _ _ _ _ rfl)
-    refine Device.exists_isTestSolute (s := lattice.opened ports) (Finset.range ports.length)
+    refine Device.exists_isTestSolute
+      (device := (Shape.chamber walls (some lattice) blocks ports).region.device.untied)
+      (s := lattice.opened ports) (Finset.range ports.length)
       (fun n => port_eq_empty (.chamber walls (some lattice) blocks ports))
         (Wall.port_cutAll_subset _) (fun n => ?_) (fun m m_mem n n_mem ne => ?_) level
     · unfold Lattice.opened
@@ -244,8 +240,8 @@ theorem nonempty_solutes (shape : Shape names) (apart : ∀ walls lattice blocks
       · exact lattice.disjoint_rectangle (apart m n m_mem n_mem lt)
       · exact (lattice.disjoint_rectangle (apart n m n_mem m_mem gt)).symm
   | .chamber _ none _ _ | .substrate | .layout .. | .dish .. =>
-    exact Device.exists_isTestSolute (s := fun _ => ∅) ∅ (fun _ _ => rfl) (fun _ => subset_rfl)
-      (fun _ => isCompact_empty) (by simp) level
+    exact Device.exists_isTestSolute (device := (Shape.region _).device.untied) (s := fun _ => ∅) ∅
+      (fun _ _ => rfl) (fun _ => subset_rfl) (fun _ => isCompact_empty) (by simp) level
 
 end Shape
 

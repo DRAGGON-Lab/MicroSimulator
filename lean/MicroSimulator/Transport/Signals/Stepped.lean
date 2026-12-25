@@ -14,7 +14,8 @@ ended, and `IsCarried.append` joins the two.
 
 `Device.IsStepped` says that the levels of the ports move along lines but at finitely many times,
 and that there is a concentration that stands at them. For such levels there is a signal from every
-bounded start and in every flow of finite energy, `Device.exists_isCarried`. The flow may jump at
+bounded start and in every flow of finite energy that leaves no reservoir to run dry,
+`Device.exists_isCarried`. The flow may jump at
 any time, because the weak equation asks only that it can be measured.
 -/
 
@@ -44,6 +45,7 @@ theorem IsCarried.congr (signal : device.IsCarried level D v u T p g) (T_nonneg 
     filter_upwards [signal.mem, same_p, same_level] with t t_mem p_eq level_eq inside
     rw [← p_eq inside, ← level_eq inside]
     exact t_mem inside
+  supplies := signal.supplies
   weak φ test := by
     refine (signal.weak φ test).congr_ae T_nonneg (fun t t_mem => by rw [same t t_mem]) ?_
     filter_upwards [same_p, same_g] with t p_eq g_eq inside
@@ -66,6 +68,11 @@ theorem IsCarried.append (T_nonneg : 0 ≤ T) (S_nonneg : 0 ≤ S)
       exact this.mono fun _ le => le.trans (le_max_right _ _)
   square_integrable := memLp_append first.square_integrable second.square_integrable
   mem := ae_append first.mem second.mem
+  supplies t t_mem := by
+    rcases le_total t T with before | after
+    · exact first.supplies t ⟨t_mem.1, before⟩
+    · have := second.supplies (t - T) ⟨sub_nonneg.mpr after, by linarith [t_mem.2]⟩
+      rwa [sub_add_cancel] at this
   weak φ test := (first.weak φ test).append T_nonneg S_nonneg (second.weak φ test)
 
 /-- What counts of a flow is what it is at the times of the signal. -/
@@ -73,6 +80,7 @@ theorem IsCarried.congr_flow (signal : device.IsCarried level D v u T p g) (T_no
     {u' : ℝ → device.Flow} (same : ∀ t ∈ Icc 0 T, u t = u' t) :
     device.IsCarried level D v u' T p g :=
   { signal with
+    supplies := fun t t_mem => same t t_mem ▸ signal.supplies t t_mem
     weak := fun φ test => (signal.weak φ test).congr T_nonneg fun t t_mem => by
       rw [same t t_mem] }
 
@@ -92,6 +100,8 @@ theorem IsCarried.later (signal : device.IsCarried level D v u T p g) {r : ℝ}
       r).quasiMeasurePreserving.ae signal.mem]
       with t inside t_mem
     exact inside ⟨by linarith [t_mem.1, r_mem.1], by linarith [t_mem.2]⟩
+  supplies t t_mem :=
+    signal.supplies (t + r) ⟨by linarith [t_mem.1, r_mem.1], by linarith [t_mem.2]⟩
   weak φ test := by
     have law := (signal.weak φ test).restart r_mem
     simp only [add_comm r] at law
@@ -99,7 +109,8 @@ theorem IsCarried.later (signal : device.IsCarried level D v u T p g) {r : ℝ}
 
 /-- In no time a signal stays where it is. -/
 theorem isCarried_zero {p : ℝ → device.SoluteField} (start_le : ∀ᵐ x ∂device.volume,
-    |(p 0).fst x| ≤ N) : device.IsCarried level D v u 0 p g where
+    |(p 0).fst x| ≤ N) (supplies : device.Supplies (u 0).1) :
+    device.IsCarried level D v u 0 p g where
   continuousOn := by
     rw [Icc_self]
     exact continuousOn_singleton _ _
@@ -109,6 +120,7 @@ theorem isCarried_zero {p : ℝ → device.SoluteField} (start_le : ∀ᵐ x ∂
     have zero : ∀ᵐ t : ℝ, t ≠ 0 := by simp [ae_iff]
     filter_upwards [zero] with t nonzero t_mem
     exact absurd (le_antisymm t_mem.2 t_mem.1) nonzero
+  supplies t t_mem := le_antisymm t_mem.2 t_mem.1 ▸ supplies
   weak φ _ := by
     refine ⟨IntervalIntegrable.refl, fun t t_mem => ?_⟩
     rw [le_antisymm t_mem.2 t_mem.1, intervalIntegral.integral_same, add_zero]
@@ -171,24 +183,27 @@ theorem IsStepped.exists_last (stepped : device.IsStepped level T) (T_pos : 0 < 
 
 variable [IsFiniteMeasure device.volume]
 
-/-- **There is a signal from every bounded start**, in every flow of finite energy, for ports whose
-levels change in steps. -/
+/-- **There is a signal from every bounded start**, in every flow of finite energy that leaves no
+reservoir to run dry, for ports whose levels change in steps. -/
 theorem exists_isCarried (stepped : device.IsStepped level T)
     (bounded : Bornology.IsBounded device.Ω) (D_pos : 0 < D) (v_nonneg : 0 ≤ v)
     (u_square : MemLp u 2 (MeasureTheory.volume.restrict (Icc 0 T)))
+    (supplies : ∀ t ∈ Icc 0 T, device.Supplies (u t).1)
     (g_square : MemLp g 2 (MeasureTheory.volume.restrict (Icc 0 T)))
     (level_le : ∀ t i, |level t i| ≤ N)
     (g_le : ∀ᵐ t, t ∈ Icc 0 T → ∀ᵐ y ∂device.volume, |g t y| ≤ G)
     {x : Lp ℝ 2 device.volume} {M : ℝ} (start_le : ∀ᵐ y ∂device.volume, |x y| ≤ M) :
     ∃ p, device.IsCarried level D v u T p g ∧ (p 0).fst = x := by
   induction stepped with
-  | start => exact ⟨fun _ => WithLp.toLp 2 (x, 0), isCarried_zero start_le, rfl⟩
+  | start => exact ⟨fun _ => WithLp.toLp 2 (x, 0),
+      isCarried_zero start_le (supplies 0 ⟨le_rfl, le_rfl⟩), rfl⟩
   | @step T T' before le now slope allowed allowed' same known =>
     have T_nonneg := before.nonneg
     have less :
         MeasureTheory.volume.restrict (Icc 0 T) ≤ MeasureTheory.volume.restrict (Icc 0 T') :=
       Measure.restrict_mono (Icc_subset_Icc_right le) le_rfl
     obtain ⟨first, first_carried, first_start⟩ := known (u_square.mono_measure less)
+      (fun t t_mem => supplies t ⟨t_mem.1, t_mem.2.trans le⟩)
       (g_square.mono_measure less) (by
         filter_upwards [g_le] with t g_le t_mem
         exact g_le ⟨t_mem.1, t_mem.2.trans le⟩)
@@ -198,7 +213,8 @@ theorem exists_isCarried (stepped : device.IsStepped level T)
     have S_pos : 0 < S := by linarith
     obtain ⟨M', first_le⟩ := first_carried.bounded
     obtain ⟨second, second_carried, second_start⟩ := exists_isCarried_line (N := max N M') S_pos
-      bounded D_pos v_nonneg (memLp_later T_nonneg u_square) allowed allowed'
+      bounded D_pos v_nonneg (memLp_later T_nonneg u_square) (fun t t_mem => supplies (t + T)
+        ⟨by linarith [t_mem.1], by linarith [t_mem.2]⟩) allowed allowed'
       (memLp_later T_nonneg g_square) (fun t t_mem i => by
         have line := congrFun (same (t + T) ⟨by linarith [t_mem.1], by linarith [t_mem.2]⟩) i
         rw [add_sub_cancel_right] at line

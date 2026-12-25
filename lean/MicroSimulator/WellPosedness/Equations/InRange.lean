@@ -277,7 +277,7 @@ noncomputable def InRange.sight {reach : ℝ} {now : model.Posture}
   levels_nonneg v := by
     cases v with
     | signal k =>
-      refine integral_nonneg_of_ae ?_
+      refine (integral_nonneg_of_ae ?_).trans_eq (model.exchangeKernel.read_eq _ _).symm
       filter_upwards [(Lp.coeFn_nonneg _).mpr (within.c_nonneg k)] with x x_nonneg
       exact mul_nonneg (model.exchangeKernel.nonneg _ x) x_nonneg
     | species s => exact within.species_nonneg i s
@@ -313,6 +313,18 @@ theorem isTame_of_isSound (sound : model.isSound) : model.isTame :=
 /-- No two ports of a sound model touch. -/
 theorem opensApart_of_isSound (sound : model.isSound) : model.opensApart :=
   (facts sound).opens
+
+/-- Fluid gets through a device that is covered. -/
+theorem isGap_of_coversDevice (covered : model.coversDevice) : model.environment.device.isGap := by
+  unfold coversDevice at covered
+  split at covered <;> simp_all [Shape.isGap]
+
+/-- The device of a sound model that is covered carries its signals. -/
+theorem carries_of_isSound (sound : model.isSound) (covered : model.coversDevice)
+    (bounded : Bornology.IsBounded model.device.Ω) (k : Fin model.names.signals) :
+    model.device.Carries (model.level k) ((model.environment.media k).diffusion : ℚ) model.fluid :=
+  carries k (opensApart_of_isSound sound) (isGap_of_coversDevice covered) (facts sound).supplied
+    bounded
 
 /-- **What pushes in a sound model is regular** among cells in range. -/
 theorem isRegular_of_isSound (sound : model.isSound) (limits : model.Limits) :

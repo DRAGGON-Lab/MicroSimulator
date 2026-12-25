@@ -168,7 +168,9 @@ def unsoundParts : List String :=
   need model.holdsMatrix ("what cells shed may itself shed, multiply, gain molecules, or start " ++
     "with properties drawn at random") ++
   model.unclung labels ++
-  model.unchained labels
+  model.unchained labels ++
+  need model.isSupplied ("the ports may draw more from a reservoir than they return and its " ++
+    "feed replaces, or their speeds do not tell how much")
 
 theorem unsoundParts_eq_nil : model.unsoundParts labels = [] ↔ model.isSound := by
   simp only [unsoundParts, isSound, List.append_eq_nil_iff, each_eq_nil, List.map_eq_nil_iff,
@@ -201,14 +203,13 @@ def uncoveredDevice : List String :=
     need model.environment.device.isGap
       ("walls that block signals inside the lattice of a Chamber with ports, where a wall does " ++
         "not hang from the ceiling or no way is found from a port that states a speed to one " ++
-        "that holds a pressure") ++
-    need (ports.all (·.reservoir.isNone)) "a port onto a reservoir"
+        "that holds a pressure")
   | .dish .. => []
   | .layout .. => ["a Layout with resolvedFlow"]
 
 theorem uncoveredDevice_eq_nil : model.uncoveredDevice = [] ↔ model.coversDevice := by
   cases device : model.environment.device <;>
-    simp [uncoveredDevice, coversDevice, device, and_assoc]
+    simp [uncoveredDevice, coversDevice, device]
 
 /-- **What the theorem does not speak of** in a document. -/
 def uncovered : List String :=
@@ -218,7 +219,6 @@ def uncovered : List String :=
   need model.coversFeedback
     ("a flow that is solved again as the cells move, where mechanics is off or more than one " ++
       "port holds a pressure") ++
-  need model.environment.reservoirs.isEmpty "reservoirs" ++
   need (model.environment.adhesion.strength = 0) "adhesion to surfaces"
 
 theorem uncovered_eq_nil : model.uncovered labels = [] ↔ model.isCovered := by

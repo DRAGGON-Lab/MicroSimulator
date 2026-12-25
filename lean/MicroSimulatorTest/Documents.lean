@@ -355,6 +355,34 @@ def trimmed (ports : List (Port names)) : Bool :=
 -- a port of a chamber opens its whole side, as in the engine
 #guard !(aroundPillar (forked 6)).validates
 
+/-- The culture around the pillar between two opposite ports, the first of which states the speed
+one through its hundred units of area. Each opens onto the reservoir of its number, if it has one,
+and both reservoirs are fed at the stated flow. -/
+def supplied (first second : Option ℕ) (feedFlow : ℚ≥0) (speed : Schedule := { initial := 1 }) :
+    Model :=
+  let model := aroundPillar [
+    { side := ⟨0, false⟩, statesSpeed := true, value := speed, reservoir := first },
+    { side := ⟨0, true⟩, reservoir := second }]
+  let tank : Reservoir names := { volume := ⟨1000, by norm_num⟩, feedFlow, feed := fun _ => 1 }
+  { model with environment := { model.environment with reservoirs := [tank, tank] } }
+
+-- fluid may go around a loop through a reservoir that is never fed
+#guard (supplied (some 0) (some 0) 0).validates
+-- one that the fluid comes from lasts if its feed replaces what is drawn
+#guard (supplied (some 0) none 100).validates
+#guard !(supplied (some 0) none 99).isSound
+#guard !(supplied (some 0) (some 1) 99).isSound
+-- one that the fluid goes to needs no feed
+#guard (supplied none (some 1) 0).validates
+-- unless the flow turns around at some time
+#guard !(supplied none (some 1) 0 { initial := 1, changes := [(5, -1)] }).isSound
+#guard (supplied none (some 1) 100 { initial := 1, changes := [(5, -1)] }).validates
+-- between two pressures the check cannot tell how much is drawn
+#guard !{ supplied (some 0) none 100 with
+  environment := { (aroundPillar [{ side := ⟨0, false⟩, reservoir := some 0 },
+    { side := ⟨0, true⟩ }]).environment with
+      reservoirs := (supplied (some 0) none 100).environment.reservoirs } }.isSound
+
 /-- A pillar that hangs from the ceiling to the stated height above the floor. -/
 def hanging (height : Positive) : Wall :=
   .cylinder ![7, 7, 19 / 2 + height - 1 / 2] ⟨1, by norm_num⟩ ⟨19 / 2, by norm_num⟩ false

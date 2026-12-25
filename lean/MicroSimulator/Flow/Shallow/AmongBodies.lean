@@ -49,7 +49,7 @@ def FlowLaw.gap (R : Device.Resistance device) (K : Submodule ℝ (Lp ℝ³ 2 de
 `W`. -/
 noncomputable def Kernel.weights (kernel : Kernel device) {rod : Rod} {W : ℝ}
     (le : ∀ x, kernel.w rod x ≤ W) : Lp ℝ ∞ device.volume :=
-  (memLp_top_of_bound (kernel.integrable rod).aestronglyMeasurable.restrict W
+  (memLp_top_of_bound (kernel.aestronglyMeasurable rod) W
     (.of_forall fun x => (Real.norm_of_nonneg (kernel.nonneg rod x)).trans_le (le x))).toLp
 
 /-- They are those of the kernel. -/
@@ -94,9 +94,9 @@ theorem feel_eq_read (weighs : cell.w = kernel.weights le) (u : Lp ℝ³ 2 devic
     ContinuousLinearMap.adjoint_inner_right cell.spread e u
   have summable : Integrable (fun x => kernel.w rod x • u x) device.volume :=
     ((Lp.memLp u).integrable one_le_two).bdd_smul W
-      (kernel.integrable rod).aestronglyMeasurable.restrict
+      (kernel.aestronglyMeasurable rod)
         (.of_forall fun x => (Real.norm_of_nonneg (kernel.nonneg rod x)).trans_le (le x))
-  rw [same, inner_weigh, Kernel.read, ← integral_inner summable, weighs]
+  rw [same, inner_weigh, kernel.read_eq, ← integral_inner summable, weighs]
   refine integral_congr_ae ?_
   filter_upwards [kernel.coeFn_weights le, Lp.coeFn_const (p := 2) (μ := device.volume) e]
     with x weight value
@@ -116,7 +116,8 @@ theorem inner_resistance (weighs : cell.w = kernel.weights le) (u φ : Lp ℝ³ 
       cell.ζ * (∫ x in device.Ω, kernel.w rod x * ⟪u x, φ x⟫) -
         ⟪cell.ζ • kernel.read rod u - cell.R (kernel.read rod u), kernel.read rod φ⟫ := by
   have weighed : ⟪weigh cell.w u, φ⟫ = ∫ x in device.Ω, kernel.w rod x * ⟪u x, φ x⟫ := by
-    rw [inner_weigh, weighs]
+    rw [inner_weigh, weighs, ← device.integral_volume fun x outside => by
+      rw [kernel.supported rod x outside, zero_mul]]
     refine integral_congr_ae ?_
     filter_upwards [kernel.coeFn_weights le] with x weight
     rw [weight]

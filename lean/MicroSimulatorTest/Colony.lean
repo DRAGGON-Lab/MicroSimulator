@@ -65,6 +65,7 @@ noncomputable def model : CoupledModel space Empty Empty Unit Unit where
   D := nofun
   slowing _ _ _ := 1
   level := nofun
+  feed := nofun
   events := dividing
   stiffness_pos := one_pos
   D_pos := nofun
@@ -98,6 +99,7 @@ theorem integrates_zero {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] (
 /-- Still fluid reads as still. -/
 theorem read_zero (rod : Rod) :
     ball.read rod ((0 : Lp ℝ³ 2 space.volume) : ℝ³ → ℝ³) = 0 := by
+  rw [ball.read_eq]
   refine integral_eq_zero_of_ae ?_
   filter_upwards [Lp.coeFn_zero ℝ³ 2 space.volume] with x zero
   change ball.w rod x • (0 : Lp ℝ³ 2 space.volume) x = 0

@@ -338,7 +338,7 @@ theorem exists_signalRate_near (k : κ) {T m L : ℝ} (L_nonneg : 0 ≤ L) {f : 
     simp only [K]
     linarith
   unfold signalRate
-  rw [← Finset.sum_sub_distrib]
+  rw [near.feed_eq, add_sub_add_right_eq_sub, ← Finset.sum_sub_distrib]
   refine (norm_sum_le_of_le _ fun i _ => each i).trans ?_
   rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul, Finset.sum_mul]
   refine add_le_add_left ?_ _
@@ -385,11 +385,8 @@ theorem isCourse_later_iff {a : ℝ} : (colony.later a).IsCourse level D u T c�
 /-- From the time zero on, a course is one by the clock. -/
 theorem isCourseFrom_zero :
     colony.IsCourseFrom level D u 0 T c₀ z₀ p z ↔ colony.IsCourse level D u T c₀ z₀ p z := by
-  have same : colony.later 0 = colony := by
-    obtain ⟨near, around, signed, change, gives, breaks, _, _, _, _, _, _, _, _⟩ := colony
-    simp only [later, zero_add]
   unfold IsCourseFrom
-  simp only [same, zero_add]
+  simp only [later_zero, zero_add]
 
 variable {b : ℝ}
 

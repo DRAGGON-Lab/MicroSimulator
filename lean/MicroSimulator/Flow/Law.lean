@@ -62,10 +62,12 @@ def still : FlowLaw device where
 def given (v : ℝ → Lp ℝ³ 2 device.volume) : FlowLaw device where
   Solves t _ _ _ u := u = v t
 
-/-- **The Stokes-Brinkman flow** (Brinkman 1949) of viscosity `μ`, in its weak form. -/
+/-- **The Stokes-Brinkman flow** (Brinkman 1949) of viscosity `μ`, in its weak form. The liquid in a
+reservoir is still. -/
 def stokesBrinkman [Fintype σ] (μ : ℝ) (ports : ℝ → σ → PortCondition) (kernel : Kernel device) :
     FlowLaw device where
   Solves t _ _ body u := ∃ U ∈ device.velocities (ports t), U.fst = u ∧
+    (∀ᵐ x ∂device.reservoirs.measure, u x = 0) ∧
     ∀ φ, device.IsTestVelocity φ → device.StillAtSpeeds (ports t) φ →
       μ * ∫ x in device.Ω, ⟪U.snd x, velocityGradient φ x⟫ =
         (∑ i, (ports t i).statedPressure * device.inflow i φ) -

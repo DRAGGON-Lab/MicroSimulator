@@ -49,7 +49,8 @@ theorem IsCourse.unique_answered {a : ℝ} (course : colony.IsAnsweredFrom level
 
 /-- And there is one for as long as its contents stay bounded. -/
 theorem exists_isAnsweredFrom (a : ℝ) (carries : ∀ k, device.Carries (level k) (D k) u)
-    (T_nonneg : 0 ≤ T) (answers : IsTimedRate flow) (c₀_nonneg : ∀ k, 0 ≤ c₀ k)
+    (T_nonneg : 0 ≤ T) (answers : IsTimedRate flow)
+    (supplies : ∀ t s, device.Supplies (flow t s).1) (c₀_nonneg : ∀ k, 0 ≤ c₀ k)
     (c₀_bounded : ∀ k, ∃ M, ∀ᵐ x ∂device.volume, |c₀ k x| ≤ M)
     (z₀_nonneg : ∀ j, ¬colony.signed j → 0 ≤ z₀ j)
     (whole : ∀ z i, ∫ x, (colony.near z i).w x ∂device.volume ≤ 1) {B : ℝ}
@@ -57,8 +58,8 @@ theorem exists_isAnsweredFrom (a : ℝ) (carries : ∀ k, device.Carries (level 
       ‖contents (fun k => (p t k).fst) (z t)‖ ≤ B) :
     ∃ p z, colony.IsAnsweredFrom level D flow a T c₀ z₀ p z :=
   exists_isCourse_of_answer (colony := colony.later a) (flow := fun t => flow (a + t))
-    (fun k => (carries k).later a) T_nonneg (answers.later a) c₀_nonneg c₀_bounded z₀_nonneg whole
-      bound
+    (fun k => (carries k).later a) T_nonneg (answers.later a)
+      (fun t => supplies (a + t)) c₀_nonneg c₀_bounded z₀_nonneg whole bound
 
 /-! ### How high the signals get -/
 
@@ -75,8 +76,10 @@ theorem exists_signal_le (carries : ∀ k, device.Carries (level k) (D k) u) (T 
   choose W W_nonneg near_le using fun i => (colony.near_varies i).most_le R
   choose M start_le using c₀_bounded
   choose H level_le using fun k => (carries k).level_bounded
-  let g : ℝ := ∑ i, G * W i
-  have g_nonneg : 0 ≤ g := Finset.sum_nonneg fun i _ => mul_nonneg G_nonneg (W_nonneg i)
+  let g : ℝ := ∑ i, G * W i + ∑ k, (colony.feed k).most
+  have g_nonneg : 0 ≤ g := add_nonneg
+    (Finset.sum_nonneg fun i _ => mul_nonneg G_nonneg (W_nonneg i))
+    (Finset.sum_nonneg fun k _ => (colony.feed k).most_nonneg)
   let B (k : κ) : ℝ := |H k| + |M k|
   have B_nonneg (k : κ) : 0 ≤ B k := add_nonneg (abs_nonneg _) (abs_nonneg _)
   refine ⟨∑ k, B k + g * |T|, add_nonneg (Finset.sum_nonneg fun k _ => B_nonneg k)
@@ -103,8 +106,15 @@ theorem exists_signal_le (carries : ∀ k, device.Carries (level k) (D k) u) (T 
       rw [scaled, Pi.smul_apply, same, smul_eq_mul]
     filter_upwards [(Lp.coeFn_le _ _).mpr less, ae_all_iff.mpr each,
       Lp.coeFn_finsetSum Finset.univ fun i => colony.releases (colony.senses y) i k •
-        (colony.near (colony.senses y).2 i).field (μ := device.volume) 2] with x le each sum
-    refine le.trans (sum.trans_le ?_)
+        (colony.near (colony.senses y).2 i).field (μ := device.volume) 2,
+      Lp.coeFn_add (∑ i, colony.releases (colony.senses y) i k •
+        (colony.near (colony.senses y).2 i).field (μ := device.volume) 2)
+          ((colony.feed k).field (μ := device.volume) 2),
+      (colony.feed k).coeFn_field (p := 2)] with x le each sum both fed
+    refine le.trans (both.trans_le ?_)
+    rw [Pi.add_apply, sum, fed]
+    refine add_le_add ?_ (((colony.feed k).le_most x).trans (Finset.single_le_sum
+      (fun k _ => (colony.feed k).most_nonneg) (Finset.mem_univ k)))
     rw [Finset.sum_apply]
     refine Finset.sum_le_sum fun i _ => ?_
     rw [each i]
@@ -223,7 +233,7 @@ omit [IsFiniteMeasure device.volume] in
 theorem isNear_self (colony : MovingColony device.volume κ ι J) (M : ℝ) {δ : ℝ} (δ_nonneg : 0 ≤ δ) :
     colony.IsNear colony M δ :=
   ⟨fun _ _ _ _ => by simpa, fun _ _ _ _ => by simpa, fun _ _ _ => by simpa, fun _ _ => by simpa,
-    fun _ _ => by simpa⟩
+    fun _ _ => by simpa, rfl⟩
 
 /-- **A course may start again at a near time**, from the same state and in the same flow. The
 course that does so is near the first one, at the same time of the clock. -/
@@ -291,7 +301,7 @@ contents of the second colony are near those of the restarted course, and its fl
 theorem IsCourse.exists_followed {b : ℝ}
     (course : colony.IsAnsweredFrom level D flow b T c₀ z₀ p z)
     (carries : ∀ k, device.Carries (level k) (D k) u) (answers : IsTimedRate flow)
-    (T_nonneg : 0 ≤ T) :
+    (supplies : ∀ t s, device.Supplies (flow t s).1) (T_nonneg : 0 ≤ T) :
     ∃ (v : ℝ → device.Flow) (N M : ℝ), 0 ≤ N ∧
       (∀ a T, MemLp (fun t => v (a + t)) 2 (volume.restrict (Icc 0 T))) ∧
       ∀ ρ > 0, ∃ δ > 0, ∀ (colony' : MovingColony device.volume κ ι J)
@@ -314,7 +324,11 @@ theorem IsCourse.exists_followed {b : ℝ}
   obtain ⟨v, measurable, ⟨W, v_le⟩, v_eq⟩ :=
     answers.exists_along T_nonneg (course.continuousOn_sensed T_nonneg) b
   have carries' (k : κ) : device.Carries (level k) (D k) v :=
-    (carries k).in_flow measurable.aestronglyMeasurable ⟨W, v_le⟩
+    (carries k).in_flow measurable.aestronglyMeasurable ⟨W, v_le⟩ fun t => by
+      have now := v_eq (t - b)
+      rw [add_sub_cancel] at now
+      rw [now]
+      exact supplies _ _
   have given : colony.IsCourseFrom level D v b T c₀ z₀ p z :=
     course.congr_flow T_nonneg fun t t_mem => by
       rw [v_eq, projIcc_of_mem T_nonneg t_mem]
@@ -460,6 +474,7 @@ answer their cells alike. The cells of the other colony may take no more of what
 times as much, for one `L` that is given beforehand. -/
 theorem IsCourse.exists_near {b : ℝ} (course : colony.IsAnsweredFrom level D flow b T c₀ z₀ p z)
     (carries : ∀ k, device.Carries (level k) (D k) u) (answers : IsTimedRate flow)
+    (supplies : ∀ t s, device.Supplies (flow t s).1)
     (T_nonneg : 0 ≤ T) :
     ∃ M : ℝ, ∀ L : ℝ, ∀ ε > 0, ∃ δ > 0, ∀ (colony' : MovingColony device.volume κ ι J)
       (flow' : ℝ → Senses κ ι J → device.Flow), colony.IsNear colony' M δ →
@@ -469,7 +484,8 @@ theorem IsCourse.exists_near {b : ℝ} (course : colony.IsAnsweredFrom level D f
         (∀ k, ‖c₀' k - c₀ k‖ ≤ δ) → ‖z₀' - z₀‖ ≤ δ →
           colony'.IsAnsweredFrom level D flow' a T' c₀' z₀' p' z' →
             ∀ t ∈ Icc 0 T', (∀ k, ‖(p' t k).fst - (p t k).fst‖ < ε) ∧ ‖z' t - z t‖ < ε := by
-  obtain ⟨v, N, M, N_nonneg, v_square, follow⟩ := course.exists_followed carries answers T_nonneg
+  obtain ⟨v, N, M, N_nonneg, v_square, follow⟩ := course.exists_followed carries answers
+    supplies T_nonneg
   obtain ⟨R, within⟩ := course.exists_le T_nonneg
   have R_nonneg : 0 ≤ R := (norm_nonneg _).trans (within 0 ⟨le_rfl, T_nonneg⟩)
   obtain ⟨m, m_nonneg, senses_le⟩ := (colony.isLipschitzWithin_senses R).exists_le
@@ -509,7 +525,7 @@ theorem IsCourse.exists_near {b : ℝ} (course : colony.IsAnsweredFrom level D f
   replace δ₂_pos : 0 < δ₂ := δ₂_pos
   let C := 2 * K' + 1
   have C_pos : 0 < C := by positivity
-  let B := 4 * (N + 2 * ∑ k, K₂ k + 1)
+  let B := 4 * (N * ‖device.stir‖ + 2 * ∑ k, K₂ k + 1)
   have K₂_sum : 0 ≤ ∑ k, K₂ k := Finset.sum_nonneg fun k _ => K₂_nonneg k
   have B_pos : 0 < B := by positivity
   let ρ := min (min 1 (ε / 3)) (min (δ₂ / (2 * C)) (κ₀ / B))
@@ -595,7 +611,8 @@ theorem IsCourse.exists_near {b : ℝ} (course : colony.IsAnsweredFrom level D f
       have signal' := mul_le_mul_of_nonneg_left (norm_sub_le_norm_sub_add_norm_sub (p' t k).fst
         (q t k).fst (p (since b a t) k).fst) (K₂_nonneg k)
       have signal := mul_le_mul_of_nonneg_left (signals k).le (K₂_nonneg k)
-      have moved := mul_le_mul_of_nonneg_left flows N_nonneg
+      have moved := mul_le_mul_of_nonneg_left
+        (mul_le_mul_of_nonneg_left flows (norm_nonneg device.stir)) N_nonneg
       have rates_near := norm_sub_le_norm_sub_add_norm_sub
         (colony'.signalRate 2 (colony'.senses (y' t)) k (p' t k).fst)
         (colony.signalRate 2 (colony.senses (y t)) k (p (since b a t) k).fst)

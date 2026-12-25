@@ -377,7 +377,8 @@ theorem exists_steepness_le (carries : ∀ k, device.Carries (level k) (D k) u) 
 /-- **A colony in a flow that answers it has a course** if one number is above its contents at the
 end of every shorter course, whatever flow carries the signals. -/
 theorem exists_isCourse_of_bound (carries : ∀ k, device.Carries (level k) (D k) u)
-    (T_nonneg : 0 ≤ T) (answers : IsTimedRate flow) (c₀_nonneg : ∀ k, 0 ≤ c₀ k)
+    (T_nonneg : 0 ≤ T) (answers : IsTimedRate flow) (supplies : ∀ t s, device.Supplies (flow t s).1)
+    (c₀_nonneg : ∀ k, 0 ≤ c₀ k)
     (c₀_bounded : ∀ k, ∃ M, ∀ᵐ x ∂device.volume, |c₀ k x| ≤ M)
     (z₀_nonneg : ∀ j, ¬colony.signed j → 0 ≤ z₀ j) {B : ℝ}
     (bound : ∀ t ∈ Icc 0 T, ∀ u p z, MemLp u 2 (volume.restrict (Icc 0 t)) →
@@ -419,7 +420,8 @@ theorem exists_isCourse_of_bound (carries : ∀ k, device.Carries (level k) (D k
       ∃ q : (ℝ → κ → device.SoluteField) × (ℝ → J → ℝ),
         colony.IsCourse level D (there w) T c₀ z₀ q.1 q.2 := by
     obtain ⟨p, z, course⟩ := colony.exists_isCourse (u := there w)
-      (fun k => (carries k).in_flow (there_measurable continuous) ⟨W, there_le w⟩) T_nonneg
+      (fun k => (carries k).in_flow (there_measurable continuous) ⟨W, there_le w⟩
+        fun _ => supplies _ _) T_nonneg
       c₀_nonneg c₀_bounded z₀_nonneg fun t t_mem p z course =>
         bound t t_mem _ p z (there_square continuous t) course
     exact ⟨(p, z), course⟩
@@ -612,12 +614,16 @@ theorem exists_cut_le (carries : ∀ k, device.Carries (level k) (D k) u) (T : �
   have releases_le (s : Senses κ ι J) (i : ι) (k : κ) : (colony.cut R).releases s i k ≤ G :=
     max_le ((le_abs_self _).trans (((norm_le_pi_norm (colony.gives (retract |R| s) i) k).trans
       (norm_le_pi_norm (colony.gives (retract |R| s)) i)).trans (gives_le _ (held s)))) G_nonneg
-  let signals := ∑ k, |device.above (N k) (c₀ k)| + Fintype.card ι * G * |T|
+  let signals := ∑ k, (|device.above (N k) (c₀ k)| + |T| * colony.surplus k (N k)) +
+    Fintype.card ι * G * |T|
   let numbers := ‖z₀‖ + (|C| + K * |R|) * |T|
   refine ⟨max signals numbers, fun t t_mem u p z u_square course => ?_⟩
   have T_nonneg : 0 ≤ T := t_mem.1.trans t_mem.2
   have now : t ∈ Icc 0 t := ⟨t_mem.1, le_rfl⟩
-  have signals_nonneg : 0 ≤ signals := by positivity
+  have each_nonneg (k : κ) : 0 ≤ |device.above (N k) (c₀ k)| + |T| * colony.surplus k (N k) :=
+    add_nonneg (abs_nonneg _) (mul_nonneg (abs_nonneg _) (surplus_nonneg k _))
+  have signals_nonneg : 0 ≤ signals :=
+    add_nonneg (Finset.sum_nonneg fun k _ => each_nonneg k) (by positivity)
   have numbers_nonneg : 0 ≤ numbers := by positivity
   refine max_le_max ((pi_norm_le_iff_of_nonneg signals_nonneg).mpr fun k => ?_)
     ((pi_norm_le_iff_of_nonneg numbers_nonneg).mpr fun j => ?_)
@@ -638,9 +644,12 @@ theorem exists_cut_le (carries : ∀ k, device.Carries (level k) (D k) u) (T : �
         rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
       · rw [intervalIntegral.integral_const, sub_zero, smul_eq_mul, mul_comm]
         exact mul_le_mul_of_nonneg_left (t_mem.2.trans (le_abs_self T)) (by positivity)
-    refine (amount.trans grows).trans (add_le_add ?_ released)
-    exact (le_abs_self _).trans (Finset.single_le_sum (f := fun k => |device.above (N k) (c₀ k)|)
-      (fun _ _ => abs_nonneg _) (Finset.mem_univ k))
+    have fed : t * (colony.cut R).surplus k (N k) ≤ |T| * colony.surplus k (N k) :=
+      mul_le_mul_of_nonneg_right (t_mem.2.trans (le_abs_self T)) (surplus_nonneg k _)
+    have one := Finset.single_le_sum (fun k _ => each_nonneg k) (Finset.mem_univ k)
+    refine (amount.trans grows).trans ?_
+    simp only [signals]
+    linarith [le_abs_self (device.above (N k) (c₀ k))]
   · change ‖z t j‖ ≤ _
     rw [(course.numbers j).eq t now, course.z_start]
     refine (norm_add_le _ _).trans (add_le_add (norm_le_pi_norm z₀ j) ?_)
@@ -652,7 +661,8 @@ theorem exists_cut_le (carries : ∀ k, device.Carries (level k) (D k) u) (T : �
 /-- **A colony in a flow that answers it has a course for as long as its contents stay bounded**:
 for the time `T`, where one number is above the contents at the end of every shorter course. -/
 theorem exists_isCourse_of_answer (carries : ∀ k, device.Carries (level k) (D k) u)
-    (T_nonneg : 0 ≤ T) (answers : IsTimedRate flow) (c₀_nonneg : ∀ k, 0 ≤ c₀ k)
+    (T_nonneg : 0 ≤ T) (answers : IsTimedRate flow) (supplies : ∀ t s, device.Supplies (flow t s).1)
+    (c₀_nonneg : ∀ k, 0 ≤ c₀ k)
     (c₀_bounded : ∀ k, ∃ M, ∀ᵐ x ∂device.volume, |c₀ k x| ≤ M)
     (z₀_nonneg : ∀ j, ¬colony.signed j → 0 ≤ z₀ j)
     (whole : ∀ z i, ∫ x, (colony.near z i).w x ∂device.volume ≤ 1) {B : ℝ}
@@ -665,7 +675,7 @@ theorem exists_isCourse_of_answer (carries : ∀ k, device.Carries (level k) (D 
   obtain ⟨R, -, senses_le⟩ := (colony.isLipschitzWithin_senses most).exists_le
   obtain ⟨B', cut_le⟩ := exists_cut_le (colony := colony) (c₀ := c₀) (z₀ := z₀) carries T R whole
   obtain ⟨p, z, course⟩ := exists_isCourse_of_bound (colony := colony.cut R) carries T_nonneg
-    answers c₀_nonneg c₀_bounded z₀_nonneg cut_le
+    answers supplies c₀_nonneg c₀_bounded z₀_nonneg cut_le
   have true_of {t : ℝ} (t_mem : t ∈ Icc 0 T)
       (small : ∀ s ∈ Icc 0 t, ‖contents (fun k => (p s k).fst) (z s)‖ ≤ most) :
       colony.IsCourse level D (fun t => flow t (colony.sensed p z t)) t c₀ z₀ p z :=

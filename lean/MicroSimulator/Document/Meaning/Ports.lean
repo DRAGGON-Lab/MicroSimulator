@@ -2,10 +2,12 @@ module
 
 public import MicroSimulator.Document.Check.Valid /- opensApart -/
 public import MicroSimulator.Document.Meaning.Gap /- Shape.resistance -/
+public import MicroSimulator.Document.Meaning.Opening /- Shape.portArea_le -/
 public import MicroSimulator.Document.Meaning.Passage /- exists_flow_of_isWay -/
-public import MicroSimulator.Document.Meaning.Region /- Shape.region -/
+public import MicroSimulator.Document.Meaning.Reservoirs /- Model.device -/
 public import MicroSimulator.Document.Meaning.Schedule /- Schedule.value -/
 public import MicroSimulator.Flow.Shallow.Driven /- driven, Push -/
+public import MicroSimulator.Flow.Shallow.Drawn /- supplies_of_sum_intake_le -/
 public import MicroSimulator.Transport.Signals.Transported /- Carries -/
 
 /-!
@@ -29,19 +31,20 @@ the speeds, whatever the cells do, `Model.intake_eq_of_sub_mem`.
 Outside a port through which fluid enters stands the inlet medium, and outside one through which it
 leaves the outlet medium, unless the port states its own. `Model.level` is the concentration of a
 signal there. A schedule may change both the flow and the inlet, and where a flow turns around the
-levels of its ports change places at once.
+levels of its ports change places at once. A port onto a reservoir stands at the concentration of
+the reservoir, whichever way the fluid goes, and its level says nothing.
 
-What the transport of a signal asks of ports holds of these, `Model.carries`: the flow makes nothing
-of a uniform concentration, the levels move along lines but at finitely many times, and a
-concentration stands at any of them. Two ports that touch would not do. At different pressures they
-would drive an infinite flux around the edge between them, and at different levels no concentration
-of finite energy would stand at both.
+What the transport of a signal asks of ports holds of these, `Model.carries`: no reservoir runs dry,
+`Model.supplies`, the flow makes nothing of a uniform concentration, the levels move along lines but
+at finitely many times, and a concentration stands at any of them. Two ports that touch would not
+do. At different pressures they would drive an infinite flux around the edge between them, and at
+different levels no concentration of finite energy would stand at both.
 -/
 
 @[expose] public section
 
 open MeasureTheory Set Filter Topology
-open scoped RealInnerProductSpace
+open scoped NNReal RealInnerProductSpace
 
 namespace MicroSimulator
 
@@ -51,24 +54,7 @@ namespace Model
 
 variable (model : Model)
 
-/-- **The device of a document.** -/
-noncomputable def device : Device ℕ :=
-  model.environment.device.region.device
-
-/-- The port of a number, where the document lists one. -/
-def portAt (n : ℕ) : Option (Port model.names) :=
-  model.environment.device.openings[n]?
-
-/-- **The numbers of the ports.** -/
-def numbers : Finset ℕ := .range model.environment.device.openings.length
-
-/-- **The ports that state a speed**, by their numbers. -/
-def stating : Finset ℕ := model.numbers.filter fun n => (model.portAt n).any (·.statesSpeed)
-
-variable {model} in
-/-- A number that is not among them has no port. -/
-theorem portAt_eq_none {n : ℕ} (n_notMem : n ∉ model.numbers) : model.portAt n = none :=
-  List.getElem?_eq_none (by simpa [numbers] using n_notMem)
+/-! ### The flow -/
 
 variable {model} in
 /-- What it means to be one that states a speed. -/
@@ -81,11 +67,9 @@ theorem mem_stating_iff {n : ℕ} :
   exact ⟨fun found => found.2, fun ⟨port, port_eq, states⟩ =>
     ⟨listed port port_eq, port, port_eq, states⟩⟩
 
-/-! ### The flow -/
-
 /-- **What resists the fluid**: the floor and the ceiling of the device. -/
 noncomputable def resistance : model.device.Resistance :=
-  model.environment.device.resistance model.environment.viscosity
+  model.environment.device.resistance model.environment.viscosity model.tanks
 
 /-- **What a port states** at the time `t`, a speed or a pressure. -/
 noncomputable def stated (n : ℕ) (t : ℝ) : ℝ :=
@@ -179,9 +163,9 @@ theorem isPiecewiseLine_intake (n : ℕ) :
 opens. -/
 theorem isBounded_or_still :
     Bornology.IsBounded model.device.Ω ∨ ∀ t, model.fluid t = 0 := by
-  suffices still : Bornology.IsBounded model.device.Ω ∨ model.numbers = ∅ from
+  suffices still : Bornology.IsBounded model.shell.Ω ∨ model.numbers = ∅ from
     still.imp_right fun none t => by rw [fluid, push_eq, none, Finset.sum_empty, map_zero]
-  unfold device numbers
+  unfold shell numbers
   match model.environment.device with
   | .chamber walls (some lattice) blocks ports =>
     exact .inl ((isBounded_boxRegion lattice.low lattice.high).subset (Wall.cutAll_subset _))
@@ -291,22 +275,24 @@ theorem bddAbove_level : BddAbove (range fun q : ℝ × ℕ => model.level k q.1
   · exact (level_eq_zero k n_mem t).trans_le (Finset.sum_nonneg fun _ _ => abs_nonneg _)
 
 variable (model) in
-/-- **The highest level** at which a signal ever stands in a port. -/
-noncomputable def highest : ℝ := ⨆ q : ℝ × ℕ, model.level k q.1 q.2
+/-- **The highest level** at which a signal ever stands in a port or in what feeds a reservoir. -/
+noncomputable def highest : ℝ :=
+  max (⨆ q : ℝ × ℕ, model.level k q.1 q.2) (model.tanks.held.sup (model.feed k) : ℝ≥0)
 
 /-- No level is above it. -/
 theorem level_le_highest (t : ℝ) (n : ℕ) : model.level k t n ≤ model.highest k :=
-  le_ciSup (bddAbove_level k) (t, n)
+  (le_ciSup (bddAbove_level k) (t, n)).trans (le_max_left _ _)
+
+/-- Nothing is fed at a higher one. -/
+theorem feed_le_highest {j : ℕ} (j_mem : j ∈ model.device.reservoirs.held) :
+    (model.feed k j : ℝ) ≤ model.highest k :=
+  (NNReal.coe_le_coe.mpr (Finset.le_sup (f := model.feed k) j_mem)).trans (le_max_right _ _)
 
 /-- It is not negative. -/
 theorem highest_nonneg : 0 ≤ model.highest k :=
   (level_nonneg k 0 0).trans (level_le_highest k 0 0)
 
 /-! ### What the ports of a sound document carry -/
-
-/-- A number that the document does not list is no port. -/
-theorem port_eq_empty : ∀ n ∉ model.numbers, model.device.port n = ∅ := fun _ =>
-  model.environment.device.port_eq_empty
 
 /-- Of numbers that add up to nothing, one is what the others lack. -/
 private theorem sum_erase_eq {F : Finset ℕ} {n : ℕ} (n_mem : n ∈ F) {f : ℕ → ℝ}
@@ -319,15 +305,6 @@ section Sound
 variable (opens : model.opensApart)
 include opens
 
-/-- **A concentration stands at any levels** in the ports of a sound document. -/
-theorem nonempty_solutes (level : ℕ → ℝ) : (model.device.solutes level).Nonempty := by
-  simp only [opensApart, Bool.and_eq_true] at opens
-  refine model.environment.device.nonempty_solutes (fun walls lattice blocks ports shape => ?_)
-    level
-  have apart := opens.1.1.1.1.1
-  rw [shape] at apart
-  exact of_decide_eq_true apart
-
 /-- **It is the steady shallow flow** between ports of which each that holds a pressure holds the
 one that it states. -/
 theorem exists_isShallow_fluid (t : ℝ) : ∃ P : ℕ → ℝ,
@@ -335,7 +312,7 @@ theorem exists_isShallow_fluid (t : ℝ) : ∃ P : ℕ → ℝ,
       Device.IsShallow model.resistance P (model.fluid t) := by
   let P (n : ℕ) : ℝ := if n ∈ model.stating then 0 else model.stated n t
   obtain ⟨P', same, shallow⟩ := model.resistance.exists_isShallow_driven port_eq_empty
-    (nonempty_solutes opens) (Finset.filter_subset _ _ : model.stating ⊆ model.numbers) P
+    (nonempty_solutes_untied opens) (Finset.filter_subset _ _ : model.stating ⊆ model.numbers) P
       (model.push t).1
   refine ⟨P', fun n n_notMem => (same n n_notMem).trans (ite_eq_right n_notMem), ?_⟩
   have force : (model.push t).2 =
@@ -353,7 +330,7 @@ theorem intake_eq_of_sub_mem (bounded : Bornology.IsBounded model.device.Ω) {n 
     {u u' : model.device.Flow} (free : u.1 - u'.1 ∈ model.freeFlows) :
     model.device.intake n u = model.device.intake n u' := by
   have none := (Device.mem_holding_iff (u - u')).mp free
-  have all := Device.sum_intake port_eq_empty (nonempty_solutes opens) bounded (u - u')
+  have all := Device.sum_intake port_eq_empty (nonempty_solutes_untied opens) bounded (u - u')
   refine sub_eq_zero.mp ((map_sub _ _ _).symm.trans ((sum_erase_eq n_mem all).trans ?_))
   rw [Finset.sum_eq_zero fun m m_mem => none m (alone m (Finset.mem_of_mem_erase m_mem)
     (Finset.ne_of_mem_erase m_mem)), neg_zero]
@@ -363,17 +340,20 @@ theorem admits_of_isGap (gapped : model.environment.device.isGap) {n : ℕ}
     (n_mem : n ∈ model.stating) : model.device.Admits model.stating n := by
   obtain ⟨port, port_eq, states⟩ := mem_stating_iff.mp n_mem
   have flows : ∃ m, m ∉ model.stating ∧ ∃ w : model.device.Flow, ∀ level,
-      ∀ q ∈ model.device.solutes level, ⟪q.snd, w.1⟫ = level m - level n := by
-    suffices ∀ shape : Shape model.names, shape.openings[n]? = some port → shape.isGap →
+      ∀ q ∈ model.device.untied.solutes level, ⟪q.snd, w.1⟫ = level m - level n := by
+    suffices ∀ (shape : Shape model.names) (tanks : Reservoirs shape.region.device.port),
+        shape.openings[n]? = some port → shape.isGap →
         ∃ (m : ℕ) (goal : Port model.names), shape.openings[m]? = some goal ∧
-          goal.statesSpeed = false ∧ ∃ w : shape.region.device.Flow, ∀ level,
-            ∀ q ∈ shape.region.device.solutes level, ⟪q.snd, w.1⟫ = level m - level n by
-      obtain ⟨m, goal, goal_eq, holds, flow⟩ := this _ port_eq gapped
+          goal.statesSpeed = false ∧
+          ∃ w : (shape.region.device.withReservoirs tanks).Flow, ∀ level,
+            ∀ q ∈ (shape.region.device.withReservoirs tanks).untied.solutes level,
+              ⟪q.snd, w.1⟫ = level m - level n by
+      obtain ⟨m, goal, goal_eq, holds, flow⟩ := this _ model.tanks port_eq gapped
       refine ⟨m, fun m_mem => ?_, flow⟩
       obtain ⟨other, other_eq, states'⟩ := mem_stating_iff.mp m_mem
       obtain rfl : goal = other := Option.some.inj (goal_eq.symm.trans other_eq)
       simp [holds] at states'
-    intro shape port_eq gapped
+    intro shape tanks port_eq gapped
     match shape with
     | .chamber walls (some lattice) blocks ports =>
       have port_eq : ports[n]? = some port := port_eq
@@ -389,7 +369,7 @@ theorem admits_of_isGap (gapped : model.environment.device.isGap) {n : ℕ}
         Bool.not_eq_true'] at found
       obtain ⟨goal, goal_mem, holds, through⟩ := found
       obtain ⟨m, goal_eq⟩ := List.getElem?_of_mem goal_mem
-      refine ⟨m, goal, goal_eq, holds, Lattice.exists_flow_of_isWay through rfl ?_ ?_⟩
+      refine ⟨m, goal, goal_eq, holds, Lattice.exists_flow_of_isWay through rfl ?_ ?_ tanks⟩
       · change ports[n]?.elim ∅ lattice.rectangle = _
         rw [port_eq]
         rfl
@@ -400,17 +380,17 @@ theorem admits_of_isGap (gapped : model.environment.device.isGap) {n : ℕ}
   obtain ⟨m, m_notMem, w, moves⟩ := flows
   refine ⟨w, fun k k_mem => ?_⟩
   have ne : m ≠ k := fun same => m_notMem (same ▸ k_mem)
-  rw [Device.intake_apply, moves _ _ (Device.mark_mem (nonempty_solutes opens _))]
+  rw [Device.intake_apply, moves _ _ (Device.mark_mem (nonempty_solutes_untied opens _))]
   by_cases same : n = k
   · subst same
     simp [ne]
   · simp [ne, same, Ne.symm same]
 
-/-- **A port that states a speed carries it**: that speed times its open area. -/
-theorem intake_fluid_of_statesSpeed (gapped : model.environment.device.isGap) {n : ℕ}
-    (n_mem : n ∈ model.stating) (t : ℝ) :
-    model.device.intake n (model.fluid t) = model.stated n t * model.device.portArea n := by
-  rw [fluid, Device.Resistance.intake_driven _ _ n_mem, push_eq, Prod.fst_sum, map_sum]
+/-- **A port that states a speed pushes in** that speed times its open area. -/
+theorem intake_push (gapped : model.environment.device.isGap) {n : ℕ} (n_mem : n ∈ model.stating)
+    (t : ℝ) :
+    model.device.intake n (model.push t).1 = model.stated n t * model.device.portArea n := by
+  rw [push_eq, Prod.fst_sum, map_sum]
   refine (Finset.sum_eq_single_of_mem n (Finset.mem_of_mem_filter n n_mem) fun m _ ne => ?_).trans
     ?_
   · by_cases m_mem : m ∈ model.stating
@@ -419,14 +399,70 @@ theorem intake_fluid_of_statesSpeed (gapped : model.environment.device.isGap) {n
     · simp [pushOne, m_mem]
   · simp [pushOne, n_mem, Device.intake_carrier (admits_of_isGap opens gapped n_mem) n_mem]
 
+/-- **It carries that much**, whatever stands behind it. -/
+theorem intake_fluid_of_statesSpeed (gapped : model.environment.device.isGap) {n : ℕ}
+    (n_mem : n ∈ model.stating) (t : ℝ) :
+    model.device.intake n (model.fluid t) = model.stated n t * model.device.portArea n :=
+  (Device.Resistance.intake_driven _ _ n_mem).trans (intake_push opens gapped n_mem t)
+
+/-- What enters by a port that states a speed, times a sign, is no more than the check counts. -/
+private theorem sign_mul_intake_le {sign : ℚ} {n : ℕ} (n_mem : n ∈ model.stating) (t : ℝ) :
+    sign * (model.stated n t * model.device.portArea n) ≤ (model.mostThrough sign n : ℚ) := by
+  obtain ⟨port, port_eq, -⟩ := mem_stating_iff.mp n_mem
+  have stands : port.side.axis ≠ 2 := by
+    simp only [opensApart, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at opens
+    exact opens.1.1.1.1.2 port (Shape.mem_ports_of_getElem? port_eq)
+  have opened : model.device.portArea n ≤ model.environment.device.openArea port :=
+    model.environment.device.portArea_le port_eq stands
+  rw [stated, mostThrough, port_eq, Option.elim_some, Option.elim_some, ← mul_assoc, Rat.cast_mul]
+  exact mul_le_mul (port.value.sign_mul_value_le sign t) opened ENNReal.toReal_nonneg
+    (Rat.cast_nonneg.mpr (port.value.most_nonneg sign))
+
+/-- **No reservoir runs dry** in a flow that keeps to the speeds of the ports. -/
+theorem supplies (bounded : Bornology.IsBounded model.device.Ω) (supplied : model.isSupplied)
+    {u : model.device.Flow} {t : ℝ} (keeps : ∀ n ∈ model.stating,
+      model.device.intake n u = model.stated n t * model.device.portArea n) :
+    model.device.Supplies u.1 := by
+  refine Device.supplies_of_sum_intake_le port_eq_empty (nonempty_solutes_untied opens)
+    (areApart opens) fun j j_mem => ?_
+  obtain ⟨m, onto, -⟩ := mouth_mem j_mem
+  have m_mem : m ∈ model.numbers := by
+    by_contra m_notMem
+    simp [tankAt, portAt_eq_none m_notMem] at onto
+  obtain ⟨most, most_eq, most_le⟩ := of_decide_eq_true supplied m m_mem j onto
+  rw [size_mul_renewal, Finset.filter_congr fun n _ => (behind_eq_iff (n := n)).trans
+    (and_iff_left j_mem)]
+  have most_le : (most : ℝ) ≤ model.feedFlowOf j := by exact_mod_cast most_le
+  refine le_trans ?_ most_le
+  have all := Device.sum_intake port_eq_empty (nonempty_solutes_untied opens) bounded u
+  rw [← Finset.sum_filter_add_sum_filter_not _ fun n => model.tankAt n = some j] at all
+  unfold mostDrawn at most_eq
+  dsimp only at most_eq
+  split_ifs at most_eq with onto_states others_state
+  · obtain rfl := Option.some.inj most_eq
+    push_cast
+    refine Finset.sum_le_sum fun n n_mem => ?_
+    rw [keeps n (onto_states n_mem)]
+    simpa using sign_mul_intake_le opens (sign := 1) (onto_states n_mem) t
+  · obtain rfl := Option.some.inj most_eq
+    rw [eq_neg_of_add_eq_zero_left all, ← Finset.sum_neg_distrib]
+    push_cast
+    refine Finset.sum_le_sum fun n n_mem => ?_
+    rw [keeps n (others_state n_mem)]
+    simpa using sign_mul_intake_le opens (sign := -1) (others_state n_mem) t
+  · simp at most_eq
+
 /-- **The device of a sound model carries its signals.** -/
-theorem carries (bounded : Bornology.IsBounded model.device.Ω) :
+theorem carries (gapped : model.environment.device.isGap) (supplied : model.isSupplied)
+    (bounded : Bornology.IsBounded model.device.Ω) :
     model.device.Carries (model.level k) ((model.environment.media k).diffusion : ℚ)
       model.fluid where
   D_pos := Rat.cast_pos.mpr (model.environment.media k).diffusion.2
   inside := bounded
   measurable := model.stronglyMeasurable_fluid.aestronglyMeasurable
   bounded := model.exists_norm_fluid_le.imp fun _ le => le.2
+  supplies t := supplies opens bounded supplied fun _ n_mem =>
+    intake_fluid_of_statesSpeed opens gapped n_mem t
   stepped a _ T_nonneg := Device.isStepped_of_isPiecewiseLine (nonempty_solutes opens)
     model.numbers (fun _ n_notMem _ => level_eq_zero k n_notMem _)
       (fun n => (isPiecewiseLine_level k n).later a) T_nonneg

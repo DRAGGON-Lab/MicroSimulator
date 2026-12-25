@@ -364,11 +364,12 @@ theorem exists_signalRate_le (p : ENNReal) [Fact (1 ≤ p)] (R : ℝ) (k : κ) :
   choose A A_nonneg around_le using fun i => (colony.around_varies i).most_le R
   choose Φ Φ_nonneg field_le using fun i =>
     ((colony.near_varies i).isLipschitzWithin_field (μ := device.volume) p R).exists_le
-  refine ⟨∑ i, (L * N i + B * A i), ∑ i, G * Φ i, Finset.sum_nonneg fun i _ => add_nonneg
+  refine ⟨∑ i, (L * N i + B * A i), ∑ i, G * Φ i + ‖(colony.feed k).field (μ := device.volume) p‖,
+    Finset.sum_nonneg fun i _ => add_nonneg
       (mul_nonneg L_nonneg (N_nonneg i)) (mul_nonneg B_nonneg (A_nonneg i)),
     fun y y_le => ⟨fun f g => ?_, ?_⟩⟩
   · unfold signalRate
-    rw [← Finset.sum_sub_distrib, Finset.sum_mul]
+    rw [add_sub_add_right_eq_sub, ← Finset.sum_sub_distrib, Finset.sum_mul]
     refine norm_sum_le_of_le _ fun i _ => ?_
     have numbers_le : ‖y.2‖ ≤ R := (norm_snd_le y).trans y_le
     obtain ⟨-, share_le, broken_le⟩ := rates_le y y_le i k
@@ -389,7 +390,7 @@ theorem exists_signalRate_le (p : ENNReal) [Fact (1 ≤ p)] (R : ℝ) (k : κ) :
         (mul_le_mul_of_nonneg_right (around_le i _ numbers_le) (norm_nonneg _))) (norm_nonneg _)
         B_nonneg
   · unfold signalRate
-    refine norm_sum_le_of_le _ fun i _ => ?_
+    refine (norm_add_le _ _).trans (add_le_add_left (norm_sum_le_of_le _ fun i _ => ?_) _)
     rw [map_zero, map_zero, smul_zero, smul_zero, sub_zero, sub_zero, norm_smul]
     exact mul_le_mul (rates_le y y_le i k).1 (field_le i _ ((norm_snd_le y).trans y_le))
       (norm_nonneg _) G_nonneg
@@ -403,8 +404,9 @@ theorem exists_abs_signalRate_le (R : ℝ) (k : κ) :
   obtain ⟨G, L, B, G_nonneg, L_nonneg, B_nonneg, rates_le⟩ := colony.exists_rates_le R
   choose N N_nonneg near_le using fun i => (colony.near_varies i).most_le R
   choose A A_nonneg around_le using fun i => (colony.around_varies i).most_le R
-  refine ⟨∑ i, G * N i, ∑ i, (L * N i + B * A i),
-    Finset.sum_nonneg fun i _ => mul_nonneg G_nonneg (N_nonneg i),
+  refine ⟨∑ i, G * N i + (colony.feed k).most, ∑ i, (L * N i + B * A i),
+    add_nonneg (Finset.sum_nonneg fun i _ => mul_nonneg G_nonneg (N_nonneg i))
+      (colony.feed k).most_nonneg,
     Finset.sum_nonneg fun i _ => add_nonneg (mul_nonneg L_nonneg (N_nonneg i))
       (mul_nonneg B_nonneg (A_nonneg i)), fun y y_le f m m_nonneg f_le => ?_⟩
   have numbers_le : ‖y.2‖ ≤ R := (norm_snd_le y).trans y_le
@@ -426,9 +428,14 @@ theorem exists_abs_signalRate_le (R : ℝ) (k : κ) :
       Pi.smul_apply, h₆, h₇, h₈, smul_eq_mul, smul_eq_mul, smul_eq_mul]
   unfold signalRate
   filter_upwards [f_le, ae_all_iff.mpr each, Lp.coeFn_finsetSum Finset.univ fun i =>
-    a i • (near i).field 2 - b i • (near i).weigh 2 f - c i • (around i).weigh 2 f]
-    with x f_le each sum
-  refine (congrArg abs sum).trans_le ?_
+    a i • (near i).field 2 - b i • (near i).weigh 2 f - c i • (around i).weigh 2 f,
+    Lp.coeFn_add (∑ i, (a i • (near i).field 2 - b i • (near i).weigh 2 f -
+      c i • (around i).weigh 2 f)) ((colony.feed k).field (μ := device.volume) 2),
+    (colony.feed k).coeFn_field (p := 2)] with x f_le each sum both fed
+  refine (congrArg abs both).trans_le ?_
+  rw [Pi.add_apply, sum, fed, add_right_comm]
+  refine (abs_add_le _ _).trans (add_le_add ?_
+    ((abs_of_nonneg ((colony.feed k).nonneg x)).trans_le ((colony.feed k).le_most x)))
   rw [Finset.sum_apply, Finset.sum_mul, ← Finset.sum_add_distrib]
   refine Finset.abs_sum_le_sum_abs _ _ |>.trans (Finset.sum_le_sum fun i _ => ?_)
   obtain ⟨a_le, b_le, c_le⟩ := rates_le y y_le i k
@@ -459,7 +466,8 @@ theorem aestronglyMeasurable_signalRate (p : ENNReal) [Fact (1 ≤ p)] (k : κ) 
   have gives (i : ι) := entry colony.gives_lipschitz.continuous i
   have numbers : AEMeasurable (fun t => (s t).2) ν := s_measurable.snd
   unfold signalRate
-  refine Finset.aestronglyMeasurable_fun_sum _ fun i _ => .sub (.sub ?_ ?_) ?_
+  refine (Finset.aestronglyMeasurable_fun_sum _ fun i _ => .sub (.sub ?_ ?_) ?_).add
+    aestronglyMeasurable_const
   · exact ((gives i).max aemeasurable_const).aestronglyMeasurable.smul
       ((colony.near_varies i).continuous_field p |>.comp_aestronglyMeasurable
         numbers.aestronglyMeasurable)

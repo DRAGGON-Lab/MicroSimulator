@@ -46,7 +46,7 @@ second, `M'`. -/
 def Leads (M M' : (ℝ³ → ℝ) → ℝ) : Prop :=
   ∃ u : Lp ℝ³ 2 device.volume, (∃ U, ∀ᵐ x ∂device.volume, ‖u x‖ ≤ U) ∧
     ∀ φ : ℝ³ → ℝ, ContDiff ℝ ∞ φ → HasCompactSupport φ →
-      ∫ x in device.Ω, ⟪u x, ∇ φ x⟫ = M' φ - M φ
+      ∫ x, ⟪u x, ∇ φ x⟫ ∂device.volume = M' φ - M φ
 
 namespace Leads
 
@@ -69,8 +69,8 @@ theorem trans (way : device.Leads M M') (way' : device.Leads M' M'') : device.Le
     refine (L2.integrable_inner (𝕜 := ℝ) v slope.toLp).congr ?_
     filter_upwards [slope.coeFn_toLp] with x same
     rw [same]
-  have parts : ∫ x in device.Ω, ⟪(u + u' : Lp ℝ³ 2 device.volume) x, ∇ φ x⟫ =
-      ∫ x in device.Ω, (⟪u x, ∇ φ x⟫ + ⟪u' x, ∇ φ x⟫) := by
+  have parts : ∫ x, ⟪(u + u' : Lp ℝ³ 2 device.volume) x, ∇ φ x⟫ ∂device.volume =
+      ∫ x, (⟪u x, ∇ φ x⟫ + ⟪u' x, ∇ φ x⟫) ∂device.volume := by
     refine integral_congr_ae ?_
     filter_upwards [Lp.coeFn_add u u'] with x sum
     rw [sum, Pi.add_apply, inner_add_left]
@@ -83,7 +83,7 @@ theorem box (bounded : Bornology.IsBounded device.Ω) (ordered : ∀ i, a i < b 
     (inside : boxRegion a b ⊆ device.Ω) (i i' : Fin 3) (upper upper' : Bool) :
     device.Leads (faceMean a b i (if upper then b i else a i))
       (faceMean a b i' (if upper' then b i' else a i')) := by
-  have finite : IsFiniteMeasure device.volume := ⟨by simpa using bounded.measure_lt_top⟩
+  have finite : IsFiniteMeasure device.volume := device.isFiniteMeasure_volume bounded
   have compact_box : IsCompact (closure (boxRegion a b)) :=
     (isBounded_boxRegion a b).isCompact_closure
   let volume' : ℝ := ∏ j, (b j - a j)
@@ -131,10 +131,11 @@ theorem box (bounded : Bornology.IsBounded device.Ω) (ordered : ∀ i, a i < b 
   have integrable (i upper) : IntegrableOn (fun x => ⟪draws i upper x, ∇ φ x⟫) (boxRegion a b) :=
     (((draws_continuous i upper).inner slope).continuousOn.integrableOn_compact
       compact_box).mono_set subset_closure
-  have narrowed : ∫ x in device.Ω, ⟪(v_mem.toLp : Lp ℝ³ 2 device.volume) x, ∇ φ x⟫ =
+  have narrowed : ∫ x, ⟪(v_mem.toLp : Lp ℝ³ 2 device.volume) x, ∇ φ x⟫ ∂device.volume =
       ∫ x in boxRegion a b, (⟪draws i' upper' x, ∇ φ x⟫ - ⟪draws i upper x, ∇ φ x⟫) := by
     rw [← inter_eq_self_of_subset_right inside,
-      ← setIntegral_indicator isOpen_boxRegion.measurableSet]
+      ← setIntegral_indicator isOpen_boxRegion.measurableSet, ← device.integral_volume
+        fun x x_mem => indicator_of_notMem (fun x_in => x_mem (inside x_in)) _]
     refine integral_congr_ae ?_
     filter_upwards [v_mem.coeFn_toLp] with x same
     rw [same]
@@ -148,12 +149,12 @@ theorem box (bounded : Bornology.IsBounded device.Ω) (ordered : ∀ i, a i < b 
 /-- **A way from one port to another is a flow** that enters by the first and leaves by the second.
 It makes of a field, which stands at some level in each port, the difference of the two. -/
 theorem exists_flow (way : device.Leads M M') {i j : σ} (ends : ∀ level φ,
-    device.IsTestSolute level φ → M φ = level i ∧ M' φ = level j) :
-    ∃ w : device.Flow, ∀ level, ∀ q ∈ device.solutes level,
+    device.untied.IsTestSolute level φ → M φ = level i ∧ M' φ = level j) :
+    ∃ w : device.Flow, ∀ level, ∀ q ∈ device.untied.solutes level,
       ⟪q.snd, w.1⟫ = level j - level i := by
   obtain ⟨u, ⟨U, u_le⟩, moves⟩ := way
-  have value (level : σ → ℝ) (φ : ℝ³ → ℝ) (test : device.IsTestSolute level φ) :
-      ∫ x in device.Ω, ⟪u x, ∇ φ x⟫ = level j - level i := by
+  have value (level : σ → ℝ) (φ : ℝ³ → ℝ) (test : device.untied.IsTestSolute level φ) :
+      ∫ x, ⟪u x, ∇ φ x⟫ ∂device.volume = level j - level i := by
     obtain ⟨first, last⟩ := ends level φ test
     rw [moves φ test.smooth test.compact, first, last]
   refine ⟨⟨u, mem_flow u_le fun φ test => by simpa using value 0 φ test⟩, fun level q q_mem => ?_⟩

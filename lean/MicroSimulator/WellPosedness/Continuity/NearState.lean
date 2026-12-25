@@ -390,7 +390,7 @@ private theorem tendsto_reads (bounded : Bornology.IsBounded model.device.Ω) :
       (Alike.nearState limits (reach + 1) start)
         (𝓝 fun i k => model.exchangeKernel.read (start.cell i).rest (start.c k)) := by
   have wider : InRange limits (reach + 1) start := inRange.mono (by linarith)
-  have finite : IsFiniteMeasure model.device.volume := ⟨by simpa using bounded.measure_lt_top⟩
+  have finite : IsFiniteMeasure model.device.volume := model.device.isFiniteMeasure_volume bounded
   choose weights tents using fun alike : Alike limits (reach + 1) start =>
     exists_weights bounded alike.state
   let near (alike : Alike limits (reach + 1) start) (i : start.alive) :
@@ -408,7 +408,8 @@ private theorem tendsto_reads (bounded : Bornology.IsBounded model.device.Ω) :
       model.exchangeKernel.read (alike.cell i).rest (alike.c k) =
         ‖(near alike i).weigh 1 (toAmount _ (alike.c k))‖ := by
     refine Eq.symm (((near alike i).norm_weigh (toAmount_nonneg.mpr
-      (alike.inRange.c_nonneg k))).trans (integral_congr_ae ?_))
+      (alike.inRange.c_nonneg k))).trans
+        ((integral_congr_ae ?_).trans (model.exchangeKernel.read_eq _ _).symm))
     filter_upwards [coeFn_toAmount (alike.c k)] with x same
     rw [same, near_eq alike i]
     rfl

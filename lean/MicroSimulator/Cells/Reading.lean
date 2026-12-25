@@ -39,6 +39,17 @@ theorem integral_norm_le_sqrt_mul {μ : Measure ℝ³} [IsFiniteMeasure μ] (f :
   rw [mul_comm, Real.sqrt_eq_rpow]
   norm_num [measureReal_def]
 
+/-- **A cell reads nothing in a reservoir**: its weights lie in the fluid. -/
+theorem Kernel.read_eq [NormedSpace ℝ E] {σ : Type*} {device : Device σ} (kernel : Kernel device)
+    (rod : Rod) (f : ℝ³ → E) : kernel.read rod f = ∫ x, kernel.w rod x • f x ∂device.volume :=
+  (device.integral_volume fun x outside => by rw [kernel.supported rod x outside, zero_smul]).symm
+
+/-- The weights of a cell can be measured. -/
+theorem Kernel.aestronglyMeasurable {σ : Type*} {device : Device σ} (kernel : Kernel device)
+    (rod : Rod) : AEStronglyMeasurable (kernel.w rod) device.volume :=
+  device.aestronglyMeasurable_volume (kernel.integrable rod).aestronglyMeasurable.restrict
+    (kernel.supported rod)
+
 namespace Kernel
 
 variable [NormedSpace ℝ E] {σ : Type*} {device : Device σ} (kernel : Kernel device)
@@ -49,11 +60,6 @@ private theorem integrable_weigh {w : ℝ³ → ℝ} (measurable : AEStronglyMea
     {W : ℝ} (le : ∀ x, |w x| ≤ W) (f : Lp E 2 device.volume) :
     Integrable (fun x => w x • f x) device.volume :=
   ((Lp.memLp f).integrable one_le_two).bdd_smul W measurable (.of_forall le)
-
-omit [IsFiniteMeasure device.volume] in
-/-- The weights of a cell can be measured. -/
-private theorem measurable_w (rod : Rod) : AEStronglyMeasurable (kernel.w rod) device.volume :=
-  (kernel.integrable rod).aestronglyMeasurable.restrict
 
 /-- Weights that are at most `W` give at most `W √V` times the size of the field. -/
 private theorem norm_integral_weigh_le {w : ℝ³ → ℝ} {W : ℝ} (le : ∀ x, |w x| ≤ W)
@@ -69,18 +75,20 @@ private theorem norm_integral_weigh_le {w : ℝ³ → ℝ} {W : ℝ} (le : ∀ x
 
 /-- **A cell reads at most a multiple of the size of a field** in the mean square. -/
 theorem norm_read_le {W : ℝ} (le : ∀ x, kernel.w rod x ≤ W) (f : Lp E 2 device.volume) :
-    ‖kernel.read rod f‖ ≤ W * √(device.volume.real Set.univ) * ‖f‖ :=
-  norm_integral_weigh_le (fun x => (abs_of_nonneg (kernel.nonneg rod x)).trans_le (le x)) f
+    ‖kernel.read rod f‖ ≤ W * √(device.volume.real Set.univ) * ‖f‖ := by
+  rw [read_eq]
+  exact norm_integral_weigh_le (fun x => (abs_of_nonneg (kernel.nonneg rod x)).trans_le (le x)) f
 
 /-- **Cells of near weights read near values** of one field. -/
 theorem norm_read_sub_le {W δ : ℝ} (le : ∀ x, kernel.w rod x ≤ W) (le' : ∀ x, kernel.w rod' x ≤ W)
     (near : ∀ x, |kernel.w rod x - kernel.w rod' x| ≤ δ) (f : Lp E 2 device.volume) :
     ‖kernel.read rod f - kernel.read rod' f‖ ≤ δ * √(device.volume.real Set.univ) * ‖f‖ := by
   have size (rod : Rod) (x : ℝ³) := abs_of_nonneg (kernel.nonneg rod x)
-  unfold read
+  simp only [read_eq]
   rw [← integral_sub
-    (integrable_weigh (kernel.measurable_w rod) (fun x => (size rod x).trans_le (le x)) f)
-    (integrable_weigh (kernel.measurable_w rod') (fun x => (size rod' x).trans_le (le' x)) f)]
+    (integrable_weigh (kernel.aestronglyMeasurable rod) (fun x => (size rod x).trans_le (le x)) f)
+    (integrable_weigh (kernel.aestronglyMeasurable rod') (fun x => (size rod' x).trans_le (le' x))
+      f)]
   simp only [← sub_smul]
   exact norm_integral_weigh_le near f
 
@@ -88,9 +96,9 @@ theorem norm_read_sub_le {W δ : ℝ} (le : ∀ x, kernel.w rod x ≤ W) (le' : 
 theorem read_sub {W : ℝ} (le : ∀ x, kernel.w rod x ≤ W) (f g : Lp E 2 device.volume) :
     kernel.read rod (f - g : Lp E 2 device.volume) = kernel.read rod f - kernel.read rod g := by
   have size (x : ℝ³) := (abs_of_nonneg (kernel.nonneg rod x)).trans_le (le x)
-  unfold read
-  rw [← integral_sub (integrable_weigh (kernel.measurable_w rod) size f)
-    (integrable_weigh (kernel.measurable_w rod) size g)]
+  simp only [read_eq]
+  rw [← integral_sub (integrable_weigh (kernel.aestronglyMeasurable rod) size f)
+    (integrable_weigh (kernel.aestronglyMeasurable rod) size g)]
   refine integral_congr_ae ?_
   filter_upwards [Lp.coeFn_sub f g] with x same
   rw [same, Pi.sub_apply, smul_sub]
@@ -110,6 +118,7 @@ end Kernel
 theorem Kernel.read_zero [NormedSpace ℝ E] {σ : Type*} {device : Device σ}
     (kernel : Kernel device) (rod : Rod) :
     kernel.read rod (0 : Lp E 2 device.volume) = 0 := by
+  rw [read_eq]
   refine integral_eq_zero_of_ae ?_
   filter_upwards [Lp.coeFn_zero E 2 device.volume] with x zero
   rw [zero, Pi.zero_apply, smul_zero]

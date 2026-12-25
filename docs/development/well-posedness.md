@@ -25,7 +25,7 @@ It also meets the third, that the outcome depends continuously on the start ([`D
 
 - strains with `radius`, `growth`, `swimming`, `tumbling`, `tumblesInPlane`, `expression`, `assignment`, `exchange`, `degradation`, `divisionLength`, `addsLength`, `divisionCondition`, `divisionFraction`, `divisionAxis`, `jitter`, `inheritance`, `reactions`, `partitions`, `shares`, `anchors`, `shedding`, `cohesion`, `jointStrength`, `death`, `transitions`, `initialSpecies`, `initialProperties`, and founders, and the environment's `removal`;
 - a `Substrate`, a `Dish`, a `Layout` without `resolvedFlow`, or a `Chamber`, whose walls may block signals, if with `ports` they reach the ceiling and leave a way past them from a port that states a speed, and any number of media with their `inlet` and `outlet`;
-- any number of `ports` of a `Chamber` or of such a `Layout`, by pressure or speed, with their `span`, `schedule` and `media`, if no two touch and one holds a pressure;
+- any number of `ports` of a `Chamber` or of such a `Layout`, by pressure or speed, with their `span`, `schedule` and `media`, if no two touch and one holds a pressure, and any number of `reservoirs` behind them with all their members, if the speeds of the ports tell that none is overdrawn;
 - `mechanics` with all its members, and `surface.friction`, but no `adhesion`;
 - `flowFeedback` with all its members, where `numerics.flow.resolveInterval` is positive, cells push, and every port but one states a speed.
 
@@ -76,7 +76,7 @@ The aim is met when that list is the whole format: every document that can be wr
 | A port's `schedule`, a medium's `inlet` | Times that do not rise, and a negative concentration | Values that change along lines or jump | |
 | A port that takes its media from the direction of its flow | | Levels that change places as the flow reverses | |
 | `diffusion` | Zero | Transport by diffusion and by the flow of a channel | |
-| `reservoirs` | A reservoir that can be overdrawn | | Concentrations that answer what the ports carry |
+| `reservoirs` | A reservoir that can be overdrawn by the speeds that the ports list, each through its whole opening. So is one whose draw the speeds do not tell, because a port that holds a pressure opens onto it and another opens elsewhere ([`Supply`](../../lean/MicroSimulator/Document/Check/Supply.lean)) | Concentrations that answer what the ports carry, with a feed and with what runs over ([`Overflow`](../../lean/MicroSimulator/Transport/Signals/Overflow.lean)) | A bound on what a pressure draws from a reservoir |
 | `surface.friction` | | Friction that rises with the force on a wall | |
 | `surface.adhesion` | | | Links that bind and let go at random, at a rate that rises with force |
 | `removal` | As for `death` | As for `death` | |

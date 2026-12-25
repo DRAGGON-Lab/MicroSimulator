@@ -123,17 +123,12 @@ theorem InRange.quantities_nonneg {reach : ℝ} {state : model.State}
   | biomass => exact Finset.sum_nonneg fun i _ => (state.cell i).rest.B_pos.le
   | colony => exact within.reach_nonneg
 
-/-- A box has finite volume. -/
-theorem isFiniteMeasure_boxRegion (a b : Fin 3 → ℝ) :
-    IsFiniteMeasure ((volume : Measure ℝ³).restrict (boxRegion a b)) :=
-  ⟨by simpa using (isBounded_boxRegion a b).measure_lt_top⟩
-
 /-- A device that carries signals is bounded. -/
 theorem isBounded_device (covered : model.coversDevice) (k : Fin model.names.signals) :
     Bornology.IsBounded model.device.Ω := by
   have some_signal : model.names.signals ≠ 0 := fun none => (none ▸ k).elim0
   unfold coversDevice at covered
-  unfold device
+  change Bornology.IsBounded model.environment.device.region.device.Ω
   cases shape : model.environment.device with
   | substrate => simp [shape, some_signal] at covered
   | layout => simp [shape] at covered
@@ -159,7 +154,7 @@ theorem exists_read_le (covered : model.coversDevice) (limits : model.Limits) :
     (greatest := 5 / 2 * limits.thickest) (mul_pos (by norm_num : (0 : ℝ) < 5 / 2)
       limits.thinnest_pos)
   refine ⟨max 1 W, le_max_left _ _, fun rod thin thick k c c_nonneg => ?_⟩
-  have : IsFiniteMeasure model.device.volume := ⟨by simpa using bounded.measure_lt_top⟩
+  have : IsFiniteMeasure model.device.volume := model.device.isFiniteMeasure_volume bounded
   have nonneg := (Lp.coeFn_nonneg _).mpr c_nonneg
   refine (model.exchangeKernel.read_le (weight_le rod (by linarith) (by linarith)) nonneg
     ((Lp.memLp (c k)).integrable one_le_two)).trans ?_

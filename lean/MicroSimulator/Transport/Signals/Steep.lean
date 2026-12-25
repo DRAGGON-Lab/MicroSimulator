@@ -50,7 +50,7 @@ theorem Carries.exists_slope_le (carries : device.Carries level D u₀) (T_nonne
   obtain ⟨Q, Q_le⟩ := isCompact_Icc.exists_bound_of_continuousOn still.continuousOn
   obtain ⟨U, u₀_le⟩ := carries.bounded
   have Q_nonneg : 0 ≤ Q := (norm_nonneg _).trans (Q_le 0 ⟨le_rfl, T_nonneg⟩)
-  let c := K * Q + C + |N| * (W + U)
+  let c := K * Q + C + |N| * (‖device.stir‖ * (W + U))
   obtain ⟨A, A_nonneg, near⟩ := exists_sq_norm_sub_le (device := device) (K := K) D_pos T_nonneg
   refine ⟨2 * (A * ((S + Q) ^ 2 + c ^ 2) / D) + 2 * ∫ s in 0..T, ‖(q s).snd‖ ^ 2, ?_⟩
   intro u p g r T' r_nonneg T'_nonneg ends u_square u_le signal g_square start_le g_le
@@ -70,7 +70,8 @@ theorem Carries.exists_slope_le (carries : device.Carries level D u₀) (T_nonne
       have size := norm_le_norm_add_norm_sub' (p t).fst (q (r + t)).fst
       have := mul_le_mul_of_nonneg_left size K_nonneg
       have := mul_le_mul_of_nonneg_left there K_nonneg
-      have := mul_le_mul_of_nonneg_left flows (abs_nonneg N)
+      have := mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left flows (norm_nonneg device.stir))
+        (abs_nonneg N)
       rw [sub_zero]
       simp only [c]
       linarith [g_le t t_mem]) T' ⟨T'_nonneg, le_rfl⟩
