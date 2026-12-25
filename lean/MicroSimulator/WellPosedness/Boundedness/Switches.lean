@@ -6,13 +6,13 @@ public import MicroSimulator.Document.Meaning.Counts /- exists_switch, levelsOf 
 # How often a cell changes its strain on conditions
 
 Conditions may lead a cell from one strain to another and back, but two that lie on such a loop have
-opposed claims, as `Document.Check.Loops` says. One puts a level above a number and the other puts
-it below a lesser one. The levels of a cell are its species and properties, and the signals that it
-reads. What it reads may change at any speed, so the argument goes by *traits* of the cell that
-change at speeds of at most `V`. A `Model.Watch` is a choice of traits which tell opposed claims
-apart: one of them differs by at least some `δ` between two cells of which opposed claims hold. So a
-cell needs at least the time `δ / V` for as many changes as there are strains. `Watch` finds such
-traits.
+opposed claims, as `Document.Check.Loops` says. One puts a weighted sum of levels above a number and
+the other puts it below a lesser one. The levels of a cell are its species and properties, its place
+and biomass, and the signals that it reads. What it reads may change at any speed, so the argument
+goes by *traits* of the cell that change at speeds of at most `V`. A `Model.Watch` is a choice of
+traits which tell opposed claims apart: one of them differs by at least some `δ` between two cells
+of which opposed claims hold. So a cell needs at least the time `δ / V` for as many changes as there
+are strains. `Watched` finds such traits.
 
 `Model.HasSwitched` says that a cell has gone through `n` changes on conditions since the time `t₀`,
 one after the other. It holds for no changes at all, it is kept while time passes, and one more

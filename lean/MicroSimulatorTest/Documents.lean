@@ -196,16 +196,16 @@ def persisters (back : List (Transition paired)) : Model where
   [⟨(0 : Fin 2), .neighbors [(0 : Fin 2), (1 : Fin 2)] 1000 ⟨20, by norm_num⟩⟩]).validates
 
 /-- A colony that senses its density. All cells release a signal. They switch to another strain
-where there is more of it than `1`, and back on a condition. `inside` says how fast the signal
-diffuses within cells. -/
-def quorum (back : Rule paired) (inside : {d : ℚ // 0 < d ∧ d ≤ 1} := ⟨1, by norm_num⟩) :
-    Model where
+on one condition, that there is more of it than `1` if nothing else is said, and back on another.
+`inside` says how fast the signal diffuses within cells. -/
+def quorum (back : Rule paired) (inside : {d : ℚ // 0 < d ∧ d ≤ 1} := ⟨1, by norm_num⟩)
+    (on : Rule paired := .binary .greater signal (.constant 1)) : Model where
   names := paired
   strain := ![
     { growth := some (.constant 1)
       exchange := fun _ => some (.constant 1)
       divisionLength := some { spread := .normal 3 (1 / 10) }
-      transitions := [⟨(1 : Fin 2), .condition (.binary .greater signal (.constant 1))⟩]
+      transitions := [⟨(1 : Fin 2), .condition on⟩]
       diffusionInside := inside
       founders := [{}] },
     { exchange := fun _ => some (.constant 1)
@@ -220,6 +220,16 @@ def quorum (back : Rule paired) (inside : {d : ℚ // 0 < d ∧ d ≤ 1} := ⟨1
 #guard !(quorum (.binary .less level (.constant (1 / 2)))).unwinds
 -- cells that slow the signal do not change that
 #guard (quorum (.binary .less signal (.constant (1 / 2))) ⟨1 / 4, by norm_num⟩).validates
+-- a sum may keep the conditions apart, in whatever order it is written
+#guard (quorum (.binary .less (.binary .add level signal) (.constant 1))
+  (on := .binary .greater (.binary .add signal level) (.constant 2))).validates
+#guard !(quorum (.binary .less (.binary .add level signal) (.constant 2))
+  (on := .binary .greater (.binary .add signal level) (.constant 2))).unwinds
+-- and so may the difference between two levels, or the place of the cell
+#guard (quorum (.binary .less signal level)
+  (on := .binary .greater signal (.binary .add level (.constant 1)))).validates
+#guard (quorum (.binary .less (.cell .x) (.constant 0))
+  (on := .binary .greater (.cell .x) (.constant 1))).validates
 
 /-- Three strains: recipients of a plasmid, donors, and what a recipient becomes of it. A recipient
 takes the plasmid from any cell that has it, and one that has it may lose it as it gathers a

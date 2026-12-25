@@ -72,7 +72,7 @@ each a directory that uses only those before it.
    are made no faster than the check says, `Balance` adds this up between two events, and `Passage`
    says what an event does to them. `Switches` bounds how often a cell can change its strain on
    conditions, if it has traits that change slowly and tell the conditions apart. `Speeds` bounds
-   how fast its species and properties change, and `Concentrations` how much there is of a signal.
+   how fast it changes, grows, and moves, and `Concentrations` how much there is of a signal.
    What a cell reads of a signal can change at any speed, so `Readings` finds smooth fields that
    tell it nearly, and `Watched` proves that what they see changes slowly. `Count` bounds the number
    of events by the biomass that a colony gains. `Joined` and `Run` follow the colony over many

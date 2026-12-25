@@ -13,8 +13,7 @@ signal that starts steep can change as fast as one likes where the cell is, so t
 speed for what the cell reads. But it cannot be high at one instant and low at another soon after.
 A cell is therefore watched by other traits:
 
-* its species and properties, `exists_speed_le`;
-* its center, which moves as fast as the cell is pushed and carried, `exists_move_le`;
+* its species and properties, its center, and its biomass, `exists_speed_le`;
 * its radius, which stays;
 * how much of each signal a few smooth fields see, `exists_seen_le`.
 
@@ -37,28 +36,6 @@ open Document Monomial
 variable {model : Model} {limits : model.Limits}
 
 /-! ### How fast the traits change -/
-
-/-- **A cell moves at a bounded speed** while the quantities of its colony are at most `K`. -/
-theorem exists_move_le (limits : model.Limits) (sound : model.isSound) (K : ℝ) :
-    ∃ V : ℝ, 0 ≤ V ∧ ∀ (T reach : ℝ) (start : model.State) (motion : MotionFrom start),
-      model.coupled.IsSolution T start motion → InRange limits reach start →
-      (∀ t ∈ Icc 0 T, ∀ v, quantitiesAt limits reach motion t v ≤ K) →
-      ∀ t ∈ Icc 0 T, ∀ i, ‖(motion.cell t i).rest.x - (start.cell i).rest.x‖ ≤ V * t := by
-  obtain ⟨C, C_nonneg, drift⟩ := exists_drifting_le limits sound K
-  obtain ⟨S, S_nonneg, small⟩ := exists_total_le_of_le (model.production .colony) K
-  refine ⟨C * S, by positivity, fun T reach start motion solves inRange le t t_mem i => ?_⟩
-  have law := (drifts solves i).eq t t_mem
-  rw [← solves.cell_start, law, add_sub_cancel_left]
-  refine (intervalIntegral.norm_integral_le_of_norm_le_const_ae ?_).trans_eq
-    (by rw [sub_zero, abs_of_nonneg t_mem.1])
-  filter_upwards [solves.flow] with s flowing s_mem
-  rw [uIoc_of_le t_mem.1] at s_mem
-  have s_mem' : s ∈ Icc 0 T := ⟨s_mem.1.le, s_mem.2.trans t_mem.2⟩
-  have range := inRange_postureAt solves sound inRange s_mem'
-  exact (norm_le_pi_norm (fun i => drifting (motion.u s) (postureAt motion s) i) i).trans
-    ((drift _ _ (motion.instant start.t s) range (bears solves s_mem') (flowing s_mem')
-      fun _ _ v _ => le s s_mem' v).trans (mul_le_mul_of_nonneg_left
-        (small _ range.quantities_nonneg fun _ _ v _ => le s s_mem' v) C_nonneg))
 
 /-- A cell under its load displaces less than its biomass. -/
 theorem sum_capsuleVolume_le {now : model.Posture} (orderly : now.IsOrderly limits.thinnest)
@@ -153,12 +130,10 @@ theorem exists_seen_le (limits : model.Limits) (sound : model.isSound)
 
 /-- **The traits by which a cell is watched**, where some fields see the signals. -/
 inductive Trait (names : Vocabulary) (fields : Set (ℝ³ → ℝ)) where
-  /-- the level of a species, or the value of a property -/
-  | level (v : Fin names.species ⊕ Fin names.properties)
+  /-- a level that the cell has by itself -/
+  | level (v : Own (Fin names.species) (Fin names.properties))
   /-- how much of a signal a field sees -/
   | seen (k : Fin names.signals) (φ : fields)
-  /-- a coordinate of the center of the cell -/
-  | center (j : Fin 3)
   /-- the radius of the cell -/
   | radius
 
@@ -168,7 +143,6 @@ noncomputable def traitOf (fields : Set (ℝ³ → ℝ))
     Trait model.names fields → ℝ
   | .level v => cell.levels v
   | .seen k φ => ∫ x, c k x * φ.1 x ∂model.device.volume
-  | .center j => cell.rest.x j
   | .radius => cell.rest.r
 
 /-- **Cells that may be watched**: with their centers within `far`, with their radii between two
@@ -224,7 +198,7 @@ theorem exists_fields
   have field := inside φ φ_mem
   -- the field is near the weights of the other cell as well
   have place : dist cell'.rest.x cell.rest.x + |cell'.rest.r - cell.rest.r| ≤ 4 * gap := by
-    have each (j : Fin 3) : |(cell.rest.x - cell'.rest.x) j| < gap := alike (.center j)
+    have each (j : Fin 3) : |(cell.rest.x - cell'.rest.x) j| < gap := alike (.level (.center j))
     have round : |cell.rest.r - cell'.rest.r| < gap := alike .radius
     rw [dist_comm, dist_eq_norm, abs_sub_comm]
     linarith [norm_le_sum_abs (cell.rest.x - cell'.rest.x), each 0, each 1, each 2]
@@ -253,18 +227,6 @@ theorem exists_fields
 
 /-! ### Watches -/
 
-/-- Where opposed claims hold, the levels that they are about are apart. -/
-private theorem le_sub_of_opposed {high low : Claim model.names.Level}
-    (opposed : high.isOpposed low)
-    {δ : ℝ} (apart : (low.value : ℝ) + δ ≤ high.value) {level level' : model.names.Level → ℝ}
-    (above : high.Holds level) (below : low.Holds level') : δ ≤ level high.of - level' high.of := by
-  simp only [Claim.isOpposed, Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at opposed
-  obtain ⟨⟨⟨same, is_above⟩, is_below⟩, _⟩ := opposed
-  simp only [Claim.Holds, is_above, is_below, ite_true, Bool.false_eq_true, ite_false]
-    at above below
-  rw [← same] at below
-  linarith
-
 /-- An event that leaves a cell whole leaves its traits. -/
 theorem traitOf_changed (fields : Set (ℝ³ → ℝ)) (now : model.Posture) (i : now.alive)
     (c : Fin model.names.signals → Lp ℝ 2 model.device.volume) :
@@ -284,16 +246,13 @@ noncomputable def watch (fields : Set (ℝ³ → ℝ)) {least greatest far M gap
   gap_pos := gap_pos
   apart := by
     rintro _ _ _ _ ⟨c, cell, sight, rfl, rfl⟩ ⟨c', cell', sight', rfl, rfl⟩ s s' change listed
-      change' listed' high high_mem low low_mem opposed above below
-    have apart := le_sub_of_opposed opposed ((exists_gap model).choose_spec.2 _ _ _ listed _ listed'
-      _ high_mem _ low_mem opposed) above below
+      change' listed' a a_mem b b_mem opposed holds holds'
+    obtain ⟨v, differs⟩ := (exists_gap model).choose_spec.2 _ _ _ listed _ listed' _ a_mem _ b_mem
+      opposed _ _ holds holds'
     by_contra! none
-    rcases of_eq : high.of with k | v
-    · rw [of_eq] at apart
-      exact absurd (apart.trans (le_abs_self _))
-        (not_le.mpr (tell c c' cell cell' sight sight' none k))
-    · rw [of_eq] at apart
-      exact absurd ((gap_le.trans apart).trans (le_abs_self _)) (not_le.mpr (none (.level v)))
+    cases v with
+    | inl k => exact absurd differs (not_le.mpr (tell c c' cell cell' sight sight' none k))
+    | inr v => exact absurd (gap_le.trans differs) (not_le.mpr (none (.level v)))
   keeps now i c := traitOf_changed fields now i c
 
 /-- What a cell reads is what it reads at rest, since a load moves neither its center nor its
@@ -302,13 +261,17 @@ private theorem levelsOf_reading {now : model.Posture} {i : now.alive}
     (rod_eq : now.rod i = (now.cell i).pressed) : levelsOf (model.reading now i) =
       Sum.elim (fun k => model.exchangeKernel.read (now.cell i).rest (now.c k))
         (now.cell i).levels := by
+  have center (j : Fin 3) : (now.rod i).x j = (now.cell i).rest.x j := by rw [rod_eq]; rfl
   refine funext fun v => ?_
-  cases v with
-  | inl k =>
-    change model.exchangeKernel.read (now.rod i) (now.c k) = _
+  rcases v with k | s | p | j | _
+  · change model.exchangeKernel.read (now.rod i) (now.c k) = _
     rw [rod_eq]
     rfl
-  | inr v => rfl
+  · rfl
+  · rfl
+  · fin_cases j
+    exacts [center 0, center 1, center 2]
+  · rfl
 
 /-- **Every cell of a bounded colony can be watched.** While the quantities of a colony are at most
 `K` and its concentrations at most `M`, there are traits which tell opposed claims apart and change
@@ -330,7 +293,6 @@ theorem exists_watch (limits : model.Limits) (sound : model.isSound) (K : ℝ) {
   obtain ⟨fields, finite, inside, gap, gap_pos, gap_le, tell⟩ :=
     exists_fields (isBounded_device sound) limits.thickest K limits.thinnest_pos M_nonneg
       (exists_gap model).choose_spec.1
-  obtain ⟨V', V'_nonneg, moves⟩ := exists_move_le limits sound K
   choose! S S_nonneg sees using fun k φ (φ_mem : φ ∈ fields) =>
     exists_seen_le limits sound k (inside φ φ_mem) K M_nonneg
   have part_nonneg k : ∀ φ ∈ finite.toFinset, 0 ≤ S k φ := fun φ mem =>
@@ -338,7 +300,7 @@ theorem exists_watch (limits : model.Limits) (sound : model.isSound) (K : ℝ) {
   have sum_nonneg k : 0 ≤ ∑ φ ∈ finite.toFinset, S k φ := Finset.sum_nonneg (part_nonneg k)
   have all_nonneg : 0 ≤ ∑ k, ∑ φ ∈ finite.toFinset, S k φ :=
     Finset.sum_nonneg fun k _ => sum_nonneg k
-  refine ⟨watch fields gap_pos gap_le tell, V + V' + ∑ k, ∑ φ ∈ finite.toFinset, S k φ,
+  refine ⟨watch fields gap_pos gap_le tell, V + ∑ k, ∑ φ ∈ finite.toFinset, S k φ,
     by positivity, fun reach now range bears le small i => ⟨now.c, now.cell i, ⟨?_,
       range.orderly.thick i, (range.greatest_radius i).trans (limits.le_thickest _), small⟩, rfl,
         levelsOf_reading (bears.rod_eq i)⟩,
@@ -349,7 +311,7 @@ theorem exists_watch (limits : model.Limits) (sound : model.isSound) (K : ℝ) {
     have := limits.longest_nonneg
     linarith
   have t_nonneg := t_mem.1
-  rcases v with v | ⟨k, φ⟩ | j | _
+  rcases v with v | ⟨k, φ⟩ | _
   · exact (own T reach start motion solves inRange le t t_mem i v).trans
       (mul_le_mul_of_nonneg_right (by linarith) t_nonneg)
   · refine (sees k φ φ.2 T reach start motion solves inRange le (fun t t_mem => small t t_mem k)
@@ -357,10 +319,6 @@ theorem exists_watch (limits : model.Limits) (sound : model.isSound) (K : ℝ) {
     have first := Finset.single_le_sum (part_nonneg k) (finite.mem_toFinset.mpr φ.2)
     have second := Finset.single_le_sum (fun k _ => sum_nonneg k) (Finset.mem_univ k)
     linarith
-  · refine ((Real.norm_eq_abs _).symm.trans_le (PiLp.norm_apply_le
-      ((motion.cell t i).rest.x - (start.cell i).rest.x) j)).trans ?_
-    exact (moves T reach start motion solves inRange le t t_mem i).trans
-      (mul_le_mul_of_nonneg_right (by linarith) t_nonneg)
   · change |(motion.cell t i).rest.r - (start.cell i).rest.r| ≤ _
     rw [solves.radius t t_mem i, sub_self, abs_zero]
     positivity
