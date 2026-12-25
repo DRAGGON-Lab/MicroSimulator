@@ -10,17 +10,17 @@ public import Mathlib.Tactic.Ring /- ring -/
 # The flow between the sites of a shallow device
 
 The shallow solver holds one pressure for each site of fluid, or one for each column where every
-column has the same depth. Fluid moves between two neighbors through the face they share, as Darcy's
-law has it: the *mobility* `m` of the face times the force on it, the fall of the pressure across
-the face and the push of the cells.
+column has the same depth and no cell holds the fluid back. Fluid moves between two neighbors
+through the face they share, as Darcy's law has it: the *mobility* `m` of the face times the force
+on it, the fall of the pressure across the face and the push of the cells.
 
-Each column has a mobility of its own, which its sites share. Half of each of two neighbors lies
-between their centers, and two conductors in series conduct as the *harmonic mean* of the two,
-`2ab / (a + b)`. A site of no mobility, which is how a wall enters, closes the face, and a shallow
-column beside a deep one limits the flow between them. At an open edge of the grid there is half a
-site alone.
+Each site has the mobility of its column, less what the cells there take from it. Half of each of
+two neighbors lies between their centers, and two conductors in series conduct as the *harmonic
+mean* of the two, `2ab / (a + b)`. A site of no mobility, which is how a wall enters, closes the
+face, and a shallow column beside a deep one limits the flow between them. At an open edge of the
+grid there is half a site alone.
 
-Cells lower the mobility of a column: their resistance and that of its floor and roof add.
+Cells lower the mobility of a site: their resistance and that of the floor and roof add.
 -/
 
 @[expose] public section
@@ -52,8 +52,8 @@ pressures `pl` and `pu`, and cells that push by `fl` and `fu`. -/
 noncomputable def shallowFaceFlux (h cl cu pl pu fl fu : ℝ) : ℝ :=
   harmonicMean cl cu * ((pl - pu) / h + (fl + fu) / 2)
 
-/-- **The conductance of a column with cells**, `c₀ / (1 + H² d / 12)`, for the conductance `c₀` of
-the empty column, the gap `H` and the depth-averaged drag `d`. -/
+/-- **The conductance of a site with cells**, `c₀ / (1 + H² d / 12)`, for the conductance `c₀` of
+the empty site, the gap `H` and the drag `d` of the cells there. -/
 noncomputable def shallowConductance (c₀ H d : ℝ) : ℝ :=
   c₀ / (1 + H ^ 2 * d / 12)
 

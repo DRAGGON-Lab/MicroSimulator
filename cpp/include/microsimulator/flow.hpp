@@ -11,8 +11,7 @@ namespace microsimulator {
 
 // What cells and porous regions exert on the fluid, at every site of a grid,
 // over the fluid's viscosity. The fluid's momentum balance gains `source` less
-// `drag` times its own velocity. Either is empty where there is none. Shallow
-// flow takes the mean of each over the depth of a column.
+// `drag` times its own velocity. Either is empty where there is none.
 struct FlowDrag {
   // The drag at a site on the fluid's velocity there, in inverse length
   // squared: an inverse permeability.

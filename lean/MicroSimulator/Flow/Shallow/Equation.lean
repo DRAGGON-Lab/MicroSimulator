@@ -20,19 +20,20 @@ and the flux through the whole depth is
 The *conductance* `H m = H³ / (12μ)` goes as the cube of the height, so a small change in the gap
 moves a large share of the flow from one passage to another.
 
-Cells in the gap resist the flow. With `d` the drag density of the cells averaged over the depth,
-the mobility falls to
+Cells in the gap resist the flow. Where they stand alike at every height, with the drag density
+`d`, the mobility falls to
 
   `m = (H² / (12μ)) / (1 + H² d / 12)`.
 
-What the cells exert besides their drag, the source `s` of `Stokes.Equation` averaged over the
-depth, drives the fluid beside the gradient of the pressure, and the flux is
+What the cells exert besides their drag, the source `s` of `Stokes.Equation`, drives the fluid
+beside the gradient of the pressure, and the flux is
 
   `q = -H m (∇p - μ s)`.
 
 This is a lubrication closure (Squires and Quake 2005). It averages across the gap and leaves out
 the viscous stresses within the plane, so it describes devices that are shallow and whose
-geometry varies slowly.
+geometry varies slowly. Where cells stand at some heights and not at others, the pressure varies
+over the depth too, and `Crowded` gives the flow among them.
 
 A flow here is a classical solution: the pressure and the flux are differentiable over the plane the
 fluid covers, so the gradient and the divergence are those of the fields.
@@ -44,8 +45,8 @@ open scoped Gradient
 
 namespace MicroSimulator
 
-/-- **The mobility** of a gap of height `H` in fluid of viscosity `μ`, with drag density `d`
-averaged over the depth: `m = (H² / (12μ)) / (1 + H² d / 12)`. -/
+/-- **The mobility** at a place in a gap of height `H` in fluid of viscosity `μ`, with drag density
+`d` there: `m = (H² / (12μ)) / (1 + H² d / 12)`. -/
 noncomputable def shallowMobility (μ H d : ℝ) : ℝ :=
   H ^ 2 / (12 * μ) / (1 + H ^ 2 * d / 12)
 
@@ -63,10 +64,10 @@ structure ShallowFlow where
   μ : ℝ
   /-- `H`, the height of the gap -/
   H : ℝ² → ℝ
-  /-- `d`, the drag density of the cells, averaged over the depth -/
+  /-- `d`, the drag density of the cells, alike at every height -/
   d : ℝ² → ℝ
-  /-- `s`, the force the cells exert besides, per unit volume and viscosity, averaged over the
-  depth -/
+  /-- `s`, the force the cells exert besides, per unit volume and viscosity, alike at every
+  height -/
   s : ℝ² → ℝ²
   /-- `p`, the pressure -/
   p : ℝ² → ℝ
