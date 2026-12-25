@@ -161,7 +161,9 @@ struct Port {
   std::optional<std::string> reservoir;
   // The concentration of each named signal in the media just outside the
   // port. A signal not named takes its medium's inlet where the port's flow
-  // runs inward and its outlet elsewhere.
+  // runs inward and its outlet elsewhere. At a port that holds a pressure it
+  // goes from the outlet to the inlet in proportion to the mean speed inward,
+  // up to 1 µm a minute, so it does not jump where the flow turns around.
   std::vector<std::pair<Signal, float>> media;
 };
 

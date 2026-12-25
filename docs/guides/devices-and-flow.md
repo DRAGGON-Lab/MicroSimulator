@@ -105,6 +105,8 @@ ms.Port(
 
 This port carries 40 until time 30, 10 until time 60, and 40 again afterwards. With `ramp=True` the value moves linearly from each listed value to the next. Schedules on several ports switch a device between its inlets, pulse one of them, or stop the flow. The flow follows the ports at once, and the engine combines flows it has already solved, so a schedule costs no further solve.
 
+A port that names no `media` takes the `inlet` of each medium where fluid enters through it and the `outlet` where fluid leaves. A port with a `speed` changes from one to the other at once. The flow through a port that holds a `pressure` is a result of the model, and cells that push on the fluid can turn it around. There the concentration outside goes from the outlet's to the inlet's in proportion to the mean speed inward, and reaches the inlet's at 1 µm a minute. That is slow beside the flow of a channel, which runs at tens of micrometers a minute, and it means that a small change in the flow never makes a large change in what enters.
+
 ## Reservoirs and recirculation
 
 A port names the media just outside it, and that supply never runs out. A `Reservoir` is a finite supply: a well-mixed volume behind one or more ports, which the device can deplete or feed back.

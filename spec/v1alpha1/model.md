@@ -374,7 +374,7 @@ A port is an opening in one side of a device. A device with ports has one that h
 | `pressure` | real | `0` | The pressure the port holds, in Pa, where it states no speed. |
 | `schedule` | object | `{}` | How the port's speed, or its pressure where it states no speed, changes over model time: `times`, strictly increasing; `values`, one for each time; and `ramp`, `false` by default. The port has its stated value until the first time and each listed value from its time. With `ramp` the value varies linearly from each listed value to the next and holds the last one afterwards. |
 | `reservoir` | name | none | The reservoir the port opens onto. The media just outside the port are then the reservoir's, whichever way the port flows, and what the port carries enters or leaves the reservoir. A port onto a reservoir names no `media`. |
-| `media` | named reals | `[]` | The concentration of each named signal just outside the port. A signal not named takes its medium's inlet where the port's flow runs inward and its outlet elsewhere. At a `Chamber`'s port whose speed is zero it takes the inlet, which diffuses in. |
+| `media` | named reals | `[]` | The concentration of each named signal just outside the port. A signal not named takes its medium's inlet where the port's flow runs inward and its outlet elsewhere. At a port that holds a pressure it goes from the outlet to the inlet in proportion to the mean speed inward over the port's open area, and is the inlet from 1 µm a minute, so it does not jump where the flow turns around. At a `Chamber`'s port whose speed is zero it takes the inlet, which diffuses in. |
 
 A face is `XLower`, `XUpper`, `YLower`, `YUpper`, `ZLower`, or `ZUpper`.
 

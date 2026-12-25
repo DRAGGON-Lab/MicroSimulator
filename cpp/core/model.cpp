@@ -147,6 +147,11 @@ struct ShedParticle {
   return std::clamp(1.0 - (static_cast<double>(gap) / reach), 0.0, 1.0);
 }
 
+// The mean speed into the device, in µm per second, from which the medium
+// outside a port that holds a pressure is the inlet medium alone: 1 µm a
+// minute, which is slow beside the flow of a channel.
+constexpr double media_blend_speed = 1.0 / 60.0;
+
 // The most particles that a cell sheds in a step under one rule, and how many
 // places are tried for each.
 constexpr std::uint32_t max_particles_shed = 1000;
@@ -344,7 +349,12 @@ struct Model::Impl {
   void push_boundaries();
   // The volume each port carries into the device per unit of time, from the
   // velocity field of `spec`: none where it has no field.
-  [[nodiscard]] std::vector<double> port_fluxes(const SignalGridSpec& spec) const;
+  // What each port carries into the device, and the open area it crosses.
+  struct PortFlow {
+    double flux{0.0};
+    double area{0.0};
+  };
+  [[nodiscard]] std::vector<PortFlow> port_flows(const SignalGridSpec& spec) const;
   // Each reservoir's concentrations as the model begins with them.
   void fill_reservoirs();
   // The liquid each reservoir's overflow carries off per unit of time, and
@@ -1037,7 +1047,8 @@ void Model::Impl::set_boundaries(SignalGridSpec& spec, double time) const {
   if (flow != DeviceFlow::ports) {
     return;
   }
-  const auto fluxes = port_fluxes(spec);
+  const auto flows = port_flows(spec);
+  const auto blend = media_blend_speed * seconds_per(definition.time_unit);
   const auto in_chamber = std::holds_alternative<Chamber>(definition.environment.device());
   std::array<std::size_t, 6> patch_of_face{};
   for (const auto face : faces) {
@@ -1049,14 +1060,24 @@ void Model::Impl::set_boundaries(SignalGridSpec& spec, double time) const {
     auto& boundary = spec.boundary(port.side);
     auto& patch = boundary.patches.at(patch_of_face[static_cast<std::size_t>(port.side)]++);
     // Media enters where the port's flow runs into the device. A port that
-    // states a speed says so itself, and the solved flow says it for a port
-    // that holds a pressure. The inlet medium also stands at a side of a
-    // chamber that is an inlet at rest, and diffuses in.
+    // states a speed says so itself. The inlet medium also stands at a side
+    // of a chamber that is an inlet at rest, and diffuses in. The solved flow
+    // says it for a port that holds a pressure, which cells may turn around,
+    // so the medium outside goes from one to the other gradually.
     const auto index = static_cast<std::size_t>(&port - stated_ports.data());
     const auto held = ports[index].value;
-    const auto inward =
-        port.speed.has_value() ? held > 0.0F || (in_chamber && held == 0.0F) : fluxes[index] > 0.0;
-    patch.values = inward ? entering : leaving;
+    const auto& flow_through = flows[index];
+    double share = 0.0;
+    if (port.speed.has_value()) {
+      share = held > 0.0F || (in_chamber && held == 0.0F) ? 1.0 : 0.0;
+    } else if (flow_through.flux > 0.0) {
+      share = std::min(1.0, flow_through.flux / (blend * flow_through.area));
+    }
+    patch.values.resize(entering.size());
+    for (std::size_t signal = 0; signal < entering.size(); ++signal) {
+      patch.values[signal] = static_cast<float>(std::lerp(
+          static_cast<double>(leaving[signal]), static_cast<double>(entering[signal]), share));
+    }
     if (index < port_reservoirs.size() && port_reservoirs[index] < reservoir_levels.size()) {
       // A reservoir stands just outside its ports whichever way they flow.
       const auto& levels = reservoir_levels[port_reservoirs[index]];
@@ -1553,10 +1574,10 @@ void Model::Impl::combine_ports(SignalGridSpec& spec) {
       detail::make_velocity_field(spec, detail::FlowGridLayout(spec), combined.velocity);
 }
 
-std::vector<double> Model::Impl::port_fluxes(const SignalGridSpec& spec) const {
-  std::vector<double> fluxes(ports.size(), 0.0);
+auto Model::Impl::port_flows(const SignalGridSpec& spec) const -> std::vector<PortFlow> {
+  std::vector<PortFlow> flows(ports.size());
   if (!spec.velocity_field.has_value()) {
-    return fluxes;
+    return flows;
   }
   const detail::FlowGridLayout layout(spec);
   const auto& field = *spec.velocity_field;
@@ -1567,14 +1588,17 @@ std::vector<double> Model::Impl::port_fluxes(const SignalGridSpec& spec) const {
     const auto area = static_cast<double>(layout.spacing()[geometry.in_plane[0]]) *
                       layout.spacing()[geometry.in_plane[1]];
     double sum = 0.0;
+    std::size_t open = 0;
     detail::for_each_port_face(layout, ports[port], [&](std::size_t face, std::size_t site) {
       if (!spec.solid_site(site)) {
         sum += faces[geometry.component][face - offsets[geometry.component]];
+        ++open;
       }
     });
-    fluxes[port] = (geometry.upper ? -area : area) * sum;
+    flows[port] = {.flux = (geometry.upper ? -area : area) * sum,
+                   .area = area * static_cast<double>(open)};
   }
-  return fluxes;
+  return flows;
 }
 
 JsonValue Model::Impl::fluid_json() const {
@@ -1662,7 +1686,7 @@ std::vector<double> Model::Impl::reservoir_overflows(float dt) const {
   }
   const auto& spec = simulation->signal_grid()->spec();
   const detail::FlowGridLayout layout(spec);
-  const auto fluxes = port_fluxes(spec);
+  const auto flows = port_flows(spec);
   const auto diffusion = std::ranges::max(spec.diffusion);
   // Per reservoir: the net volume its ports draw per unit of time, the volume
   // they move either way, and a bound on what they take of its contents.
@@ -1675,17 +1699,12 @@ std::vector<double> Model::Impl::reservoir_overflows(float dt) const {
       continue;
     }
     const auto geometry = detail::port_face_geometry(ports[port].face);
-    const auto area = static_cast<double>(layout.spacing()[geometry.in_plane[0]]) *
-                      layout.spacing()[geometry.in_plane[1]];
-    std::size_t open = 0;
-    detail::for_each_port_face(layout, ports[port], [&](std::size_t, std::size_t site) {
-      open += spec.solid_site(site) ? 0U : 1U;
-    });
-    drawn[reservoir] += fluxes[port];
-    moved[reservoir] += std::abs(fluxes[port]);
-    taken[reservoir] += std::max(fluxes[port], 0.0) +
-                        (area * static_cast<double>(open) * static_cast<double>(diffusion) /
-                         static_cast<double>(layout.spacing()[geometry.component]));
+    const auto [flux, area] = flows[port];
+    drawn[reservoir] += flux;
+    moved[reservoir] += std::abs(flux);
+    taken[reservoir] +=
+        std::max(flux, 0.0) + (area * static_cast<double>(diffusion) /
+                               static_cast<double>(layout.spacing()[geometry.component]));
   }
   for (std::size_t index = 0; index < reservoirs.size(); ++index) {
     const auto& reservoir = reservoirs[index];

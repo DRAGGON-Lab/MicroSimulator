@@ -171,6 +171,39 @@ def test_the_inlet_medium_enters_where_a_speed_runs_inward(
     assert (max(simulation_of(model).signal_levels) > 0.0) is enters
 
 
+def test_the_medium_outside_a_pressure_port_changes_gradually_as_its_flow_turns() -> None:
+    dye = ms.Signal("dye")
+    entire = 1.0 / 60.0  # the mean speed, in µm/s, from which only the inlet medium enters
+
+    def outside(pressure: float) -> tuple[float, float]:
+        device = ms.Layout(
+            boxes=[((0.0, 0.0, 0.0), (_WIDTH, _LENGTH, _HEIGHT))],
+            size=(_WIDTH, _LENGTH),
+            ports=[
+                ms.Port(ms.GridFace.Y_LOWER, 0.0, _WIDTH, pressure=pressure),
+                ms.Port(ms.GridFace.Y_UPPER, 0.0, _WIDTH),
+            ],
+        )
+        environment = (
+            ms.Environment(device)
+            .carrying(dye, ms.Medium(diffusion=5.0, inlet=5.0, outlet=1.0))
+            .resolved_at((2.0, 2.0, 2.0))
+        )
+        builder = ms.Model.builder("turning").inside(environment).time_unit("s")
+        model = builder.without_mechanics().build()
+        model.step(0.01)
+        grid = simulation_of(model)._checkpoint().signal_grid  # pyright: ignore[reportPrivateUsage]
+        assert grid is not None
+        (patch,) = grid.spec.y_lower.patches
+        return model.last_step.ports[0].mean_speed, patch.values[0]
+
+    speed_per_pressure = outside(1.0)[0]
+    for share, expected in [(-1.0, 1.0), (0.01, 1.04), (0.25, 2.0), (0.5, 3.0), (2.0, 5.0)]:
+        speed, value = outside(share * entire / speed_per_pressure)
+        assert math.isclose(speed, share * entire, rel_tol=1.0e-3, abs_tol=1.0e-9)
+        assert math.isclose(value, expected, rel_tol=1.0e-3)
+
+
 def test_a_run_resumes_in_the_middle_of_a_schedule(tmp_path: Path) -> None:
     def build() -> ms.Model:
         return _junction(
