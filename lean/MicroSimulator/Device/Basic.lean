@@ -1,7 +1,9 @@
 module
 
-public import MicroSimulator.Calculus /- ℝ³, div -/
+public import MicroSimulator.Foundations.Calculus /- ℝ³, div -/
 public import Mathlib.Analysis.Calculus.ContDiff.Defs /- ContDiffOn -/
+public import Mathlib.Topology.Algebra.Support /- HasCompactSupport -/
+public import Mathlib.MeasureTheory.Measure.Dirac.Basic /- the measure at a point -/
 public import Mathlib.Analysis.Normed.Lp.MeasurableSpace /- measurable sets of ℝ³ -/
 public import Mathlib.MeasureTheory.Integral.Bochner.Basic /- ∫ -/
 public import Mathlib.MeasureTheory.Integral.Bochner.Set /- integrals over a set -/
@@ -36,6 +38,12 @@ Lebesgue measure of each face.
 One description of the device serves every calculation: the same `Ω` confines the fluid, the
 solutes, and the cells.
 
+A port may open onto a *reservoir*, a well-mixed volume of liquid outside the device. A solute has
+one concentration all through it, so a reservoir is one more place where a solute can be, and that
+place holds as much as the volume of the reservoir. `Reservoirs` puts it at a point in the mouth of
+a port. Several ports may open onto one reservoir, and they share its concentration. The fluid may
+still cross each at a pressure of its own, and `Device.untied` is the device as the fluid sees it.
+
 A device is *regular* when the divergence theorem holds for it, which is what turns a balance at
 every point of the fluid into a balance over the device and its boundary. `Box` proves that a box
 is regular.
@@ -44,7 +52,7 @@ is regular.
 @[expose] public section
 
 open Filter MeasureTheory Topology
-open scoped RealInnerProductSpace
+open scoped ContDiff NNReal RealInnerProductSpace
 
 namespace MicroSimulator
 
@@ -54,6 +62,103 @@ inductive PortCondition where
   | speed (v : ℝ)
   /-- the port holds a stated pressure -/
   | pressure (P : ℝ)
+
+/-- **Reservoirs** behind some of the ports, by their numbers. -/
+structure Reservoirs {σ : Type*} (port : σ → Set ℝ³) where
+  /-- the reservoir that a port opens onto, if any -/
+  behind : σ → Option ℕ
+  /-- the reservoirs that some port opens onto -/
+  held : Finset ℕ
+  /-- the point in a port at which each is taken to be -/
+  mouth : ℕ → ℝ³
+  /-- the volume of each -/
+  size : ℕ → ℝ≥0
+  /-- the part of its volume with which each is fed, for each unit of time -/
+  renewal : ℕ → ℝ≥0
+  /-- none is empty -/
+  size_pos : ∀ j ∈ held, 0 < size j
+  /-- the point lies in a port -/
+  mouth_mem : ∀ j ∈ held, ∃ i, mouth j ∈ port i
+
+/-- No reservoirs. -/
+def Reservoirs.none {σ : Type*} (port : σ → Set ℝ³) : Reservoirs port where
+  behind _ := Option.none
+  held := ∅
+  mouth _ := 0
+  size _ := 1
+  renewal _ := 0
+  size_pos := by simp
+  mouth_mem := by simp
+
+/-- **Volumes at points**, as a measure. -/
+noncomputable def pooled (held : Finset ℕ) (mouth : ℕ → ℝ³) (size : ℕ → ℝ≥0) : Measure ℝ³ :=
+  ∑ j ∈ held, size j • Measure.dirac (mouth j)
+
+/-- They are finite. -/
+instance (held : Finset ℕ) (mouth : ℕ → ℝ³) (size : ℕ → ℝ≥0) :
+    IsFiniteMeasure (pooled held mouth size) := by
+  unfold pooled
+  induction held using Finset.induction_on with
+  | empty =>
+    rw [Finset.sum_empty]
+    infer_instance
+  | insert j F j_notMem finite =>
+    rw [Finset.sum_insert j_notMem]
+    infer_instance
+
+/-- **What reservoirs hold**, as a measure: at each mouth the volume of its reservoir. -/
+noncomputable abbrev Reservoirs.measure {σ : Type*} {port : σ → Set ℝ³}
+    (reservoirs : Reservoirs port) : Measure ℝ³ :=
+  pooled reservoirs.held reservoirs.mouth reservoirs.size
+
+namespace Reservoirs
+
+variable {σ : Type*} {port : σ → Set ℝ³} (reservoirs : Reservoirs port)
+
+/-- What holds at every mouth holds almost everywhere in the reservoirs. -/
+theorem ae_measure {P : ℝ³ → Prop} (holds : ∀ j ∈ reservoirs.held, P (reservoirs.mouth j)) :
+    ∀ᵐ x ∂reservoirs.measure, P x := by
+  unfold Reservoirs.measure pooled
+  refine ae_finsetSum_measure_iff.mpr fun j j_mem => Measure.ae_smul_measure ?_ _
+  rw [ae_dirac_eq]
+  exact holds j j_mem
+
+/-- What holds almost everywhere in them holds at every mouth. -/
+theorem of_ae_measure {P : ℝ³ → Prop} (holds : ∀ᵐ x ∂reservoirs.measure, P x) {j : ℕ}
+    (j_mem : j ∈ reservoirs.held) : P (reservoirs.mouth j) := by
+  have each := ae_finsetSum_measure_iff.mp holds j j_mem
+  have once : ∀ᵐ x ∂Measure.dirac (reservoirs.mouth j), P x := by
+    rw [ae_iff] at each ⊢
+    rw [Measure.smul_apply, ENNReal.smul_def, smul_eq_mul, mul_eq_zero] at each
+    exact each.resolve_left (by simpa using (reservoirs.size_pos j j_mem).ne')
+  rw [ae_dirac_eq] at once
+  exact once
+
+/-- Everything can be integrated over the reservoirs. -/
+theorem integrable_measure (f : ℝ³ → ℝ) : Integrable f reservoirs.measure := by
+  unfold Reservoirs.measure pooled
+  exact integrable_finsetSum_measure.mpr fun j _ =>
+    (integrable_dirac (by finiteness)).smul_measure_nnreal
+
+/-- An integral over the reservoirs is a sum over them. -/
+theorem integral_measure (f : ℝ³ → ℝ) : ∫ x, f x ∂reservoirs.measure =
+    ∑ j ∈ reservoirs.held, reservoirs.size j * f (reservoirs.mouth j) := by
+  unfold Reservoirs.measure pooled
+  rw [integral_finsetSum_measure fun j _ =>
+    (integrable_dirac (by finiteness)).smul_measure_nnreal]
+  refine Finset.sum_congr rfl fun j _ => ?_
+  rw [integral_smul_nnreal_measure, integral_dirac]
+  rfl
+
+/-- **The ports of each reservoir keep clear of all others**: its mouth lies in one of its own, and
+a smooth field is one near its ports and zero near the others. -/
+def AreApart : Prop :=
+  (∀ i j, reservoirs.behind i = some j → j ∈ reservoirs.held) ∧ ∀ j ∈ reservoirs.held,
+    (∃ i, reservoirs.behind i = some j ∧ reservoirs.mouth j ∈ port i) ∧
+      ∃ φ : ℝ³ → ℝ, ContDiff ℝ ∞ φ ∧ HasCompactSupport φ ∧
+        ∀ i, ∀ᶠ x in 𝓝ˢ (port i), φ x = if reservoirs.behind i = some j then 1 else 0
+
+end Reservoirs
 
 /-- **Devices.** The region `Ω` its fluid fills, with ports indexed by `σ` in its boundary. -/
 structure Device (σ : Type*) where
@@ -69,10 +174,16 @@ structure Device (σ : Type*) where
   open_Ω : IsOpen Ω
   /-- every port lies in the boundary of `Ω` -/
   port_subset : ∀ i, port i ⊆ frontier Ω
+  /-- the reservoirs behind the ports -/
+  reservoirs : Reservoirs port := .none port
 
 namespace Device
 
 variable {σ : Type*} (device : Device σ)
+
+/-- **The device with reservoirs** behind its ports. -/
+abbrev withReservoirs (reservoirs : Reservoirs device.port) : Device σ :=
+  { device with reservoirs := reservoirs }
 
 /-- **The wall**, the boundary of `Ω` outside every port. -/
 def wall : Set ℝ³ :=

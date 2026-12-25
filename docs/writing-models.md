@@ -153,7 +153,7 @@ clock = (
 
 ## Strains that interact
 
-A strain can name another strain in its rules. Here a recipient becomes a transconjugant with probability 0.1 per step for each donor or transconjugant it touches.
+A strain can name another strain in its rules. Here a recipient becomes a transconjugant at the rate 5 per unit time for each donor or transconjugant it touches. The rate falls in proportion to the gap between two cells and is zero at a `reach` of 0.1 µm, which a third argument changes.
 
 ```python
 donor = ms.Strain("donor").grows(1.0).divides_at(ms.uniform(3.4, 3.6))
@@ -162,7 +162,7 @@ recipient = (
     ms.Strain("recipient")
     .grows(1.0)
     .divides_at(ms.uniform(3.4, 3.6))
-    .becomes(transconjugant, ms.on_contact_with([donor, transconjugant], 0.1))
+    .becomes(transconjugant, ms.on_contact_with([donor, transconjugant], 5.0))
 )
 
 model = (

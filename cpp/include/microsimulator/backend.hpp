@@ -44,23 +44,26 @@ class ComputeBackend {
 
   // Moves every cell's species by the plan, and the grid, when there is one,
   // by its implicit step with what the cells release under the plan.
+  // `contacts` holds each cell's touch with the fluid, and is empty when the
+  // plan has no signals. So it is below for a plan that reads none.
   [[nodiscard]] virtual std::optional<SignalSolveReport> advance_rates(
-      WorldState& state, SignalGrid* grid, const RatePlan& plan,
-      std::span<const float> previous_lengths, std::span<const float> increments, float dt) = 0;
+      WorldState& state, SignalGrid* grid, std::span<const FluidContact> contacts,
+      const RatePlan& plan, std::span<const float> previous_lengths,
+      std::span<const float> increments, float dt) = 0;
 
   // Every output of the plan for every cell, cell by cell, from the state as
   // it stands. `grid` is null when the simulation has no signal grid.
-  [[nodiscard]] virtual std::vector<float> evaluate_cell_rules(const WorldState& state,
-                                                               const SignalGrid* grid,
-                                                               const CellRulePlan& plan) = 0;
+  [[nodiscard]] virtual std::vector<float> evaluate_cell_rules(
+      const WorldState& state, const SignalGrid* grid, std::span<const FluidContact> contacts,
+      const CellRulePlan& plan) = 0;
 
   // Plays every cell's reactions out over `dt`, one at a time, while all but
   // the counts holds still. Each cell draws its random numbers from its own
   // stream. A step that throws changes nothing. `grid` is null when the
   // simulation has no signal grid.
   virtual void advance_reactions(WorldState& state, const SignalGrid* grid,
-                                 const ReactionPlan& plan, std::span<const std::uint64_t> streams,
-                                 float dt) = 0;
+                                 std::span<const FluidContact> contacts, const ReactionPlan& plan,
+                                 std::span<const std::uint64_t> streams, float dt) = 0;
 
   // The flow driven through ports, by the solver the parameters name.
   [[nodiscard]] virtual FlowResult solve_flow(const SignalGridSpec& spec,

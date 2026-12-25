@@ -91,6 +91,7 @@ inline void step_round_begin(uint index, constant ContactStepBindings& b, Contac
   b.status[MS_STEP_MOVE_ROTATION] = 0u;
   b.status[MS_STEP_MOVE_INVALID] = 0u;
   b.status[MS_STEP_MAX_OVERLAP] = 0u;
+  b.status[MS_STEP_CROSSED] = 0u;
   b.status[MS_STEP_FOUND] = 0u;
   b.status[MS_STEP_OVERLAPPING] = 0u;
 }
@@ -101,8 +102,17 @@ inline void step_drift(uint cell, constant ContactStepBindings& b, ContactStepPa
   if (cell >= p.cell_count || step_gated(b)) {
     return;
   }
-  uint result = flow_drift_rates_cell(cell, p.drift, b.base_centers, b.base_axes, b.fixed_cells,
-                                      b.solid, b.x_faces, b.y_faces, b.z_faces, b.drift);
+  DriftField field;
+  field.data = p.drift;
+  field.solid = b.solid;
+  field.x_faces = b.x_faces;
+  field.y_faces = b.y_faces;
+  field.z_faces = b.z_faces;
+  field.constraints = b.constraints;
+  field.constraint_count = p.constraint_count;
+  field.degeneracy_epsilon = p.constraint_degeneracy;
+  uint result =
+      flow_drift_rates_cell(cell, field, b.base_centers, b.base_axes, b.fixed_cells, b.drift);
   if (result != drift_ok) {
     atomic_fetch_max_explicit(((device atomic_uint*)(&b.status[MS_STEP_DRIFT_ERROR])), result,
                               memory_order_relaxed);
@@ -110,12 +120,12 @@ inline void step_drift(uint cell, constant ContactStepBindings& b, ContactStepPa
   if (b.fixed_cells[cell] != 0u) {
     // A fixed cell does not move, and the fluid still passes it.
     float4 center = b.base_centers[cell];
-    DriftDerivative passing =
-        drift_derivative(float3(center.x, center.y, center.z), float3(1.0f, 0.0f, 0.0f), 0.0f,
-                         false, p.drift, b.solid, b.x_faces, b.y_faces, b.z_faces);
-    b.drift[6u * cell] = passing.velocity.x;
-    b.drift[6u * cell + 1u] = passing.velocity.y;
-    b.drift[6u * cell + 2u] = passing.velocity.z;
+    float3 passing =
+        drift_surroundings(float3(center.x, center.y, center.z), b.base_axes[cell].w, field)
+            .velocity;
+    b.drift[6u * cell] = passing.x;
+    b.drift[6u * cell + 1u] = passing.y;
+    b.drift[6u * cell + 2u] = passing.z;
   }
   if (p.has_fluid != 0u) {
     // The fluid's velocity at the cell as the step was given it, which is
@@ -280,18 +290,23 @@ inline void step_bodies(uint cell, constant ContactStepBindings& b, ContactStepP
     device const float* rate = b.drift + 6u * cell;
     body.drift_angular = float4(rate[3], rate[4], rate[5], 0.0f);
   }
-  // The cell's length yields to its axial load by the compliance of its
-  // length at rest, and its compression holds a load already.
-  float yielding = p.axial_compliance * (center.w + rates.z);
-  float elastic = p.dt > 0.0f ? yielding / p.dt : 0.0f;
-  float held = yielding > 0.0f ? rates.z / yielding : 0.0f;
-  body.drift_linear.w = elastic;
-  body.drift_angular.w = held;
   float radius = axis.w;
   float total_length = center.w + 2.0f * radius;
   float4 open_fluid = step_spheroid_drag(0.5f * total_length, radius, p.viscosity);
   float4 fluid = step_crowded_drag(open_fluid, b.crowding[cell], total_length, radius, p.viscosity);
   b.fluid_drag[cell] = fluid;
+  // The load presses out of the cell a multiple of the length it has, and its
+  // compression holds a load already. A cell divided into halves without a
+  // length keeps what was pressed out of them, which stands for a length here.
+  // The fluid drags on a cell that shortens, each part of it at the speed of
+  // that part, which gives it a twelfth of the drag along its axis. So its
+  // length follows its load with a delay, which adds to the step.
+  float yielding = p.axial_compliance * (center.w > 0.0f ? center.w : rates.z);
+  float delay = p.axial_compliance * total_length * fluid.x / 12.0f;
+  float elastic = p.dt > 0.0f ? yielding / (p.dt + delay) : 0.0f;
+  float held = yielding > 0.0f ? rates.z / yielding : 0.0f;
+  body.drift_linear.w = elastic;
+  body.drift_angular.w = held;
   if (b.fixed_cells[cell] == 0u) {
     body = step_resisted(body, fluid, 0.0f, total_length, radius);
   } else {
@@ -477,37 +492,50 @@ inline float step_compliance(ContactTouch touch, ContactStepParams p) {
 // point is `point` and whose normal points out of the cell. The cylinder
 // stretches uniformly about its center and the caps ride on its ends. The
 // ends of a sphere are both at its center, and the one that moves toward the
-// contact closes it.
+// contact closes it. A cell shorter than a tenth of its radius lies between
+// the two, so that its load has no jump as a contact passes along it.
 inline float step_length_lever(float4 center, float4 axis, float3 point, float3 outward) {
   float length = center.w;
+  float shortest = short_cell_radii * axis.w;
   float3 direction = float3(axis.x, axis.y, axis.z);
-  if (length <= 1.0e-6f) {
-    return 0.5f * fabs(dot(direction, outward));
-  }
   float3 position = float3(center.x, center.y, center.z);
-  float coordinate = dot(direction, (point - position)) / length;
-  float lever = clamp(coordinate, -0.5f, 0.5f) * dot(direction, outward);
-  return lever > 0.0f ? lever : 0.0f;
+  float along = dot(direction, outward);
+  float place = clamp(dot(direction, (point - position)), -0.5f * length, 0.5f * length);
+  float rod = max(place * along, 0.0f) / max(length, shortest);
+  float sphere = 0.5f * fabs(along);
+  return rod + (1.0f - min(length / shortest, 1.0f)) * sphere;
 }
 
-// The most that the two cells of a touch pull at each other, by their
-// strains. A wall holds no cell.
+// The most that the two cells of a touch pull at each other, by their strains
+// and the gap between them. They pull with their whole hold for as long as the
+// contact's spring stretches under it, and from there the pull fades in
+// proportion to the gap that is left up to `cohesion_reach`. A wall holds no
+// cell.
 inline float step_hold(ContactTouch touch, constant ContactStepBindings& b, ContactStepParams p) {
   if (p.strain_count == 0u || touch.second == MS_STEP_NO_SECOND) {
     return 0.0f;
   }
-  return b.holds[b.strains[touch.first] * p.strain_count + b.strains[touch.second]];
+  float hold = b.holds[b.strains[touch.first] * p.strain_count + b.strains[touch.second]];
+  float stretch = hold * p.contact_compliance;
+  float left = (cohesion_reach - touch.point.w) / (cohesion_reach - stretch);
+  return hold * clamp(left, 0.0f, 1.0f);
 }
 
 // The row of a touch at the geometry of `centers` and `axes`. A contact
 // deeper than the recovery limit asks for only that much separation, and is
 // stiffened in proportion so that a pair unable to separate still meets the
 // full contact force of its overlap.
+//
+// A contact of weight w pushes with w times the force of a full one. Its row is
+// scaled by the root of w, which leaves the solve as well conditioned as
+// that of full contacts: a multiplier m exerts the force sqrt(w) m, and the
+// row's gap is sqrt(w) times the contact's.
 inline ContactRowData step_make_row(ContactTouch touch, constant ContactStepBindings& b,
                                     device const float4* centers, device const float4* axes,
                                     ContactStepParams p) {
   float separation = touch.point.w;
   float compliance = step_compliance(touch, p);
+  float scale = sqrt(touch.normal.w);
   float3 point = float3(touch.point.x, touch.point.y, touch.point.z);
   float3 normal = float3(touch.normal.x, touch.normal.y, touch.normal.z);
   float4 first_center = centers[touch.first];
@@ -515,8 +543,9 @@ inline ContactRowData step_make_row(ContactTouch touch, constant ContactStepBind
   ContactRowData row = {};
   row.first_slot = touch.first;
   row.second_slot = touch.second;
-  row.lower = -step_hold(touch, b, p);
+  row.lower = -scale * step_hold(touch, b, p);
   row.upper = INFINITY;
+  row.weight = touch.normal.w;
   float offset = separation > -p.recovery ? separation : -p.recovery;
   float row_compliance =
       separation < -p.recovery ? compliance * p.recovery / -separation : compliance;
@@ -524,8 +553,10 @@ inline ContactRowData step_make_row(ContactTouch touch, constant ContactStepBind
       cross((point - float3(first_center.x, first_center.y, first_center.z)), normal);
   float3 first_centerline = (point - (normal * first_axis.w));
   float first_lever = step_length_lever(first_center, first_axis, first_centerline, normal);
-  row.first_linear = float4(-normal.x, -normal.y, -normal.z, first_lever);
-  row.first_angular = float4(-first_arm.x, -first_arm.y, -first_arm.z, offset);
+  row.first_linear =
+      float4(-normal.x * scale, -normal.y * scale, -normal.z * scale, first_lever * scale);
+  row.first_angular =
+      float4(-first_arm.x * scale, -first_arm.y * scale, -first_arm.z * scale, offset * scale);
   row.second_linear = float4(0.0f, 0.0f, 0.0f, 0.0f);
   row.second_angular = float4(0.0f, 0.0f, 0.0f, row_compliance);
   if (touch.second != MS_STEP_NO_SECOND) {
@@ -536,7 +567,9 @@ inline ContactRowData step_make_row(ContactTouch touch, constant ContactStepBind
     float3 second_centerline = (point + (normal * (separation + second_axis.w)));
     float second_lever =
         step_length_lever(second_center, second_axis, second_centerline, (normal * -1.0f));
-    row.second_linear = float4(normal.x, normal.y, normal.z, second_lever);
+    row.second_linear =
+        float4(normal.x * scale, normal.y * scale, normal.z * scale, second_lever * scale);
+    second_arm = second_arm * scale;
     row.second_angular = float4(second_arm.x, second_arm.y, second_arm.z, row_compliance);
   }
   return row;
@@ -786,7 +819,8 @@ inline void step_surface(uint cell, constant ContactStepBindings& b, ContactStep
     // A wall's row pushes and never pulls, which sets it apart from a link's.
     if (b.rows[row].second_slot == MS_STEP_NO_SECOND && b.rows[row].lower == 0.0f &&
         separation < 0.0f) {
-      pressed += -separation / b.rows[row].second_angular.w;
+      // The row's gap and its force are each scaled by the root of its weight.
+      pressed += sqrt(b.rows[row].weight) * -separation / b.rows[row].second_angular.w;
     }
   }
   if (!(pressed > 0.0f)) {
@@ -982,7 +1016,8 @@ inline void step_move(uint cell, constant ContactStepBindings& b, ContactStepPar
     direction = (turned * (1.0f / magnitude));
   }
   float length = center.w + response.linear_length.w * p.dt;
-  if (!step_finite(position) || !step_finite(direction) || !isfinite(length) || length < 0.0f) {
+  if (!step_finite(position) || !step_finite(direction) || !isfinite(length) || length < 0.0f ||
+      (length == 0.0f && center.w > 0.0f)) {
     b.status[MS_STEP_MOVE_INVALID] = 1u;
     return;
   }
@@ -1002,7 +1037,8 @@ inline void step_move_check(uint index, constant ContactStepBindings& b, Contact
 }
 
 // Flags each contact at the trial geometry that overlaps by more than the
-// slack plus what its own force presses in.
+// slack plus what its own force presses in, and records a move that takes a
+// cell through another or into a wall.
 inline void step_overlap_flags(uint index, constant ContactStepBindings& b, ContactStepParams p) {
   if (index >= p.touch_capacity || step_gated(b)) {
     return;
@@ -1014,21 +1050,40 @@ inline void step_overlap_flags(uint index, constant ContactStepBindings& b, Cont
   ContactTouch touch = b.found[index];
   uint4 key = step_key(touch);
   float force = 0.0f;
+  float started = 0.0f;
   for (uint entry = b.keyed_offsets[key.x]; entry < b.keyed_offsets[key.x + 1u]; ++entry) {
     uint row = b.keyed_rows[entry];
     if (step_same_key(b.keys[row], key)) {
       force += b.multipliers[row];
+      // The rows of the contacts the substep begins with come first.
+      if (row < b.status[MS_STEP_TOUCHES]) {
+        started = max(started, -b.touches[row].point.w);
+      }
     }
   }
   float depth = -touch.point.w;
   if (depth > 0.0f) {
     step_raise(b, MS_STEP_MAX_OVERLAP, depth);
   }
+  // The push of a contact fades as centerlines meet, or as one enters a wall,
+  // so its force cannot tell a cell that was pressed there from one that leapt
+  // there. A move that takes a contact so deep has to do it gradually.
+  float first_radius = b.base_axes[touch.first].w;
+  float fading = first_radius;
+  if (touch.second != MS_STEP_NO_SECOND) {
+    float second_radius = b.base_axes[touch.second].w;
+    fading += second_radius - 0.5f * min(first_radius, second_radius);
+  }
+  if (depth > fading && depth > started + p.recovery) {
+    b.status[MS_STEP_CROSSED] = 1u;
+  }
   // A solve that stopped at the residual of rounding leaves overlaps of its
-  // size, which no further row would resolve.
-  float allowed = step_word_float(b, MS_STEP_SLACK) + max(force, 0.0f) * step_compliance(touch, p) +
-                  b.solve_state[0].floor;
-  b.found_flags[index] = touch.point.w < -allowed ? 1u : 0u;
+  // size, which no further row would resolve. A multiplier presses in the
+  // overlap that its row scales by the root of the contact's weight.
+  float scale = sqrt(touch.normal.w);
+  float allowed = scale * step_word_float(b, MS_STEP_SLACK) +
+                  max(force, 0.0f) * step_compliance(touch, p) + b.solve_state[0].floor;
+  b.found_flags[index] = scale * depth > allowed ? 1u : 0u;
 }
 
 // The rows of the overlapping contacts go after the rows already solved, for

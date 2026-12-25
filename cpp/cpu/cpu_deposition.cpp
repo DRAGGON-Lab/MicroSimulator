@@ -102,9 +102,9 @@ std::uint32_t box_site(const DepositGrid& grid, const DepositBox& box, std::uint
 // Fills `block` with the weights of a cell over its box, summing to one.
 // Where the grid has obstacles, only the face-connected fluid region holding
 // the strongest weight carries weight: corner contact is not fluid, and
-// biomass does not reach through a wall. Returns false when no fluid site
-// carries weight.
-bool cell_weights(const DepositGrid& grid, const device::float4& center, const DepositBox& box,
+// biomass does not reach through a wall. All weights are zero where the box
+// holds no fluid.
+void cell_weights(const DepositGrid& grid, const device::float4& center, const DepositBox& box,
                   std::span<const std::uint8_t> solid, std::span<float> block) {
   const auto ex = box.extent.x;
   const auto ey = box.extent.y;
@@ -133,7 +133,7 @@ bool cell_weights(const DepositGrid& grid, const device::float4& center, const D
     }
   }
   if (!(strongest > 0.0F)) {
-    return false;
+    return;
   }
   const auto size = box.extent.w;
   if (grid.has_obstacles != 0) {
@@ -175,7 +175,6 @@ bool cell_weights(const DepositGrid& grid, const device::float4& center, const D
   for (std::uint32_t local = 0; local < size; ++local) {
     block[local] /= total;
   }
-  return true;
 }
 
 }  // namespace
@@ -192,7 +191,6 @@ BiomassDeposit deposit_biomass_cpu(const SignalGridSpec& spec, const DepositCell
   // parallel.
   std::vector<DepositBox> boxes(cell_count);
   std::vector<float> weights(plan.weight_count());
-  std::vector<std::uint32_t> status(cell_count);
   detail::parallel_for(cell_count, cell_grain, [&](std::size_t begin, std::size_t end) {
     for (std::size_t cell = begin; cell < end; ++cell) {
       const auto& center = plan.centers[cell];
@@ -201,10 +199,9 @@ BiomassDeposit deposit_biomass_cpu(const SignalGridSpec& spec, const DepositCell
         continue;
       }
       const std::span block(weights.data() + cell * stride, boxes[cell].extent.w);
-      status[cell] = cell_weights(grid, center, boxes[cell], plan.solid, block) ? 0U : 1U;
+      cell_weights(grid, center, boxes[cell], plan.solid, block);
     }
   });
-  detail::check_deposit_status(status);
 
   // Each cell reads the sampled fields under the weights it deposits with.
   const auto sample_count = static_cast<std::size_t>(grid.sample_count);

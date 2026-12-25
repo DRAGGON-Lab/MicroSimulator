@@ -3,19 +3,22 @@ use microsimulator::model::*;
 
 pub fn build() -> ModelBuilder {
     let nutrient = signal("nutrient");
+    let copies = property("copies");
     let gfp = species("GFP");
     let extracellular_cue = signal("Extracellular cue");
     let ratio = species("ratio");
-    let copies = property("copies");
     let messages = property("messages");
     let a_pair = property("a pair");
     let e_coli_k_12 = strain("E. coli K-12")
         .with_radius(0.4)
-        .grows(monod(&nutrient, 1.5, 2.0) * select(gfp.greater_than(2.0), 0.5, 1.0))
+        .grows(monod(&nutrient, 1.5, 2.0) * select(copies.greater_than(2.0), 0.5, 1.0))
         .expresses(&gfp, 4.0 / (4.0 + pow(&gfp, 2.0)) - -(-&gfp))
-        .secretes(&extracellular_cue, exp(log(min(&gfp, 3.0))) + pow(2.0, &gfp))
+        .secretes(
+            &extracellular_cue,
+            exp(log(min(&gfp, 3.0) + 1.0)) + max(pow(2.0, &copies / 10.0), 0.0),
+        )
         .consumes(&nutrient, growth_yield(0.5))
-        .degrades(&extracellular_cue, abs(cell::x() - 1.0))
+        .degrades(&extracellular_cue, max(abs(&gfp - 1.0), 0.0))
         .reports(&ratio, &copies / 10.0)
         .divides_after_adding(
             normal(1.9, 0.45)
@@ -35,24 +38,26 @@ pub fn build() -> ModelBuilder {
         )
         .anchoring()
         .swims(cell::length() * 0.1)
-        .tumbles_in_plane(select(gfp.greater_than(1.0), 0.1, 1.0))
+        .tumbles_in_plane(select(copies.greater_than(1.0), 0.1, 1.0))
         .sticks_to(&strain("E. coli K-12"), 4.0)
         .sticks_to(&strain("other"), 1.5)
         .slows_diffusion(0.25)
-        .sheds(&strain("other"), 0.5)
+        .sheds(&strain("matrix"), 0.5)
         .dies_when(
-            cell::length().at_most(0.5).or(copies.not_equals(3.0)).and(cell::y().not_equals(-2.0)),
+            cell::length().at_most(0.5).or(copies.not_equals(3.0)).and(copies.not_equals(5.0)),
         )
         .starting_with(&gfp, constant(1.0).at_least(0.0))
         .starting_with(&copies, 10.0)
         .becomes(
             &strain("other"),
-            on_contact_with([&strain("other"), &strain("E. coli K-12")], 0.1),
+            on_contact_with([&strain("other"), &strain("E. coli K-12")], 0.5, 0.2),
         )
         .becomes(&strain("other"), when(copies.less_than(1.0)));
     let other = strain("other")
         .grows(0.25)
+        .reports(&ratio, 0.0)
         .chains(800.0);
+    let matrix = strain("matrix");
     let device = layout(
         LayoutDevice::default()
             .boxes([
@@ -95,6 +100,7 @@ pub fn build() -> ModelBuilder {
         .carrying(
             &extracellular_cue,
             Medium::default()
+                .diffusion(25.0)
                 .inlet(MediumInlet::default().times([1.0, 2.0, 3.0]).values([1.0, 0.5, 0.0]).ramp(true)),
         )
         .removing_cells_where(abs(cell::y()).greater_than(30.0))
@@ -125,6 +131,7 @@ pub fn build() -> ModelBuilder {
             Founder::default().position([12.5, 4.0, 0.5]),
         ])
         .inoculate(&other, [])
+        .inoculate(&matrix, [])
         .mechanics(Mechanics::default().load(exponential_load(0.01)))
         .contact(Contact::default().overlap_tolerance(0.002).max_iterations(100))
         .solving_flow_to(0.00001, 50000)

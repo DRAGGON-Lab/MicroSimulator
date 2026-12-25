@@ -1,0 +1,40 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "degradation-may-be-negative"
+  },
+  "spec": {
+    "strains": [
+      {
+        "name": "cell",
+        "degradation": [
+          {
+            "name": "S",
+            "value": {
+              "op": "Subtract",
+              "args": [
+                1,
+                {
+                  "signal": "S"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ],
+    "environment": {
+      "device": {
+        "type": "Dish",
+        "radius": 50
+      },
+      "media": [
+        {
+          "signal": "S",
+          "diffusion": 10
+        }
+      ]
+    }
+  }
+}

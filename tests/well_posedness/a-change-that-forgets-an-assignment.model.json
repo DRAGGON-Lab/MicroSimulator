@@ -1,0 +1,37 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "a-change-that-forgets-an-assignment"
+  },
+  "spec": {
+    "strains": [
+      {
+        "name": "a",
+        "assignment": [
+          {
+            "name": "A",
+            "value": 1
+          }
+        ],
+        "transitions": [
+          {
+            "target": "b",
+            "condition": {
+              "op": "Greater",
+              "args": [
+                {
+                  "cell": "Length"
+                },
+                3
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "b"
+      }
+    ]
+  }
+}

@@ -1,0 +1,120 @@
+biopixel.model.json: proved
+chamber.model.json: proved
+colony.model.json: proved
+cpp-colony.model.json: proved
+cpp-quorum-clock.model.json: proved
+cpp-trap.model.json: proved
+defaults-chamber.model.json: proved
+defaults-dish.model.json: proved
+defaults-layout-ports.model.json: proved
+defaults-layout.model.json: proved
+example-batch-model.model.json: proved
+example-culture-dish.model.json: proved
+example-microfluidic-trap.model.json: proved
+example-minimal-model.model.json: proved
+example-named-channels.model.json: proved
+example-replay-demo.model.json: proved
+free-space.model.json: proved
+layout.model.json: proved
+minimal.model.json: proved
+reservoir.model.json: proved
+trap-channel.model.json: proved
+tutorial-biofilm.model.json: proved
+tutorial-biophysics-box.model.json: proved
+tutorial-biophysics-cocci.model.json: proved
+tutorial-biophysics-competition.model.json: proved
+tutorial-biophysics-short-cells.model.json: proved
+tutorial-biophysics-two-types.model.json: proved
+tutorial-biophysics.model.json: proved
+tutorial-biopixel-trap.model.json: proved
+tutorial-chemotaxis.model.json: proved
+tutorial-conjugation.model.json: proved
+tutorial-danino-clock.model.json: proved
+tutorial-filament.model.json: proved
+tutorial-gene-expression-derepression.model.json: proved
+tutorial-gene-expression-dilution.model.json: proved
+tutorial-gene-expression-oscillator.model.json: proved
+tutorial-gene-expression.model.json: proved
+tutorial-gene-noise.model.json: proved
+tutorial-pillar-channel.model.json: proved
+tutorial-plasmid-segregation.model.json: proved
+tutorial-signaling-communication.model.json: proved
+tutorial-signaling-mutualism.model.json: proved
+tutorial-signaling.model.json: proved
+tutorial-simbol-circuits-bba-0002.model.json: proved
+tutorial-simbol-circuits-bba-0003.model.json: proved
+tutorial-simbol-circuits-bba-0004.model.json: proved
+tutorial-simbol-circuits-bba-0005.model.json: proved
+tutorial-simbol-circuits-bba-i5200.model.json: proved
+tutorial-simbol-circuits.model.json: proved
+tutorial-sticky-mat.model.json: proved
+a-change-that-forgets-an-assignment.model.json: refused
+  strain a assigns A, and b, which its cells become, does not
+a-count-that-makes-itself.model.json: refused
+  the count n may run away, since it feeds its own increase
+a-count-that-speeds-growth.model.json: proved
+assignment-that-jumps.model.json: refused
+  strain cell: the value assigned to A may jump, or divide by zero, or take a logarithm or a root of what can be zero
+assignment-that-reads-itself.model.json: refused
+  strain cell: an assigned species depends on itself
+changes-a-distance-apart.model.json: proved
+changes-that-circle-by-length.model.json: refused
+  changes of strain on conditions form a loop, along which no sum of levels has to travel from one condition to another
+changes-that-undo-each-other.model.json: refused
+  changes of strain on conditions form a loop, along which no sum of levels has to travel from one condition to another
+channel.model.json: proved
+death-by-a-level.model.json: proved
+death-by-an-equality.model.json: refused
+  strain cell: a condition for division, death, or a change of strain is not built from comparisons that vary continuously
+degradation-may-be-negative.model.json: refused
+  strain cell: the degradation of S may be negative, or may jump, or divide by zero, or take a logarithm or a root of what can be zero
+dish-no-wider-than-a-cell.model.json: refused
+  a round wall around the cells is no wider than the thickest of them
+exchange-at-a-steady-rate.model.json: refused
+  strain cell: the exchange of S may be negative where there is none of it left
+exchange-in-proportion.model.json: proved
+expression-below-nothing.model.json: refused
+  strain cell: the expression of A may be negative where there is none of it left
+expression-by-a-logarithm.model.json: refused
+  strain cell: the expression of A may jump, or divide by zero, or take a logarithm or a root of what can be zero
+  strain cell: the expression of A may be negative where there is none of it left
+expression-with-repression.model.json: proved
+flow-that-answers-swimmers.model.json: not yet proved
+  not covered: a flow that is solved again as the cells move, where cells that swim by a signal may turn the flow between two pressures around, and with it the media that enter
+growth-by-a-root-of-a-level.model.json: refused
+  strain cell: growth may be negative, or may jump, or divide by zero, or take a logarithm or a root of what can be zero
+growth-by-a-steady-comparison.model.json: proved
+growth-divides-by-what-may-be-zero.model.json: refused
+  strain cell: growth may be negative, or may jump, or divide by zero, or take a logarithm or a root of what can be zero
+growth-may-be-negative.model.json: refused
+  strain cell: growth may be negative, or may jump, or divide by zero, or take a logarithm or a root of what can be zero
+growth-saturates.model.json: proved
+inherits-by-a-bounded-factor.model.json: proved
+inherits-by-a-negative-factor.model.json: refused
+  strain cell: A may start at a negative level, or be inherited by a negative factor
+levels-that-feed-each-other.model.json: proved
+levels-that-outrun-each-other.model.json: refused
+  the species A may run away, since it feeds its own increase
+matrix-that-keeps.model.json: proved
+matrix-that-multiplies.model.json: proved
+matrix-that-sheds-itself.model.json: refused
+  what cells shed may itself shed, multiply, gain molecules, or start with properties drawn at random
+pillar-in-the-stream.model.json: proved
+ports-that-touch.model.json: refused
+  two ports touch, none holds a pressure, one opens the floor or the ceiling, or a schedule is out of order or negative
+propensity-that-jumps.model.json: refused
+  strain cell: the propensity of reaction 0 may jump, or divide by zero, or take a logarithm or a root of what can be zero
+reservoir-that-is-fed-enough.model.json: proved
+reservoir-that-runs-dry.model.json: refused
+  the ports may draw more from a reservoir than they return and its feed replaces, or neither their speeds nor their pressures tell how much
+signal-that-cells-amplify.model.json: refused
+  the signal S may run away, since it feeds its own increase
+starts-below-nothing.model.json: refused
+  strain cell: A may start at a negative level, or be inherited by a negative factor
+swimmers-in-a-steady-flow.model.json: proved
+swimming-that-jumps.model.json: refused
+  strain cell: swimming or tumbling may jump, or divide by zero, or take a logarithm or a root of what can be zero
+wall-across-the-stream.model.json: not yet proved
+  not covered: walls that block signals inside the lattice of a Chamber with ports, where no way is found from a port that states a speed to one that holds a pressure
+wall-that-stands-free-of-the-ceiling.model.json: refused
+  walls that block signals in a Chamber with ports do not hang from its ceiling, so the fluid has no one depth over the floor for a flow to go by

@@ -11,8 +11,7 @@ namespace microsimulator {
 
 // What cells and porous regions exert on the fluid, at every site of a grid,
 // over the fluid's viscosity. The fluid's momentum balance gains `source` less
-// `drag` times its own velocity. Either is empty where there is none. Shallow
-// flow takes the mean of each over the depth of a column.
+// `drag` times its own velocity. Either is empty where there is none.
 struct FlowDrag {
   // The drag at a site on the fluid's velocity there, in inverse length
   // squared: an inverse permeability.
@@ -79,9 +78,10 @@ struct FlowPortBasis {
   }
 };
 
-// The two solvers of one flow. Shallow flow solves one pressure per column of
-// fluid, as flow between parallel plates whose gap varies, and needs fluid in
-// contiguous columns above one floor. Resolved flow solves the
+// The two solvers of one flow. Shallow flow solves for a pressure alone, with
+// the mobility of flow between parallel plates as far apart as the fluid is
+// deep, and needs fluid in contiguous columns above one floor. Its pressure
+// varies with depth only where the fluid's depth does. Resolved flow solves the
 // Stokes-Brinkman equations for the velocity on every face and the pressure at
 // every site, in any geometry the grid resolves.
 enum class FlowSolverKind : std::uint8_t {

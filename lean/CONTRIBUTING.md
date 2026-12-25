@@ -51,12 +51,13 @@ Before relying on a new example, break the kernel on purpose and see the test fa
 
 ```sh
 cd lean
-lake build --wfail MicroSimulator MicroSimulatorTest write_examples   # no warnings, no sorry
+lake build --wfail MicroSimulator MicroSimulatorTest write_examples check_model   # no warnings, no sorry
 lake lint
 lake env lean scripts/check_axioms.lean        # nothing beyond Lean's three axioms
 scripts/check_root_imports.sh                  # every module is in a root
 python3 scripts/check_layering.py              # every import goes down the list
 lake exe write_examples ../tests/examples      # leaves git clean, or commit what changed
+scripts/check_example_models.sh                # the same for the verdicts on the example models
 ```
 
 Continuous integration runs the same checks. `pre-commit run --all-files` covers formatting, and the list of kernels, and skips files git does not track, so stage new ones first.

@@ -219,7 +219,7 @@ describe("a strain", () => {
       tumblesInPlane: true,
       death: json(gfp.greaterThan(9)),
       transitions: [
-        { target: "sender", neighbors: ["sender"], probability: 0.25 },
+        { target: "sender", neighbors: ["sender"], rate: 0.25 },
         { target: "sender", condition: json(copies.equals(0)) },
       ],
       initialSpecies: [{ name: "GFP", value: { type: "Constant", value: 1 } }],
@@ -263,7 +263,8 @@ describe("a strain", () => {
     expect(() => strain("c").reacts({}, 1)).toThrowError(ModelError);
     expect(() => strain("c").reacts({ n: 0.5 }, 1)).toThrowError(ModelError);
     expect(() => onContactWith([], 0.5)).toThrowError(ModelError);
-    expect(() => onContactWith(["c"], 1.5)).toThrowError(ModelError);
+    expect(() => onContactWith(["c"], -1)).toThrowError(ModelError);
+    expect(() => onContactWith(["c"], 1, 0)).toThrowError(ModelError);
   });
 });
 
@@ -278,7 +279,7 @@ describe("an environment", () => {
       ],
     })
       .carrying(nutrient, { diffusion: 40, inlet: 10 })
-      .carrying(signal("AHL"), { inlet: pulse(0, 5, 10, 20) })
+      .carrying(signal("AHL"), { diffusion: 30, inlet: pulse(0, 5, 10, 20) })
       .removingCellsWhere(abs(cell.y).greaterThan(50))
       .removingCellsWhere(cell.x.lessThan(-10));
     expect(environment.toJSON()).toEqual({
@@ -299,6 +300,7 @@ describe("an environment", () => {
         { signal: "nutrient", diffusion: 40, inlet: { initial: 10 } },
         {
           signal: "AHL",
+          diffusion: 30,
           inlet: { initial: 0, times: [10, 20], values: [5, 0] },
         },
       ],
@@ -373,7 +375,9 @@ describe("a model builder", () => {
         "https://identifiers.org/taxonomy/562",
       )
       .reference("Model", "bqmodel:isDescribedBy", "https://doi.org/10.1000/x")
-      .inside(dish().carrying(nutrient).resolvedAt([2, 2, 0.75]))
+      .inside(
+        dish().carrying(nutrient, { diffusion: 40 }).resolvedAt([2, 2, 0.75]),
+      )
       .inoculate(ecoli, [
         {
           position: [1, 0, 0],

@@ -132,11 +132,9 @@ def test_a_reservoir_is_checked_when_the_model_is_built() -> None:
     with pytest.raises(ValueError, match="does not hold"):
         _loop([], inlet="missing")
     # A reservoir that only feeds a port has nothing to make up what it gives.
-    drained = _loop([ms.Reservoir("tank", 1.0e4)], outlet=None)
-    with pytest.raises(ValueError, match="draw more liquid"):
-        drained.step(0.01)
+    with pytest.raises(ValueError, match="draw more from a reservoir than they return"):
+        _loop([ms.Reservoir("tank", 1.0e4)], outlet=None)
     # A refused step leaves the model where it was.
-    assert (drained.time, drained.completed_steps) == (0.0, 0)
     small = _loop([ms.Reservoir("tank", 40.0, initial={_DYE: 1.0})])
     with pytest.raises(ValueError, match="half of what reservoir"):
         small.step(0.01)
@@ -165,8 +163,11 @@ def _reporting_loop(backend: ms.BackendKind) -> ms.Model:
         .with_reservoir(ms.Reservoir("tank", 1e4, initial={_DYE: 1}))
         .carrying(_DYE, ms.Medium(diffusion=5))
     )
+    # The report leaves binary32 once the cell is longer than 2.012.
     strain = (
-        ms.Strain("rod").grows(0.25).reports(ms.Species("report"), ms.log(2.012 - ms.cell.length))
+        ms.Strain("rod")
+        .grows(0.25)
+        .reports(ms.Species("report"), 1e38 * (283.4 * (ms.cell.length - 2)))
     )
     return (
         ms.Model.builder("loop")

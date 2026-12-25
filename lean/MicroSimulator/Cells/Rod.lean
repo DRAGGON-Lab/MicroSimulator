@@ -1,6 +1,6 @@
 module
 
-public import MicroSimulator.Calculus /- ℝ³ -/
+public import MicroSimulator.Foundations.Calculus /- ℝ³ -/
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic /- π -/
 
 /-!
@@ -91,6 +91,28 @@ theorem L_pos : 0 < rod.L := by
   unfold L
   linarith
 
+/-- The biomass is positive. -/
+theorem B_pos : 0 < rod.B := by
+  have l_nonneg := rod.l_nonneg
+  have r_pos := rod.r_pos
+  unfold B
+  positivity
+
+/-- A rod that is at least as thick as `r₀` has at least the biomass `2πr₀³`. -/
+theorem le_B {r₀ : ℝ} (r₀_nonneg : 0 ≤ r₀) (thick : r₀ ≤ rod.r) : 2 * π * r₀ ^ 3 ≤ rod.B := by
+  have l_nonneg := rod.l_nonneg
+  have cube := pow_le_pow_left₀ r₀_nonneg thick 3
+  have more : 0 ≤ π * rod.r ^ 2 * rod.l := by positivity
+  unfold B
+  nlinarith [pi_pos]
+
+/-- The capsule volume is positive. -/
+theorem capsuleVolume_pos : 0 < rod.capsuleVolume := by
+  have l_nonneg := rod.l_nonneg
+  have r_pos := rod.r_pos
+  unfold capsuleVolume
+  positivity
+
 /-- **Biomass exceeds capsule volume** by `(2/3)πr³`, half the volume of the two caps. -/
 theorem B_sub_capsuleVolume : rod.B - rod.capsuleVolume = 2 / 3 * π * rod.r ^ 3 := by
   unfold B capsuleVolume
@@ -103,6 +125,35 @@ theorem capsuleVolume_lt_B : rod.capsuleVolume < rod.B := by
     have r_cubed_pos := pow_pos rod.r_pos 3
     positivity
   linarith
+
+open Classical in
+/-- **The rod turned towards** the vector `d`, about its center. No vector leaves it as it is. -/
+noncomputable def towards (d : ℝ³) : Rod where
+  x := rod.x
+  p := if d = 0 then rod.p else ‖d‖⁻¹ • d
+  l := rod.l
+  r := rod.r
+  unit_p := by
+    split_ifs with none
+    · exact rod.unit_p
+    · rw [norm_smul, norm_inv, norm_norm, inv_mul_cancel₀ (norm_ne_zero_iff.mpr none)]
+  l_nonneg := rod.l_nonneg
+  r_pos := rod.r_pos
+
+/-- **The rod made longer** by `d` at the same center, or shorter where `d` is negative. No rod is
+shorter than a point. -/
+def lengthened (d : ℝ) : Rod where
+  x := rod.x
+  p := rod.p
+  l := max (rod.l + d) 0
+  r := rod.r
+  unit_p := rod.unit_p
+  l_nonneg := le_max_right _ _
+  r_pos := rod.r_pos
+
+/-- A turn does not change the biomass. -/
+theorem B_towards (d : ℝ³) : (rod.towards d).B = rod.B :=
+  rfl
 
 end Rod
 

@@ -1,6 +1,8 @@
 // An SBML model of the supported subset compiles to the rates of change of
 // its species, and anything outside the subset is refused by name.
 
+#include "microsimulator/sbml.hpp"
+
 #include <cassert>
 #include <cmath>
 #include <cstdio>
@@ -8,8 +10,6 @@
 #include <string>
 #include <string_view>
 #include <vector>
-
-#include "microsimulator/sbml.hpp"
 
 namespace {
 
@@ -103,10 +103,10 @@ void test_a_model_compiles_to_its_species_rates() {
   // From zero, A loses k A once, and B gains it twice.
   const auto& loss = model.species_rates[0];
   const auto& gain = model.species_rates[1];
-  assert((operations(loss) == std::vector<ms::RateOp>{constant, constant, species, multiply,
-                                                      subtract}));
-  assert((operations(gain) == std::vector<ms::RateOp>{constant, constant, constant, species,
-                                                      multiply, multiply, add}));
+  assert((operations(loss) ==
+          std::vector<ms::RateOp>{constant, constant, species, multiply, subtract}));
+  assert((operations(gain) ==
+          std::vector<ms::RateOp>{constant, constant, constant, species, multiply, multiply, add}));
   assert(loss.operands()[1].operands()[0].value() == 0.5F);
   assert(loss.operands()[1].operands()[1].symbol() == "substrate");
   assert(gain.operands()[1].operands()[0].value() == 2.0F);
@@ -128,24 +128,25 @@ void test_a_model_compiles_to_its_species_rates() {
   assert(shared.species()[0].name == "A" && shared.species()[1].name == "B");
 
   // A boundary species keeps its level.
-  const auto bounded = ms::parse_sbml(
-      with(conversion, "initialAmount=\"0.25\"\n               hasOnlySubstanceUnits=\"false\" "
-                       "boundaryCondition=\"false\"",
-           "initialAmount=\"0.25\"\n               hasOnlySubstanceUnits=\"false\" "
-           "boundaryCondition=\"true\""));
+  const auto bounded =
+      ms::parse_sbml(with(conversion,
+                          "initialAmount=\"0.25\"\n               hasOnlySubstanceUnits=\"false\" "
+                          "boundaryCondition=\"false\"",
+                          "initialAmount=\"0.25\"\n               hasOnlySubstanceUnits=\"false\" "
+                          "boundaryCondition=\"true\""));
   assert(bounded.species_rates[1].operation() == ms::RateOp::constant);
   assert(bounded.species_rates[1].value() == 0.0F);
 }
 
 void test_kinetic_laws_take_arithmetic_over_names_and_literals() {
   using enum ms::RateOp;
-  const auto law = ms::parse_sbml(with_law(
-      "<apply><plus/>"
-      "<apply><minus/><ci>A</ci></apply>"
-      "<apply><divide/><apply><power/><ci>A</ci><cn type=\"integer\">2</cn></apply>"
-      "<ci>cell</ci></apply>"
-      "<apply><exp/><apply><ln/><ci>A</ci></apply></apply>"
-      "</apply>"));
+  const auto law = ms::parse_sbml(
+      with_law("<apply><plus/>"
+               "<apply><minus/><ci>A</ci></apply>"
+               "<apply><divide/><apply><power/><ci>A</ci><cn type=\"integer\">2</cn></apply>"
+               "<ci>cell</ci></apply>"
+               "<apply><exp/><apply><ln/><ci>A</ci></apply></apply>"
+               "</apply>"));
   assert((operations(law.species_rates[0]) ==
           std::vector<ms::RateOp>{constant, species, negate, species, constant, power, constant,
                                   divide, add, species, logarithm, exponential, add, subtract}));
@@ -155,10 +156,10 @@ void test_kinetic_laws_take_arithmetic_over_names_and_literals() {
   assert(std::abs(value_of("<exponentiale/>") - 2.7182817F) < 1.0e-6F);
   assert(std::abs(value_of("<pi/>") - 3.1415927F) < 1.0e-6F);
   // A local parameter stands ahead of a global one of its name.
-  const auto local = ms::parse_sbml(with(
-      conversion, "<kineticLaw>",
-      "<kineticLaw><listOfLocalParameters><localParameter id=\"k\" value=\"2\"/>"
-      "</listOfLocalParameters>"));
+  const auto local = ms::parse_sbml(
+      with(conversion, "<kineticLaw>",
+           "<kineticLaw><listOfLocalParameters><localParameter id=\"k\" value=\"2\"/>"
+           "</listOfLocalParameters>"));
   assert(local.species_rates[0].operands()[1].operands()[0].value() == 2.0F);
   // Annotated and prefixed MathML reads as the expression it holds.
   assert(value_of("<semantics><cn>7</cn><annotation>seven</annotation></semantics>") == 7.0F);
@@ -171,8 +172,9 @@ void test_what_is_outside_the_subset_is_refused() {
   assert_refused("<model/>", "root element is not sbml");
   assert_refused(with(conversion, "level=\"3\" version=\"2\"", "level=\"2\" version=\"5\""),
                  "Level 3 Version 2");
-  assert_refused(with(conversion, "version=\"2\">", "version=\"2\" xmlns:fbc=\"x\" "
-                                                   "fbc:required=\"true\">"),
+  assert_refused(with(conversion, "version=\"2\">",
+                      "version=\"2\" xmlns:fbc=\"x\" "
+                      "fbc:required=\"true\">"),
                  "SBML package 'fbc' is required");
   assert_refused(with(conversion, "<model id=\"conversion\" name=\"A to B\">", "<notmodel>"),
                  "invalid");
@@ -182,9 +184,9 @@ void test_what_is_outside_the_subset_is_refused() {
                       "<compartment id=\"cell\" size=\"1\" constant=\"true\"/>"
                       "<compartment id=\"other\" size=\"1\" constant=\"true\"/>"),
                  "exactly one compartment");
-  assert_refused(with(conversion, "value=\"0.5\" constant=\"true\"",
-                      "value=\"0.5\" constant=\"false\""),
-                 "global parameter 'k' must be constant");
+  assert_refused(
+      with(conversion, "value=\"0.5\" constant=\"true\"", "value=\"0.5\" constant=\"false\""),
+      "global parameter 'k' must be constant");
   assert_refused(with(conversion, "value=\"0.5\" constant=\"true\"", "value=\"0.5\""),
                  "must state constant as true or false");
   assert_refused(with(conversion, "value=\"0.5\"", "value=\"1e40\""), "finite float32");
@@ -194,9 +196,9 @@ void test_what_is_outside_the_subset_is_refused() {
   assert_refused(with(conversion, "compartment=\"cell\" initialConcentration",
                       "compartment=\"elsewhere\" initialConcentration"),
                  "is not in compartment 'cell'");
-  assert_refused(with(conversion, "species=\"A\" stoichiometry=\"1\"",
-                      "species=\"C\" stoichiometry=\"1\""),
-                 "references unknown species 'C'");
+  assert_refused(
+      with(conversion, "species=\"A\" stoichiometry=\"1\"", "species=\"C\" stoichiometry=\"1\""),
+      "references unknown species 'C'");
   assert_refused(with(conversion, "stoichiometry=\"2\" constant=\"true\"",
                       "stoichiometry=\"2\" constant=\"false\""),
                  "uses dynamic stoichiometry");

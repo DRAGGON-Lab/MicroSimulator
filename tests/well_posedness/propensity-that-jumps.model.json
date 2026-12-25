@@ -1,0 +1,42 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "propensity-that-jumps"
+  },
+  "spec": {
+    "strains": [
+      {
+        "name": "cell",
+        "reactions": [
+          {
+            "changes": [
+              {
+                "name": "n",
+                "value": 1
+              }
+            ],
+            "propensity": {
+              "op": "Greater",
+              "args": [
+                {
+                  "cell": "Length"
+                },
+                3
+              ]
+            }
+          }
+        ],
+        "initialProperties": [
+          {
+            "name": "n",
+            "value": {
+              "type": "Constant",
+              "value": 2
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

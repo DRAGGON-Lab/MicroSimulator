@@ -2,7 +2,6 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <span>
 #include <vector>
 
 #include "core/device_types.hpp"
@@ -40,9 +39,5 @@ struct DepositPlan {
 // Validates a deposit and lays it out for the kernels.
 [[nodiscard]] DepositPlan plan_deposit(const SignalGridSpec& spec, const DepositCells& cells,
                                        const BiomassDepositParameters& parameters);
-
-// Throws when a cell's tent reached no fluid site. `status` holds the value
-// deposit_cell_weights returned for each cell.
-void check_deposit_status(std::span<const std::uint32_t> status);
 
 }  // namespace microsimulator::detail

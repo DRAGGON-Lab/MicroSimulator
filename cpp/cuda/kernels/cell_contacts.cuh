@@ -113,10 +113,18 @@ __device__ inline ContactPointPair capsule_closest_points(ContactCapsule first,
                             (second_start + (second_delta * second_parameter)));
 }
 
-// The one or two contact points of a pair. Nearly parallel cells whose
-// projections overlap touch at both ends of the overlap.
+// The one or two contact points of a pair and the share of a contact's
+// stiffness that each has.
+//
+// Cells side by side touch at both ends of the length they share, and cells
+// that cross touch where their centerlines are closest. One passes into the
+// other without a jump. As the axes turn apart, up to the sine
+// `parallel_sine_threshold`, both points move to the closest ones and their
+// shares fall from one each to one between them. The shares fall the same way
+// as the shared length does from the width of a contact to none.
 struct ContactPointPairs {
   ContactPointPair pairs[2];
+  float share;
   uint count;
 };
 
@@ -127,33 +135,30 @@ __device__ inline ContactPointPairs capsule_contact_points(ContactCapsule first,
   ContactPointPairs result;
   float axis_dot = fminf(fmaxf(dot(first.axis, second.axis), -1.0f), 1.0f);
   float sine_squared = 1.0f - (axis_dot * axis_dot);
-  float sine = sqrtf(sine_squared > 0.0f ? sine_squared : 0.0f);
-  if (sine > parallel_sine_threshold || first.length <= epsilon || second.length <= epsilon) {
-    result.pairs[0] = capsule_closest_points(first, second, epsilon);
-    result.count = 1u;
-    return result;
-  }
+  float turned =
+      fminf(fmaxf(sine_squared, 0.0f) / (parallel_sine_threshold * parallel_sine_threshold), 1.0f);
+  ContactPointPair closest = capsule_closest_points(first, second, epsilon);
   float first_half = first.length * 0.5f;
   float second_half = second.length * 0.5f;
   float center_coordinate = dot((second.center - first.center), first.axis);
   float projected_second_half = second_half * fabsf(axis_dot);
   float begin_candidate = center_coordinate - projected_second_half;
   float end_candidate = center_coordinate + projected_second_half;
-  float overlap_begin = -first_half < begin_candidate ? begin_candidate : -first_half;
-  float overlap_end = end_candidate < first_half ? end_candidate : first_half;
-  if (overlap_end - overlap_begin <= epsilon) {
-    result.pairs[0] = capsule_closest_points(first, second, epsilon);
-    result.count = 1u;
-    return result;
-  }
-  result.count = 2u;
+  float overlap_begin = fminf(fmaxf(begin_candidate, -first_half), first_half);
+  float overlap_end = fminf(fmaxf(end_candidate, -first_half), first_half);
+  float beside =
+      (1.0f - turned) * fminf((overlap_end - overlap_begin) / (first.radius + second.radius), 1.0f);
+  result.count = beside > 0.0f ? 2u : 1u;
+  result.share = beside > 0.0f ? 0.5f * (1.0f + beside) : 1.0f;
   for (uint ordinal = 0u; ordinal < 2u; ++ordinal) {
     float first_parameter = ordinal == 0u ? overlap_begin : overlap_end;
     float3 point_on_first = (first.center + (first.axis * first_parameter));
     float second_parameter =
         fminf(fmaxf(dot((point_on_first - second.center), second.axis), -second_half), second_half);
+    float3 point_on_second = (second.center + (second.axis * second_parameter));
     result.pairs[ordinal] =
-        contact_point_pair(point_on_first, (second.center + (second.axis * second_parameter)));
+        contact_point_pair(point_on_first + ((closest.first - point_on_first) * turned),
+                           point_on_second + ((closest.second - point_on_second) * turned));
   }
   return result;
 }
@@ -163,35 +168,14 @@ __device__ inline float3 contact_normalized(float3 value) {
 }
 
 // The unit normal from the first cell to the second at a contact point pair.
-// Coincident points take the normal of the plane of the two axes, then the
-// transverse direction between the centers, then the coordinate axis least
-// aligned with the first cell's.
-__device__ inline float3 capsule_contact_normal(ContactCapsule first, ContactCapsule second,
-                                                ContactPointPair points, float epsilon) {
+// Points that coincide have none, and a contact there has no weight, so any
+// unit vector serves.
+__device__ inline float3 capsule_contact_normal(ContactPointPair points, float epsilon) {
   float3 point_delta = (points.second - points.first);
   if (length(point_delta) > epsilon) {
     return contact_normalized(point_delta);
   }
-  float3 axes_cross = cross(first.axis, second.axis);
-  if (length(axes_cross) > epsilon) {
-    return contact_normalized(axes_cross);
-  }
-  float3 center_delta = (second.center - first.center);
-  float3 transverse = (center_delta - (first.axis * dot(center_delta, first.axis)));
-  if (length(transverse) > epsilon) {
-    return contact_normalized(transverse);
-  }
-  float3 least = make_float3(1.0f, 0.0f, 0.0f);
-  float least_alignment = fabsf(dot(first.axis, least));
-  for (uint axis = 1u; axis < 3u; ++axis) {
-    float3 basis = make_float3(0.0f, axis == 1u ? 1.0f : 0.0f, axis == 2u ? 1.0f : 0.0f);
-    float alignment = fabsf(dot(first.axis, basis));
-    if (alignment < least_alignment) {
-      least = basis;
-      least_alignment = alignment;
-    }
-  }
-  return contact_normalized(cross(first.axis, least));
+  return make_float3(0.0f, 0.0f, 1.0f);
 }
 
 // The contacts of one candidate pair whose separation is below the margin.
@@ -210,15 +194,20 @@ __device__ inline CellPairEvaluation cell_pair_evaluate(CellContactData data, co
   result.count = 0u;
   for (uint ordinal = 0u; ordinal < points.count; ++ordinal) {
     ContactPointPair pair = points.pairs[ordinal];
-    float separation = length((pair.second - pair.first)) - (first.radius + second.radius);
+    float distance = length((pair.second - pair.first));
+    float separation = distance - (first.radius + second.radius);
     if (!(separation < data.activation_margin)) {
       continue;
     }
-    float3 normal = capsule_contact_normal(first, second, pair, data.degeneracy_epsilon);
+    float3 normal = capsule_contact_normal(pair, data.degeneracy_epsilon);
     float3 point = (pair.first + (normal * first.radius));
+    // Centerlines that meet have no normal, so the push fades out over the last
+    // half radius before they do.
+    float reach = 0.5f * fminf(first.radius, second.radius);
+    float weight = points.share * fminf(distance / reach, 1.0f);
     CellContactRecord record;
     record.point = make_float4(point.x, point.y, point.z, separation);
-    record.normal = make_float4(normal.x, normal.y, normal.z, 0.0f);
+    record.normal = make_float4(normal.x, normal.y, normal.z, weight);
     record.first = candidate.x;
     record.second = candidate.y;
     record.ordinal = ordinal;

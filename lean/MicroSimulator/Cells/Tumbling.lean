@@ -2,6 +2,9 @@ module
 
 public import Mathlib.Analysis.SpecialFunctions.Exp
 public import Mathlib.Analysis.SpecialFunctions.ExpDeriv
+public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
+public import Mathlib.Topology.UnitInterval /- unitInterval -/
+public import MicroSimulator.Foundations.Calculus /- ℝ³ -/
 
 /-!
 # Runs and tumbles
@@ -15,6 +18,16 @@ the probability `exp (-α t)`.
 Over a step `Δt` a cell tumbles with the probability `1 - exp (-α Δt)`. Two steps in a row leave a
 run whole as often as the one step that covers them, so how often cells tumble does not depend on
 how time is divided.
+
+## Directions
+
+A direction that points every way alike has a height `h` along `z` that is even between `-1` and
+`1`, as Archimedes found of the areas of bands on a sphere, and an angle `θ` around `z` that is even
+as well,
+
+  `(√(1 - h²) cos θ, √(1 - h²) sin θ, h)`.
+
+In a plane the angle alone decides, `(cos θ, sin θ, 0)`.
 
 ## Spreading
 
@@ -66,6 +79,30 @@ theorem tumbleChance_mem_Icc {α Δt : ℝ} (α_nonneg : 0 ≤ α) (Δt_nonneg :
   have survives : Real.exp (-(α * Δt)) ≤ 1 :=
     Real.exp_le_one_iff.mpr (neg_nonpos.mpr (mul_nonneg α_nonneg Δt_nonneg))
   exact ⟨sub_nonneg.mpr survives, sub_le_self _ (Real.exp_pos _).le⟩
+
+/-- **The direction after a tumble**, for the numbers `u`: every way alike, or every way in the
+plane of `x` and `y`. -/
+noncomputable def tumbleDirection (inPlane : Bool) (u : ℕ → unitInterval) : ℝ³ :=
+  let θ : ℝ := 2 * Real.pi * u 0
+  let h : ℝ := if inPlane then 0 else 2 * u 1 - 1
+  WithLp.toLp 2 ![√(1 - h ^ 2) * Real.cos θ, √(1 - h ^ 2) * Real.sin θ, h]
+
+/-- **A direction has length one.** -/
+theorem norm_tumbleDirection (inPlane : Bool) (u : ℕ → unitInterval) :
+    ‖tumbleDirection inPlane u‖ = 1 := by
+  have inside : (0 : ℝ) ≤ 1 - (if inPlane then 0 else 2 * (u 1 : ℝ) - 1) ^ 2 := by
+    have nonneg := (u 1).2.1
+    have le_one := (u 1).2.2
+    split_ifs
+    · norm_num
+    · nlinarith
+  have square : ‖tumbleDirection inPlane u‖ ^ 2 = 1 := by
+    rw [EuclideanSpace.real_norm_sq_eq, Fin.sum_univ_three]
+    simp only [tumbleDirection, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
+    rw [mul_pow, mul_pow, Real.sq_sqrt inside]
+    linear_combination (1 - (if inPlane then 0 else 2 * (u 1 : ℝ) - 1) ^ 2) *
+      Real.cos_sq_add_sin_sq (2 * Real.pi * u 0)
+  exact (pow_eq_one_iff_of_nonneg (norm_nonneg _) two_ne_zero).mp square
 
 /-- **The mean square distance** a cell of speed `w` goes in a time `t`, tumbling at the
 rate `α`. -/

@@ -1,6 +1,8 @@
 // A photomask drawing is read as polylines, and its closed axis-aligned
 // rectangles are found among them and matched by size.
 
+#include "microsimulator/masks.hpp"
+
 #include <cassert>
 #include <cmath>
 #include <cstdlib>
@@ -11,8 +13,6 @@
 #include <string>
 #include <string_view>
 #include <vector>
-
-#include "microsimulator/masks.hpp"
 
 namespace {
 
@@ -77,14 +77,12 @@ void test_unusable_drawings_are_refused() {
       [] { (void)ms::parse_mask_polylines("  0\nSECTION\n  2\nHEADER\n  0\nENDSEC\n  0\nEOF\n"); },
       "no model-space polylines");
   for (const std::string_view bad : {"nan", "inf", "1_0", "1.0x", ""}) {
-    assert_refused(
-        [&] {
-          (void)ms::parse_mask_polylines(with(drawing, "+1.0E0", bad));
-        },
-        "malformed 10 group");
+    assert_refused([&] { (void)ms::parse_mask_polylines(with(drawing, "+1.0E0", bad)); },
+                   "malformed 10 group");
   }
-  assert_refused([] { (void)ms::parse_mask_polylines(with(drawing, " 70\n1\n 10\n0", " 70\nx\n 10\n0")); },
-                 "malformed 70 group");
+  assert_refused(
+      [] { (void)ms::parse_mask_polylines(with(drawing, " 70\n1\n 10\n0", " 70\nx\n 10\n0")); },
+      "malformed 70 group");
 
   const auto directory = std::filesystem::temp_directory_path() / "microsimulator-masks-test";
   std::filesystem::create_directories(directory);

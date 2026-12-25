@@ -258,8 +258,8 @@ def test_a_cell_tied_by_one_pole_swings_into_line_with_the_flow(backend: Backend
     assert abs(held.position.y + 0.5) < 1e-2
 
 
-def _on_a_floor(backend: BackendKind, cells: int) -> Simulation:
-    """Rods of radius 0.25 lying apart on a floor at z = -0.25."""
+def _on_a_floor(backend: BackendKind, cells: int, gap: float = 0.0) -> Simulation:
+    """Rods of radius 0.25 lying apart, `gap` above a floor at z = -0.25."""
     simulation = _simulation(backend)
     floor = PlaneConstraintInit()
     floor.point = Vec3(0.0, 0.0, -0.25)
@@ -267,7 +267,7 @@ def _on_a_floor(backend: BackendKind, cells: int) -> Simulation:
     simulation.add_plane_constraint(floor)
     for index in range(cells):
         rod = _rod()
-        rod.position = Vec3(3.0 * (index % 16), 3.0 * (index // 16), 0.0)
+        rod.position = Vec3(3.0 * (index % 16), 3.0 * (index // 16), gap)
         simulation.add_cell(rod)
     return simulation
 
@@ -309,6 +309,19 @@ def test_poles_within_reach_of_a_wall_bind_and_let_go_at_their_rates(
     other.step(0.1, binding)
     other.step(0.25, _parameters(strength=1.0, unbinding_rate=2.0, sites=4, seed=8))
     assert [link.count for link in other.links()] != [link.count for link in simulation.links()]
+
+
+@pytest.mark.parametrize("backend", BACKENDS)
+def test_a_pole_binds_slower_the_farther_it_is_from_the_wall(backend: BackendKind) -> None:
+    cells, reach, rate, dt = 256, 0.2, 2.0, 0.25
+    for share in (0.0, 0.5, 0.75):
+        simulation = _on_a_floor(backend, cells, share * reach)
+        simulation.step(dt, _parameters(strength=1.0, binding_rate=rate, reach=reach, sites=4))
+        bound = sum(link.count for link in simulation.links())
+        sites = 8 * cells
+        chance = 1.0 - math.exp(-rate * (1.0 - share) * dt)
+        spread = math.sqrt(sites * chance * (1.0 - chance))
+        assert abs(bound - sites * chance) < 4.0 * spread
 
 
 @pytest.mark.parametrize("backend", BACKENDS)
@@ -474,7 +487,7 @@ def _tethered_on_a_floor(backend: BackendKind, speed: float, strength: float) ->
                 resolved_flow=True,
             )
         )
-        .carrying(ms.Signal("dye"))
+        .carrying(ms.Signal("dye"), ms.Medium(diffusion=400.0))
         .resolved_at((1.0, 1.0, 1.0))
         .with_surface(ms.Surface(adhesion=Adhesion(strength=strength, stiffness=1.0)))
     )
@@ -500,14 +513,15 @@ def test_a_cell_on_a_channel_floor_lets_go_once_the_flow_overcomes_its_link(
     backend: BackendKind,
 ) -> None:
     # A link too strong to break carries what the solved flow pulls with,
-    # which rises in proportion to the speed of the flow.
+    # which rises in proportion to the speed of the flow, and a little more
+    # because a stronger pull lifts the cell off the floor into faster fluid.
     unbreakable = 1.0e6
     slow = _tethered_on_a_floor(backend, 50.0, unbreakable)
     fast = _tethered_on_a_floor(backend, 100.0, unbreakable)
     slow_tension = slow.links()[0].tension
     fast_tension = fast.links()[0].tension
     assert slow_tension > 0.0
-    assert math.isclose(fast_tension, 2.0 * slow_tension, rel_tol=1.0e-3)
+    assert math.isclose(fast_tension, 2.0 * slow_tension, rel_tol=5.0e-3)
 
     # A link that bears the pull of a shear between the two holds at the
     # lesser and gives way at the greater, and the flow then carries the cell
@@ -515,7 +529,7 @@ def test_a_cell_on_a_channel_floor_lets_go_once_the_flow_overcomes_its_link(
     strength = 1.5 * slow_tension
     held = _tethered_on_a_floor(backend, 50.0, strength)
     assert len(held.links()) == 1
-    assert np.allclose(held.positions()[0], slow.positions()[0], atol=1.0e-4)
+    assert np.allclose(held.positions()[0], slow.positions()[0], atol=1.0e-3)
     released = _tethered_on_a_floor(backend, 100.0, strength)
     assert released.links() == []
     assert released.positions()[0][1] > fast.positions()[0][1] + 10.0

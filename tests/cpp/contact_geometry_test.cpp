@@ -1,3 +1,5 @@
+#include <algorithm>
+#include <array>
 #include <cassert>
 #include <cmath>
 #include <cstddef>
@@ -6,8 +8,8 @@
 #include <tuple>
 
 #include "../find_contacts.hpp"
-#include "microsimulator/contact_graph.hpp"
 #include "core/simulation.hpp"
+#include "microsimulator/contact_graph.hpp"
 
 namespace {
 
@@ -81,8 +83,7 @@ void test_parallel_overlap_uses_two_contacts() {
 void test_neighbors_use_sorted_stable_ids_after_division() {
   microsimulator::WorldState state;
   const auto parent = add_capsule(state, {0.0F, 0.0F, 0.0F}, {1.0F, 0.0F, 0.0F}, 4.0F);
-  const auto neighbor =
-      add_capsule(state, {0.0F, 0.8F, 0.0F}, {1.0F, 0.0F, 0.0F}, 4.0F);
+  const auto neighbor = add_capsule(state, {0.0F, 0.8F, 0.0F}, {1.0F, 0.0F, 0.0F}, 4.0F);
   const auto [first_daughter, second_daughter] = state.divide(parent);
 
   const auto graph = microsimulator::test::find_cell_contacts(state);
@@ -134,6 +135,71 @@ void test_skew_and_coincident_contacts_have_finite_normals() {
   }
 }
 
+// What a pair's contacts push the second capsule with, in units of the contact
+// stiffness: the force and the moment about its center.
+struct Push {
+  std::array<double, 6> parts{};
+};
+
+Push push_on_second(const microsimulator::Vec3& center, const microsimulator::Vec3& axis) {
+  microsimulator::WorldState state;
+  add_capsule(state, {0.0F, 0.0F, 0.0F}, {1.0F, 0.0F, 0.0F}, 3.0F);
+  add_capsule(state, center, axis, 3.0F);
+  const auto graph = microsimulator::test::find_cell_contacts(state);
+  Push push;
+  for (const auto& contact : graph.contacts()) {
+    const double force = contact.weight * std::max(0.0F, -contact.signed_separation);
+    const std::array<double, 3> normal{contact.normal.x, contact.normal.y, contact.normal.z};
+    const std::array<double, 3> arm{contact.point_on_first.x - center.x,
+                                    contact.point_on_first.y - center.y,
+                                    contact.point_on_first.z - center.z};
+    for (std::size_t axis_index = 0; axis_index < 3; ++axis_index) {
+      const auto next = (axis_index + 1) % 3;
+      const auto last = (axis_index + 2) % 3;
+      push.parts.at(axis_index) += force * normal.at(axis_index);
+      push.parts.at(3 + axis_index) +=
+          force * (arm.at(next) * normal.at(last) - arm.at(last) * normal.at(next));
+    }
+  }
+  return push;
+}
+
+// Moves the second capsule in equal small steps and asserts that no step
+// changes the push by more than a bounded slope allows.
+template <typename Place>
+void assert_push_has_no_jump(Place place) {
+  constexpr int steps = 2000;
+  constexpr double most_change = 0.03;
+  auto last = place(0.0F);
+  for (int step = 1; step <= steps; ++step) {
+    const auto next = place(static_cast<float>(step) / static_cast<float>(steps));
+    for (std::size_t part = 0; part < next.parts.size(); ++part) {
+      assert(std::abs(next.parts.at(part) - last.parts.at(part)) < most_change);
+    }
+    last = next;
+  }
+}
+
+void test_push_has_no_jump_as_capsules_cross_turn_and_slide() {
+  // One centerline passes through the other.
+  assert_push_has_no_jump(
+      [](float at) { return push_on_second({0.3F, 0.0F, 1.0F - 2.0F * at}, {0.0F, 1.0F, 0.0F}); });
+  // Stacked capsules turn from side by side to across each other.
+  assert_push_has_no_jump([](float at) {
+    const float angle = 0.4F * at;
+    return push_on_second({0.0F, 0.0F, 0.9F}, {std::cos(angle), std::sin(angle), 0.0F});
+  });
+  // Capsules side by side slide past each other's ends.
+  assert_push_has_no_jump(
+      [](float at) { return push_on_second({4.0F * at, 0.9F, 0.0F}, {1.0F, 0.0F, 0.0F}); });
+}
+
+void test_capsules_whose_centerlines_meet_do_not_push() {
+  for (const auto part : push_on_second({0.0F, 0.0F, 0.0F}, {0.0F, 1.0F, 0.0F}).parts) {
+    assert(std::abs(part) < 1.0e-6);
+  }
+}
+
 void test_contact_graph_has_no_per_cell_limit() {
   microsimulator::WorldState state;
   constexpr std::size_t capsule_count = 31;
@@ -152,11 +218,9 @@ void test_distant_cells_do_not_touch() {
   microsimulator::WorldState sparse;
   constexpr std::size_t capsule_count = 2048;
   for (std::size_t index = 0; index < capsule_count; ++index) {
-    add_capsule(sparse, {static_cast<float>(index) * 10.0F, 0.0F, 0.0F},
-                {1.0F, 0.0F, 0.0F});
+    add_capsule(sparse, {static_cast<float>(index) * 10.0F, 0.0F, 0.0F}, {1.0F, 0.0F, 0.0F});
   }
   assert(microsimulator::test::find_cell_contacts(sparse).empty());
-
 }
 
 void test_sweep_and_prune_matches_exhaustive_oracle() {
@@ -266,6 +330,8 @@ int main() {
   test_neighbors_use_sorted_stable_ids_after_division();
   test_neighbor_lookup_checks_slot_bounds();
   test_skew_and_coincident_contacts_have_finite_normals();
+  test_push_has_no_jump_as_capsules_cross_turn_and_slide();
+  test_capsules_whose_centerlines_meet_do_not_push();
   test_contact_graph_has_no_per_cell_limit();
   test_distant_cells_do_not_touch();
   test_sweep_and_prune_matches_exhaustive_oracle();

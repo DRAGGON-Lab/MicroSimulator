@@ -1,0 +1,30 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "invalid"
+  },
+  "spec": {
+    "strains": [
+      {
+        "name": "cell",
+        "expression": [
+          {
+            "name": "A",
+            "value": {
+              "op": "Multiply",
+              "args": [
+                {
+                  "species": "A"
+                },
+                {
+                  "species": "A"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

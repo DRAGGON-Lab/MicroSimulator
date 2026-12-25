@@ -1,0 +1,60 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "flow-that-answers-swimmers"
+  },
+  "spec": {
+    "strains": [
+      {
+        "name": "cell",
+        "swimming": {
+          "op": "Multiply",
+          "args": [
+            0.1,
+            {
+              "signal": "S"
+            }
+          ]
+        }
+      }
+    ],
+    "environment": {
+      "device": {
+        "type": "Chamber",
+        "lattice": {
+          "shape": [
+            20,
+            20,
+            4
+          ]
+        },
+        "wallsBlockSignals": true,
+        "ports": [
+          {
+            "side": "XLower",
+            "pressure": 5
+          },
+          {
+            "side": "XUpper",
+            "pressure": 0
+          }
+        ]
+      },
+      "media": [
+        {
+          "signal": "S",
+          "diffusion": 10,
+          "inlet": {
+            "initial": 1
+          }
+        }
+      ]
+    },
+    "numerics": {
+      "flow": {
+        "resolveInterval": 1
+      }
+    }
+  }
+}

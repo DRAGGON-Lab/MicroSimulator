@@ -6,10 +6,11 @@
 
 namespace microsimulator::detail {
 
-RateLaunch plan_rates(const WorldState& state, const SignalGrid* grid, const RatePlan& plan,
+RateLaunch plan_rates(const WorldState& state, const SignalGrid* grid,
+                      std::span<const FluidContact> contacts, const RatePlan& plan,
                       std::span<const float> previous_lengths, std::span<const float> increments,
                       float dt) {
-  validate_rate_step(state, grid, plan, previous_lengths, increments, dt);
+  validate_rate_step(state, grid, contacts, plan, previous_lengths, increments, dt);
   RateLaunch launch;
   if (grid != nullptr) {
     const auto& spec = grid->spec();
@@ -47,6 +48,9 @@ RateLaunch plan_rates(const WorldState& state, const SignalGrid* grid, const Rat
     launch.geometry.push_back(
         {geometry.lengths[cell], geometry.radii[cell], balance.volume, balance.added});
   }
+  if (plan.signal_count() != 0) {
+    launch.contacts = device_contacts(contacts);
+  }
   const auto attributes = state.cell_attributes();
   launch.growth_rates = attributes.growth_rates;
   launch.cell_types = attributes.cell_types;
@@ -55,6 +59,15 @@ RateLaunch plan_rates(const WorldState& state, const SignalGrid* grid, const Rat
   launch.species_outputs = plan.species_outputs();
   launch.signal_outputs = plan.signal_outputs();
   return launch;
+}
+
+std::vector<device::float4> device_contacts(std::span<const FluidContact> contacts) {
+  std::vector<device::float4> result;
+  result.reserve(contacts.size());
+  for (const auto& contact : contacts) {
+    result.push_back({contact.position.x, contact.position.y, contact.position.z, contact.share});
+  }
+  return result;
 }
 
 std::vector<device::RateInstruction> device_instructions(

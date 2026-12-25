@@ -1,3 +1,5 @@
+#include "core/parallel.hpp"
+
 #include <atomic>
 #include <cassert>
 #include <cstddef>
@@ -7,7 +9,6 @@
 #include <thread>
 #include <vector>
 
-#include "core/parallel.hpp"
 #include "microsimulator/threads.hpp"
 
 namespace {
@@ -15,9 +16,9 @@ namespace {
 using microsimulator::cpu_thread_count;
 using microsimulator::set_cpu_thread_count;
 using microsimulator::detail::parallel_for;
+using microsimulator::detail::parallel_reduce;
 using microsimulator::detail::parallel_team;
 using microsimulator::detail::TeamBarrier;
-using microsimulator::detail::parallel_reduce;
 
 constexpr std::size_t thread_counts[] = {1, 2, 3, 8};
 
@@ -167,9 +168,8 @@ void test_regions_resume_after_the_workers_sleep() {
   for (int repeat = 0; repeat < 5; ++repeat) {
     std::this_thread::sleep_for(std::chrono::milliseconds(5));
     std::atomic<std::uint32_t> visits{0};
-    parallel_for(256, 1, [&](std::size_t, std::size_t) {
-      visits.fetch_add(1, std::memory_order_relaxed);
-    });
+    parallel_for(256, 1,
+                 [&](std::size_t, std::size_t) { visits.fetch_add(1, std::memory_order_relaxed); });
     assert(visits.load() == 256);
   }
 }

@@ -147,7 +147,12 @@
         "jointStrength": 0,
         "diffusionInside": 1,
         "tumblesInPlane": false,
-        "assignment": [],
+        "assignment": [
+          {
+            "name": "GFP",
+            "value": 0.0
+          }
+        ],
         "degradation": [],
         "divisionLength": {
           "type": "Constant",
@@ -215,7 +220,8 @@
             "neighbors": [
               "donor"
             ],
-            "probability": 0.019999999552965164,
+            "rate": 1.0,
+            "reach": 0.10000000149011612,
             "target": "donor"
           }
         ]
@@ -362,7 +368,8 @@
               "op": "Equal"
             },
             "neighbors": [],
-            "probability": 0.0,
+            "rate": 0.0,
+            "reach": 0.10000000149011612,
             "target": "recipient"
           }
         ]

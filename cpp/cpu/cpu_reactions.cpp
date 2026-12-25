@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <span>
 #include <stdexcept>
+#include <tuple>
 #include <vector>
 
 #include "core/parallel.hpp"
@@ -51,9 +52,10 @@ constexpr std::size_t cell_grain = 64;
 
 }  // namespace
 
-void advance_reactions_cpu(WorldState& state, const SignalGrid* grid, const ReactionPlan& plan,
+void advance_reactions_cpu(WorldState& state, const SignalGrid* grid,
+                           std::span<const FluidContact> contacts, const ReactionPlan& plan,
                            std::span<const std::uint64_t> streams, float dt) {
-  validate_reactions(state, grid, plan, streams, dt);
+  validate_reactions(state, grid, contacts, plan, streams, dt);
   const auto& propensities = plan.propensities();
   const auto geometry = state.geometry_state();
   const auto attributes = state.cell_attributes();
@@ -71,7 +73,7 @@ void advance_reactions_cpu(WorldState& state, const SignalGrid* grid, const Reac
     std::vector<float> rates(plan.size());
     for (std::size_t cell = begin; cell < end; ++cell) {
       if (signal_count != 0) {
-        detail::sample_cell_signals(*grid, geometry, cell, sampled);
+        std::ignore = detail::sample_cell_signals(*grid, contacts[cell], sampled);
       }
       const auto counts =
           std::span(next).subspan(cell * properties.property_count, properties.property_count);

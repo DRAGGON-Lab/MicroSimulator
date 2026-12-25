@@ -1,0 +1,29 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "death-by-an-equality"
+  },
+  "spec": {
+    "strains": [
+      {
+        "name": "cell",
+        "expression": [
+          {
+            "name": "A",
+            "value": 1
+          }
+        ],
+        "death": {
+          "op": "Equal",
+          "args": [
+            {
+              "species": "A"
+            },
+            5
+          ]
+        }
+      }
+    ]
+  }
+}

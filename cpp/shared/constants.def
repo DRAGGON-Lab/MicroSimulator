@@ -10,8 +10,24 @@ MICROSIMULATOR_SHARED_FLOAT(float_epsilon, 1.1920928955078125e-7)
 // system nonlinear, and the undamped iteration does not settle once a step
 // carries fluid across several sites.
 MICROSIMULATOR_SHARED_FLOAT(van_leer_relaxation, 0.5)
-// Golden-section iterations used to minimize distance along a capsule segment.
-MICROSIMULATOR_SHARED_UINT(segment_minimization_iterations, 40)
+// Bisections that find where a cell's centerline comes nearest to an obstacle,
+// and how strongly the middle of the cell is preferred among points equally
+// near.
+MICROSIMULATOR_SHARED_UINT(segment_minimization_iterations, 24)
+MICROSIMULATOR_SHARED_FLOAT(external_middle_preference, 1.0e-3)
+// The length, in radii, below which the load on a cell passes from that of a
+// rod to that of a sphere.
+MICROSIMULATOR_SHARED_FLOAT(short_cell_radii, 0.1)
+// How far apart the surfaces of two cells are where they no longer pull at
+// each other.
+MICROSIMULATOR_SHARED_FLOAT(cohesion_reach, 0.1)
+// How far around its center a cell feels the flow, in its radii. It turns by
+// how the flow differs one radius to either side, and a center may lie one
+// radius deep in a wall, so the reach has to be more than two.
+MICROSIMULATOR_SHARED_FLOAT(flow_reach, 2.5)
+// The difference between two means of the flow, relative to the speeds they are
+// means of, that rounding alone may leave.
+MICROSIMULATOR_SHARED_FLOAT(flow_rounding, 1.0e-5)
 // Growth load laws of the contact dynamics solve, in the order of GrowthLoadLaw.
 MICROSIMULATOR_SHARED_UINT(growth_load_law_none, 0)
 MICROSIMULATOR_SHARED_UINT(growth_load_law_exponential, 1)

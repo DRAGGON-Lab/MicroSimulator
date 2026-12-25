@@ -177,21 +177,21 @@ A strain is a kind of cell and what it does.
 | `reactions` | list | `[]` | See [Reactions](#reactions). |
 | `divisionLength` | [distribution](#distributions) | none | A cell divides in two on reaching a length drawn afresh for every cell. |
 | `addsLength` | boolean | `false` | The drawn length is what the cell grows by after its birth. |
-| `divisionCondition` | expression | none | A cell divides when this is not zero. |
+| `divisionCondition` | expression | none | A cell divides when this is not zero. A strain states this or a `divisionLength`, not both. |
 | `divisionFraction` | distribution | none | A division puts two new caps on the parent, which take two radii from its centerline. The daughter at the parent's lower end takes this share of what is left, drawn afresh at every division, and the other daughter the rest. Every draw lies strictly between zero and one, so a `Normal` distribution states a `minimum` and a `maximum`. Without it the daughters are equal. |
 | `jitter` | `None`, `XY`, `XYZ` | `XY` | The small random turn a daughter's axis takes at division: none, in the x/y plane, or in all three directions. |
 | `divisionAxis` | `Same`, `Across`, `Any` | `Same` | Which way a daughter's axis points, before the jitter turns it: along the parent's, across it, or any way. A new axis is drawn for each daughter, in the x/y plane where `jitter` is `XY` and in all three directions otherwise. |
 | `inheritance` | named distributions | `[]` | Each daughter takes the parent's level of a species times a draw. |
 | `partitions` | list of lists of strings | `[]` | Groups of properties that are whole counts of things a cell copies before dividing. Each is doubled and the copies are dealt at random, so each daughter holds as many in all as its parent did. A group holds at least one property. |
 | `shares` | list of strings | `[]` | Properties that are whole counts of molecules. At division each molecule goes to one of the daughters at random, with the probability of that daughter's share of the biomass. A property is not in both `shares` and `partitions`. |
-| `anchors` | boolean | `false` | When a fixed cell divides, the daughter nearer the place its lineage was first fixed stays fixed and the other is released. Otherwise both daughters of a fixed cell are fixed. |
+| `anchors` | boolean | `false` | When a fixed cell divides, the daughter on the side of the split where its lineage is attached stays fixed and the other is released. A fixed founder is attached at one place, drawn evenly from one of its tips to the other. Otherwise both daughters of a fixed cell are fixed. |
 | `swimming` | expression | none | The speed, in length per unit time, at which a cell swims along its axis through fluid that nothing else disturbs. A cell swims by a thrust, its drag along its axis times this speed, so friction and neighbors slow it and a wall can stop it. The cell pushes the fluid backward as hard as the fluid pushes it on. Needs the model's mechanics. |
 | `tumbling` | expression | none | The rate, per unit time, at which a cell turns to a new direction, as it does at once. Over a step `dt` a cell turns with the probability `1 - exp(-rate dt)`, at the start of the step. A negative rate is none. A fixed cell does not turn. Needs the model's mechanics. |
 | `tumblesInPlane` | boolean | `false` | Whether a tumble draws the new direction in the x/y plane. Otherwise it draws from all directions alike. |
-| `cohesion` | named reals | `[]` | The most force, in pN and positive, with which a cell and a touching cell of the strain an entry names pull at each other to stay together. A strain MAY name itself. A pair of strains is stated by one of the two. Two cells count as touching while their surfaces are at most 0.1 apart. Needs the model's mechanics. |
+| `cohesion` | named reals | `[]` | The most force, in pN and positive, with which a cell and a touching cell of the strain an entry names pull at each other to stay together. A strain MAY name itself. A pair of strains is stated by one of the two. The contact between them gives under a pull as it does under a push, and holds with this force once it is stretched that far. Any farther apart, the pull falls in proportion to the gap that is left, to nothing where their surfaces are 0.1 apart. Needs the model's mechanics. |
 | `jointStrength` | real | `0` | Not negative. The most force, in pN, that the joint between the two daughters of a division carries. A joint holds the tip of one daughter to the tip of the other, the daughters of a joined cell keep its joints, and a joint that is pulled this hard lets go. One between cells of two strains carries the less of the two. Zero parts daughters at division. Needs the model's mechanics, a `divisionAxis` of `Same`, and no `tumbling`. |
-| `diffusionInside` | real | `1` | From zero to one. How fast a signal diffuses inside a cell, as a share of its diffusivity in the medium. Where cells fill the volume fraction f, every signal diffuses (1 - 2S) / (1 + S) times as fast as in the medium, with S the sum of f (1 - d) / (2 + d) over the cells and d the share a cell states. Where the fractions add up to more than one, S is divided by their sum. Between two sites of the lattice the signal diffuses at the harmonic mean of theirs. One leaves diffusion as it is. |
-| `shedding` | named expressions | `[]` | The rate at which a cell sheds matrix, per unit time, as a fraction of its own biomass. Each entry names another strain, and a particle of matrix is a cell of that strain with no length and the strain's `radius`. Over a step a cell owes `rate dt` times its biomass over that of one particle. It sheds one of the two whole numbers about that, and that many on average. Each particle starts where it touches the cell, at a place drawn evenly from the cell's surface, across its axis within the x/y plane where `jitter` is `XY`. A place inside a wall is drawn again, up to eight times in all. Needs the model's mechanics. |
+| `diffusionInside` | real | `1` | Above zero, and at most one. How fast a signal diffuses inside a cell, as a share of its diffusivity in the medium. Where cells fill the volume fraction f, every signal diffuses (1 - 2S) / (1 + S) times as fast as in the medium, with S the sum of f (1 - d) / (2 + d) over the cells and d the share a cell states. Where the fractions add up to more than one, S is divided by their sum. Between two sites of the lattice the signal diffuses at the harmonic mean of theirs. One leaves diffusion as it is. |
+| `shedding` | named expressions | `[]` | The rate at which a cell sheds matrix, per unit time, as a fraction of its own biomass. Each entry names another strain, and a particle of matrix is a cell of that strain with no length and the strain's `radius`. Over a step a cell owes `rate dt` times its biomass over that of one particle. It sheds one of the two whole numbers about that, and that many on average. Each particle starts where it touches the cell, at a place drawn evenly from the cell's surface, across its axis within the x/y plane where `jitter` is `XY`. Where the particle overlaps a wall, the place is kept with a chance equal to the distance of the particle's center from the wall over its radius, and with none where the center is past the wall. A place that is not kept is drawn again, up to eight times in all. Needs the model's mechanics. |
 | `death` | expression | none | A cell leaves the model when this is not zero. |
 | `transitions` | list | `[]` | See [Transitions](#transitions). |
 | `initialSpecies` | named distributions | `[]` | The level of a species in a founder that states none. |
@@ -232,11 +232,14 @@ A transition makes a cell of one strain become a cell of another.
 | Member | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `target` | string | required | The strain the cell becomes. A strain of the model. |
-| `neighbors` | list of strings | `[]` | Strains of the model. The cell changes with `probability`, per step, for each neighbor it touches whose strain is listed. |
-| `probability` | real | `0` | Between 0 and 1. |
+| `neighbors` | list of strings | `[]` | Strains of the model. Each neighbor whose strain is listed can change the cell, at a rate that falls with the gap between them. |
+| `rate` | real | `0` | The rate at which a neighbor that touches the cell changes it, per unit time. At least 0. |
+| `reach` | real | `0.1` | The gap at which a neighbor no longer changes the cell. Positive. |
 | `condition` | expression | none | The cell changes when this is not zero. |
 
 A transition states exactly one of a non-empty `neighbors` and a `condition`.
+
+The gap `g` between two cells is the least distance between their centerlines less their radii. A listed neighbor changes the cell at the rate `rate * min(1, max(0, 1 - g / reach))`, so it does so at the full rate where the two touch or overlap. The rates of all neighbors add up to a rate `R`, and the cell changes within a step `dt` with the probability `1 - exp(-R dt)`.
 
 ### Distributions
 
@@ -300,7 +303,7 @@ Uptake has no form of its own. A cell that consumes a nutrient states a negative
 | Member | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `signal` | string | required | The signal's name. Not empty. |
-| `diffusion` | real | `0` | Not negative. |
+| `diffusion` | real | required | How fast the signal spreads, in µm² per unit of time. Above zero. |
 | `inlet` | object | its members' defaults | The concentration of media entering through a port that names none, as a function of model time. |
 | `outlet` | real | `0` | The concentration just outside a port that names none, where media leaves through it. |
 | `initial` | real | `0` | The concentration the fluid starts at. |
@@ -342,7 +345,7 @@ Walls stated one by one, around an optional lattice for signals. Cells go wherev
 | `boxes` | list | `[]` | Each with `center` (`[0, 0, 0]`), `halfExtents` (`[1, 1, 1]`), and `allowedRegion` (`Outside`). |
 | `cylinders` | list | `[]` | About the z axis. Each with `center` (`[0, 0, 0]`), `radius` (`1`), `halfHeight` (`1`), and `allowedRegion` (`Outside`). |
 | `lattice` | object | none | The lattice the signals live on: `origin` (`[0, 0, 0]`), `shape` (required: three counts of at least 1, the sites along x, y, and z), and `spacing` (`[1, 1, 1]`). |
-| `wallsBlockSignals` | boolean | `false` | Lattice sites inside a box or cylinder that keeps cells out are solid. |
+| `wallsBlockSignals` | boolean | `false` | Lattice sites inside a box or cylinder that keeps cells out are solid, and so are those outside one that holds them. |
 | `ports` | list of [ports](#ports) | `[]` | A chamber with ports has a `lattice`. |
 
 `allowedRegion` is `Outside` or `Inside`: the side of the surface cells are kept on.
@@ -371,7 +374,7 @@ A port is an opening in one side of a device. A device with ports has one that h
 | `pressure` | real | `0` | The pressure the port holds, in Pa, where it states no speed. |
 | `schedule` | object | `{}` | How the port's speed, or its pressure where it states no speed, changes over model time: `times`, strictly increasing; `values`, one for each time; and `ramp`, `false` by default. The port has its stated value until the first time and each listed value from its time. With `ramp` the value varies linearly from each listed value to the next and holds the last one afterwards. |
 | `reservoir` | name | none | The reservoir the port opens onto. The media just outside the port are then the reservoir's, whichever way the port flows, and what the port carries enters or leaves the reservoir. A port onto a reservoir names no `media`. |
-| `media` | named reals | `[]` | The concentration of each named signal just outside the port. A signal not named takes its medium's inlet where the port's flow runs inward and its outlet elsewhere. At a `Chamber`'s port whose speed is zero it takes the inlet, which diffuses in. |
+| `media` | named reals | `[]` | The concentration of each named signal just outside the port. A signal not named takes its medium's inlet where the port's flow runs inward and its outlet elsewhere. At a port that holds a pressure it goes from the outlet to the inlet in proportion to the mean speed inward over the port's open area, and is the inlet from 1 µm a minute, so it does not jump where the flow turns around. At a `Chamber`'s port whose speed is zero it takes the inlet, which diffuses in. |
 
 A face is `XLower`, `XUpper`, `YLower`, `YUpper`, `ZLower`, or `ZUpper`.
 
@@ -393,8 +396,8 @@ How the poles of cells stick to a device's surfaces. A pole whose surface comes 
 | --- | --- | --- | --- |
 | `strength` | real | `0` | Not negative. The most force one link carries, in pN. Zero is no adhesion. |
 | `stiffness` | real | `100` | Positive. The force of one link per unit of its stretch. |
-| `reach` | real | `0.05` | Not negative. How far the surface of a pole may be from a wall and still bind to it. |
-| `bindingRate` | real | `0` | Not negative. The rate at which a free site of a pole within reach binds, per unit time. |
+| `reach` | real | `0.05` | Not negative. How far the surface of a pole may be from a wall and still bind to it. The rate of binding falls in a line from full at touch to zero there. |
+| `bindingRate` | real | `0` | Not negative. The rate at which a free site of a pole that touches a wall binds, per unit time. |
 | `unbindingRate` | real | `0` | Not negative. The rate at which a link that carries no force lets go, per unit time. |
 | `forceScale` | real | `0` | Not negative. The force that multiplies a link's rate of letting go by e, in pN. Zero is a rate that does not depend on force. |
 | `sites` | integer | `1` | From 1 to 65535. The links a pole can hold. |
@@ -408,7 +411,7 @@ How cells push on each other and on the walls while they grow. Forces and loads 
 | `enabled` | boolean | `true` | When false, cells grow and divide without pushing on anything. |
 | `contactStiffness` | real | `10000` | Positive. Contact force per unit of overlap. |
 | `wallStiffness` | real | `20000` | Positive. Force per unit of a cell's overlap with a wall. The default is the stiffness of a cell pressed against a rigid wall, twice that of two cells against each other. |
-| `axialStiffness` | real | `1000000` | Positive. The axial load, in pN, that would press a cell's length to nothing if its length went on yielding in proportion. A cell under an axial load F is shorter than its length at rest by the fraction F over this, and its length at rest is what grows. |
+| `axialStiffness` | real | `1000000` | Positive. The stiffness of a cell's length, in pN. A cell under a steady axial load F comes to its length at rest divided by 1 + F over this, so a load equal to it halves the cell, and its length at rest is what grows. |
 | `load` | object | its members' defaults | How a cell's elongation responds to the axial load its contacts put on it. |
 
 `load` holds `type` (default `None`), `sensitivity` (`0`), `freeLoad` (`0`), and `stallLoad` (`1`).
@@ -490,9 +493,30 @@ Beyond the rules stated with each member, a model MUST satisfy these to be run:
 - each entry of a strain's `cohesion` names a strain of the model, and no two strains both name each other;
 - a strain's `exchange` and `degradation` name signals the media carry;
 - no strain both expresses and assigns one species;
+- no strain states both a `divisionLength` and a `divisionCondition`;
 - a port's `media` name signals the media carry;
 - every founder lies where the device's signals can be sampled;
-- the device's dimensions describe something that can be built.
+- the device's dimensions describe something that can be built;
+- the model is well posed.
+
+### Well-posed models
+
+A model is well posed when it has one outcome for its start and its random draws, up to any time, and that outcome is finite. A reader decides this from the document alone, by working out the range that each expression can take, and MUST refuse a model for which it cannot be shown. The conditions are:
+
+- `growth`, `expression`, `exchange`, `degradation`, `assignment`, `swimming`, `tumbling`, `shedding`, and `propensity` vary without jumps: a comparison in one of them reads only what stays constant between events, no divisor and no argument of a `Logarithm` can come to zero, and no power below one is taken of something that can;
+- `growth`, `degradation`, `shedding`, and `propensity` are not negative, and neither are an `expression` where its species is at zero and an `exchange` where its signal is;
+- no level, count, or size feeds its own increase faster than in proportion to itself, on its own or through others;
+- every level starts at zero or above, and is inherited by a factor that is not negative;
+- an assigned species does not depend on itself, and a strain assigns every species that a strain whose cells change to it assigns;
+- `divisionCondition`, `death`, `removal`, and the condition of a transition are built from comparisons, joined by `Minimum`, `Maximum`, `Multiply`, and `Select`, and `Equal` compares only what stays constant between events;
+- changes of strain on conditions form no loop, unless some sum of levels has to travel from one number to a lesser one on the way around;
+- matrix that cells shed neither sheds, multiplies, nor gains molecules, and starts with no property drawn at random;
+- a round wall around the cells is wider than the thickest of them;
+- where a device has `ports`, no two of them touch, one holds a pressure, none opens the floor or the ceiling, and walls that block signals hang from the ceiling and leave a way from each port that states a speed to one that holds a pressure;
+- the ports onto a reservoir draw no more than they return and its `feedFlow` brings, as the speeds or the pressures that they state tell;
+- where the flow is solved again as the cells move, cells swim at a speed that follows a signal only if the flow between two pressures cannot turn what enters a port around.
+
+[Well-posedness](../../docs/development/well-posedness.md) says what is proved of models that meet them, and which harmless models they turn away.
 
 ## Open issues
 

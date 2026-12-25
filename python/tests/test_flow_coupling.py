@@ -55,6 +55,25 @@ def test_cells_at_rest_slow_a_shallow_flow_as_their_drag_adds_to_the_walls(
     assert empty.report.solves == held.report.solves == 1
 
 
+@pytest.mark.parametrize("backend", _BACKENDS)
+def test_a_shallow_flow_passes_over_cells_on_the_floor(backend: ms.BackendKind) -> None:
+    # Cells in the lower half of a gap slow the fluid there by 1 / (1 + H^2 d / 12)
+    # and leave the fluid above them alone.
+    height, drag = 2.0, 1.5
+    spec = duct_grid(3, 8, 2, (1.0, 0.5, 1.0))
+    simulation = Simulation(backend)
+    ports = _open_ends(spec, 2)
+    empty = simulation.solve_flow(spec, ports)
+    parameters = FlowParameters()
+    cells = FlowDrag()
+    cells.drag = [drag, 0.0] * (spec.site_count // 2)
+    parameters.forcing = cells
+    held = simulation.solve_flow(spec, ports, parameters)
+    slowed = 1.0 / (1.0 + height**2 * drag / 12.0)
+    expected = 0.5 * (slowed + 1.0) * empty.ports[0].mean_speed
+    assert math.isclose(held.ports[0].mean_speed, expected, rel_tol=1e-5)
+
+
 def _open_ends(spec: SignalGridSpec, depth: int) -> list[FlowPort]:
     """Ports over the whole of both ends of a duct, with a pressure across them."""
     patch = GridFacePatch((0, 0), (spec.shape.x, depth))
@@ -150,7 +169,7 @@ def _bed(
                 resolved_flow=resolved,
             )
         )
-        .carrying(ms.Signal("dye"))
+        .carrying(ms.Signal("dye"), ms.Medium(diffusion=400.0))
         .resolved_at((1.0, 1.0, 1.0))
     )
     strain = ms.Strain("cell").with_radius(0.4)
@@ -211,6 +230,62 @@ def test_cells_carried_by_the_flow_exert_no_force_on_it(backend: ms.BackendKind)
 
 
 @pytest.mark.parametrize("backend", _BACKENDS)
+@pytest.mark.parametrize("height", [1.0, 5.0])
+def test_cells_carried_past_a_step_hardly_hold_the_flow_back(
+    backend: ms.BackendKind, height: float
+) -> None:
+    # The velocity at a step in the depth varies over the averaging radius, so
+    # free cells there resist a little: far less than cells that are held.
+    width, length = 12.0, 40.0
+    environment = (
+        ms.Environment(
+            ms.Layout(
+                boxes=[
+                    ((0.0, 0.0, 0.0), (width, 20.0, 6.0)),
+                    ((0.0, 20.0, 0.0), (width, length, 2.0)),
+                ],
+                size=(width, length),
+                ports=[
+                    ms.Port(ms.GridFace.Y_LOWER, 0.0, width, speed=10.0),
+                    ms.Port(ms.GridFace.Y_UPPER, 0.0, width),
+                ],
+            )
+        )
+        .carrying(ms.Signal("dye"), ms.Medium(diffusion=400.0))
+        .resolved_at((1.0, 1.0, 1.0))
+    )
+
+    def pressure(cells: bool, fixed: bool) -> float:
+        founders = [
+            ms.Founder(
+                position=(x + 0.5, y, height), length=1.2, fixed=fixed, direction=(1.0, 0.0, 0.0)
+            )
+            for x in range(1, 11, 2)
+            for y in (15.0, 17.0, 19.0)
+        ]
+        feedback = ms.FlowFeedback(hindrance=0.0, averaging_radius=3.0)
+        model = (
+            ms.Model.builder("step")
+            .on(ms.Backend(backend))
+            .inside(environment)
+            .time_unit("s")
+            .mechanics(ms.Mechanics())
+            .resolving_flow_every(1, feedback)
+            .inoculate(ms.Strain("cell").with_radius(0.4), founders if cells else [])
+            .build()
+        )
+        for _ in range(8):
+            model.step(1e-5)
+        return model.last_step.ports[0].pressure
+
+    empty = pressure(cells=False, fixed=True)
+    held = pressure(cells=True, fixed=True) - empty
+    carried = pressure(cells=True, fixed=False) - empty
+    assert held > 0.0
+    assert 0.0 <= carried < 0.25 * held
+
+
+@pytest.mark.parametrize("backend", _BACKENDS)
 def test_a_fixed_bed_resists_a_resolved_flow(backend: ms.BackendKind) -> None:
     _, empty = _bed(backend=backend, cells=False, resolved=True, steps=2)
     _, held = _bed(backend=backend, cells=True, resolved=True, steps=4)
@@ -252,7 +327,7 @@ def test_a_packed_bed_of_spheres_has_the_drag_of_kozeny_and_carman(
                     ],
                 )
             )
-            .carrying(ms.Signal("dye"))
+            .carrying(ms.Signal("dye"), ms.Medium(diffusion=400.0))
             .resolved_at((1.0, 1.0, 1.0))
         )
         founders = [

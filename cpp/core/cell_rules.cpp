@@ -54,7 +54,7 @@ void CellRulePlan::validate() const {
 }
 
 void validate_cell_rules(const WorldState& state, const SignalGrid* grid,
-                         const CellRulePlan& plan) {
+                         std::span<const FluidContact> contacts, const CellRulePlan& plan) {
   plan.validate();
   if (plan.species_count() != state.species_count()) {
     throw std::invalid_argument("cell rule plan and world state species counts disagree");
@@ -65,6 +65,9 @@ void validate_cell_rules(const WorldState& state, const SignalGrid* grid,
   const auto signal_count = grid != nullptr ? std::size_t{grid->spec().signal_count} : 0;
   if (plan.signal_count() != signal_count) {
     throw std::invalid_argument("cell rule plan and signal grid counts disagree");
+  }
+  if (plan.reads_signals() && contacts.size() != state.size()) {
+    throw std::invalid_argument("one touch with the fluid is required per cell");
   }
   if (state.size() > std::numeric_limits<std::uint32_t>::max()) {
     throw std::overflow_error("cell rules exceed the uint32 cell index space");

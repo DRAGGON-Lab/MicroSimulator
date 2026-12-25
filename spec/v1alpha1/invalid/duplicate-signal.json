@@ -8,10 +8,12 @@
     "environment": {
       "media": [
         {
-          "signal": "AHL"
+          "signal": "AHL",
+          "diffusion": 1
         },
         {
-          "signal": "AHL"
+          "signal": "AHL",
+          "diffusion": 1
         }
       ]
     }

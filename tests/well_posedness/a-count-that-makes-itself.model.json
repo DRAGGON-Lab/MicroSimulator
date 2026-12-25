@@ -1,0 +1,44 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "a-count-that-makes-itself"
+  },
+  "spec": {
+    "strains": [
+      {
+        "name": "cell",
+        "reactions": [
+          {
+            "changes": [
+              {
+                "name": "n",
+                "value": 1
+              }
+            ],
+            "propensity": {
+              "op": "Multiply",
+              "args": [
+                {
+                  "property": "n"
+                },
+                {
+                  "property": "n"
+                }
+              ]
+            }
+          }
+        ],
+        "initialProperties": [
+          {
+            "name": "n",
+            "value": {
+              "type": "Constant",
+              "value": 2
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

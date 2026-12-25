@@ -9,7 +9,7 @@ def build(context: ms.ModelContext) -> ms.Model:
         .divides_after_adding(ms.normal(1.9, 0.45).at_least(0.1))
         .becomes(
             ms.Strain("transconjugant"),
-            ms.on_contact_with([ms.Strain("donor"), ms.Strain("transconjugant")], 0.1),
+            ms.on_contact_with([ms.Strain("donor"), ms.Strain("transconjugant")], 5, 0.1),
         )
     )
     donor = (

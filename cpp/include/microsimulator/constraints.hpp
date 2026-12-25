@@ -139,6 +139,8 @@ struct ExternalContact {
   Vec3 point_on_cell{};
   Vec3 normal{};
   float signed_separation{0.0F};
+  // The share of a full contact's force that this one pushes with.
+  float weight{1.0F};
 };
 
 void validate_constraint_contact_parameters(const ConstraintContactParameters& parameters);

@@ -1,7 +1,7 @@
 // In a session's frame the header's scene is the model's captured frame, and the bytes
-// that follow are the model's own signal levels. The frame of one fixed model is also the fixture the
-// desktop app's tests read; given `--write` this program writes that fixture,
-// and otherwise checks that it is current.
+// that follow are the model's own signal levels. The frame of one fixed model is also the fixture
+// the desktop app's tests read; given `--write` this program writes that fixture, and otherwise
+// checks that it is current.
 
 #include <cassert>
 #include <cstdio>

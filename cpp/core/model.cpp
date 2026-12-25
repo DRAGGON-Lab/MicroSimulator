@@ -15,24 +15,29 @@
 #include "core/crowding.hpp"
 #include "core/division.hpp"
 #include "core/flow_grid.hpp"
+#include "core/fluid_contact.hpp"
 #include "core/model_access.hpp"
 #include "core/model_documents.hpp"
+#include "core/nearness.hpp"
 #include "core/random.hpp"
 #include "core/shedding.hpp"
 #include "core/step_rollback.hpp"
+#include "core/well_posed.hpp"
 #include "microsimulator/checkpoint_file.hpp"
 
 namespace microsimulator {
 namespace {
 
+using detail::anchor_names;
 using detail::DeviceFlow;
+using detail::division_length_name;
 using detail::DrawKey;
 using detail::DrawPurpose;
 
-// The property that holds the length each cell divides at.
-constexpr std::string_view division_length_name = "division length";
-// The properties that hold where a fixed cell's lineage was first fixed.
-constexpr std::array<std::string_view, 3> anchor_names{"anchor x", "anchor y", "anchor z"};
+// Whether the engine keeps a property for itself.
+[[nodiscard]] bool is_kept(std::string_view name) {
+  return name == division_length_name || std::ranges::contains(anchor_names, name);
+}
 
 constexpr std::array<GridFace, 6> faces{GridFace::x_lower, GridFace::x_upper, GridFace::y_lower,
                                         GridFace::y_upper, GridFace::z_lower, GridFace::z_upper};
@@ -140,6 +145,11 @@ struct ShedParticle {
   std::uint32_t particle;
 };
 
+// The mean speed into the device, in µm per second, from which the medium
+// outside a port that holds a pressure is the inlet medium alone: 1 µm a
+// minute, which is slow beside the flow of a channel.
+constexpr double media_blend_speed = 1.0 / 60.0;
+
 // The most particles that a cell sheds in a step under one rule, and how many
 // places are tried for each.
 constexpr std::uint32_t max_particles_shed = 1000;
@@ -224,7 +234,9 @@ struct Model::Impl {
   ReactionPlan reactions;
   CellRulePlan assignments;
   std::vector<std::size_t> assigned_species;
-  bool contact_transitions{false};
+  // The farthest reach of the changes of strain on contact, zero where no
+  // strain changes on contact.
+  float contact_reach{0.0F};
   std::optional<std::size_t> division_property;
   // The first of the three anchor properties.
   std::optional<std::size_t> anchor_property;
@@ -276,6 +288,7 @@ struct Model::Impl {
   void validate_definition() const;
   void declare_symbols();
   void check_references() const;
+  void check_well_posed() const;
   void build();
   void compile();
   void assemble_simulation();
@@ -335,7 +348,12 @@ struct Model::Impl {
   void push_boundaries();
   // The volume each port carries into the device per unit of time, from the
   // velocity field of `spec`: none where it has no field.
-  [[nodiscard]] std::vector<double> port_fluxes(const SignalGridSpec& spec) const;
+  // What each port carries into the device, and the open area it crosses.
+  struct PortFlow {
+    double flux{0.0};
+    double area{0.0};
+  };
+  [[nodiscard]] std::vector<PortFlow> port_flows(const SignalGridSpec& spec) const;
   // Each reservoir's concentrations as the model begins with them.
   void fill_reservoirs();
   // The liquid each reservoir's overflow carries off per unit of time, and
@@ -384,6 +402,11 @@ void Model::Impl::validate_definition() const {
   }
   for (std::size_t index = 0; index < definition.strains.size(); ++index) {
     const auto& rules = definition.strains[index].rules();
+    if (rules.division_length.has_value() && rules.division_condition.has_value()) {
+      throw ModelError(
+          "strain '" + rules.name + "' states both a length and a condition for division",
+          strain_path(index, "divisionCondition"));
+    }
     if (rules.division_fraction.has_value()) {
       try {
         validate_division_fraction(*rules.division_fraction);
@@ -484,14 +507,10 @@ void Model::Impl::validate_definition() const {
                          "', which this engine does not implement",
                      ".extensionsRequired[0]");
   }
-  const auto reserved = [](const std::string& name) {
-    return name == division_length_name ||
-           std::ranges::find(anchor_names, std::string_view(name)) != anchor_names.end();
-  };
   for (std::size_t index = 0; index < definition.strains.size(); ++index) {
     const auto& rules = definition.strains[index].rules();
     const auto reject_reserved = [&](const std::string& name, std::string_view member) {
-      if (reserved(name)) {
+      if (is_kept(name)) {
         throw ModelError("strain '" + rules.name + "' sets property '" + name +
                              "', which the engine keeps for itself",
                          strain_path(index, member));
@@ -656,6 +675,16 @@ void Model::Impl::check_references() const {
   }
 }
 
+void Model::Impl::check_well_posed() const {
+  detail::ModelNames names{
+      .signals = symbols.signals, .species = symbols.species, .properties = {}};
+  std::ranges::copy_if(symbols.properties, std::back_inserter(names.properties),
+                       [](const std::string& name) { return !is_kept(name); });
+  if (auto issues = detail::ill_posed(definition, names); !issues.empty()) {
+    throw IllPosedModelError(std::move(issues));
+  }
+}
+
 void Model::Impl::build() {
   validate_definition();
   declare_symbols();
@@ -663,15 +692,16 @@ void Model::Impl::build() {
   assemble_simulation();
   compile();
   add_founders();
-  if (const auto* grid = simulation->signal_grid(); grid != nullptr) {
+  if (simulation->has_signal_grid()) {
     try {
-      validate_cell_rule_samples(simulation->world(), *grid);
+      static_cast<void>(simulation->fluid_contacts());
     } catch (const std::exception& error) {
       throw ModelError(
           std::string("a founder lies where the device's signals cannot be sampled: ") +
           error.what());
     }
   }
+  check_well_posed();
   apply_assignments();
   simulation->validate();
 }
@@ -790,7 +820,7 @@ void Model::Impl::compile() {
               strain_path(index, "transitions"));
         condition_transitions.push_back({index, transition, emit(*trigger.condition)});
       } else {
-        contact_transitions = true;
+        contact_reach = std::max(contact_reach, trigger.reach);
       }
     }
   }
@@ -1028,7 +1058,8 @@ void Model::Impl::set_boundaries(SignalGridSpec& spec, double time) const {
   if (flow != DeviceFlow::ports) {
     return;
   }
-  const auto fluxes = port_fluxes(spec);
+  const auto flows = port_flows(spec);
+  const auto blend = media_blend_speed * seconds_per(definition.time_unit);
   const auto in_chamber = std::holds_alternative<Chamber>(definition.environment.device());
   std::array<std::size_t, 6> patch_of_face{};
   for (const auto face : faces) {
@@ -1040,14 +1071,24 @@ void Model::Impl::set_boundaries(SignalGridSpec& spec, double time) const {
     auto& boundary = spec.boundary(port.side);
     auto& patch = boundary.patches.at(patch_of_face[static_cast<std::size_t>(port.side)]++);
     // Media enters where the port's flow runs into the device. A port that
-    // states a speed says so itself, and the solved flow says it for a port
-    // that holds a pressure. The inlet medium also stands at a side of a
-    // chamber that is an inlet at rest, and diffuses in.
+    // states a speed says so itself. The inlet medium also stands at a side
+    // of a chamber that is an inlet at rest, and diffuses in. The solved flow
+    // says it for a port that holds a pressure, which cells may turn around,
+    // so the medium outside goes from one to the other gradually.
     const auto index = static_cast<std::size_t>(&port - stated_ports.data());
     const auto held = ports[index].value;
-    const auto inward =
-        port.speed.has_value() ? held > 0.0F || (in_chamber && held == 0.0F) : fluxes[index] > 0.0;
-    patch.values = inward ? entering : leaving;
+    const auto& flow_through = flows[index];
+    double share = 0.0;
+    if (port.speed.has_value()) {
+      share = held > 0.0F || (in_chamber && held == 0.0F) ? 1.0 : 0.0;
+    } else if (flow_through.flux > 0.0) {
+      share = std::min(1.0, flow_through.flux / (blend * flow_through.area));
+    }
+    patch.values.resize(entering.size());
+    for (std::size_t signal = 0; signal < entering.size(); ++signal) {
+      patch.values[signal] = static_cast<float>(std::lerp(
+          static_cast<double>(leaving[signal]), static_cast<double>(entering[signal]), share));
+    }
     if (index < port_reservoirs.size() && port_reservoirs[index] < reservoir_levels.size()) {
       // A reservoir stands just outside its ports whichever way they flow.
       const auto& levels = reservoir_levels[port_reservoirs[index]];
@@ -1231,10 +1272,17 @@ void Model::Impl::add_founder(std::size_t index, const Founder& founder) {
   if (cell.length != founder.length || cell.position.z != founder.position.z) {
     simulation->set_cell_geometry(id, cell.position, cell.direction, cell.length);
   }
-  if (rules.anchors && founder.fixed) {
-    properties[*anchor_property] = cell.position.x;
-    properties[*anchor_property + 1] = cell.position.y;
-    properties[*anchor_property + 2] = cell.position.z;
+  // A fixed founder is attached at a place drawn evenly from one of its tips
+  // to the other. Its strain need not anchor, since it may become one that does.
+  if (anchor_property.has_value() && founder.fixed) {
+    const auto place = static_cast<float>(
+        detail::draw_unit({.seed = definition.seed, .cell = id, .purpose = DrawPurpose::anchor}) -
+        0.5);
+    const auto anchor = cell.position + (normalized(cell.direction) *
+                                         (place * (cell.length + (2.0F * cell.radius))));
+    properties[*anchor_property] = anchor.x;
+    properties[*anchor_property + 1] = anchor.y;
+    properties[*anchor_property + 2] = anchor.z;
   }
   if (!properties.empty()) {
     simulation->set_properties(id, properties);
@@ -1299,10 +1347,17 @@ void Model::Impl::refresh_medium(std::span<const float> values) {
   const auto channel_count = degraded + (slowed_diffusion ? 2 : 0);
   cells.channel_count = static_cast<std::uint32_t>(channel_count);
   cells.channels.resize(cell_count * channel_count);
+  // How much each cell is in touch with the fluid, which both fade with.
+  const auto geometry = simulation->world().geometry_state();
+  std::vector<float> touch(cell_count);
   for (std::size_t cell = 0; cell < cell_count; ++cell) {
+    touch[cell] = detail::fluid_share(
+        spec, simulation->constraints(),
+        {geometry.position_x[cell], geometry.position_y[cell], geometry.position_z[cell]},
+        detail::tent_fade * definition.degradation_radius);
     for (std::size_t channel = 0; channel < degraded; ++channel) {
       cells.channels[(channel * cell_count) + cell] =
-          values[(cell * width) + degradation_outputs[channel].second];
+          touch[cell] * values[(cell * width) + degradation_outputs[channel].second];
     }
   }
   if (slowed_diffusion) {
@@ -1310,9 +1365,10 @@ void Model::Impl::refresh_medium(std::span<const float> values) {
     const auto types = simulation->world().cell_attributes().cell_types;
     for (std::size_t cell = 0; cell < cell_count; ++cell) {
       const auto inside = strain(static_cast<std::size_t>(types[cell])).diffusion_inside;
-      cells.channels[(degraded * cell_count) + cell] = volumes[cell];
+      const auto volume = touch[cell] * volumes[cell];
+      cells.channels[(degraded * cell_count) + cell] = volume;
       cells.channels[((degraded + 1) * cell_count) + cell] =
-          volumes[cell] * static_cast<float>(detail::hindrance(inside));
+          volume * static_cast<float>(detail::hindrance(inside));
     }
   }
   const auto deposit =
@@ -1530,10 +1586,10 @@ void Model::Impl::combine_ports(SignalGridSpec& spec) {
       detail::make_velocity_field(spec, detail::FlowGridLayout(spec), combined.velocity);
 }
 
-std::vector<double> Model::Impl::port_fluxes(const SignalGridSpec& spec) const {
-  std::vector<double> fluxes(ports.size(), 0.0);
+auto Model::Impl::port_flows(const SignalGridSpec& spec) const -> std::vector<PortFlow> {
+  std::vector<PortFlow> flows(ports.size());
   if (!spec.velocity_field.has_value()) {
-    return fluxes;
+    return flows;
   }
   const detail::FlowGridLayout layout(spec);
   const auto& field = *spec.velocity_field;
@@ -1544,14 +1600,17 @@ std::vector<double> Model::Impl::port_fluxes(const SignalGridSpec& spec) const {
     const auto area = static_cast<double>(layout.spacing()[geometry.in_plane[0]]) *
                       layout.spacing()[geometry.in_plane[1]];
     double sum = 0.0;
+    std::size_t open = 0;
     detail::for_each_port_face(layout, ports[port], [&](std::size_t face, std::size_t site) {
       if (!spec.solid_site(site)) {
         sum += faces[geometry.component][face - offsets[geometry.component]];
+        ++open;
       }
     });
-    fluxes[port] = (geometry.upper ? -area : area) * sum;
+    flows[port] = {.flux = (geometry.upper ? -area : area) * sum,
+                   .area = area * static_cast<double>(open)};
   }
-  return fluxes;
+  return flows;
 }
 
 JsonValue Model::Impl::fluid_json() const {
@@ -1639,7 +1698,7 @@ std::vector<double> Model::Impl::reservoir_overflows(float dt) const {
   }
   const auto& spec = simulation->signal_grid()->spec();
   const detail::FlowGridLayout layout(spec);
-  const auto fluxes = port_fluxes(spec);
+  const auto flows = port_flows(spec);
   const auto diffusion = std::ranges::max(spec.diffusion);
   // Per reservoir: the net volume its ports draw per unit of time, the volume
   // they move either way, and a bound on what they take of its contents.
@@ -1652,17 +1711,12 @@ std::vector<double> Model::Impl::reservoir_overflows(float dt) const {
       continue;
     }
     const auto geometry = detail::port_face_geometry(ports[port].face);
-    const auto area = static_cast<double>(layout.spacing()[geometry.in_plane[0]]) *
-                      layout.spacing()[geometry.in_plane[1]];
-    std::size_t open = 0;
-    detail::for_each_port_face(layout, ports[port], [&](std::size_t, std::size_t site) {
-      open += spec.solid_site(site) ? 0U : 1U;
-    });
-    drawn[reservoir] += fluxes[port];
-    moved[reservoir] += std::abs(fluxes[port]);
-    taken[reservoir] += std::max(fluxes[port], 0.0) +
-                        (area * static_cast<double>(open) * static_cast<double>(diffusion) /
-                         static_cast<double>(layout.spacing()[geometry.component]));
+    const auto [flux, area] = flows[port];
+    drawn[reservoir] += flux;
+    moved[reservoir] += std::abs(flux);
+    taken[reservoir] +=
+        std::max(flux, 0.0) + (area * static_cast<double>(diffusion) /
+                               static_cast<double>(layout.spacing()[geometry.component]));
   }
   for (std::size_t index = 0; index < reservoirs.size(); ++index) {
     const auto& reservoir = reservoirs[index];
@@ -1940,8 +1994,9 @@ std::vector<ShedParticle> Model::Impl::matrix_to_shed(std::span<const float> val
 }
 
 void Model::Impl::shed_matrix(std::vector<ShedParticle> shed) {
-  // A place inside a wall is drawn again. A cell with no room beside it sheds
-  // nothing.
+  // A place that overlaps a wall is kept with a chance that falls to zero
+  // where the particle's center reaches the wall, and else drawn again. A cell
+  // with no room beside it sheds nothing.
   for (std::uint32_t attempt = 0; attempt < shedding_attempts && !shed.empty(); ++attempt) {
     std::vector<ShedParticle> blocked;
     for (std::size_t item = 0; item < shedding_rules.size(); ++item) {
@@ -1951,27 +2006,31 @@ void Model::Impl::shed_matrix(std::vector<ShedParticle> shed) {
       std::ranges::copy_if(shed, std::back_inserter(mine),
                            [&](const ShedParticle& particle) { return particle.item == item; });
       std::vector<Vec3> centers;
+      std::vector<double> chances;
       for (const auto& particle : mine) {
         const auto cell = simulation->cell(particle.cell);
         const auto planar = strain(static_cast<std::size_t>(cell.cell_type)).jitter == Jitter::xy;
-        // Each place takes three draws, after those of the counts.
+        // Each place takes four draws, after those of the counts.
         DrawKey key{.seed = definition.seed,
                     .cell = particle.cell,
                     .step = completed_steps,
                     .purpose = DrawPurpose::shedding,
                     .index = static_cast<std::uint32_t>(shedding_rules.size()) +
-                             (3 * ((((particle.particle * shedding_attempts) + attempt) *
+                             (4 * ((((particle.particle * shedding_attempts) + attempt) *
                                     static_cast<std::uint32_t>(shedding_rules.size())) +
                                    static_cast<std::uint32_t>(item)))};
         const auto height = detail::draw_unit(key);
+        auto keeping = key;
+        keeping.index += 3;
+        chances.push_back(detail::draw_unit(keeping));
         ++key.index;
         centers.push_back(detail::shed_place(cell.position, cell.direction, cell.length,
                                              cell.radius, radius, height,
                                              detail::draw_direction(key, planar)));
       }
-      const auto clear = simulation->clear_of_walls(centers, radius);
+      const auto room = simulation->room_between_walls(centers, radius);
       for (std::size_t index = 0; index < mine.size(); ++index) {
-        if (clear[index]) {
+        if (chances[index] < room[index]) {
           Founder place;
           place.position = centers[index];
           place.length = 0.0F;
@@ -2000,8 +2059,10 @@ void Model::Impl::divide(CellId parent_id) {
   if (rules.anchors && parent.fixed) {
     const Vec3 anchor{parent.properties[*anchor_property], parent.properties[*anchor_property + 1],
                       parent.properties[*anchor_property + 2]};
-    const auto away = [&](CellId id) { return norm(simulation->cell(id).position - anchor); };
-    simulation->set_cell_fixed(away(first) <= away(second) ? second : first, false);
+    // The first daughter lies behind the split along the parent's axis.
+    const auto along = dot(anchor - parent.position, parent.direction);
+    const auto split = (simulation->cell(first).length + parent.radius) - (0.5F * parent.length);
+    simulation->set_cell_fixed(along <= split ? second : first, false);
   }
 
   // Each count is doubled and the copies dealt one at a time: the first
@@ -2076,7 +2137,7 @@ void Model::Impl::step(float dt) {
   detail::SimulationStep step(*simulation, changes_grid);
   auto material = step.protect_material();
   const bool may_resize = division_output || removal_output;
-  const bool may_switch = contact_transitions || !condition_transitions.empty();
+  const bool may_switch = contact_reach > 0.0F || !condition_transitions.empty();
   auto growth_before = step.protect_growth(may_resize || growth_output);
   auto types_before = step.protect_types(may_resize || may_switch);
   detail::StepRollback controller(true, completed_steps, reservoir_levels, ports, port_states,
@@ -2126,25 +2187,34 @@ void Model::Impl::step(float dt) {
     for (const auto& entry : definition.strains) {
       widest = std::max(widest, entry.rules().transitions.size());
     }
-    std::vector<std::uint32_t> touching(cell_count * widest, 0);
-    if (contact_transitions) {
-      const auto graph = simulation->find_cell_contacts();
-      const auto count = [&](Slot cell, Slot neighbor) {
+    // The rate at which each cell changes on contact, by transition.
+    std::vector<double> contact_rates(cell_count * widest, 0.0);
+    if (contact_reach > 0.0F) {
+      const auto graph = simulation->find_cell_contacts({.activation_margin = contact_reach});
+      const auto add = [&](Slot cell, Slot neighbor, float gap) {
         const auto& transitions = strain(static_cast<std::size_t>(types[cell])).transitions;
         const auto& neighbor_name = strain_names[static_cast<std::size_t>(types[neighbor])];
         for (std::size_t transition = 0; transition < transitions.size(); ++transition) {
-          const auto& neighbors = transitions[transition].second.neighbors;
-          if (std::ranges::find(neighbors, neighbor_name) != neighbors.end()) {
-            ++touching[(cell * widest) + transition];
+          const auto& trigger = transitions[transition].second;
+          if (std::ranges::find(trigger.neighbors, neighbor_name) != trigger.neighbors.end()) {
+            contact_rates[(cell * widest) + transition] +=
+                trigger.rate * detail::nearness(gap, trigger.reach);
           }
         }
       };
-      for (const auto& contact : graph.contacts()) {
-        // A pair that touches at several points is one neighbor.
-        if (contact.ordinal == 0) {
-          count(contact.first_slot, contact.second_slot);
-          count(contact.second_slot, contact.first_slot);
+      const auto contacts = graph.contacts();
+      for (std::size_t item = 0; item < contacts.size(); ++item) {
+        const auto& contact = contacts[item];
+        auto gap = contact.signed_separation;
+        // A pair with two contact points is one neighbor, as near as the
+        // nearer of them. The points of a pair follow each other.
+        if (item + 1 < contacts.size() && contacts[item + 1].first_id == contact.first_id &&
+            contacts[item + 1].second_id == contact.second_id) {
+          ++item;
+          gap = std::min(gap, contacts[item].signed_separation);
         }
+        add(contact.first_slot, contact.second_slot, gap);
+        add(contact.second_slot, contact.first_slot, gap);
       }
     }
     std::vector<bool> conditioned(cell_count * widest, false);
@@ -2159,11 +2229,10 @@ void Model::Impl::step(float dt) {
     for (std::size_t cell = 0; cell < cell_count; ++cell) {
       const auto& transitions = strain(static_cast<std::size_t>(types[cell])).transitions;
       for (std::size_t transition = 0; transition < transitions.size(); ++transition) {
-        const auto& [target, trigger] = transitions[transition];
+        const auto& target = transitions[transition].first;
         bool fires = conditioned[(cell * widest) + transition];
-        if (const auto neighbors = touching[(cell * widest) + transition]; neighbors != 0) {
-          const auto chance =
-              1.0 - std::pow(1.0 - static_cast<double>(trigger.probability), neighbors);
+        if (const auto rate = contact_rates[(cell * widest) + transition]; rate > 0.0) {
+          const auto chance = -std::expm1(-rate * dt);
           fires = detail::draw_unit({.seed = definition.seed,
                                      .cell = ids[cell],
                                      .step = completed_steps,
@@ -2245,6 +2314,7 @@ void Model::Impl::step(float dt) {
   } else {
     std::ignore = step.advance(dt);
   }
+  report.cells_in_walls = simulation->cells_in_walls();
   report.signals = simulation->last_signal_solve_report();
   advance_reservoirs(dt, overflows, report);
   for (const auto& levels : reservoir_levels) {
@@ -2349,6 +2419,23 @@ ModelBuilder& ModelBuilder::resource_name(std::string name) {
 ModelBuilder& ModelBuilder::describing(std::string description) {
   definition_.description = std::move(description);
   return *this;
+}
+
+namespace {
+
+[[nodiscard]] std::string reasons_of(const std::vector<DocumentIssue>& issues) {
+  std::string text = "the model is not known to be well posed";
+  for (const auto& issue : issues) {
+    text += "\n  " + issue.message;
+  }
+  return text;
+}
+
+}  // namespace
+
+IllPosedModelError::IllPosedModelError(std::vector<DocumentIssue> issues)
+    : ModelError(reasons_of(issues), issues.empty() ? std::string() : issues.front().path),
+      issues_(std::move(issues)) {
 }
 
 double seconds_per(TimeUnit unit) noexcept {

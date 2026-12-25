@@ -178,15 +178,20 @@ export interface Transition {
   /** The strain the cell becomes. */
   target: string;
   /**
-   * The strains whose touch can change the cell.
+   * The strains whose nearness can change the cell.
    * @default []
    */
   neighbors?: string[];
   /**
-   * The chance, per step and per touching neighbor, that the cell changes.
+   * The rate at which each neighbor that touches the cell changes it: the probability per unit time that it does so next.
    * @default 0
    */
-  probability?: number;
+  rate?: number;
+  /**
+   * The gap between the surfaces of two cells at which a neighbor no longer changes the cell. Its rate falls in proportion to the gap, from all of it where the cells touch to nothing here.
+   * @default 0.1
+   */
+  reach?: number;
   /** The cell changes when this is not zero. */
   condition?: Expression;
 }
@@ -289,7 +294,7 @@ export interface Strain {
    */
   shares?: string[];
   /**
-   * When a fixed cell divides, the daughter nearer the place its lineage was first fixed stays fixed and the other is released.
+   * When a fixed cell divides, the daughter on the side of the split where its lineage is attached stays fixed and the other is released. A fixed founder is attached at a place drawn evenly over its length.
    * @default false
    */
   anchors?: boolean;
@@ -303,7 +308,7 @@ export interface Strain {
    */
   tumblesInPlane?: boolean;
   /**
-   * The most force, in pN, with which a cell and a touching cell of the strain an entry names pull at each other to stay together. A pair of strains is stated by one of the two. Names are unique within the list, and their order is kept.
+   * The most force, in pN, with which a cell and a touching cell of the strain an entry names pull at each other to stay together. The pull fades to nothing where their surfaces are 0.1 apart. A pair of strains is stated by one of the two. Names are unique within the list, and their order is kept.
    * @default []
    */
   cohesion?: {
@@ -455,7 +460,7 @@ export interface ChamberDevice {
     spacing?: Vec3;
   };
   /**
-   * Lattice sites inside a box or cylinder that keeps cells out are solid.
+   * Lattice sites inside a box or cylinder that keeps cells out are solid, and so are those outside one that holds them.
    * @default false
    */
   wallsBlockSignals?: boolean;
@@ -512,8 +517,8 @@ export type Device = ChamberDevice | LayoutDevice | DishDevice | SubstrateDevice
 /** How the medium carries one signal. */
 export interface Medium {
   signal: string;
-  /** @default 0 */
-  diffusion?: number;
+  /** How fast the signal spreads, in µm² per unit of time. */
+  diffusion: number;
   /**
    * The concentration of media entering through a port that names none, as a function of model time.
    * @default {}
@@ -592,12 +597,12 @@ export interface Environment {
        */
       stiffness?: number;
       /**
-       * How far the surface of a pole may be from a wall and still bind to it.
+       * How far the surface of a pole may be from a wall and still bind to it. The rate of binding falls in a line from full at touch to zero there.
        * @default 0.05
        */
       reach?: number;
       /**
-       * The rate at which a free site of a pole within reach binds, per unit time.
+       * The rate at which a free site of a pole that touches a wall binds, per unit time.
        * @default 0
        */
       bindingRate?: number;
@@ -675,7 +680,7 @@ export interface Mechanics {
    */
   wallStiffness?: number;
   /**
-   * The axial load that would press a cell's length to nothing if its length went on yielding in proportion, in pN: the stiffness of the cell's wall times its cross-section. A cell under an axial load F is shorter than its length at rest by the fraction F over this.
+   * The stiffness of a cell's length, in pN: that of its wall times its cross-section. A cell under a steady axial load F comes to its length at rest divided by 1 + F over this, so a load equal to it halves the cell. For small loads the cell is shorter by the fraction F over this.
    * @default 1000000
    */
   axialStiffness?: number;

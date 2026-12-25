@@ -36,7 +36,7 @@ def _model(strain: ms.Strain, founders: list[ms.Founder], backend: ms.BackendKin
 
 
 @pytest.mark.parametrize("backend", BACKENDS)
-@pytest.mark.parametrize("inside", [0.0, 0.4])
+@pytest.mark.parametrize("inside", [0.1, 0.4])
 def test_sites_keep_what_maxwell_gives_their_cells(backend: ms.BackendKind, inside: float) -> None:
     founders = [
         ms.Founder(position=(x, y, 7.0), length=2.0, fixed=True)
@@ -65,6 +65,6 @@ def test_cells_leave_diffusion_as_it_is_unless_they_say() -> None:
 
 
 def test_the_diffusivity_inside_a_cell_is_a_share() -> None:
-    for inside in (-0.1, 1.1, math.nan):
+    for inside in (-0.1, 0.0, 1.1, math.nan):
         with pytest.raises(ms.ModelError, match="diffusivity inside a cell"):
             ms.Strain("cell").slows_diffusion(inside)

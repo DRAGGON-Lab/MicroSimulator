@@ -20,6 +20,28 @@ A package is a piece of work that one person can take. Within a section the pack
 
 Sizes are estimates: *small* is a sitting, *medium* a day, *large* several, and *research* may end in a finding instead of a proof.
 
+### Well-posedness
+
+The aim is that every Model document which passes validation describes a well-posed model. [`EveryValidModelIsWellPosed`](MicroSimulator/WellPosedness/Goal.lean) says so, and [`Theorem`](MicroSimulator/WellPosedness/Theorem.lean) proves it for the documents that `Model.validates` accepts. `Model.isCovered` keeps those to the features the library has a meaning for. Their cells grow by any rules that pass, hold any number of species, play out reactions among whole counts of molecules, swim, tumble, push on each other and on walls, hold on to each other and to surfaces, stay joined in chains, exchange any number of signals, divide, change their strain on a condition or on contact, shed particles of matrix, slow what diffuses among them, and die, in fluid that is at rest or flows between ports that do not touch, which may open onto reservoirs. The device may be a chamber or a layout, and its depth may step. The flow may be the shallow one or resolved over the depth. Fluid at rest may have walls in it that signals do not pass, and so may fluid that flows, where the walls hang from the ceiling and the check finds a way past them from a port that states a speed. [ADR 0042](../docs/development/decisions/0042-well-posed-models.md) gives the conditions on a document, and [the status page](../docs/development/well-posedness.md) lists each member that the theorem has yet to reach.
+
+These packages make the theorem tell more about the documents it covers.
+
+| Package | Delivers | Size |
+| --- | --- | --- |
+| clean-crossings | That thresholds other than the length at which a cell divides are crossed cleanly, from the rate at which what they compare changes, and that almost surely no random event falls together with another event. A cell that is getting longer, or whose wait passes at a positive rate, goes past its threshold, and events at one instant are kept apart where no joint is in question ([`Crossing`](MicroSimulator/WellPosedness/Continuity/Crossing.lean)) | medium |
+| classical-flow-is-weak | That a smooth solution of the Stokes-Brinkman equations which meets the conditions at the walls and the ports is the flow of [`Viscous`](MicroSimulator/Flow/Stokes/Viscous.lean), whose law is stated in its weak form | medium |
+| loops-kept-apart-by-length | Loops of changes of strain that only the length of the cell keeps apart, which the check refuses. The length is one more trait of a cell in [`Watched`](MicroSimulator/WellPosedness/Boundedness/Watched.lean). It yields to the load, so it takes one bound for the loads of all cells in a bounded colony | small |
+| growth-by-made-counts | Growth in proportion to a count that is made from another count, as proteins are from messages, or that makes itself. The check refuses it. For the first, the weights of [`Lines`](MicroSimulator/Coupling/History/Lines.lean) can differ from one kind of reaction to the next, so that the waits for proteins may grow with the number of messages. For the second it is open which colonies stay finite | medium |
+
+Each package below gives a feature its meaning in `Model.coupled`, adds what the check must ask of it, proves the proposition again, and takes the feature out of `Model.isCovered`.
+
+| Package | Delivers | Size |
+| --- | --- | --- |
+| flow-turned-by-swimmers | Cells whose swimming follows a signal, between two ports that hold a pressure and take their media from the direction of the flow. What cells read is continuous in time and may change at any rate, and through the push of the swimmers so does the level outside a port. The theory of transport asks for levels that change at a bounded rate ([`Gradual`](MicroSimulator/Transport/Signals/Gradual.lean)), which those have that follow the places of the cells alone ([`AnsweringPorts`](MicroSimulator/WellPosedness/Equations/AnsweringPorts.lean)) | research |
+| reservoirs-between-pressures | A reservoir whose ports hold pressures while others open elsewhere, where the ports of one side differ in their pressures, some state speeds, no slab of the chamber lies between the two sides, or the flow answers the cells. One pressure on each side of a slab is covered, as are ports that tell by their speeds how much is drawn, and loops through one reservoir ([`Supply`](MicroSimulator/Document/Check/Supply.lean)) | medium |
+| matrix-of-any-kind | Matrix that sheds in turn, that starts with properties drawn at random, or whose daughters inherit more of a species than their parent held | medium |
+| whole-step-error | A run approaches its model in distribution as the step and the lattice are refined | research |
+
 ### Worked examples
 
 The flow solvers' operators, their assembly, the resolved solve, the wall shear of a solved field, the combination of ports, the drift of cells, a step of transport, growth and dilution, the binding of links, and a contact substep at given forces have worked examples. [The coverage list](../tests/conformance/README.md#coverage) names the quantities that have none, which are tested by other means.
@@ -40,9 +62,8 @@ The flow equations have one velocity where no wall stands between sites. What is
 | wall-weight-range | Whether the weighted form of `WeightedContinuity` is positive for the weights the engine allows: a proof on a model channel, or a grid on which it fails | research |
 | wall-geometry | How a stated wall distance becomes a reach and a flux weight: the interpolation, the floor and the limit, and how the weights of two axes combine | medium |
 | ports-with-weights | The port theorems for the weighted system, whose port fluxes are of weighted velocities | medium |
-| depth-system | The shallow solver's operator as assembled: the lift of column fluxes to lattice faces, the columns that conduct nothing and drop their source, and the closed faces that carry no forced flux | medium |
+| depth-system | The shallow solver's operator as assembled: that a gap of one height needs one layer of sites, the sites that conduct nothing and drop their source, and the closed faces that carry no forced flux | medium |
 | port-forcing | A port's forcing as the gradient of its indicator, and that the unit flows of all the ports of a device sum to zero | medium |
-| roof-on-the-lattice | `verticalFlux_spread`, that no fluid leaves through the roof, for the columns of sites of a grid | medium |
 
 ### The flow solves
 
@@ -120,7 +141,3 @@ Theorems about the equations before they are put on a grid. Most are research.
 | shallow-flow-error | A bound on the shallow flow against Stokes flow, in the thinness and slope of the gap | research |
 | spheroid-drag-from-stokes | That the four resistances of a spheroid are the Stokes drag on it | research |
 | curved-walls | The divergence theorem for a box with a round pillar removed | research |
-| stokes-brinkman-weak-solutions | Existence and uniqueness of weak Stokes-Brinkman flow in a regular device | research |
-| transport-equation-solutions | Existence, uniqueness, and non-negativity for the transport equation in a device | research |
-| coupled-model-solutions | Existence of a solution of the coupled model | research |
-| whole-step-error | A step of the whole model: its splitting error, and convergence as the step shortens | research |

@@ -72,8 +72,7 @@ void test_counts() {
   assert(count("1e2") == 100);
   assert_located([&] { static_cast<void>(count("2.5")); }, "$.steps", "expected an integer");
   assert_located([&] { static_cast<void>(count("\"3\"")); }, "$.steps", "expected an integer");
-  assert_located([&] { static_cast<void>(count("0")); }, "$.steps",
-                 "integer is outside [1, 100]");
+  assert_located([&] { static_cast<void>(count("0")); }, "$.steps", "integer is outside [1, 100]");
   assert_located([&] { static_cast<void>(count("101.0")); }, "$.steps",
                  "integer is outside [1, 100]");
   assert_located([&] { static_cast<void>(count("-1.0")); }, "$.steps",
@@ -94,7 +93,7 @@ void test_document_names() {
   assert(!ms::detail::parse_pascal("Van_Leer", ms::parse_signal_advection_kind).has_value());
 
   // Every operation an expression can hold survives the document spelling.
-#define MICROSIMULATOR_RATE_OP(name, code)                                        \
+#define MICROSIMULATOR_RATE_OP(name, code)                                         \
   assert(ms::detail::parse_pascal(pascal_case(ms::rate_op_name(ms::RateOp::name)), \
                                   ms::parse_rate_op) == ms::RateOp::name);
 #include "microsimulator/rate_ops.def"

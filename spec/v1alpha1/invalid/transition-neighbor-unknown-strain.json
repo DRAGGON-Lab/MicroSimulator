@@ -14,7 +14,7 @@
             "neighbors": [
               "ghost"
             ],
-            "probability": 0.5
+            "rate": 0.5
           }
         ]
       }

@@ -24,6 +24,7 @@ struct ReactionLaunch {
 // Validates a step of reactions and lays out its launch. Throws what the CPU
 // step throws for the same inputs.
 [[nodiscard]] ReactionLaunch plan_reactions(const WorldState& state, const SignalGrid* grid,
+                                            std::span<const FluidContact> contacts,
                                             const ReactionPlan& plan,
                                             std::span<const std::uint64_t> streams, float dt);
 

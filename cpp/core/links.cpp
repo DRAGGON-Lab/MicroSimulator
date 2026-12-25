@@ -9,6 +9,7 @@
 #include <utility>
 #include <vector>
 
+#include "core/nearness.hpp"
 #include "core/random.hpp"
 
 namespace microsimulator::detail {
@@ -113,14 +114,15 @@ void advance_links(WorldState& state, const ExternalContactGraph& touching,
       held->second = &contact;
     }
   }
-  const auto binding = chance(adhesion.binding_rate, dt);
   for (const auto& [site, contact] : nearest) {
     const auto found = groups.find(site);
     const auto bound = found == groups.end() ? 0U : found->second.count;
     if (bound >= adhesion.sites) {
       continue;
     }
-    const auto added = happen(adhesion.sites - bound, binding,
+    const auto rate = static_cast<float>(adhesion.binding_rate *
+                                         nearness(contact->signed_separation, adhesion.reach));
+    const auto added = happen(adhesion.sites - bound, chance(rate, dt),
                               key(site.first, site.second, DrawPurpose::link_binding));
     if (added == 0) {
       continue;

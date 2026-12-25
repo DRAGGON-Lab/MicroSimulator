@@ -100,7 +100,8 @@ void test_runs_repeat_and_resume_exactly() {
   const auto half = scratch("half.json");
   const auto resumed = scratch("resumed.json");
   auto reference = make_trap();
-  const auto report = reference.run({.steps = 120, .dt = 0.02F, .output = whole, .overwrite = true});
+  const auto report =
+      reference.run({.steps = 120, .dt = 0.02F, .output = whole, .overwrite = true});
   assert(report.completed_steps == 120);
   assert(report.stop_reason == ms::StopReason::step_limit);
   assert(report.cell_count == reference.cell_count());
@@ -210,8 +211,8 @@ void test_uneven_division_draws_each_fraction_from_the_strain() {
          0.4F);
 
   // A draw that could reach zero or one divides nothing a cell could be.
-  for (const auto& fraction_rule : {ms::Distribution{0.0F}, ms::uniform(0.5F, 1.0F),
-                                    ms::normal(0.5F, 0.1F)}) {
+  for (const auto& fraction_rule :
+       {ms::Distribution{0.0F}, ms::uniform(0.5F, 1.0F), ms::normal(0.5F, 0.1F)}) {
     auto rules = ms::Strain{"cell"}.grows(1.0F).rules();
     rules.division_fraction = fraction_rule;
     bool rejected = false;
@@ -223,7 +224,8 @@ void test_uneven_division_draws_each_fraction_from_the_strain() {
     }
     assert(rejected);
   }
-  static_cast<void>(ms::Strain{"cell"}.splitting_at(ms::normal(0.5F, 0.1F).at_least(0.3F).at_most(0.7F)));
+  static_cast<void>(
+      ms::Strain{"cell"}.splitting_at(ms::normal(0.5F, 0.1F).at_least(0.3F).at_most(0.7F)));
 }
 
 void test_species_inheritance_reports_and_degradation() {
@@ -231,8 +233,8 @@ void test_species_inheritance_reports_and_degradation() {
   const ms::Species luxi{"LuxI"};
   const ms::Species shown{"shown"};
   ms::Chamber bath;
-  bath.lattice = ms::Lattice{.origin = {-8, -8, -2}, .shape = {.x = 9, .y = 9, .z = 3},
-                             .spacing = {2, 2, 2}};
+  bath.lattice =
+      ms::Lattice{.origin = {-8, -8, -2}, .shape = {.x = 9, .y = 9, .z = 3}, .spacing = {2, 2, 2}};
   auto clock = ms::Strain{"clock"}
                    .grows(0.5F)
                    .expresses(luxi, 2.0F - luxi)
@@ -260,7 +262,8 @@ void test_species_inheritance_reports_and_degradation() {
     total += level;
   }
   assert(total > 0.0F);
-  const auto& reaction = microsimulator::detail::ModelAccess::simulation(model).signal_grid()->spec().reaction;
+  const auto& reaction =
+      microsimulator::detail::ModelAccess::simulation(model).signal_grid()->spec().reaction;
   assert(reaction.has_value());
   float loss = 0.0F;
   for (const auto rate : reaction->loss_rates) {
@@ -285,14 +288,14 @@ void test_strains_change_on_contact_and_partition_counts() {
   const ms::Strain donor = ms::Strain{"donor"}.grows(1.0F).divides_at(ms::uniform(3.4F, 3.6F));
   const ms::Strain transconjugant =
       ms::Strain{"transconjugant"}.grows(1.0F).divides_at(ms::uniform(3.4F, 3.6F));
-  const ms::Strain recipient = ms::Strain{"recipient"}
-                                   .grows(1.0F)
-                                   .divides_at(ms::uniform(3.4F, 3.6F))
-                                   .partitioning({copies_a, copies_b})
-                                   .starting_with(copies_a, 6.0F)
-                                   .starting_with(copies_b, 2.0F)
-                                   .becomes(transconjugant,
-                                            ms::on_contact_with({donor, transconjugant}, 1.0F));
+  const ms::Strain recipient =
+      ms::Strain{"recipient"}
+          .grows(1.0F)
+          .divides_at(ms::uniform(3.4F, 3.6F))
+          .partitioning({copies_a, copies_b})
+          .starting_with(copies_a, 6.0F)
+          .starting_with(copies_b, 2.0F)
+          .becomes(transconjugant, ms::on_contact_with({donor, transconjugant}, 1.0e6F));
   auto model = ms::Model::builder("conjugation")
                    .inoculate(recipient, {{.position = {-1.9F, 0, 0}, .length = 3.0F}})
                    .inoculate(donor, {{.position = {1.9F, 0, 0}, .length = 3.0F}})
@@ -339,8 +342,8 @@ void test_condition_transition_death_and_inlet_schedule() {
   const ms::Strain induced = ms::Strain{"induced"}.dies_when(ms::cell::length > 100.0F);
   const ms::Strain naive = ms::Strain{"naive"}.becomes(induced, ms::when(inducer > 2.0F));
   ms::Chamber channel;
-  channel.lattice = ms::Lattice{.origin = {-4, -4, -1}, .shape = {.x = 5, .y = 5, .z = 2},
-                                .spacing = {2, 2, 2}};
+  channel.lattice =
+      ms::Lattice{.origin = {-4, -4, -1}, .shape = {.x = 5, .y = 5, .z = 2}, .spacing = {2, 2, 2}};
   channel.ports = {{.side = ms::GridFace::y_lower, .speed = 0.0F}, {.side = ms::GridFace::y_upper}};
   auto model = ms::Model::builder("induction")
                    .inside(channel.carrying(
@@ -354,7 +357,8 @@ void test_condition_transition_death_and_inlet_schedule() {
   model.run({.steps = 200, .dt = 0.02F});
   assert(model.cell_count(induced) == 1);
   // The inlet medium stands across the whole lower y face.
-  const auto& boundary = microsimulator::detail::ModelAccess::simulation(model).signal_grid()->spec().y_lower;
+  const auto& boundary =
+      microsimulator::detail::ModelAccess::simulation(model).signal_grid()->spec().y_lower;
   assert(boundary.patches.size() == 1 && boundary.patches[0].values == std::vector<float>{20.0F});
 
   auto dying = ms::Model::builder("death")
@@ -382,6 +386,128 @@ void test_port_schedule() {
   assert(at(2.0) == -2.0F && at(2.5) == 0.0F && at(4.0) == 6.0F && at(100.0) == 6.0F);
   port.speed.reset();
   assert(at(0.0) == 9.0F);
+}
+
+// How many of a thousand cells change over a time of one half, each beside one
+// neighbor across `gap`, at the rate 2 and the reach 0.2.
+std::size_t changed_across(float gap, int steps) {
+  constexpr int pairs = 1000;
+  const ms::Strain changed{"changed"};
+  const ms::Strain source{"source"};
+  const ms::Strain target =
+      ms::Strain{"target"}.becomes(changed, ms::on_contact_with({source}, 2.0F, 0.2F));
+  std::vector<ms::Founder> targets;
+  std::vector<ms::Founder> sources;
+  for (int pair = 0; pair < pairs; ++pair) {
+    const auto x = 10.0F * static_cast<float>(pair % 40);
+    const auto y = 10.0F * static_cast<float>(pair / 40);
+    // Rods side by side, which have two contact points and are one neighbor.
+    targets.push_back({.position = {x, y, 0}, .length = 2.0F, .fixed = true});
+    sources.push_back({.position = {x, y + 1.0F + gap, 0}, .length = 2.0F, .fixed = true});
+  }
+  auto model = ms::Model::builder("pairs")
+                   .inoculate(target, targets)
+                   .inoculate(source, sources)
+                   .inoculate(changed)
+                   .build();
+  for (int step = 0; step < steps; ++step) {
+    model.step(0.5F / static_cast<float>(steps));
+  }
+  return model.cell_count(changed);
+}
+
+void test_change_on_contact_fades_with_the_gap() {
+  // The chance is 1 - exp(-rate * share * time), within four deviations of the
+  // count of a thousand draws, whatever the step.
+  const auto close = [](std::size_t count, double share) {
+    const auto chance = 1.0 - std::exp(-2.0 * share * 0.5);
+    return std::abs(static_cast<double>(count) - (1000.0 * chance)) <
+           4.0 * std::sqrt(1000.0 * chance * (1.0 - chance));
+  };
+  for (const auto steps : {1, 10}) {
+    assert(close(changed_across(-0.05F, steps), 1.0));
+    assert(close(changed_across(0.0F, steps), 1.0));
+    assert(close(changed_across(0.1F, steps), 0.5));
+    assert(close(changed_across(0.15F, steps), 0.25));
+    assert(changed_across(0.21F, steps) == 0);
+  }
+}
+
+// How many particles four hundred cells shed in a step that are held at a
+// height between a floor and a roof one away from the middle. A cell sheds
+// three, level with its center, if each finds room.
+std::size_t particles_shed_at(float height) {
+  const ms::Strain matrix = ms::Strain{"matrix"}.with_radius(0.5F);
+  ms::BoxConstraintInit walls;
+  walls.half_extents = {200.0F, 200.0F, 1.0F};
+  walls.allowed_region = ms::ConstraintRegion::inside;
+  ms::Chamber chamber;
+  chamber.boxes = {walls};
+  std::vector<ms::Founder> founders;
+  for (int index = 0; index < 400; ++index) {
+    founders.push_back({.position = {static_cast<float>(10 * (index % 20)) - 95.0F,
+                                     static_cast<float>(10 * (index / 20)) - 95.0F, height},
+                        .length = 2.0F,
+                        .fixed = true});
+  }
+  auto model = ms::Model::builder("ledge")
+                   .seed(7)
+                   .inside(ms::Environment{chamber})
+                   .inoculate(ms::Strain{"cell"}.with_radius(0.5F).sheds(matrix, 1000.0F), founders)
+                   .inoculate(matrix)
+                   .stepping_by(0.001F)
+                   .build();
+  model.step(0.001F);
+  return model.cell_count(matrix);
+}
+
+void test_shedding_fades_into_a_wall() {
+  assert(particles_shed_at(0.5F) == 1200);
+  // A place is kept half the time, and one in 256 particles is dropped after
+  // eight.
+  const auto halfway = particles_shed_at(0.75F);
+  assert(halfway < 1200 && halfway > 1180);
+  // One place in ten is kept. The count is within four deviations.
+  const auto chance = 1.0 - std::pow(0.9, 8);
+  assert(std::abs(static_cast<double>(particles_shed_at(0.95F)) - (1200.0 * chance)) <
+         4.0 * std::sqrt(1200.0 * chance * (1.0 - chance)));
+  // On either side of the surface next to nothing is shed.
+  assert(particles_shed_at(0.9999F) < 10);
+  assert(particles_shed_at(1.0001F) == 0);
+}
+
+// A held cell stays over the place its founder is attached at, which lies
+// anywhere along the founder.
+void test_anchored_lineage_keeps_its_place() {
+  const auto biofilm = ms::Strain{"biofilm"}
+                           .grows(1.0F)
+                           .divides_at(3.0F, ms::Jitter::none)
+                           .splitting_at(ms::uniform(0.3F, 0.7F))
+                           .anchoring();
+  bool before = false;
+  bool after = false;
+  for (std::uint64_t seed = 0; seed < 16; ++seed) {
+    auto model = ms::Model::builder("place")
+                     .seed(seed)
+                     .inoculate(biofilm, {{.position = {2, 1, 0}, .length = 2.9F, .fixed = true}})
+                     .build();
+    const auto place = model.cells()[0][ms::Property{"anchor x"}];
+    assert(std::abs(place - 2.0F) <= 0.5F * 2.9F + 0.5F);
+    before = before || place < 2.0F;
+    after = after || place > 2.0F;
+    while (model.cell_count() < 8) {
+      model.step(0.02F);
+      std::size_t held = 0;
+      for (const auto cell : model.cells()) {
+        if (cell.fixed()) {
+          ++held;
+          assert(std::abs(cell.position().x - place) <= (0.5F * cell.length()) + 0.5F + 1.0e-4F);
+        }
+      }
+      assert(held == 1);
+    }
+  }
+  assert(before && after);
 }
 
 void test_anchored_lineage_stays_and_releases_its_daughters() {
@@ -551,20 +677,17 @@ void test_definition_json_round_trip() {
   const auto issues = [](std::string_view text) {
     return ms::validate_document(ms::parse_json(text));
   };
-  const auto misspelled =
-      issues(R"({"apiVersion": "microsimulator.org/v1alpha1", "kind": "Model",
+  const auto misspelled = issues(R"({"apiVersion": "microsimulator.org/v1alpha1", "kind": "Model",
                  "metadata": {"name": "x"}, "spec": {"strains": [{"name": "a", "growht": 1}]}})");
   assert(misspelled.size() == 1 && misspelled[0].path == "$.spec.strains[0]" &&
          misspelled[0].message == "unknown keys ['growht']");
-  const auto unfed =
-      issues(R"({"apiVersion": "microsimulator.org/v1alpha1", "kind": "Model",
+  const auto unfed = issues(R"({"apiVersion": "microsimulator.org/v1alpha1", "kind": "Model",
                  "metadata": {"name": "x"},
                  "spec": {"strains": [{"name": "a"},
                                       {"name": "b", "growth": {"signal": "nutrient"}}]}})");
   assert(unfed.size() == 1 && unfed[0].path == "$.spec.strains[1].growth");
   assert(unfed[0].message.find("which no device carries") != std::string::npos);
-  const auto inline_run =
-      issues(R"({"apiVersion": "microsimulator.org/v1alpha1", "kind": "Run",
+  const auto inline_run = issues(R"({"apiVersion": "microsimulator.org/v1alpha1", "kind": "Run",
                  "metadata": {"name": "x"},
                  "spec": {"model": {"spec": {"strains": [{"name": "a"}, {"name": "a"}]}}}})");
   assert(inline_run.size() == 1 && inline_run[0].path == "$.spec.model.spec.strains[1].name");
@@ -572,25 +695,34 @@ void test_definition_json_round_trip() {
   // Each spec, and the path of what stops it, or nothing for one that runs.
   const std::vector<std::pair<std::string, std::string_view>> specs{
       // A founder that names a species twice.
-      {R"({"strains": [{"name": "c", "founders": [{"species": [{"name": "a", "value": 1}, {"name": "a", "value": 2}]}]}]})", "$.spec.strains[0].founders[0].species[1].name"},
+      {R"({"strains": [{"name": "c", "founders": [{"species": [{"name": "a", "value": 1}, {"name": "a", "value": 2}]}]}]})",
+       "$.spec.strains[0].founders[0].species[1].name"},
       // A port that names a signal twice.
-      {R"({"environment": {"device": {"type": "Layout", "boxes": [{"low": [0, 0, 0], "high": [10, 10, 2]}], "size": [10, 10], "ports": [{"low": 1, "high": 2, "media": [{"name": "s", "value": 1}, {"name": "s", "value": 1}]}]}, "media": [{"signal": "s", "diffusion": 1}]}})", "$.spec.environment.device.ports[0].media[1].name"},
+      {R"({"environment": {"device": {"type": "Layout", "boxes": [{"low": [0, 0, 0], "high": [10, 10, 2]}], "size": [10, 10], "ports": [{"low": 1, "high": 2, "media": [{"name": "s", "value": 1}, {"name": "s", "value": 1}]}]}, "media": [{"signal": "s", "diffusion": 1}]}})",
+       "$.spec.environment.device.ports[0].media[1].name"},
       // A normal distribution with a negative deviation.
-      {R"({"strains": [{"name": "c", "initialSpecies": [{"name": "a", "value": {"type": "Normal", "mean": 1, "deviation": -1}}]}]})", "$.spec.strains[0].initialSpecies[0].value"},
+      {R"({"strains": [{"name": "c", "initialSpecies": [{"name": "a", "value": {"type": "Normal", "mean": 1, "deviation": -1}}]}]})",
+       "$.spec.strains[0].initialSpecies[0].value"},
       // A distribution whose bounds are reversed.
-      {R"({"strains": [{"name": "c", "inheritance": [{"name": "a", "value": {"type": "Constant", "value": 3, "minimum": 2, "maximum": 1}}]}]})", "$.spec.strains[0].inheritance[0].value"},
+      {R"({"strains": [{"name": "c", "inheritance": [{"name": "a", "value": {"type": "Constant", "value": 3, "minimum": 2, "maximum": 1}}]}]})",
+       "$.spec.strains[0].inheritance[0].value"},
       // A transition with no trigger.
-      {R"({"strains": [{"name": "c", "transitions": [{"target": "c"}]}]})", "$.spec.strains[0].transitions[0]"},
+      {R"({"strains": [{"name": "c", "transitions": [{"target": "c"}]}]})",
+       "$.spec.strains[0].transitions[0]"},
       // A negative inlet concentration.
-      {R"({"environment": {"media": [{"signal": "s", "inlet": {"initial": -1}}]}})", "$.spec.environment.media[0].inlet"},
+      {R"({"environment": {"media": [{"signal": "s", "diffusion": 1, "inlet": {"initial": -1}}]}})",
+       "$.spec.environment.media[0].inlet"},
       // A negative outlet concentration.
-      {R"({"environment": {"media": [{"signal": "s", "outlet": -1}]}})", "$.spec.environment.media[0]"},
+      {R"({"environment": {"media": [{"signal": "s", "outlet": -1}]}})",
+       "$.spec.environment.media[0]"},
       // A lattice spacing of zero.
       {R"({"numerics": {"lattice": {"spacing": [1, 0, 1]}}})", "$.spec.numerics.lattice.spacing"},
       // A negative solver tolerance.
-      {R"({"numerics": {"signals": {"solver": {"absoluteTolerance": -1}}}})", "$.spec.numerics.signals.solver"},
+      {R"({"numerics": {"signals": {"solver": {"absoluteTolerance": -1}}}})",
+       "$.spec.numerics.signals.solver"},
       // A strain named twice.
-      {R"({"strains": [{"name": "cell", "founders": [{}]}, {"name": "cell", "founders": [{}]}]})", "$.spec.strains[1].name"},
+      {R"({"strains": [{"name": "cell", "founders": [{}]}, {"name": "cell", "founders": [{}]}]})",
+       "$.spec.strains[1].name"},
       // Mechanics with no stiffness.
       {R"({"mechanics": {"contactStiffness": 0}})", "$.spec.mechanics"},
       // A contact solve with no iterations.
@@ -598,55 +730,70 @@ void test_definition_json_round_trip() {
       // A stall load below the free load.
       {R"({"mechanics": {"load": {"freeLoad": 2, "stallLoad": 1}}})", "$.spec.mechanics"},
       // Flow re-solved in a dish.
-      {R"({"numerics": {"flow": {"resolveInterval": 5}}, "environment": {"device": {"type": "Dish"}, "media": [{"signal": "s", "diffusion": 1}]}})", "$.spec.numerics.flow.resolveInterval"},
+      {R"({"numerics": {"flow": {"resolveInterval": 5}}, "environment": {"device": {"type": "Dish"}, "media": [{"signal": "s", "diffusion": 1}]}})",
+       "$.spec.numerics.flow.resolveInterval"},
       // Flow re-solved with no media.
-      {R"({"numerics": {"flow": {"resolveInterval": 5}}, "environment": {"device": {"type": "Layout", "boxes": [{"low": [0, 0, 0], "high": [10, 10, 2]}], "size": [10, 10], "ports": [{"side": "YLower", "speed": 5}, {"side": "YUpper"}]}}})", "$.spec.numerics.flow.resolveInterval"},
+      {R"({"numerics": {"flow": {"resolveInterval": 5}}, "environment": {"device": {"type": "Layout", "boxes": [{"low": [0, 0, 0], "high": [10, 10, 2]}], "size": [10, 10], "ports": [{"side": "YLower", "speed": 5}, {"side": "YUpper"}]}}})",
+       "$.spec.numerics.flow.resolveInterval"},
       // A chamber that carries signals with no lattice.
       {R"({"environment": {"media": [{"signal": "s", "diffusion": 1}]}})", "$.spec"},
       // A strain that degrades a signal no medium carries.
-      {R"({"strains": [{"name": "c", "degradation": [{"name": "s", "value": 1}]}]})", "$.spec.strains[0].degradation"},
+      {R"({"strains": [{"name": "c", "degradation": [{"name": "s", "value": 1}]}]})",
+       "$.spec.strains[0].degradation"},
       // A reaction by half a molecule.
-      {R"({"strains": [{"name": "c", "reactions": [{"changes": [{"name": "n", "value": 0.5}], "propensity": 1}]}]})", "$.spec.strains[0].reactions"},
+      {R"({"strains": [{"name": "c", "reactions": [{"changes": [{"name": "n", "value": 0.5}], "propensity": 1}]}]})",
+       "$.spec.strains[0].reactions"},
       // A reaction whose propensity reads a signal no medium carries.
-      {R"({"strains": [{"name": "c", "reactions": [{"changes": [{"name": "n", "value": 1}], "propensity": {"signal": "x"}}]}]})", "$.spec.strains[0].reactions"},
+      {R"({"strains": [{"name": "c", "reactions": [{"changes": [{"name": "n", "value": 1}], "propensity": {"signal": "x"}}]}]})",
+       "$.spec.strains[0].reactions"},
       // A property both copied and shared out.
-      {R"({"strains": [{"name": "c", "partitions": [["n"]], "shares": ["n"]}]})", "$.spec.strains[0].shares"},
+      {R"({"strains": [{"name": "c", "partitions": [["n"]], "shares": ["n"]}]})",
+       "$.spec.strains[0].shares"},
       // An exchange that reads a property.
-      {R"({"strains": [{"name": "c", "exchange": [{"name": "s", "value": {"property": "p"}}]}], "environment": {"device": {"type": "Layout", "boxes": [{"low": [0, 0, 0], "high": [10, 10, 2]}], "size": [10, 10], "ports": [{"side": "YLower", "speed": 5}, {"side": "YUpper"}]}, "media": [{"signal": "s", "diffusion": 1}]}})", ""},
+      {R"({"strains": [{"name": "c", "exchange": [{"name": "s", "value": {"property": "p"}}]}], "environment": {"device": {"type": "Layout", "boxes": [{"low": [0, 0, 0], "high": [10, 10, 2]}], "size": [10, 10], "ports": [{"side": "YLower", "speed": 5}, {"side": "YUpper"}]}, "media": [{"signal": "s", "diffusion": 1}]}})",
+       ""},
       // A death that reads a signal no medium carries.
       {R"({"strains": [{"name": "c", "death": {"signal": "x"}}]})", "$.spec.strains[0].death"},
       // A division condition that reads a signal no medium carries.
-      {R"({"strains": [{"name": "c", "divisionCondition": {"signal": "x"}}]})", "$.spec.strains[0].divisionCondition"},
+      {R"({"strains": [{"name": "c", "divisionCondition": {"signal": "x"}}]})",
+       "$.spec.strains[0].divisionCondition"},
       // A removal that reads a signal no medium carries.
       {R"({"environment": {"removal": {"signal": "x"}}})", "$.spec.environment.removal"},
       // A transition whose condition reads a signal no medium carries.
-      {R"({"strains": [{"name": "c", "transitions": [{"target": "c", "condition": {"signal": "x"}}]}]})", "$.spec.strains[0].transitions"},
+      {R"({"strains": [{"name": "c", "transitions": [{"target": "c", "condition": {"signal": "x"}}]}]})",
+       "$.spec.strains[0].transitions"},
       // A reserved property in a partition.
-      {R"({"strains": [{"name": "c", "partitions": [["anchor x"]]}]})", "$.spec.strains[0].partitions"},
+      {R"({"strains": [{"name": "c", "partitions": [["anchor x"]]}]})",
+       "$.spec.strains[0].partitions"},
       // A reserved property on a founder.
-      {R"({"strains": [{"name": "c", "founders": [{"properties": [{"name": "anchor z", "value": 1}]}]}]})", "$.spec.strains[0].founders"},
+      {R"({"strains": [{"name": "c", "founders": [{"properties": [{"name": "anchor z", "value": 1}]}]}]})",
+       "$.spec.strains[0].founders"},
       // A port that carries a signal no medium carries.
-      {R"({"environment": {"device": {"type": "Layout", "boxes": [{"low": [0, 0, 0], "high": [10, 10, 2]}], "size": [10, 10], "ports": [{"low": 1, "high": 5, "speed": 1, "media": [{"name": "x", "value": 1}]}, {"side": "YUpper", "low": 1, "high": 5}]}, "media": [{"signal": "s", "diffusion": 1}]}})", "$.spec"},
+      {R"({"environment": {"device": {"type": "Layout", "boxes": [{"low": [0, 0, 0], "high": [10, 10, 2]}], "size": [10, 10], "ports": [{"low": 1, "high": 5, "speed": 1, "media": [{"name": "x", "value": 1}]}, {"side": "YUpper", "low": 1, "high": 5}]}, "media": [{"signal": "s", "diffusion": 1}]}})",
+       "$.spec"},
       // An empty model.
       {R"({})", ""},
       // Mechanics that are off, whatever they state.
       {R"({"mechanics": {"enabled": false, "contactStiffness": -1}})", ""},
       // Flow re-solved in a channel with flow.
-      {R"({"numerics": {"flow": {"resolveInterval": 5}}, "environment": {"device": {"type": "Layout", "boxes": [{"low": [0, 0, 0], "high": [10, 10, 2]}], "size": [10, 10], "ports": [{"side": "YLower", "speed": 5}, {"side": "YUpper"}]}, "media": [{"signal": "s", "diffusion": 1}]}})", ""},
+      {R"({"numerics": {"flow": {"resolveInterval": 5}}, "environment": {"device": {"type": "Layout", "boxes": [{"low": [0, 0, 0], "high": [10, 10, 2]}], "size": [10, 10], "ports": [{"side": "YLower", "speed": 5}, {"side": "YUpper"}]}, "media": [{"signal": "s", "diffusion": 1}]}})",
+       ""},
       // Flow re-solved through a chamber's ports.
-      {R"({"numerics": {"flow": {"resolveInterval": 5}}, "environment": {"device": {"type": "Chamber", "lattice": {"shape": [4, 4, 2]}, "ports": [{"side": "YLower", "speed": 5}, {"side": "YUpper"}]}, "media": [{"signal": "s", "diffusion": 1}]}})", ""},
-      // A division condition that a division length replaces.
-      {R"({"strains": [{"name": "c", "divisionLength": {"type": "Constant", "value": 3}, "divisionCondition": {"signal": "x"}}]})", ""},
+      {R"({"numerics": {"flow": {"resolveInterval": 5}}, "environment": {"device": {"type": "Chamber", "lattice": {"shape": [4, 4, 2]}, "ports": [{"side": "YLower", "speed": 5}, {"side": "YUpper"}]}, "media": [{"signal": "s", "diffusion": 1}]}})",
+       ""},
+      // A division condition beside a division length.
+      {R"({"strains": [{"name": "c", "divisionLength": {"type": "Constant", "value": 3}, "divisionCondition": {"op": "Greater", "args": [{"cell": "Length"}, 3]}}]})",
+       "$.spec.strains[0].divisionCondition"},
       // A reference to the division length.
-      {R"({"strains": [{"name": "c", "divisionLength": {"type": "Constant", "value": 3}}], "references": [{"subject": {"type": "Property", "name": "division length"}, "qualifier": "bqbiol:is", "resource": "https://example.org/length"}]})", ""},
+      {R"({"strains": [{"name": "c", "divisionLength": {"type": "Constant", "value": 3}}], "references": [{"subject": {"type": "Property", "name": "division length"}, "qualifier": "bqbiol:is", "resource": "https://example.org/length"}]})",
+       ""},
       // A count written as a real.
       {R"({"numerics": {"contact": {"maxIterations": 5}}})", ""},
   };
   for (const auto& [spec, path] : specs) {
-    const auto found =
-        issues(R"({"apiVersion": "microsimulator.org/v1alpha1", "kind": "Model",
+    const auto found = issues(R"({"apiVersion": "microsimulator.org/v1alpha1", "kind": "Model",
                    "metadata": {"name": "x"}, "spec": )" +
-               spec + "}");
+                              spec + "}");
     assert(found.empty() == path.empty() && (path.empty() || found[0].path == path));
   }
 
@@ -705,6 +852,9 @@ int main() {
   test_strains_change_on_contact_and_partition_counts();
   test_condition_transition_death_and_inlet_schedule();
   test_port_schedule();
+  test_change_on_contact_fades_with_the_gap();
+  test_shedding_fades_into_a_wall();
+  test_anchored_lineage_keeps_its_place();
   test_anchored_lineage_stays_and_releases_its_daughters();
   test_declaration_errors_name_what_was_written();
   test_definition_json_round_trip();

@@ -57,10 +57,10 @@ def test_realized_growth_consumes_exactly_its_yield_on_every_backend(
     # One voxel of medium, 4 on a side, that nothing enters or leaves.
     bath = ms.Chamber(
         lattice=ms.Lattice(origin=(-2, -2, -2), shape=(1, 1, 1), spacing=(4, 4, 4))
-    ).carrying(nutrient, ms.Medium(initial=10.0))
+    ).carrying(nutrient, ms.Medium(diffusion=40.0, initial=10.0))
     cell = (
         ms.Strain("cell")
-        .grows(0.7)
+        .grows(ms.min(nutrient, 0.7))
         .consumes(nutrient, ms.growth_yield(0.4))
         .expresses(marker, 0.0)
         .starting_with(marker, 3.0)

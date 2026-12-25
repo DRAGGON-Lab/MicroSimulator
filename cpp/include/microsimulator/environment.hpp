@@ -50,6 +50,8 @@ struct InletSchedule {
 
 // How the medium carries one signal.
 struct Medium {
+  // How fast the signal spreads, in µm² per unit of time. An environment carries
+  // only a signal whose diffusion is stated, above zero.
   float diffusion{0.0F};
   // The concentration of media entering through a port that names none.
   InletSchedule inlet{};
@@ -116,12 +118,12 @@ struct Surface {
 
 // The verbs every device shares. Each returns the environment the device
 // makes with one more thing said about it.
-#define MICROSIMULATOR_ENVIRONMENT_VERBS                                              \
-  [[nodiscard]] Environment carrying(const Signal& signal, Medium medium = {}) const; \
-  [[nodiscard]] Environment removing_cells_where(Expr condition) const;               \
-  [[nodiscard]] Environment resolved_at(Vec3 spacing) const;                          \
-  [[nodiscard]] Environment with_fluid(Fluid fluid) const;                            \
-  [[nodiscard]] Environment with_surface(Surface surface) const;                      \
+#define MICROSIMULATOR_ENVIRONMENT_VERBS                                         \
+  [[nodiscard]] Environment carrying(const Signal& signal, Medium medium) const; \
+  [[nodiscard]] Environment removing_cells_where(Expr condition) const;          \
+  [[nodiscard]] Environment resolved_at(Vec3 spacing) const;                     \
+  [[nodiscard]] Environment with_fluid(Fluid fluid) const;                       \
+  [[nodiscard]] Environment with_surface(Surface surface) const;                 \
   [[nodiscard]] Environment with_reservoir(Reservoir reservoir) const;
 
 // How the speed a port carries, or the pressure it holds, changes over model
@@ -161,7 +163,9 @@ struct Port {
   std::optional<std::string> reservoir;
   // The concentration of each named signal in the media just outside the
   // port. A signal not named takes its medium's inlet where the port's flow
-  // runs inward and its outlet elsewhere.
+  // runs inward and its outlet elsewhere. At a port that holds a pressure it
+  // goes from the outlet to the inlet in proportion to the mean speed inward,
+  // up to 1 µm a minute, so it does not jump where the flow turns around.
   std::vector<std::pair<Signal, float>> media;
 };
 
@@ -212,7 +216,8 @@ struct Chamber {
   std::vector<BoxConstraintInit> boxes;
   std::vector<CylinderConstraintInit> cylinders;
   std::optional<Lattice> lattice;
-  // Lattice sites inside a box or cylinder that keeps cells out are solid.
+  // Lattice sites inside a box or cylinder that keeps cells out are solid, and
+  // so are those outside one that holds them.
   bool walls_block_signals{false};
   std::vector<Port> ports;
 
@@ -233,7 +238,7 @@ class Environment {
   Environment(Dish device);       // NOLINT(google-explicit-constructor)
 
   // The medium carries a signal. Signals take the order they are named in.
-  Environment& carrying(const Signal& signal, Medium medium = {});
+  Environment& carrying(const Signal& signal, Medium medium);
   // Cells for which the condition is not zero leave the model.
   Environment& removing_cells_where(Expr condition);
   // The spacing of the lattice the signals live on. A device has a default

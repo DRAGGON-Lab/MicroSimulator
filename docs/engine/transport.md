@@ -81,7 +81,15 @@ A cell exchanges with the eight sites around its center, using trilinear weights
 
 Units make the exchange conservative. A cell's signal output is an amount per time, and a site with weight $w$ receives the concentration rate $w J / V$ for output $J$ and voxel volume $V$, so the amount a cell releases or takes up equals the amount the grid gains or loses. Intracellular species are concentrations with their own dilution rule, described in [Growth and chemistry](growth.md).
 
-Beside a wall, the weights at solid sites are dropped and the rest renormalized, so everything a cell deposits lands in fluid. The exchange also stays within one face-connected fluid component, the one that holds the largest weight, so a cell cannot pass material between two pockets that touch only at an edge or corner. A cell whose whole stencil is solid is an error. Renormalizing shifts the interpolation slightly toward the fluid, an effect confined to one voxel of a wall.
+Beside a wall, the weights at solid sites are dropped and the rest renormalized, so everything a cell deposits lands in fluid. The exchange also stays within one face-connected fluid component, the one that holds the largest weight, so a cell cannot pass material between two pockets that touch only at an edge or corner. Renormalizing shifts the interpolation slightly toward the fluid, an effect confined to one voxel of a wall.
+
+Contact gives a little, so a crowd can press the center of a cell into a wall that blocks signals. Such a cell loses touch with the fluid by degrees. What it senses and what it exchanges are multiplied by the share
+
+$$
+e = \max\!\left(0,\; 1 - \frac{\delta}{r}\right)
+$$
+
+for a cell of radius $r$ whose center lies $\delta$ deep in the wall. A cell that rests against the wall, or is pushed no more than its radius into it, has its center in the fluid and keeps the whole of its exchange. One whose center lies a radius deep, with its whole width in the wall, has none, and it regains its share as it is pushed out. The reason for the line is mathematical: with it, a small change in where a cell lies makes a small change in what it takes up, which a sudden cut would not. How a real cell trades with its medium under such a press is not known here. The depth is measured from the shape of the wall itself, a box or a cylinder, because the solid sites of a coarse grid overhang it by up to half a voxel. While all eight sites around the center are solid, the cell reads and feeds the nearest fluid site within its radius and one voxel. What a cell breaks down through `degrades`, and the volume by which it slows diffusion, fade in the same way, over two fifths of the radius that they are spread over. A step reports how many centers lie in such walls as `cells_in_walls`, and a count that stays high says that the contacts are too soft or the crowd too tight for the walls to hold it.
 
 Within a step, cells and the grid advance together from the same old field. The engine first grows the cells and dilutes their species, then samples the old field at the cells' positions, evaluates each strain's rates from the diluted species and sampled signals, scatters the signal outputs to the grid, and advances the grid and the species at once. Under the implicit integrators the cell rate stays explicit while transport and the affine reaction are solved implicitly.
 

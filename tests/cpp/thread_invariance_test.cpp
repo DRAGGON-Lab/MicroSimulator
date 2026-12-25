@@ -32,9 +32,9 @@ void append(std::vector<float>& values, const microsimulator::SignalGridVelocity
 
 void append(std::vector<float>& values, const Simulation& simulation) {
   for (const auto& cell : simulation.cells()) {
-    values.insert(values.end(), {cell.position.x, cell.position.y, cell.position.z,
-                                 cell.direction.x, cell.direction.y, cell.direction.z,
-                                 cell.length});
+    values.insert(values.end(),
+                  {cell.position.x, cell.position.y, cell.position.z, cell.direction.x,
+                   cell.direction.y, cell.direction.z, cell.length});
     values.insert(values.end(), cell.species.begin(), cell.species.end());
   }
 }
@@ -48,8 +48,7 @@ void add_packed_cells(Simulation& simulation, std::uint32_t columns, std::uint32
       state = (state * 1664525U) + 1013904223U;
       const auto angle = 0.1F * (static_cast<float>(state >> 8U) / 16777216.0F - 0.5F);
       CellInit cell;
-      cell.position = {origin.x + 2.98F * static_cast<float>(column) +
-                           (row % 2 == 0 ? 0.0F : 1.4F),
+      cell.position = {origin.x + 2.98F * static_cast<float>(column) + (row % 2 == 0 ? 0.0F : 1.4F),
                        origin.y + 0.98F * static_cast<float>(row), origin.z};
       cell.direction = {std::cos(angle), std::sin(angle), 0.0F};
       cell.length = 2.0F;
@@ -103,8 +102,8 @@ SignalGridSpec grid(std::uint32_t nx, std::uint32_t ny, std::uint32_t nz) {
 std::vector<float> initial_levels(const SignalGridSpec& spec) {
   std::vector<float> levels(spec.level_count());
   for (std::size_t index = 0; index < levels.size(); ++index) {
-    levels[index] = spec.solid_site(index % spec.site_count()) ? 0.0F
-                                                              : static_cast<float>(index % 13);
+    levels[index] =
+        spec.solid_site(index % spec.site_count()) ? 0.0F : static_cast<float>(index % 13);
   }
   return levels;
 }
@@ -130,19 +129,19 @@ std::vector<float> coupled_rates() {
   Simulation simulation({.backend = microsimulator::Backend::cpu(), .species_count = 2});
   simulation.configure_signal_grid(spec, initial_levels(spec));
   add_packed_cells(simulation, 12, 36, {1.5F, 1.5F, 1.5F}, {1.0F, 3.0F});
-  simulation.set_rate_plan(microsimulator::RatePlan(
-      2, 2, 0,
-      {
-          {.operation = RateOp::signal, .first = 0},
-          {.operation = RateOp::species, .first = 1},
-          {.operation = RateOp::constant, .value = -0.02F},
-          {.operation = RateOp::multiply, .first = 0, .second = 2},
-          {.operation = RateOp::multiply, .first = 0, .second = 1},
-          {.operation = RateOp::cell_volume},
-          {.operation = RateOp::multiply, .first = 3, .second = 5},
-          {.operation = RateOp::negate, .first = 3},
-      },
-      {4, 7}, {6, 3}));
+  simulation.set_rate_plan(
+      microsimulator::RatePlan(2, 2, 0,
+                               {
+                                   {.operation = RateOp::signal, .first = 0},
+                                   {.operation = RateOp::species, .first = 1},
+                                   {.operation = RateOp::constant, .value = -0.02F},
+                                   {.operation = RateOp::multiply, .first = 0, .second = 2},
+                                   {.operation = RateOp::multiply, .first = 0, .second = 1},
+                                   {.operation = RateOp::cell_volume},
+                                   {.operation = RateOp::multiply, .first = 3, .second = 5},
+                                   {.operation = RateOp::negate, .first = 3},
+                               },
+                               {4, 7}, {6, 3}));
   for (int step = 0; step < 3; ++step) {
     simulation.step(0.01F);
   }
@@ -154,16 +153,16 @@ std::vector<float> coupled_rates() {
 std::vector<float> species_rates() {
   Simulation simulation({.backend = microsimulator::Backend::cpu(), .species_count = 2});
   add_packed_cells(simulation, 12, 36, {0.0F, 0.0F, 0.0F}, {1.0F, 3.0F});
-  simulation.set_rate_plan(microsimulator::RatePlan(
-      2, 0, 0,
-      {
-          {.operation = RateOp::species, .first = 0},
-          {.operation = RateOp::species, .first = 1},
-          {.operation = RateOp::multiply, .first = 0, .second = 1},
-          {.operation = RateOp::cell_length},
-          {.operation = RateOp::subtract, .first = 3, .second = 2},
-      },
-      {4, 2}, {}));
+  simulation.set_rate_plan(
+      microsimulator::RatePlan(2, 0, 0,
+                               {
+                                   {.operation = RateOp::species, .first = 0},
+                                   {.operation = RateOp::species, .first = 1},
+                                   {.operation = RateOp::multiply, .first = 0, .second = 1},
+                                   {.operation = RateOp::cell_length},
+                                   {.operation = RateOp::subtract, .first = 3, .second = 2},
+                               },
+                               {4, 2}, {}));
   for (int step = 0; step < 3; ++step) {
     simulation.step(0.01F);
   }

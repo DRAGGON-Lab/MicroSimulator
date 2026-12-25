@@ -1,7 +1,7 @@
 module
 
 public import MicroSimulator.Grid.Examples /- FluidGrid, the example grids -/
-public import MicroSimulator.WeightedGraph /- laplacian, posDef -/
+public import MicroSimulator.Foundations.WeightedGraph /- laplacian, posDef -/
 
 /-!
 # The momentum operator

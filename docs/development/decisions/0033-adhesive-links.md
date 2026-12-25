@@ -19,7 +19,7 @@ Explicit particle codes hold cells with spring or van der Waals forces integrate
 
 One row along the line from the pole to the point would not do. A row has one direction for a whole substep, so a link of no length, or a pull across the link, would meet no resistance until the next substep, and the cell would overshoot and break its link. Three rows resist a displacement in any direction within the substep that makes it.
 
-**Links bind and let go at random, once per step.** `advance_links` (`cpp/core/links.cpp`) runs after the contact step. Each link of a group lets go with the probability its rate gives it over the step, by Bell's law at the force the group shares among its links, and a group that carried all that its links can lets go of them all. Each free site of a pole within reach of a wall binds with the probability of the binding rate. The draws are functions of the model's seed, the cell, the pole, and the time of the step, so a run repeats and resumes exactly.
+**Links bind and let go at random, once per step.** `advance_links` (`cpp/core/links.cpp`) runs after the contact step. Each link of a group lets go with the probability its rate gives it over the step, by Bell's law at the force the group shares among its links, and a group that carried all that its links can lets go of them all. Each free site of a pole within reach of a wall binds with the probability of the binding rate, which is full at touch and falls in a line to zero at the reach. The draws are functions of the model's seed, the cell, the pole, and the time of the step, so a run repeats and resumes exactly.
 
 **Adhesion belongs to the surface.** A model states it as `environment.surface.adhesion`, beside the surface's friction.
 

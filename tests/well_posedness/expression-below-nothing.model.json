@@ -1,0 +1,26 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "expression-below-nothing"
+  },
+  "spec": {
+    "strains": [
+      {
+        "name": "cell",
+        "expression": [
+          {
+            "name": "A",
+            "value": {
+              "op": "Subtract",
+              "args": [
+                0,
+                1
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

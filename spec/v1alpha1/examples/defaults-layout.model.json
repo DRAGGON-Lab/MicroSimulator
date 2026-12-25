@@ -9,7 +9,7 @@
         "boxes": [{ "low": [0, 0, 0], "high": [50, 50, 2] }],
         "size": [50, 50]
       },
-      "media": [{ "signal": "dye" }]
+      "media": [{ "signal": "dye", "diffusion": 400 }]
     }
   }
 }

@@ -119,15 +119,17 @@ def test_runs_and_tumbles_spread_as_berg_gives(planar: bool) -> None:
 
 def test_cells_that_remember_climb_a_gradient_at_the_predicted_speed() -> None:
     count, rate, gain, memory_time, dt = 4000, 1.0, 0.01, 2.0, 0.1
-    # The concentration rises by one per µm along x, and a cell compares what
-    # it meets with a memory that follows it.
+    # The concentration rises by one per µm along x, from none far behind the
+    # cells, and a cell compares what it meets with a memory that follows it.
     memory = ms.Species("memory")
-    ahead = ms.cell.x - memory
+    behind = 1000.0
+    ahead = ms.max(ms.cell.x + behind, 0.0) - memory
     strain = (
         ms.Strain("swimmer")
         .swims(SPEED)
         .tumbles(rate * (1.0 - gain * ahead))
         .expresses(memory, ahead / memory_time)
+        .starting_with(memory, behind)
     )
     places = [(0.0, 50.0 * index, 0.0) for index in range(count)]
     turns = np.random.default_rng(1).normal(size=(count, 3))

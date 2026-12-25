@@ -48,8 +48,7 @@ bool is_box(const ms::BoxConstraintInit& box, ms::Vec3 center, ms::Vec3 half_ext
 }
 
 bool is_plane(const ms::PlaneConstraintInit& plane, float z, float normal_z) {
-  return close(plane.point, {0.0F, 0.0F, z}) &&
-         close(plane.inward_normal, {0.0F, 0.0F, normal_z});
+  return close(plane.point, {0.0F, 0.0F, z}) && close(plane.inward_normal, {0.0F, 0.0F, normal_z});
 }
 
 bool solid(const ms::SignalGridSpec& grid, std::uint32_t x, std::uint32_t y, std::uint32_t z) {

@@ -51,10 +51,11 @@ struct Adhesion {
   float strength{0.0F};
   // The force of one link per unit of its stretch, in pN/µm.
   float stiffness{100.0F};
-  // How far the surface of a pole may be from a wall and still bind to it.
+  // How far the surface of a pole may be from a wall and still bind to it. The
+  // rate of binding falls in a line from full at touch to zero there.
   float reach{0.05F};
-  // The rate at which a free site of a pole within reach binds, per unit
-  // time.
+  // The rate at which a free site of a pole that touches a wall binds, per
+  // unit time.
   float binding_rate{0.0F};
   // The rate at which a link that carries no force lets go, per unit time.
   float unbinding_rate{0.0F};
@@ -84,11 +85,10 @@ struct ContactDynamicsParameters {
   float surface_friction{0.0F};
   // How cells stick to the surfaces they touch.
   Adhesion adhesion{};
-  // The axial load that would press a cell's length to nothing if its length
-  // went on yielding in proportion, in pN: the stiffness of the cell's wall
-  // times its cross-section. A cell under an axial load F is shorter than
-  // its length at rest by the fraction F over this. Infinity is a cell whose
-  // length does not yield.
+  // The stiffness of a cell's length, in pN: that of its wall times its
+  // cross-section. A cell under a steady axial load F comes to its length at
+  // rest divided by 1 + F over this, as fast as the fluid's drag lets it.
+  // Infinity is a cell whose length does not yield.
   float axial_stiffness{1.0e6F};
   // The viscosity of the fluid, which drags on every cell as it does on a
   // spheroid of the cell's length and width. With lengths in µm and forces
@@ -111,7 +111,7 @@ struct ContactDynamicsParameters {
   std::vector<float> swim_speeds{};
   // The most that two cells in contact pull at each other to stay together,
   // by their cell types, as a square table in row order that its transpose
-  // equals. A contact pulls at cells up to the 0.1 at which contacts are made.
+  // equals. The pull fades to nothing where their surfaces are 0.1 apart.
   // No cell holds on to another where it is empty.
   std::vector<float> holds{};
   // The most that a joint between two cells of a chain carries, by cell type.

@@ -77,12 +77,12 @@ static uint box_site(constant DepositGrid& grid, DepositBox box, uint local) {
 // The box and weights of one cell, which sum to one. Where the grid has
 // obstacles, only the face-connected fluid region holding the strongest
 // weight carries weight: corner contact is not fluid, and biomass does not
-// reach through a wall. Status is one when no fluid site carries weight.
+// reach through a wall. All weights are zero where the box holds no fluid.
 kernel void deposit_weights(device const float4* centers [[buffer(0)]],
                             device const uchar* solid [[buffer(1)]],
                             device DepositBox* boxes [[buffer(2)]],
-                            device float* weights [[buffer(3)]], device uint* status [[buffer(4)]],
-                            constant DepositGrid& grid [[buffer(5)]],
+                            device float* weights [[buffer(3)]],
+                            constant DepositGrid& grid [[buffer(4)]],
                             uint cell [[thread_position_in_grid]]) {
   if (cell >= grid.cell_count) {
     return;
@@ -90,7 +90,6 @@ kernel void deposit_weights(device const float4* centers [[buffer(0)]],
   float4 center = centers[cell];
   DepositBox box = cell_box(grid, center);
   boxes[cell] = box;
-  status[cell] = 0u;
   if (box.lower.w == 0u) {
     return;
   }
@@ -122,7 +121,6 @@ kernel void deposit_weights(device const float4* centers [[buffer(0)]],
     }
   }
   if (!(strongest > 0.0f)) {
-    status[cell] = 1u;
     return;
   }
   if (grid.has_obstacles != 0u) {

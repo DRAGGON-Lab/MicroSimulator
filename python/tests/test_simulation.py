@@ -382,7 +382,7 @@ def test_box_constraints_participate_in_the_contact_solve(backend: BackendKind) 
     cell_id = simulation.add_cell(cell)
 
     box = BoxConstraintInit()
-    box.half_extents = Vec3(1.0, 1.0, 1.0)
+    box.half_extents = Vec3(1.0, 2.0, 1.0)
     box.allowed_region = ConstraintRegion.OUTSIDE
     constraint_id = simulation.add_box_constraint(box)
 
@@ -405,7 +405,7 @@ def test_finite_wall_detects_midspan_capsule_contact(backend: BackendKind) -> No
         pytest.skip("native backend is not built")
     simulation = Simulation(backend)
     cell = CellInit()
-    cell.position = Vec3(0.0, 0.75, 0.0)
+    cell.position = Vec3(0.0, 1.25, 0.0)
     cell.direction = Vec3(1.0, 0.0, 0.0)
     cell.length = 3.5
     cell.radius = 0.5
@@ -422,12 +422,12 @@ def test_finite_wall_detects_midspan_capsule_contact(backend: BackendKind) -> No
     assert contact.constraint_kind == ExternalConstraintKind.BOX
     assert contact.location == RodContactLocation.INTERIOR
     assert math.isclose(contact.point_on_cell.x, 0.0, abs_tol=2.0e-5)
-    assert math.isclose(contact.point_on_cell.y, 0.25, abs_tol=2.0e-5)
+    assert math.isclose(contact.point_on_cell.y, 0.75, abs_tol=2.0e-5)
     assert math.isclose(contact.normal.y, -1.0, abs_tol=2.0e-5)
-    assert math.isclose(contact.signed_separation, -0.75, abs_tol=2.0e-5)
+    assert math.isclose(contact.signed_separation, -0.25, abs_tol=2.0e-5)
 
     simulation.step(0.05, ContactDynamicsParameters())
-    assert simulation.cell(cell_id).position.y > 0.75
+    assert simulation.cell(cell_id).position.y > 1.25
 
 
 @pytest.mark.parametrize("backend", [BackendKind.METAL, BackendKind.CUDA])
@@ -499,36 +499,62 @@ def test_flow_drift_clamps_endpoints_on_any_lattice(origin: float, spacing: floa
     )
 
 
-def test_a_cell_inside_a_wall_samples_no_flow_and_does_not_drift() -> None:
-    """Mechanics can press a crowded cell into a wall; drift must survive it.
+def flow_beside_a_wall(backend: BackendKind) -> Simulation:
+    """Fluid that slides along x at speed two, past a wall that fills y below 1.5."""
 
-    The velocity field is zero on every face of a solid site, so a stencil with
-    no fluid in it samples exactly zero and the cell stays put. Concentration
-    there has no such value, so sampling it is still an error.
+    if not backend_available(backend):
+        pytest.skip(f"{backend} backend is unavailable")
+    sites = 7
+    grid = uniform_flow_grid(origin=0.0, spacing=1.0, sites=sites, speed=2.0)
+    shape = GridShape()
+    shape.x, shape.y, shape.z = sites, sites, 1
+    grid.shape = shape
+    solid = [y < 2 for _ in range(sites) for y in range(sites)]
+    grid.obstacles = [int(wall) for wall in solid]
+    field = SignalGridVelocityField()
+    field.x_faces = [0.0 if y < 2 else 2.0 for _ in range(sites + 1) for y in range(sites)]
+    field.y_faces = [0.0] * (sites * (sites + 1))
+    field.z_faces = [0.0] * (2 * sites * sites)
+    grid.velocity_field = field
+    simulation = Simulation(backend)
+    simulation.configure_signal_grid(grid, [0.0 if wall else 1.0 for wall in solid])
+    wall = BoxConstraintInit()
+    wall.center = Vec3(3.0, -8.5, 0.0)
+    wall.half_extents = Vec3(50.0, 10.0, 50.0)
+    simulation.add_box_constraint(wall)
+    return simulation
+
+
+@pytest.mark.parametrize("backend", [BackendKind.CPU, BackendKind.METAL, BackendKind.CUDA])
+@pytest.mark.parametrize(
+    ("depth", "share"),
+    [(-0.4, 1.0), (0.0, 1.0), (0.1, 0.75), (0.2, 0.5), (0.3, 0.25), (0.5, 0.0)],
+)
+def test_a_cell_pushed_into_a_wall_loses_touch_with_the_flow(
+    backend: BackendKind, depth: float, share: float
+) -> None:
+    """The flow carries a cell less the deeper its center lies in a wall.
+
+    One radius deep it has no touch with the fluid left. Beside the wall the
+    mean leaves the wall out, so the cell feels the whole speed there.
     """
 
-    sites = 5
-    grid = uniform_flow_grid(origin=0.0, spacing=1.0, sites=sites, speed=2.0)
-    # A solid block in the middle of the line, with the flow stopping at it.
-    grid.obstacles = [0, 0, 1, 0, 0]
-    field = SignalGridVelocityField()
-    field.x_faces = [2.0, 2.0, 0.0, 0.0, 2.0, 2.0]
-    field.y_faces = [0.0] * (2 * sites)
-    field.z_faces = [0.0] * (2 * sites)
-    grid.velocity_field = field
+    simulation = flow_beside_a_wall(backend)
+    cell = CellInit()
+    cell.position = Vec3(3.0, 1.5 - depth, 0.0)
+    cell.direction = Vec3(1.0, 0.0, 0.0)
+    cell.length = 0.0
+    cell.radius = 0.4
+    cell.growth_rate = 0.0
+    cell_id = simulation.add_cell(cell)
 
-    simulation = Simulation()
-    simulation.configure_signal_grid(grid, [1.0, 1.0, 0.0, 1.0, 1.0])
-    buried = CellInit()
-    buried.position = Vec3(2.0, 0.0, 0.0)
-    buried.direction = Vec3(1.0, 0.0, 0.0)
-    buried.length = 0.0
-    buried.radius = 0.3
-    buried.growth_rate = 0.0
-    buried_id = simulation.add_cell(buried)
+    simulation.step(0.01, ContactDynamicsParameters())
 
-    simulation.step(0.5, ContactDynamicsParameters())
+    moved = simulation.cell(cell_id).position.x - 3.0
+    assert math.isclose(moved, 0.02 * share, abs_tol=1.0e-3)
 
-    assert simulation.cell(buried_id).position.x == 2.0
+
+def test_a_signal_inside_a_wall_has_no_level() -> None:
+    simulation = flow_beside_a_wall(BackendKind.CPU)
     with pytest.raises(ValueError, match="inside a grid obstacle"):
-        simulation.sample_signals(Vec3(2.0, 0.0, 0.0))
+        simulation.sample_signals(Vec3(3.0, 0.0, 0.0))

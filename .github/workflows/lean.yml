@@ -36,7 +36,7 @@ jobs:
       # build.
       - name: Check that nothing builds with a warning
         working-directory: lean
-        run: lake build --wfail MicroSimulator MicroSimulatorTest write_examples
+        run: lake build --wfail MicroSimulator MicroSimulatorTest write_examples check_model
 
       - name: Check that the library adds no axiom
         working-directory: lean
@@ -49,6 +49,15 @@ jobs:
         run: |
           lake exe write_examples ../tests/examples
           test -z "$(git status --porcelain -- ../tests/examples)"
+
+      # MicroSimulatorTest/verdicts.txt is what the library says of the example
+      # models of the format and of those in tests/well_posedness. The engine's
+      # tests hold its own check to it.
+      - name: Check that the verdicts on the models are the library's
+        working-directory: lean
+        run: |
+          scripts/check_example_models.sh
+          test -z "$(git status --porcelain -- MicroSimulatorTest/verdicts.txt)"
 
       - name: Check that every module is in a root
         working-directory: lean

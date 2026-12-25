@@ -1,6 +1,8 @@
 // A chip design's scene is read as data, and a window cut from it holds the
 // fluid of one part of the chip with the places channels cross its sides.
 
+#include "microsimulator/design.hpp"
+
 #include <algorithm>
 #include <cassert>
 #include <cmath>
@@ -8,8 +10,6 @@
 #include <string>
 #include <string_view>
 #include <vector>
-
-#include "microsimulator/design.hpp"
 
 namespace {
 
@@ -118,8 +118,7 @@ void test_a_window_holds_clipped_fluid_in_its_own_coordinates() {
   assert(fluid.size() == 3 && fluid[0].high.z == 20.0F);
 
   assert(scene.window({0.0, 0.0}, {10.0, 10.0}).boxes.empty());
-  assert_refused([&] { (void)scene.window({10.0, 10.0}, {10.0, 20.0}); },
-                 "beyond its low corner");
+  assert_refused([&] { (void)scene.window({10.0, 10.0}, {10.0, 20.0}); }, "beyond its low corner");
 }
 
 void test_a_row_is_turned_then_stepped_and_placed_only_where_it_reaches() {
@@ -129,9 +128,9 @@ void test_a_row_is_turned_then_stepped_and_placed_only_where_it_reaches() {
     ms::DesignPoint low;
     ms::DesignPoint high;
   };
-  for (const auto& turn : {Turn{"0", {0.0, 0.0}, {25.0, 2.0}}, Turn{"1", {-2.0, 0.0}, {0.0, 25.0}},
-                           Turn{"2", {-25.0, -2.0}, {0.0, 0.0}},
-                           Turn{"3", {0.0, -25.0}, {2.0, 0.0}}}) {
+  for (const auto& turn :
+       {Turn{"0", {0.0, 0.0}, {25.0, 2.0}}, Turn{"1", {-2.0, 0.0}, {0.0, 25.0}},
+        Turn{"2", {-25.0, -2.0}, {0.0, 0.0}}, Turn{"3", {0.0, -25.0}, {2.0, 0.0}}}) {
     auto turned =
         with(comb, "\"quarter_turns\": 0", "\"quarter_turns\": " + std::string(turn.count));
     turned = with(turned, "\"origin\": [1100, 600]", "\"origin\": [500, 500]");
@@ -158,8 +157,8 @@ void test_a_row_is_turned_then_stepped_and_placed_only_where_it_reaches() {
       "row 'lane.right' places unknown outline 'x'");
   assert_refused(
       [] {
-        (void)ms::parse_design_scene(with(comb, "\"layer\": \"flow\", \"rect\"",
-                                          "\"layer\": \"metal\", \"rect\""))
+        (void)ms::parse_design_scene(
+            with(comb, "\"layer\": \"flow\", \"rect\"", "\"layer\": \"metal\", \"rect\""))
             .window({0.0, 0.0}, {1.0, 1.0});
       },
       "unknown layer");
@@ -189,8 +188,9 @@ void test_a_window_reports_where_channels_cross_its_sides() {
 
   // Of a chip with these rectangles and no row, the crossings of a window.
   const auto crossings = [](std::string_view shapes) {
-    auto text = with(comb, R"({"path": "lane.channel", "layer": "flow", "rect": [1000, 500, 1100, 900]})",
-                     shapes);
+    auto text =
+        with(comb, R"({"path": "lane.channel", "layer": "flow", "rect": [1000, 500, 1100, 900]})",
+             shapes);
     text = with(text, "\"count\": 4", "\"count\": 0");
     return ms::parse_design_scene(text).window({0.0, 300.0}, {400.0, 800.0}).crossings;
   };

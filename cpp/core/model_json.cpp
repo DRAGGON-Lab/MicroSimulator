@@ -368,7 +368,8 @@ void read_named(ObjectReader& reader, std::string_view key,
   Members members;
   members.put("target", text(transition.first));
   members.put("neighbors", array_json(trigger.neighbors, text));
-  members.put("probability", number(trigger.probability));
+  members.put("rate", number(trigger.rate));
+  members.put("reach", number(trigger.reach));
   put_expr(members, "condition", trigger.condition);
   return members.done();
 }
@@ -379,9 +380,13 @@ void read_named(ObjectReader& reader, std::string_view key,
   auto target = expect_string(reader.require("target"), reader.at("target"));
   Trigger trigger;
   reader.read("neighbors", trigger.neighbors, decode_names);
-  read_real(reader, "probability", trigger.probability);
-  if (trigger.probability < 0.0F || trigger.probability > 1.0F) {
-    fail(reader.at("probability"), "a probability must lie between zero and one");
+  read_real(reader, "rate", trigger.rate);
+  if (trigger.rate < 0.0F) {
+    fail(reader.at("rate"), "a contact rate must not be negative");
+  }
+  read_real(reader, "reach", trigger.reach);
+  if (trigger.reach <= 0.0F) {
+    fail(reader.at("reach"), "the reach of a contact must be positive");
   }
   read_expr(reader, "condition", trigger.condition);
   reader.finish();
@@ -537,8 +542,9 @@ struct DecodedStrain {
     fail(reader.at("jointStrength"), "the strength of a joint must not be negative");
   }
   read_real(reader, "diffusionInside", rules.diffusion_inside);
-  if (!(rules.diffusion_inside >= 0.0F && rules.diffusion_inside <= 1.0F)) {
-    fail(reader.at("diffusionInside"), "the diffusivity inside a cell must lie from zero to one");
+  if (!(rules.diffusion_inside > 0.0F && rules.diffusion_inside <= 1.0F)) {
+    fail(reader.at("diffusionInside"),
+         "the diffusivity inside a cell must be above zero and at most one");
   }
   read_named(reader, "shedding", rules.shedding, decode_expr);
   read_expr(reader, "death", rules.death);
@@ -1138,7 +1144,11 @@ void at_path(const JsonPath& path, Step&& step) {
       }
       seen.push_back(name);
       Medium medium;
-      read_real(item_reader, "diffusion", medium.diffusion);
+      medium.diffusion =
+          expect_float(item_reader.require("diffusion"), item_reader.at("diffusion"));
+      if (!(medium.diffusion > 0.0F)) {
+        fail(item_reader.at("diffusion"), "a signal's diffusion must be above zero");
+      }
       item_reader.read("inlet", medium.inlet, decode_inlet);
       read_real(item_reader, "outlet", medium.outlet);
       read_real(item_reader, "initial", medium.initial);
@@ -1859,6 +1869,12 @@ std::vector<DocumentIssue> validate_document(const JsonValue& document) {
       document.find("kind")->as_string() == model_kind ? "$.spec" : "$.spec.model.spec";
   try {
     static_cast<void>(Model(run));
+  } catch (const IllPosedModelError& error) {
+    auto issues = error.issues();
+    for (auto& issue : issues) {
+      issue.path.insert(0, spec_path);
+    }
+    return issues;
   } catch (const ModelError& error) {
     return {{.path = spec_path + error.path(), .message = error.what()}};
   } catch (const std::exception& error) {

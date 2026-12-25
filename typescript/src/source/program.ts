@@ -290,7 +290,7 @@ export const functions: Record<string, Signature> = {
   uniform: fn(["num", "num"], "dist"),
   normal: fn(["num", "num"], "dist"),
   noisy: fn(["num", "num"], "dist"),
-  on_contact_with: fn([{ list: "strain" }, "num"], "trigger"),
+  on_contact_with: fn([{ list: "strain" }, "num", "num"], "trigger", 2),
   when: fn(["expr"], "trigger"),
   monod: fn(["signal", "num", "num"], "expr"),
   growth_yield: fn(["num"], "expr"),
@@ -784,7 +784,8 @@ export function programOf(document: documents.Model | documents.Run): Program {
           ? call(
               "on_contact_with",
               { k: "list", items: (transition.neighbors ?? []).map(strainRef) },
-              num(transition.probability ?? 0),
+              num(transition.rate ?? 0),
+              num(transition.reach ?? 0.1),
             )
           : call("when", expression(transition.condition));
       state("becomes", strainRef(transition.target), trigger);

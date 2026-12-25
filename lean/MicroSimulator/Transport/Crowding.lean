@@ -31,8 +31,9 @@ enters, `g = (1 - φ) / (1 + φ / 2)`.
 
 Cells that overlap, or whose volume is spread over nearby sites, can put more volume on a site than
 the site has. They then fill it in proportion to their volumes, which divides `S` by the volume
-fraction (`crowdedDiffusivity`). So the factor is always a share, between zero and one
-(`crowdedDiffusivity_mem_Icc`).
+fraction (`crowdedDiffusivity`). So the factor is always a share, between that of the cells which
+hinder most and one (`crowdedDiffusivity_mem_Icc`), and it changes little where what fills the site
+does (`abs_crowdedDiffusivity_sub_le`).
 
 ## Across a face
 
@@ -97,31 +98,84 @@ theorem relativeDiffusivity_anti {S T : ℝ} (S_nonneg : 0 ≤ S) (less : S ≤ 
   rw [div_le_div_iff₀ (by linarith) (by linarith)]
   nlinarith
 
-/-- The factor is a share, as long as no more than all of the space is filled. -/
-theorem relativeDiffusivity_mem_Icc {S : ℝ} (S_nonneg : 0 ≤ S) (S_le : S ≤ 1 / 2) :
-    relativeDiffusivity S ∈ Set.Icc 0 1 := by
-  refine ⟨div_nonneg (by linarith) (by linarith), ?_⟩
-  have := relativeDiffusivity_anti le_rfl S_nonneg
-  rwa [relativeDiffusivity_zero] at this
+/-- A particle that a solute enters more easily hinders it less. -/
+theorem hindrance_anti {d d' : ℝ} (d_nonneg : 0 ≤ d) (le : d ≤ d') :
+    hindrance d' ≤ hindrance d := by
+  unfold hindrance
+  rw [div_le_div_iff₀ (by linarith) (by linarith)]
+  nlinarith
 
-/-- **Cells leave a site a share of its diffusivity**, however many there are. -/
-theorem crowdedDiffusivity_mem_Icc {κ : Type*} (cells : Finset κ) {d φ : κ → ℝ}
-    (d_mem : ∀ k ∈ cells, d k ∈ Set.Icc 0 1) (φ_nonneg : ∀ k ∈ cells, 0 ≤ φ k) :
-    crowdedDiffusivity (∑ k ∈ cells, hindrance (d k) * φ k) (∑ k ∈ cells, φ k) ∈ Set.Icc 0 1 := by
-  have bounds : ∀ k ∈ cells, 0 ≤ hindrance (d k) ∧ hindrance (d k) ≤ 1 / 2 := fun k hk => by
-    obtain ⟨low, high⟩ := d_mem k hk
-    unfold hindrance
-    exact ⟨div_nonneg (by linarith) (by linarith), by
-      rw [div_le_div_iff₀ (by linarith) (by norm_num)]; linarith⟩
+/-- A particle in which a solute is no faster than in the medium does not speed it up. -/
+theorem hindrance_nonneg {d : ℝ} (d_mem : d ∈ Set.Icc 0 1) : 0 ≤ hindrance d :=
+  div_nonneg (by linarith [d_mem.2]) (by linarith [d_mem.1])
+
+/-- **Cells leave a site at least the share of its diffusivity that the least of them has**, and at
+most all of it, however many there are. -/
+theorem crowdedDiffusivity_mem_Icc {κ : Type*} (cells : Finset κ) {d φ : κ → ℝ} {least : ℝ}
+    (least_mem : least ∈ Set.Icc 0 1) (d_mem : ∀ k ∈ cells, d k ∈ Set.Icc least 1)
+    (φ_nonneg : ∀ k ∈ cells, 0 ≤ φ k) :
+    crowdedDiffusivity (∑ k ∈ cells, hindrance (d k) * φ k) (∑ k ∈ cells, φ k) ∈
+      Set.Icc least 1 := by
   have whole : (0 : ℝ) < max (∑ k ∈ cells, φ k) 1 := lt_max_of_lt_right one_pos
-  refine relativeDiffusivity_mem_Icc
-    (div_nonneg (Finset.sum_nonneg fun k hk => mul_nonneg (bounds k hk).1 (φ_nonneg k hk))
-      whole.le) ((div_le_iff₀ whole).mpr ?_)
-  calc ∑ k ∈ cells, hindrance (d k) * φ k
-      ≤ ∑ k ∈ cells, 1 / 2 * φ k :=
-        Finset.sum_le_sum fun k hk => mul_le_mul_of_nonneg_right (bounds k hk).2 (φ_nonneg k hk)
-    _ = 1 / 2 * ∑ k ∈ cells, φ k := by rw [Finset.mul_sum]
-    _ ≤ 1 / 2 * max (∑ k ∈ cells, φ k) 1 := by gcongr; exact le_max_left _ _
+  have hinders : 0 ≤ hindrance least := hindrance_nonneg least_mem
+  have filled_nonneg : 0 ≤ (∑ k ∈ cells, hindrance (d k) * φ k) / max (∑ k ∈ cells, φ k) 1 :=
+    div_nonneg (Finset.sum_nonneg fun k hk => mul_nonneg
+      (hindrance_nonneg ⟨least_mem.1.trans (d_mem k hk).1, (d_mem k hk).2⟩) (φ_nonneg k hk))
+        whole.le
+  have filled_le :
+      (∑ k ∈ cells, hindrance (d k) * φ k) / max (∑ k ∈ cells, φ k) 1 ≤ hindrance least := by
+    refine (div_le_iff₀ whole).mpr ?_
+    calc ∑ k ∈ cells, hindrance (d k) * φ k
+        ≤ ∑ k ∈ cells, hindrance least * φ k := Finset.sum_le_sum fun k hk =>
+          mul_le_mul_of_nonneg_right (hindrance_anti least_mem.1 (d_mem k hk).1) (φ_nonneg k hk)
+      _ = hindrance least * ∑ k ∈ cells, φ k := by rw [Finset.mul_sum]
+      _ ≤ hindrance least * max (∑ k ∈ cells, φ k) 1 := by gcongr; exact le_max_left _ _
+  exact ⟨(relativeDiffusivity_full least_mem.1).symm.trans_le
+      (relativeDiffusivity_anti filled_nonneg filled_le),
+    (relativeDiffusivity_anti le_rfl filled_nonneg).trans_eq relativeDiffusivity_zero⟩
+
+/-- A little more crowding slows diffusion a little. -/
+theorem abs_relativeDiffusivity_sub_le {S T : ℝ} (S_nonneg : 0 ≤ S) (T_nonneg : 0 ≤ T) :
+    |relativeDiffusivity S - relativeDiffusivity T| ≤ 3 * |S - T| := by
+  have split : relativeDiffusivity S - relativeDiffusivity T =
+      3 * (T - S) / ((1 + S) * (1 + T)) := by
+    unfold relativeDiffusivity
+    have : 1 + S ≠ 0 := by positivity
+    have : 1 + T ≠ 0 := by positivity
+    field_simp
+    ring
+  have one_le : 1 ≤ (1 + S) * (1 + T) := by nlinarith [mul_nonneg S_nonneg T_nonneg]
+  rw [split, abs_div, abs_mul, abs_of_pos (by norm_num : (0 : ℝ) < 3),
+    abs_of_pos (one_pos.trans_le one_le), abs_sub_comm]
+  exact div_le_self (by positivity) one_le
+
+/-- **The share that a site keeps changes little where what fills it does.** -/
+theorem abs_crowdedDiffusivity_sub_le {S S' φ φ' : ℝ} (S_nonneg : 0 ≤ S) (S'_nonneg : 0 ≤ S')
+    (S'_le : S' ≤ φ') :
+    |crowdedDiffusivity S φ - crowdedDiffusivity S' φ'| ≤ 3 * (|S - S'| + |φ - φ'|) := by
+  unfold crowdedDiffusivity
+  have one_le : 1 ≤ max φ 1 := le_max_right _ _
+  have one_le' : 1 ≤ max φ' 1 := le_max_right _ _
+  have pos := one_pos.trans_le one_le
+  have pos' := one_pos.trans_le one_le'
+  refine (abs_relativeDiffusivity_sub_le (div_nonneg S_nonneg pos.le)
+    (div_nonneg S'_nonneg pos'.le)).trans (mul_le_mul_of_nonneg_left ?_ (by norm_num))
+  have split : S / max φ 1 - S' / max φ' 1 =
+      (S - S') / max φ 1 + S' / max φ' 1 * ((max φ' 1 - max φ 1) / max φ 1) := by
+    field_simp
+    ring
+  have share : |S' / max φ' 1| ≤ 1 := by
+    rw [abs_of_nonneg (div_nonneg S'_nonneg pos'.le)]
+    exact (div_le_one pos').mpr (S'_le.trans (le_max_left _ _))
+  have less (a : ℝ) : |a / max φ 1| ≤ |a| := by
+    rw [abs_div, abs_of_pos pos]
+    exact div_le_self (abs_nonneg _) one_le
+  rw [split]
+  refine (abs_add_le _ _).trans (add_le_add (less _) ?_)
+  rw [abs_mul]
+  refine (mul_le_of_le_one_left (abs_nonneg _) share).trans ((less _).trans ?_)
+  rw [abs_sub_comm φ φ']
+  exact abs_max_sub_max_le_abs _ _ _
 
 section Faces
 

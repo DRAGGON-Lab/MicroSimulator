@@ -8,10 +8,10 @@
 #include <string_view>
 #include <vector>
 
+#include "core/simulation_io.hpp"
 #include "microsimulator/atomic_file.hpp"
 #include "microsimulator/json.hpp"
 #include "microsimulator/sha256.hpp"
-#include "core/simulation_io.hpp"
 
 namespace {
 
@@ -39,7 +39,8 @@ void assert_invalid(const SceneFrame& frame, std::string_view fragment) {
 }
 
 [[nodiscard]] microsimulator::Simulation make_simulation() {
-  microsimulator::Simulation simulation({.backend = microsimulator::Backend::cpu(), .reserved_capacity = 8, .species_count = 2});
+  microsimulator::Simulation simulation(
+      {.backend = microsimulator::Backend::cpu(), .reserved_capacity = 8, .species_count = 2});
   microsimulator::SignalGridSpec spec;
   spec.signal_count = 2;
   spec.shape = {2, 2, 1};

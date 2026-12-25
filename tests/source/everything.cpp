@@ -4,24 +4,24 @@ namespace ms = microsimulator;
 
 ms::ModelBuilder build() {
   const ms::Signal nutrient{"nutrient"};
+  const ms::Property copies{"copies"};
   const ms::Species gfp{"GFP"};
   const ms::Signal extracellular_cue{"Extracellular cue"};
   const ms::Species ratio{"ratio"};
-  const ms::Property copies{"copies"};
   const ms::Property messages{"messages"};
   const ms::Property a_pair{"a pair"};
   auto e_coli_k_12 = ms::Strain{"E. coli K-12"}
     .with_radius(0.4F)
     .grows(
-      ms::monod(nutrient, {.rate = 1.5F, .half = 2.0F}) * ms::select(gfp > 2.0F, 0.5F, 1.0F)
+      ms::monod(nutrient, {.rate = 1.5F, .half = 2.0F}) * ms::select(copies > 2.0F, 0.5F, 1.0F)
     )
     .expresses(gfp, 4.0F / (4.0F + ms::pow(gfp, 2.0F)) - -(-gfp))
     .secretes(
       extracellular_cue,
-      ms::exp(ms::log(ms::min(gfp, 3.0F))) + ms::pow(2.0F, gfp)
+      ms::exp(ms::log(ms::min(gfp, 3.0F) + 1.0F)) + ms::max(ms::pow(2.0F, copies / 10.0F), 0.0F)
     )
     .consumes(nutrient, ms::growth_yield(0.5F))
-    .degrades(extracellular_cue, ms::abs(ms::cell::x - 1.0F))
+    .degrades(extracellular_cue, ms::max(ms::abs(gfp - 1.0F), 0.0F))
     .reports(ratio, copies / 10.0F)
     .divides_after_adding(
       ms::normal(1.9F, 0.45F)
@@ -38,22 +38,24 @@ ms::ModelBuilder build() {
     .reacts({{messages, -2.0F}, {a_pair, 1.0F}}, messages * (messages - 1.0F))
     .anchoring()
     .swims(ms::cell::length * 0.1F)
-    .tumbles_in_plane(ms::select(gfp > 1.0F, 0.1F, 1.0F))
+    .tumbles_in_plane(ms::select(copies > 1.0F, 0.1F, 1.0F))
     .sticks_to(ms::Strain{"E. coli K-12"}, 4.0F)
     .sticks_to(ms::Strain{"other"}, 1.5F)
     .slows_diffusion(0.25F)
-    .sheds(ms::Strain{"other"}, 0.5F)
-    .dies_when((ms::cell::length <= 0.5F || copies != 3.0F) && ms::cell::y != -2.0F)
+    .sheds(ms::Strain{"matrix"}, 0.5F)
+    .dies_when((ms::cell::length <= 0.5F || copies != 3.0F) && copies != 5.0F)
     .starting_with(gfp, ms::Distribution(1.0F).at_least(0.0F))
     .starting_with(copies, 10.0F)
     .becomes(
       ms::Strain{"other"},
-      ms::on_contact_with({ms::Strain{"other"}, ms::Strain{"E. coli K-12"}}, 0.1F)
+      ms::on_contact_with({ms::Strain{"other"}, ms::Strain{"E. coli K-12"}}, 0.5F, 0.2F)
     )
     .becomes(ms::Strain{"other"}, ms::when(copies < 1.0F));
   auto other = ms::Strain{"other"}
     .grows(0.25F)
+    .reports(ratio, 0.0F)
     .chains(800.0F);
+  auto matrix = ms::Strain{"matrix"};
   auto device = ms::Layout{
     .boxes = {
       {.low = {0.0F, 0.0F, 0.0F}, .high = {40.0F, 20.0F, 2.0F}},
@@ -88,10 +90,10 @@ ms::ModelBuilder build() {
       .outlet = 0.5F,
       .initial = 1.0F
     })
-    .carrying(
-      extracellular_cue,
-      {.inlet = ms::InletSchedule(0.0F, {1.0F, 2.0F, 3.0F}, {1.0F, 0.5F, 0.0F}, true)}
-    )
+    .carrying(extracellular_cue, {
+      .diffusion = 25.0F,
+      .inlet = ms::InletSchedule(0.0F, {1.0F, 2.0F, 3.0F}, {1.0F, 0.5F, 0.0F}, true)
+    })
     .removing_cells_where(ms::abs(ms::cell::y) > 30.0F)
     .removing_cells_where(ms::cell::z > 1.5F)
     .resolved_at({2.0F, 2.0F, 1.0F})
@@ -134,6 +136,7 @@ ms::ModelBuilder build() {
       {.position = {12.5F, 4.0F, 0.5F}}
     })
     .inoculate(other)
+    .inoculate(matrix)
     .mechanics({
       .overlap_tolerance = 0.002F,
       .max_iterations = 100,

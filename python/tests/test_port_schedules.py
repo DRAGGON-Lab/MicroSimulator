@@ -25,7 +25,7 @@ def _velocity(model: ms.Model) -> list[float]:
 def _junction(
     first: ms.Port, second: ms.Port, *, resolved: bool = False, feedback: bool = False
 ) -> ms.Model:
-    """Two inlets side by side on one face, each with its own dye, and an outlet."""
+    """Two inlets on one face, a wall between them, each with its own dye, and an outlet."""
     dye = ms.Signal("dye")
     environment = (
         ms.Environment(
@@ -58,7 +58,7 @@ def _inlet(low: float, speed: float, schedule: ms.PortSchedule | None = None) ->
     return ms.Port(
         ms.GridFace.Y_LOWER,
         low,
-        low + 0.5 * _WIDTH,
+        low + 0.4 * _WIDTH,
         speed=speed,
         schedule=schedule if schedule is not None else ms.PortSchedule(),
         media={dye: 1.0 if low == 0.0 else 0.0},
@@ -74,12 +74,12 @@ def _advance(model: ms.Model, until: float, dt: float = 0.01) -> None:
 def test_a_schedule_gives_the_flow_a_fresh_solve_of_its_values_gives(resolved: bool) -> None:
     switched = _junction(
         _inlet(0.0, 40.0, ms.PortSchedule([0.05, 0.15], [10.0, 25.0])),
-        _inlet(10.0, 10.0, ms.PortSchedule([0.05], [40.0])),
+        _inlet(12.0, 10.0, ms.PortSchedule([0.05], [40.0])),
         resolved=resolved,
     )
     for until, speeds in ((0.04, (40.0, 10.0)), (0.1, (10.0, 40.0)), (0.2, (25.0, 40.0))):
         _advance(switched, until)
-        fresh = _junction(_inlet(0.0, speeds[0]), _inlet(10.0, speeds[1]), resolved=resolved)
+        fresh = _junction(_inlet(0.0, speeds[0]), _inlet(12.0, speeds[1]), resolved=resolved)
         fresh.step(0.01)
         ports = switched.last_step.ports
         for port, stated, expected in zip(ports, speeds, fresh.last_step.ports, strict=False):
@@ -97,7 +97,7 @@ def test_a_schedule_gives_the_flow_a_fresh_solve_of_its_values_gives(resolved: b
 def test_a_ramp_carries_the_flow_between_its_values_and_keeps_volume() -> None:
     ramped = _junction(
         _inlet(0.0, 0.0, ms.PortSchedule([0.0, 0.2], [0.0, 40.0], ramp=True)),
-        _inlet(10.0, 20.0),
+        _inlet(12.0, 20.0),
     )
     previous = -1.0
     for _ in range(25):
@@ -118,7 +118,7 @@ def test_a_port_that_reverses_carries_the_media_of_the_way_it_flows() -> None:
     # low, and draws its own medium in once it is held above the device.
     reversing = ms.Port(
         ms.GridFace.Y_LOWER,
-        10.0,
+        12.0,
         20.0,
         pressure=0.0,
         schedule=ms.PortSchedule([0.2], [20.0]),
@@ -171,11 +171,44 @@ def test_the_inlet_medium_enters_where_a_speed_runs_inward(
     assert (max(simulation_of(model).signal_levels) > 0.0) is enters
 
 
+def test_the_medium_outside_a_pressure_port_changes_gradually_as_its_flow_turns() -> None:
+    dye = ms.Signal("dye")
+    entire = 1.0 / 60.0  # the mean speed, in µm/s, from which only the inlet medium enters
+
+    def outside(pressure: float) -> tuple[float, float]:
+        device = ms.Layout(
+            boxes=[((0.0, 0.0, 0.0), (_WIDTH, _LENGTH, _HEIGHT))],
+            size=(_WIDTH, _LENGTH),
+            ports=[
+                ms.Port(ms.GridFace.Y_LOWER, 0.0, _WIDTH, pressure=pressure),
+                ms.Port(ms.GridFace.Y_UPPER, 0.0, _WIDTH),
+            ],
+        )
+        environment = (
+            ms.Environment(device)
+            .carrying(dye, ms.Medium(diffusion=5.0, inlet=5.0, outlet=1.0))
+            .resolved_at((2.0, 2.0, 2.0))
+        )
+        builder = ms.Model.builder("turning").inside(environment).time_unit("s")
+        model = builder.without_mechanics().build()
+        model.step(0.01)
+        grid = simulation_of(model)._checkpoint().signal_grid  # pyright: ignore[reportPrivateUsage]
+        assert grid is not None
+        (patch,) = grid.spec.y_lower.patches
+        return model.last_step.ports[0].mean_speed, patch.values[0]
+
+    speed_per_pressure = outside(1.0)[0]
+    for share, expected in [(-1.0, 1.0), (0.01, 1.04), (0.25, 2.0), (0.5, 3.0), (2.0, 5.0)]:
+        speed, value = outside(share * entire / speed_per_pressure)
+        assert math.isclose(speed, share * entire, rel_tol=1.0e-3, abs_tol=1.0e-9)
+        assert math.isclose(value, expected, rel_tol=1.0e-3)
+
+
 def test_a_run_resumes_in_the_middle_of_a_schedule(tmp_path: Path) -> None:
     def build() -> ms.Model:
         return _junction(
             _inlet(0.0, 40.0, ms.PortSchedule([0.05, 0.15], [10.0, 25.0])),
-            _inlet(10.0, 10.0, ms.PortSchedule([0.1], [40.0])),
+            _inlet(12.0, 10.0, ms.PortSchedule([0.1], [40.0])),
         )
 
     model = build()
@@ -202,7 +235,7 @@ def test_a_run_resumes_as_a_schedule_returns_to_its_first_value(
     dt = 1.0 / 128.0
     model = _junction(
         _inlet(0.0, 40.0, ms.PortSchedule([8 * dt, 16 * dt], [10.0, 40.0])),
-        _inlet(10.0, 10.0),
+        _inlet(12.0, 10.0),
         resolved=resolved,
     )
     for _ in range(16):
@@ -219,7 +252,7 @@ def test_a_run_resumes_as_a_schedule_returns_to_its_first_value(
 
 
 def test_a_resumed_run_reports_what_its_ports_carry(tmp_path: Path) -> None:
-    model = _junction(_inlet(0.0, 40.0), _inlet(10.0, 10.0))
+    model = _junction(_inlet(0.0, 40.0), _inlet(12.0, 10.0))
     for _ in range(3):
         model.step(0.01)
     path = tmp_path / "steady.json"
@@ -236,7 +269,7 @@ def test_a_resumed_run_reports_what_its_ports_carry(tmp_path: Path) -> None:
 
 def test_a_coupled_run_resumes_in_the_middle_of_a_schedule(tmp_path: Path) -> None:
     first = _inlet(0.0, 20.0, ms.PortSchedule([0.02, 0.07], [60.0, 10.0]))
-    model = _junction(first, _inlet(10.0, 20.0), feedback=True)
+    model = _junction(first, _inlet(12.0, 20.0), feedback=True)
     _advance(model, 0.04)
     archive = tmp_path / "coupled.json"
     model.save(archive)
@@ -257,7 +290,11 @@ def test_pressure_ports_stop_and_start_a_flow() -> None:
             ms.Port(ms.GridFace.Y_UPPER, 0.0, _WIDTH),
         ],
     )
-    environment = ms.Environment(layout).carrying(ms.Signal("dye")).resolved_at((2.0, 2.0, 2.0))
+    environment = (
+        ms.Environment(layout)
+        .carrying(ms.Signal("dye"), ms.Medium(diffusion=400.0))
+        .resolved_at((2.0, 2.0, 2.0))
+    )
     model = ms.Model.builder("valve").inside(environment).time_unit("s").without_mechanics().build()
     model.step(0.01)
     driven = model.last_step.ports[0].flux
@@ -271,7 +308,7 @@ def test_pressure_ports_stop_and_start_a_flow() -> None:
 def test_cells_that_resist_the_flow_keep_resisting_as_its_ports_change() -> None:
     model = _junction(
         _inlet(0.0, 20.0, ms.PortSchedule([0.1], [60.0])),
-        _inlet(10.0, 20.0, ms.PortSchedule([0.1], [60.0])),
+        _inlet(12.0, 20.0, ms.PortSchedule([0.1], [60.0])),
         feedback=True,
     )
     _advance(model, 0.09)
