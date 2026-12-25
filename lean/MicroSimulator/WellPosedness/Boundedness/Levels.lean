@@ -104,18 +104,18 @@ theorem inherits_le (lineal : model.isLineal) {n : Fin model.names.strains}
 /-- **The level of a species** in a run of at most the time `T` is at most a multiple of its start
 and of what the run has made of it. -/
 theorem exists_made_le_species (sound : model.isSound) (covered : model.isCovered)
-    (inRange : InRange limits reach start) (T : ℝ) (s : Fin model.names.species) (K : ℝ) :
+    (endless : draws.IsEndless) (inRange : InRange limits reach start) (T : ℝ)
+    (s : Fin model.names.species) (K : ℝ) :
     ∃ A C : ℝ, 0 ≤ A ∧ 0 ≤ C ∧ IsMadeWithin limits draws start reach T (.species s) K A C := by
   have lineal := (facts sound).lineal
   have alike s' other (becomes : model.becomes s' other) :
       (model.multiplies s' s : Prop) ↔ model.multiplies other s := by
     rw [(lineal_of_becomes lineal becomes).2.2.1 s]
   obtain ⟨C, C_nonneg, bound⟩ := exists_quantity_le limits sound covered (.species s) K
-  obtain ⟨M, below⟩ := exists_level_le (draws := draws) sound inRange T (.species s) K
-    (fun n => model.multiplies n s) (fun n multiplies t t_mem => by
+  obtain ⟨M, below⟩ := exists_level_le sound endless inRange T (.species s) K
+    (fun n => model.multiplies n s) (fun n multiplies => .inl fun t t_mem => by
       refine List.mem_flatMap.mpr ⟨n, List.mem_finRange n, List.mem_append_right _ ?_⟩
-      rw [ite_eq_left multiplies]
-      exact List.mem_map_of_mem (f := (· + of (.species s))) t_mem) alike
+      rwa [ite_eq_left multiplies]) alike
   obtain ⟨F, one_le, factor⟩ := exists_factor (model := model) draws
     (finite_range fun i : start.alive => (i : Name)) M
   have F_nonneg : 0 ≤ F := zero_le_one.trans one_le
@@ -204,11 +204,10 @@ theorem exists_made_le_count (sound : model.isSound) (covered : model.isCovered)
   obtain ⟨c, c_pos, fast⟩ := endless.exists_le
   choose E events_le using fast
   obtain ⟨C, C_nonneg, bound⟩ := exists_quantity_le limits sound covered (.count p) K
-  obtain ⟨M, below⟩ := exists_level_le (draws := draws) sound inRange T (.count p) K
-    (fun n => model.raises n p) (fun n raises t t_mem => by
-      refine List.mem_flatMap.mpr ⟨n, List.mem_finRange n, List.mem_append_right _ ?_⟩
-      rw [ite_eq_left raises]
-      exact List.mem_map_of_mem (f := (· + of (.count p))) t_mem) alike
+  obtain ⟨M, below⟩ := exists_level_le sound endless inRange T (.count p) K
+    (fun n => model.raises n p) (fun n raises => .inl fun t t_mem => by
+      refine List.mem_append_right _ (List.mem_flatMap.mpr ⟨n, List.mem_finRange n, ?_⟩)
+      rwa [ite_eq_left raises]) alike
   set cells : Set Name := range fun i : start.alive => (i : Name)
   -- how far the pool may be above its level, for all cells with few divisions behind them
   obtain ⟨V, V_nonneg, above⟩ : ∃ V : ℝ, 0 ≤ V ∧ ∀ (name : Name) (cell : model.names.Cell),

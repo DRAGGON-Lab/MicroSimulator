@@ -63,6 +63,9 @@ structure IsDaughter (parent : model.names.Cell)
   pressed : daughter.IsPressed
   /-- the other daughter takes at least the length of two caps -/
   L_le : daughter.rest.L + 2 * parent.rest.r ≤ parent.rest.L
+  /-- it has at most its share of the parent, and half of what is left -/
+  shorter : 2 * daughter.rest.L ≤ (1 + if second then 1 - (model.strain next).share u else
+    (model.strain next).share u) * parent.rest.L
   /-- it lies within its parent -/
   place_le : ‖daughter.rest.x‖ + daughter.rest.L ≤ ‖parent.rest.x‖ + parent.rest.L
   /-- a length is drawn at which it divides -/
@@ -73,14 +76,15 @@ structure IsDaughter (parent : model.names.Cell)
   /-- she has no links but those of her parent -/
   links_le : ∀ up, daughter.mark.links up ≤ parent.mark.links up
 
-/-- What one daughter is of the parent's length, for its share `α`: it leaves two caps, and lies
-within the parent. -/
+/-- What one daughter is of the parent's length, for its share `α`: it leaves two caps, is a fixed
+share shorter, and lies within the parent. -/
 private theorem daughter_le {parent : model.names.Cell}
     (pressed : parent.IsPressed) {α : ℝ} (α_pos : 0 < α) (α_lt_one : α < 1)
     (room : 2 * parent.rest.r ≤ parent.pressed.l) {rod : Rod}
     (l_eq : rod.l = α * (parent.pressed.l - 2 * parent.rest.r)) (r_eq : rod.r = parent.rest.r)
     (near : ‖rod.x‖ ≤ ‖parent.rest.x‖ + (parent.pressed.l - rod.l) / 2) :
     (rod.lengthened (α * parent.C)).L + 2 * parent.rest.r ≤ parent.rest.L ∧
+      2 * (rod.lengthened (α * parent.C)).L ≤ (1 + α) * parent.rest.L ∧
       ‖rod.x‖ + (rod.lengthened (α * parent.C)).L ≤ ‖parent.rest.x‖ + parent.rest.L := by
   have share_nonneg := mul_nonneg α_pos.le pressed.1
   have share_le : α * parent.C ≤ parent.C := mul_le_of_le_one_left pressed.1 α_lt_one.le
@@ -93,7 +97,12 @@ private theorem daughter_le {parent : model.names.Cell}
     rw [max_eq_left (add_nonneg rod.l_nonneg share_nonneg), r_eq]
   rw [L_eq]
   unfold Rod.L
-  constructor <;> linarith
+  refine ⟨by linarith, ?_, by linarith⟩
+  rw [l_eq]
+  have caps := mul_nonneg (sub_nonneg.mpr α_lt_one.le) (sub_nonneg.mpr room)
+  have rest := mul_nonneg (sub_nonneg.mpr α_lt_one.le) pressed.1
+  have wide := mul_nonneg α_pos.le r_pos.le
+  linear_combination caps + rest + 4 * wide + (1 + α) * length
 
 /-- A rod that is made longer and then shorter by the same has its length. -/
 private theorem pressed_l_lengthened (rod : Rod) {C : ℝ} (C_nonneg : 0 ≤ C) :
@@ -132,8 +141,10 @@ theorem jump_cases {now : model.Posture} {i : now.alive} (pressed : (now.cell i)
   dsimp only at next_eq
   split_ifs at next_eq with leaves divides <;> subst next_eq
   · exact fun j => .inl ⟨Finset.mem_of_mem_erase j.2, rfl⟩
-  · generalize (model.strain (model.changed now i).mark.strain).division u (now.cell i).pressed
-      divides.1 = division
+  · have α_eq := (model.strain (model.changed now i).mark.strain).α_division u
+      (now.cell i).pressed divides.1
+    generalize (model.strain (model.changed now i).mark.strain).division u (now.cell i).pressed
+      divides.1 = division at α_eq ⊢
     intro j
     have mem := j.2
     have room := divides.1
@@ -153,10 +164,10 @@ theorem jump_cases {now : model.Posture} {i : now.alive} (pressed : (now.cell i)
       have near := (norm_shift_le (x := (now.cell i).pressed.x) (now.cell i).pressed.unit_p
         (l := (now.cell i).pressed.l) (l' := division.first.l) (by linarith)).1
       rw [← division.x_first] at near
-      obtain ⟨L_le, place_le⟩ := daughter_le pressed α_pos α_lt_one room
+      obtain ⟨L_le, shorter', place_le⟩ := daughter_le pressed α_pos α_lt_one room
         (rod := division.first.towards _) rfl rfl near
       exact ⟨first, rfl, rfl, rfl, rfl, rfl, rfl, mul_eq_zero_of_right _,
-        Cell.isPressed_lengthened _ share, L_le, place_le,
+        Cell.isPressed_lengthened _ share, L_le, by simpa [← α_eq] using shorter', place_le,
         congrArg ((model.strain _).nextDivision _) (pressed_l_lengthened _ share).symm, rfl,
         links_daughter_le now i _⟩
     by_cases second : (j : Name) = Name.daughter i true
@@ -168,10 +179,10 @@ theorem jump_cases {now : model.Posture} {i : now.alive} (pressed : (now.cell i)
       have near := (norm_shift_le (x := (now.cell i).pressed.x) (now.cell i).pressed.unit_p
         (l := (now.cell i).pressed.l) (l' := division.second.l) (by linarith)).2
       rw [← division.x_second] at near
-      obtain ⟨L_le, place_le⟩ := daughter_le pressed α_pos' α_lt_one' room
+      obtain ⟨L_le, shorter', place_le⟩ := daughter_le pressed α_pos' α_lt_one' room
         (rod := division.second.towards _) rfl rfl near
       exact ⟨second, rfl, rfl, rfl, rfl, rfl, rfl, mul_eq_zero_of_right _,
-        Cell.isPressed_lengthened _ share, L_le, place_le,
+        Cell.isPressed_lengthened _ share, L_le, by simpa [← α_eq] using shorter', place_le,
         congrArg ((model.strain _).nextDivision _) (pressed_l_lengthened _ share).symm, rfl,
         links_daughter_le now i _⟩
     have old := (mem.resolve_left first).resolve_left second

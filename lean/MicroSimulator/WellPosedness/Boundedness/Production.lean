@@ -61,8 +61,8 @@ variable (limits)
 
 /-- **One constant for all cells in range.** What a cell has of its reading, and of what a load
 leaves of its growth, is at most a multiple of monomials of the quantities, if it is one of the
-same monomials of what the cell reads. -/
-private theorem exists_value_le (sound : model.isSound)
+same monomials of what the cell reads. Of the counts it is the cell's own that matter. -/
+private theorem exists_value_le_of_cell (sound : model.isSound)
     (value : Fin model.names.strains → model.names.Reading → ℝ → ℝ)
     (list : Fin model.names.strains →
       List model.names.Monomial)
@@ -73,9 +73,9 @@ private theorem exists_value_le (sound : model.isSound)
             C * total (list s) (levels sight.reading sight.colony)) (K : ℝ) :
     ∃ C : ℝ, 0 ≤ C ∧ ∀ (reach : ℝ) (now : model.Posture)
       (_ : InRange limits reach now.toState) (_ : model.Bears now) (i : now.alive),
-      Within (list (now.cell i).mark.strain) (quantities now.toState reach) K →
+      Within (list (now.cell i).mark.strain) (quantitiesOf now.toState reach i) K →
         value (now.cell i).mark.strain (model.reading now i) (model.shareOf now i) ≤
-          C * total (list (now.cell i).mark.strain) (quantities now.toState reach) := by
+          C * total (list (now.cell i).mark.strain) (quantitiesOf now.toState reach i) := by
   obtain ⟨W, one_le, read_le⟩ := exists_read_le sound limits
   have W_nonneg : 0 ≤ W := zero_le_one.trans one_le
   obtain ⟨C, C_nonneg, bound⟩ := exists_constant (Set.finite_univ (α := Fin model.names.strains))
@@ -98,7 +98,48 @@ private theorem exists_value_le (sound : model.isSound)
     (below v).trans (mul_le_mul_of_nonneg_left (within t t_mem v hidden) W_nonneg)).trans ?_
   rw [mul_assoc]
   exact mul_le_mul_of_nonneg_left (larger _ trivial _ _ (range.sight bears i).levels_nonneg
-    below range.quantities_nonneg) C_nonneg
+    below (range.quantitiesOf_nonneg i)) C_nonneg
+
+/-- **One constant for all cells in range**, for the quantities of the colony. -/
+private theorem exists_value_le (sound : model.isSound)
+    (value : Fin model.names.strains → model.names.Reading → ℝ → ℝ)
+    (list : Fin model.names.strains →
+      List model.names.Monomial)
+    (each : ∀ K : ℝ, ∀ s, ∃ C : ℝ, 0 ≤ C ∧
+      ∀ sight : Sight (model.strain s) (model.rangeOf s) s limits.values,
+        Within (list s) (levels sight.reading sight.colony) K →
+          value s sight.reading sight.share ≤
+            C * total (list s) (levels sight.reading sight.colony)) (K : ℝ) :
+    ∃ C : ℝ, 0 ≤ C ∧ ∀ (reach : ℝ) (now : model.Posture)
+      (_ : InRange limits reach now.toState) (_ : model.Bears now) (i : now.alive),
+      Within (list (now.cell i).mark.strain) (quantities now.toState reach) K →
+        value (now.cell i).mark.strain (model.reading now i) (model.shareOf now i) ≤
+          C * total (list (now.cell i).mark.strain) (quantities now.toState reach) := by
+  obtain ⟨C, C_nonneg, bound⟩ := exists_value_le_of_cell limits sound value list each K
+  refine ⟨C, C_nonneg, fun reach now range bears i within =>
+    (bound reach now range bears i fun t t_mem v hidden =>
+      (quantitiesOf_le _ _ i v).trans (within t t_mem v hidden)).trans
+        (mul_le_mul_of_nonneg_left (total_mono _ (range.quantitiesOf_nonneg i)
+          (quantitiesOf_le _ _ i)) C_nonneg)⟩
+
+/-- **One constant for the growth of all cells in range**, for what each cell sees. -/
+theorem exists_growth_le_of_cell (sound : model.isSound) (K : ℝ) :
+    ∃ C : ℝ, 0 ≤ C ∧ ∀ (reach : ℝ) (now : model.Posture)
+      (_ : InRange limits reach now.toState) (_ : model.Bears now)
+      (i : now.alive),
+      Within (model.rise (now.cell i).mark.strain (model.strainOf now i).growth)
+          (quantitiesOf now.toState reach i) K →
+        model.growing now i ≤
+          C * total (model.rise (now.cell i).mark.strain (model.strainOf now i).growth)
+            (quantitiesOf now.toState reach i) :=
+  exists_value_le_of_cell limits sound
+    (fun s reading share => (model.strain s).growthRate reading * share)
+    (fun s => model.rise s (model.strain s).growth) (fun K s => by
+      obtain ⟨C, C_nonneg, bound⟩ := exists_growthRate_le (isSound_strain sound s)
+        limits.finite K
+      refine ⟨C, C_nonneg, fun sight within => ?_⟩
+      obtain ⟨nonneg, le⟩ := bound sight within
+      exact (mul_le_of_le_one_right nonneg sight.share_mem.2).trans le) K
 
 /-- **One constant for the growth of all cells in range.** -/
 theorem exists_growth_le (sound : model.isSound) (K : ℝ) :
@@ -576,9 +617,9 @@ theorem exists_reacting_le (sound : model.isSound)
     (p : Fin model.names.properties) (K : ℝ) :
     ∃ C : ℝ, 0 ≤ C ∧ ∀ (reach : ℝ) (now : model.Posture)
       (_ : InRange limits reach now.toState) (_ : model.Bears now),
-      Within (model.production (.count p)) (quantities now.toState reach) K → ∀ i : now.alive,
+      Within (model.raising p) (quantities now.toState reach) K → ∀ i : now.alive,
         ∑ sort, model.gainOf p sort * model.hazard now i sort ≤
-          C * total (model.production (.count p)) (quantities now.toState reach) := by
+          C * total (model.raising p) (quantities now.toState reach) := by
   -- one reaction of each strain, where it adds to the pool
   let rule (j : Fin model.names.reactions) (s : Fin model.names.strains) :
       Option (Rule model.names) := ((model.strain s).reactions j).bind fun reaction =>
@@ -592,9 +633,9 @@ theorem exists_reacting_le (sound : model.isSound)
       simp only [Option.bind_some]
       split_ifs
       exacts [(Strain.facts (isSound_strain sound s)).propensity j reaction stated, rfl]
-  have subset j s : model.rise s (rule j s) ⊆ model.production (.count p) := fun t t_mem => by
-    refine List.mem_flatMap.mpr ⟨s, List.mem_finRange s, List.mem_append_left _
-      (List.mem_flatMap.mpr ⟨j, List.mem_finRange j, ?_⟩)⟩
+  have subset j s : model.rise s (rule j s) ⊆ model.raising p := fun t t_mem => by
+    refine List.mem_flatMap.mpr ⟨s, List.mem_finRange s,
+      List.mem_flatMap.mpr ⟨j, List.mem_finRange j, ?_⟩⟩
     simp only [rule] at t_mem
     cases stated : (model.strain s).reactions j with
     | none => simp [stated, rise] at t_mem
@@ -606,9 +647,9 @@ theorem exists_reacting_le (sound : model.isSound)
       · simp [rise] at t_mem
   have each (sort : model.names.Chance) : ∃ C : ℝ, 0 ≤ C ∧ ∀ (reach : ℝ) (now : model.Posture)
       (_ : InRange limits reach now.toState) (_ : model.Bears now),
-      Within (model.production (.count p)) (quantities now.toState reach) K → ∀ i : now.alive,
+      Within (model.raising p) (quantities now.toState reach) K → ∀ i : now.alive,
         model.gainOf p sort * model.hazard now i sort ≤
-          C * total (model.production (.count p)) (quantities now.toState reach) := by
+          C * total (model.raising p) (quantities now.toState reach) := by
     cases sort with
     | tumble | meet | shed | bind | unbind => exact ⟨0, le_rfl, fun _ _ _ _ _ _ => by simp [gainOf]⟩
     | react s j =>
@@ -620,13 +661,13 @@ theorem exists_reacting_le (sound : model.isSound)
       refine ⟨model.gainOf p (.react s j) * (C * D), by positivity,
         fun reach now range bears within i => ?_⟩
       have total_nonneg :=
-        total_nonneg (list := model.production (.count p)) range.quantities_nonneg
+        total_nonneg (list := model.raising p) range.quantities_nonneg
       rw [mul_assoc]
       by_cases adds : model.gainOf p (.react s j) = 0
       · simp [adds]
       refine mul_le_mul_of_nonneg_left ?_ (Nat.cast_nonneg _)
       change model.reacting now i s j ≤ _
-      have made_nonneg : 0 ≤ C * D * total (model.production (.count p))
+      have made_nonneg : 0 ≤ C * D * total (model.raising p)
         (quantities now.toState reach) := by positivity
       simp only [gainOf] at adds
       unfold reacting

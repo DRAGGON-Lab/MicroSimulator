@@ -30,15 +30,6 @@ open Document Monomial
 
 /-! ### Sums of monomials of joined quantities -/
 
-/-- A sum of monomials is greater for greater quantities. -/
-theorem Monomial.total_mono {κ ξ π : Type*} [Fintype κ] [Fintype ξ] [Fintype π]
-    (list : List (Monomial κ ξ π))
-    {q y : Document.Quantity κ ξ π → ℝ} (q_nonneg : 0 ≤ q) (le : q ≤ y) :
-    total list q ≤ total list y :=
-  List.sum_le_sum fun _ _ => Finset.prod_le_prod₀
-    (fun w _ => Real.rpow_nonneg (q_nonneg w) _)
-    fun w _ => Real.rpow_le_rpow (q_nonneg w) (le w) (NNRat.cast_nonneg _)
-
 /-- A sum of monomials of bounded quantities can be integrated. -/
 theorem Monomial.intervalIntegrable_total {κ ξ π : Type*} [Fintype κ] [Fintype ξ] [Fintype π]
     (list : List (Monomial κ ξ π)) {y : Document.Quantity κ ξ π → ℝ → ℝ}
@@ -297,7 +288,7 @@ theorem exists_made_le (sound : model.isSound) (covered : model.isCovered)
         (mul_le_mul_of_nonneg_left made_le C'_nonneg))) per
     rw [add_mul]
     linarith
-  | species s => exact exists_made_le_species sound covered inRange T s K
+  | species s => exact exists_made_le_species sound covered endless inRange T s K
   | count p => exact exists_made_le_count sound covered endless inRange T p K
 
 /-- **The quantities of a run, joined over its stretches.** -/

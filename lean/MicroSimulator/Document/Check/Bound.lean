@@ -90,6 +90,11 @@ def of (v : Document.Quantity κ ξ π) : Monomial κ ξ π :=
 def unbounded (t : Monomial κ ξ π) : Monomial κ ξ π :=
   fun v => if t v = 0 then 0 else ⊤
 
+/-- What a monomial has besides counts. -/
+def uncounted (t : Monomial κ ξ π) : Monomial κ ξ π
+  | .count _ => 0
+  | v => t v
+
 /-- A monomial to a power. -/
 def pow (t : Monomial κ ξ π) (p : ℚ≥0) : Monomial κ ξ π :=
   fun v => t v * p

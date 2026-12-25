@@ -150,8 +150,22 @@ def molecules (reactions : Fin 4 → Option (Reaction reacting))
   reaction 0 1 (count 0), none, none]).isSound
 -- a rate that a cell's growth is part of is known only within a step
 #guard !(molecules ![reaction 1 0 (.cell .volumeChangeRate), none, none, none]).isSound
--- growth in proportion to a count that a reaction raises is refused, although it stays finite
-#guard !(molecules ![reaction 1 0 (.constant 5), none, none, none] (count 0)).isSound
+-- growth in proportion to a count that a reaction adds to at a bounded rate, or to two of them
+#guard (molecules ![reaction 1 0 (.constant 5), none, none, none] (count 0)).validates
+#guard (molecules ![reaction 1 0 (.constant 5), reaction 0 1 (saturating 2 (count 0)), none, none]
+  (.binary .add (count 0) (.binary .multiply (.constant 3) (count 1)))).validates
+-- a count that makes itself, in cells that grow in proportion to the other
+#guard (molecules ![reaction 1 0 (.constant 5), reaction 0 1 (count 1), none, none]
+  (count 0)).validates
+-- growth in proportion to the square of a count, or to the product of two, can run away
+#guard !(molecules ![reaction 1 0 (.constant 5), none, none, none]
+  (.binary .multiply (count 0) (count 0))).isSound
+#guard !(molecules ![reaction 1 0 (.constant 5), reaction 0 1 (.constant 5), none, none]
+  (.binary .multiply (count 0) (count 1))).isSound
+-- growth in proportion to a count that is made from another, or that makes itself, is refused
+#guard !(molecules ![reaction 1 0 (.constant 5), reaction 0 1 (count 0), none, none]
+  (count 1)).isSound
+#guard !(molecules ![reaction 1 0 (count 0), none, none, none] (count 0)).isSound
 #guard (molecules ![reaction 1 0 (.constant 5), none, none, none]
   (saturating 1 (count 0))).validates
 

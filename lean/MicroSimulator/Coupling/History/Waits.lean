@@ -1,7 +1,6 @@
 module
 
-public import MicroSimulator.Coupling.History.History /- Draws, Draws.law, Draws.wait -/
-public import Mathlib.Probability.Independence.InfinitePi /- iIndepFun_infinitePi -/
+public import MicroSimulator.Coupling.History.Lines /- IsPast, ae_exists_le, lawOfOne -/
 public import Mathlib.Probability.StrongLaw /- strong_law_ae_real -/
 
 /-!
@@ -19,6 +18,9 @@ A cell in which the hazard of a sort of event has added up to `W` has therefore 
 raise the hazard, as those of a reaction do that makes more of what it is made of. Such a hazard
 grows no faster than an exponential.
 
+Draws are called endless where all of this holds of them, and where only finitely many lines of
+descent hurry, as `Lines` proves of almost all draws.
+
 `Draws.most W` is a number of waits that add up to more than `W`, and the draws alone decide it.
 -/
 
@@ -35,12 +37,18 @@ noncomputable def waitsBefore (n : ℕ) : ℝ :=
   ∑ k ∈ Finset.range n, (draws (name, some (sort, k))).1
 
 /-- **Draws whose waits do not run out**: each takes some time, and those of one cell for events of
-one sort add up to at least a multiple of their number, but for a constant. -/
+one sort add up to at least a multiple of their number, but for a constant. Of the lines from a cell
+whose divisions are at most `a + b n` for their `n` random events, only finitely many go through
+waits of at most `W`. -/
 structure IsEndless : Prop where
   /-- every wait takes some time -/
   wait_pos : ∀ event, 0 < (draws event).1
   /-- the waits of a cell add up as fast as their number, but for a constant -/
   exists_le : ∃ c : ℝ, 0 < c ∧ ∀ name sort, ∃ E, ∀ n : ℕ, c * n ≤ draws.waitsBefore name sort n + E
+  /-- few lines of descent hurry -/
+  lines : ∀ (sorts : Finset η) (name₀ : Name) (c₀ : η → ℕ) (b a : ℕ) (W : ℝ), ∃ most : ℕ,
+    ∀ {name c m n W'}, draws.IsPast sorts name₀ c₀ name c m n W' → m ≤ a + b * n → W' ≤ W →
+      n ≤ most
 
 /-- **The first number of waits that add up to more than `W`.** -/
 noncomputable def most (W : ℝ) : ℕ :=
@@ -106,15 +114,6 @@ end Remaining
 
 /-! ### Almost all draws are endless -/
 
-/-- The distribution of the numbers drawn for one event. -/
-noncomputable abbrev lawOfOne : Measure (ℝ × (ℕ → unitInterval)) :=
-  (expMeasure 1).prod (Measure.infinitePi fun _ => (volume : Measure unitInterval))
-
-/-- It is a probability. -/
-instance : IsProbabilityMeasure lawOfOne :=
-  have := isProbabilityMeasure_expMeasure one_pos
-  inferInstance
-
 /-- What almost all waits do, almost all draws do for each wait. -/
 private theorem ae_wait {p : ℝ → Prop} (all : ∀ᵐ x ∂expMeasure 1, p x)
     (event : Name × Option (η × ℕ)) :
@@ -160,7 +159,7 @@ private theorem pace_pos : 0 < pace := by
   exact whole ▸ one_pos
 
 /-- **The strong law** for the waits of one cell for events of one sort. -/
-private theorem ae_exists_le [Countable η] (name : Name) (sort : η) : ∀ᵐ draws ∂law, ∃ E, ∀ n : ℕ,
+private theorem ae_waitsBefore [Countable η] (name : Name) (sort : η) : ∀ᵐ draws ∂law, ∃ E, ∀ n : ℕ,
     pace / 2 * n ≤ draws.waitsBefore name sort n + E := by
   classical
   have event_injective : Function.Injective fun k : ℕ => (name, some (sort, k)) :=
@@ -203,9 +202,9 @@ private theorem ae_exists_le [Countable η] (name : Name) (sort : η) : ∀ᵐ d
   linarith
 
 /-- **For almost all draws the waits do not run out.** -/
-theorem ae_isEndless [Countable η] : ∀ᵐ draws ∂law (η := η), draws.IsEndless := by
+theorem ae_isEndless [Finite η] : ∀ᵐ draws ∂law (η := η), draws.IsEndless := by
   filter_upwards [ae_wait_pos, ae_all_iff.mpr fun name : Name => ae_all_iff.mpr fun sort : η =>
-    ae_exists_le name sort] with draws wait_pos fast
-  exact ⟨wait_pos, _, half_pos pace_pos, fast⟩
+    ae_waitsBefore name sort, ae_exists_le] with draws wait_pos fast lines
+  exact ⟨wait_pos, ⟨_, half_pos pace_pos, fast⟩, lines⟩
 
 end MicroSimulator.Draws

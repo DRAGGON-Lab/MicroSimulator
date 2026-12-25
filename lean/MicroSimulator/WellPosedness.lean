@@ -27,6 +27,7 @@ public import MicroSimulator.WellPosedness.Boundedness.Run
 public import MicroSimulator.WellPosedness.Boundedness.Readings
 public import MicroSimulator.WellPosedness.Boundedness.Concentrations
 public import MicroSimulator.WellPosedness.Boundedness.Watched
+public import MicroSimulator.WellPosedness.Boundedness.Divisions
 public import MicroSimulator.WellPosedness.Boundedness.Lineage
 public import MicroSimulator.WellPosedness.Boundedness.Levels
 public import MicroSimulator.WellPosedness.Boundedness.Particles
@@ -72,12 +73,13 @@ each a directory that uses only those before it.
    are made no faster than the check says, `Balance` adds this up between two events, and `Passage`
    says what an event does to them. `Switches` bounds how often a cell can change its strain on
    conditions, if it has traits that change slowly and tell the conditions apart. `Speeds` bounds
-   how fast it changes, grows, and moves, and `Concentrations` how much there is of a signal.
-   What a cell reads of a signal can change at any speed, so `Readings` finds smooth fields that
-   tell it nearly, and `Watched` proves that what they see changes slowly. `Count` bounds the number
-   of events by the biomass that a colony gains. `Joined` and `Run` follow the colony over many
-   events, and `Lineage`, `Levels`, and `Particles` what its cells hand down and shed. `Bounds`
-   concludes with one bound for all runs up to a time, `Model.exists_bound`.
+   how fast it changes, grows, and moves, and `Concentrations` how much there is of a signal. What a
+   cell reads of a signal can change at any speed, so `Readings` finds smooth fields that tell it
+   nearly, and `Watched` proves that what they see changes slowly. `Count` bounds the number of
+   events by the biomass that a colony gains. `Joined` and `Run` follow the colony over many events,
+   `Divisions` how often its lines of cells divide, and `Lineage`, `Levels`, and `Particles` what
+   its cells hand down and shed. `Bounds` concludes with one bound for all runs up to a time,
+   `Model.exists_bound`.
 
 3. **Uniqueness.** There is exactly one history: there is one, and there is no other. Rates with no
    jumps give at most one solution between events, and since it stays bounded it lasts for as long

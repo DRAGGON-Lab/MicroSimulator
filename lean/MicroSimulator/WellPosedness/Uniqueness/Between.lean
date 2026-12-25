@@ -45,9 +45,9 @@ theorem exists_solution_le (sound : model.isSound) (covered : model.isCovered)
     ∃ B : ℝ, 0 ≤ B ∧ ∀ t ∈ Icc 0 T, ∀ motion, model.coupled.IsSolution t start motion →
       (∀ k, ∫ x, (motion.c t k).fst x ∂model.device.volume ≤ B) ∧
         ∀ j, |numbersOf (motion.cell t) j| ≤ B := by
-  let draws : Draws model.names.Chance := fun _ => (1, fun _ => 0)
-  have endless : draws.IsEndless :=
-    ⟨fun _ => one_pos, 1, one_pos, fun _ _ => ⟨0, fun n => by simp [Draws.waitsBefore, draws]⟩⟩
+  have probability : IsProbabilityMeasure (Draws.law (η := model.names.Chance)) :=
+    inferInstanceAs (IsProbabilityMeasure (Measure.infinitePi fun _ => Draws.lawOfOne))
+  obtain ⟨draws, endless⟩ := (Draws.ae_isEndless (η := model.names.Chance)).exists
   obtain ⟨B, bound⟩ := exists_piece_le sound covered endless inRange T
   obtain ⟨Λ, Λ_nonneg, slow⟩ := exists_hazard_le limits sound |B|
   let mass : ℝ := Real.pi * limits.thickest ^ 2

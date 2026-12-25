@@ -40,7 +40,7 @@ The aim is met when that list is the whole format: every document that can be wr
 | `exchange` | The same, and uptake of a signal that has run out | Release and uptake spread around a cell | |
 | `degradation` | A negative or jumping rate | Loss from the medium where cells are, spread over `averagingRadius` | |
 | `assignment` | A species that depends on itself, and a value that jumps | Species held at a value, which any rule may read | |
-| `reactions` | A propensity that makes a count run away, jumps, or reads the growth of the step | Counts that jump at random, which any rule may read | Growth that rises in proportion to a count which reactions add to. It is refused, although such a colony stays finite |
+| `reactions` | A propensity that makes a count run away, jumps, or reads the growth of the step | Counts that jump at random, which any rule may read | Growth that rises in proportion to a count which is made from another count, as proteins are from messages, or which makes itself. It is refused, although such a colony may stay finite. Growth in proportion to a count that is added to at a bounded rate is covered |
 | `divisionLength`, `addsLength`, `divisionFraction` | | Division at drawn lengths, into drawn shares | |
 | `divisionCondition`, `death` | A condition not built from comparisons, or `Equal` on something that varies | Events on reaching a boundary, and several at one instant | |
 | `jitter` | | Daughters turned by drawn angles, which may overlap neighbors | |

@@ -328,7 +328,12 @@ theorem exists_quantity_le (limits : model.Limits) (sound : model.isSound)
     change _ ≤ ‖fun i => (start.cell i).rest.L‖ + _
     linarith
   | count p =>
-    obtain ⟨C, C_nonneg, bound⟩ := exists_reacting_le limits sound p K
+    have subset : model.raising p ⊆ model.production (.count p) :=
+      List.subset_append_left _ _
+    obtain ⟨C', C'_nonneg, adds⟩ := exists_reacting_le limits sound p K
+    obtain ⟨D, D_nonneg, fewer⟩ := exists_total_le_of_subset subset
+    obtain ⟨C, C_eq⟩ : ∃ C, C = C' * D := ⟨_, rfl⟩
+    have C_nonneg : 0 ≤ C := C_eq ▸ mul_nonneg C'_nonneg D_nonneg
     refine ⟨C, C_nonneg, fun T reach start motion solves inRange within t t_mem i => ?_⟩
     have T_nonneg := t_mem.1.trans t_mem.2
     have part {f : ℝ → ℝ} (integrable : IntervalIntegrable f volume 0 T) :
@@ -360,8 +365,11 @@ theorem exists_quantity_le (limits : model.Limits) (sound : model.isSound)
             sum (part (integrable_production solves sound _ T_nonneg C))
             fun u u_mem => ?_
           have u_mem' : u ∈ Icc 0 T := ⟨u_mem.1, u_mem.2.trans t_mem.2⟩
-          exact bound _ _ (inRange_postureAt solves sound inRange u_mem') (bears solves u_mem')
-            (within u u_mem') i
+          have range := inRange_postureAt solves sound inRange u_mem'
+          refine (adds _ _ range (bears solves u_mem') ((within u u_mem').of_subset subset)
+            i).trans ?_
+          rw [C_eq, mul_assoc]
+          exact mul_le_mul_of_nonneg_left (fewer _ range.quantities_nonneg) C'_nonneg
       _ = _ := intervalIntegral.integral_const_mul _ _
   | biomass =>
     obtain ⟨C, C_nonneg, bound⟩ := exists_gain_le limits sound K

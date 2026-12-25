@@ -55,6 +55,53 @@ theorem value_of [DecidableEq κ] [DecidableEq ξ] [DecidableEq π] (v : Documen
   · simp [of, other]
   · simp [of]
 
+/-- **A monomial of a total power of at most one** in the quantities of a set is at most a multiple
+of one more than their sum, where its other quantities are at most `K`. -/
+theorem value_le_of_sum_le {few : Finset (Document.Quantity κ ξ π)} (K : ℝ) (q_nonneg : 0 ≤ q)
+    (total_le : ∑ w ∈ few, t w ≤ 1) (outside : ∀ w, t w ≠ 0 → w ∉ few → q w ≤ K) :
+    t.value q ≤ (∏ w, max 1 K ^ (((t w).untopD 0 : ℚ≥0) : ℝ)) * (1 + ∑ w ∈ few, q w) := by
+  classical
+  set S := ∑ w ∈ few, q w with S_eq
+  have S_nonneg : 0 ≤ S := Finset.sum_nonneg fun w _ => q_nonneg w
+  have one_le (w) : 1 ≤ max 1 K ^ (((t w).untopD 0 : ℚ≥0) : ℝ) :=
+    Real.one_le_rpow (le_max_left _ _) (NNRat.cast_nonneg _)
+  have finite : ∀ w ∈ few, t w ≠ ⊤ := fun w w_mem infinite => by
+    have := (Finset.single_le_sum (f := t) (fun _ _ => zero_le) w_mem).trans total_le
+    rw [infinite] at this
+    exact absurd (top_le_iff.mp this) WithTop.one_ne_top
+  have exponent : ∑ w ∈ few, (((t w).untopD 0 : ℚ≥0) : ℝ) ≤ 1 := by
+    have lift : ((∑ w ∈ few, (t w).untopD 0 : ℚ≥0) : WithTop ℚ≥0) ≤ 1 := by
+      rw [WithTop.coe_sum]
+      refine (Finset.sum_congr rfl fun w w_mem => ?_).trans_le total_le
+      obtain ⟨a, a_eq⟩ := WithTop.ne_top_iff_exists.mp (finite w w_mem)
+      rw [← a_eq, WithTop.untopD_coe]
+    have small : ∑ w ∈ few, (t w).untopD 0 ≤ 1 := by exact_mod_cast lift
+    refine (map_sum (NNRat.castHom ℝ) _ _).symm.trans_le ?_
+    exact (NNRat.cast_le.mpr small).trans_eq NNRat.cast_one
+  unfold value
+  calc ∏ w, q w ^ (((t w).untopD 0 : ℚ≥0) : ℝ)
+      ≤ ∏ w, max 1 K ^ (((t w).untopD 0 : ℚ≥0) : ℝ) *
+          (if w ∈ few then (1 + S) ^ (((t w).untopD 0 : ℚ≥0) : ℝ) else 1) := by
+        refine Finset.prod_le_prod₀ (fun w _ => Real.rpow_nonneg (q_nonneg w) _) fun w _ => ?_
+        split_ifs with inside
+        · refine (Real.rpow_le_rpow (q_nonneg w) ?_ (NNRat.cast_nonneg _)).trans
+            (le_mul_of_one_le_left (by positivity) (one_le w))
+          exact (Finset.single_le_sum (f := q) (fun w _ => q_nonneg w) inside).trans
+            (le_add_of_nonneg_left zero_le_one)
+        · rw [mul_one]
+          by_cases absent : t w = 0
+          · simp [absent]
+          refine Real.rpow_le_rpow (q_nonneg w) ((outside w absent inside).trans (le_max_right _ _))
+            (NNRat.cast_nonneg _)
+    _ = (∏ w, max 1 K ^ (((t w).untopD 0 : ℚ≥0) : ℝ)) *
+          (1 + S) ^ ∑ w ∈ few, (((t w).untopD 0 : ℚ≥0) : ℝ) := by
+        rw [Finset.prod_mul_distrib, Finset.prod_ite_mem, Finset.univ_inter,
+          Real.rpow_sum_of_pos (by linarith : 0 < 1 + S)]
+    _ ≤ _ := by
+        refine mul_le_mul_of_nonneg_left ?_
+          (Finset.prod_nonneg fun w _ => zero_le_one.trans (one_le w))
+        simpa using Real.rpow_le_rpow_of_exponent_le (by linarith : 1 ≤ 1 + S) exponent
+
 /-- What no infinite exponent of a list hides is at most `K`. -/
 def Within (list : List (Monomial κ ξ π)) (q : Document.Quantity κ ξ π → ℝ) (K : ℝ) : Prop :=
   ∀ t ∈ list, ∀ v, t v = ⊤ → q v ≤ K
@@ -75,6 +122,14 @@ theorem value_le_total {list : List (Monomial κ ξ π)} (q_nonneg : 0 ≤ q) (t
   List.single_le_sum (fun a a_mem => by
     obtain ⟨t, _, rfl⟩ := List.mem_map.mp a_mem
     exact value_nonneg q_nonneg) _ (List.mem_map_of_mem t_mem)
+
+/-- A sum of monomials is greater for greater quantities. -/
+theorem total_mono (list : List (Monomial κ ξ π))
+    {q y : Document.Quantity κ ξ π → ℝ} (q_nonneg : 0 ≤ q) (le : q ≤ y) :
+    total list q ≤ total list y :=
+  List.sum_le_sum fun _ _ => Finset.prod_le_prod₀
+    (fun w _ => Real.rpow_nonneg (q_nonneg w) _)
+    fun w _ => Real.rpow_le_rpow (q_nonneg w) (le w) (NNRat.cast_nonneg _)
 
 /-- A bound on each monomial of a list bounds their sum. -/
 theorem total_le {list list' : List (Monomial κ ξ π)} {K : ℝ}

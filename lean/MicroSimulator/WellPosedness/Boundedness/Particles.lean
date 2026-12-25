@@ -214,10 +214,9 @@ theorem exists_shed_le (sound : model.isSound)
   obtain ⟨c, c_pos, fast⟩ := endless.exists_le
   choose E events_le using fast
   choose C' C'_nonneg waits using fun m => exists_waited_shed_le limits sound m K
-  obtain ⟨M, below⟩ := exists_level_le (draws := draws) sound inRange T .biomass K
-    (fun n => model.sheds n) (fun n _ t t_mem => List.mem_append_left _
-      (List.mem_flatMap.mpr ⟨n, List.mem_finRange n,
-        List.mem_map_of_mem (f := (· + of .biomass)) t_mem⟩))
+  obtain ⟨M, below⟩ := exists_level_le sound endless inRange T .biomass K
+    (fun n => model.sheds n) (fun n _ => .inr fun t t_mem => List.mem_append_left _
+      (List.mem_flatMap.mpr ⟨n, List.mem_finRange n, t_mem⟩))
     (fun s other becomes => by rw [sheds_of_becomes sound becomes])
   set cells : Set Name := range fun i : start.alive => (i : Name)
   have family_finite : (⋃ m ∈ Finset.range (M + 1), descendants cells m).Finite :=

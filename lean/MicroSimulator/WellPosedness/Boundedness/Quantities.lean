@@ -123,6 +123,32 @@ theorem InRange.quantities_nonneg {reach : ℝ} {state : model.State}
   | biomass => exact Finset.sum_nonneg fun i _ => (state.cell i).rest.B_pos.le
   | colony => exact within.reach_nonneg
 
+/-- **The quantities as one cell sees them**: its own counts, and all else of the colony. -/
+noncomputable def quantitiesOf (state : model.State) (reach : ℝ) (i : state.alive) :
+    model.names.Quantity → ℝ
+  | .count p => model.poolOf p (state.cell i).mark.property
+  | v => quantities state reach v
+
+/-- A cell sees no more than the colony has. -/
+theorem quantitiesOf_le (state : model.State) (reach : ℝ) (i : state.alive)
+    (v : model.names.Quantity) : quantitiesOf state reach i v ≤ quantities state reach v := by
+  cases v with
+  | count p => exact (le_abs_self _).trans (norm_le_pi_norm
+      (fun i => (model.poolOf p (state.cell i).mark.property : ℝ)) i)
+  | signal | species | length | biomass | colony => exact le_rfl
+
+/-- Nothing that a cell sees is negative. -/
+theorem InRange.quantitiesOf_nonneg {reach : ℝ} {state : model.State}
+    (within : InRange limits reach state) (i : state.alive) : 0 ≤ quantitiesOf state reach i := by
+  intro v
+  cases v with
+  | count p => exact Nat.cast_nonneg _
+  | signal k => exact within.quantities_nonneg (.signal k)
+  | species s => exact within.quantities_nonneg (.species s)
+  | length => exact within.quantities_nonneg .length
+  | biomass => exact within.quantities_nonneg .biomass
+  | colony => exact within.quantities_nonneg .colony
+
 /-- A device that carries signals is bounded. -/
 theorem isBounded_device (sound : model.isSound) (k : Fin model.names.signals) :
     Bornology.IsBounded model.device.Ω := by
@@ -170,7 +196,7 @@ theorem InRange.levels_le {reach W : ℝ} {now : model.Posture}
         model.exchangeKernel.read rod (c k) ≤ W * model.device.above (model.highest k) (c k))
     (i : now.alive) (v : model.names.Quantity) :
     levels (within.sight bears i).reading (within.sight bears i).colony v ≤
-      W * quantities now.toState reach v := by
+      W * quantitiesOf now.toState reach i v := by
   have grow {a : ℝ} (a_nonneg : 0 ≤ a) : a ≤ W * a := le_mul_of_one_le_left a_nonneg one_le
   cases v with
   | signal k =>
@@ -191,8 +217,7 @@ theorem InRange.levels_le {reach W : ℝ} {now : model.Posture}
     exact mul_nonneg (zero_le_one.trans one_le) (within.quantities_nonneg .biomass)
   | colony => exact grow within.reach_nonneg
   | count p =>
-    exact ((abs_le_poolOf limits.pooled p _).trans ((le_abs_self _).trans (norm_le_pi_norm
-      (fun i => (model.poolOf p (now.cell i).mark.property : ℝ)) i))).trans (grow (norm_nonneg _))
+    exact (abs_le_poolOf limits.pooled p _).trans (grow (Nat.cast_nonneg _))
 
 end Model
 

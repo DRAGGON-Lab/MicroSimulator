@@ -59,13 +59,6 @@ noncomputable def Document.Strain.daughter
       tips := parent.mark.tips.daughter name strain.growsInChains second
       links := fun up => if up = second then parent.mark.links up else 0 }, 0, 0⟩
 
-/-- The shares of a division depend on nothing but the numbers drawn. -/
-theorem Document.Strain.α_division (rod : Rod) (room : 2 * rod.r ≤ rod.l) :
-    (strain.division u rod room).α = strain.share u := by
-  unfold division share
-  dsimp only
-  split_ifs <;> rfl
-
 /-- **A jitter is shorter than an axis.** -/
 theorem Document.Strain.norm_wobble_lt (second : Bool) : ‖strain.wobble u second‖ < 1 := by
   have small (k : ℕ) : ((2 * (drawFor u second k : ℝ) - 1) / 1000) ^ 2 ≤ 1 / 1000000 := by

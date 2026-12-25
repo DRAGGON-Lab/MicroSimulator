@@ -75,8 +75,14 @@ Counts of molecules are such quantities too. Reactions happen one at a time, but
 rate is the square of the count that it raises still adds infinitely many molecules in finite time.
 Reactions that turn molecules into each other raise one count and lower another, and nothing runs
 away by them. So what is held to the rule is the size of a `pool`, all counts that reactions or
-divisions exchange, and a reaction feeds it only if it leaves the pool larger. Growth that rises
-with a count is taken to produce it, as for a species that divisions multiply.
+divisions exchange, and a reaction feeds it only if it leaves the pool larger.
+
+Cells may grow in proportion to a count, as those do that carry a gene in many copies. Then a line
+of cells divides about as often as a reaction adds to the count, and the number of lines doubles
+with every few reactions. It takes ever longer odds for so many reactions to fall in a given time,
+and these win over the number of lines as long as the reactions follow each other at a bounded rate.
+So what divisions feed on is growth without the count, and whatever adds to the count. Growth in
+proportion to the square of a count can run away, and the count itself is then taken to feed them.
 -/
 
 @[expose] public section
@@ -388,6 +394,9 @@ structure Facts (range : Range names) (strain : Strain names) : Prop where
     condition.isSoundCondition (strain.rules range none)
   /-- no founder draws a negative level -/
   initialSpecies : ∀ s, hasNonneg (strain.initialSpecies s)
+  /-- a division leaves each daughter a share of the parent -/
+  fraction : ∀ share ∈ strain.divisionFraction,
+    share.least.any (0 < ·) ∧ share.greatest.any (· < 1)
   /-- the speed at which a cell swims varies continuously -/
   swimming : meets strain.swimming (strain.rules range none) fun _ => true
   /-- the rate at which a cell tumbles varies continuously -/
@@ -405,10 +414,11 @@ variable {strain} in
 theorem facts {range : Range names} (sound : strain.isSound range) : Facts range strain := by
   simp only [isSound, Bool.and_eq_true, List.all_cons, List.all_nil, decide_eq_true_eq,
     List.all_append, List.all_map] at sound
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨growth, expression⟩, exchange⟩, degradation⟩, conditions⟩, species⟩, _⟩,
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨growth, expression⟩, exchange⟩, degradation⟩, conditions⟩, species⟩, fraction⟩,
     motility⟩, propensity⟩, shedding⟩, nodup⟩ := sound
   refine ⟨growth, expression, exchange, degradation, conditions.1.1, conditions.1.2.1, fun k => ?_,
-    fun s => (species s).1, motility.1, motility.2.1,
+    fun s => (species s).1, fun share mem => by
+      simpa using (Option.all_eq_true _ _).mp fraction share mem, motility.1, motility.2.1,
     fun j reaction mem => (Option.all_eq_true _ _).mp (propensity j) reaction mem, shedding, nodup⟩
   by_cases listed : k < strain.transitions.length
   · exact List.all_eq_true.mp conditions.2 k (List.mem_range.mpr listed)
@@ -630,10 +640,27 @@ def answers : Bool :=
   | .chamber _ (some _) _ _ => model.flowFeedback.enabled
   | _ => false
 
+/-- **What adds to a pool**: the propensity of every reaction that leaves it larger. -/
+def raising (p : Fin model.names.properties) : List model.names.Monomial :=
+  (List.finRange _).flatMap fun strain => (List.finRange _).flatMap fun j =>
+    ((model.strain strain).reactions j).elim [] fun reaction =>
+      if 0 < model.gain p reaction then model.rise strain (some reaction.propensity) else []
+
+/-- **What the divisions of a line add to a quantity with**, where each may leave more of it: the
+rate of growth times the quantity. Where growth is at most in proportion to counts, a line divides
+about as often as the counts are added to. So it is growth without the counts, and what adds to
+them, that are taken times the quantity. -/
+def dividing (strain : Fin model.names.strains) (v : model.names.Quantity) :
+    List model.names.Monomial :=
+  (model.rise strain (model.strain strain).growth).flatMap fun t =>
+    if ∑ p, t (.count p) ≤ 1 then
+      (t.uncounted + .of v) :: (List.finRange _).flatMap fun p =>
+        if t (.count p) = 0 then [] else (model.raising p).map (· + .of v)
+    else [t + .of v]
+
 /-- **What the production of a quantity grows with.** A cell gives a signal what its rule states,
 and the colony gives as many times that as it has cells. A species is produced by its rule, and by
-division where daughters may have more of it than their parent. A line of cells divides as often as
-its growth allows, so division produces the species at the rate of growth times its level. A colony
+division where daughters may have more of it than their parent, by `Model.dividing`. A colony
 spreads as its biomass rises, and by `Model.spread` where its cells push. Where the flow answers
 them, each cell pushes the fluid as hard as it is pushed and as it swims, and the fluid carries all
 the others. So the same speeds count once more for all the biomass.
@@ -648,9 +675,7 @@ def production : model.names.Quantity →
     (model.rise strain ((model.strain strain).exchange k)).map (· + .of .biomass)
   | .species s => (List.finRange _).flatMap fun strain =>
     model.rise strain ((model.strain strain).expression s) ++
-      if model.multiplies strain s then
-        (model.rise strain (model.strain strain).growth).map (· + .of (.species s))
-      else []
+      if model.multiplies strain s then model.dividing strain (.species s) else []
   | .length => (List.finRange _).flatMap fun strain =>
     (model.rise strain (model.strain strain).growth).map (· + .of .length)
   | .biomass => model.increase
@@ -658,12 +683,8 @@ def production : model.names.Quantity →
       if model.mechanics.enabled then model.spread ++
         if model.answers then model.spread.map (· + .of .biomass) else []
       else []
-  | .count p => (List.finRange _).flatMap fun strain =>
-    ((List.finRange _).flatMap fun j => ((model.strain strain).reactions j).elim [] fun reaction =>
-      if 0 < model.gain p reaction then model.rise strain (some reaction.propensity) else []) ++
-      if model.raises strain p then
-        (model.rise strain (model.strain strain).growth).map (· + .of (.count p))
-      else []
+  | .count p => model.raising p ++ (List.finRange _).flatMap fun strain =>
+    if model.raises strain p then model.dividing strain (.count p) else []
 
 /-- What feeds a quantity directly. -/
 def feeders (v : model.names.Quantity) : Finset model.names.Quantity :=

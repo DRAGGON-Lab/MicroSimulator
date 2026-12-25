@@ -157,47 +157,8 @@ private theorem value_le (tame : model.isTame) {v u : model.names.Quantity}
   have total_le : ∑ w ∈ model.loop v, t w ≤ 1 := by
     rw [← model.loop_eq u_mem]
     exact of_decide_eq_true tame u t t_mem
-  set S := ∑ w ∈ model.loop v, q w with S_eq
-  have S_nonneg : 0 ≤ S := Finset.sum_nonneg fun w _ => q_nonneg w
-  have one_le (w) : 1 ≤ max 1 K ^ (((t w).untopD 0 : ℚ≥0) : ℝ) :=
-    Real.one_le_rpow (le_max_left _ _) (NNRat.cast_nonneg _)
-  have finite : ∀ w ∈ model.loop v, t w ≠ ⊤ := fun w w_mem infinite => by
-    have := (Finset.single_le_sum (f := t) (fun _ _ => zero_le) w_mem).trans total_le
-    rw [infinite] at this
-    exact absurd (top_le_iff.mp this) WithTop.one_ne_top
-  have exponent : ∑ w ∈ model.loop v, (((t w).untopD 0 : ℚ≥0) : ℝ) ≤ 1 := by
-    have lift : ((∑ w ∈ model.loop v, (t w).untopD 0 : ℚ≥0) : WithTop ℚ≥0) ≤ 1 := by
-      rw [WithTop.coe_sum]
-      refine (Finset.sum_congr rfl fun w w_mem => ?_).trans_le total_le
-      obtain ⟨a, a_eq⟩ := WithTop.ne_top_iff_exists.mp (finite w w_mem)
-      rw [← a_eq, WithTop.untopD_coe]
-    have small : ∑ w ∈ model.loop v, (t w).untopD 0 ≤ 1 := by exact_mod_cast lift
-    refine (map_sum (NNRat.castHom ℝ) _ _).symm.trans_le ?_
-    exact (NNRat.cast_le.mpr small).trans_eq NNRat.cast_one
-  unfold value
-  calc ∏ w, q w ^ (((t w).untopD 0 : ℚ≥0) : ℝ)
-      ≤ ∏ w, max 1 K ^ (((t w).untopD 0 : ℚ≥0) : ℝ) *
-          (if w ∈ model.loop v then (1 + S) ^ (((t w).untopD 0 : ℚ≥0) : ℝ) else 1) := by
-        refine Finset.prod_le_prod₀ (fun w _ => Real.rpow_nonneg (q_nonneg w) _) fun w _ => ?_
-        split_ifs with inside
-        · refine (Real.rpow_le_rpow (q_nonneg w) ?_ (NNRat.cast_nonneg _)).trans
-            (le_mul_of_one_le_left (by positivity) (one_le w))
-          exact (Finset.single_le_sum (f := q) (fun w _ => q_nonneg w) inside).trans
-            (le_add_of_nonneg_left zero_le_one)
-        · rw [mul_one]
-          by_cases absent : t w = 0
-          · simp [absent]
-          refine Real.rpow_le_rpow (q_nonneg w) ((outside w ?_ inside).trans (le_max_right _ _))
-            (NNRat.cast_nonneg _)
-          simpa [feeders] using ⟨t, t_mem, absent⟩
-    _ = (∏ w, max 1 K ^ (((t w).untopD 0 : ℚ≥0) : ℝ)) *
-          (1 + S) ^ ∑ w ∈ model.loop v, (((t w).untopD 0 : ℚ≥0) : ℝ) := by
-        rw [Finset.prod_mul_distrib, Finset.prod_ite_mem, Finset.univ_inter,
-          Real.rpow_sum_of_pos (by linarith : 0 < 1 + S)]
-    _ ≤ _ := by
-        refine mul_le_mul_of_nonneg_left ?_
-          (Finset.prod_nonneg fun w _ => zero_le_one.trans (one_le w))
-        simpa using Real.rpow_le_rpow_of_exponent_le (by linarith : 1 ≤ 1 + S) exponent
+  refine value_le_of_sum_le K q_nonneg total_le fun w has inside => outside w ?_ inside
+  simpa [feeders] using ⟨t, t_mem, has⟩
 
 /-- **Nothing runs away.** The quantities of a tame model stay below one number for the time `T`,
 the same for all colonies whose production has the same constants. -/

@@ -532,6 +532,13 @@ noncomputable def Document.Strain.division (rod : Rod) (long_enough : 2 * rod.r 
   if within : 0 < share ∧ share < 1 then ⟨share, within.1, within.2, long_enough⟩
   else ⟨1 / 2, by norm_num, by norm_num, long_enough⟩
 
+/-- The shares of a division depend on nothing but the numbers drawn. -/
+theorem Document.Strain.α_division (rod : Rod) (room : 2 * rod.r ≤ rod.l) :
+    (strain.division u rod room).α = strain.share u := by
+  unfold division share
+  dsimp only
+  split_ifs <;> rfl
+
 end Daughters
 
 namespace Model
