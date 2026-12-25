@@ -36,6 +36,7 @@ Each package below gives a feature its meaning in `Model.coupled`, adds what the
 | Package | Delivers | Size |
 | --- | --- | --- |
 | stokes-brinkman-weak-solutions | One weak Stokes-Brinkman flow for given bodies, which depends continuously on them, and that a classical flow is weak | large |
+| flow-among-cells | A shallow flow that answers the cells, in a gap of one height. [`Crowded`](MicroSimulator/Flow/Shallow/Crowded.lean) proves that there is one at each instant. What a cell feels then depends on the whole colony and not on the time alone, and a port that holds a pressure may change the direction of its flow, and with it its media, as the cells move | large |
 | port-spans | Ports that open a part of the fluid at a side of a layout, several of them on one side, and ports on sides that meet at an edge but do not meet there themselves. A signal in such a flow is covered, since [`Transported`](MicroSimulator/Transport/Signals/Transported.lean) asks of a flow only that it has a finite energy and makes nothing of a uniform concentration. So is the motion of cells in it, since [`Felt`](MicroSimulator/WellPosedness/Equations/Felt.lean) asks only for the finite energy | large |
 | shallow-flow-law | The shallow flow of a layout whose boxes differ in height, as a law of flow whose velocity jumps where the depth does | research |
 | reservoirs | Concentrations that answer what the ports carry | large |

@@ -18,6 +18,7 @@ public import MicroSimulator.Flow.Resolved.Walls
 public import MicroSimulator.Flow.Resolved.WeightedContinuity
 public import MicroSimulator.Flow.Shallow.BrinkmanChannel
 public import MicroSimulator.Flow.Shallow.BrinkmanClosure
+public import MicroSimulator.Flow.Shallow.Crowded
 public import MicroSimulator.Flow.Shallow.Equation
 public import MicroSimulator.Flow.Shallow.FaceFlux
 public import MicroSimulator.Flow.Shallow.Layers
@@ -41,7 +42,8 @@ The flow of fluid through a device. `Stokes` states the equations of slow flow a
 solutions in channels, and `Resolved` the same balance on a grid of faces and sites. `Shallow` is
 the flow of a thin gap, averaged over its height, and its `Steady` proves that a gap of one height
 has one such flow for the pressures at its ports, whatever walls stand in it. Its `Passage` proves
-that fluid gets through where boxes of fluid lead from one end to the other. `Ports` holds the
+that fluid gets through where boxes of fluid lead from one end to the other, and `Crowded` that
+fluid which cells hold back has one flow. `Ports` holds the
 pressures and fluxes at the ends of a device, and `Drift` how a cell is carried and turned. `Drag`
 is the force of the fluid on a cell.
 -/

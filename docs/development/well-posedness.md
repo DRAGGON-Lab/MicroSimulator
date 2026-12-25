@@ -91,6 +91,6 @@ The aim is met when that list is the whole format: every document that can be wr
 | `flowFeedback.hindrance`, `maxVolumeFraction` | | | Drag that rises with crowding |
 | `flowFeedback.averagingRadius` | | | Forces spread over the fluid |
 | `numerics.flow.resolveInterval` zero | | The flow of a channel, which carries the cells | A flow solved once in a device with corners |
-| `numerics.flow.resolveInterval` positive | | | A flow that answers the cells at every instant |
+| `numerics.flow.resolveInterval` positive | | That a gap of one height has one flow among any cells ([`Crowded`](../../lean/MicroSimulator/Flow/Shallow/Crowded.lean)) | A flow that answers the cells at every instant, as a part of the model |
 
 The remaining members of `numerics` choose how a model is computed. They belong to the theorem that a run approaches its model as the step and the lattice are refined, which is separate from this page. `flow.resolveInterval`, `flowFeedback.couplingTolerance`, and `degradation.interval` also delay one part of the model behind another. A delay counted in steps vanishes as the step shortens, while a positive `couplingTolerance` leaves an error of its own size.
