@@ -15,8 +15,8 @@ has a depth, and `Lattice.lowest` is the least that it has anywhere.
 
 The search divides the chamber into *columns*, one for each site of the lattice seen from above,
 that reach from the floor to the height `lowest`. A column is *free* if it touches no wall. A *way*
-is a list of free columns, each beside the next, of which the first has a face in the one port and
-the last in the other, `Lattice.meets`.
+is a list of free columns, each beside the next with no wall between them, of which the first has a
+face in the one port and the last in the other, `Lattice.meets`.
 
 `Lattice.search` finds a way if there is one, and nothing is proved of it. `Lattice.isWay` checks
 what it found, and only that has to be right. So a way that passes is one, while fluid may get
@@ -111,11 +111,16 @@ def lowest : Positive :=
 /-- **The layer above the floor** that is as high as the fluid is anywhere. -/
 def layer : ℚ × ℚ := ((lattice.gap walls).1, (lattice.gap walls).1 + lattice.lowest walls)
 
+/-- **There is only fluid from one column to another**: both are of the chamber, and no wall touches
+the box that they span. -/
+def isClear (column next : Column) : Bool :=
+  let gap := lattice.layer walls
+  [column, next].all (fun one => decide (one.1 < lattice.shape 0 ∧ one.2 < lattice.shape 1)) &&
+    walls.all (·.spares (fun i => min (lattice.lower gap column i) (lattice.lower gap next i))
+      fun i => max (lattice.upper gap column i) (lattice.upper gap next i))
+
 /-- **A column is free** if it is one of the chamber and touches no wall. -/
-def isFree (column : Column) : Bool :=
-  decide (column.1 < lattice.shape 0) && decide (column.2 < lattice.shape 1) &&
-    walls.all (·.spares (lattice.lower (lattice.layer walls) column)
-      (lattice.upper (lattice.layer walls) column))
+def isFree (column : Column) : Bool := lattice.isClear walls column column
 
 /-- **Two columns lie side by side.** -/
 def isBeside (column next : Column) : Bool :=
@@ -153,14 +158,16 @@ def meets (port : Port names) (column : Column) : Bool :=
 /-- **What is left of a way** to a port, from a column on. -/
 def isRest (goal : Port names) : Column → List Column → Bool
   | column, [] => lattice.isFree walls column && lattice.meets walls goal column
-  | column, next :: rest => lattice.isFree walls column && isBeside column next &&
+  | column, next :: rest => lattice.isClear walls column next && isBeside column next &&
       isRest goal next rest
 
-/-- **A way through a chamber** from one port to another: free columns side by side. -/
+/-- **A way through a chamber** from one port to another: free columns side by
+side. -/
 def isWay (start goal : Port names) : List Column → Bool
   | [] => false
   | column :: rest => decide ((lattice.gap walls).1 < (lattice.gap walls).2) &&
-      lattice.meets walls start column && lattice.isRest walls goal column rest
+      lattice.isFree walls column && lattice.meets walls start column &&
+        lattice.isRest walls goal column rest
 
 /-- **A set of columns.** -/
 abbrev Columns : Type :=

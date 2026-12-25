@@ -1,7 +1,7 @@
 module
 
 public import MicroSimulator.Cells.Kernel /- Kernel, read -/
-public import MicroSimulator.Device.Fields /- VelocityField, velocities, IsTestVelocity -/
+public import MicroSimulator.Device.Fields /- volume -/
 public import Mathlib.MeasureTheory.Integral.Bochner.Basic /- integrals -/
 
 /-!
@@ -14,19 +14,13 @@ A cell acts on the fluid through its kernel `w` in two ways: a drag density `ζ 
 whatever velocity the fluid has there, and a force density `F w`. Together they are the opposite of
 the fluid's force on the cell, as `CoupledModel` arranges.
 
-Three laws are stated here.
+Two laws are stated here.
 
 * *Still* fluid has no velocity.
 * A *given* flow is the same whatever the cells do. A flow that is solved once in an empty device,
   and then carries the cells, is one.
-* The *Stokes-Brinkman* flow answers the cells at every instant. Its weak form multiplies the
-  balance of momentum by a test velocity `φ` that is still at the speed ports and integrates by
-  parts,
 
-    `μ ∫ ⟪∇u, ∇φ⟫ = Σ_i P_i ∫_{port i} ⟪φ, -n⟫ - Σ_k (ζ_k ∫ w_k ⟪u, φ⟫ - ⟪F_k, ∫ w_k φ⟫)`.
-
-  The pressure within the fluid is absent, because it does no work on an incompressible field. The
-  pressures `P_i` of the ports remain.
+The flow that answers the cells at every instant is `FlowLaw.resisted`, in `Flow.Steady`.
 -/
 
 @[expose] public section
@@ -61,18 +55,6 @@ def still : FlowLaw device where
 /-- **A given flow**, the velocity `v t` at each time whatever the cells do. -/
 def given (v : ℝ → Lp ℝ³ 2 device.volume) : FlowLaw device where
   Solves t _ _ _ u := u = v t
-
-/-- **The Stokes-Brinkman flow** (Brinkman 1949) of viscosity `μ`, in its weak form. The liquid in a
-reservoir is still. -/
-def stokesBrinkman [Fintype σ] (μ : ℝ) (ports : ℝ → σ → PortCondition) (kernel : Kernel device) :
-    FlowLaw device where
-  Solves t _ _ body u := ∃ U ∈ device.velocities (ports t), U.fst = u ∧
-    (∀ᵐ x ∂device.reservoirs.measure, u x = 0) ∧
-    ∀ φ, device.IsTestVelocity φ → device.StillAtSpeeds (ports t) φ →
-      μ * ∫ x in device.Ω, ⟪U.snd x, velocityGradient φ x⟫ =
-        (∑ i, (ports t i).statedPressure * device.inflow i φ) -
-          ∑ k, ((body k).ζ * (∫ x in device.Ω, kernel.w (body k).rod x * ⟪u x, φ x⟫) -
-            ⟪(body k).F, kernel.read (body k).rod φ⟫)
 
 end FlowLaw
 

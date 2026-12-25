@@ -10,7 +10,7 @@ public import MicroSimulator.Document.Meaning.Crowding /- Model.crowding -/
 public import MicroSimulator.Document.Meaning.Contact /- Model.contacts, Model.loadResponse -/
 public import MicroSimulator.Document.Meaning.Meeting /- Strain.meeting -/
 public import MicroSimulator.Document.Format.Model /- Model -/
-public import MicroSimulator.Flow.Shallow.AmongBodies /- FlowLaw.gap -/
+public import MicroSimulator.Flow.Steady.AmongBodies /- FlowLaw.resisted -/
 public import MicroSimulator.Document.Meaning.Ports /- device, current, level -/
 public import MicroSimulator.Document.Meaning.Shedding /- keptPlace, particleRod -/
 
@@ -260,7 +260,7 @@ noncomputable def dragKernel : Kernel model.device :=
 the one that the ports drive, whatever the cells do. -/
 noncomputable def flowLaw : FlowLaw model.device :=
   if model.answers then
-    .gap model.resistance model.freeFlows (fun t => (model.push t).1.1)
+    .resisted model.resistance model.freeMotions (fun t => (model.push t).1.1)
       (fun t => (model.push t).2) model.dragKernel
   else .given fun t => (model.fluid t).1
 

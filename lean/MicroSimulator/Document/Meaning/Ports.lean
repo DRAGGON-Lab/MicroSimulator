@@ -1,13 +1,12 @@
 module
 
 public import MicroSimulator.Document.Check.Valid /- opensApart -/
-public import MicroSimulator.Document.Meaning.Gap /- Shape.resistance -/
 public import MicroSimulator.Document.Meaning.Opening /- Shape.portArea_le -/
-public import MicroSimulator.Document.Meaning.Passage /- exists_flow_of_isWay -/
 public import MicroSimulator.Document.Meaning.Reservoirs /- Model.device -/
+public import MicroSimulator.Document.Meaning.Resistance /- Model.resistance -/
 public import MicroSimulator.Document.Meaning.Schedule /- Schedule.value -/
-public import MicroSimulator.Flow.Shallow.Driven /- driven, Push -/
-public import MicroSimulator.Flow.Shallow.Drawn /- supplies_of_sum_intake_le -/
+public import MicroSimulator.Flow.Steady.Driven /- driven, Push -/
+public import MicroSimulator.Flow.Steady.Drawn /- supplies_of_sum_intake_le -/
 public import MicroSimulator.Transport.Signals.Transported /- Carries -/
 
 /-!
@@ -16,17 +15,18 @@ public import MicroSimulator.Transport.Signals.Transported /- Carries -/
 A chamber may have any number of ports, each a rectangle in one of its sides from the floor to the
 ceiling. Some state the speed of the fluid there and the others a pressure. `Model.push` is what
 they do to the fluid, and it is linear in what they state. `Model.fluid` is the flow that they drive
-against the resistance of the floor and the ceiling, `Model.resistance`, which is `12 μ / H²` where
-the depth is `H`. Walls that block signals stand in its way, and it goes around them.
+against what resists it, `Model.resistance`: the friction of the floor and the ceiling, or viscosity
+where the flow is resolved over the depth. Walls that block signals stand in its way, and it goes
+around them.
 
-It is the steady shallow flow between ports of which each that holds a pressure holds the one that
-it states, `Model.exists_isShallow_fluid`. A port that states a speed takes the pressure that it
+It is the steady flow between ports of which each that holds a pressure holds the one that
+it states, `Model.exists_isSteady_fluid`. A port that states a speed takes the pressure that it
 needs for that, and it carries the speed times its open area, whatever stands behind it,
 `Model.intake_fluid_of_statesSpeed`. This is possible if fluid gets from it to a port that holds a
 pressure, and the check finds a way, `Model.admits_of_isGap`. Cells that hold the fluid back turn it
 aside, and these ports still carry their speeds: the cells add only flows that bring in nothing
-there, `Model.freeFlows`. If one port alone holds a pressure, then what it carries is as settled as
-the speeds, whatever the cells do, `Model.intake_eq_of_sub_mem`.
+there, `Model.freeMotions`. If one port alone holds a pressure, then what it carries is as settled
+as the speeds, whatever the cells do, `Model.intake_eq_of_sub_mem`.
 
 Outside a port through which fluid enters stands the inlet medium, and outside one through which it
 leaves the outlet medium, unless the port states its own. `Model.level` is the concentration of a
@@ -67,19 +67,15 @@ theorem mem_stating_iff {n : ℕ} :
   exact ⟨fun found => found.2, fun ⟨port, port_eq, states⟩ =>
     ⟨listed port port_eq, port, port_eq, states⟩⟩
 
-/-- **What resists the fluid**: the floor and the ceiling of the device. -/
-noncomputable def resistance : model.device.Resistance :=
-  model.environment.device.resistance model.environment.viscosity model.tanks
-
 /-- **What a port states** at the time `t`, a speed or a pressure. -/
 noncomputable def stated (n : ℕ) (t : ℝ) : ℝ :=
   (model.portAt n).elim 0 (·.value.value t)
 
 /-- **What a port does to the fluid** for each unit of what it states: it lets in the fluid that
 crosses its open area at the speed one, or pushes with the pressure one. -/
-noncomputable def pushOne (n : ℕ) : model.device.Push :=
+noncomputable def pushOne (n : ℕ) : model.resistance.Push :=
   if n ∈ model.stating then
-    (model.device.portArea n • model.device.carrier model.stating n, 0)
+    (model.device.portArea n • model.resistance.carrier model.stating n, 0)
   else (0, -(model.device.mark n).snd)
 
 /-- **What the ports may state**: a number for each. -/
@@ -89,11 +85,11 @@ abbrev Settings : Type := model.numbers → ℝ
 noncomputable def settings (t : ℝ) : model.Settings := fun n => model.stated n t
 
 /-- **The push of the ports** on the fluid is linear in what they state. -/
-noncomputable def pushes : model.Settings →L[ℝ] model.device.Push :=
+noncomputable def pushes : model.Settings →L[ℝ] model.resistance.Push :=
   ∑ n : model.numbers, (ContinuousLinearMap.proj n).smulRight (model.pushOne n)
 
 /-- **The push of the ports** at the time `t`. -/
-noncomputable def push (t : ℝ) : model.device.Push := model.pushes (model.settings t)
+noncomputable def push (t : ℝ) : model.resistance.Push := model.pushes (model.settings t)
 
 /-- It is the sum of what each does. -/
 theorem push_eq (t : ℝ) :
@@ -135,22 +131,27 @@ theorem exists_norm_push_le : ∃ U : ℝ, 0 ≤ U ∧ ∀ t, ‖model.push t‖
   exact ⟨_, by positivity, fun t => (model.pushes.le_opNorm _).trans
     (mul_le_mul_of_nonneg_left (le t) (norm_nonneg _))⟩
 
-/-- **The flow that a document states**, which its ports drive through the device. -/
-noncomputable def fluid (t : ℝ) : model.device.Flow :=
-  model.resistance.driven model.stating (model.push t)
+/-- **The flow that ports drive** through the device, by what they state. -/
+noncomputable def drives : model.Settings →L[ℝ] model.device.Flow :=
+  model.resistance.velocity.comp ((model.resistance.driven model.stating).comp model.pushes)
 
-/-- **The flows that cells may add** to the one that the ports drive: those that bring in nothing
+/-- **The flow that a document states**, which its ports drive through the device. -/
+noncomputable def fluid (t : ℝ) : model.device.Flow := model.drives (model.settings t)
+
+/-- **The motions that cells may add** to the one that the ports drive: those that bring in nothing
 through a port that states a speed. -/
-noncomputable abbrev freeFlows : Submodule ℝ (Lp ℝ³ 2 model.device.volume) :=
-  model.device.holding model.stating
+noncomputable abbrev freeMotions : Submodule ℝ model.device.VelocityField :=
+  model.resistance.holding model.stating
 
 /-- What enters through a port moves along lines, as what the ports state does. -/
 theorem isPiecewiseLine_intake (n : ℕ) :
     IsPiecewiseLine fun t => model.device.intake n (model.fluid t) := by
-  have parts (t : ℝ) : model.device.intake n (model.fluid t) = ∑ m ∈ model.numbers,
-      model.device.intake n (model.resistance.driven model.stating (model.pushOne m)) *
-        model.stated m t := by
-    simp only [fluid, push_eq, map_sum, map_smul, smul_eq_mul]
+  let drives : model.resistance.Push →L[ℝ] ℝ := (model.device.intake n).comp
+    (model.resistance.velocity.comp (model.resistance.driven model.stating))
+  have parts (t : ℝ) : model.device.intake n (model.fluid t) =
+      ∑ m ∈ model.numbers, drives (model.pushOne m) * model.stated m t := by
+    change drives (model.push t) = _
+    simp only [push_eq, map_sum, map_smul, smul_eq_mul]
     exact Finset.sum_congr rfl fun m _ => mul_comm _ _
   simp only [parts]
   induction model.numbers using Finset.induction_on with
@@ -164,7 +165,9 @@ opens. -/
 theorem isBounded_or_still :
     Bornology.IsBounded model.device.Ω ∨ ∀ t, model.fluid t = 0 := by
   suffices still : Bornology.IsBounded model.shell.Ω ∨ model.numbers = ∅ from
-    still.imp_right fun none t => by rw [fluid, push_eq, none, Finset.sum_empty, map_zero]
+    still.imp_right fun none t => by
+      change model.resistance.velocity (model.resistance.driven _ (model.push t)) = 0
+      rw [push_eq, none, Finset.sum_empty, map_zero, map_zero]
   unfold shell numbers
   match model.environment.device with
   | .chamber walls (some lattice) blocks ports =>
@@ -173,13 +176,12 @@ theorem isBounded_or_still :
 
 /-- **The flow can be measured in time.** -/
 theorem stronglyMeasurable_fluid : StronglyMeasurable model.fluid :=
-  (model.resistance.driven model.stating).continuous.comp_stronglyMeasurable
-    (model.pushes.continuous.comp_stronglyMeasurable model.stronglyMeasurable_settings)
+  model.drives.continuous.comp_stronglyMeasurable model.stronglyMeasurable_settings
 
 /-- **It never has more than some energy.** -/
 theorem exists_norm_fluid_le : ∃ U : ℝ, 0 ≤ U ∧ ∀ t, ‖model.fluid t‖ ≤ U := by
-  obtain ⟨U, U_nonneg, le⟩ := model.exists_norm_push_le
-  exact ⟨_, by positivity, fun t => ((model.resistance.driven model.stating).le_opNorm _).trans
+  obtain ⟨U, U_nonneg, le⟩ := model.exists_norm_settings_le
+  exact ⟨_, by positivity, fun t => (model.drives.le_opNorm _).trans
     (mul_le_mul_of_nonneg_left (le t) (norm_nonneg _))⟩
 
 /-! ### The levels of the ports -/
@@ -305,29 +307,30 @@ section Sound
 variable (opens : model.opensApart)
 include opens
 
-/-- **It is the steady shallow flow** between ports of which each that holds a pressure holds the
-one that it states. -/
-theorem exists_isShallow_fluid (t : ℝ) : ∃ P : ℕ → ℝ,
-    (∀ n ∉ model.stating, P n = model.stated n t) ∧
-      Device.IsShallow model.resistance P (model.fluid t) := by
+/-- **It is the steady flow** between ports of which each that holds a pressure holds the one that
+it states. -/
+theorem exists_isSteady_fluid (t : ℝ) : ∃ P : ℕ → ℝ,
+    (∀ n ∉ model.stating, P n = model.stated n t) ∧ ∃ U : model.resistance.free,
+      model.resistance.velocity U = model.fluid t ∧ Device.IsSteady model.resistance P U := by
   let P (n : ℕ) : ℝ := if n ∈ model.stating then 0 else model.stated n t
-  obtain ⟨P', same, shallow⟩ := model.resistance.exists_isShallow_driven port_eq_empty
+  obtain ⟨P', same, steady⟩ := model.resistance.exists_isSteady_driven port_eq_empty
     (nonempty_solutes_untied opens) (Finset.filter_subset _ _ : model.stating ⊆ model.numbers) P
       (model.push t).1
-  refine ⟨P', fun n n_notMem => (same n n_notMem).trans (ite_eq_right n_notMem), ?_⟩
+  refine ⟨P', fun n n_notMem => (same n n_notMem).trans (ite_eq_right n_notMem),
+    model.resistance.driven model.stating (model.push t), rfl, ?_⟩
   have force : (model.push t).2 =
       -∑ n ∈ model.numbers, P n • (model.device.mark n).snd := by
     rw [push_eq, Prod.snd_sum, ← Finset.sum_neg_distrib]
     refine Finset.sum_congr rfl fun n _ => ?_
     by_cases n_mem : n ∈ model.stating <;> simp [pushOne, P, n_mem]
-  rw [← force] at shallow
-  exact shallow
+  rw [← force] at steady
+  exact steady
 
 /-- **If one port alone holds a pressure, what enters there follows from the speeds** of the others,
 in every flow that keeps to them. So the cells do not turn it around. -/
 theorem intake_eq_of_sub_mem (bounded : Bornology.IsBounded model.device.Ω) {n : ℕ}
     (n_mem : n ∈ model.numbers) (alone : ∀ m ∈ model.numbers, m ≠ n → m ∈ model.stating)
-    {u u' : model.device.Flow} (free : u.1 - u'.1 ∈ model.freeFlows) :
+    {u u' : model.device.Flow} (free : u.1 - u'.1 ∈ model.device.holding model.stating) :
     model.device.intake n u = model.device.intake n u' := by
   have none := (Device.mem_holding_iff (u - u')).mp free
   have all := Device.sum_intake port_eq_empty (nonempty_solutes_untied opens) bounded (u - u')
@@ -337,50 +340,21 @@ theorem intake_eq_of_sub_mem (bounded : Bornology.IsBounded model.device.Ω) {n 
 
 /-- **The check asks that fluid gets through** from a port that states a speed. -/
 theorem admits_of_isGap (gapped : model.environment.device.isGap) {n : ℕ}
-    (n_mem : n ∈ model.stating) : model.device.Admits model.stating n := by
+    (n_mem : n ∈ model.stating) : model.resistance.Admits model.stating n := by
   obtain ⟨port, port_eq, states⟩ := mem_stating_iff.mp n_mem
-  have flows : ∃ m, m ∉ model.stating ∧ ∃ w : model.device.Flow, ∀ level,
-      ∀ q ∈ model.device.untied.solutes level, ⟪q.snd, w.1⟫ = level m - level n := by
-    suffices ∀ (shape : Shape model.names) (tanks : Reservoirs shape.region.device.port),
-        shape.openings[n]? = some port → shape.isGap →
-        ∃ (m : ℕ) (goal : Port model.names), shape.openings[m]? = some goal ∧
-          goal.statesSpeed = false ∧
-          ∃ w : (shape.region.device.withReservoirs tanks).Flow, ∀ level,
-            ∀ q ∈ (shape.region.device.withReservoirs tanks).untied.solutes level,
-              ⟪q.snd, w.1⟫ = level m - level n by
-      obtain ⟨m, goal, goal_eq, holds, flow⟩ := this _ model.tanks port_eq gapped
-      refine ⟨m, fun m_mem => ?_, flow⟩
-      obtain ⟨other, other_eq, states'⟩ := mem_stating_iff.mp m_mem
-      obtain rfl : goal = other := Option.some.inj (goal_eq.symm.trans other_eq)
-      simp [holds] at states'
-    intro shape tanks port_eq gapped
-    match shape with
-    | .chamber walls (some lattice) blocks ports =>
-      have port_eq : ports[n]? = some port := port_eq
-      have listed := List.mem_of_getElem? port_eq
-      have some_port : ports.isEmpty = false := by
-        cases ports with
-        | nil => simp at listed
-        | cons => rfl
-      simp only [Shape.isGap, some_port, Bool.false_or, Bool.and_eq_true, List.all_eq_true]
-        at gapped
-      have found := gapped.2 port listed
-      simp only [states, Bool.not_true, Bool.false_or, List.any_eq_true, Bool.and_eq_true,
-        Bool.not_eq_true'] at found
-      obtain ⟨goal, goal_mem, holds, through⟩ := found
-      obtain ⟨m, goal_eq⟩ := List.getElem?_of_mem goal_mem
-      refine ⟨m, goal, goal_eq, holds, Lattice.exists_flow_of_isWay through rfl ?_ ?_ tanks⟩
-      · change ports[n]?.elim ∅ lattice.rectangle = _
-        rw [port_eq]
-        rfl
-      · change ports[m]?.elim ∅ lattice.rectangle = _
-        rw [goal_eq]
-        rfl
-    | .chamber _ none _ _ | .substrate | .layout .. | .dish .. => simp [Shape.openings] at port_eq
-  obtain ⟨m, m_notMem, w, moves⟩ := flows
-  refine ⟨w, fun k k_mem => ?_⟩
+  obtain ⟨m, goal, goal_eq, holds, U, clings, moves⟩ :=
+    model.environment.device.exists_motion_of_isGap (pairwise_areApart opens) model.tanks port_eq
+      states gapped
+  have m_notMem : m ∉ model.stating := fun m_mem => by
+    obtain ⟨other, other_eq, states'⟩ := mem_stating_iff.mp m_mem
+    obtain rfl : goal = other := Option.some.inj (goal_eq.symm.trans other_eq)
+    simp [holds] at states'
+  obtain ⟨W, W_eq⟩ := exists_free clings
+  refine ⟨W, fun k k_mem => ?_⟩
   have ne : m ≠ k := fun same => m_notMem (same ▸ k_mem)
-  rw [Device.intake_apply, moves _ _ (Device.mark_mem (nonempty_solutes_untied opens _))]
+  rw [Device.intake_apply]
+  refine (congrArg (fun u => -⟪_, u⟫) W_eq).trans
+    ((congrArg _ (moves _ _ (Device.mark_mem (nonempty_solutes_untied opens _)))).trans ?_)
   by_cases same : n = k
   · subst same
     simp [ne]
@@ -389,15 +363,18 @@ theorem admits_of_isGap (gapped : model.environment.device.isGap) {n : ℕ}
 /-- **A port that states a speed pushes in** that speed times its open area. -/
 theorem intake_push (gapped : model.environment.device.isGap) {n : ℕ} (n_mem : n ∈ model.stating)
     (t : ℝ) :
-    model.device.intake n (model.push t).1 = model.stated n t * model.device.portArea n := by
-  rw [push_eq, Prod.fst_sum, map_sum]
+    model.device.intake n (model.resistance.velocity (model.push t).1) =
+      model.stated n t * model.device.portArea n := by
+  rw [push_eq, Prod.fst_sum, map_sum, map_sum]
   refine (Finset.sum_eq_single_of_mem n (Finset.mem_of_mem_filter n n_mem) fun m _ ne => ?_).trans
     ?_
   · by_cases m_mem : m ∈ model.stating
-    · simp [pushOne, m_mem, Device.intake_carrier (admits_of_isGap opens gapped m_mem) n_mem,
+    · simp [pushOne, m_mem,
+        Device.Resistance.intake_carrier (admits_of_isGap opens gapped m_mem) n_mem,
         ne.symm]
     · simp [pushOne, m_mem]
-  · simp [pushOne, n_mem, Device.intake_carrier (admits_of_isGap opens gapped n_mem) n_mem]
+  · simp [pushOne, n_mem,
+      Device.Resistance.intake_carrier (admits_of_isGap opens gapped n_mem) n_mem]
 
 /-- **It carries that much**, whatever stands behind it. -/
 theorem intake_fluid_of_statesSpeed (gapped : model.environment.device.isGap) {n : ℕ}

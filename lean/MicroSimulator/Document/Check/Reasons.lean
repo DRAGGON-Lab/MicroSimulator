@@ -205,7 +205,7 @@ def uncoveredDevice : List String :=
         "not hang from the ceiling or no way is found from a port that states a speed to one " ++
         "that holds a pressure")
   | .dish .. => []
-  | .layout .. => ["a Layout with resolvedFlow"]
+  | .layout .. => ["a Layout that draws no chamber"]
 
 theorem uncoveredDevice_eq_nil : model.uncoveredDevice = [] ↔ model.coversDevice := by
   cases device : model.environment.device <;>

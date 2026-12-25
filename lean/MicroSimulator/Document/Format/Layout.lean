@@ -23,7 +23,8 @@ repeat along `y` into a *block*. Blocks stand proud of the floor, the ceiling, a
 window by the thickness of its walls, so that a cell pressed into one leaves it by the face through
 which it came.
 
-A layout whose flow is resolved stays as it is.
+Whether the flow of a layout is resolved over the depth, `Shape.resolvesFlow`, is a matter of the
+fluid and not of its walls.
 -/
 
 @[expose] public section
@@ -172,12 +173,18 @@ namespace Shape
 
 variable {names : Vocabulary}
 
-/-- **A device with its walls written out**: a layout as the chamber that it draws, unless its flow
-is resolved, and any other device as it is. -/
+/-- **A device with its walls written out**: a layout as the chamber that it draws, and any other
+device as it is. -/
 def written : Shape names → Shape names
-  | .layout boxes size thickness ports false =>
-    (Layout.chamber boxes size thickness ports).getD (.layout boxes size thickness ports false)
+  | .layout boxes size thickness ports resolvedFlow =>
+    (Layout.chamber boxes size thickness ports).getD
+      (.layout boxes size thickness ports resolvedFlow)
   | device => device
+
+/-- **The flow is resolved** over the depth of a device. -/
+def resolvesFlow : Shape names → Bool
+  | .layout _ _ _ _ resolvedFlow => resolvedFlow
+  | _ => false
 
 /-- **A device can be built.** A port of a chamber opens its whole side. -/
 def isDrawn : Shape names → Bool

@@ -15,12 +15,12 @@ fields*, and has a gradient that is square-integrable and need not exist at ever
 
 A velocity in `Device.VelocityField` is a pair, the velocity and its gradient, and a concentration
 in `Device.SoluteField` is likewise the concentration and its gradient. The two halves of such a
-pair could be unrelated. The sets `Device.velocities` and `Device.solutes` hold the pairs that
-belong together, as limits of smooth fields paired with their own gradients. The limit also carries
-the conditions at the boundary:
+pair could be unrelated. The sets `Device.clinging`, in `Flow.Stokes.Viscous`, and `Device.solutes`
+hold the pairs that belong together, as limits of smooth fields paired with their own gradients. The
+limit also carries the conditions at the boundary:
 
-* a velocity in `velocities` is incompressible, does not slip at the wall, crosses each port along
-  its normal, and carries the stated speed through each port that states one;
+* a velocity in `clinging` is incompressible, does not slip at the wall, and crosses each port along
+  its normal;
 * a concentration in `solutes` stands at its stated level at each port, and at one level in all the
   ports of a reservoir.
 
@@ -136,21 +136,6 @@ structure IsTestVelocity (φ : ℝ³ → ℝ³) : Prop where
   /-- the field crosses each port along the normal -/
   normal : ∀ i, ∀ x ∈ device.port i, ∃ c : ℝ, φ x = c • device.n x
 
-/-- A velocity **meets the speeds** that ports state: it carries each through its port. -/
-def MeetsSpeeds (ports : σ → PortCondition) (φ : ℝ³ → ℝ³) : Prop :=
-  ∀ i v, ports i = .speed v → device.inflow i φ = v * device.portArea i
-
-/-- A velocity **is still at the speed ports**: it carries nothing through a port that states a
-speed. The difference of two velocities that meet the same speeds is one. -/
-def StillAtSpeeds (ports : σ → PortCondition) (φ : ℝ³ → ℝ³) : Prop :=
-  ∀ i v, ports i = .speed v → device.inflow i φ = 0
-
-/-- **The velocities a device allows**: limits of test velocities that meet the stated speeds,
-each with its gradient. -/
-def velocities (ports : σ → PortCondition) : Set device.VelocityField :=
-  closure {u | ∃ φ, device.IsTestVelocity φ ∧ device.MeetsSpeeds ports φ ∧
-    u.fst =ᵐ[device.volume] φ ∧ u.snd =ᵐ[device.volume] velocityGradient φ}
-
 /-- **Test concentrations.** Smooth fields that stand at `level i` near port `i`, and near the ports
 of one reservoir at one level, whichever it is. -/
 structure IsTestSolute (level : σ → ℝ) (φ : ℝ³ → ℝ) : Prop where
@@ -196,10 +181,5 @@ def solutes (level : σ → ℝ) : Set device.SoluteField :=
     c.fst =ᵐ[device.volume] φ ∧ c.snd =ᵐ[device.volume] ∇ φ}
 
 end Device
-
-/-- **The pressure a port states**, which is zero for a port that states a speed. -/
-def PortCondition.statedPressure : PortCondition → ℝ
-  | .speed _ => 0
-  | .pressure P => P
 
 end MicroSimulator

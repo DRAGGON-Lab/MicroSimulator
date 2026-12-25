@@ -22,6 +22,7 @@ public import MicroSimulator.Document.Meaning.Gap
 public import MicroSimulator.Document.Meaning.Passage
 public import MicroSimulator.Document.Meaning.Opening
 public import MicroSimulator.Document.Meaning.Reservoirs
+public import MicroSimulator.Document.Meaning.Resistance
 public import MicroSimulator.Document.Meaning.Ports
 public import MicroSimulator.Document.Meaning.Contact
 public import MicroSimulator.Document.Meaning.Meeting

@@ -432,14 +432,19 @@ def corners (walls : List Wall) : List (List ℚ) :=
 
 /-- The culture in a layout with ports at the two ends of a channel, the first of which states a
 speed. -/
-def laidOut (boxes : List Drawn) (span : Option (ℚ × ℚ) := none) : Model :=
+def laidOut (boxes : List Drawn) (span : Option (ℚ × ℚ) := none) (resolvedFlow := false) :
+    Model :=
   { pushing with
     environment := { pushing.environment with
       device := .layout boxes ![⟨160, by norm_num⟩, ⟨240, by norm_num⟩] 10
         [{ side := ⟨1, false⟩, span, statesSpeed := true, value := { initial := 20 } },
-          { side := ⟨1, true⟩ }] false } }
+          { side := ⟨1, true⟩ }] resolvedFlow } }
 
 #guard (laidOut rooms).validates
+-- a flow that is resolved over the depth is a matter of the fluid, in the same chamber
+#guard (laidOut rooms (resolvedFlow := true)).validates
+#guard (laidOut rooms (resolvedFlow := true)).resolved.environment.noSlip
+#guard !(laidOut rooms).resolved.environment.noSlip
 -- a span that takes in all the fluid at the side is as good as none
 #guard (laidOut rooms (some (0, 50))).validates
 -- and one that takes in a part of it opens that part

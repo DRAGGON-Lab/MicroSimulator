@@ -217,31 +217,63 @@ theorem port_eq_empty (shape : Shape names) {n : ℕ} (n_notMem : n ∉ Finset.r
     exact subset_rfl
   | .chamber _ none _ _ | .substrate | .layout .. | .dish .. => rfl
 
-/-- **A smooth field stands at any levels** near the ports of a device, where no two touch. -/
+/-- **A smooth field stands at any levels** near the ports of a device, where no two touch, and as
+far as some small distance around them. -/
 theorem exists_isTestSolute (shape : Shape names) (apart : ∀ walls lattice blocks ports,
-      shape = .chamber walls (some lattice) blocks ports → ports.Pairwise (lattice.areApart · ·))
-    (level : ℕ → ℝ) : ∃ φ, shape.region.device.untied.IsTestSolute level φ := by
+      shape = .chamber walls (some lattice) blocks ports → ports.Pairwise (lattice.areApart · ·)) :
+    ∃ δ > 0, ∀ level : ℕ → ℝ, ∃ φ, shape.region.device.untied.IsTestSolute level φ ∧
+      ∀ walls lattice blocks ports, shape = .chamber walls (some lattice) blocks ports →
+        ∀ n port, ports[n]? = some port →
+          ∀ᶠ x in 𝓝ˢ (Metric.cthickening δ (lattice.rectangle port)), φ x = level n := by
   match shape with
   | .chamber walls (some lattice) blocks ports =>
     have apart := List.pairwise_iff_getElem.mp (apart _ _ _ _ rfl)
-    refine Device.exists_isTestSolute
-      (device := (Shape.chamber walls (some lattice) blocks ports).region.device.untied)
-      (s := lattice.opened ports) (Finset.range ports.length)
-      (fun n => port_eq_empty (.chamber walls (some lattice) blocks ports))
-        (Wall.port_cutAll_subset _) (fun n => ?_) (fun m m_mem n n_mem ne => ?_) level
-    · unfold Lattice.opened
+    have compact (n : ℕ) : IsCompact (lattice.opened ports n) := by
+      unfold Lattice.opened
       cases ports[n]? with
       | none => exact isCompact_empty
       | some port => exact lattice.isCompact_rectangle port
-    · rw [Finset.mem_range] at m_mem n_mem
+    have disjoint : ∀ m ∈ Finset.range ports.length, ∀ n ∈ Finset.range ports.length, m ≠ n →
+        Disjoint (lattice.opened ports m) (lattice.opened ports n) := fun m m_mem n n_mem ne => by
+      rw [Finset.mem_range] at m_mem n_mem
       simp only [Lattice.opened, List.getElem?_eq_getElem m_mem, List.getElem?_eq_getElem n_mem,
         Option.elim_some]
       rcases ne.lt_or_gt with lt | gt
       · exact lattice.disjoint_rectangle (apart m n m_mem n_mem lt)
       · exact (lattice.disjoint_rectangle (apart n m n_mem m_mem gt)).symm
+    -- ports that do not touch stay apart if each is a little thicker
+    have room : ∀ᶠ δ : ℝ in 𝓝[>] 0, ∀ m ∈ Finset.range ports.length,
+        ∀ n ∈ Finset.range ports.length, m ≠ n → Disjoint
+          (Metric.cthickening δ (lattice.opened ports m))
+            (Metric.cthickening δ (lattice.opened ports n)) := by
+      refine (eventually_all_finset _).mpr fun m m_mem =>
+        (eventually_all_finset _).mpr fun n n_mem => ?_
+      by_cases ne : m = n
+      · exact .of_forall fun _ other => absurd ne other
+      obtain ⟨δ, δ_pos, clear⟩ :=
+        (disjoint m m_mem n n_mem ne).exists_cthickenings (compact m) (compact n).isClosed
+      filter_upwards [Ioo_mem_nhdsGT δ_pos] with ε ε_mem _
+      exact clear.mono (Metric.cthickening_mono ε_mem.2.le _) (Metric.cthickening_mono ε_mem.2.le _)
+    obtain ⟨δ, clear, δ_pos⟩ := (room.and self_mem_nhdsWithin).exists
+    refine ⟨δ, δ_pos, fun level => ?_⟩
+    obtain ⟨φ, test, near⟩ := Device.exists_isTestSolute
+      (device := (Shape.chamber walls (some lattice) blocks ports).region.device.untied)
+      (s := fun n => Metric.cthickening δ (lattice.opened ports n)) (Finset.range ports.length)
+      (fun n => port_eq_empty (.chamber walls (some lattice) blocks ports))
+        (fun n => (Wall.port_cutAll_subset _ n).trans (Metric.self_subset_cthickening _))
+          (fun n => (compact n).cthickening) clear level
+    refine ⟨φ, test, ?_⟩
+    rintro _ _ _ _ ⟨⟩ n port port_eq
+    have n_mem : n ∈ Finset.range ports.length :=
+      Finset.mem_range.mpr (List.getElem?_eq_some_iff.mp port_eq).1
+    have same : lattice.opened ports n = lattice.rectangle port := by
+      rw [Lattice.opened, port_eq, Option.elim_some]
+    exact same ▸ near n n_mem
   | .chamber _ none _ _ | .substrate | .layout .. | .dish .. =>
-    exact Device.exists_isTestSolute (device := (Shape.region _).device.untied) (s := fun _ => ∅) ∅
-      (fun _ _ => rfl) (fun _ => subset_rfl) (fun _ => isCompact_empty) (by simp) level
+    exact ⟨1, one_pos, fun level =>
+      (Device.exists_isTestSolute (device := (Shape.region _).device.untied) (s := fun _ => ∅) ∅
+        (fun _ _ => rfl) (fun _ => subset_rfl) (fun _ => isCompact_empty) (by simp) level).imp
+          fun _ found => ⟨found.1, by simp⟩⟩
 
 end Shape
 

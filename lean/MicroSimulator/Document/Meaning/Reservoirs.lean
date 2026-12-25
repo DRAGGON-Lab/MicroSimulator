@@ -124,15 +124,20 @@ section Apart
 variable (opens : model.opensApart)
 include opens
 
-/-- **A smooth field stands at any levels** near the ports of a sound document. -/
-theorem exists_isTestSolute (level : ℕ → ℝ) :
-    ∃ φ, model.shell.untied.IsTestSolute level φ := by
+/-- No two ports of a chamber touch. -/
+theorem pairwise_areApart : ∀ walls lattice blocks ports,
+    model.environment.device = .chamber walls (some lattice) blocks ports →
+      ports.Pairwise (lattice.areApart · ·) := fun walls lattice blocks ports shape => by
   simp only [opensApart, Bool.and_eq_true] at opens
-  refine model.environment.device.exists_isTestSolute (fun walls lattice blocks ports shape => ?_)
-    level
   have apart := opens.1.1.1.1.1
   rw [shape] at apart
   exact of_decide_eq_true apart
+
+/-- **A smooth field stands at any levels** near the ports of a sound document. -/
+theorem exists_isTestSolute (level : ℕ → ℝ) :
+    ∃ φ, model.shell.untied.IsTestSolute level φ := by
+  obtain ⟨_, -, stands⟩ := model.environment.device.exists_isTestSolute (pairwise_areApart opens)
+  exact (stands level).imp fun _ found => found.1
 
 /-- So does a concentration, whatever reservoirs are behind them. -/
 theorem nonempty_solutes_untied (level : ℕ → ℝ) :

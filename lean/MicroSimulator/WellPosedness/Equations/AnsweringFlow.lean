@@ -146,14 +146,15 @@ theorem force_eq (answers : model.answers) :
 of the pushes of its cells against the gap and the cells in it. -/
 theorem solves_iff (answers : model.answers) [IsFiniteMeasure model.device.volume]
     (t : ℝ) : model.coupled.flow.Solves t (model.coupled.body now) now.u ↔
-      Resisted (model.resistance.among fun i => standing now i answers).op model.freeFlows
-        (model.push t).1.1
-          ((model.push t).2 - ∑ i, (standing now i answers).spread (returning now i)) now.u := by
-  have law : model.coupled.flow = .gap model.resistance model.freeFlows
+      ∃ U : model.device.VelocityField, U.fst = now.u ∧
+        Resisted (model.resistance.among fun i => standing now i answers).op model.freeMotions
+          (model.push t).1.1 (Device.bare
+            ((model.push t).2 - ∑ i, (standing now i answers).spread (returning now i))) U := by
+  have law : model.coupled.flow = .resisted model.resistance model.freeMotions
       (fun t => (model.push t).1.1) (fun t => (model.push t).2) model.dragKernel :=
     ite_eq_left answers
   rw [law]
-  exact FlowLaw.solves_gap_iff (body := model.coupled.body now)
+  exact FlowLaw.solves_resisted_iff (body := model.coupled.body now)
     (fun i => dragKernel_le answers (now.rod i)) (fun i => standing now i answers)
       (fun i => returning now i) (fun _ => rfl) (fun _ => rfl)
         fun i => congrArg (_ - ·) (force_eq now i answers)
@@ -179,39 +180,44 @@ noncomputable def returnOf (s : Sensed start) (i : start.alive) : ℝ³ :=
   pushBack (model.holds (start.cell i).mark = true) (model.environment.viscosity : ℚ)
     (model.environment.friction : ℚ) (crowdOf s.2 i) (placeOf s.2 i) (swimOf s i) (pushOf s.2 i)
 
-/-- **There is one flow among cells** that sense `s`, where the ports state `P`. -/
-theorem existsUnique_flow (answers : model.answers) [IsFiniteMeasure model.device.volume]
+/-- **There is one motion of the fluid among cells** that sense `s`, where the ports state `P`. -/
+theorem existsUnique_motion (answers : model.answers) [IsFiniteMeasure model.device.volume]
     (s : Sensed start) (P : model.Settings) :
-    ∃! u, Resisted (model.resistance.among (standingOf answers s.2)).op model.freeFlows
-      (model.pushes P).1.1
-        ((model.pushes P).2 - ∑ i, (standingOf answers s.2 i).spread (returnOf s i)) u :=
-  existsUnique_among _ _ _ _ _
+    ∃! U, Resisted (model.resistance.among (standingOf answers s.2)).op model.freeMotions
+      (model.pushes P).1.1 (Device.bare
+        ((model.pushes P).2 - ∑ i, (standingOf answers s.2 i).spread (returnOf s i))) U :=
+  existsUnique_among _ _ (model.resistance.holding_le) _ _
 
-/-- **The flow among cells** that sense `s`, where the ports state `P`. -/
-noncomputable def flowOf (s : Sensed start) (P : model.Settings) : model.device.Flow :=
+/-- **The motion of the fluid among cells** that sense `s`, where the ports state `P`. -/
+noncomputable def fluidMotionOf (s : Sensed start) (P : model.Settings) : model.resistance.free :=
   if answers : model.answers then
     have := isFiniteMeasure_of_answers answers
-    ⟨(existsUnique_flow answers s P).choose, by
-      have solves := (existsUnique_flow answers s P).choose_spec.1
-      have sum := Submodule.add_mem _ (Device.holding_le solves.sub_mem) (model.pushes P).1.2
+    ⟨(existsUnique_motion answers s P).choose, by
+      have solves := (existsUnique_motion answers s P).choose_spec.1
+      have sum := Submodule.add_mem _ (model.resistance.holding_le solves.sub_mem)
+        (model.pushes P).1.2
       rwa [sub_add_cancel] at sum⟩
   else model.resistance.driven model.stating (model.pushes P)
 
-/-- It is the flow that balances the ports and the cells. -/
-theorem resisted_flowOf (answers : model.answers) [IsFiniteMeasure model.device.volume]
+/-- **The flow among cells** that sense `s`, where the ports state `P`. -/
+noncomputable def flowOf (s : Sensed start) (P : model.Settings) : model.device.Flow :=
+  model.resistance.velocity (fluidMotionOf s P)
+
+/-- It is the motion that balances the ports and the cells. -/
+theorem resisted_fluidMotionOf (answers : model.answers) [IsFiniteMeasure model.device.volume]
     (s : Sensed start) (P : model.Settings) :
-    Resisted (model.resistance.among (standingOf answers s.2)).op model.freeFlows
-      (model.pushes P).1.1
-        ((model.pushes P).2 - ∑ i, (standingOf answers s.2 i).spread (returnOf s i))
-          (flowOf s P).1 := by
-  unfold flowOf
+    Resisted (model.resistance.among (standingOf answers s.2)).op model.freeMotions
+      (model.pushes P).1.1 (Device.bare
+        ((model.pushes P).2 - ∑ i, (standingOf answers s.2 i).spread (returnOf s i)))
+          (fluidMotionOf s P).1 := by
+  unfold fluidMotionOf
   rw [dite_eq_left answers]
-  exact (existsUnique_flow answers s P).choose_spec.1
+  exact (existsUnique_motion answers s P).choose_spec.1
 
 /-- Where the flow does not answer the cells it is the one that the ports drive. -/
 theorem flowOf_eq_fluid (alone : ¬ model.answers) (s : Sensed start) (t : ℝ) :
     flowOf s (model.settings t) = model.fluid t :=
-  dite_eq_right alone
+  congrArg model.resistance.velocity (dite_eq_right alone)
 
 /-- In a device without end it is still. -/
 theorem flowOf_eq_zero (endless : ¬ Bornology.IsBounded model.device.Ω) (s : Sensed start)
@@ -229,9 +235,10 @@ theorem supplies_flowOf (sound : model.isSound) (covered : model.coversDevice)
   refine supplies opens bounded (facts sound).supplied (t := t) fun n n_mem => ?_
   by_cases answers : model.answers
   · have := isFiniteMeasure_of_answers answers
-    have free := (Device.mem_holding_iff (flowOf s (model.settings t) - (model.push t).1)).mp
-      (resisted_flowOf answers s (model.settings t)).sub_mem n n_mem
-    rw [map_sub, sub_eq_zero] at free
+    have free := (model.resistance.mem_holding_iff
+      (fluidMotionOf s (model.settings t) - (model.push t).1)).mp
+        (resisted_fluidMotionOf answers s (model.settings t)).sub_mem n n_mem
+    rw [map_sub, map_sub, sub_eq_zero] at free
     exact free.trans (intake_push opens gapped n_mem t)
   · rw [flowOf_eq_fluid answers]
     exact intake_fluid_of_statesSpeed opens gapped n_mem t
@@ -343,19 +350,20 @@ private theorem locallyLipschitz_force [IsFiniteMeasure model.device.volume] : L
 
 omit i in
 include answers in
-/-- The flow among the cells of a document whose flow answers them varies continuously. -/
+/-- The motion among the cells of a document whose flow answers them varies continuously. -/
 private theorem locallyLipschitz_answer [IsFiniteMeasure model.device.volume] : LocallyLipschitz
     fun p : Alike limits reach start × model.Settings × Sensed start =>
-      (flowOf (start := p.1.state) p.2.2 p.2.1).1 :=
+      (fluidMotionOf (start := p.1.state) p.2.2 p.2.1).1 :=
   locallyLipschitz_among (X := Alike limits reach start × model.Settings × Sensed start)
     (ι := start.alive)
     (cells := fun p => standingOf (start := p.1.state) answers p.2.2.2)
-    (K := model.freeFlows)
+    (K := model.freeMotions)
     (v := fun p => (model.pushes p.2.1).1.1)
     (f := fun p => (model.pushes p.2.1).2 - ∑ i : start.alive,
       (standingOf (start := p.1.state) answers p.2.2.2 i).spread
         (returnOf (start := p.1.state) p.2.2 i))
-    model.resistance (fun p => resisted_flowOf (start := p.1.state) answers p.2.2 p.2.1)
+    model.resistance model.resistance.holding_le
+    (fun p => resisted_fluidMotionOf (start := p.1.state) answers p.2.2 p.2.1)
       (fun i => locallyLipschitz_w answers i) (locallyLipschitz_ζ answers)
         (fun i => locallyLipschitz_R answers i sound)
           ((LipschitzWith.subtype_val _).locallyLipschitz.comp
@@ -371,13 +379,15 @@ theorem locallyLipschitz_flowOf : LocallyLipschitz
       flowOf (start := p.1.state) p.2.2 p.2.1 := by
   by_cases answers : model.answers
   · have finite := isFiniteMeasure_of_answers answers
-    exact locallyLipschitz_answer answers sound
+    have motions : LocallyLipschitz
+        fun p : Alike limits reach start × model.Settings × Sensed start =>
+          fluidMotionOf (start := p.1.state) p.2.2 p.2.1 := locallyLipschitz_answer answers sound
+    exact model.resistance.velocity.lipschitzWith.locallyLipschitz.comp motions
   · have alone (p : Alike limits reach start × model.Settings × Sensed start) :
         flowOf (start := p.1.state) p.2.2 p.2.1 =
-          model.resistance.driven model.stating (model.pushes p.2.1) := dite_eq_right answers
+          model.drives p.2.1 := congrArg model.resistance.velocity (dite_eq_right answers)
     simp only [alone]
-    exact ((model.resistance.driven model.stating).comp
-      model.pushes).lipschitzWith.locallyLipschitz.comp locallyLipschitz_settings
+    exact model.drives.lipschitzWith.locallyLipschitz.comp locallyLipschitz_settings
 
 end Follows
 

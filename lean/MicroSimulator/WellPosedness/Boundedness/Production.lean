@@ -758,12 +758,14 @@ private theorem exists_flowing_le (sound : model.isSound) (covered : model.cover
     calc _ ≤ (4 * D + 9 * (D * S)) * T * now.biomass + now.biomass / B₀ * (4 * (H * T)) :=
           add_le_add le_rfl count
       _ = _ := by ring
-  refine (flow_le (fun i => standing now i answers) (fun i => returning now i)
+  obtain ⟨U', U'_eq, solves⟩ := (solves_iff now answers t).mp solves
+  refine (U'_eq ▸ Device.norm_pace_le U').trans ((flow_le (fun i => standing now i answers)
+    (fun i => returning now i) model.resistance.holding_le
     (fun i => (model.dragKernel.norm_weights_le (dragKernel_le answers (now.rod i))).trans
       (le_max_left _ _))
     ((norm_fst_le (model.push t)).trans ((push_le t).trans (le_max_right _ _)))
     ((norm_snd_le (model.push t)).trans ((push_le t).trans (le_max_right _ _)))
-    ((solves_iff now answers t).mp solves)).trans ?_
+    solves).trans ?_)
   rw [mul_assoc]
   refine mul_le_mul_of_nonneg_left ?_ C_nonneg
   have product : 0 ≤ T * now.biomass := by positivity

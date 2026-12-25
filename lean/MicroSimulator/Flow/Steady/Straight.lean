@@ -2,15 +2,15 @@ module
 
 public import MicroSimulator.Device.Channel /- exists_ramps, isTestSolute_ramp -/
 public import MicroSimulator.Device.Uniform /- uniformVelocity -/
-public import MicroSimulator.Flow.Shallow.Steady /- IsShallow, flow -/
+public import MicroSimulator.Flow.Steady.Balance /- IsSteady, motion -/
 
 /-!
-# The shallow flow between two ends
+# The steady flow between two ends
 
 Where the ports of a device lie at its two ends, one pressure stands at each end. With no wall in
 its way and at one height of the gap, the pressure would fall along a line from one end to the
-other. This module proves that the fluid moves as if it did in any device: the steady shallow flow
-is the one that an even force along the axis drives, `Device.isShallow_flow_uniformVelocity`.
+other. This module proves that the fluid moves as if it did in any device: the steady motion is
+the one that an even force along the axis drives, `Device.isSteady_motion_uniformVelocity`.
 
 The reason is that a flow carries the same amount through every cross-section. The work that a
 pressure does on a flow is therefore the same however the pressure falls from one end to the other,
@@ -86,20 +86,23 @@ theorem uniformVelocity_single [IsFiniteMeasure device.volume] (s : ℝ) :
     by_cases i_eq : i = axis <;> simp [i_eq]
   rw [scaled, uniformVelocity_eq, uniformVelocity_eq, map_smul]
 
-/-- **An even force drives the flow between two ends.** The steady shallow flow is the one that the
+/-- **An even force drives the flow between two ends.** The steady motion is the one that the
 force `(low - high) / (b - a)` along the axis drives, the same at every place. -/
-theorem isShallow_flow_uniformVelocity (R : Resistance device)
+theorem isSteady_motion_uniformVelocity (R : Resistance device)
     (alone : device.reservoirs = .none device.port) (bounded : Bornology.IsBounded device.Ω)
     (ordered : a < b) (within : ∀ x ∈ device.Ω, x axis ∈ Ioo a b) (sides : ∀ i, ∀ x ∈ device.port i,
       x axis = a ∧ level i = low ∨ x axis = b ∧ level i = high) :
-    IsShallow R level (R.flow (device.uniformVelocity
+    IsSteady R level (R.motion (device.uniformVelocity
       (EuclideanSpace.single axis ((low - high) / (b - a))))) := by
   have finite : IsFiniteMeasure device.volume := device.isFiniteMeasure_volume bounded
   obtain ⟨q, q_mem⟩ := device.nonempty_solutes_of_sides axis ordered low high sides
     bounded.closure fun i => (device.port_subset i).trans frontier_subset_closure
-  refine ⟨q, q_mem, fun w => ?_⟩
-  rw [Resistance.inner_flow, inner_slope_of_ends alone bounded ordered within sides q_mem,
-    uniformVelocity_single, real_inner_smul_left]
+  refine ⟨q, q_mem, fun W => ?_⟩
+  have work := inner_slope_of_ends alone bounded ordered within sides q_mem (R.velocity W)
+  rw [Resistance.inner_motion, uniformVelocity_single, real_inner_smul_left]
+  refine Eq.trans ?_ (congrArg Neg.neg work).symm
+  change _ = -((high - low) / (b - a) *
+    ⟪device.uniformVelocity (EuclideanSpace.single axis 1), W.1.fst⟫)
   ring
 
 end MicroSimulator.Device

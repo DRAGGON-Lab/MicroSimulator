@@ -393,15 +393,17 @@ theorem solves_iff : model.coupled.flow.Solves (start.t + t)
   · have finite := isFiniteMeasure_of_answers answers
     have same := congrArg₂
       (fun (cells : start.alive → Obstruction model.device) (pushes : start.alive → ℝ³) =>
-        Resisted (model.resistance.among cells).op model.freeFlows (model.push (start.t + t)).1.1
-          ((model.push (start.t + t)).2 -
-            ∑ i, (cells i).spread (pushes i)) (motion.u t))
+        ∃ U : model.device.VelocityField, U.fst = motion.u t ∧
+          Resisted (model.resistance.among cells).op model.freeMotions
+            (model.push (start.t + t)).1.1 (Device.bare ((model.push (start.t + t)).2 -
+              ∑ i, (cells i).spread (pushes i))) U)
       (funext (senses.standing_eq answers)) (funext senses.returning_eq)
     refine (Model.solves_iff (motion.instant start.t t) answers (start.t + t)).trans
       ((Iff.of_eq same).trans ?_)
-    have flows := resisted_flowOf answers s (model.settings (start.t + t))
-    exact ⟨fun solves => (existsUnique_flow answers s _).unique solves flows,
-      fun same => same ▸ flows⟩
+    have flows := resisted_fluidMotionOf answers s (model.settings (start.t + t))
+    exact ⟨fun ⟨U, U_eq, solves⟩ => U_eq.symm.trans
+      (congrArg Device.pace ((existsUnique_motion answers s _).unique solves flows)),
+        fun same => ⟨_, same.symm, flows⟩⟩
   · have law : model.coupled.flow = .given fun t => (model.fluid t).1 := ite_eq_right answers
     rw [law, flowOf_eq_fluid answers]
     rfl

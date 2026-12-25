@@ -2,14 +2,14 @@ module
 
 public import Mathlib.Analysis.InnerProductSpace.Adjoint /- adjoint -/
 public import MicroSimulator.Device.Uniform /- uniformVelocity -/
-public import MicroSimulator.Flow.Shallow.Resistance /- Resistance, weigh -/
+public import MicroSimulator.Flow.Steady.Resistance /- Resistance, weigh, bare -/
 public import MicroSimulator.Foundations.LocallyLipschitz /- LocallyLipschitz.clm_comp -/
 
 /-!
-# The flow of a gap among cells
+# The flow among cells
 
-Cells in a gap hold the fluid back. The floor and the ceiling resist its velocity `u` by
-`12 μ / H²`, for the height `H` at each place, and each cell resists it where it is, through its
+Cells in a device hold the fluid back. The device itself resists its motion, by `R`, and each cell
+resists its velocity `u` where the cell is, through its
 weight `w`, which is not negative and sums to at most one. The cell feels the mean `U = ∫ w u`,
 `Obstruction.feel`, and what it does to the fluid is spread with the same weight,
 `Obstruction.spread`. It is of two parts.
@@ -131,27 +131,30 @@ end Obstruction
 
 variable [IsFiniteMeasure device.volume] {ι : Type*} [Fintype ι]
 
-/-- **A gap among cells** resists by its floor and its ceiling, `R`, and by each cell. -/
+/-- **A device among cells** resists by itself, `R`, and by each cell. -/
 noncomputable def Device.Resistance.among (R : Device.Resistance device)
-    (cells : ι → Obstruction device) : Device.Resistance device where
-  op := R.op + ∑ i, (cells i).resistance
-  least := R.least
-  least_pos := R.least_pos
-  least_le u := by
-    have value : ⟪(R.op + ∑ i, (cells i).resistance) u, u⟫ =
-        ⟪R.op u, u⟫ + ∑ i, ⟪(cells i).resistance u, u⟫ := by
-      simp [inner_add_left, sum_inner]
-    rw [value]
-    exact (R.least_le u).trans
-      (le_add_of_nonneg_right (Finset.sum_nonneg fun i _ => (cells i).inner_resistance_nonneg u))
+    (cells : ι → Obstruction device) : Device.Resistance device :=
+  { R with
+    op := R.op + bare.comp ((∑ i, (cells i).resistance).comp pace)
+    least_le := fun U U_mem => by
+      have value : ⟪(R.op + bare.comp ((∑ i, (cells i).resistance).comp pace)) U, U⟫ =
+          ⟪R.op U, U⟫ + ∑ i, ⟪(cells i).resistance U.fst, U.fst⟫ := by
+        rw [add_apply, inner_add_left]
+        refine congrArg (⟪R.op U, U⟫ + ·) ((inner_bare _ U).trans ?_)
+        change ⟪(∑ i, (cells i).resistance) U.fst, U.fst⟫ = _
+        rw [sum_apply, sum_inner]
+      rw [value]
+      exact (R.least_le U U_mem).trans (le_add_of_nonneg_right
+        (Finset.sum_nonneg fun i _ => (cells i).inner_resistance_nonneg U.fst)) }
 
-/-- **The fluid of a gap has one flow among any cells**, for the force `f` of the pressures and of
-the cells, and for a flow `v` that carries what the ports state. `K` holds the flows that are free:
-all that carry nothing through a port that states a speed. -/
+/-- **The fluid has one motion among any cells**, for the force `f` of the pressures and of the
+cells, and for a motion `v` that carries what the ports state. `K` holds the motions that are left
+free: all that carry nothing through a port that states a speed. -/
 theorem existsUnique_among (R : Device.Resistance device) (cells : ι → Obstruction device)
-    (K : Submodule ℝ (Lp ℝ³ 2 device.volume)) [CompleteSpace K]
-    (v f : Lp ℝ³ 2 device.volume) : ∃! u, Resisted (R.among cells).op K v f u :=
-  existsUnique_resisted (R.among cells).least_pos (fun w _ => (R.among cells).least_le w) v f
+    {K : Submodule ℝ device.VelocityField} [CompleteSpace K] (free : K ≤ R.free)
+    (v f : device.VelocityField) : ∃! U, Resisted (R.among cells).op K v f U :=
+  existsUnique_resisted (R.among cells).least_pos
+    (fun W W_mem => (R.among cells).least_le W (free W_mem)) v f
 
 /-! ### How fast it flows -/
 
@@ -192,22 +195,31 @@ theorem norm_resistance_le {N : ℝ} (w_le : ‖cell.w‖ ≤ N) (spread_le : �
 
 end Obstruction
 
+omit [IsFiniteMeasure device.volume] in
+/-- What resists the velocity alone resists the motion no more. -/
+private theorem norm_bare_comp_pace_le
+    (T : Lp ℝ³ 2 device.volume →L[ℝ] Lp ℝ³ 2 device.volume) : ‖bare.comp (T.comp pace)‖ ≤ ‖T‖ :=
+  ContinuousLinearMap.opNorm_le_bound _ (norm_nonneg _) fun U =>
+    (norm_bare _).trans_le ((T.le_opNorm _).trans
+      (mul_le_mul_of_nonneg_left (norm_pace_le U) (norm_nonneg _)))
+
 /-- **The fluid among cells is no faster than a multiple of what the cells do to it.** The weights
-of the cells, the flow `v` that the ports state, and the force `f` of the pressures are at most `V`.
-Each cell pushes by its `push` besides. -/
+of the cells, the motion `v` that the ports state, and the force `f` of the pressures are at most
+`V`. Each cell pushes by its `push` besides. -/
 theorem exists_norm_among_le (R : Device.Resistance device) (V : ℝ) : ∃ C : ℝ, 0 ≤ C ∧
     ∀ {ι : Type*} [Fintype ι] (cells : ι → Obstruction device) (push : ι → ℝ³)
-      {K : Submodule ℝ (Lp ℝ³ 2 device.volume)} {v f u : Lp ℝ³ 2 device.volume},
+      {K : Submodule ℝ device.VelocityField} {v U : device.VelocityField}
+      {f : Lp ℝ³ 2 device.volume}, K ≤ R.free →
       (∀ i, ‖(cells i).w‖ ≤ V) → ‖v‖ ≤ V → ‖f‖ ≤ V →
-        Resisted (R.among cells).op K v (f - ∑ i, (cells i).spread (push i)) u →
-          ‖u‖ ≤ C * (1 + ∑ i, ((cells i).ζ + ‖(cells i).R‖ + ‖push i‖)) := by
+        Resisted (R.among cells).op K v (bare (f - ∑ i, (cells i).spread (push i))) U →
+          ‖U‖ ≤ C * (1 + ∑ i, ((cells i).ζ + ‖(cells i).R‖ + ‖push i‖)) := by
   set A := ‖Lp.constL (E := ℝ³) 2 device.volume ℝ‖
   set N := |V| * (1 + A) with N_eq
   have A_nonneg : 0 ≤ A := norm_nonneg _
   have N_nonneg : 0 ≤ N := by positivity
   have least_pos := R.least_pos
   refine ⟨(|V| + N + (‖R.op‖ + (N + N ^ 2)) * |V|) / R.least + |V|, by positivity,
-    fun {ι} _ cells push {K v f u} w_le v_le f_le flows => ?_⟩
+    fun {ι} _ cells push {K v U f} free w_le v_le f_le flows => ?_⟩
   replace v_le := v_le.trans (le_abs_self V)
   replace f_le := f_le.trans (le_abs_self V)
   have weight_le i : ‖(cells i).w‖ ≤ N := by
@@ -225,7 +237,7 @@ theorem exists_norm_among_le (R : Device.Resistance device) (V : ℝ) : ∃ C : 
     have := each_nonneg i
     positivity
   have resists : ‖(R.among cells).op‖ ≤ ‖R.op‖ + (N + N ^ 2) * S := by
-    refine norm_add_le_of_le le_rfl ((norm_sum_le _ _).trans ?_)
+    refine norm_add_le_of_le le_rfl ((norm_bare_comp_pace_le _).trans ((norm_sum_le _ _).trans ?_))
     rw [Finset.mul_sum]
     refine Finset.sum_le_sum fun i _ => ((cells i).norm_resistance_le (weight_le i)
       (spread_le i)).trans (mul_le_mul_of_nonneg_left ?_ (by positivity))
@@ -235,7 +247,9 @@ theorem exists_norm_among_le (R : Device.Resistance device) (V : ℝ) : ∃ C : 
     rw [Finset.mul_sum]
     refine Finset.sum_le_sum fun i _ => ((cells i).spread.le_opNorm _).trans ?_
     exact mul_le_mul (spread_le i) (le_add_of_nonneg_left (each_nonneg i)) (norm_nonneg _) N_nonneg
-  have flow := flows.norm_le (R.among cells).least_pos fun w _ => (R.among cells).least_le w
+  have flow := flows.norm_le (R.among cells).least_pos
+    fun W W_mem => (R.among cells).least_le W (free W_mem)
+  rw [norm_bare] at flow
   refine flow.trans ?_
   have most : ‖f - ∑ i, (cells i).spread (push i)‖ + ‖(R.among cells).op‖ * ‖v‖ ≤
       (|V| + N + (‖R.op‖ + (N + N ^ 2)) * |V|) * (1 + S) := by
@@ -292,19 +306,23 @@ theorem locallyLipschitz_resistance (ζ_near : LocallyLipschitz fun x => (cell x
 end Obstruction
 
 /-- **The flow among cells follows the cells.** Where every cell, the force on the fluid, and the
-flow that the ports state change little, the flow does. The floor and the ceiling hold it back at
-least as much whatever the cells do. -/
+motion that the ports state change little, the motion does. The device holds it back at least as
+much whatever the cells do. -/
 theorem locallyLipschitz_among [PseudoMetricSpace X] (R : Device.Resistance device)
     {cells : X → ι → Obstruction device}
-    {K : Submodule ℝ (Lp ℝ³ 2 device.volume)} {v f u : X → Lp ℝ³ 2 device.volume}
-    (flows : ∀ x, Resisted (R.among (cells x)).op K (v x) (f x) (u x))
+    {K : Submodule ℝ device.VelocityField} (free : K ≤ R.free)
+    {v U : X → device.VelocityField} {f : X → Lp ℝ³ 2 device.volume}
+    (flows : ∀ x, Resisted (R.among (cells x)).op K (v x) (bare (f x)) (U x))
     (w_near : ∀ i, LocallyLipschitz fun x => (cells x i).w)
     (ζ_near : ∀ i, LocallyLipschitz fun x => (cells x i).ζ)
     (R_near : ∀ i, LocallyLipschitz fun x => (cells x i).R)
-    (v_near : LocallyLipschitz v) (f_near : LocallyLipschitz f) : LocallyLipschitz u :=
-  Resisted.locallyLipschitz R.least_pos (fun x w _ => (R.among (cells x)).least_le w) flows
-    ((LocallyLipschitz.const R.op).add (.finset_sum _ fun i _ =>
-      Obstruction.locallyLipschitz_resistance (w_near i) (ζ_near i) (R_near i))) v_near f_near
+    (v_near : LocallyLipschitz v) (f_near : LocallyLipschitz f) : LocallyLipschitz U :=
+  Resisted.locallyLipschitz R.least_pos
+    (fun x W W_mem => (R.among (cells x)).least_le W (free W_mem)) flows
+    ((LocallyLipschitz.const R.op).add ((LocallyLipschitz.const bare).clm_comp
+      ((LocallyLipschitz.finset_sum _ fun i _ => Obstruction.locallyLipschitz_resistance
+        (w_near i) (ζ_near i) (R_near i)).clm_comp (.const pace))))
+    v_near (bare.lipschitzWith.locallyLipschitz.comp f_near)
 
 end Follows
 

@@ -34,7 +34,8 @@ document therefore states it for each strain, joined to its own condition of dea
 ## Layouts
 
 A layout says the same as a chamber too, whose walls hang down to the boxes that it draws. The
-resolved document has that chamber, `Shape.written`.
+resolved document has that chamber, `Shape.written`, and its environment says whether the flow is
+resolved over the depth.
 -/
 
 @[expose] public section
@@ -242,7 +243,8 @@ def resolved : Model :=
   { model with
     strain := fun s => (model.strain s).resolved model.environment.removal
     environment := { model.environment with
-      removal := none, device := model.environment.device.written } }
+      removal := none, device := model.environment.device.written,
+      noSlip := model.environment.noSlip || model.environment.device.resolvesFlow } }
 
 end Model
 

@@ -1,6 +1,6 @@
 module
 
-public import MicroSimulator.Flow.Shallow.Driven /- intake, inner_slope_eq_sum -/
+public import MicroSimulator.Flow.Steady.Driven /- intake, inner_slope_eq_sum -/
 public import MicroSimulator.Transport.Signals.Overflow /- Supplies, drawnFrom -/
 
 /-!

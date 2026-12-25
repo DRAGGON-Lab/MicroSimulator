@@ -37,11 +37,13 @@ theorem exists_smooth_between {s t : Set ℝ³} (closed_s : IsClosed s) (closed_
   exact ⟨φ, contMDiff_iff_contDiff.mp φ.contMDiff, one, zero⟩
 
 /-- **A smooth concentration stands at any levels** in ports that lie in compact sets no two of
-which meet. All but finitely many ports are closed. In the reservoirs it is zero. -/
+which meet, and near all of these sets. All but finitely many ports are closed. In the reservoirs it
+is zero. -/
 theorem exists_isTestSolute {s : σ → Set ℝ³} (F : Finset σ)
     (closed : ∀ i ∉ F, device.port i = ∅) (within : ∀ i, device.port i ⊆ s i)
     (compact : ∀ i, IsCompact (s i)) (apart : ∀ i ∈ F, ∀ j ∈ F, i ≠ j → Disjoint (s i) (s j))
-    (level : σ → ℝ) : ∃ φ, device.IsTestSolute level φ := by
+    (level : σ → ℝ) : ∃ φ, device.IsTestSolute level φ ∧
+      ∀ i ∈ F, ∀ᶠ x in 𝓝ˢ (s i), φ x = (device.reservoirs.behind i).elim (level i) 0 := by
   classical
   have each (i : σ) : ∃ φ : ℝ³ → ℝ, ContDiff ℝ ∞ φ ∧ (i ∈ F → (∀ᶠ x in 𝓝ˢ (s i), φ x = 1) ∧
       ∀ j ∈ F, j ≠ i → ∀ᶠ x in 𝓝ˢ (s j), φ x = 0) := by
@@ -58,20 +60,22 @@ theorem exists_isTestSolute {s : σ → Set ℝ³} (F : Finset σ)
   obtain ⟨χ, χ_smooth, χ_compact, χ_one⟩ :=
     exists_cutoff (F.finite_toSet.isCompact_biUnion fun i _ => compact i).isBounded
   set stands : σ → ℝ := fun i => (device.reservoirs.behind i).elim (level i) 0
-  refine ⟨fun x => χ x * ∑ i ∈ F, stands i * φ i x, χ_smooth.mul
-    (.sum fun i _ => contDiff_const.mul (smooth i)), χ_compact.mul_right, 0, fun i => ?_⟩
-  by_cases i_mem : i ∈ F
-  · have near : ∀ᶠ x in 𝓝ˢ (s i), χ x = 1 := eventually_nhdsSet_iff_forall.mpr fun x x_mem =>
+  have near : ∀ i ∈ F, ∀ᶠ x in 𝓝ˢ (s i), χ x * ∑ i ∈ F, stands i * φ i x = stands i :=
+      fun i i_mem => by
+    have near : ∀ᶠ x in 𝓝ˢ (s i), χ x = 1 := eventually_nhdsSet_iff_forall.mpr fun x x_mem =>
       χ_one x (mem_biUnion i_mem x_mem)
     have others : ∀ᶠ x in 𝓝ˢ (s i), ∀ j ∈ F, j ≠ i → φ j x = 0 :=
       (eventually_all_finset F).mpr fun j j_mem => by
         by_cases ne : j = i
         · exact .of_forall fun _ other => absurd ne other
         · filter_upwards [((value j) j_mem).2 i i_mem (Ne.symm ne)] with x zero _ using zero
-    refine Eventually.filter_mono (nhdsSet_mono (within i)) ?_
     filter_upwards [near, ((value i) i_mem).1, others] with x one here none
     rw [one, one_mul, Finset.sum_eq_single_of_mem i i_mem fun j j_mem ne => by
       rw [none j j_mem ne, mul_zero], here, mul_one]
+  refine ⟨fun x => χ x * ∑ i ∈ F, stands i * φ i x, ⟨χ_smooth.mul
+    (.sum fun i _ => contDiff_const.mul (smooth i)), χ_compact.mul_right, 0, fun i => ?_⟩, near⟩
+  by_cases i_mem : i ∈ F
+  · exact (near i i_mem).filter_mono (nhdsSet_mono (within i))
   · rw [closed i i_mem, nhdsSet_empty]
     exact eventually_bot
 

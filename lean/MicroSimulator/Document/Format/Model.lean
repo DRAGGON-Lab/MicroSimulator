@@ -320,6 +320,9 @@ structure Environment (names : Vocabulary) where
   media : Fin names.signals → Medium
   /-- a condition on which a cell of any strain leaves the model -/
   removal : Option (Rule names) := none
+  /-- the flow is resolved over the depth of the device, and the fluid clings to every wall, as a
+  layout with `resolvedFlow` states -/
+  noSlip : Bool := false
 
 /-! ### Mechanics and flow -/
 

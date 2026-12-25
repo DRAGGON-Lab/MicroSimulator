@@ -2,26 +2,30 @@ module
 
 public import MicroSimulator.Cells.Reading /- Kernel.read, continuous_read -/
 public import MicroSimulator.Flow.Law /- FlowLaw, Body -/
-public import MicroSimulator.Flow.Shallow.Crowded /- Obstruction, existsUnique_among -/
+public import MicroSimulator.Flow.Steady.Crowded /- Obstruction, existsUnique_among -/
 
 /-!
-# The law of a gap among bodies
+# The law of flow among bodies
 
 `FlowLaw` says what a cell does to the fluid by a drag density `ζ w`, which resists the velocity at
-each place, and a force density `F w`, for the kernel `w` through which it acts. In a gap the floor
-and the ceiling resist the fluid as well, by `R`, and the ports drive it by a force `f`. So the
-velocity `u` satisfies
+each place, and a force density `F w`, for the kernel `w` through which it acts. The device resists
+the fluid as well, by `R`, and the ports drive it by a force `f`. So the motion `U` of the fluid,
+with the velocity `u`, satisfies
 
-  `∫ ⟪R u, φ⟫ = ∫ ⟪f, φ⟫ - Σ_k (ζ_k ∫ w_k ⟪u, φ⟫ - ⟪F_k, ∫ w_k φ⟫)`
+  `⟪R U, Φ⟫ = ∫ ⟪f, φ⟫ - Σ_k (ζ_k ∫ w_k ⟪u, φ⟫ - ⟪F_k, ∫ w_k φ⟫)`
 
-for each velocity `φ` that the fluid is free to add, `FlowLaw.gap`. Those are all that go through
-the device, and where a port states a speed only those that carry nothing through it.
+for each motion `Φ`, with the velocity `φ`, that the fluid is free to add, `FlowLaw.resisted`. Those
+are all that the device admits, and where a port states a speed only those that carry nothing
+through it. In a shallow gap `⟪R U, Φ⟫` is the friction of its floor and its ceiling,
+`∫ 12 μ / H² ⟪u, φ⟫`. Where the flow is resolved it is that of viscosity, `μ ∫ ⟪∇u, ∇φ⟫`, and this
+is the weak form of the Stokes-Brinkman equations (Brinkman 1949). The pressure within the fluid is
+absent, because it does no work on a flow that is not compressed.
 
 The force `F` that a cell returns depends on the velocity `U = ∫ w u` that it reads. It is `ζ U`
 less what the fluid does to the cell, and this is of the form `Z U + P`: the cell resists `U` by
 `Z`, which takes energy from the fluid or none, and pushes by `P` whatever the velocity is. So the
 cell is an `Obstruction` and a push, and the law is the balance that `Resisted` states,
-`FlowLaw.solves_gap_iff`. By `existsUnique_among` it has one solution.
+`FlowLaw.solves_resisted_iff`. By `existsUnique_among` it has one solution.
 -/
 
 @[expose] public section
@@ -35,13 +39,15 @@ open Device
 
 variable {σ : Type*} {device : Device σ}
 
-/-- **The flow of a gap among bodies.** The floor and the ceiling resist by `R`, the ports drive the
-fluid by the force `f` and state the flow `v`, and `K` holds the flows that are free. -/
-def FlowLaw.gap (R : Device.Resistance device) (K : Submodule ℝ (Lp ℝ³ 2 device.volume))
-    (v f : ℝ → Lp ℝ³ 2 device.volume) (kernel : Kernel device) : FlowLaw device where
-  Solves t _ _ body u := u - v t ∈ K ∧ ∀ φ ∈ K, ⟪R.op u, φ⟫ = ⟪f t, φ⟫ -
-    ∑ k, ((body k).ζ * (∫ x in device.Ω, kernel.w (body k).rod x * ⟪u x, φ x⟫) -
-      ⟪(body k).F, kernel.read (body k).rod φ⟫)
+/-- **The flow among bodies.** The device resists by `R`, the ports drive the fluid by the force `f`
+and state the motion `v`, and `K` holds the motions that are free. -/
+def FlowLaw.resisted (R : Device.Resistance device) (K : Submodule ℝ device.VelocityField)
+    (v : ℝ → device.VelocityField) (f : ℝ → Lp ℝ³ 2 device.volume) (kernel : Kernel device) :
+    FlowLaw device where
+  Solves t _ _ body u := ∃ U : device.VelocityField, U.fst = u ∧ U - v t ∈ K ∧
+    ∀ Φ ∈ K, ⟪R.op U, Φ⟫ = ⟪f t, Φ.fst⟫ -
+      ∑ k, ((body k).ζ * (∫ x in device.Ω, kernel.w (body k).rod x * ⟪u x, Φ.fst x⟫) -
+        ⟪(body k).F, kernel.read (body k).rod Φ.fst⟫)
 
 /-! ### A cell as an obstruction -/
 
@@ -130,37 +136,41 @@ theorem inner_resistance (weighs : cell.w = kernel.weights le) (u φ : Lp ℝ³ 
 
 end Obstruction
 
-/-- **The law of a gap is a balance against its obstructions.** Where each body is a cell that
-resists what it reads by `R` and pushes by `P` besides, a velocity solves the law if it is the one
-that balances the ports and the pushes against the gap and the cells. -/
-theorem FlowLaw.solves_gap_iff [IsFiniteMeasure device.volume] {R : Device.Resistance device}
-    {K : Submodule ℝ (Lp ℝ³ 2 device.volume)} {v f : ℝ → Lp ℝ³ 2 device.volume}
-    {kernel : Kernel device} {t : ℝ} {ι : Type} [Fintype ι] {body : ι → Body}
-    {u : Lp ℝ³ 2 device.volume} {W : ι → ℝ} (le : ∀ k x, kernel.w (body k).rod x ≤ W k)
-    (cells : ι → Obstruction device) (P : ι → ℝ³)
+/-- **The law is a balance against obstructions.** Where each body is a cell that resists what it
+reads by `R` and pushes by `P` besides, a velocity solves the law if it is that of the motion which
+balances the ports and the pushes against the device and the cells. -/
+theorem FlowLaw.solves_resisted_iff [IsFiniteMeasure device.volume] {R : Device.Resistance device}
+    {K : Submodule ℝ device.VelocityField} {v : ℝ → device.VelocityField}
+    {f : ℝ → Lp ℝ³ 2 device.volume} {kernel : Kernel device} {t : ℝ} {ι : Type} [Fintype ι]
+    {body : ι → Body} {u : Lp ℝ³ 2 device.volume} {W : ι → ℝ}
+    (le : ∀ k x, kernel.w (body k).rod x ≤ W k) (cells : ι → Obstruction device) (P : ι → ℝ³)
     (weighs : ∀ k, (cells k).w = kernel.weights (le k))
     (drags : ∀ k, (body k).ζ = (cells k).ζ)
     (returns : ∀ k, (body k).F = (cells k).ζ • kernel.read (body k).rod u -
       ((cells k).R (kernel.read (body k).rod u) + P k)) :
-    (gap R K v f kernel).Solves t body u ↔
-      Resisted (R.among cells).op K (v t) (f t - ∑ k, (cells k).spread (P k)) u := by
-  have same (φ : Lp ℝ³ 2 device.volume) :
-      ⟪R.op u, φ⟫ = ⟪f t, φ⟫ - ∑ k, ((body k).ζ *
-        (∫ x in device.Ω, kernel.w (body k).rod x * ⟪u x, φ x⟫) -
-          ⟪(body k).F, kernel.read (body k).rod φ⟫) ↔
-      ⟪(R.among cells).op u, φ⟫ = ⟪f t - ∑ k, (cells k).spread (P k), φ⟫ := by
-    have whole : ⟪(R.among cells).op u, φ⟫ = ⟪R.op u, φ⟫ + ∑ k, ⟪(cells k).resistance u, φ⟫ := by
-      simp [Resistance.among, inner_add_left, sum_inner]
-    have each (k : ι) : (body k).ζ * (∫ x in device.Ω, kernel.w (body k).rod x * ⟪u x, φ x⟫) -
-        ⟪(body k).F, kernel.read (body k).rod φ⟫ =
-          ⟪(cells k).resistance u, φ⟫ + ⟪(cells k).spread (P k), φ⟫ := by
+    (resisted R K v f kernel).Solves t body u ↔ ∃ U : device.VelocityField, U.fst = u ∧
+      Resisted (R.among cells).op K (v t) (bare (f t - ∑ k, (cells k).spread (P k))) U := by
+  refine exists_congr fun U => and_congr_right fun U_eq => ?_
+  have same (Φ : device.VelocityField) :
+      ⟪R.op U, Φ⟫ = ⟪f t, Φ.fst⟫ - ∑ k, ((body k).ζ *
+        (∫ x in device.Ω, kernel.w (body k).rod x * ⟪u x, Φ.fst x⟫) -
+          ⟪(body k).F, kernel.read (body k).rod Φ.fst⟫) ↔
+      ⟪(R.among cells).op U, Φ⟫ = ⟪bare (f t - ∑ k, (cells k).spread (P k)), Φ⟫ := by
+    have whole : ⟪(R.among cells).op U, Φ⟫ =
+        ⟪R.op U, Φ⟫ + ∑ k, ⟪(cells k).resistance u, Φ.fst⟫ := by
+      change ⟪R.op U + bare ((∑ k, (cells k).resistance) U.fst), Φ⟫ = _
+      rw [inner_add_left, inner_bare, sum_apply, sum_inner, U_eq]
+    have each (k : ι) : (body k).ζ *
+        (∫ x in device.Ω, kernel.w (body k).rod x * ⟪u x, Φ.fst x⟫) -
+          ⟪(body k).F, kernel.read (body k).rod Φ.fst⟫ =
+            ⟪(cells k).resistance u, Φ.fst⟫ + ⟪(cells k).spread (P k), Φ.fst⟫ := by
       rw [(cells k).inner_resistance (weighs k), (cells k).inner_spread (weighs k), drags, returns,
         ← sub_sub, inner_sub_left _ (P k)]
       ring
-    rw [whole, inner_sub_left, sum_inner, Finset.sum_congr rfl fun k _ => each k,
+    rw [whole, inner_bare, inner_sub_left, sum_inner, Finset.sum_congr rfl fun k _ => each k,
       Finset.sum_add_distrib]
     constructor <;> intro balance <;> linarith
-  exact ⟨fun ⟨free, balance⟩ => ⟨free, fun φ φ_mem => (same φ).mp (balance φ φ_mem)⟩,
-    fun ⟨free, balance⟩ => ⟨free, fun φ φ_mem => (same φ).mpr (balance φ φ_mem)⟩⟩
+  exact ⟨fun ⟨free, balance⟩ => ⟨free, fun Φ Φ_mem => (same Φ).mp (balance Φ Φ_mem)⟩,
+    fun ⟨free, balance⟩ => ⟨free, fun Φ Φ_mem => (same Φ).mpr (balance Φ Φ_mem)⟩⟩
 
 end MicroSimulator

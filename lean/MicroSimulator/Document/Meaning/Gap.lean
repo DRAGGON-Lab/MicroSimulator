@@ -1,7 +1,7 @@
 module
 
 public import MicroSimulator.Document.Meaning.Region /- Shape.region -/
-public import MicroSimulator.Flow.Shallow.Resistance /- Resistance.byPlace -/
+public import MicroSimulator.Flow.Steady.Resistance /- Resistance.byPlace -/
 
 /-!
 # The depth of the fluid

@@ -18,8 +18,7 @@ example-minimal-model.model.json: proved
 example-named-channels.model.json: proved
 example-replay-demo.model.json: proved
 free-space.model.json: proved
-layout.model.json: not yet proved
-  not covered: a Layout with resolvedFlow
+layout.model.json: proved
 minimal.model.json: proved
 reservoir.model.json: proved
 trap-channel.model.json: proved
