@@ -185,6 +185,9 @@ def unsound : List String :=
     ((model.strain s).assignment v).isSome → ((model.strain other).assignment v).isSome))
     (s!"strain {labels.strain s} assigns {labels.species v}, and {labels.strain other}, which " ++
       "its cells become, does not")) ++
+  need model.environment.device.isDrawn
+    ("a box of the Layout does not stand on the floor within the window, its walls have no " ++
+      "thickness, or a port does not open onto fluid") ++
   model.resolved.unsoundParts labels
 
 /-- What the theorem does not speak of in a device. -/
@@ -200,7 +203,7 @@ def uncoveredDevice : List String :=
     need (ports.all fun port => port.span.isNone && port.reservoir.isNone)
       "a port of a Chamber onto a reservoir or on part of a side"
   | .dish .. => []
-  | .layout .. => ["a Layout"]
+  | .layout .. => ["a Layout whose boxes differ in height, or with resolvedFlow"]
 
 theorem uncoveredDevice_eq_nil : model.uncoveredDevice = [] ↔ model.coversDevice := by
   cases device : model.environment.device <;>

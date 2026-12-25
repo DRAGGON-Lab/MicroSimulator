@@ -3,6 +3,7 @@ module
 public import MicroSimulator.Document.Format.Expression
 public import MicroSimulator.Document.Format.Distribution
 public import MicroSimulator.Document.Format.Model
+public import MicroSimulator.Document.Format.Layout
 public import MicroSimulator.Document.Format.Resolved
 public import MicroSimulator.Document.Check.Bound
 public import MicroSimulator.Document.Check.Passage
@@ -34,7 +35,7 @@ A model as its user writes it, whether it passes the check, and what it means.
 
 **What a document states.** `Model` holds it member by member, with its rules in the language of
 `Expression` and its random quantities in that of `Distribution`. `Resolved` writes out the species
-that a rule holds at a value.
+that a rule holds at a value, and `Layout` the walls around fluid that is drawn as boxes.
 
 **The check.** `Valid` is the check that the theorem is about, for which `Bound` works out how large
 each rule can be and how it grows. `Reasons` says in words why a document does not pass, and `Read`

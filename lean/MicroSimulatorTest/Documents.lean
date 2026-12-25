@@ -334,6 +334,48 @@ def dam : Wall :=
 #guard (among [dam] (across true)).isSound
 #guard !(among [dam] (across true)).isCovered
 
+/-! ### Layouts -/
+
+/-- A box of fluid from the floor to the height `H`. -/
+def drawn (a b c d : ℚ) (H : ℚ := 6) : Drawn := (![a, b, 0], ![c, d, H])
+
+/-- A channel with two rooms beside it, which a passage joins around an island. -/
+def rooms : List Drawn :=
+  [drawn 0 0 40 240, drawn 40 105 160 135, drawn 80 20 120 105, drawn 40 200 160 220,
+    drawn 140 135 160 200]
+
+/-- The center and the half extents of each box among some walls. -/
+def corners (walls : List Wall) : List (List ℚ) :=
+  walls.filterMap fun wall => match wall with
+    | .box center half _ => some (List.ofFn center ++ List.ofFn fun i => (half i : ℚ))
+    | _ => none
+
+-- the walls that the engine builds for it
+#guard corners ((Layout.walls rooms ![160, 240] 10 6).getD []) =
+  [[105, 5, 3, 65, 15, 13], [60, 125 / 2, 3, 20, 85 / 2, 13], [145, 125 / 2, 3, 25, 85 / 2, 13],
+    [90, 335 / 2, 3, 50, 65 / 2, 13], [105, 235, 3, 65, 15, 13], [80, 120, 3, 80, 120, 3]]
+
+/-- The culture in a layout with ports at the two ends of a channel, the first of which states a
+speed. -/
+def laidOut (boxes : List Drawn) (span : Option (ℚ × ℚ) := none) : Model :=
+  { pushing with
+    environment := { pushing.environment with
+      device := .layout boxes ![⟨160, by norm_num⟩, ⟨240, by norm_num⟩] 10
+        [{ side := ⟨1, false⟩, span, statesSpeed := true, value := { initial := 20 } },
+          { side := ⟨1, true⟩ }] false } }
+
+#guard (laidOut rooms).validates
+-- a span that takes in all the fluid at the side is as good as none
+#guard (laidOut rooms (some (0, 50))).validates
+#guard (laidOut rooms (some (10, 30))).environment.device.isDrawn
+#guard !(laidOut rooms (some (10, 30))).resolved.isCovered
+-- a port has to open onto fluid, and a box to lie in the window
+#guard !(laidOut rooms (some (50, 60))).environment.device.isDrawn
+#guard !(laidOut (drawn 0 0 170 10 :: rooms)).environment.device.isDrawn
+-- a room of another height has no meaning in the library, nor has a channel that ends in a wall
+#guard !(laidOut [drawn 0 0 40 240, drawn 40 105 160 135 2]).resolved.isCovered
+#guard !(laidOut [drawn 0 0 40 100, drawn 0 120 40 240]).resolved.isCovered
+
 /-- The culture in a dish of the stated radius, which is no deeper than a cell is wide. -/
 def inDish (radius : Positive) : Model :=
   { pushing with

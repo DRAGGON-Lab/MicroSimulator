@@ -13,8 +13,9 @@ document. The aim of the library is the theorem that every document that passes 
 well-posed model, so the check asks for what the proof needs and for what a document can show.
 
 A species that a rule holds at a value stands for that rule, so the check first writes these rules
-out. `Model.isSettled` asks that this can be done, and the rest of the check is of the document that
-results, `Model.resolved`.
+out. `Model.isSettled` asks that this can be done. It also writes a layout of one height out as the
+chamber that it draws, if `Shape.isDrawn` says that it can be built. The rest of the check is of the
+document that results, `Model.resolved`.
 
 It has two halves. `Model.isSound` holds the conditions that a model needs. `Model.isCovered` holds
 the document to the features whose meaning and proof the library has, and it is there to be taken
@@ -759,9 +760,10 @@ other. -/
 def coversStrain (strain : Strain model.names) : Bool :=
   strain.diffusionInside.1 = 1
 
-/-- A device is covered: a floor, a dish, or a chamber. A model with signals or ports has a region
-for them, and a port of a chamber opens its whole side. Walls that block signals may stand anywhere
-in a chamber without ports, and in one with ports they leave a gap of one depth to the fluid. -/
+/-- A device is covered: a floor, a dish, or a chamber, as which a layout of one height is written.
+A model with signals or ports has a region for them, and a port of a chamber opens its whole side.
+Walls that block signals may stand anywhere in a chamber without ports, and in one with ports they
+leave a gap of one depth to the fluid. -/
 def coversDevice : Bool :=
   match model.environment.device with
   | .substrate => model.names.signals = 0
@@ -795,10 +797,11 @@ def keepsAssigned : Bool :=
   decide (∀ s other, model.becomes s other → ∀ v,
     ((model.strain s).assignment v).isSome → ((model.strain other).assignment v).isSome)
 
-/-- **The check of a document.** Its assigned species have values, and the document in which these
-are written out is sound and covered. -/
+/-- **The check of a document.** Its assigned species have values, its device can be built, and the
+document in which both are written out is sound and covered. -/
 def validates : Bool :=
-  model.isSettled && model.keepsAssigned && model.resolved.isCovered && model.resolved.isSound
+  model.isSettled && model.keepsAssigned && model.environment.device.isDrawn &&
+    model.resolved.isCovered && model.resolved.isSound
 
 end Model
 

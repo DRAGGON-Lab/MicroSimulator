@@ -1,5 +1,6 @@
 module
 
+public import MicroSimulator.Document.Format.Layout /- Shape.written -/
 public import MicroSimulator.Document.Format.Model /- Model -/
 
 /-!
@@ -29,6 +30,11 @@ value that the rule has on that cell.
 An environment may state a condition on which it removes any cell. It is a condition of death that
 all strains share, but a species that it reads may be assigned a value by each strain. The resolved
 document therefore states it for each strain, joined to its own condition of death.
+
+## Layouts
+
+A layout says the same as a chamber too, if the boxes that it draws have one height. The resolved
+document has that chamber, `Shape.written`.
 -/
 
 @[expose] public section
@@ -231,11 +237,12 @@ namespace Model
 variable (model : Model)
 
 /-- **The document without assignments**, which says the same. Each strain states the condition on
-which the environment removes its cells. -/
+which the environment removes its cells, and a layout of one height is written out as a chamber. -/
 def resolved : Model :=
   { model with
     strain := fun s => (model.strain s).resolved model.environment.removal
-    environment := { model.environment with removal := none } }
+    environment := { model.environment with
+      removal := none, device := model.environment.device.written } }
 
 end Model
 
