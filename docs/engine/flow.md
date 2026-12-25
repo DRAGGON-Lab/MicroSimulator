@@ -14,15 +14,19 @@ The engine does not check the divergence of a field. A divergence-free field con
 
 ## Shallow flow
 
-The shallow solver treats the device as a thin gap of varying height and solves for one pressure per column of fluid. For gap height $H$ and depth-averaged mobility $m$, the depth-integrated flux $\mathbf{q}$ and pressure $p$ satisfy
+The shallow solver treats the device as a thin gap of varying height and solves for a pressure alone. For the gap height $H(x, y)$ above each point of the floor and a mobility $m$ that depends on it, the velocity $\mathbf{u}$ and pressure $p$ satisfy
 
 $$
-\nabla_{xy} \cdot \mathbf{q} = 0, \qquad \mathbf{q} = -H\, m\, \nabla_{xy}\, p .
+\nabla \cdot \mathbf{u} = 0, \qquad \mathbf{u} = -m\, \nabla p, \qquad m = \frac{H^2}{12\,\mu} ,
 $$
 
-The mobility is proportional to $H^2$, which gives the cubic conductance $H^3$ of a thin gap, and drag lowers it, whether of cells or of a porous region, as [cells in the flow](#cells-in-the-flow) describes. Conductance between two columns is the harmonic mean of theirs, so a shallow column limits the flux as a resistor in series does. This is a lubrication closure. It averages across the gap and omits in-plane viscous stresses, so it is accurate where the gap is shallow and the geometry varies slowly, and it does not resolve wall shear.
+with no flow through the floor, the roof, or the side of a step.
 
-The solver accepts geometry it can describe as columns: contiguous fluid above a common planar floor. It rejects overhangs, vertically disconnected channels, and a port with no fluid path to one that holds a pressure. Those cases need the resolved solver. The height $H$ is the staircase height of the voxel mask, so a result near a sharp change in depth should be checked against a finer grid.
+The mobility is that of flow between parallel plates, which gives a thin gap its cubic conductance $H^3$, and drag lowers it, whether of cells or of a porous region, as [cells in the flow](#cells-in-the-flow) describes. The mobility between two sites is the harmonic mean of theirs, so a shallow column limits the flux as a resistor in series does. This is a lubrication closure. It averages across the gap and omits in-plane viscous stresses, so it is accurate where the gap is shallow and the geometry varies slowly, and it does not resolve wall shear.
+
+Where every column has the same height, the pressure does not vary with depth and nothing moves up or down, so the solver finds one pressure for each column. Where the height changes, as at the mouth of a trap beside a deeper channel, fluid from the deep side has to turn into the shallow one. The pressure then varies with depth as well, the solver finds one for each site of fluid, and the fluid turns over a distance of about the depth. This flow has a finite energy whatever the shape of the step, and the solution approaches it as the lattice is refined. At the edge of the step the velocity itself has no bound, so its largest value on a lattice still grows slowly with refinement, while its mean around a cell settles.
+
+The solver accepts geometry it can describe as columns: contiguous fluid above a common planar floor. It rejects overhangs, vertically disconnected channels, and a port with no fluid path to one that holds a pressure. Those cases need the resolved solver. The height $H$ is the staircase height of the voxel mask, so a result near a sharp change in depth should be checked against a finer grid. Within about a depth of a step the friction between neighboring streams of fluid matters, which this solver leaves out, and the resolved solver is the one to trust there.
 
 ### Inlets and outlets
 
@@ -38,11 +42,11 @@ The same holds in the resolved solver. The combination agrees with a fresh solve
 
 Each pressure system is solved by Jacobi-preconditioned conjugate gradient on the selected backend, with a default residual tolerance of $10^{-6}$. The pressure residual is a convergence measure for the linear solve. It is not a bound on the relative error of the flux.
 
-### From fluxes to a field
+### From pressures to a field
 
-The solver produces one horizontal flux per column face, and transport needs a velocity on every lattice face. The solver distributes each flux uniformly over the open depth that two neighboring columns share. Where the depth changes, fluid must redistribute vertically, so the solver reconstructs a vertical flux in each column that balances the horizontal ones and keeps the floor and roof closed.
+Transport needs a velocity on every lattice face, and each one is the mobility there times the fall in pressure across it. In a gap of one height, every layer of sites takes the velocity found for its column.
 
-The reconstructed field conserves volume to the accuracy of the pressure solve and binary32 arithmetic, which is the property transport depends on. It is a conservative lift of a depth-averaged result and carries no parabolic profile across the gap and no resolved vertical motion.
+The field conserves volume to the accuracy of the pressure solve and binary32 arithmetic, which is the property transport depends on. It carries no parabolic profile across the gap: a cell near the floor of an open channel feels the mean speed over the depth.
 
 ### Cells in the flow
 
@@ -106,7 +110,7 @@ Both solvers compute the steady flow of a fluid without inertia, take the same p
 
 | | Shallow | Resolved |
 | --- | --- | --- |
-| Unknowns | One pressure per fluid column | Velocity on every face, pressure in every voxel |
+| Unknowns | One pressure per fluid column, or per voxel where the depth changes | Velocity on every face, pressure in every voxel |
 | Suited to | Shallow channels and traps; nutrient delivery and flux routing around obstacles | Velocity profiles, wall shear, and three-dimensional obstructions |
 | Geometry | Contiguous columns above a common floor | Any voxel mask whose passages the grid resolves |
 | Force from cells | As a column's mobility and body force | In the momentum equation of every face |

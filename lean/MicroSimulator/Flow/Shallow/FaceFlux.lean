@@ -7,16 +7,18 @@ public import Mathlib.Tactic.Positivity /- positivity -/
 public import Mathlib.Tactic.Ring /- ring -/
 
 /-!
-# The flow between the columns of a shallow device
+# The flow between the sites of a shallow device
 
-The shallow solver holds one pressure for each column of fluid, and fluid moves between two columns
-through the face they share, as Darcy's law has it: the *mobility* `m` of the face times the force
-on it, the fall of the pressure across the face and the push of the cells.
+The shallow solver holds one pressure for each site of fluid, or one for each column where every
+column has the same depth. Fluid moves between two neighbors through the face they share, as Darcy's
+law has it: the *mobility* `m` of the face times the force on it, the fall of the pressure across
+the face and the push of the cells.
 
-Each column has a mobility of its own. Half of each of two neighboring columns lies between their
-centers, and two conductors in series conduct as the *harmonic mean* of the two, `2ab / (a + b)`. A
-column of no mobility, which is how a wall enters, closes the face, and a shallow column beside a
-deep one limits the flow between them. At an open edge of the grid there is half a column alone.
+Each column has a mobility of its own, which its sites share. Half of each of two neighbors lies
+between their centers, and two conductors in series conduct as the *harmonic mean* of the two,
+`2ab / (a + b)`. A site of no mobility, which is how a wall enters, closes the face, and a shallow
+column beside a deep one limits the flow between them. At an open edge of the grid there is half a
+site alone.
 
 Cells lower the mobility of a column: their resistance and that of its floor and roof add.
 -/

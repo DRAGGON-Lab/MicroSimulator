@@ -38,7 +38,7 @@ Each package below gives a feature its meaning in `Model.coupled`, adds what the
 | stokes-brinkman-weak-solutions | One weak Stokes-Brinkman flow for given bodies, which depends continuously on them, and that a classical flow is weak | large |
 | flow-among-cells | A shallow flow that answers the cells, in a gap of one height. [`Crowded`](MicroSimulator/Flow/Shallow/Crowded.lean) proves that there is one at each instant. What a cell feels then depends on the whole colony and not on the time alone, and a port that holds a pressure may change the direction of its flow, and with it its media, as the cells move | large |
 | port-spans | Ports that open a part of the fluid at a side of a layout, several of them on one side, and ports on sides that meet at an edge but do not meet there themselves. A signal in such a flow is covered, since [`Transported`](MicroSimulator/Transport/Signals/Transported.lean) asks of a flow only that it has a finite energy and makes nothing of a uniform concentration. So is the motion of cells in it, since [`Felt`](MicroSimulator/WellPosedness/Equations/Felt.lean) asks only for the finite energy | large |
-| shallow-flow-law | The shallow flow of a layout whose boxes differ in height, as a law of flow whose velocity jumps where the depth does | research |
+| shallow-flow-depths | The shallow flow of a layout whose boxes differ in height. Its mobility at a place goes as the square of the depth there, and lies between two positive bounds | medium |
 | reservoirs | Concentrations that answer what the ports carry | large |
 | strain-changes | Loops of conditions that change the strain of a cell, where it cannot meet them all at one instant | medium |
 | links | Links to surfaces that bind and let go | research |
@@ -66,9 +66,8 @@ The flow equations have one velocity where no wall stands between sites. What is
 | wall-weight-range | Whether the weighted form of `WeightedContinuity` is positive for the weights the engine allows: a proof on a model channel, or a grid on which it fails | research |
 | wall-geometry | How a stated wall distance becomes a reach and a flux weight: the interpolation, the floor and the limit, and how the weights of two axes combine | medium |
 | ports-with-weights | The port theorems for the weighted system, whose port fluxes are of weighted velocities | medium |
-| depth-system | The shallow solver's operator as assembled: the lift of column fluxes to lattice faces, the columns that conduct nothing and drop their source, and the closed faces that carry no forced flux | medium |
+| depth-system | The shallow solver's operator as assembled: that a gap of one height needs one layer of sites, the sites that conduct nothing and drop their source, and the closed faces that carry no forced flux | medium |
 | port-forcing | A port's forcing as the gradient of its indicator, and that the unit flows of all the ports of a device sum to zero | medium |
-| roof-on-the-lattice | `verticalFlux_spread`, that no fluid leaves through the roof, for the columns of sites of a grid | medium |
 
 ### The flow solves
 

@@ -21,7 +21,6 @@ public import MicroSimulator.Flow.Shallow.BrinkmanClosure
 public import MicroSimulator.Flow.Shallow.Crowded
 public import MicroSimulator.Flow.Shallow.Equation
 public import MicroSimulator.Flow.Shallow.FaceFlux
-public import MicroSimulator.Flow.Shallow.Layers
 public import MicroSimulator.Flow.Shallow.Lubrication
 public import MicroSimulator.Flow.Shallow.Passage
 public import MicroSimulator.Flow.Shallow.PlanePoiseuille

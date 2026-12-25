@@ -62,6 +62,6 @@ The check asks for the following. The first six concern the expressions of a doc
 - A prototype of the check on expressions, conditions, transitions, and diffusion accepts 46 of the repository's 51 model documents. The other five are `biopixel` and the conjugation tutorial, which were tried with a probability of changing per step; two examples of a layout's defaults, which leave diffusion at zero; and `everything`, which exists to use every operation. The prototype does not check reservoirs.
 - The default of `diffusion` leaves the format, and documents that rely on it are rewritten.
 - The engine runs models that the check refuses, and nothing in a run says so. Whoever wants to know evaluates the check.
-- The shallow flow may have to change instead of being proved, since it jumps where the depth of a layout does.
+- The shallow flow of a layout whose depth steps has to have a limit as the lattice is refined, which is why its pressure varies with depth there ([ADR 0022](0022-brinkman-flow.md)).
 - A model with continuous noise, such as the Brownian motion of cells, needs a theory that the library does not have, and is not added without it.
 - The state of a run that a program edits between steps is the start of a new history.
