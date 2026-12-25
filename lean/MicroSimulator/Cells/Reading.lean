@@ -84,21 +84,24 @@ theorem norm_read_sub_le {W δ : ℝ} (le : ∀ x, kernel.w rod x ≤ W) (le' : 
   simp only [← sub_smul]
   exact norm_integral_weigh_le near f
 
+/-- **What a cell reads of a difference** is the difference of what it reads. -/
+theorem read_sub {W : ℝ} (le : ∀ x, kernel.w rod x ≤ W) (f g : Lp E 2 device.volume) :
+    kernel.read rod (f - g : Lp E 2 device.volume) = kernel.read rod f - kernel.read rod g := by
+  have size (x : ℝ³) := (abs_of_nonneg (kernel.nonneg rod x)).trans_le (le x)
+  unfold read
+  rw [← integral_sub (integrable_weigh (kernel.measurable_w rod) size f)
+    (integrable_weigh (kernel.measurable_w rod) size g)]
+  refine integral_congr_ae ?_
+  filter_upwards [Lp.coeFn_sub f g] with x same
+  rw [same, Pi.sub_apply, smul_sub]
+
 /-- **What a cell reads varies continuously with the field.** -/
 theorem continuous_read {W : ℝ} (le : ∀ x, kernel.w rod x ≤ W) :
     Continuous fun f : Lp E 2 device.volume => kernel.read rod f := by
   refine (LipschitzWith.of_dist_le_mul (K := (W * √(device.volume.real Set.univ)).toNNReal)
     fun f g => ?_).continuous
   have W_nonneg : 0 ≤ W := (kernel.nonneg rod 0).trans (le 0)
-  have size (x : ℝ³) := (abs_of_nonneg (kernel.nonneg rod x)).trans_le (le x)
-  have split : kernel.read rod f - kernel.read rod g = kernel.read rod (f - g) := by
-    unfold read
-    rw [← integral_sub (integrable_weigh (kernel.measurable_w rod) size f)
-      (integrable_weigh (kernel.measurable_w rod) size g)]
-    refine integral_congr_ae ?_
-    filter_upwards [Lp.coeFn_sub f g] with x same
-    rw [same, Pi.sub_apply, smul_sub]
-  rw [dist_eq_norm, dist_eq_norm, split, Real.coe_toNNReal _ (by positivity)]
+  rw [dist_eq_norm, dist_eq_norm, ← kernel.read_sub le, Real.coe_toNNReal _ (by positivity)]
   exact kernel.norm_read_le le _
 
 end Kernel

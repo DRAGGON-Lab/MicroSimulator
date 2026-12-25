@@ -45,8 +45,8 @@ theorem inner_resists_nonneg (held : Prop) [Decidable held] (u : ℝ³) :
   rw [real_inner_comm]
   unfold resists
   split_ifs
-  · exact inner_axial_self_nonneg cell.unit_p along.le across.le
-  · exact inner_axial_self_nonneg cell.unit_p (by positivity) (by positivity)
+  · exact inner_axial_self_nonneg cell.unit_p.le along.le across.le
+  · exact inner_axial_self_nonneg cell.unit_p.le (by positivity) (by positivity)
 
 /-- **The push of a cell on the fluid** under the contact force `F` where it swims at the speed `w`:
 what it does to fluid at rest. -/

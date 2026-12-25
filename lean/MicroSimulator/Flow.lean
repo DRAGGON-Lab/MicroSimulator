@@ -16,6 +16,7 @@ public import MicroSimulator.Flow.Resolved.System
 public import MicroSimulator.Flow.Resolved.WallShear
 public import MicroSimulator.Flow.Resolved.Walls
 public import MicroSimulator.Flow.Resolved.WeightedContinuity
+public import MicroSimulator.Flow.Shallow.AmongBodies
 public import MicroSimulator.Flow.Shallow.BrinkmanChannel
 public import MicroSimulator.Flow.Shallow.BrinkmanClosure
 public import MicroSimulator.Flow.Shallow.Crowded
@@ -44,7 +45,8 @@ the flow of a thin gap, averaged over its height. Its `Resistance` is what the f
 hold back at each place, by the height there, and the flow that a force drives against it. `Steady`
 proves that there is one such flow for the pressures at the ports, whatever walls stand in the gap
 and however its height steps. `Passage` proves that fluid gets through where boxes of fluid lead
-from one end to the other, and `Crowded` that fluid which cells hold back has one flow. `Ports`
-holds the pressures and fluxes at the ends of a device, and `Drift` how a cell is carried and
-turned. `Drag` is the force of the fluid on a cell.
+from one end to the other, and `Crowded` that fluid which cells hold back has one flow.
+`AmongBodies` states the law of that flow by what each cell does to the fluid. `Ports` holds the
+pressures and fluxes at the ends of a device, and `Drift` how a cell is carried and turned. `Drag`
+is the force of the fluid on a cell.
 -/

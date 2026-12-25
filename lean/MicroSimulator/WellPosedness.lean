@@ -9,6 +9,8 @@ public import MicroSimulator.WellPosedness.Equations.Evolution
 public import MicroSimulator.WellPosedness.Equations.Felt
 public import MicroSimulator.WellPosedness.Equations.Moves
 public import MicroSimulator.WellPosedness.Equations.Numbers
+public import MicroSimulator.WellPosedness.Equations.AnsweringFlow
+public import MicroSimulator.WellPosedness.Equations.Moving
 public import MicroSimulator.WellPosedness.Equations.Courses
 public import MicroSimulator.WellPosedness.Equations.Signals
 public import MicroSimulator.WellPosedness.Boundedness.Count
@@ -52,8 +54,9 @@ each a directory that uses only those before it.
    which states the proof is about, and `Reads` and `Rates` bound what a rule can give by what a
    cell reads. `Moves` states how its cells move, and `Evolution` that a colony in range stays in
    range between events. `Numbers` describes the cells by finitely many numbers, and proves that the
-   rates of these are locally Lipschitz, also where cells touch. `Courses` and `Signals` show that
-   the laws of the numbers and of the signals are those of the document.
+   rates of these are locally Lipschitz, also where cells touch. `AnsweringFlow` proves the same of
+   the flow among the cells, and `Moving` of all their rates in it. `Courses` and `Signals` show
+   that the laws of the numbers and of the signals are those of the document.
 
 2. **Boundedness.** Nothing runs away in finite time, and events do not pile up. A colony has a few
    numbers that say how large everything in it is, its `Quantities`. `Production` proves that they

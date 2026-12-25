@@ -2,6 +2,7 @@ module
 
 public import MicroSimulator.Mechanics.PushedColony /- Contacts.exists_norm_drift_le -/
 public import MicroSimulator.WellPosedness.Boundedness.Quantities /- quantities -/
+public import MicroSimulator.WellPosedness.Equations.AnsweringFlow /- standing, solves_iff -/
 public import MicroSimulator.WellPosedness.Equations.Moves /- drifting, swimmingOf -/
 
 /-!
@@ -24,11 +25,13 @@ Each holds with one constant for all colonies in range, and for a bound `K` of w
 hide.
 
 A colony that pushes spreads. The force on a cell is at most a multiple of one more than how far out
-the colony lies and how many cells it has, and both are at most a multiple of its reach. The fluid
-adds at most three times its own speed, which has a bound, and a cell that swims adds three times
-the speed at which it does. So the reach grows no faster than a multiple of `1 + reach` and of the
-speeds, which is what `Model.production` counts for a model with mechanics, and
-`Model.exists_drifting_le` proves.
+the colony lies and how many cells it has, and both are at most a multiple of its reach. A cell that
+swims adds at most three times the speed at which it does. These are the speeds that `Model.spread`
+counts. The fluid adds at most three times its own speed. Where the ports alone drive it, that has a
+bound. Where it answers the cells, each cell pushes it by at most its drag times such a speed, and
+the drag is at most a multiple of the biomass. So the reach grows no faster than a multiple of these
+speeds, and of their product with the biomass where the flow answers. That is what
+`Model.production` counts for a model with mechanics, and `Model.exists_drifting_le` proves it.
 -/
 
 @[expose] public section
@@ -238,25 +241,21 @@ theorem exists_gain_le (sound : model.isSound) (covered : model.coversDevice) (K
     _ = _ := by ring
 
 /-- **Cells swim** no faster than the check says. -/
-theorem exists_swimming_le (sound : model.isSound) (covered : model.coversDevice)
-    (pushes : model.mechanics.enabled) (K : ℝ) :
+theorem exists_swimming_le (sound : model.isSound) (covered : model.coversDevice) (K : ℝ) :
     ∃ C : ℝ, 0 ≤ C ∧ ∀ (reach : ℝ) (now : model.Posture)
       (_ : InRange limits reach now.toState) (_ : model.Bears now),
-      Within (model.production .colony) (quantities now.toState reach) K → ∀ i : now.alive,
-        |swimmingOf now i| ≤
-          C * total (model.production .colony) (quantities now.toState reach) := by
+      Within model.spread (quantities now.toState reach) K → ∀ i : now.alive,
+        |swimmingOf now i| ≤ C * total model.spread (quantities now.toState reach) := by
   let list (s : Fin model.names.strains) := model.rise s (model.strain s).swimming ++
     model.fall s (model.strain s).swimming
   obtain ⟨C, C_nonneg, speed⟩ := exists_value_le limits covered
     (fun s reading _ => |(model.strain s).valueOf reading 0 (model.strain s).swimming|) list
     (fun K s => exists_abs_valueOf_le (Strain.facts (isSound_strain sound s)).swimming
       limits.finite K) K
-  have subset s : list s ⊆ model.production .colony := fun t t_mem => by
-    refine List.mem_append_right _ ?_
-    rw [ite_eq_left pushes]
-    exact List.mem_append_right _ (List.mem_flatMap.mpr ⟨s, List.mem_finRange s, t_mem⟩)
+  have subset s : list s ⊆ model.spread := fun t t_mem =>
+    List.mem_append_right _ (List.mem_flatMap.mpr ⟨s, List.mem_finRange s, t_mem⟩)
   obtain ⟨D, D_nonneg, part⟩ := exists_constant (Set.finite_univ (α := Fin model.names.strains))
-    (P := fun s D => ∀ q, 0 ≤ q → total (list s) q ≤ D * total (model.production .colony) q)
+    (P := fun s D => ∀ q, 0 ≤ q → total (list s) q ≤ D * total model.spread q)
     (fun s _ => exists_total_le_of_subset (subset s))
     (fun s C D le holds q q_nonneg => (holds q q_nonneg).trans
       (mul_le_mul_of_nonneg_right le (total_nonneg q_nonneg)))
@@ -616,80 +615,298 @@ theorem exists_release_le (sound : model.isSound) (covered : model.coversDevice)
 
 /-! ### How fast a colony spreads -/
 
-/-- **The cells of a colony spread** no faster than the check says. -/
-theorem exists_drifting_le (sound : model.isSound) (covered : model.coversDevice) (K : ℝ) :
-    ∃ C : ℝ, 0 ≤ C ∧ ∀ (reach : ℝ) (now : model.Posture)
-      (_ : InRange limits reach now.toState) (_ : model.Bears now),
+/-- What pushes and swims is part of what the reach grows with. -/
+private theorem spread_subset (pushes : model.mechanics.enabled) :
+    model.spread ⊆ model.production .colony := fun t t_mem => by
+  refine List.mem_append_right _ ?_
+  rw [ite_eq_left pushes]
+  exact List.mem_append_left _ t_mem
+
+/-- So is its product with the biomass, where the flow answers the cells. -/
+private theorem spread_map_subset (pushes : model.mechanics.enabled) (answers : model.answers) :
+    model.spread.map (· + of .biomass) ⊆ model.production .colony := fun t t_mem => by
+  refine List.mem_append_right _ ?_
+  rw [ite_eq_left pushes, ite_eq_left answers]
+  exact List.mem_append_right _ t_mem
+
+/-- One more than the reach is part of what a colony spreads by. -/
+private theorem one_add_reach_le {state : model.State} (range : InRange limits reach state) :
+    1 + reach ≤ total model.spread (quantities state reach) := by
+  have swum := total_nonneg (list := (List.finRange _).flatMap fun strain =>
+    model.rise strain (model.strain strain).swimming ++
+      model.fall strain (model.strain strain).swimming) range.quantities_nonneg
+  unfold spread
+  simp only [total, List.map_append, List.sum_append, List.map_cons, List.map_nil,
+    List.sum_cons, List.sum_nil, value_zero, value_of, add_zero] at swum ⊢
+  change 1 + reach ≤ 1 + reach + _
+  linarith
+
+/-- **The fluid among the cells flows** no faster than a multiple of what the cells do to it. That
+is their drag, which grows with their biomass, times the speed at which they are pushed and swim. -/
+private theorem exists_flowing_le (sound : model.isSound) (covered : model.coversDevice)
+    (answers : model.answers) (K : ℝ) :
+    ∃ C : ℝ, 0 ≤ C ∧ ∀ (reach t : ℝ) (now : Instant model.device (Fin model.names.signals)
+      (Fin model.names.species) model.names.Chance (Mark model.names))
+      (_ : InRange limits reach now.toState) (_ : model.Bears now.toPosture),
+      model.coupled.flow.Solves t (model.coupled.body now) now.u →
+      Within model.spread (quantities now.toState reach) K →
+        ‖now.u‖ ≤ C * (1 + total model.spread (quantities now.toState reach) * now.biomass) := by
+  have finite := isFiniteMeasure_of_answers answers
+  have thin := limits.thinnest_pos
+  have μ_pos := viscosity_pos model
+  have κ_nonneg := friction_nonneg model
+  obtain ⟨c, c_nonneg, crowd_le⟩ := model.exists_crowding_le
+  obtain ⟨S, S_nonneg, swimming_le⟩ := exists_swimming_le limits sound covered K
+  obtain ⟨A, A_nonneg, F_le⟩ := model.contacts.exists_norm_F_le thin
+    (isRegular_of_isSound sound limits)
+  obtain ⟨U, U_nonneg, push_le⟩ := model.exists_norm_push_le
+  obtain ⟨U', U'_nonneg, fluid_le⟩ :=
+    model.exists_norm_fluid_le (model.isBounded_of_answers answers)
+  set W := (exists_dragKernel_le answers).choose
+  set N := ‖Lp.constL (E := ℝ³) 2 model.device.volume ℝ‖
+  obtain ⟨C, C_nonneg, flow_le⟩ := exists_norm_among_le model.resistance (max W (max U' (N * U)))
+  -- the drag of a cell for each unit of its biomass
+  set μ : ℝ := ((model.environment.viscosity : ℚ) : ℝ)
+  set D := 11 * Real.pi * μ * (1 + c) / (Real.pi * limits.thinnest ^ 2) with D_eq
+  have D_nonneg : 0 ≤ D := by positivity
+  set B₀ := 2 * Real.pi * limits.thinnest ^ 3
+  have B₀_pos : 0 < B₀ := by positivity
+  set H := A * (1 + 1 / (2 * limits.thinnest))
+  have H_nonneg : 0 ≤ H := by positivity
+  refine ⟨C * (1 + (4 * D + 9 * (D * S) + 4 * (H / B₀))), by positivity,
+    fun reach t now range bears solves within => ?_⟩
+  set T := total model.spread (quantities now.toState reach)
+  have T_ge : 1 + reach ≤ T := one_add_reach_le limits range
+  have reach_nonneg := range.reach_nonneg
+  have T_nonneg : 0 ≤ T := by linarith
+  have mass_nonneg : 0 ≤ now.biomass := range.quantities_nonneg .biomass
+  have cells_le := range.card_le
+  have cells_le' : (now.alive.card : ℝ) ≤ now.biomass / B₀ := by
+    rw [le_div_iff₀' B₀_pos]
+    exact range.orderly.card_le thin
+  -- one cell
+  have drag_le (i : now.alive) : acrossIn μ (now.rod i).l (now.rod i).r
+      (crowdedBy (model := model) now.toPosture i) ≤ D * (now.cell i).rest.B := by
+    have r_eq : (now.rod i).r = (now.cell i).rest.r := by rw [bears.rod_eq i]; rfl
+    have l_le : (now.rod i).l ≤ (now.cell i).rest.l := by
+      rw [bears.rod_eq i]
+      exact (range.orderly.pressed i).l_le
+    have thick := range.orderly.thick i
+    have crowd := crowdedBy_nonneg (model := model) now.toPosture i
+    have L_pos := (now.cell i).rest.L_pos
+    refine (acrossIn_le μ_pos (now.rod i).l_nonneg (now.rod i).r_pos crowd).trans ?_
+    have mass : Real.pi * limits.thinnest ^ 2 * (now.cell i).rest.L ≤ (now.cell i).rest.B := by
+      unfold Rod.B
+      change _ ≤ Real.pi * (now.cell i).rest.r ^ 2 * (now.cell i).rest.L
+      gcongr
+    calc _ ≤ 11 * Real.pi * μ * (1 + c) * (now.cell i).rest.L := by
+          have long : (now.rod i).l + 2 * (now.rod i).r ≤ (now.cell i).rest.L := by
+            unfold Rod.L
+            linarith
+          have few : crowdedBy (model := model) now.toPosture i ≤ c := crowd_le _ i
+          have := (now.rod i).l_nonneg
+          have := (now.rod i).r_pos
+          gcongr
+      _ = D * (Real.pi * limits.thinnest ^ 2 * (now.cell i).rest.L) := by
+          rw [D_eq]
+          field_simp
+      _ ≤ _ := mul_le_mul_of_nonneg_left mass D_nonneg
+  have force_le (i : now.alive) : ‖(now.g i).F‖ ≤ H * T := by
+    have le := F_le (fun j => (now.cell j).mark.who) reach _ (range.places_mem bears) i
+    rw [← bears.forces_eq i, Fintype.card_coe] at le
+    refine le.trans ?_
+    rw [mul_assoc]
+    refine mul_le_mul_of_nonneg_left (le_trans ?_ (mul_le_mul_of_nonneg_left T_ge
+      (by positivity))) A_nonneg
+    have split : (1 + 1 / (2 * limits.thinnest)) * (1 + reach) =
+        1 + reach + (reach / (2 * limits.thinnest) + 1 / (2 * limits.thinnest)) := by ring
+    have : 0 ≤ 1 / (2 * limits.thinnest) := by positivity
+    linarith
+  have cell_le (i : now.alive) : (standing now i answers).ζ + ‖(standing now i answers).R‖ +
+      ‖returning now i‖ ≤ (4 * D + 9 * (D * S)) * T * (now.cell i).rest.B + 4 * (H * T) := by
+    have place := (now.rod i).isPlace
+    have crowd := crowdedBy_nonneg (model := model) now.toPosture i
+    have mean := meanDragIn_le μ_pos place crowd
+    have holds := norm_holdBack_le (model.holds (now.cell i).mark = true) μ_pos place crowd
+      κ_nonneg (now.g i)
+    have pushes := norm_pushBack_le (model.holds (now.cell i).mark = true) μ_pos place crowd
+      κ_nonneg (swimmingOf (model := model) now.toPosture i) (now.g i)
+    have swims := swimming_le reach now.toPosture range bears within i
+    have drag := drag_le i
+    have B_pos := (now.cell i).rest.B_pos
+    have drag_nonneg := (acrossIn_pos μ_pos (now.rod i).l_nonneg (now.rod i).r_pos crowd).le
+    have thrust : acrossIn μ (now.rod i).l (now.rod i).r (crowdedBy (model := model)
+        now.toPosture i) * |swimmingOf (model := model) now.toPosture i| ≤
+          D * (now.cell i).rest.B * (S * T) :=
+      mul_le_mul drag swims (abs_nonneg _) (by positivity)
+    have most : D * (now.cell i).rest.B ≤ D * (now.cell i).rest.B * T :=
+      le_mul_of_one_le_right (by positivity) (by linarith)
+    have force := force_le i
+    change meanDragIn _ _ _ + ‖holdBack _ _ _ _ _ _‖ + ‖pushBack _ _ _ _ _ _ _‖ ≤ _
+    calc _ ≤ D * (now.cell i).rest.B * T + 3 * (D * (now.cell i).rest.B * T) +
+          (9 * (D * (now.cell i).rest.B * (S * T)) + 4 * (H * T)) := by
+            refine add_le_add (add_le_add ?_ ?_) (pushes.trans ?_)
+            · exact mean.trans (drag.trans most)
+            · exact holds.trans (mul_le_mul_of_nonneg_left (drag.trans most) (by norm_num))
+            · exact add_le_add (mul_le_mul_of_nonneg_left thrust (by norm_num))
+                (mul_le_mul_of_nonneg_left force (by norm_num))
+      _ = _ := by ring
+  -- all of them
+  have sum_le : ∑ i, ((standing now i answers).ζ + ‖(standing now i answers).R‖ +
+      ‖returning now i‖) ≤ (4 * D + 9 * (D * S) + 4 * (H / B₀)) * (T * now.biomass) := by
+    refine (Finset.sum_le_sum fun i _ => cell_le i).trans ?_
+    rw [Finset.sum_add_distrib, ← Finset.mul_sum, Finset.sum_const, Finset.card_univ,
+      Fintype.card_coe, nsmul_eq_mul]
+    have count := mul_le_mul_of_nonneg_right cells_le' (by positivity : 0 ≤ 4 * (H * T))
+    calc _ ≤ (4 * D + 9 * (D * S)) * T * now.biomass + now.biomass / B₀ * (4 * (H * T)) :=
+          add_le_add le_rfl count
+      _ = _ := by ring
+  refine (flow_le (fun i => standing now i answers) (fun i => returning now i)
+    (fun i => (model.dragKernel.norm_weights_le (dragKernel_le answers (now.rod i))).trans
+      (le_max_left _ _))
+    ((fluid_le t).trans ((le_max_left _ _).trans (le_max_right _ _)))
+    (f := model.device.uniformVelocity (model.push t)) ?_
+    ((solves_iff now answers t).mp solves)).trans ?_
+  · rw [Device.uniformVelocity_eq]
+    refine ((ContinuousLinearMap.le_opNorm _ _).trans (mul_le_mul_of_nonneg_left (push_le t)
+      (norm_nonneg _))).trans ((le_max_right _ _).trans (le_max_right _ _))
+  · rw [mul_assoc]
+    refine mul_le_mul_of_nonneg_left ?_ C_nonneg
+    have product : 0 ≤ T * now.biomass := by positivity
+    have : 0 ≤ 4 * D + 9 * (D * S) + 4 * (H / B₀) := by positivity
+    nlinarith
+
+/-- **What a cell feels of the fluid** is no more than the check says. -/
+private theorem exists_felt_le (sound : model.isSound) (covered : model.coversDevice)
+    (pushes : model.mechanics.enabled) (K : ℝ) :
+    ∃ C : ℝ, 0 ≤ C ∧ ∀ (reach t : ℝ) (now : Instant model.device (Fin model.names.signals)
+      (Fin model.names.species) model.names.Chance (Mark model.names))
+      (_ : InRange limits reach now.toState) (_ : model.Bears now.toPosture),
+      model.coupled.flow.Solves t (model.coupled.body now) now.u →
+      Within (model.production .colony) (quantities now.toState reach) K → ∀ i : now.alive,
+        ‖model.felt now.u (now.rod i)‖ ≤
+          C * total (model.production .colony) (quantities now.toState reach) := by
+  obtain ⟨E, E_nonneg, part⟩ := exists_total_le_of_subset (spread_subset pushes)
+  -- the flow, where the device is bounded
+  suffices flows : ∃ C : ℝ, 0 ≤ C ∧ ∀ (reach t : ℝ) (now : Instant model.device
+      (Fin model.names.signals) (Fin model.names.species) model.names.Chance (Mark model.names))
+      (_ : InRange limits reach now.toState) (_ : model.Bears now.toPosture),
+      model.coupled.flow.Solves t (model.coupled.body now) now.u →
       Within (model.production .colony) (quantities now.toState reach) K →
-        ‖fun i => drifting now i‖ ≤ C * total (model.production .colony)
-          (quantities now.toState reach) := by
+        (¬ Bornology.IsBounded model.device.Ω → now.u = 0) ∧
+          ‖now.u‖ ≤ C * total (model.production .colony) (quantities now.toState reach) by
+    obtain ⟨C, C_nonneg, flow_le⟩ := flows
+    by_cases bounded : Bornology.IsBounded model.device.Ω
+    · obtain ⟨U, U_nonneg, felt_le⟩ := model.exists_felt_sub_le bounded
+        (greatest := limits.thickest) limits.thinnest_pos
+      refine ⟨U * C, by positivity, fun reach t now range bears solves within i => ?_⟩
+      obtain ⟨_, _, _, low, high⟩ := range.places_mem bears i
+      rw [mul_assoc]
+      exact (felt_le now.u (now.rod i) (now.rod i) low high low high).1.trans
+        (mul_le_mul_of_nonneg_left (flow_le reach t now range bears solves within).2 U_nonneg)
+    · refine ⟨0, le_rfl, fun reach t now range bears solves within i => ?_⟩
+      rw [(flow_le reach t now range bears solves within).1 bounded, model.felt_zero, norm_zero,
+        zero_mul]
+  by_cases answers : model.answers
+  · obtain ⟨C, C_nonneg, flow_le⟩ := exists_flowing_le limits sound covered answers K
+    obtain ⟨P, P_nonneg, product⟩ := exists_total_mul_le model.spread .biomass K
+    obtain ⟨Q, Q_nonneg, longer⟩ := exists_total_le_of_subset (spread_map_subset pushes answers)
+    refine ⟨C * (E + P * Q), by positivity, fun reach t now range bears solves within =>
+      ⟨fun endless => absurd (model.isBounded_of_answers answers) endless, ?_⟩⟩
+    refine (flow_le reach t now range bears solves (within.of_subset
+      (spread_subset pushes))).trans ?_
+    rw [mul_assoc]
+    refine mul_le_mul_of_nonneg_left ?_ C_nonneg
+    have one := (one_add_reach_le limits range).trans (part _ range.quantities_nonneg)
+    have all := (product _ range.quantities_nonneg (within.of_subset
+      (spread_map_subset pushes answers))).trans
+        (mul_le_mul_of_nonneg_left (longer _ range.quantities_nonneg) P_nonneg)
+    change total model.spread _ * now.biomass ≤ _ at all
+    have := range.reach_nonneg
+    linarith
+  · have given {t : ℝ} {now : Instant model.device (Fin model.names.signals)
+        (Fin model.names.species) model.names.Chance (Mark model.names)}
+        (solves : model.coupled.flow.Solves t (model.coupled.body now) now.u) :
+        now.u = (model.fluid t).1 := by
+      have law : model.coupled.flow = .given fun t => (model.fluid t).1 := ite_eq_right answers
+      rw [law] at solves
+      exact solves
+    by_cases bounded : Bornology.IsBounded model.device.Ω
+    · obtain ⟨U, U_nonneg, fluid_le⟩ := model.exists_norm_fluid_le bounded
+      refine ⟨U * E, by positivity, fun reach t now range bears solves within =>
+        ⟨fun endless => absurd bounded endless, ?_⟩⟩
+      rw [given solves, mul_assoc]
+      have one := (one_add_reach_le limits range).trans (part _ range.quantities_nonneg)
+      have := range.reach_nonneg
+      exact (fluid_le t).trans (le_mul_of_one_le_right U_nonneg (by linarith))
+    · refine ⟨0, le_rfl, fun reach t now range bears solves within => ?_⟩
+      have still : now.u = 0 := by
+        rw [given solves, model.isBounded_or_still.resolve_left bounded t]
+        rfl
+      exact ⟨fun _ => still, by rw [still, norm_zero, zero_mul]⟩
+
+/-- **The cells of a colony spread** no faster than the check says, in a flow that obeys its law. -/
+theorem exists_drifting_le (sound : model.isSound) (covered : model.coversDevice) (K : ℝ) :
+    ∃ C : ℝ, 0 ≤ C ∧ ∀ (reach t : ℝ) (now : Instant model.device (Fin model.names.signals)
+      (Fin model.names.species) model.names.Chance (Mark model.names))
+      (_ : InRange limits reach now.toState) (_ : model.Bears now.toPosture),
+      model.coupled.flow.Solves t (model.coupled.body now) now.u →
+      Within (model.production .colony) (quantities now.toState reach) K →
+        ‖fun i => drifting (model := model) now.u now.toPosture i‖ ≤
+          C * total (model.production .colony) (quantities now.toState reach) := by
   cases pushes : model.mechanics.enabled with
   | false =>
-    refine ⟨0, le_rfl, fun reach now range bears _ => ?_⟩
-    rw [zero_mul, funext (drifting_eq_zero pushes)]
+    refine ⟨0, le_rfl, fun reach t now range bears _ _ => ?_⟩
+    rw [zero_mul, funext (drifting_eq_zero (model := model) now.u (now := now.toPosture) pushes)]
     exact norm_zero.le
   | true =>
     have thin := limits.thinnest_pos
-    have friction_nonneg : (0 : ℝ) ≤ (model.environment.friction : ℚ) := by
-      exact_mod_cast model.environment.friction.2
-    obtain ⟨A, A_nonneg, drift_le⟩ := Contacts.exists_norm_drift_le
-      (Rat.cast_pos.mpr model.environment.viscosity.2) friction_nonneg thin
-        (isRegular_of_isSound sound limits)
-    obtain ⟨U, U_nonneg, felt_le⟩ :=
-      model.exists_felt_sub_le (greatest := limits.thickest) thin
-    obtain ⟨S, S_nonneg, swimming_le⟩ := exists_swimming_le limits sound covered pushes K
-    refine ⟨A * (1 + 1 / (2 * limits.thinnest)) + 3 * U + 3 * S, by positivity,
-      fun reach now range bears within => ?_⟩
+    have μ_pos := viscosity_pos model
+    have κ_nonneg := friction_nonneg model
+    obtain ⟨A, A_nonneg, drift_le⟩ := Contacts.exists_norm_drift_le μ_pos κ_nonneg thin
+      (isRegular_of_isSound sound limits)
+    obtain ⟨U, U_nonneg, felt_le⟩ := exists_felt_le limits sound covered pushes K
+    obtain ⟨S, S_nonneg, swimming_le⟩ := exists_swimming_le limits sound covered K
+    obtain ⟨E, E_nonneg, part⟩ := exists_total_le_of_subset (spread_subset pushes)
+    refine ⟨A * (1 + 1 / (2 * limits.thinnest)) * E + 3 * (U + S * E), by positivity,
+      fun reach t now range bears solves within => ?_⟩
     have reach_nonneg := range.reach_nonneg
     have quantities_nonneg := range.quantities_nonneg
-    have spreads : 1 + reach ≤ total (model.production .colony) (quantities now.toState reach) := by
-      unfold production
-      rw [ite_eq_left pushes]
-      simp only [total, List.map_append, List.sum_append, List.map_cons, List.map_nil,
-        List.sum_cons, List.sum_nil, value_zero, value_of, add_zero]
-      have grown := total_nonneg (list := model.increase) quantities_nonneg
-      have swum := total_nonneg (list := (List.finRange _).flatMap fun strain =>
-        model.rise strain (model.strain strain).swimming ++
-          model.fall strain (model.strain strain).swimming) quantities_nonneg
-      simp only [total] at grown swum
-      change 1 + reach ≤ _ + (1 + reach + _)
-      linarith
-    refine (pi_norm_le_iff_of_nonneg (mul_nonneg (by positivity)
-      (total_nonneg quantities_nonneg))).mpr fun i => ?_
+    set T := total (model.production .colony) (quantities now.toState reach)
+    have T_nonneg : 0 ≤ T := total_nonneg quantities_nonneg
+    have spreads : total model.spread (quantities now.toState reach) ≤ E * T :=
+      part _ quantities_nonneg
+    refine (pi_norm_le_iff_of_nonneg (by positivity)).mpr fun i => ?_
+    have crowd := crowdedBy_nonneg (model := model) now.toPosture i
     have slow := drift_le (fun j => (now.cell j).mark.who) reach _ (range.places_mem bears) i
-      (crowdedBy now i) (crowdedBy_nonneg now i)
+      (crowdedBy (model := model) now.toPosture i) crowd
     rw [← bears.forces_eq i, Fintype.card_coe] at slow
-    have held : ‖drifting now i‖ ≤ ‖drift (model.environment.viscosity : ℚ)
-        (model.environment.friction : ℚ) (crowdedBy now i) (now.rod i).place 0 (now.g i)‖ +
-          (3 * U + 3 * (S * total (model.production .colony) (quantities now.toState reach))) := by
-      unfold drifting
-      split_ifs
-      · rw [norm_zero]
-        have := mul_nonneg S_nonneg
-          (total_nonneg (list := model.production .colony) quantities_nonneg)
-        positivity
-      · have pulled := norm_drift_le_add (Rat.cast_pos.mpr model.environment.viscosity.2)
-          friction_nonneg (x := (now.rod i).place) (now.rod i).unit_p (now.rod i).l_nonneg
-            (now.rod i).r_pos (crowdedBy_nonneg now i) (carrying now i) (now.g i)
-        have carried : ‖carrying now i‖ ≤
-            U + S * total (model.production .colony) (quantities now.toState reach) := by
-          obtain ⟨_, _, _, low, high⟩ := range.places_mem bears i
-          refine (norm_add_le _ _).trans (add_le_add ((norm_fst_le _).trans
-            (felt_le now.t _ (now.rod i) low high low high).1) ?_)
-          rw [norm_smul, (now.rod i).unit_p, mul_one]
-          exact swimming_le reach now range bears within i
-        linarith
-    rw [add_assoc, add_mul, add_mul, mul_assoc 3 S]
-    refine held.trans (add_le_add (slow.trans ?_) (add_le_add
-      (le_mul_of_one_le_right (by positivity) (by linarith)) le_rfl))
-    rw [mul_assoc]
-    refine mul_le_mul_of_nonneg_left (le_trans ?_ (mul_le_mul_of_nonneg_left spreads
-      (by positivity))) A_nonneg
-    have cells := range.card_le
-    have split : (1 + 1 / (2 * limits.thinnest)) * (1 + reach) =
-        1 + reach + (reach / (2 * limits.thinnest) + 1 / (2 * limits.thinnest)) := by ring
-    have positive : 0 ≤ 1 / (2 * limits.thinnest) := by positivity
-    linarith
+    have pushed : A * (1 + reach + now.alive.card) ≤
+        A * (1 + 1 / (2 * limits.thinnest)) * E * T := by
+      rw [mul_assoc, mul_assoc]
+      refine mul_le_mul_of_nonneg_left (le_trans ?_ (mul_le_mul_of_nonneg_left
+        ((one_add_reach_le limits range).trans spreads) (by positivity))) A_nonneg
+      have cells := range.card_le
+      have split : (1 + 1 / (2 * limits.thinnest)) * (1 + reach) =
+          1 + reach + (reach / (2 * limits.thinnest) + 1 / (2 * limits.thinnest)) := by ring
+      have positive : 0 ≤ 1 / (2 * limits.thinnest) := by positivity
+      linarith
+    unfold drifting
+    split_ifs
+    · rw [norm_zero]
+      positivity
+    · have pulled := norm_drift_le_add μ_pos κ_nonneg (x := (now.rod i).place) (now.rod i).unit_p
+        (now.rod i).l_nonneg (now.rod i).r_pos crowd
+          (carrying (model := model) now.u now.toPosture i) (now.g i)
+      have carried : ‖carrying (model := model) now.u now.toPosture i‖ ≤ U * T + S * (E * T) := by
+        refine norm_add_le_of_le ((norm_fst_le _).trans
+          (felt_le reach t now range bears solves within i)) ?_
+        rw [norm_smul, (now.rod i).unit_p, mul_one]
+        exact (swimming_le reach now.toPosture range bears (within.of_subset
+          (spread_subset pushes)) i).trans (mul_le_mul_of_nonneg_left spreads S_nonneg)
+      refine pulled.trans ((add_le_add (slow.trans pushed)
+        (mul_le_mul_of_nonneg_left carried (by norm_num))).trans_eq ?_)
+      ring
 
 end Model
 

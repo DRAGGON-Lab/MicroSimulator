@@ -115,18 +115,23 @@ theorem exists_norm_drift_le (μ_pos : 0 < μ) (κ_nonneg : 0 ≤ κ) (thin_pos 
   refine (norm_add_le_of_le first second).trans_eq ?_
   ring
 
-/-- A map with one axis whose two numbers are between zero and one stretches by at most three. -/
-theorem norm_axial_le {p : ℝ³} (unit : ‖p‖ = 1) {a c : ℝ} (a_mem : a ∈ Set.Icc 0 1)
-    (c_mem : c ∈ Set.Icc 0 1) (w : ℝ³) : ‖axial p a c w‖ ≤ 3 * ‖w‖ := by
+/-- A map with one axis whose two numbers are between zero and `m` stretches by at most `3 m`. -/
+theorem norm_axial_le {p : ℝ³} (short : ‖p‖ ≤ 1) {a c m : ℝ} (a_mem : a ∈ Set.Icc 0 m)
+    (c_mem : c ∈ Set.Icc 0 m) (w : ℝ³) : ‖axial p a c w‖ ≤ 3 * m * ‖w‖ := by
+  have m_nonneg := a_mem.1.trans a_mem.2
   have part : ‖⟪p, w⟫ • p‖ ≤ ‖w‖ := by
-    rw [norm_smul, unit, mul_one]
-    simpa [unit] using norm_inner_le_norm (𝕜 := ℝ) p w
-  have first : ‖a • ⟪p, w⟫ • p‖ ≤ 1 * ‖w‖ := by
+    rw [norm_smul]
+    calc ‖⟪p, w⟫‖ * ‖p‖ ≤ ‖p‖ * ‖w‖ * ‖p‖ := by
+          gcongr
+          exact norm_inner_le_norm _ _
+      _ ≤ 1 * ‖w‖ * 1 := by gcongr
+      _ = ‖w‖ := by ring
+  have first : ‖a • ⟪p, w⟫ • p‖ ≤ m * ‖w‖ := by
     rw [norm_smul, Real.norm_of_nonneg a_mem.1]
-    exact mul_le_mul a_mem.2 part (norm_nonneg _) zero_le_one
-  have second : ‖c • (w - ⟪p, w⟫ • p)‖ ≤ 1 * (2 * ‖w‖) := by
+    exact mul_le_mul a_mem.2 part (norm_nonneg _) m_nonneg
+  have second : ‖c • (w - ⟪p, w⟫ • p)‖ ≤ m * (2 * ‖w‖) := by
     rw [norm_smul, Real.norm_of_nonneg c_mem.1]
-    refine mul_le_mul c_mem.2 ?_ (norm_nonneg _) zero_le_one
+    refine mul_le_mul c_mem.2 ?_ (norm_nonneg _) m_nonneg
     exact (norm_sub_le _ _).trans (by linarith)
   rw [axial_apply]
   exact (norm_add_le_of_le first second).trans_eq (by ring)
@@ -152,7 +157,8 @@ theorem norm_drift_le_add (μ_pos : 0 < μ) (κ_nonneg : 0 ≤ κ) {x : RodPlace
     rw [pull_zero, add_zero, map_add, pull, axial_axial unit]
   rw [split]
   exact (norm_add_le _ _).trans
-    (add_le_add le_rfl (norm_axial_le unit (share along) (share across) w))
+    (add_le_add le_rfl ((norm_axial_le unit.le (share along) (share across) w).trans_eq
+      (by rw [mul_one])))
 
 section Steady
 
@@ -176,7 +182,7 @@ theorem isSteady_rubbing (steady_pressing : IsSteady S fun s => (g s).pressing) 
 
 omit [PseudoMetricSpace X] steady_c steady_l steady_r in
 /-- What resists a cell is never below a positive number. -/
-private theorem floors (κ_nonneg : 0 ≤ κ) (s : X) (s_mem : s ∈ S) :
+theorem drags_ge (κ_nonneg : 0 ≤ κ) (s : X) (s_mem : s ∈ S) :
     0 ≤ rubbing κ (x s) (g s) ∧
       Real.pi * μ * thin / 5 ≤ alongIn μ (x s).2.2.1 (x s).2.2.2 (c s) ∧
       Real.pi * μ * thin / 5 ≤ acrossIn μ (x s).2.2.1 (x s).2.2.2 (c s) ∧
@@ -201,7 +207,7 @@ theorem isSteady_drift {w : X → ℝ³} (steady_w : IsSteady S w)
     (steady_pressing : IsSteady S fun s => (g s).pressing) :
     IsSteady S fun s => drift μ κ (c s) (x s) (w s) (g s) := by
   have rubs := isSteady_rubbing (κ := κ) steady_l steady_r steady_pressing
-  have least (s) (s_mem : s ∈ S) := floors (g := g) μ_pos thin_pos within crowd κ_nonneg s s_mem
+  have least (s) (s_mem : s ∈ S) := drags_ge (g := g) μ_pos thin_pos within crowd κ_nonneg s s_mem
   have l_nonneg : ∀ s ∈ S, 0 ≤ (x s).2.2.1 := fun s s_mem => (within s s_mem).2.2.1.1
   have thin_le : ∀ s ∈ S, thin ≤ (x s).2.2.2 := fun s s_mem => (within s s_mem).2.2.2.1
   have drag_along := isSteady_alongIn μ thin_pos steady_l steady_r steady_c l_nonneg thin_le
@@ -224,7 +230,7 @@ theorem isSteady_turn {G : X → ℝ³ →L[ℝ] ℝ³} (steady_G : IsSteady S G
     (steady_pressing : IsSteady S fun s => (g s).pressing) :
     IsSteady S fun s => turn μ κ (c s) (x s) (G s) (g s) := by
   have rubs := isSteady_rubbing (κ := κ) steady_l steady_r steady_pressing
-  have least (s) (s_mem : s ∈ S) := floors (g := g) μ_pos thin_pos within crowd κ_nonneg s s_mem
+  have least (s) (s_mem : s ∈ S) := drags_ge (g := g) μ_pos thin_pos within crowd κ_nonneg s s_mem
   have l_nonneg : ∀ s ∈ S, 0 ≤ (x s).2.2.1 := fun s s_mem => (within s s_mem).2.2.1.1
   have thin_le : ∀ s ∈ S, thin ≤ (x s).2.2.2 := fun s s_mem => (within s s_mem).2.2.2.1
   have L := steady_l.add ((IsSteady.const 2).mul steady_r)
@@ -257,7 +263,7 @@ theorem isSteady_press (K_pos : 0 < K) {C : X → ℝ} (steady_C : IsSteady S C)
   exact IsSteady.yieldRate K_pos thin_pos (least := Real.pi * μ * thin / 5) (by positivity)
     steady_l steady_r steady_C steady_load
     (isSteady_alongIn μ thin_pos steady_l steady_r steady_c l_nonneg thin_le) l_nonneg thin_le
-    fun s s_mem => (floors (g := g) (κ := 0) μ_pos thin_pos within crowd le_rfl s s_mem).2.1
+    fun s s_mem => (drags_ge (g := g) (κ := 0) μ_pos thin_pos within crowd le_rfl s s_mem).2.1
 
 end Steady
 
@@ -269,7 +275,7 @@ theorem one_div_tumbling_le (μ_pos : 0 < μ) (κ_nonneg : 0 ≤ κ) (thin_pos :
         tumbleIn μ x.2.2.1 x.2.2.2 c) ∧
       1 / (rubbing κ x g * ((x.2.2.1 + 2 * x.2.2.2) ^ 2 + 3 * x.2.2.2 ^ 2) / 12 +
         tumbleIn μ x.2.2.1 x.2.2.2 c) ≤ (Real.pi * μ * thin ^ 3 / 8)⁻¹ := by
-  obtain ⟨rubs, _, _, tumbles⟩ := floors (S := Set.univ) (x := fun _ : ℝ => x) (g := fun _ => g)
+  obtain ⟨rubs, _, _, tumbles⟩ := drags_ge (S := Set.univ) (x := fun _ : ℝ => x) (g := fun _ => g)
     (c := fun _ => c) μ_pos thin_pos (fun _ _ => within) (fun _ _ => crowd) κ_nonneg 0 trivial
   have floor_pos : 0 < Real.pi * μ * thin ^ 3 / 8 := by positivity
   have friction : 0 ≤ rubbing κ x g * ((x.2.2.1 + 2 * x.2.2.2) ^ 2 + 3 * x.2.2.2 ^ 2) / 12 :=

@@ -620,12 +620,27 @@ def increase : List model.names.Monomial :=
       (List.finRange _).flatMap fun strain => (List.finRange _).flatMap fun m =>
         (model.rise strain ((model.strain strain).shedding m)).map (· + .of .biomass)
 
+/-- **What the reach of a colony grows with** where its cells push. They push each other at speeds
+of at most a multiple of one more than the reach, and swim as fast as their rules state, forward or
+backward. -/
+def spread : List model.names.Monomial :=
+  [0, .of .colony] ++ (List.finRange _).flatMap fun strain =>
+    model.rise strain (model.strain strain).swimming ++
+      model.fall strain (model.strain strain).swimming
+
+/-- **The flow answers the cells**: the document says so, and has a lattice to solve it on. -/
+def answers : Bool :=
+  match model.environment.device with
+  | .chamber _ (some _) _ _ => model.flowFeedback.enabled
+  | _ => false
+
 /-- **What the production of a quantity grows with.** A cell gives a signal what its rule states,
 and the colony gives as many times that as it has cells. A species is produced by its rule, and by
 division where daughters may have more of it than their parent. A line of cells divides as often as
 its growth allows, so division produces the species at the rate of growth times its level. A colony
-spreads as its biomass rises. Where its cells push, it also spreads by at most a multiple of one
-more than its reach, and where they swim, by the speed at which they do, forward or backward.
+spreads as its biomass rises, and by `Model.spread` where its cells push. Where the flow answers
+them, each cell pushes the fluid as hard as it is pushed and as it swims, and the fluid carries all
+the others. So the same speeds count once more for all the biomass.
 
 A count grows with the propensity of every reaction that adds to its pool. One that only turns the
 molecules of a pool into each other, or takes some away, makes nothing. Each cell of a line begins
@@ -644,9 +659,8 @@ def production : model.names.Quantity →
     (model.rise strain (model.strain strain).growth).map (· + .of .length)
   | .biomass => model.increase
   | .colony => model.increase ++
-      if model.mechanics.enabled then [0, .of .colony] ++ (List.finRange _).flatMap fun strain =>
-        model.rise strain (model.strain strain).swimming ++
-          model.fall strain (model.strain strain).swimming
+      if model.mechanics.enabled then model.spread ++
+        if model.answers then model.spread.map (· + .of .biomass) else []
       else []
   | .count p => (List.finRange _).flatMap fun strain =>
     ((List.finRange _).flatMap fun j => ((model.strain strain).reactions j).elim [] fun reaction =>

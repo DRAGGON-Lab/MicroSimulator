@@ -1,7 +1,7 @@
 module
 
 public import MicroSimulator.Document.Check.Growth /- Grows -/
-public import Mathlib.Analysis.Calculus.ContDiff.RCLike /- Lipschitz from a derivative -/
+public import MicroSimulator.Foundations.LocallyLipschitz /- contDiffAt_comp -/
 public import Mathlib.Analysis.SpecialFunctions.Log.Deriv /- the derivative of log -/
 public import Mathlib.Analysis.SpecialFunctions.Pow.Deriv /- the derivative of a power -/
 public import Mathlib.Analysis.Complex.ExponentialBounds /- e < 3 -/
@@ -24,17 +24,6 @@ namespace MicroSimulator
 open Monomial Topology
 
 /-! ### Values that vary continuously -/
-
-/-- **A smooth function of a locally Lipschitz value** is locally Lipschitz. -/
-theorem LocallyLipschitz.contDiffAt_comp {X E : Type*} [PseudoEMetricSpace X]
-    [NormedAddCommGroup E] [NormedSpace ℝ E] {φ : E → ℝ} {f : X → E} (f_lip : LocallyLipschitz f)
-    (smooth : ∀ x, ContDiffAt ℝ 1 φ (f x)) : LocallyLipschitz fun x => φ (f x) := by
-  intro x
-  obtain ⟨K, s, s_mem, on_s⟩ := (smooth x).exists_lipschitzOnWith
-  obtain ⟨L, t, t_mem, on_t⟩ := f_lip x
-  exact ⟨K * L, t ∩ f ⁻¹' s,
-    Filter.inter_mem t_mem (f_lip.continuous.continuousAt.preimage_mem_nhds s_mem),
-    on_s.comp (on_t.mono Set.inter_subset_left) fun _ mem => mem.2⟩
 
 /-- **A value that is locally Lipschitz near each point** is locally Lipschitz. -/
 theorem _root_.LocallyLipschitz.of_near {X : Type*} [PseudoEMetricSpace X] {f : X → ℝ}

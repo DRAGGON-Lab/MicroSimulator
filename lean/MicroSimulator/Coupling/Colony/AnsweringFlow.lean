@@ -207,6 +207,18 @@ theorem memLp_answer (course : colony.IsCourse level D u T c₀ z₀ p z)
   have now := same t
   rwa [zero_add, projIcc_of_mem T_nonneg t_mem] at now
 
+/-- The colony itself senses the same as from the time `a` on, so this holds of what it senses. -/
+theorem continuousOn_sensed_later {a : ℝ}
+    (course : (colony.later a).IsCourse level D u T c₀ z₀ p z) (T_nonneg : 0 ≤ T) :
+    ContinuousOn (colony.sensed p z) (Icc 0 T) :=
+  course.continuousOn_sensed T_nonneg
+
+/-- And this of the flow that answers it. -/
+theorem memLp_answer_later {a : ℝ} (course : (colony.later a).IsCourse level D u T c₀ z₀ p z)
+    (answers : IsTimedRate flow) (T_nonneg : 0 ≤ T) :
+    MemLp (fun t => flow t (colony.sensed p z t)) 2 (volume.restrict (Icc 0 T)) :=
+  course.memLp_answer answers T_nonneg
+
 /-- **Courses whose colonies and flows follow each other stay near.** The rates of the two colonies
 differ by at most `K` times what the courses differ by, and by `δ` more. The flows do so with the
 constant `L`. The signals of the first course are not too steep over the time. -/

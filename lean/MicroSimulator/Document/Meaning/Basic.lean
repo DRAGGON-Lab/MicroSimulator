@@ -10,6 +10,7 @@ public import MicroSimulator.Document.Meaning.Crowding /- Model.crowding -/
 public import MicroSimulator.Document.Meaning.Contact /- Model.contacts, Model.loadResponse -/
 public import MicroSimulator.Document.Meaning.Meeting /- Strain.meeting -/
 public import MicroSimulator.Document.Format.Model /- Model -/
+public import MicroSimulator.Flow.Shallow.AmongBodies /- FlowLaw.gap -/
 public import MicroSimulator.Document.Meaning.Ports /- device, current, level -/
 public import MicroSimulator.Document.Meaning.Shedding /- keptPlace, particleRod -/
 
@@ -249,6 +250,18 @@ theorem flowReach_pos (rod : Rod) : 0 < model.flowReach rod := by
   unfold flowReach
   split_ifs
   exacts [model.averagingRadius_pos, mul_pos (by norm_num) rod.r_pos]
+
+/-- **The kernel through which a cell reads the flow and acts on it.** -/
+noncomputable def dragKernel : Kernel model.device :=
+  model.tentOf model.flowReach model.flowReach_pos
+
+/-- **The law of flow of a document**: the flow among the cells where it answers them, and otherwise
+the one that the ports drive, whatever the cells do. -/
+noncomputable def flowLaw : FlowLaw model.device :=
+  if model.answers then
+    .gap model.resistance model.freeFlows (fun t => (model.fluid t).1)
+      (fun t => model.device.uniformVelocity (model.push t)) model.dragKernel
+  else .given fun t => (model.fluid t).1
 
 /-- **The kernels through which a cell compares the flow on its two sides**, tents of `5/2` of its
 radius that stand one radius from it, up or down an axis. -/
@@ -803,8 +816,8 @@ noncomputable def coupled :
   drag := .crowded (model.environment.viscosity : ℚ) (model.environment.friction : ℚ) model.crowding
     (Rat.cast_pos.mpr model.environment.viscosity.2)
     (by exact_mod_cast model.environment.friction.2) model.crowding_nonneg
-  flow := .given fun t => (model.fluid t).1
-  dragKernel := model.tentOf model.flowReach model.flowReach_pos
+  flow := model.flowLaw
+  dragKernel := model.dragKernel
   besideKernel := model.besideKernel
   exchangeKernel := model.exchangeKernel
   crowdKernel := model.tentOf (fun _ => (model.degradationRadius : ℚ)) fun _ =>

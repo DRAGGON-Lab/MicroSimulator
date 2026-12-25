@@ -51,18 +51,14 @@ theorem bears (solves : model.coupled.IsSolution T start motion) {t : ℝ} (t_me
   ⟨solves.rod_eq_pressed t_mem, solves.contact t t_mem⟩
 
 /-- **A cell drifts** with the fluid and by what pushes it. -/
-theorem drifts (T_nonneg : 0 ≤ T) (i : start.alive) :
-    Integrates T (fun t => (motion.cell t i).rest.x) fun t => drifting (postureAt motion t) i := by
-  refine (solves.moves i).congr_ae T_nonneg (fun _ _ => rfl) ?_
-  filter_upwards [solves.flow] with t flowing t_mem
-  exact velocity_eq (motion.instant start.t t) i (flowing t_mem)
+theorem drifts (i : start.alive) : Integrates T (fun t => (motion.cell t i).rest.x)
+    fun t => drifting (motion.u t) (postureAt motion t) i := by
+  exact funext (fun t => velocity_eq (motion.instant start.t t) i) ▸ solves.moves i
 
 /-- Its axis turns so. -/
-theorem rotates (T_nonneg : 0 ≤ T) (i : start.alive) :
-    Integrates T (fun t => (motion.cell t i).rest.p) fun t => rotating (postureAt motion t) i := by
-  refine (solves.turns i).congr_ae T_nonneg (fun _ _ => rfl) ?_
-  filter_upwards [solves.flow] with t flowing t_mem
-  exact turning_eq (motion.instant start.t t) i (flowing t_mem)
+theorem rotates (i : start.alive) : Integrates T (fun t => (motion.cell t i).rest.p)
+    fun t => rotating (motion.u t) (postureAt motion t) i := by
+  exact funext (fun t => turning_eq (motion.instant start.t t) i) ▸ solves.turns i
 
 /-- Where nothing pushes, a cell keeps its length at rest. -/
 theorem C_eq (none : model.mechanics.enabled = false) (unpressed : ∀ i, (start.cell i).C = 0)
@@ -273,7 +269,7 @@ theorem B_mono {s t : ℝ} (s_mem : s ∈ Icc 0 T) (t_mem : t ∈ Icc 0 T) (le :
 
 /-- **How fast a colony spreads**: the greatest speed of its cells. -/
 noncomputable def spreading (motion : MotionFrom start) (t : ℝ) : ℝ :=
-  ‖fun i => drifting (postureAt motion t) i‖
+  ‖fun i => drifting (motion.u t) (postureAt motion t) i‖
 
 omit solves sound inRange in
 /-- That is not negative. -/
@@ -285,10 +281,11 @@ omit sound inRange in
 theorem intervalIntegrable_spreading (T_nonneg : 0 ≤ T) :
     IntervalIntegrable (spreading motion) volume 0 T := by
   rw [intervalIntegrable_iff_integrableOn_Ioc_of_le T_nonneg]
-  have whole : IntegrableOn (fun t (i : start.alive) => drifting (postureAt motion t) i)
-      (Ioc 0 T) volume := Integrable.of_eval fun i =>
+  have whole : IntegrableOn
+      (fun t (i : start.alive) => drifting (motion.u t) (postureAt motion t) i) (Ioc 0 T) volume :=
+    Integrable.of_eval fun i =>
     (intervalIntegrable_iff_integrableOn_Ioc_of_le T_nonneg).mp
-      (drifts solves T_nonneg i).integrable
+      (drifts solves i).integrable
   exact whole.norm
 
 omit solves sound inRange in
@@ -303,10 +300,11 @@ theorem norm_x_le {t : ℝ} (t_mem : t ∈ Icc 0 T) (i : start.alive) :
     ‖(motion.cell t i).rest.x‖ ≤
       ‖(start.cell i).rest.x‖ + ∫ s in 0..t, spreading motion s := by
   have T_nonneg := t_mem.1.trans t_mem.2
-  rw [(drifts solves T_nonneg i).eq t t_mem, solves.cell_start]
+  rw [(drifts solves i).eq t t_mem, solves.cell_start]
   refine (norm_add_le _ _).trans (add_le_add le_rfl ?_)
   exact intervalIntegral.norm_integral_le_of_norm_le t_mem.1
-    (.of_forall fun s _ => norm_le_pi_norm (fun i => drifting (postureAt motion s) i) i)
+    (.of_forall fun s _ =>
+      norm_le_pi_norm (fun i => drifting (motion.u s) (postureAt motion s) i) i)
     ((intervalIntegrable_spreading solves T_nonneg).mono_set (uIcc_subset_uIcc_left
       (by rwa [uIcc_of_le T_nonneg])))
 

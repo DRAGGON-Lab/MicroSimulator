@@ -28,7 +28,8 @@ channel it is at rest.
 A port that states a speed carries that speed times its open area, whatever stands behind it,
 `Model.inner_fluid_of_statesSpeed`. It pushes as hard as this takes, `Model.delivery`, which is
 possible if fluid gets through at all, `Model.Connects`. The check finds a way for it,
-`Model.connects_of_isGap`.
+`Model.connects_of_isGap`. Cells that hold the fluid back turn it aside, and it still carries that
+speed: they add only flows that carry nothing along the channel, `Model.freeFlows`.
 
 Outside a port through which fluid enters stands the inlet medium, and outside one through which it
 leaves the outlet medium, unless the port states its own. Fluid enters only if it gets through.
@@ -138,6 +139,26 @@ theorem exists_norm_push_le : ∃ U : ℝ, 0 ≤ U ∧ ∀ t, ‖model.push t‖
 /-- **The flow that a document states**, which its ports drive through the device. -/
 noncomputable def fluid (t : ℝ) : model.device.Flow :=
   model.resistance.flow (model.device.uniformVelocity (model.push t))
+
+/-- A port states the speed of the fluid along an axis. -/
+def StatesSpeed (axis : Fin 3) : Prop :=
+  ∃ upper port, model.portAt ⟨axis, upper⟩ = some port ∧ port.statesSpeed
+
+/-- **The flows that cells may add** to the one that the ports drive: those that carry nothing along
+an axis whose port states a speed. -/
+noncomputable def freeFlows : Submodule ℝ (Lp ℝ³ 2 model.device.volume) :=
+  model.device.boundedFlows.topologicalClosure ⊓
+    (Submodule.span ℝ {e | ∃ axis, model.StatesSpeed axis ∧
+      e = model.device.uniformVelocity (EuclideanSpace.single axis 1)})ᗮ
+
+/-- They are flows. -/
+theorem freeFlows_le : model.freeFlows ≤ model.device.boundedFlows.topologicalClosure :=
+  inf_le_left
+
+/-- Limits of free flows are free. -/
+instance : CompleteSpace model.freeFlows :=
+  ((Submodule.isClosed_topologicalClosure _).inter
+    (Submodule.isClosed_orthogonal _)).completeSpace_coe
 
 /-- **The device is bounded, or the fluid in it is still.** In a device without end no port
 opens. -/

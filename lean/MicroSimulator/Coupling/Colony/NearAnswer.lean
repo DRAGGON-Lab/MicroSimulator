@@ -38,6 +38,28 @@ abbrev IsAnsweredFrom (a T : ℝ) (c₀ : κ → Lp ℝ 2 device.volume) (z₀ :
   (colony.later a).IsCourse (fun k t => level k (a + t)) D
     (fun t => flow (a + t) (colony.sensed p z t)) T c₀ z₀ p z
 
+/-- **From each start at each time there is one such course.** -/
+theorem IsCourse.unique_answered {a : ℝ} (course : colony.IsAnsweredFrom level D flow a T c₀ z₀ p z)
+    {p' : ℝ → κ → device.SoluteField} {z' : ℝ → J → ℝ}
+    (course' : colony.IsAnsweredFrom level D flow a T c₀ z₀ p' z') (D_nonneg : ∀ k, 0 ≤ D k)
+    (answers : IsTimedRate flow) (T_nonneg : 0 ≤ T) :
+    ∀ t ∈ Icc 0 T, (∀ k, (p t k).fst = (p' t k).fst) ∧ z t = z' t :=
+  IsCourse.unique_of_answer (flow := fun t => flow (a + t)) course course' D_nonneg
+    (answers.later a) T_nonneg
+
+/-- And there is one for as long as its contents stay bounded. -/
+theorem exists_isAnsweredFrom (a : ℝ) (carries : ∀ k, device.Carries (level k) (D k) u)
+    (T_nonneg : 0 ≤ T) (answers : IsTimedRate flow) (c₀_nonneg : ∀ k, 0 ≤ c₀ k)
+    (c₀_bounded : ∀ k, ∃ M, ∀ᵐ x ∂device.volume, |c₀ k x| ≤ M)
+    (z₀_nonneg : ∀ j, ¬colony.signed j → 0 ≤ z₀ j)
+    (whole : ∀ z i, ∫ x, (colony.near z i).w x ∂device.volume ≤ 1) {B : ℝ}
+    (bound : ∀ t ∈ Icc 0 T, ∀ p z, colony.IsAnsweredFrom level D flow a t c₀ z₀ p z →
+      ‖contents (fun k => (p t k).fst) (z t)‖ ≤ B) :
+    ∃ p z, colony.IsAnsweredFrom level D flow a T c₀ z₀ p z :=
+  exists_isCourse_of_answer (colony := colony.later a) (flow := fun t => flow (a + t))
+    (fun k => (carries k).later a) T_nonneg (answers.later a) c₀_nonneg c₀_bounded z₀_nonneg whole
+      bound
+
 /-! ### How high the signals get -/
 
 /-- **How high the signals of a colony get** has one bound, whatever flow of limited energy carries

@@ -2,7 +2,6 @@ module
 
 public import Mathlib.Analysis.InnerProductSpace.LaxMilgram /- IsCoercive -/
 public import Mathlib.Analysis.InnerProductSpace.Projection.Basic /- complete subspaces -/
-public import MicroSimulator.Foundations.Lipschitz /- IsLipschitzWithin -/
 
 /-!
 # Motion against a resistance
@@ -22,11 +21,12 @@ through the port.
 the force and the given velocity, `Resisted.norm_le`, and it changes little where the resistance,
 the force, and the given velocity do, `Resisted.norm_sub_le`. The resistance need not be symmetric.
 So where these three follow something else, such as where the cells are, the velocity follows it as
-well, `Resisted.isLipschitzWithin`.
+well, `Resisted.locallyLipschitz`.
 -/
 
 @[expose] public section
 
+open Topology
 open scoped RealInnerProductSpace
 
 namespace MicroSimulator
@@ -110,28 +110,40 @@ theorem _root_.MicroSimulator.existsUnique_resisted [CompleteSpace K] (c_pos : 0
 
 /-- **The velocity follows what the resistance, the force, and the given velocity follow.** One
 `c > 0` bounds from below what each resistance takes. -/
-theorem isLipschitzWithin {E : Type*} [NormedAddCommGroup E] {B : E → H →L[ℝ] H} {v f u : E → H}
-    {R : ℝ} (c_pos : 0 < c) (resists : ∀ x, ∀ w ∈ K, c * ‖w‖ ^ 2 ≤ ⟪B x w, w⟫)
-    (now : ∀ x, Resisted (B x) K (v x) (f x) (u x)) (hB : IsLipschitzWithin R B)
-    (hv : IsLipschitzWithin R v) (hf : IsLipschitzWithin R f) : IsLipschitzWithin R u := by
-  obtain ⟨b, b_nonneg, B_le⟩ := hB.exists_le
-  obtain ⟨V, V_nonneg, v_le⟩ := hv.exists_le
-  obtain ⟨N, N_nonneg, f_le⟩ := hf.exists_le
-  obtain ⟨β, β_nonneg, B_near⟩ := hB
-  obtain ⟨ν, ν_nonneg, v_near⟩ := hv
-  obtain ⟨φ, φ_nonneg, f_near⟩ := hf
-  let U := (N + b * V) / c + V
-  refine ⟨(φ + β * U + b * ν) / c + ν, by positivity, fun x y x_le y_le => ?_⟩
-  have u_le : ‖u y‖ ≤ U := ((now y).norm_le c_pos (resists y)).trans (by
+theorem locallyLipschitz {X : Type*} [PseudoMetricSpace X] {B : X → H →L[ℝ] H} {v f u : X → H}
+    (c_pos : 0 < c) (resists : ∀ x, ∀ w ∈ K, c * ‖w‖ ^ 2 ≤ ⟪B x w, w⟫)
+    (now : ∀ x, Resisted (B x) K (v x) (f x) (u x)) (hB : LocallyLipschitz B)
+    (hv : LocallyLipschitz v) (hf : LocallyLipschitz f) : LocallyLipschitz u := by
+  intro x₀
+  obtain ⟨β, s₁, s₁_mem, B_near⟩ := hB x₀
+  obtain ⟨ν, s₂, s₂_mem, v_near⟩ := hv x₀
+  obtain ⟨φ, s₃, s₃_mem, f_near⟩ := hf x₀
+  have near {g : X → ℝ} (hg : Continuous g) : ∀ᶠ x in 𝓝 x₀, g x < g x₀ + 1 :=
+    hg.continuousAt.eventually_lt_const (lt_add_one _)
+  set b := ‖B x₀‖ + 1
+  set V := ‖v x₀‖ + 1
+  set N := ‖f x₀‖ + 1
+  set U := (N + b * V) / c + V
+  have L_nonneg : 0 ≤ (φ + β * U + b * ν) / c + ν := by positivity
+  refine ⟨((φ + β * U + b * ν) / c + ν).toNNReal, _, Filter.inter_mem (Filter.inter_mem s₁_mem
+    (Filter.inter_mem s₂_mem s₃_mem)) ((near hB.continuous.norm).and
+      ((near hv.continuous.norm).and (near hf.continuous.norm))), ?_⟩
+  refine LipschitzOnWith.of_dist_le_mul fun x x_mem y y_mem => ?_
+  obtain ⟨⟨x₁, x₂, x₃⟩, B_le, -, -⟩ := x_mem
+  obtain ⟨⟨y₁, y₂, y₃⟩, B_le', v_le', f_le'⟩ := y_mem
+  have u_le : ‖u y‖ ≤ U := by
+    refine ((now y).norm_le c_pos (resists y)).trans ?_
     simp only [U]
     gcongr
-    exacts [f_le y y_le, B_le y y_le, v_le y y_le, v_le y y_le])
+  have B_near := B_near.dist_le_mul x x₁ y y₁
+  have v_near := v_near.dist_le_mul x x₂ y y₂
+  have f_near := f_near.dist_le_mul x x₃ y y₃
+  rw [dist_eq_norm] at B_near v_near f_near
+  rw [dist_eq_norm, Real.coe_toNNReal _ L_nonneg]
   calc ‖u x - u y‖ ≤ (‖f x - f y‖ + ‖B x - B y‖ * ‖u y‖ + ‖B x‖ * ‖v x - v y‖) / c + ‖v x - v y‖ :=
         (now x).norm_sub_le c_pos (resists x) (now y)
-    _ ≤ (φ * ‖x - y‖ + β * ‖x - y‖ * U + b * (ν * ‖x - y‖)) / c + ν * ‖x - y‖ := by
+    _ ≤ (φ * dist x y + β * dist x y * U + b * (ν * dist x y)) / c + ν * dist x y := by
         gcongr
-        exacts [f_near x y x_le y_le, B_near x y x_le y_le, B_le x x_le, v_near x y x_le y_le,
-          v_near x y x_le y_le]
     _ = _ := by ring
 
 end Resisted

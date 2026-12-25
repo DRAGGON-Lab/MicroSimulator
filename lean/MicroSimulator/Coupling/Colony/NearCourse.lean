@@ -371,15 +371,13 @@ abbrev IsCourseFrom (a T : ℝ) (c₀ : κ → Lp ℝ 2 device.volume) (z₀ : J
 
 /-- **What a course demands that starts at the time `a`**, of the colony itself: its rates are those
 at the time `a + t` of the clock. -/
-theorem isCourseFrom_iff {a : ℝ} : colony.IsCourseFrom level D u a T c₀ z₀ p z ↔
+theorem isCourse_later_iff {a : ℝ} : (colony.later a).IsCourse level D u T c₀ z₀ p z ↔
     (∀ k, (p 0 k).fst = c₀ k) ∧ z 0 = z₀ ∧ (∀ t ∈ Icc 0 T, ∀ k, 0 ≤ (p t k).fst) ∧
       (∀ t ∈ Icc 0 T, ∀ j, ¬colony.signed j → 0 ≤ z t j) ∧
       (∀ j, Integrates T (fun t => z t j) fun t =>
         colony.change (a + t) (colony.senses (contents (fun k => (p t k).fst) (z t))) j) ∧
-      ∀ k, device.IsCarried (fun t => level k (a + t)) (D k) 0 (fun t => u (a + t)) T
-        (fun t => p t k) fun t =>
-          colony.signalRate 2 (colony.senses (contents (fun k => (p t k).fst) (z t))) k
-            (p t k).fst :=
+      ∀ k, device.IsCarried (level k) (D k) 0 u T (fun t => p t k) fun t =>
+        colony.signalRate 2 (colony.senses (contents (fun k => (p t k).fst) (z t))) k (p t k).fst :=
   ⟨fun course => ⟨course.c_start, course.z_start, course.c_nonneg, course.z_nonneg, course.numbers,
     course.signals⟩, fun ⟨c_start, z_start, c_nonneg, z_nonneg, numbers, signals⟩ =>
       ⟨c_start, z_start, c_nonneg, z_nonneg, numbers, signals⟩⟩

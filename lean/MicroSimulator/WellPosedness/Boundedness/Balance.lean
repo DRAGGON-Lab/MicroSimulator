@@ -78,16 +78,9 @@ theorem amount_le (sound : model.isSound) (covered : model.coversDevice)
   obtain ⟨weights, tents⟩ := exists_weights bounded start
   have course := isCourse_isSolution inRange sound tents T_nonneg solves
   have carries := (carries k (isStraight_of_isSound sound) bounded).later start.t
-  have whole (z : Number start → ℝ) (i : start.alive) :
-      ∫ x, (weights.near z i).w x ∂model.device.volume ≤ 1 := by
-    rw [tents.near_eq z i]
-    exact Kernel.setIntegral_tent_le_one model.device model.environment.device.region.seat
-      model.environment.device.region.seat_mem (fun rod => 5 / 2 * rod.r)
-        (fun rod => mul_pos (by norm_num) rod.r_pos) _
-        (norm_zero_le_tent fun rod => mul_pos (by norm_num) rod.r_pos) _
   obtain ⟨releases, grows⟩ := course.above_le_later T_nonneg bounded carries.D_pos.le
-    (carries.memLp T) (M := model.highest k)
-    (fun t side => level_le_highest k _ side) whole
+    (course.memLp_answer_later ((isTimedRate_flowOf sound inRange).later start.t) T_nonneg)
+    (M := model.highest k) (fun t side => level_le_highest k _ side) tents.integral_near_le
   refine (grows t t_mem).trans (add_le_add le_rfl ?_)
   have part : uIcc 0 t ⊆ Icc 0 T := by
     rw [uIcc_of_le t_mem.1]
@@ -220,11 +213,11 @@ theorem biomass_le {h : ℝ → ℝ} (integrable : IntervalIntegrable h volume 0
 
 omit sound inRange in
 /-- The reach rises by at most the integrals of `h`, which is above the gain of the colony, and of
-`h'`, which is above the speed of its cells. -/
+`h'`, which is above the speed of its cells at almost every time. -/
 theorem reach_le {h h' : ℝ → ℝ} (integrable : IntervalIntegrable h volume 0 T)
     (integrable' : IntervalIntegrable h' volume 0 T)
     (le : ∀ t ∈ Icc 0 T, ∑ i, rateAt motion i t * (motion.cell t i).rest.B ≤ h t)
-    (le' : ∀ t ∈ Icc 0 T, spreading motion t ≤ h' t) {t : ℝ} (t_mem : t ∈ Icc 0 T) :
+    (le' : ∀ᵐ t, t ∈ Icc 0 T → spreading motion t ≤ h' t) {t : ℝ} (t_mem : t ∈ Icc 0 T) :
     reachAt limits reach motion t ≤
       reach + (∫ u in 0..t, h u) / (Real.pi * limits.thinnest ^ 2) + ∫ u in 0..t, h' u := by
   have rises := biomass_le solves T_nonneg integrable le t_mem
@@ -234,9 +227,11 @@ theorem reach_le {h h' : ℝ → ℝ} (integrable : IntervalIntegrable h volume 
     uIcc_subset_uIcc_left (by rwa [uIcc_of_le T_nonneg])
   refine add_le_add (add_le_add le_rfl (div_le_div_of_nonneg_right ?_ (by positivity))) ?_
   · linarith
-  · exact intervalIntegral.integral_mono_on t_mem.1
+  · refine intervalIntegral.integral_mono_ae_restrict t_mem.1
       ((intervalIntegrable_spreading solves T_nonneg).mono_set part) (integrable'.mono_set part)
-      fun u u_mem => le' u ⟨u_mem.1, u_mem.2.trans t_mem.2⟩
+      ((ae_restrict_iff' measurableSet_Icc).mpr ?_)
+    filter_upwards [le'] with u le' u_mem
+    exact le' ⟨u_mem.1, u_mem.2.trans t_mem.2⟩
 
 end Laws
 
@@ -372,8 +367,9 @@ theorem exists_quantity_le (limits : model.Limits) (sound : model.isSound)
         exact (bound _ _ range (bears solves u_mem) ((within u u_mem).of_subset
           increase_subset)).trans (mul_le_mul_of_nonneg_left
             (total_increase_le range.quantities_nonneg) C_nonneg))
-      (fun u u_mem => bound' _ _ (inRange_postureAt solves sound inRange u_mem)
-        (bears solves u_mem) (within u u_mem)) t_mem
+      (solves.flow.mono fun u flowing u_mem => bound' _ _ (motion.instant start.t u)
+        (inRange_postureAt solves sound inRange u_mem) (bears solves u_mem) (flowing u_mem)
+          (within u u_mem)) t_mem
     rw [intervalIntegral.integral_const_mul, intervalIntegral.integral_const_mul,
       mul_div_right_comm, add_assoc, ← add_mul] at this
     exact this

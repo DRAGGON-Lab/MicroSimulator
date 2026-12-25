@@ -15,8 +15,8 @@ Two theorems say that a document that passes the check has one answer between ev
 Neither mentions the events. A motion exists for as long as it would go on if no event came, and an
 event ends it where one is due.
 
-The proof reads the document as a `MovingColony`, in which `exists_isCourse` gives a course for as
-long as its contents are bounded. That they are is what `Bounds` proves of all solutions of a
+The proof reads the document as a `MovingColony`, in which `exists_isAnsweredFrom` gives a course
+for as long as its contents are bounded. That they are is what `Bounds` proves of all solutions of a
 document, for any length of time.
 
 A document without signals may have a device without end, where a signal would have no finite
@@ -156,8 +156,12 @@ noncomputable def emptyBox : Device Side :=
 instance : IsFiniteMeasure emptyBox.volume :=
   isFiniteMeasure_boxRegion _ _
 
-/-- Nothing flows through it. -/
-noncomputable abbrev noStream (_ : ℝ) : emptyBox.Flow := 0
+/-- Nothing flows through it, whatever the cells sense. -/
+noncomputable abbrev noStream (_ : ℝ) (_ : Sensed start) : emptyBox.Flow := 0
+
+/-- That is a rate which stays the same. -/
+theorem isTimedRate_noStream : IsTimedRate (noStream (start := start)) :=
+  .of_locallyLipschitz (.const 0)
 
 /-- **The cells of a document without signals, in the empty box.** -/
 noncomputable abbrev alone (inRange : InRange limits reach start) (sound : model.isSound) :=
@@ -171,25 +175,30 @@ variable [none : IsEmpty (Fin model.names.signals)] (inRange : InRange limits re
 /-- A course of the cells alone makes a solution. -/
 theorem isSolution_alone (T_nonneg : 0 ≤ T)
     {p : ℝ → Fin model.names.signals → emptyBox.SoluteField} {z : ℝ → Number start → ℝ}
-    (course : (alone inRange sound).IsCourseFrom (fun _ _ _ => 0) (fun _ => 0) noStream start.t T
+    (course : (alone inRange sound).IsAnsweredFrom (fun _ _ _ => 0) (fun _ => 0) noStream start.t T
       isEmptyElim (numbersOf start.cell) p z) :
     IsOfCells (z T) ∧ model.coupled.IsSolution T start (motionOf (fun _ => isEmptyElim) z) := by
   have numbers (j) : Integrates T (fun t => z t j) fun t =>
-      changeAt (start.t + t) (0, z t) j :=
+      changeAt (start.t + t) (sensedOf (fun _ => isEmptyElim) z t) j :=
     (course.numbers j).congr T_nonneg fun s _ =>
       congrArg (fun reads => changeAt (start.t + s) (reads, z s) j)
         (funext fun _ => funext isEmptyElim)
+  have continuous : ContinuousOn (sensedOf (fun _ => isEmptyElim) z) (Icc 0 T) :=
+    ((continuousOn_const (c := fun _ => isEmptyElim)).prodMk (continuousOn_pi.mpr fun j =>
+      (course.numbers j).continuousOn T_nonneg)).congr fun t _ =>
+        Prod.ext (funext fun _ => funext isEmptyElim) rfl
   have ofCells (u) (u_mem : u ∈ Icc 0 T) : IsOfCells (z u) := isOfCells_of_integrates
-    (s := fun t => (0, z t)) inRange sound (feltOf_le inRange z start.t).choose_spec T_nonneg
-      numbers course.z_start course.z_nonneg u_mem
+    (s := sensedOf (fun _ => isEmptyElim) z) inRange sound
+      (exists_feltOf_le sound inRange continuous start.t).choose_spec T_nonneg numbers
+        course.z_start course.z_nonneg u_mem
   exact ⟨ofCells T ⟨T_nonneg, le_rfl⟩, isSolution_motionOf T_nonneg inRange.orderly.pressed
-    inRange.unpressed inRange.species_nonneg (fun _ _ _ => isEmptyElim)
-    (fun _ _ _ => isEmptyElim) course.z_start ofCells numbers isEmptyElim isEmptyElim
-    isEmptyElim isEmptyElim isEmptyElim isEmptyElim isEmptyElim⟩
+    inRange.unpressed inRange.species_nonneg (fun _ _ _ => isEmptyElim) course.z_start
+    ofCells numbers isEmptyElim isEmptyElim isEmptyElim isEmptyElim isEmptyElim isEmptyElim
+      isEmptyElim⟩
 
 /-- A solution is a course of the cells alone. -/
 theorem isCourse_alone (T_nonneg : 0 ≤ T) (solves : model.coupled.IsSolution T start motion) :
-    (alone inRange sound).IsCourseFrom (fun _ _ _ => 0) (fun _ => 0) noStream start.t T
+    (alone inRange sound).IsAnsweredFrom (fun _ _ _ => 0) (fun _ => 0) noStream start.t T
       isEmptyElim (numbersOf start.cell) (fun _ => isEmptyElim)
         fun t => numbersOf (motion.cell t) := by
   refine ⟨isEmptyElim, congrArg numbersOf solves.cell_start, fun _ _ => isEmptyElim,
@@ -214,10 +223,11 @@ theorem exists_isSolution (sound : model.isSound) (covered : model.coversDevice)
     inRange.unpressed inRange.species_nonneg).nonneg
   rcases isEmpty_or_nonempty (Fin model.names.signals) with none | ⟨⟨k₀⟩⟩
   · -- without signals
-    obtain ⟨p, z, course⟩ := ((alone inRange sound).later start.t).exists_isCourse
-      (level := fun _ _ _ => 0) (D := fun _ => 0) (u := fun _ => 0) (c₀ := isEmptyElim)
-      (z₀ := numbersOf start.cell) (B := B) isEmptyElim T_nonneg isEmptyElim isEmptyElim
-      start_nonneg
+    obtain ⟨p, z, course⟩ := (alone inRange sound).exists_isAnsweredFrom
+      (level := fun _ _ _ => 0) (D := fun _ => 0) (flow := noStream) (u := fun _ => 0)
+      (c₀ := isEmptyElim) (z₀ := numbersOf start.cell) (B := B) start.t isEmptyElim T_nonneg
+      isTimedRate_noStream isEmptyElim isEmptyElim start_nonneg
+      (fun _ _ => (integral_zero _ _).trans_le zero_le_one)
       fun t t_mem p z course => by
         obtain ⟨ofCells, solves⟩ := isSolution_alone inRange sound t_mem.1 course
         have le := (bound t t_mem _ solves).2
@@ -230,11 +240,12 @@ theorem exists_isSolution (sound : model.isSound) (covered : model.coversDevice)
     have bounded := isBounded_device covered k₀
     have finite : IsFiniteMeasure model.device.volume := ⟨by simpa using bounded.measure_lt_top⟩
     obtain ⟨weights, tents⟩ := exists_weights bounded start
-    obtain ⟨p, z, course⟩ := ((moving sound inRange weights).later start.t).exists_isCourse
-      (level := fun k t => model.level k (start.t + t)) (D := model.coupled.D)
-      (u := fun t => model.fluid (start.t + t)) (c₀ := start.c) (z₀ := numbersOf start.cell)
-      (B := B) (fun k => (carries k (isStraight_of_isSound sound) bounded).later start.t) T_nonneg
-      inRange.c_nonneg inRange.c_bounded start_nonneg
+    obtain ⟨p, z, course⟩ := (moving sound inRange weights).exists_isAnsweredFrom
+      (level := model.level) (D := model.coupled.D) (flow := fun t s => flowOf s (model.push t))
+      (c₀ := start.c) (z₀ := numbersOf start.cell) (B := B) start.t
+      (fun k => carries k (isStraight_of_isSound sound) bounded) T_nonneg
+      (isTimedRate_flowOf sound inRange) inRange.c_nonneg inRange.c_bounded start_nonneg
+      tents.integral_near_le
       fun t t_mem p z course => by
         obtain ⟨ofCells, solves⟩ := isSolution_isCourse inRange sound tents t_mem.1 course
         obtain ⟨c_le, le⟩ := bound t t_mem _ solves
@@ -264,14 +275,17 @@ theorem eq_of_isSolution (sound : model.isSound) (covered : model.coversDevice)
     ⟨by rw [cell_eq solves inRange.unpressed t_mem, cell_eq solves' inRange.unpressed t_mem,
       (same t t_mem).2], (same t t_mem).1⟩
   rcases isEmpty_or_nonempty (Fin model.names.signals) with none | ⟨⟨k₀⟩⟩
-  · exact fun t t_mem => ⟨isEmptyElim, ((isCourse_alone inRange sound T_nonneg solves).unique
-      (isCourse_alone inRange sound T_nonneg solves') isEmptyElim T_nonneg t t_mem).2⟩
+  · exact fun t t_mem => ⟨isEmptyElim,
+      ((isCourse_alone inRange sound T_nonneg solves).unique_answered
+      (isCourse_alone inRange sound T_nonneg solves') isEmptyElim isTimedRate_noStream T_nonneg
+        t t_mem).2⟩
   · have bounded := isBounded_device covered k₀
     have finite : IsFiniteMeasure model.device.volume := ⟨by simpa using bounded.measure_lt_top⟩
     obtain ⟨weights, tents⟩ := exists_weights bounded start
-    exact (isCourse_isSolution inRange sound tents T_nonneg solves).unique
+    exact (isCourse_isSolution inRange sound tents T_nonneg solves).unique_answered
       (isCourse_isSolution inRange sound tents T_nonneg solves')
-      (fun k => (carries k (isStraight_of_isSound sound) bounded).later start.t) T_nonneg
+      (fun k => (carries k (isStraight_of_isSound sound) bounded).D_pos.le)
+      (isTimedRate_flowOf sound inRange) T_nonneg
 
 /-- **The postures of two solutions are the same**, and with them all that an event depends on. -/
 theorem posture_eq_of_isSolution (sound : model.isSound) (covered : model.coversDevice)

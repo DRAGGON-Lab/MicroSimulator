@@ -104,6 +104,31 @@ theorem eventually_tent_near (bounded : Bornology.IsBounded model.device.Ω)
 
 variable (inRange : InRange limits reach start) (sound : model.isSound)
 
+/-- **What follows the push of the ports is near at all times at once**, for all that the cells may
+sense. -/
+theorem eventually_push_near {F : Type*} [NormedAddCommGroup F]
+    {f : Alike limits reach start × ℝ³ × Sensed start → F} (continuous : Continuous f) (M : ℝ)
+    {δ : ℝ} (δ_pos : 0 < δ) : ∀ᶠ alike in 𝓝 (self inRange), ∀ t s, ‖s‖ ≤ M →
+      ‖f (alike, model.push t, s) - f (self inRange, model.push t, s)‖ ≤ δ := by
+  obtain ⟨U, -, push_le⟩ := model.exists_norm_push_le
+  filter_upwards [eventually_norm_sub_le continuous (self inRange) (max U M) δ_pos]
+    with alike near t s s_le
+  exact near (model.push t, s) (max_le_max (push_le t) s_le)
+
+include sound in
+/-- **Near colonies have near rates** at all times. -/
+theorem eventually_changeAt_near (M : ℝ) {δ : ℝ} (δ_pos : 0 < δ) :
+    ∀ᶠ alike in 𝓝 (self inRange), ∀ t (s : Sensed start), ‖s‖ ≤ M →
+      ‖(changeAt (start := alike.state) t s : Number start → ℝ) - changeAt t s‖ ≤ δ := by
+  by_cases bounded : Bornology.IsBounded model.device.Ω
+  · exact eventually_push_near inRange (locallyLipschitz_changeOf_along sound
+      (locallyLipschitz_felt sound bounded)).continuous M δ_pos
+  · filter_upwards [eventually_norm_sub_le (locallyLipschitz_changeOf sound).continuous
+      (self inRange) (max 0 M) δ_pos] with alike near t s s_le
+    unfold changeAt
+    simp only [feltOf_eq_zero bounded]
+    exact near (0, s) (max_le_max norm_zero.le s_le)
+
 /-- **Near starts give near colonies.** -/
 theorem eventually_isNear {μ : Measure ℝ³}
     {weights : ∀ alike : Alike limits reach start, Weights alike.state μ} {M δ : ℝ} (δ_pos : 0 < δ)
@@ -114,43 +139,12 @@ theorem eventually_isNear {μ : Measure ℝ³}
     ∀ᶠ alike in 𝓝 (self inRange),
       (moving sound inRange (weights (self inRange))).IsNear
         (moving (start := alike.state) sound alike.inRange (weights alike)) M δ := by
-  obtain ⟨K, K_nonneg, felt_near⟩ := exists_feltOf_sub_le limits reach start
-  -- what the cells feel follows their radii, and the rates follow what they feel
-  obtain ⟨L, L_nonneg, follows⟩ := IsLipschitzWithin.of_locallyLipschitz (R := max K M)
-    ((locallyLipschitz_changeOf sound).at_self inRange)
-  have radii : ∀ᶠ alike in 𝓝 (self inRange), ∀ i,
-      |(alike.cell i).rest.r - (start.cell i).rest.r| < δ / (2 * (L * K + 1)) :=
-    eventually_all.mpr fun i =>
-      Metric.tendsto_nhds.mp ((continuous_r i).tendsto (self inRange)) _ (by positivity)
-  filter_upwards [near_near, around_near, radii,
-    eventually_norm_sub_le (locallyLipschitz_changeOf sound).continuous (self inRange)
-      (max K M) (half_pos δ_pos),
+  filter_upwards [near_near, around_near, eventually_changeAt_near inRange sound M δ_pos,
     eventually_norm_sub_le (locallyLipschitz_givesOf sound).continuous (self inRange) M
       δ_pos,
     eventually_norm_sub_le (locallyLipschitz_breaksOf sound).continuous (self inRange) M
-      δ_pos] with alike near_le around_le radii change_le gives_le breaks_le
-  refine ⟨fun z _ => near_le z, fun z _ => around_le z, fun t s s_le => ?_, gives_le, breaks_le⟩
-  let w (alike : Alike limits reach start) (i : start.alive) : Felt :=
-    feltOf (start := alike.state) s.2 i t
-  have w_le (alike) : ‖w alike‖ ≤ K := (pi_norm_le_iff_of_nonneg K_nonneg).mpr fun i =>
-    (felt_near t alike alike s.2 s.2 i).1
-  have w_near : ‖w alike - w (self inRange)‖ ≤ K * (δ / (2 * (L * K + 1))) := by
-    refine (pi_norm_le_iff_of_nonneg (by positivity)).mpr fun i => ?_
-    refine (felt_near t alike (self inRange) s.2 s.2 i).2.trans
-      (mul_le_mul_of_nonneg_left ?_ K_nonneg)
-    rw [sub_self, norm_zero, zero_add]
-    exact (radii i).le
-  have first := change_le (w alike, s) (max_le_max (w_le alike) s_le)
-  have second := follows (w alike, s) (w (self inRange), s) (max_le_max (w_le alike) s_le)
-    (max_le_max (w_le _) s_le)
-  rw [Prod.mk_sub_mk, sub_self, Prod.norm_mk, norm_zero, max_eq_left (norm_nonneg _)] at second
-  have small : L * (K * (δ / (2 * (L * K + 1)))) ≤ δ / 2 := by
-    have : 0 ≤ L * K := by positivity
-    rw [show L * (K * (δ / (2 * (L * K + 1)))) = L * K / (L * K + 1) * (δ / 2) by field_simp]
-    exact mul_le_of_le_one_left (by positivity) (div_le_one_of_le₀ (by linarith) (by positivity))
-  refine (norm_sub_le_norm_sub_add_norm_sub _ _ _).trans ((add_le_add first
-    (second.trans ((mul_le_mul_of_nonneg_left w_near L_nonneg).trans small))).trans_eq
-      (add_halves δ))
+      δ_pos] with alike near_le around_le change_le gives_le breaks_le
+  exact ⟨fun z _ => near_le z, fun z _ => around_le z, change_le, gives_le, breaks_le⟩
 
 /-- **Near colonies take at most one multiple of what they read.** -/
 theorem exists_takes_le {μ : Measure ℝ³}
@@ -181,7 +175,7 @@ theorem exists_takes_le {μ : Measure ℝ³}
 /-! ### Near starts have near solutions -/
 
 /-- **Near colonies alike have near courses**, in any device whose weights are near where the
-colonies are. Their starts may lie at near times. -/
+colonies are, and in flows that answer them alike. Their starts may lie at near times. -/
 theorem exists_course_near {device : Device Side} [IsFiniteMeasure device.volume]
     (weights : ∀ alike : Alike limits reach start, Weights alike.state device.volume)
     (near_near : ∀ δ > 0, ∀ᶠ alike in 𝓝 (self inRange),
@@ -192,30 +186,30 @@ theorem exists_course_near {device : Device Side} [IsFiniteMeasure device.volume
         |((weights alike).around z i).w x - ((weights (self inRange)).around z i).w x| ≤ δ)
     {level : Fin model.names.signals → ℝ → Side → ℝ} {D : Fin model.names.signals → ℝ}
     {u : ℝ → device.Flow} {T : ℝ} (T_nonneg : 0 ≤ T)
-    (carries : ∀ k, device.Carries (level k) (D k) u) (measurable : StronglyMeasurable u)
-    (bounded : ∃ U, ∀ t, ‖u t‖ ≤ U)
+    (carries : ∀ k, device.Carries (level k) (D k) u)
+    {flow : Alike limits reach start → ℝ → Sensed start → device.Flow}
+    (answers : ∀ alike, IsTimedRate (flow alike))
+    (flow_near : ∀ M, ∀ δ > 0, ∀ᶠ alike in 𝓝 (self inRange), ∀ t s, ‖s‖ ≤ M →
+      ‖flow alike t s - flow (self inRange) t s‖ ≤ δ)
     {c₀ : Fin model.names.signals → Lp ℝ 2 device.volume} {z₀ : Number start → ℝ}
     {p : ℝ → Fin model.names.signals → device.SoluteField} {z : ℝ → Number start → ℝ}
-    (course : (moving sound inRange (weights (self inRange))).IsCourseFrom
-      level D u start.t T c₀ z₀ p z) {ε : ℝ} (ε_pos : 0 < ε) :
+    (course : (moving sound inRange (weights (self inRange))).IsAnsweredFrom
+      level D (flow (self inRange)) start.t T c₀ z₀ p z) {ε : ℝ} (ε_pos : 0 < ε) :
     ∃ δ > 0, ∀ᶠ alike in 𝓝 (self inRange), ∀ c₀' z₀' p' z', ∀ T' ∈ Icc 0 T,
       |alike.t - start.t| ≤ δ → alike.t + T' ≤ start.t + T →
         (∀ k, ‖c₀' k - c₀ k‖ ≤ δ) → ‖z₀' - z₀‖ ≤ δ →
-          (moving (start := alike.state) sound alike.inRange (weights alike)).IsCourseFrom
-            level D u alike.t T' c₀' z₀' p' z' →
+          (moving (start := alike.state) sound alike.inRange (weights alike)).IsAnsweredFrom
+            level D (flow alike) alike.t T' c₀' z₀' p' z' →
               ∀ t ∈ Icc 0 T', (∀ k, ‖(p' t k).fst - (p t k).fst‖ < ε) ∧ ‖z' t - z t‖ < ε := by
-  -- the flow is the same whatever the cells do
-  have answers : IsTimedRate fun t (_ : Sensed start) => u t :=
-    ⟨fun _ => ⟨0, le_rfl, fun _ _ _ _ _ => by simp⟩, bounded, fun _ => measurable⟩
-  obtain ⟨M, course_near⟩ := MovingColony.IsCourse.exists_near course carries answers T_nonneg
+  obtain ⟨M, course_near⟩ := MovingColony.IsCourse.exists_near course carries (answers _) T_nonneg
   obtain ⟨L, takes_le⟩ := exists_takes_le inRange sound weights M
   obtain ⟨δ, δ_pos, course_near⟩ := course_near L ε ε_pos
   refine ⟨δ, δ_pos, ?_⟩
   filter_upwards [eventually_isNear inRange sound (M := M) δ_pos (near_near δ δ_pos)
-    (around_near δ δ_pos), takes_le] with alike isNear takes_le
+    (around_near δ δ_pos), takes_le, flow_near M δ δ_pos] with alike isNear takes_le flow_near
   intro c₀' z₀' p' z' T' T'_mem t_near ends c₀_near z₀_near course'
-  exact course_near _ _ isNear takes_le answers (fun _ _ _ => by simpa using δ_pos.le) alike.t
-    c₀' z₀' p' z' T' T'_mem t_near ends c₀_near z₀_near course'
+  exact course_near _ _ isNear takes_le (answers alike) flow_near alike.t c₀' z₀' p' z' T'
+    T'_mem t_near ends c₀_near z₀_near course'
 
 /-- The solutions from near colonies alike are near a motion for as long as the clock shows no more
 than at its end. -/
@@ -231,7 +225,7 @@ private def SolutionsNearUntil (inRange : InRange limits reach start) (T : ℝ)
 
 /-- **The solutions from near colonies alike are near** a motion for the time `T`: the signals to
 within `ε` in the mean square, and the numbers of the cells to within `ε`. The clocks at the two
-starts are near as well, since the fluid follows the clock. -/
+starts are near as well, since the push of the ports follows the clock. -/
 def SolutionsNear (inRange : InRange limits reach start) (T : ℝ) (motion : MotionFrom start)
     (ε : ℝ) : Prop :=
   ∃ δ > 0, ∀ᶠ alike in 𝓝 (self inRange), |alike.t - start.t| ≤ δ →
@@ -255,7 +249,9 @@ private theorem solutionsNear_of_isEmpty [none : IsEmpty (Fin model.names.signal
   obtain ⟨δ, δ_pos, course_near⟩ := exists_course_near inRange sound weights
     (fun δ δ_pos => .of_forall fun _ _ _ _ => same δ δ_pos _)
     (fun δ δ_pos => .of_forall fun _ _ _ _ => same δ δ_pos _)
-    T_nonneg isEmptyElim stronglyMeasurable_const ⟨0, fun _ => norm_zero.le⟩
+    T_nonneg (u := fun _ => 0) isEmptyElim (flow := fun _ => noStream)
+    (fun _ => isTimedRate_noStream)
+    (fun _ δ δ_pos => .of_forall fun _ _ _ _ => by simpa using δ_pos.le)
     (isCourse_alone inRange sound T_nonneg solves) ε_pos
   refine ⟨δ, δ_pos, ?_⟩
   filter_upwards [course_near]
@@ -282,8 +278,9 @@ private theorem solutionsNear_of_isBounded
         (fun _ => Rat.cast_pos.mpr model.degradationRadius.2) (fun _ _ _ => rfl)
           (fun _ => continuous_const) _ δ_pos)
     T_nonneg (fun k => carries k (isStraight_of_isSound sound) bounded)
-    (model.stronglyMeasurable_fluid bounded)
-    ((model.exists_norm_fluid_le bounded).imp fun _ => And.right)
+    (flow := fun alike t s => flowOf (start := alike.state) s (model.push t))
+    (fun alike => isTimedRate_flowOf (start := alike.state) sound alike.inRange)
+    (fun M _ => eventually_push_near inRange (locallyLipschitz_flowOf sound).continuous M)
     (isCourse_isSolution inRange sound (tents (self inRange)) T_nonneg solves) ε_pos
   refine ⟨δ, δ_pos, ?_⟩
   filter_upwards [course_near]

@@ -23,12 +23,6 @@ open Document
 
 variable (model : Model)
 
-/-- **The flow answers the cells**: the document says so, and has a lattice to solve it on. -/
-def answers : Bool :=
-  match model.environment.device with
-  | .chamber _ (some _) _ _ => model.flowFeedback.enabled
-  | _ => false
-
 /-- The radius over which a cell acts on the fluid. -/
 noncomputable def averagingRadius : ℝ :=
   (model.flowFeedback.averagingRadius : ℚ)
@@ -43,6 +37,22 @@ noncomputable def crowding {ι : Type} [Fintype ι] (x : ι → RodPlace ℝ³) 
     crowdAround model.device model.environment.device.region.seat model.averagingRadius
       (model.flowFeedback.hindrance : ℚ) (model.flowFeedback.maxVolumeFraction : ℚ) x i
   else 0
+
+/-- No cell is crowded by more than some bound, however many there are, as only so much of the space
+around it counts as full. -/
+theorem exists_crowding_le : ∃ C : ℝ, 0 ≤ C ∧
+    ∀ {ι : Type} [Fintype ι] (x : ι → RodPlace ℝ³) (i : ι), model.crowding x i ≤ C := by
+  have cap := model.flowFeedback.maxVolumeFraction.2
+  have k_nonneg : (0 : ℝ) ≤ (model.flowFeedback.hindrance : ℚ) := by
+    exact_mod_cast model.flowFeedback.hindrance.2
+  have cap_pos : (0 : ℝ) < (model.flowFeedback.maxVolumeFraction : ℚ) := Rat.cast_pos.mpr cap.1
+  have cap_lt : ((model.flowFeedback.maxVolumeFraction : ℚ) : ℝ) < 1 := by exact_mod_cast cap.2
+  have most := MicroSimulator.crowding_nonneg k_nonneg cap_pos.le cap_lt
+  refine ⟨_, most, fun x i => ?_⟩
+  unfold crowding
+  split_ifs
+  · exact crowdAround_le k_nonneg cap_pos cap_lt x i
+  · exact most
 
 /-- No cell is crowded by less than nothing. -/
 theorem crowding_nonneg {ι : Type} [Fintype ι] (x : ι → RodPlace ℝ³) (i : ι) :

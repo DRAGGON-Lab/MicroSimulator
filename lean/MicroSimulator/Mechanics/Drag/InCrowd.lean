@@ -74,6 +74,39 @@ theorem le_acrossIn : dragAcross μ l r ≤ acrossIn μ l r c := by
   unfold acrossIn
   linarith
 
+/-- **The drag is at most a multiple of the length of a cell**, for a crowding that is at most a
+given one. -/
+theorem acrossIn_le : acrossIn μ l r c ≤ 11 * Real.pi * μ * (1 + c) * (l + 2 * r) := by
+  have pull_nonneg : 0 ≤ Real.pi * μ * (l + 2 * r) := by positivity
+  have open_le : dragAcross μ l r ≤ 8 * (Real.pi * μ * (l + 2 * r)) := by
+    obtain ⟨m_nonneg, m_lt⟩ := eccentricitySq_mem l_nonneg r_pos
+    have least := one_le_denominator_across m_nonneg m_lt
+    unfold dragAcross
+    calc _ ≤ 6 * Real.pi * μ * (l / 2 + r) * (8 / 3) :=
+          mul_le_mul_of_nonneg_left (div_le_self (by norm_num) least) (by positivity)
+      _ = _ := by ring
+  have radius_le : equivalentRadius l r ≤ l + 2 * r := by
+    have base : r ^ 2 * (3 / 4 * l + r) ≤ (l + 2 * r) ^ 3 := by
+      have : 0 ≤ l * r ^ 2 := by positivity
+      have : 0 ≤ l ^ 2 * r := by positivity
+      have : 0 ≤ l ^ 3 := by positivity
+      have : 0 ≤ r ^ 3 := by positivity
+      nlinarith
+    unfold equivalentRadius
+    refine (Real.rpow_le_rpow (by positivity) base (by norm_num)).trans_eq ?_
+    exact Real.pow_rpow_inv_natCast (n := 3) (by positivity) (by norm_num)
+  have bed_le : bedDrag μ l r c ≤ 6 * (Real.pi * μ * (l + 2 * r)) * c := by
+    unfold bedDrag
+    calc _ ≤ 6 * Real.pi * μ * (l + 2 * r) * c := by gcongr
+      _ = _ := by ring
+  have bed_nonneg := bedDrag_nonneg μ_pos.le c_nonneg l_nonneg r_pos.le
+  obtain ⟨-, slender⟩ := slenderness_mem (L := l + 2 * r) (r := r)
+  have bed : (1 + 0.72 * slenderness (l + 2 * r) r) * bedDrag μ l r c ≤
+      1.72 * (6 * (Real.pi * μ * (l + 2 * r)) * c) :=
+    mul_le_mul (by linarith) bed_le bed_nonneg (by norm_num)
+  unfold acrossIn crowdedAcross
+  nlinarith [mul_nonneg pull_nonneg c_nonneg]
+
 /-- A crowd only adds to the resistance to tumbling. -/
 theorem le_tumbleIn : dragTumble μ l r ≤ tumbleIn μ l r c :=
   le_mul_of_one_le_right (dragTumble_pos μ_pos l_nonneg r_pos).le

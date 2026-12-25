@@ -30,6 +30,7 @@ public import MicroSimulator.Mechanics.Contact.Force.Load
 public import MicroSimulator.Mechanics.Contact.Force.JointForce
 public import MicroSimulator.Mechanics.Contact.Force.TwoLengths
 public import MicroSimulator.Mechanics.Chains
+public import MicroSimulator.Mechanics.HoldingBack
 public import MicroSimulator.Mechanics.Links
 public import MicroSimulator.Mechanics.PushedCell
 public import MicroSimulator.Mechanics.PushedColony
@@ -50,6 +51,7 @@ a cell. `Surface` and `ColonyForce` add up all that pushes on a cell of a colony
 that the drag on a cell has no jump either, down to the length of a sphere, `InCrowd` the same of a
 cell in a crowd, `Answer` that a cell takes energy from the fluid by what it resists of its
 velocity, and `PushedCell` that the motion of a cell that is pushed has no jump. `PushedColony` says
-so of all the cells of a colony at once, and bounds how fast they move. `TwoLengths` shows that a
-length set by the load of the same instant can have two values.
+so of all the cells of a colony at once, and bounds how fast they move. `HoldingBack` says it of
+what those cells do to the fluid. `TwoLengths` shows that a length set by the load of the same
+instant can have two values.
 -/

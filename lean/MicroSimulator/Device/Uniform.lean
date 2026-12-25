@@ -37,6 +37,14 @@ theorem uniformVelocity_zero : device.uniformVelocity 0 = 0 := by
   rw [dite_eq_left MemLp.zero']
   exact MemLp.toLp_zero _
 
+/-- In a device of infinite volume there is none but rest. -/
+theorem uniformVelocity_eq_zero (endless : ¬ IsFiniteMeasure device.volume) (w : ℝ³) :
+    device.uniformVelocity w = 0 := by
+  by_cases rest : w = 0
+  · rw [rest, uniformVelocity_zero]
+  · refine dite_eq_right fun finite => endless ⟨?_⟩
+    exact ((memLp_const_iff (by norm_num) (by norm_num)).mp finite).resolve_left rest
+
 /-- In a device of finite volume it varies continuously with the velocity. -/
 theorem uniformVelocity_eq [IsFiniteMeasure device.volume] (w : ℝ³) :
     device.uniformVelocity w = Lp.constL 2 device.volume ℝ w :=

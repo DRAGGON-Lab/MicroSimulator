@@ -5,6 +5,7 @@ public import MicroSimulator.Foundations.Coordinates
 public import MicroSimulator.Foundations.Integrates
 public import MicroSimulator.Foundations.Iterated
 public import MicroSimulator.Foundations.Lipschitz
+public import MicroSimulator.Foundations.LocallyLipschitz
 public import MicroSimulator.Foundations.Nearest
 public import MicroSimulator.Foundations.Resisted
 public import MicroSimulator.Foundations.Steady
@@ -19,5 +20,6 @@ quantity that is the integral of its rate, and `Iterated` finds a course that de
 `Nearest` gives the nearest point of a ball, an interval, and a cylinder, `Steady` functions that
 have no jump on a set, and `WeightedGraph` the Laplacian of a graph and when it is positive
 definite. `Lipschitz` is what changes little where its argument does, as long as that is bounded,
-and `Resisted` the one motion at which a force and a resistance balance.
+and `LocallyLipschitz` what does so near each point. `Resisted` is the one motion at which a force
+and a resistance balance.
 -/

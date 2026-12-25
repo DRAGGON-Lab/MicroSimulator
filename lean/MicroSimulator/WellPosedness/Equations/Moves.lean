@@ -9,9 +9,9 @@ public import MicroSimulator.Mechanics.PushedColony /- drift, turn, press -/
 
 A cell moves where the fluid carries it, where its contacts push it, and along its axis where it
 swims. It turns with the fluid and by its contacts. This module states the velocity of a cell, its
-turn, and how fast its load presses it shorter as functions of the posture of the colony,
-`Model.drifting`, `Model.rotating`, and `Model.shortening`, and shows that they are those of the
-coupled model.
+turn, and how fast its load presses it shorter as functions of the flow and of the posture of the
+colony, `Model.drifting`, `Model.rotating`, and `Model.shortening`, and shows that they are those of
+the coupled model.
 -/
 
 @[expose] public section
@@ -25,7 +25,7 @@ open Document Monomial
 
 namespace Model
 
-variable {model : Model} (now : model.Posture) (i : now.alive)
+variable {model : Model} (u : Lp ℝ³ 2 model.device.volume) (now : model.Posture) (i : now.alive)
 
 /-- **The speed at which a cell swims**, backward where it is negative. -/
 noncomputable def swimmingOf (now : model.Posture) (i : now.alive) : ℝ :=
@@ -34,7 +34,7 @@ noncomputable def swimmingOf (now : model.Posture) (i : now.alive) : ℝ :=
 /-- **The velocity that carries a cell**: what it feels of that of the fluid, and its own along its
 axis. The thrust of a cell that swims moves it as fluid of that velocity would. -/
 noncomputable def carrying : ℝ³ :=
-  (model.felt now.t (now.rod i)).1 + swimmingOf now i • (now.rod i).p
+  (model.felt u (now.rod i)).1 + swimmingOf now i • (now.rod i).p
 
 /-- **How crowded a cell is.** -/
 noncomputable def crowdedBy : ℝ :=
@@ -50,14 +50,14 @@ noncomputable def drifting : ℝ³ :=
   if model.holds (now.cell i).mark then 0 else
   drift (model.environment.viscosity : ℚ) (model.environment.friction : ℚ) (crowdedBy now i)
     (now.rod i).place
-    (carrying now i) (now.g i)
+    (carrying u now i) (now.g i)
 
 /-- **How fast its axis turns.** -/
 noncomputable def rotating : ℝ³ :=
   if model.holds (now.cell i).mark then 0 else
   turn (model.environment.viscosity : ℚ) (model.environment.friction : ℚ) (crowdedBy now i)
     (now.rod i).place
-    (model.felt now.t (now.rod i)).2 (now.g i)
+    (model.felt u (now.rod i)).2 (now.g i)
 
 /-- **How fast its load presses it shorter.** -/
 noncomputable def shortening : ℝ :=
@@ -76,27 +76,24 @@ theorem yielding_eq : model.coupled.yielding now i = shortening (model := model)
   rfl
 
 /-- A cell of the coupled model moves so. -/
-theorem velocity_eq (flowing : now.u = (model.fluid now.t).1) :
-    model.coupled.velocity now i = drifting (model := model) now.toPosture i := by
+theorem velocity_eq :
+    model.coupled.velocity now i = drifting (model := model) now.u now.toPosture i := by
   unfold CoupledModel.velocity drifting
   refine ite_congr rfl (fun _ => rfl) fun _ => ?_
   unfold CoupledModel.balance
   have swims : ((model.coupled.resistance now i).balance
       (model.coupled.dragKernel.read (now.rod i) now.u) (now.g i).F).swimming
         (model.coupled.rules.swimming (model.coupled.reading now i)) =
-          (model.coupled.resistance now i).balance (carrying now.toPosture i) (now.g i).F := by
-    rw [flowing]
-    rfl
+          (model.coupled.resistance now i).balance (carrying now.u now.toPosture i)
+            (now.g i).F := rfl
   rw [swims, Resistance.v_balance, ← map_add]
   rfl
 
 /-- It turns so. -/
-theorem turning_eq (flowing : now.u = (model.fluid now.t).1) :
-    model.coupled.turning now i = rotating (model := model) now.toPosture i := by
+theorem turning_eq :
+    model.coupled.turning now i = rotating (model := model) now.u now.toPosture i := by
   unfold CoupledModel.turning rotating
-  refine ite_congr rfl (fun _ => rfl) fun _ => ?_
-  rw [flowing]
-  rfl
+  exact ite_congr rfl (fun _ => rfl) fun _ => rfl
 
 end Instant
 
@@ -127,7 +124,7 @@ theorem InRange.places_mem (within : InRange limits reach now.toState) (bears : 
 
 /-- A cell stays where it is in a model without mechanics. -/
 theorem drifting_eq_zero (none : model.mechanics.enabled = false) (i : now.alive) :
-    drifting now i = 0 := by
+    drifting u now i = 0 := by
   unfold drifting holds
   rw [none, Bool.not_false, Bool.or_true, ite_eq_left rfl]
 

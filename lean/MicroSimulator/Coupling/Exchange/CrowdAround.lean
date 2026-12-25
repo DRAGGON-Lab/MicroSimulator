@@ -54,6 +54,12 @@ theorem crowdAround_nonneg (k_nonneg : 0 ≤ k) (cap_pos : 0 < cap) (cap_lt_one 
   crowding_nonneg k_nonneg (le_min (le_max_left _ _) cap_pos.le)
     ((min_le_right _ _).trans_lt cap_lt_one)
 
+/-- Nor by more than the greatest fraction does. -/
+theorem crowdAround_le (k_nonneg : 0 ≤ k) (cap_pos : 0 < cap) (cap_lt_one : cap < 1)
+    {ι : Type*} [Fintype ι] (x : ι → RodPlace ℝ³) (i : ι) :
+    crowdAround device seat R k cap x i ≤ crowding k cap :=
+  crowding_mono k_nonneg (le_min (le_max_left _ _) cap_pos.le) (min_le_right _ _) cap_lt_one
+
 /-- **The scale of a tent varies with its place without a jump**, wherever the place is. -/
 theorem isSteady_tentScale (bounded : Bornology.IsBounded device.Ω) (R_pos : 0 < R) :
     IsSteady Set.univ (tentScale device R) := by
