@@ -64,6 +64,14 @@ theorem Device.Carries.later (carries : device.Carries level D u) (a : ℝ) :
   level_nonneg _ := carries.level_nonneg _
   level_bounded := carries.level_bounded.imp fun _ le t => le _
 
+/-- What carries a signal in one flow does so in every flow of limited energy. -/
+theorem Device.Carries.in_flow (carries : device.Carries level D u) {u' : ℝ → device.Flow}
+    (measurable : AEStronglyMeasurable u' MeasureTheory.volume) (bounded : ∃ U, ∀ t, ‖u' t‖ ≤ U) :
+    device.Carries level D u' :=
+  { carries with
+    measurable := measurable
+    bounded := bounded }
+
 /-- The flow is square-integrable in time. -/
 theorem Device.Carries.memLp (carries : device.Carries level D u) (T : ℝ) :
     MemLp u 2 (MeasureTheory.volume.restrict (Icc 0 T)) := by

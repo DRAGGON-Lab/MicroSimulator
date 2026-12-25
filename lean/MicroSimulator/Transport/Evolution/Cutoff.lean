@@ -170,7 +170,7 @@ theorem exists_isMild_of_bound {S : SpreadingLaw E} {F : ℝ → E → E} {K C R
     ∃ y, IsMild S F T y₀ y ∧ ∀ t ∈ Icc 0 T, ‖y t‖ ≤ R := by
   have R_nonneg : 0 ≤ R := (norm_nonneg _).trans start_le
   obtain ⟨y, mild⟩ := exists_isMild spreading T_mem (isReaction_retract K_nonneg R_nonneg reaction)
-    (by positivity) y₀
+    y₀
   have below := lt_of_continuousOn (spreading.continuousOn mild.law).norm
     (by rwa [mild.start]) fun t t_mem within =>
       bound t t_mem y (mild.of_retract spreading t_mem within) within

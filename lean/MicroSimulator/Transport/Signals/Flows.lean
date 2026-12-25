@@ -20,6 +20,10 @@ zero in the ports is orthogonal to the flow, `Flow.inner_slope`. The flux `c u` 
 signal `c` is therefore orthogonal to the gradient of `c`, `Flow.inner_flux`, because `c ∇c` is the
 gradient of `c² / 2`. And the flux of any signal is orthogonal to the gradient of a cut of it,
 `Flow.inner_flux_cut`. No bound on the velocity enters.
+
+What a flow moves of one concentration along another it moves back of the other along the first,
+`Flow.inner_flux_add`. So where two flows differ, what the difference carries of a signal is told by
+the gradient of that signal.
 -/
 
 @[expose] public section
@@ -202,6 +206,97 @@ theorem inner_flux (u : device.Flow) {w : device.differences} {M : ℝ}
     rw [same]
 
 end Flow
+
+/-! ### Two concentrations in one flow -/
+
+/-- The product of two test fields, of which one is zero in the ports, is a test field. -/
+theorem IsTestSolute.mul {level : σ → ℝ} {φ ψ : ℝ³ → ℝ} (test : device.IsTestSolute level φ)
+    (test' : device.IsTestSolute 0 ψ) : device.IsTestSolute 0 fun x => φ x * ψ x where
+  smooth := test.smooth.mul test'.smooth
+  compact := test'.compact.mul_left
+  at_port i := by
+    filter_upwards [test'.at_port i] with x zero
+    simp [zero]
+
+/-- **What a flow moves of one concentration along another** it moves back of the other along the
+first, if one of them is zero in the ports: `∇(c e) = c ∇e + e ∇c`, and the flow makes nothing of
+the product. Here the flow is bounded. -/
+theorem inner_carry_add {u : Lp ℝ³ 2 device.volume} {b : Lp ℝ³ ⊤ device.volume}
+    (same : b =ᵐ[device.volume] u) (passes : ∀ w : device.differences, ⟪u, w.1.snd⟫ = 0)
+    {level : σ → ℝ} {c : device.SoluteField} (c_mem : c ∈ device.solutes level)
+    (e : device.differences) :
+    ⟪device.carry b c.fst, e.1.snd⟫ + ⟪device.carry b e.1.fst, c.snd⟫ = 0 := by
+  have first : Continuous fun c : device.SoluteField => c.fst := WithLp.continuous_fst 2 _ _
+  have second : Continuous fun c : device.SoluteField => c.snd := WithLp.continuous_snd 2 _ _
+  have closed : IsClosed {c : device.SoluteField |
+      ⟪device.carry b c.fst, e.1.snd⟫ + ⟪device.carry b e.1.fst, c.snd⟫ = 0} :=
+    isClosed_eq ((((device.carry b).continuous.comp first).inner continuous_const).add
+      (continuous_const.inner second)) continuous_const
+  refine closed.closure_subset_iff.mpr ?_ c_mem
+  rintro c ⟨φ, test, value, slope⟩
+  have continuous : Continuous fun e : device.differences =>
+      ⟪device.carry b c.fst, e.1.snd⟫ + ⟪device.carry b e.1.fst, c.snd⟫ :=
+    (continuous_const.inner (second.comp continuous_subtype_val)).add
+      (((device.carry b).continuous.comp (first.comp continuous_subtype_val)).inner
+        continuous_const)
+  refine differences_induction (P := fun e =>
+    ⟪device.carry b c.fst, e.1.snd⟫ + ⟪device.carry b e.1.fst, c.snd⟫ = 0)
+      (isClosed_eq continuous continuous_const) (fun ψ test' => ?_) e
+  have none := passes ⟨(test.mul test').pair, (test.mul test').pair_mem⟩
+  rw [(test.mul test').inner_slope] at none
+  rw [L2.inner_def, L2.inner_def, ← integral_add (L2.integrable_inner _ _)
+    (L2.integrable_inner _ _), ← none]
+  refine integral_congr_ae ?_
+  filter_upwards [device.coeFn_carry b c.fst, device.coeFn_carry b test'.pair.fst, value, slope,
+    test'.memLp.coeFn_toLp, test'.memLp_gradient.coeFn_toLp, same]
+    with x carried carried' value slope value' slope' same
+  have value' : test'.pair.fst x = ψ x := value'
+  have slope' : test'.pair.snd x = ∇ ψ x := slope'
+  have product : ∇ (fun x => φ x * ψ x) x = φ x • ∇ ψ x + ψ x • ∇ φ x := by
+    refine HasGradientAt.gradient ?_
+    have both := (test.smooth.differentiable (by simp) x).hasGradientAt.hasFDerivAt.mul
+      (test'.smooth.differentiable (by simp) x).hasGradientAt.hasFDerivAt
+    rw [hasGradientAt_iff_hasFDerivAt, map_add, map_smul, map_smul]
+    exact both
+  rw [carried, carried', value, slope, value', slope', same, product, inner_add_right,
+    real_inner_smul_left, real_inner_smul_left, real_inner_smul_right, real_inner_smul_right]
+
+/-- **The same in every flow of finite energy**, for bounded concentrations. -/
+theorem Flow.inner_flux_add (u : device.Flow) {level : σ → ℝ} {c : device.SoluteField}
+    (c_mem : c ∈ device.solutes level) (e : device.differences) {M N : ℝ}
+    (c_le : ∀ᵐ x ∂device.volume, |c.fst x| ≤ M) (e_le : ∀ᵐ x ∂device.volume, |e.1.fst x| ≤ N)
+    {F G : Lp ℝ³ 2 device.volume} (F_eq : F =ᵐ[device.volume] fun x => c.fst x • u.1 x)
+    (G_eq : G =ᵐ[device.volume] fun x => e.1.fst x • u.1 x) :
+    ⟪F, e.1.snd⟫ + ⟪G, c.snd⟫ = 0 := by
+  have limited {a : Lp ℝ 2 device.volume} {A : ℝ} (a_le : ∀ᵐ x ∂device.volume, |a x| ≤ A)
+      (q : Lp ℝ³ 2 device.volume) : MemLp (fun x => a x • q x) 2 device.volume := by
+    refine (Lp.memLp q).of_le_mul (c := A) ((Lp.aestronglyMeasurable a).smul
+      (Lp.aestronglyMeasurable q)) ?_
+    filter_upwards [a_le] with x le
+    rw [norm_smul]
+    exact mul_le_mul_of_nonneg_right le (norm_nonneg _)
+  have product := (limited c_le e.1.snd).add (limited e_le c.snd)
+  have moved {v F G : Lp ℝ³ 2 device.volume} (F_eq : F =ᵐ[device.volume] fun x => c.fst x • v x)
+      (G_eq : G =ᵐ[device.volume] fun x => e.1.fst x • v x) :
+      ⟪F, e.1.snd⟫ + ⟪G, c.snd⟫ = ⟪v, product.toLp⟫ := by
+    rw [L2.inner_def, L2.inner_def, L2.inner_def, ← integral_add (L2.integrable_inner _ _)
+      (L2.integrable_inner _ _)]
+    refine integral_congr_ae ?_
+    filter_upwards [F_eq, G_eq, product.coeFn_toLp] with x first second third
+    rw [first, second, third, Pi.add_apply, inner_add_right, real_inner_smul_left,
+      real_inner_smul_left, real_inner_smul_right, real_inner_smul_right]
+  rw [moved F_eq G_eq]
+  refine induction (P := fun v => ⟪v, product.toLp⟫ = 0)
+    (isClosed_eq (continuous_id.inner continuous_const) continuous_const) (fun v mem => ?_) u
+  obtain ⟨⟨V, v_le⟩, passes⟩ := mem
+  have bounded : MemLp v ⊤ device.volume :=
+    memLp_top_of_bound (Lp.aestronglyMeasurable v) V v_le
+  have carried (f : Lp ℝ 2 device.volume) :
+      device.carry bounded.toLp f =ᵐ[device.volume] fun x => f x • v x := by
+    filter_upwards [device.coeFn_carry bounded.toLp f, bounded.coeFn_toLp] with x one two
+    rw [one, two]
+  rw [← moved (carried c.fst) (carried e.1.fst)]
+  exact inner_carry_add bounded.coeFn_toLp passes c_mem e
 
 end Device
 

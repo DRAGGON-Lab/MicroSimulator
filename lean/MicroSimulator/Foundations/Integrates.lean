@@ -1,6 +1,7 @@
 module
 
 public import Mathlib.Analysis.ODE.Gronwall /- le_gronwallBound_of_liminf_deriv_right_le -/
+public import Mathlib.MeasureTheory.Function.L2Space /- MemLp.integrable_sq -/
 public import Mathlib.MeasureTheory.Integral.IntervalIntegral.AbsolutelyContinuousFun /- products -/
 public import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus /- d/dt ∫ -/
 public import Mathlib.MeasureTheory.Integral.IntervalIntegral.LebesgueDifferentiationThm /- a.e. -/
@@ -19,7 +20,8 @@ is fed is what is left of the start and of all that was fed since, `integrates_d
 
 A quantity that is at most `a` and `b` times its own integral over the time so far grows no faster
 than `a exp(b t)`. This is Grönwall's inequality, and `le_mul_exp_of_le_integral` states it for
-quantities that need not be continuous.
+quantities that need not be continuous. In `sq_le_mul_exp_of_le_integral` the factor `b` may vary in
+time and have no bound, as long as its square can be integrated.
 -/
 
 @[expose] public section
@@ -306,6 +308,71 @@ theorem le_mul_exp_of_le_integral {S : ℝ → ℝ} {a b T : ℝ} (b_nonneg : 0 
       simpa using mul_le_mul_of_nonneg_left (M_le t ⟨t_mem.1, t_mem.2.le⟩) b_nonneg) t₀ t₀_mem
   rw [gronwallBound_ε0, sub_zero] at H_le
   exact ((bound t₀ t₀_mem).trans (M_le t₀ t₀_mem)).trans H_le
+
+/-- **The square of an integral of a product** is at most the integral of one square times that of
+the other. -/
+theorem sq_integral_mul_le {T : ℝ} {f g : ℝ → ℝ} (T_nonneg : 0 ≤ T)
+    (f_square : MemLp f 2 (volume.restrict (Icc 0 T)))
+    (g_square : MemLp g 2 (volume.restrict (Icc 0 T))) :
+    (∫ s in 0..T, f s * g s) ^ 2 ≤ (∫ s in 0..T, f s ^ 2) * ∫ s in 0..T, g s ^ 2 := by
+  rw [intervalIntegral.integral_of_le T_nonneg, intervalIntegral.integral_of_le T_nonneg,
+    intervalIntegral.integral_of_le T_nonneg, ← integral_Icc_eq_integral_Ioc,
+    ← integral_Icc_eq_integral_Ioc, ← integral_Icc_eq_integral_Ioc]
+  have ff := f_square.integrable_sq
+  have gg := g_square.integrable_sq
+  have fg : Integrable (fun s => f s * g s) (volume.restrict (Icc 0 T)) :=
+    f_square.integrable_mul g_square
+  -- the square of `f + x g` is not negative, for any number `x`
+  have whole (x : ℝ) : 0 ≤ (∫ s in Icc 0 T, g s ^ 2) * (x * x) +
+      (2 * ∫ s in Icc 0 T, f s * g s) * x + ∫ s in Icc 0 T, f s ^ 2 := by
+    have expand : ∫ s in Icc 0 T, (f s + x * g s) ^ 2 = (∫ s in Icc 0 T, g s ^ 2) * (x * x) +
+        (2 * ∫ s in Icc 0 T, f s * g s) * x + ∫ s in Icc 0 T, f s ^ 2 := by
+      have each (s : ℝ) : (f s + x * g s) ^ 2 =
+          x * x * g s ^ 2 + 2 * x * (f s * g s) + f s ^ 2 := by ring
+      simp only [each]
+      have first := gg.const_mul (x * x)
+      have second := fg.const_mul (2 * x)
+      rw [integral_add (f := fun s => x * x * g s ^ 2 + 2 * x * (f s * g s)) (first.add second) ff,
+        integral_add first second, integral_const_mul, integral_const_mul]
+      ring
+    rw [← expand]
+    exact integral_nonneg fun _ => sq_nonneg _
+  have := discrim_le_zero whole
+  rw [discrim] at this
+  linarith
+
+/-- **Grönwall's inequality with a rate that varies.** The factor `h` need only be square-integrable
+in time, as the gradient of a signal is. -/
+theorem sq_le_mul_exp_of_le_integral {S h : ℝ → ℝ} {a H T : ℝ} (S_nonneg : ∀ t ∈ Icc 0 T, 0 ≤ S t)
+    (continuous : ContinuousOn S (Icc 0 T)) (h_square : MemLp h 2 (volume.restrict (Icc 0 T)))
+    (h_le : ∫ s in 0..T, h s ^ 2 ≤ H)
+    (bound : ∀ t ∈ Icc 0 T, S t ≤ a + ∫ s in 0..t, h s * S s) :
+    ∀ t ∈ Icc 0 T, S t ^ 2 ≤ 2 * a ^ 2 * Real.exp (2 * H * t) := by
+  intro t₀ t₀_mem
+  have T_nonneg : 0 ≤ T := t₀_mem.1.trans t₀_mem.2
+  have H_nonneg : 0 ≤ H :=
+    (intervalIntegral.integral_nonneg T_nonneg fun _ _ => sq_nonneg _).trans h_le
+  refine le_mul_exp_of_le_integral (S := fun t => S t ^ 2) (by positivity)
+    ((continuous.pow 2).intervalIntegrable_of_Icc T_nonneg) (fun t t_mem => ?_) t₀ t₀_mem
+  have less : volume.restrict (Icc 0 t) ≤ volume.restrict (Icc 0 T) :=
+    Measure.restrict_mono (Icc_subset_Icc_right t_mem.2) le_rfl
+  obtain ⟨C, C_le⟩ := isCompact_Icc.exists_bound_of_continuousOn continuous
+  have S_square : MemLp S 2 (volume.restrict (Icc 0 T)) :=
+    .of_bound (continuous.aestronglyMeasurable measurableSet_Icc) C
+      ((ae_restrict_iff' measurableSet_Icc).mpr (.of_forall C_le))
+  have product := sq_integral_mul_le t_mem.1 (h_square.mono_measure less)
+    (S_square.mono_measure less)
+  have part : ∫ s in 0..t, h s ^ 2 ≤ H := by
+    refine le_trans ?_ h_le
+    exact intervalIntegral.integral_mono_interval le_rfl t_mem.1 t_mem.2
+      (.of_forall fun _ => sq_nonneg _)
+      ((intervalIntegrable_iff_integrableOn_Icc_of_le T_nonneg).mpr h_square.integrable_sq)
+  have rest_nonneg : 0 ≤ ∫ s in 0..t, S s ^ 2 :=
+    intervalIntegral.integral_nonneg t_mem.1 fun _ _ => sq_nonneg _
+  have square := pow_le_pow_left₀ (S_nonneg t t_mem) (bound t t_mem) 2
+  have split := add_sq_le (a := a) (b := ∫ s in 0..t, h s * S s)
+  have most := mul_le_mul_of_nonneg_right part rest_nonneg
+  linarith
 
 /-- **A unit vector stays one**, if its length would only change where it is not of length one. -/
 theorem Integrates.norm_eq_one {ι : Type*} [Fintype ι] {T : ℝ} {f rate : ℝ → EuclideanSpace ℝ ι}

@@ -114,7 +114,7 @@ theorem Carries.exists_reacting (carries : device.Carries level D u) (v_nonneg :
     exact reaction.bounded t
   have spreading := carries.isSpreading v_nonneg T
   have T_mem : T ∈ Icc 0 T := ⟨T_nonneg, le_rfl⟩
-  obtain ⟨c, mild⟩ := exists_isMild spreading T_mem cut K_nonneg x₀
+  obtain ⟨c, mild⟩ := exists_isMild spreading T_mem cut x₀
   let g (t : ℝ) : Lp ℝ 2 device.volume := F t (device.clip (m t) (c t))
   have g_square : MemLp g 2 (MeasureTheory.volume.restrict (Icc 0 T)) := spreading.square mild.law
   have g_le (t : ℝ) (t_mem : t ∈ Icc 0 T) :

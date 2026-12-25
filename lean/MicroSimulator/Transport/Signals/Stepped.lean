@@ -68,6 +68,14 @@ theorem IsCarried.append (T_nonneg : 0 ≤ T) (S_nonneg : 0 ≤ S)
   mem := ae_append first.mem second.mem
   weak φ test := (first.weak φ test).append T_nonneg S_nonneg (second.weak φ test)
 
+/-- What counts of a flow is what it is at the times of the signal. -/
+theorem IsCarried.congr_flow (signal : device.IsCarried level D v u T p g) (T_nonneg : 0 ≤ T)
+    {u' : ℝ → device.Flow} (same : ∀ t ∈ Icc 0 T, u t = u' t) :
+    device.IsCarried level D v u' T p g :=
+  { signal with
+    weak := fun φ test => (signal.weak φ test).congr T_nonneg fun t t_mem => by
+      rw [same t t_mem] }
+
 /-- A signal is one for a shorter time. -/
 theorem IsCarried.mono (signal : device.IsCarried level D v u T p g) {T' : ℝ}
     (T'_mem : T' ∈ Icc 0 T) : device.IsCarried level D v u T' p g where

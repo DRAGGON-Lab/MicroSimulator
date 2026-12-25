@@ -600,6 +600,24 @@ noncomputable def made (k : κ) (t : ℝ) : Lp ℝ 2 device.volume :=
   v • (p t k).fst +
     colony.signalRate 2 (colony.senses (contents (fun k => (p t k).fst) (z t))) k (p t k).fst
 
+/-- What counts of a flow is what it is at the times of the course. -/
+theorem congr_flow (course : colony.IsCourse level D u T c₀ z₀ p z) (T_nonneg : 0 ≤ T)
+    {u' : ℝ → device.Flow} (same : ∀ t ∈ Icc 0 T, u t = u' t) :
+    colony.IsCourse level D u' T c₀ z₀ p z :=
+  { course with
+    signals := fun k => (course.signals k).congr_flow T_nonneg same }
+
+/-- A course is one for a shorter time. -/
+theorem mono (course : colony.IsCourse level D u T c₀ z₀ p z) {T' : ℝ} (T'_mem : T' ∈ Icc 0 T) :
+    colony.IsCourse level D u T' c₀ z₀ p z where
+  c_start := course.c_start
+  z_start := course.z_start
+  c_nonneg t t_mem := course.c_nonneg t ⟨t_mem.1, t_mem.2.trans T'_mem.2⟩
+  z_nonneg t t_mem := course.z_nonneg t ⟨t_mem.1, t_mem.2.trans T'_mem.2⟩
+  numbers j := ⟨(course.numbers j).integrable_of_mem T'_mem,
+    fun t t_mem => (course.numbers j).eq t ⟨t_mem.1, t_mem.2.trans T'_mem.2⟩⟩
+  signals k := (course.signals k).mono T'_mem
+
 /-- The contents vary continuously along a course. -/
 theorem continuousOn_contents (course : colony.IsCourse level D u T c₀ z₀ p z) (T_nonneg : 0 ≤ T) :
     ContinuousOn (fun t => contents (fun k => (p t k).fst) (z t)) (Icc 0 T) :=
@@ -636,16 +654,24 @@ theorem isCarried_made (course : colony.IsCourse level D u T c₀ z₀ p z) (T_n
   have shifted := (course.signals k).shift T_nonneg v
   rwa [zero_add] at shifted
 
+/-- **How fast the contents change along a course** is square-integrable in time. -/
+theorem memLp_reaction (course : colony.IsCourse level D u T c₀ z₀ p z) (T_nonneg : 0 ≤ T) (v : ℝ) :
+    MemLp (fun t => v • contents (fun k => (p t k).fst) (z t) +
+      colony.reaction t (contents (fun k => (p t k).fst) (z t))) 2
+        (volume.restrict (Icc 0 T)) := by
+  obtain ⟨R, within⟩ := course.exists_le T_nonneg
+  obtain ⟨K, C, K_nonneg, reaction⟩ := colony.exists_isReactionWithin R v
+  have R_nonneg : 0 ≤ R := (norm_nonneg _).trans (within 0 ⟨le_rfl, T_nonneg⟩)
+  refine ((isReaction_retract K_nonneg R_nonneg reaction).memLp T_nonneg
+    (course.continuousOn_contents T_nonneg)).ae_eq ((ae_restrict_iff' measurableSet_Icc).mpr
+      (.of_forall fun t t_mem => ?_))
+  simp only [retract_of_le (within t t_mem)]
+
 /-- **A course solves the equation for the contents.** -/
 theorem isMild (course : colony.IsCourse level D u T c₀ z₀ p z)
     (carries : ∀ k, device.Carries (level k) (D k) u) (v_nonneg : 0 ≤ v) (T_nonneg : 0 ≤ T) :
     IsMild (carriedContents J level D u v) (fun t y => v • y + colony.reaction t y) T
       (contents c₀ z₀) fun t => contents (fun k => (p t k).fst) (z t) := by
-  obtain ⟨R, within⟩ := course.exists_le T_nonneg
-  obtain ⟨K, C, K_nonneg, reaction⟩ := colony.exists_isReactionWithin R v
-  have R_nonneg : 0 ≤ R := (norm_nonneg _).trans (within 0 ⟨le_rfl, T_nonneg⟩)
-  have square := (isReaction_retract K_nonneg R_nonneg reaction).memLp T_nonneg
-    (course.continuousOn_contents T_nonneg)
   refine ⟨⟨fun k => ?_, ?_, fun j => ?_⟩,
     Prod.ext (funext fun k => congrArg (toAmount _) (course.c_start k)) course.z_start⟩
   · have law := (carries k).law_amount v_nonneg (course.isCarried_made T_nonneg v k)
@@ -654,10 +680,8 @@ theorem isMild (course : colony.IsCourse level D u T c₀ z₀ p z)
       fun _ _ => rfl
     rw [made, map_add, map_smul, toAmount_signalRate]
     rfl
-  · refine ((ContinuousLinearMap.snd ℝ (κ → AmountField device.volume) (J → ℝ)).comp_memLp'
-      square).ae_eq ((ae_restrict_iff' measurableSet_Icc).mpr (.of_forall fun t t_mem => ?_))
-    simp only [Function.comp_apply, retract_of_le (within t t_mem)]
-    rfl
+  · exact (ContinuousLinearMap.snd ℝ (κ → AmountField device.volume) (J → ℝ)).comp_memLp'
+      (course.memLp_reaction T_nonneg v)
   · exact (course.numbers j).congr T_nonneg fun t _ => (neg_add_cancel_left _ _).symm
 
 /-- **A colony has one course** from each start. -/

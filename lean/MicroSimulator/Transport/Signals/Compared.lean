@@ -22,9 +22,6 @@ flow does nothing to it, because the flux of a signal is orthogonal to the gradi
 
 In the square mean two signals stay near as well, with a constant that knows the diffusion and the
 time but not the flow, `IsCarried.norm_sub_le`.
-Two signals that near flows carry stay near too, `IsCarried.sq_norm_sub_le`, so a flow may answer
-the cells that the signals drive. What one flow carries and the other does not moves a signal
-against its gradient, and diffusion takes that up.
 -/
 
 @[expose] public noncomputable section
@@ -229,11 +226,11 @@ variable {σ : Type*} {device : Device σ} {level level' : ℝ → σ → ℝ} {
   {F : ℝ → Lp ℝ³ 2 device.volume}
 
 /-- **What the equation makes of a cut of a signal** is at most what is made of the signal where it
-is positive. -/
+is positive, and what a flux moves along it. -/
 theorem rate_field_le [IsFiniteMeasure device.volume] (D_nonneg : 0 ≤ D) (v_nonneg : 0 ≤ v)
     (cut : IsCut β K) (mono : Monotone β) (le_one : ∀ y, β y ≤ 1) {t : ℝ} {w : device.differences}
-    (w_eq : w.1 = cut.field (p t)) (still : ⟪F t, w.1.snd⟫ = 0) :
-    device.rate D v p g F t w ≤ excess (g t) := by
+    (w_eq : w.1 = cut.field (p t)) :
+    device.rate D v p g F t w ≤ excess (g t) + ⟪F t, w.1.snd⟫ := by
   have made : ⟪g t, w.1.fst⟫ ≤ excess (g t) := by
     rw [w_eq, L2.inner_def]
     refine integral_mono_ae (L2.integrable_inner _ _) (integrable_field _).pos_part ?_
@@ -276,21 +273,25 @@ theorem intervalIntegrable_excess [IsFiniteMeasure device.volume]
   rw [Real.norm_of_nonneg (excess_nonneg _)]
   exact excess_le_norm (g s)
 
-/-- **No signal appears from nowhere.** A signal that is not positive in the ports is positive by at
-most what it was at the start and what was made since. -/
-theorem excess_le_of_isWeakLaw [IsFiniteMeasure device.volume] (D_nonneg : 0 ≤ D)
-    (v_nonneg : 0 ≤ v)
+/-- **What a signal can gain.** A signal that is not positive in the ports is positive by at most
+what it was at the start, what was made since, and what a flux `F` moves along the cuts of it, if
+that is at most `h`. -/
+theorem excess_le_of_moved [IsFiniteMeasure device.volume] (D_nonneg : 0 ≤ D) (v_nonneg : 0 ≤ v)
     (law : IsWeakLaw device.value T (fun t => (p t).fst) (device.rate D v p g F))
-    (flux : IsFlux T u p F) (square : MemLp p 2 (MeasureTheory.volume.restrict (Icc 0 T)))
+    (square : MemLp p 2 (MeasureTheory.volume.restrict (Icc 0 T)))
     (mem : ∀ᵐ t, t ∈ Icc 0 T → ∃ now, p t ∈ device.solutes now ∧ ∀ i, now i ≤ 0)
-    (g_square : MemLp g 2 (MeasureTheory.volume.restrict (Icc 0 T))) {t : ℝ} (t_mem : t ∈ Icc 0 T) :
-    excess (p t).fst ≤ excess (p 0).fst + ∫ s in 0..t, excess (g s) := by
+    (g_square : MemLp g 2 (MeasureTheory.volume.restrict (Icc 0 T))) {h : ℝ → ℝ}
+    (h_integrable : IntervalIntegrable h MeasureTheory.volume 0 T)
+    (moved : ∀ᵐ t, t ∈ Icc 0 T → ∀ {β : ℝ → ℝ} {K K₀ : ℝ} (cut : IsCut β K), Monotone β →
+      (∀ y, β y ≤ 1) → (∀ y, |y * deriv β y| ≤ K₀) → ⟪F t, (cut.field (p t)).snd⟫ ≤ h t)
+    {t : ℝ} (t_mem : t ∈ Icc 0 T) :
+    excess (p t).fst ≤ excess (p 0).fst + ∫ s in 0..t, (excess (g s) + h s) := by
   obtain ⟨K₀, -, cuts⟩ := exists_cuts
   have T_nonneg : 0 ≤ T := t_mem.1.trans t_mem.2
   have volume_nonneg : 0 ≤ device.volume.real univ := measureReal_nonneg
   -- the inequality with a cut at the height `ε`
   have near (ε : ℝ) (ε_pos : 0 < ε) : excess (p t).fst ≤
-      excess (p 0).fst + (∫ s in 0..t, excess (g s)) + ε * device.volume.real univ := by
+      excess (p 0).fst + (∫ s in 0..t, (excess (g s) + h s)) + ε * device.volume.real univ := by
     obtain ⟨β, cut, mono, le_one, one, slope_le⟩ := cuts ε ε_pos
     have field_square : MemLp (fun s => cut.field (p s)) 2
         (MeasureTheory.volume.restrict (Icc 0 T)) :=
@@ -304,18 +305,18 @@ theorem excess_le_of_isWeakLaw [IsFiniteMeasure device.volume] (D_nonneg : 0 ≤
       (cut.integral_area_sub_le mono le_one) w_square (by
         filter_upwards [w_eq] with s s_eq s_in
         exact congrArg WithLp.fst (s_eq s_in)) le_rfl t_mem.1 t_mem.2
-    have rate_le : ∫ s in 0..t, device.rate D v p g F s (w s) ≤ ∫ s in 0..t, excess (g s) := by
-      refine intervalIntegral.integral_mono_ae_restrict t_mem.1 ?_
-        (intervalIntegrable_excess g_square t_mem) ?_
-      · have whole := law.intervalIntegrable_rate w_square T_nonneg
-        exact whole.mono_set (uIcc_subset_uIcc_left (by rwa [uIcc_of_le T_nonneg]))
+    have part : uIcc 0 t ⊆ uIcc 0 T := uIcc_subset_uIcc_left (by rwa [uIcc_of_le T_nonneg])
+    have rate_le : ∫ s in 0..t, device.rate D v p g F s (w s) ≤
+        ∫ s in 0..t, (excess (g s) + h s) := by
+      refine intervalIntegral.integral_mono_ae_restrict t_mem.1
+        ((law.intervalIntegrable_rate w_square T_nonneg).mono_set part)
+        ((intervalIntegrable_excess g_square t_mem).add (h_integrable.mono_set part)) ?_
       refine (ae_restrict_iff' measurableSet_Icc).mpr ?_
-      filter_upwards [w_eq, mem, flux.eq] with s s_eq s_mem s_flux s_in
+      filter_upwards [w_eq, moved] with s s_eq s_moved s_in
       have inside : s ∈ Icc 0 T := ⟨s_in.1, s_in.2.trans t_mem.2⟩
-      obtain ⟨now, now_mem, now_le⟩ := s_mem inside
-      refine rate_field_le D_nonneg v_nonneg cut mono le_one (s_eq inside) ?_
+      refine (rate_field_le D_nonneg v_nonneg cut mono le_one (s_eq inside)).trans ?_
       rw [s_eq inside]
-      exact Flow.inner_flux_cut (u s) cut slope_le now_le now_mem (s_flux inside)
+      exact add_le_add_right (s_moved inside cut mono le_one slope_le) _
     have below : excess (p t).fst - ε * device.volume.real univ ≤
         ∫ x, areaUnder β ((p t).fst x) ∂device.volume := by
       have constant : ∫ _, ε ∂device.volume = ε * device.volume.real univ := by
@@ -332,6 +333,21 @@ theorem excess_le_of_isWeakLaw [IsFiniteMeasure device.volume] (D_nonneg : 0 ≤
   refine add_le_add_right ?_ _
   rw [div_mul_eq_mul_div, div_le_iff₀ (by positivity)]
   nlinarith
+
+/-- **No signal appears from nowhere.** A signal that is not positive in the ports is positive by at
+most what it was at the start and what was made since. -/
+theorem excess_le_of_isWeakLaw [IsFiniteMeasure device.volume] (D_nonneg : 0 ≤ D)
+    (v_nonneg : 0 ≤ v)
+    (law : IsWeakLaw device.value T (fun t => (p t).fst) (device.rate D v p g F))
+    (flux : IsFlux T u p F) (square : MemLp p 2 (MeasureTheory.volume.restrict (Icc 0 T)))
+    (mem : ∀ᵐ t, t ∈ Icc 0 T → ∃ now, p t ∈ device.solutes now ∧ ∀ i, now i ≤ 0)
+    (g_square : MemLp g 2 (MeasureTheory.volume.restrict (Icc 0 T))) {t : ℝ} (t_mem : t ∈ Icc 0 T) :
+    excess (p t).fst ≤ excess (p 0).fst + ∫ s in 0..t, excess (g s) := by
+  refine (excess_le_of_moved D_nonneg v_nonneg law square mem g_square (h := fun _ => 0)
+    intervalIntegrable_const ?_ t_mem).trans_eq (by simp only [add_zero])
+  filter_upwards [mem, flux.eq] with s s_mem s_flux inside β K K₀ cut _ _ slope_le
+  obtain ⟨now, now_mem, now_le⟩ := s_mem inside
+  exact (Flow.inner_flux_cut (u s) cut slope_le now_le now_mem (s_flux inside)).le
 
 /-- **Signals keep their order**, but for what they differ by at the start and what more is made of
 the one that is smaller in the ports. -/
@@ -492,66 +508,6 @@ theorem IsCarried.norm_sub_le (signal : device.IsCarried level D v u T p g)
   change ⟪g s - g' s, (w s).1.fst⟫ + ⟪F s - F' s, (w s).1.snd⟫ ≤ _
   rw [still, add_zero, s_eq s_mem]
   exact real_inner_le_norm _ _
-
-/-- **Near flows carry signals to near places.** Two signals that two flows carry differ in the
-square mean by at most what they differ by at the start, what is made of them differently, and `M`
-times what the flows differ by, where `M` is above one of the signals. -/
-theorem IsCarried.sq_norm_sub_le {u' : ℝ → device.Flow}
-    (signal : device.IsCarried level D v u T p g) (signal' : device.IsCarried level D v u' T p' g')
-    (D_pos : 0 < D) (v_nonneg : 0 ≤ v)
-    (u_square : MemLp u 2 (MeasureTheory.volume.restrict (Icc 0 T)))
-    (u'_square : MemLp u' 2 (MeasureTheory.volume.restrict (Icc 0 T)))
-    (g_square : MemLp g 2 (MeasureTheory.volume.restrict (Icc 0 T)))
-    (g'_square : MemLp g' 2 (MeasureTheory.volume.restrict (Icc 0 T))) {M : ℝ} (M_nonneg : 0 ≤ M)
-    (p'_le : ∀ t ∈ Icc 0 T, ∀ᵐ x ∂device.volume, |(p' t).fst x| ≤ M) :
-    ∀ t ∈ Icc 0 T, ‖(p t).fst - (p' t).fst‖ ^ 2 ≤ (‖(p 0).fst - (p' 0).fst‖ ^ 2 +
-      (∫ s in Icc 0 T, (‖g s - g' s‖ + M * ‖u s - u' s‖) ^ 2) / D) * Real.exp (2 * D * t) := by
-  intro t t_mem
-  have T_nonneg : 0 ≤ T := t_mem.1.trans t_mem.2
-  obtain ⟨F, flux⟩ := signal.exists_isFlux u_square
-  obtain ⟨F', flux'⟩ := signal'.exists_isFlux u'_square
-  -- what the difference of the flows carries of the second signal
-  obtain ⟨E, more, E_le⟩ := Device.exists_isFlux signal'.square_integrable (.of_forall p'_le)
-    (u_square.sub u'_square)
-  obtain ⟨N, le⟩ := signal.bounded
-  obtain ⟨w, w_square, w_eq⟩ := exists_differences
-    (signal.square_integrable.sub signal'.square_integrable) (signal.sub_mem signal')
-  have law := isWeakLaw_differences T_nonneg (isWeakLaw_sub
-    (signal.isWeakLaw T_nonneg flux g_square) (signal'.isWeakLaw T_nonneg flux' g'_square)) w_eq
-  have bound := (isWeakForm_spread D_pos v_nonneg T).norm_sq_le law w_square (by
-    filter_upwards [w_eq] with s s_eq s_mem
-    exact congrArg WithLp.fst (s_eq s_mem)) (b := fun s => ‖g s - g' s‖ + M * ‖u s - u' s‖)
-    ((g_square.sub g'_square).norm.add ((u_square.sub u'_square).norm.const_mul M)) ?_ t t_mem
-  · exact (le_add_of_nonneg_right (mul_nonneg D_pos.le (intervalIntegral.integral_nonneg t_mem.1
-      fun _ _ => sq_nonneg _))).trans bound
-  filter_upwards [w_eq, flux.eq, flux'.eq, more.eq] with s s_eq s_flux s_flux' s_more s_mem
-  -- the first flow does nothing to what the signals differ by
-  have still : ⟪F s - F' s - E s, (w s).1.snd⟫ = 0 := by
-    refine Flow.inner_flux (u s) (M := N + M) ?_ ?_
-    · rw [s_eq s_mem]
-      filter_upwards [le s s_mem, p'_le s s_mem, Lp.coeFn_sub (p s).fst (p' s).fst]
-        with x first second difference
-      have difference : (p s - p' s).fst x = (p s).fst x - (p' s).fst x := difference
-      refine (congrArg abs difference).trans_le ?_
-      exact (abs_sub _ _).trans (add_le_add first second)
-    · rw [s_eq s_mem]
-      filter_upwards [s_flux s_mem, s_flux' s_mem, s_more s_mem, Lp.coeFn_sub (F s) (F' s),
-        Lp.coeFn_sub (F s - F' s) (E s), Lp.coeFn_sub (p s).fst (p' s).fst,
-        Lp.coeFn_sub (u s).1 (u' s).1] with x one two three four five six seven
-      have six : ((p - p') s).fst x = (p s).fst x - (p' s).fst x := six
-      have seven : ((u - u') s).1 x = (u s).1 x - (u' s).1 x := seven
-      rw [five, Pi.sub_apply, four, Pi.sub_apply, one, two, three, six, seven, smul_sub, sub_smul]
-      abel
-  have value : ⟪F s - F' s, (w s).1.snd⟫ = ⟪E s, (w s).1.snd⟫ := by
-    rwa [inner_sub_left, sub_eq_zero] at still
-  change ⟪g s - g' s, (w s).1.fst⟫ + ⟪F s - F' s, (w s).1.snd⟫ ≤ _
-  rw [value, add_mul]
-  have E_le : ‖E s‖ ≤ M * ‖u s - u' s‖ := (E_le s).trans_eq (by rw [abs_of_nonneg M_nonneg]; rfl)
-  exact add_le_add
-    ((real_inner_le_norm _ _).trans (mul_le_mul_of_nonneg_left
-      (WithLp.norm_fst_le _ (w s).1) (norm_nonneg _)))
-    ((real_inner_le_norm _ _).trans (mul_le_mul E_le
-      (WithLp.norm_snd_le _ (w s).1) (norm_nonneg _) (by positivity)))
 
 end Device
 

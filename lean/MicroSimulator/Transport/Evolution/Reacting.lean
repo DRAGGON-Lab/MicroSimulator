@@ -1,11 +1,8 @@
 module
 
 public import MicroSimulator.Foundations.Integrates /- le_mul_exp_of_le_integral -/
-public import Mathlib.Analysis.SpecialFunctions.Integrals.Basic /- integral_pow -/
+public import MicroSimulator.Foundations.Iterated /- exists_fixed_course -/
 public import Mathlib.MeasureTheory.Function.L2Space /- square-integrable rates -/
-public import Mathlib.Topology.Algebra.Order.Floor /- powers over factorials -/
-public import Mathlib.Topology.ContinuousMap.Compact /- the norm of C([0, T], E) -/
-public import Mathlib.Topology.MetricSpace.Contracting /- fixed points of contractions -/
 
 /-!
 # What spreads and reacts
@@ -25,15 +22,13 @@ If the reaction `F` is Lipschitz in the state, there is such a course from every
 than an exponential function, `IsMild.norm_sub_le`, so there is one for each start, and it depends
 continuously on the start. The rate may jump in time, as it does when it depends on other cells.
 
-The course is found as the limit of iteration: put a guess into the rate, and take the course that
-it leads to as the next guess. After `n` rounds two guesses are closer than at first by the factor
-`(L t)ⁿ / n!`, for a constant `L`, and that is small for a large `n`.
+The course is found by iteration, `exists_fixed_course`: put a guess into the rate, and take the
+course that it leads to as the next guess.
 -/
 
 @[expose] public section
 
 open MeasureTheory Set Filter Topology
-open scoped Nat
 
 namespace MicroSimulator
 
@@ -176,80 +171,54 @@ variable [CompleteSpace E]
 /-- **What spreads and reacts has a solution** from every start and for every time. -/
 theorem exists_isMild {S : SpreadingLaw E} {F : ℝ → E → E} {K C T T₀ A : ℝ}
     (spreading : IsSpreading S T₀ A) (T_mem : T ∈ Icc 0 T₀) (reaction : IsReaction F K C)
-    (K_nonneg : 0 ≤ K) (y₀ : E) : ∃ y, IsMild S F T y₀ y := by
+    (y₀ : E) : ∃ y, IsMild S F T y₀ y := by
   have T_nonneg := T_mem.1
   have A_nonneg : 0 ≤ A := zero_le_one.trans spreading.one_le
-  let L : ℝ := A * K
-  have L_nonneg : 0 ≤ L := mul_nonneg A_nonneg K_nonneg
-  -- one step of the iteration
-  let extended (w : C(Icc 0 T, E)) : ℝ → E := IccExtend T_nonneg w
-  have extended_continuous (w : C(Icc 0 T, E)) : Continuous (extended w) :=
-    w.continuous.Icc_extend'
-  have extended_eq (w : C(Icc 0 T, E)) (t) (t_mem : t ∈ Icc 0 T) : extended w t = w ⟨t, t_mem⟩ :=
-    IccExtend_of_mem _ _ t_mem
-  choose next next_law next_start using fun w : C(Icc 0 T, E) => spreading.exists_of T_mem
-    (reaction.memLp T_nonneg (extended_continuous w).continuousOn) y₀
-  let step (w : C(Icc 0 T, E)) : C(Icc 0 T, E) :=
-    ⟨(Icc 0 T).domRestrict (next w),
-      continuousOn_iff_continuous_domRestrict.mp (spreading.continuousOn (next_law w))⟩
-  -- after `n` steps
-  have closer (n : ℕ) (w w' : C(Icc 0 T, E)) : ∀ t (t_mem : t ∈ Icc 0 T),
-      ‖(step^[n] w) ⟨t, t_mem⟩ - (step^[n] w') ⟨t, t_mem⟩‖ ≤ (L * t) ^ n / n ! * dist w w' := by
-    induction n with
-    | zero =>
-      intro t t_mem
-      rw [pow_zero, Nat.factorial_zero, Nat.cast_one, div_one, one_mul, ← dist_eq_norm]
-      exact ContinuousMap.dist_apply_le_dist _
-    | succ n known =>
-      intro t t_mem
-      rw [Function.iterate_succ_apply', Function.iterate_succ_apply']
-      set v := step^[n] w
-      set v' := step^[n] w'
-      have near := spreading.near T_mem (next_law v) (next_law v') t t_mem
-      rw [next_start, next_start, sub_self, norm_zero, zero_add] at near
-      have power : ∫ s in 0..t, K * ((L * s) ^ n / n ! * dist w w') =
-          K * (L ^ n * t ^ (n + 1) / (n + 1)! * dist w w') := by
-        have each (s : ℝ) : K * ((L * s) ^ n / n ! * dist w w') =
-            K * (L ^ n / n ! * dist w w') * s ^ n := by
-          rw [mul_pow]
-          ring
-        simp only [each]
-        rw [intervalIntegral.integral_const_mul, integral_pow, Nat.factorial_succ]
-        push_cast
-        field_simp
-        ring
-      have rate : ∫ s in 0..t, ‖F s (extended v s) - F s (extended v' s)‖ ≤
-          ∫ s in 0..t, K * ((L * s) ^ n / n ! * dist w w') := by
+  -- the course that a guess leads to
+  have leads (w : ℝ → E) (continuous : Continuous w) := spreading.exists_of T_mem
+    (reaction.memLp T_nonneg continuous.continuousOn) y₀
+  classical
+  let step (w : ℝ → E) : ℝ → E :=
+    if continuous : Continuous w then (leads w continuous).choose else 0
+  have step_spec {w : ℝ → E} (continuous : Continuous w) :
+      S T (fun t => F t (w t)) (step w) ∧ step w 0 = y₀ := by
+    simp only [step, dite_eq_left continuous]
+    exact (leads w continuous).choose_spec
+  obtain ⟨w, continuous, fixed⟩ := exists_fixed_course (A := (A * K) ^ 2 * T) T_nonneg
+    (by positivity) step (fun w continuous => spreading.continuousOn (step_spec continuous).1)
+    fun w w' continuous continuous' t t_mem => by
+      have near := spreading.near T_mem (step_spec continuous).1 (step_spec continuous').1 t t_mem
+      rw [(step_spec continuous).2, (step_spec continuous').2, sub_self, norm_zero,
+        zero_add] at near
+      have distance : Continuous fun s => ‖w s - w' s‖ := (continuous.sub continuous').norm
+      have rate : ∫ s in 0..t, ‖F s (w s) - F s (w' s)‖ ≤ K * ∫ s in 0..t, 1 * ‖w s - w' s‖ := by
+        rw [← intervalIntegral.integral_const_mul]
         refine intervalIntegral.integral_mono_on t_mem.1 (intervalIntegrable_norm_sub
-          (spreading.square (next_law v)) (spreading.square (next_law v')) t_mem)
-          (Continuous.intervalIntegrable (by fun_prop) _ _) fun s s_mem => ?_
-        have inside : s ∈ Icc 0 T := ⟨s_mem.1, s_mem.2.trans t_mem.2⟩
-        refine (reaction.lipschitz s _ _).trans (mul_le_mul_of_nonneg_left ?_ K_nonneg)
-        rw [extended_eq v s inside, extended_eq v' s inside]
-        exact known s inside
-      rw [power] at rate
-      refine (near.trans (mul_le_mul_of_nonneg_left rate A_nonneg)).trans_eq ?_
-      simp only [L, mul_pow]
-      ring
-  obtain ⟨n, small⟩ : ∃ n : ℕ, (L * T) ^ n / n ! < 1 :=
-    ((FloorSemiring.tendsto_pow_div_factorial_atTop (L * T)).eventually_lt_const one_pos).exists
-  have factor_nonneg : 0 ≤ (L * T) ^ n / n ! := by positivity
-  have contracts : ContractingWith ((L * T) ^ n / n !).toNNReal (step^[n]) := by
-    refine ⟨by rwa [← NNReal.coe_lt_coe, Real.coe_toNNReal _ factor_nonneg],
-      LipschitzWith.of_dist_le_mul fun w w' => ?_⟩
-    rw [Real.coe_toNNReal _ factor_nonneg]
-    refine (ContinuousMap.dist_le (by positivity)).mpr fun ⟨t, t_mem⟩ => ?_
-    rw [dist_eq_norm]
-    refine (closer n w w' t t_mem).trans (mul_le_mul_of_nonneg_right ?_ dist_nonneg)
-    exact div_le_div_of_nonneg_right (pow_le_pow_left₀ (mul_nonneg L_nonneg t_mem.1)
-      (mul_le_mul_of_nonneg_left t_mem.2 L_nonneg) n) (by positivity)
-  have : Nonempty C(Icc 0 T, E) := ⟨0⟩
-  have fixed := contracts.isFixedPt_fixedPoint_iterate
-  set w := ContractingWith.fixedPoint (step^[n]) contracts
-  have same (t) (t_mem : t ∈ Icc 0 T) : next w t = extended w t := by
-    rw [extended_eq w t t_mem]
-    exact DFunLike.congr_fun fixed ⟨t, t_mem⟩
-  exact ⟨next w, spreading.congr T_nonneg (next_law w) (fun t t_mem => by rw [same t t_mem])
-    fun _ _ => rfl, next_start w⟩
+          (spreading.square (step_spec continuous).1) (spreading.square (step_spec continuous').1)
+          t_mem) (Continuous.intervalIntegrable (by fun_prop) _ _) fun s _ => ?_
+        rw [one_mul]
+        exact reaction.lipschitz s _ _
+      have product := sq_integral_mul_le (f := fun _ => 1) t_mem.1 (memLp_const 1)
+        (g := fun s => ‖w s - w' s‖) (by
+          obtain ⟨C, C_le⟩ := isCompact_Icc.exists_bound_of_continuousOn
+            (distance.continuousOn (s := Icc 0 t))
+          exact .of_bound distance.aestronglyMeasurable C
+            ((ae_restrict_iff' measurableSet_Icc).mpr (.of_forall C_le)))
+      simp only [one_pow, intervalIntegral.integral_const, sub_zero, smul_eq_mul, mul_one]
+        at product
+      have rest_nonneg : 0 ≤ ∫ s in 0..t, ‖w s - w' s‖ ^ 2 :=
+        intervalIntegral.integral_nonneg t_mem.1 fun _ _ => sq_nonneg _
+      calc ‖step w t - step w' t‖ ^ 2
+          ≤ (A * (K * ∫ s in 0..t, 1 * ‖w s - w' s‖)) ^ 2 :=
+            pow_le_pow_left₀ (norm_nonneg _)
+              (near.trans (mul_le_mul_of_nonneg_left rate A_nonneg)) 2
+        _ = (A * K) ^ 2 * (∫ s in 0..t, 1 * ‖w s - w' s‖) ^ 2 := by ring
+        _ ≤ (A * K) ^ 2 * (T * ∫ s in 0..t, ‖w s - w' s‖ ^ 2) :=
+            mul_le_mul_of_nonneg_left (product.trans
+              (mul_le_mul_of_nonneg_right t_mem.2 rest_nonneg)) (sq_nonneg _)
+        _ = _ := by ring
+  obtain ⟨law, start⟩ := step_spec continuous
+  exact ⟨step w, spreading.congr T_nonneg law (fun t t_mem => by rw [fixed t t_mem])
+    fun _ _ => rfl, start⟩
 
 end MicroSimulator
