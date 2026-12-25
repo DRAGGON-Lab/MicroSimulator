@@ -277,4 +277,22 @@ theorem IsCarried.abs_le (signal : device.IsCarried level D v u T p g)
     (signal.isWeakLaw (t_mem.1.trans t_mem.2) flux g_square) flux signal.square_integrable u_square
     g_square signal.mem m_law G_square m_nonneg level_le start_le g_le t_mem
 
+/-- **A signal stays below** a bound that its start and its levels are below, but for what is made
+of it. -/
+theorem IsCarried.le (signal : device.IsCarried level D v u T p g)
+    (bounded : Bornology.IsBounded device.Ω) (D_nonneg : 0 ≤ D) (v_nonneg : 0 ≤ v)
+    (u_square : MemLp u 2 (MeasureTheory.volume.restrict (Icc 0 T)))
+    (g_square : MemLp g 2 (MeasureTheory.volume.restrict (Icc 0 T))) {m G : ℝ → ℝ}
+    (m_law : Integrates T m G)
+    (G_square : MemLp G 2 (MeasureTheory.volume.restrict (Icc 0 T)))
+    (m_nonneg : ∀ t ∈ Icc 0 T, 0 ≤ m t)
+    (level_le : ∀ᵐ t, t ∈ Icc 0 T → ∀ i, level t i ≤ m t)
+    (start_le : ∀ᵐ x ∂device.volume, (p 0).fst x ≤ m 0)
+    (g_le : ∀ᵐ t, t ∈ Icc 0 T → ∀ᵐ x ∂device.volume, g t x ≤ G t) {t : ℝ}
+    (t_mem : t ∈ Icc 0 T) : ∀ᵐ x ∂device.volume, (p t).fst x ≤ m t := by
+  obtain ⟨F, flux⟩ := signal.exists_isFlux u_square
+  exact le_of_isWeakLaw bounded D_nonneg v_nonneg
+    (signal.isWeakLaw (t_mem.1.trans t_mem.2) flux g_square) flux signal.square_integrable u_square
+    g_square signal.mem m_law G_square m_nonneg level_le start_le g_le t_mem
+
 end MicroSimulator.Device

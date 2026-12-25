@@ -275,6 +275,11 @@ def later (a : ℝ) : MovingColony μ κ ι J :=
     change_timed := colony.change_timed.later a
     change_nonneg := fun t => colony.change_nonneg (a + t) }
 
+/-- From the time zero on it is the colony itself. -/
+theorem later_zero : colony.later 0 = colony := by
+  obtain ⟨near, around, signed, change, gives, breaks, _, _, _, _, _, _, _, _⟩ := colony
+  simp only [later, zero_add]
+
 /-- What the cells sense of the contents. -/
 noncomputable def senses (y : Contents μ κ J) : Senses κ ι J :=
   (fun i k => ‖(colony.near y.2 i).weigh 1 (y.1 k)‖, y.2)
@@ -392,15 +397,14 @@ theorem _root_.MicroSimulator.IsLipschitzWithin.max_zero {E : Type*} [NormedAddC
     (le x y x_le y_le)⟩
 
 omit [IsFiniteMeasure μ] in
-/-- **What a cell takes up is at most a multiple of what it reads.** -/
-theorem exists_takes_le (R : ℝ) : ∃ L : ℝ, 0 ≤ L ∧ ∀ y : Contents μ κ J, ‖y‖ ≤ R → ∀ i k,
-    colony.takes (colony.senses y) i k ≤ L * ‖(colony.near y.2 i).weigh 1 (y.1 k)‖ := by
+/-- **What a cell takes up is at most a multiple of what it reads**, whatever the cells sense below
+a bound. -/
+theorem exists_takes_le_read (R : ℝ) : ∃ L : ℝ, 0 ≤ L ∧ ∀ s : Senses κ ι J, ‖s‖ ≤ R → ∀ i k,
+    0 ≤ s.1 i k → colony.takes s i k ≤ L * s.1 i k := by
   classical
-  obtain ⟨M, _, within⟩ := (colony.isLipschitzWithin_senses R).exists_le
   obtain ⟨L, L_nonneg, near⟩ :=
-    IsLipschitzWithin.of_locallyLipschitz (R := M) colony.gives_lipschitz
-  refine ⟨L, L_nonneg, fun y y_le i k => ?_⟩
-  set s := colony.senses y
+    IsLipschitzWithin.of_locallyLipschitz (R := R) colony.gives_lipschitz
+  refine ⟨L, L_nonneg, fun s s_le i k read_nonneg => ?_⟩
   -- the same with nothing read of this signal
   let none : Senses κ ι J := (Function.update s.1 i (Function.update (s.1 i) k 0), s.2)
   have entry (i' k') : none.1 i' k' = if i' = i ∧ k' = k then 0 else s.1 i' k' := by
@@ -411,32 +415,39 @@ theorem exists_takes_le (R : ℝ) : ∃ L : ℝ, 0 ≤ L ∧ ∀ y : Contents μ
         simp [none]
       · simp [none, second]
     · simp [none, first]
-  have none_le : ‖none‖ ≤ M := by
-    have M_nonneg := (norm_nonneg _).trans (within y y_le)
-    refine max_le ((pi_norm_le_iff_of_nonneg M_nonneg).mpr fun i' =>
-      (pi_norm_le_iff_of_nonneg M_nonneg).mpr fun k' => ?_) ((norm_snd_le s).trans (within y y_le))
+  have none_le : ‖none‖ ≤ R := by
+    have R_nonneg := (norm_nonneg _).trans s_le
+    refine max_le ((pi_norm_le_iff_of_nonneg R_nonneg).mpr fun i' =>
+      (pi_norm_le_iff_of_nonneg R_nonneg).mpr fun k' => ?_) ((norm_snd_le s).trans s_le)
     rw [entry]
     split_ifs
-    · simpa using M_nonneg
+    · simpa using R_nonneg
     · exact ((norm_le_pi_norm (s.1 i') k').trans (norm_le_pi_norm s.1 i')).trans
-        ((norm_fst_le s).trans (within y y_le))
-  have distance : ‖none - s‖ ≤ ‖(colony.near y.2 i).weigh 1 (y.1 k)‖ := by
-    refine max_le ((pi_norm_le_iff_of_nonneg (norm_nonneg _)).mpr fun i' =>
-      (pi_norm_le_iff_of_nonneg (norm_nonneg _)).mpr fun k' => ?_) (by simp [none])
+        ((norm_fst_le s).trans s_le)
+  have distance : ‖none - s‖ ≤ s.1 i k := by
+    refine max_le ((pi_norm_le_iff_of_nonneg read_nonneg).mpr fun i' =>
+      (pi_norm_le_iff_of_nonneg read_nonneg).mpr fun k' => ?_) (by simpa [none] using read_nonneg)
     change ‖none.1 i' k' - s.1 i' k'‖ ≤ _
     rw [entry]
     split_ifs with same
     · obtain ⟨rfl, rfl⟩ := same
-      simp [s, senses]
-    · simp
+      rw [zero_sub, norm_neg, Real.norm_of_nonneg read_nonneg]
+    · simpa using read_nonneg
   have least := colony.gives_nonneg none i k (by simp [entry])
   have change := (norm_le_pi_norm (colony.gives none i - colony.gives s i) k).trans
-    ((norm_le_pi_norm (colony.gives none - colony.gives s) i).trans
-      (near none s none_le (within y y_le)))
+    ((norm_le_pi_norm (colony.gives none - colony.gives s) i).trans (near none s none_le s_le))
   have rises := (le_abs_self _).trans change
   simp only [Pi.sub_apply] at rises
   refine max_le ?_ (by positivity)
   linarith [mul_le_mul_of_nonneg_left distance L_nonneg]
+
+omit [IsFiniteMeasure μ] in
+/-- It is so for what cells sense of contents below a bound. -/
+theorem exists_takes_le (R : ℝ) : ∃ L : ℝ, 0 ≤ L ∧ ∀ y : Contents μ κ J, ‖y‖ ≤ R → ∀ i k,
+    colony.takes (colony.senses y) i k ≤ L * ‖(colony.near y.2 i).weigh 1 (y.1 k)‖ := by
+  obtain ⟨M, _, within⟩ := (colony.isLipschitzWithin_senses R).exists_le
+  obtain ⟨L, L_nonneg, takes_le⟩ := colony.exists_takes_le_read M
+  exact ⟨L, L_nonneg, fun y y_le i k => takes_le _ (within y y_le) i k (norm_nonneg _)⟩
 
 /-- **The signal rates are Lipschitz** wherever the contents are bounded. -/
 theorem isLipschitzWithin_signalRates (R : ℝ) :

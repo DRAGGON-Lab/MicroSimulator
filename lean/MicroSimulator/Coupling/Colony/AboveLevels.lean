@@ -80,20 +80,24 @@ namespace MovingColony
 variable {σ κ ι J : Type*} [Fintype κ] [Fintype ι] [Fintype J] {device : Device σ}
   [IsFiniteMeasure device.volume] {colony : MovingColony device.volume κ ι J}
 
+/-- **Cells add no more to a signal than they release**, at each place, where it is not negative. -/
+theorem signalRate_le {s : Senses κ ι J} (k : κ) (read_nonneg : ∀ i, 0 ≤ s.1 i k)
+    {f : Lp ℝ 2 device.volume} (f_nonneg : 0 ≤ f) :
+    colony.signalRate 2 s k f ≤ ∑ i, colony.releases s i k • (colony.near s.2 i).field 2 := by
+  refine Finset.sum_le_sum fun i _ => ?_
+  have taken := smul_field_nonneg (div_nonneg (le_max_right (-colony.gives s i k) 0)
+    (read_nonneg i)) ((colony.near s.2 i).weigh_nonneg 2 f_nonneg)
+  have broken := smul_field_nonneg (colony.breaks_nonneg s i k)
+    ((colony.around s.2 i).weigh_nonneg 2 f_nonneg)
+  exact (sub_le_self _ broken).trans (sub_le_self _ taken)
+
 /-- **The cells make no more of a signal than they release.** -/
 theorem excess_signalRate_le {s : Senses κ ι J} (k : κ) (read_nonneg : ∀ i, 0 ≤ s.1 i k)
     (whole : ∀ z i, ∫ x, (colony.near z i).w x ∂device.volume ≤ 1) {f : Lp ℝ 2 device.volume}
     (f_nonneg : 0 ≤ f) :
     excess (colony.signalRate 2 s k f) ≤ ∑ i, colony.releases s i k := by
-  have less : colony.signalRate 2 s k f ≤
-      ∑ i, colony.releases s i k • (colony.near s.2 i).field 2 := by
-    refine Finset.sum_le_sum fun i _ => ?_
-    have taken := smul_field_nonneg (div_nonneg (le_max_right (-colony.gives s i k) 0)
-      (read_nonneg i)) ((colony.near s.2 i).weigh_nonneg 2 f_nonneg)
-    have broken := smul_field_nonneg (colony.breaks_nonneg s i k)
-      ((colony.around s.2 i).weigh_nonneg 2 f_nonneg)
-    exact (sub_le_self _ broken).trans (sub_le_self _ taken)
-  refine (excess_mono less).trans ((excess_sum_le _ _).trans ?_)
+  refine (excess_mono (colony.signalRate_le k read_nonneg f_nonneg)).trans
+    ((excess_sum_le _ _).trans ?_)
   refine Finset.sum_le_sum fun i _ => ?_
   have released : 0 ≤ colony.releases s i k := le_max_right _ _
   rw [excess_smul_field _ released]

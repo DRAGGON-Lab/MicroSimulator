@@ -237,6 +237,20 @@ theorem isWeakLaw_sub (law : IsWeakLaw device.value T (fun t => (p t).fst) (devi
   rw [same] at both
   exact both
 
+/-- A signal is one for a shorter time. -/
+theorem IsCarried.mono (signal : device.IsCarried level D v u T p g) {T' : ℝ}
+    (T'_mem : T' ∈ Icc 0 T) : device.IsCarried level D v u T' p g where
+  continuousOn := signal.continuousOn.mono (Icc_subset_Icc_right T'_mem.2)
+  bounded := signal.bounded.imp fun _ le t t_mem => le t ⟨t_mem.1, t_mem.2.trans T'_mem.2⟩
+  square_integrable := signal.square_integrable.mono_measure
+    (Measure.restrict_mono (Icc_subset_Icc_right T'_mem.2) le_rfl)
+  mem := by
+    filter_upwards [signal.mem] with t t_mem inside
+    exact t_mem ⟨inside.1, inside.2.trans T'_mem.2⟩
+  weak φ test :=
+    ⟨(signal.weak φ test).integrable_of_mem T'_mem,
+      fun t t_mem => (signal.weak φ test).eq t ⟨t_mem.1, t_mem.2.trans T'_mem.2⟩⟩
+
 /-! ### A signal among the fields that are zero in the ports -/
 
 /-- A field that is zero in the ports at almost every time, as a course of differences. -/

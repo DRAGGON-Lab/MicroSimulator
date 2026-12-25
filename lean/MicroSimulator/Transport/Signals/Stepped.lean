@@ -76,20 +76,6 @@ theorem IsCarried.congr_flow (signal : device.IsCarried level D v u T p g) (T_no
     weak := fun φ test => (signal.weak φ test).congr T_nonneg fun t t_mem => by
       rw [same t t_mem] }
 
-/-- A signal is one for a shorter time. -/
-theorem IsCarried.mono (signal : device.IsCarried level D v u T p g) {T' : ℝ}
-    (T'_mem : T' ∈ Icc 0 T) : device.IsCarried level D v u T' p g where
-  continuousOn := signal.continuousOn.mono (Icc_subset_Icc_right T'_mem.2)
-  bounded := signal.bounded.imp fun _ le t t_mem => le t ⟨t_mem.1, t_mem.2.trans T'_mem.2⟩
-  square_integrable := signal.square_integrable.mono_measure
-    (Measure.restrict_mono (Icc_subset_Icc_right T'_mem.2) le_rfl)
-  mem := by
-    filter_upwards [signal.mem] with t t_mem inside
-    exact t_mem ⟨inside.1, inside.2.trans T'_mem.2⟩
-  weak φ test :=
-    ⟨(signal.weak φ test).integrable_of_mem T'_mem,
-      fun t t_mem => (signal.weak φ test).eq t ⟨t_mem.1, t_mem.2.trans T'_mem.2⟩⟩
-
 /-- **A signal goes on from each of its states**, in the flow and between the levels that come. -/
 theorem IsCarried.later (signal : device.IsCarried level D v u T p g) {r : ℝ}
     (r_mem : r ∈ Icc 0 T) : device.IsCarried (fun t => level (t + r)) D v (fun t => u (t + r))

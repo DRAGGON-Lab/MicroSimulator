@@ -7,11 +7,11 @@ public import MicroSimulator.Transport.Evolution.Nearby /- IsMild.exists_near -/
 /-!
 # Near colonies have near courses
 
-`MovingColony.IsCourse.exists_near` is the continuous dependence of a course on everything that
-decides it: on the signals and the numbers at the start, and on the colony itself, its weights and
-its rules. A course that lasts a time `T` has others near it for all that time. The start may come a
-moment earlier or later as well, though the flow, the ports, and the rates of the colony follow a
-clock and may jump.
+`MovingColony.IsCourse.exists_near_since` is the continuous dependence of a course on everything
+that decides it in a given flow: on the signals and the numbers at the start, and on the colony
+itself, its weights and its rules. A course that lasts a time `T` has others near it for all that
+time. The start may come a moment earlier or later as well, though the flow, the ports, and the
+rates of the colony follow a clock and may jump. `NearAnswer` lets the flow answer the colony.
 
 The proof takes two steps. The amounts of the signals and the numbers of the cells solve one
 equation, whose rate is Lipschitz, so they are near by Grönwall's inequality. But states are
@@ -356,7 +356,7 @@ variable {σ κ ι J : Type*} [Fintype κ] [Fintype ι] [Fintype J] {device : De
   {c₀ : κ → Lp ℝ 2 device.volume} {z₀ : J → ℝ} {p : ℝ → κ → device.SoluteField} {z : ℝ → J → ℝ}
 
 /-- A multiple of what is small is small. -/
-private theorem eventually_mul_le {a b : ℝ} (b_pos : 0 < b) : ∀ᶠ δ in 𝓝[>] (0 : ℝ), a * δ ≤ b := by
+theorem eventually_mul_le {a b : ℝ} (b_pos : 0 < b) : ∀ᶠ δ in 𝓝[>] (0 : ℝ), a * δ ≤ b := by
   have continuous : Continuous fun δ : ℝ => a * δ := by fun_prop
   refine nhdsWithin_le_nhds ((continuous.continuousAt.eventually_lt continuousAt_const
     ?_).mono fun _ => le_of_lt)
@@ -530,46 +530,5 @@ theorem IsCourse.exists_near_since (course : colony.IsCourseFrom level D u b T c
     (s_mem t_mem)
     _ now (fun i => ⟨norm_nonneg _, (takes'_le _ s'_le i k (norm_nonneg _)).trans
       (mul_le_mul_of_nonneg_right (le_max_left _ _) (norm_nonneg _))⟩) _
-
-/-- **Near colonies with near starts have near courses**, as long after their starts. -/
-theorem IsCourse.exists_near (course : colony.IsCourseFrom level D u b T c₀ z₀ p z)
-    (carries : ∀ k, device.Carries (level k) (D k) u) (T_nonneg : 0 ≤ T) :
-    ∃ M : ℝ, ∀ L : ℝ, ∀ ε > 0, ∃ δ > 0, ∀ colony' : MovingColony device.volume κ ι J,
-      colony.IsNear colony' M δ →
-      (∀ s, ‖s‖ ≤ M → ∀ i k, 0 ≤ s.1 i k → colony'.takes s i k ≤ L * s.1 i k) →
-      ∀ a c₀' z₀' p' z', ∀ T' ∈ Icc 0 T, |a - b| ≤ δ → a + T' ≤ b + T →
-        (∀ k, ‖c₀' k - c₀ k‖ ≤ δ) → ‖z₀' - z₀‖ ≤ δ →
-          colony'.IsCourseFrom level D u a T' c₀' z₀' p' z' →
-            ∀ t ∈ Icc 0 T', (∀ k, ‖(p' t k).fst - (p t k).fst‖ < ε) ∧ ‖z' t - z t‖ < ε := by
-  obtain ⟨M, near_since⟩ := course.exists_near_since carries T_nonneg
-  refine ⟨M, fun L ε ε_pos => ?_⟩
-  obtain ⟨δ, δ_pos, near⟩ := near_since L (ε / 2) (half_pos ε_pos)
-  -- the first course hardly moves in the moment between the starts
-  have signals_continuous : ContinuousOn (fun t k => (p t k).fst) (Icc 0 T) :=
-    continuousOn_pi.mpr fun k => (course.signals k).continuousOn
-  have numbers_continuous : ContinuousOn z (Icc 0 T) :=
-    continuousOn_pi.mpr fun j => (course.numbers j).continuousOn T_nonneg
-  obtain ⟨δ', δ'_pos, moment⟩ := Metric.uniformContinuousOn_iff.mp
-    (isCompact_Icc.uniformContinuousOn_of_continuous (signals_continuous.prodMk
-      numbers_continuous)) (ε / 2) (half_pos ε_pos)
-  refine ⟨min δ (δ' / 2), by positivity, ?_⟩
-  intro colony' alike takes_le a c₀' z₀' p' z' T' T'_mem a_near ends c₀_near z₀_near course' t t_mem
-  have le : min δ (δ' / 2) ≤ δ := min_le_left _ _
-  have close := near colony' (alike.mono le_rfl le) takes_le a c₀' z₀' p' z' T' (a_near.trans le)
-    T'_mem.1 ends (fun k => (c₀_near k).trans le) (z₀_near.trans le) course' t t_mem
-  have moved := moment _ (since_mem T_nonneg ends t_mem) t ⟨t_mem.1, t_mem.2.trans T'_mem.2⟩ (by
-    rw [Real.dist_eq]
-    exact ((abs_since_sub_le t_mem.1).trans (a_near.trans (min_le_right _ _))).trans_lt
-      (half_lt_self δ'_pos))
-  refine ⟨fun k => ?_, ?_⟩
-  · have part : dist (p (since b a t) k).fst (p t k).fst < ε / 2 :=
-      ((dist_le_pi_dist _ _ k).trans (le_max_left _ _)).trans_lt moved
-    have near_signal := close.1 k
-    rw [← dist_eq_norm] at near_signal ⊢
-    linarith [dist_triangle (p' t k).fst (p (since b a t) k).fst (p t k).fst]
-  · have part : dist (z (since b a t)) (z t) < ε / 2 := (le_max_right _ _).trans_lt moved
-    have near_numbers := close.2
-    rw [← dist_eq_norm] at near_numbers ⊢
-    linarith [dist_triangle (z' t) (z (since b a t)) (z t)]
 
 end MicroSimulator.MovingColony
