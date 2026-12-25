@@ -133,7 +133,8 @@ structure CoupledModel.IsSolution {σ κ ξ η M : Type*} [DecidableEq η] {devi
   /-- the signals and their gradients are square-integrable in time -/
   square_integrable : ∀ k, MemLp (fun t => motion.c t k) 2 (volume.restrict (Icc 0 T))
   /-- the signals stand at their levels in the ports -/
-  c_mem : ∀ k, ∀ᵐ t, t ∈ Icc 0 T → motion.c t k ∈ device.solutes (model.level k (start.t + t))
+  c_mem : ∀ k, ∀ᵐ t, t ∈ Icc 0 T →
+    motion.c t k ∈ device.solutes (model.level k (start.t + t) (motion.u t))
   /-- no concentration is negative -/
   c_nonneg : ∀ k, ∀ t ∈ Icc 0 T, 0 ≤ (motion.c t k).fst
   /-- there is a greatest concentration -/

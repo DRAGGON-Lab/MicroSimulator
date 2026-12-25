@@ -556,7 +556,8 @@ def adhesion (o : Object) : Result Adhesion := do
     sites := ← o.get "sites" count absent.sites }
 
 /-- **The surroundings of the cells**, where a unit of time lasts `seconds`. The viscosity of a file
-is in pascal seconds whatever the unit of time, and that of a `Model` is in the unit of time. -/
+is in pascal seconds whatever the unit of time, and that of a `Model` is in the unit of time. So is
+the speed from which on the inlet medium alone stands outside a port. -/
 def environment (seconds : Positive) (o : Object) : Result (Environment names.vocabulary) := do
   let absent : Environment names.vocabulary := { media := fun _ => { diffusion := ⟨1, one_pos⟩ } }
   let fluid ← o.inner "fluid" ["viscosity"]
@@ -570,6 +571,7 @@ def environment (seconds : Positive) (o : Object) : Result (Environment names.vo
     return {
       device := ← o.get "device" (device names reservoirNames) absent.device
       viscosity := ⟨viscosity / seconds, div_pos viscosity.2 seconds.2⟩
+      mediaBlend := ⟨seconds / 60, div_pos seconds.2 (by norm_num)⟩
       friction := ← surface.get "friction" nonneg absent.friction
       adhesion := ← adhesion (← surface.inner "adhesion" ["strength", "stiffness", "reach",
         "bindingRate", "unbindingRate", "forceScale", "sites"])

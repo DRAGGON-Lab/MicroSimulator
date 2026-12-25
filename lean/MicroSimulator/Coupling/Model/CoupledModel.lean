@@ -78,11 +78,6 @@ cell has had, and those for a division by the name alone, since a cell divides o
 condition that keeps its cell, such as a change of strain, draws no numbers. So what a cell draws
 does not depend on what other cells do in the meantime, no number is used twice, and what a division
 draws does not depend on how often the cell has tumbled or changed its strain.
-
-## What a model does not hold yet
-
-The level of a signal in a port is a function of the time. It can follow which way a given flow goes
-through the port, but not a flow that answers the cells.
 -/
 
 @[expose] public section
@@ -159,8 +154,8 @@ structure CoupledModel {σ : Type*} (device : Device σ) (κ ξ η M : Type*) [D
   D : κ → ℝ
   /-- how much of its diffusivity a signal keeps at each place among the cells -/
   slowing : ∀ {ι : Type} [Fintype ι], (ι → Rod) → (ι → M) → ℝ³ → ℝ
-  /-- the concentration of each signal at each time in each port -/
-  level : κ → ℝ → σ → ℝ
+  /-- the concentration of each signal at each time in each port, by the velocities of the fluid -/
+  level : κ → ℝ → Lp ℝ³ 2 device.volume → σ → ℝ
   /-- the concentration of each signal in the fresh liquid that each reservoir is fed -/
   feed : κ → ℕ → ℝ≥0
   /-- the events -/
@@ -176,7 +171,7 @@ structure CoupledModel {σ : Type*} (device : Device σ) (κ ξ η M : Type*) [D
   slowing_le_one : ∀ {ι : Type} [Fintype ι] (rod : ι → Rod) (mark : ι → M) x,
     slowing rod mark x ≤ 1
   /-- no concentration is negative in a port -/
-  level_nonneg : ∀ k t i, 0 ≤ level k t i
+  level_nonneg : ∀ k t u i, 0 ≤ level k t u i
 
 namespace CoupledModel
 

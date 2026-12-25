@@ -615,6 +615,15 @@ theorem congr_flow (course : colony.IsCourse level D u T c₀ z₀ p z) (T_nonne
   { course with
     signals := fun k => (course.signals k).congr_flow T_nonneg same }
 
+/-- Only the levels at the times of the course count. -/
+theorem congr_level (course : colony.IsCourse level D u T c₀ z₀ p z) (T_nonneg : 0 ≤ T)
+    {level' : κ → ℝ → σ → ℝ} (same : ∀ t ∈ Icc 0 T, ∀ k, level k t = level' k t) :
+    colony.IsCourse level' D u T c₀ z₀ p z :=
+  { course with
+    signals := fun k => (course.signals k).congr T_nonneg (fun _ _ => rfl)
+      (.of_forall fun _ _ => rfl) (.of_forall fun t t_mem => same t t_mem k)
+      (.of_forall fun _ _ => rfl) }
+
 /-- A course is one for a shorter time. -/
 theorem mono (course : colony.IsCourse level D u T c₀ z₀ p z) {T' : ℝ} (T'_mem : T' ∈ Icc 0 T) :
     colony.IsCourse level D u T' c₀ z₀ p z where

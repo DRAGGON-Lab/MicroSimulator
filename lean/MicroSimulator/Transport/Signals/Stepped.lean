@@ -1,22 +1,23 @@
 module
 
 public import MicroSimulator.Transport.Evolution.Stretches /- Integrates.append, memLp_append -/
-public import MicroSimulator.Transport.Signals.Approached /- exists_isCarried_line -/
+public import MicroSimulator.Transport.Signals.Approached /- exists_isCarried_moving -/
 
 /-!
-# Levels that change in steps and along lines
+# Levels that change in steps and at a bounded rate
 
 A document sets the concentration in a port for some time, and then sets another, or lets it move
-to the next in a straight line. Between two such times the levels move along a line, and
-`Device.exists_isCarried_line` gives the signal. At the time of a step the signal itself does not
+to the next in a straight line. Where cells turn the flow around in a port, what stands outside it
+follows them. Between two steps a field moves with the levels, and
+`Device.exists_isCarried_moving` gives the signal. At the time of a step the signal itself does not
 jump, only what it is held at does. So the signal of the next stretch starts from where the last one
 ended, and `IsCarried.append` joins the two.
 
-`Device.IsStepped` says that the levels of the ports move along lines but at finitely many times,
-and that there is a concentration that stands at them. For such levels there is a signal from every
-bounded start and in every flow of finite energy that leaves no reservoir to run dry,
-`Device.exists_isCarried`. The flow may jump at
-any time, because the weak equation asks only that it can be measured.
+`Device.IsStepped` says that a field moves with the levels of the ports but at finitely many
+times. It says so of a set of levels, which step together and for which one bound holds. For such
+levels there is a signal from every bounded start and in every flow of finite energy that leaves no
+reservoir to run dry, `Device.exists_isCarried`. The flow may jump at any time, because the weak
+equation asks only that it can be measured.
 -/
 
 @[expose] public section
@@ -127,65 +128,49 @@ theorem isCarried_zero {p : ℝ → device.SoluteField} (start_le : ∀ᵐ x ∂
 
 /-! ### Existence -/
 
-/-- **Levels that change in steps** over the times from zero to `T`: between two steps the levels of
-the ports move along a line, and some concentration stands at them. -/
-inductive IsStepped (device : Device σ) (level : ℝ → σ → ℝ) : ℝ → Prop
+/-- **Levels that change in steps** over the times from zero to `T`: between two steps a field moves
+with the levels of the ports. Many levels do so alike if they step at the same times and one number
+is above the fields and their rates. -/
+inductive IsStepped (device : Device σ) (levels : Set (ℝ → σ → ℝ)) : ℝ → Prop
   /-- there is nothing to say about no time -/
-  | start : IsStepped device level 0
+  | start : IsStepped device levels 0
   /-- after some steps, one more stretch of time -/
-  | step {T T' : ℝ} (before : IsStepped device level T) (le : T ≤ T')
-    (now slope : σ → ℝ) (allowed : (device.solutes now).Nonempty)
-    (allowed' : (device.solutes slope).Nonempty)
-    (same : ∀ t ∈ Ioo T T', level t = now + (t - T) • slope) :
-    IsStepped device level T'
+  | step {T T' : ℝ} (before : IsStepped device levels T) (le : T ≤ T') {K : ℝ}
+    (moving : ∀ level ∈ levels, ∃ now held rate, device.IsMoving now held rate K ∧
+      (∀ t ∈ Icc T T', ‖held t‖ ≤ K ∧ ∀ᵐ x ∂device.volume, |(held t).fst x| ≤ K) ∧
+        ∀ t ∈ Ioo T T', level t = now t) : IsStepped device levels T'
 
 /-- Time runs forward. -/
-theorem IsStepped.nonneg (stepped : device.IsStepped level T) : 0 ≤ T := by
+theorem IsStepped.nonneg {levels : Set (ℝ → σ → ℝ)} (stepped : device.IsStepped levels T) :
+    0 ≤ T := by
   induction stepped with
   | start => exact le_rfl
-  | step _ le _ _ _ _ _ known => exact known.trans le
+  | step _ le _ known => exact known.trans le
 
-/-- Levels that change in steps do so over a shorter time. -/
-theorem IsStepped.mono (stepped : device.IsStepped level T) {T' : ℝ} (T'_mem : T' ∈ Icc 0 T) :
-    device.IsStepped level T' := by
+/-- Some of the levels change in steps if all do. -/
+theorem IsStepped.subset {levels levels' : Set (ℝ → σ → ℝ)} (stepped : device.IsStepped levels T)
+    (sub : levels' ⊆ levels) : device.IsStepped levels' T := by
   induction stepped with
-  | start =>
-    rw [le_antisymm T'_mem.2 T'_mem.1]
-    exact .start
-  | @step T T₁ before le now slope allowed allowed' same known =>
-    rcases le_total T' T with earlier | later
-    · exact known ⟨T'_mem.1, earlier⟩
-    · exact .step before later now slope allowed allowed' fun t t_mem =>
-        same t ⟨t_mem.1, t_mem.2.trans_le T'_mem.2⟩
+  | start => exact .start
+  | step _ le moving known => exact .step known le fun level mem => moving level (sub mem)
 
-/-- Levels that do not change. -/
-theorem isStepped_const {now : σ → ℝ} (allowed : (device.solutes now).Nonempty)
-    (T_nonneg : 0 ≤ T) : device.IsStepped (fun _ => now) T :=
-  .step .start T_nonneg now 0 allowed ⟨0, device.differences.zero_mem⟩ fun t _ => by
-    rw [smul_zero, add_zero]
-
-/-- Levels that change in steps move along one line in the last moment. -/
-theorem IsStepped.exists_last (stepped : device.IsStepped level T) (T_pos : 0 < T) :
-    ∃ η > 0, ∃ now slope : σ → ℝ, (device.solutes now).Nonempty ∧ (device.solutes slope).Nonempty ∧
-      ∀ t ∈ Ioo (T - η) T, level t = now + (t - T) • slope := by
+/-- A field moves with levels that change in steps in the last moment. -/
+theorem IsStepped.exists_last (stepped : device.IsStepped {level} T) (T_pos : 0 < T) :
+    ∃ η > 0, ∃ now held rate K, device.IsMoving now held rate K ∧
+      ∀ t ∈ Ioo (T - η) T, level t = now t := by
   induction stepped with
   | start => exact absurd T_pos (lt_irrefl 0)
-  | @step T T' before le now slope allowed allowed' same known =>
+  | @step T T' before le K moving known =>
     rcases le.eq_or_lt with rfl | later
     · exact known T_pos
-    refine ⟨T' - T, sub_pos.mpr later, now + (T' - T) • slope, slope, ?_, allowed',
-      fun t t_mem => ?_⟩
-    · obtain ⟨ψ, ψ_mem⟩ := allowed
-      obtain ⟨χ, χ_mem⟩ := allowed'
-      exact ⟨_, by simpa using combine_mem ψ_mem χ_mem 1 (T' - T)⟩
-    · rw [same t ⟨by linarith [t_mem.1], t_mem.2⟩]
-      module
+    · obtain ⟨now, held, rate, moving, -, same⟩ := moving level rfl
+      exact ⟨T' - T, sub_pos.mpr later, now, held, rate, K, moving, by rwa [sub_sub_cancel]⟩
 
 variable [IsFiniteMeasure device.volume]
 
 /-- **There is a signal from every bounded start**, in every flow of finite energy that leaves no
 reservoir to run dry, for ports whose levels change in steps. -/
-theorem exists_isCarried (stepped : device.IsStepped level T)
+theorem exists_isCarried (stepped : device.IsStepped {level} T)
     (bounded : Bornology.IsBounded device.Ω) (D_pos : 0 < D) (v_nonneg : 0 ≤ v)
     (u_square : MemLp u 2 (MeasureTheory.volume.restrict (Icc 0 T)))
     (supplies : ∀ t ∈ Icc 0 T, device.Supplies (u t).1)
@@ -197,7 +182,8 @@ theorem exists_isCarried (stepped : device.IsStepped level T)
   induction stepped with
   | start => exact ⟨fun _ => WithLp.toLp 2 (x, 0),
       isCarried_zero start_le (supplies 0 ⟨le_rfl, le_rfl⟩), rfl⟩
-  | @step T T' before le now slope allowed allowed' same known =>
+  | @step T T' before le K moves known =>
+    obtain ⟨now, held, rate, moving, -, same⟩ := moves level rfl
     have T_nonneg := before.nonneg
     have less :
         MeasureTheory.volume.restrict (Icc 0 T) ≤ MeasureTheory.volume.restrict (Icc 0 T') :=
@@ -212,13 +198,12 @@ theorem exists_isCarried (stepped : device.IsStepped level T)
     obtain ⟨S, rfl⟩ : ∃ S, T' = T + S := ⟨T' - T, by ring⟩
     have S_pos : 0 < S := by linarith
     obtain ⟨M', first_le⟩ := first_carried.bounded
-    obtain ⟨second, second_carried, second_start⟩ := exists_isCarried_line (N := max N M') S_pos
-      bounded D_pos v_nonneg (memLp_later T_nonneg u_square) (fun t t_mem => supplies (t + T)
-        ⟨by linarith [t_mem.1], by linarith [t_mem.2]⟩) allowed allowed'
+    obtain ⟨second, second_carried, second_start⟩ := exists_isCarried_moving (N := max N M')
+      (moving.later T) S_pos bounded D_pos v_nonneg (memLp_later T_nonneg u_square)
+      (fun t t_mem => supplies (t + T) ⟨by linarith [t_mem.1], by linarith [t_mem.2]⟩)
       (memLp_later T_nonneg g_square) (fun t t_mem i => by
-        have line := congrFun (same (t + T) ⟨by linarith [t_mem.1], by linarith [t_mem.2]⟩) i
-        rw [add_sub_cancel_right] at line
-        exact (congrArg abs line).symm.trans_le ((level_le _ i).trans (le_max_left _ _)))
+        rw [← same (T + t) ⟨by linarith [t_mem.1], by linarith [t_mem.2]⟩]
+        exact (level_le _ i).trans (le_max_left _ _))
       ((first_le T ⟨T_nonneg, le_rfl⟩).mono fun _ le => le.trans (le_max_right _ _)) (by
         filter_upwards [(measurePreserving_add_right MeasureTheory.volume
           T).quasiMeasurePreserving.ae g_le] with t g_le t_mem
@@ -241,8 +226,8 @@ theorem exists_isCarried (stepped : device.IsStepped level T)
     · filter_upwards [nonzero] with t t_ne t_mem
       exact (joined_second t (lt_of_le_of_ne t_mem.1 t_ne.symm)).symm
     · filter_upwards [nonzero, nonlast] with t t_ne t_ne' t_mem
-      refine Eq.trans ?_ (same (t + T) ⟨?_, ?_⟩).symm
-      · rw [add_sub_cancel_right]
+      rw [add_comm t]
+      refine (same (T + t) ⟨?_, ?_⟩).symm
       · linarith [lt_of_le_of_ne t_mem.1 t_ne.symm]
       · linarith [lt_of_le_of_ne t_mem.2 t_ne']
 

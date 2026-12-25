@@ -12,7 +12,7 @@ run dry, neither do these, `mem_closure_supplied`: the draws are finitely many n
 bounded flow sets them right. Signals in near flows that start alike are near,
 `IsCarried.near_of_flow`, by a bound on one of the signals that knows nothing of the flow. So the
 signals in the bounded flows have a limit, with their gradients, and the limit is a signal in the
-limit of the flows, `exists_isCarried_line`.
+limit of the flows, `exists_isCarried_moving`.
 -/
 
 @[expose] public noncomputable section
@@ -457,23 +457,23 @@ theorem exists_simple_supplied {u : ℝ → device.Flow} (T_nonneg : 0 ≤ T)
   rfl
 
 /-- **There is a signal from every bounded start**, in every flow of finite energy that leaves no
-reservoir to run dry, where the levels of the ports move along a line and some concentration stands
-at each end of it. -/
-theorem exists_isCarried_line {u : ℝ → device.Flow} {level slope : σ → ℝ} (T_pos : 0 < T)
+reservoir to run dry, where a field moves with the levels of the ports. -/
+theorem exists_isCarried_moving {u : ℝ → device.Flow} {held : ℝ → device.SoluteField}
+    {rate : ℝ → Lp ℝ 2 device.volume} {K : ℝ} (moving : device.IsMoving level held rate K)
+    (T_pos : 0 < T)
     (bounded : Bornology.IsBounded device.Ω) (D_pos : 0 < D) (v_nonneg : 0 ≤ v)
     (u_square : MemLp u 2 (MeasureTheory.volume.restrict (Icc 0 T)))
     (supplies : ∀ t ∈ Icc 0 T, device.Supplies (u t).1)
-    (allowed : (device.solutes level).Nonempty) (allowed' : (device.solutes slope).Nonempty)
     (g_square : MemLp g 2 (MeasureTheory.volume.restrict (Icc 0 T))) {x : Lp ℝ 2 device.volume}
-    {N G : ℝ} (level_le : ∀ t ∈ Ioo 0 T, ∀ i, |level i + t * slope i| ≤ N)
+    {N G : ℝ} (level_le : ∀ t ∈ Ioo 0 T, ∀ i, |level t i| ≤ N)
     (start_le : ∀ᵐ y ∂device.volume, |x y| ≤ N)
     (g_le : ∀ᵐ t, t ∈ Icc 0 T → ∀ᵐ y ∂device.volume, |g t y| ≤ G) :
-    ∃ p, device.IsCarried (fun t => level + t • slope) D v u T p g ∧ (p 0).fst = x := by
+    ∃ p, device.IsCarried level D v u T p g ∧ (p 0).fst = x := by
   let ε (n : ℕ) : ℝ := 1 / ((n : ℝ) + 1)
   choose b b_supplies b_near using fun n =>
     exists_simple_supplied T_pos.le u_square supplies (by positivity : 0 < ε n)
-  choose p signal start p_le using fun n => exists_isCarried_simple T_pos bounded D_pos v_nonneg
-    (b n) (b_supplies n) allowed allowed' g_square (abs_nonneg N) (abs_nonneg G)
+  choose p signal start p_le using fun n => exists_isCarried_simple moving T_pos bounded D_pos
+    v_nonneg (b n) (b_supplies n) g_square (abs_nonneg N) (abs_nonneg G)
     (fun t t_mem i => (level_le t t_mem i).trans (le_abs_self N))
     (start_le.mono fun _ le => le.trans (le_abs_self N))
     (g_le.mono fun _ le t_mem => (le t_mem).mono fun _ le => le.trans (le_abs_self G))

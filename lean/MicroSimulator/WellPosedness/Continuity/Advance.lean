@@ -77,7 +77,7 @@ theorem advance_t (start : model.State) (t : ℝ) : (advance start t).t = start.
 
 section Advance
 
-variable (sound : model.isSound) (covered : model.coversDevice) {limits : model.Limits}
+variable (sound : model.isSound) (covered : model.isCovered) {limits : model.Limits}
   {reach : ℝ} {start : model.State} (inRange : InRange limits reach start) {T s t : ℝ}
 include sound covered inRange
 

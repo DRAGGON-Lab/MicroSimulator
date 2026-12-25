@@ -14,7 +14,7 @@ explain, and nothing becomes negative. This file states these facts for signals 
 
 `Device.Carries` lists what is asked: the device is bounded, the signal diffuses, the flow can be
 measured, has a greatest energy, and leaves no reservoir to run dry, and the levels of the ports
-move along lines but at finitely many times, and are bounded and not negative. A signal is bounded,
+change gradually but at finitely many times, and are bounded and not negative. A signal is bounded,
 so `Device.signals` is a law for bounded fields only. What spreads by the rules of `IsSpreading` are
 its limits. They are taken in two spaces: `Device.transport` is the law for square-integrable
 fields, and `Device.transportAmounts` the one for fields with a finite amount, which is how cells
@@ -47,7 +47,7 @@ structure Device.Carries (device : Device σ) (level : ℝ → σ → ℝ) (D : 
   /-- no reservoir runs dry -/
   supplies : ∀ t, device.Supplies (u t).1
   /-- from any time on, the levels of the ports change in steps -/
-  stepped : ∀ a T, 0 ≤ T → device.IsStepped (fun t => level (a + t)) T
+  stepped : ∀ a T, 0 ≤ T → device.IsStepped {fun t => level (a + t)} T
   /-- no level is negative -/
   level_nonneg : ∀ t i, 0 ≤ level t i
   /-- there is a greatest level -/
@@ -204,27 +204,25 @@ theorem Device.Carries.isNearlyClocked (carries : device.Carries level D u) (v_n
     obtain ⟨U, u_le⟩ := carries.bounded
     obtain ⟨N, level_le⟩ := carries.level_bounded
     obtain ⟨x', x'_near⟩ := measured.dense.exists_dist_lt x (half_pos ε_pos)
-    obtain ⟨η, η_pos, now, slope, allowed, allowed', line⟩ :=
+    obtain ⟨η, η_pos, now, held, rate, K, moving, last⟩ :=
       (carries.stepped (b - 1) 1 zero_le_one).exists_last one_pos
     obtain ⟨η', η'_pos, settled⟩ := Device.exists_settled
-      (carries.supplies 0).apart carries.inside carries.D_pos v_nonneg U N allowed allowed' x'
+      (carries.supplies 0).apart carries.inside carries.D_pos v_nonneg U N moving 1 x'
         (by positivity : 0 < ε / (2 * (‖j‖ + 1)))
     refine ⟨min η η', by positivity, fun a a_mem => ?_⟩
     have r_nonneg : 0 ≤ b - a := sub_nonneg.mpr a_mem.2
     have levels (t : ℝ) (t_mem : t ∈ Ioo 0 (b - a)) :
-        now + (t - (b - a)) • slope = level (a + t) := by
-      have at_time := line (a + t - (b - 1))
+        now (1 - (b - a) + t) = level (a + t) := by
+      have at_time := last (1 - (b - a) + t)
         ⟨by linarith [a_mem.1, min_le_left η η', t_mem.1], by linarith [t_mem.2]⟩
-      rw [add_sub_cancel] at at_time
-      rw [at_time]
-      congr 2
+      rw [← at_time]
+      congr 1
       ring
     obtain ⟨p, signal, still⟩ := settled (b - a)
       ⟨r_nonneg, by linarith [a_mem.1, min_le_right η η']⟩ (fun t => u (a + t))
       (carries.later a).measurable.restrict (fun _ => u_le _)
       (fun _ _ => carries.supplies _) fun t t_mem i => by
-        have same : now i + (t - (b - a)) * slope i = level (a + t) i := congrFun (levels t t_mem) i
-        rw [same, abs_of_nonneg (carries.level_nonneg _ i)]
+        rw [levels t t_mem, abs_of_nonneg (carries.level_nonneg _ i)]
         exact level_le _ i
     refine ⟨fun t => (p t).fst, ⟨memLp_const 0, p, signal.congr r_nonneg (fun _ _ => rfl)
       (.of_forall fun _ _ => rfl) ?_ (.of_forall fun _ _ => rfl), fun _ _ => rfl⟩,

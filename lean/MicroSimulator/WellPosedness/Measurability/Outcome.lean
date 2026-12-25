@@ -90,7 +90,7 @@ theorem isFirst_chosen {draws : Draws model.names.Chance} {state : model.State}
 
 section Steps
 
-variable (sound : model.isSound) (covered : model.coversDevice) {limits : model.Limits}
+variable (sound : model.isSound) (covered : model.isCovered) {limits : model.Limits}
   {state : model.State} (inRange : ∃ reach, InRange limits reach state) {T : ℝ}
   {draws : Draws model.names.Chance}
 include sound covered inRange
@@ -227,7 +227,7 @@ theorem measurableSet_sInf_eq {Ω : Type*} [MeasurableSpace Ω] {S : Ω → Set 
 
 section Random
 
-variable {Ω : Type*} [MeasurableSpace Ω] (sound : model.isSound) (covered : model.coversDevice)
+variable {Ω : Type*} [MeasurableSpace Ω] (sound : model.isSound) (covered : model.isCovered)
   {limits : model.Limits} {draws : Ω → Draws model.names.Chance} (random_draws : Measurable draws)
   {state : Ω → model.State} (random : StronglyMeasurable state)
   (mem : ∀ ω, state ω ∈ statesInRange limits)
@@ -397,7 +397,7 @@ theorem stronglyMeasurable_step (T : ℝ) :
 end Random
 
 /-- **The outcome is a strongly measurable function of the draws.** -/
-theorem stronglyMeasurable_outcome (sound : model.isSound) (covered : model.coversDevice)
+theorem stronglyMeasurable_outcome (sound : model.isSound) (covered : model.isCovered)
     {limits : model.Limits} {start : model.State} (inRange : ∃ reach, InRange limits reach start)
     {T : ℝ} (later : start.t ≤ T) : StronglyMeasurable fun draws => outcome T draws start := by
   have within (draws : Draws model.names.Chance) (n : ℕ) :=

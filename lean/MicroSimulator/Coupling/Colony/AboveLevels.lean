@@ -24,15 +24,7 @@ namespace MicroSimulator
 
 section Excess
 
-variable {μ : Measure ℝ³} {f g : Lp ℝ 2 μ}
-
-variable [IsFiniteMeasure μ]
-
-/-- A larger field has a larger excess. -/
-theorem excess_mono (le : f ≤ g) : excess f ≤ excess g := by
-  refine integral_mono_ae (integrable_field f).pos_part (integrable_field g).pos_part ?_
-  filter_upwards [(Lp.coeFn_le f g).mpr le] with x le
-  exact max_le_max_right 0 le
+variable {μ : Measure ℝ³} [IsFiniteMeasure μ]
 
 /-- The excess of a sum is at most the sum of the excesses. -/
 theorem excess_add_le (f g : Lp ℝ 2 μ) : excess (f + g) ≤ excess f + excess g := by

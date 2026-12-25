@@ -327,16 +327,25 @@ def answered (statesSpeed : Bool) : Model :=
 #guard (answered false).validates
 
 /-- The same culture between two pressures, where a medium enters that is not the one that leaves,
-unless each port states what stands outside. -/
-def turned (stated : Option ℚ≥0) : Model :=
+unless each port states what stands outside. Its cells may swim. -/
+def turned (stated : Option ℚ≥0) (swimming : Option (Rule names) := none) : Model :=
   let ports := (across false).map fun port => { port with media := fun _ => stated }
   let model := { aroundPillar ports with flowFeedback := { enabled := true } }
-  { model with environment := { model.environment with
+  { model with
+    strain := fun s => { model.strain s with swimming }
+    environment := { model.environment with
       media := fun k => { model.environment.media k with inlet := { initial := 5 } } } }
 
-#guard (turned none).isSound
-#guard !(turned none).isCovered
-#guard (turned (some 1)).validates
+-- the media outside follow the flow gradually, and the flow follows the places of the cells
+#guard (turned none).validates
+#guard (turned none (some (.constant 20))).validates
+-- cells that swim by a signal could turn the flow around as fast as the signal changes
+#guard (turned none (some (saturating 1 nutrient))).isSound
+#guard !(turned none (some (saturating 1 nutrient))).isCovered
+-- and so could cells that swim by how fast they grow
+#guard !(turned none (some (.cell .growthRate))).isCovered
+-- which makes no difference where each port states what stands outside
+#guard (turned (some 1) (some (saturating 1 nutrient))).validates
 
 /-- A port in part of a side, which states a speed or holds a pressure. -/
 def opening (side : Side) (start stop : ℚ) (statesSpeed := false) : Port names :=

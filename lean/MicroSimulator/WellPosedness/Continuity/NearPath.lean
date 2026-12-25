@@ -55,7 +55,7 @@ theorem exists_eventually_Icc {E : Type*} {l : Filter E} {P : E → ℝ → Prop
 
 section Times
 
-variable (sound : model.isSound) (covered : model.coversDevice)
+variable (sound : model.isSound) (covered : model.isCovered)
   (inRange : ∃ reach, InRange limits reach start) {draws : Draws model.names.Chance}
 include sound covered inRange
 
@@ -205,7 +205,7 @@ end Times
 
 section Paths
 
-variable (sound : model.isSound) (covered : model.coversDevice) {draws : Draws model.names.Chance}
+variable (sound : model.isSound) (covered : model.isCovered) {draws : Draws model.names.Chance}
   {T : ℝ}
 include sound covered
 

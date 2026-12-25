@@ -804,14 +804,26 @@ def keepsMedia (port : Port model.names) : Bool :=
   port.reservoir.isSome || decide (∀ k, (port.media k).isSome ∨
     (model.environment.media k).inlet.standsAt (model.environment.media k).outlet)
 
-/-- **A flow that answers the cells is covered** where they push and what stands outside each port
-does not depend on them. Between two ports that hold a pressure the cells may turn the flow around.
-So either all ports but one state their speed, and what enters by the last follows from the others,
-or each that holds a pressure keeps its media whichever way the fluid goes. -/
+/-- **The cells cannot change what stands outside the ports.** Between two ports that hold a
+pressure they may turn the flow around. So either all ports but one state their speed, and what
+enters by the last follows from the others, or each that holds a pressure keeps its media whichever
+way the fluid goes. -/
+def settlesMedia : Bool :=
+  decide ((model.numbers \ model.stating).card = 1 ∨
+    ∀ n ∈ model.numbers \ model.stating, (model.portAt n).all model.keepsMedia)
+
+/-- **The flow follows the signals through the places of the cells alone**: no cell swims at a speed
+that may follow a signal. -/
+def swimsAlike : Bool :=
+  decide (∀ s, (model.strain s).swimming.all (!·.followsSignals))
+
+/-- **A flow that answers the cells is covered** where they push, and where what stands outside the
+ports follows from the places of the cells: they cannot change it, or no signal tells how fast they
+swim. A place changes at a bounded rate and what a cell reads need not, so the media that a flow
+turns around then change at a bounded rate too. -/
 def coversFeedback : Bool :=
-  !model.flowFeedback.enabled || (model.mechanics.enabled &&
-    decide ((model.numbers \ model.stating).card = 1 ∨ model.numbers.Nonempty ∧
-      ∀ n ∈ model.numbers \ model.stating, (model.portAt n).all model.keepsMedia))
+  !model.flowFeedback.enabled || (model.mechanics.enabled && decide model.numbers.Nonempty &&
+    (model.settlesMedia || model.swimsAlike))
 
 /-- **Covered models**: those whose every feature has a meaning in the library. Their cells grow,
 swim, tumble, push on each other and on walls, exchange signals, play out reactions among their
@@ -822,6 +834,13 @@ def isCovered : Bool :=
   decide (∀ s, model.coversStrain (model.strain s)) && model.coversDevice &&
   model.coversFeedback &&
   model.environment.adhesion.strength = 0
+
+variable {model} in
+/-- The device of a covered model is covered, and so is what the cells do to its flow. -/
+theorem covers_of_isCovered (covered : model.isCovered) :
+    model.coversDevice ∧ model.coversFeedback := by
+  simp only [isCovered, Bool.and_eq_true] at covered
+  exact ⟨covered.1.1.2, covered.1.2⟩
 
 /-! ### The check -/
 

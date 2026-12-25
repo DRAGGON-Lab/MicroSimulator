@@ -63,7 +63,7 @@ include solves
 
 /-- **The amount of a signal above its ports** rises by at most the integral of `h`, which is above
 what the cells release. -/
-theorem amount_le (sound : model.isSound) (covered : model.coversDevice)
+theorem amount_le (sound : model.isSound) (covered : model.isCovered)
     (inRange : InRange limits reach start) (k : Fin model.names.signals) {h : ℝ → ℝ}
     (integrable : IntervalIntegrable h volume 0 T)
     (le : ∀ t ∈ Icc 0 T, ∑ i, max ((model.strainOf (postureAt motion t) i).valueOf
@@ -77,10 +77,10 @@ theorem amount_le (sound : model.isSound) (covered : model.coversDevice)
   have finite : IsFiniteMeasure model.device.volume := model.device.isFiniteMeasure_volume bounded
   obtain ⟨weights, tents⟩ := exists_weights bounded start
   have course := isCourse_isSolution inRange sound tents covered bounded T_nonneg solves
-  have carries := (carries_of_isSound sound covered bounded k).later start.t
+  have carries := (carries_of_isSound sound inRange bounded k).later start.t
   obtain ⟨releases, grows⟩ := course.above_le_later T_nonneg bounded carries.D_pos.le
     (course.memLp_answer_later ((isTimedRate_flowOf sound inRange).later start.t) T_nonneg)
-    (M := model.highest k) (fun t side => level_le_highest k _ side) tents.integral_near_le
+    (M := model.highest k) (fun t side => level_le_highest k _ _ side) tents.integral_near_le
   have fed : (moving sound inRange weights).surplus k (model.highest k) = 0 := by
     refine MovingColony.surplus_eq_zero ?_
     change (weights.feed k).field 2 ≤ _
@@ -115,7 +115,7 @@ include T_nonneg sound inRange
 
 omit sound inRange in
 /-- The quantities vary continuously between events. -/
-theorem continuousOn_quantitiesAt (covered : model.coversDevice) (v : model.names.Quantity) :
+theorem continuousOn_quantitiesAt (covered : model.isCovered) (v : model.names.Quantity) :
     ContinuousOn (fun t => quantitiesAt limits reach motion t v) (Icc 0 T) := by
   have mass (i : start.alive) := (gains solves T_nonneg i).continuousOn T_nonneg
   cases v with
@@ -246,7 +246,7 @@ end Laws
 /-- What the quantities allow to be made can be integrated over a motion. -/
 private theorem integrable_production {T reach : ℝ} {start : model.State}
     {motion : MotionFrom start} (solves : model.coupled.IsSolution T start motion)
-    (covered : model.coversDevice) (v : model.names.Quantity) (T_nonneg : 0 ≤ T) (C : ℝ) :
+    (covered : model.isCovered) (v : model.names.Quantity) (T_nonneg : 0 ≤ T) (C : ℝ) :
     IntervalIntegrable
       (fun u => C * total (model.production v) (quantitiesAt limits reach motion u)) volume 0 T :=
   ((continuousOn_total _ fun w =>
@@ -259,7 +259,7 @@ times the integral of its production. For a species this holds of each cell. The
 are, and for a pool it holds of what each cell has waited for the reactions that add to it, each
 wait times what its reaction adds. -/
 theorem exists_quantity_le (limits : model.Limits) (sound : model.isSound)
-    (covered : model.coversDevice) (v : model.names.Quantity) (K : ℝ) :
+    (covered : model.isCovered) (v : model.names.Quantity) (K : ℝ) :
     ∃ C : ℝ, 0 ≤ C ∧ ∀ (T reach : ℝ) (start : model.State) (motion : MotionFrom start),
       model.coupled.IsSolution T start motion → InRange limits reach start →
       (∀ t ∈ Icc 0 T, Within (model.production v) (quantitiesAt limits reach motion t) K) →
@@ -383,7 +383,7 @@ theorem exists_quantity_le (limits : model.Limits) (sound : model.isSound)
 /-- **What a cell has waited to shed** a particle grows by at most a multiple of what the colony
 makes of its biomass. -/
 theorem exists_waited_shed_le (limits : model.Limits) (sound : model.isSound)
-    (covered : model.coversDevice) (m : Fin model.names.strains) (K : ℝ) :
+    (covered : model.isCovered) (m : Fin model.names.strains) (K : ℝ) :
     ∃ C : ℝ, 0 ≤ C ∧ ∀ (T reach : ℝ) (start : model.State) (motion : MotionFrom start),
       model.coupled.IsSolution T start motion → InRange limits reach start →
       (∀ t ∈ Icc 0 T, Within (model.production .biomass) (quantitiesAt limits reach motion t) K) →

@@ -46,7 +46,7 @@ theorem after_t (now : model.Posture) (i : now.alive) :
 
 /-- **A sound document goes on** from every colony in range, for draws whose waits do not run
 out. -/
-theorem proceeds (sound : model.isSound) (covered : model.coversDevice)
+theorem proceeds (sound : model.isSound) (covered : model.isCovered)
     (endless : draws.IsEndless) (limits : model.Limits) :
     model.coupled.Proceeds draws fun state => ∃ reach, InRange limits reach state where
   exists_isSolution := fun _ ⟨_, inRange⟩ _ T_nonneg =>
@@ -62,17 +62,16 @@ theorem proceeds (sound : model.isSound) (covered : model.coversDevice)
     obtain ⟨_, most, bound⟩ := exists_bound sound covered endless inRange T
     exact ⟨most, fun N stretch joined short => (bound N stretch joined short).1⟩
 
-/-- A valid document is sound once its assignments are written out, and its device is covered. -/
+/-- A valid document is sound once its assignments are written out, and covered. -/
 theorem isSound_of_validates (valid : model.validates) :
-    model.resolved.isSound ∧ model.resolved.coversDevice := by
+    model.resolved.isSound ∧ model.resolved.isCovered := by
   obtain ⟨rest, sound⟩ := Bool.and_eq_true_iff.mp valid
   obtain ⟨_, cover⟩ := Bool.and_eq_true_iff.mp rest
-  simp only [isCovered, Bool.and_eq_true] at cover
-  exact ⟨sound, by tauto⟩
+  exact ⟨sound, cover⟩
 
 /-- **A sound document has one history**: from each start, and for almost all draws, it reaches
 exactly one state at every time. -/
-theorem existsUnique_reaches (sound : model.isSound) (covered : model.coversDevice) :
+theorem existsUnique_reaches (sound : model.isSound) (covered : model.isCovered) :
     ∀ start ∈ model.starts, ∀ᵐ draws ∂Draws.law, ∀ T ≥ start.t,
       ∃! stop, model.coupled.Reaches draws start T stop := by
   intro start allowed

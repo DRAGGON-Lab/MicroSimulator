@@ -103,7 +103,7 @@ theorem inherits_le (lineal : model.isLineal) {n : Fin model.names.strains}
 
 /-- **The level of a species** in a run of at most the time `T` is at most a multiple of its start
 and of what the run has made of it. -/
-theorem exists_made_le_species (sound : model.isSound) (covered : model.coversDevice)
+theorem exists_made_le_species (sound : model.isSound) (covered : model.isCovered)
     (inRange : InRange limits reach start) (T : ℝ) (s : Fin model.names.species) (K : ℝ) :
     ∃ A C : ℝ, 0 ≤ A ∧ 0 ≤ C ∧ IsMadeWithin limits draws start reach T (.species s) K A C := by
   have lineal := (facts sound).lineal
@@ -181,7 +181,7 @@ noncomputable def countLevel (draws : Draws model.names.Chance) (c : ℝ)
 
 /-- **What a cell holds of a pool** in a run of at most the time `T` is at most a start and a
 multiple of what the run has made of it. -/
-theorem exists_made_le_count (sound : model.isSound) (covered : model.coversDevice)
+theorem exists_made_le_count (sound : model.isSound) (covered : model.isCovered)
     (endless : draws.IsEndless) (inRange : InRange limits reach start) (T : ℝ)
     (p : Fin model.names.properties) (K : ℝ) :
     ∃ A C : ℝ, 0 ≤ A ∧ 0 ≤ C ∧ IsMadeWithin limits draws start reach T (.count p) K A C := by

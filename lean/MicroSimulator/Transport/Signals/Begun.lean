@@ -1,14 +1,15 @@
 module
 
 public import MicroSimulator.Transport.Signals.Bounded /- abs_le_of_isWeakLaw -/
+public import MicroSimulator.Transport.Signals.Moving /- IsMoving -/
 
 /-!
 # Signals in a bounded flow
 
 In a bounded flow the rate at which a signal is carried is a bounded form, so weak laws have
-solutions and there is a signal from every start, `exists_isCarried_simple`. The levels of the ports
-move along a line, and some concentration stands at each end of it. Where two ports that touch hold
-different levels there is none, and no signal either.
+solutions and there is a signal from every start, `exists_isCarried_simple`. A field moves
+with the levels of the ports. Where two ports that touch hold different levels there is none, and no
+signal either.
 
 The flow takes finitely many values in time here. That is enough, because every flow of finite
 energy is a limit of such flows.
@@ -22,14 +23,6 @@ open scoped ContDiff Gradient RealInnerProductSpace
 namespace MicroSimulator.Device
 
 variable {σ : Type*} {device : Device σ} {D v T : ℝ} {g : ℝ → Lp ℝ 2 device.volume}
-
-/-- A test field is bounded. -/
-theorem IsTestSolute.exists_abs_le {level : σ → ℝ} {φ : ℝ³ → ℝ}
-    (test : device.IsTestSolute level φ) : ∃ B, ∀ᵐ x ∂device.volume, |test.pair.fst x| ≤ B := by
-  obtain ⟨B, le⟩ := test.compact.exists_bound_of_continuous test.smooth.continuous
-  refine ⟨B, ?_⟩
-  filter_upwards [test.memLp.coeFn_toLp] with x same
-  exact (congrArg abs same).trans_le (le x)
 
 /-- A bounded flow as a bounded field. -/
 def swift (u : device.boundedFlows) : Lp ℝ³ ⊤ device.volume :=
@@ -120,24 +113,20 @@ variable [IsFiniteMeasure device.volume]
 
 /-- **There is a signal in a bounded flow** from every bounded start. It stays within what the start
 and the levels are within, but for what is made of it. -/
-theorem exists_isCarried_simple {level slope : σ → ℝ} (T_pos : 0 < T)
+theorem exists_isCarried_simple {level : ℝ → σ → ℝ} {held : ℝ → device.SoluteField}
+    {rate : ℝ → Lp ℝ 2 device.volume} {K : ℝ} (moving : device.IsMoving level held rate K)
+    (T_pos : 0 < T)
     (bounded : Bornology.IsBounded device.Ω) (D_pos : 0 < D) (v_nonneg : 0 ≤ v)
     (u : SimpleFunc ℝ device.boundedFlows) (supplies : ∀ t, device.Supplies (u t).1)
-    (allowed : (device.solutes level).Nonempty)
-    (allowed' : (device.solutes slope).Nonempty)
     (g_square : MemLp g 2 (MeasureTheory.volume.restrict (Icc 0 T))) {x : Lp ℝ 2 device.volume}
     {N G : ℝ} (N_nonneg : 0 ≤ N) (G_nonneg : 0 ≤ G)
-    (level_le : ∀ t ∈ Ioo 0 T, ∀ i, |level i + t * slope i| ≤ N)
+    (level_le : ∀ t ∈ Ioo 0 T, ∀ i, |level t i| ≤ N)
     (start_le : ∀ᵐ y ∂device.volume, |x y| ≤ N)
     (g_le : ∀ᵐ t, t ∈ Icc 0 T → ∀ᵐ y ∂device.volume, |g t y| ≤ G) :
-    ∃ p, device.IsCarried (fun t => level + t • slope) D v (fun t => device.toFlow (u t)) T p g ∧
+    ∃ p, device.IsCarried level D v (fun t => device.toFlow (u t)) T p g ∧
       (p 0).fst = x ∧ ∀ t ∈ Icc 0 T, ∀ᵐ y ∂device.volume, |(p t).fst y| ≤ N + G * T := by
-  obtain ⟨ψ, ψ_mem⟩ := allowed
-  obtain ⟨χ, χ_mem⟩ := allowed'
-  -- a field that stands at the levels
-  let held (t : ℝ) : device.SoluteField := ψ + t • χ
   have held_square : MemLp held 2 (MeasureTheory.volume.restrict (Icc 0 T)) :=
-    memLp_course_of_continuous (by fun_prop) T
+    memLp_course_of_continuous moving.continuous T
   have falls {q : ℝ → device.SoluteField}
       (q_square : MemLp q 2 (MeasureTheory.volume.restrict (Icc 0 T))) :
       MemLp (fun t => fall D v (u t) (q t)) 2 (MeasureTheory.volume.restrict (Icc 0 T)) :=
@@ -146,35 +135,37 @@ theorem exists_isCarried_simple {level slope : σ → ℝ} (T_pos : 0 < T)
   obtain ⟨c, w, law, w_square, same, start⟩ := form.exists_isWeakLaw T_pos
     (denseRange_value (supplies 0).apart)
     (((device.gift.comp_memLp' g_square).sub (falls held_square)).sub
-      (memLp_const (device.gift χ.fst))) (x - ψ.fst)
+      (device.gift.comp_memLp' (moving.memLp_rate T))) (x - (held 0).fst)
   let p (t : ℝ) : device.SoluteField :=
-    WithLp.toLp 2 (c t + (ψ.fst + t • χ.fst), (w t).1.snd + (ψ.snd + t • χ.snd))
+    WithLp.toLp 2 (c t + (held t).fst, (w t).1.snd + (held t).snd)
   have p_eq : ∀ᵐ t, t ∈ Icc 0 T → (w t).1 + held t = p t := by
     filter_upwards [same] with t t_same t_mem
     refine (WithLp.equiv 2 _).injective (Prod.ext ?_ rfl)
-    exact congrArg (· + (ψ.fst + t • χ.fst)) (t_same t_mem)
+    exact congrArg (· + (held t).fst) (t_same t_mem)
   have p_square : MemLp p 2 (MeasureTheory.volume.restrict (Icc 0 T)) :=
     ((device.differences.subtypeL.comp_memLp' w_square).add held_square).ae_eq
       ((ae_restrict_iff' measurableSet_Icc).mpr p_eq)
   have start_eq : (p 0).fst = x := by
-    change c 0 + (ψ.fst + (0 : ℝ) • χ.fst) = x
-    rw [start, zero_smul, add_zero, sub_add_cancel]
+    change c 0 + (held 0).fst = x
+    rw [start, sub_add_cancel]
   -- its flux
   let F (t : ℝ) : device.SoluteField := sweep (u t) (p t).fst
   have flux : IsFlux T (fun t => device.toFlow (u t)) p F :=
     ⟨memLp_simple_apply (u.map sweep) (device.fieldValue.comp_memLp' p_square),
       .of_forall fun t _ => isMoved_sweep (u t) _⟩
   have p_law : IsWeakLaw device.value T (fun t => (p t).fst) (device.rate D v p g F) := by
-    refine law.add_line T_pos.le ψ.fst χ.fst ?_
+    refine law.add_course T_pos.le
+      (device.fieldValue.continuous.comp moving.continuous).continuousOn (moving.memLp_rate T)
+        (moving.integrates T) ?_
     filter_upwards [p_eq] with t t_eq t_mem
     exact rate_split (device.spread D v)
       (device.push.comp ((sweep (u t)).comp device.fieldValue)) (t_eq t_mem)
-        (device.gift (g t)) (device.gift χ.fst)
-  have p_mem : ∀ᵐ t, t ∈ Icc 0 T → p t ∈ device.solutes (level + t • slope) := by
+        (device.gift (g t)) (device.gift (rate t))
+  have p_mem : ∀ᵐ t, t ∈ Icc 0 T → p t ∈ device.solutes (level t) := by
     filter_upwards [p_eq] with t t_eq t_mem
     rw [← t_eq t_mem]
-    have := combine_mem (combine_mem ψ_mem χ_mem 1 t) (w t).2 1 1
-    simpa [held, add_comm] using this
+    have := combine_mem (moving.mem t) (w t).2 1 1
+    simpa [add_comm] using this
   have u_square : MemLp (fun t => device.toFlow (u t)) 2
       (MeasureTheory.volume.restrict (Icc 0 T)) :=
     (u.map device.toFlow).memLp_of_isFiniteMeasure 2 _

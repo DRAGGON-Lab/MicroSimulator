@@ -142,7 +142,7 @@ theorem madeOf_le (sound : model.isSound)
 /-- **The quantities that no cell carries on its own** are at most their start and a
 multiple of what the run has made of them, and the reach grows with what is shed besides. -/
 theorem exists_made_le_of_isShared (limits : model.Limits) (sound : model.isSound)
-    (covered : model.coversDevice) {v : model.names.Quantity} (shared : v.IsShared)
+    (covered : model.isCovered) {v : model.names.Quantity} (shared : v.IsShared)
     (K : ℝ) : ∃ C : ℝ, 0 ≤ C ∧ ∀ (draws : Draws model.names.Chance) (start : model.State) (N : ℕ)
       (stretch : ℕ → model.Stretch) (reach : ℝ),
       model.coupled.IsJoined draws start N stretch → InRange limits reach start →

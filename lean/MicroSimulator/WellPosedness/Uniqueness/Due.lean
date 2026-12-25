@@ -153,7 +153,7 @@ end Margins
 /-! ### What is sensed is continuous in time -/
 
 /-- **What the cells sense varies continuously** in a solution. -/
-theorem exists_senses (sound : model.isSound) (covered : model.coversDevice)
+theorem exists_senses (sound : model.isSound) (covered : model.isCovered)
     (inRange : InRange limits reach start) (T_nonneg : 0 ≤ T)
     (solves : model.coupled.IsSolution T start motion) :
     ∃ s : ℝ → Sensed start, ContinuousOn s (Icc 0 T) ∧ ∀ t ∈ Icc 0 T, Senses motion t (s t) := by
@@ -197,7 +197,7 @@ instance : Finite model.Condition := by
 
 /-- **The times at which an event is due are closed.** -/
 theorem isClosed_due {draws : Draws model.names.Chance} (sound : model.isSound)
-    (covered : model.coversDevice) (inRange : InRange limits reach start) (T_nonneg : 0 ≤ T)
+    (covered : model.isCovered) (inRange : InRange limits reach start) (T_nonneg : 0 ≤ T)
     (solves : model.coupled.IsSolution T start motion) :
     IsClosed {t ∈ Icc 0 T | ∃ i, model.events.IsDue draws (postureAt motion t) i} := by
   obtain ⟨s, continuous, senses⟩ := exists_senses sound covered inRange T_nonneg solves

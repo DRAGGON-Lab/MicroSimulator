@@ -2,6 +2,7 @@ module
 
 public import MicroSimulator.Cells.TentBound /- Kernel.exists_tent_sub_le -/
 public import MicroSimulator.Coupling.Colony.NearAnswer /- IsAnsweredFrom -/
+public import MicroSimulator.WellPosedness.Equations.AnsweringPorts /- portsOf -/
 public import MicroSimulator.WellPosedness.Equations.Courses /- isSolution_motionOf, transport_eq -/
 
 /-!
@@ -153,10 +154,10 @@ theorem read_nonneg {f : Lp ℝ 2 model.device.volume} (f_nonneg : 0 ≤ f) (rod
   exact mul_nonneg (model.exchangeKernel.nonneg _ x) x_nonneg
 
 /-- **A solution of the document is a course** of its colony, from the time at which it starts. -/
-theorem isCourse_isSolution (covered : model.coversDevice)
+theorem isCourse_isSolution (covered : model.isCovered)
     (bounded : Bornology.IsBounded model.device.Ω) (T_nonneg : 0 ≤ T)
     (solves : model.coupled.IsSolution T start motion) :
-    (moving sound inRange weights).IsAnsweredFrom model.level model.coupled.D
+    (moving sound inRange weights).IsAnsweredFrom (portsOf start) model.coupled.D
       (fun t s => flowOf s (model.settings t)) start.t T start.c (numbersOf start.cell) motion.c
         fun t => numbersOf (motion.cell t) := by
   have senses_eq (t) (t_mem : t ∈ Icc 0 T) := senses_contents inRange sound tents
@@ -176,8 +177,13 @@ theorem isCourse_isSolution (covered : model.coversDevice)
     have same := senses_eq t t_mem
     simp only [cells t t_mem] at same
     exact congrFun (congrArg (changeAt (start.t + t)) same.symm) j
-  · filter_upwards [solves.c_mem k] with t t_mem inside
-    exact t_mem inside
+  · filter_upwards [solves.c_mem k, flow_isSolution solves inRange.unpressed (fun _ _ _ _ => rfl)
+      reads] with t stands flowing t_mem
+    have inside := stands t_mem
+    rw [flowing t_mem] at inside
+    exact (mem_solutes_flowOf sound covered bounded k (start.t + t)
+      (fun i k => model.exchangeKernel.read (motion.cell t i).rest (motion.c t k).fst,
+        numbersOf (motion.cell t)) (motion.c t k)).mp inside
   · refine (solves.transports k φ test).congr_ae T_nonneg (fun _ _ => rfl) ?_
     filter_upwards [flow_isSolution solves inRange.unpressed (fun _ _ _ _ => rfl) reads]
       with t flowing t_mem
@@ -191,9 +197,10 @@ theorem isCourse_isSolution (covered : model.coversDevice)
     exact law
 
 /-- **A course of the colony makes a solution of the document.** -/
-theorem isSolution_isCourse (T_nonneg : 0 ≤ T)
+theorem isSolution_isCourse (covered : model.isCovered)
+    (bounded : Bornology.IsBounded model.device.Ω) (T_nonneg : 0 ≤ T)
     {p : ℝ → Fin model.names.signals → model.device.SoluteField} {z : ℝ → Number start → ℝ}
-    (course : (moving sound inRange weights).IsAnsweredFrom model.level model.coupled.D
+    (course : (moving sound inRange weights).IsAnsweredFrom (portsOf start) model.coupled.D
       (fun t s => flowOf s (model.settings t)) start.t T start.c (numbersOf start.cell) p z) :
     (∀ t ∈ Icc 0 T, IsOfCells (z t)) ∧ model.coupled.IsSolution T start (motionOf p z) := by
   obtain ⟨c_start, z_start, c_nonneg, z_nonneg, changes, signals⟩ :=
@@ -217,9 +224,12 @@ theorem isSolution_isCourse (T_nonneg : 0 ≤ T)
   refine isSolution_motionOf T_nonneg inRange.orderly.pressed inRange.unpressed
     inRange.species_nonneg reads z_start ofCells numbers c_start
     (fun k => (signals k).continuousOn)
-    (fun k => (signals k).square_integrable) (fun k => (signals k).mem)
+    (fun k => (signals k).square_integrable) (fun k => ?_)
     (fun k t t_mem => c_nonneg t t_mem k) (fun k => (signals k).bounded)
     fun k φ test => ?_
+  · filter_upwards [(signals k).mem] with t inside t_mem
+    exact (mem_solutes_flowOf sound covered bounded k (start.t + t) (sensedOf p z t) (p t k)).mpr
+      (inside t_mem)
   refine ((signals k).weak φ test).congr T_nonneg fun t t_mem => ?_
   have law := transport_eq (motion := motionOf p z) inRange sound tents
     (senses_motionOf (ofCells t t_mem).unit (reads t t_mem)) .rfl k test

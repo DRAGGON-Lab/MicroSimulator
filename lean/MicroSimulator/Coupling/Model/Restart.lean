@@ -111,7 +111,8 @@ theorem CoupledModel.IsSolution.restart [DecidableEq η] {model : CoupledModel d
       ((measurePreserving_add_left volume s).restrict_preimage measurableSet_Icc)
     refine moved.mono_measure (Measure.restrict_mono (fun t t_mem => later t_mem) le_rfl)
   · filter_upwards [ae_after s_mem.1 (solves.c_mem k)] with t inside t_mem
-    change motion.c (s + t) k ∈ device.solutes (model.level k (start.t + s + t))
+    change motion.c (s + t) k ∈
+      device.solutes (model.level k (start.t + s + t) (motion.u (s + t)))
     rw [time]
     exact inside t_mem
   · exact ((solves.transports k φ test).restart s_mem).congr length_nonneg fun t _ =>

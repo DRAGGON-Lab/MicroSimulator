@@ -305,6 +305,35 @@ theorem IsCarried.abs_le (signal : device.IsCarried level D v u T p g)
     signal.square_integrable u_square g_square signal.mem m_law G_square m_nonneg level_le
     start_le g_le t_mem
 
+/-- **Signals in one flow whose levels differ by at most `m`** differ by no more themselves, at any
+place, if they start alike and as much is made of both. -/
+theorem IsCarried.abs_sub_le {level' : ℝ → σ → ℝ} {p' : ℝ → device.SoluteField}
+    (signal : device.IsCarried level D v u T p g) (signal' : device.IsCarried level' D v u T p' g)
+    (bounded : Bornology.IsBounded device.Ω) (D_nonneg : 0 ≤ D) (v_nonneg : 0 ≤ v)
+    (u_square : MemLp u 2 (MeasureTheory.volume.restrict (Icc 0 T)))
+    (g_square : MemLp g 2 (MeasureTheory.volume.restrict (Icc 0 T))) {m : ℝ} (m_nonneg : 0 ≤ m)
+    (level_near : ∀ t ∈ Icc 0 T, ∀ i, |level t i - level' t i| ≤ m)
+    (start : (p 0).fst = (p' 0).fst) {t : ℝ} (t_mem : t ∈ Icc 0 T) :
+    ∀ᵐ x ∂device.volume, |((p t).fst - (p' t).fst) x| ≤ m := by
+  have T_nonneg : 0 ≤ T := t_mem.1.trans t_mem.2
+  obtain ⟨F, flux⟩ := signal.exists_isFlux u_square
+  obtain ⟨F', flux'⟩ := signal'.exists_isFlux u_square
+  have none : ∀ᵐ x ∂device.volume, |(0 : Lp ℝ 2 device.volume) x| ≤ 0 :=
+    (Lp.coeFn_zero ℝ 2 device.volume).mono fun x zero => by rw [zero, Pi.zero_apply, abs_zero]
+  refine abs_le_of_isWeakLaw bounded D_nonneg v_nonneg (isWeakLaw_sub
+    (signal.isWeakLaw T_nonneg flux g_square) (signal'.isWeakLaw T_nonneg flux' g_square))
+    (flux.sub flux') signal.supplies (signal.square_integrable.sub signal'.square_integrable)
+    u_square (g_square.sub g_square) (level := fun t => level t - level' t) ?_
+    (integrates_const T m) (memLp_const 0) (fun _ _ => m_nonneg) (.of_forall level_near) ?_
+    (.of_forall fun t _ => ?_) t_mem
+  · filter_upwards [signal.mem, signal'.mem] with t first second t_mem
+    exact Device.sub_mem (first t_mem) (second t_mem)
+  · change ∀ᵐ x ∂device.volume, |((p 0).fst - (p' 0).fst) x| ≤ m
+    rw [start, sub_self]
+    exact none.mono fun _ le => le.trans m_nonneg
+  · rw [sub_self]
+    exact none
+
 /-- **A signal stays below** a bound that its start and its levels are below, but for what is made
 of it. -/
 theorem IsCarried.le (signal : device.IsCarried level D v u T p g)

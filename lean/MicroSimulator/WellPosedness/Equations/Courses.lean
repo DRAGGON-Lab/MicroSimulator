@@ -502,7 +502,8 @@ theorem isSolution_motionOf (T_nonneg : 0 ≤ T) (pressed : ∀ i, (start.cell i
     (c_start : ∀ k, (p 0 k).fst = start.c k)
     (c_continuous : ∀ k, ContinuousOn (fun t => (p t k).fst) (Icc 0 T))
     (square_integrable : ∀ k, MemLp (fun t => p t k) 2 (volume.restrict (Icc 0 T)))
-    (c_mem : ∀ k, ∀ᵐ t, t ∈ Icc 0 T → p t k ∈ model.device.solutes (model.level k (start.t + t)))
+    (c_mem : ∀ k, ∀ᵐ t, t ∈ Icc 0 T → p t k ∈ model.device.solutes (model.level k (start.t + t)
+      (flowOf (sensedOf p z t) (model.settings (start.t + t))).1))
     (c_nonneg : ∀ k, ∀ t ∈ Icc 0 T, 0 ≤ (p t k).fst)
     (c_bounded : ∀ k, ∃ M, ∀ t ∈ Icc 0 T, ∀ᵐ x ∂model.device.volume, |(p t k).fst x| ≤ M)
     (transports : ∀ k φ, model.device.IsTestSolute 0 φ →

@@ -182,6 +182,38 @@ def isSteady : Expression κ ξ π → Bool
   | binary _ a b => a.isSteady && b.isSteady
   | select condition a b => condition.isSteady && a.isSteady && b.isSteady
 
+/-- **Expressions that may follow a signal**: they read one, or how fast the cell grows, which may
+follow one in turn. -/
+def followsSignals : Expression κ ξ π → Bool
+  | signal _ | cell .growthRate => true
+  | constant _ | species _ | property _ | cell _ => false
+  | unary _ a => a.followsSignals
+  | binary _ a b => a.followsSignals || b.followsSignals
+  | select condition a b => condition.followsSignals || a.followsSignals || b.followsSignals
+
+/-- An expression that follows no signal has one value, whatever the signals and the growth. -/
+theorem value_eq_of_followsSignals {scope scope' : Scope κ ξ π} {e : Expression κ ξ π}
+    (alone : e.followsSignals = false) (species : scope.species = scope'.species)
+    (property : scope.property = scope'.property)
+    (cell : ∀ terminal, terminal ≠ .growthRate → scope.cell terminal = scope'.cell terminal) :
+    e.value scope = e.value scope' := by
+  induction e with
+  | constant => rfl
+  | signal => simp [followsSignals] at alone
+  | species s => exact congrFun species s
+  | property p => exact congrFun property p
+  | cell terminal =>
+    refine cell terminal ?_
+    rintro rfl
+    simp [followsSignals] at alone
+  | unary _ _ a => simp only [value, a alone]
+  | binary _ _ _ a b =>
+    simp only [followsSignals, Bool.or_eq_false_iff] at alone
+    simp only [value, a alone.1, b alone.2]
+  | select _ _ _ c a b =>
+    simp only [followsSignals, Bool.or_eq_false_iff] at alone
+    simp only [value, c alone.1.1, a alone.1.2, b alone.2]
+
 open Classical in
 /-- The margin of what holds or does not and has no boundary: one where the value `v` is not
 zero, and minus one elsewhere. -/

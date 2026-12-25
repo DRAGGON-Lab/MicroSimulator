@@ -30,10 +30,12 @@ public import MicroSimulator.Transport.Signals.Carried
 public import MicroSimulator.Transport.Signals.Compared
 public import MicroSimulator.Transport.Signals.Diverted
 public import MicroSimulator.Transport.Signals.Bounded
+public import MicroSimulator.Transport.Signals.Moving
 public import MicroSimulator.Transport.Signals.Begun
 public import MicroSimulator.Transport.Signals.Approached
 public import MicroSimulator.Transport.Signals.Lines
 public import MicroSimulator.Transport.Signals.Stepped
+public import MicroSimulator.Transport.Signals.Gradual
 public import MicroSimulator.Transport.Signals.Settled
 public import MicroSimulator.Transport.Signals.Level
 public import MicroSimulator.Transport.Signals.Transported
@@ -62,10 +64,11 @@ signal appears from nowhere, so two signals are never farther apart than their s
 made of them explain, and `Bounded` that a signal stays within the bounds of its start, its ports
 and what is made of it. `Diverted` compares signals that two flows carry. `Begun` finds a signal in
 every bounded flow, and `Approached` in every flow, as the limit of signals in bounded ones.
-`Stepped` does so where the levels of the ports move along lines but at finitely many times, which
-`Lines` finds in functions that are made of lines. `Settled` proves that a signal hardly moves in a
-short moment. `Level` concludes that what enters through ports does not raise the amount of a
-signal, if it is counted from the highest level of the ports.
+`Stepped` does so where the levels of the ports change in steps, in each of which `Moving` has a
+concentration follow them at a bounded rate. `Gradual` finds such steps in all levels that change
+gradually but at some times, as functions made of `Lines` do. `Settled` proves that a signal hardly
+moves in a short moment. `Level` concludes that what enters through ports does not raise the amount
+of a signal, if it is counted from the highest level of the ports.
 
 The second part is what cells do to it. `Reacting` proves that what spreads and reacts has one
 course from each start. `Stretches` joins two stretches of time. `Amounts` measures signals by their

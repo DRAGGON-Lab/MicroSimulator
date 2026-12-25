@@ -104,6 +104,24 @@ theorem excess_le_norm (f : Lp ℝ 2 μ) : excess f ≤ ‖toAmount μ f‖ := b
   exact integral_mono (integrable_field f).pos_part (integrable_field f).abs
     fun x => max_le (le_abs_self _) (abs_nonneg _)
 
+/-- Where a field exceeds another by no more than `m`, so does its excess, but for the volume. -/
+theorem excess_le_add {f f' : Lp ℝ 2 μ} {m : ℝ} (m_nonneg : 0 ≤ m)
+    (le : ∀ᵐ x ∂μ, f x ≤ f' x + m) : excess f ≤ excess f' + m * μ.real univ := by
+  have constant : ∫ _, m ∂μ = m * μ.real univ := by rw [integral_const, smul_eq_mul, mul_comm]
+  rw [excess, excess, ← constant, ← integral_add (integrable_field f').pos_part
+    (integrable_const m)]
+  refine integral_mono_ae (integrable_field f).pos_part
+    ((integrable_field f').pos_part.add (integrable_const m)) ?_
+  filter_upwards [le] with x le
+  exact max_le (le.trans (add_le_add_left (le_max_left _ _) m))
+    (add_nonneg (le_max_right _ _) m_nonneg)
+
+/-- A greater field has a greater excess. -/
+theorem excess_mono {f f' : Lp ℝ 2 μ} (le : f ≤ f') : excess f ≤ excess f' := by
+  have places : ∀ᵐ x ∂μ, f x ≤ f' x + 0 :=
+    ((Lp.coeFn_le _ _).mpr le).mono fun _ le => le.trans_eq (add_zero _).symm
+  simpa using excess_le_add le_rfl places
+
 /-- It varies continuously with the field. -/
 theorem continuous_excess : Continuous (excess : Lp ℝ 2 μ → ℝ) := by
   refine (LipschitzWith.of_dist_le_mul (K := ‖toAmount μ‖₊) fun f f' => ?_).continuous

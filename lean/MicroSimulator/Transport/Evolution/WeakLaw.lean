@@ -329,20 +329,20 @@ theorem congr_rate {ℓ' : ℝ → V →L[ℝ] ℝ} (T_nonneg : 0 ≤ T)
     filter_upwards [same] with t t_same t_mem
     rw [t_same t_mem]
 
-/-- **A state that a line is added to** changes at the rate of both, which counts at almost every
-time. -/
-theorem add_line (T_nonneg : 0 ≤ T) (x y : H) {ℓ' : ℝ → V →L[ℝ] ℝ}
-    (same : ∀ᵐ t, t ∈ Icc 0 T → ℓ t + (innerSL ℝ y).comp j = ℓ' t) :
-    IsWeakLaw j T (fun t => c t + (x + t • y)) ℓ' where
-  continuousOn := law.continuousOn.add (by fun_prop)
-  rate_square := (law.rate_square.add (memLp_const _)).ae_eq
-    ((ae_restrict_iff' measurableSet_Icc).mpr same)
+/-- **A state that another course is added to** changes at the rate of both, which counts at almost
+every time. -/
+theorem add_course (T_nonneg : 0 ≤ T) {h x : ℝ → H} (h_continuous : ContinuousOn h (Icc 0 T))
+    (x_square : MemLp x 2 (volume.restrict (Icc 0 T)))
+    (course : ∀ y, Integrates T (fun t => ⟪h t, y⟫) fun t => ⟪x t, y⟫) {ℓ' : ℝ → V →L[ℝ] ℝ}
+    (same : ∀ᵐ t, t ∈ Icc 0 T → ℓ t + (innerSL ℝ (x t)).comp j = ℓ' t) :
+    IsWeakLaw j T (fun t => c t + h t) ℓ' where
+  continuousOn := law.continuousOn.add h_continuous
+  rate_square := (law.rate_square.add ((((ContinuousLinearMap.compL ℝ V H ℝ).flip j).comp
+    (innerSL ℝ)).comp_memLp' x_square)).ae_eq
+      ((ae_restrict_iff' measurableSet_Icc).mpr same)
   weak φ := by
-    have line : Integrates T (fun t => ⟪x + t • y, j φ⟫) fun _ => ⟪y, j φ⟫ := by
-      refine ⟨intervalIntegrable_const, fun t _ => ?_⟩
-      rw [intervalIntegral.integral_const, sub_zero, zero_smul, add_zero, inner_add_left,
-        real_inner_smul_left, smul_eq_mul]
-    refine ((law.weak φ).add line).congr_ae T_nonneg (fun t _ => (inner_add_left _ _ _).symm) ?_
+    refine ((law.weak φ).add (course (j φ))).congr_ae T_nonneg
+      (fun t _ => (inner_add_left _ _ _).symm) ?_
     filter_upwards [same] with t t_same t_mem
     rw [← t_same t_mem]
     rfl

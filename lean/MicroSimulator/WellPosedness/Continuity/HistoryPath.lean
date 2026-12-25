@@ -53,7 +53,7 @@ theorem not_isDueTo_of_eq {now : model.Posture} (same : now = settled state)
   subst same
   exact fun due => quiet ⟨name, due.mem⟩ ((isDue_iff_of_eq rfl _).mpr due)
 
-variable (sound : model.isSound) (covered : model.coversDevice)
+variable (sound : model.isSound) (covered : model.isCovered)
 include sound covered
 
 /-- A motion starts in the posture of its start. -/

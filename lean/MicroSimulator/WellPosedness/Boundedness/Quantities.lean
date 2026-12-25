@@ -124,9 +124,10 @@ theorem InRange.quantities_nonneg {reach : ℝ} {state : model.State}
   | colony => exact within.reach_nonneg
 
 /-- A device that carries signals is bounded. -/
-theorem isBounded_device (covered : model.coversDevice) (k : Fin model.names.signals) :
+theorem isBounded_device (covered : model.isCovered) (k : Fin model.names.signals) :
     Bornology.IsBounded model.device.Ω := by
   have some_signal : model.names.signals ≠ 0 := fun none => (none ▸ k).elim0
+  replace covered := (covers_of_isCovered covered).1
   unfold coversDevice at covered
   change Bornology.IsBounded model.environment.device.region.device.Ω
   cases shape : model.environment.device with
@@ -140,7 +141,7 @@ theorem isBounded_device (covered : model.coversDevice) (k : Fin model.names.sig
       exact (isBounded_boxRegion lattice.low lattice.high).subset (Wall.cutAll_subset _)
 
 /-- **A cell reads at most a multiple of the amount** of a signal, the same for all cells. -/
-theorem exists_read_le (covered : model.coversDevice) (limits : model.Limits) :
+theorem exists_read_le (covered : model.isCovered) (limits : model.Limits) :
     ∃ W : ℝ, 1 ≤ W ∧ ∀ rod : Rod, limits.thinnest ≤ rod.r → rod.r ≤ limits.thickest →
       ∀ k (c : Fin model.names.signals → Lp ℝ 2 model.device.volume), 0 ≤ c k →
         model.exchangeKernel.read rod (c k) ≤ W * model.device.above (model.highest k) (c k) := by

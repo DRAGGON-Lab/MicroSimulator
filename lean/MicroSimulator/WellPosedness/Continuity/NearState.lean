@@ -226,7 +226,7 @@ end Alike
 
 /-! ### A solution is continuous in time -/
 
-variable (sound : model.isSound) (covered : model.coversDevice)
+variable (sound : model.isSound) (covered : model.isCovered)
   (inRange : InRange limits reach start)
 include sound covered inRange
 

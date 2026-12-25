@@ -315,7 +315,7 @@ theorem IsKept.after {now : model.Posture} (within : InRange limits reach now.to
 /-- **The level of every cell in a run** of at most the time `T` is at most a multiple of what it is
 at the start and of what the run has made of it, and in the strains where divisions may raise it no
 cell has more than `M` divisions behind it. -/
-theorem exists_level_le (sound : model.isSound) (covered : model.coversDevice)
+theorem exists_level_le (sound : model.isSound) (covered : model.isCovered)
     (inRange : InRange limits reach start) (T : ℝ) (v : model.names.Quantity) (K : ℝ)
     (grows : Fin model.names.strains → Prop)
     (feeds : ∀ n, grows n → ∀ t ∈ model.rise n (model.strain n).growth,

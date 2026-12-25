@@ -77,7 +77,7 @@ theorem eventually_mem_statesInRange (sound : model.isSound) {limits : model.Lim
 
 /-- **Continuous dependence.** From a start near that of a history that crosses its thresholds
 cleanly, a sound document reaches a state near the end of that history. -/
-theorem eventually_reaches (sound : model.isSound) (covered : model.coversDevice) :
+theorem eventually_reaches (sound : model.isSound) (covered : model.isCovered) :
     ∀ start ∈ model.starts, ∀ᵐ draws ∂Draws.law, ∀ T ≥ start.t, ∀ N stretch,
       model.coupled.IsHistory draws start T N stretch →
         model.coupled.CrossesCleanly draws N stretch → ∀ U ∈ 𝓝 (stretch N).stop,

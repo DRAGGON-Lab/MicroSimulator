@@ -25,6 +25,7 @@ public import MicroSimulator.Coupling.History.Division
 public import MicroSimulator.Coupling.Colony.MovingColony
 public import MicroSimulator.Coupling.Colony.MovingCourse
 public import MicroSimulator.Coupling.Colony.AboveLevels
+public import MicroSimulator.Coupling.Colony.AnsweringLevels
 public import MicroSimulator.Coupling.Colony.AnsweringFlow
 public import MicroSimulator.Coupling.Colony.NearColony
 public import MicroSimulator.Coupling.Colony.NearCourse
@@ -37,16 +38,17 @@ public import MicroSimulator.Coupling.Colony.SharedBound
 What the calculations pass to each other. `State` is what a colony and its signals are at an
 instant, `CoupledModel` the laws a model puts together, `Solution` a motion that obeys them until an
 event, and `History` such motions joined by events, of which `Change` and `Division` hold four.
-`Waits` proves that a cell has only finitely many random events within a finite time.
-`OneHistory` proves that a model with one motion between events and boundedly many events has one
-history. `MovingColony` is a colony whose cells move and share signals, and
-`MovingCourse` proves that it has one course, along which, by `AboveLevels`, a signal above the
-levels of the ports grows by no more than what the cells release. `AnsweringFlow` proves that a
-colony has one course also where the flow depends on its cells. `NearColony` and `NearCourse` prove
-that the course depends continuously on its start and on the colony in a given flow, `NearAnswer`
-that it does so in a flow that depends on its cells, and `SharedBound` that near colonies share a
-bound on uptake. `Restart` proves that a solution goes on from each of its states, `NearState` says
-when two states are near, and `RandomState` when a state that chance decides has a distribution.
-`Classical` is the model for smooth fields. The rest is the exchange of momentum and solute between
-cells and grid, the force of the cells on the flow, and, in `CrowdAround`, how crowded each cell is.
+`Waits` proves that a cell has only finitely many random events within a finite time. `OneHistory`
+proves that a model with one motion between events and boundedly many events has one history.
+`MovingColony` is a colony whose cells move and share signals, and `MovingCourse` proves that it has
+one course, along which, by `AboveLevels`, a signal above the levels of the ports grows by no more
+than what the cells release. `AnsweringLevels` lets what stands outside the ports follow the cells.
+`AnsweringFlow` proves that a colony has one course also where the flow depends on its cells.
+`NearColony` and `NearCourse` prove that the course depends continuously on its start and on the
+colony in a given flow, `NearAnswer` that it does so in a flow that depends on its cells, and
+`SharedBound` that near colonies share a bound on uptake. `Restart` proves that a solution goes on
+from each of its states, `NearState` says when two states are near, and `RandomState` when a state
+that chance decides has a distribution. `Classical` is the model for smooth fields. The rest is the
+exchange of momentum and solute between cells and grid, the force of the cells on the flow, and, in
+`CrowdAround`, how crowded each cell is.
 -/

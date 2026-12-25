@@ -315,16 +315,10 @@ theorem opensApart_of_isSound (sound : model.isSound) : model.opensApart :=
   (facts sound).opens
 
 /-- Fluid gets through a device that is covered. -/
-theorem isGap_of_coversDevice (covered : model.coversDevice) : model.environment.device.isGap := by
+theorem isGap_of_isCovered (covered : model.isCovered) : model.environment.device.isGap := by
+  replace covered := (covers_of_isCovered covered).1
   unfold coversDevice at covered
   split at covered <;> simp_all [Shape.isGap]
-
-/-- The device of a sound model that is covered carries its signals. -/
-theorem carries_of_isSound (sound : model.isSound) (covered : model.coversDevice)
-    (bounded : Bornology.IsBounded model.device.Ω) (k : Fin model.names.signals) :
-    model.device.Carries (model.level k) ((model.environment.media k).diffusion : ℚ) model.fluid :=
-  carries k (opensApart_of_isSound sound) (isGap_of_coversDevice covered) (facts sound).supplied
-    bounded
 
 /-- **What pushes in a sound model is regular** among cells in range. -/
 theorem isRegular_of_isSound (sound : model.isSound) (limits : model.Limits) :

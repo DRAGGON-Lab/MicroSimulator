@@ -227,11 +227,11 @@ theorem flowOf_eq_zero (endless : ¬ Bornology.IsBounded model.device.Ω) (s : S
 
 /-- **Whatever the cells sense, no reservoir runs dry.** The flow among them keeps to the speeds
 that the ports state. -/
-theorem supplies_flowOf (sound : model.isSound) (covered : model.coversDevice)
+theorem supplies_flowOf (sound : model.isSound) (covered : model.isCovered)
     (bounded : Bornology.IsBounded model.device.Ω) (s : Sensed start) (t : ℝ) :
     model.device.Supplies (flowOf s (model.settings t)).1 := by
   have opens := opensApart_of_isSound sound
-  have gapped := isGap_of_coversDevice covered
+  have gapped := isGap_of_isCovered covered
   refine supplies opens bounded (facts sound).supplied (t := t) fun n n_mem => ?_
   by_cases answers : model.answers
   · have := isFiniteMeasure_of_answers answers

@@ -200,7 +200,7 @@ theorem shed_of_biomass_lt {now : model.Posture} (within : InRange limits reach 
 
 /-- **The cells that shed have finitely many names, and what they shed is bounded** by a start and a
 multiple of what the run has made of biomass. -/
-theorem exists_shed_le (sound : model.isSound) (covered : model.coversDevice)
+theorem exists_shed_le (sound : model.isSound) (covered : model.isCovered)
     (endless : draws.IsEndless) (inRange : InRange limits reach start) (T : ℝ) (K : ℝ) :
     ∃ (family : Finset Name) (A C : ℝ), 0 ≤ A ∧ 0 ≤ C ∧
       ∀ (N : ℕ) (stretch : ℕ → model.Stretch), model.coupled.IsJoined draws start N stretch →

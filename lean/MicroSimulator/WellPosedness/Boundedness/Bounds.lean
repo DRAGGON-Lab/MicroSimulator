@@ -227,7 +227,7 @@ theorem outside_colony {w : model.names.Quantity} (feeds : w ∈ model.feeders .
   · exact model.sources_subset back reached
 
 /-- A run makes no more biomass than reach. -/
-theorem madeOf_biomass_le (sound : model.isSound) (covered : model.coversDevice) {N : ℕ}
+theorem madeOf_biomass_le (sound : model.isSound) (covered : model.isCovered) {N : ℕ}
     {stretch : ℕ → model.Stretch} (run : model.coupled.IsJoined draws start N stretch)
     (inRange : InRange limits reach start) {j : ℕ} (j_le : j ≤ N) {t : ℝ}
     (t_mem : t ∈ Icc 0 (stretch j).length) :
@@ -242,7 +242,7 @@ theorem madeOf_biomass_le (sound : model.isSound) (covered : model.coversDevice)
 
 /-- **Every quantity** in a run of at most the time `T` is at most a start and a
 multiple of what the run has made of it. -/
-theorem exists_made_le (sound : model.isSound) (covered : model.coversDevice)
+theorem exists_made_le (sound : model.isSound) (covered : model.isCovered)
     (endless : draws.IsEndless) (inRange : InRange limits reach start) (T : ℝ)
     (v : model.names.Quantity) (K : ℝ) :
     ∃ A C : ℝ, 0 ≤ A ∧ 0 ≤ C ∧ IsMadeWithin limits draws start reach T v K A C := by
@@ -303,7 +303,7 @@ noncomputable def joinedQuantities (limits : model.Limits) (reach : ℝ) (N : �
   joined N (fun j => (stretch j).length) fun j t => piece limits reach stretch j t v
 
 /-- **One bound for the quantities of all runs** up to the time `T`. -/
-theorem exists_piece_le (sound : model.isSound) (covered : model.coversDevice)
+theorem exists_piece_le (sound : model.isSound) (covered : model.isCovered)
     (endless : draws.IsEndless) (inRange : InRange limits reach start) (T : ℝ) :
     ∃ B : ℝ, ∀ (N : ℕ) (stretch : ℕ → model.Stretch),
       model.coupled.IsJoined draws start N stretch →
@@ -377,7 +377,7 @@ theorem exists_piece_le (sound : model.isSound) (covered : model.coversDevice)
 do not run out, as almost all are, and a time `T`, there are limits, a number `B`, and a number `M`
 that hold for every run up to `T`: the colony stays in range of `B`, no signal has a greater amount,
 no cell a greater level of any species, and there are at most `M` events. -/
-theorem exists_bound (sound : model.isSound) (covered : model.coversDevice)
+theorem exists_bound (sound : model.isSound) (covered : model.isCovered)
     (endless : draws.IsEndless) (inRange : InRange limits reach start) (T : ℝ) :
     ∃ (B : ℝ) (M : ℕ), ∀ (N : ℕ) (stretch : ℕ → model.Stretch),
       model.coupled.IsJoined draws start N stretch →

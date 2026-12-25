@@ -83,7 +83,7 @@ theorem le (path : Path draws T clean state n stop) : state.t ≤ T := by
     rw [leave_t, advance_t] at after
     linarith
 
-variable (sound : model.isSound) (covered : model.coversDevice) {limits : model.Limits}
+variable (sound : model.isSound) (covered : model.isCovered) {limits : model.Limits}
 include sound covered
 
 /-- An event that is due at once may come first in a clean path. -/

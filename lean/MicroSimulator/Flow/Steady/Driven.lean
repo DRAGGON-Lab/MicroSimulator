@@ -50,9 +50,14 @@ theorem mark_mem {i : σ} (stands : (device.untied.solutes (Pi.single i 1)).None
   exact stands.choose_spec
 
 variable (device) in
-/-- **What a flow brings in through the port `i`**, a volume for each unit of time. -/
+/-- **What velocities bring in through the port `i`**, a volume for each unit of time. -/
+noncomputable def entering (i : σ) : Lp ℝ³ 2 device.volume →L[ℝ] ℝ :=
+  -innerSL ℝ (device.mark i).snd
+
+variable (device) in
+/-- **What a flow brings in through the port `i`.** -/
 noncomputable def intake (i : σ) : device.Flow →L[ℝ] ℝ :=
-  -((innerSL ℝ (device.mark i).snd).comp device.boundedFlows.topologicalClosure.subtypeL)
+  (device.entering i).comp device.boundedFlows.topologicalClosure.subtypeL
 
 /-- It is what the flow does to the slope of the mark. -/
 theorem intake_apply (i : σ) (w : device.Flow) :

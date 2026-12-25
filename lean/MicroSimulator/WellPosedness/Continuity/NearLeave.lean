@@ -841,7 +841,7 @@ end Near
 
 /-- **What an event with one cause leaves is continuous in the state**, among the states in range in
 which it is due, unless the event is on an edge. -/
-theorem tendsto_leave (sound : model.isSound) (covered : model.coversDevice)
+theorem tendsto_leave (sound : model.isSound) (covered : model.isCovered)
     {limits : model.Limits} {reach : ℝ} {start : model.State}
     (inRange : InRange limits reach start) (draws : Draws model.names.Chance) {name : Name}
     (due : IsDueTo draws start name) {cause : model.Condition ⊕ model.names.Chance}

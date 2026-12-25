@@ -1,6 +1,6 @@
 module
 
-public import MicroSimulator.Transport.Signals.Compared /- excess_le_of_moved -/
+public import MicroSimulator.Transport.Signals.Bounded /- isWeakLaw_sub_standing -/
 
 /-!
 # Signals in two flows
@@ -13,7 +13,9 @@ second signal `c'` as well as what the signals differ by:
 
 The first part makes nothing, as in one flow. The second moves `c'` along `∇c'`, so in a moment it
 changes amounts by at most `‖u - u'‖ ‖∇c'‖`, `IsCarried.norm_toAmount_sub_le_of_flows`. Only the
-gradient of one of the two signals enters, and no bound on either.
+gradient of one of the two signals enters, and no bound on either. The ports may stand at other
+levels as well. If these differ by no more than `m`, then so does, but for `m` times the volume,
+what they bring in: `c - m` is no greater than `c'` in the ports.
 
 In the square mean two such signals stay near as well, `IsCarried.sq_norm_sub_le`, and so do their
 gradients over the time. There `M ‖u - u'‖` enters, where `M` is above one of the signals.
@@ -27,7 +29,7 @@ open scoped ContDiff Gradient RealInnerProductSpace
 
 namespace MicroSimulator.Device
 
-variable {σ : Type*} {device : Device σ} {level : ℝ → σ → ℝ} {D v T : ℝ}
+variable {σ : Type*} {device : Device σ} {level level' : ℝ → σ → ℝ} {D v T : ℝ}
   {u u' : ℝ → device.Flow} {p p' : ℝ → device.SoluteField} {g g' : ℝ → Lp ℝ 2 device.volume}
   {F : ℝ → Lp ℝ³ 2 device.volume}
 
@@ -92,59 +94,173 @@ theorem intervalIntegrable_diverted (T_nonneg : 0 ≤ T)
   rw [intervalIntegrable_iff_integrableOn_Icc_of_le T_nonneg]
   exact (u_square.sub u'_square).norm.integrable_mul (device.fieldSlope.comp_memLp' p_square).norm
 
+section Amounts
+
+variable [IsFiniteMeasure device.volume]
+
+/-- What is made of a signal less a uniform concentration `a`: less than of the signal itself where
+`a` is positive, and more where it is negative. -/
+private abbrev madeLess (device : Device σ) [IsFiniteMeasure device.volume] (v a : ℝ) :
+    Lp ℝ 2 device.volume :=
+  (device.standing (0 + v * a)).fst + a • device.renewal
+
+/-- Its sign is that of `a`. -/
+private theorem madeLess_nonneg (v_nonneg : 0 ≤ v) (a : ℝ) :
+    ∀ᵐ x ∂device.volume, (0 ≤ a → 0 ≤ madeLess device v a x) ∧
+      (a ≤ 0 → madeLess device v a x ≤ 0) := by
+  filter_upwards [coeFn_standing (device := device) (0 + v * a),
+    Lp.coeFn_add (device.standing (0 + v * a)).fst (a • device.renewal),
+    Lp.coeFn_smul a device.renewal, (Lp.coeFn_nonneg _).mpr (renewal_nonneg (device := device))]
+    with x stands sum scaled fed
+  rw [sum, Pi.add_apply, stands, scaled, Pi.smul_apply, smul_eq_mul, zero_add]
+  exact ⟨fun above => add_nonneg (mul_nonneg v_nonneg above) (mul_nonneg above fed), fun below =>
+    add_nonpos (mul_nonpos_of_nonneg_of_nonpos v_nonneg below)
+      (mul_nonpos_of_nonpos_of_nonneg below fed)⟩
+
 /-- **Two signals that two flows carry are no farther apart in amount** than they were at the start,
 what was made of them differently since, and twice what the flows differ by, times the gradient of
-one of the signals. -/
-theorem IsCarried.norm_toAmount_sub_le_of_flows [IsFiniteMeasure device.volume]
-    (signal : device.IsCarried level D v u T p g) (signal' : device.IsCarried level D v u' T p' g')
+one of the signals, where their levels differ by at most `m`, and by twice that times the volume. -/
+theorem IsCarried.norm_toAmount_sub_le_of_flows (bounded : Bornology.IsBounded device.Ω)
+    (signal : device.IsCarried level D v u T p g) (signal' : device.IsCarried level' D v u' T p' g')
     (D_nonneg : 0 ≤ D) (v_nonneg : 0 ≤ v)
     (u_square : MemLp u 2 (MeasureTheory.volume.restrict (Icc 0 T)))
     (u'_square : MemLp u' 2 (MeasureTheory.volume.restrict (Icc 0 T)))
     (g_square : MemLp g 2 (MeasureTheory.volume.restrict (Icc 0 T)))
-    (g'_square : MemLp g' 2 (MeasureTheory.volume.restrict (Icc 0 T))) {t : ℝ}
-    (t_mem : t ∈ Icc 0 T) :
+    (g'_square : MemLp g' 2 (MeasureTheory.volume.restrict (Icc 0 T))) {m : ℝ} (m_nonneg : 0 ≤ m)
+    (level_near : ∀ t ∈ Icc 0 T, ∀ i, |level t i - level' t i| ≤ m) {t : ℝ} (t_mem : t ∈ Icc 0 T) :
     ‖toAmount _ (p t).fst - toAmount _ (p' t).fst‖ ≤
       ‖toAmount _ (p 0).fst - toAmount _ (p' 0).fst‖ +
-        ∫ s in 0..t, (‖toAmount _ (g s) - toAmount _ (g' s)‖ +
-          2 * (‖u s - u' s‖ * ‖(p' s).snd‖)) := by
+        (∫ s in 0..t, (‖toAmount _ (g s) - toAmount _ (g' s)‖ +
+          2 * (‖u s - u' s‖ * ‖(p' s).snd‖))) + 2 * (m * device.volume.real univ) := by
   have T_nonneg : 0 ≤ T := t_mem.1.trans t_mem.2
+  have apart := (signal.supplies t t_mem).apart
   obtain ⟨F, flux⟩ := signal.exists_isFlux u_square
   obtain ⟨F', flux'⟩ := signal'.exists_isFlux u'_square
   obtain ⟨M, p'_le⟩ := signal'.bounded
-  have law := signal.isWeakLaw T_nonneg flux g_square
+  -- the first signal, less a uniform concentration
+  have law (a : ℝ) := isWeakLaw_sub_standing (u := u) T_nonneg apart
+    (signal.isWeakLaw T_nonneg flux g_square) (integrates_const T a) (memLp_const 0)
   have law' := signal'.isWeakLaw T_nonneg flux' g'_square
+  have less_square (a : ℝ) : MemLp (fun s => p s - device.standing a) 2
+      (MeasureTheory.volume.restrict (Icc 0 T)) := signal.square_integrable.sub (memLp_const _)
+  have made_square (a : ℝ) : MemLp (fun s => g s - madeLess device v a) 2
+      (MeasureTheory.volume.restrict (Icc 0 T)) := g_square.sub (memLp_const _)
+  have less_mem (a : ℝ) : ∀ᵐ s, s ∈ Icc 0 T →
+      p s - device.standing a ∈ device.solutes (level s - fun _ => a) :=
+    signal.mem.mono fun s inside s_mem => Device.sub_mem (inside s_mem) (standing_mem bounded a)
+  have less_moved (a : ℝ) {s : ℝ} (first : IsMoved (p s).fst (u s) (F s)) :
+      IsMoved (p s - device.standing a).fst (u s) (F s - a • device.current (u s).1) :=
+    first.sub (isMoved_standing a (u s))
   have diverted := intervalIntegrable_diverted T_nonneg u_square u'_square signal'.square_integrable
-  have zero_in {q : ℝ → device.SoluteField} (mem : ∀ᵐ s, s ∈ Icc 0 T → q s ∈ device.solutes 0) :
-      ∀ᵐ s, s ∈ Icc 0 T → ∃ now, q s ∈ device.solutes now ∧ ∀ i, now i ≤ 0 :=
-    mem.mono fun s inside s_mem => ⟨0, inside s_mem, fun _ => le_rfl⟩
-  have above := excess_le_of_moved D_nonneg v_nonneg (isWeakLaw_sub law law')
-    (signal.square_integrable.sub signal'.square_integrable) (zero_in (signal.sub_mem signal'))
-    (g_square.sub g'_square) diverted (by
-      filter_upwards [flux.eq, flux'.eq, signal.sub_mem signal', signal'.mem]
-        with s first second inside inside' s_mem β K K₀ cut mono le_one slope_le
-      obtain ⟨H, between⟩ := exists_isMoved (p'_le s s_mem) (u s)
-      have kept := ((first s_mem).sub between).inner_cut_le (q := p s - p' s)
-        (signal.supplies s s_mem) cut mono slope_le (fun _ => le_rfl) (inside s_mem)
-      have diverted := between.inner_diverted_le (inside' s_mem) (p'_le s s_mem)
-        (e := ⟨_, cut.field_mem (fun _ => le_rfl) (inside s_mem)⟩) (abs_cut_le cut mono le_one _)
-          (signal.supplies s s_mem).apart (second s_mem)
-      rw [← sub_add_sub_cancel (F s) H (F' s), inner_add_left]
-      linarith) t_mem
-  have below := excess_le_of_moved D_nonneg v_nonneg (isWeakLaw_sub law' law)
-    (signal'.square_integrable.sub signal.square_integrable) (zero_in (signal'.sub_mem signal))
-    (g'_square.sub g_square) diverted (by
-      filter_upwards [flux.eq, flux'.eq, signal'.sub_mem signal, signal'.mem]
-        with s first second inside inside' s_mem β K K₀ cut mono le_one slope_le
-      obtain ⟨H, between⟩ := exists_isMoved (p'_le s s_mem) (u s)
-      have kept := (between.sub (first s_mem)).inner_cut_le (q := p' s - p s)
-        (signal.supplies s s_mem) cut mono slope_le (fun _ => le_rfl) (inside s_mem)
-      have diverted := (second s_mem).inner_diverted_le (inside' s_mem) (p'_le s s_mem)
-        (e := ⟨_, cut.field_mem (fun _ => le_rfl) (inside s_mem)⟩) (abs_cut_le cut mono le_one _)
-          (signal.supplies s s_mem).apart between
-      rw [← sub_add_sub_cancel (F' s) H (F s), inner_add_left, norm_sub_rev (u s)]
-      linarith) t_mem
   have part := diverted.mono_set (uIcc_subset_uIcc_left (by rwa [uIcc_of_le T_nonneg]) :
     uIcc 0 t ⊆ uIcc 0 T)
+  have above := excess_le_of_moved D_nonneg v_nonneg (isWeakLaw_sub (law m) law')
+    ((less_square m).sub signal'.square_integrable) (by
+      filter_upwards [less_mem m, signal'.mem] with s first second s_mem
+      exact ⟨_, Device.sub_mem (first s_mem) (second s_mem), fun i => by
+        change level s i - m - level' s i ≤ 0
+        linarith [(_root_.abs_le.mp (level_near s s_mem i)).2]⟩)
+    ((made_square m).sub g'_square) diverted (by
+      filter_upwards [flux.eq, flux'.eq, less_mem m, signal'.mem]
+        with s first second inside inside' s_mem β K K₀ cut mono le_one slope_le
+      obtain ⟨H, between⟩ := exists_isMoved (p'_le s s_mem) (u s)
+      have low (i : σ) : ((level s - (fun _ => m) - level' s : σ → ℝ) i) ≤ 0 := by
+        change level s i - m - level' s i ≤ 0
+        linarith [(_root_.abs_le.mp (level_near s s_mem i)).2]
+      have both := Device.sub_mem (inside s_mem) (inside' s_mem)
+      have kept := ((less_moved m (first s_mem)).sub between).inner_cut_le
+        (q := p s - device.standing m - p' s) (signal.supplies s s_mem) cut mono slope_le low both
+      have diverted := between.inner_diverted_le (inside' s_mem) (p'_le s s_mem)
+        (e := ⟨_, cut.field_mem low both⟩) (abs_cut_le cut mono le_one _) apart (second s_mem)
+      rw [← sub_add_sub_cancel (F s - m • device.current (u s).1) H (F' s), inner_add_left]
+      linarith) t_mem
+  have below := excess_le_of_moved D_nonneg v_nonneg (isWeakLaw_sub law' (law (-m)))
+    (signal'.square_integrable.sub (less_square (-m))) (by
+      filter_upwards [less_mem (-m), signal'.mem] with s first second s_mem
+      exact ⟨_, Device.sub_mem (second s_mem) (first s_mem), fun i => by
+        change level' s i - (level s i - -m) ≤ 0
+        linarith [(_root_.abs_le.mp (level_near s s_mem i)).1]⟩)
+    (g'_square.sub (made_square (-m))) diverted (by
+      filter_upwards [flux.eq, flux'.eq, less_mem (-m), signal'.mem]
+        with s first second inside inside' s_mem β K K₀ cut mono le_one slope_le
+      obtain ⟨H, between⟩ := exists_isMoved (p'_le s s_mem) (u s)
+      have low (i : σ) : ((level' s - (level s - fun _ => -m) : σ → ℝ) i) ≤ 0 := by
+        change level' s i - (level s i - -m) ≤ 0
+        linarith [(_root_.abs_le.mp (level_near s s_mem i)).1]
+      have both := Device.sub_mem (inside' s_mem) (inside s_mem)
+      have kept := (between.sub (less_moved (-m) (first s_mem))).inner_cut_le
+        (q := p' s - (p s - device.standing (-m))) (signal.supplies s s_mem) cut mono slope_le low
+          both
+      have diverted := (second s_mem).inner_diverted_le (inside' s_mem) (p'_le s s_mem)
+        (e := ⟨_, cut.field_mem low both⟩) (abs_cut_le cut mono le_one _) apart between
+      rw [← sub_add_sub_cancel (F' s) H (F s - -m • device.current (u s).1), inner_add_left,
+        norm_sub_rev (u s)]
+      linarith) t_mem
+  -- what the uniform concentration adds
+  have made_above : ∫ s in 0..t, (excess (g s - madeLess device v m - g' s) +
+      ‖u s - u' s‖ * ‖(p' s).snd‖) ≤
+        ∫ s in 0..t, (excess (g s - g' s) + ‖u s - u' s‖ * ‖(p' s).snd‖) := by
+    refine intervalIntegral.integral_mono_on t_mem.1
+      ((intervalIntegrable_excess ((made_square m).sub g'_square) t_mem).add part)
+      ((intervalIntegrable_excess (g_square.sub g'_square) t_mem).add part) fun s _ =>
+        add_le_add_left (excess_mono ((Lp.coeFn_le _ _).mp ?_)) _
+    filter_upwards [madeLess_nonneg v_nonneg m, Lp.coeFn_sub (g s - madeLess device v m) (g' s),
+      Lp.coeFn_sub (g s) (madeLess device v m), Lp.coeFn_sub (g s) (g' s)] with x sign one two three
+    rw [one, Pi.sub_apply, two, Pi.sub_apply, three, Pi.sub_apply]
+    linarith [sign.1 m_nonneg]
+  have made_below : ∫ s in 0..t, (excess (g' s - (g s - madeLess device v (-m))) +
+      ‖u s - u' s‖ * ‖(p' s).snd‖) ≤
+        ∫ s in 0..t, (excess (g' s - g s) + ‖u s - u' s‖ * ‖(p' s).snd‖) := by
+    refine intervalIntegral.integral_mono_on t_mem.1
+      ((intervalIntegrable_excess (g'_square.sub (made_square (-m))) t_mem).add part)
+      ((intervalIntegrable_excess (g'_square.sub g_square) t_mem).add part) fun s _ =>
+        add_le_add_left (excess_mono ((Lp.coeFn_le _ _).mp ?_)) _
+    filter_upwards [madeLess_nonneg v_nonneg (-m),
+      Lp.coeFn_sub (g' s) (g s - madeLess device v (-m)),
+      Lp.coeFn_sub (g s) (madeLess device v (-m)), Lp.coeFn_sub (g' s) (g s)]
+      with x sign one two three
+    rw [one, Pi.sub_apply, two, Pi.sub_apply, three, Pi.sub_apply]
+    linarith [sign.2 (neg_nonpos.mpr m_nonneg)]
+  have last_above : excess ((p t).fst - (p' t).fst) ≤
+      excess (p t - device.standing m - p' t).fst + m * device.volume.real univ := by
+    refine excess_le_add m_nonneg ?_
+    filter_upwards [coeFn_standing (device := device) m, Lp.coeFn_sub (p t).fst (p' t).fst,
+      Lp.coeFn_sub (p t - device.standing m).fst (p' t).fst,
+      Lp.coeFn_sub (p t).fst (device.standing m).fst] with x stands one two three
+    have two : (p t - device.standing m - p' t).fst x = _ - _ := two
+    have three : (p t - device.standing m).fst x = _ - _ := three
+    rw [one, two, three, stands, Pi.sub_apply]
+    linarith
+  have last_below : excess ((p' t).fst - (p t).fst) ≤
+      excess (p' t - (p t - device.standing (-m))).fst + m * device.volume.real univ := by
+    refine excess_le_add m_nonneg ?_
+    filter_upwards [coeFn_standing (device := device) (-m), Lp.coeFn_sub (p' t).fst (p t).fst,
+      Lp.coeFn_sub (p' t).fst (p t - device.standing (-m)).fst,
+      Lp.coeFn_sub (p t).fst (device.standing (-m)).fst] with x stands one two three
+    have two : (p' t - (p t - device.standing (-m))).fst x = _ - _ := two
+    have three : (p t - device.standing (-m)).fst x = _ - _ := three
+    rw [one, two, three, stands, Pi.sub_apply]
+    linarith
+  have first_above : excess (p 0 - device.standing m - p' 0).fst ≤
+      excess ((p 0).fst - (p' 0).fst) := by
+    refine excess_mono ((Lp.coeFn_le _ _).mp ?_)
+    filter_upwards [coeFn_standing (device := device) m, Lp.coeFn_sub (p 0).fst (p' 0).fst,
+      Lp.coeFn_sub (p 0 - device.standing m).fst (p' 0).fst,
+      Lp.coeFn_sub (p 0).fst (device.standing m).fst] with x stands one two three
+    have two : (p 0 - device.standing m - p' 0).fst x = _ - _ := two
+    have three : (p 0 - device.standing m).fst x = _ - _ := three
+    rw [one, two, three, stands, Pi.sub_apply]
+    linarith
+  have first_below : excess (p' 0 - (p 0 - device.standing (-m))).fst ≤
+      excess ((p' 0).fst - (p 0).fst) := by
+    refine excess_mono ((Lp.coeFn_le _ _).mp ?_)
+    filter_upwards [coeFn_standing (device := device) (-m), Lp.coeFn_sub (p' 0).fst (p 0).fst,
+      Lp.coeFn_sub (p' 0).fst (p 0 - device.standing (-m)).fst,
+      Lp.coeFn_sub (p 0).fst (device.standing (-m)).fst] with x stands one two three
+    have two : (p' 0 - (p 0 - device.standing (-m))).fst x = _ - _ := two
+    have three : (p 0 - device.standing (-m)).fst x = _ - _ := three
+    rw [one, two, three, stands, Pi.sub_apply]
+    linarith
   have sum : ∫ s in 0..t, (‖toAmount _ (g s) - toAmount _ (g' s)‖ +
       2 * (‖u s - u' s‖ * ‖(p' s).snd‖)) =
       (∫ s in 0..t, (excess (g s - g' s) + ‖u s - u' s‖ * ‖(p' s).snd‖)) +
@@ -156,11 +272,14 @@ theorem IsCarried.norm_toAmount_sub_le_of_flows [IsFiniteMeasure device.volume]
     beta_reduce
     rw [← map_sub, norm_toAmount_eq, neg_sub]
     ring
+  have above := last_above.trans
+    (add_le_add_left (above.trans (add_le_add first_above made_above)) _)
+  have below := last_below.trans
+    (add_le_add_left (below.trans (add_le_add first_below made_below)) _)
   rw [sum, ← map_sub, ← map_sub, norm_toAmount_eq, norm_toAmount_eq, neg_sub, neg_sub]
-  have above : excess ((p t).fst - (p' t).fst) ≤ _ := above
-  have below : excess ((p' t).fst - (p t).fst) ≤ _ := below
-  change _ ≤ excess (p 0 - p' 0).fst + excess (p' 0 - p 0).fst + _
   linarith
+
+end Amounts
 
 /-! ### In the square mean -/
 

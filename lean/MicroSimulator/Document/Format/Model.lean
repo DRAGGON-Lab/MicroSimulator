@@ -310,6 +310,9 @@ structure Environment (names : Vocabulary) where
   device : Shape names := .substrate
   /-- the viscosity of the fluid, in pascals times the model's unit of time -/
   viscosity : Positive := ⟨1 / 60000, by norm_num⟩
+  /-- the mean speed of what enters through a port that holds a pressure, from which on the inlet
+  medium alone stands outside it: 1 µm a minute, in the model's unit of time -/
+  mediaBlend : Positive := ⟨1, one_pos⟩
   /-- the friction of a surface on a cell that it presses on -/
   friction : ℚ≥0 := 0
   /-- how poles stick to surfaces -/

@@ -1,6 +1,8 @@
 module
 
-public import MicroSimulator.Transport.Signals.Stepped /- IsStepped -/
+public import Mathlib.Topology.Algebra.Order.LiminfLimsup /- one-sided neighbourhoods -/
+public import Mathlib.Topology.Instances.Real.Lemmas /- the real line -/
+public import Mathlib.Tactic.LinearCombination /- linear_combination -/
 
 /-!
 # Quantities that move along lines
@@ -10,10 +12,6 @@ bend. `IsPiecewiseLine` says so of one time at a time: just before each time the
 line, and just after it as well. In this form the property passes to all that is made of such
 quantities. The sign of one does not change just before or just after a time, so a quantity that
 follows one line or another by that sign is again such a quantity, `IsPiecewiseLine.ite_pos`.
-
-A stretch of time is compact, so it has only finitely many times at which the line changes. The
-levels of ports that move so are therefore those that `Device.IsStepped` asks for
-(`Device.isStepped_of_isPiecewiseLine`).
 -/
 
 @[expose] public section
@@ -176,61 +174,5 @@ theorem later (hf : IsPiecewiseLine f) (a : ℝ) : IsPiecewiseLine fun t => f (a
         (hf (a + t)).2⟩
 
 end IsPiecewiseLine
-
-/-- **Levels that move along lines change in steps**, where a concentration stands at any levels and
-all but finitely many ports stand at zero. -/
-theorem Device.isStepped_of_isPiecewiseLine {σ : Type*} {device : Device σ}
-    (allowed : ∀ level, (device.solutes level).Nonempty) {level : ℝ → σ → ℝ} (F : Finset σ)
-    (few : ∀ i ∉ F, ∀ t, level t i = 0)
-    (lines : ∀ i, IsPiecewiseLine fun t => level t i) {T : ℝ} (T_nonneg : 0 ≤ T) :
-    device.IsStepped level T := by
-  have each {l : Filter ℝ} {within : ℝ → Set ℝ} (lines : ∀ i ∈ F, ∀ᶠ s in l,
-      ∃ q m : ℝ, ∀ t ∈ within s, level t i = q + t * m) :
-      ∀ᶠ s in l, ∀ i, ∃ q m : ℝ, ∀ t ∈ within s, level t i = q + t * m := by
-    filter_upwards [(eventually_all_finset F).mpr lines] with s on i
-    by_cases i_mem : i ∈ F
-    · exact on i i_mem
-    · exact ⟨0, 0, fun t _ => by rw [few i i_mem t, mul_zero, add_zero]⟩
-  -- one more stretch of time on one line
-  have further {s c : ℝ} (known : device.IsStepped level s) (le : s ≤ c)
-      (line : ∀ i, ∃ q m : ℝ, ∀ t ∈ Ioo s c, level t i = q + t * m) : device.IsStepped level c := by
-    choose q m same using line
-    refine .step known le (fun i => q i + s * m i) m (allowed _) (allowed _) fun t t_mem => ?_
-    funext i
-    rw [same i t t_mem, Pi.add_apply, Pi.smul_apply, smul_eq_mul]
-    ring
-  let known : Set ℝ := {t ∈ Icc 0 T | device.IsStepped level t}
-  have start : (0 : ℝ) ∈ known := ⟨⟨le_rfl, T_nonneg⟩, .start⟩
-  have bounded : BddAbove known := ⟨T, fun t t_mem => t_mem.1.2⟩
-  set c := sSup known
-  have c_mem : c ∈ Icc 0 T := ⟨le_csSup bounded start, csSup_le ⟨0, start⟩ fun t t_mem => t_mem.1.2⟩
-  -- the last such time is one
-  have last : device.IsStepped level c := by
-    rcases c_mem.1.eq_or_lt with zero | pos
-    · exact zero ▸ .start
-    have before : ∀ᶠ s in 𝓝[<] c, ∀ i, ∃ q m : ℝ, ∀ t ∈ Ioo s c, level t i = q + t * m := by
-      refine each fun i _ => ?_
-      obtain ⟨q, m, same⟩ := (lines i c).1
-      obtain ⟨s₀, s₀_lt, on⟩ := (mem_nhdsLT_iff_exists_Ioo_subset).mp same
-      filter_upwards [Ioo_mem_nhdsLT s₀_lt] with s s_mem
-      exact ⟨q, m, fun t t_mem => on ⟨s_mem.1.trans t_mem.1, t_mem.2⟩⟩
-    obtain ⟨s₀, s₀_lt, on⟩ := (mem_nhdsLT_iff_exists_Ioo_subset).mp before
-    obtain ⟨s, s_mem, s_gt⟩ := exists_lt_of_lt_csSup ⟨0, start⟩ (show s₀ < c from s₀_lt)
-    rcases (le_csSup bounded s_mem).eq_or_lt with same | s_lt
-    · exact (show s = c from same) ▸ s_mem.2
-    · exact further s_mem.2 s_lt.le (on ⟨s_gt, s_lt⟩)
-  rcases c_mem.2.eq_or_lt with same | c_lt
-  · exact same ▸ last
-  -- and there is none before the end
-  exfalso
-  have after : ∀ᶠ s in 𝓝[>] c, ∀ i, ∃ q m : ℝ, ∀ t ∈ Ioo c s, level t i = q + t * m := by
-    refine each fun i _ => ?_
-    obtain ⟨q, m, same⟩ := (lines i c).2
-    obtain ⟨s₀, s₀_gt, on⟩ := (mem_nhdsGT_iff_exists_Ioo_subset).mp same
-    filter_upwards [Ioo_mem_nhdsGT s₀_gt] with s s_mem
-    exact ⟨q, m, fun t t_mem => on ⟨t_mem.1, t_mem.2.trans s_mem.2⟩⟩
-  obtain ⟨s, line, s_mem⟩ := (after.and (Ioo_mem_nhdsGT c_lt)).exists
-  exact not_lt.mpr (le_csSup bounded ⟨⟨c_mem.1.trans s_mem.1.le, s_mem.2.le⟩,
-    further last s_mem.1.le line⟩) s_mem.1
 
 end MicroSimulator

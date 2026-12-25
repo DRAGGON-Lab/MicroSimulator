@@ -98,6 +98,14 @@ theorem pair_combine (test : device.IsTestSolute level φ) (test' : device.IsTes
     rw [fderiv_add (first.const_smul a) (second.const_smul b), fderiv_const_smul first,
       fderiv_const_smul second, map_add, map_smul, map_smul]
 
+/-- A test field is bounded. -/
+theorem exists_abs_le (test : device.IsTestSolute level φ) :
+    ∃ B, ∀ᵐ x ∂device.volume, |test.pair.fst x| ≤ B := by
+  obtain ⟨B, le⟩ := test.compact.exists_bound_of_continuous test.smooth.continuous
+  refine ⟨B, ?_⟩
+  filter_upwards [test.memLp.coeFn_toLp] with x same
+  exact (congrArg abs same).trans_le (le x)
+
 end Device.IsTestSolute
 
 namespace Device

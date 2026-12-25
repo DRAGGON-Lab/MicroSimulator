@@ -31,7 +31,7 @@ variable {model : Model}
 
 /-- **A sound document has one distribution** at each time: the state that it reaches is a
 measurable function of the draws. -/
-theorem exists_outcome (sound : model.isSound) (covered : model.coversDevice) :
+theorem exists_outcome (sound : model.isSound) (covered : model.isCovered) :
     ∀ start ∈ model.starts, ∀ T ≥ start.t,
       ∃ outcome : Draws model.names.Chance → model.State, AEMeasurable outcome Draws.law ∧
         ∀ᵐ draws ∂Draws.law, model.coupled.Reaches draws start T (outcome draws) := by

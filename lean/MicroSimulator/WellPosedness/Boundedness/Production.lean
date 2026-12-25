@@ -62,7 +62,7 @@ variable (limits)
 /-- **One constant for all cells in range.** What a cell has of its reading, and of what a load
 leaves of its growth, is at most a multiple of monomials of the quantities, if it is one of the
 same monomials of what the cell reads. -/
-private theorem exists_value_le (covered : model.coversDevice)
+private theorem exists_value_le (covered : model.isCovered)
     (value : Fin model.names.strains → model.names.Reading → ℝ → ℝ)
     (list : Fin model.names.strains →
       List model.names.Monomial)
@@ -101,7 +101,7 @@ private theorem exists_value_le (covered : model.coversDevice)
     below range.quantities_nonneg) C_nonneg
 
 /-- **One constant for the growth of all cells in range.** -/
-theorem exists_growth_le (sound : model.isSound) (covered : model.coversDevice) (K : ℝ) :
+theorem exists_growth_le (sound : model.isSound) (covered : model.isCovered) (K : ℝ) :
     ∃ C : ℝ, 0 ≤ C ∧ ∀ (reach : ℝ) (now : model.Posture)
       (_ : InRange limits reach now.toState) (_ : model.Bears now)
       (i : now.alive),
@@ -120,7 +120,7 @@ theorem exists_growth_le (sound : model.isSound) (covered : model.coversDevice) 
       exact (mul_le_of_le_one_right nonneg sight.share_mem.2).trans le) K
 
 /-- **One constant for a rate of all cells in range.** -/
-theorem exists_rate_le (covered : model.coversDevice)
+theorem exists_rate_le (covered : model.isCovered)
     (rule : Fin model.names.strains → Option (Rule model.names)) (v : model.names.Quantity)
     (keeps : ∀ s, (model.strain s).keepsNonneg (model.rangeOf s) (rule s) v) (K : ℝ) :
     ∃ C : ℝ, 0 ≤ C ∧ ∀ (reach : ℝ) (now : model.Posture)
@@ -169,7 +169,7 @@ private theorem within_of_map {list : List model.names.Monomial} {v w : model.na
     (by rw [Pi.add_apply, hidden, WithTop.top_add])
 
 /-- **The cells lengthen** no faster than the check says. -/
-theorem exists_length_le (sound : model.isSound) (covered : model.coversDevice) (K : ℝ) :
+theorem exists_length_le (sound : model.isSound) (covered : model.isCovered) (K : ℝ) :
     ∃ C : ℝ, 0 ≤ C ∧ ∀ (reach : ℝ) (now : model.Posture)
       (_ : InRange limits reach now.toState) (_ : model.Bears now),
       Within (model.production .length) (quantities now.toState reach) K → ∀ i : now.alive,
@@ -206,7 +206,7 @@ theorem total_increase_le {q : model.names.Quantity → ℝ} (q_nonneg : 0 ≤ q
   exact le_add_of_nonneg_right (total_nonneg q_nonneg)
 
 /-- **The colony gains biomass** no faster than the check says. -/
-theorem exists_gain_le (sound : model.isSound) (covered : model.coversDevice) (K : ℝ) :
+theorem exists_gain_le (sound : model.isSound) (covered : model.isCovered) (K : ℝ) :
     ∃ C : ℝ, 0 ≤ C ∧ ∀ (reach : ℝ) (now : model.Posture)
       (_ : InRange limits reach now.toState) (_ : model.Bears now),
       Within (model.production .biomass) (quantities now.toState reach) K →
@@ -241,7 +241,7 @@ theorem exists_gain_le (sound : model.isSound) (covered : model.coversDevice) (K
     _ = _ := by ring
 
 /-- **Cells swim** no faster than the check says. -/
-theorem exists_swimming_le (sound : model.isSound) (covered : model.coversDevice) (K : ℝ) :
+theorem exists_swimming_le (sound : model.isSound) (covered : model.isCovered) (K : ℝ) :
     ∃ C : ℝ, 0 ≤ C ∧ ∀ (reach : ℝ) (now : model.Posture)
       (_ : InRange limits reach now.toState) (_ : model.Bears now),
       Within model.spread (quantities now.toState reach) K → ∀ i : now.alive,
@@ -277,7 +277,7 @@ theorem B_le_biomass {state : model.State} (i : state.alive) :
     (fun i _ => (state.cell i).rest.B_pos.le) (Finset.mem_univ i)
 
 /-- **Cells shed** no faster than the check says. -/
-theorem exists_shedding_le (sound : model.isSound) (covered : model.coversDevice)
+theorem exists_shedding_le (sound : model.isSound) (covered : model.isCovered)
     (m : Fin model.names.strains) (K : ℝ) :
     ∃ C : ℝ, 0 ≤ C ∧ ∀ (reach : ℝ) (now : model.Posture)
       (_ : InRange limits reach now.toState) (_ : model.Bears now),
@@ -335,7 +335,7 @@ theorem exists_total_le_of_le {κ ξ π : Type*} [Fintype κ] [Fintype ξ] [Fint
 
 /-- **One bound for what a rule states** in all cells of a colony whose quantities are at most
 `K`. -/
-private theorem exists_size_le (covered : model.coversDevice)
+private theorem exists_size_le (covered : model.isCovered)
     (rule : Fin model.names.strains → Option (Rule model.names))
     (meets : ∀ s, Strain.meets (rule s) ((model.strain s).rules (model.rangeOf s) none)
       fun _ => true) (K : ℝ) :
@@ -371,7 +371,7 @@ private theorem meets_propensityOf (sound : model.isSound) (j : Fin model.names.
   | some reaction => exact (Strain.facts (isSound_strain sound s)).propensity j reaction stated
 
 /-- **One rate for the random events** of all cells of a colony whose quantities are at most `K`. -/
-theorem exists_hazard_le (sound : model.isSound) (covered : model.coversDevice) (K : ℝ) :
+theorem exists_hazard_le (sound : model.isSound) (covered : model.isCovered) (K : ℝ) :
     ∃ Λ : ℝ, 0 ≤ Λ ∧ ∀ (reach : ℝ) (now : model.Posture)
       (_ : InRange limits reach now.toState) (_ : model.Bears now),
       (∀ v, quantities now.toState reach v ≤ K) → ∀ i sort, model.hazard now i sort ≤ Λ := by
@@ -451,7 +451,7 @@ theorem exists_hazard_le (sound : model.isSound) (covered : model.coversDevice) 
       · exact add_nonneg Λ_nonneg sum_nonneg
 
 /-- **Reactions add to a pool** no faster than the check says. -/
-theorem exists_reacting_le (sound : model.isSound) (covered : model.coversDevice)
+theorem exists_reacting_le (sound : model.isSound) (covered : model.isCovered)
     (p : Fin model.names.properties) (K : ℝ) :
     ∃ C : ℝ, 0 ≤ C ∧ ∀ (reach : ℝ) (now : model.Posture)
       (_ : InRange limits reach now.toState) (_ : model.Bears now),
@@ -532,7 +532,7 @@ theorem exists_reacting_le (sound : model.isSound) (covered : model.coversDevice
   exact Finset.sum_le_sum fun sort _ => bound sort reach now range bears within i
 
 /-- **A cell makes a species** no faster than the check says. -/
-theorem exists_expression_le (sound : model.isSound) (covered : model.coversDevice)
+theorem exists_expression_le (sound : model.isSound) (covered : model.isCovered)
     (s : Fin model.names.species) (K : ℝ) :
     ∃ C : ℝ, 0 ≤ C ∧ ∀ (reach : ℝ) (now : model.Posture)
       (_ : InRange limits reach now.toState) (_ : model.Bears now),
@@ -561,7 +561,7 @@ theorem exists_expression_le (sound : model.isSound) (covered : model.coversDevi
     (mul_le_mul_of_nonneg_left (part _ trivial _ range.quantities_nonneg) C_nonneg)
 
 /-- **The cells release a signal** no faster than the check says. -/
-theorem exists_release_le (sound : model.isSound) (covered : model.coversDevice)
+theorem exists_release_le (sound : model.isSound) (covered : model.isCovered)
     (k : Fin model.names.signals) (K : ℝ) :
     ∃ C : ℝ, 0 ≤ C ∧ ∀ (reach : ℝ) (now : model.Posture)
       (_ : InRange limits reach now.toState) (_ : model.Bears now),
@@ -643,7 +643,7 @@ private theorem one_add_reach_le {state : model.State} (range : InRange limits r
 
 /-- **The fluid among the cells flows** no faster than a multiple of what the cells do to it. That
 is their drag, which grows with their biomass, times the speed at which they are pushed and swim. -/
-private theorem exists_flowing_le (sound : model.isSound) (covered : model.coversDevice)
+private theorem exists_flowing_le (sound : model.isSound) (covered : model.isCovered)
     (answers : model.answers) (K : ℝ) :
     ∃ C : ℝ, 0 ≤ C ∧ ∀ (reach t : ℝ) (now : Instant model.device (Fin model.names.signals)
       (Fin model.names.species) model.names.Chance (Mark model.names))
@@ -773,7 +773,7 @@ private theorem exists_flowing_le (sound : model.isSound) (covered : model.cover
   nlinarith
 
 /-- **What a cell feels of the fluid** is no more than the check says. -/
-private theorem exists_felt_le (sound : model.isSound) (covered : model.coversDevice)
+private theorem exists_felt_le (sound : model.isSound) (covered : model.isCovered)
     (pushes : model.mechanics.enabled) (K : ℝ) :
     ∃ C : ℝ, 0 ≤ C ∧ ∀ (reach t : ℝ) (now : Instant model.device (Fin model.names.signals)
       (Fin model.names.species) model.names.Chance (Mark model.names))
@@ -842,7 +842,7 @@ private theorem exists_felt_le (sound : model.isSound) (covered : model.coversDe
       exact ⟨fun _ => still, by rw [still, norm_zero, zero_mul]⟩
 
 /-- **The cells of a colony spread** no faster than the check says, in a flow that obeys its law. -/
-theorem exists_drifting_le (sound : model.isSound) (covered : model.coversDevice) (K : ℝ) :
+theorem exists_drifting_le (sound : model.isSound) (covered : model.isCovered) (K : ℝ) :
     ∃ C : ℝ, 0 ≤ C ∧ ∀ (reach t : ℝ) (now : Instant model.device (Fin model.names.signals)
       (Fin model.names.species) model.names.Chance (Mark model.names))
       (_ : InRange limits reach now.toState) (_ : model.Bears now.toPosture),
