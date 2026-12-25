@@ -794,15 +794,24 @@ def coversDevice : Bool :=
   | .dish .. => true
   | .layout .. => false
 
-/-- **A flow that answers the cells is covered** where they push and all ports but one state
-their speed. What enters through each port then follows from the speeds, whatever the cells do.
-Between two ports that hold a pressure the cells could turn the flow around, and with it the media
-that enter. -/
+/-- **A schedule stands at one value** at all times. -/
+def _root_.MicroSimulator.Document.Schedule.standsAt (schedule : Schedule) (value : ℚ) : Bool :=
+  schedule.initial = value && schedule.changes.all (·.2 = value)
+
+/-- **The same stands outside a port whichever way the fluid goes**: a reservoir, media of its own,
+or an inlet medium that is also the outlet medium. -/
+def keepsMedia (port : Port model.names) : Bool :=
+  port.reservoir.isSome || decide (∀ k, (port.media k).isSome ∨
+    (model.environment.media k).inlet.standsAt (model.environment.media k).outlet)
+
+/-- **A flow that answers the cells is covered** where they push and what stands outside each port
+does not depend on them. Between two ports that hold a pressure the cells may turn the flow around.
+So either all ports but one state their speed, and what enters by the last follows from the others,
+or each that holds a pressure keeps its media whichever way the fluid goes. -/
 def coversFeedback : Bool :=
   !model.flowFeedback.enabled || (model.mechanics.enabled &&
-    match model.environment.device with
-    | .chamber _ _ _ ports => ports.countP (!·.statesSpeed) = 1
-    | _ => false)
+    decide ((model.numbers \ model.stating).card = 1 ∨ model.numbers.Nonempty ∧
+      ∀ n ∈ model.numbers \ model.stating, (model.portAt n).all model.keepsMedia))
 
 /-- **Covered models**: those whose every feature has a meaning in the library. Their cells grow,
 swim, tumble, push on each other and on walls, exchange signals, play out reactions among their

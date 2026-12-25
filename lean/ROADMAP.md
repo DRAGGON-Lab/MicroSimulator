@@ -36,7 +36,7 @@ Each package below gives a feature its meaning in `Model.coupled`, adds what the
 
 | Package | Delivers | Size |
 | --- | --- | --- |
-| flow-among-cells | A flow that answers the cells between ports that hold a pressure. Where every port but one states a speed it is covered ([`AnsweringFlow`](MicroSimulator/WellPosedness/Equations/AnsweringFlow.lean)). Between two pressures the cells may change the direction of the flow as they move, and with it the media that enter | medium |
+| flow-among-cells | A flow that answers the cells between ports that hold a pressure and take their media from its direction. Where every port but one states a speed, or each keeps its media whichever way the fluid goes, it is covered ([`AnsweringFlow`](MicroSimulator/WellPosedness/Equations/AnsweringFlow.lean)). Between two other pressures the cells may change the direction of the flow as they move, and with it the media that enter | medium |
 | reservoirs-between-pressures | A reservoir that ports draw from at a pressure while others open elsewhere, for which the check would need a bound on what a pressure drives past the walls. Reservoirs whose ports tell by their speeds how much is drawn, and loops through one reservoir, are covered ([`Supply`](MicroSimulator/Document/Check/Supply.lean)) | medium |
 | strain-changes | Loops of conditions that change the strain of a cell, where it cannot meet them all at one instant | medium |
 | links | Links to surfaces that bind and let go | research |

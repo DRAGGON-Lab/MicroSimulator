@@ -89,6 +89,14 @@ theorem exists_abs_value_le (schedule : Schedule) : ∃ B : ℝ, ∀ t, |schedul
   exact ⟨B, fun t => abs_le.mpr (value_mem (abs_le.mp initial_le)
     (fun change change_mem => abs_le.mp (changes_le change change_mem)) t)⟩
 
+/-- A schedule that stands at one value has it. -/
+theorem value_eq_of_standsAt {schedule : Schedule} {v : ℚ} (stands : schedule.standsAt v) (t : ℝ) :
+    schedule.value t = v := by
+  simp only [standsAt, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at stands
+  have between := value_mem (a := v) (b := v) (by rw [stands.1]; exact ⟨le_rfl, le_rfl⟩)
+    (fun change listed => by rw [stands.2 change listed]; exact ⟨le_rfl, le_rfl⟩) t
+  exact le_antisymm between.2 between.1
+
 /-- A schedule whose values are not negative is never negative. -/
 theorem value_nonneg {schedule : Schedule} (nonneg : schedule.isNonneg) (t : ℝ) :
     0 ≤ schedule.value t := by

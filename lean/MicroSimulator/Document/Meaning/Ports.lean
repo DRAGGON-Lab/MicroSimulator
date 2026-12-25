@@ -26,7 +26,9 @@ needs for that, and it carries the speed times its open area, whatever stands be
 pressure, and the check finds a way, `Model.admits_of_isGap`. Cells that hold the fluid back turn it
 aside, and these ports still carry their speeds: the cells add only flows that bring in nothing
 there, `Model.freeMotions`. If one port alone holds a pressure, then what it carries is as settled
-as the speeds, whatever the cells do, `Model.intake_eq_of_sub_mem`.
+as the speeds, whatever the cells do, `Model.intake_eq_of_sub_mem`. Between several that do the
+cells may turn the flow around, and the check then asks that each keeps its media whichever way the
+fluid goes, `Model.outside_eq_of_sub_mem`.
 
 Outside a port through which fluid enters stands the inlet medium, and outside one through which it
 leaves the outlet medium, unless the port states its own. `Model.level` is the concentration of a
@@ -186,27 +188,29 @@ theorem exists_norm_fluid_le : ∃ U : ℝ, 0 ≤ U ∧ ∀ t, ‖model.fluid t�
 
 /-! ### The levels of the ports -/
 
-/-- **Fluid enters through a port** at the time `t`. At rest the inlet medium still stands outside a
-port of a chamber that states its speed. -/
-def Enters (n : ℕ) (port : Port model.names) (t : ℝ) : Prop :=
+/-- **Fluid enters through a port** at the time `t` in the flow `u`. At rest the inlet medium still
+stands outside a port of a chamber that states its speed. -/
+def Enters (n : ℕ) (port : Port model.names) (t : ℝ) (u : model.device.Flow) : Prop :=
   if port.statesSpeed then
     if port.feedsAtRest then 0 ≤ port.value.value t else 0 < port.value.value t
-  else 0 < model.device.intake n (model.fluid t)
+  else 0 < model.device.intake n u
 
 open Classical in
-/-- **The concentration of a signal outside a port**: what the port states or, where it states
-nothing, that of what enters or leaves there. -/
-noncomputable def outside (k : Fin model.names.signals) (n : ℕ) (port : Port model.names) (t : ℝ) :
-    ℝ :=
+/-- **The concentration of a signal outside a port** in the flow `u`: what the port states or, where
+it states nothing, that of what enters or leaves there. -/
+noncomputable def outside (k : Fin model.names.signals) (n : ℕ) (port : Port model.names) (t : ℝ)
+    (u : model.device.Flow) : ℝ :=
   match port.media k with
   | some stated => (stated : ℚ)
   | none =>
-    if model.Enters n port t then max 0 ((model.environment.media k).inlet.value t)
+    if model.Enters n port t u then max 0 ((model.environment.media k).inlet.value t)
     else ((model.environment.media k).outlet : ℚ)
 
-/-- **The level of a signal** at the port of each number, zero where there is none. -/
+/-- **The level of a signal** at the port of each number, zero where there is none. It goes by the
+flow that the ports drive. Where the flow answers the cells, the check asks that they make no
+difference to it, `Model.outside_eq_of_sub_mem`. -/
 noncomputable def level (k : Fin model.names.signals) (t : ℝ) (n : ℕ) : ℝ :=
-  (model.portAt n).elim 0 (model.outside k n · t)
+  (model.portAt n).elim 0 (model.outside k n · t (model.fluid t))
 
 variable {model} (k : Fin model.names.signals)
 
@@ -337,6 +341,47 @@ theorem intake_eq_of_sub_mem (bounded : Bornology.IsBounded model.device.Ω) {n 
   refine sub_eq_zero.mp ((map_sub _ _ _).symm.trans ((sum_erase_eq n_mem all).trans ?_))
   rw [Finset.sum_eq_zero fun m m_mem => none m (alone m (Finset.mem_of_mem_erase m_mem)
     (Finset.ne_of_mem_erase m_mem)), neg_zero]
+
+/-- **The cells make no difference to what stands outside a port**, where the check covers a flow
+that answers them: in every flow that keeps to the stated speeds it is the same, unless the port
+opens onto a reservoir. -/
+theorem outside_eq_of_sub_mem (bounded : Bornology.IsBounded model.device.Ω)
+    (covered : model.coversFeedback) (enabled : model.flowFeedback.enabled) {n : ℕ}
+    {port : Port model.names} (port_eq : model.portAt n = some port)
+    (none : port.reservoir = none) (k : Fin model.names.signals) (t : ℝ)
+    {u u' : model.device.Flow} (free : u.1 - u'.1 ∈ model.device.holding model.stating) :
+    model.outside k n port t u = model.outside k n port t u' := by
+  have n_mem : n ∈ model.numbers := by
+    by_contra n_notMem
+    simp [portAt_eq_none n_notMem] at port_eq
+  by_cases states : port.statesSpeed
+  · simp only [outside, Enters, states, ite_true]
+  have holds : n ∈ model.numbers \ model.stating := Finset.mem_sdiff.mpr ⟨n_mem, fun stated => by
+    obtain ⟨other, other_eq, other_states⟩ := mem_stating_iff.mp stated
+    exact states (Option.some.inj (port_eq.symm.trans other_eq) ▸ other_states)⟩
+  simp only [coversFeedback, enabled, Bool.not_true, Bool.false_or, Bool.and_eq_true,
+    decide_eq_true_eq] at covered
+  rcases covered.2 with single | ⟨-, keeps⟩
+  · obtain ⟨last, only⟩ := Finset.card_eq_one.mp single
+    have alone (m : ℕ) (m_mem : m ∈ model.numbers) (ne : m ≠ n) : m ∈ model.stating := by
+      by_contra m_notMem
+      have m_last := only ▸ Finset.mem_sdiff.mpr ⟨m_mem, m_notMem⟩
+      exact ne ((Finset.mem_singleton.mp m_last).trans
+        (Finset.mem_singleton.mp (only ▸ holds)).symm)
+    unfold outside Enters
+    rw [intake_eq_of_sub_mem opens bounded n_mem alone free]
+  · have keeps := keeps n holds
+    simp only [port_eq, Option.all_some, keepsMedia, none, Option.isSome_none, Bool.false_or,
+      decide_eq_true_eq] at keeps
+    unfold outside
+    cases stated : port.media k with
+    | some => rfl
+    | none =>
+      have same := (keeps k).resolve_left (by simp [stated])
+      have value := Schedule.value_eq_of_standsAt same t
+      have outlet_nonneg : (0 : ℝ) ≤ (((model.environment.media k).outlet : ℚ) : ℝ) :=
+        Rat.cast_nonneg.mpr (NNRat.coe_nonneg _)
+      simp only [value, max_eq_right outlet_nonneg, ite_self]
 
 /-- **The check asks that fluid gets through** from a port that states a speed. -/
 theorem admits_of_isGap (gapped : model.environment.device.isGap) {n : ℕ}

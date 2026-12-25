@@ -217,8 +217,8 @@ def uncovered : List String :=
     s!"strain {labels.strain s}: diffusionInside other than one") ++
   model.uncoveredDevice ++
   need model.coversFeedback
-    ("a flow that is solved again as the cells move, where mechanics is off or more than one " ++
-      "port holds a pressure") ++
+    ("a flow that is solved again as the cells move, where mechanics is off or the cells may " ++
+      "turn the flow between two pressures around, and with it the media that enter") ++
   need (model.environment.adhesion.strength = 0) "adhesion to surfaces"
 
 theorem uncovered_eq_nil : model.uncovered labels = [] ↔ model.isCovered := by

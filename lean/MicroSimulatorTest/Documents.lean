@@ -322,9 +322,21 @@ def answered (statesSpeed : Bool) : Model :=
 -- the flow may answer the cells where a port states its speed, and its cells push
 #guard (answered true).validates
 #guard !{ answered true with mechanics := { enabled := false } }.isCovered
--- between two pressures the cells could turn it around
-#guard (answered false).isSound
-#guard !(answered false).isCovered
+-- between two pressures the cells could turn it around, which makes no difference where the same
+-- medium enters and leaves
+#guard (answered false).validates
+
+/-- The same culture between two pressures, where a medium enters that is not the one that leaves,
+unless each port states what stands outside. -/
+def turned (stated : Option ℚ≥0) : Model :=
+  let ports := (across false).map fun port => { port with media := fun _ => stated }
+  let model := { aroundPillar ports with flowFeedback := { enabled := true } }
+  { model with environment := { model.environment with
+      media := fun k => { model.environment.media k with inlet := { initial := 5 } } } }
+
+#guard (turned none).isSound
+#guard !(turned none).isCovered
+#guard (turned (some 1)).validates
 
 /-- A port in part of a side, which states a speed or holds a pressure. -/
 def opening (side : Side) (start stop : ℚ) (statesSpeed := false) : Port names :=
