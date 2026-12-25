@@ -2,6 +2,7 @@ module
 
 public import Mathlib.Data.Rat.Floor /- ⌈⌉₊ -/
 public import MicroSimulator.Document.Check.Bound /- Bound, Expression.bound, isSoundCondition -/
+public import MicroSimulator.Document.Check.Passage /- Shape.isEven -/
 public import MicroSimulator.Document.Format.Resolved /- Model, Model.resolved -/
 
 /-!
@@ -757,44 +758,6 @@ tumbles, division, death, changes of strain, shedding, chains, and cells that ho
 other. -/
 def coversStrain (strain : Strain model.names) : Bool :=
   strain.diffusionInside.1 = 1
-
-/-- **The lattice lies within a span** along an axis, given by its center and half its length. -/
-def _root_.MicroSimulator.Document.Lattice.isWithin (lattice : Lattice) (axis : Fin 3)
-    (center : ℚ) (half : Positive) : Bool :=
-  decide (center - half ≤ lattice.origin axis - lattice.spacing axis / 2 ∧
-    lattice.origin axis - lattice.spacing axis / 2 +
-      (lattice.shape axis : ℕ) * lattice.spacing axis ≤ center + half)
-
-/-- **A wall leaves all of a lattice to the signals**, where walls block them. Flat walls and
-spheres never block a signal. A box that holds cells blocks what lies outside of it, which is
-nothing where it holds the lattice. -/
-def _root_.MicroSimulator.Document.Wall.leaves (lattice : Lattice) : Wall → Bool
-  | .plane .. | .sphere .. => true
-  | .box center half true => decide (∀ axis, lattice.isWithin axis (center axis) (half axis))
-  | .box _ _ false | .cylinder .. => false
-
-/-- **No wall stands in the way of the fluid**: where a device has ports, walls that block signals
-leave all of its lattice. -/
-def _root_.MicroSimulator.Document.Shape.isClear {names : Vocabulary} : Shape names → Bool
-  | .chamber walls (some lattice) blocks ports =>
-    !blocks || ports.isEmpty || walls.all (·.leaves lattice)
-  | _ => true
-
-/-- **A wall stands from the floor of a lattice to its ceiling**, so that what it leaves has one
-depth everywhere. -/
-def _root_.MicroSimulator.Document.Wall.stands (lattice : Lattice) : Wall → Bool
-  | .plane .. | .sphere .. => true
-  | .box center half _ => lattice.isWithin 2 (center 2) (half 2)
-  | .cylinder center _ halfHeight _ => lattice.isWithin 2 (center 2) halfHeight
-
-/-- **The fluid of a device flows in a gap of one depth.** Where walls stand in its way, they reach
-from the floor to the ceiling, and the ports hold pressures. A port that states a speed might there
-have no way through to the other. -/
-def _root_.MicroSimulator.Document.Shape.isEven {names : Vocabulary} (shape : Shape names) : Bool :=
-  shape.isClear || match shape with
-    | .chamber walls (some lattice) _ ports =>
-      walls.all (·.stands lattice) && ports.all (!·.statesSpeed)
-    | _ => false
 
 /-- A device is covered: a floor, a dish, or a chamber. A model with signals or ports has a region
 for them, and a port of a chamber opens its whole side. Walls that block signals may stand anywhere

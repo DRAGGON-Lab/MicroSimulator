@@ -292,13 +292,17 @@ def walled (half : Positive) : Model :=
 #guard (walled ⟨5, by norm_num⟩).validates
 #guard (walled ⟨4, by norm_num⟩).validates
 
-/-- The culture around a pillar of the stated half height that signals do not pass, in a chamber
-with the stated ports. -/
-def aroundPillar (ports : List (Port names)) (half : Positive := ⟨5, by norm_num⟩) : Model :=
+/-- The culture among walls that signals do not pass, in a chamber with the stated ports. -/
+def among (walls : List Wall) (ports : List (Port names)) : Model :=
   { pushing with
     environment := { pushing.environment with
-      device := .chamber [.cylinder ![7, 7, 9 / 2] ⟨1, by norm_num⟩ half false]
-        (some { shape := fun _ => 10 }) true ports } }
+      device := .chamber walls (some { shape := fun _ => 10 }) true ports } }
+
+/-- A pillar of the stated half height. -/
+def pillar (half : Positive) : Wall := .cylinder ![7, 7, 9 / 2] ⟨1, by norm_num⟩ half false
+
+/-- The culture around a pillar that stands from the floor to the ceiling. -/
+def aroundPillar (ports : List (Port names)) : Model := among [pillar ⟨5, by norm_num⟩] ports
 
 #guard (aroundPillar []).validates
 
@@ -308,11 +312,27 @@ def across (statesSpeed : Bool) : List (Port names) :=
 
 -- fluid that a pressure drives goes around the pillar
 #guard (aroundPillar (across false)).validates
--- one that a stated speed drives, or that passes over a low pillar, has no meaning in the library
-#guard (aroundPillar (across true)).isSound
-#guard !(aroundPillar (across true)).isCovered
-#guard (aroundPillar (across false) ⟨2, by norm_num⟩).isSound
-#guard !(aroundPillar (across false) ⟨2, by norm_num⟩).isCovered
+-- and so does fluid that a stated speed drives
+#guard (aroundPillar (across true)).validates
+-- fluid that passes over a low pillar has no meaning in the library
+#guard (among [pillar ⟨2, by norm_num⟩] (across false)).isSound
+#guard !(among [pillar ⟨2, by norm_num⟩] (across false)).isCovered
+
+/-- A box that lowers the ceiling of the chamber and leaves its sides open. -/
+def lowered : Wall :=
+  .box ![9 / 2, 9 / 2, 4] ![⟨6, by norm_num⟩, ⟨6, by norm_num⟩, ⟨9 / 2, by norm_num⟩] true
+
+-- a pillar stands in a lowered chamber if it reaches the lowered ceiling
+#guard (among [lowered, pillar ⟨5, by norm_num⟩] (across true)).validates
+
+/-- A wall across the whole channel. -/
+def dam : Wall :=
+  .box ![8, 9 / 2, 9 / 2] ![⟨1 / 2, by norm_num⟩, ⟨6, by norm_num⟩, ⟨6, by norm_num⟩] false
+
+-- between pressures the fluid behind a dam is at rest, and no speed can be stated there
+#guard (among [dam] (across false)).validates
+#guard (among [dam] (across true)).isSound
+#guard !(among [dam] (across true)).isCovered
 
 /-- The culture in a dish of the stated radius, which is no deeper than a cell is wide. -/
 def inDish (radius : Positive) : Model :=

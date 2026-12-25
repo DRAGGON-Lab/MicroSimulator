@@ -64,4 +64,13 @@ theorem port_cut {Ω : Set ℝ³} {open_Ω : IsOpen Ω} {sign : ℝ} (whole : Ω
   subst whole
   exact inter_eq_left.mpr (device.port_subset i)
 
+/-- Its area is then the same. -/
+theorem portArea_cut {Ω : Set ℝ³} {open_Ω : IsOpen Ω} {sign : ℝ} (whole : Ω = device.Ω) (i : σ) :
+    (device.cut shape Ω open_Ω sign).portArea i = device.portArea i := by
+  unfold portArea
+  rw [device.port_cut shape whole i]
+  subst whole
+  simp only [cut, sdiff_self, Measure.restrict_empty, add_zero]
+  rw [Measure.restrict_eq_self _ (device.port_subset i)]
+
 end MicroSimulator.Device

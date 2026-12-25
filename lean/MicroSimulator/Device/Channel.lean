@@ -11,7 +11,7 @@ public import MicroSimulator.Device.Fields /- solutes, IsTestSolute -/
 /-!
 # A box with open sides
 
-A straight channel is a box with a port at each end. Three facts about it are used where signals are
+A straight channel is a box with a port at each end. Four facts about it are used where signals are
 carried through it.
 
 * **A ramp between two levels** can be smooth, constant near both ends, and as close to a straight
@@ -23,6 +23,10 @@ carried through it.
 * **A uniform flow from end to end makes nothing of a signal**, `integral_inner_gradient_box`:
   tested with a field that is zero at both ends, the rate at which it carries a uniform
   concentration is zero. What it brings in at one end it takes out at the other.
+* **The size of a box and of its faces**: the integral of a slope over a box is the difference of
+  the integrals over two faces, `integral_inner_gradient_faces`, a face has the area of its
+  rectangle, `boxArea_face`, and the volume is that area times the distance to the opposite face,
+  `integral_one_boxRegion`.
 -/
 
 @[expose] public section
@@ -182,12 +186,17 @@ theorem Device.nonempty_solutes_of_sides {σ : Type*} (device : Device σ) (axis
   exact ⟨WithLp.toLp 2 (value.toLp, slope.toLp),
     subset_closure ⟨_, test, value.coeFn_toLp, slope.coeFn_toLp⟩⟩
 
-/-- **A uniform flow through a box from end to end** brings in what it takes out: the integral of
-the slope of a field along an axis is zero if the field is zero on the two faces across it. -/
-theorem integral_inner_gradient_box (ordered : ∀ i, a i < b i) (axis : Fin 3) {φ : ℝ³ → ℝ}
-    (smooth : ContDiff ℝ ∞ φ) (zero : ∀ x ∈ closure (boxRegion a b),
-      x axis = a axis ∨ x axis = b axis → φ x = 0) (s : ℝ) :
-    ∫ x in boxRegion a b, ⟪EuclideanSpace.single axis s, ∇ φ x⟫ = 0 := by
+/-- **The integral of a field over a face** of a box, the one across the axis `i` at the coordinate
+`c`. -/
+noncomputable def faceIntegral (a b : Fin 3 → ℝ) (i : Fin 3) (c : ℝ) (φ : ℝ³ → ℝ) : ℝ :=
+  ∫ y in Icc (a ∘ i.succAbove) (b ∘ i.succAbove), φ (facePoint i c y)
+
+/-- **The slope of a field along an axis** adds up, over a box, to the field on the far face less
+the field on the near one. -/
+theorem integral_inner_gradient_faces (ordered : ∀ i, a i < b i) (axis : Fin 3) {φ : ℝ³ → ℝ}
+    (smooth : ContDiff ℝ ∞ φ) (s : ℝ) :
+    ∫ x in boxRegion a b, ⟪EuclideanSpace.single axis s, ∇ φ x⟫ =
+      s * (faceIntegral a b axis (b axis) φ - faceIntegral a b axis (a axis) φ) := by
   let e : ℝ³ := EuclideanSpace.single axis s
   let F (x : ℝ³) : ℝ³ := φ x • e
   have F_smooth : ContDiff ℝ ∞ F := smooth.smul contDiff_const
@@ -206,12 +215,10 @@ theorem integral_inner_gradient_box (ordered : ∀ i, a i < b i) (axis : Fin 3) 
       simp [e]
     rw [scaled, map_smul]
     simp [mul_comm]
-  have compact : IsCompact (closure (boxRegion a b)) := by
-    rw [closure_boxRegion ordered]
-    exact toCoordinates.toHomeomorph.isCompact_preimage.mpr isCompact_Icc
   have integrable : IntegrableOn (fun x => div F x) (boxRegion a b) := by
     simp only [← slope]
-    refine (ContinuousOn.integrableOn_compact compact ?_).mono_set subset_closure
+    refine (ContinuousOn.integrableOn_compact (isBounded_boxRegion a b).isCompact_closure
+      ?_).mono_set subset_closure
     exact (continuous_const.inner ((InnerProductSpace.toDual ℝ ℝ³).symm.continuous.comp
       (smooth.continuous_fderiv (by simp)))).continuousOn
   have whole := box_divergence ordered F (F_smooth.of_le (by simp)).contDiffOn
@@ -219,18 +226,120 @@ theorem integral_inner_gradient_box (ordered : ∀ i, a i < b i) (axis : Fin 3) 
   simp only [e] at slope
   simp only [slope]
   rw [whole]
-  refine Finset.sum_eq_zero fun i _ => ?_
-  have face (c : ℝ) (c_mem : c ∈ Icc (a i) (b i)) (end_ : c = a i ∨ c = b i) :
-      ∫ y in Icc (a ∘ i.succAbove) (b ∘ i.succAbove),
-        F (toCoordinates.symm (i.insertNth c y)) i = 0 := by
-    refine setIntegral_eq_zero_of_forall_eq_zero fun y y_mem => ?_
-    change φ (facePoint i c y) * e i = 0
-    by_cases same : i = axis
-    · subst same
-      rw [zero _ (facePoint_mem_closure ordered i c_mem y_mem)
-        (by rwa [facePoint_apply_same]), zero_mul]
-    · simp [e, same]
-  rw [face (b i) (right_mem_Icc.mpr (ordered i).le) (.inr rfl),
-    face (a i) (left_mem_Icc.mpr (ordered i).le) (.inl rfl), sub_zero]
+  have face (i : Fin 3) (c : ℝ) : ∫ y in Icc (a ∘ i.succAbove) (b ∘ i.succAbove),
+      F (toCoordinates.symm (i.insertNth c y)) i = e i * faceIntegral a b i c φ := by
+    rw [faceIntegral, ← integral_const_mul]
+    exact integral_congr_ae (.of_forall fun y => mul_comm _ _)
+  simp only [face]
+  rw [Finset.sum_eq_single axis (fun i _ other => by simp [e, other]) (by simp)]
+  simp only [e, PiLp.single_eq_same]
+  ring
+
+/-- **A uniform flow through a box from end to end** brings in what it takes out: the integral of
+the slope of a field along an axis is zero if the field is zero on the two faces across it. -/
+theorem integral_inner_gradient_box (ordered : ∀ i, a i < b i) (axis : Fin 3) {φ : ℝ³ → ℝ}
+    (smooth : ContDiff ℝ ∞ φ) (zero : ∀ x ∈ closure (boxRegion a b),
+      x axis = a axis ∨ x axis = b axis → φ x = 0) (s : ℝ) :
+    ∫ x in boxRegion a b, ⟪EuclideanSpace.single axis s, ∇ φ x⟫ = 0 := by
+  have face (c : ℝ) (c_mem : c ∈ Icc (a axis) (b axis)) (end_ : c = a axis ∨ c = b axis) :
+      faceIntegral a b axis c φ = 0 :=
+    setIntegral_eq_zero_of_forall_eq_zero fun y y_mem =>
+      zero _ (facePoint_mem_closure ordered axis c_mem y_mem) (by rwa [facePoint_apply_same])
+  rw [integral_inner_gradient_faces ordered axis smooth,
+    face _ (right_mem_Icc.mpr (ordered axis).le) (.inr rfl),
+    face _ (left_mem_Icc.mpr (ordered axis).le) (.inl rfl), sub_zero, mul_zero]
+
+/-- **The same for a slope that grows along its axis**, from zero at the coordinate `c`: what the
+faces give, less the field within the box. -/
+theorem integral_coordinate_mul_gradient (ordered : ∀ i, a i < b i) (i : Fin 3) {φ : ℝ³ → ℝ}
+    (smooth : ContDiff ℝ ∞ φ) (c : ℝ) :
+    ∫ x in boxRegion a b, (x i - c) * ⟪EuclideanSpace.single i 1, ∇ φ x⟫ =
+      (b i - c) * faceIntegral a b i (b i) φ - (a i - c) * faceIntegral a b i (a i) φ -
+        ∫ x in boxRegion a b, φ x := by
+  let ψ (x : ℝ³) : ℝ := (x i - c) * φ x
+  have ψ_smooth : ContDiff ℝ ∞ ψ := ((contDiff_coordinate i).sub contDiff_const).mul smooth
+  have continuous_slope {χ : ℝ³ → ℝ} (smooth : ContDiff ℝ ∞ χ) :
+      Continuous fun x => ⟪(EuclideanSpace.single i 1 : ℝ³), ∇ χ x⟫ :=
+    continuous_const.inner ((InnerProductSpace.toDual ℝ ℝ³).symm.continuous.comp
+      (smooth.continuous_fderiv (by simp)))
+  have product (x : ℝ³) : (x i - c) * ⟪(EuclideanSpace.single i 1 : ℝ³), ∇ φ x⟫ =
+      ⟪(EuclideanSpace.single i 1 : ℝ³), ∇ ψ x⟫ - φ x := by
+    have along : HasFDerivAt (fun x : ℝ³ => x i - c) (EuclideanSpace.proj i : ℝ³ →L[ℝ] ℝ) x :=
+      (EuclideanSpace.proj i : ℝ³ →L[ℝ] ℝ).hasFDerivAt.sub_const c
+    have both := along.mul (smooth.differentiable (by simp) x).hasFDerivAt
+    have pairs (L : ℝ³ →L[ℝ] ℝ) : ⟪(EuclideanSpace.single i 1 : ℝ³),
+        (InnerProductSpace.toDual ℝ ℝ³).symm L⟫ = L (EuclideanSpace.single i 1) := by
+      rw [real_inner_comm, InnerProductSpace.toDual_symm_apply]
+    rw [gradient, gradient, pairs, pairs, show fderiv ℝ ψ x = _ from both.fderiv]
+    simp
+  have integrable {f : ℝ³ → ℝ} (continuous : Continuous f) : IntegrableOn f (boxRegion a b) :=
+    (continuous.continuousOn.integrableOn_compact
+      (isBounded_boxRegion a b).isCompact_closure).mono_set subset_closure
+  have face (d : ℝ) : faceIntegral a b i d ψ = (d - c) * faceIntegral a b i d φ := by
+    rw [faceIntegral, faceIntegral, ← integral_const_mul]
+    refine integral_congr_ae (.of_forall fun y => ?_)
+    simp only [ψ, facePoint_apply_same]
+  simp only [product]
+  rw [integral_sub (integrable (continuous_slope ψ_smooth)) (integrable smooth.continuous),
+    integral_inner_gradient_faces ordered i ψ_smooth, face, face, one_mul]
+
+/-- **The volume of a box** is the area of a face times the distance to the opposite one. -/
+theorem integral_one_boxRegion (ordered : ∀ i, a i < b i) (i : Fin 3) :
+    ∫ _ in boxRegion a b, (1 : ℝ) =
+      (b i - a i) * ∏ j, (b (i.succAbove j) - a (i.succAbove j)) := by
+  have face (c : ℝ) : faceIntegral a b i c (fun _ => 1) =
+      ∏ j, (b (i.succAbove j) - a (i.succAbove j)) := by
+    have size := Real.volume_Icc_pi_toReal (a := a ∘ i.succAbove) (b := b ∘ i.succAbove)
+      fun j => (ordered _).le
+    rw [faceIntegral, setIntegral_const, measureReal_def, size, smul_eq_mul, mul_one]
+    rfl
+  have parts := integral_coordinate_mul_gradient ordered i (φ := fun _ => 1) contDiff_const (a i)
+  have flat (x : ℝ³) : ∇ (fun _ : ℝ³ => (1 : ℝ)) x = 0 := gradient_const x 1
+  simp only [flat, inner_zero_right, mul_zero, integral_zero, face, sub_self, zero_mul,
+    sub_zero] at parts
+  linarith
+
+/-- **The area of a face of a box**, with its edges. -/
+theorem boxArea_face (ordered : ∀ i, a i < b i) (i : Fin 3) (upper : Bool) :
+    (boxArea a b {x ∈ closure (boxRegion a b) | x i = if upper then b i else a i}).toReal =
+      ∏ j, (b (i.succAbove j) - a (i.succAbove j)) := by
+  set face : Set ℝ³ := {x ∈ closure (boxRegion a b) | x i = if upper then b i else a i} with face_eq
+  have size (k : Fin 3) (c : ℝ) :
+      Measure.map (facePoint k c) (volume.restrict (openFace a b k)) face =
+        volume (facePoint k c ⁻¹' face ∩ openFace a b k) := by
+    rw [(measurableEmbedding_facePoint k c).map_apply, Measure.restrict_apply' ?_]
+    exact .univ_pi fun _ => measurableSet_Ioo
+  -- the open face across another axis has no point on this one
+  have other {k : Fin 3} (ne : i ≠ k) (c : ℝ) : facePoint k c ⁻¹' face ∩ openFace a b k = ∅ := by
+    refine eq_empty_of_forall_notMem fun y ⟨on, inside⟩ => ?_
+    obtain ⟨j, rfl⟩ := Fin.exists_succAbove_eq ne
+    have between := inside j (mem_univ j)
+    have on := on.2
+    rw [facePoint_apply_succAbove] at on
+    split_ifs at on
+    exacts [between.2.ne on, between.1.ne' on]
+  have opposite {c : ℝ} (ne : c ≠ if upper then b i else a i) :
+      facePoint i c ⁻¹' face ∩ openFace a b i = ∅ := by
+    refine eq_empty_of_forall_notMem fun y ⟨on, _⟩ => ne ?_
+    rw [← on.2, facePoint_apply_same]
+  have same {c : ℝ} (eq : c = if upper then b i else a i) (c_mem : c ∈ Icc (a i) (b i)) :
+      facePoint i c ⁻¹' face ∩ openFace a b i = openFace a b i := by
+    refine inter_eq_right.mpr fun y inside => ⟨facePoint_mem_closure ordered i c_mem
+      ⟨fun j => (inside j (mem_univ j)).1.le, fun j => (inside j (mem_univ j)).2.le⟩, ?_⟩
+    rw [facePoint_apply_same, eq]
+  have area : volume (openFace a b i) =
+      ∏ j, ENNReal.ofReal (b (i.succAbove j) - a (i.succAbove j)) := Real.volume_pi_Ioo
+  rw [boxArea, Measure.finsetSum_apply, Finset.sum_eq_single i (fun k _ ne => by
+    rw [Measure.add_apply, size, size, other ne.symm, other ne.symm, measure_empty, add_zero])
+      (by simp), Measure.add_apply, size, size]
+  have value : (∏ j, ENNReal.ofReal (b (i.succAbove j) - a (i.succAbove j))).toReal =
+      ∏ j, (b (i.succAbove j) - a (i.succAbove j)) := by
+    rw [ENNReal.toReal_prod]
+    exact Finset.prod_congr rfl fun j _ => ENNReal.toReal_ofReal (sub_pos.mpr (ordered _)).le
+  cases upper
+  · rw [opposite (by simpa using (ordered i).ne'), measure_empty, zero_add,
+      same (by simp) (left_mem_Icc.mpr (ordered i).le), area, value]
+  · rw [opposite (c := a i) (by simpa using (ordered i).ne), measure_empty, add_zero,
+      same (by simp) (right_mem_Icc.mpr (ordered i).le), area, value]
 
 end MicroSimulator

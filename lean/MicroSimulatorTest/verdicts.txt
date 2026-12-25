@@ -58,7 +58,6 @@ tutorial-gene-expression-oscillator.model.json: proved
 tutorial-gene-expression.model.json: proved
 tutorial-gene-noise.model.json: proved
 tutorial-pillar-channel.model.json: not yet proved
-  not covered: walls that block signals inside the lattice of a Chamber with ports, where a port states a speed or a wall does not stand from the floor of the lattice to its ceiling
   not covered: a flow that is solved again as the cells move
 tutorial-plasmid-segregation.model.json: proved
 tutorial-signaling-communication.model.json: proved

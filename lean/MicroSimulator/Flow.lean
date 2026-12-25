@@ -22,6 +22,7 @@ public import MicroSimulator.Flow.Shallow.Equation
 public import MicroSimulator.Flow.Shallow.FaceFlux
 public import MicroSimulator.Flow.Shallow.Layers
 public import MicroSimulator.Flow.Shallow.Lubrication
+public import MicroSimulator.Flow.Shallow.Passage
 public import MicroSimulator.Flow.Shallow.PlanePoiseuille
 public import MicroSimulator.Flow.Shallow.Steady
 public import MicroSimulator.Flow.Shallow.Straight
@@ -39,7 +40,8 @@ public import MicroSimulator.Flow.Drift.Sampling
 The flow of fluid through a device. `Stokes` states the equations of slow flow and its exact
 solutions in channels, and `Resolved` the same balance on a grid of faces and sites. `Shallow` is
 the flow of a thin gap, averaged over its height, and its `Steady` proves that a gap of one height
-has one such flow for the pressures at its ports, whatever walls stand in it. `Ports` holds the
+has one such flow for the pressures at its ports, whatever walls stand in it. Its `Passage` proves
+that fluid gets through where boxes of fluid lead from one end to the other. `Ports` holds the
 pressures and fluxes at the ends of a device, and `Drift` how a cell is carried and turned. `Drag`
 is the force of the fluid on a cell.
 -/

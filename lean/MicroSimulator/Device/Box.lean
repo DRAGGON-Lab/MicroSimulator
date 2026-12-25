@@ -81,6 +81,13 @@ theorem isOpen_boxRegion : IsOpen (boxRegion a b) := by
   rw [boxRegion_eq_preimage]
   exact (isOpen_set_pi finite_univ fun i _ => isOpen_Ioo).preimage toCoordinates.continuous
 
+/-- A box is bounded. -/
+theorem isBounded_boxRegion (a b : Fin 3 → ℝ) : Bornology.IsBounded (boxRegion a b) := by
+  have cube : Bornology.IsBounded (WithLp.ofLp ⁻¹' Icc a b : Set ℝ³) :=
+    (PiLp.antilipschitzWith_ofLp 2 fun _ : Fin 3 => ℝ).isBounded_preimage
+      (Metric.isBounded_Icc a b)
+  exact cube.subset fun x inside => ⟨fun axis => (inside axis).1.le, fun axis => (inside axis).2.le⟩
+
 /-- **The divergence theorem for a box, in coordinates.** The integral of the divergence over the
 box is the sum, over the three axes, of the integral of that component of the field over the far
 face less its integral over the near face. -/

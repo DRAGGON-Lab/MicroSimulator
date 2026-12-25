@@ -5,6 +5,7 @@ public import MicroSimulator.Document.Format.Distribution
 public import MicroSimulator.Document.Format.Model
 public import MicroSimulator.Document.Format.Resolved
 public import MicroSimulator.Document.Check.Bound
+public import MicroSimulator.Document.Check.Passage
 public import MicroSimulator.Document.Check.Valid
 public import MicroSimulator.Document.Check.Reasons
 public import MicroSimulator.Document.Check.Read
@@ -14,6 +15,8 @@ public import MicroSimulator.Document.Check.Functions
 public import MicroSimulator.Document.Check.Sound
 public import MicroSimulator.Document.Check.Bounded
 public import MicroSimulator.Document.Meaning.Schedule
+public import MicroSimulator.Document.Meaning.Region
+public import MicroSimulator.Document.Meaning.Passage
 public import MicroSimulator.Document.Meaning.Ports
 public import MicroSimulator.Document.Meaning.Contact
 public import MicroSimulator.Document.Meaning.Meeting
@@ -38,14 +41,16 @@ each rule can be and how it grows. `Reasons` says in words why a document does n
 takes a model file to its document. What the check says of a rule is true. `Growth` says what it
 means for a value to grow with monomials, `Holds` and `Functions` prove the arithmetic of bounds,
 and `Sound` concludes it for every rule. `Bounded` proves that quantities that grow no faster than a
-sound document allows stay bounded.
+sound document allows stay bounded. `Check.Passage` looks for a way for the fluid past the walls of
+a chamber.
 
 **What a document means.** `Meaning.Basic` is the coupled model that a document describes. `Contact`
-turns its walls and stiffnesses into the surfaces and pairs that push its cells, `Schedule` and
-`Ports` give what flows through its device, `Meeting` the rate at which neighbors change the strain
-of a cell, and `Shedding` the place at which a particle of matrix starts. `Counts` says what the
-descendants of a cell can hold once divisions have dealt its counts out and reactions have changed
-them, and `Start` gives the states that a document may start from.
+turns its walls and stiffnesses into the surfaces and pairs that push its cells. `Region` is the
+part of space that its fluid fills, and `Meaning.Passage` proves that a way which the check finds
+lets fluid through. `Schedule` and `Ports` give what flows through its device, `Meeting` the rate at
+which neighbors change the strain of a cell, and `Shedding` the place at which a particle of matrix
+starts. `Counts` says what the descendants of a cell can hold once divisions have dealt its counts
+out and reactions have changed them, and `Start` gives the states that a document may start from.
 
 `Accepted` holds documents that pass the check, and `Refused` rules that the language can state and
 no colony can follow. That a document which passes is well-posed is proved in `WellPosedness`.

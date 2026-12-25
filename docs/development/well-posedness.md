@@ -4,7 +4,7 @@
 
 Each feature has one of three states. A feature is **refused** when the check turns it away, because no theorem could cover it. It is **proved** when the theorem covers it together with everything else that is proved. It is **to prove** when nothing is known of it yet. The engine runs all three alike: the check is part of the library and not of a run.
 
-**Colonies in still fluid and in a channel are proved.** Every document that the check accepts describes a well-posed model ([`Theorem`](../../lean/MicroSimulator/WellPosedness/Theorem.lean)), and the check accepts cells that grow, swim, tumble, push on each other and on walls, hold on to each other, stay joined in chains, run gene networks, play out reactions among a few molecules, exchange signals, change their strain on a condition or on contact, divide, shed particles of matrix, and die. The fluid in a channel carries the cells and the signals, and its speed and what it brings may change in time. Where pressures drive it, it goes around walls that stand from the floor to the ceiling. A flow that answers the cells is not proved, nor are the links that hold a cell to a surface.
+**Colonies in still fluid and in a channel are proved.** Every document that the check accepts describes a well-posed model ([`Theorem`](../../lean/MicroSimulator/WellPosedness/Theorem.lean)), and the check accepts cells that grow, swim, tumble, push on each other and on walls, hold on to each other, stay joined in chains, run gene networks, play out reactions among a few molecules, exchange signals, change their strain on a condition or on contact, divide, shed particles of matrix, and die. The fluid in a channel carries the cells and the signals, and its speed and what it brings may change in time. It goes around walls that stand from the floor to the ceiling. A flow that answers the cells is not proved, nor are the links that hold a cell to a surface.
 
 To see what is known of one model, evaluate the check on its file. This takes Lean and is no part of a run:
 
@@ -24,7 +24,7 @@ It also meets the third, that the outcome depends continuously on the start ([`D
 [`Goal`](../../lean/MicroSimulator/WellPosedness/Goal.lean) states the theorem as a proposition about all documents, [`Valid`](../../lean/MicroSimulator/Document/Check/Valid.lean) is the validation it speaks of, and [`Meaning`](../../lean/MicroSimulator/Document/Meaning/Basic.lean) the model that a document describes. The check accepts only documents whose features have a meaning in Lean. Those are:
 
 - strains with `radius`, `growth`, `swimming`, `tumbling`, `tumblesInPlane`, `expression`, `assignment`, `exchange`, `degradation`, `divisionLength`, `addsLength`, `divisionCondition`, `divisionFraction`, `divisionAxis`, `jitter`, `inheritance`, `reactions`, `partitions`, `shares`, `anchors`, `shedding`, `cohesion`, `jointStrength`, `death`, `transitions`, `initialSpecies`, `initialProperties`, and founders, and the environment's `removal`;
-- a `Substrate`, a `Dish`, or a `Chamber`, whose walls may block signals where it has no `ports`, and any number of media with their `inlet` and `outlet`;
+- a `Substrate`, a `Dish`, or a `Chamber`, whose walls may block signals, if with `ports` they stand from the floor to the ceiling and leave a way past them from a port that states a speed, and any number of media with their `inlet` and `outlet`;
 - `ports` of a `Chamber` that open whole sides across one axis, by pressure or speed, with their `schedule` and `media`;
 - `mechanics` with all its members, and `surface.friction`, but no `adhesion`.
 
@@ -66,7 +66,7 @@ The aim is met when that list is the whole format: every document that can be wr
 | `Substrate`, and a `Chamber` with no lattice | | Cells in unbounded space or on a floor, with no signals | |
 | `planes`, `spheres`, `boxes`, `cylinders` | A round wall around cells no wider than they are | Walls around cells or among them | |
 | A `Chamber` with a lattice | | Signals in a box, and around walls inside it that signals do not pass | |
-| `wallsBlockSignals` with `ports` | | Fluid that goes around walls that stand from the floor to the ceiling, between ports that hold pressures ([`isShallow_fluid`](../../lean/MicroSimulator/Document/Meaning/Ports.lean)) | A port that states a speed beside such walls, which needs a way through to a port that holds a pressure, and walls that end within the depth |
+| `wallsBlockSignals` with `ports` | | Fluid that goes around walls that stand from the floor to the ceiling, between ports that hold pressures ([`isShallow_fluid`](../../lean/MicroSimulator/Document/Meaning/Ports.lean)) or from one that states a speed, which it carries through its open area ([`inner_fluid_of_statesSpeed`](../../lean/MicroSimulator/Document/Meaning/Ports.lean)) | Walls that end within the depth, and a port that states a speed where the check finds no way past the walls, as in a gap narrower than the lattice shows |
 | `Layout` | | | A device made of boxes, with corners |
 | `Dish` | A radius no wider than a cell | Cells held in a cylinder, and signals in it | |
 | `resolvedFlow` | | | Stokes-Brinkman flow |

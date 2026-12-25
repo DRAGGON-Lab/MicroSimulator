@@ -15,6 +15,9 @@ uniform velocity, `Device.isShallow_guide_uniformVelocity`.
 The reason is that a flow carries the same amount through every cross-section. The work that a
 pressure does on a flow is therefore the same however the pressure falls from one end to the other,
 and it may as well fall along a line, `Device.inner_slope_of_ends`.
+
+For the same reason one factor, `Device.gain`, makes the guided flow carry any speed that a port
+states, `Device.inner_slope_guide_gain`.
 -/
 
 @[expose] public section
@@ -92,6 +95,45 @@ theorem isShallow_guide_uniformVelocity (bounded : Bornology.IsBounded device.Ω
     by_cases i_eq : i = axis <;> simp [i_eq]
   rw [inner_guide, inner_slope_of_ends bounded ordered within sides q_mem, scaled,
     uniformVelocity_eq, uniformVelocity_eq, map_smul, real_inner_smul_left]
+  ring
+
+variable (device axis) in
+/-- **What a stated speed is multiplied by** to be the velocity of the fluid with no wall in its
+way, for a port of the area `A` at a distance `L` from the other: `A L` over the energy that walls
+leave of a uniform flow of speed one. -/
+noncomputable def gain (A L : ℝ) : ℝ :=
+  A * L / ‖device.guide (device.uniformVelocity (EuclideanSpace.single axis 1))‖ ^ 2
+
+/-- **So driven, the flow carries the stated speed through the port.** What a flow brings in through
+the ports at one end is what it does to a field that falls by one from that end to the other. This
+one brings in `s A`, if any fluid gets through. -/
+theorem inner_slope_guide_gain (bounded : Bornology.IsBounded device.Ω) (ordered : a < b)
+    (within : ∀ x ∈ device.Ω, x axis ∈ Ioo a b) (sides : ∀ i, ∀ x ∈ device.port i,
+      x axis = a ∧ level i = low ∨ x axis = b ∧ level i = high) {q : device.SoluteField}
+    (q_mem : q ∈ device.solutes level)
+    (through : device.guide (device.uniformVelocity (EuclideanSpace.single axis 1)) ≠ 0)
+    (s A : ℝ) :
+    -⟪q.snd, (device.guide (device.uniformVelocity
+      (EuclideanSpace.single axis (device.gain axis A (b - a) * s)))).1⟫ =
+        (low - high) * (s * A) := by
+  have finite : IsFiniteMeasure device.volume := ⟨by simpa using bounded.measure_lt_top⟩
+  set g := device.guide (device.uniformVelocity (EuclideanSpace.single axis 1)) with g_eq
+  have scaled : EuclideanSpace.single axis (device.gain axis A (b - a) * s) =
+      (device.gain axis A (b - a) * s) • (EuclideanSpace.single axis 1 : ℝ³) := by
+    ext i
+    by_cases i_eq : i = axis <;> simp [i_eq]
+  have guided : device.guide (device.uniformVelocity
+      (EuclideanSpace.single axis (device.gain axis A (b - a) * s))) =
+        (device.gain axis A (b - a) * s) • g := by
+    rw [scaled, g_eq, uniformVelocity_eq, uniformVelocity_eq, map_smul, map_smul]
+  have energy : ⟪device.uniformVelocity (EuclideanSpace.single axis 1), g.1⟫ = ‖g‖ ^ 2 := by
+    rw [← inner_guide, ← g_eq]
+    exact real_inner_self_eq_norm_sq g
+  have norm_ne : ‖g‖ ≠ 0 := norm_ne_zero_iff.mpr through
+  have wide : b - a ≠ 0 := (sub_pos.mpr ordered).ne'
+  rw [guided, inner_slope_of_ends bounded ordered within sides q_mem, Submodule.coe_smul,
+    real_inner_smul_right, energy, gain, ← g_eq]
+  field_simp
   ring
 
 end MicroSimulator.Device
