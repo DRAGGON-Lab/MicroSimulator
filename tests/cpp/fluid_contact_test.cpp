@@ -154,6 +154,42 @@ void test_model_with_a_buried_cell() {
   assert(open_loss > 0.1);
 }
 
+// A cell slows diffusion by the volume it fills, which fades as its center goes
+// deep into a pillar.
+void test_slowing_fades() {
+  const ms::Signal nutrient{"nutrient"};
+  // The least share of its diffusivity that the signal keeps anywhere.
+  const auto least_share = [&](float x) {
+    auto chamber = ms::Chamber{
+        .cylinders = {{.center = {}, .radius = 3.0F, .half_height = 6.0F}},
+        .lattice = ms::Lattice{.origin = {-10.0F, -10.0F, -2.0F},
+                               .shape = {.x = 21, .y = 21, .z = 5},
+                               .spacing = {1.0F, 1.0F, 1.0F}},
+        .walls_block_signals = true}
+                       .carrying(nutrient, {.diffusion = 1.0F, .initial = 10.0F});
+    auto model =
+        ms::Model::builder("pillar")
+            .inside(chamber)
+            .inoculate(ms::Strain{"slow"}.slows_diffusion(0.1F),
+                       {{.position = {x, 0.0F, 0.0F}, .length = 2.0F}})
+            .without_mechanics()
+            .refreshing_degradation_every(1, 4.0F)
+            .build();
+    model.step(0.1F);
+    const auto& share =
+        ms::detail::ModelAccess::simulation(model).signal_grid()->spec().diffusion_share;
+    return *std::min_element(share.begin(), share.end());
+  };
+  // The tent of radius 4 loses touch where the center is 1.6 deep.
+  const auto open = least_share(3.0F);
+  const auto pressed = least_share(2.2F);
+  const auto nearly_lost = least_share(1.45F);
+  assert(open < 1.0F);
+  assert(pressed > open && pressed < nearly_lost);
+  assert(nearly_lost < 1.0F);
+  assert(least_share(1.35F) == 1.0F);
+}
+
 }  // namespace
 
 int main() {
@@ -161,5 +197,6 @@ int main() {
   test_touch_fades();
   test_open_fluid();
   test_model_with_a_buried_cell();
+  test_slowing_fades();
   return 0;
 }

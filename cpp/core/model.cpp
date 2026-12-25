@@ -1336,17 +1336,17 @@ void Model::Impl::refresh_medium(std::span<const float> values) {
   const auto channel_count = degraded + (slowed_diffusion ? 2 : 0);
   cells.channel_count = static_cast<std::uint32_t>(channel_count);
   cells.channels.resize(cell_count * channel_count);
+  // How much each cell is in touch with the fluid, which both fade with.
   const auto geometry = simulation->world().geometry_state();
+  std::vector<float> touch(cell_count);
   for (std::size_t cell = 0; cell < cell_count; ++cell) {
-    const auto share =
-        degraded == 0 ? 0.0F
-                      : detail::fluid_share(spec, simulation->constraints(),
-                                            {geometry.position_x[cell], geometry.position_y[cell],
-                                             geometry.position_z[cell]},
-                                            detail::tent_fade * definition.degradation_radius);
+    touch[cell] = detail::fluid_share(
+        spec, simulation->constraints(),
+        {geometry.position_x[cell], geometry.position_y[cell], geometry.position_z[cell]},
+        detail::tent_fade * definition.degradation_radius);
     for (std::size_t channel = 0; channel < degraded; ++channel) {
       cells.channels[(channel * cell_count) + cell] =
-          share * values[(cell * width) + degradation_outputs[channel].second];
+          touch[cell] * values[(cell * width) + degradation_outputs[channel].second];
     }
   }
   if (slowed_diffusion) {
@@ -1354,9 +1354,10 @@ void Model::Impl::refresh_medium(std::span<const float> values) {
     const auto types = simulation->world().cell_attributes().cell_types;
     for (std::size_t cell = 0; cell < cell_count; ++cell) {
       const auto inside = strain(static_cast<std::size_t>(types[cell])).diffusion_inside;
-      cells.channels[(degraded * cell_count) + cell] = volumes[cell];
+      const auto volume = touch[cell] * volumes[cell];
+      cells.channels[(degraded * cell_count) + cell] = volume;
       cells.channels[((degraded + 1) * cell_count) + cell] =
-          volumes[cell] * static_cast<float>(detail::hindrance(inside));
+          volume * static_cast<float>(detail::hindrance(inside));
     }
   }
   const auto deposit =
