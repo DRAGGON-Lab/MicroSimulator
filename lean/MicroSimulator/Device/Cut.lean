@@ -58,19 +58,4 @@ theorem within_subset : (device.within shape).Ω ⊆ device.Ω := inter_subset_l
 theorem port_cut_subset {Ω : Set ℝ³} {open_Ω : IsOpen Ω} {sign : ℝ} (i : σ) :
     (device.cut shape Ω open_Ω sign).port i ⊆ device.port i := inter_subset_left
 
-/-- **A port keeps its opening** where the fluid of a device does. -/
-theorem port_cut {Ω : Set ℝ³} {open_Ω : IsOpen Ω} {sign : ℝ} (whole : Ω = device.Ω) (i : σ) :
-    (device.cut shape Ω open_Ω sign).port i = device.port i := by
-  subst whole
-  exact inter_eq_left.mpr (device.port_subset i)
-
-/-- Its area is then the same. -/
-theorem portArea_cut {Ω : Set ℝ³} {open_Ω : IsOpen Ω} {sign : ℝ} (whole : Ω = device.Ω) (i : σ) :
-    (device.cut shape Ω open_Ω sign).portArea i = device.portArea i := by
-  unfold portArea
-  rw [device.port_cut shape whole i]
-  subst whole
-  simp only [cut, sdiff_self, Measure.restrict_empty, add_zero]
-  rw [Measure.restrict_eq_self _ (device.port_subset i)]
-
 end MicroSimulator.Device

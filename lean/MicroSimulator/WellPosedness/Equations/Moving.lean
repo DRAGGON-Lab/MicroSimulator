@@ -27,7 +27,7 @@ variable {model : Model} {start : model.State} {limits : model.Limits} {reach : 
 
 /-- **What a cell feels of the fluid** at the time `t`, in the flow among the cells. -/
 noncomputable def feltOf (s : Sensed start) (i : start.alive) (t : ℝ) : Felt :=
-  model.felt (flowOf s (model.push t)).1 (cellOf s.2 i).pressed
+  model.felt (flowOf s (model.settings t)).1 (cellOf s.2 i).pressed
 
 /-- **How fast each number changes** at the time `t`, where each cell feels what the flow has it
 feel. -/
@@ -81,25 +81,26 @@ include sound
 /-- **What the cells feel varies continuously** with the colony, with the push of the ports, and
 with what they sense. -/
 theorem locallyLipschitz_felt (bounded : Bornology.IsBounded model.device.Ω) :
-    LocallyLipschitz fun p : Alike limits reach start × ℝ³ × Sensed start =>
+    LocallyLipschitz fun p : Alike limits reach start × model.Settings × Sensed start =>
       fun i : start.alive => model.felt (flowOf (start := p.1.state) p.2.2 p.2.1).1
         (cellOf (start := p.1.state) p.2.2.2 i).pressed := by
-  have flows : LocallyLipschitz fun p : Alike limits reach start × ℝ³ × Sensed start =>
+  have flows : LocallyLipschitz fun p : Alike limits reach start × model.Settings × Sensed start =>
       (flowOf (start := p.1.state) p.2.2 p.2.1).1 :=
     (LipschitzWith.subtype_val _).locallyLipschitz.comp (locallyLipschitz_flowOf sound)
   exact locallyLipschitz_pi fun i => .felt bounded flows
-    (LocallyLipschitz.at_any (W := ℝ³)
+    (LocallyLipschitz.at_any (W := model.Settings)
       (locallyLipschitz_toLp fun j => locallyLipschitz_number_alike (i, .place j)))
-    (LocallyLipschitz.at_any (W := ℝ³) (locallyLipschitz_r i)) limits.thinnest_pos
+    (LocallyLipschitz.at_any (W := model.Settings) (locallyLipschitz_r i)) limits.thinnest_pos
     fun p => ⟨p.1.inRange.orderly.thick i,
       (p.1.inRange.greatest_radius i).trans (limits.le_thickest _)⟩
 
 /-- **How fast each number changes varies continuously** where what the cells feel does. -/
-theorem locallyLipschitz_changeOf_along {w : Alike limits reach start × ℝ³ × Sensed start →
-    start.alive → Felt} (feels : LocallyLipschitz w) : LocallyLipschitz (β := Number start → ℝ)
-      fun p : Alike limits reach start × ℝ³ × Sensed start =>
+theorem locallyLipschitz_changeOf_along
+    {w : Alike limits reach start × model.Settings × Sensed start → start.alive → Felt}
+    (feels : LocallyLipschitz w) : LocallyLipschitz (β := Number start → ℝ)
+      fun p : Alike limits reach start × model.Settings × Sensed start =>
         changeOf (start := p.1.state) (w p) p.2.2 := by
-  have senses : LocallyLipschitz fun p : Alike limits reach start × ℝ³ × Sensed start =>
+  have senses : LocallyLipschitz fun p : Alike limits reach start × model.Settings × Sensed start =>
       (p.1, w p, p.2.2) :=
     LipschitzWith.prod_fst.locallyLipschitz.prodMk
       (feels.prodMk (LipschitzWith.prod_snd.comp LipschitzWith.prod_snd).locallyLipschitz)
@@ -107,25 +108,25 @@ theorem locallyLipschitz_changeOf_along {w : Alike limits reach start × ℝ³ �
   exact fun p => rates.comp senses p
 
 omit sound in
-/-- **The push of the ports is a rate that depends on the time**, whatever the cells sense. -/
-theorem isTimedRate_push : IsTimedRate fun t (_ : Sensed start) => model.push t where
+/-- **What the ports state is a rate that depends on the time**, whatever the cells sense. -/
+theorem isTimedRate_settings : IsTimedRate fun t (_ : Sensed start) => model.settings t where
   near _ := ⟨0, le_rfl, fun _ _ _ _ _ => by simp⟩
-  zero_le := model.exists_norm_push_le.imp fun _ le => le.2
-  measurable _ := model.stronglyMeasurable_push
+  zero_le := model.exists_norm_settings_le.imp fun _ le => le.2
+  measurable _ := model.stronglyMeasurable_settings
 
 /-- **The flow among the cells is a rate that depends on the time**, and on what they sense. -/
 theorem isTimedRate_flowOf (inRange : InRange limits reach start) :
-    IsTimedRate fun t (s : Sensed start) => flowOf s (model.push t) :=
-  .through (f := fun p : ℝ³ × Sensed start => flowOf p.2 p.1)
-    ((locallyLipschitz_flowOf sound).at_self inRange) isTimedRate_push
+    IsTimedRate fun t (s : Sensed start) => flowOf s (model.settings t) :=
+  .through (f := fun p : model.Settings × Sensed start => flowOf p.2 p.1)
+    ((locallyLipschitz_flowOf sound).at_self inRange) isTimedRate_settings
 
 /-- **What the cells feel is such a rate too.** -/
 theorem isTimedRate_feltOf (inRange : InRange limits reach start) :
     IsTimedRate fun t (s : Sensed start) (i : start.alive) => feltOf s i t := by
   by_cases bounded : Bornology.IsBounded model.device.Ω
-  · exact .through (f := fun p : ℝ³ × Sensed start => fun i : start.alive =>
+  · exact .through (f := fun p : model.Settings × Sensed start => fun i : start.alive =>
       model.felt (flowOf p.2 p.1).1 (cellOf p.2.2 i).pressed)
-        ((locallyLipschitz_felt sound bounded).at_self inRange) isTimedRate_push
+        ((locallyLipschitz_felt sound bounded).at_self inRange) isTimedRate_settings
   · simp only [feltOf_eq_zero bounded]
     exact ⟨fun _ => ⟨0, le_rfl, fun _ _ _ _ _ => by simp⟩, ⟨0, fun _ => by simp [Pi.zero_def]⟩,
       fun _ => stronglyMeasurable_const⟩

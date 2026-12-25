@@ -660,11 +660,8 @@ private theorem exists_flowing_le (sound : model.isSound) (covered : model.cover
   obtain ⟨A, A_nonneg, F_le⟩ := model.contacts.exists_norm_F_le thin
     (isRegular_of_isSound sound limits)
   obtain ⟨U, U_nonneg, push_le⟩ := model.exists_norm_push_le
-  obtain ⟨U', U'_nonneg, fluid_le⟩ :=
-    model.exists_norm_fluid_le (model.isBounded_of_answers answers)
   set W := (exists_dragKernel_le answers).choose
-  set N := ‖Lp.constL (E := ℝ³) 2 model.device.volume ℝ‖
-  obtain ⟨C, C_nonneg, flow_le⟩ := exists_norm_among_le model.resistance (max W (max U' (N * U)))
+  obtain ⟨C, C_nonneg, flow_le⟩ := exists_norm_among_le model.resistance (max W U)
   -- the drag of a cell for each unit of its biomass
   set μ : ℝ := ((model.environment.viscosity : ℚ) : ℝ)
   set D := 11 * Real.pi * μ * (1 + c) / (Real.pi * limits.thinnest ^ 2) with D_eq
@@ -764,17 +761,14 @@ private theorem exists_flowing_le (sound : model.isSound) (covered : model.cover
   refine (flow_le (fun i => standing now i answers) (fun i => returning now i)
     (fun i => (model.dragKernel.norm_weights_le (dragKernel_le answers (now.rod i))).trans
       (le_max_left _ _))
-    ((fluid_le t).trans ((le_max_left _ _).trans (le_max_right _ _)))
-    (f := model.device.uniformVelocity (model.push t)) ?_
+    ((norm_fst_le (model.push t)).trans ((push_le t).trans (le_max_right _ _)))
+    ((norm_snd_le (model.push t)).trans ((push_le t).trans (le_max_right _ _)))
     ((solves_iff now answers t).mp solves)).trans ?_
-  · rw [Device.uniformVelocity_eq]
-    refine ((ContinuousLinearMap.le_opNorm _ _).trans (mul_le_mul_of_nonneg_left (push_le t)
-      (norm_nonneg _))).trans ((le_max_right _ _).trans (le_max_right _ _))
-  · rw [mul_assoc]
-    refine mul_le_mul_of_nonneg_left ?_ C_nonneg
-    have product : 0 ≤ T * now.biomass := by positivity
-    have : 0 ≤ 4 * D + 9 * (D * S) + 4 * (H / B₀) := by positivity
-    nlinarith
+  rw [mul_assoc]
+  refine mul_le_mul_of_nonneg_left ?_ C_nonneg
+  have product : 0 ≤ T * now.biomass := by positivity
+  have : 0 ≤ 4 * D + 9 * (D * S) + 4 * (H / B₀) := by positivity
+  nlinarith
 
 /-- **What a cell feels of the fluid** is no more than the check says. -/
 private theorem exists_felt_le (sound : model.isSound) (covered : model.coversDevice)
@@ -832,7 +826,7 @@ private theorem exists_felt_le (sound : model.isSound) (covered : model.coversDe
       rw [law] at solves
       exact solves
     by_cases bounded : Bornology.IsBounded model.device.Ω
-    · obtain ⟨U, U_nonneg, fluid_le⟩ := model.exists_norm_fluid_le bounded
+    · obtain ⟨U, U_nonneg, fluid_le⟩ := model.exists_norm_fluid_le
       refine ⟨U * E, by positivity, fun reach t now range bears solves within =>
         ⟨fun endless => absurd bounded endless, ?_⟩⟩
       rw [given solves, mul_assoc]

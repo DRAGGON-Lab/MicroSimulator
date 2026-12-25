@@ -326,6 +326,35 @@ def answered (statesSpeed : Bool) : Model :=
 #guard (answered false).isSound
 #guard !(answered false).isCovered
 
+/-- A port in part of a side, which states a speed or holds a pressure. -/
+def opening (side : Side) (start stop : ℚ) (statesSpeed := false) : Port names :=
+  { side, span := some (start, stop), statesSpeed, value := { initial := 10 } }
+
+/-- Two ports on one side, the second of which begins at the stated place, and one that takes the
+whole of the opposite side. -/
+def forked (start : ℚ) : List (Port names) :=
+  [opening ⟨0, false⟩ (-1 / 2) 3 true, opening ⟨0, false⟩ start (19 / 2) true,
+    { side := ⟨0, true⟩ }]
+
+/-- The culture around the pillar between ports that were trimmed to the fluid beside them. -/
+def trimmed (ports : List (Port names)) : Bool :=
+  (aroundPillar ports).resolved.isSound && (aroundPillar ports).resolved.isCovered
+
+-- ports that do not touch may lie on one side, and two streams may meet
+#guard trimmed (forked 6)
+-- but not where one ends at the place where the next begins
+#guard !(aroundPillar (forked 3)).isSound
+-- nor may two whole sides that meet at an edge be open
+#guard !(aroundPillar [{ side := ⟨0, false⟩ }, { side := ⟨1, false⟩ }]).isSound
+-- ports on two such sides that stay clear of the edge may
+#guard trimmed [opening ⟨0, false⟩ 4 8 true, opening ⟨1, false⟩ 4 8]
+-- one of the ports has to hold a pressure
+#guard !(aroundPillar [opening ⟨0, false⟩ 4 8 true, opening ⟨1, false⟩ 4 8 true]).isSound
+-- where all ports but one state their speeds the flow may answer the cells
+#guard { aroundPillar (forked 6) with flowFeedback := { enabled := true } }.resolved.isCovered
+-- a port of a chamber opens its whole side, as in the engine
+#guard !(aroundPillar (forked 6)).validates
+
 /-- A pillar that hangs from the ceiling to the stated height above the floor. -/
 def hanging (height : Positive) : Wall :=
   .cylinder ![7, 7, 19 / 2 + height - 1 / 2] ⟨1, by norm_num⟩ ⟨19 / 2, by norm_num⟩ false
@@ -385,11 +414,31 @@ def laidOut (boxes : List Drawn) (span : Option (ℚ × ℚ) := none) : Model :=
 #guard (laidOut rooms).validates
 -- a span that takes in all the fluid at the side is as good as none
 #guard (laidOut rooms (some (0, 50))).validates
-#guard (laidOut rooms (some (10, 30))).environment.device.isDrawn
-#guard !(laidOut rooms (some (10, 30))).resolved.isCovered
+-- and one that takes in a part of it opens that part
+#guard (laidOut rooms (some (10, 30))).validates
 -- a port has to open onto fluid, and a box to lie in the window
 #guard !(laidOut rooms (some (50, 60))).environment.device.isDrawn
 #guard !(laidOut (drawn 0 0 170 10 :: rooms)).environment.device.isDrawn
+
+/-- A port at the lower end of the channel, which opens a span and states a speed. -/
+def inlet (start stop speed : ℚ) : Port names :=
+  { side := ⟨1, false⟩, span := some (start, stop), statesSpeed := true,
+    value := { initial := speed } }
+
+/-- The culture in a layout with two inlets side by side, the second of which begins at the stated
+place, and an outlet at the other end. -/
+def merging (start : ℚ) : Model :=
+  { laidOut rooms with
+    environment := { pushing.environment with
+      device := .layout rooms ![⟨160, by norm_num⟩, ⟨240, by norm_num⟩] 10
+        [inlet 0 15 20, inlet start 40 0, { side := ⟨1, true⟩ }] false } }
+
+-- two streams run side by side, if wall stands between their ports
+#guard (merging 25).validates
+#guard !(merging 15).resolved.isSound
+
+-- the outlet medium stands outside a port of a layout that states the speed zero
+#guard (merging 25).resolved.environment.device.ports.all (!·.feedsAtRest)
 
 /-- Boxes of several heights, some of which overlap. -/
 def steps : List Drawn :=

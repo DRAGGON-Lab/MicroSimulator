@@ -1,7 +1,7 @@
 module
 
 public import MicroSimulator.Device.Channel /- integral_inner_gradient_faces -/
-public import MicroSimulator.Flow.Shallow.Straight /- uniformVelocity, exists_cutoff -/
+public import MicroSimulator.Transport.Signals.Flows /- Flow, mem_flow -/
 
 /-!
 # A way through for the fluid
@@ -20,8 +20,8 @@ second less that over the first. Two facts make it easy to find ways.
   of the face that fluid leaves by less that of the one it enters by is the flow.
 * **Ways join**, `Device.Leads.trans`. Two boxes that share a face have the same mean over it.
 
-Along a way from one port to another at a distance along an axis, an even force along that axis does
-work, `Device.Leads.exists_inner_ne_zero`, so it drives a flow.
+Along a way from one port to another there is a flow that enters by the first and leaves by the
+second, `Device.Leads.exists_flow`.
 -/
 
 @[expose] public section
@@ -145,41 +145,26 @@ theorem box (bounded : Bornology.IsBounded device.Ω) (ordered : ∀ i, a i < b 
     face i upper smooth]
   ring
 
-/-- **An even force does work on some flow** where there is a way from a port to another that lies
-at another coordinate `axis`. -/
-theorem exists_inner_ne_zero (bounded : Bornology.IsBounded device.Ω) (way : device.Leads M M')
-    (closed : ∀ φ, device.IsTestSolute 0 φ → M φ = 0 ∧ M' φ = 0) {axis : Fin 3}
-    (apart : ∀ φ : ℝ³ → ℝ, ContDiff ℝ ∞ φ → (∀ x ∈ closure device.Ω, φ x = x axis) →
-      M φ ≠ M' φ) :
-    ∃ w : device.Flow, ⟪device.uniformVelocity (EuclideanSpace.single axis 1), w.1⟫ ≠ 0 := by
-  have finite : IsFiniteMeasure device.volume := ⟨by simpa using bounded.measure_lt_top⟩
+/-- **A way from one port to another is a flow** that enters by the first and leaves by the second.
+It makes of a field, which stands at some level in each port, the difference of the two. -/
+theorem exists_flow (way : device.Leads M M') {i j : σ} (ends : ∀ level φ,
+    device.IsTestSolute level φ → M φ = level i ∧ M' φ = level j) :
+    ∃ w : device.Flow, ∀ level, ∀ q ∈ device.solutes level,
+      ⟪q.snd, w.1⟫ = level j - level i := by
   obtain ⟨u, ⟨U, u_le⟩, moves⟩ := way
-  have flow : u ∈ device.boundedFlows.topologicalClosure := mem_flow u_le fun φ test => by
-    obtain ⟨none, none'⟩ := closed φ test
-    rw [moves φ test.smooth test.compact, none, none', sub_zero]
-  obtain ⟨χ, χ_smooth, χ_compact, χ_one⟩ := exists_cutoff bounded.closure
-  have smooth : ContDiff ℝ ∞ fun x : ℝ³ => χ x * x axis := χ_smooth.mul (contDiff_coordinate axis)
-  have moved := moves _ smooth χ_compact.mul_right
-  have slope {x : ℝ³} (x_mem : x ∈ device.Ω) :
-      ∇ (fun x : ℝ³ => χ x * x axis) x = EuclideanSpace.single axis 1 := by
-    refine HasGradientAt.gradient ?_
-    rw [hasGradientAt_iff_hasFDerivAt]
-    refine ((EuclideanSpace.proj axis : ℝ³ →L[ℝ] ℝ).hasFDerivAt.congr_fderiv ?_)
-      |>.congr_of_eventuallyEq ?_
-    · ext v
-      simp [EuclideanSpace.inner_single_left]
-    · filter_upwards [χ_one x (subset_closure x_mem)] with y one
-      simp [one]
-  refine ⟨⟨u, flow⟩, fun zero => ?_⟩
-  refine apart _ smooth (fun x x_mem => ?_) (sub_eq_zero.mp ?_).symm
-  · rw [(χ_one x x_mem).self_of_nhds, one_mul]
-  rw [← moved]
-  change ⟪device.uniformVelocity (EuclideanSpace.single axis 1), u⟫ = 0 at zero
-  rw [← zero, real_inner_comm, L2.inner_def]
-  refine integral_congr_ae ?_
-  filter_upwards [device.coeFn_uniformVelocity (EuclideanSpace.single axis 1),
-    ae_restrict_mem device.open_Ω.measurableSet] with x same x_mem
-  rw [same, slope x_mem]
+  have value (level : σ → ℝ) (φ : ℝ³ → ℝ) (test : device.IsTestSolute level φ) :
+      ∫ x in device.Ω, ⟪u x, ∇ φ x⟫ = level j - level i := by
+    obtain ⟨first, last⟩ := ends level φ test
+    rw [moves φ test.smooth test.compact, first, last]
+  refine ⟨⟨u, mem_flow u_le fun φ test => by simpa using value 0 φ test⟩, fun level q q_mem => ?_⟩
+  have continuous : Continuous fun q : device.SoluteField => ⟪q.snd, u⟫ :=
+    (WithLp.continuous_snd 2 _ _).inner continuous_const
+  refine (isClosed_eq continuous continuous_const).closure_subset_iff.mpr ?_ q_mem
+  rintro c ⟨φ, test, -, slope⟩
+  change ⟪c.snd, u⟫ = _
+  rw [show c.snd = test.pair.snd from
+    Lp.ext (slope.trans test.memLp_gradient.coeFn_toLp.symm), real_inner_comm, test.inner_slope]
+  exact value level φ test
 
 end Leads
 

@@ -21,7 +21,8 @@ through the port.
 the force and the given velocity, `Resisted.norm_le`, and it changes little where the resistance,
 the force, and the given velocity do, `Resisted.norm_sub_le`. The resistance need not be symmetric.
 So where these three follow something else, such as where the cells are, the velocity follows it as
-well, `Resisted.locallyLipschitz`.
+well, `Resisted.locallyLipschitz`. Against one resistance it is linear in the force and the given
+velocity together, `resistedMotion`.
 -/
 
 @[expose] public section
@@ -107,6 +108,42 @@ theorem _root_.MicroSimulator.existsUnique_resisted [CompleteSpace K] (c_pos : 0
     have near := other.norm_sub_le c_pos resists now
     simp only [sub_self, norm_zero, zero_mul, mul_zero, add_zero, zero_div] at near
     exact sub_eq_zero.mp (norm_le_zero_iff.mp near)
+
+/-- Combinations of what sets the velocity give the same combination of it. -/
+theorem combine (now : Resisted B K v f u) (other : Resisted B K v' f' u') (a b : ℝ) :
+    Resisted B K (a • v + b • v') (a • f + b • f') (a • u + b • u') where
+  sub_mem := by
+    have := K.add_mem (K.smul_mem a now.sub_mem) (K.smul_mem b other.sub_mem)
+    convert this using 1
+    module
+  balance w w_mem := by
+    simp only [map_add, map_smul, inner_add_left, real_inner_smul_left, now.balance w w_mem,
+      other.balance w w_mem]
+
+variable (B K) in
+/-- **The velocity that a given velocity and a force set** against one resistance, which is linear
+in the two. -/
+noncomputable def _root_.MicroSimulator.resistedMotion [CompleteSpace K] (c_pos : 0 < c)
+    (resists : ∀ w ∈ K, c * ‖w‖ ^ 2 ≤ ⟪B w, w⟫) : H × H →L[ℝ] H :=
+  have one (p : H × H) := existsUnique_resisted c_pos resists p.1 p.2
+  LinearMap.mkContinuous
+    { toFun := fun p => (one p).choose
+      map_add' := fun p q => (one (p + q)).unique (one (p + q)).choose_spec.1 (by
+        simpa using (one p).choose_spec.1.combine (one q).choose_spec.1 1 1)
+      map_smul' := fun a p => (one (a • p)).unique (one (a • p)).choose_spec.1 (by
+        simpa using (one p).choose_spec.1.combine (one p).choose_spec.1 a 0) }
+    ((1 + ‖B‖) / c + 1) fun p => by
+      refine ((one p).choose_spec.1.norm_le c_pos resists).trans ?_
+      have first := norm_fst_le p
+      have second := norm_snd_le p
+      calc (‖p.2‖ + ‖B‖ * ‖p.1‖) / c + ‖p.1‖ ≤ (‖p‖ + ‖B‖ * ‖p‖) / c + ‖p‖ := by gcongr
+        _ = _ := by ring
+
+/-- It is that velocity. -/
+theorem _root_.MicroSimulator.resisted_resistedMotion [CompleteSpace K] (c_pos : 0 < c)
+    (resists : ∀ w ∈ K, c * ‖w‖ ^ 2 ≤ ⟪B w, w⟫) (p : H × H) :
+    Resisted B K p.1 p.2 (resistedMotion B K c_pos resists p) :=
+  (existsUnique_resisted c_pos resists p.1 p.2).choose_spec.1
 
 /-- **The velocity follows what the resistance, the force, and the given velocity follow.** One
 `c > 0` bounds from below what each resistance takes. -/

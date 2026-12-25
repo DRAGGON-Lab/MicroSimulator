@@ -156,7 +156,7 @@ def holds (gap : ℚ × ℚ) : Wall → Prop
   | .cylinder center _ half true => center 2 - half ≤ gap.1 ∧ gap.2 ≤ center 2 + half
   | _ => True
 
-variable {device : Device Side} {gap : ℚ × ℚ} {wall : Wall} {walls : List Wall} {x y : ℝ³}
+variable {device : Device ℕ} {gap : ℚ × ℚ} {wall : Wall} {walls : List Wall} {x y : ℝ³}
 
 /-- A body that reaches the ceiling of a gap, and that there is fluid under or beside at `x`, leaves
 at another height `y` over the same place what lies below it. -/
@@ -319,15 +319,13 @@ private theorem holds_gap : ∀ wall ∈ walls, wall.holds (lattice.gap walls) :
           shrink (each wall wall_mem) (le_max_left _ _) (min_le_left _ _)⟩
 
 /-- The fluid lies in the gap. -/
-private theorem mem_gap {device : Device Side}
+private theorem mem_gap {device : Device ℕ}
     (inside : device.Ω ⊆ boxRegion lattice.low lattice.high)
     (x_mem : x ∈ (Wall.cutAll device walls).Ω) :
     ((lattice.gap walls).1 : ℝ) < x 2 ∧ x 2 < (lattice.gap walls).2 := by
   induction walls with
   | nil =>
-    have x_mem := inside x_mem 2
-    rw [low_eq, high_eq] at x_mem
-    exact x_mem
+    exact inside x_mem 2
   | cons wall walls within =>
     have between := within (wall.cut_subset x_mem)
     cases wall with
@@ -354,7 +352,7 @@ private theorem mem_gap {device : Device Side}
 
 /-- **The depth is right.** Over a place where there is fluid, the fluid fills all from the floor to
 the depth there, and nothing above. -/
-theorem mem_cutAll_iff_depthAt {device : Device Side}
+theorem mem_cutAll_iff_depthAt {device : Device ℕ}
     (whole : device.Ω = boxRegion lattice.low lattice.high)
     (hangs : ∀ wall ∈ walls, wall.hangs (lattice.gap walls))
     (x_mem : x ∈ (Wall.cutAll device walls).Ω) (first : y 0 = x 0) (second : y 1 = x 1) :
@@ -383,10 +381,8 @@ theorem mem_cutAll_iff_depthAt {device : Device Side}
     · exact first ▸ x_mem 0
     · exact second ▸ x_mem 1
     · refine ⟨lt_of_le_of_lt ?_ above, below.trans_le ?_⟩
-      · rw [low_eq]
-        exact_mod_cast within.1
-      · rw [high_eq]
-        exact_mod_cast within.2
+      · exact Rat.cast_le.mpr within.1
+      · exact Rat.cast_le.mpr within.2
 
 end Lattice
 
@@ -441,38 +437,6 @@ depth `H` at each place. -/
 noncomputable def resistance (μ : Positive) (shape : Shape names) :
     shape.region.device.Resistance :=
   .byPlace _ (shape.measurable_resistance μ) (shape.resistance_mem μ)
-
-/-- **With no wall in the way of the fluid its depth is that of the gap** everywhere, and the
-resistance multiplies its velocity. -/
-theorem resistance_of_isClear {walls : List Wall} {lattice : Lattice} {blocks : Bool}
-    {ports : List (Port names)} (μ : Positive)
-    (clear : isClear (.chamber walls (some lattice) blocks ports)) (some_port : ports ≠ [])
-    (u : Lp ℝ³ 2 (region (.chamber walls (some lattice) blocks ports)).device.volume) :
-    (resistance μ (.chamber walls (some lattice) blocks ports)).op u =
-      (12 * (μ : ℚ) / ((lattice.depth (if blocks then walls else []) : ℚ) : ℝ) ^ 2) • u := by
-  refine Device.Resistance.byPlace_eq (measurable_resistance μ _) (resistance_mem μ _)
-    (fun x => ?_) u
-  have none_hangs : ∀ wall ∈ if blocks then walls else [], ¬wall.covers x := by
-    cases blocks with
-    | false => simp
-    | true =>
-      simp only [isClear, Bool.not_true, Bool.false_or, List.isEmpty_eq_false_iff.mpr some_port,
-        List.all_eq_true] at clear
-      intro wall wall_mem
-      have leaves := clear wall wall_mem
-      cases wall with
-      | plane | sphere => simp [Wall.covers]
-      | box _ _ holdsCells | cylinder _ _ _ holdsCells =>
-        cases holdsCells <;> simp_all [Wall.covers, Wall.leaves]
-  have even : ∀ (gap : ℚ × ℚ) (whole : ℝ) (walls : List Wall),
-      (∀ wall ∈ walls, ¬wall.covers x) → Lattice.under gap whole walls x = whole := by
-    intro gap whole walls none_hangs
-    induction walls with
-    | nil => rfl
-    | cons wall walls same =>
-      rw [List.forall_mem_cons] at none_hangs
-      simpa [Lattice.under, none_hangs.1] using same none_hangs.2
-  simp only [depthAt, Lattice.depthAt, even _ _ _ none_hangs]
 
 end Shape
 

@@ -24,6 +24,7 @@ public import MicroSimulator.Transport.Signals.Uptake
 public import MicroSimulator.Transport.Signals.Positive
 public import MicroSimulator.Transport.Signals.Cut
 public import MicroSimulator.Transport.Signals.Solutes
+public import MicroSimulator.Transport.Signals.Apart
 public import MicroSimulator.Transport.Signals.Flows
 public import MicroSimulator.Transport.Signals.Carried
 public import MicroSimulator.Transport.Signals.Compared
@@ -50,17 +51,18 @@ signal in a device. `WeakLaw` states a law of change against test fields, for an
 and proves the inequality from which the balance of energy follows. `WeakContinuity` proves that
 what changes weakly is continuous in time, and `WeakExistence` that a law whose form controls the
 gradient has a solution from every start. `Solutes` is the space of concentrations with which a
-device tests a signal, and `Cut` makes a test field of the positive part of a concentration. `Flows`
-is the space of flows that may carry one: those of finite energy that make nothing of a uniform
-concentration. `Carried` states what a signal is in such a flow. `Compared` proves that no signal
-appears from nowhere, so two signals are never farther apart than their starts and what was made of
-them explain, and `Bounded` that a signal stays within the bounds of its start, its ports and what
-is made of it. `Diverted` compares signals that two flows carry. `Begun` finds a signal in every
-bounded flow, and `Approached` in every flow, as the limit of signals in bounded ones. `Stepped`
-does so where the levels of the ports move along lines but at finitely many times, which `Lines`
-finds in functions that are made of lines. `Settled` proves that a signal hardly moves in a short
-moment. `Level` concludes that what enters through ports does not raise the amount of a signal, if
-it is counted from the highest level of the ports.
+device tests a signal, and `Apart` finds one that stands at any levels in ports kept apart. `Cut`
+makes a test field of the positive part of a concentration. `Flows` is the space of flows that may
+carry one: those of finite energy that make nothing of a uniform concentration. `Carried` states
+what a signal is in such a flow. `Compared` proves that no signal appears from nowhere, so two
+signals are never farther apart than their starts and what was made of them explain, and `Bounded`
+that a signal stays within the bounds of its start, its ports and what is made of it. `Diverted`
+compares signals that two flows carry. `Begun` finds a signal in every bounded flow, and
+`Approached` in every flow, as the limit of signals in bounded ones. `Stepped` does so where the
+levels of the ports move along lines but at finitely many times, which `Lines` finds in functions
+that are made of lines. `Settled` proves that a signal hardly moves in a short moment. `Level`
+concludes that what enters through ports does not raise the amount of a signal, if it is counted
+from the highest level of the ports.
 
 The second part is what cells do to it. `Reacting` proves that what spreads and reacts has one
 course from each start. `Stretches` joins two stretches of time. `Amounts` measures signals by their

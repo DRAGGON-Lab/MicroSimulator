@@ -77,7 +77,7 @@ theorem amount_le (sound : model.isSound) (covered : model.coversDevice)
   have finite : IsFiniteMeasure model.device.volume := ⟨by simpa using bounded.measure_lt_top⟩
   obtain ⟨weights, tents⟩ := exists_weights bounded start
   have course := isCourse_isSolution inRange sound tents T_nonneg solves
-  have carries := (carries k (isStraight_of_isSound sound) bounded).later start.t
+  have carries := (carries k (opensApart_of_isSound sound) bounded).later start.t
   obtain ⟨releases, grows⟩ := course.above_le_later T_nonneg bounded carries.D_pos.le
     (course.memLp_answer_later ((isTimedRate_flowOf sound inRange).later start.t) T_nonneg)
     (M := model.highest k) (fun t side => level_le_highest k _ side) tents.integral_near_le

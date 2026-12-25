@@ -15,9 +15,6 @@ is the one that an even force along the axis drives, `Device.isShallow_flow_unif
 The reason is that a flow carries the same amount through every cross-section. The work that a
 pressure does on a flow is therefore the same however the pressure falls from one end to the other,
 and it may as well fall along a line, `Device.inner_slope_of_ends`.
-
-For the same reason one factor, `Device.gain`, turns the speed that a port states into the force
-that makes the port carry it, `Device.inner_slope_flow_gain`.
 -/
 
 @[expose] public section
@@ -101,38 +98,6 @@ theorem isShallow_flow_uniformVelocity (R : Resistance device)
   refine ⟨q, q_mem, fun w => ?_⟩
   rw [Resistance.inner_flow, inner_slope_of_ends bounded ordered within sides q_mem,
     uniformVelocity_single, real_inner_smul_left]
-  ring
-
-variable (axis) in
-/-- **What a stated speed is multiplied by** to be the force that drives it, for a port of the area
-`A` at a distance `L` from the other: `A L` over the work that a force of one does on the flow that
-it drives. -/
-noncomputable def gain (R : Resistance device) (A L : ℝ) : ℝ :=
-  let f := device.uniformVelocity (EuclideanSpace.single axis 1)
-  A * L / ⟪f, (R.flow f).1⟫
-
-/-- **So driven, the flow carries the stated speed through the port.** What a flow brings in through
-the ports at one end is what it does to a field that falls by one from that end to the other. This
-one brings in `s A`, if any fluid gets through. -/
-theorem inner_slope_flow_gain (R : Resistance device) (bounded : Bornology.IsBounded device.Ω)
-    (ordered : a < b) (within : ∀ x ∈ device.Ω, x axis ∈ Ioo a b)
-    (sides : ∀ i, ∀ x ∈ device.port i,
-      x axis = a ∧ level i = low ∨ x axis = b ∧ level i = high) {q : device.SoluteField}
-    (q_mem : q ∈ device.solutes level)
-    (through : R.flow (device.uniformVelocity (EuclideanSpace.single axis 1)) ≠ 0) (s A : ℝ) :
-    -⟪q.snd, (R.flow (device.uniformVelocity
-      (EuclideanSpace.single axis (gain axis R A (b - a) * s)))).1⟫ =
-        (low - high) * (s * A) := by
-  have finite : IsFiniteMeasure device.volume := ⟨by simpa using bounded.measure_lt_top⟩
-  set f := device.uniformVelocity (EuclideanSpace.single axis 1) with f_eq
-  have work : ⟪f, (R.flow f).1⟫ ≠ 0 := by
-    rw [← Resistance.inner_flow]
-    exact ((mul_pos R.least_pos (pow_pos (norm_pos_iff.mpr
-      (Subtype.coe_ne_coe.mpr through)) 2)).trans_le (R.least_le _)).ne'
-  have wide : b - a ≠ 0 := (sub_pos.mpr ordered).ne'
-  rw [uniformVelocity_single, ← f_eq, map_smul, inner_slope_of_ends bounded ordered within sides
-    q_mem, ← f_eq, Submodule.coe_smul, real_inner_smul_right, gain, ← f_eq]
-  field_simp
   ring
 
 end MicroSimulator.Device

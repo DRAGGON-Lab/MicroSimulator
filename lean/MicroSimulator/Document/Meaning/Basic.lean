@@ -260,8 +260,8 @@ noncomputable def dragKernel : Kernel model.device :=
 the one that the ports drive, whatever the cells do. -/
 noncomputable def flowLaw : FlowLaw model.device :=
   if model.answers then
-    .gap model.resistance model.freeFlows (fun t => (model.fluid t).1)
-      (fun t => model.device.uniformVelocity (model.push t)) model.dragKernel
+    .gap model.resistance model.freeFlows (fun t => (model.push t).1.1)
+      (fun t => (model.push t).2) model.dragKernel
   else .given fun t => (model.fluid t).1
 
 /-- **The kernels through which a cell compares the flow on its two sides**, tents of `5/2` of its

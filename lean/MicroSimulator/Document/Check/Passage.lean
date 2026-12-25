@@ -1,21 +1,22 @@
 module
 
 public import MicroSimulator.Document.Format.Model /- Lattice, Wall, Port -/
-public import Std.Data.HashSet.Basic /- HashSet -/
+public import Std.Data.TreeSet.Basic /- TreeSet -/
 
 /-!
 # Whether fluid gets through a chamber
 
-Where walls stand in a channel, a port can only carry the speed that it states if there is a way
-from it to the port at the other end. This module looks for one.
+Where walls stand in a chamber, a port can only carry the speed that it states if there is a way
+from it to one that holds a pressure. This module looks for one.
 
 The fluid of a chamber lies in a *gap*. It stands on one floor, and walls hang from the ceiling,
 some down to the floor and others to a height above it, `Wall.hangs`. So the fluid over each place
 has a depth, and `Lattice.lowest` is the least that it has anywhere.
 
-The search divides the channel into *columns*, one for each site of the lattice seen from above,
+The search divides the chamber into *columns*, one for each site of the lattice seen from above,
 that reach from the floor to the height `lowest`. A column is *free* if it touches no wall. A *way*
-is a list of free columns, each beside the next, from one end of the channel to the other.
+is a list of free columns, each beside the next, of which the first has a face in the one port and
+the last in the other, `Lattice.meets`.
 
 `Lattice.search` finds a way if there is one, and nothing is proved of it. `Lattice.isWay` checks
 what it found, and only that has to be right. So a way that passes is one, while fluid may get
@@ -26,7 +27,7 @@ through a gap that is narrower than a column with none being found.
 
 namespace MicroSimulator.Document
 
-/-- **The columns of a channel**, by the numbers of their sites along `x` and `y`. -/
+/-- **The columns of a chamber**, by the numbers of their sites along `x` and `y`. -/
 abbrev Column := ℕ × ℕ
 
 namespace Lattice
@@ -81,19 +82,6 @@ def Wall.spares (a b : Fin 3 → ℚ) : Wall → Bool
       (radius : ℚ) ^ 2 < max 0 (max (a 0 - center 0) (center 0 - b 0)) ^ 2 +
         max 0 (max (a 1 - center 1) (center 1 - b 1)) ^ 2)
 
-/-- **An interval lies within a span** that is given by its center and half its length. -/
-def spans (center : ℚ) (half : Positive) (a b : ℚ) : Bool :=
-  decide (center - half ≤ a ∧ b ≤ center + half)
-
-/-- **A wall leaves all of a lattice to the signals**, where walls block them. Flat walls and
-spheres never block a signal. A box that holds cells blocks what lies outside of it, which is
-nothing where it holds the lattice. -/
-def Wall.leaves (lattice : Lattice) : Wall → Bool
-  | .plane .. | .sphere .. => true
-  | .box center half true =>
-    decide (∀ axis, spans (center axis) (half axis) (lattice.bottom axis) (lattice.top axis))
-  | .box _ _ false | .cylinder .. => false
-
 /-- **A wall hangs from the ceiling of a gap**, if it is one that keeps out the fluid, so that what
 it leaves stands on the floor. -/
 def Wall.hangs (gap : ℚ × ℚ) : Wall → Bool
@@ -123,7 +111,7 @@ def lowest : Positive :=
 /-- **The layer above the floor** that is as high as the fluid is anywhere. -/
 def layer : ℚ × ℚ := ((lattice.gap walls).1, (lattice.gap walls).1 + lattice.lowest walls)
 
-/-- **A column is free** if it is one of the channel and touches no wall. -/
+/-- **A column is free** if it is one of the chamber and touches no wall. -/
 def isFree (column : Column) : Bool :=
   decide (column.1 < lattice.shape 0) && decide (column.2 < lattice.shape 1) &&
     walls.all (·.spares (lattice.lower (lattice.layer walls) column)
@@ -134,40 +122,68 @@ def isBeside (column next : Column) : Bool :=
   next = (column.1 + 1, column.2) || column = (next.1 + 1, next.2) ||
     next = (column.1, column.2 + 1) || column = (next.1, next.2 + 1)
 
-/-- The number of a column along an axis of the plane. -/
-def number (axis : Fin 3) (column : Column) : ℕ := if axis = 0 then column.1 else column.2
+/-! ### Ports -/
 
-/-- **What is left of a way** to the far end of the channel, from a column on. -/
-def isRest (axis : Fin 3) : Column → List Column → Bool
-  | column, [] => lattice.isFree walls column &&
-      decide (number axis column + 1 = lattice.shape axis)
+variable {names : Vocabulary}
+
+/-- **The rectangle that a port opens**, by its extent along each axis. Along the axis across which
+its side lies that is one coordinate. It reaches from the floor to the ceiling. -/
+def opening (port : Port names) (axis : Fin 3) : ℚ × ℚ :=
+  if axis = port.side.axis then
+    if port.side.upper then (lattice.top axis, lattice.top axis)
+    else (lattice.bottom axis, lattice.bottom axis)
+  else if axis = 2 then (lattice.bottom axis, lattice.top axis)
+  else port.span.getD (lattice.bottom axis, lattice.top axis)
+
+/-- **Two ports do not touch**: along some axis one ends before the other begins. -/
+def areApart (port other : Port names) : Bool :=
+  decide (∃ axis, (lattice.opening port axis).2 < (lattice.opening other axis).1 ∨
+    (lattice.opening other axis).2 < (lattice.opening port axis).1)
+
+/-- **A column meets a port** if the whole of one of its faces lies in it. -/
+def meets (port : Port names) (column : Column) : Bool :=
+  let low := lattice.lower (lattice.layer walls) column
+  let high := lattice.upper (lattice.layer walls) column
+  let opening := lattice.opening port
+  let axis := port.side.axis
+  decide ((if port.side.upper then high axis = lattice.top axis
+      else low axis = lattice.bottom axis) ∧
+    ∀ i, i ≠ axis → (opening i).1 ≤ low i ∧ high i ≤ (opening i).2)
+
+/-- **What is left of a way** to a port, from a column on. -/
+def isRest (goal : Port names) : Column → List Column → Bool
+  | column, [] => lattice.isFree walls column && lattice.meets walls goal column
   | column, next :: rest => lattice.isFree walls column && isBeside column next &&
-      isRest axis next rest
+      isRest goal next rest
 
-/-- **A way through a channel** along an axis: free columns side by side, from one end to the
-other. -/
-def isWay (axis : Fin 3) : List Column → Bool
+/-- **A way through a chamber** from one port to another: free columns side by side. -/
+def isWay (start goal : Port names) : List Column → Bool
   | [] => false
-  | column :: rest => axis ≠ 2 && decide ((lattice.gap walls).1 < (lattice.gap walls).2) &&
-      number axis column = 0 && lattice.isRest walls axis column rest
+  | column :: rest => decide ((lattice.gap walls).1 < (lattice.gap walls).2) &&
+      lattice.meets walls start column && lattice.isRest walls goal column rest
 
-/-- **The search for a way.** It goes out from the far end of the channel, one column farther at
-each step, and keeps for every column it meets the way back. -/
-def search (axis : Fin 3) : List Column :=
-  let isNew (seen : Std.HashSet Column) (column : Column) : Bool :=
+/-- **A set of columns.** -/
+abbrev Columns : Type :=
+  Std.TreeSet Column (compareLex (compareOn Prod.fst) (compareOn Prod.snd))
+
+/-- **The search for a way.** It goes out from the goal, one column farther at each step, and keeps
+for every column it meets the way back. -/
+def search (start goal : Port names) : List Column :=
+  let isNew (seen : Columns) (column : Column) : Bool :=
     !seen.contains column && lattice.isFree walls column
-  let start := (List.range (lattice.shape (if axis = 0 then 1 else 0))).filterMap fun n =>
-    let last := (lattice.shape axis : ℕ) - 1
+  let axis := goal.side.axis
+  let first := (List.range (lattice.shape (if axis = 0 then 1 else 0))).filterMap fun n =>
+    let last := if goal.side.upper then (lattice.shape axis : ℕ) - 1 else 0
     let column := if axis = 0 then (last, n) else (n, last)
-    if lattice.isFree walls column then some [column] else none
-  go isNew (lattice.shape 0 * lattice.shape 1) start (.ofList (start.flatten))
+    if lattice.isFree walls column && lattice.meets walls goal column then some [column] else none
+  go isNew (lattice.shape 0 * lattice.shape 1) first (Std.TreeSet.ofList first.flatten _)
 where
   /-- The search, for at most `steps` steps, from the ways that reach farthest. -/
-  go (isNew : Std.HashSet Column → Column → Bool) :
-      ℕ → List (List Column) → Std.HashSet Column → List Column
+  go (isNew : Columns → Column → Bool) :
+      ℕ → List (List Column) → Columns → List Column
     | 0, _, _ => []
     | steps + 1, ways, seen =>
-      match ways.find? (fun way => way.head?.any (number axis · = 0)) with
+      match ways.find? (fun way => way.head?.any (lattice.meets walls start)) with
       | some way => way
       | none =>
         let (farther, seen) := ways.foldl (fun (farther, seen) way =>
@@ -179,9 +195,9 @@ where
               (farther, seen)) ([], seen)
         if farther.isEmpty then [] else go isNew steps farther seen
 
-/-- **Fluid gets through** along an axis. -/
-def letsThrough (axis : Fin 3) : Bool :=
-  lattice.isWay walls axis (lattice.search walls axis)
+/-- **Fluid gets through** from one port to another. -/
+def letsThrough (start goal : Port names) : Bool :=
+  lattice.isWay walls start goal (lattice.search walls start goal)
 
 end Lattice
 
@@ -189,22 +205,22 @@ namespace Shape
 
 variable {names : Vocabulary}
 
-/-- **No wall stands in the way of the fluid**: where a device has ports, walls that block signals
-leave all of its lattice. -/
-def isClear : Shape names → Bool
-  | .chamber walls (some lattice) blocks ports =>
-    !blocks || ports.isEmpty || walls.all (·.leaves lattice)
-  | _ => true
+/-- **The walls that keep out the fluid**, and with it the signals. -/
+def solid : Shape names → List Wall
+  | .chamber walls _ blocks _ => if blocks then walls else []
+  | _ => []
 
-/-- **The fluid of a device flows in a gap.** Where walls stand in its way, they hang from the
-ceiling of the gap, and from a port that states a speed there is a way to the other end. -/
+/-- **The fluid of a device flows in a gap.** Where a chamber has ports, the walls in the way of the
+fluid hang from the ceiling of the gap, and from a port that states a speed there is a way to one
+that holds a pressure. -/
 def isGap (shape : Shape names) : Bool :=
-  shape.isClear || match shape with
-    | .chamber walls (some lattice) _ ports =>
-      let gap := lattice.gap walls
-      decide (gap.1 < gap.2) && walls.all (·.hangs gap) &&
-        ports.all fun port => !port.statesSpeed || lattice.letsThrough walls port.side.axis
-    | _ => false
+  match shape with
+  | .chamber _ (some lattice) _ ports =>
+    let gap := lattice.gap shape.solid
+    ports.isEmpty || (decide (gap.1 < gap.2) && shape.solid.all (·.hangs gap) &&
+      ports.all fun port => !port.statesSpeed ||
+        ports.any fun goal => !goal.statesSpeed && lattice.letsThrough shape.solid port goal)
+  | _ => true
 
 end Shape
 

@@ -310,9 +310,9 @@ theorem isSound_strain (sound : model.isSound) (s : Fin model.names.strains) :
 theorem isTame_of_isSound (sound : model.isSound) : model.isTame :=
   (facts sound).tame
 
-/-- The open sides of a sound model lie across one axis. -/
-theorem isStraight_of_isSound (sound : model.isSound) : model.isStraight :=
-  (facts sound).straight
+/-- No two ports of a sound model touch. -/
+theorem opensApart_of_isSound (sound : model.isSound) : model.opensApart :=
+  (facts sound).opens
 
 /-- **What pushes in a sound model is regular** among cells in range. -/
 theorem isRegular_of_isSound (sound : model.isSound) (limits : model.Limits) :

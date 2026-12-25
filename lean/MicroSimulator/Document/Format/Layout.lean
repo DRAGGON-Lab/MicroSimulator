@@ -103,20 +103,6 @@ def walls (size : Fin 2 → ℚ) (thickness H : ℚ) : Option (List Wall) := do
 def commonStep (a b : ℚ) : ℚ :=
   mkRat (Nat.gcd (a.num.natAbs * b.den) (b.num.natAbs * a.den)) (a.den * b.den)
 
-/-- **How many columns a window has along an axis**, so that its edges fall between them, or 200 if
-that takes more. The check looks among them for a way past the walls. -/
-def columns (axis : Fin 3) (size : ℚ) : ℕ+ :=
-  let step := (edges boxes axis size).foldl commonStep 0
-  ⟨max 1 (min 200 (size / step).num.natAbs), lt_max_of_lt_left one_pos⟩
-
-/-- **The lattice that fills the window**, one site deep. -/
-def lattice (size : Fin 2 → Positive) (H : Positive) : Lattice :=
-  let shape : Fin 3 → ℕ+ := ![columns boxes 0 (size 0), columns boxes 1 (size 1), 1]
-  let spacing (axis : Fin 3) : Positive :=
-    ⟨(![size 0, size 1, H] axis : Positive) / (shape axis : ℕ),
-      div_pos (![size 0, size 1, H] axis : Positive).2 (Nat.cast_pos.mpr (shape axis).2)⟩
-  { origin := fun axis => spacing axis / 2, shape, spacing }
-
 variable {names : Vocabulary}
 
 /-- **The fluid that lies against a side** of a window, as intervals along the side. -/
@@ -127,11 +113,36 @@ def beside (size : Fin 2 → ℚ) (side : Side) : List (ℚ × ℚ) :=
       else box.1 side.axis = 0
     if there then some (box.1 along, box.2 along) else none
 
-/-- **A port opens its whole side** if it states no span, and also if its span takes in all the
-fluid that lies against the side, since the rest is wall. -/
+/-- **What a port opens** of the fluid that lies against its side: the span from the first of it to
+the last. The rest of the span that it states is wall. -/
 def port (size : Fin 2 → ℚ) (port : Port names) : Port names :=
-  { port with span := port.span.filter fun span =>
-      !(beside boxes size port.side).all fun fluid => decide (span.1 ≤ fluid.1 ∧ fluid.2 ≤ span.2) }
+  let span := port.span.getD (0, if port.side.axis = 0 then size 1 else size 0)
+  let fluid := (beside boxes size port.side).filterMap fun fluid =>
+    if fluid.1 < span.2 ∧ span.1 < fluid.2 then
+      some (max span.1 fluid.1, min span.2 fluid.2) else none
+  { port with
+    span := match fluid with
+      | [] => some span
+      | first :: others => some (others.foldr (fun part all =>
+          (min part.1 all.1, max part.2 all.2)) first)
+    feedsAtRest := false }
+
+/-- **How many columns a window has along an axis**, so that its edges and the ends of its ports
+fall between them, or 200 if that takes more. The check looks among them for a way past the
+walls. -/
+def columns (ports : List (Port names)) (axis : Fin 3) (size : ℚ) : ℕ+ :=
+  let ends := ports.flatMap fun port =>
+    if port.side.axis = axis then [] else port.span.elim [] fun span => [span.1, span.2]
+  let step := (edges boxes axis size ++ ends).foldl commonStep 0
+  ⟨max 1 (min 200 (size / step).num.natAbs), lt_max_of_lt_left one_pos⟩
+
+/-- **The lattice that fills the window**, one site deep. -/
+def lattice (ports : List (Port names)) (size : Fin 2 → Positive) (H : Positive) : Lattice :=
+  let shape : Fin 3 → ℕ+ := ![columns boxes ports 0 (size 0), columns boxes ports 1 (size 1), 1]
+  let spacing (axis : Fin 3) : Positive :=
+    ⟨(![size 0, size 1, H] axis : Positive) / (shape axis : ℕ),
+      div_pos (![size 0, size 1, H] axis : Positive).2 (Nat.cast_pos.mpr (shape axis).2)⟩
+  { origin := fun axis => spacing axis / 2, shape, spacing }
 
 /-- **The chamber that a layout draws.** -/
 def chamber (size : Fin 2 → Positive) (thickness : ℚ) (ports : List (Port names)) :
@@ -139,8 +150,8 @@ def chamber (size : Fin 2 → Positive) (thickness : ℚ) (ports : List (Port na
   let H := tallest boxes
   if H_pos : 0 < H then
     let walls ← walls boxes (fun axis => size axis) thickness H
-    return .chamber walls (some (lattice boxes size ⟨H, H_pos⟩)) true
-      (ports.map (port boxes fun axis => size axis))
+    let ports := ports.map (port boxes fun axis => size axis)
+    return .chamber walls (some (lattice boxes ports size ⟨H, H_pos⟩)) true ports
   else none
 
 /-- **A layout can be built**: its boxes stand on the floor of its window and within it, its walls
@@ -168,8 +179,9 @@ def written : Shape names → Shape names
     (Layout.chamber boxes size thickness ports).getD (.layout boxes size thickness ports false)
   | device => device
 
-/-- **A device can be built.** -/
+/-- **A device can be built.** A port of a chamber opens its whole side. -/
 def isDrawn : Shape names → Bool
+  | .chamber _ _ _ ports => ports.all (·.span.isNone)
   | .layout boxes size thickness ports _ =>
     Layout.isDrawn boxes (fun axis => size axis) thickness ports
   | _ => true

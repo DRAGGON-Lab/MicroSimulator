@@ -104,16 +104,17 @@ theorem eventually_tent_near (bounded : Bornology.IsBounded model.device.Ω)
 
 variable (inRange : InRange limits reach start) (sound : model.isSound)
 
-/-- **What follows the push of the ports is near at all times at once**, for all that the cells may
+/-- **What follows what the ports state is near at all times at once**, for all that the cells may
 sense. -/
-theorem eventually_push_near {F : Type*} [NormedAddCommGroup F]
-    {f : Alike limits reach start × ℝ³ × Sensed start → F} (continuous : Continuous f) (M : ℝ)
-    {δ : ℝ} (δ_pos : 0 < δ) : ∀ᶠ alike in 𝓝 (self inRange), ∀ t s, ‖s‖ ≤ M →
-      ‖f (alike, model.push t, s) - f (self inRange, model.push t, s)‖ ≤ δ := by
-  obtain ⟨U, -, push_le⟩ := model.exists_norm_push_le
+theorem eventually_settings_near {F : Type*} [NormedAddCommGroup F]
+    {f : Alike limits reach start × model.Settings × Sensed start → F}
+    (continuous : Continuous f) (M : ℝ) {δ : ℝ} (δ_pos : 0 < δ) :
+    ∀ᶠ alike in 𝓝 (self inRange), ∀ t s, ‖s‖ ≤ M →
+      ‖f (alike, model.settings t, s) - f (self inRange, model.settings t, s)‖ ≤ δ := by
+  obtain ⟨U, -, settings_le⟩ := model.exists_norm_settings_le
   filter_upwards [eventually_norm_sub_le continuous (self inRange) (max U M) δ_pos]
     with alike near t s s_le
-  exact near (model.push t, s) (max_le_max (push_le t) s_le)
+  exact near (model.settings t, s) (max_le_max (settings_le t) s_le)
 
 include sound in
 /-- **Near colonies have near rates** at all times. -/
@@ -121,7 +122,7 @@ theorem eventually_changeAt_near (M : ℝ) {δ : ℝ} (δ_pos : 0 < δ) :
     ∀ᶠ alike in 𝓝 (self inRange), ∀ t (s : Sensed start), ‖s‖ ≤ M →
       ‖(changeAt (start := alike.state) t s : Number start → ℝ) - changeAt t s‖ ≤ δ := by
   by_cases bounded : Bornology.IsBounded model.device.Ω
-  · exact eventually_push_near inRange (locallyLipschitz_changeOf_along sound
+  · exact eventually_settings_near inRange (locallyLipschitz_changeOf_along sound
       (locallyLipschitz_felt sound bounded)).continuous M δ_pos
   · filter_upwards [eventually_norm_sub_le (locallyLipschitz_changeOf sound).continuous
       (self inRange) (max 0 M) δ_pos] with alike near t s s_le
@@ -176,7 +177,7 @@ theorem exists_takes_le {μ : Measure ℝ³}
 
 /-- **Near colonies alike have near courses**, in any device whose weights are near where the
 colonies are, and in flows that answer them alike. Their starts may lie at near times. -/
-theorem exists_course_near {device : Device Side} [IsFiniteMeasure device.volume]
+theorem exists_course_near {device : Device ℕ} [IsFiniteMeasure device.volume]
     (weights : ∀ alike : Alike limits reach start, Weights alike.state device.volume)
     (near_near : ∀ δ > 0, ∀ᶠ alike in 𝓝 (self inRange),
       ∀ (z : Number start → ℝ) (i : start.alive) x,
@@ -184,7 +185,7 @@ theorem exists_course_near {device : Device Side} [IsFiniteMeasure device.volume
     (around_near : ∀ δ > 0, ∀ᶠ alike in 𝓝 (self inRange),
       ∀ (z : Number start → ℝ) (i : start.alive) x,
         |((weights alike).around z i).w x - ((weights (self inRange)).around z i).w x| ≤ δ)
-    {level : Fin model.names.signals → ℝ → Side → ℝ} {D : Fin model.names.signals → ℝ}
+    {level : Fin model.names.signals → ℝ → ℕ → ℝ} {D : Fin model.names.signals → ℝ}
     {u : ℝ → device.Flow} {T : ℝ} (T_nonneg : 0 ≤ T)
     (carries : ∀ k, device.Carries (level k) (D k) u)
     {flow : Alike limits reach start → ℝ → Sensed start → device.Flow}
@@ -277,10 +278,10 @@ private theorem solutionsNear_of_isBounded
       exact eventually_tent_near bounded (fun _ => (model.degradationRadius : ℚ))
         (fun _ => Rat.cast_pos.mpr model.degradationRadius.2) (fun _ _ _ => rfl)
           (fun _ => continuous_const) _ δ_pos)
-    T_nonneg (fun k => carries k (isStraight_of_isSound sound) bounded)
-    (flow := fun alike t s => flowOf (start := alike.state) s (model.push t))
+    T_nonneg (fun k => carries k (opensApart_of_isSound sound) bounded)
+    (flow := fun alike t s => flowOf (start := alike.state) s (model.settings t))
     (fun alike => isTimedRate_flowOf (start := alike.state) sound alike.inRange)
-    (fun M _ => eventually_push_near inRange (locallyLipschitz_flowOf sound).continuous M)
+    (fun M _ => eventually_settings_near inRange (locallyLipschitz_flowOf sound).continuous M)
     (isCourse_isSolution inRange sound (tents (self inRange)) T_nonneg solves) ε_pos
   refine ⟨δ, δ_pos, ?_⟩
   filter_upwards [course_near]

@@ -22,7 +22,7 @@ layout.model.json: not yet proved
   not covered: a Layout with resolvedFlow
 minimal.model.json: proved
 reservoir.model.json: not yet proved
-  not covered: a port of a Chamber onto a reservoir or on part of a side
+  not covered: a port onto a reservoir
   not covered: reservoirs
 trap-channel.model.json: proved
 tutorial-biofilm.model.json: not yet proved

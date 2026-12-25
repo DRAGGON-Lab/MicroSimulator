@@ -151,7 +151,7 @@ theorem read_nonneg {f : Lp ℝ 2 model.device.volume} (f_nonneg : 0 ≤ f) (rod
 /-- **A solution of the document is a course** of its colony, from the time at which it starts. -/
 theorem isCourse_isSolution (T_nonneg : 0 ≤ T) (solves : model.coupled.IsSolution T start motion) :
     (moving sound inRange weights).IsAnsweredFrom model.level model.coupled.D
-      (fun t s => flowOf s (model.push t)) start.t T start.c (numbersOf start.cell) motion.c
+      (fun t s => flowOf s (model.settings t)) start.t T start.c (numbersOf start.cell) motion.c
         fun t => numbersOf (motion.cell t) := by
   have senses_eq (t) (t_mem : t ∈ Icc 0 T) := senses_contents inRange sound tents
     (fun k => solves.c_nonneg k t t_mem) (numbersOf (motion.cell t))
@@ -188,7 +188,7 @@ theorem isCourse_isSolution (T_nonneg : 0 ≤ T) (solves : model.coupled.IsSolut
 theorem isSolution_isCourse (T_nonneg : 0 ≤ T)
     {p : ℝ → Fin model.names.signals → model.device.SoluteField} {z : ℝ → Number start → ℝ}
     (course : (moving sound inRange weights).IsAnsweredFrom model.level model.coupled.D
-      (fun t s => flowOf s (model.push t)) start.t T start.c (numbersOf start.cell) p z) :
+      (fun t s => flowOf s (model.settings t)) start.t T start.c (numbersOf start.cell) p z) :
     (∀ t ∈ Icc 0 T, IsOfCells (z t)) ∧ model.coupled.IsSolution T start (motionOf p z) := by
   obtain ⟨c_start, z_start, c_nonneg, z_nonneg, changes, signals⟩ :=
     MovingColony.isCourse_later_iff.mp course

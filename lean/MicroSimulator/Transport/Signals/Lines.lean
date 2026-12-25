@@ -177,11 +177,20 @@ theorem later (hf : IsPiecewiseLine f) (a : ℝ) : IsPiecewiseLine fun t => f (a
 
 end IsPiecewiseLine
 
-/-- **Levels that move along lines change in steps**, where a concentration stands at any levels. -/
-theorem Device.isStepped_of_isPiecewiseLine {σ : Type*} [Finite σ] {device : Device σ}
-    (allowed : ∀ level, (device.solutes level).Nonempty) {level : ℝ → σ → ℝ}
+/-- **Levels that move along lines change in steps**, where a concentration stands at any levels and
+all but finitely many ports stand at zero. -/
+theorem Device.isStepped_of_isPiecewiseLine {σ : Type*} {device : Device σ}
+    (allowed : ∀ level, (device.solutes level).Nonempty) {level : ℝ → σ → ℝ} (F : Finset σ)
+    (few : ∀ i ∉ F, ∀ t, level t i = 0)
     (lines : ∀ i, IsPiecewiseLine fun t => level t i) {T : ℝ} (T_nonneg : 0 ≤ T) :
     device.IsStepped level T := by
+  have each {l : Filter ℝ} {within : ℝ → Set ℝ} (lines : ∀ i ∈ F, ∀ᶠ s in l,
+      ∃ q m : ℝ, ∀ t ∈ within s, level t i = q + t * m) :
+      ∀ᶠ s in l, ∀ i, ∃ q m : ℝ, ∀ t ∈ within s, level t i = q + t * m := by
+    filter_upwards [(eventually_all_finset F).mpr lines] with s on i
+    by_cases i_mem : i ∈ F
+    · exact on i i_mem
+    · exact ⟨0, 0, fun t _ => by rw [few i i_mem t, mul_zero, add_zero]⟩
   -- one more stretch of time on one line
   have further {s c : ℝ} (known : device.IsStepped level s) (le : s ≤ c)
       (line : ∀ i, ∃ q m : ℝ, ∀ t ∈ Ioo s c, level t i = q + t * m) : device.IsStepped level c := by
@@ -200,7 +209,7 @@ theorem Device.isStepped_of_isPiecewiseLine {σ : Type*} [Finite σ] {device : D
     rcases c_mem.1.eq_or_lt with zero | pos
     · exact zero ▸ .start
     have before : ∀ᶠ s in 𝓝[<] c, ∀ i, ∃ q m : ℝ, ∀ t ∈ Ioo s c, level t i = q + t * m := by
-      refine eventually_all.mpr fun i => ?_
+      refine each fun i _ => ?_
       obtain ⟨q, m, same⟩ := (lines i c).1
       obtain ⟨s₀, s₀_lt, on⟩ := (mem_nhdsLT_iff_exists_Ioo_subset).mp same
       filter_upwards [Ioo_mem_nhdsLT s₀_lt] with s s_mem
@@ -215,7 +224,7 @@ theorem Device.isStepped_of_isPiecewiseLine {σ : Type*} [Finite σ] {device : D
   -- and there is none before the end
   exfalso
   have after : ∀ᶠ s in 𝓝[>] c, ∀ i, ∃ q m : ℝ, ∀ t ∈ Ioo c s, level t i = q + t * m := by
-    refine eventually_all.mpr fun i => ?_
+    refine each fun i _ => ?_
     obtain ⟨q, m, same⟩ := (lines i c).2
     obtain ⟨s₀, s₀_gt, on⟩ := (mem_nhdsGT_iff_exists_Ioo_subset).mp same
     filter_upwards [Ioo_mem_nhdsGT s₀_gt] with s s_mem

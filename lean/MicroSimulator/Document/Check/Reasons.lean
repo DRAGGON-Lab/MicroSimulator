@@ -160,8 +160,8 @@ def unsoundParts : List String :=
     (s!"strain {labels.strain s}: " ++ ·)) ++
   model.untamed labels ++
   need model.fits "a round wall around the cells is no wider than the thickest of them" ++
-  need model.isStraight ("the ports do not lie across one axis with one of them at a pressure, " ++
-    "or a schedule is out of order or negative") ++
+  need model.opensApart ("two ports touch, none holds a pressure, one opens the floor or the " ++
+    "ceiling, or a schedule is out of order or negative") ++
   need model.isLineal "changes of strain on conditions form a loop, or cannot be followed" ++
   need model.isPooled ("a partition deals out counts together that reactions do not exchange, " ++
     "or a bound is claimed of a count that a reaction changes") ++
@@ -188,7 +188,7 @@ def unsound : List String :=
       "its cells become, does not")) ++
   need model.environment.device.isDrawn
     ("a box of the Layout does not stand on the floor within the window, its walls have no " ++
-      "thickness, or a port does not open onto fluid") ++
+      "thickness, a port of it does not open onto fluid, or a port of a Chamber states a span") ++
   model.resolved.unsoundParts labels
 
 /-- What the theorem does not speak of in a device. -/
@@ -200,9 +200,9 @@ def uncoveredDevice : List String :=
       "signals or ports in a Chamber with no lattice" ++
     need model.environment.device.isGap
       ("walls that block signals inside the lattice of a Chamber with ports, where a wall does " ++
-        "not hang from the ceiling or no way is found from a port that states a speed") ++
-    need (ports.all fun port => port.span.isNone && port.reservoir.isNone)
-      "a port of a Chamber onto a reservoir or on part of a side"
+        "not hang from the ceiling or no way is found from a port that states a speed to one " ++
+        "that holds a pressure") ++
+    need (ports.all (·.reservoir.isNone)) "a port onto a reservoir"
   | .dish .. => []
   | .layout .. => ["a Layout with resolvedFlow"]
 
@@ -216,8 +216,8 @@ def uncovered : List String :=
     s!"strain {labels.strain s}: diffusionInside other than one") ++
   model.uncoveredDevice ++
   need model.coversFeedback
-    ("a flow that is solved again as the cells move, where mechanics is off or no port states " ++
-      "a speed") ++
+    ("a flow that is solved again as the cells move, where mechanics is off or more than one " ++
+      "port holds a pressure") ++
   need model.environment.reservoirs.isEmpty "reservoirs" ++
   need (model.environment.adhesion.strength = 0) "adhesion to surfaces"
 

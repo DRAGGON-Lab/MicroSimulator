@@ -11,8 +11,8 @@ public import MicroSimulator.Device.Fields /- solutes, IsTestSolute -/
 /-!
 # A box with open sides
 
-A straight channel is a box with a port at each end. Four facts about it are used where signals are
-carried through it.
+A straight channel is a box with a port at each end. Three facts about it are used where fluid and
+signals pass through it.
 
 * **A ramp between two levels** can be smooth, constant near both ends, and as close to a straight
   line as one likes, `exists_ramps`.
@@ -20,13 +20,9 @@ carried through it.
   where the ports lie on two opposite faces: it goes from one level to the other between them. Ports
   on faces that meet at an edge would have none if their levels differ, since no concentration with
   a square-integrable gradient jumps at an edge.
-* **A uniform flow from end to end makes nothing of a signal**, `integral_inner_gradient_box`:
-  tested with a field that is zero at both ends, the rate at which it carries a uniform
-  concentration is zero. What it brings in at one end it takes out at the other.
-* **The size of a box and of its faces**: the integral of a slope over a box is the difference of
-  the integrals over two faces, `integral_inner_gradient_faces`, a face has the area of its
-  rectangle, `boxArea_face`, and the volume is that area times the distance to the opposite face,
-  `integral_one_boxRegion`.
+* **What a field does along an axis** its faces tell: the integral of its slope over a box is the
+  difference of its integrals over the two faces across that axis,
+  `integral_inner_gradient_faces`.
 -/
 
 @[expose] public section
@@ -235,21 +231,7 @@ theorem integral_inner_gradient_faces (ordered : ∀ i, a i < b i) (axis : Fin 3
   simp only [e, PiLp.single_eq_same]
   ring
 
-/-- **A uniform flow through a box from end to end** brings in what it takes out: the integral of
-the slope of a field along an axis is zero if the field is zero on the two faces across it. -/
-theorem integral_inner_gradient_box (ordered : ∀ i, a i < b i) (axis : Fin 3) {φ : ℝ³ → ℝ}
-    (smooth : ContDiff ℝ ∞ φ) (zero : ∀ x ∈ closure (boxRegion a b),
-      x axis = a axis ∨ x axis = b axis → φ x = 0) (s : ℝ) :
-    ∫ x in boxRegion a b, ⟪EuclideanSpace.single axis s, ∇ φ x⟫ = 0 := by
-  have face (c : ℝ) (c_mem : c ∈ Icc (a axis) (b axis)) (end_ : c = a axis ∨ c = b axis) :
-      faceIntegral a b axis c φ = 0 :=
-    setIntegral_eq_zero_of_forall_eq_zero fun y y_mem =>
-      zero _ (facePoint_mem_closure ordered axis c_mem y_mem) (by rwa [facePoint_apply_same])
-  rw [integral_inner_gradient_faces ordered axis smooth,
-    face _ (right_mem_Icc.mpr (ordered axis).le) (.inr rfl),
-    face _ (left_mem_Icc.mpr (ordered axis).le) (.inl rfl), sub_zero, mul_zero]
-
-/-- **The same for a slope that grows along its axis**, from zero at the coordinate `c`: what the
+/-- **The integral of a slope that grows along its axis**, from zero at the coordinate `c`: what the
 faces give, less the field within the box. -/
 theorem integral_coordinate_mul_gradient (ordered : ∀ i, a i < b i) (i : Fin 3) {φ : ℝ³ → ℝ}
     (smooth : ContDiff ℝ ∞ φ) (c : ℝ) :
@@ -282,64 +264,5 @@ theorem integral_coordinate_mul_gradient (ordered : ∀ i, a i < b i) (i : Fin 3
   simp only [product]
   rw [integral_sub (integrable (continuous_slope ψ_smooth)) (integrable smooth.continuous),
     integral_inner_gradient_faces ordered i ψ_smooth, face, face, one_mul]
-
-/-- **The volume of a box** is the area of a face times the distance to the opposite one. -/
-theorem integral_one_boxRegion (ordered : ∀ i, a i < b i) (i : Fin 3) :
-    ∫ _ in boxRegion a b, (1 : ℝ) =
-      (b i - a i) * ∏ j, (b (i.succAbove j) - a (i.succAbove j)) := by
-  have face (c : ℝ) : faceIntegral a b i c (fun _ => 1) =
-      ∏ j, (b (i.succAbove j) - a (i.succAbove j)) := by
-    have size := Real.volume_Icc_pi_toReal (a := a ∘ i.succAbove) (b := b ∘ i.succAbove)
-      fun j => (ordered _).le
-    rw [faceIntegral, setIntegral_const, measureReal_def, size, smul_eq_mul, mul_one]
-    rfl
-  have parts := integral_coordinate_mul_gradient ordered i (φ := fun _ => 1) contDiff_const (a i)
-  have flat (x : ℝ³) : ∇ (fun _ : ℝ³ => (1 : ℝ)) x = 0 := gradient_const x 1
-  simp only [flat, inner_zero_right, mul_zero, integral_zero, face, sub_self, zero_mul,
-    sub_zero] at parts
-  linarith
-
-/-- **The area of a face of a box**, with its edges. -/
-theorem boxArea_face (ordered : ∀ i, a i < b i) (i : Fin 3) (upper : Bool) :
-    (boxArea a b {x ∈ closure (boxRegion a b) | x i = if upper then b i else a i}).toReal =
-      ∏ j, (b (i.succAbove j) - a (i.succAbove j)) := by
-  set face : Set ℝ³ := {x ∈ closure (boxRegion a b) | x i = if upper then b i else a i} with face_eq
-  have size (k : Fin 3) (c : ℝ) :
-      Measure.map (facePoint k c) (volume.restrict (openFace a b k)) face =
-        volume (facePoint k c ⁻¹' face ∩ openFace a b k) := by
-    rw [(measurableEmbedding_facePoint k c).map_apply, Measure.restrict_apply' ?_]
-    exact .univ_pi fun _ => measurableSet_Ioo
-  -- the open face across another axis has no point on this one
-  have other {k : Fin 3} (ne : i ≠ k) (c : ℝ) : facePoint k c ⁻¹' face ∩ openFace a b k = ∅ := by
-    refine eq_empty_of_forall_notMem fun y ⟨on, inside⟩ => ?_
-    obtain ⟨j, rfl⟩ := Fin.exists_succAbove_eq ne
-    have between := inside j (mem_univ j)
-    have on := on.2
-    rw [facePoint_apply_succAbove] at on
-    split_ifs at on
-    exacts [between.2.ne on, between.1.ne' on]
-  have opposite {c : ℝ} (ne : c ≠ if upper then b i else a i) :
-      facePoint i c ⁻¹' face ∩ openFace a b i = ∅ := by
-    refine eq_empty_of_forall_notMem fun y ⟨on, _⟩ => ne ?_
-    rw [← on.2, facePoint_apply_same]
-  have same {c : ℝ} (eq : c = if upper then b i else a i) (c_mem : c ∈ Icc (a i) (b i)) :
-      facePoint i c ⁻¹' face ∩ openFace a b i = openFace a b i := by
-    refine inter_eq_right.mpr fun y inside => ⟨facePoint_mem_closure ordered i c_mem
-      ⟨fun j => (inside j (mem_univ j)).1.le, fun j => (inside j (mem_univ j)).2.le⟩, ?_⟩
-    rw [facePoint_apply_same, eq]
-  have area : volume (openFace a b i) =
-      ∏ j, ENNReal.ofReal (b (i.succAbove j) - a (i.succAbove j)) := Real.volume_pi_Ioo
-  rw [boxArea, Measure.finsetSum_apply, Finset.sum_eq_single i (fun k _ ne => by
-    rw [Measure.add_apply, size, size, other ne.symm, other ne.symm, measure_empty, add_zero])
-      (by simp), Measure.add_apply, size, size]
-  have value : (∏ j, ENNReal.ofReal (b (i.succAbove j) - a (i.succAbove j))).toReal =
-      ∏ j, (b (i.succAbove j) - a (i.succAbove j)) := by
-    rw [ENNReal.toReal_prod]
-    exact Finset.prod_congr rfl fun j _ => ENNReal.toReal_ofReal (sub_pos.mpr (ordered _)).le
-  cases upper
-  · rw [opposite (by simpa using (ordered i).ne'), measure_empty, zero_add,
-      same (by simp) (left_mem_Icc.mpr (ordered i).le), area, value]
-  · rw [opposite (c := a i) (by simpa using (ordered i).ne), measure_empty, add_zero,
-      same (by simp) (right_mem_Icc.mpr (ordered i).le), area, value]
 
 end MicroSimulator

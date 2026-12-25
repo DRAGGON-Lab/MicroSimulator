@@ -8,12 +8,12 @@ public import MicroSimulator.Flow.Shallow.Passage /- Leads -/
 # A way through a chamber is one
 
 `Lattice.isWay` is a computation on fractions. This module proves what it means: where it finds a
-way along an axis, an even force along that axis does work on some flow through the device,
-`Lattice.exists_inner_ne_zero_of_isWay`, so fluid gets through.
+way from one port to another, some flow enters by the first and leaves by the second,
+`Lattice.exists_flow_of_isWay`.
 
 A column that touches no wall is a box of fluid, `boxRegion_subset_of_isFree`, so within it every
 face leads to every other. Two columns side by side share a face. The first face of the way lies in
-the port at one end and the last in the port at the other, `mem_port`.
+the one port and the last in the other, and the ports are open there, `Wall.mem_port`.
 -/
 
 @[expose] public section
@@ -46,7 +46,7 @@ namespace Document
 
 namespace Wall
 
-variable {device : Device Side} {a b : Fin 3 → ℚ}
+variable {device : Device ℕ} {a b : Fin 3 → ℚ}
 
 /-- **What a wall spares is fluid.** -/
 theorem subset_cut {wall : Wall} (spared : wall.spares a b)
@@ -140,20 +140,20 @@ theorem subset_cutAll {walls : List Wall} (spares : walls.all (·.spares a b))
     exact subset_cut spares.1 (left spares.2)
 
 /-- **A port stays open where there is fluid behind it.** -/
-theorem mem_port {walls : List Wall} {side : Side} {x : ℝ³} (x_mem : x ∈ device.port side)
-    (behind : x ∈ closure (cutAll device walls).Ω) : x ∈ (cutAll device walls).port side := by
+theorem mem_port {walls : List Wall} {n : ℕ} {x : ℝ³} (x_mem : x ∈ device.port n)
+    (behind : x ∈ closure (cutAll device walls).Ω) : x ∈ (cutAll device walls).port n := by
   induction walls with
   | nil => exact x_mem
   | cons wall walls left =>
     have before := left (closure_mono wall.cut_subset behind)
     have outside : x ∉ (cutAll device walls).Ω := by
-      have := (cutAll device walls).port_subset side before
+      have := (cutAll device walls).port_subset n before
       rw [(cutAll device walls).open_Ω.frontier_eq] at this
       exact this.2
     have on : x ∈ frontier (wall.cut (cutAll device walls)).Ω := by
       rw [(wall.cut _).open_Ω.frontier_eq]
       exact ⟨behind, fun inside => outside (wall.cut_subset inside)⟩
-    change x ∈ (wall.cut (cutAll device walls)).port side
+    change x ∈ (wall.cut (cutAll device walls)).port n
     cases wall with
     | plane | sphere => exact before
     | box | cylinder =>
@@ -166,7 +166,7 @@ end Wall
 
 namespace Lattice
 
-variable {lattice : Lattice} {walls : List Wall} {axis : Fin 3} {column next : Column}
+variable {lattice : Lattice} {walls : List Wall} {column next : Column}
 
 /-- The lower corner of a column, as a point of space. -/
 noncomputable def columnLow (lattice : Lattice) (walls : List Wall) (column : Column)
@@ -208,7 +208,7 @@ theorem lowest_le_depth : lattice.lowest walls ≤ lattice.depth walls := by
 
 /-- **A free column is fluid.** -/
 theorem boxRegion_subset_of_isFree (wide : (lattice.gap walls).1 < (lattice.gap walls).2)
-    (free : lattice.isFree walls column) {device : Device Side}
+    (free : lattice.isFree walls column) {device : Device ℕ}
     (whole : device.Ω = boxRegion lattice.low lattice.high) :
     boxRegion (lattice.columnLow walls column) (lattice.columnHigh walls column) ⊆
       (Wall.cutAll device walls).Ω := by
@@ -233,10 +233,8 @@ theorem boxRegion_subset_of_isFree (wide : (lattice.gap walls).1 < (lattice.gap 
     · exact ⟨le_add_of_nonneg_right from1, add_le_add_right to1 _⟩
     · exact ⟨above, top⟩
   refine fun x x_mem i => ⟨?_, ?_⟩
-  · rw [low_eq]
-    exact (Rat.cast_le.mpr (corner i).1).trans_lt (x_mem i).1
-  · rw [high_eq]
-    exact (x_mem i).2.trans_le (Rat.cast_le.mpr (corner i).2)
+  · exact (Rat.cast_le.mpr (corner i).1).trans_lt (x_mem i).1
+  · exact (x_mem i).2.trans_le (Rat.cast_le.mpr (corner i).2)
 
 /-- The mean of a field over the face of a column across the axis `i`. -/
 noncomputable def mean (lattice : Lattice) (walls : List Wall) (column : Column) (i : Fin 3)
@@ -278,80 +276,87 @@ theorem exists_mean_eq (beside : isBeside column next) :
   · exact ⟨1, true, false, second _ _⟩
   · exact ⟨1, false, true, (second _ _).symm⟩
 
-/-- **What is left of a way leads to the far end.** -/
+variable {names : Vocabulary} {start goal : Port names}
+
+/-- The mean of a field over the face of a column that lies in the side of a port. -/
+noncomputable def meanAt (lattice : Lattice) (walls : List Wall) (port : Port names)
+    (column : Column) : (ℝ³ → ℝ) → ℝ :=
+  lattice.mean walls column port.side.axis port.side.upper
+
+/-- **What is left of a way leads to its goal.** -/
 theorem leads_of_isRest (wide : (lattice.gap walls).1 < (lattice.gap walls).2)
-    {device : Device Side} (whole : device.Ω = boxRegion lattice.low lattice.high)
-    {rest : List Column} (isRest : lattice.isRest walls axis column rest) (i : Fin 3)
-    (upper : Bool) : ∃ last, lattice.isFree walls last ∧
-      number axis last + 1 = lattice.shape axis ∧ (Wall.cutAll device walls).Leads
-        (lattice.mean walls column i upper) (lattice.mean walls last axis true) := by
+    {device : Device ℕ} (whole : device.Ω = boxRegion lattice.low lattice.high)
+    {rest : List Column} (isRest : lattice.isRest walls goal column rest) (i : Fin 3)
+    (upper : Bool) : ∃ last, lattice.isFree walls last ∧ lattice.meets walls goal last ∧
+      (Wall.cutAll device walls).Leads (lattice.mean walls column i upper)
+        (lattice.meanAt walls goal last) := by
   have bounded : Bornology.IsBounded (Wall.cutAll device walls).Ω :=
     (whole ▸ isBounded_boxRegion _ _).subset (Wall.cutAll_subset walls)
   induction rest generalizing column i upper with
   | nil =>
-    simp only [Lattice.isRest, Bool.and_eq_true, decide_eq_true_eq] at isRest
+    simp only [Lattice.isRest, Bool.and_eq_true] at isRest
     exact ⟨column, isRest.1, isRest.2, .box bounded columnLow_lt_columnHigh
       (boxRegion_subset_of_isFree wide isRest.1 whole) _ _ _ _⟩
   | cons next rest farther =>
     simp only [Lattice.isRest, Bool.and_eq_true] at isRest
     obtain ⟨⟨free, beside⟩, isRest⟩ := isRest
     obtain ⟨j, out, into, same⟩ := lattice.exists_mean_eq (walls := walls) beside
-    obtain ⟨last, last_free, far, leads⟩ := farther isRest j into
+    obtain ⟨last, last_free, meets, leads⟩ := farther isRest j into
     rw [← same] at leads
-    exact ⟨last, last_free, far, .trans (.box bounded columnLow_lt_columnHigh
+    exact ⟨last, last_free, meets, .trans (.box bounded columnLow_lt_columnHigh
       (boxRegion_subset_of_isFree wide free whole) i j upper out) leads⟩
 
-/-- **An even force does work along a way that is found.** -/
-theorem exists_inner_ne_zero_of_isWay {way : List Column} (isWay : lattice.isWay walls axis way)
-    {device : Device Side} (whole : device.Ω = boxRegion lattice.low lattice.high)
-    (isOpen : ∀ upper, device.port ⟨axis, upper⟩ = lattice.face ⟨axis, upper⟩) :
-    ∃ w : (Wall.cutAll device walls).Flow, ⟪(Wall.cutAll device walls).uniformVelocity
-      (EuclideanSpace.single axis 1), w.1⟫ ≠ 0 := by
+/-- **The face of a free column that meets a port lies in it**, so a field that stands at some level
+there has that mean. -/
+theorem meanAt_eq (wide : (lattice.gap walls).1 < (lattice.gap walls).2) {device : Device ℕ}
+    (whole : device.Ω = boxRegion lattice.low lattice.high) (free : lattice.isFree walls column)
+    {port : Port names} (meets : lattice.meets walls port column) {n : ℕ}
+    (opens : device.port n = lattice.rectangle port) {level : ℕ → ℝ} {φ : ℝ³ → ℝ}
+    (test : (Wall.cutAll device walls).IsTestSolute level φ) :
+    lattice.meanAt walls port column φ = level n := by
+  obtain ⟨on, along⟩ := of_decide_eq_true meets
+  have ordered := columnLow_lt_columnHigh (lattice := lattice) (walls := walls) (column := column)
+  have fluid := boxRegion_subset_of_isFree wide free whole
+  refine faceMean_eq ordered (by
+    split_ifs
+    exacts [right_mem_Icc.mpr (ordered _).le, left_mem_Icc.mpr (ordered _).le])
+      fun x x_mem x_eq => ?_
+  have behind := closure_mono fluid x_mem
+  refine (eventually_nhdsSet_iff_forall.mp (test.at_port n) x (Wall.mem_port ?_
+    behind)).self_of_nhds
+  rw [opens]
+  refine ⟨closure_mono ((Wall.cutAll_subset walls).trans whole.subset) behind, fun i => ?_⟩
+  by_cases across : i = port.side.axis
+  · subst across
+    rw [x_eq, opening, ite_eq_left rfl]
+    cases upper : port.side.upper <;>
+      simp only [upper, ite_true, Bool.false_eq_true, ite_false] at on ⊢
+    · exact ⟨(congrArg _ on).ge, (congrArg _ on).le⟩
+    · exact ⟨(congrArg _ on).ge, (congrArg _ on).le⟩
+  · obtain ⟨low, high⟩ := (closure_boxRegion ordered).subset x_mem
+    exact ⟨(Rat.cast_le.mpr (along i across).1).trans (low i),
+      (high i).trans (Rat.cast_le.mpr (along i across).2)⟩
+
+/-- **Along a way that is found there is a flow**, which enters by the port where it starts and
+leaves by the one where it ends. -/
+theorem exists_flow_of_isWay {way : List Column} (isWay : lattice.isWay walls start goal way)
+    {device : Device ℕ} (whole : device.Ω = boxRegion lattice.low lattice.high) {m n : ℕ}
+    (opens : device.port m = lattice.rectangle start)
+    (opens' : device.port n = lattice.rectangle goal) :
+    ∃ w : (Wall.cutAll device walls).Flow, ∀ level,
+      ∀ q ∈ (Wall.cutAll device walls).solutes level, ⟪q.snd, w.1⟫ = level n - level m := by
   cases way with
   | nil => simp [Lattice.isWay] at isWay
   | cons column rest =>
     simp only [Lattice.isWay, Bool.and_eq_true, decide_eq_true_eq] at isWay
-    obtain ⟨⟨⟨flat, wide⟩, near⟩, isRest⟩ := isWay
-    obtain ⟨last, last_free, far, leads⟩ := leads_of_isRest wide whole isRest axis false
+    obtain ⟨⟨wide, meets⟩, isRest⟩ := isWay
+    obtain ⟨last, last_free, last_meets, leads⟩ :=
+      leads_of_isRest wide whole isRest start.side.axis start.side.upper
     have free : lattice.isFree walls column := by
       cases rest <;> simp only [Lattice.isRest, Bool.and_eq_true] at isRest
       exacts [isRest.1, isRest.1.1]
-    have bounded : Bornology.IsBounded (Wall.cutAll device walls).Ω :=
-      (whole ▸ isBounded_boxRegion _ _).subset (Wall.cutAll_subset walls)
-    -- the way starts at one end of the channel and stops at the other
-    have starts : lattice.columnLow walls column axis = lattice.low axis := by
-      rw [low_eq, columnLow]
-      fin_cases axis <;> simp_all [number, lower]
-    have stops : lattice.columnHigh walls last axis = lattice.high axis := by
-      rw [high_eq, columnHigh, top]
-      fin_cases axis
-      · exact congrArg (fun n : ℚ => ((lattice.bottom 0 + n * lattice.spacing 0 : ℚ) : ℝ))
-          (by exact_mod_cast far)
-      · exact congrArg (fun n : ℚ => ((lattice.bottom 1 + n * lattice.spacing 1 : ℚ) : ℝ))
-          (by exact_mod_cast far)
-      · exact absurd rfl flat
-    have value {column : Column} (free : lattice.isFree walls column) {upper : Bool} {φ : ℝ³ → ℝ}
-        {v : ℝ} (on : ∀ x ∈ closure (Wall.cutAll device walls).Ω,
-          x axis = (if upper then lattice.columnHigh walls column axis
-            else lattice.columnLow walls column axis) → φ x = v) :
-        lattice.mean walls column axis upper φ = v :=
-      faceMean_eq columnLow_lt_columnHigh
-        (by split_ifs; exacts [right_mem_Icc.mpr (columnLow_lt_columnHigh _).le,
-          left_mem_Icc.mpr (columnLow_lt_columnHigh _).le])
-        fun x x_mem => on x (closure_mono (boxRegion_subset_of_isFree wide free whole) x_mem)
-    refine leads.exists_inner_ne_zero bounded (fun φ test => ?_) fun φ _ along => ?_
-    · have none (upper : Bool) (x : ℝ³) (x_mem : x ∈ closure (Wall.cutAll device walls).Ω)
-          (x_eq : x axis = if upper then lattice.high axis else lattice.low axis) : φ x = 0 :=
-        (eventually_nhdsSet_iff_forall.mp (test.at_port ⟨axis, upper⟩) x (Wall.mem_port
-          ((isOpen upper).symm ▸ ⟨closure_mono ((Wall.cutAll_subset walls).trans whole.subset)
-            x_mem, x_eq⟩) x_mem)).self_of_nhds
-      exact ⟨value (upper := false) free fun x x_mem x_eq => none false x x_mem (x_eq.trans starts),
-        value (upper := true) last_free fun x x_mem x_eq => none true x x_mem (x_eq.trans stops)⟩
-    · rw [value (upper := false) free (v := lattice.low axis) fun x x_mem x_eq =>
-          (along x x_mem).trans (x_eq.trans starts),
-        value (upper := true) last_free (v := lattice.high axis) fun x x_mem x_eq =>
-          (along x x_mem).trans (x_eq.trans stops)]
-      exact (lattice.low_lt_high axis).ne
+    exact leads.exists_flow fun level φ test => ⟨meanAt_eq wide whole free meets opens test,
+      meanAt_eq wide whole last_free last_meets opens' test⟩
 
 end Lattice
 

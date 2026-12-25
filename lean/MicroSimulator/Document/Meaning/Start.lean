@@ -109,11 +109,11 @@ theorem head_lt {n : ℕ} {name : Name} (alive : name ∈ (Finset.range n).image
 open Classical in
 /-- A signal that stands at the same concentration everywhere. In a region without end, where that
 would be an infinite amount, there is none. -/
-noncomputable def uniformField (device : Device Side) (level : ℝ) : Lp ℝ 2 device.volume :=
+noncomputable def uniformField (device : Device ℕ) (level : ℝ) : Lp ℝ 2 device.volume :=
   if finite : MemLp (fun _ : ℝ³ => level) 2 device.volume then finite.toLp else 0
 
 /-- A signal that stands at a concentration that is not negative is not negative. -/
-theorem uniformField_nonneg (device : Device Side) {level : ℝ} (level_nonneg : 0 ≤ level) :
+theorem uniformField_nonneg (device : Device ℕ) {level : ℝ} (level_nonneg : 0 ≤ level) :
     0 ≤ uniformField device level := by
   unfold uniformField
   split_ifs with finite
@@ -124,7 +124,7 @@ theorem uniformField_nonneg (device : Device Side) {level : ℝ} (level_nonneg :
   · exact le_rfl
 
 /-- A signal that stands at the same concentration everywhere is bounded. -/
-theorem uniformField_mem (device : Device Side) (level : ℝ) :
+theorem uniformField_mem (device : Device ℕ) (level : ℝ) :
     uniformField device level ∈ boundedFields device.volume := by
   unfold uniformField
   split_ifs with finite

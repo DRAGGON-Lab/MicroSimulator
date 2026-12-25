@@ -226,6 +226,9 @@ structure Port (names : Vocabulary) where
   media : Fin names.signals → Option ℚ≥0 := fun _ => none
   /-- the number of the reservoir that the port opens onto -/
   reservoir : Option ℕ := none
+  /-- the inlet medium stands outside a port that states the speed zero, as at one of a chamber, and
+  not the outlet medium, as at one of a layout -/
+  feedsAtRest : Bool := true
 
 /-- **The shapes that keep cells in or out** of a chamber. -/
 inductive Wall where

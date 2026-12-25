@@ -722,14 +722,15 @@ def _root_.MicroSimulator.Document.Shape.ports {names : Vocabulary} :
   | .chamber _ _ _ ports | .layout _ _ _ ports _ => ports
   | _ => []
 
-/-- **Open sides lie across one axis**, each with one port, and one of them holds a pressure. Ports
-on sides that meet at an edge would drive an infinite flux around it where their pressures differ,
-and where all state a speed, the fluid may have nowhere to go. -/
-def isStraight : Bool :=
+/-- **No two ports touch**, and one of them holds a pressure. Two that touch would drive an infinite
+flux around the edge where they meet if their pressures differ, and where all state a speed, the
+fluid may have nowhere to go. -/
+def opensApart : Bool :=
   let ports := model.environment.device.ports
-  (ports.map (·.side)).Nodup &&
-  ports.all (fun port => port.side.axis ≠ 2 &&
-    ports.all fun other => port.side.axis = other.side.axis) &&
+  (match model.environment.device with
+    | .chamber _ (some lattice) _ ports => decide (ports.Pairwise (lattice.areApart · ·))
+    | _ => true) &&
+  ports.all (·.side.axis ≠ 2) &&
   (ports.isEmpty || ports.any (!·.statesSpeed)) &&
   ports.all (·.value.isOrdered) &&
   decide (∀ k, (model.environment.media k).inlet.isOrdered) &&
@@ -740,7 +741,7 @@ def isStraight : Bool :=
 /-- **Sound models.** The conditions that a model needs to be well posed. -/
 def isSound : Bool :=
   decide (∀ s, (model.strain s).isSound (model.rangeOf s)) &&
-    model.isTame && model.fits && model.isStraight && model.isLineal && model.isPooled &&
+    model.isTame && model.fits && model.opensApart && model.isLineal && model.isPooled &&
     model.holdsMatrix && model.clings && model.chains
 
 variable {model} in
@@ -752,8 +753,8 @@ structure Facts (model : Model) : Prop where
   tame : model.isTame
   /-- round walls are wide enough -/
   fits : model.fits
-  /-- open sides lie across one axis -/
-  straight : model.isStraight
+  /-- no two ports touch -/
+  opens : model.opensApart
   /-- cells change their strain on conditions only so often -/
   lineal : model.isLineal
   /-- pools hold what is dealt out together -/
@@ -769,8 +770,8 @@ variable {model} in
 /-- **A sound model meets every condition.** -/
 theorem facts (sound : model.isSound) : Facts model := by
   simp only [isSound, Bool.and_eq_true, decide_eq_true_eq] at sound
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨strain, tame⟩, fits⟩, straight⟩, lineal⟩, pooled⟩, matrix⟩, clings⟩, _⟩ := sound
-  exact ⟨strain, tame, fits, straight, lineal, pooled, matrix, by simpa [Model.clings] using clings⟩
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨strain, tame⟩, fits⟩, opens⟩, lineal⟩, pooled⟩, matrix⟩, clings⟩, _⟩ := sound
+  exact ⟨strain, tame, fits, opens, lineal, pooled, matrix, by simpa [Model.clings] using clings⟩
 
 /-! ### What is covered -/
 
@@ -781,7 +782,7 @@ def coversStrain (strain : Strain model.names) : Bool :=
   strain.diffusionInside.1 = 1
 
 /-- A device is covered: a floor, a dish, or a chamber, as which a layout is written.
-A model with signals or ports has a region for them, and a port of a chamber opens its whole side.
+A model with signals or ports has a region for them, and none of its ports opens onto a reservoir.
 Walls that block signals may stand anywhere in a chamber without ports, and in one with ports they
 leave a gap to the fluid, over one floor. -/
 def coversDevice : Bool :=
@@ -790,17 +791,18 @@ def coversDevice : Bool :=
   | .chamber _ lattice _ ports =>
     (lattice.isSome || (model.names.signals = 0 && ports.isEmpty)) &&
       model.environment.device.isGap &&
-      ports.all fun port => port.span.isNone && port.reservoir.isNone
+      ports.all (·.reservoir.isNone)
   | .dish .. => true
   | .layout .. => false
 
-/-- **A flow that answers the cells is covered** where they push and a port states its speed. The
-port then says which way the fluid flows, whatever the cells do. Between two ports that hold a
-pressure the cells could turn the flow around, and with it the media that enter. -/
+/-- **A flow that answers the cells is covered** where they push and all ports but one state
+their speed. What enters through each port then follows from the speeds, whatever the cells do.
+Between two ports that hold a pressure the cells could turn the flow around, and with it the media
+that enter. -/
 def coversFeedback : Bool :=
   !model.flowFeedback.enabled || (model.mechanics.enabled &&
     match model.environment.device with
-    | .chamber _ _ _ ports => ports.any (·.statesSpeed)
+    | .chamber _ _ _ ports => ports.countP (!·.statesSpeed) = 1
     | _ => false)
 
 /-- **Covered models**: those whose every feature has a meaning in the library. Their cells grow,
