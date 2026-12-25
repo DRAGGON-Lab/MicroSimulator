@@ -8,15 +8,16 @@ public import MicroSimulator.Document.Format.Model /- Model, Strain.changeCondit
 
 A cell may change its strain where a species is high and change back where it is low. If the two
 conditions can hold at one instant, the cell could change back and forth forever at that instant. If
-they cannot, the level has to travel from the one to the other in between. That takes time, since a
-level changes at a bounded rate, so only so many changes fall in any time. A switch that turns on
-above one level and off below a lower one is such a loop.
+they cannot, the level has to travel from the one to the other in between. That takes time, so only
+so many changes fall in any time. A switch that turns on above one level and off below a lower one
+is such a loop, as in a colony that senses its density by a signal.
 
-`Expression.claims` reads from a condition what it says of single quantities: that a species or a
-property of the cell is at least or at most some number. Two claims are *opposed* where one puts a
-quantity above a number and the other puts it below a lesser one. `Model.unwinds` asks that every
-loop of conditions have two opposed claims along it. It follows all ways through the strains that
-come back to where they began, and gives up on a way as soon as two of its claims are opposed.
+`Expression.claims` reads from a condition what it says of single quantities: that a signal around
+the cell, or a species or a property of it, is at least or at most some number. Two claims are
+*opposed* where one puts a quantity above a number and the other puts it below a lesser one.
+`Model.unwinds` asks that every loop of conditions have two opposed claims along it. It follows all
+ways through the strains that come back to where they began, and gives up on a way as soon as two of
+its claims are opposed.
 
 `exists_opposed` is what this gives: a cell that has gone through as many changes on conditions as
 there are strains has met two opposed claims among them.
@@ -27,6 +28,11 @@ there are strains has met two opposed claims among them.
 namespace MicroSimulator
 
 namespace Document
+
+/-- **The names of the levels of a cell**: the signals around it, its species, and its
+properties. -/
+abbrev _root_.MicroSimulator.Vocabulary.Level (names : Vocabulary) : Type :=
+  Fin names.signals ⊕ Fin names.species ⊕ Fin names.properties
 
 /-- **A claim about a quantity**: it is at least a number, or at most that. -/
 structure Claim (ι : Type*) where
@@ -64,39 +70,41 @@ open Document
 
 variable {κ ξ π : Type*}
 
-/-- **The quantity that an expression is**, if it is a species or a property. -/
-def quantity : Expression κ ξ π → Option (ξ ⊕ π)
-  | species s => some (.inl s)
-  | property p => some (.inr p)
+/-- **The quantity that an expression is**, if it is a signal, a species, or a property. -/
+def quantity : Expression κ ξ π → Option (κ ⊕ ξ ⊕ π)
+  | signal k => some (.inl k)
+  | species s => some (.inr (.inl s))
+  | property p => some (.inr (.inr p))
   | _ => none
 
 /-- What `a ≥ b` says of a quantity, where one side is a quantity and the other a number. -/
-def claimsOfLe : Expression κ ξ π → Expression κ ξ π → List (Claim (ξ ⊕ π))
+def claimsOfLe : Expression κ ξ π → Expression κ ξ π → List (Claim (κ ⊕ ξ ⊕ π))
   | a, constant value => (a.quantity.map fun v => ⟨v, true, value⟩).toList
   | constant value, b => (b.quantity.map fun v => ⟨v, false, value⟩).toList
   | _, _ => []
 
 /-- **What a condition says of single quantities** where it holds. -/
-def claims : Expression κ ξ π → List (Claim (ξ ⊕ π))
+def claims : Expression κ ξ π → List (Claim (κ ⊕ ξ ⊕ π))
   | binary .greater a b | binary .greaterEqual a b => claimsOfLe a b
   | binary .less a b | binary .lessEqual a b => claimsOfLe b a
   | binary .minimum a b | binary .multiply a b => a.claims ++ b.claims
   | _ => []
 
-/-- **The quantities that claims are about**: the species and the properties of a cell. -/
-def _root_.MicroSimulator.Scope.levels (scope : Scope κ ξ π) : ξ ⊕ π → ℝ :=
-  Sum.elim scope.species scope.property
+/-- **The quantities that claims are about**: the signals around a cell, and its species and
+properties. -/
+def _root_.MicroSimulator.Scope.levels (scope : Scope κ ξ π) : κ ⊕ ξ ⊕ π → ℝ :=
+  Sum.elim scope.signal (Sum.elim scope.species scope.property)
 
 variable {scope : Scope κ ξ π}
 
 /-- The value of a quantity is its level. -/
-theorem value_of_quantity {a : Expression κ ξ π} {v : ξ ⊕ π} (is : a.quantity = some v) :
+theorem value_of_quantity {a : Expression κ ξ π} {v : κ ⊕ ξ ⊕ π} (is : a.quantity = some v) :
     a.value scope = scope.levels v := by
   cases a <;> simp only [quantity, Option.some.injEq, reduceCtorEq] at is <;> subst is <;> rfl
 
 /-- What a comparison says holds where the comparison does. -/
 theorem holds_of_mem_claimsOfLe {a b : Expression κ ξ π} (le : b.value scope ≤ a.value scope)
-    {claim : Claim (ξ ⊕ π)} (mem : claim ∈ claimsOfLe a b) : claim.Holds scope.levels := by
+    {claim : Claim (κ ⊕ ξ ⊕ π)} (mem : claim ∈ claimsOfLe a b) : claim.Holds scope.levels := by
   unfold claimsOfLe at mem
   split at mem
   · simp only [Option.mem_toList, Option.map_eq_some_iff] at mem
@@ -118,7 +126,7 @@ private theorem of_verdict {p : Prop} [Decidable p] (due : 0 ≤ verdict (if p t
 
 /-- **What a condition says holds where the condition is met.** -/
 theorem holds_of_mem_claims {e : Expression κ ξ π} (due : 0 ≤ e.margin scope)
-    {claim : Claim (ξ ⊕ π)} (mem : claim ∈ e.claims) : claim.Holds scope.levels := by
+    {claim : Claim (κ ⊕ ξ ⊕ π)} (mem : claim ∈ e.claims) : claim.Holds scope.levels := by
   classical
   induction e with
   | binary op a b iha ihb =>
@@ -146,7 +154,7 @@ variable (model : Model)
 /-- **What changes a cell of a strain on a condition**: the strain that it becomes one of, and what
 the condition says. -/
 def switchesOf (s : Fin model.names.strains) : List (Fin model.names.strains ×
-    List (Claim (Fin model.names.species ⊕ Fin model.names.properties))) :=
+    List (Claim model.names.Level)) :=
   (model.strain s).transitions.filterMap fun change => match change.trigger with
     | .condition condition => some (change.target, condition.claims)
     | .neighbors .. => none
@@ -154,7 +162,7 @@ def switchesOf (s : Fin model.names.strains) : List (Fin model.names.strains ×
 /-- **All ways back to a strain have opposed claims along them**, if they take at most so many
 changes from the strain `s` on, and `met` is what the conditions before said. -/
 def unwindsFrom (home : Fin model.names.strains) : ℕ → Fin model.names.strains →
-    List (Claim (Fin model.names.species ⊕ Fin model.names.properties)) → Bool
+    List (Claim model.names.Level) → Bool
   | 0, _, _ => true
   | n + 1, s, met => (model.switchesOf s).all fun change =>
     Claim.areApart (met ++ change.2) ||
@@ -169,12 +177,12 @@ variable {model}
 /-- A way back to a strain has opposed claims along it. -/
 private theorem areApart_of_unwindsFrom {home : Fin model.names.strains} {n : ℕ}
     {s : ℕ → Fin model.names.strains}
-    {claims : ℕ → List (Claim (Fin model.names.species ⊕ Fin model.names.properties))}
-    {met : List (Claim (Fin model.names.species ⊕ Fin model.names.properties))}
+    {claims : ℕ → List (Claim model.names.Level)}
+    {met : List (Claim model.names.Level)}
     (unwinds : model.unwindsFrom home n (s 0) met) {m : ℕ} (m_lt : m < n)
     (steps : ∀ j ≤ m, (s (j + 1), claims j) ∈ model.switchesOf (s j)) (back : s (m + 1) = home) :
     Claim.areApart (met ++ (List.range (m + 1)).flatMap claims) := by
-  have grows {some : List (Claim (Fin model.names.species ⊕ Fin model.names.properties))} (more)
+  have grows {some : List (Claim model.names.Level)} (more)
       (apart : Claim.areApart some) : Claim.areApart (some ++ more) := by
     simp only [Claim.areApart, List.any_eq_true] at apart ⊢
     obtain ⟨high, high_mem, low, low_mem, opposed⟩ := apart
@@ -197,7 +205,7 @@ private theorem areApart_of_unwindsFrom {home : Fin model.names.strains} {n : �
 /-- **Opposed claims are met again and again.** Of as many changes on conditions as there are
 strains, two have conditions that are opposed. -/
 theorem exists_opposed (unwinds : model.unwinds) {s : ℕ → Fin model.names.strains}
-    {claims : ℕ → List (Claim (Fin model.names.species ⊕ Fin model.names.properties))}
+    {claims : ℕ → List (Claim model.names.Level)}
     (steps : ∀ j < model.names.strains, (s (j + 1), claims j) ∈ model.switchesOf (s j)) :
     ∃ i < model.names.strains, ∃ j < model.names.strains, ∃ high ∈ claims i, ∃ low ∈ claims j,
       high.isOpposed low := by
@@ -225,8 +233,8 @@ theorem exists_gap (model : Model) : ∃ δ : ℝ, 0 < δ ∧
         (low.value : ℝ) + δ ≤ high.value := by
   let all := (List.finRange model.names.strains).flatMap fun s =>
     (model.switchesOf s).flatMap (·.2)
-  have least (list : List (Claim (Fin model.names.species ⊕ Fin model.names.properties) ×
-      Claim (Fin model.names.species ⊕ Fin model.names.properties))) : ∃ δ : ℝ, 0 < δ ∧
+  have least (list : List (Claim model.names.Level ×
+      Claim model.names.Level)) : ∃ δ : ℝ, 0 < δ ∧
         ∀ pair ∈ list, pair.1.isOpposed pair.2 → (pair.2.value : ℝ) + δ ≤ pair.1.value := by
     induction list with
     | nil => exact ⟨1, one_pos, by simp⟩

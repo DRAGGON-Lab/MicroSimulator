@@ -547,8 +547,9 @@ theorem isOrderly_jump {now : model.Posture} (orderly : now.IsOrderly r₀) (i :
   exacts [orderly.remove i, orderly.divide _ _ _ _ _, orderly.change i _]
 
 /-- **The events on conditions that are left to each cell** of a colony, by its name. -/
-def AreLeft (V t₀ T : ℝ) (state : model.State) (left : Name → ℕ) : Prop :=
-  ∀ i : state.alive, HasLeft V t₀ T state.t (state.cell i) (left i)
+def AreLeft (watch : model.Watch) (V t₀ T : ℝ) (state : model.State) (left : Name → ℕ) : Prop :=
+  ∀ i : state.alive, HasLeft watch V t₀ T state.t (state.cell i).mark
+    (watch.trait state.c (state.cell i)) (left i)
 
 /-- **The most events that can still come** in a colony of a document. -/
 noncomputable abbrev potential (draws : Draws model.names.Chance) (left : Name → ℕ) (R : ℕ) (W : ℝ)
@@ -560,22 +561,24 @@ a death leaves less of `2 B - m n`, by at least `m`, and one division or death l
 change of strain leaves both as they are, and so do a joint and links that let go. -/
 theorem jump_le (unwinds : model.unwinds) (r₀_pos : 0 < r₀) {now : model.Posture}
     (orderly : now.IsOrderly r₀) {i : now.alive} (due : ∃ kind, 0 ≤ model.margin now i kind)
-    (u : ℕ → unitInterval) {V t₀ T : ℝ} (V_nonneg : 0 ≤ V) (later : t₀ ≤ now.t)
-    (short : now.t ≤ t₀ + T) {left : Name → ℕ} (areLeft : AreLeft V t₀ T now.toState left) :
-    ∃ left', AreLeft V t₀ T (model.jump now i u) left' ∧
+    (u : ℕ → unitInterval) {watch : model.Watch}
+    (shows : watch.Shows (levelsOf (model.reading now i)) (watch.trait now.c (now.cell i)))
+    {V t₀ T : ℝ} (V_nonneg : 0 ≤ V) (later : t₀ ≤ now.t)
+    (short : now.t ≤ t₀ + T) {left : Name → ℕ} (areLeft : AreLeft watch V t₀ T now.toState left) :
+    ∃ left', AreLeft watch V t₀ T (model.jump now i u) left' ∧
       ((2 * (model.jump now i u).biomass -
             2 * Real.pi * r₀ ^ 3 * (model.jump now i u).alive.card + 2 * Real.pi * r₀ ^ 3 ≤
             2 * now.biomass - 2 * Real.pi * r₀ ^ 3 * now.alive.card ∧
           ∀ (draws : Draws model.names.Chance) W D,
-            potential draws left' (model.mostLeft V T) W D (model.jump now i u) + 1 ≤
-              potential draws left (model.mostLeft V T) W (D + 1) now.toState) ∨
+            potential draws left' (mostLeft watch V T) W D (model.jump now i u) + 1 ≤
+              potential draws left (mostLeft watch V T) W (D + 1) now.toState) ∨
         (2 * (model.jump now i u).biomass -
             2 * Real.pi * r₀ ^ 3 * (model.jump now i u).alive.card =
             2 * now.biomass - 2 * Real.pi * r₀ ^ 3 * now.alive.card ∧
           (model.jump now i u).biomass = now.biomass ∧
           ∀ (draws : Draws model.names.Chance) W D,
-            potential draws left' (model.mostLeft V T) W D (model.jump now i u) + 1 ≤
-              potential draws left (model.mostLeft V T) W D now.toState)) := by
+            potential draws left' (mostLeft watch V T) W D (model.jump now i u) + 1 ≤
+              potential draws left (mostLeft watch V T) W D now.toState)) := by
   unfold jump
   dsimp only
   split_ifs with leaves divides
@@ -589,12 +592,12 @@ theorem jump_le (unwinds : model.unwinds) (r₀_pos : 0 < r₀) {now : model.Pos
     linarith
   · have fresh := orderly.isFresh i
     -- what a cell that was there has left, and as much as any for a daughter
-    suffices new : ∀ next : model.State, next.t = now.t →
+    suffices new : ∀ next : model.State, next.t = now.t → next.c = now.c →
         (∀ (j : next.alive) (before : ↑j ∈ now.alive), next.cell j = now.cell ⟨j, before⟩) →
-        AreLeft V t₀ T next fun name => if before : name ∈ now.alive then left name else
+        AreLeft watch V t₀ T next fun name => if before : name ∈ now.alive then left name else
           if new : name ∈ next.alive then
-            model.mostSwitches V T + loosenings (next.cell ⟨name, new⟩).mark else 0 by
-      refine ⟨_, new _ rfl fun j before => ?_, .inl ⟨?_, fun _ _ _ =>
+            mostSwitches watch V T + loosenings (next.cell ⟨name, new⟩).mark else 0 by
+      refine ⟨_, new _ rfl rfl fun j before => ?_, .inl ⟨?_, fun _ _ _ =>
         State.potential_divide (fun j => dite_eq_left j.2) (fun second => ?_) _ _ _ _ fresh⟩⟩
       · rcases State.divide_cases _ _ _ _ j with ⟨second, name_eq, _⟩ | ⟨_, _, same⟩
         exacts [absurd (name_eq ▸ before) (fresh second), same]
@@ -605,14 +608,14 @@ theorem jump_le (unwinds : model.unwinds) (r₀_pos : 0 < r₀) {now : model.Pos
       · rw [dite_eq_right (fresh second)]
         split_ifs
         exacts [Nat.add_le_add_left (loosenings_le _) _, Nat.zero_le _]
-    intro next t_eq same j
+    intro next t_eq c_eq same j
     beta_reduce
     by_cases before : ↑j ∈ now.alive
-    · rw [dite_eq_left before, same j before, t_eq]
+    · rw [dite_eq_left before, same j before, t_eq, c_eq]
       exact areLeft ⟨j, before⟩
     · rw [dite_eq_right before, dite_eq_left j.2]
-      exact hasLeft_most _ _ _ _ _
-  · obtain ⟨c, less, has⟩ := (areLeft i).exists_lt unwinds V_nonneg later short
+      exact hasLeft_most _ _ _ _ _ _ _
+  · obtain ⟨c, less, has⟩ := (areLeft i).exists_lt unwinds V_nonneg later short shows
       (change_of_due leaves divides due)
     refine ⟨Function.update left i c, fun (j : now.alive) => ?_,
       .inr ⟨?_, State.biomass_change _ _, fun _ _ _ => State.potential_change less⟩⟩
@@ -712,37 +715,39 @@ theorem after_le (unwinds : model.unwinds) (r₀_pos : 0 < r₀)
     (due : model.events.IsDue draws now i)
     {L W : ℝ} (L_nonneg : 0 ≤ L) (L_le : L ≤ W)
     (passed_le : ∀ (j : now.alive) sort, passed draws now.toState j sort ≤ L)
+    {watch : model.Watch}
+    (shows : watch.Shows (levelsOf (model.reading now i)) (watch.trait now.c (now.cell i)))
     {V t₀ T : ℝ} (V_nonneg : 0 ≤ V) (later : t₀ ≤ now.t) (short : now.t ≤ t₀ + T)
-    {left : Name → ℕ} (areLeft : AreLeft V t₀ T now.toState left) :
+    {left : Name → ℕ} (areLeft : AreLeft watch V t₀ T now.toState left) :
     (model.events.after draws now i).IsOrderly r₀ ∧
       (∀ j sort, passed draws (model.events.after draws now i) j sort ≤ L) ∧
-      ∃ left', AreLeft V t₀ T (model.events.after draws now i) left' ∧
+      ∃ left', AreLeft watch V t₀ T (model.events.after draws now i) left' ∧
       ((2 * (model.events.after draws now i).biomass -
             2 * Real.pi * r₀ ^ 3 * (model.events.after draws now i).alive.card +
               2 * Real.pi * r₀ ^ 3 ≤
             2 * now.biomass - 2 * Real.pi * r₀ ^ 3 * now.alive.card ∧
           ∀ D,
-            potential draws left' (model.mostLeft V T) W D (model.events.after draws now i) + 1 ≤
-            potential draws left (model.mostLeft V T) W (D + 1) now.toState) ∨
+            potential draws left' (mostLeft watch V T) W D (model.events.after draws now i) + 1 ≤
+            potential draws left (mostLeft watch V T) W (D + 1) now.toState) ∨
         (2 * (model.events.after draws now i).biomass -
             2 * Real.pi * r₀ ^ 3 * (model.events.after draws now i).alive.card =
             2 * now.biomass - 2 * Real.pi * r₀ ^ 3 * now.alive.card ∧
           (model.events.after draws now i).biomass = now.biomass ∧
           ∀ D,
-            potential draws left' (model.mostLeft V T) W D (model.events.after draws now i) + 1 ≤
-            potential draws left (model.mostLeft V T) W D now.toState) ∨
+            potential draws left' (mostLeft watch V T) W D (model.events.after draws now i) + 1 ≤
+            potential draws left (mostLeft watch V T) W D now.toState) ∨
         (model.events.after draws now i).alive.card = now.alive.card + 1 ∧
           now.biomass + 2 * Real.pi * r₀ ^ 3 ≤ (model.events.after draws now i).biomass ∧
           ∃ sort, (now.cell i).chances sort < draws.most i sort W ∧
             model.shedsNow (now.cell i).mark.strain ∧
             ∀ D,
-            potential draws left' (model.mostLeft V T) W D (model.events.after draws now i) + 1 ≤
-              potential draws left (model.mostLeft V T) W D now.toState +
-                draws.ofBirth (model.mostLeft V T) W D
+            potential draws left' (mostLeft watch V T) W D (model.events.after draws now i) + 1 ≤
+              potential draws left (mostLeft watch V T) W D now.toState +
+                draws.ofBirth (mostLeft watch V T) W D
                   (Name.shed i (Encodable.encode sort) ((now.cell i).chances sort))) := by
   rcases after_cases due with ⟨some, after_eq⟩ | ⟨_, sort, long, after_eq⟩ <;> rw [after_eq]
   · obtain ⟨left', areLeft', less⟩ := jump_le unwinds r₀_pos orderly some
-      (draws.ofDivision i) V_nonneg later short areLeft
+      (draws.ofDivision i) shows V_nonneg later short areLeft
     refine ⟨isOrderly_jump orderly i _, fun j sort => ?_, left', areLeft',
       less.imp (.imp_right (· draws W)) fun ⟨same, whole, less⟩ =>
         .inl ⟨same, whole, less draws W⟩⟩
@@ -775,13 +780,13 @@ theorem after_le (unwinds : model.unwinds) (r₀_pos : 0 < r₀)
             (passed_le j other)
     -- what is left to the cells that were there
     set after := model.struck (now.cell i) sort (draws.ofChance i (now.cell i) sort)
-    set c := model.mostSwitches V T + loosenings after.mark
-    have c_le : c ≤ model.mostLeft V T := Nat.add_le_add_left (loosenings_le _) _
-    have remain : AreLeft V t₀ T (now.toState.strike i after) (Function.update left i c) :=
+    set c := mostSwitches watch V T + loosenings after.mark
+    have c_le : c ≤ mostLeft watch V T := Nat.add_le_add_left (loosenings_le _) _
+    have remain : AreLeft watch V t₀ T (now.toState.strike i after) (Function.update left i c) :=
       fun (j : now.alive) => by
         by_cases own : j = i
         · rw [own, State.cell_strike_self, Function.update_self]
-          exact hasLeft_most _ _ _ _ _
+          exact hasLeft_most _ _ _ _ _ _ _
         · rw [State.cell_strike_of_ne _ _ _ own,
             Function.update_of_ne (Subtype.coe_injective.ne own)]
           exact areLeft j
@@ -799,7 +804,7 @@ theorem after_le (unwinds : model.unwinds) (r₀_pos : 0 < r₀)
       have orderly' := orderly.shed (sort := sort) struck thick pressed rfl
       set born := model.particle m x (draws.ofChance i (now.cell i) sort)
       refine ⟨orderly', fun j other => ?_, Function.update (Function.update left i c) _
-        (model.mostSwitches V T + loosenings born.mark), fun j => ?_, .inr (.inr
+        (mostSwitches watch V T + loosenings born.mark), fun j => ?_, .inr (.inr
           ⟨Finset.card_insert_of_notMem new, ?_, sort, fewer, decide_eq_true ⟨m, sheds⟩, fun D =>
             State.potential_shed c_le (Nat.add_le_add_left (loosenings_le _) _) struck fewer new
               rfl⟩)⟩
@@ -816,7 +821,7 @@ theorem after_le (unwinds : model.unwinds) (r₀_pos : 0 < r₀)
           exact remain ⟨j, before⟩
         · obtain ⟨eq, name_eq⟩ := now.toState.cell_shed_of_notMem i _ j before
           rw [eq, name_eq, Function.update_self]
-          exact hasLeft_most _ _ _ _ _
+          exact hasLeft_most _ _ _ _ _ _ _
       · rw [State.biomass_shed struck new]
         exact add_le_add le_rfl (Rod.le_B _ r₀_pos.le thick)
 
@@ -871,6 +876,9 @@ it may shed, if no more than `P` can come of one. -/
 theorem card_events_le (unwinds : model.unwinds) (r₀_pos : 0 < r₀)
     (round : ∀ m, r₀ ≤ ((model.strain m).radius : ℚ)) (endless : draws.IsEndless)
     (orderly : start.IsOrderly r₀) (run : model.coupled.IsJoined draws start N stretch)
+    {watch : model.Watch} (shows : ∀ j ≤ N, ∀ i : (stretch j).stop.alive,
+      watch.Shows (levelsOf (model.reading ((stretch j).posture (stretch j).length) i))
+        (watch.trait (stretch j).stop.c ((stretch j).stop.cell i)))
     {G Λ T U V : ℝ} {D S P : ℕ}
     (gain : ∀ n ≤ N, ∑ j ∈ Finset.range n,
       ((stretch j).stop.biomass - (stretch j).start.biomass) + shedOver stretch n ≤ G)
@@ -878,18 +886,18 @@ theorem card_events_le (unwinds : model.unwinds) (r₀_pos : 0 < r₀)
     (births : ∀ j < N, ∀ i : (stretch j).stop.alive,
       model.shedsNow ((stretch j).stop.cell i).mark.strain →
         ∀ sort, ∀ count < draws.most i sort (U + Λ * T),
-          draws.ofBirth (model.mostLeft V T) (U + Λ * T) D
+          draws.ofBirth (mostLeft watch V T) (U + Λ * T) D
             (Name.shed i (Encodable.encode sort) count) ≤ P)
     (enough : 2 * (start.biomass + G) ≤ D * (2 * Real.pi * r₀ ^ 3)) (Λ_nonneg : 0 ≤ Λ)
     (U_nonneg : 0 ≤ U) (hazard_le : ∀ j ≤ N, ∀ t ∈ Icc 0 (stretch j).length, ∀ i sort,
       model.hazard ((stretch j).posture t) i sort ≤ Λ)
     (passed_le : ∀ i sort, passed draws start i sort ≤ U) (V_nonneg : 0 ≤ V)
-    (slow : ∀ j ≤ N, ∀ i v, |levelsOf ((stretch j).stop.cell i) v -
-      levelsOf ((stretch j).start.cell i) v| ≤ V * (stretch j).length)
+    (slow : ∀ j ≤ N, ∀ i v, |watch.trait (stretch j).stop.c ((stretch j).stop.cell i) v -
+      watch.trait (stretch j).start.c ((stretch j).start.cell i) v| ≤ V * (stretch j).length)
     (short : ∑ j ∈ Finset.range (N + 1), (stretch j).length ≤ T) :
-    N ≤ potential draws (fun _ => model.mostLeft V T) (model.mostLeft V T) (U + Λ * T) D start +
+    N ≤ potential draws (fun _ => mostLeft watch V T) (mostLeft watch V T) (U + Λ * T) D start +
       S * P := by
-  set R := model.mostLeft V T with R_eq
+  set R := mostLeft watch V T with R_eq
   set m := 2 * Real.pi * r₀ ^ 3 with m_eq
   have m_pos : 0 < m := by positivity
   let level (state : model.State) : ℝ := 2 * state.biomass - m * state.alive.card
@@ -906,7 +914,7 @@ theorem card_events_le (unwinds : model.unwinds) (r₀_pos : 0 < r₀)
       (∀ i sort, passed draws (stretch n).start i sort ≤
         U + Λ * ∑ j ∈ Finset.range n, (stretch j).length) ∧
       (stretch n).start.t = start.t + ∑ j ∈ Finset.range n, (stretch j).length ∧
-      ∃ left, AreLeft V start.t T (stretch n).start left ∧
+      ∃ left, AreLeft watch V start.t T (stretch n).start left ∧
       ∃ d E s : ℕ, d + E = D ∧ s * m ≤ shedOver stretch n ∧
         level (stretch n).start + d * m ≤ level start +
           2 * (∑ j ∈ Finset.range n, ((stretch j).stop.biomass - (stretch j).start.biomass) +
@@ -919,13 +927,13 @@ theorem card_events_le (unwinds : model.unwinds) (r₀_pos : 0 < r₀)
       intro _
       rw [run.starts]
       let left (name : Name) : ℕ := if alive : name ∈ start.alive then
-        model.mostSwitches V T + loosenings (start.cell ⟨name, alive⟩).mark else 0
+        mostSwitches watch V T + loosenings (start.cell ⟨name, alive⟩).mark else 0
       have left_eq (i : start.alive) : left i =
-          model.mostSwitches V T + loosenings (start.cell i).mark := dite_eq_left i.2
+          mostSwitches watch V T + loosenings (start.cell i).mark := dite_eq_left i.2
       refine ⟨orderly, by simpa using passed_le, by simp, left, fun i => ?_, 0, D, 0, by simp,
         by simp [shedOver], by simp [shedOver], ?_⟩
       · rw [left_eq]
-        exact hasLeft_most _ _ _ _ _
+        exact hasLeft_most _ _ _ _ _ _ _
       · have : potential draws left R (U + Λ * T) D start ≤
             potential draws (fun _ => R) R (U + Λ * T) D start :=
           Finset.sum_le_sum fun i _ => Nat.add_le_add_right (Nat.add_le_add_left
@@ -973,8 +981,11 @@ theorem card_events_le (unwinds : model.unwinds) (r₀_pos : 0 < r₀)
           start.t + ∑ j ∈ Finset.range (n + 1), (stretch j).length := by
         change (stretch n).start.t + (stretch n).length = _
         rw [clock, Finset.sum_range_succ, add_assoc]
-      have areLeft' : AreLeft V start.t T (stretch n).stop left := fun i =>
-        (areLeft i).wait (le_add_of_nonneg_right length_nonneg) (solves.mark _ last i) fun v =>
+      have areLeft' : AreLeft watch V start.t T (stretch n).stop left := fun i => by
+        have mark_eq : ((stretch n).stop.cell i).mark = ((stretch n).start.cell i).mark :=
+          solves.mark _ last i
+        rw [mark_eq]
+        exact (areLeft i).wait (le_add_of_nonneg_right length_nonneg) fun v =>
           (slow n n_le i v).trans_eq (by
             change _ = V * ((stretch n).start.t + (stretch n).length - (stretch n).start.t)
             ring)
@@ -994,7 +1005,7 @@ theorem card_events_le (unwinds : model.unwinds) (r₀_pos : 0 < r₀)
         endless after next.1
         (add_nonneg U_nonneg (mul_nonneg Λ_nonneg lengths_nonneg))
         (add_le_add le_rfl (mul_le_mul_of_nonneg_left (part (Nat.le_succ_of_le n_lt)) Λ_nonneg))
-        waited' V_nonneg (clock'.ge.trans' (le_add_of_nonneg_right lengths_nonneg))
+        waited' (shows n n_le i) V_nonneg (clock'.ge.trans' (le_add_of_nonneg_right lengths_nonneg))
         (clock'.trans_le (add_le_add le_rfl (part (Nat.le_succ_of_le n_lt)))) areLeft'
       have start_eq' : (stretch (n + 1)).start = model.events.after draws _ i := start_eq
       rw [← start_eq'] at orderly' passed' areLeft'' change

@@ -401,6 +401,49 @@ theorem exists_making_le (sound : model.isSound) (K : ℝ) :
   exact ((makes s reach now range bears le i).trans (Finset.single_le_sum
     (fun s _ => E_nonneg s) (Finset.mem_univ s))).trans (le_add_of_nonneg_left G_nonneg)
 
+/-- A rule whose bound meets some condition has a bound. -/
+private theorem meets_weaker {rule : Option (Rule model.names)} {known : model.names.Known}
+    {condition : model.names.Bound → Bool} (meets : Strain.meets rule known condition) :
+    Strain.meets rule known fun _ => true := by
+  cases rule with
+  | none => rfl
+  | some rule =>
+    obtain ⟨x, x_eq, _⟩ := (Option.any_eq_true _ _).mp meets
+    exact (Option.any_eq_true _ _).mpr ⟨x, x_eq, rfl⟩
+
+/-- **One bound for what a cell does to the signals**: how much it gives or takes of each, and how
+fast each unit of its biomass breaks each down. -/
+theorem exists_handling_le (sound : model.isSound) (K : ℝ) :
+    ∃ Λ : ℝ, 0 ≤ Λ ∧ ∀ (reach : ℝ) (now : model.Posture)
+      (_ : InRange limits reach now.toState) (_ : model.Bears now),
+      (∀ v, quantities now.toState reach v ≤ K) → ∀ i k,
+        |(model.strainOf now i).valueOf (model.reading now i)
+          (model.growing now i * (now.cell i).rest.B) ((model.strainOf now i).exchange k)| ≤ Λ ∧
+        |(model.strainOf now i).valueOf (model.reading now i) 0
+          ((model.strainOf now i).degradation k)| ≤ Λ := by
+  choose E E_nonneg gives using fun k => exists_size_le_of limits sound
+    (fun n reading share => |(model.strain n).valueOf reading
+      ((model.strain n).growthRate reading * share * reading.cell.rest.B)
+        ((model.strain n).exchange k)|)
+    (fun n => model.rise n ((model.strain n).exchange k) ++
+      model.fall n ((model.strain n).exchange k))
+    (fun K n => exists_abs_rate_le ((Strain.facts (isSound_strain sound n)).exchange k)
+      limits.finite K) K
+  choose B B_nonneg breaks using fun k => exists_size_le_of limits sound
+    (fun n reading _ => |(model.strain n).valueOf reading 0 ((model.strain n).degradation k)|)
+    (fun n => model.rise n ((model.strain n).degradation k) ++
+      model.fall n ((model.strain n).degradation k))
+    (fun K n => exists_abs_valueOf_le (meets_weaker
+      ((Strain.facts (isSound_strain sound n)).degradation k)) limits.finite K) K
+  have first : 0 ≤ ∑ k, E k := Finset.sum_nonneg fun k _ => E_nonneg k
+  have second : 0 ≤ ∑ k, B k := Finset.sum_nonneg fun k _ => B_nonneg k
+  refine ⟨∑ k, E k + ∑ k, B k, add_nonneg first second,
+    fun reach now range bears le i k => ⟨?_, ?_⟩⟩
+  · exact ((gives k reach now range bears le i).trans (Finset.single_le_sum
+      (fun k _ => E_nonneg k) (Finset.mem_univ k))).trans (le_add_of_nonneg_right second)
+  · exact ((breaks k reach now range bears le i).trans (Finset.single_le_sum
+      (fun k _ => B_nonneg k) (Finset.mem_univ k))).trans (le_add_of_nonneg_left first)
+
 /-- The propensity of the reaction of number `j` of each strain. -/
 private def propensityOf (model : Model) (j : Fin model.names.reactions)
     (s : Fin model.names.strains) : Option (Rule model.names) :=
@@ -853,6 +896,29 @@ private theorem exists_flowing_le (sound : model.isSound)
   have product : 0 ≤ T * now.biomass := by positivity
   have : 0 ≤ 4 * D + 9 * (D * S) + 4 * (H / B₀) := by positivity
   nlinarith
+
+/-- **One bound for the flow** of a colony whose quantities are at most `K`. -/
+theorem exists_flow_le (sound : model.isSound) (K : ℝ) :
+    ∃ U : ℝ, 0 ≤ U ∧ ∀ (reach t : ℝ) (now : Instant model.device (Fin model.names.signals)
+      (Fin model.names.species) model.names.Chance (Mark model.names))
+      (_ : InRange limits reach now.toState) (_ : model.Bears now.toPosture),
+      model.coupled.flow.Solves t (model.coupled.body now) now.u →
+      (∀ v, quantities now.toState reach v ≤ K) → ‖now.u‖ ≤ U := by
+  by_cases answers : model.answers
+  · obtain ⟨C, C_nonneg, flow_le⟩ := exists_flowing_le limits sound answers K
+    obtain ⟨S, S_nonneg, spread_le⟩ := exists_total_le_of_le model.spread K
+    refine ⟨C * (1 + S * |K|), by positivity, fun reach t now range bears solves le =>
+      (flow_le reach t now range bears solves fun _ _ v _ => le v).trans ?_⟩
+    have mass : now.biomass ≤ |K| := (le .biomass).trans (le_abs_self K)
+    have mass_nonneg : 0 ≤ now.biomass := range.quantities_nonneg .biomass
+    have := spread_le _ range.quantities_nonneg fun _ _ v _ => le v
+    gcongr
+  · obtain ⟨U, U_nonneg, fluid_le⟩ := model.exists_norm_fluid_le
+    refine ⟨U, U_nonneg, fun reach t now range bears solves _ => ?_⟩
+    have law : model.coupled.flow = .given fun t => (model.fluid t).1 := ite_eq_right answers
+    rw [law] at solves
+    rw [show now.u = (model.fluid t).1 from solves]
+    exact fluid_le t
 
 /-- **What a cell feels of the fluid** is no more than the check says. -/
 private theorem exists_felt_le (sound : model.isSound)

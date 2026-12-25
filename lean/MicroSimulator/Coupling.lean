@@ -12,6 +12,7 @@ public import MicroSimulator.Coupling.Exchange.PressureRise
 public import MicroSimulator.Coupling.Exchange.MomentumExchange
 public import MicroSimulator.Coupling.Model.State
 public import MicroSimulator.Coupling.Model.CoupledModel
+public import MicroSimulator.Coupling.Model.SeenSignals
 public import MicroSimulator.Coupling.Model.Solution
 public import MicroSimulator.Coupling.Model.NearState
 public import MicroSimulator.Coupling.Model.RandomState
@@ -25,6 +26,7 @@ public import MicroSimulator.Coupling.History.Division
 public import MicroSimulator.Coupling.Colony.MovingColony
 public import MicroSimulator.Coupling.Colony.MovingCourse
 public import MicroSimulator.Coupling.Colony.AboveLevels
+public import MicroSimulator.Coupling.Colony.BelowBound
 public import MicroSimulator.Coupling.Colony.AnsweringLevels
 public import MicroSimulator.Coupling.Colony.AnsweringFlow
 public import MicroSimulator.Coupling.Colony.NearColony

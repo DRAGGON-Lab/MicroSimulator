@@ -478,6 +478,12 @@ theorem InRange.after {draws : Draws model.names.Chance} {now : model.Posture}
   rcases after_cases due with ⟨_, after_eq⟩ | ⟨_, _, _, after_eq⟩ <;> rw [after_eq]
   exacts [(within.jump i _).mono (le_reachAfter _ _ _ _), within.chance i _ _]
 
+/-- **An event leaves the signals as they are**, whichever it is. -/
+theorem after_c {draws : Draws model.names.Chance} {now : model.Posture} {i : now.alive}
+    (due : model.events.IsDue draws now i) : (model.events.after draws now i).c = now.c := by
+  rcases after_cases due with ⟨_, after_eq⟩ | ⟨_, _, _, after_eq⟩ <;> rw [after_eq]
+  exacts [jump_c _ _ _, model.chance_c _ _ _ _]
+
 /-- **What one cell does not carry on its own**: all of the quantities but the levels of the species
 and the counts, which `Lineage` follows along the lines of cells. -/
 def _root_.MicroSimulator.Document.Quantity.IsShared {names : Vocabulary} :

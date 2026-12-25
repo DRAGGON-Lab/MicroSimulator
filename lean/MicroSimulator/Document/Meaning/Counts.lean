@@ -329,10 +329,14 @@ theorem strainAfter_cases (s : Fin model.names.strains) (sort : model.names.Chan
       exact .inr (List.any_eq_true.mpr ⟨change, mem, (Bool.and_eq_true _ _ ▸ holds).2⟩)
     · exact .inl rfl
 
-/-- The levels of the species and the values of the properties of a cell. -/
-def levelsOf (cell : model.names.Cell) :
-    Fin model.names.species ⊕ Fin model.names.properties → ℝ :=
+/-- **The levels of a cell**: of its species, and of its properties. -/
+def _root_.MicroSimulator.Cell.levels {names : Vocabulary} (cell : names.Cell) :
+    Fin names.species ⊕ Fin names.properties → ℝ :=
   Sum.elim cell.q cell.mark.property
+
+/-- **The levels that a cell reads**: of the signals around it, and its own. -/
+def levelsOf (reading : model.names.Reading) : model.names.Level → ℝ :=
+  Sum.elim reading.c reading.cell.levels
 
 /-- **A cell to which a change on a condition is due** goes through one that the document lists, and
 what its condition says holds. -/
@@ -340,7 +344,7 @@ theorem exists_switch {now : Posture model} {i : now.alive}
     (some : ∃ k, 0 ≤ model.margin now i (.change k)) :
     ∃ claims, ((model.changed now i).mark.strain, claims) ∈
         model.switchesOf (now.cell i).mark.strain ∧
-      ∀ claim ∈ claims, claim.Holds (levelsOf (now.cell i)) := by
+      ∀ claim ∈ claims, claim.Holds (levelsOf (model.reading now i)) := by
   classical
   obtain ⟨k, past⟩ := some
   change ∃ claims, (model.nextOf (now.cell i).mark.strain
@@ -363,8 +367,9 @@ theorem exists_switch {now : Posture model} {i : now.alive}
       | neighbors => norm_num [listed] at due
       | condition condition =>
         simp only [listed, Option.bind_some, Option.elim_some] at due
-        exact ⟨condition.claims, List.mem_filterMap.mpr ⟨_, List.mem_of_getElem? listed, rfl⟩,
-          fun claim mem => Expression.holds_of_mem_claims due mem⟩
+        exact ⟨condition.claims,
+          List.mem_filterMap.mpr ⟨_, List.mem_of_getElem? listed, rfl⟩,
+          fun _ => Expression.holds_of_mem_claims due⟩
 
 /-- **How much holds a cell that can let go**: the joint at its upper tip, and the links of each
 pole. -/

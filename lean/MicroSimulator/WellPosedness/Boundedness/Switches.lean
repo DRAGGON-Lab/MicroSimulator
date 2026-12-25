@@ -7,9 +7,12 @@ public import MicroSimulator.Document.Meaning.Counts /- exists_switch, levelsOf 
 
 Conditions may lead a cell from one strain to another and back, but two that lie on such a loop have
 opposed claims, as `Document.Check.Loops` says. One puts a level above a number and the other puts
-it below a lesser one, and over all conditions the two numbers are apart by at least some `δ`,
-`Model.gap`. So a cell whose levels change at speeds of at most `V` needs at least the time `δ / V`
-for as many changes as there are strains.
+it below a lesser one. The levels of a cell are its species and properties, and the signals that it
+reads. What it reads may change at any speed, so the argument goes by *traits* of the cell that
+change at speeds of at most `V`. A `Model.Watch` is a choice of traits which tell opposed claims
+apart: one of them differs by at least some `δ` between two cells of which opposed claims hold. So a
+cell needs at least the time `δ / V` for as many changes as there are strains. `Watch` finds such
+traits.
 
 `Model.HasSwitched` says that a cell has gone through `n` changes on conditions since the time `t₀`,
 one after the other. It holds for no changes at all, it is kept while time passes, and one more
@@ -24,22 +27,37 @@ stays whole: the changes of strain that it has not gone through, and what can st
 
 namespace MicroSimulator.Model
 
-open Document
+open Document MeasureTheory
 
 variable {model : Model}
 
-/-- **How far opposed claims are apart**, at the least. -/
-noncomputable def gap (model : Model) : ℝ := (exists_gap model).choose
-
-/-- They are apart. -/
-theorem gap_pos : 0 < model.gap := (exists_gap model).choose_spec.1
+/-- **Traits by which a cell is watched**, which tell opposed claims apart. -/
+structure Watch (model : Model) where
+  /-- the names of the traits -/
+  Trait : Type
+  /-- the traits of a cell in the signals around it -/
+  trait : (Fin model.names.signals → Lp ℝ 2 model.device.volume) → model.names.Cell → Trait → ℝ
+  /-- levels that a cell with some traits may have -/
+  Shows : (model.names.Level → ℝ) → (Trait → ℝ) → Prop
+  /-- by how much the traits differ where opposed claims hold -/
+  gap : ℝ
+  /-- they do differ -/
+  gap_pos : 0 < gap
+  /-- one of them does by so much -/
+  apart : ∀ {level level' τ τ'}, Shows level τ → Shows level' τ' →
+    ∀ s s', ∀ change ∈ model.switchesOf s, ∀ change' ∈ model.switchesOf s',
+      ∀ high ∈ change.2, ∀ low ∈ change'.2, high.isOpposed low →
+        high.Holds level → low.Holds level' → ∃ v, gap ≤ |τ v - τ' v|
+  /-- a change of strain, and joints and links that let go, leave the traits as they are -/
+  keeps : ∀ (now : model.Posture) (i : now.alive) c, trait c (model.changed now i) =
+    trait c (now.cell i)
 
 /-- **Changes on conditions since the time `t₀`**: their times, the strains before and after them,
-and the levels at which they happened, of a cell whose levels change at speeds of at most `V`. The
-time is `t`, and the cell is now `cell`. -/
-structure IsTrace (V t₀ t : ℝ) (cell : model.names.Cell) (n : ℕ) (time : ℕ → ℝ)
-    (strain : ℕ → Fin model.names.strains)
-    (level : ℕ → Fin model.names.species ⊕ Fin model.names.properties → ℝ) : Prop where
+and the traits with which they happened, of a cell whose traits change at speeds of at most `V`. The
+time is `t`, and the cell is now of the strain `s` and has the traits `now`. -/
+structure IsTrace (watch : model.Watch) (V t₀ t : ℝ) (s : Fin model.names.strains)
+    (now : watch.Trait → ℝ) (n : ℕ) (time : ℕ → ℝ) (strain : ℕ → Fin model.names.strains)
+    (trait : ℕ → watch.Trait → ℝ) : Prop where
   /-- no change is before `t₀` -/
   le_time : ∀ j < n, t₀ ≤ time j
   /-- each comes after the one before, or at the same instant -/
@@ -47,51 +65,50 @@ structure IsTrace (V t₀ t : ℝ) (cell : model.names.Cell) (n : ℕ) (time : �
   /-- none is still to come -/
   time_le : ∀ j < n, time j ≤ t
   /-- the last leads to the strain of the cell -/
-  strain_eq : strain n = cell.mark.strain
+  strain_eq : strain n = s
   /-- each is one that the document lists, and its condition holds -/
   steps : ∀ j < n, ∃ claims, (strain (j + 1), claims) ∈ model.switchesOf (strain j) ∧
-    ∀ claim ∈ claims, claim.Holds (level j)
-  /-- the levels change slowly from one to another -/
-  near : ∀ i j, i ≤ j → j < n → ∀ v, |level j v - level i v| ≤ V * (time j - time i)
+    ∃ level, watch.Shows level (trait j) ∧ ∀ claim ∈ claims, claim.Holds level
+  /-- the traits change slowly from one to another -/
+  near : ∀ i j, i ≤ j → j < n → ∀ v, |trait j v - trait i v| ≤ V * (time j - time i)
   /-- and from each to now -/
-  near_now : ∀ j < n, ∀ v, |levelsOf cell v - level j v| ≤ V * (t - time j)
+  near_now : ∀ j < n, ∀ v, |now v - trait j v| ≤ V * (t - time j)
 
 /-- **A cell has gone through `n` changes on conditions** since the time `t₀`. -/
-def HasSwitched (V t₀ t : ℝ) (cell : model.names.Cell) (n : ℕ) : Prop :=
-  ∃ time strain level, IsTrace V t₀ t cell n time strain level
+def HasSwitched (watch : model.Watch) (V t₀ t : ℝ) (s : Fin model.names.strains)
+    (now : watch.Trait → ℝ) (n : ℕ) : Prop :=
+  ∃ time strain trait, IsTrace watch V t₀ t s now n time strain trait
 
-variable {V t₀ t t' T : ℝ} {cell cell' : model.names.Cell} {n : ℕ}
+variable {watch : model.Watch} {V t₀ t t' T : ℝ} {s s' : Fin model.names.strains}
+  {now now' : watch.Trait → ℝ} {n : ℕ}
 
 /-- Any cell has gone through none. -/
-theorem HasSwitched.zero : HasSwitched V t₀ t cell 0 :=
-  ⟨fun _ => t₀, fun _ => cell.mark.strain, fun _ => levelsOf cell, by simp, by simp, by simp, rfl,
+theorem HasSwitched.zero : HasSwitched watch V t₀ t s now 0 :=
+  ⟨fun _ => t₀, fun _ => s, fun _ => now, by simp, by simp, by simp, rfl,
     by simp, by simp, by simp⟩
 
 /-- **While time passes** a cell goes through no more. -/
-theorem HasSwitched.wait (switched : HasSwitched V t₀ t cell n) (le : t ≤ t')
-    (strain_eq : cell'.mark.strain = cell.mark.strain)
-    (slow : ∀ v, |levelsOf cell' v - levelsOf cell v| ≤ V * (t' - t)) :
-    HasSwitched V t₀ t' cell' n := by
-  obtain ⟨time, strain, level, trace⟩ := switched
-  refine ⟨time, strain, level, trace.le_time, trace.time_mono,
-    fun j j_lt => (trace.time_le j j_lt).trans le, trace.strain_eq.trans strain_eq.symm,
+theorem HasSwitched.wait (switched : HasSwitched watch V t₀ t s now n) (le : t ≤ t')
+    (slow : ∀ v, |now' v - now v| ≤ V * (t' - t)) : HasSwitched watch V t₀ t' s now' n := by
+  obtain ⟨time, strain, trait, trace⟩ := switched
+  refine ⟨time, strain, trait, trace.le_time, trace.time_mono,
+    fun j j_lt => (trace.time_le j j_lt).trans le, trace.strain_eq,
     trace.steps, trace.near, fun j j_lt v => ?_⟩
-  refine (abs_sub_le _ (levelsOf cell v) _).trans ((add_le_add (slow v)
+  refine (abs_sub_le _ (now v) _).trans ((add_le_add (slow v)
     (trace.near_now j j_lt v)).trans_eq ?_)
   ring
 
 /-- **A change on a condition** is one more. -/
-theorem HasSwitched.succ (switched : HasSwitched V t₀ t cell n) (later : t₀ ≤ t)
-    {claims : List (Claim (Fin model.names.species ⊕ Fin model.names.properties))}
-    (listed : (cell'.mark.strain, claims) ∈ model.switchesOf cell.mark.strain)
-    (holds : ∀ claim ∈ claims, claim.Holds (levelsOf cell))
-    (levels_eq : levelsOf cell' = levelsOf cell) : HasSwitched V t₀ t cell' (n + 1) := by
-  obtain ⟨time, strain, level, trace⟩ := switched
+theorem HasSwitched.succ (switched : HasSwitched watch V t₀ t s now n) (later : t₀ ≤ t)
+    {claims : List (Claim model.names.Level)} (listed : (s', claims) ∈ model.switchesOf s)
+    {level : model.names.Level → ℝ} (shows : watch.Shows level now)
+    (holds : ∀ claim ∈ claims, claim.Holds level) : HasSwitched watch V t₀ t s' now (n + 1) := by
+  obtain ⟨time, strain, trait, trace⟩ := switched
   have before {α : Type} (f : ℕ → α) (a : α) {j : ℕ} (j_lt : j < n) :
       Function.update f n a j = f j := Function.update_of_ne j_lt.ne _ _
   have cases {j : ℕ} (j_lt : j < n + 1) : j < n ∨ j = n := Nat.lt_succ_iff_lt_or_eq.mp j_lt
-  refine ⟨Function.update time n t, Function.update strain (n + 1) cell'.mark.strain,
-    Function.update level n (levelsOf cell), fun j j_lt => ?_, fun i j le j_lt => ?_,
+  refine ⟨Function.update time n t, Function.update strain (n + 1) s',
+    Function.update trait n now, fun j j_lt => ?_, fun i j le j_lt => ?_,
     fun j j_lt => ?_, Function.update_self .., fun j j_lt => ?_, fun i j le j_lt v => ?_,
     fun j j_lt v => ?_⟩
   · rcases cases j_lt with less | rfl
@@ -115,7 +132,7 @@ theorem HasSwitched.succ (switched : HasSwitched V t₀ t cell n) (later : t₀ 
       exact trace.steps j less
     · rw [Function.update_self, Function.update_self, Function.update_of_ne (by omega),
         trace.strain_eq]
-      exact ⟨claims, listed, holds⟩
+      exact ⟨claims, listed, level, shows, holds⟩
   · rcases cases j_lt with less | rfl
     · simp only [before _ _ less, before _ _ (le.trans_lt less)]
       exact trace.near i j le less v
@@ -124,24 +141,23 @@ theorem HasSwitched.succ (switched : HasSwitched V t₀ t cell n) (later : t₀ 
       · simp only [before _ _ less]
         exact trace.near_now i less v
       · simp
-  · rw [levels_eq]
-    rcases cases j_lt with less | rfl
+  · rcases cases j_lt with less | rfl
     · simp only [before _ _ less]
       exact trace.near_now j less v
     · simp
 
-/-- **More changes than a cell can go through** in the time `T`, if its levels change at speeds of
+/-- **More changes than a cell can go through** in the time `T`, if its traits change at speeds of
 at most `V`. -/
-noncomputable def mostSwitches (model : Model) (V T : ℝ) : ℕ :=
-  model.names.strains * (⌊V * T / model.gap⌋₊ + 1)
+noncomputable def mostSwitches (watch : model.Watch) (V T : ℝ) : ℕ :=
+  model.names.strains * (⌊V * T / watch.gap⌋₊ + 1)
 
 /-- **Changes on conditions take time.** -/
-theorem HasSwitched.lt_mostSwitches (switched : HasSwitched V t₀ t cell n)
+theorem HasSwitched.lt_mostSwitches (switched : HasSwitched watch V t₀ t s now n)
     (unwinds : model.unwinds) (V_nonneg : 0 ≤ V) (later : t₀ ≤ t) (short : t ≤ t₀ + T) :
-    n < model.mostSwitches V T := by
-  obtain ⟨time, strain, level, trace⟩ := switched
+    n < mostSwitches watch V T := by
+  obtain ⟨time, strain, trait, trace⟩ := switched
   obtain ⟨S, S_eq⟩ : ∃ S, S = model.names.strains := ⟨_, rfl⟩
-  have S_pos : 0 < S := S_eq ▸ cell.mark.strain.pos
+  have S_pos : 0 < S := S_eq ▸ s.pos
   -- the time at which the changes before the one of number `j` are over
   let over (j : ℕ) : ℝ := if j = 0 then t₀ else time (j - 1)
   have over_le {j : ℕ} (j_lt : j < n) : over j ≤ time j := by
@@ -149,29 +165,24 @@ theorem HasSwitched.lt_mostSwitches (switched : HasSwitched V t₀ t cell n)
     split_ifs with first
     · exact trace.le_time j j_lt
     · exact trace.time_mono _ _ (Nat.sub_le _ _) j_lt
-  have each (b : ℕ) (b_le : b * S ≤ n) : b * model.gap ≤ V * (over (b * S) - t₀) := by
+  have each (b : ℕ) (b_le : b * S ≤ n) : b * watch.gap ≤ V * (over (b * S) - t₀) := by
     induction b with
     | zero => simp [over]
     | succ b step =>
       have size : (b + 1) * S = b * S + S := by ring
       rw [size] at b_le ⊢
       have within {j : ℕ} (j_lt : j < S) : b * S + j < n := by omega
-      choose! claims listed holds using trace.steps
+      choose! claims listed level shows holds using trace.steps
       obtain ⟨i, i_lt, j, j_lt, high, high_mem, low, low_mem, opposed⟩ :=
         exists_opposed unwinds (s := fun j => strain (b * S + j))
           (claims := fun j => claims (b * S + j)) fun j j_lt => listed _ (within (S_eq ▸ j_lt))
       rw [← S_eq] at i_lt j_lt
-      have apart := (exists_gap model).choose_spec.2 _ _ _ (listed _ (within i_lt)) _
-        (listed _ (within j_lt)) high high_mem low low_mem opposed
-      have above := holds _ (within i_lt) high high_mem
-      have below := holds _ (within j_lt) low low_mem
-      simp only [Claim.isOpposed, Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at opposed
-      obtain ⟨⟨⟨same, is_above⟩, is_below⟩, _⟩ := opposed
-      simp only [Claim.Holds, is_above, is_below, ite_true, Bool.false_eq_true, ite_false]
-        at above below
-      rw [← same] at below
-      -- the level has gone from one claim to the other
-      have moved : |level (b * S + i) high.of - level (b * S + j) high.of| ≤
+      -- a trait has changed by the gap
+      obtain ⟨v, moved⟩ : ∃ v, watch.gap ≤ |trait (b * S + i) v - trait (b * S + j) v| :=
+        watch.apart (shows _ (within i_lt)) (shows _ (within j_lt)) _ _ _ (listed _ (within i_lt))
+          _ (listed _ (within j_lt)) high high_mem low low_mem opposed
+            (holds _ (within i_lt) high high_mem) (holds _ (within j_lt) low low_mem)
+      have slow : |trait (b * S + i) v - trait (b * S + j) v| ≤
           V * (time (b * S + S - 1) - time (b * S)) := by
         have last {j : ℕ} (j_lt : j < S) : time (b * S + j) ≤ time (b * S + S - 1) :=
           trace.time_mono _ _ (by omega) (by omega)
@@ -186,27 +197,24 @@ theorem HasSwitched.lt_mostSwitches (switched : HasSwitched V t₀ t cell n)
       have before := step (by omega)
       have start := mul_le_mul_of_nonneg_left (over_le (within S_pos)) V_nonneg
       have over_eq : over (b * S + S) = time (b * S + S - 1) := ite_eq_right (by omega)
-      have gap_le : model.gap ≤ V * (time (b * S + S - 1) - time (b * S)) := by
-        refine le_trans ?_ ((le_abs_self _).trans moved)
-        change (low.value : ℝ) + model.gap ≤ high.value at apart
-        linarith
+      have gap_le := moved.trans slow
       rw [over_eq]
       push_cast
       simp only [add_zero] at start
       linarith
   by_contra many
-  have le : (⌊V * T / model.gap⌋₊ + 1) * S ≤ n := by
+  have le : (⌊V * T / watch.gap⌋₊ + 1) * S ≤ n := by
     rw [mul_comm, S_eq]
     exact not_lt.mp many
   have long := each _ le
-  have over_le_now : over ((⌊V * T / model.gap⌋₊ + 1) * S) ≤ t := by
+  have over_le_now : over ((⌊V * T / watch.gap⌋₊ + 1) * S) ≤ t := by
     unfold over
     split_ifs
     · exact later
-    · have := Nat.mul_pos (Nat.succ_pos ⌊V * T / model.gap⌋₊) S_pos
+    · have := Nat.mul_pos (Nat.succ_pos ⌊V * T / watch.gap⌋₊) S_pos
       exact trace.time_le _ (by omega)
   have whole := mul_le_mul_of_nonneg_left (show over _ - t₀ ≤ T by linarith) V_nonneg
-  have less := (div_lt_iff₀ gap_pos).mp (Nat.lt_floor_add_one (V * T / model.gap))
+  have less := (div_lt_iff₀ watch.gap_pos).mp (Nat.lt_floor_add_one (V * T / watch.gap))
   push_cast at long
   linarith
 
@@ -214,53 +222,54 @@ theorem HasSwitched.lt_mostSwitches (switched : HasSwitched V t₀ t cell n)
 
 /-- **A cell has `c` events on conditions left** until the time `t₀ + T`, before it divides, dies,
 or goes through a random event: changes of its strain, and joints and links that let go. -/
-def HasLeft (V t₀ T t : ℝ) (cell : model.names.Cell) (c : ℕ) : Prop :=
-  ∃ n, HasSwitched V t₀ t cell n ∧ c + n = model.mostSwitches V T + loosenings cell.mark
+def HasLeft (watch : model.Watch) (V t₀ T t : ℝ) (mark : Mark model.names)
+    (now : watch.Trait → ℝ) (c : ℕ) : Prop :=
+  ∃ n, HasSwitched watch V t₀ t mark.strain now n ∧
+    c + n = mostSwitches watch V T + loosenings mark
 
 /-- **The most that any cell has left.** -/
-noncomputable def mostLeft (model : Model) (V T : ℝ) : ℕ := model.mostSwitches V T + 3
+noncomputable def mostLeft (watch : model.Watch) (V T : ℝ) : ℕ := mostSwitches watch V T + 3
 
 /-- No cell has more left. -/
-theorem HasLeft.le_mostLeft {c : ℕ} (left : HasLeft V t₀ T t cell c) :
-    c ≤ model.mostLeft V T := by
+theorem HasLeft.le_mostLeft {mark : Mark model.names} {c : ℕ}
+    (left : HasLeft watch V t₀ T t mark now c) : c ≤ mostLeft watch V T := by
   obtain ⟨n, _, sum⟩ := left
-  have := loosenings_le cell.mark
+  have := loosenings_le mark
   unfold mostLeft
   omega
 
 /-- A cell of which nothing is known has as many left as any. -/
-theorem hasLeft_most (V t₀ T t : ℝ) (cell : model.names.Cell) :
-    HasLeft V t₀ T t cell (model.mostSwitches V T + loosenings cell.mark) :=
+theorem hasLeft_most (watch : model.Watch) (V t₀ T t : ℝ) (mark : Mark model.names)
+    (now : watch.Trait → ℝ) :
+    HasLeft watch V t₀ T t mark now (mostSwitches watch V T + loosenings mark) :=
   ⟨0, .zero, rfl⟩
 
 /-- **While time passes** a cell keeps what it has left. -/
-theorem HasLeft.wait {c : ℕ} (left : HasLeft V t₀ T t cell c) (le : t ≤ t')
-    (mark_eq : cell'.mark = cell.mark)
-    (slow : ∀ v, |levelsOf cell' v - levelsOf cell v| ≤ V * (t' - t)) :
-    HasLeft V t₀ T t' cell' c := by
+theorem HasLeft.wait {mark : Mark model.names} {c : ℕ}
+    (left : HasLeft watch V t₀ T t mark now c) (le : t ≤ t')
+    (slow : ∀ v, |now' v - now v| ≤ V * (t' - t)) : HasLeft watch V t₀ T t' mark now' c := by
   obtain ⟨n, switched, sum⟩ := left
-  exact ⟨n, switched.wait le (congrArg _ mark_eq) slow, by rw [mark_eq, sum]⟩
+  exact ⟨n, switched.wait le slow, sum⟩
 
 /-- **An event on a condition that leaves the cell whole** leaves it fewer to come. -/
 theorem HasLeft.exists_lt (unwinds : model.unwinds) (V_nonneg : 0 ≤ V) {now : model.Posture}
     {i : now.alive} (later : t₀ ≤ now.t) (short : now.t ≤ t₀ + T)
+    (shows : watch.Shows (levelsOf (model.reading now i)) (watch.trait now.c (now.cell i)))
     (due : (∃ k, 0 ≤ model.margin now i (.change k)) ∨ 0 ≤ model.margin now i .joint ∨
-      ∃ up, 0 ≤ model.margin now i (.detach up))
-    {c : ℕ} (left : HasLeft V t₀ T now.t (now.cell i) c) :
-    ∃ c' < c, HasLeft V t₀ T now.t (model.changed now i) c' := by
+      ∃ up, 0 ≤ model.margin now i (.detach up)) {c : ℕ}
+    (left : HasLeft watch V t₀ T now.t (now.cell i).mark (watch.trait now.c (now.cell i)) c) :
+    ∃ c' < c, HasLeft watch V t₀ T now.t (model.changed now i).mark
+      (watch.trait now.c (model.changed now i)) c' := by
   obtain ⟨n, switched, sum⟩ := left
+  rw [watch.keeps now i]
   rcases switches_or_loosens due with ⟨some, le⟩ | ⟨same, less⟩
   · obtain ⟨claims, listed, holds⟩ := exists_switch some
-    have next := switched.succ later listed holds rfl
+    have next := switched.succ later listed shows holds
     have := next.lt_mostSwitches unwinds V_nonneg later short
-    exact ⟨model.mostSwitches V T + loosenings (model.changed now i).mark - (n + 1), by omega,
+    exact ⟨mostSwitches watch V T + loosenings (model.changed now i).mark - (n + 1), by omega,
       n + 1, next, by omega⟩
-  · have next : HasSwitched V t₀ now.t (model.changed now i) n :=
-      switched.wait le_rfl same fun v => by
-        rw [show levelsOf (model.changed now i) = levelsOf (now.cell i) from rfl]
-        simp
-    have := next.lt_mostSwitches unwinds V_nonneg later short
-    exact ⟨model.mostSwitches V T + loosenings (model.changed now i).mark - n, by omega,
-      n, next, by omega⟩
+  · have := switched.lt_mostSwitches unwinds V_nonneg later short
+    exact ⟨mostSwitches watch V T + loosenings (model.changed now i).mark - n, by omega,
+      n, by rwa [same], by omega⟩
 
 end MicroSimulator.Model

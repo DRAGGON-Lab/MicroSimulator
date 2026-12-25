@@ -161,6 +161,9 @@ def paired : Vocabulary := { names with strains := 2 }
 /-- The level of the species, where there are two strains. -/
 def level : Rule paired := .species (0 : Fin 1)
 
+/-- The level of the signal, where there are two strains. -/
+def signal : Rule paired := .signal (0 : Fin 1)
+
 /-- A culture whose cells become persisters, which do not grow, as they gather a species. The
 changes that lead a persister back are stated. -/
 def persisters (back : List (Transition paired)) : Model where
@@ -191,6 +194,32 @@ def persisters (back : List (Transition paired)) : Model where
 #guard (persisters [⟨(0 : Fin 2), .neighbors [(0 : Fin 2)] 1⟩]).validates
 #guard (persisters
   [⟨(0 : Fin 2), .neighbors [(0 : Fin 2), (1 : Fin 2)] 1000 ⟨20, by norm_num⟩⟩]).validates
+
+/-- A colony that senses its density. All cells release a signal. They switch to another strain
+where there is more of it than `1`, and back on a condition. `inside` says how fast the signal
+diffuses within cells. -/
+def quorum (back : Rule paired) (inside : {d : ℚ // 0 < d ∧ d ≤ 1} := ⟨1, by norm_num⟩) :
+    Model where
+  names := paired
+  strain := ![
+    { growth := some (.constant 1)
+      exchange := fun _ => some (.constant 1)
+      divisionLength := some { spread := .normal 3 (1 / 10) }
+      transitions := [⟨(1 : Fin 2), .condition (.binary .greater signal (.constant 1))⟩]
+      diffusionInside := inside
+      founders := [{}] },
+    { exchange := fun _ => some (.constant 1)
+      transitions := [⟨(0 : Fin 2), .condition back⟩]
+      diffusionInside := inside }]
+  environment := { device := chamber, media := fun _ => { diffusion := ⟨50, by norm_num⟩ } }
+
+-- the signal has to fall before a cell switches back
+#guard (quorum (.binary .less signal (.constant (1 / 2)))).validates
+#guard !(quorum (.binary .less signal (.constant 1))).unwinds
+-- a species says nothing of the signal
+#guard !(quorum (.binary .less level (.constant (1 / 2)))).unwinds
+-- cells that slow the signal do not change that
+#guard (quorum (.binary .less signal (.constant (1 / 2))) ⟨1 / 4, by norm_num⟩).validates
 
 /-- Three strains: recipients of a plasmid, donors, and what a recipient becomes of it. A recipient
 takes the plasmid from any cell that has it, and one that has it may lose it as it gathers a
@@ -227,9 +256,6 @@ def shedders (rate : Rule paired) (matrix : Strain paired) : Model where
       founders := [{}] },
     matrix]
   environment := { device := chamber, media := fun _ => { diffusion := ⟨50, by norm_num⟩ } }
-
-/-- The level of the signal, where there are two strains. -/
-def signal : Rule paired := .signal (0 : Fin 1)
 
 #guard (shedders (.constant (1 / 5)) { radius := ⟨1 / 4, by norm_num⟩ }).validates
 -- a rate that reads what is around the cell

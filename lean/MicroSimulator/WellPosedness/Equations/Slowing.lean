@@ -14,6 +14,9 @@ wherever it lies and at all places alike (`Model.exists_tentOf_sub_le`). So the 
 as one bounded field, varies with the numbers of the cells as a locally Lipschitz function does,
 `LocallyLipschitz.shareField`.
 
+It follows the place as well, more slowly the less the cells fill,
+`Model.exists_shareAmong_follows`.
+
 No signal is stopped, because a solute diffuses inside each cell. A document has finitely many
 strains, so one share of the diffusivity is left everywhere, whatever the cells do. With that
 `Model.slowedOf`, the diffusivity among cells with given numbers, is one in which the signals
@@ -23,6 +26,7 @@ diffuse, `Model.exists_diffusesAmong`.
 @[expose] public section
 
 open MeasureTheory Set
+open scoped NNReal
 
 namespace MicroSimulator.Model
 
@@ -50,6 +54,54 @@ theorem exists_tentOf_sub_le (bounded : Bornology.IsBounded model.device.Ω) (R 
 /-! ### The share of the diffusivity as a field -/
 
 variable {ι : Type} [Fintype ι]
+
+/-- The hindrance of a strain is a share. -/
+theorem hindrance_inside_mem (s : Fin model.names.strains) :
+    hindrance (model.inside s) ∈ Icc 0 1 := by
+  obtain ⟨inside_pos, inside_le⟩ := model.inside_mem s
+  exact ⟨hindrance_nonneg ⟨inside_pos.le, inside_le⟩, (div_le_one (by linarith)).mpr (by linarith)⟩
+
+/-- **What the cells leave of the diffusivity follows the place**, the slower the less they fill. -/
+theorem exists_shareAmong_follows (bounded : Bornology.IsBounded model.device.Ω) :
+    ∃ K : ℝ≥0, ∀ {ι : Type} [Fintype ι] (rod : ι → Rod) (strain : ι → Fin model.names.strains)
+      (V : ℝ≥0), ∑ i, (rod i).capsuleVolume ≤ V →
+        LipschitzOnWith (K * V) (model.shareAmong rod strain) model.device.Ω := by
+  have R_pos : (0 : ℝ) < (model.degradationRadius : ℚ) :=
+    Rat.cast_pos.mpr model.degradationRadius.2
+  obtain ⟨K, K_nonneg, follows⟩ := Kernel.exists_tent_follows model.device bounded
+    model.environment.device.region.seat model.environment.device.region.seat_mem
+    (fun _ => (model.degradationRadius : ℚ)) (fun _ => R_pos) _
+    (norm_zero_le_tent fun _ => R_pos) (greatest := (model.degradationRadius : ℚ)) R_pos
+  refine ⟨6 * ⟨K, K_nonneg⟩, fun {ι} _ rod strain V V_le =>
+    .of_dist_le_mul fun x x_mem x' x'_mem => ?_⟩
+  push_cast
+  change _ ≤ 6 * K * V * dist x x'
+  have part_nonneg (x : ℝ³) (i) := model.filled_nonneg (rod i) x
+  have weigh := fun s => model.hindrance_inside_mem s
+  -- a sum of what the cells fill, each counted by a share
+  have sums (β : ι → ℝ) (β_mem : ∀ i, β i ∈ Icc 0 1) :
+      |∑ i, β i * ((rod i).capsuleVolume * model.crowdKernel.w (rod i) x) -
+        ∑ i, β i * ((rod i).capsuleVolume * model.crowdKernel.w (rod i) x')| ≤
+          V * (K * dist x x') := by
+    rw [← Finset.sum_sub_distrib]
+    refine (Finset.abs_sum_le_sum_abs _ _).trans ?_
+    refine (Finset.sum_le_sum fun i _ => ?_).trans
+      ((Finset.sum_mul _ (fun i => (rod i).capsuleVolume) (K * dist x x')).symm.trans_le
+        (mul_le_mul_of_nonneg_right V_le (by positivity)))
+    rw [← mul_sub, ← mul_sub, abs_mul, abs_mul, abs_of_nonneg (β_mem i).1,
+      abs_of_pos (rod i).capsuleVolume_pos]
+    refine (mul_le_of_le_one_left (mul_nonneg (rod i).capsuleVolume_pos.le (abs_nonneg _))
+      (β_mem i).2).trans ?_
+    exact mul_le_mul_of_nonneg_left (follows (rod i) le_rfl le_rfl x x_mem x' x'_mem)
+      (rod i).capsuleVolume_pos.le
+  have first := sums (fun i => hindrance (model.inside (strain i))) fun i => weigh (strain i)
+  have second := sums (fun _ => 1) fun _ => ⟨zero_le_one, le_rfl⟩
+  simp only [one_mul] at second
+  refine (abs_crowdedDiffusivity_sub_le
+    (Finset.sum_nonneg fun i _ => mul_nonneg (weigh _).1 (part_nonneg x i))
+    (Finset.sum_nonneg fun i _ => mul_nonneg (weigh _).1 (part_nonneg x' i))
+    (Finset.sum_le_sum fun i _ => mul_le_of_le_one_left (part_nonneg x' i) (weigh _).2)).trans ?_
+  linarith
 
 /-- What the cells leave of the diffusivity is a bounded field. -/
 theorem memLp_shareAmong (rod : ι → Rod) (strain : ι → Fin model.names.strains) :
@@ -119,10 +171,7 @@ theorem _root_.LocallyLipschitz.shareField {X : Type*} [PseudoEMetricSpace X]
     refine Finset.sum_congr rfl fun i _ => ?_
     rw [(each i).1, Pi.smul_apply, (each i).2, smul_eq_mul, mul_assoc]
   let β (i : ι) : ℝ := hindrance (model.inside (strain i))
-  have β_mem (i : ι) : 0 ≤ β i ∧ β i ≤ 1 := by
-    obtain ⟨inside_pos, inside_le⟩ := model.inside_mem (strain i)
-    refine ⟨hindrance_nonneg ⟨inside_pos.le, inside_le⟩, ?_⟩
-    exact (div_le_one (by linarith)).mpr (by linarith)
+  have β_mem (i : ι) : β i ∈ Icc 0 1 := model.hindrance_inside_mem (strain i)
   refine ((fills β).prodMk (fills 1)).of_dist_le (C := 6) fun a b => ?_
   have first : ‖filled β a - filled β b‖ ≤
       dist (filled β a, filled 1 a) (filled β b, filled 1 b) :=

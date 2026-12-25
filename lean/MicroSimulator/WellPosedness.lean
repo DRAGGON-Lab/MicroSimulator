@@ -24,6 +24,9 @@ public import MicroSimulator.WellPosedness.Boundedness.Balance
 public import MicroSimulator.WellPosedness.Boundedness.Passage
 public import MicroSimulator.WellPosedness.Boundedness.Joined
 public import MicroSimulator.WellPosedness.Boundedness.Run
+public import MicroSimulator.WellPosedness.Boundedness.Readings
+public import MicroSimulator.WellPosedness.Boundedness.Concentrations
+public import MicroSimulator.WellPosedness.Boundedness.Watched
 public import MicroSimulator.WellPosedness.Boundedness.Lineage
 public import MicroSimulator.WellPosedness.Boundedness.Levels
 public import MicroSimulator.WellPosedness.Boundedness.Particles
@@ -67,8 +70,11 @@ each a directory that uses only those before it.
 2. **Boundedness.** Nothing runs away in finite time, and events do not pile up. A colony has a few
    numbers that say how large everything in it is, its `Quantities`. `Production` proves that they
    are made no faster than the check says, `Balance` adds this up between two events, and `Passage`
-   says what an event does to them. `Speeds` bounds how fast the levels of a cell change, and
-   `Switches` how often it can change its strain on conditions meanwhile. `Count` bounds the number
+   says what an event does to them. `Switches` bounds how often a cell can change its strain on
+   conditions, if it has traits that change slowly and tell the conditions apart. `Speeds` bounds
+   how fast its species and properties change, and `Concentrations` how much there is of a signal.
+   What a cell reads of a signal can change at any speed, so `Readings` finds smooth fields that
+   tell it nearly, and `Watched` proves that what they see changes slowly. `Count` bounds the number
    of events by the biomass that a colony gains. `Joined` and `Run` follow the colony over many
    events, and `Lineage`, `Levels`, and `Particles` what its cells hand down and shed. `Bounds`
    concludes with one bound for all runs up to a time, `Model.exists_bound`.

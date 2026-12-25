@@ -172,6 +172,46 @@ theorem Kernel.exists_tent_le (bounded : Bornology.IsBounded device.Ω) (seat : 
     (W_le _ _ low high ((infDist_add_le device _ _).trans
       (by linarith [infDist_lt_of_exposure device (R_pos rod) touches, small rod])))
 
+/-- **The weights of all tents follow the place alike** within a bounded device, for radii that lie
+between two positive numbers. -/
+theorem Kernel.exists_tent_follows (bounded : Bornology.IsBounded device.Ω) (seat : ℝ³ → ℝ³)
+    (seat_mem : ∀ x ∈ device.Ω, seat x ∈ closure device.Ω) (R : Rod → ℝ)
+    (R_pos : ∀ rod, 0 < R rod) (shift : Rod → ℝ³) (small : ∀ rod, ‖shift rod‖ ≤ 2 / 5 * R rod)
+    {least greatest : ℝ} (least_pos : 0 < least) :
+    ∃ K : ℝ, 0 ≤ K ∧ ∀ rod, least ≤ R rod → R rod ≤ greatest →
+      ∀ x ∈ device.Ω, ∀ x' ∈ device.Ω,
+        |(Kernel.tent device seat seat_mem R R_pos shift small).w rod x -
+          (Kernel.tent device seat seat_mem R R_pos shift small).w rod x'| ≤ K * dist x x' := by
+  obtain ⟨W, W_nonneg, W_le⟩ :=
+    exists_inv_tentMass_le device bounded (greatest := greatest) least_pos
+  refine ⟨W * (3 / least), by positivity, fun rod low high x x_mem x' x'_mem => ?_⟩
+  simp only [Kernel.tent]
+  rw [indicator_of_mem x_mem, indicator_of_mem x'_mem]
+  by_cases touches : exposure device (R rod) (seat rod.x) = 0
+  · rw [touches, zero_mul, zero_mul, sub_self, abs_zero]
+    positivity
+  set y := seat rod.x + shift rod
+  have mass_nonneg : 0 ≤ (tentMass device (R rod) y)⁻¹ :=
+    inv_nonneg.mpr (integral_nonneg (tent_nonneg _ _))
+  have mass_le : (tentMass device (R rod) y)⁻¹ ≤ W :=
+    W_le _ _ low high ((infDist_add_le device _ _).trans
+      (by linarith [infDist_lt_of_exposure device (R_pos rod) touches, small rod]))
+  -- a tent is as high at one place about another as the other way around
+  have turn (z : ℝ³) : MicroSimulator.tent (R rod) y z = MicroSimulator.tent (R rod) z y :=
+    Finset.prod_congr rfl fun i _ => by rw [abs_sub_comm]
+  have near : |MicroSimulator.tent (R rod) y x - MicroSimulator.tent (R rod) y x'| ≤
+      3 / least * dist x x' := by
+    rw [turn, turn]
+    refine (abs_tent_sub_le least_pos low low le_rfl).trans_eq ?_
+    rw [sub_self, abs_zero, mul_zero, add_zero]
+    ring
+  rw [← mul_sub, div_eq_mul_inv, div_eq_mul_inv, ← sub_mul, abs_mul, abs_mul,
+    abs_of_nonneg (exposure_nonneg _ _ _), abs_of_nonneg mass_nonneg]
+  calc _ ≤ 1 * (3 / least * dist x x' * W) := by
+        gcongr
+        exact exposure_le_one device (R_pos rod) _
+    _ = _ := by ring
+
 /-- How much a cell is in touch with the fluid follows the radius and the place of its tent, where
 the second of two tents touches the fluid. -/
 private theorem abs_exposure_sub_le {r R R' : ℝ} (r_pos : 0 < r) (le : r ≤ R) (le' : r ≤ R')

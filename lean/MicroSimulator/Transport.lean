@@ -44,6 +44,7 @@ public import MicroSimulator.Transport.Signals.Transported
 public import MicroSimulator.Transport.Signals.Fed
 public import MicroSimulator.Transport.Signals.Made
 public import MicroSimulator.Transport.Signals.Overflow
+public import MicroSimulator.Transport.Signals.Inside
 public import MicroSimulator.Transport.Signals.Steep
 
 /-!

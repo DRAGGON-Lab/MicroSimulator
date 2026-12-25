@@ -61,6 +61,30 @@ section Laws
 variable (solves : model.coupled.IsSolution T start motion)
 include solves
 
+/-- **What a cell releases** along a motion is what its rule states, where that is not negative. -/
+theorem releases_eq [IsFiniteMeasure model.device.volume] (sound : model.isSound)
+    (inRange : InRange limits reach start) {weights : Weights start model.device.volume}
+    (tents : weights.AreTents) {t : ℝ} (t_mem : t ∈ Icc 0 T) (i : start.alive)
+    (k : Fin model.names.signals) :
+    (moving sound inRange weights).releases ((moving sound inRange weights).senses
+      (MovingColony.contents (fun k => (motion.c t k).fst) (numbersOf (motion.cell t)))) i k =
+        max ((model.strainOf (postureAt motion t) i).valueOf
+          (model.reading (postureAt motion t) i) (rateAt motion i t * (motion.cell t i).rest.B)
+            ((model.strainOf (postureAt motion t) i).exchange k)) 0 := by
+  have reads (i k) := read_nonneg (solves.c_nonneg k t t_mem) (motion.cell t i).rest
+  have senses := senses_isSolution (ρ := fun t i k => model.exchangeKernel.read
+    (motion.cell t i).rest (motion.c t k).fst) solves inRange.unpressed t_mem (fun _ _ => rfl)
+      reads
+  have senses_eq := senses_contents inRange sound tents (fun k => solves.c_nonneg k t t_mem)
+    (numbersOf (motion.cell t))
+  have cells (i) := (congrFun (cell_eq solves inRange.unpressed t_mem) i).symm
+  simp only [cells] at senses_eq
+  change max (givesOf ((moving sound inRange weights).senses (MovingColony.contents _ _)) i k) 0 = _
+  rw [senses_eq, ← senses.exchange_eq i k]
+  unfold CoupledModel.exchange
+  rw [gain_eq]
+  rfl
+
 /-- **The amount of a signal above its ports** rises by at most the integral of `h`, which is above
 what the cells release. -/
 theorem amount_le (sound : model.isSound) (covered : model.isCovered)
@@ -97,20 +121,8 @@ theorem amount_le (sound : model.isSound) (covered : model.isCovered)
     (releases.mono part).intervalIntegrable
     (integrable.mono_set (by rwa [uIcc_of_le T_nonneg])) fun s s_mem => ?_
   have s_mem' : s ∈ Icc 0 T := ⟨s_mem.1, s_mem.2.trans t_mem.2⟩
-  refine (Finset.sum_le_sum fun i _ => ?_).trans (le s s_mem')
-  have reads (i k) := read_nonneg (solves.c_nonneg k s s_mem') (motion.cell s i).rest
-  have senses := senses_isSolution (ρ := fun t i k => model.exchangeKernel.read
-    (motion.cell t i).rest (motion.c t k).fst) solves inRange.unpressed s_mem' (fun _ _ => rfl)
-      reads
-  have senses_eq := senses_contents inRange sound tents (fun k => solves.c_nonneg k s s_mem')
-    (numbersOf (motion.cell s))
-  have cells (i) := (congrFun (cell_eq solves inRange.unpressed s_mem') i).symm
-  simp only [cells] at senses_eq
-  change max (givesOf ((moving sound inRange weights).senses (MovingColony.contents _ _)) i k) 0 ≤ _
-  rw [senses_eq, ← senses.exchange_eq i k]
-  unfold CoupledModel.exchange
-  rw [gain_eq]
-  exact le_rfl
+  exact (Finset.sum_congr rfl fun i _ =>
+    releases_eq solves sound inRange tents s_mem' i k).trans_le (le s s_mem')
 
 variable (T_nonneg : 0 ≤ T) (sound : model.isSound) (inRange : InRange limits reach start)
 include T_nonneg sound inRange

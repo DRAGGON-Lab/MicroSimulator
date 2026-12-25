@@ -22,14 +22,14 @@ open Document
 
 variable {model : Model}
 
-/-- **The levels of a cell change at a bounded speed** while the quantities of its colony are at
-most `K`. -/
+/-- **The species and properties of a cell change at a bounded speed** while the quantities of its
+colony are at most `K`. -/
 theorem exists_speed_le (limits : model.Limits) (sound : model.isSound) (K : ℝ) :
     ∃ V : ℝ, 0 ≤ V ∧ ∀ (T reach : ℝ) (start : model.State) (motion : MotionFrom start),
       model.coupled.IsSolution T start motion → InRange limits reach start →
       (∀ t ∈ Icc 0 T, ∀ v, quantitiesAt limits reach motion t v ≤ K) →
       ∀ t ∈ Icc 0 T, ∀ i v,
-        |levelsOf (motion.cell t i) v - levelsOf (start.cell i) v| ≤ V * t := by
+        |(motion.cell t i).levels v - (start.cell i).levels v| ≤ V * t := by
   obtain ⟨Λ, Λ_nonneg, making⟩ := exists_making_le limits sound K
   refine ⟨|K| * Λ + Λ, by positivity,
     fun T reach start motion solves inRange le t t_mem i v => ?_⟩
@@ -37,7 +37,7 @@ theorem exists_speed_le (limits : model.Limits) (sound : model.isSound) (K : ℝ
   have zero_mem : (0 : ℝ) ∈ Icc 0 T := ⟨le_rfl, T_nonneg⟩
   cases v with
   | inr p =>
-    have same : levelsOf (motion.cell t i) (.inr p) = levelsOf (start.cell i) (.inr p) :=
+    have same : (motion.cell t i).levels (.inr p) = (start.cell i).levels (.inr p) :=
       congrArg (fun mark : Mark model.names => mark.property p) (solves.mark t t_mem i)
     rw [same, sub_self, abs_zero]
     exact mul_nonneg (by positivity) t_mem.1
