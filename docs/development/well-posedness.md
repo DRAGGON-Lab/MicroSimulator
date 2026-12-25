@@ -27,7 +27,7 @@ It also meets the third, that the outcome depends continuously on the start ([`D
 - a `Substrate`, a `Dish`, a `Layout`, with `resolvedFlow` or without, or a `Chamber`, whose walls may block signals, if with `ports` they reach the ceiling and leave a way past them from a port that states a speed, and any number of media with their `inlet` and `outlet`;
 - any number of `ports` of a `Chamber` or a `Layout`, by pressure or speed, with their `span`, `schedule` and `media`, if no two touch and one holds a pressure, and any number of `reservoirs` behind them with all their members, if the speeds of the ports tell that none is overdrawn;
 - `mechanics` with all its members, and `surface.friction` and `surface.adhesion` with all its members;
-- `flowFeedback` with all its members, where `numerics.flow.resolveInterval` is positive, cells push, and either every port but one states a speed, or each that holds a pressure has a reservoir, `media` of its own, or an `inlet` equal to the `outlet`.
+- `flowFeedback` with all its members, where `numerics.flow.resolveInterval` is positive, if no cell swims at a speed that follows a signal, or every port but one states a speed, or each that holds a pressure has a reservoir, `media` of its own, or an `inlet` equal to the `outlet`.
 
 The aim is met when that list is the whole format: every document that can be written is then either covered by the theorem or refused for a reason in its mathematics, such as a species that runs away. The tables below go through the format member by member, since what is left is counted in members and not in the models that happen to exist. The [roadmap](../../lean/ROADMAP.md#well-posedness) divides the work into packages.
 
@@ -64,7 +64,7 @@ The aim is met when that list is the whole format: every document that can be wr
 
 | Member | Refused | Proved | To prove |
 | --- | --- | --- | --- |
-| `Substrate`, and a `Chamber` with no lattice | | Cells in unbounded space or on a floor, with no signals | |
+| `Substrate`, and a `Chamber` with no lattice | Signals or ports, which need a lattice | Cells in unbounded space or on a floor, with no signals | |
 | `planes`, `spheres`, `boxes`, `cylinders` | A round wall around cells no wider than they are | Walls around cells or among them | |
 | A `Chamber` with a lattice | | Signals in a box, and around walls inside it that signals do not pass | |
 | `wallsBlockSignals` with `ports` | | Fluid that goes around and under walls that hang from the ceiling, between ports that hold pressures ([`exists_isSteady_fluid`](../../lean/MicroSimulator/Document/Meaning/Ports.lean)) or from one that states a speed, which it carries through its open area ([`intake_fluid_of_statesSpeed`](../../lean/MicroSimulator/Document/Meaning/Ports.lean)) | Walls that end below the ceiling, and a port that states a speed where the check finds no way past the walls, as in a gap narrower than the lattice shows |
@@ -92,6 +92,6 @@ The aim is met when that list is the whole format: every document that can be wr
 | `flowFeedback.hindrance`, `maxVolumeFraction` | | Drag that rises with crowding | |
 | `flowFeedback.averagingRadius` | | Forces spread over the fluid | |
 | `numerics.flow.resolveInterval` zero | | A flow that is solved once and carries the cells | |
-| `numerics.flow.resolveInterval` positive | | A flow, shallow or resolved, that answers the cells at every instant, between any ports. There is one such flow, and it follows the cells with no jump ([`AnsweringFlow`](../../lean/MicroSimulator/WellPosedness/Equations/AnsweringFlow.lean)). So does what stands outside the ports, where the cells may turn the flow around ([`AnsweringPorts`](../../lean/MicroSimulator/WellPosedness/Equations/AnsweringPorts.lean)) | Cells that swim as fast as a signal tells them, between two ports that hold a pressure and take their media from the direction of the flow |
+| `numerics.flow.resolveInterval` positive | A model whose cells do not push, or whose device has no ports | A flow, shallow or resolved, that answers the cells at every instant, between any ports. There is one such flow, and it follows the cells with no jump ([`AnsweringFlow`](../../lean/MicroSimulator/WellPosedness/Equations/AnsweringFlow.lean)). So does what stands outside the ports, where the cells may turn the flow around ([`AnsweringPorts`](../../lean/MicroSimulator/WellPosedness/Equations/AnsweringPorts.lean)) | Cells that swim as fast as a signal tells them, between two ports that hold a pressure and take their media from the direction of the flow |
 
 The remaining members of `numerics` choose how a model is computed. They belong to the theorem that a run approaches its model as the step and the lattice are refined, which is separate from this page. `flow.resolveInterval`, `flowFeedback.couplingTolerance`, and `degradation.interval` also delay one part of the model behind another. A delay counted in steps vanishes as the step shortens, while a positive `couplingTolerance` leaves an error of its own size.

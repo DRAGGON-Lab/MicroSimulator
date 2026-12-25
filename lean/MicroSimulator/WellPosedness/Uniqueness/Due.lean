@@ -182,7 +182,7 @@ theorem exists_senses (sound : model.isSound) (covered : model.isCovered)
         Prod.ext (funext fun _ => funext isEmptyElim) rfl
     exact (numbers_isSolution (ρ := fun t => (s t).1) solves inRange.unpressed T_nonneg
       (fun _ _ _ _ => rfl) reads j).continuousOn T_nonneg
-  · have bounded := isBounded_device covered k₀
+  · have bounded := isBounded_device sound k₀
     have finite : IsFiniteMeasure model.device.volume := model.device.isFiniteMeasure_volume bounded
     obtain ⟨weights, tents⟩ := exists_weights bounded start
     have course := isCourse_isSolution inRange sound tents covered bounded T_nonneg solves

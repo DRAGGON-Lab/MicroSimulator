@@ -492,6 +492,7 @@ private theorem tendsto_reads (bounded : Bornology.IsBounded model.device.Ω) :
   rw [limit]
   exact weighed.norm
 
+omit covered in
 /-- **The margin of every condition is continuous in the state**, among states in range. -/
 theorem tendsto_marginOf (name : Name) (kind : model.Condition) :
     Tendsto (fun state => marginOf state name kind) (𝓝[statesInRange limits] start)
@@ -509,7 +510,7 @@ theorem tendsto_marginOf (name : Name) (kind : model.Condition) :
           (𝓝 fun i k => model.exchangeKernel.read (start.cell i).rest (start.c k)) := by
       rcases isEmpty_or_nonempty (Fin model.names.signals) with none | ⟨⟨k₀⟩⟩
       · exact tendsto_pi_nhds.mpr fun _ => tendsto_pi_nhds.mpr isEmptyElim
-      · exact tendsto_reads inRange (isBounded_device covered k₀)
+      · exact tendsto_reads inRange (isBounded_device sound k₀)
     have continuous := (continuous_marginAt_alike sound i kind).tendsto
       (Alike.self wider, (fun i k => model.exchangeKernel.read (start.cell i).rest (start.c k),
         numbersOf start.cell))
@@ -524,6 +525,7 @@ theorem tendsto_marginOf (name : Name) (kind : model.Condition) :
     rw [limit]
     exact tendsto_const_nhds.congr fun alike => (gone alike).symm
 
+omit covered in
 /-- **How far a cell is past any cause is continuous in the draws and the state together.** The wait
 that is drawn for its next random event of a sort is one of the draws, and near states have been
 through as many. -/
@@ -532,7 +534,7 @@ theorem tendsto_excessOf (draws : Draws model.names.Chance) (name : Name)
     Tendsto (fun p : Draws model.names.Chance × model.State => excessOf p.1 p.2 name cause)
       (𝓝 draws ×ˢ 𝓝[statesInRange limits] start) (𝓝 (excessOf draws start name cause)) := by
   cases cause with
-  | inl kind => exact (tendsto_marginOf sound covered inRange name kind).comp tendsto_snd
+  | inl kind => exact (tendsto_marginOf sound inRange name kind).comp tendsto_snd
   | inr sort =>
     refine Tendsto.mono_left ?_ (Filter.prod_mono le_rfl (Alike.nhdsWithin_le inRange))
     rw [← map_id (f := 𝓝 draws), Filter.prod_map_map_eq]

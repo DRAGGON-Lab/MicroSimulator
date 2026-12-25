@@ -172,7 +172,10 @@ def unsoundParts : List String :=
   need model.sticks ("the adhesion of cells to surfaces needs mechanics, and a reach above " ++
     "zero, over which the rate at which links bind falls") ++
   need model.isSupplied ("the ports may draw more from a reservoir than they return and its " ++
-    "feed replaces, or their speeds do not tell how much")
+    "feed replaces, or their speeds do not tell how much") ++
+  need model.hasRegion "signals or ports have no lattice to live on" ++
+  need model.answersForces ("a flow that is solved again as the cells move needs mechanics, and " ++
+    "ports that drive it")
 
 theorem unsoundParts_eq_nil : model.unsoundParts labels = [] ↔ model.isSound := by
   simp only [unsoundParts, isSound, List.append_eq_nil_iff, each_eq_nil, List.map_eq_nil_iff,
@@ -195,35 +198,18 @@ def unsound : List String :=
       "thickness, a port of it does not open onto fluid, or a port of a Chamber states a span") ++
   model.resolved.unsoundParts labels
 
-/-- What the theorem does not speak of in a device. -/
-def uncoveredDevice : List String :=
-  match model.environment.device with
-  | .substrate => need (model.names.signals = 0) "signals over a Substrate"
-  | .chamber _ lattice _ ports =>
-    need (lattice.isSome || (model.names.signals = 0 && ports.isEmpty))
-      "signals or ports in a Chamber with no lattice" ++
-    need model.environment.device.isGap
-      ("walls that block signals inside the lattice of a Chamber with ports, where a wall does " ++
-        "not hang from the ceiling or no way is found from a port that states a speed to one " ++
-        "that holds a pressure")
-  | .dish .. => []
-  | .layout .. => ["a Layout that draws no chamber"]
-
-theorem uncoveredDevice_eq_nil : model.uncoveredDevice = [] ↔ model.coversDevice := by
-  cases device : model.environment.device <;>
-    simp [uncoveredDevice, coversDevice, device]
-
 /-- **What the theorem does not speak of** in a document. -/
 def uncovered : List String :=
-  model.uncoveredDevice ++
+  need model.environment.device.isGap
+    ("walls that block signals inside the lattice of a Chamber with ports, where a wall does " ++
+      "not hang from the ceiling or no way is found from a port that states a speed to one " ++
+      "that holds a pressure") ++
   need model.coversFeedback
-    ("a flow that is solved again as the cells move, where mechanics is off, or where cells " ++
-      "that swim by a signal may turn the flow between two pressures around, and with it the " ++
-      "media that enter")
+    ("a flow that is solved again as the cells move, where cells that swim by a signal may turn " ++
+      "the flow between two pressures around, and with it the media that enter")
 
 theorem uncovered_eq_nil : model.uncovered = [] ↔ model.isCovered := by
-  simp only [uncovered, isCovered, List.append_eq_nil_iff, need_eq_nil, uncoveredDevice_eq_nil,
-    Bool.and_eq_true]
+  simp only [uncovered, isCovered, List.append_eq_nil_iff, need_eq_nil, Bool.and_eq_true]
 
 /-- **A document passes the check exactly when there is no reason that it should not.** -/
 theorem validates_iff :

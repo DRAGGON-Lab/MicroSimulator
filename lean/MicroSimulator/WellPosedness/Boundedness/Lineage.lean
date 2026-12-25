@@ -315,7 +315,7 @@ theorem IsKept.after {now : model.Posture} (within : InRange limits reach now.to
 /-- **The level of every cell in a run** of at most the time `T` is at most a multiple of what it is
 at the start and of what the run has made of it, and in the strains where divisions may raise it no
 cell has more than `M` divisions behind it. -/
-theorem exists_level_le (sound : model.isSound) (covered : model.isCovered)
+theorem exists_level_le (sound : model.isSound)
     (inRange : InRange limits reach start) (T : ℝ) (v : model.names.Quantity) (K : ℝ)
     (grows : Fin model.names.strains → Prop)
     (feeds : ∀ n, grows n → ∀ t ∈ model.rise n (model.strain n).growth,
@@ -341,7 +341,7 @@ theorem exists_level_le (sound : model.isSound) (covered : model.isCovered)
             F ^ M * (A + C * madeOf limits reach stretch v j t + M * D) := by
   have tame : model.isTame := isTame_of_isSound sound
   have thin := limits.thinnest_pos
-  obtain ⟨E, E_nonneg, growth⟩ := exists_growth_le limits sound covered K
+  obtain ⟨E, E_nonneg, growth⟩ := exists_growth_le limits sound K
   choose H H_nonneg reads using fun n =>
     exists_total_le_of_le (model.rise n (model.strain n).growth) K
   set G := E * ∑ n, H n

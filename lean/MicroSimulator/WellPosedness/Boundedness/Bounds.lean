@@ -228,7 +228,7 @@ theorem outside_colony {w : model.names.Quantity} (feeds : w ∈ model.feeders .
   · exact model.sources_subset back reached
 
 /-- A run makes no more biomass than reach. -/
-theorem madeOf_biomass_le (sound : model.isSound) (covered : model.isCovered) {N : ℕ}
+theorem madeOf_biomass_le (sound : model.isSound) {N : ℕ}
     {stretch : ℕ → model.Stretch} (run : model.coupled.IsJoined draws start N stretch)
     (inRange : InRange limits reach start) {j : ℕ} (j_le : j ≤ N) {t : ℝ}
     (t_mem : t ∈ Icc 0 (stretch j).length) :
@@ -236,7 +236,7 @@ theorem madeOf_biomass_le (sound : model.isSound) (covered : model.isCovered) {N
   have continuous v : ∀ j ≤ N, ContinuousOn
       (fun u => total (model.production v) (piece limits reach stretch j u))
         (Icc 0 (stretch j).length) := fun j j_le => continuousOn_total _ fun w =>
-    continuousOn_quantitiesAt (run.solves j j_le) (run.length_nonneg j j_le) covered w
+    continuousOn_quantitiesAt (run.solves j j_le) (run.length_nonneg j j_le) sound w
   exact made_mono (N := N) (length := fun j => (stretch j).length) run.length_nonneg
     (continuous _) (continuous _) (fun j j_le t t_mem => total_increase_le
       (inRange_run_at sound run inRange j_le t_mem).quantities_nonneg) j_le t_mem
@@ -266,7 +266,7 @@ theorem exists_made_le (sound : model.isSound) (covered : model.isCovered)
   | biomass =>
     obtain ⟨A, C, A_nonneg, C_nonneg, bound⟩ := alone trivial
     obtain ⟨_, A', C', A'_nonneg, C'_nonneg, sheds⟩ :=
-      exists_shed_le sound covered endless inRange T K
+      exists_shed_le sound endless inRange T K
     refine ⟨A + A', C' + C, by positivity, by positivity,
       fun N stretch run short outside j j_le t t_mem => ?_⟩
     have whole := bound N stretch run outside j j_le t t_mem
@@ -279,7 +279,7 @@ theorem exists_made_le (sound : model.isSound) (covered : model.isCovered)
   | colony =>
     obtain ⟨A, C, A_nonneg, C_nonneg, bound⟩ := alone trivial
     obtain ⟨_, A', C', A'_nonneg, C'_nonneg, sheds⟩ :=
-      exists_shed_le sound covered endless inRange T K
+      exists_shed_le sound endless inRange T K
     have per := limits.reachPer_nonneg
     refine ⟨A + limits.reachPer * A', limits.reachPer * C' + C, by positivity, by positivity,
       fun N stretch run short outside j j_le t t_mem => ?_⟩
@@ -287,7 +287,7 @@ theorem exists_made_le (sound : model.isSound) (covered : model.isCovered)
     have shed := (sheds N stretch run short fun j j_le t t_mem w feeds out =>
       outside j j_le t t_mem w (outside_colony feeds out).1 (outside_colony feeds out).2).2 j j_le
     have made_le := (madeOf_le sound run inRange .biomass j_le t_mem).trans
-      (madeOf_biomass_le sound covered run inRange j_le t_mem)
+      (madeOf_biomass_le sound run inRange j_le t_mem)
     have reached : reachedBy limits (shedOver stretch j) .colony ≤ limits.reachPer * A' +
         limits.reachPer * C' * madeOf limits reach stretch .colony j t := by
       rw [mul_assoc, ← mul_add]
@@ -320,7 +320,7 @@ theorem exists_piece_le (sound : model.isSound) (covered : model.isCovered)
   have continuous (v) : ∀ j ≤ N,
       ContinuousOn (fun t => piece limits reach stretch j t v) (Icc 0 (length j)) :=
     fun j j_le => continuousOn_quantitiesAt (run.solves j j_le) (run.length_nonneg j j_le)
-      covered v
+      sound v
   have piece_nonneg : ∀ j ≤ N, ∀ t ∈ Icc 0 (length j), 0 ≤ piece limits reach stretch j t :=
     fun j j_le t t_mem => (inRange_run_at sound run inRange j_le t_mem).quantities_nonneg
   have y_nonneg (v t) : 0 ≤ y v t := by
@@ -388,7 +388,7 @@ theorem exists_bound (sound : model.isSound) (covered : model.isCovered)
         (∀ k, ∫ x, ((stretch j).posture t).c k x ∂model.device.volume ≤ B) ∧
         ∀ i s, (((stretch j).posture t).cell i).q s ≤ B := by
   obtain ⟨B, bound⟩ := exists_piece_le sound covered endless inRange T
-  obtain ⟨Λ, Λ_nonneg, slow⟩ := exists_hazard_le limits sound covered B
+  obtain ⟨Λ, Λ_nonneg, slow⟩ := exists_hazard_le limits sound B
   have thin := limits.thinnest_pos
   set m := 2 * Real.pi * limits.thinnest ^ 3
   set E := Real.pi * limits.thinnest ^ 2
@@ -396,7 +396,7 @@ theorem exists_bound (sound : model.isSound) (covered : model.isCovered)
   have m_pos : 0 < m := by positivity
   set U := ∑ i, ∑ sort, |passed draws start i sort|
   -- the most events that can come of one particle
-  obtain ⟨family, _, _, _, _, sheds⟩ := exists_shed_le sound covered endless inRange T B
+  obtain ⟨family, _, _, _, _, sheds⟩ := exists_shed_le sound endless inRange T B
   set D := ⌈2 * (start.biomass + (B - reach) * E) / m⌉₊
   set S := ⌈(B - reach) * E / m⌉₊
   let births (name : Name) (sort : model.names.Chance) (count : ℕ) : ℕ :=
@@ -482,7 +482,7 @@ theorem exists_bound (sound : model.isSound) (covered : model.isCovered)
     refine ⟨(inRange_run_at sound run inRange j_le t_mem).mono (all .colony),
       fun k => ?_, fun i s => ?_⟩
     · have finite : IsFiniteMeasure model.device.volume :=
-        ⟨by simpa using (isBounded_device covered k).measure_lt_top⟩
+        ⟨by simpa using (isBounded_device sound k).measure_lt_top⟩
       exact (Device.integral_le_above _ _).trans (all (.signal k))
     exact ((le_abs_self _).trans
       (norm_le_pi_norm (fun i => (((stretch j).posture t).cell i).q s) i)).trans (all (.species s))

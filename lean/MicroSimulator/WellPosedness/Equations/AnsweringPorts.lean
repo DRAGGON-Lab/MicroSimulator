@@ -86,9 +86,8 @@ theorem level_flowOf (sound : model.isSound) (covered : model.isCovered)
       unfold Model.answers at answers
       split at answers <;> simp_all
     have feedback := (covers_of_isCovered covered).2
-    simp only [coversFeedback, enabled, Bool.not_true, Bool.false_or, Bool.and_eq_true,
-      Bool.or_eq_true] at feedback
-    rcases feedback.2 with settles | alike
+    simp only [coversFeedback, enabled, Bool.not_true, Bool.false_or, Bool.or_eq_true] at feedback
+    rcases feedback with settles | alike
     · exact level_eq_of_sub_mem (opensApart_of_isSound sound) bounded settles k t
         (flowOf_sub_mem s _ _)
     · rw [flowOf_eq alike]

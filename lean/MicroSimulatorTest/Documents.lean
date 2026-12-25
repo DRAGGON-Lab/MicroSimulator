@@ -342,7 +342,7 @@ def answered (statesSpeed : Bool) : Model :=
 
 -- the flow may answer the cells where a port states its speed, and its cells push
 #guard (answered true).validates
-#guard !{ answered true with mechanics := { enabled := false } }.isCovered
+#guard !{ answered true with mechanics := { enabled := false } }.isSound
 -- links hold cells in a flow that answers them, too
 #guard { answered true with environment := { (answered true).environment with
   adhesion := (gripping (1 / 20)).environment.adhesion } }.validates

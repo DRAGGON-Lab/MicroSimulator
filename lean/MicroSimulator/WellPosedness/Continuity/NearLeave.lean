@@ -839,7 +839,7 @@ end Near
 
 /-- **What an event with one cause leaves is continuous in the state**, among the states in range in
 which it is due, unless the event is on an edge. -/
-theorem tendsto_leave (sound : model.isSound) (covered : model.isCovered)
+theorem tendsto_leave (sound : model.isSound)
     {limits : model.Limits} {reach : ℝ} {start : model.State}
     (inRange : InRange limits reach start) (draws : Draws model.names.Chance) {name : Name}
     (due : IsDueTo draws start name) {cause : model.Condition ⊕ model.names.Chance}
@@ -871,7 +871,7 @@ theorem tendsto_leave (sound : model.isSound) (covered : model.isCovered)
     · exact .of_forall fun _ different => absurd same different
     · have negative : excessOf draws start name other < 0 :=
         not_le.mp fun past => same (one other past)
-      exact (((tendsto_excessOf sound covered inRange draws name other).comp
+      exact (((tendsto_excessOf sound inRange draws name other).comp
         (tendsto_const_nhds.prodMk states)).eventually_lt_const negative).mono fun _ less _ => less
   have dues : ∀ᶠ alike in F, 0 ≤ excessOf draws alike.state name cause := by
     filter_upwards [others, mem_inf_of_right (mem_principal_self _)] with alike others due

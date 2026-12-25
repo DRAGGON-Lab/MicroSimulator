@@ -23,8 +23,7 @@ What a cell holds of a pool of properties, `Model.poolOf`, is no more after a di
 
 A cell can change its strain on conditions only so often, since these changes have no loop. It can
 let go of the joint at its upper tip only once, and of all the links of a pole only once before
-others bind there. `eventsLeft_changed_lt` says that each leaves
-fewer such events.
+others bind there. `eventsLeft_changed_lt` says that each leaves fewer such events.
 -/
 
 @[expose] public section

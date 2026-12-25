@@ -49,7 +49,7 @@ theorem exists_solution_le (sound : model.isSound) (covered : model.isCovered)
   have endless : draws.IsEndless :=
     ⟨fun _ => one_pos, 1, one_pos, fun _ _ => ⟨0, fun n => by simp [Draws.waitsBefore, draws]⟩⟩
   obtain ⟨B, bound⟩ := exists_piece_le sound covered endless inRange T
-  obtain ⟨Λ, Λ_nonneg, slow⟩ := exists_hazard_le limits sound covered |B|
+  obtain ⟨Λ, Λ_nonneg, slow⟩ := exists_hazard_le limits sound |B|
   let mass : ℝ := Real.pi * limits.thickest ^ 2
   have mass_nonneg : 0 ≤ mass := by positivity
   let most : ℝ := ∑ i, ∑ sort, |(start.cell i).waited sort| + Λ * T
@@ -113,7 +113,7 @@ theorem exists_solution_le (sound : model.isSound) (covered : model.isCovered)
     linarith [(motion.cell t i).rest.r_pos]
   refine ⟨fun k => ?_, ?_⟩
   · have finite : IsFiniteMeasure model.device.volume :=
-      ⟨by simpa using (isBounded_device covered k).measure_lt_top⟩
+      ⟨by simpa using (isBounded_device sound k).measure_lt_top⟩
     exact (Device.integral_le_above _ _).trans ((quantity_le (.signal k)).trans B_le)
   rintro ⟨i, j | j | _ | _ | q | _⟩ moves
   · refine le_trans ?_ ((quantity_le .colony).trans B_le)
@@ -239,7 +239,7 @@ theorem exists_isSolution (sound : model.isSound) (covered : model.isCovered)
           ((pi_norm_le_iff_of_nonneg B_nonneg).mpr le)
     exact ⟨_, (isSolution_alone inRange sound T_nonneg course).2⟩
   · -- with signals
-    have bounded := isBounded_device covered k₀
+    have bounded := isBounded_device sound k₀
     have finite : IsFiniteMeasure model.device.volume := model.device.isFiniteMeasure_volume bounded
     obtain ⟨weights, tents⟩ := exists_weights bounded start
     obtain ⟨α, β, diffuses⟩ := model.exists_diffusesAmong bounded
@@ -286,7 +286,7 @@ theorem eq_of_isSolution (sound : model.isSound) (covered : model.isCovered)
       (isCourse_alone inRange sound T_nonneg solves') (α := 1) (β := 1) isEmptyElim
         isTimedRate_noStream T_nonneg
         t t_mem).2⟩
-  · have bounded := isBounded_device covered k₀
+  · have bounded := isBounded_device sound k₀
     have finite : IsFiniteMeasure model.device.volume := model.device.isFiniteMeasure_volume bounded
     obtain ⟨weights, tents⟩ := exists_weights bounded start
     obtain ⟨α, β, diffuses⟩ := model.exists_diffusesAmong bounded

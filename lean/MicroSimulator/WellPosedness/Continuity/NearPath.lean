@@ -61,22 +61,24 @@ include sound covered inRange
 
 /-! ### Where nothing is due -/
 
+omit covered in
 /-- Where no event is due to a cell, none is due to it nearby, for near draws. -/
 theorem eventually_not_due_to {name : Name} (quiet : ¬ IsDueTo draws start name) :
     ∀ᶠ p in 𝓝 draws ×ˢ 𝓝[statesInRange limits] start, ¬ IsDueTo p.1 p.2 name := by
   obtain ⟨_, inRange⟩ := inRange
   have each : ∀ᶠ p in 𝓝 draws ×ˢ 𝓝[statesInRange limits] start,
       ∀ cause, excessOf p.1 p.2 name cause < 0 :=
-    eventually_all.mpr fun cause => (tendsto_excessOf sound covered inRange draws name
+    eventually_all.mpr fun cause => (tendsto_excessOf sound inRange draws name
       cause).eventually_lt_const (not_le.mp fun past => quiet ⟨cause, past⟩)
   exact each.mono fun _ each ⟨cause, past⟩ => not_lt.mpr past (each cause)
 
+omit covered in
 /-- **Where no event is due, none is due nearby**, for near draws. -/
 theorem eventually_not_due (quiet : ∀ name, ¬ IsDueTo draws start name) :
     ∀ᶠ p in 𝓝 draws ×ˢ 𝓝[statesInRange limits] start, ∀ name, ¬ IsDueTo p.1 p.2 name := by
   have each : ∀ᶠ p in 𝓝 draws ×ˢ 𝓝[statesInRange limits] start,
       ∀ i : start.alive, ¬ IsDueTo p.1 p.2 i :=
-    eventually_all.mpr fun i => eventually_not_due_to sound covered inRange (quiet i)
+    eventually_all.mpr fun i => eventually_not_due_to sound inRange (quiet i)
   filter_upwards [each, tendsto_snd.eventually
     (nhdsWithin_le_nhds (State.eventually_alive_eq start))] with p each same name due
   exact each ⟨name, same ▸ due.mem⟩ due
@@ -106,7 +108,7 @@ theorem eventually_quiet_at {t : ℝ} (t_nonneg : 0 ≤ t)
         (𝓝 draws ×ˢ 𝓝[statesInRange limits] (advance start t)) :=
     (tendsto_fst.comp tendsto_fst).prodMk ((tendsto_advance_inRange sound covered inRange
       t_nonneg).comp ((tendsto_snd.comp tendsto_fst).prodMk tendsto_snd))
-  exact near.eventually (eventually_not_due sound covered within quiet)
+  exact near.eventually (eventually_not_due sound within quiet)
 
 /-- **Where no event is due for a time, none is due from near states for a little longer**, for near
 draws. -/
@@ -188,7 +190,7 @@ theorem eventually_first {t : ℝ} (t_nonneg : 0 ≤ t)
           (𝓝[statesInRange limits] start ×ˢ 𝓝[Ici 0] (t + h)) :=
       tendsto_id.prodMk (tendsto_nhdsWithin_iff.mpr
         ⟨tendsto_const_nhds, .of_forall fun _ => later⟩)
-    exact ((tendsto_excessOf sound covered within' draws name cause).comp
+    exact ((tendsto_excessOf sound within' draws name cause).comp
       (tendsto_const_nhds.prodMk ((tendsto_advance_inRange sound covered ⟨_, within⟩
         later).comp fixed))).eventually_const_lt there
   filter_upwards [early, late, self_mem_nhdsWithin] with state early late within
@@ -275,7 +277,7 @@ theorem Path.eventually_near {n : ℕ} {stop : model.State}
             (𝓝[statesInRange limits ∩ {state | IsDueTo draws state i}] (advance start t))
               (𝓝[statesInRange limits] (leave draws (advance start t) i)) :=
           tendsto_nhdsWithin_iff.mpr
-            ⟨tendsto_leave sound covered within draws due one (decided _ rfl), by
+            ⟨tendsto_leave sound within draws due one (decided _ rfl), by
             filter_upwards [self_mem_nhdsWithin] with state ⟨⟨reach, within⟩, due⟩
             exact (within.leave due)⟩
         obtain ⟨_, states, _, times, both⟩ := eventually_prod_iff.mp
@@ -284,7 +286,7 @@ theorem Path.eventually_near {n : ℕ} {stop : model.State}
         filter_upwards [states.prod_mk times] with p ⟨state, time⟩ due later
         exact both (state due) time ((leave_t draws).trans_le later)
       · exact (tendsto_fst.eventually (eventually_of_draws
-          (eventually_not_due_to sound covered within due))).mono
+          (eventually_not_due_to sound within due))).mono
           fun _ not_due due => absurd due not_due
     have good : ∀ᶠ p in 𝓝[statesInRange limits] (advance start t) ×ˢ 𝓝 T, p.1.t < p.2 ∧
         ∀ name, IsDueTo draws p.1 name →

@@ -200,7 +200,7 @@ theorem shed_of_biomass_lt {now : model.Posture} (within : InRange limits reach 
 
 /-- **The cells that shed have finitely many names, and what they shed is bounded** by a start and a
 multiple of what the run has made of biomass. -/
-theorem exists_shed_le (sound : model.isSound) (covered : model.isCovered)
+theorem exists_shed_le (sound : model.isSound)
     (endless : draws.IsEndless) (inRange : InRange limits reach start) (T : ℝ) (K : ℝ) :
     ∃ (family : Finset Name) (A C : ℝ), 0 ≤ A ∧ 0 ≤ C ∧
       ∀ (N : ℕ) (stretch : ℕ → model.Stretch), model.coupled.IsJoined draws start N stretch →
@@ -213,8 +213,8 @@ theorem exists_shed_le (sound : model.isSound) (covered : model.isCovered)
   classical
   obtain ⟨c, c_pos, fast⟩ := endless.exists_le
   choose E events_le using fast
-  choose C' C'_nonneg waits using fun m => exists_waited_shed_le limits sound covered m K
-  obtain ⟨M, below⟩ := exists_level_le (draws := draws) sound covered inRange T .biomass K
+  choose C' C'_nonneg waits using fun m => exists_waited_shed_le limits sound m K
+  obtain ⟨M, below⟩ := exists_level_le (draws := draws) sound inRange T .biomass K
     (fun n => model.sheds n) (fun n _ t t_mem => List.mem_append_left _
       (List.mem_flatMap.mpr ⟨n, List.mem_finRange n,
         List.mem_map_of_mem (f := (· + of .biomass)) t_mem⟩))

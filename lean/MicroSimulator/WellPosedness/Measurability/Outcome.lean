@@ -249,6 +249,7 @@ private theorem nhdsWithin_pair (p : Draws model.names.Chance × model.State) :
     𝓝[univ ×ˢ statesInRange limits] p = 𝓝 p.1 ×ˢ 𝓝[statesInRange limits] p.2 := by
   rw [← nhdsWithin_univ, ← nhdsWithin_prod_eq]
 
+omit covered in
 /-- It is measurable whether a cell is past a cause. -/
 theorem measurableSet_excess (name : Name) (cause : model.Condition ⊕ model.names.Chance) :
     MeasurableSet {ω | 0 ≤ excessOf (draws ω) (state ω) name cause} := by
@@ -256,12 +257,13 @@ theorem measurableSet_excess (name : Name) (cause : model.Condition ⊕ model.na
     (P := fun p : Draws model.names.Chance × model.State => excessOf p.1 p.2 name cause < 0)
     fun p ⟨_, _, inRange⟩ less => by
       rw [nhdsWithin_pair]
-      exact (tendsto_excessOf sound covered inRange p.1 name cause).eventually_lt_const less
+      exact (tendsto_excessOf sound inRange p.1 name cause).eventually_lt_const less
   refine .of_compl ?_
   convert this using 1
   ext ω
   simp
 
+omit covered in
 /-- It is measurable whether an event is due to a cell. -/
 theorem measurableSet_isDueTo (name : Name) :
     MeasurableSet {ω | IsDueTo (draws ω) (state ω) name} := by
@@ -270,12 +272,13 @@ theorem measurableSet_isDueTo (name : Name) :
     ext ω
     simp [IsDueTo]
   exact this ▸ .iUnion fun cause =>
-    measurableSet_excess sound covered random_draws random mem name cause
+    measurableSet_excess sound random_draws random mem name cause
 
+omit covered in
 /-- It is measurable whether the event of a cell comes first. -/
 theorem measurableSet_isFirst (name : Name) :
     MeasurableSet {ω | IsFirst (draws ω) (state ω) name} := by
-  have due := measurableSet_isDueTo sound covered random_draws random mem
+  have due := measurableSet_isDueTo sound random_draws random mem
   have : {ω | IsFirst (draws ω) (state ω) name} = {ω | IsDueTo (draws ω) (state ω) name} ∩
       ⋂ other, ⋂ _ : other < name, {ω | IsDueTo (draws ω) (state ω) other}ᶜ := by
     ext ω
@@ -376,9 +379,9 @@ theorem stronglyMeasurable_step (T : ℝ) :
       leave (draws ω) (there ω) (nameAt (chosen (draws ω) (there ω))) else there ω :=
     stronglyMeasurable_choose (n := fun ω => chosen (draws ω) (there ω))
       (measurableSet_sInf_eq fun n =>
-        measurableSet_isFirst sound covered random_draws random_there mem_there (nameAt n))
+        measurableSet_isFirst sound random_draws random_there mem_there (nameAt n))
       (fun n => stronglyMeasurable_leave random_draws random_there (nameAt n) sound fun cause =>
-        measurableSet_excess sound covered random_draws random_there mem_there (nameAt n) cause)
+        measurableSet_excess sound random_draws random_there mem_there (nameAt n) cause)
           fun _ => rfl
   have eq : (fun ω => step T (draws ω) (state ω)) = fun ω => if IsDueBy T (draws ω) (state ω) then
       if IsDueTo (draws ω) (there ω) (nameAt (chosen (draws ω) (there ω))) then

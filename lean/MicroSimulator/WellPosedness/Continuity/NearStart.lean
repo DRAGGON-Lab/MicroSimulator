@@ -354,7 +354,7 @@ theorem solutionsNear (covered : model.isCovered) (T_nonneg : 0 ≤ T)
   have near : SolutionsNearUntil inRange (T + 1) longer ε := by
     rcases isEmpty_or_nonempty (Fin model.names.signals) with none | ⟨⟨k₀⟩⟩
     · exact solutionsNear_of_isEmpty inRange sound longer_nonneg solves_longer ε_pos
-    · exact solutionsNear_of_isBounded inRange sound covered (isBounded_device covered k₀)
+    · exact solutionsNear_of_isBounded inRange sound covered (isBounded_device sound k₀)
         longer_nonneg solves_longer ε_pos
   obtain ⟨δ, δ_pos, near⟩ := near
   refine ⟨min δ 1, by positivity, ?_⟩

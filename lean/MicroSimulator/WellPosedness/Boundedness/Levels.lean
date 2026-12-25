@@ -111,7 +111,7 @@ theorem exists_made_le_species (sound : model.isSound) (covered : model.isCovere
       (model.multiplies s' s : Prop) ↔ model.multiplies other s := by
     rw [(lineal_of_becomes lineal becomes).2.2.2.1 s]
   obtain ⟨C, C_nonneg, bound⟩ := exists_quantity_le limits sound covered (.species s) K
-  obtain ⟨M, below⟩ := exists_level_le (draws := draws) sound covered inRange T (.species s) K
+  obtain ⟨M, below⟩ := exists_level_le (draws := draws) sound inRange T (.species s) K
     (fun n => model.multiplies n s) (fun n multiplies t t_mem => by
       refine List.mem_flatMap.mpr ⟨n, List.mem_finRange n, List.mem_append_right _ ?_⟩
       rw [ite_eq_left multiplies]
@@ -204,7 +204,7 @@ theorem exists_made_le_count (sound : model.isSound) (covered : model.isCovered)
   obtain ⟨c, c_pos, fast⟩ := endless.exists_le
   choose E events_le using fast
   obtain ⟨C, C_nonneg, bound⟩ := exists_quantity_le limits sound covered (.count p) K
-  obtain ⟨M, below⟩ := exists_level_le (draws := draws) sound covered inRange T (.count p) K
+  obtain ⟨M, below⟩ := exists_level_le (draws := draws) sound inRange T (.count p) K
     (fun n => model.raises n p) (fun n raises t t_mem => by
       refine List.mem_flatMap.mpr ⟨n, List.mem_finRange n, List.mem_append_right _ ?_⟩
       rw [ite_eq_left raises]

@@ -62,7 +62,7 @@ variable (limits)
 /-- **One constant for all cells in range.** What a cell has of its reading, and of what a load
 leaves of its growth, is at most a multiple of monomials of the quantities, if it is one of the
 same monomials of what the cell reads. -/
-private theorem exists_value_le (covered : model.isCovered)
+private theorem exists_value_le (sound : model.isSound)
     (value : Fin model.names.strains → model.names.Reading → ℝ → ℝ)
     (list : Fin model.names.strains →
       List model.names.Monomial)
@@ -76,7 +76,7 @@ private theorem exists_value_le (covered : model.isCovered)
       Within (list (now.cell i).mark.strain) (quantities now.toState reach) K →
         value (now.cell i).mark.strain (model.reading now i) (model.shareOf now i) ≤
           C * total (list (now.cell i).mark.strain) (quantities now.toState reach) := by
-  obtain ⟨W, one_le, read_le⟩ := exists_read_le covered limits
+  obtain ⟨W, one_le, read_le⟩ := exists_read_le sound limits
   have W_nonneg : 0 ≤ W := zero_le_one.trans one_le
   obtain ⟨C, C_nonneg, bound⟩ := exists_constant (Set.finite_univ (α := Fin model.names.strains))
     (P := fun s C => ∀ sight : Sight (model.strain s) (model.rangeOf s) s limits.values,
@@ -101,7 +101,7 @@ private theorem exists_value_le (covered : model.isCovered)
     below range.quantities_nonneg) C_nonneg
 
 /-- **One constant for the growth of all cells in range.** -/
-theorem exists_growth_le (sound : model.isSound) (covered : model.isCovered) (K : ℝ) :
+theorem exists_growth_le (sound : model.isSound) (K : ℝ) :
     ∃ C : ℝ, 0 ≤ C ∧ ∀ (reach : ℝ) (now : model.Posture)
       (_ : InRange limits reach now.toState) (_ : model.Bears now)
       (i : now.alive),
@@ -110,7 +110,7 @@ theorem exists_growth_le (sound : model.isSound) (covered : model.isCovered) (K 
         model.growing now i ≤
           C * total (model.rise (now.cell i).mark.strain (model.strainOf now i).growth)
             (quantities now.toState reach) :=
-  exists_value_le limits covered
+  exists_value_le limits sound
     (fun s reading share => (model.strain s).growthRate reading * share)
     (fun s => model.rise s (model.strain s).growth) (fun K s => by
       obtain ⟨C, C_nonneg, bound⟩ := exists_growthRate_le (isSound_strain sound s)
@@ -120,7 +120,7 @@ theorem exists_growth_le (sound : model.isSound) (covered : model.isCovered) (K 
       exact (mul_le_of_le_one_right nonneg sight.share_mem.2).trans le) K
 
 /-- **One constant for a rate of all cells in range.** -/
-theorem exists_rate_le (covered : model.isCovered)
+theorem exists_rate_le (sound : model.isSound)
     (rule : Fin model.names.strains → Option (Rule model.names)) (v : model.names.Quantity)
     (keeps : ∀ s, (model.strain s).keepsNonneg (model.rangeOf s) (rule s) v) (K : ℝ) :
     ∃ C : ℝ, 0 ≤ C ∧ ∀ (reach : ℝ) (now : model.Posture)
@@ -133,7 +133,7 @@ theorem exists_rate_le (covered : model.isCovered)
             (rule (now.cell i).mark.strain) ≤
           C * total (model.rise (now.cell i).mark.strain (rule (now.cell i).mark.strain))
             (quantities now.toState reach) :=
-  exists_value_le limits covered
+  exists_value_le limits sound
     (fun s reading share => (model.strain s).valueOf reading
       ((model.strain s).growthRate reading * share * reading.cell.rest.B) (rule s))
     (fun s => model.rise s (rule s)) (fun K s => exists_valueOf_le (keeps s) limits.finite K) K
@@ -169,13 +169,13 @@ private theorem within_of_map {list : List model.names.Monomial} {v w : model.na
     (by rw [Pi.add_apply, hidden, WithTop.top_add])
 
 /-- **The cells lengthen** no faster than the check says. -/
-theorem exists_length_le (sound : model.isSound) (covered : model.isCovered) (K : ℝ) :
+theorem exists_length_le (sound : model.isSound) (K : ℝ) :
     ∃ C : ℝ, 0 ≤ C ∧ ∀ (reach : ℝ) (now : model.Posture)
       (_ : InRange limits reach now.toState) (_ : model.Bears now),
       Within (model.production .length) (quantities now.toState reach) K → ∀ i : now.alive,
         model.growing now i * (now.cell i).rest.L ≤
           C * total (model.production .length) (quantities now.toState reach) := by
-  obtain ⟨C, C_nonneg, growth⟩ := exists_growth_le limits sound covered K
+  obtain ⟨C, C_nonneg, growth⟩ := exists_growth_le limits sound K
   have subset s : (model.rise s (model.strain s).growth).map (· + of .length) ⊆
       model.production .length := fun t t_mem =>
     List.mem_flatMap.mpr ⟨s, List.mem_finRange s, t_mem⟩
@@ -206,13 +206,13 @@ theorem total_increase_le {q : model.names.Quantity → ℝ} (q_nonneg : 0 ≤ q
   exact le_add_of_nonneg_right (total_nonneg q_nonneg)
 
 /-- **The colony gains biomass** no faster than the check says. -/
-theorem exists_gain_le (sound : model.isSound) (covered : model.isCovered) (K : ℝ) :
+theorem exists_gain_le (sound : model.isSound) (K : ℝ) :
     ∃ C : ℝ, 0 ≤ C ∧ ∀ (reach : ℝ) (now : model.Posture)
       (_ : InRange limits reach now.toState) (_ : model.Bears now),
       Within (model.production .biomass) (quantities now.toState reach) K →
         ∑ i, model.growing now i * (now.cell i).rest.B ≤
           C * total (model.production .biomass) (quantities now.toState reach) := by
-  obtain ⟨C, C_nonneg, growth⟩ := exists_growth_le limits sound covered K
+  obtain ⟨C, C_nonneg, growth⟩ := exists_growth_le limits sound K
   have subset s : (model.rise s (model.strain s).growth).map (· + of .biomass) ⊆
       model.production .biomass := fun t t_mem =>
     List.mem_append_left _ (List.mem_flatMap.mpr ⟨s, List.mem_finRange s, t_mem⟩)
@@ -241,14 +241,14 @@ theorem exists_gain_le (sound : model.isSound) (covered : model.isCovered) (K : 
     _ = _ := by ring
 
 /-- **Cells swim** no faster than the check says. -/
-theorem exists_swimming_le (sound : model.isSound) (covered : model.isCovered) (K : ℝ) :
+theorem exists_swimming_le (sound : model.isSound) (K : ℝ) :
     ∃ C : ℝ, 0 ≤ C ∧ ∀ (reach : ℝ) (now : model.Posture)
       (_ : InRange limits reach now.toState) (_ : model.Bears now),
       Within model.spread (quantities now.toState reach) K → ∀ i : now.alive,
         |swimmingOf now i| ≤ C * total model.spread (quantities now.toState reach) := by
   let list (s : Fin model.names.strains) := model.rise s (model.strain s).swimming ++
     model.fall s (model.strain s).swimming
-  obtain ⟨C, C_nonneg, speed⟩ := exists_value_le limits covered
+  obtain ⟨C, C_nonneg, speed⟩ := exists_value_le limits sound
     (fun s reading _ => |(model.strain s).valueOf reading 0 (model.strain s).swimming|) list
     (fun K s => exists_abs_valueOf_le (Strain.facts (isSound_strain sound s)).swimming
       limits.finite K) K
@@ -277,14 +277,14 @@ theorem B_le_biomass {state : model.State} (i : state.alive) :
     (fun i _ => (state.cell i).rest.B_pos.le) (Finset.mem_univ i)
 
 /-- **Cells shed** no faster than the check says. -/
-theorem exists_shedding_le (sound : model.isSound) (covered : model.isCovered)
+theorem exists_shedding_le (sound : model.isSound)
     (m : Fin model.names.strains) (K : ℝ) :
     ∃ C : ℝ, 0 ≤ C ∧ ∀ (reach : ℝ) (now : model.Posture)
       (_ : InRange limits reach now.toState) (_ : model.Bears now),
       Within (model.production .biomass) (quantities now.toState reach) K → ∀ i : now.alive,
         model.shedding now i m ≤
           C * total (model.production .biomass) (quantities now.toState reach) := by
-  obtain ⟨C, C_nonneg, rate⟩ := exists_value_le limits covered
+  obtain ⟨C, C_nonneg, rate⟩ := exists_value_le limits sound
     (fun s reading _ => (model.strain s).valueOf reading 0 ((model.strain s).shedding m))
     (fun s => model.rise s ((model.strain s).shedding m))
     (fun K s => exists_rule_le ((Strain.facts (isSound_strain sound s)).shedding m)
@@ -335,7 +335,7 @@ theorem exists_total_le_of_le {κ ξ π : Type*} [Fintype κ] [Fintype ξ] [Fint
 
 /-- **One bound for what a rule states** in all cells of a colony whose quantities are at most
 `K`. -/
-private theorem exists_size_le (covered : model.isCovered)
+private theorem exists_size_le (sound : model.isSound)
     (rule : Fin model.names.strains → Option (Rule model.names))
     (meets : ∀ s, Strain.meets (rule s) ((model.strain s).rules (model.rangeOf s) none)
       fun _ => true) (K : ℝ) :
@@ -345,7 +345,7 @@ private theorem exists_size_le (covered : model.isCovered)
         (model.strainOf now i).valueOf (model.reading now i) 0
           (rule (now.cell i).mark.strain) ≤ Λ := by
   let list (s : Fin model.names.strains) := model.rise s (rule s)
-  obtain ⟨C, C_nonneg, rate⟩ := exists_value_le limits covered
+  obtain ⟨C, C_nonneg, rate⟩ := exists_value_le limits sound
     (fun s reading _ => (model.strain s).valueOf reading 0 (rule s)) list
     (fun K s => exists_rule_le (meets s) limits.finite K) K
   choose D D_nonneg small using fun s => exists_total_le_of_le (list s) K
@@ -371,16 +371,16 @@ private theorem meets_propensityOf (sound : model.isSound) (j : Fin model.names.
   | some reaction => exact (Strain.facts (isSound_strain sound s)).propensity j reaction stated
 
 /-- **One rate for the random events** of all cells of a colony whose quantities are at most `K`. -/
-theorem exists_hazard_le (sound : model.isSound) (covered : model.isCovered) (K : ℝ) :
+theorem exists_hazard_le (sound : model.isSound) (K : ℝ) :
     ∃ Λ : ℝ, 0 ≤ Λ ∧ ∀ (reach : ℝ) (now : model.Posture)
       (_ : InRange limits reach now.toState) (_ : model.Bears now),
       (∀ v, quantities now.toState reach v ≤ K) → ∀ i sort, model.hazard now i sort ≤ Λ := by
-  obtain ⟨Λ, Λ_nonneg, slow⟩ := exists_size_le limits covered
+  obtain ⟨Λ, Λ_nonneg, slow⟩ := exists_size_le limits sound
     (fun s => (model.strain s).tumbling)
     (fun s => (Strain.facts (isSound_strain sound s)).tumbling) K
-  choose Λ' Λ'_nonneg slow' using fun j => exists_size_le limits covered
+  choose Λ' Λ'_nonneg slow' using fun j => exists_size_le limits sound
     (propensityOf model j) (meets_propensityOf sound j) K
-  choose Χ Χ_nonneg shed using fun m => exists_size_le limits covered
+  choose Χ Χ_nonneg shed using fun m => exists_size_le limits sound
     (fun s => (model.strain s).shedding m)
     (fun s => (Strain.facts (isSound_strain sound s)).shedding m) K
   have sum_nonneg : 0 ≤ ∑ j, Λ' j := Finset.sum_nonneg fun j _ => Λ'_nonneg j
@@ -484,7 +484,7 @@ theorem exists_hazard_le (sound : model.isSound) (covered : model.isCovered) (K 
       · exact add_nonneg Λ_nonneg sum_nonneg
 
 /-- **Reactions add to a pool** no faster than the check says. -/
-theorem exists_reacting_le (sound : model.isSound) (covered : model.isCovered)
+theorem exists_reacting_le (sound : model.isSound)
     (p : Fin model.names.properties) (K : ℝ) :
     ∃ C : ℝ, 0 ≤ C ∧ ∀ (reach : ℝ) (now : model.Posture)
       (_ : InRange limits reach now.toState) (_ : model.Bears now),
@@ -524,7 +524,7 @@ theorem exists_reacting_le (sound : model.isSound) (covered : model.isCovered)
     cases sort with
     | tumble | meet | shed | bind | unbind => exact ⟨0, le_rfl, fun _ _ _ _ _ _ => by simp [gainOf]⟩
     | react s j =>
-      obtain ⟨C, C_nonneg, rate⟩ := exists_value_le limits covered
+      obtain ⟨C, C_nonneg, rate⟩ := exists_value_le limits sound
         (fun s reading _ => (model.strain s).valueOf reading 0 (rule j s))
         (fun s => model.rise s (rule j s))
         (fun K s => exists_rule_le (meets j s) limits.finite K) K
@@ -565,7 +565,7 @@ theorem exists_reacting_le (sound : model.isSound) (covered : model.isCovered)
   exact Finset.sum_le_sum fun sort _ => bound sort reach now range bears within i
 
 /-- **A cell makes a species** no faster than the check says. -/
-theorem exists_expression_le (sound : model.isSound) (covered : model.isCovered)
+theorem exists_expression_le (sound : model.isSound)
     (s : Fin model.names.species) (K : ℝ) :
     ∃ C : ℝ, 0 ≤ C ∧ ∀ (reach : ℝ) (now : model.Posture)
       (_ : InRange limits reach now.toState) (_ : model.Bears now),
@@ -577,7 +577,7 @@ theorem exists_expression_le (sound : model.isSound) (covered : model.isCovered)
   have keeps n : (model.strain n).keepsNonneg (model.rangeOf n)
       ((model.strain n).expression s) (.species s) :=
     (Strain.facts (isSound_strain sound n)).expression s
-  obtain ⟨C, C_nonneg, rate⟩ := exists_rate_le limits covered
+  obtain ⟨C, C_nonneg, rate⟩ := exists_rate_le limits sound
     (fun n => (model.strain n).expression s) (.species s) keeps K
   have subset n : model.rise n ((model.strain n).expression s) ⊆
       model.production (.species s) := fun t t_mem =>
@@ -594,7 +594,7 @@ theorem exists_expression_le (sound : model.isSound) (covered : model.isCovered)
     (mul_le_mul_of_nonneg_left (part _ trivial _ range.quantities_nonneg) C_nonneg)
 
 /-- **The cells release a signal** no faster than the check says. -/
-theorem exists_release_le (sound : model.isSound) (covered : model.isCovered)
+theorem exists_release_le (sound : model.isSound)
     (k : Fin model.names.signals) (K : ℝ) :
     ∃ C : ℝ, 0 ≤ C ∧ ∀ (reach : ℝ) (now : model.Posture)
       (_ : InRange limits reach now.toState) (_ : model.Bears now),
@@ -606,7 +606,7 @@ theorem exists_release_le (sound : model.isSound) (covered : model.isCovered)
   have keeps n : (model.strain n).keepsNonneg (model.rangeOf n)
       ((model.strain n).exchange k) (.signal k) :=
     (Strain.facts (isSound_strain sound n)).exchange k
-  obtain ⟨C, C_nonneg, rate⟩ := exists_rate_le limits covered
+  obtain ⟨C, C_nonneg, rate⟩ := exists_rate_le limits sound
     (fun n => (model.strain n).exchange k) (.signal k) keeps K
   have subset n : (model.rise n ((model.strain n).exchange k)).map (· + of .biomass) ⊆
       model.production (.signal k) := fun t t_mem =>
@@ -676,7 +676,7 @@ private theorem one_add_reach_le {state : model.State} (range : InRange limits r
 
 /-- **The fluid among the cells flows** no faster than a multiple of what the cells do to it. That
 is their drag, which grows with their biomass, times the speed at which they are pushed and swim. -/
-private theorem exists_flowing_le (sound : model.isSound) (covered : model.isCovered)
+private theorem exists_flowing_le (sound : model.isSound)
     (answers : model.answers) (K : ℝ) :
     ∃ C : ℝ, 0 ≤ C ∧ ∀ (reach t : ℝ) (now : Instant model.device (Fin model.names.signals)
       (Fin model.names.species) model.names.Chance (Mark model.names))
@@ -689,7 +689,7 @@ private theorem exists_flowing_le (sound : model.isSound) (covered : model.isCov
   have μ_pos := viscosity_pos model
   have κ_nonneg := friction_nonneg model
   obtain ⟨c, c_nonneg, crowd_le⟩ := model.exists_crowding_le
-  obtain ⟨S, S_nonneg, swimming_le⟩ := exists_swimming_le limits sound covered K
+  obtain ⟨S, S_nonneg, swimming_le⟩ := exists_swimming_le limits sound K
   obtain ⟨A, A_nonneg, F_le⟩ := model.contacts.exists_norm_F_le thin
     (isRegular_of_isSound sound limits)
   obtain ⟨U, U_nonneg, push_le⟩ := model.exists_norm_push_le
@@ -810,7 +810,7 @@ private theorem exists_flowing_le (sound : model.isSound) (covered : model.isCov
   nlinarith
 
 /-- **What a cell feels of the fluid** is no more than the check says. -/
-private theorem exists_felt_le (sound : model.isSound) (covered : model.isCovered)
+private theorem exists_felt_le (sound : model.isSound)
     (pushes : model.mechanics.enabled) (K : ℝ) :
     ∃ C : ℝ, 0 ≤ C ∧ ∀ (reach t : ℝ) (now : Instant model.device (Fin model.names.signals)
       (Fin model.names.species) model.names.Chance (Mark model.names))
@@ -841,7 +841,7 @@ private theorem exists_felt_le (sound : model.isSound) (covered : model.isCovere
       rw [(flow_le reach t now range bears solves within).1 bounded, model.felt_zero, norm_zero,
         zero_mul]
   by_cases answers : model.answers
-  · obtain ⟨C, C_nonneg, flow_le⟩ := exists_flowing_le limits sound covered answers K
+  · obtain ⟨C, C_nonneg, flow_le⟩ := exists_flowing_le limits sound answers K
     obtain ⟨P, P_nonneg, product⟩ := exists_total_mul_le model.spread .biomass K
     obtain ⟨Q, Q_nonneg, longer⟩ := exists_total_le_of_subset (spread_map_subset pushes answers)
     refine ⟨C * (E + P * Q), by positivity, fun reach t now range bears solves within =>
@@ -879,7 +879,7 @@ private theorem exists_felt_le (sound : model.isSound) (covered : model.isCovere
       exact ⟨fun _ => still, by rw [still, norm_zero, zero_mul]⟩
 
 /-- **The cells of a colony spread** no faster than the check says, in a flow that obeys its law. -/
-theorem exists_drifting_le (sound : model.isSound) (covered : model.isCovered) (K : ℝ) :
+theorem exists_drifting_le (sound : model.isSound) (K : ℝ) :
     ∃ C : ℝ, 0 ≤ C ∧ ∀ (reach t : ℝ) (now : Instant model.device (Fin model.names.signals)
       (Fin model.names.species) model.names.Chance (Mark model.names))
       (_ : InRange limits reach now.toState) (_ : model.Bears now.toPosture),
@@ -898,8 +898,8 @@ theorem exists_drifting_le (sound : model.isSound) (covered : model.isCovered) (
     have κ_nonneg := friction_nonneg model
     obtain ⟨A, A_nonneg, drift_le⟩ := Contacts.exists_norm_drift_le μ_pos κ_nonneg thin
       (isRegular_of_isSound sound limits)
-    obtain ⟨U, U_nonneg, felt_le⟩ := exists_felt_le limits sound covered pushes K
-    obtain ⟨S, S_nonneg, swimming_le⟩ := exists_swimming_le limits sound covered K
+    obtain ⟨U, U_nonneg, felt_le⟩ := exists_felt_le limits sound pushes K
+    obtain ⟨S, S_nonneg, swimming_le⟩ := exists_swimming_le limits sound K
     obtain ⟨E, E_nonneg, part⟩ := exists_total_le_of_subset (spread_subset pushes)
     have P_nonneg := model.mostPull_nonneg
     set P := model.mostPull

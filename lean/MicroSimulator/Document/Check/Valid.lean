@@ -57,6 +57,9 @@ since a line may do so in one strain and grow on it in the next.
 
 *No reservoir is overdrawn.* `Supply` compares what the ports draw with what the feed replaces.
 
+*Every part has what it acts through.* Signals and ports need a lattice. Links, joints, and a flow
+that answers the cells need the forces that mechanics gives.
+
 *Every push has a direction.* A round wall pushes a cell toward its middle, so it must be wider than
 the cells that it holds.
 
@@ -740,13 +743,28 @@ def opensApart : Bool :=
   decide (∀ k, (model.environment.media k).inlet.isOrdered) &&
   decide (∀ k, (model.environment.media k).inlet.isNonneg)
 
+/-- **Signals and ports have a lattice** to live on. A layout has one once it is drawn as a
+chamber. -/
+def hasRegion : Bool :=
+  match model.environment.device with
+  | .substrate => model.names.signals = 0
+  | .chamber _ lattice _ ports => lattice.isSome || (model.names.signals = 0 && ports.isEmpty)
+  | .dish .. => true
+  | .layout .. => false
+
+/-- **A flow that answers the cells** is one that ports drive, and it answers the forces that
+mechanics gives. -/
+def answersForces : Bool :=
+  !model.flowFeedback.enabled || (model.mechanics.enabled && decide model.numbers.Nonempty)
+
 /-! ### What a model needs -/
 
 /-- **Sound models.** The conditions that a model needs to be well posed. -/
 def isSound : Bool :=
   decide (∀ s, (model.strain s).isSound (model.rangeOf s)) &&
     model.isTame && model.fits && model.opensApart && model.isLineal && model.isPooled &&
-    model.holdsMatrix && model.clings && model.chains && model.sticks && model.isSupplied
+    model.holdsMatrix && model.clings && model.chains && model.sticks && model.isSupplied &&
+    model.hasRegion && model.answersForces
 
 variable {model} in
 /-- **What the check says of a model**, one fact for each condition. -/
@@ -771,29 +789,19 @@ structure Facts (model : Model) : Prop where
       (s = other || ((model.strain other).cohesion s).isNone)
   /-- no reservoir is ever overdrawn -/
   supplied : model.isSupplied
+  /-- signals and ports have a lattice -/
+  region : model.hasRegion
 
 variable {model} in
 /-- **A sound model meets every condition.** -/
 theorem facts (sound : model.isSound) : Facts model := by
   simp only [isSound, Bool.and_eq_true, decide_eq_true_eq] at sound
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨strain, tame⟩, fits⟩, opens⟩, lineal⟩, pooled⟩, matrix⟩, clings⟩, _⟩, _⟩,
-    supplied⟩ := sound
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨strain, tame⟩, fits⟩, opens⟩, lineal⟩, pooled⟩, matrix⟩, clings⟩, _⟩, _⟩,
+    supplied⟩, region⟩, _⟩ := sound
   exact ⟨strain, tame, fits, opens, lineal, pooled, matrix, by simpa [Model.clings] using clings,
-    supplied⟩
+    supplied, region⟩
 
 /-! ### What is covered -/
-
-/-- A device is covered: a floor, a dish, or a chamber, as which a layout is written.
-A model with signals or ports has a region for them. Walls that block signals may stand anywhere in
-a chamber without ports, and in one with ports they leave a gap to the fluid, over one floor. -/
-def coversDevice : Bool :=
-  match model.environment.device with
-  | .substrate => model.names.signals = 0
-  | .chamber _ lattice _ ports =>
-    (lattice.isSome || (model.names.signals = 0 && ports.isEmpty)) &&
-      model.environment.device.isGap
-  | .dish .. => true
-  | .layout .. => false
 
 /-- **A schedule stands at one value** at all times. -/
 def _root_.MicroSimulator.Document.Schedule.standsAt (schedule : Schedule) (value : ℚ) : Bool :=
@@ -818,13 +826,12 @@ that may follow a signal. -/
 def swimsAlike : Bool :=
   decide (∀ s, (model.strain s).swimming.all (!·.followsSignals))
 
-/-- **A flow that answers the cells is covered** where they push, and where what stands outside the
-ports follows from the places of the cells: they cannot change it, or no signal tells how fast they
-swim. A place changes at a bounded rate and what a cell reads need not, so the media that a flow
-turns around then change at a bounded rate too. -/
+/-- **A flow that answers the cells is covered** where what stands outside the ports follows from
+the places of the cells: they cannot change it, or no signal tells how fast they swim. A place
+changes at a bounded rate and what a cell reads need not, so the media that a flow turns around then
+change at a bounded rate too. -/
 def coversFeedback : Bool :=
-  !model.flowFeedback.enabled || (model.mechanics.enabled && decide model.numbers.Nonempty &&
-    (model.settlesMedia || model.swimsAlike))
+  !model.flowFeedback.enabled || model.settlesMedia || model.swimsAlike
 
 /-- **Covered models**: those whose every feature has a meaning in the library. Their cells grow,
 swim, tumble, push on each other and on walls, exchange signals, play out reactions among their
@@ -832,12 +839,12 @@ molecules, divide, stay joined in chains, change their strain on a condition or 
 matrix, hold on to each other and to surfaces, slow what diffuses among them, and die. Fluid may
 flow through their chamber, and answer them. -/
 def isCovered : Bool :=
-  model.coversDevice && model.coversFeedback
+  model.environment.device.isGap && model.coversFeedback
 
 variable {model} in
-/-- The device of a covered model is covered, and so is what the cells do to its flow. -/
+/-- Fluid gets through the device of a covered model, and what the cells do to it is covered. -/
 theorem covers_of_isCovered (covered : model.isCovered) :
-    model.coversDevice ∧ model.coversFeedback := by
+    model.environment.device.isGap ∧ model.coversFeedback := by
   simpa only [isCovered, Bool.and_eq_true] using covered
 
 /-! ### The check -/

@@ -124,30 +124,30 @@ theorem InRange.quantities_nonneg {reach : ℝ} {state : model.State}
   | colony => exact within.reach_nonneg
 
 /-- A device that carries signals is bounded. -/
-theorem isBounded_device (covered : model.isCovered) (k : Fin model.names.signals) :
+theorem isBounded_device (sound : model.isSound) (k : Fin model.names.signals) :
     Bornology.IsBounded model.device.Ω := by
   have some_signal : model.names.signals ≠ 0 := fun none => (none ▸ k).elim0
-  replace covered := (covers_of_isCovered covered).1
-  unfold coversDevice at covered
+  have region := (facts sound).region
+  unfold hasRegion at region
   change Bornology.IsBounded model.environment.device.region.device.Ω
   cases shape : model.environment.device with
-  | substrate => simp [shape, some_signal] at covered
-  | layout => simp [shape] at covered
+  | substrate => simp [shape, some_signal] at region
+  | layout => simp [shape] at region
   | dish => exact isBounded_dishRegion
   | chamber walls lattice blocks ports =>
     cases lattice with
-    | none => simp [shape, some_signal] at covered
+    | none => simp [shape, some_signal] at region
     | some lattice =>
       exact (isBounded_boxRegion lattice.low lattice.high).subset (Wall.cutAll_subset _)
 
 /-- **A cell reads at most a multiple of the amount** of a signal, the same for all cells. -/
-theorem exists_read_le (covered : model.isCovered) (limits : model.Limits) :
+theorem exists_read_le (sound : model.isSound) (limits : model.Limits) :
     ∃ W : ℝ, 1 ≤ W ∧ ∀ rod : Rod, limits.thinnest ≤ rod.r → rod.r ≤ limits.thickest →
       ∀ k (c : Fin model.names.signals → Lp ℝ 2 model.device.volume), 0 ≤ c k →
         model.exchangeKernel.read rod (c k) ≤ W * model.device.above (model.highest k) (c k) := by
   rcases isEmpty_or_nonempty (Fin model.names.signals) with none | ⟨⟨k₀⟩⟩
   · exact ⟨1, le_rfl, fun _ _ _ k => none.elim k⟩
-  have bounded := isBounded_device covered k₀
+  have bounded := isBounded_device sound k₀
   obtain ⟨W, W_nonneg, weight_le⟩ := Kernel.exists_tent_le model.device bounded
     model.environment.device.region.seat model.environment.device.region.seat_mem
     (fun rod => 5 / 2 * rod.r) (fun rod => mul_pos (by norm_num) rod.r_pos)

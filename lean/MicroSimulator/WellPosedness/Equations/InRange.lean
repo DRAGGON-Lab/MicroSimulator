@@ -329,10 +329,8 @@ theorem opensApart_of_isSound (sound : model.isSound) : model.opensApart :=
   (facts sound).opens
 
 /-- Fluid gets through a device that is covered. -/
-theorem isGap_of_isCovered (covered : model.isCovered) : model.environment.device.isGap := by
-  replace covered := (covers_of_isCovered covered).1
-  unfold coversDevice at covered
-  split at covered <;> simp_all [Shape.isGap]
+theorem isGap_of_isCovered (covered : model.isCovered) : model.environment.device.isGap :=
+  (covers_of_isCovered covered).1
 
 /-- **What pushes in a sound model is regular** among cells in range. -/
 theorem isRegular_of_isSound (sound : model.isSound) (limits : model.Limits) :
