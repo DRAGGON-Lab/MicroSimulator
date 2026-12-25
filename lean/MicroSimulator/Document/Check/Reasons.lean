@@ -215,7 +215,9 @@ def uncovered : List String :=
   each (fun s => need ((model.strain s).diffusionInside.1 = 1)
     s!"strain {labels.strain s}: diffusionInside other than one") ++
   model.uncoveredDevice ++
-  need (!model.flowFeedback.enabled) "a flow that is solved again as the cells move" ++
+  need model.coversFeedback
+    ("a flow that is solved again as the cells move, where mechanics is off or no port states " ++
+      "a speed") ++
   need model.environment.reservoirs.isEmpty "reservoirs" ++
   need (model.environment.adhesion.strength = 0) "adhesion to surfaces"
 

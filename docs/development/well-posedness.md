@@ -88,9 +88,9 @@ The aim is met when that list is the whole format: every document that can be wr
 | `contactStiffness`, `wallStiffness` | | A motion under contact with cells, walls, and obstacles | |
 | `axialStiffness` | | A length that follows its load | |
 | `load` | | Growth that slows under load | |
-| `flowFeedback.hindrance`, `maxVolumeFraction` | | | Drag that rises with crowding |
-| `flowFeedback.averagingRadius` | | | Forces spread over the fluid |
+| `flowFeedback.hindrance`, `maxVolumeFraction` | | Drag that rises with crowding | |
+| `flowFeedback.averagingRadius` | | Forces spread over the fluid | |
 | `numerics.flow.resolveInterval` zero | | The flow of a channel, which carries the cells | A flow solved once in a device with corners |
-| `numerics.flow.resolveInterval` positive | | That a gap has one flow among any cells, which follows them as they move ([`Crowded`](../../lean/MicroSimulator/Flow/Shallow/Crowded.lean)), that near flows carry a signal alike ([`Diverted`](../../lean/MicroSimulator/Transport/Signals/Diverted.lean)), and that a colony in a flow that answers its cells has one course ([`AnsweringFlow`](../../lean/MicroSimulator/Coupling/Colony/AnsweringFlow.lean)), which follows its start ([`NearAnswer`](../../lean/MicroSimulator/Coupling/Colony/NearAnswer.lean)) | A flow that answers the cells at every instant, as a part of the model |
+| `numerics.flow.resolveInterval` positive | | A shallow flow that answers the cells at every instant, where a port states its speed. There is one such flow, and it follows the cells with no jump ([`AnsweringFlow`](../../lean/MicroSimulator/WellPosedness/Equations/AnsweringFlow.lean)) | A flow between two ports that hold a pressure, which the cells may turn around, and with it the media that enter |
 
 The remaining members of `numerics` choose how a model is computed. They belong to the theorem that a run approaches its model as the step and the lattice are refined, which is separate from this page. `flow.resolveInterval`, `flowFeedback.couplingTolerance`, and `degradation.interval` also delay one part of the model behind another. A delay counted in steps vanishes as the step shortens, while a positive `couplingTolerance` leaves an error of its own size.

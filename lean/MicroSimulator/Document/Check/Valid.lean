@@ -794,14 +794,23 @@ def coversDevice : Bool :=
   | .dish .. => true
   | .layout .. => false
 
+/-- **A flow that answers the cells is covered** where they push and a port states its speed. The
+port then says which way the fluid flows, whatever the cells do. Between two ports that hold a
+pressure the cells could turn the flow around, and with it the media that enter. -/
+def coversFeedback : Bool :=
+  !model.flowFeedback.enabled || (model.mechanics.enabled &&
+    match model.environment.device with
+    | .chamber _ _ _ ports => ports.any (·.statesSpeed)
+    | _ => false)
+
 /-- **Covered models**: those whose every feature has a meaning in the library. Their cells grow,
 swim, tumble, push on each other and on walls, exchange signals, play out reactions among their
 molecules, divide, stay joined in chains, change their strain on a condition or on contact, shed
 matrix, hold on to each other, and die. They do not stick to surfaces. Fluid may flow through their
-chamber, and does not feel them. -/
+chamber, and answer them. -/
 def isCovered : Bool :=
   decide (∀ s, model.coversStrain (model.strain s)) && model.coversDevice &&
-  !model.flowFeedback.enabled &&
+  model.coversFeedback &&
   model.environment.reservoirs.isEmpty && model.environment.adhesion.strength = 0
 
 /-! ### The check -/

@@ -36,9 +36,10 @@ that are held after it, neither move nor turn, though they push and yield as oth
 ## Fluid that flows
 
 Fluid flows through a chamber between two of its ports, `Model.current`, and is at rest in every
-other device. It carries the signals, and it drags the cells along where mechanics is on. The cells
-do not hold it back. Where the document says that the flow answers them, `Model.crowding` raises the
-drag on each by the volume of the cells around it.
+other device. It carries the signals, and it drags the cells along where mechanics is on. Where the
+document says that the flow answers the cells, they hold it back and push it as they swim, by
+`Model.flowLaw`, and `Model.crowding` raises the drag on each by the volume of the cells around it.
+In every other document the ports alone decide how the fluid flows.
 
 ## The surroundings of a cell
 

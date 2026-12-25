@@ -314,6 +314,18 @@ def across (statesSpeed : Bool) : List (Port names) :=
 #guard (aroundPillar (across false)).validates
 -- and so does fluid that a stated speed drives
 #guard (aroundPillar (across true)).validates
+
+/-- The culture around the pillar, in a flow that answers its cells. -/
+def answered (statesSpeed : Bool) : Model :=
+  { aroundPillar (across statesSpeed) with flowFeedback := { enabled := true } }
+
+-- the flow may answer the cells where a port states its speed, and its cells push
+#guard (answered true).validates
+#guard !{ answered true with mechanics := { enabled := false } }.isCovered
+-- between two pressures the cells could turn it around
+#guard (answered false).isSound
+#guard !(answered false).isCovered
+
 /-- A pillar that hangs from the ceiling to the stated height above the floor. -/
 def hanging (height : Positive) : Wall :=
   .cylinder ![7, 7, 19 / 2 + height - 1 / 2] ⟨1, by norm_num⟩ ⟨19 / 2, by norm_num⟩ false

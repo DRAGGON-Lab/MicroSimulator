@@ -36,7 +36,7 @@ Each package below gives a feature its meaning in `Model.coupled`, adds what the
 | Package | Delivers | Size |
 | --- | --- | --- |
 | stokes-brinkman-weak-solutions | One weak Stokes-Brinkman flow for given bodies, which depends continuously on them, and that a classical flow is weak | large |
-| flow-among-cells | A shallow flow that answers the cells. [`Crowded`](MicroSimulator/Flow/Shallow/Crowded.lean) proves that there is one at each instant. What a cell feels then depends on the whole colony and not on the time alone, and a port that holds a pressure may change the direction of its flow, and with it its media, as the cells move | large |
+| flow-among-cells | A shallow flow that answers the cells between ports that hold a pressure. Where a port states a speed it is covered ([`AnsweringFlow`](MicroSimulator/WellPosedness/Equations/AnsweringFlow.lean)). Between two pressures the cells may change the direction of the flow as they move, and with it the media that enter | medium |
 | port-spans | Ports that open a part of the fluid at a side of a layout, several of them on one side, and ports on sides that meet at an edge but do not meet there themselves. A signal in such a flow is covered, since [`Transported`](MicroSimulator/Transport/Signals/Transported.lean) asks of a flow only that it has a finite energy and makes nothing of a uniform concentration. So is the motion of cells in it, since [`Felt`](MicroSimulator/WellPosedness/Equations/Felt.lean) asks only for the finite energy | large |
 | reservoirs | Concentrations that answer what the ports carry | large |
 | strain-changes | Loops of conditions that change the strain of a cell, where it cannot meet them all at one instant | medium |
