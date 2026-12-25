@@ -114,7 +114,7 @@ Both solvers compute the steady flow of a fluid without inertia, take the same p
 
 ## How flow moves cells
 
-The fluid drags on every cell with mechanics, and where the device has a velocity field that drag carries the cells. The fluid velocity at a cell is the field interpolated at its center, and its axis turns with the local velocity gradient. The rotation follows Jeffery's equation for a spheroid of the same aspect ratio. For unit axis $\mathbf{p}$, strain rate $E = \tfrac{1}{2}(\nabla\mathbf{u} + \nabla\mathbf{u}^{\mathsf T})$, and rotation rate $\Omega = \tfrac{1}{2}(\nabla\mathbf{u} - \nabla\mathbf{u}^{\mathsf T})$,
+The fluid drags on every cell with mechanics, and where the device has a velocity field that drag carries the cells. A cell feels the mean of the velocity around its center, weighted by a tent that falls along each axis to zero $\tfrac{5}{2}$ of the cell's radius away, and its axis turns with the difference between such means one radius to either side. The rotation follows Jeffery's equation for a spheroid of the same aspect ratio. For unit axis $\mathbf{p}$, strain rate $E = \tfrac{1}{2}(\nabla\mathbf{u} + \nabla\mathbf{u}^{\mathsf T})$, and rotation rate $\Omega = \tfrac{1}{2}(\nabla\mathbf{u} - \nabla\mathbf{u}^{\mathsf T})$,
 
 $$
 \frac{d\mathbf{p}}{dt} = \Omega\,\mathbf{p} + \lambda \left( E\,\mathbf{p} - (\mathbf{p} \cdot E\,\mathbf{p})\,\mathbf{p} \right), \qquad \lambda = \frac{a^2 - 1}{a^2 + 1},
@@ -126,7 +126,7 @@ That velocity and rotation are what the fluid would give a cell that nothing els
 
 Within a model step the fluid's share of the motion enters the [contact solve](mechanics.md) as the known velocity of each cell. The step's substeps move a cell at most a quarter of the grid spacing and turn it at most half a radian, and the fluid and the contacts are combined by first-order splitting, so the outer timestep still needs a convergence check.
 
-The velocity and its gradient come from a trilinear interpolation of the grid field, which is clamped at the lattice edge and zero inside solid, so rotation near a wall is an interpolation estimate that improves with refinement. The drag is that of an isolated spheroid in unbounded fluid. Wall torques, lubrication between a cell and a wall, and the flow each cell induces around itself are outside the model.
+The mean leaves out walls and what lies beyond the lattice. It is needed because the shallow flow has no bound at the corner of a wall, where a velocity read at a point would rise with every refinement of the grid. Beside a wall that fluid sticks to, the mean reaches only into the faster side, so a cell resting on a floor under a shear is carried at 1.33 times the velocity at its center and turned by 0.60 times the shear. [ADR 0021](../development/decisions/0021-flow-drift.md) gives the weights. A cell pushed into a wall loses touch with the flow by degrees, wholly at one radius deep, as it does with [signals](transport.md). The drag is that of an isolated spheroid in unbounded fluid. Wall torques, lubrication between a cell and a wall, and the flow each cell induces around itself are outside the model.
 
 ## What the benchmarks establish
 

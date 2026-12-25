@@ -70,7 +70,7 @@ The aim is met when that list is the whole format: every document that can be wr
 | `Layout` | | | A device made of boxes, with corners |
 | `Dish` | A radius no wider than a cell | Cells held in a cylinder, and signals in it | |
 | `resolvedFlow` | | | Stokes-Brinkman flow |
-| Shallow flow | | That it exists, one for the pressures at the ports, around any walls in a gap of one height ([`Steady`](../../lean/MicroSimulator/Flow/Shallow/Steady.lean)). No document is covered by this yet | Cells in it, and a velocity that jumps where the depth does |
+| Shallow flow | | That it exists, one for the pressures at the ports, around any walls in a gap of one height ([`Steady`](../../lean/MicroSimulator/Flow/Shallow/Steady.lean)). No document is covered by this yet | The motion of cells in it, which feel [its mean around them](decisions/0021-flow-drift.md) and not its velocity at a point, and a velocity that jumps where the depth does |
 | `ports`, by pressure or speed | Sides that meet at an edge, and speeds at every port | Whole sides of a chamber across one axis | A part of a side |
 | A port's `schedule`, a medium's `inlet` | Times that do not rise, and a negative concentration | Values that change along lines or jump | |
 | A port that takes its media from the direction of its flow | | Levels that change places as the flow reverses | |

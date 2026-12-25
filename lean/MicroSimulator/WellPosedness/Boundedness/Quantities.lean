@@ -153,6 +153,7 @@ theorem exists_read_le (covered : model.coversDevice) (limits : model.Limits) :
   obtain ⟨W, W_nonneg, weight_le⟩ := Kernel.exists_tent_le model.device bounded
     model.environment.device.region.seat model.environment.device.region.seat_mem
     (fun rod => 5 / 2 * rod.r) (fun rod => mul_pos (by norm_num) rod.r_pos)
+    _ (norm_zero_le_tent fun rod => mul_pos (by norm_num) rod.r_pos)
     (greatest := 5 / 2 * limits.thickest) (mul_pos (by norm_num : (0 : ℝ) < 5 / 2)
       limits.thinnest_pos)
   refine ⟨max 1 W, le_max_left _ _, fun rod thin thick k c c_nonneg => ?_⟩

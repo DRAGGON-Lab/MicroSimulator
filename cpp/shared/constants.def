@@ -21,6 +21,13 @@ MICROSIMULATOR_SHARED_FLOAT(short_cell_radii, 0.1)
 // How far apart the surfaces of two cells are where they no longer pull at
 // each other.
 MICROSIMULATOR_SHARED_FLOAT(cohesion_reach, 0.1)
+// How far around its center a cell feels the flow, in its radii. It turns by
+// how the flow differs one radius to either side, and a center may lie one
+// radius deep in a wall, so the reach has to be more than two.
+MICROSIMULATOR_SHARED_FLOAT(flow_reach, 2.5)
+// The difference between two means of the flow, relative to the speeds they are
+// means of, that rounding alone may leave.
+MICROSIMULATOR_SHARED_FLOAT(flow_rounding, 1.0e-5)
 // Growth load laws of the contact dynamics solve, in the order of GrowthLoadLaw.
 MICROSIMULATOR_SHARED_UINT(growth_load_law_none, 0)
 MICROSIMULATOR_SHARED_UINT(growth_load_law_exponential, 1)

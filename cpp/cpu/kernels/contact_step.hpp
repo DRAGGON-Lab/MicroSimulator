@@ -133,20 +133,29 @@ inline void step_drift(uint cell, const ContactStepBindings& b, ContactStepParam
   if (cell >= p.cell_count || step_gated(b)) {
     return;
   }
-  uint result = flow_drift_rates_cell(cell, p.drift, b.base_centers, b.base_axes, b.fixed_cells,
-                                      b.solid, b.x_faces, b.y_faces, b.z_faces, b.drift);
+  DriftField field;
+  field.data = p.drift;
+  field.solid = b.solid;
+  field.x_faces = b.x_faces;
+  field.y_faces = b.y_faces;
+  field.z_faces = b.z_faces;
+  field.constraints = b.constraints;
+  field.constraint_count = p.constraint_count;
+  field.degeneracy_epsilon = p.constraint_degeneracy;
+  uint result =
+      flow_drift_rates_cell(cell, field, b.base_centers, b.base_axes, b.fixed_cells, b.drift);
   if (result != drift_ok) {
     atomic_max_relaxed((&b.status[MS_STEP_DRIFT_ERROR]), result);
   }
   if (b.fixed_cells[cell] != 0u) {
     // A fixed cell does not move, and the fluid still passes it.
     float4 center = b.base_centers[cell];
-    DriftDerivative passing =
-        drift_derivative(Vec3f{center.x, center.y, center.z}, Vec3f{1.0f, 0.0f, 0.0f}, 0.0f, false,
-                         p.drift, b.solid, b.x_faces, b.y_faces, b.z_faces);
-    b.drift[6u * cell] = passing.velocity.x;
-    b.drift[6u * cell + 1u] = passing.velocity.y;
-    b.drift[6u * cell + 2u] = passing.velocity.z;
+    Vec3f passing =
+        drift_surroundings(Vec3f{center.x, center.y, center.z}, b.base_axes[cell].w, field)
+            .velocity;
+    b.drift[6u * cell] = passing.x;
+    b.drift[6u * cell + 1u] = passing.y;
+    b.drift[6u * cell + 2u] = passing.z;
   }
   if (p.has_fluid != 0u) {
     // The fluid's velocity at the cell as the step was given it, which is

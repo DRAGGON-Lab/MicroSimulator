@@ -21,10 +21,10 @@ import MicroSimulator.Transport.Scheme.LatticeStep
 
 `lake exe write_examples ../tests/examples` evaluates the worked examples and writes them as JSON,
 one file for each quantity, for the engine's tests to read. Each number is an exact rational, `p`
-or `p/q`. A scale bounds an error, and one that binary64 cannot hold as such a pair is written as a
-slightly larger number that it can. A field is written by position: the sites as an array over `x`,
-of arrays over `y`, of arrays over `z`, and the faces as one such array for each velocity
-component.
+or `p/q`, except an answer that binary64 cannot hold as such a pair, which is rounded. A scale
+bounds an error, and one that binary64 cannot hold as such a pair is written as a slightly larger
+number that it can. A field is written by position: the sites as an array over `x`, of arrays over
+`y`, of arrays over `z`, and the faces as one such array for each velocity component.
 -/
 
 open Lean MicroSimulator
@@ -55,6 +55,12 @@ def files : List (String × List Example) := [
   ("transport", LatticeStep.examples)]
 
 def number (a : ℚ) : Json := toString a
+
+/-- The number itself where binary64 holds its two parts exactly, and otherwise the nearest multiple
+of `2⁻⁴⁰`. The difference is far below what binary32 resolves, and an answer that is compared in
+binary64 has to be one that it holds. -/
+def answerNumber (a : ℚ) : Json :=
+  if max a.num.natAbs a.den ≤ 2 ^ 53 then number a else number (round (a * 2 ^ 40) / 2 ^ 40)
 
 /-- The number itself where binary64 holds its two parts exactly, and otherwise the next multiple of
 `2⁻²⁰` above it. -/
@@ -87,7 +93,7 @@ def exampleJson (e : Example) : Json := .mkObj <| ([
   ("spacing", .arr (Array.ofFn fun axis => number (e.h axis))),
   ("inputs", .mkObj (e.inputs.map fun (name, q) => (name, quantity number q))),
   ("answers", .mkObj (e.answers.map fun (name, a) =>
-    (name, .mkObj [("exact", quantity number a.exact),
+    (name, .mkObj [("exact", quantity answerNumber a.exact),
       ("scale", quantity scaleNumber a.scale)])))]
     : List (String × Json)) ++
   if e.equations.isEmpty then [] else [("equations", .arr (e.equations.map equation).toArray)]

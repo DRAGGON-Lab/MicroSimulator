@@ -418,6 +418,10 @@ if(MICROSIMULATOR_BUILD_TESTS)
   target_link_libraries(microsimulator_device_projection_test PRIVATE microsimulator::internal)
   add_test(NAME device_projection COMMAND microsimulator_device_projection_test)
 
+  add_executable(microsimulator_flow_drift_test tests/cpp/flow_drift_test.cpp)
+  target_link_libraries(microsimulator_flow_drift_test PRIVATE microsimulator::internal)
+  add_test(NAME flow_drift COMMAND microsimulator_flow_drift_test)
+
   add_executable(microsimulator_fluid_contact_test tests/cpp/fluid_contact_test.cpp)
   target_link_libraries(microsimulator_fluid_contact_test PRIVATE microsimulator::internal)
   add_test(NAME fluid_contact COMMAND microsimulator_fluid_contact_test)

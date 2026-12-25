@@ -84,6 +84,7 @@ theorem amount_le (sound : model.isSound) (covered : model.coversDevice)
     exact Kernel.setIntegral_tent_le_one model.device model.environment.device.region.seat
       model.environment.device.region.seat_mem (fun rod => 5 / 2 * rod.r)
         (fun rod => mul_pos (by norm_num) rod.r_pos) _
+        (norm_zero_le_tent fun rod => mul_pos (by norm_num) rod.r_pos) _
   have grows := course.above_le T_nonneg bounded carries.D_pos.le (carries.memLp T)
     (M := model.highest k)
     (fun t side => level_le_highest k _ side) whole t_mem

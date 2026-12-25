@@ -65,28 +65,42 @@ variable (now : Instant model.device (Fin model.names.signals) (Fin model.names.
 theorem yielding_eq : model.coupled.yielding now i = shortening (model := model) now.toPosture i :=
   rfl
 
-/-- **A cell reads the velocity of fluid that moves alike everywhere.** -/
-theorem read_current (rod : Rod) (t : ℝ) : model.coupled.dragKernel.read rod
-    (model.device.uniformVelocity (model.current t)).fst = model.current t := by
+/-- **A cell reads the velocity of fluid that moves alike everywhere**, through a tent about it or
+beside it. -/
+theorem read_current (R : Rod → ℝ) (R_pos : ∀ rod, 0 < R rod) (shift : Rod → ℝ³)
+    (small : ∀ rod, ‖shift rod‖ ≤ 2 / 5 * R rod) (rod : Rod) (t : ℝ) :
+    (model.tentBeside R R_pos shift small).read rod
+      (model.device.uniformVelocity (model.current t)).fst = model.current t := by
   by_cases still : model.current t = 0
   · rw [still]
     refine integral_eq_zero_of_ae ?_
     filter_upwards [model.device.coeFn_uniformVelocity_zero] with x zero
     exact (congrArg _ zero).trans (smul_zero _)
   have seated := model.seat_mem_closure still rod.x
-  have same : model.coupled.dragKernel.read rod
+  have same : (model.tentBeside R R_pos shift small).read rod
       (model.device.uniformVelocity (model.current t)).fst =
-        ∫ x in model.device.Ω, model.coupled.dragKernel.w rod x • model.current t := by
+        ∫ x in model.device.Ω,
+          (model.tentBeside R R_pos shift small).w rod x • model.current t := by
     refine integral_congr_ae ?_
     filter_upwards [model.coeFn_uniformVelocity_current t] with x same
     rw [same]
   rw [same, integral_smul_const]
   refine (congrArg (· • model.current t) ?_).trans (one_smul ℝ _)
   exact (Kernel.setIntegral_tent model.device (closure_nonempty_iff.mp ⟨_, seated⟩)
-    model.environment.device.region.seat model.environment.device.region.seat_mem
-    (fun _ => (model.flowFeedback.averagingRadius : ℚ))
-    (fun _ => Rat.cast_pos.mpr model.flowFeedback.averagingRadius.2) rod).trans
-      (exposure_eq_one _ _ seated)
+    model.environment.device.region.seat model.environment.device.region.seat_mem R R_pos shift
+    small rod).trans (exposure_eq_one _ _ seated)
+
+/-- **Fluid that moves alike everywhere has no gradient** for a cell to feel. -/
+theorem shear_eq_zero (flowing : now.u = model.device.uniformVelocity (model.current now.t)) :
+    model.coupled.shear now i = 0 := by
+  have reads (axis : Fin 3) (up : Bool) :
+      (model.coupled.besideKernel axis up).read (now.rod i) now.u.fst = model.current now.t := by
+    change (model.besideKernel axis up).read _ _ = _
+    unfold besideKernel
+    rw [flowing, read_current]
+  unfold CoupledModel.shear
+  refine Finset.sum_eq_zero fun axis _ => ?_
+  rw [reads, reads, sub_self, smul_zero, ContinuousLinearMap.smulRight_zero]
 
 /-- A cell of the coupled model moves so. -/
 theorem velocity_eq (flowing : now.u = model.device.uniformVelocity (model.current now.t)) :
@@ -94,7 +108,11 @@ theorem velocity_eq (flowing : now.u = model.device.uniformVelocity (model.curre
   unfold CoupledModel.velocity drifting
   refine ite_congr rfl (fun _ => rfl) fun _ => ?_
   unfold CoupledModel.balance
-  rw [flowing, read_current]
+  have reads : model.coupled.dragKernel.read (now.rod i) now.u.fst = model.current now.t := by
+    change (model.tentOf model.flowReach model.flowReach_pos).read _ _ = _
+    unfold tentOf
+    rw [flowing, read_current]
+  rw [reads]
   have swims : ((model.coupled.resistance now i).balance (model.current now.t)
       (now.g i).F).swimming (model.coupled.rules.swimming (model.coupled.reading now i)) =
         (model.coupled.resistance now i).balance (carrying now.toPosture i) (now.g i).F := rfl
@@ -106,17 +124,9 @@ theorem turning_eq (flowing : now.u = model.device.uniformVelocity (model.curren
     model.coupled.turning now i = rotating (model := model) now.toPosture i := by
   unfold CoupledModel.turning rotating
   refine ite_congr rfl (fun _ => rfl) fun _ => ?_
-  have rest : model.coupled.dragKernel.read (now.rod i) now.u.snd = 0 := by
-    rw [flowing, Device.snd_uniformVelocity]
-    refine integral_eq_zero_of_ae ?_
-    filter_upwards [Lp.coeFn_zero VelocityGradient 2 model.device.volume] with x zero
-    rw [zero, Pi.zero_apply, smul_zero]
-  have none : jefferyRate (now.rod i).a (0 : VelocityGradient).toMap (now.rod i).p = 0 := by
-    have none : (0 : VelocityGradient).toMap = 0 := by
-      ext1 v
-      simp [VelocityGradient.toMap]
-    simp [jefferyRate, rotationRate, strainRate, none]
-  rw [rest, none, smul_zero, zero_add]
+  have none : jefferyRate (now.rod i).a 0 (now.rod i).p = 0 := by
+    simp [jefferyRate, rotationRate, strainRate]
+  rw [shear_eq_zero now i flowing, none, smul_zero, zero_add]
   rfl
 
 end Instant

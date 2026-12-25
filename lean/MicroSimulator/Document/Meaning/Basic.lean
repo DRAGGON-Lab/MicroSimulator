@@ -222,15 +222,40 @@ namespace Model
 
 variable (model : Model)
 
-/-- A tent kernel in the device of a document. -/
-noncomputable def tentOf (R : Rod → ℝ) (R_pos : ∀ rod, 0 < R rod) : Kernel model.device :=
+/-- A tent kernel in the device of a document, about a cell or a little beside it. -/
+noncomputable def tentBeside (R : Rod → ℝ) (R_pos : ∀ rod, 0 < R rod) (shift : Rod → ℝ³)
+    (small : ∀ rod, ‖shift rod‖ ≤ 2 / 5 * R rod) : Kernel model.device :=
   .tent model.device model.environment.device.region.seat
-    model.environment.device.region.seat_mem R R_pos
+    model.environment.device.region.seat_mem R R_pos shift small
+
+/-- A tent kernel in the device of a document, about a cell. -/
+noncomputable def tentOf (R : Rod → ℝ) (R_pos : ∀ rod, 0 < R rod) : Kernel model.device :=
+  model.tentBeside R R_pos (fun _ => 0) (norm_zero_le_tent R_pos)
 
 /-- **The kernel through which a cell reads and exchanges signals**, a tent of `5/2` of its
 radius. -/
 noncomputable def exchangeKernel : Kernel model.device :=
   model.tentOf (fun rod => 5 / 2 * rod.r) fun rod => mul_pos (by norm_num) rod.r_pos
+
+/-- **How far around it a cell reads the flow**: over `5/2` of its radius, as it reads signals, and
+where the flow answers the cells over the radius that its force on the fluid is spread over. -/
+noncomputable def flowReach (rod : Rod) : ℝ :=
+  if model.flowFeedback.enabled then ((model.flowFeedback.averagingRadius : ℚ) : ℝ)
+  else 5 / 2 * rod.r
+
+/-- A cell reads the flow over some distance. -/
+theorem flowReach_pos (rod : Rod) : 0 < model.flowReach rod := by
+  unfold flowReach
+  split_ifs
+  exacts [Rat.cast_pos.mpr model.flowFeedback.averagingRadius.2,
+    mul_pos (by norm_num) rod.r_pos]
+
+/-- **The kernels through which a cell compares the flow on its two sides**, tents of `5/2` of its
+radius that stand one radius from it, up or down an axis. -/
+noncomputable def besideKernel (axis : Fin 3) (up : Bool) : Kernel model.device :=
+  model.tentBeside (fun rod => 5 / 2 * rod.r) (fun rod => mul_pos (by norm_num) rod.r_pos)
+    (fun rod => EuclideanSpace.single axis (if up then rod.r else -rod.r)) fun rod => by
+      cases up <;> simp [abs_of_pos rod.r_pos] <;> linarith
 
 /-! ### Events -/
 
@@ -779,8 +804,8 @@ noncomputable def coupled :
     (Rat.cast_pos.mpr model.environment.viscosity.2)
     (by exact_mod_cast model.environment.friction.2)
   flow := .given fun t => model.device.uniformVelocity (model.current t)
-  dragKernel := model.tentOf (fun _ => (model.flowFeedback.averagingRadius : ℚ)) fun _ =>
-    Rat.cast_pos.mpr model.flowFeedback.averagingRadius.2
+  dragKernel := model.tentOf model.flowReach model.flowReach_pos
+  besideKernel := model.besideKernel
   exchangeKernel := model.exchangeKernel
   crowdKernel := model.tentOf (fun _ => (model.degradationRadius : ℚ)) fun _ =>
     Rat.cast_pos.mpr model.degradationRadius.2

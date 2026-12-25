@@ -60,9 +60,10 @@ theorem exists_tentOf_sub_le (bounded : Bornology.IsBounded model.device.Ω) (R 
         K * (dist rod.x rod'.x + |R rod - R rod'|) := by
   obtain ⟨K, K_nonneg, near⟩ := Kernel.exists_tent_sub_le model.device bounded
     model.environment.device.region.seat model.environment.device.region.seat_mem R R_pos
-    (greatest := greatest) least_pos
+    _ (norm_zero_le_tent R_pos) (greatest := greatest) least_pos
   refine ⟨K, K_nonneg, fun rod rod' low high low' high' x =>
     (near rod rod' low high low' high' x).trans ?_⟩
+  rw [dist_self, add_zero]
   refine mul_le_mul_of_nonneg_left (add_le_add ?_ le_rfl) K_nonneg
   simpa using model.lipschitzWith_seat.dist_le_mul rod.x rod'.x
 
@@ -87,7 +88,7 @@ private theorem exists_weight (bounded : Bornology.IsBounded model.device.Ω) (R
   have r_eq (z : Number start → ℝ) : R (cellOf z i).rest = r := keeps z 0 i
   obtain ⟨W, W_nonneg, le⟩ := Kernel.exists_tent_le model.device bounded
     model.environment.device.region.seat model.environment.device.region.seat_mem R R_pos
-    (least := r) (greatest := r) (R_pos _)
+    _ (norm_zero_le_tent R_pos) (least := r) (greatest := r) (R_pos _)
   obtain ⟨K, K_nonneg, near⟩ := exists_tentOf_sub_le bounded R R_pos (least := r) (greatest := r)
     (R_pos _)
   obtain ⟨C, C_nonneg, moves⟩ := exists_dist_centerOf_le i

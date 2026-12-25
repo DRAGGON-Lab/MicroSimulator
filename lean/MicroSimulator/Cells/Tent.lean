@@ -23,6 +23,12 @@ it. A cell whose center is pushed into an obstacle loses touch with the fluid in
 `exposure` falls from one, where the center is in the fluid, to zero, where it is two fifths of the
 radius of the tent away from any. So the kernel varies continuously with the place of the cell,
 wherever that is, and a cell whose center is in the fluid is touched by nothing of this.
+
+A cell also compares what lies on one side of it with what lies on the other. It does so through
+tents that stand a little *beside* it, at most two fifths of their radius away. The center of such a
+tent may lie in a wall although that of the cell does not, and the tent reaches the fluid all the
+same, so it still gives the mean of the part that is there. How much the cell is in touch with the
+fluid remains a matter of its own center.
 -/
 
 @[expose] public section
@@ -117,13 +123,27 @@ theorem infDist_lt_of_exposure {R : ℝ} (R_pos : 0 < R) {y : ℝ³}
   by_contra far
   exact touches (max_eq_left (sub_nonpos.mpr ((one_le_div (by positivity)).mpr (not_lt.mp far))))
 
+/-- A place beside another is farther from the fluid by at most the way between them. -/
+theorem infDist_add_le (y shift : ℝ³) :
+    Metric.infDist (y + shift) device.Ω ≤ Metric.infDist y device.Ω + ‖shift‖ := by
+  have moved := Metric.infDist_le_infDist_add_dist (s := device.Ω) (x := y + shift) (y := y)
+  rwa [dist_eq_norm, add_sub_cancel_left] at moved
+
+/-- A tent about its cell stands beside it by nothing. -/
+theorem norm_zero_le_tent {R : Rod → ℝ} (R_pos : ∀ rod, 0 < R rod) (rod : Rod) :
+    ‖(0 : ℝ³)‖ ≤ 2 / 5 * R rod :=
+  norm_zero.trans_le (mul_nonneg (by norm_num) (R_pos rod).le)
+
 /-- **The tent kernel**, of a radius `R` that may depend on the cell. The function `seat` gives the
-place at which a cell is taken to be, which is in the fluid or at its boundary where the cell is. -/
+place at which a cell is taken to be, which is in the fluid or at its boundary where the cell is.
+The tent stands there, or beside it by `shift`. -/
 noncomputable def Kernel.tent (seat : ℝ³ → ℝ³)
     (seat_mem : ∀ x ∈ device.Ω, seat x ∈ closure device.Ω) (R : Rod → ℝ)
-    (R_pos : ∀ rod, 0 < R rod) : Kernel device where
+    (R_pos : ∀ rod, 0 < R rod) (shift : Rod → ℝ³) (small : ∀ rod, ‖shift rod‖ ≤ 2 / 5 * R rod) :
+    Kernel device where
   w rod := device.Ω.indicator fun x => exposure device (R rod) (seat rod.x) *
-    (MicroSimulator.tent (R rod) (seat rod.x) x / tentMass device (R rod) (seat rod.x))
+    (MicroSimulator.tent (R rod) (seat rod.x + shift rod) x /
+      tentMass device (R rod) (seat rod.x + shift rod))
   nonneg rod _ := indicator_nonneg (fun _ _ => mul_nonneg (exposure_nonneg _ _ _)
     (div_nonneg (tent_nonneg _ _ _) (integral_nonneg (tent_nonneg _ _)))) _
   supported _ _ outside := indicator_of_notMem outside _
@@ -133,8 +153,9 @@ noncomputable def Kernel.tent (seat : ℝ³ → ℝ³)
     have at_seat := seat_mem _ inside
     rw [integral_indicator device.open_Ω.measurableSet, integral_const_mul, integral_div,
       exposure_eq_one device _ at_seat, one_mul]
-    refine div_self (tentMass_pos device (R_pos rod) ⟨_, inside⟩ ?_).ne'
+    refine div_self (tentMass_pos device (R_pos rod) ⟨_, inside⟩
+      ((infDist_add_le device _ _).trans_lt ?_)).ne'
     rw [Metric.infDist_zero_of_mem_closure at_seat]
-    exact R_pos rod
+    linarith [small rod, R_pos rod]
 
 end MicroSimulator

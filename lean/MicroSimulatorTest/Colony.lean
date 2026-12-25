@@ -57,6 +57,7 @@ noncomputable def model : CoupledModel space Empty Empty Unit Unit where
   drag := .open 1 0 one_pos le_rfl
   flow := .still
   dragKernel := ball
+  besideKernel _ _ := ball
   exchangeKernel := ball
   crowdKernel := ball
   f := .none
@@ -96,17 +97,19 @@ theorem integrates_zero {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] (
 
 /-- Still fluid reads as still. -/
 theorem read_zero (rod : Rod) :
-    ball.read rod ((0 : space.VelocityField).fst : ℝ³ → ℝ³) = 0 ∧
-      ball.read rod ((0 : space.VelocityField).snd : ℝ³ → VelocityGradient) = 0 := by
-  constructor
-  · refine integral_eq_zero_of_ae ?_
-    filter_upwards [Lp.coeFn_zero ℝ³ 2 space.volume] with x zero
-    change ball.w rod x • (0 : Lp ℝ³ 2 space.volume) x = 0
-    rw [zero, Pi.zero_apply, smul_zero]
-  · refine integral_eq_zero_of_ae ?_
-    filter_upwards [Lp.coeFn_zero VelocityGradient 2 space.volume] with x zero
-    change ball.w rod x • (0 : Lp VelocityGradient 2 space.volume) x = 0
-    rw [zero, Pi.zero_apply, smul_zero]
+    ball.read rod ((0 : space.VelocityField).fst : ℝ³ → ℝ³) = 0 := by
+  refine integral_eq_zero_of_ae ?_
+  filter_upwards [Lp.coeFn_zero ℝ³ 2 space.volume] with x zero
+  change ball.w rod x • (0 : Lp ℝ³ 2 space.volume) x = 0
+  rw [zero, Pi.zero_apply, smul_zero]
+
+/-- A cell of this model reads the same on all its sides, and feels no gradient. -/
+theorem shear_eq_zero (now : Instant space Empty Empty Unit Unit) (i : now.alive) :
+    model.shear now i = 0 := by
+  refine Finset.sum_eq_zero fun axis _ => ?_
+  change ContinuousLinearMap.smulRight _
+    (_ • (ball.read (now.rod i) now.u.fst - ball.read (now.rod i) now.u.fst)) = 0
+  rw [sub_self, smul_zero, ContinuousLinearMap.smulRight_zero]
 
 /-- **The motion obeys the laws of the model**, from every start whose cells have their length at
 rest, and for every time. -/
@@ -136,7 +139,7 @@ theorem isSolution_growing (start : State space Empty Empty Unit Unit)
   flow := .of_forall fun _ _ => rfl
   moves i := by
     refine integrates_zero T _ fun t => ?_
-    have still := (read_zero (grown (start.cell i).rest t)).1
+    have still := read_zero (grown (start.cell i).rest t)
     unfold CoupledModel.velocity
     refine (ite_eq_right (show ¬ model.Fixed _ from not_false)).trans ?_
     refine (DragBalance.v_swimming_free _ _ rfl (by
@@ -147,15 +150,14 @@ theorem isSolution_growing (start : State space Empty Empty Unit Unit)
     rw [zero_smul, add_zero, still]
   turns i := by
     refine integrates_zero T _ fun t => ?_
-    have still := (read_zero (grown (start.cell i).rest t)).2
     unfold CoupledModel.turning
     refine (ite_eq_right (show ¬ model.Fixed _ from not_false)).trans ?_
-    change (1 / _ : ℝ) • ((_ : ℝ) • jefferyRate _ (VelocityGradient.toMap
-      (ball.read (grown (start.cell i).rest t)
-        ((0 : space.VelocityField).snd : ℝ³ → VelocityGradient))) _ +
-      ((0 : ℝ³) - inner ℝ _ (0 : ℝ³) • _)) = 0
-    rw [still]
-    simp [VelocityGradient.toMap, jefferyRate, rotationRate, strainRate]
+    have flat := shear_eq_zero ((growing start).instant start.t t) i
+    change (1 / _ : ℝ) • ((_ : ℝ) • jefferyRate _
+      (model.shear ((growing start).instant start.t t) i) _ +
+        ((0 : ℝ³) - inner ℝ _ (0 : ℝ³) • _)) = 0
+    rw [flat]
+    simp [jefferyRate, rotationRate, strainRate]
   elongates i := by
     set rod := (start.cell i).rest
     have rate : ∀ t, model.elongation ((growing start).instant start.t t) i =

@@ -38,7 +38,10 @@ The calculations of a device are joined by what each passes to the others.
 4. *The flow carries the cells.* A cell reads the fluid's velocity through the *drag kernel*. It
    moves at the velocity at which its drag, the friction on it, its thrust if it swims, and the
    force of its contacts balance, and turns as `Jeffery` says, with the moment of its contacts
-   besides.
+   besides. The gradient that turns it is a difference and not a derivative: what the cell reads one
+   radius to one side of it, less what it reads one radius to the other, over the distance. At the
+   corner of a wall the velocity of the fluid has no bound and its derivative no mean, while both
+   of these readings are finite.
 5. *The cells hold back the flow.* Each spreads the opposite of the fluid's force on it, `-F_c`,
    through the drag kernel. It is split in two, `-F_c = -ζ u + (ζ u - F_c)`, so that the drag `ζ`
    acts on the fluid's own velocity.
@@ -139,6 +142,8 @@ structure CoupledModel {σ : Type*} (device : Device σ) (κ ξ η M : Type*) [D
   flow : FlowLaw device
   /-- the kernel through which a cell reads the flow and acts on it -/
   dragKernel : Kernel device
+  /-- the kernels through which a cell reads the flow one radius from it, up or down each axis -/
+  besideKernel : Fin 3 → Bool → Kernel device
   /-- the kernel through which a cell reads the signals and exchanges them -/
   exchangeKernel : Kernel device
   /-- the kernel by which a cell's biomass fills the space around it -/
@@ -212,6 +217,13 @@ open Classical in
 noncomputable def velocity : ℝ³ :=
   if model.Fixed (now.cell i).mark then 0 else (model.balance now i).v
 
+/-- **The velocity gradient that a cell feels**: along each axis, the difference of what it reads
+one radius to either side, over the distance between the two. -/
+noncomputable def shear : ℝ³ →L[ℝ] ℝ³ :=
+  ∑ axis, (EuclideanSpace.proj axis : ℝ³ →L[ℝ] ℝ).smulRight ((1 / (2 * (now.rod i).r)) •
+    ((model.besideKernel axis true).read (now.rod i) now.u.fst -
+      (model.besideKernel axis false).read (now.rod i) now.u.fst))
+
 open Classical in
 /-- **How fast the axis of a cell turns**, zero for one that is held in place: by the drag of the
 fluid, which turns a free cell as Jeffery's equation does, and by the part of the moment of its
@@ -220,8 +232,7 @@ noncomputable def turning : ℝ³ :=
   if model.Fixed (now.cell i).mark then 0 else
     (1 / (model.resistance now i).tumble) •
       ((model.resistance now i).ζTumble •
-          jefferyRate (now.rod i).a (model.dragKernel.read (now.rod i) now.u.snd).toMap
-            (now.rod i).p +
+          jefferyRate (now.rod i).a (model.shear now i) (now.rod i).p +
         ((now.g i).Q - ⟪(now.rod i).p, (now.g i).Q⟫ • (now.rod i).p))
 
 /-- **What a cell does to the fluid**: the drag `ζ u`, and besides it `ζ u - F_c`, for the force
