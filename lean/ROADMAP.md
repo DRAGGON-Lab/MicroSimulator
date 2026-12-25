@@ -28,7 +28,7 @@ These packages make the theorem tell more about the documents it covers.
 
 | Package | Delivers | Size |
 | --- | --- | --- |
-| clean-crossings | That a cell which grows when it reaches the length at which it divides crosses that length cleanly, and that no joint is pulled apart at the very instant at which one of its cells dies or changes its strain, so that continuous dependence is not an empty promise | medium |
+| clean-crossings | That thresholds other than the length at which a cell divides are crossed cleanly, from the rate at which what they compare changes, and that almost surely no random event falls together with another event. A cell that is getting longer, or whose wait passes at a positive rate, goes past its threshold, and events at one instant are kept apart where no joint is in question ([`Crossing`](MicroSimulator/WellPosedness/Continuity/Crossing.lean)) | medium |
 | classical-flow-is-weak | That a smooth solution of the Stokes-Brinkman equations which meets the conditions at the walls and the ports is the flow of [`Viscous`](MicroSimulator/Flow/Stokes/Viscous.lean), whose law is stated in its weak form | medium |
 | growth-by-counts | Growth in proportion to a count that reactions add to, which the check refuses although the colony stays finite: the law of large numbers for the waits of a whole line of cells and not of one | medium |
 

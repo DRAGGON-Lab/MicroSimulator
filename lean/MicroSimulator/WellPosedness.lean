@@ -39,6 +39,7 @@ public import MicroSimulator.WellPosedness.Continuity.Commute
 public import MicroSimulator.WellPosedness.Continuity.Path
 public import MicroSimulator.WellPosedness.Continuity.NearPath
 public import MicroSimulator.WellPosedness.Continuity.HistoryPath
+public import MicroSimulator.WellPosedness.Continuity.Crossing
 public import MicroSimulator.WellPosedness.Continuity.Dependence
 public import MicroSimulator.WellPosedness.Measurability.Random
 public import MicroSimulator.WellPosedness.Measurability.RandomLeave

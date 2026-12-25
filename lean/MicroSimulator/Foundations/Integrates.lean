@@ -96,6 +96,20 @@ theorem Integrates.congr {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] 
     (same : ∀ t ∈ Icc 0 T, rate t = rate' t) : Integrates T f rate' :=
   integrates.congr_ae T_nonneg (fun _ _ => rfl) (.of_forall same)
 
+/-- **A quantity whose rate is positive is larger at once**, where the rate is continuous. -/
+theorem Integrates.exists_lt {T : ℝ} {f rate : ℝ → ℝ} (integrates : Integrates T f rate)
+    (T_pos : 0 < T) (continuous : ContinuousOn rate (Icc 0 T)) (rate_pos : 0 < rate 0) :
+    ∃ δ ∈ Ioc 0 T, ∀ t ∈ Ioc 0 δ, f 0 < f t := by
+  have near := (continuous 0 ⟨le_rfl, T_pos.le⟩).eventually (lt_mem_nhds rate_pos)
+  obtain ⟨δ, δ_pos, stays⟩ := (mem_nhdsGE_iff_exists_mem_Ioc_Ico_subset T_pos).mp
+    (by rwa [nhdsWithin_Icc_eq_nhdsGE T_pos] at near)
+  refine ⟨δ / 2, ⟨by linarith [δ_pos.1], by linarith [δ_pos.1, δ_pos.2]⟩, fun t t_mem => ?_⟩
+  have now : t ∈ Icc 0 T := ⟨t_mem.1.le, by linarith [t_mem.2, δ_pos.1, δ_pos.2]⟩
+  rw [integrates.eq t now]
+  refine lt_add_of_pos_right _ (intervalIntegral.intervalIntegral_pos_of_pos_on
+    (integrates.integrable_of_mem now) (fun s s_mem => ?_) t_mem.1)
+  exact stays ⟨s_mem.1.le, by linarith [s_mem.2, t_mem.2, δ_pos.1]⟩
+
 /-- What has the rate zero stays as it is. -/
 theorem integrates_const {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] (T : ℝ) (a : E) :
     Integrates T (fun _ => a) fun _ => 0 :=

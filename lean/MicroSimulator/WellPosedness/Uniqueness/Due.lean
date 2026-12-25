@@ -164,18 +164,19 @@ end Margins
 
 /-! ### What is sensed is continuous in time -/
 
-/-- **What the cells sense varies continuously** in a solution. -/
+/-- **What the cells sense varies continuously** in a solution, their own numbers among it. -/
 theorem exists_senses (sound : model.isSound) (covered : model.isCovered)
     (inRange : InRange limits reach start) (T_nonneg : 0 ≤ T)
     (solves : model.coupled.IsSolution T start motion) :
-    ∃ s : ℝ → Sensed start, ContinuousOn s (Icc 0 T) ∧ ∀ t ∈ Icc 0 T, Senses motion t (s t) := by
+    ∃ s : ℝ → Sensed start, ContinuousOn s (Icc 0 T) ∧
+      (∀ t ∈ Icc 0 T, Senses motion t (s t)) ∧ ∀ t, (s t).2 = numbersOf (motion.cell t) := by
   have reads (t) (t_mem : t ∈ Icc 0 T) (i k) :=
     read_nonneg (solves.c_nonneg k t t_mem) (motion.cell t i).rest
   let s (t : ℝ) : Sensed start :=
     (fun i k => model.exchangeKernel.read (motion.cell t i).rest (motion.c t k).fst,
       numbersOf (motion.cell t))
   refine ⟨s, ?_, fun t t_mem => senses_isSolution (ρ := fun t => (s t).1) solves
-    inRange.unpressed t_mem (fun _ _ => rfl) (reads t t_mem)⟩
+    inRange.unpressed t_mem (fun _ _ => rfl) (reads t t_mem), fun _ => rfl⟩
   rcases isEmpty_or_nonempty (Fin model.names.signals) with none | ⟨⟨k₀⟩⟩
   · refine (continuousOn_const (c := fun _ => isEmptyElim)).prodMk
       (continuousOn_pi.mpr fun j => ?_) |>.congr fun t _ =>
@@ -214,7 +215,7 @@ theorem isClosed_due {draws : Draws model.names.Chance} (sound : model.isSound)
     (covered : model.isCovered) (inRange : InRange limits reach start) (T_nonneg : 0 ≤ T)
     (solves : model.coupled.IsSolution T start motion) :
     IsClosed {t ∈ Icc 0 T | ∃ i, model.events.IsDue draws (postureAt motion t) i} := by
-  obtain ⟨s, continuous, senses⟩ := exists_senses sound covered inRange T_nonneg solves
+  obtain ⟨s, continuous, senses, _⟩ := exists_senses sound covered inRange T_nonneg solves
   have same : {t ∈ Icc 0 T | ∃ i, model.events.IsDue draws (postureAt motion t) i} =
       ⋃ i : start.alive, ⋃ cause : model.Condition ⊕ model.names.Chance,
         {t ∈ Icc 0 T | 0 ≤ excessAt draws (s t) i cause} := by
