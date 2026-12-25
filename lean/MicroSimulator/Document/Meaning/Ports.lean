@@ -23,8 +23,8 @@ It is the steady flow between ports of which each that holds a pressure holds th
 it states, `Model.exists_isSteady_fluid`. A port that states a speed takes the pressure that it
 needs for that, and it carries the speed times its open area, whatever stands behind it,
 `Model.intake_fluid_of_statesSpeed`. This is possible if fluid gets from it to a port that holds a
-pressure, and the check finds a way, `Model.admits_of_isGap`. Cells that hold the fluid back turn it
-aside, and these ports still carry their speeds: the cells add only flows that bring in nothing
+pressure, and the check finds a way, `Model.admits_of_hasWays`. Cells that hold the fluid back turn
+it aside, and these ports still carry their speeds: the cells add only flows that bring in nothing
 there, `Model.freeMotions`. If one port alone holds a pressure, then what it carries is as settled
 as the speeds, whatever the cells do, `Model.intake_eq_of_sub_mem`. Between several that do the
 cells may turn the flow around.
@@ -495,12 +495,12 @@ theorem level_eq_of_sub_mem (bounded : Bornology.IsBounded model.device.Ω)
       simp only [Option.elim_none, value, sub_self, mul_zero]
 
 /-- **The check asks that fluid gets through** from a port that states a speed. -/
-theorem admits_of_isGap (gapped : model.environment.device.isGap) {n : ℕ}
+theorem admits_of_hasWays (through : model.environment.device.hasWays) {n : ℕ}
     (n_mem : n ∈ model.stating) : model.resistance.Admits model.stating n := by
   obtain ⟨port, port_eq, states⟩ := mem_stating_iff.mp n_mem
   obtain ⟨m, goal, goal_eq, holds, U, clings, moves⟩ :=
-    model.environment.device.exists_motion_of_isGap (pairwise_areApart opens) model.tanks port_eq
-      states gapped
+    model.environment.device.exists_motion_of_hasWays (pairwise_areApart opens) model.tanks port_eq
+      states through
   have m_notMem : m ∉ model.stating := fun m_mem => by
     obtain ⟨other, other_eq, states'⟩ := mem_stating_iff.mp m_mem
     obtain rfl : goal = other := Option.some.inj (goal_eq.symm.trans other_eq)
@@ -517,7 +517,7 @@ theorem admits_of_isGap (gapped : model.environment.device.isGap) {n : ℕ}
   · simp [ne, same, Ne.symm same]
 
 /-- **A port that states a speed pushes in** that speed times its open area. -/
-theorem intake_push (gapped : model.environment.device.isGap) {n : ℕ} (n_mem : n ∈ model.stating)
+theorem intake_push (through : model.environment.device.hasWays) {n : ℕ} (n_mem : n ∈ model.stating)
     (t : ℝ) :
     model.device.intake n (model.resistance.velocity (model.push t).1) =
       model.stated n t * model.device.portArea n := by
@@ -526,17 +526,17 @@ theorem intake_push (gapped : model.environment.device.isGap) {n : ℕ} (n_mem :
     ?_
   · by_cases m_mem : m ∈ model.stating
     · simp [pushOne, m_mem,
-        Device.Resistance.intake_carrier (admits_of_isGap opens gapped m_mem) n_mem,
+        Device.Resistance.intake_carrier (admits_of_hasWays opens through m_mem) n_mem,
         ne.symm]
     · simp [pushOne, m_mem]
   · simp [pushOne, n_mem,
-      Device.Resistance.intake_carrier (admits_of_isGap opens gapped n_mem) n_mem]
+      Device.Resistance.intake_carrier (admits_of_hasWays opens through n_mem) n_mem]
 
 /-- **It carries that much**, whatever stands behind it. -/
-theorem intake_fluid_of_statesSpeed (gapped : model.environment.device.isGap) {n : ℕ}
+theorem intake_fluid_of_statesSpeed (through : model.environment.device.hasWays) {n : ℕ}
     (n_mem : n ∈ model.stating) (t : ℝ) :
     model.device.intake n (model.fluid t) = model.stated n t * model.device.portArea n :=
-  (Device.Resistance.intake_driven _ _ n_mem).trans (intake_push opens gapped n_mem t)
+  (Device.Resistance.intake_driven _ _ n_mem).trans (intake_push opens through n_mem t)
 
 /-- What enters by a port that states a speed, times a sign, is no more than the check counts. -/
 private theorem sign_mul_intake_le {sign : ℚ} {n : ℕ} (n_mem : n ∈ model.stating) (t : ℝ) :

@@ -231,7 +231,7 @@ theorem supplies_flowOf (sound : model.isSound) (covered : model.isCovered)
     (bounded : Bornology.IsBounded model.device.Ω) (s : Sensed start) (t : ℝ) :
     model.device.Supplies (flowOf s (model.settings t)).1 := by
   have opens := opensApart_of_isSound sound
-  have gapped := isGap_of_isCovered covered
+  have through := hasWays_of_isCovered covered
   refine supplies opens bounded (facts sound).supplied (t := t) fun n n_mem => ?_
   by_cases answers : model.answers
   · have := isFiniteMeasure_of_answers answers
@@ -239,9 +239,9 @@ theorem supplies_flowOf (sound : model.isSound) (covered : model.isCovered)
       (fluidMotionOf s (model.settings t) - (model.push t).1)).mp
         (resisted_fluidMotionOf answers s (model.settings t)).sub_mem n n_mem
     rw [map_sub, map_sub, sub_eq_zero] at free
-    exact free.trans (intake_push opens gapped n_mem t)
+    exact free.trans (intake_push opens through n_mem t)
   · rw [flowOf_eq_fluid answers]
-    exact intake_fluid_of_statesSpeed opens gapped n_mem t
+    exact intake_fluid_of_statesSpeed opens through n_mem t
 
 /-! ### It varies continuously -/
 

@@ -217,16 +217,22 @@ def solid : Shape names → List Wall
   | .chamber walls _ blocks _ => if blocks then walls else []
   | _ => []
 
-/-- **The fluid of a device flows in a gap.** Where a chamber has ports, the walls in the way of the
-fluid hang from the ceiling of the gap, and from a port that states a speed there is a way to one
-that holds a pressure. -/
-def isGap (shape : Shape names) : Bool :=
+/-- **The fluid of a device has one depth over each place.** Where a chamber has ports, the walls in
+the way of the fluid hang from the ceiling of the gap. A shallow flow goes by this depth. -/
+def hasDepth (shape : Shape names) : Bool :=
   match shape with
   | .chamber _ (some lattice) _ ports =>
     let gap := lattice.gap shape.solid
-    ports.isEmpty || (decide (gap.1 < gap.2) && shape.solid.all (·.hangs gap) &&
-      ports.all fun port => !port.statesSpeed ||
-        ports.any fun goal => !goal.statesSpeed && lattice.letsThrough shape.solid port goal)
+    ports.isEmpty || (decide (gap.1 < gap.2) && shape.solid.all (·.hangs gap))
+  | _ => true
+
+/-- **Fluid gets through a device**: from a port that states a speed there is a way to one that
+holds a pressure. -/
+def hasWays (shape : Shape names) : Bool :=
+  match shape with
+  | .chamber _ (some lattice) _ ports =>
+    ports.all fun port => !port.statesSpeed ||
+      ports.any fun goal => !goal.statesSpeed && lattice.letsThrough shape.solid port goal
   | _ => true
 
 end Shape

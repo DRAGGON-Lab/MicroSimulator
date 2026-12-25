@@ -18,7 +18,7 @@ A document says in one of two ways how the walls of a device hold the fluid back
   with no port in them, which every chamber with a lattice has whose ports lie in its sides,
   `Shape.exists_between`.
 
-Both let fluid through where the check finds a way for it, `Shape.exists_motion_of_isGap`: the
+Both let fluid through where the check finds a way for it, `Shape.exists_motion_of_hasWays`: the
 velocity of a motion that clings to the walls is also one that a shallow flow admits,
 `Model.exists_free`.
 -/
@@ -64,10 +64,10 @@ theorem exists_between {walls : List Wall} {lattice : Lattice} {blocks : Bool}
 
 /-- **The check asks that fluid gets through** from a port that states a speed to one that holds a
 pressure, and then it does, even where it clings to the walls. -/
-theorem exists_motion_of_isGap (shape : Shape names) (apart : ∀ walls lattice blocks ports,
+theorem exists_motion_of_hasWays (shape : Shape names) (apart : ∀ walls lattice blocks ports,
       shape = .chamber walls (some lattice) blocks ports → ports.Pairwise (lattice.areApart · ·))
     (reservoirs : Reservoirs shape.region.device.port) {n : ℕ} {port : Port names}
-    (port_eq : shape.openings[n]? = some port) (states : port.statesSpeed) (gapped : shape.isGap) :
+    (port_eq : shape.openings[n]? = some port) (states : port.statesSpeed) (ways : shape.hasWays) :
     ∃ (m : ℕ) (goal : Port names), shape.openings[m]? = some goal ∧ goal.statesSpeed = false ∧
       ∃ U ∈ (shape.region.device.withReservoirs reservoirs).clinging, ∀ level,
         ∀ c ∈ (shape.region.device.withReservoirs reservoirs).untied.solutes level,
@@ -77,12 +77,8 @@ theorem exists_motion_of_isGap (shape : Shape names) (apart : ∀ walls lattice 
     obtain ⟨δ, δ_pos, fields⟩ := exists_isTestSolute _ apart
     have port_eq : ports[n]? = some port := port_eq
     have listed := List.mem_of_getElem? port_eq
-    have some_port : ports.isEmpty = false := by
-      cases ports with
-      | nil => simp at listed
-      | cons => rfl
-    simp only [Shape.isGap, some_port, Bool.false_or, Bool.and_eq_true, List.all_eq_true] at gapped
-    have found := gapped.2 port listed
+    simp only [Shape.hasWays, List.all_eq_true] at ways
+    have found := ways port listed
     simp only [states, Bool.not_true, Bool.false_or, List.any_eq_true, Bool.and_eq_true,
       Bool.not_eq_true'] at found
     obtain ⟨goal, goal_mem, holds, through⟩ := found

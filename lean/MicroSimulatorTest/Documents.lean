@@ -444,9 +444,10 @@ def hanging (height : Positive) : Wall :=
 
 -- fluid passes under a pillar that hangs from the ceiling
 #guard (among [hanging ⟨2, by norm_num⟩] (across true)).validates
--- fluid that passes over a low pillar has no meaning in the library
-#guard (among [pillar ⟨2, by norm_num⟩] (across false)).isSound
-#guard !(among [pillar ⟨2, by norm_num⟩] (across false)).isCovered
+-- under and over a pillar that hangs in between there are two depths, and a flow goes by one
+#guard !(among [pillar ⟨2, by norm_num⟩] (across false)).isSound
+-- in still fluid it makes no difference
+#guard (among [pillar ⟨2, by norm_num⟩] []).validates
 
 /-- A box that lowers the ceiling of the chamber and leaves its sides open. -/
 def lowered : Wall :=

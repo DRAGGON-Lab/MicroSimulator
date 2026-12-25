@@ -177,7 +177,9 @@ def unsoundParts : List String :=
     "feed replaces, or their speeds do not tell how much") ++
   need model.hasRegion "signals or ports have no lattice to live on" ++
   need model.answersForces ("a flow that is solved again as the cells move needs mechanics, and " ++
-    "ports that drive it")
+    "ports that drive it") ++
+  need model.environment.device.hasDepth ("walls that block signals in a Chamber with ports do " ++
+    "not hang from its ceiling, so the fluid has no one depth over the floor for a flow to go by")
 
 theorem unsoundParts_eq_nil : model.unsoundParts labels = [] ↔ model.isSound := by
   simp only [unsoundParts, isSound, List.append_eq_nil_iff, each_eq_nil, List.map_eq_nil_iff,
@@ -202,10 +204,9 @@ def unsound : List String :=
 
 /-- **What the theorem does not speak of** in a document. -/
 def uncovered : List String :=
-  need model.environment.device.isGap
-    ("walls that block signals inside the lattice of a Chamber with ports, where a wall does " ++
-      "not hang from the ceiling or no way is found from a port that states a speed to one " ++
-      "that holds a pressure") ++
+  need model.environment.device.hasWays
+    ("walls that block signals inside the lattice of a Chamber with ports, where no way is " ++
+      "found from a port that states a speed to one that holds a pressure") ++
   need model.coversFeedback
     ("a flow that is solved again as the cells move, where cells that swim by a signal may turn " ++
       "the flow between two pressures around, and with it the media that enter")

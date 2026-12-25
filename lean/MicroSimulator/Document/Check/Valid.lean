@@ -3,7 +3,7 @@ module
 public import Mathlib.Data.Rat.Floor /- ⌈⌉₊ -/
 public import MicroSimulator.Document.Check.Bound /- Bound, Expression.bound, isSoundCondition -/
 public import MicroSimulator.Document.Check.Loops /- Model.unwinds -/
-public import MicroSimulator.Document.Check.Passage /- Shape.isGap -/
+public import MicroSimulator.Document.Check.Passage /- Shape.hasWays, Shape.hasDepth -/
 public import MicroSimulator.Document.Check.Supply /- isSupplied -/
 public import MicroSimulator.Document.Format.Resolved /- Model, Model.resolved -/
 
@@ -748,7 +748,7 @@ def isSound : Bool :=
     model.isTame && model.fits && model.opensApart && model.isLineal && model.unwinds &&
     model.isPooled &&
     model.holdsMatrix && model.clings && model.chains && model.sticks && model.isSupplied &&
-    model.hasRegion && model.answersForces
+    model.hasRegion && model.answersForces && model.environment.device.hasDepth
 
 variable {model} in
 /-- **What the check says of a model**, one fact for each condition. -/
@@ -782,8 +782,8 @@ variable {model} in
 /-- **A sound model meets every condition.** -/
 theorem facts (sound : model.isSound) : Facts model := by
   simp only [isSound, Bool.and_eq_true, decide_eq_true_eq] at sound
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨strain, tame⟩, fits⟩, opens⟩, lineal⟩, unwinds⟩, pooled⟩, matrix⟩, clings⟩,
-    _⟩, _⟩, supplied⟩, region⟩, _⟩ := sound
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨strain, tame⟩, fits⟩, opens⟩, lineal⟩, unwinds⟩, pooled⟩, matrix⟩, clings⟩,
+    _⟩, _⟩, supplied⟩, region⟩, _⟩, _⟩ := sound
   exact ⟨strain, tame, fits, opens, lineal, unwinds, pooled, matrix,
     by simpa [Model.clings] using clings, supplied, region⟩
 
@@ -825,12 +825,12 @@ molecules, divide, stay joined in chains, change their strain on a condition or 
 matrix, hold on to each other and to surfaces, slow what diffuses among them, and die. Fluid may
 flow through their chamber, and answer them. -/
 def isCovered : Bool :=
-  model.environment.device.isGap && model.coversFeedback
+  model.environment.device.hasWays && model.coversFeedback
 
 variable {model} in
 /-- Fluid gets through the device of a covered model, and what the cells do to it is covered. -/
 theorem covers_of_isCovered (covered : model.isCovered) :
-    model.environment.device.isGap ∧ model.coversFeedback := by
+    model.environment.device.hasWays ∧ model.coversFeedback := by
   simpa only [isCovered, Bool.and_eq_true] using covered
 
 /-! ### The check -/
