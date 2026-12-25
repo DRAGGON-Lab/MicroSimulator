@@ -97,7 +97,7 @@ theorem integrates_zero {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] (
 
 /-- Still fluid reads as still. -/
 theorem read_zero (rod : Rod) :
-    ball.read rod ((0 : space.VelocityField).fst : ℝ³ → ℝ³) = 0 := by
+    ball.read rod ((0 : Lp ℝ³ 2 space.volume) : ℝ³ → ℝ³) = 0 := by
   refine integral_eq_zero_of_ae ?_
   filter_upwards [Lp.coeFn_zero ℝ³ 2 space.volume] with x zero
   change ball.w rod x • (0 : Lp ℝ³ 2 space.volume) x = 0
@@ -105,10 +105,10 @@ theorem read_zero (rod : Rod) :
 
 /-- A cell of this model reads the same on all its sides, and feels no gradient. -/
 theorem shear_eq_zero (now : Instant space Empty Empty Unit Unit) (i : now.alive) :
-    model.shear (now.rod i) now.u.fst = 0 := by
+    model.shear (now.rod i) now.u = 0 := by
   refine Finset.sum_eq_zero fun axis _ => ?_
   change ContinuousLinearMap.smulRight _
-    (_ • (ball.read (now.rod i) now.u.fst - ball.read (now.rod i) now.u.fst)) = 0
+    (_ • (ball.read (now.rod i) now.u - ball.read (now.rod i) now.u)) = 0
   rw [sub_self, smul_zero, ContinuousLinearMap.smulRight_zero]
 
 /-- **The motion obeys the laws of the model**, from every start whose cells have their length at
@@ -145,7 +145,7 @@ theorem isSolution_growing (start : State space Empty Empty Unit Unit)
     refine (DragBalance.v_swimming_free _ _ rfl (by
       change wallFriction 0 _ _ = 0
       simp [wallFriction])).trans ?_
-    change ball.read (grown (start.cell i).rest t) ((0 : space.VelocityField).fst : ℝ³ → ℝ³) +
+    change ball.read (grown (start.cell i).rest t) ((0 : Lp ℝ³ 2 space.volume) : ℝ³ → ℝ³) +
       (0 : ℝ) • (grown (start.cell i).rest t).p = 0
     rw [zero_smul, add_zero, still]
   turns i := by
@@ -155,7 +155,7 @@ theorem isSolution_growing (start : State space Empty Empty Unit Unit)
     have flat := shear_eq_zero ((growing start).instant start.t t) i
     change (1 / _ : ℝ) • ((_ : ℝ) • jefferyRate _
       (model.shear (((growing start).instant start.t t).rod i)
-        ((growing start).instant start.t t).u.fst) _ +
+        ((growing start).instant start.t t).u) _ +
         ((0 : ℝ³) - inner ℝ _ (0 : ℝ³) • _)) = 0
     rw [flat]
     simp [jefferyRate, rotationRate, strainRate]

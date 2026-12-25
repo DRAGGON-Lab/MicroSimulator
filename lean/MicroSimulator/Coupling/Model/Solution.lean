@@ -48,7 +48,7 @@ structure Motion {σ : Type*} (device : Device σ) (κ ξ η M : Type*) (alive :
   /-- what contacts do to each cell -/
   g : ℝ → alive → ContactForce
   /-- the velocity of the fluid -/
-  u : ℝ → device.VelocityField
+  u : ℝ → Lp ℝ³ 2 device.volume
   /-- the concentration of each signal, with its gradient -/
   c : ℝ → κ → device.SoluteField
 

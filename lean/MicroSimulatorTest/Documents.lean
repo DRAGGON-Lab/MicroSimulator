@@ -292,17 +292,27 @@ def walled (half : Positive) : Model :=
 #guard (walled ⟨5, by norm_num⟩).validates
 #guard (walled ⟨4, by norm_num⟩).validates
 
-/-- The culture around a pillar that signals do not pass, in a chamber with the stated ports. -/
-def aroundPillar (ports : List (Port names)) : Model :=
+/-- The culture around a pillar of the stated half height that signals do not pass, in a chamber
+with the stated ports. -/
+def aroundPillar (ports : List (Port names)) (half : Positive := ⟨5, by norm_num⟩) : Model :=
   { pushing with
     environment := { pushing.environment with
-      device := .chamber [.cylinder ![7, 7, 9 / 2] ⟨1, by norm_num⟩ ⟨5, by norm_num⟩ false]
+      device := .chamber [.cylinder ![7, 7, 9 / 2] ⟨1, by norm_num⟩ half false]
         (some { shape := fun _ => 10 }) true ports } }
 
 #guard (aroundPillar []).validates
--- fluid that goes around a wall has no meaning in the library
-#guard (aroundPillar [{ side := ⟨0, false⟩ }, { side := ⟨0, true⟩ }]).isSound
-#guard !(aroundPillar [{ side := ⟨0, false⟩ }, { side := ⟨0, true⟩ }]).isCovered
+
+/-- Two opposite ports, the first of which holds a pressure or states a speed. -/
+def across (statesSpeed : Bool) : List (Port names) :=
+  [{ side := ⟨0, false⟩, statesSpeed, value := { initial := 10 } }, { side := ⟨0, true⟩ }]
+
+-- fluid that a pressure drives goes around the pillar
+#guard (aroundPillar (across false)).validates
+-- one that a stated speed drives, or that passes over a low pillar, has no meaning in the library
+#guard (aroundPillar (across true)).isSound
+#guard !(aroundPillar (across true)).isCovered
+#guard (aroundPillar (across false) ⟨2, by norm_num⟩).isSound
+#guard !(aroundPillar (across false) ⟨2, by norm_num⟩).isCovered
 
 /-- The culture in a dish of the stated radius, which is no deeper than a cell is wide. -/
 def inDish (radius : Positive) : Model :=

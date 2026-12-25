@@ -6,23 +6,32 @@ public import MicroSimulator.Device.Dish /- dish, nearestInDish -/
 public import MicroSimulator.Device.Uniform /- uniformVelocity -/
 public import MicroSimulator.Document.Meaning.Schedule /- Schedule.value -/
 public import MicroSimulator.Document.Check.Valid /- isStraight -/
+public import MicroSimulator.Flow.Shallow.Straight /- guide, IsShallow -/
 public import MicroSimulator.Transport.Signals.Transported /- Carries -/
 
 /-!
 # The ports of a chamber
 
 A port opens a whole side of a chamber. `Model.isStraight` asks that all ports lie across one axis,
-so the chamber is a straight channel between two plates, and the fluid in it moves at one velocity,
-averaged over the depth: `Model.current`. Where one port states a speed, that is the speed of the
-fluid. Where both hold pressures, the fluid moves at
+so the chamber is a straight channel between two plates, and with nothing in its way the fluid
+moves at one velocity, averaged over the depth: `Model.current`. Where one port states a speed, that
+is the speed of the fluid. Where both hold pressures, the fluid moves at
 
   `(P_low - P_high) H² / (12 μ L)`
 
 for the depth `H` and the length `L` of the channel, which is the flow between parallel plates.
 Where one side is open and its opposite is not, the fluid is at rest, since it has nowhere to go.
 
+Walls that block signals stand in the way of the fluid too, and it goes around them. `Model.fluid`
+is the flow through the device that is closest to the uniform one, `Device.guide`. With nothing in
+its way that is the uniform one, `Model.coeFn_fluid`. Between ports at two pressures it is the
+steady shallow flow, `Model.isShallow_fluid`. Where walls close the channel it is at rest. A port
+that states a speed is given no meaning beside such walls, and `Shape.isEven` keeps such a document
+from being covered.
+
 Outside a port through which fluid enters stands the inlet medium, and outside one through which it
-leaves the outlet medium, unless the port states its own. `Model.level` is the concentration of a
+leaves the outlet medium, unless the port states its own. Fluid enters only if it gets through,
+`Model.Connects`. `Model.level` is the concentration of a
 signal there. A schedule may change both the flow and the inlet, and where a flow turns around the
 levels of its ports change places at once.
 
@@ -163,7 +172,7 @@ theorem cut_eq (leaves : wall.leaves lattice)
     cases holdsCells with
     | false => simp [Wall.leaves] at leaves
     | true =>
-      simp only [Wall.leaves, decide_eq_true_eq] at leaves
+      simp only [Wall.leaves, Lattice.isWithin, decide_eq_true_eq] at leaves
       have whole : (device.within (Device.box (σ := Empty) (fun i => (center i : ℝ) - (half i : ℚ))
           (fun i => (center i : ℝ) + (half i : ℚ)) nofun nofun)).Ω = device.Ω := by
         refine inter_eq_left.mpr fun x x_mem axis => ?_
@@ -348,19 +357,19 @@ def portAt (side : Side) : Option (Port model.names) :=
 
 /-! ### The flow -/
 
-/-- **How fast the fluid moves along an axis** at the time `t`, where both of the sides across it
-are open and no wall stands in its way. Fluid that has to go around a wall does not move at one
-velocity, so there this one is zero and `Shape.isClear` keeps the model from being covered. -/
+/-- **How fast the fluid would move along an axis** at the time `t` with no wall in its way, where
+both of the sides across the axis are open. -/
 noncomputable def speed (axis : Fin 3) (t : ℝ) : ℝ :=
-  match model.environment.device.isClear, model.portAt ⟨axis, false⟩, model.portAt ⟨axis, true⟩ with
-  | true, some low, some high =>
+  match model.portAt ⟨axis, false⟩, model.portAt ⟨axis, true⟩ with
+  | some low, some high =>
     if low.statesSpeed then low.value.value t
     else if high.statesSpeed then -high.value.value t
     else (model.environment.device.conductance model.environment.viscosity axis : ℝ) *
       (low.value.value t - high.value.value t)
-  | _, _, _ => 0
+  | _, _ => 0
 
-/-- **The velocity of the fluid** at the time `t`. -/
+/-- **The velocity that the ports drive** at the time `t`, which is that of the fluid with no wall
+in its way. -/
 noncomputable def current (t : ℝ) : ℝ³ :=
   WithLp.toLp 2 fun axis => model.speed axis t
 
@@ -392,7 +401,7 @@ theorem exists_norm_current_le : ∃ U : ℝ, 0 ≤ U ∧ ∀ t, ‖model.curren
   have each (axis : Fin 3) : ∃ B : ℝ, ∀ t, |model.speed axis t| ≤ B := by
     unfold speed
     split
-    · rename_i low high _ _ _
+    · rename_i low high _ _
       obtain ⟨B, low_le⟩ := low.value.exists_abs_value_le
       obtain ⟨B', high_le⟩ := high.value.exists_abs_value_le
       split_ifs
@@ -408,70 +417,59 @@ theorem exists_norm_current_le : ∃ U : ℝ, 0 ≤ U ∧ ∀ t, ‖model.curren
   exact Real.sqrt_le_sqrt (Finset.sum_le_sum fun axis _ =>
     pow_le_pow_left₀ (norm_nonneg _) (le axis t) 2)
 
-/-- **The flow that a document states**, as a field over its device. -/
-noncomputable def fluid (t : ℝ) : model.device.VelocityField :=
-  model.device.uniformVelocity (model.current t)
+/-- **The flow that a document states.** The walls of the device guide what its ports drive. -/
+noncomputable def fluid (t : ℝ) : model.device.Flow :=
+  model.device.guide (model.device.uniformVelocity (model.current t))
 
-/-- Where a cell of the fluid is, it moves at that velocity. In a device without end no port opens,
-so there the fluid is at rest. -/
-theorem coeFn_fluid (t : ℝ) :
-    (model.fluid t).fst =ᵐ[model.device.volume] fun _ => model.current t := by
-  have still (closed : ∀ side, model.portAt side = none) : model.current t = 0 := by
-    ext axis
-    simp [current, speed, closed]
-  unfold fluid device
-  match shape : model.environment.device with
-  | .chamber walls (some lattice) blocks ports =>
-    have finite : IsFiniteMeasure
-        (Shape.region (.chamber walls (some lattice) blocks ports)).device.volume :=
-      ⟨(Measure.restrict_apply_univ _).trans_lt
-        ((isBounded_boxRegion lattice.low lattice.high).subset
-          (Wall.cutAll_subset _)).measure_lt_top⟩
-    exact Device.coeFn_uniformVelocity _ _
-  | .chamber _ none _ _ | .substrate | .layout .. | .dish .. =>
-    rw [still fun side => by rw [portAt, shape]; rfl]
-    exact Device.coeFn_uniformVelocity_zero _
-
-/-- **The device is bounded, or the fluid in it is still.** -/
+/-- **The device is bounded, or the fluid in it is still.** In a device without end no port
+opens. -/
 theorem isBounded_or_still :
-    Bornology.IsBounded model.device.Ω ∨ ∀ t, (model.fluid t).fst = 0 := by
-  unfold fluid device
+    Bornology.IsBounded model.device.Ω ∨ ∀ t, model.fluid t = 0 := by
+  suffices still : Bornology.IsBounded model.device.Ω ∨ ∀ t, model.current t = 0 from
+    still.imp_right fun still t => by
+      rw [fluid, still, Device.uniformVelocity_zero, map_zero]
+  unfold device
   match shape : model.environment.device with
   | .chamber walls (some lattice) blocks ports =>
     exact .inl ((isBounded_boxRegion lattice.low lattice.high).subset (Wall.cutAll_subset _))
   | .chamber _ none _ _ | .substrate | .layout .. | .dish .. =>
     refine .inr fun t => ?_
-    have still : model.current t = 0 := by
-      ext axis
-      simp [current, speed, portAt, shape, Shape.portAt]
-    rw [still]
-    exact Lp.ext ((Device.coeFn_uniformVelocity_zero _).trans (Lp.coeFn_zero _ _ _).symm)
+    ext axis
+    simp [current, speed, portAt, shape, Shape.portAt]
 
 /-- **The flow can be measured in time**, in a bounded device. -/
 theorem stronglyMeasurable_fluid (bounded : Bornology.IsBounded model.device.Ω) :
-    StronglyMeasurable fun t => (model.fluid t).fst := by
+    StronglyMeasurable model.fluid := by
   have finite : IsFiniteMeasure model.device.volume := ⟨by simpa using bounded.measure_lt_top⟩
-  simp only [fluid, Device.fst_uniformVelocity]
-  exact (Lp.constL 2 model.device.volume ℝ).continuous.comp_stronglyMeasurable
-    model.stronglyMeasurable_current
+  unfold fluid
+  simp only [Device.uniformVelocity_eq]
+  exact (model.device.guide.continuous.comp
+    (Lp.constL 2 model.device.volume ℝ).continuous).comp_stronglyMeasurable
+      model.stronglyMeasurable_current
 
 /-- **It never has more than some energy.** -/
 theorem exists_norm_fluid_le (bounded : Bornology.IsBounded model.device.Ω) :
-    ∃ U : ℝ, 0 ≤ U ∧ ∀ t, ‖(model.fluid t).fst‖ ≤ U := by
+    ∃ U : ℝ, 0 ≤ U ∧ ∀ t, ‖model.fluid t‖ ≤ U := by
   have finite : IsFiniteMeasure model.device.volume := ⟨by simpa using bounded.measure_lt_top⟩
   obtain ⟨U, U_nonneg, le⟩ := model.exists_norm_current_le
   refine ⟨‖Lp.constL (E := ℝ³) 2 model.device.volume ℝ‖ * U, by positivity, fun t => ?_⟩
-  rw [fluid, Device.fst_uniformVelocity]
+  refine (Device.norm_guide_le _).trans ?_
+  rw [Device.uniformVelocity_eq]
   exact (ContinuousLinearMap.le_opNorm _ _).trans
     (mul_le_mul_of_nonneg_left (le t) (norm_nonneg _))
 
 /-! ### The levels of the ports -/
 
+/-- **Fluid gets through along an axis**, past the walls that stand in its way. -/
+def Connects (axis : Fin 3) : Prop :=
+  model.device.guide (model.device.uniformVelocity (EuclideanSpace.single axis 1)) ≠ 0
+
 /-- **Fluid enters through a port** at the time `t`. The inlet medium also stands outside a port
 that states the speed zero. -/
 def Enters (port : Port model.names) (t : ℝ) : Prop :=
   if port.statesSpeed then 0 ≤ port.value.value t
-  else 0 < if port.side.upper then -model.speed port.side.axis t else model.speed port.side.axis t
+  else model.Connects port.side.axis ∧
+    0 < if port.side.upper then -model.speed port.side.axis t else model.speed port.side.axis t
 
 open Classical in
 /-- **The concentration of a signal outside a port**: what the port states or, where it states
@@ -520,10 +518,14 @@ theorem isPiecewiseLine_level (side : Side) : IsPiecewiseLine fun t => model.lev
         · exact max_eq_right pos.le
         · exact max_eq_left (not_lt.mp pos)
       unfold Enters
-      split_ifs
+      by_cases connects : model.Connects port.side.axis <;>
+        simp only [connects, true_and, false_and] <;> split_ifs
       · simpa using (Schedule.isPiecewiseLine_value port.value).ite_nonneg inlet (.const _)
       · simpa using (model.isPiecewiseLine_speed port.side.axis).neg.ite_pos inlet (.const _)
       · simpa using (model.isPiecewiseLine_speed port.side.axis).ite_pos inlet (.const _)
+      · simpa using (Schedule.isPiecewiseLine_value port.value).ite_nonneg inlet (.const _)
+      · exact inlet
+      · exact .const _
 
 /-- **No level is ever above some number.** -/
 theorem bddAbove_level : BddAbove (range fun q : ℝ × Side => model.level k q.1 q.2) := by
@@ -562,22 +564,18 @@ theorem highest_nonneg : 0 ≤ model.highest k :=
 
 /-! ### Signals are carried -/
 
-/-- **The fluid carries as much out as in.** -/
-theorem integral_current_eq_zero (model : Model) (t : ℝ) {φ : ℝ³ → ℝ}
-    (test : model.device.IsTestSolute 0 φ) :
+/-- **What the ports drive carries as much out as in**, where no wall stands in its way. -/
+theorem integral_current_eq_zero (model : Model) (clear : model.environment.device.isClear) (t : ℝ)
+    {φ : ℝ³ → ℝ} (test : model.device.IsTestSolute 0 φ) :
     ∫ x in model.device.Ω, ⟪model.current t, ∇ φ x⟫ = 0 := by
   have parts : model.current t = ∑ axis, EuclideanSpace.single axis (model.speed axis t) := by
     ext axis
     simp [current, Finset.sum_apply]
   have each (axis : Fin 3) := model.environment.device.integral_inner_gradient axis
-    (s := model.speed axis t) (fun moves => by
+    (s := model.speed axis t) (fun _ => clear) (fun moves upper => by
       unfold speed at moves
       split at moves
-      · assumption
-      · exact absurd rfl moves) (fun moves upper => by
-      unfold speed at moves
-      split at moves
-      · rename_i low high _ low_eq high_eq
+      · rename_i low high low_eq high_eq
         change (model.portAt _).isSome
         cases upper
         · rw [low_eq]; rfl
@@ -595,16 +593,68 @@ theorem integral_current_eq_zero (model : Model) (t : ℝ) {φ : ℝ³ → ℝ}
   rw [integral_finsetSum _ fun axis _ => integrable axis]
   exact Finset.sum_eq_zero fun axis _ => each axis
 
-variable (model) in
-/-- **The stream** that carries the signals. -/
-noncomputable def stream (t : ℝ) : model.device.Flow :=
-  ⟨(model.fluid t).fst, by
-    have value := model.coeFn_fluid t
-    refine Device.mem_flow (U := ‖model.current t‖) (value.mono fun x same =>
-      (congrArg norm same).le) fun φ test => ?_
-    refine Eq.trans (integral_congr_ae ?_) (model.integral_current_eq_zero t test)
+/-- **With no wall in its way the fluid moves alike everywhere**, at the velocity that the ports
+drive. -/
+theorem coeFn_fluid (bounded : Bornology.IsBounded model.device.Ω)
+    (clear : model.environment.device.isClear) (t : ℝ) :
+    model.fluid t =ᵐ[model.device.volume] fun _ => model.current t := by
+  have finite : IsFiniteMeasure model.device.volume := ⟨by simpa using bounded.measure_lt_top⟩
+  have value := model.device.coeFn_uniformVelocity (model.current t)
+  have mem := Device.mem_flow (value.mono fun x same => (congrArg norm same).le) fun φ test => by
+    refine Eq.trans (integral_congr_ae ?_) (model.integral_current_eq_zero clear t test)
     filter_upwards [value] with x same
-    rw [same]⟩
+    rw [same]
+  have same : model.fluid t = ⟨_, mem⟩ := Device.guide_eq ⟨_, mem⟩
+  rw [same]
+  exact value
+
+/-- **Between ports at two pressures it is the steady shallow flow** in a gap of the depth `H`,
+whose mobility is `H² / (12 μ)`, whatever walls of that depth stand in its way. -/
+theorem isShallow_fluid {walls : List Wall} {lattice : Lattice} {blocks : Bool}
+    {ports : List (Port model.names)}
+    (device_eq : model.environment.device = .chamber walls (some lattice) blocks ports)
+    {axis : Fin 3} {low high : Port model.names} (low_eq : model.portAt ⟨axis, false⟩ = some low)
+    (high_eq : model.portAt ⟨axis, true⟩ = some high) (low_holds : low.statesSpeed = false)
+    (high_holds : high.statesSpeed = false)
+    (alike : ∀ side, (model.portAt side).isSome → side.axis = axis) (t : ℝ) :
+    Device.IsShallow ((lattice.length 2 : ℝ) ^ 2 / (12 * (model.environment.viscosity : ℚ)))
+      (fun side => (model.portAt side).elim 0 (·.value.value t)) (model.fluid t) := by
+  have driven : model.current t = EuclideanSpace.single axis
+      ((lattice.length 2 : ℝ) ^ 2 / (12 * (model.environment.viscosity : ℚ)) *
+        (low.value.value t - high.value.value t) / (lattice.high axis - lattice.low axis)) := by
+    ext other
+    by_cases same : other = axis
+    · subst same
+      simp only [current, speed, low_eq, high_eq, low_holds, high_holds, Bool.false_eq_true,
+        ite_false, device_eq, Shape.conductance, Lattice.high, PiLp.single_apply,
+        ite_true, add_sub_cancel_left]
+      push_cast
+      ring
+    · have closed : model.portAt ⟨other, false⟩ = none := by
+        by_contra isOpen
+        exact same (alike _ (Option.isSome_iff_ne_none.mpr isOpen))
+      simp [current, speed, closed, same]
+  rw [fluid, driven]
+  have region : model.device =
+      (Shape.region (.chamber walls (some lattice) blocks ports : Shape model.names)).device := by
+    rw [device, device_eq]
+  have inside : model.device.Ω ⊆ boxRegion lattice.low lattice.high := by
+    rw [region]
+    exact Wall.cutAll_subset _
+  refine Device.isShallow_guide_uniformVelocity ((isBounded_boxRegion _ _).subset inside)
+    (lattice.low_lt_high axis) (fun x x_mem => inside x_mem axis) (fun side x x_mem => ?_) _
+  have x_mem : x ∈ if (model.portAt side).isSome then lattice.face side else ∅ := by
+    rw [region] at x_mem
+    rw [portAt, device_eq]
+    exact Wall.port_cutAll_subset _ side x_mem
+  split_ifs at x_mem with isOpen
+  · obtain ⟨on, upper⟩ := side
+    obtain rfl : on = axis := alike _ isOpen
+    have x_eq := x_mem.2
+    cases upper
+    · exact .inl ⟨x_eq, by rw [low_eq]; rfl⟩
+    · exact .inr ⟨x_eq, by rw [high_eq]; rfl⟩
+  · exact x_mem.elim
 
 /-- The open sides of a sound model lie across one axis. -/
 theorem exists_axis (straight : model.isStraight) :
@@ -632,13 +682,10 @@ theorem exists_axis (straight : model.isStraight) :
 /-- **The device of a sound model carries its signals.** -/
 theorem carries (straight : model.isStraight) (bounded : Bornology.IsBounded model.device.Ω) :
     model.device.Carries (model.level k) ((model.environment.media k).diffusion : ℚ)
-      model.stream where
+      model.fluid where
   D_pos := Rat.cast_pos.mpr (model.environment.media k).diffusion.2
   inside := bounded
-  measurable := by
-    have finite : IsFiniteMeasure model.device.volume := ⟨by simpa using bounded.measure_lt_top⟩
-    exact Topology.IsEmbedding.subtypeVal.aestronglyMeasurable_comp_iff.mp
-      (model.stronglyMeasurable_fluid bounded).aestronglyMeasurable
+  measurable := (model.stronglyMeasurable_fluid bounded).aestronglyMeasurable
   bounded := (model.exists_norm_fluid_le bounded).imp fun _ le => le.2
   stepped a T T_nonneg := by
     obtain ⟨axis, alike⟩ := exists_axis straight

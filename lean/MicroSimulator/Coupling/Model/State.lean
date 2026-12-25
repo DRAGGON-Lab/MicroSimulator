@@ -1,7 +1,7 @@
 module
 
 public import MicroSimulator.Cells.Cell /- Name, Cell -/
-public import MicroSimulator.Device.Fields /- VelocityField, SoluteField -/
+public import MicroSimulator.Device.Fields /- volume, SoluteField -/
 public import MicroSimulator.Mechanics.Contact.Law /- ContactForce -/
 public import Mathlib.MeasureTheory.Constructions.BorelSpace.Basic /- borel -/
 
@@ -53,8 +53,8 @@ structure Posture {σ : Type*} (device : Device σ) (κ ξ η M : Type*) extends
 /-- **Instants**: a posture, with the flow and the gradients of the concentrations. -/
 structure Instant {σ : Type*} (device : Device σ) (κ ξ η M : Type*) extends
     Posture device κ ξ η M where
-  /-- `u`, the velocity of the fluid, with its gradient -/
-  u : device.VelocityField
+  /-- `u`, the velocity of the fluid -/
+  u : Lp ℝ³ 2 device.volume
   /-- `∇c`, the gradient of each concentration -/
   dc : κ → Lp ℝ³ 2 device.volume
 

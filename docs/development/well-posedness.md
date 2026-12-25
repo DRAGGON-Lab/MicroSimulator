@@ -4,7 +4,7 @@
 
 Each feature has one of three states. A feature is **refused** when the check turns it away, because no theorem could cover it. It is **proved** when the theorem covers it together with everything else that is proved. It is **to prove** when nothing is known of it yet. The engine runs all three alike: the check is part of the library and not of a run.
 
-**Colonies in still fluid and in a straight channel are proved.** Every document that the check accepts describes a well-posed model ([`Theorem`](../../lean/MicroSimulator/WellPosedness/Theorem.lean)), and the check accepts cells that grow, swim, tumble, push on each other and on walls, hold on to each other, stay joined in chains, run gene networks, play out reactions among a few molecules, exchange signals, change their strain on a condition or on contact, divide, shed particles of matrix, and die. The fluid in a channel carries the cells and the signals, and its speed and what it brings may change in time. A flow that answers the cells is not proved, nor are the links that hold a cell to a surface.
+**Colonies in still fluid and in a channel are proved.** Every document that the check accepts describes a well-posed model ([`Theorem`](../../lean/MicroSimulator/WellPosedness/Theorem.lean)), and the check accepts cells that grow, swim, tumble, push on each other and on walls, hold on to each other, stay joined in chains, run gene networks, play out reactions among a few molecules, exchange signals, change their strain on a condition or on contact, divide, shed particles of matrix, and die. The fluid in a channel carries the cells and the signals, and its speed and what it brings may change in time. Where pressures drive it, it goes around walls that stand from the floor to the ceiling. A flow that answers the cells is not proved, nor are the links that hold a cell to a surface.
 
 To see what is known of one model, evaluate the check on its file. This takes Lean and is no part of a run:
 
@@ -66,11 +66,11 @@ The aim is met when that list is the whole format: every document that can be wr
 | `Substrate`, and a `Chamber` with no lattice | | Cells in unbounded space or on a floor, with no signals | |
 | `planes`, `spheres`, `boxes`, `cylinders` | A round wall around cells no wider than they are | Walls around cells or among them | |
 | A `Chamber` with a lattice | | Signals in a box, and around walls inside it that signals do not pass | |
-| `wallsBlockSignals` with `ports` | | Walls that leave the whole lattice to the fluid | Fluid that goes around a wall |
+| `wallsBlockSignals` with `ports` | | Fluid that goes around walls that stand from the floor to the ceiling, between ports that hold pressures ([`isShallow_fluid`](../../lean/MicroSimulator/Document/Meaning/Ports.lean)) | A port that states a speed beside such walls, which needs a way through to a port that holds a pressure, and walls that end within the depth |
 | `Layout` | | | A device made of boxes, with corners |
 | `Dish` | A radius no wider than a cell | Cells held in a cylinder, and signals in it | |
 | `resolvedFlow` | | | Stokes-Brinkman flow |
-| Shallow flow | | That it exists, one for the pressures at the ports, around any walls in a gap of one height ([`Steady`](../../lean/MicroSimulator/Flow/Shallow/Steady.lean)). Cells move in any flow of finite energy, since they feel [its mean around them](decisions/0021-flow-drift.md) and not its velocity at a point ([`Felt`](../../lean/MicroSimulator/WellPosedness/Equations/Felt.lean)). No document is given such a flow yet | A document whose fluid is this flow, and a velocity that jumps where the depth does |
+| Shallow flow | | That it exists, one for the pressures at the ports, around any walls in a gap of one height ([`Steady`](../../lean/MicroSimulator/Flow/Shallow/Steady.lean)). Cells move in any flow of finite energy, since they feel [its mean around them](decisions/0021-flow-drift.md) and not its velocity at a point ([`Felt`](../../lean/MicroSimulator/WellPosedness/Equations/Felt.lean)) | A velocity that jumps where the depth does |
 | `ports`, by pressure or speed | Sides that meet at an edge, and speeds at every port | Whole sides of a chamber across one axis | A part of a side |
 | A port's `schedule`, a medium's `inlet` | Times that do not rise, and a negative concentration | Values that change along lines or jump | |
 | A port that takes its media from the direction of its flow | | Levels that change places as the flow reverses | |

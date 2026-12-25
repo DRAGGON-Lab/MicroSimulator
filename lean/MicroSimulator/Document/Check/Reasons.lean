@@ -194,8 +194,9 @@ def uncoveredDevice : List String :=
   | .chamber _ lattice _ ports =>
     need (lattice.isSome || (model.names.signals = 0 && ports.isEmpty))
       "signals or ports in a Chamber with no lattice" ++
-    need model.environment.device.isClear
-      "walls that block signals inside the lattice of a Chamber with ports" ++
+    need model.environment.device.isEven
+      ("walls that block signals inside the lattice of a Chamber with ports, where a port " ++
+        "states a speed or a wall does not stand from the floor of the lattice to its ceiling") ++
     need (ports.all fun port => port.span.isNone && port.reservoir.isNone)
       "a port of a Chamber onto a reservoir or on part of a side"
   | .dish .. => []

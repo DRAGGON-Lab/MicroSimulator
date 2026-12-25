@@ -48,7 +48,7 @@ structure Body where
 /-- **Laws of flow.** The velocities that solve the flow at a time, among given bodies. -/
 structure FlowLaw {σ : Type*} (device : Device σ) where
   /-- a velocity solves the flow at the time `t` among the bodies -/
-  Solves : ℝ → ∀ {ι : Type} [Fintype ι], (ι → Body) → device.VelocityField → Prop
+  Solves : ℝ → ∀ {ι : Type} [Fintype ι], (ι → Body) → Lp ℝ³ 2 device.volume → Prop
 
 namespace FlowLaw
 
@@ -59,17 +59,17 @@ def still : FlowLaw device where
   Solves _ _ _ _ u := u = 0
 
 /-- **A given flow**, the velocity `v t` at each time whatever the cells do. -/
-def given (v : ℝ → device.VelocityField) : FlowLaw device where
+def given (v : ℝ → Lp ℝ³ 2 device.volume) : FlowLaw device where
   Solves t _ _ _ u := u = v t
 
 /-- **The Stokes-Brinkman flow** (Brinkman 1949) of viscosity `μ`, in its weak form. -/
 def stokesBrinkman [Fintype σ] (μ : ℝ) (ports : ℝ → σ → PortCondition) (kernel : Kernel device) :
     FlowLaw device where
-  Solves t _ _ body u := u ∈ device.velocities (ports t) ∧
+  Solves t _ _ body u := ∃ U ∈ device.velocities (ports t), U.fst = u ∧
     ∀ φ, device.IsTestVelocity φ → device.StillAtSpeeds (ports t) φ →
-      μ * ∫ x in device.Ω, ⟪u.snd x, velocityGradient φ x⟫ =
+      μ * ∫ x in device.Ω, ⟪U.snd x, velocityGradient φ x⟫ =
         (∑ i, (ports t i).statedPressure * device.inflow i φ) -
-          ∑ k, ((body k).ζ * (∫ x in device.Ω, kernel.w (body k).rod x * ⟪u.fst x, φ x⟫) -
+          ∑ k, ((body k).ζ * (∫ x in device.Ω, kernel.w (body k).rod x * ⟪u x, φ x⟫) -
             ⟪(body k).F, kernel.read (body k).rod φ⟫)
 
 end FlowLaw

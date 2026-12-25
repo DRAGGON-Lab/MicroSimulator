@@ -209,7 +209,7 @@ noncomputable def yielding : ℝ :=
 
 /-- **The balance of forces on a cell**, with its thrust. -/
 noncomputable def balance : DragBalance :=
-  ((model.resistance now i).balance (model.dragKernel.read (now.rod i) now.u.fst)
+  ((model.resistance now i).balance (model.dragKernel.read (now.rod i) now.u)
     (now.g i).F).swimming (model.rules.swimming (model.reading now i))
 
 open Classical in
@@ -231,7 +231,7 @@ noncomputable def turning : ℝ³ :=
   if model.Fixed (now.cell i).mark then 0 else
     (1 / (model.resistance now i).tumble) •
       ((model.resistance now i).ζTumble •
-          jefferyRate (now.rod i).a (model.shear (now.rod i) now.u.fst) (now.rod i).p +
+          jefferyRate (now.rod i).a (model.shear (now.rod i) now.u) (now.rod i).p +
         ((now.g i).Q - ⟪(now.rod i).p, (now.g i).Q⟫ • (now.rod i).p))
 
 /-- **What a cell does to the fluid**: the drag `ζ u`, and besides it `ζ u - F_c`, for the force
@@ -240,7 +240,7 @@ velocity `v`. -/
 noncomputable def body : Body where
   rod := now.rod i
   ζ := (model.balance now i).meanDrag
-  F := (model.balance now i).meanDrag • model.dragKernel.read (now.rod i) now.u.fst -
+  F := (model.balance now i).meanDrag • model.dragKernel.read (now.rod i) now.u -
     (model.balance now i).Z ((model.balance now i).u - model.velocity now i)
 
 /-! ### Signals -/
@@ -259,7 +259,7 @@ noncomputable def loss (k : κ) (x : ℝ³) : ℝ :=
 flow and diffusion, by what the cells break down, and by what each cell releases, spread by its
 kernel, and takes up, spread by its kernel times what is there. -/
 noncomputable def transport (k : κ) (φ : ℝ³ → ℝ) : ℝ :=
-  (∫ x in device.Ω, ⟪now.c k x • now.u.fst x -
+  (∫ x in device.Ω, ⟪now.c k x • now.u x -
       (model.D k * model.slowing now.rod (fun i => (now.cell i).mark) x) • now.dc k x, ∇ φ x⟫) -
     (∫ x in device.Ω, model.loss now k x * now.c k x * φ x) +
     ∑ i, (max (model.exchange now i k) 0 * model.exchangeKernel.read (now.rod i) φ -

@@ -232,7 +232,7 @@ theorem exists_isSolution (sound : model.isSound) (covered : model.coversDevice)
     obtain ⟨weights, tents⟩ := exists_weights bounded start
     obtain ⟨p, z, course⟩ := ((moving sound inRange weights).later start.t).exists_isCourse
       (level := fun k t => model.level k (start.t + t)) (D := model.coupled.D)
-      (u := fun t => model.stream (start.t + t)) (c₀ := start.c) (z₀ := numbersOf start.cell)
+      (u := fun t => model.fluid (start.t + t)) (c₀ := start.c) (z₀ := numbersOf start.cell)
       (B := B) (fun k => (carries k (isStraight_of_isSound sound) bounded).later start.t) T_nonneg
       inRange.c_nonneg inRange.c_bounded start_nonneg
       fun t t_mem p z course => by

@@ -426,7 +426,7 @@ noncomputable def motionOf (p : ℝ → Fin model.names.signals → model.device
   rod t i := (cellOf (z t) i).pressed
   g t := model.contacts.on (fun i => (start.cell i).mark.who) fun i =>
     (cellOf (z t) i).pressed.place
-  u t := model.fluid (start.t + t)
+  u t := (model.fluid (start.t + t)).1
   c := p
 
 variable {p : ℝ → Fin model.names.signals → model.device.SoluteField} {z : ℝ → Number start → ℝ}
@@ -596,7 +596,7 @@ variable {limits : model.Limits} {reach : ℝ} (inRange : InRange limits reach s
 change at their signal rate. -/
 theorem transport_eq
     (tents : weights.AreTents) {s : Sensed start} (senses : Senses motion t s)
-    {w : model.device.Flow} (flowing : (motion.u t).fst =ᵐ[model.device.volume] w.1)
+    {w : model.device.Flow} (flowing : motion.u t =ᵐ[model.device.volume] w.1)
     (k : Fin model.names.signals) {φ : ℝ³ → ℝ} (test : model.device.IsTestSolute 0 φ) :
     model.coupled.transport (motion.instant start.t t) k φ =
       (∫ x in model.device.Ω,
@@ -610,7 +610,7 @@ theorem transport_eq
     rw [tents.near_eq s.2 i, senses.rod_eq i]
     rfl
   -- flow and diffusion
-  have spreads : ∫ x in model.device.Ω, ⟪(motion.c t k).fst x • (motion.u t).fst x -
+  have spreads : ∫ x in model.device.Ω, ⟪(motion.c t k).fst x • motion.u t x -
       (model.coupled.D k * model.coupled.slowing (motion.rod t) (fun i => (motion.cell t i).mark) x)
         • (motion.c t k).snd x, ∇ φ x⟫ =
       ∫ x in model.device.Ω,

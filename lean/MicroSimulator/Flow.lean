@@ -24,6 +24,7 @@ public import MicroSimulator.Flow.Shallow.Layers
 public import MicroSimulator.Flow.Shallow.Lubrication
 public import MicroSimulator.Flow.Shallow.PlanePoiseuille
 public import MicroSimulator.Flow.Shallow.Steady
+public import MicroSimulator.Flow.Shallow.Straight
 public import MicroSimulator.Flow.Shallow.System
 public import MicroSimulator.Flow.Ports.Combination
 public import MicroSimulator.Flow.Ports.Schedule

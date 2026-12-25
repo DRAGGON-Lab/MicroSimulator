@@ -19,10 +19,11 @@ since the gradient of what is zero in the ports is orthogonal to a flow. The rig
 of the ports on `w`, so this is the balance of work and friction, `Device.IsShallow`.
 
 Read as geometry, the equation says that `u` is the orthogonal projection of `-m ∇q` onto the
-flows. So there is exactly one, `existsUnique_isShallow`, whatever walls stand in the device and
-whatever parts of its boundary the ports are, as long as some field of finite energy stands at
-their pressures. It is linear in the pressures, `IsShallow.combine`, and its energy is the work that
-the ports do, `IsShallow.energy`. A flow that has a pressure is this one, `isShallow_of_pressure`.
+flows, `Device.guide`. So there is exactly one, `existsUnique_isShallow`, whatever walls stand in
+the device and whatever parts of its boundary the ports are, as long as some field of finite energy
+stands at their pressures. It is linear in the pressures, `IsShallow.combine`, and its energy is the
+work that the ports do, `IsShallow.energy`. A flow that has a pressure is this one,
+`isShallow_of_pressure`.
 -/
 
 @[expose] public section
@@ -33,6 +34,25 @@ open scoped RealInnerProductSpace
 namespace MicroSimulator.Device
 
 variable {σ : Type*} {device : Device σ} {m : ℝ} {P P' : σ → ℝ} {u u' : device.Flow}
+
+variable (device) in
+/-- **What a device leaves of a velocity**: the flow through the device that is closest to it. Where
+walls stand in the way, it goes around them. -/
+noncomputable def guide : Lp ℝ³ 2 device.volume →L[ℝ] device.Flow :=
+  device.boundedFlows.topologicalClosure.orthogonalProjectionOnto
+
+/-- It does to every flow what the velocity does. -/
+theorem inner_guide (v : Lp ℝ³ 2 device.volume) (w : device.Flow) :
+    ⟪(device.guide v).1, w.1⟫ = ⟪v, w.1⟫ :=
+  Submodule.inner_orthogonalProjectionOnto_eq_of_mem_right w v
+
+/-- It leaves a flow as it is. -/
+theorem guide_eq (u : device.Flow) : device.guide u.1 = u :=
+  ext_inner_right ℝ fun w => inner_guide u.1 w
+
+/-- It adds no energy. -/
+theorem norm_guide_le (v : Lp ℝ³ 2 device.volume) : ‖device.guide v‖ ≤ ‖v‖ :=
+  Submodule.norm_orthogonalProjectionOnto_apply_le _ v
 
 /-- **The steady shallow flow** in fluid of mobility `m` between ports at the pressures `P`. -/
 def IsShallow (m : ℝ) (P : σ → ℝ) (u : device.Flow) : Prop :=
@@ -81,12 +101,9 @@ end IsShallow
 theorem existsUnique_isShallow (m : ℝ) (stands : (device.solutes P).Nonempty) :
     ∃! u : device.Flow, IsShallow m P u := by
   obtain ⟨q, q_mem⟩ := stands
-  have complete : CompleteSpace device.Flow :=
-    (Submodule.isClosed_topologicalClosure _).completeSpace_coe
-  refine ⟨device.boundedFlows.topologicalClosure.orthogonalProjectionOnto (-m • q.snd),
-    ⟨q, q_mem, fun w => ?_⟩, fun u shallow => shallow.unique ⟨q, q_mem, fun w => ?_⟩⟩ <;>
-  · rw [← real_inner_smul_left]
-    exact Submodule.inner_orthogonalProjectionOnto_eq_of_mem_right w _
+  have shallow : IsShallow m P (device.guide (-m • q.snd)) :=
+    ⟨q, q_mem, fun w => by rw [inner_guide, real_inner_smul_left]⟩
+  exact ⟨_, shallow, fun u other => other.unique shallow⟩
 
 /-- **A flow with a pressure is the steady one**: `u = -m ∇p`, where `p` stands at the pressures of
 the ports. -/

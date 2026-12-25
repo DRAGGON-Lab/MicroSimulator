@@ -38,8 +38,8 @@ variable (model : Model)
 
 /-- **What a rod feels** of the fluid at the time `t`. -/
 noncomputable def felt (t : ℝ) (rod : Rod) : Felt :=
-  (model.coupled.dragKernel.read rod (model.fluid t).fst,
-    model.coupled.shear rod (model.fluid t).fst)
+  (model.coupled.dragKernel.read rod (model.fluid t).1,
+    model.coupled.shear rod (model.fluid t).1)
 
 /-- **The seat of a cell** moves no farther than the cell. -/
 theorem lipschitzWith_seat : LipschitzWith 1 model.environment.device.region.seat := by
@@ -62,9 +62,9 @@ private theorem exists_read_sub_le (bounded : Bornology.IsBounded model.device.�
     (high : ∃ b, ∀ rod, rod.r ≤ greatest → R rod ≤ b) :
     ∃ K : ℝ, 0 ≤ K ∧ ∀ t (rod rod' : Rod), least ≤ rod.r → rod.r ≤ greatest → least ≤ rod'.r →
       rod'.r ≤ greatest →
-        ‖(model.tentBeside R R_pos shift small).read rod (model.fluid t).fst‖ ≤ K ∧
-        ‖(model.tentBeside R R_pos shift small).read rod (model.fluid t).fst -
-          (model.tentBeside R R_pos shift small).read rod' (model.fluid t).fst‖ ≤
+        ‖(model.tentBeside R R_pos shift small).read rod (model.fluid t).1‖ ≤ K ∧
+        ‖(model.tentBeside R R_pos shift small).read rod (model.fluid t).1 -
+          (model.tentBeside R R_pos shift small).read rod' (model.fluid t).1‖ ≤
             K * (dist rod.x rod'.x + |rod.r - rod'.r|) := by
   have finite : IsFiniteMeasure model.device.volume := ⟨by simpa using bounded.measure_lt_top⟩
   obtain ⟨a, a_pos, a_le⟩ := low
@@ -104,9 +104,9 @@ private theorem exists_read_sub_le (bounded : Bornology.IsBounded model.device.�
 private theorem exists_beside_sub_le (bounded : Bornology.IsBounded model.device.Ω) (axis : Fin 3)
     (up : Bool) {least greatest : ℝ} (least_pos : 0 < least) :
     ∃ K : ℝ, 0 ≤ K ∧ ∀ t (rod rod' : Rod), least ≤ rod.r → rod.r ≤ greatest → least ≤ rod'.r →
-      rod'.r ≤ greatest → ‖(model.besideKernel axis up).read rod (model.fluid t).fst‖ ≤ K ∧
-        ‖(model.besideKernel axis up).read rod (model.fluid t).fst -
-          (model.besideKernel axis up).read rod' (model.fluid t).fst‖ ≤
+      rod'.r ≤ greatest → ‖(model.besideKernel axis up).read rod (model.fluid t).1‖ ≤ K ∧
+        ‖(model.besideKernel axis up).read rod (model.fluid t).1 -
+          (model.besideKernel axis up).read rod' (model.fluid t).1‖ ≤
             K * (dist rod.x rod'.x + |rod.r - rod'.r|) := by
   refine model.exists_read_sub_le bounded _ _ (fun rod rod' => ?_) (fun rod rod' => ?_)
     ⟨5 / 2 * least, by positivity, fun rod low => by linarith⟩
@@ -126,9 +126,9 @@ private theorem exists_beside_sub_le (bounded : Bornology.IsBounded model.device
 private theorem exists_around_sub_le (bounded : Bornology.IsBounded model.device.Ω)
     {least greatest : ℝ} (least_pos : 0 < least) :
     ∃ K : ℝ, 0 ≤ K ∧ ∀ t (rod rod' : Rod), least ≤ rod.r → rod.r ≤ greatest → least ≤ rod'.r →
-      rod'.r ≤ greatest → ‖model.coupled.dragKernel.read rod (model.fluid t).fst‖ ≤ K ∧
-        ‖model.coupled.dragKernel.read rod (model.fluid t).fst -
-          model.coupled.dragKernel.read rod' (model.fluid t).fst‖ ≤
+      rod'.r ≤ greatest → ‖model.coupled.dragKernel.read rod (model.fluid t).1‖ ≤ K ∧
+        ‖model.coupled.dragKernel.read rod (model.fluid t).1 -
+          model.coupled.dragKernel.read rod' (model.fluid t).1‖ ≤
             K * (dist rod.x rod'.x + |rod.r - rod'.r|) := by
   refine model.exists_read_sub_le bounded model.flowReach_pos
     (norm_zero_le_tent model.flowReach_pos) (fun rod rod' => ?_) (fun rod rod' => ?_) ?_ ?_
@@ -149,10 +149,11 @@ private theorem exists_around_sub_le (bounded : Bornology.IsBounded model.device
     · exact ⟨5 / 2 * greatest, fun rod high => by linarith⟩
 
 /-- Fluid at rest is not felt. -/
-theorem felt_of_still {t : ℝ} (still : (model.fluid t).fst = 0) (rod : Rod) :
+theorem felt_of_still {t : ℝ} (still : model.fluid t = 0) (rod : Rod) :
     model.felt t rod = 0 := by
   unfold felt CoupledModel.shear
-  simp only [still, Kernel.read_zero, sub_self, smul_zero, ContinuousLinearMap.smulRight_zero,
+  have none : (model.fluid t).1 = 0 := congrArg Subtype.val still
+  simp only [none, Kernel.read_zero, sub_self, smul_zero, ContinuousLinearMap.smulRight_zero,
     Finset.sum_const_zero, Prod.mk_zero_zero]
 
 /-- The size of a gradient that is made of its three differences. -/
@@ -186,7 +187,7 @@ theorem exists_felt_sub_le {least greatest : ℝ} (least_pos : 0 < least) :
     (Finset.mem_univ side)
   refine ⟨A + 3 * (C / least + C / least ^ 2), by positivity,
     fun t rod rod' low high low' high' => ?_⟩
-  set u := (model.fluid t).fst
+  set u := (model.fluid t).1
   set d := dist rod.x rod'.x + |rod.r - rod'.r| with d_eq
   have d_nonneg : 0 ≤ d := by positivity
   -- the difference across the cell, over its width
@@ -272,12 +273,12 @@ theorem stronglyMeasurable_felt (rod : Rod) : StronglyMeasurable fun t => model.
   have reads (R : Rod → ℝ) (R_pos : ∀ rod, 0 < R rod) (shift : Rod → ℝ³)
       (small : ∀ rod, ‖shift rod‖ ≤ 2 / 5 * R rod) :
       StronglyMeasurable fun t =>
-        (model.tentBeside R R_pos shift small).read rod (model.fluid t).fst := by
+        (model.tentBeside R R_pos shift small).read rod (model.fluid t).1 := by
     obtain ⟨W, -, W_le⟩ := Kernel.exists_tent_le model.device bounded
       model.environment.device.region.seat model.environment.device.region.seat_mem R R_pos shift
         small (greatest := R rod) (R_pos rod)
     exact (Kernel.continuous_read _ (W_le rod le_rfl le_rfl)).comp_stronglyMeasurable
-      (model.stronglyMeasurable_fluid bounded)
+      (continuous_subtype_val.comp_stronglyMeasurable (model.stronglyMeasurable_fluid bounded))
   refine (reads model.flowReach model.flowReach_pos _
     (norm_zero_le_tent model.flowReach_pos)).prodMk
       (Finset.stronglyMeasurable_fun_sum _ fun axis _ => ?_)
@@ -285,10 +286,10 @@ theorem stronglyMeasurable_felt (rod : Rod) : StronglyMeasurable fun t => model.
       (EuclideanSpace.proj axis : ℝ³ →L[ℝ] ℝ).smulRight v :=
     (ContinuousLinearMap.smulRightL ℝ ℝ³ ℝ³ (EuclideanSpace.proj axis)).continuous
   have side (up : Bool) : StronglyMeasurable fun t =>
-      (model.besideKernel axis up).read rod (model.fluid t).fst := reads _ _ _ _
+      (model.besideKernel axis up).read rod (model.fluid t).1 := reads _ _ _ _
   have across : StronglyMeasurable fun t => (1 / (2 * rod.r)) •
-      ((model.besideKernel axis true).read rod (model.fluid t).fst -
-        (model.besideKernel axis false).read rod (model.fluid t).fst) :=
+      ((model.besideKernel axis true).read rod (model.fluid t).1 -
+        (model.besideKernel axis false).read rod (model.fluid t).1) :=
     ((side true).sub (side false)).const_smul (1 / (2 * rod.r))
   exact smulRight.comp_stronglyMeasurable across
 

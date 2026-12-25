@@ -66,13 +66,13 @@ theorem yielding_eq : model.coupled.yielding now i = shortening (model := model)
   rfl
 
 /-- A cell of the coupled model moves so. -/
-theorem velocity_eq (flowing : now.u = model.fluid now.t) :
+theorem velocity_eq (flowing : now.u = (model.fluid now.t).1) :
     model.coupled.velocity now i = drifting (model := model) now.toPosture i := by
   unfold CoupledModel.velocity drifting
   refine ite_congr rfl (fun _ => rfl) fun _ => ?_
   unfold CoupledModel.balance
   have swims : ((model.coupled.resistance now i).balance
-      (model.coupled.dragKernel.read (now.rod i) now.u.fst) (now.g i).F).swimming
+      (model.coupled.dragKernel.read (now.rod i) now.u) (now.g i).F).swimming
         (model.coupled.rules.swimming (model.coupled.reading now i)) =
           (model.coupled.resistance now i).balance (carrying now.toPosture i) (now.g i).F := by
     rw [flowing]
@@ -81,7 +81,7 @@ theorem velocity_eq (flowing : now.u = model.fluid now.t) :
   rfl
 
 /-- It turns so. -/
-theorem turning_eq (flowing : now.u = model.fluid now.t) :
+theorem turning_eq (flowing : now.u = (model.fluid now.t).1) :
     model.coupled.turning now i = rotating (model := model) now.toPosture i := by
   unfold CoupledModel.turning rotating
   refine ite_congr rfl (fun _ => rfl) fun _ => ?_

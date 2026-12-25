@@ -129,7 +129,7 @@ theorem read_nonneg {f : Lp ℝ 2 model.device.volume} (f_nonneg : 0 ≤ f) (rod
 
 /-- **A solution of the document is a course** of its colony, from the time at which it starts. -/
 theorem isCourse_isSolution (T_nonneg : 0 ≤ T) (solves : model.coupled.IsSolution T start motion) :
-    (moving sound inRange weights).IsCourseFrom model.level model.coupled.D model.stream start.t T
+    (moving sound inRange weights).IsCourseFrom model.level model.coupled.D model.fluid start.t T
       start.c (numbersOf start.cell) motion.c fun t => numbersOf (motion.cell t) := by
   have senses_eq (t) (t_mem : t ∈ Icc 0 T) := senses_contents inRange sound tents
     (fun k => solves.c_nonneg k t t_mem) (numbersOf (motion.cell t))
@@ -155,9 +155,8 @@ theorem isCourse_isSolution (T_nonneg : 0 ≤ T) (solves : model.coupled.IsSolut
     have law := transport_eq inRange sound tents
       (senses_isSolution (ρ := fun t i k => model.exchangeKernel.read (motion.cell t i).rest
         (motion.c t k).fst) solves inRange.unpressed t_mem (fun _ _ => rfl) (reads t t_mem))
-      (w := model.stream (start.t + t)) (by
-        rw [show motion.u t = _ from flowing t_mem]
-        exact .rfl) k test
+      (w := model.fluid (start.t + t)) (by
+        rw [show motion.u t = _ from flowing t_mem]) k test
     have same := senses_eq t t_mem
     simp only [cells t t_mem] at same
     rw [← same] at law
@@ -166,7 +165,7 @@ theorem isCourse_isSolution (T_nonneg : 0 ≤ T) (solves : model.coupled.IsSolut
 /-- **A course of the colony makes a solution of the document.** -/
 theorem isSolution_isCourse (T_nonneg : 0 ≤ T)
     {p : ℝ → Fin model.names.signals → model.device.SoluteField} {z : ℝ → Number start → ℝ}
-    (course : (moving sound inRange weights).IsCourseFrom model.level model.coupled.D model.stream
+    (course : (moving sound inRange weights).IsCourseFrom model.level model.coupled.D model.fluid
       start.t T start.c (numbersOf start.cell) p z) :
     (∀ t ∈ Icc 0 T, IsOfCells (z t)) ∧ model.coupled.IsSolution T start (motionOf p z) := by
   obtain ⟨c_start, z_start, c_nonneg, z_nonneg, changes, signals⟩ :=
@@ -194,7 +193,7 @@ theorem isSolution_isCourse (T_nonneg : 0 ≤ T)
   refine ((signals k).weak φ test).congr T_nonneg fun t t_mem => ?_
   have law := transport_eq (motion := motionOf p z) inRange sound tents
     (senses_motionOf (ofCells t t_mem).unit (fun _ _ => rfl) (reads t t_mem))
-    (w := model.stream (start.t + t)) .rfl k test
+    (w := model.fluid (start.t + t)) .rfl k test
   rw [← senses_eq t t_mem] at law
   exact law.symm
 
