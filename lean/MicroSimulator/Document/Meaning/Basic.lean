@@ -6,6 +6,7 @@ public import MicroSimulator.Cells.Tumbling /- tumbleDirection -/
 public import MicroSimulator.Coupling.History.Change /- change, remove -/
 public import MicroSimulator.Coupling.Model.CoupledModel /- CoupledModel, Events -/
 public import MicroSimulator.Coupling.History.Division /- divide -/
+public import MicroSimulator.Document.Meaning.Crowding /- Model.crowding -/
 public import MicroSimulator.Document.Meaning.Contact /- Model.contacts, Model.loadResponse -/
 public import MicroSimulator.Document.Meaning.Meeting /- Strain.meeting -/
 public import MicroSimulator.Document.Format.Model /- Model -/
@@ -35,7 +36,8 @@ that are held after it, neither move nor turn, though they push and yield as oth
 
 Fluid flows through a chamber between two of its ports, `Model.current`, and is at rest in every
 other device. It carries the signals, and it drags the cells along where mechanics is on. The cells
-do not hold it back.
+do not hold it back. Where the document says that the flow answers them, `Model.crowding` raises the
+drag on each by the volume of the cells around it.
 
 ## The surroundings of a cell
 
@@ -240,15 +242,13 @@ noncomputable def exchangeKernel : Kernel model.device :=
 /-- **How far around it a cell reads the flow**: over `5/2` of its radius, as it reads signals, and
 where the flow answers the cells over the radius that its force on the fluid is spread over. -/
 noncomputable def flowReach (rod : Rod) : ℝ :=
-  if model.flowFeedback.enabled then ((model.flowFeedback.averagingRadius : ℚ) : ℝ)
-  else 5 / 2 * rod.r
+  if model.answers then model.averagingRadius else 5 / 2 * rod.r
 
 /-- A cell reads the flow over some distance. -/
 theorem flowReach_pos (rod : Rod) : 0 < model.flowReach rod := by
   unfold flowReach
   split_ifs
-  exacts [Rat.cast_pos.mpr model.flowFeedback.averagingRadius.2,
-    mul_pos (by norm_num) rod.r_pos]
+  exacts [model.averagingRadius_pos, mul_pos (by norm_num) rod.r_pos]
 
 /-- **The kernels through which a cell compares the flow on its two sides**, tents of `5/2` of its
 radius that stand one radius from it, up or down an axis. -/
@@ -800,9 +800,9 @@ noncomputable def coupled :
   rules := model.rules
   Fixed mark := model.holds mark = true
   contact := model.contacts.law model.presses_contacts Mark.who
-  drag := .open (model.environment.viscosity : ℚ) (model.environment.friction : ℚ)
+  drag := .crowded (model.environment.viscosity : ℚ) (model.environment.friction : ℚ) model.crowding
     (Rat.cast_pos.mpr model.environment.viscosity.2)
-    (by exact_mod_cast model.environment.friction.2)
+    (by exact_mod_cast model.environment.friction.2) model.crowding_nonneg
   flow := .given fun t => (model.fluid t).1
   dragKernel := model.tentOf model.flowReach model.flowReach_pos
   besideKernel := model.besideKernel

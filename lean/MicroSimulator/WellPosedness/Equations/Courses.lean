@@ -185,6 +185,10 @@ theorem push_eq (i : start.alive) : motion.g t i = pushOf s.2 i :=
     (congrArg₂ (fun kind x => model.contacts.on kind x i) (funext senses.who_eq)
       (funext senses.place_eq))
 
+/-- A cell is as crowded as its numbers have it. -/
+theorem crowdedBy_eq (i : start.alive) : crowdedBy (postureAt motion t) i = crowdOf s.2 i :=
+  congrArg (fun x => model.crowding x i) (funext senses.place_eq)
+
 /-- The cells that stay where they are are those that did so at the start. -/
 theorem holds_eq (i : start.alive) :
     model.holds ((postureAt motion t).cell i).mark = model.holds (start.cell i).mark :=
@@ -200,8 +204,8 @@ theorem felt_eq (i : start.alive) :
 theorem rotating_eq (i : start.alive) :
     rotating (postureAt motion t) i = turnOf s.2 i (feltOf s.2 i (start.t + t)).2 := by
   unfold rotating turnOf
-  rw [senses.holds_eq, ← senses.felt_eq i]
-  exact congrArg (ite _ 0) (congrArg₂ (turn _ _ · _) (senses.place_eq i) (senses.push_eq i))
+  rw [senses.holds_eq, senses.crowdedBy_eq i, ← senses.felt_eq i]
+  exact congrArg (ite _ 0) (congrArg₂ (turn _ _ _ · _) (senses.place_eq i) (senses.push_eq i))
 
 /-- Its load presses it so. -/
 theorem shortening_eq (ofCells : IsOfCells s.2) (i : start.alive) :
@@ -209,11 +213,11 @@ theorem shortening_eq (ofCells : IsOfCells s.2) (i : start.alive) :
   have C_eq : (motion.cell t i).C = compressionOf s.2 i :=
     congrArg Cell.C (congrFun senses.cell_eq i)
   have whole : shortening (postureAt motion t) i = press (model.environment.viscosity : ℚ)
-      (model.mechanics.axialStiffness : ℚ) (placeOf s.2 i) (compressionOf s.2 i)
+      (model.mechanics.axialStiffness : ℚ) (crowdOf s.2 i) (placeOf s.2 i) (compressionOf s.2 i)
         (pushOf s.2 i) := by
     unfold shortening
-    rw [show (postureAt motion t).cell i = motion.cell t i from rfl, C_eq]
-    exact congrArg₂ (fun x g => press _ _ x _ g) (senses.place_eq i) (senses.push_eq i)
+    rw [senses.crowdedBy_eq i, show (postureAt motion t).cell i = motion.cell t i from rfl, C_eq]
+    exact congrArg₂ (fun x g => press _ _ _ x _ g) (senses.place_eq i) (senses.push_eq i)
   rw [whole]
   unfold pressOf
   split_ifs with pushes
@@ -259,8 +263,8 @@ theorem drifting_eq (i : start.alive) :
     rw [swims, ← senses.felt_eq i]
     exact congrArg (fun p => (model.felt (start.t + t) (motion.rod t i)).1 + swimOf s i • p) axis
   unfold drifting driftOf
-  rw [senses.holds_eq, carries]
-  exact congrArg (ite _ 0) (congrArg₂ (drift _ _ · _) (senses.place_eq i) (senses.push_eq i))
+  rw [senses.holds_eq, senses.crowdedBy_eq i, carries]
+  exact congrArg (ite _ 0) (congrArg₂ (drift _ _ _ · _) (senses.place_eq i) (senses.push_eq i))
 
 /-- A cell tumbles at the rate that its numbers have. -/
 theorem tumbling_eq (i : start.alive) : model.tumbling (postureAt motion t) i = tumbleOf s i := by
@@ -394,7 +398,7 @@ theorem unit_of_integrates {limits : model.Limits} {reach : ℝ}
   · rw [inner_zero_right, abs_zero]
     positivity
   · exact near _ (placeOf_mem (Alike.self inRange, (0, (s u).2))
-      ((R_le u u_mem).trans (le_max_left _ _))) _
+      ((R_le u u_mem).trans (le_max_left _ _))) _ (model.crowding_nonneg _ i) _
         ((norm_snd_le _).trans ((w_le u i).trans (le_max_right _ _))) _ rfl
 
 /-- **Numbers that obey the laws are those of cells**, if they start so and no length, compression,

@@ -41,17 +41,6 @@ noncomputable def felt (t : ℝ) (rod : Rod) : Felt :=
   (model.coupled.dragKernel.read rod (model.fluid t).1,
     model.coupled.shear rod (model.fluid t).1)
 
-/-- **The seat of a cell** moves no farther than the cell. -/
-theorem lipschitzWith_seat : LipschitzWith 1 model.environment.device.region.seat := by
-  cases model.environment.device with
-  | chamber _ lattice =>
-    cases lattice with
-    | none => exact .id
-    | some => exact lipschitzWith_nearestInBox _ _
-  | substrate => exact lipschitzWith_nearestOverFloor
-  | dish radius => exact lipschitzWith_nearestInDish (Rat.cast_pos.mpr radius.2).le
-  | _ => exact .id
-
 /-- **What a cell reads of the fluid through a tent** is bounded and follows the cell, for tents
 whose radius and shift follow the radius of the cell. -/
 private theorem exists_read_sub_le (bounded : Bornology.IsBounded model.device.Ω) {R : Rod → ℝ}
@@ -141,7 +130,7 @@ private theorem exists_around_sub_le (bounded : Bornology.IsBounded model.device
     positivity
   · unfold flowReach
     split_ifs
-    · exact ⟨_, Rat.cast_pos.mpr model.flowFeedback.averagingRadius.2, fun _ _ => le_rfl⟩
+    · exact ⟨_, model.averagingRadius_pos, fun _ _ => le_rfl⟩
     · exact ⟨5 / 2 * least, by positivity, fun rod low => by linarith⟩
   · unfold flowReach
     split_ifs

@@ -233,11 +233,15 @@ noncomputable def pushOf : ContactForce :=
 theorem load_pushOf_nonneg : 0 ≤ (pushOf z i).load :=
   Contacts.load_on_nonneg _ _ i
 
+/-- **How crowded a cell is.** -/
+noncomputable def crowdOf : ℝ :=
+  model.crowding (placeOf z) i
+
 /-- **How fast its axis turns** in fluid whose velocity has the gradient `G`. -/
 noncomputable def turnOf (G : ℝ³ →L[ℝ] ℝ³) : ℝ³ :=
   if model.holds (start.cell i).mark then 0 else
-  turn (model.environment.viscosity : ℚ) (model.environment.friction : ℚ) (placeOf z i)
-    G (pushOf z i)
+  turn (model.environment.viscosity : ℚ) (model.environment.friction : ℚ) (crowdOf z i)
+    (placeOf z i) G (pushOf z i)
 
 /-- **What it feels of the fluid** at the time `t`. -/
 noncomputable def feltOf (t : ℝ) : Felt :=
@@ -246,8 +250,8 @@ noncomputable def feltOf (t : ℝ) : Felt :=
 /-- **How fast its load presses it shorter.** -/
 noncomputable def pressOf : ℝ :=
   if model.mechanics.enabled then
-    press (model.environment.viscosity : ℚ) (model.mechanics.axialStiffness : ℚ) (placeOf z i)
-      (compressionOf z i) (pushOf z i)
+    press (model.environment.viscosity : ℚ) (model.mechanics.axialStiffness : ℚ) (crowdOf z i)
+      (placeOf z i) (compressionOf z i) (pushOf z i)
   else 0
 
 end Cells
@@ -312,8 +316,8 @@ noncomputable def carryOf (s : Sensed start) (i : start.alive) (w : ℝ³) : ℝ
 place. -/
 noncomputable def driftOf (s : Sensed start) (i : start.alive) (w : ℝ³) : ℝ³ :=
   if model.holds (start.cell i).mark then 0 else
-  drift (model.environment.viscosity : ℚ) (model.environment.friction : ℚ) (placeOf s.2 i)
-    (carryOf s i w) (pushOf s.2 i)
+  drift (model.environment.viscosity : ℚ) (model.environment.friction : ℚ) (crowdOf s.2 i)
+    (placeOf s.2 i) (carryOf s i w) (pushOf s.2 i)
 
 /-- How fast the cell grows, under its load. -/
 noncomputable def growthOf (s : Sensed start) (i : start.alive) : ℝ :=
@@ -351,15 +355,17 @@ noncomputable def breaksOf (s : Sensed start) (i : start.alive) (k : Fin model.n
 
 /-- A cell yields to its load in some time that is not negative. -/
 theorem delay_nonneg (z : Number start → ℝ) (i : start.alive) :
-    0 ≤ yieldDelay (dragAlong ((model.environment.viscosity : ℚ) : ℝ) (lengthOf z i)
-      (start.cell i).rest.r) (lengthOf z i + 2 * (start.cell i).rest.r)
+    0 ≤ yieldDelay (alongIn ((model.environment.viscosity : ℚ) : ℝ) (lengthOf z i)
+      (start.cell i).rest.r (crowdOf z i)) (lengthOf z i + 2 * (start.cell i).rest.r)
         ((model.mechanics.axialStiffness : ℚ) : ℝ) := by
   have r_pos := (start.cell i).rest.r_pos
   have l_nonneg := lengthOf_nonneg z i
   have K_pos : (0 : ℝ) < (model.mechanics.axialStiffness : ℚ) :=
     Rat.cast_pos.mpr model.mechanics.axialStiffness.2
-  have drag := dragAlong_pos (Rat.cast_pos.mpr model.environment.viscosity.2 :
+  have drag := alongIn_pos (Rat.cast_pos.mpr model.environment.viscosity.2 :
     (0 : ℝ) < (model.environment.viscosity : ℚ)) l_nonneg r_pos
+      (model.crowding_nonneg (placeOf z) i)
+  change 0 < alongIn _ _ _ (crowdOf z i) at drag
   unfold yieldDelay
   positivity
 
@@ -550,6 +556,8 @@ theorem locallyLipschitz_pressOf :
   split_ifs
   · exact locallyLipschitz_steady (fun R => Contacts.isSteady_press (viscosity_pos model)
       limits.thinnest_pos (isRegular_of_isSound sound limits)
+        (fun x => model.crowding_nonneg x i)
+        (fun R => model.isSteady_crowding limits.thinnest_pos R i)
         (Rat.cast_pos.mpr model.mechanics.axialStiffness.2) R
           (fun j => (start.cell j).mark.who) i) .id (locallyLipschitz_compressionOf i)
   · exact .const 0
@@ -878,7 +886,9 @@ theorem locallyLipschitz_driftOf (i : start.alive) :
   split_ifs
   · exact .const 0
   · exact locallyLipschitz_steady (fun R => Contacts.isSteady_drift (viscosity_pos model)
-      (friction_nonneg model) limits.thinnest_pos (isRegular_of_isSound sound limits) R
+      (friction_nonneg model) limits.thinnest_pos (isRegular_of_isSound sound limits)
+        (fun x => model.crowding_nonneg x i)
+        (fun R => model.isSteady_crowding limits.thinnest_pos R i) R
         (fun j => (start.cell j).mark.who) i)
         (LipschitzWith.prod_fst.locallyLipschitz.prodMk
           (LipschitzWith.prod_snd.comp LipschitzWith.prod_snd).locallyLipschitz) carries
@@ -895,7 +905,9 @@ theorem locallyLipschitz_turnOf (i : start.alive) :
   split_ifs
   · exact .const 0
   · exact locallyLipschitz_steady (fun R => Contacts.isSteady_turn (viscosity_pos model)
-      (friction_nonneg model) limits.thinnest_pos (isRegular_of_isSound sound limits) R
+      (friction_nonneg model) limits.thinnest_pos (isRegular_of_isSound sound limits)
+        (fun x => model.crowding_nonneg x i)
+        (fun R => model.isSteady_crowding limits.thinnest_pos R i) R
         (fun j => (start.cell j).mark.who) i)
         (LipschitzWith.prod_fst.locallyLipschitz.prodMk
           (LipschitzWith.prod_snd.comp LipschitzWith.prod_snd).locallyLipschitz)
@@ -1060,7 +1072,7 @@ theorem changeOf_length_nonneg (inRange : InRange limits reach start)
   unfold pressOf
   split_ifs
   · change yieldRate (lengthOf s.2 i) _ _ _ (yieldDelay
-      (dragAlong _ (lengthOf s.2 i) (start.cell i).rest.r)
+      (alongIn _ (lengthOf s.2 i) (start.cell i).rest.r (crowdOf s.2 i))
         (lengthOf s.2 i + 2 * (start.cell i).rest.r) _) ≤ 0
     have delay := delay_nonneg s.2 i
     unfold yieldRate
@@ -1080,7 +1092,7 @@ theorem changeOf_compression_nonneg (w : start.alive → Felt) (s : Sensed start
   unfold pressOf
   split_ifs
   · change 0 ≤ yieldRate (lengthOf s.2 i) (compressionOf s.2 i) _ _
-      (yieldDelay (dragAlong _ (lengthOf s.2 i) _) _ _)
+      (yieldDelay (alongIn _ (lengthOf s.2 i) _ _) _ _)
     unfold yieldRate
     rw [none, sub_zero]
     exact div_nonneg (div_nonneg (mul_nonneg (lengthOf_nonneg _ i) (load_pushOf_nonneg _ i))

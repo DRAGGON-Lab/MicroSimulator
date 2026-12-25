@@ -36,23 +36,33 @@ axis. The thrust of a cell that swims moves it as fluid of that velocity would. 
 noncomputable def carrying : ℝ³ :=
   (model.felt now.t (now.rod i)).1 + swimmingOf now i • (now.rod i).p
 
+/-- **How crowded a cell is.** -/
+noncomputable def crowdedBy : ℝ :=
+  model.crowding (fun j => (now.rod j).place) i
+
+/-- No cell is crowded by less than nothing. -/
+theorem crowdedBy_nonneg : 0 ≤ crowdedBy now i :=
+  model.crowding_nonneg _ i
+
 /-- **The velocity of a cell** that swims, that the fluid carries, and that its contacts push, zero
 for one that is held in place. -/
 noncomputable def drifting : ℝ³ :=
   if model.holds (now.cell i).mark then 0 else
-  drift (model.environment.viscosity : ℚ) (model.environment.friction : ℚ) (now.rod i).place
+  drift (model.environment.viscosity : ℚ) (model.environment.friction : ℚ) (crowdedBy now i)
+    (now.rod i).place
     (carrying now i) (now.g i)
 
 /-- **How fast its axis turns.** -/
 noncomputable def rotating : ℝ³ :=
   if model.holds (now.cell i).mark then 0 else
-  turn (model.environment.viscosity : ℚ) (model.environment.friction : ℚ) (now.rod i).place
+  turn (model.environment.viscosity : ℚ) (model.environment.friction : ℚ) (crowdedBy now i)
+    (now.rod i).place
     (model.felt now.t (now.rod i)).2 (now.g i)
 
 /-- **How fast its load presses it shorter.** -/
 noncomputable def shortening : ℝ :=
-  press (model.environment.viscosity : ℚ) (model.mechanics.axialStiffness : ℚ) (now.rod i).place
-    (now.cell i).C (now.g i)
+  press (model.environment.viscosity : ℚ) (model.mechanics.axialStiffness : ℚ) (crowdedBy now i)
+    (now.rod i).place (now.cell i).C (now.g i)
 
 /-! ### They are those of the coupled model -/
 

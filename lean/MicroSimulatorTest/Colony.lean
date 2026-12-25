@@ -54,7 +54,7 @@ noncomputable def model : CoupledModel space Empty Empty Unit Unit where
   rules := ⟨fun _ => 1, fun _ => 0, fun _ _ => nofun, fun _ _ => nofun, fun _ => nofun⟩
   Fixed _ := False
   contact := .none
-  drag := .open 1 0 one_pos le_rfl
+  drag := .crowded 1 0 (fun _ _ => 0) one_pos le_rfl fun _ _ => le_rfl
   flow := .still
   dragKernel := ball
   besideKernel _ _ := ball

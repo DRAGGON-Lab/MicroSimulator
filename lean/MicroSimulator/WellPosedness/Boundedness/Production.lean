@@ -662,9 +662,10 @@ theorem exists_drifting_le (sound : model.isSound) (covered : model.coversDevice
     refine (pi_norm_le_iff_of_nonneg (mul_nonneg (by positivity)
       (total_nonneg quantities_nonneg))).mpr fun i => ?_
     have slow := drift_le (fun j => (now.cell j).mark.who) reach _ (range.places_mem bears) i
+      (crowdedBy now i) (crowdedBy_nonneg now i)
     rw [← bears.forces_eq i, Fintype.card_coe] at slow
     have held : ‖drifting now i‖ ≤ ‖drift (model.environment.viscosity : ℚ)
-        (model.environment.friction : ℚ) (now.rod i).place 0 (now.g i)‖ +
+        (model.environment.friction : ℚ) (crowdedBy now i) (now.rod i).place 0 (now.g i)‖ +
           (3 * U + 3 * (S * total (model.production .colony) (quantities now.toState reach))) := by
       unfold drifting
       split_ifs
@@ -674,7 +675,7 @@ theorem exists_drifting_le (sound : model.isSound) (covered : model.coversDevice
         positivity
       · have pulled := norm_drift_le_add (Rat.cast_pos.mpr model.environment.viscosity.2)
           friction_nonneg (x := (now.rod i).place) (now.rod i).unit_p (now.rod i).l_nonneg
-            (now.rod i).r_pos (carrying now i) (now.g i)
+            (now.rod i).r_pos (crowdedBy_nonneg now i) (carrying now i) (now.g i)
         have carried : ‖carrying now i‖ ≤
             U + S * total (model.production .colony) (quantities now.toState reach) := by
           obtain ⟨_, _, _, low, high⟩ := range.places_mem bears i

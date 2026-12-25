@@ -91,11 +91,17 @@ theorem C_eq (none : model.mechanics.enabled = false) (unpressed : ∀ i, (start
       have := (motion.rod s i).l_nonneg
       unfold Rod.L
       linarith
-    set ζ := dragAlong μ (motion.rod s i).l (motion.rod s i).r with ζ_eq
+    have crowd := model.crowding_nonneg (fun j => (motion.rod s j).place) i
+    set ζ := alongIn μ (motion.rod s i).l (motion.rod s i).r
+      (model.crowding (fun j => (motion.rod s j).place) i) with ζ_eq
     have ζ_le : Real.pi * μ * r / 5 ≤ ζ := by
       have r_eq : (motion.rod s i).r = r :=
         (solves.rod_r s s_mem i).trans (solves.radius s s_mem i)
-      exact r_eq ▸ le_dragAlong μ_pos (motion.rod s i).l_nonneg (motion.rod s i).r_pos
+      have open_le := le_dragAlong μ_pos (motion.rod s i).l_nonneg (motion.rod s i).r_pos
+      rw [r_eq] at open_le
+      refine open_le.trans ?_
+      rw [ζ_eq, r_eq]
+      exact le_alongIn μ_pos (motion.rod s i).l_nonneg r_pos crowd
     have ζ_pos : 0 < ζ := (by positivity : 0 < Real.pi * μ * r / 5).trans_le ζ_le
     have L_pos := (motion.rod s i).L_pos
     have rate : model.coupled.yielding (motion.instant start.t s) i =

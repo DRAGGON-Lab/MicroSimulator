@@ -25,6 +25,7 @@ public import MicroSimulator.Document.Meaning.Meeting
 public import MicroSimulator.Document.Meaning.Shedding
 public import MicroSimulator.Document.Meaning.Basic
 public import MicroSimulator.Document.Meaning.Counts
+public import MicroSimulator.Document.Meaning.Crowding
 public import MicroSimulator.Document.Meaning.Start
 public import MicroSimulator.Document.Accepted
 public import MicroSimulator.Document.Refused

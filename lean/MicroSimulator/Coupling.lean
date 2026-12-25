@@ -6,6 +6,7 @@ public import MicroSimulator.Coupling.Exchange.Uptake
 public import MicroSimulator.Coupling.Exchange.Deposition
 public import MicroSimulator.Coupling.Exchange.Interpolation
 public import MicroSimulator.Coupling.Exchange.VolumeFraction
+public import MicroSimulator.Coupling.Exchange.CrowdAround
 public import MicroSimulator.Coupling.Exchange.ShallowForce
 public import MicroSimulator.Coupling.Exchange.PressureRise
 public import MicroSimulator.Coupling.Exchange.MomentumExchange
@@ -47,5 +48,5 @@ that it does so in a flow that depends on its cells, and `SharedBound` that near
 bound on uptake. `Restart` proves that a solution goes on from each of its states, `NearState` says
 when two states are near, and `RandomState` when a state that chance decides has a distribution.
 `Classical` is the model for smooth fields. The rest is the exchange of momentum and solute between
-cells and grid, and the force of the cells on the flow.
+cells and grid, the force of the cells on the flow, and, in `CrowdAround`, how crowded each cell is.
 -/

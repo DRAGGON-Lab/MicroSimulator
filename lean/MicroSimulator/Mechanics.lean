@@ -2,6 +2,7 @@ module
 
 public import MicroSimulator.Mechanics.Drag.Answer
 public import MicroSimulator.Mechanics.Drag.Crowded
+public import MicroSimulator.Mechanics.Drag.InCrowd
 public import MicroSimulator.Mechanics.Drag.Law
 public import MicroSimulator.Mechanics.Drag.Mobility
 public import MicroSimulator.Mechanics.Drag.OpenFluid
@@ -45,11 +46,10 @@ joints that keep its cells in chains.
 contact whose normal is chosen where two centerlines meet gives the cells two motions, `PairForce`
 that the force between two cells, which vanishes there, has no jump, `WallForce` and `Bodies` the
 same of walls and obstacles, `JointForce` the same of a joint, and `Load` the same of the load along
-a cell. `Surface` and
-`ColonyForce` add up all that pushes on a cell of a colony. `OpenFluid` proves that the drag on a
-cell has no jump either, down to the length of a sphere, `Answer` that a cell takes energy from the
-fluid by what it resists of its velocity, and `PushedCell` that the motion of a cell
-that is pushed has no jump. `PushedColony` says so of all the cells of a colony at once, and bounds
-how fast they move. `TwoLengths` shows that a length set by the load of the same instant can have
-two values.
+a cell. `Surface` and `ColonyForce` add up all that pushes on a cell of a colony. `OpenFluid` proves
+that the drag on a cell has no jump either, down to the length of a sphere, `InCrowd` the same of a
+cell in a crowd, `Answer` that a cell takes energy from the fluid by what it resists of its
+velocity, and `PushedCell` that the motion of a cell that is pushed has no jump. `PushedColony` says
+so of all the cells of a colony at once, and bounds how fast they move. `TwoLengths` shows that a
+length set by the load of the same instant can have two values.
 -/
