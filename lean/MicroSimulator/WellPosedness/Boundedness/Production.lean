@@ -127,14 +127,14 @@ theorem exists_growth_le_of_cell (sound : model.isSound) (K : ℝ) :
     ∃ C : ℝ, 0 ≤ C ∧ ∀ (reach : ℝ) (now : model.Posture)
       (_ : InRange limits reach now.toState) (_ : model.Bears now)
       (i : now.alive),
-      Within (model.rise (now.cell i).mark.strain (model.strainOf now i).growth)
+      Within (model.growthRise (now.cell i).mark.strain)
           (quantitiesOf now.toState reach i) K →
         model.growing now i ≤
-          C * total (model.rise (now.cell i).mark.strain (model.strainOf now i).growth)
+          C * total (model.growthRise (now.cell i).mark.strain)
             (quantitiesOf now.toState reach i) :=
   exists_value_le_of_cell limits sound
     (fun s reading share => (model.strain s).growthRate reading * share)
-    (fun s => model.rise s (model.strain s).growth) (fun K s => by
+    (fun s => model.growthRise s) (fun K s => by
       obtain ⟨C, C_nonneg, bound⟩ := exists_growthRate_le (isSound_strain sound s)
         limits.finite K
       refine ⟨C, C_nonneg, fun sight within => ?_⟩
@@ -146,14 +146,14 @@ theorem exists_growth_le (sound : model.isSound) (K : ℝ) :
     ∃ C : ℝ, 0 ≤ C ∧ ∀ (reach : ℝ) (now : model.Posture)
       (_ : InRange limits reach now.toState) (_ : model.Bears now)
       (i : now.alive),
-      Within (model.rise (now.cell i).mark.strain (model.strainOf now i).growth)
+      Within (model.growthRise (now.cell i).mark.strain)
           (quantities now.toState reach) K →
         model.growing now i ≤
-          C * total (model.rise (now.cell i).mark.strain (model.strainOf now i).growth)
+          C * total (model.growthRise (now.cell i).mark.strain)
             (quantities now.toState reach) :=
   exists_value_le limits sound
     (fun s reading share => (model.strain s).growthRate reading * share)
-    (fun s => model.rise s (model.strain s).growth) (fun K s => by
+    (fun s => model.growthRise s) (fun K s => by
       obtain ⟨C, C_nonneg, bound⟩ := exists_growthRate_le (isSound_strain sound s)
         limits.finite K
       refine ⟨C, C_nonneg, fun sight within => ?_⟩
@@ -217,7 +217,7 @@ theorem exists_length_le (sound : model.isSound) (K : ℝ) :
         model.growing now i * (now.cell i).rest.L ≤
           C * total (model.production .length) (quantities now.toState reach) := by
   obtain ⟨C, C_nonneg, growth⟩ := exists_growth_le limits sound K
-  have subset s : (model.rise s (model.strain s).growth).map (· + of .length) ⊆
+  have subset s : (model.growthRise s).map (· + of .length) ⊆
       model.production .length := fun t t_mem =>
     List.mem_flatMap.mpr ⟨s, List.mem_finRange s, t_mem⟩
   obtain ⟨D, D_nonneg, part⟩ := exists_part_le _ .length .length subset K
@@ -254,18 +254,18 @@ theorem exists_gain_le (sound : model.isSound) (K : ℝ) :
         ∑ i, model.growing now i * (now.cell i).rest.B ≤
           C * total (model.production .biomass) (quantities now.toState reach) := by
   obtain ⟨C, C_nonneg, growth⟩ := exists_growth_le limits sound K
-  have subset s : (model.rise s (model.strain s).growth).map (· + of .biomass) ⊆
+  have subset s : (model.growthRise s).map (· + of .biomass) ⊆
       model.production .biomass := fun t t_mem =>
     List.mem_append_left _ (List.mem_flatMap.mpr ⟨s, List.mem_finRange s, t_mem⟩)
   obtain ⟨D, D_nonneg, part⟩ := exists_part_le _ .biomass .biomass subset K
   refine ⟨C * (model.names.strains * D), by positivity, fun reach now range bears within => ?_⟩
   set y := quantities now.toState reach
   have y_nonneg : 0 ≤ y := range.quantities_nonneg
-  let sum := ∑ s, total (model.rise s (model.strain s).growth) y
+  let sum := ∑ s, total (model.growthRise s) y
   have each (i : now.alive) : model.growing now i ≤ C * sum :=
     (growth reach now range bears i (within_of_map (subset _) within)).trans
       (mul_le_mul_of_nonneg_left (Finset.single_le_sum
-        (f := fun s => total (model.rise s (model.strain s).growth) y)
+        (f := fun s => total (model.growthRise s) y)
         (fun s _ => total_nonneg y_nonneg) (Finset.mem_univ _)) C_nonneg)
   have parts : sum * now.biomass ≤
       model.names.strains * (D * total (model.production .biomass) y) := by
@@ -422,7 +422,7 @@ theorem exists_making_le (sound : model.isSound) (K : ℝ) :
             ((model.strainOf now i).expression s)| ≤ Λ := by
   obtain ⟨G, G_nonneg, grows⟩ := exists_size_le_of limits sound
     (fun s reading share => (model.strain s).growthRate reading * share)
-    (fun s => model.rise s (model.strain s).growth) (fun K s => by
+    (fun s => model.growthRise s) (fun K s => by
       obtain ⟨C, C_nonneg, bound⟩ := exists_growthRate_le (isSound_strain sound s)
         limits.finite K
       refine ⟨C, C_nonneg, fun sight within => ?_⟩

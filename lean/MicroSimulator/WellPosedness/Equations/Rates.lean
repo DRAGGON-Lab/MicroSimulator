@@ -235,34 +235,15 @@ namespace Model
 variable {model : Model} {s : Fin model.names.strains}
   {values : Fin model.names.properties → Set ℝ}
 
-/-- A growth with a bound has one for the analysis of rates as well. -/
-theorem rise_growth {x : model.names.Bound}
-    (bounded : (model.strain s).growthBound (model.rangeOf s) none = some x) :
-    (model.strain s).growth = none ∨ model.rise s (model.strain s).growth = x.rise := by
-  cases growth : (model.strain s).growth with
-  | none => exact .inl rfl
-  | some rule =>
-    refine .inr ?_
-    have found :
-        rule.bound ((model.rangeOf s).known none none) = some x := by
-      simpa [Strain.growthBound, growth] using bounded
-    have more : rule.bound ((model.strain s).rates (model.rangeOf s) none) = some x := by
-      refine Expression.bound_mono
-        (less := (model.rangeOf s).known none none)
-        (more := (model.strain s).rates (model.rangeOf s) none)
-        rfl rfl rfl (fun terminal y y_mem => ?_) found
-      cases terminal <;> simp_all [Strain.rates, Strain.rules, Range.known]
-    simp [rise, more]
-
 /-- **One constant for the growth** of all cells of a strain, whatever they count. -/
 theorem exists_growthRate_le
     (sound : (model.strain s).isSound (model.rangeOf s))
     (finite : ∀ i, ∀ K : ℝ, {a | a ∈ values i ∧ |a| ≤ K}.Finite) (K : ℝ) :
     ∃ C : ℝ, 0 ≤ C ∧ ∀ sight : Sight (model.strain s) (model.rangeOf s) s values,
-      Within (model.rise s (model.strain s).growth) (levels sight.reading sight.colony) K →
+      Within (model.growthRise s) (levels sight.reading sight.colony) K →
         0 ≤ (model.strain s).growthRate sight.reading ∧
         (model.strain s).growthRate sight.reading ≤
-          C * total (model.rise s (model.strain s).growth) (levels sight.reading sight.colony) := by
+          C * total (model.growthRise s) (levels sight.reading sight.colony) := by
   have bounded : ((model.strain s).growthBound (model.rangeOf s) none).any
       Bound.isNonneg := (Strain.facts sound).growth
   obtain ⟨x, x_eq, sign⟩ := (Option.any_eq_true _ _).mp bounded
@@ -270,10 +251,8 @@ theorem exists_growthRate_le
     (by simp) x_eq
   obtain ⟨C, C_nonneg, bound⟩ := holds.rise K
   refine ⟨C, C_nonneg, fun sight within => ⟨holds.nonneg sign sight, ?_⟩⟩
-  rcases rise_growth x_eq with none | same
-  · simp [Strain.growthRate, none, rise, total]
-  · rw [same] at within ⊢
-    exact bound sight within
+  rw [show model.growthRise s = x.rise by simp [growthRise, x_eq]] at within ⊢
+  exact bound sight within
 
 /-- **One constant for a rate** of all cells of a strain, whatever they count. -/
 theorem exists_valueOf_le {rule : Option (Rule model.names)} {v : model.names.Quantity}

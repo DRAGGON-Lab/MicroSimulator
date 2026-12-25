@@ -310,6 +310,87 @@ theorem known (gone : ∀ v ∈ absent, ∀ p, levels (reading p) (colony p) v =
           reach reads.divisionLength_lipschitz (reads.divisionLength_le bounded)
       · simp at x_mem
 
+omit [PseudoEMetricSpace X] reads in
+/-- Growth takes no cell for one of negative length. -/
+theorem _root_.MicroSimulator.Document.Strain.lengthSeen_nonneg {l : ℝ} (l_nonneg : 0 ≤ l) :
+    0 ≤ strain.lengthSeen l := by
+  unfold Strain.lengthSeen
+  cases strain.lengthCap with
+  | none => exact l_nonneg
+  | some cap => exact le_min l_nonneg (NNRat.cast_nonneg cap)
+
+/-- **What the check takes to be known of what growth reads holds.** -/
+theorem growthKnown (gone : ∀ v ∈ absent, ∀ p, levels (reading p) (colony p) v = 0) :
+    (strain.growthKnown range absent).Holds (fun p => levels (reading p) (colony p))
+      fun p => strain.growthScope (reading p) := by
+  have whole := reads.known gone (growth := none) (rate := fun _ => 0) (gain := fun _ => 0)
+    (by simp)
+  unfold Strain.growthKnown
+  cases capped : strain.lengthCap with
+  | none =>
+    refine { whole with cell := fun terminal x x_mem => ?_ }
+    cases terminal
+    case length | surfaceArea =>
+      simpa [Strain.growthScope, Strain.lengthSeen, capped, scope, Rod.L] using whole.cell _ x x_mem
+    all_goals exact whole.cell _ x x_mem
+  | some cap =>
+    have seen_nonneg p := strain.lengthSeen_nonneg (reading p).rod.l_nonneg
+    have seen_le p : strain.lengthSeen (reading p).rod.l ≤ (cap : ℝ) := by
+      simp only [Strain.lengthSeen, capped, Option.elim]
+      exact min_le_right _ _
+    have seen : LocallyLipschitz fun p => strain.lengthSeen (reading p).rod.l := by
+      simp only [Strain.lengthSeen, capped, Option.elim]
+      exact reads.length_lipschitz.min (.const _)
+    have radius_pos : (0 : ℝ) < range.leastRadius := Rat.cast_pos.mpr range.leastRadius_pos
+    refine { whole with cell := fun terminal x x_mem => ?_ }
+    cases terminal
+    case length =>
+      refine Option.some.inj x_mem ▸ ⟨seen, by simpa [Strain.growthScope] using seen_nonneg,
+        by simp,
+        .of_le _ seen_le, .of_nonpos fun p => neg_nonpos.mpr (seen_nonneg p), by simp, by simp⟩
+    case surfaceArea =>
+      have area_nonneg p : 0 ≤ 2 * Real.pi * (reading p).rod.r *
+          (strain.lengthSeen (reading p).rod.l + 2 * (reading p).rod.r) := by
+        have := seen_nonneg p
+        have := (reading p).rod.r_pos
+        positivity
+      refine Option.some.inj x_mem ▸ ⟨?_, ?_, by simp,
+        .of_le (2 * Real.pi * range.greatestRadius * (cap + 2 * range.greatestRadius)) fun p => ?_,
+        .of_nonpos fun p => neg_nonpos.mpr (area_nonneg p), by simp, by simp⟩
+      · exact LocallyLipschitz.contDiffAt_comp
+          (φ := fun a : ℝ × ℝ => 2 * Real.pi * a.1 * (a.2 + 2 * a.1))
+          (reads.radius_lipschitz.prodMk seen) fun _ => by fun_prop
+      · intro a a_mem p
+        obtain rfl := Option.some.inj a_mem
+        have low := reads.least_radius p
+        have r_pos := (reading p).rod.r_pos
+        have square := pow_le_pow_left₀ radius_pos.le low 2
+        have square_pos := pow_pos r_pos 2
+        have pi_gt := Real.pi_gt_three
+        have more : 0 ≤ Real.pi * (reading p).rod.r * strain.lengthSeen (reading p).rod.l := by
+          have := seen_nonneg p
+          positivity
+        simp only [Strain.growthScope]
+        push_cast
+        nlinarith
+      · have high := reads.greatest_radius p
+        have := seen_nonneg p
+        have := seen_le p
+        have r_pos := (reading p).rod.r_pos
+        have high_pos := r_pos.trans_le high
+        simp only [Strain.growthScope]
+        gcongr
+    case x => exact whole.cell .x x x_mem
+    case y => exact whole.cell .y x x_mem
+    case z => exact whole.cell .z x x_mem
+    case radius => exact whole.cell .radius x x_mem
+    case growthRate => exact whole.cell .growthRate x x_mem
+    case strain => exact whole.cell .strain x x_mem
+    case volume => exact whole.cell .volume x x_mem
+    case volumeChangeRate => exact whole.cell .volumeChangeRate x x_mem
+    case divisionLength => exact whole.cell .divisionLength x x_mem
+    case anchor i => exact whole.cell (.anchor i) x x_mem
+
 /-- **The rate of growth** is as the check says. -/
 theorem growthRate (gone : ∀ v ∈ absent, ∀ p, levels (reading p) (colony p) v = 0)
     {x : names.Bound}
@@ -325,9 +406,7 @@ theorem growthRate (gone : ∀ v ∈ absent, ∀ p, levels (reading p) (colony p
     simpa using Holds.constant 0
   | some rule =>
     rw [growth] at bounded
-    exact Expression.holds_of_bound reads.levels_nonneg
-      (reads.known gone (growth := none) (rate := fun _ => 0) (gain := fun _ => 0) (by simp))
-      bounded
+    exact Expression.holds_of_bound reads.levels_nonneg (reads.growthKnown gone) bounded
 
 /-- **A rule** that does not read how fast the cell gains biomass is as the check says. -/
 theorem valueOf (gone : ∀ v ∈ absent, ∀ p, levels (reading p) (colony p) v = 0) (gain : X → ℝ)

@@ -228,10 +228,25 @@ noncomputable def scope (reading : names.Reading) (growth gain : ℝ) :
     | .divisionLength => reading.cell.mark.divisionLength
     | .anchor i => reading.cell.mark.anchor i
 
+/-- **The length that growth takes a cell for**: its own, up to the cap of its strain. -/
+noncomputable def Document.Strain.lengthSeen (strain : Strain names) (l : ℝ) : ℝ :=
+  strain.lengthCap.elim l fun cap => min l (cap : ℝ)
+
+/-- **What the rule of growth is evaluated on**, with the length and the surface of a cell of the
+length that growth takes it for. -/
+noncomputable def Document.Strain.growthScope (strain : Strain names) (reading : names.Reading) :
+    Scope (Fin names.signals) (Fin names.species) (Fin names.properties) :=
+  { scope reading 0 0 with
+    cell := fun
+      | .length => strain.lengthSeen reading.rod.l
+      | .surfaceArea => 2 * Real.pi * reading.rod.r *
+        (strain.lengthSeen reading.rod.l + 2 * reading.rod.r)
+      | terminal => (scope reading 0 0).cell terminal }
+
 /-- **The rate at which a strain grows**, zero for one that states none. -/
 noncomputable def Document.Strain.growthRate (strain : Strain names) (reading : names.Reading) :
     ℝ :=
-  strain.growth.elim 0 (Expression.value (scope reading 0 0))
+  strain.growth.elim 0 (Expression.value (strain.growthScope reading))
 
 /-- The value of a rule that a strain may state, zero where it states none. -/
 noncomputable def Document.Strain.valueOf (strain : Strain names) (reading : names.Reading)

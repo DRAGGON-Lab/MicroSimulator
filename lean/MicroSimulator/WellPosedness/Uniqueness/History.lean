@@ -48,9 +48,10 @@ theorem proceeds (sound : model.isSound) (covered : model.isCovered)
     obtain ⟨_, most, bound⟩ := exists_bound sound covered endless inRange T
     exact ⟨most, fun N stretch joined short => (bound N stretch joined short).1⟩
 
-/-- A valid document is sound once its assignments are written out, and covered. -/
+/-- A valid document is covered once its assignments are written out, and the one that the check
+looks at is sound. -/
 theorem isSound_of_validates (valid : model.validates) :
-    model.resolved.isSound ∧ model.resolved.isCovered := by
+    model.resolved.bounded.isSound ∧ model.resolved.isCovered := by
   obtain ⟨rest, sound⟩ := Bool.and_eq_true_iff.mp valid
   obtain ⟨_, cover⟩ := Bool.and_eq_true_iff.mp rest
   exact ⟨sound, cover⟩

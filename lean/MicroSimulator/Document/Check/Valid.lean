@@ -48,6 +48,10 @@ in finite time, although neither rate is more than linear for one cell. How far 
 is another, and it rises with the biomass. So growth that rises with the place of a cell without a
 limit is refused, and so is a cell that swims at the speed `x²`.
 
+Growth in proportion to the length of a cell is refused in the same way, unless every cell divides
+in time, `Model.dividesInTime`: then no cell gets longer than some number. The check looks at the
+document in which growth takes no cell for longer than that, `Model.bounded`.
+
 *Changes of strain take time.* Two strains whose conditions each lead to the other could change
 forever at one instant. So conditions may form a loop only if two of them cannot hold together, by
 a level that one puts above a number and the other below a lesser one, as `Loops` says. Changes that
@@ -154,6 +158,15 @@ def greatestDealt (most : Fin names.properties → Option ℚ) (p : Fin names.pr
 /-- **The lengths drawn for the strain have bounds.** -/
 def holdsLength : Bool :=
   strain.divisionLength.all fun length => length.least.isSome && length.greatest.isSome
+
+/-- **Every cell of the strain divides in time**: at a drawn length, whose draws have bounds. -/
+def dividesInTime : Bool :=
+  strain.divisionLength.isSome && strain.holdsLength
+
+/-- **The strain is idle**: its cells do not grow, divide, or become cells of another strain. -/
+def isIdle : Bool :=
+  strain.growth.isNone && strain.transitions.isEmpty && strain.divisionLength.isNone &&
+    strain.divisionCondition.isNone
 
 end Document.Strain
 
@@ -316,10 +329,22 @@ def _root_.MicroSimulator.Document.Range.known (range : Range names)
     | .growthRate => growth
     | .volumeChangeRate => none
 
-/-- **The bound of a rule**, which may read the rate of growth and not the rate at which the cell
-gains biomass. A strain without growth has the rate zero. -/
+/-- **What is known of what growth reads.** Where the strain has a cap, the length and the surface
+that growth sees have a bound, although the check does not say which. -/
+def growthKnown (range : Range names) (absent : Option names.Quantity) : names.Known :=
+  let known := range.known absent none
+  if strain.lengthCap.isSome then
+    { known with
+      cell := fun
+        | .length => some ⟨some 0, none, [0], [], []⟩
+        | .surfaceArea => some ⟨some (12 * range.leastRadius ^ 2), none, [0], [], []⟩
+        | terminal => known.cell terminal }
+  else known
+
+/-- **The bound of the rate of growth.** Its rule reads neither that rate nor the rate at which the
+cell gains biomass. A strain without growth has the rate zero. -/
 def growthBound (range : Range names) (absent : Option names.Quantity) : Option names.Bound :=
-  strain.growth.elim (some (.constant 0)) fun rule => rule.bound (range.known absent none)
+  strain.growth.elim (some (.constant 0)) fun rule => rule.bound (strain.growthKnown range absent)
 
 /-- What a rule can read. -/
 def rules (range : Range names) (absent : Option names.Quantity) : names.Known :=
@@ -612,6 +637,10 @@ def rise (strain : Fin model.names.strains) (rule : Option (Rule model.names)) :
   (rule.bind (·.bound ((model.strain strain).rates (model.rangeOf strain) none))).elim []
     Bound.rise
 
+/-- **What bounds the rate of growth** of a strain. -/
+def growthRise (strain : Fin model.names.strains) : List model.names.Monomial :=
+  ((model.strain strain).growthBound (model.rangeOf strain) none).elim [] Bound.rise
+
 /-- What bounds the negative part of a rate. -/
 def fall (strain : Fin model.names.strains) (rule : Option (Rule model.names)) :
     List model.names.Monomial :=
@@ -622,7 +651,7 @@ def fall (strain : Fin model.names.strains) (rule : Option (Rule model.names)) :
 at a rate that is a multiple of the biomass. -/
 def increase : List model.names.Monomial :=
   ((List.finRange _).flatMap fun strain =>
-    (model.rise strain (model.strain strain).growth).map (· + .of .biomass)) ++
+    (model.growthRise strain).map (· + .of .biomass)) ++
       (List.finRange _).flatMap fun strain => (List.finRange _).flatMap fun m =>
         (model.rise strain ((model.strain strain).shedding m)).map (· + .of .biomass)
 
@@ -652,7 +681,7 @@ about as often as the counts are added to. So it is growth without the counts, a
 them, that are taken times the quantity. -/
 def dividing (strain : Fin model.names.strains) (v : model.names.Quantity) :
     List model.names.Monomial :=
-  (model.rise strain (model.strain strain).growth).flatMap fun t =>
+  (model.growthRise strain).flatMap fun t =>
     if ∑ p, t (.count p) ≤ 1 then
       (t.uncounted + .of v) :: (List.finRange _).flatMap fun p =>
         if t (.count p) = 0 then [] else (model.raising p).map (· + .of v)
@@ -677,7 +706,7 @@ def production : model.names.Quantity →
     model.rise strain ((model.strain strain).expression s) ++
       if model.multiplies strain s then model.dividing strain (.species s) else []
   | .length => (List.finRange _).flatMap fun strain =>
-    (model.rise strain (model.strain strain).growth).map (· + .of .length)
+    (model.growthRise strain).map (· + .of .length)
   | .biomass => model.increase
   | .colony => model.increase ++
       if model.mechanics.enabled then model.spread ++
@@ -868,11 +897,27 @@ def keepsAssigned : Bool :=
   decide (∀ s other, model.becomes s other → ∀ v,
     ((model.strain s).assignment v).isSome → ((model.strain other).assignment v).isSome)
 
+/-- **No cell grows long**: those of every strain divide in time, or are idle. -/
+def dividesInTime : Bool :=
+  decide (∀ s, (model.strain s).dividesInTime || (model.strain s).isIdle)
+
+/-- **The model in which growth takes no cell for longer than `cap`**, or than the cap that a strain
+has. -/
+def capped (cap : ℚ≥0) : Model :=
+  { model with strain := fun s =>
+      { model.strain s with lengthCap := some ((model.strain s).lengthCap.getD cap) } }
+
+/-- **The model that the check looks at.** Where all cells divide in time, none is ever longer than
+some number, and growth may take it for no longer than that. The check does not ask for the number,
+so it takes zero. -/
+def bounded : Model :=
+  { model with strain := if model.dividesInTime then (model.capped 0).strain else model.strain }
+
 /-- **The check of a document.** Its assigned species have values, its device can be built, and the
-document in which both are written out is sound and covered. -/
+document in which both are written out is covered, and the one that the check looks at is sound. -/
 def validates : Bool :=
   model.isSettled && model.keepsAssigned && model.environment.device.isDrawn &&
-    model.resolved.isCovered && model.resolved.isSound
+    model.resolved.isCovered && model.resolved.bounded.isSound
 
 end Model
 

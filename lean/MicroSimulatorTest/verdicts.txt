@@ -92,6 +92,19 @@ growth-by-a-share-of-counts.model.json: proved
 growth-by-a-steady-comparison.model.json: proved
 growth-divides-by-what-may-be-zero.model.json: refused
   strain cell: growth may be negative, or may jump, or divide by zero, or take a logarithm or a root of what can be zero
+growth-in-proportion-to-length-among-matrix.model.json: proved
+growth-in-proportion-to-length-by-any-draw.model.json: refused
+  the length of the cells cannot be shown to stay finite, since it feeds its own increase faster than in proportion to itself
+growth-in-proportion-to-length-by-condition.model.json: refused
+  the length of the cells cannot be shown to stay finite, since it feeds its own increase faster than in proportion to itself
+growth-in-proportion-to-length-by-steps.model.json: proved
+growth-in-proportion-to-length-until-a-change.model.json: refused
+  the length of the cells cannot be shown to stay finite, since it feeds its own increase faster than in proportion to itself
+growth-in-proportion-to-length-without-division.model.json: refused
+  the length of the cells cannot be shown to stay finite, since it feeds its own increase faster than in proportion to itself
+growth-in-proportion-to-length.model.json: proved
+growth-in-proportion-to-volume.model.json: refused
+  the length of the cells cannot be shown to stay finite, since it feeds its own increase faster than in proportion to itself
 growth-may-be-negative.model.json: refused
   strain cell: growth may be negative, or may jump, or divide by zero, or take a logarithm or a root of what can be zero
 growth-saturates.model.json: proved

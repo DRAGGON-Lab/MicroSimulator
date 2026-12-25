@@ -10,6 +10,7 @@ public import MicroSimulator.Document.Check.Loops
 public import MicroSimulator.Document.Check.Passage
 public import MicroSimulator.Document.Check.Supply
 public import MicroSimulator.Document.Check.Valid
+public import MicroSimulator.Document.Check.Capped
 public import MicroSimulator.Document.Check.Reasons
 public import MicroSimulator.Document.Check.Read
 public import MicroSimulator.Document.Check.Growth
@@ -30,6 +31,7 @@ public import MicroSimulator.Document.Meaning.Contact
 public import MicroSimulator.Document.Meaning.Meeting
 public import MicroSimulator.Document.Meaning.Shedding
 public import MicroSimulator.Document.Meaning.Basic
+public import MicroSimulator.Document.Meaning.Capped
 public import MicroSimulator.Document.Meaning.Counts
 public import MicroSimulator.Document.Meaning.Crowding
 public import MicroSimulator.Document.Meaning.Start
@@ -53,7 +55,8 @@ and `Sound` concludes it for every rule. `Bounded` proves that quantities that g
 sound document allows stay bounded. `Check.Passage` looks for a way for the fluid past the walls of
 a chamber, `Loops` whether conditions could change the strain of a cell in a circle at one instant,
 and `Supply` asks whether the ports ever draw more from a reservoir than its feed replaces, which
-`Meaning.Supply` proves enough.
+`Meaning.Supply` proves enough. `Check.Capped` says that the check of a document in which growth
+takes no cell for longer than a cap does not depend on the cap.
 
 **What a document means.** `Meaning.Basic` is the coupled model that a document describes. `Contact`
 turns its walls and stiffnesses into the surfaces and pairs that push its cells. `Region` is the
@@ -64,7 +67,8 @@ and `Ports` give what flows through its device, `Meeting` the rate at which neig
 strain of a cell, and `Shedding` the place at which a particle of matrix starts. `Crowding` is how
 much the cells around a cell raise its drag, where the flow answers the cells. `Counts` says what
 the descendants of a cell can hold once divisions have dealt its counts out and reactions have
-changed them, and `Start` gives the states that a document may start from.
+changed them, and `Start` gives the states that a document may start from. `Meaning.Capped` proves
+that a colony whose cells are shorter than a cap does not notice it.
 
 `Accepted` holds documents that pass the check, and `Refused` rules that the language can state and
 no colony can follow. That a document which passes is well-posed is proved in `WellPosedness`.

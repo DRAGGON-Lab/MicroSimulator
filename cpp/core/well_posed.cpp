@@ -156,6 +156,10 @@ class Check {
   // A rate may also read how fast the cell gains biomass.
   [[nodiscard]] Known known(std::size_t strain, std::optional<std::size_t> absent,
                             std::optional<Bound> growth, bool is_rate) const;
+  // Whether each cell that grows divides at a drawn length, whose draws have
+  // bounds, so that no cell is ever longer than some number. A rule of growth
+  // may then read a length and a surface that have a bound.
+  [[nodiscard]] bool divides_in_time() const;
   [[nodiscard]] std::optional<Bound> growth_bound(std::size_t strain,
                                                   std::optional<std::size_t> absent);
   [[nodiscard]] Known rules(std::size_t strain) {
@@ -208,6 +212,7 @@ class Check {
   RuleReader reader_;
   std::vector<std::string> strain_names_;
   std::vector<StrainCheck> strains_;
+  bool divides_in_time_{false};
   std::vector<Range> ranges_;
   // Strains whose cells may become one another's have the same number.
   std::vector<std::size_t> lines_;
@@ -585,8 +590,40 @@ Known Check::known(std::size_t strain, std::optional<std::size_t> absent,
 
 std::optional<Bound> Check::growth_bound(std::size_t strain, std::optional<std::size_t> absent) {
   const auto& growth = strains_[strain].growth;
-  return growth.has_value() ? reader_.bound(*growth, known(strain, absent, std::nullopt, false))
-                            : std::optional(Bound::constant(0));
+  if (!growth.has_value()) {
+    return Bound::constant(0);
+  }
+  auto read = known(strain, absent, std::nullopt, false);
+  if (divides_in_time_) {
+    const auto& radius = ranges_[strain].least_radius;
+    read.cell = [whole = std::move(read.cell),
+                 area = Rational(12) * radius * radius](RateOp terminal) -> std::optional<Bound> {
+      const auto held = [](const Rational& least) {
+        return Bound{
+            .least = least, .greatest = std::nullopt, .rise = {{}}, .fall = {}, .floor = {}};
+      };
+      switch (terminal) {
+        case RateOp::cell_length:
+          return held(Rational(0));
+        case RateOp::cell_surface_area:
+          return held(area);
+        default:
+          return whole(terminal);
+      }
+    };
+  }
+  return reader_.bound(*growth, read);
+}
+
+bool Check::divides_in_time() const {
+  return std::ranges::all_of(strains_, [](const StrainCheck& strain) {
+    if (const auto& length = strain.stated->division_length; length.has_value()) {
+      const auto draws = draws_of(*length);
+      return draws.least.has_value() && draws.greatest.has_value();
+    }
+    return !strain.growth.has_value() && strain.transitions.empty() &&
+           !strain.division_condition.has_value();
+  });
 }
 
 bool Check::sheds(std::size_t strain) const {
@@ -654,6 +691,7 @@ void Check::check_assignments() {
     return;
   }
   join_lines();
+  divides_in_time_ = divides_in_time();
   find_ranges();
   for (std::size_t index = 0; index < strains_.size(); ++index) {
     for (std::size_t species = 0; species < quantities_.species.size(); ++species) {
@@ -787,7 +825,8 @@ std::vector<Monomials> Check::productions() {
       const auto bound = rule.has_value() ? reader_.bound(*rule, readable) : std::nullopt;
       return bound.has_value() ? bound->rise : Monomials{};
     };
-    growths.push_back(rise(strain.growth));
+    const auto growth = growth_bound(index, std::nullopt);
+    growths.push_back(growth.has_value() ? growth->rise : Monomials{});
     for (const auto total : {quantities_.biomass(), quantities_.colony()}) {
       append(total, growths.back(), biomass);
       for (const auto& shedding : strain.shedding) {

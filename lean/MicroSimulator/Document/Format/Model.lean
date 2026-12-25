@@ -124,6 +124,10 @@ structure Strain (names : Vocabulary) where
   radius : Positive := ⟨1 / 2, by norm_num⟩
   /-- the rate at which biomass grows, as a fraction of itself -/
   growth : Option (Rule names) := none
+  /-- the length above which growth takes a cell for no longer. No document states one.
+  `Model.capped` sets it, to compare a colony whose cells all divide in time with one that is easier
+  to reason about. -/
+  lengthCap : Option ℚ≥0 := none
   /-- the rate of change of each species, besides its dilution by growth -/
   expression : Fin names.species → Option (Rule names) := fun _ => none
   /-- the amount of each signal that a cell gives to the medium per unit time -/

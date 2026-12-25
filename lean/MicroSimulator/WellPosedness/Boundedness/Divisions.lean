@@ -61,11 +61,9 @@ theorem _root_.MicroSimulator.Draws.IsPast.mem_descendants {η : Type*} {draws :
   | divide second _ ih => exact ⟨(_, second), ⟨ih, mem_univ _⟩, rfl⟩
   | strike _ _ _ _ ih => exact ih
 
-/-- **A daughter is shorter by a fixed factor**, since no share that is drawn reaches one. -/
-theorem exists_shorter (sound : model.isSound) : ∃ σ : ℝ, 1 < σ ∧
-    ∀ (parent daughter : model.names.Cell) next name u second name',
-      IsDaughter parent next name u daughter second name' →
-        σ * daughter.rest.L ≤ parent.rest.L := by
+/-- **No daughter gets all**: no share that is drawn for one reaches some number below one. -/
+theorem exists_share_le (sound : model.isSound) : ∃ ρ : ℝ, 0 ≤ ρ ∧ ρ < 1 ∧ ∀ s u,
+    (model.strain s).share u ≤ ρ ∧ 1 - (model.strain s).share u ≤ ρ := by
   have each (s : Fin model.names.strains) : ∃ ρ : ℝ, 0 ≤ ρ ∧ ρ < 1 ∧ ∀ u,
       (model.strain s).share u ≤ ρ ∧ 1 - (model.strain s).share u ≤ ρ := by
     have drawn := (Strain.facts (isSound_strain sound s)).fraction
@@ -96,13 +94,22 @@ theorem exists_shorter (sound : model.isSound) : ∃ σ : ℝ, 1 < σ ∧
     · exact ⟨0, le_rfl, one_pos, fun s => none.elim s⟩
     · obtain ⟨s, most⟩ := Finite.exists_max ρ
       exact ⟨ρ s, ρ_nonneg s, ρ_lt s, most⟩
+  exact ⟨r, r_nonneg, r_lt, fun s u =>
+    ⟨(share_le s u).1.trans (le s), (share_le s u).2.trans (le s)⟩⟩
+
+/-- **A daughter is shorter by a fixed factor**, since no share that is drawn reaches one. -/
+theorem exists_shorter (sound : model.isSound) : ∃ σ : ℝ, 1 < σ ∧
+    ∀ (parent daughter : model.names.Cell) next name u second name',
+      IsDaughter parent next name u daughter second name' →
+        σ * daughter.rest.L ≤ parent.rest.L := by
+  obtain ⟨r, r_nonneg, r_lt, share_le⟩ := exists_share_le sound
   refine ⟨2 / (1 + r), (one_lt_div (by linarith)).mpr (by linarith),
     fun parent daughter next name u second name' is_daughter => ?_⟩
   have L_pos := parent.rest.L_pos
   have half : 2 * daughter.rest.L ≤ (1 + r) * parent.rest.L := by
     refine is_daughter.shorter.trans (mul_le_mul_of_nonneg_right (add_le_add le_rfl ?_) L_pos.le)
     split_ifs
-    exacts [(share_le next u).2.trans (le next), (share_le next u).1.trans (le next)]
+    exacts [(share_le next u).2, (share_le next u).1]
   rw [div_mul_eq_mul_div, div_le_iff₀ (by linarith)]
   linarith
 
@@ -152,13 +159,13 @@ noncomputable def adding (v : model.names.Quantity) : Finset model.names.Chance 
 itself. -/
 def Feeds (v : model.names.Quantity) (n : Fin model.names.strains) : Prop :=
   model.dividing n v ⊆ model.production v ∨
-    (model.rise n (model.strain n).growth).map (· + of v) ⊆ model.production v
+    (model.growthRise n).map (· + of v) ⊆ model.production v
 
 /-- **Growth is at most in proportion to counts that rise steadily**, and all else that it reads
 feeds the quantity from outside of its loop. -/
 private theorem growth_reads (tame : model.isTame) {v : model.names.Quantity}
     {n : Fin model.names.strains} (feeds : Feeds v n) {t : model.names.Monomial}
-    (t_mem : t ∈ model.rise n (model.strain n).growth) :
+    (t_mem : t ∈ model.growthRise n) :
     ∃ few : Finset model.names.Quantity, few ⊆ (steady v).image .count ∧ ∑ w ∈ few, t w ≤ 1 ∧
       ∀ w, t w ≠ 0 → w ∉ few → w ∈ model.feeders v ∧ w ∉ model.loop v := by
   have plain (made : t + of v ∈ model.production v) :
@@ -209,7 +216,7 @@ theorem exists_growing_le (limits : model.Limits) (sound : model.isSound)
   have bound_nonneg t : 0 ≤ bound t := Finset.prod_nonneg fun w _ =>
     Real.rpow_nonneg (zero_le_one.trans (le_max_left _ _)) _
   let D (n : Fin model.names.strains) : ℝ :=
-    ((model.rise n (model.strain n).growth).map bound).sum
+    ((model.growthRise n).map bound).sum
   have D_nonneg n : 0 ≤ D n := List.sum_nonneg (by simpa using fun t _ => bound_nonneg t)
   refine ⟨C * ∑ n, D n, mul_nonneg C_nonneg (Finset.sum_nonneg fun n _ => D_nonneg n),
     fun reach now range bears outside i feeds => ?_⟩
@@ -224,7 +231,7 @@ theorem exists_growing_le (limits : model.Limits) (sound : model.isSound)
     rw [hidden] at this
     exact absurd (top_le_iff.mp this) WithTop.one_ne_top
   have stock_nonneg := stock_nonneg v (now.cell i)
-  have total_le : total (model.rise (now.cell i).mark.strain (model.strainOf now i).growth) y ≤
+  have total_le : total (model.growthRise (now.cell i).mark.strain) y ≤
       D (now.cell i).mark.strain * (1 + stock v (now.cell i)) := by
     change (List.map _ _).sum ≤ (List.map _ _).sum * _
     rw [← List.sum_map_mul_right]

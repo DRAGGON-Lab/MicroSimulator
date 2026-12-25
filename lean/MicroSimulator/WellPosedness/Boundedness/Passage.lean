@@ -75,6 +75,11 @@ structure IsDaughter (parent : model.names.Cell)
   anchor_eq : daughter.mark.anchor = parent.mark.anchor
   /-- she has no links but those of her parent -/
   links_le : ∀ up, daughter.mark.links up ≤ parent.mark.links up
+  /-- the parent has room for two caps -/
+  room : 2 * parent.rest.r ≤ parent.pressed.l
+  /-- the daughters share the length under load that two caps leave -/
+  pressed_l_eq : daughter.pressed.l = (if second then 1 - (model.strain next).share u else
+    (model.strain next).share u) * (parent.pressed.l - 2 * parent.rest.r)
 
 /-- What one daughter is of the parent's length, for its share `α`: it leaves two caps, is a fixed
 share shorter, and lies within the parent. -/
@@ -169,7 +174,8 @@ theorem jump_cases {now : model.Posture} {i : now.alive} (pressed : (now.cell i)
       exact ⟨first, rfl, rfl, rfl, rfl, rfl, rfl, mul_eq_zero_of_right _,
         Cell.isPressed_lengthened _ share, L_le, by simpa [← α_eq] using shorter', place_le,
         congrArg ((model.strain _).nextDivision _) (pressed_l_lengthened _ share).symm, rfl,
-        links_daughter_le now i _⟩
+        links_daughter_le now i _, room, (pressed_l_lengthened _ share).trans
+          (congrArg (· * ((now.cell i).pressed.l - 2 * (now.cell i).rest.r)) (by simp [α_eq]))⟩
     by_cases second : (j : Name) = Name.daughter i true
     · refine .inr (.inr ⟨true, ?_⟩)
       simp only [State.divide, ite_eq_right first, ite_eq_left second]
@@ -184,7 +190,8 @@ theorem jump_cases {now : model.Posture} {i : now.alive} (pressed : (now.cell i)
       exact ⟨second, rfl, rfl, rfl, rfl, rfl, rfl, mul_eq_zero_of_right _,
         Cell.isPressed_lengthened _ share, L_le, by simpa [← α_eq] using shorter', place_le,
         congrArg ((model.strain _).nextDivision _) (pressed_l_lengthened _ share).symm, rfl,
-        links_daughter_le now i _⟩
+        links_daughter_le now i _, room, (pressed_l_lengthened _ share).trans
+          (congrArg (· * ((now.cell i).pressed.l - 2 * (now.cell i).rest.r)) (by simp [α_eq]))⟩
     have old := (mem.resolve_left first).resolve_left second
     refine .inl ⟨old.2, ?_⟩
     simp only [State.divide, ite_eq_right first, ite_eq_right second, dite_eq_left old.2]

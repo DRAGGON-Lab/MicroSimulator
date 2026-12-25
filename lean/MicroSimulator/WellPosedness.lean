@@ -28,6 +28,7 @@ public import MicroSimulator.WellPosedness.Boundedness.Readings
 public import MicroSimulator.WellPosedness.Boundedness.Concentrations
 public import MicroSimulator.WellPosedness.Boundedness.Watched
 public import MicroSimulator.WellPosedness.Boundedness.Divisions
+public import MicroSimulator.WellPosedness.Boundedness.Short
 public import MicroSimulator.WellPosedness.Boundedness.Lineage
 public import MicroSimulator.WellPosedness.Boundedness.Levels
 public import MicroSimulator.WellPosedness.Boundedness.Particles
@@ -48,6 +49,7 @@ public import MicroSimulator.WellPosedness.Continuity.Dependence
 public import MicroSimulator.WellPosedness.Measurability.Random
 public import MicroSimulator.WellPosedness.Measurability.RandomLeave
 public import MicroSimulator.WellPosedness.Measurability.Outcome
+public import MicroSimulator.WellPosedness.InTime
 public import MicroSimulator.WellPosedness.Theorem
 
 /-!
@@ -101,6 +103,11 @@ each a directory that uses only those before it.
    leaves, and `Outcome` of the whole history, one step after another,
    `Model.stronglyMeasurable_outcome`. It comes after the fourth step, though `Statement` lists it
    before, because it uses that the first two of these functions are continuous.
+
+Growth may be the faster the longer a cell is, if every cell divides in time. The five steps are
+then taken for the document in which growth takes no cell for longer than a cap. `Boundedness.Short`
+proves that no cell of the colony gets longer than some number, and `InTime` that the document is
+well-posed because those with a cap are.
 
 The validation accepts the features that `Model.isCovered` lists, and to widen that list is the work
 that is left.

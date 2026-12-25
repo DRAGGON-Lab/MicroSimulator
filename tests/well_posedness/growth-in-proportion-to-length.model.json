@@ -1,0 +1,28 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "growth-in-proportion-to-length"
+  },
+  "spec": {
+    "strains": [
+      {
+        "name": "cell",
+        "growth": {
+          "op": "Multiply",
+          "args": [
+            0.2,
+            {
+              "cell": "Length"
+            }
+          ]
+        },
+        "divisionLength": {
+          "type": "Uniform",
+          "lower": 3,
+          "upper": 4
+        }
+      }
+    ]
+  }
+}

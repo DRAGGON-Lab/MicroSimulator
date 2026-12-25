@@ -1,0 +1,28 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "growth-in-proportion-to-length-by-any-draw"
+  },
+  "spec": {
+    "strains": [
+      {
+        "name": "cell",
+        "growth": {
+          "op": "Multiply",
+          "args": [
+            0.2,
+            {
+              "cell": "Length"
+            }
+          ]
+        },
+        "divisionLength": {
+          "type": "Normal",
+          "mean": 3,
+          "deviation": 0.5
+        }
+      }
+    ]
+  }
+}

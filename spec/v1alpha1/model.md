@@ -505,7 +505,7 @@ A model is well posed when it has one outcome for its start and its random draws
 
 - `growth`, `expression`, `exchange`, `degradation`, `assignment`, `swimming`, `tumbling`, `shedding`, and `propensity` vary without jumps: a comparison in one of them reads only what stays constant between events, no divisor and no argument of a `Logarithm` can come to zero, and no power below one is taken of something that can;
 - `growth`, `degradation`, `shedding`, and `propensity` are not negative, and neither are an `expression` where its species is at zero and an `exchange` where its signal is;
-- no level, count, or size feeds its own increase faster than in proportion to itself, on its own or through others;
+- no level, count, or size feeds its own increase faster than in proportion to itself, on its own or through others, where the `Length` and the `SurfaceArea` that `growth` reads count as bounded if every strain states a `divisionLength` whose draws have a least and a greatest value, or neither grows, divides, nor has transitions;
 - every level starts at zero or above, and is inherited by a factor that is not negative;
 - an assigned species does not depend on itself, and a strain assigns every species that a strain whose cells change to it assigns;
 - `divisionCondition`, `death`, `removal`, and the condition of a transition are built from comparisons, joined by `Minimum`, `Maximum`, `Multiply`, and `Select`, and `Equal` compares only what stays constant between events;

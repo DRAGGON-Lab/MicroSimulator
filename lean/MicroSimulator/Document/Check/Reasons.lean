@@ -220,7 +220,7 @@ def unsound : List String :=
   need model.environment.device.isDrawn
     ("a box of the Layout does not stand on the floor within the window, its walls have no " ++
       "thickness, a port of it does not open onto fluid, or a port of a Chamber states a span") ++
-  model.resolved.unsoundParts labels
+  model.resolved.bounded.unsoundParts labels
 
 /-- **What the theorem does not speak of** in a document. -/
 def uncovered : List String :=
@@ -239,8 +239,8 @@ theorem validates_iff :
     model.validates ↔ model.unsound labels = [] ∧ model.resolved.uncovered = [] := by
   have covered : model.resolved.uncovered = [] ↔ model.resolved.isCovered :=
     uncovered_eq_nil model.resolved
-  have parts : model.resolved.unsoundParts labels = [] ↔ model.resolved.isSound :=
-    unsoundParts_eq_nil model.resolved labels
+  have parts : model.resolved.bounded.unsoundParts labels = [] ↔ model.resolved.bounded.isSound :=
+    unsoundParts_eq_nil model.resolved.bounded labels
   rw [covered]
   simp only [validates, unsound, isSettled, keepsAssigned, List.append_eq_nil_iff, each_eq_nil,
     need_eq_nil, Bool.and_eq_true, decide_eq_true_eq, parts]

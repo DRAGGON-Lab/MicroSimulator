@@ -5,6 +5,7 @@ public import MicroSimulator.WellPosedness.Continuity.Dependence /- eventually_r
 public import MicroSimulator.WellPosedness.Measurability.Outcome /- outcome -/
 public import MicroSimulator.Document.Check.Read /- File -/
 public import MicroSimulator.WellPosedness.Goal /- EveryValidModelIsWellPosed -/
+public import MicroSimulator.WellPosedness.InTime /- isWellPosed_of_capped -/
 
 /-!
 # Every valid model is well-posed
@@ -47,12 +48,30 @@ theorem exists_outcome (sound : model.isSound) (covered : model.isCovered) :
       (Path.of_isHistory sound covered ⟨reach, inRange⟩ history (clean := False) nofun)
   exact ends ▸ reaches
 
-/-- **A valid document describes a well-posed model.** -/
-theorem isWellPosed_of_validates (valid : model.validates) : model.IsWellPosed :=
-  have ⟨sound, covered⟩ := isSound_of_validates valid
-  { existsUnique := existsUnique_reaches sound covered
-    measurable := exists_outcome sound covered
-    continuous := eventually_reaches sound covered }
+/-- **A sound document is well-posed**, if the theorem speaks of what it states. -/
+theorem isWellPosed_of_isSound (sound : model.isSound) (covered : model.isCovered) :
+    model.coupled.IsWellPosed model.starts where
+  existsUnique := existsUnique_reaches sound covered
+  measurable := exists_outcome sound covered
+  continuous := eventually_reaches sound covered
+
+/-- **A valid document describes a well-posed model.** Where all its cells divide in time, the check
+has looked at the document in which growth takes no cell for longer than some cap. That one is sound
+for every cap, and so well-posed, and `isWellPosed_of_capped` concludes. -/
+theorem isWellPosed_of_validates (valid : model.validates) : model.IsWellPosed := by
+  obtain ⟨sound, covered⟩ := isSound_of_validates valid
+  unfold IsWellPosed
+  generalize model.resolved = model at *
+  cases divides : model.dividesInTime with
+  | false =>
+    rw [bounded_eq_self divides] at sound
+    exact isWellPosed_of_isSound sound covered
+  | true =>
+    rw [bounded_eq_capped divides] at sound
+    have shares := exists_share_le sound
+    refine isWellPosed_of_capped divides shares fun cap => isWellPosed_of_isSound ?_ ?_
+    · exact (isSound_capped cap 0).trans sound
+    · exact (isCovered_capped cap).trans covered
 
 end Model
 
