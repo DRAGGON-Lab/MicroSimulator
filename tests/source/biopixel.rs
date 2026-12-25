@@ -2,15 +2,16 @@ use microsimulator::documents::Named;
 use microsimulator::model::*;
 
 pub fn build() -> ModelBuilder {
+    let gfp = species("GFP");
     let luxi = species("LuxI");
     let recipient = strain("recipient")
         .with_radius(0.45)
         .grows(0.3)
+        .reports(&gfp, 0.0)
         .divides_after_adding(3.5)
         .inheriting([&luxi], uniform(0.9, 1.1))
         .becomes(&strain("donor"), on_contact_with([&strain("donor")], 1.0, 0.1));
     let ahl = signal("AHL");
-    let gfp = species("GFP");
     let target = property("target");
     let plasmids = property("plasmids");
     let donor = strain("donor")

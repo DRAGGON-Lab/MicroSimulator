@@ -5,8 +5,8 @@
 #include <stdexcept>
 
 #include "../find_contacts.hpp"
-#include "microsimulator/constraints.hpp"
 #include "core/simulation.hpp"
+#include "microsimulator/constraints.hpp"
 
 namespace {
 
@@ -521,7 +521,8 @@ std::array<double, 6> push_on_cell(const microsimulator::ConstraintSet& constrai
       const auto next = (part + 1) % 3;
       const auto last = (part + 2) % 3;
       push.at(part) += force * normal.at(part);
-      push.at(3 + part) += force * (arm.at(next) * normal.at(last) - arm.at(last) * normal.at(next));
+      push.at(3 + part) +=
+          force * (arm.at(next) * normal.at(last) - arm.at(last) * normal.at(next));
     }
   }
   return push;

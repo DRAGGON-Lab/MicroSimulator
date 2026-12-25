@@ -22,19 +22,22 @@
 #include "core/random.hpp"
 #include "core/shedding.hpp"
 #include "core/step_rollback.hpp"
+#include "core/well_posed.hpp"
 #include "microsimulator/checkpoint_file.hpp"
 
 namespace microsimulator {
 namespace {
 
+using detail::anchor_names;
 using detail::DeviceFlow;
+using detail::division_length_name;
 using detail::DrawKey;
 using detail::DrawPurpose;
 
-// The property that holds the length each cell divides at.
-constexpr std::string_view division_length_name = "division length";
-// The properties that hold where a fixed cell's lineage was first fixed.
-constexpr std::array<std::string_view, 3> anchor_names{"anchor x", "anchor y", "anchor z"};
+// Whether the engine keeps a property for itself.
+[[nodiscard]] bool is_kept(std::string_view name) {
+  return name == division_length_name || std::ranges::contains(anchor_names, name);
+}
 
 constexpr std::array<GridFace, 6> faces{GridFace::x_lower, GridFace::x_upper, GridFace::y_lower,
                                         GridFace::y_upper, GridFace::z_lower, GridFace::z_upper};
@@ -285,6 +288,7 @@ struct Model::Impl {
   void validate_definition() const;
   void declare_symbols();
   void check_references() const;
+  void check_well_posed() const;
   void build();
   void compile();
   void assemble_simulation();
@@ -398,6 +402,11 @@ void Model::Impl::validate_definition() const {
   }
   for (std::size_t index = 0; index < definition.strains.size(); ++index) {
     const auto& rules = definition.strains[index].rules();
+    if (rules.division_length.has_value() && rules.division_condition.has_value()) {
+      throw ModelError(
+          "strain '" + rules.name + "' states both a length and a condition for division",
+          strain_path(index, "divisionCondition"));
+    }
     if (rules.division_fraction.has_value()) {
       try {
         validate_division_fraction(*rules.division_fraction);
@@ -498,14 +507,10 @@ void Model::Impl::validate_definition() const {
                          "', which this engine does not implement",
                      ".extensionsRequired[0]");
   }
-  const auto reserved = [](const std::string& name) {
-    return name == division_length_name ||
-           std::ranges::find(anchor_names, std::string_view(name)) != anchor_names.end();
-  };
   for (std::size_t index = 0; index < definition.strains.size(); ++index) {
     const auto& rules = definition.strains[index].rules();
     const auto reject_reserved = [&](const std::string& name, std::string_view member) {
-      if (reserved(name)) {
+      if (is_kept(name)) {
         throw ModelError("strain '" + rules.name + "' sets property '" + name +
                              "', which the engine keeps for itself",
                          strain_path(index, member));
@@ -670,6 +675,16 @@ void Model::Impl::check_references() const {
   }
 }
 
+void Model::Impl::check_well_posed() const {
+  detail::ModelNames names{
+      .signals = symbols.signals, .species = symbols.species, .properties = {}};
+  std::ranges::copy_if(symbols.properties, std::back_inserter(names.properties),
+                       [](const std::string& name) { return !is_kept(name); });
+  if (auto issues = detail::ill_posed(definition, names); !issues.empty()) {
+    throw IllPosedModelError(std::move(issues));
+  }
+}
+
 void Model::Impl::build() {
   validate_definition();
   declare_symbols();
@@ -686,6 +701,7 @@ void Model::Impl::build() {
           error.what());
     }
   }
+  check_well_posed();
   apply_assignments();
   simulation->validate();
 }
@@ -2403,6 +2419,23 @@ ModelBuilder& ModelBuilder::resource_name(std::string name) {
 ModelBuilder& ModelBuilder::describing(std::string description) {
   definition_.description = std::move(description);
   return *this;
+}
+
+namespace {
+
+[[nodiscard]] std::string reasons_of(const std::vector<DocumentIssue>& issues) {
+  std::string text = "the model is not known to be well posed";
+  for (const auto& issue : issues) {
+    text += "\n  " + issue.message;
+  }
+  return text;
+}
+
+}  // namespace
+
+IllPosedModelError::IllPosedModelError(std::vector<DocumentIssue> issues)
+    : ModelError(reasons_of(issues), issues.empty() ? std::string() : issues.front().path),
+      issues_(std::move(issues)) {
 }
 
 double seconds_per(TimeUnit unit) noexcept {

@@ -1,0 +1,35 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "growth-by-a-root-of-a-level"
+  },
+  "spec": {
+    "strains": [
+      {
+        "name": "cell",
+        "growth": {
+          "op": "Power",
+          "args": [
+            {
+              "signal": "S"
+            },
+            0.5
+          ]
+        }
+      }
+    ],
+    "environment": {
+      "device": {
+        "type": "Dish",
+        "radius": 50
+      },
+      "media": [
+        {
+          "signal": "S",
+          "diffusion": 10
+        }
+      ]
+    }
+  }
+}

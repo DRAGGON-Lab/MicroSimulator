@@ -1,0 +1,43 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "a-count-that-speeds-growth"
+  },
+  "spec": {
+    "strains": [
+      {
+        "name": "cell",
+        "growth": {
+          "op": "Multiply",
+          "args": [
+            0.1,
+            {
+              "property": "n"
+            }
+          ]
+        },
+        "reactions": [
+          {
+            "changes": [
+              {
+                "name": "n",
+                "value": 1
+              }
+            ],
+            "propensity": 2
+          }
+        ],
+        "initialProperties": [
+          {
+            "name": "n",
+            "value": {
+              "type": "Constant",
+              "value": 2
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

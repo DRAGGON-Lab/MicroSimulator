@@ -286,8 +286,8 @@ Strain& Strain::chains(float strength) {
 }
 
 Strain& Strain::slows_diffusion(float inside) {
-  if (!(inside >= 0.0F && inside <= 1.0F)) {
-    throw ModelError("the diffusivity inside a cell must be a share, from zero to one");
+  if (!(inside > 0.0F && inside <= 1.0F)) {
+    throw ModelError("the diffusivity inside a cell must be a share, above zero and at most one");
   }
   rules_.diffusion_inside = inside;
   return *this;

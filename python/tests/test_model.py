@@ -235,10 +235,10 @@ def _retry_model(backend: ms.BackendKind, mechanics: bool) -> ms.Model:
     x = ms.Species("x")
     strain = (
         ms.Strain("rod")
-        .grows(ms.cell.length * 0.25)
+        .grows(1)
         .divides_when(ms.cell.length >= 3)
         .dies_when(ms.cell.y > 5)
-        .expresses(x, ms.log(x - 0.98))
+        .expresses(x, 1e38 * (170 * (1 - x)))
         .starting_with(x, 1)
     )
     builder = (
@@ -268,7 +268,7 @@ def test_failed_step_restores_parent_and_retry_matches_clean_step(
     after = tmp_path / "after.json"
     model.save(before)
     # Division and removal precede both the failed contact solve at huge dt
-    # and the dilution that takes x outside the log domain at ordinary dt.
+    # and the dilution that takes the rate of x beyond binary32 at ordinary dt.
     with pytest.raises((ValueError, RuntimeError), match=error):
         model.step(dt)
     model.save(after)

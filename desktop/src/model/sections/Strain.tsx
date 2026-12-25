@@ -769,7 +769,7 @@ export function StrainPage({
         <NumberAt
           path={[...path, "diffusionInside"]}
           label="Diffusivity inside a cell"
-          hint="As a share of that in the medium. At zero no signal enters a cell, and at one the cells slow nothing."
+          hint="As a share of that in the medium. Above zero, and at one the cells slow nothing."
         />
       </Group>
       <Rules

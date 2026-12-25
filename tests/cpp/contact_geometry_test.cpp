@@ -8,8 +8,8 @@
 #include <tuple>
 
 #include "../find_contacts.hpp"
-#include "microsimulator/contact_graph.hpp"
 #include "core/simulation.hpp"
+#include "microsimulator/contact_graph.hpp"
 
 namespace {
 
@@ -83,8 +83,7 @@ void test_parallel_overlap_uses_two_contacts() {
 void test_neighbors_use_sorted_stable_ids_after_division() {
   microsimulator::WorldState state;
   const auto parent = add_capsule(state, {0.0F, 0.0F, 0.0F}, {1.0F, 0.0F, 0.0F}, 4.0F);
-  const auto neighbor =
-      add_capsule(state, {0.0F, 0.8F, 0.0F}, {1.0F, 0.0F, 0.0F}, 4.0F);
+  const auto neighbor = add_capsule(state, {0.0F, 0.8F, 0.0F}, {1.0F, 0.0F, 0.0F}, 4.0F);
   const auto [first_daughter, second_daughter] = state.divide(parent);
 
   const auto graph = microsimulator::test::find_cell_contacts(state);
@@ -183,18 +182,16 @@ void assert_push_has_no_jump(Place place) {
 
 void test_push_has_no_jump_as_capsules_cross_turn_and_slide() {
   // One centerline passes through the other.
-  assert_push_has_no_jump([](float at) {
-    return push_on_second({0.3F, 0.0F, 1.0F - 2.0F * at}, {0.0F, 1.0F, 0.0F});
-  });
+  assert_push_has_no_jump(
+      [](float at) { return push_on_second({0.3F, 0.0F, 1.0F - 2.0F * at}, {0.0F, 1.0F, 0.0F}); });
   // Stacked capsules turn from side by side to across each other.
   assert_push_has_no_jump([](float at) {
     const float angle = 0.4F * at;
     return push_on_second({0.0F, 0.0F, 0.9F}, {std::cos(angle), std::sin(angle), 0.0F});
   });
   // Capsules side by side slide past each other's ends.
-  assert_push_has_no_jump([](float at) {
-    return push_on_second({4.0F * at, 0.9F, 0.0F}, {1.0F, 0.0F, 0.0F});
-  });
+  assert_push_has_no_jump(
+      [](float at) { return push_on_second({4.0F * at, 0.9F, 0.0F}, {1.0F, 0.0F, 0.0F}); });
 }
 
 void test_capsules_whose_centerlines_meet_do_not_push() {
@@ -221,11 +218,9 @@ void test_distant_cells_do_not_touch() {
   microsimulator::WorldState sparse;
   constexpr std::size_t capsule_count = 2048;
   for (std::size_t index = 0; index < capsule_count; ++index) {
-    add_capsule(sparse, {static_cast<float>(index) * 10.0F, 0.0F, 0.0F},
-                {1.0F, 0.0F, 0.0F});
+    add_capsule(sparse, {static_cast<float>(index) * 10.0F, 0.0F, 0.0F}, {1.0F, 0.0F, 0.0F});
   }
   assert(microsimulator::test::find_cell_contacts(sparse).empty());
-
 }
 
 void test_sweep_and_prune_matches_exhaustive_oracle() {

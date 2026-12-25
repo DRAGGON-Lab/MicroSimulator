@@ -1,0 +1,32 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "inherits-by-a-bounded-factor"
+  },
+  "spec": {
+    "strains": [
+      {
+        "name": "cell",
+        "expression": [
+          {
+            "name": "A",
+            "value": 1
+          }
+        ],
+        "inheritance": [
+          {
+            "name": "A",
+            "value": {
+              "type": "Normal",
+              "mean": 1,
+              "deviation": 0.5,
+              "minimum": 0,
+              "maximum": 2
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

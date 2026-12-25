@@ -14,14 +14,14 @@ namespace {
 microsimulator::RatePlan make_rate_plan() {
   using enum microsimulator::RateOp;
   return microsimulator::RatePlan(2, 0, 0,
-                                         {
-                                             {.operation = species, .first = 0},
-                                             {.operation = species, .first = 1},
-                                             {.operation = constant, .value = 0.125F},
-                                             {.operation = add, .first = 0, .second = 2},
-                                             {.operation = negate, .first = 1},
-                                         },
-                                         {3, 4}, {});
+                                  {
+                                      {.operation = species, .first = 0},
+                                      {.operation = species, .first = 1},
+                                      {.operation = constant, .value = 0.125F},
+                                      {.operation = add, .first = 0, .second = 2},
+                                      {.operation = negate, .first = 1},
+                                  },
+                                  {3, 4}, {});
 }
 
 void assert_cells_equal(const microsimulator::CellSnapshot& actual,
@@ -113,7 +113,8 @@ void assert_invalid(Function&& function) {
 }  // namespace
 
 int main() {
-  microsimulator::Simulation original({.backend = microsimulator::Backend::cpu(), .reserved_capacity = 8, .species_count = 2});
+  microsimulator::Simulation original(
+      {.backend = microsimulator::Backend::cpu(), .reserved_capacity = 8, .species_count = 2});
   original.set_rate_plan(make_rate_plan());
 
   microsimulator::CellInit first;
@@ -162,15 +163,15 @@ int main() {
   assert(restored.lineage_parent(daughter_a) == first_id);
   assert(restored.lineage_parent(daughter_b) == first_id);
 
-  microsimulator::test::for_each_backend_device(
-      [&](microsimulator::BackendKind backend, std::uint32_t device_index) {
-        microsimulator::Simulation candidate(saved, {.kind = backend, .device_index = device_index});
-        assert_checkpoints_equal(candidate.checkpoint(), saved);
-        microsimulator::Simulation reference(saved, microsimulator::Backend::cpu());
-        candidate.step(0.02F);
-        reference.step(0.02F);
-        assert_resumed_step_close(candidate, reference);
-      });
+  microsimulator::test::for_each_backend_device([&](microsimulator::BackendKind backend,
+                                                    std::uint32_t device_index) {
+    microsimulator::Simulation candidate(saved, {.kind = backend, .device_index = device_index});
+    assert_checkpoints_equal(candidate.checkpoint(), saved);
+    microsimulator::Simulation reference(saved, microsimulator::Backend::cpu());
+    candidate.step(0.02F);
+    reference.step(0.02F);
+    assert_resumed_step_close(candidate, reference);
+  });
 
   microsimulator::CellInit added;
   added.species = {0.5F, 0.75F};

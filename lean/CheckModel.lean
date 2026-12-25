@@ -13,7 +13,7 @@ import MicroSimulator.Document.Check.Read
 * *unreadable*: the file is no Model document.
 
 The command returns 0 where every model is proved, 1 where one is not, and 2 where a file cannot be
-read. The engine runs a model whatever is said of it here.
+read. The engine applies the same conditions, in the same words, where it validates a model.
 -/
 
 open Lean MicroSimulator
@@ -23,8 +23,7 @@ def verdict (text : String) : UInt32 × String × List String :=
   match Json.parse text with
   | .error reason => (2, "unreadable", [reason])
   | .ok json => match Document.read json with
-    | .error (.unreadable place reason) => (2, "unreadable", [s!"{place} {reason}"])
-    | .error (.unsound place reason) => (1, "refused", [s!"{place} {reason}"])
+    | .error ⟨place, reason⟩ => (2, "unreadable", [s!"{place} {reason}"])
     | .ok file =>
       let unsound := file.model.unsound file.labels
       let uncovered := file.model.resolved.uncovered.map (s!"not covered: {·}")

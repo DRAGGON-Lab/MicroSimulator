@@ -10,7 +10,7 @@ export type InletSchedule = NonNullable<documents.Medium["inlet"]>;
 // What a medium carries of one signal. A number for `inlet` is a
 // concentration that does not change.
 export interface Medium {
-  diffusion?: number;
+  diffusion: number;
   inlet?: InletSchedule | number;
   outlet?: number;
   initial?: number;
@@ -88,7 +88,7 @@ export class Environment {
   }
 
   // The media carry a signal. Carrying a signal again replaces its medium.
-  carrying(signal: Signal, medium: Medium = {}): this {
+  carrying(signal: Signal, medium: Medium): this {
     const { inlet, ...rest } = medium;
     const held: documents.Medium = { signal: signal.name, ...rest };
     if (inlet !== undefined) {

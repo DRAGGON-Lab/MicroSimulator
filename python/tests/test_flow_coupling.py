@@ -169,7 +169,7 @@ def _bed(
                 resolved_flow=resolved,
             )
         )
-        .carrying(ms.Signal("dye"))
+        .carrying(ms.Signal("dye"), ms.Medium(diffusion=400.0))
         .resolved_at((1.0, 1.0, 1.0))
     )
     strain = ms.Strain("cell").with_radius(0.4)
@@ -251,7 +251,7 @@ def test_cells_carried_past_a_step_hardly_hold_the_flow_back(
                 ],
             )
         )
-        .carrying(ms.Signal("dye"))
+        .carrying(ms.Signal("dye"), ms.Medium(diffusion=400.0))
         .resolved_at((1.0, 1.0, 1.0))
     )
 
@@ -327,7 +327,7 @@ def test_a_packed_bed_of_spheres_has_the_drag_of_kozeny_and_carman(
                     ],
                 )
             )
-            .carrying(ms.Signal("dye"))
+            .carrying(ms.Signal("dye"), ms.Medium(diffusion=400.0))
             .resolved_at((1.0, 1.0, 1.0))
         )
         founders = [

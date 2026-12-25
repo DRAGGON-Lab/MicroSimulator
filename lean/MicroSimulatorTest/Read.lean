@@ -28,7 +28,7 @@ def full : String := r#"{
        "reactions": [
          {"changes": [{"name": "n", "value": -1}, {"name": "m", "value": 2}], "propensity": 6}],
        "divisionLength": {"type": "Uniform", "lower": 3, "upper": 4, "minimum": 2, "maximum": 5},
-       "addsLength": true, "divisionCondition": 7,
+       "addsLength": true,
        "divisionFraction": {"type": "Constant", "value": 0.25},
        "jitter": "XYZ", "divisionAxis": "Across",
        "inheritance": [{"name": "X", "value": {"type": "Normal", "mean": 1, "deviation": 0.5}}],
@@ -44,7 +44,7 @@ def full : String := r#"{
          {"position": [1, 2, 3], "direction": [0, 0, 2], "length": 17, "radius": 0.3,
           "fixed": true, "species": [{"name": "Y", "value": 18}],
           "properties": [{"name": "q", "value": 19}]}]},
-      {"name": "b", "growth": {"op": "Select", "args": [
+      {"name": "b", "divisionCondition": 7, "growth": {"op": "Select", "args": [
         {"op": "Less", "args": [{"property": "anchor y"}, {"cell": "Type"}]}, 1,
         {"op": "Negate", "args": [{"cell": "VolumeChangeRate"}]}]}}],
     "environment": {
@@ -126,7 +126,9 @@ def numbers (d : Distribution) : List (Option ℚ) :=
 #guard firstStrain fun _ s => s.radius.1 = 2 / 5 && s.addsLength && s.anchors && s.tumblesInPlane &&
   s.jitter = .xyz && s.divisionAxis = .across && s.jointStrength = 11 && s.diffusionInside.1 = 1 / 2
 #guard firstStrain fun _ s => [s.divisionCondition, s.swimming, s.tumbling, s.death].map value =
-  [some 7, some 8, some 9, some 13]
+  [none, some 8, some 9, some 13]
+#guard states full fun model =>
+  (List.ofFn fun s => value (model.strain s).divisionCondition) = [none, some 7]
 #guard firstStrain fun _ s => match s.growth with
   | some (.binary .multiply (.constant 2) (.signal k)) => k.val = 0
   | _ => false
@@ -237,6 +239,8 @@ def against (text : String) : Option (List String × List String) :=
 #guard (file (small ", \"growth\": {\"op\": \"Add\", \"args\": [1]}")).isNone
 #guard (file (small "" "{\"media\": [{\"signal\": \"S\"}]}")).isNone
 #guard (file (small ", \"diffusionInside\": 0")).isNone
+#guard (file (small (", \"divisionLength\": {\"type\": \"Constant\", \"value\": 3}, " ++
+  "\"divisionCondition\": 0"))).isNone
 #guard against (small ", \"growth\": 1") = some ([], [])
 #guard against (small ", \"diffusionInside\": 0.3") = some ([], [])
 #guard against (small ", \"jointStrength\": 1") = some ([], [])

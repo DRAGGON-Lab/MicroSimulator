@@ -50,6 +50,8 @@ struct InletSchedule {
 
 // How the medium carries one signal.
 struct Medium {
+  // How fast the signal spreads, in µm² per unit of time. An environment carries
+  // only a signal whose diffusion is stated, above zero.
   float diffusion{0.0F};
   // The concentration of media entering through a port that names none.
   InletSchedule inlet{};
@@ -116,12 +118,12 @@ struct Surface {
 
 // The verbs every device shares. Each returns the environment the device
 // makes with one more thing said about it.
-#define MICROSIMULATOR_ENVIRONMENT_VERBS                                              \
-  [[nodiscard]] Environment carrying(const Signal& signal, Medium medium = {}) const; \
-  [[nodiscard]] Environment removing_cells_where(Expr condition) const;               \
-  [[nodiscard]] Environment resolved_at(Vec3 spacing) const;                          \
-  [[nodiscard]] Environment with_fluid(Fluid fluid) const;                            \
-  [[nodiscard]] Environment with_surface(Surface surface) const;                      \
+#define MICROSIMULATOR_ENVIRONMENT_VERBS                                         \
+  [[nodiscard]] Environment carrying(const Signal& signal, Medium medium) const; \
+  [[nodiscard]] Environment removing_cells_where(Expr condition) const;          \
+  [[nodiscard]] Environment resolved_at(Vec3 spacing) const;                     \
+  [[nodiscard]] Environment with_fluid(Fluid fluid) const;                       \
+  [[nodiscard]] Environment with_surface(Surface surface) const;                 \
   [[nodiscard]] Environment with_reservoir(Reservoir reservoir) const;
 
 // How the speed a port carries, or the pressure it holds, changes over model
@@ -236,7 +238,7 @@ class Environment {
   Environment(Dish device);       // NOLINT(google-explicit-constructor)
 
   // The medium carries a signal. Signals take the order they are named in.
-  Environment& carrying(const Signal& signal, Medium medium = {});
+  Environment& carrying(const Signal& signal, Medium medium);
   // Cells for which the condition is not zero leave the model.
   Environment& removing_cells_where(Expr condition);
   // The spacing of the lattice the signals live on. A device has a default

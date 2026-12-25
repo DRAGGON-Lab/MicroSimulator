@@ -56,6 +56,7 @@ add_library(microsimulator_core STATIC
   cpp/core/design.cpp
   cpp/core/environment.cpp
   cpp/core/links.cpp
+  cpp/core/device_check.cpp
   cpp/core/device_projection.cpp
   cpp/core/expression.cpp
   cpp/core/external_contact_plan.cpp
@@ -75,10 +76,13 @@ add_library(microsimulator_core STATIC
   cpp/core/rate_launch.cpp
   cpp/core/signals.cpp
   cpp/core/rate_plan.cpp
+  cpp/core/rational.cpp
   cpp/core/fluid_contact.cpp
   cpp/core/reaction_launch.cpp
   cpp/core/reactions.cpp
+  cpp/core/rule_bounds.cpp
   cpp/core/strain.cpp
+  cpp/core/well_posed.cpp
   cpp/core/world_state.cpp
   cpp/core/zarr_writer.cpp
   cpp/core/zstd_frame.cpp
@@ -524,6 +528,12 @@ if(MICROSIMULATOR_BUILD_TESTS)
     )
   endif()
   set_tests_properties(model_spec PROPERTIES LABELS conformance)
+
+  add_executable(microsimulator_well_posed_test tests/cpp/well_posed_test.cpp)
+  target_link_libraries(microsimulator_well_posed_test PRIVATE microsimulator::internal)
+  add_test(NAME well_posed
+           COMMAND microsimulator_well_posed_test "${CMAKE_CURRENT_SOURCE_DIR}")
+  set_tests_properties(well_posed PROPERTIES LABELS conformance)
 
   add_executable(microsimulator_signal_grid_test tests/cpp/signal_grid_test.cpp)
   target_link_libraries(microsimulator_signal_grid_test PRIVATE microsimulator::internal)

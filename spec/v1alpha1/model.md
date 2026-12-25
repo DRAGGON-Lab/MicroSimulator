@@ -177,7 +177,7 @@ A strain is a kind of cell and what it does.
 | `reactions` | list | `[]` | See [Reactions](#reactions). |
 | `divisionLength` | [distribution](#distributions) | none | A cell divides in two on reaching a length drawn afresh for every cell. |
 | `addsLength` | boolean | `false` | The drawn length is what the cell grows by after its birth. |
-| `divisionCondition` | expression | none | A cell divides when this is not zero. |
+| `divisionCondition` | expression | none | A cell divides when this is not zero. A strain states this or a `divisionLength`, not both. |
 | `divisionFraction` | distribution | none | A division puts two new caps on the parent, which take two radii from its centerline. The daughter at the parent's lower end takes this share of what is left, drawn afresh at every division, and the other daughter the rest. Every draw lies strictly between zero and one, so a `Normal` distribution states a `minimum` and a `maximum`. Without it the daughters are equal. |
 | `jitter` | `None`, `XY`, `XYZ` | `XY` | The small random turn a daughter's axis takes at division: none, in the x/y plane, or in all three directions. |
 | `divisionAxis` | `Same`, `Across`, `Any` | `Same` | Which way a daughter's axis points, before the jitter turns it: along the parent's, across it, or any way. A new axis is drawn for each daughter, in the x/y plane where `jitter` is `XY` and in all three directions otherwise. |
@@ -190,7 +190,7 @@ A strain is a kind of cell and what it does.
 | `tumblesInPlane` | boolean | `false` | Whether a tumble draws the new direction in the x/y plane. Otherwise it draws from all directions alike. |
 | `cohesion` | named reals | `[]` | The most force, in pN and positive, with which a cell and a touching cell of the strain an entry names pull at each other to stay together. A strain MAY name itself. A pair of strains is stated by one of the two. The contact between them gives under a pull as it does under a push, and holds with this force once it is stretched that far. Any farther apart, the pull falls in proportion to the gap that is left, to nothing where their surfaces are 0.1 apart. Needs the model's mechanics. |
 | `jointStrength` | real | `0` | Not negative. The most force, in pN, that the joint between the two daughters of a division carries. A joint holds the tip of one daughter to the tip of the other, the daughters of a joined cell keep its joints, and a joint that is pulled this hard lets go. One between cells of two strains carries the less of the two. Zero parts daughters at division. Needs the model's mechanics, a `divisionAxis` of `Same`, and no `tumbling`. |
-| `diffusionInside` | real | `1` | From zero to one. How fast a signal diffuses inside a cell, as a share of its diffusivity in the medium. Where cells fill the volume fraction f, every signal diffuses (1 - 2S) / (1 + S) times as fast as in the medium, with S the sum of f (1 - d) / (2 + d) over the cells and d the share a cell states. Where the fractions add up to more than one, S is divided by their sum. Between two sites of the lattice the signal diffuses at the harmonic mean of theirs. One leaves diffusion as it is. |
+| `diffusionInside` | real | `1` | Above zero, and at most one. How fast a signal diffuses inside a cell, as a share of its diffusivity in the medium. Where cells fill the volume fraction f, every signal diffuses (1 - 2S) / (1 + S) times as fast as in the medium, with S the sum of f (1 - d) / (2 + d) over the cells and d the share a cell states. Where the fractions add up to more than one, S is divided by their sum. Between two sites of the lattice the signal diffuses at the harmonic mean of theirs. One leaves diffusion as it is. |
 | `shedding` | named expressions | `[]` | The rate at which a cell sheds matrix, per unit time, as a fraction of its own biomass. Each entry names another strain, and a particle of matrix is a cell of that strain with no length and the strain's `radius`. Over a step a cell owes `rate dt` times its biomass over that of one particle. It sheds one of the two whole numbers about that, and that many on average. Each particle starts where it touches the cell, at a place drawn evenly from the cell's surface, across its axis within the x/y plane where `jitter` is `XY`. Where the particle overlaps a wall, the place is kept with a chance equal to the distance of the particle's center from the wall over its radius, and with none where the center is past the wall. A place that is not kept is drawn again, up to eight times in all. Needs the model's mechanics. |
 | `death` | expression | none | A cell leaves the model when this is not zero. |
 | `transitions` | list | `[]` | See [Transitions](#transitions). |
@@ -303,7 +303,7 @@ Uptake has no form of its own. A cell that consumes a nutrient states a negative
 | Member | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `signal` | string | required | The signal's name. Not empty. |
-| `diffusion` | real | `0` | Not negative. |
+| `diffusion` | real | required | How fast the signal spreads, in µm² per unit of time. Above zero. |
 | `inlet` | object | its members' defaults | The concentration of media entering through a port that names none, as a function of model time. |
 | `outlet` | real | `0` | The concentration just outside a port that names none, where media leaves through it. |
 | `initial` | real | `0` | The concentration the fluid starts at. |
@@ -493,9 +493,30 @@ Beyond the rules stated with each member, a model MUST satisfy these to be run:
 - each entry of a strain's `cohesion` names a strain of the model, and no two strains both name each other;
 - a strain's `exchange` and `degradation` name signals the media carry;
 - no strain both expresses and assigns one species;
+- no strain states both a `divisionLength` and a `divisionCondition`;
 - a port's `media` name signals the media carry;
 - every founder lies where the device's signals can be sampled;
-- the device's dimensions describe something that can be built.
+- the device's dimensions describe something that can be built;
+- the model is well posed.
+
+### Well-posed models
+
+A model is well posed when it has one outcome for its start and its random draws, up to any time, and that outcome is finite. A reader decides this from the document alone, by working out the range that each expression can take, and MUST refuse a model for which it cannot be shown. The conditions are:
+
+- `growth`, `expression`, `exchange`, `degradation`, `assignment`, `swimming`, `tumbling`, `shedding`, and `propensity` vary without jumps: a comparison in one of them reads only what stays constant between events, no divisor and no argument of a `Logarithm` can come to zero, and no power below one is taken of something that can;
+- `growth`, `degradation`, `shedding`, and `propensity` are not negative, and neither are an `expression` where its species is at zero and an `exchange` where its signal is;
+- no level, count, or size feeds its own increase faster than in proportion to itself, on its own or through others;
+- every level starts at zero or above, and is inherited by a factor that is not negative;
+- an assigned species does not depend on itself, and a strain assigns every species that a strain whose cells change to it assigns;
+- `divisionCondition`, `death`, `removal`, and the condition of a transition are built from comparisons, joined by `Minimum`, `Maximum`, `Multiply`, and `Select`, and `Equal` compares only what stays constant between events;
+- changes of strain on conditions form no loop, unless some sum of levels has to travel from one number to a lesser one on the way around;
+- matrix that cells shed neither sheds, multiplies, nor gains molecules, and starts with no property drawn at random;
+- a round wall around the cells is wider than the thickest of them;
+- where a device has `ports`, no two of them touch, one holds a pressure, none opens the floor or the ceiling, and walls that block signals hang from the ceiling and leave a way from each port that states a speed to one that holds a pressure;
+- the ports onto a reservoir draw no more than they return and its `feedFlow` brings, as the speeds or the pressures that they state tell;
+- where the flow is solved again as the cells move, cells swim at a speed that follows a signal only if the flow between two pressures cannot turn what enters a port around.
+
+[Well-posedness](../../docs/development/well-posedness.md) says what is proved of models that meet them, and which harmless models they turn away.
 
 ## Open issues
 

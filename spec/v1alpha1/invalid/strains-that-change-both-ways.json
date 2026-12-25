@@ -1,0 +1,54 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "invalid"
+  },
+  "spec": {
+    "strains": [
+      {
+        "name": "a",
+        "transitions": [
+          {
+            "target": "b",
+            "condition": {
+              "op": "Greater",
+              "args": [
+                {
+                  "species": "A"
+                },
+                1
+              ]
+            }
+          }
+        ],
+        "initialSpecies": [
+          {
+            "name": "A",
+            "value": {
+              "type": "Constant",
+              "value": 0
+            }
+          }
+        ]
+      },
+      {
+        "name": "b",
+        "transitions": [
+          {
+            "target": "a",
+            "condition": {
+              "op": "LessEqual",
+              "args": [
+                {
+                  "species": "A"
+                },
+                1
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

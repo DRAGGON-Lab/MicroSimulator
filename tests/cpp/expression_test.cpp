@@ -1,10 +1,11 @@
+#include "microsimulator/expression.hpp"
+
 #include <cassert>
 #include <cmath>
 #include <limits>
 #include <string>
 #include <vector>
 
-#include "microsimulator/expression.hpp"
 #include "core/simulation.hpp"
 
 namespace {
@@ -132,8 +133,9 @@ void test_compiler_shares_and_reports() {
          "it reads species 'gfp', which the model does not declare");
   assert(model_error([&] { compiler.add(ms::Signal{"AHL"}); }) ==
          "it reads signal 'AHL', which the model does not declare");
-  assert(!model_error([] { static_cast<void>(ms::Expr(std::numeric_limits<double>::infinity())); })
-              .empty());
+  assert(!model_error([] {
+            static_cast<void>(ms::Expr(std::numeric_limits<double>::infinity()));
+          }).empty());
   assert(!model_error([] { static_cast<void>(ms::Expr(1.0e60)); }).empty());
 }
 

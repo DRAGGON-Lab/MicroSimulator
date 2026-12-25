@@ -691,7 +691,7 @@
         "diffusionInside": {
           "description": "How fast a signal diffuses inside a cell, as a share of its diffusivity in the medium. One leaves diffusion as it is.",
           "$ref": "#/$defs/real",
-          "minimum": 0,
+          "exclusiveMinimum": 0,
           "maximum": 1,
           "default": 1
         },
@@ -1178,9 +1178,9 @@
           "$ref": "#/$defs/name"
         },
         "diffusion": {
+          "description": "How fast the signal spreads, in µm² per unit of time.",
           "$ref": "#/$defs/real",
-          "minimum": 0,
-          "default": 0
+          "exclusiveMinimum": 0
         },
         "inlet": {
           "description": "The concentration of media entering through a port that names none, as a function of model time.",
@@ -1228,7 +1228,8 @@
         }
       },
       "required": [
-        "signal"
+        "signal",
+        "diffusion"
       ],
       "additionalProperties": false
     },

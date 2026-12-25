@@ -7,11 +7,10 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <microsimulator/microsimulator.hpp>
 #include <string>
 #include <utility>
 #include <vector>
-
-#include <microsimulator/microsimulator.hpp>
 
 // Each program states its function `build` in a namespace of its own.
 // NOLINTBEGIN

@@ -3,20 +3,23 @@ import microsimulator as ms
 
 def build(context: ms.ModelContext) -> ms.Model:
     nutrient = ms.Signal("nutrient")
+    copies = ms.Property("copies")
     gfp = ms.Species("GFP")
     extracellular_cue = ms.Signal("Extracellular cue")
     ratio = ms.Species("ratio")
-    copies = ms.Property("copies")
     messages = ms.Property("messages")
     a_pair = ms.Property("a pair")
     e_coli_k_12 = (
         ms.Strain("E. coli K-12")
         .with_radius(0.4)
-        .grows(ms.monod(nutrient, rate=1.5, half=2) * ms.select(gfp > 2, 0.5, 1))
+        .grows(ms.monod(nutrient, rate=1.5, half=2) * ms.select(copies > 2, 0.5, 1))
         .expresses(gfp, 4 / (4 + gfp ** 2) - -(-gfp))
-        .secretes(extracellular_cue, ms.exp(ms.log(ms.min(gfp, 3))) + 2 ** gfp)
+        .secretes(
+            extracellular_cue,
+            ms.exp(ms.log(ms.min(gfp, 3) + 1)) + ms.max(2 ** (copies / 10), 0),
+        )
         .consumes(nutrient, ms.growth_yield(0.5))
-        .degrades(extracellular_cue, ms.abs(ms.cell.x - 1))
+        .degrades(extracellular_cue, ms.max(ms.abs(gfp - 1), 0))
         .reports(ratio, copies / 10)
         .divides_after_adding(
             ms.normal(1.9, 0.45)
@@ -33,12 +36,12 @@ def build(context: ms.ModelContext) -> ms.Model:
         .reacts({messages: -2, a_pair: 1}, messages * (messages - 1))
         .anchoring()
         .swims(ms.cell.length * 0.1)
-        .tumbles_in_plane(ms.select(gfp > 1, 0.1, 1))
+        .tumbles_in_plane(ms.select(copies > 1, 0.1, 1))
         .sticks_to(ms.Strain("E. coli K-12"), 4)
         .sticks_to(ms.Strain("other"), 1.5)
         .slows_diffusion(0.25)
-        .sheds(ms.Strain("other"), 0.5)
-        .dies_when(((ms.cell.length <= 0.5) | (copies != 3)) & (ms.cell.y != -2))
+        .sheds(ms.Strain("matrix"), 0.5)
+        .dies_when(((ms.cell.length <= 0.5) | (copies != 3)) & (copies != 5))
         .starting_with(gfp, ms.Distribution(1).at_least(0))
         .starting_with(copies, 10)
         .becomes(
@@ -50,8 +53,10 @@ def build(context: ms.ModelContext) -> ms.Model:
     other = (
         ms.Strain("other")
         .grows(0.25)
+        .reports(ratio, 0)
         .chains(800)
     )
+    matrix = ms.Strain("matrix")
     device = (
         ms.Layout(
             boxes=[((0, 0, 0), (40, 20, 2)), ((40, 5, 0), (80, 15, 2))],
@@ -82,10 +87,10 @@ def build(context: ms.ModelContext) -> ms.Model:
             nutrient,
             ms.Medium(diffusion=40, inlet=ms.pulse(1, 10, 2, 4), outlet=0.5, initial=1),
         )
-        .carrying(
-            extracellular_cue,
-            ms.Medium(inlet=ms.InletSchedule(times=[1, 2, 3], values=[1, 0.5, 0], ramp=True)),
-        )
+        .carrying(extracellular_cue, ms.Medium(
+            diffusion=25,
+            inlet=ms.InletSchedule(times=[1, 2, 3], values=[1, 0.5, 0], ramp=True),
+        ))
         .removing_cells_where(ms.abs(ms.cell.y) > 30)
         .removing_cells_where(ms.cell.z > 1.5)
         .resolved_at((2, 2, 1))
@@ -134,6 +139,7 @@ def build(context: ms.ModelContext) -> ms.Model:
             ms.Founder(position=(12.5, 4, 0.5)),
         ])
         .inoculate(other)
+        .inoculate(matrix)
         .mechanics(ms.Mechanics(
             overlap_tolerance=0.002,
             max_iterations=100,

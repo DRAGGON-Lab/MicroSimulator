@@ -118,7 +118,7 @@ void def_environment_verbs(nb::class_<Device>& bound) {
       [](const Device& self, const ms::Signal& signal, const ms::Medium& medium) {
         return self.carrying(signal, medium);
       },
-      "signal"_a, "medium"_a = ms::Medium{});
+      "signal"_a, "medium"_a);
   bound.def(
       "removing_cells_where",
       [](const Device& self, const ms::Expr& condition) {
@@ -504,7 +504,7 @@ void bind_model(nb::module_& module) {
                                   .outlet = outlet,
                                   .initial = initial};
           },
-          "diffusion"_a = 0.0F, "inlet"_a = 0.0F, "outlet"_a = 0.0F, "initial"_a = 0.0F);
+          "diffusion"_a, "inlet"_a = 0.0F, "outlet"_a = 0.0F, "initial"_a = 0.0F);
 
   nb::class_<ms::Lattice>(module, "Lattice")
       .def(
@@ -562,7 +562,7 @@ void bind_model(nb::module_& module) {
           "carrying",
           [](ms::Environment& self, const ms::Signal& what,
              const ms::Medium& medium) -> ms::Environment& { return self.carrying(what, medium); },
-          "signal"_a, "medium"_a = ms::Medium{}, env_verb)
+          "signal"_a, "medium"_a, env_verb)
       .def(
           "removing_cells_where",
           [](ms::Environment& self, const ms::Expr& condition) -> ms::Environment& {

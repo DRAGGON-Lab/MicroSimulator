@@ -98,7 +98,8 @@ void test_division_reuses_slot_but_not_identity() {
 }
 
 void test_division_preserves_capsule_extent() {
-  microsimulator::Simulation simulation({.backend = microsimulator::Backend::cpu(), .species_count = 2});
+  microsimulator::Simulation simulation(
+      {.backend = microsimulator::Backend::cpu(), .species_count = 2});
   microsimulator::CellInit initial;
   initial.position = {2.0F, 3.0F, 0.0F};
   initial.direction = {2.0F, 0.0F, 0.0F};
@@ -119,10 +120,9 @@ void test_division_preserves_capsule_extent() {
   assert(second_cell.species == initial.species);
   assert(close(first_cell.position.x - (first_cell.length * 0.5F), -1.0F));
   assert(close(second_cell.position.x + (second_cell.length * 0.5F), 5.0F));
-  assert(close(
-      (second_cell.position.x - (second_cell.length * 0.5F)) -
-          (first_cell.position.x + (first_cell.length * 0.5F)),
-      1.0F));
+  assert(close((second_cell.position.x - (second_cell.length * 0.5F)) -
+                   (first_cell.position.x + (first_cell.length * 0.5F)),
+               1.0F));
   assert(simulation.lineage_parent(first) == parent);
   assert(simulation.lineage_parent(second) == parent);
   simulation.validate();
@@ -160,8 +160,7 @@ void test_a_fraction_outside_zero_and_one_divides_nothing() {
   initial.length = 6.0F;
   const auto parent = simulation.add_cell(initial);
 
-  for (const auto fraction :
-       {0.0F, 1.0F, -0.25F, 1.25F, std::numeric_limits<float>::quiet_NaN()}) {
+  for (const auto fraction : {0.0F, 1.0F, -0.25F, 1.25F, std::numeric_limits<float>::quiet_NaN()}) {
     bool rejected = false;
     try {
       static_cast<void>(simulation.divide(parent, fraction));
@@ -338,7 +337,8 @@ void test_unavailable_backends_do_not_fall_back() {
   assert(!microsimulator::backend_available(microsimulator::BackendKind::cpu, 1));
   bool invalid_cpu_device_rejected = false;
   try {
-    microsimulator::Simulation simulation({.backend = {.kind = microsimulator::BackendKind::cpu, .device_index = 1}});
+    microsimulator::Simulation simulation(
+        {.backend = {.kind = microsimulator::BackendKind::cpu, .device_index = 1}});
   } catch (const std::out_of_range&) {
     invalid_cpu_device_rejected = true;
   }

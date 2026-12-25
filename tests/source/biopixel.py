@@ -2,17 +2,18 @@ import microsimulator as ms
 
 
 def build(context: ms.ModelContext) -> ms.Model:
+    gfp = ms.Species("GFP")
     luxi = ms.Species("LuxI")
     recipient = (
         ms.Strain("recipient")
         .with_radius(0.45)
         .grows(0.3)
+        .reports(gfp, 0)
         .divides_after_adding(3.5)
         .inheriting([luxi], ms.uniform(0.9, 1.1))
         .becomes(ms.Strain("donor"), ms.on_contact_with([ms.Strain("donor")], 1, 0.1))
     )
     ahl = ms.Signal("AHL")
-    gfp = ms.Species("GFP")
     target = ms.Property("target")
     plasmids = ms.Property("plasmids")
     donor = (

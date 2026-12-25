@@ -2,18 +2,26 @@
 
 [ADR 0042](decisions/0042-well-posed-models.md) sets the aim that every valid model is well posed, by a theorem of the [Lean library](../../lean/README.md). This page says how far that aim is met, member by member of the [model format](../../spec/v1alpha1/model.md).
 
-Each feature has one of three states. A feature is **refused** when the check turns it away, because no theorem could cover it. It is **proved** when the theorem covers it together with everything else that is proved. It is **to prove** when nothing is known of it yet. The engine runs all three alike: the check is part of the library and not of a run.
+Each feature has one of three states. A feature is **refused** when the check turns it away, because no theorem could cover it. It is **proved** when the theorem covers it together with everything else that is proved. It is **to prove** when nothing is known of it yet. Validation turns away the first and the last, so a model that the engine accepts is one that the theorem covers.
 
 **Colonies in still fluid and in a channel are proved.** Every document that the check accepts describes a well-posed model ([`Theorem`](../../lean/MicroSimulator/WellPosedness/Theorem.lean)), and the check accepts cells that grow, swim, tumble, push on each other and on walls, hold on to each other and to surfaces, stay joined in chains, run gene networks, play out reactions among a few molecules, exchange signals, change their strain on a condition or on contact, divide, shed particles of matrix, slow what diffuses among them, and die. The fluid in a channel carries the cells and the signals, and its speed and what it brings may change in time. It goes around walls that hang from the ceiling, to the floor or to any height above it, so the depth of a device may step. The flow may be the shallow one, which averages over that depth, or the Stokes flow of a `Layout` with `resolvedFlow`, which clings to every wall. A device may have any number of ports, on any sides and in parts of them, as long as no two touch. The cells may hold the fluid back and push it as they swim, and between two ports that hold a pressure they may turn the flow around. The medium outside such a port then blends into the other as the flow turns, so what enters changes gradually. What is not proved of such a flow is the case of cells whose swimming follows a signal, unless every port but one states its speed or each keeps its media whichever way the fluid goes.
 
-To see what is known of one model, evaluate the check on its file. This takes Lean and is no part of a run:
+The engine applies the check wherever it validates a model:
+
+```sh
+microsimulator validate spec/v1alpha1/examples/minimal.model.json
+```
+
+Lean evaluates the check that the theorem is about, which serves to compare the two:
 
 ```sh
 cd lean
 lake exe check_model ../spec/v1alpha1/examples/minimal.model.json
 ```
 
-The answer is *proved*, *not yet proved* with the features that the theorem does not speak of, or *refused* with the conditions that the model breaks. The [verdicts on the example models](../../lean/MicroSimulatorTest/verdicts.txt) are kept with the library.
+The answer is *proved*, *not yet proved* with the features that the theorem does not speak of, or *refused* with the conditions that the model breaks, in the words that the engine uses. The [verdicts](../../lean/MicroSimulatorTest/verdicts.txt) on the example models and on the models in [`tests/well_posedness`](../../tests/well_posedness) are kept with the library, and a test of the engine holds it to them.
+
+Some models are refused out of caution, although nothing is wrong with them, and can be stated in a way that the check follows. It does not see that the size of a difference, `max(a - b, b - a)`, is never negative, which a `max` with zero around it states. It asks for a gap between two ports on one side, also where both state a speed. And it reads a cell's growth in proportion to its length as growth without limit, although division bounds it.
 
 A species that a rule holds at a value has no course of its own, so the check and the theorem speak of the document in which that rule stands wherever the species was read ([`Resolved`](../../lean/MicroSimulator/Document/Format/Resolved.lean)).
 

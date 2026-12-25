@@ -147,7 +147,12 @@
         "jointStrength": 0,
         "diffusionInside": 1,
         "tumblesInPlane": false,
-        "assignment": [],
+        "assignment": [
+          {
+            "name": "GFP",
+            "value": 0.0
+          }
+        ],
         "degradation": [],
         "divisionLength": {
           "type": "Constant",

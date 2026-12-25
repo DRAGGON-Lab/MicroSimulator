@@ -1,0 +1,30 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "matrix-that-sheds-itself"
+  },
+  "spec": {
+    "strains": [
+      {
+        "name": "a",
+        "growth": 1,
+        "shedding": [
+          {
+            "name": "b",
+            "value": 1
+          }
+        ]
+      },
+      {
+        "name": "b",
+        "shedding": [
+          {
+            "name": "b",
+            "value": 1
+          }
+        ]
+      }
+    ]
+  }
+}

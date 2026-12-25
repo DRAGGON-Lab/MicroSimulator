@@ -1,0 +1,45 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "exchange-in-proportion"
+  },
+  "spec": {
+    "strains": [
+      {
+        "name": "cell",
+        "exchange": [
+          {
+            "name": "S",
+            "value": {
+              "op": "Negate",
+              "args": [
+                {
+                  "op": "Multiply",
+                  "args": [
+                    2,
+                    {
+                      "signal": "S"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ],
+    "environment": {
+      "device": {
+        "type": "Dish",
+        "radius": 50
+      },
+      "media": [
+        {
+          "signal": "S",
+          "diffusion": 10
+        }
+      ]
+    }
+  }
+}

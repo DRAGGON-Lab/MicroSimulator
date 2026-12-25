@@ -10,6 +10,7 @@
         "name": "recipient",
         "radius": 0.45,
         "growth": 0.3,
+        "assignment": [{ "name": "GFP", "value": 0 }],
         "divisionLength": { "type": "Constant", "value": 3.5 },
         "addsLength": true,
         "inheritance": [{ "name": "LuxI", "value": { "type": "Uniform", "lower": 0.9, "upper": 1.1 } }],

@@ -378,12 +378,12 @@ export class Strain {
 
   // Slows the diffusion of every signal where the cells are, as the signal has
   // to go around them or through them. Inside a cell it diffuses at the share
-  // `inside` of its diffusivity in the medium, from zero, which nothing enters,
-  // to one.
+  // `inside` of its diffusivity in the medium, above zero and at
+  // most one.
   slowsDiffusion(inside: number): this {
-    if (!(inside >= 0 && inside <= 1)) {
+    if (!(inside > 0 && inside <= 1)) {
       throw new ModelError(
-        "the diffusivity inside a cell must be a share, from zero to one",
+        "the diffusivity inside a cell must be a share, above zero and at most one",
       );
     }
     this.#rules.diffusionInside = inside;

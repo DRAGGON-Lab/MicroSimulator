@@ -37,14 +37,15 @@ export function everything(): Model {
   const ratio = api.species("ratio");
   const copies = api.property("copies");
   const messages = api.property("messages");
-  const other = api.strain("other").grows(0.25).chains(800);
+  const matrix = api.strain("matrix");
+  const other = api.strain("other").grows(0.25).chains(800).reports(ratio, 0);
   const cell = api
     .strain("E. coli K-12")
     .withRadius(0.4)
     .grows(
       api
         .monod(nutrient, { rate: 1.5, half: 2 })
-        .times(api.select(gfp.greaterThan(2), 0.5, 1)),
+        .times(api.select(copies.greaterThan(2), 0.5, 1)),
     )
     .expresses(
       gfp,
@@ -52,9 +53,14 @@ export function everything(): Model {
         .over(api.Expr.of(4).plus(gfp.toThe(2)))
         .minus(gfp.negated().negated()),
     )
-    .secretes(cue, api.exp(api.log(api.min(gfp, 3))).plus(api.pow(2, gfp)))
+    .secretes(
+      cue,
+      api
+        .exp(api.log(api.min(gfp, 3).plus(1)))
+        .plus(api.max(api.pow(2, copies.over(10)), 0)),
+    )
     .consumes(nutrient, api.growthYield(0.5))
-    .degrades(cue, api.abs(api.cell.x.minus(1)))
+    .degrades(cue, api.max(api.abs(gfp.minus(1)), 0))
     .reports(ratio, copies.over(10))
     .dividesAfterAdding(api.normal(1.9, 0.45).atLeast(0.1).atMost(4), "XYZ")
     .splittingAt(api.uniform(0.4, 0.6))
@@ -66,16 +72,16 @@ export function everything(): Model {
     .reacts({ messages: -2, "a pair": 1 }, messages.times(messages.minus(1)))
     .anchoring()
     .swims(api.cell.length.times(0.1))
-    .tumblesInPlane(api.select(gfp.greaterThan(1), 0.1, 1))
+    .tumblesInPlane(api.select(copies.greaterThan(1), 0.1, 1))
     .sticksTo("E. coli K-12", 4)
     .sticksTo(other, 1.5)
     .slowsDiffusion(0.25)
-    .sheds(other, 0.5)
+    .sheds(matrix, 0.5)
     .diesWhen(
       api.cell.length
         .atMost(0.5)
         .or(copies.equals(3).not())
-        .and(api.cell.y.notEquals(-2)),
+        .and(copies.notEquals(5)),
     )
     .startingWith(gfp, api.constant(1).atLeast(0))
     .startingWith(copies, 10)
@@ -120,6 +126,7 @@ export function everything(): Model {
       initial: 1,
     })
     .carrying(cue, {
+      diffusion: 25,
       inlet: { initial: 0, times: [1, 2, 3], values: [1, 0.5, 0], ramp: true },
     })
     .removingCellsWhere(api.abs(api.cell.y).greaterThan(30))
@@ -157,6 +164,7 @@ export function everything(): Model {
       { position: [12.5, 4, 0.5] },
     ])
     .inoculate(other)
+    .inoculate(matrix)
     .mechanics({
       load: api.exponentialLoad(0.01),
       maxIterations: 100,

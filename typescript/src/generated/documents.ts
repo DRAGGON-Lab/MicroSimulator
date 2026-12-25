@@ -517,8 +517,8 @@ export type Device = ChamberDevice | LayoutDevice | DishDevice | SubstrateDevice
 /** How the medium carries one signal. */
 export interface Medium {
   signal: string;
-  /** @default 0 */
-  diffusion?: number;
+  /** How fast the signal spreads, in µm² per unit of time. */
+  diffusion: number;
   /**
    * The concentration of media entering through a port that names none, as a function of model time.
    * @default {}
@@ -597,12 +597,12 @@ export interface Environment {
        */
       stiffness?: number;
       /**
-       * How far the surface of a pole may be from a wall and still bind to it.
+       * How far the surface of a pole may be from a wall and still bind to it. The rate of binding falls in a line from full at touch to zero there.
        * @default 0.05
        */
       reach?: number;
       /**
-       * The rate at which a free site of a pole within reach binds, per unit time.
+       * The rate at which a free site of a pole that touches a wall binds, per unit time.
        * @default 0
        */
       bindingRate?: number;

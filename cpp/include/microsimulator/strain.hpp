@@ -283,8 +283,8 @@ class Strain {
 
   // Slows the diffusion of every signal where the cells are, as the signal has
   // to go around them or through them. Inside a cell it diffuses at the share
-  // `inside` of its diffusivity in the medium, from zero, which nothing enters,
-  // to one.
+  // `inside` of its diffusivity in the medium, above zero and at
+  // most one.
   Strain& slows_diffusion(float inside);
 
   // Sheds matrix, as a biofilm's cells shed the polymers they live in: round

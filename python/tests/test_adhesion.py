@@ -487,7 +487,7 @@ def _tethered_on_a_floor(backend: BackendKind, speed: float, strength: float) ->
                 resolved_flow=True,
             )
         )
-        .carrying(ms.Signal("dye"))
+        .carrying(ms.Signal("dye"), ms.Medium(diffusion=400.0))
         .resolved_at((1.0, 1.0, 1.0))
         .with_surface(ms.Surface(adhesion=Adhesion(strength=strength, stiffness=1.0)))
     )

@@ -14,10 +14,6 @@ engine. A member that the format does not have is an error, since a misspelled o
 be left out without a word. Members that do not say what is modelled, such as titles, references,
 and the settings of the solvers, are passed over, and nothing is said of what is wrong in them. The
 whole format is checked by `microsimulator validate`.
-
-The format lets a signal not diffuse, or not enter a cell, which a `Model` cannot say. Such a file
-is a `Fault.unsound` and not a `Fault.unreadable`: it is a good document of a model that is not well
-posed.
 -/
 
 @[expose] public section
@@ -26,12 +22,12 @@ open Lean (Json)
 
 namespace MicroSimulator.Document
 
-/-- **Why a file gives no model.** -/
-inductive Fault where
-  /-- the file is no document of the format -/
-  | unreadable (place reason : String)
-  /-- the document states something that no well-posed model has -/
-  | unsound (place reason : String)
+/-- **Why a file gives no model**: what is wrong in it, and where. -/
+structure Fault where
+  /-- the path of the member at fault -/
+  place : String
+  /-- what is wrong with it -/
+  reason : String
   deriving Inhabited
 
 namespace Read
@@ -40,7 +36,7 @@ namespace Read
 abbrev Result := Except Fault
 
 /-- The file is no document of the format. -/
-def unreadable {α : Type} (place reason : String) : Result α := .error (.unreadable place reason)
+def unreadable {α : Type} (place reason : String) : Result α := .error ⟨place, reason⟩
 
 /-! ### Values -/
 
@@ -363,9 +359,7 @@ def transition (place : String) (json : Json) : Result (Transition names.vocabul
 def share (place : String) (json : Json) : Result {d : ℚ // 0 < d ∧ d ≤ 1} := do
   let d ← rational place json
   if h : 0 < d ∧ d ≤ 1 then .ok ⟨d, h⟩ else
-    if d = 0 then
-      .error (.unsound place "is zero, so cells that fill their surroundings stop all diffusion")
-    else unreadable place "is not between zero and one"
+    unreadable place "is not above zero and at most one"
 
 /-- The members of a strain. -/
 def strainMembers : List String :=
@@ -385,6 +379,10 @@ def strain (place : String) (json : Json) : Result (Strain names.vocabulary) := 
   let strains {α : Type} := table (α := α) "strain" names.strains
   let property := named "property" names.properties
   let reactions := (← o.get "reactions" (list (reaction names)) []).toArray
+  let divisionLength ← o.get? "divisionLength" distribution
+  let divisionCondition ← o.get? "divisionCondition" rule
+  if divisionLength.isSome && divisionCondition.isSome then
+    unreadable (o.at_ "divisionCondition") "stands beside a divisionLength"
   return {
     radius := ← o.get "radius" positive absent.radius
     growth := ← o.get? "growth" rule
@@ -393,9 +391,9 @@ def strain (place : String) (json : Json) : Result (Strain names.vocabulary) := 
     degradation := ← o.get "degradation" (signals rule) absent.degradation
     assignment := ← o.get "assignment" (species rule) absent.assignment
     reactions := fun j => reactions[(j : ℕ)]?
-    divisionLength := ← o.get? "divisionLength" distribution
+    divisionLength
     addsLength := ← o.get "addsLength" truth absent.addsLength
-    divisionCondition := ← o.get? "divisionCondition" rule
+    divisionCondition
     divisionFraction := ← o.get? "divisionFraction" distribution
     jitter := ← o.get "jitter" (word [("None", .none), ("XY", .xy), ("XYZ", .xyz)]) absent.jitter
     divisionAxis := ← o.get "divisionAxis"
@@ -520,16 +518,13 @@ def device (reservoirs : List String) (place : String) (json : Json) :
 /-- A signal that the fluid carries. -/
 def medium (place : String) (json : Json) : Result Medium := do
   let o ← object ["signal", "diffusion", "inlet", "outlet", "initial"] place json
-  let diffusion ← o.get "diffusion" nonneg 0
   let inlet ← o.inner "inlet" ["initial", "times", "values", "ramp"]
   let level (place : String) (json : Json) : Result ℚ := return (← nonneg place json : ℚ≥0)
-  if h : 0 < (diffusion : ℚ) then
-    return {
-      diffusion := ⟨diffusion, h⟩
-      inlet := ← schedule level (← inlet.get "initial" level 0) inlet
-      outlet := ← o.get "outlet" nonneg 0
-      initial := ← o.get "initial" nonneg 0 }
-  else .error (.unsound (o.at_ "diffusion") "is zero, so the signal does not spread")
+  return {
+    diffusion := ← o.require "diffusion" positive
+    inlet := ← schedule level (← inlet.get "initial" level 0) inlet
+    outlet := ← o.get "outlet" nonneg 0
+    initial := ← o.get "initial" nonneg 0 }
 
 /-- A reservoir. -/
 def reservoir (place : String) (json : Json) : Result (Reservoir names.vocabulary) := do

@@ -751,8 +751,8 @@ impl Strain {
 
     /// Slows the diffusion of every signal where the cells are, as the signal
     /// has to go around them or through them. Inside a cell it diffuses at the
-    /// share `inside` of its diffusivity in the medium, from zero, which nothing
-    /// enters, to one.
+    /// share `inside` of its diffusivity in the medium, above zero and at
+    /// most one.
     pub fn slows_diffusion(mut self, inside: f64) -> Self {
         self.rules.diffusion_inside = Some(inside);
         self

@@ -542,8 +542,9 @@ struct DecodedStrain {
     fail(reader.at("jointStrength"), "the strength of a joint must not be negative");
   }
   read_real(reader, "diffusionInside", rules.diffusion_inside);
-  if (!(rules.diffusion_inside >= 0.0F && rules.diffusion_inside <= 1.0F)) {
-    fail(reader.at("diffusionInside"), "the diffusivity inside a cell must lie from zero to one");
+  if (!(rules.diffusion_inside > 0.0F && rules.diffusion_inside <= 1.0F)) {
+    fail(reader.at("diffusionInside"),
+         "the diffusivity inside a cell must be above zero and at most one");
   }
   read_named(reader, "shedding", rules.shedding, decode_expr);
   read_expr(reader, "death", rules.death);
@@ -1143,7 +1144,11 @@ void at_path(const JsonPath& path, Step&& step) {
       }
       seen.push_back(name);
       Medium medium;
-      read_real(item_reader, "diffusion", medium.diffusion);
+      medium.diffusion =
+          expect_float(item_reader.require("diffusion"), item_reader.at("diffusion"));
+      if (!(medium.diffusion > 0.0F)) {
+        fail(item_reader.at("diffusion"), "a signal's diffusion must be above zero");
+      }
       item_reader.read("inlet", medium.inlet, decode_inlet);
       read_real(item_reader, "outlet", medium.outlet);
       read_real(item_reader, "initial", medium.initial);
@@ -1864,6 +1869,12 @@ std::vector<DocumentIssue> validate_document(const JsonValue& document) {
       document.find("kind")->as_string() == model_kind ? "$.spec" : "$.spec.model.spec";
   try {
     static_cast<void>(Model(run));
+  } catch (const IllPosedModelError& error) {
+    auto issues = error.issues();
+    for (auto& issue : issues) {
+      issue.path.insert(0, spec_path);
+    }
+    return issues;
   } catch (const ModelError& error) {
     return {{.path = spec_path + error.path(), .message = error.what()}};
   } catch (const std::exception& error) {

@@ -63,7 +63,7 @@
       },
       "media": [
         {
-          "diffusion": 0.0,
+          "diffusion": 400.0,
           "initial": 0.0,
           "inlet": {
             "initial": 0.0,

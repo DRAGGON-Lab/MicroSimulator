@@ -73,13 +73,14 @@ int main() {
     assert(entry.find("ordinal")->as_integer_token() == std::to_string(ordinal));
     assert(entry.find("file")->as_string() ==
            "frames/0000000" + std::to_string(ordinal) + ".scene.json");
-    const auto scene = ms::read_file_prefix(summary.output / entry.find("file")->as_string(),
-                                            ms::max_scene_bytes);
+    const auto scene =
+        ms::read_file_prefix(summary.output / entry.find("file")->as_string(), ms::max_scene_bytes);
     assert(entry.find("sha256")->as_string() == ms::sha256_hex(scene));
     assert(entry.find("bytes")->as_integer_token() == std::to_string(scene.size()));
     assert(entry.find("checkpoint_sha256")->as_string() ==
            ms::sha256_hex(ms::read_file_prefix(checkpoints[ordinal], ms::max_checkpoint_bytes)));
-    assert(entry.find("time")->as_number() == ms::parse_json(scene).find("frame")->find("time")->as_number());
+    assert(entry.find("time")->as_number() ==
+           ms::parse_json(scene).find("frame")->find("time")->as_number());
   }
   assert(frames[0].find("time")->as_number() == 0.0);
   assert(frames[1].find("time")->as_number() == frames[2].find("time")->as_number());
@@ -88,8 +89,7 @@ int main() {
   const auto refused = directory / "refused";
   fs::create_directories(refused);
   const std::vector<fs::path> backwards{checkpoints[1], checkpoints[0]};
-  assert_refused([&] { (void)ms::export_replay(backwards, refused / "bundle"); },
-                 "frame 1 (");
+  assert_refused([&] { (void)ms::export_replay(backwards, refused / "bundle"); }, "frame 1 (");
   assert_refused([&] { (void)ms::export_replay(backwards, refused / "bundle"); },
                  "precedes previous frame time");
   const std::vector<fs::path> absent{directory / "absent.json"};

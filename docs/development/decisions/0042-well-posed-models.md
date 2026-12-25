@@ -15,7 +15,7 @@ The Lean library ([ADR 0039](0039-lean-mathematics.md)) can settle the question 
 
 **The proof is about the Model type.** The Lean library holds a type of Model documents, a check that a computer can carry out on one, and a theorem that every document the check accepts describes a well-posed model. The aim is a check that refuses a document only for a reason in its mathematics.
 
-**A run does not depend on the check.** The engine validates a definition as the [format](../../../spec/v1alpha1/model.md) says and runs it, whether or not the theorem covers it. Nobody needs Lean to use MicroSimulator. The theorem does not cover every feature, and the check refuses some models that are harmless, so its verdict is information about a model and no reason to stop a run.
+**A model that validates is well posed.** The engine applies the conditions of the check wherever it validates a model, so a document that passes describes a well-posed one. Lean proves that the conditions suffice, and the engine enforces them in C++, as it does every other rule of the [format](../../../spec/v1alpha1/model.md). Nobody needs Lean to use MicroSimulator. The same validation runs for the command line, the libraries in every language, and the desktop app, which names each condition that a model breaks and the member that breaks it.
 
 **Well posed means three things.** From every start, and for almost every sequence of random draws, there is exactly one history of the model up to any time, with finitely many events in it. The state at any time then has one probability distribution. And with the same draws, a small enough change to the start makes a small change to the state at a given time. The third holds wherever a history crosses the thresholds of its events cleanly. It cannot hold for a cell that comes exactly to the length it divides at and stalls there, because the least change decides whether it divides, and no rule on documents removes that case. Nor can it hold where two events fall at one instant and one would prevent the other, as when a cell dies of a signal just as the cell that releases it dies. Events that fall together and do not disturb each other, like the divisions of two sisters that grow alike, are crossed cleanly.
 
@@ -51,17 +51,19 @@ The check asks for the following. The first six concern the expressions of a doc
 
 **A reservoir is never overdrawn.** The check compares the most that a reservoir's ports can draw, over the whole of their schedules, with what its feed brings in. Speeds tell how much that is. As much fluid leaves a device as enters it, so either all ports onto the reservoir state their speeds, or all others do. Where every port of the device opens onto one reservoir there are no others, and nothing is drawn. In any other case what a pressure drives depends on the walls and the cells, and the model is not accepted.
 
-**The check is conservative.** Whether a formula can reach infinity is not decidable in general, so the check refuses some models that are harmless.
+**The check is conservative.** Whether a formula can reach infinity is not decidable in general, so the check refuses some models that are harmless. A model that the theorem does not reach is refused as well, since accepting it would be a guess.
 
-**The check exists once, in Lean.** Someone who has Lean can read a model file with the library and evaluate the check on it. A second copy in the engine would have to be kept in step with the first, and would serve only to say what the library says already.
+**The check is written twice and held to one answer.** The theorem is about the check in Lean, and users meet the one in [`well_posed.cpp`](../../../cpp/core/well_posed.cpp). Both read the numbers of a document as exact fractions, so rounding decides nothing, and both give their reasons in the same words. The library writes its verdicts on the example models, and on small models that each break or barely meet one condition, to [`verdicts.txt`](../../../lean/MicroSimulatorTest/verdicts.txt), and a test of the engine compares its own answers with them. Where the arithmetic of a model grows beyond what the engine sets aside for it, the engine refuses the model. The engine's check is not itself proved correct: what stands behind it is this comparison and its likeness to the Lean text.
 
 **What is not yet proved is said to be so.** [Well-posedness](../well-posedness.md) lists every feature of a model as refused, proved, or to prove.
 
 ## Consequences
 
-- A prototype of the check on expressions, conditions, transitions, and diffusion accepts 46 of the repository's 51 model documents. The other five are `biopixel` and the conjugation tutorial, which were tried with a probability of changing per step; two examples of a layout's defaults, which leave diffusion at zero; and `everything`, which exists to use every operation. The prototype does not check reservoirs.
-- The default of `diffusion` leaves the format, and documents that rely on it are rewritten.
-- The engine runs models that the check refuses, and nothing in a run says so. Whoever wants to know evaluates the check.
+- The check accepts every example model of the format, and every model that the desktop app offers to start from.
+- `diffusion` has no default, and a document states it for every signal.
+- A strain states a `divisionLength` or a `divisionCondition`, not both, since a document with two rules for one event leaves open which holds.
+- A change to a condition is made in Lean, where the theorem has to hold for it, and in the engine, and the verdicts are written again.
+- A model that the check refuses out of caution has to be restated before it runs. Each such case is a reason to extend the check, and [Well-posedness](../well-posedness.md) lists those that are known.
 - The shallow flow of a layout whose depth steps has to have a limit as the lattice is refined, which is why its pressure varies with depth there ([ADR 0022](0022-brinkman-flow.md)).
 - A model with continuous noise, such as the Brownian motion of cells, needs a theory that the library does not have, and is not added without it.
 - The state of a run that a program edits between steps is the start of a new history.

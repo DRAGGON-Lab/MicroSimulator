@@ -1,9 +1,10 @@
+#include "microsimulator/contact_dynamics.hpp"
+
 #include <cassert>
 #include <cmath>
 #include <stdexcept>
 #include <tuple>
 
-#include "microsimulator/contact_dynamics.hpp"
 #include "core/simulation.hpp"
 
 namespace {

@@ -124,13 +124,13 @@ void test_open_fluid() {
 void test_model_with_a_buried_cell() {
   const ms::Signal nutrient{"nutrient"};
   const auto run = [&](float x) {
-    auto eater = ms::Strain{"eater"}.consumes(nutrient, 0.1F).degrades(nutrient, 0.5F);
-    auto chamber = ms::Chamber{
-        .cylinders = {{.center = {}, .radius = 3.0F, .half_height = 6.0F}},
-        .lattice = ms::Lattice{.origin = {-10.0F, -10.0F, -2.0F},
-                               .shape = {.x = 21, .y = 21, .z = 5},
-                               .spacing = {1.0F, 1.0F, 1.0F}},
-        .walls_block_signals = true}
+    auto eater =
+        ms::Strain{"eater"}.consumes(nutrient, 0.01F * ms::Expr{nutrient}).degrades(nutrient, 0.5F);
+    auto chamber = ms::Chamber{.cylinders = {{.center = {}, .radius = 3.0F, .half_height = 6.0F}},
+                               .lattice = ms::Lattice{.origin = {-10.0F, -10.0F, -2.0F},
+                                                      .shape = {.x = 21, .y = 21, .z = 5},
+                                                      .spacing = {1.0F, 1.0F, 1.0F}},
+                               .walls_block_signals = true}
                        .carrying(nutrient, {.diffusion = 1.0F, .initial = 10.0F});
     auto model = ms::Model::builder("pillar")
                      .inside(chamber)
@@ -160,21 +160,19 @@ void test_slowing_fades() {
   const ms::Signal nutrient{"nutrient"};
   // The least share of its diffusivity that the signal keeps anywhere.
   const auto least_share = [&](float x) {
-    auto chamber = ms::Chamber{
-        .cylinders = {{.center = {}, .radius = 3.0F, .half_height = 6.0F}},
-        .lattice = ms::Lattice{.origin = {-10.0F, -10.0F, -2.0F},
-                               .shape = {.x = 21, .y = 21, .z = 5},
-                               .spacing = {1.0F, 1.0F, 1.0F}},
-        .walls_block_signals = true}
+    auto chamber = ms::Chamber{.cylinders = {{.center = {}, .radius = 3.0F, .half_height = 6.0F}},
+                               .lattice = ms::Lattice{.origin = {-10.0F, -10.0F, -2.0F},
+                                                      .shape = {.x = 21, .y = 21, .z = 5},
+                                                      .spacing = {1.0F, 1.0F, 1.0F}},
+                               .walls_block_signals = true}
                        .carrying(nutrient, {.diffusion = 1.0F, .initial = 10.0F});
-    auto model =
-        ms::Model::builder("pillar")
-            .inside(chamber)
-            .inoculate(ms::Strain{"slow"}.slows_diffusion(0.1F),
-                       {{.position = {x, 0.0F, 0.0F}, .length = 2.0F}})
-            .without_mechanics()
-            .refreshing_degradation_every(1, 4.0F)
-            .build();
+    auto model = ms::Model::builder("pillar")
+                     .inside(chamber)
+                     .inoculate(ms::Strain{"slow"}.slows_diffusion(0.1F),
+                                {{.position = {x, 0.0F, 0.0F}, .length = 2.0F}})
+                     .without_mechanics()
+                     .refreshing_degradation_every(1, 4.0F)
+                     .build();
     model.step(0.1F);
     const auto& share =
         ms::detail::ModelAccess::simulation(model).signal_grid()->spec().diffusion_share;

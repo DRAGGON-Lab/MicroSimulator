@@ -341,6 +341,30 @@ struct RunDefinition {
   std::size_t reserved_capacity{0};
 };
 
+// Something that keeps a document from being run.
+struct DocumentIssue {
+  // The JSONPath of the member at fault.
+  std::string path;
+  std::string message;
+
+  [[nodiscard]] bool operator==(const DocumentIssue&) const = default;
+};
+
+// Raised when a model is not known to be well posed: to have one solution from
+// every start, which depends continuously on it. The path of each issue is one
+// from the model's spec.
+class IllPosedModelError : public ModelError {
+ public:
+  explicit IllPosedModelError(std::vector<DocumentIssue> issues);
+
+  [[nodiscard]] const std::vector<DocumentIssue>& issues() const noexcept {
+    return issues_;
+  }
+
+ private:
+  std::vector<DocumentIssue> issues_;
+};
+
 class Model;
 
 // Assembles a model. Each verb returns the builder, and `build` checks the
@@ -529,18 +553,9 @@ inline constexpr std::size_t max_document_bytes = std::size_t{64} * 1024 * 1024;
 // Writes a compact document as indented text, replacing the destination in one step.
 void write_document(const std::filesystem::path& path, const JsonValue& document);
 
-// Something that keeps a document from being run.
-struct DocumentIssue {
-  // The JSONPath of the member at fault, or "$" when none is known.
-  std::string path;
-  std::string message;
-
-  [[nodiscard]] bool operator==(const DocumentIssue&) const = default;
-};
-
 // Checks a model or run document by reading it and building its model on the
-// CPU backend. Returns nothing for a document that builds, and otherwise the
-// first issue found.
+// CPU backend. Returns nothing for a document that builds, all reasons why a
+// model is not known to be well posed, or otherwise the first issue found.
 [[nodiscard]] std::vector<DocumentIssue> validate_document(const JsonValue& document);
 
 // The resource name made from a title: its letters and digits in lower case,

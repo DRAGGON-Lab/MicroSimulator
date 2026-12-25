@@ -279,7 +279,7 @@ describe("an environment", () => {
       ],
     })
       .carrying(nutrient, { diffusion: 40, inlet: 10 })
-      .carrying(signal("AHL"), { inlet: pulse(0, 5, 10, 20) })
+      .carrying(signal("AHL"), { diffusion: 30, inlet: pulse(0, 5, 10, 20) })
       .removingCellsWhere(abs(cell.y).greaterThan(50))
       .removingCellsWhere(cell.x.lessThan(-10));
     expect(environment.toJSON()).toEqual({
@@ -300,6 +300,7 @@ describe("an environment", () => {
         { signal: "nutrient", diffusion: 40, inlet: { initial: 10 } },
         {
           signal: "AHL",
+          diffusion: 30,
           inlet: { initial: 0, times: [10, 20], values: [5, 0] },
         },
       ],
@@ -374,7 +375,9 @@ describe("a model builder", () => {
         "https://identifiers.org/taxonomy/562",
       )
       .reference("Model", "bqmodel:isDescribedBy", "https://doi.org/10.1000/x")
-      .inside(dish().carrying(nutrient).resolvedAt([2, 2, 0.75]))
+      .inside(
+        dish().carrying(nutrient, { diffusion: 40 }).resolvedAt([2, 2, 0.75]),
+      )
       .inoculate(ecoli, [
         {
           position: [1, 0, 0],
