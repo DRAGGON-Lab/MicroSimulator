@@ -187,6 +187,8 @@ structure InRange (reach : ℝ) (state : model.State) : Prop where
     |(state.cell i).mark.divisionLength| ≤ reach
   /-- no lineage is attached farther out -/
   anchor_le : ∀ i, ‖(state.cell i).mark.anchor‖ ≤ reach
+  /-- no pole has more links than it has sites -/
+  links_le : ∀ i up, (state.cell i).mark.links up ≤ model.environment.adhesion.sites
   /-- the reach bounds the biomass -/
   biomass_le : state.biomass ≤ Real.pi * limits.thinnest ^ 2 * reach
 
@@ -237,14 +239,26 @@ structure Bears (now : model.Posture) : Prop where
   /-- a cell is as long as its compression leaves it -/
   rod_eq : ∀ i, now.rod i = (now.cell i).pressed
   /-- the forces are those of the contacts -/
-  forces_eq : ∀ i, now.g i = model.contacts.on (fun j => (now.cell j).mark.who)
-    (fun j => (now.rod j).place) i
+  forces_eq : ∀ i, now.g i = model.pushing (fun j => (now.cell j).mark) now.rod i
 
 /-- A load presses. -/
 theorem Bears.load_nonneg {now : model.Posture} (bears : model.Bears now) (i : now.alive) :
     0 ≤ (now.g i).load := by
   rw [bears.forces_eq i]
-  exact Contacts.load_on_nonneg _ _ i
+  exact Contacts.load_on_nonneg _ _ i _
+
+/-- **The most that the links of a cell pull with.** -/
+noncomputable def mostPull (model : Model) : ℝ :=
+  2 * (((model.environment.adhesion.sites : ℕ) : ℝ) * model.linkLaw.strength)
+
+/-- It is not negative. -/
+theorem mostPull_nonneg : 0 ≤ model.mostPull :=
+  mul_nonneg zero_le_two (mul_nonneg (Nat.cast_nonneg _) model.linkLaw.strength_nonneg)
+
+/-- The links of a cell in range pull with no more. -/
+theorem InRange.norm_pulled_le (within : InRange limits reach now.toState) (i : now.alive)
+    (x : RodPlace ℝ³) : ‖(model.pulled (now.cell i).mark x).1‖ ≤ model.mostPull :=
+  LinkLaw.norm_pull_le (within.links_le i) _ x
 
 /-- What the load on a cell leaves of its growth. -/
 noncomputable def shareOf (now : model.Posture) (i : now.alive) : ℝ :=

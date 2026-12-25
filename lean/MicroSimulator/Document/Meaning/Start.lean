@@ -50,6 +50,8 @@ structure IsStart (state : model.State) : Prop where
   /-- the properties of a cell are in the range of its strain -/
   properties : ∀ i, (model.rangeOf (state.cell i).mark.strain).Holds
     (model.strain (state.cell i).mark.strain) (state.cell i).mark.property
+  /-- no pole has more links than it has sites -/
+  links_le : ∀ i up, (state.cell i).mark.links up ≤ model.environment.adhesion.sites
   /-- no concentration is negative -/
   c_nonneg : ∀ k, 0 ≤ state.c k
   /-- each signal has a greatest concentration -/
@@ -421,6 +423,7 @@ theorem isStart_founding (sound : model.isSound) (u : ℕ → ℕ → unitInterv
   · exact fun _ _ => rfl
   · exact fun i s => foundedCell_nonneg sound _ _ _ _ _ s
   · exact fun i => holds_foundedCell sound _ (List.mem_cons_of_mem _ (founder_mem i)) _ _ _
+  · exact fun _ _ => Nat.zero_le _
   · exact fun k => fieldOf_nonneg _ (model.startLevel_nonneg k)
   · exact fun k => fieldOf_mem _ (model.exists_abs_startLevel_le k).choose_spec
   · exact fun _ => rfl

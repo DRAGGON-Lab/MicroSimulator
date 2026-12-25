@@ -169,6 +169,8 @@ def unsoundParts : List String :=
     "with properties drawn at random") ++
   model.unclung labels ++
   model.unchained labels ++
+  need model.sticks ("the adhesion of cells to surfaces needs mechanics, and a reach above " ++
+    "zero, over which the rate at which links bind falls") ++
   need model.isSupplied ("the ports may draw more from a reservoir than they return and its " ++
     "feed replaces, or their speeds do not tell how much")
 
@@ -217,12 +219,11 @@ def uncovered : List String :=
   need model.coversFeedback
     ("a flow that is solved again as the cells move, where mechanics is off, or where cells " ++
       "that swim by a signal may turn the flow between two pressures around, and with it the " ++
-      "media that enter") ++
-  need (model.environment.adhesion.strength = 0) "adhesion to surfaces"
+      "media that enter")
 
 theorem uncovered_eq_nil : model.uncovered = [] ↔ model.isCovered := by
   simp only [uncovered, isCovered, List.append_eq_nil_iff, need_eq_nil, uncoveredDevice_eq_nil,
-    Bool.and_eq_true, decide_eq_true_eq]
+    Bool.and_eq_true]
 
 /-- **A document passes the check exactly when there is no reason that it should not.** -/
 theorem validates_iff :
@@ -234,7 +235,10 @@ theorem validates_iff :
   rw [covered]
   simp only [validates, unsound, isSettled, keepsAssigned, List.append_eq_nil_iff, each_eq_nil,
     need_eq_nil, Bool.and_eq_true, decide_eq_true_eq, parts]
-  tauto
+  exact ⟨fun ⟨⟨⟨⟨settled, keeps⟩, drawn⟩, covered⟩, sound⟩ =>
+    ⟨⟨⟨⟨settled, fun s other v becomes => keeps s other becomes v⟩, drawn⟩, sound⟩, covered⟩,
+      fun ⟨⟨⟨⟨settled, keeps⟩, drawn⟩, sound⟩, covered⟩ =>
+        ⟨⟨⟨⟨settled, fun s other becomes v => keeps s other v becomes⟩, drawn⟩, covered⟩, sound⟩⟩
 
 end Model
 

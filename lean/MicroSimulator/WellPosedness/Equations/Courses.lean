@@ -177,16 +177,23 @@ theorem markStrain_eq (i : start.alive) :
   rw [congrFun senses.cell_eq i]
   rfl
 
-/-- Others push and pull a cell as they did at the start. -/
-theorem who_eq (i : start.alive) : (motion.cell t i).mark.who = (start.cell i).mark.who := by
+/-- A cell keeps its mark. -/
+theorem mark_eq (i : start.alive) : (motion.cell t i).mark = (start.cell i).mark := by
   rw [congrFun senses.cell_eq i]
   rfl
+
+/-- Others push and pull a cell as they did at the start. -/
+theorem who_eq (i : start.alive) : (motion.cell t i).mark.who = (start.cell i).mark.who :=
+  congrArg Mark.who (senses.mark_eq i)
 
 /-- What pushes on a cell is what pushes at these places. -/
 theorem push_eq (i : start.alive) : motion.g t i = pushOf s.2 i :=
   (senses.bears.forces_eq i).trans
-    (congrArg₂ (fun kind x => model.contacts.on kind x i) (funext senses.who_eq)
-      (funext senses.place_eq))
+    (congrArg₂ (fun (kind : start.alive → Fin model.names.strains × Tips) x =>
+      model.contacts.on kind x i (model.pulled (motion.cell t i).mark (x i)))
+        (funext senses.who_eq) (funext senses.place_eq) |>.trans
+          (congrArg (fun mark => model.contacts.on _ _ i (model.pulled mark (placeOf s.2 i)))
+            (senses.mark_eq i)))
 
 /-- A cell is as crowded as its numbers have it. -/
 theorem crowdedBy_eq (i : start.alive) : crowdedBy (postureAt motion t) i = crowdOf s.2 i :=
@@ -229,8 +236,8 @@ theorem shortening_eq (ofCells : IsOfCells s.2) (i : start.alive) :
   · rfl
   · have none := Bool.eq_false_iff.mpr pushes
     have free : pushOf s.2 i = ⟨0, 0, 0, 0⟩ := by
-      unfold pushOf
-      rw [contacts_eq_none model none, Contacts.on_none]
+      unfold pushOf pullOn
+      rw [contacts_eq_none model none, model.pulled_eq_zero none, Contacts.on_none]
     rw [free, ofCells.compressionOf_eq i, ofCells.unpressed none i]
     simp [press, yieldRate]
 
@@ -316,12 +323,29 @@ theorem shedding_eq (i : start.alive) (m : Fin model.names.strains) :
   rw [senses.readingOf_eq i, ← senses.strain_eq i, ← congrFun senses.cell_eq i]
   rfl
 
+/-- Links bind at the rate that its numbers have. -/
+theorem binding_eq (i : start.alive) (up : Bool) :
+    model.binding (postureAt motion t) i up = bindOf s i up :=
+  congrArg₂ (fun (mark : Mark model.names) x => if model.linkLaw.strength = 0 then 0 else
+    ((model.environment.adhesion.bindingRate : ℚ) : ℝ) *
+      model.contacts.touch (model.environment.adhesion.reach : ℚ) x up *
+        (model.environment.adhesion.sites - mark.links up : ℕ))
+    (senses.mark_eq i) (senses.place_eq i)
+
+/-- And they let go at the rate that its numbers have. -/
+theorem unbinding_eq (i : start.alive) (up : Bool) :
+    model.unbinding (postureAt motion t) i up = unbindOf s i up :=
+  congrArg₂ (fun (mark : Mark model.names) x => (mark.links up : ℝ) *
+    bellRate (model.environment.adhesion.unbindingRate : ℚ)
+      (model.environment.adhesion.forceScale : ℚ) ‖model.linkLaw.force (mark.linkedAt up) x up‖)
+    (senses.mark_eq i) (senses.place_eq i)
+
 /-- The random events of a cell have the rates that its numbers have. -/
 theorem hazard_eq (i : start.alive) (sort : model.names.Chance) :
     model.hazard (postureAt motion t) i sort = hazardOf s i sort := by
   cases sort
   exacts [senses.tumbling_eq i, senses.reacting_eq i _ _, senses.meeting_eq i _,
-    senses.shedding_eq i _]
+    senses.shedding_eq i _, senses.binding_eq i _, senses.unbinding_eq i _]
 
 /-- The cell grows as its numbers have it. -/
 theorem growing_eq (i : start.alive) : model.growing (postureAt motion t) i = growthOf s i := by
@@ -423,17 +447,14 @@ theorem unit_of_integrates {limits : model.Limits} {reach : ℝ}
   -- the places stay in a ball
   have continuous : ContinuousOn (fun t => (s t).2) (Icc 0 T) :=
     continuousOn_pi.mpr fun j => (numbers j).continuousOn T_nonneg
-  have places : Continuous fun z : Number start → ℝ => placeOf z :=
-    (locallyLipschitz_placeOf (limits := limits) (reach := reach)
-      (start := start)).continuous.comp
-        ((continuous_const (y := Alike.self inRange)).prodMk
-          ((continuous_const (y := (0 : start.alive → Fin model.names.signals → ℝ))).prodMk
-            continuous_id))
   obtain ⟨R, R_le⟩ := isCompact_Icc.exists_bound_of_continuousOn
-    (places.comp_continuousOn continuous)
+    ((continuous_placeOf inRange).comp_continuousOn continuous)
+  -- and so does what the links of the cell do
+  obtain ⟨P, P_le⟩ := isCompact_Icc.exists_bound_of_continuousOn
+    ((continuous_pullOn inRange i).comp_continuousOn continuous)
   obtain ⟨A, A_nonneg, near⟩ := Contacts.exists_inner_turn_le (viscosity_pos model)
     (friction_nonneg model) limits.thinnest_pos (isRegular_of_isSound sound limits)
-      (max R U) (fun j => (start.cell j).mark.who) i
+      (max (max R P) U) (fun j => (start.cell j).mark.who) i
   have law : Integrates T (fun t => axisOf (s t).2 i) fun t =>
       turnOf (s t).2 i (w t i).2 :=
     integrates_coordinates.mpr fun j => numbers (i, .axis j)
@@ -443,7 +464,9 @@ theorem unit_of_integrates {limits : model.Limits} {reach : ℝ}
   · rw [inner_zero_right, abs_zero]
     positivity
   · exact near _ (placeOf_mem (Alike.self inRange, (0, (s u).2))
-      ((R_le u u_mem).trans (le_max_left _ _))) _ (model.crowding_nonneg _ i) _
+      ((R_le u u_mem).trans ((le_max_left _ _).trans (le_max_left _ _)))) _
+        ((P_le u u_mem).trans ((le_max_right _ _).trans (le_max_left _ _))) _
+        (model.crowding_nonneg _ i) _
         ((norm_snd_le _).trans ((w_le u u_mem i).trans (le_max_right _ _))) _ rfl
 
 /-- **Numbers that obey the laws are those of cells**, if they start so and no length, compression,
@@ -478,8 +501,7 @@ noncomputable def motionOf (p : ℝ → Fin model.names.signals → model.device
     (z : ℝ → Number start → ℝ) : MotionFrom start where
   cell t := cellOf (z t)
   rod t i := (cellOf (z t) i).pressed
-  g t := model.contacts.on (fun i => (start.cell i).mark.who) fun i =>
-    (cellOf (z t) i).pressed.place
+  g t := model.pushing (fun i => (start.cell i).mark) fun i => (cellOf (z t) i).pressed
   u t := (flowOf (sensedOf p z t) (model.settings (start.t + t))).1
   c := p
 

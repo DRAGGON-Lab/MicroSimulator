@@ -30,13 +30,14 @@ def statesInRange (limits : model.Limits) : Set model.State :=
 /-! ### Marks -/
 
 /-- Marks near a mark have its strain and keep what it does, with a division length and an anchor
-near its own. -/
+near its own, and links that hold it near where its own do. -/
 theorem _root_.MicroSimulator.Mark.nhds_eq {names : Vocabulary} (mark : Mark names) :
-    𝓝 mark = comap (fun mark : Mark names => (mark.strain, mark.divisionLength, mark.anchor))
-      (𝓝 (mark.strain, mark.divisionLength, mark.anchor)) ⊓
+    𝓝 mark = comap (fun mark : Mark names =>
+      (mark.strain, mark.divisionLength, mark.anchor, mark.linkedAt))
+        (𝓝 (mark.strain, mark.divisionLength, mark.anchor, mark.linkedAt)) ⊓
         comap Mark.kept (pure mark.kept) := by
   refine (nhds_inf (t₁ := .induced (fun mark : Mark names =>
-    (mark.strain, mark.divisionLength, mark.anchor)) inferInstance)
+    (mark.strain, mark.divisionLength, mark.anchor, mark.linkedAt)) inferInstance)
     (t₂ := .induced Mark.kept ⊥)).trans ?_
   have pure_eq : @nhds _ ⊥ mark.kept = pure mark.kept :=
     congrFun (@nhds_discrete _ ⊥ (@DiscreteTopology.mk _ ⊥ rfl)) _
@@ -47,15 +48,17 @@ section Marks
 variable {names : Vocabulary} {B : Type*} {l : Filter B} {f : B → Mark names} {mark : Mark names}
 
 /-- **Marks come near a mark** if they have in the end its strain and keep what it does, and their
-division lengths and anchors come near its own. -/
+division lengths, their anchors, and the points that hold their poles come near its own. -/
 theorem _root_.MicroSimulator.Mark.tendsto (strain : ∀ᶠ b in l, (f b).strain = mark.strain)
     (kept : ∀ᶠ b in l, (f b).kept = mark.kept)
     (length : Tendsto (fun b => (f b).divisionLength) l (𝓝 mark.divisionLength))
-    (anchor : Tendsto (fun b => (f b).anchor) l (𝓝 mark.anchor)) :
+    (anchor : Tendsto (fun b => (f b).anchor) l (𝓝 mark.anchor))
+    (linkedAt : Tendsto (fun b => (f b).linkedAt) l (𝓝 mark.linkedAt)) :
     Tendsto f l (𝓝 mark) := by
   rw [Mark.nhds_eq]
   exact tendsto_inf.mpr ⟨tendsto_comap_iff.mpr ((tendsto_nhds_of_eventually_eq strain).prodMk_nhds
-    (length.prodMk_nhds anchor)), tendsto_comap_iff.mpr (tendsto_pure.mpr kept)⟩
+    (length.prodMk_nhds (anchor.prodMk_nhds linkedAt))),
+      tendsto_comap_iff.mpr (tendsto_pure.mpr kept)⟩
 
 variable (tendsto : Tendsto f l (𝓝 mark))
 include tendsto
@@ -81,26 +84,63 @@ theorem _root_.Filter.Tendsto.mark_divisionLength :
 theorem _root_.Filter.Tendsto.mark_anchor :
     Tendsto (fun b => (f b).anchor) l (𝓝 mark.anchor) := by
   rw [Mark.nhds_eq] at tendsto
-  exact (tendsto_comap_iff.mp (tendsto_inf.mp tendsto).1).snd_nhds.snd_nhds
+  exact (tendsto_comap_iff.mp (tendsto_inf.mp tendsto).1).snd_nhds.snd_nhds.fst_nhds
+
+/-- The points that hold the poles come near. -/
+theorem _root_.Filter.Tendsto.mark_linkedAt :
+    Tendsto (fun b => (f b).linkedAt) l (𝓝 mark.linkedAt) := by
+  rw [Mark.nhds_eq] at tendsto
+  exact (tendsto_comap_iff.mp (tendsto_inf.mp tendsto).1).snd_nhds.snd_nhds.snd_nhds
 
 end Marks
 
-/-- **The mark that a random event leaves** varies continuously with the mark before. -/
+/-- **Where the links hold a cell after a random event** varies continuously with the mark before
+and the place of the cell. -/
+theorem _root_.Filter.Tendsto.linkedAfter {B : Type*} {l : Filter B} {f : B → Mark model.names}
+    {mark : Mark model.names} {g : B → RodPlace ℝ³} {x : RodPlace ℝ³} (marks : Tendsto f l (𝓝 mark))
+    (places : Tendsto g l (𝓝 x)) (sort : model.names.Chance) :
+    Tendsto (fun b => model.linkedAfter (f b) (g b) sort) l
+      (𝓝 (model.linkedAfter mark x sort)) := by
+  have holds := marks.mark_linkedAt
+  cases sort with
+  | tumble | react | meet | shed | unbind => exact holds
+  | bind up =>
+    refine holds.update up ?_
+    have links : ∀ᶠ b in l, (f b).links up = mark.links up :=
+      marks.mark_kept.mono fun _ kept => congrFun (congrArg (·.2.2.2) kept) up
+    have pole : Tendsto (fun b => poleAt (g b) up) l (𝓝 (poleAt x up)) := by
+      have continuous : Continuous fun x : RodPlace ℝ³ => poleAt x up := by
+        unfold poleAt rodPoint
+        fun_prop
+      exact (continuous.tendsto x).comp places
+    have coordinate {v : B → ℝ³} {w : ℝ³} (near : Tendsto v l (𝓝 w)) (j : Fin 3) :
+        Tendsto (fun b => v b j) l (𝓝 (w j)) := ((PiLp.continuous_apply 2 _ j).tendsto w).comp near
+    refine ((PiLp.continuous_toLp 2 _).tendsto _).comp (tendsto_pi_nhds.mpr fun j => ?_)
+    unfold meanAnchor
+    refine Tendsto.congr' (f₁ := fun b => ((mark.links up : ℝ) * (f b).linkedAt up j +
+      1 * poleAt (g b) up j) / ((mark.links up : ℝ) + 1)) (links.mono fun b same => by
+        simp only [same]) ?_
+    exact ((tendsto_const_nhds.mul (coordinate (tendsto_pi_nhds.mp holds up) j)).add
+        (tendsto_const_nhds.mul (coordinate pole j))).div_const _
+
+/-- **The mark that a random event leaves** varies continuously with the mark before and with the
+place of the cell. -/
 theorem continuous_markAfter (sort : model.names.Chance) :
-    Continuous fun mark : Mark model.names => model.markAfter mark sort := by
-  refine continuous_iff_continuousAt.mpr fun mark => ?_
-  have near := Filter.tendsto_id (x := 𝓝 mark)
+    Continuous fun p : Mark model.names × RodPlace ℝ³ => model.markAfter p.1 p.2 sort := by
+  refine continuous_iff_continuousAt.mpr fun p => ?_
+  obtain ⟨near, places⟩ := And.intro (continuous_fst.tendsto p) (continuous_snd.tendsto p)
   refine Mark.tendsto (near.mark_strain.mono fun _ same => congrArg (model.strainAfter · sort) same)
-    (near.mark_strain.and near.mark_kept |>.mono fun near ⟨(strain : near.strain = _), kept⟩ => ?_)
-    near.mark_divisionLength near.mark_anchor
-  have tips : near.tips = mark.tips := congrArg (·.2.2) kept
+    (near.mark_strain.and near.mark_kept |>.mono fun near ⟨strain, kept⟩ => ?_)
+    near.mark_divisionLength near.mark_anchor (near.linkedAfter places sort)
+  have tips : near.1.tips = p.1.tips := congrArg (·.2.2.1) kept
   refine Prod.ext (propertyAfter_congr strain (congrArg Prod.fst kept) sort) (Prod.ext
-    (show near.fixed = mark.fixed from congrArg (·.2.1) kept) ?_)
-  change model.tipsAfter near sort = model.tipsAfter mark sort
+    (show near.1.fixed = p.1.fixed from congrArg (·.2.1) kept) (Prod.ext ?_
+      (congrArg (model.linksAfter · sort) (congrArg (·.2.2.2) kept))))
+  change model.tipsAfter near.1 sort = model.tipsAfter p.1 sort
   cases sort <;> simp only [tipsAfter, strain, tips]
 
-/-- **The mark of a cell after its change of strain and after its joint lets go** varies
-continuously with the mark before, where the same conditions are due. -/
+/-- **The mark of a cell after its change of strain and after its joint and its links let go**
+varies continuously with the mark before, where the same conditions are due. -/
 theorem continuous_changedMark (due : model.Condition → Prop) :
     Continuous fun mark : Mark model.names => model.changedMark mark due := by
   refine continuous_iff_continuousAt.mpr fun mark => ?_
@@ -108,11 +148,12 @@ theorem continuous_changedMark (due : model.Condition → Prop) :
   refine Mark.tendsto (near.mark_strain.mono fun _ same =>
     congrArg (fun s => model.nextOf s fun k => due (.change k)) same)
     (near.mark_strain.and near.mark_kept |>.mono fun near ⟨(strain : near.strain = _), kept⟩ => ?_)
-    near.mark_divisionLength near.mark_anchor
-  have tips : near.tips = mark.tips := congrArg (·.2.2) kept
+    near.mark_divisionLength near.mark_anchor near.mark_linkedAt
+  have tips : near.tips = mark.tips := congrArg (·.2.2.1) kept
+  have links : near.links = mark.links := congrArg (·.2.2.2) kept
   refine Prod.ext (show near.property = mark.property from congrArg Prod.fst kept) (Prod.ext
     (show near.fixed = mark.fixed from congrArg (·.2.1) kept) ?_)
-  simp only [Mark.kept, changedMark, strain, tips]
+  simp only [Mark.kept, changedMark, strain, tips, links]
 
 /-! ### Colonies alike near a state -/
 
@@ -150,7 +191,8 @@ theorem tendsto_self (inRange : InRange limits reach start) :
   refine tendsto_pi_nhds.mpr fun i => ?_
   exact (tendsto_cell near i).cell_r.prodMk_nhds
     ((tendsto_cell near i).cell_mark.mark_divisionLength.prodMk_nhds
-      (tendsto_cell near i).cell_mark.mark_anchor)
+      ((tendsto_cell near i).cell_mark.mark_anchor.prodMk_nhds
+        (tendsto_cell near i).cell_mark.mark_linkedAt))
 
 /-- The numbers of the cells come near those of the state. -/
 theorem tendsto_numbersOf : Tendsto (fun alike : Alike limits reach start =>
@@ -220,6 +262,7 @@ theorem nhdsWithin_le (inRange : InRange limits reach start) :
     place_le := fun i => (place i).le
     divisionLength_le := fun i bounded => (length i (by rwa [← strain i])).le
     anchor_le := fun i => (anchor i).le
+    links_le := fun i => (within.links_le i)
     biomass_le := biomass.le }
 
 end Alike

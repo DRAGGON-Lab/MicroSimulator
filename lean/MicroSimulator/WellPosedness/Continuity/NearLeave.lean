@@ -56,7 +56,8 @@ noncomputable def Document.Strain.daughter
       property := strain.deals u (strain.biomassShare u parent) parent.mark.property second
       divisionLength := strain.nextDivision (drawFor u second 3) rod.l
       fixed := strain.keepsHeld u parent second
-      tips := parent.mark.tips.daughter name strain.growsInChains second }, 0, 0⟩
+      tips := parent.mark.tips.daughter name strain.growsInChains second
+      links := fun up => if up = second then parent.mark.links up else 0 }, 0, 0⟩
 
 /-- The shares of a division depend on nothing but the numbers drawn. -/
 theorem Document.Strain.α_division (rod : Rod) (room : 2 * rod.r ≤ rod.l) :
@@ -309,7 +310,7 @@ theorem Document.Strain.tendsto_daughter (tendsto : Tendsto f l (𝓝 parent))
     tendsto_const_nhds.mul (tendsto.cell_pressed_l.sub (tendsto_const_nhds.mul tendsto.cell_r))
   have axis := tendsto.cell_p.add (strain.tendsto_turn u tendsto decided second)
   refine Cell.tendsto ?_ ?_ ?_ ?_ ?_ (fun q => ?_) (Mark.tendsto ?_ ?_ ?_
-    tendsto.cell_mark.mark_anchor)
+    tendsto.cell_mark.mark_anchor tendsto.cell_mark.mark_linkedAt)
     (fun _ => .of_forall fun _ => rfl) fun _ => tendsto_const_nhds
   · simp only [Strain.x_daughter]
     exact tendsto.cell_x.add
@@ -333,9 +334,11 @@ theorem Document.Strain.tendsto_daughter (tendsto : Tendsto f l (𝓝 parent))
   · filter_upwards [strain.eventually_deals_eq u tendsto decided second,
       strain.eventually_keepsHeld_eq u tendsto decided second, tendsto.cell_mark.mark_kept]
       with b dealt held kept
-    have tips : (f b).mark.tips = parent.mark.tips := congrArg (·.2.2) kept
-    exact Prod.ext dealt (Prod.ext held
-      (congrArg (Tips.daughter · name strain.growsInChains second) tips))
+    have tips : (f b).mark.tips = parent.mark.tips := congrArg (·.2.2.1) kept
+    have links : (f b).mark.links = parent.mark.links := congrArg (·.2.2.2) kept
+    exact Prod.ext dealt (Prod.ext held (Prod.ext
+      (congrArg (Tips.daughter · name strain.growsInChains second) tips)
+        (congrArg (fun links up => if up = second then links up else 0) links)))
   · simp only [Strain.divisionLength_daughter]
     unfold nextDivision
     cases strain.divisionLength with
@@ -357,7 +360,7 @@ variable {model : Model}
 /-- **The condition is one of the two on which a cell divides.** -/
 def Condition.Divides : model.Condition → Prop
   | .divisionLength | .divisionCondition => True
-  | .death | .change _ | .joint => False
+  | .death | .change _ | .joint | .detach _ => False
 
 /-- **A cell that is due to divide has room.** -/
 theorem room_of_margin {state : model.State} {i : state.alive} {kind : model.Condition}
@@ -375,7 +378,7 @@ theorem room_of_margin {state : model.State} {i : state.alive} {kind : model.Con
       rw [length] at due
       exact sub_nonneg.mp (le_min_iff.mp due).2
   | divisionCondition => exact sub_nonneg.mp (le_min_iff.mp due).2
-  | death | change | joint => exact divides.elim
+  | death | change | joint | detach => exact divides.elim
 
 /-- **A cell that is due to die is gone**, whatever else it is due. -/
 theorem leave_of_dies (draws : Draws model.names.Chance) {state : model.State} {i : state.alive}
@@ -410,7 +413,7 @@ theorem leave_of_divides (draws : Draws model.names.Chance) {state : model.State
     cases kind with
     | divisionLength => exact .inl due
     | divisionCondition => exact .inr due
-    | death | change | joint => exact divides.elim
+    | death | change | joint | detach => exact divides.elim
   have met : ∃ kind, 0 ≤ model.events.margin (settled state) i kind :=
     ⟨kind, due.trans_eq (marginOf_eq i kind)⟩
   rw [leave_eq]
@@ -425,7 +428,7 @@ theorem leave_of_divides (draws : Draws model.names.Chance) {state : model.State
   exact (ite_eq_right (not_le.mpr lives)).trans ((dite_eq_left ⟨room, some⟩).trans rfl)
 
 /-- **A cell that neither dies nor divides, and meets a condition, changes its strain or lets go of
-its joint.** -/
+its joint or of its links.** -/
 theorem leave_of_changes (draws : Draws model.names.Chance) {state : model.State} {i : state.alive}
     (lives : marginOf state i .death < 0)
     (whole : ∀ kind : model.Condition, kind.Divides → marginOf state i kind < 0)
@@ -568,7 +571,8 @@ private theorem tendsto_divide {kind : model.Condition} (divides : kind.Divides)
       marginOf state j .death < 0 ∧ becoming state j = state.cell j :=
     ⟨only _ fun same => by simp [← same, Condition.Divides] at divides,
       becoming_of_not (fun k => only _ fun same => by simp [← same, Condition.Divides] at divides)
-        (only _ fun same => by simp [← same, Condition.Divides] at divides)⟩
+        (only _ fun same => by simp [← same, Condition.Divides] at divides)
+          fun up => only _ fun same => by simp [← same, Condition.Divides] at divides⟩
   have left : ∀ᶠ alike in F, ∃ due : 0 ≤ marginOf alike.state i kind,
       leave draws alike.state i = alike.state.divide i
         ((strainAt i).division u (alike.cell i).pressed
@@ -620,8 +624,8 @@ private theorem tendsto_divide {kind : model.Condition} (divides : kind.Divides)
   · refine (tendsto_c' near).congr' (left.mono fun alike ⟨_, same⟩ => ?_)
     exact (congrArg State.c same).symm
 
-/-- **What near states leave where the cell changes its strain, or lets go of its joint, is near**:
-the same is due in them. -/
+/-- **What near states leave where the cell changes its strain, or lets go of its joint or of its
+links, is near**: the same is due in them. -/
 private theorem tendsto_change {kind : model.Condition} (whole : ¬ kind.Divides)
     (survives : kind ≠ .death) (due : 0 ≤ marginOf start i kind)
     (only : ∀ other, other ≠ kind → marginOf start i other < 0)
@@ -685,6 +689,9 @@ private theorem tendsto_struck (sort : model.names.Chance) (u : ℕ → unitInte
     · subst own
       simpa only [Cell.struck, Function.update_self] using tendsto_const_nhds
     · simpa only [Cell.struck, Function.update_of_ne own] using cell.cell_waited other
+  have place : Tendsto (fun alike => (alike.cell i).pressed.place) F
+      (𝓝 (start.cell i).pressed.place) :=
+    cell.cell_x.prodMk_nhds (cell.cell_p.prodMk_nhds (cell.cell_pressed_l.prodMk_nhds cell.cell_r))
   cases sort with
   | tumble =>
     refine Cell.tendsto cell.cell_x ?_ cell.cell_l cell.cell_r cell.cell_C cell.cell_q
@@ -692,18 +699,9 @@ private theorem tendsto_struck (sort : model.names.Chance) (u : ℕ → unitInte
     refine tendsto_const_nhds.congr fun alike => ?_
     exact congrArg (fun strain => tumbleDirection strain.tumblesInPlane u)
       (strainAt_alike alike i).symm
-  | react s j =>
-    have mark := ((continuous_markAfter (.react s j)).tendsto _).comp cell.cell_mark
+  | react | meet | shed | bind | unbind =>
     exact Cell.tendsto cell.cell_x cell.cell_p cell.cell_l cell.cell_r cell.cell_C cell.cell_q
-      mark chances waited
-  | meet target =>
-    have mark := ((continuous_markAfter (.meet target)).tendsto _).comp cell.cell_mark
-    exact Cell.tendsto cell.cell_x cell.cell_p cell.cell_l cell.cell_r cell.cell_C cell.cell_q
-      mark chances waited
-  | shed m =>
-    have mark := ((continuous_markAfter (.shed m)).tendsto _).comp cell.cell_mark
-    exact Cell.tendsto cell.cell_x cell.cell_p cell.cell_l cell.cell_r cell.cell_C cell.cell_q
-      mark chances waited
+      (((continuous_markAfter _).tendsto _).comp (cell.cell_mark.prodMk_nhds place)) chances waited
 
 /-- **What near cells shed is near**, for the same numbers: nothing, or particles that are near,
 unless a place that is drawn is on an edge. -/
@@ -717,7 +715,7 @@ private theorem tendsto_shedBy (sort : model.names.Chance) (u : ℕ → unitInte
             := by
   have cell := Alike.tendsto_cell near i
   cases sort with
-  | tumble | react | meet => exact .inl ⟨rfl, .of_forall fun _ => rfl⟩
+  | tumble | react | meet | bind | unbind => exact .inl ⟨rfl, .of_forall fun _ => rfl⟩
   | shed m =>
     have strain (alike : Alike limits reach start) :
         (alike.cell i).mark.strain = (start.cell i).mark.strain := alike.strain_eq i
@@ -904,11 +902,11 @@ theorem tendsto_leave (sound : model.isSound) (covered : model.isCovered)
       refine (tendsto_remove near i).congr' ?_
       filter_upwards [dues] with alike past
       exact (leave_of_dies (state := alike.state) (i := i) draws past).symm
-    | change | joint =>
+    | change | joint | detach =>
       exact tendsto_change draws near i id (by simp) past only dues all_only
     | divisionLength | divisionCondition =>
-      rw [IsOnEdge, becoming_of_not (i := i) (fun k => only _ (by simp)) (only _ (by simp))]
-        at decided
+      rw [IsOnEdge, becoming_of_not (i := i) (fun k => only _ (by simp)) (only _ (by simp))
+        fun up => only _ (by simp)] at decided
       refine tendsto_divide draws near i ?_ only all_only past decided dues
       trivial
 

@@ -489,13 +489,15 @@ namespace Model
 
 variable {model : Model} {r₀ : ℝ}
 
-/-- **A cell that is due dies, divides, changes its strain, or lets go of its joint.** -/
+/-- **A cell that is due dies, divides, changes its strain, or lets go of its joint or of its
+links.** -/
 theorem change_of_due {now : model.Posture} {i : now.alive}
     (lives : ¬ 0 ≤ model.margin now i .death)
     (whole : ¬ (2 * (now.cell i).rest.r ≤ (now.cell i).pressed.l ∧
       (0 ≤ model.margin now i .divisionLength ∨ 0 ≤ model.margin now i .divisionCondition)))
     (due : ∃ kind, 0 ≤ model.margin now i kind) :
-    (∃ k, 0 ≤ model.margin now i (.change k)) ∨ 0 ≤ model.margin now i .joint := by
+    (∃ k, 0 ≤ model.margin now i (.change k)) ∨ 0 ≤ model.margin now i .joint ∨
+      ∃ up, 0 ≤ model.margin now i (.detach up) := by
   obtain ⟨kind, past⟩ := due
   cases kind with
   | divisionLength =>
@@ -515,7 +517,8 @@ theorem change_of_due {now : model.Posture} {i : now.alive}
     exact absurd ⟨room, .inr past⟩ whole
   | death => exact absurd past lives
   | change k => exact .inl ⟨k, past⟩
-  | joint => exact .inr past
+  | joint => exact .inr (.inl past)
+  | detach up => exact .inr (.inr ⟨up, past⟩)
 
 /-- **The most events that can still come** in a colony of a document. -/
 noncomputable abbrev potential (draws : Draws model.names.Chance) (W : ℝ) (D : ℕ)
@@ -524,7 +527,7 @@ noncomputable abbrev potential (draws : Draws model.names.Chance) (W : ℝ) (D :
 
 /-- **What an event on a condition leaves**: an orderly state with a lower potential. A division or
 a death leaves less of `2 B - m n`, by at least `m`, and one division or death less to come. A
-change of strain leaves both as they are, and so does a joint that lets go. -/
+change of strain leaves both as they are, and so do a joint and links that let go. -/
 theorem jump_le (lineal : model.isLineal) (r₀_pos : 0 < r₀) {now : model.Posture}
     (orderly : now.IsOrderly r₀) {i : now.alive} (due : ∃ kind, 0 ≤ model.margin now i kind)
     (u : ℕ → unitInterval) :

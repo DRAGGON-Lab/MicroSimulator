@@ -57,17 +57,18 @@ as its biomass is, over a tent of the same radius that fades in the same way.
 
 ## The events of a cell
 
-Five kinds of condition end in an event: the length at which a cell divides, a condition on which
-it divides, its death, a condition on which it becomes a cell of another strain, and a joint at its
-upper tip that is pulled as hard as it is strong. The length of a
-cell is that which it has under its load. A cell divides only when it has room for two new caps, so
+Six kinds of condition end in an event: the length at which a cell divides, a condition on which it
+divides, its death, a condition on which it becomes a cell of another strain, a joint at its upper
+tip that is pulled as hard as it is strong, and links at a pole that are. The length of a cell is
+that which it has under its load. A cell divides only when it has room for two new caps, so
 the margin of both divisions is at most `l - 2r`.
 
 Where a cell meets several conditions at one instant, its death comes before all else. Of the
 changes of strain, which a document lists in order, the first counts. A cell that also divides does
 so as a cell of the new strain, and so do its daughters begin. A cell that changes its strain keeps
 all else: its shape, its species and properties, and the length at which it divides. It keeps its
-joints too, if the new strain grows in chains. The event of a joint is that its cell lets go.
+joints too, if the new strain grows in chains. The event of a joint is that its cell lets go, and
+that of the links of a pole is that all of them do.
 
 A division draws a share for the first daughter, and for each daughter a length at which to divide,
 a factor for each species, and a jitter of its axis of at most a thousandth along each coordinate. A
@@ -75,9 +76,9 @@ strain may also draw the axis itself, any way or across that of the parent. Prop
 copies or molecules are dealt out as `Cells.Dealing` says. The daughters of a cell that is held in
 place are held too, unless the strain anchors its lineage. Then the lineage is attached at one
 place, and only the daughter on that side of the split is held. Where the strain grows in chains, a
-joint holds the daughters to each other, and they keep those of their parent. The numbers drawn for
-an event form one sequence. The first is for the share, and the others alternate between the two
-daughters.
+joint holds the daughters to each other, and they keep those of their parent. Each daughter keeps
+the links of the pole that she inherits, and has none at the new one. The numbers drawn for an event
+form one sequence. The first is for the share, and the others alternate between the two daughters.
 
 The reactions among the molecules of a cell happen at random, each at the rate that its propensity
 states, or not at all where that is negative or where the reaction would take a count below zero.
@@ -94,6 +95,13 @@ A cell sheds particles of matrix, each a cell of another strain. If it sheds the
 biomass `B` in a unit of time, and a particle has the biomass `B₀`, it sheds particles at the rate
 `κ B / B₀`. `Shedding` says where one starts. Its levels and properties are those of a founder that
 states none. Where no place is kept there is no particle.
+
+The poles of a cell stick to surfaces through links, which bind and let go one at a time and at
+random. A free site of a pole binds at the rate that the document states where the pole touches a
+surface, and more slowly the farther it is from one, down to not at all at the reach. A link lets go
+at the rate of Bell's law for the force that it carries. The links of a pole hold it at one point,
+the mean of the points at which they bound, and pull as `Mechanics.Contact.Force.LinkForce` says. A
+cell that is held in place binds as any other does.
 -/
 
 @[expose] public section
@@ -118,22 +126,27 @@ structure Mark (names : Vocabulary) where
   fixed : Bool
   /-- the joints at the two tips -/
   tips : Tips
+  /-- how many links hold each pole to a surface, the upper one for `true` -/
+  links : Bool → ℕ
+  /-- the point at which the links of each pole hold it, where it has any -/
+  linkedAt : Bool → ℝ³
 
-/-- **What a mark keeps**: the values of the properties, whether the cell is held in place, and its
-joints. -/
+/-- **What a mark keeps**: the values of the properties, whether the cell is held in place, its
+joints, and how many links it has. -/
 def Mark.kept {names : Vocabulary} (mark : Mark names) :
-    (Fin names.properties → ℝ) × Bool × Tips :=
-  (mark.property, mark.fixed, mark.tips)
+    (Fin names.properties → ℝ) × Bool × Tips × (Bool → ℕ) :=
+  (mark.property, mark.fixed, mark.tips, mark.links)
 
 /-- **What decides how others push and pull a cell**: its strain and its joints. -/
 def Mark.who {names : Vocabulary} (mark : Mark names) : Fin names.strains × Tips :=
   (mark.strain, mark.tips)
 
 /-- **Marks are close** where their strains and what they keep are the same and their division
-lengths and the places where they are attached are close. A rule may switch on a property, so two
-values of one are never close. -/
+lengths and the places where they are attached, by their lineage or by links, are close. A rule may
+switch on a property, so two values of one are never close. -/
 instance {names : Vocabulary} : TopologicalSpace (Mark names) :=
-  .induced (fun mark => (mark.strain, mark.divisionLength, mark.anchor)) inferInstance ⊓
+  .induced (fun mark => (mark.strain, mark.divisionLength, mark.anchor, mark.linkedAt))
+      inferInstance ⊓
     .induced Mark.kept ⊥
 
 section Rules
@@ -150,6 +163,10 @@ inductive Vocabulary.Chance (names : Vocabulary)
   | meet (target : Fin names.strains)
   /-- the cell sheds a particle of a strain -/
   | shed (matrix : Fin names.strains)
+  /-- a link binds at the upper pole or at the lower one -/
+  | bind (up : Bool)
+  /-- a link of a pole lets go -/
+  | unbind (up : Bool)
   deriving DecidableEq, Fintype
 
 /-- **Each sort of random event has a number**, which is part of the names of what it sheds. -/
@@ -157,15 +174,19 @@ instance (names : Vocabulary) : Encodable names.Chance :=
   .ofLeftInverse
     (fun
       | .tumble => (none : Option (Fin names.strains × Fin names.reactions ⊕
-          Fin names.strains ⊕ Fin names.strains))
+          Fin names.strains ⊕ Fin names.strains ⊕ Bool ⊕ Bool))
       | .react strain j => some (.inl (strain, j))
       | .meet target => some (.inr (.inl target))
-      | .shed matrix => some (.inr (.inr matrix)))
+      | .shed matrix => some (.inr (.inr (.inl matrix)))
+      | .bind up => some (.inr (.inr (.inr (.inl up))))
+      | .unbind up => some (.inr (.inr (.inr (.inr up)))))
     (fun
       | none => .tumble
       | some (.inl (strain, j)) => .react strain j
       | some (.inr (.inl target)) => .meet target
-      | some (.inr (.inr matrix)) => .shed matrix)
+      | some (.inr (.inr (.inl matrix))) => .shed matrix
+      | some (.inr (.inr (.inr (.inl up)))) => .bind up
+      | some (.inr (.inr (.inr (.inr up)))) => .unbind up)
     fun sort => by cases sort <;> rfl
 
 /-- **The counts after a reaction.** -/
@@ -320,6 +341,29 @@ inductive Condition where
   | change (k : Fin model.mostChanges)
   /-- the joint at the upper tip of the cell lets go -/
   | joint
+  /-- the links of the upper pole or of the lower one carry all that they can, and let go -/
+  | detach (up : Bool)
+
+/-- **What the links of a cell do to it** at the place `x`. -/
+noncomputable def pulled (mark : Mark model.names) (x : RodPlace ℝ³) : Pull :=
+  model.linkLaw.pull mark.links mark.linkedAt x
+
+/-- **What pushes and pulls each cell** of a colony of the given marks and rods. -/
+noncomputable def pushing {ι : Type} [Fintype ι] [LinearOrder ι] (mark : ι → Mark model.names)
+    (rod : ι → Rod) (i : ι) : ContactForce :=
+  model.contacts.on (fun j => (mark j).who) (fun j => (rod j).place) i
+    (model.pulled (mark i) (rod i).place)
+
+/-- Without mechanics links do nothing. -/
+theorem pulled_eq_zero (none : model.mechanics.enabled = false) (mark : Mark model.names)
+    (x : RodPlace ℝ³) : model.pulled mark x = 0 :=
+  LinkLaw.pull_eq_zero (by simp [linkLaw, none]) _ _ _
+
+/-- **How far the links of a pole are past what they can carry**, for a cell at the place `x`: by
+how much each would carry more than its strength. A pole without links never lets go. -/
+noncomputable def slipping (mark : Mark model.names) (x : RodPlace ℝ³) (up : Bool) : ℝ :=
+  if mark.links up = 0 then -1
+  else model.linkLaw.tension (mark.linkedAt up) x up - model.linkLaw.strength
 
 /-- **The margin of each condition** of a cell. -/
 noncomputable def margin (now : model.Posture) (i : now.alive) : model.Condition → ℝ
@@ -335,6 +379,7 @@ noncomputable def margin (now : model.Posture) (i : now.alive) : model.Condition
     (model.strainOf now i).marginOf (model.reading now i) ((model.strainOf now i).changeCondition k)
   | .joint =>
     model.contacts.past (fun j => (now.cell j).mark.who) (fun j => (now.rod j).place) i
+  | .detach up => model.slipping (now.cell i).mark (now.rod i).place up
 
 open Classical in
 /-- **The strain that a cell of the strain `s` becomes one of**, where the changes that are due are
@@ -350,17 +395,18 @@ def tipsIn (s next : Fin model.names.strains) (tips : Tips) : Tips :=
   if s = next ∨ (model.strain next).growsInChains then tips else .free
 
 open Classical in
-/-- **The mark of a cell after its change of strain and after its joint lets go**, where the
-conditions that are due are those of which `due` holds. -/
+/-- **The mark of a cell after its change of strain and after its joint and its links let go**,
+where the conditions that are due are those of which `due` holds. -/
 noncomputable def changedMark (mark : Mark model.names) (due : model.Condition → Prop) :
     Mark model.names :=
   let next := model.nextOf mark.strain fun k => due (.change k)
   { mark with
     strain := next
-    tips := model.tipsIn mark.strain next (if due .joint then mark.tips.letGo else mark.tips) }
+    tips := model.tipsIn mark.strain next (if due .joint then mark.tips.letGo else mark.tips)
+    links := fun up => if due (.detach up) then 0 else mark.links up }
 
-/-- **A cell after its change of strain and after its joint lets go**, or as it was where neither is
-due. -/
+/-- **A cell after its change of strain and after its joint and its links let go**, or as it was
+where none of these is due. -/
 noncomputable def changed (now : model.Posture) (i : now.alive) :
     model.names.Cell :=
   { now.cell i with
@@ -494,7 +540,8 @@ variable (model : Model)
 
 open Classical in
 /-- **What an event leaves.** A cell that is due to die leaves the colony. One that is due to
-divide, and has room, divides. Any other changes its strain or lets go of its joint. -/
+divide, and has room, divides. Any other changes its strain, or lets go of its joint or its
+links. -/
 noncomputable def jump (now : model.Posture) (i : now.alive) (u : ℕ → unitInterval) :
     model.State :=
   let cell := now.cell i
@@ -511,7 +558,8 @@ noncomputable def jump (now : model.Posture) (i : now.alive) (u : ℕ → unitIn
         property := strain.deals u (strain.biomassShare u cell) next.property second
         divisionLength := strain.nextDivision (drawFor u second 3) (length second)
         fixed := strain.keepsHeld u cell second
-        tips := next.tips.daughter i strain.growsInChains second }
+        tips := next.tips.daughter i strain.growsInChains second
+        links := fun up => if up = second then next.links up else 0 }
   else now.toState.change i next
 
 /-- **A cell with this mark stays where it is**: it is held in place, or the model has no
@@ -571,19 +619,55 @@ theorem shedding_nonneg (now : model.Posture) (i : now.alive) (m : Fin model.nam
   mul_nonneg (le_max_right _ _)
     (div_nonneg (now.cell i).rest.B_pos.le (model.particleRod m 0).B_pos.le)
 
+/-- **The rate at which links bind at a pole**: that of one site, for each that is free, times how
+near the pole is to a surface. Links that carry nothing do not bind. -/
+noncomputable def binding (now : model.Posture) (i : now.alive) (up : Bool) : ℝ :=
+  if model.linkLaw.strength = 0 then 0 else
+    ((model.environment.adhesion.bindingRate : ℚ) : ℝ) *
+      model.contacts.touch (model.environment.adhesion.reach : ℚ) (now.rod i).place up *
+        (model.environment.adhesion.sites - (now.cell i).mark.links up : ℕ)
+
+/-- A rate is not negative. -/
+theorem binding_nonneg (now : model.Posture) (i : now.alive) (up : Bool) :
+    0 ≤ model.binding now i up := by
+  unfold binding
+  split_ifs
+  · exact le_rfl
+  · have rate : (0 : ℝ) ≤ (model.environment.adhesion.bindingRate : ℚ) := by
+      exact_mod_cast model.environment.adhesion.bindingRate.2
+    exact mul_nonneg (mul_nonneg rate (Contacts.touch_mem _ _ _ _).1) (Nat.cast_nonneg _)
+
+/-- **The rate at which the links of a pole let go**, one at a time: that of Bell's law for the
+force that each carries, for each of them. -/
+noncomputable def unbinding (now : model.Posture) (i : now.alive) (up : Bool) : ℝ :=
+  (now.cell i).mark.links up *
+    bellRate (model.environment.adhesion.unbindingRate : ℚ)
+      (model.environment.adhesion.forceScale : ℚ)
+      ‖model.linkLaw.force ((now.cell i).mark.linkedAt up) (now.rod i).place up‖
+
+/-- A rate is not negative. -/
+theorem unbinding_nonneg (now : model.Posture) (i : now.alive) (up : Bool) :
+    0 ≤ model.unbinding now i up := by
+  have rate : (0 : ℝ) ≤ (model.environment.adhesion.unbindingRate : ℚ) := by
+    exact_mod_cast model.environment.adhesion.unbindingRate.2
+  exact mul_nonneg (Nat.cast_nonneg _) (mul_nonneg rate (Real.exp_pos _).le)
+
 /-- **The rate of the random events** of each sort. -/
 noncomputable def hazard (now : model.Posture) (i : now.alive) : model.names.Chance → ℝ
   | .tumble => model.tumbling now i
   | .react s j => model.reacting now i s j
   | .meet target => model.meeting now i target
   | .shed m => model.shedding now i m
+  | .bind up => model.binding now i up
+  | .unbind up => model.unbinding now i up
 
 /-- A rate is not negative. -/
 theorem hazard_nonneg (now : model.Posture) (i : now.alive) (sort : model.names.Chance) :
     0 ≤ model.hazard now i sort := by
   cases sort
   exacts [model.tumbling_nonneg now i, model.reacting_nonneg now i _ _,
-    Strain.meeting_nonneg _ _ _ _ i, model.shedding_nonneg now i _]
+    Strain.meeting_nonneg _ _ _ _ i, model.shedding_nonneg now i _,
+    model.binding_nonneg now i _, model.unbinding_nonneg now i _]
 
 open Classical in
 /-- **The properties of a cell after a random event**: one reaction changes its counts, where they
@@ -591,7 +675,7 @@ allow it, and all else leaves them. -/
 noncomputable def propertyAfter (mark : Mark model.names) (sort : model.names.Chance) :
     Fin model.names.properties → ℝ :=
   match sort with
-  | .tumble | .meet _ | .shed _ => mark.property
+  | .tumble | .meet _ | .shed _ | .bind _ | .unbind _ => mark.property
   | .react s j => ((model.strain s).reactions j).elim mark.property fun reaction =>
     if mark.strain = s ∧ reaction.IsAllowed mark.property then reaction.after mark.property
     else mark.property
@@ -601,49 +685,64 @@ strain may change so, and its own after all else. -/
 def strainAfter (s : Fin model.names.strains) :
     model.names.Chance → Fin model.names.strains
   | .meet target => if (model.strain s).mayMeet target then target else s
-  | .tumble | .react .. | .shed _ => s
+  | .tumble | .react .. | .shed _ | .bind _ | .unbind _ => s
 
 /-- **The joints of a cell after a random event**: those that its strain keeps where its neighbors
 change that, and its own after all else. -/
 def tipsAfter (mark : Mark model.names) : model.names.Chance → Tips
   | .meet target =>
     model.tipsIn mark.strain (model.strainAfter mark.strain (.meet target)) mark.tips
-  | .tumble | .react .. | .shed _ => mark.tips
+  | .tumble | .react .. | .shed _ | .bind _ | .unbind _ => mark.tips
 
-/-- **The mark of a cell after a random event.** -/
-noncomputable def markAfter (mark : Mark model.names) (sort : model.names.Chance) :
-    Mark model.names :=
+/-- **How many links each pole has after a random event**: one more at a pole where one binds, as
+long as a site is free, and one less where one lets go. -/
+def linksAfter (links : Bool → ℕ) : model.names.Chance → Bool → ℕ
+  | .bind up => Function.update links up (min (links up + 1) model.environment.adhesion.sites)
+  | .unbind up => Function.update links up (links up - 1)
+  | .tumble | .react .. | .meet _ | .shed _ => links
+
+/-- **Where the links of each pole hold it after a random event**, for a cell at the place `x`. A
+link binds at rest, at the end of the centerline, and moves the point that its pole is held at to
+the mean of those at which the links bound. -/
+noncomputable def linkedAfter (mark : Mark model.names) (x : RodPlace ℝ³) :
+    model.names.Chance → Bool → ℝ³
+  | .bind up => Function.update mark.linkedAt up (WithLp.toLp 2 fun j =>
+      meanAnchor (mark.links up : ℝ) 1 (mark.linkedAt up j) (poleAt x up j))
+  | .tumble | .react .. | .meet _ | .shed _ | .unbind _ => mark.linkedAt
+
+/-- **The mark of a cell after a random event**, for a cell at the place `x`. -/
+noncomputable def markAfter (mark : Mark model.names) (x : RodPlace ℝ³)
+    (sort : model.names.Chance) : Mark model.names :=
   { mark with
     strain := model.strainAfter mark.strain sort
     tips := model.tipsAfter mark sort
-    property := model.propertyAfter mark sort }
+    property := model.propertyAfter mark sort
+    links := model.linksAfter mark.links sort
+    linkedAt := model.linkedAfter mark x sort }
 
 /-- **What a cell is after a random event** of each sort. One that tumbles faces a direction that is
-drawn, a reaction changes the counts of its cell, and neighbors change its strain. -/
+drawn, a reaction changes the counts of its cell, neighbors change its strain, and links bind and
+let go. -/
 noncomputable def struck (cell : model.names.Cell) (sort : model.names.Chance)
     (u : ℕ → unitInterval) :
     model.names.Cell :=
   match sort with
   | .tumble => cell.tumbled .tumble _
     (norm_tumbleDirection (model.strain cell.mark.strain).tumblesInPlane u)
-  | .react s j => { cell.struck (.react s j) with
-    mark := model.markAfter cell.mark (.react s j) }
-  | .meet target => { cell.struck (.meet target) with
-    mark := model.markAfter cell.mark (.meet target) }
-  | .shed m => { cell.struck (.shed m) with mark := model.markAfter cell.mark (.shed m) }
+  | sort => { cell.struck sort with mark := model.markAfter cell.mark cell.pressed.place sort }
 
 /-- A random event leaves its cell as one does. -/
 theorem isStruck_struck (cell : model.names.Cell) (sort : model.names.Chance)
     (u : ℕ → unitInterval) :
     (model.struck cell sort u).IsStruck cell sort := by
   cases sort
-  exacts [cell.isStruck_tumbled _ _, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩]
+  case tumble => exact cell.isStruck_tumbled _ _
+  all_goals exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-/-- It keeps its mark but for its strain, its counts, and its joints. -/
+/-- It keeps its mark but for its strain, its counts, its joints, and its links. -/
 theorem mark_struck (cell : model.names.Cell) (sort : model.names.Chance)
     (u : ℕ → unitInterval) :
-    (model.struck cell sort u).mark = model.markAfter cell.mark sort := by
+    (model.struck cell sort u).mark = model.markAfter cell.mark cell.pressed.place sort := by
   cases sort <;> rfl
 
 /-- **A cell that a strain founds** with the shape `rod`, for the numbers `u`. It starts with a
@@ -663,7 +762,9 @@ noncomputable def foundedCell (strain : Fin model.names.strains) (founder : Foun
       divisionLength := (model.strain strain).nextDivision (u 0) (founder.length : ℚ)
       anchor := anchor
       fixed := founder.fixed
-      tips := .free }
+      tips := .free
+      links := 0
+      linkedAt := 0 }
   chances := 0
   waited := 0
 
@@ -754,8 +855,9 @@ def IsChanceOnEdge (cell : model.names.Cell) (sort : model.names.Chance)
       ((model.strain cell.mark.strain).jitter = .xy) u
   | _ => False
 
-/-- **The events of a document**: divisions, deaths, and changes of strain on their conditions, and
-reactions, tumbles, changes of strain on contact, and the shedding of matrix at random. -/
+/-- **The events of a document**: divisions, deaths, changes of strain, and joints and links that
+let go on their conditions, and reactions, tumbles, changes of strain on contact, the shedding of
+matrix, and links that bind and let go at random. -/
 noncomputable def events :
     Events model.device (Fin model.names.signals) (Fin model.names.species)
       model.names.Chance (Mark model.names) where
@@ -861,7 +963,7 @@ noncomputable def coupled :
       model.names.Chance (Mark model.names) where
   rules := model.rules
   Fixed mark := model.holds mark = true
-  contact := model.contacts.law model.presses_contacts Mark.who
+  contact := model.contacts.law model.presses_contacts Mark.who model.pulled
   drag := .crowded (model.environment.viscosity : ℚ) (model.environment.friction : ℚ) model.crowding
     (Rat.cast_pos.mpr model.environment.viscosity.2)
     (by exact_mod_cast model.environment.friction.2) model.crowding_nonneg

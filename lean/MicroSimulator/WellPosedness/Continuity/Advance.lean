@@ -34,8 +34,7 @@ contacts push as they do where the cells lie. -/
 noncomputable def settled (state : model.State) : model.Posture where
   toState := state
   rod i := (state.cell i).pressed
-  g := model.contacts.on (fun i => (state.cell i).mark.who) fun i =>
-    (state.cell i).pressed.place
+  g := model.pushing (fun i => (state.cell i).mark) fun i => (state.cell i).pressed
 
 /-- A solution is in the posture of its state. -/
 theorem postureAt_eq_settled {start : model.State} {T t : ℝ} {motion : MotionFrom start}
@@ -43,11 +42,9 @@ theorem postureAt_eq_settled {start : model.State} {T t : ℝ} {motion : MotionF
     postureAt motion t = settled (postureAt motion t).toState := by
   have rods : motion.rod t = fun i => (motion.cell t i).pressed :=
     funext (solves.rod_eq_pressed t_mem)
-  have forces : motion.g t = model.contacts.on
-      (fun i => (motion.cell t i).mark.who) fun i => (motion.cell t i).pressed.place := by
-    refine (funext (bears solves t_mem).forces_eq).trans ?_
-    exact congrArg (fun rod : start.alive → Rod => model.contacts.on
-      (fun j => (motion.cell t j).mark.who) fun j => (rod j).place) rods
+  have forces : motion.g t =
+      model.pushing (fun i => (motion.cell t i).mark) fun i => (motion.cell t i).pressed :=
+    (funext (bears solves t_mem).forces_eq).trans (congrArg (model.pushing _) rods)
   unfold postureAt Motion.posture settled
   rw [forces, rods]
 
@@ -57,8 +54,7 @@ theorem postureAt_eq_settled {start : model.State} {T t : ℝ} {motion : MotionF
 noncomputable def rest (start : model.State) : MotionFrom start where
   cell _ := start.cell
   rod _ i := (start.cell i).pressed
-  g _ := model.contacts.on (fun i => (start.cell i).mark.who) fun i =>
-    (start.cell i).pressed.place
+  g _ := model.pushing (fun i => (start.cell i).mark) fun i => (start.cell i).pressed
   u _ := 0
   c _ k := WithLp.toLp 2 (start.c k, 0)
 
@@ -190,8 +186,8 @@ theorem leave_eq (draws : Draws model.names.Chance) (i : state.alive) :
     leave draws state i = model.events.after draws (settled state) i :=
   dite_eq_left i.2
 
-/-- **A cell of a state after its change of strain and after its joint lets go**, or as it is where
-neither is due. -/
+/-- **A cell of a state after its change of strain and after its joint and its links let go**, or as
+it is where none of these is due. -/
 noncomputable def becoming (state : model.State) (i : state.alive) :
     model.names.Cell :=
   { state.cell i with
@@ -203,12 +199,14 @@ theorem changed_settled (i : state.alive) : model.changed (settled state) i = be
   simp only [marginOf_eq]
   rfl
 
-/-- A cell to which no change of strain is due, and whose joint holds, stays as it is. -/
+/-- A cell to which no change of strain is due, and whose joint and links hold, stays as it is. -/
 theorem becoming_of_not {i : state.alive} (stays : ∀ k, marginOf state i (.change k) < 0)
-    (holds : marginOf state i .joint < 0) : becoming state i = state.cell i := by
+    (holds : marginOf state i .joint < 0) (sticks : ∀ up, marginOf state i (.detach up) < 0) :
+    becoming state i = state.cell i := by
+  have sticks (up) : ¬ 0 ≤ marginOf state i (.detach up) := not_le.mpr (sticks up)
   unfold becoming changedMark tipsIn
   simp only [nextOf_of_not fun k => not_le.mpr (stays k), ite_eq_right (not_le.mpr holds), true_or,
-    ite_true]
+    ite_true, sticks, ite_false]
 
 /-- **The event of a cell is on an edge**, for given draws, if it has this cause. -/
 def IsOnEdge (draws : Draws model.names.Chance) (state : model.State) (i : state.alive) :

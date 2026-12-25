@@ -40,6 +40,13 @@ variable {E : Type*} [NormedAddCommGroup E]
 /-- The point of a rod's centerline at the place `s` along its axis. -/
 def rodPoint [NormedSpace ℝ E] (x : RodPlace E) (s : ℝ) : E := x.1 + s • x.2.1
 
+/-- Which way along the axis a pole lies, the upper one or the lower. -/
+def poleSide (up : Bool) : ℝ := if up then 1 else -1
+
+/-- **The end of a rod's centerline** at its upper pole or at its lower one. -/
+noncomputable def poleAt [NormedSpace ℝ E] (x : RodPlace E) (up : Bool) : E :=
+  rodPoint x (poleSide up * (x.2.2.1 / 2))
+
 /-- A coordinate that is bounded and moves no farther than its argument is steady. -/
 theorem IsSteady.of_coordinate {X F : Type*} [PseudoMetricSpace X] [NormedAddCommGroup F]
     {S : Set X} {f : X → F} {B : ℝ} (bounded : ∀ x ∈ S, ‖f x‖ ≤ B)

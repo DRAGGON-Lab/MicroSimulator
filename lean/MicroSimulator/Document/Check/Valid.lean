@@ -502,6 +502,13 @@ def chains : Bool :=
   decide (∀ s, (model.strain s).jointStrength = 0 ∨ (model.mechanics.enabled = true ∧
     (model.strain s).divisionAxis = .same ∧ (model.strain s).tumbling = none))
 
+/-- **Cells can stick to surfaces** where links carry force: cells push, and a pole binds within
+some distance of a wall, over which the rate falls to zero. At a reach of zero it would jump
+instead. -/
+def sticks : Bool :=
+  model.environment.adhesion.strength = 0 ||
+    model.mechanics.enabled && decide (0 < model.environment.adhesion.reach)
+
 /-! ### Pools of molecules -/
 
 /-- **Two properties are linked** where a reaction changes both, or where a division deals out
@@ -739,7 +746,7 @@ def opensApart : Bool :=
 def isSound : Bool :=
   decide (∀ s, (model.strain s).isSound (model.rangeOf s)) &&
     model.isTame && model.fits && model.opensApart && model.isLineal && model.isPooled &&
-    model.holdsMatrix && model.clings && model.chains && model.isSupplied
+    model.holdsMatrix && model.clings && model.chains && model.sticks && model.isSupplied
 
 variable {model} in
 /-- **What the check says of a model**, one fact for each condition. -/
@@ -769,7 +776,7 @@ variable {model} in
 /-- **A sound model meets every condition.** -/
 theorem facts (sound : model.isSound) : Facts model := by
   simp only [isSound, Bool.and_eq_true, decide_eq_true_eq] at sound
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨strain, tame⟩, fits⟩, opens⟩, lineal⟩, pooled⟩, matrix⟩, clings⟩, _⟩,
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨strain, tame⟩, fits⟩, opens⟩, lineal⟩, pooled⟩, matrix⟩, clings⟩, _⟩, _⟩,
     supplied⟩ := sound
   exact ⟨strain, tame, fits, opens, lineal, pooled, matrix, by simpa [Model.clings] using clings,
     supplied⟩
@@ -822,18 +829,16 @@ def coversFeedback : Bool :=
 /-- **Covered models**: those whose every feature has a meaning in the library. Their cells grow,
 swim, tumble, push on each other and on walls, exchange signals, play out reactions among their
 molecules, divide, stay joined in chains, change their strain on a condition or on contact, shed
-matrix, hold on to each other, slow what diffuses among them, and die. They do not stick to
-surfaces. Fluid may flow through their
-chamber, and answer them. -/
+matrix, hold on to each other and to surfaces, slow what diffuses among them, and die. Fluid may
+flow through their chamber, and answer them. -/
 def isCovered : Bool :=
-  model.coversDevice && model.coversFeedback && model.environment.adhesion.strength = 0
+  model.coversDevice && model.coversFeedback
 
 variable {model} in
 /-- The device of a covered model is covered, and so is what the cells do to its flow. -/
 theorem covers_of_isCovered (covered : model.isCovered) :
     model.coversDevice ∧ model.coversFeedback := by
-  simp only [isCovered, Bool.and_eq_true] at covered
-  exact covered.1
+  simpa only [isCovered, Bool.and_eq_true] using covered
 
 /-! ### The check -/
 

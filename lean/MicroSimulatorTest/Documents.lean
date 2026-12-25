@@ -265,6 +265,21 @@ def hundred : Positive := ⟨100, by norm_num⟩
 -- cells that do not push cannot pull
 #guard !(sticky (some hundred) none none { enabled := false }).isSound
 
+/-- The culture in a chamber with a floor that its cells stick to, by links that bind within the
+stated reach. -/
+def gripping (reach : ℚ≥0) (mechanics : Mechanics := {}) : Model :=
+  { culture with
+    environment := { culture.environment with
+      adhesion := { strength := 10, reach, bindingRate := 2, unbindingRate := 1, forceScale := 5,
+                    sites := 8 } }
+    mechanics := mechanics }
+
+#guard (gripping (1 / 20)).validates
+-- a pole that binds only where it touches does so at a rate that jumps
+#guard !(gripping 0).isSound
+-- cells that do not push are not held either
+#guard !(gripping (1 / 20) { enabled := false }).isSound
+
 /-- The same culture with daughters that lie across their parent, or any way. -/
 def crossing (axis : DivisionAxis) : Model :=
   { pushing with strain := fun _ => { cell with divisionAxis := axis } }
@@ -328,6 +343,9 @@ def answered (statesSpeed : Bool) : Model :=
 -- the flow may answer the cells where a port states its speed, and its cells push
 #guard (answered true).validates
 #guard !{ answered true with mechanics := { enabled := false } }.isCovered
+-- links hold cells in a flow that answers them, too
+#guard { answered true with environment := { (answered true).environment with
+  adhesion := (gripping (1 / 20)).environment.adhesion } }.validates
 -- between two pressures the cells could turn it around, which makes no difference where the same
 -- medium enters and leaves
 #guard (answered false).validates

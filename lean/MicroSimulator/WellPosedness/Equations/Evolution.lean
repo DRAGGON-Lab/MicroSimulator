@@ -79,7 +79,8 @@ theorem C_eq (none : model.mechanics.enabled = false) (unpressed : ∀ i, (start
     intro s s_mem
     have free : motion.g s i = ⟨0, 0, 0, 0⟩ := by
       refine ((bears solves s_mem).forces_eq i).trans ?_
-      rw [contacts_eq_none model none]
+      unfold pushing
+      rw [contacts_eq_none model none, model.pulled_eq_zero none]
       exact Contacts.on_none _ _ _
     have wide : 2 * r ≤ (motion.rod s i).L := by
       have same : (motion.rod s i).r = r :=
@@ -217,7 +218,7 @@ theorem exists_inRange {t : ℝ} (t_mem : t ∈ Icc 0 T) :
     fun none => C_eq solves none (inRange.unpressed none) t_mem,
     fun i s => solves.species_nonneg t t_mem i s, fun k => solves.c_nonneg k t t_mem,
     fun k => (solves.c_bounded k).imp fun _ le => le t t_mem, fun i => ?_, fun i => ?_,
-    fun i _ => ?_, anchor_le, ?_⟩⟩
+    fun i _ => ?_, anchor_le, fun i up => ?_, ?_⟩⟩
   · exact (inRange.orderly.thick i).trans_eq (solves.radius t t_mem i).symm
   · refine le_of_le_of_eq ?_ ((solves.waits i sort).eq t t_mem).symm
     rw [solves.cell_start]
@@ -238,6 +239,7 @@ theorem exists_inRange {t : ℝ} (t_mem : t ∈ Icc 0 T) :
     exact inRange.mark_mem i
   · exact place_le i
   · exact length_le i
+  · exact (congrFun (congrArg Mark.links (mark i)) up).trans_le (inRange.links_le i up)
   · have mass : state.biomass ≤ Real.pi * limits.thinnest ^ 2 *
         (|state.biomass| / (Real.pi * limits.thinnest ^ 2)) := by
       rw [mul_div_cancel₀ _ pos.ne']

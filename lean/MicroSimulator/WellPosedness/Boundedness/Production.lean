@@ -397,14 +397,47 @@ theorem exists_hazard_le (sound : model.isSound) (covered : model.isCovered) (K 
     (2 * Real.pi * limits.thinnest ^ 3))
   have all_shed : 0 ≤ ∑ m, Χ m := Finset.sum_nonneg fun m _ => Χ_nonneg m
   have Ν_nonneg : 0 ≤ Ν := by positivity
+  -- what the links of a cell do, of which it has as many as its poles have sites
+  set sites : ℝ := ((model.environment.adhesion.sites : ℕ) : ℝ)
+  have k_nonneg : (0 : ℝ) ≤ (model.environment.adhesion.bindingRate : ℚ) := by
+    exact_mod_cast model.environment.adhesion.bindingRate.2
+  have k₀_nonneg : (0 : ℝ) ≤ (model.environment.adhesion.unbindingRate : ℚ) := by
+    exact_mod_cast model.environment.adhesion.unbindingRate.2
+  have scale_nonneg : (0 : ℝ) ≤ (model.environment.adhesion.forceScale : ℚ) := by
+    exact_mod_cast model.environment.adhesion.forceScale.2
+  set Ρ : ℝ := (model.environment.adhesion.bindingRate : ℚ) * 1 * sites +
+    sites * bellRate (model.environment.adhesion.unbindingRate : ℚ)
+      (model.environment.adhesion.forceScale : ℚ) model.linkLaw.strength
+  have bell_nonneg (f : ℝ) : 0 ≤ bellRate ((model.environment.adhesion.unbindingRate : ℚ) : ℝ)
+      ((model.environment.adhesion.forceScale : ℚ) : ℝ) f :=
+    mul_nonneg k₀_nonneg (Real.exp_pos _).le
+  have sites_nonneg : 0 ≤ sites := Nat.cast_nonneg _
+  have binds_nonneg : 0 ≤ ((model.environment.adhesion.bindingRate : ℚ) : ℝ) * 1 * sites := by
+    positivity
+  have lets_nonneg := mul_nonneg sites_nonneg (bell_nonneg model.linkLaw.strength)
+  have Ρ_nonneg : 0 ≤ Ρ := add_nonneg binds_nonneg lets_nonneg
   suffices bound : ∀ (reach : ℝ) (now : model.Posture) (_ : InRange limits reach now.toState)
       (_ : model.Bears now), (∀ v, quantities now.toState reach v ≤ K) → ∀ i sort,
         model.hazard now i sort ≤ Λ + ∑ j, Λ' j ∨ model.hazard now i sort ≤ Μ ∨
-          model.hazard now i sort ≤ Ν by
-    refine ⟨Λ + ∑ j, Λ' j + Μ + Ν, by positivity, fun reach now range bears le i sort => ?_⟩
-    rcases bound reach now range bears le i sort with le | le | le <;> linarith
+          model.hazard now i sort ≤ Ν ∨ model.hazard now i sort ≤ Ρ by
+    refine ⟨Λ + ∑ j, Λ' j + Μ + Ν + Ρ, by positivity, fun reach now range bears le i sort => ?_⟩
+    rcases bound reach now range bears le i sort with le | le | le | le <;>
+      linarith
   intro reach now range bears le i sort
   cases sort with
+  | bind up =>
+    refine .inr (.inr (.inr (le_trans ?_ (le_add_of_nonneg_right lets_nonneg))))
+    change model.binding now i up ≤ _
+    unfold binding
+    split_ifs
+    · exact binds_nonneg
+    · exact mul_le_mul (mul_le_mul_of_nonneg_left (Contacts.touch_mem _ _ _ _).2 k_nonneg)
+        (Nat.cast_le.mpr (Nat.sub_le _ _)) (Nat.cast_nonneg _) (by positivity)
+  | unbind up =>
+    refine .inr (.inr (.inr (le_trans ?_ (le_add_of_nonneg_left binds_nonneg))))
+    exact mul_le_mul (Nat.cast_le.mpr (range.links_le i up)) (mul_le_mul_of_nonneg_left
+      (Real.exp_le_exp.mpr (div_le_div_of_nonneg_right (LinkLaw.norm_force_le _ _ _)
+        scale_nonneg)) k₀_nonneg) (bell_nonneg _) sites_nonneg
   | meet target =>
     refine .inr (.inl ((Strain.meeting_le _ target _ _ i).trans (mul_le_mul
       (Finset.single_le_sum (fun s _ => each_nonneg s) (Finset.mem_univ _)) ?_
@@ -419,8 +452,8 @@ theorem exists_hazard_le (sound : model.isSound) (covered : model.isCovered) (K 
     have reach_le : reach ≤ |K| := (le .colony).trans (le_abs_self K)
     have value := (shed m reach now range bears le i).trans
       (Finset.single_le_sum (fun m _ => Χ_nonneg m) (Finset.mem_univ m))
-    refine .inr (.inr (mul_le_mul (max_le value all_shed) ?_
-      (div_nonneg (now.cell i).rest.B_pos.le (model.particleRod m 0).B_pos.le) all_shed))
+    refine .inr (.inr (.inl (mul_le_mul (max_le value all_shed) ?_
+      (div_nonneg (now.cell i).rest.B_pos.le (model.particleRod m 0).B_pos.le) all_shed)))
     exact div_le_div₀ (by positivity) ((B_le_biomass i).trans (range.biomass_le.trans
       (mul_le_mul_of_nonneg_left reach_le (by positivity)))) (by positivity)
         (le_B_particleRod limits m 0)
@@ -489,7 +522,7 @@ theorem exists_reacting_le (sound : model.isSound) (covered : model.isCovered)
         model.gainOf p sort * model.hazard now i sort ≤
           C * total (model.production (.count p)) (quantities now.toState reach) := by
     cases sort with
-    | tumble | meet | shed => exact ⟨0, le_rfl, fun _ _ _ _ _ _ => by simp [gainOf]⟩
+    | tumble | meet | shed | bind | unbind => exact ⟨0, le_rfl, fun _ _ _ _ _ _ => by simp [gainOf]⟩
     | react s j =>
       obtain ⟨C, C_nonneg, rate⟩ := exists_value_le limits covered
         (fun s reading _ => (model.strain s).valueOf reading 0 (rule j s))
@@ -668,7 +701,8 @@ private theorem exists_flowing_le (sound : model.isSound) (covered : model.isCov
   have D_nonneg : 0 ≤ D := by positivity
   set B₀ := 2 * Real.pi * limits.thinnest ^ 3
   have B₀_pos : 0 < B₀ := by positivity
-  set H := A * (1 + 1 / (2 * limits.thinnest))
+  have P_nonneg := model.mostPull_nonneg
+  set H := A * (1 + 1 / (2 * limits.thinnest)) + model.mostPull with H_eq
   have H_nonneg : 0 ≤ H := by positivity
   refine ⟨C * (1 + (4 * D + 9 * (D * S) + 4 * (H / B₀))), by positivity,
     fun reach t now range bears solves within => ?_⟩
@@ -709,10 +743,13 @@ private theorem exists_flowing_le (sound : model.isSound) (covered : model.isCov
           field_simp
       _ ≤ _ := mul_le_mul_of_nonneg_left mass D_nonneg
   have force_le (i : now.alive) : ‖(now.g i).F‖ ≤ H * T := by
-    have le := F_le (fun j => (now.cell j).mark.who) reach _ (range.places_mem bears) i
-    rw [← bears.forces_eq i, Fintype.card_coe] at le
+    have le := (congrArg (fun g : ContactForce => ‖g.F‖) (bears.forces_eq i)).trans_le
+      (F_le (fun j => (now.cell j).mark.who) reach _ (range.places_mem bears) i _)
+    rw [Fintype.card_coe] at le
     refine le.trans ?_
-    rw [mul_assoc]
+    rw [H_eq, add_mul, mul_assoc]
+    refine add_le_add ?_ ((range.norm_pulled_le i _).trans
+      (le_mul_of_one_le_right P_nonneg (by linarith)))
     refine mul_le_mul_of_nonneg_left (le_trans ?_ (mul_le_mul_of_nonneg_left T_ge
       (by positivity))) A_nonneg
     have split : (1 + 1 / (2 * limits.thinnest)) * (1 + reach) =
@@ -864,7 +901,9 @@ theorem exists_drifting_le (sound : model.isSound) (covered : model.isCovered) (
     obtain ⟨U, U_nonneg, felt_le⟩ := exists_felt_le limits sound covered pushes K
     obtain ⟨S, S_nonneg, swimming_le⟩ := exists_swimming_le limits sound covered K
     obtain ⟨E, E_nonneg, part⟩ := exists_total_le_of_subset (spread_subset pushes)
-    refine ⟨A * (1 + 1 / (2 * limits.thinnest)) * E + 3 * (U + S * E), by positivity,
+    have P_nonneg := model.mostPull_nonneg
+    set P := model.mostPull
+    refine ⟨A * (1 + 1 / (2 * limits.thinnest) + P) * E + 3 * (U + S * E), by positivity,
       fun reach t now range bears solves within => ?_⟩
     have reach_nonneg := range.reach_nonneg
     have quantities_nonneg := range.quantities_nonneg
@@ -874,17 +913,22 @@ theorem exists_drifting_le (sound : model.isSound) (covered : model.isCovered) (
       part _ quantities_nonneg
     refine (pi_norm_le_iff_of_nonneg (by positivity)).mpr fun i => ?_
     have crowd := crowdedBy_nonneg (model := model) now.toPosture i
-    have slow := drift_le (fun j => (now.cell j).mark.who) reach _ (range.places_mem bears) i
-      (crowdedBy (model := model) now.toPosture i) crowd
-    rw [← bears.forces_eq i, Fintype.card_coe] at slow
-    have pushed : A * (1 + reach + now.alive.card) ≤
-        A * (1 + 1 / (2 * limits.thinnest)) * E * T := by
+    have slow := (congrArg (fun g => ‖drift _ _ _ (now.rod i).place 0 g‖)
+      (bears.forces_eq i)).trans_le (drift_le (fun j => (now.cell j).mark.who) reach _
+        (range.places_mem bears) i (crowdedBy (model := model) now.toPosture i) _ crowd)
+    rw [Fintype.card_coe] at slow
+    have pulls := range.norm_pulled_le i (now.rod i).place
+    have pushed : A * (1 + reach + now.alive.card +
+        ‖(model.pulled (now.cell i).mark (now.rod i).place).1‖) ≤
+          A * (1 + 1 / (2 * limits.thinnest) + P) * E * T := by
       rw [mul_assoc, mul_assoc]
       refine mul_le_mul_of_nonneg_left (le_trans ?_ (mul_le_mul_of_nonneg_left
         ((one_add_reach_le limits range).trans spreads) (by positivity))) A_nonneg
       have cells := range.card_le
-      have split : (1 + 1 / (2 * limits.thinnest)) * (1 + reach) =
-          1 + reach + (reach / (2 * limits.thinnest) + 1 / (2 * limits.thinnest)) := by ring
+      have split : (1 + 1 / (2 * limits.thinnest) + P) * (1 + reach) =
+          1 + reach + (reach / (2 * limits.thinnest) + 1 / (2 * limits.thinnest)) +
+            (P + P * reach) := by ring
+      have : 0 ≤ P * reach := by positivity
       have positive : 0 ≤ 1 / (2 * limits.thinnest) := by positivity
       linarith
     unfold drifting

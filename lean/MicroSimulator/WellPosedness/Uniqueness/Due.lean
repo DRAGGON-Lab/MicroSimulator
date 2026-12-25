@@ -44,6 +44,7 @@ noncomputable def marginAt (s : Sensed start) (i : start.alive) : model.Conditio
   | .death => conditionOf s i (strainAt i).death
   | .change k => conditionOf s i ((strainAt i).changeCondition k)
   | .joint => model.contacts.past (fun j => (start.cell j).mark.who) (placeOf s.2) i
+  | .detach up => model.slipping (start.cell i).mark (placeOf s.2 i) up
 
 /-- The margins of a motion are those of what its cells sense. -/
 theorem margin_eq {t : ℝ} {s : Sensed start} (senses : Senses motion t s) (i : start.alive)
@@ -60,6 +61,8 @@ theorem margin_eq {t : ℝ} {s : Sensed start} (senses : Senses motion t s) (i :
   | joint =>
     exact congrArg₂ (fun who x => model.contacts.past who x i) (funext senses.who_eq)
       (funext senses.place_eq)
+  | detach up =>
+    exact congrArg₂ (model.slipping · · up) (senses.mark_eq i) (senses.place_eq i)
   | divisionLength | divisionCondition =>
     simp only [margin, marginAt, strain_eq, condition_eq, cell_eq]
     rfl
@@ -140,6 +143,15 @@ theorem continuous_marginAt_alike (i : start.alive) (kind : model.Condition) :
     simp only [Alike.who_eq]
     exact (Contacts.continuous_past model.contacts (fun j => (start.cell j).mark.who) i).comp
       (locallyLipschitz_placeOf (limits := limits) (reach := reach)).continuous
+  | detach up =>
+    unfold slipping
+    simp only [Alike.links_eq]
+    split_ifs
+    · exact continuous_const
+    · exact (model.linkLaw.locallyLipschitz_tension
+        ((LipschitzWith.eval i).locallyLipschitz.comp locallyLipschitz_placeOf)
+          ((LipschitzWith.eval up).locallyLipschitz.comp (locallyLipschitz_linkedAt i))
+            up).continuous.sub continuous_const
 
 /-- Every margin of one colony varies continuously with what its cells sense. -/
 theorem continuous_marginAt (inRange : InRange limits reach start) (i : start.alive)
@@ -188,10 +200,12 @@ theorem exists_senses (sound : model.isSound) (covered : model.isCovered)
 
 /-- There are finitely many kinds of condition. -/
 instance : Finite model.Condition := by
-  refine Finite.of_injective (β := Option (Option (Option (Option (Fin model.mostChanges)))))
+  refine Finite.of_injective
+    (β := Option (Option (Option (Option (Fin model.mostChanges ⊕ Bool)))))
     (fun kind => match kind with
       | .divisionLength => none | .divisionCondition => some none | .death => some (some none)
-      | .joint => some (some (some none)) | .change k => some (some (some (some k)))) ?_
+      | .joint => some (some (some none)) | .change k => some (some (some (some (.inl k))))
+      | .detach up => some (some (some (some (.inr up))))) ?_
   intro a b
   cases a <;> cases b <;> simp
 

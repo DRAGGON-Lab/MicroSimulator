@@ -247,16 +247,18 @@ theorem supplies_flowOf (sound : model.isSound) (covered : model.isCovered)
 
 variable {limits : model.Limits} {reach : ℝ}
 
-/-- What is steady for the places of a colony, along the push of the ports too. -/
-private theorem steady_push {F V : Type*} [NormedAddCommGroup F] [NormedAddCommGroup V]
-    {f : (start.alive → RodPlace ℝ³) × V → F}
+/-- What is steady for the places of a colony and two more quantities, along the push of the ports
+too. -/
+private theorem steady_push {F V W : Type*} [NormedAddCommGroup F] [NormedAddCommGroup V]
+    [NormedAddCommGroup W] {f : (start.alive → RodPlace ℝ³) × V × W → F}
     (steady : ∀ R, IsSteady
-      (coloniesWithin start.alive limits.thinnest limits.thickest R ×ˢ {C : V | ‖C‖ ≤ R}) f)
-    {C : Alike limits reach start × model.Settings × Sensed start → V} (hC : LocallyLipschitz C) :
+      (coloniesWithin start.alive limits.thinnest limits.thickest R ×ˢ {C : V × W | ‖C‖ ≤ R}) f)
+    {C : Alike limits reach start × model.Settings × Sensed start → V} (hC : LocallyLipschitz C)
+    {D : Alike limits reach start × model.Settings × Sensed start → W} (hD : LocallyLipschitz D) :
     LocallyLipschitz fun p : Alike limits reach start × model.Settings × Sensed start =>
-      f (placeOf (start := p.1.state) p.2.2.2, C p) :=
-  locallyLipschitz_steady steady (LipschitzWith.prod_fst.locallyLipschitz.prodMk
-    (LipschitzWith.prod_snd.comp LipschitzWith.prod_snd).locallyLipschitz) hC
+      f (placeOf (start := p.1.state) p.2.2.2, C p, D p) :=
+  locallyLipschitz_steady_pair steady (LipschitzWith.prod_fst.locallyLipschitz.prodMk
+    (LipschitzWith.prod_snd.comp LipschitzWith.prod_snd).locallyLipschitz) hC hD
 
 /-- What the ports state, along all that the flow follows. -/
 private theorem locallyLipschitz_settings : LocallyLipschitz
@@ -298,12 +300,12 @@ private theorem locallyLipschitz_R : LocallyLipschitz
       (standingOf (start := p.1.state) answers p.2.2.2 i).R := by
   unfold standingOf obstruction
   simp only [Alike.holds_eq, Alike.pushOf_eq]
-  exact LocallyLipschitz.at_any (W := model.Settings) (locallyLipschitz_steady_place fun R =>
+  exact LocallyLipschitz.at_any (W := model.Settings) (locallyLipschitz_steady (fun R =>
     Contacts.isSteady_holdBack _ (viscosity_pos model) (friction_nonneg model)
       limits.thinnest_pos (isRegular_of_isSound sound limits)
         (fun x => model.crowding_nonneg x i)
           (fun R => model.isSteady_crowding limits.thinnest_pos R i) R
-            (fun j => (start.cell j).mark.who) i)
+            (fun j => (start.cell j).mark.who) i) .id (locallyLipschitz_pullOn i))
 
 /-- And so does its push. -/
 private theorem locallyLipschitz_returnOf : LocallyLipschitz
@@ -319,6 +321,7 @@ private theorem locallyLipschitz_returnOf : LocallyLipschitz
         (fun R => model.isSteady_crowding limits.thinnest_pos R i) R
           (fun j => (start.cell j).mark.who) i)
             (LocallyLipschitz.at_any (W := model.Settings) (locallyLipschitz_swimOf sound i))
+              (LocallyLipschitz.at_any (W := model.Settings) (locallyLipschitz_pullOn i))
 
 /-- The push of a cell, spread by its weights, follows both. -/
 private theorem locallyLipschitz_thrown [IsFiniteMeasure model.device.volume] : LocallyLipschitz

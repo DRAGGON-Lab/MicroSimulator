@@ -45,10 +45,14 @@ noncomputable def centerlineDistance (x y : RodPlace E) : ℝ :=
 noncomputable def surfaceGap (x y : RodPlace E) : ℝ :=
   centerlineDistance x y - (x.2.2.2 + y.2.2.2)
 
-/-- **How near two rods are**, for the distance `ρ` that cells reach over: one where they touch,
-and zero where their surfaces are at least `ρ` apart. -/
+/-- **How near two surfaces are** across a gap, for the distance `ρ` that cells reach over: one
+where they touch, and zero where the gap is at least `ρ`. -/
+noncomputable def nearnessAcross (ρ gap : ℝ) : ℝ :=
+  max (min 1 (1 - gap / ρ)) 0
+
+/-- **How near two rods are.** -/
 noncomputable def nearness (ρ : ℝ) (x y : RodPlace E) : ℝ :=
-  max (min 1 (1 - surfaceGap x y / ρ)) 0
+  nearnessAcross ρ (surfaceGap x y)
 
 variable {ρ : ℝ} {x y : RodPlace E}
 
@@ -63,7 +67,7 @@ theorem nearness_le_one : nearness ρ x y ≤ 1 :=
 /-- **It is one for rods that touch or overlap.** -/
 theorem nearness_eq_one (ρ_pos : 0 < ρ) (touch : surfaceGap x y ≤ 0) : nearness ρ x y = 1 := by
   have := div_nonpos_of_nonpos_of_nonneg touch ρ_pos.le
-  unfold nearness
+  unfold nearness nearnessAcross
   rw [min_eq_left (by linarith), max_eq_left zero_le_one]
 
 /-- **It is zero for rods further apart than cells reach.** -/
@@ -162,6 +166,14 @@ theorem locallyLipschitz_centerlineDistance :
   change -(2 * (1 + B) * dist a b) ≤ _ ∧ _ ≤ 2 * (1 + B) * dist a b
   constructor <;> linarith
 
+/-- **How near two surfaces are has no jump** as the gap between them changes. -/
+theorem locallyLipschitz_nearnessAcross (ρ : ℝ) : LocallyLipschitz (nearnessAcross ρ) := by
+  have scaled : LipschitzWith (Real.nnabs ρ⁻¹) fun a : ℝ => 1 - a / ρ :=
+    .of_dist_le_mul fun a b => by
+      rw [Real.dist_eq, Real.dist_eq, Real.coe_nnabs, ← abs_mul, abs_sub_comm]
+      exact (congrArg abs (by ring)).le
+  exact (scaled.locallyLipschitz.const_min 1).max_const 0
+
 /-- **How near two rods are has no jump.** -/
 theorem locallyLipschitz_nearness (ρ : ℝ) :
     LocallyLipschitz fun q : RodPlace E × RodPlace E => nearness ρ q.1 q.2 := by
@@ -174,10 +186,6 @@ theorem locallyLipschitz_nearness (ρ : ℝ) :
     simpa [one_add_one_eq_two] using both
   have gap : LocallyLipschitz fun q : RodPlace E × RodPlace E => surfaceGap q.1 q.2 :=
     locallyLipschitz_centerlineDistance.sub radii.locallyLipschitz
-  have scaled : LipschitzWith (Real.nnabs ρ⁻¹) fun a : ℝ => 1 - a / ρ :=
-    .of_dist_le_mul fun a b => by
-      rw [Real.dist_eq, Real.dist_eq, Real.coe_nnabs, ← abs_mul, abs_sub_comm]
-      exact (congrArg abs (by ring)).le
-  exact ((scaled.locallyLipschitz.comp gap).const_min 1).max_const 0
+  exact (locallyLipschitz_nearnessAcross ρ).comp gap
 
 end MicroSimulator

@@ -1,17 +1,20 @@
 module
 
 public import MicroSimulator.Mechanics.Contact.Force.JointForce /- JointLaw, Tips -/
+public import MicroSimulator.Mechanics.Contact.Force.LinkForce /- Pull -/
 public import MicroSimulator.Mechanics.Contact.Force.PairForce /- PairLaw -/
 public import MicroSimulator.Mechanics.Contact.Force.Surface /- Surface -/
+public import MicroSimulator.Mechanics.Contact.Geometry.Nearness /- nearnessAcross -/
 
 /-!
 # The forces in a colony
 
 Every two cells of a colony push on each other, and pull where their kinds hold on to each other.
 Every surface pushes on every cell, and a joint pulls the two cells that it holds. `Contacts.on`
-adds up what that does to one cell, as a function of the kinds, the joints, and the places of all.
+adds up what that does to one cell, as a function of the kinds, the joints, and the places of all,
+and of what the links of the cell to surfaces do to it.
 `Contacts.past` says how far the joint at the upper tip of a cell is past its strength, where it
-lets go.
+lets go, and `Contacts.touch` how near a pole of a cell is to the nearest surface, where links bind.
 
 The force between two rods starts from the ends of the stretch that they share, taken along the
 first of them. So the law needs to know which of two cells is the first, and takes the one whose
@@ -164,24 +167,26 @@ namespace Contacts
 
 variable {S : Type} (contacts : Contacts S) {ι : Type} [Fintype ι] [LinearOrder ι] {thin thick : ℝ}
 
-/-- **What is done to cell `i`** of a colony, for the kind and the joints of each cell, `who`, and
-the places `x`. The pulls on a cell take load off it, down to nothing. -/
-noncomputable def on (who : ι → S × Tips) (x : ι → RodPlace ℝ³) (i : ι) : ContactForce where
+/-- **What is done to cell `i`** of a colony, for the kind and the joints of each cell, `who`, the
+places `x`, and what the links of the cell do to it, `pull`. The pulls on a cell take load off it,
+down to nothing. -/
+noncomputable def on (who : ι → S × Tips) (x : ι → RodPlace ℝ³) (i : ι) (pull : Pull) :
+    ContactForce where
   F := (contacts.surfaces.map fun surface => surface.F (x i)).sum +
     pairSum (fun a b q => -(contacts.pair (who a).1 (who b).1).force q)
       (fun a b q => (contacts.pair (who a).1 (who b).1).force q) x i +
     jointSum (fun a => (who a).2) (fun a b q => (contacts.joint (who a).1 (who b).1).force q)
-      (fun a b q => -(contacts.joint (who a).1 (who b).1).force q) x i
+      (fun a b q => -(contacts.joint (who a).1 (who b).1).force q) x i + pull.1
   Q := (contacts.surfaces.map fun surface => surface.Q (x i)).sum +
     pairSum (fun a b q => (contacts.pair (who a).1 (who b).1).firstMoment q)
       (fun a b q => (contacts.pair (who a).1 (who b).1).secondMoment q) x i +
     jointSum (fun a => (who a).2) (fun a b q => (contacts.joint (who a).1 (who b).1).firstMoment q)
-      (fun a b q => (contacts.joint (who a).1 (who b).1).secondMoment q) x i
+      (fun a b q => (contacts.joint (who a).1 (who b).1).secondMoment q) x i + pull.2.1
   load := max 0 ((contacts.surfaces.map fun surface => surface.load (x i)).sum +
     pairSum (fun a b q => (contacts.pair (who a).1 (who b).1).firstLoad q)
       (fun a b q => (contacts.pair (who a).1 (who b).1).secondLoad q) x i +
     jointSum (fun a => (who a).2) (fun a b q => (contacts.joint (who a).1 (who b).1).firstLoad q)
-      (fun a b q => (contacts.joint (who a).1 (who b).1).secondLoad q) x i)
+      (fun a b q => (contacts.joint (who a).1 (who b).1).secondLoad q) x i + pull.2.2)
   pressing := (contacts.surfaces.map fun surface => surface.pressing (x i)).sum
 
 /-- **Contacts that press**: no surface pulls. -/
@@ -209,13 +214,22 @@ private theorem isSteady_surfaces {F : Type*} [NormedAddCommGroup F] {R : ℝ}
     exact ((steady surface List.mem_cons_self).ofCell i).add
       (step fun other mem => steady other (List.mem_cons_of_mem _ mem))
 
-/-- **What contacts do to a cell has no jump** as the colony moves. -/
+/-- **What contacts do to a cell has no jump** as the colony moves and as the pull of its links
+varies. -/
 theorem isSteady_on (thin_pos : 0 < thin) (regular : contacts.IsRegular thin thick) (R : ℝ)
-    (who : ι → S × Tips) (i : ι) : IsSteady (coloniesWithin ι thin thick R)
-        (fun x => (contacts.on who x i).F) ∧
-      IsSteady (coloniesWithin ι thin thick R) (fun x => (contacts.on who x i).Q) ∧
-      IsSteady (coloniesWithin ι thin thick R) (fun x => (contacts.on who x i).load) ∧
-      IsSteady (coloniesWithin ι thin thick R) fun x => (contacts.on who x i).pressing := by
+    (who : ι → S × Tips) (i : ι) :
+    IsSteady (coloniesWithin ι thin thick R ×ˢ {a : Pull | ‖a‖ ≤ R})
+        (fun s => (contacts.on who s.1 i s.2).F) ∧
+      IsSteady (coloniesWithin ι thin thick R ×ˢ {a : Pull | ‖a‖ ≤ R})
+        (fun s => (contacts.on who s.1 i s.2).Q) ∧
+      IsSteady (coloniesWithin ι thin thick R ×ˢ {a : Pull | ‖a‖ ≤ R})
+        (fun s => (contacts.on who s.1 i s.2).load) ∧
+      IsSteady (coloniesWithin ι thin thick R ×ˢ {a : Pull | ‖a‖ ≤ R})
+        fun s => (contacts.on who s.1 i s.2).pressing := by
+  have place {F : Type} [NormedAddCommGroup F] {f : (ι → RodPlace ℝ³) → F}
+      (steady : IsSteady (coloniesWithin ι thin thick R) f) :
+      IsSteady (coloniesWithin ι thin thick R ×ˢ {a : Pull | ‖a‖ ≤ R}) fun s => f s.1 :=
+    steady.along (fun _ within => within.1) fun _ _ => le_max_left _ _
   have force (a b : ι) :=
     (contacts.pair (who a).1 (who b).1).isSteady_force (E := ℝ³) (thick := thick) (R := R) thin_pos
   have moments (a b : ι) :=
@@ -241,28 +255,37 @@ theorem isSteady_on (thin_pos : 0 < thin) (regular : contacts.IsRegular thin thi
       (isSteady_pairSum (fun a b => (loads a b).1) (fun a b => (loads a b).2) i)).add
         (isSteady_jointSum (fun a => (who a).2) (fun a b => (joint_loads a b).1)
           (fun a b => (joint_loads a b).2) i)
-  exact ⟨F, Q, (IsSteady.const 0).max load,
-    isSteady_surfaces Surface.pressing _ (fun _ mem => (regular _ mem).isSteady_pressing R) i⟩
+  refine ⟨(place F).add (.of_coordinate (fun _ within => (norm_fst_le _).trans within.2)
+      fun _ _ => (le_max_left _ _).trans (le_max_right _ _)),
+    (place Q).add (.of_coordinate
+      (fun _ within => ((norm_fst_le _).trans (norm_snd_le _)).trans within.2)
+      fun _ _ => ((le_max_left _ _).trans (le_max_right _ _)).trans (le_max_right _ _)),
+    (IsSteady.const 0).max ((place load).add (.of_coordinate
+      (fun _ within => ((norm_snd_le _).trans (norm_snd_le _)).trans within.2)
+      fun _ _ => ((le_max_right _ _).trans (le_max_right _ _)).trans (le_max_right _ _))),
+    place (isSteady_surfaces Surface.pressing _
+      (fun _ mem => (regular _ mem).isSteady_pressing R) i)⟩
 
 /-- **A load presses and never pulls.** -/
-theorem load_on_nonneg (who : ι → S × Tips) (x : ι → RodPlace ℝ³) (i : ι) :
-    0 ≤ (contacts.on who x i).load :=
+theorem load_on_nonneg (who : ι → S × Tips) (x : ι → RodPlace ℝ³) (i : ι) (pull : Pull) :
+    0 ≤ (contacts.on who x i pull).load :=
   le_max_left _ _
 
 /-- **Surfaces press and never pull.** -/
 theorem pressing_on_nonneg (presses : contacts.Presses) (who : ι → S × Tips)
-    (x : ι → RodPlace ℝ³) (i : ι) :
-    0 ≤ (contacts.on who x i).pressing := by
+    (x : ι → RodPlace ℝ³) (i : ι) (pull : Pull) :
+    0 ≤ (contacts.on who x i pull).pressing := by
   refine List.sum_nonneg fun a a_mem => ?_
   obtain ⟨surface, mem, rfl⟩ := List.mem_map.mp a_mem
   exact (presses surface mem).pressing_nonneg _
 
-/-- **The force on a cell is bounded** by how far out it lies and by how many cells there are. -/
+/-- **The force on a cell is bounded** by how far out it lies and by how many cells there are, and
+by how hard its links pull. -/
 theorem exists_norm_F_le [Finite S] (thin_pos : 0 < thin)
     (regular : contacts.IsRegular thin thick) :
     ∃ A, 0 ≤ A ∧ ∀ {ι : Type} [Fintype ι] [LinearOrder ι] (who : ι → S × Tips) (R : ℝ),
-      ∀ x ∈ coloniesWithin ι thin thick R, ∀ i,
-        ‖(contacts.on who x i).F‖ ≤ A * (1 + R + Fintype.card ι) := by
+      ∀ x ∈ coloniesWithin ι thin thick R, ∀ i pull,
+        ‖(contacts.on who x i pull).F‖ ≤ A * (1 + R + Fintype.card ι) + ‖pull.1‖ := by
   have walls : ∃ A, 0 ≤ A ∧ ∀ R, ∀ x ∈ rodsWithin ℝ³ thin thick R,
       ‖(contacts.surfaces.map fun surface => surface.F x).sum‖ ≤ A * (1 + R) := by
     unfold IsRegular at regular
@@ -314,7 +337,7 @@ theorem exists_norm_F_le [Finite S] (thin_pos : 0 < thin)
     have := (contacts.pair a b).k_nonneg
     have := (contacts.pair a b).hold_nonneg
     exact le_add_of_nonneg_left (by positivity)
-  refine ⟨A + 3 * P, by positivity, fun {ι} _ _ who R x within i => ?_⟩
+  refine ⟨A + 3 * P, by positivity, fun {ι} _ _ who R x within i pull => ?_⟩
   have R_nonneg : 0 ≤ R := (norm_nonneg _).trans (within i).1
   have others : ‖pairSum (fun a b q => -(contacts.pair (who a).1 (who b).1).force q)
       (fun a b q => (contacts.pair (who a).1 (who b).1).force q) x i‖ ≤ Fintype.card ι * P :=
@@ -326,6 +349,7 @@ theorem exists_norm_F_le [Finite S] (thin_pos : 0 < thin)
         Fintype.card ι * (2 * P) :=
     norm_jointSum_le _ P_nonneg (fun a b q => joint_le _ _ q)
       (fun a b q => (norm_neg _).trans_le (joint_le _ _ q)) x i
+  refine (norm_add_le _ _).trans (add_le_add_left ?_ _)
   refine (norm_add_le_of_le (norm_add_le_of_le (A_le R _ (within i)) others) joints).trans ?_
   have : (0 : ℝ) ≤ Fintype.card ι := Nat.cast_nonneg _
   nlinarith [mul_nonneg A_nonneg this, mul_nonneg P_nonneg R_nonneg]
@@ -338,9 +362,9 @@ def none : Contacts S where
   pair _ _ := ⟨0, 1, 0, 1, le_rfl, le_rfl, by norm_num, one_pos⟩
   joint _ _ := ⟨0, 1, le_rfl, zero_le_one⟩
 
-/-- Then nothing is done to any cell. -/
+/-- Then nothing is done to any cell that no link holds. -/
 theorem on_none (who : ι → S × Tips) (x : ι → RodPlace ℝ³) (i : ι) :
-    none.on who x i = ⟨0, 0, 0, 0⟩ := by
+    none.on who x i 0 = ⟨0, 0, 0, 0⟩ := by
   have unmoved (a b : S) (q : RodPlace ℝ³ × RodPlace ℝ³) (side : ℝ) :
       (none.pair a b).pushForce q side = 0 ∧ (none.pair a b).pullForce q side = 0 := by
     constructor
@@ -406,6 +430,42 @@ theorem continuous_past (contacts : Contacts S) (who : ι → S × Tips) (i : ι
 
 end Past
 
+/-! ### Poles that touch -/
+
+section Touch
+
+/-- **How near a pole of a cell is to the nearest surface**, for the distance `ρ` that links reach
+over: one where it touches, and zero where every surface is at least `ρ` away. -/
+noncomputable def touch (contacts : Contacts S) (ρ : ℝ) (x : RodPlace ℝ³) (up : Bool) : ℝ :=
+  (contacts.surfaces.map fun surface => nearnessAcross ρ (surface.gap x up)).foldr max 0
+
+/-- It is between zero and one. -/
+theorem touch_mem (contacts : Contacts S) (ρ : ℝ) (x : RodPlace ℝ³) (up : Bool) :
+    contacts.touch ρ x up ∈ Set.Icc 0 1 := by
+  unfold touch
+  induction contacts.surfaces with
+  | nil => simp
+  | cons surface surfaces step =>
+    exact ⟨le_max_of_le_right step.1,
+      max_le (max_le (min_le_left _ _) zero_le_one) step.2⟩
+
+/-- **It has no jump** as the cell moves. -/
+theorem isSteady_touch (regular : contacts.IsRegular thin thick) (ρ R : ℝ) (up : Bool) :
+    IsSteady (rodsWithin ℝ³ thin thick R) fun x => contacts.touch ρ x up := by
+  unfold touch
+  unfold IsRegular at regular
+  generalize contacts.surfaces = surfaces at regular
+  induction surfaces with
+  | nil => exact .const 0
+  | cons surface surfaces step =>
+    refine .max ?_ (step fun other mem => regular other (List.mem_cons_of_mem _ mem))
+    unfold nearnessAcross
+    simp only [div_eq_mul_inv]
+    exact ((IsSteady.const 1).min ((IsSteady.const 1).sub
+      (((regular surface List.mem_cons_self).isSteady_gap R up).mul (.const _)))).max (.const 0)
+
+end Touch
+
 /-! ### The law -/
 
 /-- **The place of a rod**, of its center, its axis, its length, and its radius. -/
@@ -413,16 +473,17 @@ def _root_.MicroSimulator.Rod.place (rod : Rod) : RodPlace ℝ³ :=
   (rod.x, rod.p, rod.l, rod.r)
 
 /-- **The law of these contacts**: what is done to each cell is the sum over all that push and pull,
-for the kind and the joints of a cell that its mark gives. -/
+for the kind and the joints of a cell, and for the pull of its links, which its mark gives. -/
 noncomputable def law (contacts : Contacts S) (presses : contacts.Presses) {M : Type*}
-    (who : M → S × Tips) : ContactLaw M where
+    (who : M → S × Tips) (pull : M → RodPlace ℝ³ → Pull) : ContactLaw M where
   Exerts rod mark g := ∀ i, g i = contacts.on (fun i => who (mark i)) (fun i => (rod i).place) i
+    (pull (mark i) (rod i).place)
   load_nonneg exerts i := by
     rw [exerts i]
-    exact load_on_nonneg _ _ i
+    exact load_on_nonneg _ _ i _
   pressing_nonneg exerts i := by
     rw [exerts i]
-    exact pressing_on_nonneg presses _ _ i
+    exact pressing_on_nonneg presses _ _ i _
 
 end Contacts
 

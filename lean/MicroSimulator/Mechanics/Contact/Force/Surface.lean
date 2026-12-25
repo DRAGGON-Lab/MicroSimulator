@@ -9,7 +9,8 @@ public import MicroSimulator.Mechanics.Contact.Force.Load /- endsLoad, Obstacle.
 To the rest of a model, a flat wall, a round one, and an obstacle are all a *surface*: something
 that does to a cell, by its place alone, the four things that `ContactForce` lists. It pushes,
 turns, loads, and presses. How hard it presses is the sum of the sizes of its pushes, with which the
-friction on the cell grows.
+friction on the cell grows. A surface also lies at some gap from each pole of a cell, which decides
+how readily links bind there.
 
 `Surface.IsRegular` is what a model needs of a surface among cells with radii from `thin` to
 `thick`. What it does has no jump. A load and a pressing are not negative. And the force grows at
@@ -48,6 +49,8 @@ structure Surface where
   load : RodPlace ℝ³ → ℝ
   /-- how hard the surface presses -/
   pressing : RodPlace ℝ³ → ℝ
+  /-- how far from the surface the cell is at a pole, less than nothing where it overlaps -/
+  gap : RodPlace ℝ³ → Bool → ℝ
 
 namespace Surface
 
@@ -64,6 +67,8 @@ structure IsRegular (surface : Surface) (thin thick : ℝ) : Prop where
   isSteady_load : ∀ R, IsSteady (rodsWithin ℝ³ thin thick R) surface.load
   /-- the pressing has no jump -/
   isSteady_pressing : ∀ R, IsSteady (rodsWithin ℝ³ thin thick R) surface.pressing
+  /-- the gap at a pole has no jump -/
+  isSteady_gap : ∀ R up, IsSteady (rodsWithin ℝ³ thin thick R) fun x => surface.gap x up
   /-- the force grows at most in proportion to how far out the cell is -/
   exists_norm_F_le : ∃ A, 0 ≤ A ∧ ∀ R, ∀ x ∈ rodsWithin ℝ³ thin thick R, ‖surface.F x‖ ≤ A * (1 + R)
 
@@ -77,16 +82,18 @@ structure Presses (surface : Surface) : Prop where
 
 /-! ### Walls that push at the ends -/
 
-/-- **A wall that pushes at both ends** of a cell. -/
-noncomputable def ofEnds (push : ℝ → ℝ³ → ℝ³) : Surface where
+/-- **A wall that pushes at both ends** of a cell, at the given gap from each point. -/
+noncomputable def ofEnds (push : ℝ → ℝ³ → ℝ³) (gap : ℝ → ℝ³ → ℝ) : Surface where
   F := endsForce push
   Q := endsMoment push
   load := endsLoad push
   pressing x := ‖push x.2.2.2 (rodPoint x (-(x.2.2.1 / 2)))‖ +
     ‖push x.2.2.2 (rodPoint x (x.2.2.1 / 2))‖
+  gap x up := gap x.2.2.2 (poleAt x up)
 
 /-- Such a wall presses. -/
-theorem presses_ofEnds (push : ℝ → ℝ³ → ℝ³) : (ofEnds push).Presses where
+theorem presses_ofEnds (push : ℝ → ℝ³ → ℝ³) (gap : ℝ → ℝ³ → ℝ) :
+    (ofEnds push gap).Presses where
   load_nonneg x r_pos :=
     have short_pos : 0 < shortLength x.2.2.2 := by unfold shortLength; positivity
     add_nonneg (contactLoad_nonneg short_pos _ _ _ _) (contactLoad_nonneg short_pos _ _ _ _)
@@ -105,17 +112,24 @@ theorem norm_rodPoint_le {R s : ℝ} {x : RodPlace ℝ³} (within : x ∈ rodsWi
   have := mul_le_of_le_one_right (abs_nonneg s) within.2.1
   linarith [within.1, within.2.2.1.1, within.2.2.1.2]
 
+/-- The gap at a pole is steady where the gap from a point is. -/
+theorem _root_.MicroSimulator.IsSteadyGap.atPole {gap : ℝ → ℝ³ → ℝ}
+    (steady : IsSteadyGap thin thick gap) (R : ℝ) (up : Bool) :
+    IsSteady (rodsWithin ℝ³ thin thick R) fun x => gap x.2.2.2 (poleAt x up) :=
+  steady R _ ((IsSteady.const _).mul isSteady_half)
+
 /-- **A wall that pushes at the ends is regular** where its push on a point is steady and grows at
-most in proportion. -/
-theorem isRegular_ofEnds (thin_pos : 0 < thin) {push : ℝ → ℝ³ → ℝ³}
-    (steady : IsSteadyPush thin thick push) (linear : IsLinearPush thick push) :
-    (ofEnds push).IsRegular thin thick where
+most in proportion, and the gap from a point is steady. -/
+theorem isRegular_ofEnds (thin_pos : 0 < thin) {push : ℝ → ℝ³ → ℝ³} {gap : ℝ → ℝ³ → ℝ}
+    (steady : IsSteadyPush thin thick push) (linear : IsLinearPush thick push)
+    (steady_gap : IsSteadyGap thin thick gap) : (ofEnds push gap).IsRegular thin thick where
   isSteady_F R := (isSteady_endsForce steady R).1
   isSteady_Q R := (isSteady_endsForce steady R).2
   isSteady_load R := isSteady_endsLoad thin_pos steady R
   isSteady_pressing R := by
     have half : IsSteady (rodsWithin ℝ³ thin thick R) fun x => x.2.2.1 / 2 := isSteady_half
     exact (steady R _ half.neg).norm.add (steady R _ half).norm
+  isSteady_gap := steady_gap.atPole
   exists_norm_F_le := by
     obtain ⟨A, A_nonneg, A_le⟩ := linear
     refine ⟨4 * A, by positivity, fun R x within => ?_⟩
@@ -178,14 +192,16 @@ noncomputable def ofObstacle (wall : Obstacle ℝ³) : Surface where
   F := wall.force
   Q := wall.moment
   load := wall.load
-  pressing x := (ofEnds wall.push).pressing x + ‖wall.betweenPush x‖
+  pressing x := (ofEnds wall.push wall.gap).pressing x + ‖wall.betweenPush x‖
+  gap := (ofEnds wall.push wall.gap).gap
 
 /-- An obstacle presses. -/
 theorem presses_ofObstacle (wall : Obstacle ℝ³) : (ofObstacle wall).Presses where
   load_nonneg x r_pos :=
     have short_pos : 0 < shortLength x.2.2.2 := by unfold shortLength; positivity
-    add_nonneg ((presses_ofEnds _).load_nonneg x r_pos) (contactLoad_nonneg short_pos _ _ _ _)
-  pressing_nonneg x := add_nonneg ((presses_ofEnds _).pressing_nonneg x) (norm_nonneg _)
+    add_nonneg ((presses_ofEnds _ wall.gap).load_nonneg x r_pos)
+      (contactLoad_nonneg short_pos _ _ _ _)
+  pressing_nonneg x := add_nonneg ((presses_ofEnds _ wall.gap).pressing_nonneg x) (norm_nonneg _)
 
 /-- **An obstacle is regular.** -/
 theorem isRegular_ofObstacle (thin_pos : 0 < thin) (wall : Obstacle ℝ³) :
@@ -201,12 +217,14 @@ theorem isRegular_ofObstacle (thin_pos : 0 < thin) (wall : Obstacle ℝ³) :
       ((wall.norm_push_le r_mem.1 p).trans (push_le r_mem)).trans
         (le_mul_of_one_le_right (by positivity) (by linarith [norm_nonneg p]))⟩
   have ends := isRegular_ofEnds thin_pos (wall.isSteady_push (thick := thick) thin_pos) linear
+    (wall.isSteady_gap thin_pos)
   refine
     { isSteady_F := fun R => (wall.isSteady_force thin_pos).1
       isSteady_Q := fun R => (wall.isSteady_force thin_pos).2
       isSteady_load := fun R => wall.isSteady_load thin_pos thick R
       isSteady_pressing := fun R =>
         (ends.isSteady_pressing R).add (wall.isSteady_betweenPush thin_pos).norm
+      isSteady_gap := ends.isSteady_gap
       exists_norm_F_le := ?_ }
   obtain ⟨A, A_nonneg, A_le⟩ := ends.exists_norm_F_le
   refine ⟨A + wall.k * (2 * |thick|), by positivity, fun R x within => ?_⟩

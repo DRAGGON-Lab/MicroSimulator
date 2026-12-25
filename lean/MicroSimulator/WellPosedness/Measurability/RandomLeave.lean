@@ -54,11 +54,12 @@ variable {names : Vocabulary}
 /-- The topology of marks comes from a metric. -/
 instance : MetrizableSpace (Mark names) := by
   refine @metrizable_inf_discrete _ _ _ _ _ ⊥ (@DiscreteTopology.mk _ ⊥ rfl)
-    (fun mark : Mark names => (mark.strain, mark.divisionLength, mark.anchor)) Mark.kept ?_
-  rintro ⟨strain, property, length, anchor, fixed, tips⟩
-    ⟨strain', property', length', anchor', fixed', tips'⟩ same
+    (fun mark : Mark names =>
+      (mark.strain, mark.divisionLength, mark.anchor, mark.linkedAt)) Mark.kept ?_
+  rintro ⟨strain, property, length, anchor, fixed, tips, links, linkedAt⟩
+    ⟨strain', property', length', anchor', fixed', tips', links', linkedAt'⟩ same
   simp only [Mark.kept, Prod.mk.injEq] at same
-  obtain ⟨⟨rfl, rfl, rfl⟩, rfl, rfl, rfl⟩ := same
+  obtain ⟨⟨rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl⟩ := same
   rfl
 
 /-- A mark varies continuously with its division length and with the mark that it is made from. -/
@@ -67,6 +68,7 @@ theorem Mark.continuous_withLength :
   refine continuous_iff_continuousAt.mpr fun p => ?_
   exact Mark.tendsto (continuous_fst.tendsto p).mark_strain (continuous_fst.tendsto p).mark_kept
     (continuous_snd.tendsto p) (continuous_fst.tendsto p).mark_anchor
+    (continuous_fst.tendsto p).mark_linkedAt
 
 /-- A mark varies continuously with the one that it is made from by changing its joints. -/
 theorem Mark.continuous_withTips (change : Tips → Tips) :
@@ -77,8 +79,23 @@ theorem Mark.continuous_withTips (change : Tips → Tips) :
     (near.mark_kept.mono fun near kept =>
       Prod.ext (show near.property = mark.property from congrArg Prod.fst kept)
         (Prod.ext (show near.fixed = mark.fixed from congrArg (·.2.1) kept)
-          (congrArg change (show near.tips = mark.tips from congrArg (·.2.2) kept))))
-    near.mark_divisionLength near.mark_anchor
+          (Prod.ext (congrArg change (show near.tips = mark.tips from congrArg (·.2.2.1) kept))
+            (show near.links = mark.links from congrArg (·.2.2.2) kept))))
+    near.mark_divisionLength near.mark_anchor near.mark_linkedAt
+
+/-- A mark varies continuously with the one that it is made from by changing how many links it
+has. -/
+theorem Mark.continuous_withLinks (change : (Bool → ℕ) → Bool → ℕ) :
+    Continuous fun mark : Mark names => { mark with links := change mark.links } := by
+  refine continuous_iff_continuousAt.mpr fun mark => ?_
+  have near := tendsto_id (x := 𝓝 mark)
+  exact Mark.tendsto near.mark_strain
+    (near.mark_kept.mono fun near kept =>
+      Prod.ext (show near.property = mark.property from congrArg Prod.fst kept)
+        (Prod.ext (show near.fixed = mark.fixed from congrArg (·.2.1) kept)
+          (Prod.ext (show near.tips = mark.tips from congrArg (·.2.2.1) kept)
+            (congrArg change (show near.links = mark.links from congrArg (·.2.2.2) kept)))))
+    near.mark_divisionLength near.mark_anchor near.mark_linkedAt
 
 /-- A mark varies continuously with the one that it is made from by stating whether it is held. -/
 theorem Mark.continuous_withFixed (held : Bool) :
@@ -88,8 +105,9 @@ theorem Mark.continuous_withFixed (held : Bool) :
   exact Mark.tendsto near.mark_strain
     (near.mark_kept.mono fun near kept =>
       Prod.ext (show near.property = mark.property from congrArg Prod.fst kept)
-        (Prod.ext rfl (show near.tips = mark.tips from congrArg (·.2.2) kept)))
-    near.mark_divisionLength near.mark_anchor
+        (Prod.ext rfl (show (near.tips, near.links) = (mark.tips, mark.links) from
+          congrArg (·.2.2) kept)))
+    near.mark_divisionLength near.mark_anchor near.mark_linkedAt
 
 /-- Whether a mark is held varies continuously with it. -/
 theorem Mark.continuous_fixed : Continuous (Mark.fixed : Mark names → Bool) :=
@@ -218,8 +236,9 @@ theorem Mark.continuous_withProperty (held : Fin names.properties → ℝ) :
   have near := tendsto_id (x := 𝓝 mark)
   exact Mark.tendsto near.mark_strain
     (near.mark_kept.mono fun near kept => Prod.ext rfl
-      (show (near.fixed, near.tips) = (mark.fixed, mark.tips) from congrArg Prod.snd kept))
-    near.mark_divisionLength near.mark_anchor
+      (show (near.fixed, near.tips, near.links) = (mark.fixed, mark.tips, mark.links) from
+        congrArg Prod.snd kept))
+    near.mark_divisionLength near.mark_anchor near.mark_linkedAt
 
 /-- **The mark that a daughter is dealt** is strongly measurable. -/
 theorem Document.Strain.stronglyMeasurable_dealt {u : Ω → ℕ → unitInterval}
@@ -422,13 +441,17 @@ theorem Document.Strain.stronglyMeasurable_daughter
           divisionLength := strain.nextDivision (drawFor (u ω) second 3)
             (strain.daughterLength (u ω) (parent ω) second)
           fixed := fixed
-          tips := (parent ω).mark.tips.daughter name strain.growsInChains second })
+          tips := (parent ω).mark.tips.daughter name strain.growsInChains second
+          links := fun up => if up = second then (parent ω).mark.links up else 0 })
         (fun fixed => held (measurableSet_singleton fixed))
-        (fun fixed => (Mark.continuous_withTips
-          (Tips.daughter · name strain.growsInChains second)).comp_stronglyMeasurable
-            ((Mark.continuous_withFixed fixed).comp_stronglyMeasurable
-              (Mark.continuous_withLength.comp_stronglyMeasurable
-                ((strain.stronglyMeasurable_dealt numbers share mark second).prodMk divides))))
+        (fun fixed => (Mark.continuous_withLinks
+          fun links up => if up = second then links up else 0).comp_stronglyMeasurable
+            ((Mark.continuous_withTips
+              (Tips.daughter · name strain.growsInChains second)).comp_stronglyMeasurable
+                ((Mark.continuous_withFixed fixed).comp_stronglyMeasurable
+                  (Mark.continuous_withLength.comp_stronglyMeasurable
+                    ((strain.stronglyMeasurable_dealt numbers share mark second).prodMk
+                      divides)))))
         fun _ => rfl)
       fun ω here => ?_)
     (fun sort => each (fun cell => cell.chances sort) (g := fun _ => 0) stronglyMeasurable_const
@@ -620,7 +643,7 @@ theorem Model.stronglyMeasurable_shedBy {model : Model} (sound : model.isSound)
     MeasurableSet {ω | (model.shedBy (parent ω) sort (u ω)).isSome} ∧
       StronglyMeasurable fun ω => (model.shedBy (parent ω) sort (u ω)).getD other := by
   cases sort with
-  | tumble | react | meet => exact ⟨by simp [shedBy], stronglyMeasurable_const⟩
+  | tumble | react | meet | bind | unbind => exact ⟨by simp [shedBy], stronglyMeasurable_const⟩
   | shed m =>
     have parts := Cell.continuous_coordinates.comp_stronglyMeasurable random
     have strains (s) : MeasurableSet {ω | (parent ω).mark.strain = s} :=
@@ -751,6 +774,10 @@ theorem stronglyMeasurable_leave (sound : model.isSound)
     (stronglyMeasurable_choose (chances sort) (h := fun k ω => (draws ω (name, some (sort, k))).2)
       (fun k => ((measurable_pi_apply _).comp random_draws).snd.stronglyMeasurable)
         fun _ => rfl).measurable
+  have place : StronglyMeasurable fun ω => (parent ω).pressed.place :=
+    parts.fst.fst.prodMk (parts.fst.snd.fst.prodMk
+      (((parts.fst.snd.snd.fst.add parts.fst.snd.snd.snd.snd.neg).sup
+        stronglyMeasurable_const).prodMk parts.fst.snd.snd.snd.fst))
   have random_struck (sort) : StronglyMeasurable fun ω =>
       model.struck (parent ω) sort ((draws ω).ofChance name (parent ω) sort) := by
     have numbers := random_numbers sort
@@ -760,9 +787,9 @@ theorem stronglyMeasurable_leave (sound : model.isSound)
         (h := fun s ω => tumbleDirection (model.strain s).tumblesInPlane
           ((draws ω).ofChance name (parent ω) .tumble))
         (fun s => ((measurable_tumbleDirection _).comp numbers).stronglyMeasurable) fun _ => rfl)
-    | react | meet | shed =>
+    | react | meet | shed | bind | unbind =>
       exact Cell.stronglyMeasurable_withMark (Cell.stronglyMeasurable_struck random_parent _)
-        ((continuous_markAfter _).comp_stronglyMeasurable parts.snd.snd.fst)
+        ((continuous_markAfter _).comp_stronglyMeasurable (parts.snd.snd.fst.prodMk place))
   let happens (ω : Ω) : Option model.names.Chance :=
     sortOf fun sort => 0 ≤ excessOf (draws ω) (state ω) name (.inr sort)
   have random_happens (sort) : MeasurableSet {ω | happens ω = sort} := by
@@ -815,7 +842,7 @@ theorem stronglyMeasurable_leave (sound : model.isSound)
       (((MeasurableSet.iUnion fun k => (chances sort k).inter (.const _)).inter
         (measurableSet_mem_alive random found_name).compl).inter
           (stronglyMeasurable_shedBy sound random_parent (random_numbers sort) sort other).1)
-  -- whether it is gone, divides, changes its strain or lets go of its joint, or has a random event
+  -- whether it is gone, divides, changes its strain or lets go, or has a random event
   let divides (ω : Ω) : Prop :=
     ∃ kind : model.Condition, kind.Divides ∧ 0 ≤ marginOf (state ω) name kind
   have random_divides : MeasurableSet {ω | divides ω} := by

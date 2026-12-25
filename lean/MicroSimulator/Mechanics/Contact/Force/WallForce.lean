@@ -76,6 +76,40 @@ def IsSteadyPush (thin thick : ℝ) (push : ℝ → E → E) : Prop :=
   ∀ (R : ℝ) (s : RodPlace E → ℝ), IsSteady (rodsWithin E thin thick R) s →
     IsSteady (rodsWithin E thin thick R) fun x => push x.2.2.2 (rodPoint x (s x))
 
+/-- **The gap to a flat wall** through `o` from the surface of a ball of radius `r` about `p`,
+negative where the two overlap. -/
+noncomputable def planeGap (o n : E) (r : ℝ) (p : E) : ℝ := ⟪n, p - o⟫ - r
+
+/-- **The gap to a round wall** of radius `W` about `o` from a ball inside it. -/
+noncomputable def roundGap (W : ℝ) (o : E) (across : E →L[ℝ] E) (r : ℝ) (p : E) : ℝ :=
+  W - (‖across (p - o)‖ + r)
+
+/-- **A gap without jumps** from the points of the centerlines of cells with radii from `thin` to
+`thick`. -/
+def IsSteadyGap (thin thick : ℝ) (gap : ℝ → E → ℝ) : Prop :=
+  ∀ (R : ℝ) (s : RodPlace E → ℝ), IsSteady (rodsWithin E thin thick R) s →
+    IsSteady (rodsWithin E thin thick R) fun x => gap x.2.2.2 (rodPoint x (s x))
+
+/-- The gap to a flat wall is steady. -/
+theorem isSteady_planeGap (thin_pos : 0 < thin) (o n : E) :
+    IsSteadyGap thin thick (planeGap o n) := fun _ _ steady =>
+  ((IsSteady.const n).inner (steady.rodPoint.sub (.const o))).sub (isSteady_radius thin_pos)
+
+/-- What a map that keeps a part of each vector makes of a steady point is steady. -/
+private theorem isSteady_across {R : ℝ} {s : RodPlace E → ℝ} (o : E) (across : E →L[ℝ] E)
+    (steady : IsSteady (rodsWithin E thin thick R) s) :
+    IsSteady (rodsWithin E thin thick R) fun x => across (rodPoint x (s x) - o) := by
+  refine .comp (fun B => ⟨⟨‖across‖ * B, fun v within => ?_⟩, ‖across‖, fun v _ w _ => ?_⟩)
+    (steady.rodPoint.sub (.const o))
+  · exact (across.le_opNorm v).trans (mul_le_mul_of_nonneg_left within (norm_nonneg _))
+  · rw [← map_sub, dist_eq_norm]
+    exact across.le_opNorm _
+
+/-- The gap to a round wall is steady. -/
+theorem isSteady_roundGap (thin_pos : 0 < thin) (W : ℝ) (o : E) (across : E →L[ℝ] E) :
+    IsSteadyGap thin thick (roundGap W o across) := fun _ _ steady =>
+  (IsSteady.const W).sub ((isSteady_across o across steady).norm.add (isSteady_radius thin_pos))
+
 /-- The push of a flat wall is steady. -/
 theorem isSteady_planePush (thin_pos : 0 < thin) (k : ℝ) (o n : E) :
     IsSteadyPush thin thick (planePush k o n) := fun _ _ steady =>
@@ -87,12 +121,7 @@ theorem isSteady_roundPush (thin_pos : 0 < thin) (k : ℝ) {W : ℝ} (o : E) (ac
     (fits : thick < W) : IsSteadyPush thin thick (roundPush k W o across) := by
   intro R s steady
   have radius : IsSteady (rodsWithin E thin thick R) fun x => x.2.2.2 := isSteady_radius thin_pos
-  have part : IsSteady (rodsWithin E thin thick R) fun x => across (rodPoint x (s x) - o) := by
-    refine .comp (fun B => ⟨⟨‖across‖ * B, fun v within => ?_⟩, ‖across‖, fun v _ w _ => ?_⟩)
-      (steady.rodPoint.sub (.const o))
-    · exact (across.le_opNorm v).trans (mul_le_mul_of_nonneg_left within (norm_nonneg _))
-    · rw [← map_sub, dist_eq_norm]
-      exact across.le_opNorm _
+  have part := isSteady_across o across steady
   exact (((IsSteady.const k).mul ((IsSteady.const 0).max ((part.norm.add radius).sub
     (.const W)))).mul ((part.norm.max ((IsSteady.const W).sub radius)).inv (sub_pos.mpr fits)
       fun x within => le_max_of_le_right (by linarith [within.2.2.2.2]))).smul part.neg
@@ -220,6 +249,9 @@ noncomputable def push (r : ℝ) (p : E) : E :=
   (wall.k * max 0 (r + wall.skin r - ‖wall.away r p‖) *
     (max ‖wall.away r p‖ (wall.skin r))⁻¹) • wall.away r p
 
+/-- **The gap to an obstacle** from the surface of a ball of radius `r` about `p`. -/
+noncomputable def gap (r : ℝ) (p : E) : ℝ := ‖wall.away r p‖ - (r + wall.skin r)
+
 /-- **The push of an obstacle is that of a spring** along the way out of it, times a weight that
 falls to zero as the point enters the body. -/
 theorem push_eq (r_pos : 0 < r) (p : E) : wall.push r p =
@@ -300,6 +332,11 @@ omit thin_pos in
 private theorem le_skin {R : ℝ} {x : RodPlace E} (within : x ∈ rodsWithin E thin thick R) :
     wall.skin thin ≤ wall.skin x.2.2.2 :=
   min_le_min (by linarith [within.2.2.2.1]) le_rfl
+
+/-- **The gap to an obstacle is steady.** -/
+theorem isSteady_gap : IsSteadyGap thin thick wall.gap := fun R s steady =>
+  (wall.isSteady_away thin_pos R s steady).norm.sub
+    ((isSteady_radius thin_pos).add (isSteady_skin thin_pos wall R))
 
 /-- **The push of an obstacle is steady.** -/
 theorem isSteady_push : IsSteadyPush thin thick wall.push := by

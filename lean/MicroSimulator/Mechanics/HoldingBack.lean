@@ -308,31 +308,38 @@ variable {S : Type} {contacts : Contacts S} {ι : Type} [Fintype ι] [LinearOrde
   (steady_c : ∀ R, IsSteady (coloniesWithin ι thin thick R) c)
 include μ_pos κ_nonneg thin_pos regular crowd steady_c
 
-/-- **What each cell of a colony resists has no jump**, for the places of all. -/
+/-- **What each cell of a colony resists has no jump**, for the places of all and the pull of its
+links. -/
 theorem isSteady_holdBack (R : ℝ) (who : ι → S × Tips) (i : ι) :
-    IsSteady (coloniesWithin ι thin thick R)
-      fun x => holdBack held μ κ (c x) (x i) (contacts.on who x i) :=
-  MicroSimulator.isSteady_holdBack (x := fun x : ι → RodPlace ℝ³ => x i)
-    (g := fun x => contacts.on who x i) held μ_pos κ_nonneg thin_pos (fun _ within => within i)
-    (fun x _ => crowd x) (steady_c R) (isSteady_axis.ofCell i) (isSteady_length.ofCell i)
-    ((isSteady_radius thin_pos).ofCell i) (contacts.isSteady_on thin_pos regular R who i).2.2.2
+    IsSteady (coloniesWithin ι thin thick R ×ˢ {a : Pull | ‖a‖ ≤ R})
+      fun s => holdBack held μ κ (c s.1) (s.1 i) (contacts.on who s.1 i s.2) := by
+  have place {F : Type} [NormedAddCommGroup F] {f : (ι → RodPlace ℝ³) → F}
+      (steady : IsSteady (coloniesWithin ι thin thick R) f) :
+      IsSteady (coloniesWithin ι thin thick R ×ˢ {a : Pull | ‖a‖ ≤ R}) fun s => f s.1 :=
+    steady.along (fun _ within => within.1) fun _ _ => le_max_left _ _
+  exact MicroSimulator.isSteady_holdBack (x := fun s : (ι → RodPlace ℝ³) × Pull => s.1 i)
+    (g := fun s => contacts.on who s.1 i s.2) held μ_pos κ_nonneg thin_pos
+    (fun _ within => within.1 i) (fun s _ => crowd s.1) (place (steady_c R))
+    (place (isSteady_axis.ofCell i)) (place (isSteady_length.ofCell i))
+    (place ((isSteady_radius thin_pos).ofCell i))
+    (contacts.isSteady_on thin_pos regular R who i).2.2.2
 
-/-- **The push of each cell has no jump**, for the places of all and the speed at which it
-swims. -/
+/-- **The push of each cell has no jump**, for the places of all, the speed at which it swims, and
+the pull of its links. -/
 theorem isSteady_pushBack (R : ℝ) (who : ι → S × Tips) (i : ι) :
-    IsSteady (coloniesWithin ι thin thick R ×ˢ {w : ℝ | ‖w‖ ≤ R})
-      fun s => pushBack held μ κ (c s.1) (s.1 i) s.2 (contacts.on who s.1 i) := by
+    IsSteady (coloniesWithin ι thin thick R ×ˢ {v : ℝ × Pull | ‖v‖ ≤ R})
+      fun s => pushBack held μ κ (c s.1) (s.1 i) s.2.1 (contacts.on who s.1 i s.2.2) := by
   obtain ⟨steady_F, _, _, steady_pressing⟩ := contacts.isSteady_on thin_pos regular R who i
   have place {F : Type} [NormedAddCommGroup F] {f : (ι → RodPlace ℝ³) → F}
       (steady : IsSteady (coloniesWithin ι thin thick R) f) :
-      IsSteady (coloniesWithin ι thin thick R ×ˢ {w : ℝ | ‖w‖ ≤ R}) fun s => f s.1 :=
+      IsSteady (coloniesWithin ι thin thick R ×ˢ {v : ℝ × Pull | ‖v‖ ≤ R}) fun s => f s.1 :=
     steady.along (fun _ within => within.1) fun _ _ => le_max_left _ _
-  exact MicroSimulator.isSteady_pushBack (x := fun s : (ι → RodPlace ℝ³) × ℝ => s.1 i)
-    (g := fun s => contacts.on who s.1 i) held μ_pos κ_nonneg thin_pos
+  exact MicroSimulator.isSteady_pushBack (x := fun s : (ι → RodPlace ℝ³) × ℝ × Pull => s.1 i)
+    (g := fun s => contacts.on who s.1 i s.2.2) held μ_pos κ_nonneg thin_pos
     (fun _ within => within.1 i) (fun s _ => crowd s.1) (place (steady_c R))
     (place (isSteady_axis.ofCell i)) (place (isSteady_length.ofCell i))
-    (place ((isSteady_radius thin_pos).ofCell i)) (place steady_pressing)
-    (.of_coordinate (fun _ within => within.2) fun _ _ => le_max_right _ _) (place steady_F)
+    (place ((isSteady_radius thin_pos).ofCell i)) steady_pressing.beside isSteady_quantity
+    steady_F.beside
 
 end Contacts
 

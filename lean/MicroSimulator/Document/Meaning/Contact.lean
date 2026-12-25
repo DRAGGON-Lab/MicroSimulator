@@ -26,6 +26,9 @@ The two daughters of a division stay joined where their strain grows in chains, 
 The joint is a spring a tenth as stiff as a contact, and it carries the lesser of what the strains
 of its two cells state.
 
+The poles of cells stick to the surfaces through links, `Model.linkLaw`, each a spring of the
+stiffness that the document states, which carries no more than its strength.
+
 Where mechanics is off, nothing pushes or pulls. The check refuses a document that states a pull
 all the same.
 -/
@@ -48,9 +51,14 @@ noncomputable def acrossVertical : ℝ³ →L[ℝ] ℝ³ :=
 /-- A point that a document states. -/
 noncomputable def pointOf (x : Fin 3 → ℚ) : ℝ³ := WithLp.toLp 2 fun i => (x i : ℝ)
 
+/-- **A round wall** of stiffness `k` and radius `W` about `o` with the cells inside, for the part
+of a vector that reaches `across` it. -/
+noncomputable def Surface.round (k W : ℝ) (o : ℝ³) (across : ℝ³ →L[ℝ] ℝ³) : Surface :=
+  .ofEnds (roundPush k W o across) (roundGap W o across)
+
 /-- **A flat wall** of stiffness `k` through `o`, whose normal points to the cells. -/
 noncomputable def Surface.flat (k : ℝ) (o normal : ℝ³) : Surface :=
-  .ofEnds (planePush k o (‖normal‖⁻¹ • normal))
+  .ofEnds (planePush k o (‖normal‖⁻¹ • normal)) (planeGap o (‖normal‖⁻¹ • normal))
 
 /-- The unit vector along an axis, or against it. -/
 noncomputable def axisVector (i : Fin 3) (sign : ℝ) : ℝ³ := EuclideanSpace.single i sign
@@ -64,7 +72,7 @@ namespace Document.Wall
 noncomputable def surfaces (k : Positive) : Wall → List Surface
   | .plane point normal => [.flat (k : ℚ) (pointOf point) (pointOf normal)]
   | .sphere center radius true =>
-    [.ofEnds (roundPush (k : ℚ) (radius : ℚ) (pointOf center) (.id ℝ ℝ³))]
+    [.round (k : ℚ) (radius : ℚ) (pointOf center) (.id ℝ ℝ³)]
   | .sphere center radius false =>
     [.ofObstacle (ballObstacle (pointOf center) (k := (k : ℚ)) (κ := middlePreference)
       (Rat.cast_pos.mpr k.2).le (by norm_num [middlePreference]) (Rat.cast_pos.mpr radius.2))]
@@ -77,7 +85,7 @@ noncomputable def surfaces (k : Positive) : Wall → List Surface
       (half := fun i => ((half i : ℚ) : ℝ)) (Rat.cast_pos.mpr k.2).le
       (by norm_num [middlePreference]) fun i => Rat.cast_pos.mpr (half i).2)]
   | .cylinder center radius halfHeight true =>
-    [.ofEnds (roundPush (k : ℚ) (radius : ℚ) (pointOf center) acrossVertical),
+    [.round (k : ℚ) (radius : ℚ) (pointOf center) acrossVertical,
       .flat (k : ℚ) (pointOf center + axisVector 2 (-(halfHeight : ℚ))) (axisVector 2 1),
       .flat (k : ℚ) (pointOf center + axisVector 2 (halfHeight : ℚ)) (axisVector 2 (-1))]
   | .cylinder center radius halfHeight false =>
@@ -92,13 +100,13 @@ theorem presses_surfaces (wall : Wall) : ∀ surface ∈ wall.surfaces k, surfac
   intro surface mem
   rcases wall with _ | ⟨_, _, _ | _⟩ | ⟨_, _, _ | _⟩ | ⟨_, _, _, _ | _⟩ <;>
     simp only [surfaces, List.mem_flatMap, List.mem_cons, List.not_mem_nil, or_false] at mem
-  · exact mem ▸ Surface.presses_ofEnds _
+  · exact mem ▸ Surface.presses_ofEnds _ _
   · exact mem ▸ Surface.presses_ofObstacle _
-  · exact mem ▸ Surface.presses_ofEnds _
+  · exact mem ▸ Surface.presses_ofEnds _ _
   · exact mem ▸ Surface.presses_ofObstacle _
-  · obtain ⟨_, _, rfl | rfl⟩ := mem <;> exact Surface.presses_ofEnds _
+  · obtain ⟨_, _, rfl | rfl⟩ := mem <;> exact Surface.presses_ofEnds _ _
   · exact mem ▸ Surface.presses_ofObstacle _
-  · rcases mem with rfl | rfl | rfl <;> exact Surface.presses_ofEnds _
+  · rcases mem with rfl | rfl | rfl <;> exact Surface.presses_ofEnds _ _
 
 /-- **The surfaces of a wall are regular**, where every round wall that holds cells is wider than
 they are. -/
@@ -108,11 +116,11 @@ theorem isRegular_surfaces {thin thick : ℝ} (thin_pos : 0 < thin) (wall : Wall
   have k_nonneg : (0 : ℝ) ≤ (k : ℚ) := (Rat.cast_pos.mpr k.2).le
   have flat (o normal : ℝ³) : (Surface.flat (k : ℚ) o normal).IsRegular thin thick :=
     Surface.isRegular_ofEnds thin_pos (isSteady_planePush thin_pos _ _ _)
-      (Surface.isLinearPush_plane k_nonneg _ _)
+      (Surface.isLinearPush_plane k_nonneg _ _) (isSteady_planeGap thin_pos _ _)
   have round (o : ℝ³) (across : ℝ³ →L[ℝ] ℝ³) {W : ℝ} (W_fits : thick < W) :
-      (Surface.ofEnds (roundPush (k : ℚ) W o across)).IsRegular thin thick :=
+      (Surface.round (k : ℚ) W o across).IsRegular thin thick :=
     Surface.isRegular_ofEnds thin_pos (isSteady_roundPush thin_pos _ _ _ W_fits)
-      (Surface.isLinearPush_round k_nonneg _ _ W_fits)
+      (Surface.isLinearPush_round k_nonneg _ _ W_fits) (isSteady_roundGap thin_pos _ _ _)
   intro surface mem
   rcases wall with _ | ⟨_, _, _ | _⟩ | ⟨_, _, _ | _⟩ | ⟨_, _, _, _ | _⟩ <;>
     simp only [surfaces, List.mem_flatMap, List.mem_cons, List.not_mem_nil, or_false] at mem
@@ -184,6 +192,15 @@ noncomputable def jointLaw (s other : Fin model.names.strains) : JointLaw where
   strength_nonneg := le_min (by exact_mod_cast (model.strain s).jointStrength.2)
     (by exact_mod_cast (model.strain other).jointStrength.2)
 
+/-- **How a link pulls** in a model. Where mechanics is off it carries nothing. -/
+noncomputable def linkLaw : LinkLaw where
+  k := (model.environment.adhesion.stiffness : ℚ)
+  strength := if model.mechanics.enabled then ((model.environment.adhesion.strength : ℚ) : ℝ) else 0
+  k_nonneg := (Rat.cast_pos.mpr model.environment.adhesion.stiffness.2).le
+  strength_nonneg := by
+    split_ifs
+    exacts [by exact_mod_cast model.environment.adhesion.strength.2, le_rfl]
+
 /-- **What pushes and pulls in a model.** -/
 noncomputable def contacts : Contacts (Fin model.names.strains) :=
   if model.mechanics.enabled then
@@ -211,7 +228,7 @@ theorem presses_contacts : model.contacts.Presses := by
   · dsimp only at mem
     split at mem
     · simp only [List.mem_cons, List.not_mem_nil, or_false] at mem
-      exact mem ▸ Surface.presses_ofEnds _
+      exact mem ▸ Surface.presses_ofEnds _ _
     · obtain ⟨wall, _, mem⟩ := List.mem_flatMap.mp mem
       exact wall.presses_surfaces surface mem
   · simp [Contacts.none] at mem
@@ -230,6 +247,7 @@ theorem isRegular_contacts {thin thick : ℝ} (thin_pos : 0 < thin)
     · simp only [List.mem_cons, List.not_mem_nil, or_false] at mem
       exact mem ▸ Surface.isRegular_ofEnds thin_pos (isSteady_planePush thin_pos _ _ _)
         (Surface.isLinearPush_plane (Rat.cast_pos.mpr model.mechanics.wallStiffness.2).le _ _)
+        (isSteady_planeGap thin_pos _ _)
     · obtain ⟨wall, wall_mem, mem⟩ := List.mem_flatMap.mp mem
       exact wall.isRegular_surfaces thin_pos (fits wall wall_mem) surface mem
   · simp [Contacts.none] at mem

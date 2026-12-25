@@ -184,6 +184,7 @@ theorem IsStart.exists_inRange (sound : model.isSound) {start : model.State}
         have := Finset.single_le_sum (f := fun i => ‖(start.cell i).mark.anchor‖)
           (fun _ _ => norm_nonneg _) (Finset.mem_univ i)
         linarith
+      links_le := allowed.links_le
       biomass_le := by
         have mass : start.biomass ≤ Real.pi * limits.thinnest ^ 2 *
             (|start.biomass| / (Real.pi * limits.thinnest ^ 2)) := by

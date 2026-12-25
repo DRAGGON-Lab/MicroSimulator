@@ -184,13 +184,17 @@ theorem place_cellOf (unit : ‖axisOf z i‖ = 1) : (cellOf z i).pressed.place 
 
 /-! ### How they move -/
 
+/-- What the links of a cell do to it. -/
+noncomputable def pullOn : Pull :=
+  model.pulled (start.cell i).mark (placeOf z i)
+
 /-- **What pushes on a cell.** -/
 noncomputable def pushOf : ContactForce :=
-  model.contacts.on (fun j => (start.cell j).mark.who) (placeOf z) i
+  model.contacts.on (fun j => (start.cell j).mark.who) (placeOf z) i (pullOn z i)
 
 /-- The load on a cell presses. -/
 theorem load_pushOf_nonneg : 0 ≤ (pushOf z i).load :=
-  Contacts.load_on_nonneg _ _ i
+  Contacts.load_on_nonneg _ _ i _
 
 /-- **How crowded a cell is.** -/
 noncomputable def crowdOf : ℝ :=
@@ -255,12 +259,28 @@ noncomputable def shedOf (s : Sensed start) (i : start.alive) (m : Fin model.nam
   max ((strainAt i).valueOf (readingOf s i) 0 ((strainAt i).shedding m)) 0 *
     ((cellOf s.2 i).rest.B / (model.particleRod m 0).B)
 
+/-- **The rate at which links bind** at a pole of the cell. -/
+noncomputable def bindOf (s : Sensed start) (i : start.alive) (up : Bool) : ℝ :=
+  if model.linkLaw.strength = 0 then 0 else
+    ((model.environment.adhesion.bindingRate : ℚ) : ℝ) *
+      model.contacts.touch (model.environment.adhesion.reach : ℚ) (placeOf s.2 i) up *
+        (model.environment.adhesion.sites - (start.cell i).mark.links up : ℕ)
+
+/-- **The rate at which the links of a pole let go**, one at a time. -/
+noncomputable def unbindOf (s : Sensed start) (i : start.alive) (up : Bool) : ℝ :=
+  (start.cell i).mark.links up *
+    bellRate (model.environment.adhesion.unbindingRate : ℚ)
+      (model.environment.adhesion.forceScale : ℚ)
+      ‖model.linkLaw.force ((start.cell i).mark.linkedAt up) (placeOf s.2 i) up‖
+
 /-- **The rate of the random events** of each sort. -/
 noncomputable def hazardOf (s : Sensed start) (i : start.alive) : model.names.Chance → ℝ
   | .tumble => tumbleOf s i
   | .react strain j => reactOf s i strain j
   | .meet target => meetOf s i target
   | .shed m => shedOf s i m
+  | .bind up => bindOf s i up
+  | .unbind up => unbindOf s i up
 
 /-- **The velocity that carries a cell** in fluid of the velocity `w`: that of the fluid, and its
 own along its axis. -/
@@ -364,16 +384,23 @@ theorem holds_eq (alike : Alike limits reach start) (i : start.alive) :
 /-- Others push and pull the cells alike. -/
 theorem who_eq (alike : Alike limits reach start) (i : start.alive) :
     (alike.cell i).mark.who = (start.cell i).mark.who :=
-  Prod.ext (alike.strain_eq i) (congrArg (·.2.2) (alike.kept_eq i))
+  Prod.ext (alike.strain_eq i) (congrArg (·.2.2.1) (alike.kept_eq i))
+
+/-- They have as many links. -/
+theorem links_eq (alike : Alike limits reach start) (i : start.alive) :
+    (alike.cell i).mark.links = (start.cell i).mark.links :=
+  congrArg (·.2.2.2) (alike.kept_eq i)
 
 /-- A colony is alike itself. -/
 def self (inRange : InRange limits reach start) : Alike limits reach start :=
   ⟨start.t, start.cell, start.c, fun _ => rfl, fun _ => rfl, inRange⟩
 
 /-- What the rates of the cells depend on, beside what they sense: for each cell its radius, its
-division length, and the place where its lineage is attached. -/
-def coordinates (alike : Alike limits reach start) : start.alive → ℝ × ℝ × ℝ³ :=
-  fun i => ((alike.cell i).rest.r, (alike.cell i).mark.divisionLength, (alike.cell i).mark.anchor)
+division length, the place where its lineage is attached, and the points that its links hold. -/
+def coordinates (alike : Alike limits reach start) :
+    start.alive → ℝ × ℝ × ℝ³ × (Bool → ℝ³) :=
+  fun i => ((alike.cell i).rest.r, (alike.cell i).mark.divisionLength, (alike.cell i).mark.anchor,
+    (alike.cell i).mark.linkedAt)
 
 /-- Colonies alike are close where these are. -/
 noncomputable instance : PseudoMetricSpace (Alike limits reach start) :=
@@ -397,6 +424,13 @@ theorem locallyLipschitz_number_alike (j : Number start) :
 theorem locallyLipschitz_r (i : start.alive) :
     LocallyLipschitz fun p : Alike limits reach start × Sensed start => (p.1.cell i).rest.r :=
   (LipschitzWith.prod_fst.comp (Alike.lipschitz_coordinates i)).locallyLipschitz
+
+/-- The points that the links of a cell hold. -/
+theorem locallyLipschitz_linkedAt (i : start.alive) :
+    LocallyLipschitz fun p : Alike limits reach start × Sensed start =>
+      (p.1.cell i).mark.linkedAt :=
+  (LipschitzWith.prod_snd.comp (LipschitzWith.prod_snd.comp (LipschitzWith.prod_snd.comp
+    (Alike.lipschitz_coordinates i)))).locallyLipschitz
 
 /-- The length of a cell under its load. -/
 theorem locallyLipschitz_lengthOf (i : start.alive) :
@@ -463,6 +497,17 @@ theorem locallyLipschitz_steady {X F V : Type*} [PseudoEMetricSpace X] [NormedAd
     with x' less
   exact ⟨placeOf_mem (q x') ((norm_fst_le _).trans less.le), (norm_snd_le _).trans less.le⟩
 
+/-- What is steady for the places of colonies and two more quantities. -/
+theorem locallyLipschitz_steady_pair {X F V W : Type*} [PseudoEMetricSpace X]
+    [NormedAddCommGroup F] [NormedAddCommGroup V] [NormedAddCommGroup W]
+    {f : (start.alive → RodPlace ℝ³) × V × W → F}
+    (steady : ∀ R, IsSteady
+      (coloniesWithin start.alive limits.thinnest limits.thickest R ×ˢ {C : V × W | ‖C‖ ≤ R}) f)
+    {q : X → Alike limits reach start × Sensed start} (hq : LocallyLipschitz q)
+    {C : X → V} (hC : LocallyLipschitz C) {D : X → W} (hD : LocallyLipschitz D) :
+    LocallyLipschitz fun x => f (placeOf (start := (q x).1.state) (q x).2.2, C x, D x) :=
+  locallyLipschitz_steady steady hq (hC.prodMk hD)
+
 /-- What is steady for the places of colonies alone. -/
 theorem locallyLipschitz_steady_place {F : Type*} [NormedAddCommGroup F]
     {f : (start.alive → RodPlace ℝ³) → F}
@@ -487,15 +532,29 @@ variable (sound : model.isSound) (i : start.alive)
 include sound
 
 omit sound in
+/-- **What the links of a cell do to it varies continuously.** -/
+theorem locallyLipschitz_pullOn : LocallyLipschitz (β := Pull)
+    fun p : Alike limits reach start × Sensed start => pullOn (start := p.1.state) p.2.2 i := by
+  have alike (p : Alike limits reach start × Sensed start) :
+      pullOn (start := p.1.state) p.2.2 i = model.linkLaw.pull (start.cell i).mark.links
+        (p.1.cell i).mark.linkedAt (placeOf (start := p.1.state) p.2.2 i) :=
+    congrArg (model.linkLaw.pull · _ _) (p.1.links_eq i)
+  have place : LocallyLipschitz fun p : Alike limits reach start × Sensed start =>
+      placeOf (start := p.1.state) p.2.2 i :=
+    (LipschitzWith.eval i).locallyLipschitz.comp locallyLipschitz_placeOf
+  simp only [alike]
+  exact model.linkLaw.locallyLipschitz_pull place (locallyLipschitz_linkedAt i) _
+
+omit sound in
 /-- Alike colonies push and pull each other alike, so what pushes on a cell is a function of the
-places. -/
+places and of what its links do. -/
 theorem Alike.pushOf_eq (alike : Alike limits reach start) (z : Number start → ℝ) :
     pushOf (start := alike.state) z i =
       model.contacts.on (fun j => (start.cell j).mark.who)
-        (placeOf (start := alike.state) z) i := by
+        (placeOf (start := alike.state) z) i (pullOn (start := alike.state) z i) := by
   unfold pushOf
-  exact congrArg (fun kind => model.contacts.on kind (placeOf (start := alike.state) z) i)
-    (funext alike.who_eq)
+  exact congrArg (fun kind => model.contacts.on kind (placeOf (start := alike.state) z) i
+    (pullOn (start := alike.state) z i)) (funext alike.who_eq)
 
 /-- How fast it is pressed shorter. -/
 theorem locallyLipschitz_pressOf :
@@ -504,12 +563,13 @@ theorem locallyLipschitz_pressOf :
   unfold pressOf
   simp only [Alike.pushOf_eq]
   split_ifs
-  · exact locallyLipschitz_steady (fun R => Contacts.isSteady_press (viscosity_pos model)
+  · exact locallyLipschitz_steady_pair (fun R => Contacts.isSteady_press (viscosity_pos model)
       limits.thinnest_pos (isRegular_of_isSound sound limits)
         (fun x => model.crowding_nonneg x i)
         (fun R => model.isSteady_crowding limits.thinnest_pos R i)
         (Rat.cast_pos.mpr model.mechanics.axialStiffness.2) R
           (fun j => (start.cell j).mark.who) i) .id (locallyLipschitz_compressionOf i)
+            (locallyLipschitz_pullOn i)
   · exact .const 0
 
 /-- What its load leaves of its growth. -/
@@ -517,9 +577,10 @@ theorem locallyLipschitz_shareOf :
     LocallyLipschitz fun p : Alike limits reach start × Sensed start =>
       model.loadResponse (pushOf (start := p.1.state) p.2.2 i).load := by
   simp only [Alike.pushOf_eq]
-  exact locallyLipschitz_steady_place fun R => Contacts.isSteady_response limits.thinnest_pos
+  exact locallyLipschitz_steady (fun R => Contacts.isSteady_response limits.thinnest_pos
     (isRegular_of_isSound sound limits) model.loadResponse
-      model.exists_loadResponse_sub_le R (fun j => (start.cell j).mark.who) i
+      model.exists_loadResponse_sub_le R (fun j => (start.cell j).mark.who) i) .id
+        (locallyLipschitz_pullOn i)
 
 end Moves
 
@@ -588,8 +649,8 @@ theorem locallyLipschitz_sightOf (sound : model.isSound) (i : start.alive) :
           (.prodMk
             (LipschitzWith.prod_fst.comp (LipschitzWith.prod_snd.comp parts)).locallyLipschitz
             (locallyLipschitz_pi fun j => ((EuclideanSpace.proj (𝕜 := ℝ) j).lipschitzWith.comp
-              (LipschitzWith.prod_snd.comp
-                (LipschitzWith.prod_snd.comp parts))).locallyLipschitz))))))
+              (LipschitzWith.prod_fst.comp (LipschitzWith.prod_snd.comp
+                (LipschitzWith.prod_snd.comp parts)))).locallyLipschitz))))))
     · have read : LipschitzWith 1 fun s : Sensed start => s.1 i k :=
         ((LipschitzWith.eval k).comp ((LipschitzWith.eval i).comp LipschitzWith.prod_fst)).weaken
           (by simp)
@@ -774,13 +835,45 @@ theorem locallyLipschitz_shedOf (i : start.alive) (m : Fin model.names.strains) 
     ((Strain.facts (isSound_strain sound _)).shedding m)))
       (locallyLipschitz_mul (locallyLipschitz_B i) (.const _))
 
+/-- **Links bind at rates that vary continuously.** -/
+theorem locallyLipschitz_bindOf (i : start.alive) (up : Bool) :
+    LocallyLipschitz fun p : Alike limits reach start × Sensed start =>
+      bindOf (start := p.1.state) p.2 i up := by
+  unfold bindOf
+  simp only [Alike.links_eq]
+  split_ifs
+  · exact .const 0
+  · exact locallyLipschitz_mul (locallyLipschitz_mul (.const _) (locallyLipschitz_steady_place
+      (f := fun x => model.contacts.touch (model.environment.adhesion.reach : ℚ) (x i) up)
+      fun R => (Contacts.isSteady_touch (isRegular_of_isSound sound limits) _ R up).ofCell i))
+        (.const _)
+
+omit sound in
+/-- **They let go at rates that vary continuously.** -/
+theorem locallyLipschitz_unbindOf (i : start.alive) (up : Bool) :
+    LocallyLipschitz fun p : Alike limits reach start × Sensed start =>
+      unbindOf (start := p.1.state) p.2 i up := by
+  have force : LocallyLipschitz fun p : Alike limits reach start × Sensed start =>
+      ‖model.linkLaw.force ((p.1.cell i).mark.linkedAt up) (placeOf (start := p.1.state) p.2.2 i)
+        up‖ :=
+    lipschitzWith_one_norm.locallyLipschitz.comp (model.linkLaw.locallyLipschitz_force
+      ((LipschitzWith.eval i).locallyLipschitz.comp locallyLipschitz_placeOf)
+        ((LipschitzWith.eval up).locallyLipschitz.comp (locallyLipschitz_linkedAt i)) up)
+  unfold unbindOf bellRate
+  simp only [Alike.links_eq]
+  exact LocallyLipschitz.contDiffAt_comp (φ := fun f : ℝ => ((start.cell i).mark.links up : ℝ) *
+    (((model.environment.adhesion.unbindingRate : ℚ) : ℝ) *
+      Real.exp (f / ((model.environment.adhesion.forceScale : ℚ) : ℝ)))) force
+        fun _ => by fun_prop
+
 /-- **The rates of the random events vary continuously.** -/
 theorem locallyLipschitz_hazardOf (i : start.alive) (sort : model.names.Chance) :
     LocallyLipschitz fun p : Alike limits reach start × Sensed start =>
       hazardOf (start := p.1.state) p.2 i sort := by
   cases sort
   exacts [locallyLipschitz_tumbleOf sound i, locallyLipschitz_reactOf sound i _ _,
-    locallyLipschitz_meetOf i _, locallyLipschitz_shedOf sound i _]
+    locallyLipschitz_meetOf i _, locallyLipschitz_shedOf sound i _,
+    locallyLipschitz_bindOf sound i _, locallyLipschitz_unbindOf i _]
 
 /-- A rate that the check accepts varies continuously. -/
 theorem locallyLipschitz_rateOf {i : start.alive}
@@ -836,13 +929,14 @@ theorem locallyLipschitz_driftOf (i : start.alive) :
   simp only [Alike.holds_eq, pushes]
   split_ifs
   · exact .const 0
-  · exact locallyLipschitz_steady (fun R => Contacts.isSteady_drift (viscosity_pos model)
+  · exact locallyLipschitz_steady_pair (fun R => Contacts.isSteady_drift (viscosity_pos model)
       (friction_nonneg model) limits.thinnest_pos (isRegular_of_isSound sound limits)
         (fun x => model.crowding_nonneg x i)
         (fun R => model.isSteady_crowding limits.thinnest_pos R i) R
         (fun j => (start.cell j).mark.who) i)
         (LipschitzWith.prod_fst.locallyLipschitz.prodMk
-          (LipschitzWith.prod_snd.comp LipschitzWith.prod_snd).locallyLipschitz) carries
+          (LipschitzWith.prod_snd.comp LipschitzWith.prod_snd).locallyLipschitz)
+        carries (LocallyLipschitz.at_any (W := ℝ³) (locallyLipschitz_pullOn i))
 
 /-- The turn of its axis varies continuously, with the gradient of the velocity of the fluid as
 well. -/
@@ -855,7 +949,7 @@ theorem locallyLipschitz_turnOf (i : start.alive) :
   simp only [Alike.holds_eq, pushes]
   split_ifs
   · exact .const 0
-  · exact locallyLipschitz_steady (fun R => Contacts.isSteady_turn (viscosity_pos model)
+  · exact locallyLipschitz_steady_pair (fun R => Contacts.isSteady_turn (viscosity_pos model)
       (friction_nonneg model) limits.thinnest_pos (isRegular_of_isSound sound limits)
         (fun x => model.crowding_nonneg x i)
         (fun R => model.isSteady_crowding limits.thinnest_pos R i) R
@@ -863,6 +957,7 @@ theorem locallyLipschitz_turnOf (i : start.alive) :
         (LipschitzWith.prod_fst.locallyLipschitz.prodMk
           (LipschitzWith.prod_snd.comp LipschitzWith.prod_snd).locallyLipschitz)
         (LipschitzWith.prod_fst.comp LipschitzWith.prod_snd).locallyLipschitz
+        (LocallyLipschitz.at_any (W := ℝ³ →L[ℝ] ℝ³) (locallyLipschitz_pullOn i))
 
 /-- **The numbers change at rates that vary continuously**, with the colony, with what the cells
 feel of the fluid, and with what the colony senses. -/
@@ -935,6 +1030,27 @@ theorem _root_.LocallyLipschitz.at_self {E F : Type*} [PseudoEMetricSpace E]
     (inRange : InRange limits reach start) :
     LocallyLipschitz fun s => f (Alike.self inRange, s) :=
   hf.comp (LocallyLipschitz.const _ |>.prodMk .id)
+
+omit sound in
+/-- The numbers of the cells alone are something that they sense. -/
+private theorem continuous_senseNone :
+    Continuous fun z : Number start → ℝ => ((0, z) : Sensed start) :=
+  continuous_const.prodMk continuous_id
+
+omit sound in
+/-- **The places of the cells** vary continuously with their numbers. -/
+theorem continuous_placeOf (inRange : InRange limits reach start) :
+    Continuous fun z : Number start → ℝ => placeOf z :=
+  (locallyLipschitz_placeOf.at_self inRange).continuous.comp continuous_senseNone
+
+omit sound in
+/-- And so does what the links of a cell do to it. -/
+theorem continuous_pullOn (inRange : InRange limits reach start) (i : start.alive) :
+    Continuous fun z : Number start → ℝ => pullOn z i := by
+  have whole :=
+    ((locallyLipschitz_pullOn i).at_self inRange).continuous.comp continuous_senseNone
+  simp only [Function.comp_def] at whole
+  exact whole
 
 end Model
 
