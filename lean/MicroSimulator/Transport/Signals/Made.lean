@@ -23,7 +23,7 @@ open MeasureTheory Set
 namespace MicroSimulator.Device
 
 variable {σ : Type*} {device : Device σ} [IsFiniteMeasure device.volume] {level : ℝ → σ → ℝ}
-  {D v T : ℝ} {u : ℝ → device.Flow}
+  {D : ℝ → Lp ℝ ⊤ device.volume} {v T α β : ℝ} {u : ℝ → device.Flow}
 
 variable (device) in
 /-- **A field cut off** at the concentrations `M` and `-M`. -/
@@ -72,7 +72,7 @@ theorem continuous_clip {m : ℝ → ℝ} {y : ℝ → Lp ℝ 2 device.volume} (
 
 /-- **There is a signal that reacts**, from every bounded start, if at each place no more is made of
 it than `G` and `L` times the bound that it is within. -/
-theorem Carries.exists_reacting (carries : device.Carries level D u) (v_nonneg : 0 ≤ v)
+theorem Carries.exists_reacting (carries : device.Carries level D α β u) (v_nonneg : 0 ≤ v)
     (T_nonneg : 0 ≤ T) {F : ℝ → Lp ℝ 2 device.volume → Lp ℝ 2 device.volume} {K C G L : ℝ}
     (reaction : IsReaction F K C) (K_nonneg : 0 ≤ K) (G_nonneg : 0 ≤ G) (L_nonneg : 0 ≤ L)
     (made_le : ∀ t f m, 0 ≤ m → (∀ᵐ x ∂device.volume, |f x| ≤ m) →
@@ -127,17 +127,18 @@ theorem Carries.exists_reacting (carries : device.Carries level D u) (v_nonneg :
   have level_within (t : ℝ) (i : σ) : |level t i| ≤ N :=
     (abs_of_nonneg (carries.level_nonneg t i)).trans_le (level_le t i)
   obtain ⟨p, signal, start⟩ := exists_isCarried (G := (L + 1) * m T) stepped carries.inside
-    carries.D_pos v_nonneg (carries.memLp T) (fun t _ => carries.supplies t) g_square level_within
-    (.of_forall fun t t_mem => (g_le t t_mem).mono fun _ le =>
-      le.trans (mul_le_mul_of_nonneg_left (m_mono t_mem.2) (by positivity))) start_le
+    (carries.diffusing T) v_nonneg (carries.memLp T)
+    (fun t _ => carries.supplies t) g_square level_within (.of_forall fun t t_mem =>
+      (g_le t t_mem).mono fun _ le => le.trans
+        (mul_le_mul_of_nonneg_left (m_mono t_mem.2) (by positivity))) start_le
   have same (t : ℝ) (t_mem : t ∈ Icc 0 T) : (p t).fst = c t := by
     have near := spreading.near T_mem (carries.law_signal v_nonneg signal g_square) mild.law t t_mem
     simp only [start, mild.start, g, sub_self, norm_zero, intervalIntegral.integral_zero, add_zero,
       mul_zero] at near
     exact sub_eq_zero.mp (norm_le_zero_iff.mp near)
   have within (t : ℝ) (t_mem : t ∈ Icc 0 T) : ∀ᵐ x ∂device.volume, |(p t).fst x| ≤ m t := by
-    refine signal.abs_le carries.inside carries.D_pos.le v_nonneg (carries.memLp T) g_square m_law
-      (memLp_course_of_continuous (by fun_prop) T) (fun s _ => m_nonneg s)
+    refine signal.abs_le carries.inside (carries.diffusing T) v_nonneg (carries.memLp T) g_square
+      m_law (memLp_course_of_continuous (by fun_prop) T) (fun s _ => m_nonneg s)
       (.of_forall fun s s_mem i => (level_within s i).trans ((le_abs_self N).trans
         ((le_max_left _ _).trans (most s_mem.1)))) ?_ (.of_forall g_le) t_mem
     rw [start]

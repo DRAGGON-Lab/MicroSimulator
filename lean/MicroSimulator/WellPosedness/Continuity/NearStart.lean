@@ -131,6 +131,16 @@ theorem eventually_portsOf_near (M : ℝ) {δ : ℝ} (δ_pos : 0 < δ) :
   rw [mul_div_assoc', div_le_iff₀ (by linarith [N_nonneg k])]
   nlinarith
 
+/-- **Signals diffuse among near colonies** nearly alike, all of them. -/
+theorem eventually_slowedOf_near (bounded : Bornology.IsBounded model.device.Ω) (M : ℝ) {δ : ℝ}
+    (δ_pos : 0 < δ) :
+    ∀ᶠ alike in 𝓝 (self inRange), ∀ z : Number start → ℝ, ‖z‖ ≤ M → ∀ k,
+      ‖slowedOf alike.state k z - slowedOf start k z‖ ≤ δ := by
+  have close (k : Fin model.names.signals) := eventually_norm_sub_le
+    (locallyLipschitz_slowedOf bounded k).continuous (self inRange) M δ_pos
+  filter_upwards [eventually_all.mpr close] with alike near z z_le k
+  exact near k (0, z) (by simpa [Prod.norm_def] using z_le)
+
 include sound in
 /-- **Near colonies have near rates** at all times. -/
 theorem eventually_changeAt_near (M : ℝ) {δ : ℝ} (δ_pos : 0 < δ) :
@@ -205,10 +215,13 @@ theorem exists_course_near {device : Device ℕ} [IsFiniteMeasure device.volume]
     (feed_eq : ∀ alike, (weights alike).feed = (weights (self inRange)).feed)
     {ports : Alike limits reach start →
       Fin model.names.signals → ℝ → (Number start → ℝ) → ℕ → ℝ}
-    {D : Fin model.names.signals → ℝ} {T : ℝ} (T_nonneg : 0 ≤ T)
-    (carries : ∀ alike k, device.CarriesAnswering (ports alike k) (D k))
+    {slowed : Alike limits reach start → Fin model.names.signals → (Number start → ℝ) →
+      Lp ℝ ⊤ device.volume} {α β T : ℝ} (T_nonneg : 0 ≤ T)
+    (carries : ∀ alike k, device.CarriesAnswering (ports alike k) (slowed alike k) α β)
     (ports_near : ∀ M, ∀ δ > 0, ∀ᶠ alike in 𝓝 (self inRange), ∀ t z, ‖z‖ ≤ M → ∀ k n,
       |ports alike k t z n - ports (self inRange) k t z n| ≤ δ)
+    (slowed_near : ∀ M, ∀ δ > 0, ∀ᶠ alike in 𝓝 (self inRange), ∀ z, ‖z‖ ≤ M → ∀ k,
+      ‖slowed alike k z - slowed (self inRange) k z‖ ≤ δ)
     {flow : Alike limits reach start → ℝ → Sensed start → device.Flow}
     (answers : ∀ alike, IsTimedRate (flow alike))
     (supplies : ∀ t s, device.Supplies (flow (self inRange) t s).1)
@@ -217,12 +230,13 @@ theorem exists_course_near {device : Device ℕ} [IsFiniteMeasure device.volume]
     {c₀ : Fin model.names.signals → Lp ℝ 2 device.volume} {z₀ : Number start → ℝ}
     {p : ℝ → Fin model.names.signals → device.SoluteField} {z : ℝ → Number start → ℝ}
     (course : (moving sound inRange (weights (self inRange))).IsAnsweredFrom
-      (ports (self inRange)) D (flow (self inRange)) start.t T c₀ z₀ p z) {ε : ℝ} (ε_pos : 0 < ε) :
+      (ports (self inRange)) (slowed (self inRange)) (flow (self inRange)) start.t T c₀ z₀
+        p z) {ε : ℝ} (ε_pos : 0 < ε) :
     ∃ δ > 0, ∀ᶠ alike in 𝓝 (self inRange), ∀ c₀' z₀' p' z', ∀ T' ∈ Icc 0 T,
       |alike.t - start.t| ≤ δ → alike.t + T' ≤ start.t + T →
         (∀ k, ‖c₀' k - c₀ k‖ ≤ δ) → ‖z₀' - z₀‖ ≤ δ →
           (moving (start := alike.state) sound alike.inRange (weights alike)).IsAnsweredFrom
-            (ports alike) D (flow alike) alike.t T' c₀' z₀' p' z' →
+            (ports alike) (slowed alike) (flow alike) alike.t T' c₀' z₀' p' z' →
               ∀ t ∈ Icc 0 T', (∀ k, ‖(p' t k).fst - (p t k).fst‖ < ε) ∧ ‖z' t - z t‖ < ε := by
   obtain ⟨M, course_near⟩ := MovingColony.IsCourse.exists_near course (carries _) (answers _)
     supplies T_nonneg
@@ -231,10 +245,11 @@ theorem exists_course_near {device : Device ℕ} [IsFiniteMeasure device.volume]
   refine ⟨δ, δ_pos, ?_⟩
   filter_upwards [eventually_isNear inRange sound (M := M) δ_pos (near_near δ δ_pos)
     (around_near δ δ_pos) feed_eq, takes_le, flow_near M δ δ_pos,
-    ports_near M δ δ_pos] with alike isNear takes_le flow_near ports_near
+    ports_near M δ δ_pos, slowed_near M δ δ_pos]
+    with alike isNear takes_le flow_near ports_near slowed_near
   intro c₀' z₀' p' z' T' T'_mem t_near ends c₀_near z₀_near course'
-  exact course_near _ _ _ isNear takes_le (answers alike) flow_near (carries alike) ports_near
-    alike.t c₀' z₀' p' z' T' T'_mem t_near ends c₀_near z₀_near course'
+  exact course_near _ _ _ _ isNear takes_le (answers alike) flow_near (carries alike) ports_near
+    slowed_near alike.t c₀' z₀' p' z' T' T'_mem t_near ends c₀_near z₀_near course'
 
 /-- The solutions from near colonies alike are near a motion for as long as the clock shows no more
 than at its end. -/
@@ -274,8 +289,10 @@ private theorem solutionsNear_of_isEmpty [none : IsEmpty (Fin model.names.signal
   obtain ⟨δ, δ_pos, course_near⟩ := exists_course_near inRange sound weights
     (fun δ δ_pos => .of_forall fun _ _ _ _ => same δ δ_pos _)
     (fun δ δ_pos => .of_forall fun _ _ _ _ => same δ δ_pos _)
-    (fun _ => rfl) (ports := fun _ _ _ _ _ => 0) T_nonneg (fun _ => isEmptyElim)
-    (fun _ δ δ_pos => .of_forall fun _ _ _ _ => isEmptyElim) (flow := fun _ => noStream)
+    (fun _ => rfl) (ports := fun _ _ _ _ _ => 0)
+    (slowed := fun _ _ _ => 0) (α := 1) (β := 1) T_nonneg (fun _ => isEmptyElim)
+    (fun _ δ δ_pos => .of_forall fun _ _ _ _ => isEmptyElim)
+    (fun _ δ δ_pos => .of_forall fun _ _ _ => isEmptyElim) (flow := fun _ => noStream)
     (fun _ => isTimedRate_noStream) (fun _ _ => Device.supplies_of_alone rfl _)
     (fun _ δ δ_pos => .of_forall fun _ _ _ _ => by simpa using δ_pos.le)
     (isCourse_alone inRange sound T_nonneg solves) ε_pos
@@ -293,6 +310,7 @@ private theorem solutionsNear_of_isBounded (covered : model.isCovered)
   have finite : IsFiniteMeasure model.device.volume := model.device.isFiniteMeasure_volume bounded
   choose weights tents using fun alike : Alike limits reach start =>
     exists_weights bounded alike.state
+  obtain ⟨α, β, diffuses⟩ := model.exists_diffusesAmong bounded
   obtain ⟨δ, δ_pos, course_near⟩ := exists_course_near inRange sound weights
     (fun δ δ_pos => by
       simp only [(tents _).near_eq]
@@ -304,9 +322,12 @@ private theorem solutionsNear_of_isBounded (covered : model.isCovered)
         (fun _ => Rat.cast_pos.mpr model.degradationRadius.2) (fun _ _ _ => rfl)
           (fun _ => continuous_const) _ δ_pos)
     (fun alike => funext fun k => ((tents alike).feed_eq k).trans ((tents _).feed_eq k).symm)
-    (ports := fun alike => portsOf alike.state) T_nonneg
-    (fun alike => carries_of_isSound (start := alike.state) sound alike.inRange bounded)
+    (ports := fun alike => portsOf alike.state)
+    (slowed := fun alike => slowedOf alike.state) T_nonneg
+    (fun alike k => carries_of_isSound (start := alike.state) sound alike.inRange bounded
+      (diffuses alike.inRange k))
     (fun M _ => eventually_portsOf_near inRange sound M)
+    (fun M _ => eventually_slowedOf_near inRange bounded M)
     (flow := fun alike t s => flowOf (start := alike.state) s (model.settings t))
     (fun alike => isTimedRate_flowOf (start := alike.state) sound alike.inRange)
     (fun t s => supplies_flowOf sound covered bounded s t)

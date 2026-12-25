@@ -23,9 +23,9 @@ open scoped ContDiff Gradient RealInnerProductSpace
 
 namespace MicroSimulator.Device
 
-variable {σ : Type*} {device : Device σ} {level : ℝ → σ → ℝ} {D v T : ℝ}
-  {u : ℝ → device.Flow} {p : ℝ → device.SoluteField} {g : ℝ → Lp ℝ 2 device.volume}
-  {F : ℝ → device.SoluteField}
+variable {σ : Type*} {device : Device σ} {level : ℝ → σ → ℝ}
+  {D : ℝ → Lp ℝ ⊤ device.volume} {v T α β : ℝ} {u : ℝ → device.Flow} {p : ℝ → device.SoluteField}
+  {g : ℝ → Lp ℝ 2 device.volume} {F : ℝ → device.SoluteField}
 
 variable [IsFiniteMeasure device.volume]
 
@@ -143,10 +143,10 @@ theorem isWeakLaw_sub_standing (T_nonneg : 0 ≤ T) (apart : device.reservoirs.A
     have less : (p t - device.standing (m t)).fst = (p t).fst - m t • one := by
       rw [← standing_eq]
       rfl
-    change ⟪g t, φ.1.fst⟫ - (D * ⟪(p t).snd, φ.1.snd⟫ + v * ⟪(p t).fst, φ.1.fst⟫) +
+    change ⟪g t, φ.1.fst⟫ - (⟪device.dim (D t) (p t).snd, φ.1.snd⟫ + v * ⟪(p t).fst, φ.1.fst⟫) +
         ⟪F t, φ.1⟫ - G t * ⟪one, φ.1.fst⟫ =
       ⟪g t - ((device.standing (G t + v * m t)).fst + m t • device.renewal), φ.1.fst⟫ -
-        (D * ⟪(p t - device.standing (m t)).snd, φ.1.snd⟫ +
+        (⟪device.dim (D t) (p t - device.standing (m t)).snd, φ.1.snd⟫ +
           v * ⟪(p t - device.standing (m t)).fst, φ.1.fst⟫) +
         ⟪F t - m t • device.current (u t).1, φ.1⟫
     rw [flat, less, standing_eq, inner_sub_left, inner_sub_left, inner_sub_left, inner_add_left,
@@ -157,8 +157,8 @@ theorem isWeakLaw_sub_standing (T_nonneg : 0 ≤ T) (apart : device.reservoirs.A
 
 /-- **A signal stays below** a bound `m(t)` that its start and its levels are below, and that grows
 at the rate `G`, where no more is made of the signal at any place. -/
-theorem le_of_isWeakLaw (bounded : Bornology.IsBounded device.Ω) (D_nonneg : 0 ≤ D)
-    (v_nonneg : 0 ≤ v)
+theorem le_of_isWeakLaw (bounded : Bornology.IsBounded device.Ω)
+    (diffuses : device.Diffuses (Icc 0 T) D α β) (v_nonneg : 0 ≤ v)
     (law : IsWeakLaw device.value T (fun t => (p t).fst) (device.rate D v p g F))
     (flux : IsFlux T u p F) (supplies : ∀ t ∈ Icc 0 T, device.Supplies (u t).1)
     (square : MemLp p 2 (MeasureTheory.volume.restrict (Icc 0 T)))
@@ -193,7 +193,7 @@ theorem le_of_isWeakLaw (bounded : Bornology.IsBounded device.Ω) (D_nonneg : 0 
     g_square.sub (((device.fieldValue.comp device.standing).comp_memLp'
       (G_square.add (m_square.const_mul v))).add
         (((ContinuousLinearMap.id ℝ ℝ).smulRight device.renewal).comp_memLp' m_square))
-  have most := excess_le_of_isWeakLaw D_nonneg v_nonneg
+  have most := excess_le_of_isWeakLaw diffuses v_nonneg
     (isWeakLaw_sub_standing (u := u) T_nonneg (supplies t t_mem).apart law m_law G_square)
     (flux.sub carried) supplies (square.sub (device.standing.comp_memLp' m_square)) (by
       filter_upwards [mem, level_le] with s s_mem s_le s_in
@@ -232,8 +232,8 @@ theorem le_of_isWeakLaw (bounded : Bornology.IsBounded device.Ω) (D_nonneg : 0 
 
 /-- **A signal stays within** a bound `m(t)` that its start and its levels are within, and that
 grows at the rate `G`, where no more is made or taken of the signal at any place. -/
-theorem abs_le_of_isWeakLaw (bounded : Bornology.IsBounded device.Ω) (D_nonneg : 0 ≤ D)
-    (v_nonneg : 0 ≤ v)
+theorem abs_le_of_isWeakLaw (bounded : Bornology.IsBounded device.Ω)
+    (diffuses : device.Diffuses (Icc 0 T) D α β) (v_nonneg : 0 ≤ v)
     (law : IsWeakLaw device.value T (fun t => (p t).fst) (device.rate D v p g F))
     (flux : IsFlux T u p F) (supplies : ∀ t ∈ Icc 0 T, device.Supplies (u t).1)
     (square : MemLp p 2 (MeasureTheory.volume.restrict (Icc 0 T)))
@@ -259,14 +259,14 @@ theorem abs_le_of_isWeakLaw (bounded : Bornology.IsBounded device.Ω) (D_nonneg 
       have value : (0 : device.SoluteField).fst x = 0 := value
       rw [value, zero_smul]
       exact zero
-  have above := le_of_isWeakLaw bounded D_nonneg v_nonneg law flux supplies square u_square
+  have above := le_of_isWeakLaw bounded diffuses v_nonneg law flux supplies square u_square
     g_square mem m_law G_square m_nonneg (by
       filter_upwards [level_le] with s le s_mem i
       exact (le_abs_self _).trans (le s_mem i)) (start_le.mono fun _ => (le_abs_self _).trans) (by
       filter_upwards [g_le] with s le s_mem
       exact (le s_mem).mono fun _ => (le_abs_self _).trans) t_mem
-  have below := le_of_isWeakLaw (level := fun t => 0 - level t) bounded D_nonneg v_nonneg
-    (isWeakLaw_sub (none.isWeakLaw T_nonneg nothing MemLp.zero') law) (nothing.sub flux)
+  have below := le_of_isWeakLaw (level := fun t => 0 - level t) bounded diffuses v_nonneg
+    (isWeakLaw_sub (none.isWeakLaw T_nonneg diffuses nothing MemLp.zero') law) (nothing.sub flux)
     supplies (MemLp.zero'.sub square) u_square (MemLp.zero'.sub g_square) (by
       filter_upwards [mem] with s s_mem s_in
       exact Device.sub_mem device.differences.zero_mem (s_mem s_in)) m_law G_square m_nonneg (by
@@ -289,8 +289,8 @@ theorem abs_le_of_isWeakLaw (bounded : Bornology.IsBounded device.Ω) (D_nonneg 
 /-- **A signal stays within** a bound that its start and its levels are within, but for what is
 made of it. -/
 theorem IsCarried.abs_le (signal : device.IsCarried level D v u T p g)
-    (bounded : Bornology.IsBounded device.Ω) (D_nonneg : 0 ≤ D) (v_nonneg : 0 ≤ v)
-    (u_square : MemLp u 2 (MeasureTheory.volume.restrict (Icc 0 T)))
+    (bounded : Bornology.IsBounded device.Ω) (diffuses : device.Diffuses (Icc 0 T) D α β)
+    (v_nonneg : 0 ≤ v) (u_square : MemLp u 2 (MeasureTheory.volume.restrict (Icc 0 T)))
     (g_square : MemLp g 2 (MeasureTheory.volume.restrict (Icc 0 T))) {m G : ℝ → ℝ}
     (m_law : Integrates T m G)
     (G_square : MemLp G 2 (MeasureTheory.volume.restrict (Icc 0 T)))
@@ -300,8 +300,8 @@ theorem IsCarried.abs_le (signal : device.IsCarried level D v u T p g)
     (g_le : ∀ᵐ t, t ∈ Icc 0 T → ∀ᵐ x ∂device.volume, |g t x| ≤ G t) {t : ℝ}
     (t_mem : t ∈ Icc 0 T) : ∀ᵐ x ∂device.volume, |(p t).fst x| ≤ m t := by
   obtain ⟨F, flux⟩ := signal.exists_isFlux u_square
-  exact abs_le_of_isWeakLaw bounded D_nonneg v_nonneg
-    (signal.isWeakLaw (t_mem.1.trans t_mem.2) flux g_square) flux signal.supplies
+  exact abs_le_of_isWeakLaw bounded diffuses v_nonneg
+    (signal.isWeakLaw (t_mem.1.trans t_mem.2) diffuses flux g_square) flux signal.supplies
     signal.square_integrable u_square g_square signal.mem m_law G_square m_nonneg level_le
     start_le g_le t_mem
 
@@ -309,8 +309,8 @@ theorem IsCarried.abs_le (signal : device.IsCarried level D v u T p g)
 place, if they start alike and as much is made of both. -/
 theorem IsCarried.abs_sub_le {level' : ℝ → σ → ℝ} {p' : ℝ → device.SoluteField}
     (signal : device.IsCarried level D v u T p g) (signal' : device.IsCarried level' D v u T p' g)
-    (bounded : Bornology.IsBounded device.Ω) (D_nonneg : 0 ≤ D) (v_nonneg : 0 ≤ v)
-    (u_square : MemLp u 2 (MeasureTheory.volume.restrict (Icc 0 T)))
+    (bounded : Bornology.IsBounded device.Ω) (diffuses : device.Diffuses (Icc 0 T) D α β)
+    (v_nonneg : 0 ≤ v) (u_square : MemLp u 2 (MeasureTheory.volume.restrict (Icc 0 T)))
     (g_square : MemLp g 2 (MeasureTheory.volume.restrict (Icc 0 T))) {m : ℝ} (m_nonneg : 0 ≤ m)
     (level_near : ∀ t ∈ Icc 0 T, ∀ i, |level t i - level' t i| ≤ m)
     (start : (p 0).fst = (p' 0).fst) {t : ℝ} (t_mem : t ∈ Icc 0 T) :
@@ -320,8 +320,9 @@ theorem IsCarried.abs_sub_le {level' : ℝ → σ → ℝ} {p' : ℝ → device.
   obtain ⟨F', flux'⟩ := signal'.exists_isFlux u_square
   have none : ∀ᵐ x ∂device.volume, |(0 : Lp ℝ 2 device.volume) x| ≤ 0 :=
     (Lp.coeFn_zero ℝ 2 device.volume).mono fun x zero => by rw [zero, Pi.zero_apply, abs_zero]
-  refine abs_le_of_isWeakLaw bounded D_nonneg v_nonneg (isWeakLaw_sub
-    (signal.isWeakLaw T_nonneg flux g_square) (signal'.isWeakLaw T_nonneg flux' g_square))
+  refine abs_le_of_isWeakLaw bounded diffuses v_nonneg (isWeakLaw_sub
+    (signal.isWeakLaw T_nonneg diffuses flux g_square)
+    (signal'.isWeakLaw T_nonneg diffuses flux' g_square))
     (flux.sub flux') signal.supplies (signal.square_integrable.sub signal'.square_integrable)
     u_square (g_square.sub g_square) (level := fun t => level t - level' t) ?_
     (integrates_const T m) (memLp_const 0) (fun _ _ => m_nonneg) (.of_forall level_near) ?_
@@ -337,8 +338,8 @@ theorem IsCarried.abs_sub_le {level' : ℝ → σ → ℝ} {p' : ℝ → device.
 /-- **A signal stays below** a bound that its start and its levels are below, but for what is made
 of it. -/
 theorem IsCarried.le (signal : device.IsCarried level D v u T p g)
-    (bounded : Bornology.IsBounded device.Ω) (D_nonneg : 0 ≤ D) (v_nonneg : 0 ≤ v)
-    (u_square : MemLp u 2 (MeasureTheory.volume.restrict (Icc 0 T)))
+    (bounded : Bornology.IsBounded device.Ω) (diffuses : device.Diffuses (Icc 0 T) D α β)
+    (v_nonneg : 0 ≤ v) (u_square : MemLp u 2 (MeasureTheory.volume.restrict (Icc 0 T)))
     (g_square : MemLp g 2 (MeasureTheory.volume.restrict (Icc 0 T))) {m G : ℝ → ℝ}
     (m_law : Integrates T m G)
     (G_square : MemLp G 2 (MeasureTheory.volume.restrict (Icc 0 T)))
@@ -348,8 +349,8 @@ theorem IsCarried.le (signal : device.IsCarried level D v u T p g)
     (g_le : ∀ᵐ t, t ∈ Icc 0 T → ∀ᵐ x ∂device.volume, g t x ≤ G t) {t : ℝ}
     (t_mem : t ∈ Icc 0 T) : ∀ᵐ x ∂device.volume, (p t).fst x ≤ m t := by
   obtain ⟨F, flux⟩ := signal.exists_isFlux u_square
-  exact le_of_isWeakLaw bounded D_nonneg v_nonneg
-    (signal.isWeakLaw (t_mem.1.trans t_mem.2) flux g_square) flux signal.supplies
+  exact le_of_isWeakLaw bounded diffuses v_nonneg
+    (signal.isWeakLaw (t_mem.1.trans t_mem.2) diffuses flux g_square) flux signal.supplies
     signal.square_integrable u_square g_square signal.mem m_law G_square m_nonneg level_le
     start_le g_le t_mem
 

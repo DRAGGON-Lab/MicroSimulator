@@ -42,13 +42,13 @@ event, and `History` such motions joined by events, of which `Change` and `Divis
 proves that a model with one motion between events and boundedly many events has one history.
 `MovingColony` is a colony whose cells move and share signals, and `MovingCourse` proves that it has
 one course, along which, by `AboveLevels`, a signal above the levels of the ports grows by no more
-than what the cells release. `AnsweringLevels` lets what stands outside the ports follow the cells.
-`AnsweringFlow` proves that a colony has one course also where the flow depends on its cells.
-`NearColony` and `NearCourse` prove that the course depends continuously on its start and on the
-colony in a given flow, `NearAnswer` that it does so in a flow that depends on its cells, and
-`SharedBound` that near colonies share a bound on uptake. `Restart` proves that a solution goes on
-from each of its states, `NearState` says when two states are near, and `RandomState` when a state
-that chance decides has a distribution. `Classical` is the model for smooth fields. The rest is the
-exchange of momentum and solute between cells and grid, the force of the cells on the flow, and, in
-`CrowdAround`, how crowded each cell is.
+than what the cells release. `AnsweringLevels` lets what stands outside the ports, and how fast a
+signal diffuses, follow the cells. `AnsweringFlow` proves that a colony has one course also where
+the flow depends on its cells. `NearColony` and `NearCourse` prove that the course depends
+continuously on its start and on the colony in a given flow, `NearAnswer` that it does so in a flow
+that depends on its cells, and `SharedBound` that near colonies share a bound on uptake. `Restart`
+proves that a solution goes on from each of its states, `NearState` says when two states are near,
+and `RandomState` when a state that chance decides has a distribution. `Classical` is the model for
+smooth fields. The rest is the exchange of momentum and solute between cells and grid, the force of
+the cells on the flow, and, in `CrowdAround`, how crowded each cell is.
 -/

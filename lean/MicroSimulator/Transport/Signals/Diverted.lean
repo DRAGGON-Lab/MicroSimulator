@@ -29,9 +29,9 @@ open scoped ContDiff Gradient RealInnerProductSpace
 
 namespace MicroSimulator.Device
 
-variable {σ : Type*} {device : Device σ} {level level' : ℝ → σ → ℝ} {D v T : ℝ}
-  {u u' : ℝ → device.Flow} {p p' : ℝ → device.SoluteField} {g g' : ℝ → Lp ℝ 2 device.volume}
-  {F : ℝ → Lp ℝ³ 2 device.volume}
+variable {σ : Type*} {device : Device σ} {level level' : ℝ → σ → ℝ}
+  {D : ℝ → Lp ℝ ⊤ device.volume} {v T α B : ℝ} {u u' : ℝ → device.Flow}
+  {p p' : ℝ → device.SoluteField} {g g' : ℝ → Lp ℝ 2 device.volume} {F : ℝ → Lp ℝ³ 2 device.volume}
 
 /-! ### In amount -/
 
@@ -122,7 +122,7 @@ what was made of them differently since, and twice what the flows differ by, tim
 one of the signals, where their levels differ by at most `m`, and by twice that times the volume. -/
 theorem IsCarried.norm_toAmount_sub_le_of_flows (bounded : Bornology.IsBounded device.Ω)
     (signal : device.IsCarried level D v u T p g) (signal' : device.IsCarried level' D v u' T p' g')
-    (D_nonneg : 0 ≤ D) (v_nonneg : 0 ≤ v)
+    (diffuses : device.Diffuses (Icc 0 T) D α B) (v_nonneg : 0 ≤ v)
     (u_square : MemLp u 2 (MeasureTheory.volume.restrict (Icc 0 T)))
     (u'_square : MemLp u' 2 (MeasureTheory.volume.restrict (Icc 0 T)))
     (g_square : MemLp g 2 (MeasureTheory.volume.restrict (Icc 0 T)))
@@ -139,8 +139,8 @@ theorem IsCarried.norm_toAmount_sub_le_of_flows (bounded : Bornology.IsBounded d
   obtain ⟨M, p'_le⟩ := signal'.bounded
   -- the first signal, less a uniform concentration
   have law (a : ℝ) := isWeakLaw_sub_standing (u := u) T_nonneg apart
-    (signal.isWeakLaw T_nonneg flux g_square) (integrates_const T a) (memLp_const 0)
-  have law' := signal'.isWeakLaw T_nonneg flux' g'_square
+    (signal.isWeakLaw T_nonneg diffuses flux g_square) (integrates_const T a) (memLp_const 0)
+  have law' := signal'.isWeakLaw T_nonneg diffuses flux' g'_square
   have less_square (a : ℝ) : MemLp (fun s => p s - device.standing a) 2
       (MeasureTheory.volume.restrict (Icc 0 T)) := signal.square_integrable.sub (memLp_const _)
   have made_square (a : ℝ) : MemLp (fun s => g s - madeLess device v a) 2
@@ -154,7 +154,7 @@ theorem IsCarried.norm_toAmount_sub_le_of_flows (bounded : Bornology.IsBounded d
   have diverted := intervalIntegrable_diverted T_nonneg u_square u'_square signal'.square_integrable
   have part := diverted.mono_set (uIcc_subset_uIcc_left (by rwa [uIcc_of_le T_nonneg]) :
     uIcc 0 t ⊆ uIcc 0 T)
-  have above := excess_le_of_moved D_nonneg v_nonneg (isWeakLaw_sub (law m) law')
+  have above := excess_le_of_moved diffuses v_nonneg (isWeakLaw_sub (law m) law')
     ((less_square m).sub signal'.square_integrable) (by
       filter_upwards [less_mem m, signal'.mem] with s first second s_mem
       exact ⟨_, Device.sub_mem (first s_mem) (second s_mem), fun i => by
@@ -174,7 +174,7 @@ theorem IsCarried.norm_toAmount_sub_le_of_flows (bounded : Bornology.IsBounded d
         (e := ⟨_, cut.field_mem low both⟩) (abs_cut_le cut mono le_one _) apart (second s_mem)
       rw [← sub_add_sub_cancel (F s - m • device.current (u s).1) H (F' s), inner_add_left]
       linarith) t_mem
-  have below := excess_le_of_moved D_nonneg v_nonneg (isWeakLaw_sub law' (law (-m)))
+  have below := excess_le_of_moved diffuses v_nonneg (isWeakLaw_sub law' (law (-m)))
     (signal'.square_integrable.sub (less_square (-m))) (by
       filter_upwards [less_mem (-m), signal'.mem] with s first second s_mem
       exact ⟨_, Device.sub_mem (second s_mem) (first s_mem), fun i => by
@@ -285,11 +285,15 @@ end Amounts
 
 /-- **What two signals differ by feeds itself no faster than exponentially.** The rates at which the
 signals are made, and their flows, may differ by a multiple `K` of what the signals differ by, and
-by `c`. One constant does for all flows, all rates, and all times up to `T₀`. -/
-theorem exists_sq_norm_sub_le (D_pos : 0 < D) {K T₀ : ℝ} (T₀_nonneg : 0 ≤ T₀) :
+by `c`. Their diffusivities may differ as well, by what makes no more than `e` of the gradient of
+the second. One constant does for all flows, all rates, all diffusivities of at least `α`, and all
+times up to `T₀`. -/
+theorem exists_sq_norm_sub_le (α_pos : 0 < α) {K T₀ : ℝ} (T₀_nonneg : 0 ≤ T₀) :
     ∃ A : ℝ, 0 ≤ A ∧ ∀ {level : ℝ → σ → ℝ} {u u' : ℝ → device.Flow}
-      {p p' : ℝ → device.SoluteField} {g g' : ℝ → Lp ℝ 2 device.volume} {T M c : ℝ},
-      T ∈ Icc 0 T₀ → device.IsCarried level D 0 u T p g → device.IsCarried level D 0 u' T p' g' →
+      {D D' : ℝ → Lp ℝ ⊤ device.volume} {p p' : ℝ → device.SoluteField}
+      {g g' : ℝ → Lp ℝ 2 device.volume} {T M c e B α' B' : ℝ}, T ∈ Icc 0 T₀ →
+      device.Diffuses (Icc 0 T) D α B → device.Diffuses (Icc 0 T) D' α' B' →
+      device.IsCarried level D 0 u T p g → device.IsCarried level D' 0 u' T p' g' →
       MemLp u 2 (MeasureTheory.volume.restrict (Icc 0 T)) →
       MemLp u' 2 (MeasureTheory.volume.restrict (Icc 0 T)) →
       MemLp g 2 (MeasureTheory.volume.restrict (Icc 0 T)) →
@@ -297,78 +301,92 @@ theorem exists_sq_norm_sub_le (D_pos : 0 < D) {K T₀ : ℝ} (T₀_nonneg : 0 �
       (∀ t ∈ Icc 0 T, ∀ᵐ x ∂device.volume, |(p' t).fst x| ≤ M) →
       (∀ t ∈ Icc 0 T, ‖g t - g' t‖ + M * (‖device.stir‖ * ‖u t - u' t‖) ≤
         c + K * ‖(p t).fst - (p' t).fst‖) →
-        ∀ t ∈ Icc 0 T, ‖(p t).fst - (p' t).fst‖ ^ 2 + D * ∫ s in 0..t, ‖p s - p' s‖ ^ 2 ≤
-          A * (‖(p 0).fst - (p' 0).fst‖ ^ 2 + c ^ 2) := by
-  let E := Real.exp (2 * D * T₀)
-  let b := 2 * K ^ 2 / D * E
-  let a := (1 + 2 * T₀ / D) * E
+      ∫ s in Icc 0 T, (‖D s - D' s‖ * ‖(p' s).snd‖) ^ 2 ≤ e →
+        ∀ t ∈ Icc 0 T, ‖(p t).fst - (p' t).fst‖ ^ 2 + α * ∫ s in 0..t, ‖p s - p' s‖ ^ 2 ≤
+          A * (‖(p 0).fst - (p' 0).fst‖ ^ 2 + c ^ 2 + e) := by
+  let E := Real.exp (2 * α * T₀)
+  let b := 4 * K ^ 2 / α * E
+  let a := (1 + (4 * T₀ + 2) / α) * E
   have a_nonneg : 0 ≤ a := by positivity
   have b_nonneg : 0 ≤ b := by positivity
   let grown := Real.exp (b * T₀)
   refine ⟨a * (1 + b * (T₀ * grown)), by positivity, ?_⟩
-  intro level u u' p p' g g' T M c T_mem signal signal' u_square u'_square g_square g'_square
-    M_nonneg p'_le rate t t_mem
+  intro level u u' D D' p p' g g' T M c e B α' B' T_mem diffuses diffuses' signal signal'
+    u_square u'_square g_square g'_square M_nonneg p'_le rate uneven_le t t_mem
   let X (t : ℝ) : ℝ := ‖(p t).fst - (p' t).fst‖ ^ 2
-  let start := X 0 + c ^ 2
-  have start_nonneg : 0 ≤ start := add_nonneg (sq_nonneg _) (sq_nonneg _)
+  let start := X 0 + c ^ 2 + e
+  have e_nonneg : 0 ≤ e := (integral_nonneg fun _ => sq_nonneg _).trans uneven_le
+  have start_nonneg : 0 ≤ start := add_nonneg (add_nonneg (sq_nonneg _) (sq_nonneg _)) e_nonneg
+  have uneven := (diffuses.memLp_uneven diffuses' signal'.square_integrable).integrable_sq
   have X_continuous : ContinuousOn X (Icc 0 T) :=
     ((signal.continuousOn.sub signal'.continuousOn).norm).pow 2
   have X_integrable {t : ℝ} (t_mem : t ∈ Icc 0 T) :
       IntervalIntegrable X MeasureTheory.volume 0 t :=
     (X_continuous.mono (Icc_subset_Icc_right t_mem.2)).intervalIntegrable_of_Icc t_mem.1
   have energy (t : ℝ) (t_mem : t ∈ Icc 0 T) :
-      X t + D * ∫ s in 0..t, ‖p s - p' s‖ ^ 2 ≤ a * start + b * ∫ s in 0..t, X s := by
+      X t + α * ∫ s in 0..t, ‖p s - p' s‖ ^ 2 ≤ a * start + b * ∫ s in 0..t, X s := by
     have less : MeasureTheory.volume.restrict (Icc 0 t) ≤
         MeasureTheory.volume.restrict (Icc 0 T) :=
       Measure.restrict_mono (Icc_subset_Icc_right t_mem.2) le_rfl
     have inside {s : ℝ} (s_mem : s ∈ Icc 0 t) : s ∈ Icc 0 T := ⟨s_mem.1, s_mem.2.trans t_mem.2⟩
-    have near := (signal.mono t_mem).sq_norm_sub_le (signal'.mono t_mem) D_pos le_rfl
+    have near := (signal.mono t_mem).sq_norm_sub_le (signal'.mono t_mem)
+      (diffuses.mono (Icc_subset_Icc_right t_mem.2))
+      (diffuses'.mono (Icc_subset_Icc_right t_mem.2)) le_rfl
       (u_square.mono_measure less) (u'_square.mono_measure less) (g_square.mono_measure less)
       (g'_square.mono_measure less) M_nonneg (fun s s_mem => p'_le s (inside s_mem)) t
       ⟨t_mem.1, le_rfl⟩
-    have added : ∫ s in Icc 0 t, (‖g s - g' s‖ + M * (‖device.stir‖ * ‖u s - u' s‖)) ^ 2 ≤
-        2 * c ^ 2 * T₀ + 2 * K ^ 2 * ∫ s in 0..t, X s := by
+    have added : ∫ s in Icc 0 t, (‖g s - g' s‖ + M * (‖device.stir‖ * ‖u s - u' s‖) +
+        ‖D s - D' s‖ * ‖(p' s).snd‖) ^ 2 ≤
+          4 * c ^ 2 * T₀ + 4 * K ^ 2 * (∫ s in 0..t, X s) + 2 * e := by
       have each (s : ℝ) (s_mem : s ∈ Icc 0 t) :
-          (‖g s - g' s‖ + M * (‖device.stir‖ * ‖u s - u' s‖)) ^ 2 ≤
-            2 * c ^ 2 + 2 * K ^ 2 * X s := by
-        refine (pow_le_pow_left₀ (by positivity) (rate s (inside s_mem)) 2).trans
-          (add_sq_le.trans_eq ?_)
+          (‖g s - g' s‖ + M * (‖device.stir‖ * ‖u s - u' s‖) + ‖D s - D' s‖ * ‖(p' s).snd‖) ^ 2 ≤
+            4 * c ^ 2 + 4 * K ^ 2 * X s + 2 * (‖D s - D' s‖ * ‖(p' s).snd‖) ^ 2 := by
+        have first := (pow_le_pow_left₀ (by positivity) (rate s (inside s_mem)) 2).trans add_sq_le
+        refine add_sq_le.trans ?_
         simp only [X]
-        ring
-      have right : IntegrableOn (fun s => 2 * c ^ 2 + 2 * K ^ 2 * X s) (Icc 0 t) :=
+        linarith [mul_pow K ‖(p s).fst - (p' s).fst‖ 2]
+      have left : IntegrableOn (fun s => 4 * c ^ 2 + 4 * K ^ 2 * X s) (Icc 0 t) :=
         (intervalIntegrable_iff_integrableOn_Icc_of_le t_mem.1).mp
           (intervalIntegrable_const.add ((X_integrable t_mem).const_mul _))
-      refine (integral_mono_of_nonneg (.of_forall fun _ => sq_nonneg _) right
+      have right : IntegrableOn (fun s => 2 * (‖D s - D' s‖ * ‖(p' s).snd‖) ^ 2) (Icc 0 t) :=
+        (uneven.const_mul 2).mono_measure less
+      have part : ∫ s in Icc 0 t, (‖D s - D' s‖ * ‖(p' s).snd‖) ^ 2 ≤ e :=
+        (integral_mono_measure less (.of_forall fun _ => sq_nonneg _) uneven).trans uneven_le
+      refine (integral_mono_of_nonneg (.of_forall fun _ => sq_nonneg _) (left.add right)
         ((ae_restrict_iff' measurableSet_Icc).mpr (.of_forall each))).trans ?_
-      rw [integral_Icc_eq_integral_Ioc, ← intervalIntegral.integral_of_le t_mem.1,
-        intervalIntegral.integral_add intervalIntegrable_const
-          ((X_integrable t_mem).const_mul _), intervalIntegral.integral_const,
-        intervalIntegral.integral_const_mul, sub_zero, smul_eq_mul, mul_comm t]
-      gcongr
-      exact t_mem.2.trans T_mem.2
+      refine (integral_add left right).trans_le (add_le_add ?_ ?_)
+      · rw [integral_Icc_eq_integral_Ioc, ← intervalIntegral.integral_of_le t_mem.1,
+          intervalIntegral.integral_add intervalIntegrable_const
+            ((X_integrable t_mem).const_mul _), intervalIntegral.integral_const,
+          intervalIntegral.integral_const_mul, sub_zero, smul_eq_mul, mul_comm t]
+        gcongr
+        exact t_mem.2.trans T_mem.2
+      · rw [integral_const_mul]
+        exact mul_le_mul_of_nonneg_left part zero_le_two
     have X_total : 0 ≤ ∫ s in 0..t, X s :=
       intervalIntegral.integral_nonneg t_mem.1 fun _ _ => sq_nonneg _
     refine near.trans ?_
-    calc (X 0 + (∫ s in Icc 0 t, (‖g s - g' s‖ + M * (‖device.stir‖ * ‖u s - u' s‖)) ^ 2) / D) *
-          Real.exp (2 * D * t)
-        ≤ (X 0 + (2 * c ^ 2 * T₀ + 2 * K ^ 2 * ∫ s in 0..t, X s) / D) * E := by
+    calc (X 0 + (∫ s in Icc 0 t, (‖g s - g' s‖ + M * (‖device.stir‖ * ‖u s - u' s‖) +
+          ‖D s - D' s‖ * ‖(p' s).snd‖) ^ 2) / α) * Real.exp (2 * α * t)
+        ≤ (X 0 + (4 * c ^ 2 * T₀ + 4 * K ^ 2 * (∫ s in 0..t, X s) + 2 * e) / α) * E := by
           have : 0 ≤ X 0 := sq_nonneg _
           simp only [E]
           gcongr
           exact t_mem.2.trans T_mem.2
       _ ≤ a * start + b * ∫ s in 0..t, X s := by
-          have more : 0 ≤ (c ^ 2 + 2 * T₀ / D * X 0) * E := by
+          have more : 0 ≤ (c ^ 2 + e + 2 / α * c ^ 2 + 4 * T₀ / α * e +
+              (4 * T₀ + 2) / α * X 0) * E := by
             have : 0 ≤ X 0 := sq_nonneg _
             positivity
           have same : a * start + b * (∫ s in 0..t, X s) -
-              (X 0 + (2 * c ^ 2 * T₀ + 2 * K ^ 2 * ∫ s in 0..t, X s) / D) * E =
-                (c ^ 2 + 2 * T₀ / D * X 0) * E := by
+              (X 0 + (4 * c ^ 2 * T₀ + 4 * K ^ 2 * (∫ s in 0..t, X s) + 2 * e) / α) * E =
+                (c ^ 2 + e + 2 / α * c ^ 2 + 4 * T₀ / α * e + (4 * T₀ + 2) / α * X 0) * E := by
             simp only [a, b, start]
             ring
           linarith
   have X_le : ∀ s ∈ Icc 0 T, X s ≤ a * start * grown := fun s s_mem => by
     refine (le_mul_exp_of_le_integral b_nonneg (X_integrable ⟨T_mem.1, le_rfl⟩)
-      (fun r r_mem => (le_add_of_nonneg_right (mul_nonneg D_pos.le
+      (fun r r_mem => (le_add_of_nonneg_right (mul_nonneg α_pos.le
         (intervalIntegral.integral_nonneg r_mem.1 fun _ _ => sq_nonneg _))).trans
           (energy r r_mem)) s s_mem).trans ?_
     simp only [grown]

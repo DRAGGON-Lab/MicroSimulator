@@ -24,8 +24,9 @@ open scoped ContDiff Gradient RealInnerProductSpace
 
 namespace MicroSimulator.Device
 
-variable {σ : Type*} {device : Device σ} {level : ℝ → σ → ℝ} {D T M : ℝ}
-  {u : ℝ → device.Flow} {p : ℝ → device.SoluteField} {g : ℝ → Lp ℝ 2 device.volume}
+variable {σ : Type*} {device : Device σ} {level : ℝ → σ → ℝ}
+  {D : ℝ → Lp ℝ ⊤ device.volume} {T M α β : ℝ} {u : ℝ → device.Flow} {p : ℝ → device.SoluteField}
+  {g : ℝ → Lp ℝ 2 device.volume}
 
 section Finite
 
@@ -33,7 +34,8 @@ variable [IsFiniteMeasure device.volume]
 
 /-- **A uniform concentration is a signal** in every flow, if the reservoirs are fed at it. -/
 theorem isCarried_standing (bounded : Bornology.IsBounded device.Ω) (T_nonneg : 0 ≤ T)
-    (supplies : ∀ t ∈ Icc 0 T, device.Supplies (u t).1) (D M : ℝ) :
+    (supplies : ∀ t ∈ Icc 0 T, device.Supplies (u t).1) (D : ℝ → Lp ℝ ⊤ device.volume)
+    (M : ℝ) :
     device.IsCarried (fun _ _ => M) D 0 u T (fun _ => device.standing M)
       fun _ => M • device.renewal where
   continuousOn := continuousOn_const
@@ -48,9 +50,10 @@ theorem isCarried_standing (bounded : Bornology.IsBounded device.Ω) (T_nonneg :
         (isMoved_standing M (u t)))
     have flat : (device.standing M).snd = 0 := snd_standing M
     have fed := Flow.inner_current (supplies t t_mem).apart (u t) ⟨test.pair, test.pair_mem⟩
-    change 0 = ⟪M • device.renewal, test.pair.fst⟫ - (D * ⟪(device.standing M).snd, test.pair.snd⟫ +
-      0 * ⟪(device.standing M).fst, test.pair.fst⟫) + ⟪M • device.current (u t).1, test.pair⟫
-    rw [flat, inner_zero_left, real_inner_smul_left, real_inner_smul_left, fed]
+    change 0 = ⟪M • device.renewal, test.pair.fst⟫ -
+      (⟪device.dim (D t) (device.standing M).snd, test.pair.snd⟫ +
+        0 * ⟪(device.standing M).fst, test.pair.fst⟫) + ⟪M • device.current (u t).1, test.pair⟫
+    rw [flat, map_zero, inner_zero_left, real_inner_smul_left, real_inner_smul_left, fed]
     ring
 
 variable (device) in
@@ -79,8 +82,8 @@ theorem continuous_above (M : ℝ) : Continuous (device.above M) := by
 
 /-- **What stands above the ports grows by no more than what is made**, less what thins a reservoir
 that stands at `M`. -/
-theorem IsCarried.above_le (signal : device.IsCarried level D 0 u T p g) (D_nonneg : 0 ≤ D)
-    (bounded : Bornology.IsBounded device.Ω)
+theorem IsCarried.above_le (signal : device.IsCarried level D 0 u T p g)
+    (diffuses : device.Diffuses (Icc 0 T) D α β) (bounded : Bornology.IsBounded device.Ω)
     (u_square : MemLp u 2 (MeasureTheory.volume.restrict (Icc 0 T)))
     (level_le : ∀ t i, level t i ≤ M)
     (g_square : MemLp g 2 (MeasureTheory.volume.restrict (Icc 0 T))) {t : ℝ}
@@ -88,7 +91,7 @@ theorem IsCarried.above_le (signal : device.IsCarried level D 0 u T p g) (D_nonn
     device.above M (p t).fst ≤ device.above M (p 0).fst +
       ∫ s in 0..t, excess (g s - M • device.renewal) := by
   have compared := signal.excess_sub_le (isCarried_standing bounded (t_mem.1.trans t_mem.2)
-    signal.supplies D M) D_nonneg le_rfl u_square level_le g_square (memLp_const _) t_mem
+    signal.supplies D M) diffuses le_rfl u_square level_le g_square (memLp_const _) t_mem
   rw [above_eq, above_eq]
   linarith
 

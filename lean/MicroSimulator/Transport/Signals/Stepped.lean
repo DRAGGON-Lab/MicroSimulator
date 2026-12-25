@@ -27,7 +27,8 @@ open scoped Gradient RealInnerProductSpace
 
 namespace MicroSimulator
 
-variable {σ : Type*} {device : Device σ} {level level' : ℝ → σ → ℝ} {D v T S N G : ℝ}
+variable {σ : Type*} {device : Device σ} {level level' : ℝ → σ → ℝ}
+  {D : ℝ → Lp ℝ ⊤ device.volume} {v T S N G α β : ℝ}
   {u : ℝ → device.Flow} {p p' : ℝ → device.SoluteField} {g g' : ℝ → Lp ℝ 2 device.volume}
 
 namespace Device
@@ -55,8 +56,9 @@ theorem IsCarried.congr (signal : device.IsCarried level D v u T p g) (T_nonneg 
 /-- **A signal over two stretches of time** is one over both. -/
 theorem IsCarried.append (T_nonneg : 0 ≤ T) (S_nonneg : 0 ≤ S)
     (first : device.IsCarried level D v u T p g)
-    (second : device.IsCarried (fun t => level (t + T)) D v (fun t => u (t + T)) S
-      (fun t => p (t + T)) fun t => g (t + T)) : device.IsCarried level D v u (T + S) p g where
+    (second : device.IsCarried (fun t => level (t + T)) (fun t => D (t + T)) v
+      (fun t => u (t + T)) S (fun t => p (t + T)) fun t => g (t + T)) :
+    device.IsCarried level D v u (T + S) p g where
   continuousOn := continuousOn_append first.continuousOn second.continuousOn
   bounded := by
     obtain ⟨M, le⟩ := first.bounded
@@ -85,10 +87,18 @@ theorem IsCarried.congr_flow (signal : device.IsCarried level D v u T p g) (T_no
     weak := fun φ test => (signal.weak φ test).congr T_nonneg fun t t_mem => by
       rw [same t t_mem] }
 
+/-- What counts of a diffusivity is what it is at the times of the signal. -/
+theorem IsCarried.congr_diffusivity (signal : device.IsCarried level D v u T p g)
+    (T_nonneg : 0 ≤ T) {D' : ℝ → Lp ℝ ⊤ device.volume} (same : ∀ t ∈ Icc 0 T, D t = D' t) :
+    device.IsCarried level D' v u T p g :=
+  { signal with
+    weak := fun φ test => (signal.weak φ test).congr T_nonneg fun t t_mem => by
+      rw [same t t_mem] }
+
 /-- **A signal goes on from each of its states**, in the flow and between the levels that come. -/
 theorem IsCarried.later (signal : device.IsCarried level D v u T p g) {r : ℝ}
-    (r_mem : r ∈ Icc 0 T) : device.IsCarried (fun t => level (t + r)) D v (fun t => u (t + r))
-      (T - r) (fun t => p (t + r)) fun t => g (t + r) where
+    (r_mem : r ∈ Icc 0 T) : device.IsCarried (fun t => level (t + r)) (fun t => D (t + r)) v
+      (fun t => u (t + r)) (T - r) (fun t => p (t + r)) fun t => g (t + r) where
   continuousOn := signal.continuousOn.comp (by fun_prop) fun t t_mem =>
     ⟨by linarith [t_mem.1, r_mem.1], by linarith [t_mem.2]⟩
   bounded := signal.bounded.imp fun _ le t t_mem =>
@@ -171,8 +181,8 @@ variable [IsFiniteMeasure device.volume]
 /-- **There is a signal from every bounded start**, in every flow of finite energy that leaves no
 reservoir to run dry, for ports whose levels change in steps. -/
 theorem exists_isCarried (stepped : device.IsStepped {level} T)
-    (bounded : Bornology.IsBounded device.Ω) (D_pos : 0 < D) (v_nonneg : 0 ≤ v)
-    (u_square : MemLp u 2 (MeasureTheory.volume.restrict (Icc 0 T)))
+    (bounded : Bornology.IsBounded device.Ω) (diffuses : device.Diffuses (Icc 0 T) D α β)
+    (v_nonneg : 0 ≤ v) (u_square : MemLp u 2 (MeasureTheory.volume.restrict (Icc 0 T)))
     (supplies : ∀ t ∈ Icc 0 T, device.Supplies (u t).1)
     (g_square : MemLp g 2 (MeasureTheory.volume.restrict (Icc 0 T)))
     (level_le : ∀ t i, |level t i| ≤ N)
@@ -188,7 +198,8 @@ theorem exists_isCarried (stepped : device.IsStepped {level} T)
     have less :
         MeasureTheory.volume.restrict (Icc 0 T) ≤ MeasureTheory.volume.restrict (Icc 0 T') :=
       Measure.restrict_mono (Icc_subset_Icc_right le) le_rfl
-    obtain ⟨first, first_carried, first_start⟩ := known (u_square.mono_measure less)
+    obtain ⟨first, first_carried, first_start⟩ := known
+      (diffuses.mono (Icc_subset_Icc_right le)) (u_square.mono_measure less)
       (fun t t_mem => supplies t ⟨t_mem.1, t_mem.2.trans le⟩)
       (g_square.mono_measure less) (by
         filter_upwards [g_le] with t g_le t_mem
@@ -198,8 +209,10 @@ theorem exists_isCarried (stepped : device.IsStepped {level} T)
     obtain ⟨S, rfl⟩ : ∃ S, T' = T + S := ⟨T' - T, by ring⟩
     have S_pos : 0 < S := by linarith
     obtain ⟨M', first_le⟩ := first_carried.bounded
+    have later_diffuses := diffuses.restart (r := T) ⟨T_nonneg, le⟩
+    rw [add_sub_cancel_left] at later_diffuses
     obtain ⟨second, second_carried, second_start⟩ := exists_isCarried_moving (N := max N M')
-      (moving.later T) S_pos bounded D_pos v_nonneg (memLp_later T_nonneg u_square)
+      (moving.later T) S_pos bounded later_diffuses v_nonneg (memLp_later T_nonneg u_square)
       (fun t t_mem => supplies (t + T) ⟨by linarith [t_mem.1], by linarith [t_mem.2]⟩)
       (memLp_later T_nonneg g_square) (fun t t_mem i => by
         rw [← same (T + t) ⟨by linarith [t_mem.1], by linarith [t_mem.2]⟩]

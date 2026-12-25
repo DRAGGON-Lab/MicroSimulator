@@ -151,13 +151,13 @@ structure IsWeakForm (j : V →L[ℝ] H) (T : ℝ) (a : ℝ → V →L[ℝ] V �
   /-- the form depends measurably on time -/
   measurable : AEStronglyMeasurable a (volume.restrict (Icc 0 T))
   /-- it is bounded -/
-  bound : ∀ t, ‖a t‖ ≤ M
+  bound : ∀ t ∈ Icc 0 T, ‖a t‖ ≤ M
   /-- the control is positive -/
   positive : 0 < α
   /-- the multiple of the square of the norm is not negative -/
   nonneg : 0 ≤ κ
   /-- the form controls the gradient -/
-  coercive : ∀ t v, α * ‖v‖ ^ 2 ≤ a t v v + κ * ‖j v‖ ^ 2
+  coercive : ∀ t ∈ Icc 0 T, ∀ v, α * ‖v‖ ^ 2 ≤ a t v v + κ * ‖j v‖ ^ 2
 
 namespace IsWeakForm
 
@@ -168,8 +168,8 @@ theorem memLp_apply (form : IsWeakForm j T a M α κ) {v : ℝ → V}
     (square : MemLp v 2 (volume.restrict (Icc 0 T))) :
     MemLp (fun t => a t (v t)) 2 (volume.restrict (Icc 0 T)) :=
   square.of_le_mul (isBoundedBilinearMap_apply.continuous.comp_aestronglyMeasurable
-    (form.measurable.prodMk square.aestronglyMeasurable)) (.of_forall fun t =>
-      (a t).le_of_opNorm_le (form.bound t) (v t))
+    (form.measurable.prodMk square.aestronglyMeasurable)) ((ae_restrict_mem measurableSet_Icc).mono
+      fun t t_mem => (a t).le_of_opNorm_le (form.bound t t_mem) (v t))
 
 /-- Functions of time to test with: they have a continuous derivative and vanish at the end. -/
 def tests (V : Type*) [NormedAddCommGroup V] [InnerProductSpace ℝ V] (T : ℝ) :
@@ -193,13 +193,14 @@ theorem memLp_equation (form : IsWeakForm j T a M α κ) {φ : ℝ → V} (φ_me
   refine MemLp.sub ?_ ?_
   · have φ_square : MemLp φ 2 (volume.restrict (Icc 0 T)) :=
       memLp_course_of_continuous φ_continuous T
-    refine φ_square.of_le_mul (c := M) ?_ (.of_forall fun t => ?_)
+    refine φ_square.of_le_mul (c := M) ?_ ((ae_restrict_mem measurableSet_Icc).mono
+      fun t t_mem => ?_)
     · exact isBoundedBilinearMap_apply.continuous.comp_aestronglyMeasurable
         (((ContinuousLinearMap.flipₗᵢ ℝ V V ℝ).continuous.comp_aestronglyMeasurable
           form.measurable).prodMk φ_square.aestronglyMeasurable)
     · refine ((a t).flip.le_opNorm _).trans ?_
       rw [ContinuousLinearMap.opNorm_flip]
-      exact mul_le_mul_of_nonneg_right (form.bound t) (norm_nonneg _)
+      exact mul_le_mul_of_nonneg_right (form.bound t t_mem) (norm_nonneg _)
   · exact memLp_course_of_continuous flat T
 
 /-- **What the law asks of a course**, as a linear function of the test function. -/
@@ -311,7 +312,7 @@ theorem le_equations (form : IsWeakForm j T a M α κ) (T_nonneg : 0 ≤ T) (φ 
       fun t t_mem => ?_
     have one_le : 1 ≤ weight t :=
       Real.one_le_exp (mul_nonneg (mul_nonneg zero_le_two form.nonneg) t_mem.1)
-    have control := form.coercive t (φ.1 t)
+    have control := form.coercive t t_mem (φ.1 t)
     have larger : α * ‖φ.1 t‖ ^ 2 ≤ weight t * (α * ‖φ.1 t‖ ^ 2) :=
       le_mul_of_one_le_left (mul_nonneg form.positive.le (sq_nonneg _)) one_le
     have scaled := mul_le_mul_of_nonneg_left control (zero_le_one.trans one_le)
@@ -362,7 +363,7 @@ theorem norm_sq_le (form : IsWeakForm j T a M α κ) {f : ℝ → V →L[ℝ] �
     refine (ae_restrict_iff' measurableSet_Icc).mpr ?_
     filter_upwards [same, f_le] with s same fed s_mem
     have s_mem' : s ∈ Icc 0 T := ⟨s_mem.1, s_mem.2.trans t_mem.2⟩
-    have control := form.coercive s (v s)
+    have control := form.coercive s s_mem' (v s)
     rw [same s_mem'] at control
     have young : 2 * (b s * ‖v s‖) ≤ b s ^ 2 / α + α * ‖v s‖ ^ 2 := by
       rw [div_add' _ _ _ α_pos.ne', le_div_iff₀ α_pos]
@@ -425,7 +426,7 @@ theorem norm_le (form : IsWeakForm j T a M α κ) {f : ℝ → V →L[ℝ] ℝ} 
       refine (ae_restrict_iff' measurableSet_Icc).mpr ?_
       filter_upwards [same, f_le] with s same fed s_mem
       have s_mem' : s ∈ Icc 0 t₀ := ⟨s_mem.1, s_mem.2.trans t_mem.2⟩
-      have control := form.coercive s (v s)
+      have control := form.coercive s (inside s_mem') (v s)
       replace fed := fed (inside s_mem')
       rw [same (inside s_mem')] at control
       have := mul_le_mul_of_nonneg_left (le_m s s_mem') (b_nonneg s)

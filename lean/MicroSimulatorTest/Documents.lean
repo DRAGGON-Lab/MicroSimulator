@@ -67,6 +67,12 @@ def pushing : Model := { culture with mechanics := {} }
 
 #guard pushing.validates
 
+/-- Cells that push and that a signal diffuses through slowly. -/
+def slowing : Model :=
+  { pushing with strain := fun _ => { cell with diffusionInside := ⟨1 / 4, by norm_num⟩ } }
+
+#guard slowing.validates
+
 /-- Cells held in place, whose lineages stay where they are attached. Their growth may read that
 place, which is somewhere along the founder. -/
 def attached (growth : Rule names) : Model :=

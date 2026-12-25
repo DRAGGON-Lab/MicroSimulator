@@ -306,8 +306,9 @@ variable (colony : MovingColony device.volume κ ι J)
 
 /-- **Courses** of a colony in the flow `u` over the times from zero to `T`: the signals `p`, with
 their gradients, that start from `c₀`, and the numbers `z` that start from `z₀`. -/
-structure IsCourse (level : κ → ℝ → σ → ℝ) (D : κ → ℝ) (u : ℝ → device.Flow) (T : ℝ)
-    (c₀ : κ → Lp ℝ 2 device.volume) (z₀ : J → ℝ) (p : ℝ → κ → device.SoluteField)
+structure IsCourse (level : κ → ℝ → σ → ℝ) (D : κ → ℝ → Lp ℝ ⊤ device.volume)
+    (u : ℝ → device.Flow) (T : ℝ) (c₀ : κ → Lp ℝ 2 device.volume) (z₀ : J → ℝ)
+    (p : ℝ → κ → device.SoluteField)
     (z : ℝ → J → ℝ) : Prop where
   /-- the signals start as stated -/
   c_start : ∀ k, (p 0 k).fst = c₀ k
@@ -499,7 +500,8 @@ theorem exists_isReaction (p : ENNReal) [Fact (1 ≤ p)] {R v : ℝ} (v_nonneg :
 
 /-! ### A course is a solution for the contents, and the other way around -/
 
-variable {colony} {level : κ → ℝ → σ → ℝ} {D : κ → ℝ} {u : ℝ → device.Flow} {v T : ℝ}
+variable {colony} {level : κ → ℝ → σ → ℝ} {D : κ → ℝ → Lp ℝ ⊤ device.volume}
+  {u : ℝ → device.Flow} {v T α β : ℝ}
   {c₀ : κ → Lp ℝ 2 device.volume} {z₀ : J → ℝ}
 
 variable (J level D v u) in
@@ -508,18 +510,19 @@ abbrev carriedContents : SpreadingLaw (Contents device.volume κ J) :=
   contentsLaw (fun k => device.transportAmounts (level k) (D k) v u) v
 
 /-- It is a law of spreading. -/
-theorem isSpreading_carriedContents (carries : ∀ k, device.Carries (level k) (D k) u)
+theorem isSpreading_carriedContents (carries : ∀ k, device.Carries (level k) (D k) α β u)
     (v_nonneg : 0 ≤ v) : IsSpreading (carriedContents J level D u v) T 1 :=
   isSpreading_contentsLaw (fun k => (carries k).isSpreading_amounts v_nonneg) v_nonneg
 
 /-- **By the clock** it depends on it as a law of spreading may. -/
-theorem isClocked_carriedContents (carries : ∀ k, device.Carries (level k) (D k) u)
+theorem isClocked_carriedContents (carries : ∀ k, device.Carries (level k) (D k) α β u)
     (v_nonneg : 0 ≤ v) (T_pos : 0 < T) : IsClocked (fun a =>
-      carriedContents J (fun k t => level k (a + t)) D (fun t => u (a + t)) v) T 1 :=
+      carriedContents J (fun k t => level k (a + t)) (fun k t => D k (a + t))
+        (fun t => u (a + t)) v) T 1 :=
   isClocked_contentsLaw (fun k => (carries k).isClocked_amounts v_nonneg T_pos) v_nonneg
 
 /-- **What solves the equation for the contents is a course.** -/
-theorem exists_isCourse_of_isMild (carries : ∀ k, device.Carries (level k) (D k) u)
+theorem exists_isCourse_of_isMild (carries : ∀ k, device.Carries (level k) (D k) α β u)
     (v_nonneg : 0 ≤ v) (T_nonneg : 0 ≤ T) {y : ℝ → Contents device.volume κ J}
     (mild : IsMild (carriedContents J level D u v) (fun t y => v • y + colony.reaction t y) T
       (contents c₀ z₀) y)
@@ -615,14 +618,16 @@ theorem congr_flow (course : colony.IsCourse level D u T c₀ z₀ p z) (T_nonne
   { course with
     signals := fun k => (course.signals k).congr_flow T_nonneg same }
 
-/-- Only the levels at the times of the course count. -/
-theorem congr_level (course : colony.IsCourse level D u T c₀ z₀ p z) (T_nonneg : 0 ≤ T)
-    {level' : κ → ℝ → σ → ℝ} (same : ∀ t ∈ Icc 0 T, ∀ k, level k t = level' k t) :
-    colony.IsCourse level' D u T c₀ z₀ p z :=
+/-- Only the levels and the diffusivities at the times of the course count. -/
+theorem congr_media (course : colony.IsCourse level D u T c₀ z₀ p z) (T_nonneg : 0 ≤ T)
+    {level' : κ → ℝ → σ → ℝ} {D' : κ → ℝ → Lp ℝ ⊤ device.volume}
+    (same : ∀ t ∈ Icc 0 T, ∀ k, level k t = level' k t)
+    (same_D : ∀ t ∈ Icc 0 T, ∀ k, D k t = D' k t) :
+    colony.IsCourse level' D' u T c₀ z₀ p z :=
   { course with
-    signals := fun k => (course.signals k).congr T_nonneg (fun _ _ => rfl)
+    signals := fun k => ((course.signals k).congr T_nonneg (fun _ _ => rfl)
       (.of_forall fun _ _ => rfl) (.of_forall fun t t_mem => same t t_mem k)
-      (.of_forall fun _ _ => rfl) }
+      (.of_forall fun _ _ => rfl)).congr_diffusivity T_nonneg fun t t_mem => same_D t t_mem k }
 
 /-- A course is one for a shorter time. -/
 theorem mono (course : colony.IsCourse level D u T c₀ z₀ p z) {T' : ℝ} (T'_mem : T' ∈ Icc 0 T) :
@@ -686,7 +691,7 @@ theorem memLp_reaction (course : colony.IsCourse level D u T c₀ z₀ p z) (T_n
 
 /-- **A course solves the equation for the contents.** -/
 theorem isMild (course : colony.IsCourse level D u T c₀ z₀ p z)
-    (carries : ∀ k, device.Carries (level k) (D k) u) (v_nonneg : 0 ≤ v) (T_nonneg : 0 ≤ T) :
+    (carries : ∀ k, device.Carries (level k) (D k) α β u) (v_nonneg : 0 ≤ v) (T_nonneg : 0 ≤ T) :
     IsMild (carriedContents J level D u v) (fun t y => v • y + colony.reaction t y) T
       (contents c₀ z₀) fun t => contents (fun k => (p t k).fst) (z t) := by
   refine ⟨⟨fun k => ?_, ?_, fun j => ?_⟩,
@@ -705,7 +710,7 @@ theorem isMild (course : colony.IsCourse level D u T c₀ z₀ p z)
 theorem unique (course : colony.IsCourse level D u T c₀ z₀ p z)
     {p' : ℝ → κ → device.SoluteField} {z' : ℝ → J → ℝ}
     (course' : colony.IsCourse level D u T c₀ z₀ p' z')
-    (carries : ∀ k, device.Carries (level k) (D k) u) (T_nonneg : 0 ≤ T) :
+    (carries : ∀ k, device.Carries (level k) (D k) α β u) (T_nonneg : 0 ≤ T) :
     ∀ t ∈ Icc 0 T, (∀ k, (p t k).fst = (p' t k).fst) ∧ z t = z' t := by
   obtain ⟨R, within⟩ := course.exists_le T_nonneg
   obtain ⟨R', within'⟩ := course'.exists_le T_nonneg
@@ -729,7 +734,7 @@ end IsCourse
 
 /-- **A colony has a course for as long as its contents stay bounded**: for the time `T`, where one
 number is above the contents at the end of every shorter course. -/
-theorem exists_isCourse (carries : ∀ k, device.Carries (level k) (D k) u) (T_nonneg : 0 ≤ T)
+theorem exists_isCourse (carries : ∀ k, device.Carries (level k) (D k) α β u) (T_nonneg : 0 ≤ T)
     (c₀_nonneg : ∀ k, 0 ≤ c₀ k) (c₀_bounded : ∀ k, ∃ M, ∀ᵐ x ∂device.volume, |c₀ k x| ≤ M)
     (z₀_nonneg : ∀ j, ¬colony.signed j → 0 ≤ z₀ j) {B : ℝ}
     (bound : ∀ t ∈ Icc 0 T, ∀ p z, colony.IsCourse level D u t c₀ z₀ p z →

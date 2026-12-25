@@ -26,6 +26,7 @@ public import MicroSimulator.Transport.Signals.Cut
 public import MicroSimulator.Transport.Signals.Solutes
 public import MicroSimulator.Transport.Signals.Apart
 public import MicroSimulator.Transport.Signals.Flows
+public import MicroSimulator.Transport.Signals.Diffusing
 public import MicroSimulator.Transport.Signals.Carried
 public import MicroSimulator.Transport.Signals.Compared
 public import MicroSimulator.Transport.Signals.Diverted
@@ -35,6 +36,7 @@ public import MicroSimulator.Transport.Signals.Begun
 public import MicroSimulator.Transport.Signals.Approached
 public import MicroSimulator.Transport.Signals.Lines
 public import MicroSimulator.Transport.Signals.Stepped
+public import MicroSimulator.Transport.Signals.Slowed
 public import MicroSimulator.Transport.Signals.Gradual
 public import MicroSimulator.Transport.Signals.Settled
 public import MicroSimulator.Transport.Signals.Level
@@ -59,16 +61,18 @@ device tests a signal, and `Apart` finds one that stands at any levels in ports 
 makes a test field of the positive part of a concentration. `Overflow` says what a flow draws from
 the reservoirs behind the ports and what runs over, and `Fed` what fresh liquid brings into them.
 `Flows` is the space of flows that may carry a signal: those of finite energy that make nothing of a
-uniform concentration. `Carried` states what a signal is in such a flow. `Compared` proves that no
-signal appears from nowhere, so two signals are never farther apart than their starts and what was
-made of them explain, and `Bounded` that a signal stays within the bounds of its start, its ports
-and what is made of it. `Diverted` compares signals that two flows carry. `Begun` finds a signal in
-every bounded flow, and `Approached` in every flow, as the limit of signals in bounded ones.
-`Stepped` does so where the levels of the ports change in steps, in each of which `Moving` has a
-concentration follow them at a bounded rate. `Gradual` finds such steps in all levels that change
-gradually but at some times, as functions made of `Lines` do. `Settled` proves that a signal hardly
-moves in a short moment. `Level` concludes that what enters through ports does not raise the amount
-of a signal, if it is counted from the highest level of the ports.
+uniform concentration. `Diffusing` says how a signal may diffuse, from place to place and from time
+to time, and `Carried` states what a signal is in such a flow. `Compared` proves that no signal
+appears from nowhere, so two signals are never farther apart than their starts and what was made of
+them explain, and `Bounded` that a signal stays within the bounds of its start, its ports and what
+is made of it. `Diverted` compares signals that two flows carry, and `Slowed` signals that diffuse
+differently. `Begun` finds a signal in every bounded flow, and `Approached` in every flow, as the
+limit of signals in bounded ones. `Stepped` does so where the levels of the ports change in steps,
+in each of which `Moving` has a concentration follow them at a bounded rate. `Gradual` finds such
+steps in all levels that change gradually but at some times, as functions made of `Lines` do.
+`Settled` proves that a signal hardly moves in a short moment. `Level` concludes that what enters
+through ports does not raise the amount of a signal, if it is counted from the highest level of the
+ports.
 
 The second part is what cells do to it. `Reacting` proves that what spreads and reacts has one
 course from each start. `Stretches` joins two stretches of time. `Amounts` measures signals by their

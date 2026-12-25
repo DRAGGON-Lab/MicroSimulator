@@ -776,12 +776,6 @@ theorem facts (sound : model.isSound) : Facts model := by
 
 /-! ### What is covered -/
 
-/-- A strain uses only what is covered: growth, chemistry, reactions among a few molecules, runs and
-tumbles, division, death, changes of strain, shedding, chains, and cells that hold on to each
-other. -/
-def coversStrain (strain : Strain model.names) : Bool :=
-  strain.diffusionInside.1 = 1
-
 /-- A device is covered: a floor, a dish, or a chamber, as which a layout is written.
 A model with signals or ports has a region for them. Walls that block signals may stand anywhere in
 a chamber without ports, and in one with ports they leave a gap to the fluid, over one floor. -/
@@ -828,19 +822,18 @@ def coversFeedback : Bool :=
 /-- **Covered models**: those whose every feature has a meaning in the library. Their cells grow,
 swim, tumble, push on each other and on walls, exchange signals, play out reactions among their
 molecules, divide, stay joined in chains, change their strain on a condition or on contact, shed
-matrix, hold on to each other, and die. They do not stick to surfaces. Fluid may flow through their
+matrix, hold on to each other, slow what diffuses among them, and die. They do not stick to
+surfaces. Fluid may flow through their
 chamber, and answer them. -/
 def isCovered : Bool :=
-  decide (∀ s, model.coversStrain (model.strain s)) && model.coversDevice &&
-  model.coversFeedback &&
-  model.environment.adhesion.strength = 0
+  model.coversDevice && model.coversFeedback && model.environment.adhesion.strength = 0
 
 variable {model} in
 /-- The device of a covered model is covered, and so is what the cells do to its flow. -/
 theorem covers_of_isCovered (covered : model.isCovered) :
     model.coversDevice ∧ model.coversFeedback := by
   simp only [isCovered, Bool.and_eq_true] at covered
-  exact ⟨covered.1.1.2, covered.1.2⟩
+  exact covered.1
 
 /-! ### The check -/
 

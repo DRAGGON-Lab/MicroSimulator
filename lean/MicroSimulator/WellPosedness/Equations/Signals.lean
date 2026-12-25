@@ -1,9 +1,10 @@
 module
 
-public import MicroSimulator.Cells.TentBound /- Kernel.exists_tent_sub_le -/
+public import MicroSimulator.Cells.TentBound /- Kernel.exists_tent_le -/
 public import MicroSimulator.Coupling.Colony.NearAnswer /- IsAnsweredFrom -/
 public import MicroSimulator.WellPosedness.Equations.AnsweringPorts /- portsOf -/
 public import MicroSimulator.WellPosedness.Equations.Courses /- isSolution_motionOf, transport_eq -/
+public import MicroSimulator.WellPosedness.Equations.Slowing /- exists_tentOf_sub_le -/
 
 /-!
 # Solutions of a document with signals are courses
@@ -40,21 +41,6 @@ variable {model : Model} {start : model.State} {limits : model.Limits} {reach T 
   {motion : MotionFrom start}
 
 /-! ### The weights of the cells -/
-
-/-- **The weights of a tent follow its cell**, at all points of a bounded device alike. -/
-theorem exists_tentOf_sub_le (bounded : Bornology.IsBounded model.device.Ω) (R : Rod → ℝ)
-    (R_pos : ∀ rod, 0 < R rod) {least greatest : ℝ} (least_pos : 0 < least) :
-    ∃ K : ℝ, 0 ≤ K ∧ ∀ rod rod' : Rod, least ≤ R rod → R rod ≤ greatest → least ≤ R rod' →
-      R rod' ≤ greatest → ∀ x, |(model.tentOf R R_pos).w rod x - (model.tentOf R R_pos).w rod' x| ≤
-        K * (dist rod.x rod'.x + |R rod - R rod'|) := by
-  obtain ⟨K, K_nonneg, near⟩ := Kernel.exists_tent_sub_le model.device bounded
-    model.environment.device.region.seat model.environment.device.region.seat_mem R R_pos
-    _ (norm_zero_le_tent R_pos) (greatest := greatest) least_pos
-  refine ⟨K, K_nonneg, fun rod rod' low high low' high' x =>
-    (near rod rod' low high low' high' x).trans ?_⟩
-  rw [dist_self, add_zero]
-  refine mul_le_mul_of_nonneg_left (add_le_add ?_ le_rfl) K_nonneg
-  simpa using model.lipschitzWith_seat.dist_le_mul rod.x rod'.x
 
 /-- The place of a cell follows its numbers. -/
 theorem exists_dist_centerOf_le (i : start.alive) : ∃ C : ℝ, 0 ≤ C ∧
@@ -157,7 +143,7 @@ theorem read_nonneg {f : Lp ℝ 2 model.device.volume} (f_nonneg : 0 ≤ f) (rod
 theorem isCourse_isSolution (covered : model.isCovered)
     (bounded : Bornology.IsBounded model.device.Ω) (T_nonneg : 0 ≤ T)
     (solves : model.coupled.IsSolution T start motion) :
-    (moving sound inRange weights).IsAnsweredFrom (portsOf start) model.coupled.D
+    (moving sound inRange weights).IsAnsweredFrom (portsOf start) (slowedOf start)
       (fun t s => flowOf s (model.settings t)) start.t T start.c (numbersOf start.cell) motion.c
         fun t => numbersOf (motion.cell t) := by
   have senses_eq (t) (t_mem : t ∈ Icc 0 T) := senses_contents inRange sound tents
@@ -200,7 +186,7 @@ theorem isCourse_isSolution (covered : model.isCovered)
 theorem isSolution_isCourse (covered : model.isCovered)
     (bounded : Bornology.IsBounded model.device.Ω) (T_nonneg : 0 ≤ T)
     {p : ℝ → Fin model.names.signals → model.device.SoluteField} {z : ℝ → Number start → ℝ}
-    (course : (moving sound inRange weights).IsAnsweredFrom (portsOf start) model.coupled.D
+    (course : (moving sound inRange weights).IsAnsweredFrom (portsOf start) (slowedOf start)
       (fun t s => flowOf s (model.settings t)) start.t T start.c (numbersOf start.cell) p z) :
     (∀ t ∈ Icc 0 T, IsOfCells (z t)) ∧ model.coupled.IsSolution T start (motionOf p z) := by
   obtain ⟨c_start, z_start, c_nonneg, z_nonneg, changes, signals⟩ :=

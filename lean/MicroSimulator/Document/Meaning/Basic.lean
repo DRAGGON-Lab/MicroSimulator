@@ -13,6 +13,7 @@ public import MicroSimulator.Document.Format.Model /- Model -/
 public import MicroSimulator.Flow.Steady.AmongBodies /- FlowLaw.resisted -/
 public import MicroSimulator.Document.Meaning.Ports /- device, current, level -/
 public import MicroSimulator.Document.Meaning.Shedding /- keptPlace, particleRod -/
+public import MicroSimulator.Transport.Crowding /- crowdedDiffusivity -/
 
 /-!
 # What a document means
@@ -49,6 +50,10 @@ the walls that block signals, and it reaches past one that is thinner than the t
 whose center is pushed into such a wall loses touch with the fluid by degrees, `exposure`, and reads
 and exchanges nothing where its center is one of its radii deep. Its breakdown of a signal ends at
 two fifths of the radius over which that is spread.
+
+A signal diffuses inside a cell at a share of its diffusivity in the medium that the strain states,
+and so more slowly where there are cells, by `Model.shareAmong`. The volume of each cell is spread
+as its biomass is, over a tent of the same radius that fades in the same way.
 
 ## The events of a cell
 
@@ -786,6 +791,49 @@ noncomputable def events :
     exacts [now.toState.isAfterChance_strike i struck,
       now.toState.isAfterChance_shed i struck rfl rfl rfl]
 
+/-! ### Diffusion among the cells -/
+
+/-- **The kernel by which a cell fills the space around it**, a tent of one radius for all cells. -/
+noncomputable def crowdKernel : Kernel model.device :=
+  model.tentOf (fun _ => (model.degradationRadius : ℚ)) fun _ =>
+    Rat.cast_pos.mpr model.degradationRadius.2
+
+/-- **How fast a signal diffuses inside a cell** of a strain, over how fast it does in the
+medium. -/
+noncomputable def inside (s : Fin model.names.strains) : ℝ :=
+  ((model.strain s).diffusionInside.1 : ℚ)
+
+/-- **The share of its diffusivity that a signal keeps** at the place `x` among rods of the given
+strains, each of which fills there a fraction of the space. -/
+noncomputable def shareAmong {ι : Type} [Fintype ι] (rod : ι → Rod)
+    (strain : ι → Fin model.names.strains) (x : ℝ³) : ℝ :=
+  crowdedDiffusivity
+    (∑ i, hindrance (model.inside (strain i)) *
+      ((rod i).capsuleVolume * model.crowdKernel.w (rod i) x))
+    (∑ i, (rod i).capsuleVolume * model.crowdKernel.w (rod i) x)
+
+/-- A signal diffuses inside a cell, and no faster than in the medium. -/
+theorem inside_mem (s : Fin model.names.strains) : model.inside s ∈ Set.Ioc 0 1 :=
+  ⟨Rat.cast_pos.mpr (model.strain s).diffusionInside.2.1,
+    by unfold inside; exact_mod_cast (model.strain s).diffusionInside.2.2⟩
+
+/-- A cell fills no less than nothing. -/
+theorem filled_nonneg (rod : Rod) (x : ℝ³) : 0 ≤ rod.capsuleVolume * model.crowdKernel.w rod x :=
+  mul_nonneg rod.capsuleVolume_pos.le (model.crowdKernel.nonneg rod x)
+
+/-- **However many cells there are, they leave a signal some of its diffusivity**: one share above
+zero is below what it keeps among any cells, anywhere. -/
+theorem exists_shareAmong_mem_Icc : ∃ least : ℝ, 0 < least ∧ ∀ {ι : Type} [Fintype ι]
+    (rod : ι → Rod) (strain : ι → Fin model.names.strains) (x : ℝ³),
+      model.shareAmong rod strain x ∈ Set.Icc least 1 := by
+  obtain ⟨least, below, least_pos, least_le⟩ :=
+    ((Filter.eventually_all.mpr fun s => Ioc_mem_nhdsGT (model.inside_mem s).1).and
+      (Ioc_mem_nhdsGT (zero_lt_one (α := ℝ)))).exists
+  refine ⟨least, least_pos, fun rod strain x => ?_⟩
+  exact crowdedDiffusivity_mem_Icc _ ⟨least_pos.le, least_le⟩
+    (fun i _ => ⟨(below (strain i)).2, (model.inside_mem _).2⟩)
+      fun i _ => model.filled_nonneg (rod i) x
+
 /-! ### The model -/
 
 /-- **The rules of the cells** of a document. -/
@@ -821,19 +869,22 @@ noncomputable def coupled :
   dragKernel := model.dragKernel
   besideKernel := model.besideKernel
   exchangeKernel := model.exchangeKernel
-  crowdKernel := model.tentOf (fun _ => (model.degradationRadius : ℚ)) fun _ =>
-    Rat.cast_pos.mpr model.degradationRadius.2
+  crowdKernel := model.crowdKernel
   f := model.loadResponse
   stiffness := (model.mechanics.axialStiffness : ℚ)
   D k := ((model.environment.media k).diffusion : ℚ)
-  slowing _ _ _ := 1
+  slowing rod mark := model.shareAmong rod fun i => (mark i).strain
   level := model.level
   feed := model.feed
   events := model.events
   stiffness_pos := Rat.cast_pos.mpr model.mechanics.axialStiffness.2
   D_pos k := Rat.cast_pos.mpr (model.environment.media k).diffusion.2
-  slowing_pos _ _ _ := one_pos
-  slowing_le_one _ _ _ := le_rfl
+  slowing_pos rod mark x := by
+    obtain ⟨least, least_pos, share_mem⟩ := model.exists_shareAmong_mem_Icc
+    exact least_pos.trans_le (share_mem rod _ x).1
+  slowing_le_one rod mark x := by
+    obtain ⟨least, least_pos, share_mem⟩ := model.exists_shareAmong_mem_Icc
+    exact (share_mem rod _ x).2
   level_nonneg := level_nonneg
 
 /-- A model without mechanics has no contacts. -/

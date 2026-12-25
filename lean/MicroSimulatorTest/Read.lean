@@ -229,14 +229,16 @@ def around (property : (names : Vocabulary) → Environment names → Bool) : Bo
 /-- The reasons against a file that can be read. -/
 def against (text : String) : Option (List String × List String) :=
   (file text).map fun file =>
-    (file.model.unsound file.labels, file.model.resolved.uncovered file.labels)
+    (file.model.unsound file.labels, file.model.resolved.uncovered)
 
 #guard (file (small ", \"radus\": 1")).isNone
 #guard (file (small ", \"radius\": 0")).isNone
 #guard (file (small ", \"growth\": {\"signal\": \"S\"}")).isNone
 #guard (file (small ", \"growth\": {\"op\": \"Add\", \"args\": [1]}")).isNone
 #guard (file (small "" "{\"media\": [{\"signal\": \"S\"}]}")).isNone
+#guard (file (small ", \"diffusionInside\": 0")).isNone
 #guard against (small ", \"growth\": 1") = some ([], [])
+#guard against (small ", \"diffusionInside\": 0.3") = some ([], [])
 #guard against (small ", \"jointStrength\": 1") = some ([], [])
 #guard against (small ", \"jointStrength\": 1, \"divisionAxis\": \"Any\"") = some
   (["strain cell: jointStrength needs mechanics, a divisionAxis of Same, and no tumbling"], [])

@@ -2,6 +2,7 @@ module
 
 public import MicroSimulator.Coupling.Colony.AnsweringLevels /- CarriesAnswering -/
 public import MicroSimulator.WellPosedness.Equations.Moving /- isTimedRate_flowOf -/
+public import MicroSimulator.WellPosedness.Equations.Slowing /- slowedOf -/
 
 /-!
 # What stands outside the ports, among the cells
@@ -132,11 +133,11 @@ theorem isGradual_portsOf (k : Fin model.names.signals) (S : ℝ≥0) (a : ℝ) 
 /-- **The device of a sound model that is covered carries its signals**, between ports whose levels
 answer the cells. -/
 theorem carries_of_isSound (bounded : Bornology.IsBounded model.device.Ω)
-    (k : Fin model.names.signals) :
-    model.device.CarriesAnswering (portsOf start k) ((model.environment.media k).diffusion : ℚ)
-      where
-  D_pos := Rat.cast_pos.mpr (model.environment.media k).diffusion.2
+    {k : Fin model.names.signals} {α β : ℝ}
+    (diffuses : model.device.DiffusesAmong (slowedOf start k) α β) :
+    model.device.CarriesAnswering (portsOf start k) (slowedOf start k) α β where
   inside := bounded
+  diffuses := diffuses
   stepped S a T T_nonneg := by
     rw [image_eq_range]
     exact Device.isStepped_of_isGradual (nonempty_solutes (opensApart_of_isSound sound))

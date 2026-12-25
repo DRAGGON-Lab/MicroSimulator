@@ -175,7 +175,7 @@ variable [none : IsEmpty (Fin model.names.signals)] (inRange : InRange limits re
 /-- A course of the cells alone makes a solution. -/
 theorem isSolution_alone (T_nonneg : 0 ≤ T)
     {p : ℝ → Fin model.names.signals → emptyBox.SoluteField} {z : ℝ → Number start → ℝ}
-    (course : (alone inRange sound).IsAnsweredFrom (fun _ _ _ _ => 0) (fun _ => 0) noStream
+    (course : (alone inRange sound).IsAnsweredFrom (fun _ _ _ _ => 0) (fun _ _ => 0) noStream
       start.t T
       isEmptyElim (numbersOf start.cell) p z) :
     IsOfCells (z T) ∧ model.coupled.IsSolution T start (motionOf (fun _ => isEmptyElim) z) := by
@@ -199,7 +199,7 @@ theorem isSolution_alone (T_nonneg : 0 ≤ T)
 
 /-- A solution is a course of the cells alone. -/
 theorem isCourse_alone (T_nonneg : 0 ≤ T) (solves : model.coupled.IsSolution T start motion) :
-    (alone inRange sound).IsAnsweredFrom (fun _ _ _ _ => 0) (fun _ => 0) noStream start.t T
+    (alone inRange sound).IsAnsweredFrom (fun _ _ _ _ => 0) (fun _ _ => 0) noStream start.t T
       isEmptyElim (numbersOf start.cell) (fun _ => isEmptyElim)
         fun t => numbersOf (motion.cell t) := by
   refine ⟨isEmptyElim, congrArg numbersOf solves.cell_start, fun _ _ => isEmptyElim,
@@ -225,7 +225,7 @@ theorem exists_isSolution (sound : model.isSound) (covered : model.isCovered)
   rcases isEmpty_or_nonempty (Fin model.names.signals) with none | ⟨⟨k₀⟩⟩
   · -- without signals
     obtain ⟨p, z, course⟩ := (alone inRange sound).exists_isAnsweredFrom
-      (ports := fun _ _ _ _ => 0) (D := fun _ => 0) (flow := noStream)
+      (ports := fun _ _ _ _ => 0) (slowed := fun _ _ => 0) (α := 1) (β := 1) (flow := noStream)
       (c₀ := isEmptyElim) (z₀ := numbersOf start.cell) (B := B) start.t isEmptyElim T_nonneg
       isTimedRate_noStream (fun _ _ => Device.supplies_of_alone rfl _) isEmptyElim isEmptyElim
       start_nonneg
@@ -242,11 +242,13 @@ theorem exists_isSolution (sound : model.isSound) (covered : model.isCovered)
     have bounded := isBounded_device covered k₀
     have finite : IsFiniteMeasure model.device.volume := model.device.isFiniteMeasure_volume bounded
     obtain ⟨weights, tents⟩ := exists_weights bounded start
+    obtain ⟨α, β, diffuses⟩ := model.exists_diffusesAmong bounded
     obtain ⟨p, z, course⟩ := (moving sound inRange weights).exists_isAnsweredFrom
-      (ports := portsOf start) (D := model.coupled.D)
+      (ports := portsOf start) (slowed := slowedOf start)
       (flow := fun t s => flowOf s (model.settings t))
       (c₀ := start.c) (z₀ := numbersOf start.cell) (B := B) start.t
-      (carries_of_isSound sound inRange bounded) T_nonneg (isTimedRate_flowOf sound inRange)
+      (fun k => carries_of_isSound sound inRange bounded (diffuses inRange k)) T_nonneg
+      (isTimedRate_flowOf sound inRange)
       (fun t s => supplies_flowOf sound covered bounded s t) inRange.c_nonneg
       inRange.c_bounded start_nonneg tents.integral_near_le
       fun t t_mem p z course => by
@@ -281,15 +283,17 @@ theorem eq_of_isSolution (sound : model.isSound) (covered : model.isCovered)
   rcases isEmpty_or_nonempty (Fin model.names.signals) with none | ⟨⟨k₀⟩⟩
   · exact fun t t_mem => ⟨isEmptyElim,
       ((isCourse_alone inRange sound T_nonneg solves).unique_answered
-      (isCourse_alone inRange sound T_nonneg solves') isEmptyElim isTimedRate_noStream T_nonneg
+      (isCourse_alone inRange sound T_nonneg solves') (α := 1) (β := 1) isEmptyElim
+        isTimedRate_noStream T_nonneg
         t t_mem).2⟩
   · have bounded := isBounded_device covered k₀
     have finite : IsFiniteMeasure model.device.volume := model.device.isFiniteMeasure_volume bounded
     obtain ⟨weights, tents⟩ := exists_weights bounded start
+    obtain ⟨α, β, diffuses⟩ := model.exists_diffusesAmong bounded
     have course {motion : MotionFrom start} (solves : model.coupled.IsSolution T start motion) :=
       isCourse_isSolution inRange sound tents covered bounded T_nonneg solves
     exact (course solves).unique_answered (course solves')
-      (carries_of_isSound sound inRange bounded)
+      (fun k => carries_of_isSound sound inRange bounded (diffuses inRange k))
       (isTimedRate_flowOf sound inRange) T_nonneg
 
 /-- **The postures of two solutions are the same**, and with them all that an event depends on. -/

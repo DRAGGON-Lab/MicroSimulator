@@ -22,7 +22,8 @@ open scoped ContDiff Gradient RealInnerProductSpace
 
 namespace MicroSimulator.Device
 
-variable {σ : Type*} {device : Device σ} {D v T : ℝ} {g : ℝ → Lp ℝ 2 device.volume}
+variable {σ : Type*} {device : Device σ} {D : ℝ → Lp ℝ ⊤ device.volume}
+  {v T α β : ℝ} {g : ℝ → Lp ℝ 2 device.volume}
 
 /-- A bounded flow as a bounded field. -/
 def swift (u : device.boundedFlows) : Lp ℝ³ ⊤ device.volume :=
@@ -72,23 +73,29 @@ theorem inner_sweep_le {u : device.boundedFlows} (supplies : device.Supplies u.1
   obtain ⟨B, le⟩ := test.exists_abs_le
   exact (isMoved_sweep u _).inner_self_le (w := ⟨test.pair, test.pair_mem⟩) supplies le
 
-/-- **How fast a signal falls** in a bounded flow, tested with a difference. -/
-def fall (D v : ℝ) (u : device.boundedFlows) :
-    device.SoluteField →L[ℝ] device.differences →L[ℝ] ℝ :=
-  device.spread D v - device.push.comp ((sweep u).comp device.fieldValue)
+/-- What a bounded flow brings, tested with a difference. -/
+def drift (u : device.boundedFlows) : device.SoluteField →L[ℝ] device.differences →L[ℝ] ℝ :=
+  device.push.comp ((sweep u).comp device.fieldValue)
 
 /-- **The form of a signal** in a bounded flow controls its gradient, as diffusion does alone. -/
-theorem exists_isWeakForm_fall (D_pos : 0 < D) (v_nonneg : 0 ≤ v)
-    (u : SimpleFunc ℝ device.boundedFlows) (supplies : ∀ t, device.Supplies (u t).1) (T : ℝ) :
-    ∃ M, IsWeakForm device.value T
-      (fun t => (fall D v (u t)).comp device.differences.subtypeL) M D D := by
-  let form := u.map fun u => (fall D v u).comp device.differences.subtypeL
+theorem exists_isWeakForm_fall (diffuses : device.Diffuses (Icc 0 T) D α β) (v_nonneg : 0 ≤ v)
+    (u : SimpleFunc ℝ device.boundedFlows) (supplies : ∀ t, device.Supplies (u t).1) :
+    ∃ M, IsWeakForm device.value T (fun t => (device.spread (D t) v - drift (u t)).comp
+      device.differences.subtypeL) M α α := by
+  let form := u.map fun u => (drift u).comp device.differences.subtypeL
   obtain ⟨M, le⟩ := form.exists_forall_norm_le
-  refine ⟨M, form.aestronglyMeasurable, le, D_pos, D_pos.le, fun t w => ?_⟩
-  refine ((isWeakForm_spread (device := device) D_pos v_nonneg T).coercive t w).trans
-    (add_le_add_left ?_ _)
-  change device.spread D v w.1 w ≤ device.spread D v w.1 w - ⟪sweep (u t) w.1.fst, w.1⟫
-  linarith [inner_sweep_le (supplies t) w]
+  have still := isWeakForm_spread diffuses v_nonneg
+  have split (t : ℝ) : (device.spread (D t) v - drift (u t)).comp device.differences.subtypeL =
+      device.spreadForm D v t - form t := rfl
+  refine ⟨β + v + M, ?_, fun t t_mem => ?_, still.positive, still.nonneg, fun t t_mem w => ?_⟩
+  · simp only [split]
+    exact still.measurable.sub form.aestronglyMeasurable
+  · rw [split]
+    exact (norm_sub_le _ _).trans (add_le_add (still.bound t t_mem) (le t))
+  · refine (still.coercive t t_mem w).trans (add_le_add_left ?_ _)
+    change device.spread (D t) v w.1 w ≤
+      device.spread (D t) v w.1 w - ⟪sweep (u t) w.1.fst, w.1⟫
+    linarith [inner_sweep_le (supplies t) w]
 
 /-- What finitely many maps make of a square-integrable course is square-integrable. -/
 theorem memLp_simple_apply {X Y : Type*} [NormedAddCommGroup X] [NormedSpace ℝ X]
@@ -116,11 +123,11 @@ and the levels are within, but for what is made of it. -/
 theorem exists_isCarried_simple {level : ℝ → σ → ℝ} {held : ℝ → device.SoluteField}
     {rate : ℝ → Lp ℝ 2 device.volume} {K : ℝ} (moving : device.IsMoving level held rate K)
     (T_pos : 0 < T)
-    (bounded : Bornology.IsBounded device.Ω) (D_pos : 0 < D) (v_nonneg : 0 ≤ v)
-    (u : SimpleFunc ℝ device.boundedFlows) (supplies : ∀ t, device.Supplies (u t).1)
+    (bounded : Bornology.IsBounded device.Ω) (diffuses : device.Diffuses (Icc 0 T) D α β)
+    (v_nonneg : 0 ≤ v) (u : SimpleFunc ℝ device.boundedFlows)
+    (supplies : ∀ t, device.Supplies (u t).1)
     (g_square : MemLp g 2 (MeasureTheory.volume.restrict (Icc 0 T))) {x : Lp ℝ 2 device.volume}
-    {N G : ℝ} (N_nonneg : 0 ≤ N) (G_nonneg : 0 ≤ G)
-    (level_le : ∀ t ∈ Ioo 0 T, ∀ i, |level t i| ≤ N)
+    {N G : ℝ} (N_nonneg : 0 ≤ N) (G_nonneg : 0 ≤ G) (level_le : ∀ t ∈ Ioo 0 T, ∀ i, |level t i| ≤ N)
     (start_le : ∀ᵐ y ∂device.volume, |x y| ≤ N)
     (g_le : ∀ᵐ t, t ∈ Icc 0 T → ∀ᵐ y ∂device.volume, |g t y| ≤ G) :
     ∃ p, device.IsCarried level D v (fun t => device.toFlow (u t)) T p g ∧
@@ -129,9 +136,10 @@ theorem exists_isCarried_simple {level : ℝ → σ → ℝ} {held : ℝ → dev
     memLp_course_of_continuous moving.continuous T
   have falls {q : ℝ → device.SoluteField}
       (q_square : MemLp q 2 (MeasureTheory.volume.restrict (Icc 0 T))) :
-      MemLp (fun t => fall D v (u t) (q t)) 2 (MeasureTheory.volume.restrict (Icc 0 T)) :=
-    memLp_simple_apply (u.map (fall D v)) q_square
-  obtain ⟨M, form⟩ := exists_isWeakForm_fall (device := device) D_pos v_nonneg u supplies T
+      MemLp (fun t => (device.spread (D t) v - drift (u t)) (q t)) 2
+        (MeasureTheory.volume.restrict (Icc 0 T)) :=
+    (diffuses.memLp_spread q_square).sub (memLp_simple_apply (u.map drift) q_square)
+  obtain ⟨M, form⟩ := exists_isWeakForm_fall (device := device) diffuses v_nonneg u supplies
   obtain ⟨c, w, law, w_square, same, start⟩ := form.exists_isWeakLaw T_pos
     (denseRange_value (supplies 0).apart)
     (((device.gift.comp_memLp' g_square).sub (falls held_square)).sub
@@ -158,9 +166,8 @@ theorem exists_isCarried_simple {level : ℝ → σ → ℝ} {held : ℝ → dev
       (device.fieldValue.continuous.comp moving.continuous).continuousOn (moving.memLp_rate T)
         (moving.integrates T) ?_
     filter_upwards [p_eq] with t t_eq t_mem
-    exact rate_split (device.spread D v)
-      (device.push.comp ((sweep (u t)).comp device.fieldValue)) (t_eq t_mem)
-        (device.gift (g t)) (device.gift (rate t))
+    exact rate_split (device.spread (D t) v) (drift (u t)) (t_eq t_mem)
+      (device.gift (g t)) (device.gift (rate t))
   have p_mem : ∀ᵐ t, t ∈ Icc 0 T → p t ∈ device.solutes (level t) := by
     filter_upwards [p_eq] with t t_eq t_mem
     rw [← t_eq t_mem]
@@ -174,7 +181,7 @@ theorem exists_isCarried_simple {level : ℝ → σ → ℝ} {held : ℝ → dev
       ⟨intervalIntegrable_const, fun t _ => by simp [mul_comm]⟩
     have inner : ∀ᵐ t : ℝ, t ≠ 0 ∧ t ≠ T :=
       (Measure.ae_ne MeasureTheory.volume 0).and (Measure.ae_ne MeasureTheory.volume T)
-    refine (abs_le_of_isWeakLaw bounded D_pos.le v_nonneg p_law flux (fun t _ => supplies t)
+    refine (abs_le_of_isWeakLaw bounded diffuses v_nonneg p_law flux (fun t _ => supplies t)
       p_square u_square g_square p_mem m_law (memLp_const G) (fun t t_mem => add_nonneg N_nonneg
         (mul_nonneg G_nonneg t_mem.1)) ?_ ?_ g_le t_mem).mono fun y le => le.trans ?_
     · filter_upwards [inner] with s s_ne s_mem i

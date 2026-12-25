@@ -26,39 +26,43 @@ namespace MicroSimulator.MovingColony
 
 variable {σ κ ι J : Type*} [Fintype κ] [Fintype ι] [Fintype J] {device : Device σ}
   [IsFiniteMeasure device.volume] {colony : MovingColony device.volume κ ι J}
-  {level : κ → ℝ → σ → ℝ} {ports : κ → ℝ → (J → ℝ) → σ → ℝ} {D : κ → ℝ} {u : ℝ → device.Flow}
-  {T : ℝ}
+  {level : κ → ℝ → σ → ℝ} {ports : κ → ℝ → (J → ℝ) → σ → ℝ}
+  {D : κ → ℝ → Lp ℝ ⊤ device.volume} {slowed : κ → (J → ℝ) → Lp ℝ ⊤ device.volume}
+  {u : ℝ → device.Flow} {T α β : ℝ}
   {c₀ : κ → Lp ℝ 2 device.volume} {z₀ : J → ℝ} {p : ℝ → κ → device.SoluteField} {z : ℝ → J → ℝ}
   {flow : ℝ → Senses κ ι J → device.Flow}
 
-variable (colony ports D flow) in
+variable (colony ports slowed flow) in
 /-- **Courses that start at the time `a`** in a flow that answers what the cells sense, by a
-clock that the flow, the ports, and the rates of the colony follow. -/
+clock that the flow, the ports, and the rates of the colony follow. The ports and the diffusivities
+answer the numbers of the cells. -/
 abbrev IsAnsweredFrom (a T : ℝ) (c₀ : κ → Lp ℝ 2 device.volume) (z₀ : J → ℝ)
     (p : ℝ → κ → device.SoluteField) (z : ℝ → J → ℝ) : Prop :=
-  (colony.later a).IsCourse (fun k t => ports k (a + t) (z t)) D
+  (colony.later a).IsCourse (fun k t => ports k (a + t) (z t)) (fun k t => slowed k (z t))
     (fun t => flow (a + t) (colony.sensed p z t)) T c₀ z₀ p z
 
 /-- **From each start at each time there is one such course.** -/
-theorem IsCourse.unique_answered {a : ℝ} (course : colony.IsAnsweredFrom ports D flow a T c₀ z₀ p z)
+theorem IsCourse.unique_answered {a : ℝ} (course :
+    colony.IsAnsweredFrom ports slowed flow a T c₀ z₀ p z)
     {p' : ℝ → κ → device.SoluteField} {z' : ℝ → J → ℝ}
-    (course' : colony.IsAnsweredFrom ports D flow a T c₀ z₀ p' z')
-    (carries : ∀ k, device.CarriesAnswering (ports k) (D k)) (answers : IsTimedRate flow)
+    (course' : colony.IsAnsweredFrom ports slowed flow a T c₀ z₀ p' z')
+    (carries : ∀ k, device.CarriesAnswering (ports k) (slowed k) α β) (answers : IsTimedRate flow)
     (T_nonneg : 0 ≤ T) :
     ∀ t ∈ Icc 0 T, (∀ k, (p t k).fst = (p' t k).fst) ∧ z t = z' t :=
   IsCourse.unique_of_answer (flow := fun t => flow (a + t)) (ports := fun k t => ports k (a + t))
     course course' (fun k => (carries k).later a) (answers.later a) T_nonneg
 
 /-- And there is one for as long as its contents stay bounded. -/
-theorem exists_isAnsweredFrom (a : ℝ) (carries : ∀ k, device.CarriesAnswering (ports k) (D k))
-    (T_nonneg : 0 ≤ T) (answers : IsTimedRate flow)
-    (supplies : ∀ t s, device.Supplies (flow t s).1) (c₀_nonneg : ∀ k, 0 ≤ c₀ k)
+theorem exists_isAnsweredFrom (a : ℝ)
+    (carries : ∀ k, device.CarriesAnswering (ports k) (slowed k) α β) (T_nonneg : 0 ≤ T)
+    (answers : IsTimedRate flow) (supplies : ∀ t s, device.Supplies (flow t s).1)
+    (c₀_nonneg : ∀ k, 0 ≤ c₀ k)
     (c₀_bounded : ∀ k, ∃ M, ∀ᵐ x ∂device.volume, |c₀ k x| ≤ M)
     (z₀_nonneg : ∀ j, ¬colony.signed j → 0 ≤ z₀ j)
     (whole : ∀ z i, ∫ x, (colony.near z i).w x ∂device.volume ≤ 1) {B : ℝ}
-    (bound : ∀ t ∈ Icc 0 T, ∀ p z, colony.IsAnsweredFrom ports D flow a t c₀ z₀ p z →
+    (bound : ∀ t ∈ Icc 0 T, ∀ p z, colony.IsAnsweredFrom ports slowed flow a t c₀ z₀ p z →
       ‖contents (fun k => (p t k).fst) (z t)‖ ≤ B) :
-    ∃ p z, colony.IsAnsweredFrom ports D flow a T c₀ z₀ p z :=
+    ∃ p z, colony.IsAnsweredFrom ports slowed flow a T c₀ z₀ p z :=
   exists_isCourse_of_answer (colony := colony.later a) (flow := fun t => flow (a + t))
     (ports := fun k t => ports k (a + t))
     (fun k => (carries k).later a) T_nonneg (answers.later a)
@@ -68,11 +72,12 @@ theorem exists_isAnsweredFrom (a : ℝ) (carries : ∀ k, device.CarriesAnswerin
 
 /-- **How high the signals of a colony get** has one bound, whatever flow of limited energy carries
 them and whenever they start, as long as the contents are at most `R`. -/
-theorem exists_signal_le (carries : ∀ k, device.Carries (level k) (D k) u) (T : ℝ)
+theorem exists_signal_le (carries : ∀ k, device.Carries (level k) (D k) α β u) (T : ℝ)
     (c₀_bounded : ∀ k, ∃ M, ∀ᵐ x ∂device.volume, |c₀ k x| ≤ M) (R : ℝ) :
     ∃ N : ℝ, 0 ≤ N ∧ ∀ {u : ℝ → device.Flow} {p : ℝ → κ → device.SoluteField} {z : ℝ → J → ℝ}
       {a T' : ℝ}, T' ∈ Icc 0 T → MemLp u 2 (volume.restrict (Icc 0 T')) →
-      (colony.later a).IsCourse (fun k t => level k (a + t)) D u T' c₀ z₀ p z →
+      (colony.later a).IsCourse (fun k t => level k (a + t)) (fun k t => D k (a + t)) u T'
+        c₀ z₀ p z →
       (∀ t ∈ Icc 0 T', ‖contents (fun k => (p t k).fst) (z t)‖ ≤ R) →
         ∀ k, ∀ t ∈ Icc 0 T', ∀ᵐ x ∂device.volume, |(p t k).fst x| ≤ N := by
   obtain ⟨G, _, _, G_nonneg, _, _, rates_le⟩ := colony.exists_rates_le R
@@ -125,7 +130,8 @@ theorem exists_signal_le (carries : ∀ k, device.Carries (level k) (D k) u) (T 
       (((colony.near (colony.senses y).2 i).le_most x).trans
         (near_le i _ ((norm_snd_le y).trans (within t t_mem))))
       ((colony.near _ i).nonneg x) G_nonneg
-  have below := (course.signals k).le (carries k).inside (carries k).D_pos.le le_rfl u_square
+  have below := (course.signals k).le (carries k).inside
+    (((carries k).later a).diffusing T') le_rfl u_square
     (course.memLp_signalRate T'_mem.1 k) grows (memLp_const g)
     (fun t t_mem => (B_nonneg k).trans (above t t_mem.1))
     (.of_forall fun t t_mem i => ((level_le k _ i).trans ((le_abs_self _).trans
@@ -155,18 +161,23 @@ private theorem exists_start_le {ρ Λ E : ℝ} (ρ_pos : 0 < ρ) (Λ_ge : 1 ≤
   have : 0 < ρ ^ 2 := by positivity
   nlinarith
 
-/-- **Courses that start near each other stay within `ρ`**, if their colonies, flows, and levels
-follow each other for as long as they do so. The time is at most `T₀`, and the first course is no
-steeper than `G`. -/
+/-- **Courses that start near each other stay within `ρ`**, if their colonies, flows, levels, and
+diffusivities follow each other for as long as they do so. The time is at most `T₀`, and the first
+course is no steeper than `G`. -/
 theorem IsCourse.norm_contents_sub_lt {colony' : MovingColony device.volume κ ι J}
-    {level level' : κ → ℝ → σ → ℝ} {u u' : ℝ → device.Flow} {c₀' : κ → Lp ℝ 2 device.volume}
-    {z₀' : J → ℝ} {p' : ℝ → κ → device.SoluteField} {z' : ℝ → J → ℝ}
+    {level level' : κ → ℝ → σ → ℝ} {D D' : κ → ℝ → Lp ℝ ⊤ device.volume}
+    {u u' : ℝ → device.Flow} {c₀' : κ → Lp ℝ 2 device.volume} {z₀' : J → ℝ}
+    {p' : ℝ → κ → device.SoluteField} {z' : ℝ → J → ℝ}
     (course : colony.IsCourse level D u T c₀ z₀ p z)
-    (course' : colony'.IsCourse level' D u' T c₀' z₀' p' z')
-    (inside : κ → Bornology.IsBounded device.Ω) (D_nonneg : ∀ k, 0 ≤ D k)
+    (course' : colony'.IsCourse level' D' u' T c₀' z₀' p' z')
+    (admits : ∀ k, device.Admits (level k))
+    (diffuses : ∀ k, device.Diffuses (Icc 0 T) (D k) α β)
+    (diffuses' : ∀ k, device.Diffuses (Icc 0 T) (D' k) α β)
     (u_square : MemLp u 2 (volume.restrict (Icc 0 T)))
-    (u'_square : MemLp u' 2 (volume.restrict (Icc 0 T))) {T₀ K L N G ρ θ : ℝ} (T_mem : T ∈ Icc 0 T₀)
-    (N_nonneg : 0 ≤ N) (G_nonneg : 0 ≤ G) (ρ_pos : 0 < ρ) (θ_nonneg : 0 ≤ θ) (θ_le : θ ≤ ρ)
+    (u'_square : MemLp u' 2 (volume.restrict (Icc 0 T))) {T₀ K L N G ρ θ Λ : ℝ}
+    (T_mem : T ∈ Icc 0 T₀) (L_nonneg : 0 ≤ L) (N_nonneg : 0 ≤ N) (G_nonneg : 0 ≤ G)
+    (Λ_eq : Λ = device.leverage α T₀ ((1 + L) * (T₀ + 1)) G) (ρ_pos : 0 < ρ) (ρ_le : ρ ≤ 1)
+    (θ_nonneg : 0 ≤ θ) (θ_le : θ ≤ ρ)
     (steep : ∫ s in 0..T, steepness p s ^ 2 ≤ G)
     (start : ‖contents (fun k => (p' 0 k).fst) (z' 0) -
       contents (fun k => (p 0 k).fst) (z 0)‖ ≤ θ)
@@ -181,16 +192,18 @@ theorem IsCourse.norm_contents_sub_lt {colony' : MovingColony device.volume κ �
     (level_near : ∀ t ∈ Icc 0 T, ‖contents (fun k => (p' t k).fst) (z' t) -
       contents (fun k => (p t k).fst) (z t)‖ ≤ ρ → ∀ k i,
         |level' k t i - level k t i| ≤ θ + N * ‖z' t - z t‖)
-    (small : 2 * (θ * ((1 + 2 * (N * device.volume.real univ)) *
-      (1 + (T₀ + 2 * (T₀ + G) + 2 * device.volume.real univ)))) ^ 2 *
-        Real.exp (2 * ((1 + 2 * (N * device.volume.real univ)) ^ 2 *
-          (2 * K ^ 2 * T₀ + 8 * L ^ 2 * G)) * T₀) < ρ ^ 2) :
+    (slowed_near : ∀ t ∈ Icc 0 T, ‖contents (fun k => (p' t k).fst) (z' t) -
+      contents (fun k => (p t k).fst) (z t)‖ ≤ ρ → ∀ k,
+        ‖D' k t - D k t‖ ≤ θ + N * ‖z' t - z t‖)
+    (small : 2 * (θ * ((1 + N * Λ) * (1 + (T₀ + 2 * (T₀ + G) + Λ)))) ^ 2 *
+      Real.exp (2 * ((1 + N * Λ) ^ 2 * (2 * K ^ 2 * T₀ + 8 * L ^ 2 * G)) * T₀) < ρ ^ 2) :
     ∀ t ∈ Icc 0 T, ‖contents (fun k => (p' t k).fst) (z' t) -
       contents (fun k => (p t k).fst) (z t)‖ < ρ := by
   have T₀_nonneg : 0 ≤ T₀ := T_mem.1.trans T_mem.2
-  let V : ℝ := device.volume.real univ
-  have V_nonneg : 0 ≤ V := measureReal_nonneg
-  let P : ℝ := 1 + 2 * (N * V)
+  let W : ℝ := (1 + L) * (T₀ + 1)
+  have W_nonneg : 0 ≤ W := by positivity
+  have Λ_nonneg : 0 ≤ Λ := Λ_eq ▸ Device.leverage_nonneg W_nonneg _ _ _
+  let P : ℝ := 1 + N * Λ
   have P_nonneg : 0 ≤ P := by positivity
   refine lt_of_continuousOn ((course'.continuousOn_contents T_mem.1).sub
     (course.continuousOn_contents T_mem.1)).norm (start.trans θ_le) fun t t_mem near => ?_
@@ -231,17 +244,29 @@ theorem IsCourse.norm_contents_sub_lt {colony' : MovingColony device.volume κ �
     have first := mul_le_mul_of_nonneg_left steep (by positivity : 0 ≤ 8 * L ^ 2)
     have second := mul_le_mul_of_nonneg_right t_le (by positivity : 0 ≤ 2 * K ^ 2)
     exact bound.trans (by linarith)
-  have compared := part.sq_norm_contents_sub_le (course'.mono t_mem) inside D_nonneg
+  have apart : ∫ s in 0..t, ‖u' s - u s‖ ^ 2 ≤ W ^ 2 := by
+    refine (intervalIntegral.integral_mono_on t_mem.1
+      ((intervalIntegrable_iff_integrableOn_Icc_of_le t_mem.1).mpr
+        ((u'_square.sub u_square).mono_measure less).norm.integrable_sq)
+      (intervalIntegrable_const (c := (1 + L) ^ 2)) fun s s_mem => pow_le_pow_left₀ (norm_nonneg _)
+        ((answer s (part_mem s_mem) (near s s_mem)).trans (by
+          linarith [mul_le_mul_of_nonneg_left ((near s s_mem).trans ρ_le) L_nonneg])) 2).trans ?_
+    rw [intervalIntegral.integral_const, sub_zero, smul_eq_mul, mul_pow, mul_comm]
+    exact mul_le_mul_of_nonneg_left (by nlinarith) (sq_nonneg _)
+  have sub : Icc 0 t ⊆ Icc 0 T := Icc_subset_Icc_right t_mem.2
+  have compared := part.sq_norm_contents_sub_le (course'.mono t_mem) admits
+    (fun k => (diffuses k).mono sub) (fun k => (diffuses' k).mono sub)
     (u_square.mono_measure less) (u'_square.mono_measure less) θ_nonneg N_nonneg
     (fun s s_mem => react s (part_mem s_mem) (near s s_mem))
     (fun s s_mem => answer s (part_mem s_mem) (near s s_mem))
-    (fun s s_mem => level_near s (part_mem s_mem) (near s s_mem)) H_le S_le t ⟨t_mem.1, le_rfl⟩
+    (fun s s_mem => level_near s (part_mem s_mem) (near s s_mem))
+    (fun s s_mem => slowed_near s (part_mem s_mem) (near s s_mem)) W_nonneg apart steep
+    (Λ_eq ▸ Device.leverage_mono W_nonneg G_nonneg t_le) H_le S_le t ⟨t_mem.1, le_rfl⟩
   refine (sq_lt_sq₀ (norm_nonneg _) ρ_pos.le).mp (compared.trans_lt (lt_of_le_of_lt ?_ small))
   have sum := add_le_add start (mul_le_mul_of_nonneg_left
-    (add_le_add_left (add_le_add_left t_le (2 * (T₀ + G))) (2 * V)) θ_nonneg)
-  rw [show θ * ((1 + 2 * (N * device.volume.real univ)) *
-      (1 + (T₀ + 2 * (T₀ + G) + 2 * device.volume.real univ))) =
-    P * (θ + θ * (T₀ + 2 * (T₀ + G) + 2 * V)) by ring]
+    (add_le_add_left (add_le_add_left t_le (2 * (T₀ + G))) Λ) θ_nonneg)
+  rw [show θ * ((1 + N * Λ) * (1 + (T₀ + 2 * (T₀ + G) + Λ))) =
+    P * (θ + θ * (T₀ + 2 * (T₀ + G) + Λ)) by ring]
   have t_nonneg := t_mem.1
   gcongr
 
@@ -257,7 +282,8 @@ theorem isNear_self (colony : MovingColony device.volume κ ι J) (M : ℝ) {δ 
 /-- **A course may start again at a near time**, from the same state and in the same flow. The
 course that does so is near the first one, at the same time of the clock. -/
 theorem IsCourse.exists_restarted {b : ℝ} (course : colony.IsCourseFrom level D u b T c₀ z₀ p z)
-    (carries : ∀ k, device.Carries (level k) (D k) u) (T_nonneg : 0 ≤ T) {ε : ℝ} (ε_pos : 0 < ε) :
+    (carries : ∀ k, device.Carries (level k) (D k) α β u) (T_nonneg : 0 ≤ T) {ε : ℝ}
+    (ε_pos : 0 < ε) :
     ∃ δ > 0, ∀ a T', |a - b| ≤ δ → 0 ≤ T' → a + T' ≤ b + T →
       ∃ q w, colony.IsCourseFrom level D u a T' c₀ z₀ q w ∧ ∀ t ∈ Icc 0 T',
         (∀ k, ‖(q t k).fst - (p (since b a t) k).fst‖ < ε) ∧ ‖w t - z (since b a t)‖ < ε ∧
@@ -293,7 +319,7 @@ theorem IsCourse.exists_restarted {b : ℝ} (course : colony.IsCourseFrom level 
   refine ⟨δ, δ_pos, fun a T' a_near T'_nonneg ends => ?_⟩
   have zero_mem : (0 : ℝ) ∈ Icc 0 T := ⟨le_rfl, T_nonneg⟩
   obtain ⟨q, w, again⟩ := (colony.later a).exists_isCourse (level := fun k t => level k (a + t))
-    (D := D) (u := fun t => u (a + t)) (c₀ := c₀) (z₀ := z₀) (B := R + ε)
+    (D := fun k t => D k (a + t)) (u := fun t => u (a + t)) (c₀ := c₀) (z₀ := z₀) (B := R + ε)
     (fun k => (carries k).later a) T'_nonneg
     (fun k => by
       rw [← course.c_start k]
@@ -315,24 +341,30 @@ theorem IsCourse.exists_restarted {b : ℝ} (course : colony.IsCourseFrom level 
   exact ⟨q, w, again, all a_near T'_nonneg ends again⟩
 
 /-- **A near colony follows the first one that starts again with it.** There is one flow `v`, and
-there are levels, which the first course makes, and one height `N` that the signals of the restarted
-course stay below. The contents of the second colony are near those of the restarted course, its
-flow is near `v`, and its ports stand near those levels. -/
+there are levels and diffusivities, which the first course makes, one height `N` that the signals of
+the restarted course stay below, and one bound `G` on how steep they are. The contents of the second
+colony are near those of the restarted course, its flow is near `v`, its ports stand near those
+levels, and its signals diffuse nearly as fast. -/
 theorem IsCourse.exists_followed {b : ℝ}
-    (course : colony.IsAnsweredFrom ports D flow b T c₀ z₀ p z)
-    (carries : ∀ k, device.CarriesAnswering (ports k) (D k)) (answers : IsTimedRate flow)
+    (course : colony.IsAnsweredFrom ports slowed flow b T c₀ z₀ p z)
+    (carries : ∀ k, device.CarriesAnswering (ports k) (slowed k) α β) (answers : IsTimedRate flow)
     (supplies : ∀ t s, device.Supplies (flow t s).1) (T_nonneg : 0 ≤ T) :
-    ∃ (v : ℝ → device.Flow) (level : κ → ℝ → σ → ℝ) (N M : ℝ), 0 ≤ N ∧
+    ∃ (v : ℝ → device.Flow) (level : κ → ℝ → σ → ℝ) (D : κ → ℝ → Lp ℝ ⊤ device.volume)
+      (N G M : ℝ), 0 ≤ N ∧ (∀ k, device.Carries (level k) (D k) α β v) ∧
       (∀ a T, MemLp (fun t => v (a + t)) 2 (volume.restrict (Icc 0 T))) ∧
       ∀ ρ > 0, ∃ δ > 0, ∀ (colony' : MovingColony device.volume κ ι J)
-        (flow' : ℝ → Senses κ ι J → device.Flow) (ports' : κ → ℝ → (J → ℝ) → σ → ℝ),
+        (flow' : ℝ → Senses κ ι J → device.Flow) (ports' : κ → ℝ → (J → ℝ) → σ → ℝ)
+        (slowed' : κ → (J → ℝ) → Lp ℝ ⊤ device.volume),
         colony.IsNear colony' M δ → IsTimedRate flow' →
         (∀ t s, ‖s‖ ≤ M → ‖flow' t s - flow t s‖ ≤ δ) →
         (∀ t z, ‖z‖ ≤ M → ∀ k i, |ports' k t z i - ports k t z i| ≤ δ) →
+        (∀ k, device.DiffusesAmong (slowed' k) α β) →
+        (∀ z, ‖z‖ ≤ M → ∀ k, ‖slowed' k z - slowed k z‖ ≤ δ) →
         ∀ a c₀' z₀' p' z' T', |a - b| ≤ δ → 0 ≤ T' →
           a + T' ≤ b + T → (∀ k, ‖c₀' k - c₀ k‖ ≤ δ) → ‖z₀' - z₀‖ ≤ δ →
-            colony'.IsAnsweredFrom ports' D flow' a T' c₀' z₀' p' z' →
-              ∃ q w, colony.IsCourseFrom level D v a T' c₀ z₀ q w ∧ ∀ t ∈ Icc 0 T',
+            colony'.IsAnsweredFrom ports' slowed' flow' a T' c₀' z₀' p' z' →
+              ∃ q w, colony.IsCourseFrom level D v a T' c₀ z₀ q w ∧
+                ∫ s in 0..T', steepness q s ^ 2 ≤ G ∧ ∀ t ∈ Icc 0 T',
                 (∀ k, ∀ᵐ x ∂device.volume, |(q t k).fst x| ≤ N) ∧
                 (∀ k, ‖(q t k).fst - (p (since b a t) k).fst‖ < ρ) ∧
                 ‖contents (fun k => (q t k).fst) (w t) -
@@ -340,16 +372,19 @@ theorem IsCourse.exists_followed {b : ℝ}
                 ‖contents (fun k => (p' t k).fst) (z' t) -
                   contents (fun k => (q t k).fst) (w t)‖ < ρ ∧
                 ‖flow' (a + t) (colony'.sensed p' z' t) - v (a + t)‖ ≤ ρ ∧
-                ∀ k i, |ports' k (a + t) (z' t) i - level k (a + t) i| ≤ ρ := by
+                (∀ k i, |ports' k (a + t) (z' t) i - level k (a + t) i| ≤ ρ) ∧
+                ∀ k, ‖slowed' k (z' t) - D k (a + t)‖ ≤ ρ := by
   have zero_mem : (0 : ℝ) ∈ Icc 0 T := ⟨le_rfl, T_nonneg⟩
   obtain ⟨R, within⟩ := course.exists_le T_nonneg
   have R_nonneg : 0 ≤ R := (norm_nonneg _).trans (within 0 zero_mem)
-  -- the flow that the first course makes, and its levels
+  -- the flow that the first course makes, its levels, and its diffusivities
   obtain ⟨v, measurable, ⟨W, v_le⟩, v_eq⟩ :=
     answers.exists_along T_nonneg (course.continuousOn_sensed T_nonneg) b
   obtain ⟨S, z_gentle⟩ := course.exists_gentle T_nonneg
   let level (k : κ) (t : ℝ) : σ → ℝ := ports k t (z (projIcc 0 T T_nonneg (-b + t)))
-  have carries' (k : κ) : device.Carries (level k) (D k) v :=
+  let D (k : κ) (t : ℝ) : Lp ℝ ⊤ device.volume :=
+    slowed k (z (projIcc 0 T T_nonneg (-b + t)))
+  have carries' (k : κ) : device.Carries (level k) (D k) α β v :=
     (carries k).carries (gentle_later z_gentle (-b)) measurable.aestronglyMeasurable ⟨W, v_le⟩
       fun t => by
       have now := v_eq (t - b)
@@ -359,19 +394,21 @@ theorem IsCourse.exists_followed {b : ℝ}
   have given : colony.IsCourseFrom level D v b T c₀ z₀ p z :=
     (course.congr_flow T_nonneg fun t t_mem => by
       rw [v_eq, projIcc_of_mem T_nonneg t_mem]
-      rfl).congr_level T_nonneg fun t t_mem k => by
-        simp only [level, neg_add_cancel_left, projIcc_of_mem T_nonneg t_mem]
+      rfl).congr_media T_nonneg (fun t t_mem k => by
+        simp only [level, neg_add_cancel_left, projIcc_of_mem T_nonneg t_mem]) fun t t_mem k => by
+        simp only [D, neg_add_cancel_left, projIcc_of_mem T_nonneg t_mem]
   have v_since {a T' t : ℝ} (ends : a + T' ≤ b + T) (t_mem : t ∈ Icc 0 T') :
       v (a + t) = flow (a + t) (colony.sensed p z (since b a t)) := by
     have now := v_eq (t + (a - b))
     rw [show b + (t + (a - b)) = a + t by ring, coe_projIcc,
       min_eq_right (by linarith [t_mem.2])] at now
     exact now
-  have level_since {a T' t : ℝ} (ends : a + T' ≤ b + T) (t_mem : t ∈ Icc 0 T') (k : κ) :
-      level k (a + t) = ports k (a + t) (z (since b a t)) := by
-    simp only [level]
+  have media_since {a T' t : ℝ} (ends : a + T' ≤ b + T) (t_mem : t ∈ Icc 0 T') (k : κ) :
+      level k (a + t) = ports k (a + t) (z (since b a t)) ∧
+        D k (a + t) = slowed k (z (since b a t)) := by
+    simp only [level, D]
     rw [coe_projIcc, min_eq_right (by linarith [t_mem.2]), show -b + (a + t) = t + (a - b) by ring]
-    rfl
+    exact ⟨rfl, rfl⟩
   -- how high and how steep the restarted courses are
   have c₀_bounded (k : κ) : ∃ M, ∀ᵐ x ∂device.volume, |c₀ k x| ≤ M := by
     obtain ⟨M, le⟩ := (course.signals k).bounded
@@ -381,8 +418,8 @@ theorem IsCourse.exists_followed {b : ℝ}
     c₀_bounded (R + 1)
   choose H level_le using fun k => (carries k).level_bounded
   obtain ⟨G, G_nonneg, steep_le⟩ := exists_steepness_le (colony := colony) (T := T + 1)
-    (levels := fun k => {fun t => level k (b - 1 + t)}) (N := H) (fun k => (carries k).D_pos)
-    (fun k => (carries' k).stepped (b - 1) (T + 1) (by linarith))
+    (levels := fun k => {fun t => level k (b - 1 + t)}) (N := H)
+    (D := fun k t => D k (b - 1 + t)) (fun k => (carries' k).stepped (b - 1) (T + 1) (by linarith))
     (by
       rintro k _ rfl
       exact (carries' k).later (b - 1)) (by
@@ -394,16 +431,17 @@ theorem IsCourse.exists_followed {b : ℝ}
   obtain ⟨L₀, L₀_nonneg, answer⟩ := answers.near (m + (R + 2))
   let L := L₀ * Q
   have L_nonneg : 0 ≤ L := by positivity
-  obtain ⟨E, E_nonneg, level_near⟩ := Device.exists_level_sub_le carries (R + 2)
-  let V : ℝ := device.volume.real univ
-  have V_nonneg : 0 ≤ V := measureReal_nonneg
-  let P : ℝ := 1 + 2 * (E * V)
+  obtain ⟨E, E_nonneg, media_near⟩ := Device.exists_media_sub_le carries (R + 2)
+  let Λ : ℝ := device.leverage α (T + 1) ((1 + L) * (T + 1 + 1)) G
+  have Λ_nonneg : 0 ≤ Λ := Device.leverage_nonneg (by positivity) _ _ _
+  let P : ℝ := 1 + E * Λ
   have P_ge : 1 ≤ P := le_add_of_nonneg_right (by positivity)
   obtain ⟨M, react_near⟩ := colony.exists_reaction_near (R + 2)
   have v_square (a T : ℝ) : MemLp (fun t => v (a + t)) 2 (volume.restrict (Icc 0 T)) :=
     .of_bound (measurable.comp_measurable (measurable_const_add a)).aestronglyMeasurable W
       (.of_forall fun _ => v_le _)
-  refine ⟨v, level, N, max M (m + (R + 2)), N_nonneg, v_square, fun ρ₀ ρ₀_pos => ?_⟩
+  refine ⟨v, level, D, N, G, max M (m + (R + 2)), N_nonneg, carries', v_square,
+    fun ρ₀ ρ₀_pos => ?_⟩
   -- the distances, each small for the next
   let ρ := min 1 (ρ₀ / (L + E + 1))
   have ρ_pos : 0 < ρ := by positivity
@@ -413,7 +451,7 @@ theorem IsCourse.exists_followed {b : ℝ}
     (le_mul_of_one_le_right ρ_pos.le (le_add_of_nonneg_left (by positivity))).trans ρ_flow
   obtain ⟨θ, θ_pos, θ_le, θ_small⟩ := exists_start_le ρ_pos
     (one_le_mul_of_one_le_of_one_le P_ge (le_add_of_nonneg_right (by positivity)) :
-      1 ≤ P * (1 + (T + 1 + 2 * (T + 1 + G) + 2 * V)))
+      1 ≤ P * (1 + (T + 1 + 2 * (T + 1 + G) + Λ)))
     (Real.one_le_exp (by positivity) :
       1 ≤ Real.exp (2 * (P ^ 2 * (2 * K ^ 2 * (T + 1) + 8 * L ^ 2 * G)) * (T + 1)))
   let ρ₁ := min ρ (θ / (2 * (L + E + 1)))
@@ -438,8 +476,8 @@ theorem IsCourse.exists_followed {b : ℝ}
     ((min_le_right (min 1 δ₁) _).trans (min_le_right _ _))
   have δ_flow : δ ≤ δ * A := le_mul_of_one_le_right δ_pos.le A_ge
   refine ⟨δ, δ_pos, ?_⟩
-  intro colony' flow' ports' colony_near answers' flow_near ports_near a c₀' z₀' p' z' T' a_near
-    T'_nonneg ends c₀_near z₀_near course'
+  intro colony' flow' ports' slowed' colony_near answers' flow_near ports_near diffuses'
+    slowed_near a c₀' z₀' p' z' T' a_near T'_nonneg ends c₀_near z₀_near course'
   obtain ⟨q, w, again, close⟩ := restarted a T' (a_near.trans δ_restart) T'_nonneg ends
   have a_ge : b - 1 ≤ a := by linarith [neg_abs_le (a - b)]
   have T'_mem : T' ∈ Icc 0 (T + 1) := ⟨T'_nonneg, by linarith⟩
@@ -484,22 +522,27 @@ theorem IsCourse.exists_followed {b : ℝ}
     linarith [norm_sub_le_norm_sub_add_norm_sub (flow' (a + t) (colony'.senses (y' t)))
       (flow (a + t) (colony'.senses (y' t))) (flow (a + t) (colony.senses (y (since b a t)))),
       flow_near (a + t) _ (sensed'.trans (le_max_right _ _))]
-  have levels (t) (t_mem : t ∈ Icc 0 T') (near : ‖y' t - ŷ t‖ ≤ ρ) (k : κ) (i : σ) :
-      |ports' k (a + t) (z' t) i - level k (a + t) i| ≤ θ + E * ‖z' t - w t‖ := by
+  have media (t) (t_mem : t ∈ Icc 0 T') (near : ‖y' t - ŷ t‖ ≤ ρ) :
+      (∀ k i, |ports' k (a + t) (z' t) i - level k (a + t) i| ≤ θ + E * ‖z' t - w t‖) ∧
+        ∀ k, ‖slowed' k (z' t) - D k (a + t)‖ ≤ θ + E * ‖z' t - w t‖ := by
     have size' : ‖z' t‖ ≤ R + 2 := (norm_snd_le (y' t)).trans (y'_le t t_mem near)
     have size : ‖z (since b a t)‖ ≤ R + 2 := (norm_snd_le (y (since b a t))).trans
       ((within _ (since_mem T_nonneg ends t_mem)).trans (by linarith))
     have apart : ‖z' t - z (since b a t)‖ ≤ ‖z' t - w t‖ + ρ₁ :=
       (norm_sub_le_norm_sub_add_norm_sub _ (w t) _).trans
         (add_le_add_right (close t t_mem).2.1.le _)
-    have first := ports_near (a + t) (z' t)
-      (size'.trans ((le_add_of_nonneg_left m_nonneg).trans (le_max_right _ _))) k i
-    have second := (level_near (a + t) _ _ size' size k i).trans
-      (mul_le_mul_of_nonneg_left apart E_nonneg)
-    rw [level_since ends t_mem]
+    have within' := size'.trans ((le_add_of_nonneg_left m_nonneg).trans (le_max_right M _))
+    have moved := mul_le_mul_of_nonneg_left apart E_nonneg
+    obtain ⟨level_near, diffusivity_near⟩ := media_near _ _ size' size
     have less : 0 ≤ L * ρ₁ := by positivity
-    linarith [abs_sub_le (ports' k (a + t) (z' t) i) (ports k (a + t) (z' t) i)
-      (ports k (a + t) (z (since b a t)) i)]
+    refine ⟨fun k i => ?_, fun k => ?_⟩
+    · rw [(media_since ends t_mem k).1]
+      linarith [abs_sub_le (ports' k (a + t) (z' t) i) (ports k (a + t) (z' t) i)
+        (ports k (a + t) (z (since b a t)) i), ports_near (a + t) (z' t) within' k i,
+        level_near (a + t) k i]
+    · rw [(media_since ends t_mem k).2]
+      linarith [norm_sub_le_norm_sub_add_norm_sub (slowed' k (z' t)) (slowed k (z' t))
+        (slowed k (z (since b a t))), slowed_near (z' t) within' k, diffusivity_near k]
   have start : ‖y' 0 - ŷ 0‖ ≤ δ * A := by
     refine max_le ((pi_norm_le_iff_of_nonneg (by positivity)).mpr fun k => ?_) ?_
     · change ‖toAmount _ (p' 0 k).fst - toAmount _ (q 0 k).fst‖ ≤ _
@@ -511,65 +554,80 @@ theorem IsCourse.exists_followed {b : ℝ}
       exact z₀_near.trans δ_flow
   have steep : ∫ s in 0..T', steepness q s ^ 2 ≤ G := by
     refine steep_le (level := fun k t => level k (b - 1 + t)) (r := a - (b - 1)) (a := a)
-      (z₀ := z₀) (fun _ => rfl) (sub_nonneg.mpr a_ge) T'_nonneg
-      (by linarith) (v_square a T') (fun _ _ => v_le _) (norm_le_pi_norm c₀) ?_ ŷ_le
+      (z₀ := z₀) (D := fun k t => D k (a + t)) (fun _ => rfl) (sub_nonneg.mpr a_ge) T'_nonneg
+      (by linarith) (fun k => ((carries' k).later a).diffusing T') (v_square a T')
+      (fun _ _ => v_le _) (norm_le_pi_norm c₀) ?_ ŷ_le
     have same (s : ℝ) : b - 1 + (a - (b - 1) + s) = a + s := by ring
     simp only [same]
     exact again
-  have followed := again.norm_contents_sub_lt course' (fun k => (carries k).inside)
-    (fun k => (carries k).D_pos.le)
-    (v_square a T') (course'.memLp_answer (answers'.later a) T'_nonneg) T'_mem E_nonneg G_nonneg
-    ρ_pos θ_pos.le θ_le steep (start.trans (by linarith)) (fun t t_mem small => by
+  have followed := again.norm_contents_sub_lt course' (fun k => ((carries' k).later a).admits)
+    (fun k => ((carries' k).later a).diffusing T')
+    (fun k => (diffuses' k).along measurableSet_Icc (course'.continuousOn_numbers T'_nonneg))
+    (v_square a T') (course'.memLp_answer (answers'.later a) T'_nonneg) T'_mem L_nonneg E_nonneg
+    G_nonneg rfl ρ_pos ρ_le θ_pos.le θ_le steep (start.trans (by linarith)) (fun t t_mem small => by
       have first := react_near colony' (colony_near.mono (le_max_left _ _) δ_react) (a + t) (y' t)
         (y'_le t t_mem small)
       have second := react (a + t) (y' t) (ŷ t) (y'_le t t_mem small)
         ((ŷ_le t t_mem).trans (by linarith))
       exact (norm_sub_le_norm_sub_add_norm_sub _ (colony.reaction (a + t) (y' t)) _).trans
-        (add_le_add first second)) flows levels θ_small
-  refine ⟨q, w, again, fun t t_mem => ⟨fun k => high_le T'_mem (v_square a T') again ŷ_le k t t_mem,
+        (add_le_add first second)) flows (fun t t_mem near => (media t t_mem near).1)
+    (fun t t_mem near => (media t t_mem near).2) θ_small
+  refine ⟨q, w, again, steep, fun t t_mem => ⟨fun k =>
+    high_le T'_mem (v_square a T') again ŷ_le k t t_mem,
     fun k => ((close t t_mem).1 k).trans_le (ρ₁_le.trans ρ_le₀),
-    (close t t_mem).2.2.trans_le (ρ₁_le.trans ρ_le₀), (followed t t_mem).trans_le ρ_le₀, ?_,
-    fun k i => ?_⟩⟩
+    (close t t_mem).2.2.trans_le (ρ₁_le.trans ρ_le₀), (followed t t_mem).trans_le ρ_le₀, ?_, ?_⟩⟩
   · have less := mul_le_mul_of_nonneg_left (followed t t_mem).le L_nonneg
     have : 0 ≤ ρ * E := by positivity
     exact (flows t t_mem (followed t t_mem).le).trans (by linarith)
   · have less := mul_le_mul_of_nonneg_left
       ((norm_snd_le (y' t - ŷ t)).trans (followed t t_mem).le) E_nonneg
     have : 0 ≤ ρ * L := by positivity
-    exact (levels t t_mem (followed t t_mem).le k i).trans (by
-      change E * ‖z' t - w t‖ ≤ _ at less
-      linarith)
+    change E * ‖z' t - w t‖ ≤ _ at less
+    obtain ⟨levels, diffusivities⟩ := media t t_mem (followed t t_mem).le
+    exact ⟨fun k i => (levels k i).trans (by linarith),
+      fun k => (diffusivities k).trans (by linarith)⟩
 
 /-! ### Near colonies have near courses -/
 
-/-- **Near colonies with near starts have near courses**, as long after their starts, in flows and
-between levels that answer their cells alike. The cells of the other colony may take no more of what
-they read than `L` times as much, for one `L` that is given beforehand. -/
-theorem IsCourse.exists_near {b : ℝ} (course : colony.IsAnsweredFrom ports D flow b T c₀ z₀ p z)
-    (carries : ∀ k, device.CarriesAnswering (ports k) (D k)) (answers : IsTimedRate flow)
-    (supplies : ∀ t s, device.Supplies (flow t s).1)
-    (T_nonneg : 0 ≤ T) :
+/-- **Near colonies with near starts have near courses**, as long after their starts, in flows,
+between levels, and with diffusivities that answer their cells alike. The cells of the other colony
+may take no more of what they read than `L` times as much, for one `L` that is given beforehand. -/
+theorem IsCourse.exists_near {b : ℝ}
+    (course : colony.IsAnsweredFrom ports slowed flow b T c₀ z₀ p z)
+    (carries : ∀ k, device.CarriesAnswering (ports k) (slowed k) α β) (answers : IsTimedRate flow)
+    (supplies : ∀ t s, device.Supplies (flow t s).1) (T_nonneg : 0 ≤ T) :
     ∃ M : ℝ, ∀ L : ℝ, ∀ ε > 0, ∃ δ > 0, ∀ (colony' : MovingColony device.volume κ ι J)
-      (flow' : ℝ → Senses κ ι J → device.Flow) (ports' : κ → ℝ → (J → ℝ) → σ → ℝ),
+      (flow' : ℝ → Senses κ ι J → device.Flow) (ports' : κ → ℝ → (J → ℝ) → σ → ℝ)
+      (slowed' : κ → (J → ℝ) → Lp ℝ ⊤ device.volume),
       colony.IsNear colony' M δ →
       (∀ s, ‖s‖ ≤ M → ∀ i k, 0 ≤ s.1 i k → colony'.takes s i k ≤ L * s.1 i k) →
       IsTimedRate flow' → (∀ t s, ‖s‖ ≤ M → ‖flow' t s - flow t s‖ ≤ δ) →
-      (∀ k, device.CarriesAnswering (ports' k) (D k)) →
+      (∀ k, device.CarriesAnswering (ports' k) (slowed' k) α β) →
       (∀ t z, ‖z‖ ≤ M → ∀ k i, |ports' k t z i - ports k t z i| ≤ δ) →
+      (∀ z, ‖z‖ ≤ M → ∀ k, ‖slowed' k z - slowed k z‖ ≤ δ) →
       ∀ a c₀' z₀' p' z', ∀ T' ∈ Icc 0 T, |a - b| ≤ δ → a + T' ≤ b + T →
         (∀ k, ‖c₀' k - c₀ k‖ ≤ δ) → ‖z₀' - z₀‖ ≤ δ →
-          colony'.IsAnsweredFrom ports' D flow' a T' c₀' z₀' p' z' →
+          colony'.IsAnsweredFrom ports' slowed' flow' a T' c₀' z₀' p' z' →
             ∀ t ∈ Icc 0 T', (∀ k, ‖(p' t k).fst - (p t k).fst‖ < ε) ∧ ‖z' t - z t‖ < ε := by
-  obtain ⟨v, level, N, M, N_nonneg, v_square, follow⟩ := course.exists_followed carries answers
-    supplies T_nonneg
+  obtain ⟨v, level, D, N, G, M, N_nonneg, carried, v_square, follow⟩ :=
+    course.exists_followed carries answers supplies T_nonneg
   obtain ⟨R, within⟩ := course.exists_le T_nonneg
   have R_nonneg : 0 ≤ R := (norm_nonneg _).trans (within 0 ⟨le_rfl, T_nonneg⟩)
   obtain ⟨m, m_nonneg, senses_le⟩ := (colony.isLipschitzWithin_senses R).exists_le
   obtain ⟨K', K'_nonneg, senses_near⟩ := colony.isLipschitzWithin_senses (R + 2)
   obtain ⟨L₀, L₀_nonneg, takes_le⟩ := colony.exists_takes_le_read (m + 1)
   choose G₁ L₁ G₁_nonneg L₁_nonneg made_le using fun k => colony.exists_abs_signalRate_le (R + 1) k
-  -- how large a field is whose values are at most one
-  let ω : ℝ := device.volume.real univ ^ (2 : ENNReal).toReal⁻¹
+  -- how high the restarted signals get between other ports
+  choose H level_le using fun k => (carried k).level_bounded
+  let g : ℝ := ∑ k, (G₁ k + L₁ k * N)
+  have made_nonneg (k : κ) : 0 ≤ G₁ k + L₁ k * N :=
+    add_nonneg (G₁_nonneg k) (mul_nonneg (L₁_nonneg k) N_nonneg)
+  have g_nonneg : 0 ≤ g := Finset.sum_nonneg fun k _ => made_nonneg k
+  let N' : ℝ := ∑ k, |H k| + N + g * T
+  have H_nonneg : 0 ≤ ∑ k, |H k| := Finset.sum_nonneg fun k _ => abs_nonneg _
+  have N'_nonneg : 0 ≤ N' := by positivity
+  -- how far they are from the restarted signals there, for each unit of the difference
+  let ω : ℝ := device.volume.real univ ^ (2 : ENNReal).toReal⁻¹ + √(G / α * Real.exp (2 * α * T))
   have ω_nonneg : 0 ≤ ω := by positivity
   have signals_continuous (k : κ) : ContinuousOn (fun t => (p t k).fst) (Icc 0 T) :=
     (course.signals k).continuousOn
@@ -584,7 +642,7 @@ theorem IsCourse.exists_near {b : ℝ} (course : colony.IsAnsweredFrom ports D f
     (fun t t_mem i => (takes_le _ ((senses_le _ (within t t_mem)).trans (by linarith)) i k
       (norm_nonneg _)).trans (mul_le_mul_of_nonneg_right (le_max_right _ _) (norm_nonneg _)))
   choose A A_nonneg grows using fun k => Device.exists_sq_norm_sub_le (device := device) (K := K₂ k)
-    (carries k).D_pos T_nonneg
+    (carries k).diffuses.pos T_nonneg
   -- the distances, each small for the next
   let κ₀ := ε / (12 * (∑ k, A k + 1))
   have A_sum : 0 ≤ ∑ k, A k := Finset.sum_nonneg fun k _ => A_nonneg k
@@ -605,7 +663,7 @@ theorem IsCourse.exists_near {b : ℝ} (course : colony.IsAnsweredFrom ports D f
   replace δ₂_pos : 0 < δ₂ := δ₂_pos
   let C := 2 * K' + 1
   have C_pos : 0 < C := by positivity
-  let B := 4 * ((N + 1) * ‖device.stir‖ + (2 + ω) * ∑ k, K₂ k + 1)
+  let B := 4 * ((N' + 1) * ‖device.stir‖ + (2 + ω) * ∑ k, K₂ k + 1)
   have K₂_sum : 0 ≤ ∑ k, K₂ k := Finset.sum_nonneg fun k _ => K₂_nonneg k
   have B_pos : 0 < B := by positivity
   let ρ := min (min 1 (ε / (6 * (ω + 1)))) (min (δ₂ / (2 * C)) (κ₀ / B))
@@ -632,12 +690,15 @@ theorem IsCourse.exists_near {b : ℝ} (course : colony.IsAnsweredFrom ports D f
   have δ_start : δ ≤ κ₀ := (min_le_right _ _).trans (min_le_right _ _)
   have δ_rate : δ ≤ δ₂ := by nlinarith
   refine ⟨δ, δ_pos, ?_⟩
-  intro colony' flow' ports' near takes'_le answers' flow_near carries' ports_near a c₀' z₀' p' z'
-    T' T'_mem a_near ends c₀_near z₀_near course' t₀ t₀_mem
+  intro colony' flow' ports' slowed' near takes'_le answers' flow_near carries' ports_near
+    slowed_near a c₀' z₀' p' z' T' T'_mem a_near ends c₀_near z₀_near course' t₀ t₀_mem
   have T'_nonneg := T'_mem.1
-  obtain ⟨q, w, again, close⟩ := follow colony' flow' ports' (near.mono (le_max_left _ _) δ_follow)
-    answers' (fun t s s_le => (flow_near t s (s_le.trans (le_max_left _ _))).trans δ_follow)
+  obtain ⟨q, w, again, steep, close⟩ := follow colony' flow' ports' slowed'
+    (near.mono (le_max_left _ _) δ_follow) answers'
+    (fun t s s_le => (flow_near t s (s_le.trans (le_max_left _ _))).trans δ_follow)
     (fun t z z_le k i => (ports_near t z (z_le.trans (le_max_left _ _)) k i).trans δ_follow)
+    (fun k => (carries' k).diffuses)
+    (fun z z_le k => (slowed_near z (z_le.trans (le_max_left _ _)) k).trans δ_follow)
     a c₀' z₀' p' z' T' (a_near.trans δ_follow) T'_nonneg ends (fun k => (c₀_near k).trans δ_follow)
     (z₀_near.trans δ_follow) course'
   let y (t : ℝ) := contents (device := device) (fun k => (p (since b a t) k).fst) (z (since b a t))
@@ -646,54 +707,70 @@ theorem IsCourse.exists_near {b : ℝ} (course : colony.IsAnsweredFrom ports D f
   have ŷ_le (t) (t_mem : t ∈ Icc 0 T') : ‖ŷ t‖ ≤ R + 1 := by
     linarith [norm_le_norm_add_norm_sub' (ŷ t) (y t), within _ (since_mem T_nonneg ends t_mem),
       (close t t_mem).2.2.1]
-  -- the restarted signal, between the ports of the second course
+  -- the restarted signal, between the ports and among the cells of the second course
+  have along (k : κ) : device.Diffuses (Icc 0 T') (fun t => slowed' k (z' t)) α β :=
+    (carries' k).diffuses.along measurableSet_Icc (course'.continuousOn_numbers T'_nonneg)
   have between (k : κ) : ∃ r : ℝ → device.SoluteField,
-      device.IsCarried (fun t => ports' k (a + t) (z' t)) (D k) 0 (fun t => v (a + t)) T' r
+      device.IsCarried (fun t => ports' k (a + t) (z' t)) (fun t => slowed' k (z' t)) 0
+        (fun t => v (a + t)) T' r
         (fun t => colony.signalRate 2 (colony.senses (ŷ t)) k (q t k).fst) ∧
-      (r 0).fst = (q 0 k).fst ∧
-      ∀ t ∈ Icc 0 T', ∀ᵐ x ∂device.volume, |((r t).fst - (q t k).fst) x| ≤ ρ := by
+      (r 0).fst = (q 0 k).fst ∧ ∀ t ∈ Icc 0 T', (∀ᵐ x ∂device.volume, |(r t).fst x| ≤ N' + 1) ∧
+        ‖(r t).fst - (q t k).fst‖ ≤ ω * ρ := by
     obtain ⟨S, z'_gentle⟩ := course'.exists_gentle T'_nonneg
-    have stepped := ((carries' k).stepped S a T' T'_nonneg).subset
-      (levels' := {fun t => ports' k (a + t) (z' (projIcc 0 T' T'_nonneg t))})
-      (singleton_subset_iff.mpr ⟨_, z'_gentle, rfl⟩)
-    obtain ⟨H, level_le⟩ := (carries' k).level_bounded
-    have g_square := again.memLp_signalRate T'_nonneg k
-    obtain ⟨r, signal, start⟩ := Device.exists_isCarried stepped (carries' k).inside
-      (carries' k).D_pos le_rfl (v_square a T') (again.signals k).supplies g_square
-      (fun t i => (abs_of_nonneg ((carries' k).level_nonneg _ _ i)).trans_le (level_le _ _ i))
-      (.of_forall fun t t_mem => made_le k (ŷ t) (ŷ_le t t_mem) _ N N_nonneg
-        ((close t t_mem).1 k)) ((close 0 ⟨le_rfl, T'_nonneg⟩).1 k)
-    have signal := signal.congr (level' := fun t => ports' k (a + t) (z' t)) T'_nonneg
-      (fun _ _ => rfl) (.of_forall fun _ _ => rfl) (.of_forall fun t t_mem => by
-        rw [projIcc_of_mem T'_nonneg t_mem]) (.of_forall fun _ _ => rfl)
-    exact ⟨r, signal, start, fun t t_mem => signal.abs_sub_le (again.signals k) (carries' k).inside
-      (carries' k).D_pos.le le_rfl (v_square a T') g_square ρ_pos.le
-      (fun t t_mem => (close t t_mem).2.2.2.2.2 k) start t_mem⟩
+    have one : G₁ k + L₁ k * N ≤ g :=
+      Finset.single_le_sum (fun k _ => made_nonneg k) (Finset.mem_univ k)
+    have steep_one : ∫ s in 0..T', ‖(q s k).snd‖ ^ 2 ≤ G := by
+      refine (intervalIntegral.integral_mono_on T'_nonneg
+        ((intervalIntegrable_iff_integrableOn_Icc_of_le T'_nonneg).mpr
+          (device.fieldSlope.comp_memLp' (again.signals k).square_integrable).norm.integrable_sq)
+        ((intervalIntegrable_iff_integrableOn_Icc_of_le T'_nonneg).mpr
+          again.memLp_steepness.integrable_sq) fun s _ => ?_).trans steep
+      exact pow_le_pow_left₀ (norm_nonneg _) (Finset.single_le_sum
+        (f := fun k => ‖(q s k).snd‖) (fun _ _ => norm_nonneg _) (Finset.mem_univ k)) 2
+    have level_same (t) (t_mem : t ∈ Icc 0 T') :
+        ports' k (a + t) (z' (projIcc 0 T' T'_nonneg t)) = ports' k (a + t) (z' t) := by
+      rw [projIcc_of_mem T'_nonneg t_mem]
+    obtain ⟨r, signal, start, r_near⟩ := (again.signals k).exists_with_media
+      ((carried k).later a).admits (((carries' k).later a).admits z'_gentle)
+      (((carried k).later a).diffusing T') (along k) le_rfl (v_square a T')
+      (again.memLp_signalRate T'_nonneg k) T'_mem H_nonneg N_nonneg g_nonneg
+      (fun t i => (abs_of_nonneg ((carried k).level_nonneg _ i)).trans_le
+        ((level_le k _ i).trans ((le_abs_self _).trans (Finset.single_le_sum
+          (f := fun k => |H k|) (fun k _ => abs_nonneg _) (Finset.mem_univ k)))))
+      ((close 0 ⟨le_rfl, T'_nonneg⟩).1 k)
+      (fun t t_mem => (made_le k (ŷ t) (ŷ_le t t_mem) _ N N_nonneg
+        ((close t t_mem).1 k)).mono fun _ le => le.trans one) ρ_pos.le
+      (fun t t_mem i => by
+        rw [level_same t t_mem]
+        exact (close t t_mem).2.2.2.2.2.1 k i)
+      (fun t t_mem => (close t t_mem).2.2.2.2.2.2 k) steep_one
+    exact ⟨r, signal.congr T'_nonneg (fun _ _ => rfl) (.of_forall fun _ _ => rfl)
+      (.of_forall level_same) (.of_forall fun _ _ => rfl), start, fun t t_mem =>
+        ⟨(r_near t t_mem).1.mono fun _ le => le.trans (add_le_add_right ρ_one _),
+          (r_near t t_mem).2⟩⟩
   choose r r_signal r_start r_near using between
   have r_close (k : κ) (t) (t_mem : t ∈ Icc 0 T') : ‖(r k t).fst - (q t k).fst‖ ≤ ω * ρ :=
-    Lp.norm_le_of_ae_bound ρ_pos.le (r_near k t t_mem)
+    (r_near k t t_mem).2
   have signals_near (k : κ) (t) (t_mem : t ∈ Icc 0 T') : ‖(p' t k).fst - (q t k).fst‖ < ε / 3 := by
     suffices ‖(p' t k).fst - (r k t).fst‖ < ε / 6 by
       linarith [norm_sub_le_norm_sub_add_norm_sub (p' t k).fst (r k t).fst (q t k).fst,
         r_close k t t_mem]
-    have grown := grows k T'_mem (course'.signals k) (r_signal k)
+    have grown := grows k T'_mem (along k) (along k) (course'.signals k) (r_signal k)
       (course'.memLp_answer (answers'.later a) T'_nonneg) (v_square a T')
       (course'.memLp_signalRate T'_nonneg k) (again.memLp_signalRate T'_nonneg k)
-      (by linarith : 0 ≤ N + 1) (fun t t_mem => by
-        filter_upwards [r_near k t t_mem, (close t t_mem).1 k,
-          Lp.coeFn_sub (r k t).fst (q t k).fst] with x near size same
-        rw [same, Pi.sub_apply] at near
-        linarith [abs_sub_abs_le_abs_sub ((r k t).fst x) ((q t k).fst x)])
-      (c := κ₀) (fun t t_mem => ?_) t t_mem
+      (by linarith : 0 ≤ N' + 1) (fun t t_mem => (r_near k t t_mem).1)
+      (c := κ₀) (e := 0) (fun t t_mem => ?_) (by simp) t t_mem
     · have first : ‖(p' 0 k).fst - (r k 0).fst‖ ≤ κ₀ := by
         rw [r_start, course'.c_start, again.c_start]
         exact (c₀_near k).trans δ_start
-      have steep : 0 ≤ D k * ∫ s in 0..t, ‖p' s k - r k s‖ ^ 2 := mul_nonneg (carries k).D_pos.le
-        (intervalIntegral.integral_nonneg t_mem.1 fun _ _ => sq_nonneg _)
+      have steep : 0 ≤ α * ∫ s in 0..t, ‖p' s k - r k s‖ ^ 2 :=
+        mul_nonneg (carries k).diffuses.pos.le
+          (intervalIntegral.integral_nonneg t_mem.1 fun _ _ => sq_nonneg _)
       refine (sq_lt_sq₀ (norm_nonneg _) (by positivity)).mp (lt_of_le_of_lt ?_ (κ₀_small k))
+      rw [add_zero] at grown
       exact ((le_add_of_nonneg_right steep).trans grown).trans (mul_le_mul_of_nonneg_left
         (add_le_add_left (pow_le_pow_left₀ (norm_nonneg _) first 2) _) (A_nonneg k))
-    · obtain ⟨-, signals, again_near, followed, flows, -⟩ := close t t_mem
+    · obtain ⟨-, signals, again_near, followed, flows, -, -⟩ := close t t_mem
       have s_mem := since_mem T_nonneg ends t_mem
       have y_le : ‖y t‖ ≤ R := within _ s_mem
       have ŷ_le := ŷ_le t t_mem
@@ -735,7 +812,7 @@ theorem IsCourse.exists_near {b : ℝ} (course : colony.IsAnsweredFrom ports D f
       have ports := mul_le_mul_of_nonneg_left ((norm_sub_le_norm_sub_add_norm_sub (p' t k).fst
         (r k t).fst (q t k).fst).trans (add_le_add_right (r_close k t t_mem) _)) (K₂_nonneg k)
       have moved := mul_le_mul_of_nonneg_left
-        (mul_le_mul_of_nonneg_left flows (norm_nonneg device.stir)) (by linarith : 0 ≤ N + 1)
+        (mul_le_mul_of_nonneg_left flows (norm_nonneg device.stir)) (by linarith : 0 ≤ N' + 1)
       have rates_near := norm_sub_le_norm_sub_add_norm_sub
         (colony'.signalRate 2 (colony'.senses (y' t)) k (p' t k).fst)
         (colony.signalRate 2 (colony.senses (y t)) k (p (since b a t) k).fst)
@@ -745,7 +822,7 @@ theorem IsCourse.exists_near {b : ℝ} (course : colony.IsAnsweredFrom ports D f
         colony.signalRate 2 (colony.senses (ŷ t)) k (q t k).fst‖ + _ ≤ _
       simp only [B] at ρ_rate
       linarith
-  obtain ⟨-, signals, again_near, followed, -, -⟩ := close t₀ t₀_mem
+  obtain ⟨-, signals, again_near, followed, -, -, -⟩ := close t₀ t₀_mem
   have moved := moment _ (since_mem T_nonneg ends t₀_mem) t₀ ⟨t₀_mem.1, t₀_mem.2.trans T'_mem.2⟩ (by
     rw [Real.dist_eq]
     exact ((abs_since_sub_le t₀_mem.1).trans (a_near.trans δ_moment)).trans_lt

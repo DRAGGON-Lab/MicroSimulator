@@ -27,7 +27,7 @@ def verdict (text : String) : UInt32 × String × List String :=
     | .error (.unsound place reason) => (1, "refused", [s!"{place} {reason}"])
     | .ok file =>
       let unsound := file.model.unsound file.labels
-      let uncovered := (file.model.resolved.uncovered file.labels).map (s!"not covered: {·}")
+      let uncovered := file.model.resolved.uncovered.map (s!"not covered: {·}")
       match unsound, uncovered with
       | [], [] => (0, "proved", [])
       | [], _ => (1, "not yet proved", uncovered)

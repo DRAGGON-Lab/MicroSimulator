@@ -352,7 +352,8 @@ end Rate
 
 variable {σ κ ι J : Type*} [Fintype κ] [Fintype ι] [Fintype J] {device : Device σ}
   [IsFiniteMeasure device.volume] {colony : MovingColony device.volume κ ι J}
-  {level : κ → ℝ → σ → ℝ} {D : κ → ℝ} {u : ℝ → device.Flow} {T : ℝ}
+  {level : κ → ℝ → σ → ℝ} {D : κ → ℝ → Lp ℝ ⊤ device.volume}
+  {u : ℝ → device.Flow} {T α β : ℝ}
   {c₀ : κ → Lp ℝ 2 device.volume} {z₀ : J → ℝ} {p : ℝ → κ → device.SoluteField} {z : ℝ → J → ℝ}
 
 /-- A multiple of what is small is small. -/
@@ -367,7 +368,8 @@ variable (colony level D u) in
 the colony follow. -/
 abbrev IsCourseFrom (a T : ℝ) (c₀ : κ → Lp ℝ 2 device.volume) (z₀ : J → ℝ)
     (p : ℝ → κ → device.SoluteField) (z : ℝ → J → ℝ) : Prop :=
-  (colony.later a).IsCourse (fun k t => level k (a + t)) D (fun t => u (a + t)) T c₀ z₀ p z
+  (colony.later a).IsCourse (fun k t => level k (a + t)) (fun k t => D k (a + t))
+    (fun t => u (a + t)) T c₀ z₀ p z
 
 /-- **What a course demands that starts at the time `a`**, of the colony itself: its rates are those
 at the time `a + t` of the clock. -/
@@ -392,7 +394,7 @@ variable {b : ℝ}
 
 /-- **Near colonies with near starts have near contents**, at the same time of the clock. -/
 theorem IsCourse.exists_contents_near (course : colony.IsCourseFrom level D u b T c₀ z₀ p z)
-    (carries : ∀ k, device.Carries (level k) (D k) u) (T_nonneg : 0 ≤ T) :
+    (carries : ∀ k, device.Carries (level k) (D k) α β u) (T_nonneg : 0 ≤ T) :
     ∃ M : ℝ, ∀ ε > 0, ∀ᶠ δ in 𝓝[>] (0 : ℝ), ∀ colony' : MovingColony device.volume κ ι J,
       colony.IsNear colony' M δ → ∀ a c₀' z₀' p' z' T', |a - b| ≤ δ → 0 ≤ T' → a + T' ≤ b + T →
         (∀ k, ‖c₀' k - c₀ k‖ ≤ δ) → ‖z₀' - z₀‖ ≤ δ →
@@ -428,7 +430,7 @@ theorem IsCourse.exists_contents_near (course : colony.IsCourseFrom level D u b 
 of the other colony may take no more of what they read than `L` times as much, for one `L` that is
 given beforehand. -/
 theorem IsCourse.exists_near_since (course : colony.IsCourseFrom level D u b T c₀ z₀ p z)
-    (carries : ∀ k, device.Carries (level k) (D k) u) (T_nonneg : 0 ≤ T) :
+    (carries : ∀ k, device.Carries (level k) (D k) α β u) (T_nonneg : 0 ≤ T) :
     ∃ M : ℝ, ∀ L : ℝ, ∀ ε > 0, ∃ δ > 0, ∀ colony' : MovingColony device.volume κ ι J,
       colony.IsNear colony' M δ →
       (∀ s, ‖s‖ ≤ M → ∀ i k, 0 ≤ s.1 i k → colony'.takes s i k ≤ L * s.1 i k) →

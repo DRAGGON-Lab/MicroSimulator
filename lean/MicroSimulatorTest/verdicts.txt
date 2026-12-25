@@ -22,9 +22,7 @@ layout.model.json: proved
 minimal.model.json: proved
 reservoir.model.json: proved
 trap-channel.model.json: proved
-tutorial-biofilm.model.json: not yet proved
-  not covered: strain cell: diffusionInside other than one
-  not covered: strain matrix: diffusionInside other than one
+tutorial-biofilm.model.json: proved
 tutorial-biophysics-box.model.json: proved
 tutorial-biophysics-cocci.model.json: proved
 tutorial-biophysics-competition.model.json: proved

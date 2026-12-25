@@ -4,6 +4,7 @@ public import MicroSimulator.Coupling.Colony.MovingCourse /- IsCourse -/
 public import MicroSimulator.Transport.Signals.Fed /- Device.fed -/
 public import MicroSimulator.WellPosedness.Equations.Evolution /- drifts, rotates -/
 public import MicroSimulator.WellPosedness.Equations.Moving /- Model.moving -/
+public import MicroSimulator.WellPosedness.Equations.Slowing /- slowedOf -/
 
 /-!
 # Solutions of a document are courses
@@ -661,14 +662,14 @@ variable {limits : model.Limits} {reach : ℝ} (inRange : InRange limits reach s
   (sound : model.isSound) [IsFiniteMeasure model.device.volume]
   {weights : Weights start model.device.volume}
 
-/-- **The law of transport of a covered document** is the weak equation of a signal that the cells
-change at their signal rate. -/
+/-- **The law of transport of a covered document** is the weak equation of a signal that diffuses
+among the cells as they let it, and that they change at their signal rate. -/
 theorem transport_eq
     (tents : weights.AreTents) {s : Sensed start} (senses : Senses motion t s)
     {w : model.device.Flow} (flowing : motion.u t =ᵐ[model.device.volume] w.1)
     (k : Fin model.names.signals) {φ : ℝ³ → ℝ} (test : model.device.IsTestSolute 0 φ) :
     model.coupled.transport (motion.instant start.t t) k φ =
-      (∫ x, ⟪(motion.c t k).fst x • w.1 x - model.coupled.D k • (motion.c t k).snd x, ∇ φ x⟫
+      (∫ x, ⟪(motion.c t k).fst x • w.1 x - slowedOf start k s.2 x • (motion.c t k).snd x, ∇ φ x⟫
           ∂model.device.volume) -
         0 * (∫ x, (motion.c t k).fst x * φ x ∂model.device.volume) -
         (∫ x, model.device.overflow w.1 x * ((motion.c t k).fst x * φ x) ∂model.device.volume) +
@@ -683,12 +684,16 @@ theorem transport_eq
   have spreads : ∫ x, ⟪(motion.c t k).fst x • motion.u t x -
       (model.coupled.D k * model.coupled.slowing (motion.rod t) (fun i => (motion.cell t i).mark) x)
         • (motion.c t k).snd x, ∇ φ x⟫ ∂model.device.volume =
-      ∫ x, ⟪(motion.c t k).fst x • w.1 x - model.coupled.D k • (motion.c t k).snd x, ∇ φ x⟫
+      ∫ x, ⟪(motion.c t k).fst x • w.1 x - slowedOf start k s.2 x • (motion.c t k).snd x, ∇ φ x⟫
         ∂model.device.volume := by
     refine integral_congr_ae ?_
-    filter_upwards [flowing] with x same
-    change ⟪_ - (model.coupled.D k * 1) • _, _⟫ = _
-    rw [same, mul_one]
+    have rods : motion.rod t = fun i => (cellOf s.2 i).pressed := funext senses.rod_eq
+    have strains : (fun i => (motion.cell t i).mark.strain) = fun i => (start.cell i).mark.strain :=
+      funext fun i => congrArg (fun cell => cell.mark.strain) (congrFun senses.cell_eq i)
+    filter_upwards [flowing, coeFn_slowedOf k s.2] with x same slowed
+    rw [same, slowed, rods]
+    change ⟪_ - (_ * model.shareAmong _ (fun i => (motion.cell t i).mark.strain) x) • _, _⟫ = _
+    rw [strains]
   -- what the cells break down
   have broken : ∫ x, model.coupled.loss (motion.instant start.t t) k x *
       (motion.c t k).fst x * φ x ∂model.device.volume =

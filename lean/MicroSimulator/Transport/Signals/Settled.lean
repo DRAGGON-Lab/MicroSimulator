@@ -22,7 +22,8 @@ open scoped ContDiff Gradient RealInnerProductSpace
 
 namespace MicroSimulator.Device
 
-variable {σ : Type*} {device : Device σ} {D v : ℝ}
+variable {σ : Type*} {device : Device σ} {D : ℝ → Lp ℝ ⊤ device.volume}
+  {v α β : ℝ}
 
 /-- **Near every field there is a smooth one** that stands at the levels of the ports, if any
 does. -/
@@ -62,14 +63,15 @@ nothing is made of the signal. The bound holds for their gradients too, over the
 theorem IsCarried.norm_sub_held_sq_le {level : ℝ → σ → ℝ} {held : ℝ → device.SoluteField}
     {rate : ℝ → Lp ℝ 2 device.volume} {K : ℝ} (moving : device.IsMoving level held rate K)
     {u : ℝ → device.Flow} {p : ℝ → device.SoluteField} {r U B H : ℝ}
-    (signal : device.IsCarried level D v u r p fun _ => 0) (D_pos : 0 < D) (v_nonneg : 0 ≤ v)
+    (signal : device.IsCarried level D v u r p fun _ => 0)
+    (diffuses : device.Diffuses (Icc 0 r) D α β) (v_nonneg : 0 ≤ v)
     (held_le : ∀ t ∈ Icc 0 r, ∀ᵐ x ∂device.volume, |(held t).fst x| ≤ B)
     (held_norm : ∀ t ∈ Icc 0 r, ‖held t‖ ≤ H)
     (measurable : AEStronglyMeasurable u (MeasureTheory.volume.restrict (Icc 0 r)))
     (u_le : ∀ t, ‖u t‖ ≤ U) {t : ℝ} (t_mem : t ∈ Icc 0 r) :
-    ‖(p t).fst - (held t).fst‖ ^ 2 + D * ∫ s in 0..t, ‖p s - held s‖ ^ 2 ≤
-      (‖(p 0).fst - (held 0).fst‖ ^ 2 + r * (‖device.spread D v‖ * H + ‖device.gift‖ * K +
-        |B| * (‖device.current 0‖ + ‖device.stir‖ * U)) ^ 2 / D) * Real.exp (2 * D * t) := by
+    ‖(p t).fst - (held t).fst‖ ^ 2 + α * ∫ s in 0..t, ‖p s - held s‖ ^ 2 ≤
+      (‖(p 0).fst - (held 0).fst‖ ^ 2 + r * ((β + v) * H + ‖device.gift‖ * K +
+        |B| * (‖device.current 0‖ + ‖device.stir‖ * U)) ^ 2 / α) * Real.exp (2 * α * t) := by
   have r_nonneg : 0 ≤ r := t_mem.1.trans t_mem.2
   have U_nonneg : 0 ≤ U := (norm_nonneg _).trans (u_le 0)
   have u_square : MemLp u 2 (MeasureTheory.volume.restrict (Icc 0 r)) :=
@@ -78,7 +80,7 @@ theorem IsCarried.norm_sub_held_sq_le {level : ℝ → σ → ℝ} {held : ℝ �
     memLp_course_of_continuous moving.continuous r
   set W := ‖device.current 0‖ + ‖device.stir‖ * U
   have W_nonneg : 0 ≤ W := by positivity
-  set S := ‖device.spread D v‖ * H + ‖device.gift‖ * K + |B| * W
+  set S := (β + v) * H + ‖device.gift‖ * K + |B| * W
   obtain ⟨F, flux⟩ := signal.exists_isFlux u_square
   obtain ⟨M, p_le⟩ := signal.bounded
   obtain ⟨E, E_flux, E_le⟩ := Device.exists_isFlux held_square (.of_forall held_le) u_square
@@ -88,21 +90,21 @@ theorem IsCarried.norm_sub_held_sq_le {level : ℝ → σ → ℝ} {held : ℝ �
     rwa [sub_self] at inside)
   -- the law of the difference
   have law : IsWeakLaw device.value r (fun t => (p t).fst - (held t).fst) fun t =>
-      (device.push (F t) - device.spread D v (held t) - device.gift (rate t)) -
-        ((device.spread D v).comp device.differences.subtypeL) (w t) := by
-    have both := (signal.isWeakLaw r_nonneg flux (memLp_const 0)).add_course r_nonneg
+      (device.push (F t) - device.spread (D t) v (held t) - device.gift (rate t)) -
+        device.spreadForm D v t (w t) := by
+    have both := (signal.isWeakLaw r_nonneg diffuses flux (memLp_const 0)).add_course r_nonneg
       (h := fun t => -(held t).fst) (x := fun t => -rate t)
       (device.fieldValue.continuous.comp moving.continuous).neg.continuousOn
       (moving.memLp_rate r).neg (fun y => by
         simpa only [inner_neg_left, neg_apply, ContinuousLinearMap.id_apply] using
           (moving.integrates r y).map (-ContinuousLinearMap.id ℝ ℝ)) (ℓ' := fun t =>
-        (device.push (F t) - device.spread D v (held t) - device.gift (rate t)) -
-          ((device.spread D v).comp device.differences.subtypeL) (w t)) (by
+        (device.push (F t) - device.spread (D t) v (held t) - device.gift (rate t)) -
+          device.spreadForm D v t (w t)) (by
         filter_upwards [w_eq] with s s_eq s_mem
-        exact rate_sub_held device.gift (device.spread D v) (s_eq s_mem) (device.push (F s))
+        exact rate_sub_held device.gift (device.spread (D s) v) (s_eq s_mem) (device.push (F s))
           (rate s))
     simpa only [← sub_eq_add_neg] using both
-  have energy := (isWeakForm_spread D_pos v_nonneg r).norm_sq_le law w_square (by
+  have energy := (isWeakForm_spread diffuses v_nonneg).norm_sq_le law w_square (by
     filter_upwards [w_eq] with s s_eq s_mem
     exact congrArg WithLp.fst (s_eq s_mem)) (memLp_const S) (by
       filter_upwards [w_eq, flux.eq, E_flux.eq] with s s_eq one two s_mem
@@ -121,37 +123,38 @@ theorem IsCarried.norm_sub_held_sq_le {level : ℝ → σ → ℝ} {held : ℝ �
           ((E_le s).trans (mul_le_mul_of_nonneg_left ?_ (abs_nonneg _))) (norm_nonneg _)))
         exact (norm_current_le _).trans
           (add_le_add_right (mul_le_mul_of_nonneg_left (u_le s) (norm_nonneg _)) _)
-      have fallen : -(device.spread D v (held s) (w s)) ≤
-          ‖device.spread D v‖ * H * ‖w s‖ :=
-        ((neg_le_abs _).trans ((device.spread D v).le_opNorm₂ _ _)).trans
-          (mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left (held_norm s s_mem)
-            (norm_nonneg _)) (norm_nonneg _))
+      have fallen : -(device.spread (D s) v (held s) (w s)) ≤ (β + v) * H * ‖w s‖ :=
+        ((neg_le_abs _).trans ((device.spread (D s) v).le_opNorm₂ _ _)).trans
+          (mul_le_mul_of_nonneg_right (mul_le_mul (diffuses.norm_spread_le v_nonneg s_mem)
+            (held_norm s s_mem) (norm_nonneg _) ((norm_nonneg _).trans
+              (diffuses.norm_spread_le v_nonneg s_mem))) (norm_nonneg _))
       have lost : -(device.gift (rate s) (w s)) ≤ ‖device.gift‖ * K * ‖w s‖ :=
         ((neg_le_abs _).trans (device.gift.le_opNorm₂ _ _)).trans
           (mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left (moving.rate_le s)
             (norm_nonneg _)) (norm_nonneg _))
-      have total : S * ‖w s‖ = ‖device.spread D v‖ * H * ‖w s‖ +
+      have total : S * ‖w s‖ = (β + v) * H * ‖w s‖ +
           ‖device.gift‖ * K * ‖w s‖ + |B| * W * ‖w s‖ := by
         simp only [S]
         ring
-      change device.push (F s) (w s) - device.spread D v (held s) (w s) -
+      change device.push (F s) (w s) - device.spread (D s) v (held s) (w s) -
         device.gift (rate s) (w s) ≤ _
       linarith) t t_mem
   rw [setIntegral_const, Real.volume_real_Icc_of_le r_nonneg, sub_zero, smul_eq_mul] at energy
-  refine le_of_eq_of_le (congrArg (_ + D * ·) (intervalIntegral.integral_congr_ae ?_)) energy
+  refine le_of_eq_of_le (congrArg (_ + α * ·) (intervalIntegral.integral_congr_ae ?_)) energy
   filter_upwards [w_eq] with s s_eq s_mem
   rw [uIoc_of_le t_mem.1] at s_mem
   exact congrArg (‖·‖ ^ 2) (s_eq ⟨s_mem.1.le, s_mem.2.trans t_mem.2⟩).symm
 
 /-- **Near every field there is a start from which a signal hardly moves in a short moment**, in
-which nothing is made of it, whatever the flow of no more than a given energy. The moment ends at
-the time `b`, and a field moves with the levels of the ports. -/
+which nothing is made of it, whatever the flow of no more than a given energy and the diffusivity
+between two given numbers. The moment ends at the time `b`, and a field moves with the levels of the
+ports. -/
 theorem exists_settled (apart : device.reservoirs.AreApart)
-    (bounded : Bornology.IsBounded device.Ω) (D_pos : 0 < D) (v_nonneg : 0 ≤ v) (U N : ℝ)
+    (bounded : Bornology.IsBounded device.Ω) (α_pos : 0 < α) (v_nonneg : 0 ≤ v) (U N : ℝ)
     {level : ℝ → σ → ℝ} {held : ℝ → device.SoluteField} {rate : ℝ → Lp ℝ 2 device.volume} {K : ℝ}
     (moving : device.IsMoving level held rate K) (b : ℝ) (x : Lp ℝ 2 device.volume) {ε : ℝ}
     (ε_pos : 0 < ε) :
-    ∃ η > 0, ∀ r ∈ Icc 0 η, ∀ u : ℝ → device.Flow,
+    ∃ η > 0, ∀ r ∈ Icc 0 η, ∀ D, device.Diffuses (Icc 0 r) D α β → ∀ u : ℝ → device.Flow,
       AEStronglyMeasurable u (MeasureTheory.volume.restrict (Icc 0 r)) → (∀ t, ‖u t‖ ≤ U) →
       (∀ t ∈ Icc 0 r, device.Supplies (u t).1) →
       (∀ t ∈ Ioo 0 r, ∀ i, |level (b - r + t) i| ≤ N) →
@@ -160,9 +163,9 @@ theorem exists_settled (apart : device.reservoirs.AreApart)
   obtain ⟨φ, test, near⟩ := exists_pair_near apart ⟨_, moving.mem b⟩ x (by positivity : 0 < ε / 4)
   obtain ⟨B, φ_le⟩ := test.exists_abs_le
   have K_nonneg := moving.nonneg
-  let S := ‖device.spread D v‖ * (‖test.pair‖ + K) + ‖device.gift‖ * K +
+  let S := (β + v) * (‖test.pair‖ + K) + ‖device.gift‖ * K +
     |B + K| * (‖device.current 0‖ + ‖device.stir‖ * U)
-  let far (r : ℝ) : ℝ := r * S ^ 2 / D * Real.exp (2 * D * r)
+  let far (r : ℝ) : ℝ := r * S ^ 2 / α * Real.exp (2 * α * r)
   obtain ⟨η, η_pos, small⟩ : ∃ η > 0, ∀ r ∈ Icc 0 η, far r ≤ (ε / 4) ^ 2 ∧
       K * r ≤ ε / 4 ∧ r ≤ 1 := by
     have far_continuous : Continuous far := by fun_prop
@@ -178,7 +181,7 @@ theorem exists_settled (apart : device.reservoirs.AreApart)
     refine ⟨η / 2, by positivity, fun r r_mem => ?_⟩
     have := all (y := r) (by rw [Real.dist_eq, sub_zero, abs_of_nonneg r_mem.1]; linarith [r_mem.2])
     exact ⟨this.1.le, this.2.1.le, this.2.2.le⟩
-  refine ⟨η, η_pos, fun r r_mem u measurable u_le supplies level_le => ?_⟩
+  refine ⟨η, η_pos, fun r r_mem D diffuses u measurable u_le supplies level_le => ?_⟩
   obtain ⟨far_le, line_le, r_le⟩ := small r r_mem
   have r_nonneg := r_mem.1
   -- the field that is the smooth one at the end
@@ -206,16 +209,16 @@ theorem exists_settled (apart : device.reservoirs.AreApart)
     · exact ⟨fun _ => near_held (b - 0 + 0), isCarried_zero (held_le 0 ⟨le_rfl, le_rfl⟩)
         (supplies 0 ⟨le_rfl, le_rfl⟩), rfl⟩
     exact exists_isCarried_moving (N := max N (B + K)) (G := 0) (moves.later (b - r)) r_pos
-      bounded D_pos v_nonneg u_square supplies (memLp_const 0)
+      bounded diffuses v_nonneg u_square supplies (memLp_const 0)
       (fun t t_mem i => (level_le t t_mem i).trans (le_max_left _ _))
       ((held_le 0 ⟨le_rfl, r_nonneg⟩).mono fun _ le => le.trans (le_max_right _ _))
       (.of_forall fun _ _ => by
         filter_upwards [Lp.coeFn_zero ℝ 2 device.volume] with y zero
         rw [zero, Pi.zero_apply, abs_zero])
   refine ⟨p, signal, fun t t_mem => ?_⟩
-  have energy := signal.norm_sub_held_sq_le (moves.later (b - r)) D_pos v_nonneg held_le held_norm
-    measurable u_le t_mem
-  have steep : 0 ≤ D * ∫ s in 0..t, ‖p s - near_held (b - r + s)‖ ^ 2 := mul_nonneg D_pos.le
+  have energy := signal.norm_sub_held_sq_le (moves.later (b - r)) diffuses v_nonneg held_le
+    held_norm measurable u_le t_mem
+  have steep : 0 ≤ α * ∫ s in 0..t, ‖p s - near_held (b - r + s)‖ ^ 2 := mul_nonneg α_pos.le
     (intervalIntegral.integral_nonneg t_mem.1 fun _ _ => sq_nonneg _)
   rw [start, sub_self, norm_zero, zero_pow two_ne_zero, zero_add] at energy
   have away : ‖(p t).fst - (near_held (b - r + t)).fst‖ ≤ ε / 4 := by

@@ -213,8 +213,6 @@ theorem uncoveredDevice_eq_nil : model.uncoveredDevice = [] ↔ model.coversDevi
 
 /-- **What the theorem does not speak of** in a document. -/
 def uncovered : List String :=
-  each (fun s => need ((model.strain s).diffusionInside.1 = 1)
-    s!"strain {labels.strain s}: diffusionInside other than one") ++
   model.uncoveredDevice ++
   need model.coversFeedback
     ("a flow that is solved again as the cells move, where mechanics is off, or where cells " ++
@@ -222,15 +220,15 @@ def uncovered : List String :=
       "media that enter") ++
   need (model.environment.adhesion.strength = 0) "adhesion to surfaces"
 
-theorem uncovered_eq_nil : model.uncovered labels = [] ↔ model.isCovered := by
-  simp only [uncovered, isCovered, coversStrain, List.append_eq_nil_iff, each_eq_nil,
-    need_eq_nil, uncoveredDevice_eq_nil, Bool.and_eq_true, decide_eq_true_eq]
+theorem uncovered_eq_nil : model.uncovered = [] ↔ model.isCovered := by
+  simp only [uncovered, isCovered, List.append_eq_nil_iff, need_eq_nil, uncoveredDevice_eq_nil,
+    Bool.and_eq_true, decide_eq_true_eq]
 
 /-- **A document passes the check exactly when there is no reason that it should not.** -/
 theorem validates_iff :
-    model.validates ↔ model.unsound labels = [] ∧ model.resolved.uncovered labels = [] := by
-  have covered : model.resolved.uncovered labels = [] ↔ model.resolved.isCovered :=
-    uncovered_eq_nil model.resolved labels
+    model.validates ↔ model.unsound labels = [] ∧ model.resolved.uncovered = [] := by
+  have covered : model.resolved.uncovered = [] ↔ model.resolved.isCovered :=
+    uncovered_eq_nil model.resolved
   have parts : model.resolved.unsoundParts labels = [] ↔ model.resolved.isSound :=
     unsoundParts_eq_nil model.resolved labels
   rw [covered]

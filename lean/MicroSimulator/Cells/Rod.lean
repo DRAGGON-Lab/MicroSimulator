@@ -106,6 +106,13 @@ theorem le_B {r₀ : ℝ} (r₀_nonneg : 0 ≤ r₀) (thick : r₀ ≤ rod.r) : 
   unfold B
   nlinarith [pi_pos]
 
+/-- The capsule volume is positive. -/
+theorem capsuleVolume_pos : 0 < rod.capsuleVolume := by
+  have l_nonneg := rod.l_nonneg
+  have r_pos := rod.r_pos
+  unfold capsuleVolume
+  positivity
+
 /-- **Biomass exceeds capsule volume** by `(2/3)πr³`, half the volume of the two caps. -/
 theorem B_sub_capsuleVolume : rod.B - rod.capsuleVolume = 2 / 3 * π * rod.r ^ 3 := by
   unfold B capsuleVolume

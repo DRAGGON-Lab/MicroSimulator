@@ -113,7 +113,8 @@ theorem excess_signalRate_le {s : Senses κ ι J} (k : κ) (read_nonneg : ∀ i,
   rw [excess_smul_field _ released]
   exact mul_le_of_le_one_right released (whole _ i)
 
-variable {level : κ → ℝ → σ → ℝ} {D : κ → ℝ} {u : ℝ → device.Flow} {T : ℝ}
+variable {level : κ → ℝ → σ → ℝ} {D : κ → ℝ → Lp ℝ ⊤ device.volume}
+  {u : ℝ → device.Flow} {T α β : ℝ}
   {c₀ : κ → Lp ℝ 2 device.volume} {z₀ : J → ℝ} {p : ℝ → κ → device.SoluteField} {z : ℝ → J → ℝ}
 
 /-- What the cells sense along a course varies continuously. -/
@@ -133,7 +134,8 @@ theorem IsCourse.continuousOn_releases (course : colony.IsCourse level D u T c�
 /-- **Along a course a signal above the ports grows by at most what the cells release**, and what is
 made without them beyond the level of the ports. -/
 theorem IsCourse.above_le (course : colony.IsCourse level D u T c₀ z₀ p z) (T_nonneg : 0 ≤ T)
-    (bounded : Bornology.IsBounded device.Ω) {k : κ} (D_nonneg : 0 ≤ D k)
+    (bounded : Bornology.IsBounded device.Ω) {k : κ}
+    (diffuses : device.Diffuses (Icc 0 T) (D k) α β)
     (u_square : MemLp u 2 (volume.restrict (Icc 0 T))) {M : ℝ} (level_le : ∀ t i, level k t i ≤ M)
     (whole : ∀ z i, ∫ x, (colony.near z i).w x ∂device.volume ≤ 1) {t : ℝ} (t_mem : t ∈ Icc 0 T) :
     device.above M (p t k).fst ≤ device.above M (c₀ k) + ((∫ s in 0..t,
@@ -144,7 +146,7 @@ theorem IsCourse.above_le (course : colony.IsCourse level D u T c₀ z₀ p z) (
       colony.signalRate 2 (colony.senses (contents (fun k => (p t k).fst) (z t))) k (p t k).fst :=
     funext fun t => by rw [made, zero_smul, zero_add]
   rw [rate] at square
-  have grows := (course.signals k).above_le D_nonneg bounded u_square level_le square t_mem
+  have grows := (course.signals k).above_le diffuses bounded u_square level_le square t_mem
   rw [course.c_start k] at grows
   refine grows.trans (add_le_add le_rfl ?_)
   have part : uIcc 0 t ⊆ Icc 0 T := by
@@ -176,7 +178,8 @@ theorem IsCourse.above_le (course : colony.IsCourse level D u T c₀ z₀ p z) (
 /-- **The same along a course of the colony from the time `a` on**, whose cells release what those
 of the colony itself do. What they release varies continuously. -/
 theorem IsCourse.above_le_later {a : ℝ} (course : (colony.later a).IsCourse level D u T c₀ z₀ p z)
-    (T_nonneg : 0 ≤ T) (bounded : Bornology.IsBounded device.Ω) {k : κ} (D_nonneg : 0 ≤ D k)
+    (T_nonneg : 0 ≤ T) (bounded : Bornology.IsBounded device.Ω) {k : κ}
+    (diffuses : device.Diffuses (Icc 0 T) (D k) α β)
     (u_square : MemLp u 2 (volume.restrict (Icc 0 T))) {M : ℝ} (level_le : ∀ t i, level k t i ≤ M)
     (whole : ∀ z i, ∫ x, (colony.near z i).w x ∂device.volume ≤ 1) :
     ContinuousOn (fun s => ∑ i,
@@ -185,7 +188,7 @@ theorem IsCourse.above_le_later {a : ℝ} (course : (colony.later a).IsCourse le
       ∑ i, colony.releases (colony.senses (contents (fun k => (p s k).fst) (z s))) i k) +
         t * colony.surplus k M) :=
   ⟨course.continuousOn_releases T_nonneg k,
-    fun _ t_mem => course.above_le T_nonneg bounded D_nonneg u_square level_le whole t_mem⟩
+    fun _ t_mem => course.above_le T_nonneg bounded diffuses u_square level_le whole t_mem⟩
 
 end MovingColony
 

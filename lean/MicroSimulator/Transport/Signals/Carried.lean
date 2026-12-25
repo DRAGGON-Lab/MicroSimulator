@@ -1,6 +1,7 @@
 module
 
 public import MicroSimulator.Transport.Evolution.WeakLaw /- IsWeakLaw -/
+public import MicroSimulator.Transport.Signals.Diffusing /- dim, Diffuses -/
 public import MicroSimulator.Transport.Signals.Flows /- Flow -/
 
 /-!
@@ -11,7 +12,8 @@ field `φ` that is zero in the ports, it changes at the rate
 
   `∫ (c u - D ∇c) · ∇φ - v ∫ c φ - ∫ e c φ + ∫ g φ`,
 
-where `g` is what is made of it. The rate `e` is not zero only at a reservoir, where it is the part
+where `g` is what is made of it. The diffusivity `D` may vary from place to place and in time, as it
+does among cells that move. The rate `e` is not zero only at a reservoir, where it is the part
 that runs over in a unit of time, `Device.overflow`. What a pump feeds into a reservoir is part of
 `g`. `Device.IsCarried` is this equation, for a signal that is bounded and continuous in time, has a
 gradient, and stands at its levels in the ports. Nothing is asked of the flow but that its energy is
@@ -38,9 +40,9 @@ variable {σ : Type*} {device : Device σ}
 /-- **The weak equation of a signal** `p`, given with its gradient, that diffuses at `D`, is lost at
 the rate `v`, is carried by the flow `u`, and is made at the rate `g`, over the times from zero to
 `T`. -/
-structure Device.IsCarried (device : Device σ) (level : ℝ → σ → ℝ) (D v : ℝ)
-    (u : ℝ → device.Flow) (T : ℝ) (p : ℝ → device.SoluteField) (g : ℝ → Lp ℝ 2 device.volume) :
-    Prop where
+structure Device.IsCarried (device : Device σ) (level : ℝ → σ → ℝ)
+    (D : ℝ → Lp ℝ ⊤ device.volume) (v : ℝ) (u : ℝ → device.Flow) (T : ℝ)
+    (p : ℝ → device.SoluteField) (g : ℝ → Lp ℝ 2 device.volume) : Prop where
   /-- the signal is continuous in time -/
   continuousOn : ContinuousOn (fun t => (p t).fst) (Icc 0 T)
   /-- the signal is bounded -/
@@ -54,7 +56,7 @@ structure Device.IsCarried (device : Device σ) (level : ℝ → σ → ℝ) (D 
   /-- the equation, for each test field -/
   weak : ∀ φ, device.IsTestSolute 0 φ →
     Integrates T (fun t => ∫ x, (p t).fst x * φ x ∂device.volume)
-      fun t => (∫ x, ⟪(p t).fst x • (u t).1 x - D • (p t).snd x, ∇ φ x⟫ ∂device.volume) -
+      fun t => (∫ x, ⟪(p t).fst x • (u t).1 x - D t x • (p t).snd x, ∇ φ x⟫ ∂device.volume) -
         v * (∫ x, (p t).fst x * φ x ∂device.volume) -
           (∫ x, device.overflow (u t).1 x * ((p t).fst x * φ x) ∂device.volume) +
             ∫ x, g t x * φ x ∂device.volume
@@ -84,18 +86,40 @@ def gift (device : Device σ) : Lp ℝ 2 device.volume →L[ℝ] device.differen
 def push (device : Device σ) : device.SoluteField →L[ℝ] device.differences →L[ℝ] ℝ :=
   (pairing _).bilinearComp (.id ℝ _) device.differences.subtypeL
 
+/-- A field, tested with the gradient of a difference. -/
+def tilt (device : Device σ) : Lp ℝ³ 2 device.volume →L[ℝ] device.differences →L[ℝ] ℝ :=
+  (pairing _).bilinearComp (.id ℝ _) (device.fieldSlope.comp device.differences.subtypeL)
+
 /-- **How fast a signal falls** by diffusion at `D` and a loss at the rate `v`, tested with a
-difference `φ`: `D ∫ ∇c · ∇φ + v ∫ c φ`. -/
-def spread (device : Device σ) (D v : ℝ) :
+difference `φ`: `∫ D ∇c · ∇φ + v ∫ c φ`. -/
+def spread (device : Device σ) (D : Lp ℝ ⊤ device.volume) (v : ℝ) :
     device.SoluteField →L[ℝ] device.differences →L[ℝ] ℝ :=
-  (D • (pairing _).bilinearComp device.fieldSlope device.fieldSlope +
-    v • (pairing _).bilinearComp device.fieldValue device.fieldValue).bilinearComp (.id ℝ _)
-      device.differences.subtypeL
+  device.tilt.comp ((device.dim D).comp device.fieldSlope) + v • device.gift.comp device.fieldValue
+
+/-- It is no faster than the diffusivity and the loss make it. -/
+theorem norm_spread_le (D : Lp ℝ ⊤ device.volume) (v : ℝ) : ‖device.spread D v‖ ≤ ‖D‖ + |v| := by
+  refine ContinuousLinearMap.opNorm_le_bound₂ _ (by positivity) fun c w => ?_
+  change |⟪device.dim D c.snd, w.1.snd⟫ + v * ⟪c.fst, w.1.fst⟫| ≤ _
+  have value := (abs_real_inner_le_norm c.fst w.1.fst).trans (mul_le_mul (WithLp.norm_fst_le _ c)
+    (WithLp.norm_fst_le _ w.1) (norm_nonneg _) (norm_nonneg _))
+  have slope := (abs_real_inner_le_norm (device.dim D c.snd) w.1.snd).trans
+    (mul_le_mul ((norm_dim_le D _).trans (mul_le_mul_of_nonneg_left (WithLp.norm_snd_le _ c)
+      (norm_nonneg D))) (WithLp.norm_snd_le _ w.1) (norm_nonneg _) (by positivity))
+  refine (abs_add_le _ _).trans ?_
+  rw [abs_mul]
+  have := mul_le_mul_of_nonneg_left value (abs_nonneg v)
+  change _ ≤ (‖D‖ + |v|) * ‖c‖ * ‖w.1‖
+  linarith
+
+/-- It varies continuously with the diffusivity. -/
+theorem continuous_spread (v : ℝ) : Continuous fun D => device.spread D v :=
+  (continuous_const.clm_comp (device.dim.continuous.clm_comp continuous_const)).add continuous_const
 
 /-- **The rate of a signal** with the flux `F`, tested with a difference. -/
-def rate (device : Device σ) (D v : ℝ) (p : ℝ → device.SoluteField) (g : ℝ → Lp ℝ 2 device.volume)
-    (F : ℝ → device.SoluteField) (t : ℝ) : device.differences →L[ℝ] ℝ :=
-  device.gift (g t) - device.spread D v (p t) + device.push (F t)
+def rate (device : Device σ) (D : ℝ → Lp ℝ ⊤ device.volume) (v : ℝ) (p : ℝ → device.SoluteField)
+    (g : ℝ → Lp ℝ 2 device.volume) (F : ℝ → device.SoluteField) (t : ℝ) :
+    device.differences →L[ℝ] ℝ :=
+  device.gift (g t) - device.spread (D t) v (p t) + device.push (F t)
 
 /-- **The flux of a signal** `p` in the flow `u`, over the times from zero to `T`: what the flow
 does to it, as a square-integrable field. -/
@@ -106,7 +130,8 @@ structure IsFlux (T : ℝ) (u : ℝ → device.Flow) (p : ℝ → device.SoluteF
   /-- it is what the flow does, at almost every time -/
   eq : ∀ᵐ t, t ∈ Icc 0 T → IsMoved (p t).fst (u t) (F t)
 
-variable {level level' : ℝ → σ → ℝ} {D v T : ℝ} {u : ℝ → device.Flow}
+variable {level level' : ℝ → σ → ℝ} {D : ℝ → Lp ℝ ⊤ device.volume} {v T α β : ℝ}
+  {u : ℝ → device.Flow}
   {p p' : ℝ → device.SoluteField} {g g' : ℝ → Lp ℝ 2 device.volume}
   {F F' : ℝ → device.SoluteField}
 
@@ -185,12 +210,25 @@ theorem IsCarried.exists_isFlux (signal : device.IsCarried level D v u T p g)
   obtain ⟨F, flux, -⟩ := Device.exists_isFlux signal.square_integrable (.of_forall le) u_square
   exact ⟨F, flux⟩
 
+/-- A signal falls no faster than the greatest diffusivity and the loss make it. -/
+theorem Diffuses.norm_spread_le {s : Set ℝ} (diffuses : device.Diffuses s D α β) (v_nonneg : 0 ≤ v)
+    {t : ℝ} (t_mem : t ∈ s) : ‖device.spread (D t) v‖ ≤ β + v :=
+  (Device.norm_spread_le _ v).trans (add_le_add (diffuses.le t t_mem) (abs_of_nonneg v_nonneg).le)
+
+/-- How fast a signal falls is square-integrable in time. -/
+theorem Diffuses.memLp_spread (diffuses : device.Diffuses (Icc 0 T) D α β)
+    (p_square : MemLp p 2 (MeasureTheory.volume.restrict (Icc 0 T))) :
+    MemLp (fun t => device.spread (D t) v (p t)) 2 (MeasureTheory.volume.restrict (Icc 0 T)) :=
+  (device.tilt.comp_memLp' (diffuses.memLp_dim (device.fieldSlope.comp_memLp' p_square))).add
+    ((device.gift.comp_memLp' (device.fieldValue.comp_memLp' p_square)).const_smul v)
+
 /-- The rate is square-integrable in time. -/
-theorem memLp_rate (p_square : MemLp p 2 (MeasureTheory.volume.restrict (Icc 0 T)))
+theorem memLp_rate (diffuses : device.Diffuses (Icc 0 T) D α β)
+    (p_square : MemLp p 2 (MeasureTheory.volume.restrict (Icc 0 T)))
     (g_square : MemLp g 2 (MeasureTheory.volume.restrict (Icc 0 T)))
     (F_square : MemLp F 2 (MeasureTheory.volume.restrict (Icc 0 T))) :
     MemLp (device.rate D v p g F) 2 (MeasureTheory.volume.restrict (Icc 0 T)) :=
-  ((device.gift.comp_memLp' g_square).sub ((device.spread D v).comp_memLp' p_square)).add
+  ((device.gift.comp_memLp' g_square).sub (diffuses.memLp_spread p_square)).add
     (device.push.comp_memLp' F_square)
 
 /-- The inner product with a test field is an integral. -/
@@ -214,29 +252,30 @@ theorem IsMoved.inner_pair {c : Lp ℝ 2 device.volume} {u : device.Flow} {F : d
 theorem rate_pair {φ : ℝ³ → ℝ} (test : device.IsTestSolute 0 φ) {t : ℝ}
     (moved : IsMoved (p t).fst (u t) (F t)) :
     device.rate D v p g F t ⟨test.pair, test.pair_mem⟩ =
-      (∫ x, ⟪(p t).fst x • (u t).1 x - D • (p t).snd x, ∇ φ x⟫ ∂device.volume) -
+      (∫ x, ⟪(p t).fst x • (u t).1 x - D t x • (p t).snd x, ∇ φ x⟫ ∂device.volume) -
         v * (∫ x, (p t).fst x * φ x ∂device.volume) -
           (∫ x, device.overflow (u t).1 x * ((p t).fst x * φ x) ∂device.volume) +
             ∫ x, g t x * φ x ∂device.volume := by
-  have carried : ⟪(F t).snd - D • (p t).snd, test.pair.snd⟫ =
-      ∫ x, ⟪(p t).fst x • (u t).1 x - D • (p t).snd x, ∇ φ x⟫ ∂device.volume := by
+  have carried : ⟪(F t).snd - device.dim (D t) (p t).snd, test.pair.snd⟫ =
+      ∫ x, ⟪(p t).fst x • (u t).1 x - D t x • (p t).snd x, ∇ φ x⟫ ∂device.volume := by
     rw [test.inner_slope]
     refine integral_congr_ae ?_
-    filter_upwards [moved.snd, Lp.coeFn_sub (F t).snd (D • (p t).snd), Lp.coeFn_smul D (p t).snd]
-      with x carried difference scaled
-    rw [difference, Pi.sub_apply, carried, scaled, Pi.smul_apply]
-  rw [← carried, ← test.inner_pair, ← test.inner_pair, inner_sub_left, real_inner_smul_left]
+    filter_upwards [moved.snd, Lp.coeFn_sub (F t).snd (device.dim (D t) (p t).snd),
+      coeFn_dim (D t) (p t).snd] with x carried difference slowed
+    rw [difference, Pi.sub_apply, carried, slowed]
+  rw [← carried, ← test.inner_pair, ← test.inner_pair, inner_sub_left]
   have lost := moved.inner_pair test
-  change ⟪g t, test.pair.fst⟫ - (D * ⟪(p t).snd, test.pair.snd⟫ + v * ⟪(p t).fst, test.pair.fst⟫) +
-    (⟪(F t).fst, test.pair.fst⟫ + ⟪(F t).snd, test.pair.snd⟫) = _
+  change ⟪g t, test.pair.fst⟫ - (⟪device.dim (D t) (p t).snd, test.pair.snd⟫ +
+    v * ⟪(p t).fst, test.pair.fst⟫) + (⟪(F t).fst, test.pair.fst⟫ + ⟪(F t).snd, test.pair.snd⟫) = _
   linarith
 
 /-- **The weak equation is a weak law**, tested with every difference. -/
 theorem IsCarried.isWeakLaw (signal : device.IsCarried level D v u T p g) (T_nonneg : 0 ≤ T)
+    (diffuses : device.Diffuses (Icc 0 T) D α β)
     (flux : IsFlux T u p F) (g_square : MemLp g 2 (MeasureTheory.volume.restrict (Icc 0 T))) :
     IsWeakLaw device.value T (fun t => (p t).fst) (device.rate D v p g F) := by
   refine .of_dense T_nonneg signal.continuousOn
-    (memLp_rate signal.square_integrable g_square flux.square) dense_pairs ?_
+    (memLp_rate diffuses signal.square_integrable g_square flux.square) dense_pairs ?_
   rintro _ ⟨φ, test, rfl⟩
   refine (signal.weak φ test).congr_ae T_nonneg (fun t _ => (test.inner_pair _).symm) ?_
   filter_upwards [flux.eq] with t same t_mem
@@ -271,8 +310,8 @@ theorem isWeakLaw_sub (law : IsWeakLaw device.value T (fun t => (p t).fst) (devi
       device.rate D v (fun t => p t - p' t) (fun t => g t - g' t) fun t => F t - F' t := by
     funext t
     have made : device.gift (g t - g' t) = device.gift (g t) - device.gift (g' t) := map_sub _ _ _
-    have fallen : device.spread D v (p t - p' t) =
-        device.spread D v (p t) - device.spread D v (p' t) := map_sub _ _ _
+    have fallen : device.spread (D t) v (p t - p' t) =
+        device.spread (D t) v (p t) - device.spread (D t) v (p' t) := map_sub _ _ _
     have moved : device.push (F t - F' t) = device.push (F t) - device.push (F' t) :=
       map_sub _ _ _
     simp only [rate, made, fallen, moved]
@@ -311,8 +350,9 @@ theorem exists_differences {q : ℝ → device.SoluteField}
     (K := device.differences) ⟨_, inside t_mem⟩)
 
 /-- Two signals with the same levels differ by a field that is zero in the ports. -/
-theorem IsCarried.sub_mem {u' : ℝ → device.Flow} (signal : device.IsCarried level D v u T p g)
-    (signal' : device.IsCarried level D v u' T p' g') :
+theorem IsCarried.sub_mem {D' : ℝ → Lp ℝ ⊤ device.volume} {u' : ℝ → device.Flow}
+    (signal : device.IsCarried level D v u T p g)
+    (signal' : device.IsCarried level D' v u' T p' g') :
     ∀ᵐ t, t ∈ Icc 0 T → p t - p' t ∈ device.solutes 0 := by
   filter_upwards [signal.mem, signal'.mem] with t first second t_mem
   have inside := Device.sub_mem (first t_mem) (second t_mem)

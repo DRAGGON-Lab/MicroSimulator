@@ -77,8 +77,10 @@ theorem amount_le (sound : model.isSound) (covered : model.isCovered)
   have finite : IsFiniteMeasure model.device.volume := model.device.isFiniteMeasure_volume bounded
   obtain ⟨weights, tents⟩ := exists_weights bounded start
   have course := isCourse_isSolution inRange sound tents covered bounded T_nonneg solves
-  have carries := (carries_of_isSound sound inRange bounded k).later start.t
-  obtain ⟨releases, grows⟩ := course.above_le_later T_nonneg bounded carries.D_pos.le
+  obtain ⟨α, β, diffuses⟩ := model.exists_diffusesAmong bounded
+  have numbers := course.continuousOn_numbers T_nonneg
+  obtain ⟨releases, grows⟩ := course.above_le_later T_nonneg bounded
+    ((diffuses inRange k).along measurableSet_Icc numbers)
     (course.memLp_answer_later ((isTimedRate_flowOf sound inRange).later start.t) T_nonneg)
     (M := model.highest k) (fun t side => level_le_highest k _ _ side) tents.integral_near_le
   have fed : (moving sound inRange weights).surplus k (model.highest k) = 0 := by
