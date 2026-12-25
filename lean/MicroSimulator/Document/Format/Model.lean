@@ -211,6 +211,7 @@ structure Schedule where
   changes : List (ℚ × ℚ) := []
   /-- the value moves in a straight line from each to the next -/
   ramp : Bool := false
+  deriving DecidableEq
 
 /-- **What a port holds**, by itself or by the reservoir behind it. -/
 structure Port (names : Vocabulary) where

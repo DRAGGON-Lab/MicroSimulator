@@ -25,6 +25,7 @@ public import MicroSimulator.Document.Meaning.Opening
 public import MicroSimulator.Document.Meaning.Reservoirs
 public import MicroSimulator.Document.Meaning.Resistance
 public import MicroSimulator.Document.Meaning.Ports
+public import MicroSimulator.Document.Meaning.Supply
 public import MicroSimulator.Document.Meaning.Contact
 public import MicroSimulator.Document.Meaning.Meeting
 public import MicroSimulator.Document.Meaning.Shedding
@@ -51,7 +52,8 @@ means for a value to grow with monomials, `Holds` and `Functions` prove the arit
 and `Sound` concludes it for every rule. `Bounded` proves that quantities that grow no faster than a
 sound document allows stay bounded. `Check.Passage` looks for a way for the fluid past the walls of
 a chamber, `Loops` whether conditions could change the strain of a cell in a circle at one instant,
-and `Supply` asks whether the ports ever draw more from a reservoir than its feed replaces.
+and `Supply` asks whether the ports ever draw more from a reservoir than its feed replaces, which
+`Meaning.Supply` proves enough.
 
 **What a document means.** `Meaning.Basic` is the coupled model that a document describes. `Contact`
 turns its walls and stiffnesses into the surfaces and pairs that push its cells. `Region` is the

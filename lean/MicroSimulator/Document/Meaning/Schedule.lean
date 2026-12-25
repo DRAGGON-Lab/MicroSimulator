@@ -106,49 +106,91 @@ theorem value_nonneg {schedule : Schedule} (nonneg : schedule.isNonneg) (t : ℝ
     (fun change change_mem => ⟨by exact_mod_cast nonneg.2 change change_mem,
       (le_abs_self _).trans (changes_le change change_mem)⟩) t).1
 
+/-- **A schedule stays between the values it lists**, taken as one list. -/
+theorem mem_of_listed {schedule : Schedule}
+    (each : ∀ value ∈ schedule.listed, (value : ℝ) ∈ Icc a b) (t : ℝ) :
+    schedule.value t ∈ Icc a b :=
+  value_mem (each _ List.mem_cons_self) (fun _ change_mem =>
+    each _ (.tail _ (List.mem_map_of_mem change_mem))) t
+
+/-- One number is above the size of every value listed. -/
+theorem exists_abs_listed_le (schedule : Schedule) :
+    ∃ B : ℝ, ∀ value ∈ schedule.listed, |(value : ℝ)| ≤ B := by
+  obtain ⟨B, initial_le, changes_le⟩ := schedule.exists_most
+  refine ⟨B, fun value mem => ?_⟩
+  rcases List.mem_cons.mp mem with rfl | mem
+  · exact initial_le
+  · obtain ⟨change, change_mem, rfl⟩ := List.mem_map.mp mem
+    exact changes_le change change_mem
+
 /-- The greatest value listed is not negative. -/
 theorem most_nonneg (schedule : Schedule) (sign : ℚ) : 0 ≤ schedule.most sign := by
   unfold most
-  induction schedule.initial :: schedule.changes.map Prod.snd with
+  induction schedule.listed with
   | nil => exact le_rfl
   | cons value values nonneg => exact nonneg.trans (le_max_right _ _)
 
 /-- **A schedule is never above the greatest value that it lists**, nor is it with a sign. -/
 theorem sign_mul_value_le (schedule : Schedule) (sign : ℚ) (t : ℝ) :
     sign * schedule.value t ≤ (schedule.most sign : ℚ) := by
-  have listed : ∀ value ∈ schedule.initial :: schedule.changes.map Prod.snd,
+  have listed : ∀ value ∈ schedule.listed,
       sign * value ≤ schedule.most sign := by
     unfold most
-    generalize schedule.initial :: schedule.changes.map Prod.snd = values
+    generalize schedule.listed = values
     induction values with
     | nil => simp
     | cons first values each =>
       rw [List.forall_mem_cons]
       exact ⟨le_max_left _ _, fun value mem => (each value mem).trans (le_max_right _ _)⟩
-  have scaled (value : ℚ) (mem : value ∈ schedule.initial :: schedule.changes.map Prod.snd) :
+  have scaled (value : ℚ) (mem : value ∈ schedule.listed) :
       (sign * value : ℝ) ≤ (schedule.most sign : ℚ) := by exact_mod_cast listed value mem
-  obtain ⟨B, initial_le, changes_le⟩ := schedule.exists_most
-  have B_ge (value : ℚ) (mem : value ∈ schedule.initial :: schedule.changes.map Prod.snd) :
-      |(value : ℝ)| ≤ B := by
-    rcases List.mem_cons.mp mem with rfl | mem
-    · exact initial_le
-    · obtain ⟨change, change_mem, rfl⟩ := List.mem_map.mp mem
-      exact changes_le change change_mem
-  have between {a b : ℝ} (each : ∀ value ∈ schedule.initial :: schedule.changes.map Prod.snd,
-      (value : ℝ) ∈ Icc a b) : schedule.value t ∈ Icc a b :=
-    value_mem (each _ List.mem_cons_self) (fun change change_mem =>
-      each _ (.tail _ (List.mem_map_of_mem change_mem))) t
+  obtain ⟨B, B_ge⟩ := schedule.exists_abs_listed_le
   rcases lt_trichotomy sign 0 with neg | rfl | pos
   · have neg : (sign : ℝ) < 0 := Rat.cast_lt_zero.mpr neg
-    have least := (between (a := (schedule.most sign : ℚ) / sign) (b := B) fun value mem =>
+    have least := (mem_of_listed (a := (schedule.most sign : ℚ) / sign) (b := B) (fun value mem =>
       ⟨(div_le_iff_of_neg neg).mpr ((mul_comm _ _).trans_le (scaled value mem)),
-        (le_abs_self _).trans (B_ge value mem)⟩).1
+        (le_abs_self _).trans (B_ge value mem)⟩) t).1
     exact (mul_comm _ _).trans_le ((div_le_iff_of_neg neg).mp least)
   · simpa using schedule.most_nonneg 0
   · have pos : (0 : ℝ) < sign := Rat.cast_pos.mpr pos
-    have most := (between (a := -B) (b := (schedule.most sign : ℚ) / sign) fun value mem =>
-      ⟨(abs_le.mp (B_ge value mem)).1, (le_div_iff₀' pos).mpr (scaled value mem)⟩).2
+    have most := (mem_of_listed (a := -B) (b := (schedule.most sign : ℚ) / sign) (fun value mem =>
+      ⟨(abs_le.mp (B_ge value mem)).1, (le_div_iff₀' pos).mpr (scaled value mem)⟩) t).2
     exact (le_div_iff₀' pos).mp most
+
+/-- The most by which it lists a value above another is not negative. -/
+theorem mostAbove_nonneg (schedule other : Schedule) : 0 ≤ schedule.mostAbove other := by
+  unfold mostAbove
+  induction schedule.listed.flatMap _ with
+  | nil => exact le_rfl
+  | cons value values nonneg => exact nonneg.trans (le_max_right _ _)
+
+/-- **At no time is one schedule farther above another** than the values that they list. -/
+theorem value_sub_value_le (schedule other : Schedule) (t : ℝ) :
+    schedule.value t - other.value t ≤ (schedule.mostAbove other : ℚ) := by
+  have listed {v w : ℚ} (v_mem : v ∈ schedule.listed) (w_mem : w ∈ other.listed) :
+      (v - w : ℝ) ≤ (schedule.mostAbove other : ℚ) := by
+    have mem : v - w ∈ schedule.listed.flatMap fun value => other.listed.map (value - ·) :=
+      List.mem_flatMap.mpr ⟨v, v_mem, List.mem_map_of_mem w_mem⟩
+    have le : v - w ≤ schedule.mostAbove other := by
+      unfold mostAbove
+      generalize schedule.listed.flatMap _ = values at mem
+      induction values with
+      | nil => simp at mem
+      | cons first values each =>
+        rcases List.mem_cons.mp mem with rfl | mem
+        · exact le_max_left _ _
+        · exact (each mem).trans (le_max_right _ _)
+    exact_mod_cast le
+  obtain ⟨B, B_ge⟩ := schedule.exists_abs_listed_le
+  obtain ⟨B', B'_ge⟩ := other.exists_abs_listed_le
+  have above (w : ℚ) (w_mem : w ∈ other.listed) :
+      schedule.value t - (schedule.mostAbove other : ℚ) ≤ w := by
+    have most := (mem_of_listed (a := -B) (b := (schedule.mostAbove other : ℚ) + w)
+      (fun v v_mem => ⟨(abs_le.mp (B_ge v v_mem)).1, by linarith [listed v_mem w_mem]⟩) t).2
+    linarith
+  have least := (mem_of_listed (b := B')
+    (fun w w_mem => ⟨above w w_mem, (le_abs_self _).trans (B'_ge w w_mem)⟩) t).1
+  linarith
 
 /-- **A schedule moves along lines** but at the times it lists. -/
 theorem isPiecewiseLine_value (schedule : Schedule) :

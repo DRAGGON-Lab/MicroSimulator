@@ -1,8 +1,6 @@
 module
 
-public import MicroSimulator.Device.Channel /- exists_ramps, isTestSolute_ramp -/
-public import MicroSimulator.Device.Uniform /- uniformVelocity -/
-public import MicroSimulator.Flow.Steady.Balance /- IsSteady, motion -/
+public import MicroSimulator.Flow.Steady.Slab /- inner_slope_of_slab, uniformVelocity -/
 
 /-!
 # The steady flow between two ends
@@ -35,46 +33,14 @@ theorem inner_slope_of_ends (alone : device.reservoirs = .none device.port)
     ⟪q.snd, w.1⟫ = (high - low) / (b - a) *
       ⟪device.uniformVelocity (EuclideanSpace.single axis 1), w.1⟫ := by
   have finite : IsFiniteMeasure device.volume := device.isFiniteMeasure_volume bounded
-  obtain ⟨χ, χ_smooth, χ_compact, χ_one⟩ := exists_cutoff bounded.closure
-  obtain ⟨h, C, smooth, at_low, at_high, slope_le, tends⟩ := exists_ramps ordered low high
-  let e : ℝ³ := EuclideanSpace.single axis 1
-  let s : ℝ := (high - low) / (b - a)
-  have test (n) := isTestSolute_ramp sides χ_smooth χ_compact
-    (fun i x x_mem => χ_one x (frontier_subset_closure (device.port_subset i x_mem)))
-      (smooth n) (at_low n) (at_high n)
-  -- inside the device the slope of a ramp is that of its height
-  have slope (n) {x : ℝ³} (x_mem : x ∈ device.Ω) :
-      ∇ (fun x => χ x * h n (x axis)) x = deriv (h n) (x axis) • e := by
-    refine HasGradientAt.gradient ?_
-    have outer := ((smooth n).differentiable (by simp) (x axis)).hasDerivAt.comp_hasFDerivAt x
-      (EuclideanSpace.proj axis : ℝ³ →L[ℝ] ℝ).hasFDerivAt
-    rw [hasGradientAt_iff_hasFDerivAt]
-    refine (outer.congr_fderiv ?_).congr_of_eventuallyEq ?_
-    · ext v
-      simp [e, EuclideanSpace.inner_single_left]
-    · filter_upwards [χ_one x (subset_closure x_mem)] with y one
-      simp [one]
-  have each (n) : ⟪q.snd, w.1⟫ = ∫ x, deriv (h n) (x axis) * ⟪w.1 x, e⟫ ∂device.volume := by
-    rw [inner_slope_eq q_mem (test n).pair_mem w, real_inner_comm, (test n).inner_slope]
-    refine integral_congr_ae ?_
-    filter_upwards [device.ae_mem_of_alone alone] with x x_mem
-    simp only [slope n x_mem, real_inner_smul_right]
-  have integrable : Integrable (fun x => ⟪w.1 x, e⟫) device.volume :=
-    ((Lp.memLp w.1).integrable one_le_two).inner_const e
-  have limit : Tendsto (fun n => ∫ x, deriv (h n) (x axis) * ⟪w.1 x, e⟫ ∂device.volume)
-      atTop (𝓝 (∫ x, s * ⟪w.1 x, e⟫ ∂device.volume)) := by
-    refine tendsto_integral_of_dominated_convergence (fun x => C * ‖⟪w.1 x, e⟫‖) (fun n => ?_)
-      (integrable.norm.const_mul C) (fun n => .of_forall fun x => ?_) ?_
-    · exact ((((smooth n).continuous_deriv (by simp)).comp
-        (contDiff_coordinate axis).continuous).aestronglyMeasurable).mul integrable.1
-    · rw [norm_mul]
-      exact mul_le_mul_of_nonneg_right (slope_le n _) (norm_nonneg _)
-    · filter_upwards [device.ae_mem_of_alone alone] with x x_mem
-      exact (tends _ (within x x_mem)).mul_const _
-  rw [tendsto_nhds_unique (tendsto_const_nhds.congr each) limit, integral_const_mul, L2.inner_def]
+  have whole : device.slab axis a b = device.Ω := inter_eq_left.mpr within
+  have all : device.volume.restrict device.Ω = device.volume :=
+    Measure.restrict_eq_self_of_ae_mem (device.ae_mem_of_alone alone)
+  rw [inner_slope_of_slab bounded ordered (fun i x x_mem => (sides i x x_mem).imp
+    (And.imp_left Eq.le) (And.imp_left Eq.ge)) q_mem w, whole, all, L2.inner_def]
   congr 1
   refine integral_congr_ae ?_
-  filter_upwards [device.coeFn_uniformVelocity e] with x same
+  filter_upwards [device.coeFn_uniformVelocity (EuclideanSpace.single axis 1)] with x same
   rw [same, real_inner_comm]
 
 /-- A uniform velocity along an axis is a multiple of that of speed one. -/
@@ -95,7 +61,8 @@ theorem isSteady_motion_uniformVelocity (R : Resistance device)
     IsSteady R level (R.motion (device.uniformVelocity
       (EuclideanSpace.single axis ((low - high) / (b - a))))) := by
   have finite : IsFiniteMeasure device.volume := device.isFiniteMeasure_volume bounded
-  obtain ⟨q, q_mem⟩ := device.nonempty_solutes_of_sides axis ordered low high sides
+  obtain ⟨q, q_mem⟩ := device.nonempty_solutes_of_sides axis ordered low high
+    (fun i x x_mem => (sides i x x_mem).imp (And.imp_left Eq.le) (And.imp_left Eq.ge))
     bounded.closure fun i => (device.port_subset i).trans frontier_subset_closure
   refine ⟨q, q_mem, fun W => ?_⟩
   have work := inner_slope_of_ends alone bounded ordered within sides q_mem (R.velocity W)

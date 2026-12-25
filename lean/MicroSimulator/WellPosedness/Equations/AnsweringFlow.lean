@@ -1,5 +1,6 @@
 module
 
+public import MicroSimulator.Document.Meaning.Supply /- supplies -/
 public import MicroSimulator.Mechanics.HoldingBack /- holdBack, pushBack -/
 public import MicroSimulator.WellPosedness.Equations.Moves /- swimmingOf, crowdedBy -/
 public import MicroSimulator.WellPosedness.Equations.Numbers /- cellOf, placeOf, pushOf -/
@@ -225,6 +226,13 @@ theorem flowOf_eq_zero (endless : ¬ Bornology.IsBounded model.device.Ω) (s : S
   rw [flowOf_eq_fluid fun answers => endless (model.isBounded_of_answers answers)]
   exact model.isBounded_or_still.resolve_left endless t
 
+/-- A flow answers the cells only where the document says so. -/
+theorem enabled_of_answers (answers : model.answers) : model.flowFeedback.enabled := by
+  unfold Model.answers at answers
+  split at answers
+  · exact answers
+  · simp at answers
+
 /-- **Whatever the cells sense, no reservoir runs dry.** The flow among them keeps to the speeds
 that the ports state. -/
 theorem supplies_flowOf (sound : model.isSound) (covered : model.isCovered)
@@ -232,7 +240,8 @@ theorem supplies_flowOf (sound : model.isSound) (covered : model.isCovered)
     model.device.Supplies (flowOf s (model.settings t)).1 := by
   have opens := opensApart_of_isSound sound
   have through := hasWays_of_isCovered covered
-  refine supplies opens bounded (facts sound).supplied (t := t) fun n n_mem => ?_
+  refine supplies opens bounded (facts sound).supplied (t := t) (fun n n_mem => ?_)
+    fun alone => flowOf_eq_fluid (fun answers => alone (enabled_of_answers answers)) s t
   by_cases answers : model.answers
   · have := isFiniteMeasure_of_answers answers
     have free := (model.resistance.mem_holding_iff

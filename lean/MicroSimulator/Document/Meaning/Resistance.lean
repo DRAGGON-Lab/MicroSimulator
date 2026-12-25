@@ -16,7 +16,7 @@ A document says in one of two ways how the walls of a device hold the fluid back
 * In a flow that is *resolved* over the depth, `Environment.noSlip`, the fluid clings to every wall,
   and viscosity resists its shear, `Device.Resistance.viscous`. This needs a floor and a ceiling
   with no port in them, which every chamber with a lattice has whose ports lie in its sides,
-  `Shape.exists_between`.
+  `Shape.between`.
 
 Both let fluid through where the check finds a way for it, `Shape.exists_motion_of_hasWays`: the
 velocity of a motion that clings to the walls is also one that a shallow flow admits,
@@ -35,7 +35,7 @@ namespace Document.Shape
 variable {names : Vocabulary}
 
 /-- **A chamber whose ports lie in its sides has a floor and a ceiling.** -/
-theorem exists_between {walls : List Wall} {lattice : Lattice} {blocks : Bool}
+theorem between {walls : List Wall} {lattice : Lattice} {blocks : Bool}
     {ports : List (Port names)} (sides : ∀ port ∈ ports, port.side.axis ≠ 2)
     (reservoirs : Reservoirs (Shape.chamber walls (some lattice) blocks ports).region.device.port) :
     ((Shape.chamber walls (some lattice) blocks ports).region.device.withReservoirs
@@ -120,24 +120,33 @@ noncomputable def resistance : model.device.Resistance :=
 
 variable {model}
 
-/-- **A resolved flow clings to the walls** of the chamber of a sound document. -/
-theorem clings_of_noSlip (opens : model.opensApart) (noSlip : model.environment.noSlip)
-    {walls : List Wall} {lattice : Lattice} {blocks : Bool} {ports : List (Port model.names)}
-    (device : model.environment.device = .chamber walls (some lattice) blocks ports) :
-    model.Clings := by
+section Chamber
+
+variable (opens : model.opensApart) {walls : List Wall} {lattice : Lattice} {blocks : Bool}
+  {ports : List (Port model.names)}
+  (device : model.environment.device = .chamber walls (some lattice) blocks ports)
+include opens device
+
+/-- The chamber of a sound document lies between a floor and a ceiling. -/
+theorem between_of_chamber : model.device.Between (lattice.low 2) (lattice.high 2) := by
   have sides : ∀ port ∈ ports, port.side.axis ≠ 2 := by
     simp only [opensApart, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at opens
     have listed : model.environment.device.ports = ports := by
       rw [device]
       rfl
     exact listed ▸ opens.1.1.1.1.2
-  refine ⟨noSlip, ?_⟩
   suffices ∀ (shape : Shape model.names) (tanks : Reservoirs shape.region.device.port),
       shape = .chamber walls (some lattice) blocks ports →
-        ∃ a b, (shape.region.device.withReservoirs tanks).Between a b from
+        (shape.region.device.withReservoirs tanks).Between (lattice.low 2) (lattice.high 2) from
     this _ model.tanks device
   rintro _ tanks rfl
-  exact ⟨_, _, Shape.exists_between sides tanks⟩
+  exact Shape.between sides tanks
+
+/-- **A resolved flow clings to the walls** of the chamber of a sound document. -/
+theorem clings_of_noSlip (noSlip : model.environment.noSlip) : model.Clings :=
+  ⟨noSlip, _, _, between_of_chamber opens device⟩
+
+end Chamber
 
 /-- **Then the motions that it admits cling to the walls.** -/
 theorem free_resistance (clings : model.Clings) :
@@ -150,6 +159,49 @@ theorem inner_resistance (clings : model.Clings) (U W : model.device.VelocityFie
     ⟪model.resistance.op U, W⟫ = (model.environment.viscosity : ℚ) * ⟪U.snd, W.snd⟫ := by
   rw [resistance, dite_eq_left clings]
   exact Device.Resistance.inner_viscous _ _ U W
+
+/-- **What the check counts on resists the fluid**: no motion through a chamber takes less. -/
+theorem leastResistance_le (opens : model.opensApart) {walls : List Wall} {lattice : Lattice}
+    {blocks : Bool} {ports : List (Port model.names)}
+    (device : model.environment.device = .chamber walls (some lattice) blocks ports)
+    (U : model.resistance.free) : ((model.leastResistance lattice : ℚ) : ℝ) * ‖U.1.fst‖ ^ 2 ≤
+      ⟪model.resistance.op U.1, U.1⟫ := by
+  have μ_pos : (0 : ℝ) < (model.environment.viscosity : ℚ) :=
+    Rat.cast_pos.mpr model.environment.viscosity.2
+  by_cases noSlip : model.environment.noSlip
+  · have clings := clings_of_noSlip opens device noSlip
+    have high := lattice.low_lt_high 2
+    have slope := Device.norm_sq_le_of_mem_clinging (between_of_chamber opens device)
+      ((free_resistance clings).le U.2)
+    rw [WithLp.prod_norm_sq_eq_of_L2] at slope
+    have height : ((lattice.top 2 - lattice.bottom 2 : ℚ) : ℝ) =
+        lattice.high 2 - lattice.low 2 := by push_cast; rfl
+    rw [inner_resistance clings, real_inner_self_eq_norm_sq, leastResistance, ite_eq_left noSlip,
+      Rat.cast_div, Rat.cast_pow, Rat.cast_mul, height, Rat.cast_ofNat, div_mul_eq_mul_div,
+      div_le_iff₀ (by have := sub_pos.mpr high; positivity), mul_assoc]
+    refine mul_le_mul_of_nonneg_left ?_ μ_pos.le
+    linarith
+  · have shallow : model.resistance = model.shallow := dite_eq_right fun clings => noSlip clings.1
+    rw [leastResistance, ite_eq_right noSlip]
+    suffices ∀ x, ((12 * model.environment.viscosity /
+        (lattice.depth model.environment.device.solid : ℚ) ^ 2 : ℚ) : ℝ) ≤
+          12 * (model.environment.viscosity : ℚ) / model.environment.device.depthAt x ^ 2 by
+      have least := Device.Resistance.mul_norm_sq_le_byPlace (device := model.device)
+        (model.environment.device.measurable_resistance model.environment.viscosity)
+        (model.environment.device.resistance_mem model.environment.viscosity) this U.1
+      generalize U.1 = V at least ⊢
+      rw [shallow]
+      exact least
+    intro x
+    have depth_pos : 0 < model.environment.device.depthAt x := by
+      obtain ⟨_, _, least_pos, mem⟩ := model.environment.device.depthAt_mem
+      exact least_pos.trans_le (mem x).1
+    have depth_le : model.environment.device.depthAt x ≤
+        (lattice.depth model.environment.device.solid : ℚ) := by
+      rw [device]
+      exact Lattice.depthAt_le_depth x
+    push_cast
+    gcongr
 
 /-- **Fluid that can move while it clings to the walls can move** whichever way the document states
 the flow. -/

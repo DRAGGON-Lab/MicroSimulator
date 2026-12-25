@@ -32,6 +32,7 @@ public import MicroSimulator.Flow.Steady.Crowded
 public import MicroSimulator.Flow.Steady.Drawn
 public import MicroSimulator.Flow.Steady.Driven
 public import MicroSimulator.Flow.Steady.Resistance
+public import MicroSimulator.Flow.Steady.Slab
 public import MicroSimulator.Flow.Steady.Straight
 public import MicroSimulator.Flow.Stokes.ChannelFields
 public import MicroSimulator.Flow.Stokes.Equation

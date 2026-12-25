@@ -1,12 +1,10 @@
 module
 
 public import MicroSimulator.Document.Check.Valid /- opensApart -/
-public import MicroSimulator.Document.Meaning.Opening /- Shape.portArea_le -/
 public import MicroSimulator.Document.Meaning.Reservoirs /- Model.device -/
 public import MicroSimulator.Document.Meaning.Resistance /- Model.resistance -/
 public import MicroSimulator.Document.Meaning.Schedule /- Schedule.value -/
 public import MicroSimulator.Flow.Steady.Driven /- driven, Push -/
-public import MicroSimulator.Flow.Steady.Drawn /- supplies_of_sum_intake_le -/
 public import MicroSimulator.Transport.Signals.Gradual /- IsGradual -/
 
 /-!
@@ -38,9 +36,9 @@ Lipschitz function of the flow, `Model.exists_level_sub_le`, and changes gradual
 does, `Model.isGradual_level`. A port onto a reservoir stands at the concentration of the reservoir,
 whichever way the fluid goes, and its level says nothing.
 
-No reservoir runs dry, `Model.supplies`. Two ports that touch would not do. At different pressures
-they would drive an infinite flux around the edge between them, and at different levels no
-concentration of finite energy would stand at both.
+Two ports that touch would not do. At different pressures they would drive an infinite flux around
+the edge between them, and at different levels no concentration of finite energy would stand at
+both.
 -/
 
 @[expose] public section
@@ -537,53 +535,6 @@ theorem intake_fluid_of_statesSpeed (through : model.environment.device.hasWays)
     (n_mem : n ∈ model.stating) (t : ℝ) :
     model.device.intake n (model.fluid t) = model.stated n t * model.device.portArea n :=
   (Device.Resistance.intake_driven _ _ n_mem).trans (intake_push opens through n_mem t)
-
-/-- What enters by a port that states a speed, times a sign, is no more than the check counts. -/
-private theorem sign_mul_intake_le {sign : ℚ} {n : ℕ} (n_mem : n ∈ model.stating) (t : ℝ) :
-    sign * (model.stated n t * model.device.portArea n) ≤ (model.mostThrough sign n : ℚ) := by
-  obtain ⟨port, port_eq, -⟩ := mem_stating_iff.mp n_mem
-  have stands : port.side.axis ≠ 2 := by
-    simp only [opensApart, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at opens
-    exact opens.1.1.1.1.2 port (Shape.mem_ports_of_getElem? port_eq)
-  have opened : model.device.portArea n ≤ model.environment.device.openArea port :=
-    model.environment.device.portArea_le port_eq stands
-  rw [stated, mostThrough, port_eq, Option.elim_some, Option.elim_some, ← mul_assoc, Rat.cast_mul]
-  exact mul_le_mul (port.value.sign_mul_value_le sign t) opened ENNReal.toReal_nonneg
-    (Rat.cast_nonneg.mpr (port.value.most_nonneg sign))
-
-/-- **No reservoir runs dry** in a flow that keeps to the speeds of the ports. -/
-theorem supplies (bounded : Bornology.IsBounded model.device.Ω) (supplied : model.isSupplied)
-    {u : model.device.Flow} {t : ℝ} (keeps : ∀ n ∈ model.stating,
-      model.device.intake n u = model.stated n t * model.device.portArea n) :
-    model.device.Supplies u.1 := by
-  refine Device.supplies_of_sum_intake_le port_eq_empty (nonempty_solutes_untied opens)
-    (areApart opens) fun j j_mem => ?_
-  obtain ⟨m, onto, -⟩ := mouth_mem j_mem
-  have m_mem : m ∈ model.numbers := by
-    by_contra m_notMem
-    simp [tankAt, portAt_eq_none m_notMem] at onto
-  obtain ⟨most, most_eq, most_le⟩ := of_decide_eq_true supplied m m_mem j onto
-  rw [size_mul_renewal, Finset.filter_congr fun n _ => (behind_eq_iff (n := n)).trans
-    (and_iff_left j_mem)]
-  have most_le : (most : ℝ) ≤ model.feedFlowOf j := by exact_mod_cast most_le
-  refine le_trans ?_ most_le
-  have all := Device.sum_intake port_eq_empty (nonempty_solutes_untied opens) bounded u
-  rw [← Finset.sum_filter_add_sum_filter_not _ fun n => model.tankAt n = some j] at all
-  unfold mostDrawn at most_eq
-  dsimp only at most_eq
-  split_ifs at most_eq with onto_states others_state
-  · obtain rfl := Option.some.inj most_eq
-    push_cast
-    refine Finset.sum_le_sum fun n n_mem => ?_
-    rw [keeps n (onto_states n_mem)]
-    simpa using sign_mul_intake_le opens (sign := 1) (onto_states n_mem) t
-  · obtain rfl := Option.some.inj most_eq
-    rw [eq_neg_of_add_eq_zero_left all, ← Finset.sum_neg_distrib]
-    push_cast
-    refine Finset.sum_le_sum fun n n_mem => ?_
-    rw [keeps n (others_state n_mem)]
-    simpa using sign_mul_intake_le opens (sign := -1) (others_state n_mem) t
-  · simp at most_eq
 
 end Sound
 

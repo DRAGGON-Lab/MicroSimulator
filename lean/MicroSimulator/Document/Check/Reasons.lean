@@ -174,7 +174,7 @@ def unsoundParts : List String :=
   need model.sticks ("the adhesion of cells to surfaces needs mechanics, and a reach above " ++
     "zero, over which the rate at which links bind falls") ++
   need model.isSupplied ("the ports may draw more from a reservoir than they return and its " ++
-    "feed replaces, or their speeds do not tell how much") ++
+    "feed replaces, or neither their speeds nor their pressures tell how much") ++
   need model.hasRegion "signals or ports have no lattice to live on" ++
   need model.answersForces ("a flow that is solved again as the cells move needs mechanics, and " ++
     "ports that drive it") ++

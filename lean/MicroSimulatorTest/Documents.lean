@@ -432,11 +432,32 @@ def supplied (first second : Option ℕ) (feedFlow : ℚ≥0) (speed : Schedule 
 -- unless the flow turns around at some time
 #guard !(supplied none (some 1) 0 { initial := 1, changes := [(5, -1)] }).isSound
 #guard (supplied none (some 1) 100 { initial := 1, changes := [(5, -1)] }).validates
--- between two pressures the check cannot tell how much is drawn
-#guard !{ supplied (some 0) none 100 with
-  environment := { (aroundPillar [{ side := ⟨0, false⟩, reservoir := some 0 },
-    { side := ⟨0, true⟩ }]).environment with
-      reservoirs := (supplied (some 0) none 100).environment.reservoirs } }.isSound
+
+/-- The same with a pressure in each port, in a fluid of which one unit of pressure drives ten units
+of volume at the most through the ten units of length and the hundred of cross-section. -/
+def driven (first second : Schedule) (feedFlow : ℚ≥0) (more : List (Port names) := []) : Model :=
+  let model := aroundPillar ([{ side := ⟨0, false⟩, value := first, reservoir := some 0 },
+    { side := ⟨0, true⟩, value := second }] ++ more)
+  { model with environment := { model.environment with
+      viscosity := ⟨25 / 3, by norm_num⟩
+      reservoirs := (supplied none none feedFlow).environment.reservoirs } }
+
+-- between two pressures a reservoir lasts if its feed replaces the most that they drive
+-- which only the difference between the two tells
+#guard (driven { initial := 3 } { initial := 0 } 30).validates
+#guard !(driven { initial := 3 } { initial := 0 } 29).isSound
+#guard (driven { initial := 103 } { initial := 100 } 30).validates
+-- one that the fluid goes to needs none
+#guard (driven { initial := 0 } { initial := 3 } 0).validates
+-- a schedule counts by the greatest difference that it lists
+#guard !(driven { initial := 3, changes := [(5, 4)] } { initial := 0 } 30).isSound
+#guard (driven { initial := 3, changes := [(5, 4)] } { initial := 0 } 40).validates
+-- the cells of a flow that answers them may drive any amount
+#guard !{ driven { initial := 3 } { initial := 0 } 30 with
+  flowFeedback := { enabled := true } }.isSound
+-- and where the other ports hold two pressures the check cannot tell
+#guard !(driven { initial := 3 } { initial := 0 } 1000
+  [{ side := ⟨1, false⟩, span := some (4, 6), value := { initial := 1 } }]).isSound
 
 /-- A pillar that hangs from the ceiling to the stated height above the floor. -/
 def hanging (height : Positive) : Wall :=

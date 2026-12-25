@@ -98,6 +98,21 @@ theorem norm_pace_le (U : device.VelocityField) : ‖U.fst‖ ≤ ‖U‖ := by
   rw [WithLp.prod_norm_sq_eq_of_L2]
   exact le_add_of_nonneg_right (sq_nonneg _)
 
+/-- **A weight takes at least its least value** from a velocity. -/
+theorem mul_norm_sq_le_weigh {r : ℝ³ → ℝ} (bounded : MemLp r ∞ device.volume) {c : ℝ}
+    (le : ∀ x, c ≤ r x) (u : Lp ℝ³ 2 device.volume) :
+    c * ‖u‖ ^ 2 ≤ ⟪weigh bounded.toLp u, u⟫ := by
+  rw [inner_weigh, ← real_inner_self_eq_norm_sq, L2.inner_def, ← integral_const_mul]
+  have weighed : Integrable (fun x : ℝ³ => bounded.toLp r x * ⟪u x, u x⟫) device.volume := by
+    refine (L2.integrable_inner (𝕜 := ℝ) (weigh bounded.toLp u) u).congr ?_
+    filter_upwards [coeFn_weigh bounded.toLp u] with x same
+    rw [same, real_inner_smul_left]
+  refine integral_mono_ae ((L2.integrable_inner (𝕜 := ℝ) u u).const_mul _) weighed ?_
+  filter_upwards [bounded.coeFn_toLp] with x same
+  change _ * ⟪u x, u x⟫ ≤ bounded.toLp r x * ⟪u x, u x⟫
+  rw [same]
+  exact mul_le_mul_of_nonneg_right (le x) real_inner_self_nonneg
+
 /-! ### Resistances -/
 
 variable (device) in
@@ -144,18 +159,17 @@ noncomputable def byPlace (r : ℝ³ → ℝ) (measurable : Measurable r)
       have size : ‖U‖ ^ 2 = ‖U.fst‖ ^ 2 := by
         rw [WithLp.prod_norm_sq_eq_of_L2, still, norm_zero, zero_pow two_ne_zero, add_zero]
       change _ ≤ ⟪bare (weigh bounded.toLp U.fst), U⟫
-      set u := U.fst
-      rw [size, inner_bare, inner_weigh, ← real_inner_self_eq_norm_sq, L2.inner_def,
-        ← integral_const_mul]
-      have weighed : Integrable (fun x : ℝ³ => bounded.toLp r x * ⟪u x, u x⟫) device.volume := by
-        refine (L2.integrable_inner (𝕜 := ℝ) (weigh bounded.toLp u) u).congr ?_
-        filter_upwards [coeFn_weigh bounded.toLp u] with x same
-        rw [same, real_inner_smul_left]
-      refine integral_mono_ae ((L2.integrable_inner (𝕜 := ℝ) u u).const_mul _) weighed ?_
-      filter_upwards [bounded.coeFn_toLp] with x same
-      change _ * ⟪u x, u x⟫ ≤ bounded.toLp r x * ⟪u x, u x⟫
-      rw [same]
-      exact mul_le_mul_of_nonneg_right (mem x).1 real_inner_self_nonneg }
+      rw [size, inner_bare]
+      exact mul_norm_sq_le_weigh bounded (fun x => (mem x).1) U.fst }
+
+/-- **A gap takes at least** the least of its resistance. -/
+theorem mul_norm_sq_le_byPlace {r : ℝ³ → ℝ} (measurable : Measurable r)
+    (bounds : ∃ least most, 0 < least ∧ ∀ x, r x ∈ Set.Icc least most) {c : ℝ} (le : ∀ x, c ≤ r x)
+    (U : device.VelocityField) :
+    c * ‖U.fst‖ ^ 2 ≤ ⟪(byPlace (device := device) r measurable bounds).op U, U⟫ := by
+  change _ ≤ ⟪bare (weigh _ U.fst), U⟫
+  rw [inner_bare]
+  exact mul_norm_sq_le_weigh _ le U.fst
 
 variable (R : Resistance device)
 

@@ -76,6 +76,15 @@ theorem closure_boxRegion (ordered : ∀ i, a i < b i) :
   rw [boxRegion_eq_preimage]
   exact through.trans (by rw [closed]; rfl)
 
+/-- **The volume of a box** is the product of its sides. -/
+theorem volume_boxRegion : volume (boxRegion a b) = ∏ i, ENNReal.ofReal (b i - a i) := by
+  have preimage : (WithLp.ofLp : ℝ³ → Fin 3 → ℝ) ⁻¹' pi univ (fun i => Ioo (a i) (b i)) =
+      boxRegion a b := by
+    ext x
+    simp [boxRegion]
+  rw [← preimage, (PiLp.volume_preserving_ofLp (Fin 3)).measure_preimage
+    (MeasurableSet.univ_pi fun _ => measurableSet_Ioo).nullMeasurableSet, Real.volume_pi_Ioo]
+
 /-- The open box is open. -/
 theorem isOpen_boxRegion : IsOpen (boxRegion a b) := by
   rw [boxRegion_eq_preimage]

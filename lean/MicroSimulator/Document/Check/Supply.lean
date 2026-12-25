@@ -13,8 +13,15 @@ As much fluid leaves a chamber as enters it. So what is drawn from a reservoir i
 ports onto it, and also what leaves by all the others. Where one of these two groups of ports states
 its speeds, `Model.mostDrawn` is the most that it can be: each port of the group carries at most the
 greatest of the speeds that it lists, through all of its opening. One that flows the other way
-counts for nothing, because walls may leave less of it open than the check knows. Where a port that
-holds a pressure is in both, how much flows depends on the walls, and the check gives up.
+counts for nothing, because walls may leave less of it open than the check knows.
+
+Where every port holds a pressure, the check looks for a slab of the chamber, across one axis, with
+the ports onto the reservoir before it and all others beyond it, or the other way around. If one
+pressure stands on each side, then the most that flows through is what the difference `D` drives
+through a slab of the length `L` and the cross-section `S`, `D S / (r L)`, where the fluid is
+resisted by at least `r`, `Model.throughSlab`. Walls in the slab only leave less. It is what flows
+through a straight channel without any. Where neither tells, the check gives up. It does so also for
+a flow that answers the cells between pressures, since they may drive any amount.
 
 A chamber whose ports all open onto one reservoir draws nothing from it, since no port is left to
 lose fluid by.
@@ -59,10 +66,18 @@ def Shape.openArea (shape : Shape names) (port : Port names) : ℚ :=
     max 0 (span.2 - span.1) * max 0 (gap.2 - gap.1)
   | _ => 0
 
+/-- **The values that a schedule lists.** -/
+def Schedule.listed (schedule : Schedule) : List ℚ :=
+  schedule.initial :: schedule.changes.map Prod.snd
+
 /-- **The greatest value that a schedule lists**, times a sign, or zero if none is above that. -/
 def Schedule.most (schedule : Schedule) (sign : ℚ) : ℚ :=
-  (schedule.initial :: schedule.changes.map Prod.snd).foldr (fun value most =>
-    max (sign * value) most) 0
+  schedule.listed.foldr (fun value most => max (sign * value) most) 0
+
+/-- **The most by which one schedule lists a value above one of another**, or zero if it lists
+none. -/
+def Schedule.mostAbove (schedule other : Schedule) : ℚ :=
+  (schedule.listed.flatMap fun value => other.listed.map (value - ·)).foldr max 0
 
 end Document
 
@@ -105,10 +120,55 @@ def mostDrawn (j : ℕ) : Option ℚ :=
   else if others ⊆ model.stating then some (∑ n ∈ others, model.mostThrough (-1) n)
   else none
 
-/-- **No reservoir is ever overdrawn.** -/
+/-- **The least that resists the fluid**, for each unit of its speed: `12 μ / H²` in a shallow gap
+of the depth `H`, and in a flow that clings to the walls what they are sure to take at the height
+of the lattice. -/
+def leastResistance (lattice : Lattice) : ℚ :=
+  if model.environment.noSlip then
+    model.environment.viscosity / (2 * (lattice.top 2 - lattice.bottom 2)) ^ 2
+  else 12 * model.environment.viscosity /
+    (lattice.depth model.environment.device.solid : ℚ) ^ 2
+
+/-- **The most that a difference of pressure drives** through a slab of a length across an axis. -/
+def throughSlab (lattice : Lattice) (axis : Fin 3) (length difference : ℚ) : ℚ :=
+  let other : Fin 3 := if axis = 0 then 1 else 0
+  difference * ((lattice.top other - lattice.bottom other) *
+    lattice.depth model.environment.device.solid) / (model.leastResistance lattice * length)
+
+/-- **A slab `a < x < b` lies between two groups of ports**, across an axis. -/
+def separates (lattice : Lattice) (axis : Fin 3) (first second : Finset ℕ) (a b : ℚ) : Bool :=
+  decide (a < b ∧ (∀ n ∈ first, ∀ port ∈ model.portAt n, (lattice.opening port axis).2 ≤ a) ∧
+    ∀ n ∈ second, ∀ port ∈ model.portAt n, b ≤ (lattice.opening port axis).1)
+
+/-- **All ports of a group state the same**, at all times. -/
+def statesOne (group : Finset ℕ) : Bool :=
+  decide (∀ n ∈ group, ∀ m ∈ group, ∀ port ∈ model.portAt n, ∀ other ∈ model.portAt m,
+    port.value = other.value)
+
+/-- **The pressures of the ports draw no more than `most` from a reservoir**, because of a slab
+between the ports onto it and all others. -/
+def drivesAtMost (j : ℕ) (most : ℚ) : Bool :=
+  match model.environment.device with
+  | .chamber _ (some lattice) _ _ =>
+    let onto := model.numbers.filter fun n => model.tankAt n = some j
+    let others := model.numbers.filter fun n => model.tankAt n ≠ some j
+    !model.flowFeedback.enabled && decide (model.stating = ∅) && model.statesOne onto &&
+      model.statesOne others &&
+      decide (∃ n ∈ onto, ∃ m ∈ others, ∃ port ∈ model.portAt n, ∃ other ∈ model.portAt m,
+        ∃ axis ∈ ([0, 1] : List (Fin 3)),
+          let difference := port.value.mostAbove other.value
+          let within (a b : ℚ) := model.throughSlab lattice axis (b - a) difference ≤ most
+          let (low, high) := lattice.opening port axis
+          let (low', high') := lattice.opening other axis
+          model.separates lattice axis onto others high low' ∧ within high low' ∨
+            model.separates lattice axis others onto high' low ∧ within high' low)
+  | _ => false
+
+/-- **No reservoir is ever overdrawn**, as the speeds of the ports tell or their pressures. -/
 def isSupplied : Bool :=
   decide (∀ n ∈ model.numbers, ∀ j ∈ model.tankAt n,
-    ∃ most ∈ model.mostDrawn j, most ≤ model.feedFlowOf j)
+    (∃ most ∈ model.mostDrawn j, most ≤ model.feedFlowOf j) ∨
+      model.drivesAtMost j (model.feedFlowOf j))
 
 end Model
 
