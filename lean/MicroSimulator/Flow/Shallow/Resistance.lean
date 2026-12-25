@@ -58,6 +58,18 @@ theorem weigh_eq {w : Lp ℝ ∞ device.volume} {c : ℝ} (same : w =ᵐ[device.
   filter_upwards [same, Lp.coeFn_smul c u] with x value scaled
   rw [scaled, Pi.smul_apply, value]
 
+/-- Weighing by a difference is the difference of the two. -/
+theorem weigh_sub (w w' : Lp ℝ ∞ device.volume) : weigh (w - w') = weigh w - weigh w' :=
+  ContinuousLinearMap.map_sub _ w w'
+
+/-- No weight adds more than its greatest value. -/
+theorem norm_weigh_le (w : Lp ℝ ∞ device.volume) : ‖weigh w‖ ≤ ‖w‖ := by
+  refine ContinuousLinearMap.opNorm_le_bound _ (norm_nonneg _) fun u => ?_
+  refine (ContinuousLinearMap.norm_holder_apply_apply_le (ContinuousLinearMap.lsmul ℝ ℝ)
+    w u).trans ?_
+  rw [mul_assoc]
+  exact mul_le_of_le_one_left (by positivity) ContinuousLinearMap.opNorm_lsmul_le
+
 /-! ### Resistances -/
 
 variable (device) in

@@ -22,6 +22,9 @@ flow does nothing to it, because the flux of a signal is orthogonal to the gradi
 
 In the square mean two signals stay near as well, with a constant that knows the diffusion and the
 time but not the flow, `IsCarried.norm_sub_le`.
+Two signals that near flows carry stay near too, `IsCarried.sq_norm_sub_le`, so a flow may answer
+the cells that the signals drive. What one flow carries and the other does not moves a signal
+against its gradient, and diffusion takes that up.
 -/
 
 @[expose] public noncomputable section
@@ -489,6 +492,66 @@ theorem IsCarried.norm_sub_le (signal : device.IsCarried level D v u T p g)
   change ⟪g s - g' s, (w s).1.fst⟫ + ⟪F s - F' s, (w s).1.snd⟫ ≤ _
   rw [still, add_zero, s_eq s_mem]
   exact real_inner_le_norm _ _
+
+/-- **Near flows carry signals to near places.** Two signals that two flows carry differ in the
+square mean by at most what they differ by at the start, what is made of them differently, and `M`
+times what the flows differ by, where `M` is above one of the signals. -/
+theorem IsCarried.sq_norm_sub_le {u' : ℝ → device.Flow}
+    (signal : device.IsCarried level D v u T p g) (signal' : device.IsCarried level D v u' T p' g')
+    (D_pos : 0 < D) (v_nonneg : 0 ≤ v)
+    (u_square : MemLp u 2 (MeasureTheory.volume.restrict (Icc 0 T)))
+    (u'_square : MemLp u' 2 (MeasureTheory.volume.restrict (Icc 0 T)))
+    (g_square : MemLp g 2 (MeasureTheory.volume.restrict (Icc 0 T)))
+    (g'_square : MemLp g' 2 (MeasureTheory.volume.restrict (Icc 0 T))) {M : ℝ} (M_nonneg : 0 ≤ M)
+    (p'_le : ∀ t ∈ Icc 0 T, ∀ᵐ x ∂device.volume, |(p' t).fst x| ≤ M) :
+    ∀ t ∈ Icc 0 T, ‖(p t).fst - (p' t).fst‖ ^ 2 ≤ (‖(p 0).fst - (p' 0).fst‖ ^ 2 +
+      (∫ s in Icc 0 T, (‖g s - g' s‖ + M * ‖u s - u' s‖) ^ 2) / D) * Real.exp (2 * D * t) := by
+  intro t t_mem
+  have T_nonneg : 0 ≤ T := t_mem.1.trans t_mem.2
+  obtain ⟨F, flux⟩ := signal.exists_isFlux u_square
+  obtain ⟨F', flux'⟩ := signal'.exists_isFlux u'_square
+  -- what the difference of the flows carries of the second signal
+  obtain ⟨E, more, E_le⟩ := Device.exists_isFlux signal'.square_integrable (.of_forall p'_le)
+    (u_square.sub u'_square)
+  obtain ⟨N, le⟩ := signal.bounded
+  obtain ⟨w, w_square, w_eq⟩ := exists_differences
+    (signal.square_integrable.sub signal'.square_integrable) (signal.sub_mem signal')
+  have law := isWeakLaw_differences T_nonneg (isWeakLaw_sub
+    (signal.isWeakLaw T_nonneg flux g_square) (signal'.isWeakLaw T_nonneg flux' g'_square)) w_eq
+  have bound := (isWeakForm_spread D_pos v_nonneg T).norm_sq_le law w_square (by
+    filter_upwards [w_eq] with s s_eq s_mem
+    exact congrArg WithLp.fst (s_eq s_mem)) (b := fun s => ‖g s - g' s‖ + M * ‖u s - u' s‖)
+    ((g_square.sub g'_square).norm.add ((u_square.sub u'_square).norm.const_mul M)) ?_ t t_mem
+  · exact (le_add_of_nonneg_right (mul_nonneg D_pos.le (intervalIntegral.integral_nonneg t_mem.1
+      fun _ _ => sq_nonneg _))).trans bound
+  filter_upwards [w_eq, flux.eq, flux'.eq, more.eq] with s s_eq s_flux s_flux' s_more s_mem
+  -- the first flow does nothing to what the signals differ by
+  have still : ⟪F s - F' s - E s, (w s).1.snd⟫ = 0 := by
+    refine Flow.inner_flux (u s) (M := N + M) ?_ ?_
+    · rw [s_eq s_mem]
+      filter_upwards [le s s_mem, p'_le s s_mem, Lp.coeFn_sub (p s).fst (p' s).fst]
+        with x first second difference
+      have difference : (p s - p' s).fst x = (p s).fst x - (p' s).fst x := difference
+      refine (congrArg abs difference).trans_le ?_
+      exact (abs_sub _ _).trans (add_le_add first second)
+    · rw [s_eq s_mem]
+      filter_upwards [s_flux s_mem, s_flux' s_mem, s_more s_mem, Lp.coeFn_sub (F s) (F' s),
+        Lp.coeFn_sub (F s - F' s) (E s), Lp.coeFn_sub (p s).fst (p' s).fst,
+        Lp.coeFn_sub (u s).1 (u' s).1] with x one two three four five six seven
+      have six : ((p - p') s).fst x = (p s).fst x - (p' s).fst x := six
+      have seven : ((u - u') s).1 x = (u s).1 x - (u' s).1 x := seven
+      rw [five, Pi.sub_apply, four, Pi.sub_apply, one, two, three, six, seven, smul_sub, sub_smul]
+      abel
+  have value : ⟪F s - F' s, (w s).1.snd⟫ = ⟪E s, (w s).1.snd⟫ := by
+    rwa [inner_sub_left, sub_eq_zero] at still
+  change ⟪g s - g' s, (w s).1.fst⟫ + ⟪F s - F' s, (w s).1.snd⟫ ≤ _
+  rw [value, add_mul]
+  have E_le : ‖E s‖ ≤ M * ‖u s - u' s‖ := (E_le s).trans_eq (by rw [abs_of_nonneg M_nonneg]; rfl)
+  exact add_le_add
+    ((real_inner_le_norm _ _).trans (mul_le_mul_of_nonneg_left
+      (WithLp.norm_fst_le _ (w s).1) (norm_nonneg _)))
+    ((real_inner_le_norm _ _).trans (mul_le_mul E_le
+      (WithLp.norm_snd_le _ (w s).1) (norm_nonneg _) (by positivity)))
 
 end Device
 

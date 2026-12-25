@@ -24,6 +24,10 @@ So cells never drive the fluid by resisting it, `Resistance.among`. They do push
 forces of their contacts and as they swim, but those do not depend on its velocity. Therefore the
 fluid among any cells has one flow, `existsUnique_among`, for given pressures at the ports as for a
 given flux through one of them.
+
+The flow follows the cells, `isLipschitzWithin_among`: cells that are near those of another colony,
+and push nearly as they do, stand in nearly the same flow. So cells that a flow moves and that
+change the flow by moving have one motion, as far as the flow has a say in it.
 -/
 
 @[expose] public section
@@ -147,5 +151,66 @@ theorem existsUnique_among (R : Device.Resistance device) (cells : ι → Obstru
     (K : Submodule ℝ (Lp ℝ³ 2 device.volume)) [CompleteSpace K]
     (v f : Lp ℝ³ 2 device.volume) : ∃! u, Resisted (R.among cells).op K v f u :=
   existsUnique_resisted (R.among cells).least_pos (fun w _ => (R.among cells).least_le w) v f
+
+/-! ### The flow follows the cells -/
+
+section Follows
+
+variable {E : Type*} [NormedAddCommGroup E] {bound : ℝ}
+
+omit [IsFiniteMeasure device.volume] in
+/-- Weighing follows the weights. -/
+theorem _root_.MicroSimulator.Device.isLipschitzWithin_weigh {w : E → Lp ℝ ∞ device.volume}
+    (w_near : IsLipschitzWithin bound w) : IsLipschitzWithin bound fun x => weigh (w x) := by
+  obtain ⟨K, K_nonneg, near⟩ := w_near
+  refine ⟨K, K_nonneg, fun x y x_le y_le => ?_⟩
+  rw [← weigh_sub]
+  exact (norm_weigh_le _).trans (near x y x_le y_le)
+
+namespace Obstruction
+
+variable {cell : E → Obstruction device} (w_near : IsLipschitzWithin bound fun x => (cell x).w)
+include w_near
+
+/-- How a cell spreads a vector follows its weights. -/
+theorem isLipschitzWithin_spread : IsLipschitzWithin bound fun x => (cell x).spread :=
+  (isLipschitzWithin_weigh w_near).clm_comp (.const _)
+
+/-- So does what it feels. -/
+theorem isLipschitzWithin_feel : IsLipschitzWithin bound fun x => (cell x).feel := by
+  obtain ⟨K, K_nonneg, near⟩ := isLipschitzWithin_spread w_near
+  refine ⟨K, K_nonneg, fun x y x_le y_le => ?_⟩
+  unfold feel
+  rw [← map_sub, LinearIsometryEquiv.norm_map]
+  exact near x y x_le y_le
+
+/-- **What a cell does to the fluid follows the cell.** Where its weight, its drag, and what it
+resists of the velocity that it feels follow something, how it resists the fluid does. -/
+theorem isLipschitzWithin_resistance (ζ_near : IsLipschitzWithin bound fun x => (cell x).ζ)
+    (R_near : IsLipschitzWithin bound fun x => (cell x).R) :
+    IsLipschitzWithin bound fun x => (cell x).resistance := by
+  have spreads := isLipschitzWithin_spread w_near
+  have feels := isLipschitzWithin_feel w_near
+  exact (ζ_near.smul ((isLipschitzWithin_weigh w_near).sub (spreads.clm_comp feels))).add
+    (spreads.clm_comp (R_near.clm_comp feels))
+
+end Obstruction
+
+/-- **The flow among cells follows the cells.** Where every cell, the force on the fluid, and the
+flow that the ports state change little, the flow does. The floor and the ceiling hold it back at
+least as much whatever the cells do, so one constant serves for all colonies on a ball. -/
+theorem isLipschitzWithin_among (R : Device.Resistance device) {cells : E → ι → Obstruction device}
+    {K : Submodule ℝ (Lp ℝ³ 2 device.volume)} {v f u : E → Lp ℝ³ 2 device.volume}
+    (flows : ∀ x, Resisted (R.among (cells x)).op K (v x) (f x) (u x))
+    (w_near : ∀ i, IsLipschitzWithin bound fun x => (cells x i).w)
+    (ζ_near : ∀ i, IsLipschitzWithin bound fun x => (cells x i).ζ)
+    (R_near : ∀ i, IsLipschitzWithin bound fun x => (cells x i).R)
+    (v_near : IsLipschitzWithin bound v) (f_near : IsLipschitzWithin bound f) :
+    IsLipschitzWithin bound u :=
+  Resisted.isLipschitzWithin R.least_pos (fun x w _ => (R.among (cells x)).least_le w) flows
+    ((IsLipschitzWithin.const R.op).add (.sum fun i =>
+      Obstruction.isLipschitzWithin_resistance (w_near i) (ζ_near i) (R_near i))) v_near f_near
+
+end Follows
 
 end MicroSimulator

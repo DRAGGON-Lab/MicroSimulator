@@ -2,6 +2,7 @@ module
 
 public import Mathlib.Analysis.InnerProductSpace.LaxMilgram /- IsCoercive -/
 public import Mathlib.Analysis.InnerProductSpace.Projection.Basic /- complete subspaces -/
+public import MicroSimulator.Foundations.Lipschitz /- IsLipschitzWithin -/
 
 /-!
 # Motion against a resistance
@@ -20,6 +21,8 @@ through the port.
 `c ‖w‖²` for a `c > 0`, then there is one such velocity, `existsUnique_resisted`. It is bounded by
 the force and the given velocity, `Resisted.norm_le`, and it changes little where the resistance,
 the force, and the given velocity do, `Resisted.norm_sub_le`. The resistance need not be symmetric.
+So where these three follow something else, such as where the cells are, the velocity follows it as
+well, `Resisted.isLipschitzWithin`.
 -/
 
 @[expose] public section
@@ -104,6 +107,32 @@ theorem _root_.MicroSimulator.existsUnique_resisted [CompleteSpace K] (c_pos : 0
     have near := other.norm_sub_le c_pos resists now
     simp only [sub_self, norm_zero, zero_mul, mul_zero, add_zero, zero_div] at near
     exact sub_eq_zero.mp (norm_le_zero_iff.mp near)
+
+/-- **The velocity follows what the resistance, the force, and the given velocity follow.** One
+`c > 0` bounds from below what each resistance takes. -/
+theorem isLipschitzWithin {E : Type*} [NormedAddCommGroup E] {B : E → H →L[ℝ] H} {v f u : E → H}
+    {R : ℝ} (c_pos : 0 < c) (resists : ∀ x, ∀ w ∈ K, c * ‖w‖ ^ 2 ≤ ⟪B x w, w⟫)
+    (now : ∀ x, Resisted (B x) K (v x) (f x) (u x)) (hB : IsLipschitzWithin R B)
+    (hv : IsLipschitzWithin R v) (hf : IsLipschitzWithin R f) : IsLipschitzWithin R u := by
+  obtain ⟨b, b_nonneg, B_le⟩ := hB.exists_le
+  obtain ⟨V, V_nonneg, v_le⟩ := hv.exists_le
+  obtain ⟨N, N_nonneg, f_le⟩ := hf.exists_le
+  obtain ⟨β, β_nonneg, B_near⟩ := hB
+  obtain ⟨ν, ν_nonneg, v_near⟩ := hv
+  obtain ⟨φ, φ_nonneg, f_near⟩ := hf
+  let U := (N + b * V) / c + V
+  refine ⟨(φ + β * U + b * ν) / c + ν, by positivity, fun x y x_le y_le => ?_⟩
+  have u_le : ‖u y‖ ≤ U := ((now y).norm_le c_pos (resists y)).trans (by
+    simp only [U]
+    gcongr
+    exacts [f_le y y_le, B_le y y_le, v_le y y_le, v_le y y_le])
+  calc ‖u x - u y‖ ≤ (‖f x - f y‖ + ‖B x - B y‖ * ‖u y‖ + ‖B x‖ * ‖v x - v y‖) / c + ‖v x - v y‖ :=
+        (now x).norm_sub_le c_pos (resists x) (now y)
+    _ ≤ (φ * ‖x - y‖ + β * ‖x - y‖ * U + b * (ν * ‖x - y‖)) / c + ν * ‖x - y‖ := by
+        gcongr
+        exacts [f_near x y x_le y_le, B_near x y x_le y_le, B_le x x_le, v_near x y x_le y_le,
+          v_near x y x_le y_le]
+    _ = _ := by ring
 
 end Resisted
 
