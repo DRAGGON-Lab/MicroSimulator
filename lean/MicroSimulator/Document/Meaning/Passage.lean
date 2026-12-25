@@ -1,14 +1,15 @@
 module
 
 public import MicroSimulator.Document.Check.Passage /- isWay -/
-public import MicroSimulator.Document.Meaning.Region /- Shape.region -/
+public import MicroSimulator.Document.Meaning.Gap /- Shape.region, Lattice.gap_mem -/
 public import MicroSimulator.Flow.Shallow.Passage /- Leads -/
 
 /-!
 # A way through a chamber is one
 
 `Lattice.isWay` is a computation on fractions. This module proves what it means: where it finds a
-way along an axis, a uniform flow along that axis gets through the device, `guide_ne_zero_of_isWay`.
+way along an axis, an even force along that axis does work on some flow through the device,
+`Lattice.exists_inner_ne_zero_of_isWay`, so fluid gets through.
 
 A column that touches no wall is a box of fluid, `boxRegion_subset_of_isFree`, so within it every
 face leads to every other. Two columns side by side share a face. The first face of the way lies in
@@ -106,12 +107,7 @@ theorem subset_cut {wall : Wall} (spared : wall.spares a b)
       simp only [spares, decide_eq_true_eq] at spared
       refine fun x x_mem => ⟨inside x_mem, fun near => ?_⟩
       have near : ‖planar (x - o)‖ ≤ (radius : ℚ) ∧ |x 2 - (center 2 : ℝ)| ≤ (half : ℚ) := by
-        have closed : IsClosed {x : ℝ³ | ‖planar (x - o)‖ ≤ (radius : ℚ) ∧
-            |(x - o) 2| ≤ (half : ℚ)} := by
-          have offset : Continuous fun x : ℝ³ => x - o := continuous_id.sub continuous_const
-          exact (isClosed_le (continuous_planar.comp offset).norm continuous_const).inter
-            (isClosed_le ((PiLp.continuous_apply 2 _ 2).comp offset).abs continuous_const)
-        exact closed.closure_subset_iff.mpr (fun y y_mem => ⟨y_mem.1.le, y_mem.2.le⟩) near
+        exact (closure_dishRegion radius_pos (Rat.cast_pos.mpr half.2)).subset near
       obtain ⟨flat, height⟩ := near
       obtain ⟨below, above⟩ := abs_le.mp height
       rcases spared with apart | apart | apart
@@ -175,15 +171,15 @@ variable {lattice : Lattice} {walls : List Wall} {axis : Fin 3} {column next : C
 /-- The lower corner of a column, as a point of space. -/
 noncomputable def columnLow (lattice : Lattice) (walls : List Wall) (column : Column)
     (i : Fin 3) : ℝ :=
-  lattice.lower (lattice.gap walls) column i
+  lattice.lower (lattice.layer walls) column i
 
 /-- Its upper corner. -/
 noncomputable def columnHigh (lattice : Lattice) (walls : List Wall) (column : Column)
     (i : Fin 3) : ℝ :=
-  lattice.upper (lattice.gap walls) column i
+  lattice.upper (lattice.layer walls) column i
 
-/-- A column has a width along each axis, where the gap has a height. -/
-theorem columnLow_lt_columnHigh (wide : (lattice.gap walls).1 < (lattice.gap walls).2) (i : Fin 3) :
+/-- A column has a width along each axis. -/
+theorem columnLow_lt_columnHigh (i : Fin 3) :
     lattice.columnLow walls column i < lattice.columnHigh walls column i := by
   have h0 := (lattice.spacing 0).2
   have h1 := (lattice.spacing 1).2
@@ -195,24 +191,24 @@ theorem columnLow_lt_columnHigh (wide : (lattice.gap walls).1 < (lattice.gap wal
   · change lattice.bottom 1 + column.2 * (lattice.spacing 1 : ℚ) <
       lattice.bottom 1 + (column.2 + 1) * (lattice.spacing 1 : ℚ)
     linarith
-  · exact wide
+  · exact lt_add_of_pos_right _ (lattice.lowest walls).2
 
-/-- The gap lies within the lattice. -/
-theorem gap_mem (walls : List Wall) :
-    lattice.bottom 2 ≤ (lattice.gap walls).1 ∧ (lattice.gap walls).2 ≤ lattice.top 2 := by
+/-- The fluid is nowhere deeper than the gap. -/
+theorem lowest_le_depth : lattice.lowest walls ≤ lattice.depth walls := by
+  unfold lowest
+  generalize lattice.gap walls = gap
+  generalize lattice.depth walls = whole
   induction walls with
-  | nil => exact ⟨le_rfl, le_rfl⟩
-  | cons wall walls within =>
-    obtain ⟨low, high⟩ := within
-    cases wall with
-    | plane | sphere => exact ⟨low, high⟩
-    | box _ _ holdsCells | cylinder _ _ _ holdsCells =>
-      cases holdsCells with
-      | false => exact ⟨low, high⟩
-      | true => exact ⟨low.trans (le_max_left _ _), (min_le_left _ _).trans high⟩
+  | nil => exact le_rfl
+  | cons wall walls most =>
+    simp only [List.foldr_cons]
+    cases wall.clearance gap with
+    | none => exact most
+    | some => exact (min_le_right _ _).trans most
 
 /-- **A free column is fluid.** -/
-theorem boxRegion_subset_of_isFree (free : lattice.isFree walls column) {device : Device Side}
+theorem boxRegion_subset_of_isFree (wide : (lattice.gap walls).1 < (lattice.gap walls).2)
+    (free : lattice.isFree walls column) {device : Device Side}
     (whole : device.Ω = boxRegion lattice.low lattice.high) :
     boxRegion (lattice.columnLow walls column) (lattice.columnHigh walls column) ⊆
       (Wall.cutAll device walls).Ω := by
@@ -221,17 +217,21 @@ theorem boxRegion_subset_of_isFree (free : lattice.isFree walls column) {device 
   refine Wall.subset_cutAll spares ?_
   rw [whole]
   obtain ⟨above, below⟩ := lattice.gap_mem walls
+  have top : (lattice.layer walls).2 ≤ lattice.top 2 := by
+    have most : (lattice.lowest walls : ℚ) ≤ lattice.depth walls := lattice.lowest_le_depth
+    rw [depth, dite_eq_left wide] at most
+    exact (le_sub_iff_add_le'.mp most).trans below
   have within (n N : ℕ) (h : ℚ) (h_pos : 0 < h) (less : n < N) :
       (n : ℚ) * h ≥ 0 ∧ ((n : ℚ) + 1) * h ≤ N * h :=
     ⟨by positivity, mul_le_mul_of_nonneg_right (by exact_mod_cast less) h_pos.le⟩
   obtain ⟨from0, to0⟩ := within _ _ _ (lattice.spacing 0).2 first
   obtain ⟨from1, to1⟩ := within _ _ _ (lattice.spacing 1).2 second
-  have corner (i : Fin 3) : lattice.bottom i ≤ lattice.lower (lattice.gap walls) column i ∧
-      lattice.upper (lattice.gap walls) column i ≤ lattice.top i := by
+  have corner (i : Fin 3) : lattice.bottom i ≤ lattice.lower (lattice.layer walls) column i ∧
+      lattice.upper (lattice.layer walls) column i ≤ lattice.top i := by
     fin_cases i
     · exact ⟨le_add_of_nonneg_right from0, add_le_add_right to0 _⟩
     · exact ⟨le_add_of_nonneg_right from1, add_le_add_right to1 _⟩
-    · exact ⟨above, below⟩
+    · exact ⟨above, top⟩
   refine fun x x_mem i => ⟨?_, ?_⟩
   · rw [low_eq]
     exact (Rat.cast_le.mpr (corner i).1).trans_lt (x_mem i).1
@@ -290,23 +290,23 @@ theorem leads_of_isRest (wide : (lattice.gap walls).1 < (lattice.gap walls).2)
   induction rest generalizing column i upper with
   | nil =>
     simp only [Lattice.isRest, Bool.and_eq_true, decide_eq_true_eq] at isRest
-    exact ⟨column, isRest.1, isRest.2, .box bounded (columnLow_lt_columnHigh wide)
-      (boxRegion_subset_of_isFree isRest.1 whole) _ _ _ _⟩
+    exact ⟨column, isRest.1, isRest.2, .box bounded columnLow_lt_columnHigh
+      (boxRegion_subset_of_isFree wide isRest.1 whole) _ _ _ _⟩
   | cons next rest farther =>
     simp only [Lattice.isRest, Bool.and_eq_true] at isRest
     obtain ⟨⟨free, beside⟩, isRest⟩ := isRest
     obtain ⟨j, out, into, same⟩ := lattice.exists_mean_eq (walls := walls) beside
     obtain ⟨last, last_free, far, leads⟩ := farther isRest j into
     rw [← same] at leads
-    exact ⟨last, last_free, far, .trans (.box bounded (columnLow_lt_columnHigh wide)
-      (boxRegion_subset_of_isFree free whole) i j upper out) leads⟩
+    exact ⟨last, last_free, far, .trans (.box bounded columnLow_lt_columnHigh
+      (boxRegion_subset_of_isFree wide free whole) i j upper out) leads⟩
 
-/-- **A way that is found lets fluid through.** -/
-theorem guide_ne_zero_of_isWay {way : List Column} (isWay : lattice.isWay walls axis way)
+/-- **An even force does work along a way that is found.** -/
+theorem exists_inner_ne_zero_of_isWay {way : List Column} (isWay : lattice.isWay walls axis way)
     {device : Device Side} (whole : device.Ω = boxRegion lattice.low lattice.high)
     (isOpen : ∀ upper, device.port ⟨axis, upper⟩ = lattice.face ⟨axis, upper⟩) :
-    (Wall.cutAll device walls).guide ((Wall.cutAll device walls).uniformVelocity
-      (EuclideanSpace.single axis 1)) ≠ 0 := by
+    ∃ w : (Wall.cutAll device walls).Flow, ⟪(Wall.cutAll device walls).uniformVelocity
+      (EuclideanSpace.single axis 1), w.1⟫ ≠ 0 := by
   cases way with
   | nil => simp [Lattice.isWay] at isWay
   | cons column rest =>
@@ -335,11 +335,11 @@ theorem guide_ne_zero_of_isWay {way : List Column} (isWay : lattice.isWay walls 
           x axis = (if upper then lattice.columnHigh walls column axis
             else lattice.columnLow walls column axis) → φ x = v) :
         lattice.mean walls column axis upper φ = v :=
-      faceMean_eq (columnLow_lt_columnHigh wide)
-        (by split_ifs; exacts [right_mem_Icc.mpr (columnLow_lt_columnHigh wide _).le,
-          left_mem_Icc.mpr (columnLow_lt_columnHigh wide _).le])
-        fun x x_mem => on x (closure_mono (boxRegion_subset_of_isFree free whole) x_mem)
-    refine leads.guide_ne_zero bounded (fun φ test => ?_) fun φ _ along => ?_
+      faceMean_eq columnLow_lt_columnHigh
+        (by split_ifs; exacts [right_mem_Icc.mpr (columnLow_lt_columnHigh _).le,
+          left_mem_Icc.mpr (columnLow_lt_columnHigh _).le])
+        fun x x_mem => on x (closure_mono (boxRegion_subset_of_isFree wide free whole) x_mem)
+    refine leads.exists_inner_ne_zero bounded (fun φ test => ?_) fun φ _ along => ?_
     · have none (upper : Bool) (x : ℝ³) (x_mem : x ∈ closure (Wall.cutAll device walls).Ω)
           (x_eq : x axis = if upper then lattice.high axis else lattice.low axis) : φ x = 0 :=
         (eventually_nhdsSet_iff_forall.mp (test.at_port ⟨axis, upper⟩) x (Wall.mem_port

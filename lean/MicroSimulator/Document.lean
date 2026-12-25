@@ -17,6 +17,7 @@ public import MicroSimulator.Document.Check.Sound
 public import MicroSimulator.Document.Check.Bounded
 public import MicroSimulator.Document.Meaning.Schedule
 public import MicroSimulator.Document.Meaning.Region
+public import MicroSimulator.Document.Meaning.Gap
 public import MicroSimulator.Document.Meaning.Passage
 public import MicroSimulator.Document.Meaning.Ports
 public import MicroSimulator.Document.Meaning.Contact
@@ -47,11 +48,12 @@ a chamber.
 
 **What a document means.** `Meaning.Basic` is the coupled model that a document describes. `Contact`
 turns its walls and stiffnesses into the surfaces and pairs that push its cells. `Region` is the
-part of space that its fluid fills, and `Meaning.Passage` proves that a way which the check finds
-lets fluid through. `Schedule` and `Ports` give what flows through its device, `Meeting` the rate at
-which neighbors change the strain of a cell, and `Shedding` the place at which a particle of matrix
-starts. `Counts` says what the descendants of a cell can hold once divisions have dealt its counts
-out and reactions have changed them, and `Start` gives the states that a document may start from.
+part of space that its fluid fills, `Gap` is the depth of the fluid over each place and what it
+resists, and `Meaning.Passage` proves that a way which the check finds lets fluid through.
+`Schedule` and `Ports` give what flows through its device, `Meeting` the rate at which neighbors
+change the strain of a cell, and `Shedding` the place at which a particle of matrix starts. `Counts`
+says what the descendants of a cell can hold once divisions have dealt its counts out and reactions
+have changed them, and `Start` gives the states that a document may start from.
 
 `Accepted` holds documents that pass the check, and `Refused` rules that the language can state and
 no colony can follow. That a document which passes is well-posed is proved in `WellPosedness`.

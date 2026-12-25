@@ -16,7 +16,7 @@ public import MicroSimulator.WellPosedness.Statement /- IsWellPosed -/
 * What it *describes* is `Model.coupled`, the laws of growth, chemistry, transport, and division
   that the document stands for, and the states in `Model.starts`, among them its founders. They
   are those of `Model.resolved`, in which each species that the document assigns a value has its
-  rule in its place, and a layout of one height is the chamber that it draws.
+  rule in its place, and a layout is the chamber that it draws.
 * *Well-posed* is `CoupledModel.IsWellPosed`: one history for almost all draws, one distribution at
   each time, and continuous dependence on the start.
 

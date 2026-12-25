@@ -197,13 +197,13 @@ def uncoveredDevice : List String :=
   | .chamber _ lattice _ ports =>
     need (lattice.isSome || (model.names.signals = 0 && ports.isEmpty))
       "signals or ports in a Chamber with no lattice" ++
-    need model.environment.device.isEven
+    need model.environment.device.isGap
       ("walls that block signals inside the lattice of a Chamber with ports, where a wall does " ++
-        "not stand from floor to ceiling or no way is found from a port that states a speed") ++
+        "not hang from the ceiling or no way is found from a port that states a speed") ++
     need (ports.all fun port => port.span.isNone && port.reservoir.isNone)
       "a port of a Chamber onto a reservoir or on part of a side"
   | .dish .. => []
-  | .layout .. => ["a Layout whose boxes differ in height, or with resolvedFlow"]
+  | .layout .. => ["a Layout with resolvedFlow"]
 
 theorem uncoveredDevice_eq_nil : model.uncoveredDevice = [] ↔ model.coversDevice := by
   cases device : model.environment.device <;>

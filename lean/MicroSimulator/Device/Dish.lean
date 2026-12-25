@@ -97,6 +97,22 @@ theorem nearestInDish_mem (W_pos : 0 < W) (a_pos : 0 < a) (x : ℝ³) :
   have z_le : |z| ≤ a := abs_held_le a_pos.le _
   constructor <;> nlinarith [norm_nonneg h, abs_nonneg z]
 
+/-- **The closed dish** is the dish with its barrel and its caps. -/
+theorem closure_dishRegion (W_pos : 0 < W) (a_pos : 0 < a) :
+    closure (dishRegion o W a) = {x | ‖planar (x - o)‖ ≤ W ∧ |(x - o) 2| ≤ a} := by
+  refine subset_antisymm ?_ fun x ⟨side, height⟩ => ?_
+  · have offset : Continuous fun x : ℝ³ => x - o := continuous_id.sub continuous_const
+    exact closure_minimal (fun x x_mem => ⟨x_mem.1.le, x_mem.2.le⟩)
+      ((isClosed_le (continuous_planar.comp offset).norm continuous_const).inter
+        (isClosed_le ((PiLp.continuous_apply 2 _ 2).comp offset).abs continuous_const))
+  · have still : nearestInDish o W a x = x := by
+      have height_eq : held a ((x - o) 2) = (x - o) 2 := by
+        rw [held, min_eq_right (abs_le.mp height).2, max_eq_right (abs_le.mp height).1]
+      rw [nearestInDish, heldInBall_eq side, height_eq]
+      ext i
+      fin_cases i <;> simp [atHeight, planar]
+    exact still ▸ nearestInDish_mem W_pos a_pos x
+
 /-- **The nearest point of a dish** moves no farther than its point. -/
 theorem lipschitzWith_nearestInDish (W_nonneg : 0 ≤ W) :
     LipschitzWith 1 (nearestInDish o W a) := by

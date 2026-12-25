@@ -33,8 +33,8 @@ document therefore states it for each strain, joined to its own condition of dea
 
 ## Layouts
 
-A layout says the same as a chamber too, if the boxes that it draws have one height. The resolved
-document has that chamber, `Shape.written`.
+A layout says the same as a chamber too, whose walls hang down to the boxes that it draws. The
+resolved document has that chamber, `Shape.written`.
 -/
 
 @[expose] public section
@@ -237,7 +237,7 @@ namespace Model
 variable (model : Model)
 
 /-- **The document without assignments**, which says the same. Each strain states the condition on
-which the environment removes its cells, and a layout of one height is written out as a chamber. -/
+which the environment removes its cells, and a layout is written out as a chamber. -/
 def resolved : Model :=
   { model with
     strain := fun s => (model.strain s).resolved model.environment.removal

@@ -314,6 +314,12 @@ def across (statesSpeed : Bool) : List (Port names) :=
 #guard (aroundPillar (across false)).validates
 -- and so does fluid that a stated speed drives
 #guard (aroundPillar (across true)).validates
+/-- A pillar that hangs from the ceiling to the stated height above the floor. -/
+def hanging (height : Positive) : Wall :=
+  .cylinder ![7, 7, 19 / 2 + height - 1 / 2] ⟨1, by norm_num⟩ ⟨19 / 2, by norm_num⟩ false
+
+-- fluid passes under a pillar that hangs from the ceiling
+#guard (among [hanging ⟨2, by norm_num⟩] (across true)).validates
 -- fluid that passes over a low pillar has no meaning in the library
 #guard (among [pillar ⟨2, by norm_num⟩] (across false)).isSound
 #guard !(among [pillar ⟨2, by norm_num⟩] (across false)).isCovered
@@ -372,8 +378,24 @@ def laidOut (boxes : List Drawn) (span : Option (ℚ × ℚ) := none) : Model :=
 -- a port has to open onto fluid, and a box to lie in the window
 #guard !(laidOut rooms (some (50, 60))).environment.device.isDrawn
 #guard !(laidOut (drawn 0 0 170 10 :: rooms)).environment.device.isDrawn
--- a room of another height has no meaning in the library, nor has a channel that ends in a wall
-#guard !(laidOut [drawn 0 0 40 240, drawn 40 105 160 135 2]).resolved.isCovered
+
+/-- Boxes of several heights, some of which overlap. -/
+def steps : List Drawn :=
+  [drawn 0 0 40 240, drawn 40 105 160 135 2, drawn 80 20 120 105 2, drawn 100 120 140 200 4,
+    drawn 20 30 60 50 3]
+
+-- the walls that the engine builds for them
+#guard corners ((Layout.walls steps ![160, 240] 10 6).getD []) =
+  [[105, 5, 3, 65, 15, 13], [60, 25, 3, 20, 5, 13], [100, 125 / 2, 9, 20, 85 / 2, 7],
+    [145, 125 / 2, 3, 25, 85 / 2, 13], [50, 40, 19 / 2, 10, 10, 13 / 2], [70, 40, 3, 10, 10, 13],
+    [60, 155 / 2, 3, 20, 55 / 2, 13], [105, 225 / 2, 9, 65, 15 / 2, 7],
+    [70, 255 / 2, 9, 30, 15 / 2, 7], [120, 160, 10, 20, 40, 6], [155, 255 / 2, 9, 15, 15 / 2, 7],
+    [70, 335 / 2, 3, 30, 65 / 2, 13], [155, 335 / 2, 3, 15, 65 / 2, 13], [105, 225, 3, 65, 25, 13],
+    [80, 120, 3, 80, 120, 3]]
+#guard (laidOut steps).validates
+-- fluid gets through a neck that is lower than the channel on either side
+#guard (laidOut [drawn 0 0 40 100, drawn 0 100 40 120 1, drawn 0 120 40 240]).validates
+-- a channel that ends in a wall cannot carry a speed
 #guard !(laidOut [drawn 0 0 40 100, drawn 0 120 40 240]).resolved.isCovered
 
 /-- The culture in a dish of the stated radius, which is no deeper than a cell is wide. -/

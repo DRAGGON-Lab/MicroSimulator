@@ -222,21 +222,10 @@ def portAt : Shape names → Side → Option (Port names)
   | .chamber _ (some _) _ ports, side => ports.find? (·.side = side)
   | _, _ => none
 
-/-- **The depth of the fluid** between the floor of a chamber and its ceiling. -/
-def depth : Shape names → ℚ
-  | .chamber walls (some lattice) blocks _ =>
-    let gap := lattice.gap (if blocks then walls else [])
-    gap.2 - gap.1
-  | _ => 0
-
 /-- How long the region of a device is along an axis. -/
 def length : Shape names → Fin 3 → ℚ
   | .chamber _ (some lattice) _ _, axis => lattice.length axis
   | _, _ => 0
-
-/-- **How fast a pressure drives the fluid** along an axis, `H² / (12 μ L)`. -/
-def conductance (μ : ℚ) (shape : Shape names) (axis : Fin 3) : ℚ :=
-  shape.depth ^ 2 / (12 * μ * shape.length axis)
 
 /-- **The region of a device.** A chamber without a lattice carries no signals, and is all of
 space. -/

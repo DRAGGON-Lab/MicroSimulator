@@ -1,6 +1,5 @@
 biopixel.model.json: refused
   strain donor assigns GFP, and recipient, which its cells become, does not
-  not covered: a Layout whose boxes differ in height, or with resolvedFlow
 chamber.model.json: proved
 colony.model.json: proved
 cpp-colony.model.json: proved
@@ -22,7 +21,7 @@ example-named-channels.model.json: proved
 example-replay-demo.model.json: proved
 free-space.model.json: proved
 layout.model.json: not yet proved
-  not covered: a Layout whose boxes differ in height, or with resolvedFlow
+  not covered: a Layout with resolvedFlow
 minimal.model.json: proved
 reservoir.model.json: not yet proved
   not covered: a port of a Chamber onto a reservoir or on part of a side
@@ -39,7 +38,6 @@ tutorial-biophysics-short-cells.model.json: proved
 tutorial-biophysics-two-types.model.json: proved
 tutorial-biophysics.model.json: proved
 tutorial-biopixel-trap.model.json: not yet proved
-  not covered: a Layout whose boxes differ in height, or with resolvedFlow
   not covered: a flow that is solved again as the cells move
 tutorial-chemotaxis.model.json: proved
 tutorial-conjugation.model.json: proved

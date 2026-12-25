@@ -2,7 +2,7 @@ module
 
 public import Mathlib.Data.Rat.Floor /- ⌈⌉₊ -/
 public import MicroSimulator.Document.Check.Bound /- Bound, Expression.bound, isSoundCondition -/
-public import MicroSimulator.Document.Check.Passage /- Shape.isEven -/
+public import MicroSimulator.Document.Check.Passage /- Shape.isGap -/
 public import MicroSimulator.Document.Format.Resolved /- Model, Model.resolved -/
 
 /-!
@@ -13,7 +13,7 @@ document. The aim of the library is the theorem that every document that passes 
 well-posed model, so the check asks for what the proof needs and for what a document can show.
 
 A species that a rule holds at a value stands for that rule, so the check first writes these rules
-out. `Model.isSettled` asks that this can be done. It also writes a layout of one height out as the
+out. `Model.isSettled` asks that this can be done. It also writes a layout out as the
 chamber that it draws, if `Shape.isDrawn` says that it can be built. The rest of the check is of the
 document that results, `Model.resolved`.
 
@@ -760,16 +760,16 @@ other. -/
 def coversStrain (strain : Strain model.names) : Bool :=
   strain.diffusionInside.1 = 1
 
-/-- A device is covered: a floor, a dish, or a chamber, as which a layout of one height is written.
+/-- A device is covered: a floor, a dish, or a chamber, as which a layout is written.
 A model with signals or ports has a region for them, and a port of a chamber opens its whole side.
 Walls that block signals may stand anywhere in a chamber without ports, and in one with ports they
-leave a gap of one depth to the fluid. -/
+leave a gap to the fluid, over one floor. -/
 def coversDevice : Bool :=
   match model.environment.device with
   | .substrate => model.names.signals = 0
   | .chamber _ lattice _ ports =>
     (lattice.isSome || (model.names.signals = 0 && ports.isEmpty)) &&
-      model.environment.device.isEven &&
+      model.environment.device.isGap &&
       ports.all fun port => port.span.isNone && port.reservoir.isNone
   | .dish .. => true
   | .layout .. => false

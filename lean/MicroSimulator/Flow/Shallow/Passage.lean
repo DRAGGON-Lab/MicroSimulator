@@ -1,7 +1,7 @@
 module
 
 public import MicroSimulator.Device.Channel /- integral_inner_gradient_faces -/
-public import MicroSimulator.Flow.Shallow.Straight /- guide, uniformVelocity -/
+public import MicroSimulator.Flow.Shallow.Straight /- uniformVelocity, exists_cutoff -/
 
 /-!
 # A way through for the fluid
@@ -20,8 +20,8 @@ second less that over the first. Two facts make it easy to find ways.
   of the face that fluid leaves by less that of the one it enters by is the flow.
 * **Ways join**, `Device.Leads.trans`. Two boxes that share a face have the same mean over it.
 
-A way from one port to another at a distance along an axis lets a uniform flow along that axis
-through, `Device.Leads.guide_ne_zero`.
+Along a way from one port to another at a distance along an axis, an even force along that axis does
+work, `Device.Leads.exists_inner_ne_zero`, so it drives a flow.
 -/
 
 @[expose] public section
@@ -145,13 +145,13 @@ theorem box (bounded : Bornology.IsBounded device.Ω) (ordered : ∀ i, a i < b 
     face i upper smooth]
   ring
 
-/-- **A way through lets a uniform flow pass**: from a port to another that lies at another
-coordinate `axis`. -/
-theorem guide_ne_zero (bounded : Bornology.IsBounded device.Ω) (way : device.Leads M M')
+/-- **An even force does work on some flow** where there is a way from a port to another that lies
+at another coordinate `axis`. -/
+theorem exists_inner_ne_zero (bounded : Bornology.IsBounded device.Ω) (way : device.Leads M M')
     (closed : ∀ φ, device.IsTestSolute 0 φ → M φ = 0 ∧ M' φ = 0) {axis : Fin 3}
     (apart : ∀ φ : ℝ³ → ℝ, ContDiff ℝ ∞ φ → (∀ x ∈ closure device.Ω, φ x = x axis) →
       M φ ≠ M' φ) :
-    device.guide (device.uniformVelocity (EuclideanSpace.single axis 1)) ≠ 0 := by
+    ∃ w : device.Flow, ⟪device.uniformVelocity (EuclideanSpace.single axis 1), w.1⟫ ≠ 0 := by
   have finite : IsFiniteMeasure device.volume := ⟨by simpa using bounded.measure_lt_top⟩
   obtain ⟨u, ⟨U, u_le⟩, moves⟩ := way
   have flow : u ∈ device.boundedFlows.topologicalClosure := mem_flow u_le fun φ test => by
@@ -170,13 +170,11 @@ theorem guide_ne_zero (bounded : Bornology.IsBounded device.Ω) (way : device.Le
       simp [EuclideanSpace.inner_single_left]
     · filter_upwards [χ_one x (subset_closure x_mem)] with y one
       simp [one]
-  intro none
+  refine ⟨⟨u, flow⟩, fun zero => ?_⟩
   refine apart _ smooth (fun x x_mem => ?_) (sub_eq_zero.mp ?_).symm
   · rw [(χ_one x x_mem).self_of_nhds, one_mul]
   rw [← moved]
-  have zero : ⟪device.uniformVelocity (EuclideanSpace.single axis 1), u⟫ = 0 := by
-    rw [← inner_guide _ ⟨u, flow⟩, none]
-    exact inner_zero_left _
+  change ⟪device.uniformVelocity (EuclideanSpace.single axis 1), u⟫ = 0 at zero
   rw [← zero, real_inner_comm, L2.inner_def]
   refine integral_congr_ae ?_
   filter_upwards [device.coeFn_uniformVelocity (EuclideanSpace.single axis 1),

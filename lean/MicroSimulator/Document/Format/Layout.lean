@@ -6,23 +6,24 @@ public import MicroSimulator.Document.Format.Model /- Shape, Wall, Lattice -/
 # A layout as a chamber
 
 A layout draws the fluid of a device as boxes on a common floor, and everything else in its window
-is solid. Where the boxes have one height, it says the same as a chamber that states its walls:
+is solid. It says the same as a chamber that states its walls:
 
-* a floor and a ceiling,
+* a floor, and a ceiling at the height of the tallest box,
 * the box of the window, which holds the cells,
-* a block wherever no fluid is drawn, which keeps them out and which signals do not pass.
+* a block wherever the fluid does not reach the ceiling, which keeps cells out and which signals do
+  not pass. It hangs from the ceiling down to the tallest box there, or to the floor where no fluid
+  is drawn.
 
 `Shape.written` writes a layout out as that chamber, and the laws of a layout are those of the
 chamber. The engine builds the same walls.
 
-The edges of the boxes divide the window into rectangles, each of which is fluid or solid. Solid
-ones that lie side by side along `x` join into a *run*, and runs that repeat along `y` into a
-*block*.
-Blocks stand proud of the floor, the ceiling, and the sides of the window by the thickness of its
-walls, so that a cell pressed into one leaves it by the face through which it came.
+The edges of the boxes divide the window into rectangles, each with one height of fluid. Those lower
+than the ceiling that lie side by side along `x` at one height join into a *run*, and runs that
+repeat along `y` into a *block*. Blocks stand proud of the floor, the ceiling, and the sides of the
+window by the thickness of its walls, so that a cell pressed into one leaves it by the face through
+which it came.
 
-Boxes of several heights would need a flow whose velocity jumps where the depth does. A layout of
-such boxes stays as it is, and so does one whose flow is resolved.
+A layout whose flow is resolved stays as it is.
 -/
 
 @[expose] public section
@@ -44,28 +45,37 @@ def edges (axis : Fin 3) (size : ℚ) : List ℚ :=
 /-- The intervals between one edge and the next. -/
 def between (edges : List ℚ) : List (ℚ × ℚ) := edges.zip edges.tail
 
-/-- **Fluid is drawn at a point of the floor.** -/
-def isFluid (x y : ℚ) : Bool :=
-  boxes.any fun box => decide (box.1 0 < x ∧ x < box.2 0 ∧ box.1 1 < y ∧ y < box.2 1)
+/-- **How high the fluid is drawn** over a point of the floor: up to the top of the tallest box
+there, or not at all. -/
+def heightAt (x y : ℚ) : ℚ :=
+  boxes.foldr (fun box height =>
+    if box.1 0 < x ∧ x < box.2 0 ∧ box.1 1 < y ∧ y < box.2 1 then max (box.2 2) height
+    else height) 0
+
+/-- The height of the tallest box. -/
+def tallest : ℚ := boxes.foldr (fun box height => max (box.2 2) height) 0
 
 /-- The middle of an interval. -/
 def middle (interval : ℚ × ℚ) : ℚ := (interval.1 + interval.2) / 2
 
-/-- **The solid runs of a row**: its solid intervals, those side by side joined into one. -/
-def runs (columns : List (ℚ × ℚ)) (y : ℚ) : List (ℚ × ℚ) :=
+/-- **The runs of a row**, each an interval with the height of the fluid there: the intervals where
+the fluid does not reach the ceiling, those side by side at one height joined into one. -/
+def runs (columns : List (ℚ × ℚ)) (y : ℚ) : List ((ℚ × ℚ) × ℚ) :=
   columns.foldr (fun column rest =>
-    if isFluid boxes (middle column) y then rest
+    let height := heightAt boxes (middle column) y
+    if height = tallest boxes then rest
     else match rest with
       | next :: others =>
-        if next.1 = column.2 then (column.1, next.2) :: others else column :: next :: others
-      | [] => [column]) []
+        if next.1.1 = column.2 ∧ next.2 = height then ((column.1, next.1.2), height) :: others
+        else (column, height) :: next :: others
+      | [] => [(column, height)]) []
 
-/-- **The solid blocks of a window**, each by its spans along `x` and `y`: runs that repeat from row
-to row, joined into one. -/
-def blocks (size : Fin 2 → ℚ) : List ((ℚ × ℚ) × (ℚ × ℚ)) :=
+/-- **The blocks of a window**, each by its span along `x`, the height of the fluid below it, and
+its span along `y`: runs that repeat from row to row, joined into one. -/
+def blocks (size : Fin 2 → ℚ) : List (((ℚ × ℚ) × ℚ) × (ℚ × ℚ)) :=
   (between (edges boxes 1 (size 1))).foldr (fun row rest =>
     let runs := runs boxes (between (edges boxes 0 (size 0))) (middle row)
-    let continues (block : (ℚ × ℚ) × (ℚ × ℚ)) := runs.contains block.1 && block.2.1 = row.2
+    let continues (block : ((ℚ × ℚ) × ℚ) × (ℚ × ℚ)) := runs.contains block.1 && block.2.1 = row.2
     runs.map (fun run => match rest.find? fun block => block.1 = run && continues block with
       | some block => (run, (row.1, block.2.2))
       | none => (run, row)) ++ rest.filter (!continues ·)) []
@@ -77,15 +87,15 @@ def wall (low high : Fin 3 → ℚ) (holdsCells : Bool) : Option Wall :=
       (fun i => ⟨(high i - low i) / 2, half_pos (sub_pos.mpr (ordered i))⟩) holdsCells)
   else none
 
-/-- **The walls around the fluid** of a layout of the height `H`. -/
+/-- **The walls around the fluid** of a layout whose tallest box has the height `H`. -/
 def walls (size : Fin 2 → ℚ) (thickness H : ℚ) : Option (List Wall) := do
   let proud (length : ℚ) (span : ℚ × ℚ) : ℚ × ℚ :=
     (if span.1 = 0 then -thickness else span.1,
       if span.2 = length then length + thickness else span.2)
-  let solid ← (blocks boxes size).mapM fun (run, rows) =>
+  let solid ← (blocks boxes size).mapM fun ((run, height), rows) =>
     let x := proud (size 0) run
     let y := proud (size 1) rows
-    wall ![x.1, y.1, -thickness] ![x.2, y.2, H + thickness] false
+    wall ![x.1, y.1, if height = 0 then -thickness else height] ![x.2, y.2, H + thickness] false
   let window ← wall 0 ![size 0, size 1, H] true
   return .plane 0 ![0, 0, 1] :: .plane ![0, 0, H] ![0, 0, -1] :: solid ++ [window]
 
@@ -123,13 +133,11 @@ def port (size : Fin 2 → ℚ) (port : Port names) : Port names :=
   { port with span := port.span.filter fun span =>
       !(beside boxes size port.side).all fun fluid => decide (span.1 ≤ fluid.1 ∧ fluid.2 ≤ span.2) }
 
-/-- **The chamber that a layout draws**, if its boxes have one height. -/
+/-- **The chamber that a layout draws.** -/
 def chamber (size : Fin 2 → Positive) (thickness : ℚ) (ports : List (Port names)) :
     Option (Shape names) := do
-  let first ← boxes.head?
-  let H := first.2 2
+  let H := tallest boxes
   if H_pos : 0 < H then
-    guard (boxes.all fun box => box.2 2 = H)
     let walls ← walls boxes (fun axis => size axis) thickness H
     return .chamber walls (some (lattice boxes size ⟨H, H_pos⟩)) true
       (ports.map (port boxes fun axis => size axis))
@@ -153,8 +161,8 @@ namespace Shape
 
 variable {names : Vocabulary}
 
-/-- **A device with its walls written out**: a layout of one height as the chamber that it draws,
-and any other device as it is. -/
+/-- **A device with its walls written out**: a layout as the chamber that it draws, unless its flow
+is resolved, and any other device as it is. -/
 def written : Shape names → Shape names
   | .layout boxes size thickness ports false =>
     (Layout.chamber boxes size thickness ports).getD (.layout boxes size thickness ports false)

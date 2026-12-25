@@ -9,9 +9,13 @@ public import Std.Data.HashSet.Basic /- HashSet -/
 Where walls stand in a channel, a port can only carry the speed that it states if there is a way
 from it to the port at the other end. This module looks for one.
 
-It divides the channel into *columns*, one for each site of the lattice seen from above, that reach
-from the floor of the gap to its ceiling. A column is *free* if it touches no wall. A *way* is a
-list of free columns, each beside the next, from one end of the channel to the other.
+The fluid of a chamber lies in a *gap*. It stands on one floor, and walls hang from the ceiling,
+some down to the floor and others to a height above it, `Wall.hangs`. So the fluid over each place
+has a depth, and `Lattice.lowest` is the least that it has anywhere.
+
+The search divides the channel into *columns*, one for each site of the lattice seen from above,
+that reach from the floor to the height `lowest`. A column is *free* if it touches no wall. A *way*
+is a list of free columns, each beside the next, from one end of the channel to the other.
 
 `Lattice.search` finds a way if there is one, and nothing is proved of it. `Lattice.isWay` checks
 what it found, and only that has to be right. So a way that passes is one, while fluid may get
@@ -43,6 +47,12 @@ def gap (walls : List Wall) : ℚ × ℚ :=
     | .box center half true => (max left.1 (center 2 - half 2), min left.2 (center 2 + half 2))
     | .cylinder center _ half true => (max left.1 (center 2 - half), min left.2 (center 2 + half))
     | _ => left) (lattice.bottom 2, lattice.top 2)
+
+/-- **The depth of the gap** where nothing hangs into it, or one if there is no gap. -/
+def depth (walls : List Wall) : Positive :=
+  if wide : (lattice.gap walls).1 < (lattice.gap walls).2 then
+    ⟨(lattice.gap walls).2 - (lattice.gap walls).1, sub_pos.mpr wide⟩
+  else ⟨1, one_pos⟩
 
 /-- The lower corner of a column of the height `gap`. -/
 def lower (gap : ℚ × ℚ) (column : Column) : Fin 3 → ℚ :=
@@ -84,22 +94,40 @@ def Wall.leaves (lattice : Lattice) : Wall → Bool
     decide (∀ axis, spans (center axis) (half axis) (lattice.bottom axis) (lattice.top axis))
   | .box _ _ false | .cylinder .. => false
 
-/-- **A wall stands from the floor of a gap to its ceiling**, so that what it leaves has one depth
-everywhere. -/
-def Wall.stands (gap : ℚ × ℚ) : Wall → Bool
-  | .plane .. | .sphere .. => true
-  | .box center half _ => spans (center 2) (half 2) gap.1 gap.2
-  | .cylinder center _ half _ => spans (center 2) half gap.1 gap.2
+/-- **A wall hangs from the ceiling of a gap**, if it is one that keeps out the fluid, so that what
+it leaves stands on the floor. -/
+def Wall.hangs (gap : ℚ × ℚ) : Wall → Bool
+  | .box center half false => decide (gap.2 ≤ center 2 + half 2)
+  | .cylinder center _ half false => decide (gap.2 ≤ center 2 + half)
+  | _ => true
+
+/-- A height above the floor of a gap, if it is one. -/
+def above (gap : ℚ × ℚ) (z : ℚ) : Option Positive :=
+  if over : gap.1 < z then some ⟨z - gap.1, sub_pos.mpr over⟩ else none
+
+/-- **What a wall that hangs into a gap leaves below it**, if it does not reach the floor. -/
+def Wall.clearance (gap : ℚ × ℚ) : Wall → Option Positive
+  | .box center half false => above gap (center 2 - half 2)
+  | .cylinder center _ half false => above gap (center 2 - half)
+  | _ => none
 
 namespace Lattice
 
 variable (lattice : Lattice) (walls : List Wall)
 
+/-- **The least depth of the fluid** anywhere in the gap. -/
+def lowest : Positive :=
+  walls.foldr (fun wall least => (wall.clearance (lattice.gap walls)).elim least (min · least))
+    (lattice.depth walls)
+
+/-- **The layer above the floor** that is as high as the fluid is anywhere. -/
+def layer : ℚ × ℚ := ((lattice.gap walls).1, (lattice.gap walls).1 + lattice.lowest walls)
+
 /-- **A column is free** if it is one of the channel and touches no wall. -/
 def isFree (column : Column) : Bool :=
   decide (column.1 < lattice.shape 0) && decide (column.2 < lattice.shape 1) &&
-    walls.all (·.spares (lattice.lower (lattice.gap walls) column)
-      (lattice.upper (lattice.gap walls) column))
+    walls.all (·.spares (lattice.lower (lattice.layer walls) column)
+      (lattice.upper (lattice.layer walls) column))
 
 /-- **Two columns lie side by side.** -/
 def isBeside (column next : Column) : Bool :=
@@ -168,14 +196,13 @@ def isClear : Shape names → Bool
     !blocks || ports.isEmpty || walls.all (·.leaves lattice)
   | _ => true
 
-/-- **The fluid of a device flows in a gap of one depth.** Where walls stand in its way, they reach
-from the floor of the gap to its ceiling, and from a port that states a speed there is a way to the
-other end. -/
-def isEven (shape : Shape names) : Bool :=
+/-- **The fluid of a device flows in a gap.** Where walls stand in its way, they hang from the
+ceiling of the gap, and from a port that states a speed there is a way to the other end. -/
+def isGap (shape : Shape names) : Bool :=
   shape.isClear || match shape with
     | .chamber walls (some lattice) _ ports =>
       let gap := lattice.gap walls
-      decide (gap.1 < gap.2) && walls.all (·.stands gap) &&
+      decide (gap.1 < gap.2) && walls.all (·.hangs gap) &&
         ports.all fun port => !port.statesSpeed || lattice.letsThrough walls port.side.axis
     | _ => false
 
