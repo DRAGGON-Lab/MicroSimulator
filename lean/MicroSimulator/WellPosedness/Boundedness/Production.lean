@@ -635,7 +635,8 @@ theorem exists_drifting_le (sound : model.isSound) (covered : model.coversDevice
     obtain ⟨A, A_nonneg, drift_le⟩ := Contacts.exists_norm_drift_le
       (Rat.cast_pos.mpr model.environment.viscosity.2) friction_nonneg thin
         (isRegular_of_isSound sound limits)
-    obtain ⟨U, U_nonneg, current_le⟩ := model.exists_norm_current_le
+    obtain ⟨U, U_nonneg, felt_le⟩ :=
+      model.exists_felt_sub_le (greatest := limits.thickest) thin
     obtain ⟨S, S_nonneg, swimming_le⟩ := exists_swimming_le limits sound covered pushes K
     refine ⟨A * (1 + 1 / (2 * limits.thinnest)) + 3 * U + 3 * S, by positivity,
       fun reach now range bears within => ?_⟩
@@ -676,7 +677,9 @@ theorem exists_drifting_le (sound : model.isSound) (covered : model.coversDevice
             (now.rod i).r_pos (carrying now i) (now.g i)
         have carried : ‖carrying now i‖ ≤
             U + S * total (model.production .colony) (quantities now.toState reach) := by
-          refine (norm_add_le _ _).trans (add_le_add (current_le now.t) ?_)
+          obtain ⟨_, _, _, low, high⟩ := range.places_mem bears i
+          refine (norm_add_le _ _).trans (add_le_add ((norm_fst_le _).trans
+            (felt_le now.t _ (now.rod i) low high low high).1) ?_)
           rw [norm_smul, (now.rod i).unit_p, mul_one]
           exact swimming_le reach now range bears within i
         linarith

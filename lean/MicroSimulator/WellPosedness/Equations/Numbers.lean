@@ -1,6 +1,8 @@
 module
 
 public import MicroSimulator.Coupling.Colony.MovingColony /- MovingColony, Senses -/
+public import MicroSimulator.Coupling.Model.RandomState /- stronglyMeasurable_pi -/
+public import MicroSimulator.WellPosedness.Equations.Felt /- Model.felt -/
 public import MicroSimulator.WellPosedness.Equations.InRange /- InRange, isRegular_of_isSound -/
 public import MicroSimulator.Mechanics.PushedColony /- Contacts.isSteady_drift -/
 
@@ -26,8 +28,9 @@ and an axis has length one. Where another number is negative, the cell has zero 
 an axis is not of length one the cell has that of its start, which no rule reads, and the contacts
 see the nearest point of the unit ball. So every rate is defined everywhere.
 
-The fluid carries the cells as well, and its velocity may jump in time. It is one more argument of
-the rates, `w`, on which they depend continuously.
+The fluid carries and turns the cells as well, and its velocity may jump in time. What each cell
+feels of it is one more argument of the rates, `w`, on which they depend continuously. It follows
+the numbers of the cell with no jump, `Model.feltOf`.
 
 Starts with the same cells may differ in their radii. `Alike` is the space of these starts, and the
 rates vary continuously over it as well as with what is sensed.
@@ -230,11 +233,15 @@ noncomputable def pushOf : ContactForce :=
 theorem load_pushOf_nonneg : 0 ≤ (pushOf z i).load :=
   Contacts.load_on_nonneg _ _ i
 
-/-- **How fast its axis turns.** -/
-noncomputable def turnOf : ℝ³ :=
+/-- **How fast its axis turns** in fluid whose velocity has the gradient `G`. -/
+noncomputable def turnOf (G : ℝ³ →L[ℝ] ℝ³) : ℝ³ :=
   if model.holds (start.cell i).mark then 0 else
   turn (model.environment.viscosity : ℚ) (model.environment.friction : ℚ) (placeOf z i)
-    (pushOf z i)
+    G (pushOf z i)
+
+/-- **What it feels of the fluid** at the time `t`. -/
+noncomputable def feltOf (t : ℝ) : Felt :=
+  model.felt t (cellOf z i).pressed
 
 /-- **How fast its load presses it shorter.** -/
 noncomputable def pressOf : ℝ :=
@@ -317,16 +324,21 @@ noncomputable def rateOf (s : Sensed start) (i : start.alive) (rule : Option (Ru
     ℝ :=
   (strainAt i).valueOf (readingOf s i) (growthOf s i * (cellOf s.2 i).rest.B) rule
 
-/-- **How fast each number changes** in fluid of the velocity `w`: what pulls and pushes a cell
-moves it, turns it, and presses it shorter, growth lengthens it, its chemistry changes the
+/-- **How fast each number changes** where the cells feel `w` of the fluid: what pulls and pushes a
+cell moves it, turns it, and presses it shorter, growth lengthens it, its chemistry changes the
 amounts, and its wait for each sort of random event passes at the rate of these. -/
-noncomputable def changeOf (w : ℝ³) (s : Sensed start) : Number start → ℝ
-  | (i, .place j) => driftOf s i w j
-  | (i, .axis j) => turnOf s.2 i j
+noncomputable def changeOf (w : start.alive → Felt) (s : Sensed start) : Number start → ℝ
+  | (i, .place j) => driftOf s i (w i).1 j
+  | (i, .axis j) => turnOf s.2 i (w i).2 j
   | (i, .length) => growthOf s i * (cellOf s.2 i).rest.L - pressOf s.2 i
   | (i, .compression) => pressOf s.2 i
   | (i, .species q) => rateOf s i ((strainAt i).expression q) * (cellOf s.2 i).rest.B
   | (i, .waited sort) => hazardOf s i sort
+
+/-- **How fast each number changes** at the time `t`, where each cell feels what its numbers have it
+feel. -/
+noncomputable def changeAt (t : ℝ) (s : Sensed start) : Number start → ℝ :=
+  changeOf (fun i => feltOf s.2 i t) s
 
 /-- **What each cell gives** of each signal. -/
 noncomputable def givesOf (s : Sensed start) (i : start.alive) (k : Fin model.names.signals) : ℝ :=
@@ -528,18 +540,6 @@ theorem Alike.pushOf_eq (alike : Alike limits reach start) (z : Number start →
   unfold pushOf
   exact congrArg (fun kind => model.contacts.on kind (placeOf (start := alike.state) z) i)
     (funext alike.who_eq)
-
-/-- The turn of its axis. -/
-theorem locallyLipschitz_turnOf :
-    LocallyLipschitz fun p : Alike limits reach start × Sensed start =>
-    turnOf (start := p.1.state) p.2.2 i := by
-  unfold turnOf
-  simp only [Alike.holds_eq, Alike.pushOf_eq]
-  split_ifs
-  · exact .const 0
-  · exact locallyLipschitz_steady_place fun R => Contacts.isSteady_turn (viscosity_pos model)
-      (friction_nonneg model) limits.thinnest_pos (isRegular_of_isSound sound limits) R
-        (fun j => (start.cell j).mark.who) i
 
 /-- How fast it is pressed shorter. -/
 theorem locallyLipschitz_pressOf :
@@ -834,7 +834,7 @@ theorem locallyLipschitz_rateOf {i : start.alive}
   exact (readsOf sound i).locallyLipschitz_valueOf keeps
 
 omit sound in
-/-- What does not depend on the velocity of the fluid varies continuously with it too. -/
+/-- What does not depend on the fluid varies continuously with it too. -/
 theorem _root_.LocallyLipschitz.at_any {A W S F : Type*} [PseudoEMetricSpace A]
     [PseudoEMetricSpace W] [PseudoEMetricSpace S] [PseudoEMetricSpace F] {f : A × S → F}
     (hf : LocallyLipschitz f) : LocallyLipschitz fun p : A × W × S => f (p.1, p.2.2) :=
@@ -883,19 +883,48 @@ theorem locallyLipschitz_driftOf (i : start.alive) :
         (LipschitzWith.prod_fst.locallyLipschitz.prodMk
           (LipschitzWith.prod_snd.comp LipschitzWith.prod_snd).locallyLipschitz) carries
 
-/-- **The numbers change at rates that vary continuously**, with the colony, with the velocity of
-the fluid, and with what the colony senses. -/
+/-- The turn of its axis varies continuously, with the gradient of the velocity of the fluid as
+well. -/
+theorem locallyLipschitz_turnOf (i : start.alive) :
+    LocallyLipschitz fun p : Alike limits reach start × (ℝ³ →L[ℝ] ℝ³) × Sensed start =>
+    turnOf (start := p.1.state) p.2.2.2 i p.2.1 := by
+  have pushes (p : Alike limits reach start × (ℝ³ →L[ℝ] ℝ³) × Sensed start) :=
+    p.1.pushOf_eq i p.2.2.2
+  unfold turnOf
+  simp only [Alike.holds_eq, pushes]
+  split_ifs
+  · exact .const 0
+  · exact locallyLipschitz_steady (fun R => Contacts.isSteady_turn (viscosity_pos model)
+      (friction_nonneg model) limits.thinnest_pos (isRegular_of_isSound sound limits) R
+        (fun j => (start.cell j).mark.who) i)
+        (LipschitzWith.prod_fst.locallyLipschitz.prodMk
+          (LipschitzWith.prod_snd.comp LipschitzWith.prod_snd).locallyLipschitz)
+        (LipschitzWith.prod_fst.comp LipschitzWith.prod_snd).locallyLipschitz
+
+/-- **The numbers change at rates that vary continuously**, with the colony, with what the cells
+feel of the fluid, and with what the colony senses. -/
 theorem locallyLipschitz_changeOf :
-    LocallyLipschitz (β := Number start → ℝ) fun p : Alike limits reach start × ℝ³ × Sensed start =>
+    LocallyLipschitz (β := Number start → ℝ)
+      fun p : Alike limits reach start × (start.alive → Felt) × Sensed start =>
       changeOf (start := p.1.state) p.2.1 p.2.2 := by
   refine locallyLipschitz_pi fun ⟨i, n⟩ => ?_
+  -- what one cell feels, beside the colony and what it senses
+  have feels {V : Type} [PseudoEMetricSpace V] {part : Felt → V} (one : LipschitzWith 1 part) :
+      LocallyLipschitz fun p : Alike limits reach start × (start.alive → Felt) × Sensed start =>
+        (p.1, part (p.2.1 i), p.2.2) :=
+    LipschitzWith.prod_fst.locallyLipschitz.prodMk
+      ((one.comp ((LipschitzWith.eval i).comp
+        (LipschitzWith.prod_fst.comp LipschitzWith.prod_snd))).locallyLipschitz.prodMk
+          (LipschitzWith.prod_snd.comp LipschitzWith.prod_snd).locallyLipschitz)
   cases n with
   | place j =>
     simp only [changeOf]
-    exact locallyLipschitz_coordinate (locallyLipschitz_driftOf sound i) j
+    exact locallyLipschitz_coordinate
+      ((locallyLipschitz_driftOf sound i).comp (feels LipschitzWith.prod_fst)) j
   | axis j =>
     simp only [changeOf]
-    exact (locallyLipschitz_coordinate (locallyLipschitz_turnOf sound i) j).at_any
+    exact locallyLipschitz_coordinate
+      ((locallyLipschitz_turnOf sound i).comp (feels LipschitzWith.prod_snd)) j
   | length =>
     simp only [changeOf]
     exact ((locallyLipschitz_mul (locallyLipschitz_growthOf sound i)
@@ -944,6 +973,71 @@ theorem _root_.LocallyLipschitz.at_self {E F : Type*} [PseudoEMetricSpace E]
     LocallyLipschitz fun s => f (Alike.self inRange, s) :=
   hf.comp (LocallyLipschitz.const _ |>.prodMk .id)
 
+/-! ### What the cells feel -/
+
+omit sound in
+/-- The place of a cell follows its numbers. -/
+theorem exists_dist_centerOf_le (i : start.alive) : ∃ C : ℝ, 0 ≤ C ∧
+    ∀ z z' : Number start → ℝ, dist (centerOf z i) (centerOf z' i) ≤ C * ‖z - z'‖ := by
+  have numbers : LipschitzWith 1 fun (z : Number start → ℝ) (j : Fin 3) => z (i, .place j) :=
+    .of_dist_le_mul fun z z' => by
+      rw [NNReal.coe_one, one_mul]
+      exact (dist_pi_le_iff dist_nonneg).mpr fun j => dist_le_pi_dist z z' _
+  have whole := (PiLp.lipschitzWith_toLp 2 fun _ : Fin 3 => ℝ).comp numbers
+  exact ⟨_, NNReal.coe_nonneg _, fun z z' =>
+    (whole.dist_le_mul z z').trans_eq (congrArg _ (dist_eq_norm _ _))⟩
+
+omit sound in
+/-- **What the cells feel is bounded, and follows their numbers and their radii**, in all colonies
+alike and at all times. -/
+theorem exists_feltOf_sub_le (limits : model.Limits) (reach : ℝ) (start : model.State) :
+    ∃ K : ℝ, 0 ≤ K ∧ ∀ t (alike alike' : Alike limits reach start) (z z' : Number start → ℝ) i,
+      ‖feltOf (start := alike.state) z i t‖ ≤ K ∧
+        ‖feltOf (start := alike.state) z i t - feltOf (start := alike'.state) z' i t‖ ≤
+          K * (‖z - z'‖ + |(alike.cell i).rest.r - (alike'.cell i).rest.r|) := by
+  obtain ⟨K, K_nonneg, near⟩ :=
+    model.exists_felt_sub_le (greatest := limits.thickest) limits.thinnest_pos
+  choose C C_nonneg moves using exists_dist_centerOf_le (start := start)
+  have C_le (i : start.alive) : C i ≤ ∑ i, C i :=
+    Finset.single_le_sum (fun i _ => C_nonneg i) (Finset.mem_univ i)
+  have sum_nonneg : 0 ≤ ∑ i, C i := Finset.sum_nonneg fun i _ => C_nonneg i
+  refine ⟨K * (∑ i, C i + 1), by positivity, fun t alike alike' z z' i => ?_⟩
+  obtain ⟨le, close⟩ := near t (cellOf (start := alike.state) z i).pressed
+    (cellOf (start := alike'.state) z' i).pressed (alike.inRange.orderly.thick i)
+      ((alike.inRange.greatest_radius i).trans (limits.le_thickest _))
+        (alike'.inRange.orderly.thick i)
+          ((alike'.inRange.greatest_radius i).trans (limits.le_thickest _))
+  refine ⟨le.trans (le_mul_of_one_le_right K_nonneg (by linarith)), close.trans ?_⟩
+  rw [mul_assoc]
+  refine mul_le_mul_of_nonneg_left ?_ K_nonneg
+  have place : dist (centerOf z i) (centerOf z' i) ≤ (∑ i, C i) * ‖z - z'‖ :=
+    (moves i z z').trans (mul_le_mul_of_nonneg_right (C_le i) (norm_nonneg _))
+  change dist (centerOf z i) (centerOf z' i) +
+    |(alike.cell i).rest.r - (alike'.cell i).rest.r| ≤ _
+  nlinarith [norm_nonneg (z - z'),
+    mul_nonneg sum_nonneg (abs_nonneg ((alike.cell i).rest.r - (alike'.cell i).rest.r))]
+
+omit sound in
+/-- What the cells feel is bounded, whatever their numbers are. -/
+theorem feltOf_le (inRange : InRange limits reach start) (z : ℝ → Number start → ℝ) (a : ℝ) :
+    ∃ U : ℝ, ∀ t i, ‖feltOf (z t) i (a + t)‖ ≤ U :=
+  (exists_feltOf_sub_le limits reach start).imp fun _ near t i =>
+    (near.2 (a + t) (Alike.self inRange) (Alike.self inRange) (z t) (z t) i).1
+
+omit sound in
+/-- **What the cells feel is a rate that depends on the time**, and on their numbers. -/
+theorem isTimedRate_feltOf (inRange : InRange limits reach start) :
+    IsTimedRate fun t (s : Sensed start) (i : start.alive) => feltOf s.2 i t := by
+  obtain ⟨K, K_nonneg, near⟩ := exists_feltOf_sub_le limits reach start
+  let self := Alike.self inRange
+  refine ⟨fun R => ⟨K, K_nonneg, fun t s s' _ _ => ?_⟩, ⟨K, fun t => ?_⟩, fun s => ?_⟩
+  · refine (pi_norm_le_iff_of_nonneg (by positivity)).mpr fun i => ?_
+    refine (near t self self s.2 s'.2 i).2.trans (mul_le_mul_of_nonneg_left ?_ K_nonneg)
+    rw [sub_self, abs_zero, add_zero]
+    exact norm_snd_le (s - s')
+  · exact (pi_norm_le_iff_of_nonneg K_nonneg).mpr fun i => (near t self self _ 0 i).1
+  · exact stronglyMeasurable_pi fun i => model.stronglyMeasurable_felt _
+
 /-- **The weights of a colony that moves**, in a device of the volume `μ`: those by which its cells
 read the signals, and those by which they cover the space around them. -/
 structure Weights (start : model.State) (μ : Measure ℝ³) where
@@ -957,7 +1051,8 @@ structure Weights (start : model.State) (μ : Measure ℝ³) where
   around_varies : ∀ i, Weight.Varies fun z => around z i
 
 /-- A cell without a length gains one. -/
-theorem changeOf_length_nonneg (inRange : InRange limits reach start) (w : ℝ³) (s : Sensed start)
+theorem changeOf_length_nonneg (inRange : InRange limits reach start)
+    (w : start.alive → Felt) (s : Sensed start)
     (i : start.alive) (gone : s.2 (i, .length) = 0) : 0 ≤ changeOf w s (i, .length) := by
   have grows := mul_nonneg (growthOf_nonneg sound inRange s i) (cellOf s.2 i).rest.L_pos.le
   have no_length : lengthOf s.2 i = 0 := by rw [lengthOf, gone, max_self]
@@ -976,7 +1071,7 @@ theorem changeOf_length_nonneg (inRange : InRange limits reach start) (w : ℝ³
 
 omit sound in
 /-- A cell without a compression is only pressed shorter. -/
-theorem changeOf_compression_nonneg (w : ℝ³) (s : Sensed start) (i : start.alive)
+theorem changeOf_compression_nonneg (w : start.alive → Felt) (s : Sensed start) (i : start.alive)
     (gone : s.2 (i, .compression) = 0) : 0 ≤ changeOf w s (i, .compression) := by
   change 0 ≤ pressOf s.2 i
   have none : compressionOf s.2 i = 0 := by
@@ -993,7 +1088,7 @@ theorem changeOf_compression_nonneg (w : ℝ³) (s : Sensed start) (i : start.al
   · exact le_rfl
 
 /-- **The cells of a document between events**, in a device of the volume `μ`. The numbers change
-with the current, which follows the clock. -/
+with what the cells feel of the fluid, which follows the clock and the numbers. -/
 noncomputable def moving (inRange : InRange limits reach start) {μ : Measure ℝ³}
     (weights : Weights start μ) :
     MovingColony μ (Fin model.names.signals) start.alive (Number start) where
@@ -1002,12 +1097,11 @@ noncomputable def moving (inRange : InRange limits reach start) {μ : Measure �
   signed j := j.2.IsSigned
   near_varies := weights.near_varies
   around_varies := weights.around_varies
-  change t := changeOf (model.current t)
+  change := changeAt
   gives := givesOf
   breaks := breaksOf
-  change_timed := .of_parameter (f := fun p : ℝ³ × Sensed start => changeOf p.1 p.2)
-    ((locallyLipschitz_changeOf sound).at_self inRange) model.stronglyMeasurable_current
-      model.exists_norm_current_le.choose_spec.2
+  change_timed := .through (f := fun p : (start.alive → Felt) × Sensed start => changeOf p.1 p.2)
+    ((locallyLipschitz_changeOf sound).at_self inRange) (isTimedRate_feltOf inRange)
   gives_lipschitz := (locallyLipschitz_givesOf sound).at_self inRange
   breaks_lipschitz := (locallyLipschitz_breaksOf sound).at_self inRange
   change_nonneg t s j unsigned gone := by

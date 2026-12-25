@@ -408,15 +408,18 @@ theorem exists_norm_current_le : ∃ U : ℝ, 0 ≤ U ∧ ∀ t, ‖model.curren
   exact Real.sqrt_le_sqrt (Finset.sum_le_sum fun axis _ =>
     pow_le_pow_left₀ (norm_nonneg _) (le axis t) 2)
 
+/-- **The flow that a document states**, as a field over its device. -/
+noncomputable def fluid (t : ℝ) : model.device.VelocityField :=
+  model.device.uniformVelocity (model.current t)
+
 /-- Where a cell of the fluid is, it moves at that velocity. In a device without end no port opens,
 so there the fluid is at rest. -/
-theorem coeFn_uniformVelocity_current (t : ℝ) :
-    (model.device.uniformVelocity (model.current t)).fst =ᵐ[model.device.volume]
-      fun _ => model.current t := by
+theorem coeFn_fluid (t : ℝ) :
+    (model.fluid t).fst =ᵐ[model.device.volume] fun _ => model.current t := by
   have still (closed : ∀ side, model.portAt side = none) : model.current t = 0 := by
     ext axis
     simp [current, speed, closed]
-  unfold device
+  unfold fluid device
   match shape : model.environment.device with
   | .chamber walls (some lattice) blocks ports =>
     have finite : IsFiniteMeasure
@@ -429,30 +432,38 @@ theorem coeFn_uniformVelocity_current (t : ℝ) :
     rw [still fun side => by rw [portAt, shape]; rfl]
     exact Device.coeFn_uniformVelocity_zero _
 
-/-- **Where the fluid moves, a cell is in it wherever its center is**, once it is seated. -/
-theorem seat_mem_closure {t : ℝ} (moves : model.current t ≠ 0) (x : ℝ³) :
-    model.environment.device.region.seat x ∈ closure model.device.Ω := by
-  have ⟨axis, axis_moves⟩ : ∃ axis, model.speed axis t ≠ 0 := by
-    by_contra! still
-    exact moves (by ext axis; exact still axis)
-  unfold speed at axis_moves
-  split at axis_moves
-  swap
-  · exact absurd rfl axis_moves
-  rename_i clear low_eq high_eq
-  have isOpen : (model.environment.device.portAt ⟨axis, false⟩).isSome := by
-    change (model.portAt _).isSome
-    rw [low_eq]
-    rfl
-  unfold device
+/-- **The device is bounded, or the fluid in it is still.** -/
+theorem isBounded_or_still :
+    Bornology.IsBounded model.device.Ω ∨ ∀ t, (model.fluid t).fst = 0 := by
+  unfold fluid device
   match shape : model.environment.device with
   | .chamber walls (some lattice) blocks ports =>
-    rw [shape] at clear isOpen
-    rw [(Shape.cutAll_eq_of_isClear clear isOpen).1]
-    exact nearestInBox_mem lattice.low_lt_high x
+    exact .inl ((isBounded_boxRegion lattice.low lattice.high).subset (Wall.cutAll_subset _))
   | .chamber _ none _ _ | .substrate | .layout .. | .dish .. =>
-    rw [shape] at isOpen
-    exact absurd isOpen (by simp [Shape.portAt])
+    refine .inr fun t => ?_
+    have still : model.current t = 0 := by
+      ext axis
+      simp [current, speed, portAt, shape, Shape.portAt]
+    rw [still]
+    exact Lp.ext ((Device.coeFn_uniformVelocity_zero _).trans (Lp.coeFn_zero _ _ _).symm)
+
+/-- **The flow can be measured in time**, in a bounded device. -/
+theorem stronglyMeasurable_fluid (bounded : Bornology.IsBounded model.device.Ω) :
+    StronglyMeasurable fun t => (model.fluid t).fst := by
+  have finite : IsFiniteMeasure model.device.volume := ⟨by simpa using bounded.measure_lt_top⟩
+  simp only [fluid, Device.fst_uniformVelocity]
+  exact (Lp.constL 2 model.device.volume ℝ).continuous.comp_stronglyMeasurable
+    model.stronglyMeasurable_current
+
+/-- **It never has more than some energy.** -/
+theorem exists_norm_fluid_le (bounded : Bornology.IsBounded model.device.Ω) :
+    ∃ U : ℝ, 0 ≤ U ∧ ∀ t, ‖(model.fluid t).fst‖ ≤ U := by
+  have finite : IsFiniteMeasure model.device.volume := ⟨by simpa using bounded.measure_lt_top⟩
+  obtain ⟨U, U_nonneg, le⟩ := model.exists_norm_current_le
+  refine ⟨‖Lp.constL (E := ℝ³) 2 model.device.volume ℝ‖ * U, by positivity, fun t => ?_⟩
+  rw [fluid, Device.fst_uniformVelocity]
+  exact (ContinuousLinearMap.le_opNorm _ _).trans
+    (mul_le_mul_of_nonneg_left (le t) (norm_nonneg _))
 
 /-! ### The levels of the ports -/
 
@@ -587,8 +598,8 @@ theorem integral_current_eq_zero (model : Model) (t : ℝ) {φ : ℝ³ → ℝ}
 variable (model) in
 /-- **The stream** that carries the signals. -/
 noncomputable def stream (t : ℝ) : model.device.Flow :=
-  ⟨(model.device.uniformVelocity (model.current t)).fst, by
-    have value := model.coeFn_uniformVelocity_current t
+  ⟨(model.fluid t).fst, by
+    have value := model.coeFn_fluid t
     refine Device.mem_flow (U := ‖model.current t‖) (value.mono fun x same =>
       (congrArg norm same).le) fun φ test => ?_
     refine Eq.trans (integral_congr_ae ?_) (model.integral_current_eq_zero t test)
@@ -626,18 +637,9 @@ theorem carries (straight : model.isStraight) (bounded : Bornology.IsBounded mod
   inside := bounded
   measurable := by
     have finite : IsFiniteMeasure model.device.volume := ⟨by simpa using bounded.measure_lt_top⟩
-    refine Topology.IsEmbedding.subtypeVal.aestronglyMeasurable_comp_iff.mp ?_
-    simp only [stream, Device.fst_uniformVelocity]
-    exact ((Lp.constL 2 model.device.volume ℝ).continuous.comp_stronglyMeasurable
-      model.stronglyMeasurable_current).aestronglyMeasurable
-  bounded := by
-    have finite : IsFiniteMeasure model.device.volume := ⟨by simpa using bounded.measure_lt_top⟩
-    obtain ⟨U, -, le⟩ := model.exists_norm_current_le
-    refine ⟨‖Lp.constL (E := ℝ³) 2 model.device.volume ℝ‖ * U, fun t => ?_⟩
-    change ‖(model.device.uniformVelocity (model.current t)).fst‖ ≤ _
-    rw [Device.fst_uniformVelocity]
-    exact (ContinuousLinearMap.le_opNorm _ _).trans
-      (mul_le_mul_of_nonneg_left (le t) (norm_nonneg _))
+    exact Topology.IsEmbedding.subtypeVal.aestronglyMeasurable_comp_iff.mp
+      (model.stronglyMeasurable_fluid bounded).aestronglyMeasurable
+  bounded := (model.exists_norm_fluid_le bounded).imp fun _ le => le.2
   stepped a T T_nonneg := by
     obtain ⟨axis, alike⟩ := exists_axis straight
     exact Device.isStepped_of_isPiecewiseLine

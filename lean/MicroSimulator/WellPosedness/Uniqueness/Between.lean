@@ -175,12 +175,13 @@ theorem isSolution_alone (T_nonneg : 0 ≤ T)
       isEmptyElim (numbersOf start.cell) p z) :
     IsOfCells (z T) ∧ model.coupled.IsSolution T start (motionOf (fun _ => isEmptyElim) z) := by
   have numbers (j) : Integrates T (fun t => z t j) fun t =>
-      changeOf (model.current (start.t + t)) (0, z t) j :=
+      changeAt (start.t + t) (0, z t) j :=
     (course.numbers j).congr T_nonneg fun s _ =>
-      congrArg (fun reads => changeOf (model.current (start.t + s)) (reads, z s) j)
+      congrArg (fun reads => changeAt (start.t + s) (reads, z s) j)
         (funext fun _ => funext isEmptyElim)
   have ofCells (u) (u_mem : u ∈ Icc 0 T) : IsOfCells (z u) := isOfCells_of_integrates
-    (s := fun t => (0, z t)) inRange sound T_nonneg numbers course.z_start course.z_nonneg u_mem
+    (s := fun t => (0, z t)) inRange sound (feltOf_le inRange z start.t).choose_spec T_nonneg
+      numbers course.z_start course.z_nonneg u_mem
   exact ⟨ofCells T ⟨T_nonneg, le_rfl⟩, isSolution_motionOf T_nonneg inRange.orderly.pressed
     inRange.unpressed inRange.species_nonneg (fun _ _ _ => isEmptyElim)
     (fun _ _ _ => isEmptyElim) course.z_start ofCells numbers isEmptyElim isEmptyElim
@@ -197,7 +198,7 @@ theorem isCourse_alone (T_nonneg : 0 ≤ T) (solves : model.coupled.IsSolution T
   refine (numbers_isSolution (ρ := fun _ _ => isEmptyElim) solves inRange.unpressed T_nonneg
     (fun _ _ _ => isEmptyElim) (fun _ _ _ => isEmptyElim) j).congr T_nonneg fun t _ => ?_
   exact congrArg (fun reads =>
-    changeOf (model.current (start.t + t)) (reads, numbersOf (motion.cell t)) j)
+    changeAt (start.t + t) (reads, numbersOf (motion.cell t)) j)
       (funext fun _ => funext isEmptyElim)
 
 end Alone

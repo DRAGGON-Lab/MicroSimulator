@@ -105,7 +105,7 @@ theorem read_zero (rod : Rod) :
 
 /-- A cell of this model reads the same on all its sides, and feels no gradient. -/
 theorem shear_eq_zero (now : Instant space Empty Empty Unit Unit) (i : now.alive) :
-    model.shear now i = 0 := by
+    model.shear (now.rod i) now.u.fst = 0 := by
   refine Finset.sum_eq_zero fun axis _ => ?_
   change ContinuousLinearMap.smulRight _
     (_ • (ball.read (now.rod i) now.u.fst - ball.read (now.rod i) now.u.fst)) = 0
@@ -154,7 +154,8 @@ theorem isSolution_growing (start : State space Empty Empty Unit Unit)
     refine (ite_eq_right (show ¬ model.Fixed _ from not_false)).trans ?_
     have flat := shear_eq_zero ((growing start).instant start.t t) i
     change (1 / _ : ℝ) • ((_ : ℝ) • jefferyRate _
-      (model.shear ((growing start).instant start.t t) i) _ +
+      (model.shear (((growing start).instant start.t t).rod i)
+        ((growing start).instant start.t t).u.fst) _ +
         ((0 : ℝ³) - inner ℝ _ (0 : ℝ³) • _)) = 0
     rw [flat]
     simp [jefferyRate, rotationRate, strainRate]

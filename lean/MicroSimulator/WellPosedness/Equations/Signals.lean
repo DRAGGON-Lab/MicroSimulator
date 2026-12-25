@@ -40,18 +40,6 @@ variable {model : Model} {start : model.State} {limits : model.Limits} {reach T 
 
 /-! ### The weights of the cells -/
 
-/-- **The seat of a cell** moves no farther than the cell. -/
-theorem lipschitzWith_seat (model : Model) :
-    LipschitzWith 1 model.environment.device.region.seat := by
-  cases model.environment.device with
-  | chamber _ lattice =>
-    cases lattice with
-    | none => exact .id
-    | some => exact lipschitzWith_nearestInBox _ _
-  | substrate => exact lipschitzWith_nearestOverFloor
-  | dish radius => exact lipschitzWith_nearestInDish (Rat.cast_pos.mpr radius.2).le
-  | _ => exact .id
-
 /-- **The weights of a tent follow its cell**, at all points of a bounded device alike. -/
 theorem exists_tentOf_sub_le (bounded : Bornology.IsBounded model.device.Ω) (R : Rod → ℝ)
     (R_pos : ∀ rod, 0 < R rod) {least greatest : ℝ} (least_pos : 0 < least) :
@@ -66,17 +54,6 @@ theorem exists_tentOf_sub_le (bounded : Bornology.IsBounded model.device.Ω) (R 
   rw [dist_self, add_zero]
   refine mul_le_mul_of_nonneg_left (add_le_add ?_ le_rfl) K_nonneg
   simpa using model.lipschitzWith_seat.dist_le_mul rod.x rod'.x
-
-/-- The place of a cell follows its numbers. -/
-theorem exists_dist_centerOf_le (i : start.alive) : ∃ C : ℝ, 0 ≤ C ∧
-    ∀ z z' : Number start → ℝ, dist (centerOf z i) (centerOf z' i) ≤ C * ‖z - z'‖ := by
-  have numbers : LipschitzWith 1 fun (z : Number start → ℝ) (j : Fin 3) => z (i, .place j) :=
-    .of_dist_le_mul fun z z' => by
-      rw [NNReal.coe_one, one_mul]
-      exact (dist_pi_le_iff dist_nonneg).mpr fun j => dist_le_pi_dist z z' _
-  have whole := (PiLp.lipschitzWith_toLp 2 fun _ : Fin 3 => ℝ).comp numbers
-  exact ⟨_, NNReal.coe_nonneg _, fun z z' =>
-    (whole.dist_le_mul z z').trans_eq (congrArg _ (dist_eq_norm _ _))⟩
 
 /-- The weights of one tent, for cells that move and keep their radii. -/
 private theorem exists_weight (bounded : Bornology.IsBounded model.device.Ω) (R : Rod → ℝ)
@@ -160,17 +137,17 @@ theorem isCourse_isSolution (T_nonneg : 0 ≤ T) (solves : model.coupled.IsSolut
     read_nonneg (solves.c_nonneg k t t_mem) (motion.cell t i).rest
   have cells (t) (t_mem : t ∈ Icc 0 T) (i) :=
     (congrFun (cell_eq solves inRange.unpressed t_mem) i).symm
-  refine ⟨solves.c_start, congrArg numbersOf solves.cell_start,
+  refine MovingColony.isCourseFrom_iff.mpr ⟨solves.c_start,
+    congrArg numbersOf solves.cell_start,
     fun t t_mem k => solves.c_nonneg k t t_mem, fun t t_mem j =>
     (isOfCells_isSolution solves inRange.unpressed t_mem).nonneg j, fun j => ?_,
     fun k => ⟨solves.c_continuous k, solves.c_bounded k, solves.square_integrable k, ?_,
       fun φ test => ?_⟩⟩
   · refine (numbers_isSolution solves inRange.unpressed T_nonneg (fun _ _ _ _ => rfl)
       reads j).congr T_nonneg fun t t_mem => ?_
-    change _ = changeOf (model.current (start.t + t))
-      ((moving sound inRange weights).senses (MovingColony.contents _ _)) j
-    rw [senses_eq t t_mem]
-    simp only [cells t t_mem]
+    have same := senses_eq t t_mem
+    simp only [cells t t_mem] at same
+    exact congrFun (congrArg (changeAt (start.t + t)) same.symm) j
   · filter_upwards [solves.c_mem k] with t t_mem inside
     exact t_mem inside
   · refine (solves.transports k φ test).congr_ae T_nonneg (fun _ _ => rfl) ?_
@@ -192,28 +169,29 @@ theorem isSolution_isCourse (T_nonneg : 0 ≤ T)
     (course : (moving sound inRange weights).IsCourseFrom model.level model.coupled.D model.stream
       start.t T start.c (numbersOf start.cell) p z) :
     (∀ t ∈ Icc 0 T, IsOfCells (z t)) ∧ model.coupled.IsSolution T start (motionOf p z) := by
+  obtain ⟨c_start, z_start, c_nonneg, z_nonneg, changes, signals⟩ :=
+    MovingColony.isCourseFrom_iff.mp course
   let ρ (t : ℝ) (i : start.alive) (k : Fin model.names.signals) : ℝ :=
     model.exchangeKernel.read (cellOf (z t) i).rest (p t k).fst
   have senses_eq (t) (t_mem : t ∈ Icc 0 T) := senses_contents inRange sound tents
-    (course.c_nonneg t t_mem) (z t)
+    (c_nonneg t t_mem) (z t)
   have reads (t) (t_mem : t ∈ Icc 0 T) (i k) : 0 ≤ ρ t i k :=
-    read_nonneg (course.c_nonneg t t_mem k) _
+    read_nonneg (c_nonneg t t_mem k) _
   have numbers (j) : Integrates T (fun t => z t j) fun t =>
-      changeOf (model.current (start.t + t)) (ρ t, z t) j := by
-    refine (course.numbers j).congr T_nonneg fun t t_mem => ?_
-    change changeOf (model.current (start.t + t))
-      ((moving sound inRange weights).senses (MovingColony.contents _ _)) j = _
-    rw [senses_eq t t_mem]
+      changeAt (start.t + t) (ρ t, z t) j := by
+    refine (changes j).congr T_nonneg fun t t_mem => ?_
+    exact congrFun (congrArg (changeAt (start.t + t)) (senses_eq t t_mem)) j
   have ofCells (t) (t_mem : t ∈ Icc 0 T) : IsOfCells (z t) := isOfCells_of_integrates
-    (s := fun t => (ρ t, z t)) inRange sound T_nonneg numbers course.z_start course.z_nonneg t_mem
+    (s := fun t => (ρ t, z t)) inRange sound (feltOf_le inRange z start.t).choose_spec
+      T_nonneg numbers z_start z_nonneg t_mem
   refine ⟨ofCells, ?_⟩
   refine isSolution_motionOf T_nonneg inRange.orderly.pressed inRange.unpressed
-    inRange.species_nonneg (fun _ _ _ _ => rfl) reads course.z_start ofCells numbers course.c_start
-    (fun k => (course.signals k).continuousOn)
-    (fun k => (course.signals k).square_integrable) (fun k => (course.signals k).mem)
-    (fun k t t_mem => course.c_nonneg t t_mem k) (fun k => (course.signals k).bounded)
+    inRange.species_nonneg (fun _ _ _ _ => rfl) reads z_start ofCells numbers c_start
+    (fun k => (signals k).continuousOn)
+    (fun k => (signals k).square_integrable) (fun k => (signals k).mem)
+    (fun k t t_mem => c_nonneg t t_mem k) (fun k => (signals k).bounded)
     fun k φ test => ?_
-  refine ((course.signals k).weak φ test).congr T_nonneg fun t t_mem => ?_
+  refine ((signals k).weak φ test).congr T_nonneg fun t t_mem => ?_
   have law := transport_eq (motion := motionOf p z) inRange sound tents
     (senses_motionOf (ofCells t t_mem).unit (fun _ _ => rfl) (reads t t_mem))
     (w := model.stream (start.t + t)) .rfl k test

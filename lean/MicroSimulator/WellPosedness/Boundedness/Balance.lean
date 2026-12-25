@@ -85,15 +85,15 @@ theorem amount_le (sound : model.isSound) (covered : model.coversDevice)
       model.environment.device.region.seat_mem (fun rod => 5 / 2 * rod.r)
         (fun rod => mul_pos (by norm_num) rod.r_pos) _
         (norm_zero_le_tent fun rod => mul_pos (by norm_num) rod.r_pos) _
-  have grows := course.above_le T_nonneg bounded carries.D_pos.le (carries.memLp T)
-    (M := model.highest k)
-    (fun t side => level_le_highest k _ side) whole t_mem
-  refine grows.trans (add_le_add le_rfl ?_)
+  obtain ⟨releases, grows⟩ := course.above_le_later T_nonneg bounded carries.D_pos.le
+    (carries.memLp T) (M := model.highest k)
+    (fun t side => level_le_highest k _ side) whole
+  refine (grows t t_mem).trans (add_le_add le_rfl ?_)
   have part : uIcc 0 t ⊆ Icc 0 T := by
     rw [uIcc_of_le t_mem.1]
     exact Icc_subset_Icc_right t_mem.2
   refine intervalIntegral.integral_mono_on t_mem.1
-    ((course.continuousOn_releases T_nonneg k).mono part).intervalIntegrable
+    (releases.mono part).intervalIntegrable
     (integrable.mono_set (by rwa [uIcc_of_le T_nonneg])) fun s s_mem => ?_
   have s_mem' : s ∈ Icc 0 T := ⟨s_mem.1, s_mem.2.trans t_mem.2⟩
   refine (Finset.sum_le_sum fun i _ => ?_).trans (le s s_mem')

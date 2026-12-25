@@ -803,7 +803,7 @@ noncomputable def coupled :
   drag := .open (model.environment.viscosity : ℚ) (model.environment.friction : ℚ)
     (Rat.cast_pos.mpr model.environment.viscosity.2)
     (by exact_mod_cast model.environment.friction.2)
-  flow := .given fun t => model.device.uniformVelocity (model.current t)
+  flow := .given model.fluid
   dragKernel := model.tentOf model.flowReach model.flowReach_pos
   besideKernel := model.besideKernel
   exchangeKernel := model.exchangeKernel

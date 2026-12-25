@@ -1,5 +1,6 @@
 module
 
+public import MicroSimulator.Flow.Drift.Jeffery /- jefferyRate -/
 public import MicroSimulator.Mechanics.Contact.Force.Load /- IsSteady.yieldRate -/
 public import MicroSimulator.Mechanics.Contact.Law /- ContactForce -/
 public import MicroSimulator.Mechanics.Drag.Mobility /- axial, wallFriction -/
@@ -10,9 +11,9 @@ public import MicroSimulator.Mechanics.Drag.OpenFluid /- dragAlong -/
 
 A cell moves where its contacts push it and where the fluid carries it. Fluid that moves at the
 velocity `w` pulls on a cell at rest by the drag times `w`, along its axis and across. The *drift*
-of a cell is the force of its contacts and that pull over what resists it. In fluid that moves alike
-everywhere its *turn* is the moment of its contacts across the axis over what resists tumbling. Its
-load *presses* it shorter against the drag along its axis.
+of a cell is the force of its contacts and that pull over what resists it. Its *turn* is the moment
+of its contacts across the axis, and that by which the fluid would turn it as Jeffery's equation
+says, over what resists tumbling. Its load *presses* it shorter against the drag along its axis.
 
 Each is a function of the place of the cell and of what its contacts do, and none has a jump, since
 no drag falls to zero (`isSteady_drift`, `isSteady_turn`, `isSteady_press`). The drag is that of a
@@ -43,10 +44,13 @@ noncomputable def drift (μ κ : ℝ) (x : RodPlace ℝ³) (w : ℝ³) (g : Cont
   axial x.2.1 (1 / (rubbing κ x g + dragAlong μ x.2.2.1 x.2.2.2))
     (1 / (rubbing κ x g + dragAcross μ x.2.2.1 x.2.2.2)) (g.F + pull μ x w)
 
-/-- **How fast the axis of a pushed cell turns.** -/
-noncomputable def turn (μ κ : ℝ) (x : RodPlace ℝ³) (g : ContactForce) : ℝ³ :=
+/-- **How fast the axis of a pushed cell turns** in fluid whose velocity has the gradient `G`. -/
+noncomputable def turn (μ κ : ℝ) (x : RodPlace ℝ³) (G : ℝ³ →L[ℝ] ℝ³) (g : ContactForce) : ℝ³ :=
   (1 / (rubbing κ x g * ((x.2.2.1 + 2 * x.2.2.2) ^ 2 + 3 * x.2.2.2 ^ 2) / 12 +
-    dragTumble μ x.2.2.1 x.2.2.2)) • (g.Q - ⟪x.2.1, g.Q⟫ • x.2.1)
+    dragTumble μ x.2.2.1 x.2.2.2)) •
+      (dragTumble μ x.2.2.1 x.2.2.2 •
+          jefferyRate ((x.2.2.1 + 2 * x.2.2.2) / (2 * x.2.2.2)) G x.2.1 +
+        (g.Q - ⟪x.2.1, g.Q⟫ • x.2.1))
 
 /-- **How fast a load presses a cell shorter** that is short of its length at rest by `C`, for the
 axial stiffness `K`. -/
@@ -206,9 +210,10 @@ theorem isSteady_drift {w : X → ℝ³} (steady_w : IsSteady S w)
   exact (along.smul part).add (across.smul (force.sub part))
 
 /-- **The turn of a pushed cell has no jump.** -/
-theorem isSteady_turn (steady_Q : IsSteady S fun s => (g s).Q)
+theorem isSteady_turn {G : X → ℝ³ →L[ℝ] ℝ³} (steady_G : IsSteady S G)
+    (steady_Q : IsSteady S fun s => (g s).Q)
     (steady_pressing : IsSteady S fun s => (g s).pressing) :
-    IsSteady S fun s => turn μ κ (x s) (g s) := by
+    IsSteady S fun s => turn μ κ (x s) (G s) (g s) := by
   have rubs := isSteady_rubbing (κ := κ) steady_l steady_r steady_pressing
   have least (s) (s_mem : s ∈ S) := floors (g := g) μ_pos thin_pos within κ_nonneg s s_mem
   have l_nonneg : ∀ s ∈ S, 0 ≤ (x s).2.2.1 := fun s s_mem => (within s s_mem).2.2.1.1
@@ -216,11 +221,15 @@ theorem isSteady_turn (steady_Q : IsSteady S fun s => (g s).Q)
   have L := steady_l.add ((IsSteady.const 2).mul steady_r)
   have spread := (rubs.mul ((L.mul L).add ((IsSteady.const 3).mul (steady_r.mul steady_r)))).mul
     (.const (12 : ℝ)⁻¹)
+  have tumbles := isSteady_dragTumble μ thin_pos steady_l steady_r l_nonneg thin_le
+  have shape := L.mul (((IsSteady.const 2).mul steady_r).inv (δ := 2 * thin) (by positivity)
+    fun s s_mem => by linarith [thin_le s s_mem])
   unfold turn
-  simp only [one_div, div_eq_mul_inv _ (12 : ℝ), sq]
-  refine ((spread.add (isSteady_dragTumble μ thin_pos steady_l steady_r l_nonneg thin_le)).inv
+  simp only [div_eq_mul_inv, one_mul, sq]
+  refine ((spread.add tumbles).inv
     (δ := Real.pi * μ * thin ^ 3 / 8) (by positivity) fun s s_mem => ?_).smul
-      (steady_Q.sub ((steady_p.inner steady_Q).smul steady_p))
+      ((tumbles.smul (shape.jefferyRate steady_G steady_p)).add
+        (steady_Q.sub ((steady_p.inner steady_Q).smul steady_p)))
   have := least s s_mem
   have : 0 ≤ rubbing κ (x s) (g s) * (((x s).2.2.1 + 2 * (x s).2.2.2) * ((x s).2.2.1 +
       2 * (x s).2.2.2) + 3 * ((x s).2.2.2 * (x s).2.2.2)) * 12⁻¹ :=
@@ -257,5 +266,22 @@ theorem one_div_tumbling_le (μ_pos : 0 < μ) (κ_nonneg : 0 ≤ κ) (thin_pos :
   have least := le_add_of_nonneg_of_le friction tumbles
   exact ⟨one_div_nonneg.mpr (floor_pos.le.trans least),
     (one_div _).trans_le (inv_anti₀ floor_pos least)⟩
+
+/-- The fluid has at most the whole say in how a cell turns. -/
+theorem one_div_tumbling_mul_le (μ_pos : 0 < μ) (κ_nonneg : 0 ≤ κ) (thin_pos : 0 < thin)
+    {x : RodPlace ℝ³} (within : x ∈ rodsWithin ℝ³ thin thick R) (g : ContactForce) :
+    0 ≤ 1 / (rubbing κ x g * ((x.2.2.1 + 2 * x.2.2.2) ^ 2 + 3 * x.2.2.2 ^ 2) / 12 +
+        dragTumble μ x.2.2.1 x.2.2.2) * dragTumble μ x.2.2.1 x.2.2.2 ∧
+      1 / (rubbing κ x g * ((x.2.2.1 + 2 * x.2.2.2) ^ 2 + 3 * x.2.2.2 ^ 2) / 12 +
+        dragTumble μ x.2.2.1 x.2.2.2) * dragTumble μ x.2.2.1 x.2.2.2 ≤ 1 := by
+  have tumbles := dragTumble_pos μ_pos within.2.2.1.1 (thin_pos.trans_le within.2.2.2.1)
+  have friction : 0 ≤ rubbing κ x g * ((x.2.2.1 + 2 * x.2.2.2) ^ 2 + 3 * x.2.2.2 ^ 2) / 12 := by
+    unfold rubbing wallFriction
+    have := within.2.2.1.1
+    have := thin_pos.trans_le within.2.2.2.1
+    positivity
+  refine ⟨mul_nonneg (one_div_nonneg.mpr (by positivity)) tumbles.le, ?_⟩
+  rw [one_div_mul_eq_div]
+  exact div_le_one_of_le₀ (le_add_of_nonneg_left friction) (by positivity)
 
 end MicroSimulator

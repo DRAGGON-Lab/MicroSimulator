@@ -191,11 +191,17 @@ theorem holds_eq (i : start.alive) :
   (congrArg (fun cell : start.alive → model.names.Cell => model.holds (cell i).mark)
     senses.cell_eq :)
 
+/-- A cell feels of the fluid what its numbers have it feel. -/
+theorem felt_eq (i : start.alive) :
+    model.felt (start.t + t) (motion.rod t i) = feltOf s.2 i (start.t + t) :=
+  congrArg _ (senses.rod_eq i)
+
 /-- A cell turns as its numbers have it. -/
-theorem rotating_eq (i : start.alive) : rotating (postureAt motion t) i = turnOf s.2 i := by
+theorem rotating_eq (i : start.alive) :
+    rotating (postureAt motion t) i = turnOf s.2 i (feltOf s.2 i (start.t + t)).2 := by
   unfold rotating turnOf
-  rw [senses.holds_eq]
-  exact congrArg (ite _ 0) (congrArg₂ _ (senses.place_eq i) (senses.push_eq i))
+  rw [senses.holds_eq, ← senses.felt_eq i]
+  exact congrArg (ite _ 0) (congrArg₂ (turn _ _ · _) (senses.place_eq i) (senses.push_eq i))
 
 /-- Its load presses it so. -/
 theorem shortening_eq (ofCells : IsOfCells s.2) (i : start.alive) :
@@ -240,17 +246,18 @@ theorem strain_eq (i : start.alive) :
 
 /-- A cell moves as its numbers have it. -/
 theorem drifting_eq (i : start.alive) :
-    drifting (postureAt motion t) i = driftOf s i (model.current (start.t + t)) := by
+    drifting (postureAt motion t) i = driftOf s i (feltOf s.2 i (start.t + t)).1 := by
   have axis : (motion.rod t i).p = heldInBall 1 (axisOf s.2 i) :=
     congrArg (fun x : RodPlace ℝ³ => x.2.1) (senses.place_eq i)
   have swims : swimmingOf (postureAt motion t) i = swimOf s i := by
     unfold swimOf
     rw [senses.readingOf_eq i, ← senses.strain_eq i]
     rfl
-  have carries : carrying (postureAt motion t) i = carryOf s i (model.current (start.t + t)) := by
+  have carries : carrying (postureAt motion t) i =
+      carryOf s i (feltOf s.2 i (start.t + t)).1 := by
     unfold carrying carryOf
-    rw [swims]
-    exact congrArg (fun p => model.current (start.t + t) + swimOf s i • p) axis
+    rw [swims, ← senses.felt_eq i]
+    exact congrArg (fun p => (model.felt (start.t + t) (motion.rod t i)).1 + swimOf s i • p) axis
   unfold drifting driftOf
   rw [senses.holds_eq, carries]
   exact congrArg (ite _ 0) (congrArg₂ (drift _ _ · _) (senses.place_eq i) (senses.push_eq i))
@@ -332,7 +339,8 @@ theorem rate_eq (i : start.alive) (rule : Strain model.names → Option (Rule mo
   rfl
 
 /-- Its chemistry is so. -/
-theorem expression_eq (i : start.alive) (q : Fin model.names.species) (w : ℝ³) :
+theorem expression_eq (i : start.alive) (q : Fin model.names.species)
+    (w : start.alive → Felt) :
     model.coupled.rules.expression (model.coupled.reading (motion.instant start.t t) i)
       (model.coupled.gain (motion.instant start.t t) i) q * (motion.cell t i).rest.B =
       changeOf w s (i, .species q) := by
@@ -359,7 +367,7 @@ end Senses
 /-- **An axis whose numbers obey the laws keeps the length one.** -/
 theorem unit_of_integrates {limits : model.Limits} {reach : ℝ}
     (inRange : InRange limits reach start) (sound : model.isSound) {s : ℝ → Sensed start}
-    {w : ℝ → ℝ³} (T_nonneg : 0 ≤ T)
+    {w : ℝ → start.alive → Felt} {U : ℝ} (w_le : ∀ t i, ‖w t i‖ ≤ U) (T_nonneg : 0 ≤ T)
     (numbers : ∀ j, Integrates T (fun t => (s t).2 j) fun t => changeOf (w t) (s t) j)
     (unit : ∀ i, ‖axisOf (s 0).2 i‖ = 1) (t_mem : t ∈ Icc 0 T) (i : start.alive) :
     ‖axisOf (s t).2 i‖ = 1 := by
@@ -375,27 +383,30 @@ theorem unit_of_integrates {limits : model.Limits} {reach : ℝ}
   obtain ⟨R, R_le⟩ := isCompact_Icc.exists_bound_of_continuousOn
     (places.comp_continuousOn continuous)
   obtain ⟨A, A_nonneg, near⟩ := Contacts.exists_inner_turn_le (viscosity_pos model)
-    (friction_nonneg model) limits.thinnest_pos (isRegular_of_isSound sound limits) R
-      (fun j => (start.cell j).mark.who) i
-  have law : Integrates T (fun t => axisOf (s t).2 i) fun t => turnOf (s t).2 i :=
+    (friction_nonneg model) limits.thinnest_pos (isRegular_of_isSound sound limits)
+      (max R U) (fun j => (start.cell j).mark.who) i
+  have law : Integrates T (fun t => axisOf (s t).2 i) fun t =>
+      turnOf (s t).2 i (w t i).2 :=
     integrates_coordinates.mpr fun j => numbers (i, .axis j)
   refine law.norm_eq_one (unit i) A_nonneg (fun u u_mem => ?_) t_mem
   unfold turnOf
   split_ifs
   · rw [inner_zero_right, abs_zero]
     positivity
-  · exact near _ (placeOf_mem (Alike.self inRange, (0, (s u).2)) (R_le u u_mem)) _ rfl
+  · exact near _ (placeOf_mem (Alike.self inRange, (0, (s u).2))
+      ((R_le u u_mem).trans (le_max_left _ _))) _
+        ((norm_snd_le _).trans ((w_le u i).trans (le_max_right _ _))) _ rfl
 
 /-- **Numbers that obey the laws are those of cells**, if they start so and no length, compression,
 or amount is negative. -/
 theorem isOfCells_of_integrates {limits : model.Limits} {reach : ℝ}
     (inRange : InRange limits reach start) (sound : model.isSound) {s : ℝ → Sensed start}
-    {w : ℝ → ℝ³} (T_nonneg : 0 ≤ T)
+    {w : ℝ → start.alive → Felt} {U : ℝ} (w_le : ∀ t i, ‖w t i‖ ≤ U) (T_nonneg : 0 ≤ T)
     (numbers : ∀ j, Integrates T (fun t => (s t).2 j) fun t => changeOf (w t) (s t) j)
     (z_start : (s 0).2 = numbersOf start.cell)
     (nonneg : ∀ t ∈ Icc 0 T, ∀ j, ¬ j.2.IsSigned → 0 ≤ (s t).2 j) (t_mem : t ∈ Icc 0 T) :
     IsOfCells (s t).2 where
-  unit := unit_of_integrates inRange sound T_nonneg numbers
+  unit := unit_of_integrates inRange sound w_le T_nonneg numbers
     (fun i => by rw [z_start]; exact (start.cell i).rest.unit_p) t_mem
   nonneg := nonneg t t_mem
   unpressed none i := by
@@ -415,7 +426,7 @@ noncomputable def motionOf (p : ℝ → Fin model.names.signals → model.device
   rod t i := (cellOf (z t) i).pressed
   g t := model.contacts.on (fun i => (start.cell i).mark.who) fun i =>
     (cellOf (z t) i).pressed.place
-  u t := model.device.uniformVelocity (model.current (start.t + t))
+  u t := model.fluid (start.t + t)
   c := p
 
 variable {p : ℝ → Fin model.names.signals → model.device.SoluteField} {z : ℝ → Number start → ℝ}
@@ -436,7 +447,7 @@ theorem isSolution_motionOf (T_nonneg : 0 ≤ T) (pressed : ∀ i, (start.cell i
     (read_nonneg : ∀ t ∈ Icc 0 T, ∀ i k, 0 ≤ ρ t i k)
     (z_start : z 0 = numbersOf start.cell) (ofCells : ∀ t ∈ Icc 0 T, IsOfCells (z t))
     (numbers : ∀ j, Integrates T (fun t => z t j) fun t =>
-      changeOf (model.current (start.t + t)) (ρ t, z t) j)
+      changeAt (start.t + t) (ρ t, z t) j)
     (c_start : ∀ k, (p 0 k).fst = start.c k)
     (c_continuous : ∀ k, ContinuousOn (fun t => (p t k).fst) (Icc 0 T))
     (square_integrable : ∀ k, MemLp (fun t => p t k) 2 (volume.restrict (Icc 0 T)))
@@ -542,7 +553,7 @@ theorem numbers_isSolution (T_nonneg : 0 ≤ T)
       model.exchangeKernel.read (motion.cell t i).rest (motion.c t k).fst = ρ t i k)
     (read_nonneg : ∀ t ∈ Icc 0 T, ∀ i k, 0 ≤ ρ t i k) (j : Number start) :
     Integrates T (fun t => numbersOf (motion.cell t) j) fun t =>
-      changeOf (model.current (start.t + t)) (ρ t, numbersOf (motion.cell t)) j := by
+      changeAt (start.t + t) (ρ t, numbersOf (motion.cell t)) j := by
   have senses (t) (t_mem : t ∈ Icc 0 T) : Senses motion t (ρ t, numbersOf (motion.cell t)) :=
     senses_isSolution solves unpressed t_mem (read_eq t t_mem) (read_nonneg t t_mem)
   have presses (t) (t_mem : t ∈ Icc 0 T) (i : start.alive) :=

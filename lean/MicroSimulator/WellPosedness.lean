@@ -6,6 +6,7 @@ public import MicroSimulator.WellPosedness.Equations.InRange
 public import MicroSimulator.WellPosedness.Equations.Reads
 public import MicroSimulator.WellPosedness.Equations.Rates
 public import MicroSimulator.WellPosedness.Equations.Evolution
+public import MicroSimulator.WellPosedness.Equations.Felt
 public import MicroSimulator.WellPosedness.Equations.Moves
 public import MicroSimulator.WellPosedness.Equations.Numbers
 public import MicroSimulator.WellPosedness.Equations.Courses

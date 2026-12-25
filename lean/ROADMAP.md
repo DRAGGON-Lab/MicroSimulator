@@ -36,7 +36,7 @@ Each package below gives a feature its meaning in `Model.coupled`, adds what the
 | Package | Delivers | Size |
 | --- | --- | --- |
 | stokes-brinkman-weak-solutions | One weak Stokes-Brinkman flow for given bodies, which depends continuously on them, and that a classical flow is weak | large |
-| port-spans | Ports that open a part of a side, where the velocity is not the same everywhere. A signal in such a flow is covered, since [`Transported`](MicroSimulator/Transport/Signals/Transported.lean) asks of a flow only that it has a finite energy and makes nothing of a uniform concentration | large |
+| port-spans | Ports that open a part of a side, where the velocity is not the same everywhere. A signal in such a flow is covered, since [`Transported`](MicroSimulator/Transport/Signals/Transported.lean) asks of a flow only that it has a finite energy and makes nothing of a uniform concentration. So is the motion of cells in it, since [`Felt`](MicroSimulator/WellPosedness/Equations/Felt.lean) asks only for the finite energy | large |
 | shallow-flow-law | The shallow flow as a law of flow, whose velocity jumps where the depth does | research |
 | reservoirs | Concentrations that answer what the ports carry | large |
 | strain-changes | Loops of conditions that change the strain of a cell, where it cannot meet them all at one instant | medium |

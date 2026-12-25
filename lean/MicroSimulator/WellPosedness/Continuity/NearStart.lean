@@ -114,15 +114,43 @@ theorem eventually_isNear {μ : Measure ℝ³}
     ∀ᶠ alike in 𝓝 (self inRange),
       (moving sound inRange (weights (self inRange))).IsNear
         (moving (start := alike.state) sound alike.inRange (weights alike)) M δ := by
-  filter_upwards [near_near, around_near,
+  obtain ⟨K, K_nonneg, felt_near⟩ := exists_feltOf_sub_le limits reach start
+  -- what the cells feel follows their radii, and the rates follow what they feel
+  obtain ⟨L, L_nonneg, follows⟩ := IsLipschitzWithin.of_locallyLipschitz (R := max K M)
+    ((locallyLipschitz_changeOf sound).at_self inRange)
+  have radii : ∀ᶠ alike in 𝓝 (self inRange), ∀ i,
+      |(alike.cell i).rest.r - (start.cell i).rest.r| < δ / (2 * (L * K + 1)) :=
+    eventually_all.mpr fun i =>
+      Metric.tendsto_nhds.mp ((continuous_r i).tendsto (self inRange)) _ (by positivity)
+  filter_upwards [near_near, around_near, radii,
     eventually_norm_sub_le (locallyLipschitz_changeOf sound).continuous (self inRange)
-      (max model.exists_norm_current_le.choose M) δ_pos,
+      (max K M) (half_pos δ_pos),
     eventually_norm_sub_le (locallyLipschitz_givesOf sound).continuous (self inRange) M
       δ_pos,
     eventually_norm_sub_le (locallyLipschitz_breaksOf sound).continuous (self inRange) M
-      δ_pos] with alike near_le around_le change_le gives_le breaks_le
-  exact ⟨fun z _ => near_le z, fun z _ => around_le z, fun t s s_le => change_le (_, s)
-    (max_le_max (model.exists_norm_current_le.choose_spec.2 t) s_le), gives_le, breaks_le⟩
+      δ_pos] with alike near_le around_le radii change_le gives_le breaks_le
+  refine ⟨fun z _ => near_le z, fun z _ => around_le z, fun t s s_le => ?_, gives_le, breaks_le⟩
+  let w (alike : Alike limits reach start) (i : start.alive) : Felt :=
+    feltOf (start := alike.state) s.2 i t
+  have w_le (alike) : ‖w alike‖ ≤ K := (pi_norm_le_iff_of_nonneg K_nonneg).mpr fun i =>
+    (felt_near t alike alike s.2 s.2 i).1
+  have w_near : ‖w alike - w (self inRange)‖ ≤ K * (δ / (2 * (L * K + 1))) := by
+    refine (pi_norm_le_iff_of_nonneg (by positivity)).mpr fun i => ?_
+    refine (felt_near t alike (self inRange) s.2 s.2 i).2.trans
+      (mul_le_mul_of_nonneg_left ?_ K_nonneg)
+    rw [sub_self, norm_zero, zero_add]
+    exact (radii i).le
+  have first := change_le (w alike, s) (max_le_max (w_le alike) s_le)
+  have second := follows (w alike, s) (w (self inRange), s) (max_le_max (w_le alike) s_le)
+    (max_le_max (w_le _) s_le)
+  rw [Prod.mk_sub_mk, sub_self, Prod.norm_mk, norm_zero, max_eq_left (norm_nonneg _)] at second
+  have small : L * (K * (δ / (2 * (L * K + 1)))) ≤ δ / 2 := by
+    have : 0 ≤ L * K := by positivity
+    rw [show L * (K * (δ / (2 * (L * K + 1)))) = L * K / (L * K + 1) * (δ / 2) by field_simp]
+    exact mul_le_of_le_one_left (by positivity) (div_le_one_of_le₀ (by linarith) (by positivity))
+  refine (norm_sub_le_norm_sub_add_norm_sub _ _ _).trans ((add_le_add first
+    (second.trans ((mul_le_mul_of_nonneg_left w_near L_nonneg).trans small))).trans_eq
+      (add_halves δ))
 
 /-- **Near colonies take at most one multiple of what they read.** -/
 theorem exists_takes_le {μ : Measure ℝ³}
@@ -199,7 +227,7 @@ private def SolutionsNearUntil (inRange : InRange limits reach start) (T : ℝ)
 
 /-- **The solutions from near colonies alike are near** a motion for the time `T`: the signals to
 within `ε` in the mean square, and the numbers of the cells to within `ε`. The clocks at the two
-starts are near as well, since the current follows the clock. -/
+starts are near as well, since the fluid follows the clock. -/
 def SolutionsNear (inRange : InRange limits reach start) (T : ℝ) (motion : MotionFrom start)
     (ε : ℝ) : Prop :=
   ∃ δ > 0, ∀ᶠ alike in 𝓝 (self inRange), |alike.t - start.t| ≤ δ →

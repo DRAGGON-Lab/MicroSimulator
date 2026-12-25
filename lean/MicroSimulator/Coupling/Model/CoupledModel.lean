@@ -217,12 +217,11 @@ open Classical in
 noncomputable def velocity : ℝ³ :=
   if model.Fixed (now.cell i).mark then 0 else (model.balance now i).v
 
-/-- **The velocity gradient that a cell feels**: along each axis, the difference of what it reads
-one radius to either side, over the distance between the two. -/
-noncomputable def shear : ℝ³ →L[ℝ] ℝ³ :=
-  ∑ axis, (EuclideanSpace.proj axis : ℝ³ →L[ℝ] ℝ).smulRight ((1 / (2 * (now.rod i).r)) •
-    ((model.besideKernel axis true).read (now.rod i) now.u.fst -
-      (model.besideKernel axis false).read (now.rod i) now.u.fst))
+/-- **The velocity gradient that a cell feels** in fluid of the velocity `u`: along each axis, the
+difference of what it reads one radius to either side, over the distance between the two. -/
+noncomputable def shear (rod : Rod) (u : ℝ³ → ℝ³) : ℝ³ →L[ℝ] ℝ³ :=
+  ∑ axis, (EuclideanSpace.proj axis : ℝ³ →L[ℝ] ℝ).smulRight ((1 / (2 * rod.r)) •
+    ((model.besideKernel axis true).read rod u - (model.besideKernel axis false).read rod u))
 
 open Classical in
 /-- **How fast the axis of a cell turns**, zero for one that is held in place: by the drag of the
@@ -232,7 +231,7 @@ noncomputable def turning : ℝ³ :=
   if model.Fixed (now.cell i).mark then 0 else
     (1 / (model.resistance now i).tumble) •
       ((model.resistance now i).ζTumble •
-          jefferyRate (now.rod i).a (model.shear now i) (now.rod i).p +
+          jefferyRate (now.rod i).a (model.shear (now.rod i) now.u.fst) (now.rod i).p +
         ((now.g i).Q - ⟪(now.rod i).p, (now.g i).Q⟫ • (now.rod i).p))
 
 /-- **What a cell does to the fluid**: the drag `ζ u`, and besides it `ζ u - F_c`, for the force

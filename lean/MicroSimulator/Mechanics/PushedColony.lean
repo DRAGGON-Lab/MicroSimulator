@@ -79,13 +79,22 @@ theorem isSteady_drift (R : ℝ) (who : ι → S × Tips) (i : ι) :
     (.of_coordinate (fun _ within => within.2) fun _ _ => le_max_right _ _)
     (place steady_F) (place steady_pressing)
 
-/-- **The turn of each cell of a colony has no jump.** -/
+/-- **The turn of each cell of a colony has no jump**, for the places of the colony and the gradient
+of the velocity of the fluid. -/
 theorem isSteady_turn (R : ℝ) (who : ι → S × Tips) (i : ι) :
-    IsSteady (coloniesWithin ι thin thick R) fun x => turn μ κ (x i) (contacts.on who x i) := by
+    IsSteady (coloniesWithin ι thin thick R ×ˢ {G : ℝ³ →L[ℝ] ℝ³ | ‖G‖ ≤ R})
+      fun s => turn μ κ (s.1 i) s.2 (contacts.on who s.1 i) := by
   obtain ⟨_, steady_Q, _, steady_pressing⟩ := contacts.isSteady_on thin_pos regular R who i
-  exact MicroSimulator.isSteady_turn μ_pos κ_nonneg thin_pos (fun _ within => within i)
-    (isSteady_axis.ofCell i) (isSteady_length.ofCell i) ((isSteady_radius thin_pos).ofCell i)
-    steady_Q steady_pressing
+  have place {F : Type} [NormedAddCommGroup F] {f : (ι → RodPlace ℝ³) → F}
+      (steady : IsSteady (coloniesWithin ι thin thick R) f) :
+      IsSteady (coloniesWithin ι thin thick R ×ˢ {G : ℝ³ →L[ℝ] ℝ³ | ‖G‖ ≤ R}) fun s => f s.1 :=
+    steady.along (fun _ within => within.1) fun _ _ => le_max_left _ _
+  exact MicroSimulator.isSteady_turn (x := fun s : (ι → RodPlace ℝ³) × (ℝ³ →L[ℝ] ℝ³) => s.1 i)
+    (g := fun s => contacts.on who s.1 i) μ_pos κ_nonneg thin_pos (fun _ within => within.1 i)
+    (place (isSteady_axis.ofCell i)) (place (isSteady_length.ofCell i))
+    (place ((isSteady_radius thin_pos).ofCell i))
+    (.of_coordinate (fun _ within => within.2) fun _ _ => le_max_right _ _)
+    (place steady_Q) (place steady_pressing)
 
 omit [Fintype ι] [LinearOrder ι] in
 /-- **No cell in fluid at rest moves faster than a multiple of the size of its colony**: of how far
@@ -101,19 +110,57 @@ theorem exists_norm_drift_le [Finite S] : ∃ A, 0 ≤ A ∧
   exact (drift_le thick R _ (within i) _).trans
     (mul_le_mul_of_nonneg_left (F_le who R x within i) A_nonneg)
 
+omit thin_pos regular μ_pos κ_nonneg [Fintype ι] [LinearOrder ι] in
+/-- **The fluid keeps the length of a unit axis** `p`, which is held to the unit ball where it
+acts. -/
+theorem abs_inner_jefferyRate_le (a : ℝ) (G : ℝ³ →L[ℝ] ℝ³) (p : ℝ³) :
+    |⟪p, jefferyRate a G (heldInBall 1 p)⟫| ≤ ‖G‖ * |1 - ‖p‖ ^ 2| := by
+  rcases le_or_gt ‖p‖ 1 with inside | outside
+  · rw [heldInBall_eq inside, inner_jefferyRate, real_inner_self_eq_norm_sq, abs_mul, abs_mul]
+    refine mul_le_mul_of_nonneg_right ?_ (abs_nonneg _)
+    calc |shapeFactor a| * |⟪p, strainRate G p⟫| ≤ 1 * (‖p‖ * (‖G‖ * ‖p‖)) := by
+          refine mul_le_mul (abs_shapeFactor_le a) ((abs_real_inner_le_norm _ _).trans ?_)
+            (abs_nonneg _) zero_le_one
+          gcongr
+          exact (ContinuousLinearMap.le_opNorm _ _).trans (by gcongr; exact norm_strainRate_le G)
+      _ ≤ 1 * (1 * (‖G‖ * 1)) := by gcongr
+      _ = ‖G‖ := by ring
+  · have pos : 0 < ‖p‖ := one_pos.trans outside
+    have held : heldInBall 1 p = ‖p‖⁻¹ • p := by
+      rw [heldInBall, one_mul, min_eq_right (inv_le_one_of_one_le₀ outside.le)]
+    have unit : ‖heldInBall 1 p‖ = 1 := by
+      rw [held, norm_smul, norm_inv, norm_norm, inv_mul_cancel₀ pos.ne']
+    have back : p = ‖p‖ • heldInBall 1 p := by rw [held, smul_inv_smul₀ pos.ne']
+    have none : ⟪p, jefferyRate a G (heldInBall 1 p)⟫ = 0 := by
+      nth_rw 1 [back]
+      rw [real_inner_smul_left, inner_jefferyRate_self unit, mul_zero]
+    rw [none, abs_zero]
+    positivity
+
 /-- **A turn keeps the length of a unit axis.** For the axis `p`, held to the unit ball where it
 acts, `d‖p‖²/dt = 2 ⟪p, dp/dt⟫` is at most a multiple of `|1 - ‖p‖²|`. -/
 theorem exists_inner_turn_le (R : ℝ) (who : ι → S × Tips) (i : ι) : ∃ A, 0 ≤ A ∧
-    ∀ x ∈ coloniesWithin ι thin thick R, ∀ p, (x i).2.1 = heldInBall 1 p →
-      |⟪p, turn μ κ (x i) (contacts.on who x i)⟫| ≤ A * |1 - ‖p‖ ^ 2| := by
+    ∀ x ∈ coloniesWithin ι thin thick R, ∀ G : ℝ³ →L[ℝ] ℝ³, ‖G‖ ≤ R → ∀ p,
+      (x i).2.1 = heldInBall 1 p →
+        |⟪p, turn μ κ (x i) G (contacts.on who x i)⟫| ≤ A * |1 - ‖p‖ ^ 2| := by
   obtain ⟨⟨B, B_le⟩, _⟩ := (contacts.isSteady_on thin_pos regular R who i).2.1
-  refine ⟨(Real.pi * μ * thin ^ 3 / 8)⁻¹ * |B|, by positivity, fun x within p axis => ?_⟩
+  refine ⟨|R| + (Real.pi * μ * thin ^ 3 / 8)⁻¹ * |B|, by positivity,
+    fun x within G G_le p axis => ?_⟩
   have slow := one_div_tumbling_le μ_pos κ_nonneg thin_pos (within i) (contacts.on who x i)
+  have share := one_div_tumbling_mul_le μ_pos κ_nonneg thin_pos (within i) (contacts.on who x i)
   unfold turn
-  set c := 1 / (rubbing κ (x i) (contacts.on who x i) * _ / 12 + _)
+  set ζ := dragTumble μ (x i).2.2.1 (x i).2.2.2
+  set c := 1 / (rubbing κ (x i) (contacts.on who x i) * _ / 12 + ζ)
   have Q_le := (B_le x within).trans (le_abs_self B)
   set Q := (contacts.on who x i).Q
-  rw [axis]
+  rw [axis, smul_add, inner_add_right, add_mul]
+  refine (abs_add_le _ _).trans (add_le_add ?_ ?_)
+  · rw [inner_smul_right, inner_smul_right, ← mul_assoc, abs_mul, abs_of_nonneg share.1]
+    calc c * ζ * _ ≤ 1 * (‖G‖ * |1 - ‖p‖ ^ 2|) :=
+          mul_le_mul share.2 (abs_inner_jefferyRate_le _ G p) (abs_nonneg _) zero_le_one
+      _ ≤ |R| * |1 - ‖p‖ ^ 2| := by
+          rw [one_mul]
+          exact mul_le_mul_of_nonneg_right (G_le.trans (le_abs_self R)) (abs_nonneg _)
   rcases le_or_gt ‖p‖ 1 with inside | outside
   · have value : ⟪p, c • (Q - ⟪p, Q⟫ • p)⟫ = c * ⟪p, Q⟫ * (1 - ‖p‖ ^ 2) := by
       rw [inner_smul_right, inner_sub_right, inner_smul_right, real_inner_self_eq_norm_sq]

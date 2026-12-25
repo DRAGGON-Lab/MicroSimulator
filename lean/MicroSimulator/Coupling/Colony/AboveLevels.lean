@@ -149,6 +149,19 @@ theorem IsCourse.above_le (course : colony.IsCourse level D u T c₀ z₀ p z) (
   exact excess_signalRate_le k (fun i => norm_nonneg _) whole
     (course.c_nonneg s ⟨s_mem.1, s_mem.2.trans t_mem.2⟩ k)
 
+/-- **The same along a course of the colony from the time `a` on**, whose cells release what those
+of the colony itself do. What they release varies continuously. -/
+theorem IsCourse.above_le_later {a : ℝ} (course : (colony.later a).IsCourse level D u T c₀ z₀ p z)
+    (T_nonneg : 0 ≤ T) (bounded : Bornology.IsBounded device.Ω) {k : κ} (D_nonneg : 0 ≤ D k)
+    (u_square : MemLp u 2 (volume.restrict (Icc 0 T))) {M : ℝ} (level_le : ∀ t i, level k t i ≤ M)
+    (whole : ∀ z i, ∫ x, (colony.near z i).w x ∂device.volume ≤ 1) :
+    ContinuousOn (fun s => ∑ i,
+      colony.releases (colony.senses (contents (fun k => (p s k).fst) (z s))) i k) (Icc 0 T) ∧
+    ∀ t ∈ Icc 0 T, device.above M (p t k).fst ≤ device.above M (c₀ k) + ∫ s in 0..t,
+      ∑ i, colony.releases (colony.senses (contents (fun k => (p s k).fst) (z s))) i k :=
+  ⟨course.continuousOn_releases T_nonneg k,
+    fun _ t_mem => course.above_le T_nonneg bounded D_nonneg u_square level_le whole t_mem⟩
+
 end MovingColony
 
 end MicroSimulator
