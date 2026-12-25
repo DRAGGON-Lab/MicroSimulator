@@ -396,8 +396,8 @@ How the poles of cells stick to a device's surfaces. A pole whose surface comes 
 | --- | --- | --- | --- |
 | `strength` | real | `0` | Not negative. The most force one link carries, in pN. Zero is no adhesion. |
 | `stiffness` | real | `100` | Positive. The force of one link per unit of its stretch. |
-| `reach` | real | `0.05` | Not negative. How far the surface of a pole may be from a wall and still bind to it. |
-| `bindingRate` | real | `0` | Not negative. The rate at which a free site of a pole within reach binds, per unit time. |
+| `reach` | real | `0.05` | Not negative. How far the surface of a pole may be from a wall and still bind to it. The rate of binding falls in a line from full at touch to zero there. |
+| `bindingRate` | real | `0` | Not negative. The rate at which a free site of a pole that touches a wall binds, per unit time. |
 | `unbindingRate` | real | `0` | Not negative. The rate at which a link that carries no force lets go, per unit time. |
 | `forceScale` | real | `0` | Not negative. The force that multiplies a link's rate of letting go by e, in pN. Zero is a rate that does not depend on force. |
 | `sites` | integer | `1` | From 1 to 65535. The links a pole can hold. |

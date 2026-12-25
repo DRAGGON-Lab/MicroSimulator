@@ -16,9 +16,9 @@ namespace microsimulator::detail {
 // other link lets go with the probability its rate gives it over the step,
 // at the force the group's tension puts on each of its links. Each free site
 // of a pole within reach of a wall binds with the probability of the binding
-// rate. A group holds the end of the cell's centerline at the mean of where
-// that end was as each of its links bound, so that a link binds at rest and
-// adds no force.
+// rate, which is full at touch and falls in a line to zero at the reach. A group holds the end of
+// the cell's centerline at the mean of where that end was as each of its links bound, so that a
+// link binds at rest and adds no force.
 void advance_links(WorldState& state, const ExternalContactGraph& touching,
                    const Adhesion& adhesion, float dt, double time);
 

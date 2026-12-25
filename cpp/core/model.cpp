@@ -18,6 +18,7 @@
 #include "core/fluid_contact.hpp"
 #include "core/model_access.hpp"
 #include "core/model_documents.hpp"
+#include "core/nearness.hpp"
 #include "core/random.hpp"
 #include "core/shedding.hpp"
 #include "core/step_rollback.hpp"
@@ -140,12 +141,6 @@ struct ShedParticle {
   std::size_t item;
   std::uint32_t particle;
 };
-
-// How much of its full rate a change of strain on contact has across a gap:
-// all of it where the cells touch or overlap, and none at `reach`.
-[[nodiscard]] double contact_nearness(float gap, float reach) noexcept {
-  return std::clamp(1.0 - (static_cast<double>(gap) / reach), 0.0, 1.0);
-}
 
 // The mean speed into the device, in µm per second, from which the medium
 // outside a port that holds a pressure is the inlet medium alone: 1 µm a
@@ -2187,7 +2182,7 @@ void Model::Impl::step(float dt) {
           const auto& trigger = transitions[transition].second;
           if (std::ranges::find(trigger.neighbors, neighbor_name) != trigger.neighbors.end()) {
             contact_rates[(cell * widest) + transition] +=
-                trigger.rate * contact_nearness(gap, trigger.reach);
+                trigger.rate * detail::nearness(gap, trigger.reach);
           }
         }
       };

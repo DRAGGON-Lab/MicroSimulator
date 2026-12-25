@@ -51,10 +51,11 @@ struct Adhesion {
   float strength{0.0F};
   // The force of one link per unit of its stretch, in pN/µm.
   float stiffness{100.0F};
-  // How far the surface of a pole may be from a wall and still bind to it.
+  // How far the surface of a pole may be from a wall and still bind to it. The
+  // rate of binding falls in a line from full at touch to zero there.
   float reach{0.05F};
-  // The rate at which a free site of a pole within reach binds, per unit
-  // time.
+  // The rate at which a free site of a pole that touches a wall binds, per
+  // unit time.
   float binding_rate{0.0F};
   // The rate at which a link that carries no force lets go, per unit time.
   float unbinding_rate{0.0F};

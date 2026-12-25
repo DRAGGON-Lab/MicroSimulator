@@ -27,10 +27,11 @@ An event of rate `k` happens within a step of length `Δt` with probability
 
   `1 - e^{-k Δt}`.
 
-A free site of a pole within reach of a wall binds with this probability at the binding rate, and
-a link lets go with it at the rate of Bell's law. The probability that nothing happens over two
-steps is the product of the probabilities for each, so drawing once per step agrees with drawing
-over any division of it, as long as the rate does not change within the step.
+A free site of a pole near a wall binds with this probability at the binding rate times how near the
+pole is, one at touch and none at the reach, and a link lets go with it at the rate of Bell's law.
+The probability that nothing happens over two steps is the product of the probabilities for each, so
+drawing once per step agrees with drawing over any division of it, as long as the rate does not
+change within the step.
 
 ## Groups
 

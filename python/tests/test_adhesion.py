@@ -258,8 +258,8 @@ def test_a_cell_tied_by_one_pole_swings_into_line_with_the_flow(backend: Backend
     assert abs(held.position.y + 0.5) < 1e-2
 
 
-def _on_a_floor(backend: BackendKind, cells: int) -> Simulation:
-    """Rods of radius 0.25 lying apart on a floor at z = -0.25."""
+def _on_a_floor(backend: BackendKind, cells: int, gap: float = 0.0) -> Simulation:
+    """Rods of radius 0.25 lying apart, `gap` above a floor at z = -0.25."""
     simulation = _simulation(backend)
     floor = PlaneConstraintInit()
     floor.point = Vec3(0.0, 0.0, -0.25)
@@ -267,7 +267,7 @@ def _on_a_floor(backend: BackendKind, cells: int) -> Simulation:
     simulation.add_plane_constraint(floor)
     for index in range(cells):
         rod = _rod()
-        rod.position = Vec3(3.0 * (index % 16), 3.0 * (index // 16), 0.0)
+        rod.position = Vec3(3.0 * (index % 16), 3.0 * (index // 16), gap)
         simulation.add_cell(rod)
     return simulation
 
@@ -309,6 +309,19 @@ def test_poles_within_reach_of_a_wall_bind_and_let_go_at_their_rates(
     other.step(0.1, binding)
     other.step(0.25, _parameters(strength=1.0, unbinding_rate=2.0, sites=4, seed=8))
     assert [link.count for link in other.links()] != [link.count for link in simulation.links()]
+
+
+@pytest.mark.parametrize("backend", BACKENDS)
+def test_a_pole_binds_slower_the_farther_it_is_from_the_wall(backend: BackendKind) -> None:
+    cells, reach, rate, dt = 256, 0.2, 2.0, 0.25
+    for share in (0.0, 0.5, 0.75):
+        simulation = _on_a_floor(backend, cells, share * reach)
+        simulation.step(dt, _parameters(strength=1.0, binding_rate=rate, reach=reach, sites=4))
+        bound = sum(link.count for link in simulation.links())
+        sites = 8 * cells
+        chance = 1.0 - math.exp(-rate * (1.0 - share) * dt)
+        spread = math.sqrt(sites * chance * (1.0 - chance))
+        assert abs(bound - sites * chance) < 4.0 * spread
 
 
 @pytest.mark.parametrize("backend", BACKENDS)
