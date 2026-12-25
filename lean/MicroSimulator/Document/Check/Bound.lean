@@ -240,6 +240,10 @@ def either (x y : Bound κ ξ π) : Bound κ ξ π :=
     x.greatest.bind fun a => y.greatest.map (Max.max a),
     x.rise ∪ y.rise, x.fall ∪ y.fall, x.floor ∩ y.floor⟩
 
+/-- The bound of a value that is known not to be negative, whatever its bound says. -/
+def atLeastZero (x : Bound κ ξ π) : Bound κ ξ π :=
+  { x with least := some (x.least.elim 0 (Max.max 0)), fall := [] }
+
 /-- The bound of an exponential. -/
 def exp (x : Bound κ ξ π) : Bound κ ξ π :=
   ⟨some (x.least.elim 0 fun a => if 0 ≤ a then 1 else (3 ^ ⌈-a⌉₊)⁻¹),
@@ -311,6 +315,22 @@ def hidden (e : Expression κ ξ π) : Option (Monomial κ ξ π) :=
     | _ => 0
   else none
 
+/-- **One expression is the other with its sign changed**, as it is written. -/
+def isOpposite (a b : Expression κ ξ π) : Bool :=
+  b = unary .negate a || a = unary .negate b || match a, b with
+    | binary .subtract x y, binary .subtract y' x' => x = x' && y = y'
+    | _, _ => false
+
+/-- **An operation gives nothing negative**, whatever the bounds of its values are: the greater of a
+value and its opposite, which is its size, a power of what is not negative, and a quotient of two
+such values. -/
+def isNeverNegative (op : BinaryOp) (a b : Expression κ ξ π) (x y : Bound κ ξ π) : Bool :=
+  match op with
+  | .maximum => a.isOpposite b
+  | .power => x.isNonneg
+  | .divide => x.isNonneg && y.isNonneg
+  | _ => false
+
 /-- What is steady may do anything. -/
 def _root_.MicroSimulator.Bound.orSteady (hidden : Option (Monomial κ ξ π))
     (x : Option (Bound κ ξ π)) : Option (Bound κ ξ π) :=
@@ -345,7 +365,8 @@ def bound (known : Known κ ξ π) : Expression κ ξ π → Option (Bound κ ξ
   | cell terminal => (known.cell terminal).map Bound.tidy
   | unary op a => (a.bound known).bind fun x => (op.bound a.hidden x).map Bound.tidy
   | binary op a b => (a.bound known).bind fun x => (b.bound known).bind fun y =>
-    (op.bound (binary op a b).hidden b.number x y).map Bound.tidy
+    (op.bound (binary op a b).hidden b.number x y).map fun z =>
+      (if isNeverNegative op a b x y then z.atLeastZero else z).tidy
   | select condition a b => if condition.isSteady && (condition.bound known).isSome then
       (a.bound known).bind fun x => (b.bound known).map fun y => (x.either y).tidy
     else none

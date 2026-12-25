@@ -344,6 +344,15 @@ Bound Bound::lessened() const {
           .floor = {}};
 }
 
+Bound Bound::at_least_zero() const {
+  auto result = *this;
+  if (!result.is_nonnegative()) {
+    result.least = Rational(0);
+  }
+  result.fall.clear();
+  return result;
+}
+
 Bound Bound::tidy() const {
   auto result = *this;
   if (greatest.has_value()) {
@@ -473,6 +482,41 @@ Expr RuleReader::substitute(const Expr& rule, const std::vector<std::optional<Ex
   }
 }
 
+bool RuleReader::is_same(const Expr& first, const Expr& second) {
+  spend();
+  if (first.identity() == second.identity()) {
+    return true;
+  }
+  return first.operation() == second.operation() && first.value() == second.value() &&
+         first.symbol() == second.symbol() &&
+         std::ranges::equal(
+             first.operands(), second.operands(),
+             [&](const Expr& one, const Expr& other) { return is_same(one, other); });
+}
+
+bool RuleReader::is_opposite(const Expr& first, const Expr& second) {
+  const auto negates = [&](const Expr& one, const Expr& other) {
+    return one.operation() == RateOp::negate && is_same(one.operands()[0], other);
+  };
+  return negates(first, second) || negates(second, first) ||
+         (first.operation() == RateOp::subtract && second.operation() == RateOp::subtract &&
+          is_same(first.operands()[0], second.operands()[1]) &&
+          is_same(first.operands()[1], second.operands()[0]));
+}
+
+bool RuleReader::is_never_negative(const Expr& rule, const Bound& first, const Bound& second) {
+  switch (rule.operation()) {
+    case RateOp::maximum:
+      return is_opposite(rule.operands()[0], rule.operands()[1]);
+    case RateOp::power:
+      return first.is_nonnegative();
+    case RateOp::divide:
+      return first.is_nonnegative() && second.is_nonnegative();
+    default:
+      return false;
+  }
+}
+
 std::optional<Bound> RuleReader::bound(const Expr& rule, const Known& known) {
   Bounds found;
   return bound(rule, known, found);
@@ -485,6 +529,11 @@ std::optional<Bound> RuleReader::bound(const Expr& rule, const Known& known, Bou
   held_.push_back(rule);
   auto result = operation_bound(rule, known, found);
   if (result.has_value()) {
+    const auto operands = rule.operands();
+    if (operands.size() == 2 && is_never_negative(rule, *bound(operands[0], known, found),
+                                                  *bound(operands[1], known, found))) {
+      result = result->at_least_zero();
+    }
     result = result->tidy();
     spend(1 + result->rise.size() + result->fall.size());
   }

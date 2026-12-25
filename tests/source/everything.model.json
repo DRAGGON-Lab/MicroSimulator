@@ -183,24 +183,18 @@
                   ]
                 },
                 {
-                  "op": "Maximum",
+                  "op": "Power",
                   "args": [
+                    2,
                     {
-                      "op": "Power",
+                      "op": "Divide",
                       "args": [
-                        2,
                         {
-                          "op": "Divide",
-                          "args": [
-                            {
-                              "property": "copies"
-                            },
-                            10
-                          ]
-                        }
+                          "property": "copies"
+                        },
+                        10
                       ]
-                    },
-                    0
+                    }
                   ]
                 }
               ]
@@ -231,7 +225,16 @@
               "op": "Maximum",
               "args": [
                 {
-                  "op": "Maximum",
+                  "op": "Subtract",
+                  "args": [
+                    {
+                      "species": "GFP"
+                    },
+                    1
+                  ]
+                },
+                {
+                  "op": "Negate",
                   "args": [
                     {
                       "op": "Subtract",
@@ -241,24 +244,9 @@
                         },
                         1
                       ]
-                    },
-                    {
-                      "op": "Negate",
-                      "args": [
-                        {
-                          "op": "Subtract",
-                          "args": [
-                            {
-                              "species": "GFP"
-                            },
-                            1
-                          ]
-                        }
-                      ]
                     }
                   ]
-                },
-                0
+                }
               ]
             }
           }

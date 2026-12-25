@@ -248,6 +248,7 @@ def against (text : String) : Option (List String × List String) :=
   (["strain cell: jointStrength needs mechanics, a divisionAxis of Same, and no tumbling"], [])
 #guard against (small (", \"expression\": [{\"name\": \"X\", \"value\": " ++
     "{\"op\": \"Multiply\", \"args\": [{\"species\": \"X\"}, {\"species\": \"X\"}]}}]")) =
-  some (["the species X may run away, since it feeds its own increase"], [])
+  some (["the species X cannot be shown to stay finite, since it feeds its own increase " ++
+    "faster than in proportion to itself"], [])
 
 end Files

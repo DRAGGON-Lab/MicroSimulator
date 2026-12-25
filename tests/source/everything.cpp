@@ -18,10 +18,10 @@ ms::ModelBuilder build() {
     .expresses(gfp, 4.0F / (4.0F + ms::pow(gfp, 2.0F)) - -(-gfp))
     .secretes(
       extracellular_cue,
-      ms::exp(ms::log(ms::min(gfp, 3.0F) + 1.0F)) + ms::max(ms::pow(2.0F, copies / 10.0F), 0.0F)
+      ms::exp(ms::log(ms::min(gfp, 3.0F) + 1.0F)) + ms::pow(2.0F, copies / 10.0F)
     )
     .consumes(nutrient, ms::growth_yield(0.5F))
-    .degrades(extracellular_cue, ms::max(ms::abs(gfp - 1.0F), 0.0F))
+    .degrades(extracellular_cue, ms::abs(gfp - 1.0F))
     .reports(ratio, copies / 10.0F)
     .divides_after_adding(
       ms::normal(1.9F, 0.45F)

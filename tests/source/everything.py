@@ -16,10 +16,10 @@ def build(context: ms.ModelContext) -> ms.Model:
         .expresses(gfp, 4 / (4 + gfp ** 2) - -(-gfp))
         .secretes(
             extracellular_cue,
-            ms.exp(ms.log(ms.min(gfp, 3) + 1)) + ms.max(2 ** (copies / 10), 0),
+            ms.exp(ms.log(ms.min(gfp, 3) + 1)) + 2 ** (copies / 10),
         )
         .consumes(nutrient, ms.growth_yield(0.5))
-        .degrades(extracellular_cue, ms.max(ms.abs(gfp - 1), 0))
+        .degrades(extracellular_cue, ms.abs(gfp - 1))
         .reports(ratio, copies / 10)
         .divides_after_adding(
             ms.normal(1.9, 0.45)

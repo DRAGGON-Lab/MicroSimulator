@@ -49,6 +49,8 @@ struct Bound {
   // The bound of a value that a load may lessen: of all that lies between zero
   // and the value.
   [[nodiscard]] Bound lessened() const;
+  // The bound of a value that is known not to be negative.
+  [[nodiscard]] Bound at_least_zero() const;
   // Its monomials without those that its range makes needless.
   [[nodiscard]] Bound tidy() const;
 
@@ -158,6 +160,13 @@ class RuleReader {
   [[nodiscard]] std::optional<Bound> bound(const Expr& rule, const Known& known, Bounds& found);
   [[nodiscard]] std::optional<Bound> operation_bound(const Expr& rule, const Known& known,
                                                      Bounds& found);
+  // Whether two rules are written alike, and whether one is the other with its
+  // sign changed.
+  [[nodiscard]] bool is_same(const Expr& first, const Expr& second);
+  [[nodiscard]] bool is_opposite(const Expr& first, const Expr& second);
+  // Whether an operation on two values with these bounds gives nothing negative,
+  // whatever its own bound says.
+  [[nodiscard]] bool is_never_negative(const Expr& rule, const Bound& first, const Bound& second);
   [[nodiscard]] bool is_sound_condition(const Expr& condition, const Known& known, Bounds& found);
   [[nodiscard]] std::optional<Linear> linear(const Expr& rule);
   [[nodiscard]] std::vector<Claim> claims_of_at_least(const Expr& greater, const Expr& lesser);

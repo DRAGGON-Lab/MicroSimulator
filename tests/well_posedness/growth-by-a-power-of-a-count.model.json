@@ -1,0 +1,37 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "growth-by-a-power-of-a-count"
+  },
+  "spec": {
+    "strains": [
+      {
+        "name": "cell",
+        "growth": {
+          "op": "Power",
+          "args": [
+            2,
+            {
+              "op": "Negate",
+              "args": [
+                {
+                  "property": "m"
+                }
+              ]
+            }
+          ]
+        },
+        "initialProperties": [
+          {
+            "name": "m",
+            "value": {
+              "type": "Constant",
+              "value": 3
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

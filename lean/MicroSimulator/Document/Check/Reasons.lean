@@ -126,10 +126,31 @@ theorem mem_allQuantities (v : model.names.Quantity) : v ∈ model.allQuantities
 def untamed : List String :=
   model.allQuantities.flatMap fun v =>
     need (decide (∀ t ∈ model.production v, ∑ w ∈ model.loop v, t w ≤ 1))
-      s!"{model.quantityName labels v} may run away, since it feeds its own increase"
+      (s!"{model.quantityName labels v} cannot be shown to stay finite, since it feeds its own " ++
+        "increase faster than in proportion to itself")
 
 theorem untamed_eq_nil : model.untamed labels = [] ↔ model.isTame := by
   simp [untamed, isTame, List.flatMap_eq_nil_iff, mem_allQuantities]
+
+/-- What is wrong with the ports, and with what stands outside them. -/
+def closed : List String :=
+  let ports := model.environment.device.ports
+  need (match model.environment.device with
+      | .chamber _ (some lattice) _ ports => decide (ports.Pairwise (lattice.areApart · ·))
+      | _ => true)
+    ("two ports touch, and where their pressures or their media differ, what passes between " ++
+      "them around the edge they share has no bound: leave a gap between them") ++
+  need (ports.all (·.side.axis ≠ 2)) "a port opens the floor or the ceiling" ++
+  need (ports.isEmpty || ports.any (!·.statesSpeed)) "no port holds a pressure" ++
+  need (ports.all (·.value.isOrdered) &&
+      decide (∀ k, (model.environment.media k).inlet.isOrdered))
+    "the times of a schedule do not rise" ++
+  need (decide (∀ k, (model.environment.media k).inlet.isNonneg))
+    "a medium comes in at a negative concentration"
+
+theorem closed_eq_nil : model.closed = [] ↔ model.opensApart := by
+  simp only [closed, opensApart, List.append_eq_nil_iff, need_eq_nil, Bool.and_eq_true]
+  tauto
 
 /-- What pulls at cells and cannot. -/
 def unclung : List String :=
@@ -160,8 +181,7 @@ def unsoundParts : List String :=
     (s!"strain {labels.strain s}: " ++ ·)) ++
   model.untamed labels ++
   need model.fits "a round wall around the cells is no wider than the thickest of them" ++
-  need model.opensApart ("two ports touch, none holds a pressure, one opens the floor or the " ++
-    "ceiling, or a schedule is out of order or negative") ++
+  model.closed ++
   need model.isLineal "a strain that cells may change to is not known to hold what they bring" ++
   need model.unwinds ("changes of strain on conditions form a loop, along which no sum of " ++
     "levels has to travel from one condition to another") ++
@@ -183,8 +203,8 @@ def unsoundParts : List String :=
 
 theorem unsoundParts_eq_nil : model.unsoundParts labels = [] ↔ model.isSound := by
   simp only [unsoundParts, isSound, List.append_eq_nil_iff, each_eq_nil, List.map_eq_nil_iff,
-    Strain.unsound_eq_nil, untamed_eq_nil, unclung_eq_nil, unchained_eq_nil, need_eq_nil,
-    Bool.and_eq_true, decide_eq_true_eq]
+    Strain.unsound_eq_nil, untamed_eq_nil, closed_eq_nil, unclung_eq_nil, unchained_eq_nil,
+    need_eq_nil, Bool.and_eq_true, decide_eq_true_eq]
 
 /-- **What is unsound in a document.** -/
 def unsound : List String :=

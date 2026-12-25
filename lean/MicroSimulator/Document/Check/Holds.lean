@@ -115,6 +115,21 @@ theorem nonneg (holds : Holds q x f) (sign : x.isNonneg) (p : X) : 0 ≤ f p := 
   obtain ⟨a, a_mem, a_nonneg⟩ := (Option.any_eq_true _ _).mp sign
   exact (Rat.cast_nonneg.mpr (of_decide_eq_true a_nonneg)).trans (holds.least a a_mem p)
 
+/-- **A value that is never negative** has a bound that says so. -/
+protected theorem atLeastZero (holds : Holds q x f) (f_nonneg : ∀ p, 0 ≤ f p) :
+    Holds q x.atLeastZero f where
+  lipschitz := holds.lipschitz
+  least a a_mem p := by
+    obtain rfl := Option.some.inj a_mem
+    rcases least : x.least with _ | b
+    · simpa using f_nonneg p
+    · simpa using ⟨f_nonneg p, holds.least b least p⟩
+  greatest := holds.greatest
+  rise := holds.rise
+  fall := .of_nonpos fun p => neg_nonpos.mpr (f_nonneg p)
+  finite := holds.finite
+  floor := holds.floor
+
 /-- A value whose bound says so is above a positive number. -/
 theorem exists_pos_le (holds : Holds q x f) (sign : x.isPositive) :
     ∃ a : ℝ, 0 < a ∧ ∀ p, a ≤ f p := by

@@ -57,10 +57,10 @@ export function everything(): Model {
       cue,
       api
         .exp(api.log(api.min(gfp, 3).plus(1)))
-        .plus(api.max(api.pow(2, copies.over(10)), 0)),
+        .plus(api.pow(2, copies.over(10))),
     )
     .consumes(nutrient, api.growthYield(0.5))
-    .degrades(cue, api.max(api.abs(gfp.minus(1)), 0))
+    .degrades(cue, api.abs(gfp.minus(1)))
     .reports(ratio, copies.over(10))
     .dividesAfterAdding(api.normal(1.9, 0.45).atLeast(0.1).atMost(4), "XYZ")
     .splittingAt(api.uniform(0.4, 0.6))

@@ -15,10 +15,10 @@ pub fn build() -> ModelBuilder {
         .expresses(&gfp, 4.0 / (4.0 + pow(&gfp, 2.0)) - -(-&gfp))
         .secretes(
             &extracellular_cue,
-            exp(log(min(&gfp, 3.0) + 1.0)) + max(pow(2.0, &copies / 10.0), 0.0),
+            exp(log(min(&gfp, 3.0) + 1.0)) + pow(2.0, &copies / 10.0),
         )
         .consumes(&nutrient, growth_yield(0.5))
-        .degrades(&extracellular_cue, max(abs(&gfp - 1.0), 0.0))
+        .degrades(&extracellular_cue, abs(&gfp - 1.0))
         .reports(&ratio, &copies / 10.0)
         .divides_after_adding(
             normal(1.9, 0.45)

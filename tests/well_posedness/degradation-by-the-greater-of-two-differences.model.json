@@ -1,0 +1,60 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "degradation-by-the-greater-of-two-differences"
+  },
+  "spec": {
+    "strains": [
+      {
+        "name": "cell",
+        "expression": [
+          {
+            "name": "A",
+            "value": 1
+          }
+        ],
+        "degradation": [
+          {
+            "name": "S",
+            "value": {
+              "op": "Maximum",
+              "args": [
+                {
+                  "op": "Subtract",
+                  "args": [
+                    {
+                      "species": "A"
+                    },
+                    1
+                  ]
+                },
+                {
+                  "op": "Subtract",
+                  "args": [
+                    1,
+                    {
+                      "species": "A"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ],
+    "environment": {
+      "device": {
+        "type": "Dish",
+        "radius": 50
+      },
+      "media": [
+        {
+          "signal": "S",
+          "diffusion": 10
+        }
+      ]
+    }
+  }
+}

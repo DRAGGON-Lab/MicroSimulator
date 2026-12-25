@@ -127,6 +127,37 @@ theorem value_of_number {e : Expression κ ξ π} {a : ℚ} (states : e.number =
 
 variable [DecidableEq κ] [DecidableEq ξ] [DecidableEq π]
 
+omit [Fintype κ] [Fintype ξ] [Fintype π] in
+/-- Opposite expressions have opposite values. -/
+theorem value_eq_neg_of_isOpposite {a b : Expression κ ξ π} (opposite : a.isOpposite b)
+    (scope : Scope κ ξ π) : b.value scope = -a.value scope := by
+  unfold isOpposite at opposite
+  rw [Bool.or_eq_true, Bool.or_eq_true, decide_eq_true_eq, decide_eq_true_eq] at opposite
+  rcases opposite with (rfl | rfl) | opposite
+  · simp [value, UnaryOp.apply]
+  · simp [value, UnaryOp.apply]
+  · split at opposite
+    · rw [Bool.and_eq_true, decide_eq_true_eq, decide_eq_true_eq] at opposite
+      obtain ⟨rfl, rfl⟩ := opposite
+      simp [value, BinaryOp.apply]
+    · cases opposite
+
+omit [Fintype κ] [Fintype ξ] [Fintype π] in
+/-- An operation that never gives anything negative does not. -/
+theorem value_nonneg_of_isNeverNegative {op : BinaryOp} {a b : Expression κ ξ π}
+    {x y : Bound κ ξ π} (never : isNeverNegative op a b x y) {scope : Scope κ ξ π}
+    (first : x.isNonneg → 0 ≤ a.value scope) (second : y.isNonneg → 0 ≤ b.value scope) :
+    0 ≤ (binary op a b).value scope := by
+  cases op with
+  | maximum =>
+    simp only [value, BinaryOp.apply, value_eq_neg_of_isOpposite never scope]
+    exact abs_nonneg (a.value scope)
+  | power => exact Real.rpow_nonneg (first never) _
+  | divide =>
+    have both := Bool.and_eq_true_iff.mp never
+    exact div_nonneg (first both.1) (second both.2)
+  | _ => cases never
+
 /-- A comparison is zero or one. -/
 private theorem comparison_mem (c : Prop) [Decidable c] :
     (0 : ℝ) ≤ (if c then 1 else 0) ∧ (if c then (1 : ℝ) else 0) ≤ 1 := by
@@ -175,6 +206,11 @@ theorem holds_of_bound {known : Known κ ξ π} {scope : X → Scope κ ξ π} (
     refine Holds.tidy ?_
     have first := step y_eq
     have second := step' y'_eq
+    suffices holds : Holds q z fun p => (binary op e f).value (scope p) by
+      split_ifs with never
+      · exact holds.atLeastZero fun p => value_nonneg_of_isNeverNegative never
+          (fun sign => first.nonneg sign p) fun sign => second.nonneg sign p
+      · exact holds
     cases op with
     | add => exact Option.some.inj z_eq ▸ first.add q_nonneg second
     | subtract =>

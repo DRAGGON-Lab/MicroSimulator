@@ -926,7 +926,10 @@ void Check::check_growth_of_all() {
       }
       return power.has_value() && *power <= Rational(1);
     });
-    need(tame, "", called(quantity) + " may run away, since it feeds its own increase");
+    need(tame, "",
+         called(quantity) +
+             " cannot be shown to stay finite, since it feeds its own increase faster than in "
+             "proportion to itself");
   }
 }
 
@@ -1051,26 +1054,32 @@ void Check::check_device() {
        ".environment.device",
        "a round wall around the cells is no wider than the thickest of them");
 
-  bool opens = std::ranges::all_of(ports,
-                                   [](const Port& port) {
-                                     return static_cast<int>(port.side) / 2 != 2 &&
-                                            std::ranges::adjacent_find(port.schedule.times,
-                                                                       std::greater_equal<>{}) ==
-                                                port.schedule.times.end();
-                                   }) &&
-               (ports.empty() || std::ranges::any_of(ports, [](const Port& port) {
-                  return !port.speed.has_value();
-                }));
-  opens = opens && (!region_.has_value() || region_->ports_are_apart());
-  for (const auto& [signal, medium] : environment.media()) {
-    const auto& inlet = medium.inlet;
-    opens = opens && inlet.initial >= 0.0F &&
-            std::ranges::all_of(inlet.values, [](float value) { return value >= 0.0F; }) &&
-            std::ranges::adjacent_find(inlet.times, std::greater_equal<>{}) == inlet.times.end();
-  }
-  need(opens, ".environment.device.ports",
-       "two ports touch, none holds a pressure, one opens the floor or the ceiling, or a schedule "
-       "is out of order or negative");
+  const std::string opening = ".environment.device.ports";
+  need(!region_.has_value() || region_->ports_are_apart(), opening,
+       "two ports touch, and where their pressures or their media differ, what passes between them "
+       "around the edge they share has no bound: leave a gap between them");
+  need(std::ranges::none_of(ports,
+                            [](const Port& port) { return static_cast<int>(port.side) / 2 == 2; }),
+       opening, "a port opens the floor or the ceiling");
+  need(ports.empty() ||
+           std::ranges::any_of(ports, [](const Port& port) { return !port.speed.has_value(); }),
+       opening, "no port holds a pressure");
+  const auto rises = [](const std::vector<float>& times) {
+    return std::ranges::adjacent_find(times, std::greater_equal<>{}) == times.end();
+  };
+  const auto& media = environment.media();
+  need(std::ranges::all_of(ports, [&](const Port& port) { return rises(port.schedule.times); }) &&
+           std::ranges::all_of(media,
+                               [&](const auto& entry) { return rises(entry.second.inlet.times); }),
+       opening, "the times of a schedule do not rise");
+  need(std::ranges::all_of(media,
+                           [](const auto& entry) {
+                             const auto& inlet = entry.second.inlet;
+                             return inlet.initial >= 0.0F &&
+                                    std::ranges::all_of(inlet.values,
+                                                        [](float value) { return value >= 0.0F; });
+                           }),
+       opening, "a medium comes in at a negative concentration");
 }
 
 // The least that resists the fluid, for each unit of its speed.

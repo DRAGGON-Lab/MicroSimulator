@@ -78,6 +78,7 @@ inductive UnaryOp where
   | exponential
   /-- `log a` -/
   | logarithm
+  deriving DecidableEq
 
 /-- **Operations on two values.** A comparison is one where it holds and zero elsewhere. -/
 inductive BinaryOp where
@@ -105,6 +106,7 @@ inductive BinaryOp where
   | greaterEqual
   /-- `a = b` -/
   | equal
+  deriving DecidableEq
 
 /-- **Expressions** over signals indexed by `κ`, species by `ξ`, and properties by `π`. -/
 inductive Expression (κ ξ π : Type*) where
@@ -124,6 +126,7 @@ inductive Expression (κ ξ π : Type*) where
   | binary (op : BinaryOp) (a b : Expression κ ξ π)
   /-- the first value where the condition is not zero, and the second elsewhere -/
   | select (condition a b : Expression κ ξ π)
+  deriving DecidableEq
 
 /-- **What an expression is evaluated on.** -/
 structure Scope (κ ξ π : Type*) where

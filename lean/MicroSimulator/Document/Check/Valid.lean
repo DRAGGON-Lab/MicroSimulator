@@ -734,8 +734,9 @@ def _root_.MicroSimulator.Document.Schedule.isNonneg (schedule : Schedule) : Boo
   0 ≤ schedule.initial && schedule.changes.all fun change => 0 ≤ change.2
 
 /-- **No two ports touch**, and one of them holds a pressure. Two that touch would drive an infinite
-flux around the edge where they meet if their pressures differ, and where all state a speed, the
-fluid may have nowhere to go. -/
+flux around the edge where they meet if their pressures or their media differ. Those that state
+speeds take different pressures as well. Where all state a speed, the fluid may have nowhere to
+go. -/
 def opensApart : Bool :=
   let ports := model.environment.device.ports
   (match model.environment.device with
