@@ -190,47 +190,51 @@ theorem exists_length_le (sound : model.isSound) (covered : model.coversDevice) 
         (part _ _ range.quantities_nonneg within) C_nonneg
     _ = _ := (mul_assoc _ _ _).symm
 
+/-- What the biomass grows with is part of what the reach grows with. -/
+theorem increase_subset : model.production .biomass ⊆ model.production .colony :=
+  List.subset_append_left _ _
+
+/-- So the reach grows with no less. -/
+theorem total_increase_le {q : model.names.Quantity → ℝ} (q_nonneg : 0 ≤ q) :
+    total (model.production .biomass) q ≤ total (model.production .colony) q := by
+  change total model.increase q ≤ total (model.increase ++ _) q
+  unfold total
+  rw [List.map_append, List.sum_append]
+  exact le_add_of_nonneg_right (total_nonneg q_nonneg)
+
 /-- **The colony gains biomass** no faster than the check says. -/
 theorem exists_gain_le (sound : model.isSound) (covered : model.coversDevice) (K : ℝ) :
     ∃ C : ℝ, 0 ≤ C ∧ ∀ (reach : ℝ) (now : model.Posture)
       (_ : InRange limits reach now.toState) (_ : model.Bears now),
-      Within (model.production .colony) (quantities now.toState reach) K →
+      Within (model.production .biomass) (quantities now.toState reach) K →
         ∑ i, model.growing now i * (now.cell i).rest.B ≤
-          C * total (model.production .colony) (quantities now.toState reach) := by
+          C * total (model.production .biomass) (quantities now.toState reach) := by
   obtain ⟨C, C_nonneg, growth⟩ := exists_growth_le limits sound covered K
-  have subset s : (model.rise s (model.strain s).growth).map (· + of .colony) ⊆
-      model.production .colony := fun t t_mem =>
-    List.mem_append_left _ (List.mem_append_left _
-      (List.mem_flatMap.mpr ⟨s, List.mem_finRange s, t_mem⟩))
-  obtain ⟨D, D_nonneg, part⟩ := exists_part_le _ .colony .colony subset K
-  have E_nonneg : 0 ≤ Real.pi * limits.thinnest ^ 2 := by positivity
-  set E := Real.pi * limits.thinnest ^ 2
-  refine ⟨C * D * (E * (model.names.strains : ℝ)), by positivity,
-    fun reach now range bears within => ?_⟩
+  have subset s : (model.rise s (model.strain s).growth).map (· + of .biomass) ⊆
+      model.production .biomass := fun t t_mem =>
+    List.mem_append_left _ (List.mem_flatMap.mpr ⟨s, List.mem_finRange s, t_mem⟩)
+  obtain ⟨D, D_nonneg, part⟩ := exists_part_le _ .biomass .biomass subset K
+  refine ⟨C * (model.names.strains * D), by positivity, fun reach now range bears within => ?_⟩
   set y := quantities now.toState reach
   have y_nonneg : 0 ≤ y := range.quantities_nonneg
-  have B_nonneg (i : now.alive) : 0 ≤ (now.cell i).rest.B :=
-    (by have := limits.thinnest_pos; positivity : (0 : ℝ) ≤ 2 * Real.pi * limits.thinnest ^ 3).trans
-      (range.orderly.le_B limits.thinnest_pos i)
   let sum := ∑ s, total (model.rise s (model.strain s).growth) y
-  have each (i : now.alive) : model.growing now i ≤
-      C * sum :=
+  have each (i : now.alive) : model.growing now i ≤ C * sum :=
     (growth reach now range bears i (within_of_map (subset _) within)).trans
       (mul_le_mul_of_nonneg_left (Finset.single_le_sum
         (f := fun s => total (model.rise s (model.strain s).growth) y)
         (fun s _ => total_nonneg y_nonneg) (Finset.mem_univ _)) C_nonneg)
-  have sum_nonneg : 0 ≤ sum := Finset.sum_nonneg fun s _ => total_nonneg y_nonneg
-  have parts : sum * reach ≤ model.names.strains * (D * total (model.production .colony) y) := by
+  have parts : sum * now.biomass ≤
+      model.names.strains * (D * total (model.production .biomass) y) := by
     rw [Finset.sum_mul]
     refine (Finset.sum_le_card_nsmul _ _ _ fun s _ => part s y y_nonneg within).trans_eq ?_
     simp
-  calc _ ≤ ∑ i, C * sum * (now.cell i).rest.B :=
-        Finset.sum_le_sum fun i _ => mul_le_mul_of_nonneg_right (each i) (B_nonneg i)
-    _ = C * sum * now.biomass := (Finset.mul_sum _ _ _).symm
-    _ ≤ C * sum * (E * reach) := mul_le_mul_of_nonneg_left range.biomass_le (by positivity)
-    _ = C * E * (sum * reach) := by ring
-    _ ≤ C * E * (model.names.strains * (D * total (model.production .colony) y)) :=
-        mul_le_mul_of_nonneg_left parts (by positivity)
+  calc _ ≤ ∑ i, C * sum * (now.cell i).rest.B := Finset.sum_le_sum fun i _ =>
+        mul_le_mul_of_nonneg_right (each i) (now.cell i).rest.B_pos.le
+    _ = C * (sum * now.biomass) := by
+        rw [← Finset.mul_sum, mul_assoc]
+        rfl
+    _ ≤ C * (model.names.strains * (D * total (model.production .biomass) y)) :=
+        mul_le_mul_of_nonneg_left parts C_nonneg
     _ = _ := by ring
 
 /-- **Cells swim** no faster than the check says. -/
@@ -248,7 +252,7 @@ theorem exists_swimming_le (sound : model.isSound) (covered : model.coversDevice
     (fun K s => exists_abs_valueOf_le (Strain.facts (isSound_strain sound s)).swimming
       limits.finite K) K
   have subset s : list s ⊆ model.production .colony := fun t t_mem => by
-    refine List.mem_append_left _ (List.mem_append_right _ ?_)
+    refine List.mem_append_right _ ?_
     rw [ite_eq_left pushes]
     exact List.mem_append_right _ (List.mem_flatMap.mpr ⟨s, List.mem_finRange s, t_mem⟩)
   obtain ⟨D, D_nonneg, part⟩ := exists_constant (Set.finite_univ (α := Fin model.names.strains))
@@ -267,52 +271,50 @@ theorem le_B_particleRod (m : Fin model.names.strains) (x : ℝ³) :
   Rod.le_B _ limits.thinnest_pos.le
     ((limits.thinnest_le_radius m).trans_eq (model.r_particleRod m x).symm)
 
-/-- A colony within its reach has cells of at most its biomass. -/
-theorem InRange.B_le {reach : ℝ} {state : model.State} (range : InRange limits reach state)
-    (i : state.alive) : (state.cell i).rest.B ≤ Real.pi * limits.thinnest ^ 2 * reach :=
-  (Finset.single_le_sum (f := fun i => (state.cell i).rest.B)
-    (fun i _ => (state.cell i).rest.B_pos.le) (Finset.mem_univ i)).trans range.biomass_le
+/-- A cell has at most the biomass of its colony. -/
+theorem B_le_biomass {state : model.State} (i : state.alive) :
+    (state.cell i).rest.B ≤ state.biomass :=
+  Finset.single_le_sum (f := fun i => (state.cell i).rest.B)
+    (fun i _ => (state.cell i).rest.B_pos.le) (Finset.mem_univ i)
 
 /-- **Cells shed** no faster than the check says. -/
 theorem exists_shedding_le (sound : model.isSound) (covered : model.coversDevice)
     (m : Fin model.names.strains) (K : ℝ) :
     ∃ C : ℝ, 0 ≤ C ∧ ∀ (reach : ℝ) (now : model.Posture)
       (_ : InRange limits reach now.toState) (_ : model.Bears now),
-      Within (model.production .colony) (quantities now.toState reach) K → ∀ i : now.alive,
+      Within (model.production .biomass) (quantities now.toState reach) K → ∀ i : now.alive,
         model.shedding now i m ≤
-          C * total (model.production .colony) (quantities now.toState reach) := by
+          C * total (model.production .biomass) (quantities now.toState reach) := by
   obtain ⟨C, C_nonneg, rate⟩ := exists_value_le limits covered
     (fun s reading _ => (model.strain s).valueOf reading 0 ((model.strain s).shedding m))
     (fun s => model.rise s ((model.strain s).shedding m))
     (fun K s => exists_rule_le ((Strain.facts (isSound_strain sound s)).shedding m)
       limits.finite K) K
-  have subset s : (model.rise s ((model.strain s).shedding m)).map (· + of .colony) ⊆
-      model.production .colony := fun t t_mem =>
+  have subset s : (model.rise s ((model.strain s).shedding m)).map (· + of .biomass) ⊆
+      model.production .biomass := fun t t_mem =>
     List.mem_append_right _ (List.mem_flatMap.mpr ⟨s, List.mem_finRange s,
       List.mem_flatMap.mpr ⟨m, List.mem_finRange m, t_mem⟩⟩)
-  obtain ⟨D, D_nonneg, part⟩ := exists_part_le _ .colony .colony subset K
+  obtain ⟨D, D_nonneg, part⟩ := exists_part_le _ .biomass .biomass subset K
   have thin := limits.thinnest_pos
-  set E := Real.pi * limits.thinnest ^ 2
   set B₀ := 2 * Real.pi * limits.thinnest ^ 3
-  have E_pos : 0 < E := by positivity
   have B₀_pos : 0 < B₀ := by positivity
-  refine ⟨C * D * (E / B₀), by positivity, fun reach now range bears within i => ?_⟩
+  refine ⟨C * D / B₀, by positivity, fun reach now range bears within i => ?_⟩
   set y := quantities now.toState reach
   have y_nonneg : 0 ≤ y := range.quantities_nonneg
-  have reach_nonneg := range.reach_nonneg
   set T := total (model.rise (now.cell i).mark.strain
     ((model.strain (now.cell i).mark.strain).shedding m)) y
   have T_nonneg : 0 ≤ T := total_nonneg y_nonneg
   have value : max ((model.strainOf now i).valueOf (model.reading now i) 0
       ((model.strainOf now i).shedding m)) 0 ≤ C * T :=
     max_le (rate reach now range bears i (within_of_map (subset _) within)) (by positivity)
-  have share : (now.cell i).rest.B / (model.particleRod m 0).B ≤ E * reach / B₀ :=
-    div_le_div₀ (by positivity) (range.B_le limits i) B₀_pos (le_B_particleRod limits m 0)
-  have product : T * reach ≤ D * total (model.production .colony) y := part _ y y_nonneg within
-  calc _ ≤ C * T * (E * reach / B₀) := mul_le_mul value share
+  have share : (now.cell i).rest.B / (model.particleRod m 0).B ≤ now.biomass / B₀ :=
+    div_le_div₀ (y_nonneg .biomass) (B_le_biomass i) B₀_pos (le_B_particleRod limits m 0)
+  have product : T * now.biomass ≤ D * total (model.production .biomass) y :=
+    part _ y y_nonneg within
+  calc _ ≤ C * T * (now.biomass / B₀) := mul_le_mul value share
         (div_nonneg (now.cell i).rest.B_pos.le (model.particleRod m 0).B_pos.le) (by positivity)
-    _ = C * (E / B₀) * (T * reach) := by ring
-    _ ≤ C * (E / B₀) * (D * total (model.production .colony) y) :=
+    _ = C / B₀ * (T * now.biomass) := by ring
+    _ ≤ C / B₀ * (D * total (model.production .biomass) y) :=
         mul_le_mul_of_nonneg_left product (by positivity)
     _ = _ := by ring
 
@@ -420,8 +422,8 @@ theorem exists_hazard_le (sound : model.isSound) (covered : model.coversDevice) 
       (Finset.single_le_sum (fun m _ => Χ_nonneg m) (Finset.mem_univ m))
     refine .inr (.inr (mul_le_mul (max_le value all_shed) ?_
       (div_nonneg (now.cell i).rest.B_pos.le (model.particleRod m 0).B_pos.le) all_shed))
-    exact div_le_div₀ (by positivity) ((range.B_le limits i).trans
-      (mul_le_mul_of_nonneg_left reach_le (by positivity))) (by positivity)
+    exact div_le_div₀ (by positivity) ((B_le_biomass i).trans (range.biomass_le.trans
+      (mul_le_mul_of_nonneg_left reach_le (by positivity)))) (by positivity)
         (le_B_particleRod limits m 0)
   | tumble =>
     refine .inl ?_
@@ -574,12 +576,14 @@ theorem exists_release_le (sound : model.isSound) (covered : model.coversDevice)
     (Strain.facts (isSound_strain sound n)).exchange k
   obtain ⟨C, C_nonneg, rate⟩ := exists_rate_le limits covered
     (fun n => (model.strain n).exchange k) (.signal k) keeps K
-  have subset n : (model.rise n ((model.strain n).exchange k)).map (· + of .colony) ⊆
+  have subset n : (model.rise n ((model.strain n).exchange k)).map (· + of .biomass) ⊆
       model.production (.signal k) := fun t t_mem =>
     List.mem_flatMap.mpr ⟨n, List.mem_finRange n, t_mem⟩
-  obtain ⟨D, D_nonneg, part⟩ := exists_part_le _ (.signal k) .colony subset K
+  obtain ⟨D, D_nonneg, part⟩ := exists_part_le _ (.signal k) .biomass subset K
   have thin := limits.thinnest_pos
-  refine ⟨C * D * (model.names.strains / (2 * limits.thinnest)), by positivity,
+  set B₀ := 2 * Real.pi * limits.thinnest ^ 3
+  have B₀_pos : 0 < B₀ := by positivity
+  refine ⟨C * D * (model.names.strains / B₀), by positivity,
     fun reach now range bears within => ?_⟩
   set y := quantities now.toState reach
   have y_nonneg : 0 ≤ y := range.quantities_nonneg
@@ -593,24 +597,20 @@ theorem exists_release_le (sound : model.isSound) (covered : model.coversDevice)
       (mul_le_mul_of_nonneg_left (Finset.single_le_sum
         (f := fun n => total (model.rise n ((model.strain n).exchange k)) y)
         (fun s _ => total_nonneg y_nonneg) (Finset.mem_univ _)) C_nonneg)
-  have parts : sum * reach ≤
+  have parts : sum * now.biomass ≤
       model.names.strains * (D * total (model.production (.signal k)) y) := by
     rw [Finset.sum_mul]
     refine (Finset.sum_le_card_nsmul _ _ _ fun s _ => part s y y_nonneg within).trans_eq ?_
     simp
-  have cells : (now.alive.card : ℝ) ≤ reach / (2 * limits.thinnest) := by
-    rw [le_div_iff₀ (by positivity)]
-    have mass := (range.orderly.card_le thin).trans range.biomass_le
-    have pos : 0 < Real.pi * limits.thinnest ^ 2 := by positivity
-    refine le_of_mul_le_mul_left ?_ pos
-    linarith
+  have cells : (now.alive.card : ℝ) ≤ now.biomass / B₀ := by
+    rw [le_div_iff₀' B₀_pos]
+    exact range.orderly.card_le thin
   calc _ ≤ ∑ _i : now.alive, C * sum := Finset.sum_le_sum fun i _ => each i
     _ = now.alive.card * (C * sum) := by simp
-    _ ≤ reach / (2 * limits.thinnest) * (C * sum) :=
+    _ ≤ now.biomass / B₀ * (C * sum) :=
         mul_le_mul_of_nonneg_right cells (mul_nonneg C_nonneg sum_nonneg)
-    _ = C / (2 * limits.thinnest) * (sum * reach) := by ring
-    _ ≤ C / (2 * limits.thinnest) *
-          (model.names.strains * (D * total (model.production (.signal k)) y)) :=
+    _ = C / B₀ * (sum * now.biomass) := by ring
+    _ ≤ C / B₀ * (model.names.strains * (D * total (model.production (.signal k)) y)) :=
         mul_le_mul_of_nonneg_left parts (by positivity)
     _ = _ := by ring
 
@@ -647,17 +647,12 @@ theorem exists_drifting_le (sound : model.isSound) (covered : model.coversDevice
       rw [ite_eq_left pushes]
       simp only [total, List.map_append, List.sum_append, List.map_cons, List.map_nil,
         List.sum_cons, List.sum_nil, value_zero, value_of, add_zero]
-      have grown := total_nonneg (list := (List.finRange _).flatMap fun strain =>
-        (model.rise strain (model.strain strain).growth).map (· + .of .colony)) quantities_nonneg
+      have grown := total_nonneg (list := model.increase) quantities_nonneg
       have swum := total_nonneg (list := (List.finRange _).flatMap fun strain =>
         model.rise strain (model.strain strain).swimming ++
           model.fall strain (model.strain strain).swimming) quantities_nonneg
-      have shed := total_nonneg (list := (List.finRange _).flatMap fun strain =>
-        (List.finRange _).flatMap fun m =>
-          (model.rise strain ((model.strain strain).shedding m)).map (· + .of .colony))
-            quantities_nonneg
-      simp only [total] at grown swum shed
-      change 1 + reach ≤ _ + (1 + reach + _) + _
+      simp only [total] at grown swum
+      change 1 + reach ≤ _ + (1 + reach + _)
       linarith
     refine (pi_norm_le_iff_of_nonneg (mul_nonneg (by positivity)
       (total_nonneg quantities_nonneg))).mpr fun i => ?_

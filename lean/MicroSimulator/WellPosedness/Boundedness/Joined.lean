@@ -122,6 +122,23 @@ theorem made_nonneg {rate : ℕ → ℝ → ℝ} (length_nonneg : ∀ j ≤ N, 0
   have i_le := (mem_range.mp i_mem).le.trans j_le
   exact intervalIntegral.integral_nonneg (length_nonneg i i_le) (rate_nonneg i i_le)
 
+/-- What is made at a greater rate is no less. -/
+theorem made_mono {rate rate' : ℕ → ℝ → ℝ} (length_nonneg : ∀ j ≤ N, 0 ≤ length j)
+    (continuous : ∀ j ≤ N, ContinuousOn (rate j) (Icc 0 (length j)))
+    (continuous' : ∀ j ≤ N, ContinuousOn (rate' j) (Icc 0 (length j)))
+    (le : ∀ j ≤ N, ∀ s ∈ Icc 0 (length j), rate j s ≤ rate' j s) {j : ℕ} (j_le : j ≤ N) {s : ℝ}
+    (s_mem : s ∈ Icc 0 (length j)) : made length rate j s ≤ made length rate' j s := by
+  have one : ∀ i ≤ N, ∀ s ∈ Icc 0 (length i), ∫ u in 0..s, rate i u ≤ ∫ u in 0..s, rate' i u := by
+    intro i i_le s s_mem
+    have part : Icc 0 s ⊆ Icc 0 (length i) := Icc_subset_Icc_right s_mem.2
+    exact intervalIntegral.integral_mono_on s_mem.1
+      (((continuous i i_le).mono part).intervalIntegrable_of_Icc s_mem.1)
+      (((continuous' i i_le).mono part).intervalIntegrable_of_Icc s_mem.1)
+      fun u u_mem => le i i_le u (part u_mem)
+  refine add_le_add (sum_le_sum fun i i_mem => ?_) (one j j_le s s_mem)
+  have i_le := (mem_range.mp i_mem).le.trans j_le
+  exact one i i_le _ ⟨length_nonneg i i_le, le_rfl⟩
+
 /-- **What is made in the pieces is at most the integral of the whole**, for a rate of the whole
 that is nowhere below those of the pieces. -/
 theorem made_le_integral {rate : ℕ → ℝ → ℝ} {whole : ℝ → ℝ}

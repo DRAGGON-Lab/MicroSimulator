@@ -8,13 +8,13 @@ public import Mathlib.Combinatorics.Enumerative.DoubleCounting /- card_le_card_o
 
 A colony that sheds matrix grows by it: each particle has a biomass, and the reach of the colony
 grows in proportion, `Model.reachAfter`. So the number of particles needs a bound, and this file
-finds one in terms of what `Model.production` says of the colony, `Model.exists_shed_le`.
+finds one in terms of what `Model.production` says of the biomass, `Model.exists_shed_le`.
 
 Only the cells of some lines shed, and nothing that is shed does. By `Lineage` such a cell has at
 most `M` divisions behind it, so these cells have finitely many names. How long a cell has waited
 to shed is carried along its line: it rises between events with the rate at which the cell sheds,
 an event ends a wait, and a daughter begins anew. So `Model.exists_level_le` bounds it by a multiple
-of what the run has made of the reach. By the strong law of large numbers a cell that has shed `n`
+of what the run has made of biomass. By the strong law of large numbers a cell that has shed `n`
 particles has waited for at least `c n - E`, and `n` is bounded with the wait.
 
 It remains that no event is counted twice. An event is known by the name of its cell, its sort, and
@@ -199,25 +199,25 @@ theorem shed_of_biomass_lt {now : model.Posture} (within : InRange limits reach 
 /-! ### The particles of a run -/
 
 /-- **The cells that shed have finitely many names, and what they shed is bounded** by a start and a
-multiple of what the run has made of its reach. -/
+multiple of what the run has made of biomass. -/
 theorem exists_shed_le (sound : model.isSound) (covered : model.coversDevice)
     (endless : draws.IsEndless) (inRange : InRange limits reach start) (T : ℝ) (K : ℝ) :
     ∃ (family : Finset Name) (A C : ℝ), 0 ≤ A ∧ 0 ≤ C ∧
       ∀ (N : ℕ) (stretch : ℕ → model.Stretch), model.coupled.IsJoined draws start N stretch →
         beginning (fun j => (stretch j).length) (N + 1) ≤ T →
-        (∀ j ≤ N, ∀ t ∈ Icc 0 (stretch j).length, ∀ w ∈ model.feeders .colony,
-          w ∉ model.loop .colony → piece limits reach stretch j t w ≤ K) →
+        (∀ j ≤ N, ∀ t ∈ Icc 0 (stretch j).length, ∀ w ∈ model.feeders .biomass,
+          w ∉ model.loop .biomass → piece limits reach stretch j t w ≤ K) →
         (∀ j ≤ N, ∀ i : (stretch j).stop.alive,
           model.shedsNow ((stretch j).stop.cell i).mark.strain → (i : Name) ∈ family) ∧
-        ∀ j ≤ N, shedOver stretch j ≤ A + C * madeOf limits reach stretch .colony j 0 := by
+        ∀ j ≤ N, shedOver stretch j ≤ A + C * madeOf limits reach stretch .biomass j 0 := by
   classical
   obtain ⟨c, c_pos, fast⟩ := endless.exists_le
   choose E events_le using fast
   choose C' C'_nonneg waits using fun m => exists_waited_shed_le limits sound covered m K
-  obtain ⟨M, below⟩ := exists_level_le (draws := draws) sound covered inRange T .colony K
-    (fun n => model.sheds n) (fun n _ t t_mem => List.mem_append_left _ (List.mem_append_left _
+  obtain ⟨M, below⟩ := exists_level_le (draws := draws) sound covered inRange T .biomass K
+    (fun n => model.sheds n) (fun n _ t t_mem => List.mem_append_left _
       (List.mem_flatMap.mpr ⟨n, List.mem_finRange n,
-        List.mem_map_of_mem (f := (· + of .colony)) t_mem⟩)))
+        List.mem_map_of_mem (f := (· + of .biomass)) t_mem⟩))
     (fun s other becomes => by rw [sheds_of_becomes sound becomes])
   set cells : Set Name := range fun i : start.alive => (i : Name)
   have family_finite : (⋃ m ∈ Finset.range (M + 1), descendants cells m).Finite :=
@@ -290,9 +290,9 @@ theorem exists_shed_le (sound : model.isSound) (covered : model.coversDevice)
     exact family_finite.mem_toFinset.mpr
       (mem_biUnion (Finset.mem_range.mpr (Nat.lt_succ_of_le n_le)) line)
   refine ⟨named, fun j j_le => ?_⟩
-  set R := madeOf limits reach stretch .colony j 0
+  set R := madeOf limits reach stretch .biomass j 0
   have R_nonneg : 0 ≤ R :=
-    madeOf_nonneg sound run inRange .colony j_le ⟨le_rfl, run.length_nonneg j j_le⟩
+    madeOf_nonneg sound run inRange .biomass j_le ⟨le_rfl, run.length_nonneg j j_le⟩
   set X := (A₁ + C₁ * R + V) / c
   have X_nonneg : 0 ≤ X := by positivity
   -- each event that adds biomass is known by a name, a strain, and a number
@@ -316,14 +316,14 @@ theorem exists_shed_le (sound : model.isSound) (covered : model.coversDevice)
       Finset.mem_range.mpr (Nat.lt_ceil.mpr ?_)⟩⟩
     have waited := (all m k k_lt'.le _ (last k_lt'.le) i).2
     rw [one_pow, one_mul, mul_zero, add_zero] at waited
-    have made_le : madeOf limits reach stretch .colony k (stretch k).length ≤ R := by
-      have eq : madeOf limits reach stretch .colony k (stretch k).length =
-        madeOf limits reach stretch .colony (k + 1) 0 := made_length _ k
+    have made_le : madeOf limits reach stretch .biomass k (stretch k).length ≤ R := by
+      have eq : madeOf limits reach stretch .biomass k (stretch k).length =
+        madeOf limits reach stretch .biomass (k + 1) 0 := made_length _ k
       rw [eq]
-      exact madeOf_mono sound run inRange .colony k_lt j_le
-    have made_le' : C' m * madeOf limits reach stretch .colony k (stretch k).length ≤ C₁ * R :=
+      exact madeOf_mono sound run inRange .biomass k_lt j_le
+    have made_le' : C' m * madeOf limits reach stretch .biomass k (stretch k).length ≤ C₁ * R :=
       mul_le_mul (Finset.single_le_sum (fun m _ => C'_nonneg m) (Finset.mem_univ m)) made_le
-        (madeOf_nonneg sound run inRange .colony k_lt'.le (last k_lt'.le)) C₁_nonneg
+        (madeOf_nonneg sound run inRange .biomass k_lt'.le (last k_lt'.le)) C₁_nonneg
     have few := events_le i (.shed m) (((stretch k).stop.cell i).chances (.shed m) + 1)
     have E_le : E i (.shed m) ≤ V := (le_abs_self _).trans ((Finset.single_le_sum
       (f := fun m => |E i (.shed m)|) (fun _ _ => abs_nonneg _) (Finset.mem_univ m)).trans

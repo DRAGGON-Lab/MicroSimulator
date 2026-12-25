@@ -443,8 +443,8 @@ def _root_.MicroSimulator.Document.Quantity.IsShared {names : Vocabulary} :
   | _ => True
 
 /-- **None of these numbers rises at an event on a condition.** -/
-theorem quantities_jump_le {now : model.Posture} {i : now.alive} (pressed : (now.cell i).IsPressed)
-    (u : ℕ → unitInterval) {v : model.names.Quantity} (shared : v.IsShared) :
+theorem quantities_jump_le {now : model.Posture} {r₀ : ℝ} (orderly : now.IsOrderly r₀)
+    (i : now.alive) (u : ℕ → unitInterval) {v : model.names.Quantity} (shared : v.IsShared) :
     quantities (model.jump now i u) reach v ≤ quantities now.toState reach v := by
   cases v with
   | signal k =>
@@ -455,16 +455,18 @@ theorem quantities_jump_le {now : model.Posture} {i : now.alive} (pressed : (now
     have each (i : now.alive) : (now.cell i).rest.L ≤ ‖fun i => (now.cell i).rest.L‖ :=
       (le_abs_self _).trans (norm_le_pi_norm (fun i => (now.cell i).rest.L) i)
     refine (abs_of_pos ((model.jump now i u).cell j).rest.L_pos).trans_le ?_
-    rcases jump_cases pressed u j with ⟨_, same⟩ | ⟨_, same⟩ | ⟨_, daughter⟩
+    rcases jump_cases (orderly.pressed i) u j with ⟨_, same⟩ | ⟨_, same⟩ | ⟨_, daughter⟩
     · exact same ▸ each _
     · rw [same]
       exact each i
     · linarith [daughter.L_le, (now.cell i).rest.r_pos, each i]
+  | biomass => exact jump_biomass_le orderly i u
   | colony => exact le_rfl
 
-/-- **How much farther a colony reaches** after an event, among its quantities: the reach
-grows with what is shed, and the others do not. -/
+/-- **What the biomass `B` that is shed adds to a quantity**: to the biomass as much, and to the
+reach in proportion. -/
 noncomputable def reachedBy (limits : model.Limits) (B : ℝ) : model.names.Quantity → ℝ
+  | .biomass => B
   | .colony => limits.reachPer * B
   | _ => 0
 
@@ -472,13 +474,14 @@ noncomputable def reachedBy (limits : model.Limits) (B : ℝ) : model.names.Quan
 theorem reachedBy_nonneg {B : ℝ} (B_nonneg : 0 ≤ B) (v : model.names.Quantity) :
     0 ≤ reachedBy limits B v := by
   cases v with
+  | biomass => exact B_nonneg
   | colony => exact mul_nonneg limits.reachPer_nonneg B_nonneg
   | _ => exact le_rfl
 
 /-- **None of these numbers rises at an event that is due**, but that a particle has a length, and
-that a colony reaches farther with what its cells shed. -/
-theorem quantities_after_le {draws : Draws model.names.Chance} {now : model.Posture} {i : now.alive}
-    (pressed : (now.cell i).IsPressed) (due : model.events.IsDue draws now i)
+that a colony has more biomass and reaches farther with what its cells shed. -/
+theorem quantities_after_le {draws : Draws model.names.Chance} {now : model.Posture} {r₀ : ℝ}
+    (orderly : now.IsOrderly r₀) {i : now.alive} (due : model.events.IsDue draws now i)
     {v : model.names.Quantity} (shared : v.IsShared) :
     quantities (model.events.after draws now i)
         (reachAfter limits reach now.toState (model.events.after draws now i)) v ≤
@@ -487,17 +490,20 @@ theorem quantities_after_le {draws : Draws model.names.Chance} {now : model.Post
           (max ((model.events.after draws now i).biomass - now.biomass) 0) v := by
   cases v with
   | species | count => exact shared.elim
+  | biomass =>
+    refine le_trans ?_ (add_le_add (le_max_left _ _) (le_max_left _ _))
+    exact (add_sub_cancel _ _).ge
   | colony => exact add_le_add (le_max_left _ _) le_rfl
   | signal k =>
     refine le_trans ?_ (le_add_of_le_of_nonneg (le_max_left _ _) le_rfl)
     rcases after_cases due with ⟨_, after_eq⟩ | ⟨_, sort, _, after_eq⟩ <;> rw [after_eq]
-    · exact quantities_jump_le (reach := reach) (v := .signal k) pressed _ trivial
+    · exact quantities_jump_le (reach := reach) (v := .signal k) orderly i _ trivial
     · rcases model.chance_cases now i sort (draws.ofChance i (now.cell i) sort) with
         eq | ⟨_, _, _, _, eq⟩ <;> rw [eq] <;> exact le_rfl
   | length =>
     refine le_trans ?_ (le_add_of_le_of_nonneg le_rfl le_rfl)
     rcases after_cases due with ⟨_, after_eq⟩ | ⟨_, sort, _, after_eq⟩ <;> rw [after_eq]
-    · exact (quantities_jump_le (reach := reach) (v := .length) pressed _ trivial).trans
+    · exact (quantities_jump_le (reach := reach) (v := .length) orderly i _ trivial).trans
         (le_max_left _ _)
     have each (i : now.alive) : (now.cell i).rest.L ≤ ‖fun i => (now.cell i).rest.L‖ :=
       (le_abs_self _).trans (norm_le_pi_norm (fun i => (now.cell i).rest.L) i)

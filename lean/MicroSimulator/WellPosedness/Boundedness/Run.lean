@@ -164,7 +164,7 @@ theorem exists_made_le_of_isShared (limits : model.Limits) (sound : model.isSoun
       (within j j_le) t t_mem
     cases v with
     | species | count => exact shared.elim
-    | signal | length | colony => exact this
+    | signal | length | biomass | colony => exact this
   have starts : ∀ j ≤ N, quantities (stretch j).start (reaches limits reach stretch j) v ≤
       max (quantities start reach v) (2 * |limits.thickest|) +
         reachedBy limits (shedOver stretch j) v + C * madeOf limits reach stretch v j 0 := by
@@ -190,7 +190,7 @@ theorem exists_made_le_of_isShared (limits : model.Limits) (sound : model.isSoun
               (max ((stretch (j + 1)).start.biomass - (stretch j).stop.biomass) 0) v := by
         have after := quantities_after_le (limits := limits)
           (reach := reachAt limits (reaches limits reach stretch j) (stretch j).motion
-            (stretch j).length) (orderly.pressed i) next.1 shared
+            (stretch j).length) orderly next.1 shared
         unfold reaches
         rw [start_eq]
         exact after

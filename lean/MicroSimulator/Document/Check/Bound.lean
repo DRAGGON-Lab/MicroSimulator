@@ -67,7 +67,9 @@ inductive Document.Quantity (κ ξ π : Type*) where
   | species (s : ξ)
   /-- the length of a cell -/
   | length
-  /-- how much the colony has grown, and with it how far it reaches -/
+  /-- the biomass of the colony, and with it how many cells it has -/
+  | biomass
+  /-- how far the colony reaches -/
   | colony
   /-- the size of a property, which may count molecules -/
   | count (i : π)

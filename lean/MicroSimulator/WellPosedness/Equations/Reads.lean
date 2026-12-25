@@ -31,12 +31,13 @@ open Document Monomial Topology
 
 variable {names : Vocabulary} {X : Type*} [PseudoEMetricSpace X]
 
-/-- **The levels of a reading**: of each signal and species, the length at rest, the number that
-says how much the colony has grown, and the size of each property. -/
+/-- **The levels of a reading**: of each signal and species, the length at rest, how far the colony
+reaches, and the size of each property. No rule reads the biomass of the colony. -/
 def levels (reading : names.Reading) (colony : ℝ) : names.Quantity → ℝ
   | .signal k => reading.c k
   | .species s => reading.cell.q s
   | .length => reading.cell.rest.l
+  | .biomass => 0
   | .colony => colony
   | .count i => |reading.cell.mark.property i|
 

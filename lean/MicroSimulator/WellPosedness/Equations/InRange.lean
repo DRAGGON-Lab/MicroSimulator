@@ -282,6 +282,7 @@ noncomputable def InRange.sight {reach : ℝ} {now : model.Posture}
       exact mul_nonneg (model.exchangeKernel.nonneg _ x) x_nonneg
     | species s => exact within.species_nonneg i s
     | length => exact (now.cell i).rest.l_nonneg
+    | biomass => exact le_rfl
     | colony => exact within.reach_nonneg
     | count => exact abs_nonneg _
   least_radius := (within.least_radius i).trans_eq (congrArg Rod.r (bears.rod_eq i)).symm

@@ -9,9 +9,9 @@ public import MicroSimulator.WellPosedness.Equations.InRange /- InRange, sight -
 # The quantities of a colony
 
 A colony has a few numbers that say how large everything in it is, `Model.quantities`: the amount of
-each signal in the device, the greatest level of each species, the greatest length of a cell, and a
-number `reach` that no cell lies beyond and that bounds the biomass. For each property it has the
-most that a cell holds of the pool of that property.
+each signal in the device, the greatest level of each species, the greatest length of a cell, the
+biomass of all cells, and a number `reach` that no cell lies beyond and that bounds the biomass as
+well. For each property it has the most that a cell holds of the pool of that property.
 
 Ports carry signals into a device, so the plain amount of a signal grows with what flows. Its
 quantity counts every place where it stands lower than the highest level of its ports as if it stood
@@ -109,6 +109,7 @@ noncomputable def quantities (state : model.State) (reach : ℝ) : model.names.Q
   | .signal k => model.device.above (model.highest k) (state.c k)
   | .species s => ‖fun i => (state.cell i).q s‖
   | .length => ‖fun i => (state.cell i).rest.L‖
+  | .biomass => state.biomass
   | .colony => reach
   | .count p => ‖fun i => (model.poolOf p (state.cell i).mark.property : ℝ)‖
 
@@ -119,6 +120,7 @@ theorem InRange.quantities_nonneg {reach : ℝ} {state : model.State}
   cases v with
   | signal k => exact integral_nonneg fun x => (highest_nonneg k).trans (le_max_right _ _)
   | species | length | count => exact norm_nonneg _
+  | biomass => exact Finset.sum_nonneg fun i _ => (state.cell i).rest.B_pos.le
   | colony => exact within.reach_nonneg
 
 /-- A box has finite volume. -/
@@ -189,6 +191,8 @@ theorem InRange.levels_le {reach W : ℝ} {now : model.Posture}
       (norm_le_pi_norm (fun i => (now.cell i).rest.L) i))
     change (now.cell i).rest.l ≤ (now.cell i).rest.l + 2 * (now.cell i).rest.r
     linarith [(now.cell i).rest.r_pos]
+  | biomass =>
+    exact mul_nonneg (zero_le_one.trans one_le) (within.quantities_nonneg .biomass)
   | colony => exact grow within.reach_nonneg
   | count p =>
     exact ((abs_le_poolOf limits.pooled p _).trans ((le_abs_self _).trans (norm_le_pi_norm

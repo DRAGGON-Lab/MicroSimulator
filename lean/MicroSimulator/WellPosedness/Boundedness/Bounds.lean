@@ -197,6 +197,49 @@ theorem IsStart.exists_inRange (sound : model.isSound) {start : model.State}
 variable {limits : model.Limits} {draws : Draws model.names.Chance}
   {start : model.State} {reach : ℝ}
 
+/-- What feeds the biomass from outside of its loop feeds the reach from outside of its loop. -/
+theorem outside_colony {w : model.names.Quantity} (feeds : w ∈ model.feeders .biomass)
+    (out : w ∉ model.loop .biomass) : w ∈ model.feeders .colony ∧ w ∉ model.loop .colony := by
+  have longer : model.feeders .biomass ⊆ model.feeders .colony := fun u u_mem => by
+    obtain ⟨t, t_mem, has⟩ : ∃ t ∈ model.production .biomass, t u ≠ 0 := by
+      simpa [feeders] using u_mem
+    simpa [feeders] using ⟨t, increase_subset t_mem, has⟩
+  -- whatever feeds the biomass does so times the biomass
+  have itself : Quantity.biomass ∈ model.feeders .biomass := by
+    obtain ⟨t, t_mem, _⟩ : ∃ t ∈ model.production .biomass, t w ≠ 0 := by
+      simpa [feeders] using feeds
+    have times : ∃ t', t = t' + of .biomass := by
+      rcases List.mem_append.mp t_mem with grown | shed
+      · obtain ⟨_, _, grown⟩ := List.mem_flatMap.mp grown
+        obtain ⟨t', _, eq⟩ := List.mem_map.mp grown
+        exact ⟨t', eq.symm⟩
+      · obtain ⟨_, _, shed⟩ := List.mem_flatMap.mp shed
+        obtain ⟨_, _, shed⟩ := List.mem_flatMap.mp shed
+        obtain ⟨t', _, eq⟩ := List.mem_map.mp shed
+        exact ⟨t', eq.symm⟩
+    obtain ⟨t', rfl⟩ := times
+    simpa [feeders] using ⟨t' + of .biomass, t_mem, by simp [of]⟩
+  refine ⟨longer feeds, fun inside => out (model.mem_loop.mpr (.inr
+    ⟨model.feeders_subset _ feeds, ?_⟩))⟩
+  have reached := model.feeders_subset _ (longer itself)
+  rcases model.mem_loop.mp inside with rfl | ⟨_, back⟩
+  · exact reached
+  · exact model.sources_subset back reached
+
+/-- A run makes no more biomass than reach. -/
+theorem madeOf_biomass_le (sound : model.isSound) (covered : model.coversDevice) {N : ℕ}
+    {stretch : ℕ → model.Stretch} (run : model.coupled.IsJoined draws start N stretch)
+    (inRange : InRange limits reach start) {j : ℕ} (j_le : j ≤ N) {t : ℝ}
+    (t_mem : t ∈ Icc 0 (stretch j).length) :
+    madeOf limits reach stretch .biomass j t ≤ madeOf limits reach stretch .colony j t := by
+  have continuous v : ∀ j ≤ N, ContinuousOn
+      (fun u => total (model.production v) (piece limits reach stretch j u))
+        (Icc 0 (stretch j).length) := fun j j_le => continuousOn_total _ fun w =>
+    continuousOn_quantitiesAt (run.solves j j_le) (run.length_nonneg j j_le) covered w
+  exact made_mono (N := N) (length := fun j => (stretch j).length) run.length_nonneg
+    (continuous _) (continuous _) (fun j j_le t t_mem => total_increase_le
+      (inRange_run_at sound run inRange j_le t_mem).quantities_nonneg) j_le t_mem
+
 /-- **Every quantity** in a run of at most the time `T` is at most a start and a
 multiple of what the run has made of it. -/
 theorem exists_made_le (sound : model.isSound) (covered : model.coversDevice)
@@ -219,6 +262,19 @@ theorem exists_made_le (sound : model.isSound) (covered : model.coversDevice)
     obtain ⟨A, C, A_nonneg, C_nonneg, bound⟩ := alone trivial
     refine ⟨A, C, A_nonneg, C_nonneg, fun N stretch run _ outside j j_le t t_mem => ?_⟩
     simpa [reachedBy] using bound N stretch run outside j j_le t t_mem
+  | biomass =>
+    obtain ⟨A, C, A_nonneg, C_nonneg, bound⟩ := alone trivial
+    obtain ⟨_, A', C', A'_nonneg, C'_nonneg, sheds⟩ :=
+      exists_shed_le sound covered endless inRange T K
+    refine ⟨A + A', C' + C, by positivity, by positivity,
+      fun N stretch run short outside j j_le t t_mem => ?_⟩
+    have whole := bound N stretch run outside j j_le t t_mem
+    have shed := (sheds N stretch run short outside).2 j j_le
+    have more := mul_le_mul_of_nonneg_left (madeOf_le sound run inRange .biomass j_le t_mem)
+      C'_nonneg
+    change _ ≤ A + shedOver stretch j + _ at whole
+    rw [add_mul]
+    linarith
   | colony =>
     obtain ⟨A, C, A_nonneg, C_nonneg, bound⟩ := alone trivial
     obtain ⟨_, A', C', A'_nonneg, C'_nonneg, sheds⟩ :=
@@ -227,8 +283,10 @@ theorem exists_made_le (sound : model.isSound) (covered : model.coversDevice)
     refine ⟨A + limits.reachPer * A', limits.reachPer * C' + C, by positivity, by positivity,
       fun N stretch run short outside j j_le t t_mem => ?_⟩
     have whole := bound N stretch run outside j j_le t t_mem
-    have shed := (sheds N stretch run short outside).2 j j_le
-    have made_le := madeOf_le sound run inRange .colony j_le t_mem
+    have shed := (sheds N stretch run short fun j j_le t t_mem w feeds out =>
+      outside j j_le t t_mem w (outside_colony feeds out).1 (outside_colony feeds out).2).2 j j_le
+    have made_le := (madeOf_le sound run inRange .biomass j_le t_mem).trans
+      (madeOf_biomass_le sound covered run inRange j_le t_mem)
     have reached : reachedBy limits (shedOver stretch j) .colony ≤ limits.reachPer * A' +
         limits.reachPer * C' * madeOf limits reach stretch .colony j t := by
       rw [mul_assoc, ← mul_add]

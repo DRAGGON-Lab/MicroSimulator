@@ -149,6 +149,10 @@ theorem continuousOn_quantitiesAt (covered : model.coversDevice) (v : model.name
     refine (continuousOn_const (c := quantities start reach (.count p))).congr fun t t_mem => ?_
     refine congrArg (fun held : start.alive → ℝ => ‖held‖) (funext fun i => ?_)
     exact congrArg (fun mark => (model.poolOf p mark.property : ℝ)) (solves.mark t t_mem i)
+  | biomass =>
+    have whole : ContinuousOn (fun t => ∑ i, (motion.cell t i).rest.B) (Icc 0 T) :=
+      continuousOn_finsetSum _ fun i _ => mass i
+    exact whole
   | colony =>
     have whole : ContinuousOn (fun t => ∑ i, (motion.cell t i).rest.B) (Icc 0 T) :=
       continuousOn_finsetSum _ fun i _ => mass i
@@ -194,14 +198,11 @@ theorem species_le {h : ℝ → ℝ} (integrable : IntervalIntegrable h volume 0
   exact now.trans_le (add_le_add (mul_le_mul_of_nonneg_left before q_nonneg) rises)
 
 omit sound inRange in
-/-- The reach rises by at most the integrals of `h`, which is above the gain of the colony, and of
-`h'`, which is above the speed of its cells. -/
-theorem reach_le {h h' : ℝ → ℝ} (integrable : IntervalIntegrable h volume 0 T)
-    (integrable' : IntervalIntegrable h' volume 0 T)
+/-- The biomass rises by at most the integral of `h`, which is above the gain of the colony. -/
+theorem biomass_le {h : ℝ → ℝ} (integrable : IntervalIntegrable h volume 0 T)
     (le : ∀ t ∈ Icc 0 T, ∑ i, rateAt motion i t * (motion.cell t i).rest.B ≤ h t)
-    (le' : ∀ t ∈ Icc 0 T, spreading motion t ≤ h' t) {t : ℝ} (t_mem : t ∈ Icc 0 T) :
-    reachAt limits reach motion t ≤
-      reach + (∫ u in 0..t, h u) / (Real.pi * limits.thinnest ^ 2) + ∫ u in 0..t, h' u := by
+    {t : ℝ} (t_mem : t ∈ Icc 0 T) :
+    (postureAt motion t).biomass ≤ start.biomass + ∫ u in 0..t, h u := by
   have law : Integrates T (fun t => (postureAt motion t).biomass)
       fun t => ∑ i, rateAt motion i t * (motion.cell t i).rest.B := by
     refine ⟨?_, fun t t_mem => ?_⟩
@@ -215,7 +216,18 @@ theorem reach_le {h h' : ℝ → ℝ} (integrable : IntervalIntegrable h volume 
   have rises := law.le integrable le t_mem
   have first : (postureAt motion 0).biomass = start.biomass :=
     Finset.sum_congr rfl fun i _ => congrArg (fun cell => (cell i).rest.B) solves.cell_start
-  simp only [first] at rises
+  rwa [first] at rises
+
+omit sound inRange in
+/-- The reach rises by at most the integrals of `h`, which is above the gain of the colony, and of
+`h'`, which is above the speed of its cells. -/
+theorem reach_le {h h' : ℝ → ℝ} (integrable : IntervalIntegrable h volume 0 T)
+    (integrable' : IntervalIntegrable h' volume 0 T)
+    (le : ∀ t ∈ Icc 0 T, ∑ i, rateAt motion i t * (motion.cell t i).rest.B ≤ h t)
+    (le' : ∀ t ∈ Icc 0 T, spreading motion t ≤ h' t) {t : ℝ} (t_mem : t ∈ Icc 0 T) :
+    reachAt limits reach motion t ≤
+      reach + (∫ u in 0..t, h u) / (Real.pi * limits.thinnest ^ 2) + ∫ u in 0..t, h' u := by
+  have rises := biomass_le solves T_nonneg integrable le t_mem
   unfold reachAt
   have := limits.thinnest_pos
   have part : uIcc 0 t ⊆ uIcc 0 T :=
@@ -336,6 +348,15 @@ theorem exists_quantity_le (limits : model.Limits) (sound : model.isSound)
           exact bound _ _ (inRange_postureAt solves sound inRange u_mem') (bears solves u_mem')
             (within u u_mem') i
       _ = _ := intervalIntegral.integral_const_mul _ _
+  | biomass =>
+    obtain ⟨C, C_nonneg, bound⟩ := exists_gain_le limits sound covered K
+    refine ⟨C, C_nonneg, fun T reach start motion solves inRange within t t_mem => ?_⟩
+    have T_nonneg := t_mem.1.trans t_mem.2
+    have := biomass_le solves T_nonneg (integrable_production solves covered _ T_nonneg C)
+      (fun u u_mem => bound _ _ (inRange_postureAt solves sound inRange u_mem)
+        (bears solves u_mem) (within u u_mem)) t_mem
+    rw [intervalIntegral.integral_const_mul] at this
+    exact this
   | colony =>
     obtain ⟨C, C_nonneg, bound⟩ := exists_gain_le limits sound covered K
     obtain ⟨C', C'_nonneg, bound'⟩ := exists_drifting_le limits sound covered K
@@ -346,8 +367,11 @@ theorem exists_quantity_le (limits : model.Limits) (sound : model.isSound)
     have := reach_le (limits := limits) (reach := reach) solves T_nonneg
       (integrable_production solves covered _ T_nonneg C)
       (integrable_production solves covered _ T_nonneg C')
-      (fun u u_mem => bound _ _ (inRange_postureAt solves sound inRange u_mem)
-        (bears solves u_mem) (within u u_mem))
+      (fun u u_mem => by
+        have range := inRange_postureAt solves sound inRange u_mem
+        exact (bound _ _ range (bears solves u_mem) ((within u u_mem).of_subset
+          increase_subset)).trans (mul_le_mul_of_nonneg_left
+            (total_increase_le range.quantities_nonneg) C_nonneg))
       (fun u u_mem => bound' _ _ (inRange_postureAt solves sound inRange u_mem)
         (bears solves u_mem) (within u u_mem)) t_mem
     rw [intervalIntegral.integral_const_mul, intervalIntegral.integral_const_mul,
@@ -355,16 +379,16 @@ theorem exists_quantity_le (limits : model.Limits) (sound : model.isSound)
     exact this
 
 /-- **What a cell has waited to shed** a particle grows by at most a multiple of what the colony
-makes of its reach. -/
+makes of its biomass. -/
 theorem exists_waited_shed_le (limits : model.Limits) (sound : model.isSound)
     (covered : model.coversDevice) (m : Fin model.names.strains) (K : ℝ) :
     ∃ C : ℝ, 0 ≤ C ∧ ∀ (T reach : ℝ) (start : model.State) (motion : MotionFrom start),
       model.coupled.IsSolution T start motion → InRange limits reach start →
-      (∀ t ∈ Icc 0 T, Within (model.production .colony) (quantitiesAt limits reach motion t) K) →
+      (∀ t ∈ Icc 0 T, Within (model.production .biomass) (quantitiesAt limits reach motion t) K) →
       ∀ t ∈ Icc 0 T, ∀ i : start.alive,
         (motion.cell t i).waited (.shed m) ≤ (start.cell i).waited (.shed m) +
           C * ∫ u in 0..t,
-            total (model.production .colony) (quantitiesAt limits reach motion u) := by
+            total (model.production .biomass) (quantitiesAt limits reach motion u) := by
   obtain ⟨C, C_nonneg, bound⟩ := exists_shedding_le limits sound covered m K
   refine ⟨C, C_nonneg, fun T reach start motion solves inRange within t t_mem i => ?_⟩
   have T_nonneg := t_mem.1.trans t_mem.2

@@ -110,12 +110,13 @@ def quantityName : model.names.Quantity → String
   | .signal k => s!"the signal {labels.signal k}"
   | .species s => s!"the species {labels.species s}"
   | .length => "the length of the cells"
-  | .colony => "the size of the colony"
+  | .biomass => "the size of the colony"
+  | .colony => "how far the colony reaches"
   | .count p => s!"the count {labels.property p}"
 
 /-- All quantities of a document. -/
 def allQuantities : List model.names.Quantity :=
-  (List.finRange _).map .signal ++ (List.finRange _).map .species ++ [.length, .colony] ++
+  (List.finRange _).map .signal ++ (List.finRange _).map .species ++ [.length, .biomass, .colony] ++
     (List.finRange _).map .count
 
 theorem mem_allQuantities (v : model.names.Quantity) : v ∈ model.allQuantities := by

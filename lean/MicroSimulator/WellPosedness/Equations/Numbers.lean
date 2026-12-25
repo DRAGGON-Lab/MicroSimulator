@@ -605,6 +605,7 @@ noncomputable def sightOf (i : start.alive) (p : Alike limits reach start × Sen
     | species q =>
       exact div_nonneg (le_max_right _ _) (cellOf (start := p.1.state) p.2.2 i).rest.B_pos.le
     | length => exact (cellOf (start := p.1.state) p.2.2 i).rest.l_nonneg
+    | biomass => exact le_rfl
     | colony => exact le_max_of_le_right (norm_nonneg _)
     | count => exact abs_nonneg _
   least_radius := by
