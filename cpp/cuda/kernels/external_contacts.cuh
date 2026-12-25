@@ -152,10 +152,11 @@ __device__ inline void external_add(ExternalEvaluation& evaluation, uint locatio
   evaluation.contacts[index].weight = weight;
 }
 
-// The point of a finite body nearest to `point`, for the body with its surface
-// moved in by `inset`.
-__device__ inline float3 external_nearest_point(float3 point, ExternalConstraint constraint,
-                                                float inset) {
+// The way to `point` from the nearest point of a finite body, for the body with
+// its surface moved in by `inset`. It is taken relative to the body's center, so
+// that it is exactly zero for a point inside.
+__device__ inline float3 external_way_out(float3 point, ExternalConstraint constraint,
+                                          float inset) {
   const float3 origin =
       make_float3(constraint.geometry.x, constraint.geometry.y, constraint.geometry.z);
   const float3 delta = (point - origin);
@@ -163,8 +164,8 @@ __device__ inline float3 external_nearest_point(float3 point, ExternalConstraint
     const float x = constraint.parameters.x - inset;
     const float y = constraint.parameters.y - inset;
     const float z = constraint.parameters.z - inset;
-    return (origin + make_float3(fminf(fmaxf(delta.x, -x), x), fminf(fmaxf(delta.y, -y), y),
-                                 fminf(fmaxf(delta.z, -z), z)));
+    return (delta - make_float3(fminf(fmaxf(delta.x, -x), x), fminf(fmaxf(delta.y, -y), y),
+                                fminf(fmaxf(delta.z, -z), z)));
   }
   const bool sphere = constraint.kind == constraint_sphere;
   const float3 radial = make_float3(delta.x, delta.y, sphere ? delta.z : 0.0f);
@@ -172,8 +173,8 @@ __device__ inline float3 external_nearest_point(float3 point, ExternalConstraint
   const float distance = length(radial);
   const float3 held = distance > reach ? (radial * (reach / distance)) : radial;
   const float half_height = constraint.parameters.x - inset;
-  return (origin + make_float3(held.x, held.y,
-                               sphere ? held.z : fminf(fmaxf(delta.z, -half_height), half_height)));
+  return (delta - make_float3(held.x, held.y,
+                              sphere ? held.z : fminf(fmaxf(delta.z, -half_height), half_height)));
 }
 
 // The contacts of a cell with a finite body it lives outside of.
@@ -199,8 +200,7 @@ __device__ inline void external_obstacle_contacts(ExternalEvaluation& evaluation
     least_extent = fminf(least_extent, constraint.parameters.x);
   }
   const float skin = fminf(0.05f * radius, least_extent);
-  const float3 nearest_middle = external_nearest_point(middle, constraint, skin);
-  if (length((middle - nearest_middle)) - half_length >= skin + radius + margin) {
+  if (length(external_way_out(middle, constraint, skin)) - half_length >= skin + radius + margin) {
     return;
   }
   float lower = -half_length;
@@ -208,7 +208,7 @@ __device__ inline void external_obstacle_contacts(ExternalEvaluation& evaluation
   for (uint iteration = 0u; iteration < segment_minimization_iterations; ++iteration) {
     const float place = 0.5f * (lower + upper);
     const float3 point = (middle + (direction * place));
-    const float3 away = (point - external_nearest_point(point, constraint, skin));
+    const float3 away = external_way_out(point, constraint, skin);
     if (dot(away, direction) + external_middle_preference * place > 0.0f) {
       upper = place;
     } else {
@@ -219,7 +219,7 @@ __device__ inline void external_obstacle_contacts(ExternalEvaluation& evaluation
   float nearest_endpoint = INFINITY;
   for (uint location = 0u; location < 3u; ++location) {
     const float3 point = (middle + (direction * places[location]));
-    const float3 away = (point - external_nearest_point(point, constraint, skin));
+    const float3 away = external_way_out(point, constraint, skin);
     const float distance = length(away);
     float weight = fminf(distance / skin, 1.0f);
     if (location == location_interior) {

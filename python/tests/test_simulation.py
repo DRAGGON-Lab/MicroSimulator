@@ -526,7 +526,10 @@ def flow_beside_a_wall(backend: BackendKind) -> Simulation:
 
 
 @pytest.mark.parametrize("backend", [BackendKind.CPU, BackendKind.METAL, BackendKind.CUDA])
-@pytest.mark.parametrize(("depth", "share"), [(-0.5, 1.0), (0.0, 1.0), (0.25, 0.5), (0.5, 0.0)])
+@pytest.mark.parametrize(
+    ("depth", "share"),
+    [(-0.4, 1.0), (0.0, 1.0), (0.1, 0.75), (0.2, 0.5), (0.3, 0.25), (0.5, 0.0)],
+)
 def test_a_cell_pushed_into_a_wall_loses_touch_with_the_flow(
     backend: BackendKind, depth: float, share: float
 ) -> None:
@@ -541,7 +544,7 @@ def test_a_cell_pushed_into_a_wall_loses_touch_with_the_flow(
     cell.position = Vec3(3.0, 1.5 - depth, 0.0)
     cell.direction = Vec3(1.0, 0.0, 0.0)
     cell.length = 0.0
-    cell.radius = 0.5
+    cell.radius = 0.4
     cell.growth_rate = 0.0
     cell_id = simulation.add_cell(cell)
 

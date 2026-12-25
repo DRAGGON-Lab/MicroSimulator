@@ -156,17 +156,18 @@ inline void external_add(ExternalEvaluation& evaluation, uint location, Vec3f ce
   evaluation.contacts[index].weight = weight;
 }
 
-// The point of a finite body nearest to `point`, for the body with its surface
-// moved in by `inset`.
-inline Vec3f external_nearest_point(Vec3f point, ExternalConstraint constraint, float inset) {
+// The way to `point` from the nearest point of a finite body, for the body with
+// its surface moved in by `inset`. It is taken relative to the body's center, so
+// that it is exactly zero for a point inside.
+inline Vec3f external_way_out(Vec3f point, ExternalConstraint constraint, float inset) {
   const Vec3f origin = Vec3f{constraint.geometry.x, constraint.geometry.y, constraint.geometry.z};
   const Vec3f delta = (point - origin);
   if (constraint.kind == constraint_box) {
     const float x = constraint.parameters.x - inset;
     const float y = constraint.parameters.y - inset;
     const float z = constraint.parameters.z - inset;
-    return (origin + Vec3f{std::clamp(delta.x, -x, x), std::clamp(delta.y, -y, y),
-                           std::clamp(delta.z, -z, z)});
+    return (delta - Vec3f{std::clamp(delta.x, -x, x), std::clamp(delta.y, -y, y),
+                          std::clamp(delta.z, -z, z)});
   }
   const bool sphere = constraint.kind == constraint_sphere;
   const Vec3f radial = Vec3f{delta.x, delta.y, sphere ? delta.z : 0.0f};
@@ -174,7 +175,7 @@ inline Vec3f external_nearest_point(Vec3f point, ExternalConstraint constraint, 
   const float distance = length(radial);
   const Vec3f held = distance > reach ? (radial * (reach / distance)) : radial;
   const float half_height = constraint.parameters.x - inset;
-  return (origin +
+  return (delta -
           Vec3f{held.x, held.y, sphere ? held.z : std::clamp(delta.z, -half_height, half_height)});
 }
 
@@ -200,8 +201,7 @@ inline void external_obstacle_contacts(ExternalEvaluation& evaluation, Vec3f mid
     least_extent = std::min(least_extent, constraint.parameters.x);
   }
   const float skin = std::min(0.05f * radius, least_extent);
-  const Vec3f nearest_middle = external_nearest_point(middle, constraint, skin);
-  if (length((middle - nearest_middle)) - half_length >= skin + radius + margin) {
+  if (length(external_way_out(middle, constraint, skin)) - half_length >= skin + radius + margin) {
     return;
   }
   float lower = -half_length;
@@ -209,7 +209,7 @@ inline void external_obstacle_contacts(ExternalEvaluation& evaluation, Vec3f mid
   for (uint iteration = 0u; iteration < segment_minimization_iterations; ++iteration) {
     const float place = 0.5f * (lower + upper);
     const Vec3f point = (middle + (direction * place));
-    const Vec3f away = (point - external_nearest_point(point, constraint, skin));
+    const Vec3f away = external_way_out(point, constraint, skin);
     if (dot(away, direction) + external_middle_preference * place > 0.0f) {
       upper = place;
     } else {
@@ -220,7 +220,7 @@ inline void external_obstacle_contacts(ExternalEvaluation& evaluation, Vec3f mid
   float nearest_endpoint = INFINITY;
   for (uint location = 0u; location < 3u; ++location) {
     const Vec3f point = (middle + (direction * places[location]));
-    const Vec3f away = (point - external_nearest_point(point, constraint, skin));
+    const Vec3f away = external_way_out(point, constraint, skin);
     const float distance = length(away);
     float weight = std::min(distance / skin, 1.0f);
     if (location == location_interior) {

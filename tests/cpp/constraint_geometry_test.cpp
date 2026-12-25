@@ -454,6 +454,37 @@ void test_obstacles_do_not_push_centerlines_deep_inside() {
   }
 }
 
+// A body far from the origin has a center that binary32 rounds against, and the
+// push on a centerline inside it is still exactly zero.
+void test_distant_obstacles_do_not_push_centerlines_inside() {
+  const microsimulator::Vec3 center{3.0F, -8.5F, 0.7F};
+  microsimulator::SphereConstraintInit sphere;
+  sphere.center = center;
+  sphere.radius = 10.0F;
+  microsimulator::BoxConstraintInit box;
+  box.center = center;
+  box.half_extents = {50.0F, 10.0F, 50.0F};
+  microsimulator::CylinderConstraintInit cylinder;
+  cylinder.center = center;
+  cylinder.radius = 10.0F;
+  cylinder.half_height = 50.0F;
+  std::array<microsimulator::ConstraintSet, 3> bodies;
+  bodies[0].add_sphere(sphere);
+  bodies[1].add_box(box);
+  bodies[2].add_cylinder(cylinder);
+  for (const auto& body : bodies) {
+    for (const float depth : {0.05F, 0.1F, 0.2F, 0.3F, 0.5F}) {
+      microsimulator::WorldState state;
+      add_capsule(state, {3.0F, 1.5F - depth, 0.7F}, {0.0F, 1.0F, 0.0F}, 0.0F);
+      const auto graph = microsimulator::test::find_external_contacts(state, body);
+      assert(graph.size() == 2);
+      for (const auto& contact : graph.contacts()) {
+        assert(contact.weight == 0.0F);
+      }
+    }
+  }
+}
+
 void test_obstacle_pushes_a_centerline_just_inside_its_nearest_face() {
   microsimulator::WorldState state;
   add_capsule(state, {0.5F, 0.9875F, 0.0F}, {1.0F, 0.0F, 0.0F}, 0.0F);
@@ -565,6 +596,7 @@ int main() {
   test_inside_cylinder_confines_like_a_dish();
   test_outside_cylinder_detects_midspan_capsule_contact();
   test_obstacles_do_not_push_centerlines_deep_inside();
+  test_distant_obstacles_do_not_push_centerlines_inside();
   test_obstacle_pushes_a_centerline_just_inside_its_nearest_face();
   test_obstacle_push_has_no_jump_as_a_cell_tips_over_an_edge();
   test_simulation_exposes_cpu_constraint_graph();
