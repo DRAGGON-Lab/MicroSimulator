@@ -253,7 +253,7 @@ theorem leave_t (draws : Draws model.names.Chance) :
     (Model.leave draws state name).t = state.t := by
   unfold Model.leave
   split_ifs
-  · exact after_t _ _
+  · exact after_t _ _ _
   · rfl
 
 end MicroSimulator.Model

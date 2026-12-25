@@ -38,7 +38,6 @@ Each package below gives a feature its meaning in `Model.coupled`, adds what the
 | --- | --- | --- |
 | flow-turned-by-swimmers | Cells whose swimming follows a signal, between two ports that hold a pressure and take their media from the direction of the flow. What cells read is continuous in time and may change at any rate, and through the push of the swimmers so does the level outside a port. The theory of transport asks for levels that change at a bounded rate ([`Gradual`](MicroSimulator/Transport/Signals/Gradual.lean)), which those have that follow the places of the cells alone ([`AnsweringPorts`](MicroSimulator/WellPosedness/Equations/AnsweringPorts.lean)) | research |
 | reservoirs-between-pressures | A reservoir that ports draw from at a pressure while others open elsewhere, for which the check would need a bound on what a pressure drives past the walls. Reservoirs whose ports tell by their speeds how much is drawn, and loops through one reservoir, are covered ([`Supply`](MicroSimulator/Document/Check/Supply.lean)) | medium |
-| strain-changes | Loops of conditions that change the strain of a cell, where it cannot meet them all at one instant | medium |
 | matrix-of-any-kind | Matrix that sheds in turn, that starts with properties drawn at random, or whose daughters inherit more of a species than their parent held | medium |
 | whole-step-error | A run approaches its model in distribution as the step and the lattice are refined | research |
 

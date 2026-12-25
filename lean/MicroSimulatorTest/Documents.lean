@@ -177,6 +177,16 @@ def persisters (back : List (Transition paired)) : Model where
 #guard (persisters []).validates
 -- changes that lead back could follow each other without end
 #guard !(persisters [⟨(0 : Fin 2), .condition (.binary .greater level (.constant 1))⟩]).isSound
+-- unless the level has to fall in between, however little
+#guard (persisters [⟨(0 : Fin 2), .condition (.binary .less level (.constant (9 / 10)))⟩]).validates
+#guard (persisters [⟨(0 : Fin 2), .condition
+  (.binary .minimum (.binary .lessEqual level (.constant (9 / 10)))
+    (.binary .greater (.cell .length) (.constant 2)))⟩]).validates
+-- at one level, or where one condition may be met without the other, it need not
+#guard !(persisters [⟨(0 : Fin 2), .condition (.binary .less level (.constant 1))⟩]).unwinds
+#guard !(persisters [⟨(0 : Fin 2), .condition
+  (.binary .maximum (.binary .less level (.constant (9 / 10)))
+    (.binary .greater (.cell .length) (.constant 2)))⟩]).unwinds
 -- but a change that neighbors bring takes time, so it may lead back, and at any rate and reach
 #guard (persisters [⟨(0 : Fin 2), .neighbors [(0 : Fin 2)] 1⟩]).validates
 #guard (persisters

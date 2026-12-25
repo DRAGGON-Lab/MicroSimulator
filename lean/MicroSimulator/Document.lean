@@ -6,6 +6,7 @@ public import MicroSimulator.Document.Format.Model
 public import MicroSimulator.Document.Format.Layout
 public import MicroSimulator.Document.Format.Resolved
 public import MicroSimulator.Document.Check.Bound
+public import MicroSimulator.Document.Check.Loops
 public import MicroSimulator.Document.Check.Passage
 public import MicroSimulator.Document.Check.Supply
 public import MicroSimulator.Document.Check.Valid
@@ -49,8 +50,8 @@ takes a model file to its document. What the check says of a rule is true. `Grow
 means for a value to grow with monomials, `Holds` and `Functions` prove the arithmetic of bounds,
 and `Sound` concludes it for every rule. `Bounded` proves that quantities that grow no faster than a
 sound document allows stay bounded. `Check.Passage` looks for a way for the fluid past the walls of
-a chamber, and `Supply` asks whether the ports ever draw more from a reservoir than its feed
-replaces.
+a chamber, `Loops` whether conditions could change the strain of a cell in a circle at one instant,
+and `Supply` asks whether the ports ever draw more from a reservoir than its feed replaces.
 
 **What a document means.** `Meaning.Basic` is the coupled model that a document describes. `Contact`
 turns its walls and stiffnesses into the surfaces and pairs that push its cells. `Region` is the

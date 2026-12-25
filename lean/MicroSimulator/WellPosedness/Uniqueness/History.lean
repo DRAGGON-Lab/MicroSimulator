@@ -30,20 +30,6 @@ open Document
 
 variable {model : Model} {draws : Draws model.names.Chance}
 
-/-- An event takes no time. -/
-theorem jump_t (now : model.Posture) (i : now.alive) (u : ℕ → unitInterval) :
-    (model.jump now i u).t = now.t := by
-  unfold jump
-  dsimp only
-  split_ifs <;> rfl
-
-/-- So does a random event. -/
-theorem after_t (now : model.Posture) (i : now.alive) :
-    (model.events.after draws now i).t = now.t := by
-  unfold Events.after
-  split_ifs
-  exacts [jump_t _ _ _, model.chance_t _ _ _ _, rfl]
-
 /-- **A sound document goes on** from every colony in range, for draws whose waits do not run
 out. -/
 theorem proceeds (sound : model.isSound) (covered : model.isCovered)
@@ -57,7 +43,7 @@ theorem proceeds (sound : model.isSound) (covered : model.isCovered)
     isClosed_due sound covered inRange T_nonneg solves
   jump := fun _ ⟨_, inRange⟩ _ _ T_nonneg solves _ next => by
     have within := inRange_postureAt solves sound inRange ⟨T_nonneg, le_rfl⟩
-    exact ⟨⟨_, within.after next.1⟩, after_t _ _⟩
+    exact ⟨⟨_, within.after next.1⟩, after_t _ _ _⟩
   exists_card_le := fun _ ⟨_, inRange⟩ T => by
     obtain ⟨_, most, bound⟩ := exists_bound sound covered endless inRange T
     exact ⟨most, fun N stretch joined short => (bound N stretch joined short).1⟩

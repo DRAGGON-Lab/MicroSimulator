@@ -333,6 +333,29 @@ theorem exists_total_le_of_le {κ ξ π : Type*} [Fintype κ] [Fintype ξ] [Fint
   · exact Real.rpow_le_rpow (q_nonneg w) ((le t t_mem w absent).trans (le_max_right _ _))
       (NNRat.cast_nonneg _)
 
+/-- **One bound for all cells** of a colony whose quantities are at most `K`, where a multiple of
+monomials bounds each. -/
+private theorem exists_size_le_of (sound : model.isSound)
+    (value : Fin model.names.strains → model.names.Reading → ℝ → ℝ)
+    (list : Fin model.names.strains → List model.names.Monomial)
+    (each : ∀ K : ℝ, ∀ s, ∃ C : ℝ, 0 ≤ C ∧
+      ∀ sight : Sight (model.strain s) (model.rangeOf s) s limits.values,
+        Within (list s) (levels sight.reading sight.colony) K →
+          value s sight.reading sight.share ≤
+            C * total (list s) (levels sight.reading sight.colony)) (K : ℝ) :
+    ∃ Λ : ℝ, 0 ≤ Λ ∧ ∀ (reach : ℝ) (now : model.Posture)
+      (_ : InRange limits reach now.toState) (_ : model.Bears now),
+      (∀ v, quantities now.toState reach v ≤ K) → ∀ i,
+        value (now.cell i).mark.strain (model.reading now i) (model.shareOf now i) ≤ Λ := by
+  obtain ⟨C, C_nonneg, rate⟩ := exists_value_le limits sound value list each K
+  choose D D_nonneg small using fun s => exists_total_le_of_le (list s) K
+  refine ⟨C * ∑ s, D s, mul_nonneg C_nonneg (Finset.sum_nonneg fun s _ => D_nonneg s),
+    fun reach now range bears le i => ?_⟩
+  refine (rate reach now range bears i fun _ _ v _ => le v).trans
+    (mul_le_mul_of_nonneg_left ?_ C_nonneg)
+  exact (small _ _ range.quantities_nonneg fun _ _ w _ => le w).trans
+    (Finset.single_le_sum (fun s _ => D_nonneg s) (Finset.mem_univ _))
+
 /-- **One bound for what a rule states** in all cells of a colony whose quantities are at most
 `K`. -/
 private theorem exists_size_le (sound : model.isSound)
@@ -343,18 +366,40 @@ private theorem exists_size_le (sound : model.isSound)
       (_ : InRange limits reach now.toState) (_ : model.Bears now),
       (∀ v, quantities now.toState reach v ≤ K) → ∀ i,
         (model.strainOf now i).valueOf (model.reading now i) 0
-          (rule (now.cell i).mark.strain) ≤ Λ := by
-  let list (s : Fin model.names.strains) := model.rise s (rule s)
-  obtain ⟨C, C_nonneg, rate⟩ := exists_value_le limits sound
-    (fun s reading _ => (model.strain s).valueOf reading 0 (rule s)) list
-    (fun K s => exists_rule_le (meets s) limits.finite K) K
-  choose D D_nonneg small using fun s => exists_total_le_of_le (list s) K
-  refine ⟨C * ∑ s, D s, mul_nonneg C_nonneg (Finset.sum_nonneg fun s _ => D_nonneg s),
-    fun reach now range bears le i => ?_⟩
-  refine (rate reach now range bears i fun _ _ v _ => le v).trans
-    (mul_le_mul_of_nonneg_left ?_ C_nonneg)
-  exact (small _ _ range.quantities_nonneg fun _ _ w _ => le w).trans
-    (Finset.single_le_sum (fun s _ => D_nonneg s) (Finset.mem_univ _))
+          (rule (now.cell i).mark.strain) ≤ Λ :=
+  exists_size_le_of limits sound (fun s reading _ => (model.strain s).valueOf reading 0 (rule s))
+    (fun s => model.rise s (rule s)) (fun K s => exists_rule_le (meets s) limits.finite K) K
+
+/-- **One bound for how fast cells grow and make or lose a species**, for all cells of a colony
+whose quantities are at most `K`. -/
+theorem exists_making_le (sound : model.isSound) (K : ℝ) :
+    ∃ Λ : ℝ, 0 ≤ Λ ∧ ∀ (reach : ℝ) (now : model.Posture)
+      (_ : InRange limits reach now.toState) (_ : model.Bears now),
+      (∀ v, quantities now.toState reach v ≤ K) → ∀ i, model.growing now i ≤ Λ ∧
+        ∀ s, |(model.strainOf now i).valueOf (model.reading now i)
+          (model.growing now i * (now.cell i).rest.B)
+            ((model.strainOf now i).expression s)| ≤ Λ := by
+  obtain ⟨G, G_nonneg, grows⟩ := exists_size_le_of limits sound
+    (fun s reading share => (model.strain s).growthRate reading * share)
+    (fun s => model.rise s (model.strain s).growth) (fun K s => by
+      obtain ⟨C, C_nonneg, bound⟩ := exists_growthRate_le (isSound_strain sound s)
+        limits.finite K
+      refine ⟨C, C_nonneg, fun sight within => ?_⟩
+      obtain ⟨nonneg, le⟩ := bound sight within
+      exact (mul_le_of_le_one_right nonneg sight.share_mem.2).trans le) K
+  choose E E_nonneg makes using fun s => exists_size_le_of limits sound
+    (fun n reading share => |(model.strain n).valueOf reading
+      ((model.strain n).growthRate reading * share * reading.cell.rest.B)
+        ((model.strain n).expression s)|)
+    (fun n => model.rise n ((model.strain n).expression s) ++
+      model.fall n ((model.strain n).expression s))
+    (fun K n => exists_abs_rate_le ((Strain.facts (isSound_strain sound n)).expression s)
+      limits.finite K) K
+  have sum_nonneg : 0 ≤ ∑ s, E s := Finset.sum_nonneg fun s _ => E_nonneg s
+  refine ⟨G + ∑ s, E s, add_nonneg G_nonneg sum_nonneg, fun reach now range bears le i =>
+    ⟨(grows reach now range bears le i).trans (le_add_of_nonneg_right sum_nonneg), fun s => ?_⟩⟩
+  exact ((makes s reach now range bears le i).trans (Finset.single_le_sum
+    (fun s _ => E_nonneg s) (Finset.mem_univ s))).trans (le_add_of_nonneg_left G_nonneg)
 
 /-- The propensity of the reaction of number `j` of each strain. -/
 private def propensityOf (model : Model) (j : Fin model.names.reactions)

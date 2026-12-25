@@ -15,6 +15,8 @@ public import MicroSimulator.WellPosedness.Equations.Slowing
 public import MicroSimulator.WellPosedness.Equations.AnsweringPorts
 public import MicroSimulator.WellPosedness.Equations.Courses
 public import MicroSimulator.WellPosedness.Equations.Signals
+public import MicroSimulator.WellPosedness.Boundedness.Switches
+public import MicroSimulator.WellPosedness.Boundedness.Speeds
 public import MicroSimulator.WellPosedness.Boundedness.Count
 public import MicroSimulator.WellPosedness.Boundedness.Quantities
 public import MicroSimulator.WellPosedness.Boundedness.Production
@@ -64,10 +66,11 @@ each a directory that uses only those before it.
 2. **Boundedness.** Nothing runs away in finite time, and events do not pile up. A colony has a few
    numbers that say how large everything in it is, its `Quantities`. `Production` proves that they
    are made no faster than the check says, `Balance` adds this up between two events, and `Passage`
-   says what an event does to them. `Count` bounds the number of events by the biomass that a colony
-   gains. `Joined` and `Run` follow the colony over many events, and `Lineage`, `Levels`, and
-   `Particles` what its cells hand down and shed. `Bounds` concludes with one bound for all runs up
-   to a time, `Model.exists_bound`.
+   says what an event does to them. `Speeds` bounds how fast the levels of a cell change, and
+   `Switches` how often it can change its strain on conditions meanwhile. `Count` bounds the number
+   of events by the biomass that a colony gains. `Joined` and `Run` follow the colony over many
+   events, and `Lineage`, `Levels`, and `Particles` what its cells hand down and shed. `Bounds`
+   concludes with one bound for all runs up to a time, `Model.exists_bound`.
 
 3. **Uniqueness.** There is exactly one history: there is one, and there is no other. Rates with no
    jumps give at most one solution between events, and since it stays bounded it lasts for as long

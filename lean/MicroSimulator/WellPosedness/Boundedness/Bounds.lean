@@ -3,6 +3,7 @@ module
 public import MicroSimulator.Document.Check.Bounded /- exists_bound_of_isTame -/
 public import MicroSimulator.WellPosedness.Boundedness.Levels /- exists_made_le_species, exists_made_le_count -/
 public import MicroSimulator.WellPosedness.Boundedness.Particles /- exists_shed_le -/
+public import MicroSimulator.WellPosedness.Boundedness.Speeds /- exists_speed_le -/
 
 /-!
 # A colony stays bounded
@@ -389,6 +390,8 @@ theorem exists_bound (sound : model.isSound) (covered : model.isCovered)
         ∀ i s, (((stretch j).posture t).cell i).q s ≤ B := by
   obtain ⟨B, bound⟩ := exists_piece_le sound covered endless inRange T
   obtain ⟨Λ, Λ_nonneg, slow⟩ := exists_hazard_le limits sound B
+  obtain ⟨V, V_nonneg, steady⟩ := exists_speed_le limits sound B
+  set R := model.mostLeft V T
   have thin := limits.thinnest_pos
   set m := 2 * Real.pi * limits.thinnest ^ 3
   set E := Real.pi * limits.thinnest ^ 2
@@ -400,10 +403,10 @@ theorem exists_bound (sound : model.isSound) (covered : model.isCovered)
   set D := ⌈2 * (start.biomass + (B - reach) * E) / m⌉₊
   set S := ⌈(B - reach) * E / m⌉₊
   let births (name : Name) (sort : model.names.Chance) (count : ℕ) : ℕ :=
-    draws.ofBirth model.mostLeft (U + Λ * T) D (Name.shed name (Encodable.encode sort) count)
+    draws.ofBirth R (U + Λ * T) D (Name.shed name (Encodable.encode sort) count)
   set P := ∑ name ∈ family, ∑ sort, ∑ count ∈ Finset.range (draws.most name sort (U + Λ * T)),
     births name sort count
-  refine ⟨B, Model.potential draws (U + Λ * T) D start + S * P,
+  refine ⟨B, Model.potential draws (fun _ => R) R (U + Λ * T) D start + S * P,
     fun N stretch run short => ⟨?_, fun j j_le t t_mem => ?_⟩⟩
   · have first {j} (j_le : j ≤ N) : (0 : ℝ) ∈ Icc 0 (stretch j).length :=
       ⟨le_rfl, run.length_nonneg j j_le⟩
@@ -454,8 +457,8 @@ theorem exists_bound (sound : model.isSound) (covered : model.isCovered)
       have := B_mono (run.solves j j_le) sound (inRange_run sound run inRange j j_le) (first j_le)
         (last j_le) (last j_le).1 i
       rwa [(run.solves j j_le).cell_start] at this
-    refine card_events_le limits.lineal thin limits.thinnest_le_radius endless inRange.orderly run
-      gains' (((le_add_of_nonneg_left grown).trans (gains' N le_rfl)).trans
+    refine card_events_le (facts sound).unwinds thin limits.thinnest_le_radius endless
+      inRange.orderly run gains' (((le_add_of_nonneg_left grown).trans (gains' N le_rfl)).trans
         ((div_le_iff₀ m_pos).mp (Nat.le_ceil _)))
       (fun j j_lt i shedding sort count count_lt => ?_)
       ((div_le_iff₀ m_pos).mp (Nat.le_ceil _)) Λ_nonneg
@@ -466,6 +469,8 @@ theorem exists_bound (sound : model.isSound) (covered : model.isCovered)
           (Finset.mem_univ sort)).trans (Finset.single_le_sum
             (f := fun i => ∑ sort, |passed draws start i sort|)
               (fun _ _ => Finset.sum_nonneg fun _ _ => abs_nonneg _) (Finset.mem_univ i))))
+      V_nonneg (fun j j_le => steady _ _ _ _ (run.solves j j_le)
+        (inRange_run sound run inRange j j_le) (bound N stretch run short j j_le) _ (last j_le))
       short
     · have named := (sheds N stretch run short fun j j_le t t_mem w _ _ =>
         bound N stretch run short j j_le t t_mem w).1 j j_lt.le i shedding

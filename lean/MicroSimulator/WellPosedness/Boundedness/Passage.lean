@@ -246,11 +246,11 @@ theorem InRange.become {state : model.State} (within : InRange limits reach stat
 
 /-- **An event keeps a colony in range.** -/
 theorem InRange.jump {now : model.Posture} (within : InRange limits reach now.toState)
-    {i : now.alive} (due : ∃ kind, 0 ≤ model.margin now i kind) (u : ℕ → unitInterval) :
+    (i : now.alive) (u : ℕ → unitInterval) :
     InRange limits reach (model.jump now i u) := by
   have cases := jump_cases (within.orderly.pressed i) u
   have thin := limits.thinnest_pos
-  obtain ⟨orderly, _⟩ := jump_le limits.lineal thin within.orderly due u
+  have orderly := isOrderly_jump within.orderly i u
   obtain ⟨least, greatest, mark_mem, length_le⟩ := within.become i (changed_cases now i)
   refine ⟨orderly, fun j => ?_, fun j => ?_, fun none j => ?_, fun j s => ?_, ?_, ?_, fun j => ?_,
     fun j => ?_, fun j => ?_, fun j => ?_, fun j up => ?_, ?_⟩
@@ -475,8 +475,8 @@ theorem InRange.after {draws : Draws model.names.Chance} {now : model.Posture}
     (due : model.events.IsDue draws now i) :
     InRange limits (reachAfter limits reach now.toState (model.events.after draws now i))
       (model.events.after draws now i) := by
-  rcases after_cases due with ⟨some, after_eq⟩ | ⟨_, _, _, after_eq⟩ <;> rw [after_eq]
-  exacts [(within.jump some _).mono (le_reachAfter _ _ _ _), within.chance i _ _]
+  rcases after_cases due with ⟨_, after_eq⟩ | ⟨_, _, _, after_eq⟩ <;> rw [after_eq]
+  exacts [(within.jump i _).mono (le_reachAfter _ _ _ _), within.chance i _ _]
 
 /-- **What one cell does not carry on its own**: all of the quantities but the levels of the species
 and the counts, which `Lineage` follows along the lines of cells. -/

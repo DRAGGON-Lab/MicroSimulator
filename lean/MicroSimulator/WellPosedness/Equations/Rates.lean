@@ -343,23 +343,29 @@ theorem exists_abs_valueOf_le {rule : Option (Rule model.names)}
     have rise_eq : model.rise s (some rule) = x.rise := by simp [rise, bound_rates x_eq]
     have fall_eq : model.fall s (some rule) = x.fall := by simp [fall, bound_rates x_eq]
     rw [rise_eq, fall_eq]
-    obtain ⟨C, C_nonneg, forward⟩ := holds.rise K
-    obtain ⟨D, D_nonneg, backward⟩ := holds.fall K
-    refine ⟨C + D, add_nonneg C_nonneg D_nonneg, fun sight within => ?_⟩
-    have ahead := forward sight fun t t_mem => within t (List.mem_append_left _ t_mem)
-    have behind := backward sight fun t t_mem => within t (List.mem_append_right _ t_mem)
-    have rises := total_nonneg (list := x.rise) sight.levels_nonneg
-    have falls := total_nonneg (list := x.fall) sight.levels_nonneg
-    have split : total (x.rise ++ x.fall) (levels sight.reading sight.colony) =
-        total x.rise (levels sight.reading sight.colony) +
-          total x.fall (levels sight.reading sight.colony) := by
-      simp [total]
-    rw [split]
-    have := mul_nonneg C_nonneg rises
-    have := mul_nonneg C_nonneg falls
-    have := mul_nonneg D_nonneg rises
-    have := mul_nonneg D_nonneg falls
-    exact abs_le'.mpr ⟨by linarith, by linarith⟩
+    obtain ⟨C, C_nonneg, bound⟩ := holds.abs_le (fun sight => sight.levels_nonneg) K
+    exact ⟨C, C_nonneg, bound⟩
+
+/-- **One constant for the size of a rate** in all cells of a strain, whatever they count. -/
+theorem exists_abs_rate_le {rule : Option (Rule model.names)} {v : model.names.Quantity}
+    (keeps : (model.strain s).keepsNonneg (model.rangeOf s) rule v)
+    (finite : ∀ i, ∀ K : ℝ, {a | a ∈ values i ∧ |a| ≤ K}.Finite) (K : ℝ) :
+    ∃ C : ℝ, 0 ≤ C ∧ ∀ sight : Sight (model.strain s) (model.rangeOf s) s values,
+      Within (model.rise s rule ++ model.fall s rule) (levels sight.reading sight.colony) K →
+        |(model.strain s).valueOf sight.reading
+            ((model.strain s).growthRate sight.reading * sight.share *
+              sight.reading.cell.rest.B) rule| ≤
+          C * total (model.rise s rule ++ model.fall s rule)
+            (levels sight.reading sight.colony) := by
+  rcases rule with _ | rule
+  · exact ⟨0, le_rfl, fun sight _ => by simp [Strain.valueOf]⟩
+  obtain ⟨x, x_eq, _⟩ := (Option.any_eq_true _ _).mp (Bool.and_eq_true_iff.mp keeps).1
+  have holds := (Sight.reads (number := s) finite).valueOf_gain (absent := none)
+    (by simp) x_eq
+  rw [show model.rise s (some rule) = x.rise by simp [rise, x_eq],
+    show model.fall s (some rule) = x.fall by simp [fall, x_eq]]
+  obtain ⟨C, C_nonneg, bound⟩ := holds.abs_le (fun sight => sight.levels_nonneg) K
+  exact ⟨C, C_nonneg, bound⟩
 
 end Model
 

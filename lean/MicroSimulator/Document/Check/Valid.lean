@@ -2,6 +2,7 @@ module
 
 public import Mathlib.Data.Rat.Floor /- ⌈⌉₊ -/
 public import MicroSimulator.Document.Check.Bound /- Bound, Expression.bound, isSoundCondition -/
+public import MicroSimulator.Document.Check.Loops /- Model.unwinds -/
 public import MicroSimulator.Document.Check.Passage /- Shape.isGap -/
 public import MicroSimulator.Document.Check.Supply /- isSupplied -/
 public import MicroSimulator.Document.Format.Resolved /- Model, Model.resolved -/
@@ -47,10 +48,11 @@ in finite time, although neither rate is more than linear for one cell. How far 
 is another, and it rises with the biomass. So growth that rises with the place of a cell without a
 limit is refused, and so is a cell that swims at the speed `x²`.
 
-*Changes of strain come to an end.* Two strains whose conditions each lead to the other could change
-forever at one instant, so conditions that form a loop are refused. A cell then changes on them only
-as often as `changesLeft` says. Changes that neighbors bring may form a loop, since they happen at
-random and at a bounded rate, so that only so many fall in any time. A strain also receives the
+*Changes of strain take time.* Two strains whose conditions each lead to the other could change
+forever at one instant. So conditions may form a loop only if two of them cannot hold together, by
+a level that one puts above a number and the other below a lesser one, as `Loops` says. Changes that
+neighbors bring may form a loop, since they happen at random and at a bounded rate, so that only so
+many fall in any time. A strain also receives the
 cells of others, so its rules are checked over a `Range` that holds its founders and every cell that
 may come to be one of it. The check asks whether daughters may multiply a species of the whole line,
 since a line may do so in one strain and grow on it in the next.
@@ -424,11 +426,6 @@ variable (model : Model)
 def becomes (strain other : Fin model.names.strains) : Bool :=
   (model.strain strain).transitions.any (·.target = other)
 
-/-- **A cell of the one strain may become one of the other on a condition.** -/
-def switches (strain other : Fin model.names.strains) : Bool :=
-  (model.strain strain).transitions.any fun change =>
-    (change.trigger matches .condition _) && change.target = other
-
 /-- **The model counts a property**: a reaction of one of its strains changes it. -/
 def counts (p : Fin model.names.properties) : Bool :=
   decide (∃ s, (model.strain s).counts p)
@@ -443,18 +440,6 @@ def rangeAfter : ℕ → Fin model.names.strains → Range model.names
 /-- **The range of a strain**: that of its founders and of all cells that may become ones of it. -/
 def rangeOf (s : Fin model.names.strains) : Range model.names :=
   model.rangeAfter model.names.strains s
-
-/-- The most changes of strain on conditions that a cell of a strain can go through, counted up to
-`n`. -/
-def changesWithin : ℕ → Fin model.names.strains → ℕ
-  | 0, _ => 0
-  | n + 1, s => ((List.finRange _).filter (model.switches s)).foldl
-    (fun most other => max most (changesWithin n other + 1)) 0
-
-/-- **The most changes of strain on conditions that a cell can go through**, where they have no
-loop. -/
-def changesLeft (s : Fin model.names.strains) : ℕ :=
-  model.changesWithin model.names.strains s
 
 /-- The strains that a cell and all of its line may have been of or may come to be, found in `n`
 steps. -/
@@ -562,8 +547,7 @@ def isPooled : Bool :=
     (∀ q ∈ group, q ∈ model.pool p) ∨ ∀ q ∈ group, q ∉ model.pool p) &&
   decide (∀ s p, (model.strain s).counts p → (model.rangeOf s).greatestProperty p = none)
 
-/-- **Cells change their strain on conditions only so often**, since such changes have no loop,
-and the cells of a line are known in all strains that they may come to be of. The range of
+/-- **The cells of a line are known** in all strains that they may come to be of. The range of
 each strain holds its founders and the cells that become ones of it, and all strains of a line are
 said to multiply the same species and to add to the same pools. -/
 def isLineal : Bool :=
@@ -572,7 +556,6 @@ def isLineal : Bool :=
   decide (∀ s other, model.becomes s other →
     (model.rangeOf s).within (model.rangeOf other) ∧
     (∀ p, isAtMost ((model.rangeOf s).greatestProperty p) ((model.rangeOf other).most p)) ∧
-    (model.switches s other → model.changesLeft other < model.changesLeft s) ∧
     (∀ q, model.multiplies s q = model.multiplies other q) ∧
     ∀ p, model.raises s p = model.raises other p) &&
   decide (∀ s q, model.multipliesNow s q → model.multiplies s q) &&
@@ -762,7 +745,8 @@ def answersForces : Bool :=
 /-- **Sound models.** The conditions that a model needs to be well posed. -/
 def isSound : Bool :=
   decide (∀ s, (model.strain s).isSound (model.rangeOf s)) &&
-    model.isTame && model.fits && model.opensApart && model.isLineal && model.isPooled &&
+    model.isTame && model.fits && model.opensApart && model.isLineal && model.unwinds &&
+    model.isPooled &&
     model.holdsMatrix && model.clings && model.chains && model.sticks && model.isSupplied &&
     model.hasRegion && model.answersForces
 
@@ -777,8 +761,10 @@ structure Facts (model : Model) : Prop where
   fits : model.fits
   /-- no two ports touch -/
   opens : model.opensApart
-  /-- cells change their strain on conditions only so often -/
+  /-- the cells of a line are known in all strains -/
   lineal : model.isLineal
+  /-- no loop of conditions can be gone around at one instant -/
+  unwinds : model.unwinds
   /-- pools hold what is dealt out together -/
   pooled : model.isPooled
   /-- only matrix is shed -/
@@ -796,10 +782,10 @@ variable {model} in
 /-- **A sound model meets every condition.** -/
 theorem facts (sound : model.isSound) : Facts model := by
   simp only [isSound, Bool.and_eq_true, decide_eq_true_eq] at sound
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨strain, tame⟩, fits⟩, opens⟩, lineal⟩, pooled⟩, matrix⟩, clings⟩, _⟩, _⟩,
-    supplied⟩, region⟩, _⟩ := sound
-  exact ⟨strain, tame, fits, opens, lineal, pooled, matrix, by simpa [Model.clings] using clings,
-    supplied, region⟩
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨strain, tame⟩, fits⟩, opens⟩, lineal⟩, unwinds⟩, pooled⟩, matrix⟩, clings⟩,
+    _⟩, _⟩, supplied⟩, region⟩, _⟩ := sound
+  exact ⟨strain, tame, fits, opens, lineal, unwinds, pooled, matrix,
+    by simpa [Model.clings] using clings, supplied, region⟩
 
 /-! ### What is covered -/
 

@@ -162,7 +162,9 @@ def unsoundParts : List String :=
   need model.fits "a round wall around the cells is no wider than the thickest of them" ++
   need model.opensApart ("two ports touch, none holds a pressure, one opens the floor or the " ++
     "ceiling, or a schedule is out of order or negative") ++
-  need model.isLineal "changes of strain on conditions form a loop, or cannot be followed" ++
+  need model.isLineal "a strain that cells may change to is not known to hold what they bring" ++
+  need model.unwinds ("changes of strain on conditions form a loop, along which no level has to " ++
+    "travel from one condition to another") ++
   need model.isPooled ("a partition deals out counts together that reactions do not exchange, " ++
     "or a bound is claimed of a count that a reaction changes") ++
   need model.holdsMatrix ("what cells shed may itself shed, multiply, gain molecules, or start " ++

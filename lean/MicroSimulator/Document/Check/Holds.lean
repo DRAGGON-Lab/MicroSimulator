@@ -242,6 +242,25 @@ protected theorem neg (holds : Holds q x f) : Holds q x.neg fun p => -f p where
 variable (q_nonneg : ∀ p, 0 ≤ q p)
 include q_nonneg
 
+/-- **The size of a value** grows with the monomials of both its parts. -/
+theorem abs_le (holds : Holds q x f) (K : ℝ) : ∃ C : ℝ, 0 ≤ C ∧ ∀ p,
+    Within (x.rise ++ x.fall) (q p) K → |f p| ≤ C * total (x.rise ++ x.fall) (q p) := by
+  obtain ⟨C, C_nonneg, forward⟩ := holds.rise K
+  obtain ⟨D, D_nonneg, backward⟩ := holds.fall K
+  refine ⟨C + D, add_nonneg C_nonneg D_nonneg, fun p within => ?_⟩
+  have ahead := forward p fun t t_mem => within t (List.mem_append_left _ t_mem)
+  have behind := backward p fun t t_mem => within t (List.mem_append_right _ t_mem)
+  have rises := total_nonneg (list := x.rise) (q_nonneg p)
+  have falls := total_nonneg (list := x.fall) (q_nonneg p)
+  have split : total (x.rise ++ x.fall) (q p) = total x.rise (q p) + total x.fall (q p) := by
+    simp [total]
+  rw [split]
+  have := mul_nonneg C_nonneg rises
+  have := mul_nonneg C_nonneg falls
+  have := mul_nonneg D_nonneg rises
+  have := mul_nonneg D_nonneg falls
+  exact abs_le'.mpr ⟨by linarith, by linarith⟩
+
 /-- **What lies between zero and a value** has the bound of what a load may lessen. -/
 protected theorem under {pressed : Bool} (holds : Holds q x f) (lipschitz : LocallyLipschitz g)
     (between : ∀ p, 0 ≤ g p ∧ g p ≤ f p ∨ f p ≤ g p ∧ g p ≤ 0)

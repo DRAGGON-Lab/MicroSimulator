@@ -109,7 +109,7 @@ theorem exists_made_le_species (sound : model.isSound) (covered : model.isCovere
   have lineal := (facts sound).lineal
   have alike s' other (becomes : model.becomes s' other) :
       (model.multiplies s' s : Prop) ↔ model.multiplies other s := by
-    rw [(lineal_of_becomes lineal becomes).2.2.2.1 s]
+    rw [(lineal_of_becomes lineal becomes).2.2.1 s]
   obtain ⟨C, C_nonneg, bound⟩ := exists_quantity_le limits sound covered (.species s) K
   obtain ⟨M, below⟩ := exists_level_le (draws := draws) sound inRange T (.species s) K
     (fun n => model.multiplies n s) (fun n multiplies t t_mem => by
@@ -189,18 +189,18 @@ theorem exists_made_le_count (sound : model.isSound) (covered : model.isCovered)
   have lineal := (facts sound).lineal
   have alike s other (becomes : model.becomes s other) :
       (model.raises s p : Prop) ↔ model.raises other p := by
-    rw [(lineal_of_becomes lineal becomes).2.2.2.2 p]
+    rw [(lineal_of_becomes lineal becomes).2.2.2 p]
   have struck_alike (s) (sort : model.names.Chance) :
       model.raises (model.strainAfter s sort) p = model.raises s p := by
     rcases strainAfter_cases s sort with same | becomes
     · rw [same]
-    · exact ((lineal_of_becomes lineal becomes).2.2.2.2 p).symm
+    · exact ((lineal_of_becomes lineal becomes).2.2.2 p).symm
   have changed (now : model.Posture) (i : now.alive) :
       model.raises (model.changed now i).mark.strain p =
         model.raises (now.cell i).mark.strain p := by
     rcases changed_cases now i with same | becomes
     · rw [same]
-    · exact ((lineal_of_becomes lineal becomes).2.2.2.2 p).symm
+    · exact ((lineal_of_becomes lineal becomes).2.2.2 p).symm
   obtain ⟨c, c_pos, fast⟩ := endless.exists_le
   choose E events_le using fast
   obtain ⟨C, C_nonneg, bound⟩ := exists_quantity_le limits sound covered (.count p) K
