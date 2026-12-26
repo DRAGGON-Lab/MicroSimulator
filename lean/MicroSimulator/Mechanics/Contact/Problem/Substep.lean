@@ -3,7 +3,7 @@ module
 public import MicroSimulator.Foundations.Coordinates /- dotThree, crossThree -/
 public import MicroSimulator.Example /- Example, Rounded -/
 public import MicroSimulator.Growth.GrowthStep /- elongationRate -/
-public import MicroSimulator.Growth.YieldingLength /- yieldPerLoad, yieldDelay, heldLoad -/
+public import MicroSimulator.Growth.YieldingLength /- yieldPerLoad, yieldDelay, heldLoad, recoveryRate -/
 public import MicroSimulator.Mechanics.Contact.Problem.Rows /- Colony, linkRow, contactLever -/
 public import MicroSimulator.Mechanics.Drag.Mobility /- wallFriction -/
 public import MicroSimulator.Mechanics.Links /- LinkGroup -/
@@ -474,6 +474,8 @@ def outcome (index : ℕ) (b : Cell) : Outcome :=
   let load := max (total (acting.map fun (g, side) => g * side.lever)) 0
   let R : Rounded := (b.l : Rounded) + b.C
   let f := LoadResponse.linearFactor (state.free : Rounded) state.stall load
+  let ρ := elongationRate (b.growth : Rounded) b.r R
+  let τ := yieldDelay (b.ζ 0 : Rounded) L state.stiffness
   let p (i : Fin 3) : Rounded := b.p i
   let pushed := axialThree p (1 / along) (1 / across) F
   let carried := axialThree p (b.ζ 0 / along) (b.ζ 1 / across) (swimmingThree p (b.u ·) b.swim)
@@ -481,9 +483,10 @@ def outcome (index : ℕ) (b : Cell) : Outcome :=
   { v := fun i => if b.held then 0 else pushed i + carried i
     ω := fun i => if b.held then 0 else twisted i + b.ζ 3 / tumble * b.Ω i
     load := load
-    rate := loadedRate (elongationRate (b.growth : Rounded) b.r R) f
-      (yieldPerLoad (b.l : Rounded) state.stiffness state.h (yieldDelay (b.ζ 0) L state.stiffness))
-      (if b.l = 0 then 0 else heldLoad (b.l : Rounded) b.C state.stiffness) load
+    rate :=
+      if b.l = 0 then ρ * f + recoveryRate (b.C : Rounded) state.h τ
+      else loadedRate ρ f (yieldPerLoad (b.l : Rounded) state.stiffness state.h τ)
+        (heldLoad (b.l : Rounded) b.C state.stiffness) load
     f := f }
 
 /-- **The worked example of a substep**, from the rows to the state it ends in. -/
@@ -626,6 +629,18 @@ def nearlyRound : State where
     { first := 0, y := ![1, 0, 0], n := ![0, -1, 0], φ := -1 / 16, g := 1 / 2 }]
   links := []
 
+/-- A cell without a length that is short of its length at rest. Walls press on it from three sides,
+and it recovers its compression as if they did not. -/
+def pressedRound : State where
+  cells := [
+    { x := ![1, 1 / 2, 0], p := ![1, 0, 0], l := 0, r := 1 / 2, u := ![1 / 4, 0, 1 / 8]
+      Ω := ![0, 1 / 4, 0], growth := 1 / 2, C := 1 / 16, ζ := ![1, 1, 1 / 4, 1 / 4] }]
+  contacts := [
+    { first := 0, y := ![3 / 2, 1 / 2, 0], n := ![1, 0, 0], φ := -1 / 16, g := 1 },
+    { first := 0, y := ![11 / 8, 3 / 4, 0], n := ![3 / 4, 1 / 2, 0], φ := -1 / 32, g := 3 / 4 },
+    { first := 0, y := ![1, 0, 0], n := ![0, -1, 0], φ := -1 / 16, g := 1 / 2 }]
+  links := []
+
 /-- Three cells in a row, of two strains. The middle one holds on to both of the others, and its
 contact with one of them pulls, which takes off it some of the load of its contact with the other.
 Two contacts are open farther than their hold stretches them, and pull with a part of it.
@@ -690,6 +705,7 @@ def examples : List Example := [
   colony.worked "cells among walls, held by links",
   pulledAndStalled.worked "a cell that is pulled and a cell that has stalled",
   nearlyRound.worked "a cell that is nearly round",
+  pressedRound.worked "a cell without a length that recovers",
   holding.worked "cells that hold on to each other",
   chain.worked "a chain of cells"]
 

@@ -45,6 +45,11 @@ rate
 
 This is the rate at which the contact problem (`Complementarity`) lengthens a
 cell, so solving it for the loads advances the growth of the cells as well.
+
+A cell without a length holds no load, since a load presses out a multiple of the length there is.
+It still recovers its compression, at the rate `C / (Δt + τ)` whatever its load
+(`recoveryRate_sub`). That is also what `e held` is for a cell with a length
+(`yieldPerLoad_mul_heldLoad`).
 -/
 
 @[expose] public section
@@ -118,6 +123,9 @@ def yieldPerLoad [Add K] (L stiffness Δt τ : K) : K := L / (stiffness * (Δt +
 
 /-- **The load a compression holds**, `K C / L`. -/
 def heldLoad (L C stiffness : K) : K := stiffness * C / L
+
+/-- **How fast a compression recovers** over a step of length `Δt`, `C / (Δt + τ)`. -/
+def recoveryRate [Add K] (C Δt τ : K) : K := C / (Δt + τ)
 
 /-- **What a step leaves of the compression**: how far the length at rest `R'` after the step
 exceeds the length `L'`. A length beyond the length at rest is no compression. -/
@@ -211,6 +219,25 @@ theorem yieldRate_eq_zero_iff {R C F τ : ℝ} (F_nonneg : 0 ≤ F) (K_pos : 0 <
   constructor <;> intro h <;> linear_combination h
 
 end Delay
+
+/-- **What a cell yields by from the load that it holds** is the recovery of its compression. -/
+theorem yieldPerLoad_mul_heldLoad {L C K Δt τ : ℝ} (L_ne : L ≠ 0) (K_ne : K ≠ 0) :
+    yieldPerLoad L K Δt τ * heldLoad L C K = recoveryRate C Δt τ := by
+  unfold yieldPerLoad heldLoad recoveryRate
+  rw [div_mul_div_comm, show L * (K * C) = C * (K * L) by ring,
+    show K * (Δt + τ) * L = (Δt + τ) * (K * L) by ring,
+    mul_div_mul_right _ _ (mul_ne_zero K_ne L_ne)]
+
+/-- **A cell without a length recovers whatever its load**: the recovery is an implicit step of the
+law of its compression. -/
+theorem recoveryRate_sub {C K Δt τ : ℝ} (F : ℝ) (τ_pos : 0 < τ) (Δt_pos : 0 < Δt) :
+    -(Δt * recoveryRate C Δt τ) = Δt * yieldRate 0 (C - Δt * recoveryRate C Δt τ) F K τ := by
+  have τ_ne := τ_pos.ne'
+  have : Δt + τ ≠ 0 := (add_pos Δt_pos τ_pos).ne'
+  unfold recoveryRate yieldRate
+  rw [zero_mul, zero_div]
+  field_simp
+  ring
 
 /-- **A cell that grows under load**, over a step of length `Δt`. -/
 structure LoadedGrowth where

@@ -365,6 +365,127 @@
 {
   "answers": {
     "axial load": {
+      "exact": ["25/32"],
+      "scale": ["1721/32"]
+    },
+    "center after": {
+      "exact": ["53/74","39/74","1/37"],
+      "scale": ["9547/1369","2781/2738","336/1369"]
+    },
+    "compliance": {
+      "exact": ["1/4","1/4","1/4"],
+      "scale": ["0","0","0"]
+    },
+    "compression after": {
+      "exact": ["1/784"],
+      "scale": ["191773591/19668992"]
+    },
+    "force of the fluid": {
+      "exact": ["205/148","-4/37","5/296"],
+      "scale": ["153603/5476","2972/1369","8939/10952"]
+    },
+    "force on the first cell": {
+      "exact": ["-1","0","0","-3/4","-1/2","0","0","1","0"],
+      "scale": ["0","0","0","0","0","0","0","0","0"]
+    },
+    "force on the second cell": {
+      "exact": ["0","0","0","0","0","0","0","0","0"],
+      "scale": ["0","0","0","0","0","0","0","0","0"]
+    },
+    "gap": {
+      "exact": ["11394637/29704192","34434791/118816768","53/592"],
+      "scale": ["451396699429/26926850048","2673629565085/215414800384","4933/5476"]
+    },
+    "growth after": {
+      "exact": ["935/8192"],
+      "scale": ["4709/1024"]
+    },
+    "length after": {
+      "exact": ["70391/401408"],
+      "scale": ["98839407/19668992"]
+    },
+    "lever on the first cell": {
+      "exact": ["1/2","3/8","0"],
+      "scale": ["67/2","93/4","0"]
+    },
+    "lever on the second cell": {
+      "exact": ["0","0","0"],
+      "scale": ["0","0","0"]
+    },
+    "limited forces": {
+      "exact": ["1","3/4","1/2"],
+      "scale": ["0","0","0"]
+    },
+    "most pull": {
+      "exact": ["0","0","0"],
+      "scale": ["0","0","0"]
+    },
+    "offset": {
+      "exact": ["-1/16","-1/32","-1/16"],
+      "scale": ["0","0","0"]
+    },
+    "rate of length": {
+      "exact": ["70391/100352"],
+      "scale": ["91941089/4917248"]
+    },
+    "tension": {
+      "exact": [],
+      "scale": []
+    },
+    "torque on the first cell": {
+      "exact": ["0","0","0","0","0","0","0","0","0"],
+      "scale": ["0","0","0","0","0","3/4","0","0","0"]
+    },
+    "torque on the second cell": {
+      "exact": ["0","0","0","0","0","0","0","0","0"],
+      "scale": ["0","0","0","0","0","0","0","0","0"]
+    },
+    "turning": {
+      "exact": ["0","96/419","0"],
+      "scale": ["0","210336/175561","864/419"]
+    },
+    "velocity": {
+      "exact": ["-42/37","4/37","4/37"],
+      "scale": ["32712/1369","2528/1369","1048/1369"]
+    }
+  },
+  "inputs": {
+    "axes and radii": ["1","0","0","1/2"],
+    "centers and lengths": ["1","1/2","0","0"],
+    "compliance of cells": "1/8",
+    "compliance of length": "1/16",
+    "compliance of walls": "1/4",
+    "contact cells": ["0","-1","0","-1","0","-1"],
+    "contact normals": ["1","0","0","3/4","1/2","0","0","-1","0"],
+    "contact places": ["3/2","1/2","0","-1/16","11/8","3/4","0","-1/32","1","0","0","-1/16"],
+    "drags": ["1","1","1/4","1/4"],
+    "fluid": ["1/4","0","1/8","0","1/4","0"],
+    "forces": ["1","3/4","1/2"],
+    "free load": "1/2",
+    "friction": "1/2",
+    "growth": ["1/2","1/16","1/16","0"],
+    "held": ["0"],
+    "holds": ["0"],
+    "joint cells": [],
+    "joint compliances": [],
+    "link anchors": [],
+    "link capacities": [],
+    "link cells": [],
+    "link compliances": [],
+    "link poles": [],
+    "most overlap closed": "1/8",
+    "stall load": "5/2",
+    "strains": ["0"],
+    "substep": "1/4",
+    "swimming": ["0"]
+  },
+  "name": "a cell without a length that recovers",
+  "shape": [1,1,1],
+  "spacing": ["1","1","1"]
+},
+{
+  "answers": {
+    "axial load": {
       "exact": ["21/16","265/1024","0"],
       "scale": ["53781/320","6640167/40960","15/16"]
     },
