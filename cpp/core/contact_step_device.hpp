@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 
 #include "core/device_types.hpp"
 
@@ -56,6 +57,12 @@ class ContactStepDevice {
   // `rows_hint` is the number of rows the host expects, which lets a device
   // choose between solving in one group and solving a step at a time.
   virtual void solve(const device::ContactStepParams& params, std::uint32_t rows_hint) = 0;
+
+  // The revision of the cells that `base_centers`, `base_axes`, and `ids`
+  // hold, and of the grid whose walls and velocities `solid` and the faces
+  // hold. Empty where they hold neither, or something in between.
+  std::optional<std::uint64_t> held_cells;
+  std::optional<std::uint64_t> held_field;
 };
 
 }  // namespace microsimulator::detail

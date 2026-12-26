@@ -50,6 +50,9 @@ void append(std::vector<double>& output, const device::float4& value) {
 class Substep {
  public:
   explicit Substep(ContactStepDevice& device) : device_(&device) {
+    // An example's cells replace whatever the device held.
+    device.held_cells.reset();
+    device.held_field.reset();
   }
 
   template <typename T>

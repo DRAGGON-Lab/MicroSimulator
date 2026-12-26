@@ -232,10 +232,9 @@ class ResidentStep : private detail::ContactDetection {
     device->download(StepBuffer::base_axes, axes.data(), axes.size() * sizeof(axes[0]));
     device->download(StepBuffer::accepted_response, response.data(),
                      response.size() * sizeof(response[0]));
+    state.set_geometry(centers, axes);
+    device->held_cells = state.geometry_revision();
     for (std::size_t slot = 0; slot < cell_count_; ++slot) {
-      state.set_cell_geometry(static_cast<Slot>(slot),
-                              {centers[slot].x, centers[slot].y, centers[slot].z},
-                              {axes[slot].x, axes[slot].y, axes[slot].z}, centers[slot].w);
       const auto& linear = response[slot].linear_length;
       result.center_velocities[slot] = {linear.x, linear.y, linear.z};
       result.hydrodynamic_forces[slot] = {hydro[slot].x, hydro[slot].y, hydro[slot].z};
@@ -313,9 +312,9 @@ class ResidentStep : private detail::ContactDetection {
     reserve_cells();
     reserve_touches();
     reserve_rows(false);
-    load_cells(cells.centers, cells.axes, cells.ids);
-    upload(StepBuffer::trial_centers, cells.centers);
-    upload(StepBuffer::trial_axes, cells.axes);
+    load_cells(state);
+    // Accepted substeps move the base geometry away from the state's.
+    device->held_cells.reset();
     upload(StepBuffer::cell_rates, rates);
     upload(StepBuffer::fixed_cells, fixed);
     std::vector<float> crowding(rates.size(), 0.0F);
@@ -402,12 +401,17 @@ class ResidentStep : private detail::ContactDetection {
                             spec.has_obstacles() ? 1U : 0U};
       params.drift.origin = {spec.origin.x, spec.origin.y, spec.origin.z, 0.0F};
       params.drift.spacing = {spec.spacing.x, spec.spacing.y, spec.spacing.z, 0.0F};
-      upload(StepBuffer::solid,
-             spec.obstacles.empty() ? std::vector<std::uint8_t>(1, 0) : spec.obstacles);
-      upload(StepBuffer::x_faces, field.x_faces);
-      upload(StepBuffer::y_faces, field.y_faces);
-      upload(StepBuffer::z_faces, field.z_faces);
+      if (device->held_field != drift.grid->revision()) {
+        device->held_field.reset();
+        upload(StepBuffer::solid,
+               spec.obstacles.empty() ? std::vector<std::uint8_t>(1, 0) : spec.obstacles);
+        upload(StepBuffer::x_faces, field.x_faces);
+        upload(StepBuffer::y_faces, field.y_faces);
+        upload(StepBuffer::z_faces, field.z_faces);
+        device->held_field = drift.grid->revision();
+      }
     } else {
+      device->held_field.reset();
       const std::array<std::uint8_t, 1> none{};
       const std::array<float, 1> zero{};
       upload_bytes(StepBuffer::solid, none.data(), sizeof(none));

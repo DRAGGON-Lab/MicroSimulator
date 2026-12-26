@@ -30,6 +30,8 @@ inline ExternalContactGraph find_external_contacts(
 inline ContactGraph find_cell_contacts_exhaustive(const WorldState& state,
                                                   const ContactParameters& parameters = {}) {
   const auto plan = detail::plan_cell_contacts(state);
+  const auto cells = detail::device_cells(state);
+  const auto ids = state.geometry_state().ids;
   device::CellContactData data{};
   data.cell_count = plan.cell_count;
   data.activation_margin = parameters.activation_margin;
@@ -38,7 +40,7 @@ inline ContactGraph find_cell_contacts_exhaustive(const WorldState& state,
   std::vector<device::uint2> candidates;
   for (std::uint32_t first = 0; first < plan.cell_count; ++first) {
     for (std::uint32_t second = first + 1; second < plan.cell_count; ++second) {
-      const bool ordered = plan.ids[first] < plan.ids[second];
+      const bool ordered = ids[first] < ids[second];
       candidates.push_back({ordered ? first : second, ordered ? second : first});
     }
   }
@@ -46,17 +48,17 @@ inline ContactGraph find_cell_contacts_exhaustive(const WorldState& state,
   std::vector<std::uint32_t> ends(total);
   std::uint32_t contacts = 0;
   for (std::uint32_t pair = 0; pair < total; ++pair) {
-    contacts += device::cell_pair_count(pair, total, data, plan.centers.data(),
-                                        plan.axes.data(), candidates.data());
+    contacts += device::cell_pair_count(pair, total, data, cells.centers.data(),
+                                        cells.axes.data(), candidates.data());
     ends[pair] = contacts;
   }
   data.contact_capacity = contacts;
   std::vector<device::CellContactRecord> records(contacts);
   for (std::uint32_t pair = 0; pair < total; ++pair) {
-    device::cell_pair_fill(pair, total, data, plan.centers.data(), plan.axes.data(),
+    device::cell_pair_fill(pair, total, data, cells.centers.data(), cells.axes.data(),
                            candidates.data(), ends.data(), records.data());
   }
-  return detail::finish_cell_contacts(plan, records);
+  return detail::finish_cell_contacts(plan, ids, records);
 }
 
 }  // namespace microsimulator::test

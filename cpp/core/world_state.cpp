@@ -8,6 +8,9 @@
 #include <string>
 #include <unordered_set>
 
+#include "core/device_types.hpp"
+#include "core/revision.hpp"
+
 namespace microsimulator {
 namespace {
 
@@ -65,7 +68,9 @@ void write_row(std::vector<float>& table, std::size_t index, std::size_t width,
 
 WorldState::WorldState(std::size_t reserved_capacity, std::size_t species_count,
                        std::size_t property_count)
-    : species_count_(species_count), property_count_(property_count) {
+    : geometry_revision_(detail::next_revision()),
+      species_count_(species_count),
+      property_count_(property_count) {
   if (species_count != 0 &&
       reserved_capacity > std::numeric_limits<std::size_t>::max() / species_count) {
     throw std::overflow_error("reserved species storage size overflow");
@@ -333,6 +338,7 @@ void WorldState::append(CellId id, const CellInit& cell) {
   }
   const auto direction = normalized(cell.direction);
   const auto slot = static_cast<Slot>(ids_.size());
+  geometry_revision_ = detail::next_revision();
   ids_.push_back(id);
   position_x_.push_back(cell.position.x);
   position_y_.push_back(cell.position.y);
@@ -360,6 +366,7 @@ void WorldState::replace(Slot slot, CellId id, const CellInit& cell) {
     throw std::out_of_range("cell slot is out of range");
   }
   const auto direction = normalized(cell.direction);
+  geometry_revision_ = detail::next_revision();
   ids_[index] = id;
   position_x_[index] = cell.position.x;
   position_y_[index] = cell.position.y;
@@ -461,6 +468,7 @@ std::pair<CellId, CellId> WorldState::divide(CellId parent_id, float first_fract
 
 void WorldState::remove_cell(CellId id) {
   const auto slot = slot_for(id);
+  geometry_revision_ = detail::next_revision();
   std::erase_if(links_, [id](const Link& link) { return link.cell == id; });
   std::erase_if(joints_, [id](const Joint& joint) { return joint.cell == id || joint.next == id; });
   const auto last = ids_.size() - 1;
@@ -521,6 +529,7 @@ void WorldState::advance_growth(float dt) {
       throw std::runtime_error("growth produced a non-finite or negative cell length");
     }
   }
+  geometry_revision_ = detail::next_revision();
   for (std::size_t index = 0; index < size(); ++index) {
     length_[index] = grown(index);
     compression_[index] = 0.0F;
@@ -562,6 +571,7 @@ void WorldState::set_cell_geometry(Slot slot, Vec3 position, Vec3 direction, flo
   };
   validate_cell(candidate, species_count_, property_count_);
   const auto unit_direction = normalized(direction);
+  geometry_revision_ = detail::next_revision();
   position_x_[index] = position.x;
   position_y_[index] = position.y;
   position_z_[index] = position.z;
@@ -573,6 +583,40 @@ void WorldState::set_cell_geometry(Slot slot, Vec3 position, Vec3 direction, flo
 
 void WorldState::set_cell_geometry(CellId id, Vec3 position, Vec3 direction, float length) {
   set_cell_geometry(slot_for(id), position, direction, length);
+}
+
+void WorldState::set_geometry(std::span<const device::float4> centers,
+                              std::span<const device::float4> axes) {
+  const auto count = size();
+  if (centers.size() != count || axes.size() != count) {
+    throw std::invalid_argument("cell geometry must hold one center and one axis per cell");
+  }
+  auto valid = true;
+  for (std::size_t index = 0; index < count; ++index) {
+    const auto& center = centers[index];
+    const auto& axis = axes[index];
+    valid &= std::isfinite(center.x) && std::isfinite(center.y) && std::isfinite(center.z) &&
+             std::isfinite(center.w) && center.w >= 0.0F &&
+             std::abs(norm({axis.x, axis.y, axis.z}) - 1.0F) <= 1.0e-5F;
+  }
+  if (!valid) {
+    throw std::invalid_argument(
+        "cell geometry must be finite, with unit axes and no negative length");
+  }
+  geometry_revision_ = detail::next_revision();
+  for (std::size_t index = 0; index < count; ++index) {
+    position_x_[index] = centers[index].x;
+    position_y_[index] = centers[index].y;
+    position_z_[index] = centers[index].z;
+    length_[index] = centers[index].w;
+    direction_x_[index] = axes[index].x;
+    direction_y_[index] = axes[index].y;
+    direction_z_[index] = axes[index].z;
+  }
+}
+
+std::uint64_t WorldState::geometry_revision() const noexcept {
+  return geometry_revision_;
 }
 
 void WorldState::set_cell_fixed(CellId id, bool fixed) {

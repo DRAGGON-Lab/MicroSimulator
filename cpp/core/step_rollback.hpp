@@ -6,6 +6,7 @@
 #include <type_traits>
 #include <utility>
 
+#include "core/revision.hpp"
 #include "core/simulation.hpp"
 
 namespace microsimulator::detail {
@@ -57,6 +58,8 @@ class SimulationStep {
     if (std::uncaught_exceptions() <= exceptions_) return;
     sim_.time_ = time_;
     sim_.last_signal_solve_report_ = std::move(report_);
+    // The guards of the fields put the cells back without the setters.
+    world_.geometry_revision_ = next_revision();
     if (auto& grid = sim_.signal_grid_) {
       grid->levels_ = std::move(levels_);
       if (spec_) {

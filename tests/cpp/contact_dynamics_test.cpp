@@ -4,8 +4,14 @@
 #include <cmath>
 #include <stdexcept>
 #include <tuple>
+#include <vector>
 
+#include "core/contact_step_device.hpp"
+#include "core/contact_stepper.hpp"
 #include "core/simulation.hpp"
+#include "microsimulator/backend.hpp"
+#include "microsimulator/signals.hpp"
+#include "microsimulator/world_state.hpp"
 
 namespace {
 
@@ -223,6 +229,130 @@ void test_failed_step_leaves_the_simulation_unchanged() {
   assert(rejected);
 }
 
+// A flow along x at one speed. One iteration solves for a signal that is zero
+// everywhere, and for no other.
+microsimulator::SignalGridSpec uniform_flow(float speed) {
+  microsimulator::SignalGridSpec spec;
+  spec.shape = {12, 8, 6};
+  spec.origin = {-12.0F, -8.0F, -6.0F};
+  spec.spacing = {2.0F, 2.0F, 2.0F};
+  spec.signal_count = 1;
+  spec.diffusion = {1.0F};
+  spec.x_lower = {.kind = microsimulator::GridBoundaryKind::fixed, .values = {0.0F}, .patches = {}};
+  spec.x_upper = spec.x_lower;
+  spec.solver = {.max_iterations = 1, .absolute_tolerance = 1.0e-12F, .relative_tolerance = 1.0e-12F};
+  microsimulator::SignalGridVelocityField field;
+  field.x_faces.assign(std::size_t{13} * 8 * 6, speed);
+  field.y_faces.assign(std::size_t{12} * 9 * 6, 0.0F);
+  field.z_faces.assign(std::size_t{12} * 8 * 7, 0.0F);
+  spec.velocity_field = field;
+  return spec;
+}
+
+// The device keeps the cells and the flow from one step to the next. A change
+// to either reaches it, so a simulation steps as one restored from its
+// checkpoint does, whose device holds nothing.
+void test_steps_see_every_change_to_the_cells_and_the_flow(BackendKind kind) {
+  const microsimulator::Backend backend{.kind = kind};
+  Simulation simulation({.backend = backend});
+  simulation.configure_signal_grid(uniform_flow(1.0F));
+  CellInit cell;
+  cell.length = 3.0F;
+  for (int index = 0; index < 6; ++index) {
+    cell.position = {static_cast<float>(index % 3) * 2.0F, static_cast<float>(index / 3) * 0.9F,
+                     0.1F * static_cast<float>(index)};
+    cell.direction = {1.0F, 0.2F * static_cast<float>(index), 0.0F};
+    simulation.add_cell(cell);
+  }
+  const ContactDynamicsParameters parameters;
+  const auto step = [&] {
+    Simulation restored(simulation.checkpoint(), backend);
+    std::ignore = restored.step(0.02F, parameters);
+    std::ignore = simulation.step(0.02F, parameters);
+    const auto expected = restored.cells();
+    const auto actual = simulation.cells();
+    assert(actual.size() == expected.size());
+    for (std::size_t index = 0; index < actual.size(); ++index) {
+      const auto& left = actual[index];
+      const auto& right = expected[index];
+      assert(left.id == right.id && left.length == right.length);
+      assert(left.position.x == right.position.x && left.position.y == right.position.y &&
+             left.position.z == right.position.z);
+      assert(left.direction.x == right.direction.x && left.direction.y == right.direction.y &&
+             left.direction.z == right.direction.z);
+    }
+  };
+  step();
+  step();
+  const auto first = simulation.cells().front().id;
+  simulation.set_cell_geometry(first, {0.3F, -0.4F, 0.2F}, {0.0F, 1.0F, 0.0F}, 2.5F);
+  step();
+  const auto daughters = simulation.divide(first);
+  step();
+  simulation.remove_cell(daughters.first);
+  step();
+  cell.position = {-3.0F, 0.0F, 0.0F};
+  simulation.add_cell(cell);
+  step();
+  simulation.step(0.02F);
+  step();
+  simulation.set_velocity_field(uniform_flow(-2.0F).velocity_field);
+  step();
+  std::ignore = simulation.find_cell_contacts({.activation_margin = 0.5F});
+  step();
+  // A step that fails partway leaves the device with cells of its own.
+  auto hopeless = parameters;
+  hopeless.max_iterations = 1;
+  hopeless.overlap_tolerance = 1.0e-7F;
+  simulation.set_cell_geometry(daughters.second, {-2.8F, 0.3F, 0.0F}, {1.0F, 0.0F, 0.0F}, 3.0F);
+  bool failed = false;
+  try {
+    std::ignore = simulation.step(0.02F, hopeless);
+  } catch (const std::runtime_error&) {
+    failed = true;
+  }
+  assert(failed);
+  step();
+  // Here the cells have moved by the time the signal's solve fails.
+  const std::vector<float> dyed{5.0F};
+  const std::vector<float> clean{0.0F};
+  simulation.set_signal_boundary_values(microsimulator::GridFace::x_lower, dyed);
+  failed = false;
+  try {
+    std::ignore = simulation.step(0.02F, parameters);
+  } catch (const std::runtime_error&) {
+    failed = true;
+  }
+  assert(failed);
+  simulation.set_signal_boundary_values(microsimulator::GridFace::x_lower, clean);
+  step();
+}
+
+void test_a_step_leaves_the_device_holding_the_cells() {
+  const auto backend = microsimulator::make_cpu_backend();
+  microsimulator::WorldState state;
+  state.add_cell({});
+  auto& device = backend->contact_step_device();
+  std::ignore = microsimulator::detail::advance_contact_dynamics(state, {}, *backend, 0.02F, {});
+  assert(device.held_cells == state.geometry_revision());
+  const auto copy = state;
+  assert(copy.geometry_revision() == state.geometry_revision());
+  state.set_cell_geometry(microsimulator::Slot{0}, {1.0F, 0.0F, 0.0F}, {1.0F, 0.0F, 0.0F}, 2.0F);
+  assert(device.held_cells != state.geometry_revision());
+
+  microsimulator::CellInit across;
+  across.position = {1.0F, 0.4F, 0.0F};
+  state.add_cell(across);
+  bool failed = false;
+  try {
+    std::ignore = microsimulator::detail::advance_contact_dynamics(
+        state, {}, *backend, 0.02F, {.overlap_tolerance = 1.0e-7F, .max_iterations = 1});
+  } catch (const std::runtime_error&) {
+    failed = true;
+  }
+  assert(failed && !device.held_cells.has_value());
+}
+
 }  // namespace
 
 int main() {
@@ -232,5 +362,11 @@ int main() {
   test_cell_between_walls_stalls_at_the_stall_load();
   test_fixed_cell_holds_its_place();
   test_failed_step_leaves_the_simulation_unchanged();
+  for (const auto kind : {BackendKind::cpu, BackendKind::metal, BackendKind::cuda}) {
+    if (microsimulator::backend_available(kind)) {
+      test_steps_see_every_change_to_the_cells_and_the_flow(kind);
+    }
+  }
+  test_a_step_leaves_the_device_holding_the_cells();
   return 0;
 }
