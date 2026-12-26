@@ -221,6 +221,106 @@ example : ∃! g, againstWall.problem.IsSolution g :=
   againstWall.existsUnique_isSolution (by rintro (_ | _) <;> exact one_pos)
     fun _ => (LoadResponse.continuous_linear one_pos).continuousOn
 
+/-- Its springs: the wall pushes with the overlap, and the links hold where they are. -/
+example : againstWall.problem.IsSprings (Sum.elim (fun _ => 1) 0)
+    fun j => (againstWall.row j).offset := by
+  refine isSprings_of (c := fun _ => 1) (fun _ => one_pos) (fun _ => one_pos) (fun _ _ => rfl)
+    (fun _ => by norm_num [againstWall, wall]) fun _ => ?_
+  have force : groupForce (Sum.elim (fun _ => 1) 0 : Unit ⊕ Unit × Fin 3 → ℝ) () = 0 := by
+    ext axis
+    simp [groupForce]
+  have offset : groupForce (fun j => (againstWall.row j).offset) () = 0 := by
+    ext axis
+    simp [groupForce, againstWall, linked, linkRow]
+  rw [force, offset, smul_zero, sub_zero, limited, norm_zero]
+  exact (ite_eq_left (zero_le_one' ℝ)).symm
+
+/-- The same cell, away from all contact, carried along its axis. -/
+noncomputable def carried : Colony Empty Empty Unit where
+  h := 1
+  row := Sum.elim Empty.elim fun x => x.1.elim
+  hold := Empty.elim
+  capacity := Empty.elim
+  resistance _ := dragged
+  V _ := dragged.p
+  Ω _ := 0
+  ρ _ := 0
+  f _ := LoadResponse.none
+  elastic _ := 0
+  held _ := 0
+  h_pos := one_pos
+  ρ_nonneg _ := le_rfl
+  elastic_nonneg _ := le_rfl
+  hold_nonneg := nofun
+  capacity_nonneg := nofun
+
+/-- Where it is after the time `t`. -/
+noncomputable def carriedTo (t : ℝ) : Places Unit := fun _ => (t • dragged.p, dragged.p, 4, 0)
+
+/-- What it does in that time, whatever the multipliers of its rows, of which it has none. -/
+theorem rates_carried (g : Empty ⊕ Empty × Fin 3 → ℝ) (p : Unit → ℝ³) :
+    carried.rates g p = fun _ => (dragged.p, 0, 0, 0) := by
+  funext b
+  have turns : torqueOf (carried.angularVelocity g b) (p b) = 0 := by
+    simp [Colony.angularVelocity, Colony.torque, carried, torqueOf]
+  simp only [Colony.rates, turns]
+  simp [Colony.velocity, Colony.force, carried]
+
+/-- One substep of it. -/
+example : Colony.IsSubstepped (fun _ _ _ => (dragged.p, 0, 0, 0)) carriedTo 1 1 0 1 1 1
+    (fun n => n) (fun n => carriedTo n) (fun _ => carried) (fun _ => 0) where
+  t_zero := Nat.cast_zero
+  t_succ n _ := by simp [carried]
+  short _ _ := le_rfl
+  ends := by simp
+  starts := by simp
+  unit _ _ _ := dragged.unit_p
+  solves _ _ := ⟨⟨nofun, nofun⟩, 0, nofun, fun _ _ => by simp⟩
+  springs _ _ _ := ⟨0, ⟨nofun, nofun, nofun, nofun, nofun, fun _ _ _ _ _ => by simp [carried],
+    fun _ => le_rfl⟩, ⟨⟨nofun, nofun⟩, fun _ _ => by simp⟩, by simp [rates_carried]⟩
+  moves n _ := by
+    have step : carriedTo (n + 1 : ℕ) - carriedTo n = fun _ => (dragged.p, 0, 0, 0) := by
+      funext
+      simp [carriedTo, add_smul, ← Prod.zero_eq_mk]
+    rw [step, rates_carried, show carried.h = 1 from rfl, one_smul, sub_self, norm_zero]
+    norm_num
+
+/-- A quantity that rises at a constant speed. -/
+def rising : Stage ℝ where
+  f _ _ := 1
+  x s := s
+  T := 2
+  r := 1
+  K := 0
+  T_nonneg := zero_le_two
+  r_pos := one_pos
+  K_nonneg := le_rfl
+  law := ⟨intervalIntegrable_const, fun t _ => by simp⟩
+  continuous := continuousOn_const
+  follows _ _ _ _ := by simp
+
+/-- It crosses the threshold at one. -/
+example : rising.IsCrossed (fun y => y - 1) 1 where
+  τ_pos := one_pos
+  τ_lt := one_lt_two
+  continuous := by fun_prop
+  before _ s_mem := sub_neg.mpr s_mem.2
+  after _ s_mem := sub_pos.mpr s_mem.1
+
+/-- Two steps find it there. -/
+example : rising.IsRun (fun y => y - 1) (1 / 2) 2 (fun n => n / 2) fun n => n / 2 where
+  steps :=
+    { t_zero := by simp
+      t_le := fun n _ => by push_cast; linarith
+      short := fun n _ => by push_cast; linarith
+      starts := by simp [rising]
+      steps := fun n _ _ => by
+        simp only [rising, smul_eq_mul, mul_one, sub_self, norm_zero]
+        push_cast
+        linarith }
+  goes n n_lt := by interval_cases n <;> norm_num
+  stops := by norm_num
+
 /-- A pole that a force detaches: letting go at `e` outruns binding at most at `2`. -/
 def pole : Adhesion where
   bindingRate := 1

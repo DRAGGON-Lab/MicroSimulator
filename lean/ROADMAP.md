@@ -48,7 +48,11 @@ The transport of signals by the upwind scheme with backward Euler steps converge
 
 The velocities of the resolved flow solver converge to a smooth flow among given drags and forces ([`Convergence`](MicroSimulator/Flow/Resolved/Convergence.lean)), in the mean square over the faces. The flow may lose the bound on its second derivatives toward the edges where walls meet, as it does in a rectangular channel, if they still change little over a spacing in the mean square. That they do so in a given device is a hypothesis. The solve is taken to conserve volume exactly.
 
-Neither theorem covers a device whose walls form a corner that points into the fluid, such as the mouth of a trap, since the gradients have no bound there. And the two do not join yet: transport asks for velocities that are close at every face, and the flow is close in the mean square.
+The motion of cells in contact converges between events ([`Convergence`](MicroSimulator/Mechanics/Convergence.lean)). The forces of a substep approach those of the model's springs as the substep becomes short ([`ShortStep`](MicroSimulator/Mechanics/Contact/Problem/ShortStep.lean)), so the places do too, near any course along which the forces have no jump. The overlap at which a solve stops is one of the errors that have to go to zero, because it decides how well a force is known. At a fixed overlap a shorter step does not make the forces exact.
+
+A run that looks for events only where a step begins still approaches its model through any number of them, if every condition is crossed cleanly and no two are met at once ([`Stages`](MicroSimulator/Foundations/Stages.lean)). This is a theorem about any quantity with such events. The well-posedness of the model has a notion of clean histories of its own ([`Dependence`](MicroSimulator/WellPosedness/Continuity/Dependence.lean)), which has not been joined to it.
+
+Neither the transport nor the flow theorem covers a device whose walls form a corner that points into the fluid, such as the mouth of a trap, since the gradients have no bound there. And the two do not join yet: transport asks for velocities that are close at every face, and the flow is close in the mean square.
 
 | Package | Delivers | Size |
 | --- | --- | --- |
@@ -58,6 +62,9 @@ Neither theorem covers a device whose walls form a corner that points into the f
 | shallow-flow-converges | The shallow flow solver, whose unknown is the pressure | medium |
 | convergence-at-corners | The convergence of transport and of flow for signals and velocities that are only as smooth as [`EveryValidModelIsWellPosed`](MicroSimulator/WellPosedness/Goal.lean) finds them. A bound on the energy of a run gives a limit, which the uniqueness of the signal identifies, and no rate | research |
 | crowded-transport-converges | Transport whose diffusivity the cells around lower, by [`faceShare`](MicroSimulator/Transport/Crowding.lean) between two sites | medium |
+| rates-of-a-document | That the rates of a colony in a [`Document`](MicroSimulator/Document) are those of the springs of its rows, for walls, links, and joints as well as for [pairs of cells](MicroSimulator/Mechanics/Convergence.lean) | medium |
+| events-of-a-document | The events of a colony as [`Stages`](MicroSimulator/Foundations/Stages.lean) | medium |
+| chance-over-a-step | Tumbles, bindings, and deaths by chance. The engine draws at most one of each sort in a step with the probability of a step, and the model waits for a drawn integral of the hazard. The two agree in distribution as the step becomes short, which needs a coupling of their draws | large |
 | whole-step-error | A run approaches its model in distribution, with all of its parts and events | research |
 
 ### Worked examples

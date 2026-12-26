@@ -8,7 +8,9 @@ public import MicroSimulator.Foundations.Iterated
 public import MicroSimulator.Foundations.Lipschitz
 public import MicroSimulator.Foundations.LocallyLipschitz
 public import MicroSimulator.Foundations.Nearest
+public import MicroSimulator.Foundations.OneStep
 public import MicroSimulator.Foundations.Resisted
+public import MicroSimulator.Foundations.Stages
 public import MicroSimulator.Foundations.Steady
 public import MicroSimulator.Foundations.WeightedGraph
 
@@ -22,5 +24,7 @@ quantity that is the integral of its rate, and `Iterated` finds a course that de
 have no jump on a set, `Compact` bounds finitely many functions together, and `WeightedGraph` the
 Laplacian of a graph and when it is positive definite. `Lipschitz` is what changes little where its
 argument does, as long as that is bounded, and `LocallyLipschitz` what does so near each point.
-`Resisted` is the one motion at which a force and a resistance balance.
+`Resisted` is the one motion at which a force and a resistance balance. `OneStep` bounds the error
+of a method that advances a quantity one step at a time, and `Stages` that of one whose quantity
+jumps at events on the way.
 -/
