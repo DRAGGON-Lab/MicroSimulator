@@ -369,7 +369,10 @@ std::size_t Simulation::cells_in_walls() const {
   for (std::size_t cell = 0; cell < state_.size(); ++cell) {
     const Vec3 center{geometry.position_x[cell], geometry.position_y[cell],
                       geometry.position_z[cell]};
-    count += detail::depth_in_walls(constraints_, center) > 0.0F ? 1 : 0;
+    count += detail::depth_in_walls(signal_grid_->spec(), constraints_, center,
+                                    geometry.radii[cell]) > 0.0F
+                 ? 1
+                 : 0;
   }
   return count;
 }

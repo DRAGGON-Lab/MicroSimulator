@@ -15,9 +15,11 @@ namespace microsimulator::detail {
 inline constexpr float tent_fade = 0.4F;
 
 // How deep a point lies in the walls that block signals, which are the boxes and
-// cylinders of a simulation whose grid has obstacles: the depth in the wall it
-// lies deepest in, and zero outside them all.
-[[nodiscard]] float depth_in_walls(const ConstraintSet& constraints, Vec3 center) noexcept;
+// cylinders of a simulation whose grid has obstacles: its distance from the
+// nearest point of the lattice's box that is outside them all, and at most
+// `limit`. Walls that overlap or share a face are one body.
+[[nodiscard]] float depth_in_walls(const SignalGridSpec& spec, const ConstraintSet& constraints,
+                                   Vec3 center, float limit);
 
 // How much room walls of every kind leave a sphere centered at `center`: one
 // where it overlaps none of them, falling with the distance of its center from
@@ -29,7 +31,7 @@ inline constexpr float tent_fade = 0.4F;
 // one outside the walls that block signals, and falling in a straight line to
 // zero where the center lies `reach` deep in them.
 [[nodiscard]] float fluid_share(const SignalGridSpec& spec, const ConstraintSet& constraints,
-                                Vec3 center, float reach) noexcept;
+                                Vec3 center, float reach);
 
 // Each cell's touch with the fluid of a grid, by slot. A cell reads and feeds
 // the grid at its center where a site around it is fluid, and at the nearest
