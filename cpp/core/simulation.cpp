@@ -374,28 +374,6 @@ std::size_t Simulation::cells_in_walls() const {
   return count;
 }
 
-std::vector<float> Simulation::room_between_walls(std::span<const Vec3> centers, float radius) {
-  std::vector<float> room(centers.size(), 1.0F);
-  if (centers.empty() || constraints_.empty()) {
-    return room;
-  }
-  WorldState spheres(centers.size());
-  for (const auto& center : centers) {
-    CellInit sphere;
-    sphere.position = center;
-    sphere.length = 0.0F;
-    sphere.radius = radius;
-    static_cast<void>(spheres.add_cell(sphere));
-  }
-  const auto graph =
-      detail::find_external_contacts(backend_->contact_step_device(), spheres, constraints_, {});
-  for (const auto& contact : graph.contacts()) {
-    auto& left = room[contact.cell_slot];
-    left = std::min(left, std::max(1.0F + (contact.signed_separation / radius), 0.0F));
-  }
-  return room;
-}
-
 FlowResult Simulation::solve_flow(const SignalGridSpec& spec, std::span<const FlowPort> ports,
                                   const FlowParameters& parameters) {
   return backend_->solve_flow(spec, ports, parameters);

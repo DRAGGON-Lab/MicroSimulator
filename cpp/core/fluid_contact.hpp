@@ -19,6 +19,12 @@ inline constexpr float tent_fade = 0.4F;
 // lies deepest in, and zero outside them all.
 [[nodiscard]] float depth_in_walls(const ConstraintSet& constraints, Vec3 center) noexcept;
 
+// How much room walls of every kind leave a sphere centered at `center`: one
+// where it overlaps none of them, falling with the distance of its center from
+// the nearest surface to zero for a center that has reached one.
+[[nodiscard]] float room_between_walls(const ConstraintSet& constraints, Vec3 center,
+                                       float radius) noexcept;
+
 // How much a cell centered at `center` is in touch with the fluid of a grid:
 // one outside the walls that block signals, and falling in a straight line to
 // zero where the center lies `reach` deep in them.

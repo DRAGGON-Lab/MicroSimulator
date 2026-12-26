@@ -95,10 +95,6 @@ class Simulation {
   [[nodiscard]] std::vector<FluidContact> fluid_contacts() const;
   // How many cells have their center inside a wall that blocks signals.
   [[nodiscard]] std::size_t cells_in_walls() const;
-  // How much room the constraints leave each of these spheres of one radius,
-  // from one for a sphere that overlaps none of them down to zero for one
-  // whose center has reached a surface.
-  [[nodiscard]] std::vector<float> room_between_walls(std::span<const Vec3> centers, float radius);
   // Solves the flow driven through ports: openings in the grid's faces that
   // each carry a stated mean speed or hold a pressure.
   [[nodiscard]] FlowResult solve_flow(const SignalGridSpec& spec, std::span<const FlowPort> ports,

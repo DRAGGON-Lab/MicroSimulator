@@ -16,8 +16,22 @@ namespace {
 // Cells handed to one thread at a time.
 constexpr std::size_t cell_grain = 256;
 
+// How far a point lies past each pair of a wall's faces: negative between them,
+// and positive beyond.
+[[nodiscard]] std::array<float, 3> past_faces(const BoxConstraint& box, Vec3 point) noexcept {
+  return {std::abs(point.x - box.center.x) - box.half_extents.x,
+          std::abs(point.y - box.center.y) - box.half_extents.y,
+          std::abs(point.z - box.center.z) - box.half_extents.z};
+}
+
+[[nodiscard]] std::array<float, 2> past_faces(const CylinderConstraint& cylinder,
+                                              Vec3 point) noexcept {
+  const auto across = std::hypot(point.x - cylinder.center.x, point.y - cylinder.center.y);
+  return {across - cylinder.radius, std::abs(point.z - cylinder.center.z) - cylinder.half_height};
+}
+
 // How deep a point lies in a wall, given how far it lies past each pair of
-// the wall's faces: negative between them, and positive beyond.
+// the wall's faces.
 template <std::size_t Axes>
 [[nodiscard]] float depth(const std::array<float, Axes>& past, ConstraintRegion allowed) noexcept {
   if (allowed == ConstraintRegion::outside) {
@@ -31,18 +45,14 @@ template <std::size_t Axes>
   return std::sqrt(squared);
 }
 
-[[nodiscard]] float depth(const BoxConstraint& box, Vec3 point) noexcept {
-  return depth(std::array{std::abs(point.x - box.center.x) - box.half_extents.x,
-                          std::abs(point.y - box.center.y) - box.half_extents.y,
-                          std::abs(point.z - box.center.z) - box.half_extents.z},
-               box.allowed_region);
-}
-
-[[nodiscard]] float depth(const CylinderConstraint& cylinder, Vec3 point) noexcept {
-  const auto across = std::hypot(point.x - cylinder.center.x, point.y - cylinder.center.y);
-  return depth(std::array{across - cylinder.radius,
-                          std::abs(point.z - cylinder.center.z) - cylinder.half_height},
-               cylinder.allowed_region);
+// How far a point on the cells' side of a wall lies from its surface, and zero
+// for a point past it. What is deep in the wall for cells kept inside it is
+// clear of it for cells kept out.
+template <std::size_t Axes>
+[[nodiscard]] float clearance(const std::array<float, Axes>& past,
+                              ConstraintRegion allowed) noexcept {
+  return depth(past, allowed == ConstraintRegion::outside ? ConstraintRegion::inside
+                                                          : ConstraintRegion::outside);
 }
 
 // One axis of a lattice.
@@ -104,12 +114,30 @@ struct Axis {
 float depth_in_walls(const ConstraintSet& constraints, Vec3 center) noexcept {
   float deepest = 0.0F;
   for (const auto& box : constraints.boxes()) {
-    deepest = std::max(deepest, depth(box, center));
+    deepest = std::max(deepest, depth(past_faces(box, center), box.allowed_region));
   }
   for (const auto& cylinder : constraints.cylinders()) {
-    deepest = std::max(deepest, depth(cylinder, center));
+    deepest = std::max(deepest, depth(past_faces(cylinder, center), cylinder.allowed_region));
   }
   return deepest;
+}
+
+float room_between_walls(const ConstraintSet& constraints, Vec3 center, float radius) noexcept {
+  auto least = radius;
+  for (const auto& plane : constraints.planes()) {
+    least = std::min(least, dot(center - plane.point, plane.inward_normal));
+  }
+  for (const auto& sphere : constraints.spheres()) {
+    const auto past = norm(center - sphere.center) - sphere.radius;
+    least = std::min(least, sphere.allowed_region == ConstraintRegion::outside ? past : -past);
+  }
+  for (const auto& box : constraints.boxes()) {
+    least = std::min(least, clearance(past_faces(box, center), box.allowed_region));
+  }
+  for (const auto& cylinder : constraints.cylinders()) {
+    least = std::min(least, clearance(past_faces(cylinder, center), cylinder.allowed_region));
+  }
+  return std::max(least, 0.0F) / radius;
 }
 
 float fluid_share(const SignalGridSpec& spec, const ConstraintSet& constraints, Vec3 center,

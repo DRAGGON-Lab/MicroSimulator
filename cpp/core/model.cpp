@@ -2028,9 +2028,10 @@ void Model::Impl::shed_matrix(std::vector<ShedParticle> shed) {
                                              cell.radius, radius, height,
                                              detail::draw_direction(key, planar)));
       }
-      const auto room = simulation->room_between_walls(centers, radius);
       for (std::size_t index = 0; index < mine.size(); ++index) {
-        if (chances[index] < room[index]) {
+        const auto room =
+            detail::room_between_walls(simulation->constraints(), centers[index], radius);
+        if (chances[index] < room) {
           Founder place;
           place.position = centers[index];
           place.length = 0.0F;

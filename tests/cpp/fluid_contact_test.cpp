@@ -78,6 +78,44 @@ void test_depth() {
   assert(ms::detail::depth_in_walls(floor, {0.0F, 0.0F, -1.0F}) == 0.0F);
 }
 
+// The room for a sphere is the distance of its center from the nearest surface
+// over its radius, also past the edges of a wall.
+void test_room_between_walls() {
+  const auto room = [](const ms::ConstraintSet& walls, ms::Vec3 center) {
+    return ms::detail::room_between_walls(walls, center, radius);
+  };
+  assert(room({}, {}) == 1.0F);
+
+  ms::ConstraintSet block;
+  block.add_box({.center = {}, .half_extents = {1.0F, 1.0F, 1.0F}});
+  assert(room(block, {1.6F, 0.0F, 0.0F}) == 1.0F);
+  assert(close(room(block, {1.25F, 0.0F, 0.0F}), 0.5F));
+  assert(close(room(block, {1.1F, 1.1F, 0.0F}), std::sqrt(0.02F) / radius));
+  assert(close(room(block, {1.1F, 1.1F, 1.1F}), std::sqrt(0.03F) / radius));
+  assert(room(block, {0.9F, 0.0F, 0.0F}) == 0.0F);
+
+  ms::ConstraintSet pillar;
+  pillar.add_cylinder({.center = {}, .radius = 2.0F, .half_height = 3.0F});
+  assert(close(room(pillar, {0.0F, 2.25F, 0.0F}), 0.5F));
+  assert(close(room(pillar, {2.1F, 0.0F, 3.1F}), std::sqrt(0.02F) / radius));
+
+  ms::ConstraintSet chamber;
+  chamber.add_box({.center = {},
+                   .half_extents = {2.0F, 2.0F, 2.0F},
+                   .allowed_region = ms::ConstraintRegion::inside});
+  assert(close(room(chamber, {1.8F, 1.9F, 0.0F}), 0.2F));
+  assert(room(chamber, {2.1F, 0.0F, 0.0F}) == 0.0F);
+
+  ms::ConstraintSet curved;
+  curved.add_plane({.point = {}, .inward_normal = {0.0F, 0.0F, 1.0F}});
+  curved.add_sphere({.center = {5.0F, 0.0F, 0.0F}, .radius = 2.0F});
+  curved.add_sphere({.center = {}, .radius = 9.0F, .allowed_region = ms::ConstraintRegion::inside});
+  assert(close(room(curved, {0.0F, 0.0F, 0.3F}), 0.6F));
+  assert(close(room(curved, {2.8F, 0.0F, 0.4F}),
+               (std::hypot(2.2F, 0.4F) - 2.0F) / radius));
+  assert(close(room(curved, {0.0F, 8.9F, 1.0F}), (9.0F - std::hypot(8.9F, 1.0F)) / radius));
+}
+
 // The touch of a cell pushed straight into a block falls in a line, and its
 // place on the grid does not leave the fluid.
 void test_touch_fades() {
@@ -192,6 +230,7 @@ void test_slowing_fades() {
 
 int main() {
   test_depth();
+  test_room_between_walls();
   test_touch_fades();
   test_open_fluid();
   test_model_with_a_buried_cell();
