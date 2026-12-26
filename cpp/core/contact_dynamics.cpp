@@ -33,7 +33,11 @@ static_assert(static_cast<std::uint32_t>(GrowthLoadLaw::linear) == shared::growt
 
 // The solve converges to this fraction of the overlap tolerance, which leaves
 // the rest for the error of moving the cells along a linearized gap.
-constexpr float solve_tolerance_fraction = 0.25F;
+constexpr float solve_tolerance_fraction = 0.9F;
+// Where rounding keeps a solve from that, it may end at the overlap tolerance
+// and no farther from it.
+static_assert(solve_tolerance_fraction * shared::contact_floor_limit > 0.99999F &&
+              solve_tolerance_fraction * shared::contact_floor_limit < 1.00001F);
 // Fraction of the load scale of the growth response that an accepted overlap
 // may add to a contact force.
 constexpr float load_resolution_fraction = 0.1F;

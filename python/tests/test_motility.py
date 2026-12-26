@@ -77,7 +77,9 @@ def test_a_wall_that_stops_a_cell_bears_its_thrust(backend: ms.BackendKind) -> N
     # The cell's cap rests on the wall, and the fluid pushes it on.
     assert math.isclose(float(model.positions()[0][0]), 5.0 - 1.5, abs_tol=2e-3)
     thrust = _drag_along(2.0, 0.5) * SPEED
-    assert math.isclose(model.last_step.fluid_force.x, thrust, rel_tol=1e-3)
+    # A substep places the cell to the accepted overlap, 0.001, and lets it swim no
+    # farther than its radius, 0.5. The force is as exact as the ratio of the two.
+    assert math.isclose(model.last_step.fluid_force.x, thrust, rel_tol=2e-3)
 
 
 def test_cells_that_swim_at_each_other_do_not_pass_through() -> None:

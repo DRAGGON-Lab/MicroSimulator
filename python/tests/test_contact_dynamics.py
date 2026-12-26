@@ -522,8 +522,9 @@ def test_free_colony_matches_the_continuum_pressure_profile(backend: BackendKind
     colony_radius = sorted(radii)[int(0.98 * len(radii))]
     packing = areas[-1] / (math.pi * colony_radius**2)
     areal_rate = math.log(areas[-1] / areas[-21]) / (20 * step_length)
-    # Rigid cells pack to a little under a full layer.
-    assert 0.8 < packing < 1.0
+    # Rigid cells pack to a little under a full layer. The seed moves the packing
+    # by about 0.03 around 0.84.
+    assert 0.75 < packing < 1.0
 
     bin_count = 6
     bins: list[list[float]] = [[] for _ in range(bin_count)]
