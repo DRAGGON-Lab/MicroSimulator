@@ -104,7 +104,7 @@ struct ContactStepBindings {
 #define MS_STEP_WIDTH 12u
 #define MS_STEP_STARTING_OVERLAP 15u
 #define MS_STEP_BOUND 16u
-#define MS_STEP_SLACK 17u
+#define MS_STEP_EXCESS 17u
 #define MS_STEP_FIRST_STEP 18u
 #define MS_STEP_ITERATIONS 19u
 #define MS_STEP_PROBE_ITERATIONS 20u

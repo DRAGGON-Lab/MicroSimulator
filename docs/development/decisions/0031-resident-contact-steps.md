@@ -45,7 +45,7 @@ The stages are listed once, in `MS_CONTACT_STEP_KERNELS`, and each backend imple
 
 The solve sums its step terms in one fixed order, so a step repeats exactly on its backend.
 
-**Stages report through device status.** The scalars a round needs live in the words of a device `status` buffer. These are the counts, the slack, the step length, the rotation, and the largest overlap, plus the reason an attempt failed. A stage that fails, or runs out of room, records it there, and every later stage does nothing.
+**Stages report through device status.** The scalars a round needs live in the words of a device `status` buffer. These are the counts, the excess starting overlap, the step length, the rotation, and the largest overlap, plus the reason an attempt failed. A stage that fails, or runs out of room, records it there, and every later stage does nothing.
 
 `cpp/core/contact_dynamics.cpp` therefore enqueues a whole refinement round and reads its status once. The length control and the refinement logic stay in core, over that status, and the state receives the geometry only when the step is accepted.
 
