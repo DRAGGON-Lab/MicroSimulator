@@ -1,6 +1,6 @@
 # ADR 0042: well-posedness is proved about the Model type
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-23
 
 ## Context
