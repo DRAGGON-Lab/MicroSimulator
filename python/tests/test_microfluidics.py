@@ -104,7 +104,7 @@ def test_trap_example_fills_its_trap_within_the_walls() -> None:
     worst_overlap = 0.0
     # Long enough for the colony to reach the trap's mouth and press on all
     # three of its walls.
-    for step in range(600):
+    for step in range(420):
         model.step(0.02)
         if step % 20 == 0:
             report = model.last_step.contacts

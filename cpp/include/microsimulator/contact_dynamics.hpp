@@ -104,6 +104,22 @@ struct ContactDynamicsParameters {
   // it as it spreads the cells' forces on the fluid. Where it is empty each
   // cell reads the velocity field at its center.
   std::vector<Vec3> fluid_velocity{};
+  // The speed at which each cell swims along its axis, by slot, through fluid
+  // that nothing else disturbs. A cell swims by a thrust, its drag along its
+  // axis times this speed, so friction slows it and a contact can stop it.
+  // No cell swims where it is empty.
+  std::vector<float> swim_speeds{};
+  // The most that two cells in contact pull at each other to stay together,
+  // by their cell types, as a square table in row order that its transpose
+  // equals. A contact pulls at cells up to the 0.1 at which contacts are made.
+  // No cell holds on to another where it is empty.
+  std::vector<float> holds{};
+  // The most that a joint between two cells of a chain carries, by cell type.
+  // A joint between two types carries the less of the two, and one of no
+  // strength lets go. Where it is empty no joint holds. A joint holds through
+  // a step whatever it carries, with a tenth of a contact's stiffness, and one
+  // that carried more than its strength lets go as the step ends.
+  std::vector<float> joint_strengths{};
   // Contact force per unit overlap. Contacts are unilateral springs solved
   // implicitly, so a resting contact under force f overlaps by f / stiffness.
   float contact_stiffness{1.0e4F};
@@ -133,9 +149,9 @@ struct ContactDynamicsResult {
   // Center velocity of each cell, by slot, over the last accepted substep.
   std::vector<Vec3> center_velocities;
   // The force the fluid exerted on each cell, by slot, over the last accepted
-  // substep: its drag on the fluid's velocity past the cell. A cell that
-  // moves with the fluid feels none, and a cell held against a flow feels
-  // the drag of the whole flow.
+  // substep: its drag on the fluid's velocity past the cell, and the thrust
+  // of a cell that swims. A cell that nothing touches feels none, and a cell
+  // held against a flow feels the drag of the whole flow.
   std::vector<Vec3> hydrodynamic_forces;
   // The fluid's drag on each cell, by slot: the force per unit speed along
   // its axis and across it.
@@ -149,6 +165,8 @@ struct ContactDynamicsResult {
   // What each link group pulled with over the last accepted substep, in the
   // order of the world's links as the step began.
   std::vector<float> link_tensions;
+  // What each joint of a chain carried, in the same way.
+  std::vector<float> joint_tensions;
 };
 
 }  // namespace microsimulator

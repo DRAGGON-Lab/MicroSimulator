@@ -1,8 +1,10 @@
+#include <algorithm>
 #include <cassert>
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <utility>
+#include <vector>
 
 #include "core/simulation.hpp"
 
@@ -24,7 +26,7 @@ void test_growth_uses_stable_ids() {
 
   assert(id == 1);
   assert(simulation.cell_count() == 1);
-  assert(close(simulation.cell(id).length, 4.5F));
+  assert(close(simulation.cell(id).length, 4.625F));
   assert(std::abs(simulation.time() - 0.5) <= 1.0e-12);
   simulation.validate();
 }
@@ -225,7 +227,7 @@ void test_fixed_state_is_mutable_persistent_and_inherited() {
   assert(!simulation.cell(parent).fixed);
   simulation.set_cell_fixed(parent, true);
   simulation.step(0.5F);
-  assert(close(simulation.cell(parent).length, 4.5F));
+  assert(close(simulation.cell(parent).length, 4.625F));
 
   const auto [first, second] = simulation.divide(parent);
   assert(simulation.cell(first).fixed);
@@ -363,7 +365,58 @@ void test_unavailable_backends_do_not_fall_back() {
 
 }  // namespace
 
+// The cells of a chain from its lower end to its upper, by its joints.
+std::vector<microsimulator::CellId> chain_from(const microsimulator::WorldState& state,
+                                               microsimulator::CellId first) {
+  std::vector<microsimulator::CellId> chain{first};
+  for (;;) {
+    const auto joints = state.joints();
+    const auto next = std::ranges::find(joints, chain.back(), &microsimulator::Joint::cell);
+    if (next == joints.end()) {
+      return chain;
+    }
+    chain.push_back(next->next);
+  }
+}
+
+void test_joined_daughters_keep_a_chain_in_order() {
+  microsimulator::WorldState state;
+  const auto founder = state.add_cell({.length = 16.0F});
+  const auto [low, high] = state.divide(founder, 0.5F, true);
+  // The first daughter of the upper cell takes the joint to the lower one,
+  // and the second daughter of the lower cell takes the joint to the upper.
+  const auto [third, fourth] = state.divide(high, 0.5F, true);
+  const auto [first, second] = state.divide(low, 0.5F, true);
+  assert((chain_from(state, first) == std::vector{first, second, third, fourth}));
+  float behind = -INFINITY;
+  for (const auto id : chain_from(state, first)) {
+    const auto cell = state.cell(id);
+    assert(cell.position.x > behind);
+    behind = cell.position.x;
+  }
+  const microsimulator::WorldState restored(state.checkpoint());
+  assert((chain_from(restored, first) == std::vector{first, second, third, fourth}));
+
+  // Daughters that part leave the joints of their parent in place.
+  const auto [fifth, sixth] = state.divide(second, 0.5F);
+  assert((chain_from(state, first) == std::vector{first, fifth}));
+  assert((chain_from(state, sixth) == std::vector{sixth, third, fourth}));
+  // A chain parts where a cell leaves it.
+  state.remove_cell(third);
+  assert((chain_from(state, sixth) == std::vector{sixth}));
+  assert(state.joints().size() == 1);
+
+  bool rejected = false;
+  try {
+    state.set_joints({{.cell = first, .next = fourth}, {.cell = sixth, .next = fourth}});
+  } catch (const std::invalid_argument&) {
+    rejected = true;
+  }
+  assert(rejected);
+}
+
 int main() {
+  test_joined_daughters_keep_a_chain_in_order();
   test_growth_uses_stable_ids();
   test_invalid_growth_result_is_rejected_atomically();
   test_division_reuses_slot_but_not_identity();

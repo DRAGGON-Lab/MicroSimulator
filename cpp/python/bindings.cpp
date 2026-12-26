@@ -307,6 +307,7 @@ NB_MODULE(_core, module) {
       .def_rw("reaction", &microsimulator::SignalGridSpec::reaction)
       .def_rw("obstacles", &microsimulator::SignalGridSpec::obstacles)
       .def_rw("wall_distance", &microsimulator::SignalGridSpec::wall_distance)
+      .def_rw("diffusion_share", &microsimulator::SignalGridSpec::diffusion_share)
       .def_rw("velocity_field", &microsimulator::SignalGridSpec::velocity_field)
       .def_rw("advection_scheme", &microsimulator::SignalGridSpec::advection_scheme)
       .def_rw("solver", &microsimulator::SignalGridSpec::solver)
@@ -363,6 +364,12 @@ NB_MODULE(_core, module) {
       .def_rw("count", &microsimulator::Link::count)
       .def_rw("tension", &microsimulator::Link::tension);
 
+  nb::class_<microsimulator::Joint>(module, "Joint")
+      .def(nb::init<>())
+      .def_rw("cell", &microsimulator::Joint::cell)
+      .def_rw("next", &microsimulator::Joint::next)
+      .def_rw("tension", &microsimulator::Joint::tension);
+
   nb::class_<microsimulator::Adhesion>(module, "Adhesion")
       .def(
           "__init__",
@@ -402,6 +409,7 @@ NB_MODULE(_core, module) {
       .def_rw("cells", &microsimulator::WorldStateCheckpoint::cells)
       .def_rw("lineage", &microsimulator::WorldStateCheckpoint::lineage)
       .def_rw("links", &microsimulator::WorldStateCheckpoint::links)
+      .def_rw("joints", &microsimulator::WorldStateCheckpoint::joints)
       .def("validate", &microsimulator::WorldStateCheckpoint::validate);
 
   nb::class_<microsimulator::RateInstruction>(module, "RateInstruction")
@@ -413,13 +421,22 @@ NB_MODULE(_core, module) {
       .def_rw("value", &microsimulator::RateInstruction::value);
 
   nb::class_<microsimulator::RatePlan>(module, "RatePlan")
-      .def(nb::init<std::size_t, std::size_t, std::vector<microsimulator::RateInstruction>,
-                    std::vector<std::uint32_t>, std::vector<std::uint32_t>>(),
-           "species_count"_a, "signal_count"_a, "instructions"_a, "species_outputs"_a,
-           "signal_outputs"_a = std::vector<std::uint32_t>{})
+      .def(
+          "__init__",
+          [](microsimulator::RatePlan* self, std::size_t species_count, std::size_t signal_count,
+             std::vector<microsimulator::RateInstruction> instructions,
+             std::vector<std::uint32_t> species_outputs, std::vector<std::uint32_t> signal_outputs,
+             std::size_t property_count) {
+            new (self) microsimulator::RatePlan(species_count, signal_count, property_count,
+                                                std::move(instructions), std::move(species_outputs),
+                                                std::move(signal_outputs));
+          },
+          "species_count"_a, "signal_count"_a, "instructions"_a, "species_outputs"_a,
+          "signal_outputs"_a = std::vector<std::uint32_t>{}, "property_count"_a = 0)
       .def_static("zero", &microsimulator::RatePlan::zero, "species_count"_a)
       .def_prop_ro("species_count", &microsimulator::RatePlan::species_count)
       .def_prop_ro("signal_count", &microsimulator::RatePlan::signal_count)
+      .def_prop_ro("property_count", &microsimulator::RatePlan::property_count)
       .def_prop_ro("instructions",
                    [](const microsimulator::RatePlan& plan) {
                      return std::vector<microsimulator::RateInstruction>(
@@ -632,6 +649,8 @@ NB_MODULE(_core, module) {
       .def_rw("surface_friction", &microsimulator::ContactDynamicsParameters::surface_friction)
       .def_rw("viscosity", &microsimulator::ContactDynamicsParameters::viscosity)
       .def_rw("crowding", &microsimulator::ContactDynamicsParameters::crowding)
+      .def_rw("holds", &microsimulator::ContactDynamicsParameters::holds)
+      .def_rw("joint_strengths", &microsimulator::ContactDynamicsParameters::joint_strengths)
       .def_rw("contact_stiffness", &microsimulator::ContactDynamicsParameters::contact_stiffness)
       .def_rw("wall_stiffness", &microsimulator::ContactDynamicsParameters::wall_stiffness)
       .def_rw("overlap_tolerance", &microsimulator::ContactDynamicsParameters::overlap_tolerance)
@@ -655,7 +674,8 @@ NB_MODULE(_core, module) {
       .def_ro("rest_length_increments",
               &microsimulator::ContactDynamicsResult::rest_length_increments)
       .def_ro("length_increments", &microsimulator::ContactDynamicsResult::length_increments)
-      .def_ro("link_tensions", &microsimulator::ContactDynamicsResult::link_tensions);
+      .def_ro("link_tensions", &microsimulator::ContactDynamicsResult::link_tensions)
+      .def_ro("joint_tensions", &microsimulator::ContactDynamicsResult::joint_tensions);
 
   nb::class_<microsimulator::Simulation>(module, "Simulation")
       .def(
@@ -766,7 +786,7 @@ NB_MODULE(_core, module) {
           },
           "face"_a, "patch"_a, "values"_a)
       .def("divide", microsimulator::python::exclusive(&microsimulator::Simulation::divide),
-           "parent_id"_a, "first_fraction"_a = 0.5F)
+           "parent_id"_a, "first_fraction"_a = 0.5F, "joined"_a = false)
       .def(
           "step",
           microsimulator::python::released(static_cast<void (microsimulator::Simulation::*)(float)>(
@@ -807,6 +827,7 @@ NB_MODULE(_core, module) {
       .def("links", microsimulator::python::exclusive(&microsimulator::Simulation::links))
       .def("set_links", microsimulator::python::exclusive(&microsimulator::Simulation::set_links),
            "links"_a)
+      .def("joints", microsimulator::python::exclusive(&microsimulator::Simulation::joints))
       .def("lineage_parent",
            microsimulator::python::exclusive(&microsimulator::Simulation::lineage_parent), "id"_a)
       .def_prop_ro("signal_levels",

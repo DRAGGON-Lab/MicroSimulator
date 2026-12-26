@@ -26,13 +26,14 @@ RateLaunch plan_rates(const WorldState& state, const SignalGrid* grid, const Rat
   }
   // Every per-cell table a kernel indexes is addressed in 32 bits, and a
   // trilinear stencil covers at most eight sites.
-  const auto widest = std::max(
-      {state.species_count(), plan.signal_count(), plan.instructions().size(), std::size_t{8}});
+  const auto widest = std::max({state.species_count(), state.property_count(), plan.signal_count(),
+                                plan.instructions().size(), std::size_t{8}});
   if (state.size() > std::numeric_limits<std::uint32_t>::max() / widest) {
     throw std::overflow_error("rate launch exceeds the uint32 index space");
   }
   launch.cell_count = static_cast<std::uint32_t>(state.size());
   launch.species_count = static_cast<std::uint32_t>(state.species_count());
+  launch.property_count = static_cast<std::uint32_t>(state.property_count());
   launch.signal_count = static_cast<std::uint32_t>(plan.signal_count());
   launch.instruction_count = static_cast<std::uint32_t>(plan.instructions().size());
   const auto geometry = state.geometry_state();
@@ -49,6 +50,7 @@ RateLaunch plan_rates(const WorldState& state, const SignalGrid* grid, const Rat
   const auto attributes = state.cell_attributes();
   launch.growth_rates = attributes.growth_rates;
   launch.cell_types = attributes.cell_types;
+  launch.properties = state.property_state().values;
   launch.instructions = device_instructions(plan.instructions());
   launch.species_outputs = plan.species_outputs();
   launch.signal_outputs = plan.signal_outputs();

@@ -6,7 +6,7 @@ def build(context: ms.ModelContext) -> ms.Model:
     signal_ = ms.Signal("signal")
     cell_ = (
         ms.Strain("cell")
-        .grows(2)
+        .grows(1.4)
         .expresses(
             signal_inside,
             1 + 0.1 * (signal_ - signal_inside) * ms.cell.surface_area / 64,

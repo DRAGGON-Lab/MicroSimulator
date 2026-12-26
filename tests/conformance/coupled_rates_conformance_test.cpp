@@ -112,7 +112,7 @@ microsimulator::Simulation make_reference(
       operation(multiply, 4, 6),
   };
   simulation.set_rate_plan(
-      microsimulator::RatePlan(3, 2, std::move(instructions), {8, 9, 10}, {11, 12}));
+      microsimulator::RatePlan(3, 2, 0, std::move(instructions), {8, 9, 10}, {11, 12}));
   return simulation;
 }
 
@@ -174,7 +174,7 @@ microsimulator::Simulation make_crowded_reference() {
       operation(multiply, 0, 3),
   };
   simulation.set_rate_plan(
-      microsimulator::RatePlan(1, 2, std::move(instructions), {4}, {5, 6}));
+      microsimulator::RatePlan(1, 2, 0, std::move(instructions), {4}, {5, 6}));
   return simulation;
 }
 
@@ -225,7 +225,7 @@ void run_scan_boundaries(microsimulator::BackendKind backend, std::uint32_t devi
     grid.shape = {.x = sites, .y = 1, .z = 1};
     simulation.configure_signal_grid(grid, std::vector<float>(sites, 0.0F));
     simulation.set_rate_plan(
-        RatePlan(0, 1, {operation(RateOp::constant, 0, 0, 1.0F)}, {}, {0}));
+        RatePlan(0, 1, 0, {operation(RateOp::constant, 0, 0, 1.0F)}, {}, {0}));
     simulation.step(0.25F);
     assert(simulation.signal_levels() == std::vector<float>(sites, 0.0F));
     CellInit cell;

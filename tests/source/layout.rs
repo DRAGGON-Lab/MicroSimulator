@@ -20,7 +20,7 @@ pub fn build() -> ModelBuilder {
                     .low(10.0)
                     .high(50.0)
                     .speed(30.0)
-                    .media([Named::new("dye", 1.0)]),
+                    .media([Named::new(&dye, 1.0)]),
                 Port::default().side(Face::XUpper).low(10.0).high(50.0),
             ])
             .resolved_flow(true),

@@ -18,6 +18,7 @@ struct RateLaunch {
   // Zero when the plan moves nothing of a cell.
   std::uint32_t cell_count{0};
   std::uint32_t species_count{0};
+  std::uint32_t property_count{0};
   // The signals the cells exchange, zero when they leave the grid alone.
   std::uint32_t signal_count{0};
   std::uint32_t instruction_count{0};
@@ -31,6 +32,7 @@ struct RateLaunch {
   std::vector<device::float4> geometry;
   std::span<const float> growth_rates;
   std::span<const std::int32_t> cell_types;
+  std::span<const float> properties;
   std::vector<device::RateInstruction> instructions;
   std::span<const std::uint32_t> species_outputs;
   std::span<const std::uint32_t> signal_outputs;

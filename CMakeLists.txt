@@ -75,6 +75,8 @@ add_library(microsimulator_core STATIC
   cpp/core/rate_launch.cpp
   cpp/core/signals.cpp
   cpp/core/rate_plan.cpp
+  cpp/core/reaction_launch.cpp
+  cpp/core/reactions.cpp
   cpp/core/strain.cpp
   cpp/core/world_state.cpp
   cpp/core/zarr_writer.cpp
@@ -83,6 +85,7 @@ add_library(microsimulator_core STATIC
   cpp/core/simulation.cpp
   cpp/cpu/cpu_backend.cpp
   cpp/cpu/cpu_cell_rules.cpp
+  cpp/cpu/cpu_reactions.cpp
   cpp/cpu/cpu_contact_dynamics.cpp
   cpp/cpu/cpu_contact_step.cpp
   cpp/cpu/cpu_coupled.cpp
@@ -579,6 +582,13 @@ if(MICROSIMULATOR_BUILD_TESTS)
   target_link_libraries(microsimulator_coupled_rates_conformance_test PRIVATE microsimulator::internal)
   add_test(NAME coupled_rates_conformance COMMAND microsimulator_coupled_rates_conformance_test)
   set_tests_properties(coupled_rates_conformance PROPERTIES LABELS conformance)
+
+  add_executable(microsimulator_reactions_conformance_test
+    tests/conformance/reactions_conformance_test.cpp
+  )
+  target_link_libraries(microsimulator_reactions_conformance_test PRIVATE microsimulator::internal)
+  add_test(NAME reactions_conformance COMMAND microsimulator_reactions_conformance_test)
+  set_tests_properties(reactions_conformance PROPERTIES LABELS conformance)
 
   add_executable(microsimulator_cell_rules_conformance_test
     tests/conformance/cell_rules_conformance_test.cpp

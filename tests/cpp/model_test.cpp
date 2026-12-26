@@ -197,7 +197,9 @@ void test_uneven_division_draws_each_fraction_from_the_strain() {
   const auto lower = model.cells()[0].position().x < model.cells()[1].position().x ? 0U : 1U;
   const auto first = model.cells()[lower].length();
   const auto second = model.cells()[1U - lower].length();
-  const auto fraction = first / (first + second);
+  // The daughters have grown for one step since, from these lengths.
+  const auto born = [](float length) { return ((length + 1.0F) / 1.05F) - 1.0F; };
+  const auto fraction = born(first) / (born(first) + born(second));
   assert(fraction >= 0.2F && fraction <= 0.4F);
   assert(colony(7).cells()[lower].length() == first);
   assert(colony(8).cells()[lower].length() != first);
@@ -426,9 +428,24 @@ void test_declaration_errors_name_what_was_written() {
          "strain 'E. coli' grows: it reads signal 'nutrient', which no device carries");
   assert(build(ms::Strain{"E. coli"}.consumes(nutrient, 1.0F)) ==
          "strain 'E. coli' exchanges signal 'nutrient', which no device carries");
-  assert(build(ms::Strain{"E. coli"}.expresses(gfp, target * 2.0F)) ==
-         "strain 'E. coli' expresses 'gfp': it reads property 'target', and a rate cannot read "
-         "a cell property");
+  assert(build(ms::Strain{"E. coli"}.reacts({}, 1.0F)) ==
+         "a reaction of strain 'E. coli' changes nothing");
+  assert(build(ms::Strain{"E. coli"}.reacts({{target, 0.5F}}, 1.0F)) ==
+         "a reaction of strain 'E. coli' changes 'target' by an amount that is not a whole number");
+  const ms::Strain coli{"E. coli"};
+  assert(build(ms::Strain{"E. coli"}.sticks_to(ms::Strain{"S. mutans"}, 1.0F)) ==
+         "strain 'E. coli' holds on to 'S. mutans', which the model does not inoculate");
+  assert(build(ms::Strain{"E. coli"}.sticks_to(coli, 1.0e3F)) ==
+         "cells hold on to each other harder than a contact can pull: the force must stay below "
+         "0.1 of the contact stiffness");
+  assert(model_error([&] {
+           static_cast<void>(ms::Model::builder("broken")
+                                 .without_mechanics()
+                                 .inoculate(ms::Strain{"E. coli"}.sticks_to(coli, 1.0F))
+                                 .build());
+         }) == "strain 'E. coli' holds on to other cells, which needs the model's mechanics");
+  assert(build(ms::Strain{"E. coli"}.partitioning({target}).sharing({target})) ==
+         "strain 'E. coli' both copies and shares out 'target' at division");
   assert(build(ms::Strain{"E. coli"}.grows(ms::cell::volume_change_rate)) ==
          "strain 'E. coli' grows: it reads the volume change rate, which exists only inside a "
          "step's rates");
@@ -588,8 +605,14 @@ void test_definition_json_round_trip() {
       {R"({"environment": {"media": [{"signal": "s", "diffusion": 1}]}})", "$.spec"},
       // A strain that degrades a signal no medium carries.
       {R"({"strains": [{"name": "c", "degradation": [{"name": "s", "value": 1}]}]})", "$.spec.strains[0].degradation"},
+      // A reaction by half a molecule.
+      {R"({"strains": [{"name": "c", "reactions": [{"changes": [{"name": "n", "value": 0.5}], "propensity": 1}]}]})", "$.spec.strains[0].reactions"},
+      // A reaction whose propensity reads a signal no medium carries.
+      {R"({"strains": [{"name": "c", "reactions": [{"changes": [{"name": "n", "value": 1}], "propensity": {"signal": "x"}}]}]})", "$.spec.strains[0].reactions"},
+      // A property both copied and shared out.
+      {R"({"strains": [{"name": "c", "partitions": [["n"]], "shares": ["n"]}]})", "$.spec.strains[0].shares"},
       // An exchange that reads a property.
-      {R"({"strains": [{"name": "c", "exchange": [{"name": "s", "value": {"property": "p"}}]}], "environment": {"device": {"type": "Layout", "boxes": [{"low": [0, 0, 0], "high": [10, 10, 2]}], "size": [10, 10], "ports": [{"side": "YLower", "speed": 5}, {"side": "YUpper"}]}, "media": [{"signal": "s", "diffusion": 1}]}})", "$.spec.strains[0].exchange"},
+      {R"({"strains": [{"name": "c", "exchange": [{"name": "s", "value": {"property": "p"}}]}], "environment": {"device": {"type": "Layout", "boxes": [{"low": [0, 0, 0], "high": [10, 10, 2]}], "size": [10, 10], "ports": [{"side": "YLower", "speed": 5}, {"side": "YUpper"}]}, "media": [{"signal": "s", "diffusion": 1}]}})", ""},
       // A death that reads a signal no medium carries.
       {R"({"strains": [{"name": "c", "death": {"signal": "x"}}]})", "$.spec.strains[0].death"},
       // A division condition that reads a signal no medium carries.

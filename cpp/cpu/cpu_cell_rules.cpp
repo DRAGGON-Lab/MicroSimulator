@@ -55,22 +55,7 @@ std::vector<float> evaluate_cell_rules_cpu(const WorldState& state, const Signal
     std::vector<float> workspace(instructions.size());
     for (std::size_t cell = begin; cell < end; ++cell) {
       if (signal_count != 0) {
-        const auto& spec = grid->spec();
-        const auto levels = grid->levels();
-        const auto site_count = spec.site_count();
-        const auto stencil = signal_grid_stencil(
-            spec,
-            {geometry.position_x[cell], geometry.position_y[cell], geometry.position_z[cell]});
-        if (stencil.entirely_solid) {
-          throw std::invalid_argument("signal sample position is inside a grid obstacle");
-        }
-        for (std::size_t signal = 0; signal < signal_count; ++signal) {
-          float value = 0.0F;
-          for (std::size_t entry = 0; entry < stencil.count; ++entry) {
-            value += stencil.weights[entry] * levels[(signal * site_count) + stencil.sites[entry]];
-          }
-          sampled[signal] = value;
-        }
+        detail::sample_cell_signals(*grid, geometry, cell, sampled);
       }
       const detail::RateInputs inputs{
           .species = species.levels.subspan(cell * species.species_count, species.species_count),

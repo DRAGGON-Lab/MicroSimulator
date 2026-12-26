@@ -213,7 +213,7 @@ export function NumericsPage() {
           minimum={1}
         />
       </Group>
-      <Group title="Degradation">
+      <Group title="Degradation and slowed diffusion">
         <NumberAt
           path={[...numerics, "degradation", "interval"]}
           label="Refresh every"

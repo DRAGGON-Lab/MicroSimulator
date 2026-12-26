@@ -252,7 +252,7 @@ export class ModelBuilder {
     return this;
   }
 
-  // What the cells degrade is refreshed every this many steps, with each
+  // What the cells degrade, and how they slow diffusion, is refreshed every this many steps, with each
   // cell's biomass spread over a radius.
   refreshingDegradationEvery(steps: number, averagingRadius = 4): this {
     this.#degradation = { interval: steps, averagingRadius };

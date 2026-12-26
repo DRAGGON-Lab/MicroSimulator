@@ -129,6 +129,10 @@ struct SignalGridSpec {
   // walls that follow the faces between solid and fluid sites. Resolved flow
   // places its walls by it, within a spacing of those faces.
   std::vector<float> wall_distance;
+  // The share of each signal's diffusivity that a site keeps where cells slow
+  // it, from zero to one. A face between two sites keeps their harmonic mean.
+  // Empty where every site keeps all of it.
+  std::vector<float> diffusion_share;
   std::optional<SignalGridVelocityField> velocity_field;
   SignalAdvectionKind advection_scheme{SignalAdvectionKind::upwind};
   SignalSolveParameters solver;
@@ -225,6 +229,7 @@ class SignalGrid {
   void accept_step(std::vector<float> levels);
   void set_velocity_field(std::optional<SignalGridVelocityField> field);
   void set_reaction(std::optional<SignalGridAffineReaction> reaction);
+  void set_diffusion_share(std::vector<float> share);
   // Replaces the per-signal values of a fixed boundary, such as the
   // composition of the media entering at an inlet. The boundary kind does not
   // change, so only a boundary configured as fixed has values to replace.

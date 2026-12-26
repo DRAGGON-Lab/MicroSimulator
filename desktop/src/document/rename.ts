@@ -47,7 +47,13 @@ function renameInExpressions(
   const change = (expression: Expression | undefined) =>
     expression === undefined ? undefined : renamed(expression, key, from, to);
   for (const strain of spec.strains ?? []) {
-    for (const member of ["growth", "divisionCondition", "death"] as const) {
+    for (const member of [
+      "growth",
+      "swimming",
+      "tumbling",
+      "divisionCondition",
+      "death",
+    ] as const) {
       const next = change(strain[member]);
       if (next !== undefined) {
         strain[member] = next;
@@ -58,10 +64,14 @@ function renameInExpressions(
       "exchange",
       "degradation",
       "assignment",
+      "shedding",
     ] as const) {
       for (const entry of strain[member] ?? []) {
         entry.value = renamed(entry.value, key, from, to);
       }
+    }
+    for (const reaction of strain.reactions ?? []) {
+      reaction.propensity = renamed(reaction.propensity, key, from, to);
     }
     for (const transition of strain.transitions ?? []) {
       const next = change(transition.condition);
@@ -114,6 +124,8 @@ export function rename(
         if (strain.name === from) {
           strain.name = to;
         }
+        renameIn(strain.cohesion, from, to);
+        renameIn(strain.shedding, from, to);
         for (const transition of strain.transitions ?? []) {
           if (transition.target === from) {
             transition.target = to;
@@ -172,6 +184,14 @@ export function rename(
           strain.partitions = strain.partitions.map((group) =>
             group.map((name) => (name === from ? to : name)),
           );
+        }
+        if (strain.shares !== undefined) {
+          strain.shares = strain.shares.map((name) =>
+            name === from ? to : name,
+          );
+        }
+        for (const reaction of strain.reactions ?? []) {
+          renameIn(reaction.changes, from, to);
         }
         for (const founder of strain.founders ?? []) {
           renameIn(founder.properties, from, to);

@@ -25,6 +25,11 @@
     "contact_substep_by_steps": ["step_solve_respond_kernel", "step_solve_rows_kernel"],
     "link_binding": [],
     "cell_growth": [],
+    "cell_division": [],
+    "matrix_shedding": [],
+    "crowded_diffusivity": [],
+    "reactions": ["advance_reactions"],
+    "sharing": [],
     "wall_shear": [],
     "dilution": [],
     "transport_step": [
@@ -76,8 +81,7 @@
     "the share of a cell in each voxel, and its reading of a field there": [
       "deposit_gather", "deposit_sites", "deposit_weights"
     ],
-    "the rates at which links bind and let go": [],
-    "the division of a cell": []
+    "the rates at which links bind and let go": []
   },
   "without_mathematics": [
     "coupled_scatter_count", "coupled_scatter_fill",

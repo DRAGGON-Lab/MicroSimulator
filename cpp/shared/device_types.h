@@ -47,18 +47,23 @@ struct ContactRowData {
   float link_scale;
 };
 
-// A group of links that hold one pole of a cell to a surface.
+// A group of links that hold one pole of a cell to a surface, or a joint of a
+// chain, which holds the tip at the positive end of a cell's axis to the tip
+// at the negative end of the next cell's.
 struct ContactLinkData {
-  // Where the links hold the end of the cell's centerline.
+  // Where the links hold the end of the cell's centerline. A joint has none.
   float4 point;
   uint slot;
   // Minus one for the pole at the negative end of the cell's axis, one for
-  // the pole at its positive end.
+  // the pole at its positive end. One for a joint.
   float pole;
   // The stretch per unit of tension, and the most tension the group
   // carries in any direction, negated.
   float compliance;
   float lower;
+  // The next cell of the chain, or MS_STEP_NO_SECOND for links.
+  uint next;
+  uint padding[3];
 };
 
 struct ContactBodyData {
@@ -149,6 +154,36 @@ struct CellRuleData {
   uint padding0;
   uint padding1;
 };
+
+// What a step of reactions reads beside the cell rules of its propensities:
+// its length, and the first instruction whose value a reaction may change.
+struct ReactionData {
+  float dt;
+  uint first_changing;
+  uint padding0;
+  uint padding1;
+};
+
+// What one occurrence of a reaction adds to a property.
+struct CountChange {
+  uint property;
+  float amount;
+};
+
+// The time left of a cell's step, and the random words it has used.
+struct ReactionProgress {
+  float left;
+  uint words;
+};
+
+// What a launch of the reactions reports. A cell plays at most
+// MS_REACTIONS_PER_LAUNCH reactions in one launch, so that no launch holds
+// the device for long.
+#define MS_REACTION_NOT_FINITE 1u
+#define MS_REACTION_TOO_MANY 2u
+#define MS_REACTION_TOO_LARGE 4u
+#define MS_REACTION_UNFINISHED 8u
+#define MS_REACTIONS_PER_LAUNCH 256u
 
 struct FlowGridParameters {
   uint4 dimensions;

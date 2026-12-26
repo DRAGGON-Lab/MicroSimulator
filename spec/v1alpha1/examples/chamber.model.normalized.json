@@ -171,6 +171,10 @@
       {
         "addsLength": false,
         "anchors": false,
+        "cohesion": [],
+        "jointStrength": 0,
+        "diffusionInside": 1,
+        "tumblesInPlane": false,
         "assignment": [],
         "degradation": [],
         "divisionCondition": {
@@ -207,9 +211,13 @@
         "initialProperties": [],
         "initialSpecies": [],
         "jitter": "XY",
+        "divisionAxis": "Same",
         "name": "cell",
         "partitions": [],
         "radius": 0.5,
+        "reactions": [],
+        "shares": [],
+        "shedding": [],
         "transitions": []
       }
     ],

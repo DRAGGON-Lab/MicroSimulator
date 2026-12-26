@@ -260,6 +260,7 @@ export const devices = ["layout", "substrate", "dish", "chamber"];
 // The values of each enum, as a document writes them.
 export const enums: Record<string, string[]> = {
   jitter: ["None", "XY", "XYZ"],
+  division_axis: ["Same", "Across", "Any"],
   face: ["XLower", "XUpper", "YLower", "YUpper", "ZLower", "ZUpper"],
   region: ["Outside", "Inside"],
   advection: ["Upwind", "VanLeer"],
@@ -321,9 +322,19 @@ export const verbs: Record<string, Record<string, Signature>> = {
     divides_after_adding: fn(["dist", jitter], "strain", 1),
     divides_when: fn(["expr", jitter], "strain", 1),
     splitting_at: fn(["dist"], "strain"),
+    reorienting: fn([{ enum: "division_axis" }], "strain"),
     inheriting: fn([{ list: "species" }, "dist"], "strain"),
     partitioning: fn([{ list: "property" }], "strain"),
+    sharing: fn([{ list: "property" }], "strain"),
+    reacts: fn([{ map: "property" }, "expr"], "strain"),
     anchoring: fn([], "strain"),
+    swims: fn(["expr"], "strain"),
+    tumbles: fn(["expr"], "strain"),
+    tumbles_in_plane: fn(["expr"], "strain"),
+    sticks_to: fn(["strain", "num"], "strain"),
+    chains: fn(["num"], "strain"),
+    slows_diffusion: fn(["num"], "strain"),
+    sheds: fn(["strain", "expr"], "strain"),
     dies_when: fn(["expr"], "strain"),
     becomes: fn(["strain", "trigger"], "strain"),
     starting_with: fn(["symbol", "dist"], "strain"),
@@ -686,6 +697,9 @@ export function programOf(document: documents.Model | documents.Run): Program {
     if (rules.divisionFraction !== undefined) {
       state("splitting_at", distribution(rules.divisionFraction));
     }
+    if (rules.divisionAxis !== undefined && rules.divisionAxis !== "Same") {
+      state("reorienting", enumOf("division_axis", rules.divisionAxis));
+    }
     // Species that inherit by the same draw are stated together.
     const inherited: Array<{
       factor: documents.Distribution;
@@ -712,8 +726,48 @@ export function programOf(document: documents.Model | documents.Run): Program {
         items: group.map((name) => symbol("property", name)),
       });
     }
+    if (rules.shares !== undefined && rules.shares.length > 0) {
+      state("sharing", {
+        k: "list",
+        items: rules.shares.map((name) => symbol("property", name)),
+      });
+    }
+    for (const { changes, propensity } of rules.reactions ?? []) {
+      state(
+        "reacts",
+        {
+          k: "map",
+          entries: changes.map(({ name, value }) => [
+            symbol("property", name),
+            num(value),
+          ]),
+        },
+        expression(propensity),
+      );
+    }
     if (rules.anchors === true) {
       state("anchoring");
+    }
+    if (rules.swimming !== undefined) {
+      state("swims", expression(rules.swimming));
+    }
+    if (rules.tumbling !== undefined) {
+      state(
+        rules.tumblesInPlane === true ? "tumbles_in_plane" : "tumbles",
+        expression(rules.tumbling),
+      );
+    }
+    for (const { name, value } of rules.cohesion ?? []) {
+      state("sticks_to", strainRef(name), num(value));
+    }
+    if ((rules.jointStrength ?? 0) > 0) {
+      state("chains", num(rules.jointStrength ?? 0));
+    }
+    if ((rules.diffusionInside ?? 1) < 1) {
+      state("slows_diffusion", num(rules.diffusionInside ?? 1));
+    }
+    for (const { name, value } of rules.shedding ?? []) {
+      state("sheds", strainRef(name), expression(value));
     }
     if (rules.death !== undefined) {
       state("dies_when", expression(rules.death));
@@ -916,11 +970,12 @@ export function programOf(document: documents.Model | documents.Run): Program {
       num(numerics.flow.maxIterations ?? 50000),
     );
   }
-  if (numerics.degradation?.interval !== undefined) {
-    const radius = spec.degradation?.averagingRadius;
+  const interval = numerics.degradation?.interval;
+  const radius = spec.degradation?.averagingRadius;
+  if (interval !== undefined || radius !== undefined) {
     state(
       "refreshing_degradation_every",
-      num(numerics.degradation.interval),
+      num(interval ?? 1),
       ...(radius === undefined || radius === 4 ? [] : [num(radius)]),
     );
   }

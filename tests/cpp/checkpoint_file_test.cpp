@@ -19,7 +19,7 @@ using microsimulator::JsonValue;
 
 microsimulator::RatePlan rate_plan() {
   using enum microsimulator::RateOp;
-  return microsimulator::RatePlan(2, 0,
+  return microsimulator::RatePlan(2, 0, 0,
                                   {
                                       {.operation = species, .first = 0},
                                       {.operation = constant, .value = 0.125F},
@@ -130,7 +130,7 @@ void assert_parse_rejected(std::string_view text, std::string_view fragment) {
   simulation.add_cylinder_constraint({.center = {-9.0F, 0.0F, 0.0F}, .radius = 1.5F});
 
   simulation.step(0.125F);
-  static_cast<void>(simulation.divide(first_id));
+  static_cast<void>(simulation.divide(first_id, 0.5F, true));
   simulation.step(0.03125F);
   // Links that hold a pole of a cell where it bound to a surface.
   simulation.set_links({{.cell = simulation.cells().front().id,
@@ -226,10 +226,10 @@ int main() {
   assert_parse_rejected("{", "not valid JSON");
   assert_parse_rejected("[]", "$: expected an object");
   assert_parse_rejected("{}", "$: missing keys ['version']");
-  assert_parse_rejected(replaced(text, "\"version\": 15", "\"version\": 14"),
-                        "$.version: unsupported checkpoint version 14");
-  assert_parse_rejected(replaced(text, "\"version\": 15", "\"version\": 16"),
-                        "$.version: unsupported checkpoint version 16");
+  assert_parse_rejected(replaced(text, "\"version\": 16", "\"version\": 15"),
+                        "$.version: unsupported checkpoint version 15");
+  assert_parse_rejected(replaced(text, "\"version\": 16", "\"version\": 17"),
+                        "$.version: unsupported checkpoint version 17");
   assert_parse_rejected(replaced(text, "{\n", "{\n  \"extra\": 1,\n"), "$: unknown keys ['extra']");
   assert_parse_rejected(replaced(text, "microsimulator-checkpoint", "other-format"),
                         "$.format: not a MicroSimulator checkpoint");

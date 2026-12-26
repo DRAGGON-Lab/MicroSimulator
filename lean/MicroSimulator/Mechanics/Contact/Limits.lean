@@ -8,23 +8,34 @@ public import Mathlib.Analysis.InnerProductSpace.PiL2 /- EuclideanSpace -/
 /-!
 # The forces that contacts and links may carry
 
-A contact pushes and never pulls, so its multiplier is not negative. A group of links holds a point
-with three rows, one along each axis, and what its links can carry limits the *magnitude* of the
-force the three make together. The limit is the same in every direction, which a bound on each
-row by itself would not be: along a diagonal three rows bounded one by one would carry `√3` times
-as much as along an axis.
+A contact pushes without limit. It pulls only where the two cells hold on to each other, and then
+at most with their *hold* `H`, so its multiplier is at least `-H`. A wall and two cells that do not
+hold on to each other have `H = 0`, and their contact never pulls.
+
+A group of links holds a point with three rows, one along each axis, and what its links can carry
+limits the *magnitude* of the force the three make together. The limit is the same in every
+direction, which a bound on each row by itself would not be: along a diagonal three rows bounded one
+by one would carry `√3` times as much as along an axis.
 
 The *allowed* multipliers of a colony are therefore
 
-  `g_j ≥ 0` for every contact `j`,   `|G_l| ≤ S_l` for the force `G_l` of every group of links `l`,
+  `g_j ≥ -H_j` for every contact `j`,   `|G_l| ≤ S_l` for the force `G_l` of every group `l`,
 
-where `S_l` is the capacity of the group. They form a closed convex set that holds the multiplier
-zero, as `Complementarity` asks.
+where `H_j` is the hold of the contact and `S_l` is the capacity of the group of links. They form a
+closed convex set that holds the multiplier zero, as `Complementarity` asks.
 
 ## The conditions of a solution
 
 The set is a product over contacts and groups, so the single condition of `Complementarity`
-splits into one for each. A contact has the three classical conditions, and a group has
+splits into one for each. A contact has three conditions: it pulls no harder than its hold, its gap
+does not close past zero, and its gap is zero unless it pulls with its whole hold,
+
+  `-H_j ≤ g_j`,   `0 ≤ gap_j`,   `(g_j + H_j) gap_j = 0`.
+
+With no hold they are the classical conditions of a contact. The gap counts what the contact's
+spring of compliance `c` stretches by, so two cells whose contact holds are at most `c H_j` apart
+(`isSolution_stretch_le`), and two that come further apart are pulled with the whole hold
+(`isSolution_pull_eq`). A group has
 
   `0 ≤ gap_l · (F - G_l)`   for every force `F` with `|F| ≤ S_l`:
 
@@ -120,18 +131,22 @@ variable {ι l : Type*}
 noncomputable def groupForce (g : ι ⊕ l × Fin 3 → ℝ) (group : l) : ℝ³ :=
   WithLp.toLp 2 fun axis => g (.inr (group, axis))
 
-/-- **The multipliers that contacts `ι` and groups of links `l` may have**, for the capacity `S` of
-each group: no contact pulls, and no group carries more than its capacity. -/
-def allowedForces (ι : Type*) {l : Type*} (S : l → ℝ) : Set (ι ⊕ l × Fin 3 → ℝ) :=
-  {g | (∀ j, 0 ≤ g (.inl j)) ∧ ∀ group, ‖groupForce g group‖ ≤ S group}
+/-- **The multipliers that contacts `ι` and groups of links `l` may have**, for the hold `H` of each
+contact and the capacity `S` of each group: no contact pulls harder than its hold, and no group
+carries more than its capacity. -/
+def allowedForces (H : ι → ℝ) (S : l → ℝ) : Set (ι ⊕ l × Fin 3 → ℝ) :=
+  {g | (∀ j, -H j ≤ g (.inl j)) ∧ ∀ group, ‖groupForce g group‖ ≤ S group}
 
-variable {S : l → ℝ}
+variable {H : ι → ℝ} {S : l → ℝ}
 
 /-- The allowed multipliers form a convex set. -/
-theorem convex_allowedForces : Convex ℝ (allowedForces ι S) := by
+theorem convex_allowedForces : Convex ℝ (allowedForces H S) := by
   rintro g ⟨push, carry⟩ g' ⟨push', carry'⟩ a b a_nonneg b_nonneg sum_one
   refine ⟨fun j => ?_, fun group => ?_⟩
-  · exact add_nonneg (mul_nonneg a_nonneg (push j)) (mul_nonneg b_nonneg (push' j))
+  · have mixed := add_le_add (mul_le_mul_of_nonneg_left (push j) a_nonneg)
+      (mul_le_mul_of_nonneg_left (push' j) b_nonneg)
+    calc -H j = a * -H j + b * -H j := by rw [← add_mul, sum_one, one_mul]
+      _ ≤ _ := mixed
   · have mixed : groupForce (a • g + b • g') group =
         a • groupForce g group + b • groupForce g' group := rfl
     have ball := convex_closedBall (0 : ℝ³) (S group)
@@ -140,8 +155,8 @@ theorem convex_allowedForces : Convex ℝ (allowedForces ι S) := by
       (mem_closedBall_zero_iff.mpr (carry' group)) a_nonneg b_nonneg sum_one
 
 /-- The allowed multipliers form a closed set. -/
-theorem isClosed_allowedForces : IsClosed (allowedForces ι S) := by
-  have push : IsClosed {g : ι ⊕ l × Fin 3 → ℝ | ∀ j, 0 ≤ g (.inl j)} := by
+theorem isClosed_allowedForces : IsClosed (allowedForces H S) := by
+  have push : IsClosed {g : ι ⊕ l × Fin 3 → ℝ | ∀ j, -H j ≤ g (.inl j)} := by
     simp only [Set.ofPred_forall]
     exact isClosed_iInter fun j => isClosed_le continuous_const (continuous_apply _)
   have carry : IsClosed {g : ι ⊕ l × Fin 3 → ℝ | ∀ group, ‖groupForce g group‖ ≤ S group} := by
@@ -152,8 +167,9 @@ theorem isClosed_allowedForces : IsClosed (allowedForces ι S) := by
   exact push.inter carry
 
 /-- No force is allowed. -/
-theorem zero_mem_allowedForces (S_nonneg : ∀ group, 0 ≤ S group) : 0 ∈ allowedForces ι S := by
-  refine ⟨fun _ => le_rfl, fun group => ?_⟩
+theorem zero_mem_allowedForces (H_nonneg : ∀ j, 0 ≤ H j) (S_nonneg : ∀ group, 0 ≤ S group) :
+    0 ∈ allowedForces H S := by
+  refine ⟨fun j => neg_nonpos.mpr (H_nonneg j), fun group => ?_⟩
   have none : groupForce (0 : ι ⊕ l × Fin 3 → ℝ) group = 0 := rfl
   rw [none, norm_zero]
   exact S_nonneg group
@@ -173,13 +189,13 @@ private theorem work_eq (G d : ι ⊕ l × Fin 3 → ℝ) :
   simp only [mul_comm]
 
 /-- **The conditions of a solution.** An allowed multiplier solves the problem exactly when every
-contact has the classical conditions and the gap of every group of links does no negative work
+contact has the conditions of its hold and the gap of every group of links does no negative work
 toward any force within the group's capacity. -/
 theorem isSolution_iff_limits
-    (limits : problem.allowed = allowedForces ι S) :
+    (limits : problem.allowed = allowedForces H S) :
     problem.IsSolution g ↔
-      (∀ j, 0 ≤ g (.inl j) ∧ 0 ≤ problem.gap g (.inl j) ∧
-        g (.inl j) * problem.gap g (.inl j) = 0) ∧
+      (∀ j, -H j ≤ g (.inl j) ∧ 0 ≤ problem.gap g (.inl j) ∧
+        (g (.inl j) + H j) * problem.gap g (.inl j) = 0) ∧
       ∀ group, ‖groupForce g group‖ ≤ S group ∧ ∀ F : ℝ³, ‖F‖ ≤ S group →
         0 ≤ ⟪groupForce (problem.gap g) group, F - groupForce g group⟫ := by
   classical
@@ -187,7 +203,7 @@ theorem isSolution_iff_limits
   · rintro ⟨within, work⟩
     rw [limits] at within work
     obtain ⟨push, carry⟩ := within
-    have contact : ∀ j x, 0 ≤ g (.inl j) + x → 0 ≤ problem.gap g (.inl j) * x := by
+    have contact : ∀ j x, -H j ≤ g (.inl j) + x → 0 ≤ problem.gap g (.inl j) * x := by
       intro j x pushes
       have along := work (g + Pi.single (.inl j) x) ⟨fun k => ?_, fun group => ?_⟩
       · rwa [add_sub_cancel_left, dotProduct_single] at along
@@ -202,8 +218,8 @@ theorem isSolution_iff_limits
         exact carry group
     refine ⟨fun j => ⟨push j, ?_, ?_⟩, fun group => ⟨carry group, fun F within_F => ?_⟩⟩
     · simpa using contact j 1 (by linarith [push j])
-    · have up := contact j (g (.inl j)) (by linarith [push j])
-      have down := contact j (-g (.inl j)) (by linarith)
+    · have up := contact j (g (.inl j) + H j) (by linarith [push j])
+      have down := contact j (-(g (.inl j) + H j)) (by linarith)
       linarith
     · let g' : ι ⊕ l × Fin 3 → ℝ := Sum.elim (fun j => g (.inl j))
         fun x => if x.1 = group then F x.2 else g (.inr x)
@@ -236,7 +252,7 @@ theorem isSolution_iff_limits
     rw [work_eq]
     refine add_nonneg (Finset.sum_nonneg fun j _ => ?_) (Finset.sum_nonneg fun each _ => ?_)
     · obtain ⟨-, gap_nonneg, complementary⟩ := contact j
-      have product := mul_nonneg gap_nonneg (push' j)
+      have product := mul_nonneg gap_nonneg (neg_le_iff_add_nonneg.mp (push' j))
       simp only [Pi.sub_apply, mul_sub]
       linarith
     · exact (group each).2 _ (carry' each)
@@ -245,9 +261,10 @@ theorem isSolution_iff_limits
 the projected step, of any positive length, leaves every contact and every group of links where it
 is. -/
 theorem isSolution_iff_fixedPoint (S_nonneg : ∀ group, 0 ≤ S group)
-    (limits : problem.allowed = allowedForces ι S) {length : ℝ} (length_pos : 0 < length) :
+    (limits : problem.allowed = allowedForces H S) {length : ℝ} (length_pos : 0 < length) :
     problem.IsSolution g ↔
-      (∀ j, contactProjected (g (.inl j)) (problem.gap g (.inl j)) length 0 ⊤ = g (.inl j)) ∧
+      (∀ j, contactProjected (g (.inl j)) (problem.gap g (.inl j)) length (-H j : ℝ) ⊤ =
+        g (.inl j)) ∧
       ∀ group, limited (S group)
         (groupForce g group - length • groupForce (problem.gap g) group) = groupForce g group := by
   rw [isSolution_iff_limits limits]
@@ -256,16 +273,32 @@ theorem isSolution_iff_fixedPoint (S_nonneg : ∀ group, 0 ≤ S group)
   rw [contactProjected_eq_self_iff length_pos le_top]
   constructor
   · rintro ⟨push, gap_nonneg, complementary⟩
-    refine ⟨⟨EReal.coe_nonneg.mpr push, le_top⟩, fun _ => gap_nonneg, fun pushing => ?_⟩
-    have pushing : 0 < g (.inl j) := EReal.coe_pos.mp pushing
+    refine ⟨⟨EReal.coe_le_coe_iff.mpr push, le_top⟩, fun _ => gap_nonneg, fun pushing => ?_⟩
+    have pushing : 0 < g (.inl j) + H j := neg_lt_iff_pos_add.mp (EReal.coe_lt_coe_iff.mp pushing)
     exact ((mul_eq_zero.mp complementary).resolve_left pushing.ne').le
   · rintro ⟨⟨push, -⟩, gap_nonneg, gap_nonpos⟩
-    have push : 0 ≤ g (.inl j) := EReal.coe_nonneg.mp push
+    have push : -H j ≤ g (.inl j) := EReal.coe_le_coe_iff.mp push
     have gap_nonneg := gap_nonneg (EReal.coe_lt_top _)
     refine ⟨push, gap_nonneg, ?_⟩
     rcases push.eq_or_lt with none | pushing
-    · rw [← none, zero_mul]
-    · rw [le_antisymm (gap_nonpos (EReal.coe_pos.mpr pushing)) gap_nonneg, mul_zero]
+    · rw [← none, neg_add_cancel, zero_mul]
+    · rw [le_antisymm (gap_nonpos (EReal.coe_lt_coe_iff.mpr pushing)) gap_nonneg, mul_zero]
+
+/-- **A contact that comes open is pulled with its whole hold.** -/
+theorem isSolution_pull_eq (limits : problem.allowed = allowedForces H S)
+    (solution : problem.IsSolution g) {j : ι} (opens : 0 < problem.gap g (.inl j)) :
+    g (.inl j) = -H j := by
+  obtain ⟨-, -, complementary⟩ := ((isSolution_iff_limits limits).mp solution).1 j
+  exact eq_neg_of_add_eq_zero_left ((mul_eq_zero.mp complementary).resolve_right opens.ne')
+
+/-- **A contact that holds stretches by at most what its hold stretches its spring.** The distance
+between the cells is the gap less the spring's part `c g` of it. -/
+theorem isSolution_stretch_le (limits : problem.allowed = allowedForces H S)
+    (solution : problem.IsSolution g) {j : ι} (holds : problem.gap g (.inl j) = 0) :
+    problem.gap g (.inl j) - problem.c (.inl j) * g (.inl j) ≤ problem.c (.inl j) * H j := by
+  obtain ⟨pull, -, -⟩ := ((isSolution_iff_limits limits).mp solution).1 j
+  rw [holds, zero_sub, ← mul_neg]
+  exact mul_le_mul_of_nonneg_left (neg_le.mp pull) (problem.c_nonneg _)
 
 end ContactProblem
 

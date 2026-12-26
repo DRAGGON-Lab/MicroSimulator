@@ -48,10 +48,10 @@ void run_lifecycle_scenario(microsimulator::BackendKind backend, std::uint32_t d
   auto second_cell = simulation.cell(second);
   assert(first_cell.slot == 0);
   assert(second_cell.slot == 1);
-  assert(close(first_cell.length, 1.75F));
-  assert(close(second_cell.length, 1.75F));
-  assert(close(first_cell.position.x, 0.625F));
-  assert(close(second_cell.position.x, 3.375F));
+  assert(close(first_cell.length, 1.8125F));
+  assert(close(second_cell.length, 1.8125F));
+  assert(close(first_cell.position.x, 0.59375F));
+  assert(close(second_cell.position.x, 3.40625F));
   assert(simulation.lineage_parent(first) == parent);
   assert(simulation.lineage_parent(second) == parent);
 
@@ -73,11 +73,11 @@ void run_lifecycle_scenario(microsimulator::BackendKind backend, std::uint32_t d
   assert(cells[0].slot == 0);
   assert(cells[1].slot == 1);
   assert(cells[2].slot == 2);
-  assert(close(cells[0].length, 1.8834375F));
-  assert(close(cells[1].length, 0.42921875F));
-  assert(close(cells[2].length, 0.42921875F));
-  assert(close(cells[1].position.x, 2.665625F));
-  assert(close(cells[2].position.x, 4.084375F));
+  assert(close(cells[0].length, 2.026953125F));
+  assert(close(cells[1].length, 0.5134765625F));
+  assert(close(cells[2].length, 0.5134765625F));
+  assert(close(cells[1].position.x, 2.66796875F));
+  assert(close(cells[2].position.x, 4.14453125F));
   for (const auto& cell : cells) {
     assert(cell.cell_type == 7);
     assert(cell.growth_rate == 0.25F);

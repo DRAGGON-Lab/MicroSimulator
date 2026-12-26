@@ -8,6 +8,8 @@ ms::ModelBuilder build() {
   const ms::Signal extracellular_cue{"Extracellular cue"};
   const ms::Species ratio{"ratio"};
   const ms::Property copies{"copies"};
+  const ms::Property messages{"messages"};
+  const ms::Property a_pair{"a pair"};
   auto e_coli_k_12 = ms::Strain{"E. coli K-12"}
     .with_radius(0.4F)
     .grows(
@@ -28,9 +30,19 @@ ms::ModelBuilder build() {
       ms::Jitter::xyz
     )
     .splitting_at(ms::uniform(0.4F, 0.6F))
+    .reorienting(ms::DivisionAxis::across)
     .inheriting({gfp}, ms::uniform(0.9F, 1.1F))
     .partitioning({copies})
+    .sharing({messages})
+    .reacts({{messages, 1.0F}}, copies * 0.5F)
+    .reacts({{messages, -2.0F}, {a_pair, 1.0F}}, messages * (messages - 1.0F))
     .anchoring()
+    .swims(ms::cell::length * 0.1F)
+    .tumbles_in_plane(ms::select(gfp > 1.0F, 0.1F, 1.0F))
+    .sticks_to(ms::Strain{"E. coli K-12"}, 4.0F)
+    .sticks_to(ms::Strain{"other"}, 1.5F)
+    .slows_diffusion(0.25F)
+    .sheds(ms::Strain{"other"}, 0.5F)
     .dies_when((ms::cell::length <= 0.5F || copies != 3.0F) && ms::cell::y != -2.0F)
     .starting_with(gfp, ms::Distribution(1.0F).at_least(0.0F))
     .starting_with(copies, 10.0F)
@@ -39,7 +51,9 @@ ms::ModelBuilder build() {
       ms::on_contact_with({ms::Strain{"other"}, ms::Strain{"E. coli K-12"}}, 0.1F)
     )
     .becomes(ms::Strain{"other"}, ms::when(copies < 1.0F));
-  auto other = ms::Strain{"other"}.grows(0.25F);
+  auto other = ms::Strain{"other"}
+    .grows(0.25F)
+    .chains(800.0F);
   auto device = ms::Layout{
     .boxes = {
       {.low = {0.0F, 0.0F, 0.0F}, .high = {40.0F, 20.0F, 2.0F}},

@@ -23,7 +23,7 @@ def strain(name: str) -> ms.Strain:
     )
 ```
 
-A `Property` is a number that each cell carries and only rules change. Growth leaves it alone, and `partitioning([a, b])` performs the doubling and the deal at division. The two `reports` rules copy each fraction into a species after every step so that the app can color cells by it. The reported species are for display, and the properties remain the state that segregation acts on.
+A `Property` is a number that each cell carries and that only rules and reactions change. Growth leaves it alone, and `partitioning([a, b])` performs the doubling and the deal at division. The two `reports` rules copy each fraction into a species after every step so that the app can color cells by it. The reported species are for display, and the properties remain the state that segregation acts on.
 
 The outcome is expressed through strains. Three strains share the same rules, and a cell changes strain when it loses a kind:
 

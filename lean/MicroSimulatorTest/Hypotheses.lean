@@ -95,6 +95,7 @@ noncomputable def linked (axis : Fin 3) : ContactRow Unit :=
 noncomputable def againstWall : Colony Unit Unit Unit where
   h := 1
   row := Sum.elim (fun _ => wall) fun x => linked x.2
+  hold _ := 1
   capacity _ := 1
   resistance _ := dragged
   V _ := 0
@@ -106,6 +107,7 @@ noncomputable def againstWall : Colony Unit Unit Unit where
   h_pos := one_pos
   ρ_nonneg _ := zero_le_one
   elastic_nonneg _ := zero_le_one
+  hold_nonneg _ := zero_le_one
   capacity_nonneg _ := zero_le_one
 
 /-- It has one motion. -/

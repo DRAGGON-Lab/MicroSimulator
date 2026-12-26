@@ -1,0 +1,62 @@
+[
+{
+  "answers": {
+    "share": {
+      "exact": "10/19",
+      "scale": "1602/361"
+    }
+  },
+  "inputs": {
+    "diffusivity inside": ["0"],
+    "volume fraction": ["3/8"]
+  },
+  "name": "a site with one cell that nothing enters",
+  "shape": [1,1,1],
+  "spacing": ["1","1","1"]
+},
+{
+  "answers": {
+    "share": {
+      "exact": "10/31",
+      "scale": "5495/961"
+    }
+  },
+  "inputs": {
+    "diffusivity inside": ["0","1/4","1"],
+    "volume fraction": ["1/4","1/2","1/8"]
+  },
+  "name": "cells in their matrix",
+  "shape": [1,1,1],
+  "spacing": ["1","1","1"]
+},
+{
+  "answers": {
+    "share": {
+      "exact": "1/4",
+      "scale": "469/80"
+    }
+  },
+  "inputs": {
+    "diffusivity inside": ["1/4","1/4"],
+    "volume fraction": ["1/2","3/4"]
+  },
+  "name": "a site full of matrix",
+  "shape": [1,1,1],
+  "spacing": ["1","1","1"]
+},
+{
+  "answers": {
+    "share": {
+      "exact": "5/17",
+      "scale": "1630/289"
+    }
+  },
+  "inputs": {
+    "diffusivity inside": ["0","1/2","1"],
+    "volume fraction": ["3/4","5/8","1/4"]
+  },
+  "name": "more cells than the site holds",
+  "shape": [1,1,1],
+  "spacing": ["1","1","1"]
+}
+]

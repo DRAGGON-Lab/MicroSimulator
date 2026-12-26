@@ -18,6 +18,7 @@
 #include "core/contact_step_device.hpp"
 #include "core/contact_stepper.hpp"
 #include "core/external_contact_plan.hpp"
+#include "core/links.hpp"
 #include "core/shared_constants.hpp"
 #include "microsimulator/signals.hpp"
 
@@ -52,6 +53,10 @@ constexpr float planned_substep_rotation = 0.8F * maximum_substep_rotation;
 constexpr std::uint32_t rotation_probe_iterations = 128;
 // Pairs and walls closer than this enter the solve as candidate rows.
 constexpr float candidate_margin = 0.1F;
+// The stiffness of a joint between two cells of a chain, as a share of a
+// contact's. The joint and the contact of the two caps beside it work against
+// each other, and the stiffer the joint, the more iterations that takes.
+constexpr float joint_stiffness = 0.1F;
 // Existing overlap that a pair free to move recovers per substep at most. A
 // pair that cannot move is pressed apart with the full contact force of its
 // overlap.
@@ -116,7 +121,7 @@ class ResidentStep : private detail::ContactDetection {
                      dt) {
   }
 
-  // The number of pieces the step's growth and drift bound it to.
+  // The number of pieces the step's growth, swimming and drift bound it to.
   [[nodiscard]] float pieces(float dt, float travel_limit) {
     if (params.has_drift != 0) {
       auto p = params;
@@ -127,7 +132,10 @@ class ResidentStep : private detail::ContactDetection {
     const auto words = read_status();
     check_drift(words);
     const auto growth = word_float(words[MS_STEP_GROWTH]);
-    auto pieces = std::max(1.0F, std::ceil(growth / max_growth_fraction));
+    // A cell swims no farther than its radius in a substep, so that it cannot
+    // pass through another between two detections.
+    auto pieces = std::max({1.0F, std::ceil(growth / max_growth_fraction),
+                            std::ceil(word_float(words[MS_STEP_SWUM]))});
     if (params.has_drift != 0 && travel_limit > 0.0F) {
       const auto speed = word_float(words[MS_STEP_DRIFT_SPEED]);
       pieces = std::max(pieces, std::ceil(speed * dt / travel_limit));
@@ -242,11 +250,13 @@ class ResidentStep : private detail::ContactDetection {
       result.rest_length_increments[slot] = rates[slot].w;
     }
     state.set_compressions(compressions);
-    result.link_tensions.assign(link_count_, 0.0F);
+    std::vector<float> tensions(link_count_, 0.0F);
     if (link_count_ != 0) {
-      device->download(StepBuffer::link_tension, result.link_tensions.data(),
-                       result.link_tensions.size() * sizeof(float));
+      device->download(StepBuffer::link_tension, tensions.data(), tensions.size() * sizeof(float));
     }
+    const auto joints = tensions.end() - static_cast<std::ptrdiff_t>(state.joints().size());
+    result.link_tensions.assign(tensions.begin(), joints);
+    result.joint_tensions.assign(joints, tensions.end());
   }
 
  private:
@@ -258,8 +268,9 @@ class ResidentStep : private detail::ContactDetection {
                          walls.constraint_count),
         parameters_(parameters),
         cell_count_(cells.cell_count) {
-    row_capacity = grown(2 * touch_capacity() + cell_count_ +
-                         3 * static_cast<std::uint32_t>(state.links().size()));
+    row_capacity =
+        grown(2 * touch_capacity() + cell_count_ +
+              3 * static_cast<std::uint32_t>(state.links().size() + state.joints().size()));
     rows_hint_ = 4 * cell_count_;
 
     params.every_face = 1;
@@ -279,16 +290,21 @@ class ResidentStep : private detail::ContactDetection {
     params.solve.free_load = parameters.growth.free_load;
     params.solve.stall_load = parameters.growth.stall_load;
 
+    if (!parameters.swim_speeds.empty() && parameters.swim_speeds.size() != cell_count_) {
+      throw std::invalid_argument("the swimming speeds must hold one value per cell slot");
+    }
     const auto geometry = state.geometry_state();
     const auto attributes = state.cell_attributes();
     const auto compressions = state.compressions();
     std::vector<device::float4> rates(std::max<std::size_t>(cell_count_, 1));
     std::vector<std::uint8_t> fixed(rates.size(), 0);
     for (std::size_t slot = 0; slot < cell_count_; ++slot) {
-      // A cell elongates at its rate times its length at rest as the step
-      // begins.
-      rates[slot] = {attributes.growth_rates[slot], geometry.lengths[slot] + compressions[slot],
-                     compressions[slot], 0.0F};
+      // A cell elongates as it does at its length at rest as the step begins.
+      rates[slot] = {
+          elongation_rate(attributes.growth_rates[slot],
+                          geometry.lengths[slot] + compressions[slot], geometry.radii[slot]),
+          parameters.swim_speeds.empty() ? 0.0F : parameters.swim_speeds[slot], compressions[slot],
+          0.0F};
       fixed[slot] = attributes.fixed[slot] != 0 ? 1 : 0;
     }
     initial_lengths_.assign(geometry.lengths.begin(), geometry.lengths.end());
@@ -322,12 +338,29 @@ class ResidentStep : private detail::ContactDetection {
       params.has_fluid = 1;
     }
     upload(StepBuffer::fluid_given, fluid_given);
+    // The table is validated to be square.
+    params.strain_count = static_cast<std::uint32_t>(
+        std::lround(std::sqrt(static_cast<double>(parameters.holds.size()))));
+    std::vector<std::uint32_t> strains(rates.size(), 0);
+    if (params.strain_count != 0) {
+      for (std::size_t slot = 0; slot < cell_count_; ++slot) {
+        const auto type = attributes.cell_types[slot];
+        if (type < 0 || static_cast<std::uint32_t>(type) >= params.strain_count) {
+          throw std::invalid_argument("a cell's type has no place in the table of holds");
+        }
+        strains[slot] = static_cast<std::uint32_t>(type);
+      }
+    }
+    upload(StepBuffer::strains, strains);
+    upload(StepBuffer::holds,
+           parameters.holds.empty() ? std::vector<float>(1, 0.0F) : parameters.holds);
     upload(StepBuffer::constraints, walls.constraints);
     // Each link group is a spring whose stiffness and strength are those of
     // its links together. Links of no strength hold nothing and make no rows.
     const auto held = parameters.adhesion.strength > 0.0F ? state.links() : std::span<const Link>{};
-    link_count_ = static_cast<std::uint32_t>(held.size());
-    std::vector<device::ContactLinkData> links(std::max<std::size_t>(held.size(), 1));
+    const auto joints = state.joints();
+    link_count_ = static_cast<std::uint32_t>(held.size() + joints.size());
+    std::vector<device::ContactLinkData> links(std::max<std::size_t>(link_count_, 1));
     for (std::size_t index = 0; index < held.size(); ++index) {
       const auto& link = held[index];
       const auto count = static_cast<float>(link.count);
@@ -337,6 +370,21 @@ class ResidentStep : private detail::ContactDetection {
           .pole = static_cast<float>(link.pole),
           .compliance = 1.0F / (count * parameters.adhesion.stiffness),
           .lower = -count * parameters.adhesion.strength,
+          .next = MS_STEP_NO_SECOND,
+          .padding = {},
+      };
+    }
+    // The joints of chains go after the links.
+    for (std::size_t index = 0; index < joints.size(); ++index) {
+      const auto& joint = joints[index];
+      links[held.size() + index] = {
+          .point = {},
+          .slot = state.cell(joint.cell).slot,
+          .pole = 1.0F,
+          .compliance = 1.0F / (joint_stiffness * parameters.contact_stiffness),
+          .lower = -std::numeric_limits<float>::infinity(),
+          .next = state.cell(joint.next).slot,
+          .padding = {},
       };
     }
     upload(StepBuffer::links, links);
@@ -575,6 +623,31 @@ void validate_contact_dynamics_parameters(const ContactDynamicsParameters& param
                            [](float value) { return std::isfinite(value) && value >= 0.0F; })) {
     throw std::invalid_argument("the crowding of a cell must be finite and not negative");
   }
+  if (!std::ranges::all_of(parameters.joint_strengths, [](float strength) {
+        return std::isfinite(strength) && strength >= 0.0F;
+      })) {
+    throw std::invalid_argument("the strength of a joint must be finite and not negative");
+  }
+  const auto& holds = parameters.holds;
+  const auto strains =
+      static_cast<std::size_t>(std::lround(std::sqrt(static_cast<double>(holds.size()))));
+  if (strains * strains != holds.size()) {
+    throw std::invalid_argument("the holds of cells on each other must form a square table");
+  }
+  for (std::size_t first = 0; first < strains; ++first) {
+    for (std::size_t second = 0; second < strains; ++second) {
+      const auto hold = holds[(first * strains) + second];
+      if (!std::isfinite(hold) || hold < 0.0F || hold != holds[(second * strains) + first]) {
+        throw std::invalid_argument(
+            "the holds of cells on each other must be finite, not negative, and mutual");
+      }
+      if (hold >= parameters.contact_stiffness * candidate_margin) {
+        throw std::invalid_argument(
+            "cells hold on to each other harder than a contact can pull: the force must stay "
+            "below 0.1 of the contact stiffness");
+      }
+    }
+  }
   if (!(parameters.axial_stiffness > 0.0F)) {
     throw std::invalid_argument("the axial stiffness of a cell must be positive");
   }
@@ -615,7 +688,7 @@ ContactDynamicsResult advance_contact_dynamics(WorldState& state, const Constrai
 
   // The state holds the step's starting geometry until the step succeeds.
   ResidentStep step(backend, state, constraints, parameters, drift, dt);
-  // The first substep is as long as the growth and drift bounds allow.
+  // The first substep is as long as the growth, swimming and drift bounds allow.
   const auto pieces = step.pieces(dt, drift.travel_limit);
   if (!std::isfinite(pieces)) {
     throw std::runtime_error("contact dynamics growth per step is not finite");
@@ -646,7 +719,11 @@ ContactDynamicsResult advance_contact_dynamics(WorldState& state, const Constrai
       result.report.halvings += halvings;
       if (length < shortest) {
         throw std::runtime_error("contact dynamics did not resolve the contacts of a substep of " +
-                                 std::to_string(failed));
+                                 std::to_string(failed) +
+                                 (parameters.holds.empty()
+                                      ? ""
+                                      : "; cells that hold on to each other may need a more "
+                                        "viscous fluid or less force"));
       }
       continue;
     }

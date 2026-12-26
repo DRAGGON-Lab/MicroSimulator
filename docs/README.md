@@ -55,6 +55,7 @@ The guides take one subject each, with models you can run:
 - [Growth and mechanics](guides/growth-and-mechanics.md): cell geometry, division rules, competing strains, and confinement.
 - [Gene circuits](guides/gene-circuits.md): intracellular species, dilution by growth, and feedback.
 - [Signaling](guides/signaling.md): diffusible signals, exchange across the membrane, and a quorum-sensing clock in a trap.
+- [Swimming and chemotaxis](guides/motility.md): runs, tumbles, and cells that climb a gradient.
 - [Plasmids and contacts](guides/plasmids-and-contacts.md): whole-number state, contact graphs, and conjugation.
 - [Analysis](guides/analysis.md): from checkpoints to tables and fields you can measure.
 - [Models in C++](guides/cpp.md): the same models from a program that links the library.

@@ -224,6 +224,10 @@
       {
         "addsLength": false,
         "anchors": false,
+        "cohesion": [],
+        "jointStrength": 0,
+        "diffusionInside": 1,
+        "tumblesInPlane": false,
         "assignment": [],
         "degradation": [],
         "divisionLength": {
@@ -346,9 +350,13 @@
           }
         ],
         "jitter": "XY",
+        "divisionAxis": "Same",
         "name": "E. coli",
         "partitions": [],
         "radius": 0.5,
+        "reactions": [],
+        "shares": [],
+        "shedding": [],
         "transitions": []
       }
     ],

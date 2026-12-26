@@ -50,6 +50,8 @@ struct SignalFluidGpu {
 // grid besides its levels.
 struct SignalOperatorGpu {
   const float* diffusion;
+  // The share of the diffusivity each site keeps, or null where all of it.
+  const float* diffusion_share;
   const float* fixed_values;
   const float* reaction_source;
   const float* reaction_loss;

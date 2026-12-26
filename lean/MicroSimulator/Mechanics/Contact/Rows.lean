@@ -48,7 +48,9 @@ A contact with unit normal `n` out of the first cell pushes that cell along `-n`
 along `n`. Its *lever* on a cell is the share of the cell's elongation that closes it: for a
 contact at `t l` along a centerline of length `l`, `|t| ≤ 1/2`, with outward normal `m`, it is
 `max(0, t ⟪p, m⟫)`. It is one half at a cap pushed along the axis and zero for a contact on the
-side.
+side. Both ends of a sphere's centerline are at its center, and of the two it is the one that
+elongation moves toward the contact that closes it, so the lever of a sphere is `|⟪p, m⟫| / 2`
+(`sphereLever_eq`).
 
 An overlap is closed over several substeps, at most `D` in each: the offset is held to `-D`. The
 compliance is raised in proportion, so the force of the overlap, offset over compliance, is the
@@ -60,6 +62,11 @@ center, with `σ = 1` at one pole and `-1` at the other. The lever is `σ p_e / 
 whether the force presses on the cell or pulls at it. With that lever the row opens exactly as fast
 as the end of the pole falls behind its anchor (`linkRow_opening`): elongation moves the end too,
 and it is resisted by the links like any other motion of the end.
+
+A joint of a chain holds the upper tip of one cell and the lower tip of the next together in the
+same way (`jointRow`). Its unit force is `-e` on the first and `e` on the second, and it opens as
+fast as the two tips part (`jointRow_opening`). The two forces add to nothing, and while the tips
+meet so do their torques about that point, so a joint moves no chain as a whole.
 -/
 
 @[expose] public section
@@ -119,6 +126,11 @@ section Definitions
 
 variable {K : Type*} [Neg K] [Mul K] [Div K]
 
+/-- **The lever of a contact on a sphere**, `|a| / 2`, for the part `a` of its normal along the
+axis the sphere elongates on. -/
+def sphereLever [Max K] [OfNat K 2] (a : K) : K :=
+  max (a / 2) (-(a / 2))
+
 /-- **The offset of a contact**: its signed distance `φ`, held to the most `D` that a substep
 closes. -/
 def recoveredOffset [Max K] (φ D : K) : K :=
@@ -130,6 +142,19 @@ def recoveredCompliance [LT K] [DecidableLT K] (c φ D : K) : K :=
   if φ < -D then c * D / -φ else c
 
 end Definitions
+
+/-- **The lever of a sphere is that of the end which elongation moves toward the contact**, the
+larger of those of its two ends. -/
+theorem sphereLever_eq (p m : ℝ³) :
+    sphereLever ⟪p, m⟫ = max (contactLever p m (1 / 2)) (contactLever p m (-(1 / 2))) := by
+  unfold sphereLever contactLever
+  rcases le_total 0 ⟪p, m⟫ with along | against
+  · rw [max_eq_left (by linarith), max_eq_right (by linarith : 0 ≤ 1 / 2 * ⟪p, m⟫),
+      max_eq_left (by linarith : -(1 / 2) * ⟪p, m⟫ ≤ 0), max_eq_left (by linarith)]
+    ring
+  · rw [max_eq_right (by linarith), max_eq_left (by linarith : 1 / 2 * ⟪p, m⟫ ≤ 0),
+      max_eq_right (by linarith : 0 ≤ -(1 / 2) * ⟪p, m⟫), max_eq_right (by linarith)]
+    ring
 
 /-- **The limit on recovery leaves the force of an overlap as it is.** -/
 theorem recoveredOffset_div_recoveredCompliance {c φ D : ℝ} (D_pos : 0 < D) :
@@ -171,6 +196,45 @@ theorem linkRow_opening {κ : Type*} [DecidableEq κ] (cell : κ) (p v ω : ℝ�
     Fin.sum_univ_three, cross_apply]
   fin_cases axis <;> simp <;> ring
 
+/-- **One axis of a joint** between the upper tip of the cell `cell`, of axis `p`, full length `L`,
+and the lower tip of the cell `next`, of axis `p'` and full length `L'`. The second tip is `offset`
+ahead of the first along the axis. -/
+noncomputable def jointRow {κ : Type*} [DecidableEq κ] (cell next : κ) (p p' : ℝ³) (L L' : ℝ)
+    (axis : Fin 3) (offset compliance : ℝ) (compliance_nonneg : 0 ≤ compliance) :
+    ContactRow κ where
+  force b := if b = cell then -EuclideanSpace.single axis 1 else
+    if b = next then EuclideanSpace.single axis 1 else 0
+  torque b := if b = cell then torqueOf ((L / 2) • p) (-EuclideanSpace.single axis 1) else
+    if b = next then torqueOf (-(L' / 2) • p') (EuclideanSpace.single axis 1) else 0
+  lever b := if b = cell then p axis / 2 else if b = next then p' axis / 2 else 0
+  offset := offset
+  compliance := compliance
+  compliance_nonneg := compliance_nonneg
+
+/-- **A joint opens as fast as its tips part.** In the velocities `v` and `v'`, the turnings `ω` and
+`ω'`, and the elongations `rate` and `rate'` of the two cells, the row opens at the velocity of the
+second tip, `v' - ω' × (L'/2) p' - (rate'/2) p'`, less that of the first, `v + ω × (L/2) p +
+(rate/2) p`, along the axis. -/
+theorem jointRow_opening {κ : Type*} [DecidableEq κ] {cell next : κ} (apart : next ≠ cell)
+    (p p' v v' ω ω' : ℝ³) (L L' rate rate' : ℝ) (axis : Fin 3) (offset compliance : ℝ)
+    (compliance_nonneg : 0 ≤ compliance) :
+    let row := jointRow cell next p p' L L' axis offset compliance compliance_nonneg
+    (⟪row.force cell, v⟫ + ⟪row.torque cell, ω⟫ - row.lever cell * rate) +
+        (⟪row.force next, v'⟫ + ⟪row.torque next, ω'⟫ - row.lever next * rate') =
+      ((v' - torqueOf ω' ((L' / 2) • p') - (rate' / 2) • p') -
+        (v + torqueOf ω ((L / 2) • p) + (rate / 2) • p)) axis := by
+  simp only [jointRow, ite_true, apart, ite_false, torqueOf, PiLp.inner_apply,
+    RCLike.inner_apply, conj_trivial, Fin.sum_univ_three, cross_apply]
+  fin_cases axis <;> simp <;> ring
+
+/-- **A joint pulls its two cells with opposite forces.** -/
+theorem jointRow_force_add {κ : Type*} [DecidableEq κ] {cell next : κ} (apart : next ≠ cell)
+    (p p' : ℝ³) (L L' : ℝ) (axis : Fin 3) (offset compliance : ℝ)
+    (compliance_nonneg : 0 ≤ compliance) :
+    let row := jointRow cell next p p' L L' axis offset compliance compliance_nonneg
+    row.force cell + row.force next = 0 := by
+  simp [jointRow, apart]
+
 /-! ## The load responses are continuous -/
 
 namespace LoadResponse
@@ -201,6 +265,8 @@ structure Colony (ι l κ : Type*) where
   h : ℝ
   /-- the contacts and the axes of the links -/
   row : ι ⊕ l × Fin 3 → ContactRow κ
+  /-- `H`, the most each contact pulls -/
+  hold : ι → ℝ
   /-- the most the links of each group carry together -/
   capacity : l → ℝ
   /-- what resists each cell -/
@@ -223,6 +289,8 @@ structure Colony (ι l κ : Type*) where
   ρ_nonneg : ∀ b, 0 ≤ ρ b
   /-- a load never lengthens a cell -/
   elastic_nonneg : ∀ b, 0 ≤ elastic b
+  /-- a hold pulls the cells together -/
+  hold_nonneg : ∀ j, 0 ≤ hold j
   /-- links carry force -/
   capacity_nonneg : ∀ group, 0 ≤ capacity group
 
@@ -324,7 +392,7 @@ noncomputable def problem : ContactProblem (ι ⊕ l × Fin 3) κ where
   elastic := colony.elastic
   held := colony.held
   c j := (colony.row j).compliance
-  allowed := allowedForces ι colony.capacity
+  allowed := allowedForces colony.hold colony.capacity
   h_pos := colony.h_pos
   posSemidef_A := colony.posSemidef_separation
   ρ_nonneg := colony.ρ_nonneg
@@ -332,7 +400,7 @@ noncomputable def problem : ContactProblem (ι ⊕ l × Fin 3) κ where
   c_nonneg j := (colony.row j).compliance_nonneg
   convex_allowed := convex_allowedForces
   isClosed_allowed := isClosed_allowedForces
-  nonempty_allowed := ⟨0, zero_mem_allowedForces colony.capacity_nonneg⟩
+  nonempty_allowed := ⟨0, zero_mem_allowedForces colony.hold_nonneg colony.capacity_nonneg⟩
 
 /-- **The gap of the problem is the gap the motion leaves**: the offset of a row, what the motion
 of the cells opens over the substep, what their change of length closes, and what the row's

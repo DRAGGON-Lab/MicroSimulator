@@ -1,0 +1,1355 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "chemotaxis"
+  },
+  "spec": {
+    "environment": {
+      "device": {
+        "boxes": [
+          {
+            "high": [
+              200.0,
+              60.0,
+              4.0
+            ],
+            "low": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          }
+        ],
+        "ports": [
+          {
+            "media": [
+              {
+                "name": "attractant",
+                "value": 0.0
+              }
+            ],
+            "side": "XLower"
+          },
+          {
+            "media": [
+              {
+                "name": "attractant",
+                "value": 10.0
+              }
+            ],
+            "side": "XUpper"
+          }
+        ],
+        "size": [
+          200.0,
+          60.0
+        ],
+        "type": "Layout"
+      },
+      "media": [
+        {
+          "diffusion": 800.0,
+          "signal": "attractant"
+        }
+      ]
+    },
+    "numerics": {
+      "lattice": {
+        "spacing": [
+          4.0,
+          4.0,
+          4.0
+        ]
+      }
+    },
+    "strains": [
+      {
+        "expression": [
+          {
+            "name": "remembered",
+            "value": {
+              "args": [
+                {
+                  "args": [
+                    {
+                      "args": [
+                        {
+                          "signal": "attractant"
+                        },
+                        {
+                          "args": [
+                            5.0,
+                            {
+                              "signal": "attractant"
+                            }
+                          ],
+                          "op": "Add"
+                        }
+                      ],
+                      "op": "Divide"
+                    },
+                    {
+                      "species": "remembered"
+                    }
+                  ],
+                  "op": "Subtract"
+                },
+                3.0
+              ],
+              "op": "Divide"
+            }
+          }
+        ],
+        "founders": [
+          {
+            "length": 1.0,
+            "position": [
+              10.0,
+              5.0,
+              2.0
+            ]
+          },
+          {
+            "direction": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "length": 1.0,
+            "position": [
+              10.0,
+              15.0,
+              2.0
+            ]
+          },
+          {
+            "length": 1.0,
+            "position": [
+              10.0,
+              25.0,
+              2.0
+            ]
+          },
+          {
+            "direction": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "length": 1.0,
+            "position": [
+              10.0,
+              35.0,
+              2.0
+            ]
+          },
+          {
+            "length": 1.0,
+            "position": [
+              10.0,
+              45.0,
+              2.0
+            ]
+          },
+          {
+            "direction": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "length": 1.0,
+            "position": [
+              10.0,
+              55.0,
+              2.0
+            ]
+          },
+          {
+            "direction": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "length": 1.0,
+            "position": [
+              20.0,
+              5.0,
+              2.0
+            ]
+          },
+          {
+            "length": 1.0,
+            "position": [
+              20.0,
+              15.0,
+              2.0
+            ]
+          },
+          {
+            "direction": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "length": 1.0,
+            "position": [
+              20.0,
+              25.0,
+              2.0
+            ]
+          },
+          {
+            "length": 1.0,
+            "position": [
+              20.0,
+              35.0,
+              2.0
+            ]
+          },
+          {
+            "direction": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "length": 1.0,
+            "position": [
+              20.0,
+              45.0,
+              2.0
+            ]
+          },
+          {
+            "length": 1.0,
+            "position": [
+              20.0,
+              55.0,
+              2.0
+            ]
+          },
+          {
+            "length": 1.0,
+            "position": [
+              30.0,
+              5.0,
+              2.0
+            ]
+          },
+          {
+            "direction": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "length": 1.0,
+            "position": [
+              30.0,
+              15.0,
+              2.0
+            ]
+          },
+          {
+            "length": 1.0,
+            "position": [
+              30.0,
+              25.0,
+              2.0
+            ]
+          },
+          {
+            "direction": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "length": 1.0,
+            "position": [
+              30.0,
+              35.0,
+              2.0
+            ]
+          },
+          {
+            "length": 1.0,
+            "position": [
+              30.0,
+              45.0,
+              2.0
+            ]
+          },
+          {
+            "direction": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "length": 1.0,
+            "position": [
+              30.0,
+              55.0,
+              2.0
+            ]
+          },
+          {
+            "direction": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "length": 1.0,
+            "position": [
+              40.0,
+              5.0,
+              2.0
+            ]
+          },
+          {
+            "length": 1.0,
+            "position": [
+              40.0,
+              15.0,
+              2.0
+            ]
+          },
+          {
+            "direction": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "length": 1.0,
+            "position": [
+              40.0,
+              25.0,
+              2.0
+            ]
+          },
+          {
+            "length": 1.0,
+            "position": [
+              40.0,
+              35.0,
+              2.0
+            ]
+          },
+          {
+            "direction": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "length": 1.0,
+            "position": [
+              40.0,
+              45.0,
+              2.0
+            ]
+          },
+          {
+            "length": 1.0,
+            "position": [
+              40.0,
+              55.0,
+              2.0
+            ]
+          },
+          {
+            "length": 1.0,
+            "position": [
+              50.0,
+              5.0,
+              2.0
+            ]
+          },
+          {
+            "direction": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "length": 1.0,
+            "position": [
+              50.0,
+              15.0,
+              2.0
+            ]
+          },
+          {
+            "length": 1.0,
+            "position": [
+              50.0,
+              25.0,
+              2.0
+            ]
+          },
+          {
+            "direction": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "length": 1.0,
+            "position": [
+              50.0,
+              35.0,
+              2.0
+            ]
+          },
+          {
+            "length": 1.0,
+            "position": [
+              50.0,
+              45.0,
+              2.0
+            ]
+          },
+          {
+            "direction": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "length": 1.0,
+            "position": [
+              50.0,
+              55.0,
+              2.0
+            ]
+          },
+          {
+            "direction": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "length": 1.0,
+            "position": [
+              60.0,
+              5.0,
+              2.0
+            ]
+          },
+          {
+            "length": 1.0,
+            "position": [
+              60.0,
+              15.0,
+              2.0
+            ]
+          },
+          {
+            "direction": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "length": 1.0,
+            "position": [
+              60.0,
+              25.0,
+              2.0
+            ]
+          },
+          {
+            "length": 1.0,
+            "position": [
+              60.0,
+              35.0,
+              2.0
+            ]
+          },
+          {
+            "direction": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "length": 1.0,
+            "position": [
+              60.0,
+              45.0,
+              2.0
+            ]
+          },
+          {
+            "length": 1.0,
+            "position": [
+              60.0,
+              55.0,
+              2.0
+            ]
+          },
+          {
+            "length": 1.0,
+            "position": [
+              70.0,
+              5.0,
+              2.0
+            ]
+          },
+          {
+            "direction": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "length": 1.0,
+            "position": [
+              70.0,
+              15.0,
+              2.0
+            ]
+          },
+          {
+            "length": 1.0,
+            "position": [
+              70.0,
+              25.0,
+              2.0
+            ]
+          },
+          {
+            "direction": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "length": 1.0,
+            "position": [
+              70.0,
+              35.0,
+              2.0
+            ]
+          },
+          {
+            "length": 1.0,
+            "position": [
+              70.0,
+              45.0,
+              2.0
+            ]
+          },
+          {
+            "direction": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "length": 1.0,
+            "position": [
+              70.0,
+              55.0,
+              2.0
+            ]
+          },
+          {
+            "direction": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "length": 1.0,
+            "position": [
+              80.0,
+              5.0,
+              2.0
+            ]
+          },
+          {
+            "length": 1.0,
+            "position": [
+              80.0,
+              15.0,
+              2.0
+            ]
+          },
+          {
+            "direction": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "length": 1.0,
+            "position": [
+              80.0,
+              25.0,
+              2.0
+            ]
+          },
+          {
+            "length": 1.0,
+            "position": [
+              80.0,
+              35.0,
+              2.0
+            ]
+          },
+          {
+            "direction": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "length": 1.0,
+            "position": [
+              80.0,
+              45.0,
+              2.0
+            ]
+          },
+          {
+            "length": 1.0,
+            "position": [
+              80.0,
+              55.0,
+              2.0
+            ]
+          },
+          {
+            "length": 1.0,
+            "position": [
+              90.0,
+              5.0,
+              2.0
+            ]
+          },
+          {
+            "direction": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "length": 1.0,
+            "position": [
+              90.0,
+              15.0,
+              2.0
+            ]
+          },
+          {
+            "length": 1.0,
+            "position": [
+              90.0,
+              25.0,
+              2.0
+            ]
+          },
+          {
+            "direction": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "length": 1.0,
+            "position": [
+              90.0,
+              35.0,
+              2.0
+            ]
+          },
+          {
+            "length": 1.0,
+            "position": [
+              90.0,
+              45.0,
+              2.0
+            ]
+          },
+          {
+            "direction": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "length": 1.0,
+            "position": [
+              90.0,
+              55.0,
+              2.0
+            ]
+          },
+          {
+            "direction": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "length": 1.0,
+            "position": [
+              100.0,
+              5.0,
+              2.0
+            ]
+          },
+          {
+            "length": 1.0,
+            "position": [
+              100.0,
+              15.0,
+              2.0
+            ]
+          },
+          {
+            "direction": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "length": 1.0,
+            "position": [
+              100.0,
+              25.0,
+              2.0
+            ]
+          },
+          {
+            "length": 1.0,
+            "position": [
+              100.0,
+              35.0,
+              2.0
+            ]
+          },
+          {
+            "direction": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "length": 1.0,
+            "position": [
+              100.0,
+              45.0,
+              2.0
+            ]
+          },
+          {
+            "length": 1.0,
+            "position": [
+              100.0,
+              55.0,
+              2.0
+            ]
+          },
+          {
+            "length": 1.0,
+            "position": [
+              110.0,
+              5.0,
+              2.0
+            ]
+          },
+          {
+            "direction": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "length": 1.0,
+            "position": [
+              110.0,
+              15.0,
+              2.0
+            ]
+          },
+          {
+            "length": 1.0,
+            "position": [
+              110.0,
+              25.0,
+              2.0
+            ]
+          },
+          {
+            "direction": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "length": 1.0,
+            "position": [
+              110.0,
+              35.0,
+              2.0
+            ]
+          },
+          {
+            "length": 1.0,
+            "position": [
+              110.0,
+              45.0,
+              2.0
+            ]
+          },
+          {
+            "direction": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "length": 1.0,
+            "position": [
+              110.0,
+              55.0,
+              2.0
+            ]
+          },
+          {
+            "direction": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "length": 1.0,
+            "position": [
+              120.0,
+              5.0,
+              2.0
+            ]
+          },
+          {
+            "length": 1.0,
+            "position": [
+              120.0,
+              15.0,
+              2.0
+            ]
+          },
+          {
+            "direction": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "length": 1.0,
+            "position": [
+              120.0,
+              25.0,
+              2.0
+            ]
+          },
+          {
+            "length": 1.0,
+            "position": [
+              120.0,
+              35.0,
+              2.0
+            ]
+          },
+          {
+            "direction": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "length": 1.0,
+            "position": [
+              120.0,
+              45.0,
+              2.0
+            ]
+          },
+          {
+            "length": 1.0,
+            "position": [
+              120.0,
+              55.0,
+              2.0
+            ]
+          },
+          {
+            "length": 1.0,
+            "position": [
+              130.0,
+              5.0,
+              2.0
+            ]
+          },
+          {
+            "direction": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "length": 1.0,
+            "position": [
+              130.0,
+              15.0,
+              2.0
+            ]
+          },
+          {
+            "length": 1.0,
+            "position": [
+              130.0,
+              25.0,
+              2.0
+            ]
+          },
+          {
+            "direction": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "length": 1.0,
+            "position": [
+              130.0,
+              35.0,
+              2.0
+            ]
+          },
+          {
+            "length": 1.0,
+            "position": [
+              130.0,
+              45.0,
+              2.0
+            ]
+          },
+          {
+            "direction": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "length": 1.0,
+            "position": [
+              130.0,
+              55.0,
+              2.0
+            ]
+          },
+          {
+            "direction": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "length": 1.0,
+            "position": [
+              140.0,
+              5.0,
+              2.0
+            ]
+          },
+          {
+            "length": 1.0,
+            "position": [
+              140.0,
+              15.0,
+              2.0
+            ]
+          },
+          {
+            "direction": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "length": 1.0,
+            "position": [
+              140.0,
+              25.0,
+              2.0
+            ]
+          },
+          {
+            "length": 1.0,
+            "position": [
+              140.0,
+              35.0,
+              2.0
+            ]
+          },
+          {
+            "direction": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "length": 1.0,
+            "position": [
+              140.0,
+              45.0,
+              2.0
+            ]
+          },
+          {
+            "length": 1.0,
+            "position": [
+              140.0,
+              55.0,
+              2.0
+            ]
+          },
+          {
+            "length": 1.0,
+            "position": [
+              150.0,
+              5.0,
+              2.0
+            ]
+          },
+          {
+            "direction": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "length": 1.0,
+            "position": [
+              150.0,
+              15.0,
+              2.0
+            ]
+          },
+          {
+            "length": 1.0,
+            "position": [
+              150.0,
+              25.0,
+              2.0
+            ]
+          },
+          {
+            "direction": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "length": 1.0,
+            "position": [
+              150.0,
+              35.0,
+              2.0
+            ]
+          },
+          {
+            "length": 1.0,
+            "position": [
+              150.0,
+              45.0,
+              2.0
+            ]
+          },
+          {
+            "direction": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "length": 1.0,
+            "position": [
+              150.0,
+              55.0,
+              2.0
+            ]
+          },
+          {
+            "direction": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "length": 1.0,
+            "position": [
+              160.0,
+              5.0,
+              2.0
+            ]
+          },
+          {
+            "length": 1.0,
+            "position": [
+              160.0,
+              15.0,
+              2.0
+            ]
+          },
+          {
+            "direction": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "length": 1.0,
+            "position": [
+              160.0,
+              25.0,
+              2.0
+            ]
+          },
+          {
+            "length": 1.0,
+            "position": [
+              160.0,
+              35.0,
+              2.0
+            ]
+          },
+          {
+            "direction": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "length": 1.0,
+            "position": [
+              160.0,
+              45.0,
+              2.0
+            ]
+          },
+          {
+            "length": 1.0,
+            "position": [
+              160.0,
+              55.0,
+              2.0
+            ]
+          },
+          {
+            "length": 1.0,
+            "position": [
+              170.0,
+              5.0,
+              2.0
+            ]
+          },
+          {
+            "direction": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "length": 1.0,
+            "position": [
+              170.0,
+              15.0,
+              2.0
+            ]
+          },
+          {
+            "length": 1.0,
+            "position": [
+              170.0,
+              25.0,
+              2.0
+            ]
+          },
+          {
+            "direction": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "length": 1.0,
+            "position": [
+              170.0,
+              35.0,
+              2.0
+            ]
+          },
+          {
+            "length": 1.0,
+            "position": [
+              170.0,
+              45.0,
+              2.0
+            ]
+          },
+          {
+            "direction": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "length": 1.0,
+            "position": [
+              170.0,
+              55.0,
+              2.0
+            ]
+          },
+          {
+            "direction": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "length": 1.0,
+            "position": [
+              180.0,
+              5.0,
+              2.0
+            ]
+          },
+          {
+            "length": 1.0,
+            "position": [
+              180.0,
+              15.0,
+              2.0
+            ]
+          },
+          {
+            "direction": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "length": 1.0,
+            "position": [
+              180.0,
+              25.0,
+              2.0
+            ]
+          },
+          {
+            "length": 1.0,
+            "position": [
+              180.0,
+              35.0,
+              2.0
+            ]
+          },
+          {
+            "direction": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "length": 1.0,
+            "position": [
+              180.0,
+              45.0,
+              2.0
+            ]
+          },
+          {
+            "length": 1.0,
+            "position": [
+              180.0,
+              55.0,
+              2.0
+            ]
+          },
+          {
+            "length": 1.0,
+            "position": [
+              190.0,
+              5.0,
+              2.0
+            ]
+          },
+          {
+            "direction": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "length": 1.0,
+            "position": [
+              190.0,
+              15.0,
+              2.0
+            ]
+          },
+          {
+            "length": 1.0,
+            "position": [
+              190.0,
+              25.0,
+              2.0
+            ]
+          },
+          {
+            "direction": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "length": 1.0,
+            "position": [
+              190.0,
+              35.0,
+              2.0
+            ]
+          },
+          {
+            "length": 1.0,
+            "position": [
+              190.0,
+              45.0,
+              2.0
+            ]
+          },
+          {
+            "direction": [
+              -1.0,
+              0.0,
+              0.0
+            ],
+            "length": 1.0,
+            "position": [
+              190.0,
+              55.0,
+              2.0
+            ]
+          }
+        ],
+        "name": "swimmer",
+        "swimming": 20.0,
+        "tumblesInPlane": true,
+        "tumbling": {
+          "args": [
+            1.0,
+            {
+              "args": [
+                {
+                  "args": [
+                    -15.0,
+                    {
+                      "args": [
+                        {
+                          "args": [
+                            {
+                              "signal": "attractant"
+                            },
+                            {
+                              "args": [
+                                5.0,
+                                {
+                                  "signal": "attractant"
+                                }
+                              ],
+                              "op": "Add"
+                            }
+                          ],
+                          "op": "Divide"
+                        },
+                        {
+                          "species": "remembered"
+                        }
+                      ],
+                      "op": "Subtract"
+                    }
+                  ],
+                  "op": "Multiply"
+                }
+              ],
+              "op": "Exponential"
+            }
+          ],
+          "op": "Multiply"
+        }
+      }
+    ],
+    "title": "chemotaxis",
+    "units": {
+      "time": "s"
+    }
+  }
+}

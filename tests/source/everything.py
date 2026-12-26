@@ -7,6 +7,8 @@ def build(context: ms.ModelContext) -> ms.Model:
     extracellular_cue = ms.Signal("Extracellular cue")
     ratio = ms.Species("ratio")
     copies = ms.Property("copies")
+    messages = ms.Property("messages")
+    a_pair = ms.Property("a pair")
     e_coli_k_12 = (
         ms.Strain("E. coli K-12")
         .with_radius(0.4)
@@ -23,9 +25,19 @@ def build(context: ms.ModelContext) -> ms.Model:
             ms.Jitter.XYZ,
         )
         .splitting_at(ms.uniform(0.4, 0.6))
+        .reorienting(ms.DivisionAxis.ACROSS)
         .inheriting([gfp], ms.uniform(0.9, 1.1))
         .partitioning([copies])
+        .sharing([messages])
+        .reacts({messages: 1}, copies * 0.5)
+        .reacts({messages: -2, a_pair: 1}, messages * (messages - 1))
         .anchoring()
+        .swims(ms.cell.length * 0.1)
+        .tumbles_in_plane(ms.select(gfp > 1, 0.1, 1))
+        .sticks_to(ms.Strain("E. coli K-12"), 4)
+        .sticks_to(ms.Strain("other"), 1.5)
+        .slows_diffusion(0.25)
+        .sheds(ms.Strain("other"), 0.5)
         .dies_when(((ms.cell.length <= 0.5) | (copies != 3)) & (ms.cell.y != -2))
         .starting_with(gfp, ms.Distribution(1).at_least(0))
         .starting_with(copies, 10)
@@ -35,7 +47,11 @@ def build(context: ms.ModelContext) -> ms.Model:
         )
         .becomes(ms.Strain("other"), ms.when(copies < 1))
     )
-    other = ms.Strain("other").grows(0.25)
+    other = (
+        ms.Strain("other")
+        .grows(0.25)
+        .chains(800)
+    )
     device = (
         ms.Layout(
             boxes=[((0, 0, 0), (40, 20, 2)), ((40, 5, 0), (80, 15, 2))],

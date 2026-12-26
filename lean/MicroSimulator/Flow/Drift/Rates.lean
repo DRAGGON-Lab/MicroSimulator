@@ -1,5 +1,6 @@
 module
 
+public import MicroSimulator.Coordinates /- dotThree, crossThree, unitVector -/
 public import MicroSimulator.Flow.Drift.Jeffery /- jefferyRate, shapeFactor -/
 public import MicroSimulator.Flow.Drift.Sampling /- velocityAt, gradientAt -/
 public import MicroSimulator.Grid.Examples /- scatter -/
@@ -39,15 +40,6 @@ section Definitions
 
 variable {K : Type*} [Zero K] [One K] [Add K] [Sub K] [Mul K] [Div K] [OfNat K 2]
 
-/-- **The sum over the three axes** of the products of two vectors. -/
-def dotThree (a b : Fin 3 → K) : K := a 0 * b 0 + a 1 * b 1 + a 2 * b 2
-
-/-- **The cross product.** -/
-def crossThree (a b : Fin 3 → K) : Fin 3 → K
-  | 0 => a 1 * b 2 - a 2 * b 1
-  | 1 => a 2 * b 0 - a 0 * b 2
-  | 2 => a 0 * b 1 - a 1 * b 0
-
 /-- **The rate at which an axis turns** in a velocity gradient `G`, whose entry `G i j` is the
 derivative of component `i` along axis `j`. -/
 def turningRate (lam : K) (G : Fin 3 → Fin 3 → K) (p : Fin 3 → K) : Fin 3 → K :=
@@ -60,11 +52,6 @@ def turningRate (lam : K) (G : Fin 3 → Fin 3 → K) (p : Fin 3 → K) : Fin 3 
 def rodShape (L r : K) : K :=
   let aspect := (L + 2 * r) / (2 * r)
   (aspect * aspect - 1) / (aspect * aspect + 1)
-
-/-- **The unit vector along a vector**, or zero where it has no direction. -/
-def unitVector [LT K] [DecidableLT K] (root : K → K) (v : Fin 3 → K) : Fin 3 → K :=
-  let length := root (dotThree v v)
-  fun i => if 0 < length then v i / length else 0
 
 /-- **One midpoint step** of a point that the velocity field `u` carries. -/
 def midpoint (u : (Fin 3 → K) → Fin 3 → K) (Δt : K) (x : Fin 3 → K) : Fin 3 → K :=
@@ -131,24 +118,6 @@ theorem midpointStep_affine (A : Matrix (Fin 3) (Fin 3) ℝ) (c x : Fin 3 → �
     ring
   simp only [half, mulVec_add, mulVec_smul]
   module
-
-/-- **A vector with a direction gives a unit vector.** -/
-theorem dotThree_unitVector {v : Fin 3 → ℝ} (directed : 0 < dotThree v v) :
-    dotThree (unitVector Real.sqrt v) (unitVector Real.sqrt v) = 1 := by
-  have length_pos := Real.sqrt_pos.mpr directed
-  have square := Real.mul_self_sqrt directed.le
-  have scaled : dotThree (unitVector Real.sqrt v) (unitVector Real.sqrt v) =
-      dotThree v v / (√(dotThree v v) * √(dotThree v v)) := by
-    simp only [unitVector, length_pos, ↓reduceIte]
-    generalize √(dotThree v v) = length at length_pos
-    simp only [dotThree]
-    field_simp
-  rw [scaled, square, div_self directed.ne']
-
-/-- **The cross product is Mathlib's.** -/
-theorem crossThree_eq (a b : Fin 3 → ℝ) : crossThree a b = a ⨯₃ b := by
-  ext i
-  fin_cases i <;> simp [crossThree, cross_apply]
 
 /-- A unit axis `p` turning at a rate `d` across it rotates at the angular velocity `p ⨯ d`:
 that rotation turns the axis at `d`. -/

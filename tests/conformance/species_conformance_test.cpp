@@ -25,7 +25,7 @@ bool close(float actual, float expected) {
 microsimulator::RatePlan make_plan() {
   using enum microsimulator::RateOp;
   return microsimulator::RatePlan(
-      species_count, 0,
+      species_count, 0, 0,
       {
           {.operation = species, .first = 0},
           {.operation = species, .first = 1},
@@ -128,7 +128,7 @@ void run_non_finite_rejection(microsimulator::BackendKind backend, std::uint32_t
   const auto id = simulation.add_cell(cell);
   using enum microsimulator::RateOp;
   simulation.set_rate_plan(
-      microsimulator::RatePlan(1, 0,
+      microsimulator::RatePlan(1, 0, 0,
                                       {
                                           {.operation = constant, .value = 0.0F},
                                           {.operation = divide, .first = 0, .second = 0},

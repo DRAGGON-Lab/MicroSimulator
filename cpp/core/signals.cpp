@@ -229,6 +229,34 @@ FaceClosure face_closure(const SignalGridSpec& spec, std::uint32_t x, std::uint3
   return closure;
 }
 
+// The share of the diffusivity that each of a site's six faces keeps. A face
+// between two sites keeps the harmonic mean of theirs, which carries the flux
+// of two half spacings in series, and one on the exterior keeps the site's.
+struct FaceShare {
+  std::array<float, 3> lower{1.0F, 1.0F, 1.0F};
+  std::array<float, 3> upper{1.0F, 1.0F, 1.0F};
+};
+
+FaceShare face_share(const SignalGridSpec& spec, std::uint32_t x, std::uint32_t y,
+                     std::uint32_t z) {
+  FaceShare shares;
+  if (spec.diffusion_share.empty()) {
+    return shares;
+  }
+  const auto own = spec.diffusion_share[flat_site(spec.shape, x, y, z)];
+  const auto with = [&](std::uint32_t nx, std::uint32_t ny, std::uint32_t nz) {
+    const auto other = spec.diffusion_share[flat_site(spec.shape, nx, ny, nz)];
+    const auto both = own + other;
+    return both > 0.0F ? 2.0F * own * other / both : 0.0F;
+  };
+  shares.lower = {x == 0 ? own : with(x - 1, y, z), y == 0 ? own : with(x, y - 1, z),
+                  z == 0 ? own : with(x, y, z - 1)};
+  shares.upper = {x + 1 == spec.shape.x ? own : with(x + 1, y, z),
+                  y + 1 == spec.shape.y ? own : with(x, y + 1, z),
+                  z + 1 == spec.shape.z ? own : with(x, y, z + 1)};
+  return shares;
+}
+
 float signal_operator_diagonal(const SignalGridSpec& spec, std::size_t signal, std::uint32_t x,
                                std::uint32_t y, std::uint32_t z) {
   if (solid_at(spec, x, y, z)) {
@@ -238,6 +266,7 @@ float signal_operator_diagonal(const SignalGridSpec& spec, std::size_t signal, s
   const std::array<float, 3> spacing{spec.spacing.x, spec.spacing.y, spec.spacing.z};
   const auto faces = face_velocities(spec, x, y, z);
   const auto closure = face_closure(spec, x, y, z);
+  const auto share = face_share(spec, x, y, z);
   float diagonal = 0.0F;
   for (std::size_t axis = 0; axis < dimensions.size(); ++axis) {
     if (dimensions[axis] == 1) {
@@ -245,12 +274,12 @@ float signal_operator_diagonal(const SignalGridSpec& spec, std::size_t signal, s
     }
     const auto inverse_spacing = 1.0F / spacing[axis];
     const auto diffusion_scale = spec.diffusion[signal] * inverse_spacing * inverse_spacing;
-    diagonal -= 2.0F * diffusion_scale;
+    diagonal -= diffusion_scale * (share.lower[axis] + share.upper[axis]);
     if (closure.lower[axis]) {
-      diagonal += diffusion_scale;
+      diagonal += diffusion_scale * share.lower[axis];
     }
     if (closure.upper[axis]) {
-      diagonal += diffusion_scale;
+      diagonal += diffusion_scale * share.upper[axis];
     }
     if (!closure.upper[axis] && faces.upper[axis] > 0.0F) {
       diagonal -= faces.upper[axis] * inverse_spacing;
@@ -526,6 +555,15 @@ void SignalGridSpec::validate_lattice() const {
         throw std::invalid_argument(
             "signal grid wall distance must be positive at fluid sites and at no others");
       }
+    }
+  }
+  if (!diffusion_share.empty()) {
+    if (diffusion_share.size() != site_count()) {
+      throw std::invalid_argument("signal grid diffusion share must cover every site");
+    }
+    if (!std::ranges::all_of(diffusion_share,
+                             [](float share) { return share >= 0.0F && share <= 1.0F; })) {
+      throw std::invalid_argument("signal grid diffusion share must lie between zero and one");
     }
   }
   if (velocity_field.has_value()) {
@@ -877,6 +915,17 @@ void SignalGrid::set_reaction(std::optional<SignalGridAffineReaction> reaction) 
   revision_ = next_revision();
 }
 
+void SignalGrid::set_diffusion_share(std::vector<float> share) {
+  std::swap(spec_.diffusion_share, share);
+  try {
+    spec_.validate();
+  } catch (...) {
+    std::swap(spec_.diffusion_share, share);
+    throw;
+  }
+  revision_ = next_revision();
+}
+
 void SignalGrid::validate() const {
   spec_.validate();
   validate_signal_levels(spec_, levels_);
@@ -915,6 +964,7 @@ void transport_rates_into(const SignalGrid& grid, std::span<const float> levels,
         }
         const auto faces = face_velocities(spec, x, y, z);
         const auto closure = face_closure(spec, x, y, z);
+        const auto share = face_share(spec, x, y, z);
         std::array<float, 3> lower{};
         std::array<float, 3> upper{};
         lower[0] = x == 0 ? boundary_value(spec.x_lower, signal, current, y, z)
@@ -943,8 +993,10 @@ void transport_rates_into(const SignalGrid& grid, std::span<const float> levels,
             upper[axis] = current;
           }
           const auto inverse_spacing = 1.0F / spacing[axis];
-          rate += diffusion * (lower[axis] - (2.0F * current) + upper[axis]) * inverse_spacing *
-                  inverse_spacing;
+          rate += diffusion *
+                  ((share.lower[axis] * (lower[axis] - current)) +
+                   (share.upper[axis] * (upper[axis] - current))) *
+                  inverse_spacing * inverse_spacing;
           auto lower_flux = faces.lower[axis] >= 0.0F ? faces.lower[axis] * lower[axis]
                                                       : faces.lower[axis] * current;
           auto upper_flux = faces.upper[axis] >= 0.0F ? faces.upper[axis] * current
@@ -1177,6 +1229,7 @@ std::vector<double> signal_boundary_amounts(const SignalGridSpec& spec,
         }
         const auto outside = boundary.values_at(first, second);
         const auto site = flat_site(spec.shape, at[0], at[1], at[2]);
+        const double share = spec.diffusion_share.empty() ? 1.0 : spec.diffusion_share[site];
         for (std::size_t signal = 0; signal < signal_count; ++signal) {
           const auto velocities = face_velocities(spec, at[0], at[1], at[2]);
           // Positive along the axis: into the grid through a lower face and
@@ -1187,8 +1240,8 @@ std::vector<double> signal_boundary_amounts(const SignalGridSpec& spec,
           const double level = after[index];
           const auto inward = upper ? -velocity : velocity;
           const auto carried = inward >= 0.0 ? inward * reservoir : inward * level;
-          const auto diffused =
-              static_cast<double>(spec.diffusion[signal]) * (reservoir - level) / spacing[axis];
+          const auto diffused = share * static_cast<double>(spec.diffusion[signal]) *
+                                (reservoir - level) / spacing[axis];
           amounts[(region * signal_count) + signal] +=
               static_cast<double>(dt) * area * (diffused + carried);
         }

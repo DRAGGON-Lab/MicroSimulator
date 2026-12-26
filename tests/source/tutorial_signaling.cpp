@@ -6,7 +6,7 @@ ms::ModelBuilder build() {
   const ms::Species signal_inside{"signal inside"};
   const ms::Signal signal_{"signal"};
   auto cell_ = ms::Strain{"cell"}
-    .grows(2.0F)
+    .grows(1.4F)
     .expresses(
       signal_inside,
       1.0F + 0.1F * (signal_ - signal_inside) * ms::cell::surface_area / 64.0F

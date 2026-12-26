@@ -12,10 +12,13 @@
 #include <type_traits>
 #include <unordered_set>
 
+#include "core/crowding.hpp"
+#include "core/division.hpp"
 #include "core/flow_grid.hpp"
 #include "core/model_access.hpp"
 #include "core/model_documents.hpp"
 #include "core/random.hpp"
+#include "core/shedding.hpp"
 #include "core/step_rollback.hpp"
 #include "microsimulator/checkpoint_file.hpp"
 
@@ -68,12 +71,6 @@ void collect(const Expr& expression, SymbolTable& symbols) {
   }
 }
 
-// What an expression may read where it is used.
-struct Allowed {
-  bool properties{true};
-  bool volume_change{false};
-};
-
 // The path of a strain's member within a model document's spec.
 [[nodiscard]] std::string strain_path(std::size_t index, std::string_view member = {}) {
   auto path = ".strains[" + std::to_string(index) + "]";
@@ -85,8 +82,9 @@ struct Allowed {
 }
 
 // Checks one declared expression, and says where it was declared, in words
-// and as a document path, when it cannot run.
-void check(const Expr& expression, const SymbolTable& symbols, Allowed allowed,
+// and as a document path,
+// when it cannot run. Only the rates of a step may read the volume change.
+void check(const Expr& expression, const SymbolTable& symbols, bool in_step,
            const std::string& where, const std::string& path) {
   const auto fail = [&](const std::string& why) { throw ModelError(where + ": " + why, path); };
   const auto visit = [&](const auto& self, const Expr& node) -> void {
@@ -96,13 +94,8 @@ void check(const Expr& expression, const SymbolTable& symbols, Allowed allowed,
           fail("it reads signal '" + node.symbol() + "', which no device carries");
         }
         break;
-      case RateOp::property:
-        if (!allowed.properties) {
-          fail("it reads property '" + node.symbol() + "', and a rate cannot read a cell property");
-        }
-        break;
       case RateOp::cell_volume_change_rate:
-        if (!allowed.volume_change) {
+        if (!in_step) {
           fail("it reads the volume change rate, which exists only inside a step's rates");
         }
         break;
@@ -130,6 +123,27 @@ void check(const Expr& expression, const SymbolTable& symbols, Allowed allowed,
   }
   return result;
 }
+
+// A kind of matrix that the cells of a strain shed, and the output of the
+// rules that holds its rate.
+struct SheddingRule {
+  std::size_t strain;
+  std::size_t matrix;
+  std::size_t output;
+};
+
+// One particle that a cell sheds in this step, under one of the rules.
+struct ShedParticle {
+  CellId cell;
+  std::size_t matrix;
+  std::size_t item;
+  std::uint32_t particle;
+};
+
+// The most particles that a cell sheds in a step under one rule, and how many
+// places are tried for each.
+constexpr std::uint32_t max_particles_shed = 1000;
+constexpr std::uint32_t shedding_attempts = 8;
 
 template <typename Symbol>
 [[nodiscard]] const Expr* find_rule(const std::vector<std::pair<Symbol, Expr>>& rules,
@@ -198,8 +212,16 @@ struct Model::Impl {
   std::optional<std::size_t> removal_output;
   std::optional<std::size_t> division_output;
   std::vector<ConditionTransition> condition_transitions;
+  std::vector<SheddingRule> shedding_rules;
   // The signal each degradation output removes.
   std::vector<std::pair<std::size_t, std::size_t>> degradation_outputs;
+  // Whether a strain slows diffusion in a model that carries signals.
+  bool slowed_diffusion{false};
+  // Evaluated for the cells that are about to move.
+  CellRulePlan motility;
+  std::optional<std::size_t> swimming_output;
+  std::optional<std::size_t> tumbling_output;
+  ReactionPlan reactions;
   CellRulePlan assignments;
   std::vector<std::size_t> assigned_species;
   bool contact_transitions{false};
@@ -271,16 +293,29 @@ struct Model::Impl {
   }
   void adopt(const SimulationCheckpoint& checkpoint);
   void add_founders();
+  // Adds a cell of a strain, with what the strain's rules give a new cell.
+  void add_founder(std::size_t index, const Founder& founder);
+  // The particles of matrix that cells shed over a step, by the rates in
+  // `values`, and their places beside the cells.
+  [[nodiscard]] std::vector<ShedParticle> matrix_to_shed(std::span<const float> values,
+                                                         float dt) const;
+  void shed_matrix(std::vector<ShedParticle> shed);
   void set_boundaries(SignalGridSpec& spec, double time) const;
   void apply_inlets();
   void apply_assignments();
-  void refresh_degradation(std::span<const float> values);
+  void refresh_medium(std::span<const float> values);
+  [[nodiscard]] std::vector<float> volumes_per_biomass(const DepositCells& cells) const;
   // The cells of the model as a deposit takes them, in slot order.
   [[nodiscard]] DepositCells deposit_cells() const;
   // Sets what the next contact step takes from the grid around each cell:
   // what crowding multiplies the fluid's drag by, and the fluid's velocity,
   // averaged as the cell's force on the fluid is spread.
+  // Turns the cells that tumble over `dt` and gives the speed at which each
+  // cell swims, by slot, or nothing where no strain swims.
+  [[nodiscard]] std::vector<float> steer_cells(float dt);
   void sample_surroundings(ContactDynamicsParameters& motion);
+  // Plays the reactions of every cell out over `dt`.
+  void react(float dt);
   // Solves the device's flow with what its cells exert on it.
   void solve_flow(const FlowDrag& cells);
   // The flow through the ports of a layout's grid, with what cells exert.
@@ -312,7 +347,8 @@ struct Model::Impl {
   void advance_reservoirs(float dt, std::span<const double> overflows, const StepReport& report);
   // Deposits what the last contact step's cells exert on the fluid, and
   // solves the flow again when it is due.
-  void couple_flow(const ContactDynamicsResult& motion, StepReport& report);
+  void couple_flow(const ContactDynamicsResult& motion, std::span<const float> swim_speeds,
+                   StepReport& report);
   void divide(CellId parent_id);
   void settle_daughter(CellId id, const CellSnapshot& parent);
   [[nodiscard]] float division_target(const StrainRules& rules, CellId id, float length) const;
@@ -372,6 +408,61 @@ void Model::Impl::validate_definition() const {
         }
       }
     }
+    if (rules.joint_strength > 0.0F) {
+      const auto refuse = [&](const char* why) {
+        throw ModelError("strain '" + rules.name + "' grows in chains, " + why,
+                         strain_path(index, "jointStrength"));
+      };
+      if (!definition.mechanics.has_value()) {
+        refuse("which needs the model's mechanics");
+      }
+      if (rules.division_axis != DivisionAxis::same) {
+        refuse("so its daughters must keep their parent's axis");
+      }
+      if (rules.tumbling.has_value()) {
+        refuse("so its cells cannot tumble");
+      }
+    }
+    for (std::size_t item = 0; item < rules.shedding.size(); ++item) {
+      const auto& matrix = rules.shedding[item].first;
+      const auto refuse = [&](const std::string& why) {
+        throw ModelError("strain '" + rules.name + "' sheds '" + matrix + "', " + why,
+                         strain_path(index, "shedding") + "[" + std::to_string(item) + "].name");
+      };
+      if (!names.contains(matrix)) {
+        refuse("which the model does not inoculate");
+      }
+      if (matrix == rules.name) {
+        refuse("which is itself");
+      }
+      if (!definition.mechanics.has_value()) {
+        refuse("which needs the model's mechanics");
+      }
+    }
+    for (std::size_t item = 0; item < rules.cohesion.size(); ++item) {
+      const auto& target = rules.cohesion[item].first;
+      const auto path = strain_path(index, "cohesion") + "[" + std::to_string(item) + "].name";
+      if (!names.contains(target)) {
+        throw ModelError("strain '" + rules.name + "' holds on to '" + target +
+                             "', which the model does not inoculate",
+                         path);
+      }
+      if (!definition.mechanics.has_value()) {
+        throw ModelError("strain '" + rules.name +
+                             "' holds on to other cells, which needs the model's mechanics",
+                         path);
+      }
+      for (std::size_t other = 0; other < index; ++other) {
+        const auto& earlier = definition.strains[other].rules();
+        if (earlier.name == target &&
+            std::ranges::contains(earlier.cohesion, rules.name,
+                                  &std::pair<std::string, float>::first)) {
+          throw ModelError("strains '" + target + "' and '" + rules.name +
+                               "' both state how hard they hold on to each other",
+                           path);
+        }
+      }
+    }
   }
   if (definition.degradation_interval == 0) {
     throw ModelError("degradation must be refreshed at least every step",
@@ -412,6 +503,28 @@ void Model::Impl::validate_definition() const {
     for (const auto& group : rules.partitions) {
       for (const auto& property : group) {
         reject_reserved(property.name, "partitions");
+        if (std::ranges::find(rules.shares, property.name, &Property::name) != rules.shares.end()) {
+          throw ModelError("strain '" + rules.name + "' both copies and shares out '" +
+                               property.name + "' at division",
+                           strain_path(index, "shares"));
+        }
+      }
+    }
+    for (const auto& property : rules.shares) {
+      reject_reserved(property.name, "shares");
+    }
+    for (const auto& reaction : rules.reactions) {
+      if (reaction.changes.empty()) {
+        throw ModelError("a reaction of strain '" + rules.name + "' changes nothing",
+                         strain_path(index, "reactions"));
+      }
+      for (const auto& [property, amount] : reaction.changes) {
+        reject_reserved(property.name, "reactions");
+        if (!std::isfinite(amount) || amount != std::round(amount)) {
+          throw ModelError("a reaction of strain '" + rules.name + "' changes '" + property.name +
+                               "' by an amount that is not a whole number",
+                           strain_path(index, "reactions"));
+        }
       }
     }
     for (const auto& founder : definition.founders[index]) {
@@ -472,13 +585,26 @@ void Model::Impl::declare_symbols() {
         add_name(symbols.properties, property.name);
       }
     }
+    for (const auto& property : rules.shares) {
+      add_name(symbols.properties, property.name);
+    }
+    for (const auto& reaction : rules.reactions) {
+      for (const auto& [property, amount] : reaction.changes) {
+        add_name(symbols.properties, property.name);
+      }
+      collect(reaction.propensity, symbols);
+    }
     for (const auto& [signal, rate] : rules.exchange) {
       collect(rate, symbols);
     }
     for (const auto& [signal, rate] : rules.degradation) {
       collect(rate, symbols);
     }
-    for (const auto* rule : {&rules.growth, &rules.division_condition, &rules.death}) {
+    for (const auto& [matrix, rate] : rules.shedding) {
+      collect(rate, symbols);
+    }
+    for (const auto* rule : {&rules.growth, &rules.swimming, &rules.tumbling,
+                             &rules.division_condition, &rules.death}) {
       if (rule->has_value()) {
         collect(**rule, symbols);
       }
@@ -564,7 +690,7 @@ void Model::Impl::compile() {
 
   // The rates of a step: each species' rate of change and each signal's
   // exchange with the cells.
-  const Allowed rate{.properties = false, .volume_change = true};
+  constexpr bool rate = true;
   ExprCompiler rate_compiler(symbols);
   std::vector<std::uint32_t> species_outputs;
   for (const auto& species : symbols.species) {
@@ -600,12 +726,12 @@ void Model::Impl::compile() {
   }
   if (!symbols.signals.empty() || !symbols.species.empty()) {
     simulation->set_rate_plan(RatePlan(symbols.species.size(), symbols.signals.size(),
-                                       rate_compiler.take_instructions(),
+                                       symbols.properties.size(), rate_compiler.take_instructions(),
                                        std::move(species_outputs), std::move(signal_outputs)));
   }
 
   // What is decided for each cell before a step.
-  const Allowed rule{.properties = true, .volume_change = false};
+  constexpr bool rule = false;
   ExprCompiler compiler(symbols);
   std::vector<std::uint32_t> outputs;
   const auto emit = [&](const Expr& expression) {
@@ -668,6 +794,16 @@ void Model::Impl::compile() {
       }
     }
   }
+  for (std::size_t index = 0; index < strain_count; ++index) {
+    for (const auto& [matrix, rate] : strain(index).shedding) {
+      check(rate, symbols, rule, said(index, "sheds '" + matrix + "'"),
+            strain_path(index, "shedding"));
+      shedding_rules.push_back({index, index_of(strain_names, matrix), emit(rate)});
+    }
+  }
+  for (std::size_t index = 0; index < strain_count; ++index) {
+    slowed_diffusion |= !symbols.signals.empty() && strain(index).diffusion_inside < 1.0F;
+  }
   for (std::size_t signal = 0; signal < symbols.signals.size(); ++signal) {
     std::vector<std::optional<Expr>> per_strain(strain_count);
     bool any = false;
@@ -685,6 +821,57 @@ void Model::Impl::compile() {
   }
   rules = CellRulePlan(symbols.species.size(), symbols.signals.size(), symbols.properties.size(),
                        compiler.take_instructions(), std::move(outputs));
+
+  ExprCompiler motility_compiler(symbols);
+  std::vector<std::uint32_t> motility_outputs;
+  const auto compile_motility = [&](std::optional<Expr> StrainRules::* member,
+                                    const std::string& verb, const std::string& name) {
+    std::vector<std::optional<Expr>> per_strain(strain_count);
+    bool any = false;
+    for (std::size_t index = 0; index < strain_count; ++index) {
+      if (const auto& found = strain(index).*member; found.has_value()) {
+        if (!definition.mechanics.has_value()) {
+          throw ModelError(said(index, verb + ", and a model without mechanics moves no cells"),
+                           strain_path(index, name));
+        }
+        check(*found, symbols, rule, said(index, verb), strain_path(index, name));
+        per_strain[index] = found;
+        any = true;
+      }
+    }
+    if (!any) {
+      return std::optional<std::size_t>{};
+    }
+    motility_outputs.push_back(motility_compiler.add(by_strain(per_strain, Expr(0.0F))));
+    return std::optional{motility_outputs.size() - 1};
+  };
+  swimming_output = compile_motility(&StrainRules::swimming, "swims", "swimming");
+  tumbling_output = compile_motility(&StrainRules::tumbling, "tumbles", "tumbling");
+  motility = CellRulePlan(symbols.species.size(), symbols.signals.size(), symbols.properties.size(),
+                          motility_compiler.take_instructions(), std::move(motility_outputs));
+
+  ExprCompiler propensity_compiler(symbols);
+  std::vector<std::uint32_t> propensities;
+  std::vector<std::vector<CountChange>> changes;
+  for (std::size_t index = 0; index < strain_count; ++index) {
+    for (const auto& reaction : strain(index).reactions) {
+      check(reaction.propensity, symbols, rule, said(index, "reacts"),
+            strain_path(index, "reactions"));
+      std::vector<std::optional<Expr>> per_strain(strain_count);
+      per_strain[index] = reaction.propensity;
+      propensities.push_back(propensity_compiler.add(by_strain(per_strain, Expr(0.0F))));
+      auto& change = changes.emplace_back();
+      for (const auto& [property, amount] : reaction.changes) {
+        change.push_back(
+            {.property = static_cast<std::uint32_t>(index_of(symbols.properties, property.name)),
+             .amount = amount});
+      }
+    }
+  }
+  reactions = ReactionPlan(
+      CellRulePlan(symbols.species.size(), symbols.signals.size(), symbols.properties.size(),
+                   propensity_compiler.take_instructions(), std::move(propensities)),
+      changes);
 
   ExprCompiler assignment_compiler(symbols);
   std::vector<std::uint32_t> assignment_outputs;
@@ -731,6 +918,21 @@ void Model::Impl::compile() {
         .growth = mechanics.load,
     };
     dynamics->adhesion.seed = definition.seed;
+    const auto strains = definition.strains.size();
+    for (std::size_t index = 0; index < strains; ++index) {
+      if (const auto strength = strain(index).joint_strength; strength > 0.0F) {
+        dynamics->joint_strengths.resize(strains, 0.0F);
+        dynamics->joint_strengths[index] = strength;
+      }
+      for (const auto& [target, force] : strain(index).cohesion) {
+        const auto other =
+            static_cast<std::size_t>(std::ranges::find(definition.strains, target, &Strain::name) -
+                                     definition.strains.begin());
+        dynamics->holds.resize(strains * strains, 0.0F);
+        dynamics->holds[(index * strains) + other] = force;
+        dynamics->holds[(other * strains) + index] = force;
+      }
+    }
     try {
       validate_contact_dynamics_parameters(*dynamics);
     } catch (const std::invalid_argument& error) {
@@ -956,71 +1158,86 @@ float Model::Impl::division_target(const StrainRules& rules, CellId id, float le
 
 void Model::Impl::add_founders() {
   for (std::size_t index = 0; index < definition.strains.size(); ++index) {
-    const auto& rules = strain(index);
     for (const auto& founder : definition.founders[index]) {
-      CellInit cell{
-          .position = founder.position,
-          .direction = founder.direction,
-          .length = founder.length,
-          .radius = founder.radius > 0.0F ? founder.radius : rules.radius,
-          .growth_rate = 0.0F,
-          .cell_type = static_cast<std::int32_t>(index),
-          .fixed = founder.fixed,
-          .species = {},
-          .properties = {},
-      };
-      const auto id = simulation->add_cell(cell);
-      const DrawKey key{.seed = definition.seed, .cell = id, .purpose = DrawPurpose::founder};
-      std::vector<float> species(symbols.species.size(), 0.0F);
-      for (const auto& [symbol, level] : rules.initial_species) {
-        auto draw_key = key;
-        draw_key.index = static_cast<std::uint32_t>(2 * index_of(symbols.species, symbol.name));
-        species[index_of(symbols.species, symbol.name)] = detail::draw(level, draw_key);
-      }
-      for (const auto& [symbol, level] : founder.species) {
-        species[index_of(symbols.species, symbol.name)] = level;
-      }
-      if (!species.empty()) {
-        simulation->set_species(id, species);
-      }
-      std::vector<float> properties(symbols.properties.size(), 0.0F);
-      for (const auto& [symbol, value] : rules.initial_properties) {
-        auto draw_key = key;
-        draw_key.index = static_cast<std::uint32_t>(
-            2 * (symbols.species.size() + index_of(symbols.properties, symbol.name)));
-        properties[index_of(symbols.properties, symbol.name)] = detail::draw(value, draw_key);
-      }
-      for (const auto& [symbol, value] : founder.properties) {
-        properties[index_of(symbols.properties, symbol.name)] = value;
-      }
-      if (rules.division_length.has_value()) {
-        const auto target = division_target(rules, id, founder.length);
-        properties[*division_property] = target;
-        // A founder longer than the length drawn for it starts at that
-        // length, so that it does not divide before it has grown.
-        if (!rules.adds_length && founder.length > target) {
-          cell.length = std::max(target, 0.0F);
-        }
-      }
-      // Resolve placement only at inoculation. A tilted rod is supported by
-      // its lower cap, using the actual length after the founder draw.
-      if (std::holds_alternative<Substrate>(definition.environment.device())) {
-        const auto half_height =
-            cell.radius + 0.5F * cell.length * std::abs(normalized(cell.direction).z);
-        cell.position.z = std::max(cell.position.z, half_height);
-      }
-      if (cell.length != founder.length || cell.position.z != founder.position.z) {
-        simulation->set_cell_geometry(id, cell.position, cell.direction, cell.length);
-      }
-      if (rules.anchors && founder.fixed) {
-        properties[*anchor_property] = cell.position.x;
-        properties[*anchor_property + 1] = cell.position.y;
-        properties[*anchor_property + 2] = cell.position.z;
-      }
-      if (!properties.empty()) {
-        simulation->set_properties(id, properties);
-      }
+      add_founder(index, founder);
     }
+  }
+}
+
+void Model::Impl::add_founder(std::size_t index, const Founder& founder) {
+  const auto& rules = strain(index);
+  CellInit cell{
+      .position = founder.position,
+      .direction = founder.direction,
+      .length = founder.length,
+      .radius = founder.radius > 0.0F ? founder.radius : rules.radius,
+      .growth_rate = 0.0F,
+      .cell_type = static_cast<std::int32_t>(index),
+      .fixed = founder.fixed,
+      .species = {},
+      .properties = {},
+  };
+  const auto id = simulation->add_cell(cell);
+  const DrawKey key{.seed = definition.seed, .cell = id, .purpose = DrawPurpose::founder};
+  std::vector<float> species(symbols.species.size(), 0.0F);
+  for (const auto& [symbol, level] : rules.initial_species) {
+    auto draw_key = key;
+    draw_key.index = static_cast<std::uint32_t>(2 * index_of(symbols.species, symbol.name));
+    species[index_of(symbols.species, symbol.name)] = detail::draw(level, draw_key);
+  }
+  for (const auto& [symbol, level] : founder.species) {
+    species[index_of(symbols.species, symbol.name)] = level;
+  }
+  if (!species.empty()) {
+    simulation->set_species(id, species);
+  }
+  std::vector<float> properties(symbols.properties.size(), 0.0F);
+  for (const auto& [symbol, value] : rules.initial_properties) {
+    auto draw_key = key;
+    draw_key.index = static_cast<std::uint32_t>(
+        2 * (symbols.species.size() + index_of(symbols.properties, symbol.name)));
+    properties[index_of(symbols.properties, symbol.name)] = detail::draw(value, draw_key);
+  }
+  for (const auto& [symbol, value] : founder.properties) {
+    properties[index_of(symbols.properties, symbol.name)] = value;
+  }
+  // A cell starts with a whole number of each kind of molecule.
+  const auto count = [&](const Property& property) {
+    auto& held = properties[index_of(symbols.properties, property.name)];
+    held = std::max(0.0F, std::round(held));
+  };
+  for (const auto& reaction : rules.reactions) {
+    for (const auto& [property, amount] : reaction.changes) {
+      count(property);
+    }
+  }
+  std::ranges::for_each(rules.shares, count);
+  if (rules.division_length.has_value()) {
+    const auto target = division_target(rules, id, founder.length);
+    properties[*division_property] = target;
+    // A founder longer than the length drawn for it starts at that
+    // length, so that it does not divide before it has grown.
+    if (!rules.adds_length && founder.length > target) {
+      cell.length = std::max(target, 0.0F);
+    }
+  }
+  // Resolve placement only at inoculation. A tilted rod is supported by
+  // its lower cap, using the actual length after the founder draw.
+  if (std::holds_alternative<Substrate>(definition.environment.device())) {
+    const auto half_height =
+        cell.radius + 0.5F * cell.length * std::abs(normalized(cell.direction).z);
+    cell.position.z = std::max(cell.position.z, half_height);
+  }
+  if (cell.length != founder.length || cell.position.z != founder.position.z) {
+    simulation->set_cell_geometry(id, cell.position, cell.direction, cell.length);
+  }
+  if (rules.anchors && founder.fixed) {
+    properties[*anchor_property] = cell.position.x;
+    properties[*anchor_property + 1] = cell.position.y;
+    properties[*anchor_property + 2] = cell.position.z;
+  }
+  if (!properties.empty()) {
+    simulation->set_properties(id, properties);
   }
 }
 
@@ -1066,8 +1283,9 @@ void Model::Impl::apply_assignments() {
   }
 }
 
-void Model::Impl::refresh_degradation(std::span<const float> values) {
-  if (degradation_outputs.empty() || completed_steps % definition.degradation_interval != 0) {
+void Model::Impl::refresh_medium(std::span<const float> values) {
+  if ((degradation_outputs.empty() && !slowed_diffusion) ||
+      completed_steps % definition.degradation_interval != 0) {
     return;
   }
   const auto& spec = simulation->signal_grid()->spec();
@@ -1075,21 +1293,47 @@ void Model::Impl::refresh_degradation(std::span<const float> values) {
   auto cells = deposit_cells();
   const auto cell_count = cells.size();
   const auto width = rules.outputs().size();
-  cells.channel_count = static_cast<std::uint32_t>(degradation_outputs.size());
-  cells.channels.resize(cell_count * degradation_outputs.size());
+  // A channel for each signal that cells degrade, then, where cells slow
+  // diffusion, the volume they fill and that volume times their hindrance.
+  const auto degraded = degradation_outputs.size();
+  const auto channel_count = degraded + (slowed_diffusion ? 2 : 0);
+  cells.channel_count = static_cast<std::uint32_t>(channel_count);
+  cells.channels.resize(cell_count * channel_count);
   for (std::size_t cell = 0; cell < cell_count; ++cell) {
-    for (std::size_t channel = 0; channel < degradation_outputs.size(); ++channel) {
+    for (std::size_t channel = 0; channel < degraded; ++channel) {
       cells.channels[(channel * cell_count) + cell] =
           values[(cell * width) + degradation_outputs[channel].second];
     }
   }
+  if (slowed_diffusion) {
+    const auto volumes = volumes_per_biomass(cells);
+    const auto types = simulation->world().cell_attributes().cell_types;
+    for (std::size_t cell = 0; cell < cell_count; ++cell) {
+      const auto inside = strain(static_cast<std::size_t>(types[cell])).diffusion_inside;
+      cells.channels[(degraded * cell_count) + cell] = volumes[cell];
+      cells.channels[((degraded + 1) * cell_count) + cell] =
+          volumes[cell] * static_cast<float>(detail::hindrance(inside));
+    }
+  }
   const auto deposit =
       simulation->deposit_biomass(spec, cells, {.averaging_radius = definition.degradation_radius});
+  if (slowed_diffusion) {
+    std::vector<float> share(site_count, 1.0F);
+    for (std::size_t site = 0; site < site_count; ++site) {
+      share[site] =
+          detail::crowded_diffusivity(deposit.channels[((degraded + 1) * site_count) + site],
+                                      deposit.channels[(degraded * site_count) + site]);
+    }
+    simulation->set_diffusion_share(std::move(share));
+  }
+  if (degradation_outputs.empty()) {
+    return;
+  }
   SignalGridAffineReaction reaction{
       .source_rates = std::vector<float>(spec.level_count(), 0.0F),
       .loss_rates = std::vector<float>(spec.level_count(), 0.0F),
   };
-  for (std::size_t channel = 0; channel < degradation_outputs.size(); ++channel) {
+  for (std::size_t channel = 0; channel < degraded; ++channel) {
     const auto signal = degradation_outputs[channel].first;
     for (std::size_t site = 0; site < site_count; ++site) {
       if (!spec.solid_site(site)) {
@@ -1118,6 +1362,79 @@ DepositCells Model::Impl::deposit_cells() const {
   return cells;
 }
 
+// The volume each cell fills, per unit of the biomass a deposit weighs by.
+std::vector<float> Model::Impl::volumes_per_biomass(const DepositCells& cells) const {
+  const auto lengths = simulation->world().geometry_state().lengths;
+  std::vector<float> volumes(cells.size());
+  for (std::size_t cell = 0; cell < volumes.size(); ++cell) {
+    const auto radius = cells.radii[cell];
+    volumes[cell] =
+        (lengths[cell] + (4.0F * radius / 3.0F)) / (cells.lengths[cell] + (2.0F * radius));
+  }
+  return volumes;
+}
+
+std::vector<float> Model::Impl::steer_cells(float dt) {
+  const auto width = motility.outputs().size();
+  const auto count = simulation->cell_count();
+  if (width == 0 || count == 0) {
+    return {};
+  }
+  const auto values = simulation->evaluate_cell_rules(motility);
+  if (tumbling_output.has_value()) {
+    const auto& world = simulation->world();
+    const std::vector<CellId> ids(world.geometry_state().ids.begin(),
+                                  world.geometry_state().ids.end());
+    for (std::size_t slot = 0; slot < count; ++slot) {
+      const auto rate = static_cast<double>(values[(slot * width) + *tumbling_output]);
+      DrawKey key{.seed = definition.seed,
+                  .cell = ids[slot],
+                  .step = completed_steps,
+                  .purpose = DrawPurpose::tumble};
+      // The chance that a run ends within the step is one less what is left
+      // of runs that end at this rate.
+      if (!(detail::draw_unit(key) < -std::expm1(-rate * static_cast<double>(dt)))) {
+        continue;
+      }
+      const auto cell = simulation->cell(ids[slot]);
+      if (cell.fixed) {
+        continue;
+      }
+      ++key.index;
+      const auto planar = strain(static_cast<std::size_t>(cell.cell_type)).tumbles_in_plane;
+      const auto toward = detail::draw_direction(key, planar);
+      simulation->set_cell_geometry(cell.id, cell.position,
+                                    {static_cast<float>(toward[0]), static_cast<float>(toward[1]),
+                                     static_cast<float>(toward[2])},
+                                    cell.length);
+    }
+  }
+  std::vector<float> speeds;
+  if (swimming_output.has_value()) {
+    speeds.resize(count);
+    for (std::size_t slot = 0; slot < count; ++slot) {
+      speeds[slot] = values[(slot * width) + *swimming_output];
+    }
+  }
+  return speeds;
+}
+
+void Model::Impl::react(float dt) {
+  const auto count = simulation->cell_count();
+  if (reactions.size() == 0 || count == 0) {
+    return;
+  }
+  const auto ids = simulation->world().geometry_state().ids;
+  std::vector<std::uint64_t> streams(count);
+  for (std::size_t cell = 0; cell < count; ++cell) {
+    streams[cell] = detail::draw_bits({.seed = definition.seed,
+                                       .cell = ids[cell],
+                                       .step = completed_steps,
+                                       .purpose = DrawPurpose::reaction});
+  }
+  simulation->advance_reactions(reactions, streams, dt);
+}
+
 void Model::Impl::sample_surroundings(ContactDynamicsParameters& motion) {
   const auto& feedback = definition.flow_feedback;
   const auto& spec = simulation->signal_grid()->spec();
@@ -1141,15 +1458,8 @@ void Model::Impl::sample_surroundings(ContactDynamicsParameters& motion) {
       }
     }
   }
-  // The volume each cell fills, per unit of the biomass a deposit weighs by.
-  const auto lengths = simulation->world().geometry_state().lengths;
   cells.channel_count = 1;
-  cells.channels.resize(count);
-  for (std::size_t cell = 0; cell < count; ++cell) {
-    const auto radius = cells.radii[cell];
-    cells.channels[cell] =
-        (lengths[cell] + (4.0F * radius / 3.0F)) / (cells.lengths[cell] + (2.0F * radius));
-  }
+  cells.channels = volumes_per_biomass(cells);
   const auto deposit =
       simulation->deposit_biomass(spec, cells, {.averaging_radius = feedback.averaging_radius});
   if (flowing) {
@@ -1443,7 +1753,8 @@ void Model::Impl::apply_ports() {
   push_boundaries();
 }
 
-void Model::Impl::couple_flow(const ContactDynamicsResult& motion, StepReport& report) {
+void Model::Impl::couple_flow(const ContactDynamicsResult& motion,
+                              std::span<const float> swim_speeds, StepReport& report) {
   const auto& feedback = definition.flow_feedback;
   ++steps_since_flow;
   const auto due = steps_since_flow >= definition.flow_resolve_interval;
@@ -1478,14 +1789,15 @@ void Model::Impl::couple_flow(const ContactDynamicsResult& motion, StepReport& r
     const std::array<float, 3> pushed{force.x, force.y, force.z};
     const std::array<float, 3> velocity{moved.x, moved.y, moved.z};
     // The fluid's velocity at the cell is the cell's own plus what its drag
-    // turns the force into.
+    // turns the force into, less what the cell swims.
+    const auto swum = swim_speeds.empty() ? 0.0F : swim_speeds[cell];
     const auto along = (axis[0] * pushed[0]) + (axis[1] * pushed[1]) + (axis[2] * pushed[2]);
     const auto mean = (drag[0] + (2.0F * drag[1])) / 3.0F;
     cells.channels[cell] = mean / biomass;
     for (std::size_t component = 0; component < 3; ++component) {
       const auto past = (pushed[component] / drag[1]) +
                         (((1.0F / drag[0]) - (1.0F / drag[1])) * along * axis[component]);
-      const auto fluid = velocity[component] + past;
+      const auto fluid = velocity[component] + past - (swum * axis[component]);
       cells.channels[((component + 1) * count) + cell] =
           ((mean * fluid) - pushed[component]) / biomass;
       total[component] += pushed[component];
@@ -1547,19 +1859,31 @@ void Model::Impl::settle_daughter(CellId id, const CellSnapshot& parent) {
   if (rules.division_length.has_value()) {
     simulation->set_property(id, *division_property, division_target(rules, id, daughter.length));
   }
+  auto direction = daughter.direction;
+  if (rules.division_axis != DivisionAxis::same) {
+    auto axis_key = key;
+    axis_key.purpose = DrawPurpose::division_axis;
+    direction = detail::daughter_axis(rules.division_axis, parent.direction,
+                                      detail::draw_direction(axis_key, rules.jitter == Jitter::xy));
+    // A draw along the parent's axis gives no way across it.
+    if (norm(direction) == 0.0F) {
+      direction = daughter.direction;
+    }
+  }
+  std::array<float, 3> turn{};
   if (rules.jitter != Jitter::none) {
     auto jitter_key = key;
     jitter_key.purpose = DrawPurpose::jitter;
-    std::array<float, 3> turn{};
     const std::size_t axes = rules.jitter == Jitter::xyz ? 3 : 2;
     for (std::size_t axis = 0; axis < axes; ++axis) {
       jitter_key.index = static_cast<std::uint32_t>(axis);
       turn[axis] = static_cast<float>((detail::draw_unit(jitter_key) * 2.0e-3) - 1.0e-3);
     }
-    simulation->set_cell_geometry(id, daughter.position,
-                                  {daughter.direction.x + turn[0], daughter.direction.y + turn[1],
-                                   daughter.direction.z + turn[2]},
-                                  daughter.length);
+  }
+  if (rules.division_axis != DivisionAxis::same || rules.jitter != Jitter::none) {
+    simulation->set_cell_geometry(
+        id, daughter.position,
+        {direction.x + turn[0], direction.y + turn[1], direction.z + turn[2]}, daughter.length);
   }
   if (!rules.inheritance.empty()) {
     auto levels = parent.species;
@@ -1574,6 +1898,93 @@ void Model::Impl::settle_daughter(CellId id, const CellSnapshot& parent) {
   }
 }
 
+std::vector<ShedParticle> Model::Impl::matrix_to_shed(std::span<const float> values,
+                                                      float dt) const {
+  std::vector<ShedParticle> shed;
+  if (shedding_rules.empty() || values.empty()) {
+    return shed;
+  }
+  const auto& world = simulation->world();
+  const auto geometry = world.geometry_state();
+  const auto types = world.cell_attributes().cell_types;
+  const auto compressions = world.compressions();
+  const auto width = rules.outputs().size();
+  for (std::size_t item = 0; item < shedding_rules.size(); ++item) {
+    const auto& rule = shedding_rules[item];
+    for (std::size_t cell = 0; cell < geometry.size(); ++cell) {
+      if (static_cast<std::size_t>(types[cell]) != rule.strain) {
+        continue;
+      }
+      const auto share = static_cast<double>(values[(cell * width) + rule.output]) * dt;
+      DrawKey key{.seed = definition.seed,
+                  .cell = geometry.ids[cell],
+                  .step = completed_steps,
+                  .purpose = DrawPurpose::shedding,
+                  .index = static_cast<std::uint32_t>(item)};
+      const auto owed = detail::particles_owed(share, geometry.lengths[cell] + compressions[cell],
+                                               geometry.radii[cell], strain(rule.matrix).radius);
+      if (!(owed < static_cast<double>(max_particles_shed))) {
+        throw std::runtime_error("a cell of strain '" + strain(rule.strain).name +
+                                 "' sheds too many particles of matrix in one step");
+      }
+      const auto count = owed > 0.0 ? detail::particles_shed(owed, detail::draw_unit(key)) : 0;
+      for (std::uint64_t particle = 0; particle < count; ++particle) {
+        shed.push_back({.cell = geometry.ids[cell],
+                        .matrix = rule.matrix,
+                        .item = item,
+                        .particle = static_cast<std::uint32_t>(particle)});
+      }
+    }
+  }
+  return shed;
+}
+
+void Model::Impl::shed_matrix(std::vector<ShedParticle> shed) {
+  // A place inside a wall is drawn again. A cell with no room beside it sheds
+  // nothing.
+  for (std::uint32_t attempt = 0; attempt < shedding_attempts && !shed.empty(); ++attempt) {
+    std::vector<ShedParticle> blocked;
+    for (std::size_t item = 0; item < shedding_rules.size(); ++item) {
+      const auto matrix = shedding_rules[item].matrix;
+      const auto radius = strain(matrix).radius;
+      std::vector<ShedParticle> mine;
+      std::ranges::copy_if(shed, std::back_inserter(mine),
+                           [&](const ShedParticle& particle) { return particle.item == item; });
+      std::vector<Vec3> centers;
+      for (const auto& particle : mine) {
+        const auto cell = simulation->cell(particle.cell);
+        const auto planar = strain(static_cast<std::size_t>(cell.cell_type)).jitter == Jitter::xy;
+        // Each place takes three draws, after those of the counts.
+        DrawKey key{.seed = definition.seed,
+                    .cell = particle.cell,
+                    .step = completed_steps,
+                    .purpose = DrawPurpose::shedding,
+                    .index = static_cast<std::uint32_t>(shedding_rules.size()) +
+                             (3 * ((((particle.particle * shedding_attempts) + attempt) *
+                                    static_cast<std::uint32_t>(shedding_rules.size())) +
+                                   static_cast<std::uint32_t>(item)))};
+        const auto height = detail::draw_unit(key);
+        ++key.index;
+        centers.push_back(detail::shed_place(cell.position, cell.direction, cell.length,
+                                             cell.radius, radius, height,
+                                             detail::draw_direction(key, planar)));
+      }
+      const auto clear = simulation->clear_of_walls(centers, radius);
+      for (std::size_t index = 0; index < mine.size(); ++index) {
+        if (clear[index]) {
+          Founder place;
+          place.position = centers[index];
+          place.length = 0.0F;
+          add_founder(matrix, place);
+        } else {
+          blocked.push_back(mine[index]);
+        }
+      }
+    }
+    shed = std::move(blocked);
+  }
+}
+
 void Model::Impl::divide(CellId parent_id) {
   const auto parent = simulation->cell(parent_id);
   const auto& rules = strain(static_cast<std::size_t>(parent.cell_type));
@@ -1583,7 +1994,7 @@ void Model::Impl::divide(CellId parent_id) {
                                                     .cell = parent_id,
                                                     .purpose = DrawPurpose::division_fraction})
           : 0.5F;
-  const auto [first, second] = simulation->divide(parent_id, fraction);
+  const auto [first, second] = simulation->divide(parent_id, fraction, rules.joint_strength > 0.0F);
   settle_daughter(first, parent);
   settle_daughter(second, parent);
   if (rules.anchors && parent.fixed) {
@@ -1627,6 +2038,29 @@ void Model::Impl::divide(CellId parent_id) {
       simulation->set_property(second, indices[entry], static_cast<float>(remaining[entry]));
     }
   }
+
+  if (rules.shares.empty()) {
+    return;
+  }
+  const auto biomass = [&](CellId id) {
+    const auto daughter = simulation->cell(id);
+    return static_cast<double>(
+        effective_cell_volume(daughter.length + daughter.compression, daughter.radius));
+  };
+  const auto share = biomass(first) / (biomass(first) + biomass(second));
+  DrawKey share_key{.seed = definition.seed, .cell = first, .purpose = DrawPurpose::share};
+  for (const auto& property : rules.shares) {
+    const auto index = index_of(symbols.properties, property.name);
+    const auto held =
+        static_cast<std::uint64_t>(std::max(0.0F, std::round(parent.properties[index])));
+    const auto taken = detail::dealt(held, share, [&] {
+      const auto drawn = detail::draw_unit(share_key);
+      ++share_key.index;
+      return drawn;
+    });
+    simulation->set_property(first, index, static_cast<float>(taken));
+    simulation->set_property(second, index, static_cast<float>(held - taken));
+  }
 }
 
 void Model::Impl::step(float dt) {
@@ -1637,7 +2071,8 @@ void Model::Impl::step(float dt) {
     throw std::overflow_error("the model's step counter is exhausted");
   }
   const bool changes_grid = scheduled_ports || scheduled_inlets || !reservoir_levels.empty() ||
-                            !degradation_outputs.empty() || definition.flow_resolve_interval != 0;
+                            !degradation_outputs.empty() || slowed_diffusion ||
+                            definition.flow_resolve_interval != 0;
   detail::SimulationStep step(*simulation, changes_grid);
   auto material = step.protect_material();
   const bool may_resize = division_output || removal_output;
@@ -1679,9 +2114,9 @@ void Model::Impl::step(float dt) {
     }
     simulation->set_growth_rates(growth);
   }
-  if (!degradation_outputs.empty()) {
-    refresh_degradation(values);
-  }
+  refresh_medium(values);
+
+  const auto shed = matrix_to_shed(values, dt);
 
   // Every cell's strain is read as it stood before any cell changed.
   if (may_switch && cell_count != 0) {
@@ -1761,9 +2196,10 @@ void Model::Impl::step(float dt) {
   }
   std::ranges::sort(dividing);
   std::ranges::sort(leaving);
-  const bool changes_cells = !dividing.empty() || !leaving.empty();
+  const bool changes_cells = !dividing.empty() || !leaving.empty() || !shed.empty();
   auto membership = step.protect_membership(changes_cells);
   auto pose = step.protect_pose(changes_cells || dynamics.has_value());
+  shed_matrix(shed);
   for (const auto id : dividing) {
     divide(id);
   }
@@ -1772,17 +2208,20 @@ void Model::Impl::step(float dt) {
   }
   report.divisions = dividing.size();
   report.removals = leaving.size();
+  auto counts = step.protect_properties(reactions.size() != 0);
+  react(dt);
 
   ContactDynamicsResult motion;
+  std::vector<float> swim_speeds;
   if (dynamics.has_value()) {
-    // Per-cell flow samples belong to this trial's population.
+    // What is given cell by cell belongs to this trial's population.
+    auto moving = *dynamics;
+    swim_speeds = steer_cells(dt);
+    moving.swim_speeds = swim_speeds;
     if (definition.flow_resolve_interval != 0) {
-      auto sampled = *dynamics;
-      sample_surroundings(sampled);
-      motion = step.advance(dt, &sampled);
-    } else {
-      motion = step.advance(dt, &*dynamics);
+      sample_surroundings(moving);
     }
+    motion = step.advance(dt, &moving);
     report.contacts = motion.report;
     if (dt > 0.0F) {
       report.axial_loads = std::move(motion.axial_loads);
@@ -1815,7 +2254,7 @@ void Model::Impl::step(float dt) {
 
   apply_assignments();
   if (definition.flow_resolve_interval != 0 && dt > 0.0F) {
-    couple_flow(motion, report);
+    couple_flow(motion, swim_speeds, report);
   }
   static_assert(std::is_nothrow_move_assignable_v<StepReport>);
   last = std::move(report);
@@ -2283,6 +2722,10 @@ ExternalContactGraph Model::find_external_contacts() const {
 
 std::vector<Link> Model::links() const {
   return impl_->simulation->links();
+}
+
+std::vector<Joint> Model::joints() const {
+  return impl_->simulation->joints();
 }
 
 std::optional<CellId> Model::lineage_parent(CellId id) const noexcept {

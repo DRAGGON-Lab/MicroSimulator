@@ -23,7 +23,7 @@ Anything the model definition or a backend can rebuild is left out: rate plans, 
 
 ## The file
 
-A checkpoint is UTF-8 JSON whose `format` is `microsimulator-checkpoint` and whose `version` is 15. A reader accepts exactly the version it implements, and a change to the schema takes a new version number.
+A checkpoint is UTF-8 JSON whose `format` is `microsimulator-checkpoint` and whose `version` is 16. A reader accepts exactly the version it implements, and a change to the schema takes a new version number.
 
 The simulation payload and the model each carry a SHA-256 digest under `integrity`. A digest covers the payload's RFC 8785 canonical JSON, with integers written as their exact decimal digits across the signed and unsigned 64-bit ranges. It is computed from the parsed values, so reformatting a file leaves it valid. The digests detect corruption. They are not signatures and say nothing about who wrote a file, so provenance remains untrusted text that a program escapes before showing it.
 
@@ -35,7 +35,7 @@ Loading validates the whole file before any state is used. It rejects:
 
 - text that is not strict JSON, duplicate keys, and non-finite numbers;
 - unknown or missing members;
-- any format version other than 15;
+- any format version other than 16;
 - files larger than 1 GiB;
 - a digest that does not match its payload; and
 - state that fails the engine's domain checks, such as a species array of the wrong length.

@@ -22,7 +22,7 @@ Growing rods in contact are a hard problem because two requirements pull against
 
 ### The problem of one substep
 
-Each candidate contact is a row with a multiplier $g_i \ge 0$, the magnitude of its contact force along the normal. Collect the multipliers in a vector $g$. Let $\phi$ be the current signed gaps, $J$ the matrix that turns multipliers into forces and torques on cells, $M$ the drag of each cell, and $h$ the length of the substep. The gap predicted at the end of the substep is
+Each candidate contact is a row with a multiplier $g_i$, its contact force along the normal, which is positive where it pushes. Collect the multipliers in a vector $g$. Let $\phi$ be the current signed gaps, $J$ the matrix that turns multipliers into forces and torques on cells, $M$ the drag of each cell, and $h$ the length of the substep. The gap predicted at the end of the substep is
 
 $$
 \mathrm{gap}(g) = \phi + h\,J^{\mathsf T} M^{-1} J\,g \;-\; h\,\Lambda^{\mathsf T}\bigl(\rho \circ f(\Lambda g)\bigr) + c \circ g .
@@ -30,15 +30,15 @@ $$
 
 The second term is the separation the contact forces produce: cells move at their force divided by what resists them, which the next section describes.
 
-The third term is the gap that growth closes. $\Lambda g$ is the axial load on each cell; a row contributes its multiplier times a lever, which is one half for a contact on a cap along the axis and zero for a contact on the side. $\rho$ is the nominal elongation rate of each cell, its growth rate times its length at the start of the step, and $f$ is the growth load response, a factor between zero and one. The last term is the compliance $c$ of each row, described below.
+The third term is the gap that growth closes. $\Lambda g$ is the axial load on each cell; a row contributes its multiplier times a lever, which is one half for a contact on a cap along the axis and zero for a contact on the side. $\rho$ is the nominal elongation rate of each cell, its growth rate times its full length, caps included, at the start of the step, and $f$ is the growth load response, a factor between zero and one. The last term is the compliance $c$ of each row, described below.
 
 The solution satisfies, for every row,
 
 $$
-g_i \ge 0, \qquad \mathrm{gap}_i \ge 0, \qquad g_i\,\mathrm{gap}_i = 0 .
+g_i \ge -H_i, \qquad \mathrm{gap}_i \ge 0, \qquad (g_i + H_i)\,\mathrm{gap}_i = 0 ,
 $$
 
-A force acts only where a gap is closed, and forces only push. Because $f$ never increases with load, these are the optimality conditions of a convex energy, so the problem has a well-defined minimum. In a full space the multipliers rise until the loads stop growth.
+where $H_i$ is the most the contact pulls. It is zero for a wall and for cells that do not [hold on to each other](#cells-that-hold-on-to-each-other). There a force acts only where a gap is closed, and it only pushes. Because $f$ never increases with load, these are the optimality conditions of a convex energy, so the problem has a well-defined minimum. In a full space the multipliers rise until the loads stop growth.
 
 The growth load response is chosen in `Mechanics` as `load`. With none, elongation ignores load. The exponential response is $f = e^{-s\,\text{load}}$ for a sensitivity $s$. The linear response is one up to a free load and falls linearly to zero at a stall load. Loads are forces in piconewtons. Shrinkage is never scaled.
 
@@ -69,6 +69,20 @@ Without contact it moves at $(s + Z)^{-1} Z\,\mathbf u$: with the fluid when onl
 
 Forces are in piconewtons when the viscosity is in pN·T/µm² for model time T, which is how a model passes its fluid's viscosity. Water's drag on a bacterium is small on that scale, about $10^{-4}$ pN for each µm per minute. A colony that fills a closed space with nothing but that drag to resist it is a stiff problem, because its loads rise to the stall load of its growth response while almost nothing resists its motion. The rounding of binary32 then sets the cost: loads are resolved to little better than the drag that has to balance them. The force that plates press with enters the same sums as the loads, so a hard squeeze with little friction costs the most. On the CPU, 170 steps of eight cells filling a chamber whose plates rub them with 0.01 per unit length take about 370,000 solver iterations when the plates press on each end of a cell with 4 pN, twice the stall load, and 6.5 million when they press with 100 pN.
 
+### Cells that swim
+
+A cell that swims pushes the fluid backward along its axis $\mathbf p$ and is pushed forward as hard. A strain's `swims` states the speed $w$ that this thrust gives the cell through fluid that nothing else disturbs, so the thrust is $\zeta_\parallel w$, with $\zeta_\parallel$ the fluid's drag along the axis. It joins the balance of forces:
+
+$$
+s\,\mathbf v + Z\,(\mathbf v - \mathbf u) = \mathbf F + \zeta_\parallel w\,\mathbf p .
+$$
+
+Since $Z\mathbf p = \zeta_\parallel\mathbf p$, this is the balance of a cell that does not swim in fluid of velocity $\mathbf u + w\mathbf p$, and that is how the solver takes it. Contacts, friction and links act on a swimmer as they do on any cell, and a wall that stops one bears its thrust.
+
+The force reported for a cell that swims is the drag and the thrust together, $Z(\mathbf u + w\mathbf p - \mathbf v)$, because the fluid takes the opposite of both. A cell that nothing touches exerts no net force on the fluid at any speed. What it does stir, by pushing at one end and dragging at the other, falls off faster with distance than the flow a force makes, and the model leaves it out.
+
+A strain's `tumbles` turns cells at the start of a step, each with the probability $1 - e^{-\alpha\,\Delta t}$ for its rate $\alpha$. Two steps then leave a run whole as often as the one step that covers them. The new direction is drawn from all directions alike, or in the x/y plane with `tumbles_in_plane`. The turn is immediate and does not look for room. It also takes no account of what holds the cell, so it can part two cells that [hold on to each other](#cells-that-hold-on-to-each-other).
+
 ### Compliance
 
 A contact is a one-sided linear spring solved implicitly. A resting contact under force $g$ overlaps by $g / k$, where $k$ is `contact_stiffness` (default $10^4$ pN/µm) between cells and `wall_stiffness` (default $2 \times 10^4$ pN/µm) against a wall, and the row's compliance is $c = 1/k$. The defaults are the stiffness of *E. coli* pressed across its width, which [Deng, Sun and Shaevitz](https://arxiv.org/abs/1104.1421) measured as 17,000 pN/µm: a cell against a rigid wall yields with its own stiffness, and two cells against each other with half of it.
@@ -85,7 +99,7 @@ $$
 L = R\left(1 - \frac{F}{K}\right),
 $$
 
-for length at rest $R$, axial load $F$, and `axial_stiffness` $K$, the stiffness of the cell's wall times its cross-section. This is the elastic rod of [Tuson and colleagues](https://doi.org/10.1111/j.1365-2958.2012.08063.x), whose fit to *E. coli* growing in gels gives $K$ near 1 µN, the default. The length at rest elongates at the cell's rate times the factor of its load response, so a cell held by a wall keeps a load that its compression carries, and a cell whose load is taken away recovers its length at rest in the step that frees it.
+for length at rest $R$, axial load $F$, and `axial_stiffness` $K$, the stiffness of the cell's wall times its cross-section. This is the elastic rod of [Tuson and colleagues](https://doi.org/10.1111/j.1365-2958.2012.08063.x), whose fit to *E. coli* growing in gels gives $K$ near 1 µN, the default. The length at rest elongates at the cell's rate times its full length $R+2r$ and the factor of its load response, so a cell held by a wall keeps a load that its compression carries, and a cell whose load is taken away recovers its length at rest in the step that frees it.
 
 The solve takes the yield as part of each cell's response: the rate at which its length changes falls with its load by $R / (K\,\Delta t)$ per unit of load over a substep $\Delta t$, from the load its compression holds as the substep begins. That is a spring in series with the cell's contacts, so the problem stays convex. It is exact for a load that is steady and accurate to first order in how much a cell grows in one step. A cell's `compression`, $R - L$, is part of its state. Daughters share their parent's in proportion to their lengths.
 
@@ -105,7 +119,7 @@ The energy is minimized by projected gradient descent with Barzilai–Borwein st
 
 The iteration stops when the largest violation of the complementarity conditions, which is a length, falls below a quarter of the accepted overlap. Binary32 puts a floor under that violation: multipliers of root-mean-square size $g$ leave a gap of about $4\epsilon g$ times the largest diagonal entry of the system, for machine epsilon $\epsilon$. Every eighth iteration past the 256th measures it. A solve that has reached its floor is done if the floor is within four times the solve's tolerance, which is the accepted overlap and so the resolution of loads. The overlap that a substep accepts then includes the floor. A solve with a higher floor that does not converge fails, and its substep is tried again at half its length.
 
-A step is divided into substeps so that no cell end elongates by more than a quarter of its radius in one of them. Each substep runs the following rounds.
+A step is divided into substeps so that in none of them does a cell end elongate by more than a quarter of the cell's radius, or a cell swim farther than its radius. Each substep runs the following rounds.
 
 1. Find the cell pairs and walls within 0.1 of each other and build their rows at the current geometry.
 2. Solve for the multipliers and move the cells: centers by velocity, directions by rotation, lengths by the loaded elongation.
@@ -136,6 +150,26 @@ A device confines cells with constraints: planes, spheres, axis-aligned boxes, a
 
 Constraints become rows in the same solve as cell contacts, with the wall stiffness. For a region cells live inside, both ends of the capsule are tested, and each face an end is near contributes its own row, which keeps an end in a corner from crossing the second wall. For an obstacle cells live outside, the engine minimizes the signed distance to the obstacle over the whole centerline, so a rod that straddles a thin wall or pillar at mid-span is caught even when both ends are clear. A rod lying against a flat face at a slight angle gets a row at each end, which stops the solve from turning its shallow end further in.
 
+### Cells that hold on to each other
+
+Many bacteria stick to their neighbors, through proteins on their surfaces or through the polymers they shed. A strain's `sticks_to` states the most force $H$, in piconewtons, with which a cell and a touching cell of a strain pull at each other to stay together. It only lowers the bound of the contact between them from zero to $-H$, so what holds two cells is solved together with what pushes them apart, and no step is too long for it.
+
+The same spring carries the pull. A contact pulled with a force $f < H$ is open by $f/k$, and one pulled with $H$ lets the cells part at the speed that the rest of the force gives them. It goes on pulling with $H$ until their surfaces are more than 0.1 apart, which is how far the contacts of a substep reach, and then it is gone. A force that stretches the spring that far could not be reached, so $H$ has to stay below 0.1 of the contact stiffness, 1,000 pN at its default. Two cells hold on from the moment they touch, and as hard each time. Two nearly parallel cells touch in two places and hold on at both.
+
+A pull acts along the contact's normal. Cells that hold on to each other still slide over one another without friction, and only the drag of the fluid resists that. A pull does not stretch a cell: like the pull of a link it relieves compression, and the load on elongation is never below zero.
+
+That makes the fluid matter. In water, a clump of growing cells that slide almost freely is a problem the solve does not resolve much beyond a hundred cells, and the step fails with an error that says so. Cells that stick live among polymers far more viscous than water, and the device's fluid states that. With a pull of 5 pN, a doubling time of 30 minutes and 1,000 cocci, a step takes about ten times the iterations of cells that do not stick at 1 Pa·s, a thousand times the viscosity of water. Rods at 10 Pa·s take less than a third of what they take at 1 Pa·s.
+
+### Cells that stay joined
+
+A strain's `chains` states the strength, in piconewtons, of a joint between the two daughters of a division. A joint is a spring between the tip at the upper end of one cell's axis and the tip at the lower end of the next cell's, the points where the two caps touch when the cells lie in line. It is three rows of the contact solve, one along each axis, like a group of links, with the second cell where the links have a fixed point. The tips of two daughters coincide at division, so a joint starts at rest. The joints of the parent go to the daughters that inherit its tips, which keeps the cells of a chain in order however often they divide.
+
+The spring is a tenth as stiff as a contact, 1,000 pN/µm at the default, so a joint that carries 100 pN is open by 0.1 µm. The solve sets no limit on what a joint carries. One that carried more than its strength over a step lets go as the step ends, and so does one where a cell has become one of a strain that forms no chains. A joint between two strains carries the less of their strengths.
+
+A joint holds two points together and carries no torque. What resists a bend is the contact between the two caps beside it: with their tips together, caps of radius $r$ whose axes make an angle $\theta$ overlap by $2r(1 - \cos(\theta/2))$, about $r\theta^2/4$. Small bends are therefore almost free and large ones are not. The bending stiffness of a real filament's wall is not modeled.
+
+The joint and the contact beside it work against each other, which takes the solver many iterations, and the more so the less the fluid resists. A growing chain of 1,024 cells at 1 Pa·s takes about 5,000 iterations a step, twice what as many free cells take. In water a chain of 128 cells takes about 20,000, where free cells take about 200.
+
 ## Adhesion
 
 The poles of cells stick to a device's surfaces through links, which the environment's surface `adhesion` describes. A pole whose surface comes within `reach` of a wall binds links to it: over a step of length $\Delta t$, each of the pole's free `sites` binds with probability $1 - e^{-k_{\text{on}} \Delta t}$ for the `binding_rate` $k_{\text{on}}$. This is the adhesive dynamics of [Hammer and Apte](https://doi.org/10.1016/S0006-3495(92)81577-1), with links at the poles as [Duvernoy and colleagues](https://doi.org/10.1038/s41467-018-03446-y) found them for *E. coli*.
@@ -158,7 +192,7 @@ Links form and let go once per step, at the geometry the step leaves. A step muc
 
 [Yang and colleagues](https://doi.org/10.3389/fmicb.2018.00871) grew *E. coli* in dead-end channels about as wide as a cell. The doubling time of the cell at the closed end rose in proportion to the channel's length, by 44% from 15 to 50 µm, and growth stopped in channels of 100 µm and more. [`test_mother_machine.py`](../../python/tests/test_mother_machine.py) runs that experiment with a stall load of 0.25 µN, the default axial stiffness, and contacts of $10^6$ pN/µm.
 
-Walls that only rub the cells do not give that result. Each cell passes the walls at a speed in proportion to its distance from the closed end, so friction in proportion to speed adds up to a load on the first cell that goes as the square of the channel's length, which the test confirms. Links do give it: they hold each cell with a force that does not depend on its speed, the load on the first cell rises in proportion to the channel's length, and its growth falls in a straight line. With ten sites at a pole and one parameter fitted, a link strength of 520 pN, the doubling time is 44% longer at 50 µm than at 15 µm, a fifth of the growth is left at 100 µm, and a hundredth at 150 µm. The fitted strength holds a cell with a few nanonewtons, which is the size of the adhesion measured for single *E. coli* on glass.
+Walls that only rub the cells do not give that result. Each cell passes the walls at a speed in proportion to its distance from the closed end, so friction in proportion to speed adds up to a load on the first cell that goes as the square of the channel's length, which the test confirms. Links do give it: they hold each cell with a force that does not depend on its speed, the load on the first cell rises in proportion to the channel's length, and its growth falls in a straight line. With ten sites at a pole and one parameter fitted, a link strength of 460 pN, the doubling time is 44% longer at 50 µm than at 15 µm, a fifth of the growth is left at 100 µm, and a hundredth at 150 µm. The fitted strength holds a cell with a few nanonewtons, which is the size of the adhesion measured for single *E. coli* on glass.
 
 The fit is to one number, and it rests on the assumption that elongation falls linearly with load. It shows that adhesion to the walls is enough to explain the measurement. It does not show that no other account would.
 
@@ -170,11 +204,13 @@ $$
 l_1 = \alpha\,(l - 2r), \qquad l_2 = (1 - \alpha)\,(l - 2r).
 $$
 
-A parent shorter than $2r$ is rejected. Both daughters copy the parent's radius, direction, growth rate, strain, fixedness, and species concentrations, each receives a new identifier, and the lineage records the parent. The fraction is geometric; how species and plasmids are partitioned is a separate rule covered in [plasmids and contacts](../guides/plasmids-and-contacts.md).
+A parent shorter than $2r$ is rejected. Both daughters copy the parent's radius, growth rate, strain, fixedness, and species concentrations, each receives a new identifier, and the lineage records the parent. The fraction is geometric; how species and plasmids are partitioned is a separate rule covered in [plasmids and contacts](../guides/plasmids-and-contacts.md).
 
 In a model, a strain's `divides_at(length, jitter)` rule draws a division length for each cell from the given distribution and divides the cell when it reaches that length. The daughters are equal unless the strain states `splitting_at(fraction)`, which draws $\alpha$ afresh at every division from a distribution whose every draw lies strictly between zero and one. A founder longer than its drawn length starts at that length, so no founder divides on its first step. The draw comes from the model's seed and the cell's identifier, which makes it repeatable.
 
-The second argument is the orientation jitter. `Jitter.XY`, the default, adds a perturbation of at most one thousandth to the $x$ and $y$ components of each daughter's direction, and `Jitter.XYZ` perturbs $z$ as well; the direction is then normalized. `Jitter.NONE` gives both daughters the parent's direction. The purpose is to break symmetry, since a perfectly collinear line of cells is an equilibrium that never buckles. The size of the perturbation is a numerical convention and not a measured property of cells.
+The daughters take their axes from `reorienting(axis)`. `DivisionAxis.SAME`, the default, keeps the parent's axis, which is how rods divide. `ACROSS` draws an axis perpendicular to the parent's, and `ANY` draws one from every direction. With a jitter in the plane, both draw from directions in the plane. A daughter keeps its birth center whichever axis it takes, so turning it is free of overlap only when it is born a sphere; longer daughters can be born overlapping, and the contact solve then moves them apart.
+
+The second argument of `divides_at` is the orientation jitter. `Jitter.XY`, the default, adds a perturbation of at most one thousandth to the $x$ and $y$ components of each daughter's direction, and `Jitter.XYZ` perturbs $z$ as well; the direction is then normalized. `Jitter.NONE` gives both daughters the parent's direction. The purpose is to break symmetry, since a perfectly collinear line of cells is an equilibrium that never buckles. The size of the perturbation is a numerical convention and not a measured property of cells.
 
 ## Fixed cells
 
@@ -204,7 +240,7 @@ Strict planar mechanics, with every center at one height and every axis in the p
 
 ## Limits
 
-Contacts between cells are frictionless, and a surface's friction on a cell rises with the cell's speed and has no threshold to overcome, so a cell that a surface rubs creeps under any force unless links hold it. Cells stick to surfaces and not to each other. Links at the loads of a dead-end channel are solved together with a surface's friction: where only the fluid resists the cells, the solve does not resolve links that hold a tenth of a micronewton. A cell's length yields to its axial load and its width does not, so cells are rigid across their axis apart from the contact compliance. Bending and cell-scale hydrodynamic interactions are outside the model.
+Contacts between cells are frictionless, and a surface's friction on a cell rises with the cell's speed and has no threshold to overcome, so a cell that a surface rubs creeps under any force unless links hold it. Cells that stick to each other do so along the contact's normal alone, and the force that parts them does not depend on how long they have touched or how fast they are pulled. Links at the loads of a dead-end channel are solved together with a surface's friction: where only the fluid resists the cells, the solve does not resolve links that hold a tenth of a micronewton. A cell's length yields to its axial load and its width does not, so cells are rigid across their axis apart from the contact compliance. Bending and cell-scale hydrodynamic interactions are outside the model.
 
 Contact stiffness trades overlap against cost. In an unconfined colony of 2,000 cells without load response, ten times the stiffness leaves a fifth of the overlap and takes about eight times the iterations. Loads grow with the size of a colony whose growth ignores them, so the stiffness needed to keep overlaps small grows with the colony.
 

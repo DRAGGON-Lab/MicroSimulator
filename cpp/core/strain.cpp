@@ -203,6 +203,11 @@ Strain& Strain::splitting_at(Distribution fraction) {
   return *this;
 }
 
+Strain& Strain::reorienting(DivisionAxis axis) {
+  rules_.division_axis = axis;
+  return *this;
+}
+
 Strain& Strain::inheriting(std::initializer_list<Species> species, Distribution factor) {
   factor.validate();
   for (const auto& entry : species) {
@@ -219,8 +224,83 @@ Strain& Strain::partitioning(std::initializer_list<Property> counts) {
   return *this;
 }
 
+Strain& Strain::sharing(const std::vector<Property>& counts) {
+  for (const auto& property : counts) {
+    if (std::ranges::find(rules_.shares, property.name, &Property::name) == rules_.shares.end()) {
+      rules_.shares.push_back(property);
+    }
+  }
+  return *this;
+}
+
+Strain& Strain::reacts(std::vector<std::pair<Property, float>> changes, Expr propensity) {
+  rules_.reactions.push_back({.changes = std::move(changes), .propensity = std::move(propensity)});
+  return *this;
+}
+
 Strain& Strain::anchoring() {
   rules_.anchors = true;
+  return *this;
+}
+
+Strain& Strain::swims(Expr speed) {
+  rules_.swimming = std::move(speed);
+  return *this;
+}
+
+Strain& Strain::tumbles(Expr rate) {
+  rules_.tumbling = std::move(rate);
+  rules_.tumbles_in_plane = false;
+  return *this;
+}
+
+Strain& Strain::tumbles_in_plane(Expr rate) {
+  rules_.tumbling = std::move(rate);
+  rules_.tumbles_in_plane = true;
+  return *this;
+}
+
+Strain& Strain::sticks_to(const Strain& other, float force) {
+  if (!std::isfinite(force) || force <= 0.0F) {
+    throw ModelError("the force that holds two cells together must be positive and finite");
+  }
+  for (auto& [name, held] : rules_.cohesion) {
+    if (name == other.name()) {
+      held = force;
+      return *this;
+    }
+  }
+  rules_.cohesion.emplace_back(other.name(), force);
+  return *this;
+}
+
+Strain& Strain::chains(float strength) {
+  if (!std::isfinite(strength) || strength <= 0.0F) {
+    throw ModelError("the strength of a chain's joints must be positive and finite");
+  }
+  rules_.joint_strength = strength;
+  return *this;
+}
+
+Strain& Strain::slows_diffusion(float inside) {
+  if (!(inside >= 0.0F && inside <= 1.0F)) {
+    throw ModelError("the diffusivity inside a cell must be a share, from zero to one");
+  }
+  rules_.diffusion_inside = inside;
+  return *this;
+}
+
+Strain& Strain::sheds(const Strain& matrix, Expr rate) {
+  if (matrix.name() == name()) {
+    throw ModelError("a strain cannot shed cells of its own kind");
+  }
+  const auto stated =
+      std::ranges::find(rules_.shedding, matrix.name(), &std::pair<std::string, Expr>::first);
+  if (stated != rules_.shedding.end()) {
+    stated->second = std::move(rate);
+  } else {
+    rules_.shedding.emplace_back(matrix.name(), std::move(rate));
+  }
   return *this;
 }
 

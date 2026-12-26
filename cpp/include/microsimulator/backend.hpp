@@ -14,6 +14,7 @@
 #include "microsimulator/deposition.hpp"
 #include "microsimulator/flow.hpp"
 #include "microsimulator/rate_plan.hpp"
+#include "microsimulator/reactions.hpp"
 #include "microsimulator/signals.hpp"
 #include "microsimulator/types.hpp"
 #include "microsimulator/world_state.hpp"
@@ -52,6 +53,14 @@ class ComputeBackend {
   [[nodiscard]] virtual std::vector<float> evaluate_cell_rules(const WorldState& state,
                                                                const SignalGrid* grid,
                                                                const CellRulePlan& plan) = 0;
+
+  // Plays every cell's reactions out over `dt`, one at a time, while all but
+  // the counts holds still. Each cell draws its random numbers from its own
+  // stream. A step that throws changes nothing. `grid` is null when the
+  // simulation has no signal grid.
+  virtual void advance_reactions(WorldState& state, const SignalGrid* grid,
+                                 const ReactionPlan& plan, std::span<const std::uint64_t> streams,
+                                 float dt) = 0;
 
   // The flow driven through ports, by the solver the parameters name.
   [[nodiscard]] virtual FlowResult solve_flow(const SignalGridSpec& spec,

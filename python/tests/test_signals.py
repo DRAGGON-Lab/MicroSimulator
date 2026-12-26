@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import math
+from itertools import pairwise
 from pathlib import Path
 
+import numpy as np
 import pytest
 from engine import (
     CellInit,
@@ -141,7 +143,9 @@ def test_cell_sources_reach_the_grid_at_any_resolvable_background(background: fl
     """
 
     removed = _uptake_removed(background)
-    assert math.isclose(removed, _uptake_removed(1.0), rel_tol=1.0e-3)
+    # A level is stored to this much, over the volume of a site.
+    resolution = float(np.spacing(np.float32(background))) * 64.0
+    assert math.isclose(removed, _uptake_removed(1.0), rel_tol=1.0e-3, abs_tol=resolution)
     assert removed > 0.0
 
 
@@ -216,6 +220,46 @@ def test_fixed_boundary_values_set_during_a_run_act_like_configured_ones(
         switched.step(0.1)
     # The closed far end leaves the inlet value as the only steady state.
     assert all(math.isclose(level, 4.0, rel_tol=1.0e-4) for level in switched.signal_levels)
+
+
+@pytest.mark.parametrize(
+    "backend", [kind for kind in BackendKind if backend_available(kind)], ids=str
+)
+def test_sites_that_slow_diffusion_resist_in_series(backend: BackendKind) -> None:
+    share = [1.0] * 5 + [0.2] * 6 + [0.0625]
+    spec = _line_spec(len(share))
+    spec.diffusion_share = share
+    spec.solver.relative_tolerance = 1.0e-6
+    lower = GridBoundary()
+    lower.kind = GridBoundaryKind.FIXED
+    lower.values = [1.0]
+    upper = GridBoundary()
+    upper.kind = GridBoundaryKind.FIXED
+    upper.values = [0.0]
+    spec.x_lower = lower
+    spec.x_upper = upper
+    simulation = Simulation(backend)
+    simulation.configure_signal_grid(spec, [0.0] * len(share))
+    for _ in range(20):
+        simulation.step(1000.0)
+
+    # A signal at rest passes every face at the same rate, so it falls across
+    # each by what that face resists: half a spacing in each of its two sites,
+    # and a whole one between the last site and the reservoir beyond it.
+    resistance = [1.0 / share[0]]
+    resistance += [0.5 / here + 0.5 / there for here, there in pairwise(share)]
+    resistance += [1.0 / share[-1]]
+    fallen = np.cumsum(resistance)
+    expected = 1.0 - fallen[:-1] / fallen[-1]
+    _assert_levels(simulation.signal_levels, expected.tolist(), 1.0e-4)
+
+
+def test_a_share_of_the_diffusivity_lies_between_zero_and_one() -> None:
+    for share in ([0.5, 1.5, 0.5], [0.5, -0.5, 0.5], [0.5, math.nan, 0.5], [0.5, 0.5]):
+        spec = _line_spec()
+        spec.diffusion_share = share
+        with pytest.raises(ValueError, match="diffusion share"):
+            Simulation().configure_signal_grid(spec, [0.0] * 3)
 
 
 def test_only_a_fixed_boundary_accepts_valid_values() -> None:

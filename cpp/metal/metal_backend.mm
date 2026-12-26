@@ -21,6 +21,7 @@
 #include "core/cell_rule_launch.hpp"
 #include "core/device_types.hpp"
 #include "core/rate_launch.hpp"
+#include "core/reaction_launch.hpp"
 #include "core/shared_constants.hpp"
 #include "core/signal_jacobi.hpp"
 #include "metal_contact_step.hpp"
@@ -52,13 +53,13 @@ using metal::wait_for_command;
 // transport kernels read them, growing `buffer` to hold the concentrations.
 // The result is the six boundary kinds, the six block offsets of
 // detail::FixedBoundaryTable, and the grid's advection scheme.
-std::array<std::uint32_t, 13> write_boundaries(id<MTLDevice> device, const SignalGridSpec& spec,
+std::array<std::uint32_t, 14> write_boundaries(id<MTLDevice> device, const SignalGridSpec& spec,
                                                Buffer& buffer) {
   const auto table = detail::fixed_boundary_table(spec);
   buffer.write(device, table.values, "signal-grid boundary values");
   constexpr std::array<GridFace, 6> faces{GridFace::x_lower, GridFace::x_upper, GridFace::y_lower,
                                           GridFace::y_upper, GridFace::z_lower, GridFace::z_upper};
-  std::array<std::uint32_t, 13> boundaries{};
+  std::array<std::uint32_t, 14> boundaries{};
   for (std::size_t face = 0; face < faces.size(); ++face) {
     boundaries[face] = static_cast<std::uint32_t>(spec.boundary(faces[face]).kind);
     boundaries[faces.size() + face] = table.offsets[face];
@@ -94,6 +95,7 @@ class MetalBackend final : public ComputeBackend {
       coupled_scatter_fill_pipeline_ = make_pipeline(device_, rates, @"coupled_scatter_fill");
       coupled_scatter_sort_pipeline_ = make_pipeline(device_, rates, @"coupled_scatter_sort");
       cell_rules_pipeline_ = make_pipeline(device_, rates, @"evaluate_cell_rules");
+      reactions_pipeline_ = make_pipeline(device_, rates, @"advance_reactions");
       inclusive_scan_pipeline_ = make_pipeline(device_, rates, @"inclusive_scan_step");
 
       flow_solver_ = std::make_unique<metal::FlowSolver>(device_index_);
@@ -122,22 +124,10 @@ class MetalBackend final : public ComputeBackend {
     if (results.empty()) {
       return results;
     }
+    write_cell_rules(launch);
     auto& buffers = cell_rule_buffers_;
-    constexpr auto what = "cell rule storage";
-    buffers[0].write(device_, launch.centers, what);
-    buffers[1].write(device_, launch.geometry, what);
-    buffers[2].write(device_, launch.growth_rates, what);
-    buffers[3].write(device_, launch.cell_types, what);
-    buffers[4].write(device_, launch.species, what);
-    buffers[5].write(device_, launch.properties, what);
-    buffers[6].write(device_, launch.levels, what);
-    buffers[7].write(device_, launch.solid, what);
-    buffers[8].write(device_, launch.instructions, what);
-    buffers[9].write(device_, launch.outputs, what);
-    buffers[10].reserve(device_, launch.sample_count() * sizeof(float), what);
-    buffers[11].reserve(device_, launch.workspace_count() * sizeof(float), what);
-    buffers[12].reserve(device_, results.size() * sizeof(float), what);
-    buffers[13].zero(device_, sizeof(std::uint32_t), what);
+    buffers[12].reserve(device_, results.size() * sizeof(float), "cell rule results");
+    buffers[13].zero(device_, sizeof(std::uint32_t), "cell rule status");
 
     @autoreleasepool {
       id<MTLCommandBuffer> command_buffer = [queue_ commandBuffer];
@@ -145,10 +135,10 @@ class MetalBackend final : public ComputeBackend {
       if (command_buffer == nil || encoder == nil) {
         throw std::runtime_error("failed to create a Metal cell-rule command");
       }
-      for (std::size_t slot = 0; slot < cell_rule_buffers_.size(); ++slot) {
-        [encoder setBuffer:cell_rule_buffers_[slot] offset:0 atIndex:slot];
+      for (std::size_t slot = 0; slot < buffers.size(); ++slot) {
+        [encoder setBuffer:buffers[slot] offset:0 atIndex:slot];
       }
-      [encoder setBytes:&launch.data length:sizeof(launch.data) atIndex:cell_rule_buffers_.size()];
+      [encoder setBytes:&launch.data length:sizeof(launch.data) atIndex:buffers.size()];
       dispatch(encoder, cell_rules_pipeline_, launch.data.cell_count);
       [encoder endEncoding];
       wait_for_command(command_buffer, "Metal cell-rule command failed");
@@ -156,6 +146,45 @@ class MetalBackend final : public ComputeBackend {
     detail::check_cell_rule_status(*buffers[13].data<std::uint32_t>());
     std::memcpy(results.data(), buffers[12].data<float>(), results.size() * sizeof(float));
     return results;
+  }
+
+  void advance_reactions(WorldState& state, const SignalGrid* grid, const ReactionPlan& plan,
+                         std::span<const std::uint64_t> streams, float dt) override {
+    const auto launch = detail::plan_reactions(state, grid, plan, streams, dt);
+    write_cell_rules(launch.rules);
+    auto& buffers = reaction_buffers_;
+    constexpr auto what = "reaction storage";
+    buffers[0].write(device_, launch.change_ends, what);
+    buffers[1].write(device_, launch.changes, what);
+    buffers[2].write(device_, launch.streams, what);
+    buffers[3].write(device_, launch.progress, what);
+    const auto& data = launch.rules.data;
+    do {
+      buffers[4].zero(device_, sizeof(std::uint32_t), what);
+      @autoreleasepool {
+        id<MTLCommandBuffer> command_buffer = [queue_ commandBuffer];
+        id<MTLComputeCommandEncoder> encoder = [command_buffer computeCommandEncoder];
+        if (command_buffer == nil || encoder == nil) {
+          throw std::runtime_error("failed to create a Metal reaction command");
+        }
+        constexpr std::size_t inputs = 12;
+        for (std::size_t slot = 0; slot < inputs; ++slot) {
+          [encoder setBuffer:cell_rule_buffers_[slot] offset:0 atIndex:slot];
+        }
+        for (std::size_t slot = 0; slot < buffers.size(); ++slot) {
+          [encoder setBuffer:buffers[slot] offset:0 atIndex:inputs + slot];
+        }
+        [encoder setBytes:&data length:sizeof(data) atIndex:inputs + buffers.size()];
+        [encoder setBytes:&launch.data
+                   length:sizeof(launch.data)
+                  atIndex:inputs + buffers.size() + 1];
+        dispatch(encoder, reactions_pipeline_, data.cell_count);
+        [encoder endEncoding];
+        wait_for_command(command_buffer, "Metal reaction command failed");
+      }
+    } while (detail::reactions_unfinished(*buffers[4].data<std::uint32_t>()));
+    auto counts = state.property_state().values;
+    std::memcpy(counts.data(), cell_rule_buffers_[5].data<float>(), counts.size_bytes());
   }
 
   std::optional<SignalSolveReport> advance_rates(WorldState& state, SignalGrid* grid,
@@ -173,6 +202,7 @@ class MetalBackend final : public ComputeBackend {
     coupled_species_levels_.write(device_, species_levels, "coupled species levels");
     coupled_growth_rates_.write(device_, launch.growth_rates, "coupled growth rates");
     coupled_cell_types_.write(device_, launch.cell_types, "coupled cell types");
+    coupled_properties_.write(device_, launch.properties, "coupled cell properties");
     coupled_centers_.write(device_, launch.centers, "coupled cell centers");
     coupled_geometry_.write(device_, launch.geometry, "coupled cell geometry");
     coupled_instructions_.write(device_, launch.instructions, "coupled rate instructions");
@@ -207,6 +237,7 @@ class MetalBackend final : public ComputeBackend {
           throw std::runtime_error("failed to create a Metal coupled-rate command");
         }
         [encoder setBuffer:coupled_species_levels_ offset:0 atIndex:0];
+        [encoder setBuffer:coupled_properties_ offset:0 atIndex:1];
         [encoder setBuffer:coupled_centers_ offset:0 atIndex:2];
         [encoder setBuffer:coupled_geometry_ offset:0 atIndex:3];
         [encoder setBuffer:coupled_growth_rates_ offset:0 atIndex:4];
@@ -227,6 +258,7 @@ class MetalBackend final : public ComputeBackend {
         [encoder setBytes:&instruction_count length:sizeof(instruction_count) atIndex:19];
         [encoder setBytes:&cell_count length:sizeof(cell_count) atIndex:20];
         [encoder setBuffer:obstacles_buffer offset:0 atIndex:21];
+        [encoder setBytes:&launch.property_count length:sizeof(launch.property_count) atIndex:22];
         dispatch(encoder, coupled_cells_pipeline_, cell_count);
         if (launch.exchanges()) {
           id<MTLBuffer> scatter_ends =
@@ -293,11 +325,30 @@ class MetalBackend final : public ComputeBackend {
   }
 
  private:
+  // Puts on the device what the program of a cell rule plan reads, and makes
+  // room for what it samples and works out.
+  void write_cell_rules(const detail::CellRuleLaunch& launch) {
+    auto& buffers = cell_rule_buffers_;
+    constexpr auto what = "cell rule storage";
+    buffers[0].write(device_, launch.centers, what);
+    buffers[1].write(device_, launch.geometry, what);
+    buffers[2].write(device_, launch.growth_rates, what);
+    buffers[3].write(device_, launch.cell_types, what);
+    buffers[4].write(device_, launch.species, what);
+    buffers[5].write(device_, launch.properties, what);
+    buffers[6].write(device_, launch.levels, what);
+    buffers[7].write(device_, launch.solid, what);
+    buffers[8].write(device_, launch.instructions, what);
+    buffers[9].write(device_, launch.outputs, what);
+    buffers[10].reserve(device_, launch.sample_count() * sizeof(float), what);
+    buffers[11].reserve(device_, launch.workspace_count() * sizeof(float), what);
+  }
+
   // What the transport kernels are told of the grid on the device.
   struct GridStatics {
     // The six boundary kinds, the six block offsets of
     // detail::FixedBoundaryTable, and the advection scheme.
-    std::array<std::uint32_t, 13> boundary_kinds{};
+    std::array<std::uint32_t, 14> boundary_kinds{};
     std::uint32_t has_velocity_field{0};
     std::uint32_t fluid_count{0};
     std::uint32_t signal_count{0};
@@ -362,6 +413,10 @@ class MetalBackend final : public ComputeBackend {
     signal_y_faces_.write(device_, field.y_faces, "signal-grid y faces");
     signal_z_faces_.write(device_, field.z_faces, "signal-grid z faces");
     grid_statics_.boundary_kinds = write_boundaries(device_, spec, signal_fixed_values_);
+    grid_statics_.boundary_kinds[13] = spec.diffusion_share.empty() ? 0U : 1U;
+    signal_diffusion_share_.write(
+        device_, spec.diffusion_share.empty() ? std::vector<float>{1.0F} : spec.diffusion_share,
+        "signal-grid diffusion share");
     grid_statics_.has_velocity_field = static_cast<std::uint32_t>(spec.velocity_field.has_value());
     const std::span<const std::uint32_t> fluid = grid.layout().fluid_sites;
     signal_fluid_sites_.write(device_, fluid, "signal-grid fluid sites");
@@ -419,6 +474,7 @@ class MetalBackend final : public ComputeBackend {
               atIndex:first + 11];
     [encoder setBuffer:signal_fluid_sites_ offset:0 atIndex:first + 12];
     [encoder setBytes:&grid.fluid_count length:sizeof(grid.fluid_count) atIndex:first + 13];
+    [encoder setBuffer:signal_diffusion_share_ offset:0 atIndex:first + 14];
   }
 
   // Encodes the sum of an iterate's squared residuals, which does nothing
@@ -432,7 +488,7 @@ class MetalBackend final : public ComputeBackend {
     [encoder setBuffer:signal_diffusion_ offset:0 atIndex:3];
     [encoder setBuffer:signal_fixed_values_ offset:0 atIndex:4];
     bind_grid_constants(encoder, dt, 5);
-    [encoder setBuffer:gate offset:0 atIndex:19];
+    [encoder setBuffer:gate offset:0 atIndex:20];
     dispatch(encoder, signals_implicit_residual_pipeline_, grid_statics_.fluid_level_count());
     return encode_signal_reduction(encoder, grid_statics_.fluid_level_count(), gate);
   }
@@ -483,7 +539,7 @@ class MetalBackend final : public ComputeBackend {
       [encoder setBuffer:signal_fixed_values_ offset:0 atIndex:4];
       [encoder setBuffer:error offset:0 atIndex:5];
       bind_grid_constants(encoder, dt, 6);
-      [encoder setBuffer:signal_sweep_state_ offset:0 atIndex:20];
+      [encoder setBuffer:signal_sweep_state_ offset:0 atIndex:21];
       dispatch(encoder, signals_implicit_jacobi_pipeline_, fluid_level_count);
       return encode_signal_residual(encoder, to, right_hand_side, dt, signal_sweep_state_);
     };
@@ -662,13 +718,18 @@ class MetalBackend final : public ComputeBackend {
   id<MTLComputePipelineState> coupled_scatter_sort_pipeline_{nil};
   id<MTLComputePipelineState> inclusive_scan_pipeline_{nil};
   id<MTLComputePipelineState> cell_rules_pipeline_{nil};
+  id<MTLComputePipelineState> reactions_pipeline_{nil};
   // The buffers of a cell rule evaluation, in the order its kernel binds them.
+  // The inputs, scratch, results, and status of a cell rule evaluation, in the
+  // order its kernel binds them. The reactions bind the first twelve too.
   std::array<Buffer, 14> cell_rule_buffers_{};
+  std::array<Buffer, 5> reaction_buffers_{};
   std::unique_ptr<metal::FlowSolver> flow_solver_;
   std::unique_ptr<metal::Deposition> deposition_;
   std::unique_ptr<detail::ContactStepDevice> step_device_;
 
   Buffer signal_diffusion_;
+  Buffer signal_diffusion_share_;
   Buffer signal_fixed_values_;
   Buffer signal_reaction_source_;
   Buffer signal_reaction_loss_;
@@ -694,6 +755,7 @@ class MetalBackend final : public ComputeBackend {
   Buffer coupled_geometry_;
   Buffer coupled_growth_rates_;
   Buffer coupled_cell_types_;
+  Buffer coupled_properties_;
   Buffer coupled_instructions_;
   Buffer coupled_species_outputs_;
   Buffer coupled_signal_outputs_;

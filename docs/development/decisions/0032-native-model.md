@@ -46,7 +46,7 @@ Rates and conditions are `Expr` values (`expression.hpp`): arithmetic over named
 - A step's cost in Python is one call, whatever the population.
 - A saved model resumes with `--resume` alone. A model file is needed only to build a model the first time, and a document builds one with no model file at all.
 - Results are reproducible from a seed across thread counts on one backend. A model's trajectory differs from one produced by a host random stream.
-- Rates may read the volume change rate of a step and may not read properties; rules read properties and may not read the volume change rate, which exists only inside a step.
+- Rates and rules read signals, species, and properties. Only rates may read the volume change rate, which exists only inside a step.
 - The response of elongation to load is one setting for the whole model, because the contact solve takes one response for all cells.
 - Strain changes on contact walk the backend's contact graph on the host, where contact graphs are built.
 - The library installs as a CMake package, and the C++ examples under `examples/cpp` build and run as tests, so the documented API is the compiled one.

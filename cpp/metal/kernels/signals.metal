@@ -3,6 +3,14 @@ struct TransportPoint {
   float diagonal;
 };
 
+// The share of the diffusivity that a face between two sites keeps: the
+// harmonic mean of theirs, which carries the flux of two half spacings in
+// series.
+float face_share(float own, float other) {
+  float both = own + other;
+  return both > 0.0f ? 2.0f * own * other / both : 0.0f;
+}
+
 TransportPoint transport_point(device const float* levels, device const float* diffusion,
                                device const float* fixed_values,
                                device const float* reaction_source,
@@ -10,7 +18,7 @@ TransportPoint transport_point(device const float* levels, device const float* d
                                device const float* x_faces, device const float* y_faces,
                                device const float* z_faces, uint has_velocity_field,
                                constant uint* boundary_kinds, GridShape shape, float4 spacing,
-                               uint signal_count, uint index) {
+                               uint signal_count, device const float* diffusion_share, uint index) {
   uint signal = index / shape.sites;
   uint site = index - signal * shape.sites;
   uint x = site / (shape.y * shape.z);
@@ -49,6 +57,21 @@ TransportPoint transport_point(device const float* levels, device const float* d
   bool3 closed_lower = faces.closed_lower;
   bool3 closed_upper = faces.closed_upper;
   float3 grid_spacing = spacing.xyz;
+  // A face on the exterior keeps the site's own share.
+  float3 lower_share = 1.0f;
+  float3 upper_share = 1.0f;
+  if (boundary_kinds[13] != 0u) {
+    float own = diffusion_share[site];
+    uint3 coordinate = uint3(x, y, z);
+    uint3 stride = uint3(shape.y * shape.z, shape.z, 1u);
+    for (uint axis = 0; axis < 3u; ++axis) {
+      lower_share[axis] =
+          coordinate[axis] == 0u ? own : face_share(own, diffusion_share[site - stride[axis]]);
+      upper_share[axis] = coordinate[axis] + 1u == dimensions[axis]
+                              ? own
+                              : face_share(own, diffusion_share[site + stride[axis]]);
+    }
+  }
   float rate = 0.0f;
   float diagonal = 0.0f;
   for (uint axis = 0; axis < 3u; ++axis) {
@@ -63,13 +86,14 @@ TransportPoint transport_point(device const float* levels, device const float* d
     }
     float inverse_spacing = 1.0f / grid_spacing[axis];
     float diffusion_scale = diffusion[signal] * inverse_spacing * inverse_spacing;
-    rate += diffusion_scale * (lower[axis] - 2.0f * current + upper[axis]);
-    diagonal -= 2.0f * diffusion_scale;
+    rate += diffusion_scale * (lower_share[axis] * (lower[axis] - current) +
+                               upper_share[axis] * (upper[axis] - current));
+    diagonal -= diffusion_scale * (lower_share[axis] + upper_share[axis]);
     if (closed_lower[axis]) {
-      diagonal += diffusion_scale;
+      diagonal += diffusion_scale * lower_share[axis];
     }
     if (closed_upper[axis]) {
-      diagonal += diffusion_scale;
+      diagonal += diffusion_scale * upper_share[axis];
     }
     float lower_flux =
         faces.lower[axis] >= 0.0f ? faces.lower[axis] * lower[axis] : faces.lower[axis] * current;
@@ -118,14 +142,16 @@ kernel void implicit_jacobi(
     device const float* x_faces [[buffer(14)]], device const float* y_faces [[buffer(15)]],
     device const float* z_faces [[buffer(16)]], constant uint& has_velocity_field [[buffer(17)]],
     device const uint* fluid_sites [[buffer(18)]], constant uint& fluid_count [[buffer(19)]],
-    device const uint* gate [[buffer(20)]], uint entry [[thread_position_in_grid]]) {
+    device const float* diffusion_share [[buffer(20)]], device const uint* gate [[buffer(21)]],
+    uint entry [[thread_position_in_grid]]) {
   if (entry >= signal_count * fluid_count || gate[0] != 0u) {
     return;
   }
   uint index = fluid_level(fluid_sites, fluid_count, shape.sites, entry);
-  TransportPoint transport = transport_point(
-      current, diffusion, fixed_values, reaction_source, reaction_loss, obstacles, x_faces, y_faces,
-      z_faces, has_velocity_field, boundary_kinds, shape, spacing, signal_count, index);
+  TransportPoint transport =
+      transport_point(current, diffusion, fixed_values, reaction_source, reaction_loss, obstacles,
+                      x_faces, y_faces, z_faces, has_velocity_field, boundary_kinds, shape, spacing,
+                      signal_count, diffusion_share, index);
   float remainder = transport.rate - transport.diagonal * current[index];
   float update = (right_hand_side[index] + dt * remainder) / (1.0f - dt * transport.diagonal);
   float relaxation = boundary_kinds[12] == 1u ? van_leer_relaxation : 1.0f;
@@ -147,14 +173,16 @@ kernel void implicit_residual_terms(
     device const float* x_faces [[buffer(13)]], device const float* y_faces [[buffer(14)]],
     device const float* z_faces [[buffer(15)]], constant uint& has_velocity_field [[buffer(16)]],
     device const uint* fluid_sites [[buffer(17)]], constant uint& fluid_count [[buffer(18)]],
-    device const uint* gate [[buffer(19)]], uint entry [[thread_position_in_grid]]) {
+    device const float* diffusion_share [[buffer(19)]], device const uint* gate [[buffer(20)]],
+    uint entry [[thread_position_in_grid]]) {
   if (entry >= signal_count * fluid_count || gate[0] != 0u) {
     return;
   }
   uint index = fluid_level(fluid_sites, fluid_count, shape.sites, entry);
-  TransportPoint transport = transport_point(
-      current, diffusion, fixed_values, reaction_source, reaction_loss, obstacles, x_faces, y_faces,
-      z_faces, has_velocity_field, boundary_kinds, shape, spacing, signal_count, index);
+  TransportPoint transport =
+      transport_point(current, diffusion, fixed_values, reaction_source, reaction_loss, obstacles,
+                      x_faces, y_faces, z_faces, has_velocity_field, boundary_kinds, shape, spacing,
+                      signal_count, diffusion_share, index);
   float residual = right_hand_side[index] - current[index] + dt * transport.rate;
   terms[entry] = residual * residual;
 }

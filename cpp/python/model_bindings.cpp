@@ -294,6 +294,10 @@ void bind_model(nb::module_& module) {
       .value("NONE", ms::Jitter::none)
       .value("XY", ms::Jitter::xy)
       .value("XYZ", ms::Jitter::xyz);
+  nb::enum_<ms::DivisionAxis>(module, "DivisionAxis")
+      .value("SAME", ms::DivisionAxis::same)
+      .value("ACROSS", ms::DivisionAxis::across)
+      .value("ANY", ms::DivisionAxis::any);
 
   nb::class_<ms::Trigger>(module, "Trigger");
   auto strain = nb::class_<ms::Strain>(module, "Strain");
@@ -373,6 +377,12 @@ void bind_model(nb::module_& module) {
           },
           "fraction"_a, verb)
       .def(
+          "reorienting",
+          [](ms::Strain& self, ms::DivisionAxis axis) -> ms::Strain& {
+            return self.reorienting(axis);
+          },
+          "axis"_a, verb)
+      .def(
           "inheriting",
           [](ms::Strain& self, const std::vector<ms::Species>& what,
              const ms::Distribution& factor) -> ms::Strain& {
@@ -395,7 +405,55 @@ void bind_model(nb::module_& module) {
           },
           "counts"_a, verb)
       .def(
+          "sharing",
+          [](ms::Strain& self, const std::vector<ms::Property>& counts) -> ms::Strain& {
+            return self.sharing(counts);
+          },
+          "counts"_a, verb)
+      .def(
+          "reacts",
+          [](ms::Strain& self, const nb::dict& changes, const ms::Expr& propensity) -> ms::Strain& {
+            return self.reacts(named_levels<ms::Property>(changes), propensity);
+          },
+          "changes"_a, "propensity"_a, verb)
+      .def(
           "anchoring", [](ms::Strain& self) -> ms::Strain& { return self.anchoring(); }, verb)
+      .def(
+          "swims",
+          [](ms::Strain& self, const ms::Expr& speed) -> ms::Strain& { return self.swims(speed); },
+          "speed"_a, verb)
+      .def(
+          "tumbles",
+          [](ms::Strain& self, const ms::Expr& rate) -> ms::Strain& { return self.tumbles(rate); },
+          "rate"_a, verb)
+      .def(
+          "tumbles_in_plane",
+          [](ms::Strain& self, const ms::Expr& rate) -> ms::Strain& {
+            return self.tumbles_in_plane(rate);
+          },
+          "rate"_a, verb)
+      .def(
+          "sticks_to",
+          [](ms::Strain& self, const ms::Strain& other, float force) -> ms::Strain& {
+            return self.sticks_to(other, force);
+          },
+          "other"_a, "force"_a, verb)
+      .def(
+          "chains",
+          [](ms::Strain& self, float strength) -> ms::Strain& { return self.chains(strength); },
+          "strength"_a, verb)
+      .def(
+          "slows_diffusion",
+          [](ms::Strain& self, float inside) -> ms::Strain& {
+            return self.slows_diffusion(inside);
+          },
+          "inside"_a, verb)
+      .def(
+          "sheds",
+          [](ms::Strain& self, const ms::Strain& matrix, const ms::Expr& rate) -> ms::Strain& {
+            return self.sheds(matrix, rate);
+          },
+          "matrix"_a, "rate"_a, verb)
       .def(
           "dies_when",
           [](ms::Strain& self, const ms::Expr& condition) -> ms::Strain& {
@@ -1002,6 +1060,11 @@ void bind_model(nb::module_& module) {
            [](const ms::Model& model) {
              BusyObjects::require_idle(&model);
              return model.links();
+           })
+      .def("joints",
+           [](const ms::Model& model) {
+             BusyObjects::require_idle(&model);
+             return model.joints();
            })
       .def("find_cell_contacts", ms::python::released(&ms::Model::find_cell_contacts))
       .def("find_external_contacts", ms::python::released(&ms::Model::find_external_contacts))

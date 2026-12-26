@@ -1,8 +1,8 @@
 """Biophysics and simple-growth teaching models.
 
 Select a lesson with ``--parameter scenario='"basics"'``.  The supported
-scenarios are ``basics``, ``two_types``, ``short_cells``, ``competition``,
-and ``box``.
+scenarios are ``basics``, ``two_types``, ``short_cells``, ``cocci``,
+``competition``, and ``box``.
 """
 
 from __future__ import annotations
@@ -12,9 +12,9 @@ from collections.abc import Mapping
 import microsimulator as ms
 from microsimulator.checkpoint import JSONValue
 
-_SCENARIOS = frozenset({"basics", "two_types", "short_cells", "competition", "box"})
+_SCENARIOS = frozenset({"basics", "two_types", "short_cells", "cocci", "competition", "box"})
 # The competing types of the ``competition`` scenario: the range each divides
-# in and its elongation rate. Short cells grow fast and long cells slowly.
+# in and its growth rate. Short cells grow fast and long cells slowly.
 _COMPETITORS = (((1.0, 1.5), 2.0), ((2.0, 2.5), 1.1), ((3.5, 4.0), 0.8))
 
 
@@ -68,6 +68,16 @@ def build(context: ms.ModelContext) -> ms.Model:
         # in all three directions.
         strain = _strain("cell", 2.0, (1.0, 1.5), ms.Jitter.XYZ)
         builder.inoculate(strain, [ms.Founder()])
+    elif scenario == "cocci":
+        # A coccus is born a sphere and divides once it has doubled, at a
+        # centerline as long as it is wide. Daughters that keep their parent's
+        # axis line up in chains, and daughters that take any axis heap up.
+        for name, x, axis in (
+            ("chains", -8.0, ms.DivisionAxis.SAME),
+            ("clusters", 8.0, ms.DivisionAxis.ANY),
+        ):
+            strain = _strain(name, 1.0, (1.0, 1.1), ms.Jitter.XYZ).reorienting(axis)
+            builder.inoculate(strain, [ms.Founder(position=(x, 0.0, 0.0), length=0.0)])
     elif scenario == "box":
         # The founder rests on the floor, and the colony piles up inside the
         # walls once it has covered it.

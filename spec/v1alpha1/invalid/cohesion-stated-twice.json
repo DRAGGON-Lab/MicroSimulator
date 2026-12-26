@@ -1,0 +1,29 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "invalid"
+  },
+  "spec": {
+    "strains": [
+      {
+        "name": "a",
+        "cohesion": [
+          {
+            "name": "b",
+            "value": 2
+          }
+        ]
+      },
+      {
+        "name": "b",
+        "cohesion": [
+          {
+            "name": "a",
+            "value": 3
+          }
+        ]
+      }
+    ]
+  }
+}

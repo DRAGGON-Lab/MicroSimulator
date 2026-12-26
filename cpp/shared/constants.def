@@ -46,3 +46,7 @@ MICROSIMULATOR_SHARED_FLOAT(contact_link_fraction, 1.0e-4)
 MICROSIMULATOR_SHARED_UINT(contact_report_step, 0)
 MICROSIMULATOR_SHARED_UINT(contact_report_restart, 1)
 MICROSIMULATOR_SHARED_UINT(contact_report_multipliers, 2)
+// The most reactions a cell may expect in one step at the propensities it has
+// at any moment of it, and the count at which binary32 no longer adds one.
+MICROSIMULATOR_SHARED_FLOAT(reactions_per_step, 1048576.0)
+MICROSIMULATOR_SHARED_FLOAT(largest_molecule_count, 16777216.0)

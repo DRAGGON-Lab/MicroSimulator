@@ -362,8 +362,9 @@ class ModelBuilder {
   // Solves the device's flow to a relative tolerance in at most
   // `max_iterations` iterations.
   ModelBuilder& solving_flow_to(float tolerance, std::uint32_t max_iterations);
-  // Refreshes the signal removal the strains' `degrades` rules cause every
-  // `steps` steps, spreading each cell's biomass over `averaging_radius`.
+  // Refreshes the signal removal the strains' `degrades` rules cause, and how
+  // their cells slow diffusion, every `steps` steps, spreading each cell's biomass over
+  // `averaging_radius`.
   ModelBuilder& refreshing_degradation_every(std::uint64_t steps, float averaging_radius = 4.0F);
   // Cells the model holds before its storage grows.
   ModelBuilder& reserving(std::size_t cells);
@@ -450,6 +451,8 @@ class Model {
   // The link groups that hold cells' poles to surfaces, ordered by cell and
   // pole.
   [[nodiscard]] std::vector<Link> links() const;
+  // The joints that hold the cells of chains together, ordered by `cell`.
+  [[nodiscard]] std::vector<Joint> joints() const;
   // The cell a cell was divided from, or none for a founder.
   [[nodiscard]] std::optional<CellId> lineage_parent(CellId id) const noexcept;
   // Every signal's concentration at a point, in the order of the signals.

@@ -61,13 +61,16 @@ class Simulation {
   void set_signal_levels(std::span<const float> levels);
   void set_velocity_field(std::optional<SignalGridVelocityField> field);
   void set_signal_reaction(std::optional<SignalGridAffineReaction> reaction);
+  void set_diffusion_share(std::vector<float> share);
   void set_signal_boundary_values(GridFace face, std::span<const float> values);
   void set_signal_boundary_patch_values(GridFace face, std::size_t patch,
                                         std::span<const float> values);
   // Divides a cell into two daughters end to end. The first, at the parent's
   // lower end, takes `first_fraction` of the centerline the two new caps
-  // leave, and the second takes the rest.
-  std::pair<CellId, CellId> divide(CellId parent_id, float first_fraction = 0.5F);
+  // leave, and the second takes the rest. `joined` daughters stay together
+  // as cells of a chain.
+  std::pair<CellId, CellId> divide(CellId parent_id, float first_fraction = 0.5F,
+                                   bool joined = false);
   void step(float dt);
   // Advances growth and contact together: cells elongate, push each other
   // and the constraints apart, and slow under the load that puts on them.
@@ -77,10 +80,18 @@ class Simulation {
   // Every output of a cell rule plan for every cell, cell by cell, from the
   // state as it stands, on the selected backend.
   [[nodiscard]] std::vector<float> evaluate_cell_rules(const CellRulePlan& plan);
+  // Plays every cell's reactions out over `dt` on the selected backend, with
+  // one stream of random numbers per cell. A step that throws changes
+  // nothing.
+  void advance_reactions(const ReactionPlan& plan, std::span<const std::uint64_t> streams,
+                         float dt);
   [[nodiscard]] ContactGraph find_cell_contacts(
       const ContactParameters& parameters = ContactParameters{});
   [[nodiscard]] ExternalContactGraph find_external_contacts(
       const ConstraintContactParameters& parameters = ConstraintContactParameters{});
+  // Whether the center of each of these spheres of one radius is in none of
+  // the constraints.
+  [[nodiscard]] std::vector<bool> clear_of_walls(std::span<const Vec3> centers, float radius);
   // Solves the flow driven through ports: openings in the grid's faces that
   // each carry a stated mean speed or hold a pressure.
   [[nodiscard]] FlowResult solve_flow(const SignalGridSpec& spec, std::span<const FlowPort> ports,
@@ -103,6 +114,8 @@ class Simulation {
   [[nodiscard]] std::vector<Link> links() const;
   // Replaces the link groups. No pole of a cell holds more than one.
   void set_links(std::vector<Link> links);
+  // The joints that hold the cells of chains together, ordered by `cell`.
+  [[nodiscard]] std::vector<Joint> joints() const;
   [[nodiscard]] std::optional<CellId> lineage_parent(CellId id) const noexcept;
   [[nodiscard]] std::vector<float> signal_levels() const;
   [[nodiscard]] std::vector<float> sample_signals(Vec3 position) const;

@@ -126,6 +126,16 @@ function Division({ path, strain }: { path: Path; strain: Strain }) {
               { value: "XYZ", label: "In all three directions" },
             ]}
           />
+          <SelectAt
+            path={[...path, "divisionAxis"]}
+            label="Daughters point"
+            hint="The way a daughter's axis points, before the small turn."
+            options={[
+              { value: "Same", label: "Along the parent" },
+              { value: "Across", label: "Across the parent" },
+              { value: "Any", label: "Any way" },
+            ]}
+          />
           <SwitchAt
             path={[...path, "anchors"]}
             label="A fixed cell keeps one daughter fixed, where its lineage began"
@@ -471,12 +481,93 @@ function Founders({ path }: { path: Path }) {
   );
 }
 
+// Reactions that change the molecules a cell holds in whole numbers.
+function Reactions({ path }: { path: Path }) {
+  const { open } = useEditor();
+  const list = useList<documents.Reaction>(path);
+  const names = open.symbols.properties.filter((name) => !isReserved(name));
+  return (
+    <Group
+      title="Reactions"
+      about="Each happens at random, one occurrence at a time, among molecules that the cell holds in whole numbers."
+      action={
+        <AddButton
+          onClick={() =>
+            list.add({
+              changes: [{ name: names[0] ?? "molecules", value: 1 }],
+              propensity: 0,
+            })
+          }
+        >
+          Add a reaction
+        </AddButton>
+      }
+    >
+      {list.items.length === 0 ? <p className="text-quiet">None.</p> : null}
+      {list.items.map((reaction, index) => (
+        <Entry
+          key={index}
+          title={`Reaction ${index + 1}`}
+          onRemove={() => list.remove(index)}
+        >
+          <NamedNumbersAt
+            path={[...path, index, "changes"]}
+            label="Adds"
+            hint="What one occurrence adds to each count, in whole numbers. One that would take a count below zero does not happen."
+            noun="property"
+            names={names}
+          />
+          <FormulaField
+            label="Propensity"
+            hint="The probability per unit time that it happens next. Two molecules of one kind meet in n (n - 1) / 2 ways."
+            value={reaction.propensity}
+            optional={false}
+            onCommit={(propensity) =>
+              propensity !== undefined &&
+              list.replace(index, { ...reaction, propensity })
+            }
+          />
+        </Entry>
+      ))}
+    </Group>
+  );
+}
+
+// Properties that count molecules a division deals out.
+function Shares({ path }: { path: Path }) {
+  const { open } = useEditor();
+  const list = useList<string>(path);
+  const names = open.symbols.properties.filter((name) => !isReserved(name));
+  return (
+    <Group
+      title="Molecules shared out at division"
+      about="Each molecule goes to one of the daughters at random, with the probability of that daughter's share of the biomass."
+    >
+      {names.length === 0 ? (
+        <p className="text-quiet">The model has no property yet.</p>
+      ) : null}
+      <div className="flex flex-col gap-1.5">
+        {names.map((name) => (
+          <Checkbox
+            key={name}
+            label={name}
+            checked={list.items.includes(name)}
+            onChange={(checked) =>
+              checked ? list.add(name) : list.remove(list.items.indexOf(name))
+            }
+          />
+        ))}
+      </div>
+    </Group>
+  );
+}
+
 // Groups of properties that count things a cell copies before it divides.
 function Partitions({ path }: { path: Path }) {
   const list = useList<string[]>(path);
   return (
     <Group
-      title="Properties shared out at division"
+      title="Things copied before division"
       about="A group holds whole counts of things a cell copies before dividing. Each count is doubled and the copies are dealt at random, so each daughter holds as many in all as its parent did."
       action={
         <AddButton onClick={() => list.add(["copies"])}>Add a group</AddButton>
@@ -566,7 +657,23 @@ export function StrainPage({
         <FormulaAt
           path={[...path, "growth"]}
           label="Growth"
-          hint="How fast a cell elongates, per unit time, as a fraction of its length."
+          hint="How fast a cell's biomass grows, per unit time, as a fraction of itself."
+        />
+      </Group>
+      <Group title="Swimming">
+        <FormulaAt
+          path={[...path, "swimming"]}
+          label="Speed"
+          hint="How fast a cell swims along its axis where nothing is in its way, in um per unit time."
+        />
+        <FormulaAt
+          path={[...path, "tumbling"]}
+          label="Tumbles at"
+          hint="How often, per unit time, a cell turns to a new direction."
+        />
+        <SwitchAt
+          path={[...path, "tumblesInPlane"]}
+          label="New directions lie in the x/y plane"
         />
       </Group>
       <Division path={path} strain={strain} />
@@ -600,6 +707,7 @@ export function StrainPage({
         noun="species"
         add="Add a species"
       />
+      <Reactions path={[...path, "reactions"]} />
       <Draws
         path={[...path, "initialSpecies"]}
         title="Starting species"
@@ -625,6 +733,48 @@ export function StrainPage({
         initial={{ type: "Uniform", lower: 0.9, upper: 1.1 }}
       />
       <Partitions path={[...path, "partitions"]} />
+      <Shares path={[...path, "shares"]} />
+      <Group
+        title="Growing in chains"
+        about="The daughters of a division stay joined end to end, and the chain bends where the caps of its cells press on each other."
+      >
+        <NumberAt
+          path={[...path, "jointStrength"]}
+          label="Pull that parts a joint"
+          unit="pN"
+          hint="At zero the daughters part as they divide. A chain needs daughters that keep their parent's axis, and no tumbling."
+        />
+      </Group>
+      <Group
+        title="Holding on to other cells"
+        about="Cells that touch stay together until something pulls them apart harder than this, as the polymers on their surfaces hold them."
+      >
+        <NamedNumbersAt
+          path={[...path, "cohesion"]}
+          label="Holds on to"
+          hint="The force in pN, for cells of each strain. A strain can hold on to its own kind. State a pair of strains on one of the two."
+          noun="strain"
+          names={strains.map((other) => other.name)}
+        />
+      </Group>
+      <Group
+        title="Slowing diffusion"
+        about="A signal has to go around the cells or through them, so it spreads more slowly where they are crowded."
+      >
+        <NumberAt
+          path={[...path, "diffusionInside"]}
+          label="Diffusivity inside a cell"
+          hint="As a share of that in the medium. At zero no signal enters a cell, and at one the cells slow nothing."
+        />
+      </Group>
+      <Rules
+        path={[...path, "shedding"]}
+        title="Matrix it sheds"
+        about="Round particles that are cells of another strain and start where they touch the cell. The rate is the biomass of matrix per unit time, as a fraction of the cell's own."
+        noun="strain"
+        names={strains.map((other) => other.name)}
+        add="Add a matrix"
+      />
       <Group title="Death">
         <FormulaAt
           path={[...path, "death"]}

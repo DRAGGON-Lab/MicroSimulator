@@ -27,7 +27,7 @@ STALL_LOAD = 2.5e5
 # The floor and roof are this much closer together than a cell is wide.
 SQUEEZE = 0.01
 # The strength of a link, fitted to the rise in doubling time from 15 to 50 µm.
-LINK_STRENGTH = 520.0
+LINK_STRENGTH = 460.0
 
 
 def _plane(simulation: Simulation, point: tuple[float, float, float], normal: Vec3) -> None:
@@ -99,7 +99,7 @@ def test_walls_that_only_rub_load_the_mother_cell_as_the_square_of_the_channel()
     # distance from the closed end, and friction in proportion to speed adds
     # up along the channel to a load that goes as the square of its length.
     loads = [
-        (1.0 - _growth_of_the_mother_cell(length, 0.0, 0.2)) * STALL_LOAD
+        (1.0 - _growth_of_the_mother_cell(length, 0.0, 0.1)) * STALL_LOAD
         for length in (25.0, 50.0, 100.0)
     ]
     assert math.isclose(loads[1] / loads[0], 4.0, rel_tol=0.15)

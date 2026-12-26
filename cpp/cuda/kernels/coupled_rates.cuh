@@ -39,12 +39,13 @@ cudaError_t launch_coupled_scatter_lists(const float4* centers, uint2* stencils,
 // `scatter_ends` and `scatter_cells` are the lists built by
 // `launch_coupled_scatter_lists`; they are not read when `cell_count` is zero.
 cudaError_t launch_advance_coupled(
-    float* species_levels, const float4* centers, const float4* geometry, const float* growth_rates,
-    const std::int32_t* cell_types, const RateInstructionGpu* instructions,
-    const std::uint32_t* species_outputs, const std::uint32_t* signal_outputs, float* workspace,
-    const float* grid_levels, float* grid_output, const std::uint8_t* obstacles,
-    float* cell_signal_rates, std::uint32_t* error, SignalGridShapeGpu shape, float4 origin,
-    float4 spacing, float dt, std::uint32_t species_count, std::uint32_t signal_count,
+    float* species_levels, const float* properties, const float4* centers, const float4* geometry,
+    const float* growth_rates, const std::int32_t* cell_types,
+    const RateInstructionGpu* instructions, const std::uint32_t* species_outputs,
+    const std::uint32_t* signal_outputs, float* workspace, const float* grid_levels,
+    float* grid_output, const std::uint8_t* obstacles, float* cell_signal_rates,
+    std::uint32_t* error, SignalGridShapeGpu shape, float4 origin, float4 spacing, float dt,
+    std::uint32_t species_count, std::uint32_t property_count, std::uint32_t signal_count,
     std::uint32_t instruction_count, std::uint32_t cell_count, std::uint32_t level_count,
     const std::uint32_t* scatter_ends, const std::uint32_t* scatter_cells, cudaStream_t stream);
 
@@ -60,5 +61,18 @@ cudaError_t launch_evaluate_cell_rules(const float4* centers, const float4* geom
                                        const std::uint32_t* outputs, float* samples,
                                        float* workspace, float* results, std::uint32_t* error,
                                        device::CellRuleData data, cudaStream_t stream);
+
+// Plays at most MS_REACTIONS_PER_LAUNCH reactions of every cell out, in place in
+// `properties` and `progress`, and sets bits of `*status` as
+// shared/device_types.h defines them. Its other inputs are those of
+// `launch_evaluate_cell_rules`.
+cudaError_t launch_advance_reactions(
+    const float4* centers, const float4* geometry, const float* growth_rates,
+    const std::int32_t* cell_types, const float* species, float* properties,
+    const float* grid_levels, const std::uint8_t* obstacles, const RateInstructionGpu* instructions,
+    const std::uint32_t* outputs, float* samples, float* workspace,
+    const std::uint32_t* change_ends, const device::CountChange* changes,
+    const std::uint64_t* streams, device::ReactionProgress* progress, std::uint32_t* status,
+    device::CellRuleData data, device::ReactionData step, cudaStream_t stream);
 
 }  // namespace microsimulator::cuda

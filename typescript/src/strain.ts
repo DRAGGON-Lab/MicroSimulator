@@ -11,6 +11,7 @@ import {
 import type * as documents from "./generated/documents.ts";
 
 export type Jitter = NonNullable<documents.Strain["jitter"]>;
+export type DivisionAxis = NonNullable<documents.Strain["divisionAxis"]>;
 
 // A random quantity drawn afresh wherever it is used.
 export class Distribution {
@@ -147,7 +148,7 @@ export class Strain {
     this.#rules = { name };
   }
 
-  // Elongates at this rate, per unit time, as a fraction of its length.
+  // Grows at this rate, per unit time, as a fraction of its biomass.
   grows(rate: ExprLike): this {
     this.#rules.growth = Expr.of(rate).toJSON();
     return this;
@@ -231,6 +232,12 @@ export class Strain {
     return this;
   }
 
+  // Gives each daughter a new axis, as a coccus divides in a new plane.
+  reorienting(axis: DivisionAxis): this {
+    this.#rules.divisionAxis = axis;
+    return this;
+  }
+
   // Each daughter takes the parent's level of these species times a draw.
   inheriting(species: readonly Species[], factor: Distribution | number): this {
     for (const entry of species) {
@@ -253,10 +260,129 @@ export class Strain {
     return this;
   }
 
+  // Shares these counts out: each molecule goes to one daughter or the other
+  // at random, with the probability of that daughter's share of the biomass.
+  sharing(counts: readonly Property[]): this {
+    const shares = (this.#rules.shares ??= []);
+    for (const { name } of counts) {
+      if (!shares.includes(name)) {
+        shares.push(name);
+      }
+    }
+    return this;
+  }
+
+  // A reaction among molecules that a cell holds in whole numbers: what one
+  // occurrence adds to each property that counts a kind, by name, and its
+  // propensity, the probability per unit time that it happens next. One that
+  // would take a count below zero does not happen. Two molecules of one kind
+  // meet in n (n - 1) / 2 ways.
+  reacts(
+    changes: Readonly<Record<string, number>>,
+    propensity: ExprLike,
+  ): this {
+    const stated = Object.entries(changes).map(([name, value]) => ({
+      name,
+      value,
+    }));
+    if (
+      stated.length === 0 ||
+      !stated.every((c) => Number.isInteger(c.value))
+    ) {
+      throw new ModelError("a reaction changes counts by whole numbers");
+    }
+    (this.#rules.reactions ??= []).push({
+      changes: stated,
+      propensity: Expr.of(propensity).toJSON(),
+    });
+    return this;
+  }
+
   // When a fixed cell divides, the daughter nearer the place its lineage was
   // first fixed stays fixed and the other is released.
   anchoring(): this {
     this.#rules.anchors = true;
+    return this;
+  }
+
+  // Swims along its axis at this speed, in length per unit time, through fluid
+  // that nothing else disturbs. Friction and neighbors slow it, and a wall can
+  // stop it.
+  swims(speed: ExprLike): this {
+    this.#rules.swimming = Expr.of(speed).toJSON();
+    return this;
+  }
+
+  // Turns at once to a direction drawn from all directions alike, at this rate
+  // per unit time. A negative rate is none.
+  tumbles(rate: ExprLike): this {
+    this.#rules.tumbling = Expr.of(rate).toJSON();
+    delete this.#rules.tumblesInPlane;
+    return this;
+  }
+
+  // Tumbles to a direction drawn in the x/y plane.
+  tumblesInPlane(rate: ExprLike): this {
+    this.#rules.tumbling = Expr.of(rate).toJSON();
+    this.#rules.tumblesInPlane = true;
+    return this;
+  }
+
+  // Holds on to the cells of a strain that it touches, as through the polymers
+  // on their surfaces: it takes a pull of more than `force`, in pN, to part
+  // two of them. A strain may hold on to its own kind. Either strain of a pair
+  // states the force for both.
+  sticksTo(other: Strain | string, force: number): this {
+    if (!Number.isFinite(force) || force <= 0) {
+      throw new ModelError(
+        "the force that holds two cells together must be positive and finite",
+      );
+    }
+    put(
+      (this.#rules.cohesion ??= []),
+      typeof other === "string" ? other : other.name,
+      force,
+    );
+    return this;
+  }
+
+  // Grows as a chain: the daughters of a division stay joined end to end,
+  // until something pulls them apart with `strength`, in pN. A chain bends at
+  // its joints, where the caps of its cells press on each other.
+  chains(strength: number): this {
+    if (!Number.isFinite(strength) || strength <= 0) {
+      throw new ModelError(
+        "the strength of a chain's joints must be positive and finite",
+      );
+    }
+    this.#rules.jointStrength = strength;
+    return this;
+  }
+
+  // Slows the diffusion of every signal where the cells are, as the signal has
+  // to go around them or through them. Inside a cell it diffuses at the share
+  // `inside` of its diffusivity in the medium, from zero, which nothing enters,
+  // to one.
+  slowsDiffusion(inside: number): this {
+    if (!(inside >= 0 && inside <= 1)) {
+      throw new ModelError(
+        "the diffusivity inside a cell must be a share, from zero to one",
+      );
+    }
+    this.#rules.diffusionInside = inside;
+    return this;
+  }
+
+  // Sheds matrix, as a biofilm's cells shed the polymers they live in: round
+  // particles that are cells of the strain `matrix` and start where they touch
+  // the cell, anywhere on its surface. The rate is the biomass of matrix per
+  // unit time as a fraction of the cell's own. It takes nothing from the cell.
+  sheds(matrix: Strain | string, rate: ExprLike): this {
+    const name = typeof matrix === "string" ? matrix : matrix.name;
+    if (name === this.name) {
+      throw new ModelError("a strain cannot shed cells of its own kind");
+    }
+    put((this.#rules.shedding ??= []), name, Expr.of(rate).toJSON());
     return this;
   }
 

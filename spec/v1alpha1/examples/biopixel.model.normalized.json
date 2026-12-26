@@ -143,6 +143,10 @@
       {
         "addsLength": true,
         "anchors": false,
+        "cohesion": [],
+        "jointStrength": 0,
+        "diffusionInside": 1,
+        "tumblesInPlane": false,
         "assignment": [],
         "degradation": [],
         "divisionLength": {
@@ -199,9 +203,13 @@
         "initialProperties": [],
         "initialSpecies": [],
         "jitter": "XY",
+        "divisionAxis": "Same",
         "name": "recipient",
         "partitions": [],
         "radius": 0.44999998807907104,
+        "reactions": [],
+        "shares": [],
+        "shedding": [],
         "transitions": [
           {
             "neighbors": [
@@ -215,6 +223,10 @@
       {
         "addsLength": false,
         "anchors": true,
+        "cohesion": [],
+        "jointStrength": 0,
+        "diffusionInside": 1,
+        "tumblesInPlane": false,
         "assignment": [
           {
             "name": "GFP",
@@ -327,6 +339,7 @@
           }
         ],
         "jitter": "XYZ",
+        "divisionAxis": "Same",
         "name": "donor",
         "partitions": [
           [
@@ -334,6 +347,9 @@
           ]
         ],
         "radius": 0.44999998807907104,
+        "reactions": [],
+        "shares": [],
+        "shedding": [],
         "transitions": [
           {
             "condition": {

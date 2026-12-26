@@ -49,6 +49,7 @@ constexpr std::string_view length_unit = "um";
 
 constexpr std::array<std::string_view, 3> distribution_types{"Constant", "Uniform", "Normal"};
 constexpr std::array<std::string_view, 3> jitter_names{"None", "XY", "XYZ"};
+constexpr std::array<std::string_view, 3> division_axis_names{"Same", "Across", "Any"};
 constexpr std::array<std::string_view, 3> load_types{"None", "Exponential", "Linear"};
 constexpr std::array<std::string_view, 3> backend_types{"CPU", "Metal", "CUDA"};
 constexpr std::array<std::string_view, 3> time_units{"s", "min", "h"};
@@ -278,7 +279,14 @@ template <typename Symbol, typename Value, typename Encode>
 [[nodiscard]] JsonValue named_json(const std::vector<std::pair<Symbol, Value>>& entries,
                                    Encode&& encode) {
   return array_json(entries, [&](const std::pair<Symbol, Value>& entry) {
-    return JsonValue::object({{"name", text(entry.first.name)}, {"value", encode(entry.second)}});
+    const auto& name = [&]() -> const std::string& {
+      if constexpr (std::is_same_v<Symbol, std::string>) {
+        return entry.first;
+      } else {
+        return entry.first.name;
+      }
+    }();
+    return JsonValue::object({{"name", text(name)}, {"value", encode(entry.second)}});
   });
 }
 
@@ -403,6 +411,25 @@ void read_named(ObjectReader& reader, std::string_view key,
   });
 }
 
+[[nodiscard]] JsonValue reaction_json(const Reaction& reaction) {
+  Members members;
+  members.put("changes", named_json(reaction.changes, number));
+  members.put("propensity", expression_to_json(reaction.propensity));
+  return members.done();
+}
+
+[[nodiscard]] Reaction decode_reaction(const JsonValue& value, const JsonPath& path) {
+  ObjectReader reader(value, path);
+  Reaction reaction;
+  read_named(reader, "changes", reaction.changes, expect_float);
+  if (reaction.changes.empty()) {
+    fail(reader.at("changes"), "a reaction changes at least one count");
+  }
+  reaction.propensity = decode_expr(reader.require("propensity"), reader.at("propensity"));
+  reader.finish();
+  return reaction;
+}
+
 [[nodiscard]] JsonValue strain_json(const StrainRules& rules,
                                     const std::vector<Founder>& founders) {
   Members members;
@@ -413,6 +440,7 @@ void read_named(ObjectReader& reader, std::string_view key,
   members.put("exchange", named_json(rules.exchange, expression_to_json));
   members.put("degradation", named_json(rules.degradation, expression_to_json));
   members.put("assignment", named_json(rules.assignment, expression_to_json));
+  members.put("reactions", array_json(rules.reactions, reaction_json));
   if (rules.division_length.has_value()) {
     members.put("divisionLength", distribution_json(*rules.division_length));
   }
@@ -422,9 +450,20 @@ void read_named(ObjectReader& reader, std::string_view key,
     members.put("divisionFraction", distribution_json(*rules.division_fraction));
   }
   members.put("jitter", name_json(jitter_names[static_cast<std::size_t>(rules.jitter)]));
+  members.put("divisionAxis",
+              name_json(division_axis_names[static_cast<std::size_t>(rules.division_axis)]));
   members.put("inheritance", named_json(rules.inheritance, distribution_json));
   members.put("partitions", partitions_json(rules.partitions));
+  members.put("shares", array_json(rules.shares,
+                                   [](const Property& property) { return text(property.name); }));
   members.put("anchors", JsonValue::boolean(rules.anchors));
+  put_expr(members, "swimming", rules.swimming);
+  put_expr(members, "tumbling", rules.tumbling);
+  members.put("tumblesInPlane", JsonValue::boolean(rules.tumbles_in_plane));
+  members.put("cohesion", named_json(rules.cohesion, number));
+  members.put("jointStrength", number(rules.joint_strength));
+  members.put("diffusionInside", number(rules.diffusion_inside));
+  members.put("shedding", named_json(rules.shedding, expression_to_json));
   put_expr(members, "death", rules.death);
   members.put("transitions", array_json(rules.transitions, transition_json));
   members.put("initialSpecies", named_json(rules.initial_species, distribution_json));
@@ -455,6 +494,9 @@ struct DecodedStrain {
   read_named(reader, "exchange", rules.exchange, decode_expr);
   read_named(reader, "degradation", rules.degradation, decode_expr);
   read_named(reader, "assignment", rules.assignment, decode_expr);
+  reader.read("reactions", rules.reactions, [](const JsonValue& items, const JsonPath& at) {
+    return decode_array(items, at, decode_reaction);
+  });
   if (const auto* length = reader.find("divisionLength"); length != nullptr) {
     rules.division_length = decode_distribution(*length, reader.at("divisionLength"));
   }
@@ -466,9 +508,39 @@ struct DecodedStrain {
   reader.read("jitter", rules.jitter, [](const JsonValue& jitter, const JsonPath& at) {
     return static_cast<Jitter>(index_of(jitter_names, expect_string(jitter, at), at, "jitter"));
   });
+  reader.read("divisionAxis", rules.division_axis, [](const JsonValue& axis, const JsonPath& at) {
+    return static_cast<DivisionAxis>(
+        index_of(division_axis_names, expect_string(axis, at), at, "divisionAxis"));
+  });
   read_named(reader, "inheritance", rules.inheritance, decode_distribution);
   reader.read("partitions", rules.partitions, decode_partitions);
+  reader.read("shares", rules.shares, [](const JsonValue& names, const JsonPath& at) {
+    std::vector<Property> counts;
+    for (auto& name : decode_names(names, at)) {
+      counts.push_back({std::move(name)});
+    }
+    return counts;
+  });
   read_flag(reader, "anchors", rules.anchors);
+  read_expr(reader, "swimming", rules.swimming);
+  read_expr(reader, "tumbling", rules.tumbling);
+  read_flag(reader, "tumblesInPlane", rules.tumbles_in_plane);
+  read_named(reader, "cohesion", rules.cohesion, [](const JsonValue& force, const JsonPath& at) {
+    const auto held = expect_float(force, at);
+    if (!(held > 0.0F)) {
+      fail(at, "the force that holds two cells together must be positive");
+    }
+    return held;
+  });
+  read_real(reader, "jointStrength", rules.joint_strength);
+  if (!(rules.joint_strength >= 0.0F)) {
+    fail(reader.at("jointStrength"), "the strength of a joint must not be negative");
+  }
+  read_real(reader, "diffusionInside", rules.diffusion_inside);
+  if (!(rules.diffusion_inside >= 0.0F && rules.diffusion_inside <= 1.0F)) {
+    fail(reader.at("diffusionInside"), "the diffusivity inside a cell must lie from zero to one");
+  }
+  read_named(reader, "shedding", rules.shedding, decode_expr);
   read_expr(reader, "death", rules.death);
   reader.read("transitions", rules.transitions, [](const JsonValue& items, const JsonPath& at) {
     return decode_array(items, at, decode_transition);

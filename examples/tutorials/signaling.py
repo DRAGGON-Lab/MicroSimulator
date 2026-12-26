@@ -66,7 +66,7 @@ def _strip(builder: ms.ModelBuilder, scenario: str) -> None:
         # Every cell makes the signal and loses it to the medium.
         cell = (
             _strain("cell", (2.5, 3.0))
-            .grows(2.0)
+            .grows(1.4)
             .expresses(inside, 1.0 + uptake / SITE_VOLUME)
             .consumes(signal, uptake)
         )
@@ -79,14 +79,14 @@ def _strip(builder: ms.ModelBuilder, scenario: str) -> None:
     reporter = ms.Species("reporter")
     sender = (
         _strain("sender", (2.5, 3.0))
-        .grows(2.0)
+        .grows(1.4)
         .expresses(inside, 1.0 + uptake / SITE_VOLUME)
         .expresses(marker, 1.0)
         .consumes(signal, uptake)
     )
     receiver = (
         _strain("receiver", (2.5, 3.0))
-        .grows(2.0)
+        .grows(1.4)
         .expresses(inside, uptake / SITE_VOLUME)
         .expresses(reporter, inside * inside / (5.0e-5 + inside * inside))
         .consumes(signal, uptake)

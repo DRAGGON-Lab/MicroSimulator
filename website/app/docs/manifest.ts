@@ -25,6 +25,7 @@ export const navigation: readonly NavSection[] = [
       "docs/guides/growth-and-mechanics.md",
       "docs/guides/gene-circuits.md",
       "docs/guides/signaling.md",
+      "docs/guides/motility.md",
       "docs/guides/plasmids-and-contacts.md",
       "docs/guides/analysis.md",
       "docs/guides/cpp.md",
