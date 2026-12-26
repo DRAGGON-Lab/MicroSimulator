@@ -54,6 +54,8 @@ The motion of cells in contact converges between events ([`Convergence`](MicroSi
 
 A run that looks for events only where a step begins still approaches its model through any number of them, if every condition is crossed cleanly and no two are met at once ([`Stages`](MicroSimulator/Foundations/Stages.lean)). This is a theorem about any quantity with such events. The well-posedness of the model has a notion of clean histories of its own ([`Dependence`](MicroSimulator/WellPosedness/Continuity/Dependence.lean)), which has not been joined to it.
 
+The theorems are about real numbers, and the residual of every solve is among the errors that have to go to zero. The residual of a transport step counts per unit of time. A solve that stops at a fixed residual in concentration therefore leaves an error in proportion to that residual over the step, and the error grows as the step becomes short. The rounding of binary32 arithmetic has the same effect, since the residual that it allows does not shrink with the step, and grows with the largest diagonal entry of the operator as the lattice is refined. The bound on a run, [`size_sub_le`](MicroSimulator/Transport/Scheme/Convergence.lean), holds at any size of these errors and says how much of them reaches the signals. A run with fixed tolerances in binary32 has a finest useful lattice and step, and no theorem here says where they lie.
+
 Neither the transport nor the flow theorem covers a device whose walls form a corner that points into the fluid, such as the mouth of a trap, since the gradients have no bound there.
 
 | Package | Delivers | Size |
@@ -68,6 +70,7 @@ Neither the transport nor the flow theorem covers a device whose walls form a co
 | rates-of-a-document | That the rates of a colony in a [`Document`](MicroSimulator/Document) are those of the springs of its rows, for walls, links, and joints as well as for [pairs of cells](MicroSimulator/Mechanics/Convergence.lean) | medium |
 | events-of-a-document | The events of a colony as [`Stages`](MicroSimulator/Foundations/Stages.lean) | medium |
 | chance-over-a-step | Tumbles, bindings, and deaths by chance. The engine draws at most one of each sort in a step with the probability of a step, and the model waits for a drawn integral of the hazard. The two agree in distribution as the step becomes short, which needs a coupling of their draws | large |
+| rounding-of-a-solve | A bound on the residual that a binary32 solve reaches, by the size of the signals and the diagonal of the operator, and with it the finest lattice and step that still improve a run | large |
 | whole-step-error | A run approaches its model in distribution, with all of its parts and events | research |
 
 ### Worked examples
