@@ -311,8 +311,7 @@ __device__ inline void contact_record_step(ContactSolveState& state, float4 sums
   state.iterations += 1u;
   state.residual = sums.w;
   if (state.report == contact_report_multipliers) {
-    state.floor = fminf(state.roundoff * sqrtf(sums.x / (float)solve.row_count),
-                        contact_floor_limit * solve.tolerance);
+    state.floor = fminf(state.roundoff * sqrtf(sums.x / (float)solve.row_count), solve.floor_limit);
   }
   if (!(sums.w > fmaxf(solve.tolerance, state.floor)) || !isfinite(sums.w) ||
       state.iterations >= max_iterations) {

@@ -34,10 +34,9 @@ static_assert(static_cast<std::uint32_t>(GrowthLoadLaw::linear) == shared::growt
 // The solve converges to this fraction of the overlap tolerance, which leaves
 // the rest for the error of moving the cells along a linearized gap.
 constexpr float solve_tolerance_fraction = 0.9F;
-// Where rounding keeps a solve from that, it may end at the overlap tolerance
-// and no farther from it.
-static_assert(solve_tolerance_fraction * shared::contact_floor_limit > 0.99999F &&
-              solve_tolerance_fraction * shared::contact_floor_limit < 1.00001F);
+// Fraction of the load scale of the growth response that the solve may leave
+// as an error of a contact force.
+constexpr float solve_load_fraction = 0.05F;
 // Fraction of the load scale of the growth response that an accepted overlap
 // may add to a contact force.
 constexpr float load_resolution_fraction = 0.1F;
@@ -77,23 +76,34 @@ using detail::grown;
 using detail::StepBuffer;
 using detail::StepKernel;
 
+// The load over which the growth response changes, or infinity where growth
+// does not respond to load.
+[[nodiscard]] float growth_load_scale(const GrowthLoadResponse& growth) {
+  if (growth.law == GrowthLoadLaw::linear && growth.stall_load > growth.free_load) {
+    return growth.stall_load - growth.free_load;
+  }
+  if (growth.law == GrowthLoadLaw::exponential && growth.sensitivity > 0.0F) {
+    return 1.0F / growth.sensitivity;
+  }
+  return std::numeric_limits<float>::infinity();
+}
+
 // The overlap accepted at the end of a substep. An overlap of e that a jammed
 // pair cannot recover stays as a contact force of e * stiffness. Where growth
 // responds to load, the tolerance is therefore held to the overlap that a
 // small fraction of the load scale of that response presses into a contact.
 [[nodiscard]] float effective_overlap_tolerance(const ContactDynamicsParameters& parameters) {
-  auto load_scale = 0.0F;
-  if (parameters.growth.law == GrowthLoadLaw::linear) {
-    load_scale = parameters.growth.stall_load - parameters.growth.free_load;
-  } else if (parameters.growth.law == GrowthLoadLaw::exponential &&
-             parameters.growth.sensitivity > 0.0F) {
-    load_scale = 1.0F / parameters.growth.sensitivity;
-  }
-  if (load_scale <= 0.0F) {
-    return parameters.overlap_tolerance;
-  }
-  return std::min(parameters.overlap_tolerance,
-                  load_resolution_fraction * load_scale / parameters.contact_stiffness);
+  return std::min(parameters.overlap_tolerance, load_resolution_fraction *
+                                                    growth_load_scale(parameters.growth) /
+                                                    parameters.contact_stiffness);
+}
+
+// The residual that a solve converges to. It is an error of e * stiffness in a
+// contact force, and largest at the stiffer of the cells and the walls.
+[[nodiscard]] float solve_tolerance(const ContactDynamicsParameters& parameters) {
+  return std::min(solve_tolerance_fraction * effective_overlap_tolerance(parameters),
+                  solve_load_fraction * growth_load_scale(parameters.growth) /
+                      std::max(parameters.contact_stiffness, parameters.wall_stiffness));
 }
 
 [[nodiscard]] float word_float(std::uint32_t word) {
@@ -288,7 +298,8 @@ class ResidentStep : private detail::ContactDetection {
     params.viscosity = parameters.viscosity;
     params.axial_compliance = 1.0F / parameters.axial_stiffness;
     params.max_iterations = parameters.max_iterations;
-    params.solve.tolerance = solve_tolerance_fraction * params.tolerance;
+    params.solve.tolerance = solve_tolerance(parameters);
+    params.solve.floor_limit = params.tolerance;
     params.solve.law = static_cast<std::uint32_t>(parameters.growth.law);
     params.solve.sensitivity = parameters.growth.sensitivity;
     params.solve.free_load = parameters.growth.free_load;
