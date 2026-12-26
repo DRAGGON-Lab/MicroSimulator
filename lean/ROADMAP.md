@@ -42,11 +42,21 @@ Each package below gives a feature its meaning in `Model.coupled`, adds what the
 
 ### Convergence
 
-A run should approach its model as the step and the lattice are refined. This is proved of one part, the transport of signals by the upwind scheme with backward Euler steps ([`Convergence`](MicroSimulator/Transport/Scheme/Convergence.lean)), and it extends to cells at given places that release and take up signals through their weights ([`Exchange`](MicroSimulator/Coupling/Exchange/Convergence.lean)). Both theorems assume that the signals are smooth up to the walls and the ports. A device whose walls form a corner that points into the fluid has signals that are not.
+A run should approach its model as the step and the lattice are refined. This is proved of parts of a model, each given what it takes from the others.
+
+The transport of signals by the upwind scheme with backward Euler steps converges to a signal that is smooth up to the walls and the ports ([`Convergence`](MicroSimulator/Transport/Scheme/Convergence.lean)), at every site and time. The cells may stand at given places, where they release and take up signals through their weights ([`Exchange`](MicroSimulator/Coupling/Exchange/Convergence.lean)).
+
+The velocities of the resolved flow solver converge to a smooth flow among given drags and forces ([`Convergence`](MicroSimulator/Flow/Resolved/Convergence.lean)), in the mean square over the faces. The flow may lose the bound on its second derivatives toward the edges where walls meet, as it does in a rectangular channel, if they still change little over a spacing in the mean square. That they do so in a given device is a hypothesis. The solve is taken to conserve volume exactly.
+
+Neither theorem covers a device whose walls form a corner that points into the fluid, such as the mouth of a trap, since the gradients have no bound there. And the two do not join yet: transport asks for velocities that are close at every face, and the flow is close in the mean square.
 
 | Package | Delivers | Size |
 | --- | --- | --- |
-| convergence-at-corners | The same for signals that are only as smooth as [`EveryValidModelIsWellPosed`](MicroSimulator/WellPosedness/Goal.lean) finds them. A bound on the energy of a run gives a limit, which the uniqueness of the signal identifies, and no rate | large |
+| transport-in-the-mean-square | Transport that converges in the mean square, in a flow that is close in the mean square. It joins the convergence of the flow to that of the signals | large |
+| mild-flows | That the flow in a rectangular channel is [`Mild`](MicroSimulator/Flow/Resolved/Convergence.lean) with a roughness that goes to zero with the spacing, from a bound on its second derivatives near the edges | large |
+| leaky-solve | A flow solve that conserves volume only to a tolerance, with a constant that does not depend on the spacing. It needs a discrete inf-sup condition | large |
+| shallow-flow-converges | The shallow flow solver, whose unknown is the pressure | medium |
+| convergence-at-corners | The convergence of transport and of flow for signals and velocities that are only as smooth as [`EveryValidModelIsWellPosed`](MicroSimulator/WellPosedness/Goal.lean) finds them. A bound on the energy of a run gives a limit, which the uniqueness of the signal identifies, and no rate | research |
 | crowded-transport-converges | Transport whose diffusivity the cells around lower, by [`faceShare`](MicroSimulator/Transport/Crowding.lean) between two sites | medium |
 | whole-step-error | A run approaches its model in distribution, with all of its parts and events | research |
 

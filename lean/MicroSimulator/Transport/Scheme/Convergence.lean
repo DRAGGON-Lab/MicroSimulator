@@ -46,13 +46,6 @@ open MicroSimulator.Lattice (Direction)
 
 namespace MicroSimulator
 
-/-- **The unit vector** along an axis. -/
-noncomputable abbrev unitAxis (axis : Fin 3) : ℝ³ := EuclideanSpace.single axis 1
-
-/-- **The point at a distance** `s` out of `x` in a direction. -/
-noncomputable def along (x : ℝ³) (d : Direction) (s : ℝ) : ℝ³ :=
-  x + (Consistency.sign d * s) • unitAxis d.1
-
 /-- **A signal that is smooth up to the edge** of the region `K`, over the times from zero to `T`,
 in the flow `u`. -/
 structure SmoothSignal (K : Set ℝ³) (T : ℝ) (u : Fin 3 → ℝ → ℝ³ → ℝ) where
@@ -76,13 +69,9 @@ structure SmoothSignal (K : Set ℝ³) (T : ℝ) (u : Fin 3 → ℝ → ℝ³ �
   hasDeriv_time : ∀ x ∈ K, ∀ t ∈ Icc 0 T,
     HasDerivWithinAt (fun τ => c τ x) (rate t x) (Icc 0 T) t
   /-- its slope is its derivative along the axis, within the region -/
-  hasDeriv_slope : ∀ axis, ∀ t ∈ Icc 0 T, ∀ x ∈ K,
-    HasDerivWithinAt (fun r : ℝ => c t (x + r • unitAxis axis)) (slope axis t x)
-      {r : ℝ | x + r • unitAxis axis ∈ K} 0
+  hasDeriv_slope : ∀ axis, ∀ t ∈ Icc 0 T, HasSlopeOn K axis (c t) (slope axis t)
   /-- so is the second derivative that of the slope -/
-  hasDeriv_curve : ∀ axis, ∀ t ∈ Icc 0 T, ∀ x ∈ K,
-    HasDerivWithinAt (fun r : ℝ => slope axis t (x + r • unitAxis axis)) (curve axis t x)
-      {r : ℝ | x + r • unitAxis axis ∈ K} 0
+  hasDeriv_curve : ∀ axis, ∀ t ∈ Icc 0 T, HasSlopeOn K axis (slope axis t) (curve axis t)
   /-- the concentration is continuous -/
   continuous_c : ContinuousOn (fun p : ℝ × ℝ³ => c p.1 p.2) (Icc 0 T ×ˢ K)
   /-- the rate is continuous -/
@@ -135,40 +124,6 @@ structure Steady (t t' H ω A₀ A₁ A₂ : ℝ) : Prop where
 
 omit [Fintype ι]
 
-/-- A point along a line out of `x` is its distance away. -/
-theorem dist_along (x : ℝ³) (d : Direction) (s : ℝ) : dist (along x d s) x = |s| := by
-  rw [along, dist_eq_norm, add_sub_cancel_left, norm_smul, PiLp.norm_single, norm_one,
-    mul_one, Real.norm_eq_abs, abs_mul]
-  rcases d with ⟨axis, up | up⟩ <;> simp [Consistency.sign]
-
-/-- The line out of `x` starts there. -/
-theorem along_zero (x : ℝ³) (d : Direction) : along x d 0 = x := by
-  simp [along]
-
-/-- **Derivatives along a line** out of a site, from those along the axes. -/
-private theorem hasDerivWithinAt_along {f f' : ℝ³ → ℝ} {x : ℝ³} {d : Direction} {l : ℝ}
-    (derivative : ∀ y ∈ K, HasDerivWithinAt (fun r : ℝ => f (y + r • unitAxis d.1)) (f' y)
-      {r : ℝ | y + r • unitAxis d.1 ∈ K} 0)
-    (inside : ∀ s ∈ Icc 0 l, along x d s ∈ K) (s : ℝ) (s_mem : s ∈ Icc 0 l) :
-    HasDerivWithinAt (fun s => f (along x d s)) (Consistency.sign d * f' (along x d s))
-      (Icc 0 l) s := by
-  have shifted (r : ℝ) : along x d r =
-      along x d s + (Consistency.sign d * (r - s)) • unitAxis d.1 := by
-    unfold along
-    module
-  have moved : HasDerivWithinAt (fun r => Consistency.sign d * (r - s)) (Consistency.sign d)
-      (Icc 0 l) s := by
-    simpa using ((hasDerivWithinAt_id s (Icc 0 l)).sub_const s).const_mul (Consistency.sign d)
-  have start : Consistency.sign d * (s - s) = 0 := by simp
-  have outer := derivative _ (inside s s_mem)
-  rw [← start] at outer
-  have composed := outer.comp s moved fun r r_mem => by
-    rw [mem_ofPred_eq, ← shifted]
-    exact inside r r_mem
-  rw [mul_comm]
-  refine composed.congr_of_mem (fun r _ => ?_) s_mem
-  exact congrArg f (shifted r)
-
 variable {signal} {x : ι → ℝ³} {h : Fin 3 → ℝ} {behind : ι → Direction → Behind ι σ}
   {level : ℝ → σ → ℝ} {t t' H ω A₀ A₁ A₂ W η θ ε : ℝ}
 
@@ -177,40 +132,40 @@ private theorem abs_side_sub_le (fits : signal.Fits x h behind level)
     (steady : signal.Steady t t' H ω A₀ A₁ A₂) (t'_mem : t' ∈ Icc 0 T) (h_pos : ∀ axis, 0 < h axis)
     (h_le : ∀ axis, h axis ≤ H) {w : ι → Direction → ℝ}
     (still : ∀ i d, behind i d = .wall → w i d = 0) (w_le : ∀ i d, |w i d| ≤ W)
-    (w_near : ∀ i d, |w i d - Consistency.sign d * u d.1 t' (x i)| ≤ η) (i : ι) (d : Direction) :
+    (w_near : ∀ i d, |w i d - Difference.sign d * u d.1 t' (x i)| ≤ η) (i : ι) (d : Direction) :
     |sideRate signal.D (h d.1) (w i d) (signal.c t' (x i))
         ((behind i d).value (fun j => signal.c t' (x j)) (level t') (signal.c t' (x i))) +
       w i d / h d.1 * signal.c t' (x i) -
-      (signal.D * (Consistency.sign d * signal.slope d.1 t' (x i) / h d.1 +
+      (signal.D * (Difference.sign d * signal.slope d.1 t' (x i) / h d.1 +
           signal.curve d.1 t' (x i) / 2) +
-        max (-(Consistency.sign d * u d.1 t' (x i))) 0 *
-          (Consistency.sign d * signal.slope d.1 t' (x i)))| ≤
+        max (-(Difference.sign d * u d.1 t' (x i))) 0 *
+          (Difference.sign d * signal.slope d.1 t' (x i)))| ≤
       signal.D * ω + (η * A₁ + W * (A₂ * H)) := by
   have x_mem := fits.mem i
   have spacing := h_pos d.1
-  have sign_sq : Consistency.sign d * Consistency.sign d = 1 := by
-    rcases d with ⟨axis, up | up⟩ <;> simp [Consistency.sign]
-  have sign_abs : |Consistency.sign d| = 1 := by
-    rcases d with ⟨axis, up | up⟩ <;> simp [Consistency.sign]
+  have sign_sq : Difference.sign d * Difference.sign d = 1 := by
+    rcases d with ⟨axis, up | up⟩ <;> simp [Difference.sign]
+  have sign_abs : |Difference.sign d| = 1 := by
+    rcases d with ⟨axis, up | up⟩ <;> simp [Difference.sign]
   have A₁_nonneg : 0 ≤ A₁ := (abs_nonneg _).trans (steady.slope_le d.1 _ x_mem)
   have A₂_nonneg : 0 ≤ A₂ := (abs_nonneg _).trans (steady.curve_le d.1 _ x_mem)
   have η_nonneg : 0 ≤ η := (abs_nonneg _).trans (w_near i d)
   have W_nonneg : 0 ≤ W := (abs_nonneg _).trans (w_le i d)
   -- the signal along the line out of the site, with its derivatives
   let g (s : ℝ) : ℝ := signal.c t' (along (x i) d s)
-  let g₁ (s : ℝ) : ℝ := Consistency.sign d * signal.slope d.1 t' (along (x i) d s)
+  let g₁ (s : ℝ) : ℝ := Difference.sign d * signal.slope d.1 t' (along (x i) d s)
   let g₂ (s : ℝ) : ℝ := signal.curve d.1 t' (along (x i) d s)
   have g_zero : g 0 = signal.c t' (x i) := by simp only [g, along_zero]
-  have g₁_zero : g₁ 0 = Consistency.sign d * signal.slope d.1 t' (x i) := by
+  have g₁_zero : g₁ 0 = Difference.sign d * signal.slope d.1 t' (x i) := by
     simp only [g₁, along_zero]
   have g₂_zero : g₂ 0 = signal.curve d.1 t' (x i) := by simp only [g₂, along_zero]
   have first {l : ℝ} (inside : ∀ s ∈ Icc 0 l, along (x i) d s ∈ K) (s : ℝ) (s_mem : s ∈ Icc 0 l) :
       HasDerivWithinAt g (g₁ s) (Icc 0 l) s :=
-    hasDerivWithinAt_along (signal.hasDeriv_slope d.1 t' t'_mem) inside s s_mem
+    (signal.hasDeriv_slope d.1 t' t'_mem).hasDerivWithinAt inside s s_mem
   have second {l : ℝ} (inside : ∀ s ∈ Icc 0 l, along (x i) d s ∈ K) (s : ℝ)
       (s_mem : s ∈ Icc 0 l) : HasDerivWithinAt g₁ (g₂ s) (Icc 0 l) s := by
-    have := (hasDerivWithinAt_along (signal.hasDeriv_curve d.1 t' t'_mem) inside s
-      s_mem).const_mul (Consistency.sign d)
+    have := ((signal.hasDeriv_curve d.1 t' t'_mem).hasDerivWithinAt inside s
+      s_mem).const_mul (Difference.sign d)
     rwa [← mul_assoc, sign_sq, one_mul] at this
   have flat {l : ℝ} (l_le : l ≤ H) (inside : ∀ s ∈ Icc 0 l, along (x i) d s ∈ K) (s : ℝ)
       (s_mem : s ∈ Icc 0 l) : |g₂ s - g₂ 0| ≤ ω := by
@@ -226,12 +181,12 @@ private theorem abs_side_sub_le (fits : signal.Fits x h behind level)
   have opened (inside : ∀ s ∈ Icc 0 (h d.1), along (x i) d s ∈ K) :
       |sideRate signal.D (h d.1) (w i d) (g 0) (g (h d.1)) + w i d / h d.1 * g 0 -
         (signal.D * (g₁ 0 / h d.1 + g₂ 0 / 2) +
-          max (-(Consistency.sign d * u d.1 t' (x i))) 0 * g₁ 0)| ≤
+          max (-(Difference.sign d * u d.1 t' (x i))) 0 * g₁ 0)| ≤
         signal.D * ω + (η * A₁ + W * (A₂ * H)) := by
-    have diffused := Consistency.abs_diffusion_sub_le spacing (first inside) (second inside)
+    have diffused := Difference.abs_diffusion_sub_le spacing (first inside) (second inside)
       (flat (h_le d.1) inside)
     have carried := Consistency.abs_inflow_sub_le spacing (w := w i d)
-      (U := Consistency.sign d * u d.1 t' (x i)) (first inside) (second inside) slope_le
+      (U := Difference.sign d * u d.1 t' (x i)) (first inside) (second inside) slope_le
       fun s s_mem => steady.curve_le d.1 _ (inside s s_mem)
     have parts : max (w i d) 0 = w i d + max (-w i d) 0 := by
       rcases le_total (w i d) 0 with negative | positive
@@ -241,10 +196,10 @@ private theorem abs_side_sub_le (fits : signal.Fits x h behind level)
         ring
     have split : sideRate signal.D (h d.1) (w i d) (g 0) (g (h d.1)) + w i d / h d.1 * g 0 -
         (signal.D * (g₁ 0 / h d.1 + g₂ 0 / 2) +
-          max (-(Consistency.sign d * u d.1 t' (x i))) 0 * g₁ 0) =
+          max (-(Difference.sign d * u d.1 t' (x i))) 0 * g₁ 0) =
         signal.D * ((g (h d.1) - g 0) / h d.1 ^ 2 - (g₁ 0 / h d.1 + g₂ 0 / 2)) +
           (max (-w i d) 0 * ((g (h d.1) - g 0) / h d.1) -
-            max (-(Consistency.sign d * u d.1 t' (x i))) 0 * g₁ 0) := by
+            max (-(Difference.sign d * u d.1 t' (x i))) 0 * g₁ 0) := by
       rw [sideRate, parts]
       ring
     rw [split]
@@ -266,7 +221,7 @@ private theorem abs_side_sub_le (fits : signal.Fits x h behind level)
     rw [value]
     exact opened inside
   · obtain ⟨closed, inside⟩ := fits.wall i d here
-    have diffused := Consistency.abs_wall_sub_le spacing (second inside)
+    have diffused := Difference.abs_wall_sub_le spacing (second inside)
       (flat ((half_le_self spacing.le).trans (h_le d.1)) inside) (by
         simp only [g₁, closed t' t'_mem, mul_zero])
     have near := w_near i d
@@ -274,9 +229,9 @@ private theorem abs_side_sub_le (fits : signal.Fits x h behind level)
     have split : sideRate signal.D (h d.1) (w i d) (g 0)
         ((Behind.wall : Behind ι σ).value (fun j => signal.c t' (x j)) (level t') (g 0)) +
           w i d / h d.1 * g 0 - (signal.D * (g₁ 0 / h d.1 + g₂ 0 / 2) +
-            max (-(Consistency.sign d * u d.1 t' (x i))) 0 * g₁ 0) =
+            max (-(Difference.sign d * u d.1 t' (x i))) 0 * g₁ 0) =
         signal.D * (0 - (g₁ 0 / h d.1 + g₂ 0 / 2)) -
-          max (-(Consistency.sign d * u d.1 t' (x i))) 0 * g₁ 0 := by
+          max (-(Difference.sign d * u d.1 t' (x i))) 0 * g₁ 0 := by
       simp only [Behind.value, sideRate, still i d here]
       ring_nf
     rw [split]
@@ -298,7 +253,7 @@ theorem abs_defect_le (laid : IsLaid grid behind signal.D h w lam)
     (fits : signal.Fits x h behind level) (steady : signal.Steady t t' H ω A₀ A₁ A₂)
     (t_lt : t < t') (t_mem : t ∈ Icc 0 T) (t'_mem : t' ∈ Icc 0 T) (h_le : ∀ axis, h axis ≤ H)
     (w_le : ∀ i d, |w i d| ≤ W)
-    (w_near : ∀ i d, |w i d - Consistency.sign d * u d.1 t' (x i)| ≤ η)
+    (w_near : ∀ i d, |w i d - Difference.sign d * u d.1 t' (x i)| ≤ η)
     (conserves : ∀ i, |∑ d, w i d / h d.1| ≤ θ)
     (lam_near : ∀ i, |lam i - signal.loss t' (x i)| ≤ ε)
     (m_near : ∀ i, |m i - signal.made t' (x i)| ≤ ε) (i : ι) :
@@ -315,7 +270,7 @@ theorem abs_defect_le (laid : IsLaid grid behind signal.D h w lam)
     have line (r : ℝ) (r_mem : r ∈ Icc t t') :
         HasDerivWithinAt (fun r => signal.c r (x i) - signal.rate t' (x i) * r)
           (signal.rate r (x i) - signal.rate t' (x i)) (Icc t t') r :=
-      Consistency.hasDerivWithinAt_sub_line _
+      Difference.hasDerivWithinAt_sub_line _
         ((signal.hasDeriv_time _ x_mem r (during r_mem)).mono during)
     have bound := (convex_Icc t t').norm_image_sub_le_of_norm_hasDerivWithin_le line
       (fun r r_mem => steady.rate r r_mem _ x_mem) (left_mem_Icc.mpr t_lt.le)
@@ -335,16 +290,16 @@ theorem abs_defect_le (laid : IsLaid grid behind signal.D h w lam)
   have six : ((Fintype.card Direction : ℕ) : ℝ) = 6 := by
     simp [Direction, Fintype.card_prod]
   rw [six] at sides
-  have cancelled : ∑ d : Direction, (signal.D * (Consistency.sign d *
+  have cancelled : ∑ d : Direction, (signal.D * (Difference.sign d *
       signal.slope d.1 t' (x i) / h d.1 + signal.curve d.1 t' (x i) / 2) +
-        max (-(Consistency.sign d * u d.1 t' (x i))) 0 *
-          (Consistency.sign d * signal.slope d.1 t' (x i))) =
+        max (-(Difference.sign d * u d.1 t' (x i))) 0 *
+          (Difference.sign d * signal.slope d.1 t' (x i))) =
       signal.D * ∑ axis, signal.curve axis t' (x i) -
         ∑ axis, u axis t' (x i) * signal.slope axis t' (x i) := by
     rw [Finset.sum_add_distrib, Consistency.sum_inflow_mul_slope (fun axis => u axis t' (x i))
       fun axis => signal.slope axis t' (x i), ← Finset.mul_sum, Finset.sum_add_distrib,
-      Finset.sum_congr rfl fun d _ => mul_div_assoc (Consistency.sign d) _ _,
-      Consistency.sum_sign_mul fun axis => signal.slope axis t' (x i) / h axis, zero_add,
+      Finset.sum_congr rfl fun d _ => mul_div_assoc (Difference.sign d) _ _,
+      Difference.sum_sign_mul fun axis => signal.slope axis t' (x i) / h axis, zero_add,
       Fintype.sum_prod_type, ← sub_eq_add_neg]
     congr 2
     refine Finset.sum_congr rfl fun axis _ => ?_
@@ -387,7 +342,7 @@ structure IsRun {κ : Type*} (signals : κ → SmoothSignal K T u) (level : κ �
   fits : ∀ k, (signals k).Fits x h behind (level k)
   /-- the velocities on the sides are near those of the flow -/
   flows : ∀ n < N, ∀ i e,
-    |w n i e - Consistency.sign e * u e.1 ((n + 1 : ℕ) * Δt) (x i)| ≤ d
+    |w n i e - Difference.sign e * u e.1 ((n + 1 : ℕ) * Δt) (x i)| ≤ d
   /-- as much flows into a site as out of it -/
   conserves : ∀ n < N, ∀ i, |∑ e, w n i e / h e.1| ≤ d
   /-- a loss removes -/
@@ -598,13 +553,13 @@ theorem converges [Finite κ] (signals : κ → SmoothSignal K T u) (compact : I
         c_le := fun y y_mem => c_le k (_, y) ⟨t'_mem, y_mem⟩
         slope_le := fun axis y y_mem => slope_le (k, axis) (_, y) ⟨t'_mem, y_mem⟩
         curve_le := fun axis y y_mem => curve_le (k, axis) (_, y) ⟨t'_mem, y_mem⟩ }
-    have sign_abs (e : Direction) : |Consistency.sign e| = 1 := by
-      rcases e with ⟨axis, up | up⟩ <;> simp [Consistency.sign]
+    have sign_abs (e : Direction) : |Difference.sign e| = 1 := by
+      rcases e with ⟨axis, up | up⟩ <;> simp [Difference.sign]
     have ws_le (i : ι) (e : Direction) : |ws n i e| ≤ B₃ + 1 := by
       have near := run.flows n n_lt i e
       have speed := u_le e.1 (_, x i) ⟨t'_mem, (run.fits k).mem i⟩
       have := abs_sub_abs_le_abs_sub (ws n i e)
-        (Consistency.sign e * u e.1 ((n + 1 : ℕ) * Δt) (x i))
+        (Difference.sign e * u e.1 ((n + 1 : ℕ) * Δt) (x i))
       rw [abs_mul, sign_abs, one_mul] at this
       linarith
     have defect := abs_defect_le (run.laid n k) (run.fits k) steady (by linarith) t_mem t'_mem

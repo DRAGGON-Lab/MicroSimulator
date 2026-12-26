@@ -8,10 +8,13 @@ public import MicroSimulator.Flow.Law
 public import MicroSimulator.Flow.Ports.Combination
 public import MicroSimulator.Flow.Ports.Schedule
 public import MicroSimulator.Flow.Ports.Superposition
+public import MicroSimulator.Flow.Resolved.Convergence
 public import MicroSimulator.Flow.Resolved.DiscretePoiseuille
 public import MicroSimulator.Flow.Resolved.Divergence
+public import MicroSimulator.Flow.Resolved.FaceMean
 public import MicroSimulator.Flow.Resolved.Forcing
 public import MicroSimulator.Flow.Resolved.Momentum
+public import MicroSimulator.Flow.Resolved.Poincare
 public import MicroSimulator.Flow.Resolved.PressureOperator
 public import MicroSimulator.Flow.Resolved.SolveError
 public import MicroSimulator.Flow.Resolved.StaggeredGrid
@@ -46,7 +49,9 @@ public import MicroSimulator.Flow.Stokes.Viscous
 
 The flow of fluid through a device. `Stokes` states the equations of slow flow and its exact
 solutions in channels, and `Resolved` the same balance on a grid of faces and sites. `Shallow` is
-the flow of a thin gap, averaged over its height.
+the flow of a thin gap, averaged over its height. `Resolved.Convergence` proves that the velocities
+on the grid approach a smooth flow as the grid is refined. It rests on Poincaré's inequality on the
+grid, `Poincare`, and on the means of a flow over the faces, which have no divergence, `FaceMean`.
 
 `Steady` proves that ports drive one steady flow through any device. `Resistance` is what holds the
 fluid back, with the motions that it admits, and `Balance` the flow that a force drives against it.

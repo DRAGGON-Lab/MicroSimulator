@@ -94,7 +94,7 @@ example : SmoothSignal.IsRun (σ := Empty) (fun _ : Unit => uniformSignal) (fun 
       site := fun _ _ _ here => nomatch here
       port := fun _ _ _ here => nomatch here
       wall := fun _ d _ => ⟨fun _ _ => rfl, fun s s_mem => by
-        rw [Metric.mem_closedBall, SmoothSignal.dist_along, abs_of_nonneg s_mem.1]
+        rw [Metric.mem_closedBall, dist_along, abs_of_nonneg s_mem.1]
         linarith [s_mem.2]⟩ }
   flows _ _ _ _ := by simp
   conserves _ _ _ := by simp
@@ -111,6 +111,53 @@ example (g : FluidGrid ℝ) (f : g.shape.Face → ℝ) :
   FluidGrid.existsUnique_flow
     (fun x => add_nonneg (FluidGrid.hold_nonneg x) (by unfold FluidGrid.dragOn; split_ifs <;> simp))
     (FluidGrid.isHeld_of_drag_pos fun _ => one_pos) f
+
+/-- A box of two sites along each axis, closed on all sides. -/
+def closedBox : FluidGrid ℝ := .around ⟨2, 2, 2⟩ (fun _ => 1) (fun _ => false) fun _ => false
+
+/-- Fluid at rest. -/
+def restingFlow : SmoothFlow Set.univ where
+  u _ _ := 0
+  slope _ _ _ := 0
+  curve _ _ _ := 0
+  p _ := 0
+  rise _ _ := 0
+  d _ := 0
+  s _ _ := 0
+  measurable := MeasurableSet.univ
+  hasSlope _ _ _ _ := hasDerivWithinAt_const _ _ _
+  hasCurve _ _ _ _ := hasDerivWithinAt_const _ _ _
+  hasRise _ _ _ := hasDerivWithinAt_const _ _ _
+  continuous_u _ := continuousOn_const
+  continuous_slope _ _ := continuousOn_const
+  continuous_curve _ _ := continuousOn_const
+  continuous_rise _ := continuousOn_const
+  continuous_d := continuousOn_const
+  continuous_s _ := continuousOn_const
+  momentum _ _ _ := by simp
+  incompressible _ _ := by simp
+
+/-- It is a flow in the box, where no fluid crosses the edge of the grid. -/
+example : closedBox.Fits 0 restingFlow 0 where
+  inside _ _ _ := .of_forall fun _ _ => Set.mem_univ _
+  below _ _ _ _ := .of_forall fun _ => rfl
+  above _ _ _ _ := .of_forall fun _ => rfl
+  deep axis := by fin_cases axis <;> decide
+  clear := by decide
+  core _ _ _ _ := Set.mem_univ _
+  face _ _ := .of_forall fun _ => Set.mem_univ _
+  between _ _ _ _ _ _ := .of_forall fun _ _ _ => Set.mem_univ _
+  wall _ _ _ _ := .of_forall fun _ => ⟨0, by simp [closedBox, FluidGrid.around],
+    fun _ _ => Set.mem_univ _, rfl⟩
+  port _ _ _ _ := .of_forall fun _ _ _ => Set.mem_univ _
+  leaves _ _ _ _ := .of_forall fun _ => rfl
+  held_below _ _ _ := ⟨rfl, fun _ _ => Set.mem_univ _⟩
+  held_above _ _ _ := ⟨rfl, fun _ _ => Set.mem_univ _⟩
+
+/-- Every axis of the box is sheltered. -/
+example (axis : Fin 3) : closedBox.IsSheltered axis where
+  deep := by fin_cases axis <;> decide
+  closed := by fin_cases axis <;> decide
 
 /-- One column between two ports at one pressure, with cells that push: it carries a flux. -/
 example : CarriesFlux 1 (fun _ => 1) (fun _ => 0) (fun _ => 1) 0 0 0 1 where
