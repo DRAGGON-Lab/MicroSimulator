@@ -7,6 +7,11 @@ public import MicroSimulator.Transport.Scheme.Limiter
 public import MicroSimulator.Transport.Scheme.FaceFlux
 public import MicroSimulator.Transport.Scheme.Lattice
 public import MicroSimulator.Transport.Scheme.TimeStep
+public import MicroSimulator.Transport.Scheme.Stability
+public import MicroSimulator.Transport.Scheme.Consistency
+public import MicroSimulator.Transport.Scheme.Laid
+public import MicroSimulator.Transport.Scheme.LaidLattice
+public import MicroSimulator.Transport.Scheme.Convergence
 public import MicroSimulator.Transport.Scheme.Jacobi
 public import MicroSimulator.Transport.Scheme.Limited
 public import MicroSimulator.Transport.Scheme.LatticeStep
@@ -52,6 +57,11 @@ public import MicroSimulator.Transport.Signals.Steep
 
 The transport of solutes: the advection-diffusion-reaction equation, how fast a solute diffuses
 among cells, and the scheme on the grid that conserves and keeps concentrations from going negative.
+
+The scheme approaches the equation where the solution is smooth up to the walls. `Laid` says what it
+is for a grid to be laid over a region, and `LaidLattice` that the fluid sites of a lattice are.
+`Stability` bounds how the errors of the steps add up, whatever the grid, `Consistency` how far the
+differences between sites are from derivatives, and `Convergence` puts the two together.
 
 A signal that spreads while cells change it is described in two parts, and the first is the law of a
 signal in a device. `WeakLaw` states a law of change against test fields, for any space of states,

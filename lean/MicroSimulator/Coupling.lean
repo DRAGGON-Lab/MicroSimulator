@@ -3,6 +3,7 @@ module
 public import MicroSimulator.Coupling.Exchange.MixtureVelocity
 public import MicroSimulator.Coupling.Exchange.Basic
 public import MicroSimulator.Coupling.Exchange.Uptake
+public import MicroSimulator.Coupling.Exchange.Convergence
 public import MicroSimulator.Coupling.Exchange.Deposition
 public import MicroSimulator.Coupling.Exchange.Interpolation
 public import MicroSimulator.Coupling.Exchange.VolumeFraction
@@ -54,7 +55,8 @@ cells. `AnsweringFlow` proves that a colony has one course also where the flow d
 colony in a given flow, `NearAnswer` that it does so in a flow that depends on its cells, and
 `SharedBound` that near colonies share a bound on uptake. `Restart` proves that a solution goes on
 from each of its states, `NearState` says when two states are near, and `RandomState` when a state
-that chance decides has a distribution. `Classical` is the model for smooth fields. The rest is the
+that chance decides has a distribution. `Classical` is the model for smooth fields. `Convergence`
+proves that the scheme approaches signals that given cells release and take up. The rest is the
 exchange of momentum and solute between cells and grid, the force of the cells on the flow, and, in
 `CrowdAround`, how crowded each cell is.
 -/

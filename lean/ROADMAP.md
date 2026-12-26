@@ -39,7 +39,16 @@ Each package below gives a feature its meaning in `Model.coupled`, adds what the
 | flow-turned-by-swimmers | Cells whose swimming follows a signal, between two ports that hold a pressure and take their media from the direction of the flow. What cells read is continuous in time and may change at any rate, and through the push of the swimmers so does the level outside a port. The theory of transport asks for levels that change at a bounded rate ([`Gradual`](MicroSimulator/Transport/Signals/Gradual.lean)), which those have that follow the places of the cells alone ([`AnsweringPorts`](MicroSimulator/WellPosedness/Equations/AnsweringPorts.lean)) | research |
 | reservoirs-between-pressures | A reservoir whose ports hold pressures while others open elsewhere, where the ports of one side differ in their pressures, some state speeds, no slab of the chamber lies between the two sides, or the flow answers the cells. One pressure on each side of a slab is covered, as are ports that tell by their speeds how much is drawn, and loops through one reservoir ([`Supply`](MicroSimulator/Document/Check/Supply.lean)) | medium |
 | matrix-of-any-kind | Matrix that sheds in turn, that starts with properties drawn at random, or whose daughters inherit more of a species than their parent held | medium |
-| whole-step-error | A run approaches its model in distribution as the step and the lattice are refined | research |
+
+### Convergence
+
+A run should approach its model as the step and the lattice are refined. This is proved of one part, the transport of signals by the upwind scheme with backward Euler steps ([`Convergence`](MicroSimulator/Transport/Scheme/Convergence.lean)), and it extends to cells at given places that release and take up signals through their weights ([`Exchange`](MicroSimulator/Coupling/Exchange/Convergence.lean)). Both theorems assume that the signals are smooth up to the walls and the ports. A device whose walls form a corner that points into the fluid has signals that are not.
+
+| Package | Delivers | Size |
+| --- | --- | --- |
+| convergence-at-corners | The same for signals that are only as smooth as [`EveryValidModelIsWellPosed`](MicroSimulator/WellPosedness/Goal.lean) finds them. A bound on the energy of a run gives a limit, which the uniqueness of the signal identifies, and no rate | large |
+| crowded-transport-converges | Transport whose diffusivity the cells around lower, by [`faceShare`](MicroSimulator/Transport/Crowding.lean) between two sites | medium |
+| whole-step-error | A run approaches its model in distribution, with all of its parts and events | research |
 
 ### Worked examples
 

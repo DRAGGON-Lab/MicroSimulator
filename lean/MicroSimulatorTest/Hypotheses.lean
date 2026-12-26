@@ -44,6 +44,65 @@ example : twoSites.IsBackwardEuler 1 (fun i => if i then 1 else 0) 0
   intro i
   cases i <;> norm_num [twoSites, TransportGrid.rate, TransportGrid.upwindFlux]
 
+/-- A signal that stands at one everywhere, in fluid at rest. -/
+noncomputable def uniformSignal : SmoothSignal (Metric.closedBall 0 1) 1 fun _ _ _ => 0 where
+  D := 1
+  c _ _ := 1
+  rate _ _ := 0
+  slope _ _ _ := 0
+  curve _ _ _ := 0
+  loss _ _ := 0
+  made _ _ := 0
+  D_nonneg := zero_le_one
+  hasDeriv_time _ _ _ _ := hasDerivWithinAt_const _ _ _
+  hasDeriv_slope _ _ _ _ _ := hasDerivWithinAt_const _ _ _
+  hasDeriv_curve _ _ _ _ _ := hasDerivWithinAt_const _ _ _
+  continuous_c := continuousOn_const
+  continuous_rate := continuousOn_const
+  continuous_slope _ := continuousOn_const
+  continuous_curve _ := continuousOn_const
+  equation _ _ _ _ := by simp
+
+/-- One site between six walls. -/
+def oneSite : TransportGrid Unit where
+  k _ _ := 0
+  u _ _ := 0
+  lam _ := 0
+  k_symm _ _ := rfl
+  k_nonneg _ _ := le_rfl
+  u_antisymm _ _ := neg_zero.symm
+  lam_nonneg _ := le_rfl
+
+/-- A run of one step on it that starts at the signal and stays there. -/
+example : SmoothSignal.IsRun (σ := Empty) (fun _ : Unit => uniformSignal) (fun _ _ => Empty.elim)
+    (fun _ : Unit => 0) (fun _ => 1) (fun _ _ => .wall) (fun _ _ => oneSite) (fun _ _ _ => 0)
+    (fun _ _ _ => 0) (fun _ _ _ _ => 0) 1 1 1 fun _ _ _ => 1 where
+  Δt_pos := one_pos
+  Δt_le := le_rfl
+  ends := by norm_num
+  laid _ _ :=
+    { D_nonneg := zero_le_one
+      h_pos := fun _ => one_pos
+      once := fun _ _ _ _ one => nomatch one
+      k_eq := fun _ _ => by simp [oneSite]
+      u_eq := fun _ _ => by simp [oneSite]
+      lam_eq := fun _ => by simp [oneSite, sideLoss]
+      still := fun _ _ _ => rfl }
+  h_le _ := le_rfl
+  fits _ :=
+    { mem := fun _ => by simp
+      site := fun _ _ _ here => nomatch here
+      port := fun _ _ _ here => nomatch here
+      wall := fun _ d _ => ⟨fun _ _ => rfl, fun s s_mem => by
+        rw [Metric.mem_closedBall, SmoothSignal.dist_along, abs_of_nonneg s_mem.1]
+        linarith [s_mem.2]⟩ }
+  flows _ _ _ _ := by simp
+  conserves _ _ _ := by simp
+  lam_nonneg _ _ _ := le_rfl
+  loses _ _ _ _ := by simp [uniformSignal]
+  steps _ _ _ _ := by simp [oneSite, TransportGrid.rate, TransportGrid.upwindFlux, sideFeed]
+  starts _ _ := by simp [uniformSignal]
+
 /-! ## Flow -/
 
 /-- Any grid whose faces are dragged has one flow for every forcing, whatever its walls. -/

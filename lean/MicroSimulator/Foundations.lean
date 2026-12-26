@@ -1,6 +1,7 @@
 module
 
 public import MicroSimulator.Foundations.Calculus
+public import MicroSimulator.Foundations.Compact
 public import MicroSimulator.Foundations.Coordinates
 public import MicroSimulator.Foundations.Integrates
 public import MicroSimulator.Foundations.Iterated
@@ -18,8 +19,8 @@ The mathematics that the subsystems share and that is about none of them. `Calcu
 space and their divergence, and `Coordinates` vectors written out in coordinates. `Integrates` is a
 quantity that is the integral of its rate, and `Iterated` finds a course that decides its own rate.
 `Nearest` gives the nearest point of a ball, an interval, and a cylinder, `Steady` functions that
-have no jump on a set, and `WeightedGraph` the Laplacian of a graph and when it is positive
-definite. `Lipschitz` is what changes little where its argument does, as long as that is bounded,
-and `LocallyLipschitz` what does so near each point. `Resisted` is the one motion at which a force
-and a resistance balance.
+have no jump on a set, `Compact` bounds finitely many functions together, and `WeightedGraph` the
+Laplacian of a graph and when it is positive definite. `Lipschitz` is what changes little where its
+argument does, as long as that is bounded, and `LocallyLipschitz` what does so near each point.
+`Resisted` is the one motion at which a force and a resistance balance.
 -/
