@@ -51,7 +51,7 @@ The solve sums its step terms in one fixed order, so a step repeats exactly on i
 
 A round that runs out of room is replayed with larger buffers. The replay starts at the stage that overflowed, whose inputs are unchanged, so it gives the same result as if the room had been there.
 
-**A device chooses how to solve.** Metal and CUDA solve a system of up to 4,096 rows in one threadgroup or block. A larger system runs a step at a time over the device, in batches of 32 steps. The host learns the size from the previous round's status.
+**A device chooses how to solve.** Metal and CUDA solve a system of up to 4,096 rows in one threadgroup or block. A larger system runs a step at a time over the device. The device applies the stopping rule, and the steps after it do nothing, so a backend may enqueue more steps than a solve needs. Metal keeps three batches of 16 steps enqueued while the host waits for the first of them, which spares the device the wait between batches. CUDA enqueues 32 steps and then reads whether the solve is done. The host learns the size from the previous round's status.
 
 ## Consequences
 

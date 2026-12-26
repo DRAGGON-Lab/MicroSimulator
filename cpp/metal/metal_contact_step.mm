@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <deque>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -30,9 +31,10 @@ using detail::StepKernel;
 // device.
 constexpr NSUInteger group_threads = 1024;
 constexpr std::uint32_t group_rows = 4096;
-// Steps of the step-at-a-time solve enqueued before the host reads whether it
-// is done.
-constexpr std::uint32_t solve_batch = 32;
+// Steps of the step-at-a-time solve in one command, and the commands the device
+// has in hand while the host reads whether the solve is done.
+constexpr std::uint32_t solve_batch = 16;
+constexpr std::size_t solve_batches_ahead = 3;
 
 class MetalContactStepDevice final : public detail::ContactStepDevice {
  public:
@@ -124,8 +126,10 @@ class MetalContactStepDevice final : public detail::ContactStepDevice {
       dispatch_group(solve_group_, params);
       return;
     }
-    // A large system solves a step at a time, with the host reading after
-    // each batch of steps whether the device has finished.
+    // A large system solves a step at a time. The device decides when the solve
+    // is done, and every step after that does nothing. The host keeps batches
+    // of steps enqueued ahead of the one it waits for, so the device never
+    // idles while the host reads whether to enqueue more.
     std::array<std::uint32_t, MS_STEP_WORDS> words{};
     download(StepBuffer::status, words.data(), sizeof(words));
     if (words[MS_STEP_FAILED] != 0 || words[MS_STEP_OVERFLOW] != 0) {
@@ -146,15 +150,26 @@ class MetalContactStepDevice final : public detail::ContactStepDevice {
         rows_and_record(step, rows);
         current = 1 - current;
       }
-      device::ContactSolveState state{};
-      download(StepBuffer::solve_state, &state, sizeof(state));
-      if (state.done != 0) {
+      submit();
+      if (submitted_.size() < solve_batches_ahead) {
+        continue;
+      }
+      wait_until_left(solve_batches_ahead - 1);
+      if (solve_done()) {
         return;
       }
     }
   }
 
  private:
+  // Whether the device has ended the solve. Later batches may still run, but
+  // once the word is set no step writes it again.
+  [[nodiscard]] bool solve_done() const {
+    const auto* state = static_cast<const volatile device::ContactSolveState*>(
+        buffers_[static_cast<std::size_t>(StepBuffer::solve_state)].contents);
+    return state->done != 0;
+  }
+
   void respond(const device::ContactStepParams& params) {
     auto* encoder = begin(solve_respond_, params);
     const auto width = std::min<NSUInteger>(solve_respond_.maxTotalThreadsPerThreadgroup, 256);
@@ -214,16 +229,34 @@ class MetalContactStepDevice final : public detail::ContactStepDevice {
     return encoder_;
   }
 
-  // Runs what is enqueued and waits for it.
-  void flush() {
+  // Sends what is enqueued to the device without waiting for it.
+  void submit() {
     if (encoder_ == nil) {
       return;
     }
     [encoder_ endEncoding];
-    id<MTLCommandBuffer> command = command_;
+    [command_ commit];
+    submitted_.push_back(command_);
     encoder_ = nil;
     command_ = nil;
-    wait_for_command(command, "Metal contact step command failed");
+  }
+
+  // Waits for the oldest commands until `count` of those submitted are left.
+  void wait_until_left(std::size_t count) {
+    while (submitted_.size() > count) {
+      id<MTLCommandBuffer> command = submitted_.front();
+      submitted_.pop_front();
+      [command waitUntilCompleted];
+      if (command.status == MTLCommandBufferStatusError) {
+        throw_metal_error("Metal contact step command failed", command.error);
+      }
+    }
+  }
+
+  // Runs what is enqueued and waits for everything submitted.
+  void flush() {
+    submit();
+    wait_until_left(0);
   }
 
   void bind(){
@@ -248,6 +281,7 @@ class MetalContactStepDevice final : public detail::ContactStepDevice {
   device::ContactStepBindings bindings_{};
   id<MTLCommandBuffer> command_{nil};
   id<MTLComputeCommandEncoder> encoder_{nil};
+  std::deque<id<MTLCommandBuffer>> submitted_;
 };
 
 }  // namespace
