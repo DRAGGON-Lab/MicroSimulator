@@ -115,6 +115,38 @@ theorem exists_norm_drift_le (μ_pos : 0 < μ) (κ_nonneg : 0 ≤ κ) (thin_pos 
   refine (norm_add_le_of_le first second).trans_eq ?_
   ring
 
+/-- **A load shortens a cell at a bounded speed**, for cells that are neither too thin nor too long,
+in any crowd. -/
+theorem exists_abs_press_le (μ_pos : 0 < μ) (K_pos : 0 < K) (thin_pos : 0 < thin) (R : ℝ) :
+    ∃ A, 0 ≤ A ∧ ∀ (thick : ℝ), ∀ x ∈ rodsWithin ℝ³ thin thick R, ∀ c, 0 ≤ c → ∀ C, ∀ g,
+      0 ≤ g.load → |press μ K c x C g| ≤ A * (g.load + |C|) := by
+  set least := Real.pi * μ * thin / 5 * (2 * thin) / (12 * K) with least_eq
+  have least_pos : 0 < least := by positivity
+  refine ⟨least⁻¹ * (|R| / K + 1), by positivity, fun thick x within c crowd C g presses => ?_⟩
+  have l_nonneg := within.2.2.1.1
+  have thick_enough := within.2.2.2.1
+  have r_pos := thin_pos.trans_le thick_enough
+  have drags : Real.pi * μ * thin / 5 ≤ alongIn μ x.2.2.1 x.2.2.2 c :=
+    le_trans (by gcongr) ((le_dragAlong μ_pos l_nonneg r_pos).trans
+      (le_alongIn μ_pos l_nonneg r_pos crowd))
+  have delay : least ≤ yieldDelay (alongIn μ x.2.2.1 x.2.2.2 c) (x.2.2.1 + 2 * x.2.2.2) K := by
+    have drag_nonneg := (alongIn_pos μ_pos l_nonneg r_pos crowd).le
+    rw [least_eq, yieldDelay]
+    gcongr
+    linarith
+  have long : x.2.2.1 * g.load / K ≤ |R| / K * g.load := by
+    rw [mul_div_right_comm]
+    have := within.2.2.1.2.trans (le_abs_self R)
+    gcongr
+  have pressed : |x.2.2.1 * g.load / K - C| ≤ (|R| / K + 1) * (g.load + |C|) := by
+    refine (abs_sub _ _).trans ?_
+    rw [abs_of_nonneg (by positivity : 0 ≤ x.2.2.1 * g.load / K)]
+    have : 0 ≤ |R| / K * |C| := by positivity
+    linarith
+  unfold press yieldRate
+  rw [abs_div, abs_of_pos (least_pos.trans_le delay), div_eq_inv_mul, mul_assoc]
+  exact mul_le_mul (inv_anti₀ least_pos delay) pressed (abs_nonneg _) (by positivity)
+
 /-- A map with one axis whose two numbers are between zero and `m` stretches by at most `3 m`. -/
 theorem norm_axial_le {p : ℝ³} (short : ‖p‖ ≤ 1) {a c m : ℝ} (a_mem : a ∈ Set.Icc 0 m)
     (c_mem : c ∈ Set.Icc 0 m) (w : ℝ³) : ‖axial p a c w‖ ≤ 3 * m * ‖w‖ := by

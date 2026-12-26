@@ -707,6 +707,8 @@ std::optional<RuleReader::Linear> RuleReader::linear(const Expr& rule) {
       return level(center + 2);
     case RateOp::cell_volume:
       return level(center + 3);
+    case RateOp::cell_length:
+      return level(center + 4);
     case RateOp::negate:
       return scaled(operands[0], -1);
     case RateOp::add:

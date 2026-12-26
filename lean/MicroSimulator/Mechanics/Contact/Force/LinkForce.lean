@@ -89,6 +89,23 @@ theorem norm_pull_le {n : Bool → ℕ} {M : ℕ} (few : ∀ up, n up ≤ M) (a 
   rw [Fintype.sum_bool, Prod.fst_add, two_mul]
   exact norm_add_le_of_le (each true) (each false)
 
+/-- **So has the load that they take off the cell.** -/
+theorem abs_pull_load_le {n : Bool → ℕ} {M : ℕ} (few : ∀ up, n up ≤ M) (a : Bool → ℝ³)
+    {x : RodPlace ℝ³} (short : ‖x.2.1‖ ≤ 1) : |(law.pull n a x).2.2| ≤ M * law.strength := by
+  have each (up : Bool) : |(law.pullAt (n up) (a up) x up).2.2| ≤ 1 / 2 * (M * law.strength) := by
+    have size : ‖(n up : ℝ) • law.force (a up) x up‖ ≤ M * law.strength := by
+      rw [norm_smul, Real.norm_natCast]
+      exact mul_le_mul (Nat.cast_le.mpr (few up)) (norm_force_le _ _ _) (norm_nonneg _)
+        (Nat.cast_nonneg _)
+    have side : |poleSide up| = 1 := by cases up <;> simp [poleSide]
+    change |-(1 / 2 * (poleSide up * ⟪(n up : ℝ) • law.force (a up) x up, x.2.1⟫))| ≤ _
+    rw [abs_neg, abs_mul, abs_mul, side, one_mul, abs_of_pos (by norm_num : (0 : ℝ) < 1 / 2)]
+    refine mul_le_mul_of_nonneg_left ((abs_real_inner_le_norm _ _).trans ?_) (by norm_num)
+    exact (mul_le_of_le_one_right (norm_nonneg _) short).trans size
+  unfold pull
+  rw [Fintype.sum_bool, Prod.snd_add, Prod.snd_add]
+  exact (abs_add_le _ _).trans (by linarith [each true, each false])
+
 /-- Links that carry nothing do nothing. -/
 theorem pull_eq_zero (none : law.strength = 0) (n : Bool → ℕ) (a : Bool → ℝ³) (x : RodPlace ℝ³) :
     law.pull n a x = 0 := by

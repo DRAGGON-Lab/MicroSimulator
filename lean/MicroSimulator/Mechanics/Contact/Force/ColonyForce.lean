@@ -24,7 +24,8 @@ and its pulls add to zero too (`sum_jointSum_force`).
 
 What a cell feels has no jump as the colony moves (`Contacts.isSteady_on`), and the force on it is
 bounded by how far out it lies and how many cells there are (`Contacts.exists_norm_F_le`), which is
-what keeps the colony from reaching infinity in finite time.
+what keeps the colony from reaching infinity in finite time. So is the load on it
+(`Contacts.exists_load_le`), which keeps its length from changing at any speed.
 -/
 
 @[expose] public section
@@ -151,14 +152,16 @@ omit [LinearOrder ι] in
 /-- **What the joints do is bounded** by how many cells there are, where what a joint does is. -/
 theorem norm_jointSum_le [NormedAddCommGroup F] (tips : ι → Tips)
     {first second : ι → ι → RodPlace ℝ³ × RodPlace ℝ³ → F} {P : ℝ} (P_nonneg : 0 ≤ P)
-    (first_le : ∀ a b q, ‖first a b q‖ ≤ P) (second_le : ∀ a b q, ‖second a b q‖ ≤ P)
-    (x : ι → RodPlace ℝ³) (i : ι) :
+    (first_le : ∀ a b, ∀ q ∈ pairsWithin ℝ³ thin thick R, ‖first a b q‖ ≤ P)
+    (second_le : ∀ a b, ∀ q ∈ pairsWithin ℝ³ thin thick R, ‖second a b q‖ ≤ P)
+    {x : ι → RodPlace ℝ³} (within : x ∈ coloniesWithin ι thin thick R) (i : ι) :
     ‖jointSum tips first second x i‖ ≤ Fintype.card ι * (2 * P) := by
   refine (norm_sum_le _ _).trans
     ((Finset.sum_le_card_nsmul _ _ (2 * P) fun j _ => ?_).trans_eq ?_)
   · rw [two_mul]
     refine norm_add_le_of_le ?_ ?_ <;> split_ifs
-    exacts [first_le _ _ _, by rwa [norm_zero], second_le _ _ _, by rwa [norm_zero]]
+    exacts [first_le _ _ _ ⟨within i, within j⟩, by rwa [norm_zero],
+      second_le _ _ _ ⟨within j, within i⟩, by rwa [norm_zero]]
   · rw [nsmul_eq_mul, Finset.card_univ]
 
 end PairSum
@@ -347,12 +350,77 @@ theorem exists_norm_F_le [Finite S] (thin_pos : 0 < thin)
       (fun a b q => (contacts.joint (who a).1 (who b).1).force q)
       (fun a b q => -(contacts.joint (who a).1 (who b).1).force q) x i‖ ≤
         Fintype.card ι * (2 * P) :=
-    norm_jointSum_le _ P_nonneg (fun a b q => joint_le _ _ q)
-      (fun a b q => (norm_neg _).trans_le (joint_le _ _ q)) x i
+    norm_jointSum_le _ P_nonneg (fun a b q _ => joint_le _ _ q)
+      (fun a b q _ => (norm_neg _).trans_le (joint_le _ _ q)) within i
   refine (norm_add_le _ _).trans (add_le_add_left ?_ _)
   refine (norm_add_le_of_le (norm_add_le_of_le (A_le R _ (within i)) others) joints).trans ?_
   have : (0 : ℝ) ≤ Fintype.card ι := Nat.cast_nonneg _
   nlinarith [mul_nonneg A_nonneg this, mul_nonneg P_nonneg R_nonneg]
+
+/-- **The load on a cell is bounded** in a region, by how many cells there are and by how hard its
+links press on it. -/
+theorem exists_load_le [Finite S] (thin_pos : 0 < thin) (regular : contacts.IsRegular thin thick)
+    (R : ℝ) :
+    ∃ A, 0 ≤ A ∧ ∀ {ι : Type} [Fintype ι] [LinearOrder ι] (who : ι → S × Tips),
+      ∀ x ∈ coloniesWithin ι thin thick R, ∀ i pull,
+        (contacts.on who x i pull).load ≤ A * (1 + Fintype.card ι) + |pull.2.2| := by
+  have walls : ∃ A, 0 ≤ A ∧ ∀ x ∈ rodsWithin ℝ³ thin thick R,
+      ‖(contacts.surfaces.map fun surface => surface.load x).sum‖ ≤ A := by
+    unfold IsRegular at regular
+    generalize contacts.surfaces = surfaces at regular
+    induction surfaces with
+    | nil => exact ⟨0, le_rfl, fun x _ => by simp⟩
+    | cons surface surfaces step =>
+      obtain ⟨A, A_le⟩ := ((regular surface List.mem_cons_self).isSteady_load R).bounded
+      obtain ⟨B, B_nonneg, B_le⟩ := step fun other mem => regular other (List.mem_cons_of_mem _ mem)
+      refine ⟨|A| + B, by positivity, fun x within => ?_⟩
+      rw [List.map_cons, List.sum_cons]
+      exact norm_add_le_of_le ((A_le x within).trans (le_abs_self A)) (B_le x within)
+  obtain ⟨A, A_nonneg, A_le⟩ := walls
+  have pairs := fun a b => (contacts.pair a b).isSteady_load (E := ℝ³) (thick := thick) (R := R)
+    thin_pos
+  have joints := fun a b => (contacts.joint a b).isSteady_load (E := ℝ³) (thick := thick) (R := R)
+    thin_pos
+  choose B B_le using fun a b => (pairs a b).1.bounded
+  choose C C_le using fun a b => (pairs a b).2.bounded
+  choose D D_le using fun a b => (joints a b).1.bounded
+  choose E E_le using fun a b => (joints a b).2.bounded
+  have := Fintype.ofFinite S
+  let most (a b : S) : ℝ := |B a b| + |C a b| + |D a b| + |E a b|
+  have most_nonneg (a b : S) : 0 ≤ most a b := by positivity
+  let P := ∑ a, ∑ b, most a b
+  have P_nonneg : 0 ≤ P := Finset.sum_nonneg fun a _ => Finset.sum_nonneg fun b _ => most_nonneg a b
+  have most_le (a b : S) : most a b ≤ P :=
+    (Finset.single_le_sum (fun b _ => most_nonneg a b) (Finset.mem_univ b)).trans
+      (Finset.single_le_sum (f := fun a => ∑ b, most a b)
+        (fun a _ => Finset.sum_nonneg fun b _ => most_nonneg a b) (Finset.mem_univ a))
+  have parts (a b : S) : B a b ≤ P ∧ C a b ≤ P ∧ D a b ≤ P ∧ E a b ≤ P := by
+    have := most_le a b
+    have := le_abs_self (B a b)
+    have := le_abs_self (C a b)
+    have := le_abs_self (D a b)
+    have := le_abs_self (E a b)
+    have := abs_nonneg (B a b)
+    have := abs_nonneg (C a b)
+    have := abs_nonneg (D a b)
+    have := abs_nonneg (E a b)
+    refine ⟨?_, ?_, ?_, ?_⟩ <;> linarith
+  refine ⟨A + 3 * P, by positivity, fun {ι} _ _ who x within i pull => ?_⟩
+  have others := norm_pairSum_le P_nonneg
+    (first := fun a b => (contacts.pair (who a).1 (who b).1).firstLoad)
+    (second := fun a b => (contacts.pair (who a).1 (who b).1).secondLoad)
+    (fun a b q mem => (B_le _ _ q mem).trans (parts _ _).1)
+    (fun a b q mem => (C_le _ _ q mem).trans (parts _ _).2.1) within i
+  have held := norm_jointSum_le (fun a => (who a).2) P_nonneg
+    (first := fun a b => (contacts.joint (who a).1 (who b).1).firstLoad)
+    (second := fun a b => (contacts.joint (who a).1 (who b).1).secondLoad)
+    (fun a b q mem => (D_le _ _ q mem).trans (parts _ _).2.2.1)
+    (fun a b q mem => (E_le _ _ q mem).trans (parts _ _).2.2.2) within i
+  have cells : (0 : ℝ) ≤ Fintype.card ι := Nat.cast_nonneg _
+  refine max_le (by positivity) ((le_abs_self _).trans ((abs_add_le _ _).trans
+    (add_le_add_left ((norm_add_le_of_le (norm_add_le_of_le (A_le _ (within i)) others)
+      held).trans ?_) _)))
+  nlinarith [mul_nonneg A_nonneg cells]
 
 /-! ### Nothing that pushes -/
 

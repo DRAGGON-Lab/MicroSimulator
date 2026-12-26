@@ -184,15 +184,16 @@ def level : Rule paired := .species (0 : Fin 1)
 /-- The level of the signal, where there are two strains. -/
 def signal : Rule paired := .signal (0 : Fin 1)
 
-/-- A culture whose cells become persisters, which do not grow, as they gather a species. The
-changes that lead a persister back are stated. -/
-def persisters (back : List (Transition paired)) : Model where
+/-- A culture whose cells become persisters, which do not grow, as they gather a species,
+if no other condition is said. The changes that lead a persister back are stated. -/
+def persisters (back : List (Transition paired))
+    (on : Rule paired := .binary .greater level (.constant 1)) : Model where
   names := paired
   strain := ![
     { growth := some (.constant 1)
       expression := fun _ => some (.binary .subtract (.constant 2) level)
       divisionLength := some { spread := .normal 3 (1 / 10) }
-      transitions := [⟨(1 : Fin 2), .condition (.binary .greater level (.constant 1))⟩]
+      transitions := [⟨(1 : Fin 2), .condition on⟩]
       founders := [{}] },
     { transitions := back }]
   environment := { device := chamber, media := fun _ => { diffusion := ⟨50, by norm_num⟩ } }
@@ -210,6 +211,11 @@ def persisters (back : List (Transition paired)) : Model where
 #guard !(persisters [⟨(0 : Fin 2), .condition
   (.binary .maximum (.binary .less level (.constant (9 / 10)))
     (.binary .greater (.cell .length) (.constant 2)))⟩]).unwinds
+-- the length of the cell may be what has to change in between
+#guard (persisters [⟨(0 : Fin 2), .condition (.binary .less (.cell .length) (.constant 2))⟩]
+  (.binary .greater (.cell .length) (.constant 3))).validates
+#guard !(persisters [⟨(0 : Fin 2), .condition (.binary .less (.cell .length) (.constant 3))⟩]
+  (.binary .greater (.cell .length) (.constant 3))).unwinds
 -- but a change that neighbors bring takes time, so it may lead back, and at any rate and reach
 #guard (persisters [⟨(0 : Fin 2), .neighbors [(0 : Fin 2)] 1⟩]).validates
 #guard (persisters

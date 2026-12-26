@@ -329,13 +329,15 @@ theorem strainAfter_cases (s : Fin model.names.strains) (sort : model.names.Chan
       exact .inr (List.any_eq_true.mpr ⟨change, mem, (Bool.and_eq_true _ _ ▸ holds).2⟩)
     · exact .inl rfl
 
-/-- **The levels of a cell**: of its species and its properties, its place, and its biomass. -/
+/-- **The levels of a cell**: of its species and its properties, its place, its biomass, and its
+length under its load. -/
 noncomputable def _root_.MicroSimulator.Cell.levels {names : Vocabulary} (cell : names.Cell) :
     Own (Fin names.species) (Fin names.properties) → ℝ
   | .species s => cell.q s
   | .property p => cell.mark.property p
   | .center j => cell.rest.x j
   | .biomass => cell.rest.B
+  | .length => cell.pressed.l
 
 /-- **The levels that a cell reads**: of the signals around it, and its own. -/
 noncomputable def levelsOf (reading : model.names.Reading) : model.names.Level → ℝ :=

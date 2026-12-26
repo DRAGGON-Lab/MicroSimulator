@@ -58,8 +58,12 @@ assignment-that-jumps.model.json: refused
 assignment-that-reads-itself.model.json: refused
   strain cell: an assigned species depends on itself
 changes-a-distance-apart.model.json: proved
-changes-that-circle-by-length.model.json: refused
+changes-that-circle-at-one-length.model.json: refused
   changes of strain on conditions form a loop, along which no sum of levels has to travel from one condition to another
+changes-that-circle-by-a-product.model.json: refused
+  changes of strain on conditions form a loop, along which no sum of levels has to travel from one condition to another
+changes-that-circle-by-length-and-a-level.model.json: proved
+changes-that-circle-by-length.model.json: proved
 changes-that-undo-each-other.model.json: refused
   changes of strain on conditions form a loop, along which no sum of levels has to travel from one condition to another
 channel.model.json: proved

@@ -13,7 +13,7 @@ signal that starts steep can change as fast as one likes where the cell is, so t
 speed for what the cell reads. But it cannot be high at one instant and low at another soon after.
 A cell is therefore watched by other traits:
 
-* its species and properties, its center, and its biomass, `exists_speed_le`;
+* its species and properties, its center, its biomass, and its length, `exists_speed_le`;
 * its radius, which stays;
 * how much of each signal a few smooth fields see, `exists_seen_le`.
 
@@ -255,15 +255,15 @@ noncomputable def watch (fields : Set (ℝ³ → ℝ)) {least greatest far M gap
     | inr v => exact absurd (gap_le.trans differs) (not_le.mpr (none (.level v)))
   keeps now i c := traitOf_changed fields now i c
 
-/-- What a cell reads is what it reads at rest, since a load moves neither its center nor its
-radius. -/
+/-- What a cell reads of the signals is what it reads at rest, since a load moves neither its center
+nor its radius. -/
 private theorem levelsOf_reading {now : model.Posture} {i : now.alive}
     (rod_eq : now.rod i = (now.cell i).pressed) : levelsOf (model.reading now i) =
       Sum.elim (fun k => model.exchangeKernel.read (now.cell i).rest (now.c k))
         (now.cell i).levels := by
   have center (j : Fin 3) : (now.rod i).x j = (now.cell i).rest.x j := by rw [rod_eq]; rfl
   refine funext fun v => ?_
-  rcases v with k | s | p | j | _
+  rcases v with k | s | p | j | _ | _
   · change model.exchangeKernel.read (now.rod i) (now.c k) = _
     rw [rod_eq]
     rfl
@@ -272,6 +272,7 @@ private theorem levelsOf_reading {now : model.Posture} {i : now.alive}
   · fin_cases j
     exacts [center 0, center 1, center 2]
   · rfl
+  · exact congrArg Rod.l rod_eq
 
 /-- **Every cell of a bounded colony can be watched.** While the quantities of a colony are at most
 `K` and its concentrations at most `M`, there are traits which tell opposed claims apart and change

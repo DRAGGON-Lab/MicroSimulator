@@ -111,7 +111,7 @@ struct Known {
 
 // A weighted sum of the levels of a cell that is at least `value`. The levels
 // are numbered: signals, species, properties, the coordinates of the center,
-// and the biomass.
+// the biomass, and the length.
 struct Claim {
   std::map<std::size_t, Rational> weights;
   Rational value;

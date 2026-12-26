@@ -13,11 +13,11 @@ so many changes fall in any time. A switch that turns on above one level and off
 is such a loop, as in a colony that senses its density by a signal.
 
 `Expression.claims` reads from a condition what it says of the levels of a cell, which are the
-signals around it, its species and properties, its place, and its biomass. A comparison says that
-some weighted sum of levels is at least a number. So `a + b > 2` does, and `a < b` says that `b - a`
-is at least zero. Two claims are *opposed* where one is about the negative of the sum of the other,
-and the two numbers add up to more than zero. That is so where one claim puts a sum above a number
-and the other puts it below a lesser one.
+signals around it, its species and properties, its place, its biomass, and its length. A comparison
+says that some weighted sum of levels is at least a number. So `a + b > 2` does, and `a < b` says
+that `b - a` is at least zero. Two claims are *opposed* where one is about the negative of the sum
+of the other, and the two numbers add up to more than zero. That is so where one claim puts a sum
+above a number and the other puts it below a lesser one.
 `Model.unwinds` asks that every loop of conditions have two opposed claims along it. It follows all
 ways through the strains that come back to where they began, and gives up on a way as soon as two of
 its claims are opposed.
@@ -42,6 +42,8 @@ inductive Own (ξ π : Type*) where
   | center (j : Fin 3)
   /-- the biomass -/
   | biomass
+  /-- the length of the centerline under the load -/
+  | length
   deriving DecidableEq, Fintype
 
 /-- **The names of the levels of a cell**: the signals around it, and its own levels. -/
@@ -125,6 +127,7 @@ def linear : Expression κ ξ π → Option ((κ ⊕ Own ξ π → ℚ) × ℚ)
   | cell .y => level (.inr (.center 1))
   | cell .z => level (.inr (.center 2))
   | cell .volume => level (.inr .biomass)
+  | cell .length => level (.inr .length)
   | unary .negate a => a.linear.map fun f => (-f.1, -f.2)
   | binary .add a b => a.linear.bind fun f => b.linear.map fun g => (f.1 + g.1, f.2 + g.2)
   | binary .subtract a b => a.linear.bind fun f => b.linear.map fun g => (f.1 - g.1, f.2 - g.2)
@@ -154,6 +157,7 @@ def _root_.MicroSimulator.Scope.levels (scope : Scope κ ξ π) : κ ⊕ Own ξ 
     | .center 1 => scope.cell .y
     | .center 2 => scope.cell .z
     | .biomass => scope.cell .volume
+    | .length => scope.cell .length
 
 variable [Fintype κ] [Fintype ξ] [Fintype π] {scope : Scope κ ξ π}
 
@@ -181,36 +185,36 @@ theorem value_of_linear {e : Expression κ ξ π} {f} (is : e.linear = some f) :
   | case1 number =>
     obtain rfl := Option.some.inj is
     simp [value, sumOf]
-  | case2 | case3 | case4 | case5 | case6 | case7 | case8 => exact (sumOf_level is).symm
-  | case9 a step =>
+  | case2 | case3 | case4 | case5 | case6 | case7 | case8 | case9 => exact (sumOf_level is).symm
+  | case10 a step =>
     obtain ⟨g, g_eq, rfl⟩ := Option.map_eq_some_iff.mp is
     simp only [value, UnaryOp.apply, step g_eq, sumOf, Pi.neg_apply, Rat.cast_neg, neg_mul,
       Finset.sum_neg_distrib, neg_add]
-  | case10 a b left right =>
+  | case11 a b left right =>
     obtain ⟨g, g_eq, is⟩ := Option.bind_eq_some_iff.mp is
     obtain ⟨h, h_eq, rfl⟩ := Option.map_eq_some_iff.mp is
     simp only [value, BinaryOp.apply, left g_eq, right h_eq, sumOf, Pi.add_apply, Rat.cast_add,
       add_mul, Finset.sum_add_distrib]
     ring
-  | case11 a b left right =>
+  | case12 a b left right =>
     obtain ⟨g, g_eq, is⟩ := Option.bind_eq_some_iff.mp is
     obtain ⟨h, h_eq, rfl⟩ := Option.map_eq_some_iff.mp is
     simp only [value, BinaryOp.apply, left g_eq, right h_eq, sumOf, Pi.sub_apply, Rat.cast_sub,
       sub_mul, Finset.sum_sub_distrib]
     ring
-  | case12 c a step =>
+  | case13 c a step =>
     obtain ⟨g, g_eq, rfl⟩ := Option.map_eq_some_iff.mp is
     rw [sumOf_smul, ← step g_eq]
     rfl
-  | case13 a c _ step =>
+  | case14 a c _ step =>
     obtain ⟨g, g_eq, rfl⟩ := Option.map_eq_some_iff.mp is
     rw [sumOf_smul, ← step g_eq, mul_comm]
     rfl
-  | case14 a c step =>
+  | case15 a c step =>
     obtain ⟨g, g_eq, rfl⟩ := Option.map_eq_some_iff.mp is
     rw [sumOf_smul, ← step g_eq, Rat.cast_inv, ← div_eq_inv_mul]
     rfl
-  | case15 => exact absurd is (by simp)
+  | case16 => exact absurd is (by simp)
 
 /-- What a comparison says holds where the comparison does. -/
 theorem holds_of_mem_claimsOfLe {a b : Expression κ ξ π} (le : b.value scope ≤ a.value scope)
