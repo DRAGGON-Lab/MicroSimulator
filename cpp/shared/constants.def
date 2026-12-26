@@ -18,6 +18,10 @@ MICROSIMULATOR_SHARED_FLOAT(external_middle_preference, 1.0e-3)
 // The length, in radii, below which the load on a cell passes from that of a
 // rod to that of a sphere.
 MICROSIMULATOR_SHARED_FLOAT(short_cell_radii, 0.1)
+// The share of its compression that stands for the length of a cell without
+// one. Such a cell recovers its compression at a rate that no load changes, and
+// this holds it to that within a millionth of the load over its stiffness.
+MICROSIMULATOR_SHARED_FLOAT(lengthless_yield_share, 1.0e-6)
 // How far apart the surfaces of two cells are where they no longer pull at
 // each other.
 MICROSIMULATOR_SHARED_FLOAT(cohesion_reach, 0.1)

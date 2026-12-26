@@ -161,6 +161,25 @@ def test_a_thick_fluid_delays_how_a_cell_recovers(backend: BackendKind, dt: floa
 
 
 @pytest.mark.parametrize("backend", BACKENDS)
+def test_a_cell_without_a_length_recovers_whatever_its_load(backend: BackendKind) -> None:
+    """A load presses out a multiple of the length a cell has, so one without a
+    length recovers its compression at the rate C / tau under any load."""
+    dt, viscosity, stiffness = 0.01, 1.0, 100.0
+    simulation = _simulation(backend)
+    _between_walls(simulation, 0.49)
+    cell = _rod(0.0)
+    cell.compression, cell.growth_rate = 0.001, 0.0
+    held = simulation.add_cell(cell)
+    parameters = _parameters(axial_stiffness=stiffness, stall_load=None)
+    parameters.viscosity = viscosity
+    result = simulation.step(dt, parameters)
+    after = simulation.cell(held)
+    assert result.axial_loads[after.slot] > 0.2 * stiffness
+    delay = 6.0 * math.pi * viscosity * cell.radius * 2.0 * cell.radius / (12.0 * stiffness)
+    assert math.isclose(after.compression, 0.001 * delay / (dt + delay), rel_tol=1e-3)
+
+
+@pytest.mark.parametrize("backend", BACKENDS)
 def test_a_cell_of_unyielding_length_is_not_compressed(backend: BackendKind) -> None:
     simulation = _simulation(backend)
     _between_walls(simulation, 2.0)

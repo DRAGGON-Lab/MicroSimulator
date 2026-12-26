@@ -327,12 +327,13 @@ inline void step_bodies(uint cell, const ContactStepBindings& b, ContactStepPara
   float4 fluid = step_crowded_drag(open_fluid, b.crowding[cell], total_length, radius, p.viscosity);
   b.fluid_drag[cell] = fluid;
   // The load presses out of the cell a multiple of the length it has, and its
-  // compression holds a load already. A cell divided into halves without a
-  // length keeps what was pressed out of them, which stands for a length here.
+  // compression holds a load already. A cell without a length yields to no load
+  // and still recovers its compression.
   // The fluid drags on a cell that shortens, each part of it at the speed of
   // that part, which gives it a twelfth of the drag along its axis. So its
   // length follows its load with a delay, which adds to the step.
-  float yielding = p.axial_compliance * (center.w > 0.0f ? center.w : rates.z);
+  float pressed = center.w > 0.0f ? center.w : lengthless_yield_share * rates.z;
+  float yielding = p.axial_compliance * pressed;
   float delay = p.axial_compliance * total_length * fluid.x / 12.0f;
   float elastic = p.dt > 0.0f ? yielding / (p.dt + delay) : 0.0f;
   float held = yielding > 0.0f ? rates.z / yielding : 0.0f;
