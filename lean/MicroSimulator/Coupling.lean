@@ -28,6 +28,7 @@ public import MicroSimulator.Coupling.History.Change
 public import MicroSimulator.Coupling.History.Division
 public import MicroSimulator.Coupling.Colony.MovingColony
 public import MicroSimulator.Coupling.Colony.MovingCourse
+public import MicroSimulator.Coupling.Colony.Convergence
 public import MicroSimulator.Coupling.Colony.AboveLevels
 public import MicroSimulator.Coupling.Colony.BelowBound
 public import MicroSimulator.Coupling.Colony.AnsweringLevels
@@ -55,8 +56,9 @@ cells. `AnsweringFlow` proves that a colony has one course also where the flow d
 colony in a given flow, `NearAnswer` that it does so in a flow that depends on its cells, and
 `SharedBound` that near colonies share a bound on uptake. `Restart` proves that a solution goes on
 from each of its states, `NearState` says when two states are near, and `RandomState` when a state
-that chance decides has a distribution. `Classical` is the model for smooth fields. `Convergence`
-proves that the scheme approaches signals that given cells release and take up. The rest is the
-exchange of momentum and solute between cells and grid, the force of the cells on the flow, and, in
-`CrowdAround`, how crowded each cell is.
+that chance decides has a distribution. `Classical` is the model for smooth fields.
+`Exchange.Convergence` proves that the scheme approaches signals that cells release and take up, and
+`Colony.Convergence` that the cells and the signals of a run approach those of the model together
+between events, in a given flow. The rest is the exchange of momentum and solute between cells and
+grid, the force of the cells on the flow, and, in `CrowdAround`, how crowded each cell is.
 -/

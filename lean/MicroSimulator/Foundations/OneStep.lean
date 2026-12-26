@@ -47,6 +47,24 @@ structure IsStepped (f : ℝ → E → E) (x : ℝ → E) (r d : ℝ) (N : ℕ) 
 def FollowsWithin (f : ℝ → E → E) (x : ℝ → E) (T r K : ℝ) : Prop :=
   ∀ s ∈ Icc 0 T, ∀ y, ‖y - x s‖ ≤ r → ‖f s y - f s (x s)‖ ≤ K * ‖y - x s‖
 
+/-- **A quantity changes over a short time as its rate says**, up to `ω` per unit of time where the
+rate is within `ω` of `v`. -/
+theorem Integrates.norm_sub_sub_le [CompleteSpace E] {T ω a b : ℝ} {x rate : ℝ → E} {v : E}
+    (law : Integrates T x rate) (a_mem : a ∈ Icc 0 T) (b_mem : b ∈ Icc 0 T) (a_le : a ≤ b)
+    (steady : ∀ s ∈ Icc a b, ‖rate s - v‖ ≤ ω) : ‖x b - x a - (b - a) • v‖ ≤ ω * (b - a) := by
+  have part {c : ℝ} (c_mem : c ∈ Icc 0 T) : IntervalIntegrable rate volume 0 c :=
+    law.integrable.mono_set (by
+      rw [uIcc_of_le c_mem.1, uIcc_of_le (c_mem.1.trans c_mem.2)]
+      exact Icc_subset_Icc le_rfl c_mem.2)
+  rw [law.eq _ b_mem, law.eq _ a_mem, add_sub_add_left_eq_sub,
+    intervalIntegral.integral_interval_sub_left (part b_mem) (part a_mem),
+    ← intervalIntegral.integral_const, ← intervalIntegral.integral_sub
+      ((part a_mem).symm.trans (part b_mem)) intervalIntegrable_const]
+  refine (intervalIntegral.norm_integral_le_of_norm_le_const fun s s_mem => ?_).trans_eq
+    (by rw [abs_of_nonneg (sub_nonneg.mpr a_le)])
+  rw [uIoc_of_le a_le] at s_mem
+  exact steady s ⟨s_mem.1.le, s_mem.2⟩
+
 namespace IsStepped
 
 variable {f : ℝ → E → E} {x : ℝ → E} {T r d K ω : ℝ} {N : ℕ} {t : ℕ → ℝ} {X : ℕ → E}
@@ -90,22 +108,8 @@ theorem norm_sub_le (run : IsStepped f x r d N t X) (ends : t N ≤ T)
     have advanced := run.steps n n_lt within
     have rate := follows _ t_mem _ within
     -- what the quantity does over the step
-    have moved : ‖x (t (n + 1)) - x (t n) - τ • f (t n) (x (t n))‖ ≤ ω * τ := by
-      have part {a : ℝ} (a_mem : a ∈ Icc 0 T) :
-          IntervalIntegrable (fun s => f s (x s)) volume 0 a :=
-        law.integrable.mono_set (by
-          rw [uIcc_of_le a_mem.1, uIcc_of_le (a_mem.1.trans a_mem.2)]
-          exact Icc_subset_Icc le_rfl a_mem.2)
-      have change : x (t (n + 1)) - x (t n) =
-          (∫ s in 0..t (n + 1), f s (x s)) - ∫ s in 0..t n, f s (x s) := by
-        rw [law.eq _ t_mem', law.eq _ t_mem, add_sub_add_left_eq_sub]
-      rw [change, intervalIntegral.integral_interval_sub_left (part t_mem') (part t_mem), τ_def,
-        ← intervalIntegral.integral_const, ← intervalIntegral.integral_sub
-          ((part t_mem).symm.trans (part t_mem')) intervalIntegrable_const]
-      refine (intervalIntegral.norm_integral_le_of_norm_le_const fun s s_mem => ?_).trans_eq
-        (by rw [abs_of_nonneg τ_nonneg])
-      rw [uIoc_of_le (run.t_le n n_lt)] at s_mem
-      exact steady n n_lt s ⟨s_mem.1.le, s_mem.2⟩
+    have moved : ‖x (t (n + 1)) - x (t n) - τ • f (t n) (x (t n))‖ ≤ ω * τ :=
+      law.norm_sub_sub_le t_mem t_mem' (run.t_le n n_lt) (steady n n_lt)
     have split : X (n + 1) - x (t (n + 1)) =
         (X n - x (t n)) + τ • (f (t n) (X n) - f (t n) (x (t n))) +
           (X (n + 1) - X n - τ • f (t n) (X n)) -

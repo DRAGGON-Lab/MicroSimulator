@@ -76,7 +76,7 @@ def oneSite : TransportGrid Unit where
 /-- A run of one step on it that starts at the signal and stays there. -/
 example : SmoothSignal.IsRun (σ := Empty) (fun _ : Unit => uniformSignal) (fun _ _ => Empty.elim)
     (fun _ : Unit => 0) (fun _ => 1) (fun _ _ => .wall) (fun _ _ => oneSite) (fun _ _ _ => 0)
-    (fun _ _ _ => 0) (fun _ _ _ _ => 0) 1 1 1 fun _ _ _ => 1 where
+    (fun _ _ _ => 0) (fun _ _ _ => 0) 1 1 1 fun _ _ _ => 1 where
   Δt_pos := one_pos
   Δt_le := le_rfl
   ends := by norm_num
@@ -102,6 +102,48 @@ example : SmoothSignal.IsRun (σ := Empty) (fun _ : Unit => uniformSignal) (fun 
   loses _ _ _ _ := by simp [uniformSignal]
   steps _ _ _ _ := by simp [oneSite, TransportGrid.rate, TransportGrid.upwindFlux, sideFeed]
   starts _ _ := by simp [uniformSignal]
+
+/-- A cell that reads the signal with the same weight everywhere and leaves it alone. -/
+def onlooker : Exchange Unit Unit (Metric.closedBall 0 1) 1 where
+  w _ _ _ := 1
+  release _ _ _ _ := 0
+  uptake _ _ _ _ := 0
+  most := 0
+  follows := 0
+  continuous_w _ := continuousOn_const
+  continuous_release _ _ := continuous_const
+  continuous_uptake _ _ := continuous_const
+  release_le _ _ _ _ := by simp
+  uptake_le _ _ _ _ := by simp
+  follows_nonneg := le_rfl
+  release_near _ _ _ _ _ _ _ := by simp
+  uptake_near _ _ _ _ _ _ _ := by simp
+
+/-- It makes a species at a rate of one per unit of time. -/
+noncomputable def making : Attendance Unit Unit ℝ (Metric.closedBall 0 1) 1 onlooker
+    fun _ => uniformSignal.c where
+  z t := t
+  weight _ _ _ := 1
+  f _ _ _ := 1
+  r := 1
+  L := 0
+  Λ := 0
+  r_pos := one_pos
+  L_nonneg := le_rfl
+  Λ_nonneg := le_rfl
+  w_eq _ _ _ := rfl
+  law := ⟨intervalIntegrable_const, fun t _ => by simp⟩
+  continuous := continuousOn_const
+  follows _ _ _ _ _ _ _ _ _ := by simp
+  weighs _ _ _ _ _ _ _ := by simp
+
+/-- One step of it. -/
+example : making.IsRun (signals := fun _ => uniformSignal) (fun _ : Unit => 0) (fun _ => 0)
+    (fun _ _ _ => 1) 1 1 1 (fun _ _ _ => 1) fun n => n where
+  begins := by simp [making]
+  inside _ := by simp
+  weighs _ _ _ _ _ := by simp [making]
+  moves n _ _ := by simp [making]
 
 /-! ## Flow -/
 

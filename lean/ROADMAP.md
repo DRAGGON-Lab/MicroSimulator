@@ -44,7 +44,7 @@ Each package below gives a feature its meaning in `Model.coupled`, adds what the
 
 A run should approach its model as the step and the lattice are refined. This is proved of parts of a model, each given what it takes from the others.
 
-The transport of signals by the upwind scheme with backward Euler steps converges to a signal that is smooth up to the walls and the ports ([`Convergence`](MicroSimulator/Transport/Scheme/Convergence.lean)), at every site and time. The cells may stand at given places, where they release and take up signals through their weights ([`Exchange`](MicroSimulator/Coupling/Exchange/Convergence.lean)).
+The transport of signals by the upwind scheme with backward Euler steps converges to a signal that is smooth up to the walls and the ports ([`Convergence`](MicroSimulator/Transport/Scheme/Convergence.lean)), at every site and time. Cells release and take up signals through their weights ([`Exchange`](MicroSimulator/Coupling/Exchange/Convergence.lean)), and they move, grow, and make species at rates that depend on what they read. Their error and that of the signals are bounded together ([`Colony`](MicroSimulator/Coupling/Colony/Convergence.lean)), so a colony and its signals converge between events in a given flow.
 
 The velocities of the resolved flow solver converge to a smooth flow among given drags and forces ([`Convergence`](MicroSimulator/Flow/Resolved/Convergence.lean)), in the mean square over the faces. The flow may lose the bound on its second derivatives toward the edges where walls meet, as it does in a rectangular channel, if they still change little over a spacing in the mean square. That they do so in a given device is a hypothesis. The solve is taken to conserve volume exactly.
 
