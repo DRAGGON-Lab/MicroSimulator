@@ -107,9 +107,9 @@ theorem IsKept.evolve {length δ : ℝ} {motion : MotionFrom start}
     (solves : model.coupled.IsSolution length start motion) (one_le : 1 ≤ F)
     (δ_nonneg : 0 ≤ δ) {t : ℝ} (t_mem : t ∈ Icc 0 length)
     (growth : ∀ i, grows (start.cell i).mark.strain → ∀ u ∈ Icc 0 length,
-      rateAt motion i u ≤ pace.G * (1 + stock v (start.cell i)))
-    (waits : ∀ i, ∑ sort ∈ adding v, (motion.cell t i).waited sort ≤
-      ∑ sort ∈ adding v, (start.cell i).waited sort + pace.Λ * t)
+      rateAt motion i u ≤ pace.G * (1 + stock v model.depth (start.cell i)))
+    (waits : ∀ i, ∀ sort ∈ adding v, (motion.cell t i).waited sort ≤
+      (start.cell i).waited sort + pace.Λ * (1 + stock v (rank v sort) (start.cell i)) * t)
     (rises : ∀ i : start.alive, level i (motion.cell t i) ≤ level i (start.cell i) + δ) :
     IsKept draws origin v pace grows level F D (τ + t) (a + δ) (postureAt motion t).toState := by
   have mark := solves.mark t t_mem
@@ -120,8 +120,8 @@ theorem IsKept.evolve {length δ : ℝ} {motion : MotionFrom start}
     refine ⟨m, counted.evolve t_mem.1 (mark i) (solves.chances t t_mem i) (waits i) ?_, ?_⟩
     · have law := lengthens solves i
       have length_nonneg := t_mem.1.trans t_mem.2
-      have rate_nonneg : 0 ≤ pace.G * (1 + stock v (start.cell i)) :=
-        mul_nonneg pace.G_nonneg (by linarith [stock_nonneg v (start.cell i)])
+      have rate_nonneg : 0 ≤ pace.G * (1 + stock v model.depth (start.cell i)) :=
+        mul_nonneg pace.G_nonneg (by linarith [stock_nonneg v model.depth (start.cell i)])
       have continuous : ContinuousOn (fun u => (motion.cell u i).rest.L) (Icc 0 length) := by
         refine ((law.continuousOn length_nonneg).add
           (continuousOn_const (c := 2 * (start.cell i).rest.r))).congr fun t t_mem => ?_
@@ -199,7 +199,7 @@ theorem IsKept.after {now : model.Posture} (within : InRange limits reach now.to
     (shorter : ∀ (parent daughter : model.names.Cell) next name u second name',
       IsDaughter parent next name u daughter second name' →
         pace.σ * daughter.rest.L ≤ parent.rest.L)
-    (gains : ∀ sort, ∑ p ∈ steady v, (model.gainOf p sort : ℝ) ≤ pace.ν)
+    (gains : ∀ sort, ∑ p, (model.gainOf p sort : ℝ) ≤ pace.ν)
     (few : ∀ (i : now.alive) m, IsCounted draws origin v pace τ i (now.cell i) m → m ≤ M)
     (carries : Carries limits draws (range fun i : origin.alive => (i : Name)) M grows level F D)
     (alike : ∀ s other, model.becomes s other → (grows s ↔ grows other))
@@ -254,36 +254,41 @@ private theorem exists_pace (limits : model.Limits) (sound : model.isSound)
       (∀ (parent daughter : model.names.Cell) next name u second name',
         IsDaughter parent next name u daughter second name' →
           pace.σ * daughter.rest.L ≤ parent.rest.L) ∧
-      (∀ sort, ∑ p ∈ steady v, (model.gainOf p sort : ℝ) ≤ pace.ν) ∧
+      (∀ sort, ∑ p, (model.gainOf p sort : ℝ) ≤ pace.ν) ∧
       (∀ i : origin.alive, IsCounted draws origin v pace 0 i (origin.cell i) 0) ∧
       ∀ (reach : ℝ) (now : model.Posture), InRange limits reach now.toState → model.Bears now →
         (∀ w ∈ model.feeders v, w ∉ model.loop v → quantities now.toState reach w ≤ K) →
         ∀ i : now.alive, (Feeds v (now.cell i).mark.strain →
-          model.growing now i ≤ pace.G * (1 + stock v (now.cell i))) ∧
-          ∑ sort ∈ adding v, model.hazard now i sort ≤ pace.Λ := by
+          model.growing now i ≤ pace.G * (1 + stock v model.depth (now.cell i))) ∧
+          ∀ sort ∈ adding v,
+            model.hazard now i sort ≤ pace.Λ * (1 + stock v (rank v sort) (now.cell i)) := by
   obtain ⟨σ, one_lt, shorter⟩ := exists_shorter sound
   obtain ⟨G, G_nonneg, growth⟩ := exists_growing_le limits sound v K
   obtain ⟨Λ, Λ_nonneg, adds⟩ := exists_adding_le limits sound v K
-  have gain_nonneg sort : 0 ≤ ∑ p ∈ steady v, (model.gainOf p sort : ℝ) :=
+  have gain_nonneg sort : 0 ≤ ∑ p, (model.gainOf p sort : ℝ) :=
     Finset.sum_nonneg fun _ _ => Nat.cast_nonneg _
   let pace : Pace :=
     { σ, G, Λ, one_lt, G_nonneg, Λ_nonneg
-      ν := ∑ sort, ∑ p ∈ steady v, (model.gainOf p sort : ℝ)
+      ν := ∑ sort, ∑ p, (model.gainOf p sort : ℝ)
       L₀ := ∑ i, (origin.cell i).rest.L
-      U := ∑ i, |∑ sort ∈ adding v, (origin.cell i).waited sort|
-      P := ∑ i, stock v (origin.cell i)
+      U := ∑ i, ∑ sort, |(origin.cell i).waited sort|
+      P := ∑ i, ∑ p, (model.poolOf p (origin.cell i).mark.property : ℝ)
       ν_nonneg := Finset.sum_nonneg fun sort _ => gain_nonneg sort
       L₀_nonneg := Finset.sum_nonneg fun i _ => (origin.cell i).rest.L_pos.le
-      P_nonneg := Finset.sum_nonneg fun i _ => stock_nonneg v _ }
+      P_nonneg := Finset.sum_nonneg fun i _ => Finset.sum_nonneg fun p _ => Nat.cast_nonneg _ }
   refine ⟨pace, shorter,
     fun sort => Finset.single_le_sum (fun sort _ => gain_nonneg sort) (Finset.mem_univ sort),
-    fun i => .first i ?_ ?_ ?_, fun reach now range bears outside i =>
+    fun i => .first i (fun sort => ?_) (fun k => ?_) ?_, fun reach now range bears outside i =>
       ⟨growth reach now range bears outside i, adds reach now range bears outside i⟩⟩
-  · exact (le_abs_self _).trans (Finset.single_le_sum
-      (f := fun i => |∑ sort ∈ adding v, (origin.cell i).waited sort|)
-        (fun _ _ => abs_nonneg _) (Finset.mem_univ i))
-  · exact Finset.single_le_sum (f := fun i => stock v (origin.cell i))
-      (fun i _ => stock_nonneg v _) (Finset.mem_univ i)
+  · exact (le_abs_self _).trans ((Finset.single_le_sum
+      (f := fun sort => |(origin.cell i).waited sort|) (fun _ _ => abs_nonneg _)
+        (Finset.mem_univ sort)).trans (Finset.single_le_sum
+          (f := fun i => ∑ sort, |(origin.cell i).waited sort|)
+            (fun _ _ => Finset.sum_nonneg fun _ _ => abs_nonneg _) (Finset.mem_univ i)))
+  · exact (Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _)
+      fun _ _ _ => Nat.cast_nonneg _).trans (Finset.single_le_sum
+        (f := fun i => ∑ p, (model.poolOf p (origin.cell i).mark.property : ℝ))
+          (fun _ _ => Finset.sum_nonneg fun _ _ => Nat.cast_nonneg _) (Finset.mem_univ i))
   · exact Finset.single_le_sum (f := fun i => (origin.cell i).rest.L)
       (fun i _ => (origin.cell i).rest.L_pos.le) (Finset.mem_univ i)
 
@@ -321,6 +326,9 @@ theorem exists_level_le (sound : model.isSound) (endless : draws.IsEndless)
   have one_le := carries.one_le
   have F_nonneg : 0 ≤ F := zero_le_one.trans one_le
   set length := fun j => (stretch j).length
+  have time_nonneg {j} (j_le : j ≤ N + 1) : 0 ≤ beginning length j :=
+    (by simp [beginning] : (0 : ℝ) = beginning length 0).trans_le
+      (beginning_le (N := N) run.length_nonneg (Nat.zero_le _) j_le)
   have few_at {j} (j_le : j ≤ N) {t} (t_mem : t ∈ Icc 0 (stretch j).length)
       (i : ((stretch j).posture t).alive) m (own : IsCounted draws start v pace
         (beginning length j + t) i (((stretch j).posture t).cell i) m) : m ≤ M := by
@@ -331,7 +339,8 @@ theorem exists_level_le (sound : model.isSound) (endless : draws.IsEndless)
     have longer (rod : Rod) (thick : limits.thinnest ≤ rod.r) : limits.thinnest ≤ rod.L := by
       change _ ≤ rod.l + 2 * rod.r
       linarith [rod.l_nonneg, rod.r_pos]
-    exact few own ((add_le_add le_rfl t_mem.2).trans late) (longer _ (range.orderly.thick i))
+    exact few own (add_nonneg (time_nonneg (Nat.le_succ_of_le j_le)) t_mem.1)
+      ((add_le_add le_rfl t_mem.2).trans late) (longer _ (range.orderly.thick i))
       (range.orderly.waited_nonneg i)
   -- in one stretch
   have evolve : ∀ j ≤ N, IsKept draws start v pace grows level F D (beginning length j)
@@ -359,24 +368,22 @@ theorem exists_level_le (sound : model.isSound) (endless : draws.IsEndless)
       have rate := (pace_at u u_mem i).1 (by rw [mark]; exact feeds _ raised)
       unfold stock at rate ⊢
       rwa [mark] at rate
-    · intro i
-      have waited (sort : model.names.Chance) : ((stretch j).motion.cell t i).waited sort =
-          ((stretch j).motion.cell 0 i).waited sort +
-            ∫ u in 0..t, model.hazard (postureAt (stretch j).motion u) i sort :=
-        (solves.waits i sort).eq t t_mem
-      have integrable (sort : model.names.Chance) : IntervalIntegrable
-          (fun u => model.hazard (postureAt (stretch j).motion u) i sort) volume 0 t :=
-        (solves.waits i sort).integrable_of_mem t_mem
-      simp only [waited, solves.cell_start, Finset.sum_add_distrib]
-      refine add_le_add le_rfl ?_
-      rw [← intervalIntegral.integral_finsetSum fun sort _ => integrable sort]
-      have sum : IntervalIntegrable (fun u => ∑ sort ∈ adding v,
-          model.hazard (postureAt (stretch j).motion u) i sort) volume 0 t := by
-        simpa only [Finset.sum_fn] using IntervalIntegrable.sum (adding v)
-          fun sort _ => integrable sort
-      refine (intervalIntegral.integral_mono_on t_mem.1 sum intervalIntegrable_const
-        fun u u_mem => (pace_at u ⟨u_mem.1, u_mem.2.trans t_mem.2⟩ i).2).trans_eq ?_
-      rw [intervalIntegral.integral_const, sub_zero, smul_eq_mul, mul_comm]
+    · intro i sort adds
+      have waited := (solves.waits i sort).eq t t_mem
+      rw [solves.cell_start] at waited
+      change ((stretch j).motion.cell t i).waited sort = _ at waited
+      rw [waited]
+      refine add_le_add le_rfl ((intervalIntegral.integral_mono_on t_mem.1
+        ((solves.waits i sort).integrable_of_mem t_mem) intervalIntegrable_const
+          fun u u_mem => ?_).trans_eq
+            (b := ∫ _ in 0..t, pace.Λ * (1 + stock v (rank v sort) ((stretch j).start.cell i))) ?_)
+      · have u_mem : u ∈ Icc 0 (stretch j).length := ⟨u_mem.1, u_mem.2.trans t_mem.2⟩
+        have mark : ((postureAt (stretch j).motion u).cell i).mark =
+            ((stretch j).start.cell i).mark := solves.mark u u_mem i
+        have rate := (pace_at u u_mem i).2 sort adds
+        unfold stock at rate ⊢
+        rwa [mark] at rate
+      · rw [intervalIntegral.integral_const, sub_zero, smul_eq_mul, mul_comm]
   have starts : ∀ j ≤ N, IsKept draws start v pace grows level F D (beginning length j)
       (A + C * madeOf limits reach stretch v j 0) (stretch j).start := by
     intro j
@@ -404,10 +411,7 @@ theorem exists_level_le (sound : model.isSound) (endless : draws.IsEndless)
       rw [made_eq, τ_eq] at kept
       rw [τ_eq] at few
       rw [start_eq]
-      have τ_nonneg : 0 ≤ beginning length (j + 1) :=
-        (by simp [beginning] : (0 : ℝ) = beginning length 0).trans_le
-          (beginning_le (N := N) run.length_nonneg (Nat.zero_le _) (Nat.le_succ_of_le j_lt))
-      exact kept.after range τ_nonneg shorter gains few carries alike
+      exact kept.after range (time_nonneg (Nat.le_succ_of_le j_lt)) shorter gains few carries alike
         (fun s m sheds => (begins s m sheds).imp_right fun low name x u =>
           (low name x u).trans (le_add_of_nonneg_right (mul_nonneg C_nonneg
             (madeOf_nonneg sound run inRange v j_lt

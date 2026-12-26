@@ -129,6 +129,20 @@ def untamed : List String :=
       (s!"{model.quantityName labels v} cannot be shown to stay finite, since it feeds its own " ++
         "increase faster than in proportion to itself")
 
+/-- What can run away, where what each quantity is made with is worked out once. -/
+def untamedByTable : List String :=
+  let tame := model.tameTable
+  model.allQuantities.flatMap fun v =>
+    need (tame.get v)
+      (s!"{model.quantityName labels v} cannot be shown to stay finite, since it feeds its own " ++
+        "increase faster than in proportion to itself")
+
+/-- **The two say the same**, so that a program may take the quicker one. -/
+@[csimp] theorem untamed_eq_untamedByTable : @untamed = @untamedByTable := by
+  funext model labels
+  simp only [untamedByTable, get_tameTable]
+  rfl
+
 theorem untamed_eq_nil : model.untamed labels = [] ↔ model.isTame := by
   simp [untamed, isTame, List.flatMap_eq_nil_iff, mem_allQuantities]
 

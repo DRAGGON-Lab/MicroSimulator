@@ -39,16 +39,18 @@ noncomputable def waitsBefore (n : ℕ) : ℝ :=
 /-- **Draws whose waits do not run out**: each takes some time, and those of one cell for events of
 one sort add up to at least a multiple of their number, but for a constant. Of the lines from a cell
 whose divisions are at most `a + b n` for their `n` random events, only finitely many go through
-waits of at most `W`. -/
-structure IsEndless : Prop where
+waits that add up, for each sort, to at most `C` for each event of a lower rank and one more. -/
+structure IsEndless [DecidableEq η] : Prop where
   /-- every wait takes some time -/
   wait_pos : ∀ event, 0 < (draws event).1
   /-- the waits of a cell add up as fast as their number, but for a constant -/
   exists_le : ∃ c : ℝ, 0 < c ∧ ∀ name sort, ∃ E, ∀ n : ℕ, c * n ≤ draws.waitsBefore name sort n + E
   /-- few lines of descent hurry -/
-  lines : ∀ (sorts : Finset η) (name₀ : Name) (c₀ : η → ℕ) (b a : ℕ) (W : ℝ), ∃ most : ℕ,
-    ∀ {name c m n W'}, draws.IsPast sorts name₀ c₀ name c m n W' → m ≤ a + b * n → W' ≤ W →
-      n ≤ most
+  lines : ∀ (sorts : Finset η) (name₀ : Name) (c₀ : η → ℕ) (rank : η → ℕ) (b a : ℕ) (C : ℝ),
+    0 ≤ C → ∃ most : ℕ, ∀ {name c m n W}, draws.IsPast sorts name₀ c₀ name c m n W →
+      m ≤ a + b * ∑ s ∈ sorts, n s →
+      (∀ s ∈ sorts, W s ≤ C * (1 + ∑ t ∈ sorts with rank t < rank s, (n t : ℝ))) →
+        ∑ s ∈ sorts, n s ≤ most
 
 /-- **The first number of waits that add up to more than `W`.** -/
 noncomputable def most (W : ℝ) : ℕ :=
@@ -72,7 +74,7 @@ theorem waitsBefore_succ_le {ξ M : Type*} {cell : Cell ξ η M}
   exact add_le_add le_rfl long
 
 /-- The waits of a cell add up to more than any number. -/
-theorem IsEndless.exists_lt (endless : draws.IsEndless) (W : ℝ) :
+theorem IsEndless.exists_lt [DecidableEq η] (endless : draws.IsEndless) (W : ℝ) :
     ∃ n, W < draws.waitsBefore name sort n := by
   obtain ⟨c, c_pos, exists_le⟩ := endless.exists_le
   obtain ⟨E, le⟩ := exists_le name sort
@@ -80,7 +82,7 @@ theorem IsEndless.exists_lt (endless : draws.IsEndless) (W : ℝ) :
   exact ⟨n, by linarith [le n, (div_lt_iff₀' c_pos).mp more]⟩
 
 /-- **Waits that add up to at most `W` are fewer** than those that add up to more. -/
-theorem IsEndless.lt_most (endless : draws.IsEndless) {W : ℝ} {n : ℕ}
+theorem IsEndless.lt_most [DecidableEq η] (endless : draws.IsEndless) {W : ℝ} {n : ℕ}
     (le : draws.waitsBefore name sort n ≤ W) : n < draws.most name sort W := by
   by_contra least
   have past : W < draws.waitsBefore name sort (draws.most name sort W) :=
@@ -202,7 +204,7 @@ private theorem ae_waitsBefore [Countable η] (name : Name) (sort : η) : ∀ᵐ
   linarith
 
 /-- **For almost all draws the waits do not run out.** -/
-theorem ae_isEndless [Finite η] : ∀ᵐ draws ∂law (η := η), draws.IsEndless := by
+theorem ae_isEndless [DecidableEq η] [Finite η] : ∀ᵐ draws ∂law (η := η), draws.IsEndless := by
   filter_upwards [ae_wait_pos, ae_all_iff.mpr fun name : Name => ae_all_iff.mpr fun sort : η =>
     ae_waitsBefore name sort, ae_exists_le] with draws wait_pos fast lines
   exact ⟨wait_pos, ⟨_, half_pos pace_pos, fast⟩, lines⟩

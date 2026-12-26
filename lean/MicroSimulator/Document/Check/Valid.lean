@@ -87,6 +87,13 @@ with every few reactions. It takes ever longer odds for so many reactions to fal
 and these win over the number of lines as long as the reactions follow each other at a bounded rate.
 So what divisions feed on is growth without the count, and whatever adds to the count. Growth in
 proportion to the square of a count can run away, and the count itself is then taken to feed them.
+
+A count may in turn be made in proportion to another, as proteins are from messages. Twice the
+messages then make proteins twice as fast, but the messages themselves still come at a bounded
+rate, and it takes longer odds for many of them than the lines that they allow can make up for. So
+where the counts come in an order, `Model.inOrder`, in which each is made at most in proportion to
+earlier ones, divisions feed on what makes any of them, without the counts. A count that makes more
+of itself comes in no such order.
 -/
 
 @[expose] public section
@@ -675,16 +682,42 @@ def raising (p : Fin model.names.properties) : List model.names.Monomial :=
     ((model.strain strain).reactions j).elim [] fun reaction =>
       if 0 < model.gain p reaction then model.rise strain (some reaction.propensity) else []
 
+/-- **The counts that are made in proportion to others** of a given set, or to no count. -/
+def madeFrom (earlier : Finset (Fin model.names.properties)) :
+    Finset (Fin model.names.properties) :=
+  {p | ∀ t ∈ model.raising p, ∑ q, t (.count q) ≤ 1 ∧ ∀ q, t (.count q) ≠ 0 → q ∈ earlier}
+
+/-- **The counts that come in an order**, in which each is made at most in proportion to earlier
+ones. -/
+def inOrder : Finset (Fin model.names.properties) :=
+  model.madeFrom^[model.names.properties] ∅
+
+/-- The given counts, and those that the ones among them which come in an order are made from. -/
+def withMakers (counts : Finset (Fin model.names.properties)) :
+    Finset (Fin model.names.properties) :=
+  counts ∪ (counts ∩ model.inOrder).biUnion fun p =>
+    {q | ∃ t ∈ model.raising p, t (.count q) ≠ 0}
+
+/-- **The counts behind a monomial**: those that it reads, those that these are made from, and so
+on. -/
+def behind (t : model.names.Monomial) : Finset (Fin model.names.properties) :=
+  model.withMakers^[model.names.properties] {p | t (.count p) ≠ 0}
+
 /-- **What the divisions of a line add to a quantity with**, where each may leave more of it: the
 rate of growth times the quantity. Where growth is at most in proportion to counts, a line divides
 about as often as the counts are added to. So it is growth without the counts, and what adds to
-them, that are taken times the quantity. -/
+them, that are taken times the quantity. Of what adds to a count that is made from others, in an
+order, the others are left out as well, and what adds to them is taken too. -/
 def dividing (strain : Fin model.names.strains) (v : model.names.Quantity) :
     List model.names.Monomial :=
   (model.growthRise strain).flatMap fun t =>
     if ∑ p, t (.count p) ≤ 1 then
+      let behind := model.behind t
+      let inOrder := model.inOrder
       (t.uncounted + .of v) :: (List.finRange _).flatMap fun p =>
-        if t (.count p) = 0 then [] else (model.raising p).map (· + .of v)
+        if p ∈ behind then
+          (model.raising p).map fun s => (if p ∈ inOrder then s.uncounted else s) + .of v
+        else []
     else [t + .of v]
 
 /-- **What the production of a quantity grows with.** A cell gives a signal what its rule states,
@@ -731,6 +764,71 @@ def loop (v : model.names.Quantity) : Finset model.names.Quantity :=
 /-- **Nothing runs away**: every production is at most linear in the quantities of its loop. -/
 def isTame : Bool :=
   decide (∀ v, ∀ t ∈ model.production v, ∑ w ∈ model.loop v, t w ≤ 1)
+
+/-- **What something is for each quantity**, worked out once and kept. -/
+structure Table (names : Vocabulary) (α : Type) where
+  /-- for each signal -/
+  signals : Vector α names.signals
+  /-- for each species -/
+  species : Vector α names.species
+  /-- for each count -/
+  counts : Vector α names.properties
+  /-- for the length of the cells -/
+  length : α
+  /-- for the biomass of the colony -/
+  biomass : α
+  /-- for the reach of the colony -/
+  colony : α
+
+/-- The table of a function. -/
+def Table.of {names : Vocabulary} {α : Type} (f : names.Quantity → α) : Table names α where
+  signals := .ofFn fun k => f (.signal k)
+  species := .ofFn fun s => f (.species s)
+  counts := .ofFn fun p => f (.count p)
+  length := f .length
+  biomass := f .biomass
+  colony := f .colony
+
+/-- What a table holds for a quantity. -/
+def Table.get {names : Vocabulary} {α : Type} (table : Table names α) : names.Quantity → α
+  | .signal k => table.signals[k]
+  | .species s => table.species[s]
+  | .count p => table.counts[p]
+  | .length => table.length
+  | .biomass => table.biomass
+  | .colony => table.colony
+
+@[simp] theorem Table.get_of {names : Vocabulary} {α : Type} (f : names.Quantity → α) :
+    (Table.of f).get = f := by
+  funext v
+  cases v <;> simp [Table.get, Table.of]
+
+/-- **Whether each quantity is tame**, where what each is made with is worked out once. -/
+def tameTable : Table model.names Bool :=
+  let made := Table.of model.production
+  let feeders := Table.of fun v =>
+    ({w | ∃ t ∈ made.get v, t w ≠ 0} : Finset model.names.Quantity)
+  let sources := Table.of fun v => (fun found => found ∪ found.biUnion feeders.get)^[
+    Fintype.card model.names.Quantity] (feeders.get v)
+  Table.of fun v =>
+    let loop : Finset model.names.Quantity := {w | w = v ∨ w ∈ sources.get v ∧ v ∈ sources.get w}
+    decide (∀ t ∈ made.get v, ∑ w ∈ loop, t w ≤ 1)
+
+/-- The table says what the definition does. -/
+theorem get_tameTable : model.tameTable.get =
+    fun v => decide (∀ t ∈ model.production v, ∑ w ∈ model.loop v, t w ≤ 1) := by
+  simp only [tameTable, Table.get_of]
+  rfl
+
+/-- Whether nothing runs away, by the table. -/
+def isTameByTable : Bool :=
+  let tame := model.tameTable
+  decide (∀ v, tame.get v)
+
+/-- **The two say the same**, so that a program may take the quicker one. -/
+@[csimp] theorem isTame_eq_isTameByTable : @isTame = @isTameByTable := by
+  funext model
+  simp only [isTameByTable, get_tameTable, isTame, decide_eq_true_eq]
 
 /-! ### What fits -/
 

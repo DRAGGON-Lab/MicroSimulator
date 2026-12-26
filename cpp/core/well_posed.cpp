@@ -865,34 +865,81 @@ std::vector<Monomials> Check::productions() {
     }
   }
 
+  // What a term reads besides counts, where it is at most in proportion to
+  // them.
+  const auto without_counts = [&](const Monomial& term) -> std::optional<Monomial> {
+    Monomial uncounted;
+    Exponent counts = Rational(0);
+    for (const auto& [held, exponent] : term) {
+      if (quantities_.is_count(held)) {
+        counts = counts.has_value() && exponent.has_value() ? Exponent(*counts + *exponent)
+                                                            : std::nullopt;
+      } else {
+        uncounted.emplace(held, exponent);
+      }
+    }
+    return counts.has_value() && *counts <= Rational(1) ? std::optional(uncounted) : std::nullopt;
+  };
+  const auto counts = pools_.size();
+  std::vector<Monomials> raising;
+  for (std::size_t property = 0; property < counts; ++property) {
+    raising.push_back(production[quantities_.count(property)]);
+  }
+
+  // The counts that come in an order, in which each is made at most in
+  // proportion to earlier ones, as proteins are from messages.
+  std::vector<bool> in_order(counts, false);
+  for (bool found = true; found;) {
+    found = false;
+    for (std::size_t property = 0; property < counts; ++property) {
+      const bool follows = std::ranges::all_of(raising[property], [&](const Monomial& term) {
+        reader_.spend(1 + term.size());
+        return without_counts(term).has_value() && std::ranges::all_of(term, [&](const auto& read) {
+                 return !quantities_.is_count(read.first) ||
+                        in_order[read.first - quantities_.count(0)];
+               });
+      });
+      if (follows && !in_order[property]) {
+        in_order[property] = true;
+        found = true;
+      }
+    }
+  }
+
   // Divisions add to what may be left more of. Where growth is at most in
   // proportion to counts, a line divides about as often as the counts are
   // added to, so it is growth without the counts, and what adds to them, that
-  // are taken times the quantity.
-  std::vector<Monomials> raising;
-  for (std::size_t property = 0; property < pools_.size(); ++property) {
-    raising.push_back(production[quantities_.count(property)]);
-  }
+  // are taken times the quantity. Counts that come in an order are left out of
+  // what adds to others as well, and what adds to them is taken too.
   const auto divide = [&](std::size_t strain, std::size_t quantity) {
     for (const auto& term : growths[strain]) {
-      Monomial uncounted;
-      Exponent counts = Rational(0);
-      for (const auto& [held, exponent] : term) {
-        if (quantities_.is_count(held)) {
-          counts = counts.has_value() && exponent.has_value() ? Exponent(*counts + *exponent)
-                                                              : std::nullopt;
-        } else {
-          uncounted.emplace(held, exponent);
-        }
-      }
-      if (!counts.has_value() || *counts > Rational(1)) {
+      const auto uncounted = without_counts(term);
+      if (!uncounted.has_value()) {
         append(quantity, {term}, one(quantity));
         continue;
       }
-      append(quantity, {uncounted}, one(quantity));
-      for (std::size_t property = 0; property < pools_.size(); ++property) {
-        if (term.contains(quantities_.count(property))) {
+      append(quantity, {*uncounted}, one(quantity));
+      std::vector<bool> behind(counts, false);
+      std::vector<std::size_t> next;
+      const auto follow = [&](const Monomial& reader) {
+        for (const auto& [held, exponent] : reader) {
+          if (quantities_.is_count(held) && !behind[held - quantities_.count(0)]) {
+            behind[held - quantities_.count(0)] = true;
+            next.push_back(held - quantities_.count(0));
+          }
+        }
+      };
+      follow(term);
+      while (!next.empty()) {
+        const auto property = next.back();
+        next.pop_back();
+        if (!in_order[property]) {
           append(quantity, raising[property], one(quantity));
+          continue;
+        }
+        for (const auto& adds : raising[property]) {
+          append(quantity, {*without_counts(adds)}, one(quantity));
+          follow(adds);
         }
       }
     }

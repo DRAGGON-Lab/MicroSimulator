@@ -85,11 +85,21 @@ expression-by-a-logarithm.model.json: refused
 expression-with-repression.model.json: proved
 flow-that-answers-swimmers.model.json: not yet proved
   not covered: a flow that is solved again as the cells move, where cells that swim by a signal may turn the flow between two pressures around, and with it the media that enter
+growth-by-a-count-that-makes-itself.model.json: refused
+  the count p cannot be shown to stay finite, since it feeds its own increase faster than in proportion to itself
 growth-by-a-power-of-a-count.model.json: proved
 growth-by-a-root-of-a-level.model.json: refused
   strain cell: growth may be negative, or may jump, or divide by zero, or take a logarithm or a root of what can be zero
 growth-by-a-share-of-counts.model.json: proved
 growth-by-a-steady-comparison.model.json: proved
+growth-by-proteins-from-messages-of-many-genes.model.json: proved
+growth-by-proteins-from-messages-they-repress.model.json: proved
+growth-by-proteins-from-messages-they-speed.model.json: refused
+  the count m cannot be shown to stay finite, since it feeds its own increase faster than in proportion to itself
+  the count p cannot be shown to stay finite, since it feeds its own increase faster than in proportion to itself
+growth-by-proteins-from-messages.model.json: proved
+growth-by-proteins-from-pairs-of-messages.model.json: refused
+  the count m cannot be shown to stay finite, since it feeds its own increase faster than in proportion to itself
 growth-divides-by-what-may-be-zero.model.json: refused
   strain cell: growth may be negative, or may jump, or divide by zero, or take a logarithm or a root of what can be zero
 growth-in-proportion-to-length-among-matrix.model.json: proved

@@ -613,13 +613,13 @@ theorem exists_hazard_le (sound : model.isSound) (K : ℝ) :
       · exact add_nonneg Λ_nonneg sum_nonneg
 
 /-- **Reactions add to a pool** no faster than the check says. -/
-theorem exists_reacting_le (sound : model.isSound)
+theorem exists_reacting_le_of_cell (sound : model.isSound)
     (p : Fin model.names.properties) (K : ℝ) :
     ∃ C : ℝ, 0 ≤ C ∧ ∀ (reach : ℝ) (now : model.Posture)
-      (_ : InRange limits reach now.toState) (_ : model.Bears now),
-      Within (model.raising p) (quantities now.toState reach) K → ∀ i : now.alive,
+      (_ : InRange limits reach now.toState) (_ : model.Bears now) (i : now.alive),
+      Within (model.raising p) (quantitiesOf now.toState reach i) K →
         ∑ sort, model.gainOf p sort * model.hazard now i sort ≤
-          C * total (model.raising p) (quantities now.toState reach) := by
+          C * total (model.raising p) (quantitiesOf now.toState reach i) := by
   -- one reaction of each strain, where it adds to the pool
   let rule (j : Fin model.names.reactions) (s : Fin model.names.strains) :
       Option (Rule model.names) := ((model.strain s).reactions j).bind fun reaction =>
@@ -646,29 +646,29 @@ theorem exists_reacting_le (sound : model.isSound)
       · exact t_mem
       · simp [rise] at t_mem
   have each (sort : model.names.Chance) : ∃ C : ℝ, 0 ≤ C ∧ ∀ (reach : ℝ) (now : model.Posture)
-      (_ : InRange limits reach now.toState) (_ : model.Bears now),
-      Within (model.raising p) (quantities now.toState reach) K → ∀ i : now.alive,
+      (_ : InRange limits reach now.toState) (_ : model.Bears now) (i : now.alive),
+      Within (model.raising p) (quantitiesOf now.toState reach i) K →
         model.gainOf p sort * model.hazard now i sort ≤
-          C * total (model.raising p) (quantities now.toState reach) := by
+          C * total (model.raising p) (quantitiesOf now.toState reach i) := by
     cases sort with
     | tumble | meet | shed | bind | unbind => exact ⟨0, le_rfl, fun _ _ _ _ _ _ => by simp [gainOf]⟩
     | react s j =>
-      obtain ⟨C, C_nonneg, rate⟩ := exists_value_le limits sound
+      obtain ⟨C, C_nonneg, rate⟩ := exists_value_le_of_cell limits sound
         (fun s reading _ => (model.strain s).valueOf reading 0 (rule j s))
         (fun s => model.rise s (rule j s))
         (fun K s => exists_rule_le (meets j s) limits.finite K) K
       obtain ⟨D, D_nonneg, longer⟩ := exists_total_le_of_subset (subset j s)
       refine ⟨model.gainOf p (.react s j) * (C * D), by positivity,
-        fun reach now range bears within i => ?_⟩
+        fun reach now range bears i within => ?_⟩
       have total_nonneg :=
-        total_nonneg (list := model.raising p) range.quantities_nonneg
+        total_nonneg (list := model.raising p) (range.quantitiesOf_nonneg i)
       rw [mul_assoc]
       by_cases adds : model.gainOf p (.react s j) = 0
       · simp [adds]
       refine mul_le_mul_of_nonneg_left ?_ (Nat.cast_nonneg _)
       change model.reacting now i s j ≤ _
       have made_nonneg : 0 ≤ C * D * total (model.raising p)
-        (quantities now.toState reach) := by positivity
+        (quantitiesOf now.toState reach i) := by positivity
       simp only [gainOf] at adds
       unfold reacting
       cases stated : (model.strain s).reactions j with
@@ -685,13 +685,28 @@ theorem exists_reacting_le (sound : model.isSound)
           rw [states] at one longer
           refine max_le (one.trans ?_) made_nonneg
           rw [mul_assoc]
-          exact mul_le_mul_of_nonneg_left (longer _ range.quantities_nonneg) C_nonneg
+          exact mul_le_mul_of_nonneg_left (longer _ (range.quantitiesOf_nonneg i)) C_nonneg
         · exact made_nonneg
   choose C C_nonneg bound using each
   refine ⟨∑ sort, C sort, Finset.sum_nonneg fun sort _ => C_nonneg sort,
-    fun reach now range bears within i => ?_⟩
+    fun reach now range bears i within => ?_⟩
   rw [Finset.sum_mul]
-  exact Finset.sum_le_sum fun sort _ => bound sort reach now range bears within i
+  exact Finset.sum_le_sum fun sort _ => bound sort reach now range bears i within
+
+/-- **What reactions add to a pool**, for the quantities of the colony. -/
+theorem exists_reacting_le (sound : model.isSound)
+    (p : Fin model.names.properties) (K : ℝ) :
+    ∃ C : ℝ, 0 ≤ C ∧ ∀ (reach : ℝ) (now : model.Posture)
+      (_ : InRange limits reach now.toState) (_ : model.Bears now),
+      Within (model.raising p) (quantities now.toState reach) K → ∀ i : now.alive,
+        ∑ sort, model.gainOf p sort * model.hazard now i sort ≤
+          C * total (model.raising p) (quantities now.toState reach) := by
+  obtain ⟨C, C_nonneg, bound⟩ := exists_reacting_le_of_cell limits sound p K
+  exact ⟨C, C_nonneg, fun reach now range bears within i =>
+    (bound reach now range bears i fun t t_mem v hidden =>
+      (quantitiesOf_le _ _ i v).trans (within t t_mem v hidden)).trans
+        (mul_le_mul_of_nonneg_left (total_mono _ (range.quantitiesOf_nonneg i)
+          (quantitiesOf_le _ _ i)) C_nonneg)⟩
 
 /-- **A cell makes a species** no faster than the check says. -/
 theorem exists_expression_le (sound : model.isSound)

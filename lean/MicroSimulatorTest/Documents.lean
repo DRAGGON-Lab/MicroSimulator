@@ -162,8 +162,14 @@ def molecules (reactions : Fin 4 → Option (Reaction reacting))
   (.binary .multiply (count 0) (count 0))).isSound
 #guard !(molecules ![reaction 1 0 (.constant 5), reaction 0 1 (.constant 5), none, none]
   (.binary .multiply (count 0) (count 1))).isSound
--- growth in proportion to a count that is made from another, or that makes itself, is refused
-#guard !(molecules ![reaction 1 0 (.constant 5), reaction 0 1 (count 0), none, none]
+-- growth in proportion to a count that is made in proportion to another
+#guard (molecules ![reaction 1 0 (.constant 5), reaction 0 1 (count 0), none, none]
+  (count 1)).validates
+-- a count that is made in proportion to the square of the other, or that makes itself, directly or
+-- through the other, is refused
+#guard !(molecules ![reaction 1 0 (.constant 5),
+  reaction 0 1 (.binary .multiply (count 0) (count 0)), none, none] (count 1)).isSound
+#guard !(molecules ![reaction 1 0 (count 1), reaction 0 1 (count 0), none, none]
   (count 1)).isSound
 #guard !(molecules ![reaction 1 0 (count 0), none, none, none] (count 0)).isSound
 #guard (molecules ![reaction 1 0 (.constant 5), none, none, none]

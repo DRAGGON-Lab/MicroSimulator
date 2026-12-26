@@ -167,7 +167,7 @@ private theorem raising_capped : (model.capped a).raising = (model.capped b).rai
   rfl
 
 private theorem dividing_capped : (model.capped a).dividing = (model.capped b).dividing := by
-  unfold dividing
+  unfold dividing behind withMakers inOrder madeFrom
   rw [growthRise_capped a b, raising_capped a b]
   rfl
 
