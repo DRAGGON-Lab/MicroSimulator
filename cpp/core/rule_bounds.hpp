@@ -109,9 +109,8 @@ struct Known {
   std::function<std::optional<Bound>(RateOp)> cell;
 };
 
-// A weighted sum of the levels of a cell that is at least `value`. The levels
-// are numbered: signals, species, properties, the coordinates of the center,
-// the biomass, and the length.
+// A weighted sum that is at least `value`. Its terms are rules that follow the
+// levels of a cell without a jump, by the numbers that their reader gives them.
 struct Claim {
   std::map<std::size_t, Rational> weights;
   Rational value;
@@ -168,6 +167,14 @@ class RuleReader {
   // whatever its own bound says.
   [[nodiscard]] bool is_never_negative(const Expr& rule, const Bound& first, const Bound& second);
   [[nodiscard]] bool is_sound_condition(const Expr& condition, const Known& known, Bounds& found);
+  // What a rule is from how it is written, among levels of which only a property
+  // and a coordinate of the center may be negative.
+  [[nodiscard]] bool is_nonnegative(const Expr& rule);
+  [[nodiscard]] bool is_positive(const Expr& rule);
+  // Whether a rule follows the levels of a cell without a jump.
+  [[nodiscard]] bool is_gradual(const Expr& rule);
+  // The number of a term, the same for all that are written alike.
+  [[nodiscard]] std::size_t term(const Expr& rule);
   [[nodiscard]] std::optional<Linear> linear(const Expr& rule);
   [[nodiscard]] std::vector<Claim> claims_of_at_least(const Expr& greater, const Expr& lesser);
 
@@ -175,6 +182,8 @@ class RuleReader {
   std::unordered_map<const void*, Traits> traits_;
   // Keeps every rule read alive, so that no other takes its identity.
   std::vector<Expr> held_;
+  // The terms of claims.
+  std::vector<Expr> terms_;
   std::size_t work_{0};
 };
 

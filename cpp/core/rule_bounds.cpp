@@ -662,11 +662,115 @@ bool RuleReader::is_sound_condition(const Expr& condition, const Known& known, B
   }
 }
 
+bool RuleReader::is_nonnegative(const Expr& rule) {
+  spend();
+  const auto operands = rule.operands();
+  switch (rule.operation()) {
+    case RateOp::constant:
+      return Rational::decimal(rule.value()).sign() >= 0;
+    case RateOp::signal:
+    case RateOp::species:
+    case RateOp::exponential:
+    case RateOp::cell_volume:
+    case RateOp::cell_length:
+    case RateOp::cell_radius:
+    case RateOp::cell_surface_area:
+      return true;
+    case RateOp::power: {
+      const auto is_even = [&] {
+        const auto half = Rational::decimal(operands[1].value()) * Rational(1, 2);
+        return half.is_whole();
+      };
+      return is_nonnegative(operands[0]) ||
+             (operands[1].operation() == RateOp::constant && is_even());
+    }
+    case RateOp::add:
+    case RateOp::multiply:
+    case RateOp::divide:
+    case RateOp::minimum:
+      return is_nonnegative(operands[0]) && is_nonnegative(operands[1]);
+    case RateOp::maximum:
+      return is_nonnegative(operands[0]) || is_nonnegative(operands[1]);
+    default:
+      return false;
+  }
+}
+
+bool RuleReader::is_positive(const Expr& rule) {
+  spend();
+  const auto operands = rule.operands();
+  switch (rule.operation()) {
+    case RateOp::constant:
+      return Rational::decimal(rule.value()).sign() > 0;
+    case RateOp::exponential:
+      return true;
+    case RateOp::power:
+      return is_positive(operands[0]);
+    case RateOp::add:
+      return (is_positive(operands[0]) && is_nonnegative(operands[1])) ||
+             (is_nonnegative(operands[0]) && is_positive(operands[1]));
+    case RateOp::multiply:
+    case RateOp::divide:
+    case RateOp::minimum:
+      return is_positive(operands[0]) && is_positive(operands[1]);
+    case RateOp::maximum:
+      return is_positive(operands[0]) || is_positive(operands[1]);
+    default:
+      return false;
+  }
+}
+
+bool RuleReader::is_gradual(const Expr& rule) {
+  spend();
+  const auto operands = rule.operands();
+  switch (rule.operation()) {
+    case RateOp::constant:
+    case RateOp::signal:
+    case RateOp::species:
+    case RateOp::position_x:
+    case RateOp::position_y:
+    case RateOp::position_z:
+    case RateOp::cell_volume:
+    case RateOp::cell_length:
+    case RateOp::cell_radius:
+    case RateOp::cell_surface_area:
+      return true;
+    case RateOp::property:
+      return quantities_->property(rule.symbol()).has_value();
+    case RateOp::negate:
+    case RateOp::exponential:
+      return is_gradual(operands[0]);
+    case RateOp::logarithm:
+      return is_gradual(operands[0]) && is_positive(operands[0]);
+    case RateOp::add:
+    case RateOp::subtract:
+    case RateOp::multiply:
+    case RateOp::minimum:
+    case RateOp::maximum:
+      return is_gradual(operands[0]) && is_gradual(operands[1]);
+    case RateOp::divide:
+      return is_gradual(operands[0]) && is_gradual(operands[1]) && is_positive(operands[1]);
+    case RateOp::power:
+      return is_gradual(operands[0]) && is_gradual(operands[1]) &&
+             (is_positive(operands[0]) ||
+              (operands[1].operation() == RateOp::constant && is_nonnegative(operands[1])));
+    default:
+      return false;
+  }
+}
+
+std::size_t RuleReader::term(const Expr& rule) {
+  const auto held =
+      std::ranges::find_if(terms_, [&](const Expr& other) { return is_same(rule, other); });
+  const auto index = static_cast<std::size_t>(held - terms_.begin());
+  if (held == terms_.end()) {
+    terms_.push_back(rule);
+  }
+  return index;
+}
+
 std::optional<RuleReader::Linear> RuleReader::linear(const Expr& rule) {
   spend();
-  const auto level = [](std::size_t index) {
-    return Linear{.weights = {{index, 1}}, .constant = {}};
-  };
   const auto combined = [](const Linear& first, const Rational& scale,
                            const Linear& second) -> Linear {
     auto result = first;
@@ -684,31 +788,10 @@ std::optional<RuleReader::Linear> RuleReader::linear(const Expr& rule) {
     const auto held = linear(inner);
     return held.has_value() ? std::optional(combined({}, scale, *held)) : std::nullopt;
   };
-  const auto species = quantities_->signals.size();
-  const auto properties = species + quantities_->species.size();
-  const auto center = properties + quantities_->properties.size();
   const auto operands = rule.operands();
   switch (rule.operation()) {
     case RateOp::constant:
       return Linear{.weights = {}, .constant = Rational::decimal(rule.value())};
-    case RateOp::signal:
-      return level(index_of(quantities_->signals, rule.symbol()));
-    case RateOp::species:
-      return level(species + index_of(quantities_->species, rule.symbol()));
-    case RateOp::property: {
-      const auto index = quantities_->property(rule.symbol());
-      return index.has_value() ? std::optional(level(properties + *index)) : std::nullopt;
-    }
-    case RateOp::position_x:
-      return level(center);
-    case RateOp::position_y:
-      return level(center + 1);
-    case RateOp::position_z:
-      return level(center + 2);
-    case RateOp::cell_volume:
-      return level(center + 3);
-    case RateOp::cell_length:
-      return level(center + 4);
     case RateOp::negate:
       return scaled(operands[0], -1);
     case RateOp::add:
@@ -726,14 +809,17 @@ std::optional<RuleReader::Linear> RuleReader::linear(const Expr& rule) {
           return scaled(operands[1 - side], Rational::decimal(operands[side].value()));
         }
       }
-      return std::nullopt;
+      break;
     case RateOp::divide:
-      return operands[1].operation() == RateOp::constant
-                 ? scaled(operands[0], Rational::decimal(operands[1].value()).inverse())
-                 : std::nullopt;
+      if (operands[1].operation() == RateOp::constant) {
+        return scaled(operands[0], Rational::decimal(operands[1].value()).inverse());
+      }
+      break;
     default:
-      return std::nullopt;
+      break;
   }
+  return is_gradual(rule) ? std::optional(Linear{.weights = {{term(rule), 1}}, .constant = {}})
+                          : std::nullopt;
 }
 
 std::vector<Claim> RuleReader::claims_of_at_least(const Expr& greater, const Expr& lesser) {

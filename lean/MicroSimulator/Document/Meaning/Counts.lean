@@ -329,8 +329,8 @@ theorem strainAfter_cases (s : Fin model.names.strains) (sort : model.names.Chan
       exact .inr (List.any_eq_true.mpr ⟨change, mem, (Bool.and_eq_true _ _ ▸ holds).2⟩)
     · exact .inl rfl
 
-/-- **The levels of a cell**: of its species and its properties, its place, its biomass, and its
-length under its load. -/
+/-- **The levels of a cell**: of its species and its properties, its place, its biomass, its
+length under its load, and its radius. -/
 noncomputable def _root_.MicroSimulator.Cell.levels {names : Vocabulary} (cell : names.Cell) :
     Own (Fin names.species) (Fin names.properties) → ℝ
   | .species s => cell.q s
@@ -338,6 +338,7 @@ noncomputable def _root_.MicroSimulator.Cell.levels {names : Vocabulary} (cell :
   | .center j => cell.rest.x j
   | .biomass => cell.rest.B
   | .length => cell.pressed.l
+  | .radius => cell.rest.r
 
 /-- **The levels that a cell reads**: of the signals around it, and its own. -/
 noncomputable def levelsOf (reading : model.names.Reading) : model.names.Level → ℝ :=
@@ -374,7 +375,7 @@ theorem exists_switch {now : Posture model} {i : now.alive}
         simp only [listed, Option.bind_some, Option.elim_some] at due
         exact ⟨condition.claims,
           List.mem_filterMap.mpr ⟨_, List.mem_of_getElem? listed, rfl⟩,
-          fun _ => Expression.holds_of_mem_claims due⟩
+          fun _ => Expression.holds_of_mem_claims rfl due⟩
 
 /-- **How much holds a cell that can let go**: the joint at its upper tip, and the links of each
 pole. -/

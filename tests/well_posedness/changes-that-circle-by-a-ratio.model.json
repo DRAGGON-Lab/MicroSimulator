@@ -1,0 +1,89 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "changes-that-circle-by-a-ratio"
+  },
+  "spec": {
+    "strains": [
+      {
+        "name": "a",
+        "expression": [
+          {
+            "name": "A",
+            "value": 1
+          },
+          {
+            "name": "B",
+            "value": 1
+          }
+        ],
+        "transitions": [
+          {
+            "target": "b",
+            "condition": {
+              "op": "Greater",
+              "args": [
+                {
+                  "op": "Divide",
+                  "args": [
+                    {
+                      "species": "A"
+                    },
+                    {
+                      "species": "B"
+                    }
+                  ]
+                },
+                2
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "b",
+        "expression": [
+          {
+            "name": "A",
+            "value": {
+              "op": "Subtract",
+              "args": [
+                0,
+                {
+                  "species": "A"
+                }
+              ]
+            }
+          },
+          {
+            "name": "B",
+            "value": 1
+          }
+        ],
+        "transitions": [
+          {
+            "target": "a",
+            "condition": {
+              "op": "Less",
+              "args": [
+                {
+                  "op": "Divide",
+                  "args": [
+                    {
+                      "species": "A"
+                    },
+                    {
+                      "species": "B"
+                    }
+                  ]
+                },
+                1
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

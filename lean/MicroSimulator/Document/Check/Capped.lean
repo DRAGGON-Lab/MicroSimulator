@@ -95,17 +95,17 @@ private theorem holdsMatrix_capped : (model.capped a).holdsMatrix = model.holdsM
 private theorem switchesOf_capped (s : Fin model.names.strains) :
     (model.capped a).switchesOf s = model.switchesOf s := by
   refine congrArg (fun f : Transition model.names → Option (Fin model.names.strains ×
-    List (Claim model.names.Level)) => (model.strain s).transitions.filterMap f)
+    List model.names.Claim) => (model.strain s).transitions.filterMap f)
       (funext fun change => ?_)
   cases change.trigger <;> rfl
 
 private theorem unwindsFrom_capped (home : Fin model.names.strains) (n : ℕ)
-    (s : Fin model.names.strains) (met : List (Claim model.names.Level)) :
+    (s : Fin model.names.strains) (met : List model.names.Claim) :
     (model.capped a).unwindsFrom home n s met = model.unwindsFrom home n s met := by
   induction n generalizing s met with
   | zero => rfl
   | succ n ih =>
-    exact (congrArg (fun list : List (Fin model.names.strains × List (Claim model.names.Level)) =>
+    exact (congrArg (fun list : List (Fin model.names.strains × List model.names.Claim) =>
       list.all fun change => Claim.areApart (met ++ change.2) || (change.1 ≠ home &&
         (model.capped a).unwindsFrom home n change.1 (met ++ change.2)))
           (switchesOf_capped a s)).trans

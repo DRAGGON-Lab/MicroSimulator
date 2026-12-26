@@ -216,6 +216,13 @@ def persisters (back : List (Transition paired))
   (.binary .greater (.cell .length) (.constant 3))).validates
 #guard !(persisters [⟨(0 : Fin 2), .condition (.binary .less (.cell .length) (.constant 3))⟩]
   (.binary .greater (.cell .length) (.constant 3))).unwinds
+-- so may a product, or a share that is made of levels without a jump
+#guard (persisters [⟨(0 : Fin 2), .condition
+    (.binary .less (.binary .multiply level (.cell .length)) (.constant 2))⟩]
+  (.binary .greater (.binary .multiply level (.cell .length)) (.constant 3))).validates
+#guard (persisters [⟨(0 : Fin 2), .condition
+    (.binary .less (saturating 1 level) (.constant (1 / 4)))⟩]
+  (.binary .greater (saturating 1 level) (.constant (1 / 2)))).validates
 -- but a change that neighbors bring takes time, so it may lead back, and at any rate and reach
 #guard (persisters [⟨(0 : Fin 2), .neighbors [(0 : Fin 2)] 1⟩]).validates
 #guard (persisters

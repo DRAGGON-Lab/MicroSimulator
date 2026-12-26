@@ -13,6 +13,7 @@ public import MicroSimulator.Document.Check.Valid
 public import MicroSimulator.Document.Check.Capped
 public import MicroSimulator.Document.Check.Reasons
 public import MicroSimulator.Document.Check.Read
+public import MicroSimulator.Document.Check.Gradual
 public import MicroSimulator.Document.Check.Growth
 public import MicroSimulator.Document.Check.Holds
 public import MicroSimulator.Document.Check.Functions

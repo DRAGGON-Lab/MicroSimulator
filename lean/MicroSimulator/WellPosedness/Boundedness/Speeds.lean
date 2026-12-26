@@ -234,5 +234,9 @@ theorem exists_speed_le (limits : model.Limits) (sound : model.isSound) (K : ℝ
         ((moves T reach start motion solves inRange le t t_mem i).trans second)
   | biomass => exact grows.trans first
   | length => exact (lengthens T reach start motion solves inRange le t t_mem i).trans third
+  | radius =>
+    change |(motion.cell t i).rest.r - (start.cell i).rest.r| ≤ _
+    rw [solves.radius t t_mem i, sub_self, abs_zero]
+    exact mul_nonneg (by positivity) t_mem.1
 
 end MicroSimulator.Model

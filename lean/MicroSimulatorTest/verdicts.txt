@@ -60,7 +60,11 @@ assignment-that-reads-itself.model.json: refused
 changes-a-distance-apart.model.json: proved
 changes-that-circle-at-one-length.model.json: refused
   changes of strain on conditions form a loop, along which no sum of levels has to travel from one condition to another
-changes-that-circle-by-a-product.model.json: refused
+changes-that-circle-by-a-hill-function.model.json: proved
+changes-that-circle-by-a-product.model.json: proved
+changes-that-circle-by-a-ratio.model.json: refused
+  strain a: a condition for division, death, or a change of strain is not built from comparisons that vary continuously
+  strain b: a condition for division, death, or a change of strain is not built from comparisons that vary continuously
   changes of strain on conditions form a loop, along which no sum of levels has to travel from one condition to another
 changes-that-circle-by-length-and-a-level.model.json: proved
 changes-that-circle-by-length.model.json: proved

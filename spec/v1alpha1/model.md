@@ -509,7 +509,7 @@ A model is well posed when it has one outcome for its start and its random draws
 - every level starts at zero or above, and is inherited by a factor that is not negative;
 - an assigned species does not depend on itself, and a strain assigns every species that a strain whose cells change to it assigns;
 - `divisionCondition`, `death`, `removal`, and the condition of a transition are built from comparisons, joined by `Minimum`, `Maximum`, `Multiply`, and `Select`, and `Equal` compares only what stays constant between events;
-- changes of strain on conditions form no loop, unless some sum of levels has to travel from one number to a lesser one on the way around;
+- changes of strain on conditions form no loop, unless some level, or something made of levels without a jump, has to travel from one number to a lesser one on the way around;
 - matrix that cells shed neither sheds, multiplies, nor gains molecules, and starts with no property drawn at random;
 - a round wall around the cells is wider than the thickest of them;
 - where a device has `ports`, no two of them touch, one holds a pressure, none opens the floor or the ceiling, and walls that block signals hang from the ceiling and leave a way from each port that states a speed to one that holds a pressure;
