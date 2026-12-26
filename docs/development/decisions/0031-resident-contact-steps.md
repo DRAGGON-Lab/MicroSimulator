@@ -51,7 +51,7 @@ The solve sums its step terms in one fixed order, so a step repeats exactly on i
 
 A round that runs out of room is replayed with larger buffers. The replay starts at the stage that overflowed, whose inputs are unchanged, so it gives the same result as if the room had been there.
 
-**A device chooses how to solve.** Metal and CUDA solve a system of up to 4,096 rows in one threadgroup or block. A larger system runs a step at a time over the device. The device applies the stopping rule, and the steps after it do nothing, so a backend may enqueue more steps than a solve needs. Metal keeps three batches of 16 steps enqueued while the host waits for the first of them, which spares the device the wait between batches. CUDA enqueues 32 steps and then reads whether the solve is done. The host learns the size from the previous round's status.
+**A device chooses how to solve.** Metal and CUDA solve a system of up to 4,096 rows in one threadgroup or block. A larger system runs a step at a time over the device, which applies the stopping rule. Steps after the last one a solve needs do nothing. Metal keeps three batches of 16 steps enqueued while the host waits for the first of them, which spares the device the wait between batches. CUDA enqueues the whole solve as a graph whose loop the device ends, so the host reads nothing during it. The graph takes its parameters from device memory and is built again only when a buffer or the size of a launch changes. It needs a driver for CUDA 12.4 or newer. The host learns the size from the previous round's status.
 
 **The device keeps the cells between steps.** The state of the cells and the signal grid each have a revision, a number that names what they hold and that nothing else ever has. An edit takes a new one. The contact device remembers the revision of the cells and of the velocity field in its buffers, and core uploads either only where the number differs. An accepted step gives the state the geometry the device already holds, with every bit of the axes kept, so the next step uploads no geometry unless a cell was added, removed, divided, or moved in between. A step begins by forgetting what the device holds, and a step that is undone gives the cells a new revision, so neither can leave the device with cells the state does not have.
 
@@ -59,7 +59,7 @@ The state always holds the geometry as well. The model reads lengths for its rul
 
 ## Consequences
 
-- A round costs one wait on Metal and CUDA when its system fits one threadgroup, and more during the solve when it does not.
+- A round costs one wait on CUDA. On Metal it costs one when its system fits one threadgroup, and more during the solve when it does not.
 - `contact_dynamics.cpp` runs no loop over cells or contacts on the host, so it leaves the layering allowlist ([ADR 0030](0030-provider-interfaces.md)).
 - The CPU runs the same stages over host buffers, so the CPU reference and the device backends share one implementation of the substep. A device stage runs over the capacity the host enqueues, its idle threads returning at once. The CPU reads status between stages, so it runs each stage only over the elements its extent in `MS_CONTACT_STEP_KERNELS` names: cells, candidates, contacts, or rows.
 - `contact_dynamics_conformance` requires a filling chamber to repeat exactly on every backend and to fill to within 15% of the CPU's population.

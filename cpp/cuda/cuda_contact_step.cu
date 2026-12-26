@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -9,6 +10,7 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 #include "contact_transfers.hpp"
@@ -30,11 +32,8 @@ constexpr unsigned int block_size = 256;
 constexpr unsigned int group_threads = 512;
 constexpr unsigned int width = kernels::contact_reduction_width;
 // The most rows the host lets the single-block solve take; above that, the
-// solve runs a step at a time over the device.
+// solve runs a step at a time over the device, in a loop the device ends.
 constexpr std::uint32_t group_rows = 4096;
-// Steps of the step-at-a-time solve launched before the host reads whether
-// it is done.
-constexpr std::uint32_t solve_batch = 32;
 
 static_assert(sizeof(kernels::ContactStepParams) ==
               sizeof(microsimulator::device::ContactStepParams));
@@ -222,69 +221,205 @@ __global__ void __launch_bounds__(group_threads)
   }
 }
 
+// The kernels of the solve that runs a step at a time over the device. They
+// read their parameters from device memory, so that one graph serves every
+// solve of its launch size. `project` is zero to start the solve and one to
+// take a step of it, from the multipliers that `current` selects.
 __global__ void step_solve_respond_kernel(kernels::ContactStepBindings b,
-                                          kernels::ContactStepParams p) {
+                                          const kernels::ContactStepParams* params,
+                                          unsigned int current, unsigned int project) {
+  const auto& p = *params;
   const auto solve = kernels::step_solve_data(b, p);
   const unsigned int body = blockIdx.x * blockDim.x + threadIdx.x;
   if (body >= solve.body_count || kernels::step_gated(b) ||
-      (p.project != 0 && b.solve_state[0].done != 0)) {
+      (project != 0 && b.solve_state[0].done != 0)) {
     return;
   }
-  float* multipliers = p.output == 0 ? b.multipliers : b.multipliers_next;
-  float* gaps = p.output == 0 ? b.gaps : b.gaps_next;
+  float* multipliers = current == 0 ? b.multipliers : b.multipliers_next;
+  float* gaps = current == 0 ? b.gaps : b.gaps_next;
   b.response[body] = kernels::contact_respond_body(
       body, b.rows, b.bodies, multipliers, gaps, kernels::contact_solve_move(b.solve_state[0]),
-      p.project, b.incidence_offsets, b.incidence_entries, solve);
+      project, b.incidence_offsets, b.incidence_entries, solve);
 }
 
+// Each block takes every `gridDim.x`th reduction block, so the solve covers
+// all its rows whatever number the launch was sized for.
 __global__ void step_solve_rows_kernel(kernels::ContactStepBindings b,
-                                       kernels::ContactStepParams p) {
+                                       const kernels::ContactStepParams* params,
+                                       unsigned int current, unsigned int project) {
   __shared__ float4 lanes[width];
-  if (kernels::step_gated(b) || (p.project != 0 && b.solve_state[0].done != 0)) {
+  if (kernels::step_gated(b) || (project != 0 && b.solve_state[0].done != 0)) {
     return;
   }
-  const auto solve = kernels::step_solve_data(b, p);
+  const auto solve = kernels::step_solve_data(b, *params);
   float* multipliers[2] = {b.multipliers, b.multipliers_next};
   float* gaps[2] = {b.gaps, b.gaps_next};
-  const unsigned int current = p.output;
   const unsigned int next = 1 - current;
   const unsigned int lane = threadIdx.x;
-  const unsigned int row = blockIdx.x * width + lane;
-  float4 terms = make_float4(0.0F, 0.0F, 0.0F, 0.0F);
-  if (row < solve.row_count) {
-    terms = p.project == 0
-                ? kernels::contact_row_initial(row, b.rows, b.response, multipliers[current],
-                                               gaps[current], solve)
-                : kernels::contact_row_step(row, b.rows, b.response, multipliers[current],
-                                            gaps[current], multipliers[next], gaps[next],
-                                            kernels::contact_solve_move(b.solve_state[0]), solve);
-  }
-  lanes[lane] = terms;
-  __syncthreads();
-  const unsigned int count = block_count_of(blockIdx.x, solve.row_count);
-  tree_blocks(lanes, lane, count, count);
-  if (lane == 0) {
-    b.terms[blockIdx.x] = lanes[0];
+  const unsigned int block_count = (solve.row_count + width - 1) / width;
+  for (unsigned int block = blockIdx.x; block < block_count; block += gridDim.x) {
+    const unsigned int row = block * width + lane;
+    float4 terms = make_float4(0.0F, 0.0F, 0.0F, 0.0F);
+    if (row < solve.row_count) {
+      terms = project == 0
+                  ? kernels::contact_row_initial(row, b.rows, b.response, multipliers[current],
+                                                 gaps[current], solve)
+                  : kernels::contact_row_step(row, b.rows, b.response, multipliers[current],
+                                              gaps[current], multipliers[next], gaps[next],
+                                              kernels::contact_solve_move(b.solve_state[0]), solve);
+    }
+    lanes[lane] = terms;
+    __syncthreads();
+    const unsigned int count = block_count_of(block, solve.row_count);
+    tree_blocks(lanes, lane, count, count);
+    if (lane == 0) {
+      b.terms[block] = lanes[0];
+    }
+    __syncthreads();
   }
 }
 
+// Records a step, and tells the loop whether to take more. A gated round
+// takes none: nothing in it would ever set `done`.
 __global__ void step_solve_record_kernel(kernels::ContactStepBindings b,
-                                         kernels::ContactStepParams p) {
+                                         const kernels::ContactStepParams* params,
+                                         unsigned int project, cudaGraphConditionalHandle more) {
   __shared__ float4 lanes[group_threads];
-  if (kernels::step_gated(b) || (p.project != 0 && b.solve_state[0].done != 0)) {
+  __shared__ unsigned int ended;
+  const unsigned int lane = threadIdx.x;
+  // One thread decides for the block, since the same thread writes the state
+  // that the decision reads.
+  if (lane == 0) {
+    ended = kernels::step_gated(b) || (project != 0 && b.solve_state[0].done != 0) ? 1U : 0U;
+  }
+  __syncthreads();
+  if (ended != 0) {
+    if (lane == 0) {
+      cudaGraphSetConditional(more, 0);
+    }
     return;
   }
+  const auto& p = *params;
   const auto solve = kernels::step_solve_data(b, p);
   const unsigned int count = (solve.row_count + width - 1) / width;
-  const auto sums = sum_levels(lanes, b.terms, 0, count);
-  if (threadIdx.x == 0) {
+  const auto sums =
+      count == 0 ? make_float4(0.0F, 0.0F, 0.0F, 0.0F) : sum_levels(lanes, b.terms, 0, count);
+  if (lane == 0) {
     kernels::ContactSolveState value = b.solve_state[0];
-    kernels::contact_record_step(value, sums, solve, p.project == 0 ? 1 : 0,
+    kernels::contact_record_step(value, sums, solve, project == 0 ? 1 : 0,
                                  kernels::step_word_float(b, MS_STEP_FIRST_STEP),
                                  kernels::step_solve_iterations(b, p));
     b.solve_state[0] = value;
+    cudaGraphSetConditional(more, value.done == 0 ? 1U : 0U);
   }
 }
+
+// The solve that runs a step at a time over the device, as a graph whose loop
+// the device ends. The host enqueues it and waits for nothing. The graph holds
+// the bindings and the launch size and is built again when either changes.
+class SolveLoop {
+ public:
+  SolveLoop() = default;
+  SolveLoop(const SolveLoop&) = delete;
+  SolveLoop& operator=(const SolveLoop&) = delete;
+  ~SolveLoop() {
+    reset();
+    if (params_ != nullptr) {
+      static_cast<void>(cudaFree(params_));
+    }
+  }
+
+  void reset() noexcept {
+    if (graph_ != nullptr) {
+      static_cast<void>(cudaGraphExecDestroy(graph_));
+    }
+    graph_ = nullptr;
+  }
+
+  // The device memory that the next solve reads its parameters from.
+  [[nodiscard]] kernels::ContactStepParams* params() {
+    if (params_ == nullptr) {
+      check_cuda(cudaMalloc(&params_, sizeof(*params_)),
+                 "failed to allocate the CUDA contact solve parameters");
+    }
+    return params_;
+  }
+
+  void run(cudaStream_t stream, const kernels::ContactStepBindings& bindings, std::uint32_t cells,
+           std::uint32_t rows) {
+    // Powers of two, so that a growing colony seldom needs another graph.
+    const auto cell_blocks = std::bit_ceil(blocks(std::max<std::uint32_t>(cells, 1)));
+    const auto row_blocks = std::bit_ceil((rows + width - 1) / width);
+    if (graph_ != nullptr && (cell_blocks != cell_blocks_ || row_blocks != row_blocks_)) {
+      reset();
+    }
+    if (graph_ == nullptr) {
+      build(bindings, cell_blocks, row_blocks);
+      cell_blocks_ = cell_blocks;
+      row_blocks_ = row_blocks;
+    }
+    check_cuda(cudaGraphLaunch(graph_, stream), "failed to launch the CUDA contact solve");
+  }
+
+ private:
+  void build(kernels::ContactStepBindings bindings, unsigned int cell_blocks,
+             unsigned int row_blocks) {
+    cudaGraph_t whole{};
+    check_cuda(cudaGraphCreate(&whole, 0), "failed to create the CUDA contact solve graph");
+    const std::unique_ptr<std::remove_pointer_t<cudaGraph_t>, decltype(&cudaGraphDestroy)> owner(
+        whole, cudaGraphDestroy);
+    cudaGraphConditionalHandle more{};
+    check_cuda(cudaGraphConditionalHandleCreate(&more, whole, 0, 0),
+               "failed to create the condition of the CUDA contact solve");
+
+    const kernels::ContactStepParams* params = params_;
+    const auto add_step = [&](cudaGraph_t graph, cudaGraphNode_t after, unsigned int current,
+                              unsigned int project) {
+      const auto add = [&](void* kernel, unsigned int grid, unsigned int threads,
+                           void** arguments) {
+        cudaKernelNodeParams node{};
+        node.func = kernel;
+        node.gridDim = dim3(grid);
+        node.blockDim = dim3(threads);
+        node.kernelParams = arguments;
+        const auto previous = after;
+        check_cuda(cudaGraphAddKernelNode(&after, graph, previous != nullptr ? &previous : nullptr,
+                                          previous != nullptr ? 1 : 0, &node),
+                   "failed to add a kernel to the CUDA contact solve");
+      };
+      void* step[] = {&bindings, &params, &current, &project};
+      void* record[] = {&bindings, &params, &project, &more};
+      add(reinterpret_cast<void*>(step_solve_respond_kernel), cell_blocks, block_size, step);
+      add(reinterpret_cast<void*>(step_solve_rows_kernel), row_blocks, width, step);
+      add(reinterpret_cast<void*>(step_solve_record_kernel), 1, group_threads, record);
+      return after;
+    };
+    const auto start = add_step(whole, nullptr, 0, 0);
+
+    cudaGraphNodeParams loop{};
+    loop.type = cudaGraphNodeTypeConditional;
+    loop.conditional.handle = more;
+    loop.conditional.type = cudaGraphCondTypeWhile;
+    loop.conditional.size = 1;
+    cudaGraphNode_t node{};
+#if CUDART_VERSION >= 13000
+    check_cuda(cudaGraphAddNode(&node, whole, &start, nullptr, 1, &loop),
+#else
+    check_cuda(cudaGraphAddNode(&node, whole, &start, 1, &loop),
+#endif
+               "failed to add the loop of the CUDA contact solve");
+    // Two steps leave the multipliers where the next turn starts from. The
+    // second does nothing when the first ends the solve.
+    auto* body = loop.conditional.phGraph_out[0];
+    add_step(body, add_step(body, nullptr, 0, 1), 1, 1);
+    check_cuda(cudaGraphInstantiate(&graph_, whole, 0), "failed to prepare the CUDA contact solve");
+  }
+
+  cudaGraphExec_t graph_{};
+  kernels::ContactStepParams* params_{};
+  unsigned int cell_blocks_{};
+  unsigned int row_blocks_{};
+};
 
 struct PinnedPage {
   std::byte* data{};
@@ -309,6 +444,7 @@ class CudaContactStepDevice final : public detail::ContactStepDevice {
   CudaContactStepDevice& operator=(const CudaContactStepDevice&) = delete;
   ~CudaContactStepDevice() override {
     round_graph_.reset();
+    solve_loop_.reset();
     for (auto* buffer : buffers_) {
       if (buffer != nullptr) {
         static_cast<void>(cudaFree(buffer));
@@ -326,6 +462,7 @@ class CudaContactStepDevice final : public detail::ContactStepDevice {
     flush();
     results_valid_ = false;
     round_graph_.reset();
+    solve_loop_.reset();
     cached_[index].clear();
     void* replacement = nullptr;
     check_cuda(cudaMalloc(&replacement, bytes), "failed to allocate a CUDA contact step buffer");
@@ -438,38 +575,12 @@ class CudaContactStepDevice final : public detail::ContactStepDevice {
       pending_.push_back({Action::solve, StepKernel::count, 0, p});
       return;
     }
-    std::array<std::uint32_t, MS_STEP_WORDS> words{};
-    download(StepBuffer::status, words.data(), sizeof(words));
-    if (words[MS_STEP_FAILED] != 0 || words[MS_STEP_OVERFLOW] != 0) {
-      return;
-    }
-    const auto rows = words[MS_STEP_ROWS];
-    const auto row_blocks = std::max<std::uint32_t>((rows + width - 1) / width, 1);
-    auto step = p;
-    const auto launch = [&] {
-      step_solve_respond_kernel<<<blocks(std::max<std::uint32_t>(p.cell_count, 1)), block_size, 0,
-                                  stream_>>>(bindings_, step);
-      step_solve_rows_kernel<<<row_blocks, width, 0, stream_>>>(bindings_, step);
-      step_solve_record_kernel<<<1, group_threads, 0, stream_>>>(bindings_, step);
-      check_cuda(cudaGetLastError(), "failed to launch the CUDA contact step solve");
-    };
-    step.output = 0;
-    step.project = 0;
-    launch();
-    std::uint32_t current = 0;
-    for (;;) {
-      for (std::uint32_t index = 0; index < solve_batch; ++index) {
-        step.output = current;
-        step.project = 1;
-        launch();
-        current = 1 - current;
-      }
-      microsimulator::device::ContactSolveState state{};
-      download(StepBuffer::solve_state, &state, sizeof(state));
-      if (state.done != 0) {
-        return;
-      }
-    }
+    flush();
+    results_valid_ = false;
+    check_cuda(cudaMemcpyAsync(solve_loop_.params(), transfers_.stage(&p, sizeof(p)), sizeof(p),
+                               cudaMemcpyHostToDevice, stream_),
+               "failed to upload the CUDA contact solve parameters");
+    solve_loop_.run(stream_, bindings_, p.cell_count, rows_hint);
   }
 
  private:
@@ -537,6 +648,7 @@ class CudaContactStepDevice final : public detail::ContactStepDevice {
   }
   std::vector<Dispatch> pending_, previous_round_;
   LaunchGraph round_graph_;
+  SolveLoop solve_loop_;
   [[nodiscard]] static kernels::ContactStepParams as_cuda(
       const microsimulator::device::ContactStepParams& params) {
     kernels::ContactStepParams result;
