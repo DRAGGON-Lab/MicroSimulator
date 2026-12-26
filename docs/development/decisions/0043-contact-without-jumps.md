@@ -50,7 +50,7 @@ which is that of a rod from the length $l_0$ on and that of a sphere at the leng
 
 ### Accepting a substep
 
-A substep is accepted when each overlap is no more than its force presses in. Where the weight fades that test says nothing, since a contact of no weight has no force at any depth. A substep therefore also may not deepen an overlap by more than 0.05 µm beyond where it began, once the overlap reaches the depth at which cells of a pair begin to lose their push, or at which a centerline enters a wall. A substep that does is tried again at a shorter length, so a cell can be pressed through another and cannot leap through it.
+A substep is accepted when each overlap is no more than its force presses in. The test is made on the row the solve works with, scaled by $\sqrt w$, and to one tolerance for every row, because that is how far the solve carries each of them. Where the weight fades that test says nothing, since a contact of no weight has no force at any depth. A substep therefore also may not deepen an overlap by more than 0.05 µm beyond where it began, once the overlap reaches the depth at which cells of a pair begin to lose their push, or at which a centerline enters a wall. A substep that does is tried again at a shorter length, so a cell can be pressed through another and cannot leap through it.
 
 ## Consequences
 
