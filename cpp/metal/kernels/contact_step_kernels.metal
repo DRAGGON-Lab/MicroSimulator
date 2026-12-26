@@ -854,7 +854,7 @@ inline void step_row_bound(uint row, constant ContactStepBindings& b, ContactSte
 }
 
 // The first step length of the round's solve, and in the first round the
-// overlap a substep may accept: the tolerance, plus whatever starting overlap
+// overlap a substep may accept beyond the tolerance: whatever starting overlap
 // exceeds what one substep recovers.
 inline void step_solve_prepare(uint index, constant ContactStepBindings& b, ContactStepParams p) {
   if (index != 0u || step_gated(b)) {
@@ -862,7 +862,7 @@ inline void step_solve_prepare(uint index, constant ContactStepBindings& b, Cont
   }
   if (p.round == 0u) {
     float excess = step_word_float(b, MS_STEP_STARTING_OVERLAP) - p.recovery;
-    b.status[MS_STEP_SLACK] = as_type<uint>(p.tolerance + (excess > 0.0f ? excess : 0.0f));
+    b.status[MS_STEP_EXCESS] = as_type<uint>(excess > 0.0f ? excess : 0.0f);
   }
   if (b.status[MS_STEP_ROWS] == 0u) {
     b.status[MS_STEP_FIRST_STEP] = as_type<uint>(1.0f);
@@ -1037,8 +1037,8 @@ inline void step_move_check(uint index, constant ContactStepBindings& b, Contact
   }
 }
 
-// Flags each contact at the trial geometry that overlaps by more than the
-// slack plus what its own force presses in, and records a move that takes a
+// Flags each contact at the trial geometry that overlaps by more than a
+// substep may accept plus what its own force presses in, and records a move that takes a
 // cell through another or into a wall.
 inline void step_overlap_flags(uint index, constant ContactStepBindings& b, ContactStepParams p) {
   if (index >= p.touch_capacity || step_gated(b)) {
@@ -1081,8 +1081,10 @@ inline void step_overlap_flags(uint index, constant ContactStepBindings& b, Cont
   // A solve that stopped at the residual of rounding leaves overlaps of its
   // size, which no further row would resolve. A multiplier presses in the
   // overlap that its row scales by the root of the contact's weight.
+  // The solve holds every row to one tolerance in those scaled units, so the
+  // tolerance here has no scale either.
   float scale = sqrt(touch.normal.w);
-  float allowed = scale * step_word_float(b, MS_STEP_SLACK) +
+  float allowed = p.tolerance + scale * step_word_float(b, MS_STEP_EXCESS) +
                   max(force, 0.0f) * step_compliance(touch, p) + b.solve_state[0].floor;
   b.found_flags[index] = scale * depth > allowed ? 1u : 0u;
 }
