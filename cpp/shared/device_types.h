@@ -292,14 +292,15 @@ struct CellContactData {
 // One contact between two cells: the point on the first cell's surface with
 // the separation in w, the unit normal from the first cell to the second with
 // the share of a full contact's force that it pushes with in w,
-// the two slots, and the contact's ordinal among the pair's contact points.
+// the two slots, the contact's ordinal among the pair's contact points, and the
+// gap between the two cells where they come nearest.
 struct CellContactRecord {
   float4 point;
   float4 normal;
   uint first;
   uint second;
   uint ordinal;
-  uint padding;
+  float gap;
 };
 
 // A contact a substep's rows are made from: the point on the first cell's

@@ -2191,7 +2191,12 @@ void Model::Impl::step(float dt) {
     // The rate at which each cell changes on contact, by transition.
     std::vector<double> contact_rates(cell_count * widest, 0.0);
     if (contact_reach > 0.0F) {
-      const auto graph = simulation->find_cell_contacts({.activation_margin = contact_reach});
+      // The contact points of cells side by side lie farther apart than the
+      // cells do, by less than the sine at which two such points become one
+      // times the length of a cell.
+      const auto longest = std::ranges::max(world.geometry_state().lengths);
+      const auto graph = simulation->find_cell_contacts(
+          {.activation_margin = contact_reach + (contact_parallel_sine_threshold * longest)});
       const auto add = [&](Slot cell, Slot neighbor, float gap) {
         const auto& transitions = strain(static_cast<std::size_t>(types[cell])).transitions;
         const auto& neighbor_name = strain_names[static_cast<std::size_t>(types[neighbor])];
@@ -2206,16 +2211,14 @@ void Model::Impl::step(float dt) {
       const auto contacts = graph.contacts();
       for (std::size_t item = 0; item < contacts.size(); ++item) {
         const auto& contact = contacts[item];
-        auto gap = contact.signed_separation;
-        // A pair with two contact points is one neighbor, as near as the
-        // nearer of them. The points of a pair follow each other.
+        // A pair with two contact points is one neighbor. The points of a pair
+        // follow each other.
         if (item + 1 < contacts.size() && contacts[item + 1].first_id == contact.first_id &&
             contacts[item + 1].second_id == contact.second_id) {
           ++item;
-          gap = std::min(gap, contacts[item].signed_separation);
         }
-        add(contact.first_slot, contact.second_slot, gap);
-        add(contact.second_slot, contact.first_slot, gap);
+        add(contact.first_slot, contact.second_slot, contact.gap);
+        add(contact.second_slot, contact.first_slot, contact.gap);
       }
     }
     std::vector<bool> conditioned(cell_count * widest, false);

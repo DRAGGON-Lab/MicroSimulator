@@ -323,7 +323,28 @@ void test_simulation_exposes_the_backend_contact_contract() {
 
 }  // namespace
 
+// The gap between two cells is the least distance between their centerlines
+// less their radii, however their contact points lie.
+void test_gap_is_the_least_distance() {
+  for (const auto sine : {0.0F, 0.03F, 0.05F, 0.07F, 0.2F}) {
+    const auto cosine = std::sqrt(1.0F - (sine * sine));
+    microsimulator::WorldState state;
+    state.add_cell({.position = {}, .direction = {1.0F, 0.0F, 0.0F}, .length = 3.0F, .radius = 0.5F});
+    // The second cell's near end lies 1.05 above the first cell's axis.
+    state.add_cell({.position = {0.0F, 1.05F + (1.5F * sine), 0.0F},
+                    .direction = {cosine, sine, 0.0F},
+                    .length = 3.0F,
+                    .radius = 0.5F});
+    const auto graph = microsimulator::test::find_cell_contacts(state, {.activation_margin = 0.4F});
+    assert(!graph.empty());
+    for (const auto& contact : graph.contacts()) {
+      assert(std::abs(contact.gap - 0.05F) < 1.0e-5F);
+    }
+  }
+}
+
 int main() {
+  test_gap_is_the_least_distance();
   test_separated_capsules_have_no_contact();
   test_end_on_contact_has_signed_separation();
   test_parallel_overlap_uses_two_contacts();

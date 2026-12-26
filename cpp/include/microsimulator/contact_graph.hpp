@@ -28,7 +28,11 @@ struct CellContact {
   std::uint8_t ordinal{0};
   Vec3 point_on_first{};
   Vec3 normal{};
+  // How far apart the surfaces are at this contact point.
   float signed_separation{0.0F};
+  // How far apart they are where the two cells come nearest, the same at each
+  // contact point of the pair.
+  float gap{0.0F};
   // The share of a full contact's force that this one pushes with. It lets the
   // force on a pair vary without a jump as the pair's contact points change.
   float weight{1.0F};

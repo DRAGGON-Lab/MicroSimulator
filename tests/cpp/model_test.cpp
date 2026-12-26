@@ -389,23 +389,29 @@ void test_port_schedule() {
 }
 
 // How many of a thousand cells change over a time of one half, each beside one
-// neighbor across `gap`, at the rate 2 and the reach 0.2.
-std::size_t changed_across(float gap, int steps) {
+// neighbor across `gap`, at the rate 2. The neighbor lies above the cell and
+// crosses it at the angle of `sine`.
+std::size_t changed_across(float gap, int steps, float sine = 0.0F, float length = 2.0F,
+                           float reach = 0.2F) {
   constexpr int pairs = 1000;
   const ms::Strain changed{"changed"};
   const ms::Strain source{"source"};
   const ms::Strain target =
-      ms::Strain{"target"}.becomes(changed, ms::on_contact_with({source}, 2.0F, 0.2F));
+      ms::Strain{"target"}.becomes(changed, ms::on_contact_with({source}, 2.0F, reach));
   std::vector<ms::Founder> targets;
   std::vector<ms::Founder> sources;
   for (int pair = 0; pair < pairs; ++pair) {
     const auto x = 10.0F * static_cast<float>(pair % 40);
     const auto y = 10.0F * static_cast<float>(pair / 40);
-    // Rods side by side, which have two contact points and are one neighbor.
-    targets.push_back({.position = {x, y, 0}, .length = 2.0F, .fixed = true});
-    sources.push_back({.position = {x, y + 1.0F + gap, 0}, .length = 2.0F, .fixed = true});
+    // Rods along each other have two contact points and are one neighbor.
+    targets.push_back({.position = {x, y, 0}, .length = length, .fixed = true});
+    sources.push_back({.position = {x, y, 1.0F + gap},
+                       .direction = {std::sqrt(1.0F - (sine * sine)), sine, 0},
+                       .length = length,
+                       .fixed = true});
   }
   auto model = ms::Model::builder("pairs")
+                   .inside(ms::Environment{ms::Chamber{}})
                    .inoculate(target, targets)
                    .inoculate(source, sources)
                    .inoculate(changed)
@@ -430,6 +436,10 @@ void test_change_on_contact_fades_with_the_gap() {
     assert(close(changed_across(0.1F, steps), 0.5));
     assert(close(changed_across(0.15F, steps), 0.25));
     assert(changed_across(0.21F, steps) == 0);
+    // The gap is where the two come nearest, which for long cells that cross
+    // at a small angle is not where their contact points are.
+    assert(close(changed_across(0.0F, steps, 0.06F, 8.0F, 0.02F), 1.0));
+    assert(close(changed_across(0.01F, steps, 0.06F, 8.0F, 0.02F), 0.5));
   }
 }
 

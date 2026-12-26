@@ -126,6 +126,8 @@ struct ContactPointPairs {
   ContactPointPair pairs[2];
   float share;
   uint count;
+  // The least distance between the centerlines.
+  float least_distance;
 };
 
 __device__ inline ContactPointPairs capsule_contact_points(ContactCapsule first,
@@ -138,6 +140,7 @@ __device__ inline ContactPointPairs capsule_contact_points(ContactCapsule first,
   float turned =
       fminf(fmaxf(sine_squared, 0.0f) / (parallel_sine_threshold * parallel_sine_threshold), 1.0f);
   ContactPointPair closest = capsule_closest_points(first, second, epsilon);
+  result.least_distance = length((closest.second - closest.first));
   float first_half = first.length * 0.5f;
   float second_half = second.length * 0.5f;
   float center_coordinate = dot((second.center - first.center), first.axis);
@@ -211,7 +214,7 @@ __device__ inline CellPairEvaluation cell_pair_evaluate(CellContactData data, co
     record.first = candidate.x;
     record.second = candidate.y;
     record.ordinal = ordinal;
-    record.padding = 0u;
+    record.gap = points.least_distance - (first.radius + second.radius);
     result.records[result.count] = record;
     result.count += 1u;
   }
