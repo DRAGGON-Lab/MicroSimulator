@@ -329,8 +329,8 @@ inline void contact_record_step(ContactSolveState& state, float4 sums, ContactSo
   state.iterations += 1u;
   state.residual = sums.w;
   if (state.report == contact_report_multipliers) {
-    state.floor = std::min(state.roundoff * std::sqrt(sums.x / (float)solve.row_count),
-                           contact_floor_limit * solve.tolerance);
+    state.floor =
+        std::min(state.roundoff * std::sqrt(sums.x / (float)solve.row_count), solve.floor_limit);
   }
   if (!(sums.w > std::max(solve.tolerance, state.floor)) || !std::isfinite(sums.w) ||
       state.iterations >= max_iterations) {

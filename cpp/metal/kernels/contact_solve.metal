@@ -302,8 +302,7 @@ inline void contact_record_step(thread ContactSolveState& state, float4 sums,
   state.iterations += 1u;
   state.residual = sums.w;
   if (state.report == contact_report_multipliers) {
-    state.floor = min(state.roundoff * sqrt(sums.x / (float)solve.row_count),
-                      contact_floor_limit * solve.tolerance);
+    state.floor = min(state.roundoff * sqrt(sums.x / (float)solve.row_count), solve.floor_limit);
   }
   if (!(sums.w > max(solve.tolerance, state.floor)) || !isfinite(sums.w) ||
       state.iterations >= max_iterations) {
