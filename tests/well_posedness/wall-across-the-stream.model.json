@@ -1,0 +1,57 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "wall-across-the-stream"
+  },
+  "spec": {
+    "strains": [
+      {
+        "name": "cell"
+      }
+    ],
+    "environment": {
+      "device": {
+        "type": "Chamber",
+        "lattice": {
+          "shape": [
+            20,
+            20,
+            4
+          ]
+        },
+        "wallsBlockSignals": true,
+        "ports": [
+          {
+            "side": "XLower",
+            "speed": 5
+          },
+          {
+            "side": "XUpper",
+            "pressure": 0
+          }
+        ],
+        "boxes": [
+          {
+            "center": [
+              10,
+              10,
+              2
+            ],
+            "halfExtents": [
+              2,
+              20,
+              4
+            ]
+          }
+        ]
+      },
+      "media": [
+        {
+          "signal": "S",
+          "diffusion": 10
+        }
+      ]
+    }
+  }
+}

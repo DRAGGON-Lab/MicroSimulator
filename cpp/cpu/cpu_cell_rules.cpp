@@ -2,6 +2,7 @@
 #include <cstddef>
 #include <stdexcept>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include "core/parallel.hpp"
@@ -18,23 +19,10 @@ constexpr std::size_t cell_grain = 256;
 
 }  // namespace
 
-void validate_cell_rule_samples(const WorldState& state, const SignalGrid& grid) {
-  const auto geometry = state.geometry_state();
-  const auto& spec = grid.spec();
-  detail::parallel_for(state.size(), cell_grain, [&](std::size_t begin, std::size_t end) {
-    for (std::size_t cell = begin; cell < end; ++cell) {
-      const auto stencil = signal_grid_stencil(
-          spec, {geometry.position_x[cell], geometry.position_y[cell], geometry.position_z[cell]});
-      if (stencil.entirely_solid) {
-        throw std::invalid_argument("signal sample position is inside a grid obstacle");
-      }
-    }
-  });
-}
-
 std::vector<float> evaluate_cell_rules_cpu(const WorldState& state, const SignalGrid* grid,
+                                           std::span<const FluidContact> contacts,
                                            const CellRulePlan& plan) {
-  validate_cell_rules(state, grid, plan);
+  validate_cell_rules(state, grid, contacts, plan);
   const auto output_count = plan.outputs().size();
   std::vector<float> result(state.size() * output_count);
   if (result.empty()) {
@@ -55,7 +43,7 @@ std::vector<float> evaluate_cell_rules_cpu(const WorldState& state, const Signal
     std::vector<float> workspace(instructions.size());
     for (std::size_t cell = begin; cell < end; ++cell) {
       if (signal_count != 0) {
-        detail::sample_cell_signals(*grid, geometry, cell, sampled);
+        std::ignore = detail::sample_cell_signals(*grid, contacts[cell], sampled);
       }
       const detail::RateInputs inputs{
           .species = species.levels.subspan(cell * species.species_count, species.species_count),

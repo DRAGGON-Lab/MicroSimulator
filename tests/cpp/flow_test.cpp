@@ -42,9 +42,8 @@ microsimulator::SignalGridSpec open_box(std::uint32_t nx, std::uint32_t ny, std:
   return spec;
 }
 
-microsimulator::FlowPort port(microsimulator::GridFace face, std::uint32_t begin,
-                              std::uint32_t end, std::uint32_t depth,
-                              microsimulator::FlowPortKind kind, float value) {
+microsimulator::FlowPort port(microsimulator::GridFace face, std::uint32_t begin, std::uint32_t end,
+                              std::uint32_t depth, microsimulator::FlowPortKind kind, float value) {
   return {.face = face,
           .patch = {.begin = {begin, 0}, .end = {end, depth}},
           .kind = kind,
@@ -67,8 +66,8 @@ std::vector<microsimulator::FlowPort> along_y(const microsimulator::SignalGridSp
 
 // The boundary that opens both y faces, the lower at pressure one.
 microsimulator::detail::FlowBoundary y_boundary(const microsimulator::SignalGridSpec& spec) {
-  return microsimulator::detail::axis_flow_boundary(
-      microsimulator::detail::FlowGridLayout(spec), 1);
+  return microsimulator::detail::axis_flow_boundary(microsimulator::detail::FlowGridLayout(spec),
+                                                    1);
 }
 
 // The largest net volume leaving any fluid site per unit time.
@@ -115,7 +114,7 @@ int main() {
     spec.obstacles[22] = 1;
     std::vector<float> drag(spec.site_count(), 0.3F);
     const microsimulator::detail::ResolvedFlowSystem system(spec, y_boundary(spec), {},
-                                                                {.drag = drag, .source = {}});
+                                                            {.drag = drag, .source = {}});
     std::vector<double> u(system.active().size()), v(u.size()), p(spec.site_count());
     for (std::size_t i = 0; i < u.size(); ++i) {
       u[i] = system.active()[i] ? std::sin(static_cast<double>(i)) : 0;
@@ -231,7 +230,7 @@ int main() {
     spec.obstacles[at(0, 9, 0)] = 1;
     std::vector<float> drag(spec.site_count(), 0.3F);
     const microsimulator::detail::ResolvedFlowSystem system(spec, y_boundary(spec), {},
-                                                                {.drag = drag, .source = {}});
+                                                            {.drag = drag, .source = {}});
     const auto commutator = microsimulator::detail::pressure_preconditioner(system);
     const auto pocket = at(2, 5, 1);
     assert(commutator.held[pocket] == 0.0F);
@@ -239,8 +238,7 @@ int main() {
     assert(commutator.free_diagonal[at(0, 0, 0)] == 0.0F);
     const auto levels = microsimulator::detail::make_pressure_levels(system, commutator.held);
     assert(levels.back().site_count() <= microsimulator::detail::pressure_coarsest_points);
-    assert(levels.back().inverse.size() ==
-           levels.back().site_count() * levels.back().site_count());
+    assert(levels.back().inverse.size() == levels.back().site_count() * levels.back().site_count());
     assert(levels.size() > 1 && levels.front().inverse.empty());
 
     const auto count = spec.site_count();
@@ -331,8 +329,7 @@ int main() {
       const auto second = std::span<const double>(v).subspan(offset, faces);
       cycle.apply(first, mu);
       cycle.apply(second, mv);
-      assert(std::abs(dot(first, mv) - dot(mu, second)) <
-             1e-9 * (1.0 + std::abs(dot(first, mv))));
+      assert(std::abs(dot(first, mv) - dot(mu, second)) < 1e-9 * (1.0 + std::abs(dot(first, mv))));
       assert(dot(first, mu) > 0);
     }
   }
@@ -475,7 +472,7 @@ int main() {
         }
       }
     }
-}
+  }
 
   {
     // Pressure ports alone drive the flow their difference draws. A gap of
@@ -524,13 +521,16 @@ int main() {
     assert_throws<std::invalid_argument>([&] {
       solve(spec, {inlet, port(GridFace::y_lower, 1, 3, 2, FlowPortKind::speed, 1.0F), outlet});
     });
-    assert_throws<std::invalid_argument>(
-        [&] { solve(spec, {port(GridFace::y_lower, 0, 5, 2, FlowPortKind::speed, 1.0F), outlet}); });
-    assert_throws<std::invalid_argument>(
-        [&] { solve(spec, {port(GridFace::y_lower, 2, 2, 2, FlowPortKind::speed, 1.0F), outlet}); });
+    assert_throws<std::invalid_argument>([&] {
+      solve(spec, {port(GridFace::y_lower, 0, 5, 2, FlowPortKind::speed, 1.0F), outlet});
+    });
+    assert_throws<std::invalid_argument>([&] {
+      solve(spec, {port(GridFace::y_lower, 2, 2, 2, FlowPortKind::speed, 1.0F), outlet});
+    });
     // A shallow-flow port spans its columns' depth and opens a side face.
-    assert_throws<std::invalid_argument>(
-        [&] { solve(spec, {port(GridFace::y_lower, 0, 2, 1, FlowPortKind::speed, 1.0F), outlet}); });
+    assert_throws<std::invalid_argument>([&] {
+      solve(spec, {port(GridFace::y_lower, 0, 2, 1, FlowPortKind::speed, 1.0F), outlet});
+    });
     auto capped = spec;
     capped.z_upper = {.kind = microsimulator::GridBoundaryKind::fixed, .values = {0.0F}};
     assert_throws<std::invalid_argument>([&] {
@@ -648,10 +648,8 @@ int main() {
     for (std::uint32_t x = 0; x < spec.shape.x; ++x) {
       spec.obstacles[(static_cast<std::size_t>(x) * spec.shape.y) + 2] = 1;
     }
-    assert_throws<std::runtime_error>([&] {
-      static_cast<void>(
-          microsimulator::solve_flow_cpu(spec, along_y(spec, 1.0F)));
-    });
+    assert_throws<std::runtime_error>(
+        [&] { static_cast<void>(microsimulator::solve_flow_cpu(spec, along_y(spec, 1.0F))); });
     assert_throws<std::runtime_error>([&] {
       static_cast<void>(microsimulator::solve_flow_cpu(spec, along_y(spec, 1.0F), resolved()));
     });

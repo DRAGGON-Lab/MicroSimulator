@@ -1,0 +1,22 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "dish-no-wider-than-a-cell"
+  },
+  "spec": {
+    "strains": [
+      {
+        "name": "cell",
+        "radius": 0.5,
+        "founders": []
+      }
+    ],
+    "environment": {
+      "device": {
+        "type": "Dish",
+        "radius": 0.4
+      }
+    }
+  }
+}

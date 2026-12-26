@@ -14,7 +14,7 @@ VISCOSITY = 1.0
 SPEED = 2.0
 RADIUS = 0.5
 STEP = 0.02
-# How far apart the surfaces of two cells in contact can be.
+# How far apart the surfaces of two cells are where they no longer pull.
 REACH = 0.1
 
 
@@ -68,12 +68,37 @@ def test_a_pair_holds_up_to_its_force(backend: ms.BackendKind) -> None:
     # The spring of the contact stretches by the thrust over its stiffness.
     stretch = thrust / 1.0e4
     assert abs(_pulled(1.02 * thrust, backend) - stretch) < 1.0e-3
-    # Past its force the pair parts at the speed that the rest of the thrust
-    # gives, and once it is out of reach the cell swims as if alone.
-    assert abs(_pulled(0.98 * thrust, backend) - 0.02 * SPEED) < stretch
-    parting = REACH / (0.5 * SPEED)
+    # Past its force the pair parts. The pull falls to nothing in a straight
+    # line, so the swimmer gains speed until it is out of reach.
+    share = 0.5
+    parting = REACH / SPEED * math.log(1.0 / (1.0 - share)) / share
     alone = REACH + SPEED * (1.0 - parting)
-    assert abs(_pulled(0.5 * thrust, backend) - alone) < SPEED * STEP
+    assert abs(_pulled(share * thrust, backend) - alone) < SPEED * STEP
+
+
+@pytest.mark.parametrize("backend", BACKENDS)
+def test_the_pull_has_no_jump(backend: ms.BackendKind) -> None:
+    # Two cells at rest draw together at a speed that is in proportion to the
+    # gap that is left, so that at the end of their reach they stay.
+    def drawn(gap: float, step: float) -> float:
+        held = ms.Strain("held")
+        cell = ms.Strain("cell").sticks_to(held, 20.0)
+        start = 2.0 + 2.0 * RADIUS + gap
+        model = _model(
+            [
+                (held, [ms.Founder(length=2.0, fixed=True)]),
+                (cell, [ms.Founder(position=(start, 0.0, 0.0), length=2.0)]),
+            ],
+            backend,
+        )
+        model.step(step)
+        return start - float(model.positions()[:, 0].max())
+
+    step = 1.0e-3
+    speed = 20.0 / _thrust(2.0) * SPEED
+    for gap in (0.05, 0.08, 0.099, 0.101):
+        left = max(REACH - gap, 0.0) / (REACH - 20.0 / 1.0e4)
+        assert abs(drawn(gap, step) / step - speed * left) < 0.02 * speed
 
 
 @pytest.mark.parametrize("backend", BACKENDS)

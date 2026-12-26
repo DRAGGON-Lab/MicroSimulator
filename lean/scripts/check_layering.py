@@ -1,22 +1,64 @@
 #!/usr/bin/env python3
-"""Checks that each subsystem of the library imports only those before it in `SUBSYSTEMS`.
+"""Checks that each directory of the library imports only those before it in `DIRECTORIES`.
 
-The modules beside the subsystems, such as `MicroSimulator.Example`, are on a level with `Grid`.
-Nothing in the library imports its tests or `WriteExamples`.
+A module is placed by the longest path in the list that holds it. Modules beside the listed
+directories of a subsystem, such as `Mechanics.Links`, are held only to the order of the subsystems.
+`MicroSimulator.Example` is on a level with `Grid`. Nothing in the library imports its tests or
+`WriteExamples`.
 """
 
 import pathlib
 import re
 import sys
 
-SUBSYSTEMS = ["Grid", "Device", "Cells", "Growth", "Transport", "Flow", "Mechanics", "Coupling"]
+DIRECTORIES = [
+    "Foundations",
+    "Grid",
+    "Device",
+    "Cells",
+    "Growth",
+    "Transport",
+    "Transport.Scheme",
+    "Transport.Evolution",
+    "Transport.Signals",
+    "Flow",
+    "Mechanics",
+    "Mechanics.Contact.Geometry",
+    "Mechanics.Contact.Problem",
+    "Mechanics.Contact.Force",
+    "Coupling",
+    "Coupling.Exchange",
+    "Coupling.Model",
+    "Coupling.History",
+    "Coupling.Colony",
+    "Document",
+    "Document.Format",
+    "Document.Check",
+    "Document.Meaning",
+    "WellPosedness",
+    "WellPosedness.Equations",
+    "WellPosedness.Boundedness",
+    "WellPosedness.Uniqueness",
+    "WellPosedness.Continuity",
+    "WellPosedness.Measurability",
+]
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 
-def rank(module: str) -> int:
-    """The place of a module's subsystem in the order."""
-    subsystem = module.split(".")[1]
-    return SUBSYSTEMS.index(subsystem) if subsystem in SUBSYSTEMS else 0
+def directory(module: str) -> str:
+    """The listed directory that holds a module."""
+    path = module.removeprefix("MicroSimulator.")
+    held = [name for name in DIRECTORIES if path == name or path.startswith(name + ".")]
+    return max(held, key=len, default="Grid")
+
+
+def comes_after(imported: str, module: str) -> bool:
+    """Whether a module's directory is listed before that of what it imports."""
+    here, there = directory(module), directory(imported)
+    subsystem = here.split(".")[0]
+    if subsystem == there.split(".")[0] and subsystem in (here, there):
+        return False
+    return DIRECTORIES.index(there) > DIRECTORIES.index(here)
 
 
 def main() -> int:
@@ -27,7 +69,7 @@ def main() -> int:
             library = imported.split(".")[0]
             if library in ("MicroSimulatorTest", "WriteExamples"):
                 failures.append(f"{module} imports {imported}")
-            elif library == "MicroSimulator" and rank(imported) > rank(module):
+            elif library == "MicroSimulator" and comes_after(imported, module):
                 failures.append(f"{module} imports {imported}, which comes after it")
     print("\n".join(failures))
     return 1 if failures else 0

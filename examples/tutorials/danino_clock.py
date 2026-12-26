@@ -29,7 +29,8 @@ WASHOUT_Y = 40.0
 
 # The clock's rate constants share one scale. Growth sets the model's unit of
 # time, so the scale is what places the clock's period relative to a doubling:
-# this value gives about two doubling times, the order Danino et al. report.
+# this value gives a period of about one doubling time, the order Danino et al.
+# report.
 CLOCK_RATE = 25.0
 # AiiA's removal of AHL, per unit of each. This is a loss proportional to the
 # AHL already there, so the strain declares it as degradation: the cells'

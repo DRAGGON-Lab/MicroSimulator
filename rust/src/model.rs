@@ -462,25 +462,30 @@ pub fn noisy(lower: f64, upper: f64) -> Distribution {
 /// What makes a cell of one strain become a cell of another.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Trigger {
-    /// With a probability, per step, for each neighbor the cell touches
-    /// whose strain is listed.
+    /// At a rate, per unit time, for each neighbor the cell touches whose
+    /// strain is listed. The rate falls in proportion to the gap between two
+    /// cells, to nothing at the reach.
     Contact {
         neighbors: Vec<String>,
-        probability: f64,
+        rate: f64,
+        reach: f64,
     },
     /// When the condition is not zero.
     Condition(Expr),
 }
 
-/// With `probability`, per step, for each neighbor the cell touches whose
-/// strain is listed. A neighbor is a strain or the name of one.
+/// At `rate`, per unit time, for each neighbor the cell touches whose strain
+/// is listed. The rate falls in proportion to the gap between two cells, to
+/// nothing at `reach`. A neighbor is a strain or the name of one.
 pub fn on_contact_with<Neighbor: Into<String>>(
     neighbors: impl IntoIterator<Item = Neighbor>,
-    probability: f64,
+    rate: f64,
+    reach: f64,
 ) -> Trigger {
     Trigger::Contact {
         neighbors: neighbors.into_iter().map(Into::into).collect(),
-        probability,
+        rate,
+        reach,
     }
 }
 
@@ -695,8 +700,9 @@ impl Strain {
         self
     }
 
-    /// When a fixed cell divides, the daughter nearer the place its lineage
-    /// was first fixed stays fixed and the other is released.
+    /// A fixed founder is attached at one place along its length, drawn
+    /// evenly. When a fixed cell divides, the daughter on that place's side of
+    /// the split stays fixed and the other is released.
     pub fn anchoring(mut self) -> Self {
         self.rules.anchors = Some(true);
         self
@@ -745,8 +751,8 @@ impl Strain {
 
     /// Slows the diffusion of every signal where the cells are, as the signal
     /// has to go around them or through them. Inside a cell it diffuses at the
-    /// share `inside` of its diffusivity in the medium, from zero, which nothing
-    /// enters, to one.
+    /// share `inside` of its diffusivity in the medium, above zero and at
+    /// most one.
     pub fn slows_diffusion(mut self, inside: f64) -> Self {
         self.rules.diffusion_inside = Some(inside);
         self
@@ -774,8 +780,9 @@ impl Strain {
         let transition = match trigger {
             Trigger::Contact {
                 neighbors,
-                probability,
-            } => transition.neighbors(neighbors).probability(probability),
+                rate,
+                reach,
+            } => transition.neighbors(neighbors).rate(rate).reach(reach),
             Trigger::Condition(condition) => transition.condition(condition.0),
         };
         self.rules

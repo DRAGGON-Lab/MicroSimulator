@@ -22,7 +22,8 @@ constexpr std::size_t cell_grain = 256;
 
 }  // namespace
 
-void validate_rate_step(const WorldState& state, const SignalGrid* grid, const RatePlan& plan,
+void validate_rate_step(const WorldState& state, const SignalGrid* grid,
+                        std::span<const FluidContact> contacts, const RatePlan& plan,
                         std::span<const float> previous_lengths, std::span<const float> increments,
                         float dt) {
   if (!std::isfinite(dt) || dt < 0.0F) {
@@ -50,27 +51,17 @@ void validate_rate_step(const WorldState& state, const SignalGrid* grid, const R
                            [](float value) { return std::isfinite(value) && value >= 0.0F; })) {
     throw std::invalid_argument("previous cell lengths must be finite and non-negative");
   }
-  if (plan.signal_count() == 0) {
-    return;
+  if (plan.signal_count() != 0 && contacts.size() != state.size()) {
+    throw std::invalid_argument("one touch with the fluid is required per cell");
   }
-  const auto geometry = state.geometry_state();
-  detail::parallel_for(state.size(), cell_grain, [&](std::size_t begin, std::size_t end) {
-    for (std::size_t cell = begin; cell < end; ++cell) {
-      const auto stencil = signal_grid_stencil(
-          grid->spec(),
-          {geometry.position_x[cell], geometry.position_y[cell], geometry.position_z[cell]});
-      if (stencil.entirely_solid) {
-        throw std::invalid_argument("signal sample position is inside a grid obstacle");
-      }
-    }
-  });
 }
 
 std::optional<SignalSolveReport> advance_rates_cpu(WorldState& state, SignalGrid* grid,
+                                                   std::span<const FluidContact> contacts,
                                                    const RatePlan& plan,
                                                    std::span<const float> previous_lengths,
                                                    std::span<const float> increments, float dt) {
-  validate_rate_step(state, grid, plan, previous_lengths, increments, dt);
+  validate_rate_step(state, grid, contacts, plan, previous_lengths, increments, dt);
 
   const auto geometry = state.geometry_state();
   const auto attributes = state.cell_attributes();
@@ -78,7 +69,6 @@ std::optional<SignalSolveReport> advance_rates_cpu(WorldState& state, SignalGrid
   const auto properties = std::as_const(state).property_state();
   // The cells meet the grid only through the plan's signals.
   const SignalGridSpec* grid_spec = plan.signal_count() != 0 ? &grid->spec() : nullptr;
-  const auto old_grid = grid_spec != nullptr ? grid->levels() : std::span<const float>{};
   const auto site_count = grid_spec != nullptr ? grid_spec->site_count() : 0;
 
   const auto species_count = state.species_count();
@@ -94,17 +84,7 @@ std::optional<SignalSolveReport> advance_rates_cpu(WorldState& state, SignalGrid
     std::vector<float> workspace(instructions.size());
     for (std::size_t cell = begin; cell < end; ++cell) {
       if (grid_spec != nullptr) {
-        const auto stencil = signal_grid_stencil(
-            *grid_spec,
-            {geometry.position_x[cell], geometry.position_y[cell], geometry.position_z[cell]});
-        stencils[cell] = stencil;
-        std::ranges::fill(sampled, 0.0F);
-        for (std::size_t entry = 0; entry < stencil.count; ++entry) {
-          for (std::size_t signal = 0; signal < signal_count; ++signal) {
-            sampled[signal] +=
-                stencil.weights[entry] * old_grid[(signal * site_count) + stencil.sites[entry]];
-          }
-        }
+        stencils[cell] = detail::sample_cell_signals(*grid, contacts[cell], sampled);
       }
 
       const auto balance =
@@ -141,8 +121,9 @@ std::optional<SignalSolveReport> advance_rates_cpu(WorldState& state, SignalGrid
         }
       }
       for (std::size_t signal = 0; signal < signal_count; ++signal) {
-        exchange[(cell * signal_count) + signal] =
-            workspace[plan.signal_outputs()[signal]] / grid_spec->voxel_volume();
+        exchange[(cell * signal_count) + signal] = contacts[cell].share *
+                                                   workspace[plan.signal_outputs()[signal]] /
+                                                   grid_spec->voxel_volume();
       }
     }
   });

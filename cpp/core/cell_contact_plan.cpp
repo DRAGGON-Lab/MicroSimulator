@@ -47,6 +47,8 @@ ContactGraph finish_cell_contacts(const CellContactPlan& plan,
         .point_on_first = {record.point.x, record.point.y, record.point.z},
         .normal = {record.normal.x, record.normal.y, record.normal.z},
         .signed_separation = record.point.w,
+        .gap = record.gap,
+        .weight = record.normal.w,
     });
   }
   const auto key = [](const CellContact& contact) {

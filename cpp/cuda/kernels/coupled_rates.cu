@@ -82,12 +82,14 @@ __device__ unsigned stencil_component(float4 center, SignalGridShapeGpu shape, f
   return connected;
 }
 
+// What a cell reads of a signal through its touch with the fluid, whose share is
+// in w.
 __device__ float sample_signal(const float* levels, SignalGridShapeGpu shape, float4 origin,
-                               float4 spacing, const std::uint8_t* obstacles, float4 center,
+                               float4 spacing, const std::uint8_t* obstacles, float4 contact,
                                std::uint32_t signal) {
-  const auto coordinate_x = axis_coordinate(center.x, origin.x, spacing.x, shape.x);
-  const auto coordinate_y = axis_coordinate(center.y, origin.y, spacing.y, shape.y);
-  const auto coordinate_z = axis_coordinate(center.z, origin.z, spacing.z, shape.z);
+  const auto coordinate_x = axis_coordinate(contact.x, origin.x, spacing.x, shape.x);
+  const auto coordinate_y = axis_coordinate(contact.y, origin.y, spacing.y, shape.y);
+  const auto coordinate_z = axis_coordinate(contact.z, origin.z, spacing.z, shape.z);
   const auto lower_x = static_cast<std::uint32_t>(floorf(coordinate_x));
   const auto lower_y = static_cast<std::uint32_t>(floorf(coordinate_y));
   const auto lower_z = static_cast<std::uint32_t>(floorf(coordinate_z));
@@ -95,7 +97,7 @@ __device__ float sample_signal(const float* levels, SignalGridShapeGpu shape, fl
   const auto count_y = shape.y == 1 || lower_y == shape.y - 1 ? 1U : 2U;
   const auto count_z = shape.z == 1 || lower_z == shape.z - 1 ? 1U : 2U;
   float result = 0.0F;
-  const auto component = stencil_component(center, shape, origin, spacing, obstacles);
+  const auto component = stencil_component(contact, shape, origin, spacing, obstacles);
   float fluid_weight = 0.0F;
   bool dropped = false;
   for (std::uint32_t dx = 0; dx < count_x; ++dx) {
@@ -119,12 +121,11 @@ __device__ float sample_signal(const float* levels, SignalGridShapeGpu shape, fl
       }
     }
   }
-  // A stencil with no fluid corner is rejected by the host's coupled-step
-  // validation before any kernel runs, so the fluid weight is positive here.
-  if (dropped) {
+  // A stencil without fluid has no weight, and reads nothing.
+  if (dropped && fluid_weight > 0.0F) {
     result /= fluid_weight;
   }
-  return result;
+  return contact.w * result;
 }
 
 __device__ float cell_scatter_weight(float4 center, SignalGridShapeGpu shape, float4 origin,
@@ -174,8 +175,7 @@ __device__ float cell_scatter_weight(float4 center, SignalGridShapeGpu shape, fl
       }
     }
   }
-  // A stencil with no fluid corner is rejected by the host's coupled-step
-  // validation before any kernel runs, so the fluid weight is positive here.
+  // This site is fluid and carries weight, so the fluid weight is positive.
   return dropped ? raw / fluid_weight : raw;
 }
 
@@ -210,14 +210,14 @@ __device__ std::uint32_t stencil_site(uint2 stencil, SignalGridShapeGpu shape,
 // stencil covers it, in ascending cell order. The kernels below build that
 // per-site cell list. Stencils are computed once and stored, so counting and
 // filling walk identical integer site lists.
-__global__ void coupled_scatter_stencils(const float4* centers, uint2* stencils,
+__global__ void coupled_scatter_stencils(const float4* contacts, uint2* stencils,
                                          SignalGridShapeGpu shape, float4 origin, float4 spacing,
                                          std::uint32_t cell_count) {
   const auto cell = blockIdx.x * blockDim.x + threadIdx.x;
   if (cell >= cell_count) {
     return;
   }
-  stencils[cell] = scatter_stencil(centers[cell], shape, origin, spacing);
+  stencils[cell] = scatter_stencil(contacts[cell], shape, origin, spacing);
 }
 
 __global__ void coupled_scatter_count(const uint2* stencils, std::uint32_t* counts,
@@ -375,8 +375,8 @@ __device__ float evaluate_instruction(const RateInstructionGpu& instruction, con
 }
 
 __global__ void advance_coupled_cells(
-    float* species_levels, const float* properties, const float4* centers, const float4* geometry,
-    const float* growth_rates, const std::int32_t* cell_types,
+    float* species_levels, const float* properties, const float4* centers, const float4* contacts,
+    const float4* geometry, const float* growth_rates, const std::int32_t* cell_types,
     const RateInstructionGpu* instructions, const std::uint32_t* species_outputs,
     const std::uint32_t* signal_outputs, float* workspace, const float* grid_levels,
     float* cell_signal_rates, const std::uint8_t* obstacles, std::uint32_t* error,
@@ -398,7 +398,7 @@ __global__ void advance_coupled_cells(
   auto* cell_signals = cell_signal_rates + signal_offset;
   for (std::uint32_t signal = 0; signal < signal_count; ++signal) {
     cell_signals[signal] =
-        sample_signal(grid_levels, shape, origin, spacing, obstacles, centers[cell], signal);
+        sample_signal(grid_levels, shape, origin, spacing, obstacles, contacts[cell], signal);
   }
 
   const auto workspace_offset = cell * instruction_count;
@@ -423,20 +423,18 @@ __global__ void advance_coupled_cells(
     }
   }
   for (std::uint32_t signal = 0; signal < signal_count; ++signal) {
-    cell_signals[signal] = cell_workspace[signal_outputs[signal]];
+    cell_signals[signal] = contacts[cell].w * cell_workspace[signal_outputs[signal]];
   }
 }
 
 // Evaluates a cell rule plan for one cell from the state as it stands: its
 // species undiluted, its properties, and the signals at its center.
-__global__ void evaluate_cell_rules(const float4* centers, const float4* geometry,
-                                    const float* growth_rates, const std::int32_t* cell_types,
-                                    const float* species, const float* properties,
-                                    const float* grid_levels, const std::uint8_t* obstacles,
-                                    const RateInstructionGpu* instructions,
-                                    const std::uint32_t* outputs, float* samples, float* workspace,
-                                    float* results, std::uint32_t* error,
-                                    device::CellRuleData data) {
+__global__ void evaluate_cell_rules(
+    const float4* centers, const float4* contacts, const float4* geometry,
+    const float* growth_rates, const std::int32_t* cell_types, const float* species,
+    const float* properties, const float* grid_levels, const std::uint8_t* obstacles,
+    const RateInstructionGpu* instructions, const std::uint32_t* outputs, float* samples,
+    float* workspace, float* results, std::uint32_t* error, device::CellRuleData data) {
   const auto cell = (blockIdx.x * blockDim.x) + threadIdx.x;
   if (cell >= data.cell_count) {
     return;
@@ -446,7 +444,7 @@ __global__ void evaluate_cell_rules(const float4* centers, const float4* geometr
   auto* cell_samples = samples + cell * data.signal_count;
   for (std::uint32_t signal = 0; signal < data.signal_count; ++signal) {
     cell_samples[signal] = sample_signal(grid_levels, shape, data.origin, data.spacing, obstacles,
-                                         centers[cell], signal);
+                                         contacts[cell], signal);
   }
 
   auto* cell_workspace = workspace + cell * data.instruction_count;
@@ -516,16 +514,14 @@ __device__ float reaction_rate(std::uint32_t reaction, float stated, const float
 // Plays the reactions of one cell out, one at a time, until its step ends or
 // it has played as many as one launch does. Its counts, the time left, and the
 // words it has used carry over to the next launch.
-__global__ void advance_reactions(const float4* centers, const float4* geometry,
-                                  const float* growth_rates, const std::int32_t* cell_types,
-                                  const float* species, float* properties, const float* grid_levels,
-                                  const std::uint8_t* obstacles,
-                                  const RateInstructionGpu* instructions,
-                                  const std::uint32_t* outputs, float* samples, float* workspace,
-                                  const std::uint32_t* change_ends,
-                                  const device::CountChange* changes, const std::uint64_t* streams,
-                                  device::ReactionProgress* progress, std::uint32_t* status,
-                                  device::CellRuleData data, device::ReactionData step) {
+__global__ void advance_reactions(
+    const float4* centers, const float4* contacts, const float4* geometry,
+    const float* growth_rates, const std::int32_t* cell_types, const float* species,
+    float* properties, const float* grid_levels, const std::uint8_t* obstacles,
+    const RateInstructionGpu* instructions, const std::uint32_t* outputs, float* samples,
+    float* workspace, const std::uint32_t* change_ends, const device::CountChange* changes,
+    const std::uint64_t* streams, device::ReactionProgress* progress, std::uint32_t* status,
+    device::CellRuleData data, device::ReactionData step) {
   const auto cell = (blockIdx.x * blockDim.x) + threadIdx.x;
   if (cell >= data.cell_count) {
     return;
@@ -540,7 +536,7 @@ __global__ void advance_reactions(const float4* centers, const float4* geometry,
   float* cell_samples = samples + cell * data.signal_count;
   for (std::uint32_t signal = 0; signal < data.signal_count; ++signal) {
     cell_samples[signal] = sample_signal(grid_levels, shape, data.origin, data.spacing, obstacles,
-                                         centers[cell], signal);
+                                         contacts[cell], signal);
   }
   float* cell_workspace = workspace + cell * data.instruction_count;
   const float* cell_species = species + cell * data.species_count;
@@ -610,7 +606,7 @@ __global__ void advance_reactions(const float4* centers, const float4* geometry,
 
 // The right-hand side of the implicit step: each level plus what the cells in
 // reach of its site add over the step.
-__global__ void advance_coupled_grid(const float* levels, float* output, const float4* centers,
+__global__ void advance_coupled_grid(const float* levels, float* output, const float4* contacts,
                                      const float* cell_signal_rates, const std::uint8_t* obstacles,
                                      std::uint32_t* error, SignalGridShapeGpu shape, float4 origin,
                                      float4 spacing, float dt, std::uint32_t signal_count,
@@ -640,7 +636,7 @@ __global__ void advance_coupled_grid(const float* levels, float* output, const f
   for (auto entry = first; entry < last; ++entry) {
     const auto cell = scatter_cells[entry];
     const auto weight =
-        cell_scatter_weight(centers[cell], shape, origin, spacing, obstacles, x, y, z);
+        cell_scatter_weight(contacts[cell], shape, origin, spacing, obstacles, x, y, z);
     source += weight * cell_signal_rates[cell * signal_count + signal] * inverse_voxel_volume;
   }
   const auto candidate = current + dt * source;
@@ -652,7 +648,7 @@ __global__ void advance_coupled_grid(const float* levels, float* output, const f
 
 }  // namespace
 
-cudaError_t launch_coupled_scatter_lists(const float4* centers, uint2* stencils,
+cudaError_t launch_coupled_scatter_lists(const float4* contacts, uint2* stencils,
                                          std::uint32_t* counts, std::uint32_t* cursors,
                                          CudaBuffer<unsigned char>& scan, std::uint32_t* merge,
                                          std::uint32_t* cells, SignalGridShapeGpu shape,
@@ -671,7 +667,7 @@ cudaError_t launch_coupled_scatter_lists(const float4* centers, uint2* stencils,
   const auto cell_blocks = ((cell_count - 1) / threads_per_block) + 1;
   const auto site_blocks = ((shape.sites - 1) / threads_per_block) + 1;
   coupled_scatter_stencils<<<cell_blocks, threads_per_block, 0, stream>>>(
-      centers, stencils, shape, origin, spacing, cell_count);
+      contacts, stencils, shape, origin, spacing, cell_count);
   status = cudaGetLastError();
   if (status != cudaSuccess) {
     return status;
@@ -707,8 +703,8 @@ cudaError_t launch_coupled_scatter_lists(const float4* centers, uint2* stencils,
 }
 
 cudaError_t launch_advance_coupled(
-    float* species_levels, const float* properties, const float4* centers, const float4* geometry,
-    const float* growth_rates, const std::int32_t* cell_types,
+    float* species_levels, const float* properties, const float4* centers, const float4* contacts,
+    const float4* geometry, const float* growth_rates, const std::int32_t* cell_types,
     const RateInstructionGpu* instructions, const std::uint32_t* species_outputs,
     const std::uint32_t* signal_outputs, float* workspace, const float* grid_levels,
     float* grid_output, const std::uint8_t* obstacles, float* cell_signal_rates,
@@ -719,9 +715,9 @@ cudaError_t launch_advance_coupled(
   if (cell_count != 0) {
     const auto cell_blocks = ((cell_count - 1) / threads_per_block) + 1;
     advance_coupled_cells<<<cell_blocks, threads_per_block, 0, stream>>>(
-        species_levels, properties, centers, geometry, growth_rates, cell_types, instructions,
-        species_outputs, signal_outputs, workspace, grid_levels, cell_signal_rates, obstacles,
-        error, shape, origin, spacing, dt, species_count, property_count, signal_count,
+        species_levels, properties, centers, contacts, geometry, growth_rates, cell_types,
+        instructions, species_outputs, signal_outputs, workspace, grid_levels, cell_signal_rates,
+        obstacles, error, shape, origin, spacing, dt, species_count, property_count, signal_count,
         instruction_count, cell_count);
     const auto cell_error = cudaGetLastError();
     if (cell_error != cudaSuccess) {
@@ -733,15 +729,16 @@ cudaError_t launch_advance_coupled(
   }
   const auto grid_blocks = ((level_count - 1) / threads_per_block) + 1;
   advance_coupled_grid<<<grid_blocks, threads_per_block, 0, stream>>>(
-      grid_levels, grid_output, centers, cell_signal_rates, obstacles, error, shape, origin,
+      grid_levels, grid_output, contacts, cell_signal_rates, obstacles, error, shape, origin,
       spacing, dt, signal_count, level_count, scatter_ends, scatter_cells);
   return cudaGetLastError();
 }
 
-cudaError_t launch_evaluate_cell_rules(const float4* centers, const float4* geometry,
-                                       const float* growth_rates, const std::int32_t* cell_types,
-                                       const float* species, const float* properties,
-                                       const float* grid_levels, const std::uint8_t* obstacles,
+cudaError_t launch_evaluate_cell_rules(const float4* centers, const float4* contacts,
+                                       const float4* geometry, const float* growth_rates,
+                                       const std::int32_t* cell_types, const float* species,
+                                       const float* properties, const float* grid_levels,
+                                       const std::uint8_t* obstacles,
                                        const RateInstructionGpu* instructions,
                                        const std::uint32_t* outputs, float* samples,
                                        float* workspace, float* results, std::uint32_t* error,
@@ -751,17 +748,17 @@ cudaError_t launch_evaluate_cell_rules(const float4* centers, const float4* geom
   }
   const auto cell_blocks = ((data.cell_count - 1) / threads_per_block) + 1;
   evaluate_cell_rules<<<cell_blocks, threads_per_block, 0, stream>>>(
-      centers, geometry, growth_rates, cell_types, species, properties, grid_levels, obstacles,
-      instructions, outputs, samples, workspace, results, error, data);
+      centers, contacts, geometry, growth_rates, cell_types, species, properties, grid_levels,
+      obstacles, instructions, outputs, samples, workspace, results, error, data);
   return cudaGetLastError();
 }
 
 cudaError_t launch_advance_reactions(
-    const float4* centers, const float4* geometry, const float* growth_rates,
-    const std::int32_t* cell_types, const float* species, float* properties,
-    const float* grid_levels, const std::uint8_t* obstacles, const RateInstructionGpu* instructions,
-    const std::uint32_t* outputs, float* samples, float* workspace,
-    const std::uint32_t* change_ends, const device::CountChange* changes,
+    const float4* centers, const float4* contacts, const float4* geometry,
+    const float* growth_rates, const std::int32_t* cell_types, const float* species,
+    float* properties, const float* grid_levels, const std::uint8_t* obstacles,
+    const RateInstructionGpu* instructions, const std::uint32_t* outputs, float* samples,
+    float* workspace, const std::uint32_t* change_ends, const device::CountChange* changes,
     const std::uint64_t* streams, device::ReactionProgress* progress, std::uint32_t* status,
     device::CellRuleData data, device::ReactionData step, cudaStream_t stream) {
   if (data.cell_count == 0) {
@@ -769,9 +766,9 @@ cudaError_t launch_advance_reactions(
   }
   const auto cell_blocks = ((data.cell_count - 1) / threads_per_block) + 1;
   advance_reactions<<<cell_blocks, threads_per_block, 0, stream>>>(
-      centers, geometry, growth_rates, cell_types, species, properties, grid_levels, obstacles,
-      instructions, outputs, samples, workspace, change_ends, changes, streams, progress, status,
-      data, step);
+      centers, contacts, geometry, growth_rates, cell_types, species, properties, grid_levels,
+      obstacles, instructions, outputs, samples, workspace, change_ends, changes, streams, progress,
+      status, data, step);
   return cudaGetLastError();
 }
 

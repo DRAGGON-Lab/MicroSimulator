@@ -158,7 +158,7 @@ def _layout_pressure(width: float) -> float:
                 resolved_flow=True,
             )
         )
-        .carrying(ms.Signal("dye"))
+        .carrying(ms.Signal("dye"), ms.Medium(diffusion=400.0))
         .resolved_at((1.0, 1.0, 1.0))
     )
     model = (
@@ -191,7 +191,7 @@ def test_a_layout_states_the_distance_to_the_ends_of_a_narrow_port() -> None:
                 resolved_flow=True,
             )
         )
-        .carrying(ms.Signal("dye"))
+        .carrying(ms.Signal("dye"), ms.Medium(diffusion=400.0))
         .resolved_at((2.0, 2.0, 2.0))
     )
     model = ms.Model.builder("narrow").inside(environment).without_mechanics().build()

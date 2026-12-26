@@ -30,6 +30,8 @@ struct RateLaunch {
   // added volume.
   std::vector<device::float4> centers;
   std::vector<device::float4> geometry;
+  // Where each cell touches the fluid, and by how much. Empty without signals.
+  std::vector<device::float4> contacts;
   std::span<const float> growth_rates;
   std::span<const std::int32_t> cell_types;
   std::span<const float> properties;
@@ -55,8 +57,12 @@ struct RateLaunch {
 // Validates a rate step and lays out its launch. Throws what the CPU step
 // throws for the same inputs.
 [[nodiscard]] RateLaunch plan_rates(const WorldState& state, const SignalGrid* grid,
-                                    const RatePlan& plan, std::span<const float> previous_lengths,
+                                    std::span<const FluidContact> contacts, const RatePlan& plan,
+                                    std::span<const float> previous_lengths,
                                     std::span<const float> increments, float dt);
+
+// Each cell's touch with the fluid as the kernels read it, with the share in w.
+[[nodiscard]] std::vector<device::float4> device_contacts(std::span<const FluidContact> contacts);
 
 // A plan's instructions as the kernels read them.
 [[nodiscard]] std::vector<device::RateInstruction> device_instructions(

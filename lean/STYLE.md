@@ -4,7 +4,7 @@ Conventions for every module in the library. The aim is that a statement in Lean
 
 ## Layout
 
-Everything about a quantity is in one file: its definition, its theorems, and its worked examples, in that order. Files are grouped into directories by subject, `Flow/Resolved/`, `Mechanics/Contact/`, and the subjects are ordered so that each imports only those before it: `Grid`, `Device`, `Cells`, `Growth`, `Transport`, `Flow`, `Mechanics`, `Coupling`. The modules beside those directories, such as `Calculus` and `WeightedGraph`, come before them all. `scripts/check_layering.py` fails on an import that breaks the order.
+Everything about a quantity is in one file: its definition, its theorems, and its worked examples, in that order. Files are grouped into directories by subject, `Flow/Resolved/`, `Mechanics/Contact/`, and the subjects are ordered so that each imports only those before it: `Foundations`, `Grid`, `Device`, `Cells`, `Growth`, `Transport`, `Flow`, `Mechanics`, `Coupling`, `Document`, `WellPosedness`. `scripts/check_layering.py` fails on an import that breaks the order.
 
 Nothing in the library describes the engine's code. A docstring does not name a kernel, a source file, or a backend, and a definition is written the way that best shows what the quantity is, whatever order the engine computes it in.
 

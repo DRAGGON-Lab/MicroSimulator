@@ -9,6 +9,7 @@
       "media": [
         {
           "signal": "AHL",
+          "diffusion": 1,
           "inlet": {
             "times": [
               1,

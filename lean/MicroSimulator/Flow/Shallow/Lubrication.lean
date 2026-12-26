@@ -1,6 +1,6 @@
 module
 
-public import MicroSimulator.Calculus /- div_comp_smul, div_gradient -/
+public import MicroSimulator.Foundations.Calculus /- div_comp_smul, div_gradient -/
 public import MicroSimulator.Flow.Shallow.PlanePoiseuille /- planePoiseuille, its flux -/
 public import Mathlib.Analysis.SpecialFunctions.Integrals.Basic /- integral_id, integral_pow -/
 
@@ -32,9 +32,6 @@ The fluid does not slip at the roof, so nothing crosses the roof exactly when th
 
 which is the equation of `Shallow` in one dimension. The shallow equation is therefore the
 condition that the roof is closed, for a fluid that obeys the Stokes equations across a thin gap.
-The shallow solver's reconstruction of a velocity field makes the same step on the grid: it
-rebuilds the vertical fluxes from the closed floor, and the roof is closed where the column
-balances.
 -/
 
 @[expose] public section

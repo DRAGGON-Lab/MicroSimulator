@@ -39,7 +39,7 @@ def _channel(
             ports=[inlet, ms.Port(ms.GridFace.Y_UPPER, 0.0, 20.0)],
             resolved_flow=resolved,
         )
-    ).carrying(ms.Signal("dye"))
+    ).carrying(ms.Signal("dye"), ms.Medium(diffusion=400.0))
     if fluid is not None:
         environment = environment.with_fluid(fluid)
     if spacing is not None:

@@ -20,6 +20,9 @@ endif()
 set(MICROSIMULATOR_HOST_COMPUTE
   # Contact graphs are built on the host from each backend's contact list.
   "cpp/core/contact_graph.cpp"
+  # Where each cell touches the fluid of a grid. The walk also finds the cells
+  # that lie outside the lattice, before any backend starts a step.
+  "cpp/core/fluid_contact.cpp"
   # The CPU backend's signal transport.
   "cpp/core/signals.cpp"
   # Flow-system assembly and the reduction of shallow flow, before a solve.

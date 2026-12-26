@@ -78,7 +78,8 @@ ReactionPlan::ReactionPlan(const CellRulePlan& propensities,
                    propensities.property_count(), std::move(ordered), std::move(outputs));
 }
 
-void validate_reactions(const WorldState& state, const SignalGrid* grid, const ReactionPlan& plan,
+void validate_reactions(const WorldState& state, const SignalGrid* grid,
+                        std::span<const FluidContact> contacts, const ReactionPlan& plan,
                         std::span<const std::uint64_t> streams, float dt) {
   if (!std::isfinite(dt) || dt < 0.0F) {
     throw std::invalid_argument("reaction step must be finite and non-negative");
@@ -86,7 +87,7 @@ void validate_reactions(const WorldState& state, const SignalGrid* grid, const R
   if (streams.size() != state.size()) {
     throw std::invalid_argument("reactions need one random stream per cell");
   }
-  validate_cell_rules(state, grid, plan.propensities());
+  validate_cell_rules(state, grid, contacts, plan.propensities());
 }
 
 }  // namespace microsimulator

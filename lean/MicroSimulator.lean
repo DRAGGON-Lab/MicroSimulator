@@ -1,9 +1,7 @@
 module
 
-public import MicroSimulator.Calculus
-public import MicroSimulator.Coordinates
+public import MicroSimulator.Foundations
 public import MicroSimulator.Grid
-public import MicroSimulator.WeightedGraph
 public import MicroSimulator.Example
 public import MicroSimulator.Device
 public import MicroSimulator.Cells
@@ -12,6 +10,8 @@ public import MicroSimulator.Transport
 public import MicroSimulator.Flow
 public import MicroSimulator.Mechanics
 public import MicroSimulator.Coupling
+public import MicroSimulator.Document
+public import MicroSimulator.WellPosedness
 
 /-!
 # MicroSimulator

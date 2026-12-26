@@ -93,7 +93,7 @@ The rate scale sets the period. Growth defines the unit of time, so what matters
 
 The diffusion coefficient of AHL decides whether the trap oscillates as one. A patch of colony stays in phase with its neighbors only within about $\sqrt{D \cdot \text{period}}$ of them. With a period near one time unit and a trap 120 micrometers deep, $D$ has to be on the order of ten thousand. With a smaller value the trap breaks into patches that keep their own time.
 
-At seed 42 the trap is quiet while the colony grows, pulses first near $t = 19$ when it holds about two thousand cells, and then pulses about every 1.1 time units for as long as the run continues, with the front and back of the trap rising and falling together. A period of 1.1 time units is roughly 1.6 doublings. No single cell keeps this clock. The population starts it once it is dense enough for its signal to accumulate.
+No single cell keeps this clock. The population can start it only once it is dense enough for its signal to accumulate, so the trap is quiet while the colony grows. At seed 42 the highest AHL in the device is a tenth of the threshold at $t = 10.6$, where the trap holds two thousand cells, and the first pulse comes near $t = 13.8$ with the trap full at about two thousand seven hundred. The pulses then repeat every 1.15 time units for as long as the run continues. The colony doubles in about one time unit at this nutrient supply, so a cycle of the clock is close to a doubling. The back of the trap, which the stream reaches last, peaks about half again as high as the mouth and a step or two ahead of it, and the two rise and fall together.
 
 ### Why removal is declared as degradation
 

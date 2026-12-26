@@ -21,7 +21,8 @@ microsimulator::RateInstruction species(std::uint32_t index) {
 }
 
 void test_dilution_precedes_simultaneous_euler_update() {
-  microsimulator::Simulation simulation({.backend = microsimulator::Backend::cpu(), .reserved_capacity = 1, .species_count = 2});
+  microsimulator::Simulation simulation(
+      {.backend = microsimulator::Backend::cpu(), .reserved_capacity = 1, .species_count = 2});
   microsimulator::CellInit cell;
   cell.length = 2.0F;
   cell.radius = 0.5F;
@@ -38,8 +39,7 @@ void test_dilution_precedes_simultaneous_euler_update() {
       .first = 1,
       .second = 2,
   });
-  simulation.set_rate_plan(
-      microsimulator::RatePlan(2, 0, 0, std::move(instructions), {0, 3}, {}));
+  simulation.set_rate_plan(microsimulator::RatePlan(2, 0, 0, std::move(instructions), {0, 3}, {}));
   simulation.step(0.25F);
 
   const auto result = simulation.cell(id);
@@ -51,7 +51,8 @@ void test_dilution_precedes_simultaneous_euler_update() {
 }
 
 void test_division_preserves_concentration_and_schema() {
-  microsimulator::Simulation simulation({.backend = microsimulator::Backend::cpu(), .species_count = 2});
+  microsimulator::Simulation simulation(
+      {.backend = microsimulator::Backend::cpu(), .species_count = 2});
   microsimulator::CellInit cell;
   cell.length = 4.0F;
   cell.species = {1.25F, -0.5F};
@@ -69,7 +70,8 @@ void test_division_preserves_concentration_and_schema() {
 }
 
 void test_invalid_species_contracts_fail_explicitly() {
-  microsimulator::Simulation simulation({.backend = microsimulator::Backend::cpu(), .species_count = 2});
+  microsimulator::Simulation simulation(
+      {.backend = microsimulator::Backend::cpu(), .species_count = 2});
   microsimulator::CellInit cell;
   cell.species = {1.0F};
   bool rejected = false;

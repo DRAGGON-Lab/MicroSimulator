@@ -24,7 +24,7 @@ The time step has to resolve a run. A cell tumbles at most once in a step, at it
 
 A cell moves by pushing the fluid backward, and `swims` states the speed that push gives a cell that nothing else resists. A wall or a crowd of neighbors can therefore stop a swimmer, which then goes on pushing with a thrust of its drag times its speed, about 0.3 pN for *E. coli* in water. In a flow a cell moves at the sum of the fluid's velocity and its own, and the shear turns it as it turns any rod. [Mechanics](../engine/mechanics.md#cells-that-swim) gives the balance of forces.
 
-Give the model its fluid's viscosity in units that match its time, as `with_fluid(ms.Fluid(viscosity=1.0e-3))` does for water with time in seconds. The viscosity does not change the speed of a free swimmer, and it sets how hard one pushes.
+State the fluid's viscosity in Pa·s, as `with_fluid(ms.Fluid(viscosity=1.0e-3))` does for water. The engine converts it to the model's time unit, so the same number serves a model in seconds and one in minutes. The viscosity does not change the speed of a free swimmer, and it sets how hard one pushes.
 
 ## Climbing a gradient
 

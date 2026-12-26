@@ -58,13 +58,15 @@ class ReactionPlan {
 
 // Checks a step of reactions: the plan fits the state and the grid, there is
 // one stream per cell, and the step is finite and not negative.
-void validate_reactions(const WorldState& state, const SignalGrid* grid, const ReactionPlan& plan,
+void validate_reactions(const WorldState& state, const SignalGrid* grid,
+                        std::span<const FluidContact> contacts, const ReactionPlan& plan,
                         std::span<const std::uint64_t> streams, float dt);
 
 // Plays every cell's reactions out over `dt`, one at a time, while all but the
 // counts holds still. Each cell draws its random numbers from its own stream.
 // A step that throws changes nothing.
-void advance_reactions_cpu(WorldState& state, const SignalGrid* grid, const ReactionPlan& plan,
+void advance_reactions_cpu(WorldState& state, const SignalGrid* grid,
+                           std::span<const FluidContact> contacts, const ReactionPlan& plan,
                            std::span<const std::uint64_t> streams, float dt);
 
 }  // namespace microsimulator

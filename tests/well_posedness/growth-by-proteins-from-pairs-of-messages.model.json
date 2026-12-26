@@ -1,0 +1,97 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "growth-by-proteins-from-pairs-of-messages"
+  },
+  "spec": {
+    "strains": [
+      {
+        "name": "cell",
+        "growth": {
+          "op": "Multiply",
+          "args": [
+            0.01,
+            {
+              "property": "p"
+            }
+          ]
+        },
+        "reactions": [
+          {
+            "changes": [
+              {
+                "name": "m",
+                "value": 1
+              }
+            ],
+            "propensity": 2
+          },
+          {
+            "changes": [
+              {
+                "name": "p",
+                "value": 1
+              }
+            ],
+            "propensity": {
+              "op": "Multiply",
+              "args": [
+                {
+                  "property": "m"
+                },
+                {
+                  "property": "m"
+                }
+              ]
+            }
+          },
+          {
+            "changes": [
+              {
+                "name": "m",
+                "value": -1
+              }
+            ],
+            "propensity": {
+              "op": "Multiply",
+              "args": [
+                5,
+                {
+                  "property": "m"
+                }
+              ]
+            }
+          },
+          {
+            "changes": [
+              {
+                "name": "p",
+                "value": -1
+              }
+            ],
+            "propensity": {
+              "property": "p"
+            }
+          }
+        ],
+        "initialProperties": [
+          {
+            "name": "m",
+            "value": {
+              "type": "Constant",
+              "value": 1
+            }
+          },
+          {
+            "name": "p",
+            "value": {
+              "type": "Constant",
+              "value": 10
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

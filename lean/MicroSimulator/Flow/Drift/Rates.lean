@@ -1,6 +1,6 @@
 module
 
-public import MicroSimulator.Coordinates /- dotThree, crossThree, unitVector -/
+public import MicroSimulator.Foundations.Coordinates /- dotThree, crossThree, unitVector -/
 public import MicroSimulator.Flow.Drift.Jeffery /- jefferyRate, shapeFactor -/
 public import MicroSimulator.Flow.Drift.Sampling /- velocityAt, gradientAt -/
 public import MicroSimulator.Grid.Examples /- scatter -/
@@ -10,8 +10,8 @@ public import Mathlib.LinearAlgebra.CrossProduct /- a ⨯₃ b -/
 /-!
 # The drift of a free cell
 
-A cell that nothing holds is carried by the flow. Its center `x` moves with the velocity `u` of the
-fluid, and its axis `p` turns at Jeffery's rate,
+A cell that nothing holds is carried by the flow. Its center `x` moves with the velocity `u` that
+it feels around it, the mean of `Sampling`, and its axis `p` turns at Jeffery's rate,
 
   `dx/dt = u(x)`,   `dp/dt = Ω p + λ (E p - ⟪p, E p⟫ p)`.
 
@@ -62,11 +62,19 @@ its gradient `G`; none where the axis has no direction. -/
 def driftRates [LT K] [DecidableLT K] (root : K → K) (u : (Fin 3 → K) → Fin 3 → K)
     (G : (Fin 3 → K) → Fin 3 → Fin 3 → K) (Δt L r : K) (x p : Fin 3 → K) :
     Option ((Fin 3 → K) × (Fin 3 → K)) :=
-  let middle := midpoint u Δt x
-  let turned i := p i + turningRate (rodShape L r) (G x) p i * (Δt / 2)
-  let d := turningRate (rodShape L r) (G middle) (unitVector root turned)
-  if 0 < dotThree turned turned then
-    some (u middle, crossThree p d)
+  -- each vector is worked out once, and not again for each use of a component
+  let kept (v : Fin 3 → K) : Vector K 3 := .ofFn v
+  let turning (y q : Vector K 3) : Vector K 3 :=
+    let gradient : Vector (Vector K 3) 3 := .ofFn fun i => kept (G y.get i)
+    kept (turningRate (rodShape L r) (fun i => (gradient.get i).get) q.get)
+  let middle := kept (midpoint u Δt x)
+  let start := turning (kept x) (kept p)
+  let turned := kept fun i => p i + start.get i * (Δt / 2)
+  let unit := kept (unitVector root turned.get)
+  let d := turning middle unit
+  let velocity := kept (u middle.get)
+  if 0 < dotThree turned.get turned.get then
+    some (velocity.get, crossThree p d.get)
   else none
 
 end Definitions
@@ -151,10 +159,9 @@ structure DriftingCell where
 /-- **The drift of cells**, worked out on a grid. A cell that is held has none. -/
 def driftOf (g : FluidGrid ℚ) (name : String) (origin : Fin 3 → ℚ) (u : g.shape.Face → ℚ)
     (Δt : ℚ) (cells : List DriftingCell) : Example :=
-  let floor (a : Rounded) : ℕ := ⌊a.value⌋₊
   let rates (cell : DriftingCell) : List Rounded :=
-    let found := driftRates Rounded.sqrt (g.rounded.velocityAt floor (origin ·) (u ·))
-      (g.rounded.gradientAt floor (origin ·) (u ·)) Δt cell.L cell.r (cell.x ·) (cell.p ·)
+    let found := driftRates Rounded.sqrt (g.rounded.velocityAt (origin ·) (u ·) cell.r)
+      (g.rounded.gradientAt (origin ·) (u ·) cell.r) Δt cell.L cell.r (cell.x ·) (cell.p ·)
     match if cell.held then none else found with
     | some (v, w) => [v 0, v 1, v 2, w 0, w 1, w 2]
     | none => List.replicate 6 0
@@ -168,14 +175,15 @@ def driftOf (g : FluidGrid ℚ) (name : String) (origin : Fin 3 → ℚ) (u : g.
     answers := [("velocity and angular velocity", .ofList (cells.flatMap rates))] }
 
 /-- **The worked examples of the drift.** Where the velocity varies from face to face the step is
-zero, so that the cells are sampled where they stand. The shears have a step, and the axes in them
-are chosen so that the square roots at the midpoint are rational. -/
+zero, so that the cells are sampled where they stand. The shears have a step. Their cells lie where
+all of their tents are over the shear, which they then feel as it is, and their axes are chosen so
+that the square roots at the midpoint are rational. -/
 def driftExamples : List Example :=
   let varied {s : Shape} (x : s.Face) : ℚ := scatter 41 x.1 x.2 / 8 - 5 / 2
   let shear {s : Shape} (x : s.Face) : ℚ :=
-    ![3 / 4 * Lattice.coordinate x.2 1, 1 / 2, 1 / 4] x.1
+    (![3 / 4 * (Lattice.coordinate x.2 1 : ℚ), 1 / 2, 1 / 4] : Fin 3 → ℚ) x.1
   let crossShear {s : Shape} (x : s.Face) : ℚ :=
-    ![1 / 2, 15 / 32 * Lattice.coordinate x.2 0, 1 / 4] x.1
+    (![1 / 2, 15 / 32 * (Lattice.coordinate x.2 0 : ℚ), 1 / 4] : Fin 3 → ℚ) x.1
   let box := device ⟨4, 3, 3⟩ ![1 / 2, 1, 1 / 4] fun _ _ _ => false
   let channel := device ⟨5, 4, 2⟩ ![1 / 2, 1 / 2, 1] fun x y z =>
     (x == 2 && (y == 1 || y == 2)) || ((x == 4 || x == 1) && y == 3 && z == 1)
@@ -201,16 +209,14 @@ def driftExamples : List Example :=
     layer.driftOf "a shear" 0 shear 4 [
       { x := ![1 / 2, 2, 0], p := ![1, 0, 0], L := 0, r := 1 / 2 },
       { x := ![1 / 4, 3, 1], p := ![0, 1, 0], L := 0, r := 1 / 4 },
-      { x := ![3 / 4, -1 / 2, 1 / 2], p := ![1, 0, 0], L := 3 / 2, r := 1 / 4 },
-      { x := ![1 / 4, -1 / 2, 0], p := ![0, 1, 0], L := 1, r := 1 / 2 },
       { x := ![1 / 2, 3, -1], p := ![0, 0, 1], L := 1, r := 1 / 4 },
-      { x := ![5 / 4, 11 / 2, 0], p := ![0, -1, 0], L := 2, r := 1 / 2 }],
-    posts.driftOf "a shear past posts" 0 shear 4 [
-      { x := ![1 / 4, 1, 0], p := ![1, 0, 0], L := 0, r := 1 / 2 },
+      { x := ![5 / 4, 5 / 2, 0], p := ![0, 0, -1], L := 2, r := 1 / 4 }],
+    posts.driftOf "a shear past posts, no step" 0 shear 0 [
       { x := ![2, -1 / 2, 0], p := ![1, 0, 0], L := 3 / 2, r := 1 / 4 },
-      { x := ![3 / 4, 3 / 2, 0], p := ![0, 1, 0], L := 0, r := 1 / 2 }],
+      { x := ![3 / 4, 3 / 2, 0], p := ![0, 1, 0], L := 0, r := 1 / 2 },
+      { x := ![9 / 4, 2, 0], p := ![0, 1, 0], L := 2, r := 1 / 2 }],
     across.driftOf "a shear along the other axis" 0 crossShear 4 [
-      { x := ![3 / 2, 1 / 2, 0], p := ![1, 0, 0], L := 1, r := 1 / 2 }]]
+      { x := ![2, 1 / 2, 0], p := ![1, 0, 0], L := 1, r := 1 / 2 }]]
 
 end FluidGrid
 

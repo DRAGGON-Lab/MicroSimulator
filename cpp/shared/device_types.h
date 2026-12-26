@@ -45,6 +45,8 @@ struct ContactRowData {
   uint block;
   // Reference displacement for the residual, on the first row of a link.
   float link_scale;
+  // The share of a full contact's force that a contact pushes with.
+  float weight;
 };
 
 // A group of links that hold one pole of a cell to a surface, or a joint of a
@@ -261,9 +263,9 @@ struct ExternalContactData {
 };
 
 // One contact between a cell and a constraint: the point on the cell's
-// surface with the separation in w, the normal out of the constraint, the
-// cell's slot, the constraint's index among the constraints in ascending id
-// order, and the location on the rod.
+// surface with the separation in w, the normal out of the constraint with the
+// contact's weight in w, the cell's slot, the constraint's index among the constraints in ascending
+// id order, and the location on the rod.
 struct ExternalContactRecord {
   float4 point;
   float4 normal;
@@ -288,19 +290,22 @@ struct CellContactData {
 };
 
 // One contact between two cells: the point on the first cell's surface with
-// the separation in w, the unit normal from the first cell to the second,
-// the two slots, and the contact's ordinal among the pair's contact points.
+// the separation in w, the unit normal from the first cell to the second with
+// the share of a full contact's force that it pushes with in w,
+// the two slots, the contact's ordinal among the pair's contact points, and the
+// gap between the two cells where they come nearest.
 struct CellContactRecord {
   float4 point;
   float4 normal;
   uint first;
   uint second;
   uint ordinal;
-  uint padding;
+  float gap;
 };
 
 // A contact a substep's rows are made from: the point on the first cell's
-// surface with the separation in w, the unit normal, the first cell's
+// surface with the separation in w, the unit normal with the contact's weight
+// in w, the first cell's
 // slot, the second cell's slot or 0xffffffff for a wall, and the partner that
 // identifies the contact from one substep to the next, the second slot or the
 // constraint id, as two words.

@@ -105,27 +105,30 @@ Expr growth_yield(float yield) {
   return cell::volume_change_rate / yield;
 }
 
-Trigger on_contact_with(std::initializer_list<Strain> neighbors, float probability) {
+Trigger on_contact_with(std::initializer_list<Strain> neighbors, float rate, float reach) {
   std::vector<std::string> names;
   names.reserve(neighbors.size());
   for (const auto& neighbor : neighbors) {
     names.push_back(neighbor.name());
   }
-  return on_contact_with(std::move(names), probability);
+  return on_contact_with(std::move(names), rate, reach);
 }
 
-Trigger on_contact_with(std::vector<std::string> neighbors, float probability) {
-  if (!std::isfinite(probability) || probability < 0.0F || probability > 1.0F) {
-    throw ModelError("a contact probability must lie between zero and one");
+Trigger on_contact_with(std::vector<std::string> neighbors, float rate, float reach) {
+  if (!std::isfinite(rate) || rate < 0.0F) {
+    throw ModelError("a contact rate must be finite and non-negative");
+  }
+  if (!std::isfinite(reach) || reach <= 0.0F) {
+    throw ModelError("the reach of a contact must be finite and positive");
   }
   if (neighbors.empty()) {
     throw ModelError("a contact trigger needs at least one neighboring strain");
   }
-  return {.neighbors = std::move(neighbors), .probability = probability, .condition = {}};
+  return {.neighbors = std::move(neighbors), .rate = rate, .reach = reach, .condition = {}};
 }
 
 Trigger when(Expr condition) {
-  return {.neighbors = {}, .probability = 0.0F, .condition = std::move(condition)};
+  return {.neighbors = {}, .condition = std::move(condition)};
 }
 
 Strain::Strain(std::string name) {
@@ -283,8 +286,8 @@ Strain& Strain::chains(float strength) {
 }
 
 Strain& Strain::slows_diffusion(float inside) {
-  if (!(inside >= 0.0F && inside <= 1.0F)) {
-    throw ModelError("the diffusivity inside a cell must be a share, from zero to one");
+  if (!(inside > 0.0F && inside <= 1.0F)) {
+    throw ModelError("the diffusivity inside a cell must be a share, above zero and at most one");
   }
   rules_.diffusion_inside = inside;
   return *this;

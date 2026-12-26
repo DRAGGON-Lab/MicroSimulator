@@ -22,22 +22,25 @@ class CpuBackend final : public ComputeBackend {
   }
 
   std::optional<SignalSolveReport> advance_rates(WorldState& state, SignalGrid* grid,
+                                                 std::span<const FluidContact> contacts,
                                                  const RatePlan& plan,
                                                  std::span<const float> previous_lengths,
                                                  std::span<const float> increments,
                                                  float dt) override {
-    return advance_rates_cpu(state, grid, plan, previous_lengths, increments, dt);
+    return advance_rates_cpu(state, grid, contacts, plan, previous_lengths, increments, dt);
   }
 
   [[nodiscard]] std::vector<float> evaluate_cell_rules(const WorldState& state,
                                                        const SignalGrid* grid,
+                                                       std::span<const FluidContact> contacts,
                                                        const CellRulePlan& plan) override {
-    return evaluate_cell_rules_cpu(state, grid, plan);
+    return evaluate_cell_rules_cpu(state, grid, contacts, plan);
   }
 
-  void advance_reactions(WorldState& state, const SignalGrid* grid, const ReactionPlan& plan,
+  void advance_reactions(WorldState& state, const SignalGrid* grid,
+                         std::span<const FluidContact> contacts, const ReactionPlan& plan,
                          std::span<const std::uint64_t> streams, float dt) override {
-    advance_reactions_cpu(state, grid, plan, streams, dt);
+    advance_reactions_cpu(state, grid, contacts, plan, streams, dt);
   }
 
   [[nodiscard]] detail::ContactStepDevice& contact_step_device() override {

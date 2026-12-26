@@ -1,0 +1,27 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "expression-by-a-logarithm"
+  },
+  "spec": {
+    "strains": [
+      {
+        "name": "cell",
+        "expression": [
+          {
+            "name": "A",
+            "value": {
+              "op": "Logarithm",
+              "args": [
+                {
+                  "species": "A"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

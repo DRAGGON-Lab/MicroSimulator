@@ -3,8 +3,8 @@
 A recipient colony and a donor colony grow toward each other. Where they
 meet, a recipient that touches a cell carrying the plasmid may receive it and
 become a transconjugant, which passes the plasmid on in the same way. The
-``transfer_probability`` model parameter is the chance of transfer per step
-for each such neighbor.
+``transfer_rate`` model parameter is the rate of transfer, per unit time, from
+each such neighbor.
 """
 
 from __future__ import annotations
@@ -16,16 +16,15 @@ import microsimulator as ms
 from microsimulator.checkpoint import JSONValue
 
 
-def _probability(parameters: Mapping[str, JSONValue]) -> float:
-    value = parameters.get("transfer_probability", 0.1)
+def _rate(parameters: Mapping[str, JSONValue]) -> float:
+    value = parameters.get("transfer_rate", 5.0)
     if (
         not isinstance(value, int | float)
         or isinstance(value, bool)
         or not math.isfinite(value)
         or value < 0.0
-        or value > 1.0
     ):
-        raise ValueError("transfer_probability must be finite and in [0, 1]")
+        raise ValueError("transfer_rate must be finite and non-negative")
     return float(value)
 
 
@@ -41,11 +40,11 @@ def _strain(name: str) -> ms.Strain:
 
 
 def build(context: ms.ModelContext) -> ms.Model:
-    transfer_probability = _probability(context.parameters)
+    transfer_rate = _rate(context.parameters)
     donor = _strain("donor")
     transconjugant = _strain("transconjugant")
     recipient = _strain("recipient").becomes(
-        transconjugant, ms.on_contact_with([donor, transconjugant], transfer_probability)
+        transconjugant, ms.on_contact_with([donor, transconjugant], transfer_rate)
     )
     return (
         ms.Model.builder("conjugation")

@@ -229,7 +229,7 @@ def fixtures(backend, seed, dt):
         trace = Trace(simulation)
         overlaps = resolve(trace, dt)
         results[name] = dict(
-            classification="expected 3D contact behavior",
+            classification="rods whose centerlines meet do not push on each other",
             mechanics=engine_mechanics(),
             contact_normals=normals,
             overlap_by_step=overlaps,

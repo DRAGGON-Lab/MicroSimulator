@@ -1,0 +1,51 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "reservoir-that-is-fed-enough"
+  },
+  "spec": {
+    "strains": [
+      {
+        "name": "cell"
+      }
+    ],
+    "environment": {
+      "device": {
+        "type": "Chamber",
+        "lattice": {
+          "shape": [
+            20,
+            20,
+            4
+          ]
+        },
+        "wallsBlockSignals": true,
+        "ports": [
+          {
+            "side": "XLower",
+            "speed": 5,
+            "reservoir": "tank"
+          },
+          {
+            "side": "XUpper",
+            "pressure": 0
+          }
+        ]
+      },
+      "media": [
+        {
+          "signal": "S",
+          "diffusion": 10
+        }
+      ],
+      "reservoirs": [
+        {
+          "name": "tank",
+          "volume": 1000,
+          "feedFlow": 100000
+        }
+      ]
+    }
+  }
+}

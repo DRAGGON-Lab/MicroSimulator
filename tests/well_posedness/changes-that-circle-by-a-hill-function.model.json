@@ -1,0 +1,117 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "changes-that-circle-by-a-hill-function"
+  },
+  "spec": {
+    "strains": [
+      {
+        "name": "a",
+        "expression": [
+          {
+            "name": "A",
+            "value": 1
+          }
+        ],
+        "transitions": [
+          {
+            "target": "b",
+            "condition": {
+              "op": "Greater",
+              "args": [
+                {
+                  "op": "Divide",
+                  "args": [
+                    {
+                      "op": "Power",
+                      "args": [
+                        {
+                          "species": "A"
+                        },
+                        2
+                      ]
+                    },
+                    {
+                      "op": "Add",
+                      "args": [
+                        1,
+                        {
+                          "op": "Power",
+                          "args": [
+                            {
+                              "species": "A"
+                            },
+                            2
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                0.5
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "b",
+        "expression": [
+          {
+            "name": "A",
+            "value": {
+              "op": "Subtract",
+              "args": [
+                0,
+                {
+                  "species": "A"
+                }
+              ]
+            }
+          }
+        ],
+        "transitions": [
+          {
+            "target": "a",
+            "condition": {
+              "op": "Less",
+              "args": [
+                {
+                  "op": "Divide",
+                  "args": [
+                    {
+                      "op": "Power",
+                      "args": [
+                        {
+                          "species": "A"
+                        },
+                        2
+                      ]
+                    },
+                    {
+                      "op": "Add",
+                      "args": [
+                        1,
+                        {
+                          "op": "Power",
+                          "args": [
+                            {
+                              "species": "A"
+                            },
+                            2
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                0.3
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

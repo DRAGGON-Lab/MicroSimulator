@@ -30,6 +30,7 @@ enum class DrawPurpose : std::uint32_t {
   reaction = 12,
   share = 13,
   shedding = 14,
+  anchor = 15,
 };
 
 struct DrawKey {

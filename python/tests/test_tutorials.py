@@ -40,7 +40,7 @@ _MODELS: tuple[tuple[str, dict[str, JSONValue]], ...] = (
     ("filament.py", {}),
     ("biofilm.py", {}),
     ("plasmid_segregation.py", {"copies_per_cell": 10}),
-    ("conjugation.py", {"transfer_probability": 0.1}),
+    ("conjugation.py", {"transfer_rate": 5.0}),
     ("chemotaxis.py", {}),
     ("danino_clock.py", {}),
     ("biopixel_trap.py", {}),
@@ -193,11 +193,11 @@ def test_plasmid_tutorial_resume_is_exact(tmp_path: Path) -> None:
     assert _cells(resumed) == _cells(uninterrupted)
 
 
-@pytest.mark.parametrize(("probability", "transfers"), [(1.0, True), (0.0, False)])
+@pytest.mark.parametrize(("rate", "transfers"), [(50.0, True), (0.0, False)])
 def test_conjugation_tutorial_transfers_only_on_contact(
-    probability: float, transfers: bool
+    rate: float, transfers: bool
 ) -> None:
-    model, _ = _build("conjugation.py", 29, {"transfer_probability": probability})
+    model, _ = _build("conjugation.py", 29, {"transfer_rate": rate})
     recipient, donor, transconjugant = (ms.Strain(name) for name in model.strain_names)
     assert (recipient.name, donor.name) == ("recipient", "donor")
 

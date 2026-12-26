@@ -118,7 +118,7 @@ void def_environment_verbs(nb::class_<Device>& bound) {
       [](const Device& self, const ms::Signal& signal, const ms::Medium& medium) {
         return self.carrying(signal, medium);
       },
-      "signal"_a, "medium"_a = ms::Medium{});
+      "signal"_a, "medium"_a);
   bound.def(
       "removing_cells_where",
       [](const Device& self, const ms::Expr& condition) {
@@ -303,14 +303,14 @@ void bind_model(nb::module_& module) {
   auto strain = nb::class_<ms::Strain>(module, "Strain");
   module.def(
       "on_contact_with",
-      [](const std::vector<ms::Strain>& neighbors, float probability) {
+      [](const std::vector<ms::Strain>& neighbors, float rate, float reach) {
         std::vector<std::string> names;
         for (const auto& neighbor : neighbors) {
           names.push_back(neighbor.name());
         }
-        return ms::on_contact_with(std::move(names), probability);
+        return ms::on_contact_with(std::move(names), rate, reach);
       },
-      "neighbors"_a, "probability"_a);
+      "neighbors"_a, "rate"_a, "reach"_a = ms::contact_reach);
   module.def("when", [](const ms::Expr& condition) { return ms::when(condition); }, "condition"_a);
 
   // Each verb returns the strain it was called on, so verbs chain.
@@ -504,7 +504,7 @@ void bind_model(nb::module_& module) {
                                   .outlet = outlet,
                                   .initial = initial};
           },
-          "diffusion"_a = 0.0F, "inlet"_a = 0.0F, "outlet"_a = 0.0F, "initial"_a = 0.0F);
+          "diffusion"_a, "inlet"_a = 0.0F, "outlet"_a = 0.0F, "initial"_a = 0.0F);
 
   nb::class_<ms::Lattice>(module, "Lattice")
       .def(
@@ -562,7 +562,7 @@ void bind_model(nb::module_& module) {
           "carrying",
           [](ms::Environment& self, const ms::Signal& what,
              const ms::Medium& medium) -> ms::Environment& { return self.carrying(what, medium); },
-          "signal"_a, "medium"_a = ms::Medium{}, env_verb)
+          "signal"_a, "medium"_a, env_verb)
       .def(
           "removing_cells_where",
           [](ms::Environment& self, const ms::Expr& condition) -> ms::Environment& {
@@ -765,6 +765,7 @@ void bind_model(nb::module_& module) {
       .def_ro("divisions", &ms::StepReport::divisions)
       .def_ro("removals", &ms::StepReport::removals)
       .def_ro("transitions", &ms::StepReport::transitions)
+      .def_ro("cells_in_walls", &ms::StepReport::cells_in_walls)
       .def_ro("flow_resolved", &ms::StepReport::flow_resolved)
       .def_ro("flow_coupling_residual", &ms::StepReport::flow_coupling_residual)
       .def_ro("fluid_force", &ms::StepReport::fluid_force)

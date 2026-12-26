@@ -12,17 +12,19 @@ import MicroSimulator.Flow.Ports.Combination
 import MicroSimulator.Flow.Drift.Rates
 import MicroSimulator.Growth.GrowthStep
 import MicroSimulator.Growth.Species
-import MicroSimulator.Mechanics.Contact.Substep
+import MicroSimulator.Mechanics.Contact.Problem.Substep
 import MicroSimulator.Mechanics.Links
-import MicroSimulator.Transport.LatticeStep
+import MicroSimulator.Transport.Scheme.LatticeStep
 
 /-!
 # Writing the worked examples
 
 `lake exe write_examples ../tests/examples` evaluates the worked examples and writes them as JSON,
 one file for each quantity, for the engine's tests to read. Each number is an exact rational, `p`
-or `p/q`. A field is written by position: the sites as an array over `x`, of arrays over `y`, of
-arrays over `z`, and the faces as one such array for each velocity component.
+or `p/q`, except an answer that binary64 cannot hold as such a pair, which is rounded. A scale
+bounds an error, and one that binary64 cannot hold as such a pair is written as a slightly larger
+number that it can. A field is written by position: the sites as an array over `x`, of arrays over
+`y`, of arrays over `z`, and the faces as one such array for each velocity component.
 -/
 
 open Lean MicroSimulator
@@ -54,15 +56,26 @@ def files : List (String × List Example) := [
 
 def number (a : ℚ) : Json := toString a
 
-def byPosition {nx ny nz : ℕ} (f : Lattice nx ny nz → ℚ) : Json :=
+/-- The number itself where binary64 holds its two parts exactly, and otherwise the nearest multiple
+of `2⁻⁴⁰`. The difference is far below what binary32 resolves, and an answer that is compared in
+binary64 has to be one that it holds. -/
+def answerNumber (a : ℚ) : Json :=
+  if max a.num.natAbs a.den ≤ 2 ^ 53 then number a else number (round (a * 2 ^ 40) / 2 ^ 40)
+
+/-- The number itself where binary64 holds its two parts exactly, and otherwise the next multiple of
+`2⁻²⁰` above it. -/
+def scaleNumber (a : ℚ) : Json :=
+  if max a.num.natAbs a.den ≤ 2 ^ 53 then number a else number (⌈a * 2 ^ 20⌉ / 2 ^ 20)
+
+def byPosition (number : ℚ → Json) {nx ny nz : ℕ} (f : Lattice nx ny nz → ℚ) : Json :=
   let each {n : ℕ} (g : Fin n → Json) : Json := .arr (Array.ofFn g)
   each fun x => each fun y => each fun z => number (f (x, y, z))
 
-def quantity {s : Shape} : Quantity s → Json
+def quantity (number : ℚ → Json) {s : Shape} : Quantity s → Json
   | .number a => number a
-  | .sites f => byPosition f
-  | .faces f => .mkObj [("x", byPosition fun i => f ⟨0, i⟩), ("y", byPosition fun i => f ⟨1, i⟩),
-      ("z", byPosition fun i => f ⟨2, i⟩)]
+  | .sites f => byPosition number f
+  | .faces f => .mkObj [("x", byPosition number fun i => f ⟨0, i⟩),
+      ("y", byPosition number fun i => f ⟨1, i⟩), ("z", byPosition number fun i => f ⟨2, i⟩)]
   | .list a => .arr (a.map number).toArray
 
 /-- An equation, with each coefficient under the place of its unknown: the component and position of
@@ -78,9 +91,10 @@ def exampleJson (e : Example) : Json := .mkObj <| ([
   ("name", e.name),
   ("shape", .arr #[e.shape.nx, e.shape.ny, e.shape.nz]),
   ("spacing", .arr (Array.ofFn fun axis => number (e.h axis))),
-  ("inputs", .mkObj (e.inputs.map fun (name, q) => (name, quantity q))),
+  ("inputs", .mkObj (e.inputs.map fun (name, q) => (name, quantity number q))),
   ("answers", .mkObj (e.answers.map fun (name, a) =>
-    (name, .mkObj [("exact", quantity a.exact), ("scale", quantity a.scale)])))]
+    (name, .mkObj [("exact", quantity answerNumber a.exact),
+      ("scale", quantity scaleNumber a.scale)])))]
     : List (String × Json)) ++
   if e.equations.isEmpty then [] else [("equations", .arr (e.equations.map equation).toArray)]
 

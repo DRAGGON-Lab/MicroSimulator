@@ -1,0 +1,32 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "invalid"
+  },
+  "spec": {
+    "strains": [
+      {
+        "name": "cell",
+        "exchange": [
+          {
+            "name": "S",
+            "value": -1
+          }
+        ]
+      }
+    ],
+    "environment": {
+      "device": {
+        "type": "Dish",
+        "radius": 50
+      },
+      "media": [
+        {
+          "signal": "S",
+          "diffusion": 10
+        }
+      ]
+    }
+  }
+}

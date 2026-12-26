@@ -13,7 +13,7 @@
           { "side": "YUpper", "low": 10, "high": 20 }
         ]
       },
-      "media": [{ "signal": "dye" }]
+      "media": [{ "signal": "dye", "diffusion": 400 }]
     }
   }
 }

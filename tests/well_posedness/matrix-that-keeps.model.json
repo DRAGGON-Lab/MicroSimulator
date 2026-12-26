@@ -1,0 +1,24 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "matrix-that-keeps"
+  },
+  "spec": {
+    "strains": [
+      {
+        "name": "a",
+        "growth": 1,
+        "shedding": [
+          {
+            "name": "b",
+            "value": 1
+          }
+        ]
+      },
+      {
+        "name": "b"
+      }
+    ]
+  }
+}

@@ -1,0 +1,61 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "growth-by-a-share-of-counts"
+  },
+  "spec": {
+    "strains": [
+      {
+        "name": "cell",
+        "growth": {
+          "op": "Divide",
+          "args": [
+            {
+              "property": "m"
+            },
+            {
+              "op": "Add",
+              "args": [
+                {
+                  "property": "m"
+                },
+                {
+                  "property": "n"
+                }
+              ]
+            }
+          ]
+        },
+        "initialProperties": [
+          {
+            "name": "m",
+            "value": {
+              "type": "Constant",
+              "value": 3
+            }
+          },
+          {
+            "name": "n",
+            "value": {
+              "type": "Constant",
+              "value": 5
+            }
+          }
+        ],
+        "divisionLength": {
+          "type": "Constant",
+          "value": 3
+        },
+        "partitions": [
+          [
+            "m"
+          ],
+          [
+            "n"
+          ]
+        ]
+      }
+    ]
+  }
+}

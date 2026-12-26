@@ -19,6 +19,9 @@ struct CellRuleLaunch {
   // Each cell's position, and its length and radius in x and y.
   std::vector<device::float4> centers;
   std::vector<device::float4> geometry;
+  // Where each cell touches the fluid, and by how much. Empty when the plan
+  // samples no signal.
+  std::vector<device::float4> contacts;
   std::span<const float> growth_rates;
   std::span<const std::int32_t> cell_types;
   std::span<const float> species;
@@ -44,6 +47,7 @@ struct CellRuleLaunch {
 // Validates a plan against the state and lays out its launch. Throws what
 // the CPU evaluation throws for the same inputs.
 [[nodiscard]] CellRuleLaunch plan_cell_rules(const WorldState& state, const SignalGrid* grid,
+                                             std::span<const FluidContact> contacts,
                                              const CellRulePlan& plan);
 
 // Throws when a device reports that an output was not finite.

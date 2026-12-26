@@ -6,7 +6,10 @@ describe("the channels of a model", () => {
   it("are numbered in the order the specification states", () => {
     const symbols = symbolsOf({
       environment: {
-        media: [{ signal: "nutrient" }, { signal: "AHL" }],
+        media: [
+          { signal: "nutrient", diffusion: 40 },
+          { signal: "AHL", diffusion: 30 },
+        ],
         removal: { op: "Greater", args: [{ property: "age" }, 9] },
       },
       strains: [

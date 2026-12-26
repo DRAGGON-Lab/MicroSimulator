@@ -178,6 +178,42 @@ microsimulator::Simulation make_crowded_reference() {
   return simulation;
 }
 
+// Cells pressed into a block to every depth up to past their radius, and one
+// whose nearest fluid is out of reach.
+microsimulator::Simulation make_buried_reference() {
+  constexpr std::uint32_t cell_count = 300;
+  microsimulator::Simulation simulation({.backend = microsimulator::Backend::cpu(), .reserved_capacity = cell_count, .species_count = 1});
+  microsimulator::SignalGridSpec grid;
+  grid.signal_count = 1;
+  grid.shape = {.x = 13, .y = 11, .z = 5};
+  grid.origin = {0.0F, 0.0F, 0.0F};
+  grid.spacing = {0.5F, 0.5F, 0.5F};
+  grid.diffusion = {0.05F};
+  grid.obstacles.assign(grid.site_count(), 0);
+  for (std::size_t site = 7 * grid.shape.y * grid.shape.z; site < grid.site_count(); ++site) {
+    grid.obstacles[site] = 1;
+  }
+  std::vector<float> levels(grid.level_count());
+  for (std::size_t site = 0; site < levels.size(); ++site) {
+    levels[site] = grid.solid_site(site) ? 0.0F : 1.0F + (0.01F * static_cast<float>(site % 13));
+  }
+  simulation.configure_signal_grid(grid, std::move(levels));
+  simulation.add_box_constraint({.center = {6.25F, 2.5F, 1.0F}, .half_extents = {3.0F, 9.0F, 9.0F}});
+  for (std::uint32_t index = 0; index < cell_count; ++index) {
+    simulation.add_cell({.position = {3.0F + (0.005F * static_cast<float>(index)),
+                                      0.25F + (0.03F * static_cast<float>(index % 149)),
+                                      0.1F + (0.05F * static_cast<float>(index % 37))},
+                         .length = 2.0F,
+                         .radius = 1.0F,
+                         .species = {1.0F}});
+  }
+  using enum microsimulator::RateOp;
+  simulation.set_rate_plan(microsimulator::RatePlan(
+      1, 1, 0, {operation(signal, 0), operation(constant, 0, 0, 0.04F), operation(multiply, 0, 1)},
+      {0}, {2}));
+  return simulation;
+}
+
 void assert_close(const microsimulator::Simulation& actual,
                   const microsimulator::Simulation& expected) {
   assert(actual.time() == expected.time());
@@ -248,6 +284,7 @@ int main() {
   run_case(make_reference(), 0.5F);
   run_case(make_reference(true), 0.5F);
   run_case(make_crowded_reference(), 0.01F);
+  run_case(make_buried_reference(), 0.05F);
   // The van Leer scheme with cells exchanging on the grid.
   const auto van_leer = microsimulator::SignalAdvectionKind::van_leer;
   run_case(make_reference(false, van_leer), 0.5F);

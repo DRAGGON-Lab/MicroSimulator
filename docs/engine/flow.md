@@ -14,15 +14,19 @@ The engine does not check the divergence of a field. A divergence-free field con
 
 ## Shallow flow
 
-The shallow solver treats the device as a thin gap of varying height and solves for one pressure per column of fluid. For gap height $H$ and depth-averaged mobility $m$, the depth-integrated flux $\mathbf{q}$ and pressure $p$ satisfy
+The shallow solver treats the device as a thin gap of varying height and solves for a pressure alone. For the gap height $H(x, y)$ above each point of the floor and a mobility $m$ that depends on it, the velocity $\mathbf{u}$ and pressure $p$ satisfy
 
 $$
-\nabla_{xy} \cdot \mathbf{q} = 0, \qquad \mathbf{q} = -H\, m\, \nabla_{xy}\, p .
+\nabla \cdot \mathbf{u} = 0, \qquad \mathbf{u} = -m\, \nabla p, \qquad m = \frac{H^2}{12\,\mu} ,
 $$
 
-The mobility is proportional to $H^2$, which gives the cubic conductance $H^3$ of a thin gap, and drag lowers it, whether of cells or of a porous region, as [cells in the flow](#cells-in-the-flow) describes. Conductance between two columns is the harmonic mean of theirs, so a shallow column limits the flux as a resistor in series does. This is a lubrication closure. It averages across the gap and omits in-plane viscous stresses, so it is accurate where the gap is shallow and the geometry varies slowly, and it does not resolve wall shear.
+with no flow through the floor, the roof, or the side of a step.
 
-The solver accepts geometry it can describe as columns: contiguous fluid above a common planar floor. It rejects overhangs, vertically disconnected channels, and a port with no fluid path to one that holds a pressure. Those cases need the resolved solver. The height $H$ is the staircase height of the voxel mask, so a result near a sharp change in depth should be checked against a finer grid.
+The mobility is that of flow between parallel plates, which gives a thin gap its cubic conductance $H^3$, and drag lowers it, whether of cells or of a porous region, as [cells in the flow](#cells-in-the-flow) describes. The mobility between two sites is the harmonic mean of theirs, so a shallow column limits the flux as a resistor in series does. This is a lubrication closure. It averages across the gap and omits in-plane viscous stresses, so it is accurate where the gap is shallow and the geometry varies slowly, and it does not resolve wall shear.
+
+Where every column has the same height and no cell holds the fluid back, the pressure does not vary with depth and nothing moves up or down, so the solver finds one pressure for each column. Where the height changes, as at the mouth of a trap beside a deeper channel, fluid from the deep side has to turn into the shallow one. The pressure then varies with depth as well, the solver finds one for each site of fluid, and the fluid turns over a distance of about the depth. This flow has a finite energy whatever the shape of the step, and the solution approaches it as the lattice is refined. At the edge of the step the velocity itself has no bound, so its largest value on a lattice still grows slowly with refinement, while its mean around a cell settles.
+
+The solver accepts geometry it can describe as columns: contiguous fluid above a common planar floor. It rejects overhangs, vertically disconnected channels, and a port with no fluid path to one that holds a pressure. Those cases need the resolved solver. The height $H$ is the staircase height of the voxel mask, so a result near a sharp change in depth should be checked against a finer grid. Within about a depth of a step the friction between neighboring streams of fluid matters, which this solver leaves out, and the resolved solver is the one to trust there.
 
 ### Inlets and outlets
 
@@ -38,11 +42,11 @@ The same holds in the resolved solver. The combination agrees with a fresh solve
 
 Each pressure system is solved by Jacobi-preconditioned conjugate gradient on the selected backend, with a default residual tolerance of $10^{-6}$. The pressure residual is a convergence measure for the linear solve. It is not a bound on the relative error of the flux.
 
-### From fluxes to a field
+### From pressures to a field
 
-The solver produces one horizontal flux per column face, and transport needs a velocity on every lattice face. The solver distributes each flux uniformly over the open depth that two neighboring columns share. Where the depth changes, fluid must redistribute vertically, so the solver reconstructs a vertical flux in each column that balances the horizontal ones and keeps the floor and roof closed.
+Transport needs a velocity on every lattice face, and each one is the mobility there times the fall in pressure across it. In a gap of one height, every layer of sites takes the velocity found for its column.
 
-The reconstructed field conserves volume to the accuracy of the pressure solve and binary32 arithmetic, which is the property transport depends on. It is a conservative lift of a depth-averaged result and carries no parabolic profile across the gap and no resolved vertical motion.
+The field conserves volume to the accuracy of the pressure solve and binary32 arithmetic, which is the property transport depends on. It carries no parabolic profile across the gap: a cell near the floor of an open channel feels the mean speed over the depth.
 
 ### Cells in the flow
 
@@ -50,7 +54,7 @@ Cells and the fluid exert equal and opposite forces on each other. [Mechanics](m
 
 Each cell spreads its force over the grid with a tent-shaped kernel of fixed physical radius, 4 length units by default. Because the radius is physical, the deposit does not sharpen as the grid is refined. Near walls the kernel is restricted to connected fluid and renormalized, so the deposit conserves what it spreads. A cell reads the fluid's velocity under the same kernel. Reading and spreading are then transposes of each other, which is what makes the exchange conserve momentum on the grid.
 
-The fluid's momentum balance gains the deposited forces in a form that stays stable however hard the cells drag. With $\bar\zeta_c$ the mean of a cell's drag along and across its axis, the fluid feels the drag density $d = \sum_c \bar\zeta_c w_c / \mu$ on its own velocity, and the source $\sum_c (\bar\zeta_c \mathbf u_c - \mathbf F_c) w_c / \mu$, where $w_c$ is the cell's kernel per unit volume and $\mathbf u_c$ the fluid velocity the cell read. For a sphere the two are the cell's whole drag and its drag times its own velocity, so the solve is fully implicit in the fluid's velocity. For a rod, only the difference between its drag along and across its axis waits for the next solve. Both solvers take the same $d$ and source: the resolved solver in its momentum equation, and the shallow solver as a column's mobility $m_0 / (1 + H^2 \bar d / 12)$ and a body force. The pressure meets the drag as the velocity does. The resolved solver finds velocity and pressure as one system, and the operator that preconditions its pressure is built from the momentum operator with the drag in it; the shallow solver's pressure equation is that of the mobility the drag has lowered. No step corrects a pressure that was found without the drag.
+The fluid's momentum balance gains the deposited forces in a form that stays stable however hard the cells drag. With $\bar\zeta_c$ the mean of a cell's drag along and across its axis, the fluid feels the drag density $d = \sum_c \bar\zeta_c w_c / \mu$ on its own velocity, and the source $\sum_c (\bar\zeta_c \mathbf u_c - \mathbf F_c) w_c / \mu$, where $w_c$ is the cell's kernel per unit volume and $\mathbf u_c$ the fluid velocity the cell read. For a sphere the two are the cell's whole drag and its drag times its own velocity, so the solve is fully implicit in the fluid's velocity. For a rod, only the difference between its drag along and across its axis waits for the next solve. Both solvers take the same $d$ and source: the resolved solver in its momentum equation, and the shallow solver as a mobility $m_0 / (1 + H^2 d / 12)$ and a body force at each site. Cells therefore hold a shallow flow back at the heights where they are, and fluid passes over a colony on the floor of a deep channel. The pressure meets the drag as the velocity does. The resolved solver finds velocity and pressure as one system, and the operator that preconditions its pressure is built from the momentum operator with the drag in it; the shallow solver's pressure equation is that of the mobility the drag has lowered. No step corrects a pressure that was found without the drag.
 
 The velocity the flow solves for is that of fluid and cells together, by volume: where cells fill the fraction $\phi$ and move at $\mathbf v$, it is $(1-\phi)\,\mathbf u_f + \phi\,\mathbf v$ for the fluid's own velocity $\mathbf u_f$. A cell grows from the medium it takes up, at the medium's density, so growth turns a volume of fluid into the same volume of cell and this velocity has no divergence, whatever the cells do. The flow's continuity equation therefore carries no term for the fluid that growing or moving cells displace. A term of that kind belongs to a solver whose unknown is the fluid's own flux, and here it would make cells that drift with the flow disturb it. Two things follow. The drag on a cell goes by $\mathbf u - \mathbf v$, the relative velocity by volume, which is the velocity the crowding law below is fitted against. And a solute is carried at this velocity, which within a moving colony exceeds the fluid's own flux by $\phi\,\mathbf v$; a colony moves at micrometers per minute, so diffusion outweighs the difference by orders of magnitude.
 
@@ -106,15 +110,15 @@ Both solvers compute the steady flow of a fluid without inertia, take the same p
 
 | | Shallow | Resolved |
 | --- | --- | --- |
-| Unknowns | One pressure per fluid column | Velocity on every face, pressure in every voxel |
+| Unknowns | One pressure per fluid column, or per voxel where the depth changes or cells act | Velocity on every face, pressure in every voxel |
 | Suited to | Shallow channels and traps; nutrient delivery and flux routing around obstacles | Velocity profiles, wall shear, and three-dimensional obstructions |
 | Geometry | Contiguous columns above a common floor | Any voxel mask whose passages the grid resolves |
-| Force from cells | As a column's mobility and body force | In the momentum equation of every face |
+| Force from cells | As the mobility and a body force of every voxel | In the momentum equation of every face |
 | Main limit | No in-plane viscous stress, no profile across the gap | Accuracy depends on voxels per gap; costlier |
 
 ## How flow moves cells
 
-The fluid drags on every cell with mechanics, and where the device has a velocity field that drag carries the cells. The fluid velocity at a cell is the field interpolated at its center, and its axis turns with the local velocity gradient. The rotation follows Jeffery's equation for a spheroid of the same aspect ratio. For unit axis $\mathbf{p}$, strain rate $E = \tfrac{1}{2}(\nabla\mathbf{u} + \nabla\mathbf{u}^{\mathsf T})$, and rotation rate $\Omega = \tfrac{1}{2}(\nabla\mathbf{u} - \nabla\mathbf{u}^{\mathsf T})$,
+The fluid drags on every cell with mechanics, and where the device has a velocity field that drag carries the cells. A cell feels the mean of the velocity around its center, weighted by a tent that falls along each axis to zero $\tfrac{5}{2}$ of the cell's radius away, and its axis turns with the difference between such means one radius to either side. The rotation follows Jeffery's equation for a spheroid of the same aspect ratio. For unit axis $\mathbf{p}$, strain rate $E = \tfrac{1}{2}(\nabla\mathbf{u} + \nabla\mathbf{u}^{\mathsf T})$, and rotation rate $\Omega = \tfrac{1}{2}(\nabla\mathbf{u} - \nabla\mathbf{u}^{\mathsf T})$,
 
 $$
 \frac{d\mathbf{p}}{dt} = \Omega\,\mathbf{p} + \lambda \left( E\,\mathbf{p} - (\mathbf{p} \cdot E\,\mathbf{p})\,\mathbf{p} \right), \qquad \lambda = \frac{a^2 - 1}{a^2 + 1},
@@ -126,7 +130,7 @@ That velocity and rotation are what the fluid would give a cell that nothing els
 
 Within a model step the fluid's share of the motion enters the [contact solve](mechanics.md) as the known velocity of each cell. The step's substeps move a cell at most a quarter of the grid spacing and turn it at most half a radian, and the fluid and the contacts are combined by first-order splitting, so the outer timestep still needs a convergence check.
 
-The velocity and its gradient come from a trilinear interpolation of the grid field, which is clamped at the lattice edge and zero inside solid, so rotation near a wall is an interpolation estimate that improves with refinement. The drag is that of an isolated spheroid in unbounded fluid. Wall torques, lubrication between a cell and a wall, and the flow each cell induces around itself are outside the model.
+The mean leaves out walls and what lies beyond the lattice. It is needed because the shallow flow has no bound at the corner of a wall, where a velocity read at a point would rise with every refinement of the grid. Beside a wall that fluid sticks to, the mean reaches only into the faster side, so a cell resting on a floor under a shear is carried at 1.33 times the velocity at its center and turned by 0.60 times the shear. [ADR 0021](../development/decisions/0021-flow-drift.md) gives the weights. A cell pushed into a wall loses touch with the flow by degrees, wholly at one radius deep, as it does with [signals](transport.md). The drag is that of an isolated spheroid in unbounded fluid. Wall torques, lubrication between a cell and a wall, and the flow each cell induces around itself are outside the model.
 
 ## What the benchmarks establish
 

@@ -1,0 +1,65 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "changes-a-distance-apart"
+  },
+  "spec": {
+    "strains": [
+      {
+        "name": "a",
+        "expression": [
+          {
+            "name": "A",
+            "value": 1
+          }
+        ],
+        "transitions": [
+          {
+            "target": "b",
+            "condition": {
+              "op": "Greater",
+              "args": [
+                {
+                  "species": "A"
+                },
+                2
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "b",
+        "expression": [
+          {
+            "name": "A",
+            "value": {
+              "op": "Subtract",
+              "args": [
+                0,
+                {
+                  "species": "A"
+                }
+              ]
+            }
+          }
+        ],
+        "transitions": [
+          {
+            "target": "a",
+            "condition": {
+              "op": "Less",
+              "args": [
+                {
+                  "species": "A"
+                },
+                1
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -7,7 +7,7 @@ pub fn build() -> ModelBuilder {
         .divides_after_adding(normal(1.9, 0.45).at_least(0.1))
         .becomes(
             &strain("transconjugant"),
-            on_contact_with([&strain("donor"), &strain("transconjugant")], 0.1),
+            on_contact_with([&strain("donor"), &strain("transconjugant")], 5.0, 0.1),
         );
     let donor = strain("donor")
         .with_radius(0.4)

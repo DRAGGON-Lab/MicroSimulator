@@ -78,11 +78,12 @@ theorem inner_axial_comm : ⟪w', axial p a c w⟫ = ⟪w, axial p a c w'⟫ := 
   rw [inner_axial, inner_axial, real_inner_comm w w']
   ring
 
-/-- **The map does no negative work**, where its two numbers are not negative. -/
-theorem inner_axial_self_nonneg (unit_p : ‖p‖ = 1) (a_nonneg : 0 ≤ a) (c_nonneg : 0 ≤ c) :
+/-- **The map does no negative work**, where its two numbers are not negative and its axis is no
+longer than one. -/
+theorem inner_axial_self_nonneg (short : ‖p‖ ≤ 1) (a_nonneg : 0 ≤ a) (c_nonneg : 0 ≤ c) :
     0 ≤ ⟪w, axial p a c w⟫ := by
-  have aligned : |⟪p, w⟫| ≤ ‖w‖ := by
-    simpa [unit_p] using abs_real_inner_le_norm p w
+  have aligned : |⟪p, w⟫| ≤ ‖w‖ :=
+    (abs_real_inner_le_norm p w).trans (mul_le_of_le_one_left (norm_nonneg w) short)
   have square_le : ⟪p, w⟫ * ⟪p, w⟫ ≤ ⟪w, w⟫ := by
     rw [real_inner_self_eq_norm_sq, ← abs_mul_abs_self ⟪p, w⟫, sq]
     exact mul_self_le_mul_self (abs_nonneg _) aligned
@@ -112,6 +113,11 @@ theorem axial_add_axial : axial p a c w + axial p a' c' w = axial p (a + a') (c 
   module
 
 end Axial
+
+/-- **The friction of a wall** that presses on a cell of full length `L` with the force `P`,
+`κ P L / 2` for the friction `κ` per unit of length and of force. -/
+def wallFriction {K : Type*} [Mul K] [Div K] [OfNat K 2] (friction L P : K) : K :=
+  friction * P * L / 2
 
 /-- **What resists a cell**: its axis, the fluid's drags, and the friction of the surfaces that
 press on it. -/
@@ -221,12 +227,12 @@ theorem balance_turned (Ω T : ℝ³) :
 
 /-- **A force never moves a cell against itself.** -/
 theorem inner_moved_self_nonneg (F : ℝ³) : 0 ≤ ⟪F, cell.moved F⟫ :=
-  inner_axial_self_nonneg cell.unit_p (one_div_pos.mpr cell.along_pos).le
+  inner_axial_self_nonneg cell.unit_p.le (one_div_pos.mpr cell.along_pos).le
     (one_div_pos.mpr cell.across_pos).le
 
 /-- **A torque never turns a cell against itself.** -/
 theorem inner_turned_self_nonneg (T : ℝ³) : 0 ≤ ⟪T, cell.turned T⟫ :=
-  inner_axial_self_nonneg cell.unit_p (one_div_pos.mpr cell.spin_pos).le
+  inner_axial_self_nonneg cell.unit_p.le (one_div_pos.mpr cell.spin_pos).le
     (one_div_pos.mpr cell.tumble_pos).le
 
 end Resistance

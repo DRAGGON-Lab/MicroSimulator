@@ -1,0 +1,36 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "growth-in-proportion-to-length-among-matrix"
+  },
+  "spec": {
+    "strains": [
+      {
+        "name": "a",
+        "growth": {
+          "op": "Multiply",
+          "args": [
+            0.2,
+            {
+              "cell": "Length"
+            }
+          ]
+        },
+        "divisionLength": {
+          "type": "Constant",
+          "value": 3
+        },
+        "shedding": [
+          {
+            "name": "b",
+            "value": 1
+          }
+        ]
+      },
+      {
+        "name": "b"
+      }
+    ]
+  }
+}

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "cuda/device_types.cuh"
+#include "cuda/kernels/external_contacts.cuh"
 #include "cuda/kernels/vector_math.cuh"
 
 namespace microsimulator::cuda::device {
@@ -10,11 +11,18 @@ using namespace microsimulator::shared;
 // Flow drift of rod cells in a face-staggered velocity field, one cell at a
 // time.
 //
-// A free cell moves with the fluid velocity interpolated at its center and
+// A cell feels the mean of the fluid's velocity around its center, weighted by
+// a tent: greatest at the center and falling along each axis in a straight
+// line to zero `flow_reach` radii away. A free cell moves with that mean and
 // turns by a finite-aspect Jeffery closure: the fluid's spin plus the part of
 // its strain along the rod, weighted by (a^2 - 1) / (a^2 + 1) for aspect
-// ratio a. This treats the rod as an equivalent spheroid; it is not
-// cell-resolved hydrodynamics. A fixed cell does not drift.
+// ratio a. The spin and strain are those of the differences between the means
+// one radius to either side. This treats the rod as an equivalent spheroid; it
+// is not cell-resolved hydrodynamics. A fixed cell does not drift.
+//
+// The velocity between sites is interpolated from the site-centered means of
+// the face velocities, and it is the integral of the tent over the
+// interpolation that weighs each site. Solid sites have no part in a mean.
 //
 // A cell's center holds its length in w, and its axis its radius in w.
 
@@ -28,179 +36,247 @@ __device__ inline float3 drift_normalized(float3 value) {
   return (value * (1.0f / magnitude));
 }
 
-// The interpolation of one axis: the lower site and the weight of the site
-// above it, with the position drawn in to the lattice of site centers.
-struct DriftAxis {
-  uint lower;
-  uint count;
-  float fraction;
+// The flow that cells feel: the lattice and its velocity on the faces, and the
+// walls whose depth says how far a cell has lost touch with the fluid.
+struct DriftField {
+  FlowDriftData data;
+  const uchar* solid;
+  const float* x_faces;
+  const float* y_faces;
+  const float* z_faces;
+  const ExternalConstraint* constraints;
+  uint constraint_count;
+  float degeneracy_epsilon;
 };
 
-__device__ inline DriftAxis drift_axis(float position, float origin, float spacing,
-                                       uint dimension) {
+// One axis of a cell's surroundings, in spacings from the first site: its
+// center, how far a tent reaches, how far to either side the cell compares the
+// flow, and the sites that any of its tents touches.
+struct DriftAxis {
+  float center;
+  float reach;
+  float beside;
+  uint count;
+  uint first;
+  uint last;
+};
+
+__device__ inline DriftAxis drift_axis(float position, float radius, float origin, float spacing,
+                                       uint count) {
   DriftAxis axis;
-  axis.lower = 0u;
-  axis.count = 1u;
-  axis.fraction = 0.0f;
-  if (dimension == 1u) {
-    return axis;
-  }
-  float coordinate = (position - origin) / spacing;
-  coordinate = fminf(fmaxf(coordinate, 0.0f), float(dimension - 1u));
-  axis.lower = uint(floorf(coordinate));
-  if (axis.lower >= dimension - 1u) {
-    axis.lower = dimension - 1u;
-    return axis;
-  }
-  axis.count = 2u;
-  axis.fraction = coordinate - float(axis.lower);
+  axis.center = (position - origin) / spacing;
+  axis.reach = flow_reach * radius / spacing;
+  axis.beside = radius / spacing;
+  axis.count = count;
+  const float farthest = axis.reach + axis.beside;
+  const float end = float(count - 1u);
+  axis.first = uint(fminf(fmaxf(floorf(axis.center - farthest), 0.0f), end));
+  axis.last = uint(fminf(fmaxf(ceilf(axis.center + farthest), 0.0f), end));
   return axis;
 }
 
-// The fluid velocity at `point`, interpolated from the site-centered means of
-// the face velocities. Where the grid has obstacles, only the face-connected
-// fluid region of the strongest weight contributes, renormalized; a point
-// surrounded by solid samples zero.
-__device__ inline float3 drift_velocity(float3 point, FlowDriftData data, const uchar* solid,
-                                        const float* x_faces, const float* y_faces,
-                                        const float* z_faces) {
+// A place along one axis, drawn in to the lattice, which ends half a spacing
+// past its outermost sites.
+__device__ inline float drift_seat(float position, float origin, float spacing, uint count) {
+  const float low = origin - 0.5f * spacing;
+  const float high = origin + (float(count) - 0.5f) * spacing;
+  return fminf(fmaxf(position, low), high);
+}
+
+// The integral, over the part of [from, to] on one side of a tent's center, of
+// the tent times the line `value + slope * u`, by Simpson's rule, which is
+// exact for it. Places are relative to the center.
+__device__ inline float drift_half_moment(float from, float to, float reach, float value,
+                                          float slope) {
+  if (!(to > from)) {
+    return 0.0f;
+  }
+  const float middle = 0.5f * (from + to);
+  const float at_from = (1.0f - fabsf(from) / reach) * (value + slope * from);
+  const float at_middle = (1.0f - fabsf(middle) / reach) * (value + slope * middle);
+  const float at_to = (1.0f - fabsf(to) / reach) * (value + slope * to);
+  return (to - from) * (at_from + 4.0f * at_middle + at_to) / 6.0f;
+}
+
+__device__ inline float drift_moment(float from, float to, float reach, float value, float slope) {
+  return drift_half_moment(fmaxf(from, -reach), fminf(to, 0.0f), reach, value, slope) +
+         drift_half_moment(fmaxf(from, 0.0f), fminf(to, reach), reach, value, slope);
+}
+
+// What the site `index` weighs in a tent about `center`: the integral of the
+// tent times the site's share of the interpolation, which falls to zero at the
+// sites beside it and stays whole from the outermost site to the lattice's
+// edge.
+__device__ inline float drift_weight(uint index, uint count, float center, float reach) {
+  const float site = float(index) - center;
+  const float below = index == 0u ? drift_moment(site - 0.5f, site, reach, 1.0f, 0.0f)
+                                  : drift_moment(site - 1.0f, site, reach, 1.0f - site, 1.0f);
+  const float above = index + 1u == count
+                          ? drift_moment(site, site + 0.5f, reach, 1.0f, 0.0f)
+                          : drift_moment(site, site + 1.0f, reach, 1.0f + site, -1.0f);
+  return below + above;
+}
+
+// What a site weighs along one axis in the tent about a cell's center, and in
+// those one radius below and above it.
+struct DriftWeights {
+  float here;
+  float below;
+  float above;
+};
+
+__device__ inline DriftWeights drift_weights(uint index, DriftAxis axis) {
+  DriftWeights weights;
+  if (axis.count == 1u) {
+    // The flow is the same everywhere along an axis one site deep.
+    weights.here = 1.0f;
+    weights.below = 1.0f;
+    weights.above = 1.0f;
+    return weights;
+  }
+  weights.here = drift_weight(index, axis.count, axis.center, axis.reach);
+  weights.below = drift_weight(index, axis.count, axis.center - axis.beside, axis.reach);
+  weights.above = drift_weight(index, axis.count, axis.center + axis.beside, axis.reach);
+  return weights;
+}
+
+// How much a cell of the given radius is in touch with the fluid: wholly where
+// its center is outside the walls, and not at all one radius deep in them.
+__device__ inline float drift_touch(float3 point, float radius, DriftField field) {
+  if (field.data.shape.w == 0u) {
+    return 1.0f;
+  }
+  float depth = 0.0f;
+  for (uint index = 0u; index < field.constraint_count; ++index) {
+    const ExternalConstraint constraint = field.constraints[index];
+    if (constraint.kind != constraint_box && constraint.kind != constraint_cylinder) {
+      continue;
+    }
+    const float distance =
+        external_surface(point, constraint, field.degeneracy_epsilon).signed_distance;
+    depth = fmaxf(depth, constraint.allowed_region == region_outside ? -distance : distance);
+  }
+  return fmaxf(0.0f, 1.0f - depth / radius);
+}
+
+// The velocity at a site, the mean of that on its two faces along each axis.
+__device__ inline float3 drift_site_velocity(uint x, uint y, uint z, DriftField field) {
+  const uint ny = field.data.shape.y;
+  const uint nz = field.data.shape.z;
+  const uint site = (x * ny + y) * nz + z;
+  const uint y_face = (x * (ny + 1u) + y) * nz + z;
+  const uint z_face = (x * ny + y) * (nz + 1u) + z;
+  return (make_float3(field.x_faces[site] + field.x_faces[site + ny * nz],
+                      field.y_faces[y_face] + field.y_faces[y_face + nz],
+                      field.z_faces[z_face] + field.z_faces[z_face + 1u]) *
+          0.5f);
+}
+
+// A difference between two means, without what rounding alone may leave of one.
+// Means that are equal then turn no cell, and a colony in a plane stays in it.
+__device__ inline float drift_resolved(float difference, float speed) {
+  return fabsf(difference) > flow_rounding * speed ? difference : 0.0f;
+}
+
+// The fluid's velocity as a cell feels it, and its derivative along each axis.
+struct DriftSurroundings {
+  float3 velocity;
+  float3 gradient[3];
+};
+
+// The sites along z whose weights are held at once.
+inline constexpr uint drift_block = 8u;
+
+__device__ inline DriftSurroundings drift_surroundings(float3 center, float radius,
+                                                       DriftField field) {
+  const FlowDriftData data = field.data;
   const uint nx = data.shape.x;
   const uint ny = data.shape.y;
   const uint nz = data.shape.z;
-  const DriftAxis axes[3] = {
-      drift_axis(point.x, data.origin.x, data.spacing.x, nx),
-      drift_axis(point.y, data.origin.y, data.spacing.y, ny),
-      drift_axis(point.z, data.origin.z, data.spacing.z, nz),
-  };
-  uint coordinates[8][3];
-  float weights[8];
-  uint count = 0u;
-  for (uint xi = 0u; xi < axes[0].count; ++xi) {
-    const float wx = xi == 0u ? 1.0f - axes[0].fraction : axes[0].fraction;
-    for (uint yi = 0u; yi < axes[1].count; ++yi) {
-      const float wy = yi == 0u ? 1.0f - axes[1].fraction : axes[1].fraction;
-      for (uint zi = 0u; zi < axes[2].count; ++zi) {
-        const float wz = zi == 0u ? 1.0f - axes[2].fraction : axes[2].fraction;
-        coordinates[count][0] = axes[0].lower + xi;
-        coordinates[count][1] = axes[1].lower + yi;
-        coordinates[count][2] = axes[2].lower + zi;
-        weights[count] = wx * wy * wz;
-        ++count;
-      }
-    }
+  // A cell whose center has left the lattice is taken to be at its edge.
+  const float3 point = make_float3(drift_seat(center.x, data.origin.x, data.spacing.x, nx),
+                                   drift_seat(center.y, data.origin.y, data.spacing.y, ny),
+                                   drift_seat(center.z, data.origin.z, data.spacing.z, nz));
+  const DriftAxis along_x = drift_axis(point.x, radius, data.origin.x, data.spacing.x, nx);
+  const DriftAxis along_y = drift_axis(point.y, radius, data.origin.y, data.spacing.y, ny);
+  const DriftAxis along_z = drift_axis(point.z, radius, data.origin.z, data.spacing.z, nz);
+  // The tent about the center, then those below and above it along each axis.
+  float3 sums[7];
+  float totals[7];
+  for (uint tent = 0u; tent < 7u; ++tent) {
+    sums[tent] = make_float3(0.0f, 0.0f, 0.0f);
+    totals[tent] = 0.0f;
   }
-  if (data.shape.w != 0u) {
-    uint seed = count;
-    for (uint i = 0u; i < count; ++i) {
-      const uint site = (coordinates[i][0] * ny + coordinates[i][1]) * nz + coordinates[i][2];
-      if (solid[site] != 0u) {
-        weights[i] = 0.0f;
-      }
-      if (weights[i] > 0.0f && (seed == count || weights[i] > weights[seed])) {
-        seed = i;
-      }
+  // The mean speed about the center, by the sizes of its components.
+  float speed = 0.0f;
+  for (uint start = along_z.first; start <= along_z.last; start += drift_block) {
+    const uint left = along_z.last - start + 1u;
+    const uint held = left < drift_block ? left : drift_block;
+    DriftWeights z_weights[drift_block];
+    for (uint index = 0u; index < held; ++index) {
+      z_weights[index] = drift_weights(start + index, along_z);
     }
-    if (seed == count) {
-      return make_float3(0.0f, 0.0f, 0.0f);
-    }
-    bool connected[8] = {false, false, false, false, false, false, false, false};
-    connected[seed] = true;
-    // The region grows by at least one site per pass until it is whole.
-    bool grew = true;
-    while (grew) {
-      grew = false;
-      for (uint i = 0u; i < count; ++i) {
-        if (weights[i] <= 0.0f || connected[i]) {
-          continue;
-        }
-        for (uint j = 0u; j < count; ++j) {
-          uint distance = 0u;
-          for (uint axis = 0u; axis < 3u; ++axis) {
-            const uint a = coordinates[i][axis];
-            const uint b = coordinates[j][axis];
-            distance += a > b ? a - b : b - a;
+    for (uint x = along_x.first; x <= along_x.last; ++x) {
+      const DriftWeights wx = drift_weights(x, along_x);
+      for (uint y = along_y.first; y <= along_y.last; ++y) {
+        const DriftWeights wy = drift_weights(y, along_y);
+        for (uint index = 0u; index < held; ++index) {
+          const uint z = start + index;
+          const uint site = (x * ny + y) * nz + z;
+          if (data.shape.w != 0u && field.solid[site] != 0u) {
+            continue;
           }
-          if (connected[j] && distance == 1u) {
-            connected[i] = true;
-            grew = true;
-            break;
+          const float3 velocity = drift_site_velocity(x, y, z, field);
+          const DriftWeights wz = z_weights[index];
+          const float weights[7] = {
+              wx.here * wy.here * wz.here,  wx.below * wy.here * wz.here,
+              wx.above * wy.here * wz.here, wx.here * wy.below * wz.here,
+              wx.here * wy.above * wz.here, wx.here * wy.here * wz.below,
+              wx.here * wy.here * wz.above,
+          };
+          speed += weights[0] * (fabsf(velocity.x) + fabsf(velocity.y) + fabsf(velocity.z));
+          for (uint tent = 0u; tent < 7u; ++tent) {
+            sums[tent] = (sums[tent] + (velocity * weights[tent]));
+            totals[tent] += weights[tent];
           }
         }
       }
     }
-    float total = 0.0f;
-    for (uint i = 0u; i < count; ++i) {
-      if (!connected[i]) {
-        weights[i] = 0.0f;
-      }
-      total += weights[i];
-    }
-    for (uint i = 0u; i < count; ++i) {
-      weights[i] = weights[i] / total;
-    }
   }
-  float3 result = make_float3(0.0f, 0.0f, 0.0f);
-  for (uint i = 0u; i < count; ++i) {
-    const float weight = weights[i];
-    if (weight == 0.0f) {
-      continue;
+  const float touch = drift_touch(point, radius, field);
+  DriftSurroundings result;
+  result.velocity = make_float3(0.0f, 0.0f, 0.0f);
+  if (totals[0] > 0.0f) {
+    result.velocity = (sums[0] * (touch / totals[0]));
+    speed = speed / totals[0];
+  }
+  for (uint axis = 0u; axis < 3u; ++axis) {
+    const uint below = 1u + 2u * axis;
+    const uint above = below + 1u;
+    result.gradient[axis] = make_float3(0.0f, 0.0f, 0.0f);
+    // A tent that no fluid site is in has no mean to compare.
+    if (totals[below] > 0.0f && totals[above] > 0.0f) {
+      const float3 difference =
+          ((sums[above] * (1.0f / totals[above])) - (sums[below] * (1.0f / totals[below])));
+      result.gradient[axis] =
+          (make_float3(drift_resolved(difference.x, speed), drift_resolved(difference.y, speed),
+                       drift_resolved(difference.z, speed)) *
+           (touch / (2.0f * radius)));
     }
-    const uint x = coordinates[i][0];
-    const uint y = coordinates[i][1];
-    const uint z = coordinates[i][2];
-    const uint x_lower = (x * ny + y) * nz + z;
-    const uint x_upper = ((x + 1u) * ny + y) * nz + z;
-    const uint y_lower = (x * (ny + 1u) + y) * nz + z;
-    const uint y_upper = (x * (ny + 1u) + y + 1u) * nz + z;
-    const uint z_lower = (x * ny + y) * (nz + 1u) + z;
-    const uint z_upper = z_lower + 1u;
-    result.x += weight * 0.5f * (x_faces[x_lower] + x_faces[x_upper]);
-    result.y += weight * 0.5f * (y_faces[y_lower] + y_faces[y_upper]);
-    result.z += weight * 0.5f * (z_faces[z_lower] + z_faces[z_upper]);
   }
   return result;
 }
 
-// The fluid velocity at `point`, and the rate at which a rod there along
-// `axis` turns: the fluid's spin plus `lambda` times its strain along the
-// rod. The velocity gradient is a central difference over one spacing.
-struct DriftDerivative {
-  float3 velocity;
-  float3 orientation;
-};
-
-__device__ inline DriftDerivative drift_derivative(float3 point, float3 axis, float lambda,
-                                                   bool rotates, FlowDriftData data,
-                                                   const uchar* solid, const float* x_faces,
-                                                   const float* y_faces, const float* z_faces) {
-  const float spacings[3] = {data.spacing.x, data.spacing.y, data.spacing.z};
-  const uint dimensions[3] = {data.shape.x, data.shape.y, data.shape.z};
-  float3 gradient[3] = {make_float3(0.0f, 0.0f, 0.0f), make_float3(0.0f, 0.0f, 0.0f),
-                        make_float3(0.0f, 0.0f, 0.0f)};
-  for (uint k = 0u; k < 3u; ++k) {
-    if (dimensions[k] == 1u) {
-      continue;
-    }
-    const float half_step = spacings[k] * 0.5f;
-    const float3 offset = make_float3(k == 0u ? half_step : 0.0f, k == 1u ? half_step : 0.0f,
-                                      k == 2u ? half_step : 0.0f);
-    const float3 upper = drift_velocity((point + offset), data, solid, x_faces, y_faces, z_faces);
-    const float3 lower = drift_velocity((point - offset), data, solid, x_faces, y_faces, z_faces);
-    gradient[k] = ((upper - lower) * (1.0f / spacings[k]));
-  }
-  DriftDerivative result;
-  result.velocity = drift_velocity(point, data, solid, x_faces, y_faces, z_faces);
-  result.orientation = make_float3(0.0f, 0.0f, 0.0f);
-  if (rotates) {
-    const float3 along =
-        (((gradient[0] * axis.x) + (gradient[1] * axis.y)) + (gradient[2] * axis.z));
-    const float3 across =
-        make_float3(dot(gradient[0], axis), dot(gradient[1], axis), dot(gradient[2], axis));
-    const float3 strain = ((along + across) * 0.5f);
-    const float3 spin = ((along - across) * 0.5f);
-    result.orientation = (spin + ((strain - (axis * dot(axis, strain))) * lambda));
-  }
-  return result;
+// The rate at which a rod along `axis` turns: the fluid's spin plus `lambda`
+// times its strain along the rod.
+__device__ inline float3 drift_turning(DriftSurroundings felt, float3 axis, float lambda) {
+  const float3 along =
+      (((felt.gradient[0] * axis.x) + (felt.gradient[1] * axis.y)) + (felt.gradient[2] * axis.z));
+  const float3 across = make_float3(dot(felt.gradient[0], axis), dot(felt.gradient[1], axis),
+                                    dot(felt.gradient[2], axis));
+  const float3 strain = ((along + across) * 0.5f);
+  const float3 spin = ((along - across) * 0.5f);
+  return (spin + ((strain - (axis * dot(axis, strain))) * lambda));
 }
 
 // The Jeffery shape factor of a rod of length L and radius r, whose
@@ -211,11 +287,9 @@ __device__ inline float drift_shape_factor(float length, float radius) {
 }
 
 // The velocity then angular velocity of `cell` at the midpoint of its free
-// motion over `data.dt`, six floats per cell in `rates`. Returns a status.
-__device__ inline uint flow_drift_rates_cell(uint cell, FlowDriftData data, const float4* centers,
+// motion over `field.data.dt`, six floats per cell in `rates`. Returns a status.
+__device__ inline uint flow_drift_rates_cell(uint cell, DriftField field, const float4* centers,
                                              const float4* axes, const uchar* fixed_cells,
-                                             const uchar* solid, const float* x_faces,
-                                             const float* y_faces, const float* z_faces,
                                              float* rates) {
   float* out = rates + 6u * cell;
   for (uint index = 0u; index < 6u; ++index) {
@@ -229,18 +303,17 @@ __device__ inline uint flow_drift_rates_cell(uint cell, FlowDriftData data, cons
   const float3 position = make_float3(center.x, center.y, center.z);
   const float3 direction = make_float3(rod.x, rod.y, rod.z);
   const float lambda = drift_shape_factor(center.w, rod.w);
-  const DriftDerivative start =
-      drift_derivative(position, direction, lambda, true, data, solid, x_faces, y_faces, z_faces);
-  const float half_dt = data.dt * 0.5f;
+  const DriftSurroundings start = drift_surroundings(position, rod.w, field);
+  const float half_dt = field.data.dt * 0.5f;
   const float3 midpoint = (position + (start.velocity * half_dt));
-  const float3 mid_direction = drift_normalized((direction + (start.orientation * half_dt)));
+  const float3 mid_direction =
+      drift_normalized((direction + (drift_turning(start, direction, lambda) * half_dt)));
   if (dot(mid_direction, mid_direction) == 0.0f) {
     return drift_degenerate_direction;
   }
-  const DriftDerivative middle = drift_derivative(midpoint, mid_direction, lambda, true, data,
-                                                  solid, x_faces, y_faces, z_faces);
+  const DriftSurroundings middle = drift_surroundings(midpoint, rod.w, field);
   // A direction turning at rate d is a rotation at angular velocity p x d.
-  const float3 angular = cross(direction, middle.orientation);
+  const float3 angular = cross(direction, drift_turning(middle, mid_direction, lambda));
   out[0] = middle.velocity.x;
   out[1] = middle.velocity.y;
   out[2] = middle.velocity.z;

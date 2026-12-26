@@ -90,7 +90,7 @@ clusters = (
 
 ## Cells that stick
 
-Cells of a biofilm hold on to each other. `sticks_to` names a strain whose cells a cell holds on to when it touches them, and the pull in piconewtons that it takes to part two of them:
+Cells of a biofilm hold on to each other. `sticks_to` names a strain whose cells a cell holds on to when it touches them, and the pull in piconewtons that it takes to part two of them. The pull fades to nothing where their surfaces are 0.1 µm apart:
 
 ```python
 cell = ms.Strain("cell").grows(growth).divides_at(ms.uniform(3.2, 3.8)).anchoring()
@@ -110,7 +110,7 @@ uv run microsimulator run \
   --output results/sticky-mat.json
 ```
 
-With `force=0` nothing keeps a free cell, and the stream carries each one off soon after its birth. From 150 to 210 minutes the channel holds 25 cells on average, the sixteen that are fixed and those on their way out. At 20 pN it holds 34 and at 100 pN, which is what the model takes unless told otherwise, 70. The cells then bridge the gaps between the fixed ones, and what leaves is a clump rather than a cell. One run differs a good deal from the next, because a clump that tears off takes a large part of the mat with it.
+With `force=0` nothing keeps a free cell, and the stream carries each one off soon after its birth. From 150 to 210 minutes, and over ten seeds, the channel holds 24 cells on average, the sixteen that are fixed and those on their way out. At 20 pN it holds 35 and at 100 pN, which is what the model takes unless told otherwise, 77. The cells then bridge the gaps between the fixed ones, and what leaves is a clump rather than a cell. One run differs a good deal from the next, between 39 and 139 cells at 100 pN, because a clump that tears off takes a large part of the mat with it.
 
 The medium is a thousand times as viscous as water, as a stand-in for the polymers that cells which stick live in. Give a model with sticky cells such a fluid. The drag of water barely resists cells that slide over one another in a clump, and the solver fails on clumps of more than about a hundred cells there. The [mechanics chapter](../engine/mechanics.md#cells-that-hold-on-to-each-other) gives the limits of the force. The stream is solved once, for the empty channel, so a mat feels it and does not slow it.
 
@@ -142,7 +142,7 @@ A chain bends freely at its joints until the caps of two cells press on each oth
 
 ## Cells in a matrix
 
-Most bacteria live in biofilms, where the cells sit in a matrix of polymers that they shed. `sheds` describes the matrix as round particles that are cells of another strain. A particle starts where it touches the cell that shed it, takes up space, and moves as the colony pushes it. The second strain says what the matrix is like: here its particles hold on to each other, and oxygen diffuses half as fast inside them as in the medium.
+Most bacteria live in biofilms, where the cells sit in a matrix of polymers that they shed. `sheds` describes the matrix as round particles that are cells of another strain. A particle starts where it touches the cell that shed it, takes up space, and moves as the colony pushes it. Beside a wall there is less room, and the deeper a particle would overlap the wall the less likely it is to start there. The second strain says what the matrix is like: here its particles hold on to each other, and oxygen diffuses half as fast inside them as in the medium.
 
 ```python
 matrix = ms.Strain("matrix").with_radius(0.5).slows_diffusion(0.5)
@@ -164,7 +164,7 @@ uv run microsimulator run \
   --output results/biofilm.json
 ```
 
-After 400 minutes the film holds 518 cells and 811 particles of matrix, and 95% of them lie within 43 µm of the floor. Without matrix, at `matrix=0`, there are 447 cells and the film reaches 27 µm. The matrix lifts the cells towards the oxygen, and they grow faster for it. It also slows the oxygen on its way down, which falls to 0.26 of its concentration in the medium at the floor. If cells and matrix left diffusion as it is, that would be 0.34.
+After 400 minutes the film holds 515 cells and 846 particles of matrix, and 95% of them lie within 43 µm of the floor. Without matrix, at `matrix=0`, there are 447 cells and the film reaches 27 µm. The matrix lifts the cells towards the oxygen, and they grow faster for it. It also slows the oxygen on its way down, which falls to 0.26 of its concentration in the medium at the floor. If cells and matrix left diffusion as it is, that would be 0.34.
 
 Each particle is a cell to the engine, so matrix costs what cells do. Larger particles make the same matrix of fewer.
 

@@ -173,8 +173,8 @@ Environment& Environment::carrying(const Signal& signal, Medium medium) {
   if (signal.name.empty()) {
     throw ModelError("a signal needs a name");
   }
-  if (!std::isfinite(medium.diffusion) || medium.diffusion < 0.0F) {
-    throw ModelError("signal '" + signal.name + "' needs a finite, non-negative diffusion");
+  if (!std::isfinite(medium.diffusion) || medium.diffusion <= 0.0F) {
+    throw ModelError("signal '" + signal.name + "' needs a finite diffusion above zero");
   }
   const auto valid = [](float value) { return std::isfinite(value) && value >= 0.0F; };
   if (!valid(medium.outlet) || !valid(medium.initial)) {

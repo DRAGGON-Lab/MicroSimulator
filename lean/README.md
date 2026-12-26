@@ -1,77 +1,124 @@
 # The mathematics of MicroSimulator in Lean
 
-A Lean 4 library, built on [Mathlib](https://github.com/leanprover-community/mathlib4), of the mathematics that the engine rests on: what the quantities of the model are, what is true of them, and what they come to in small cases worked out exactly. Most of it is about flow. The rest covers transport, the growth and division of cells, and the contact and links between them.
+This directory states the mathematical model behind MicroSimulator in Lean 4, using [Mathlib](https://github.com/leanprover-community/mathlib4), and proves theorems about it. The model describes a colony of cells that grow, divide, and push on each other in a fluid that carries nutrients and signals between them. If you are new to Lean, start with [the introduction in the engine's documentation](../docs/engine/formalization.md).
 
-Each quantity is defined once, in a file named for its topic, and the file holds everything the library says about it. [`Flow/Resolved/Momentum.lean`](MicroSimulator/Flow/Resolved/Momentum.lean) shows the pattern. It begins by explaining in prose how viscosity, walls, and drag act on the faces of a grid, and then defines the momentum operator as the sum of those three parts:
+## The model
 
-```lean
-/-- **The momentum operator**, `A = L + diag(hold) + diag(drag)`. -/
-def A (drag : g.shape.Face → K) : Matrix g.shape.Face g.shape.Face K :=
-  WeightedGraph.laplacian g.w + diagonal g.hold + diagonal (g.dragOn drag)
-```
+The code below is quoted from the library, and `-- ...` marks lines left out.
 
-The definition takes any field `K`. A theorem takes `K` to be the real numbers. The main one here is that the operator is positive definite when every face is joined to one that a wall or drag holds, which is why a flow has a single velocity:
+### The state of a colony
+
+A [`Cell`](MicroSimulator/Cells/Cell.lean) is a rod with rounded ends, together with the concentrations of the species inside it. The [`State`](MicroSimulator/Coupling/Model/State.lean) of a colony holds its living cells and the concentration of each signal in the fluid:
 
 ```lean
-theorem posDef_A (nonneg : ∀ x, 0 ≤ g.hold x + g.dragOn drag x) (held : g.IsHeld drag) :
-    (g.A drag).PosDef
+structure State {σ : Type*} (device : Device σ) (κ ξ η M : Type*) where
+  /-- the time -/
+  t : ℝ
+  /-- the names of the cells that are alive -/
+  alive : Finset Name
+  /-- the cell of each name -/
+  cell : alive → Cell ξ η M
+  /-- `c`, the concentration of each signal -/
+  c : κ → Lp ℝ 2 device.volume
 ```
 
-A *worked example* takes `K` to be the rational numbers, where the same definition can be evaluated without rounding. `momentumExamples`, at the end of the file, applies `A` to a velocity on three small grids. The answers are written to [`tests/examples/momentum.json`](../tests/examples/momentum.json), and the engine's tests run the kernels of each backend on the same inputs and compare.
+The type parameters let one definition serve every model: `κ` indexes the signals, `ξ` the species, and `η` the kinds of random event, while `M` holds what only events can change, such as a cell's strain.
 
-## What this says about the engine
+### Flow, signals, and contact
 
-The library contains no copy of the engine's code and does not mention it. The proofs are about the equations, and nothing here proves anything about the C++, Metal, or CUDA source. What connects the two is the test: a kernel that computes a different quantity from the one the theorems are about gives a different answer on the worked examples, provided that the difference affects one of them. That is evidence from those inputs alone, and the examples are chosen to reach walls, obstacles, open edges, and layers one site deep, where mistakes are most likely.
+The fluid obeys the [Stokes-Brinkman equations](MicroSimulator/Flow/Stokes/Equation.lean), in which `μ` is the viscosity, `d` the density of the cells' drag, and `s` the force that they exert besides:
 
-This makes the examples a good tool for developing a kernel, since the test shows within seconds which values are wrong and what they should be. They are not a substitute for a proof. The library establishes the mathematics first, and we hope to verify the kernels against it in the future: its definitions are what such proofs would be stated against. [The decision record](../docs/development/decisions/0039-lean-mathematics.md#verifying-the-kernels) describes what that would take and the tools that exist for it.
+```lean
+structure IsStokesBrinkman (Ω : Set ℝ³) (μ : ℝ) (d : ℝ³ → ℝ) (s u : ℝ³ → ℝ³) (p : ℝ³ → ℝ) :
+    Prop where
+  /-- the balance of momentum -/
+  momentum : ∀ x ∈ Ω, μ • (Δ u x - d x • u x + s x) - ∇ p x = 0
+  /-- the fluid is incompressible -/
+  incompressible : ∀ x ∈ Ω, div u x = 0
+```
 
-The test's own file, [`worked_examples_test.cpp`](../tests/conformance/worked_examples_test.cpp), holds everything that belongs to the engine: which kernel computes which quantity, which argument is which input, and how much rounding to allow. [The conformance guide](../tests/conformance/README.md#worked-examples) describes it.
+Each signal obeys an [advection-diffusion-reaction equation](MicroSimulator/Transport/Equation.lean). It diffuses, is carried by the flow `u`, is made and lost at the rates `b` and `lam`, and is released or taken up by cells at the rate `s`:
+
+```lean
+  equation : ∀ t, ∀ x ∈ device.Ω,
+    deriv (fun τ => c τ x) t =
+      D * Δ (c t) x - div (fun y => c t y • u t y) x + b t x - lam t x * c t x + s t x
+```
+
+These equations need smooth fields, which a device with sharp corners may not have, so the coupled model uses their weak forms, [`FlowLaw.resisted`](MicroSimulator/Flow/Steady/AmongBodies.lean) and [`CoupledModel.transport`](MicroSimulator/Coupling/Model/CoupledModel.lean). The same weak form covers shallow flow, where the friction of the floor and ceiling takes the place of viscosity.
+
+Two cells that overlap push each other apart [like springs](MicroSimulator/Mechanics/Contact/Force/PairForce.lean), and the load on a cell slows its growth.
+
+### The coupled model
+
+A [`CoupledModel`](MicroSimulator/Coupling/Model/CoupledModel.lean) puts the laws together:
+
+```lean
+structure CoupledModel {σ : Type*} (device : Device σ) (κ ξ η M : Type*) [DecidableEq η] where
+  /-- the rules of the cells -/
+  rules : CellRules κ ξ η M
+  /-- the law of contact -/
+  contact : ContactLaw M
+  /-- the law of drag -/
+  drag : DragLaw
+  /-- the law of flow -/
+  flow : FlowLaw device
+  /-- `f`, the load response -/
+  f : LoadResponse
+  /-- the events -/
+  events : Events device κ ξ η M
+  -- ...
+```
+
+It also defines what the parts pass to each other. The signals around a cell and the load from its neighbors set how fast it grows, its growth can set what it takes from the fluid, and the drag of the cells changes the flow that carries the signals.
+
+Between events such as divisions and tumbles, a colony moves continuously, and [`IsSolution`](MicroSimulator/Coupling/Model/Solution.lean) says what it means for its motion to obey every law. A [`History`](MicroSimulator/Coupling/History/History.lean) joins such motions at the events, which happen when a cell meets a condition, such as reaching the length at which it divides, or when a random waiting time has passed.
+
+Users write a model as a document in the [model format](../spec/v1alpha1/model.md). The library defines documents as the type [`Model`](MicroSimulator/Document/Format/Model.lean), and [`Model.coupled`](MicroSimulator/Document/Meaning/Basic.lean) gives the `CoupledModel` that each one describes.
+
+## Theorems and tests
+
+The theorems about a quantity are in the same file as its definition, or close to it. Those about the model as a whole are in [`WellPosedness`](MicroSimulator/WellPosedness.lean), which asks whether a model has exactly one answer. [The well-posedness page](../docs/development/well-posedness.md) follows that work, and [ROADMAP.md](ROADMAP.md) lists open problems.
+
+The theorems are about the mathematics and not about the engine's code. The code is tested against the library instead: some definitions can be evaluated exactly on small inputs, and the engine's tests compare its kernels with [these worked examples](../tests/conformance/README.md#worked-examples).
 
 ## Layout
 
+Each directory of `MicroSimulator` imports only those above it in this list:
+
 ```text
 MicroSimulator/
-  Calculus.lean        fields on space, and their divergence
-  WeightedGraph.lean   the Laplacian of a graph, and when it is positive definite
-  Example.lean         what a worked example holds
-  Grid/                the sites and faces of a grid, and the grids of the examples
-  Device/              a device, its boundary, and the divergence theorem
-  Cells/               a rod, its division, its swimming, and the reactions among its molecules
-  Growth/              the nominal rate, the response to load, a length that yields
-  Transport/           the equation, the fluxes between sites, the limiter, the time steps
-  Flow/                Stokes/ Resolved/ Shallow/ Ports/ Drift/, and the drag on a cell
-  Mechanics/           Contact/ Drag/, and the links that hold a cell to a surface
-  Coupling/            what cells and fluid pass to each other
-MicroSimulatorTest/    cases that satisfy the hypotheses of the main theorems
-WriteExamples.lean     writes the worked examples as JSON
+  Foundations/       general mathematics that the rest uses
+  Grid/              the sites and faces of a grid
+  Device/            the region that the fluid fills, and its boundary
+  Cells/             the shape, division, swimming, and reactions of a cell
+  Growth/            growth rates and their response to load
+  Transport/         advection, diffusion, and reaction of signals
+  Flow/              Stokes flow, shallow flow, and the drift of cells
+  Mechanics/         drag, contact, and links to surfaces
+  Coupling/          the coupled model, and the histories of a colony
+  Document/          Model documents, the check, and what a document means
+  WellPosedness/     the main theorem
+MicroSimulatorTest/  cases that satisfy the hypotheses of the main theorems
+CheckModel.lean      the check_model command
+WriteExamples.lean   the write_examples command
 ```
 
-The directories of `MicroSimulator` are listed in an order in which each imports only those before it, which [`scripts/check_layering.py`](scripts/check_layering.py) checks. Each has a root, such as [`MicroSimulator/Flow.lean`](MicroSimulator/Flow.lean), that imports its modules and says how they fit together.
-
-## What is proved, and what is not
-
-**Flow.** The discrete Stokes-Brinkman equations have exactly one velocity for every force, as long as a wall or drag holds the fluid. An answer whose residual passes the solver's stopping test is within a stated distance of that velocity. The flows driven by the ports of a device add up, and prescribed fluxes fix the pressures of the ports that drive them. Where a grid states the distances to its walls, the equation for continuity is weighted, and existence is proved only under a condition on the weights that the engine's weights are not shown to meet. Nothing is proved about the multigrid preconditioner or about how fast a solve converges.
-
-**Transport.** The scheme conserves what the equation conserves, and it keeps concentrations from going negative under conditions on the time step. The backward Euler step exists, and the sweeps that compute it converge. All of this holds where cells slow diffusion by a different share at every site. That share is Maxwell's formula, which is taken as given and not derived from the equation around spheres. Convergence is not proved for the limited scheme.
-
-**Mechanics.** The contacts and links of a colony make a problem that, where each is a spring, has exactly one solution, the minimum of a convex energy. A contact pushes without limit and pulls no harder than its two cells hold on to each other, and a link group pulls in any direction up to its capacity. Particles of matrix are shed at the stated rate on average, each touching its cell. The tips of two daughters of a division coincide, so the joint that keeps them in a chain begins at rest, and each of a joint's rows pushes its two cells with opposite forces. The iteration that looks for it rests only at that solution. Nothing is proved about how fast it gets there, or about how far the point where it stops is from the solution.
-
-**Coupling.** Cells and fluid exert opposite forces on each other, and spreading a quantity over the grid conserves it. That the coupled model has a solution is open.
-
-Every theorem is about real numbers, so none accounts for rounding. [ROADMAP.md](ROADMAP.md) lists open work, and [CONTRIBUTING.md](CONTRIBUTING.md) explains how to add to the library. The engine's chapters on [flow](../docs/engine/flow.md), [transport](../docs/engine/transport.md), [mechanics](../docs/engine/mechanics.md), and [growth](../docs/engine/growth.md) explain the same model without Lean, and [the Lean formalization](../docs/engine/formalization.md) is an introduction for readers new to it.
+Beside each directory is a file of the same name, such as [`Flow.lean`](MicroSimulator/Flow.lean), that imports its modules and describes them. [`WellPosedness.lean`](MicroSimulator/WellPosedness.lean) outlines the proof of the main theorem.
 
 ## Building
 
-```console
+```sh
 cd lean
-lake exe cache get                             # Mathlib's build
-lake build                                     # the library
-lake lint
+lake exe cache get                          # download Mathlib's build
+lake build                                  # build the library
 lake test
-lake exe write_examples ../tests/examples      # rewrite the worked examples
+lake lint
+lake exe write_examples ../tests/examples   # rewrite the worked examples
+lake exe check_model <file>...              # check whether model files are well-posed
 ```
 
-The library is pinned to the Lean and Mathlib versions in [`lean-toolchain`](lean-toolchain) and [`lakefile.toml`](lakefile.toml). Building and testing the engine needs no Lean, because the worked examples are committed.
+Building and testing the engine does not require Lean, because the worked examples are committed. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to add a theorem or an example, and [STYLE.md](STYLE.md) how the Lean is written.
 
 ## Sources
 

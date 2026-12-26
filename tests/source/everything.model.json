@@ -96,7 +96,7 @@
                   "op": "Greater",
                   "args": [
                     {
-                      "species": "GFP"
+                      "property": "copies"
                     },
                     2
                   ]
@@ -164,12 +164,18 @@
                       "op": "Logarithm",
                       "args": [
                         {
-                          "op": "Minimum",
+                          "op": "Add",
                           "args": [
                             {
-                              "species": "GFP"
+                              "op": "Minimum",
+                              "args": [
+                                {
+                                  "species": "GFP"
+                                },
+                                3
+                              ]
                             },
-                            3
+                            1
                           ]
                         }
                       ]
@@ -181,7 +187,13 @@
                   "args": [
                     2,
                     {
-                      "species": "GFP"
+                      "op": "Divide",
+                      "args": [
+                        {
+                          "property": "copies"
+                        },
+                        10
+                      ]
                     }
                   ]
                 }
@@ -216,7 +228,7 @@
                   "op": "Subtract",
                   "args": [
                     {
-                      "cell": "X"
+                      "species": "GFP"
                     },
                     1
                   ]
@@ -228,7 +240,7 @@
                       "op": "Subtract",
                       "args": [
                         {
-                          "cell": "X"
+                          "species": "GFP"
                         },
                         1
                       ]
@@ -351,7 +363,7 @@
               "op": "Greater",
               "args": [
                 {
-                  "species": "GFP"
+                  "property": "copies"
                 },
                 1
               ]
@@ -374,7 +386,7 @@
         "diffusionInside": 0.25,
         "shedding": [
           {
-            "name": "other",
+            "name": "matrix",
             "value": 0.5
           }
         ],
@@ -429,9 +441,9 @@
                       "op": "Equal",
                       "args": [
                         {
-                          "cell": "Y"
+                          "property": "copies"
                         },
-                        -2
+                        5
                       ]
                     },
                     0,
@@ -471,7 +483,8 @@
               "other",
               "E. coli K-12"
             ],
-            "probability": 0.1
+            "rate": 0.5,
+            "reach": 0.2
           },
           {
             "target": "other",
@@ -526,6 +539,16 @@
         "name": "other",
         "growth": 0.25,
         "jointStrength": 800,
+        "assignment": [
+          {
+            "name": "ratio",
+            "value": 0
+          }
+        ],
+        "founders": []
+      },
+      {
+        "name": "matrix",
         "founders": []
       }
     ],
@@ -627,6 +650,7 @@
         },
         {
           "signal": "Extracellular cue",
+          "diffusion": 25,
           "inlet": {
             "initial": 0,
             "times": [

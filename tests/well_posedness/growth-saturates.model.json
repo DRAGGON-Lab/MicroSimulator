@@ -1,0 +1,43 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "growth-saturates"
+  },
+  "spec": {
+    "strains": [
+      {
+        "name": "cell",
+        "growth": {
+          "op": "Divide",
+          "args": [
+            {
+              "signal": "S"
+            },
+            {
+              "op": "Add",
+              "args": [
+                1,
+                {
+                  "signal": "S"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "environment": {
+      "device": {
+        "type": "Dish",
+        "radius": 50
+      },
+      "media": [
+        {
+          "signal": "S",
+          "diffusion": 10
+        }
+      ]
+    }
+  }
+}

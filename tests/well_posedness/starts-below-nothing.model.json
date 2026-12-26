@@ -1,0 +1,23 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "starts-below-nothing"
+  },
+  "spec": {
+    "strains": [
+      {
+        "name": "cell",
+        "initialSpecies": [
+          {
+            "name": "A",
+            "value": {
+              "type": "Constant",
+              "value": -1
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "changes-that-circle-by-length"
+  },
+  "spec": {
+    "strains": [
+      {
+        "name": "a",
+        "growth": 1,
+        "transitions": [
+          {
+            "target": "b",
+            "condition": {
+              "op": "Greater",
+              "args": [
+                {
+                  "cell": "Length"
+                },
+                3
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "b",
+        "growth": 1,
+        "transitions": [
+          {
+            "target": "a",
+            "condition": {
+              "op": "Less",
+              "args": [
+                {
+                  "cell": "Length"
+                },
+                2
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

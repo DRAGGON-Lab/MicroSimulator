@@ -94,13 +94,15 @@ class CudaBackend final : public ComputeBackend {
   }
 
   std::optional<SignalSolveReport> advance_rates(WorldState& state, SignalGrid* grid,
+                                                 std::span<const FluidContact> contacts,
                                                  const RatePlan& plan,
                                                  std::span<const float> previous_lengths,
                                                  std::span<const float> increments,
                                                  float dt) override {
     activate_device();
     const DrainOnFailure drain{stream_};
-    const auto launch = detail::plan_rates(state, grid, plan, previous_lengths, increments, dt);
+    const auto launch =
+        detail::plan_rates(state, grid, contacts, plan, previous_lengths, increments, dt);
     if (launch.cell_count == 0 && grid == nullptr) {
       return std::nullopt;
     }
@@ -132,10 +134,11 @@ class CudaBackend final : public ComputeBackend {
       copy_to_device(coupled_species_levels_, species_levels,
                      "failed to upload CUDA coupled species levels");
     }
-    const auto [centers_device, shapes_device, growth_device, types_device, properties_device] =
-        inputs_.upload<float4, float4, float, std::int32_t, float>(
-            stream_, launch.centers, launch.geometry, launch.growth_rates, launch.cell_types,
-            launch.properties);
+    const auto [centers_device, contacts_device, shapes_device, growth_device, types_device,
+                properties_device] =
+        inputs_.upload<float4, float4, float4, float, std::int32_t, float>(
+            stream_, launch.centers, launch.contacts, launch.geometry, launch.growth_rates,
+            launch.cell_types, launch.properties);
     upload_cached(coupled_instructions_, launch.instructions,
                   "failed to upload CUDA coupled instructions");
     upload_cached(coupled_species_outputs_, launch.species_outputs,
@@ -168,7 +171,7 @@ class CudaBackend final : public ComputeBackend {
       coupled_scatter_cursors_.reserve(shape.sites, "coupled scatter cursors");
       if (launch.cell_count > 256) coupled_merge_.reserve(scatter_entry_count, "coupled merge");
       check_cuda(cuda::launch_coupled_scatter_lists(
-                     centers_device, coupled_scatter_stencils_.data(),
+                     contacts_device, coupled_scatter_stencils_.data(),
                      coupled_scatter_counts_.data(), coupled_scatter_cursors_.data(), coupled_scan_,
                      coupled_merge_.data(), coupled_scatter_cells_.data(), shape, origin, spacing,
                      launch.cell_count, stream_, &scatter_ends),
@@ -176,8 +179,8 @@ class CudaBackend final : public ComputeBackend {
     }
     check_cuda(
         cuda::launch_advance_coupled(
-            coupled_species_levels_.data(), properties_device, centers_device, shapes_device,
-            growth_device, types_device, coupled_instructions_.data(),
+            coupled_species_levels_.data(), properties_device, centers_device, contacts_device,
+            shapes_device, growth_device, types_device, coupled_instructions_.data(),
             coupled_species_outputs_.data(), coupled_signal_outputs_.data(),
             coupled_workspace_.data(), coupled_grid_levels_.data(), coupled_grid_output_.data(),
             signal_obstacles_.data(), coupled_cell_signal_rates_.data(),
@@ -225,10 +228,11 @@ class CudaBackend final : public ComputeBackend {
 
   [[nodiscard]] std::vector<float> evaluate_cell_rules(const WorldState& state,
                                                        const SignalGrid* grid,
+                                                       std::span<const FluidContact> contacts,
                                                        const CellRulePlan& plan) override {
     activate_device();
     const DrainOnFailure drain{stream_};
-    const auto launch = detail::plan_cell_rules(state, grid, plan);
+    const auto launch = detail::plan_cell_rules(state, grid, contacts, plan);
     std::vector<float> results(launch.result_count());
     if (results.empty()) {
       return results;
@@ -240,13 +244,14 @@ class CudaBackend final : public ComputeBackend {
     check_cuda(cudaMemsetAsync(cell_rule_error_.data(), 0, sizeof(std::uint32_t), stream_),
                "failed to clear the CUDA cell rule error flag");
 
-    check_cuda(cuda::launch_evaluate_cell_rules(
-                   rules.centers, rules.shapes, rules.growth_rates, rules.cell_types, rules.species,
-                   rules.properties, rules.levels, rules.solid, cell_rule_instructions_.data(),
-                   cell_rule_outputs_.data(), cell_rule_samples_.data(),
-                   cell_rule_workspace_.data(), cell_rule_results_.data(), cell_rule_error_.data(),
-                   as_cuda<cuda::device::CellRuleData>(launch.data), stream_),
-               "failed to launch the CUDA cell rule kernel");
+    check_cuda(
+        cuda::launch_evaluate_cell_rules(
+            rules.centers, rules.contacts, rules.shapes, rules.growth_rates, rules.cell_types,
+            rules.species, rules.properties, rules.levels, rules.solid,
+            cell_rule_instructions_.data(), cell_rule_outputs_.data(), cell_rule_samples_.data(),
+            cell_rule_workspace_.data(), cell_rule_results_.data(), cell_rule_error_.data(),
+            as_cuda<cuda::device::CellRuleData>(launch.data), stream_),
+        "failed to launch the CUDA cell rule kernel");
 
     std::uint32_t error = 0;
     check_cuda(cudaMemcpyAsync(&error, cell_rule_error_.data(), sizeof(error),
@@ -259,11 +264,12 @@ class CudaBackend final : public ComputeBackend {
     return results;
   }
 
-  void advance_reactions(WorldState& state, const SignalGrid* grid, const ReactionPlan& plan,
+  void advance_reactions(WorldState& state, const SignalGrid* grid,
+                         std::span<const FluidContact> contacts, const ReactionPlan& plan,
                          std::span<const std::uint64_t> streams, float dt) override {
     activate_device();
     const DrainOnFailure drain{stream_};
-    const auto launch = detail::plan_reactions(state, grid, plan, streams, dt);
+    const auto launch = detail::plan_reactions(state, grid, contacts, plan, streams, dt);
     const auto rules = upload_cell_rules(launch.rules);
     const auto [ends_device, changes_device, streams_device, progress_device] =
         reaction_inputs_.upload<std::uint32_t, cuda::device::CountChange, std::uint64_t,
@@ -274,15 +280,15 @@ class CudaBackend final : public ComputeBackend {
     do {
       check_cuda(cudaMemsetAsync(cell_rule_error_.data(), 0, sizeof(std::uint32_t), stream_),
                  "failed to clear the CUDA reaction status");
-      check_cuda(
-          cuda::launch_advance_reactions(
-              rules.centers, rules.shapes, rules.growth_rates, rules.cell_types, rules.species,
-              rules.properties, rules.levels, rules.solid, cell_rule_instructions_.data(),
-              cell_rule_outputs_.data(), cell_rule_samples_.data(), cell_rule_workspace_.data(),
-              ends_device, changes_device, streams_device, progress_device, cell_rule_error_.data(),
-              as_cuda<cuda::device::CellRuleData>(launch.rules.data),
-              as_cuda<cuda::device::ReactionData>(launch.data), stream_),
-          "failed to launch the CUDA reaction kernel");
+      check_cuda(cuda::launch_advance_reactions(
+                     rules.centers, rules.contacts, rules.shapes, rules.growth_rates,
+                     rules.cell_types, rules.species, rules.properties, rules.levels, rules.solid,
+                     cell_rule_instructions_.data(), cell_rule_outputs_.data(),
+                     cell_rule_samples_.data(), cell_rule_workspace_.data(), ends_device,
+                     changes_device, streams_device, progress_device, cell_rule_error_.data(),
+                     as_cuda<cuda::device::CellRuleData>(launch.rules.data),
+                     as_cuda<cuda::device::ReactionData>(launch.data), stream_),
+                 "failed to launch the CUDA reaction kernel");
       check_cuda(cudaMemcpyAsync(&status, cell_rule_error_.data(), sizeof(status),
                                  cudaMemcpyDeviceToHost, stream_),
                  "failed to download the CUDA reaction status");
@@ -320,6 +326,8 @@ class CudaBackend final : public ComputeBackend {
   // Where the device holds what the program of a cell rule plan reads.
   struct CellRuleInputs {
     float4* centers;
+    // Where each cell touches the fluid, with the share of its touch in w.
+    float4* contacts;
     float4* shapes;
     float* growth_rates;
     std::int32_t* cell_types;
@@ -339,21 +347,18 @@ class CudaBackend final : public ComputeBackend {
     cell_rule_samples_.reserve(held(launch.sample_count()), "cell rule signal samples");
     cell_rule_workspace_.reserve(launch.workspace_count(), "cell rule workspace");
     const bool reuse = matches_levels(launch.levels);
-    const auto [centers, shapes, growth_rates, cell_types, species, properties, levels, solid] =
-        inputs_.upload<float4, float4, float, std::int32_t, float, float, float, std::uint8_t>(
-            stream_, launch.centers, launch.geometry, launch.growth_rates, launch.cell_types,
-            launch.species, launch.properties, reuse ? std::span<const float>{} : launch.levels,
-            launch.solid);
+    const auto [centers, contacts, shapes, growth_rates, cell_types, species, properties, levels,
+                solid] =
+        inputs_
+            .upload<float4, float4, float4, float, std::int32_t, float, float, float, std::uint8_t>(
+                stream_, launch.centers, launch.contacts, launch.geometry, launch.growth_rates,
+                launch.cell_types, launch.species, launch.properties,
+                reuse ? std::span<const float>{} : launch.levels, launch.solid);
     upload_cached(cell_rule_instructions_, launch.instructions,
                   "failed to upload CUDA cell rule instructions");
     upload_cached(cell_rule_outputs_, launch.outputs, "failed to upload CUDA cell rule outputs");
-    return {centers,
-            shapes,
-            growth_rates,
-            cell_types,
-            species,
-            properties,
-            reuse ? resident_levels_ : levels,
+    return {centers,    contacts, shapes,     growth_rates,
+            cell_types, species,  properties, reuse ? resident_levels_ : levels,
             solid};
   }
 

@@ -95,7 +95,7 @@ def _deposition_weights(
         kernel[~connected] = 0
     total = float(kernel.sum())
     if total <= 0:
-        raise ValueError("biomass deposition has no connected fluid support")
+        return region, kernel
     return region, kernel / total
 
 

@@ -1,0 +1,39 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "growth-by-a-steady-comparison"
+  },
+  "spec": {
+    "strains": [
+      {
+        "name": "cell",
+        "growth": {
+          "op": "Select",
+          "args": [
+            {
+              "op": "Greater",
+              "args": [
+                {
+                  "property": "copies"
+                },
+                2
+              ]
+            },
+            1,
+            2
+          ]
+        },
+        "initialProperties": [
+          {
+            "name": "copies",
+            "value": {
+              "type": "Constant",
+              "value": 3
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

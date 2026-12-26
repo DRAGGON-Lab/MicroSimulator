@@ -1,0 +1,23 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "growth-may-be-negative"
+  },
+  "spec": {
+    "strains": [
+      {
+        "name": "cell",
+        "growth": {
+          "op": "Subtract",
+          "args": [
+            1,
+            {
+              "cell": "Length"
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

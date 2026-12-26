@@ -1,6 +1,6 @@
 module
 
-public import MicroSimulator.Calculus /- div_gradient -/
+public import MicroSimulator.Foundations.Calculus /- div_gradient -/
 public import MicroSimulator.Device.Basic /- Device, wall, IsRegular -/
 public import Mathlib.Analysis.Calculus.Deriv.Basic /- deriv -/
 public import Mathlib.Analysis.Calculus.FDeriv.Mul /- DifferentiableAt.smul -/

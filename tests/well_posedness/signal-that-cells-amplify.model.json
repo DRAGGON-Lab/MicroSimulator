@@ -1,0 +1,42 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "signal-that-cells-amplify"
+  },
+  "spec": {
+    "strains": [
+      {
+        "name": "cell",
+        "exchange": [
+          {
+            "name": "S",
+            "value": {
+              "op": "Multiply",
+              "args": [
+                {
+                  "signal": "S"
+                },
+                {
+                  "signal": "S"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ],
+    "environment": {
+      "device": {
+        "type": "Dish",
+        "radius": 50
+      },
+      "media": [
+        {
+          "signal": "S",
+          "diffusion": 10
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,82 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "changes-that-circle-by-length-and-a-level"
+  },
+  "spec": {
+    "strains": [
+      {
+        "name": "a",
+        "growth": 1,
+        "expression": [
+          {
+            "name": "A",
+            "value": 1
+          }
+        ],
+        "transitions": [
+          {
+            "target": "b",
+            "condition": {
+              "op": "Greater",
+              "args": [
+                {
+                  "op": "Add",
+                  "args": [
+                    {
+                      "cell": "Length"
+                    },
+                    {
+                      "species": "A"
+                    }
+                  ]
+                },
+                3
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "b",
+        "expression": [
+          {
+            "name": "A",
+            "value": {
+              "op": "Subtract",
+              "args": [
+                0,
+                {
+                  "species": "A"
+                }
+              ]
+            }
+          }
+        ],
+        "transitions": [
+          {
+            "target": "a",
+            "condition": {
+              "op": "Less",
+              "args": [
+                {
+                  "op": "Add",
+                  "args": [
+                    {
+                      "cell": "Length"
+                    },
+                    {
+                      "species": "A"
+                    }
+                  ]
+                },
+                2
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

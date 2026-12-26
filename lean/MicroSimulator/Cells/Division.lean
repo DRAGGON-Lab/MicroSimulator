@@ -1,7 +1,7 @@
 module
 
 public import MicroSimulator.Cells.Rod /- Rod, B, capsuleVolume, lowerTip, upperTip -/
-public import MicroSimulator.Coordinates /- dotThree, unitVector -/
+public import MicroSimulator.Foundations.Coordinates /- dotThree, unitVector -/
 public import MicroSimulator.Example /- Example -/
 
 /-!

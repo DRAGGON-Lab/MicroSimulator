@@ -34,11 +34,12 @@ def test_parallel_depths_have_cubic_conductance(backend: BackendKind) -> None:
     field, _ = solve_flow_field(spec, mean_inlet_speed=1, backend=backend)
     faces = np.asarray(field.y_faces, dtype=np.float64).reshape(2, 7, 4)
     assert math.isclose(float(faces[0, 3].sum() / faces[1, 3].sum()), 64, rel_tol=3e-5)
-    assert float(faces[0, 3].max() - faces[0, 3].min()) < 1e-6
+    # The pressure's tolerance leaves this much between the layers of the deeper half.
+    assert float(faces[0, 3].max() - faces[0, 3].min()) < 2e-5
 
 
 @pytest.mark.parametrize("backend", list(BackendKind))
-def test_variable_depth_lift_conserves_uniform_tracer(backend: BackendKind) -> None:
+def test_flow_over_a_step_conserves_uniform_tracer(backend: BackendKind) -> None:
     if not backend_available(backend):
         pytest.skip("backend unavailable")
     spec = duct_grid(2, 8, 4, (1, 1, 1))
@@ -56,6 +57,44 @@ def test_variable_depth_lift_conserves_uniform_tracer(backend: BackendKind) -> N
     simulation.configure_signal_grid(spec, initial)
     simulation.step(0.01)
     assert max(abs(a - b) for a, b in zip(initial, simulation.signal_levels, strict=True)) < 2e-6
+
+
+@pytest.mark.parametrize("backend", list(BackendKind))
+def test_flow_over_a_step_settles_as_the_lattice_is_refined(backend: BackendKind) -> None:
+    if not backend_available(backend):
+        pytest.skip("backend unavailable")
+
+    def vertical_energy(refinement: int) -> float:
+        """The integral of the square of the vertical velocity, where the depth goes from 4 to 2."""
+        shape = (2, 16 * refinement, 4 * refinement)
+        step = 1 / refinement
+        spec = duct_grid(*shape, (step, step, step))
+        solid = np.zeros(shape, dtype=np.uint8)
+        solid[:, 8 * refinement :, 2 * refinement :] = 1
+        spec.obstacles = solid.ravel().tolist()
+        field, _ = solve_flow_field(spec, mean_inlet_speed=1, backend=backend)
+        vertical = np.asarray(field.z_faces, dtype=np.float64).reshape(*shape[:2], shape[2] + 1)
+        assert not vertical[:, :, 0].any() and not vertical[:, :, -1].any()
+        return float((vertical**2).sum()) * step**2 / shape[0]
+
+    coarse, medium, fine = (vertical_energy(refinement) for refinement in (2, 4, 8))
+    assert fine > 0
+    assert abs(fine - medium) < 0.6 * abs(medium - coarse)
+    assert abs(fine - medium) < 0.1 * fine
+
+
+@pytest.mark.parametrize("backend", list(BackendKind))
+def test_flow_in_a_gap_of_one_height_stays_level(backend: BackendKind) -> None:
+    if not backend_available(backend):
+        pytest.skip("backend unavailable")
+    spec = duct_grid(6, 8, 3, (1, 1, 1))
+    solid = np.zeros((6, 8, 3), dtype=np.uint8)
+    solid[2:4, 3:5, :] = 1
+    spec.obstacles = solid.ravel().tolist()
+    field, _ = solve_flow_field(spec, mean_inlet_speed=1, backend=backend)
+    along = np.asarray(field.y_faces).reshape(6, 9, 3)
+    assert not np.any(field.z_faces)
+    assert np.array_equal(along[:, :, 0], along[:, :, 2])
 
 
 def test_shallow_model_rejects_overhangs() -> None:

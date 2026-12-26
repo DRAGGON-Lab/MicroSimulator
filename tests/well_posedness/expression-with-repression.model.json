@@ -1,0 +1,48 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "expression-with-repression"
+  },
+  "spec": {
+    "strains": [
+      {
+        "name": "cell",
+        "expression": [
+          {
+            "name": "A",
+            "value": {
+              "op": "Subtract",
+              "args": [
+                {
+                  "op": "Divide",
+                  "args": [
+                    1,
+                    {
+                      "op": "Add",
+                      "args": [
+                        1,
+                        {
+                          "op": "Power",
+                          "args": [
+                            {
+                              "species": "A"
+                            },
+                            2
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "species": "A"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -163,10 +163,9 @@ void test_a_session_refuses_what_it_cannot_run() {
   assert(failure([] { ms::Session session(colony(), {.time_step = -1.0F}); }) ==
          Kind::invalid_argument);
   assert(failure([] {
-           ms::Session session(colony(),
-                               {.backend = ms::Backend{.kind = ms::BackendKind::cpu,
-                                                       .device_index = 7},
-                                .time_step = 0.25F});
+           ms::Session session(
+               colony(), {.backend = ms::Backend{.kind = ms::BackendKind::cpu, .device_index = 7},
+                          .time_step = 0.25F});
          }) == Kind::backend_unavailable);
 }
 

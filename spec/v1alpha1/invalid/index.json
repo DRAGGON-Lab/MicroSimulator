@@ -21,6 +21,13 @@
     "schemaRejects": false
   },
   {
+    "file": "assignment-lost-on-a-change.json",
+    "reason": "A strain assigns what the cells that become it bring.",
+    "path": "$.spec.strains[0].assignment",
+    "schema": "model",
+    "schemaRejects": false
+  },
+  {
     "file": "chain-that-turns-its-daughters.json",
     "reason": "The daughters of a cell in a chain keep its axis.",
     "path": "$.spec.strains[0].jointStrength",
@@ -63,6 +70,13 @@
     "schemaRejects": true
   },
   {
+    "file": "diffusion-inside-zero.json",
+    "reason": "A signal diffuses inside a cell at a share above zero.",
+    "path": "$.spec.strains[0].diffusionInside",
+    "schema": "model",
+    "schemaRejects": true
+  },
+  {
     "file": "distribution-as-a-number.json",
     "reason": "A distribution is always an object with a type.",
     "path": "$.spec.strains[0].divisionLength",
@@ -87,6 +101,13 @@
     "file": "division-fraction-reaches-one.json",
     "reason": "Every draw of a division fraction lies strictly between zero and one.",
     "path": "$.spec.strains[0].divisionFraction",
+    "schema": "model",
+    "schemaRejects": false
+  },
+  {
+    "file": "division-length-and-condition.json",
+    "reason": "A strain divides at a length or on a condition, not both.",
+    "path": "$.spec.strains[0].divisionCondition",
     "schema": "model",
     "schemaRejects": false
   },
@@ -117,6 +138,13 @@
     "path": "$.spec.strains[0].jitter",
     "schema": "model",
     "schemaRejects": true
+  },
+  {
+    "file": "exchange-below-nothing.json",
+    "reason": "Cells take up nothing of a signal where there is none of it.",
+    "path": "$.spec.strains[0].exchange",
+    "schema": "model",
+    "schemaRejects": false
   },
   {
     "file": "exchange-of-uncarried-signal.json",
@@ -194,6 +222,20 @@
     "path": "$.spec.numerics.contact.maxIterations",
     "schema": "model",
     "schemaRejects": true
+  },
+  {
+    "file": "growth-that-jumps.json",
+    "reason": "Growth varies without jumps.",
+    "path": "$.spec.strains[0].growth",
+    "schema": "model",
+    "schemaRejects": false
+  },
+  {
+    "file": "growth-that-runs-away.json",
+    "reason": "No level feeds its own increase faster than in proportion.",
+    "path": "$.spec",
+    "schema": "model",
+    "schemaRejects": false
   },
   {
     "file": "inlet-times-not-increasing.json",
@@ -378,6 +420,20 @@
     "schemaRejects": true
   },
   {
+    "file": "signal-that-does-not-diffuse.json",
+    "reason": "A signal spreads at a rate above zero.",
+    "path": "$.spec.environment.media[0].diffusion",
+    "schema": "model",
+    "schemaRejects": true
+  },
+  {
+    "file": "signal-without-diffusion.json",
+    "reason": "A medium states how fast its signal spreads.",
+    "path": "$.spec.environment.media[0]",
+    "schema": "model",
+    "schemaRejects": true
+  },
+  {
     "file": "solver-tolerances-both-zero.json",
     "reason": "A signal solver needs a tolerance it can meet.",
     "path": "$.spec.numerics.signals.solver",
@@ -402,6 +458,13 @@
     "file": "strain-inoculated-twice.json",
     "reason": "Strain names are unique.",
     "path": "$.spec.strains[1].name",
+    "schema": "model",
+    "schemaRejects": false
+  },
+  {
+    "file": "strains-that-change-both-ways.json",
+    "reason": "Two conditions that undo each other are a distance apart.",
+    "path": "$.spec.strains",
     "schema": "model",
     "schemaRejects": false
   },
@@ -437,6 +500,13 @@
     "file": "transition-to-unknown-strain.json",
     "reason": "A transition's target is a strain of the model.",
     "path": "$.spec.strains[0].transitions[0].target",
+    "schema": "model",
+    "schemaRejects": false
+  },
+  {
+    "file": "unbounded-division-condition.json",
+    "reason": "A condition is built from comparisons.",
+    "path": "$.spec.strains[0].divisionCondition",
     "schema": "model",
     "schemaRejects": false
   },

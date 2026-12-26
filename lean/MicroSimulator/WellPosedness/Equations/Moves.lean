@@ -1,0 +1,133 @@
+module
+
+public import MicroSimulator.WellPosedness.Equations.Felt /- Model.felt -/
+public import MicroSimulator.WellPosedness.Equations.InRange /- InRange, Bears -/
+public import MicroSimulator.Mechanics.PushedColony /- drift, turn, press -/
+
+/-!
+# How the cells of a document move
+
+A cell moves where the fluid carries it, where its contacts push it, and along its axis where it
+swims. It turns with the fluid and by its contacts. This module states the velocity of a cell, its
+turn, and how fast its load presses it shorter as functions of the flow and of the posture of the
+colony, `Model.drifting`, `Model.rotating`, and `Model.shortening`, and shows that they are those of
+the coupled model.
+-/
+
+@[expose] public section
+
+open MeasureTheory Set
+open scoped RealInnerProductSpace
+
+namespace MicroSimulator
+
+open Document Monomial
+
+namespace Model
+
+variable {model : Model} (u : Lp ℝ³ 2 model.device.volume) (now : model.Posture) (i : now.alive)
+
+/-- **The speed at which a cell swims**, backward where it is negative. -/
+noncomputable def swimmingOf (now : model.Posture) (i : now.alive) : ℝ :=
+  (model.strainOf now i).valueOf (model.reading now i) 0 (model.strainOf now i).swimming
+
+/-- **The velocity that carries a cell**: what it feels of that of the fluid, and its own along its
+axis. The thrust of a cell that swims moves it as fluid of that velocity would. -/
+noncomputable def carrying : ℝ³ :=
+  (model.felt u (now.rod i)).1 + swimmingOf now i • (now.rod i).p
+
+/-- **How crowded a cell is.** -/
+noncomputable def crowdedBy : ℝ :=
+  model.crowding (fun j => (now.rod j).place) i
+
+/-- No cell is crowded by less than nothing. -/
+theorem crowdedBy_nonneg : 0 ≤ crowdedBy now i :=
+  model.crowding_nonneg _ i
+
+/-- **The velocity of a cell** that swims, that the fluid carries, and that its contacts push, zero
+for one that is held in place. -/
+noncomputable def drifting : ℝ³ :=
+  if model.holds (now.cell i).mark then 0 else
+  drift (model.environment.viscosity : ℚ) (model.environment.friction : ℚ) (crowdedBy now i)
+    (now.rod i).place
+    (carrying u now i) (now.g i)
+
+/-- **How fast its axis turns.** -/
+noncomputable def rotating : ℝ³ :=
+  if model.holds (now.cell i).mark then 0 else
+  turn (model.environment.viscosity : ℚ) (model.environment.friction : ℚ) (crowdedBy now i)
+    (now.rod i).place
+    (model.felt u (now.rod i)).2 (now.g i)
+
+/-- **How fast its load presses it shorter.** -/
+noncomputable def shortening : ℝ :=
+  press (model.environment.viscosity : ℚ) (model.mechanics.axialStiffness : ℚ) (crowdedBy now i)
+    (now.rod i).place (now.cell i).C (now.g i)
+
+/-! ### They are those of the coupled model -/
+
+section Instant
+
+variable (now : Instant model.device (Fin model.names.signals) (Fin model.names.species)
+  model.names.Chance (Mark model.names)) (i : now.alive)
+
+/-- The load presses a cell of the coupled model so. -/
+theorem yielding_eq : model.coupled.yielding now i = shortening (model := model) now.toPosture i :=
+  rfl
+
+/-- A cell of the coupled model moves so. -/
+theorem velocity_eq :
+    model.coupled.velocity now i = drifting (model := model) now.u now.toPosture i := by
+  unfold CoupledModel.velocity drifting
+  refine ite_congr rfl (fun _ => rfl) fun _ => ?_
+  unfold CoupledModel.balance
+  have swims : ((model.coupled.resistance now i).balance
+      (model.coupled.dragKernel.read (now.rod i) now.u) (now.g i).F).swimming
+        (model.coupled.rules.swimming (model.coupled.reading now i)) =
+          (model.coupled.resistance now i).balance (carrying now.u now.toPosture i)
+            (now.g i).F := rfl
+  rw [swims, Resistance.v_balance, ← map_add]
+  rfl
+
+/-- It turns so. -/
+theorem turning_eq :
+    model.coupled.turning now i = rotating (model := model) now.u now.toPosture i := by
+  unfold CoupledModel.turning rotating
+  exact ite_congr rfl (fun _ => rfl) fun _ => rfl
+
+end Instant
+
+/-! ### Where the cells of a colony lie -/
+
+variable {now} {limits : model.Limits} {reach : ℝ}
+
+/-- The places of a colony in range lie within its reach. -/
+theorem InRange.places_mem (within : InRange limits reach now.toState) (bears : model.Bears now) :
+    (fun i => (now.rod i).place) ∈
+      coloniesWithin now.alive limits.thinnest limits.thickest reach := by
+  intro i
+  have far := within.place_le i
+  have longest := limits.longest_nonneg
+  have x_nonneg := norm_nonneg (now.cell i).rest.x
+  have r_pos := (now.cell i).rest.r_pos
+  have l_nonneg := (now.cell i).rest.l_nonneg
+  have l_le := (within.orderly.pressed i).l_le
+  unfold Rod.L at far
+  change (now.rod i).place ∈ _
+  rw [bears.rod_eq i]
+  refine ⟨?_, (now.cell i).rest.unit_p.le, ⟨(now.cell i).pressed.l_nonneg, ?_⟩,
+    within.orderly.thick i, (within.greatest_radius i).trans (limits.le_thickest _)⟩
+  · change ‖(now.cell i).rest.x‖ ≤ reach
+    linarith
+  · change (now.cell i).pressed.l ≤ reach
+    linarith
+
+/-- A cell stays where it is in a model without mechanics. -/
+theorem drifting_eq_zero (none : model.mechanics.enabled = false) (i : now.alive) :
+    drifting u now i = 0 := by
+  unfold drifting holds
+  rw [none, Bool.not_false, Bool.or_true, ite_eq_left rfl]
+
+end Model
+
+end MicroSimulator

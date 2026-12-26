@@ -138,11 +138,5 @@ DepositPlan plan_deposit(const SignalGridSpec& spec, const DepositCells& cells,
   return plan;
 }
 
-void check_deposit_status(std::span<const std::uint32_t> status) {
-  if (std::ranges::any_of(status, [](std::uint32_t value) { return value != 0; })) {
-    throw std::invalid_argument("biomass deposition has no connected fluid support");
-  }
-}
-
 }  // namespace detail
 }  // namespace microsimulator

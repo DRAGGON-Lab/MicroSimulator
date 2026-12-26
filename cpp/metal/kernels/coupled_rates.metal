@@ -66,11 +66,13 @@ uint stencil_component(float4 center, GridShape shape, float4 origin, float4 spa
   return connected;
 }
 
+// What a cell reads of a signal through its touch with the fluid, whose share is
+// in w.
 float sample_signal(device const float* levels, GridShape shape, float4 origin, float4 spacing,
-                    device const uchar* obstacles, float4 center, uint signal) {
-  float coordinate_x = axis_coordinate(center.x, origin.x, spacing.x, shape.x);
-  float coordinate_y = axis_coordinate(center.y, origin.y, spacing.y, shape.y);
-  float coordinate_z = axis_coordinate(center.z, origin.z, spacing.z, shape.z);
+                    device const uchar* obstacles, float4 contact, uint signal) {
+  float coordinate_x = axis_coordinate(contact.x, origin.x, spacing.x, shape.x);
+  float coordinate_y = axis_coordinate(contact.y, origin.y, spacing.y, shape.y);
+  float coordinate_z = axis_coordinate(contact.z, origin.z, spacing.z, shape.z);
   uint lower_x = uint(floor(coordinate_x));
   uint lower_y = uint(floor(coordinate_y));
   uint lower_z = uint(floor(coordinate_z));
@@ -78,7 +80,7 @@ float sample_signal(device const float* levels, GridShape shape, float4 origin, 
   uint count_y = shape.y == 1u || lower_y == shape.y - 1u ? 1u : 2u;
   uint count_z = shape.z == 1u || lower_z == shape.z - 1u ? 1u : 2u;
   float result = 0.0f;
-  const auto component = stencil_component(center, shape, origin, spacing, obstacles);
+  const auto component = stencil_component(contact, shape, origin, spacing, obstacles);
   float fluid_weight = 0.0f;
   bool dropped = false;
   for (uint dx = 0; dx < count_x; ++dx) {
@@ -102,12 +104,11 @@ float sample_signal(device const float* levels, GridShape shape, float4 origin, 
       }
     }
   }
-  // A stencil with no fluid corner is rejected by the host's coupled-step
-  // validation before any kernel runs, so the fluid weight is positive here.
-  if (dropped) {
+  // A stencil without fluid has no weight, and reads nothing.
+  if (dropped && fluid_weight > 0.0f) {
     result /= fluid_weight;
   }
-  return result;
+  return contact.w * result;
 }
 
 float cell_scatter_weight(float4 center, GridShape shape, float4 origin, float4 spacing,
@@ -156,8 +157,7 @@ float cell_scatter_weight(float4 center, GridShape shape, float4 origin, float4 
       }
     }
   }
-  // A stencil with no fluid corner is rejected by the host's coupled-step
-  // validation before any kernel runs, so the fluid weight is positive here.
+  // This site is fluid and carries weight, so the fluid weight is positive.
   return dropped ? raw / fluid_weight : raw;
 }
 
@@ -192,7 +192,7 @@ uint stencil_site(uint2 stencil, GridShape shape, uint corner) {
 // stencil covers it, in ascending cell order. The kernels below build that
 // per-site cell list. Stencils are computed once and stored, so counting and
 // filling walk identical integer site lists.
-kernel void coupled_scatter_stencils(device const float4* centers [[buffer(0)]],
+kernel void coupled_scatter_stencils(device const float4* contacts [[buffer(0)]],
                                      device uint2* stencils [[buffer(1)]],
                                      constant GridShape& shape [[buffer(2)]],
                                      constant float4& origin [[buffer(3)]],
@@ -202,7 +202,7 @@ kernel void coupled_scatter_stencils(device const float4* centers [[buffer(0)]],
   if (cell >= cell_count) {
     return;
   }
-  ScatterStencil stencil = scatter_stencil(centers[cell], shape, origin, spacing);
+  ScatterStencil stencil = scatter_stencil(contacts[cell], shape, origin, spacing);
   stencils[cell] = uint2(stencil.base, stencil.spans);
 }
 
@@ -379,7 +379,8 @@ kernel void advance_coupled_cells(
     constant float& dt [[buffer(16)]], constant uint& species_count [[buffer(17)]],
     constant uint& signal_count [[buffer(18)]], constant uint& instruction_count [[buffer(19)]],
     constant uint& cell_count [[buffer(20)]], device const uchar* obstacles [[buffer(21)]],
-    constant uint& property_count [[buffer(22)]], uint cell [[thread_position_in_grid]]) {
+    constant uint& property_count [[buffer(22)]], device const float4* contacts [[buffer(23)]],
+    uint cell [[thread_position_in_grid]]) {
   if (cell >= cell_count) {
     return;
   }
@@ -394,7 +395,7 @@ kernel void advance_coupled_cells(
   device float* cell_signals = cell_signal_rates + signal_offset;
   for (uint signal = 0; signal < signal_count; ++signal) {
     cell_signals[signal] =
-        sample_signal(grid_levels, shape, origin, spacing, obstacles, centers[cell], signal);
+        sample_signal(grid_levels, shape, origin, spacing, obstacles, contacts[cell], signal);
   }
 
   uint workspace_offset = cell * instruction_count;
@@ -420,7 +421,7 @@ kernel void advance_coupled_cells(
     }
   }
   for (uint signal = 0; signal < signal_count; ++signal) {
-    cell_signals[signal] = cell_workspace[signal_outputs[signal]];
+    cell_signals[signal] = contacts[cell].w * cell_workspace[signal_outputs[signal]];
   }
 }
 
@@ -428,13 +429,13 @@ kernel void advance_coupled_cells(
 // reach of its site add over the step.
 kernel void advance_coupled_grid(
     device const float* levels [[buffer(0)]], device float* output [[buffer(1)]],
-    device const float4* centers [[buffer(2)]], device const float* cell_signal_rates [[buffer(3)]],
-    device atomic_uint* error [[buffer(4)]], constant GridShape& shape [[buffer(5)]],
-    constant float4& origin [[buffer(6)]], constant float4& spacing [[buffer(7)]],
-    constant float& dt [[buffer(8)]], constant uint& signal_count [[buffer(9)]],
-    constant uint& level_count [[buffer(10)]], device const uchar* obstacles [[buffer(11)]],
-    device const uint* scatter_ends [[buffer(12)]], device const uint* scatter_cells [[buffer(13)]],
-    uint index [[thread_position_in_grid]]) {
+    device const float4* contacts [[buffer(2)]],
+    device const float* cell_signal_rates [[buffer(3)]], device atomic_uint* error [[buffer(4)]],
+    constant GridShape& shape [[buffer(5)]], constant float4& origin [[buffer(6)]],
+    constant float4& spacing [[buffer(7)]], constant float& dt [[buffer(8)]],
+    constant uint& signal_count [[buffer(9)]], constant uint& level_count [[buffer(10)]],
+    device const uchar* obstacles [[buffer(11)]], device const uint* scatter_ends [[buffer(12)]],
+    device const uint* scatter_cells [[buffer(13)]], uint index [[thread_position_in_grid]]) {
   if (index >= level_count) {
     return;
   }
@@ -456,7 +457,7 @@ kernel void advance_coupled_grid(
   uint last = scatter_ends[site];
   for (uint entry = first; entry < last; ++entry) {
     uint cell = scatter_cells[entry];
-    float weight = cell_scatter_weight(centers[cell], shape, origin, spacing, obstacles, x, y, z);
+    float weight = cell_scatter_weight(contacts[cell], shape, origin, spacing, obstacles, x, y, z);
     source += weight * cell_signal_rates[cell * signal_count + signal] * inverse_voxel_volume;
   }
   float candidate = current + dt * source;
@@ -495,7 +496,7 @@ kernel void evaluate_cell_rules(
     device const uint* outputs [[buffer(9)]], device float* samples [[buffer(10)]],
     device float* workspace [[buffer(11)]], device float* results [[buffer(12)]],
     device atomic_uint* error [[buffer(13)]], constant CellRuleData& data [[buffer(14)]],
-    uint cell [[thread_position_in_grid]]) {
+    device const float4* contacts [[buffer(15)]], uint cell [[thread_position_in_grid]]) {
   if (cell >= data.cell_count) {
     return;
   }
@@ -503,7 +504,7 @@ kernel void evaluate_cell_rules(
   device float* cell_samples = samples + cell * data.signal_count;
   for (uint signal = 0; signal < data.signal_count; ++signal) {
     cell_samples[signal] = sample_signal(grid_levels, data.shape, data.origin, data.spacing,
-                                         obstacles, centers[cell], signal);
+                                         obstacles, contacts[cell], signal);
   }
 
   device float* cell_workspace = workspace + cell * data.instruction_count;
@@ -583,7 +584,7 @@ kernel void advance_reactions(
     device const CountChange* changes [[buffer(13)]], device const ulong* streams [[buffer(14)]],
     device ReactionProgress* progress [[buffer(15)]], device atomic_uint* status [[buffer(16)]],
     constant CellRuleData& data [[buffer(17)]], constant ReactionData& step [[buffer(18)]],
-    uint cell [[thread_position_in_grid]]) {
+    device const float4* contacts [[buffer(19)]], uint cell [[thread_position_in_grid]]) {
   if (cell >= data.cell_count) {
     return;
   }
@@ -596,7 +597,7 @@ kernel void advance_reactions(
   device float* cell_samples = samples + cell * data.signal_count;
   for (uint signal = 0; signal < data.signal_count; ++signal) {
     cell_samples[signal] = sample_signal(grid_levels, data.shape, data.origin, data.spacing,
-                                         obstacles, centers[cell], signal);
+                                         obstacles, contacts[cell], signal);
   }
   device float* cell_workspace = workspace + cell * data.instruction_count;
   device const float* cell_species = species + cell * data.species_count;

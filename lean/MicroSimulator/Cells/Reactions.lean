@@ -261,7 +261,8 @@ def examples : List Example := [
 
 /-- **How many molecules go to a daughter** that holds the fraction `share` of the biomass, from one
 number drawn evenly between zero and one for each. -/
-def dealt (share : ℚ) (draws : List ℚ) : ℕ := draws.countP (· < share)
+def dealt {R : Type*} [LT R] [DecidableLT R] (share : R) (draws : List R) : ℕ :=
+  draws.countP (· < share)
 
 /-- **The other daughter holds the rest**: the molecules whose numbers are not below the share. -/
 theorem dealt_add_rest (share : ℚ) (draws : List ℚ) :

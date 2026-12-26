@@ -1,0 +1,42 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "swimming-that-jumps"
+  },
+  "spec": {
+    "strains": [
+      {
+        "name": "cell",
+        "swimming": {
+          "op": "Select",
+          "args": [
+            {
+              "op": "Greater",
+              "args": [
+                {
+                  "signal": "S"
+                },
+                1
+              ]
+            },
+            1,
+            2
+          ]
+        }
+      }
+    ],
+    "environment": {
+      "device": {
+        "type": "Dish",
+        "radius": 50
+      },
+      "media": [
+        {
+          "signal": "S",
+          "diffusion": 10
+        }
+      ]
+    }
+  }
+}

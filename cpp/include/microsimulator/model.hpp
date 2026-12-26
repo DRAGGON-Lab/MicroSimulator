@@ -52,9 +52,8 @@ struct Founder {
 struct Mechanics {
   float contact_stiffness{1.0e4F};
   float wall_stiffness{2.0e4F};
-  // The axial load that would press a cell's length to nothing if its length
-  // went on yielding in proportion, in pN. A cell under an axial load F is
-  // shorter than its length at rest by the fraction F over this.
+  // The stiffness of a cell's length, in pN. A cell under a steady axial load F
+  // comes to its length at rest divided by 1 + F over this.
   float axial_stiffness{1.0e6F};
   float overlap_tolerance{1.0e-3F};
   std::uint32_t max_iterations{20000};
@@ -132,6 +131,10 @@ struct StepReport {
   std::size_t divisions{0};
   std::size_t removals{0};
   std::size_t transitions{0};
+  // The cells whose centers the step left inside a wall that blocks signals.
+  // Such a cell reads and exchanges less than one in open fluid, and nothing
+  // where its center lies its own radius deep.
+  std::size_t cells_in_walls{0};
   bool flow_resolved{false};
   // The sum of the forces the fluid exerted on the cells over the step's
   // last contact substep, in pN. Zero for a model without mechanics.
@@ -338,6 +341,30 @@ struct RunDefinition {
   std::size_t reserved_capacity{0};
 };
 
+// Something that keeps a document from being run.
+struct DocumentIssue {
+  // The JSONPath of the member at fault.
+  std::string path;
+  std::string message;
+
+  [[nodiscard]] bool operator==(const DocumentIssue&) const = default;
+};
+
+// Raised when a model is not known to be well posed: to have one solution from
+// every start, which depends continuously on it. The path of each issue is one
+// from the model's spec.
+class IllPosedModelError : public ModelError {
+ public:
+  explicit IllPosedModelError(std::vector<DocumentIssue> issues);
+
+  [[nodiscard]] const std::vector<DocumentIssue>& issues() const noexcept {
+    return issues_;
+  }
+
+ private:
+  std::vector<DocumentIssue> issues_;
+};
+
 class Model;
 
 // Assembles a model. Each verb returns the builder, and `build` checks the
@@ -526,18 +553,9 @@ inline constexpr std::size_t max_document_bytes = std::size_t{64} * 1024 * 1024;
 // Writes a compact document as indented text, replacing the destination in one step.
 void write_document(const std::filesystem::path& path, const JsonValue& document);
 
-// Something that keeps a document from being run.
-struct DocumentIssue {
-  // The JSONPath of the member at fault, or "$" when none is known.
-  std::string path;
-  std::string message;
-
-  [[nodiscard]] bool operator==(const DocumentIssue&) const = default;
-};
-
 // Checks a model or run document by reading it and building its model on the
-// CPU backend. Returns nothing for a document that builds, and otherwise the
-// first issue found.
+// CPU backend. Returns nothing for a document that builds, all reasons why a
+// model is not known to be well posed, or otherwise the first issue found.
 [[nodiscard]] std::vector<DocumentIssue> validate_document(const JsonValue& document);
 
 // The resource name made from a title: its letters and digits in lower case,

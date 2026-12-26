@@ -1,0 +1,28 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "assignment-that-reads-itself"
+  },
+  "spec": {
+    "strains": [
+      {
+        "name": "cell",
+        "assignment": [
+          {
+            "name": "A",
+            "value": {
+              "op": "Add",
+              "args": [
+                {
+                  "species": "A"
+                },
+                1
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

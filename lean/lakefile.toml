@@ -31,3 +31,9 @@ globs = ["MicroSimulatorTest.+"]
 [[lean_exe]]
 name = "write_examples"
 root = "WriteExamples"
+
+# Reads model files and says whether the theorem covers them:
+# `lake exe check_model ../spec/v1alpha1/examples/minimal.model.json`.
+[[lean_exe]]
+name = "check_model"
+root = "CheckModel"

@@ -1,0 +1,32 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "invalid"
+  },
+  "spec": {
+    "strains": [
+      {
+        "name": "a",
+        "assignment": [
+          {
+            "name": "GFP",
+            "value": 1
+          }
+        ],
+        "transitions": [
+          {
+            "target": "b",
+            "neighbors": [
+              "a"
+            ],
+            "rate": 1
+          }
+        ]
+      },
+      {
+        "name": "b"
+      }
+    ]
+  }
+}

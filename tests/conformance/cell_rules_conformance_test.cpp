@@ -184,15 +184,14 @@ void test_rejections(Backend backend) {
     static_cast<void>(simulation.evaluate_cell_rules(CellRulePlan(
         2, 2, 2, {operation(constant, 0, 0, 0, -1.0F), operation(logarithm, 0)}, {1})));
   });
-  // A cell whose whole stencil is obstacle has no signal to sample.
+  // A cell with no fluid near it reads no signal.
   Simulation walled({.backend = backend});
   auto grid = make_grid();
   grid.obstacles.assign(grid.site_count(), 1);
   walled.configure_signal_grid(grid, std::vector<float>(grid.level_count(), 0.0F));
   walled.add_cell({.position = {2.0F, 2.0F, 0.5F}});
-  expect_throws<std::invalid_argument>([&] {
-    static_cast<void>(walled.evaluate_cell_rules(CellRulePlan(0, 2, 0, {operation(signal, 0)}, {0})));
-  });
+  assert(walled.evaluate_cell_rules(CellRulePlan(0, 2, 0, {operation(signal, 0)}, {0})) ==
+         std::vector<float>{0.0F});
   // A plan that samples no signal runs there all the same.
   const auto constant_value = walled.evaluate_cell_rules(
       CellRulePlan(0, 2, 0, {operation(constant, 0, 0, 0, 4.0F)}, {0}));
@@ -202,6 +201,32 @@ void test_rejections(Backend backend) {
   Simulation empty({.backend = backend});
   assert(empty.evaluate_cell_rules(CellRulePlan(0, 0, 0, {operation(constant)}, {0})).empty());
   assert(simulation.evaluate_cell_rules(CellRulePlan(2, 2, 2, {}, {})).empty());
+}
+
+// What a cell reads falls in a line as its center goes into a wall.
+void test_wall(Backend backend) {
+  auto grid = make_grid();
+  grid.obstacles.assign(grid.site_count(), 0);
+  // The upper half of the grid in x is wall, past x = 4.5.
+  for (std::size_t site = 6 * grid.shape.y * grid.shape.z; site < grid.site_count(); ++site) {
+    grid.obstacles[site] = 1;
+  }
+  std::vector<float> levels(grid.level_count(), 0.0F);
+  for (std::size_t index = 0; index < levels.size(); ++index) {
+    levels[index] = grid.obstacles[index % grid.site_count()] != 0 ? 0.0F : 8.0F;
+  }
+  Simulation simulation({.backend = backend});
+  simulation.configure_signal_grid(grid, std::move(levels));
+  simulation.add_box_constraint({.center = {8.5F, 3.5F, 0.5F}, .half_extents = {4.0F, 9.0F, 9.0F}});
+  for (const auto x : {4.0F, 4.5F, 4.75F, 5.0F, 5.25F, 5.5F, 7.0F}) {
+    simulation.add_cell({.position = {x, 2.0F, 0.5F}, .length = 2.0F, .radius = 1.0F});
+  }
+  const auto read = simulation.evaluate_cell_rules(
+      CellRulePlan(0, 2, 0, {operation(microsimulator::RateOp::signal, 0)}, {0}));
+  const std::vector<float> expected{8.0F, 8.0F, 6.0F, 4.0F, 2.0F, 0.0F, 0.0F};
+  for (std::size_t cell = 0; cell < expected.size(); ++cell) {
+    assert(close(read[cell], expected[cell]));
+  }
 }
 
 void test_cpu_thread_invariance() {
@@ -225,6 +250,7 @@ int main() {
         test_backend(backend, true);
         test_backend(backend, false);
         test_rejections(backend);
+        test_wall(backend);
       });
   return 0;
 }

@@ -39,7 +39,8 @@
       },
       "media": [
         {
-          "signal": "nutrient"
+          "signal": "nutrient",
+          "diffusion": 1
         }
       ]
     }

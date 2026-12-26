@@ -134,7 +134,7 @@ uv run --no-sync microsimulator validate "results/tutorial runs/trap.run.json"
 uv run --no-sync microsimulator run --definition "results/tutorial runs/trap.run.json" --steps 100 --dt 0.02 --output "results/tutorial runs/trap-from-document.json"
 ```
 
-`export-definition --kind model` writes a [Model document](model-documents.md) alone, and `--kind run` writes a Run document that holds the model with its seed. `validate` prints each problem with the path of the member at fault and exits with status 2.
+`export-definition --kind model` writes a [Model document](model-documents.md) alone, and `--kind run` writes a Run document that holds the model with its seed. `validate` prints each problem with the path of the member at fault and exits with status 2. A document that passes describes a [well-posed](../development/well-posedness.md) model, one with a single finite outcome for its start and its random draws.
 
 `--definition` cannot be combined with `--model`, `--resume`, or `--parameter`. A Run document can state the seed, backend, time step, stopping rule, checkpoint cadence, and output path. Flags override what the document states, and `--steps`, `--dt`, and `--output` are required only when the document leaves them out. A relative output path in a document is relative to the document's own location.
 

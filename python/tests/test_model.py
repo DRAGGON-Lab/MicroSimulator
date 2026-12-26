@@ -183,7 +183,7 @@ def test_strains_species_and_devices_take_keywords() -> None:
         .partitioning([copies])
         .starting_with(luxi, 1.0)
         .starting_with(copies, 4.0)
-        .becomes(donor, ms.on_contact_with([donor], 0.5))
+        .becomes(donor, ms.on_contact_with([donor], 0.5, reach=0.2))
         .dies_when(ms.cell.x > 1.0e3)
     )
     bath = ms.Chamber(
@@ -235,10 +235,10 @@ def _retry_model(backend: ms.BackendKind, mechanics: bool) -> ms.Model:
     x = ms.Species("x")
     strain = (
         ms.Strain("rod")
-        .grows(ms.cell.length * 0.25)
+        .grows(1)
         .divides_when(ms.cell.length >= 3)
         .dies_when(ms.cell.y > 5)
-        .expresses(x, ms.log(x - 0.98))
+        .expresses(x, 1e38 * (170 * (1 - x)))
         .starting_with(x, 1)
     )
     builder = (
@@ -268,7 +268,7 @@ def test_failed_step_restores_parent_and_retry_matches_clean_step(
     after = tmp_path / "after.json"
     model.save(before)
     # Division and removal precede both the failed contact solve at huge dt
-    # and the dilution that takes x outside the log domain at ordinary dt.
+    # and the dilution that takes the rate of x beyond binary32 at ordinary dt.
     with pytest.raises((ValueError, RuntimeError), match=error):
         model.step(dt)
     model.save(after)
@@ -462,10 +462,13 @@ def test_floor_contact_recovers_after_resume_and_leaves_room_above(
         ms.Model.builder("stack")
         .on(ms.Backend(backend))
         .inside(ms.Substrate())
-        .inoculate(ms.Strain("rods").with_radius(0.5), [ms.Founder(), ms.Founder()])
+        .inoculate(
+            ms.Strain("rods").with_radius(0.5),
+            [ms.Founder(position=(0.0, 0.0, z)) for z in (0.5, 0.6)],
+        )
         .build()
     )
-    # Coincident rods separate vertically. The lower one must bear against the floor.
+    # One rod just above the other rises off it. The lower one must bear against the floor.
     model.run(steps=30, dt=0.02)
     np.testing.assert_allclose(sorted(model.positions()[:, 2]), [0.5, 1.5], atol=0.002)
 
@@ -484,14 +487,28 @@ def test_floor_contact_recovers_after_resume_and_leaves_room_above(
     assert math.isclose(resumed.positions()[i, 2], 0.5, abs_tol=0.002)
 
 
-def test_an_explicit_empty_chamber_preserves_free_three_dimensional_motion() -> None:
+def test_rods_at_one_place_rest_there_until_something_moves_them() -> None:
     model = (
-        ms.Model.builder("free")
+        ms.Model.builder("coincident")
         .inside(ms.Chamber())
         .inoculate(ms.Strain("rods").with_radius(0.5), [ms.Founder(), ms.Founder()])
         .build()
     )
+    model.run(steps=30, dt=0.02)
+    np.testing.assert_array_equal(model.positions(), np.zeros((2, 3)))
+
+
+def test_an_explicit_empty_chamber_preserves_free_three_dimensional_motion() -> None:
+    model = (
+        ms.Model.builder("free")
+        .inside(ms.Chamber())
+        .inoculate(
+            ms.Strain("rods").with_radius(0.5),
+            [ms.Founder(position=(0.0, 0.0, z)) for z in (-0.0625, 0.0625)],
+        )
+        .build()
+    )
     free = ms.Model.from_definition(model.definition)
-    np.testing.assert_array_equal(free.positions()[:, 2], [0, 0])
+    np.testing.assert_array_equal(free.positions()[:, 2], [-0.0625, 0.0625])
     free.run(steps=30, dt=0.02)
     np.testing.assert_allclose(sorted(free.positions()[:, 2]), [-0.5, 0.5], atol=0.002)

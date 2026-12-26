@@ -70,25 +70,25 @@ Two kinds of index appear here, and they are not interchangeable. A cell's stabl
 donor = _strain("donor")
 transconjugant = _strain("transconjugant")
 recipient = _strain("recipient").becomes(
-    transconjugant, ms.on_contact_with([donor, transconjugant], transfer_probability)
+    transconjugant, ms.on_contact_with([donor, transconjugant], transfer_rate)
 )
 ```
 
-At each step, a recipient tests each neighbor that is a donor or a transconjugant, independently, and one success converts it. A transconjugant can then pass the plasmid on itself, so transfer spreads through the recipient population as a front. With one recipient and one donor ten micrometers apart, the first transconjugant appears by $t = 2$.
+Each neighbor that is a donor or a transconjugant converts a recipient it touches at the rate `transfer_rate` $= \lambda$, independently of the others. A transconjugant can then pass the plasmid on itself, so transfer spreads through the recipient population as a front. With one recipient and one donor ten micrometers apart, the first transconjugant appears by $t = 2$.
 
 The update is simultaneous. Every cell reads its neighbors' strains as they stood at the start of the step, so a cell converted in a step cannot convert another until the next one, and the result does not depend on the order in which cells are visited.
 
-`transfer_probability` is a probability per step, which ties it to the time step. Halving `dt` with the same probability doubles the rate of transfer in model time. To hold a physical rate $\lambda$ fixed across time steps, pass
+Cells that rest against each other sit at a gap of almost exactly zero, so a rate that switched on at zero would turn on and off with the smallest nudge. The rate of a pair whose surfaces are a gap $g$ apart falls evenly over a `reach` $h$ instead:
 
 $$
-p(\Delta t) = 1 - e^{-\lambda\,\Delta t},
+\lambda \min\left(1, \max\left(0, 1 - \frac{g}{h}\right)\right).
 $$
 
-computed for the `dt` the run uses.
+The third argument of `on_contact_with` is the reach. Its default is 0.1 µm, and it should be about how far the machinery of transfer extends past a cell's surface. With the total rate $R$ of a cell's neighbors, the cell changes within a step with the probability $1 - e^{-R\,\Delta t}$, so a shorter step does not change how fast the plasmid spreads.
 
 ## Experiments
 
 - Estimate how often each plasmid fixes over a stated set of seeds.
-- Run conjugation at two time steps, once with a fixed per-step probability and once with a fixed rate $\lambda$, and compare the transconjugant fraction at the same model time.
+- Run conjugation at two values of the reach and compare the transconjugant fraction at the same model time.
 - Give donors a different growth rate and measure the transconjugant fraction at a fixed cell count.
 - Export contact edges with the [analysis](analysis.md) tools and test whether transfer concentrates in cells with many neighbors.

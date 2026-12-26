@@ -1,0 +1,29 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "death-by-a-level"
+  },
+  "spec": {
+    "strains": [
+      {
+        "name": "cell",
+        "expression": [
+          {
+            "name": "A",
+            "value": 1
+          }
+        ],
+        "death": {
+          "op": "Greater",
+          "args": [
+            {
+              "species": "A"
+            },
+            5
+          ]
+        }
+      }
+    ]
+  }
+}

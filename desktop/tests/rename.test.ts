@@ -40,7 +40,7 @@ function model(): Model {
           partitions: [["copies"]],
           death: { op: "Equal", args: [{ property: "copies" }, 0] },
           transitions: [
-            { target: "receiver", neighbors: ["receiver"], probability: 0.1 },
+            { target: "receiver", neighbors: ["receiver"], rate: 0.1 },
           ],
           founders: [
             {
