@@ -176,7 +176,7 @@ The pull has no jump. If it stopped at once at some gap, two cells just within i
 
 A pull acts along the contact's normal. Cells that hold on to each other still slide over one another without friction, and only the drag of the fluid resists that. A pull does not stretch a cell: like the pull of a link it relieves compression, and the load on elongation is never below zero.
 
-That makes the fluid matter. In water, a clump of growing cells that slide almost freely is a problem the solve does not resolve much beyond a hundred cells, and the step fails with an error that says so. Cells that stick live among polymers far more viscous than water, and the device's fluid states that. With a pull of 5 pN, a doubling time of 30 minutes and 1,000 cocci, a step takes about ten times the iterations of cells that do not stick at 1 Pa·s, a thousand times the viscosity of water. Rods at 10 Pa·s take less than a third of what they take at 1 Pa·s.
+That makes the fluid matter. In water, a clump of growing cells that slide almost freely is a problem the solve does not resolve much beyond a hundred cells, and the step fails with an error that says so. Cells that stick live among polymers far more viscous than water, and the device's fluid states that. It still costs more to solve. With a pull of 5 pN, a doubling time of 30 minutes, a step of half a minute, and a clump that grows from 900 to 1,700 cocci, a step takes about a hundred times the iterations of cells that do not stick at 1 Pa·s, a thousand times the viscosity of water, and about twelve times at 10 Pa·s. Rods at 10 Pa·s take less than a third of what they take at 1 Pa·s.
 
 ### Cells that stay joined
 
