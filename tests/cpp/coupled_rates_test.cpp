@@ -41,7 +41,7 @@ void assert_throws(Function&& function) {
   assert(rejected);
 }
 
-void test_sample_and_scatter_share_trilinear_weights() {
+void test_sample_and_scatter_share_weights() {
   microsimulator::Simulation simulation(
       {.backend = microsimulator::Backend::cpu(), .reserved_capacity = 1, .species_count = 1});
   simulation.configure_signal_grid(grid_spec({2, 2, 2}, {2.0F, 1.0F, 1.0F}),
@@ -83,7 +83,9 @@ void test_old_grid_sampling_follows_post_growth_dilution() {
   simulation.step(0.25F);
 
   assert(close(simulation.cell(id).length, 2.75F));
-  assert(close(simulation.cell(id).species[0], (4.0F * 3.0F / 3.75F) + 0.5F));
+  // The cell's tent has radius 1.25, so the middle site weighs 0.64 and its
+  // neighbors, which hold nothing, 0.18 each.
+  assert(close(simulation.cell(id).species[0], (4.0F * 3.0F / 3.75F) + (0.25F * 2.0F * 0.64F)));
   const auto levels = simulation.signal_levels();
   assert(close(levels[0], 2.0F / 7.0F, 1.0e-5F));
   assert(close(levels[1], 10.0F / 7.0F, 1.0e-5F));
@@ -136,7 +138,7 @@ void test_signal_inputs_are_reserved_for_coupled_plans() {
 }  // namespace
 
 int main() {
-  test_sample_and_scatter_share_trilinear_weights();
+  test_sample_and_scatter_share_weights();
   test_old_grid_sampling_follows_post_growth_dilution();
   test_implicit_step_includes_coupled_sources();
   test_invalid_position_is_rejected_before_growth();

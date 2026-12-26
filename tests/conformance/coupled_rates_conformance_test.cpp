@@ -148,7 +148,7 @@ microsimulator::Simulation make_crowded_reference() {
       cell.position = {grid.origin.x + (grid.spacing.x * static_cast<float>((index / 8) % 6)),
                        0.25F, grid.origin.z + (extent_z * static_cast<float>(index % 5) / 4.0F)};
     } else if (index % 8 == 1) {
-      // On the upper x and z faces, where the stencil has a single site per axis.
+      // On the upper x and z faces, where the tents reach past the grid.
       cell.position = {grid.origin.x + extent_x, 0.0F, grid.origin.z + extent_z};
     } else {
       // Inside the voxel whose lower corner is site (1, 0, 0).
@@ -272,9 +272,16 @@ void run_scan_boundaries(microsimulator::BackendKind backend, std::uint32_t devi
       simulation.add_cell(cell);
     }
     simulation.step(0.25F);
-    auto expected = std::vector<float>(sites, 0.0F);
-    expected[0] = 258 * 0.25F;
-    assert(simulation.signal_levels() == expected);
+    // A tent of radius 1.25 about the first site covers it and part of the
+    // second, in shares of 0.64 to 0.18.
+    const auto levels = simulation.signal_levels();
+    const auto released = 258 * 0.25F;
+    const auto first = sites == 1 ? 1.0F : 0.64F / 0.82F;
+    assert(std::abs(levels[0] - (released * first)) <= 1.0e-5F * released);
+    for (std::size_t site = 1; site < levels.size(); ++site) {
+      const auto share = site == 1 ? 1.0F - first : 0.0F;
+      assert(std::abs(levels[site] - (released * share)) <= 1.0e-5F * released);
+    }
   }
 }
 

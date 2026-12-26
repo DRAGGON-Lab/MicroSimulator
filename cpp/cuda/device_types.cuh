@@ -35,12 +35,12 @@ using microsimulator::shared::short_cell_radii;
 #include "shared/contact_step_layout.h"
 
 static_assert(sizeof(ContactRowData) == 96);
-static_assert(sizeof(CellRuleData) == 80 && offsetof(CellRuleData, cell_count) == 48);
+static_assert(sizeof(CellRuleData) == 24);
 static_assert(sizeof(ReactionData) == 16);
 static_assert(sizeof(CountChange) == 8);
 static_assert(sizeof(ReactionProgress) == 8);
-static_assert(sizeof(DepositGrid) == 80);
-static_assert(sizeof(DepositBox) == 32);
+static_assert(sizeof(CellWeightGrid) == 96 && offsetof(CellWeightGrid, cell_count) == 80);
+static_assert(sizeof(CellBox) == 32);
 static_assert(sizeof(ExternalConstraint) == 48);
 static_assert(sizeof(ExternalContactData) == 32);
 static_assert(sizeof(ExternalContactRecord) == 48);

@@ -2,8 +2,8 @@
 
 #import <Metal/Metal.h>
 
-#include <memory>
-
+#include "metal_cell_weights.hpp"
+#include "metal_support.hpp"
 #include "microsimulator/deposition.hpp"
 #include "microsimulator/signals.hpp"
 
@@ -13,17 +13,17 @@ namespace microsimulator::metal {
 class Deposition {
  public:
   Deposition(id<MTLDevice> device, id<MTLCommandQueue> queue);
-  ~Deposition();
 
-  Deposition(const Deposition&) = delete;
-  Deposition& operator=(const Deposition&) = delete;
-
-  [[nodiscard]] BiomassDeposit deposit(const SignalGridSpec& spec, const DepositCells& cells,
+  [[nodiscard]] BiomassDeposit deposit(CellWeights& weights, const SignalGridSpec& spec,
+                                       const DepositCells& cells,
                                        const BiomassDepositParameters& parameters);
 
  private:
-  struct Impl;
-  std::unique_ptr<Impl> impl_;
+  id<MTLDevice> device_;
+  id<MTLCommandQueue> queue_;
+  id<MTLComputePipelineState> gather_;
+  id<MTLComputePipelineState> sites_;
+  Buffer biomass_, channels_, solid_, density_, channel_density_, samples_, sampled_;
 };
 
 }  // namespace microsimulator::metal

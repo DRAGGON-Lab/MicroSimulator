@@ -1,10 +1,9 @@
 #pragma once
 
-#include <cstddef>
 #include <cstdint>
 #include <vector>
 
-#include "core/device_types.hpp"
+#include "core/cell_weights.hpp"
 #include "microsimulator/deposition.hpp"
 
 namespace microsimulator::detail {
@@ -13,10 +12,13 @@ namespace microsimulator::detail {
 // shared/device_types.h. Each array holds at least one element, so a backend binds
 // a buffer even where a deposit has no cells or no channels.
 struct DepositPlan {
-  device::DepositGrid grid{};
-  // Each cell's center with its length in w.
-  std::vector<device::float4> centers;
-  std::vector<float> radii;
+  // The tents the cells are spread over.
+  CellWeightPlan cells;
+  std::uint32_t channel_count{0};
+  // The fields each cell samples with the weights it deposits with.
+  std::uint32_t sample_count{0};
+  // Each cell's conserved biomass.
+  std::vector<float> biomass;
   // Each channel's values over the cells in turn.
   std::vector<float> channels;
   // Each sampled field's values over the sites in turn.
@@ -25,14 +27,10 @@ struct DepositPlan {
   std::vector<std::uint8_t> solid;
 
   [[nodiscard]] std::uint32_t cell_count() const noexcept {
-    return grid.cell_count;
+    return cells.grid.cell_count;
   }
   [[nodiscard]] std::uint32_t site_count() const noexcept {
-    return grid.shape.w;
-  }
-  // Weights over all cells' boxes, and the most site entries they can make.
-  [[nodiscard]] std::size_t weight_count() const noexcept {
-    return static_cast<std::size_t>(grid.cell_count) * grid.box.w;
+    return cells.grid.shape.w;
   }
 };
 

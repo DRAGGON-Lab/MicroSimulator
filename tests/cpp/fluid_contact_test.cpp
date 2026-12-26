@@ -1,6 +1,7 @@
 #include "core/fluid_contact.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cassert>
 #include <cmath>
 #include <cstddef>
@@ -11,7 +12,9 @@
 #include <utility>
 #include <vector>
 
+#include "core/cell_weights.hpp"
 #include "core/model_access.hpp"
+#include "cpu/cpu_cell_weights.hpp"
 #include "microsimulator/microsimulator.hpp"
 
 namespace {
@@ -243,7 +246,12 @@ void test_touch_fades() {
       const auto contact = contact_at(grid, walls, {2.0F - depth, 0.3F, 0.1F});
       assert(close(contact.share, std::max(0.0F, 1.0F - (depth / radius))));
       if (contact.share > 0.0F) {
-        assert(!ms::signal_grid_stencil(grid, contact.position).entirely_solid);
+        // Where every site holds one, a cell reads its share.
+        const ms::detail::CellWeights weights(
+            ms::detail::plan_exchange(grid, std::array{contact}, std::array{radius}),
+            grid.obstacles);
+        const std::vector<float> ones(grid.site_count(), 1.0F);
+        assert(close(weights.read(0, ones), contact.share));
       }
     }
   }

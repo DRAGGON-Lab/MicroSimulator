@@ -143,10 +143,163 @@ def test_cell_sources_reach_the_grid_at_any_resolvable_background(background: fl
     """
 
     removed = _uptake_removed(background)
-    # A level is stored to this much, over the volume of a site.
-    resolution = float(np.spacing(np.float32(background))) * 64.0
+    # A level is stored to half a unit in the last place, over the 27 sites of
+    # 64 volume units that the cell reaches.
+    resolution = 27 * 64.0 * background * 2.0**-24
     assert math.isclose(removed, _uptake_removed(1.0), rel_tol=1.0e-3, abs_tol=resolution)
     assert removed > 0.0
+
+
+def _feeding_cell(
+    spec: SignalGridSpec,
+    levels: list[float],
+    position: Vec3,
+    backend: BackendKind,
+    greatest: float,
+) -> tuple[Simulation, int]:
+    """A cell that takes greatest * c / (1 + c) per unit time and counts it as a species."""
+
+    simulation = Simulation(backend, species_count=1)
+    simulation.configure_signal_grid(spec, levels)
+    simulation.set_rate_plan(
+        RatePlan(
+            1,
+            1,
+            [
+                _instruction(RateOp.SIGNAL),
+                _instruction(RateOp.CONSTANT, value=1.0),
+                _instruction(RateOp.ADD, first=0, second=1),
+                _instruction(RateOp.DIVIDE, first=0, second=2),
+                _instruction(RateOp.CONSTANT, value=greatest),
+                _instruction(RateOp.MULTIPLY, first=3, second=4),
+                _instruction(RateOp.NEGATE, first=5),
+            ],
+            [5],
+            [6],
+        )
+    )
+    cell = CellInit()
+    cell.position = position
+    cell.length = 2.0
+    cell.radius = 0.5
+    cell.growth_rate = 0.0
+    cell.species = [0.0]
+    return simulation, simulation.add_cell(cell)
+
+
+def _box(sites: int, width: float) -> SignalGridSpec:
+    spacing = width / sites
+    shape = GridShape()
+    shape.x = shape.y = shape.z = sites
+    spec = SignalGridSpec()
+    spec.signal_count = 1
+    spec.shape = shape
+    spec.spacing = Vec3(spacing, spacing, spacing)
+    spec.origin = Vec3(spacing / 2, spacing / 2, spacing / 2)
+    spec.diffusion = [1.0]
+    return spec
+
+
+@pytest.mark.parametrize("backend", list(BackendKind))
+def test_uptake_converges_as_the_grid_is_refined(backend: BackendKind) -> None:
+    """A cell feeds over its own size, so a finer grid changes less and less of what it takes."""
+
+    if not backend_available(backend):
+        pytest.skip("backend unavailable")
+    taken: list[float] = []
+    for sites in (8, 16, 32):
+        simulation, cell_id = _feeding_cell(
+            _box(sites, 8.0), [1.0] * sites**3, Vec3(4.1, 3.9, 4.05), backend, 20.0
+        )
+        for _ in range(50):
+            simulation.step(0.01)
+        taken.append(simulation.cell(cell_id).species[0])
+        lost = (1.0 - sum(simulation.signal_levels) / sites**3) * 8.0**3
+        assert math.isclose(lost, taken[-1], rel_tol=1.0e-3)
+    coarse, fine = abs(taken[1] - taken[0]), abs(taken[2] - taken[1])
+    assert fine < 0.4 * coarse
+    assert fine < 0.01 * taken[2]
+
+
+def _released_through_a_tent(sites: int, width: float, radius: float, dt: float) -> np.ndarray:
+    """One backward Euler step of a unit release at the middle of a sealed cube, in binary64.
+
+    The cosine transform diagonalizes the diffusion operator, and a tent of 5/2 cell radii is a
+    product over the axes, so the step is a product of weights divided by one plus an eigenvalue.
+    """
+
+    spacing = width / sites
+    middles = spacing * (np.arange(sites) + 0.5) - width / 2
+    within = (np.arange(64) + 0.5) / 64 * spacing - spacing / 2
+    tent = np.maximum(0.0, 1.0 - np.abs(middles[:, None] + within) / (2.5 * radius)).mean(axis=1)
+    order = np.arange(sites)
+    cosines = np.cos(np.pi * order[:, None] * (order + 0.5) / sites) * math.sqrt(2.0 / sites)
+    cosines[0] /= math.sqrt(2.0)
+    modes = cosines @ (tent / tent.sum())
+    decay = 4.0 / spacing**2 * np.sin(np.pi * order / (2 * sites)) ** 2
+    total = decay[:, None, None] + decay[None, :, None] + decay[None, None, :]
+    amounts = np.einsum("i,j,k->ijk", modes, modes, modes) / (1.0 + dt * total)
+    levels = np.einsum("ijk,ia,jb,kc->abc", amounts, cosines, cosines, cosines, optimize=True)
+    return levels * dt / spacing**3
+
+
+@pytest.mark.parametrize("backend", list(BackendKind))
+def test_a_release_follows_the_tent_at_every_spacing(backend: BackendKind) -> None:
+    if not backend_available(backend):
+        pytest.skip("backend unavailable")
+    peaks: list[float] = []
+    for sites in (8, 16, 32):
+        simulation = Simulation(backend)
+        simulation.configure_signal_grid(_box(sites, 8.0), [0.0] * sites**3)
+        simulation.set_rate_plan(
+            RatePlan(0, 1, [_instruction(RateOp.CONSTANT, value=1.0)], [], [0])
+        )
+        cell = CellInit()
+        cell.position = Vec3(4.0, 4.0, 4.0)
+        cell.radius = 0.5
+        cell.growth_rate = 0.0
+        simulation.add_cell(cell)
+        simulation.step(0.5)
+        levels = np.asarray(simulation.signal_levels).reshape((sites,) * 3)
+        expected = _released_through_a_tent(sites, 8.0, 0.5, 0.5)
+        np.testing.assert_allclose(levels, expected, rtol=0.0, atol=1.0e-4 * expected.max())
+        peaks.append(float(levels.max()))
+    # A release at a point would raise the peak without bound as the spacing falls.
+    assert abs(peaks[2] - peaks[1]) < 0.5 * abs(peaks[1] - peaks[0])
+
+
+@pytest.mark.parametrize("backend", list(BackendKind))
+def test_a_cell_takes_nothing_from_an_empty_site(backend: BackendKind) -> None:
+    if not backend_available(backend):
+        pytest.skip("backend unavailable")
+    spec = _line_spec()
+    spec.diffusion = [0.0]
+    simulation, cell_id = _feeding_cell(
+        spec, [0.0, 1.0, 0.0], Vec3(1.0, 0.0, 0.0), backend, 1.0
+    )
+    simulation.step(0.5)
+    # The middle site weighs 0.64 and is all the cell reads.
+    amount = 0.5 * 0.64 / 1.64
+    _assert_levels(simulation.signal_levels, [0.0, 1.0 - amount, 0.0])
+    assert math.isclose(simulation.cell(cell_id).species[0], amount, rel_tol=1.0e-6)
+
+
+@pytest.mark.parametrize("backend", list(BackendKind))
+def test_a_cell_does_not_feed_through_a_wall(backend: BackendKind) -> None:
+    """A wall one site thick is thinner than a cell's reach on this grid."""
+
+    if not backend_available(backend):
+        pytest.skip("backend unavailable")
+    spec = _line_spec(16)
+    spec.spacing = Vec3(0.25, 1.0, 1.0)
+    spec.diffusion = [0.0]
+    spec.obstacles = [int(site == 8) for site in range(16)]
+    levels = [float(site != 8) for site in range(16)]
+    simulation, _ = _feeding_cell(spec, levels, Vec3(1.5, 0.0, 0.0), backend, 0.1)
+    simulation.step(0.5)
+    after = simulation.signal_levels
+    assert after[7] < 1.0
+    assert after[8:] == levels[8:]
 
 
 def test_a_source_below_the_field_noise_commits_a_converged_step() -> None:
@@ -472,7 +625,8 @@ def test_gpu_coupling_matches_the_cpu() -> None:
             )
         )
         simulation.step(0.25)
-        assert math.isclose(simulation.cell(cell_id).species[0], 1.25)
+        # The cell's tent has radius 1.25, so the middle site weighs 0.64.
+        assert math.isclose(simulation.cell(cell_id).species[0], 1.0 + 0.25 * 0.64, rel_tol=1.0e-6)
         _assert_levels(simulation.signal_levels, [1 / 7, 5 / 7, 1 / 7], 1.0e-5)
 
 

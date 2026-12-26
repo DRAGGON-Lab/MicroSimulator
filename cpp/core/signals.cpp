@@ -340,7 +340,7 @@ SignalGridStencil signal_grid_stencil(const SignalGridSpec& spec, Vec3 position)
   }
   if (spec.has_obstacles()) {
     // Only the face-connected fluid component of the strongest interpolation
-    // weight may exchange material with this cell. Corner contact is not flow.
+    // weight is read. Corner contact is not flow.
     std::size_t seed = result.count;
     for (std::size_t i = 0; i < result.count; ++i) {
       if (spec.solid_site(result.sites[i])) result.weights[i] = 0.0F;

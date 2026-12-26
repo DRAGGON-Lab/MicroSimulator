@@ -32,6 +32,7 @@ These records state the reasoning behind each major interface of the engine at t
 - [Typed species rate plans](0003-species-rates.md)
 - [Cell-occupied extracellular volume: design, CPU reference, and native GPU primitives](0025-cell-occupied-volume.md) (withdrawn)
 - [Grid signaling and cell coupling](0006-grid-signaling.md)
+- [Cells exchange signals over a fixed physical size](0041-exchange-footprint.md)
 - [Crank-Nicolson signal transport](0008-crank-nicolson-signals.md) (in part)
 - [Bounded SBML import](0011-sbml-import.md)
 - [Affine grid reactions](0015-affine-grid-reactions.md)

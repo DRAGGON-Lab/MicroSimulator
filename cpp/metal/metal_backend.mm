@@ -24,6 +24,7 @@
 #include "core/reaction_launch.hpp"
 #include "core/shared_constants.hpp"
 #include "core/signal_jacobi.hpp"
+#include "metal_cell_weights.hpp"
 #include "metal_contact_step.hpp"
 #include "metal_deposition.hpp"
 #include "metal_flow.hpp"
@@ -36,7 +37,6 @@ namespace microsimulator {
 namespace {
 
 using MetalFloat2 = device::float2;
-using MetalUInt2 = device::uint2;
 using MetalFloat4 = device::float4;
 using MetalUInt4 = device::uint4;
 using MetalRateInstruction = device::RateInstruction;
@@ -89,16 +89,11 @@ class MetalBackend final : public ComputeBackend {
           compile_library(device_, metal::coupled_rates_source, "coupled rates", nil);
       coupled_cells_pipeline_ = make_pipeline(device_, rates, @"advance_coupled_cells");
       coupled_grid_pipeline_ = make_pipeline(device_, rates, @"advance_coupled_grid");
-      coupled_scatter_stencil_pipeline_ =
-          make_pipeline(device_, rates, @"coupled_scatter_stencils");
-      coupled_scatter_count_pipeline_ = make_pipeline(device_, rates, @"coupled_scatter_count");
-      coupled_scatter_fill_pipeline_ = make_pipeline(device_, rates, @"coupled_scatter_fill");
-      coupled_scatter_sort_pipeline_ = make_pipeline(device_, rates, @"coupled_scatter_sort");
       cell_rules_pipeline_ = make_pipeline(device_, rates, @"evaluate_cell_rules");
       reactions_pipeline_ = make_pipeline(device_, rates, @"advance_reactions");
-      inclusive_scan_pipeline_ = make_pipeline(device_, rates, @"inclusive_scan_step");
 
       flow_solver_ = std::make_unique<metal::FlowSolver>(device_index_);
+      cell_weights_ = std::make_unique<metal::CellWeights>(device_);
       deposition_ = std::make_unique<metal::Deposition>(device_, queue_);
     }
   }
@@ -127,8 +122,8 @@ class MetalBackend final : public ComputeBackend {
     }
     write_cell_rules(launch);
     auto& buffers = cell_rule_buffers_;
-    buffers[12].reserve(device_, results.size() * sizeof(float), "cell rule results");
-    buffers[13].zero(device_, sizeof(std::uint32_t), "cell rule status");
+    buffers[11].reserve(device_, results.size() * sizeof(float), "cell rule results");
+    buffers[12].zero(device_, sizeof(std::uint32_t), "cell rule status");
 
     @autoreleasepool {
       id<MTLCommandBuffer> command_buffer = [queue_ commandBuffer];
@@ -136,17 +131,18 @@ class MetalBackend final : public ComputeBackend {
       if (command_buffer == nil || encoder == nil) {
         throw std::runtime_error("failed to create a Metal cell-rule command");
       }
+      cell_weights_->encode_weights(encoder, launch.exchange, cell_rule_solid_);
       for (std::size_t slot = 0; slot < buffers.size(); ++slot) {
         [encoder setBuffer:buffers[slot] offset:0 atIndex:slot];
       }
       [encoder setBytes:&launch.data length:sizeof(launch.data) atIndex:buffers.size()];
-      [encoder setBuffer:cell_rule_contacts_ offset:0 atIndex:buffers.size() + 1];
+      bind_cell_weights(encoder, buffers.size() + 1);
       dispatch(encoder, cell_rules_pipeline_, launch.data.cell_count);
       [encoder endEncoding];
       wait_for_command(command_buffer, "Metal cell-rule command failed");
     }
-    detail::check_cell_rule_status(*buffers[13].data<std::uint32_t>());
-    std::memcpy(results.data(), buffers[12].data<float>(), results.size() * sizeof(float));
+    detail::check_cell_rule_status(*buffers[12].data<std::uint32_t>());
+    std::memcpy(results.data(), buffers[11].data<float>(), results.size() * sizeof(float));
     return results;
   }
 
@@ -170,7 +166,8 @@ class MetalBackend final : public ComputeBackend {
         if (command_buffer == nil || encoder == nil) {
           throw std::runtime_error("failed to create a Metal reaction command");
         }
-        constexpr std::size_t inputs = 12;
+        cell_weights_->encode_weights(encoder, launch.rules.exchange, cell_rule_solid_);
+        constexpr std::size_t inputs = 11;
         for (std::size_t slot = 0; slot < inputs; ++slot) {
           [encoder setBuffer:cell_rule_buffers_[slot] offset:0 atIndex:slot];
         }
@@ -181,7 +178,7 @@ class MetalBackend final : public ComputeBackend {
         [encoder setBytes:&launch.data
                    length:sizeof(launch.data)
                   atIndex:inputs + buffers.size() + 1];
-        [encoder setBuffer:cell_rule_contacts_ offset:0 atIndex:inputs + buffers.size() + 2];
+        bind_cell_weights(encoder, inputs + buffers.size() + 2);
         dispatch(encoder, reactions_pipeline_, data.cell_count);
         [encoder endEncoding];
         wait_for_command(command_buffer, "Metal reaction command failed");
@@ -199,7 +196,6 @@ class MetalBackend final : public ComputeBackend {
                                                  float dt) override {
     const auto launch =
         detail::plan_rates(state, grid, contacts, plan, previous_lengths, increments, dt);
-    const auto& [shape, origin, spacing] = std::tie(launch.shape, launch.origin, launch.spacing);
     const auto cell_count = launch.cell_count;
     if (cell_count == 0 && grid == nullptr) {
       return std::nullopt;
@@ -210,7 +206,6 @@ class MetalBackend final : public ComputeBackend {
     coupled_cell_types_.write(device_, launch.cell_types, "coupled cell types");
     coupled_properties_.write(device_, launch.properties, "coupled cell properties");
     coupled_centers_.write(device_, launch.centers, "coupled cell centers");
-    coupled_contacts_.write(device_, launch.contacts, "coupled fluid contacts");
     coupled_geometry_.write(device_, launch.geometry, "coupled cell geometry");
     coupled_instructions_.write(device_, launch.instructions, "coupled rate instructions");
     coupled_species_outputs_.write(device_, launch.species_outputs, "coupled species outputs");
@@ -219,6 +214,8 @@ class MetalBackend final : public ComputeBackend {
                                "coupled workspace");
     coupled_cell_signal_rates_.reserve(device_, launch.cell_signal_count() * sizeof(float),
                                        "coupled cell signal rates");
+    coupled_cell_readings_.reserve(device_, launch.cell_signal_count() * sizeof(float),
+                                   "coupled cell readings");
     coupled_error_.zero(device_, sizeof(std::uint32_t), "coupled error flag");
     if (grid != nullptr) {
       coupled_grid_levels_.write(device_, grid->levels(), "coupled grid levels");
@@ -243,6 +240,8 @@ class MetalBackend final : public ComputeBackend {
         if (command_buffer == nil || encoder == nil) {
           throw std::runtime_error("failed to create a Metal coupled-rate command");
         }
+        cell_weights_->encode_weights(encoder, launch.exchange, obstacles_buffer);
+        const auto& grid_cells = cell_weights_->grid();
         [encoder setBuffer:coupled_species_levels_ offset:0 atIndex:0];
         [encoder setBuffer:coupled_properties_ offset:0 atIndex:1];
         [encoder setBuffer:coupled_centers_ offset:0 atIndex:2];
@@ -256,35 +255,32 @@ class MetalBackend final : public ComputeBackend {
         [encoder setBuffer:grid_levels_buffer offset:0 atIndex:10];
         [encoder setBuffer:coupled_cell_signal_rates_ offset:0 atIndex:11];
         [encoder setBuffer:coupled_error_ offset:0 atIndex:12];
-        [encoder setBytes:&shape length:sizeof(shape) atIndex:13];
-        [encoder setBytes:&origin length:sizeof(origin) atIndex:14];
-        [encoder setBytes:&spacing length:sizeof(spacing) atIndex:15];
+        [encoder setBytes:&grid_cells length:sizeof(grid_cells) atIndex:13];
+        [encoder setBuffer:cell_weights_->boxes() offset:0 atIndex:14];
+        [encoder setBuffer:cell_weights_->weights() offset:0 atIndex:15];
         [encoder setBytes:&dt length:sizeof(dt) atIndex:16];
         [encoder setBytes:&species_count length:sizeof(species_count) atIndex:17];
         [encoder setBytes:&signal_count length:sizeof(signal_count) atIndex:18];
         [encoder setBytes:&instruction_count length:sizeof(instruction_count) atIndex:19];
         [encoder setBytes:&cell_count length:sizeof(cell_count) atIndex:20];
-        [encoder setBuffer:obstacles_buffer offset:0 atIndex:21];
         [encoder setBytes:&launch.property_count length:sizeof(launch.property_count) atIndex:22];
-        [encoder setBuffer:coupled_contacts_ offset:0 atIndex:23];
+        [encoder setBuffer:coupled_cell_readings_ offset:0 atIndex:21];
         dispatch(encoder, coupled_cells_pipeline_, cell_count);
         if (launch.exchanges()) {
-          id<MTLBuffer> scatter_ends =
-              encode_coupled_scatter_lists(encoder, shape, origin, spacing, cell_count);
+          cell_weights_->encode_site_cells(encoder);
           [encoder setBuffer:coupled_grid_levels_ offset:0 atIndex:0];
           [encoder setBuffer:coupled_grid_output_ offset:0 atIndex:1];
-          [encoder setBuffer:coupled_contacts_ offset:0 atIndex:2];
-          [encoder setBuffer:coupled_cell_signal_rates_ offset:0 atIndex:3];
-          [encoder setBuffer:coupled_error_ offset:0 atIndex:4];
-          [encoder setBytes:&shape length:sizeof(shape) atIndex:5];
-          [encoder setBytes:&origin length:sizeof(origin) atIndex:6];
-          [encoder setBytes:&spacing length:sizeof(spacing) atIndex:7];
-          [encoder setBytes:&dt length:sizeof(dt) atIndex:8];
-          [encoder setBytes:&signal_count length:sizeof(signal_count) atIndex:9];
-          [encoder setBytes:&level_count length:sizeof(level_count) atIndex:10];
-          [encoder setBuffer:signal_obstacles_ offset:0 atIndex:11];
-          [encoder setBuffer:scatter_ends offset:0 atIndex:12];
-          [encoder setBuffer:coupled_scatter_cells_ offset:0 atIndex:13];
+          [encoder setBuffer:cell_weights_->boxes() offset:0 atIndex:2];
+          [encoder setBuffer:cell_weights_->weights() offset:0 atIndex:3];
+          [encoder setBuffer:coupled_cell_signal_rates_ offset:0 atIndex:4];
+          [encoder setBuffer:coupled_error_ offset:0 atIndex:5];
+          [encoder setBytes:&grid_cells length:sizeof(grid_cells) atIndex:6];
+          [encoder setBytes:&dt length:sizeof(dt) atIndex:7];
+          [encoder setBytes:&signal_count length:sizeof(signal_count) atIndex:8];
+          [encoder setBytes:&level_count length:sizeof(level_count) atIndex:9];
+          [encoder setBuffer:cell_weights_->site_ends() offset:0 atIndex:10];
+          [encoder setBuffer:cell_weights_->site_cells() offset:0 atIndex:11];
+          [encoder setBuffer:coupled_cell_readings_ offset:0 atIndex:12];
           dispatch(encoder, coupled_grid_pipeline_, level_count);
         }
         [encoder endEncoding];
@@ -329,7 +325,7 @@ class MetalBackend final : public ComputeBackend {
   [[nodiscard]] BiomassDeposit deposit_biomass(
       const SignalGridSpec& spec, const DepositCells& cells,
       const BiomassDepositParameters& parameters) override {
-    return deposition_->deposit(spec, cells, parameters);
+    return deposition_->deposit(*cell_weights_, spec, cells, parameters);
   }
 
  private:
@@ -345,12 +341,20 @@ class MetalBackend final : public ComputeBackend {
     buffers[4].write(device_, launch.species, what);
     buffers[5].write(device_, launch.properties, what);
     buffers[6].write(device_, launch.levels, what);
-    buffers[7].write(device_, launch.solid, what);
-    buffers[8].write(device_, launch.instructions, what);
-    buffers[9].write(device_, launch.outputs, what);
-    buffers[10].reserve(device_, launch.sample_count() * sizeof(float), what);
-    buffers[11].reserve(device_, launch.workspace_count() * sizeof(float), what);
-    cell_rule_contacts_.write(device_, launch.contacts, what);
+    buffers[7].write(device_, launch.instructions, what);
+    buffers[8].write(device_, launch.outputs, what);
+    buffers[9].reserve(device_, launch.sample_count() * sizeof(float), what);
+    buffers[10].reserve(device_, launch.workspace_count() * sizeof(float), what);
+    cell_rule_solid_.write(device_, launch.solid, what);
+  }
+
+  // Binds the weights just encoded from `first` on: their grid, each cell's box,
+  // and the weights themselves.
+  void bind_cell_weights(id<MTLComputeCommandEncoder> encoder, NSUInteger first) {
+    const auto& grid = cell_weights_->grid();
+    [encoder setBytes:&grid length:sizeof(grid) atIndex:first];
+    [encoder setBuffer:cell_weights_->boxes() offset:0 atIndex:first + 1];
+    [encoder setBuffer:cell_weights_->weights() offset:0 atIndex:first + 2];
   }
 
   // What the transport kernels are told of the grid on the device.
@@ -629,82 +633,6 @@ class MetalBackend final : public ComputeBackend {
     return {current, report};
   }
 
-  // Encodes an inclusive prefix sum of `counts` and returns the buffer that
-  // holds it: one of the two scratch buffers, or `counts` itself when there is
-  // a single element.
-  id<MTLBuffer> encode_inclusive_scan(id<MTLComputeCommandEncoder> encoder, id<MTLBuffer> counts,
-                                      id<MTLBuffer> scratch_a, id<MTLBuffer> scratch_b,
-                                      std::uint32_t element_count) {
-    id<MTLBuffer> scan_input = counts;
-    id<MTLBuffer> scan_output = scratch_a;
-    std::uint32_t offset = 1;
-    while (offset < element_count) {
-      [encoder setBuffer:scan_input offset:0 atIndex:0];
-      [encoder setBuffer:scan_output offset:0 atIndex:1];
-      [encoder setBytes:&offset length:sizeof(offset) atIndex:2];
-      [encoder setBytes:&element_count length:sizeof(element_count) atIndex:3];
-      dispatch(encoder, inclusive_scan_pipeline_, element_count);
-      scan_input = scan_output;
-      scan_output = scan_output == scratch_a ? scratch_b : scratch_a;
-      if (offset > element_count / 2) {
-        break;
-      }
-      offset *= 2;
-    }
-    return scan_input;
-  }
-
-  // Encodes the per-site cell lists the coupled grid kernel gathers from and
-  // returns the buffer holding each site's inclusive end offset into
-  // `coupled_scatter_cells_`.
-  id<MTLBuffer> encode_coupled_scatter_lists(id<MTLComputeCommandEncoder> encoder,
-                                             const MetalGridShape& shape, const MetalFloat4& origin,
-                                             const MetalFloat4& spacing, std::uint32_t cell_count) {
-    const auto site_count = shape.sites;
-    const auto site_bytes = site_count * sizeof(std::uint32_t);
-    coupled_scatter_stencils_.reserve(device_, cell_count * sizeof(MetalUInt2),
-                                      "coupled scatter stencils");
-    coupled_scatter_cells_.reserve(device_,
-                                   cell_count * scatter_stencil_sites * sizeof(std::uint32_t),
-                                   "coupled scatter cell lists");
-    coupled_scatter_counts_.zero(device_, site_bytes, "coupled scatter counts");
-    coupled_scatter_cursors_.zero(device_, site_bytes, "coupled scatter cursors");
-    coupled_scatter_scan_a_.reserve(device_, site_bytes, "coupled scatter scan A");
-    coupled_scatter_scan_b_.reserve(device_, site_bytes, "coupled scatter scan B");
-
-    [encoder setBuffer:coupled_contacts_ offset:0 atIndex:0];
-    [encoder setBuffer:coupled_scatter_stencils_ offset:0 atIndex:1];
-    [encoder setBytes:&shape length:sizeof(shape) atIndex:2];
-    [encoder setBytes:&origin length:sizeof(origin) atIndex:3];
-    [encoder setBytes:&spacing length:sizeof(spacing) atIndex:4];
-    [encoder setBytes:&cell_count length:sizeof(cell_count) atIndex:5];
-    dispatch(encoder, coupled_scatter_stencil_pipeline_, cell_count);
-
-    [encoder setBuffer:coupled_scatter_stencils_ offset:0 atIndex:0];
-    [encoder setBuffer:coupled_scatter_counts_ offset:0 atIndex:1];
-    [encoder setBytes:&shape length:sizeof(shape) atIndex:2];
-    [encoder setBytes:&cell_count length:sizeof(cell_count) atIndex:3];
-    dispatch(encoder, coupled_scatter_count_pipeline_, cell_count);
-
-    id<MTLBuffer> ends =
-        encode_inclusive_scan(encoder, coupled_scatter_counts_, coupled_scatter_scan_a_,
-                              coupled_scatter_scan_b_, site_count);
-
-    [encoder setBuffer:coupled_scatter_stencils_ offset:0 atIndex:0];
-    [encoder setBuffer:coupled_scatter_cursors_ offset:0 atIndex:1];
-    [encoder setBuffer:ends offset:0 atIndex:2];
-    [encoder setBuffer:coupled_scatter_cells_ offset:0 atIndex:3];
-    [encoder setBytes:&shape length:sizeof(shape) atIndex:4];
-    [encoder setBytes:&cell_count length:sizeof(cell_count) atIndex:5];
-    dispatch(encoder, coupled_scatter_fill_pipeline_, cell_count);
-
-    [encoder setBuffer:ends offset:0 atIndex:0];
-    [encoder setBuffer:coupled_scatter_cells_ offset:0 atIndex:1];
-    [encoder setBytes:&site_count length:sizeof(site_count) atIndex:2];
-    dispatch(encoder, coupled_scatter_sort_pipeline_, site_count);
-    return ends;
-  }
-
   // Implicit signal sweeps encoded per command. A step takes about a dozen.
   static constexpr std::uint32_t signal_sweep_batch = 16;
 
@@ -721,19 +649,16 @@ class MetalBackend final : public ComputeBackend {
   Buffer signal_sweep_state_;
   id<MTLComputePipelineState> coupled_cells_pipeline_{nil};
   id<MTLComputePipelineState> coupled_grid_pipeline_{nil};
-  id<MTLComputePipelineState> coupled_scatter_stencil_pipeline_{nil};
-  id<MTLComputePipelineState> coupled_scatter_count_pipeline_{nil};
-  id<MTLComputePipelineState> coupled_scatter_fill_pipeline_{nil};
-  id<MTLComputePipelineState> coupled_scatter_sort_pipeline_{nil};
-  id<MTLComputePipelineState> inclusive_scan_pipeline_{nil};
   id<MTLComputePipelineState> cell_rules_pipeline_{nil};
   id<MTLComputePipelineState> reactions_pipeline_{nil};
   // The inputs, scratch, results, and status of a cell rule evaluation, in the
-  // order its kernel binds them. The reactions bind the first twelve too.
-  std::array<Buffer, 14> cell_rule_buffers_{};
-  Buffer cell_rule_contacts_;
+  // order its kernel binds them. The reactions bind the first eleven too.
+  std::array<Buffer, 13> cell_rule_buffers_{};
+  Buffer cell_rule_solid_;
   std::array<Buffer, 5> reaction_buffers_{};
   std::unique_ptr<metal::FlowSolver> flow_solver_;
+  // Weighs the cells of one call at a time, whichever kernels read them.
+  std::unique_ptr<metal::CellWeights> cell_weights_;
   std::unique_ptr<metal::Deposition> deposition_;
   std::unique_ptr<detail::ContactStepDevice> step_device_;
 
@@ -761,7 +686,6 @@ class MetalBackend final : public ComputeBackend {
 
   Buffer coupled_species_levels_;
   Buffer coupled_centers_;
-  Buffer coupled_contacts_;
   Buffer coupled_geometry_;
   Buffer coupled_growth_rates_;
   Buffer coupled_cell_types_;
@@ -771,17 +695,10 @@ class MetalBackend final : public ComputeBackend {
   Buffer coupled_signal_outputs_;
   Buffer coupled_workspace_;
   Buffer coupled_cell_signal_rates_;
+  Buffer coupled_cell_readings_;
   Buffer coupled_grid_levels_;
   Buffer coupled_grid_output_;
   Buffer coupled_error_;
-  // A trilinear stencil covers at most eight lattice sites.
-  static constexpr std::size_t scatter_stencil_sites = 8;
-  Buffer coupled_scatter_stencils_;
-  Buffer coupled_scatter_cells_;
-  Buffer coupled_scatter_counts_;
-  Buffer coupled_scatter_cursors_;
-  Buffer coupled_scatter_scan_a_;
-  Buffer coupled_scatter_scan_b_;
 };
 
 // A backend that leaves out any method is abstract.

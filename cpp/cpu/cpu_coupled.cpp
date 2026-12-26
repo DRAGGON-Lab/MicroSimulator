@@ -8,7 +8,9 @@
 #include <utility>
 #include <vector>
 
+#include "core/cell_weights.hpp"
 #include "core/parallel.hpp"
+#include "cpu/cpu_cell_weights.hpp"
 #include "cpu/rate_interpreter.hpp"
 #include "microsimulator/rate_plan.hpp"
 #include "microsimulator/signals.hpp"
@@ -71,20 +73,29 @@ std::optional<SignalSolveReport> advance_rates_cpu(WorldState& state, SignalGrid
   const SignalGridSpec* grid_spec = plan.signal_count() != 0 ? &grid->spec() : nullptr;
   const auto site_count = grid_spec != nullptr ? grid_spec->site_count() : 0;
 
+  const auto old_grid =
+      grid_spec != nullptr ? std::as_const(*grid).levels() : std::span<const float>{};
+
   const auto species_count = state.species_count();
   const auto signal_count = plan.signal_count();
   const auto instructions = plan.instructions();
-  std::vector<SignalGridStencil> stencils(state.size());
+  std::optional<detail::CellWeights> weights;
+  if (grid_spec != nullptr) {
+    weights.emplace(detail::plan_exchange(*grid_spec, contacts, geometry.radii),
+                    grid_spec->obstacles);
+  }
   std::vector<float> next_species(species_state.levels.begin(), species_state.levels.end());
   // What each cell exchanges with the grid, as a concentration rate of every
   // signal.
   std::vector<float> exchange(state.size() * signal_count);
+  // What each cell reads of every signal.
+  std::vector<float> readings(state.size() * signal_count);
   detail::parallel_for(state.size(), cell_grain, [&](std::size_t begin, std::size_t end) {
-    std::vector<float> sampled(signal_count);
     std::vector<float> workspace(instructions.size());
     for (std::size_t cell = begin; cell < end; ++cell) {
+      const auto sampled = std::span(readings).subspan(cell * signal_count, signal_count);
       if (grid_spec != nullptr) {
-        stencils[cell] = detail::sample_cell_signals(*grid, contacts[cell], sampled);
+        weights->read_signals(cell, old_grid, sampled);
       }
 
       const auto balance =
@@ -121,9 +132,8 @@ std::optional<SignalSolveReport> advance_rates_cpu(WorldState& state, SignalGrid
         }
       }
       for (std::size_t signal = 0; signal < signal_count; ++signal) {
-        exchange[(cell * signal_count) + signal] = contacts[cell].share *
-                                                   workspace[plan.signal_outputs()[signal]] /
-                                                   grid_spec->voxel_volume();
+        exchange[(cell * signal_count) + signal] =
+            workspace[plan.signal_outputs()[signal]] / grid_spec->voxel_volume();
       }
     }
   });
@@ -132,16 +142,21 @@ std::optional<SignalSolveReport> advance_rates_cpu(WorldState& state, SignalGrid
     std::ranges::copy(next_species, species_state.levels.begin());
     return std::nullopt;
   }
-  // Cells share grid sites, so the sources are summed one cell at a time.
+  // A cell releases to each site by its weight, and takes from each by its
+  // weight and by what the site holds, so it asks nothing of a site that has
+  // nothing. Cells share grid sites, so the sources are summed one cell at a
+  // time.
   std::vector<float> signal_sources(grid_spec != nullptr ? grid_spec->level_count() : 0, 0.0F);
   for (std::size_t cell = 0; signal_count != 0 && cell < state.size(); ++cell) {
-    const auto& stencil = stencils[cell];
     for (std::size_t signal = 0; signal < signal_count; ++signal) {
       const auto concentration_rate = exchange[(cell * signal_count) + signal];
-      for (std::size_t entry = 0; entry < stencil.count; ++entry) {
-        signal_sources[(signal * site_count) + stencil.sites[entry]] +=
-            stencil.weights[entry] * concentration_rate;
-      }
+      const auto reading = readings[(cell * signal_count) + signal];
+      const bool takes = concentration_rate < 0.0F && reading > 0.0F;
+      weights->for_each_site(cell, [&](std::uint32_t site, float weight) {
+        const auto level = (signal * site_count) + site;
+        const auto share = takes ? old_grid[level] / reading : 1.0F;
+        signal_sources[level] += weight * share * concentration_rate;
+      });
     }
   }
   // The grid refuses levels it cannot hold, so it takes its own before the

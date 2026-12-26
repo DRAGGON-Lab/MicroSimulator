@@ -75,19 +75,16 @@
       "depth_update_tiles"
     ],
     "the rates of species, and of signals coupled to cells": [
-      "advance_coupled_cells", "advance_coupled_grid",
-      "coupled_scatter_stencils", "evaluate_cell_rules"
+      "advance_coupled_cells", "advance_coupled_grid", "evaluate_cell_rules"
     ],
     "the share of a cell in each voxel, and its reading of a field there": [
-      "deposit_gather", "deposit_sites", "deposit_weights"
+      "deposit_gather", "deposit_sites", "weigh_cells"
     ],
     "the rates at which links bind and let go": []
   },
   "without_mathematics": [
-    "coupled_scatter_count", "coupled_scatter_fill",
-    "coupled_scatter_sort", "deposit_count", "deposit_fill",
-    "depth_flow_scatter", "inclusive_scan_step", "scan_add", "scan_blocks",
-    "sort_long_lists", "step_accept_commit_kernel", "step_append_commit_kernel", "step_append_kernel",
+    "count_site_cells", "depth_flow_scatter", "fill_site_cells", "scan_add", "scan_blocks",
+    "sort_long_lists", "sort_site_cells", "step_accept_commit_kernel", "step_append_commit_kernel", "step_append_kernel",
     "step_bounds_kernel", "step_candidate_count_kernel", "step_candidate_fill_kernel",
     "step_detect_clear_kernel", "step_grid_fill_kernel", "step_incidence_count_kernel",
     "step_incidence_fill_kernel", "step_incidence_sort_kernel", "step_keyed_count_kernel",

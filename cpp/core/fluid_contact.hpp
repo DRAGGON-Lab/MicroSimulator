@@ -34,8 +34,8 @@ inline constexpr float tent_fade = 0.4F;
                                 Vec3 center, float reach);
 
 // Each cell's touch with the fluid of a grid, by slot. A cell reads and feeds
-// the grid at its center where a site around it is fluid, and at the nearest
-// fluid site otherwise. One that finds none within its radius and a spacing
+// the grid about its center where its tent reaches a fluid site, and about the
+// nearest fluid site otherwise. One that finds none within its radius and a spacing
 // has no touch. Throws where a center lies outside the lattice.
 [[nodiscard]] std::vector<FluidContact> fluid_contacts(const SignalGridSpec& spec,
                                                        const ConstraintSet& constraints,

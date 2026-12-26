@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-08-15
-- Amended: 2026-11-26
+- Amended: 2026-12-20
 
 ## Context
 
@@ -59,7 +59,7 @@ Degenerate axes contribute zero. Candidate levels must remain finite and non-neg
 
 ## Sampling and scatter
 
-Cells must lie inside the closed lattice bounds on every non-degenerate axis. An out-of-domain cell is a model error detected before mutation. Trilinear weights form a partition of unity, including reduced-dimensional axes. Sampling and scatter use the same weights, making the discrete operations adjoint.
+Cells must lie inside the closed lattice bounds on every non-degenerate axis. An out-of-domain cell is a model error detected before mutation. A cell samples and releases through the weights of a tent of fixed physical size, which form a partition of unity, including reduced-dimensional axes, and takes in proportion to those weights and the levels ([ADR 0041](0041-exchange-footprint.md)).
 
 The grid stores concentration. A cell signal output is an amount-per-time source, so scatter contributes `weight * source / voxel_volume` to the grid concentration rate. This gives an explicit conservation rule. Intracellular species outputs remain concentration-per-time rates under the existing effective-volume dilution convention.
 

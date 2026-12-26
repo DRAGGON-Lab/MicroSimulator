@@ -8,6 +8,7 @@
 #include <limits>
 #include <optional>
 
+#include "core/cell_weights.hpp"
 #include "core/parallel.hpp"
 
 namespace microsimulator::detail {
@@ -281,6 +282,35 @@ struct Axis {
   }
 };
 
+// Whether the tent through which a cell of `radius` exchanges signals covers
+// part of a fluid site.
+[[nodiscard]] bool reaches_fluid(const SignalGridSpec& spec, Vec3 center, float radius) {
+  const auto covered = [&](float position, float origin, float spacing, std::uint32_t count) {
+    // The sites whose middles are closer than half a site past the tent's end.
+    const auto reach =
+        (std::max(exchange_radius_per_cell_radius * radius, spacing) / spacing) + 0.5F;
+    const auto at = count == 1 ? 0.0F : (position - origin) / spacing;
+    const auto last = static_cast<float>(count - 1);
+    return std::array{
+        static_cast<std::uint32_t>(std::clamp(std::floor(at - reach) + 1.0F, 0.0F, last)),
+        static_cast<std::uint32_t>(std::clamp(std::ceil(at + reach) - 1.0F, 0.0F, last))};
+  };
+  const auto x = covered(center.x, spec.origin.x, spec.spacing.x, spec.shape.x);
+  const auto y = covered(center.y, spec.origin.y, spec.spacing.y, spec.shape.y);
+  const auto z = covered(center.z, spec.origin.z, spec.spacing.z, spec.shape.z);
+  for (auto i = x[0]; i <= x[1]; ++i) {
+    for (auto j = y[0]; j <= y[1]; ++j) {
+      for (auto k = z[0]; k <= z[1]; ++k) {
+        if (!spec.solid_site((((static_cast<std::size_t>(i) * spec.shape.y) + j) * spec.shape.z) +
+                             k)) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
 [[nodiscard]] std::optional<Vec3> nearest_fluid_site(const SignalGridSpec& spec, Vec3 center,
                                                      float radius) {
   const Axis x{spec.origin.x, spec.spacing.x, spec.shape.x};
@@ -378,7 +408,7 @@ std::vector<FluidContact> fluid_contacts(const SignalGridSpec& spec,
       const auto stencil = signal_grid_stencil(spec, center);
       auto& contact = contacts[cell];
       contact = {.position = center, .share = fluid_share(spec, constraints, center, radius)};
-      if (stencil.entirely_solid && contact.share > 0.0F) {
+      if (stencil.entirely_solid && contact.share > 0.0F && !reaches_fluid(spec, center, radius)) {
         const auto site = nearest_fluid_site(spec, center, radius);
         contact.position = site.value_or(center);
         contact.share = site.has_value() ? contact.share : 0.0F;

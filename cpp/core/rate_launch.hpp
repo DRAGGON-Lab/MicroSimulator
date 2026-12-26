@@ -4,6 +4,7 @@
 #include <span>
 #include <vector>
 
+#include "core/cell_weights.hpp"
 #include "core/device_types.hpp"
 #include "microsimulator/rate_plan.hpp"
 #include "microsimulator/signals.hpp"
@@ -23,15 +24,13 @@ struct RateLaunch {
   std::uint32_t signal_count{0};
   std::uint32_t instruction_count{0};
   std::uint32_t level_count{0};
-  device::GridShape shape{.x = 1, .y = 1, .z = 1, .sites = 1};
-  device::float4 origin{};
-  device::float4 spacing{1.0F, 1.0F, 1.0F, 0.0F};
+  // The tents through which the cells exchange signals, laid out only where
+  // they do.
+  CellWeightPlan exchange;
   // Each cell's position and dilution, and its length, radius, volume, and
   // added volume.
   std::vector<device::float4> centers;
   std::vector<device::float4> geometry;
-  // Where each cell touches the fluid, and by how much. Empty without signals.
-  std::vector<device::float4> contacts;
   std::span<const float> growth_rates;
   std::span<const std::int32_t> cell_types;
   std::span<const float> properties;
@@ -60,9 +59,6 @@ struct RateLaunch {
                                     std::span<const FluidContact> contacts, const RatePlan& plan,
                                     std::span<const float> previous_lengths,
                                     std::span<const float> increments, float dt);
-
-// Each cell's touch with the fluid as the kernels read it, with the share in w.
-[[nodiscard]] std::vector<device::float4> device_contacts(std::span<const FluidContact> contacts);
 
 // A plan's instructions as the kernels read them.
 [[nodiscard]] std::vector<device::RateInstruction> device_instructions(

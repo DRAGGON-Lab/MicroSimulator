@@ -4,7 +4,7 @@
 
 #include <cstdint>
 
-#include "cuda/cuda_buffer.cuh"
+#include "cell_weights.cuh"
 #include "cuda/device_types.cuh"
 #include "signals.cuh"
 
@@ -20,63 +20,43 @@ struct RateInstructionGpu {
 
 static_assert(sizeof(RateInstructionGpu) == 20);
 
-// A trilinear stencil covers at most eight lattice sites.
-inline constexpr std::uint32_t scatter_stencil_sites = 8;
-
-// Builds the per-site cell lists the coupled grid kernel gathers from. On
-// return `*ends` points at `counts` holding
-// each site's inclusive end offset into `cells`; site s owns
-// [ends[s - 1], ends[s]). `counts` and `cursors` hold one
-// value per site, `stencils` one per cell, and `cells`
-// `scatter_stencil_sites` per cell. `cell_count` must be positive.
-cudaError_t launch_coupled_scatter_lists(const float4* contacts, uint2* stencils,
-                                         std::uint32_t* counts, std::uint32_t* cursors,
-                                         CudaBuffer<unsigned char>& scan, std::uint32_t* merge,
-                                         std::uint32_t* cells, SignalGridShapeGpu shape,
-                                         float4 origin, float4 spacing, std::uint32_t cell_count,
-                                         cudaStream_t stream, const std::uint32_t** ends);
-
-// `contacts` holds where each cell touches the fluid, with the share of its touch
-// in w, and is not read when `signal_count` is zero.
-// `scatter_ends` and `scatter_cells` are the lists built by
-// `launch_coupled_scatter_lists`; they are not read when `cell_count` is zero.
+// Writes what each cell reads of every signal to `cell_readings`, its rates to
+// `cell_signal_rates`, and the grid's levels with what the cells add over the
+// step to `grid_output`. `view` is not read when `signal_count` is zero, and
+// `ends` and `entries`, the cells that reach each site, when `level_count` is.
 cudaError_t launch_advance_coupled(
-    float* species_levels, const float* properties, const float4* centers, const float4* contacts,
-    const float4* geometry, const float* growth_rates, const std::int32_t* cell_types,
+    float* species_levels, const float* properties, const float4* centers, const float4* geometry,
+    const float* growth_rates, const std::int32_t* cell_types,
     const RateInstructionGpu* instructions, const std::uint32_t* species_outputs,
     const std::uint32_t* signal_outputs, float* workspace, const float* grid_levels,
-    float* grid_output, const std::uint8_t* obstacles, float* cell_signal_rates,
-    std::uint32_t* error, SignalGridShapeGpu shape, float4 origin, float4 spacing, float dt,
-    std::uint32_t species_count, std::uint32_t property_count, std::uint32_t signal_count,
-    std::uint32_t instruction_count, std::uint32_t cell_count, std::uint32_t level_count,
-    const std::uint32_t* scatter_ends, const std::uint32_t* scatter_cells, cudaStream_t stream);
+    float* grid_output, float* cell_readings, float* cell_signal_rates, std::uint32_t* error,
+    const CellWeightView& view, float dt, std::uint32_t species_count, std::uint32_t property_count,
+    std::uint32_t signal_count, std::uint32_t instruction_count, std::uint32_t cell_count,
+    std::uint32_t level_count, const std::uint32_t* ends, const std::uint32_t* entries,
+    cudaStream_t stream);
 
 // Writes output k of cell c to `results[c * data.output_count + k]` and sets
 // bit 0 of `*error` when an output is not finite. `samples` holds
 // `data.signal_count` values per cell and `workspace` `data.instruction_count`;
-// `contacts`, `grid_levels` and `obstacles` are not read when
-// `data.signal_count` is zero.
-cudaError_t launch_evaluate_cell_rules(const float4* centers, const float4* contacts,
-                                       const float4* geometry, const float* growth_rates,
-                                       const std::int32_t* cell_types, const float* species,
-                                       const float* properties, const float* grid_levels,
-                                       const std::uint8_t* obstacles,
-                                       const RateInstructionGpu* instructions,
-                                       const std::uint32_t* outputs, float* samples,
-                                       float* workspace, float* results, std::uint32_t* error,
-                                       device::CellRuleData data, cudaStream_t stream);
+// `grid_levels` and `view` are not read when `data.signal_count` is zero.
+cudaError_t launch_evaluate_cell_rules(
+    const float4* centers, const float4* geometry, const float* growth_rates,
+    const std::int32_t* cell_types, const float* species, const float* properties,
+    const float* grid_levels, const RateInstructionGpu* instructions, const std::uint32_t* outputs,
+    float* samples, float* workspace, float* results, std::uint32_t* error,
+    device::CellRuleData data, const CellWeightView& view, cudaStream_t stream);
 
 // Plays at most MS_REACTIONS_PER_LAUNCH reactions of every cell out, in place in
 // `properties` and `progress`, and sets bits of `*status` as
 // shared/device_types.h defines them. Its other inputs are those of
 // `launch_evaluate_cell_rules`.
 cudaError_t launch_advance_reactions(
-    const float4* centers, const float4* contacts, const float4* geometry,
-    const float* growth_rates, const std::int32_t* cell_types, const float* species,
-    float* properties, const float* grid_levels, const std::uint8_t* obstacles,
-    const RateInstructionGpu* instructions, const std::uint32_t* outputs, float* samples,
-    float* workspace, const std::uint32_t* change_ends, const device::CountChange* changes,
-    const std::uint64_t* streams, device::ReactionProgress* progress, std::uint32_t* status,
-    device::CellRuleData data, device::ReactionData step, cudaStream_t stream);
+    const float4* centers, const float4* geometry, const float* growth_rates,
+    const std::int32_t* cell_types, const float* species, float* properties,
+    const float* grid_levels, const RateInstructionGpu* instructions, const std::uint32_t* outputs,
+    float* samples, float* workspace, const std::uint32_t* change_ends,
+    const device::CountChange* changes, const std::uint64_t* streams,
+    device::ReactionProgress* progress, std::uint32_t* status, device::CellRuleData data,
+    device::ReactionData step, const CellWeightView& view, cudaStream_t stream);
 
 }  // namespace microsimulator::cuda

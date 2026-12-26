@@ -141,20 +141,14 @@ struct GridShape {
   uint sites;
 };
 
-// What a cell rule evaluation reads beside its buffers. The grid fields
-// describe the lattice the signals are sampled on.
+// What a cell rule evaluation reads beside its buffers.
 struct CellRuleData {
-  GridShape shape;
-  float4 origin;
-  float4 spacing;
   uint cell_count;
   uint species_count;
   uint signal_count;
   uint property_count;
   uint instruction_count;
   uint output_count;
-  uint padding0;
-  uint padding1;
 };
 
 // What a step of reactions reads beside the cell rules of its propensities:
@@ -219,30 +213,31 @@ struct DepthFlowScales {
   float4 inverse_square_low;
 };
 
-// The lattice and kernel of a biomass deposit. A cell spreads its biomass
-// over the sites of a box about its center, by the integrals over each site
-// of a separable tent of radius `origin.w`.
-struct DepositGrid {
+// The lattice that cells share themselves out over. A cell reads and writes
+// the sites of a box about its center, weighed by the integrals over each
+// site of a separable tent about that center.
+struct CellWeightGrid {
   // Site counts along x, y, and z; w is the site count.
   uint4 shape;
-  // Lower corner of the first site's center; w is the tent radius.
+  // Center of the first site.
   float4 origin;
   // Site spacing; w is the volume of one site.
   float4 spacing;
+  // The least radius a tent has along x, y, and z.
+  float4 least_radius;
   // The largest box extent along x, y, and z; w is the weights each cell
   // holds, their product.
   uint4 box;
   uint cell_count;
-  uint channel_count;
   uint has_obstacles;
-  // The fields each cell samples with the weights it deposits with.
-  uint sample_count;
+  uint padding0;
+  uint padding1;
 };
 
-// The sites one cell deposits over: the box from `lower` spanning `extent`.
+// The sites one cell reaches: the box from `lower` spanning `extent`.
 // lower.w is one when the cell lies inside the grid and zero when it lies
-// outside and deposits nothing; extent.w is the box's site count.
-struct DepositBox {
+// outside and reaches nothing; extent.w is the box's site count.
+struct CellBox {
   uint4 lower;
   uint4 extent;
 };
