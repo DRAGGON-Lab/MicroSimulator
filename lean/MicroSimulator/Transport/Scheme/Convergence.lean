@@ -25,13 +25,14 @@ slope of `c` across it is zero, and at a port `c` stands at the level of the por
 At each site the scheme then fails to hold for `c` by no more than
 `SmoothSignal.abs_defect_le` says. The bound is a sum of what `c` and its derivatives change over a
 spacing or a step, the error `η` of the velocities on the sides, the volume `θ` that the flow
-creates in a site, and the errors in what is lost and made. With the stability of `Stability`, the
-error of a whole run is at most a constant times that bound, `SmoothSignal.abs_sub_le`, and so it
+creates in a site, and the error in what is lost. With the stability of `Stability`, the
+error of a whole run is at most a constant times that bound, `SmoothSignal.size_sub_le`, and so it
 goes to zero with the spacing, the step, and the other errors: `SmoothSignal.converges`. The
 constant does not depend on the grid.
 
 The velocities, the solve of each step, and what cells make are allowed errors, since a run takes
-them from other computations. The theorem holds for any number of signals that cells turn into each
+them from other computations. They are measured by a `SiteNorm`, either at every site or in the mean
+square. The theorem holds for any number of signals that cells turn into each
 other, as long as what they make follows a change of the signals at a bounded rate `L`. The cells
 themselves may be a companion of the signals, `IsMade`, whose error the theorem bounds as well.
 
@@ -132,8 +133,8 @@ variable {signal} {x : ι → ℝ³} {h : Fin 3 → ℝ} {behind : ι → Direct
 private theorem abs_side_sub_le (fits : signal.Fits x h behind level)
     (steady : signal.Steady t t' H ω A₀ A₁ A₂) (t'_mem : t' ∈ Icc 0 T) (h_pos : ∀ axis, 0 < h axis)
     (h_le : ∀ axis, h axis ≤ H) {w : ι → Direction → ℝ}
-    (still : ∀ i d, behind i d = .wall → w i d = 0) (w_le : ∀ i d, |w i d| ≤ W)
-    (w_near : ∀ i d, |w i d - Difference.sign d * u d.1 t' (x i)| ≤ η) (i : ι) (d : Direction) :
+    (still : ∀ i d, behind i d = .wall → w i d = 0) (i : ι) (w_le : ∀ d, |w i d| ≤ W)
+    (w_near : ∀ d, |w i d - Difference.sign d * u d.1 t' (x i)| ≤ η) (d : Direction) :
     |sideRate signal.D (h d.1) (w i d) (signal.c t' (x i))
         ((behind i d).value (fun j => signal.c t' (x j)) (level t') (signal.c t' (x i))) +
       w i d / h d.1 * signal.c t' (x i) -
@@ -150,8 +151,8 @@ private theorem abs_side_sub_le (fits : signal.Fits x h behind level)
     rcases d with ⟨axis, up | up⟩ <;> simp [Difference.sign]
   have A₁_nonneg : 0 ≤ A₁ := (abs_nonneg _).trans (steady.slope_le d.1 _ x_mem)
   have A₂_nonneg : 0 ≤ A₂ := (abs_nonneg _).trans (steady.curve_le d.1 _ x_mem)
-  have η_nonneg : 0 ≤ η := (abs_nonneg _).trans (w_near i d)
-  have W_nonneg : 0 ≤ W := (abs_nonneg _).trans (w_le i d)
+  have η_nonneg : 0 ≤ η := (abs_nonneg _).trans (w_near d)
+  have W_nonneg : 0 ≤ W := (abs_nonneg _).trans (w_le d)
   -- the signal along the line out of the site, with its derivatives
   let g (s : ℝ) : ℝ := signal.c t' (along (x i) d s)
   let g₁ (s : ℝ) : ℝ := Difference.sign d * signal.slope d.1 t' (along (x i) d s)
@@ -207,8 +208,8 @@ private theorem abs_side_sub_le (fits : signal.Fits x h behind level)
     refine (abs_add_le _ _).trans (add_le_add ?_ (carried.trans (add_le_add ?_ ?_)))
     · rw [abs_mul, abs_of_nonneg signal.D_nonneg]
       exact mul_le_mul_of_nonneg_left diffused signal.D_nonneg
-    · exact mul_le_mul_of_nonneg_right (w_near i d) A₁_nonneg
-    · exact mul_le_mul (w_le i d) (mul_le_mul_of_nonneg_left (h_le d.1) A₂_nonneg)
+    · exact mul_le_mul_of_nonneg_right (w_near d) A₁_nonneg
+    · exact mul_le_mul (w_le d) (mul_le_mul_of_nonneg_left (h_le d.1) A₂_nonneg)
         (by positivity) W_nonneg
   rcases here : behind i d with j | p | _
   · obtain ⟨place, inside⟩ := fits.site i d j here
@@ -225,7 +226,7 @@ private theorem abs_side_sub_le (fits : signal.Fits x h behind level)
     have diffused := Difference.abs_wall_sub_le spacing (second inside)
       (flat ((half_le_self spacing.le).trans (h_le d.1)) inside) (by
         simp only [g₁, closed t' t'_mem, mul_zero])
-    have near := w_near i d
+    have near := w_near d
     rw [still i d here, zero_sub, abs_neg] at near
     have split : sideRate signal.D (h d.1) (w i d) (g 0)
         ((Behind.wall : Behind ι σ).value (fun j => signal.c t' (x j)) (level t') (g 0)) +
@@ -246,22 +247,21 @@ private theorem abs_side_sub_le (fits : signal.Fits x h behind level)
       rw [abs_of_nonneg (le_max_right _ _)]
       exact max_le (neg_le_abs _) (abs_nonneg _)
 
-variable [Fintype ι] {grid : TransportGrid ι} {w : ι → Direction → ℝ} {lam m : ι → ℝ}
+variable [Fintype ι] {grid : TransportGrid ι} {w : ι → Direction → ℝ} {lam : ι → ℝ}
 
 /-- **The defect of the scheme** at a smooth signal, over a step from `t` to `t'`: by how much its
-values at the sites fail to satisfy the equations of the step, per unit of time. -/
+value at a site fails to satisfy the equation of the step, per unit of time. -/
 theorem abs_defect_le (laid : IsLaid grid behind signal.D h w lam)
     (fits : signal.Fits x h behind level) (steady : signal.Steady t t' H ω A₀ A₁ A₂)
     (t_lt : t < t') (t_mem : t ∈ Icc 0 T) (t'_mem : t' ∈ Icc 0 T) (h_le : ∀ axis, h axis ≤ H)
-    (w_le : ∀ i d, |w i d| ≤ W)
-    (w_near : ∀ i d, |w i d - Difference.sign d * u d.1 t' (x i)| ≤ η)
-    (conserves : ∀ i, |∑ d, w i d / h d.1| ≤ θ)
-    (lam_near : ∀ i, |lam i - signal.loss t' (x i)| ≤ ε)
-    (m_near : ∀ i, |m i - signal.made t' (x i)| ≤ ε) (i : ι) :
+    (i : ι) (w_le : ∀ d, |w i d| ≤ W)
+    (w_near : ∀ d, |w i d - Difference.sign d * u d.1 t' (x i)| ≤ η)
+    (conserves : |∑ d, w i d / h d.1| ≤ θ) (lam_near : |lam i - signal.loss t' (x i)| ≤ ε) :
     |(signal.c t' (x i) - signal.c t (x i)) / (t' - t) -
         grid.rate (fun j => signal.c t' (x j))
-          (fun j => m j + ∑ d, sideFeed signal.D h (w j) (level t') (behind j) d) i| ≤
-      ω + 6 * (signal.D * ω + (η * A₁ + W * (A₂ * H))) + (θ + ε) * A₀ + ε := by
+          (fun j => signal.made t' (x j) +
+            ∑ d, sideFeed signal.D h (w j) (level t') (behind j) d) i| ≤
+      ω + 6 * (signal.D * ω + (η * A₁ + W * (A₂ * H))) + (θ + ε) * A₀ := by
   have x_mem := fits.mem i
   have step_pos : 0 < t' - t := sub_pos.mpr t_lt
   -- the difference quotient in time
@@ -286,7 +286,7 @@ theorem abs_defect_le (laid : IsLaid grid behind signal.D h w lam)
   -- the six sides together
   have sides := (Finset.abs_sum_le_sum_abs _ Finset.univ).trans (Finset.sum_le_sum
     fun d (_ : d ∈ (Finset.univ : Finset Direction)) =>
-      abs_side_sub_le fits steady t'_mem laid.h_pos h_le laid.still w_le w_near i d)
+      abs_side_sub_le fits steady t'_mem laid.h_pos h_le laid.still i w_le w_near d)
   rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul] at sides
   have six : ((Fintype.card Direction : ℕ) : ℝ) = 6 := by
     simp [Direction, Fintype.card_prod]
@@ -308,24 +308,25 @@ theorem abs_defect_le (laid : IsLaid grid behind signal.D h w lam)
     ring
   rw [Finset.sum_sub_distrib, Finset.sum_add_distrib, cancelled, ← Finset.sum_mul] at sides
   have A₀_nonneg : 0 ≤ A₀ := (abs_nonneg _).trans (steady.c_le _ x_mem)
-  have emptied := mul_le_mul (conserves i) (steady.c_le _ x_mem) (abs_nonneg _)
-    ((abs_nonneg _).trans (conserves i))
-  have lost := mul_le_mul (lam_near i) (steady.c_le _ x_mem) (abs_nonneg _)
-    ((abs_nonneg _).trans (lam_near i))
+  have emptied := mul_le_mul conserves (steady.c_le _ x_mem) (abs_nonneg _)
+    ((abs_nonneg _).trans conserves)
+  have lost := mul_le_mul lam_near (steady.c_le _ x_mem) (abs_nonneg _)
+    ((abs_nonneg _).trans lam_near)
   rw [← abs_mul] at emptied lost
-  have made := m_near i
   have law := signal.equation t' t'_mem _ x_mem
   rw [laid.rate_eq]
-  simp only [abs_le] at quotient sides emptied lost made ⊢
+  simp only [abs_le] at quotient sides emptied lost ⊢
   constructor <;> nlinarith [quotient.1, quotient.2, sides.1, sides.2, emptied.1, emptied.2,
-    lost.1, lost.2, made.1, made.2]
+    lost.1, lost.2]
 
 /-! ### A run -/
 
 /-- **The conditions on a run** of `N` steps of length `Δt` on a grid with sites at `x`, for signals
 `k`, each with its levels in the ports: `d` bounds the spacing, the step, and every error that the
-run takes from elsewhere. In step `n`, cells make `m n` of the signals. -/
-structure IsRun {κ : Type*} (signals : κ → SmoothSignal K T u) (level : κ → ℝ → σ → ℝ)
+run takes from elsewhere, by the norm that measures them, and `R` the size of the region in that
+norm. In step `n`, cells make `m n` of the signals. -/
+structure IsRun {κ : Type*} (norm : SiteNorm ι) (R : ℝ)
+    (signals : κ → SmoothSignal K T u) (level : κ → ℝ → σ → ℝ)
     (x : ι → ℝ³) (h : Fin 3 → ℝ) (behind : ι → Direction → Behind ι σ)
     (grid : ℕ → κ → TransportGrid ι) (w : ℕ → ι → Direction → ℝ) (lam : ℕ → κ → ι → ℝ)
     (m : ℕ → κ → ι → ℝ) (d Δt : ℝ) (N : ℕ) (c : ℕ → κ → ι → ℝ) : Prop where
@@ -341,58 +342,67 @@ structure IsRun {κ : Type*} (signals : κ → SmoothSignal K T u) (level : κ �
   h_le : ∀ axis, h axis ≤ d
   /-- the signals meet its walls and ports -/
   fits : ∀ k, (signals k).Fits x h behind (level k)
-  /-- the velocities on the sides are near those of the flow -/
-  flows : ∀ n < N, ∀ i e,
-    |w n i e - Difference.sign e * u e.1 ((n + 1 : ℕ) * Δt) (x i)| ≤ d
+  /-- the region has a size -/
+  one_le : norm.size 1 ≤ R
   /-- as much flows into a site as out of it -/
   conserves : ∀ n < N, ∀ i, |∑ e, w n i e / h e.1| ≤ d
   /-- a loss removes -/
   lam_nonneg : ∀ n k i, 0 ≤ lam n k i
   /-- as much is lost as the signals lose -/
-  loses : ∀ n < N, ∀ k i, |lam n k i - (signals k).loss ((n + 1 : ℕ) * Δt) (x i)| ≤ d
+  loses : ∀ n < N, ∀ k,
+    norm.size (fun i => lam n k i - (signals k).loss ((n + 1 : ℕ) * Δt) (x i)) ≤ d
   /-- the concentrations solve the equations of each step but for a small residual -/
-  steps : ∀ n < N, ∀ k i, |(c (n + 1) k i - c n k i) / Δt - (grid n k).rate (c (n + 1) k)
-    (fun j => m n k j +
-      ∑ e, sideFeed (signals k).D h (w n j) (level k ((n + 1 : ℕ) * Δt)) (behind j) e) i| ≤ d
+  steps : ∀ n < N, ∀ k, norm.size (fun i => (c (n + 1) k i - c n k i) / Δt -
+    (grid n k).rate (c (n + 1) k) (fun j => m n k j +
+      ∑ e, sideFeed (signals k).D h (w n j) (level k ((n + 1 : ℕ) * Δt)) (behind j) e) i) ≤ d
   /-- the run starts at the signals -/
-  starts : ∀ k i, |c 0 k i - (signals k).c 0 (x i)| ≤ d
+  starts : ∀ k, norm.size (fun i => c 0 k i - (signals k).c 0 (x i)) ≤ d
 
 /-- A run that is within `d` is within more. -/
-theorem IsRun.mono {κ : Type*} {signals : κ → SmoothSignal K T u} {level : κ → ℝ → σ → ℝ}
+theorem IsRun.mono {κ : Type*} {norm : SiteNorm ι} {R : ℝ}
+    {signals : κ → SmoothSignal K T u} {level : κ → ℝ → σ → ℝ}
     {x : ι → ℝ³} {h : Fin 3 → ℝ} {behind : ι → Direction → Behind ι σ}
     {grid : ℕ → κ → TransportGrid ι} {w : ℕ → ι → Direction → ℝ} {lam : ℕ → κ → ι → ℝ}
     {m : ℕ → κ → ι → ℝ} {d d' Δt : ℝ} {N : ℕ} {c : ℕ → κ → ι → ℝ}
-    (run : IsRun signals level x h behind grid w lam m d Δt N c) (d_le : d ≤ d') :
-    IsRun signals level x h behind grid w lam m d' Δt N c :=
+    (run : IsRun norm R signals level x h behind grid w lam m d Δt N c) (d_le : d ≤ d') :
+    IsRun norm R signals level x h behind grid w lam m d' Δt N c :=
   { run with
     Δt_le := run.Δt_le.trans d_le
     h_le := fun axis => (run.h_le axis).trans d_le
-    flows := fun n n_lt i e => (run.flows n n_lt i e).trans d_le
     conserves := fun n n_lt i => (run.conserves n n_lt i).trans d_le
-    loses := fun n n_lt k i => (run.loses n n_lt k i).trans d_le
-    steps := fun n n_lt k i => (run.steps n n_lt k i).trans d_le
-    starts := fun k i => (run.starts k i).trans d_le }
+    loses := fun n n_lt k => (run.loses n n_lt k).trans d_le
+    steps := fun n n_lt k => (run.steps n n_lt k).trans d_le
+    starts := fun k => (run.starts k).trans d_le }
 
 /-- **What a run makes of the signals** is near what cells make, and so is a companion of the
 signals near its own course, such as the places of the cells, with the error `a`. As long as the
 errors before a step are at most `B`, which is at most `r`, the run makes what cells make of the
 signals but for `L B + d`, and the error of the companion grows by at most as much per unit of
-time. -/
-structure IsMade {κ : Type*} (signals : κ → SmoothSignal K T u) (x : ι → ℝ³)
-    (m : ℕ → κ → ι → ℝ) (a : ℕ → ℝ) (r L d Δt : ℝ) (N : ℕ) (c : ℕ → κ → ι → ℝ) : Prop where
+time. The velocities on the sides may follow the companion too, as they do where cells hold back
+the flow. -/
+structure IsMade {κ : Type*} (norm : SiteNorm ι) (signals : κ → SmoothSignal K T u) (x : ι → ℝ³)
+    (w : ℕ → ι → Direction → ℝ) (m : ℕ → κ → ι → ℝ) (a : ℕ → ℝ) (r L d Δt : ℝ) (N : ℕ)
+    (c : ℕ → κ → ι → ℝ) : Prop where
+  /-- an error is not negative -/
+  nonneg : ∀ n, 0 ≤ a n
   /-- the companion starts near its course -/
   begins : a 0 ≤ d
   /-- it goes on near it -/
   follows : ∀ n < N, ∀ B ≤ r, a n ≤ B →
-    (∀ k i, |c n k i - (signals k).c (n * Δt) (x i)| ≤ B) → a (n + 1) ≤ B + Δt * (L * B + d)
+    (∀ k, norm.size (fun i => c n k i - (signals k).c (n * Δt) (x i)) ≤ B) →
+      a (n + 1) ≤ B + Δt * (L * B + d)
+  /-- the velocities on the sides are near those of the flow -/
+  flows : ∀ n < N, ∀ B ≤ r, a n ≤ B → norm.size (fun i =>
+    ∑ e, |w n i e - Difference.sign e * u e.1 ((n + 1 : ℕ) * Δt) (x i)|) ≤ L * B + d
   /-- as much is made of the signals before the step as cells make of them after it -/
   makes : ∀ n < N, ∀ B ≤ r, a n ≤ B →
-    (∀ k i, |c n k i - (signals k).c (n * Δt) (x i)| ≤ B) →
-      ∀ k i, |m n k i - (signals k).made ((n + 1 : ℕ) * Δt) (x i)| ≤ L * B + d
+    (∀ k, norm.size (fun i => c n k i - (signals k).c (n * Δt) (x i)) ≤ B) →
+      ∀ k, norm.size (fun i => m n k i - (signals k).made ((n + 1 : ℕ) * Δt) (x i)) ≤ L * B + d
 
-variable {κ : Type*} {signals : κ → SmoothSignal K T u} {levels : κ → ℝ → σ → ℝ}
+variable {κ : Type*} {norm : SiteNorm ι} {R : ℝ}
+  {signals : κ → SmoothSignal K T u} {levels : κ → ℝ → σ → ℝ}
   {grids : ℕ → κ → TransportGrid ι} {ws : ℕ → ι → Direction → ℝ} {lams : ℕ → κ → ι → ℝ}
-  {ms : ℕ → κ → ι → ℝ} {a : ℕ → ℝ} {r L d Δt τ : ℝ} {N : ℕ} {c : ℕ → κ → ι → ℝ}
+  {ms : ℕ → κ → ι → ℝ} {a : ℕ → ℝ} {r L M d Δt τ : ℝ} {N : ℕ} {c : ℕ → κ → ι → ℝ}
 
 /-- The rate of change is linear in the concentrations and what is made. -/
 private theorem rate_sub (grid : TransportGrid ι) (a b s s' : ι → ℝ) (i : ι) :
@@ -405,26 +415,28 @@ private theorem rate_sub (grid : TransportGrid ι) (a b s s' : ι → ℝ) (i : 
   · exact Finset.sum_congr rfl fun j _ => by ring
   · ring
 
-/-- **The error of a run**, where the signals fail the equations of a step by at most `τ`. -/
-theorem abs_sub_le
-    (run : IsRun signals levels x h behind grids ws lams ms d Δt N c)
-    (made : IsMade signals x ms a r L d Δt N c) (L_nonneg : 0 ≤ L)
+/-- **The error of a run**, where the signals fail the equations of a step by at most `M B + τ` for
+errors of at most `B` before it. -/
+theorem size_sub_le
+    (run : IsRun norm R signals levels x h behind grids ws lams ms d Δt N c)
+    (made : IsMade norm signals x ws ms a r L d Δt N c) (L_nonneg : 0 ≤ L)
+    (M_nonneg : 0 ≤ M)
     (small : Δt * d ≤ 1 / 2) (τ_nonneg : 0 ≤ τ)
-    (defect : ∀ n < N, ∀ k i, |((signals k).c ((n + 1 : ℕ) * Δt) (x i) -
-      (signals k).c (n * Δt) (x i)) / Δt - (grids n k).rate
-        (fun j => (signals k).c ((n + 1 : ℕ) * Δt) (x j))
-        (fun j => (signals k).made ((n + 1 : ℕ) * Δt) (x j) +
-          ∑ e, sideFeed (signals k).D h (ws n j) (levels k ((n + 1 : ℕ) * Δt)) (behind j) e) i| ≤
-        τ)
-    (stays : Real.exp ((L + 2 * d) * T) * (d + T * (2 * d + τ)) ≤ r) :
-    ∀ n ≤ N, a n ≤ Real.exp ((L + 2 * d) * T) * (d + T * (2 * d + τ)) ∧
-      ∀ k i, |c n k i - (signals k).c (n * Δt) (x i)| ≤
-        Real.exp ((L + 2 * d) * T) * (d + T * (2 * d + τ)) := by
+    (defect : ∀ n < N, ∀ B ≤ r, a n ≤ B → 0 ≤ B → ∀ k,
+      norm.size (fun i => ((signals k).c ((n + 1 : ℕ) * Δt) (x i) - (signals k).c (n * Δt) (x i)) /
+        Δt - (grids n k).rate (fun j => (signals k).c ((n + 1 : ℕ) * Δt) (x j))
+          (fun j => (signals k).made ((n + 1 : ℕ) * Δt) (x j) +
+            ∑ e, sideFeed (signals k).D h (ws n j) (levels k ((n + 1 : ℕ) * Δt)) (behind j) e) i) ≤
+        M * B + τ)
+    (stays : Real.exp ((L + M + 2 * d) * T) * (d + T * (2 * d + τ)) ≤ r) :
+    ∀ n ≤ N, a n ≤ Real.exp ((L + M + 2 * d) * T) * (d + T * (2 * d + τ)) ∧
+      ∀ k, norm.size (fun i => c n k i - (signals k).c (n * Δt) (x i)) ≤
+        Real.exp ((L + M + 2 * d) * T) * (d + T * (2 * d + τ)) := by
   have Δt_pos := run.Δt_pos
   have d_pos : 0 < d := Δt_pos.trans_le run.Δt_le
   have T_nonneg : 0 ≤ T := le_trans (by positivity) run.ends
-  have grown {n : ℕ} (n_le : n ≤ N) : Real.exp ((L + 2 * d) * (n * Δt)) *
-      (d + n * Δt * (2 * d + τ)) ≤ Real.exp ((L + 2 * d) * T) * (d + T * (2 * d + τ)) := by
+  have grown {n : ℕ} (n_le : n ≤ N) : Real.exp ((L + M + 2 * d) * (n * Δt)) *
+      (d + n * Δt * (2 * d + τ)) ≤ Real.exp ((L + M + 2 * d) * T) * (d + T * (2 * d + τ)) := by
     have : n * Δt ≤ T :=
       (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr n_le) Δt_pos.le).trans run.ends
     gcongr
@@ -437,20 +449,28 @@ theorem abs_sub_le
         (fun j => (signals k).c ((n + 1 : ℕ) * Δt) (x j))
         (fun j => (signals k).made ((n + 1 : ℕ) * Δt) (x j) +
           ∑ e, sideFeed (signals k).D h (ws n j) (levels k ((n + 1 : ℕ) * Δt)) (behind j) e) i
-  have apart := TransportGrid.abs_sub_le_of_steps (N := N) (grids := grids) (c := c) (a := a)
+  have apart := SiteNorm.sub_le_of_steps (norm := norm) (N := N) (grids := grids) (c := c) (a := a)
     (C := fun n k i => (signals k).c (n * Δt) (x i))
     (ρ := fun n k i => ms n k i - (signals k).made ((n + 1 : ℕ) * Δt) (x i) +
       (p n k i - q n k i))
-    (δ := d) (E := d) (τ := 2 * d + τ) (r := r) Δt_pos.le L_nonneg d_pos.le small
+    (δ := d) (E := d) (τ := 2 * d + τ) (r := r)
+    (L := L + M) Δt_pos.le (by positivity) d_pos.le
+    small
     (fun n n_lt k i => ((abs_le.mp (run.conserves n n_lt i)).1).trans
       ((run.laid n k).sum_le_outflow (run.lam_nonneg n k) i))
     (fun n n_lt B B_le beside near => by
-      refine ⟨(made.follows n n_lt B B_le beside near).trans ?_, fun k i => ?_⟩
-      · gcongr
+      rcases lt_or_ge B 0 with negative | B_nonneg
+      · have := (made.nonneg n).trans beside
         linarith
-      · refine (abs_add_le _ _).trans ((add_le_add (made.makes n n_lt B B_le beside near k i)
-          ((abs_sub _ _).trans (add_le_add (run.steps n n_lt k i) (defect n n_lt k i)))).trans_eq
-            ?_)
+      refine ⟨(made.follows n n_lt B B_le beside near).trans ?_, fun k => ?_⟩
+      · have := mul_nonneg M_nonneg B_nonneg
+        refine add_le_add_right (mul_le_mul_of_nonneg_left ?_ Δt_pos.le) _
+        linarith
+      · refine (norm.size_add_le (fun i => ms n k i - (signals k).made ((n + 1 : ℕ) * Δt) (x i))
+          (p n k - q n k)).trans ((add_le_add (made.makes n n_lt B B_le beside near k)
+            ((map_sub_le_add norm.toSeminorm _ _).trans
+              (add_le_add (run.steps n n_lt k) (defect n n_lt B B_le beside B_nonneg k)))).trans_eq
+                ?_)
         ring)
     (fun n _ k i => by
       have linear := rate_sub (grids n k) (c (n + 1) k)
@@ -467,26 +487,28 @@ theorem abs_sub_le
         mul_div_cancel₀ _ Δt_pos.ne'
       simp only [p, q]
       linear_combination Δt * linear - first + second)
-    (by positivity) d_pos.le made.begins (fun k i => by simpa using run.starts k i)
+    (by positivity) d_pos.le made.begins
+    (fun k => by simpa [Pi.sub_def] using run.starts k)
     ((grown le_rfl).trans stays)
   exact fun n n_le => ⟨(apart n n_le).1.trans (grown n_le),
-    fun k i => ((apart n n_le).2 k i).trans (grown n_le)⟩
+    fun k => ((apart n n_le).2 k).trans (grown n_le)⟩
 
 /-- **The scheme converges to smooth signals.** Let finitely many signals be smooth up to the edge
 of a compact region, in a continuous flow. For every `ε` there is a `d` such that a run on any
-grid, with a spacing, a step, and errors of at most `d`, is within `ε` of the signals at every site
-after every step, and so is its companion of its own course. -/
+grid, with a spacing, a step, and errors of at most `d`, is within `ε` of the signals after every
+step, and so is its companion of its own course. The errors are measured by any norm in which the
+region has a size of at most `R`. -/
 theorem converges [Finite κ] (signals : κ → SmoothSignal K T u) (compact : IsCompact K)
     (T_nonneg : 0 ≤ T) (L_nonneg : 0 ≤ L)
     (continuous_u : ∀ axis, ContinuousOn (fun p : ℝ × ℝ³ => u axis p.1 p.2) (Icc 0 T ×ˢ K))
-    (r_pos : 0 < r) (ε_pos : 0 < ε) :
-    ∃ d > 0, ∀ {ι σ : Type*} [Fintype ι] {x : ι → ℝ³} {h : Fin 3 → ℝ}
+    (R_nonneg : 0 ≤ R) (r_pos : 0 < r) (ε_pos : 0 < ε) :
+    ∃ d > 0, ∀ {ι σ : Type*} [Fintype ι] {norm : SiteNorm ι} {x : ι → ℝ³} {h : Fin 3 → ℝ}
       {behind : ι → Direction → Behind ι σ} {levels : κ → ℝ → σ → ℝ}
       {grids : ℕ → κ → TransportGrid ι} {ws : ℕ → ι → Direction → ℝ} {lams : ℕ → κ → ι → ℝ}
       {ms : ℕ → κ → ι → ℝ} {a : ℕ → ℝ} {Δt : ℝ} {N : ℕ} {c : ℕ → κ → ι → ℝ},
-      IsRun signals levels x h behind grids ws lams ms d Δt N c →
-        IsMade signals x ms a r L d Δt N c → ∀ n ≤ N, a n ≤ ε ∧
-          ∀ k i, |c n k i - (signals k).c (n * Δt) (x i)| ≤ ε := by
+      IsRun norm R signals levels x h behind grids ws lams ms d Δt N c →
+        IsMade norm signals x ws ms a r L d Δt N c → ∀ n ≤ N, a n ≤ ε ∧
+          ∀ k, norm.size (fun i => c n k i - (signals k).c (n * Δt) (x i)) ≤ ε := by
   cases nonempty_fintype κ
   have whole : IsCompact (Icc 0 T ×ˢ K) := isCompact_Icc.prod compact
   -- one bound for everything that has to be bounded
@@ -503,13 +525,15 @@ theorem converges [Finite κ] (signals : κ → SmoothSignal K T u) (compact : I
   have D_le (k : κ) : (signals k).D ≤ D :=
     Finset.single_le_sum (fun k _ => (signals k).D_nonneg) (Finset.mem_univ k)
   -- what a run multiplies its errors by
-  let G : ℝ := Real.exp ((L + 2) * T) * (1 + T)
+  let M : ℝ := 6 * (B₁ + B₂) * L
+  have M_nonneg : 0 ≤ M := by positivity
+  let G : ℝ := Real.exp ((L + M + 2) * T) * (1 + T)
   have G_pos : 0 < G := by positivity
-  let P : ℝ := 6 * (B₁ + (B₃ + 1) * B₂) + 2 * B₀ + 3
+  let P : ℝ := R * (6 * (B₃ * B₂) + B₀) + 6 * (B₁ + B₂) + B₀ + 2
   have P_pos : 0 < P := by positivity
   let e : ℝ := min ε r
   have e_pos : 0 < e := lt_min ε_pos r_pos
-  let ω : ℝ := e / G / (2 * (1 + 6 * D))
+  let ω : ℝ := e / G / (2 * (R * (1 + 6 * D) + 1))
   have ω_pos : 0 < ω := by positivity
   obtain ⟨d₁, d₁_pos, rate_near⟩ := exists_forall_abs_sub_le whole
     (fun k => (signals k).continuous_rate) ω_pos
@@ -522,28 +546,30 @@ theorem converges [Finite κ] (signals : κ → SmoothSignal K T u) (compact : I
   have d_le₂ : d ≤ d₂ := (min_le_left _ _).trans (min_le_right _ _)
   have d_le_half : d ≤ 1 / 2 := (min_le_right _ _).trans (min_le_left _ _)
   have d_le : d ≤ e / G / (2 * P) := (min_le_right _ _).trans (min_le_right _ _)
-  refine ⟨d, d_pos, fun {ι σ _ x h behind levels grids ws lams ms a Δt N c} run made => ?_⟩
+  refine ⟨d, d_pos, fun {ι σ _ norm x h behind levels grids ws lams ms a Δt N c} run made => ?_⟩
   have Δt_pos := run.Δt_pos
-  let τ : ℝ := ω + 6 * (D * ω + (d * B₁ + (B₃ + 1) * (B₂ * d))) + (d + d) * B₀ + d
+  let S : ℝ := ω + 6 * (D * ω + B₃ * (B₂ * d)) + d * B₀
+  have S_nonneg : 0 ≤ S := by positivity
+  let τ : ℝ := 6 * (B₁ + B₂) * d + B₀ * d + S * R
   have τ_nonneg : 0 ≤ τ := by positivity
   -- the errors add up to at most `ε` and `r`
-  have most : Real.exp ((L + 2 * d) * T) * (d + T * (2 * d + τ)) ≤ e := by
+  have most : Real.exp ((L + M + 2 * d) * T) * (d + T * (2 * d + τ)) ≤ e := by
     have total : 2 * d + τ ≤ e / G := by
-      have first : (1 + 6 * D) * ω = e / G / 2 := by
+      have first : (R * (1 + 6 * D) + 1) * ω = e / G / 2 := by
         simp only [ω]
         field_simp
       have second : P * d ≤ e / G / 2 := by
         have := mul_le_mul_of_nonneg_left d_le P_pos.le
         refine this.trans_eq ?_
         field_simp
-      have same : 2 * d + τ = (1 + 6 * D) * ω + P * d := by
-        simp only [τ, P]
+      have same : 2 * d + τ = R * (1 + 6 * D) * ω + P * d := by
+        simp only [τ, S, P]
         ring
       rw [same]
       linarith
     have sum_nonneg : 0 ≤ 2 * d + τ := by positivity
-    calc Real.exp ((L + 2 * d) * T) * (d + T * (2 * d + τ))
-        ≤ Real.exp ((L + 2) * T) * ((1 + T) * (2 * d + τ)) := by
+    calc Real.exp ((L + M + 2 * d) * T) * (d + T * (2 * d + τ))
+        ≤ Real.exp ((L + M + 2) * T) * ((1 + T) * (2 * d + τ)) := by
           refine mul_le_mul (Real.exp_le_exp.mpr (mul_le_mul_of_nonneg_right ?_ T_nonneg)) ?_
             (by positivity) (Real.exp_nonneg _)
           · linarith
@@ -551,12 +577,12 @@ theorem converges [Finite κ] (signals : κ → SmoothSignal K T u) (compact : I
       _ = G * (2 * d + τ) := by ring
       _ ≤ G * (e / G) := mul_le_mul_of_nonneg_left total G_pos.le
       _ = e := mul_div_cancel₀ _ G_pos.ne'
-  have bound := abs_sub_le (τ := τ) run made L_nonneg (by
+  have bound := size_sub_le (τ := τ) run made L_nonneg M_nonneg (by
     have := mul_le_mul run.Δt_le d_le_half d_pos.le d_pos.le
-    linarith) τ_nonneg (fun n n_lt k i => ?_) (most.trans (min_le_right _ _))
+    linarith) τ_nonneg (fun n n_lt B B_le beside B_nonneg k => ?_) (most.trans (min_le_right _ _))
   · have close := most.trans (min_le_left ε r)
     exact fun n n_le => ⟨(bound n n_le).1.trans close,
-      fun k i => ((bound n n_le).2 k i).trans close⟩
+      fun k => ((bound n n_le).2 k).trans close⟩
   · -- the defect of one step
     have later : ((n + 1 : ℕ) : ℝ) * Δt = n * Δt + Δt := by
       push_cast
@@ -580,22 +606,41 @@ theorem converges [Finite κ] (signals : κ → SmoothSignal K T u) (compact : I
         curve_le := fun axis y y_mem => curve_le (k, axis) (_, y) ⟨t'_mem, y_mem⟩ }
     have sign_abs (e : Direction) : |Difference.sign e| = 1 := by
       rcases e with ⟨axis, up | up⟩ <;> simp [Difference.sign]
-    have ws_le (i : ι) (e : Direction) : |ws n i e| ≤ B₃ + 1 := by
-      have near := run.flows n n_lt i e
+    -- at each site by the errors there
+    let η (i : ι) : ℝ :=
+      ∑ e, |ws n i e - Difference.sign e * u e.1 ((n + 1 : ℕ) * Δt) (x i)|
+    have η_nonneg (i : ι) : 0 ≤ η i := Finset.sum_nonneg fun e _ => abs_nonneg _
+    have near (i : ι) (e : Direction) :
+        |ws n i e - Difference.sign e * u e.1 ((n + 1 : ℕ) * Δt) (x i)| ≤ η i :=
+      Finset.single_le_sum
+        (f := fun e => |ws n i e - Difference.sign e * u e.1 ((n + 1 : ℕ) * Δt) (x i)|)
+        (fun e _ => abs_nonneg _) (Finset.mem_univ e)
+    have ws_le (i : ι) (e : Direction) : |ws n i e| ≤ B₃ + η i := by
       have speed := u_le e.1 (_, x i) ⟨t'_mem, (run.fits k).mem i⟩
       have := abs_sub_abs_le_abs_sub (ws n i e)
         (Difference.sign e * u e.1 ((n + 1 : ℕ) * Δt) (x i))
       rw [abs_mul, sign_abs, one_mul] at this
-      linarith
-    have defect := abs_defect_le (run.laid n k) (run.fits k) steady (by linarith) t_mem t'_mem
-      run.h_le ws_le (run.flows n n_lt) (run.conserves n n_lt) (run.loses n n_lt k)
-      (m := fun j => (signals k).made ((n + 1 : ℕ) * Δt) (x j))
-      (fun j => by rw [sub_self, abs_zero]; exact d_pos.le) i
-    rw [later, add_sub_cancel_left, ← later] at defect
-    refine defect.trans ?_
+      linarith [near i e]
     have slower := mul_le_mul_of_nonneg_right (D_le k) ω_pos.le
-    simp only [τ]
-    linarith
+    refine (norm.size_le_add (g := η)
+      (g' := fun i => lams n k i - (signals k).loss ((n + 1 : ℕ) * Δt) (x i))
+      (A := 6 * (B₁ + B₂)) (A' := B₀) (B := S) (by positivity) B₀_nonneg S_nonneg
+        fun i => ?_).trans ?_
+    · have defect := abs_defect_le (run.laid n k) (run.fits k) steady (by linarith) t_mem t'_mem
+        run.h_le i (ws_le i) (near i) (run.conserves n n_lt i) le_rfl
+      rw [later, add_sub_cancel_left, ← later] at defect
+      refine defect.trans ?_
+      have small := mul_le_mul_of_nonneg_left (show d ≤ 1 by linarith)
+        (mul_nonneg (η_nonneg i) B₂_nonneg)
+      rw [abs_of_nonneg (η_nonneg i)]
+      simp only [S]
+      linarith
+    · have := mul_le_mul_of_nonneg_left (made.flows n n_lt B B_le beside)
+        (by positivity : 0 ≤ 6 * (B₁ + B₂))
+      have := mul_le_mul_of_nonneg_left (run.loses n n_lt k) B₀_nonneg
+      have := mul_le_mul_of_nonneg_left run.one_le S_nonneg
+      simp only [τ, M]
+      linarith
 
 end SmoothSignal
 

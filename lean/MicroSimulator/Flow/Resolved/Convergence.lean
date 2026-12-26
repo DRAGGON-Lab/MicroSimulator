@@ -756,10 +756,10 @@ theorem abs_balance_le (fits : g.Fits o flow held) (mild : g.Mild o flow ω A₀
 
 /-! ### The error of a solve -/
 
-/-- **The conditions on a solve** on a grid: `d` bounds the spacing and every error that the solve
+/-- **The conditions on a solve** on a grid: `d` bounds the spacing, `e` every error that the solve
 takes from elsewhere, `H` the length of a sheltered axis, and `V` the volume of the faces. -/
 structure IsSolve (g : FluidGrid ℝ) (o : ℝ³) (flow : SmoothFlow K) (drag held : g.shape.Face → ℝ)
-    (pushes : Fin 3 → g.shape.Sites → ℝ) (H V d : ℝ) (U : g.shape.Face → ℝ)
+    (pushes : Fin 3 → g.shape.Sites → ℝ) (H V d e : ℝ) (U : g.shape.Face → ℝ)
     (P : g.shape.Sites → ℝ) : Prop where
   /-- every spacing is positive -/
   h_pos : ∀ axis, 0 < g.h axis
@@ -777,15 +777,15 @@ structure IsSolve (g : FluidGrid ℝ) (o : ℝ³) (flow : SmoothFlow K) (drag he
   /-- drag slows the fluid -/
   drag_nonneg : ∀ x, 0 ≤ drag x
   /-- the drag is that of the flow -/
-  dragged : ∀ x, g.carries x → ∀ᵐ θ, |drag x - flow.d (g.onFace o x θ)| ≤ d
+  dragged : ∀ x, g.carries x → ∀ᵐ θ, |drag x - flow.d (g.onFace o x θ)| ≤ e
   /-- so is the force -/
   pushed : ∀ x, g.carries x → ∀ᵐ θ,
-    |g.meanBeside (pushes x.1) x - flow.s x.1 (g.onFace o x θ)| ≤ d
+    |g.meanBeside (pushes x.1) x - flow.s x.1 (g.onFace o x θ)| ≤ e
   /-- the solve finds no flow where the grid carries none -/
   idle : ∀ x, g.carries x = false → U x = 0
   /-- the forces balance but for a small residual -/
   balance : ∀ x, g.carries x →
-    |(g.A drag *ᵥ U + g.G *ᵥ P) x - g.force 0 held pushes x| ≤ d
+    |(g.A drag *ᵥ U + g.G *ᵥ P) x - g.force 0 held pushes x| ≤ e
   /-- the fluid is not compressed -/
   no_divergence : g.D *ᵥ U = 0
 
@@ -794,15 +794,14 @@ noncomputable def roughness (g : FluidGrid ℝ) (ω : g.shape.Face → (Fin 3 �
   (∏ axis, g.h axis) * ∑ x, if g.carries x then (∫ θ, ω x θ) ^ 2 else 0
 
 /-- **The error of a solve**, in the integral of its square. -/
-theorem sum_sq_sub_le {pushes : Fin 3 → g.shape.Sites → ℝ} {H V d : ℝ} {U : g.shape.Face → ℝ}
-    {P : g.shape.Sites → ℝ} (H_pos : 0 < H) (d_le : d ≤ 1)
-    (solve : g.IsSolve o flow drag held pushes H V d U P)
+theorem sum_sq_sub_le {pushes : Fin 3 → g.shape.Sites → ℝ} {H V d e : ℝ} {U : g.shape.Face → ℝ}
+    {P : g.shape.Sites → ℝ} (H_pos : 0 < H) (d_le : d ≤ 1) (e_nonneg : 0 ≤ e)
+    (solve : g.IsSolve o flow drag held pushes H V d e U P)
     (mild : g.Mild o flow ω A₀ A₁ A₂) (A₁_nonneg : 0 ≤ A₁) (A₂_nonneg : 0 ≤ A₂) :
     (∏ axis, g.h axis) * ∑ x, (U x - g.faceMean o flow.u x) ^ 2 ≤
-      2 * H ^ 2 * (H ^ 2 * (98 * g.roughness ω + 2 * (d * (2 + A₀)) ^ 2 * V) +
+      2 * H ^ 2 * (H ^ 2 * (98 * g.roughness ω + 2 * (e * (2 + A₀)) ^ 2 * V) +
         (3 * A₁ + A₂) ^ 2 * d) := by
   obtain ⟨axis, sheltered, height⟩ := solve.sheltered
-  have d_nonneg : 0 ≤ d := (Finset.sum_nonneg fun a _ => (solve.h_pos a).le).trans solve.h_le
   have h_le (a : Fin 3) : g.h a ≤ 1 := (Finset.single_le_sum (fun a _ => (solve.h_pos a).le)
     (Finset.mem_univ a)).trans (solve.h_le.trans d_le)
   set v := g.faceMean o flow.u with v_def
@@ -814,11 +813,11 @@ theorem sum_sq_sub_le {pushes : Fin 3 → g.shape.Sites → ℝ} {H V d : ℝ} {
     (fun a => flow.hasSlope a a) flow.continuous_u (fun a => flow.continuous_slope a a)
     mild.u_le (fun a => mild.slope_le a a) flow.incompressible
   have bound := sum_sq_le_of_force (e := U - v) (q := P - p)
-    (τ := g.A drag *ᵥ (U - v) + g.G *ᵥ (P - p)) (ε := fun x => 7 * W x + d * (2 + A₀))
+    (τ := g.A drag *ᵥ (U - v) + g.G *ᵥ (P - p)) (ε := fun x => 7 * W x + e * (2 + A₀))
     (C := 3 * A₁ + A₂) sheltered solve.h_pos solve.drag_nonneg
     (fun x idle => by simp [solve.idle x idle, v_idle x idle])
     (by rw [mulVec_sub, solve.no_divergence, still, sub_zero]) rfl H_pos height fun x carries => by
-      have near := abs_balance_le solve.fits mild solve.h_pos h_le A₁_nonneg A₂_nonneg d_nonneg
+      have near := abs_balance_le solve.fits mild solve.h_pos h_le A₁_nonneg A₂_nonneg e_nonneg
         carries (solve.dragged x carries) (solve.pushed x carries)
       have residual := solve.balance x carries
       have known := force_eq g p held pushes carries (solve.fits.clear x carries)
@@ -833,20 +832,20 @@ theorem sum_sq_sub_le {pushes : Fin 3 → g.shape.Sites → ℝ} {H V d : ℝ} {
       ring
   have volume_nonneg : 0 ≤ ∏ axis, g.h axis :=
     Finset.prod_nonneg fun a _ => (solve.h_pos a).le
-  have squares : ∑ x, (if g.carries x then (7 * W x + d * (2 + A₀)) ^ 2 else 0) ≤
+  have squares : ∑ x, (if g.carries x then (7 * W x + e * (2 + A₀)) ^ 2 else 0) ≤
       98 * (∑ x, if g.carries x then W x ^ 2 else 0) +
-        2 * (d * (2 + A₀)) ^ 2 * ∑ x : g.shape.Face, if g.carries x then 1 else 0 := by
+        2 * (e * (2 + A₀)) ^ 2 * ∑ x : g.shape.Face, if g.carries x then 1 else 0 := by
     rw [Finset.mul_sum, Finset.mul_sum, ← Finset.sum_add_distrib]
     refine Finset.sum_le_sum fun x _ => ?_
     split_ifs
-    · nlinarith [sq_nonneg (7 * W x - d * (2 + A₀))]
+    · nlinarith [sq_nonneg (7 * W x - e * (2 + A₀))]
     · simp
   have inner : (∏ axis, g.h axis) *
-      ∑ x, (if g.carries x then (7 * W x + d * (2 + A₀)) ^ 2 else 0) ≤
-        98 * g.roughness ω + 2 * (d * (2 + A₀)) ^ 2 * V := by
+      ∑ x, (if g.carries x then (7 * W x + e * (2 + A₀)) ^ 2 else 0) ≤
+        98 * g.roughness ω + 2 * (e * (2 + A₀)) ^ 2 * V := by
     refine (mul_le_mul_of_nonneg_left squares volume_nonneg).trans ?_
     have volume := mul_le_mul_of_nonneg_left solve.volume_le
-      (by positivity : 0 ≤ 2 * (d * (2 + A₀)) ^ 2)
+      (by positivity : 0 ≤ 2 * (e * (2 + A₀)) ^ 2)
     unfold roughness
     linarith
   have layer := mul_le_mul_of_nonneg_left solve.layer_le (sq_nonneg (3 * A₁ + A₂))
@@ -856,50 +855,71 @@ theorem sum_sq_sub_le {pushes : Fin 3 → g.shape.Sites → ℝ} {H V d : ℝ} {
   ring
 
 /-- **The solver converges to a smooth flow** whose second derivatives change mildly. For every `ε`
-there is a `d` such that the velocities of any solve on any grid, with a spacing, errors, and a
-roughness of at most `d`, are within `ε` of the means of the flow over the faces, in the integral
-of the square of the error. -/
-theorem converges_of_mild {K : Set ℝ³} (flow : SmoothFlow K) {H V ε A₀ A₁ A₂ : ℝ} (H_pos : 0 < H)
-    (V_nonneg : 0 ≤ V) (ε_pos : 0 < ε) (A₀_nonneg : 0 ≤ A₀) (A₁_nonneg : 0 ≤ A₁)
+there is a `d` such that the velocities of any solve on any grid, with a spacing and a roughness of
+at most `d`, are near the means of the flow over the faces. The integral of the square of the error
+is at most `ε`, and what the errors `e` of the drag, the force, and the solve add, in proportion to
+`e²`. -/
+theorem converges_of_mild {H V ε A₀ A₁ A₂ : ℝ} (H_pos : 0 < H) (ε_pos : 0 < ε) (A₁_nonneg : 0 ≤ A₁)
     (A₂_nonneg : 0 ≤ A₂) :
-    ∃ d > 0, ∀ {g : FluidGrid ℝ} {o : ℝ³} {drag held : g.shape.Face → ℝ}
-      {pushes : Fin 3 → g.shape.Sites → ℝ} {U : g.shape.Face → ℝ} {P : g.shape.Sites → ℝ}
-      {ω : g.shape.Face → (Fin 3 → I) → ℝ}, g.IsSolve o flow drag held pushes H V d U P →
-        g.Mild o flow ω A₀ A₁ A₂ → g.roughness ω ≤ d →
-          (∏ axis, g.h axis) * ∑ x, (U x - g.faceMean o flow.u x) ^ 2 ≤ ε := by
-  let M : ℝ := 2 * H ^ 2 * (H ^ 2 * (98 + 2 * (2 + A₀) ^ 2 * V) + (3 * A₁ + A₂) ^ 2) + 1
+    ∃ d > 0, ∀ {K : Set ℝ³} {flow : SmoothFlow K} {g : FluidGrid ℝ} {o : ℝ³} {e : ℝ}
+      {drag held : g.shape.Face → ℝ} {pushes : Fin 3 → g.shape.Sites → ℝ} {U : g.shape.Face → ℝ}
+      {P : g.shape.Sites → ℝ} {ω : g.shape.Face → (Fin 3 → I) → ℝ}, 0 ≤ e →
+        g.IsSolve o flow drag held pushes H V d e U P → g.Mild o flow ω A₀ A₁ A₂ →
+          g.roughness ω ≤ d → (∏ axis, g.h axis) * ∑ x, (U x - g.faceMean o flow.u x) ^ 2 ≤
+            ε + 4 * H ^ 4 * (2 + A₀) ^ 2 * V * e ^ 2 := by
+  let M : ℝ := 2 * H ^ 2 * (H ^ 2 * 98 + (3 * A₁ + A₂) ^ 2) + 1
   have M_pos : 0 < M := by positivity
   let d : ℝ := min 1 (ε / M)
   have d_pos : 0 < d := by positivity
-  have d_le : d ≤ 1 := min_le_left _ _
-  refine ⟨d, d_pos, fun solve mild rough => ?_⟩
-  refine (sum_sq_sub_le H_pos d_le solve mild A₁_nonneg A₂_nonneg).trans ?_
-  have square : (d * (2 + A₀)) ^ 2 ≤ d * (2 + A₀) ^ 2 := by
-    rw [mul_pow]
-    exact mul_le_mul_of_nonneg_right (by nlinarith) (sq_nonneg _)
-  calc _ ≤ 2 * H ^ 2 * (H ^ 2 * (98 * d + 2 * (d * (2 + A₀) ^ 2) * V) +
+  refine ⟨d, d_pos, fun {K flow g o e drag held pushes U P ω} e_nonneg solve mild rough => ?_⟩
+  refine (sum_sq_sub_le H_pos (min_le_left _ _) e_nonneg solve mild A₁_nonneg A₂_nonneg).trans ?_
+  have small : M * d ≤ ε := (mul_le_mul_of_nonneg_left (min_le_right _ _) M_pos.le).trans_eq
+    (mul_div_cancel₀ _ M_pos.ne')
+  calc _ ≤ 2 * H ^ 2 * (H ^ 2 * (98 * d + 2 * (e * (2 + A₀)) ^ 2 * V) +
         (3 * A₁ + A₂) ^ 2 * d) := by gcongr
-    _ = (M - 1) * d := by
+    _ = M * d - d + 4 * H ^ 4 * (2 + A₀) ^ 2 * V * e ^ 2 := by
       simp only [M]
       ring
-    _ ≤ M * d := by nlinarith
-    _ ≤ M * (ε / M) := mul_le_mul_of_nonneg_left (min_le_right _ _) M_pos.le
-    _ = ε := mul_div_cancel₀ _ M_pos.ne'
+    _ ≤ _ := by linarith
 
-/-- **The solver converges to a flow that is smooth on a compact region.** -/
-theorem converges {K : Set ℝ³} (flow : SmoothFlow K) (compact : IsCompact K) {H V ε : ℝ}
-    (H_pos : 0 < H) (V_nonneg : 0 ≤ V) (ε_pos : 0 < ε) :
-    ∃ d > 0, ∀ {g : FluidGrid ℝ} {o : ℝ³} {drag held : g.shape.Face → ℝ}
-      {pushes : Fin 3 → g.shape.Sites → ℝ} {U : g.shape.Face → ℝ} {P : g.shape.Sites → ℝ},
-      g.IsSolve o flow drag held pushes H V d U P →
-        (∏ axis, g.h axis) * ∑ x, (U x - g.faceMean o flow.u x) ^ 2 ≤ ε := by
-  obtain ⟨B₀, B₀_nonneg, u_le⟩ := exists_forall_abs_le compact flow.continuous_u
-  obtain ⟨B₁, B₁_nonneg, slope_le⟩ := exists_forall_abs_le compact
-    (f := fun k : Fin 3 × Fin 3 => flow.slope k.1 k.2) fun k => flow.continuous_slope k.1 k.2
-  obtain ⟨B₂, B₂_nonneg, curve_le⟩ := exists_forall_abs_le compact
-    (f := fun k : Fin 3 × Fin 3 => flow.curve k.1 k.2) fun k => flow.continuous_curve k.1 k.2
+end FluidGrid
+
+/-- **A smooth flow that changes without jumps** from the time zero to `T`, as it does while the
+cells that hold it back move. -/
+structure SmoothFlow.IsContinuous {K : Set ℝ³} (flow : ℝ → SmoothFlow K) (T : ℝ) : Prop where
+  /-- the velocity -/
+  u : ∀ a, ContinuousOn (fun p : ℝ × ℝ³ => (flow p.1).u a p.2) (Icc 0 T ×ˢ K)
+  /-- its slopes -/
+  slope : ∀ a b, ContinuousOn (fun p : ℝ × ℝ³ => (flow p.1).slope a b p.2) (Icc 0 T ×ˢ K)
+  /-- its second derivatives -/
+  curve : ∀ a b, ContinuousOn (fun p : ℝ × ℝ³ => (flow p.1).curve a b p.2) (Icc 0 T ×ˢ K)
+  /-- the gradient of the pressure -/
+  rise : ∀ a, ContinuousOn (fun p : ℝ × ℝ³ => (flow p.1).rise a p.2) (Icc 0 T ×ˢ K)
+
+namespace FluidGrid
+
+/-- **The solver converges to a flow that is smooth on a compact region**, at all times alike: one
+`d` serves for the flow at any time from zero to `T`. The errors `e` of the drag, the force, and the
+solve add to the integral of the square of the error by at most `F e²`. -/
+theorem converges {K : Set ℝ³} {flow : ℝ → SmoothFlow K} {T : ℝ}
+    (continuous : SmoothFlow.IsContinuous flow T) (compact : IsCompact K) {H V : ℝ}
+    (H_pos : 0 < H) (V_nonneg : 0 ≤ V) :
+    ∃ F ≥ 0, ∀ ε > 0, ∃ d > 0, ∀ t ∈ Icc 0 T, ∀ {g : FluidGrid ℝ} {o : ℝ³} {e : ℝ}
+      {drag held : g.shape.Face → ℝ} {pushes : Fin 3 → g.shape.Sites → ℝ}
+      {U : g.shape.Face → ℝ} {P : g.shape.Sites → ℝ}, 0 ≤ e →
+        g.IsSolve o (flow t) drag held pushes H V d e U P →
+          (∏ axis, g.h axis) * ∑ x, (U x - g.faceMean o (flow t).u x) ^ 2 ≤ ε + F * e ^ 2 := by
+  have whole : IsCompact (Icc 0 T ×ˢ K) := isCompact_Icc.prod compact
+  obtain ⟨B₀, B₀_nonneg, u_le⟩ := exists_forall_abs_le whole continuous.u
+  obtain ⟨B₁, B₁_nonneg, slope_le⟩ := exists_forall_abs_le whole
+    (f := fun (k : Fin 3 × Fin 3) p => (flow p.1).slope k.1 k.2 p.2)
+    fun k => continuous.slope k.1 k.2
+  obtain ⟨B₂, B₂_nonneg, curve_le⟩ := exists_forall_abs_le whole
+    (f := fun (k : Fin 3 × Fin 3) p => (flow p.1).curve k.1 k.2 p.2)
+    fun k => continuous.curve k.1 k.2
+  refine ⟨4 * H ^ 4 * (2 + B₀) ^ 2 * V, by positivity, fun ε ε_pos => ?_⟩
   obtain ⟨d₀, d₀_pos, close⟩ :=
-    converges_of_mild flow H_pos V_nonneg ε_pos B₀_nonneg B₁_nonneg B₂_nonneg
+    converges_of_mild (A₀ := B₀) H_pos ε_pos B₁_nonneg B₂_nonneg
   -- over a short enough distance everything changes by at most `ρ`
   let ρ : ℝ := min 1 (d₀ / (V + 1))
   have ρ_pos : 0 < ρ := by positivity
@@ -909,41 +929,42 @@ theorem converges {K : Set ℝ³} (flow : SmoothFlow K) (compact : IsCompact K) 
     rw [mul_div_cancel₀ _ (by positivity : V + 1 ≠ 0)] at most
     have square : ρ ^ 2 ≤ ρ := by nlinarith [min_le_left 1 (d₀ / (V + 1))]
     nlinarith
-  obtain ⟨d₁, d₁_pos, curve_near⟩ := exists_forall_abs_sub_le compact
-    (f := fun k : Fin 3 × Fin 3 => flow.curve k.1 k.2) (fun k => flow.continuous_curve k.1 k.2)
-    ρ_pos
-  obtain ⟨d₂, d₂_pos, rise_near⟩ := exists_forall_abs_sub_le compact flow.continuous_rise ρ_pos
+  obtain ⟨d₁, d₁_pos, curve_near⟩ := exists_forall_abs_sub_le whole
+    (f := fun (k : Fin 3 × Fin 3) p => (flow p.1).curve k.1 k.2 p.2)
+    (fun k => continuous.curve k.1 k.2) ρ_pos
+  obtain ⟨d₂, d₂_pos, rise_near⟩ := exists_forall_abs_sub_le whole continuous.rise ρ_pos
   let d : ℝ := min d₀ (min d₁ (d₂ / 2))
   have d_le₀ : d ≤ d₀ := min_le_left _ _
   have d_le₁ : d ≤ d₁ := (min_le_right _ _).trans (min_le_left _ _)
   have d_le₂ : d ≤ d₂ / 2 := (min_le_right _ _).trans (min_le_right _ _)
-  refine ⟨d, by positivity, fun {g o drag held pushes U P} solve => ?_⟩
+  refine ⟨d, by positivity, fun t t_mem {g o e drag held pushes U P} e_nonneg solve => ?_⟩
   have h_le (a : Fin 3) : g.h a ≤ d := (Finset.single_le_sum (fun a _ => (solve.h_pos a).le)
     (Finset.mem_univ a)).trans solve.h_le
   have volume_nonneg : 0 ≤ ∏ axis, g.h axis :=
     Finset.prod_nonneg fun a _ => (solve.h_pos a).le
-  refine close (ω := fun _ _ => ρ) { solve with
+  refine close (ω := fun _ _ => ρ) e_nonneg { solve with
       h_le := solve.h_le.trans d_le₀
-      layer_le := solve.layer_le.trans d_le₀
-      dragged := fun x carries => (solve.dragged x carries).mono fun _ le => le.trans d_le₀
-      pushed := fun x carries => (solve.pushed x carries).mono fun _ le => le.trans d_le₀
-      balance := fun x carries => (solve.balance x carries).trans d_le₀ }
+      layer_le := solve.layer_le.trans d_le₀ }
     { integrable := fun _ _ => integrable_const _
       curve := fun x carries => (solve.fits.face x carries).mono fun θ θ_mem e s s_mem inside =>
-        curve_near (x.1, e.1) _ inside _ θ_mem (by
+        curve_near (x.1, e.1) (t, along (g.onFace o x θ) e s) ⟨t_mem, inside⟩ (t, g.onFace o x θ)
+          ⟨t_mem, θ_mem⟩ (by
+          refine dist_prod_same_left.trans_le ?_
           rw [dist_along, abs_of_nonneg s_mem.1]
           exact s_mem.2.trans ((h_le e.1).trans d_le₁))
       rise := fun x carries => (solve.fits.face x carries).mono fun θ θ_mem up s s_mem inside =>
-        rise_near x.1 _ inside _ θ_mem (by
+        rise_near x.1 (t, along (g.onFace o x middle) (x.1, up) s) ⟨t_mem, inside⟩
+          (t, g.onFace o x θ) ⟨t_mem, θ_mem⟩ (by
+          refine dist_prod_same_left.trans_le ?_
           refine (dist_triangle _ (g.onFace o x middle) _).trans ?_
           rw [dist_along, abs_of_nonneg s_mem.1]
           have apart : dist (g.onFace o x middle) (g.onFace o x θ) ≤ ∑ axis, g.h axis :=
             dist_placeIn_le solve.h_pos o _ _ _
           linarith [s_mem.2, h_le x.1, solve.h_pos x.1, solve.h_le])
-      u_le := u_le
-      slope_le := fun a b => slope_le (a, b)
+      u_le := fun a y y_mem => u_le a (t, y) ⟨t_mem, y_mem⟩
+      slope_le := fun a b y y_mem => slope_le (a, b) (t, y) ⟨t_mem, y_mem⟩
       curve_le := fun x carries => (solve.fits.face x carries).mono fun _ θ_mem b =>
-        (curve_le (x.1, b) _ θ_mem).trans (le_add_of_nonneg_right ρ_pos.le) } ?_
+        (curve_le (x.1, b) (t, _) ⟨t_mem, θ_mem⟩).trans (le_add_of_nonneg_right ρ_pos.le) } ?_
   -- a change of `ρ` everywhere is small in the mean square
   unfold roughness
   have constant (x : g.shape.Face) : (if g.carries x then (∫ _ : Fin 3 → I, ρ) ^ 2 else 0) =

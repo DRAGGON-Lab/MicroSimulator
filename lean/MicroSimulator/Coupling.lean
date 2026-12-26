@@ -4,6 +4,7 @@ public import MicroSimulator.Coupling.Exchange.MixtureVelocity
 public import MicroSimulator.Coupling.Exchange.Basic
 public import MicroSimulator.Coupling.Exchange.Uptake
 public import MicroSimulator.Coupling.Exchange.Convergence
+public import MicroSimulator.Coupling.Exchange.SideVelocity
 public import MicroSimulator.Coupling.Exchange.Deposition
 public import MicroSimulator.Coupling.Exchange.Interpolation
 public import MicroSimulator.Coupling.Exchange.VolumeFraction
@@ -29,6 +30,7 @@ public import MicroSimulator.Coupling.History.Division
 public import MicroSimulator.Coupling.Colony.MovingColony
 public import MicroSimulator.Coupling.Colony.MovingCourse
 public import MicroSimulator.Coupling.Colony.Convergence
+public import MicroSimulator.Coupling.Colony.SolvedFlow
 public import MicroSimulator.Coupling.Colony.AboveLevels
 public import MicroSimulator.Coupling.Colony.BelowBound
 public import MicroSimulator.Coupling.Colony.AnsweringLevels
@@ -59,6 +61,8 @@ from each of its states, `NearState` says when two states are near, and `RandomS
 that chance decides has a distribution. `Classical` is the model for smooth fields.
 `Exchange.Convergence` proves that the scheme approaches signals that cells release and take up, and
 `Colony.Convergence` that the cells and the signals of a run approach those of the model together
-between events, in a given flow. The rest is the exchange of momentum and solute between cells and
-grid, the force of the cells on the flow, and, in `CrowdAround`, how crowded each cell is.
+between events. `Exchange.SideVelocity` proves that the velocities the flow solver finds are near
+those of the flow at the sites, and `Colony.SolvedFlow` that a colony, its signals, and its flow
+converge together. The rest is the exchange of momentum and solute between cells and grid, the force
+of the cells on the flow, and, in `CrowdAround`, how crowded each cell is.
 -/

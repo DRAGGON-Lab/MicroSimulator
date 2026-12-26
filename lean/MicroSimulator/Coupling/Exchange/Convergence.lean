@@ -1,5 +1,6 @@
 module
 
+public import Mathlib.Algebra.Order.Chebyshev /- sq_sum_le_card_mul_sum_sq -/
 public import MicroSimulator.Transport.Scheme.Convergence /- SmoothSignal.converges -/
 public import Mathlib.MeasureTheory.Integral.DominatedConvergence /- a continuous integral -/
 public import Mathlib.MeasureTheory.Measure.Haar.InnerProductSpace /- volume in space -/
@@ -102,6 +103,31 @@ structure IsTiled (K : Set ℝ³) (x : ι → ℝ³) (d : ℝ) (tile : ι → Se
   /-- a tile is close about its site -/
   near : ∀ i, ∀ y ∈ tile i, dist (x i) y ≤ d
 
+/-- **A norm bounds the sums over the sites**, for the volumes `V` around them: the integral of a
+field is at most `R` times its size. -/
+def Sums (norm : SiteNorm ι) (V : ι → ℝ) (R : ℝ) : Prop :=
+  ∀ f : ι → ℝ, |∑ i, V i * f i| ≤ R * norm.size f
+
+omit [Fintype J] in
+/-- The largest value bounds them by the volume of the region. -/
+theorem sums_largest {V : ι → ℝ} (V_nonneg : ∀ i, 0 ≤ V i) :
+    Sums (.largest ι) V (∑ i, V i) := fun f => by
+  rw [Finset.sum_mul]
+  refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun i _ => ?_)
+  rw [abs_mul, abs_of_nonneg (V_nonneg i)]
+  exact mul_le_mul_of_nonneg_left (SiteNorm.abs_le_size_largest f i) (V_nonneg i)
+
+omit [Fintype J] in
+/-- The mean square bounds them by the root of that volume. -/
+theorem sums_meanSquare (v : NNReal) :
+    Sums (.meanSquare ι v) (fun _ => v) √(v * Fintype.card ι) := fun f => by
+  rw [SiteNorm.size_meanSquare, ← Finset.mul_sum, ← Real.sqrt_mul (by positivity)]
+  refine Real.abs_le_sqrt ?_
+  have square := sq_sum_le_card_mul_sum_sq (s := Finset.univ) (f := f)
+  rw [Finset.card_univ] at square
+  have := mul_le_mul_of_nonneg_left square (sq_nonneg (v : ℝ))
+  linarith
+
 omit [Fintype J] in
 /-- **A sum over the sites is near the integral** of a function that changes little over a tile. -/
 theorem abs_sum_sub_integral_le {x : ι → ℝ³} {d ω : ℝ} {tile : ι → Set ℝ³}
@@ -126,6 +152,44 @@ theorem abs_sum_sub_integral_le {x : ι → ℝ³} {d ω : ℝ} {tile : ι → S
   rw [constant, ← integral_sub (integrableOn_const (finite i)) (integrable i)]
   exact norm_setIntegral_le_of_norm_le_const (f := fun y => F i - f y) (finite i).lt_top
     fun y y_mem => near i y y_mem
+
+omit [Fintype J] in
+/-- **What a cell of a run reads** is near what the cell reads, for the weights `W` of the run,
+which are within `v` of `w`, and its concentrations `c`, whose error has a size of at most `B`. -/
+theorem abs_sum_sub_reading_le {x : ι → ℝ³} {d R Bw B v B₀ ω : ℝ} {tile : ι → Set ℝ³}
+    {norm : SiteNorm ι} (tiled : IsTiled K x d tile)
+    (sums : Sums norm (fun i => volume.real (tile i)) R) (compact : IsCompact K) {w C : ℝ³ → ℝ}
+    (continuous : ContinuousOn (fun y => w y * C y) K) (R_nonneg : 0 ≤ R) (Bw_nonneg : 0 ≤ Bw)
+    {W c : ι → ℝ} (W_le : ∀ i, |W i| ≤ Bw) (near : norm.size (fun i => c i - C (x i)) ≤ B)
+    (weighs : ∀ i, |W i - w (x i)| ≤ v) (C_le : ∀ i, |C (x i)| ≤ B₀) (v_nonneg : 0 ≤ v)
+    (moved : ∀ i, ∀ y ∈ tile i, |w (x i) * C (x i) - w y * C y| ≤ ω) :
+    |∑ i, volume.real (tile i) * W i * c i - ∫ y in K, w y * C y| ≤
+      R * (Bw * B) + (v * B₀ + ω) * volume.real K := by
+  -- the error of the signals
+  have changed : |∑ i, volume.real (tile i) * (W i * (c i - C (x i)))| ≤ R * (Bw * B) := by
+    refine (sums _).trans (mul_le_mul_of_nonneg_left ?_ R_nonneg)
+    refine (norm.size_le (g := fun i => c i - C (x i)) Bw_nonneg le_rfl fun i => ?_).trans ?_
+    · rw [abs_mul, add_zero]
+      exact mul_le_mul_of_nonneg_right (W_le i) (abs_nonneg _)
+    · rw [zero_mul, add_zero]
+      exact mul_le_mul_of_nonneg_left near Bw_nonneg
+  -- the errors of the weights and of the sum
+  have summed : |∑ i, volume.real (tile i) * (W i * C (x i)) - ∫ y in K, w y * C y| ≤
+      (v * B₀ + ω) * volume.real K := by
+    refine abs_sum_sub_integral_le tiled compact continuous fun i y y_mem => ?_
+    have weighed : |(W i - w (x i)) * C (x i)| ≤ v * B₀ := by
+      rw [abs_mul]
+      exact mul_le_mul (weighs i) (C_le i) (abs_nonneg _) v_nonneg
+    refine le_trans (le_of_eq (congrArg _ ?_))
+      ((abs_add_le _ _).trans (add_le_add weighed (moved i y y_mem)))
+    ring
+  have split : ∑ i, volume.real (tile i) * W i * c i =
+      ∑ i, volume.real (tile i) * (W i * (c i - C (x i))) +
+        ∑ i, volume.real (tile i) * (W i * C (x i)) := by
+    rw [← Finset.sum_add_distrib]
+    exact Finset.sum_congr rfl fun i _ => by ring
+  rw [split, add_sub_assoc]
+  exact (abs_add_le _ _).trans (add_le_add changed summed)
 
 omit [Fintype J] [Fintype ι] in
 /-- What a cell reads has no jumps in time. -/
@@ -193,44 +257,106 @@ theorem abs_madeOf_sub_le {k : κ} {t Bw B₀ e e' C C' : ℝ} {weight : J → �
           (exchange.uptake j k t (ρ j) - exchange.uptake j k t (ρ' j)) * C' by ring]
   exact (abs_sub _ _).trans (add_le_add ((abs_sub _ _).trans (add_le_add first second)) third)
 
+omit [Fintype ι] in
+/-- What cells make changes little with their weights. -/
+theorem abs_madeOf_sub_le_of_weight {k : κ} {t v B₀ C : ℝ} {weight weight' : J → ℝ}
+    {ρ : J → κ → ℝ} (near : ∀ j, |weight j - weight' j| ≤ v) (C_le : |C| ≤ B₀) :
+    |exchange.madeOf k t weight ρ C - exchange.madeOf k t weight' ρ C| ≤
+      Fintype.card J * (v * (|exchange.most| + |exchange.most| * B₀)) := by
+  have m_ge : exchange.most ≤ |exchange.most| := le_abs_self _
+  unfold madeOf
+  rw [← Finset.sum_sub_distrib]
+  refine (Finset.abs_sum_le_sum_abs _ _).trans ((Finset.sum_le_sum
+    (g := fun _ => v * (|exchange.most| + |exchange.most| * B₀)) fun j _ => ?_).trans (by simp))
+  rw [← sub_mul, abs_mul]
+  refine mul_le_mul (near j) ((abs_sub _ _).trans (add_le_add
+    ((exchange.release_le _ _ _ _).trans m_ge) ?_)) (abs_nonneg _) ((abs_nonneg _).trans (near j))
+  rw [abs_mul]
+  exact mul_le_mul ((exchange.uptake_le _ _ _ _).trans m_ge) C_le (abs_nonneg _) (abs_nonneg _)
+
+omit [Fintype ι] in
+/-- The two together: the error of what cells make, for that of the concentration, of what the cells
+read, and of their weights. -/
+theorem abs_madeOf_sub_le_of_errors {k : κ} {t Bw B₀ e v C C' : ℝ} {weight weight' : J → ℝ}
+    {ρ ρ' : J → κ → ℝ} (Bw_nonneg : 0 ≤ Bw) (weight_le : ∀ j, |weight j| ≤ Bw)
+    (near : ∀ j, |weight j - weight' j| ≤ v) (C'_le : |C'| ≤ B₀)
+    (reads : ∀ j l, |ρ j l - ρ' j l| ≤ e) :
+    |exchange.madeOf k t weight ρ C - exchange.madeOf k t weight' ρ' C'| ≤
+      Fintype.card J * (Bw * |exchange.most|) * |C - C'| +
+        (Fintype.card J * (Bw * (exchange.follows * e * (1 + B₀))) +
+          Fintype.card J * (v * (|exchange.most| * (1 + B₀)))) := by
+  have read := exchange.abs_madeOf_sub_le (k := k) (t := t) weight_le C'_le le_rfl reads (C := C)
+  have weighed := exchange.abs_madeOf_sub_le_of_weight (k := k) (t := t) (ρ := ρ') near C'_le
+  have bounded := mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_right
+    (le_abs_self exchange.most) (abs_nonneg (C - C'))) Bw_nonneg)
+      (Nat.cast_nonneg (α := ℝ) (Fintype.card J))
+  refine (abs_sub_le _ _ _).trans ((add_le_add read weighed).trans ?_)
+  linarith
+
 /-- **The cells of a run** are near those of the model, with the error `a` before each step. As long
 as the errors of the cells and of the signals are at most `B`, which is at most `r`, and those of
 what the cells read at most `e`, that of the cells grows by at most `L (B + e) + d` per unit of
-time, and the weights are off by at most `Λ B + d`. -/
-structure IsAttended (signals : κ → SmoothSignal K T u) (x : ι → ℝ³) (V : ι → ℝ)
-    (W : ℕ → J → ι → ℝ) (a : ℕ → ℝ) (r L Λ d Δt : ℝ) (N : ℕ) (c : ℕ → κ → ι → ℝ) : Prop where
+time. The weights are off by at most `Λ B + d`, and so are the velocities on the sides. -/
+structure IsAttended (norm : SiteNorm ι) (signals : κ → SmoothSignal K T u) (x : ι → ℝ³)
+    (V : ι → ℝ) (w : ℕ → ι → Direction → ℝ) (W : ℕ → J → ι → ℝ) (a : ℕ → ℝ) (r L Λ d Δt : ℝ)
+    (N : ℕ) (c : ℕ → κ → ι → ℝ) : Prop where
   /-- an error is not negative -/
   nonneg : ∀ n, 0 ≤ a n
   /-- the cells start near those of the model -/
   begins : a 0 ≤ d
   /-- they go on near them -/
-  follows : ∀ n < N, ∀ B ≤ r, a n ≤ B → ∀ e, (∀ j k, |readingAt V (W n) (c n) j k -
+  follows : ∀ n < N, ∀ B ≤ r, a n ≤ B → ∀ e ≥ 0, (∀ j k, |readingAt V (W n) (c n) j k -
     exchange.reading (fun k => (signals k).c) (n * Δt) j k| ≤ e) →
       a (n + 1) ≤ B + Δt * (L * (B + e) + d)
   /-- their weights are near those of the model -/
   weighs : ∀ n < N, ∀ B ≤ r, a n ≤ B →
     ∀ j i, |W n j i - exchange.w j (n * Δt) (x i)| ≤ Λ * B + d
+  /-- the velocities on the sides are near those of the flow -/
+  flows : ∀ n < N, ∀ B ≤ r, a n ≤ B → norm.size (fun i =>
+    ∑ e, |w n i e - Difference.sign e * u e.1 ((n + 1 : ℕ) * Δt) (x i)|) ≤ Λ * B + d
+
+/-- The errors in what is made, with what multiplies the errors `B`, `ω`, and `d` collected. -/
+private theorem made_error_le {n w m f A c R Λ L q B ω d : ℝ} (c_nonneg : 0 ≤ c) (R_nonneg : 0 ≤ R)
+    (L_nonneg : 0 ≤ L) (q_nonneg : 0 ≤ q) (ω_nonneg : 0 ≤ ω) (d_nonneg : 0 ≤ d) :
+    n * (w * m) * B + (n * (w * (f * (A * B + (d * c + ω) * q) * (1 + c))) +
+        n * ((Λ * B + d) * (m * (1 + c))) + ω) * R ≤
+      (n * (w * m) + R * (n * (w * (f * A * (1 + c)) + Λ * (m * (1 + c))))) * B +
+        (R * (n * (w * (f * q * (1 + c)))) + L * q + R) * ω +
+        (R * (n * (m * (1 + c))) + (R * (n * (w * (f * q * (1 + c)))) + L * q + R) * c + 1) *
+          d := by
+  have extra : 0 ≤ L * q * ω + (L * q + R) * c * d + d := by positivity
+  linarith
+
+/-- What the errors of reading add to that of the cells is part of the same budget. -/
+private theorem read_error_le {a b R c q ω d : ℝ} (a_nonneg : 0 ≤ a) (b_nonneg : 0 ≤ b)
+    (R_nonneg : 0 ≤ R) (c_nonneg : 0 ≤ c) (ω_nonneg : 0 ≤ ω) (d_nonneg : 0 ≤ d) :
+    q * ω + (q * c + 1) * d ≤ (a + q + R) * ω + (b + (a + q + R) * c + 1) * d := by
+  have extra : 0 ≤ (a + R) * ω + (b + (a + R) * c) * d := by positivity
+  linarith
 
 /-- **Signals that cells release and take up are approached by the scheme.** For every `ε` there is
 a `d` such that a run on any grid whose sites tile the region, with a spacing, a step, and errors of
-at most `d`, those of the cells and their weights among them, is within `ε` of the signals at every
-site after every step, and its cells are within `ε` of theirs. -/
+at most `d`, those of the cells and their weights among them, is within `ε` of the signals after
+every step, and its cells are within `ε` of theirs. The errors are measured by any norm in which the
+region has a size of at most `R` and that bounds the sums over the sites. -/
 theorem converges [Finite κ] (signals : κ → SmoothSignal K T u) (compact : IsCompact K)
     (T_nonneg : 0 ≤ T)
     (continuous_u : ∀ axis, ContinuousOn (fun p : ℝ × ℝ³ => u axis p.1 p.2) (Icc 0 T ×ˢ K))
     (made : ∀ k, ∀ t ∈ Icc 0 T, ∀ y ∈ K, (signals k).made t y = exchange.madeOf k t
       (fun j => exchange.w j t y) (exchange.reading (fun k => (signals k).c) t) ((signals k).c t y))
-    {r L Λ ε : ℝ} (r_pos : 0 < r) (L_nonneg : 0 ≤ L) (Λ_nonneg : 0 ≤ Λ) (ε_pos : 0 < ε) :
-    ∃ d > 0, ∀ {ι σ : Type*} [Fintype ι] {x : ι → ℝ³} {h : Fin 3 → ℝ}
+    {R r L Λ ε : ℝ} (R_nonneg : 0 ≤ R) (r_pos : 0 < r) (L_nonneg : 0 ≤ L) (Λ_nonneg : 0 ≤ Λ)
+    (ε_pos : 0 < ε) :
+    ∃ d > 0, ∀ {ι σ : Type*} [Fintype ι] {norm : SiteNorm ι} {x : ι → ℝ³} {h : Fin 3 → ℝ}
       {behind : ι → Direction → Behind ι σ} {levels : κ → ℝ → σ → ℝ}
       {grids : ℕ → κ → TransportGrid ι} {ws : ℕ → ι → Direction → ℝ} {lams : ℕ → κ → ι → ℝ}
       {tile : ι → Set ℝ³} {W : ℕ → J → ι → ℝ} {a : ℕ → ℝ} {Δt : ℝ} {N : ℕ}
       {c : ℕ → κ → ι → ℝ},
-      SmoothSignal.IsRun signals levels x h behind grids ws lams
+      SmoothSignal.IsRun norm R signals levels x h behind grids ws lams
         (fun n => exchange.madeAt (fun i => volume.real (tile i)) (W n) (n * Δt) (c n)) d Δt N c →
-      IsTiled K x d tile →
-      exchange.IsAttended signals x (fun i => volume.real (tile i)) W a r L Λ d Δt N c →
-        ∀ n ≤ N, a n ≤ ε ∧ ∀ k i, |c n k i - (signals k).c (n * Δt) (x i)| ≤ ε := by
+      IsTiled K x d tile → Sums norm (fun i => volume.real (tile i)) R →
+      exchange.IsAttended norm signals x (fun i => volume.real (tile i)) ws W a r L Λ d Δt N c →
+        ∀ n ≤ N, a n ≤ ε ∧
+          ∀ k, norm.size (fun i => c n k i - (signals k).c (n * Δt) (x i)) ≤ ε := by
   cases nonempty_fintype κ
   have whole : IsCompact (Icc 0 T ×ˢ K) := isCompact_Icc.prod compact
   have continuous_c (k : κ) := (signals k).continuous_c
@@ -243,16 +369,16 @@ theorem converges [Finite κ] (signals : κ → SmoothSignal K T u) (compact : I
   -- the greatest weight, and how fast what is made follows the errors
   let B₂ : ℝ := B₁ + Λ * r + 1
   have B₂_nonneg : 0 ≤ B₂ := by positivity
-  let A : ℝ := (B₂ + Λ * B₀) * q
-  let L₁ : ℝ := Fintype.card J * (B₂ * (exchange.follows * A + m + exchange.follows * A * B₀)) +
-    Fintype.card J * (Λ * (m + m * B₀))
+  let A : ℝ := B₂ * R + Λ * B₀ * q
+  let L₁ : ℝ := Fintype.card J * (B₂ * m) + R * (Fintype.card J *
+    (B₂ * (exchange.follows * A * (1 + B₀)) + Λ * (m * (1 + B₀))))
   have L₁_nonneg : 0 ≤ L₁ := by positivity
   have A_nonneg : 0 ≤ A := by positivity
-  obtain ⟨d₀, d₀_pos, close⟩ := SmoothSignal.converges (L := L * (1 + A) + L₁) signals compact
-    T_nonneg (by positivity) continuous_u r_pos ε_pos
+  obtain ⟨d₀, d₀_pos, close⟩ := SmoothSignal.converges (L := L * (1 + A) + L₁ + Λ) signals compact
+    T_nonneg (by positivity) continuous_u R_nonneg r_pos ε_pos
   -- what the errors of reading and of the weights are multiplied by
-  let P : ℝ := Fintype.card J * (B₂ * (exchange.follows * q * (1 + B₀))) + L * q
-  let Q : ℝ := Fintype.card J * (m * (1 + B₀)) + P * B₀ + 1
+  let P : ℝ := R * (Fintype.card J * (B₂ * (exchange.follows * q * (1 + B₀)))) + L * q + R
+  let Q : ℝ := R * (Fintype.card J * (m * (1 + B₀))) + P * B₀ + 1
   let ω : ℝ := d₀ / (3 * (P + 1))
   have P_nonneg : 0 ≤ P := by positivity
   have Q_nonneg : 0 ≤ Q := by positivity
@@ -261,7 +387,7 @@ theorem converges [Finite κ] (signals : κ → SmoothSignal K T u) (compact : I
     (f := fun (l : J × κ) p => exchange.w l.1 p.1 p.2 * (signals l.2).c p.1 p.2)
     (fun l => (exchange.continuous_w l.1).mul (continuous_c l.2)) ω_pos
   obtain ⟨d₂, d₂_pos, made_near⟩ := exists_forall_abs_sub_le whole
-    (exchange.continuousOn_madeOf compact continuous_c) (ω := d₀ / 3) (by positivity)
+    (exchange.continuousOn_madeOf compact continuous_c) ω_pos
   let d : ℝ := min (min d₀ 1) (min (min d₁ d₂) (d₀ / (3 * (Q + 1))))
   have d_pos : 0 < d := by positivity
   have d_le₀ : d ≤ d₀ := (min_le_left _ _).trans (min_le_left _ _)
@@ -278,8 +404,18 @@ theorem converges [Finite κ] (signals : κ → SmoothSignal K T u) (compact : I
     have most := mul_le_mul_of_nonneg_left d_le (by positivity : 0 ≤ Q + 1)
     have same : (Q + 1) * (d₀ / (3 * (Q + 1))) = d₀ / 3 := by field_simp
     nlinarith
-  refine ⟨d, d_pos, fun {ι σ _ x h behind levels grids ws lams tile W a Δt N c} run tiled
-    attended => ?_⟩
+  -- the budget, for errors of any size `B`
+  have cells_le : L * q * ω + (L * q * B₀ + 1) * d ≤ P * ω + Q * d :=
+    read_error_le (by positivity) (by positivity) R_nonneg B₀_nonneg ω_pos.le d_pos.le
+  have made_le (B : ℝ) : Fintype.card J * (B₂ * m) * B +
+      (Fintype.card J * (B₂ * (exchange.follows * (A * B + (d * B₀ + ω) * q) * (1 + B₀))) +
+        Fintype.card J * ((Λ * B + d) * (m * (1 + B₀))) + ω) * R ≤ L₁ * B + P * ω + Q * d :=
+    made_error_le B₀_nonneg R_nonneg L_nonneg q_nonneg ω_pos.le d_pos.le
+  have A_eq : A = B₂ * R + Λ * B₀ * q := rfl
+  have B₂_eq : B₂ = B₁ + Λ * r + 1 := rfl
+  clear_value d ω Q P L₁ A B₂
+  refine ⟨d, d_pos, fun {ι σ _ norm x h behind levels grids ws lams tile W a Δt N c} run tiled
+    sums attended => ?_⟩
   have Δt_pos := run.Δt_pos
   have time_mem {n : ℕ} (n_le : n ≤ N) : (n : ℝ) * Δt ∈ Icc 0 T :=
     ⟨by positivity, (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr n_le) Δt_pos.le).trans run.ends⟩
@@ -290,109 +426,75 @@ theorem converges [Finite κ] (signals : κ → SmoothSignal K T u) (compact : I
     have := abs_sub_abs_le_abs_sub (W n j i) (exchange.w j (n * Δt) (x i))
     have := attended.weighs n n_lt B B_le beside j i
     have := mul_le_mul_of_nonneg_left B_le Λ_nonneg
-    simp only [B₂] at bound ⊢
+    simp only at bound
+    rw [B₂_eq]
     linarith
   -- what each cell of the run reads
   have reads {n : ℕ} (n_lt : n < N) {B : ℝ} (B_le : B ≤ r) (beside : a n ≤ B)
-      (near : ∀ k i, |c n k i - (signals k).c (n * Δt) (x i)| ≤ B) (j : J) (l : κ) :
-      |readingAt (fun i => volume.real (tile i)) (W n) (c n) j l -
+      (near : ∀ k, norm.size (fun i => c n k i - (signals k).c (n * Δt) (x i)) ≤ B) (j : J)
+      (l : κ) : |readingAt (fun i => volume.real (tile i)) (W n) (c n) j l -
         exchange.reading (fun k => (signals k).c) (n * Δt) j l| ≤ A * B + (d * B₀ + ω) * q := by
     have t_mem := time_mem n_lt.le
     have x_mem (i : ι) : x i ∈ K := (run.fits l).mem i
     have B_nonneg : 0 ≤ B := (attended.nonneg n).trans beside
-    have product : ContinuousOn (fun y => exchange.w j (n * Δt) y * (signals l).c (n * Δt) y) K :=
-      ((exchange.continuous_w j).mul (continuous_c l)).comp (f := fun y => ((n : ℝ) * Δt, y))
-        (by fun_prop) fun y y_mem => ⟨t_mem, y_mem⟩
-    have same : A * B + (d * B₀ + ω) * q = (B₂ * B + (Λ * B + d) * B₀ + ω) * q := by
-      simp only [A]
-      ring
-    simp only [readingAt, mul_assoc (volume.real _)]
-    rw [same]
-    refine abs_sum_sub_integral_le tiled compact product fun i y y_mem => ?_
-    have moved := product_near (j, l) (n * Δt, x i) ⟨t_mem, x_mem i⟩ (n * Δt, y)
-      ⟨t_mem, inside i y_mem⟩ (by
-        rw [dist_prod_same_left]
-        exact (tiled.near i y y_mem).trans d_le₁)
-    have changed : |W n j i * (c n l i - (signals l).c (n * Δt) (x i))| ≤ B₂ * B := by
-      rw [abs_mul]
-      exact mul_le_mul (weight_le n_lt B_le beside l i j) (near l i) (abs_nonneg _) B₂_nonneg
-    have weighed : |(W n j i - exchange.w j (n * Δt) (x i)) * (signals l).c (n * Δt) (x i)| ≤
-        (Λ * B + d) * B₀ := by
-      rw [abs_mul]
-      exact mul_le_mul (attended.weighs n n_lt B B_le beside j i)
-        (c_le l (_, x i) ⟨t_mem, x_mem i⟩) (abs_nonneg _) (by positivity)
-    have := abs_add_le _ _ |>.trans (add_le_add (abs_add_le _ _ |>.trans
-      (add_le_add changed weighed)) moved)
-    refine le_trans (le_of_eq (congrArg _ ?_)) this
-    simp only
+    refine (abs_sum_sub_reading_le tiled sums compact
+      (((exchange.continuous_w j).mul (continuous_c l)).comp (f := fun y => ((n : ℝ) * Δt, y))
+        (by fun_prop) fun y y_mem => ⟨t_mem, y_mem⟩) R_nonneg B₂_nonneg
+      (fun i => weight_le n_lt B_le beside l i j) (near l)
+      (fun i => attended.weighs n n_lt B B_le beside j i)
+      (fun i => c_le l (_, x i) ⟨t_mem, x_mem i⟩) (by positivity)
+      fun i y y_mem => product_near (j, l) (n * Δt, x i) ⟨t_mem, x_mem i⟩ (n * Δt, y)
+        ⟨t_mem, inside i y_mem⟩ (by
+          rw [dist_prod_same_left]
+          exact (tiled.near i y y_mem).trans d_le₁)).trans_eq ?_
+    rw [A_eq]
     ring
-  have J_nonneg : 0 ≤ Fintype.card J * (B₂ * (exchange.follows * q * (1 + B₀))) := by positivity
-  refine close (run.mono d_le₀) ⟨attended.begins.trans d_le₀,
-    fun n n_lt B B_le beside near => ?_, fun n n_lt B B_le beside near k i => ?_⟩
+  refine close (run.mono d_le₀)
+    { nonneg := attended.nonneg
+      begins := attended.begins.trans d_le₀
+      follows := fun n n_lt B B_le beside near => ?_
+      flows := fun n n_lt B B_le beside => ?_
+      makes := fun n n_lt B B_le beside near k => ?_ }
   · -- the cells
     have B_nonneg : 0 ≤ B := (attended.nonneg n).trans beside
-    refine (attended.follows n n_lt B B_le beside _ (reads n_lt B_le beside near)).trans ?_
-    have small : L * q * ω + (L * q * B₀ + 1) * d ≤ d₀ := by
-      have first : L * q * ω ≤ P * ω := by
-        refine mul_le_mul_of_nonneg_right ?_ ω_pos.le
-        simp only [P]
-        linarith
-      have second : (L * q * B₀ + 1) * d ≤ Q * d := by
-        refine mul_le_mul_of_nonneg_right ?_ d_pos.le
-        have : L * q * B₀ ≤ P * B₀ := by
-          refine mul_le_mul_of_nonneg_right ?_ B₀_nonneg
-          simp only [P]
-          linarith
-        have : 0 ≤ Fintype.card J * (m * (1 + B₀)) := by positivity
-        simp only [Q]
-        linarith
-      linarith
+    refine (attended.follows n n_lt B B_le beside _ (by positivity)
+      (reads n_lt B_le beside near)).trans ?_
     have := mul_nonneg L₁_nonneg B_nonneg
+    have := mul_nonneg Λ_nonneg B_nonneg
     refine add_le_add_right (mul_le_mul_of_nonneg_left ?_ Δt_pos.le) _
+    linarith
+  · -- the velocities
+    have B_nonneg : 0 ≤ B := (attended.nonneg n).trans beside
+    have : 0 ≤ (L * (1 + A) + L₁) * B := by positivity
+    have := attended.flows n n_lt B B_le beside
     linarith
   have t_mem := time_mem n_lt.le
   have x_mem (i : ι) : x i ∈ K := (run.fits k).mem i
-  have B_nonneg : 0 ≤ B := (abs_nonneg _).trans (near k i)
+  have B_nonneg : 0 ≤ B := (attended.nonneg n).trans beside
   have weighs := attended.weighs n n_lt B B_le beside
-  have m_ge : exchange.most ≤ m := le_abs_self _
-  have read := exchange.abs_madeOf_sub_le (k := k) (t := n * Δt)
-    (weight_le n_lt B_le beside k i) (c_le k (_, x i) ⟨t_mem, x_mem i⟩) (near k i)
-    (reads n_lt B_le beside near)
-  have weighed : |exchange.madeOf k (n * Δt) (fun j => W n j i)
-        (exchange.reading (fun k => (signals k).c) (n * Δt)) ((signals k).c (n * Δt) (x i)) -
-      exchange.madeOf k (n * Δt) (fun j => exchange.w j (n * Δt) (x i))
-        (exchange.reading (fun k => (signals k).c) (n * Δt)) ((signals k).c (n * Δt) (x i))| ≤
-      Fintype.card J * ((Λ * B + d) * (m + m * B₀)) := by
-    unfold madeOf
-    rw [← Finset.sum_sub_distrib]
-    refine (Finset.abs_sum_le_sum_abs _ _).trans ((Finset.sum_le_sum
-      (g := fun _ => (Λ * B + d) * (m + m * B₀)) fun j _ => ?_).trans (by simp))
-    rw [← sub_mul, abs_mul]
-    refine mul_le_mul (weighs j i) ((abs_sub _ _).trans (add_le_add
-      ((exchange.release_le _ _ _ _).trans m_ge) ?_)) (abs_nonneg _) (by positivity)
-    rw [abs_mul]
-    exact mul_le_mul ((exchange.uptake_le _ _ _ _).trans m_ge)
-      (c_le k (_, x i) ⟨t_mem, x_mem i⟩) (abs_nonneg _) (abs_nonneg _)
-  have later := made_near k (n * Δt, x i) ⟨t_mem, x_mem i⟩ ((n + 1 : ℕ) * Δt, x i)
-    ⟨time_mem n_lt, x_mem i⟩ (by
-      rw [dist_prod_same_right, Real.dist_eq, abs_sub_comm, Nat.cast_add_one, add_one_mul,
-        add_sub_cancel_left, abs_of_pos Δt_pos]
-      exact run.Δt_le.trans d_le₂)
-  rw [made k _ (time_mem n_lt) _ (x_mem i)]
-  have bounded : Fintype.card J * (B₂ * (exchange.follows * (A * B + (d * B₀ + ω) * q) +
-      exchange.most * B + exchange.follows * (A * B + (d * B₀ + ω) * q) * B₀)) ≤
-        Fintype.card J * (B₂ * (exchange.follows * (A * B + (d * B₀ + ω) * q) +
-          m * B + exchange.follows * (A * B + (d * B₀ + ω) * q) * B₀)) := by gcongr
-  have sum : Fintype.card J * (B₂ * (exchange.follows * (A * B + (d * B₀ + ω) * q) +
-      m * B + exchange.follows * (A * B + (d * B₀ + ω) * q) * B₀)) +
-        Fintype.card J * ((Λ * B + d) * (m + m * B₀)) ≤ L₁ * B + P * ω + Q * d := by
-    have : 0 ≤ L * q * ω + L * q * B₀ * d + d := by positivity
-    simp only [L₁, P, Q]
+  -- the error of reading
+  let e : ℝ := A * B + (d * B₀ + ω) * q
+  have e_nonneg : 0 ≤ e := by positivity
+  let S : ℝ := Fintype.card J * (B₂ * (exchange.follows * e * (1 + B₀))) +
+    Fintype.card J * ((Λ * B + d) * (m * (1 + B₀))) + ω
+  have S_nonneg : 0 ≤ S := by positivity
+  refine (norm.size_le (g := fun i => c n k i - (signals k).c (n * Δt) (x i))
+    (A := Fintype.card J * (B₂ * m)) (B := S) (by positivity) S_nonneg fun i => ?_).trans ?_
+  · have later := made_near k (n * Δt, x i) ⟨t_mem, x_mem i⟩ ((n + 1 : ℕ) * Δt, x i)
+      ⟨time_mem n_lt, x_mem i⟩ (by
+        rw [dist_prod_same_right, Real.dist_eq, abs_sub_comm, Nat.cast_add_one, add_one_mul,
+          add_sub_cancel_left, abs_of_pos Δt_pos]
+        exact run.Δt_le.trans d_le₂)
+    rw [made k _ (time_mem n_lt) _ (x_mem i), ← add_assoc]
+    exact (abs_sub_le _ _ _).trans (add_le_add (exchange.abs_madeOf_sub_le_of_errors B₂_nonneg
+      (weight_le n_lt B_le beside k i) (fun j => weighs j i) (c_le k (_, x i) ⟨t_mem, x_mem i⟩)
+      (reads n_lt B_le beside near)) later)
+  · have := mul_le_mul_of_nonneg_left (near k)
+      (by positivity : 0 ≤ Fintype.card J * (B₂ * m))
+    have := mul_le_mul_of_nonneg_left run.one_le S_nonneg
+    have total : Fintype.card J * (B₂ * m) * B + S * R ≤ L₁ * B + P * ω + Q * d := made_le B
+    have : 0 ≤ (L * (1 + A) + Λ) * B := by positivity
     linarith
-  refine (abs_sub_le _ _ _).trans ((add_le_add (read.trans bounded) ((abs_sub_le _ _ _).trans
-    (add_le_add weighed later))).trans ?_)
-  have : 0 ≤ L * (1 + A) * B := by positivity
-  linarith
 
 end Exchange
 

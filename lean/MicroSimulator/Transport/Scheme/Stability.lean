@@ -2,6 +2,7 @@ module
 
 public import MicroSimulator.Transport.Scheme.TimeStep /- IsBackwardEuler -/
 public import Mathlib.Analysis.Complex.Exponential /- Real.add_one_le_exp -/
+public import Mathlib.Analysis.InnerProductSpace.PiL2 /- EuclideanSpace -/
 public import Mathlib.Data.Fintype.Prod /- pairs of a signal and a site -/
 public import Mathlib.Data.Finset.Max /- the largest error -/
 
@@ -23,6 +24,16 @@ where the flow conserves volume, and a flow that a solver found conserves it up 
 largest error therefore grows by a factor of at most `1 / (1 - Δt δ)` in a step, however fine the
 grid is: `abs_le_of_step`.
 
+The same factor bounds the sum of the squares of the errors, `sum_sq_le_of_step`. Multiply the
+equation of each site by `e_i` and add them. Two sites that exchange an amount in proportion to
+their concentrations lose more squares by it than they gain, since `2 e_i e_j ≤ e_i² + e_j²`.
+
+A flow that a solver finds is near the exact one in the mean square and not at every place, so the
+theorems below hold for either way to measure an error. A `SiteNorm` is a norm on the fields of the
+sites that respects size and in which a step grows by no more than that factor. `SiteNorm.largest`
+is the largest value, and `SiteNorm.meanSquare` the root of the sum of the squares times the volume
+of a site.
+
 A run evaluates what cells release and take up from the concentrations before the step. If that
 answers a change of the concentrations by at most `L` times the change, a step adds at most `Δt L`
 times the error it was given. A step is also solved only up to a residual. Over a run these
@@ -30,10 +41,10 @@ amount to
 
   `|c_n - C_n| ≤ exp((L + 2 δ) n Δt) · (E + n Δt · τ)`,
 
-`abs_sub_le_of_steps`, where `C` is any other course, `E` is how far the two are apart at the start,
-and `τ` is by how much `C` and `c` together fail the equations of a step, per unit of time. With the
-values of an exact solution at the sites for `C`, this turns a bound on how well the exact solution
-satisfies the scheme into a bound on the error of the run (Lax and Richtmyer 1956).
+`SiteNorm.sub_le_of_steps`, where `C` is any other course, `E` is how far the two are apart at the
+start, and `τ` is by how much `C` and `c` together fail the equations of a step, per unit of time.
+With the values of an exact solution at the sites for `C`, this turns a bound on how well the exact
+solution satisfies the scheme into a bound on the error of the run (Lax and Richtmyer 1956).
 
 What is made may also follow something that is not a signal, such as the places of the cells, which
 the signals move in turn. The theorem carries the error `a` of such a *companion* along with that of
@@ -105,9 +116,172 @@ theorem abs_le_of_step (Δt_nonneg : 0 ≤ Δt) (small : Δt * δ < 1)
   rw [← balance] at conserved
   linarith
 
+/-- **The sum of the squares of a step** is at most that of what the step was given, over the square
+of `1 - Δt δ`, where no site takes in more than `δ` on balance. -/
+theorem sum_sq_le_of_step (Δt_nonneg : 0 ≤ Δt) (δ_nonneg : 0 ≤ δ)
+    (conserves : ∀ i, -δ ≤ grid.outflow i + grid.lam i)
+    (step : ∀ i, e i - Δt * grid.rate e 0 i = b i) :
+    (1 - Δt * δ) * √(∑ i, e i ^ 2) ≤ √(∑ i, b i ^ 2) := by
+  set S := ∑ i, e i ^ 2 with S_def
+  have S_nonneg : 0 ≤ S := Finset.sum_nonneg fun i _ => sq_nonneg _
+  -- what the sites exchange makes no squares
+  have exchanged : ∑ i, e i * ∑ j, grid.gain i j * e j ≤
+      1 / 2 * ∑ i, (∑ j, grid.gain i j + ∑ j, grid.gain j i) * e i ^ 2 := by
+    have halves : ∑ i, (∑ j, grid.gain i j + ∑ j, grid.gain j i) * e i ^ 2 =
+        ∑ i, ∑ j, grid.gain i j * (e i ^ 2 + e j ^ 2) := by
+      simp only [add_mul, Finset.sum_mul, Finset.sum_add_distrib, mul_add]
+      rw [add_right_inj, Finset.sum_comm]
+    rw [halves, Finset.mul_sum]
+    refine Finset.sum_le_sum fun i _ => ?_
+    rw [Finset.mul_sum, Finset.mul_sum]
+    refine Finset.sum_le_sum fun j _ => ?_
+    nlinarith [mul_nonneg (grid.gain_nonneg i j) (sq_nonneg (e i - e j))]
+  have received (i : ι) : ∑ j, grid.gain j i = grid.loss i - grid.lam i := by
+    simp [TransportGrid.gain, TransportGrid.loss, grid.k_symm]
+  have energy : ∑ i, e i * grid.rate e 0 i ≤ δ / 2 * S := by
+    have parts : ∑ i, e i * grid.rate e 0 i =
+        ∑ i, e i * ∑ j, grid.gain i j * e j - ∑ i, grid.loss i * e i ^ 2 := by
+      rw [← Finset.sum_sub_distrib]
+      refine Finset.sum_congr rfl fun i _ => ?_
+      rw [grid.rate_eq, Pi.zero_apply]
+      ring
+    rw [parts, S_def, Finset.mul_sum]
+    refine (sub_le_sub_right exchanged _).trans ?_
+    rw [Finset.mul_sum, ← Finset.sum_sub_distrib]
+    refine Finset.sum_le_sum fun i _ => ?_
+    have balance := grid.loss_sub_sum_gain i
+    have conserved := mul_le_mul_of_nonneg_right (conserves i) (sq_nonneg (e i))
+    have lost := mul_nonneg (grid.lam_nonneg i) (sq_nonneg (e i))
+    rw [← balance] at conserved
+    rw [received]
+    linarith
+  have given : ∑ i, e i * b i = S - Δt * ∑ i, e i * grid.rate e 0 i := by
+    rw [S_def, Finset.mul_sum, ← Finset.sum_sub_distrib]
+    refine Finset.sum_congr rfl fun i _ => ?_
+    rw [← step i]
+    ring
+  have product := Real.sum_mul_le_sqrt_mul_sqrt Finset.univ e b
+  have root := Real.mul_self_sqrt S_nonneg
+  have scaled := mul_le_mul_of_nonneg_left energy Δt_nonneg
+  have grown : 0 ≤ Δt * δ * S := by positivity
+  rcases (Real.sqrt_nonneg S).eq_or_lt with zero | pos
+  · rw [← zero, mul_zero]
+    exact Real.sqrt_nonneg _
+  · refine le_of_mul_le_mul_left ?_ pos
+    have same : √S * ((1 - Δt * δ) * √S) = (1 - Δt * δ) * S := by
+      rw [mul_left_comm, root]
+    rw [← S_def] at product
+    rw [same]
+    linarith
+
+end TransportGrid
+
+/-! ### Two ways to measure an error -/
+
+open TransportGrid
+
+/-- **A norm of the fields on the sites** in which a step of the scheme grows by no more than a flow
+that fails to conserve volume makes it. -/
+structure SiteNorm (ι : Type*) [Fintype ι] extends Seminorm ℝ (ι → ℝ) where
+  /-- a field that is nowhere larger has no larger norm -/
+  mono : ∀ {f g : ι → ℝ}, (∀ i, |f i| ≤ |g i|) → toSeminorm f ≤ toSeminorm g
+  /-- a step gives at most what it was given, over `1 - Δt δ` -/
+  stable : ∀ {grid : TransportGrid ι} {Δt δ : ℝ} {e b : ι → ℝ}, 0 ≤ Δt → 0 ≤ δ → Δt * δ < 1 →
+    (∀ i, -δ ≤ grid.outflow i + grid.lam i) → (∀ i, e i - Δt * grid.rate e 0 i = b i) →
+      (1 - Δt * δ) * toSeminorm e ≤ toSeminorm b
+
+namespace SiteNorm
+
+variable {ι : Type*} [Fintype ι] (norm : SiteNorm ι)
+
+/-- **The size of a field.** -/
+def size (f : ι → ℝ) : ℝ := norm.toSeminorm f
+
+/-- A size is not negative. -/
+theorem size_nonneg (f : ι → ℝ) : 0 ≤ norm.size f :=
+  apply_nonneg _ _
+
+/-- The size of a sum is at most that of its parts. -/
+theorem size_add_le (f g : ι → ℝ) : norm.size (f + g) ≤ norm.size f + norm.size g :=
+  map_add_le_add _ _ _
+
+/-- The size of a multiple. -/
+theorem size_smul (a : ℝ) (f : ι → ℝ) : norm.size (a • f) = |a| * norm.size f :=
+  map_smul_eq_mul _ _ _
+
+/-- The size of a sum of fields is at most that of all of them. -/
+theorem size_sum_le {β : Type*} (s : Finset β) (f : β → ι → ℝ) :
+    norm.size (∑ k ∈ s, f k) ≤ ∑ k ∈ s, norm.size (f k) :=
+  Finset.le_sum_of_subadditive _ (map_zero _).le (map_add_le_add _) s f
+
+/-- **The size of a field that is bounded by another and a number** at every site. -/
+theorem size_le {f g : ι → ℝ} {A B : ℝ} (A_nonneg : 0 ≤ A) (B_nonneg : 0 ≤ B)
+    (le : ∀ i, |f i| ≤ A * |g i| + B) :
+    norm.size f ≤ A * norm.size g + B * norm.size 1 := by
+  have most : norm.size f ≤ norm.size (A • |g| + B • (1 : ι → ℝ)) := norm.mono fun i => by
+    refine (le i).trans (le_of_eq ?_)
+    simp only [Pi.add_apply, Pi.smul_apply, Pi.abs_apply, Pi.one_apply, smul_eq_mul, mul_one]
+    exact (abs_of_nonneg (by positivity)).symm
+  refine most.trans ((norm.size_add_le _ _).trans ?_)
+  rw [size_smul, size_smul, abs_of_nonneg A_nonneg, abs_of_nonneg B_nonneg]
+  gcongr
+  exact norm.mono fun i => by simp
+
+/-- The size of a field that two others and a number bound at every site. -/
+theorem size_le_add {f g g' : ι → ℝ} {A A' B : ℝ} (A_nonneg : 0 ≤ A) (A'_nonneg : 0 ≤ A')
+    (B_nonneg : 0 ≤ B) (le : ∀ i, |f i| ≤ A * |g i| + A' * |g' i| + B) :
+    norm.size f ≤ A * norm.size g + A' * norm.size g' + B * norm.size 1 := by
+  have both : norm.size (A • |g| + A' • |g'|) ≤ A * norm.size g + A' * norm.size g' := by
+    refine (norm.size_add_le _ _).trans ?_
+    rw [size_smul, size_smul, abs_of_nonneg A_nonneg, abs_of_nonneg A'_nonneg]
+    gcongr <;> exact norm.mono fun i => by simp
+  refine (norm.size_le (g := A • |g| + A' • |g'|) zero_le_one B_nonneg fun i => ?_).trans
+    (by linarith)
+  refine (le i).trans (add_le_add_left ?_ B)
+  rw [one_mul]
+  exact le_abs_self _
+
+/-- **The largest value.** -/
+noncomputable def largest (ι : Type*) [Fintype ι] : SiteNorm ι where
+  toSeminorm := normSeminorm ℝ (ι → ℝ)
+  mono {f g} le := (pi_norm_le_iff_of_nonneg (norm_nonneg g)).mpr fun i =>
+    (le i).trans (norm_le_pi_norm g i)
+  stable {grid Δt δ e b} Δt_nonneg _ small conserves step := by
+    have positive : 0 < 1 - Δt * δ := by linarith
+    refine (le_div_iff₀' positive).mp ((pi_norm_le_iff_of_nonneg (by positivity)).mpr fun i => ?_)
+    exact abs_le_of_step Δt_nonneg small conserves step (fun i => norm_le_pi_norm b i) i
+
+/-- No value is larger. -/
+theorem abs_le_size_largest (f : ι → ℝ) (i : ι) : |f i| ≤ (largest ι).size f :=
+  norm_le_pi_norm f i
+
+/-- **The mean square**, times the volume that the sites fill, for the volume `v` of each. -/
+noncomputable def meanSquare (ι : Type*) [Fintype ι] (v : NNReal) : SiteNorm ι where
+  toSeminorm := NNReal.sqrt v • (normSeminorm ℝ (EuclideanSpace ℝ ι)).comp
+    (WithLp.linearEquiv 2 ℝ (ι → ℝ)).symm.toLinearMap
+  mono {f g} le := by
+    refine mul_le_mul_of_nonneg_left (?_ : ‖WithLp.toLp 2 f‖ ≤ ‖WithLp.toLp 2 g‖)
+      (NNReal.coe_nonneg _)
+    rw [EuclideanSpace.norm_eq, EuclideanSpace.norm_eq]
+    gcongr with i
+    exact le i
+  stable {grid Δt δ e b} Δt_nonneg δ_nonneg _ conserves step := by
+    have squares := sum_sq_le_of_step Δt_nonneg δ_nonneg conserves step
+    change (1 - Δt * δ) * (_ * ‖WithLp.toLp 2 e‖) ≤ _ * ‖WithLp.toLp 2 b‖
+    rw [EuclideanSpace.norm_eq, EuclideanSpace.norm_eq, mul_left_comm]
+    simp only [Real.norm_eq_abs, sq_abs]
+    exact mul_le_mul_of_nonneg_left squares (NNReal.coe_nonneg _)
+
+/-- The mean square written out. -/
+theorem size_meanSquare (v : NNReal) (f : ι → ℝ) :
+    (meanSquare ι v).size f = √(v * ∑ i, f i ^ 2) := by
+  change _ * ‖WithLp.toLp 2 f‖ = _
+  rw [EuclideanSpace.norm_eq, Real.sqrt_mul v.coe_nonneg, Real.coe_sqrt]
+  simp only [Real.norm_eq_abs, sq_abs]
+
 /-! ### A run -/
 
-variable {κ : Type*} {grids : ℕ → κ → TransportGrid ι} {L E τ r : ℝ} {a : ℕ → ℝ}
+variable {norm} {κ : Type*} {grids : ℕ → κ → TransportGrid ι} {L E τ r Δt δ : ℝ} {a : ℕ → ℝ}
   {c C ρ : ℕ → κ → ι → ℝ}
 
 /-- **The error of a run.** Two courses `c` and `C` start within `E` of each other, and so does a
@@ -115,20 +289,20 @@ companion with the error `a`. In each step the equations hold for `c` and for `C
 difference of what is made and of what they fail by. It answers the errors before the step by at
 most `L` times as much, and `τ` besides, and so does the companion. The errors are then never larger
 than `exp((L + 2 δ) n Δt) (E + n Δt τ)` after `n` steps. -/
-theorem abs_sub_le_of_steps (Δt_nonneg : 0 ≤ Δt) (L_nonneg : 0 ≤ L) (δ_nonneg : 0 ≤ δ)
+theorem sub_le_of_steps (Δt_nonneg : 0 ≤ Δt) (L_nonneg : 0 ≤ L) (δ_nonneg : 0 ≤ δ)
     (small : Δt * δ ≤ 1 / 2) {N : ℕ}
     (conserves : ∀ n < N, ∀ k i, -δ ≤ (grids n k).outflow i + (grids n k).lam i)
-    (answers : ∀ n < N, ∀ B ≤ r, a n ≤ B → (∀ k i, |c n k i - C n k i| ≤ B) →
-      a (n + 1) ≤ B + Δt * (L * B + τ) ∧ ∀ k i, |ρ n k i| ≤ L * B + τ)
+    (answers : ∀ n < N, ∀ B ≤ r, a n ≤ B → (∀ k, norm.size (c n k - C n k) ≤ B) →
+      a (n + 1) ≤ B + Δt * (L * B + τ) ∧ ∀ k, norm.size (ρ n k) ≤ L * B + τ)
     (steps : ∀ n < N, ∀ k i,
       (c (n + 1) k i - C (n + 1) k i) -
           Δt * (grids n k).rate (fun i => c (n + 1) k i - C (n + 1) k i) 0 i =
         (c n k i - C n k i) + Δt * ρ n k i)
     (τ_nonneg : 0 ≤ τ) (E_nonneg : 0 ≤ E) (begins : a 0 ≤ E)
-    (start : ∀ k i, |c 0 k i - C 0 k i| ≤ E)
+    (start : ∀ k, norm.size (c 0 k - C 0 k) ≤ E)
     (stays : Real.exp ((L + 2 * δ) * (N * Δt)) * (E + N * Δt * τ) ≤ r) :
     ∀ n ≤ N, a n ≤ Real.exp ((L + 2 * δ) * (n * Δt)) * (E + n * Δt * τ) ∧
-      ∀ k i, |c n k i - C n k i| ≤
+      ∀ k, norm.size (c n k - C n k) ≤
         Real.exp ((L + 2 * δ) * (n * Δt)) * (E + n * Δt * τ) := by
   intro n
   induction n with
@@ -145,13 +319,12 @@ theorem abs_sub_le_of_steps (Δt_nonneg : 0 ≤ Δt) (L_nonneg : 0 ≤ L) (δ_no
       rw [B_def]
       gcongr
     obtain ⟨followed, made⟩ := answers n n_lt B B_le beside earlier
-    have given (k : κ) (i : ι) :
-        |(c n k i - C n k i) + Δt * ρ n k i| ≤
-          (1 + Δt * L) * B + Δt * τ := by
-      refine (abs_add_le _ _).trans ?_
-      rw [abs_mul, abs_of_nonneg Δt_nonneg]
-      have := mul_le_mul_of_nonneg_left (made k i) Δt_nonneg
-      linarith [earlier k i]
+    have given (k : κ) :
+        norm.size ((c n k - C n k) + Δt • ρ n k) ≤ (1 + Δt * L) * B + Δt * τ := by
+      refine (norm.size_add_le _ _).trans ?_
+      rw [size_smul, abs_of_nonneg Δt_nonneg]
+      have := mul_le_mul_of_nonneg_left (made k) Δt_nonneg
+      linarith [earlier k]
     have inverse : 1 / (1 - Δt * δ) ≤ 1 + 2 * (Δt * δ) := by
       have δ_small : 0 ≤ Δt * δ := by positivity
       rw [div_le_iff₀ (by linarith)]
@@ -169,8 +342,9 @@ theorem abs_sub_le_of_steps (Δt_nonneg : 0 ≤ Δt) (L_nonneg : 0 ≤ L) (δ_no
     have M_nonneg : 0 ≤ (1 + Δt * L) * B + Δt * τ := by positivity
     suffices most : ((1 + Δt * L) * B + Δt * τ) / (1 - Δt * δ) ≤
         Real.exp ((L + 2 * δ) * ((n + 1 : ℕ) * Δt)) * (E + (n + 1 : ℕ) * Δt * τ) by
-      refine ⟨le_trans ?_ most, fun k i => (abs_le_of_step Δt_nonneg (by linarith)
-        (conserves n n_lt k) (steps n n_lt k) (given k) i).trans most⟩
+      refine ⟨le_trans ?_ most, fun k => le_trans ((le_div_iff₀' (by linarith)).mpr
+        ((norm.stable Δt_nonneg δ_nonneg (by linarith) (conserves n n_lt k)
+          (steps n n_lt k)).trans (given k))) most⟩
       refine (followed.trans_eq (by ring)).trans (le_div_self M_nonneg (by linarith) ?_)
       linarith [mul_nonneg Δt_nonneg δ_nonneg]
     calc ((1 + Δt * L) * B + Δt * τ) / (1 - Δt * δ)
@@ -192,6 +366,6 @@ theorem abs_sub_le_of_steps (Δt_nonneg : 0 ≤ Δt) (L_nonneg : 0 ≤ L) (δ_no
           push_cast
           ring
 
-end TransportGrid
+end SiteNorm
 
 end MicroSimulator

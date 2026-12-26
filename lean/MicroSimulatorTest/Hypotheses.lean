@@ -45,7 +45,8 @@ example : twoSites.IsBackwardEuler 1 (fun i => if i then 1 else 0) 0
   cases i <;> norm_num [twoSites, TransportGrid.rate, TransportGrid.upwindFlux]
 
 /-- A signal that stands at one everywhere, in fluid at rest. -/
-noncomputable def uniformSignal : SmoothSignal (Metric.closedBall 0 1) 1 fun _ _ _ => 0 where
+noncomputable def uniformSignal (K : Set ℝ³ := Metric.closedBall 0 1) :
+    SmoothSignal K 1 fun _ _ _ => 0 where
   D := 1
   c _ _ := 1
   rate _ _ := 0
@@ -74,7 +75,8 @@ def oneSite : TransportGrid Unit where
   lam_nonneg _ := le_rfl
 
 /-- A run of one step on it that starts at the signal and stays there. -/
-example : SmoothSignal.IsRun (σ := Empty) (fun _ : Unit => uniformSignal) (fun _ _ => Empty.elim)
+example : SmoothSignal.IsRun (σ := Empty) (.largest Unit) 1
+    (fun _ : Unit => uniformSignal) (fun _ _ => Empty.elim)
     (fun _ : Unit => 0) (fun _ => 1) (fun _ _ => .wall) (fun _ _ => oneSite) (fun _ _ _ => 0)
     (fun _ _ _ => 0) (fun _ _ _ => 0) 1 1 1 fun _ _ _ => 1 where
   Δt_pos := one_pos
@@ -96,15 +98,17 @@ example : SmoothSignal.IsRun (σ := Empty) (fun _ : Unit => uniformSignal) (fun 
       wall := fun _ d _ => ⟨fun _ _ => rfl, fun s s_mem => by
         rw [Metric.mem_closedBall, dist_along, abs_of_nonneg s_mem.1]
         linarith [s_mem.2]⟩ }
-  flows _ _ _ _ := by simp
+  one_le := by simp [SiteNorm.size, SiteNorm.largest]
   conserves _ _ _ := by simp
   lam_nonneg _ _ _ := le_rfl
-  loses _ _ _ _ := by simp [uniformSignal]
-  steps _ _ _ _ := by simp [oneSite, TransportGrid.rate, TransportGrid.upwindFlux, sideFeed]
-  starts _ _ := by simp [uniformSignal]
+  loses _ _ _ := by simp [uniformSignal, SiteNorm.size, SiteNorm.largest]
+  steps _ _ _ := by
+    simp [oneSite, TransportGrid.rate, TransportGrid.upwindFlux, sideFeed, SiteNorm.size,
+      SiteNorm.largest]
+  starts _ := by simp [uniformSignal, SiteNorm.size, SiteNorm.largest]
 
 /-- A cell that reads the signal with the same weight everywhere and leaves it alone. -/
-def onlooker : Exchange Unit Unit (Metric.closedBall 0 1) 1 where
+def onlooker (K : Set ℝ³) : Exchange Unit Unit K 1 where
   w _ _ _ := 1
   release _ _ _ _ := 0
   uptake _ _ _ _ := 0
@@ -120,11 +124,12 @@ def onlooker : Exchange Unit Unit (Metric.closedBall 0 1) 1 where
   uptake_near _ _ _ _ _ _ _ := by simp
 
 /-- It makes a species at a rate of one per unit of time. -/
-noncomputable def making : Attendance Unit Unit ℝ (Metric.closedBall 0 1) 1 onlooker
-    fun _ => uniformSignal.c where
+noncomputable def making (K : Set ℝ³ := Metric.closedBall 0 1) :
+    Attendance Unit Unit ℝ ℝ K 1 (onlooker K) fun _ => (uniformSignal K).c where
   z t := t
+  seen _ := 0
   weight _ _ _ := 1
-  f _ _ _ := 1
+  f _ _ _ _ := 1
   r := 1
   L := 0
   Λ := 0
@@ -134,16 +139,22 @@ noncomputable def making : Attendance Unit Unit ℝ (Metric.closedBall 0 1) 1 on
   w_eq _ _ _ := rfl
   law := ⟨intervalIntegrable_const, fun t _ => by simp⟩
   continuous := continuousOn_const
-  follows _ _ _ _ _ _ _ _ _ := by simp
+  follows _ _ _ _ _ _ _ _ _ _ := by simp
   weighs _ _ _ _ _ _ _ := by simp
 
 /-- One step of it. -/
 example : making.IsRun (signals := fun _ => uniformSignal) (fun _ : Unit => 0) (fun _ => 0)
-    (fun _ _ _ => 1) 1 1 1 (fun _ _ _ => 1) fun n => n where
+    (fun _ _ _ => 1) 1 1 1 (fun _ _ _ => 1) (fun _ => 0) fun n => n where
   begins := by simp [making]
   inside _ := by simp
   weighs _ _ _ _ _ := by simp [making]
   moves n _ _ := by simp [making]
+
+/-- It sees the fluid at rest. -/
+example : making.IsCarried (signals := fun _ => uniformSignal) (.meanSquare Unit 1) (fun _ => 0)
+    (fun _ _ _ => 0) 0 1 1 1 (fun _ => 0) fun n => n where
+  sees _ _ _ := by simp [making]
+  flows _ _ _ := by simp [SiteNorm.size_meanSquare]
 
 /-! ## Flow -/
 
@@ -180,7 +191,7 @@ def restingFlow : SmoothFlow Set.univ where
   incompressible _ _ := by simp
 
 /-- It is a flow in the box, where no fluid crosses the edge of the grid. -/
-example : closedBox.Fits 0 restingFlow 0 where
+theorem closedBox_fits : closedBox.Fits 0 restingFlow 0 where
   inside _ _ _ := .of_forall fun _ _ => Set.mem_univ _
   below _ _ _ _ := .of_forall fun _ => rfl
   above _ _ _ _ := .of_forall fun _ => rfl
@@ -197,9 +208,54 @@ example : closedBox.Fits 0 restingFlow 0 where
   held_above _ _ _ := ⟨rfl, fun _ _ => Set.mem_univ _⟩
 
 /-- Every axis of the box is sheltered. -/
-example (axis : Fin 3) : closedBox.IsSheltered axis where
+theorem closedBox_isSheltered (axis : Fin 3) : closedBox.IsSheltered axis where
   deep := by fin_cases axis <;> decide
   closed := by fin_cases axis <;> decide
+
+/-- No force acts on its faces where none acts at its sites. -/
+theorem unpushed (x : closedBox.shape.Face) : closedBox.meanBeside 0 x = 0 := by
+  unfold FluidGrid.meanBeside
+  split <;> simp
+
+/-- A solve in it that finds no flow. The lengths and volumes are those of the box. -/
+theorem closedBox_isSolve (d : ℝ) (fine : 3 ≤ d) (thin : (∏ axis, closedBox.h axis) *
+    ∑ x, (if closedBox.carries x then ∑ e, closedBox.holdToward x e else 0) ≤ d) :
+    closedBox.IsSolve 0 restingFlow 0 0 0 3
+      ((∏ axis, closedBox.h axis) * ∑ x, if closedBox.carries x then 1 else 0) d d 0 0 where
+  h_pos _ := one_pos
+  h_le := by simpa [closedBox, FluidGrid.around] using fine
+  fits := closedBox_fits
+  sheltered := ⟨0, closedBox_isSheltered 0, by
+    norm_num [closedBox, FluidGrid.around, Shape.dim]⟩
+  volume_le := le_rfl
+  layer_le := thin
+  drag_nonneg _ := le_rfl
+  dragged _ _ := .of_forall fun _ => by
+    have : 0 ≤ d := by linarith
+    simpa [restingFlow] using this
+  pushed _ _ := .of_forall fun _ => by
+    have : 0 ≤ d := by linarith
+    simpa [restingFlow, unpushed] using this
+  idle _ _ := rfl
+  balance x carries := by
+    have : 0 ≤ d := by linarith
+    have none (side : Option closedBox.shape.Sites) :
+        side.elim (0 : ℝ) (0 : closedBox.shape.Sites → ℝ) = 0 := by cases side <;> rfl
+    simpa [FluidGrid.force, unpushed, FluidGrid.pressureAt, none] using this
+  no_divergence := by simp
+
+/-- A run whose cells see the fluid at rest in it. -/
+example : ∃ V d, (making Set.univ).IsSolved (flow := fun _ => restingFlow)
+    (signals := fun _ => uniformSignal Set.univ) closedBox 0 0 0 0 3 V 0 d 1 1 0 0 (fun _ => 0)
+    fun n => n := by
+  let layer : ℝ := (∏ axis, closedBox.h axis) *
+    ∑ x, (if closedBox.carries x then ∑ e, closedBox.holdToward x e else 0)
+  have d_nonneg : 0 ≤ max 3 layer := le_max_of_le_left (by norm_num)
+  refine ⟨(∏ axis, closedBox.h axis) * ∑ x, if closedBox.carries x then 1 else 0, max 3 layer,
+    fun n _ _ => ?_, fun n _ _ => ?_⟩
+  · rw [zero_mul, zero_add]
+    exact closedBox_isSolve _ (le_max_left _ _) (le_max_right _ _)
+  · simp [making]
 
 /-- One column between two ports at one pressure, with cells that push: it carries a flux. -/
 example : CarriesFlux 1 (fun _ => 1) (fun _ => 0) (fun _ => 1) 0 0 0 1 where
