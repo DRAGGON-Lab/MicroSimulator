@@ -75,7 +75,8 @@ include laid
 /-- The places of a face that carries flow lie in the device or in its boundary. -/
 theorem onFace_mem (h_pos : ∀ a, 0 < g.h a) {x : g.shape.Face} (carries : g.carries x)
     (θ : Fin 3 → I) : g.onFace o x θ ∈ closure device.Ω := by
-  obtain ⟨t, d, fluid, rfl⟩ := exists_side laid.deep (laid.clear x carries)
+  obtain ⟨t, d, fluid, rfl⟩ :=
+    exists_side (fun a => one_pos.trans (laid.deep a)) (laid.clear x carries)
   exact closure_mono (laid.inside t fluid) (onFace_sideOf_mem h_pos t d θ)
 
 end IsLaidOver

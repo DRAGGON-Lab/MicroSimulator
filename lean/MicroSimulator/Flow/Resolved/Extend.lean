@@ -531,23 +531,25 @@ theorem abs_sum_D_mul_setIntegral_le (h_pos : ∀ a, 0 < g.h a) {ψ : ℝ³ → 
   rw [abs_mul]
   exact (mul_le_mul_of_nonneg_left (each t) (abs_nonneg _)).trans_eq (by ring)
 
+/-- **The mean square of a field** by its norm. -/
+theorem sqrt_setIntegral_norm_sq {Ω : Set ℝ³} {f : ℝ³ → ℝ³}
+    (mem : MemLp f 2 (volume.restrict Ω)) : √(∫ x in Ω, ‖f x‖ ^ 2) = ‖mem.toLp‖ := by
+  rw [← Real.sqrt_sq (norm_nonneg mem.toLp), ← real_inner_self_eq_norm_sq, L2.inner_def]
+  congr 1
+  refine integral_congr_ae ?_
+  filter_upwards [mem.coeFn_toLp] with x x_eq
+  rw [x_eq, real_inner_self_eq_norm_sq]
+
 /-- **The work of one square-integrable field on another.** -/
 theorem abs_setIntegral_inner_le {Ω : Set ℝ³} {f h : ℝ³ → ℝ³}
     (f_mem : MemLp f 2 (volume.restrict Ω)) (h_mem : MemLp h 2 (volume.restrict Ω)) :
     |∫ x in Ω, ⟪f x, h x⟫| ≤ √(∫ x in Ω, ‖f x‖ ^ 2) * √(∫ x in Ω, ‖h x‖ ^ 2) := by
-  have size {f : ℝ³ → ℝ³} (mem : MemLp f 2 (volume.restrict Ω)) :
-      ‖mem.toLp‖ = √(∫ x in Ω, ‖f x‖ ^ 2) := by
-    rw [← Real.sqrt_sq (norm_nonneg _), ← real_inner_self_eq_norm_sq, L2.inner_def]
-    congr 1
-    refine integral_congr_ae ?_
-    filter_upwards [mem.coeFn_toLp] with x x_eq
-    rw [x_eq, real_inner_self_eq_norm_sq]
   have same : ∫ x in Ω, ⟪f x, h x⟫ = ⟪f_mem.toLp, h_mem.toLp⟫ := by
     rw [L2.inner_def]
     refine integral_congr_ae ?_
     filter_upwards [f_mem.coeFn_toLp, h_mem.coeFn_toLp] with x x_eq x_eq'
     rw [x_eq, x_eq']
-  rw [same, ← size f_mem, ← size h_mem]
+  rw [same, sqrt_setIntegral_norm_sq f_mem, sqrt_setIntegral_norm_sq h_mem]
   exact abs_real_inner_le_norm _ _
 
 /-- The velocities extended over the sites have a finite energy. -/

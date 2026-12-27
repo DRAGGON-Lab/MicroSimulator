@@ -208,7 +208,7 @@ def sideOf (g : FluidGrid ℝ) (t : g.shape.Sites) (d : Direction) : g.shape.Fac
   ⟨d.1, if d.2 then g.shape.upperFace d.1 t else g.shape.lowerFace d.1 t⟩
 
 /-- **A face that carries flow is on a side of a fluid site**, where no solid stands beside it. -/
-theorem exists_side (deep : ∀ axis, 1 < g.shape.dim axis) {x : g.shape.Face} (clear : g.isClear x) :
+theorem exists_side (wide : ∀ axis, 0 < g.shape.dim axis) {x : g.shape.Face} (clear : g.isClear x) :
     ∃ t d, g.fluid t ∧ g.sideOf t d = x := by
   obtain ⟨axis, i⟩ := x
   unfold isClear at clear
@@ -224,7 +224,7 @@ theorem exists_side (deep : ∀ axis, 1 < g.shape.dim axis) {x : g.shape.Face} (
       simp [sideOf, (Shape.lowerSite_eq_some g.shape).mp below]
     | none =>
       exfalso
-      have wide := deep axis
+      have wide := wide axis
       obtain ⟨⟨a, a_lt⟩, ⟨b, b_lt⟩, ⟨e, e_lt⟩⟩ := i
       fin_cases axis <;> simp [Shape.upperSite, Shape.lowerSite, Shape.siteOf, Shape.faceDim,
         Lattice.coordinate, Shape.dim] at above below a_lt b_lt e_lt wide <;> grind
@@ -256,7 +256,7 @@ theorem sum_faces_le (h_pos : ∀ axis, 0 < g.h axis) (deep : ∀ axis, 1 < g.sh
       split_ifs
       exacts [nonneg _, le_rfl]
     split_ifs with carries
-    · obtain ⟨t, d, fluid, side⟩ := exists_side deep (clear x carries)
+    · obtain ⟨t, d, fluid, side⟩ := exists_side (fun a => one_pos.trans (deep a)) (clear x carries)
       refine le_trans ?_ (Finset.single_le_sum (fun d _ => Finset.sum_nonneg fun t _ => rest d t)
         (Finset.mem_univ d))
       refine le_trans ?_ (Finset.single_le_sum (fun t _ => rest d t) (Finset.mem_univ t))

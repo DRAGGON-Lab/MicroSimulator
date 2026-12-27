@@ -587,22 +587,24 @@ example : closedBox.IsSolveOver 0 sealed nofun nofun 0 0 0 0 0 0 3 3 0 0 0 where
 
 /-- Still fluid solves the shallow flow in it. -/
 example : closedBox.IsShallowSolve 0 sealed nofun (fun _ => 1) (fun _ => 0) (fun _ => 1) 0 0 0
-    0 where
+    (∑ a, closedBox.h a) 0 0 0 where
   h_pos _ := one_pos
+  h_le := le_rfl
   fills := closedBox_isLaidOver.toFills
-  m_pos _ _ := one_pos
+  wide a := one_pos.trans (closedBox_isLaidOver.deep a)
   resists _ _ _ _ := by simp
   pushed _ _ _ _ _ := by simp
+  idle _ _ := rfl
+  balance x _ := by
+    have none (side : Option closedBox.shape.Sites) :
+        side.elim (0 : ℝ) (0 : closedBox.shape.Sites → ℝ) = 0 := by cases side <;> rfl
+    have unpushed : closedBox.meanBeside 0 x = 0 := by
+      unfold FluidGrid.meanBeside
+      split <;> simp
+    simp [FluidGrid.force, FluidGrid.halvesBeside, none, unpushed]
   leaks := by
-    have still : closedBox.shallowVelocity (fun _ => 1) 0 0 0 = 0 := by
-      funext x
-      have none (side : Option closedBox.shape.Sites) :
-          side.elim (0 : ℝ) (0 : closedBox.shape.Sites → ℝ) = 0 := by cases side <;> rfl
-      have unpushed : closedBox.meanBeside 0 x = 0 := by
-        unfold FluidGrid.meanBeside
-        split <;> simp
-      simp [FluidGrid.shallowVelocity, FluidGrid.force, FluidGrid.halvesBeside, none, unpushed]
-    simp [still, FluidGrid.leak]
+    have : 0 ≤ ∑ a, closedBox.h a := Finset.sum_nonneg fun _ _ => zero_le_one
+    simpa [FluidGrid.leak] using this
 
 /-- A cell that reads the whole of the box evenly. -/
 noncomputable def evenly : Kernel sealed where

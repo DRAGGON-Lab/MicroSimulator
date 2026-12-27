@@ -66,7 +66,7 @@ theorem abs_meanBeside_sub_le {P : σ → ℝ} {held : g.shape.Face → ℝ} (h_
     rw [abs_mul, abs_of_pos V_pos, mul_add]
     exact add_le_add one (mul_le_mul_of_nonneg_left two V_pos.le)
   have clear := laid.clear x carries
-  obtain ⟨t₀, d₀, fluid₀, x_eq₀⟩ := exists_side laid.deep clear
+  obtain ⟨t₀, d₀, fluid₀, x_eq₀⟩ := exists_side (fun a => one_pos.trans (laid.deep a)) clear
   unfold isClear at clear
   rw [Bool.and_eq_true] at clear
   obtain ⟨a, i⟩ := x
