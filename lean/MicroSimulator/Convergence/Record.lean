@@ -92,7 +92,8 @@ end Record
 and errors of at most `d`. The clock of the run shows the time of this state when it begins. Of the
 concentrations in that state nothing is asked, since the record has its own. The first solve is
 given velocities of a size of at most `G`, and what the cells make of a reading is known to `d`
-where it is of a size of at most `R`. -/
+where it is of a size of at most `R`. The flow is solved once in each step, and not in the last
+state. There the cells hear the signals, by which an event may be due. -/
 structure IsRun {start : model.State} {g : FluidGrid ℝ} (record : Record start g)
     (axis : ℕ → Fin 3) (o : ℝ³) (behind : g.FluidSite → Direction → Behind g.FluidSite ℕ)
     (H G R α D₁ d Δt : ℝ) : Prop where
@@ -107,36 +108,36 @@ structure IsRun {start : model.State} {g : FluidGrid ℝ} (record : Record start
   /-- it is laid over the device, whose ports hold nearly their pressures, or bring in nearly what
   they state -/
   laid : ∀ n ≤ record.N, ∃ P', g.IsLaidOver o model.device axis P' (record.held n) ∧
-    g.IsDriven o model.device model.stating
+    (n < record.N → g.IsDriven o model.device model.stating
       (((model.environment.viscosity : ℚ) : ℝ)⁻¹ • model.heldAt (start.t + n * Δt))
-      (model.broughtAt (start.t + n * Δt)) P' d (record.U n)
+      (model.broughtAt (start.t + n * Δt)) P' d (record.U n))
   /-- there are walls at both ends of some axis -/
   sheltered : ∃ a, g.IsSheltered a ∧ (g.shape.dim a + 1) * g.h a ≤ H
   /-- the cells begin with the numbers that they have in the state -/
   begins : ‖record.Z 0 - numbersOf start.cell‖ ≤ d
   /-- the weights at the spots are those of the cells -/
-  weighs : ∀ n ≤ record.N, ∀ c,
+  weighs : ∀ n < record.N, ∀ c,
     g.Weighs o model.device ((kernelAt c).w (rodAt c (record.Z n))) d (record.p n c)
   /-- no weight is negative -/
-  p_nonneg : ∀ n ≤ record.N, ∀ c t, 0 ≤ record.p n c t
+  p_nonneg : ∀ n < record.N, ∀ c t, 0 ≤ record.p n c t
   /-- those of a spot sum to at most one -/
-  p_sum_le : ∀ n ≤ record.N, ∀ c, ∑ t, record.p n c t ≤ 1
+  p_sum_le : ∀ n < record.N, ∀ c, ∑ t, record.p n c t ≤ 1
   /-- what the first solve is given has a bound -/
   starts : ∀ c, ‖record.fed 0 c‖ ≤ G
   /-- a later one is given what the cells made of the solve before -/
   gives : ∀ n < record.N, ‖record.reads n‖ ≤ R → ∀ c,
     ‖record.fed (n + 1) c - giveAt c (record.Z n) (record.reads n)‖ ≤ d
   /-- the solve finds no flow where the grid carries none -/
-  idle : ∀ n ≤ record.N, ∀ x, g.carries x = false → record.U n x = 0
+  idle : ∀ n < record.N, ∀ x, g.carries x = false → record.U n x = 0
   /-- its forces balance but for a small residual -/
-  balance : ∀ n ≤ record.N, ∀ x, g.carries x →
+  balance : ∀ n < record.N, ∀ x, g.carries x →
     |(g.A (g.sidesDrag (record.p n) (fun c => dragAt c (record.Z n))
         ((∏ a, g.h a) * (model.environment.viscosity : ℚ))) *ᵥ record.U n + g.G *ᵥ record.Q n) x -
       (g.force 0 (record.held n) 0 x + g.sidesPush (record.p n)
         (fun c => dragAt c (record.Z n)) ((∏ a, g.h a) * (model.environment.viscosity : ℚ))
           (record.fed n) x)| ≤ d
   /-- the fluid is hardly compressed -/
-  leaks : ∀ n ≤ record.N, g.leak (record.U n) (record.Q n) ≤ d
+  leaks : ∀ n < record.N, g.leak (record.U n) (record.Q n) ≤ d
   /-- a step advances the cells at the rate by what they read and hear -/
   moves : ∀ n < record.N, ‖record.reads n‖ ≤ R → ‖record.Z (n + 1) - record.Z n -
     Δt • rateBy (record.hear n, record.Z n) (record.reads n)‖ ≤ Δt * d
@@ -145,11 +146,11 @@ structure IsRun {start : model.State} {g : FluidGrid ℝ} (record : Record start
   /-- no concentration is negative -/
   c_nonneg : ∀ n ≤ record.N, ∀ k i, 0 ≤ record.c n k i
   /-- the cells weigh the sites by their weights -/
-  near : ∀ n < record.N, ∀ j, g.Weighs o model.device (nearAt j (record.Z n)) d (record.w n j)
+  near : ∀ n ≤ record.N, ∀ j, g.Weighs o model.device (nearAt j (record.Z n)) d (record.w n j)
   /-- no such weight is negative -/
-  w_nonneg : ∀ n < record.N, ∀ j i, 0 ≤ record.w n j i
+  w_nonneg : ∀ n ≤ record.N, ∀ j i, 0 ≤ record.w n j i
   /-- they hear by these weights -/
-  hears : ∀ n < record.N, ∀ j k, record.hear n j k = ∑ i, record.w n j i * record.c n k i
+  hears : ∀ n ≤ record.N, ∀ j k, record.hear n j k = ∑ i, record.w n j i * record.c n k i
   /-- they release what their numbers and what they hear asks -/
   releases : ∀ n < record.N, ∀ k (i : g.FluidSite), ∀ x ∈ g.tile o i,
     |record.m n k i - releasesAt k (record.Z n) (record.hear n) x| ≤ d

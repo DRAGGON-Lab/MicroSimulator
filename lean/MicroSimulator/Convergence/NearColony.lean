@@ -119,12 +119,13 @@ theorem IsRun.stirs (run : IsRun record axis o behind H G R α D₁ d Δt) (same
     laid := fun n n_le => by
       obtain ⟨P', laid, driven⟩ := run.laid n n_le
       obtain ⟨w, w_mem, w_near, brings, holds⟩ := ports n n_le
-      refine ⟨P', laid, w, w_mem, w_near, fun i i_notMem => ?_, fun i i_mem => ?_⟩
+      refine ⟨P', laid, w, w_mem, w_near, fun n_lt => ⟨fun i i_notMem => ?_, fun i i_mem => ?_⟩⟩
       · rw [stating_eq] at i_notMem
-        exact (abs_sub_le _ _ _).trans ((add_le_add (driven.holds i i_notMem) (holds i)).trans d_le)
+        exact (abs_sub_le _ _ _).trans
+          ((add_le_add ((driven n_lt).holds i i_notMem) (holds i)).trans d_le)
       · rw [stating_eq] at i_mem
         rw [brings i i_mem]
-        exact (driven.brings i i_mem).trans d_le'
+        exact ((driven n_lt).brings i i_mem).trans d_le'
     sheltered := run.sheltered
     begins := first
     weighs := fun n n_le _ c => by
@@ -302,8 +303,8 @@ theorem IsRun.sounds (run : IsRun record axis o behind H G R α D₁ d Δt) (sam
     have taken := sum_abs_taken_le (t := takesAt (start := alike.state) k (record.Z n)
       (record.hear n)) (t' := takesAt (start := start) k (record.Z n) (record.hear n))
       (h := fun j => record.hear n j k) (w := record.w n) (c := record.c n k) V_pos δ_nonneg
-        (near.takes k _ _ h_le z_le) (run.w_nonneg n n_lt) (run.c_nonneg n n_lt.le k)
-          (run.hears n n_lt · k)
+        (near.takes k _ _ h_le z_le) (run.w_nonneg n n_lt.le) (run.c_nonneg n n_lt.le k)
+          (run.hears n n_lt.le · k)
     have own := run.steps n n_lt k
     have total := add_le_add own (mul_le_mul_of_nonneg_left taken run.Δt_pos.le)
     rw [← mul_add] at total

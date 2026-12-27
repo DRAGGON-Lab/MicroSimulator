@@ -50,12 +50,12 @@ structure IsRun (hearing : Hearing cells) (g : FluidGrid ℝ) (o : ℝ³)
   /-- no concentration is negative -/
   c_nonneg : ∀ n ≤ N, ∀ k i, 0 ≤ c n k i
   /-- the cells weigh the sites by their weights -/
-  weighs : ∀ n < N, ‖Z n - cells.z (n * Δt)‖ ≤ cells.r → ∀ j,
+  weighs : ∀ n ≤ N, ‖Z n - cells.z (n * Δt)‖ ≤ cells.r → ∀ j,
     g.Weighs o device (hearing.near j (Z n)) d (q n j)
   /-- no weight is negative -/
-  q_nonneg : ∀ n < N, ∀ j i, 0 ≤ q n j i
+  q_nonneg : ∀ n ≤ N, ∀ j i, 0 ≤ q n j i
   /-- they hear by these weights -/
-  hears : ∀ n < N, ∀ j k, hear n j k = ∑ i, q n j i * c n k i
+  hears : ∀ n ≤ N, ∀ j k, hear n j k = ∑ i, q n j i * c n k i
   /-- they release what their state and what they hear asks -/
   releases : ∀ n < N, ‖Z n - cells.z (n * Δt)‖ ≤ cells.r →
     ‖hear n - cells.heard (n * Δt)‖ ≤ cells.r → ∀ k (i : g.FluidSite), ∀ x ∈ g.tile o i,
@@ -149,7 +149,7 @@ private theorem siteMean_add_spread_mul (h_pos : ∀ a, 0 < g.h a) {f φ : ℝ³
 theorem norm_hear_sub_le (run : hearing.IsRun g o behind α D₁ d Δt N U Z hear q m lam c grid D ℓ)
     (alone : device.reservoirs = .none device.port) (bounded : Bornology.IsBounded device.Ω)
     (h_pos : ∀ a, 0 < g.h a) (inside : ∀ t, g.fluid t → g.tile o t ⊆ device.Ω) (d_nonneg : 0 ≤ d)
-    (d_le : d ≤ 1) {n : ℕ} (n_lt : n < N) (t_mem : (n : ℝ) * Δt ∈ Icc 0 T)
+    (d_le : d ≤ 1) {n : ℕ} (n_le : n ≤ N) (t_mem : (n : ℝ) * Δt ∈ Icc 0 T)
     (near : ‖Z n - cells.z (n * Δt)‖ ≤ cells.r) :
     ‖hear n - cells.heard (n * Δt)‖ ≤
       (hearing.rate + 1) * (∑ k, offBy hearing g o (n * Δt) k (c n k)) +
@@ -163,12 +163,12 @@ theorem norm_hear_sub_le (run : hearing.IsRun g o behind α D₁ d Δt N U Z hea
     Finset.sum_nonneg fun k _ => off_nonneg k
   refine (pi_norm_le_iff_of_nonneg (by positivity)).mpr fun j =>
     (pi_norm_le_iff_of_nonneg (by positivity)).mpr fun k => ?_
-  have weighs := run.weighs n n_lt near j
+  have weighs := run.weighs n n_le near j
   let w (i : g.FluidSite) : ℝ := q n j i / ∏ a, g.h a
   have product : ∀ x ∈ g.filled o, g.spread o w x * g.spread o (c n k) x =
       g.spread o (fun i => w i * c n k i) x := fun x x_mem => spread_mul h_pos _ _ x_mem
   have total : hear n j k = ∫ x in g.filled o, g.spread o w x * g.spread o (c n k) x := by
-    rw [setIntegral_congr_fun measurableSet_filled product, run.hears n n_lt j k,
+    rw [setIntegral_congr_fun measurableSet_filled product, run.hears n n_le j k,
       ← sum_eq_integral_spread h_pos (fun y => y) continuous_id, Finset.mul_sum]
     refine Finset.sum_congr rfl fun i _ => ?_
     simp only [w]
@@ -233,9 +233,9 @@ theorem made_sub_le (run : hearing.IsRun g o behind α D₁ d Δt N U Z hear q m
       ((filled_subset inside).trans subset_closure)
   have carries := run.carries n n_lt near k
   have hear_nonneg : 0 ≤ hear n := fun j k => by
-    rw [run.hears n n_lt j k]
+    rw [run.hears n n_lt.le j k]
     exact Finset.sum_nonneg fun i _ =>
-      mul_nonneg (run.q_nonneg n n_lt j i) (run.c_nonneg n n_lt.le k i)
+      mul_nonneg (run.q_nonneg n n_lt.le j i) (run.c_nonneg n n_lt.le k i)
   have here := made (k := k) t_mem (measurableSet_filled (g := g) (o := o)) (filled_subset inside)
     d_nonneg d_le near hear_nonneg hears (m := g.spread o (m n k)) (ℓ := g.spread o (lam n k))
     (c := g.spread o (c n k)) (φ := φ) (w := fun j => g.spread o fun i => q n j i / ∏ a, g.h a)
@@ -243,8 +243,8 @@ theorem made_sub_le (run : hearing.IsRun g o behind α D₁ d Δt N U Z hear q m
       obtain ⟨i, x_mem⟩ := mem_iUnion.mp x_mem
       simp only [spread_eq h_pos x_mem]
       exact ⟨run.releases n n_lt near hears k i x x_mem, run.loses n n_lt near hears k i x x_mem,
-        carries.lam_nonneg i, fun j => ⟨abs_weight_sub_le (run.weighs n n_lt near j) h_pos x_mem,
-          div_nonneg (run.q_nonneg n n_lt j i) V_pos.le⟩⟩
+        carries.lam_nonneg i, fun j => ⟨abs_weight_sub_le (run.weighs n n_lt.le near j) h_pos x_mem,
+          div_nonneg (run.q_nonneg n n_lt.le j i) V_pos.le⟩⟩
   set F : ℝ³ → ℝ := madeBy (g.spread o (m n k)) (fun i => hearing.takes k (Z n) (hear n) i /
     hear n i k) (fun j => g.spread o fun i => q n j i / ∏ a, g.h a) (g.spread o (c n k))
       (g.spread o (lam n k)) φ with F_eq

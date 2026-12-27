@@ -155,19 +155,19 @@ structure IsRun (axis : σ → Fin 3) (g : FluidGrid ℝ) (o : ℝ³) (held : �
   a flow does that is near that of the model -/
   laid : ∀ n ≤ N, ∃ P', g.IsLaidOver o device axis P' (held n) ∧
     ∃ w ∈ device.clinging, ‖w - cells.u (n * Δt)‖ ≤ d ∧
-      g.IsDriven o device cells.stating (cells.P (n * Δt)) (fun i => device.entering i w.fst) P' d
-        (U n)
+      (n < N → g.IsDriven o device cells.stating (cells.P (n * Δt))
+        (fun i => device.entering i w.fst) P' d (U n))
   /-- there are walls at both ends of some axis -/
   sheltered : ∃ a, g.IsSheltered a ∧ (g.shape.dim a + 1) * g.h a ≤ H
   /-- the cells begin near those of the model -/
   begins : ‖Z 0 - cells.z 0‖ ≤ d
   /-- the weights are those of the cells -/
-  weighs : ∀ n ≤ N, ‖Z n - cells.z (n * Δt)‖ ≤ cells.r →
+  weighs : ∀ n < N, ‖Z n - cells.z (n * Δt)‖ ≤ cells.r →
     ∀ c, g.Weighs o device ((kernel c).w (cells.rod c (Z n))) d (p n c)
   /-- no weight is negative -/
-  p_nonneg : ∀ n ≤ N, ∀ c t, 0 ≤ p n c t
+  p_nonneg : ∀ n < N, ∀ c t, 0 ≤ p n c t
   /-- those of a cell sum to at most one -/
-  p_sum_le : ∀ n ≤ N, ∀ c, ∑ t, p n c t ≤ 1
+  p_sum_le : ∀ n < N, ∀ c, ∑ t, p n c t ≤ 1
   /-- what the first solve is given has a bound -/
   starts : ∀ c, ‖fed 0 c‖ ≤ G
   /-- a later one is given what the cells made of the solve before -/
@@ -175,14 +175,14 @@ structure IsRun (axis : σ → Fin 3) (g : FluidGrid ℝ) (o : ℝ³) (held : �
     ‖fun c => g.siteRead (p n c) (U n)‖ ≤ R → ∀ c,
     ‖fed (n + 1) c - cells.give c (Z n) fun c => g.siteRead (p n c) (U n)‖ ≤ d
   /-- the solve finds no flow where the grid carries none -/
-  idle : ∀ n ≤ N, ∀ x, g.carries x = false → U n x = 0
+  idle : ∀ n < N, ∀ x, g.carries x = false → U n x = 0
   /-- its forces balance but for a small residual -/
-  balance : ∀ n ≤ N, ∀ x, g.carries x →
+  balance : ∀ n < N, ∀ x, g.carries x →
     |(g.A (g.sidesDrag (p n) (fun c => cells.ζ c (Z n)) ((∏ a, g.h a) * cells.μ)) *ᵥ U n +
       g.G *ᵥ Q n) x - (g.force 0 (held n) 0 x +
         g.sidesPush (p n) (fun c => cells.ζ c (Z n)) ((∏ a, g.h a) * cells.μ) (fed n) x)| ≤ d
   /-- the fluid is hardly compressed -/
-  leaks : ∀ n ≤ N, g.leak (U n) (Q n) ≤ d
+  leaks : ∀ n < N, g.leak (U n) (Q n) ≤ d
   /-- a step advances the cells at the rate by what they read of the solve -/
   moves : ∀ n < N, ‖Z n - cells.z (n * Δt)‖ ≤ cells.r →
     ‖hear n - cells.heard (n * Δt)‖ ≤ cells.r →
@@ -729,10 +729,10 @@ theorem exists_solve_errors (cells : Stirring J E F device kernel T) (snug : dev
         {Q : ℕ → g.shape.Sites → ℝ} {Z : ℕ → E} {hear : ℕ → F}, d ≤ d₀ →
           cells.IsRun axis g o held p H G R d Δt N fed U Q Z hear →
             ∃ a : ℕ → ℝ, (∀ n, 0 ≤ a n) ∧ a 0 ≤ A ∧
-              (∀ n ≤ N, ‖Z n - cells.z (n * Δt)‖ ≤ r' →
+              (∀ n < N, ‖Z n - cells.z (n * Δt)‖ ≤ r' →
                 ‖(fun c => g.siteRead (p n c) (U n)) - cells.seen (n * Δt)‖ ≤
                   K * (a n + ‖Z n - cells.z (n * Δt)‖) + η) ∧
-              (∀ n ≤ N, ‖Z n - cells.z (n * Δt)‖ ≤ r' → ∃ ψ ∈ Φ,
+              (∀ n < N, ‖Z n - cells.z (n * Δt)‖ ≤ r' → ∃ ψ ∈ Φ,
                 ∃ test : device.IsTestVelocity ψ, ‖test.toMotion - cells.u (n * Δt)‖ ≤ η ∧
                   (∏ a, g.h a) * ∑ x, (U n x - g.faceMean o (fun a x => ψ x a) x) ^ 2 ≤
                     K * a n ^ 2) ∧
@@ -810,78 +810,87 @@ theorem exists_solve_errors (cells : Stirring J E F device kernel T) (snug : dev
   have time {n : ℕ} (n_le : n ≤ N) : (n : ℝ) * Δt ∈ Icc 0 T :=
     ⟨by positivity, (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr n_le) Δt_pos.le).trans run.ends⟩
   choose P' laid w w_mem w_near driven using run.laid
-  choose φ φ_mem φ_test near_φ using fun n (n_le : n ≤ N) =>
-    near_flow ⟨n * Δt, time n_le⟩ _ (w_mem n n_le) ((w_near n n_le).trans d_le₁)
+  choose φ φ_mem φ_test near_φ using fun n (n_lt : n < N) =>
+    near_flow ⟨n * Δt, time n_lt.le⟩ _ (w_mem n n_lt.le) ((w_near n n_lt.le).trans d_le₁)
   classical
   let v (n : ℕ) : g.shape.Face → ℝ :=
-    if n_le : n ≤ N then g.faceMean o fun a x => φ n n_le x a else 0
+    if n_lt : n < N then g.faceMean o fun a x => φ n n_lt x a else 0
   let b (n : ℕ) : ℝ := ‖Z n - cells.z (n * Δt)‖
   let drag (n : ℕ) : g.shape.Face → ℝ :=
     g.sidesDrag (p n) (fun c => cells.ζ c (Z n)) (V * cells.μ)
-  let a (n : ℕ) : ℝ := √(g.lasting M₀ (drag n) (U n - v n))
-  have p_le {n : ℕ} (n_le : n ≤ N) (near : b n ≤ r') (c : J) (t : g.FluidSite) :
+  let a (n : ℕ) : ℝ := if n < N then √(g.lasting M₀ (drag n) (U n - v n)) else 0
+  have a_eq {n : ℕ} (n_lt : n < N) : a n = √(g.lasting M₀ (drag n) (U n - v n)) :=
+    ite_eq_left n_lt
+  have a_nonneg (n : ℕ) : 0 ≤ a n := by
+    simp only [a]
+    split_ifs
+    exacts [Real.sqrt_nonneg _, le_rfl]
+  have p_le {n : ℕ} (n_lt : n < N) (near : b n ≤ r') (c : J) (t : g.FluidSite) :
       p n c t ≤ V * (cells.W + 1) :=
-    (le_abs_self _).trans ((run.weighs n n_le (near.trans r'_le) c).abs_le h_pos
+    (le_abs_self _).trans ((run.weighs n n_lt (near.trans r'_le) c).abs_le h_pos
       (fun x => (abs_of_nonneg ((kernel c).nonneg _ x)).trans_le
-        (w_le (time n_le) (near.trans r'_le) c x)) (d_le_ν.trans ν_le_one) t)
-  have ζ_nonneg {n : ℕ} (n_le : n ≤ N) (near : b n ≤ r') (c : J) : 0 ≤ cells.ζ c (Z n) :=
-    Stirring.ζ_nonneg (time n_le) (near.trans r'_le) c
-  have ζ_le {n : ℕ} (n_le : n ≤ N) (near : b n ≤ r') (c : J) : cells.ζ c (Z n) ≤ 2 * D :=
-    ζ_le_two_mul D_ge L₁_nonneg (time n_le) r'_le r'_small ((D_le _ (time n_le)).2 c).1 near
+        (w_le (time n_lt.le) (near.trans r'_le) c x)) (d_le_ν.trans ν_le_one) t)
+  have ζ_nonneg {n : ℕ} (n_lt : n < N) (near : b n ≤ r') (c : J) : 0 ≤ cells.ζ c (Z n) :=
+    Stirring.ζ_nonneg (time n_lt.le) (near.trans r'_le) c
+  have ζ_le {n : ℕ} (n_lt : n < N) (near : b n ≤ r') (c : J) : cells.ζ c (Z n) ≤ 2 * D :=
+    ζ_le_two_mul D_ge L₁_nonneg (time n_lt.le) r'_le r'_small ((D_le _ (time n_lt.le)).2 c).1 near
   -- a solve that is fed `v'`, near what the cells of the model give, and `r` besides
-  have solved {n : ℕ} (n_le : n ≤ N) (near : b n ≤ r') {v' r : J → ℝ³} {β : ℝ} (β_nonneg : 0 ≤ β)
+  have solved {n : ℕ} (n_lt : n < N) (near : b n ≤ r') {v' r : J → ℝ³} {β : ℝ} (β_nonneg : 0 ≤ β)
       (β_le : β ≤ 1) (far : d + cells.L * d + cells.L * b n ≤ β)
       (fed_eq : ∀ c, fed n c = v' c + r c)
       (v'_near : ∀ c,
         ‖v' c - cells.give c (cells.z (n * Δt)) (cells.seen (n * Δt))‖ ≤ β) :
       g.lasting M₀ (drag n) (U n - v n) ≤
         q₀ ^ 2 * (∑ c, cells.ζ c (Z n) * ‖r c‖ ^ 2 / cells.μ) + ν ^ 2 + F * (C * β + d) ^ 2 := by
-    have solve := isSolveOver D_ge W_le (time n_le) (fun c => ((D_le _ (time n_le)).2 c).1)
-      (fun c => ((D_le _ (time n_le)).2 c).2) (near.trans r'_le) h_pos (laid n n_le)
-        run.sheltered h_le d_le₁ (run.weighs n n_le (near.trans r'_le)) (run.p_nonneg n n_le) fed_eq
-          β_le far v'_near (run.idle n n_le) (run.balance n n_le) (run.leaks n n_le)
-    have v_eq : v n = g.faceMean o fun a x => φ n n_le x a := dite_eq_left n_le
+    have solve := isSolveOver D_ge W_le (time n_lt.le) (fun c => ((D_le _ (time n_lt.le)).2 c).1)
+      (fun c => ((D_le _ (time n_lt.le)).2 c).2) (near.trans r'_le) h_pos (laid n n_lt.le)
+        run.sheltered h_le d_le₁ (run.weighs n n_lt (near.trans r'_le)) (run.p_nonneg n n_lt) fed_eq
+          β_le far v'_near (run.idle n n_lt) (run.balance n n_lt) (run.leaks n n_lt)
+    have v_eq : v n = g.faceMean o fun a x => φ n n_lt x a := dite_eq_left n_lt
     rw [v_eq]
-    refine (near_φ n n_le h_pos (h_le.trans d_le₁) (laid n n_le)).2
-      (by positivity) (run.p_nonneg n n_le) (run.p_sum_le n n_le) (p_le n_le near)
-        (ζ_nonneg n_le near) (fun x => ?_)
-          ((driven n n_le).mono d_le₁) solve
-    refine (sidesDrag_le V_pos μ_pos (by positivity) (p_le n_le near) (ζ_nonneg n_le near)
-      (ζ_le n_le near) x).trans ?_
+    refine (near_φ n n_lt h_pos (h_le.trans d_le₁) (laid n n_lt.le)).2
+      (by positivity) (run.p_nonneg n n_lt) (run.p_sum_le n n_lt) (p_le n_lt near)
+        (ζ_nonneg n_lt near) (fun x => ?_)
+          ((driven n n_lt.le n_lt).mono d_le₁) solve
+    refine (sidesDrag_le V_pos μ_pos (by positivity) (p_le n_lt near) (ζ_nonneg n_lt near)
+      (ζ_le n_lt near) x).trans ?_
     have : m * (2 * D * (cells.W + 1) / cells.μ) ≤ m * (2 * D * (2 * D) / cells.μ) := by
       gcongr
       linarith
     exact this.trans (le_add_of_nonneg_right zero_le_one)
   -- what the cells read of the test velocity, and of the error
-  have reads_test {n : ℕ} (n_le : n ≤ N) (near : b n ≤ r') (c : J) :
+  have reads_test {n : ℕ} (n_lt : n < N) (near : b n ≤ r') (c : J) :
       ‖g.siteRead (p n c) (v n) - cells.seen (n * Δt) c‖ ≤ ν + L₁ * b n := by
-    have v_eq : v n = g.faceMean o fun a x => φ n n_le x a := dite_eq_left n_le
-    have one := (near_φ n n_le h_pos (h_le.trans d_le₁) (laid n n_le)).1
-      (kernel c) (cells.rod c (Z n)) (p n c) (w_le (time n_le) (near.trans r'_le) c)
-        ((run.weighs n n_le (near.trans r'_le) c).mono h_pos d_le₁)
-    have two := norm_read_sub_seen_le bounded (time n_le) (near.trans r'_le) c
-    have three := mul_le_mul_of_nonneg_left (D_le _ (time n_le)).1
+    have v_eq : v n = g.faceMean o fun a x => φ n n_lt x a := dite_eq_left n_lt
+    have one := (near_φ n n_lt h_pos (h_le.trans d_le₁) (laid n n_lt.le)).1
+      (kernel c) (cells.rod c (Z n)) (p n c) (w_le (time n_lt.le) (near.trans r'_le) c)
+        ((run.weighs n n_lt (near.trans r'_le) c).mono h_pos d_le₁)
+    have two := norm_read_sub_seen_le bounded (time n_lt.le) (near.trans r'_le) c
+    have three := mul_le_mul_of_nonneg_left (D_le _ (time n_lt.le)).1
       (by positivity : 0 ≤ cells.L * b n * S)
     rw [v_eq]
     refine (norm_sub_le_norm_sub_add_norm_sub _ _ _).trans ((add_le_add (one.trans ν_sq)
       (two.trans three)).trans (le_of_eq ?_))
     simp only [L₁]
     ring
-  have a_sq {n : ℕ} (n_le : n ≤ N) (near : b n ≤ r') :
+  have a_sq {n : ℕ} (n_lt : n < N) (near : b n ≤ r') :
       a n ^ 2 = g.lasting M₀ (drag n) (U n - v n) :=
-    Real.sq_sqrt (le_max_of_le_left (mul_nonneg V_pos.le (Finset.sum_nonneg fun x _ => mul_nonneg
-      (FluidGrid.sidesDrag_nonneg (run.p_nonneg n n_le) (ζ_nonneg n_le near)
+    a_eq n_lt ▸ Real.sq_sqrt (le_max_of_le_left (mul_nonneg V_pos.le (Finset.sum_nonneg fun x _ =>
+      mul_nonneg (FluidGrid.sidesDrag_nonneg (run.p_nonneg n n_lt) (ζ_nonneg n_lt near)
         (mul_pos V_pos μ_pos) x) (sq_nonneg _))))
-  have reads_error {n : ℕ} (n_le : n ≤ N) (near : b n ≤ r') :
+  have reads_error {n : ℕ} (n_lt : n < N) (near : b n ≤ r') :
       ∑ c, cells.ζ c (Z n) * ‖g.siteRead (p n c) (U n - v n)‖ ^ 2 / cells.μ ≤ a n ^ 2 :=
-    (sum_siteRead_le h_pos μ_pos (run.p_nonneg n n_le) (run.p_sum_le n n_le) (ζ_nonneg n_le near)
-      _).trans ((le_max_left _ _).trans (a_sq n_le near).ge)
-  refine ⟨a, fun n => Real.sqrt_nonneg _, ?_, fun n n_le near => ?_, fun n n_le near => ?_,
+    (sum_siteRead_le h_pos μ_pos (run.p_nonneg n n_lt) (run.p_sum_le n n_lt) (ζ_nonneg n_lt near)
+      _).trans ((le_max_left _ _).trans (a_sq n_lt near).ge)
+  refine ⟨a, a_nonneg, ?_, fun n n_lt near => ?_, fun n n_lt near => ?_,
     fun n n_lt near near' reads_le => ?_⟩
   · -- the first solve
+    rcases Nat.eq_zero_or_pos N with none | some
+    · exact (ite_eq_right (by omega)).trans_le (Real.sqrt_nonneg _)
+    rw [a_eq some]
     have begins : b 0 ≤ d := by simpa [b] using run.begins
     have near : b 0 ≤ r' := begins.trans d_le_r'
-    have energy := solved (Nat.zero_le N) near (β := 1)
+    have energy := solved some near (β := 1)
       (v' := fun c => cells.give c (cells.z ((0 : ℕ) * Δt)) (cells.seen ((0 : ℕ) * Δt)))
       (r := fun c => fed 0 c - cells.give c (cells.z ((0 : ℕ) * Δt)) (cells.seen ((0 : ℕ) * Δt)))
       zero_le_one le_rfl (by
@@ -890,17 +899,18 @@ theorem exists_solve_errors (cells : Stirring J E F device kernel T) (snug : dev
         linarith) (fun c => by rw [add_sub_cancel]) fun c => by simp
     refine Real.sqrt_le_sqrt (energy.trans (add_le_add (add_le_add ?_ ?_) ?_))
     · refine (mul_le_of_le_one_left (Finset.sum_nonneg fun c _ => div_nonneg (mul_nonneg
-        (ζ_nonneg (Nat.zero_le N) near c) (sq_nonneg _)) μ_pos.le) q₀_sq).trans ?_
-      exact sum_mul_sq_le μ_pos (by positivity) (ζ_le (Nat.zero_le N) near) fun c =>
-        (norm_sub_le _ _).trans (add_le_add (run.starts c) ((D_le _ (time (Nat.zero_le N))).2 c).2)
+        (ζ_nonneg some near c) (sq_nonneg _)) μ_pos.le) q₀_sq).trans ?_
+      exact sum_mul_sq_le μ_pos (by positivity) (ζ_le some near) fun c =>
+        (norm_sub_le _ _).trans (add_le_add (run.starts c) ((D_le _ (time some.le)).2 c).2)
     · exact ν_sq.trans ν_le_one
     · have : C * 1 + d ≤ C + 1 := by linarith
       gcongr
   · -- what the cells read
     refine (pi_norm_le_iff_of_nonneg (by positivity)).mpr fun c => ?_
-    have error : ‖g.siteRead (p n c) (U n - v n)‖ ≤ B * a n :=
-      norm_siteRead_le_lasting h_pos bounded (laid n n_le).inside W_nonneg M₀_pos
-        (run.p_nonneg n n_le c) (p_le n_le near c) _ _
+    have error : ‖g.siteRead (p n c) (U n - v n)‖ ≤ B * a n := by
+      rw [a_eq n_lt]
+      exact norm_siteRead_le_lasting h_pos bounded (laid n n_lt.le).inside W_nonneg M₀_pos
+        (run.p_nonneg n n_lt c) (p_le n_lt near c) _ _
     have split : g.siteRead (p n c) (U n) - cells.seen (n * Δt) c =
         g.siteRead (p n c) (U n - v n) +
           (g.siteRead (p n c) (v n) - cells.seen (n * Δt) c) := by
@@ -908,18 +918,18 @@ theorem exists_solve_errors (cells : Stirring J E F device kernel T) (snug : dev
       abel
     change ‖g.siteRead (p n c) (U n) - cells.seen (n * Δt) c‖ ≤ K * (a n + b n) + η
     rw [split]
-    refine (norm_add_le _ _).trans ((add_le_add error (reads_test n_le near c)).trans ?_)
-    have a_nonneg : 0 ≤ a n := Real.sqrt_nonneg _
+    refine (norm_add_le _ _).trans ((add_le_add error (reads_test n_lt near c)).trans ?_)
+    have a_n := a_nonneg n
     have b_nonneg : 0 ≤ b n := norm_nonneg _
     have one : 0 ≤ (√F * C * cells.L * (1 + L₁) + L₁ + M₀) * a n := by positivity
     have two : 0 ≤ (√F * C * cells.L * (1 + L₁) + B + M₀) * b n := by positivity
     simp only [K]
     linarith
   · -- the velocities
-    obtain ⟨test, test_near⟩ := φ_test n n_le
-    have v_eq : v n = g.faceMean o fun a x => φ n n_le x a := dite_eq_left n_le
-    refine ⟨_, φ_mem n n_le, test, test_near.trans (ν_sq.trans ν_le_η), ?_⟩
-    have lasts := (le_max_right (g.dragEnergy (drag n) (U n - v n)) _).trans (a_sq n_le near).ge
+    obtain ⟨test, test_near⟩ := φ_test n n_lt
+    have v_eq : v n = g.faceMean o fun a x => φ n n_lt x a := dite_eq_left n_lt
+    refine ⟨_, φ_mem n n_lt, test, test_near.trans (ν_sq.trans ν_le_η), ?_⟩
+    have lasts := (le_max_right (g.dragEnergy (drag n) (U n - v n)) _).trans (a_sq n_lt near).ge
     rw [div_le_iff₀ M₀_pos, v_eq] at lasts
     refine lasts.trans (mul_comm (a n ^ 2) M₀ ▸ mul_le_mul_of_nonneg_right ?_ (sq_nonneg _))
     have : 0 ≤ √F * C * cells.L * (1 + L₁) + B + L₁ := by positivity
@@ -929,6 +939,12 @@ theorem exists_solve_errors (cells : Stirring J E F device kernel T) (snug : dev
     have n_le := n_lt.le
     have b_nonneg : 0 ≤ b n := norm_nonneg _
     have b_nonneg' : 0 ≤ b (n + 1) := norm_nonneg _
+    have a_n := a_nonneg n
+    rcases (show n + 1 ≤ N from n_lt).eq_or_lt with last | more
+    · have none : a (n + 1) = 0 := ite_eq_right (by omega)
+      change a (n + 1) ≤ q * a n + K * (b n + b (n + 1)) + η
+      rw [none]
+      positivity
     let test : J → ℝ³ := fun c => g.siteRead (p n c) (v n)
     let read : J → ℝ³ := fun c => g.siteRead (p n c) (U n)
     let lag : J → ℝ³ := fun c => cells.give c (Z n) read - cells.give c (Z n) test
@@ -947,8 +963,8 @@ theorem exists_solve_errors (cells : Stirring J E F device kernel T) (snug : dev
       exact run.Δt_le.trans d_le₂)
     have Ld := mul_le_mul_of_nonneg_left d_le_ν L_nonneg
     have test_near : ‖test - cells.seen (n * Δt)‖ ≤ ν + L₁ * b n :=
-      (pi_norm_le_iff_of_nonneg (by positivity)).mpr fun c => reads_test n_le near c
-    have energy := solved n_lt near' (v' := fun c => fed (n + 1) c - lag c) (r := lag) β_nonneg
+      (pi_norm_le_iff_of_nonneg (by positivity)).mpr fun c => reads_test n_lt near c
+    have energy := solved more near' (v' := fun c => fed (n + 1) c - lag c) (r := lag) β_nonneg
       β_le (by
         have : 0 ≤ cells.L * (1 + L₁) * b n := by positivity
         have : 0 ≤ cells.L * ν := by positivity
@@ -965,9 +981,9 @@ theorem exists_solve_errors (cells : Stirring J E F device kernel T) (snug : dev
     -- what is left of the error of the last solve
     have owed := sum_lag_le (time n_le) (near.trans r'_le) k_pos.le (fun c => ζ_le_mul_ζ k_pos.le
       (time n_le) (time n_lt) r'_le r'_least near near' ν_least (changed.2 c).1)
-        (reads_error n_le near)
+        (reads_error n_lt near)
     have total : a (n + 1) ≤ q * a n + ν + √F * (C * β + d) :=
-      sqrt_le_of_owed (by positivity) (Real.sqrt_nonneg _) ν_pos.le F_nonneg (by positivity) share
+      a_eq more ▸ sqrt_le_of_owed (by positivity) a_n ν_pos.le F_nonneg (by positivity) share
         energy owed
     rw [add_assoc] at total ⊢
     exact total.trans (add_le_add_right (added_le (Real.sqrt_nonneg _) C_nonneg L_nonneg L₁_nonneg
@@ -1025,7 +1041,7 @@ theorem exists_step_le [CompleteSpace E] (cells : Stirring J E F device kernel T
 /-- **A colony and the flow it stirs converge together**, in a snug device, which may have corners,
 and between events. There is a share `q < 1`, and for every `ε` a `d`, such that a run with a
 spacing, a step, and errors of at most `d` has its cells within `ε` of those of the model at every
-step. What the cells read of the flow is within `ε` of what those of the model read, but for a part
+step. What the cells read of a solve is within `ε` of what those of the model read, but for a part
 that comes from what the first solve was fed and that falls by the factor `q` with every solve. What
 the cells hear of signals is known here within `d`. -/
 theorem converges [CompleteSpace E] (cells : Stirring J E F device kernel T)
@@ -1039,7 +1055,8 @@ theorem converges [CompleteSpace E] (cells : Stirring J E F device kernel T)
       {hear : ℕ → F}, d ≤ d₀ → cells.IsRun axis g o held p H G R d Δt N fed U Q Z hear →
         (∀ n < N, ‖hear n - cells.heard (n * Δt)‖ ≤ d) → ∀ n ≤ N,
           ‖Z n - cells.z (n * Δt)‖ ≤ ε ∧
-            ‖(fun c => g.siteRead (p n c) (U n)) - cells.seen (n * Δt)‖ ≤ ε + B * q ^ n := by
+            (n < N →
+              ‖(fun c => g.siteRead (p n c) (U n)) - cells.seen (n * Δt)‖ ≤ ε + B * q ^ n) := by
   obtain ⟨q, q_nonneg, q_lt, K, K_nonneg, A, A_nonneg, r', r'_pos, r'_le, errors⟩ :=
     exists_solve_errors (cells := cells) snug bounded few closed apart lies T_nonneg (G := G) H_pos
   obtain ⟨S, S_le⟩ := isCompact_Icc.exists_bound_of_continuousOn
@@ -1084,10 +1101,10 @@ theorem converges [CompleteSpace E] (cells : Stirring J E F device kernel T)
     ⟨by positivity, (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr n_le) Δt_pos.le).trans run.ends⟩
   set b : ℕ → ℝ := fun n => ‖Z n - cells.z (n * Δt)‖ with b_eq
   -- what the cells read, by the errors
-  have near_seen {n : ℕ} (n_le : n ≤ N) (b_le : b n ≤ ε')
+  have near_seen {n : ℕ} (n_lt : n < N) (b_le : b n ≤ ε')
       (a_le : a n ≤ q ^ n * A + (2 * K + 1) / (1 - q) * ε') :
       ‖(fun c => g.siteRead (p n c) (U n)) - cells.seen (n * Δt)‖ ≤ ε₀ + K * A * q ^ n := by
-    refine (reads n n_le (b_le.trans ε'_le_r')).trans ?_
+    refine (reads n n_lt (b_le.trans ε'_le_r')).trans ?_
     have := mul_le_mul_of_nonneg_left (add_le_add a_le b_le) K_nonneg
     simp only [Y] at ε'_small
     linarith
@@ -1097,7 +1114,7 @@ theorem converges [CompleteSpace E] (cells : Stirring J E F device kernel T)
     have bounded_reads {n : ℕ} (n_lt : n < N') :
         ‖fun c => g.siteRead (p n c) (U n)‖ ≤ S + 1 + K * A := by
       have n_le := n_lt.le.trans N'_le
-      have off := near_seen n_le (before n n_lt).1 (before n n_lt).2
+      have off := near_seen (n_lt.trans_le N'_le) (before n n_lt).1 (before n n_lt).2
       have share : K * A * q ^ n ≤ K * A :=
         mul_le_of_le_one_right (by positivity) (pow_le_one₀ q_nonneg q_lt.le)
       have := min_le_right ε 1
@@ -1115,7 +1132,7 @@ theorem converges [CompleteSpace E] (cells : Stirring J E F device kernel T)
     have moved := step d_le₂ run n n_lt' (near.trans (ε'_le_r'.trans r'_le)) (bounded_reads n_lt)
       (heard.trans ((min_le_left _ _).trans (min_le_right _ _)))
     have one := mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left (add_le_add (add_le_add_right
-      (reads n n_lt'.le (near.trans ε'_le_r')) (b n)) heard) L_nonneg) Δt_pos.le
+      (reads n n_lt' (near.trans ε'_le_r')) (b n)) heard) L_nonneg) Δt_pos.le
     have two := mul_le_mul_of_nonneg_left ν_small Δt_pos.le
     have three : 0 ≤ cells.L * Δt * a n := by
       have := a_nonneg n
@@ -1130,7 +1147,7 @@ theorem converges [CompleteSpace E] (cells : Stirring J E F device kernel T)
       exact core (N' + 1) le fun n n_lt => before (by omega) n (by omega)
   intro n n_le
   have both := all N le_rfl n n_le
-  exact ⟨both.1.trans ε'_le, (near_seen n_le both.1 both.2).trans
+  exact ⟨both.1.trans ε'_le, fun n_lt => (near_seen n_lt both.1 both.2).trans
     (add_le_add_left (min_le_left _ _) _)⟩
 
 end Stirring

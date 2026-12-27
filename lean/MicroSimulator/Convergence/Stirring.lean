@@ -330,8 +330,8 @@ theorem exists_run_near (sound : model.isSound) (answers : model.answers)
         {U : ℕ → g.shape.Face → ℝ} {Q : ℕ → g.shape.Sites → ℝ} {Z : ℕ → Number start → ℝ},
           d ≤ d₀ → cells.IsRun axis g o held (fun n c => siteWeightAt g o c (Z n)) H G R d Δt N
             fed U Q Z (fun _ => 0) → ∀ n ≤ N, ‖Z n - numbersOf (motion.cell (n * Δt))‖ ≤ ε ∧
-              ‖(fun c => g.siteRead (siteWeightAt g o c (Z n)) (U n)) -
-                seenAt (start.t + n * Δt) (numbersOf (motion.cell (n * Δt)))‖ ≤ ε + B * q ^ n := by
+              (n < N → ‖(fun c => g.siteRead (siteWeightAt g o c (Z n)) (U n)) -
+                seenAt (start.t + n * Δt) (numbersOf (motion.cell (n * Δt)))‖ ≤ ε + B * q ^ n) := by
   have law : Integrates T (fun t => (numbersOf (motion.cell t) : Number start → ℝ)) fun t =>
       changeAt (start.t + t) ((0, numbersOf (motion.cell t)) : Sensed start) :=
     integrates_pi.mpr fun j => numbers_isSolution solves inRange.unpressed T_nonneg

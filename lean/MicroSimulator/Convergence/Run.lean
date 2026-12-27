@@ -149,11 +149,11 @@ theorem exists_run_near_signals (sound : model.isSound) (answers : model.answers
           a ≤ alike.t → alike.t + record.N * Δt ≤ b →
           (∀ k, (∏ a, g.h a) * ∑ i, |record.c 0 k i - g.siteMean o (start.c k) i| ≤ d₀) →
           ∀ n ≤ record.N, ‖record.Z n - numbersOf (motion.cell (n * Δt))‖ ≤ ε ∧
-            ‖record.reads n - seenAt (start.t + n * Δt) (numbersOf (motion.cell (n * Δt)))‖ ≤
-              ε + B * q ^ n ∧
+            (n < record.N → ‖record.reads n - seenAt (start.t + n * Δt)
+              (numbersOf (motion.cell (n * Δt)))‖ ≤ ε + B * q ^ n) ∧
             (∀ k, (∏ a, g.h a) * ∑ i,
               |record.c n k i - g.siteMean o (motion.c (n * Δt) k).fst i| ≤ ε) ∧
-            (n < record.N → ‖record.hear n - heardOf motion (n * Δt)‖ ≤ ε) := by
+            ‖record.hear n - heardOf motion (n * Δt)‖ ≤ ε := by
   have T_nonneg := T_pos.le
   have bounded := model.isBounded_of_answers answers
   have finite := isFiniteMeasure_of_answers answers
