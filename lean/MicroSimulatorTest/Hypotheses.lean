@@ -563,8 +563,10 @@ theorem closedBox_isLaidOver : closedBox.IsLaidOver 0 sealed nofun nofun 0 where
   rim x _ _ _ _ := .inl (closedBox_isNearWall x)
   port x up carries edge := by
     have none : ∀ (x : closedBox.shape.Face) (up : Bool), closedBox.carries x →
-        Shape.step x (x.1, up) ≠ none := by decide
+        (if up then closedBox.shape.upperSite x.1 x.2 else closedBox.shape.lowerSite x.1 x.2) ≠
+          none := by decide
     exact absurd edge (none x up carries)
+  along _ := nofun
 
 /-- A solve over it that finds no flow. -/
 example : closedBox.IsSolveOver 0 sealed nofun nofun 0 0 0 0 0 0 3 3 0 0 0 where
@@ -582,6 +584,25 @@ example : closedBox.IsSolveOver 0 sealed nofun nofun 0 0 0 0 0 0 3 3 0 0 0 where
         side.elim (0 : ℝ) (0 : closedBox.shape.Sites → ℝ) = 0 := by cases side <;> rfl
     simp [FluidGrid.force, unpushed, none]
   leaks := by simp [FluidGrid.leak]
+
+/-- Still fluid solves the shallow flow in it. -/
+example : closedBox.IsShallowSolve 0 sealed nofun (fun _ => 1) (fun _ => 0) (fun _ => 1) 0 0 0
+    0 where
+  h_pos _ := one_pos
+  fills := closedBox_isLaidOver.toFills
+  m_pos _ _ := one_pos
+  resists _ _ _ _ := by simp
+  pushed _ _ _ _ _ := by simp
+  conserves := by
+    have still : closedBox.shallowVelocity (fun _ => 1) 0 0 0 = 0 := by
+      funext x
+      have none (side : Option closedBox.shape.Sites) :
+          side.elim (0 : ℝ) (0 : closedBox.shape.Sites → ℝ) = 0 := by cases side <;> rfl
+      have unpushed : closedBox.meanBeside 0 x = 0 := by
+        unfold FluidGrid.meanBeside
+        split <;> simp
+      simp [FluidGrid.shallowVelocity, FluidGrid.force, FluidGrid.halvesBeside, none, unpushed]
+    rw [still, Matrix.mulVec_zero]
 
 /-- A cell that reads the whole of the box evenly. -/
 noncomputable def evenly : Kernel sealed where

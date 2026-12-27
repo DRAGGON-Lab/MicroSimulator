@@ -323,8 +323,7 @@ theorem exists_sum_meanBeside_le (bounded : Bornology.IsBounded device.Ω)
       (none : (if up then g.shape.upperSite a i else g.shape.lowerSite a i) = Option.none)
       (i_eq : (⟨a, i⟩ : g.shape.Face) = g.sideOf t (a, up)) :
       g.tile o t ⊆ Metric.cthickening (∑ a, g.h a) ports := by
-    obtain ⟨j, _, _, there⟩ := laid.port ⟨a, i⟩ up carries
-      (step_eq_none laid.deep (laid.clear _ carries) up none)
+    obtain ⟨j, _, there⟩ := laid.port ⟨a, i⟩ up carries none
     intro y y_mem
     refine Metric.mem_cthickening_of_dist_le y (g.onFace o ⟨a, i⟩ middle) _ _
       (mem_iUnion.mpr ⟨j, there middle⟩) ?_

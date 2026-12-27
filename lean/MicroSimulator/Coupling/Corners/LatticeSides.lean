@@ -137,9 +137,8 @@ theorem exists_backs (laid : g.IsLaidOver o device axis P held)
       · next none =>
         simp only [iff_true]
         by_contra carries
-        obtain ⟨p, -, -, inside⟩ :=
-          laid.port (g.sideFace i d) d.2 ((Bool.not_eq_false _).mp carries)
-          (step_sideOf last)
+        obtain ⟨p, -, inside⟩ := laid.port (g.sideFace i d) d.2
+          ((Bool.not_eq_false _).mp carries) (side_eq_none (step_sideOf last))
         have : ∃ p, lies i d p := ⟨p, (Bool.not_eq_false _).mp carries, inside⟩
         simp [port, this] at none
 

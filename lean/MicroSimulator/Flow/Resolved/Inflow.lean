@@ -1,6 +1,7 @@
 module
 
-public import MicroSimulator.Flow.Resolved.Corners /- IsLaidOver -/
+public import MicroSimulator.Flow.Resolved.Fills /- Fills -/
+public import MicroSimulator.Flow.Resolved.Forcing /- force -/
 
 /-!
 # What comes in through a port of a grid
@@ -8,10 +9,10 @@ public import MicroSimulator.Flow.Resolved.Corners /- IsLaidOver -/
 A port that states a speed takes whatever pressure delivers it. A solve is then known by what it
 brings in through the port, `FluidGrid.inflow`: the velocities of the faces that lie in the port,
 times their area, into the device. It is also the work that a unit pressure in the port does on the
-velocities, `IsLaidOver.work_held`. So a pressure does no work on velocities that bring in nothing.
+velocities, `Fills.work_held`. So a pressure does no work on velocities that bring in nothing.
 
 The means of a test velocity over the faces bring in exactly what the velocity does, on a grid of
-any spacing, `IsLaidOver.inflow_faceMean`. By the divergence theorem both are the integral of the
+any spacing, `Fills.inflow_faceMean`. By the divergence theorem both are the integral of the
 velocity against the slope of a field that is one in the port and zero in the others.
 -/
 
@@ -105,21 +106,20 @@ theorem force_one (clear : ∀ x, g.carries x → g.isClear x) (x : g.shape.Face
     change 0 = ∑ t, g.G x t * 1
     exact (Finset.sum_eq_zero fun t _ => by simp [G, D, carries]).symm
 
-namespace IsLaidOver
+namespace Fills
 
-variable {axis : σ → Fin 3} {P : σ → ℝ} {held : g.shape.Face → ℝ}
-  (laid : g.IsLaidOver o device axis P held) (h_pos : ∀ a, 0 < g.h a)
-include laid
+variable {P : σ → ℝ} {held : g.shape.Face → ℝ} (fills : g.Fills o device P held)
+  (h_pos : ∀ a, 0 < g.h a)
+include fills
 
 /-- A pressure held outside does nothing to a face within the grid, and the others lie in ports. -/
-private theorem within_or_at_port {x : g.shape.Face} (carries : g.carries x) :
+theorem within_or_at_port {x : g.shape.Face} (carries : g.carries x) :
     (∀ held : g.shape.Face → ℝ, g.force 0 held 0 x = 0) ∨
       ∃ i, held x = P i ∧ ∀ θ, g.onFace o x θ ∈ device.port i := by
   by_cases edge : ∃ up : Bool,
       (if up then g.shape.upperSite x.1 x.2 else g.shape.lowerSite x.1 x.2) = none
   · obtain ⟨up, none⟩ := edge
-    obtain ⟨i, -, holds, there⟩ := laid.port x up carries
-      (step_eq_none laid.deep (laid.clear x carries) up none)
+    obtain ⟨i, holds, there⟩ := fills.port x up carries none
     exact .inr ⟨i, holds, there⟩
   · push Not at edge
     have low := edge false
@@ -139,7 +139,7 @@ theorem work_held (apart : ∀ i k, i ≠ k → Disjoint (device.port i) (device
   by_cases carries : g.carries x
   swap
   · simp [force, carries]
-  rcases laid.within_or_at_port carries with nothing | ⟨i, holds, there⟩
+  rcases fills.within_or_at_port carries with nothing | ⟨i, holds, there⟩
   · simp [nothing]
   have own : g.atPort o device i x = 1 := ite_eq_left there
   have other {k : σ} (ne : k ≠ i) : g.atPort o device k x = 0 :=
@@ -156,28 +156,28 @@ theorem work_held (apart : ∀ i k, i ≠ k → Disjoint (device.port i) (device
 would push by a force that does work on what velocities bring in alone. -/
 theorem relevel (apart : ∀ i k, i ≠ k → Disjoint (device.port i) (device.port k)) {F : Finset σ}
     (closed : ∀ i ∉ F, device.port i = ∅) (P' : σ → ℝ) :
-    ∃ held' : g.shape.Face → ℝ, g.IsLaidOver o device axis P' held' ∧
+    ∃ held' : g.shape.Face → ℝ, g.Fills o device P' held' ∧
       ∀ U : g.shape.Face → ℝ, (∏ a, g.h a) * ∑ x, U x * (g.force 0 held 0 x - g.force 0 held' 0 x) =
         ∑ i ∈ F, (P i - P' i) * g.inflow o device i U := by
   let held' (x : g.shape.Face) : ℝ := held x + ∑ i ∈ F, (P' i - P i) * g.atPort o device i x
-  have laid' : g.IsLaidOver o device axis P' held' :=
-    { laid with
+  have fills' : g.Fills o device P' held' :=
+    { fills with
       port := fun x up carries none => by
-        obtain ⟨i, axis_eq, holds, there⟩ := laid.port x up carries none
+        obtain ⟨i, holds, there⟩ := fills.port x up carries none
         have i_mem : i ∈ F := by
           by_contra i_notMem
           simpa [closed i i_notMem] using there 0
         have own : g.atPort o device i x = 1 := ite_eq_left there
         have other (k : σ) (ne : k ≠ i) : g.atPort o device k x = 0 :=
           ite_eq_right fun all => disjoint_left.mp (apart k i ne) (all 0) (there 0)
-        refine ⟨i, axis_eq, ?_, there⟩
+        refine ⟨i, ?_, there⟩
         simp only [held']
         rw [Finset.sum_eq_single i (fun k _ ne => by rw [other k ne, mul_zero])
           fun i_notMem => absurd i_mem i_notMem, own, holds]
         ring }
-  refine ⟨held', laid', fun U => ?_⟩
-  simp only [mul_sub, Finset.sum_sub_distrib, sub_mul, laid.work_held apart closed U,
-    laid'.work_held apart closed U]
+  refine ⟨held', fills', fun U => ?_⟩
+  simp only [mul_sub, Finset.sum_sub_distrib, sub_mul, fills.work_held apart closed U,
+    fills'.work_held apart closed U]
 
 include h_pos
 
@@ -202,7 +202,7 @@ theorem inflow_faceMean [DecidableEq σ] {i : σ} {χ : ℝ³ → ℝ}
     by_cases carries : g.carries x
     swap
     · simp [force, carries]
-    rcases laid.within_or_at_port carries with nothing | ⟨k, -, there⟩
+    rcases fills.within_or_at_port carries with nothing | ⟨k, -, there⟩
     · simp [nothing]
     obtain ⟨_, at_port⟩ := one.at_port
     have level (j : σ) {y : ℝ³} (y_mem : y ∈ device.port j) :
@@ -221,7 +221,7 @@ theorem inflow_faceMean [DecidableEq σ] {i : σ} {χ : ℝ³ → ℝ}
     ring
   have turned : ∑ x, g.faceMean o (fun a x => ψ x a) x * g.force 0 1 0 x =
       -∑ t, (g.D *ᵥ g.faceMean o fun a x => ψ x a) t := by
-    simp only [force_one laid.clear]
+    simp only [force_one fills.clear]
     change _ ⬝ᵥ g.G *ᵥ 1 = _
     rw [G, neg_mulVec, dotProduct_neg, mulVec_transpose, dotProduct_comm, ← dotProduct_mulVec]
     simp [dotProduct]
@@ -240,22 +240,13 @@ theorem inflow_faceMean [DecidableEq σ] {i : σ} {χ : ℝ³ → ℝ}
       (fun t _ t' _ other => disjoint_tile h_pos other) fun t _ => integrable.integrableOn,
       ← Finset.sum_subset (Finset.subset_univ F) fun t _ t_notMem => ?_, Finset.mul_sum]
     · refine Finset.sum_congr rfl fun t t_mem => ?_
-      rw [laid.D_mulVec_faceMean_apply h_pos (smooth.of_le (by simp)) compact still
+      rw [fills.D_mulVec_faceMean_apply h_pos (smooth.of_le (by simp)) compact still
         (Finset.mem_filter.mp t_mem).2, prod_mul_integral_placeIn h_pos t continuous_div]
     · have solid : ¬g.fluid t := by simpa [F] using t_notMem
       change ∑ x, g.D t x * _ = 0
       exact Finset.sum_eq_zero fun x _ => by simp [D, solid]
-  have filled : (⋃ t ∈ F, g.tile o t : Set ℝ³) =ᵐ[volume] device.Ω := by
-    refine Filter.EventuallyLE.antisymm (Filter.Eventually.of_forall
-      (iUnion₂_subset fun t t_mem => laid.inside t (Finset.mem_filter.mp t_mem).2)) ?_
-    have edges : (⋃ t ∈ F, closure (g.tile o t) : Set ℝ³) =ᵐ[volume] ⋃ t ∈ F, g.tile o t :=
-      Filter.EventuallyEqSet.countable_bUnion F.countable_toSet fun t _ =>
-        closure_ae_eq_of_null_frontier volume_frontier_boxRegion
-    refine Filter.EventuallyLE.trans (.of_forall fun x x_mem => ?_) edges.le
-    obtain ⟨t, fluid, near⟩ := laid.covers x x_mem
-    exact mem_iUnion₂.mpr ⟨t, Finset.mem_filter.mpr ⟨Finset.mem_univ t, fluid⟩, near⟩
   rw [inflow, Finset.sum_congr rfl fun x _ => each x, turned, mul_neg, sites,
-    setIntegral_congr_set filled]
+    setIntegral_congr_set fills.iUnion_tile_ae_eq]
   refine congrArg Neg.neg (setIntegral_congr_fun device.open_Ω.measurableSet fun x x_mem => ?_)
   have none := test.incompressible x x_mem
   have dχ := smooth_χ.differentiable (by simp) x
@@ -270,6 +261,6 @@ theorem inflow_faceMean [DecidableEq σ] {i : σ} {χ : ℝ³ → ℝ}
     rw [gradient_apply]
     simp [mul_comm]
 
-end IsLaidOver
+end Fills
 
 end MicroSimulator.FluidGrid

@@ -21,7 +21,7 @@ faces, `converges_to_weak_flows`. The test velocity is found first and the grid 
 A port may state a speed in place of a pressure. A solve then holds whatever pressure there brings
 in what is stated, and nothing is known of this pressure. The test velocity is made to bring in the
 same, with small shares of a few others, `Device.exists_carriers`. The means over the faces bring in
-exactly what it does, `IsLaidOver.inflow_faceMean`, so the unknown pressure works on no more than
+exactly what it does, `Fills.inflow_faceMean`, so the unknown pressure works on no more than
 what the solve brings in amiss.
 
 A solve conserves volume and brings in what is stated only up to a tolerance. Its pressure works on
@@ -158,7 +158,7 @@ private theorem exists_near_weak_flow [DecidableEq σ] {T : Finset σ} (snug : d
   let lag' (x : g.shape.Face) : ℝ := lag x + (g.force 0 held 0 x - g.force 0 held' 0 x)
   have solve' : g.IsSolveOver o device axis P₁ d s drag held' pushes lag' H δ e U Q :=
     { solve with
-      laid := laid'
+      laid := { solve.laid with toFills := laid' }
       balance := fun x carries => by
         refine le_of_eq_of_le (congrArg abs ?_) (solve.balance x carries)
         rw [force_split held held' pushes x]

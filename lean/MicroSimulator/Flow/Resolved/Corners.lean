@@ -1,5 +1,6 @@
 module
 
+public import MicroSimulator.Flow.Resolved.Fills /- Fills -/
 public import MicroSimulator.Flow.Resolved.Stress /- energy_le_of_stress -/
 public import MicroSimulator.Flow.Resolved.Tiles /- sum_faces_le -/
 public import MicroSimulator.Flow.Stokes.Blend /- blend -/
@@ -41,22 +42,6 @@ local notation "I" => unitInterval
 
 namespace MicroSimulator
 
-/-- **A coordinate of the unit cube is one half in the mean.** -/
-theorem Cube.integral_coordinate (b : Fin 3) : ∫ θ : Fin 3 → I, (θ b : ℝ) = 1 / 2 := by
-  have half : ∫ s : I, (s : ℝ) = 1 / 2 := by
-    have := Cube.integral_deriv_eq_sub (f := fun s => s ^ 2 / 2) (f' := fun s => s)
-      (fun s _ => by simpa using ((hasDerivWithinAt_id s (Icc 0 1)).fun_pow 2).div_const 2)
-      continuousOn_id
-    rw [this]
-    norm_num
-  have integrable : Integrable fun θ : Fin 3 → I => (θ b : ℝ) :=
-    .of_bound (continuous_subtype_val.comp (continuous_apply b)).aestronglyMeasurable 1
-      (.of_forall fun θ => by
-      rw [Real.norm_of_nonneg (θ b).2.1]
-      exact (θ b).2.2)
-  rw [← Cube.integral_integral_update b integrable]
-  simp [half]
-
 namespace FluidGrid
 
 variable {σ : Type*} {device : Device σ} {axis : σ → Fin 3} {P : σ → ℝ} {g : FluidGrid ℝ}
@@ -66,21 +51,12 @@ variable {σ : Type*} {device : Device σ} {axis : σ → Fin 3} {P : σ → ℝ
 def IsNearWall (g : FluidGrid ℝ) (device : Device σ) (x : ℝ³) : Prop :=
   ∃ w ∈ closure device.wall, dist x w ≤ 2 * ∑ axis, g.h axis
 
-/-- **A grid is laid over a device**: its fluid sites lie in the device and fill it, its open faces
-at the edge of the grid lie in the ports, and its closed faces lie on the walls. -/
+/-- **A grid is laid over a device** for a resolved flow: it fills the device, viscosity acts along
+every axis, and next to where a face has no neighbor there is a wall or a port. -/
 structure IsLaidOver (g : FluidGrid ℝ) (o : ℝ³) (device : Device σ) (axis : σ → Fin 3) (P : σ → ℝ)
-    (held : g.shape.Face → ℝ) : Prop where
+    (held : g.shape.Face → ℝ) : Prop extends g.Fills o device P held where
   /-- viscosity acts along every axis -/
   deep : ∀ a, 1 < g.shape.dim a
-  /-- no solid stands beside a face that carries flow -/
-  clear : ∀ x, g.carries x → g.isClear x
-  /-- the fluid sites lie in the device -/
-  inside : ∀ t, g.fluid t → g.tile o t ⊆ device.Ω
-  /-- they fill it -/
-  covers : ∀ x ∈ device.Ω, ∃ t, g.fluid t ∧ x ∈ closure (g.tile o t)
-  /-- a closed side of a fluid site is a wall -/
-  closed : ∀ t d, g.fluid t → g.carries (g.sideOf t d) = false →
-    ∀ θ, g.onFace o (g.sideOf t d) θ ∈ closure device.wall
   /-- a face beside one that carries no flow is near a wall -/
   beside : ∀ x d y, g.carries x → Shape.step x d = some y → g.carries y = false →
     ∀ θ, g.IsNearWall device (g.onFace o x θ)
@@ -88,77 +64,19 @@ structure IsLaidOver (g : FluidGrid ℝ) (o : ℝ³) (device : Device σ) (axis 
   rim : ∀ x d, g.carries x → Shape.step x d = none → d.1 ≠ x.1 →
     (∀ θ, g.IsNearWall device (g.onFace o x θ)) ∨ ∃ i, axis i = d.1 ∧
       ∀ θ, g.onFace o x (Function.update θ d.1 (if d.2 then 1 else 0)) ∈ device.port i
-  /-- an open face at the edge of the grid lies in a port, whose pressure is held there -/
-  port : ∀ x up, g.carries x → Shape.step x (x.1, up) = none →
-    ∃ i, axis i = x.1 ∧ held x = P i ∧ ∀ θ, g.onFace o x θ ∈ device.port i
+  /-- the fluid crosses a port along its axis -/
+  along : ∀ x i, g.carries x → (∀ θ, g.onFace o x θ ∈ device.port i) → axis i = x.1
 
 namespace IsLaidOver
 
 variable (laid : g.IsLaidOver o device axis P held)
 include laid
 
-/-- The places of a fluid site lie in the device or in its boundary. -/
-theorem placeIn_mem (h_pos : ∀ a, 0 < g.h a) {t : g.shape.Sites} (fluid : g.fluid t)
-    (θ : Fin 3 → I) : placeIn g.h o (Lattice.coordinate t) θ ∈ closure device.Ω :=
-  closure_mono (laid.inside t fluid) (placeIn_mem_closure_tile h_pos t θ)
-
-/-- So do those of a face that carries flow. -/
+/-- The places of a face that carries flow lie in the device or in its boundary. -/
 theorem onFace_mem (h_pos : ∀ a, 0 < g.h a) {x : g.shape.Face} (carries : g.carries x)
     (θ : Fin 3 → I) : g.onFace o x θ ∈ closure device.Ω := by
   obtain ⟨t, d, fluid, rfl⟩ := exists_side laid.deep (laid.clear x carries)
   exact closure_mono (laid.inside t fluid) (onFace_sideOf_mem h_pos t d θ)
-
-/-- **A velocity that is nothing at the walls meets the grid**: it crosses no closed face. -/
-theorem meets (h_pos : ∀ a, 0 < g.h a) {φ : ℝ³ → ℝ³}
-    (still : ∀ x ∈ closure device.wall, φ x = 0) :
-    g.Meets o (closure device.Ω) fun a x => φ x a :=
-  {
-    inside := fun _ fluid _ => .of_forall fun _ _ => laid.placeIn_mem h_pos fluid _
-    below := fun t a fluid idle => .of_forall fun θ =>
-      congrArg (fun v : ℝ³ => v a) (still _ (laid.closed t (a, false) fluid idle θ))
-    above := fun t a fluid idle => .of_forall fun θ =>
-      congrArg (fun v : ℝ³ => v a) (still _ (laid.closed t (a, true) fluid idle θ)) }
-
-/-- **The divergence of the means over the faces** of a fluid site is the mean of the divergence
-over the site, for a smooth velocity that is nothing at the walls. -/
-theorem D_mulVec_faceMean_apply (h_pos : ∀ a, 0 < g.h a) {φ : ℝ³ → ℝ³} (smooth : ContDiff ℝ 1 φ)
-    (compact : HasCompactSupport φ) (still : ∀ x ∈ closure device.wall, φ x = 0)
-    {t : g.shape.Sites} (fluid : g.fluid t) : (g.D *ᵥ g.faceMean o fun a x => φ x a) t =
-      ∫ θ, div φ (placeIn g.h o (Lattice.coordinate t) θ) := by
-  have φ_continuous : Continuous φ := smooth.continuous
-  have slope_continuous : Continuous (velocityGradient φ) := continuous_velocityGradient smooth
-  obtain ⟨A₀, le₀⟩ := compact.exists_bound_of_continuous smooth.continuous
-  obtain ⟨A₁, le₁⟩ := (hasCompactSupport_velocityGradient compact).exists_bound_of_continuous
-    slope_continuous
-  refine FluidGrid.D_mulVec_faceMean_apply (slope := fun a x => velocityGradient φ x a a) (A₀ := A₀)
-    (A₁ := A₁) isClosed_closure.measurableSet h_pos (laid.meets h_pos still)
-    (fun a x _ => ?_) (fun a => by fun_prop) (fun a => by fun_prop)
-    (fun a x _ => (PiLp.norm_apply_le (φ x) a).trans (le₀ x))
-    (fun a x _ => (PiLp.norm_apply_le (velocityGradient φ x a) a).trans
-      ((PiLp.norm_apply_le (velocityGradient φ x) a).trans (le₁ x))) fluid
-  have line : HasDerivAt (fun r : ℝ => x + r • unitAxis a) (unitAxis a) 0 := by
-    simpa using ((hasDerivAt_id (0 : ℝ)).smul_const (unitAxis a)).const_add x
-  have outer : HasFDerivAt φ (fderiv ℝ φ x) (x + (0 : ℝ) • unitAxis a) := by
-    simpa using (smooth.differentiable one_ne_zero x).hasFDerivAt
-  have whole := outer.comp_hasDerivAt (0 : ℝ) line
-  exact ((EuclideanSpace.proj a : ℝ³ →L[ℝ] ℝ).hasFDerivAt.comp_hasDerivAt (0 : ℝ)
-    whole).hasDerivWithinAt
-
-/-- **The means of a test velocity over the faces have no divergence on the grid.** -/
-theorem D_mulVec_faceMean (h_pos : ∀ a, 0 < g.h a) {φ : ℝ³ → ℝ³} (test : device.IsTestVelocity φ) :
-    g.D *ᵥ g.faceMean o (fun a x => φ x a) = 0 := by
-  have smooth : ContDiff ℝ 1 φ := test.smooth.of_le (by simp)
-  funext t
-  by_cases fluid : g.fluid t
-  · rw [laid.D_mulVec_faceMean_apply h_pos smooth test.compact (fun _ => test.eq_zero) fluid]
-    -- there is none in the device, and so none on its boundary
-    have slope_continuous : Continuous (velocityGradient φ) := continuous_velocityGradient smooth
-    have none : Continuous fun x => ∑ a, velocityGradient φ x a a := by fun_prop
-    exact integral_eq_zero_of_ae (.of_forall fun θ => closure_minimal (s := device.Ω)
-      (t := {x | ∑ a, velocityGradient φ x a a = 0}) (fun y y_mem => test.incompressible y y_mem)
-        (isClosed_eq none continuous_const) (laid.placeIn_mem h_pos fluid θ))
-  · change ∑ x, g.D t x * _ = 0
-    exact Finset.sum_eq_zero fun x _ => by simp [D, fluid]
 
 end IsLaidOver
 
@@ -222,7 +140,8 @@ theorem isStress_stressError (laid : g.IsLaidOver o device axis P held) (h_pos :
       simp [(laid.deep d.1).ne', port, across] at none
     obtain ⟨a, up⟩ := d
     obtain rfl : a = x.1 := own
-    obtain ⟨i, axis_eq, _, there⟩ := laid.port x up carries port
+    obtain ⟨i, _, there⟩ := laid.port x up carries (side_eq_none port)
+    have axis_eq := laid.along x i carries there
     have still : S (g.betweenAt o x (x.1, up)) x.1 x.1 = 0 := by
       rw [← axis_eq]
       refine free i _ (there middle) _ ?_
@@ -417,35 +336,6 @@ private theorem norm_central_sub_le {F : Type*} [NormedAddCommGroup F] [NormedSp
   rwa [step, map_smul, norm_smul, PiLp.norm_single, norm_one, mul_one,
     Real.norm_of_nonneg h_pos.le] at change
 
-/-- A shift moves a coordinate by one. -/
-private theorem coordinate_shift {nx ny nz : ℕ} {i k : Lattice nx ny nz} {a : Fin 3} {up : Bool}
-    (shifted : Lattice.shift i a up = some k) : if up then
-      Lattice.coordinate k a = Lattice.coordinate i a + 1 else
-        Lattice.coordinate k a + 1 = Lattice.coordinate i a := by
-  obtain ⟨a₀, a₁, a₂⟩ := i
-  fin_cases a <;> simp only [Lattice.shift, Option.map_eq_some_iff] at shifted <;>
-    obtain ⟨m, step, rfl⟩ := shifted <;> exact finShift_eq_some.mp step
-
-/-- A face without a site on one side has no face beyond it there. -/
-theorem step_eq_none {x : g.shape.Face} (deep : ∀ a, 1 < g.shape.dim a)
-    (clear : g.isClear x) (up : Bool)
-    (none : (if up then g.shape.upperSite x.1 x.2 else g.shape.lowerSite x.1 x.2) = none) :
-    Shape.step x (x.1, up) = Option.none := by
-  obtain ⟨t, ⟨a, side⟩, _, rfl⟩ := exists_side deep clear
-  cases moved : Shape.step (g.sideOf t (a, side)) (a, up) with
-  | none => exact moved
-  | some y =>
-    exfalso
-    obtain ⟨k, shifted, rfl⟩ := Option.map_eq_some_iff.mp moved
-    have next := coordinate_shift shifted
-    obtain ⟨⟨c, c_lt⟩, ⟨b, b_lt⟩, ⟨e, e_lt⟩⟩ := t
-    obtain ⟨⟨c', c'_lt⟩, ⟨b', b'_lt⟩, ⟨e', e'_lt⟩⟩ := k
-    cases up <;> cases side <;> simp only [sideOf, ↓reduceIte, Bool.false_eq_true,
-      Shape.lowerSite_upperFace, Shape.upperSite_lowerFace, reduceCtorEq] at none next <;>
-    fin_cases a <;> simp [Shape.lowerFace, Shape.upperFace, Shape.lowerSite, Shape.upperSite,
-      Shape.siteOf, Lattice.coordinate, Shape.dim, Shape.faceDim, sideOf]
-        at none next c'_lt b'_lt e'_lt <;> grind
-
 /-- **The pressure on a side of a face**, which is that at the center of the site there or that of
 the port. -/
 private theorem pressure_beside (laid : g.IsLaidOver o device axis P held) (h_pos : ∀ a, 0 < g.h a)
@@ -456,8 +346,7 @@ private theorem pressure_beside (laid : g.IsLaidOver o device axis P held) (h_po
         π (along (g.onFace o x middle) (x.1, up) (g.h x.1 / 2)) := by
   cases beside : (if up then g.shape.upperSite x.1 x.2 else g.shape.lowerSite x.1 x.2) with
   | none =>
-    obtain ⟨i, _, holds, there⟩ := laid.port x up carries
-      (step_eq_none laid.deep (laid.clear x carries) up beside)
+    obtain ⟨i, holds, there⟩ := laid.port x up carries beside
     refine holds.trans (at_port i _ (there middle) _ ?_).symm
     rw [dist_along, abs_of_pos (half_pos (h_pos x.1))]
     exact (half_le_self (h_pos _).le).trans
@@ -1009,20 +898,20 @@ theorem IsSolveOver.near {g : FluidGrid ℝ} {o : ℝ³} {P' Δ : σ → ℝ} {d
   let q (t : g.shape.Sites) : ℝ := ψ (g.centerOf o t)
   have δ_nonneg : 0 ≤ δ := (Finset.sum_nonneg fun a _ => (solve.h_pos a).le).trans solve.h_le
   have ported (x : g.shape.Face) (up : Bool) (carries : g.carries x)
-      (edge : Shape.step x (x.1, up) = none) : ∃ i, axis i = x.1 ∧ held x = P i ∧
-        added x = Δ i ∧ ∀ θ, g.onFace o x θ ∈ device.port i := by
-    obtain ⟨i, along, level, on⟩ := solve.laid.port x up carries edge
-    exact ⟨i, along, level, at_port i _ (on middle) _ (by simpa using δ_nonneg), on⟩
+      (edge : (if up then g.shape.upperSite x.1 x.2 else g.shape.lowerSite x.1 x.2) = none) :
+      ∃ i, held x = P i ∧ added x = Δ i ∧ ∀ θ, g.onFace o x θ ∈ device.port i := by
+    obtain ⟨i, level, on⟩ := solve.laid.port x up carries edge
+    exact ⟨i, level, at_port i _ (on middle) _ (by simpa using δ_nonneg), on⟩
   have laid_added : g.IsLaidOver o device axis Δ added :=
     { solve.laid with
       port := fun x up carries edge => by
-        obtain ⟨i, along, _, level, on⟩ := ported x up carries edge
-        exact ⟨i, along, level, on⟩ }
+        obtain ⟨i, _, level, on⟩ := ported x up carries edge
+        exact ⟨i, level, on⟩ }
   refine ⟨held + added, Q + q, { solve with
     laid := { solve.laid with
       port := fun x up carries edge => by
-        obtain ⟨i, along, level, level', on⟩ := ported x up carries edge
-        exact ⟨i, along, by rw [Pi.add_apply, level, level', P'_eq], on⟩ }
+        obtain ⟨i, level, level', on⟩ := ported x up carries edge
+        exact ⟨i, by rw [Pi.add_apply, level, level', P'_eq], on⟩ }
     h_le := solve.h_le.trans (by linarith)
     dragged := fun x carries => ?_
     pushed := fun x carries => ?_

@@ -12,7 +12,9 @@ public import MicroSimulator.Flow.Resolved.Convergence
 public import MicroSimulator.Flow.Resolved.Corners
 public import MicroSimulator.Flow.Resolved.DiscretePoiseuille
 public import MicroSimulator.Flow.Resolved.Divergence
+public import MicroSimulator.Flow.Resolved.Extend
 public import MicroSimulator.Flow.Resolved.FaceMean
+public import MicroSimulator.Flow.Resolved.Fills
 public import MicroSimulator.Flow.Resolved.Forcing
 public import MicroSimulator.Flow.Resolved.Inflow
 public import MicroSimulator.Flow.Resolved.Momentum
@@ -30,11 +32,13 @@ public import MicroSimulator.Flow.Resolved.WeakConvergence
 public import MicroSimulator.Flow.Resolved.WeightedContinuity
 public import MicroSimulator.Flow.Shallow.BrinkmanChannel
 public import MicroSimulator.Flow.Shallow.BrinkmanClosure
+public import MicroSimulator.Flow.Shallow.Convergence
 public import MicroSimulator.Flow.Shallow.Equation
 public import MicroSimulator.Flow.Shallow.FaceFlux
 public import MicroSimulator.Flow.Shallow.Lubrication
 public import MicroSimulator.Flow.Shallow.PlanePoiseuille
 public import MicroSimulator.Flow.Shallow.System
+public import MicroSimulator.Flow.Shallow.WeakFlow
 public import MicroSimulator.Flow.Steady.AmongBodies
 public import MicroSimulator.Flow.Steady.Balance
 public import MicroSimulator.Flow.Steady.Crowded
@@ -82,6 +86,11 @@ fluid, `Stokes.Squeeze`: a motion is continued through the ports, `Mirror`, read
 moved a little, `Displaced`, and smoothed, `Smear`. `Stokes.Sides` finds how to draw them off
 wherever each wall is entered from one side at most along every axis, and `Stokes.Blocks` reduces
 that, for a region made of boxes, to its corners.
+
+`Shallow.Convergence` proves the same of the shallow solver. The velocities on the faces are
+extended linearly over the sites, `Resolved.Extend`, which makes of them a flow through any device
+that the grid fills, `Resolved.Fills`. So the weak law of the shallow flow, `Shallow.WeakFlow`,
+holds against the error of the solver itself, and the depth may jump.
 
 `Steady` proves that ports drive one steady flow through any device. `Resistance` is what holds the
 fluid back, with the motions that it admits, and `Balance` the flow that a force drives against it.
