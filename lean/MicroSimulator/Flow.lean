@@ -37,6 +37,7 @@ public import MicroSimulator.Flow.Shallow.Equation
 public import MicroSimulator.Flow.Shallow.FaceFlux
 public import MicroSimulator.Flow.Shallow.Lubrication
 public import MicroSimulator.Flow.Shallow.PlanePoiseuille
+public import MicroSimulator.Flow.Shallow.Pressure
 public import MicroSimulator.Flow.Shallow.System
 public import MicroSimulator.Flow.Shallow.WeakFlow
 public import MicroSimulator.Flow.Steady.AmongBodies
@@ -89,9 +90,10 @@ wherever each wall is entered from one side at most along every axis, and `Stoke
 that, for a region made of boxes, to its corners.
 
 `Shallow.Convergence` proves the same of the shallow solver. The velocities on the faces are
-extended linearly over the sites, `Resolved.Extend`, which makes of them a flow through any device
-that the grid fills, `Resolved.Fills`. So the weak law of the shallow flow, `Shallow.WeakFlow`,
-holds against the error of the solver itself, and the depth may jump.
+extended linearly over the sites, `Resolved.Extend`, of any device that the grid fills,
+`Resolved.Fills`. The weak law of the shallow flow, `Shallow.WeakFlow`, gives it a pressure,
+`Shallow.Pressure`, whose slope is compared with the error of the solver itself. So the depth may
+jump, and the solver may lose some volume.
 
 `Steady` proves that ports drive one steady flow through any device. `Resistance` is what holds the
 fluid back, with the motions that it admits, and `Balance` the flow that a force drives against it.

@@ -29,11 +29,10 @@ noncomputable def testFlows : Submodule ℝ (Lp ℝ³ 2 device.volume) :=
   device.testMotions.map pace.toLinearMap
 
 variable (device) in
-/-- **Test velocities come near every flow** through a device, in the mean square over the fluid.
-They are nothing near the walls, where a flow may slip. -/
+/-- **Test velocities come near every velocity that conserves volume** in a device, in the mean
+square over the fluid. They are nothing near the walls, where a flow may slip. -/
 def IsApproached : Prop :=
-  ∀ u ∈ device.boundedFlows.topologicalClosure,
-    device.inFluid u ∈ device.testFlows.topologicalClosure
+  ∀ u, device.Passes u → device.inFluid u ∈ device.testFlows.topologicalClosure
 
 /-- **Finitely many test velocities bring in whatever a flow does** that others approach, through
 the ports of `S`, with shares that are at most in proportion to what it brings in. -/

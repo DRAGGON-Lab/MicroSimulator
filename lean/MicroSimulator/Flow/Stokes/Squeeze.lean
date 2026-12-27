@@ -769,8 +769,7 @@ flow may slip along the walls and they do not. -/
 theorem isApproached_of_drawsOff (flush : device.Flush axis c) (draws : device.DrawsOff axis ν)
     (bounded : Bornology.IsBounded device.Ω) : device.IsApproached := by
   classical
-  intro u u_mem
-  have passes : device.Passes u := Flow.passes ⟨u, u_mem⟩
+  intro u passes
   let W : device.VelocityField := WithLp.toLp 2 (u, 0)
   refine Metric.mem_closure_iff.mpr fun ε ε_pos => ?_
   obtain ⟨φ, test, values, -⟩ := exists_test_near (W := W) passes flush draws bounded

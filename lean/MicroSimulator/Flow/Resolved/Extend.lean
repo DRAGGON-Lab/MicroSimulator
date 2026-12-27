@@ -1,22 +1,20 @@
 module
 
 public import MicroSimulator.Flow.Resolved.Inflow /- force_one, tile -/
-public import MicroSimulator.Flow.Steady.Driven /- entering -/
-public import MicroSimulator.Transport.Signals.Flows /- mem_flow -/
+public import MicroSimulator.Transport.Signals.Solutes /- contDiff_gradient -/
 
 /-!
-# Velocities of the faces as a flow
+# Velocities of the faces as a field
 
 A solver knows the velocity on the faces of a grid alone. This module makes a velocity field of
 them, `FluidGrid.extend`: within each site the component along an axis goes linearly from the
 velocity of the lower face to that of the upper.
 
-Where the faces of every site carry out as much as they carry in, the field is a flow through the
-device, `Fills.extendFlow_mem`. The components jump from one site to the next only where they
-run along the face between the two, so what leaves one site enters the other. The field brings in
-through a port what the faces there do, `integral_slope_extend`. So whatever a law of the model
-says against every flow, it says against this one, and a comparison of a solver with the model needs
-no more of the flow of the model than that it obeys the law.
+The components jump from one site to the next only where they run along the face between the two, so
+what leaves one site enters the other. So the slope of a smooth pressure does on the field what the
+ports do by their levels, less what the pressure makes of the volume that the sites gain or lose,
+`Fills.setIntegral_slope_extend`. A smooth field that is one at a port and zero at the others then
+bounds what the velocities bring in there, `exists_abs_inflow_le`.
 -/
 
 @[expose] public section
@@ -466,13 +464,14 @@ theorem Fills.abs_setIntegral_inner_extend_sub_le (fills : g.Fills o device P he
 
 /-! ### The field is a flow -/
 
-/-- **What the slope of a smooth field does to the velocities** that carry out of each site what
-they carry in: the work of the levels at which the field stands in the ports, with the sign
-turned. -/
+/-- **What the slope of a smooth field does to the velocities**: the work of the levels at which the
+field stands in the ports, with the sign turned, less what the field makes of the volume that the
+sites gain or lose. -/
 theorem Fills.setIntegral_slope_extend (fills : g.Fills o device P held) (h_pos : ∀ a, 0 < g.h a)
-    (idle : ∀ x, g.carries x = false → E x = 0) (conserves : g.D *ᵥ E = 0) {ψ : ℝ³ → ℝ}
+    (idle : ∀ x, g.carries x = false → E x = 0) {ψ : ℝ³ → ℝ}
     (test : device.untied.IsTestSolute P ψ) : ∫ x in device.Ω, ⟪∇ ψ x, g.extend o E x⟫ =
-      -((∏ a, g.h a) * ∑ x, E x * g.force 0 held 0 x) := by
+      -((∏ a, g.h a) * ∑ x, E x * g.force 0 held 0 x) -
+        ∑ t with g.fluid t, (g.D *ᵥ E) t * ∫ x in g.tile o t, ψ x := by
   let mean (x : g.shape.Face) : ℝ := ∫ θ, ψ (g.onFace o x θ)
   have slopes : Continuous (∇ ψ) := by
     unfold gradient
@@ -485,17 +484,17 @@ theorem Fills.setIntegral_slope_extend (fills : g.Fills o device P held) (h_pos 
     simp [idle x still]
   have each (t : g.shape.Sites) (t_mem : t ∈ Finset.univ.filter (g.fluid ·)) :
       ∫ x in g.tile o t, ⟪∇ ψ x, g.acrossSite o E t x⟫ =
-        (∏ a, g.h a) * (g.D *ᵥ (E * mean)) t := by
+        (∏ a, g.h a) * (g.D *ᵥ (E * mean)) t - (g.D *ᵥ E) t * ∫ x in g.tile o t, ψ x := by
     have fluid := (Finset.mem_filter.mp t_mem).2
-    rw [setIntegral_slope_acrossSite h_pos test.smooth, ← D_mulVec idle fluid, conserves,
+    rw [setIntegral_slope_acrossSite h_pos test.smooth, ← D_mulVec idle fluid,
       D_mulVec none fluid]
     simp [mean]
   have solid : ∑ t with g.fluid t, (g.D *ᵥ (E * mean)) t = ∑ t, (g.D *ᵥ (E * mean)) t :=
     Finset.sum_subset (Finset.subset_univ _) fun t _ t_notMem => by
       change ∑ x, g.D t x * _ = 0
       exact Finset.sum_eq_zero fun x _ => by simp [D, show ¬g.fluid t by simpa using t_notMem]
-  rw [Finset.sum_congr rfl each, ← Finset.mul_sum, solid, ← mul_neg]
-  congr 1
+  rw [Finset.sum_congr rfl each, Finset.sum_sub_distrib, ← Finset.mul_sum, solid, ← mul_neg]
+  congr 2
   have turned : ∑ x, (E * mean) x * g.force 0 1 0 x = -∑ t, (g.D *ᵥ (E * mean)) t := by
     simp only [force_one fills.clear]
     change _ ⬝ᵥ g.G *ᵥ 1 = _
@@ -516,70 +515,95 @@ theorem Fills.setIntegral_slope_extend (fills : g.Fills o device P held) (h_pos 
   rw [force_held _ carries, force_held _ carries, Pi.mul_apply, level, Pi.one_apply]
   ring
 
-/-- **The velocities as a flow.** -/
-noncomputable def extendFlow (g : FluidGrid ℝ) (o : ℝ³) (E : g.shape.Face → ℝ) (device : Device σ)
-    [IsFiniteMeasure device.volume] : Lp ℝ³ 2 device.volume :=
-  (MemLp.of_bound (μ := device.volume) (p := 2) measurable_extend.aestronglyMeasurable
-    (exists_norm_extend_le (g := g) (o := o) (E := E)).choose
-      (.of_forall (exists_norm_extend_le (g := g) (o := o) (E := E)).choose_spec)).toLp
+/-- What a bounded field makes of the lost volume is bounded by it. -/
+theorem abs_sum_D_mul_setIntegral_le (h_pos : ∀ a, 0 < g.h a) {ψ : ℝ³ → ℝ} {M : ℝ}
+    (ψ_le : ∀ x, |ψ x| ≤ M) : |∑ t with g.fluid t, (g.D *ᵥ E) t * ∫ x in g.tile o t, ψ x| ≤
+      M * ((∏ a, g.h a) * ∑ t, |(g.D *ᵥ E) t|) := by
+  have M_nonneg : 0 ≤ M := (abs_nonneg _).trans (ψ_le 0)
+  have H_pos : 0 < ∏ a, g.h a := Finset.prod_pos fun a _ => h_pos a
+  have each (t : g.shape.Sites) : |∫ x in g.tile o t, ψ x| ≤ M * ∏ a, g.h a := by
+    have le := norm_setIntegral_le_of_norm_le_const (f := ψ) (μ := volume) (s := g.tile o t)
+      (isBounded_boxRegion _ _).measure_lt_top fun x _ => ψ_le x
+    rwa [volume_tile h_pos] at le
+  rw [mul_left_comm, Finset.mul_sum, Finset.mul_sum]
+  refine (Finset.abs_sum_le_sum_abs _ _).trans ((Finset.sum_le_sum fun t _ => ?_).trans
+    (Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _) fun t _ _ => by positivity))
+  rw [abs_mul]
+  exact (mul_le_mul_of_nonneg_left (each t) (abs_nonneg _)).trans_eq (by ring)
 
-/-- At almost every place it is the field. -/
-theorem coeFn_extendFlow [IsFiniteMeasure device.volume] :
-    g.extendFlow o E device =ᵐ[device.volume] g.extend o E :=
-  MemLp.coeFn_toLp _
+/-- **The work of one square-integrable field on another.** -/
+theorem abs_setIntegral_inner_le {Ω : Set ℝ³} {f h : ℝ³ → ℝ³}
+    (f_mem : MemLp f 2 (volume.restrict Ω)) (h_mem : MemLp h 2 (volume.restrict Ω)) :
+    |∫ x in Ω, ⟪f x, h x⟫| ≤ √(∫ x in Ω, ‖f x‖ ^ 2) * √(∫ x in Ω, ‖h x‖ ^ 2) := by
+  have size {f : ℝ³ → ℝ³} (mem : MemLp f 2 (volume.restrict Ω)) :
+      ‖mem.toLp‖ = √(∫ x in Ω, ‖f x‖ ^ 2) := by
+    rw [← Real.sqrt_sq (norm_nonneg _), ← real_inner_self_eq_norm_sq, L2.inner_def]
+    congr 1
+    refine integral_congr_ae ?_
+    filter_upwards [mem.coeFn_toLp] with x x_eq
+    rw [x_eq, real_inner_self_eq_norm_sq]
+  have same : ∫ x in Ω, ⟪f x, h x⟫ = ⟪f_mem.toLp, h_mem.toLp⟫ := by
+    rw [L2.inner_def]
+    refine integral_congr_ae ?_
+    filter_upwards [f_mem.coeFn_toLp, h_mem.coeFn_toLp] with x x_eq x_eq'
+    rw [x_eq, x_eq']
+  rw [same, ← size f_mem, ← size h_mem]
+  exact abs_real_inner_le_norm _ _
 
-/-- **What the velocities do to the slope of a field**, as a flow of the device. -/
-theorem Fills.inner_extendFlow [IsFiniteMeasure device.volume] (fills : g.Fills o device P held)
-    (f : ℝ³ → ℝ³) : ∫ x, ⟪g.extendFlow o E device x, f x⟫ ∂device.volume =
-      ∫ x in device.Ω, ⟪f x, g.extend o E x⟫ := by
-  rw [← device.integral_volume fun x outside => ?_]
-  · refine integral_congr_ae ?_
-    filter_upwards [coeFn_extendFlow (g := g) (o := o) (E := E) (device := device)] with x x_eq
-    rw [x_eq, real_inner_comm]
-  · rw [extend_eq_zero fun t fluid x_mem => outside (fills.inside t fluid x_mem), inner_zero_right]
-
-/-- **Velocities that conserve volume on the grid are a flow through the device.** -/
-theorem Fills.extendFlow_mem [IsFiniteMeasure device.volume] (fills : g.Fills o device P held)
-    (apart : ∀ i k, i ≠ k → Disjoint (device.port i) (device.port k)) {F : Finset σ}
-    (closed : ∀ i ∉ F, device.port i = ∅) (h_pos : ∀ a, 0 < g.h a)
-    (idle : ∀ x, g.carries x = false → E x = 0) (conserves : g.D *ᵥ E = 0) :
-    g.extendFlow o E device ∈ device.boundedFlows.topologicalClosure := by
+/-- The velocities extended over the sites have a finite energy. -/
+theorem memLp_extend {Ω : Set ℝ³} (bounded : Bornology.IsBounded Ω) :
+    MemLp (g.extend o E) 2 (volume.restrict Ω) := by
+  have finite : IsFiniteMeasure (volume.restrict Ω) := ⟨by simpa using bounded.measure_lt_top⟩
   obtain ⟨B, le⟩ := exists_norm_extend_le (g := g) (o := o) (E := E)
-  refine Device.mem_flow (U := B) ?_ fun φ test => ?_
-  · filter_upwards [coeFn_extendFlow (g := g) (o := o) (E := E) (device := device)] with x x_eq
-    rw [x_eq]
-    exact le x
-  · obtain ⟨held', fills', -⟩ := fills.relevel apart closed 0
-    rw [fills.inner_extendFlow, fills'.setIntegral_slope_extend h_pos idle conserves test,
-      fills'.work_held apart closed]
-    simp
+  exact .of_bound measurable_extend.aestronglyMeasurable B (.of_forall le)
 
-/-- **It brings in through each port what the faces there do.** -/
-theorem Fills.entering_extendFlow [DecidableEq σ] [IsFiniteMeasure device.volume]
-    (fills : g.Fills o device P held)
-    (apart : ∀ i k, i ≠ k → Disjoint (device.port i) (device.port k)) {F : Finset σ}
-    (closed : ∀ i ∉ F, device.port i = ∅) (h_pos : ∀ a, 0 < g.h a)
-    (idle : ∀ x, g.carries x = false → E x = 0) (conserves : g.D *ᵥ E = 0) {i : σ} {χ : ℝ³ → ℝ}
-    (one : device.untied.IsTestSolute (Pi.single i 1) χ) :
-    device.entering i (g.extendFlow o E device) = g.inflow o device i E := by
-  obtain ⟨held', fills', -⟩ := fills.relevel apart closed (Pi.single i 1)
-  have flows := fills.extendFlow_mem apart closed h_pos idle conserves
-  change -⟪(device.mark i).snd, _⟫ = _
-  rw [Device.inner_slope_eq (Device.mark_mem ⟨_, one.pair_mem⟩) one.pair_mem ⟨_, flows⟩,
-    real_inner_comm, one.inner_slope (device := device.untied), fills.inner_extendFlow,
-    fills'.setIntegral_slope_extend h_pos idle conserves one, neg_neg,
-    fills'.work_held apart closed]
-  by_cases i_mem : i ∈ F
-  · rw [Finset.sum_eq_single i (fun k _ ne => by simp [ne]) fun i_notMem => absurd i_mem i_notMem]
-    simp
-  · rw [Finset.sum_eq_zero fun k k_mem => by simp [show k ≠ i from fun h => i_mem (h ▸ k_mem)]]
-    have none (x : g.shape.Face) : g.atPort o device i x = 0 :=
-      ite_eq_right fun all => by simpa [closed i i_mem] using all 0
-    have zero : g.atPort o device i = 0 := funext none
-    have still (x : g.shape.Face) : g.force 0 (g.atPort o device i) 0 x = 0 := by
-      by_cases carries : g.carries x
-      · rw [force_held _ carries, none, mul_zero]
-      · simp [force, carries]
-    simp [inflow, still]
+/-- **What velocities bring in through a port** is bounded by their size in the mean square and by
+the volume that they lose, on every grid alike. -/
+theorem exists_abs_inflow_le (apart : ∀ i k, i ≠ k → Disjoint (device.port i) (device.port k))
+    {F : Finset σ} (closed : ∀ i ∉ F, device.port i = ∅) (bounded : Bornology.IsBounded device.Ω)
+    [DecidableEq σ] (stands : ∀ i, ∃ χ, device.untied.IsTestSolute (Pi.single i 1) χ) :
+    ∃ C ≥ 0, ∀ i ∈ F, ∀ {g : FluidGrid ℝ} {o : ℝ³} {P : σ → ℝ} {held E : g.shape.Face → ℝ},
+      g.Fills o device P held → (∀ a, 0 < g.h a) → (∀ x, g.carries x = false → E x = 0) →
+        |g.inflow o device i E| ≤ C * (√(∫ x in device.Ω, ‖g.extend o E x‖ ^ 2) +
+          (∏ a, g.h a) * ∑ t, |(g.D *ᵥ E) t|) := by
+  choose χ one using stands
+  have each (i : σ) : ∃ C ≥ 0, ∀ {g : FluidGrid ℝ} {o : ℝ³} {P : σ → ℝ}
+      {held E : g.shape.Face → ℝ}, i ∈ F → g.Fills o device P held → (∀ a, 0 < g.h a) →
+        (∀ x, g.carries x = false → E x = 0) →
+          |g.inflow o device i E| ≤ C * (√(∫ x in device.Ω, ‖g.extend o E x‖ ^ 2) +
+            (∏ a, g.h a) * ∑ t, |(g.D *ᵥ E) t|) := by
+    have slope : Continuous (∇ (χ i)) := (contDiff_gradient (one i).smooth).continuous
+    obtain ⟨M, M_le⟩ := (one i).compact.exists_bound_of_continuous (one i).smooth.continuous
+    have M_nonneg : 0 ≤ M := (norm_nonneg _).trans (M_le 0)
+    let N : ℝ := √(∫ x in device.Ω, ‖∇ (χ i) x‖ ^ 2)
+    refine ⟨N + M, by positivity, fun {g o P held E} i_mem fills h_pos idle => ?_⟩
+    have H_pos : 0 < ∏ a, g.h a := Finset.prod_pos fun a _ => h_pos a
+    obtain ⟨held', fills', -⟩ := fills.relevel apart closed (Pi.single i 1)
+    have law := fills'.setIntegral_slope_extend h_pos idle (one i)
+    rw [fills'.work_held apart closed, Finset.sum_eq_single i (fun k _ ne => by simp [ne])
+      fun i_notMem => absurd i_mem i_notMem, Pi.single_eq_same, one_mul] at law
+    have lost := abs_le.mp (abs_sum_D_mul_setIntegral_le (o := o) (E := E) h_pos M_le)
+    have slope_mem : MemLp (∇ (χ i)) 2 (volume.restrict device.Ω) :=
+      (slope.memLp_of_hasCompactSupport (((one i).compact.fderiv (𝕜 := ℝ)).comp_left
+        (g := (InnerProductSpace.toDual ℝ ℝ³).symm) (by simp))).restrict _
+    have worked := abs_le.mp (abs_setIntegral_inner_le slope_mem
+      (memLp_extend (g := g) (o := o) (E := E) bounded))
+    set A := √(∫ x in device.Ω, ‖g.extend o E x‖ ^ 2)
+    set L := (∏ a, g.h a) * ∑ t, |(g.D *ᵥ E) t|
+    have A_nonneg : 0 ≤ A := Real.sqrt_nonneg _
+    have L_nonneg : 0 ≤ L := by positivity
+    have N_nonneg : 0 ≤ N := Real.sqrt_nonneg _
+    have : 0 ≤ N * L := by positivity
+    have : 0 ≤ M * A := by positivity
+    change _ ∧ _ ≤ N * A at worked
+    change -(N * A) ≤ _ ∧ _ at worked
+    rw [abs_le]
+    constructor <;> linarith [worked.1, worked.2, lost.1, lost.2]
+  choose C C_nonneg le using each
+  refine ⟨∑ i ∈ F, C i, Finset.sum_nonneg fun i _ => C_nonneg i,
+    fun i i_mem g o P held E fills h_pos idle => (le i i_mem fills h_pos idle).trans ?_⟩
+  have H_pos : 0 < ∏ a, g.h a := Finset.prod_pos fun a _ => h_pos a
+  exact mul_le_mul_of_nonneg_right (Finset.single_le_sum (fun i _ => C_nonneg i) i_mem)
+    (by positivity)
 
 end MicroSimulator.FluidGrid

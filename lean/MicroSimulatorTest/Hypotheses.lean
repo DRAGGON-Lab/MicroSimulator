@@ -593,7 +593,7 @@ example : closedBox.IsShallowSolve 0 sealed nofun (fun _ => 1) (fun _ => 0) (fun
   m_pos _ _ := one_pos
   resists _ _ _ _ := by simp
   pushed _ _ _ _ _ := by simp
-  conserves := by
+  leaks := by
     have still : closedBox.shallowVelocity (fun _ => 1) 0 0 0 = 0 := by
       funext x
       have none (side : Option closedBox.shape.Sites) :
@@ -602,7 +602,7 @@ example : closedBox.IsShallowSolve 0 sealed nofun (fun _ => 1) (fun _ => 0) (fun
         unfold FluidGrid.meanBeside
         split <;> simp
       simp [FluidGrid.shallowVelocity, FluidGrid.force, FluidGrid.halvesBeside, none, unpushed]
-    rw [still, Matrix.mulVec_zero]
+    simp [still, FluidGrid.leak]
 
 /-- A cell that reads the whole of the box evenly. -/
 noncomputable def evenly : Kernel sealed where

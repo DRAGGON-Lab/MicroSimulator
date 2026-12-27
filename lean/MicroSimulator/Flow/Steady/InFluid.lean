@@ -58,6 +58,13 @@ theorem coeFn_inFluid (u : Lp ℝ³ 2 device.volume) :
     device.inFluid u =ᵐ[device.volume] device.Ω.indicator u :=
   (memLp_cut u).coeFn_toLp
 
+/-- It is no larger than the field. -/
+theorem norm_inFluid_le (u : Lp ℝ³ 2 device.volume) : ‖device.inFluid u‖ ≤ ‖u‖ := by
+  refine Lp.norm_le_norm_of_ae_le ?_
+  filter_upwards [coeFn_inFluid u] with x same
+  rw [same]
+  exact norm_indicator_le_norm_self _ _
+
 /-- In the fluid nothing is cut. -/
 theorem inFluid_ae_eq (u : Lp ℝ³ 2 device.volume) :
     device.inFluid u =ᵐ[MeasureTheory.volume.restrict device.Ω] u := by
