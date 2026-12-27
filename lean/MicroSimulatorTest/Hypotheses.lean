@@ -560,7 +560,7 @@ theorem closedBox_isLaidOver : closedBox.IsLaidOver 0 sealed nofun nofun 0 where
     exact absurd edge (none x up carries)
 
 /-- A solve over it that finds no flow. -/
-example : closedBox.IsSolveOver 0 sealed nofun nofun 0 0 0 0 0 3 3 0 0 0 where
+example : closedBox.IsSolveOver 0 sealed nofun nofun 0 0 0 0 0 0 3 3 0 0 0 where
   h_pos _ := one_pos
   h_le := by simp [closedBox, FluidGrid.around]
   laid := closedBox_isLaidOver

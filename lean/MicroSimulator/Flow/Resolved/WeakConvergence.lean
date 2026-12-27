@@ -1,6 +1,6 @@
 module
 
-public import MicroSimulator.Flow.Resolved.Corners /- exists_sum_sq_le, IsSolveOver.near -/
+public import MicroSimulator.Flow.Resolved.Corners /- exists_energy_le, IsSolveOver.near -/
 public import MicroSimulator.Flow.Stokes.Snug /- exists_smoothed -/
 public import MicroSimulator.Transport.Signals.Apart /- exists_isTestSolute -/
 
@@ -24,7 +24,11 @@ velocities, and what is fine enough for each of finitely many smooth fields is s
 
 The weak flow is that of the model among its cells, `Device.IsWeakFlow.of_solves`. The device must
 be snug, `Device.IsSnug`: then smooth fields come near the flow,
-`Device.IsWeakFlow.exists_smoothed`, and a solve is near them by `exists_sum_sq_le`.
+`Device.IsWeakFlow.exists_smoothed`, and a solve is near them by `exists_energy_le`.
+
+The error is measured by what viscosity and drag take of it, `errorEnergy`, which bounds its mean
+square, `IsSolveOver.sum_sq_le`. A force `lag` that drives the solve and not the flow adds its work
+on the error.
 -/
 
 @[expose] public section
@@ -46,13 +50,14 @@ private theorem exists_near_weak_flow (snug : device.IsSnug axis)
     (ε_pos : 0 < ε) :
     ∃ (φ : ℝ³ → ℝ³) (test : device.IsTestVelocity φ),
       ‖u - test.toMotion‖ ≤ ε ∧ ∃ δ > 0, ∀ {g : FluidGrid ℝ} {o : ℝ³}
-        {drag held : g.shape.Face → ℝ} {pushes : Fin 3 → g.shape.Sites → ℝ} {e : ℝ}
+        {drag held lag : g.shape.Face → ℝ} {pushes : Fin 3 → g.shape.Sites → ℝ} {e : ℝ}
         {U : g.shape.Face → ℝ} {Q : g.shape.Sites → ℝ}, 0 ≤ e →
-          g.IsSolveOver o device axis P d s drag held pushes H δ e U Q →
-            (∏ a, g.h a) * ∑ x, (U x - g.faceMean o (fun a x => φ x a) x) ^ 2 ≤
-              ε + 72 * H ^ 4 * ((B + 1) ^ 2 + 10 * volume.real device.Ω) * e ^ 2 := by
+          g.IsSolveOver o device axis P d s drag held pushes lag H δ e U Q →
+            g.errorEnergy drag (U - g.faceMean o fun a x => φ x a) ≤
+              ε + 36 * H ^ 2 * ((B + 1) ^ 2 + 10 * volume.real device.Ω) * e ^ 2 +
+                (∏ a, g.h a) * ∑ x, (U - g.faceMean o fun a x => φ x a) x * lag x := by
   -- fields so near that what they add is half of `ε`
-  let C : ℝ := 36 * H ^ 2 * (H ^ 2 + 4)
+  let C : ℝ := 18 * (H ^ 2 + 4)
   have C_pos : 0 < C := by positivity
   let r : ℝ := min ε (min 1 (ε / (2 * C)))
   have r_pos : 0 < r := by positivity
@@ -62,10 +67,10 @@ private theorem exists_near_weak_flow (snug : device.IsSnug axis)
     field_simp
   obtain ⟨φ, S, π, fields, near, failed, apart⟩ :=
     flow.exists_smoothed snug bounded continuous_d continuous_s r_pos
-  obtain ⟨δ, δ_pos, solved⟩ := exists_sum_sq_le bounded few closed lies continuous_d continuous_s
+  obtain ⟨δ, δ_pos, solved⟩ := exists_energy_le bounded few closed lies continuous_d continuous_s
     fields H_pos (half_pos ε_pos)
   refine ⟨φ, fields.test, near.trans (min_le_left _ _), δ, δ_pos,
-    fun {_ _ _ _ _ e _ _} e_nonneg solve => (solved e_nonneg solve).trans ?_⟩
+    fun {_ _ _ _ _ _ e _ _} e_nonneg solve => (solved e_nonneg solve).trans ?_⟩
   have energy : ∫ x in device.Ω, ‖φ x‖ ^ 2 ≤ (B + 1) ^ 2 := by
     rw [← Device.norm_sq_eq_setIntegral fields.test.coeFn_fst]
     refine pow_le_pow_left₀ (norm_nonneg _) ((Device.norm_pace_le _).trans ?_) 2
@@ -74,13 +79,12 @@ private theorem exists_near_weak_flow (snug : device.IsSnug axis)
     linarith [near.trans ((min_le_right _ _).trans (min_le_left _ _))]
   have first := mul_le_mul_of_nonneg_left failed (sq_nonneg H)
   have second := mul_le_mul_of_nonneg_left (add_le_add first (mul_le_mul_of_nonneg_left apart
-    (by norm_num : (0 : ℝ) ≤ 4))) (by positivity : 0 ≤ 36 * H ^ 2)
+    (by norm_num : (0 : ℝ) ≤ 4))) (by norm_num : (0 : ℝ) ≤ 18)
   have third := mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left (add_le_add_left energy
-    (10 * volume.real device.Ω)) (by positivity : 0 ≤ 72 * H ^ 4)) (sq_nonneg e)
-  have same : 36 * H ^ 2 * (H ^ 2 * r + 4 * r) = C * r := by ring
+    (10 * volume.real device.Ω)) (by positivity : 0 ≤ 36 * H ^ 2)) (sq_nonneg e)
+  have same : 18 * (H ^ 2 * r + 4 * r) = C * r := by ring
   rw [same] at second
-  refine (add_le_add_left (add_le_add (second.trans r_small) third) _).trans (le_of_eq ?_)
-  ring
+  linarith [second.trans r_small]
 
 /-- **Levels at the ports that are near each other** belong to a pressure that changes slowly. For
 one compact family of levels there is one distance from the ports within which it stands at
@@ -123,9 +127,9 @@ private theorem exists_slow [TopologicalSpace X] (few : {i | (device.port i).Non
 /-- **The solver converges to the weak flows** of a snug device, at one rate for a compact family of
 them, such as those of a run at all of its times. For every `ε` there are a `δ` and finitely many
 test velocities `Φ`, one within `ε` of each flow, such that every solve for that flow on a grid with
-a spacing of at most `δ` is near the means of the test velocity over the faces. The integral of the
-square of the error is at most `ε`, and what the errors `e` of the drag, the force, and the solve
-add, in proportion to `e²`. -/
+a spacing of at most `δ` is near the means of the test velocity over the faces. The energy of the
+error is at most `ε`, and what the errors `e` of the drag, the force, and the solve add, in
+proportion to `e²`, and the work of the force `lag`. -/
 theorem converges_to_weak_flows [TopologicalSpace X] [CompactSpace X] (snug : device.IsSnug axis)
     (bounded : Bornology.IsBounded device.Ω) (few : {i | (device.port i).Nonempty}.Finite)
     (closed : ∀ i, IsCompact (device.port i))
@@ -139,26 +143,26 @@ theorem converges_to_weak_flows [TopologicalSpace X] [CompactSpace X] (snug : de
     ∃ F ≥ 0, ∀ ε > 0, ∃ δ > 0, ∃ Φ : Set (ℝ³ → ℝ³), Φ.Finite ∧ (∀ φ ∈ Φ, device.IsTestVelocity φ) ∧
       ∀ t, ∃ φ ∈ Φ, ∃ test : device.IsTestVelocity φ,
       ‖u t - test.toMotion‖ ≤ ε ∧ ∀ {g : FluidGrid ℝ} {o : ℝ³}
-        {drag held : g.shape.Face → ℝ} {pushes : Fin 3 → g.shape.Sites → ℝ} {e : ℝ}
+        {drag held lag : g.shape.Face → ℝ} {pushes : Fin 3 → g.shape.Sites → ℝ} {e : ℝ}
         {U : g.shape.Face → ℝ} {Q : g.shape.Sites → ℝ}, 0 ≤ e →
-          g.IsSolveOver o device axis (P t) (d t) (s t) drag held pushes H δ e U Q →
-            (∏ a, g.h a) * ∑ x, (U x - g.faceMean o (fun a x => φ x a) x) ^ 2 ≤
-              ε + F * e ^ 2 := by
+          g.IsSolveOver o device axis (P t) (d t) (s t) drag held pushes lag H δ e U Q →
+            g.errorEnergy drag (U - g.faceMean o fun a x => φ x a) ≤ ε + F * e ^ 2 +
+              (∏ a, g.h a) * ∑ x, (U - g.faceMean o fun a x => φ x a) x * lag x := by
   obtain ⟨B, B_le⟩ := (isCompact_range continuous_u).isBounded.exists_norm_le
   have u_le (t : X) : ‖u t‖ ≤ B := B_le _ (mem_range_self t)
   obtain ⟨ρ, ρ_pos, slow⟩ := exists_slow few closed apart continuous_P
-  let F : ℝ := 72 * H ^ 4 * ((B + 1) ^ 2 + 10 * volume.real device.Ω)
+  let F : ℝ := 36 * H ^ 2 * ((B + 1) ^ 2 + 10 * volume.real device.Ω)
   have F_nonneg : 0 ≤ F := by positivity
   refine ⟨2 * F, by positivity, fun ε ε_pos => ?_⟩
   -- what holds for the times of two sets holds for those of both
   suffices all : ∃ δ > 0, ∃ Φ : Set (ℝ³ → ℝ³), Φ.Finite ∧ (∀ φ ∈ Φ, device.IsTestVelocity φ) ∧
       ∀ t ∈ (univ : Set X), ∃ φ ∈ Φ, ∃ test : device.IsTestVelocity φ,
       ‖u t - test.toMotion‖ ≤ ε ∧ ∀ {g : FluidGrid ℝ} {o : ℝ³}
-        {drag held : g.shape.Face → ℝ} {pushes : Fin 3 → g.shape.Sites → ℝ} {e : ℝ}
+        {drag held lag : g.shape.Face → ℝ} {pushes : Fin 3 → g.shape.Sites → ℝ} {e : ℝ}
         {U : g.shape.Face → ℝ} {Q : g.shape.Sites → ℝ}, 0 ≤ e →
-          g.IsSolveOver o device axis (P t) (d t) (s t) drag held pushes H δ e U Q →
-            (∏ a, g.h a) * ∑ x, (U x - g.faceMean o (fun a x => φ x a) x) ^ 2 ≤
-              ε + 2 * F * e ^ 2 by
+          g.IsSolveOver o device axis (P t) (d t) (s t) drag held pushes lag H δ e U Q →
+            g.errorEnergy drag (U - g.faceMean o fun a x => φ x a) ≤ ε + 2 * F * e ^ 2 +
+              (∏ a, g.h a) * ∑ x, (U - g.faceMean o fun a x => φ x a) x * lag x by
     obtain ⟨δ, δ_pos, Φ, finite, tests, all⟩ := all
     exact ⟨δ, δ_pos, Φ, finite, tests, fun t => all t (mem_univ t)⟩
   refine isCompact_univ.induction_on
@@ -214,7 +218,7 @@ theorem converges_to_weak_flows [TopologicalSpace X] [CompactSpace X] (snug : de
       fun t ⟨⟨⟨ψ, at_port, slow⟩, u_near⟩, d_near, s_near⟩ => ⟨φ, rfl, test, ?_, ?_⟩⟩
   · refine (norm_sub_le_norm_sub_add_norm_sub _ (u k) _).trans ?_
     linarith
-  · intro g o drag held pushes e U Q e_nonneg solve
+  · intro g o drag held lag pushes e U Q e_nonneg solve
     obtain ⟨held', Q', solve'⟩ := solve.near (P' := P k) (Δ := P k - P t)
       (fun i => by simp) (fun x x_mem => (d_near x x_mem).le) (fun x x_mem => (s_near x x_mem).le)
       (fun i x x_mem y close => at_port i x x_mem y

@@ -327,7 +327,7 @@ theorem reads_converge [TopologicalSpace X] [CompactSpace X] (snug : device.IsSn
     ∃ F ≥ 0, ∀ ε > 0, ∃ δ > 0, ∀ t, ∀ {g : FluidGrid ℝ} {o : ℝ³} {drag held : g.shape.Face → ℝ}
       {pushes : Fin 3 → g.shape.Sites → ℝ} {e : ℝ} {U : g.shape.Face → ℝ}
       {Q : g.shape.Sites → ℝ}, 0 ≤ e →
-        g.IsSolveOver o device axis (P t) (d t) (s t) drag held pushes H δ e U Q →
+        g.IsSolveOver o device axis (P t) (d t) (s t) drag held pushes 0 H δ e U Q →
           ∀ (rod : Rod) (p : g.FluidSite → ℝ), (∀ x, kernel.w rod x ≤ W) →
             g.Weighs o device (kernel.w rod) δ p →
               ‖g.siteRead p U - kernel.read rod (u t).fst‖ ≤ ε + F * e := by
@@ -339,7 +339,9 @@ theorem reads_converge [TopologicalSpace X] [CompactSpace X] (snug : device.IsSn
   set D : ℝ := √(device.volume.real univ)
   let K : ℝ := (W + 1) * √v + W * D
   have K_nonneg : 0 ≤ K := by positivity
-  refine ⟨3 * ((W + 1) * √v * √F), by positivity, fun ε ε_pos => ?_⟩
+  let F' : ℝ := 2 * H ^ 2 * F
+  have F'_nonneg : 0 ≤ F' := by positivity
+  refine ⟨3 * ((W + 1) * √v * √F'), by positivity, fun ε ε_pos => ?_⟩
   -- a test velocity near the flow
   let r : ℝ := min 1 (ε / (6 * (K + 1)))
   have r_pos : 0 < r := by positivity
@@ -347,8 +349,8 @@ theorem reads_converge [TopologicalSpace X] [CompactSpace X] (snug : device.IsSn
     refine (mul_le_mul (by linarith : K ≤ K + 1) (min_le_right _ _) r_pos.le
       (by positivity)).trans_eq ?_
     field_simp
-  have square_le : r ^ 2 ≤ r := by nlinarith [min_le_left 1 (ε / (6 * (K + 1)))]
-  obtain ⟨δ₁, δ₁_pos, Φ, finite, tests, near⟩ := solved (r ^ 2) (by positivity)
+  obtain ⟨δ₁, δ₁_pos, Φ, finite, tests, near⟩ :=
+    solved (min r (r ^ 2 / (2 * H ^ 2))) (by positivity)
   -- a grid that is fine for all of these
   let η : ℝ := min (1 / 2) (ε / (24 * (v * W + 1)))
   have η_pos : 0 < η := by positivity
@@ -376,16 +378,23 @@ theorem reads_converge [TopologicalSpace X] [CompactSpace X] (snug : device.IsSn
   obtain ⟨φ_le, φ_steady⟩ := common φ φ_mem
   have h_pos := solve.h_pos
   have root : √((∏ a, g.h a) * ∑ x, (U x - g.faceMean o (fun a x => φ x a) x) ^ 2) ≤
-      r + √F * e := by
-    refine Real.sqrt_le_iff.mpr ⟨by positivity, (error e_nonneg { solve with
-      h_le := solve.h_le.trans δ_le₁ }).trans ?_⟩
-    have cross : 0 ≤ r * (√F * e) := by positivity
-    calc r ^ 2 + F * e ^ 2 = r ^ 2 + √F ^ 2 * e ^ 2 := by rw [Real.sq_sqrt F_nonneg]
+      r + √F' * e := by
+    have energy := error e_nonneg { solve with h_le := solve.h_le.trans δ_le₁ }
+    simp only [Pi.zero_apply, mul_zero, Finset.sum_const_zero, add_zero] at energy
+    replace energy := energy.trans (add_le_add_left (min_le_right _ _) _)
+    refine Real.sqrt_le_iff.mpr ⟨by positivity, (solve.sum_sq_le (v := U - g.faceMean o _)
+      fun x idle => by simp [faceMean, idle, solve.idle x idle]).trans
+        ((mul_le_mul_of_nonneg_left energy (by positivity)).trans ?_)⟩
+    have cross : 0 ≤ r * (√F' * e) := by positivity
+    calc 2 * H ^ 2 * (r ^ 2 / (2 * H ^ 2) + F * e ^ 2) = r ^ 2 + √F' ^ 2 * e ^ 2 := by
+          rw [Real.sq_sqrt F'_nonneg]
+          simp only [F']
+          field_simp
       _ ≤ _ := by linarith
   refine (norm_siteRead_sub_le h_pos bounded solve.laid test W_nonneg w_le δ_pos.le δ_le_one
     weighs φ_le η_pos.le (min_le_left _ _)
     (fun x y close => φ_steady x y (close.trans (solve.h_le.trans δ_le₂))) root
-    (φ_near.trans square_le)).trans ?_
+    (φ_near.trans (min_le_left _ _))).trans ?_
   have first : δ * C ≤ ε / 24 := (mul_comm _ _).trans_le
     ((mul_le_mul_of_nonneg_left δ_le₃ C_nonneg).trans δ₃_small)
   simp only [K] at r_small

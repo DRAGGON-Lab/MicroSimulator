@@ -13,7 +13,7 @@ small, so is `e`. But `τ` need not be small for that. A stress `s` between neig
 on each of them by `s / h`, which is large on a fine grid, and it pulls the two in opposite
 directions. Its work on `e` is `s` times the difference of `e` between the two faces over `h`, and
 the square of that difference is what viscosity takes. So a stress adds to `e` no more than its own
-size, however fine the grid, `sum_sq_le_of_stress`.
+size, however fine the grid, `energy_le_of_stress`.
 
 This is what lets the error of a solve be measured by the stress of the flow alone. Nothing is asked
 of the derivatives of the stress, which have no bound near an edge where two walls meet.
@@ -216,21 +216,23 @@ private theorem work_le (deep : ∀ axis, g.shape.dim axis ≠ 1) (h_pos : ∀ a
   linarith
 
 /-- **A small stress makes a small flow, whatever the grid.** Let `e` have no divergence, and let
-the force on it be `β` and the pull of the stress `s`. Then the sum of the squares of `e` is bounded
-by those of `β` and of `s`, with constants that do not depend on the spacing. -/
-theorem sum_sq_le_of_stress {axis : Fin 3} (sheltered : g.IsSheltered axis)
+the force on it be `β`, the pull of the stress `s`, and a force `lag` besides. Then what viscosity
+and the walls take of `e`, half of it, and what the drag takes, all of it, is bounded by the work of
+`lag` and by the squares of `β` and of `s`, with constants that do not depend on the spacing. -/
+theorem energy_le_of_stress {axis : Fin 3} (sheltered : g.IsSheltered axis)
     (deep : ∀ axis, g.shape.dim axis ≠ 1) (h_pos : ∀ axis, 0 < g.h axis)
-    (drag_nonneg : ∀ x, 0 ≤ drag x) {e β : g.shape.Face → ℝ} {s : g.shape.Face → Direction → ℝ}
+    {e β lag : g.shape.Face → ℝ} {s : g.shape.Face → Direction → ℝ}
     (stress : g.IsStress s) {q : g.shape.Sites → ℝ} {H : ℝ}
     (idle : ∀ x, g.carries x = false → e x = 0) (no_divergence : g.D *ᵥ e = 0)
     (balance : ∀ x, g.carries x →
-      (g.A drag *ᵥ e + g.G *ᵥ q) x = β x + ∑ d, Difference.sign d * s x d / g.h d.1)
+      (g.A drag *ᵥ e + g.G *ᵥ q) x = β x + ∑ d, Difference.sign d * s x d / g.h d.1 + lag x)
     (H_pos : 0 < H) (height : (g.shape.dim axis + 1) * g.h axis ≤ H) :
-    ∑ x, e x ^ 2 ≤ 2 * H ^ 2 * (H ^ 2 * (∑ x, if g.carries x then β x ^ 2 else 0) +
-      ∑ x, if g.carries x then ∑ d, s x d ^ 2 else 0) := by
+    e ⬝ᵥ g.A 0 *ᵥ e / 2 + ∑ x, drag x * e x ^ 2 ≤
+      H ^ 2 * (∑ x, if g.carries x then β x ^ 2 else 0) +
+        (∑ x, if g.carries x then ∑ d, s x d ^ 2 else 0) + ∑ x, e x * lag x := by
   -- the pressure does no work
-  have work : e ⬝ᵥ g.A drag *ᵥ e =
-      ∑ x, e x * β x + ∑ x, e x * ∑ d, Difference.sign d * s x d / g.h d.1 := by
+  have work : e ⬝ᵥ g.A drag *ᵥ e = ∑ x, e x * β x +
+      ∑ x, e x * ∑ d, Difference.sign d * s x d / g.h d.1 + ∑ x, e x * lag x := by
     have none : e ⬝ᵥ g.G *ᵥ q = 0 := by
       unfold G
       rw [neg_mulVec, dotProduct_neg, mulVec_transpose, dotProduct_comm, ← dotProduct_mulVec,
@@ -239,31 +241,35 @@ theorem sum_sq_le_of_stress {axis : Fin 3} (sheltered : g.IsSheltered axis)
           rw [dotProduct_add, none, add_zero]
       _ = ∑ x, e x * (g.A drag *ᵥ e + g.G *ᵥ q) x := rfl
       _ = _ := by
-        rw [← Finset.sum_add_distrib]
+        rw [← Finset.sum_add_distrib, ← Finset.sum_add_distrib]
         refine Finset.sum_congr rfl fun x _ => ?_
         by_cases carries : g.carries x
-        · rw [balance x carries, mul_add]
+        · rw [balance x carries, mul_add, mul_add]
         · simp [idle x (by simpa using carries)]
-  set E := e ⬝ᵥ g.A drag *ᵥ e with E_def
-  have E_eq := dotProduct_A (drag := drag) e
-  have viscous : 0 ≤ 1 / 2 * ∑ x, ∑ y, g.w x y * (e x - e y) ^ 2 :=
-    mul_nonneg (by norm_num) (Finset.sum_nonneg fun x _ => Finset.sum_nonneg fun y _ =>
-      mul_nonneg (w_nonneg x y) (sq_nonneg _))
-  have held : 1 / 2 * ∑ x, ∑ y, g.w x y * (e x - e y) ^ 2 + ∑ x, g.hold x * e x ^ 2 ≤ E := by
-    rw [E_def, E_eq]
-    refine add_le_add_right (Finset.sum_le_sum fun x _ =>
-      mul_le_mul_of_nonneg_right ?_ (sq_nonneg _)) _
-    unfold dragOn
-    split_ifs
-    exacts [le_add_of_nonneg_right (drag_nonneg x), (add_zero _).ge]
-  have E_nonneg : 0 ≤ E := (add_nonneg viscous (Finset.sum_nonneg fun x _ =>
-    mul_nonneg (hold_nonneg x) (sq_nonneg _))).trans held
+  set E := e ⬝ᵥ g.A 0 *ᵥ e with E_def
+  have E_eq : E = 1 / 2 * ∑ x, ∑ y, g.w x y * (e x - e y) ^ 2 + ∑ x, g.hold x * e x ^ 2 := by
+    rw [E_def, dotProduct_A]
+    simp [dragOn]
+  have E_nonneg : 0 ≤ E := by
+    rw [E_eq]
+    exact add_nonneg (mul_nonneg (by norm_num) (Finset.sum_nonneg fun x _ =>
+      Finset.sum_nonneg fun y _ => mul_nonneg (w_nonneg x y) (sq_nonneg _)))
+        (Finset.sum_nonneg fun x _ => mul_nonneg (hold_nonneg x) (sq_nonneg _))
+  have taken : e ⬝ᵥ g.A drag *ᵥ e = E + ∑ x, drag x * e x ^ 2 := by
+    rw [E_eq, dotProduct_A, add_assoc, ← Finset.sum_add_distrib]
+    congr 1
+    refine Finset.sum_congr rfl fun x _ => ?_
+    by_cases carries : g.carries x
+    · simp only [dragOn, carries, ↓reduceIte]
+      ring
+    · simp [idle x (by simpa using carries)]
   have squares : ∑ x, e x ^ 2 ≤ H ^ 2 * E := by
-    refine (sum_sq_le sheltered (h_pos axis) drag_nonneg idle).trans
+    refine (sum_sq_le sheltered (h_pos axis) (fun _ => le_rfl) idle).trans
       (mul_le_mul_of_nonneg_right ?_ E_nonneg)
     have := (h_pos axis).le
     exact pow_le_pow_left₀ (by positivity) height 2
   have pulled := work_le deep h_pos stress idle
+  rw [← E_eq] at pulled
   have forced : ∑ x, e x * β x ≤
       H ^ 2 * (∑ x, if g.carries x then β x ^ 2 else 0) + (∑ x, e x ^ 2) / (4 * H ^ 2) := by
     rw [Finset.mul_sum, Finset.sum_div, ← Finset.sum_add_distrib]
@@ -282,10 +288,6 @@ theorem sum_sq_le_of_stress {axis : Fin 3} (sheltered : g.IsSheltered axis)
   have quarter : (∑ x, e x ^ 2) / (4 * H ^ 2) ≤ E / 4 := by
     rw [div_le_iff₀ (by positivity)]
     linarith
-  have half : E ≤ 2 * (H ^ 2 * (∑ x, if g.carries x then β x ^ 2 else 0) +
-      ∑ x, if g.carries x then ∑ d, s x d ^ 2 else 0) := by linarith
-  calc ∑ x, e x ^ 2 ≤ H ^ 2 * E := squares
-    _ ≤ H ^ 2 * _ := mul_le_mul_of_nonneg_left half (sq_nonneg H)
-    _ = _ := by ring
+  linarith
 
 end MicroSimulator.FluidGrid

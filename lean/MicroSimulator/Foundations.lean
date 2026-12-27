@@ -5,6 +5,7 @@ public import MicroSimulator.Foundations.Compact
 public import MicroSimulator.Foundations.Coordinates
 public import MicroSimulator.Foundations.Integrates
 public import MicroSimulator.Foundations.Iterated
+public import MicroSimulator.Foundations.LateError
 public import MicroSimulator.Foundations.Lipschitz
 public import MicroSimulator.Foundations.LocallyLipschitz
 public import MicroSimulator.Foundations.Nearest
@@ -25,6 +26,6 @@ have no jump on a set, `Compact` bounds finitely many functions together, and `W
 Laplacian of a graph and when it is positive definite. `Lipschitz` is what changes little where its
 argument does, as long as that is bounded, and `LocallyLipschitz` what does so near each point.
 `Resisted` is the one motion at which a force and a resistance balance. `OneStep` bounds the error
-of a method that advances a quantity one step at a time, and `Stages` that of one whose quantity
-jumps at events on the way.
+of a method that advances a quantity one step at a time, `LateError` that of one that also feeds on
+an error of the step before, and `Stages` that of one whose quantity jumps at events on the way.
 -/

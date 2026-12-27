@@ -1,6 +1,6 @@
 module
 
-public import MicroSimulator.Flow.Resolved.Stress /- sum_sq_le_of_stress -/
+public import MicroSimulator.Flow.Resolved.Stress /- energy_le_of_stress -/
 public import MicroSimulator.Flow.Resolved.Tiles /- sum_faces_le -/
 public import MicroSimulator.Flow.Stokes.Smoothed /- Smoothed, imbalance -/
 
@@ -16,14 +16,17 @@ Let `φ` be the velocity of the smooth fields and `S` their stress. The means of
 have no divergence on the grid, so the error of a solve against them has none. The force on that
 error has two parts. At each face there is the imbalance of the smooth fields. Between each face and
 the next there is a stress, which is how far the difference of the means over a spacing is from `S`,
-and so nearly how far `S` is from the gradient of `φ`. By `sum_sq_le_of_stress` neither part is
+and so nearly how far `S` is from the gradient of `φ`. By `energy_le_of_stress` neither part is
 magnified by a fine grid. The sums of their squares over the faces are at most integrals over the
 device, by `sum_faces_le`. So the error is bounded by
 
   `∫ ‖∇φ - S‖²` and `∫ ‖d φ + ∇π - div S - s‖²`,
 
-and by what goes to zero with the spacing, `exists_sum_sq_le`. Near the walls `φ` is zero, and `S`
+and by what goes to zero with the spacing, `exists_energy_le`. Near the walls `φ` is zero, and `S`
 is all that is left of the stress there.
+
+A solve may be driven by a force `lag` besides, such as what the cells do by a velocity that is out
+of date. It need not be small, and the bound says what its work on the error adds.
 -/
 
 @[expose] public section
@@ -408,7 +411,7 @@ private theorem coordinate_shift {nx ny nz : ℕ} {i k : Lattice nx ny nz} {a : 
     obtain ⟨m, step, rfl⟩ := shifted <;> exact finShift_eq_some.mp step
 
 /-- A face without a site on one side has no face beyond it there. -/
-private theorem step_eq_none {x : g.shape.Face} (deep : ∀ a, 1 < g.shape.dim a)
+theorem step_eq_none {x : g.shape.Face} (deep : ∀ a, 1 < g.shape.dim a)
     (clear : g.isClear x) (up : Bool)
     (none : (if up then g.shape.upperSite x.1 x.2 else g.shape.lowerSite x.1 x.2) = none) :
     Shape.step x (x.1, up) = Option.none := by
@@ -571,10 +574,11 @@ private theorem abs_rest_le (laid : g.IsLaidOver o device axis P held) (h_pos : 
 
 /-- **The conditions on a solve** on a grid laid over a device: `δ` bounds the spacing, `H` the
 length of a sheltered axis, and `e` every error that the solve takes from elsewhere. The drag and
-the force of the flow are `d` and `s`, over the viscosity as all forces are. -/
+the force of the flow are `d` and `s`, over the viscosity as all forces are. A force `lag` drives
+the solve besides, and not the flow. -/
 structure IsSolveOver (g : FluidGrid ℝ) (o : ℝ³) (device : Device σ) (axis : σ → Fin 3) (P : σ → ℝ)
     (d : ℝ³ → ℝ) (s : ℝ³ → ℝ³) (drag held : g.shape.Face → ℝ) (pushes : Fin 3 → g.shape.Sites → ℝ)
-    (H δ e : ℝ) (U : g.shape.Face → ℝ) (Q : g.shape.Sites → ℝ) : Prop where
+    (lag : g.shape.Face → ℝ) (H δ e : ℝ) (U : g.shape.Face → ℝ) (Q : g.shape.Sites → ℝ) : Prop where
   /-- every spacing is positive -/
   h_pos : ∀ a, 0 < g.h a
   /-- the grid is fine -/
@@ -593,9 +597,40 @@ structure IsSolveOver (g : FluidGrid ℝ) (o : ℝ³) (device : Device σ) (axis
   idle : ∀ x, g.carries x = false → U x = 0
   /-- the forces balance but for a small residual -/
   balance : ∀ x, g.carries x →
-    |(g.A drag *ᵥ U + g.G *ᵥ Q) x - g.force 0 held pushes x| ≤ e
+    |(g.A drag *ᵥ U + g.G *ᵥ Q) x - g.force 0 held pushes x - lag x| ≤ e
   /-- the fluid is not compressed -/
   no_divergence : g.D *ᵥ U = 0
+
+/-- **What viscosity and drag take of an error** in the velocities, by volume. Of what viscosity and
+the walls take it counts half. -/
+noncomputable def errorEnergy (g : FluidGrid ℝ) (drag e : g.shape.Face → ℝ) : ℝ :=
+  (∏ a, g.h a) * (e ⬝ᵥ g.A 0 *ᵥ e / 2 + ∑ x, drag x * e x ^ 2)
+
+/-- **The energy bounds the error in the mean square**, whatever the grid. -/
+theorem IsSolveOver.sum_sq_le {g : FluidGrid ℝ} {o : ℝ³} {d : ℝ³ → ℝ} {s : ℝ³ → ℝ³}
+    {drag held : g.shape.Face → ℝ} {pushes : Fin 3 → g.shape.Sites → ℝ} {lag : g.shape.Face → ℝ}
+    {H δ e : ℝ} {U : g.shape.Face → ℝ} {Q : g.shape.Sites → ℝ}
+    (solve : g.IsSolveOver o device axis P d s drag held pushes lag H δ e U Q)
+    {v : g.shape.Face → ℝ} (idle : ∀ x, g.carries x = false → v x = 0) :
+    (∏ a, g.h a) * ∑ x, v x ^ 2 ≤ 2 * H ^ 2 * g.errorEnergy drag v := by
+  obtain ⟨a, sheltered, height⟩ := solve.sheltered
+  have V_nonneg : 0 ≤ ∏ a, g.h a := Finset.prod_nonneg fun a _ => (solve.h_pos a).le
+  have spacing := (solve.h_pos a).le
+  have squares := FluidGrid.sum_sq_le (drag := 0) sheltered (solve.h_pos a) (fun _ => le_rfl) idle
+  have E_nonneg : 0 ≤ v ⬝ᵥ g.A 0 *ᵥ v := by
+    rw [dotProduct_A]
+    refine add_nonneg (mul_nonneg (by norm_num) (Finset.sum_nonneg fun x _ =>
+      Finset.sum_nonneg fun y _ => mul_nonneg (w_nonneg x y) (sq_nonneg _)))
+        (Finset.sum_nonneg fun x _ => mul_nonneg (add_nonneg (hold_nonneg x) ?_) (sq_nonneg _))
+    simp [dragOn]
+  have K_nonneg : 0 ≤ ∑ x, drag x * v x ^ 2 :=
+    Finset.sum_nonneg fun x _ => mul_nonneg (solve.drag_nonneg x) (sq_nonneg _)
+  have taller := mul_le_mul_of_nonneg_right
+    (pow_le_pow_left₀ (by positivity) height 2) E_nonneg
+  have scaled := mul_le_mul_of_nonneg_left (squares.trans taller) V_nonneg
+  have rest : 0 ≤ 2 * H ^ 2 * ((∏ a, g.h a) * ∑ x, drag x * v x ^ 2) := by positivity
+  unfold errorEnergy
+  linarith
 
 /-- The squares of the two parts of the force at a face. -/
 private theorem squares_le {H D η e i G u β : ℝ} {τ : Direction → ℝ}
@@ -620,24 +655,24 @@ private theorem squares_le {H D η e i G u β : ℝ} {τ : Direction → ℝ}
 
 /-- What goes to zero with the spacing, put together. -/
 private theorem gather {H D η e V κ J E F B : ℝ} (V_nonneg : 0 ≤ V) (η_nonneg : 0 ≤ η)
-    (η_le : η ≤ 1) (small : (2 * H ^ 2 * V * (18 * H ^ 2 * (1 + (4 + D) ^ 2) + 720)) * η ≤ κ)
+    (η_le : η ≤ 1) (small : (V * (18 * H ^ 2 * (1 + (4 + D) ^ 2) + 720)) * η ≤ κ)
     (le : B ≤ 3 * H ^ 2 * (6 * (J + η * V)) + 6 * H ^ 2 * e ^ 2 * (6 * (F + η * V)) +
       12 * (6 * (E + η * V)) +
         (H ^ 2 * (3 * (4 + D) ^ 2 * η ^ 2 + 54 * e ^ 2) + 108 * η ^ 2) * (6 * V)) :
-    2 * H ^ 2 * B ≤ 36 * H ^ 2 * (H ^ 2 * J + 4 * E) + 72 * H ^ 4 * (F + 10 * V) * e ^ 2 + κ := by
+    B ≤ 18 * (H ^ 2 * J + 4 * E) + 36 * H ^ 2 * (F + 10 * V) * e ^ 2 + κ := by
   have square : η ^ 2 ≤ η := by nlinarith
   have one := mul_le_mul_of_nonneg_left square
-    (by positivity : 0 ≤ 2 * H ^ 2 * V * (18 * H ^ 2 * (4 + D) ^ 2 + 648))
-  have two := mul_le_mul_of_nonneg_left η_le (by positivity : 0 ≤ 72 * H ^ 4 * V * e ^ 2)
-  have scaled := mul_le_mul_of_nonneg_left le (by positivity : 0 ≤ 2 * H ^ 2)
-  refine scaled.trans ?_
+    (by positivity : 0 ≤ V * (18 * H ^ 2 * (4 + D) ^ 2 + 648))
+  have two := mul_le_mul_of_nonneg_left η_le (by positivity : 0 ≤ 36 * H ^ 2 * V * e ^ 2)
+  refine le.trans ?_
   nlinarith
 
-/-- **The error of a solve against smooth fields.** On a fine enough grid, the integral of the
-square of the error is bounded by how far the stress of the fields is from the gradient of their
-velocity, and by their imbalance, both as integrals over the device. The errors `e` of the drag, the
-force, and the solve add in proportion to `e²`. Whatever is left is at most `κ`. -/
-theorem exists_sum_sq_le (bounded : Bornology.IsBounded device.Ω)
+/-- **The error of a solve against smooth fields.** On a fine enough grid, what viscosity and drag
+take of the error is bounded by how far the stress of the fields is from the gradient of their
+velocity, and by their imbalance, both as integrals over the device, and by the work of the force
+`lag`. The errors `e` of the drag, the force, and the solve add in proportion to `e²`. Whatever is
+left is at most `κ`. -/
+theorem exists_energy_le (bounded : Bornology.IsBounded device.Ω)
     (few : {i | (device.port i).Nonempty}.Finite)
     (closed : ∀ i, IsCompact (device.port i))
     (lies : device.LiesAcross axis) {d : ℝ³ → ℝ} {s : ℝ³ → ℝ³}
@@ -645,12 +680,14 @@ theorem exists_sum_sq_le (bounded : Bornology.IsBounded device.Ω)
     (continuous_s : ContinuousOn s (closure device.Ω)) (fields : device.Smoothed axis P φ S π)
     {H κ : ℝ} (H_pos : 0 < H) (κ_pos : 0 < κ) :
     ∃ δ > 0, ∀ {g : FluidGrid ℝ} {o : ℝ³} {drag held : g.shape.Face → ℝ}
-      {pushes : Fin 3 → g.shape.Sites → ℝ} {e : ℝ} {U : g.shape.Face → ℝ} {Q : g.shape.Sites → ℝ},
-      0 ≤ e → g.IsSolveOver o device axis P d s drag held pushes H δ e U Q →
-        (∏ a, g.h a) * ∑ x, (U x - g.faceMean o (fun a x => φ x a) x) ^ 2 ≤
-          36 * H ^ 2 * (H ^ 2 * (∫ x in device.Ω, ‖imbalance d s φ S π x‖ ^ 2) +
+      {pushes : Fin 3 → g.shape.Sites → ℝ} {lag : g.shape.Face → ℝ} {e : ℝ}
+      {U : g.shape.Face → ℝ} {Q : g.shape.Sites → ℝ},
+      0 ≤ e → g.IsSolveOver o device axis P d s drag held pushes lag H δ e U Q →
+        g.errorEnergy drag (U - g.faceMean o fun a x => φ x a) ≤
+          18 * (H ^ 2 * (∫ x in device.Ω, ‖imbalance d s φ S π x‖ ^ 2) +
             4 * ∫ x in device.Ω, ‖velocityGradient φ x - S x‖ ^ 2) +
-          72 * H ^ 4 * ((∫ x in device.Ω, ‖φ x‖ ^ 2) + 10 * volume.real device.Ω) * e ^ 2 + κ := by
+          36 * H ^ 2 * ((∫ x in device.Ω, ‖φ x‖ ^ 2) + 10 * volume.real device.Ω) * e ^ 2 + κ +
+            (∏ a, g.h a) * ∑ x, (U - g.faceMean o fun a x => φ x a) x * lag x := by
   have compact : IsCompact (closure device.Ω) := bounded.isCompact_closure
   have smooth_φ : ContDiff ℝ 1 φ := fields.test.smooth.of_le (by simp)
   have smooth_S : ContDiff ℝ 1 S := fields.stress.smooth.of_le (by simp)
@@ -678,7 +715,7 @@ theorem exists_sum_sq_le (bounded : Bornology.IsBounded device.Ω)
     fin_cases k <;> exact sq_nonneg _
   set V := volume.real device.Ω with V_def
   have V_nonneg : 0 ≤ V := measureReal_nonneg
-  obtain ⟨C, C_eq⟩ : ∃ C, C = 2 * H ^ 2 * V * (18 * H ^ 2 * (1 + (4 + D) ^ 2) + 720) := ⟨_, rfl⟩
+  obtain ⟨C, C_eq⟩ : ∃ C, C = V * (18 * H ^ 2 * (1 + (4 + D) ^ 2) + 720) := ⟨_, rfl⟩
   have C_nonneg : 0 ≤ C := by
     rw [C_eq]
     positivity
@@ -718,7 +755,7 @@ theorem exists_sum_sq_le (bounded : Bornology.IsBounded device.Ω)
   have le₈ : δ < ρ₂ := by
     have : δ ≤ ρ₂ / 2 := (min_le_right _ _).trans ((min_le_right _ _).trans (min_le_right _ _))
     linarith
-  refine ⟨δ, δ_pos, fun {g o drag held pushes e U Q} e_nonneg solve => ?_⟩
+  refine ⟨δ, δ_pos, fun {g o drag held pushes lag e U Q} e_nonneg solve => ?_⟩
   clear_value δ η
   obtain ⟨a₀, sheltered, height⟩ := solve.sheltered
   have h_pos := solve.h_pos
@@ -735,12 +772,12 @@ theorem exists_sum_sq_le (bounded : Bornology.IsBounded device.Ω)
   let τ : g.shape.Face → Direction → ℝ := g.stressError o φ S
   let q : g.shape.Sites → ℝ := Q - fun t => π (g.centerOf o t)
   let β (x : g.shape.Face) : ℝ := (g.A drag *ᵥ (U - v) + g.G *ᵥ q) x -
-    ∑ b, Difference.sign b * τ x b / g.h b.1
-  have bound := sum_sq_le_of_stress (e := U - v) (β := β) (q := q) sheltered
-    (fun a => (laid.deep a).ne') h_pos solve.drag_nonneg stress
+    ∑ b, Difference.sign b * τ x b / g.h b.1 - lag x
+  have bound := energy_le_of_stress (drag := drag) (e := U - v) (β := β) (lag := lag) (q := q)
+    sheltered (fun a => (laid.deep a).ne') h_pos stress
     (fun x idle => by simp [solve.idle x idle, v_idle x idle])
     (by rw [mulVec_sub, solve.no_divergence, laid.D_mulVec_faceMean h_pos fields.test, sub_zero])
-    (fun x _ => by simp only [β, τ, sub_add_cancel]) H_pos height
+    (fun x _ => by simp only [β, τ]; ring) H_pos height
   -- the two parts of the force at each face
   have rest (x : g.shape.Face) (carries : g.carries x) :
       |β x| ≤ ‖imbalance d s φ S π (g.onFace o x middle)‖ + (4 + D) * η +
@@ -758,7 +795,7 @@ theorem exists_sum_sq_le (bounded : Bornology.IsBounded device.Ω)
     have residual := solve.balance x carries
     have known := force_eq g (fun t => π (g.centerOf o t)) held pushes carries
       (laid.clear x carries)
-    have split : β x = ((g.A drag *ᵥ U + g.G *ᵥ Q) x - g.force 0 held pushes x) +
+    have split : β x = ((g.A drag *ᵥ U + g.G *ᵥ Q) x - g.force 0 held pushes x - lag x) +
         (g.force (fun t => π (g.centerOf o t)) held pushes x - (g.A drag *ᵥ v) x -
           ∑ b, Difference.sign b * τ x b / g.h b.1) := by
       rw [known]
@@ -816,7 +853,10 @@ theorem exists_sum_sq_le (bounded : Bornology.IsBounded device.Ω)
       laid.inside bounded continuousOn_const (fun _ => zero_le_one) le_rfl
       fun x _ y _ _ => by simp
     simpa using total
+  unfold errorEnergy
   refine (mul_le_mul_of_nonneg_left bound volume_nonneg).trans ?_
+  rw [mul_add]
+  refine add_le_add_left ?_ _
   have whole : (∏ a, g.h a) * (H ^ 2 * (∑ x, if g.carries x then β x ^ 2 else 0) +
       ∑ x, if g.carries x then ∑ b, τ x b ^ 2 else 0) ≤
         3 * H ^ 2 * (6 * ((∫ x in device.Ω, square 0 x) + η * V)) +
@@ -843,8 +883,7 @@ theorem exists_sum_sq_le (bounded : Bornology.IsBounded device.Ω)
     have four := mul_le_mul_of_nonneg_left counted (by positivity :
       0 ≤ H ^ 2 * (3 * (4 + D) ^ 2 * η ^ 2 + 54 * e ^ 2) + 108 * η ^ 2)
     linarith
-  refine (le_of_eq ?_).trans (gather V_nonneg η_pos.le η_le_one (C_eq ▸ small) whole)
-  ring
+  exact gather V_nonneg η_pos.le η_le_one (C_eq ▸ small) whole
 
 /-! ### Flows that are near each other -/
 
@@ -853,14 +892,14 @@ the ports may differ by the levels `Δ` of a field `ψ` that changes slowly: wha
 the pressure of the solve pushes no face by more than its slope `e'`. -/
 theorem IsSolveOver.near {g : FluidGrid ℝ} {o : ℝ³} {P' Δ : σ → ℝ} {d d' : ℝ³ → ℝ}
     {s s' : ℝ³ → ℝ³} {drag held : g.shape.Face → ℝ} {pushes : Fin 3 → g.shape.Sites → ℝ}
-    {H δ e e' : ℝ} {U : g.shape.Face → ℝ} {Q : g.shape.Sites → ℝ}
-    (solve : g.IsSolveOver o device axis P d s drag held pushes H δ e U Q)
+    {lag : g.shape.Face → ℝ} {H δ e e' : ℝ} {U : g.shape.Face → ℝ} {Q : g.shape.Sites → ℝ}
+    (solve : g.IsSolveOver o device axis P d s drag held pushes lag H δ e U Q)
     (P'_eq : ∀ i, P' i = P i + Δ i)
     (d_near : ∀ x ∈ closure device.Ω, |d x - d' x| ≤ e')
     (s_near : ∀ x ∈ closure device.Ω, ‖s x - s' x‖ ≤ e') {ψ : ℝ³ → ℝ}
     (at_port : ∀ i, ∀ x ∈ device.port i, ∀ y, dist y x ≤ δ → ψ y = Δ i)
     (slow : ∀ x y, |ψ x - ψ y| ≤ e' * dist x y) :
-    ∃ held' Q', g.IsSolveOver o device axis P' d' s' drag held' pushes H δ (e + e') U Q' := by
+    ∃ held' Q', g.IsSolveOver o device axis P' d' s' drag held' pushes lag H δ (e + e') U Q' := by
   let added (x : g.shape.Face) : ℝ := ψ (g.onFace o x middle)
   let q (t : g.shape.Sites) : ℝ := ψ (g.centerOf o t)
   have δ_nonneg : 0 ≤ δ := (Finset.sum_nonneg fun a _ => (solve.h_pos a).le).trans solve.h_le
@@ -906,8 +945,9 @@ theorem IsSolveOver.near {g : FluidGrid ℝ} {o : ℝ³} {P' Δ : σ → ℝ} {d
       simp only [Difference.sign, Bool.false_eq_true, ↓reduceIte]
       rw [abs_of_neg (by linarith)]
       ring
-    have split : (g.A drag *ᵥ U + g.G *ᵥ (Q + q)) x - g.force 0 (held + added) pushes x =
-        ((g.A drag *ᵥ U + g.G *ᵥ Q) x - g.force 0 held pushes x) - g.force q added 0 x := by
+    have split : (g.A drag *ᵥ U + g.G *ᵥ (Q + q)) x - g.force 0 (held + added) pushes x - lag x =
+        ((g.A drag *ᵥ U + g.G *ᵥ Q) x - g.force 0 held pushes x - lag x) -
+          g.force q added 0 x := by
       have whole : g.force 0 (held + added) pushes x =
           g.force 0 held pushes x + g.force 0 added 0 x := by
         have none : g.meanBeside ((0 : Fin 3 → g.shape.Sites → ℝ) x.1) x = 0 := by
