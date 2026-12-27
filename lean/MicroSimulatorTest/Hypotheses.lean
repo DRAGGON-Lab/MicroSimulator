@@ -438,42 +438,24 @@ example (x : ℝ) (x_pos : 0 < x) : pole.meanRate 1 x < 0 := by
 
 /-! ## Devices with corners -/
 
-/-- A straight channel. -/
-example : (Device.box 0 1 (channelEnd 0 1) channelEnd_subset).IsSnug fun _ => 0 :=
-  isSnug_box fun _ => one_pos
+/-- A channel four long and one wide, with one room at its side, between one and two, that reaches
+one further. It is a box without the solids on both sides of the room, with a port at each end. -/
+def trap : Document.Shape ⟨0, 0, 0, 1, 0⟩ :=
+  .chamber
+    [.box ![0, 3 / 2, 0] ![⟨1, one_pos⟩, ⟨1 / 2, by norm_num⟩, ⟨1, one_pos⟩] false,
+      .box ![3, 3 / 2, 0] ![⟨1, one_pos⟩, ⟨1 / 2, by norm_num⟩, ⟨1, one_pos⟩] false]
+    (some { origin := ![1 / 2, 1 / 2, 0], shape := ![4, 2, 1] }) true
+    [{ side := ⟨0, false⟩ }, { side := ⟨0, true⟩ }]
 
-/-- A channel four long with one room at its side, between one and two, that reaches one further. -/
-def oneRoom : Rooms 0 ![4, 1, 1] Unit where
-  first _ := 1
-  last _ := 2
-  low _ := 0
-  high _ := 2
-  after _ := one_pos
-  ordered _ := one_lt_two
-  before _ := by norm_num
-  low_le _ := le_rfl
-  le_high _ := by norm_num
-  apart _ _ := by norm_num
-
-/-- The channel has a length, a width and a height. -/
-theorem oneRoom_ordered (i : Fin 3) : (0 : Fin 3 → ℝ) i < ![4, 1, 1] i := by
-  fin_cases i <;> norm_num
-
-/-- The device of it. The normal matters at the ports alone, where it lies along the channel. -/
-noncomputable def trap : Device (Fin 2) where
-  Ω := oneRoom.region
-  port := channelEnd 0 ![4, 1, 1]
-  n _ := EuclideanSpace.single 0 1
-  area := 0
-  open_Ω := isOpen_boxRegion.union (isOpen_iUnion fun _ => isOpen_boxRegion)
-  port_subset i := oneRoom.channelEnd_subset oneRoom_ordered i
+/-- A document of it. -/
+def trapped : Model where
+  names := ⟨0, 0, 0, 1, 0⟩
+  strain _ := {}
+  environment := { device := trap, media := nofun }
 
 /-- It is snug, though walls meet at edges that point into the fluid. -/
-example : trap.IsSnug fun _ => 0 :=
-  Rooms.IsDevice.isSnug (rooms := oneRoom)
-    { region_eq := rfl
-      port_eq := fun _ => rfl
-      lies := fun _ _ _ _ => ⟨1, (one_smul ℝ _).symm⟩ } oneRoom_ordered
+example : trapped.device.IsSnug trap.portAxes :=
+  Model.isSnug_device (by decide +kernel) (by decide +kernel)
 
 /-- A closed box, two long along each axis. -/
 noncomputable def sealed : Device Empty := .box 0 (fun _ => 2) nofun nofun

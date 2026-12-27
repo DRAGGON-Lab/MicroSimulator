@@ -3,6 +3,7 @@ module
 public import MicroSimulator.Convergence.Spots
 public import MicroSimulator.Convergence.Answers
 public import MicroSimulator.Convergence.Stirring
+public import MicroSimulator.Convergence.Snug
 
 /-!
 # Convergence
@@ -16,5 +17,6 @@ on the model. This one shows that documents meet the conditions.
 gives the rates of the cells and the velocities that they give the fluid as functions of what they
 read there, and proves that these have no jumps and pass on no more of an error than they are given.
 `Stirring` concludes that the runs of a document whose cells stir its flow approach its solution
-between two events, `Model.exists_run_near`.
+between two events, `Model.exists_run_near`. It asks that the device be snug, which `Snug` decides
+from the bounds of the walls and ports of a chamber, `Model.isSnug_device`.
 -/
