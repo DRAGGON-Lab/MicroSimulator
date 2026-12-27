@@ -71,19 +71,6 @@ __device__ inline float contact_extrapolated(float iterate, float last, float ex
   return contact_bounded(value, lower, upper);
 }
 
-// The multiplier of `row` the response is taken at: the multiplier itself, or
-// with `project` the one a step on. `gaps` holds each row's gap and then each
-// row's projected step, `row_count` after it.
-__device__ inline float contact_multiplier_at(const float* multipliers, const float* gaps,
-                                              ContactSolveMove move, uint project, uint row,
-                                              uint row_count, float lower, float upper) {
-  if (project == 0u) {
-    return multipliers[row];
-  }
-  float iterate = contact_projected(multipliers[row], gaps[row], move.length, lower, upper);
-  return contact_extrapolated(iterate, gaps[row_count + row], move.extrapolation, lower, upper);
-}
-
 // The response of `body` to the multipliers: its velocity and elongation rate
 // in `linear_length`, its angular velocity and axial load in `rotation`.
 __device__ inline ContactResponse contact_respond_body(
@@ -97,32 +84,54 @@ __device__ inline ContactResponse contact_respond_body(
   float torque_y = 0.0f;
   float torque_z = 0.0f;
   float load = 0.0f;
-  for (uint offset = incidence_offsets[body]; offset < incidence_offsets[body + 1u]; ++offset) {
-    uint entry = incidence_entries[offset];
-    uint row = entry >> 1;
-    float multiplier;
-    if (project != 0u && rows[row].kind == MS_ROW_LINK) {
-      uint first = rows[row].block;
-      multiplier =
-          contact_block_move(multipliers, gaps, move, first, solve.row_count, rows[row].upper)
-              .next.v[row - first];
-    } else {
-      multiplier = contact_multiplier_at(multipliers, gaps, move, project, row, solve.row_count,
-                                         rows[row].lower, rows[row].upper);
+  // The loads of several entries are all in flight at once, whatever they turn
+  // out to hold, because a cell that waits for them one by one does little else.
+  constexpr uint batch = 4u;
+  uint end = incidence_offsets[body + 1u];
+  for (uint start = incidence_offsets[body]; start < end; start += batch) {
+    uint count = end - start < batch ? end - start : batch;
+    uint entries[batch];
+    for (uint j = 0u; j < batch; ++j) {
+      entries[j] = j < count ? incidence_entries[start + j] : incidence_entries[start];
     }
-    if (multiplier == 0.0f) {
-      continue;
+    float4 linears[batch], angulars[batch];
+    float held[batch], opened[batch], lasts[batch], lowers[batch], uppers[batch];
+    uint kinds[batch];
+    for (uint j = 0u; j < batch; ++j) {
+      uint row = entries[j] >> 1;
+      const float4* sides = &rows[row].first_linear + 2u * (entries[j] & 1u);
+      linears[j] = sides[0];
+      angulars[j] = sides[1];
+      held[j] = multipliers[row];
+      opened[j] = gaps[row];
+      lasts[j] = gaps[solve.row_count + row];
+      lowers[j] = rows[row].lower;
+      uppers[j] = rows[row].upper;
+      kinds[j] = rows[row].kind;
     }
-    bool second = (entry & 1u) != 0u;
-    float4 linear = second ? rows[row].second_linear : rows[row].first_linear;
-    float4 angular = second ? rows[row].second_angular : rows[row].first_angular;
-    force_x = fmaf(multiplier, linear.x, force_x);
-    force_y = fmaf(multiplier, linear.y, force_y);
-    force_z = fmaf(multiplier, linear.z, force_z);
-    torque_x = fmaf(multiplier, angular.x, torque_x);
-    torque_y = fmaf(multiplier, angular.y, torque_y);
-    torque_z = fmaf(multiplier, angular.z, torque_z);
-    load = fmaf(multiplier, linear.w, load);
+    for (uint j = 0u; j < count; ++j) {
+      float multiplier = held[j];
+      if (project != 0u) {
+        if (kinds[j] == MS_ROW_LINK) {
+          uint row = entries[j] >> 1;
+          uint first = rows[row].block;
+          multiplier =
+              contact_block_move(multipliers, gaps, move, first, solve.row_count, uppers[j])
+                  .next.v[row - first];
+        } else {
+          float iterate = contact_projected(held[j], opened[j], move.length, lowers[j], uppers[j]);
+          multiplier =
+              contact_extrapolated(iterate, lasts[j], move.extrapolation, lowers[j], uppers[j]);
+        }
+      }
+      force_x = fmaf(multiplier, linears[j].x, force_x);
+      force_y = fmaf(multiplier, linears[j].y, force_y);
+      force_z = fmaf(multiplier, linears[j].z, force_z);
+      torque_x = fmaf(multiplier, angulars[j].x, torque_x);
+      torque_y = fmaf(multiplier, angulars[j].y, torque_y);
+      torque_z = fmaf(multiplier, angulars[j].z, torque_z);
+      load = fmaf(multiplier, linears[j].w, load);
+    }
   }
   // Outward traction can relieve compression. Never discard it per row.
   if (load < 0.0f) load = 0.0f;
