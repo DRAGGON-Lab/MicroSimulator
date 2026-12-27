@@ -50,7 +50,7 @@ The last job, `CI passed`, succeeds when every check in scope did, and fails if 
 
 The application gate runs the Python suite on Metal, which is slow on a hosted runner. A pull request runs it only when it changes the Metal backend, the kernel code the backends share, or the Python bindings. A change to the rest of the engine or to a Python test meets that suite when it reaches `master`, so a failure there can come from a pull request that was green. The `Metal conformance` workflow can be started by hand on a branch to run it sooner.
 
-No hosted runner has an NVIDIA GPU, so a green run says nothing about the results of the CUDA kernels.
+No hosted runner has an NVIDIA GPU, so a green run says nothing about the results of the CUDA kernels. [`scripts/gpu.py`](gpu-jobs.md) runs them on a rented GPU.
 
 ## Documented commands
 
