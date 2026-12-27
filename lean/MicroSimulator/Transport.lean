@@ -11,6 +11,7 @@ public import MicroSimulator.Transport.Scheme.Stability
 public import MicroSimulator.Transport.Scheme.Consistency
 public import MicroSimulator.Transport.Scheme.Laid
 public import MicroSimulator.Transport.Scheme.LaidLattice
+public import MicroSimulator.Transport.Scheme.SideDefect
 public import MicroSimulator.Transport.Scheme.Convergence
 public import MicroSimulator.Transport.Scheme.Jacobi
 public import MicroSimulator.Transport.Scheme.Limited
@@ -63,6 +64,8 @@ The scheme approaches the equation where the solution is smooth up to the walls.
 is for a grid to be laid over a region, and `LaidLattice` that the fluid sites of a lattice are.
 `Stability` bounds how the errors of the steps add up, whatever the grid, `Consistency` how far the
 differences between sites are from derivatives, and `Convergence` puts the two together.
+`SideDefect` compares a run with a course that misses the fluxes a little, by the squares of what it
+misses.
 
 A signal that spreads while cells change it is described in two parts, and the first is the law of a
 signal in a device. `WeakLaw` states a law of change against test fields, for any space of states,

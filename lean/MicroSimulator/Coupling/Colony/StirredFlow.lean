@@ -995,8 +995,9 @@ theorem converges [CompleteSpace E] (cells : Stirring J E device kernel T)
   obtain ⟨a, a_nonneg, a_zero, reads, next⟩ := errors d_le₁ run
   have time {n : ℕ} (n_le : n ≤ N) : (n : ℝ) * Δt ∈ Icc 0 T :=
     ⟨by positivity, (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr n_le) Δt_pos.le).trans run.ends⟩
-  have all := close (b := fun n => ‖Z n - cells.z (n * Δt)‖) (a := a) Δt_pos
+  have all := close (b := fun n => ‖Z n - cells.z (n * Δt)‖) (a := a) (w := 0) Δt_pos
     (run.Δt_le.trans (d_le_ν.trans ν_le_η)) run.ends (fun n => norm_nonneg _) a_nonneg
+    (fun _ => le_rfl) (by simpa using η_pos.le)
     (by simpa using run.begins.trans (d_le_ν.trans ν_le_η)) a_zero (fun n n_lt near => ?_)
     fun n n_lt near near' => (next n n_lt (near.trans ε'_le_r') (near'.trans ε'_le_r')).trans
       (add_le_add_right ν_le_η _)
@@ -1008,6 +1009,7 @@ theorem converges [CompleteSpace E] (cells : Stirring J E device kernel T)
     simp only [R] at ε'_small
     linarith
   · -- a step of the cells
+    rw [Pi.zero_apply, add_zero]
     have mem := time n_lt.le
     have mem' := time n_lt
     have later : ((n + 1 : ℕ) : ℝ) * Δt - n * Δt = Δt := by
