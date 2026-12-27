@@ -147,6 +147,9 @@ struct ConstPropertyStateView {
   return growth_rate * (rest_length + (2.0F * radius));
 }
 
+namespace device {
+struct float4;
+}
 namespace detail {
 class SimulationStep;
 }
@@ -174,6 +177,12 @@ class WorldState {
   void advance_growth(float dt);
   void set_cell_geometry(Slot slot, Vec3 position, Vec3 direction, float length);
   void set_cell_geometry(CellId id, Vec3 position, Vec3 direction, float length);
+  // Every cell's center with its length in w, and its axis with its radius in
+  // w, by slot. The axes keep their bits, and the radii are not read.
+  void set_geometry(std::span<const device::float4> centers, std::span<const device::float4> axes);
+  // Names the ids, positions, directions, lengths, and radii that the cells
+  // have now. Cells that have others never have the same number.
+  [[nodiscard]] std::uint64_t geometry_revision() const noexcept;
   void set_cell_fixed(CellId id, bool fixed);
   void set_species(CellId id, std::span<const float> levels);
   void set_properties(CellId id, std::span<const float> values);
@@ -220,6 +229,7 @@ class WorldState {
   void replace(Slot slot, CellId id, const CellInit& cell);
 
   CellId next_id_{1};
+  std::uint64_t geometry_revision_;
   std::size_t species_count_{0};
   std::size_t property_count_{0};
   std::vector<CellId> ids_;

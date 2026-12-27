@@ -56,10 +56,10 @@ MICROSIMULATOR_SHARED_UINT(contact_floor_interval, 8)
 // curvature by.
 MICROSIMULATOR_SHARED_FLOAT(contact_rounding_margin, 4.0)
 // What multiplies the rounding of a typical multiplier to bound the residual
-// it leaves, and the most of the tolerance that bound may stand for.
+// it leaves.
 MICROSIMULATOR_SHARED_FLOAT(contact_roundoff, 4.76837158e-7)
-MICROSIMULATOR_SHARED_FLOAT(contact_floor_limit, 4.0)
-// Resolve the 0.1% release margin even at the solver's 4x roundoff floor.
+// Resolve the 0.1% release margin even where rounding ends the solve at the
+// accepted overlap.
 MICROSIMULATOR_SHARED_FLOAT(contact_link_fraction, 1.0e-4)
 // What the rows report: the sums of the step, the test for a restart, or the
 // sum of the squared multipliers.

@@ -12,6 +12,7 @@
 #include <utility>
 
 #include "core/parallel.hpp"
+#include "core/revision.hpp"
 #include "core/shared_constants.hpp"
 #include "core/signal_jacobi.hpp"
 
@@ -702,18 +703,8 @@ void SignalGridCheckpoint::validate() const {
   validate_signal_levels(spec, levels);
 }
 
-namespace {
-
-// A number no grid specification has had before.
-std::uint64_t next_revision() noexcept {
-  static std::atomic<std::uint64_t> counter{0};
-  return ++counter;
-}
-
-}  // namespace
-
 SignalGrid::SignalGrid(const SignalGridSpec& spec, std::vector<float> levels)
-    : spec_(spec), levels_(std::move(levels)), revision_(next_revision()) {
+    : spec_(spec), levels_(std::move(levels)), revision_(detail::next_revision()) {
   spec_.validate();
   if (levels_.empty()) {
     levels_.resize(spec_.level_count(), 0.0F);
@@ -722,7 +713,7 @@ SignalGrid::SignalGrid(const SignalGridSpec& spec, std::vector<float> levels)
 }
 
 SignalGrid::SignalGrid(const SignalGridCheckpoint& checkpoint)
-    : spec_(checkpoint.spec), levels_(checkpoint.levels), revision_(next_revision()) {
+    : spec_(checkpoint.spec), levels_(checkpoint.levels), revision_(detail::next_revision()) {
   validate();
 }
 
@@ -872,7 +863,7 @@ void SignalGrid::set_velocity_field(std::optional<SignalGridVelocityField> field
     std::swap(spec_.velocity_field, field);
     throw;
   }
-  revision_ = next_revision();
+  revision_ = detail::next_revision();
 }
 
 void SignalGrid::set_boundary_values(GridFace face, std::span<const float> values) {
@@ -885,7 +876,7 @@ void SignalGrid::set_boundary_values(GridFace face, std::span<const float> value
                          .patches = boundary.patches};
   candidate.validate(spec_.signal_count);
   boundary = std::move(candidate);
-  revision_ = next_revision();
+  revision_ = detail::next_revision();
 }
 
 void SignalGrid::set_boundary_patch_values(GridFace face, std::size_t patch,
@@ -901,7 +892,7 @@ void SignalGrid::set_boundary_patch_values(GridFace face, std::size_t patch,
   candidate.patches[patch].values.assign(values.begin(), values.end());
   candidate.validate(spec_.signal_count);
   boundary = std::move(candidate);
-  revision_ = next_revision();
+  revision_ = detail::next_revision();
 }
 
 void SignalGrid::set_reaction(std::optional<SignalGridAffineReaction> reaction) {
@@ -912,7 +903,7 @@ void SignalGrid::set_reaction(std::optional<SignalGridAffineReaction> reaction) 
     std::swap(spec_.reaction, reaction);
     throw;
   }
-  revision_ = next_revision();
+  revision_ = detail::next_revision();
 }
 
 void SignalGrid::set_diffusion_share(std::vector<float> share) {
@@ -923,7 +914,7 @@ void SignalGrid::set_diffusion_share(std::vector<float> share) {
     std::swap(spec_.diffusion_share, share);
     throw;
   }
-  revision_ = next_revision();
+  revision_ = detail::next_revision();
 }
 
 void SignalGrid::validate() const {

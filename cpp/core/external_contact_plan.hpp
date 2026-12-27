@@ -11,18 +11,13 @@
 
 namespace microsimulator::detail {
 
-// What a detection reads of cells and constraints, in the layout of
-// shared/device_types.h.
+// What a detection reads of constraints, in the layout of
+// shared/device_types.h, and the number of cells it reads them for.
 struct ExternalContactPlan {
   std::uint32_t cell_count{0};
   std::uint32_t constraint_count{0};
-  // Each cell's center with its length in w, and its axis with its radius
-  // in w, by slot.
-  std::vector<device::float4> centers;
-  std::vector<device::float4> axes;
   // The constraints in ascending id order.
   std::vector<device::ExternalConstraint> constraints;
-  std::vector<CellId> cell_ids;
 
   [[nodiscard]] std::size_t pair_count() const noexcept {
     return static_cast<std::size_t>(cell_count) * constraint_count;
@@ -36,8 +31,10 @@ struct ExternalContactPlan {
 
 // The contact graph of the records the fill pass wrote, which follow pair
 // order. Contacts are ordered by cell id, constraint id, and location, each
-// pair's contacts keeping the order the pair emitted them in.
+// pair's contacts keeping the order the pair emitted them in. `ids` are the
+// cells' by slot.
 [[nodiscard]] ExternalContactGraph finish_external_contacts(
-    const ExternalContactPlan& plan, std::span<const device::ExternalContactRecord> records);
+    const ExternalContactPlan& plan, std::span<const CellId> ids,
+    std::span<const device::ExternalContactRecord> records);
 
 }  // namespace microsimulator::detail

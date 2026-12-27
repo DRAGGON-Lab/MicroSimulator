@@ -1,7 +1,9 @@
+#include <cooperative_groups.h>
 #include <cuda_runtime.h>
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -29,12 +31,12 @@ using detail::StepKernel;
 constexpr unsigned int block_size = 256;
 constexpr unsigned int group_threads = 512;
 constexpr unsigned int width = kernels::contact_reduction_width;
-// The most rows the host lets the single-block solve take; above that, the
-// solve runs a step at a time over the device.
-constexpr std::uint32_t group_rows = 4096;
-// Steps of the step-at-a-time solve launched before the host reads whether
-// it is done.
-constexpr std::uint32_t solve_batch = 32;
+
+// Solves and scans run in blocks that wait for each other, so each block needs
+// enough of the work to be worth the wait.
+constexpr std::uint32_t items_per_block = 512;
+// A typical number of contacts, which sizes the scans over them.
+constexpr std::uint32_t contacts_per_cell = 4;
 
 static_assert(sizeof(kernels::ContactStepParams) ==
               sizeof(microsimulator::device::ContactStepParams));
@@ -62,25 +64,56 @@ void check_cuda(cudaError_t result, const char* operation) {
 MS_CONTACT_STEP_KERNELS(MS_CUDA_STEP_KERNEL)
 #undef MS_CUDA_STEP_KERNEL
 
-// The scan `p.scan` names in one block; see contact_step.metal.
+// Waits for every thread of the launch, after which all see what any wrote.
+__device__ void meet() {
+  if (gridDim.x == 1) {
+    __syncthreads();
+  } else {
+    cooperative_groups::this_grid().sync();
+  }
+}
+
+// The scan `p.scan` names. Each block scans its share of the values, from the
+// sum of the shares before it.
 __global__ void step_scan_kernel(kernels::ContactStepBindings b, kernels::ContactStepParams p) {
   using Scan = cub::BlockScan<unsigned, block_size>;
   __shared__ typename Scan::TempStorage scratch;
   if (kernels::step_gated(b)) return;
   const auto scan = kernels::step_scan(b, p);
+  const std::size_t count = scan.count;
   const auto lane = threadIdx.x;
-  unsigned carry = 0;
-  for (std::size_t base = 0; base < scan.count; base += block_size) {
+  const std::size_t stride = std::size_t{block_size} * gridDim.x;
+  const std::size_t share = (count + stride - 1) / stride * block_size;
+  const auto end_of = [&](std::size_t block) {
+    const auto end = (block + 1) * share;
+    return end < count ? end : count;
+  };
+  const auto begin = blockIdx.x * share;
+  const auto end = end_of(blockIdx.x);
+  unsigned prefix, total, carry = 0;
+  if (gridDim.x > 1) {
+    // Each share's sum waits in its last output until every block has read it.
+    unsigned sum = 0;
+    for (auto index = begin + lane; index < end; index += block_size) sum += scan.input[index];
+    Scan(scratch).InclusiveSum(sum, prefix, total);
+    if (lane == 0 && begin < end) scan.output[end - 1] = total;
+    meet();
+    sum = 0;
+    for (std::size_t block = lane; block < blockIdx.x; block += block_size) {
+      if (block * share < count) sum += scan.output[end_of(block) - 1];
+    }
+    Scan(scratch).InclusiveSum(sum, prefix, carry);
+    meet();
+  }
+  for (auto base = begin; base < end; base += block_size) {
     const auto index = base + lane;
-    const auto value = index < scan.count ? scan.input[index] : 0U;
-    unsigned prefix, total;
+    const auto value = index < end ? scan.input[index] : 0U;
     Scan(scratch).InclusiveSum(value, prefix, total);
-    if (index < scan.count) scan.output[index] = carry + prefix;
+    if (index < end) scan.output[index] = carry + prefix;
     carry += total;
     __syncthreads();
   }
-  __syncthreads();
-  if (lane == 0) {
+  if (lane == 0 && (count == 0 ? blockIdx.x == 0 : begin < end && end == count)) {
     kernels::step_scan_total(b, p, scan);
   }
 }
@@ -104,33 +137,46 @@ __device__ unsigned int block_count_of(unsigned int block, unsigned int total) {
   return first >= total ? 0 : min(width, total - first);
 }
 
-// Sums `count` values of `partials` from `base` level by level, each level
-// after the last, and returns the sum.
-__device__ float4 sum_levels(float4* lanes, float4* partials, unsigned int base,
-                             unsigned int count) {
+// The sum of the first `count` of `terms`, level by level, which every block
+// returns. The blocks share out the levels too wide for one of them.
+__device__ float4 sum_terms(float4* lanes, float4* terms, unsigned int count) {
   const unsigned int lane = threadIdx.x;
   const unsigned int per_pass = blockDim.x / width;
-  while (count > 1) {
-    const unsigned int next = base + count;
+  const float4 none = make_float4(0.0F, 0.0F, 0.0F, 0.0F);
+  while (count > blockDim.x) {
     const unsigned int chunks = (count + width - 1) / width;
-    for (unsigned int first = 0; first < chunks; first += per_pass) {
+    for (unsigned int first = blockIdx.x * per_pass; first < chunks;
+         first += gridDim.x * per_pass) {
       const unsigned int chunk = first + lane / width;
       const unsigned int index = chunk * width + lane % width;
-      lanes[lane] = index < count ? partials[base + index] : make_float4(0.0F, 0.0F, 0.0F, 0.0F);
+      lanes[lane] = index < count ? terms[index] : none;
       __syncthreads();
       tree_blocks(lanes, lane, block_count_of(chunk, count), block_count_of(first, count));
       if (lane % width == 0 && chunk < chunks) {
-        partials[next + chunk] = lanes[lane];
+        terms[count + chunk] = lanes[lane];
       }
       __syncthreads();
     }
-    base = next;
+    meet();
+    terms += count;
     count = chunks;
   }
-  return partials[base];
+  lanes[lane] = lane < count ? terms[lane] : none;
+  __syncthreads();
+  while (count > 1) {
+    tree_blocks(lanes, lane, block_count_of(lane / width, count), min(width, count));
+    const float4 chunk = lane < per_pass ? lanes[lane * width] : none;
+    __syncthreads();
+    lanes[lane] = chunk;
+    __syncthreads();
+    count = (count + width - 1) / width;
+  }
+  return lanes[0];
 }
 
-__device__ float4 group_terms(float4* lanes, const kernels::ContactStepBindings& b,
+// The sum of every row's terms: of the starting multipliers with `initial`,
+// and otherwise of the step `move` from the multipliers `current` selects.
+__device__ float4 solve_terms(float4* lanes, const kernels::ContactStepBindings& b,
                               const kernels::ContactSolveData& solve, unsigned int current,
                               kernels::ContactSolveMove move, bool initial) {
   float* multipliers[2] = {b.multipliers, b.multipliers_next};
@@ -139,7 +185,8 @@ __device__ float4 group_terms(float4* lanes, const kernels::ContactStepBindings&
   const unsigned int lane = threadIdx.x;
   const unsigned int per_pass = blockDim.x / width;
   const unsigned int block_count = (solve.row_count + width - 1) / width;
-  for (unsigned int first = 0; first < block_count; first += per_pass) {
+  for (unsigned int first = blockIdx.x * per_pass; first < block_count;
+       first += gridDim.x * per_pass) {
     const unsigned int block = first + lane / width;
     const unsigned int row = block * width + lane % width;
     float4 terms = make_float4(0.0F, 0.0F, 0.0F, 0.0F);
@@ -159,11 +206,15 @@ __device__ float4 group_terms(float4* lanes, const kernels::ContactStepBindings&
     }
     __syncthreads();
   }
-  return sum_levels(lanes, b.terms, 0, block_count);
+  meet();
+  return sum_terms(lanes, b.terms, block_count);
 }
 
+// A whole solve. The blocks share out the cells and the rows of each
+// iteration, and each follows the solve's progress for itself, from the same
+// sums, so that a solve does not depend on how many blocks share it.
 __global__ void __launch_bounds__(group_threads)
-    step_solve_group_kernel(kernels::ContactStepBindings b, kernels::ContactStepParams p) {
+    step_solve_kernel(kernels::ContactStepBindings b, kernels::ContactStepParams p) {
   __shared__ float4 lanes[group_threads];
   __shared__ kernels::ContactSolveState progress;
   if (kernels::step_gated(b)) {
@@ -175,40 +226,33 @@ __global__ void __launch_bounds__(group_threads)
   float* multipliers[2] = {b.multipliers, b.multipliers_next};
   float* gaps[2] = {b.gaps, b.gaps_next};
   const unsigned int lane = threadIdx.x;
-  const unsigned int threads = blockDim.x;
-  const kernels::ContactSolveMove still{0.0F, 0.0F, 0, 0};
-  for (unsigned int body = lane; body < solve.body_count; body += threads) {
-    b.response[body] =
-        kernels::contact_respond_body(body, b.rows, b.bodies, b.multipliers, b.gaps, still, 0,
-                                      b.incidence_offsets, b.incidence_entries, solve);
-  }
-  __syncthreads();
-  if (solve.row_count == 0) {
-    if (lane == 0) {
-      kernels::ContactSolveState value{};
-      kernels::contact_record_step(value, make_float4(0.0F, 0.0F, 0.0F, 0.0F), solve, 1,
-                                   first_step_length, 0);
-      b.solve_state[0] = value;
+  const auto respond = [&](unsigned int current, kernels::ContactSolveMove move,
+                           unsigned int project) {
+    for (unsigned int body = blockIdx.x * blockDim.x + lane; body < solve.body_count;
+         body += gridDim.x * blockDim.x) {
+      b.response[body] = kernels::contact_respond_body(
+          body, b.rows, b.bodies, multipliers[current], gaps[current], move, project,
+          b.incidence_offsets, b.incidence_entries, solve);
     }
-    return;
-  }
-  auto sums = group_terms(lanes, b, solve, 0, still, true);
+    meet();
+  };
+  const kernels::ContactSolveMove still{0.0F, 0.0F, 0, 0};
+  respond(0, still, 0);
+  const bool empty = solve.row_count == 0;
+  auto sums =
+      empty ? make_float4(0.0F, 0.0F, 0.0F, 0.0F) : solve_terms(lanes, b, solve, 0, still, true);
   if (lane == 0) {
     kernels::ContactSolveState value{};
-    kernels::contact_record_step(value, sums, solve, 1, first_step_length, max_iterations);
+    kernels::contact_record_step(value, sums, solve, 1, first_step_length,
+                                 empty ? 0 : max_iterations);
     progress = value;
   }
   __syncthreads();
   unsigned int current = 0;
   while (progress.done == 0) {
     const auto move = kernels::contact_solve_move(progress);
-    for (unsigned int body = lane; body < solve.body_count; body += threads) {
-      b.response[body] =
-          kernels::contact_respond_body(body, b.rows, b.bodies, multipliers[current], gaps[current],
-                                        move, 1, b.incidence_offsets, b.incidence_entries, solve);
-    }
-    __syncthreads();
-    sums = group_terms(lanes, b, solve, current, move, false);
+    respond(current, move, 1);
+    sums = solve_terms(lanes, b, solve, current, move, false);
     if (lane == 0) {
       kernels::ContactSolveState value = progress;
       kernels::contact_record_step(value, sums, solve, 0, 0.0F, max_iterations);
@@ -217,72 +261,8 @@ __global__ void __launch_bounds__(group_threads)
     __syncthreads();
     current = 1 - current;
   }
-  if (lane == 0) {
+  if (blockIdx.x == 0 && lane == 0) {
     b.solve_state[0] = progress;
-  }
-}
-
-__global__ void step_solve_respond_kernel(kernels::ContactStepBindings b,
-                                          kernels::ContactStepParams p) {
-  const auto solve = kernels::step_solve_data(b, p);
-  const unsigned int body = blockIdx.x * blockDim.x + threadIdx.x;
-  if (body >= solve.body_count || kernels::step_gated(b) ||
-      (p.project != 0 && b.solve_state[0].done != 0)) {
-    return;
-  }
-  float* multipliers = p.output == 0 ? b.multipliers : b.multipliers_next;
-  float* gaps = p.output == 0 ? b.gaps : b.gaps_next;
-  b.response[body] = kernels::contact_respond_body(
-      body, b.rows, b.bodies, multipliers, gaps, kernels::contact_solve_move(b.solve_state[0]),
-      p.project, b.incidence_offsets, b.incidence_entries, solve);
-}
-
-__global__ void step_solve_rows_kernel(kernels::ContactStepBindings b,
-                                       kernels::ContactStepParams p) {
-  __shared__ float4 lanes[width];
-  if (kernels::step_gated(b) || (p.project != 0 && b.solve_state[0].done != 0)) {
-    return;
-  }
-  const auto solve = kernels::step_solve_data(b, p);
-  float* multipliers[2] = {b.multipliers, b.multipliers_next};
-  float* gaps[2] = {b.gaps, b.gaps_next};
-  const unsigned int current = p.output;
-  const unsigned int next = 1 - current;
-  const unsigned int lane = threadIdx.x;
-  const unsigned int row = blockIdx.x * width + lane;
-  float4 terms = make_float4(0.0F, 0.0F, 0.0F, 0.0F);
-  if (row < solve.row_count) {
-    terms = p.project == 0
-                ? kernels::contact_row_initial(row, b.rows, b.response, multipliers[current],
-                                               gaps[current], solve)
-                : kernels::contact_row_step(row, b.rows, b.response, multipliers[current],
-                                            gaps[current], multipliers[next], gaps[next],
-                                            kernels::contact_solve_move(b.solve_state[0]), solve);
-  }
-  lanes[lane] = terms;
-  __syncthreads();
-  const unsigned int count = block_count_of(blockIdx.x, solve.row_count);
-  tree_blocks(lanes, lane, count, count);
-  if (lane == 0) {
-    b.terms[blockIdx.x] = lanes[0];
-  }
-}
-
-__global__ void step_solve_record_kernel(kernels::ContactStepBindings b,
-                                         kernels::ContactStepParams p) {
-  __shared__ float4 lanes[group_threads];
-  if (kernels::step_gated(b) || (p.project != 0 && b.solve_state[0].done != 0)) {
-    return;
-  }
-  const auto solve = kernels::step_solve_data(b, p);
-  const unsigned int count = (solve.row_count + width - 1) / width;
-  const auto sums = sum_levels(lanes, b.terms, 0, count);
-  if (threadIdx.x == 0) {
-    kernels::ContactSolveState value = b.solve_state[0];
-    kernels::contact_record_step(value, sums, solve, p.project == 0 ? 1 : 0,
-                                 kernels::step_word_float(b, MS_STEP_FIRST_STEP),
-                                 kernels::step_solve_iterations(b, p));
-    b.solve_state[0] = value;
   }
 }
 
@@ -303,6 +283,12 @@ struct PinnedPage {
 class CudaContactStepDevice final : public detail::ContactStepDevice {
  public:
   explicit CudaContactStepDevice(cudaStream_t stream) : stream_(stream) {
+    int device = 0;
+    int processors = 0;
+    check_cuda(cudaGetDevice(&device), "failed to find the CUDA device");
+    check_cuda(cudaDeviceGetAttribute(&processors, cudaDevAttrMultiProcessorCount, device),
+               "failed to count the processors of the CUDA device");
+    max_blocks_ = std::bit_floor(static_cast<std::uint32_t>(processors));
   }
 
   CudaContactStepDevice(const CudaContactStepDevice&) = delete;
@@ -428,48 +414,20 @@ class CudaContactStepDevice final : public detail::ContactStepDevice {
   }
 
   void scan(const microsimulator::device::ContactStepParams& params) override {
-    pending_.push_back({Action::scan, StepKernel::count, 0, as_cuda(params)});
+    std::uint32_t items = params.cell_count;
+    if (params.scan == MS_STEP_SCAN_BUCKETS) {
+      items = params.bucket_count;
+    } else if (params.scan == MS_STEP_SCAN_WALLS) {
+      items *= params.constraint_count;
+    } else if (params.scan == MS_STEP_SCAN_PAIRS || params.scan == MS_STEP_SCAN_FOUND) {
+      items *= contacts_per_cell;
+    }
+    pending_.push_back({Action::scan, StepKernel::count, spread(items), as_cuda(params)});
   }
 
   void solve(const microsimulator::device::ContactStepParams& params,
              std::uint32_t rows_hint) override {
-    const auto p = as_cuda(params);
-    if (rows_hint <= group_rows) {
-      pending_.push_back({Action::solve, StepKernel::count, 0, p});
-      return;
-    }
-    std::array<std::uint32_t, MS_STEP_WORDS> words{};
-    download(StepBuffer::status, words.data(), sizeof(words));
-    if (words[MS_STEP_FAILED] != 0 || words[MS_STEP_OVERFLOW] != 0) {
-      return;
-    }
-    const auto rows = words[MS_STEP_ROWS];
-    const auto row_blocks = std::max<std::uint32_t>((rows + width - 1) / width, 1);
-    auto step = p;
-    const auto launch = [&] {
-      step_solve_respond_kernel<<<blocks(std::max<std::uint32_t>(p.cell_count, 1)), block_size, 0,
-                                  stream_>>>(bindings_, step);
-      step_solve_rows_kernel<<<row_blocks, width, 0, stream_>>>(bindings_, step);
-      step_solve_record_kernel<<<1, group_threads, 0, stream_>>>(bindings_, step);
-      check_cuda(cudaGetLastError(), "failed to launch the CUDA contact step solve");
-    };
-    step.output = 0;
-    step.project = 0;
-    launch();
-    std::uint32_t current = 0;
-    for (;;) {
-      for (std::uint32_t index = 0; index < solve_batch; ++index) {
-        step.output = current;
-        step.project = 1;
-        launch();
-        current = 1 - current;
-      }
-      microsimulator::device::ContactSolveState state{};
-      download(StepBuffer::solve_state, &state, sizeof(state));
-      if (state.done != 0) {
-        return;
-      }
-    }
+    pending_.push_back({Action::solve, StepKernel::count, spread(rows_hint), as_cuda(params)});
   }
 
  private:
@@ -485,16 +443,25 @@ class CudaContactStepDevice final : public detail::ContactStepDevice {
     }
   };
 
+  // The blocks that share `items`: at most one per processor, so that all run
+  // at once, and a power of two, so that a growing colony seldom needs another
+  // launch graph.
+  [[nodiscard]] std::uint32_t spread(std::uint32_t items) const {
+    return std::min(std::bit_ceil(std::max(items / items_per_block, 1U)), max_blocks_);
+  }
+
   void submit(const Dispatch& command) {
     const auto& [action, kernel, count, p] = command;
-    if (action == Action::solve) {
-      step_solve_group_kernel<<<1, group_threads, 0, stream_>>>(bindings_, p);
-      check_cuda(cudaGetLastError(), "failed to launch CUDA contact solve");
-      return;
-    }
-    if (action == Action::scan) {
-      step_scan_kernel<<<1, block_size, 0, stream_>>>(bindings_, p);
-      check_cuda(cudaGetLastError(), "failed to launch CUDA contact scan");
+    if (action != Action::kernel) {
+      const bool solve = action == Action::solve;
+      auto params = p;
+      void* arguments[] = {&bindings_, &params};
+      check_cuda(
+          cudaLaunchCooperativeKernel(solve ? reinterpret_cast<const void*>(step_solve_kernel)
+                                            : reinterpret_cast<const void*>(step_scan_kernel),
+                                      dim3(count), dim3(solve ? group_threads : block_size),
+                                      arguments, 0, stream_),
+          solve ? "failed to launch CUDA contact solve" : "failed to launch CUDA contact scan");
       return;
     }
     switch (kernel) {
@@ -561,6 +528,7 @@ class CudaContactStepDevice final : public detail::ContactStepDevice {
   ContactTransfers<PinnedPage> transfers_;
   std::array<std::vector<std::byte>, detail::step_buffer_count> cached_;
   cudaStream_t stream_;
+  std::uint32_t max_blocks_{1};
   std::array<void*, detail::step_buffer_count> buffers_{};
   std::array<std::size_t, detail::step_buffer_count> sizes_{};
   kernels::ContactStepBindings bindings_{};

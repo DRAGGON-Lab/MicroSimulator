@@ -9,7 +9,18 @@ from pathlib import Path
 
 import pytest
 from engine import simulation_of
-from microsimulator import BackendKind, ModelContext, backend_available, build_model, dumps_scene
+from microsimulator import (
+    Backend,
+    BackendKind,
+    Founder,
+    Mechanics,
+    Model,
+    ModelContext,
+    Strain,
+    backend_available,
+    build_model,
+    dumps_scene,
+)
 
 ROOT = Path(__file__).resolve().parents[2]
 DIAGNOSTIC = runpy.run_path(str(ROOT / "scripts" / "diagnose_planarity.py"))
@@ -62,6 +73,29 @@ def test_three_dimensional_diagnostic_fixtures(backend: BackendKind) -> None:
     flow = results["vertical_flow"]
     assert flow["first_out_of_plane"]["stage"] == "flow_drift"
     assert math.isclose(flow["final_geometry"][0]["center"][2], 1.004, abs_tol=1e-6)
+
+
+@pytest.mark.parametrize("apart", [0.0, 1e-7, 1e-6, 1e-5, 1e-4, 1e-3, 1e-2, 0.1])
+@pytest.mark.parametrize("backend", list(BackendKind))
+def test_founders_that_cross_take_a_step(backend: BackendKind, apart: float) -> None:
+    if not backend_available(backend):
+        pytest.skip(f"{backend} runtime unavailable; no fallback")
+    founders = [
+        Founder(position=(0.0, 0.0, 2.0), direction=(1.0, 0.0, 0.0), length=3.0),
+        Founder(position=(0.0, 0.0, 2.0 + apart), direction=(0.6, 0.8, 0.0), length=3.0),
+    ]
+    model = (
+        Model.builder("crossing founders")
+        .on(Backend(backend, 0))
+        .inoculate(Strain("cell").grows(1.0), founders)
+        .mechanics(Mechanics())
+        .build()
+    )
+    for _ in range(5):
+        model.step(0.02)
+    first, second = model.positions()
+    # The push never brings the centerlines closer.
+    assert second[2] - first[2] >= apart - 1e-6
 
 
 def test_tracing_a_model_does_not_change_its_run() -> None:

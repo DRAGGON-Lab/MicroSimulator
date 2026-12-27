@@ -16,27 +16,15 @@ ExternalContactPlan plan_external_contacts(const WorldState& state,
                                            const ConstraintSet& constraints,
                                            const ConstraintContactParameters& parameters) {
   validate_constraint_contact_parameters(parameters);
-  state.validate();
-  const auto geometry = state.geometry_state();
-  if (geometry.size() > std::numeric_limits<std::uint32_t>::max() ||
+  if (state.size() > std::numeric_limits<std::uint32_t>::max() ||
       constraints.size() > std::numeric_limits<std::uint32_t>::max() ||
       (constraints.size() != 0 &&
-       geometry.size() > std::numeric_limits<std::uint32_t>::max() / constraints.size())) {
+       state.size() > std::numeric_limits<std::uint32_t>::max() / constraints.size())) {
     throw std::overflow_error("external contact pairs exceed the uint32 index space");
   }
   ExternalContactPlan plan;
-  plan.cell_count = static_cast<std::uint32_t>(geometry.size());
+  plan.cell_count = static_cast<std::uint32_t>(state.size());
   plan.constraint_count = static_cast<std::uint32_t>(constraints.size());
-
-  plan.centers.resize(std::max<std::size_t>(geometry.size(), 1));
-  plan.axes.resize(plan.centers.size());
-  plan.cell_ids.assign(geometry.ids.begin(), geometry.ids.end());
-  for (std::size_t slot = 0; slot < geometry.size(); ++slot) {
-    plan.centers[slot] = {geometry.position_x[slot], geometry.position_y[slot],
-                          geometry.position_z[slot], geometry.lengths[slot]};
-    plan.axes[slot] = {geometry.direction_x[slot], geometry.direction_y[slot],
-                       geometry.direction_z[slot], geometry.radii[slot]};
-  }
 
   auto& packed = plan.constraints;
   packed.reserve(std::max<std::size_t>(constraints.size(), 1));
@@ -84,13 +72,14 @@ ExternalContactPlan plan_external_contacts(const WorldState& state,
 }
 
 ExternalContactGraph finish_external_contacts(
-    const ExternalContactPlan& plan, std::span<const device::ExternalContactRecord> records) {
+    const ExternalContactPlan& plan, std::span<const CellId> ids,
+    std::span<const device::ExternalContactRecord> records) {
   std::vector<ExternalContact> contacts;
   contacts.reserve(records.size());
   for (const auto& record : records) {
     const auto& constraint = plan.constraints[record.constraint];
     contacts.push_back({
-        .cell_id = plan.cell_ids[record.cell],
+        .cell_id = ids[record.cell],
         .cell_slot = static_cast<Slot>(record.cell),
         .constraint_id = constraint.id,
         .constraint_kind = static_cast<ExternalConstraintKind>(constraint.kind),

@@ -31,9 +31,8 @@ class ContactDetection {
   ContactDetection(ContactStepDevice& device, std::uint32_t cell_count, std::uint32_t bucket_count,
                    std::uint32_t constraint_count);
 
-  // Uploads the cells, and leaves status clear.
-  void load_cells(const std::vector<device::float4>& centers,
-                  const std::vector<device::float4>& axes, const std::vector<CellId>& ids);
+  // Uploads the cells unless the device holds them, and leaves status clear.
+  void load_cells(const WorldState& state);
   void find_cells(const device::ContactStepParams& p, std::uint32_t stage);
   void find_walls(const device::ContactStepParams& p, std::uint32_t stage);
   // Makes room for what a detection that overflowed found.
