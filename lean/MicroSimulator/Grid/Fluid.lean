@@ -58,6 +58,13 @@ def meanBeside [Zero K] [Add K] [Div K] [OfNat K 2] (f : g.shape.Sites → K)
   | some t, none | none, some t => f t
   | none, none => 0
 
+/-- **Half of a field from each fluid site beside a face**, which is what the two half sites between
+the face and their centers hold. At an open edge there is one alone. -/
+def halvesBeside [Zero K] [Add K] [Div K] [OfNat K 2] (f : g.shape.Sites → K)
+    (x : g.shape.Face) : K :=
+  (((g.shape.lowerSite x.1 x.2).filter g.fluid).elim 0 f +
+    ((g.shape.upperSite x.1 x.2).filter g.fluid).elim 0 f) / 2
+
 end FluidGrid
 
 end MicroSimulator

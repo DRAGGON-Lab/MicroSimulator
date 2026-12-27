@@ -12,10 +12,13 @@ The shallow velocity of `FaceFlux` is the mobility `m` of each face times the fo
 force is that of the ports and the cells less the gradient of the pressure. What enters a column has
 to leave it, `D u = 0`, and this is an equation for the pressure alone,
 
-  `P p = D (m f)`,
+  `P p = -D u₀`,
 
-with the operator `P = D diag(m) Dᵀ` of `PressureOperator` and the force `f` at no pressure,
+with the operator `P = D diag(m) Dᵀ` of `PressureOperator` and the velocity `u₀` at no pressure,
 `conserves_iff`. The equation is symmetric, and the solver meets it by conjugate gradients.
+
+Read the other way, the velocity of a face times the resistance of the two half sites beside it is
+the force on the face, `halvesBeside_inv_mul_shallowVelocity`. That is the law of the gap itself.
 
 Between ports the pressure has no extremes, `exists_port_max`: no column inside the device is at a
 higher pressure than every port.
@@ -32,23 +35,60 @@ namespace FluidGrid
 variable {g : FluidGrid ℝ} {m p : g.shape.Sites → ℝ} {held : g.shape.Face → ℝ}
   {pushes : Fin 3 → g.shape.Sites → ℝ}
 
-/-- **The shallow velocity is driven by the force at no pressure and by the gradient.** -/
+/-- **The shallow velocity is that at no pressure and what the gradient adds.** -/
 theorem shallowVelocity_eq (clear : ∀ x, g.carries x → g.isClear x) :
     g.shallowVelocity m p held pushes =
-      g.faceMobility m * g.force 0 held pushes + g.faceMobility m * (g.Dᵀ *ᵥ p) := by
+      g.shallowVelocity m 0 held pushes + g.faceMobility m * (g.Dᵀ *ᵥ p) := by
   funext x
   by_cases carries : g.carries x
-  · rw [shallowVelocity, force_eq g p held pushes carries (clear x carries), G, neg_mulVec]
-    simp only [Pi.add_apply, Pi.mul_apply, Pi.neg_apply]
+  · simp only [shallowVelocity, ite_eq_left carries, Pi.add_apply, Pi.mul_apply]
+    rw [force_eq g p held 0 carries (clear x carries), G, neg_mulVec, Pi.neg_apply]
     ring
   · have idle : (g.Dᵀ *ᵥ p) x = 0 :=
       Finset.sum_eq_zero fun t _ => by simp [transpose_apply, D, carries]
-    simp [shallowVelocity, force, carries, idle]
+    simp [shallowVelocity, carries, idle]
+
+/-- **What resists a face is the force on it**: the velocity times half of the resistance of each
+site beside the face, where every fluid site has a mobility. -/
+theorem halvesBeside_inv_mul_shallowVelocity (m_pos : ∀ t, g.fluid t → 0 < m t) {x : g.shape.Face}
+    (carries : g.carries x) (clear : g.isClear x) :
+    g.halvesBeside (fun t => (m t)⁻¹) x * g.shallowVelocity m p held pushes x =
+      g.force p held 0 x + g.halvesBeside (pushes x.1) x := by
+  rw [shallowVelocity, ite_eq_left carries, ← mul_assoc]
+  unfold isClear at clear
+  have edge : g.shape.lowerSite x.1 x.2 = none → g.shape.upperSite x.1 x.2 = none →
+      g.force p held 0 x + g.halvesBeside (pushes x.1) x = 0 := by
+    intro below above
+    simp [force, halvesBeside, meanBeside, below, above]
+  suffices same : (g.shape.lowerSite x.1 x.2 = none ∧ g.shape.upperSite x.1 x.2 = none) ∨
+      g.halvesBeside (fun t => (m t)⁻¹) x * g.faceMobility m x = 1 by
+    rcases same with ⟨below, above⟩ | one
+    · rw [edge below above, mul_zero]
+    · rw [one, one_mul]
+  unfold halvesBeside faceMobility harmonicMean
+  cases below : g.shape.lowerSite x.1 x.2 <;> cases above : g.shape.upperSite x.1 x.2 <;>
+    simp only [below, above, Option.all_none, Option.all_some, Bool.and_eq_true, Bool.and_true,
+      Bool.true_and] at clear
+  · exact .inl ⟨rfl, rfl⟩
+  · have := m_pos _ clear
+    refine .inr ?_
+    simp [Option.filter, clear]
+    field_simp
+  · have := m_pos _ clear
+    refine .inr ?_
+    simp [Option.filter, clear]
+    field_simp
+  · have first := m_pos _ clear.1
+    have second := m_pos _ clear.2
+    refine .inr ?_
+    simp [Option.filter, clear, add_pos first second]
+    field_simp
+    ring
 
 /-- **The velocity conserves volume exactly when the pressure solves the pressure equation.** -/
 theorem conserves_iff (clear : ∀ x, g.carries x → g.isClear x) :
     g.D *ᵥ g.shallowVelocity m p held pushes = 0 ↔
-      g.P (g.faceMobility m) *ᵥ p = -(g.D *ᵥ (g.faceMobility m * g.force 0 held pushes)) := by
+      g.P (g.faceMobility m) *ᵥ p = -(g.D *ᵥ g.shallowVelocity m 0 held pushes) := by
   have applied : g.P (g.faceMobility m) *ᵥ p = g.D *ᵥ (g.faceMobility m * (g.Dᵀ *ᵥ p)) := by
     rw [P_eq, Matrix.mul_assoc, ← mulVec_mulVec, ← mulVec_mulVec]
     congr 1
