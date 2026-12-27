@@ -72,12 +72,16 @@ void ContactDetection::reserve_records() {
   reserve<device::ExternalContactRecord>(StepBuffer::wall_records, wall_capacity);
 }
 
-void ContactDetection::load_cells(const std::vector<device::float4>& centers,
-                                  const std::vector<device::float4>& axes,
-                                  const std::vector<CellId>& ids) {
-  upload(StepBuffer::base_centers, centers);
-  upload(StepBuffer::base_axes, axes);
-  upload(StepBuffer::ids, ids);
+void ContactDetection::load_cells(const WorldState& state) {
+  if (device->held_cells != state.geometry_revision()) {
+    device->held_cells.reset();
+    const auto cells = device_cells(state);
+    const auto ids = state.geometry_state().ids;
+    upload(StepBuffer::base_centers, cells.centers);
+    upload(StepBuffer::base_axes, cells.axes);
+    upload_bytes(StepBuffer::ids, ids.data(), ids.size_bytes());
+    device->held_cells = state.geometry_revision();
+  }
   const Status clear{};
   upload_bytes(StepBuffer::status, clear.data(), sizeof(clear));
 }
@@ -160,29 +164,31 @@ ContactGraph find_cell_contacts(ContactStepDevice& device, const WorldState& sta
   }
   ContactDetection detection(device, plan.cell_count, plan.bucket_count, 0);
   detection.params.margin = parameters.activation_margin;
-  detection.load_cells(plan.centers, plan.axes, plan.ids);
+  detection.load_cells(state);
   const auto words = find_all(
       detection, [&] { detection.find_cells(detection.params, MS_STEP_STAGE_DETECT_BASE); });
-  return finish_cell_contacts(plan, detection.download<device::CellContactRecord>(
-                                        StepBuffer::cell_records, words[MS_STEP_CELL_CONTACTS]));
+  return finish_cell_contacts(plan, state.geometry_state().ids,
+                              detection.download<device::CellContactRecord>(
+                                  StepBuffer::cell_records, words[MS_STEP_CELL_CONTACTS]));
 }
 
 ExternalContactGraph find_external_contacts(ContactStepDevice& device, const WorldState& state,
                                             const ConstraintSet& constraints,
                                             const ConstraintContactParameters& parameters) {
+  state.validate();
   const auto plan = plan_external_contacts(state, constraints, parameters);
   if (plan.pair_count() == 0) {
     return ExternalContactGraph(plan.cell_count, {});
   }
   ContactDetection detection(device, plan.cell_count, 1, plan.constraint_count);
   detection.params.margin = parameters.activation_margin;
-  detection.load_cells(plan.centers, plan.axes, plan.cell_ids);
+  detection.load_cells(state);
   detection.upload(StepBuffer::constraints, plan.constraints);
   const auto words = find_all(
       detection, [&] { detection.find_walls(detection.params, MS_STEP_STAGE_DETECT_BASE); });
-  return finish_external_contacts(
-      plan, detection.download<device::ExternalContactRecord>(StepBuffer::wall_records,
-                                                              words[MS_STEP_WALL_CONTACTS]));
+  return finish_external_contacts(plan, state.geometry_state().ids,
+                                  detection.download<device::ExternalContactRecord>(
+                                      StepBuffer::wall_records, words[MS_STEP_WALL_CONTACTS]));
 }
 
 }  // namespace microsimulator::detail

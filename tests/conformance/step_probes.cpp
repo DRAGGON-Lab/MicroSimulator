@@ -50,6 +50,9 @@ void append(std::vector<double>& output, const device::float4& value) {
 class Substep {
  public:
   explicit Substep(ContactStepDevice& device) : device_(&device) {
+    // An example's cells replace whatever the device held.
+    device.held_cells.reset();
+    device.held_field.reset();
   }
 
   template <typename T>
@@ -154,6 +157,7 @@ ProbeOutputs run_contact_substep(ComputeBackend& backend, const KernelProbe& pro
   params.max_rotation = 1.0e6F;
   params.solve.dt = params.dt;
   params.solve.tolerance = 1.0F;
+  params.solve.floor_limit = 1.0F;
   params.solve.law = shared::growth_load_law_linear;
   params.solve.free_load = probe.scalar("free_load");
   params.solve.stall_load = probe.scalar("stall_load");

@@ -92,6 +92,10 @@ struct ContactSolveData {
   float stall_load;
   uint row_count;
   uint body_count;
+  // The largest residual that a solve may end at because rounding keeps it
+  // from its tolerance.
+  float floor_limit;
+  uint padding[3];
 };
 
 // Progress of the projected-gradient iteration, kept on the device so that a

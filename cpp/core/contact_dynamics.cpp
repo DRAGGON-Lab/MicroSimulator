@@ -33,7 +33,10 @@ static_assert(static_cast<std::uint32_t>(GrowthLoadLaw::linear) == shared::growt
 
 // The solve converges to this fraction of the overlap tolerance, which leaves
 // the rest for the error of moving the cells along a linearized gap.
-constexpr float solve_tolerance_fraction = 0.25F;
+constexpr float solve_tolerance_fraction = 0.9F;
+// Fraction of the load scale of the growth response that the solve may leave
+// as an error of a contact force.
+constexpr float solve_load_fraction = 0.05F;
 // Fraction of the load scale of the growth response that an accepted overlap
 // may add to a contact force.
 constexpr float load_resolution_fraction = 0.1F;
@@ -73,23 +76,34 @@ using detail::grown;
 using detail::StepBuffer;
 using detail::StepKernel;
 
+// The load over which the growth response changes, or infinity where growth
+// does not respond to load.
+[[nodiscard]] float growth_load_scale(const GrowthLoadResponse& growth) {
+  if (growth.law == GrowthLoadLaw::linear && growth.stall_load > growth.free_load) {
+    return growth.stall_load - growth.free_load;
+  }
+  if (growth.law == GrowthLoadLaw::exponential && growth.sensitivity > 0.0F) {
+    return 1.0F / growth.sensitivity;
+  }
+  return std::numeric_limits<float>::infinity();
+}
+
 // The overlap accepted at the end of a substep. An overlap of e that a jammed
 // pair cannot recover stays as a contact force of e * stiffness. Where growth
 // responds to load, the tolerance is therefore held to the overlap that a
 // small fraction of the load scale of that response presses into a contact.
 [[nodiscard]] float effective_overlap_tolerance(const ContactDynamicsParameters& parameters) {
-  auto load_scale = 0.0F;
-  if (parameters.growth.law == GrowthLoadLaw::linear) {
-    load_scale = parameters.growth.stall_load - parameters.growth.free_load;
-  } else if (parameters.growth.law == GrowthLoadLaw::exponential &&
-             parameters.growth.sensitivity > 0.0F) {
-    load_scale = 1.0F / parameters.growth.sensitivity;
-  }
-  if (load_scale <= 0.0F) {
-    return parameters.overlap_tolerance;
-  }
-  return std::min(parameters.overlap_tolerance,
-                  load_resolution_fraction * load_scale / parameters.contact_stiffness);
+  return std::min(parameters.overlap_tolerance, load_resolution_fraction *
+                                                    growth_load_scale(parameters.growth) /
+                                                    parameters.contact_stiffness);
+}
+
+// The residual that a solve converges to. It is an error of e * stiffness in a
+// contact force, and largest at the stiffer of the cells and the walls.
+[[nodiscard]] float solve_tolerance(const ContactDynamicsParameters& parameters) {
+  return std::min(solve_tolerance_fraction * effective_overlap_tolerance(parameters),
+                  solve_load_fraction * growth_load_scale(parameters.growth) /
+                      std::max(parameters.contact_stiffness, parameters.wall_stiffness));
 }
 
 [[nodiscard]] float word_float(std::uint32_t word) {
@@ -221,36 +235,42 @@ class ResidentStep : private detail::ContactDetection {
   // Writes the base geometry back to the state and fills in the step's
   // result from the last accepted substep.
   void finish(WorldState& state, ContactDynamicsResult& result) {
-    std::vector<device::float4> centers(cell_count_);
-    std::vector<device::float4> axes(cell_count_);
-    std::vector<device::ContactResponse> response(cell_count_);
-    std::vector<device::float4> hydro(cell_count_);
-    std::vector<device::float4> drag(cell_count_);
-    device->download(StepBuffer::hydro, hydro.data(), hydro.size() * sizeof(hydro[0]));
-    device->download(StepBuffer::fluid_drag, drag.data(), drag.size() * sizeof(drag[0]));
-    device->download(StepBuffer::base_centers, centers.data(), centers.size() * sizeof(centers[0]));
-    device->download(StepBuffer::base_axes, axes.data(), axes.size() * sizeof(axes[0]));
-    device->download(StepBuffer::accepted_response, response.data(),
-                     response.size() * sizeof(response[0]));
+    // One array takes most downloads in turn. In a large colony, the first
+    // touch of a new array costs more than the copy into it.
+    std::vector<device::float4> values(cell_count_);
+    const auto fetch = [&](StepBuffer buffer, auto& into) {
+      device->download(buffer, into.data(), into.size() * sizeof(into[0]));
+    };
+    fetch(StepBuffer::hydro, values);
     for (std::size_t slot = 0; slot < cell_count_; ++slot) {
-      state.set_cell_geometry(static_cast<Slot>(slot),
-                              {centers[slot].x, centers[slot].y, centers[slot].z},
-                              {axes[slot].x, axes[slot].y, axes[slot].z}, centers[slot].w);
-      const auto& linear = response[slot].linear_length;
-      result.center_velocities[slot] = {linear.x, linear.y, linear.z};
-      result.hydrodynamic_forces[slot] = {hydro[slot].x, hydro[slot].y, hydro[slot].z};
-      result.fluid_drags[slot] = {drag[slot].x, drag[slot].y};
-      result.axial_loads[slot] = response[slot].rotation.w;
-      result.length_increments[slot] = centers[slot].w - initial_lengths_[slot];
+      result.hydrodynamic_forces[slot] = {values[slot].x, values[slot].y, values[slot].z};
     }
-    std::vector<device::float4> rates(cell_count_);
-    device->download(StepBuffer::cell_rates, rates.data(), rates.size() * sizeof(rates[0]));
+    fetch(StepBuffer::fluid_drag, values);
+    for (std::size_t slot = 0; slot < cell_count_; ++slot) {
+      result.fluid_drags[slot] = {values[slot].x, values[slot].y};
+    }
+    fetch(StepBuffer::cell_rates, values);
     std::vector<float> compressions(cell_count_);
     for (std::size_t slot = 0; slot < cell_count_; ++slot) {
-      compressions[slot] = rates[slot].z;
-      result.rest_length_increments[slot] = rates[slot].w;
+      compressions[slot] = values[slot].z;
+      result.rest_length_increments[slot] = values[slot].w;
     }
     state.set_compressions(compressions);
+    std::vector<device::ContactResponse> response(cell_count_);
+    fetch(StepBuffer::accepted_response, response);
+    for (std::size_t slot = 0; slot < cell_count_; ++slot) {
+      const auto& linear = response[slot].linear_length;
+      result.center_velocities[slot] = {linear.x, linear.y, linear.z};
+      result.axial_loads[slot] = response[slot].rotation.w;
+    }
+    std::vector<device::float4> axes(cell_count_);
+    fetch(StepBuffer::base_axes, axes);
+    fetch(StepBuffer::base_centers, values);
+    for (std::size_t slot = 0; slot < cell_count_; ++slot) {
+      result.length_increments[slot] = values[slot].w - initial_lengths_[slot];
+    }
+    state.set_geometry(values, axes);
+    device->held_cells = state.geometry_revision();
     std::vector<float> tensions(link_count_, 0.0F);
     if (link_count_ != 0) {
       device->download(StepBuffer::link_tension, tensions.data(), tensions.size() * sizeof(float));
@@ -285,7 +305,8 @@ class ResidentStep : private detail::ContactDetection {
     params.viscosity = parameters.viscosity;
     params.axial_compliance = 1.0F / parameters.axial_stiffness;
     params.max_iterations = parameters.max_iterations;
-    params.solve.tolerance = solve_tolerance_fraction * params.tolerance;
+    params.solve.tolerance = solve_tolerance(parameters);
+    params.solve.floor_limit = params.tolerance;
     params.solve.law = static_cast<std::uint32_t>(parameters.growth.law);
     params.solve.sensitivity = parameters.growth.sensitivity;
     params.solve.free_load = parameters.growth.free_load;
@@ -313,9 +334,9 @@ class ResidentStep : private detail::ContactDetection {
     reserve_cells();
     reserve_touches();
     reserve_rows(false);
-    load_cells(cells.centers, cells.axes, cells.ids);
-    upload(StepBuffer::trial_centers, cells.centers);
-    upload(StepBuffer::trial_axes, cells.axes);
+    load_cells(state);
+    // Accepted substeps move the base geometry away from the state's.
+    device->held_cells.reset();
     upload(StepBuffer::cell_rates, rates);
     upload(StepBuffer::fixed_cells, fixed);
     std::vector<float> crowding(rates.size(), 0.0F);
@@ -402,12 +423,17 @@ class ResidentStep : private detail::ContactDetection {
                             spec.has_obstacles() ? 1U : 0U};
       params.drift.origin = {spec.origin.x, spec.origin.y, spec.origin.z, 0.0F};
       params.drift.spacing = {spec.spacing.x, spec.spacing.y, spec.spacing.z, 0.0F};
-      upload(StepBuffer::solid,
-             spec.obstacles.empty() ? std::vector<std::uint8_t>(1, 0) : spec.obstacles);
-      upload(StepBuffer::x_faces, field.x_faces);
-      upload(StepBuffer::y_faces, field.y_faces);
-      upload(StepBuffer::z_faces, field.z_faces);
+      if (device->held_field != drift.grid->revision()) {
+        device->held_field.reset();
+        upload(StepBuffer::solid,
+               spec.obstacles.empty() ? std::vector<std::uint8_t>(1, 0) : spec.obstacles);
+        upload(StepBuffer::x_faces, field.x_faces);
+        upload(StepBuffer::y_faces, field.y_faces);
+        upload(StepBuffer::z_faces, field.z_faces);
+        device->held_field = drift.grid->revision();
+      }
     } else {
+      device->held_field.reset();
       const std::array<std::uint8_t, 1> none{};
       const std::array<float, 1> zero{};
       upload_bytes(StepBuffer::solid, none.data(), sizeof(none));
@@ -674,7 +700,6 @@ ContactDynamicsResult advance_contact_dynamics(WorldState& state, const Constrai
     throw std::invalid_argument("time step must be finite and non-negative");
   }
   validate_contact_dynamics_parameters(parameters);
-  state.validate();
 
   ContactDynamicsResult result;
   result.center_velocities.resize(state.size());
