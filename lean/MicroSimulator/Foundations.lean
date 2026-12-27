@@ -14,6 +14,7 @@ public import MicroSimulator.Foundations.OneStep
 public import MicroSimulator.Foundations.Resisted
 public import MicroSimulator.Foundations.Stages
 public import MicroSimulator.Foundations.Steady
+public import MicroSimulator.Foundations.StepDraws
 public import MicroSimulator.Foundations.WeightedGraph
 public import MicroSimulator.Foundations.Windows
 
@@ -32,4 +33,6 @@ of a method that advances a quantity one step at a time, `LateError` that of one
 an error of the step before, and `Stages` that of one whose quantity jumps at events on the way.
 `Windows` proves that the means of a quantity over short windows of time come near it, and `Hats`
 gives the weights of a state that goes along a line from the end of each block of time to the next.
+`StepDraws` proves that a process that draws in every step whether an event happens is one that
+draws once how long to wait for it.
 -/

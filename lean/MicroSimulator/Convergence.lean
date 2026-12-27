@@ -14,6 +14,7 @@ public import MicroSimulator.Convergence.Moment
 public import MicroSimulator.Convergence.Excess
 public import MicroSimulator.Convergence.Leg
 public import MicroSimulator.Convergence.Events
+public import MicroSimulator.Convergence.Distribution
 
 /-!
 # Convergence
@@ -42,5 +43,7 @@ document with signals approach its solution between two events, `Model.exists_ru
 `Excess` compares how far the cells of a run and those of the solution are past the causes of their
 events, and `Leg` follows a run from one event to the next. `Events` puts the stretches together.
 The runs of a document approach its history through any number of events, if this is clean,
-`Model.Runs.exists_near`.
+`Model.Runs.exists_near`. `Distribution` concludes that what is expected of the runs approaches what
+is expected of the model, `Model.Runs.tendsto_integral`, also for runs that draw in every step
+whether an event happens.
 -/
