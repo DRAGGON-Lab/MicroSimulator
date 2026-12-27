@@ -45,6 +45,8 @@ Every CUDA-enabled test build includes `cuda_runtime_gate`, which fails if the r
 
 Pass a path as the script's sole argument to select a different new evidence directory.
 
+Without such a host, [`scripts/gpu.py`](../../docs/development/gpu-jobs.md) runs this gate and the next as a job on a rented GPU.
+
 ## Application conformance
 
 Run the Python and application gate:
