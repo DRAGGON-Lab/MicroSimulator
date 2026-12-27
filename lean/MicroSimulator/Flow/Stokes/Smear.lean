@@ -153,7 +153,7 @@ private theorem lintegral_source (r_pos : 0 < r) (z : ℝ³) :
     integral_source r_pos, ENNReal.ofReal_one]
 
 /-- The square of the size of a field is its energy. -/
-private theorem eLpNorm_two_sq {μ : Measure ℝ³} {f : ℝ³ → ℝ}
+theorem eLpNorm_two_sq {μ : Measure ℝ³} {f : ℝ³ → ℝ}
     (measurable : AEStronglyMeasurable f μ) : eLpNorm f 2 μ ^ 2 = ∫⁻ x, ‖f x‖ₑ ^ 2 ∂μ := by
   have whole := eLpNorm_nnreal_pow_eq_lintegral (p := 2) two_ne_zero measurable
   have two : ((2 : ℝ≥0) : ℝ) = (2 : ℕ) := by norm_num

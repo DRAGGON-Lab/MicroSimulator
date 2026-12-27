@@ -81,17 +81,17 @@ namespace GivesWay
 variable (gives : device.GivesWay axis)
 include gives
 
-/-- **Such a device is snug.** -/
-theorem isSnug : device.IsSnug axis := by
+/-- **Such a device has tests**, which come near every flow. -/
+theorem hasTests : device.HasTests axis := by
   obtain ⟨c, Ω', bounded, flush, over, off, out, beside⟩ := gives
   obtain ⟨ν, draws⟩ := exists_drawsOff bounded flush over off out beside
-  exact isSnug_of_drawsOff flush draws bounded
+  exact hasTests_of_drawsOff flush draws bounded
+
+/-- **It is snug.** -/
+theorem isSnug : device.IsSnug axis := gives.hasTests.isSnug
 
 /-- **Test velocities come near every flow** through it. -/
-theorem isApproached : device.IsApproached := by
-  obtain ⟨c, Ω', bounded, flush, over, off, out, beside⟩ := gives
-  obtain ⟨ν, draws⟩ := exists_drawsOff bounded flush over off out beside
-  exact isApproached_of_drawsOff flush draws bounded
+theorem isApproached : device.IsApproached := gives.hasTests.isApproached
 
 /-- **It is tight** as well. -/
 theorem isTight : device.IsTight := by

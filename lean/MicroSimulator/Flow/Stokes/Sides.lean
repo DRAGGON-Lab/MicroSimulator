@@ -2,7 +2,7 @@ module
 
 public import Mathlib.Analysis.Calculus.BumpFunction.FiniteDimension /- ContDiffBump -/
 public import MicroSimulator.Flow.Stokes.Directions /- LeadsOut -/
-public import MicroSimulator.Flow.Stokes.Squeeze /- isSnug_of_drawsOff -/
+public import MicroSimulator.Flow.Stokes.Squeeze /- hasTests_of_drawsOff -/
 
 /-!
 # Walls that can be drawn off the fluid

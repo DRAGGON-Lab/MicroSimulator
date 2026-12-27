@@ -65,6 +65,8 @@ public import MicroSimulator.Flow.Stokes.Smear
 public import MicroSimulator.Flow.Stokes.Smoothed
 public import MicroSimulator.Flow.Stokes.Snug
 public import MicroSimulator.Flow.Stokes.Squeeze
+public import MicroSimulator.Flow.Stokes.Carried
+public import MicroSimulator.Flow.Stokes.Inside
 public import MicroSimulator.Flow.Stokes.Tube
 public import MicroSimulator.Flow.Stokes.Viscous
 public import MicroSimulator.Flow.Stokes.WeakFlow
@@ -91,6 +93,8 @@ moved a little, `Displaced`, and smoothed, `Smear`. The walls can be drawn off i
 places some direction leads out of the fluid, `Stokes.Directions` and `Stokes.Sides`. That is so
 wherever each wall is entered from one side at most along every axis, and `Stokes.Blocks` reduces
 that, for a region made of boxes, to its corners.
+A device also has it if a motion of the device can be carried,
+`Stokes.Carried`, into one inside it that has it, `Stokes.Inside`.
 
 `Shallow.Convergence` proves the same of the shallow solver. The velocities on the faces are
 extended linearly over the sites, `Resolved.Extend`, of any device that the grid fills,

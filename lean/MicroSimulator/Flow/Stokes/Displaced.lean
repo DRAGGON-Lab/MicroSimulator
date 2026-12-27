@@ -15,8 +15,8 @@ The motion
   `(∇Φ)⁻¹ (w ∘ Φ) det ∇Φ`
 
 is not compressed where `w` is not (Piola). The matrix in front of `w ∘ Φ` is that of the cofactors
-of `∇Φ`, `cofactor`. Its columns have no divergence, `sum_fderiv_cofactor`, which is what remains of
-the product rule once `w` has none, `div_displaced`.
+of `∇Φ`, `cofactor`. Its columns have no divergence, `sum_fderiv_cofactor`, so by the product rule
+the divergence is that of `w` in proportion to `det ∇Φ`, `div_displaced`.
 
 For a small displacement along a smooth field, `Φ x = x + t ν x`, the cofactors are near those of
 the identity and change slowly, `exists_cofactor_near`.
@@ -102,12 +102,32 @@ theorem sum_fderiv_cofactor (smooth : ContDiff ℝ ∞ Φ) (b : Fin 3) (x : ℝ�
     show (2 : Fin 3) + 1 = 0 from rfl, show (2 : Fin 3) + 2 = 1 from rfl, one, two, three]
   ring
 
+/-- **How much room** a small volume takes up once it is displaced, in proportion. -/
+noncomputable def swelling (Φ : ℝ³ → ℝ³) (x : ℝ³) : ℝ := ∑ a, cofactor Φ a 0 x * stretch Φ 0 a x
+
+/-- It is the determinant of the slope. -/
+theorem det_fderiv (Φ : ℝ³ → ℝ³) (x : ℝ³) : (fderiv ℝ Φ x).det = swelling Φ x := by
+  have entry (c a : Fin 3) : LinearMap.toMatrix (EuclideanSpace.basisFun (Fin 3) ℝ).toBasis
+      (EuclideanSpace.basisFun (Fin 3) ℝ).toBasis (fderiv ℝ Φ x : ℝ³ →ₗ[ℝ] ℝ³) c a =
+        stretch Φ c a x := by
+    simp [LinearMap.toMatrix_apply, stretch]
+  rw [ContinuousLinearMap.det,
+    ← LinearMap.det_toMatrix (EuclideanSpace.basisFun (Fin 3) ℝ).toBasis, Matrix.det_fin_three]
+  simp only [entry, swelling, cofactor, Fin.sum_univ_three]
+  simp
+  ring
+
 /-- **Cofactors invert the slope**, up to its determinant. -/
-theorem sum_cofactor_mul_stretch (x : ℝ³) : ∃ J : ℝ, ∀ b c,
-    ∑ a, cofactor Φ a b x * stretch Φ c a x = if c = b then J else 0 := by
-  refine ⟨∑ a, cofactor Φ a 0 x * stretch Φ 0 a x, fun b c => ?_⟩
-  simp only [Fin.sum_univ_three, cofactor]
+theorem sum_cofactor_mul_stretch (x : ℝ³) (b c : Fin 3) :
+    ∑ a, cofactor Φ a b x * stretch Φ c a x = if c = b then swelling Φ x else 0 := by
+  simp only [swelling, Fin.sum_univ_three, cofactor]
   fin_cases b <;> fin_cases c <;> simp <;> ring
+
+/-- They do so from the other side too. -/
+theorem sum_cofactor_mul_stretch' (x : ℝ³) (a j : Fin 3) :
+    ∑ c, cofactor Φ a c x * stretch Φ c j x = if a = j then swelling Φ x else 0 := by
+  simp only [swelling, Fin.sum_univ_three, cofactor]
+  fin_cases a <;> fin_cases j <;> simp <;> ring
 
 /-- The displaced velocity is smooth. -/
 theorem contDiff_displaced (smooth : ContDiff ℝ ∞ Φ) (w_smooth : ∀ b, ContDiff ℝ ∞ (w b)) :
@@ -148,34 +168,33 @@ theorem fderiv_displaced (smooth : ContDiff ℝ ∞ Φ) (w_smooth : ∀ b, ContD
   refine Finset.sum_congr rfl fun c _ => ?_
   rw [map_smul, smul_eq_mul, mul_assoc]
 
-/-- **It is not compressed** where the velocity is not. -/
-theorem div_displaced (smooth : ContDiff ℝ ∞ Φ) (w_smooth : ∀ b, ContDiff ℝ ∞ (w b)) {x : ℝ³}
-    (still : ∑ b, fderiv ℝ (w b) (Φ x) (EuclideanSpace.single b 1) = 0) :
-    div (displaced Φ w) x = 0 := by
-  obtain ⟨J, inverts⟩ := sum_cofactor_mul_stretch (Φ := Φ) x
+/-- **It is compressed as the velocity is**, in proportion to the room that places take up. -/
+theorem div_displaced (smooth : ContDiff ℝ ∞ Φ) (w_smooth : ∀ b, ContDiff ℝ ∞ (w b)) (x : ℝ³) :
+    div (displaced Φ w) x =
+      swelling Φ x * ∑ b, fderiv ℝ (w b) (Φ x) (EuclideanSpace.single b 1) := by
   have first : ∑ a, ∑ b, fderiv ℝ (cofactor Φ a b) x (EuclideanSpace.single a 1) * w b (Φ x) =
       0 := by
     rw [Finset.sum_comm]
     refine Finset.sum_eq_zero fun b _ => ?_
     rw [← Finset.sum_mul, sum_fderiv_cofactor smooth, zero_mul]
   have second : ∑ a, ∑ b, ∑ c, cofactor Φ a b x * stretch Φ c a x *
-      fderiv ℝ (w b) (Φ x) (EuclideanSpace.single c 1) = 0 := by
+      fderiv ℝ (w b) (Φ x) (EuclideanSpace.single c 1) =
+        swelling Φ x * ∑ b, fderiv ℝ (w b) (Φ x) (EuclideanSpace.single b 1) := by
     calc _ = ∑ b, ∑ c, (∑ a, cofactor Φ a b x * stretch Φ c a x) *
           fderiv ℝ (w b) (Φ x) (EuclideanSpace.single c 1) := by
           rw [Finset.sum_comm]
           refine Finset.sum_congr rfl fun b _ => ?_
           rw [Finset.sum_comm]
           exact Finset.sum_congr rfl fun c _ => (Finset.sum_mul _ _ _).symm
-      _ = J * ∑ b, fderiv ℝ (w b) (Φ x) (EuclideanSpace.single b 1) := by
+      _ = _ := by
           rw [Finset.mul_sum]
           refine Finset.sum_congr rfl fun b _ => ?_
-          simp [inverts]
-      _ = 0 := by rw [still, mul_zero]
+          simp [sum_cofactor_mul_stretch]
   have whole : div (displaced Φ w) x =
       ∑ a, fderiv ℝ (displaced Φ w) x (EuclideanSpace.single a 1) a := rfl
   rw [whole]
   simp only [fderiv_displaced smooth w_smooth, Finset.sum_add_distrib]
-  rw [first, second, add_zero]
+  rw [first, second, zero_add]
 
 /-! ### Small displacements -/
 
