@@ -372,7 +372,11 @@ theorem converges [CompleteSpace E] (hearing : Hearing cells)
   have K₃_nonneg : 0 ≤ K₃ := by positivity
   have K₁_nonneg : 0 ≤ K₁ := by positivity
   let K₂ : ℝ := cells.L * (2 + K + K₁) + 1 + m₀ * (K₄ * (4 + K₁ + K₃) + 2)
-  have K₂_nonneg : 0 ≤ K₂ := by positivity
+  have K₂_ge : 1 ≤ K₂ := by
+    have : 0 ≤ cells.L * (2 + K + K₁) + m₀ * (K₄ * (4 + K₁ + K₃) + 2) := by positivity
+    simp only [K₂]
+    linarith
+  have K₂_nonneg : 0 ≤ K₂ := one_pos.le.trans K₂_ge
   have sum_nonneg : 0 ≤ ∑ k, C₀ k * (1 + K) :=
     Finset.sum_nonneg fun k _ => mul_nonneg (C₀_nonneg k) (by positivity)
   let L₀ : ℝ := K₂ + ∑ k, C₀ k * (1 + K) + 2 * (R ^ 2 + 1)
@@ -380,14 +384,15 @@ theorem converges [CompleteSpace E] (hearing : Hearing cells)
   have L₀_ge : K₂ ≤ L₀ ∧ ∑ k, C₀ k * (1 + K) ≤ L₀ ∧ 2 * (R ^ 2 + 1) ≤ L₀ := by
     refine ⟨?_, ?_, ?_⟩ <;> simp only [L₀] <;> linarith
   obtain ⟨q', q'_nonneg, q'_lt, late⟩ := exists_late_square_le (L := L₀) (Θ := ∑ k, Θ k)
-    (K₂_nonneg.trans L₀_ge.1) K_nonneg q_nonneg q_lt T_nonneg A_nonneg
+    (K₂_nonneg.trans L₀_ge.1) (by positivity : 0 ≤ K * (1 + K₁)) q_nonneg q_lt T_nonneg A_nonneg
   refine ⟨q', q'_nonneg, q'_lt, K * A, by positivity, S₀ + 1 + K * (A + 2 * r'),
     fun ε ε_pos => ?_⟩
   -- how small the errors have to be
   obtain ⟨ε', ε'_pos, ε'_le_r', ε'_hears, parts⟩ :=
-    exists_near r_pos r'_pos ε_pos K_nonneg K₁_nonneg K₃_nonneg
+    exists_near r'_pos r'_pos ε_pos K_nonneg K₁_nonneg K₃_nonneg
   obtain ⟨η, η_pos, late⟩ := late ε' ε'_pos
-  obtain ⟨ν, ν_pos, ν_le_one, ν_le_ε', ν_parts⟩ := exists_small ε'_pos η_pos K₂_nonneg m₀_nonneg
+  obtain ⟨ν, ν_pos, ν_le_one, ν_le_ε', ν_parts⟩ := exists_small ε'_pos η_pos
+    (by positivity : 0 ≤ K₂ + K * K₁) m₀_nonneg
   let η' : ℝ := min (η / (m₀ + 1)) (ν ^ 2 / (V + 1))
   have η'_pos : 0 < η' := by positivity
   choose e₁ e₁_pos companions using fun k => companions k η' η'_pos
@@ -547,6 +552,10 @@ theorem converges [CompleteSpace E] (hearing : Hearing cells)
         e n + √(∑ k, S n k) + ν ≤ 3 * ε' := by
       have := (Real.sqrt_le_sqrt s_le).trans_eq (Real.sqrt_sq ε'_pos.le)
       linarith
+    have heard_small {n : ℕ} (n_lt : n < N') (e_le : e n ≤ ε') (s_le : ∑ k, S n k ≤ ε' ^ 2) :
+        ‖hear n - cells.heard (n * Δt)‖ ≤ r' := by
+      have := mul_le_mul_of_nonneg_left (small e_le s_le) K₁_nonneg
+      linarith [hears n_lt.le (near' n_lt)]
     have start (k : κ) : E₁ 0 k ≤ 2 * ν := by
       have near₀ := fields k (t := 0) ⟨le_rfl, T_nonneg⟩
       have := start_le hearing alone bounded h_pos inside (φ_continuous k 0) near₀ (c 0 k)
@@ -558,7 +567,7 @@ theorem converges [CompleteSpace E] (hearing : Hearing cells)
       Δt_pos (Δt_le.trans (d_le_ν.trans ν_parts.1)) ends
       e_nonneg S_sum a_nonneg (fun n => Finset.sum_nonneg fun k _ => ω_nonneg k n)
       (fun n => Finset.sum_nonneg fun k _ => v_nonneg k n) ?_ ?_ ?_ ?_ a_zero
-      (fun n n_lt e_le s_le => ?_) (fun n n_lt e_le s_le => ?_) (fun n n_lt e_le e_le' => ?_)
+      (fun n n_lt e_le s_le => ?_) (fun n n_lt e_le s_le => ?_) (fun n n_lt e_le s_le e_le' => ?_)
     · intro n n_le
       obtain ⟨e_le, s_le, a_le⟩ := all n n_le
       have b_le := (le_add_of_nonneg_right (E_sum n)).trans ((e_ge n).trans e_le)
@@ -597,9 +606,7 @@ theorem converges [CompleteSpace E] (hearing : Hearing cells)
       have t_mem := time n_lt'.le
       have t'_mem := time n_lt'
       have heard := hears n_lt.le (near' n_lt)
-      have heard_small : ‖hear n - cells.heard (n * Δt)‖ ≤ cells.r := by
-        have := mul_le_mul_of_nonneg_left (small e_le s_le) K₁_nonneg
-        linarith
+      have heard_small := (heard_small n_lt e_le s_le).trans r'_le
       have close (t : ℝ) (t_in : t ∈ Icc ((n : ℝ) * Δt) ((n + 1 : ℕ) * Δt)) (k : κ) :=
         steady _ t_mem t ⟨t_mem.1.trans t_in.1, t_in.2.trans t'_mem.2⟩ (by
           rw [abs_of_nonneg (sub_nonneg.mpr t_in.1)]
@@ -641,7 +648,8 @@ theorem converges [CompleteSpace E] (hearing : Hearing cells)
           (add_le_add_right (min_le_left _ _) _)) (e_ge n) (off n_lt.le) heard moved
         (together.trans_eq (congrArg _ (by
           rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_left_comm])))
-        L₀_ge.1 ν_parts.2.1
+        L₀_ge.1 ((mul_le_mul_of_nonneg_right (le_add_of_nonneg_right (by positivity))
+          ν_pos.le).trans ν_parts.2.1)
     · -- the companions in the mean square
       exact squares_sum_le (S := S n) (S' := S (n + 1)) (C := C₀) (b := b n) (R := R) (ν := ν)
         (S_nonneg n) C₀_nonneg (fun k => ω_nonneg k n) Δt_pos.le K_nonneg η_pos.le (b_nonneg n)
@@ -652,10 +660,18 @@ theorem converges [CompleteSpace E] (hearing : Hearing cells)
       have b_le : b n ≤ ε' := (b_le_e n).trans e_le
       have b_le' : b (n + 1) ≤ ε' := (b_le_e _).trans e_le'
       refine (forgets n (n_lt.trans_le N'_le) (b_le.trans ε'_le_r')
-        (b_le'.trans ε'_le_r') (reads_le n_lt)).trans ?_
-      have := mul_le_mul_of_nonneg_left (add_le_add (b_le_e n) (b_le_e (n + 1))) K_nonneg
-      have : min ν e₀ ≤ η := (min_le_left _ _).trans ν_parts.1
-      change _ + K * (b n + b (n + 1)) + _ ≤ _
+        (b_le'.trans ε'_le_r') (heard_small n_lt e_le s_le) (reads_le n_lt)).trans ?_
+      have root := Real.sqrt_nonneg (∑ k, S n k)
+      have := mul_le_mul_of_nonneg_left (add_le_add (add_le_add (b_le_e n) (b_le_e (n + 1)))
+        (hears n_lt.le (near' n_lt))) K_nonneg
+      have : 0 ≤ K * (K₁ * e (n + 1)) := by
+        have := e_nonneg (n + 1)
+        positivity
+      have : 0 ≤ K * √(∑ k, S n k) := by positivity
+      have : 1 * ν ≤ K₂ * ν := mul_le_mul_of_nonneg_right K₂_ge ν_pos.le
+      have := min_le_left ν e₀
+      have := ν_parts.2.1
+      change _ + K * (b n + b (n + 1) + _) + _ ≤ _
       linarith
   have all : ∀ N' ≤ N, ∀ n ≤ N', b n ≤ ε' ∧ a n ≤ q' ^ n * A + ε' ∧
       (∀ k, IsRun.offBy hearing g o (n * Δt) k (c n k) ≤ 3 * K₃ * ε') ∧

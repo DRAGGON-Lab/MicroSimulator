@@ -16,9 +16,8 @@ takes the levels that hold when it ends.
 
 The conditions on the flow and the signals are those of the engine's plain case,
 `Model.HasPlainFluid`. The flow may be resolved over the depth of the device or a shallow one,
-`Model.grip`. It may answer the cells or be what the ports drive, whatever the cells do. If it
-answers them, their speed of swimming follows no signal, so that it changes with their numbers
-alone. No port opens onto a reservoir.
+`Model.grip`. It may answer the cells or be what the ports drive, whatever the cells do. No port
+opens onto a reservoir.
 -/
 
 @[expose] public section
@@ -35,8 +34,6 @@ variable {model : Model} {start : model.State} {limits : model.Limits} {reach T 
 /-- **What the theorem asks of a flow and of signals**, in a device that faces the axis `axis i`
 with its port `i`. -/
 structure HasPlainFluid (model : Model) (axis : ℕ → Fin 3) : Prop where
-  /-- no signal changes how fast a cell swims, if the flow answers the cells -/
-  swims : model.answers → model.swimsAlike
   /-- each port faces one way -/
   faces : model.environment.device.facesOneWay
   /-- no port opens onto a reservoir -/
@@ -55,22 +52,18 @@ private theorem abs_heldAt_sub_le (P P' : model.Settings) (n : ℕ) :
   · exact norm_le_pi_norm (P - P') ⟨n, here⟩
   · simp
 
-/-- **Ports that state nearly the same drive the flow nearly alike**, among cells with numbers of a
-size of at most `M`. -/
+/-- **Ports that state nearly the same drive the flow nearly alike**, among cells whose numbers and
+signals have a size of at most `M`. -/
 private theorem exists_fluidMotionOf_sub_le (sound : model.isSound)
     (inRange : InRange limits reach start) (M : ℝ) :
-    ∃ K, 0 ≤ K ∧ ∀ P P' : model.Settings, ∀ z : Number start → ℝ, ‖P‖ ≤ M → ‖P'‖ ≤ M → ‖z‖ ≤ M →
-      ‖(fluidMotionOf ((0, z) : Sensed start) P).1 -
-        (fluidMotionOf ((0, z) : Sensed start) P').1‖ ≤ K * ‖P - P'‖ := by
+    ∃ K, 0 ≤ K ∧ ∀ P P' : model.Settings, ∀ s : Sensed start, ‖P‖ ≤ M → ‖P'‖ ≤ M → ‖s‖ ≤ M →
+      ‖(fluidMotionOf s P).1 - (fluidMotionOf s P').1‖ ≤ K * ‖P - P'‖ := by
   have follows : LocallyLipschitz fun p : model.Settings × Sensed start =>
       (fluidMotionOf p.2 p.1).1 := LocallyLipschitz.at_self (limits := limits) (reach := reach)
     (locallyLipschitz_fluidMotionOf sound) inRange
   obtain ⟨K, K_nonneg, near⟩ := IsLipschitzWithin.of_locallyLipschitz (R := M) follows
-  refine ⟨K, K_nonneg, fun P P' z P_le P'_le z_le => ?_⟩
-  have M_nonneg := (norm_nonneg _).trans z_le
-  have size {P : model.Settings} (P_le : ‖P‖ ≤ M) : ‖(P, ((0, z) : Sensed start))‖ ≤ M :=
-    max_le P_le (max_le (by simpa using M_nonneg) z_le)
-  have moved := near (P, (0, z)) (P', (0, z)) (size P_le) (size P'_le)
+  refine ⟨K, K_nonneg, fun P P' s P_le P'_le s_le => ?_⟩
+  have moved := near (P, s) (P', s) (max_le P_le s_le) (max_le P'_le s_le)
   rw [Prod.mk_sub_mk, sub_self, Prod.norm_mk, norm_zero, max_eq_left (norm_nonneg _)] at moved
   exact moved
 
@@ -104,7 +97,7 @@ theorem exists_stretch_near {axis : ℕ → Fin 3} (sound : model.isSound) (cove
           (∀ k, (∏ a, g.h a) * ∑ i, |record.c n k i - g.siteMean o (c (n * Δt) k).fst i| ≤ ε) ∧
           ‖record.hear n - (sensedOf c z (n * Δt)).1‖ ≤ ε ∧
           (n < record.N → ∀ j, ‖record.fed (n + 1) j‖ ≤ G') := by
-  obtain ⟨swims, faces, alone, suits, lies⟩ := fluid
+  obtain ⟨faces, alone, suits, lies⟩ := fluid
   have T_nonneg := T_pos.le
   have gives := givesWay_device (opensApart_of_isSound sound) faces
   have bounded := gives.isBounded
@@ -114,10 +107,10 @@ theorem exists_stretch_near {axis : ℕ → Fin 3} (sound : model.isSound) (cove
   have along : Continuous fun t => now (a + t) := by fun_prop
   have law := integrates_numbers sound inRange tents program course T_nonneg
   obtain ⟨cells, z_eq, grip_eq, u_eq, stating_eq, P_eq, seen_eq, rod_eq, -, ζ_eq, give_eq,
-    heard_eq, f_eq, μ_eq⟩ := exists_stirring (isDeaf swims) sound bounded inRange T_nonneg
+    heard_eq, f_eq, μ_eq⟩ := exists_stirring sound bounded inRange T_nonneg
       (P := fun t => (now (a + t)).1) along.fst.continuousOn hears law
   obtain ⟨hearing, p_eq, level_eq, spreads_eq, near_eq, releases_eq, takes_eq, loses_eq, follow⟩ :=
-    exists_hearing sound bounded (isDeaf swims) alone inRange T_nonneg tents program
+    exists_hearing sound bounded alone inRange T_nonneg tents program
       along.continuousOn course cells z_eq u_eq heard_eq
   -- the levels lie between zero and the highest
   let Λ : ℝ := ∑ k, |model.highest k|
@@ -149,15 +142,15 @@ theorem exists_stretch_near {axis : ℕ → Fin 3} (sound : model.isSound) (cove
   obtain ⟨V, seen_le⟩ := isCompact_Icc.exists_bound_of_continuousOn
     (Stirring.continuousOn_seen (cells := cells) bounded T_nonneg)
   let R : ℝ := max R₁ (V + 1 + B)
-  obtain ⟨F, given_le⟩ : ∃ F, ∀ j, ∀ y : Number start → ℝ, ∀ φ, ‖y‖ ≤ M → ‖φ‖ ≤ R →
-      ‖giveAt (start := start) j y φ‖ ≤ F := by
+  obtain ⟨F, given_le⟩ : ∃ F, ∀ j, ∀ s : Sensed start, ∀ φ, ‖s‖ ≤ M → ‖φ‖ ≤ R →
+      ‖giveAt (start := start) j s.2 φ s.1‖ ≤ F := by
     have each (j : Spot start) := (isCompact_closedBall
-      ((0, 0) : (Number start → ℝ) × (Spot start → ℝ³)) (max M R)).exists_bound_of_continuousOn
+      ((0, 0) : Sensed start × (Spot start → ℝ³)) (max M R)).exists_bound_of_continuousOn
         ((locallyLipschitz_giveAt_alike sound j).at_self inRange).continuous.continuousOn
     choose F le using each
-    refine ⟨∑ j, |F j|, fun j y φ y_le φ_le => ((le j (y, φ) ?_).trans (le_abs_self _)).trans
+    refine ⟨∑ j, |F j|, fun j s φ s_le φ_le => ((le j (s, φ) ?_).trans (le_abs_self _)).trans
       (Finset.single_le_sum (f := fun j => |F j|) (fun _ _ => abs_nonneg _) (Finset.mem_univ j))⟩
-    exact mem_closedBall_zero_iff.mpr (max_le_max y_le φ_le)
+    exact mem_closedBall_zero_iff.mpr (max_le_max s_le φ_le)
   refine ⟨R, F + 2, fun ε ε_pos => ?_⟩
   obtain ⟨d', d'_pos, near⟩ := near (min ε (min 1 cells.r))
     (lt_min ε_pos (lt_min one_pos cells.r_pos))
@@ -213,7 +206,7 @@ theorem exists_stretch_near {axis : ℕ → Fin 3} (sound : model.isSound) (cove
     exact (isCourse_later_iff.mp course).2.1
   have stirs := (run.mono (le_max_left _ _ : R₁ ≤ R)).stirs same bounded grip_eq stating_eq rod_eq
     ζ_eq give_eq f_eq μ_eq δ_pos.le (d' := d') (by linarith) lasts
-      (by rw [z_zero]; linarith) ⟨fun c z φ z_le φ_le => answersNear.gives c z φ z_le
+      (by rw [z_zero]; linarith) ⟨fun c h z φ h_le z_le φ_le => answersNear.gives c h z φ h_le z_le
         (φ_le.trans (le_max_left _ _)), fun h z φ h_le z_le φ_le => answersNear.changes h z φ h_le
           z_le (φ_le.trans (le_max_left _ _))⟩ within within' fun n n_le => by
       rcases n_le.eq_or_lt with rfl | n_lt
@@ -224,12 +217,13 @@ theorem exists_stretch_near {axis : ℕ → Fin 3} (sound : model.isSound) (cove
       have t_mem := time n_le
       have close := (drives n n_lt).trans to_ω
       refine ⟨_, grip_eq ▸ free_subset_motions (fluidMotionOf
-        ((0, z (n * Δt)) : Sensed start) (here n).1).2, ?_, fun _ => ⟨fun i i_mem =>
+        (sensedOf c z (n * Δt)) (here n).1).2, ?_, fun _ => ⟨fun i i_mem =>
           intake_flowOf_of_statesSpeed (opensApart_of_isSound sound) (hasWays_of_isCovered covered)
             _ i_mem _, fun i => ?_⟩⟩
       · rw [u_eq]
         refine (motions _ _ _ ((norm_fst_le _).trans (size (stated n)))
-          ((norm_fst_le _).trans (size (program.stated _))) (z_size t_mem)).trans ?_
+          ((norm_fst_le _).trans (size (program.stated _)))
+            ((s_le _ t_mem).trans (le_max_right _ _))).trans ?_
         have := mul_le_mul_of_nonneg_left close K₁_nonneg
         linarith
       · rw [P_eq]
@@ -286,6 +280,7 @@ theorem exists_stretch_near {axis : ℕ → Fin 3} (sound : model.isSound) (cove
   have to_r : min ε (min 1 cells.r) ≤ cells.r := (min_le_right _ _).trans (min_le_right _ _)
   have to_one' : min ε (min 1 cells.r) ≤ 1 := (min_le_right _ _).trans (min_le_left _ _)
   have size := within _ (time n_le) _ (numbers.trans to_r)
+  have size' := within' _ (time n_le) _ (heard.trans to_r)
   have own_reads (n_lt : n < record.N) : ‖record.reads n - cells.seen (n * Δt)‖ ≤ 1 + B :=
     (reads n_lt).trans (add_le_add to_one'
       (mul_le_of_le_one_right B_nonneg (pow_le_one₀ q_nonneg q_lt.le)))
@@ -299,13 +294,16 @@ theorem exists_stretch_near {axis : ℕ → Fin 3} (sound : model.isSound) (cove
     refine le_trans ?_ (le_max_right R₁ _)
     linarith [own_reads n_lt]
   have own := run.gives n n_lt reads_le j
-  have other := answersNear.gives j (record.Z n) (record.reads n) size reads_le
-  have made := given_le j (record.Z n) (record.reads n) size reads_le
+  have other := answersNear.gives j (record.hear n) (record.Z n) (record.reads n) size' size
+    reads_le
+  have made := given_le j (record.hear n, record.Z n) (record.reads n)
+    (max_le size' size) reads_le
   have δ_le_one : δ ≤ 1 := min_le_left _ _
   have one := norm_le_norm_add_norm_sub' (record.fed (n + 1) j)
-    (giveAt (start := alike.state) j (record.Z n) (record.reads n))
+    (giveAt (start := alike.state) j (record.Z n) (record.reads n) (record.hear n))
   have two := norm_le_norm_add_norm_sub' (giveAt (start := alike.state) j (record.Z n)
-    (record.reads n)) (giveAt (start := start) j (record.Z n) (record.reads n))
+    (record.reads n) (record.hear n)) (giveAt (start := start) j (record.Z n) (record.reads n)
+      (record.hear n))
   linarith
 
 end MicroSimulator.Model

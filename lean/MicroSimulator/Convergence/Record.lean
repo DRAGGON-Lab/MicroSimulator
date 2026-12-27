@@ -131,9 +131,9 @@ structure IsRunBy {start : model.State} {g : FluidGrid ℝ} (record : Record sta
   p_sum_le : ∀ n < record.N, ∀ c, ∑ t, record.p n c t ≤ 1
   /-- what the first solve is given has a bound -/
   starts : ∀ c, ‖record.fed 0 c‖ ≤ G
-  /-- a later one is given what the cells made of the solve before -/
+  /-- a later one is given what the cells made of the solve before and of what they heard -/
   gives : ∀ n < record.N, ‖record.reads n‖ ≤ R → ∀ c,
-    ‖record.fed (n + 1) c - giveAt c (record.Z n) (record.reads n)‖ ≤ d
+    ‖record.fed (n + 1) c - giveAt c (record.Z n) (record.reads n) (record.hear n)‖ ≤ d
   /-- the solve finds no flow where the grid carries none -/
   idle : ∀ n < record.N, ∀ x, g.carries x = false → record.U n x = 0
   /-- its forces balance but for a small residual -/

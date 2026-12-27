@@ -37,8 +37,9 @@ variable {model : Model} {start : model.State} {limits : model.Limits} {reach T 
 numbers and signals of a size of at most `M` and readings of one of at most `R`. -/
 structure Alike.AnswersNear (alike : Alike limits reach start) (M R δ : ℝ) : Prop where
   /-- they give the fluid nearly the same velocities -/
-  gives : ∀ c (z : Number start → ℝ) φ, ‖z‖ ≤ M → ‖φ‖ ≤ R →
-    ‖giveAt (start := alike.state) c z φ - giveAt (start := start) c z φ‖ ≤ δ
+  gives : ∀ c (h : start.alive → Fin model.names.signals → ℝ) (z : Number start → ℝ) φ,
+    ‖h‖ ≤ M → ‖z‖ ≤ M → ‖φ‖ ≤ R →
+      ‖giveAt (start := alike.state) c z φ h - giveAt (start := start) c z φ h‖ ≤ δ
   /-- their numbers change nearly alike -/
   changes : ∀ (h : start.alive → Fin model.names.signals → ℝ) (z : Number start → ℝ) φ,
     ‖h‖ ≤ M → ‖z‖ ≤ M → ‖φ‖ ≤ R →
@@ -54,8 +55,8 @@ theorem Alike.eventually_answersNear (sound : model.isSound)
   have rates := eventually_norm_sub_le (locallyLipschitz_rateBy_alike sound).continuous
     (Alike.self inRange) (max M R) δ_pos
   filter_upwards [gives, rates] with alike gives rates
-  exact ⟨fun c z φ z_le φ_le => gives c (z, φ) (max_le_max z_le φ_le), fun h z φ h_le z_le φ_le =>
-    rates ((h, z), φ) (max_le_max (max_le h_le z_le) φ_le)⟩
+  exact ⟨fun c h z φ h_le z_le φ_le => gives c ((h, z), φ) (max_le_max (max_le h_le z_le) φ_le),
+    fun h z φ h_le z_le φ_le => rates ((h, z), φ) (max_le_max (max_le h_le z_le) φ_le)⟩
 
 /-- **The cells of a run are those that a `Stirring` asks for**, where the run begins from a near
 colony of the same radii, and its clock is nearly right. -/
@@ -83,11 +84,13 @@ theorem IsRunBy.stirs (run : IsRunBy record here axis o behind H G R α D₁ d �
     ⟨mul_nonneg n.cast_nonneg run.Δt_pos.le, (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr n_le)
       run.Δt_pos.le).trans ends⟩
   have given (n : ℕ) (n_lt : n < record.N) (close : ‖record.Z n - cells.z (n * Δt)‖ ≤ cells.r)
+      (hears : ‖record.hear n - cells.heard (n * Δt)‖ ≤ cells.r)
       (reads_le : ‖record.reads n‖ ≤ R) (c : Spot start) :
-      ‖record.fed (n + 1) c - giveAt (start := start) c (record.Z n) (record.reads n)‖ ≤ d' := by
+      ‖record.fed (n + 1) c -
+        giveAt (start := start) c (record.Z n) (record.reads n) (record.hear n)‖ ≤ d' := by
     have own := run.gives n n_lt reads_le c
-    have other := near.gives c (record.Z n) (record.reads n) (within _ (time n_lt.le) _ close)
-      reads_le
+    have other := near.gives c (record.hear n) (record.Z n) (record.reads n)
+      (within' _ (time n_lt.le) _ hears) (within _ (time n_lt.le) _ close) reads_le
     exact (norm_sub_le_norm_sub_add_norm_sub _ _ _).trans ((add_le_add own other).trans d_le)
   have moved (n : ℕ) (n_lt : n < record.N) (close : ‖record.Z n - cells.z (n * Δt)‖ ≤ cells.r)
       (hears : ‖record.hear n - cells.heard (n * Δt)‖ ≤ cells.r)

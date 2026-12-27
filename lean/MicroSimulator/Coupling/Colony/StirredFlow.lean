@@ -34,10 +34,10 @@ namespace MicroSimulator
 
 /-- **Cells that stir the flow** which carries them. The state `z` of the cells decides the shape
 and the place `rod` of each, its drag `ζ`, and its weight at a place. What all of them read of the
-flow is `seen`. By it and the state, each gives the fluid beside it the velocity `give`, so that the
-fluid feels the push `ζ (give - u)`. The state changes at the rate `f`, which may also follow what
-is `heard` of signals. Within the distance `r` of the course all of these follow the state and what
-is read, at most at the rate `L`.
+flow is `seen`, and what they hear of signals is `heard`. By these and the state, each gives the
+fluid beside it the velocity `give`, so that the fluid feels the push `ζ (give - u)`, and the state
+changes at the rate `f`. Within the distance `r` of the course all of these follow the state, what
+is read, and what is heard, at most at the rate `L`.
 
 An element of `J` is a place where a cell reads the flow, by a kernel of its own. A cell may read it
 at several places, such as to either side of it, where the difference turns the cell. Such a place
@@ -66,7 +66,7 @@ structure Stirring (J E F : Type*) [Fintype J] [NormedAddCommGroup E] [NormedSpa
   /-- the drag of a cell -/
   ζ : J → E → ℝ
   /-- the velocity that a cell gives the fluid -/
-  give : J → E → (J → ℝ³) → ℝ³
+  give : J → E → (J → ℝ³) → F → ℝ³
   /-- the rate of the state -/
   f : ℝ → E → (J → ℝ³) → F → E
   /-- the viscosity -/
@@ -95,6 +95,8 @@ structure Stirring (J E F : Type*) [Fintype J] [NormedAddCommGroup E] [NormedSpa
   law : Integrates T z fun t => f t (z t) (seen t) (heard t)
   /-- the rate has no jump along the course -/
   continuous_rate : ContinuousOn (fun t => f t (z t) (seen t) (heard t)) (Icc 0 T)
+  /-- nor has what is heard -/
+  continuous_heard : ContinuousOn heard (Icc 0 T)
   /-- nor has the flow -/
   continuous_u : ContinuousOn u (Icc 0 T)
   /-- nor have the pressures -/
@@ -102,7 +104,7 @@ structure Stirring (J E F : Type*) [Fintype J] [NormedAddCommGroup E] [NormedSpa
   /-- the flow is that of the ports, of the drag of the cells, and of their push -/
   flow : ∀ t ∈ Icc 0 T, grip.IsFlow device stating (P t)
     (fun x => ∑ c, ζ c (z t) * weight c (z t) x / μ)
-    (fun x => ∑ c, (ζ c (z t) * weight c (z t) x / μ) • give c (z t) (seen t)) (u t)
+    (fun x => ∑ c, (ζ c (z t) * weight c (z t) x / μ) • give c (z t) (seen t) (heard t)) (u t)
   /-- the weights are those by which a cell reads -/
   weight_eq : ∀ t ∈ Icc 0 T, ∀ y, ‖y - z t‖ ≤ r → ∀ c, ∀ x ∈ device.Ω,
     (kernel c).w (rod c y) x = weight c y x
@@ -118,13 +120,14 @@ structure Stirring (J E F : Type*) [Fintype J] [NormedAddCommGroup E] [NormedSpa
   ζ_ge : ∀ c, (∀ y, ζ c y = 0) ∨ ∀ t ∈ Icc 0 T, ∀ y, ‖y - z t‖ ≤ r → least ≤ ζ c y
   /-- the drag follows the state -/
   ζ_follows : ∀ t ∈ Icc 0 T, ∀ y, ‖y - z t‖ ≤ r → ∀ c, |ζ c y - ζ c (z t)| ≤ L * ‖y - z t‖
-  /-- the velocity that a cell gives follows the state and what is read -/
-  give_follows : ∀ t ∈ Icc 0 T, ∀ y, ‖y - z t‖ ≤ r → ∀ φ c,
-    ‖give c y φ - give c (z t) (seen t)‖ ≤ L * (‖y - z t‖ + ‖φ - seen t‖)
+  /-- the velocity that a cell gives follows the state, what is read, and what is heard -/
+  give_follows : ∀ t ∈ Icc 0 T, ∀ y, ‖y - z t‖ ≤ r → ∀ φ h, ‖h - heard t‖ ≤ r → ∀ c,
+    ‖give c y φ h - give c (z t) (seen t) (heard t)‖ ≤
+      L * (‖y - z t‖ + ‖φ - seen t‖ + ‖h - heard t‖)
   /-- the cells give back no more than they read -/
-  give_contracts : ∀ t ∈ Icc 0 T, ∀ y, ‖y - z t‖ ≤ r → ∀ φ φ',
-    ∑ c, ζ c y * ‖give c y φ - give c y φ'‖ ^ 2 ≤ ∑ c, ζ c y * ‖φ c - φ' c‖ ^ 2
-  /-- the rate follows the state and what is read -/
+  give_contracts : ∀ t ∈ Icc 0 T, ∀ y, ‖y - z t‖ ≤ r → ∀ φ φ' h,
+    ∑ c, ζ c y * ‖give c y φ h - give c y φ' h‖ ^ 2 ≤ ∑ c, ζ c y * ‖φ c - φ' c‖ ^ 2
+  /-- so does the rate -/
   f_follows : ∀ t ∈ Icc 0 T, ∀ y, ‖y - z t‖ ≤ r → ∀ φ h, ‖h - heard t‖ ≤ r →
     ‖f t y φ h - f t (z t) (seen t) (heard t)‖ ≤
       L * (‖y - z t‖ + ‖φ - seen t‖ + ‖h - heard t‖)
@@ -173,10 +176,11 @@ structure IsRun (axis : σ → Fin 3) (g : FluidGrid ℝ) (o : ℝ³) (held : �
   p_sum_le : ∀ n < N, ∀ c, ∑ t, p n c t ≤ 1
   /-- what the first solve is given has a bound -/
   starts : ∀ c, ‖fed 0 c‖ ≤ G
-  /-- a later one is given what the cells made of the solve before -/
+  /-- a later one is given what the cells made of the solve before and of what they heard -/
   gives : ∀ n < N, ‖Z n - cells.z (n * Δt)‖ ≤ cells.r →
+    ‖hear n - cells.heard (n * Δt)‖ ≤ cells.r →
     ‖fun c => g.siteRead (p n c) (U n)‖ ≤ R → ∀ c,
-    ‖fed (n + 1) c - cells.give c (Z n) fun c => g.siteRead (p n c) (U n)‖ ≤ d
+    ‖fed (n + 1) c - cells.give c (Z n) (fun c => g.siteRead (p n c) (U n)) (hear n)‖ ≤ d
   /-- the solve finds no flow where the grid carries none -/
   idle : ∀ n < N, ∀ x, g.carries x = false → U n x = 0
   /-- its forces balance but for a small residual -/
@@ -253,37 +257,47 @@ theorem continuousOn_seen (bounded : Bornology.IsBounded device.Ω) (T_nonneg : 
   exact (norm_sub_le_norm_sub_add_norm_sub _ _ _).trans
     (add_le_add first (norm_read_sub_seen_le bounded t_mem near.le c))
 
-/-- What follows the state and what is read has no jump along the course. -/
+/-- What follows the state, what is read, and what is heard has no jump along the course. -/
 private theorem continuousOn_of_follows {F' : Type*} [SeminormedAddCommGroup F']
     (bounded : Bornology.IsBounded device.Ω) (T_nonneg : 0 ≤ T) {k : ℝ → F'}
     (follows : ∀ t ∈ Icc 0 T, ∀ t' ∈ Icc 0 T, ‖cells.z t' - cells.z t‖ ≤ cells.r →
-      ‖k t' - k t‖ ≤ cells.L * (‖cells.z t' - cells.z t‖ + ‖cells.seen t' - cells.seen t‖)) :
+      ‖cells.heard t' - cells.heard t‖ ≤ cells.r → ‖k t' - k t‖ ≤ cells.L *
+        (‖cells.z t' - cells.z t‖ + ‖cells.seen t' - cells.seen t‖ +
+          ‖cells.heard t' - cells.heard t‖)) :
     ContinuousOn k (Icc 0 T) := by
   intro t t_mem
   have z_near := cells.law.continuousOn T_nonneg t t_mem
   have seen_near := continuousOn_seen (cells := cells) bounded T_nonneg t t_mem
+  have heard_near := cells.continuous_heard t t_mem
   have bound : Filter.Tendsto (fun t' => cells.L * (‖cells.z t' - cells.z t‖ +
-      ‖cells.seen t' - cells.seen t‖)) (𝓝[Icc 0 T] t) (𝓝 0) := by
-    have both := ((z_near.sub_const (cells.z t)).norm.add
-      (seen_near.sub_const (cells.seen t)).norm).const_mul cells.L
-    simpa using both
+      ‖cells.seen t' - cells.seen t‖ + ‖cells.heard t' - cells.heard t‖))
+        (𝓝[Icc 0 T] t) (𝓝 0) := by
+    have all := (((z_near.sub_const (cells.z t)).norm.add
+      (seen_near.sub_const (cells.seen t)).norm).add
+        (heard_near.sub_const (cells.heard t)).norm).const_mul cells.L
+    simpa using all
   refine tendsto_iff_norm_sub_tendsto_zero.mpr (squeeze_zero' (.of_forall fun _ => norm_nonneg _)
     ?_ bound)
   have close : ∀ᶠ t' in 𝓝[Icc 0 T] t, ‖cells.z t' - cells.z t‖ < cells.r :=
     (z_near.sub_const (cells.z t)).norm.eventually (gt_mem_nhds (by simpa using cells.r_pos))
-  filter_upwards [close, self_mem_nhdsWithin] with t' near t'_mem
-  exact follows t t_mem t' t'_mem near.le
+  have close' : ∀ᶠ t' in 𝓝[Icc 0 T] t, ‖cells.heard t' - cells.heard t‖ < cells.r :=
+    (heard_near.sub_const (cells.heard t)).norm.eventually
+      (gt_mem_nhds (by simpa using cells.r_pos))
+  filter_upwards [close, close', self_mem_nhdsWithin] with t' near near' t'_mem
+  exact follows t t_mem t' t'_mem near.le near'.le
 
 private theorem continuousOn_ζ (bounded : Bornology.IsBounded device.Ω) (T_nonneg : 0 ≤ T) (c : J) :
     ContinuousOn (fun t => cells.ζ c (cells.z t)) (Icc 0 T) :=
-  continuousOn_of_follows (cells := cells) bounded T_nonneg fun t t_mem _ _ near =>
+  continuousOn_of_follows (cells := cells) bounded T_nonneg fun t t_mem _ _ near _ =>
     (cells.ζ_follows t t_mem _ near c).trans (mul_le_mul_of_nonneg_left
-      (le_add_of_nonneg_right (norm_nonneg _)) cells.L_nonneg)
+      (le_add_of_le_of_nonneg (le_add_of_nonneg_right (norm_nonneg _)) (norm_nonneg _))
+        cells.L_nonneg)
 
 private theorem continuousOn_give (bounded : Bornology.IsBounded device.Ω) (T_nonneg : 0 ≤ T)
-    (c : J) : ContinuousOn (fun t => cells.give c (cells.z t) (cells.seen t)) (Icc 0 T) :=
-  continuousOn_of_follows (cells := cells) bounded T_nonneg fun t t_mem _ _ near =>
-    cells.give_follows t t_mem _ near _ c
+    (c : J) : ContinuousOn (fun t => cells.give c (cells.z t) (cells.seen t) (cells.heard t))
+      (Icc 0 T) :=
+  continuousOn_of_follows (cells := cells) bounded T_nonneg fun t t_mem _ _ near near' =>
+    cells.give_follows t t_mem _ near _ _ near' c
 
 /-- The weights have no jump, by the time and the place together. -/
 private theorem continuousOn_weight (T_nonneg : 0 ≤ T) (c : J) :
@@ -313,7 +327,8 @@ private theorem continuousOn_weight (T_nonneg : 0 ≤ T) (c : J) :
 /-- One number bounds the flow, the drags, and what the cells give the fluid. -/
 private theorem exists_bound (bounded : Bornology.IsBounded device.Ω) (T_nonneg : 0 ≤ T) :
     ∃ D : ℝ, 1 ≤ D ∧ cells.W ≤ D ∧ ∀ t ∈ Icc 0 T, ‖cells.u t‖ ≤ D ∧
-      ∀ c, |cells.ζ c (cells.z t)| ≤ D ∧ ‖cells.give c (cells.z t) (cells.seen t)‖ ≤ D := by
+      ∀ c, |cells.ζ c (cells.z t)| ≤ D ∧
+        ‖cells.give c (cells.z t) (cells.seen t) (cells.heard t)‖ ≤ D := by
   obtain ⟨A, A_le⟩ := isCompact_Icc.exists_bound_of_continuousOn cells.continuous_u
   obtain ⟨B, B_le⟩ := isCompact_Icc.exists_bound_of_continuousOn
     (continuousOn_pi.mpr (continuousOn_ζ (cells := cells) bounded T_nonneg))
@@ -324,7 +339,8 @@ private theorem exists_bound (bounded : Bornology.IsBounded device.Ω) (T_nonneg
       (le_max_of_le_right (le_max_left _ _)), fun c => ⟨?_, ?_⟩⟩⟩
   · exact ((norm_le_pi_norm (fun c => cells.ζ c (cells.z t)) c).trans (B_le t t_mem)).trans
       (le_max_of_le_right (le_max_of_le_right (le_max_left _ _)))
-  · exact ((norm_le_pi_norm (fun c => cells.give c (cells.z t) (cells.seen t)) c).trans
+  · exact ((norm_le_pi_norm (fun c =>
+      cells.give c (cells.z t) (cells.seen t) (cells.heard t)) c).trans
       (C_le t t_mem)).trans (le_max_of_le_right (le_max_of_le_right (le_max_right _ _)))
 
 /-- Over a short step the rate, the drags, and what the cells give the fluid change little. -/
@@ -333,8 +349,8 @@ private theorem exists_steady (bounded : Bornology.IsBounded device.Ω) (T_nonne
       ‖cells.f t' (cells.z t') (cells.seen t') (cells.heard t') -
         cells.f t (cells.z t) (cells.seen t) (cells.heard t)‖ ≤ ω ∧
         ∀ c, |cells.ζ c (cells.z t') - cells.ζ c (cells.z t)| ≤ ω ∧
-          ‖cells.give c (cells.z t') (cells.seen t') -
-            cells.give c (cells.z t) (cells.seen t)‖ ≤ ω := by
+          ‖cells.give c (cells.z t') (cells.seen t') (cells.heard t') -
+            cells.give c (cells.z t) (cells.seen t) (cells.heard t)‖ ≤ ω := by
   have together := cells.continuous_rate.prodMk
     ((continuousOn_pi.mpr (continuousOn_ζ (cells := cells) bounded T_nonneg)).prodMk
       (continuousOn_pi.mpr (continuousOn_give (cells := cells) bounded T_nonneg)))
@@ -377,8 +393,8 @@ private theorem ζ_nonneg {t : ℝ} (t_mem : t ∈ Icc 0 T) {y : E} (near : ‖y
 /-- What the cells of the model push by at a place, along one axis. -/
 private theorem push_apply {t : ℝ} (x : ℝ³) (a : Fin 3) :
     (∑ c, (cells.ζ c (cells.z t) * cells.weight c (cells.z t) x / cells.μ) •
-      cells.give c (cells.z t) (cells.seen t)) a =
-        ∑ c, cells.ζ c (cells.z t) * cells.give c (cells.z t) (cells.seen t) a *
+      cells.give c (cells.z t) (cells.seen t) (cells.heard t)) a =
+        ∑ c, cells.ζ c (cells.z t) * cells.give c (cells.z t) (cells.seen t) (cells.heard t) a *
           cells.weight c (cells.z t) x / cells.μ := by
   rw [WithLp.ofLp_sum, Finset.sum_apply]
   exact Finset.sum_congr rfl fun c _ => by
@@ -390,10 +406,11 @@ means `q` of their weights are near the weights of the model: the drag, and the 
 axis. -/
 private theorem spread_near {D : ℝ} (D_ge : 1 ≤ D) (W_le : cells.W ≤ D) {t : ℝ}
     (t_mem : t ∈ Icc 0 T) (ζ_le : ∀ c, |cells.ζ c (cells.z t)| ≤ D)
-    (give_le : ∀ c, ‖cells.give c (cells.z t) (cells.seen t)‖ ≤ D) {y : E}
+    (give_le : ∀ c, ‖cells.give c (cells.z t) (cells.seen t) (cells.heard t)‖ ≤ D) {y : E}
     (near : ‖y - cells.z t‖ ≤ cells.r) {v : J → ℝ³} {β : ℝ} (β_nonneg : 0 ≤ β) (β_le : β ≤ 1)
     (moved : cells.L * ‖y - cells.z t‖ ≤ β)
-    (v_near : ∀ c, ‖v c - cells.give c (cells.z t) (cells.seen t)‖ ≤ β) {V : ℝ} (V_pos : 0 < V)
+    (v_near : ∀ c, ‖v c - cells.give c (cells.z t) (cells.seen t) (cells.heard t)‖ ≤ β)
+    {V : ℝ} (V_pos : 0 < V)
     {x : ℝ³} (x_mem : x ∈ closure device.Ω) {q : J → ℝ}
     (q_near : ∀ c, |q c - V * cells.weight c (cells.z t) x| ≤ V * β) :
     |∑ c, cells.ζ c y * q c / (V * cells.μ) -
@@ -401,7 +418,7 @@ private theorem spread_near {D : ℝ} (D_ge : 1 ≤ D) (W_le : cells.W ≤ D) {t
           Fintype.card J * (7 * D ^ 2 / cells.μ) * β ∧
       ∀ a, |∑ c, cells.ζ c y * v c a * q c / (V * cells.μ) -
         (∑ c, (cells.ζ c (cells.z t) * cells.weight c (cells.z t) x / cells.μ) •
-          cells.give c (cells.z t) (cells.seen t)) a| ≤
+          cells.give c (cells.z t) (cells.seen t) (cells.heard t)) a| ≤
             Fintype.card J * (7 * D ^ 2 / cells.μ) * β := by
   have ζ_near (c : J) : |cells.ζ c y - cells.ζ c (cells.z t)| ≤ β :=
     (cells.ζ_follows t t_mem y near c).trans moved
@@ -416,7 +433,8 @@ private theorem spread_near {D : ℝ} (D_ge : 1 ≤ D) (W_le : cells.W ≤ D) {t
     rw [push_apply]
     exact FluidGrid.abs_spread_sub_le V_pos cells.μ_pos β_nonneg β_le D_ge ζ_le
       (fun c => (PiLp.norm_apply_le _ a).trans (give_le c)) w_le ζ_near
-        (fun c => (PiLp.norm_apply_le (v c - cells.give c (cells.z t) (cells.seen t)) a).trans
+        (fun c => (PiLp.norm_apply_le
+          (v c - cells.give c (cells.z t) (cells.seen t) (cells.heard t)) a).trans
           (v_near c)) q_near
 
 /-- **A solve of a run is one for the flow of the model.** Its cells are at the state `y`, which is
@@ -424,7 +442,7 @@ near that of the model. What it is fed is the velocity `v`, which is near what t
 model give, and `r` besides, which drives the solve and not the flow. -/
 private theorem isSolveBy {D : ℝ} (D_ge : 1 ≤ D) (W_le : cells.W ≤ D) {t : ℝ}
     (t_mem : t ∈ Icc 0 T) (ζ_le : ∀ c, |cells.ζ c (cells.z t)| ≤ D)
-    (give_le : ∀ c, ‖cells.give c (cells.z t) (cells.seen t)‖ ≤ D) {y : E}
+    (give_le : ∀ c, ‖cells.give c (cells.z t) (cells.seen t) (cells.heard t)‖ ≤ D) {y : E}
     (near : ‖y - cells.z t‖ ≤ cells.r) {g : FluidGrid ℝ} {o : ℝ³} {held : g.shape.Face → ℝ}
     (h_pos : ∀ a, 0 < g.h a) {P' : σ → ℝ} (laid : g.IsLaidOver o device axis P' held)
     {H d δ : ℝ}
@@ -434,14 +452,14 @@ private theorem isSolveBy {D : ℝ} (D_ge : 1 ≤ D) (W_le : cells.W ≤ D) {t :
     (weighs : ∀ c, g.Weighs o device ((kernel c).w (cells.rod c y)) d (p c))
     (nonneg : ∀ c t, 0 ≤ p c t) {v r fed : J → ℝ³} (fed_eq : fed = v + r) {β : ℝ}
     (β_le : β ≤ 1) (far : d + cells.L * d + cells.L * ‖y - cells.z t‖ ≤ β)
-    (v_near : ∀ c, ‖v c - cells.give c (cells.z t) (cells.seen t)‖ ≤ β)
+    (v_near : ∀ c, ‖v c - cells.give c (cells.z t) (cells.seen t) (cells.heard t)‖ ≤ β)
     {U : g.shape.Face → ℝ} {Q : g.shape.Sites → ℝ} (idle : ∀ x, g.carries x = false → U x = 0)
     (balance : g.Balances cells.grip o p (fun c => cells.ζ c y) ((∏ a, g.h a) * cells.μ) held fed d
       U Q) (leaks : g.leak U Q ≤ d) :
     g.IsSolveBy cells.grip o device axis P'
       (fun x => ∑ c, cells.ζ c (cells.z t) * cells.weight c (cells.z t) x / cells.μ)
       (fun x => ∑ c, (cells.ζ c (cells.z t) * cells.weight c (cells.z t) x / cells.μ) •
-        cells.give c (cells.z t) (cells.seen t))
+        cells.give c (cells.z t) (cells.seen t) (cells.heard t))
       p (fun c => cells.ζ c y) ((∏ a, g.h a) * cells.μ) held v r H δ
       (Fintype.card J * (7 * D ^ 2 / cells.μ) * β + d) U Q := by
   set V := ∏ a, g.h a
@@ -581,7 +599,8 @@ private theorem continuousOn_spread (bounded : Bornology.IsBounded device.Ω) (T
       cells.weight c (cells.z z.1) z.2 / cells.μ) (univ ×ˢ closure device.Ω) ∧
     ContinuousOn (fun z : Icc 0 T × ℝ³ => ∑ c, (cells.ζ c (cells.z z.1) *
       cells.weight c (cells.z z.1) z.2 / cells.μ) •
-        cells.give c (cells.z z.1) (cells.seen z.1)) (univ ×ˢ closure device.Ω) := by
+        cells.give c (cells.z z.1) (cells.seen z.1) (cells.heard z.1))
+          (univ ×ˢ closure device.Ω) := by
   have time {F' : Type _} [TopologicalSpace F'] {k : ℝ → F'}
       (continuous : ContinuousOn k (Icc 0 T)) :
       ContinuousOn (fun z : Icc 0 T × ℝ³ => k z.1) (univ ×ˢ closure device.Ω) :=
@@ -607,10 +626,10 @@ private theorem sqrt_le_add {Y a b c : ℝ} (a_nonneg : 0 ≤ a) (b_nonneg : 0 �
 /-- A distance from the course that is small enough for all that follows. -/
 private theorem exists_radius {L L₁ least r : ℝ} (L_nonneg : 0 ≤ L) (L₁_nonneg : 0 ≤ L₁)
     (least_pos : 0 < least) (r_pos : 0 < r) :
-    ∃ r' > 0, r' ≤ r ∧ L * (2 + L₁) * r' ≤ 1 / 2 ∧ L * r' ≤ least := by
-  refine ⟨min r (min (1 / (2 * (L * (2 + L₁) + 1))) (least / (L + 1))), by positivity,
+    ∃ r' > 0, r' ≤ r ∧ L * (3 + L₁) * r' ≤ 1 / 2 ∧ L * r' ≤ least := by
+  refine ⟨min r (min (1 / (2 * (L * (3 + L₁) + 1))) (least / (L + 1))), by positivity,
     min_le_left _ _, ?_, ?_⟩
-  · refine (mul_le_mul (by linarith : L * (2 + L₁) ≤ L * (2 + L₁) + 1)
+  · refine (mul_le_mul (by linarith : L * (3 + L₁) ≤ L * (3 + L₁) + 1)
       ((min_le_right _ _).trans (min_le_left _ _)) (by positivity) (by positivity)).trans_eq ?_
     field_simp
   · refine (mul_le_mul (by linarith : L ≤ L + 1) ((min_le_right _ _).trans (min_le_right _ _))
@@ -634,15 +653,16 @@ private theorem exists_small {M L least η : ℝ} (M_ge : 1 ≤ M) (L_nonneg : 0
 that have grown by at most the factor `1 + k` since. -/
 private theorem sum_give_sub_le {t : ℝ} (t_mem : t ∈ Icc 0 T) {y : E}
     (near : ‖y - cells.z t‖ ≤ cells.r) {ζ : J → ℝ} {k : ℝ} (k_nonneg : 0 ≤ k)
-    (drags : ∀ c, ζ c ≤ (1 + k) * cells.ζ c y) (φ φ' : J → ℝ³) :
-    ∑ c, ζ c * ‖cells.give c y φ - cells.give c y φ'‖ ^ 2 / cells.μ ≤
+    (drags : ∀ c, ζ c ≤ (1 + k) * cells.ζ c y) (φ φ' : J → ℝ³) (h : F) :
+    ∑ c, ζ c * ‖cells.give c y φ h - cells.give c y φ' h‖ ^ 2 / cells.μ ≤
       (1 + k) * ∑ c, cells.ζ c y * ‖φ c - φ' c‖ ^ 2 / cells.μ := by
   have μ_pos := cells.μ_pos
-  have contracts := cells.give_contracts t t_mem y near φ φ'
-  calc _ ≤ ∑ c, (1 + k) * cells.ζ c y * ‖cells.give c y φ - cells.give c y φ'‖ ^ 2 / cells.μ := by
+  have contracts := cells.give_contracts t t_mem y near φ φ' h
+  calc _ ≤ ∑ c, (1 + k) * cells.ζ c y * ‖cells.give c y φ h - cells.give c y φ' h‖ ^ 2 /
+          cells.μ := by
         gcongr with c
         exact drags c
-    _ = (1 + k) * ((∑ c, cells.ζ c y * ‖cells.give c y φ - cells.give c y φ'‖ ^ 2) /
+    _ = (1 + k) * ((∑ c, cells.ζ c y * ‖cells.give c y φ h - cells.give c y φ' h‖ ^ 2) /
           cells.μ) := by
         rw [Finset.sum_div, Finset.mul_sum]
         exact Finset.sum_congr rfl fun c _ => by ring
@@ -655,11 +675,11 @@ private theorem sum_lag_le {t : ℝ} (t_mem : t ∈ Icc 0 T) {y : E}
     (near : ‖y - cells.z t‖ ≤ cells.r) {ζ : J → ℝ} {k : ℝ} (k_nonneg : 0 ≤ k)
     (drags : ∀ c, ζ c ≤ (1 + k) * cells.ζ c y) {g : FluidGrid ℝ} {p : J → g.FluidSite → ℝ}
     {U v : g.shape.Face → ℝ} {A : ℝ}
-    (error : ∑ c, cells.ζ c y * ‖g.siteRead (p c) (U - v)‖ ^ 2 / cells.μ ≤ A) :
-    ∑ c, ζ c * ‖cells.give c y (fun c => g.siteRead (p c) U) -
-      cells.give c y fun c => g.siteRead (p c) v‖ ^ 2 / cells.μ ≤ (1 + k) * A := by
+    (error : ∑ c, cells.ζ c y * ‖g.siteRead (p c) (U - v)‖ ^ 2 / cells.μ ≤ A) (h : F) :
+    ∑ c, ζ c * ‖cells.give c y (fun c => g.siteRead (p c) U) h -
+      cells.give c y (fun c => g.siteRead (p c) v) h‖ ^ 2 / cells.μ ≤ (1 + k) * A := by
   simp only [FluidGrid.siteRead_sub] at error
-  exact (sum_give_sub_le t_mem near k_nonneg drags _ _).trans
+  exact (sum_give_sub_le t_mem near k_nonneg drags _ _ h).trans
     (mul_le_mul_of_nonneg_left error (by positivity))
 
 /-- What lasts of the error of a solve, by what it owes to that of the last one. -/
@@ -676,19 +696,21 @@ private theorem sqrt_le_of_owed {q₀ q k a ν F x X E : ℝ} (q_nonneg : 0 ≤ 
 /-- **What a solve is fed is near what the cells of the model give**, but for what comes of the
 error in what they read. -/
 private theorem norm_fed_sub_le {t t' : ℝ} (t_mem : t ∈ Icc 0 T) {y : E}
-    (near : ‖y - cells.z t‖ ≤ cells.r) {φ φ' : J → ℝ³} {fed : ℝ³} {c : J} {d e ν : ℝ}
-    (gives : ‖fed - cells.give c y φ‖ ≤ d) (read : ‖φ' - cells.seen t‖ ≤ e)
-    (changed : ‖cells.give c (cells.z t') (cells.seen t') -
-      cells.give c (cells.z t) (cells.seen t)‖ ≤ ν) :
-    ‖fed - (cells.give c y φ - cells.give c y φ') - cells.give c (cells.z t') (cells.seen t')‖ ≤
-      d + cells.L * (‖y - cells.z t‖ + e) + ν := by
-  have follows := (cells.give_follows t t_mem y near φ' c).trans
-    (mul_le_mul_of_nonneg_left (add_le_add_right read _) cells.L_nonneg)
-  have split : fed - (cells.give c y φ - cells.give c y φ') -
-      cells.give c (cells.z t') (cells.seen t') = (fed - cells.give c y φ) +
-        (cells.give c y φ' - cells.give c (cells.z t) (cells.seen t)) -
-          (cells.give c (cells.z t') (cells.seen t') -
-            cells.give c (cells.z t) (cells.seen t)) := by abel
+    (near : ‖y - cells.z t‖ ≤ cells.r) {h : F} (hears : ‖h - cells.heard t‖ ≤ cells.r)
+    {φ φ' : J → ℝ³} {fed : ℝ³} {c : J} {d e ν : ℝ}
+    (gives : ‖fed - cells.give c y φ h‖ ≤ d) (read : ‖φ' - cells.seen t‖ ≤ e)
+    (changed : ‖cells.give c (cells.z t') (cells.seen t') (cells.heard t') -
+      cells.give c (cells.z t) (cells.seen t) (cells.heard t)‖ ≤ ν) :
+    ‖fed - (cells.give c y φ h - cells.give c y φ' h) -
+      cells.give c (cells.z t') (cells.seen t') (cells.heard t')‖ ≤
+        d + cells.L * (‖y - cells.z t‖ + e + ‖h - cells.heard t‖) + ν := by
+  have follows := (cells.give_follows t t_mem y near φ' h hears c).trans
+    (mul_le_mul_of_nonneg_left (add_le_add_left (add_le_add_right read _) _) cells.L_nonneg)
+  have split : fed - (cells.give c y φ h - cells.give c y φ' h) -
+      cells.give c (cells.z t') (cells.seen t') (cells.heard t') = (fed - cells.give c y φ h) +
+        (cells.give c y φ' h - cells.give c (cells.z t) (cells.seen t) (cells.heard t)) -
+          (cells.give c (cells.z t') (cells.seen t') (cells.heard t') -
+            cells.give c (cells.z t) (cells.seen t) (cells.heard t)) := by abel
   rw [split]
   exact (norm_sub_le _ _).trans
     (add_le_add ((norm_add_le _ _).trans (add_le_add gives follows)) changed)
@@ -703,15 +725,15 @@ private theorem sum_mul_sq_le {ζ : J → ℝ} {x : J → ℝ³} {μ Y X : ℝ} 
     (pow_le_pow_left₀ (norm_nonneg _) (x_le c) 2) (sq_nonneg _) Y_nonneg) μ_pos.le
 
 /-- What the errors of the cells and all small ones add to that of a solve. -/
-private theorem added_le {R C L L₁ s M b b' ν d η : ℝ} (R_nonneg : 0 ≤ R) (C_nonneg : 0 ≤ C)
+private theorem added_le {R C L L₁ s M b b' x ν d η : ℝ} (R_nonneg : 0 ≤ R) (C_nonneg : 0 ≤ C)
     (L_nonneg : 0 ≤ L) (L₁_nonneg : 0 ≤ L₁) (s_nonneg : 0 ≤ s) (M_nonneg : 0 ≤ M)
-    (b_nonneg : 0 ≤ b) (b'_nonneg : 0 ≤ b') (d_le : d ≤ ν)
+    (b_nonneg : 0 ≤ b) (b'_nonneg : 0 ≤ b') (x_nonneg : 0 ≤ x) (d_le : d ≤ ν)
     (small : (1 + R * (C * (3 + 2 * L) + 1)) * ν ≤ η) :
-    ν + R * (C * (L * b' + L * (1 + L₁) * b + (3 + 2 * L) * ν) + d) ≤
-      (R * C * L * (1 + L₁) + s + L₁ + M) * (b + b') + η := by
+    ν + R * (C * (L * b' + L * (1 + L₁) * b + L * x + (3 + 2 * L) * ν) + d) ≤
+      (R * C * L * (1 + L₁) + s + L₁ + M) * (b + b' + x) + η := by
   have one := mul_le_mul_of_nonneg_left d_le R_nonneg
-  have two : 0 ≤ R * C * L * L₁ * b' := by positivity
-  have three : 0 ≤ (s + L₁ + M) * (b + b') := by positivity
+  have two : 0 ≤ R * C * L * L₁ * (b' + x) := by positivity
+  have three : 0 ≤ (s + L₁ + M) * (b + b' + x) := by positivity
   linarith
 
 /-- What the cells read of an error is bounded by what their drag takes of it. -/
@@ -767,7 +789,7 @@ private theorem norm_siteRead_le_lasting {g : FluidGrid ℝ} {o : ℝ³} (h_pos 
 
 /-- No drag near the course is much more than those on it. -/
 private theorem ζ_le_two_mul {D L₁ r' t : ℝ} (D_ge : 1 ≤ D) (L₁_nonneg : 0 ≤ L₁)
-    (t_mem : t ∈ Icc 0 T) (r'_le : r' ≤ cells.r) (small : cells.L * (2 + L₁) * r' ≤ 1 / 2)
+    (t_mem : t ∈ Icc 0 T) (r'_le : r' ≤ cells.r) (small : cells.L * (3 + L₁) * r' ≤ 1 / 2)
     {c : J} (ζ_le : |cells.ζ c (cells.z t)| ≤ D) {y : E} (near : ‖y - cells.z t‖ ≤ r') :
     cells.ζ c y ≤ 2 * D := by
   have L_nonneg := cells.L_nonneg
@@ -780,10 +802,10 @@ private theorem ζ_le_two_mul {D L₁ r' t : ℝ} (D_ge : 1 ≤ D) (L₁_nonneg 
   linarith
 
 /-- **The errors of the solves of a run.** Each solve has an error `a n`, of which the next keeps
-the share `q < 1`, and to which the errors of the cells add in proportion. What the cells read is
-off in proportion to both, and the velocities are off from the means of test velocities by at most a
-multiple of `a n` in the mean square. The test velocities are near the flow, and they are of one
-family for all runs. -/
+the share `q < 1`, and to which the errors of the cells and of what they hear add in proportion.
+What the cells read is off in proportion to `a n` and to their own error, and the velocities are off
+from the means of test velocities by at most a multiple of `a n` in the mean square. The test
+velocities are near the flow, and they are of one family for all runs. -/
 theorem exists_solve_errors (cells : Stirring J E F device kernel T)
     (suits : cells.grip.Suits device axis) (bounded : Bornology.IsBounded device.Ω)
     (few : {i | (device.port i).Nonempty}.Finite)
@@ -807,9 +829,10 @@ theorem exists_solve_errors (cells : Stirring J E F device kernel T)
                     K * a n ^ 2) ∧
               ∀ n < N, ‖Z n - cells.z (n * Δt)‖ ≤ r' →
                 ‖Z (n + 1) - cells.z ((n + 1 : ℕ) * Δt)‖ ≤ r' →
+                ‖hear n - cells.heard (n * Δt)‖ ≤ r' →
                 ‖fun c => g.siteRead (p n c) (U n)‖ ≤ R → a (n + 1) ≤ q * a n +
-                  K * (‖Z n - cells.z (n * Δt)‖ + ‖Z (n + 1) - cells.z ((n + 1 : ℕ) * Δt)‖) +
-                    η := by
+                  K * (‖Z n - cells.z (n * Δt)‖ + ‖Z (n + 1) - cells.z ((n + 1 : ℕ) * Δt)‖ +
+                    ‖hear n - cells.heard (n * Δt)‖) + η := by
   have := device.isFiniteMeasure_volume bounded
   have L_nonneg := cells.L_nonneg
   have W_nonneg := cells.W_nonneg
@@ -909,7 +932,7 @@ theorem exists_solve_errors (cells : Stirring J E F device kernel T)
       (β_le : β ≤ 1) (far : d + cells.L * d + cells.L * b n ≤ β)
       (fed_eq : fed n = v' + r)
       (v'_near : ∀ c,
-        ‖v' c - cells.give c (cells.z (n * Δt)) (cells.seen (n * Δt))‖ ≤ β) :
+        ‖v' c - cells.give c (cells.z (n * Δt)) (cells.seen (n * Δt)) (cells.heard (n * Δt))‖ ≤ β) :
       g.lasting M₀ (drag n) (U n - v n) ≤
         q₀ ^ 2 * (∑ c, cells.ζ c (Z n) * ‖r c‖ ^ 2 / cells.μ) + ν ^ 2 + F * (C * β + d) ^ 2 := by
     have solve := isSolveBy D_ge W_le (time n_lt.le) (fun c => ((D_le _ (time n_lt.le)).2 c).1)
@@ -954,7 +977,7 @@ theorem exists_solve_errors (cells : Stirring J E F device kernel T)
       (ζ_nonneg n_lt near)
       _).trans ((le_max_left _ _).trans (a_sq n_lt near).ge)
   refine ⟨a, a_nonneg, ?_, fun n n_lt near => ?_, fun n n_lt near => ?_,
-    fun n n_lt near near' reads_le => ?_⟩
+    fun n n_lt near near' hears reads_le => ?_⟩
   · -- the first solve
     rcases Nat.eq_zero_or_pos N with none | some
     · exact (ite_eq_right (by omega)).trans_le (Real.sqrt_nonneg _)
@@ -962,8 +985,10 @@ theorem exists_solve_errors (cells : Stirring J E F device kernel T)
     have begins : b 0 ≤ d := by simpa [b] using run.begins
     have near : b 0 ≤ r' := begins.trans d_le_r'
     have energy := solved some near (β := 1)
-      (v' := fun c => cells.give c (cells.z ((0 : ℕ) * Δt)) (cells.seen ((0 : ℕ) * Δt)))
-      (r := fun c => fed 0 c - cells.give c (cells.z ((0 : ℕ) * Δt)) (cells.seen ((0 : ℕ) * Δt)))
+      (v' := fun c => cells.give c (cells.z ((0 : ℕ) * Δt)) (cells.seen ((0 : ℕ) * Δt))
+        (cells.heard ((0 : ℕ) * Δt)))
+      (r := fun c => fed 0 c - cells.give c (cells.z ((0 : ℕ) * Δt)) (cells.seen ((0 : ℕ) * Δt))
+        (cells.heard ((0 : ℕ) * Δt)))
       zero_le_one le_rfl (by
         have := mul_le_mul_of_nonneg_left begins L_nonneg
         have := mul_le_mul_of_nonneg_left d_le_ν (by positivity : 0 ≤ 1 + 2 * cells.L)
@@ -1011,19 +1036,23 @@ theorem exists_solve_errors (cells : Stirring J E F device kernel T)
     have b_nonneg : 0 ≤ b n := norm_nonneg _
     have b_nonneg' : 0 ≤ b (n + 1) := norm_nonneg _
     have a_n := a_nonneg n
+    set x := ‖hear n - cells.heard (n * Δt)‖
+    have x_nonneg : 0 ≤ x := norm_nonneg _
     rcases (show n + 1 ≤ N from n_lt).eq_or_lt with last | more
     · have none : a (n + 1) = 0 := ite_eq_right (by omega)
-      change a (n + 1) ≤ q * a n + K * (b n + b (n + 1)) + η
+      change a (n + 1) ≤ q * a n + K * (b n + b (n + 1) + x) + η
       rw [none]
       positivity
     let test : J → ℝ³ := fun c => g.siteRead (p n c) (v n)
     let read : J → ℝ³ := fun c => g.siteRead (p n c) (U n)
-    let lag : J → ℝ³ := fun c => cells.give c (Z n) read - cells.give c (Z n) test
-    let β : ℝ := cells.L * b (n + 1) + cells.L * (1 + L₁) * b n + (3 + 2 * cells.L) * ν
+    let lag : J → ℝ³ := fun c => cells.give c (Z n) read (hear n) - cells.give c (Z n) test (hear n)
+    let β : ℝ := cells.L * b (n + 1) + cells.L * (1 + L₁) * b n + cells.L * x +
+      (3 + 2 * cells.L) * ν
     have β_nonneg : 0 ≤ β := by positivity
     have β_le : β ≤ 1 := by
       have one := mul_le_mul_of_nonneg_left near' L_nonneg
       have two := mul_le_mul_of_nonneg_left near (by positivity : 0 ≤ cells.L * (1 + L₁))
+      have three := mul_le_mul_of_nonneg_left hears L_nonneg
       simp only [β]
       linarith
     have changed := steady _ (time n_le) _ (time n_lt) (by
@@ -1038,27 +1067,28 @@ theorem exists_solve_errors (cells : Stirring J E F device kernel T)
     have energy := solved more near' (v' := fun c => fed (n + 1) c - lag c) (r := lag) β_nonneg
       β_le (by
         have : 0 ≤ cells.L * (1 + L₁) * b n := by positivity
+        have : 0 ≤ cells.L * x := by positivity
         have : 0 ≤ cells.L * ν := by positivity
         simp only [β]
         linarith) (funext fun c => by simp) fun c => by
-      refine (norm_fed_sub_le (time n_le) (near.trans r'_le) (run.gives n n_lt (near.trans r'_le)
-        reads_le c)
-        test_near (changed.2 c).2).trans ?_
+      refine (norm_fed_sub_le (time n_le) (near.trans r'_le) (hears.trans r'_le)
+        (run.gives n n_lt (near.trans r'_le) (hears.trans r'_le) reads_le c)
+          test_near (changed.2 c).2).trans ?_
       have : 0 ≤ cells.L * b (n + 1) := by positivity
       have : 0 ≤ cells.L * ν := by positivity
-      change d + cells.L * (b n + (ν + L₁ * b n)) + ν ≤ β
+      change d + cells.L * (b n + (ν + L₁ * b n) + x) + ν ≤ β
       simp only [β]
       linarith
     -- what is left of the error of the last solve
     have owed := sum_lag_le (time n_le) (near.trans r'_le) k_pos.le (fun c => ζ_le_mul_ζ k_pos.le
       (time n_le) (time n_lt) r'_le r'_least near near' ν_least (changed.2 c).1)
-        (reads_error n_lt near)
+        (reads_error n_lt near) (hear n)
     have total : a (n + 1) ≤ q * a n + ν + √F * (C * β + d) :=
       a_eq more ▸ sqrt_le_of_owed (by positivity) a_n ν_pos.le F_nonneg (by positivity) share
         energy owed
     rw [add_assoc] at total ⊢
     exact total.trans (add_le_add_right (added_le (Real.sqrt_nonneg _) C_nonneg L_nonneg L₁_nonneg
-      B_nonneg M₀_pos.le b_nonneg b_nonneg' d_le_ν ν_small) _)
+      B_nonneg M₀_pos.le b_nonneg b_nonneg' x_nonneg d_le_ν ν_small) _)
 
 /-- **A step of the cells** adds to their error in proportion to the time it takes, to the error
 itself, and to those of what they read of the flow and hear of the signals. -/
@@ -1149,10 +1179,9 @@ theorem converges [CompleteSpace E] (cells : Stirring J E F device kernel T)
     field_simp
   obtain ⟨η, η_pos, close⟩ := exists_late_error_le (L := cells.L * (1 + K)) (by positivity)
     K_nonneg q_nonneg q_lt T_nonneg A_nonneg ε'_pos
-  let ν : ℝ := min (min (ε₀ / 2) cells.r) (η / (2 * cells.L + 1))
-  have r_pos := cells.r_pos
+  let ν : ℝ := min (min (ε₀ / 2) r') (η / (2 * cells.L + K + 1))
   have ν_pos : 0 < ν := by positivity
-  have ν_small : (2 * cells.L + 1) * ν ≤ η :=
+  have ν_small : (2 * cells.L + K + 1) * ν ≤ η :=
     (mul_le_mul_of_nonneg_left (min_le_right _ _) (by positivity)).trans_eq
       (mul_div_cancel₀ _ (by positivity))
   obtain ⟨d₁, d₁_pos, Φ, family, errors⟩ := errors ν ν_pos
@@ -1163,9 +1192,9 @@ theorem converges [CompleteSpace E] (cells : Stirring J E F device kernel T)
   have d_le₂ : d ≤ δ := d_le.trans ((min_le_left _ _).trans (min_le_right _ _))
   have d_le_ν : d ≤ ν := d_le.trans (min_le_right _ _)
   have Δt_pos := run.Δt_pos
-  have ν_le_η : ν ≤ η := by
-    have : 0 ≤ cells.L * ν := by positivity
-    linarith
+  have Lν : 0 ≤ cells.L * ν := by positivity
+  have Kν : 0 ≤ K * ν := by positivity
+  have ν_le_η : ν ≤ η := by linarith
   obtain ⟨a, a_nonneg, a_zero, reads, -, next⟩ := errors d_le₁ run
   have ν_le_half : ν ≤ ε₀ / 2 := (min_le_left _ _).trans (min_le_left _ _)
   have time {n : ℕ} (n_le : n ≤ N) : (n : ℝ) * Δt ∈ Icc 0 T :=
@@ -1194,17 +1223,23 @@ theorem converges [CompleteSpace E] (cells : Stirring J E F device kernel T)
     refine close (b := b) (a := a) (w := 0) Δt_pos (run.Δt_le.trans (d_le_ν.trans ν_le_η))
       (time N'_le).2 (fun n => norm_nonneg _) a_nonneg (fun _ => le_rfl) (by simpa using η_pos.le)
       (by simpa [b_eq] using run.begins.trans (d_le_ν.trans ν_le_η)) a_zero (fun n n_lt near => ?_)
-      fun n n_lt near near' => (next n (n_lt.trans_le N'_le) (near.trans ε'_le_r')
-        (near'.trans ε'_le_r') (bounded_reads n_lt)).trans (add_le_add_right ν_le_η _)
+      fun n n_lt near near' => ?_
+    swap
+    · have heard := (hears n (n_lt.trans_le N'_le)).trans d_le_ν
+      refine (next n (n_lt.trans_le N'_le) (near.trans ε'_le_r') (near'.trans ε'_le_r')
+        (heard.trans ((min_le_left _ _).trans (min_le_right _ _))) (bounded_reads n_lt)).trans ?_
+      have := mul_le_mul_of_nonneg_left heard K_nonneg
+      linarith
     -- a step of the cells
     rw [Pi.zero_apply, add_zero]
     have n_lt' := n_lt.trans_le N'_le
     have heard := (hears n n_lt').trans d_le_ν
     have moved := step d_le₂ run n n_lt' (near.trans (ε'_le_r'.trans r'_le)) (bounded_reads n_lt)
-      (heard.trans ((min_le_left _ _).trans (min_le_right _ _)))
+      (heard.trans (((min_le_left _ _).trans (min_le_right _ _)).trans r'_le))
     have one := mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left (add_le_add (add_le_add_right
       (reads n n_lt' (near.trans ε'_le_r')) (b n)) heard) L_nonneg) Δt_pos.le
     have two := mul_le_mul_of_nonneg_left ν_small Δt_pos.le
+    have := mul_nonneg Δt_pos.le Kν
     have three : 0 ≤ cells.L * Δt * a n := by
       have := a_nonneg n
       positivity

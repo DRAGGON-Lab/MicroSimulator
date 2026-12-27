@@ -156,11 +156,11 @@ private theorem signalRate_eq (alone : model.device.reservoirs = .none model.dev
 include steady
 
 /-- **Each signal of a course is driven** by what is made of it and by its flux. -/
-private theorem exists_driven (deaf : IsDeaf start)
+private theorem exists_driven
     (alone : model.device.reservoirs = .none model.device.port)
     (bounded : Bornology.IsBounded model.device.Ω)
     {v : ℝ → model.device.VelocityField} (v_continuous : ContinuousOn v (Icc 0 T))
-    (v_eq : v = fun t => (fluidMotionOf ((0, z t) : Sensed start) (now (a + t)).1).1) {M : ℝ}
+    (v_eq : v = fun t => (fluidMotionOf (sensedOf c z t) (now (a + t)).1).1) {M : ℝ}
     (le : ∀ k, ∀ t ∈ Icc 0 T, ∀ᵐ x ∂model.device.volume, |(c t k).fst x| ≤ M)
     (k : Fin model.names.signals) :
     ∃ E : ℝ → model.device.SoluteField,
@@ -190,7 +190,7 @@ private theorem exists_driven (deaf : IsDeaf start)
     intro t t_mem
     have here : s t = sensedOf c z t := sensed_eq sound inRange tents program course t_mem
     simp only [flow]
-    rw [v_eq, here, deaf]
+    rw [v_eq, here]
     rfl
   have slowed : ∀ t ∈ Icc 0 T, slowedOf start k (z t) =ᵐ[model.device.volume]
       spreadsAt k (z t) := by
@@ -266,7 +266,7 @@ private theorem exists_all_follow (bounded : Bornology.IsBounded model.device.Ω
 /-- **The cells of a document hear its signals** along every course on which nothing jumps that is
 stated. -/
 theorem exists_hearing (sound : model.isSound) (bounded : Bornology.IsBounded model.device.Ω)
-    (deaf : IsDeaf start) (alone : model.device.reservoirs = .none model.device.port)
+    (alone : model.device.reservoirs = .none model.device.port)
     (inRange : InRange limits reach start) (T_nonneg : 0 ≤ T)
     [IsFiniteMeasure model.device.volume] {weights : Weights start model.device.volume}
     (tents : weights.AreTents) {now : ℝ → model.Statement} (program : IsProgram now) {a : ℝ}
@@ -277,7 +277,7 @@ theorem exists_hearing (sound : model.isSound) (bounded : Bornology.IsBounded mo
     (cells : Stirring (Spot start) (Number start → ℝ)
       (start.alive → Fin model.names.signals → ℝ) model.device kernelAt T)
     (z_eq : cells.z = z)
-    (u_eq : cells.u = fun t => (fluidMotionOf ((0, z t) : Sensed start) (now (a + t)).1).1)
+    (u_eq : cells.u = fun t => (fluidMotionOf (sensedOf c z t) (now (a + t)).1).1)
     (heard_eq : cells.heard = fun t => (sensedOf c z t).1) :
     ∃ hearing : Hearing (σ := ℕ) (κ := Fin model.names.signals) cells,
       (hearing.p = fun k t => c t k) ∧ hearing.level = levelsAlong now a z T_nonneg ∧
@@ -317,7 +317,7 @@ theorem exists_hearing (sound : model.isSound) (bounded : Bornology.IsBounded mo
     (Finset.single_le_sum (f := fun k => |M k|) (fun k _ => abs_nonneg _) (Finset.mem_univ k))
   -- what drives each signal
   choose drive drive_eq driven using exists_driven sound inRange T_nonneg tents program
-    steady course deaf alone bounded cells.continuous_u u_eq fun k t t_mem => (c_le k t t_mem).mono
+    steady course alone bounded cells.continuous_u u_eq fun k t t_mem => (c_le k t t_mem).mono
       fun _ le => le.trans (M_le k)
   refine ⟨{
     p := fun k t => c t k

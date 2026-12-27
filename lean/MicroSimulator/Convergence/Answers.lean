@@ -9,8 +9,9 @@ public import MicroSimulator.WellPosedness.Equations.Moving /- locallyLipschitz_
 
 From what a colony reads of the flow at its spots follow the rates of its numbers, `Model.rateBy`,
 and the velocity that each cell gives the fluid, `Model.giveAt`, by the drag of the cell,
-`Model.dragOf`. All of them follow the numbers of the cells and what is read, and they are linear in
-what is read but for a part that does not depend on it (`Model.rateBy_smul_sub`,
+`Model.dragOf`. A cell that swims by a signal pushes the fluid by what it hears. All of these follow
+the numbers of the cells, what is heard, and what is read, and they are linear in what is read but
+for a part that does not depend on it (`Model.rateBy_smul_sub`,
 `Model.giveAt_smul_sub`). So one constant bounds how fast they change with what is read, however
 large that is. And of a difference in what is read the cells give back no more than they read
 (`Model.sum_giveAt_sub_le`).
@@ -37,13 +38,14 @@ noncomputable def dragAt : Spot start → (Number start → ℝ) → ℝ
   | .inl i, z => if model.answers then dragOf z i else 0
   | .inr _, _ => 0
 
-/-- **The velocity that the cells give at a spot** where they read `φ`, to a flow that answers
-them. -/
-noncomputable def giveAt : Spot start → (Number start → ℝ) → (Spot start → ℝ³) → ℝ³
-  | .inl i, z, φ => if model.answers then giveBack (model.holds (start.cell i).mark = true)
+/-- **The velocity that the cells give at a spot** where they read `φ` and hear `h`, to a flow that
+answers them. -/
+noncomputable def giveAt : Spot start → (Number start → ℝ) → (Spot start → ℝ³) →
+    (start.alive → Fin model.names.signals → ℝ) → ℝ³
+  | .inl i, z, φ, h => if model.answers then giveBack (model.holds (start.cell i).mark = true)
       (model.environment.viscosity : ℚ) (model.environment.friction : ℚ) (crowdOf z i) (placeOf z i)
-        (swimOf ((0, z) : Sensed start) i) (pushOf z i) (φ (.inl i)) else 0
-  | .inr _, _, _ => 0
+        (swimOf ((h, z) : Sensed start) i) (pushOf z i) (φ (.inl i)) else 0
+  | .inr _, _, _, _ => 0
 
 /-- Where the flow does not answer the cells, nothing drags on it. -/
 theorem dragAt_of_alone (alone : ¬ model.answers) (c : Spot start) (z : Number start → ℝ) :
@@ -131,8 +133,9 @@ theorem rateBy_smul_sub (s : Sensed start) (t : ℝ) (φ φ' : Spot start → �
   | length | compression | species | waited => simp [changeOf]
 
 /-- **So are the velocities that they give.** -/
-theorem giveAt_smul_sub (c : Spot start) (z : Number start → ℝ) (t : ℝ) (φ φ' : Spot start → ℝ³) :
-    giveAt c z (t • (φ - φ')) - giveAt c z 0 = t • (giveAt c z φ - giveAt c z φ') := by
+theorem giveAt_smul_sub (c : Spot start) (z : Number start → ℝ)
+    (h : start.alive → Fin model.names.signals → ℝ) (t : ℝ) (φ φ' : Spot start → ℝ³) :
+    giveAt c z (t • (φ - φ')) h - giveAt c z 0 h = t • (giveAt c z φ h - giveAt c z φ' h) := by
   match c with
   | .inl i =>
     by_cases answers : model.answers
@@ -143,8 +146,9 @@ theorem giveAt_smul_sub (c : Spot start) (z : Number start → ℝ) (t : ℝ) (�
   | .inr _ => simp [giveAt]
 
 /-- **The cells give back no more than they read.** -/
-theorem sum_giveAt_sub_le (z : Number start → ℝ) (φ φ' : Spot start → ℝ³) :
-    ∑ c, dragAt c z * ‖giveAt c z φ - giveAt c z φ'‖ ^ 2 ≤
+theorem sum_giveAt_sub_le (z : Number start → ℝ) (φ φ' : Spot start → ℝ³)
+    (h : start.alive → Fin model.names.signals → ℝ) :
+    ∑ c, dragAt c z * ‖giveAt c z φ h - giveAt c z φ' h‖ ^ 2 ≤
       ∑ c, dragAt c z * ‖φ c - φ' c‖ ^ 2 := by
   by_cases answers : model.answers
   swap
@@ -234,10 +238,10 @@ theorem exists_le_dragAt (R : ℝ) : ∃ least > 0, ∀ c : Spot start, (∀ z, 
   | .inr _ => exact .inl fun _ => rfl
 
 include sound in
-/-- **The velocities that the cells give follow the colony**, their numbers, and what they read. -/
+/-- **The velocities that the cells give follow the colony**, what it senses, and what it reads. -/
 theorem locallyLipschitz_giveAt_alike (c : Spot start) :
-    LocallyLipschitz fun p : Alike limits reach start × (Number start → ℝ) × (Spot start → ℝ³) =>
-      giveAt (start := p.1.state) c p.2.1 p.2.2 := by
+    LocallyLipschitz fun p : Alike limits reach start × Sensed start × (Spot start → ℝ³) =>
+      giveAt (start := p.1.state) c p.2.1.2 p.2.2 p.2.1.1 := by
   match c with
   | .inr _ => exact .const 0
   | .inl i =>
@@ -246,13 +250,12 @@ theorem locallyLipschitz_giveAt_alike (c : Spot start) :
     · simp only [giveAt, answers]
       exact .const 0
     simp only [giveAt, answers, ite_true]
-    have lift : LocallyLipschitz fun p : Alike limits reach start × (Number start → ℝ) ×
-        (Spot start → ℝ³) => ((p.1, 0, (0, p.2.1)) :
+    have lift : LocallyLipschitz fun p : Alike limits reach start × Sensed start ×
+        (Spot start → ℝ³) => ((p.1, 0, p.2.1) :
           Alike limits reach start × model.Settings × Sensed start) :=
       LipschitzWith.prod_fst.locallyLipschitz.prodMk ((LocallyLipschitz.const _).prodMk
-        ((LocallyLipschitz.const _).prodMk
-          (LipschitzWith.prod_fst.comp LipschitzWith.prod_snd).locallyLipschitz))
-    have reads : LocallyLipschitz fun p : Alike limits reach start × (Number start → ℝ) ×
+        (LipschitzWith.prod_fst.comp LipschitzWith.prod_snd).locallyLipschitz)
+    have reads : LocallyLipschitz fun p : Alike limits reach start × Sensed start ×
         (Spot start → ℝ³) => p.2.2 (.inl i) :=
       ((LipschitzWith.eval _).comp (LipschitzWith.prod_snd.comp
         LipschitzWith.prod_snd)).locallyLipschitz
@@ -262,16 +265,16 @@ theorem locallyLipschitz_giveAt_alike (c : Spot start) :
       answers i sound).comp lift
     have returns := (locallyLipschitz_returnOf (limits := limits) (reach := reach)
       (start := start) i sound).comp lift
-    have over : LocallyLipschitz fun p : Alike limits reach start × (Number start → ℝ) ×
-        (Spot start → ℝ³) => 1 / dragOf (start := p.1.state) p.2.1 i :=
+    have over : LocallyLipschitz fun p : Alike limits reach start × Sensed start ×
+        (Spot start → ℝ³) => 1 / dragOf (start := p.1.state) p.2.1.2 i :=
       drags.contDiffAt_comp (φ := fun a : ℝ => 1 / a) fun p =>
-        contDiffAt_const.div contDiffAt_id (dragOf_pos (start := p.1.state) p.2.1 i).ne'
+        contDiffAt_const.div contDiffAt_id (dragOf_pos (start := p.1.state) p.2.1.2 i).ne'
     exact reads.sub (over.smul_vector ((LocallyLipschitz.clm_apply holds reads).add returns))
 
 include sound inRange in
-/-- Those of one colony follow its numbers and what it reads. -/
+/-- Those of one colony follow what it senses and reads. -/
 theorem locallyLipschitz_giveAt (c : Spot start) :
-    LocallyLipschitz fun p : (Number start → ℝ) × (Spot start → ℝ³) => giveAt c p.1 p.2 :=
+    LocallyLipschitz fun p : Sensed start × (Spot start → ℝ³) => giveAt c p.1.2 p.2 p.1.1 :=
   fun p => (locallyLipschitz_giveAt_alike (limits := limits) (reach := reach) sound c).comp
     ((LocallyLipschitz.const (Alike.self inRange)).prodMk .id) p
 

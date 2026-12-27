@@ -205,6 +205,9 @@ theorem converges_to_jump [CompleteSpace E] (hearing : Hearing cells)
       hears.trans to_ε⟩
   obtain ⟨y, y_step, leveled⟩ := sound.exists_leveled Δt_pos d_nonneg
   have all := near d_le_d₁ { run with
+    gives := fun n n_lt close hears => by
+      rw [Function.update_of_ne n_lt.ne] at hears ⊢
+      exact run.gives n n_lt close hears
     moves := fun n n_lt close hears => by
       rw [Function.update_of_ne n_lt.ne] at hears ⊢
       exact run.moves n n_lt close hears } leveled

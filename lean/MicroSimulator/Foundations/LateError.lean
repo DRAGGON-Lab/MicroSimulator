@@ -221,7 +221,8 @@ theorem exists_late_square_le {L K q T Θ A : ℝ} (L_nonneg : 0 ≤ L) (K_nonne
               e (n + 1) ≤ (1 + L * Δt) * e n + L * Δt * (a n + √(s n)) + Δt * η) →
             (∀ n < N, e n ≤ ε → s n ≤ ε ^ 2 → s (n + 1) ≤ (1 + L * Δt) * s n +
               L * Δt * (a n ^ 2 + η) + L * ω n * (e n ^ 2 + η) + w n) →
-            (∀ n < N, e n ≤ ε → e (n + 1) ≤ ε → a (n + 1) ≤ q * a n + K * (e n + e (n + 1)) + η) →
+            (∀ n < N, e n ≤ ε → s n ≤ ε ^ 2 → e (n + 1) ≤ ε →
+              a (n + 1) ≤ q * a n + K * (e n + e (n + 1) + √(s n)) + η) →
               ∀ n ≤ N, e n ≤ ε ∧ s n ≤ ε ^ 2 ∧ a n ≤ p ^ n * A + ε := by
   -- the squares, over what the weights make of them
   let κ : ℝ := (1 - q ^ 2) / 2
@@ -240,7 +241,7 @@ theorem exists_late_square_le {L K q T Θ A : ℝ} (L_nonneg : 0 ≤ L) (K_nonne
   let E : ℝ := Real.exp (L * max Θ 0)
   have E_one : 1 ≤ E := Real.one_le_exp (by positivity)
   let C : ℝ := 1 + 8 * L ^ 2 + L
-  let K' : ℝ := (1 + 1 / κ) * (3 * K ^ 2 * E)
+  let K' : ℝ := (1 + 1 / κ) * (4 * K ^ 2 * E)
   have K'_nonneg : 0 ≤ K' := by positivity
   let B : ℝ := (2 * K' + 1) / (1 - p ^ 2)
   have gap : 0 < 1 - p ^ 2 := by linarith
@@ -252,7 +253,7 @@ theorem exists_late_square_le {L K q T Θ A : ℝ} (L_nonneg : 0 ≤ L) (K_nonne
   have ε'_B : B * ε' ≤ ε ^ 2 := by linarith [mul_nonneg (one_pos.le.trans E_one) ε'_pos.le]
   obtain ⟨η₁, η₁_pos, close⟩ := exists_late_error_le (L := C) (K := K') (q := p ^ 2) (T := T)
     (A := A ^ 2) (by positivity) K'_nonneg (sq_nonneg p) p_lt T_nonneg (sq_nonneg A) ε'_pos
-  let F : ℝ := 8 + L + L * max Θ 0 + 3 * (1 + 1 / κ) + 2
+  let F : ℝ := 8 + L + L * max Θ 0 + 4 * (1 + 1 / κ) + 2
   let η : ℝ := min 1 (η₁ / F)
   have F_pos : 0 < F := by positivity
   have η_pos : 0 < η := by positivity
@@ -260,11 +261,11 @@ theorem exists_late_square_le {L K q T Θ A : ℝ} (L_nonneg : 0 ≤ L) (K_nonne
   have η_small : F * η ≤ η₁ :=
     (mul_le_mul_of_nonneg_left (min_le_right _ _) F_pos.le).trans_eq (mul_div_cancel₀ _ F_pos.ne')
   have η_sq : η ^ 2 ≤ η := pow_le_of_le_one η_pos.le η_le two_ne_zero
-  have parts : (8 + L) * η ≤ η₁ ∧ L * max Θ 0 * η + η ≤ η₁ ∧ 3 * (1 + 1 / κ) * η ≤ η₁ ∧
+  have parts : (8 + L) * η ≤ η₁ ∧ L * max Θ 0 * η + η ≤ η₁ ∧ 4 * (1 + 1 / κ) * η ≤ η₁ ∧
       2 * η ≤ η₁ := by
     have h₁ : 0 ≤ (8 + L) * η := by positivity
     have h₂ : 0 ≤ L * max Θ 0 * η := by positivity
-    have h₃ : 0 ≤ 3 * (1 + 1 / κ) * η := by positivity
+    have h₃ : 0 ≤ 4 * (1 + 1 / κ) * η := by positivity
     simp only [F] at η_small
     refine ⟨?_, ?_, ?_, ?_⟩ <;> linarith
   obtain ⟨η_time, η_sum, η_late, η_start⟩ := parts
@@ -336,11 +337,12 @@ theorem exists_late_square_le {L K q T Θ A : ℝ} (L_nonneg : 0 ≤ L) (K_nonne
     linarith
   · have now := within n_lt.le
     have next := within (Nat.succ_le_of_lt n_lt)
-    have step := late n n_lt (small n_lt.le b_le).1 (small n_lt b_le').1
+    have step := late n n_lt (small n_lt.le b_le).1 (small n_lt.le b_le).2 (small n_lt b_le').1
     have a_nonneg' := a_nonneg n
     have e_nonneg' := e_nonneg n
     have e_nonneg'' := e_nonneg (n + 1)
-    set y := K * (e n + e (n + 1)) + η with y_eq
+    have s_nonneg' := Real.sqrt_nonneg (s n)
+    set y := K * (e n + e (n + 1) + √(s n)) + η with y_eq
     have y_nonneg : 0 ≤ y := by positivity
     have split : a (n + 1) ^ 2 ≤ (1 + κ) * (q * a n) ^ 2 + (1 + 1 / κ) * y ^ 2 := by
       refine (pow_le_pow_left₀ (a_nonneg _) (step.trans_eq (add_assoc _ _ _)) 2).trans ?_
@@ -352,15 +354,17 @@ theorem exists_late_square_le {L K q T Θ A : ℝ} (L_nonneg : 0 ≤ L) (K_nonne
           ring
         linarith
       linarith
-    have y_sq : y ^ 2 ≤ 3 * K ^ 2 * (e n ^ 2 + e (n + 1) ^ 2) + 3 * η := by
+    have y_sq : y ^ 2 ≤ 4 * K ^ 2 * (e n ^ 2 + e (n + 1) ^ 2 + s n) + 4 * η := by
+      have root : K ^ 2 * √(s n) ^ 2 = K ^ 2 * s n := by rw [Real.sq_sqrt (s_nonneg n)]
       rw [y_eq]
       linarith [sq_nonneg (K * e n - K * e (n + 1)), sq_nonneg (K * e n - η),
-        sq_nonneg (K * e (n + 1) - η)]
+        sq_nonneg (K * e (n + 1) - η), sq_nonneg (K * e n - K * √(s n)),
+        sq_nonneg (K * e (n + 1) - K * √(s n)), sq_nonneg (K * √(s n) - η)]
     have kept := mul_le_mul_of_nonneg_right share (sq_nonneg (a n))
-    have squares : e n ^ 2 + e (n + 1) ^ 2 ≤ E * (b n + b (n + 1)) := by
+    have squares : e n ^ 2 + e (n + 1) ^ 2 + s n ≤ E * (b n + b (n + 1)) := by
       linarith [s_nonneg n, s_nonneg (n + 1)]
     have h₁ := mul_le_mul_of_nonneg_left (y_sq.trans (add_le_add_left
-      (mul_le_mul_of_nonneg_left squares (by positivity : 0 ≤ 3 * K ^ 2)) _))
+      (mul_le_mul_of_nonneg_left squares (by positivity : 0 ≤ 4 * K ^ 2)) _))
         (by positivity : 0 ≤ 1 + 1 / κ)
     simp only [K']
     linarith

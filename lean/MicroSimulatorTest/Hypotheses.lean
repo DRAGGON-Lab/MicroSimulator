@@ -675,7 +675,7 @@ noncomputable def stillCell : Stirring Unit ℝ (Unit → Unit → ℝ) sealed (
   rod _ _ := rod
   weight _ _ _ := 1 / 8
   ζ _ _ := 1
-  give c _ φ := φ c
+  give c _ φ _ := φ c
   f _ _ φ h := φ () 0 + h () ()
   μ := 1
   r := 1
@@ -693,6 +693,7 @@ noncomputable def stillCell : Stirring Unit ℝ (Unit → Unit → ℝ) sealed (
     simp
   law := ⟨by simp, fun t _ => by simp⟩
   continuous_rate := continuousOn_const
+  continuous_heard := continuousOn_const
   continuous_u := continuousOn_const
   continuous_P := nofun
   flow _ _ := show sealed.IsWeakFlow _ _ _ _ _ from {
@@ -710,11 +711,12 @@ noncomputable def stillCell : Stirring Unit ℝ (Unit → Unit → ℝ) sealed (
   weight_follows _ _ _ _ _ _ _ := by simp
   ζ_ge _ := .inr fun _ _ _ _ => le_rfl
   ζ_follows _ _ _ _ _ := by simp
-  give_follows _ _ _ _ φ c := by
+  give_follows _ _ y _ φ h _ c := by
     rw [one_mul]
     exact (norm_le_pi_norm (φ - fun _ => (0 : ℝ³)) c).trans
-      (le_add_of_nonneg_left (norm_nonneg (_ : ℝ)))
-  give_contracts _ _ _ _ _ _ := le_rfl
+      (le_add_of_le_of_nonneg
+      (le_add_of_nonneg_left (norm_nonneg (y - 0))) (norm_nonneg (h - 0)))
+  give_contracts _ _ _ _ _ _ _ := le_rfl
   f_follows _ _ y _ φ h _ := by
     have read : ‖φ () 0‖ ≤ ‖φ‖ := (PiLp.norm_apply_le (φ ()) 0).trans (norm_le_pi_norm φ ())
     have all : φ - (fun _ => 0) = φ := sub_zero φ
