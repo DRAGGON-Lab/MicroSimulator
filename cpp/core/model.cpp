@@ -320,6 +320,9 @@ struct Model::Impl {
   [[nodiscard]] std::vector<float> volumes_per_biomass(const DepositCells& cells) const;
   // The cells of the model as a deposit takes them, in slot order.
   [[nodiscard]] DepositCells deposit_cells() const;
+  // How much each cell is in touch with the fluid, by slot, where it acts on
+  // the grid through a tent of `averaging_radius`.
+  [[nodiscard]] std::vector<float> touches(const DepositCells& cells, float averaging_radius) const;
   // Sets what the next contact step takes from the grid around each cell:
   // what crowding multiplies the fluid's drag by, and the fluid's velocity,
   // averaged as the cell's force on the fluid is spread.
@@ -1347,14 +1350,9 @@ void Model::Impl::refresh_medium(std::span<const float> values) {
   const auto channel_count = degraded + (slowed_diffusion ? 2 : 0);
   cells.channel_count = static_cast<std::uint32_t>(channel_count);
   cells.channels.resize(cell_count * channel_count);
-  // How much each cell is in touch with the fluid, which both fade with.
-  const auto geometry = simulation->world().geometry_state();
-  std::vector<float> touch(cell_count);
+  // Both fade with how much a cell is in touch with the fluid.
+  const auto touch = touches(cells, definition.degradation_radius);
   for (std::size_t cell = 0; cell < cell_count; ++cell) {
-    touch[cell] = detail::fluid_share(
-        spec, simulation->constraints(),
-        {geometry.position_x[cell], geometry.position_y[cell], geometry.position_z[cell]},
-        detail::tent_fade * definition.degradation_radius);
     for (std::size_t channel = 0; channel < degraded; ++channel) {
       cells.channels[(channel * cell_count) + cell] =
           touch[cell] * values[(cell * width) + degradation_outputs[channel].second];
@@ -1491,6 +1489,16 @@ void Model::Impl::react(float dt) {
   simulation->advance_reactions(reactions, streams, dt);
 }
 
+std::vector<float> Model::Impl::touches(const DepositCells& cells, float averaging_radius) const {
+  const auto& spec = simulation->signal_grid()->spec();
+  std::vector<float> touch(cells.size());
+  for (std::size_t cell = 0; cell < touch.size(); ++cell) {
+    touch[cell] = detail::fluid_share(spec, simulation->constraints(), cells.positions[cell],
+                                      detail::tent_fade * averaging_radius);
+  }
+  return touch;
+}
+
 void Model::Impl::sample_surroundings(ContactDynamicsParameters& motion) {
   const auto& feedback = definition.flow_feedback;
   const auto& spec = simulation->signal_grid()->spec();
@@ -1514,15 +1522,20 @@ void Model::Impl::sample_surroundings(ContactDynamicsParameters& motion) {
       }
     }
   }
+  const auto touch = touches(cells, feedback.averaging_radius);
   cells.channel_count = 1;
   cells.channels = volumes_per_biomass(cells);
+  for (std::size_t cell = 0; cell < count; ++cell) {
+    cells.channels[cell] *= touch[cell];
+  }
   const auto deposit =
       simulation->deposit_biomass(spec, cells, {.averaging_radius = feedback.averaging_radius});
   if (flowing) {
     motion.fluid_velocity.resize(count);
     for (std::size_t cell = 0; cell < count; ++cell) {
-      motion.fluid_velocity[cell] = {deposit.sampled[cell], deposit.sampled[count + cell],
-                                     deposit.sampled[(2 * count) + cell]};
+      motion.fluid_velocity[cell] = {touch[cell] * deposit.sampled[cell],
+                                     touch[cell] * deposit.sampled[count + cell],
+                                     touch[cell] * deposit.sampled[(2 * count) + cell]};
     }
   }
   if (feedback.hindrance == 0.0F) {
@@ -1819,8 +1832,9 @@ void Model::Impl::couple_flow(const ContactDynamicsResult& motion,
   // fluid's velocity at the cell less the force the fluid exerted on it. The
   // fluid feels the drag on its own velocity implicitly, so only the part of
   // a rod's drag that differs along and across its axis waits for the next
-  // solve. A deposit carries a channel's value times the cell's biomass, so
-  // each is given per unit of biomass.
+  // solve. Both fade as a cell in a wall loses touch with the fluid. A deposit
+  // carries a channel's value times the cell's biomass, so each is given per
+  // unit of biomass.
   auto cells = deposit_cells();
   const auto count = cells.size();
   if (motion.hydrodynamic_forces.size() != count) {
@@ -1828,6 +1842,7 @@ void Model::Impl::couple_flow(const ContactDynamicsResult& motion,
   }
   cells.channel_count = 4;
   cells.channels.assign(4 * count, 0.0F);
+  const auto touch = touches(cells, feedback.averaging_radius);
   const auto directions = simulation->world().geometry_state();
   std::array<double, 3> total{};
   double exerted = 0.0;
@@ -1847,14 +1862,16 @@ void Model::Impl::couple_flow(const ContactDynamicsResult& motion,
     const auto swum = swim_speeds.empty() ? 0.0F : swim_speeds[cell];
     const auto along = (axis[0] * pushed[0]) + (axis[1] * pushed[1]) + (axis[2] * pushed[2]);
     const auto mean = (drag[0] + (2.0F * drag[1])) / 3.0F;
-    cells.channels[cell] = mean / biomass;
+    cells.channels[cell] = touch[cell] * mean / biomass;
     for (std::size_t component = 0; component < 3; ++component) {
       const auto past = (pushed[component] / drag[1]) +
                         (((1.0F / drag[0]) - (1.0F / drag[1])) * along * axis[component]);
       const auto fluid = velocity[component] + past - (swum * axis[component]);
       cells.channels[((component + 1) * count) + cell] =
-          ((mean * fluid) - pushed[component]) / biomass;
-      total[component] += pushed[component];
+          touch[cell] * ((mean * fluid) - pushed[component]) / biomass;
+      // What a cell that the fluid touches in part exerts on it: the fluid
+      // that the cell feels is faded already.
+      total[component] += (touch[cell] * pushed[component]) + ((1.0F - touch[cell]) * mean * fluid);
     }
     exerted += std::hypot(force.x, force.y, force.z);
   }
