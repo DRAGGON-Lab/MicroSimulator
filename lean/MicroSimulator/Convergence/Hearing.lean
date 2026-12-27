@@ -3,7 +3,7 @@ module
 public import MicroSimulator.Convergence.SignalLaws /- releasesAt, spreadsAt -/
 public import MicroSimulator.Convergence.Snug /- isTight_device -/
 public import MicroSimulator.Convergence.Stirring /- exists_stirring -/
-public import MicroSimulator.Coupling.Colony.HeardConvergence /- Hearing.converges -/
+public import MicroSimulator.Coupling.Colony.HeardConvergence /- Hearing, IsRun -/
 public import MicroSimulator.Coupling.Corners.Driven /- exists_isDrivenSignal -/
 public import MicroSimulator.WellPosedness.Equations.AnsweringPorts /- isGradual_portsOf -/
 public import MicroSimulator.WellPosedness.Equations.Signals /- isCourse_isSolution -/
@@ -16,13 +16,9 @@ decides how they grow and what they express. The flow that they stir carries the
 steps all of this together on one grid. The theorem that such runs converge, `Hearing.converges`,
 asks that what the cells make of a signal follow their numbers and what they hear, and that each
 signal be driven by it. The cells of a document do this along every solution between two events,
-`Model.exists_hearing`, so the runs of a document converge to its solution with its signals,
-`Model.exists_run_near_signals`.
-
-The conditions are those of the engine's plain case. The flow answers the cells, and their speed of
-swimming follows no signal, so that it changes with their numbers alone. No port opens onto a
-reservoir. The levels of the media in the ports have no jump between the events, and then they
-change at a bounded rate, since they follow lines and the numbers of the cells.
+`Model.exists_hearing`. No port may open onto a reservoir, and the levels of the media in the ports
+have no jump between the events. Then they change at a bounded rate, since they follow lines and the
+numbers of the cells.
 -/
 
 @[expose] public section
@@ -209,8 +205,10 @@ private theorem exists_all_follow (bounded : Bornology.IsBounded model.device.Ω
     (∀ k, ∀ x ∈ closure model.device.Ω, ∀ s s' : Sensed start, ‖s‖ ≤ R → ‖s'‖ ≤ R →
       |losesAt k s.2 s.1 x| ≤ K ∧
         |losesAt k s.2 s.1 x - losesAt k s'.2 s'.1 x| ≤ K * ‖s - s'‖) ∧
-    ∀ k, ∀ x ∈ closure model.device.Ω, ∀ z z' : Number start → ℝ, ‖z‖ ≤ R → ‖z'‖ ≤ R →
-      |spreadsAt k z x - spreadsAt k z' x| ≤ K * ‖z - z'‖ := by
+    (∀ k, ∀ x ∈ closure model.device.Ω, ∀ z z' : Number start → ℝ, ‖z‖ ≤ R → ‖z'‖ ≤ R →
+      |spreadsAt k z x - spreadsAt k z' x| ≤ K * ‖z - z'‖) ∧
+    ∀ k t, ∀ z z' : Number start → ℝ, ‖z‖ ≤ R → ‖z'‖ ≤ R → ∀ n,
+      |portsOf start k t z n - portsOf start k t z' n| ≤ K * ‖z - z'‖ := by
   obtain ⟨K₁, K₁_nonneg, nears⟩ := FollowsOn.exists_forall fun i : start.alive =>
     (nearAt_follows (R := R) bounded i).2
   obtain ⟨K₂, K₂_nonneg, releases⟩ := FollowsOn.exists_forall fun k =>
@@ -223,13 +221,20 @@ private theorem exists_all_follow (bounded : Bornology.IsBounded model.device.Ω
   have D'_sum : 0 ≤ ∑ k, D' k := Finset.sum_nonneg fun k _ => D'_nonneg k
   have D'_le (k) : D' k ≤ ∑ k, D' k :=
     Finset.single_le_sum (fun k _ => D'_nonneg k) (Finset.mem_univ k)
+  choose P P_nonneg ports using fun k : Fin model.names.signals =>
+    exists_portsOf_sub_le sound inRange k R
+  have P_sum : 0 ≤ ∑ k, P k := Finset.sum_nonneg fun k _ => P_nonneg k
+  have P_le (k) : P k ≤ ∑ k, P k :=
+    Finset.single_le_sum (fun k _ => P_nonneg k) (Finset.mem_univ k)
   have more {E : Type _} [SeminormedAddCommGroup E] {a K : ℝ} (e : E)
-      (le : a ≤ K * ‖e‖) (K_le : K ≤ K₁ + K₂ + K₃ + K₄ + ∑ k, D' k) :
-      a ≤ (K₁ + K₂ + K₃ + K₄ + ∑ k, D' k) * ‖e‖ :=
+      (le : a ≤ K * ‖e‖) (K_le : K ≤ K₁ + K₂ + K₃ + K₄ + ∑ k, D' k + ∑ k, P k) :
+      a ≤ (K₁ + K₂ + K₃ + K₄ + ∑ k, D' k + ∑ k, P k) * ‖e‖ :=
     le.trans (mul_le_mul_of_nonneg_right K_le (norm_nonneg e))
-  refine ⟨K₁ + K₂ + K₃ + K₄ + ∑ k, D' k, by positivity, fun i x x_mem z z' z_le z'_le => ?_,
-    fun k x x_mem s s' s_le s'_le => ?_, fun k i s s' s_le s'_le => ?_,
-    fun k x x_mem s s' s_le s'_le => ?_, fun k x x_mem z z' z_le z'_le => ?_⟩
+  refine ⟨K₁ + K₂ + K₃ + K₄ + ∑ k, D' k + ∑ k, P k, by positivity,
+    fun i x x_mem z z' z_le z'_le => ?_, fun k x x_mem s s' s_le s'_le => ?_,
+    fun k i s s' s_le s'_le => ?_,
+    fun k x x_mem s s' s_le s'_le => ?_, fun k x x_mem z z' z_le z'_le => ?_,
+    fun k t z z' z_le z'_le n => more _ (ports k t z z' z_le z'_le n) (by linarith [P_le k])⟩
   · have both := nears i x x_mem z z' z_le z'_le
     exact ⟨both.1.trans (by linarith), more _ both.2 (by linarith)⟩
   · exact more _ (releases k x x_mem s s' s_le s'_le).2 (by linarith)
@@ -257,7 +262,10 @@ theorem exists_hearing (sound : model.isSound) (answers : model.answers)
     ∃ hearing : Hearing (σ := ℕ) (κ := Fin model.names.signals) cells,
       (hearing.p = fun k t => motion.c t k) ∧ hearing.level = levelsAlong motion T_nonneg ∧
       hearing.spreads = spreadsAt ∧ hearing.near = nearAt ∧ hearing.releases = releasesAt ∧
-      hearing.takes = takesAt ∧ hearing.loses = losesAt := by
+      hearing.takes = takesAt ∧ hearing.loses = losesAt ∧
+      ∀ k t, ∀ s ∈ Icc 0 T, ∀ y : Number start → ℝ, ‖y - cells.z s‖ ≤ cells.r → ∀ n,
+        |portsOf start k t y n - portsOf start k t (cells.z s) n| ≤
+          hearing.rate * ‖y - cells.z s‖ := by
   have bounded := model.isBounded_of_answers answers
   have finite := isFiniteMeasure_of_answers answers
   obtain ⟨weights, tents⟩ := exists_weights bounded start
@@ -293,7 +301,7 @@ theorem exists_hearing (sound : model.isSound) (answers : model.answers)
       ‖((h, y) : Sensed start) - (heardOf motion t, z t)‖ ≤
         ‖y - z t‖ + ‖h - heardOf motion t‖ :=
     max_le (le_add_of_nonneg_left (norm_nonneg _)) (le_add_of_nonneg_right (norm_nonneg _))
-  obtain ⟨K, K_nonneg, nears, releases, takes, loses, spreads⟩ :=
+  obtain ⟨K, K_nonneg, nears, releases, takes, loses, spreads, ports⟩ :=
     exists_all_follow (start := start) bounded sound inRange R
   choose M c_le using solves.c_bounded
   let M' : ℝ := ∑ k, |M k|
@@ -328,7 +336,7 @@ theorem exists_hearing (sound : model.isSound) (answers : model.answers)
     takes_follow := ?_
     loses_mem := ?_
     loses_follow := ?_
-    spreads_follow := ?_ }, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    spreads_follow := ?_ }, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_⟩
   · intro t t_mem i k
     rw [heard_eq, z_eq]
     change model.exchangeKernel.read _ _ = _
@@ -380,9 +388,13 @@ theorem exists_hearing (sound : model.isSound) (answers : model.answers)
     rw [z_eq] at y_near ⊢
     exact (spreads k x x_mem y (z t) (numbers t_mem y_near)
       ((norm_snd_le _).trans (inside t_mem)))
+  · intro k t s s_mem y y_near n
+    have same : cells.z s = z s := congrFun z_eq s
+    exact ports k t y _ (numbers s_mem (same ▸ y_near))
+      (same ▸ (norm_snd_le _).trans (inside s_mem)) n
 
 /-- What the cells of a solution hear has no jump. -/
-private theorem continuousOn_heardOf (sound : model.isSound) (covered : model.isCovered)
+theorem continuousOn_heardOf (sound : model.isSound) (covered : model.isCovered)
     (bounded : Bornology.IsBounded model.device.Ω) (inRange : InRange limits reach start)
     (T_nonneg : 0 ≤ T) (solves : model.coupled.IsSolution T start motion) :
     ContinuousOn (heardOf motion) (Icc 0 T) := by
@@ -394,83 +406,5 @@ private theorem continuousOn_heardOf (sound : model.isSound) (covered : model.is
     (MovingColony.IsCourse.continuousOn_sensed_later course T_nonneg).congr
       fun t t_mem => (sensed_eq sound inRange solves tents t_mem).symm
   exact senses.fst
-
-/-- **The runs of a document with signals converge to its solution**, up to the corners of its
-device and between two events. Along a solution the cells, the flow that they stir, and the signals
-that they make and hear are a `Stirring` and its `Hearing`, whose laws are those of the document. In
-a run whose grid is fine, whose steps are short, and whose solves are exact enough, the numbers of
-the cells are within `ε` of those of the solution at every step, and so is each signal by amount.
-What the cells read of the flow is as near, but for an error that each solve shrinks by the factor
-`q`. What the cells make of a reading greater than `R` does not matter, since none is. -/
-theorem exists_run_near_signals (sound : model.isSound) (answers : model.answers)
-    (covered : model.isCovered) (alike : model.swimsAlike) (clings : model.Clings)
-    (faces : model.environment.device.facesOneWay)
-    (alone : model.device.reservoirs = .none model.device.port)
-    {axis : ℕ → Fin 3} (snug : model.device.IsSnug axis) (lies : model.device.LiesAcross axis)
-    (inRange : InRange limits reach start) (T_pos : 0 < T)
-    (steady : ∀ n, ContinuousOn (fun t => model.stated n (start.t + t)) (Icc 0 T))
-    (solves : model.coupled.IsSolution T start motion)
-    (steady_levels : ∀ k n, ContinuousOn
-      (fun t => portsOf start k (start.t + t) (numbersOf (motion.cell t)) n) (Icc 0 T))
-    {H G α D₁ : ℝ} (H_pos : 0 < H) (α_pos : 0 < α) :
-    ∃ (cells : Stirring (Spot start) (Number start → ℝ)
-        (start.alive → Fin model.names.signals → ℝ) model.device kernelAt T)
-      (hearing : Hearing (σ := ℕ) (κ := Fin model.names.signals) cells),
-      ((cells.z = fun t => numbersOf (motion.cell t)) ∧
-        (cells.seen = fun t => seenAt (start.t + t) (numbersOf (motion.cell t))) ∧
-        cells.stating = model.stating ∧ (cells.P = fun t =>
-          ((model.environment.viscosity : ℚ) : ℝ)⁻¹ • model.heldAt (start.t + t)) ∧
-        (∀ t ∈ Icc 0 T, ∀ n ∈ model.stating,
-          model.device.entering n (cells.u t).fst = model.broughtAt (start.t + t) n) ∧
-        cells.rod = rodAt ∧ cells.ζ = dragAt ∧ cells.give = giveAt ∧
-        cells.heard = heardOf motion ∧ (cells.f = fun _ y φ h => rateBy (h, y) φ) ∧
-        cells.μ = (model.environment.viscosity : ℚ)) ∧
-      ((hearing.p = fun k t => motion.c t k) ∧ hearing.level = levelsAlong motion T_pos.le ∧
-        hearing.spreads = spreadsAt ∧ hearing.near = nearAt ∧ hearing.releases = releasesAt ∧
-        hearing.takes = takesAt ∧ hearing.loses = losesAt) ∧
-      ∃ q ≥ 0, q < 1 ∧ ∃ B ≥ 0, ∃ R, ∀ ε > 0, ∃ d₀ > 0, ∀ {g : FluidGrid ℝ} {o : ℝ³}
-        {held : ℕ → g.shape.Face → ℝ} {p : ℕ → Spot start → g.FluidSite → ℝ}
-        {behind : g.FluidSite → Direction → Behind g.FluidSite ℕ} {d Δt : ℝ} {N : ℕ}
-        {fed : ℕ → Spot start → ℝ³} {U : ℕ → g.shape.Face → ℝ} {Q : ℕ → g.shape.Sites → ℝ}
-        {Z : ℕ → Number start → ℝ} {hear : ℕ → start.alive → Fin model.names.signals → ℝ}
-        {w : ℕ → start.alive → g.FluidSite → ℝ}
-        {m lam c : ℕ → Fin model.names.signals → g.FluidSite → ℝ}
-        {grid : ℕ → Fin model.names.signals → TransportGrid g.FluidSite}
-        {D : ℕ → Fin model.names.signals → g.FluidSite → Direction → ℝ}
-        {ℓ : ℕ → Fin model.names.signals → ℕ → ℝ},
-          d ≤ d₀ → cells.IsRun axis g o held p H G R d Δt N fed U Q Z hear →
-            hearing.IsRun g o behind α D₁ d Δt N U Z hear w m lam c grid D ℓ → ∀ n ≤ N,
-              ‖Z n - numbersOf (motion.cell (n * Δt))‖ ≤ ε ∧
-                ‖(fun c => g.siteRead (p n c) (U n)) -
-                  seenAt (start.t + n * Δt) (numbersOf (motion.cell (n * Δt)))‖ ≤ ε + B * q ^ n ∧
-                ∀ k, (∏ a, g.h a) * ∑ i,
-                  |c n k i - g.siteMean o (motion.c (n * Δt) k).fst i| ≤ ε := by
-  have T_nonneg := T_pos.le
-  have bounded := model.isBounded_of_answers answers
-  have law : Integrates T (fun t => (numbersOf (motion.cell t) : Number start → ℝ)) fun t =>
-      changeAt (start.t + t) ((heardOf motion t, numbersOf (motion.cell t)) : Sensed start) :=
-    integrates_pi.mpr fun j => numbers_isSolution solves inRange.unpressed T_nonneg
-      (ρ := heardOf motion) (fun _ _ _ _ => rfl)
-        (fun t t_mem _ k => read_nonneg (solves.c_nonneg k t t_mem) _) j
-  obtain ⟨cells, z_eq, u_eq, stating_eq, P_eq, seen_eq, rod_eq, -, ζ_eq, give_eq,
-    heard_eq, f_eq, μ_eq⟩ := exists_stirring (flowOf_eq alike) sound answers clings
-      inRange T_nonneg steady
-      (continuousOn_heardOf sound covered bounded inRange T_nonneg solves) law
-  obtain ⟨hearing, p_eq, others⟩ := exists_hearing sound answers covered (flowOf_eq alike) alone
-    inRange T_nonneg solves steady_levels cells z_eq u_eq heard_eq
-  obtain ⟨q, q_nonneg, q_lt, B, B_nonneg, R, near⟩ := hearing.converges snug
-    (isTight_device (opensApart_of_isSound sound) faces) alone
-      (fun _ => nonempty_solutes (opensApart_of_isSound sound) _) bounded finite_ports
-        model.isCompact_port (fun _ _ => disjoint_ports sound) lies T_pos (G := G) (D₁ := D₁)
-          H_pos α_pos
-  refine ⟨cells, hearing, ⟨z_eq, seen_eq, stating_eq, P_eq, u_eq ▸ fun t _ n n_mem =>
-    intake_flowOf_of_statesSpeed (opensApart_of_isSound sound) (hasWays_of_isCovered covered) _
-      n_mem _, rod_eq, ζ_eq, give_eq, heard_eq, f_eq, μ_eq⟩, ⟨p_eq, others⟩, q, q_nonneg, q_lt,
-    B, B_nonneg, R, fun ε ε_pos => ?_⟩
-  obtain ⟨d₀, d₀_pos, close⟩ := near ε ε_pos
-  refine ⟨d₀, d₀_pos, fun d_le run hears n n_le => ?_⟩
-  have all := close d_le run hears n n_le
-  rw [z_eq, seen_eq, p_eq] at all
-  exact all
 
 end MicroSimulator.Model

@@ -129,6 +129,21 @@ theorem isGradual_portsOf (k : Fin model.names.signals) (S : ℝ≥0) (a : ℝ) 
     (locallyLipschitz_flow sound inRange)
   exact isGradual_level k a ((stated.prodMk numbers).comp follows)
 
+/-- **The levels follow the numbers** at one rate at all times, for numbers of a size of at most
+`R`. -/
+theorem exists_portsOf_sub_le (k : Fin model.names.signals) (R : ℝ) :
+    ∃ K, 0 ≤ K ∧ ∀ t z z', ‖z‖ ≤ R → ‖z'‖ ≤ R → ∀ n,
+      |portsOf start k t z n - portsOf start k t z' n| ≤ K * ‖z - z'‖ := by
+  obtain ⟨N, N_nonneg, levels⟩ := exists_level_sub_le k
+  obtain ⟨K, K_nonneg, flows⟩ := (isTimedRate_flowOf sound inRange).near R
+  refine ⟨N * K, by positivity, fun t z z' z_le z'_le n => (levels t _ _ n).trans ?_⟩
+  have size (z : Number start → ℝ) : ‖((0, z) : Sensed start)‖ = ‖z‖ := by
+    simp [Prod.norm_def]
+  have moved := flows t (0, z) (0, z') ((size z).trans_le z_le) ((size z').trans_le z'_le)
+  rw [Prod.mk_sub_mk, sub_zero, size] at moved
+  rw [mul_assoc]
+  exact mul_le_mul_of_nonneg_left moved N_nonneg
+
 /-- **The device of a sound model that is covered carries its signals**, between ports whose levels
 answer the cells. -/
 theorem carries_of_isSound (bounded : Bornology.IsBounded model.device.Ω)
@@ -142,16 +157,7 @@ theorem carries_of_isSound (bounded : Bornology.IsBounded model.device.Ω)
     exact Device.isStepped_of_isGradual (nonempty_solutes (opensApart_of_isSound sound))
       model.numbers (fun _ _ n_notMem _ => level_eq_zero k n_notMem _ _)
         (isGradual_portsOf sound inRange k S a) T_nonneg
-  near R := by
-    obtain ⟨N, N_nonneg, levels⟩ := exists_level_sub_le k
-    obtain ⟨K, K_nonneg, flows⟩ := (isTimedRate_flowOf sound inRange).near R
-    refine ⟨N * K, by positivity, fun t z z' z_le z'_le n => (levels t _ _ n).trans ?_⟩
-    have size (z : Number start → ℝ) : ‖((0, z) : Sensed start)‖ = ‖z‖ := by
-      simp [Prod.norm_def]
-    have moved := flows t (0, z) (0, z') ((size z).trans_le z_le) ((size z').trans_le z'_le)
-    rw [Prod.mk_sub_mk, sub_zero, size] at moved
-    rw [mul_assoc]
-    exact mul_le_mul_of_nonneg_left moved N_nonneg
+  near := exists_portsOf_sub_le sound inRange k
   level_nonneg _ _ := level_nonneg k _ _
   level_bounded := ⟨model.highest k, fun _ _ => level_le_highest k _ _⟩
 

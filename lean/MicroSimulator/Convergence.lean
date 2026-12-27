@@ -6,6 +6,10 @@ public import MicroSimulator.Convergence.Stirring
 public import MicroSimulator.Convergence.SignalLaws
 public import MicroSimulator.Convergence.Hearing
 public import MicroSimulator.Convergence.Snug
+public import MicroSimulator.Convergence.Record
+public import MicroSimulator.Convergence.SameRadii
+public import MicroSimulator.Convergence.NearColony
+public import MicroSimulator.Convergence.Run
 
 /-!
 # Convergence
@@ -22,6 +26,11 @@ read there, and proves that these have no jumps and pass on no more of an error 
 between two events, `Model.exists_run_near`. It asks that the device be snug, which `Snug` decides
 from the bounds of the walls and ports of a chamber, `Model.isSnug_device`. `SignalLaws` gives what
 the cells release, take up, and break down of signals, and how they slow them, as fields that follow
-the numbers of the cells and what they hear. By these, `Hearing` concludes that the runs of a
-document with signals approach its solution too, `Model.exists_run_near_signals`.
+the numbers of the cells and what they hear, and `Hearing` shows that by these the cells hear the
+signals of the document as the theorem on converging colonies asks.
+
+`Record` says what a run of a document is, by the laws of the document at the numbers and the time
+of the run itself. A run may begin from a colony that is a little off. `SameRadii` says what such
+colonies share, and `NearColony` that their laws are near. `Run` concludes that the runs of a
+document with signals approach its solution between two events, `Model.exists_run_near_signals`.
 -/

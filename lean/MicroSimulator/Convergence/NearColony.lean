@@ -1,0 +1,350 @@
+module
+
+public import MicroSimulator.Convergence.Hearing /- Hearing.IsRun -/
+public import MicroSimulator.Convergence.Record /- Record, IsRun -/
+public import MicroSimulator.Convergence.SameRadii /- HasRadii -/
+public import MicroSimulator.WellPosedness.Continuity.NearStart /- eventually_norm_sub_le -/
+
+/-!
+# A run that begins from a near colony
+
+The laws by which a run steps are those of the colony that it began from. Where this colony is near
+that of a solution, though not the same, the run makes nearly the same of what it reads and hears.
+The velocities that its cells give, the rates of their numbers, and what they release, take up, and
+break down are near for all numbers and all readings that have a bound, `Model.Alike.AnswersNear`
+and `Model.Alike.SoundsNear`. So by the laws of the solution it is a run as well, with errors that
+are a little larger, `Model.IsRun.stirs` and `Model.IsRun.sounds`. How well the clocks agree enters
+through the ports alone.
+-/
+
+@[expose] public section
+
+open MeasureTheory Set Filter Topology
+open MicroSimulator.Lattice (Direction)
+
+namespace MicroSimulator.Model
+
+open Document MovingColony
+
+variable {model : Model} {start : model.State} {limits : model.Limits} {reach T : ℝ}
+  {g : FluidGrid ℝ} {axis : ℕ → Fin 3} {o : ℝ³}
+  {behind : g.FluidSite → Direction → Behind g.FluidSite ℕ} {H G R α D₁ d Δt : ℝ}
+  {alike : Alike limits reach start} {record : Record alike.state g}
+  {cells : Stirring (Spot start) (Number start → ℝ)
+    (start.alive → Fin model.names.signals → ℝ) model.device kernelAt T}
+
+/-- **What the cells of a colony make of a reading is nearly what those of another make of it**, for
+numbers and signals of a size of at most `M` and readings of one of at most `R`. -/
+structure Alike.AnswersNear (alike : Alike limits reach start) (M R δ : ℝ) : Prop where
+  /-- they give the fluid nearly the same velocities -/
+  gives : ∀ c (z : Number start → ℝ) φ, ‖z‖ ≤ M → ‖φ‖ ≤ R →
+    ‖giveAt (start := alike.state) c z φ - giveAt (start := start) c z φ‖ ≤ δ
+  /-- their numbers change nearly alike -/
+  changes : ∀ (h : start.alive → Fin model.names.signals → ℝ) (z : Number start → ℝ) φ,
+    ‖h‖ ≤ M → ‖z‖ ≤ M → ‖φ‖ ≤ R →
+      ‖(rateBy (start := alike.state) (h, z) φ : Number start → ℝ) -
+        rateBy (start := start) (h, z) φ‖ ≤ δ
+
+/-- **Near colonies do so.** -/
+theorem Alike.eventually_answersNear (sound : model.isSound) (answers : model.answers)
+    (inRange : InRange limits reach start) (M R : ℝ) {δ : ℝ} (δ_pos : 0 < δ) :
+    ∀ᶠ alike in 𝓝 (Alike.self inRange), alike.AnswersNear M R δ := by
+  have gives := eventually_all.mpr fun c : Spot start => eventually_norm_sub_le
+    (locallyLipschitz_giveAt_alike sound answers c).continuous (Alike.self inRange) (max M R) δ_pos
+  have rates := eventually_norm_sub_le (locallyLipschitz_rateBy_alike sound).continuous
+    (Alike.self inRange) (max M R) δ_pos
+  filter_upwards [gives, rates] with alike gives rates
+  exact ⟨fun c z φ z_le φ_le => gives c (z, φ) (max_le_max z_le φ_le), fun h z φ h_le z_le φ_le =>
+    rates ((h, z), φ) (max_le_max (max_le h_le z_le) φ_le)⟩
+
+/-- **The cells of a run are those that a `Stirring` asks for**, where the run begins from a near
+colony of the same radii, and its clock is nearly right. -/
+theorem IsRun.stirs (run : IsRun record axis o behind H G R α D₁ d Δt) (same : alike.HasRadii)
+    (bounded : Bornology.IsBounded model.device.Ω) (stating_eq : cells.stating = model.stating)
+    (rod_eq : cells.rod = rodAt) (ζ_eq : cells.ζ = dragAt) (give_eq : cells.give = giveAt)
+    (f_eq : cells.f = fun _ y φ h => rateBy (h, y) φ)
+    (μ_eq : cells.μ = (model.environment.viscosity : ℚ)) (z_zero : cells.z 0 = numbersOf start.cell)
+    {M δ d' : ℝ} (δ_nonneg : 0 ≤ δ) (d_le : d + δ ≤ d') (ends : record.N * Δt ≤ T)
+    (begins : ‖(numbersOf alike.cell : Number start → ℝ) - numbersOf start.cell‖ ≤ δ)
+    (near : alike.AnswersNear M R δ)
+    (within : ∀ t ∈ Icc 0 T, ∀ y, ‖y - cells.z t‖ ≤ cells.r → ‖y‖ ≤ M)
+    (within' : ∀ t ∈ Icc 0 T, ∀ h, ‖h - cells.heard t‖ ≤ cells.r → ‖h‖ ≤ M)
+    (ports : ∀ n ≤ record.N, ∃ w ∈ model.device.clinging, ‖w - cells.u (n * Δt)‖ ≤ d' ∧
+      (∀ i ∈ model.stating, model.device.entering i w.fst = model.broughtAt (alike.t + n * Δt) i) ∧
+        ∀ i, |(((model.environment.viscosity : ℚ) : ℝ)⁻¹ • model.heldAt (alike.t + n * Δt)) i -
+          cells.P (n * Δt) i| ≤ δ) :
+    cells.IsRun axis g o record.held record.p H G R d' Δt record.N record.fed record.U record.Q
+      record.Z record.hear := by
+  have d_le' : d ≤ d' := by linarith
+  have time {n : ℕ} (n_le : n ≤ record.N) : (n : ℝ) * Δt ∈ Icc 0 T :=
+    ⟨mul_nonneg n.cast_nonneg run.Δt_pos.le, (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr n_le)
+      run.Δt_pos.le).trans ends⟩
+  have first : ‖record.Z 0 - cells.z 0‖ ≤ d' := by
+    have own : ‖record.Z 0 - (numbersOf alike.cell : Number start → ℝ)‖ ≤ d := run.begins
+    rw [z_zero]
+    exact (norm_sub_le_norm_sub_add_norm_sub _ _ _).trans ((add_le_add own begins).trans d_le)
+  have given (n : ℕ) (n_lt : n < record.N) (close : ‖record.Z n - cells.z (n * Δt)‖ ≤ cells.r)
+      (reads_le : ‖record.reads n‖ ≤ R) (c : Spot start) :
+      ‖record.fed (n + 1) c - giveAt (start := start) c (record.Z n) (record.reads n)‖ ≤ d' := by
+    have own := run.gives n n_lt reads_le c
+    have other := near.gives c (record.Z n) (record.reads n) (within _ (time n_lt.le) _ close)
+      reads_le
+    exact (norm_sub_le_norm_sub_add_norm_sub _ _ _).trans ((add_le_add own other).trans d_le)
+  have moved (n : ℕ) (n_lt : n < record.N) (close : ‖record.Z n - cells.z (n * Δt)‖ ≤ cells.r)
+      (hears : ‖record.hear n - cells.heard (n * Δt)‖ ≤ cells.r)
+      (reads_le : ‖record.reads n‖ ≤ R) : ‖record.Z (n + 1) - record.Z n -
+        Δt • rateBy (start := start) (record.hear n, record.Z n) (record.reads n)‖ ≤ Δt * d' := by
+    have own := run.moves n n_lt reads_le
+    have rates := near.changes (record.hear n) (record.Z n) (record.reads n)
+      (within' _ (time n_lt.le) _ hears) (within _ (time n_lt.le) _ close) reads_le
+    generalize rateBy (start := alike.state) (record.hear n, record.Z n) (record.reads n) = v
+      at own rates
+    generalize rateBy (start := start) (record.hear n, record.Z n) (record.reads n) = v' at rates ⊢
+    change ‖v - v'‖ ≤ δ at rates
+    have split : record.Z (n + 1) - record.Z n - Δt • v' =
+        (record.Z (n + 1) - record.Z n - Δt • v) + Δt • (v - v') := by
+      rw [smul_sub]
+      abel
+    refine (congrArg norm split).trans_le ((norm_add_le _ _).trans ?_)
+    rw [norm_smul, Real.norm_of_nonneg run.Δt_pos.le]
+    refine (add_le_add own (mul_le_mul_of_nonneg_left rates run.Δt_pos.le)).trans ?_
+    rw [← mul_add]
+    exact mul_le_mul_of_nonneg_left d_le run.Δt_pos.le
+  exact {
+    Δt_pos := run.Δt_pos
+    Δt_le := run.Δt_le.trans d_le'
+    ends := ends
+    h_pos := run.h_pos
+    h_le := run.h_le.trans d_le'
+    laid := fun n n_le => by
+      obtain ⟨P', laid, driven⟩ := run.laid n n_le
+      obtain ⟨w, w_mem, w_near, brings, holds⟩ := ports n n_le
+      refine ⟨P', laid, w, w_mem, w_near, fun i i_notMem => ?_, fun i i_mem => ?_⟩
+      · rw [stating_eq] at i_notMem
+        exact (abs_sub_le _ _ _).trans ((add_le_add (driven.holds i i_notMem) (holds i)).trans d_le)
+      · rw [stating_eq] at i_mem
+        rw [brings i i_mem]
+        exact (driven.brings i i_mem).trans d_le'
+    sheltered := run.sheltered
+    begins := first
+    weighs := fun n n_le _ c => by
+      rw [rod_eq, ← same.kernelAt_eq _ bounded c]
+      exact (run.weighs n n_le c).mono run.h_pos d_le'
+    p_nonneg := run.p_nonneg
+    p_sum_le := run.p_sum_le
+    starts := run.starts
+    gives := by
+      rw [give_eq]
+      exact given
+    idle := run.idle
+    balance := fun n n_le x carries => by
+      have drags : (fun c => cells.ζ c (record.Z n)) =
+          fun c => dragAt (start := alike.state) c (record.Z n) := by
+        rw [ζ_eq]
+        exact funext fun c => (same.dragAt_eq _ c).symm
+      rw [drags, μ_eq]
+      exact (run.balance n n_le x carries).trans d_le'
+    leaks := fun n n_le => (run.leaks n n_le).trans d_le'
+    moves := by
+      rw [f_eq]
+      exact moved }
+
+/-- **The cells of a colony make of the signals nearly what those of another make of them**, for
+numbers and signals of a size of at most `M`. -/
+structure Alike.SoundsNear (alike : Alike limits reach start) (M δ : ℝ) : Prop where
+  /-- they release nearly as much at each place -/
+  releases : ∀ k (h : start.alive → Fin model.names.signals → ℝ) (z : Number start → ℝ), ‖h‖ ≤ M →
+    ‖z‖ ≤ M → ∀ x ∈ model.device.Ω,
+      |releasesAt (start := alike.state) k z h x - releasesAt (start := start) k z h x| ≤ δ
+  /-- they break down nearly as much -/
+  loses : ∀ k (h : start.alive → Fin model.names.signals → ℝ) (z : Number start → ℝ), ‖h‖ ≤ M →
+    ‖z‖ ≤ M → ∀ x ∈ model.device.Ω,
+      |losesAt (start := alike.state) k z h x - losesAt (start := start) k z h x| ≤ δ
+  /-- each takes up nearly as much -/
+  takes : ∀ k (h : start.alive → Fin model.names.signals → ℝ) (z : Number start → ℝ), ‖h‖ ≤ M →
+    ‖z‖ ≤ M → ∀ i : start.alive,
+      |takesAt (start := alike.state) k z h i - takesAt (start := start) k z h i| ≤ δ
+
+/-- Sums of products with bounded weights are near where the other factors are. -/
+private theorem abs_sum_sub_le {ι : Type*} [Fintype ι] {a b w : ι → ℝ} {δ W : ℝ}
+    (δ_nonneg : 0 ≤ δ) (near : ∀ i, |a i - b i| ≤ δ) (w_le : ∀ i, |w i| ≤ W) :
+    |∑ i, a i * w i - ∑ i, b i * w i| ≤ Fintype.card ι * (δ * W) := by
+  rw [← Finset.sum_sub_distrib]
+  refine (Finset.abs_sum_le_sum_abs _ _).trans ((Finset.sum_le_card_nsmul _ _ (δ * W)
+    fun i _ => ?_).trans_eq (by rw [nsmul_eq_mul, Finset.card_univ]))
+  rw [← sub_mul, abs_mul]
+  exact mul_le_mul (near i) (w_le i) (abs_nonneg _) δ_nonneg
+
+/-- One entry of a difference is no greater than its norm. -/
+private theorem abs_entry_sub_le {ι κ : Type*} [Fintype ι] [Fintype κ] {a b : ι → κ → ℝ} {η : ℝ}
+    (le : ‖a - b‖ ≤ η) (i : ι) (k : κ) : |a i k - b i k| ≤ η :=
+  ((norm_le_pi_norm ((a - b) i) k).trans (norm_le_pi_norm (a - b) i)).trans le
+
+/-- **Near colonies of the same radii do so.** -/
+theorem Alike.eventually_soundsNear (sound : model.isSound)
+    (bounded : Bornology.IsBounded model.device.Ω) (inRange : InRange limits reach start) (M : ℝ)
+    {δ : ℝ} (δ_pos : 0 < δ) :
+    ∀ᶠ alike in 𝓝 (Alike.self inRange), alike.HasRadii → alike.SoundsNear M δ := by
+  obtain ⟨W, W_nonneg, nears⟩ := FollowsOn.exists_forall fun i : start.alive =>
+    (nearAt_follows (R := M) bounded i).2
+  obtain ⟨V, V_nonneg, arounds⟩ := FollowsOn.exists_forall fun i : start.alive =>
+    (aroundAt_follows (R := M) bounded i).2
+  let n : ℝ := Fintype.card start.alive
+  have n_nonneg : 0 ≤ n := Nat.cast_nonneg _
+  let η : ℝ := δ / (n * (W + V) + 1)
+  have η_pos : 0 < η := by positivity
+  have whole : η * (n * (W + V) + 1) = δ := div_mul_cancel₀ _ (by positivity)
+  have η_le : η ≤ δ := by
+    have : 0 ≤ η * (n * (W + V)) := by positivity
+    linarith
+  have W_le : n * (η * W) ≤ δ := by
+    have : 0 ≤ η * (n * V) := by positivity
+    linarith
+  have V_le : n * (η * V) ≤ δ := by
+    have : 0 ≤ η * (n * W) := by positivity
+    linarith
+  filter_upwards [eventually_norm_sub_le (locallyLipschitz_givesOf sound).continuous
+    (Alike.self inRange) M η_pos, eventually_norm_sub_le
+      (locallyLipschitz_breaksOf sound).continuous (Alike.self inRange) M η_pos]
+    with alike gives breaks same
+  have give (h : start.alive → Fin model.names.signals → ℝ) (z : Number start → ℝ) (h_le : ‖h‖ ≤ M)
+      (z_le : ‖z‖ ≤ M) (i : start.alive) (k : Fin model.names.signals) :
+      |givesOf (start := alike.state) (h, z) i k - givesOf (start := start) (h, z) i k| ≤ η :=
+    abs_entry_sub_le (gives (h, z) (max_le h_le z_le)) i k
+  have lose (h : start.alive → Fin model.names.signals → ℝ) (z : Number start → ℝ) (h_le : ‖h‖ ≤ M)
+      (z_le : ‖z‖ ≤ M) (i : start.alive) (k : Fin model.names.signals) :
+      |breaksOf (start := alike.state) (h, z) i k - breaksOf (start := start) (h, z) i k| ≤ η :=
+    abs_entry_sub_le (breaks (h, z) (max_le h_le z_le)) i k
+  refine ⟨fun k h z h_le z_le x x_mem => ?_, fun k h z h_le z_le x x_mem => ?_,
+    fun k h z h_le z_le i => ?_⟩
+  · have weights (i : start.alive) : nearAt (start := alike.state) i z x = nearAt i z x :=
+      congrFun (same.nearAt_eq z i) x
+    have left : releasesAt (start := alike.state) k z h x = ∑ i : start.alive,
+        max (givesOf (start := alike.state) (h, z) i k) 0 * nearAt (start := start) i z x :=
+      Finset.sum_congr rfl fun i _ => congrArg (_ * ·) (weights i)
+    rw [left]
+    exact (abs_sum_sub_le η_pos.le (fun i => (abs_max_sub_max_le_abs _ _ _).trans
+      (give h z h_le z_le i k)) fun i => (nears i x (subset_closure x_mem) z z z_le z_le).1).trans
+        W_le
+  · exact (abs_sum_sub_le η_pos.le (fun i => lose h z h_le z_le i k)
+      fun i => (arounds i x (subset_closure x_mem) z z z_le z_le).1).trans V_le
+  · refine (abs_max_sub_max_le_abs _ _ _).trans (le_trans (le_of_eq ?_)
+      ((give h z h_le z_le i k).trans η_le))
+    rw [neg_sub_neg, abs_sub_comm]
+
+/-- What the cells take up is known by amount, whatever the weights by which they hear. -/
+private theorem sum_abs_taken_le {C ι : Type*} [Fintype C] [Fintype ι] {t t' h : C → ℝ}
+    {w : C → ι → ℝ} {c : ι → ℝ} {V δ : ℝ} (V_pos : 0 < V) (δ_nonneg : 0 ≤ δ)
+    (near : ∀ j, |t j - t' j| ≤ δ) (w_nonneg : ∀ j i, 0 ≤ w j i) (c_nonneg : ∀ i, 0 ≤ c i)
+    (h_eq : ∀ j, h j = ∑ i, w j i * c i) :
+    V * ∑ i, |(∑ j, t j / h j * (w j i / V)) * c i - (∑ j, t' j / h j * (w j i / V)) * c i| ≤
+      Fintype.card C * δ := by
+  have h_nonneg (j : C) : 0 ≤ h j := h_eq j ▸ Finset.sum_nonneg fun i _ =>
+    mul_nonneg (w_nonneg j i) (c_nonneg i)
+  have each (i : ι) : |(∑ j, t j / h j * (w j i / V)) * c i -
+      (∑ j, t' j / h j * (w j i / V)) * c i| ≤ ∑ j, δ / h j * (w j i * c i) / V := by
+    rw [← sub_mul, ← Finset.sum_sub_distrib, abs_mul, abs_of_nonneg (c_nonneg i)]
+    refine (mul_le_mul_of_nonneg_right (Finset.abs_sum_le_sum_abs _ _) (c_nonneg i)).trans ?_
+    rw [Finset.sum_mul]
+    refine Finset.sum_le_sum fun j _ => ?_
+    have part : 0 ≤ w j i / V := div_nonneg (w_nonneg j i) V_pos.le
+    rw [← sub_mul, ← sub_div, abs_mul, abs_div, abs_of_nonneg (h_nonneg j), abs_of_nonneg part]
+    have := mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right
+      (div_le_div_of_nonneg_right (near j) (h_nonneg j)) part) (c_nonneg i)
+    refine this.trans_eq ?_
+    ring
+  refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun i _ => each i) V_pos.le).trans ?_
+  rw [Finset.sum_comm, Finset.mul_sum]
+  refine (Finset.sum_le_card_nsmul _ _ δ fun j _ => ?_).trans_eq
+    (by rw [nsmul_eq_mul, Finset.card_univ])
+  rw [← Finset.sum_div, ← Finset.mul_sum, ← h_eq j, mul_div_cancel₀ _ V_pos.ne', div_mul_eq_mul_div,
+    mul_div_assoc]
+  exact mul_le_of_le_one_right δ_nonneg (div_self_le_one _)
+
+/-- **The signals of a run are those that a `Hearing` asks for**, under the same conditions. -/
+theorem IsRun.sounds (run : IsRun record axis o behind H G R α D₁ d Δt) (same : alike.HasRadii)
+    {hearing : Hearing (σ := ℕ) (κ := Fin model.names.signals) cells}
+    (spreads_eq : hearing.spreads = spreadsAt) (near_eq : hearing.near = nearAt)
+    (releases_eq : hearing.releases = releasesAt) (takes_eq : hearing.takes = takesAt)
+    (loses_eq : hearing.loses = losesAt) {M δ d' : ℝ} (δ_nonneg : 0 ≤ δ)
+    (d_le : d + (Fintype.card start.alive + 1) * δ ≤ d') (ends : record.N * Δt ≤ T)
+    (near : alike.SoundsNear M δ)
+    (within : ∀ t ∈ Icc 0 T, ∀ y, ‖y - cells.z t‖ ≤ cells.r → ‖y‖ ≤ M)
+    (within' : ∀ t ∈ Icc 0 T, ∀ h, ‖h - cells.heard t‖ ≤ cells.r → ‖h‖ ≤ M)
+    (begins : ∀ k, (∏ a, g.h a) * ∑ i : g.FluidSite,
+      |record.c 0 k i - g.siteMean o (hearing.p k 0).fst i| ≤ d')
+    (stand : ∀ n < record.N, ‖record.Z n - cells.z (n * Δt)‖ ≤ cells.r → ∀ k i,
+      |portsOf alike.state k (alike.t + (n + 1 : ℕ) * Δt) (record.Z n) i -
+        hearing.level k ((n + 1 : ℕ) * Δt) i| ≤
+          δ + hearing.rate * ‖record.Z n - cells.z (n * Δt)‖) :
+    hearing.IsRun g o behind α D₁ d' Δt record.N record.U record.Z record.hear record.w record.m
+      record.lam record.c record.grid record.D record.ℓ := by
+  have more : 0 ≤ Fintype.card start.alive * δ := by positivity
+  have d_le' : d ≤ d' := by linarith
+  have d_le₁ : d + δ ≤ d' := by linarith
+  have d_le₂ : d + Fintype.card start.alive * δ ≤ d' := by linarith
+  have inside : ∀ i, g.fluid i → g.tile o i ⊆ model.device.Ω := by
+    obtain ⟨_, laid, _⟩ := run.laid 0 (Nat.zero_le _)
+    exact laid.inside
+  have time {n : ℕ} (n_le : n ≤ record.N) : (n : ℝ) * Δt ∈ Icc 0 T :=
+    ⟨mul_nonneg n.cast_nonneg run.Δt_pos.le, (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr n_le)
+      run.Δt_pos.le).trans ends⟩
+  have V_pos : 0 < ∏ a, g.h a := Finset.prod_pos fun a _ => run.h_pos a
+  have solved (n : ℕ) (n_lt : n < record.N) (close : ‖record.Z n - cells.z (n * Δt)‖ ≤ cells.r)
+      (hears : ‖record.hear n - cells.heard (n * Δt)‖ ≤ cells.r) (k : Fin model.names.signals) :
+      (∏ a, g.h a) * ∑ i, |record.c (n + 1) k i - Δt * (record.grid n k).rate
+        (record.c (n + 1) k) 0 i - (record.c n k i + Δt * (hearing.madeAt g k (record.Z n)
+          (record.hear n) (record.m n k) (record.w n) (record.c n k) i +
+            ∑ s, sideFeed (record.D n k i) g.h (g.sideVelocity (record.U n) i) (record.ℓ n k)
+              (behind i) s))| ≤ Δt * d' := by
+    have h_le := within' _ (time n_lt.le) _ hears
+    have z_le := within _ (time n_lt.le) _ close
+    have taken := sum_abs_taken_le (t := takesAt (start := alike.state) k (record.Z n)
+      (record.hear n)) (t' := takesAt (start := start) k (record.Z n) (record.hear n))
+      (h := fun j => record.hear n j k) (w := record.w n) (c := record.c n k) V_pos δ_nonneg
+        (near.takes k _ _ h_le z_le) (run.w_nonneg n n_lt) (run.c_nonneg n n_lt.le k)
+          (run.hears n n_lt · k)
+    have own := run.steps n n_lt k
+    have total := add_le_add own (mul_le_mul_of_nonneg_left taken run.Δt_pos.le)
+    rw [← mul_add] at total
+    refine le_trans ?_ (total.trans (mul_le_mul_of_nonneg_left d_le₂ run.Δt_pos.le))
+    rw [mul_left_comm Δt, ← mul_add]
+    refine mul_le_mul_of_nonneg_left ?_ V_pos.le
+    rw [Finset.mul_sum _ _ Δt, ← Finset.sum_add_distrib]
+    refine Finset.sum_le_sum fun i _ => ?_
+    rw [← abs_of_pos run.Δt_pos, ← abs_mul, abs_of_pos run.Δt_pos]
+    refine le_trans (le_of_eq (congrArg abs ?_)) (abs_sub _ _)
+    simp only [Record.residual, Record.made, Hearing.madeAt, takes_eq]
+    ring
+  exact {
+    backs := run.backs
+    begins := begins
+    c_nonneg := run.c_nonneg
+    weighs := fun n n_lt _ j => by
+      rw [near_eq, ← same.nearAt_eq]
+      exact (run.near n n_lt j).mono run.h_pos d_le'
+    q_nonneg := run.w_nonneg
+    hears := run.hears
+    releases := fun n n_lt close hears k i x x_mem => by
+      rw [releases_eq]
+      exact (abs_sub_le _ _ _).trans ((add_le_add (run.releases n n_lt k i x x_mem)
+        (near.releases k _ _ (within' _ (time n_lt.le) _ hears) (within _ (time n_lt.le) _ close)
+          x (inside i i.2 x_mem))).trans d_le₁)
+    loses := fun n n_lt close hears k i x x_mem => by
+      rw [loses_eq]
+      exact (abs_sub_le _ _ _).trans ((add_le_add (run.loses n n_lt k i x x_mem)
+        (near.loses k _ _ (within' _ (time n_lt.le) _ hears) (within _ (time n_lt.le) _ close)
+          x (inside i i.2 x_mem))).trans d_le₁)
+    carries := fun n n_lt _ k => by
+      rw [spreads_eq, ← same.spreadsAt_eq]
+      have carries := run.carries n n_lt k
+      exact { carries with near := fun i s open_side => (carries.near i s open_side).trans d_le' }
+    levels := fun n n_lt close k i => by
+      have := abs_sub_le (record.ℓ n k i) (portsOf alike.state k (alike.t + (n + 1 : ℕ) * Δt)
+        (record.Z n) i) (hearing.level k ((n + 1 : ℕ) * Δt) i)
+      have own : |record.ℓ n k i - portsOf alike.state k (alike.t + (n + 1 : ℕ) * Δt)
+        (record.Z n) i| ≤ d := run.levels n n_lt k i
+      linarith [stand n n_lt close k i]
+    steps := solved }
+
+end MicroSimulator.Model

@@ -69,17 +69,19 @@ private theorem amounts_step {e b b' E₁ E₁' a s ν Δt L K K₁ K₃ K₄ n 
 /-- How near the cells and the signals have to be. -/
 private theorem exists_near {r r' ε K K₁ K₃ : ℝ} (r_pos : 0 < r) (r'_pos : 0 < r') (ε_pos : 0 < ε)
     (K_nonneg : 0 ≤ K) (K₁_nonneg : 0 ≤ K₁) (K₃_nonneg : 0 ≤ K₃) :
-    ∃ ε' > 0, ε' ≤ r' ∧ 3 * K₁ * ε' ≤ r ∧ ε' ≤ ε ∧ 3 * K₃ * ε' ≤ ε ∧ (2 * K + 1) * ε' ≤ ε := by
-  let ε' : ℝ := min r' (min (r / (3 * K₁ + 1)) (ε / (3 * K₃ + 2 * K + 2)))
+    ∃ ε' > 0, ε' ≤ r' ∧ 3 * K₁ * ε' ≤ r ∧ ε' ≤ ε ∧ 3 * K₃ * ε' ≤ ε ∧ (2 * K + 1) * ε' ≤ ε ∧
+      3 * K₁ * ε' ≤ ε := by
+  let ε' : ℝ := min r' (min (r / (3 * K₁ + 1)) (ε / (3 * K₁ + 3 * K₃ + 2 * K + 2)))
   have ε'_pos : 0 < ε' := by positivity
   have hears := mul_le_mul_of_nonneg_left ((min_le_right _ _).trans (min_le_left _ _) :
     ε' ≤ r / (3 * K₁ + 1)) (by positivity : 0 ≤ 3 * K₁ + 1)
   have small := mul_le_mul_of_nonneg_left ((min_le_right _ _).trans (min_le_right _ _) :
-    ε' ≤ ε / (3 * K₃ + 2 * K + 2)) (by positivity : 0 ≤ 3 * K₃ + 2 * K + 2)
+    ε' ≤ ε / (3 * K₁ + 3 * K₃ + 2 * K + 2)) (by positivity : 0 ≤ 3 * K₁ + 3 * K₃ + 2 * K + 2)
   rw [mul_div_cancel₀ _ (by positivity)] at hears small
   have h₁ : 0 ≤ K₃ * ε' := by positivity
   have h₂ : 0 ≤ K * ε' := by positivity
-  refine ⟨ε', ε'_pos, min_le_left _ _, ?_, ?_, ?_, ?_⟩ <;> linarith
+  have h₃ : 0 ≤ K₁ * ε' := by positivity
+  refine ⟨ε', ε'_pos, min_le_left _ _, ?_, ?_, ?_, ?_, ?_⟩ <;> linarith
 
 /-- How small the errors of a run have to be. -/
 private theorem exists_small {ε η K m : ℝ} (ε_pos : 0 < ε) (η_pos : 0 < η) (K_nonneg : 0 ≤ K)
@@ -313,7 +315,8 @@ private theorem hear_le {x O b X R M V d K : ℝ} (R_nonneg : 0 ≤ R) (M_nonneg
 /-- **A colony, the flow that it stirs, and the signals that it makes and hears converge together**,
 in a snug device, which may have corners, and between events. There is a share `q < 1`, and for
 every `ε` a `d`, such that a run with a spacing, a step, and errors of at most `d` is near the model
-at every step. Its cells are within `ε` of those of the model, and so are its signals by amount.
+at every step. Its cells are within `ε` of those of the model, and so are its signals by amount
+and what the cells hear of them.
 What the cells read of the flow is as near but for a part that comes from what the first solve was
 fed, and that falls by the factor `q` with every solve. None of these readings is greater than `R₀`,
 and of greater ones nothing is asked. -/
@@ -336,8 +339,9 @@ theorem converges [CompleteSpace E] (hearing : Hearing cells) (snug : device.IsS
           hearing.IsRun g o behind α D₁ d Δt N U Z hear w m lam c grid D ℓ → ∀ n ≤ N,
             ‖Z n - cells.z (n * Δt)‖ ≤ ε ∧
               ‖(fun c => g.siteRead (p n c) (U n)) - cells.seen (n * Δt)‖ ≤ ε + B * q ^ n ∧
-                ∀ k, (∏ a, g.h a) * ∑ i,
-                  |c n k i - g.siteMean o (hearing.p k (n * Δt)).fst i| ≤ ε := by
+                (∀ k, (∏ a, g.h a) * ∑ i,
+                  |c n k i - g.siteMean o (hearing.p k (n * Δt)).fst i| ≤ ε) ∧
+                  (n < N → ‖hear n - cells.heard (n * Δt)‖ ≤ ε) := by
   have T_nonneg := T_pos.le
   have finite : volume device.Ω ≠ ⊤ := bounded.measure_lt_top.ne
   obtain ⟨S₀, S₀_le⟩ := isCompact_Icc.exists_bound_of_continuousOn
@@ -435,7 +439,8 @@ theorem converges [CompleteSpace E] (hearing : Hearing cells) (snug : device.IsS
   -- what holds of the steps up to one, as long as all before it are near
   have core : ∀ N' ≤ N, (∀ n < N', b n ≤ ε' ∧ a n ≤ q' ^ n * A + ε') →
       ∀ n ≤ N', b n ≤ ε' ∧ a n ≤ q' ^ n * A + ε' ∧
-        ∀ k, IsRun.offBy hearing g o (n * Δt) k (c n k) ≤ 3 * K₃ * ε' := by
+        (∀ k, IsRun.offBy hearing g o (n * Δt) k (c n k) ≤ 3 * K₃ * ε') ∧
+          (n < N' → ‖hear n - cells.heard (n * Δt)‖ ≤ 3 * K₁ * ε') := by
     intro N' N'_le before
     have near (n : ℕ) (n_lt : n < N') : b n ≤ ε' := (before n n_lt).1
     have reads_le {n : ℕ} (n_lt : n < N') :
@@ -543,11 +548,14 @@ theorem converges [CompleteSpace E] (hearing : Hearing cells) (snug : device.IsS
       (fun n n_lt e_le s_le => ?_) (fun n n_lt e_le s_le => ?_) (fun n n_lt e_le e_le' => ?_)
     · intro n n_le
       obtain ⟨e_le, s_le, a_le⟩ := all n n_le
-      refine ⟨(le_add_of_nonneg_right (E_sum n)).trans ((e_ge n).trans e_le), a_le, fun k => ?_⟩
-      refine (Finset.single_le_sum (fun k _ => off_nonneg n k) (Finset.mem_univ k)).trans
-        ((off n_le).trans ?_)
-      have := mul_le_mul_of_nonneg_left (small e_le s_le) K₃_nonneg
-      linarith
+      refine ⟨(le_add_of_nonneg_right (E_sum n)).trans ((e_ge n).trans e_le), a_le, fun k => ?_,
+        fun n_lt => (hears n_lt).trans ?_⟩
+      · refine (Finset.single_le_sum (fun k _ => off_nonneg n k) (Finset.mem_univ k)).trans
+          ((off n_le).trans ?_)
+        have := mul_le_mul_of_nonneg_left (small e_le s_le) K₃_nonneg
+        linarith
+      · have := mul_le_mul_of_nonneg_left (small e_le s_le) K₁_nonneg
+        linarith
     · rw [Finset.sum_comm]
       exact Finset.sum_le_sum fun k _ => ω_sum k
     · rw [Finset.sum_comm]
@@ -636,7 +644,8 @@ theorem converges [CompleteSpace E] (hearing : Hearing cells) (snug : device.IsS
       change _ + K * (b n + b (n + 1)) + _ ≤ _
       linarith
   have all : ∀ N' ≤ N, ∀ n ≤ N', b n ≤ ε' ∧ a n ≤ q' ^ n * A + ε' ∧
-      ∀ k, IsRun.offBy hearing g o (n * Δt) k (c n k) ≤ 3 * K₃ * ε' := by
+      (∀ k, IsRun.offBy hearing g o (n * Δt) k (c n k) ≤ 3 * K₃ * ε') ∧
+        (n < N' → ‖hear n - cells.heard (n * Δt)‖ ≤ 3 * K₁ * ε') := by
     intro N'
     induction N' with
     | zero => exact fun le => core 0 le fun n n_lt => absurd n_lt (Nat.not_lt_zero n)
@@ -644,12 +653,13 @@ theorem converges [CompleteSpace E] (hearing : Hearing cells) (snug : device.IsS
         have one := before (by omega) n (by omega)
         ⟨one.1, one.2.1⟩
   intro n n_le
-  obtain ⟨b_le, a_le, signals⟩ := all N le_rfl n n_le
-  refine ⟨b_le.trans parts.1, (reads n n_le (b_le.trans ε'_le_r')).trans ?_, fun k => ?_⟩
+  obtain ⟨b_le, a_le, signals, hears⟩ := all N le_rfl n n_le
+  refine ⟨b_le.trans parts.1, (reads n n_le (b_le.trans ε'_le_r')).trans ?_, fun k => ?_,
+    fun n_lt => (hears n_lt).trans parts.2.2.2⟩
   · have one := mul_le_mul_of_nonneg_left (add_le_add a_le b_le) K_nonneg
     have two : min ν e₀ ≤ ε' := (min_le_left _ _).trans ν_le_ε'
     change K * (a n + b n) + _ ≤ _
-    linarith [parts.2.2]
+    linarith [parts.2.2.1]
   · exact (sum_abs_sub_siteMean_le h_pos ((hearing.integrable_p alone bounded _ k).mono_set
       (filled_subset inside))).trans ((signals k).trans parts.2.1)
 
