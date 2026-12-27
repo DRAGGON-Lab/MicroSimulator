@@ -2,6 +2,7 @@ module
 
 public import MicroSimulator.Flow.Resolved.Stress /- energy_le_of_stress -/
 public import MicroSimulator.Flow.Resolved.Tiles /- sum_faces_le -/
+public import MicroSimulator.Flow.Stokes.Blend /- blend -/
 public import MicroSimulator.Flow.Stokes.Smoothed /- Smoothed, imbalance -/
 
 /-!
@@ -65,8 +66,8 @@ variable {σ : Type*} {device : Device σ} {axis : σ → Fin 3} {P : σ → ℝ
 def IsNearWall (g : FluidGrid ℝ) (device : Device σ) (x : ℝ³) : Prop :=
   ∃ w ∈ closure device.wall, dist x w ≤ 2 * ∑ axis, g.h axis
 
-/-- **A grid is laid over a device**: its fluid sites lie in the device, its open faces at the edge
-of the grid lie in the ports, and its closed faces lie on the walls. -/
+/-- **A grid is laid over a device**: its fluid sites lie in the device and fill it, its open faces
+at the edge of the grid lie in the ports, and its closed faces lie on the walls. -/
 structure IsLaidOver (g : FluidGrid ℝ) (o : ℝ³) (device : Device σ) (axis : σ → Fin 3) (P : σ → ℝ)
     (held : g.shape.Face → ℝ) : Prop where
   /-- viscosity acts along every axis -/
@@ -75,6 +76,8 @@ structure IsLaidOver (g : FluidGrid ℝ) (o : ℝ³) (device : Device σ) (axis 
   clear : ∀ x, g.carries x → g.isClear x
   /-- the fluid sites lie in the device -/
   inside : ∀ t, g.fluid t → g.tile o t ⊆ device.Ω
+  /-- they fill it -/
+  covers : ∀ x ∈ device.Ω, ∃ t, g.fluid t ∧ x ∈ closure (g.tile o t)
   /-- a closed side of a fluid site is a wall -/
   closed : ∀ t d, g.fluid t → g.carries (g.sideOf t d) = false →
     ∀ θ, g.onFace o (g.sideOf t d) θ ∈ closure device.wall
@@ -105,44 +108,57 @@ theorem onFace_mem (h_pos : ∀ a, 0 < g.h a) {x : g.shape.Face} (carries : g.ca
   obtain ⟨t, d, fluid, rfl⟩ := exists_side laid.deep (laid.clear x carries)
   exact closure_mono (laid.inside t fluid) (onFace_sideOf_mem h_pos t d θ)
 
-/-- **A test velocity meets the grid**: it crosses no closed face. -/
-theorem meets (h_pos : ∀ a, 0 < g.h a) {φ : ℝ³ → ℝ³} (test : device.IsTestVelocity φ) :
-    g.Meets o (closure device.Ω) fun a x => φ x a := by
-  have still {x : ℝ³} (x_mem : x ∈ closure device.wall) : φ x = 0 :=
-    image_eq_zero_of_notMem_tsupport fun near => disjoint_left.mp test.no_slip near x_mem
-  exact {
-    inside := fun t fluid a => .of_forall fun θ s => laid.placeIn_mem h_pos fluid _
+/-- **A velocity that is nothing at the walls meets the grid**: it crosses no closed face. -/
+theorem meets (h_pos : ∀ a, 0 < g.h a) {φ : ℝ³ → ℝ³}
+    (still : ∀ x ∈ closure device.wall, φ x = 0) :
+    g.Meets o (closure device.Ω) fun a x => φ x a :=
+  {
+    inside := fun _ fluid _ => .of_forall fun _ _ => laid.placeIn_mem h_pos fluid _
     below := fun t a fluid idle => .of_forall fun θ =>
-      congrArg (fun v : ℝ³ => v a) (still (laid.closed t (a, false) fluid idle θ))
+      congrArg (fun v : ℝ³ => v a) (still _ (laid.closed t (a, false) fluid idle θ))
     above := fun t a fluid idle => .of_forall fun θ =>
-      congrArg (fun v : ℝ³ => v a) (still (laid.closed t (a, true) fluid idle θ)) }
+      congrArg (fun v : ℝ³ => v a) (still _ (laid.closed t (a, true) fluid idle θ)) }
+
+/-- **The divergence of the means over the faces** of a fluid site is the mean of the divergence
+over the site, for a smooth velocity that is nothing at the walls. -/
+theorem D_mulVec_faceMean_apply (h_pos : ∀ a, 0 < g.h a) {φ : ℝ³ → ℝ³} (smooth : ContDiff ℝ 1 φ)
+    (compact : HasCompactSupport φ) (still : ∀ x ∈ closure device.wall, φ x = 0)
+    {t : g.shape.Sites} (fluid : g.fluid t) : (g.D *ᵥ g.faceMean o fun a x => φ x a) t =
+      ∫ θ, div φ (placeIn g.h o (Lattice.coordinate t) θ) := by
+  have φ_continuous : Continuous φ := smooth.continuous
+  have slope_continuous : Continuous (velocityGradient φ) := continuous_velocityGradient smooth
+  obtain ⟨A₀, le₀⟩ := compact.exists_bound_of_continuous smooth.continuous
+  obtain ⟨A₁, le₁⟩ := (hasCompactSupport_velocityGradient compact).exists_bound_of_continuous
+    slope_continuous
+  refine FluidGrid.D_mulVec_faceMean_apply (slope := fun a x => velocityGradient φ x a a) (A₀ := A₀)
+    (A₁ := A₁) isClosed_closure.measurableSet h_pos (laid.meets h_pos still)
+    (fun a x _ => ?_) (fun a => by fun_prop) (fun a => by fun_prop)
+    (fun a x _ => (PiLp.norm_apply_le (φ x) a).trans (le₀ x))
+    (fun a x _ => (PiLp.norm_apply_le (velocityGradient φ x a) a).trans
+      ((PiLp.norm_apply_le (velocityGradient φ x) a).trans (le₁ x))) fluid
+  have line : HasDerivAt (fun r : ℝ => x + r • unitAxis a) (unitAxis a) 0 := by
+    simpa using ((hasDerivAt_id (0 : ℝ)).smul_const (unitAxis a)).const_add x
+  have outer : HasFDerivAt φ (fderiv ℝ φ x) (x + (0 : ℝ) • unitAxis a) := by
+    simpa using (smooth.differentiable one_ne_zero x).hasFDerivAt
+  have whole := outer.comp_hasDerivAt (0 : ℝ) line
+  exact ((EuclideanSpace.proj a : ℝ³ →L[ℝ] ℝ).hasFDerivAt.comp_hasDerivAt (0 : ℝ)
+    whole).hasDerivWithinAt
 
 /-- **The means of a test velocity over the faces have no divergence on the grid.** -/
 theorem D_mulVec_faceMean (h_pos : ∀ a, 0 < g.h a) {φ : ℝ³ → ℝ³} (test : device.IsTestVelocity φ) :
     g.D *ᵥ g.faceMean o (fun a x => φ x a) = 0 := by
   have smooth : ContDiff ℝ 1 φ := test.smooth.of_le (by simp)
-  have φ_continuous : Continuous φ := smooth.continuous
-  have slope_continuous : Continuous (velocityGradient φ) := continuous_velocityGradient smooth
-  obtain ⟨A₀, le₀⟩ := test.compact.exists_bound_of_continuous smooth.continuous
-  obtain ⟨A₁, le₁⟩ := (hasCompactSupport_velocityGradient test.compact).exists_bound_of_continuous
-    slope_continuous
-  refine FluidGrid.D_mulVec_faceMean (slope := fun a x => velocityGradient φ x a a) (A₀ := A₀)
-    (A₁ := A₁) isClosed_closure.measurableSet h_pos (laid.meets h_pos test)
-    (fun a x _ => ?_) (fun a => by fun_prop) (fun a => by fun_prop)
-    (fun a x _ => (PiLp.norm_apply_le (φ x) a).trans (le₀ x))
-    (fun a x _ => (PiLp.norm_apply_le (velocityGradient φ x a) a).trans
-      ((PiLp.norm_apply_le (velocityGradient φ x) a).trans (le₁ x))) fun x x_mem => ?_
-  · have line : HasDerivAt (fun r : ℝ => x + r • unitAxis a) (unitAxis a) 0 := by
-      simpa using ((hasDerivAt_id (0 : ℝ)).smul_const (unitAxis a)).const_add x
-    have outer : HasFDerivAt φ (fderiv ℝ φ x) (x + (0 : ℝ) • unitAxis a) := by
-      simpa using (smooth.differentiable one_ne_zero x).hasFDerivAt
-    have whole := outer.comp_hasDerivAt (0 : ℝ) line
-    exact ((EuclideanSpace.proj a : ℝ³ →L[ℝ] ℝ).hasFDerivAt.comp_hasDerivAt (0 : ℝ)
-      whole).hasDerivWithinAt
-  · -- there is none in the device, and so none on its boundary
+  funext t
+  by_cases fluid : g.fluid t
+  · rw [laid.D_mulVec_faceMean_apply h_pos smooth test.compact (fun _ => test.eq_zero) fluid]
+    -- there is none in the device, and so none on its boundary
+    have slope_continuous : Continuous (velocityGradient φ) := continuous_velocityGradient smooth
     have none : Continuous fun x => ∑ a, velocityGradient φ x a a := by fun_prop
-    exact closure_minimal (s := device.Ω) (t := {x | ∑ a, velocityGradient φ x a a = 0})
-      (fun y y_mem => test.incompressible y y_mem) (isClosed_eq none continuous_const) x_mem
+    exact integral_eq_zero_of_ae (.of_forall fun θ => closure_minimal (s := device.Ω)
+      (t := {x | ∑ a, velocityGradient φ x a a = 0}) (fun y y_mem => test.incompressible y y_mem)
+        (isClosed_eq none continuous_const) (laid.placeIn_mem h_pos fluid θ))
+  · change ∑ x, g.D t x * _ = 0
+    exact Finset.sum_eq_zero fun x _ => by simp [D, fluid]
 
 end IsLaidOver
 
@@ -671,30 +687,44 @@ private theorem gather {H D η e V κ J E F B : ℝ} (V_nonneg : 0 ≤ V) (η_no
 take of the error is bounded by how far the stress of the fields is from the gradient of their
 velocity, and by their imbalance, both as integrals over the device, and by the work of the force
 `lag`. The errors `e` of the drag, the force, and the solve add in proportion to `e²`. Whatever is
-left is at most `κ`. -/
-theorem exists_energy_le (bounded : Bornology.IsBounded device.Ω)
+left is at most `κ`. One spacing serves for all blends of the velocity with small shares of others,
+`blend`. -/
+theorem exists_energy_le {ι : Type*} [Fintype ι] {w : ι → ℝ³ → ℝ³}
+    (others : ∀ j, device.IsTestVelocity (w j)) (bounded : Bornology.IsBounded device.Ω)
     (few : {i | (device.port i).Nonempty}.Finite)
     (closed : ∀ i, IsCompact (device.port i))
     (lies : device.LiesAcross axis) {d : ℝ³ → ℝ} {s : ℝ³ → ℝ³}
     (continuous_d : ContinuousOn d (closure device.Ω))
     (continuous_s : ContinuousOn s (closure device.Ω)) (fields : device.Smoothed axis P φ S π)
     {H κ : ℝ} (H_pos : 0 < H) (κ_pos : 0 < κ) :
-    ∃ δ > 0, ∀ {g : FluidGrid ℝ} {o : ℝ³} {drag held : g.shape.Face → ℝ}
+    ∃ δ > 0, ∀ b : ι → ℝ, ‖b‖ ≤ 1 → ∀ {g : FluidGrid ℝ} {o : ℝ³} {drag held : g.shape.Face → ℝ}
       {pushes : Fin 3 → g.shape.Sites → ℝ} {lag : g.shape.Face → ℝ} {e : ℝ}
       {U : g.shape.Face → ℝ} {Q : g.shape.Sites → ℝ},
       0 ≤ e → g.IsSolveOver o device axis P d s drag held pushes lag H δ e U Q →
-        g.errorEnergy drag (U - g.faceMean o fun a x => φ x a) ≤
-          18 * (H ^ 2 * (∫ x in device.Ω, ‖imbalance d s φ S π x‖ ^ 2) +
-            4 * ∫ x in device.Ω, ‖velocityGradient φ x - S x‖ ^ 2) +
-          36 * H ^ 2 * ((∫ x in device.Ω, ‖φ x‖ ^ 2) + 10 * volume.real device.Ω) * e ^ 2 + κ +
-            (∏ a, g.h a) * ∑ x, (U - g.faceMean o fun a x => φ x a) x * lag x := by
+        g.errorEnergy drag (U - g.faceMean o fun a x => blend φ w b x a) ≤
+          18 * (H ^ 2 * (∫ x in device.Ω, ‖imbalance d s (blend φ w b) S π x‖ ^ 2) +
+            4 * ∫ x in device.Ω, ‖velocityGradient (blend φ w b) x - S x‖ ^ 2) +
+          36 * H ^ 2 * ((∫ x in device.Ω, ‖blend φ w b x‖ ^ 2) + 10 * volume.real device.Ω) *
+            e ^ 2 + κ +
+            (∏ a, g.h a) * ∑ x, (U - g.faceMean o fun a x => blend φ w b x a) x * lag x := by
   have compact : IsCompact (closure device.Ω) := bounded.isCompact_closure
   have smooth_φ : ContDiff ℝ 1 φ := fields.test.smooth.of_le (by simp)
   have smooth_S : ContDiff ℝ 1 S := fields.stress.smooth.of_le (by simp)
   have smooth_π : ContDiff ℝ 1 π := fields.pressure.smooth.of_le (by simp)
-  have continuous_φ : Continuous φ := smooth_φ.continuous
+  have smooth_w (j : ι) : ContDiff ℝ 1 (w j) := (others j).smooth.of_le (by simp)
+  have compact_w (j : ι) : HasCompactSupport (w j) := (others j).compact
+  have continuous_blend : Continuous fun z : (ι → ℝ) × ℝ³ => blend φ w z.1 z.2 := by
+    have (j : ι) := (smooth_w j).continuous
+    have := smooth_φ.continuous
+    simp only [Blend.blend_apply]
+    fun_prop
   have continuous_S : Continuous S := smooth_S.continuous
-  have continuous_slope : Continuous (velocityGradient φ) := continuous_velocityGradient smooth_φ
+  have continuous_slope :
+      Continuous fun z : (ι → ℝ) × ℝ³ => velocityGradient (blend φ w z.1) z.2 := by
+    have (j : ι) := continuous_velocityGradient (smooth_w j)
+    have := continuous_velocityGradient smooth_φ
+    simp only [Blend.velocityGradient_blend smooth_φ smooth_w]
+    fun_prop
   have continuous_rise : Continuous (∇ π) :=
     (InnerProductSpace.toDual ℝ ℝ³).symm.continuous.comp (smooth_π.continuous_fderiv one_ne_zero)
   have continuous_div : Continuous (stressDiv S) := by
@@ -703,16 +733,22 @@ theorem exists_energy_le (bounded : Bornology.IsBounded device.Ω)
     exact (smooth_S.continuous_fderiv one_ne_zero).clm_apply continuous_const
   obtain ⟨D, D_le⟩ := compact.exists_bound_of_continuousOn continuous_d
   -- the three squares that are summed
-  let square : Fin 3 → ℝ³ → ℝ := ![fun x => ‖imbalance d s φ S π x‖ ^ 2, fun x => ‖φ x‖ ^ 2,
-    fun x => ‖velocityGradient φ x - S x‖ ^ 2]
-  have continuous_square (k : Fin 3) : ContinuousOn (square k) (closure device.Ω) := by
+  let squares : Fin 3 → (ι → ℝ) × ℝ³ → ℝ :=
+    ![fun z => ‖imbalance d s (blend φ w z.1) S π z.2‖ ^ 2, fun z => ‖blend φ w z.1 z.2‖ ^ 2,
+      fun z => ‖velocityGradient (blend φ w z.1) z.2 - S z.2‖ ^ 2]
+  let K : Set ((ι → ℝ) × ℝ³) := Metric.closedBall 0 1 ×ˢ closure device.Ω
+  have K_compact : IsCompact K := (isCompact_closedBall _ _).prod compact
+  have inner {F : Type} [TopologicalSpace F] {f : ℝ³ → F}
+      (continuous : ContinuousOn f (closure device.Ω)) :
+      ContinuousOn (fun z : (ι → ℝ) × ℝ³ => f z.2) K :=
+    continuous.comp continuousOn_snd fun z z_mem => z_mem.2
+  have continuous_squares (k : Fin 3) : ContinuousOn (squares k) K := by
     fin_cases k
-    · exact ((((continuous_d.smul continuous_φ.continuousOn).add continuous_rise.continuousOn).sub
-        continuous_div.continuousOn).sub continuous_s).norm.pow 2
-    · exact (continuous_φ.norm.pow 2).continuousOn
-    · exact ((continuous_slope.sub continuous_S).norm.pow 2).continuousOn
-  have square_nonneg (k : Fin 3) (x : ℝ³) : 0 ≤ square k x := by
-    fin_cases k <;> exact sq_nonneg _
+    · exact (((((inner continuous_d).smul continuous_blend.continuousOn).add
+        (inner continuous_rise.continuousOn)).sub (inner continuous_div.continuousOn)).sub
+          (inner continuous_s)).norm.pow 2
+    · exact (continuous_blend.norm.pow 2).continuousOn
+    · exact ((continuous_slope.sub (continuous_S.comp continuous_snd)).norm.pow 2).continuousOn
   set V := volume.real device.Ω with V_def
   have V_nonneg : 0 ≤ V := measureReal_nonneg
   obtain ⟨C, C_eq⟩ : ∃ C, C = V * (18 * H ^ 2 * (1 + (4 + D) ^ 2) + 720) := ⟨_, rfl⟩
@@ -728,13 +764,15 @@ theorem exists_energy_le (bounded : Bornology.IsBounded device.Ω)
     rw [mul_div_assoc', div_le_iff₀ (by positivity)]
     nlinarith
   -- so fine a grid that every field changes like its derivative
-  obtain ⟨δ₁, δ₁_pos, linear_φ⟩ := exists_linear_near smooth_φ fields.test.compact η_pos
+  obtain ⟨δ₁, δ₁_pos, linear_φ⟩ :=
+    Blend.exists_linear_near smooth_φ smooth_w fields.test.compact compact_w η_pos
   obtain ⟨δ₂, δ₂_pos, linear_S⟩ := exists_linear_near smooth_S fields.stress.compact η_pos
   obtain ⟨δ₃, δ₃_pos, linear_π⟩ := exists_linear_near smooth_π fields.pressure.compact η_pos
-  obtain ⟨δ₄, δ₄_pos, near_φ⟩ := exists_norm_sub_le smooth_φ fields.test.compact η_pos
+  obtain ⟨δ₄, δ₄_pos, near_φ⟩ :=
+    Blend.exists_norm_sub_le smooth_φ smooth_w fields.test.compact compact_w η_pos
   obtain ⟨δ₅, δ₅_pos, near_S⟩ := exists_norm_sub_le smooth_S fields.stress.compact η_pos
-  obtain ⟨δ₆, δ₆_pos, near_square⟩ := exists_forall_abs_sub_le compact continuous_square η_pos
-  obtain ⟨ρ₁, ρ₁_pos, walled⟩ := fields.test.exists_near_wall
+  obtain ⟨δ₆, δ₆_pos, near_square⟩ := exists_forall_abs_sub_le K_compact continuous_squares η_pos
+  obtain ⟨ρ₁, ρ₁_pos, walled⟩ := Blend.exists_near_wall fields.test others
   obtain ⟨ρ₂, ρ₂_pos, at_port⟩ := Device.exists_near_port few closed
     (Q := fun i y => S y (axis i) (axis i) = 0 ∧ π y = P i) fun i x x_mem => by
       obtain ⟨_, near⟩ := fields.pressure.at_port
@@ -755,36 +793,53 @@ theorem exists_energy_le (bounded : Bornology.IsBounded device.Ω)
   have le₈ : δ < ρ₂ := by
     have : δ ≤ ρ₂ / 2 := (min_le_right _ _).trans ((min_le_right _ _).trans (min_le_right _ _))
     linarith
-  refine ⟨δ, δ_pos, fun {g o drag held pushes lag e U Q} e_nonneg solve => ?_⟩
+  refine ⟨δ, δ_pos, fun b b_le {g o drag held pushes lag e U Q} e_nonneg solve => ?_⟩
+  -- the blend is a test velocity like any other from here on
+  have in_K {x : ℝ³} (x_mem : x ∈ closure device.Ω) : (b, x) ∈ K :=
+    ⟨by simpa using b_le, x_mem⟩
+  let square (k : Fin 3) (x : ℝ³) : ℝ := squares k (b, x)
+  have continuous_square (k : Fin 3) : ContinuousOn (square k) (closure device.Ω) :=
+    (continuous_squares k).comp (by fun_prop) fun x x_mem => in_K x_mem
+  have square_nonneg (k : Fin 3) (x : ℝ³) : 0 ≤ square k x := by
+    fin_cases k <;> exact sq_nonneg _
+  replace near_square (k : Fin 3) (x : ℝ³) (x_mem : x ∈ closure device.Ω) (y : ℝ³)
+      (y_mem : y ∈ closure device.Ω) (close : dist x y ≤ δ₆) : |square k x - square k y| ≤ η :=
+    near_square k _ (in_K x_mem) _ (in_K y_mem) (by simpa [Prod.dist_eq, δ₆_pos.le] using close)
+  replace linear_φ := linear_φ b b_le
+  replace near_φ := near_φ b b_le
+  replace walled := walled b
+  have test : device.IsTestVelocity (blend φ w b) := Blend.isTestVelocity fields.test others b
+  have continuous_φ : Continuous (blend φ w b) := test.smooth.continuous
+  set φ' := blend φ w b
   clear_value δ η
   obtain ⟨a₀, sheltered, height⟩ := solve.sheltered
   have h_pos := solve.h_pos
   have h_le := solve.h_le
   have laid := solve.laid
-  set v := g.faceMean o (fun a x => φ x a) with v_def
+  set v := g.faceMean o (fun a x => φ' x a) with v_def
   have v_idle (x : g.shape.Face) (idle : g.carries x = false) : v x = 0 := by
     simp [v_def, faceMean, idle]
   have port_near (i : σ) (x : ℝ³) (x_mem : x ∈ device.port i) (y : ℝ³)
       (close : dist y x ≤ ∑ a, g.h a) : S y (axis i) (axis i) = 0 ∧ π y = P i :=
     at_port i x x_mem y ((close.trans h_le).trans_lt le₈)
-  have stress := isStress_stressError (φ := φ) laid h_pos
+  have stress := isStress_stressError (φ := φ') laid h_pos
     fun i x x_mem y close => (port_near i x x_mem y close).1
-  let τ : g.shape.Face → Direction → ℝ := g.stressError o φ S
+  let τ : g.shape.Face → Direction → ℝ := g.stressError o φ' S
   let q : g.shape.Sites → ℝ := Q - fun t => π (g.centerOf o t)
   let β (x : g.shape.Face) : ℝ := (g.A drag *ᵥ (U - v) + g.G *ᵥ q) x -
     ∑ b, Difference.sign b * τ x b / g.h b.1 - lag x
   have bound := energy_le_of_stress (drag := drag) (e := U - v) (β := β) (lag := lag) (q := q)
     sheltered (fun a => (laid.deep a).ne') h_pos stress
     (fun x idle => by simp [solve.idle x idle, v_idle x idle])
-    (by rw [mulVec_sub, solve.no_divergence, laid.D_mulVec_faceMean h_pos fields.test, sub_zero])
+    (by rw [mulVec_sub, solve.no_divergence, laid.D_mulVec_faceMean h_pos test, sub_zero])
     (fun x _ => by simp only [β, τ]; ring) H_pos height
   -- the two parts of the force at each face
   have rest (x : g.shape.Face) (carries : g.carries x) :
-      |β x| ≤ ‖imbalance d s φ S π (g.onFace o x middle)‖ + (4 + D) * η +
-        e * (3 + ‖φ (g.onFace o x middle)‖) := by
+      |β x| ≤ ‖imbalance d s φ' S π (g.onFace o x middle)‖ + (4 + D) * η +
+        e * (3 + ‖φ' (g.onFace o x middle)‖) := by
     have near := abs_rest_le (S := S) (π := π) (pushes := pushes) laid h_pos continuous_φ
       η_le_one e_nonneg
-      (fun x y close => (near_φ x y ((close.trans h_le).trans le₄)).1)
+      (fun x y close => near_φ x y ((close.trans h_le).trans le₄))
       (fun x y z y_mem z_mem => linear_S x y z ((y_mem.trans h_le).trans le₂)
         ((z_mem.trans h_le).trans le₂))
       (fun x y z y_mem z_mem => linear_π x y z ((y_mem.trans h_le).trans le₃)
@@ -805,7 +860,7 @@ theorem exists_energy_le (bounded : Bornology.IsBounded device.Ω)
     refine (abs_add_le _ _).trans ((add_le_add residual near).trans (le_of_eq ?_))
     ring
   have pulled (x : g.shape.Face) (carries : g.carries x) (b : Direction) : |τ x b| ≤
-      ‖velocityGradient φ (g.onFace o x middle) - S (g.onFace o x middle)‖ + 3 * η := by
+      ‖velocityGradient φ' (g.onFace o x middle) - S (g.onFace o x middle)‖ + 3 * η := by
     by_cases own : Shape.step x b = none ∧ b.1 = x.1
     · have unheld : g.holdToward x b = 0 := by
         unfold holdToward
@@ -813,7 +868,7 @@ theorem exists_energy_le (bounded : Bornology.IsBounded device.Ω)
       have none : τ x b = 0 := stress.free x b carries own.1 unheld
       rw [none, abs_zero]
       positivity
-    have slope := abs_slopeOut_sub_le laid h_pos fields.test lies η_pos.le
+    have slope := abs_slopeOut_sub_le laid h_pos test lies η_pos.le
       (fun x y z y_mem z_mem => linear_φ x y z (by linarith) (by linarith))
       (fun x ⟨w, w_mem, close⟩ => walled w w_mem x (by linarith)) carries b
       fun none same => own ⟨none, same⟩
@@ -824,10 +879,10 @@ theorem exists_energy_le (bounded : Bornology.IsBounded device.Ω)
     have moved := (PiLp.norm_apply_le (_ : ℝ³) x.1).trans
       ((PiLp.norm_apply_le (_ : VelocityGradient) b.1).trans moved)
     have apart := (PiLp.norm_apply_le (_ : ℝ³) x.1).trans (PiLp.norm_apply_le
-      (velocityGradient φ (g.onFace o x middle) - S (g.onFace o x middle)) b.1)
+      (velocityGradient φ' (g.onFace o x middle) - S (g.onFace o x middle)) b.1)
     simp only [PiLp.sub_apply, Real.norm_eq_abs] at moved apart
-    have split : τ x b = (slopeOut g v x b - velocityGradient φ (g.onFace o x middle) b.1 x.1) +
-        (velocityGradient φ (g.onFace o x middle) b.1 x.1 - S (g.onFace o x middle) b.1 x.1) -
+    have split : τ x b = (slopeOut g v x b - velocityGradient φ' (g.onFace o x middle) b.1 x.1) +
+        (velocityGradient φ' (g.onFace o x middle) b.1 x.1 - S (g.onFace o x middle) b.1 x.1) -
           (S (g.betweenAt o x b) b.1 x.1 - S (g.onFace o x middle) b.1 x.1) := by
       simp only [τ, stressError, ← v_def]
       ring

@@ -520,6 +520,26 @@ theorem closedBox_isLaidOver : closedBox.IsLaidOver 0 sealed nofun nofun 0 where
     have least : (0 : ℝ) ≤ Lattice.coordinate t i := Nat.cast_nonneg _
     simp only [closedBox, FluidGrid.around, PiLp.zero_apply, zero_add, mul_one] at low high
     exact ⟨least.trans_lt low, high.trans_le most⟩
+  covers x x_mem := by
+    let b (i : Fin 3) : Fin 2 := if x i < 1 then 0 else 1
+    have near (i : Fin 3) : ((b i : ℕ) : ℝ) ≤ x i ∧ x i ≤ (b i : ℕ) + 1 := by
+      obtain ⟨low, high⟩ := x_mem i
+      replace low : 0 < x i := low
+      by_cases first : x i < 1
+      · simp [b, first, low.le, first.le]
+      · simp only [b, first, ite_false, Fin.val_one, Nat.cast_one]
+        exact ⟨not_lt.mp first, high.le.trans (by norm_num)⟩
+    refine ⟨(b 0, b 1, b 2), rfl, ?_⟩
+    have same (i : Fin 3) : Lattice.coordinate (nx := 2) (ny := 2) (nz := 2) (b 0, b 1, b 2) i =
+        b i := by fin_cases i <;> rfl
+    let θ (i : Fin 3) : unitInterval := ⟨x i - (b i : ℕ), by linarith [(near i).1],
+      by linarith [(near i).2]⟩
+    convert FluidGrid.placeIn_mem_closure_tile (g := closedBox) (o := 0) (fun _ => one_pos)
+      (b 0, b 1, b 2) θ using 1
+    ext i
+    have own := same i
+    simp only [closedBox, FluidGrid.around] at own ⊢
+    simp [placeIn, own, θ]
   closed t d _ idle θ := by
     have ends : ∀ t d, closedBox.carries (closedBox.sideOf t d) = false →
         Lattice.coordinate (closedBox.sideOf t d).2 d.1 = 0 ∨
@@ -585,7 +605,9 @@ theorem still_water : ∀ᵐ x ∂sealed.volume, (0 : sealed.VelocityField).fst 
 noncomputable example : Stirring Unit ℝ sealed (fun _ => evenly) 1 where
   z _ := 0
   u _ := 0
+  stating := ∅
   P _ := nofun
+  stated _ := nofun
   seen _ _ := 0
   rod _ _ := rod
   weight _ _ _ := 1 / 8
@@ -612,13 +634,14 @@ noncomputable example : Stirring Unit ℝ sealed (fun _ => evenly) 1 where
   continuous_P := nofun
   flow _ _ := {
     clings := Submodule.zero_mem _
-    balance := ⟨0, ⟨contDiff_const, .zero, 0, nofun⟩, fun W _ => by
+    balance := ⟨0, ⟨contDiff_const, .zero, 0, nofun⟩, fun W _ _ => by
       have there := sealed.restrict_volume ▸ MeasureTheory.ae_restrict_of_ae (s := sealed.Ω)
         still_water
       rw [MeasureTheory.integral_congr_ae (g := 0) (there.mono fun x same => by
         rw [same.1, same.2]
         simp [gradient])]
       simp⟩ }
+  enters _ _ := nofun
   weight_eq _ _ _ _ _ _ inside := Set.indicator_of_mem inside fun _ => (1 / 8 : ℝ)
   weight_le _ _ _ _ _ _ _ := by norm_num
   weight_steady _ _ _ _ _ _ _ _ _ := by simp

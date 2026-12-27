@@ -233,15 +233,13 @@ theorem enabled_of_answers (answers : model.answers) : model.flowFeedback.enable
   · exact answers
   · simp at answers
 
-/-- **Whatever the cells sense, no reservoir runs dry.** The flow among them keeps to the speeds
-that the ports state. -/
-theorem supplies_flowOf (sound : model.isSound) (covered : model.isCovered)
-    (bounded : Bornology.IsBounded model.device.Ω) (s : Sensed start) (t : ℝ) :
-    model.device.Supplies (flowOf s (model.settings t)).1 := by
-  have opens := opensApart_of_isSound sound
-  have through := hasWays_of_isCovered covered
-  refine supplies opens bounded (facts sound).supplied (t := t) (fun n n_mem => ?_)
-    fun alone => flowOf_eq_fluid (fun answers => alone (enabled_of_answers answers)) s t
+/-- **Whatever the cells sense, a port that states a speed brings in** that speed times its open
+area. -/
+theorem intake_flowOf_of_statesSpeed (opens : model.opensApart)
+    (through : model.environment.device.hasWays) (s : Sensed start) {n : ℕ}
+    (n_mem : n ∈ model.stating) (t : ℝ) :
+    model.device.intake n (flowOf s (model.settings t)) =
+      model.stated n t * model.device.portArea n := by
   by_cases answers : model.answers
   · have := isFiniteMeasure_of_answers answers
     have free := (model.resistance.mem_holding_iff
@@ -251,6 +249,17 @@ theorem supplies_flowOf (sound : model.isSound) (covered : model.isCovered)
     exact free.trans (intake_push opens through n_mem t)
   · rw [flowOf_eq_fluid answers]
     exact intake_fluid_of_statesSpeed opens through n_mem t
+
+/-- **Whatever the cells sense, no reservoir runs dry.** The flow among them keeps to the speeds
+that the ports state. -/
+theorem supplies_flowOf (sound : model.isSound) (covered : model.isCovered)
+    (bounded : Bornology.IsBounded model.device.Ω) (s : Sensed start) (t : ℝ) :
+    model.device.Supplies (flowOf s (model.settings t)).1 := by
+  have opens := opensApart_of_isSound sound
+  have through := hasWays_of_isCovered covered
+  exact supplies opens bounded (facts sound).supplied (t := t)
+    (fun n n_mem => intake_flowOf_of_statesSpeed opens through s n_mem t)
+      fun alone => flowOf_eq_fluid (fun answers => alone (enabled_of_answers answers)) s t
 
 /-! ### It varies continuously -/
 

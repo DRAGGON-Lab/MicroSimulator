@@ -92,6 +92,80 @@ theorem disjoint_tile (h_pos : ∀ axis, 0 < g.h axis) {t t' : g.shape.Sites} (o
     omega
   exact Prod.ext (Fin.ext (same 0)) (Prod.ext (Fin.ext (same 1)) (Fin.ext (same 2)))
 
+/-- **The mean over the coordinates of a site** is the mean over its box. -/
+theorem prod_mul_integral_placeIn (h_pos : ∀ axis, 0 < g.h axis) (t : g.shape.Sites) {f : ℝ³ → ℝ}
+    (continuous : Continuous f) :
+    (∏ axis, g.h axis) * ∫ θ, f (placeIn g.h o (Lattice.coordinate t) θ) =
+      ∫ x in g.tile o t, f x := by
+  set low : Fin 3 → ℝ := fun a => o a + Lattice.coordinate t a * g.h a
+  -- one axis at a time, the unit interval is stretched to a side of the box
+  let line (a : Fin 3) (s : ℝ) : ℝ := low a + s * g.h a
+  have measurable (a : Fin 3) : Measurable (line a) :=
+    (measurable_id.mul_const (g.h a)).const_add (low a)
+  have stretch (a : Fin 3) : Measurable fun s : I => line a s :=
+    (measurable a).comp measurable_subtype_coe
+  have side (a : Fin 3) : Measure.map (fun s : I => line a s) volume =
+      ENNReal.ofReal (g.h a)⁻¹ • volume.restrict (Icc (low a) (low a + g.h a)) := by
+    have inner : Measure.map (Subtype.val : I → ℝ) volume = volume.restrict (Icc 0 1) :=
+      map_comap_subtype_coe measurableSet_Icc volume
+    have image : Icc (0 : ℝ) 1 = line a ⁻¹' Icc (low a) (low a + g.h a) := by
+      ext s
+      have := h_pos a
+      simp only [mem_Icc, mem_preimage, line]
+      constructor
+      · rintro ⟨s_ge, s_le⟩
+        constructor <;> nlinarith
+      · rintro ⟨s_ge, s_le⟩
+        constructor <;> by_contra! <;> nlinarith
+    have stretched : Measure.map (line a) volume = ENNReal.ofReal (g.h a)⁻¹ • volume := by
+      have split : line a = (low a + ·) ∘ (· * g.h a) := rfl
+      rw [split, ← Measure.map_map (measurable_const_add _) (measurable_mul_const _),
+        Real.map_volume_mul_right (h_pos a).ne',
+        Measure.map_smul _ (measurable_const_add _).aemeasurable,
+        (measurePreserving_add_left volume (low a)).map_eq, abs_of_pos (inv_pos.mpr (h_pos a))]
+    change Measure.map (line a ∘ Subtype.val) volume = _
+    rw [← Measure.map_map (measurable a) measurable_subtype_coe, inner, image,
+      ← Measure.restrict_map (measurable a) measurableSet_Icc, stretched, Measure.restrict_smul]
+  let K : Set (Fin 3 → ℝ) := univ.pi fun a => Icc (low a) (low a + g.h a)
+  have K_measurable : MeasurableSet K := .univ_pi fun a => measurableSet_Icc
+  have V_pos : 0 < ∏ a, g.h a := Finset.prod_pos fun a _ => h_pos a
+  have whole : Measure.map (fun (θ : Fin 3 → I) a => line a (θ a)) volume =
+      ENNReal.ofReal (∏ a, g.h a)⁻¹ • volume.restrict K := by
+    have finite (a : Fin 3) : IsFiniteMeasure (Measure.map (fun s : I => line a s) volume) :=
+      Measure.isFiniteMeasure_map _ _
+    rw [volume_pi, Measure.pi_map_pi (f := fun a (s : I) => line a s) fun a =>
+      (stretch a).aemeasurable, volume_pi, Measure.restrict_pi_pi]
+    refine Measure.pi_eq fun s _ => ?_
+    simp only [side, Measure.smul_apply, smul_eq_mul, Measure.pi_pi]
+    rw [Finset.prod_mul_distrib, ← ENNReal.ofReal_prod_of_nonneg fun a _ =>
+      (inv_pos.mpr (h_pos a)).le, Finset.prod_inv_distrib]
+  have place (θ : Fin 3 → I) : placeIn g.h o (Lattice.coordinate t) θ =
+      WithLp.toLp 2 fun a => line a (θ a) := by
+    ext a
+    simp only [placeIn, line, low, PiLp.add_apply]
+    ring
+  have continuous' : Continuous fun y : Fin 3 → ℝ => f (WithLp.toLp 2 y) := by fun_prop
+  have box : g.tile o t = (WithLp.ofLp : ℝ³ → Fin 3 → ℝ) ⁻¹'
+      univ.pi fun a => Ioo (low a) (low a + g.h a) := by
+    ext x
+    simp only [tile, boxRegion, mem_ofPred_eq, mem_preimage, mem_pi, mem_univ, true_implies,
+      mem_Ioo, low, add_mul, one_mul, add_assoc]
+  have flat : ∫ x in g.tile o t, f x = ∫ y in K, f (WithLp.toLp 2 y) := by
+    rw [box, setIntegral_congr_set (s := K) (t := univ.pi fun a => Ioo (low a) (low a + g.h a))
+      (by
+        rw [show K = Icc low fun a => low a + g.h a from pi_univ_Icc _ _]
+        exact (Measure.univ_pi_Ioo_ae_eq_Icc).symm)]
+    exact (PiLp.volume_preserving_ofLp (Fin 3)).setIntegral_preimage_emb
+      (MeasurableEquiv.toLp 2 (Fin 3 → ℝ)).symm.measurableEmbedding
+        (fun y => f (WithLp.toLp 2 y)) _
+  have moved := integral_map (μ := (volume : Measure (Fin 3 → I)))
+    (φ := fun θ a => line a (θ a)) (f := fun y => f (WithLp.toLp 2 y))
+      (Measurable.of_eval fun a => (stretch a).comp (measurable_pi_apply a)).aemeasurable
+      continuous'.aestronglyMeasurable
+  rw [whole, integral_smul_measure, ENNReal.toReal_ofReal (inv_pos.mpr V_pos).le] at moved
+  simp only [place]
+  rw [← moved, flat, smul_eq_mul, mul_inv_cancel_left₀ V_pos.ne']
+
 variable {Ω : Set ℝ³} {f : ℝ³ → ℝ} {η : ℝ}
 
 /-- **A sum over the sites is at most an integral over the region**, and what the field changes over

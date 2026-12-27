@@ -109,13 +109,17 @@ end IsTestStress
 /-! ### The forces of smooth stresses and pressures -/
 
 variable (device) in
-/-- **The pairs of a force and the stress that exerts it**, for smooth stresses and pressures. -/
-noncomputable def smoothForces (axis : σ → Fin 3) : Submodule ℝ device.VelocityField where
-  carrier := {E | ∃ S q, device.IsTestStress axis S ∧ device.untied.IsTestSolute 0 q ∧
+/-- **The pairs of a force and the stress that exerts it**, for smooth stresses and for smooth
+pressures that are zero in all ports but those of `T`. -/
+noncomputable def smoothForces (axis : σ → Fin 3) (T : Set σ) :
+    Submodule ℝ device.VelocityField where
+  carrier := {E | ∃ S q P, device.IsTestStress axis S ∧ ((∀ i ∉ T, P i = 0) ∧
+    device.untied.IsTestSolute P q) ∧
     E.fst =ᵐ[device.volume] device.Ω.indicator (fun x => ∇ q x - stressDiv S x) ∧
       E.snd =ᵐ[device.volume] device.Ω.indicator S}
   zero_mem' := by
-    refine ⟨0, 0, ⟨contDiff_const, .zero, by simp⟩, ⟨contDiff_const, .zero, 0, by simp⟩, ?_, ?_⟩
+    refine ⟨0, 0, 0, ⟨contDiff_const, .zero, by simp⟩,
+      ⟨fun _ _ => rfl, contDiff_const, .zero, 0, by simp⟩, ?_, ?_⟩
     · refine (Lp.coeFn_zero _ _ _).trans (.of_forall fun x => ?_)
       have flat : ∇ (0 : ℝ³ → ℝ) x = 0 := gradient_const x 0
       have none : stressDiv 0 x = 0 := by simp [stressDiv]
@@ -126,10 +130,12 @@ noncomputable def smoothForces (axis : σ → Fin 3) : Submodule ℝ device.Velo
         rfl
     · exact (Lp.coeFn_zero _ _ _).trans (.of_forall fun x => by simp)
   add_mem' := by
-    rintro E E' ⟨S, q, stress, solute, first, second⟩ ⟨S', q', stress', solute', first', second'⟩
+    rintro E E' ⟨S, q, P, stress, ⟨off, solute⟩, first, second⟩
+      ⟨S', q', P', stress', ⟨off', solute'⟩, first', second'⟩
     have whole := solute.combine solute' 1 1
-    simp only [one_smul, smul_zero, add_zero] at whole
-    refine ⟨S + S', q + q', stress.add stress', whole, ?_, ?_⟩
+    simp only [one_smul] at whole
+    refine ⟨S + S', q + q', P + P', stress.add stress',
+      ⟨fun i i_mem => by simp [off i i_mem, off' i i_mem], whole⟩, ?_, ?_⟩
     · filter_upwards [first, first', Lp.coeFn_add E.fst E'.fst] with x same same' sum
       refine sum.trans ?_
       rw [Pi.add_apply, same, same']
@@ -145,10 +151,11 @@ noncomputable def smoothForces (axis : σ → Fin 3) : Submodule ℝ device.Velo
       rw [Pi.add_apply, same, same', indicator_add']
       rfl
   smul_mem' := by
-    rintro a E ⟨S, q, stress, solute, first, second⟩
+    rintro a E ⟨S, q, P, stress, ⟨off, solute⟩, first, second⟩
     have whole := solute.combine solute a 0
-    simp only [zero_smul, smul_zero, add_zero] at whole
-    refine ⟨a • S, a • q, stress.const_smul a, whole, ?_, ?_⟩
+    simp only [zero_smul, add_zero] at whole
+    refine ⟨a • S, a • q, a • P, stress.const_smul a,
+      ⟨fun i i_mem => by simp [off i i_mem], whole⟩, ?_, ?_⟩
     · filter_upwards [first, Lp.coeFn_smul a E.fst] with x same scaled
       refine scaled.trans ?_
       rw [Pi.smul_apply, same]
@@ -221,12 +228,15 @@ private theorem setIntegral_sq_le_of_add {F : Type*} [NormedAddCommGroup F] [Inn
     linarith
 
 /-- What does no work against smooth forces, with its gradient turned around, clings weakly to the
-walls. -/
-private theorem clingsWeakly_of_orthogonal {W : device.VelocityField}
-    (orthogonal : W ∈ (device.smoothForces axis)ᗮ) :
-    device.ClingsWeakly axis (WithLp.toLp 2 (W.fst, -W.snd)) := by
-  have none {S : ℝ³ → VelocityGradient} {q : ℝ³ → ℝ} (stress : device.IsTestStress axis S)
-      (solute : device.untied.IsTestSolute 0 q) :
+walls, and does no work against a pressure in the ports of `T`. -/
+private theorem clingsWeakly_of_orthogonal {T : Set σ} {W : device.VelocityField}
+    (orthogonal : W ∈ (device.smoothForces axis T)ᗮ) :
+    device.ClingsWeakly axis (WithLp.toLp 2 (W.fst, -W.snd)) ∧
+      ∀ q P, (∀ i ∉ T, P i = 0) → device.untied.IsTestSolute P q →
+        ∫ x in device.Ω, ⟪∇ q x, W.fst x⟫ = 0 := by
+  have none {S : ℝ³ → VelocityGradient} {q : ℝ³ → ℝ} {P : σ → ℝ}
+      (stress : device.IsTestStress axis S) (off : ∀ i ∉ T, P i = 0)
+      (solute : device.untied.IsTestSolute P q) :
       ∫ x in device.Ω, ⟪∇ q x - stressDiv S x, W.fst x⟫ + ⟪S x, W.snd x⟫ = 0 := by
     have rise : Continuous (∇ q) := (contDiff_gradient solute.smooth).continuous
     have rise_compact : HasCompactSupport (∇ q) :=
@@ -238,18 +248,25 @@ private theorem clingsWeakly_of_orthogonal {W : device.VelocityField}
     have second := IsTestVelocity.memLp_indicator (device := device) stress.smooth.continuous
       stress.compact
     let E : device.VelocityField := WithLp.toLp 2 (first.toLp, second.toLp)
-    have E_mem : E ∈ device.smoothForces axis :=
-      ⟨S, q, stress, solute, first.coeFn_toLp, second.coeFn_toLp⟩
+    have E_mem : E ∈ device.smoothForces axis T :=
+      ⟨S, q, P, stress, ⟨off, solute⟩, first.coeFn_toLp, second.coeFn_toLp⟩
     rw [← inner_eq_setIntegral (E := E) first.coeFn_toLp second.coeFn_toLp]
     exact (Submodule.mem_orthogonal _ _).mp orthogonal E E_mem
   have negated : ∀ᵐ x ∂MeasureTheory.volume.restrict device.Ω, (-W.snd) x = -W.snd x := by
     rw [← device.restrict_volume]
     exact ae_restrict_of_ae (Lp.coeFn_neg W.snd)
-  constructor
+  have pressed (q : ℝ³ → ℝ) (P : σ → ℝ) (off : ∀ i ∉ T, P i = 0)
+      (solute : device.untied.IsTestSolute P q) : ∫ x in device.Ω, ⟪∇ q x, W.fst x⟫ = 0 := by
+    have still : device.IsTestStress axis (0 : ℝ³ → VelocityGradient) :=
+      ⟨contDiff_const, .zero, by simp⟩
+    have work := none still off solute
+    have flat (x : ℝ³) : stressDiv 0 x = 0 := by simp [stressDiv]
+    simpa [flat] using work
+  refine ⟨⟨?_, fun q solute => pressed q 0 (fun _ _ => rfl) solute⟩, pressed⟩
   · intro S stress
     have nothing : device.untied.IsTestSolute 0 (0 : ℝ³ → ℝ) :=
       ⟨contDiff_const, .zero, 0, by simp⟩
-    have work := none stress nothing
+    have work := none stress (fun _ _ => rfl) nothing
     have flat (x : ℝ³) : ∇ (0 : ℝ³ → ℝ) x = 0 := gradient_const x 0
     rw [← neg_eq_zero, ← integral_neg]
     refine Eq.trans (integral_congr_ae ?_) work
@@ -257,23 +274,21 @@ private theorem clingsWeakly_of_orthogonal {W : device.VelocityField}
     change -(⟪S x, (-W.snd) x⟫ + ⟪stressDiv S x, W.fst x⟫) = _
     rw [x_eq, inner_neg_right, flat, zero_sub, inner_neg_left]
     ring
-  · intro q solute
-    have still : device.IsTestStress axis (0 : ℝ³ → VelocityGradient) :=
-      ⟨contDiff_const, .zero, by simp⟩
-    have work := none still solute
-    have flat (x : ℝ³) : stressDiv 0 x = 0 := by simp [stressDiv]
-    simpa [flat] using work
 
-/-- **Smooth fields come near a weak flow** in a snug device: a test velocity near its motion, and a
-stress and a pressure that nearly balance the forces and whose stress is near the gradient. -/
-theorem IsWeakFlow.exists_smoothed {P : σ → ℝ} {d : ℝ³ → ℝ} {s : ℝ³ → ℝ³} {U : device.VelocityField}
-    (flow : device.IsWeakFlow P d s U) (snug : device.IsSnug axis)
+/-- **Smooth fields come near a weak flow** in a snug device: a stress and a pressure that nearly
+balance the forces, with a stress near the gradient, together with every test velocity that is near
+the motion. The pressure stands at that of each port that holds one, and at some level in the ports
+of `T`, which state a speed. -/
+theorem IsWeakFlow.exists_smoothed [DecidableEq σ] {T : Finset σ} {P : σ → ℝ} {d : ℝ³ → ℝ}
+    {s : ℝ³ → ℝ³} {U : device.VelocityField}
+    (flow : device.IsWeakFlow T P d s U) (snug : device.IsSnug axis)
     (bounded : Bornology.IsBounded device.Ω) (continuous_d : ContinuousOn d (closure device.Ω))
     (continuous_s : ContinuousOn s (closure device.Ω)) {ε : ℝ} (ε_pos : 0 < ε) :
-    ∃ (φ : ℝ³ → ℝ³) (S : ℝ³ → VelocityGradient) (π : ℝ³ → ℝ)
-      (fields : device.Smoothed axis P φ S π), ‖U - fields.test.toMotion‖ ≤ ε ∧
-        ∫ x in device.Ω, ‖imbalance d s φ S π x‖ ^ 2 ≤ ε ∧
-          ∫ x in device.Ω, ‖velocityGradient φ x - S x‖ ^ 2 ≤ ε := by
+    ∃ (S : ℝ³ → VelocityGradient) (π : ℝ³ → ℝ) (P' : σ → ℝ), device.IsTestStress axis S ∧
+      device.untied.IsTestSolute P' π ∧ (∀ i ∉ T, P' i = P i) ∧ ∃ r > 0, ∀ {φ : ℝ³ → ℝ³}
+        (test : device.IsTestVelocity φ), ‖U - test.toMotion‖ < r →
+          ∫ x in device.Ω, ‖imbalance d s φ S π x‖ ^ 2 ≤ ε ∧
+            ∫ x in device.Ω, ‖velocityGradient φ x - S x‖ ^ 2 ≤ ε := by
   have compact : IsCompact (closure device.Ω) := bounded.isCompact_closure
   have measurable : MeasurableSet device.Ω := device.open_Ω.measurableSet
   obtain ⟨ψ, stands, balance⟩ := flow.balance
@@ -312,13 +327,26 @@ theorem IsWeakFlow.exists_smoothed {P : σ → ℝ} {d : ℝ³ → ℝ} {s : ℝ
     by_cases x_mem : x ∈ device.Ω <;> simp [x_mem, f]
   have G_mem : MemLp (device.Ω.indicator U.snd) 2 device.volume :=
     (Lp.memLp U.snd).indicator measurable.nullMeasurableSet
-  let T : device.VelocityField := WithLp.toLp 2 (f_mem.toLp, G_mem.toLp)
-  have near : T ∈ (device.smoothForces axis).topologicalClosure := by
+  let M : device.VelocityField := WithLp.toLp 2 (f_mem.toLp, G_mem.toLp)
+  have near : M ∈ (device.smoothForces axis (T : Set σ)).topologicalClosure := by
     rw [← Submodule.orthogonal_orthogonal_eq_closure]
     refine (Submodule.mem_orthogonal _ _).mpr fun W W_mem => ?_
-    obtain ⟨V, V_mem, first, second⟩ := snug _ (clingsWeakly_of_orthogonal W_mem)
+    obtain ⟨weakly, unpressed⟩ := clingsWeakly_of_orthogonal W_mem
+    obtain ⟨V, V_mem, first, second⟩ := snug _ weakly
+    have first' : V.fst =ᵐ[MeasureTheory.volume.restrict device.Ω] W.fst := first
     rw [real_inner_comm, inner_eq_setIntegral f_mem.coeFn_toLp G_mem.coeFn_toLp]
-    have still := balance V V_mem
+    have still := balance V V_mem fun i i_mem => by
+      by_cases some : ∃ χ, device.untied.IsTestSolute (Pi.single i 1) χ
+      · obtain ⟨χ, one⟩ := some
+        rw [entering_of_mem_clinging one V_mem, neg_eq_zero,
+          ← unpressed χ _ (fun k k_notMem => Pi.single_eq_of_ne
+            (by rintro rfl; exact k_notMem i_mem) _) one]
+        exact integral_congr_ae (first'.mono fun x x_eq => by simp only [x_eq])
+      · -- without such a field nothing is said of the port
+        have none : ¬(device.untied.solutes (Pi.single i 1)).Nonempty := fun ⟨q, q_mem⟩ => by
+          obtain ⟨q', ⟨φ, test, -⟩⟩ := closure_nonempty_iff.mp ⟨q, q_mem⟩
+          exact some ⟨φ, test⟩
+        simp [entering, mark, none]
     rw [← neg_eq_zero, ← integral_neg]
     refine Eq.trans (integral_congr_ae ?_) still
     have negated : ∀ᵐ x ∂MeasureTheory.volume.restrict device.Ω, (-W.snd) x = -W.snd x := by
@@ -341,26 +369,26 @@ theorem IsWeakFlow.exists_smoothed {P : σ → ℝ} {d : ℝ³ → ℝ} {s : ℝ
     have square : r ^ 2 ≤ r := by nlinarith
     exact (mul_le_mul_of_nonneg_right c_le (sq_nonneg r)).trans
       ((mul_le_mul_of_nonneg_left square (by positivity)).trans small)
-  obtain ⟨E, ⟨S, q, stress, solute, first, second⟩, E_near⟩ :=
+  obtain ⟨E, ⟨S, q, Q, stress, ⟨off, solute⟩, first, second⟩, E_near⟩ :=
     Metric.mem_closure_iff.mp near r r_pos
-  obtain ⟨_, ⟨φ, test, rfl⟩, U_near⟩ := Metric.mem_closure_iff.mp flow.clings r r_pos
-  rw [dist_eq_norm] at E_near U_near
-  have pressure : device.untied.IsTestSolute P (ψ + q) := by
+  rw [dist_eq_norm] at E_near
+  have pressure : device.untied.IsTestSolute (P + Q) (ψ + q) := by
     have whole := stands.combine solute 1 1
-    simpa only [one_smul, add_zero] using whole
-  refine ⟨φ, S, ψ + q, ⟨test, stress, pressure⟩, U_near.le.trans (min_le_left _ _), ?_, ?_⟩
+    simpa only [one_smul] using whole
+  refine ⟨S, ψ + q, P + Q, stress, pressure, fun i i_notMem => by simp [off i i_notMem], r, r_pos,
+    fun {φ} test U_near => ⟨?_, ?_⟩⟩
   all_goals
     have restricted {p : ℝ³ → Prop} (holds : ∀ᵐ x ∂device.volume, p x) :
         ∀ᵐ x ∂MeasureTheory.volume.restrict device.Ω, p x := by
       rw [← device.restrict_volume]
       exact ae_restrict_of_ae holds
-  · refine (setIntegral_sq_le_of_add (T - E).fst (U - test.toMotion).fst (c := max D 0)
+  · refine (setIntegral_sq_le_of_add (M - E).fst (U - test.toMotion).fst (c := max D 0)
       ((norm_pace_le _).trans E_near.le) ((norm_pace_le _).trans U_near.le) ?_).trans
         (r_small _ (by linarith))
-    filter_upwards [ae_restrict_mem measurable, restricted (Lp.coeFn_sub T.fst E.fst),
+    filter_upwards [ae_restrict_mem measurable, restricted (Lp.coeFn_sub M.fst E.fst),
       restricted (Lp.coeFn_sub U.fst test.toMotion.fst), restricted f_mem.coeFn_toLp,
       restricted first, restricted test.coeFn_fst] with x x_mem x₁ x₂ x₃ x₄ x₅
-    have x₁ : (T - E).fst x = f x - (∇ q x - stressDiv S x) := by
+    have x₁ : (M - E).fst x = f x - (∇ q x - stressDiv S x) := by
       refine x₁.trans ?_
       rw [Pi.sub_apply, x₄, indicator_of_mem x_mem]
       exact congrArg (· - _) (x₃.trans (indicator_of_mem x_mem _))
@@ -371,7 +399,7 @@ theorem IsWeakFlow.exists_smoothed {P : σ → ℝ} {d : ℝ³ → ℝ} {s : ℝ
       simp only [gradient, fderiv_add (stands.smooth.differentiable (by simp) x)
         (solute.smooth.differentiable (by simp) x), map_add]
     have split : imbalance d s φ S (ψ + q) x =
-        -((T - E).fst x + d x • (U - test.toMotion).fst x) := by
+        -((M - E).fst x + d x • (U - test.toMotion).fst x) := by
       rw [x₁, x₂, imbalance, rise_add]
       simp only [f, smul_sub]
       abel
@@ -380,20 +408,20 @@ theorem IsWeakFlow.exists_smoothed {P : σ → ℝ} {d : ℝ³ → ℝ} {s : ℝ
     rw [norm_smul]
     exact mul_le_mul_of_nonneg_right ((D_le x (subset_closure x_mem)).trans (le_max_left _ _))
       (norm_nonneg _)
-  · refine (setIntegral_sq_le_of_add (T - E).snd (U - test.toMotion).snd (c := 1)
+  · refine (setIntegral_sq_le_of_add (M - E).snd (U - test.toMotion).snd (c := 1)
       ((norm_slope_le _).trans E_near.le) ((norm_slope_le _).trans U_near.le) ?_).trans
         (r_small _ (by nlinarith [sq_nonneg (max D 0)]))
-    filter_upwards [ae_restrict_mem measurable, restricted (Lp.coeFn_sub T.snd E.snd),
+    filter_upwards [ae_restrict_mem measurable, restricted (Lp.coeFn_sub M.snd E.snd),
       restricted (Lp.coeFn_sub U.snd test.toMotion.snd), restricted G_mem.coeFn_toLp,
       restricted second, restricted test.coeFn_snd] with x x_mem x₁ x₂ x₃ x₄ x₅
-    have x₁ : (T - E).snd x = U.snd x - S x := by
+    have x₁ : (M - E).snd x = U.snd x - S x := by
       refine x₁.trans ?_
       rw [Pi.sub_apply, x₄, indicator_of_mem x_mem]
       exact congrArg (· - _) (x₃.trans (indicator_of_mem x_mem _))
     have x₂ : (U - test.toMotion).snd x = U.snd x - velocityGradient φ x := by
       refine x₂.trans ?_
       rw [Pi.sub_apply, x₅, indicator_of_mem x_mem]
-    have split : velocityGradient φ x - S x = (T - E).snd x - (U - test.toMotion).snd x := by
+    have split : velocityGradient φ x - S x = (M - E).snd x - (U - test.toMotion).snd x := by
       rw [x₁, x₂]
       abel
     rw [split, one_mul]

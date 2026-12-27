@@ -215,27 +215,6 @@ theorem abs_sum_sub_integral_le (h_pos : ∀ a, 0 < g.h a)
   rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← mul_assoc]
   exact mul_le_mul_of_nonneg_right (card_mul_le h_pos bounded inside) (by positivity)
 
-/-- Finitely many smooth fields have one bound, and change little over one distance. -/
-private theorem exists_common {Φ : Set (ℝ³ → ℝ³)} (finite : Φ.Finite)
-    (tests : ∀ φ ∈ Φ, device.IsTestVelocity φ) {η : ℝ} (η_pos : 0 < η) :
-    ∃ A ≥ 0, ∃ δ > 0, ∀ φ ∈ Φ, (∀ x, ‖φ x‖ ≤ A) ∧ ∀ x y, dist x y ≤ δ → ‖φ x - φ y‖ ≤ η := by
-  have bounds : ∀ᶠ A : ℝ in atTop, ∀ φ ∈ Φ, ∀ x, ‖φ x‖ ≤ A :=
-    (eventually_all_finite finite).mpr fun φ φ_mem => by
-      have test := tests φ φ_mem
-      obtain ⟨A, le⟩ := test.compact.exists_bound_of_continuous test.smooth.continuous
-      exact (eventually_ge_atTop A).mono fun B B_ge x => (le x).trans B_ge
-  have steady : ∀ᶠ δ : ℝ in 𝓝[>] 0, ∀ φ ∈ Φ, ∀ x y, dist x y ≤ δ → ‖φ x - φ y‖ ≤ η :=
-    (eventually_all_finite finite).mpr fun φ φ_mem => by
-      have test := tests φ φ_mem
-      obtain ⟨δ, δ_pos, near⟩ := Metric.uniformContinuous_iff.mp
-        (test.compact.uniformContinuous_of_continuous test.smooth.continuous) η η_pos
-      filter_upwards [Ioo_mem_nhdsGT δ_pos] with δ' δ'_mem x y close
-      rw [← dist_eq_norm]
-      exact (near (close.trans_lt δ'_mem.2)).le
-  obtain ⟨A, A_nonneg, le⟩ := ((eventually_ge_atTop 0).and bounds).exists
-  obtain ⟨δ, δ_pos, near⟩ := ((eventually_mem_nhdsWithin (a := (0 : ℝ))).and steady).exists
-  exact ⟨A, A_nonneg, δ, δ_pos, fun φ φ_mem => ⟨le φ φ_mem, near φ φ_mem⟩⟩
-
 variable {X : Type*} {axis : σ → Fin 3} {kernel : Kernel device} {rod : Rod}
 
 /-- What a cell reads of a test velocity, one part at a time. -/
@@ -289,7 +268,8 @@ private theorem norm_siteRead_sub_le (h_pos : ∀ a, 0 < g.h a)
     have part (y z : ℝ³) (close : dist y z ≤ ∑ a, g.h a) : |φ y b.1 - φ z b.1| ≤ η :=
       (PiLp.norm_apply_le (φ y - φ z) b.1).trans (steady y z close)
     have first := abs_faceMean_sub_le (A₀ := A) isClosed_closure.measurableSet
-      (laid.meets h_pos test) (fun a => (by fun_prop : Continuous fun x => φ x a).continuousOn)
+      (laid.meets h_pos fun _ => test.eq_zero)
+      (fun a => (by fun_prop : Continuous fun x => φ x a).continuousOn)
       (fun a x _ => (PiLp.norm_apply_le (φ x) a).trans (φ_le x)) i b (ω := η) fun θ _ =>
         part _ _ (dist_le_of_mem_closure_tile h_pos (placeIn_mem_closure_tile h_pos i.1 θ)
           (center_mem i))
@@ -338,13 +318,13 @@ private theorem norm_siteRead_sub_le (h_pos : ∀ a, 0 < g.h a)
   refine (abs_add_three _ _ _).trans (add_le_add (add_le_add one (two.trans (le_of_eq ?_))) three)
   ring
 
-/-- **What a cell reads follows the velocities it reads.** For finitely many test velocities there
+/-- **What a cell reads follows the velocities it reads.** For a family of test velocities there
 is one `δ`, such that on every grid with a spacing of at most `δ` a cell reads of any velocities on
 the faces what it reads of a flow, up to `ε` and in proportion to how far both are from one of the
 test velocities. The `δ` serves for every kernel that is nowhere above `W`. -/
 theorem exists_norm_siteRead_sub_le (bounded : Bornology.IsBounded device.Ω)
     {W : ℝ} (W_nonneg : 0 ≤ W) :
-    ∃ K ≥ 0, ∀ {Φ : Set (ℝ³ → ℝ³)}, Φ.Finite → (∀ φ ∈ Φ, device.IsTestVelocity φ) → ∀ ε > 0,
+    ∃ K ≥ 0, ∀ {Φ : Set (ℝ³ → ℝ³)}, device.IsTestFamily Φ → ∀ ε > 0,
       ∃ δ > 0, ∀ φ ∈ Φ, ∀ (test : device.IsTestVelocity φ) {g : FluidGrid ℝ} {o : ℝ³} {P : σ → ℝ}
         {held : g.shape.Face → ℝ}, (∀ a, 0 < g.h a) → ∑ a, g.h a ≤ δ →
           g.IsLaidOver o device axis P held → ∀ (kernel : Kernel device) (rod : Rod)
@@ -357,14 +337,15 @@ theorem exists_norm_siteRead_sub_le (bounded : Bornology.IsBounded device.Ω)
   have v_nonneg : 0 ≤ v := measureReal_nonneg
   set D : ℝ := √(device.volume.real univ)
   let K : ℝ := 3 * ((W + 1) * √v + W * D)
-  refine ⟨K, by positivity, fun {Φ} finite tests ε ε_pos => ?_⟩
+  refine ⟨K, by positivity, fun {Φ} family ε ε_pos => ?_⟩
   let η : ℝ := min (1 / 2) (ε / (12 * (v * W + 1)))
   have η_pos : 0 < η := by positivity
   have η_small : v * W * η ≤ ε / 12 := by
     refine (mul_le_mul (by linarith : v * W ≤ v * W + 1) (min_le_right _ _) η_pos.le
       (by positivity)).trans_eq ?_
     field_simp
-  obtain ⟨A, A_nonneg, δ₁, δ₁_pos, common⟩ := exists_common finite tests η_pos
+  obtain ⟨A, A_nonneg, φ_le⟩ := family.bounded
+  obtain ⟨δ₁, δ₁_pos, φ_steady⟩ := family.steady η η_pos
   let C : ℝ := (v + W) * (A + 1)
   have C_nonneg : 0 ≤ C := by positivity
   let δ₂ : ℝ := ε / (6 * (C + 1))
@@ -375,10 +356,9 @@ theorem exists_norm_siteRead_sub_le (bounded : Bornology.IsBounded device.Ω)
     field_simp
   refine ⟨min δ₁ (min δ₂ 1), by positivity, fun φ φ_mem test {g o P held} h_pos h_le laid kernel
     rod p w_le weighs U u => ?_⟩
-  obtain ⟨φ_le, φ_steady⟩ := common φ φ_mem
   refine (norm_siteRead_sub_le h_pos bounded laid test W_nonneg w_le (by positivity)
-    ((min_le_right _ _).trans (min_le_right _ _)) weighs φ_le η_pos.le (min_le_left _ _)
-    (fun x y close => φ_steady x y (close.trans (h_le.trans (min_le_left _ _)))) le_rfl
+    ((min_le_right _ _).trans (min_le_right _ _)) weighs (φ_le φ φ_mem) η_pos.le (min_le_left _ _)
+    (fun x y close => φ_steady φ φ_mem x y (close.trans (h_le.trans (min_le_left _ _)))) le_rfl
     le_rfl).trans ?_
   have first : min δ₁ (min δ₂ 1) * C ≤ ε / 6 := (mul_comm _ _).trans_le ((mul_le_mul_of_nonneg_left
     ((min_le_right _ _).trans (min_le_left _ _)) C_nonneg).trans δ₂_small)
@@ -396,7 +376,8 @@ theorem exists_norm_siteRead_sub_le (bounded : Bornology.IsBounded device.Ω)
 a cell whose weights are those of the kernel up to `δ` reads the velocity within `ε`, and what the
 errors `e` of the drag, the force, and the solve add, in proportion to `e`. The device must be snug,
 and may have corners at which the flow has no greatest slope. -/
-theorem reads_converge [TopologicalSpace X] [CompactSpace X] (snug : device.IsSnug axis)
+theorem reads_converge [TopologicalSpace X] [CompactSpace X] [DecidableEq σ] {T : Finset σ}
+    (snug : device.IsSnug axis)
     (bounded : Bornology.IsBounded device.Ω) (few : {i | (device.port i).Nonempty}.Finite)
     (closed : ∀ i, IsCompact (device.port i))
     (apart : ∀ i k, i ≠ k → Disjoint (device.port i) (device.port k))
@@ -404,12 +385,13 @@ theorem reads_converge [TopologicalSpace X] [CompactSpace X] (snug : device.IsSn
     {u : X → device.VelocityField} (continuous_P : ∀ i, Continuous fun t => P t i)
     (continuous_d : ContinuousOn (fun z : X × ℝ³ => d z.1 z.2) (univ ×ˢ closure device.Ω))
     (continuous_s : ContinuousOn (fun z : X × ℝ³ => s z.1 z.2) (univ ×ˢ closure device.Ω))
-    (continuous_u : Continuous u) (flow : ∀ t, device.IsWeakFlow (P t) (d t) (s t) (u t))
+    (continuous_u : Continuous u) (flow : ∀ t, device.IsWeakFlow T (P t) (d t) (s t) (u t))
     (kernel : Kernel device) {H W : ℝ} (H_pos : 0 < H) (W_nonneg : 0 ≤ W) :
     ∃ F ≥ 0, ∀ ε > 0, ∃ δ > 0, ∀ t, ∀ {g : FluidGrid ℝ} {o : ℝ³} {drag held : g.shape.Face → ℝ}
       {pushes : Fin 3 → g.shape.Sites → ℝ} {e : ℝ} {U : g.shape.Face → ℝ}
-      {Q : g.shape.Sites → ℝ}, 0 ≤ e →
-        g.IsSolveOver o device axis (P t) (d t) (s t) drag held pushes 0 H δ e U Q →
+      {Q : g.shape.Sites → ℝ} {P' : σ → ℝ}, 0 ≤ e →
+        g.IsDriven o device T (P t) (fun i => device.entering i (u t).fst) P' U →
+        g.IsSolveOver o device axis P' (d t) (s t) drag held pushes 0 H δ e U Q →
           ∀ (rod : Rod) (p : g.FluidSite → ℝ), (∀ x, kernel.w rod x ≤ W) →
             g.Weighs o device (kernel.w rod) δ p →
               ‖g.siteRead p U - kernel.read rod (u t).fst‖ ≤ ε + F * e := by
@@ -426,16 +408,16 @@ theorem reads_converge [TopologicalSpace X] [CompactSpace X] (snug : device.IsSn
     refine (mul_le_mul_of_nonneg_right (by linarith : K ≤ K + 1) r_pos.le).trans_eq ?_
     simp only [r]
     field_simp
-  obtain ⟨δ₁, δ₁_pos, Φ, finite, tests, near⟩ :=
+  obtain ⟨δ₁, δ₁_pos, Φ, family, near⟩ :=
     solved (min r (r ^ 2 / (2 * H ^ 2))) (by positivity)
-  obtain ⟨δ₂, δ₂_pos, read⟩ := reads finite tests (ε / 2) (half_pos ε_pos)
-  refine ⟨min δ₁ δ₂, by positivity, fun t {g o drag held pushes e U Q} e_nonneg solve rod p w_le
-    weighs => ?_⟩
+  obtain ⟨δ₂, δ₂_pos, read⟩ := reads family (ε / 2) (half_pos ε_pos)
+  refine ⟨min δ₁ δ₂, by positivity, fun t {g o drag held pushes e U Q P'} e_nonneg driven solve rod
+    p w_le weighs => ?_⟩
   obtain ⟨φ, φ_mem, test, φ_near, error⟩ := near t
   have h_pos := solve.h_pos
   have root : √((∏ a, g.h a) * ∑ x, (U x - g.faceMean o (fun a x => φ x a) x) ^ 2) ≤
       r + √F' * e := by
-    have energy := error e_nonneg { solve with h_le := solve.h_le.trans (min_le_left _ _) }
+    have energy := error e_nonneg driven { solve with h_le := solve.h_le.trans (min_le_left _ _) }
     simp only [Pi.zero_apply, mul_zero, Finset.sum_const_zero, add_zero] at energy
     replace energy := energy.trans (add_le_add_left (min_le_right _ _) _)
     refine Real.sqrt_le_iff.mpr ⟨by positivity, (solve.sum_sq_le (v := U - g.faceMean o _)

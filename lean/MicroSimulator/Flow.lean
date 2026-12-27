@@ -14,6 +14,7 @@ public import MicroSimulator.Flow.Resolved.DiscretePoiseuille
 public import MicroSimulator.Flow.Resolved.Divergence
 public import MicroSimulator.Flow.Resolved.FaceMean
 public import MicroSimulator.Flow.Resolved.Forcing
+public import MicroSimulator.Flow.Resolved.Inflow
 public import MicroSimulator.Flow.Resolved.Momentum
 public import MicroSimulator.Flow.Resolved.Poincare
 public import MicroSimulator.Flow.Resolved.PressureOperator
@@ -41,7 +42,9 @@ public import MicroSimulator.Flow.Steady.Driven
 public import MicroSimulator.Flow.Steady.Resistance
 public import MicroSimulator.Flow.Steady.Slab
 public import MicroSimulator.Flow.Steady.Straight
+public import MicroSimulator.Flow.Stokes.Blend
 public import MicroSimulator.Flow.Stokes.Blocks
+public import MicroSimulator.Flow.Stokes.Carriers
 public import MicroSimulator.Flow.Stokes.ChannelFields
 public import MicroSimulator.Flow.Stokes.Displaced
 public import MicroSimulator.Flow.Stokes.Equation
@@ -70,7 +73,9 @@ Where two walls meet at an edge that points into the fluid the flow is not smoot
 Its error is a stress between the faces, `Stress`, whose squares add up to integrals over the
 device, `Tiles`. `Stokes.Snug` proves that such fields come near every weak flow, `Stokes.WeakFlow`,
 if one property of the device holds, and `Resolved.WeakConvergence` concludes that the solver
-converges to it. A device has the property if its walls can be drawn off the fluid,
+converges to it. Where a port states a speed, the smooth fields are blended so that they bring in
+the same, `Stokes.Blend` and `Stokes.Carriers`, and `Resolved.Inflow` proves that their means over
+the faces do too. A device has the property if its walls can be drawn off the fluid,
 `Stokes.Squeeze`: a motion is continued through the ports, `Mirror`, read at places that are moved a
 little, `Displaced`, and smoothed, `Smear`. `Stokes.Sides` finds how to draw them off wherever each
 wall is entered from one side at most along every axis, and `Stokes.Blocks` reduces that, for a

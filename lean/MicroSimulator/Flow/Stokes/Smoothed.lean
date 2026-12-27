@@ -108,15 +108,18 @@ def LiesAcross (axis : σ → Fin 3) : Prop :=
   ∀ i, ∀ x ∈ device.port i, x ∉ closure device.wall →
     ∃ k : ℝ, (EuclideanSpace.single (axis i) 1 : ℝ³) = k • device.n x
 
+/-- A test velocity is nothing at a wall. -/
+theorem IsTestVelocity.eq_zero {φ : ℝ³ → ℝ³} (test : device.IsTestVelocity φ) {x : ℝ³}
+    (walled : x ∈ closure device.wall) : φ x = 0 :=
+  image_eq_zero_of_notMem_tsupport fun near => disjoint_left.mp test.no_slip near walled
+
 /-- A test velocity runs along the axis of a port. -/
 theorem IsTestVelocity.apply_eq_zero {axis : σ → Fin 3} {φ : ℝ³ → ℝ³}
     (test : device.IsTestVelocity φ)
     (lies : device.LiesAcross axis) {i : σ} {x : ℝ³} (x_mem : x ∈ device.port i) {a : Fin 3}
     (ne : a ≠ axis i) : φ x a = 0 := by
   by_cases walled : x ∈ closure device.wall
-  · have none : φ x = 0 := image_eq_zero_of_notMem_tsupport fun near =>
-      disjoint_left.mp test.no_slip near walled
-    simp [none]
+  · simp [test.eq_zero walled]
   obtain ⟨k, k_eq⟩ := lies i x x_mem walled
   obtain ⟨e, e_eq⟩ := test.normal i x x_mem
   have along := congrArg (· a) k_eq

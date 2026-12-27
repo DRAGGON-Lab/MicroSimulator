@@ -41,13 +41,17 @@ An element of `J` is a place where a cell reads the flow, by a kernel of its own
 at several places, such as to either side of it, where the difference turns the cell. Such a place
 has no drag. -/
 structure Stirring (J E : Type*) [Fintype J] [NormedAddCommGroup E] [NormedSpace ℝ E] {σ : Type*}
-    (device : Device σ) (kernel : J → Kernel device) (T : ℝ) where
+    [DecidableEq σ] (device : Device σ) (kernel : J → Kernel device) (T : ℝ) where
   /-- the course of the state -/
   z : ℝ → E
   /-- the flow -/
   u : ℝ → device.VelocityField
-  /-- the pressures of the ports -/
+  /-- the ports that state how much enters, and no pressure -/
+  stating : Finset σ
+  /-- the pressures of the others -/
   P : ℝ → σ → ℝ
+  /-- how much enters where a port states it, a volume for each unit of time -/
+  stated : ℝ → σ → ℝ
   /-- what each cell reads of the flow -/
   seen : ℝ → J → ℝ³
   /-- the shape and the place of a cell -/
@@ -91,8 +95,11 @@ structure Stirring (J E : Type*) [Fintype J] [NormedAddCommGroup E] [NormedSpace
   /-- nor have the pressures -/
   continuous_P : ∀ i, ContinuousOn (fun t => P t i) (Icc 0 T)
   /-- the flow is that of the ports, of the drag of the cells, and of their push -/
-  flow : ∀ t ∈ Icc 0 T, device.IsWeakFlow (P t) (fun x => ∑ c, ζ c (z t) * weight c (z t) x / μ)
+  flow : ∀ t ∈ Icc 0 T, device.IsWeakFlow stating (P t)
+    (fun x => ∑ c, ζ c (z t) * weight c (z t) x / μ)
     (fun x => ∑ c, (ζ c (z t) * weight c (z t) x / μ) • give c (z t) (seen t)) (u t)
+  /-- as much enters as the ports state -/
+  enters : ∀ t ∈ Icc 0 T, ∀ i ∈ stating, device.entering i (u t).fst = stated t i
   /-- the weights are those by which a cell reads -/
   weight_eq : ∀ t ∈ Icc 0 T, ∀ y, ‖y - z t‖ ≤ r → ∀ c, ∀ x ∈ device.Ω,
     (kernel c).w (rod c y) x = weight c y x
@@ -120,7 +127,8 @@ structure Stirring (J E : Type*) [Fintype J] [NormedAddCommGroup E] [NormedSpace
 
 namespace Stirring
 
-variable {J E σ : Type*} [Fintype J] [NormedAddCommGroup E] [NormedSpace ℝ E] {device : Device σ}
+variable {J E σ : Type*} [Fintype J] [NormedAddCommGroup E] [NormedSpace ℝ E] [DecidableEq σ]
+  {device : Device σ}
   {kernel : J → Kernel device} {T : ℝ} (cells : Stirring J E device kernel T) {axis : σ → Fin 3}
 
 /-- **A run of the cells and of the flow they stir** over `N` steps of length `Δt`, with errors of
@@ -140,8 +148,9 @@ structure IsRun (axis : σ → Fin 3) (g : FluidGrid ℝ) (o : ℝ³) (held : �
   h_pos : ∀ a, 0 < g.h a
   /-- the grid is fine -/
   h_le : ∑ a, g.h a ≤ d
-  /-- it is laid over the device -/
-  laid : ∀ n ≤ N, g.IsLaidOver o device axis (cells.P (n * Δt)) (held n)
+  /-- it is laid over the device, whose ports hold their pressures or bring in what they state -/
+  laid : ∀ n ≤ N, ∃ P', g.IsLaidOver o device axis P' (held n) ∧
+    g.IsDriven o device cells.stating (cells.P (n * Δt)) (cells.stated (n * Δt)) P' (U n)
   /-- there are walls at both ends of some axis -/
   sheltered : ∃ a, g.IsSheltered a ∧ (g.shape.dim a + 1) * g.h a ≤ H
   /-- the cells begin near those of the model -/
@@ -379,7 +388,8 @@ private theorem isSolveOver {D : ℝ} (D_ge : 1 ≤ D) (W_le : cells.W ≤ D) {t
     (t_mem : t ∈ Icc 0 T) (ζ_le : ∀ c, |cells.ζ c (cells.z t)| ≤ D)
     (give_le : ∀ c, ‖cells.give c (cells.z t) (cells.seen t)‖ ≤ D) {y : E}
     (near : ‖y - cells.z t‖ ≤ cells.r) {g : FluidGrid ℝ} {o : ℝ³} {held : g.shape.Face → ℝ}
-    (h_pos : ∀ a, 0 < g.h a) (laid : g.IsLaidOver o device axis (cells.P t) held) {H d δ : ℝ}
+    (h_pos : ∀ a, 0 < g.h a) {P' : σ → ℝ} (laid : g.IsLaidOver o device axis P' held)
+    {H d δ : ℝ}
     (sheltered : ∃ a, g.IsSheltered a ∧ (g.shape.dim a + 1) * g.h a ≤ H) (h_le : ∑ a, g.h a ≤ d)
     (d_le : d ≤ δ) {p : J → g.FluidSite → ℝ}
     (weighs : ∀ c, g.Weighs o device ((kernel c).w (cells.rod c y)) d (p c))
@@ -392,7 +402,7 @@ private theorem isSolveOver {D : ℝ} (D_ge : 1 ≤ D) (W_le : cells.W ≤ D) {t
         (g.force 0 held 0 x +
           g.sidesPush p (fun c => cells.ζ c y) ((∏ a, g.h a) * cells.μ) fed x)| ≤ d)
     (no_divergence : g.D *ᵥ U = 0) :
-    g.IsSolveOver o device axis (cells.P t)
+    g.IsSolveOver o device axis P'
       (fun x => ∑ c, cells.ζ c (cells.z t) * cells.weight c (cells.z t) x / cells.μ)
       (fun x => ∑ c, (cells.ζ c (cells.z t) * cells.weight c (cells.z t) x / cells.μ) •
         cells.give c (cells.z t) (cells.seen t))
@@ -657,6 +667,7 @@ private theorem ζ_le_mul_ζ {k r' ν t t' : ℝ} (k_nonneg : 0 ≤ k) (t_mem : 
   have six := mul_le_mul_of_nonneg_left (ge _ t_mem _ (near.trans r'_le)) k_nonneg
   linarith
 
+omit [DecidableEq σ] in
 /-- **What is read of an error** is bounded by what lasts of it, with a drag or without. -/
 private theorem norm_siteRead_le_lasting {g : FluidGrid ℝ} {o : ℝ³} (h_pos : ∀ a, 0 < g.h a)
     (bounded : Bornology.IsBounded device.Ω) (inside : ∀ t, g.fluid t → g.tile o t ⊆ device.Ω)
@@ -802,15 +813,18 @@ private theorem exists_solve_errors (snug : device.IsSnug axis)
         ‖v' c - cells.give c (cells.z (n * Δt)) (cells.seen (n * Δt))‖ ≤ β) :
       g.lasting M₀ (drag n) (U n - v n) ≤
         q₀ ^ 2 * (∑ c, cells.ζ c (Z n) * ‖r c‖ ^ 2 / cells.μ) + ν ^ 2 + F * (C * β + d) ^ 2 := by
+    obtain ⟨P', laid, driven⟩ := run.laid n n_le
     have solve := isSolveOver D_ge W_le (time n_le) (fun c => ((D_le _ (time n_le)).2 c).1)
-      (fun c => ((D_le _ (time n_le)).2 c).2) (near.trans r'_le) h_pos (run.laid n n_le)
+      (fun c => ((D_le _ (time n_le)).2 c).2) (near.trans r'_le) h_pos laid
         run.sheltered h_le d_le₁ (run.weighs n n_le (near.trans r'_le)) (run.p_nonneg n n_le) fed_eq
           β_le far v'_near (run.idle n n_le) (run.balance n n_le) (run.no_divergence n n_le)
     have v_eq : v n = g.faceMean o fun a x => φ ⟨n * Δt, time n_le⟩ x a := dite_eq_left n_le
     rw [v_eq]
-    refine (near_φ ⟨n * Δt, time n_le⟩ h_pos (h_le.trans d_le₁) (run.laid n n_le)).2
+    refine (near_φ ⟨n * Δt, time n_le⟩ h_pos (h_le.trans d_le₁) laid).2
       (by positivity) (run.p_nonneg n n_le) (run.p_sum_le n n_le) (p_le n_le near)
-        (ζ_nonneg n_le near) (fun x => ?_) solve
+        (ζ_nonneg n_le near) (fun x => ?_)
+          ⟨driven.holds, fun i i_mem => (driven.brings i i_mem).trans
+            (cells.enters _ (time n_le) i i_mem).symm⟩ solve
     refine (sidesDrag_le V_pos μ_pos (by positivity) (p_le n_le near) (ζ_nonneg n_le near)
       (ζ_le n_le near) x).trans ?_
     have : m * (2 * D * (cells.W + 1) / cells.μ) ≤ m * (2 * D * (2 * D) / cells.μ) := by
@@ -821,7 +835,8 @@ private theorem exists_solve_errors (snug : device.IsSnug axis)
   have reads_test {n : ℕ} (n_le : n ≤ N) (near : b n ≤ r') (c : J) :
       ‖g.siteRead (p n c) (v n) - cells.seen (n * Δt) c‖ ≤ ν + L₁ * b n := by
     have v_eq : v n = g.faceMean o fun a x => φ ⟨n * Δt, time n_le⟩ x a := dite_eq_left n_le
-    have one := (near_φ ⟨n * Δt, time n_le⟩ h_pos (h_le.trans d_le₁) (run.laid n n_le)).1
+    obtain ⟨_, laid, -⟩ := run.laid n n_le
+    have one := (near_φ ⟨n * Δt, time n_le⟩ h_pos (h_le.trans d_le₁) laid).1
       (kernel c) (cells.rod c (Z n)) (p n c) (w_le (time n_le) (near.trans r'_le) c)
         ((run.weighs n n_le (near.trans r'_le) c).mono h_pos d_le₁)
     have two := norm_read_sub_seen_le bounded (time n_le) (near.trans r'_le) c
@@ -863,7 +878,7 @@ private theorem exists_solve_errors (snug : device.IsSnug axis)
   · -- what the cells read
     refine (pi_norm_le_iff_of_nonneg (by positivity)).mpr fun c => ?_
     have error : ‖g.siteRead (p n c) (U n - v n)‖ ≤ B * a n :=
-      norm_siteRead_le_lasting h_pos bounded (run.laid n n_le).inside W_nonneg M₀_pos
+      norm_siteRead_le_lasting h_pos bounded (run.laid n n_le).choose_spec.1.inside W_nonneg M₀_pos
         (run.p_nonneg n n_le c) (p_le n_le near c) _ _
     have split : g.siteRead (p n c) (U n) - cells.seen (n * Δt) c =
         g.siteRead (p n c) (U n - v n) +

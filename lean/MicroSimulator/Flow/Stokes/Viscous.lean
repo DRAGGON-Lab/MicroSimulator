@@ -151,59 +151,76 @@ end IsTestVelocity
 
 /-! ### Motions that cling to the walls -/
 
+/-- Fluid at rest is the motion that is zero. -/
+theorem IsTestVelocity.toMotion_zero :
+    (IsTestVelocity.zero (device := device)).toMotion = 0 := by
+  refine WithLp.ofLp_injective 2 (Prod.ext (Lp.ext ?_) (Lp.ext ?_))
+  · refine EventuallyEq.trans ?_ (Lp.coeFn_zero _ _ _).symm
+    filter_upwards [(IsTestVelocity.zero (device := device)).coeFn_fst] with x x_eq
+    exact x_eq.trans (by simp)
+  · refine EventuallyEq.trans ?_ (Lp.coeFn_zero _ _ _).symm
+    filter_upwards [(IsTestVelocity.zero (device := device)).coeFn_snd] with x x_eq
+    refine x_eq.trans (indicator_apply_eq_zero.mpr fun _ => ?_)
+    ext
+    simp [velocityGradient]
+
+/-- The motions of test velocities add. -/
+theorem IsTestVelocity.toMotion_add {φ φ' : ℝ³ → ℝ³} (test : device.IsTestVelocity φ)
+    (test' : device.IsTestVelocity φ') :
+    (test.add test').toMotion = test.toMotion + test'.toMotion := by
+  refine WithLp.ofLp_injective 2 (Prod.ext (Lp.ext ?_) (Lp.ext ?_))
+  · filter_upwards [Lp.coeFn_add test.toMotion.fst test'.toMotion.fst, test.coeFn_fst,
+      test'.coeFn_fst, (test.add test').coeFn_fst] with x sum first second whole
+    refine whole.trans (Eq.trans ?_ sum.symm)
+    rw [Pi.add_apply, first, second, indicator_add']
+    rfl
+  · filter_upwards [Lp.coeFn_add test.toMotion.snd test'.toMotion.snd, test.coeFn_snd,
+      test'.coeFn_snd, (test.add test').coeFn_snd] with x sum first second whole
+    refine whole.trans (Eq.trans ?_ sum.symm)
+    have split : velocityGradient (φ + φ') = velocityGradient φ + velocityGradient φ' := by
+      funext y
+      ext j : 1
+      simp [velocityGradient, fderiv_add (test.smooth.differentiable (by simp) y)
+        (test'.smooth.differentiable (by simp) y)]
+    rw [Pi.add_apply, first, second, split, indicator_add']
+    rfl
+
+/-- So do their multiples. -/
+theorem IsTestVelocity.toMotion_const_smul {φ : ℝ³ → ℝ³} (a : ℝ)
+    (test : device.IsTestVelocity φ) :
+    (test.const_smul a).toMotion = a • test.toMotion := by
+  refine WithLp.ofLp_injective 2 (Prod.ext (Lp.ext ?_) (Lp.ext ?_))
+  · filter_upwards [Lp.coeFn_smul a test.toMotion.fst, test.coeFn_fst,
+      (test.const_smul a).coeFn_fst] with x scaled first whole
+    refine whole.trans (Eq.trans ?_ scaled.symm)
+    rw [Pi.smul_apply, first]
+    exact indicator_const_smul_apply device.Ω a φ x
+  · filter_upwards [Lp.coeFn_smul a test.toMotion.snd, test.coeFn_snd,
+      (test.const_smul a).coeFn_snd] with x scaled first whole
+    refine whole.trans (Eq.trans ?_ scaled.symm)
+    have split : velocityGradient (a • φ) = a • velocityGradient φ := by
+      funext y
+      ext j : 1
+      simp [velocityGradient, fderiv_const_smul (test.smooth.differentiable (by simp) y)]
+    rw [Pi.smul_apply, first, split]
+    exact indicator_const_smul_apply device.Ω a (velocityGradient φ) x
+
 variable (device) in
-/-- **The motions that cling to the walls** of a device: limits of test velocities, each with its
-gradient. -/
+/-- **The motions of test velocities**, each with its gradient. -/
+noncomputable def testMotions : Submodule ℝ device.VelocityField where
+  carrier := {U | ∃ (φ : ℝ³ → ℝ³) (test : device.IsTestVelocity φ), U = test.toMotion}
+  zero_mem' := ⟨0, .zero, IsTestVelocity.toMotion_zero.symm⟩
+  add_mem' := by
+    rintro _ _ ⟨φ, test, rfl⟩ ⟨φ', test', rfl⟩
+    exact ⟨φ + φ', test.add test', (test.toMotion_add test').symm⟩
+  smul_mem' := by
+    rintro a _ ⟨φ, test, rfl⟩
+    exact ⟨a • φ, test.const_smul a, (test.toMotion_const_smul a).symm⟩
+
+variable (device) in
+/-- **The motions that cling to the walls** of a device: limits of test velocities. -/
 noncomputable def clinging : Submodule ℝ device.VelocityField :=
-  Submodule.topologicalClosure
-    { carrier := {U | ∃ (φ : ℝ³ → ℝ³) (test : device.IsTestVelocity φ), U = test.toMotion}
-      zero_mem' := ⟨0, .zero, by
-        refine WithLp.ofLp_injective 2 (Prod.ext (Lp.ext ?_) (Lp.ext ?_))
-        · refine (Lp.coeFn_zero _ _ _).trans (EventuallyEq.symm ?_)
-          filter_upwards [(IsTestVelocity.zero (device := device)).coeFn_fst] with x x_eq
-          exact x_eq.trans (by simp)
-        · refine (Lp.coeFn_zero _ _ _).trans (EventuallyEq.symm ?_)
-          filter_upwards [(IsTestVelocity.zero (device := device)).coeFn_snd] with x x_eq
-          refine x_eq.trans (indicator_apply_eq_zero.mpr fun _ => ?_)
-          ext
-          simp [velocityGradient]⟩
-      add_mem' := by
-        rintro _ _ ⟨φ, test, rfl⟩ ⟨φ', test', rfl⟩
-        refine ⟨φ + φ', test.add test',
-          WithLp.ofLp_injective 2 (Prod.ext (Lp.ext ?_) (Lp.ext ?_))⟩
-        · filter_upwards [Lp.coeFn_add test.toMotion.fst test'.toMotion.fst, test.coeFn_fst,
-            test'.coeFn_fst, (test.add test').coeFn_fst] with x sum first second whole
-          refine sum.trans (Eq.trans ?_ whole.symm)
-          rw [Pi.add_apply, first, second, indicator_add']
-          rfl
-        · filter_upwards [Lp.coeFn_add test.toMotion.snd test'.toMotion.snd, test.coeFn_snd,
-            test'.coeFn_snd, (test.add test').coeFn_snd] with x sum first second whole
-          refine sum.trans (Eq.trans ?_ whole.symm)
-          have split : velocityGradient (φ + φ') = velocityGradient φ + velocityGradient φ' := by
-            funext y
-            ext j : 1
-            simp [velocityGradient, fderiv_add (test.smooth.differentiable (by simp) y)
-              (test'.smooth.differentiable (by simp) y)]
-          rw [Pi.add_apply, first, second, split, indicator_add']
-          rfl
-      smul_mem' := by
-        rintro a _ ⟨φ, test, rfl⟩
-        refine ⟨a • φ, test.const_smul a,
-          WithLp.ofLp_injective 2 (Prod.ext (Lp.ext ?_) (Lp.ext ?_))⟩
-        · filter_upwards [Lp.coeFn_smul a test.toMotion.fst, test.coeFn_fst,
-            (test.const_smul a).coeFn_fst] with x scaled first whole
-          refine scaled.trans (Eq.trans ?_ whole.symm)
-          rw [Pi.smul_apply, first]
-          exact (indicator_const_smul_apply device.Ω a φ x).symm
-        · filter_upwards [Lp.coeFn_smul a test.toMotion.snd, test.coeFn_snd,
-            (test.const_smul a).coeFn_snd] with x scaled first whole
-          refine scaled.trans (Eq.trans ?_ whole.symm)
-          have split : velocityGradient (a • φ) = a • velocityGradient φ := by
-            funext y
-            ext j : 1
-            simp [velocityGradient, fderiv_const_smul (test.smooth.differentiable (by simp) y)]
-          rw [Pi.smul_apply, first, split]
-          exact (indicator_const_smul_apply device.Ω a (velocityGradient φ) x).symm }
+  device.testMotions.topologicalClosure
 
 /-- A test velocity is such a motion. -/
 theorem IsTestVelocity.toMotion_mem {φ : ℝ³ → ℝ³} (test : device.IsTestVelocity φ) :

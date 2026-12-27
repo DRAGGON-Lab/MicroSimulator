@@ -168,7 +168,8 @@ of at most `δ`. A cell reads of the means of `φ` over the faces what it reads 
 `ε`. And let a solve be driven by the pushes `r` of its cells besides those of the flow. Of its
 error against these means there lasts at most `q²` times the squares of `r`, by the drags of the
 cells, and what the other errors `e` of the solve add. -/
-theorem exists_lagged_error_le [TopologicalSpace X] [CompactSpace X] (snug : device.IsSnug axis)
+theorem exists_lagged_error_le [TopologicalSpace X] [CompactSpace X] [DecidableEq σ]
+    {T : Finset σ} (snug : device.IsSnug axis)
     (bounded : Bornology.IsBounded device.Ω) (few : {i | (device.port i).Nonempty}.Finite)
     (closed : ∀ i, IsCompact (device.port i))
     (apart : ∀ i k, i ≠ k → Disjoint (device.port i) (device.port k))
@@ -176,12 +177,12 @@ theorem exists_lagged_error_le [TopologicalSpace X] [CompactSpace X] (snug : dev
     {u : X → device.VelocityField} (continuous_P : ∀ i, Continuous fun t => P t i)
     (continuous_d : ContinuousOn (fun z : X × ℝ³ => d z.1 z.2) (univ ×ˢ closure device.Ω))
     (continuous_s : ContinuousOn (fun z : X × ℝ³ => s z.1 z.2) (univ ×ˢ closure device.Ω))
-    (continuous_u : Continuous u) (flow : ∀ t, device.IsWeakFlow (P t) (d t) (s t) (u t))
+    (continuous_u : Continuous u) (flow : ∀ t, device.IsWeakFlow T (P t) (d t) (s t) (u t))
     {H W D μ : ℝ} (H_pos : 0 < H) (W_nonneg : 0 ≤ W) (D_pos : 0 < D)
     (μ_pos : 0 < μ) :
     ∃ q ≥ 0, q < 1 ∧ ∃ F ≥ 0, ∃ M > 0, ∀ ε > 0, ∃ δ > 0, ∃ φ : X → ℝ³ → ℝ³,
-      ∀ t, ∀ {g : FluidGrid ℝ} {o : ℝ³} {held : g.shape.Face → ℝ}, (∀ a, 0 < g.h a) →
-        ∑ a, g.h a ≤ δ → g.IsLaidOver o device axis (P t) held →
+      ∀ t, ∀ {g : FluidGrid ℝ} {o : ℝ³} {held : g.shape.Face → ℝ} {P' : σ → ℝ},
+        (∀ a, 0 < g.h a) → ∑ a, g.h a ≤ δ → g.IsLaidOver o device axis P' held →
           (∀ (kernel : Kernel device) (rod : Rod) (p : g.FluidSite → ℝ),
             (∀ x, kernel.w rod x ≤ W) → g.Weighs o device (kernel.w rod) δ p →
               ‖g.siteRead p (g.faceMean o fun a x => φ t x a) - kernel.read rod (u t).fst‖ ≤ ε) ∧
@@ -190,7 +191,8 @@ theorem exists_lagged_error_le [TopologicalSpace X] [CompactSpace X] (snug : dev
               (∀ c t, 0 ≤ p c t) → (∀ c, ∑ t, p c t ≤ 1) →
                 (∀ c t, p c t ≤ (∏ a, g.h a) * (W + 1)) → (∀ c, 0 ≤ ζ c) →
                   (∀ x, g.sidesDrag p ζ ((∏ a, g.h a) * μ) x ≤ D) →
-                    g.IsSolveOver o device axis (P t) (d t) (s t)
+                    g.IsDriven o device T (P t) (fun i => device.entering i (u t).fst) P' U →
+                    g.IsSolveOver o device axis P' (d t) (s t)
                       (g.sidesDrag p ζ ((∏ a, g.h a) * μ)) held pushes
                         (g.sidesPush p ζ ((∏ a, g.h a) * μ) r) H δ e U Q →
                           g.lasting M (g.sidesDrag p ζ ((∏ a, g.h a) * μ))
@@ -215,14 +217,14 @@ theorem exists_lagged_error_le [TopologicalSpace X] [CompactSpace X] (snug : dev
     refine (mul_le_mul (by linarith : K ≤ K + 1) (min_le_right _ _) ε₁_pos.le
       (by positivity)).trans_eq ?_
     field_simp
-  obtain ⟨δ₁, δ₁_pos, Φ, finite, tests, near⟩ := solved ε₁ ε₁_pos
-  obtain ⟨δ₂, δ₂_pos, read⟩ := reads finite tests (ε / 2) (half_pos ε_pos)
+  obtain ⟨δ₁, δ₁_pos, Φ, family, near⟩ := solved ε₁ ε₁_pos
+  obtain ⟨δ₂, δ₂_pos, read⟩ := reads family (ε / 2) (half_pos ε_pos)
   obtain ⟨δ₃, δ₃_pos, few_beside⟩ := exists_sum_meanBeside_le (axis := axis) bounded few closed
     (by positivity : 0 ≤ W + 1) (half_pos θ_pos)
   choose φ φ_mem test φ_near error using near
-  refine ⟨min δ₁ (min δ₂ δ₃), by positivity, φ, fun t {g o held} h_pos h_le laid => ⟨fun kernel rod
-    p w_le weighs => ?_, fun {p ζ pushes r e U Q} e_nonneg nonneg sum_le p_le ζ_nonneg drag_le
-      solve => ?_⟩⟩
+  refine ⟨min δ₁ (min δ₂ δ₃), by positivity, φ, fun t {g o held P'} h_pos h_le laid => ⟨fun kernel
+    rod p w_le weighs => ?_, fun {p ζ pushes r e U Q} e_nonneg nonneg sum_le p_le ζ_nonneg drag_le
+      driven solve => ?_⟩⟩
   · have le₂ : min δ₁ (min δ₂ δ₃) ≤ δ₂ := (min_le_right _ _).trans (min_le_left _ _)
     refine (read (φ t) (φ_mem t) (test t) h_pos (h_le.trans le₂) laid kernel rod p w_le
       (weighs.mono h_pos le₂) _ (u t)).trans ?_
@@ -236,7 +238,7 @@ theorem exists_lagged_error_le [TopologicalSpace X] [CompactSpace X] (snug : dev
   set v : g.shape.Face → ℝ := U - g.faceMean o fun a x => φ t x a with v_eq
   have idle (x : g.shape.Face) (none : g.carries x = false) : v x = 0 := by
     simp [v_eq, faceMean, none, solve.idle x none]
-  have energy := error t e_nonneg { solve with h_le := h_le.trans (min_le_left _ _) }
+  have energy := error t e_nonneg driven { solve with h_le := h_le.trans (min_le_left _ _) }
   have work := sum_mul_sidesPush_le nonneg ζ_nonneg (mul_pos V_pos μ_pos) (S := 1 + θ / 2)
     (fun c a => few_beside h_pos (h_le.trans ((min_le_right _ _).trans (min_le_right _ _))) laid
       (nonneg c) (sum_le c) (p_le c) a) idle r

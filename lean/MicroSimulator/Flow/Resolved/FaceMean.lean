@@ -214,21 +214,18 @@ theorem D_mulVec {v : g.shape.Face → ℝ} (idle : ∀ x, g.carries x = false �
   simp only [each, Finset.sum_sub_distrib, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
   ring
 
-/-- **The means of a flow over the faces have no divergence on the grid**, where the flow itself has
-none and nothing crosses the faces that carry no flow. The velocity and its slopes are bounded. -/
-theorem D_mulVec_faceMean {K : Set ℝ³} {u slope : Fin 3 → ℝ³ → ℝ} {A₀ A₁ : ℝ}
+/-- **The divergence of the means over the faces** of a fluid site is the mean over the site of that
+of the velocity, where nothing crosses the faces that carry no flow. The velocity and its slopes are
+bounded. -/
+theorem D_mulVec_faceMean_apply {K : Set ℝ³} {u slope : Fin 3 → ℝ³ → ℝ} {A₀ A₁ : ℝ}
     (measurable : MeasurableSet K) (h_pos : ∀ axis, 0 < g.h axis) (meets : g.Meets o K u)
     (derivative : ∀ axis, HasSlopeOn K axis (u axis) (slope axis))
     (continuous_u : ∀ axis, ContinuousOn (u axis) K)
     (continuous_slope : ∀ axis, ContinuousOn (slope axis) K)
     (u_le : ∀ axis, ∀ x ∈ K, |u axis x| ≤ A₀) (slope_le : ∀ axis, ∀ x ∈ K, |slope axis x| ≤ A₁)
-    (incompressible : ∀ x ∈ K, ∑ axis, slope axis x = 0) : g.D *ᵥ g.faceMean o u = 0 := by
-  funext t
-  by_cases fluid : g.fluid t
-  swap
-  · change ∑ x, g.D t x * _ = 0
-    exact Finset.sum_eq_zero fun x _ => by simp [D, fluid]
-  rw [D_mulVec (fun x idle => by simp [faceMean, idle]) fluid, Pi.zero_apply]
+    {t : g.shape.Sites} (fluid : g.fluid t) : (g.D *ᵥ g.faceMean o u) t =
+      ∫ θ, ∑ axis, slope axis (placeIn g.h o (Lattice.coordinate t) θ) := by
+  rw [D_mulVec (fun x idle => by simp [faceMean, idle]) fluid]
   let P (θ : Fin 3 → I) : ℝ³ := placeIn g.h o (Lattice.coordinate t) θ
   have continuous_P : Continuous P := continuous_placeIn _ _ _
   have inside : ∀ᵐ θ, P θ ∈ K := (meets.inside t fluid 0).mono fun θ all => by
@@ -298,7 +295,24 @@ theorem D_mulVec_faceMean {K : Set ℝ³} {u slope : Fin 3 → ℝ³ → ℝ} {A
     ring
   simp only [flux]
   rw [← integral_finsetSum _ fun axis _ => integrable_slope axis]
-  exact integral_eq_zero_of_ae (inside.mono fun _ θ_mem => incompressible _ θ_mem)
+
+/-- **The means of a flow over the faces have no divergence on the grid**, where the flow itself has
+none. -/
+theorem D_mulVec_faceMean {K : Set ℝ³} {u slope : Fin 3 → ℝ³ → ℝ} {A₀ A₁ : ℝ}
+    (measurable : MeasurableSet K) (h_pos : ∀ axis, 0 < g.h axis) (meets : g.Meets o K u)
+    (derivative : ∀ axis, HasSlopeOn K axis (u axis) (slope axis))
+    (continuous_u : ∀ axis, ContinuousOn (u axis) K)
+    (continuous_slope : ∀ axis, ContinuousOn (slope axis) K)
+    (u_le : ∀ axis, ∀ x ∈ K, |u axis x| ≤ A₀) (slope_le : ∀ axis, ∀ x ∈ K, |slope axis x| ≤ A₁)
+    (incompressible : ∀ x ∈ K, ∑ axis, slope axis x = 0) : g.D *ᵥ g.faceMean o u = 0 := by
+  funext t
+  by_cases fluid : g.fluid t
+  · rw [D_mulVec_faceMean_apply measurable h_pos meets derivative continuous_u continuous_slope u_le
+      slope_le fluid]
+    exact integral_eq_zero_of_ae ((meets.inside t fluid 0).mono fun θ all =>
+      incompressible _ (by simpa using all (θ 0)))
+  · change ∑ x, g.D t x * _ = 0
+    exact Finset.sum_eq_zero fun x _ => by simp [D, fluid]
 
 end FluidGrid
 
