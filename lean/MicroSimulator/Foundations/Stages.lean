@@ -19,7 +19,8 @@ The condition is met where a *margin* `φ` reaches zero. Two things are asked of
 * The jump is continuous where it happens. If two cells reach their conditions together, which goes
   first is a matter of the least error, and the jump has no one limit.
 
-`Stage.exists_near` proves that a run finds the event at nearly the right time and place, and
+The time of the event is found by the margins alone, `exists_crossing_near`. `Stage.exists_near`
+proves that a run finds the event at nearly the right time and place, and
 `History.exists_near` puts the stages together. The time counts from the start of each stage. A rate
 that depends on the time of day takes it as a part of the quantity.
 -/
@@ -29,6 +30,70 @@ that depends on the time of day takes it as a part of the quantity.
 open MeasureTheory Set
 
 namespace MicroSimulator
+
+/-- **A run finds where a margin crosses zero.** The margin `m` of a course is negative before the
+time `τ` and positive after. A run whose margins `M` are near it, and which goes on until its own is
+not negative, ends near `τ`. -/
+theorem exists_crossing_near {m : ℝ → ℝ} {T τ : ℝ} (margin : ContinuousOn m (Icc 0 T))
+    (τ_pos : 0 < τ) (τ_lt : τ < T) (before : ∀ s ∈ Ico 0 τ, m s < 0)
+    (after : ∀ s ∈ Ioc τ T, 0 < m s) {ε : ℝ} (ε_pos : 0 < ε) :
+    ∃ δ > 0, ∀ {N : ℕ} {t M : ℕ → ℝ}, t 0 = 0 → (∀ n < N, t n ≤ t (n + 1)) →
+      (∀ n < N, t (n + 1) - t n ≤ δ) → (∀ n ≤ N, t n ≤ T → |M n - m (t n)| ≤ δ) →
+        (∀ n < N, M n < 0) → 0 ≤ M N → t N ∈ Icc 0 T ∧ |t N - τ| ≤ ε := by
+  let e : ℝ := min ε (min (τ / 2) ((T - τ) / 2))
+  have e_pos : 0 < e := by
+    have := sub_pos.mpr τ_lt
+    positivity
+  have e_le : e ≤ ε := min_le_left _ _
+  have e_le_τ : e ≤ τ / 2 := (min_le_right _ _).trans (min_le_left _ _)
+  have e_le_T : e ≤ (T - τ) / 2 := (min_le_right _ _).trans (min_le_right _ _)
+  -- away from the event the margin is away from zero
+  obtain ⟨a, a_mem, highest⟩ := (isCompact_Icc (a := (0 : ℝ)) (b := τ - e)).exists_isMaxOn
+    ⟨0, le_rfl, by linarith⟩ (margin.mono (Icc_subset_Icc_right (by linarith)))
+  obtain ⟨b, b_mem, lowest⟩ := (isCompact_Icc (a := τ + e / 4) (b := T)).exists_isMinOn
+    ⟨T, by linarith, le_rfl⟩ (margin.mono (Icc_subset_Icc_left (by linarith)))
+  have low := before a ⟨a_mem.1, by linarith [a_mem.2]⟩
+  have high := after b ⟨by linarith [b_mem.1], b_mem.2⟩
+  let η : ℝ := min (-m a) (m b) / 2
+  have η_pos : 0 < η := half_pos (lt_min (neg_pos.mpr low) high)
+  have η_low : m a + η < 0 := by
+    have : 2 * η ≤ -m a := (mul_div_cancel₀ _ two_ne_zero).trans_le (min_le_left _ _)
+    linarith
+  have η_high : 0 < m b - η := by
+    have : 2 * η ≤ m b := (mul_div_cancel₀ _ two_ne_zero).trans_le (min_le_right _ _)
+    linarith
+  refine ⟨min η (e / 4), by positivity, fun {N t M} t_zero t_le short near goes stops => ?_⟩
+  have near {n : ℕ} (n_le : n ≤ N) (ends : t n ≤ T) : |M n - m (t n)| ≤ η :=
+    (near n n_le ends).trans (min_le_left _ _)
+  have short {n : ℕ} (n_lt : n < N) : t (n + 1) - t n ≤ e / 4 :=
+    (short n n_lt).trans (min_le_right _ _)
+  -- a run that has not found the event is not far past it
+  have early (n : ℕ) (n_lt : n < N) : t n ≤ τ + e / 2 := by
+    induction n with
+    | zero => linarith
+    | succ n step =>
+      have earlier := step (by omega)
+      have := short (n := n) (by omega)
+      by_contra! late
+      have ends : t (n + 1) ≤ T := by linarith
+      have above : m b ≤ m (t (n + 1)) :=
+        lowest (show t (n + 1) ∈ Icc (τ + e / 4) T from ⟨by linarith, ends⟩)
+      linarith [goes (n + 1) n_lt, (abs_le.mp (near n_lt.le ends)).1]
+  have latest : t N ≤ τ + e := by
+    rcases Nat.eq_zero_or_pos N with rfl | pos
+    · linarith
+    · obtain ⟨n, rfl⟩ := Nat.exists_eq_add_one.mpr pos
+      linarith [early n (by omega), short (n := n) (by omega)]
+  have ends : t N ≤ T := by linarith
+  have passes (n : ℕ) (n_le : n ≤ N) : 0 ≤ t n := by
+    induction n with
+    | zero => exact t_zero.ge
+    | succ n step => exact (step (by omega)).trans (t_le n n_le)
+  have earliest : τ - e ≤ t N := by
+    by_contra! soon
+    have below : m (t N) ≤ m a := highest (show t N ∈ Icc 0 (τ - e) from ⟨passes N le_rfl, soon.le⟩)
+    linarith [(abs_le.mp (near le_rfl ends)).2]
+  exact ⟨⟨passes N le_rfl, ends⟩, (abs_le.mpr ⟨by linarith, by linarith⟩).trans e_le⟩
 
 /-- **A stage** of a quantity between two events: its course `x`, for the time `T`, at the rate `f`,
 and the margin `φ` whose crossing at the time `τ` ends the stage. -/
@@ -106,53 +171,24 @@ theorem exists_near (crossed : stage.IsCrossed φ τ) {ε : ℝ} (ε_pos : 0 < �
   -- the course moves little in a short time about the event
   obtain ⟨δ₀, δ₀_pos, slow⟩ := Metric.continuousWithinAt_iff.mp (course τ τ_mem) (ε / 2)
     (half_pos ε_pos)
-  let e : ℝ := min (min ε (δ₀ / 2)) (min (τ / 2) ((stage.T - τ) / 2))
-  have e_pos : 0 < e := by
-    have := crossed.τ_pos
-    have := sub_pos.mpr crossed.τ_lt
-    positivity
-  have e_le : e ≤ ε := (min_le_left _ _).trans (min_le_left _ _)
-  have e_lt : e < δ₀ := ((min_le_left _ _).trans (min_le_right _ _)).trans_lt (half_lt_self δ₀_pos)
-  have e_le_τ : e ≤ τ / 2 := (min_le_right _ _).trans (min_le_left _ _)
-  have e_le_T : e ≤ (stage.T - τ) / 2 := (min_le_right _ _).trans (min_le_right _ _)
-  -- away from the event the margin is away from zero
-  have margin : ContinuousOn (fun s => φ (stage.x s)) (Icc 0 stage.T) :=
-    crossed.continuous.comp_continuousOn course
-  obtain ⟨a, a_mem, highest⟩ := (isCompact_Icc (a := (0 : ℝ)) (b := τ - e)).exists_isMaxOn
-    ⟨0, le_rfl, by linarith⟩ (margin.mono (Icc_subset_Icc_right (by linarith)))
-  obtain ⟨b, b_mem, lowest⟩ := (isCompact_Icc (a := τ + e / 4) (b := stage.T)).exists_isMinOn
-    ⟨stage.T, by linarith, le_rfl⟩ (margin.mono (Icc_subset_Icc_left (by linarith)))
-  have low := crossed.before a ⟨a_mem.1, by linarith [a_mem.2]⟩
-  have high := crossed.after b ⟨by linarith [b_mem.1], b_mem.2⟩
-  let η : ℝ := min (-φ (stage.x a)) (φ (stage.x b)) / 2
-  have η_pos : 0 < η := half_pos (lt_min (neg_pos.mpr low) high)
-  have η_low : φ (stage.x a) + η < 0 := by
-    have := min_le_left (-φ (stage.x a)) (φ (stage.x b))
-    simp only [η]
-    linarith
-  have η_high : 0 < φ (stage.x b) - η := by
-    have := min_le_right (-φ (stage.x a)) (φ (stage.x b))
-    simp only [η]
-    linarith
+  obtain ⟨η, η_pos, found⟩ := exists_crossing_near (crossed.continuous.comp_continuousOn course)
+    crossed.τ_pos crossed.τ_lt crossed.before crossed.after (ε := min ε (δ₀ / 2)) (by positivity)
   -- near the course the margin is near that of the course
   obtain ⟨δ, δ_pos, near⟩ : ∃ δ > 0, ∀ s ∈ Icc 0 stage.T, ∀ y, ‖y - stage.x s‖ ≤ δ →
-      |φ y - φ (stage.x s)| < η := by
-    have compact : IsCompact (stage.x '' Icc 0 stage.T) :=
-      isCompact_Icc.image_of_continuousOn course
+      |φ y - φ (stage.x s)| ≤ η := by
     obtain ⟨δ, δ_pos, close⟩ := Metric.mem_uniformity_dist.mp
-      (compact.uniformContinuousAt_of_continuousAt φ (fun y _ => crossed.continuous.continuousAt)
-        (Metric.dist_mem_uniformity η_pos))
+      ((isCompact_Icc.image_of_continuousOn course).uniformContinuousAt_of_continuousAt φ
+        (fun y _ => crossed.continuous.continuousAt) (Metric.dist_mem_uniformity η_pos))
     refine ⟨δ / 2, half_pos δ_pos, fun s s_mem y y_near => ?_⟩
     have := close (a := stage.x s) (b := y) (by
       rw [dist_comm, dist_eq_norm]
       linarith) (mem_image_of_mem _ s_mem)
-    rwa [abs_sub_comm, ← Real.dist_eq]
+    rw [abs_sub_comm, ← Real.dist_eq]
+    exact this.le
   obtain ⟨d₀, d₀_pos, approaches⟩ := exists_isStepped_near stage.law stage.continuous
     stage.follows stage.T_nonneg stage.K_nonneg stage.r_pos
     (ε := min δ (ε / 2)) (by positivity)
-  refine ⟨min d₀ (e / 4), by positivity, fun {N t X} run => ?_⟩
-  set d := min d₀ (e / 4)
-  have d_le : d ≤ e / 4 := min_le_right _ _
+  refine ⟨min d₀ η, by positivity, fun {N t X} run => ?_⟩
   have stepped (M : ℕ) (M_le : M ≤ N) (ends : t M ≤ stage.T) (n : ℕ) (n_le : n ≤ M) :
       ‖X n - stage.x (t n)‖ ≤ min δ (ε / 2) :=
     approaches { run.steps.take M_le with
@@ -161,43 +197,16 @@ theorem exists_near (crossed : stage.IsCrossed φ τ) {ε : ℝ} (ε_pos : 0 < �
       steps := fun n n_lt within => (run.steps.steps n (n_lt.trans_le M_le) within).trans
         (mul_le_mul_of_nonneg_left (min_le_left _ _)
           (sub_nonneg.mpr (run.steps.t_le n (n_lt.trans_le M_le)))) } ends n n_le
-  -- a run that has not found the event is not far past it
-  have early (n : ℕ) (n_lt : n < N) : t n ≤ τ + e / 2 := by
-    induction n with
-    | zero => linarith [run.steps.t_zero, crossed.τ_pos]
-    | succ n step =>
-      have before := step (by omega)
-      have short := run.steps.short n (by omega)
-      by_contra! late
-      have ends : t (n + 1) ≤ stage.T := by linarith
-      have mem : t (n + 1) ∈ Icc 0 stage.T := ⟨by linarith [crossed.τ_pos], ends⟩
-      have close := near _ mem _
-        ((stepped (n + 1) n_lt.le ends (n + 1) le_rfl).trans (min_le_left _ _))
-      have above : φ (stage.x b) ≤ φ (stage.x (t (n + 1))) :=
-        lowest (show t (n + 1) ∈ Icc (τ + e / 4) stage.T from ⟨by linarith, ends⟩)
-      linarith [run.goes (n + 1) n_lt, (abs_lt.mp close).1]
-  have latest : t N ≤ τ + e := by
-    rcases Nat.eq_zero_or_pos N with zero | pos
-    · rw [zero, run.steps.t_zero]
-      linarith [crossed.τ_pos]
-    · obtain ⟨M, rfl⟩ := Nat.exists_eq_add_of_lt pos
-      simp only [zero_add] at *
-      have := early M (by omega)
-      have := run.steps.short M (by omega)
-      linarith
-  have ends : t N ≤ stage.T := by linarith
-  have mem : t N ∈ Icc 0 stage.T := run.steps.t_mem ends le_rfl
-  have all := stepped N le_rfl ends
-  have earliest : τ - e ≤ t N := by
-    by_contra! soon
-    have close := near _ mem _ ((all N le_rfl).trans (min_le_left _ _))
-    have below : φ (stage.x (t N)) ≤ φ (stage.x a) :=
-      highest (show t N ∈ Icc 0 (τ - e) from ⟨mem.1, soon.le⟩)
-    linarith [run.stops, (abs_lt.mp close).2]
-  have time : |t N - τ| ≤ e := abs_le.mpr ⟨by linarith, by linarith⟩
-  refine ⟨mem, time.trans e_le, ?_, fun n n_le =>
+  obtain ⟨mem, time⟩ := found run.steps.t_zero run.steps.t_le
+    (fun n n_lt => (run.steps.short n n_lt).trans (min_le_right _ _))
+    (fun n n_le ends => near _ (run.steps.take n_le |>.t_mem ends le_rfl) _
+      ((stepped n n_le ends n le_rfl).trans (min_le_left _ _))) run.goes run.stops
+  have all := stepped N le_rfl mem.2
+  refine ⟨mem, time.trans (min_le_left _ _), ?_, fun n n_le =>
     ((all n n_le).trans (min_le_right _ _)).trans (half_le_self ε_pos.le)⟩
-  have moved := slow mem (by rw [Real.dist_eq]; exact time.trans_lt e_lt)
+  have moved := slow mem (by
+    rw [Real.dist_eq]
+    exact (time.trans (min_le_right _ _)).trans_lt (half_lt_self δ₀_pos))
   rw [dist_eq_norm] at moved
   have split : X N - stage.x τ = (X N - stage.x (t N)) + (stage.x (t N) - stage.x τ) := by abel
   rw [split]
