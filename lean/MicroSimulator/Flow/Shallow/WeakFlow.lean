@@ -55,6 +55,25 @@ theorem IsShallowFlow.inFluid [DecidableEq σ] {T : Finset σ} {P : σ → ℝ} 
   filter_upwards [inFluid_ae_eq u] with x same
   rw [same]
 
+/-- **The same flow balances all forces over one number**, such as the viscosity. -/
+theorem IsShallowFlow.scale [DecidableEq σ] {T : Finset σ} {P : σ → ℝ} {r r' : ℝ³ → ℝ}
+    {s s' : ℝ³ → ℝ³} {u : Lp ℝ³ 2 device.volume} (flow : device.IsShallowFlow T P r s u) (k : ℝ)
+    (resists : ∀ x ∈ device.Ω, r' x = k * r x) (pushes : ∀ x ∈ device.Ω, s' x = k • s x) :
+    device.IsShallowFlow T (k • P) r' s' u := by
+  obtain ⟨ψ, stands, law⟩ := flow.balance
+  have scaled : device.untied.IsTestSolute (k • P) (k • ψ) := by
+    simpa only [zero_smul, add_zero] using stands.combine stands k 0
+  refine ⟨flow.flows, _, scaled, fun w w_mem leaves still => ?_⟩
+  have split : ∀ x ∈ device.Ω, r' x * ⟪u x, w x⟫ + ⟪∇ (k • ψ) x, w x⟫ - ⟪s' x, w x⟫ =
+      k * (r x * ⟪u x, w x⟫ + ⟪∇ ψ x, w x⟫ - ⟪s x, w x⟫) := by
+    intro x x_mem
+    have rise : ∇ (k • ψ) x = k • ∇ ψ x := by
+      simp only [gradient, fderiv_const_smul (stands.smooth.differentiable (by simp) x), map_smul]
+    rw [resists x x_mem, pushes x x_mem, rise, real_inner_smul_left, real_inner_smul_left]
+    ring
+  rw [setIntegral_congr_fun device.open_Ω.measurableSet split, integral_const_mul,
+    law w w_mem leaves still, mul_zero]
+
 /-- **The flow of the model in a shallow device is one.** The gap resists by `r₀`, its ports hold
 the pressures `P` or state a speed, and the bodies act through a kernel that weighs no place by more
 than `W`. -/

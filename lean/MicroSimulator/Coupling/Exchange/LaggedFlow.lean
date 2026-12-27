@@ -234,10 +234,12 @@ theorem exists_lagged_error_le [TopologicalSpace X] [CompactSpace X] [DecidableE
       driven solve => ?_⟩⟩
   · have le₂ : min δ₁ (min δ₂ δ₃) ≤ δ₂ := (min_le_right _ _).trans (min_le_left _ _)
     refine (read φ φ_mem test h_pos (h_le.trans le₂) laid kernel rod p w_le
-      (weighs.mono h_pos le₂) _ (u t)).trans ?_
+      (weighs.mono h_pos le₂) _ (u t).fst).trans ?_
     simp only [sub_self, ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true, zero_pow,
       Finset.sum_const_zero, mul_zero, Real.sqrt_zero, zero_add]
-    have := mul_le_mul_of_nonneg_left φ_near K_nonneg
+    have := mul_le_mul_of_nonneg_left ((Device.norm_pace_le (u t - test.toMotion)).trans φ_near)
+      K_nonneg
+    change K * ‖(u t).fst - test.toMotion.fst‖ ≤ _ at this
     linarith
   set V := ∏ a, g.h a
   have V_pos : 0 < V := Finset.prod_pos fun a _ => h_pos a

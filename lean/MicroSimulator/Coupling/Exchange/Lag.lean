@@ -163,6 +163,15 @@ theorem norm_siteRead_sq_le {p : g.FluidSite → ℝ} (nonneg : ∀ t, 0 ≤ p t
 
 variable {p : κ → g.FluidSite → ℝ} {ζ : κ → ℝ} {m : ℝ}
 
+/-- The mean beside a face adds up. -/
+theorem meanBeside_sum (k : κ → ℝ) (f : κ → g.shape.Sites → ℝ) (x : g.shape.Face) :
+    g.meanBeside (fun t => ∑ c, k c * f c t) x = ∑ c, k c * g.meanBeside (f c) x := by
+  unfold meanBeside
+  split
+  · rw [← Finset.sum_add_distrib, Finset.sum_div]
+    exact Finset.sum_congr rfl fun c _ => by ring
+  all_goals simp
+
 /-- The drag of the cells slows the fluid. -/
 theorem sidesDrag_nonneg (nonneg : ∀ c t, 0 ≤ p c t) (ζ_nonneg : ∀ c, 0 ≤ ζ c) (m_pos : 0 < m)
     (x : g.shape.Face) : 0 ≤ g.sidesDrag p ζ m x :=

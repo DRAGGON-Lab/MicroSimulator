@@ -458,6 +458,14 @@ def trapped : Model where
 example : trapped.device.IsSnug trap.portAxes :=
   Model.isSnug_device (by decide +kernel) (by decide +kernel)
 
+/-- The document states a shallow flow, which slips along the walls. -/
+example : ∃ gap, trapped.grip = .slips gap :=
+  ⟨_, ite_eq_right fun clings => Bool.false_ne_true clings.1⟩
+
+/-- The device suits this flow, so the runs of such a document can approach it. -/
+example : trapped.grip.Suits trapped.device trap.portAxes :=
+  Model.suits_device (by decide +kernel) (by decide +kernel)
+
 /-- And it is tight, so a signal in it is found by its balance. -/
 example : trapped.device.IsTight :=
   Model.isTight_device (by decide +kernel) (by decide +kernel)
@@ -634,6 +642,7 @@ signal of which there is none. -/
 noncomputable def stillCell : Stirring Unit ℝ (Unit → Unit → ℝ) sealed (fun _ => evenly) 1 where
   z _ := 0
   u _ := 0
+  grip := .clings
   stating := ∅
   P _ := nofun
   seen _ _ := 0
@@ -661,7 +670,7 @@ noncomputable def stillCell : Stirring Unit ℝ (Unit → Unit → ℝ) sealed (
   continuous_rate := continuousOn_const
   continuous_u := continuousOn_const
   continuous_P := nofun
-  flow _ _ := {
+  flow _ _ := show sealed.IsWeakFlow _ _ _ _ _ from {
     clings := Submodule.zero_mem _
     balance := ⟨0, ⟨contDiff_const, .zero, 0, nofun⟩, fun W _ _ => by
       have there := sealed.restrict_volume ▸ MeasureTheory.ae_restrict_of_ae (s := sealed.Ω)

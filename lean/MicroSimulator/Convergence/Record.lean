@@ -29,7 +29,6 @@ spacing, where the limited scheme is in use.
 @[expose] public section
 
 open MicroSimulator.Lattice (Direction)
-open scoped Matrix
 
 namespace MicroSimulator.Model
 
@@ -121,8 +120,8 @@ structure IsRun {start : model.State} {g : FluidGrid ℝ} (record : Record start
     (n < record.N → g.IsDriven o model.device model.stating
       (((model.environment.viscosity : ℚ) : ℝ)⁻¹ • model.heldAt (start.t + n * Δt))
       (model.broughtAt (start.t + n * Δt)) P' d (record.U n))
-  /-- there are walls at both ends of some axis -/
-  sheltered : ∃ a, g.IsSheltered a ∧ (g.shape.dim a + 1) * g.h a ≤ H
+  /-- where the fluid clings to the walls, there are some at both ends of an axis -/
+  sheltered : model.grip = .clings → ∃ a, g.IsSheltered a ∧ (g.shape.dim a + 1) * g.h a ≤ H
   /-- the cells begin with the numbers that they have in the state -/
   begins : ‖record.Z 0 - numbersOf start.cell‖ ≤ d
   /-- the weights at the spots are those of the cells -/
@@ -140,12 +139,9 @@ structure IsRun {start : model.State} {g : FluidGrid ℝ} (record : Record start
   /-- the solve finds no flow where the grid carries none -/
   idle : ∀ n < record.N, ∀ x, g.carries x = false → record.U n x = 0
   /-- its forces balance but for a small residual -/
-  balance : ∀ n < record.N, ∀ x, g.carries x →
-    |(g.A (g.sidesDrag (record.p n) (fun c => dragAt c (record.Z n))
-        ((∏ a, g.h a) * (model.environment.viscosity : ℚ))) *ᵥ record.U n + g.G *ᵥ record.Q n) x -
-      (g.force 0 (record.held n) 0 x + g.sidesPush (record.p n)
-        (fun c => dragAt c (record.Z n)) ((∏ a, g.h a) * (model.environment.viscosity : ℚ))
-          (record.fed n) x)| ≤ d
+  balance : ∀ n < record.N, g.Balances model.grip o (record.p n) (fun c => dragAt c (record.Z n))
+    ((∏ a, g.h a) * (model.environment.viscosity : ℚ)) (record.held n) (record.fed n) d (record.U n)
+      (record.Q n)
   /-- the fluid is hardly compressed -/
   leaks : ∀ n < record.N, g.leak (record.U n) (record.Q n) ≤ d
   /-- a step advances the cells at the rate by what they read and hear -/

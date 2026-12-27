@@ -60,8 +60,9 @@ theorem Alike.eventually_answersNear (sound : model.isSound) (answers : model.an
 /-- **The cells of a run are those that a `Stirring` asks for**, where the run begins from a near
 colony of the same radii, and its clock is nearly right. -/
 theorem IsRun.stirs (run : IsRun record axis o behind H G R α D₁ d Δt) (same : alike.HasRadii)
-    (bounded : Bornology.IsBounded model.device.Ω) (stating_eq : cells.stating = model.stating)
-    (rod_eq : cells.rod = rodAt) (ζ_eq : cells.ζ = dragAt) (give_eq : cells.give = giveAt)
+    (bounded : Bornology.IsBounded model.device.Ω) (grip_eq : cells.grip = model.grip)
+    (stating_eq : cells.stating = model.stating) (rod_eq : cells.rod = rodAt)
+    (ζ_eq : cells.ζ = dragAt) (give_eq : cells.give = giveAt)
     (f_eq : cells.f = fun _ y φ h => rateBy (h, y) φ)
     (μ_eq : cells.μ = (model.environment.viscosity : ℚ)) (z_zero : cells.z 0 = numbersOf start.cell)
     {M δ d' : ℝ} (δ_nonneg : 0 ≤ δ) (d_le : d + δ ≤ d') (ends : record.N * Δt ≤ T)
@@ -69,7 +70,7 @@ theorem IsRun.stirs (run : IsRun record axis o behind H G R α D₁ d Δt) (same
     (near : alike.AnswersNear M R δ)
     (within : ∀ t ∈ Icc 0 T, ∀ y, ‖y - cells.z t‖ ≤ cells.r → ‖y‖ ≤ M)
     (within' : ∀ t ∈ Icc 0 T, ∀ h, ‖h - cells.heard t‖ ≤ cells.r → ‖h‖ ≤ M)
-    (ports : ∀ n ≤ record.N, ∃ w ∈ model.device.clinging, ‖w - cells.u (n * Δt)‖ ≤ d' ∧
+    (ports : ∀ n ≤ record.N, ∃ w ∈ cells.grip.motions model.device, ‖w - cells.u (n * Δt)‖ ≤ d' ∧
       (∀ i ∈ model.stating, model.device.entering i w.fst = model.broughtAt (alike.t + n * Δt) i) ∧
         ∀ i, |(((model.environment.viscosity : ℚ) : ℝ)⁻¹ • model.heldAt (alike.t + n * Δt)) i -
           cells.P (n * Δt) i| ≤ δ) :
@@ -126,7 +127,7 @@ theorem IsRun.stirs (run : IsRun record axis o behind H G R α D₁ d Δt) (same
       · rw [stating_eq] at i_mem
         rw [brings i i_mem]
         exact ((driven n_lt).brings i i_mem).trans d_le'
-    sheltered := run.sheltered
+    sheltered := grip_eq ▸ run.sheltered
     begins := first
     weighs := fun n n_le _ c => by
       rw [rod_eq, ← same.kernelAt_eq _ bounded c]
@@ -138,13 +139,13 @@ theorem IsRun.stirs (run : IsRun record axis o behind H G R α D₁ d Δt) (same
       rw [give_eq]
       exact given
     idle := run.idle
-    balance := fun n n_le x carries => by
+    balance := fun n n_le => by
       have drags : (fun c => cells.ζ c (record.Z n)) =
           fun c => dragAt (start := alike.state) c (record.Z n) := by
         rw [ζ_eq]
         exact funext fun c => (same.dragAt_eq _ c).symm
-      rw [drags, μ_eq]
-      exact (run.balance n n_le x carries).trans d_le'
+      rw [drags, μ_eq, grip_eq]
+      exact (run.balance n n_le).mono d_le'
     leaks := fun n n_le => (run.leaks n n_le).trans d_le'
     moves := by
       rw [f_eq]

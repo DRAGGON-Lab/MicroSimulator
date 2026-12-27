@@ -49,7 +49,7 @@ theorem IsDrivenSignal.exists_companion {device : Device σ} {axis : σ → Fin 
               (∀ n < N, g.IsCarrying o behind (𝒟 (n * Δt)) α D₁ (γ n) (grid n) (D n) (U n)
                 (lam n)) →
               (∀ n < N, ∃ ψ ∈ Φ, ∃ test : device.IsTestVelocity ψ,
-                ‖test.toMotion - u (n * Δt)‖ ≤ e ∧
+                ‖test.toMotion.fst - (u (n * Δt)).fst‖ ≤ e ∧
                   (∏ a, g.h a) * ∑ x, (U n x - g.faceMean o (fun a x => ψ x a) x) ^ 2 ≤ Y n) →
               ∃ (C' : ℕ → g.FluidSite → ℝ) (ω w : ℕ → ℝ), (∀ i, C' 0 i = g.siteMean o (φ 0) i) ∧
                 (∀ n, 0 ≤ ω n) ∧ (∀ n, 0 ≤ w n) ∧

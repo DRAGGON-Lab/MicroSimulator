@@ -3,6 +3,7 @@ module
 public import MicroSimulator.Cells.Reading /- Kernel.norm_read_le, read_sub -/
 public import MicroSimulator.Coupling.Exchange.SideVelocity /- sideFace, abs_faceMean_sub_le -/
 public import MicroSimulator.Flow.Resolved.WeakConvergence /- converges_to_weak_flows -/
+public import MicroSimulator.Flow.Steady.InFluid /- inFluid_ae_eq -/
 
 /-!
 # What a cell reads of a solved flow
@@ -235,6 +236,12 @@ private theorem read_test_apply {φ : ℝ³ → ℝ³} (test : device.IsTestVelo
   rw [read]
   exact ((EuclideanSpace.proj a : ℝ³ →L[ℝ] ℝ).integral_comp_comm integrable).symm
 
+/-- A cell reads the fluid, and nothing of a reservoir. -/
+theorem _root_.MicroSimulator.Kernel.read_inFluid (kernel : Kernel device) (rod : Rod)
+    (u : Lp ℝ³ 2 device.volume) : kernel.read rod (device.inFluid u) = kernel.read rod u :=
+  integral_congr_ae ((Device.inFluid_ae_eq u).mono fun x x_eq =>
+    congrArg (kernel.w rod x • ·) x_eq)
+
 /-- **What a cell reads of one solve**, by how near its velocities are to the means of a test
 velocity, and how near that is to the flow. -/
 private theorem norm_siteRead_sub_le (h_pos : ∀ a, 0 < g.h a)
@@ -245,8 +252,8 @@ private theorem norm_siteRead_sub_le (h_pos : ∀ a, 0 < g.h a)
     (η_nonneg : 0 ≤ η) (η_le : η ≤ 1 / 2)
     (steady : ∀ x y, dist x y ≤ ∑ a, g.h a → ‖φ x - φ y‖ ≤ η) {U : g.shape.Face → ℝ} {c r : ℝ}
     (error : √((∏ a, g.h a) * ∑ x, (U x - g.faceMean o (fun a x => φ x a) x) ^ 2) ≤ c)
-    {u : device.VelocityField} (near : ‖u - test.toMotion‖ ≤ r) :
-    ‖g.siteRead p U - kernel.read rod u.fst‖ ≤ 3 * ((W + 1) * √(volume.real device.Ω) * c +
+    {u : Lp ℝ³ 2 device.volume} (near : ‖u - test.toMotion.fst‖ ≤ r) :
+    ‖g.siteRead p U - kernel.read rod u‖ ≤ 3 * ((W + 1) * √(volume.real device.Ω) * c +
       (δ * ((volume.real device.Ω + W) * (A + 1)) + volume.real device.Ω * W * (2 * η)) +
         W * √(device.volume.real univ) * r) := by
   have := device.isFiniteMeasure_volume bounded
@@ -297,21 +304,20 @@ private theorem norm_siteRead_sub_le (h_pos : ∀ a, 0 < g.h a)
       obtain ⟨x, x_mem⟩ := filled i
       have := abs_sub_abs_le_abs_sub (m a i) (φ x a)
       linarith [m_near a i x x_mem, φ_part x a]) (m_near a)
-  have three : |kernel.read rod test.toMotion.fst a - kernel.read rod u.fst a| ≤
+  have three : |kernel.read rod test.toMotion.fst a - kernel.read rod u a| ≤
       W * √(device.volume.real univ) * r := by
-    have apart := kernel.norm_read_le w_le (u.fst - test.toMotion.fst)
+    have apart := kernel.norm_read_le w_le (u - test.toMotion.fst)
     rw [kernel.read_sub w_le, norm_sub_rev] at apart
-    refine (PiLp.norm_apply_le (kernel.read rod test.toMotion.fst - kernel.read rod u.fst)
-      a).trans (apart.trans (mul_le_mul_of_nonneg_left ?_ (by positivity)))
-    exact (Device.norm_pace_le (u - test.toMotion)).trans near
+    exact (PiLp.norm_apply_le (kernel.read rod test.toMotion.fst - kernel.read rod u)
+      a).trans (apart.trans (mul_le_mul_of_nonneg_left near (by positivity)))
   have split : g.siteRead p U a = g.siteRead p (fun x => U x - M x) a + ∑ i, p i * m a i := by
     simp only [siteRead, m]
     rw [← Finset.sum_add_distrib]
     exact Finset.sum_congr rfl fun i _ => by ring
   rw [← read_test_apply test a] at two
-  have whole : (g.siteRead p U - kernel.read rod u.fst) a = g.siteRead p (fun x => U x - M x) a +
+  have whole : (g.siteRead p U - kernel.read rod u) a = g.siteRead p (fun x => U x - M x) a +
       (∑ i, p i * m a i - kernel.read rod test.toMotion.fst a) +
-        (kernel.read rod test.toMotion.fst a - kernel.read rod u.fst a) := by
+        (kernel.read rod test.toMotion.fst a - kernel.read rod u a) := by
     rw [PiLp.sub_apply, split]
     ring
   rw [whole]
@@ -330,9 +336,9 @@ theorem exists_norm_siteRead_sub_le (bounded : Bornology.IsBounded device.Ω)
           g.IsLaidOver o device axis P held → ∀ (kernel : Kernel device) (rod : Rod)
             (p : g.FluidSite → ℝ), (∀ x, kernel.w rod x ≤ W) →
               g.Weighs o device (kernel.w rod) δ p → ∀ (U : g.shape.Face → ℝ)
-                (u : device.VelocityField), ‖g.siteRead p U - kernel.read rod u.fst‖ ≤ ε +
+                (u : Lp ℝ³ 2 device.volume), ‖g.siteRead p U - kernel.read rod u‖ ≤ ε +
                   K * (√((∏ a, g.h a) * ∑ x, (U x - g.faceMean o (fun a x => φ x a) x) ^ 2) +
-                    ‖u - test.toMotion‖) := by
+                    ‖u - test.toMotion.fst‖) := by
   set v : ℝ := volume.real device.Ω
   have v_nonneg : 0 ≤ v := measureReal_nonneg
   set D : ℝ := √(device.volume.real univ)
@@ -363,7 +369,7 @@ theorem exists_norm_siteRead_sub_le (bounded : Bornology.IsBounded device.Ω)
   have first : min δ₁ (min δ₂ 1) * C ≤ ε / 6 := (mul_comm _ _).trans_le ((mul_le_mul_of_nonneg_left
     ((min_le_right _ _).trans (min_le_left _ _)) C_nonneg).trans δ₂_small)
   set c := √((∏ a, g.h a) * ∑ x, (U x - g.faceMean o (fun a x => φ x a) x) ^ 2)
-  set r := ‖u - test.toMotion‖
+  set r := ‖u - test.toMotion.fst‖
   have c_nonneg : 0 ≤ c := Real.sqrt_nonneg _
   have r_nonneg : 0 ≤ r := norm_nonneg _
   have one : 0 ≤ (W + 1) * √v * r := by positivity
@@ -433,8 +439,10 @@ theorem reads_converge [TopologicalSpace X] [CompactSpace X] [DecidableEq σ] {T
       _ ≤ _ := by linarith
   have weighs' : g.Weighs o device (kernel.w rod) δ₂ p := weighs.mono h_pos (min_le_right _ _)
   refine (read φ φ_mem test h_pos (solve.h_le.trans (min_le_right _ _)) solve.laid kernel rod p w_le
-    weighs' U (u t)).trans ?_
-  have := mul_le_mul_of_nonneg_left (add_le_add root (φ_near.trans (min_le_left _ _))) K_nonneg
+    weighs' U (u t).fst).trans ?_
+  have := mul_le_mul_of_nonneg_left (add_le_add root
+    ((Device.norm_pace_le (u t - test.toMotion)).trans (φ_near.trans (min_le_left _ _)))) K_nonneg
+  change K * (_ + ‖(u t).fst - test.toMotion.fst‖) ≤ _ at this
   linarith
 
 end MicroSimulator.FluidGrid

@@ -206,7 +206,7 @@ theorem IsDrivenSignal.exists_error_le {device : Device σ} {axis : σ → Fin 3
               ∃ ω w : ℕ → ℝ, (∀ n, 0 ≤ ω n) ∧ (∀ n, 0 ≤ w n) ∧
                 ∑ n ∈ Finset.range N, ω n ≤ Θ ∧ ∑ n ∈ Finset.range N, w n ≤ η ∧
                 ∀ n < N, ∀ ψ ∈ Φ, ∀ test : device.IsTestVelocity ψ,
-                  ‖test.toMotion - u (n * Δt)‖ ≤ e →
+                  ‖test.toMotion.fst - (u (n * Δt)).fst‖ ≤ e →
                   ∀ {grid : TransportGrid g.FluidSite} {D : g.FluidSite → Direction → ℝ}
                     {U : g.shape.Face → ℝ} {lam c c' m f : g.FluidSite → ℝ} {γ X Y : ℝ},
                     g.IsCarrying o behind (𝒟 (n * Δt)) α D₁ γ grid D U lam →
@@ -416,6 +416,8 @@ theorem IsDrivenSignal.exists_error_le {device : Device σ} {axis : σ → Fin 3
     (e := 2 * e) fun t t_mem => by
       have := u_steady _ n_mem _ (during t_mem) ((since t_mem).trans Δt_le₂)
       rw [dist_eq_norm] at this
+      have := (Device.norm_pace_le (u (n * Δt) - u t)).trans this
+      change ‖(u (n * Δt)).fst - (u t).fst‖ ≤ e at this
       exact (norm_sub_le_norm_sub_add_norm_sub _ _ _).trans (by linarith)
   have moved {t : ℝ} (t_mem : t ∈ Icc ((n : ℝ) * Δt) ((n + 1 : ℕ) * Δt)) :
       ‖course.state ((n + 1 : ℕ) * Δt) - p t‖ ^ 2 ≤ 2 * s ^ 2 + 2 * R t := by

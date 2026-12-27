@@ -1,14 +1,15 @@
 module
 
-public import MicroSimulator.Coupling.Exchange.LaggedFlow /- exists_lagged_error_le -/
+public import MicroSimulator.Coupling.Exchange.EitherFlow /- Grip.exists_lagged_error_le -/
 public import MicroSimulator.Foundations.LateError /- exists_late_error_le -/
 public import MicroSimulator.Foundations.OneStep /- Integrates -/
 
 /-!
 # A colony and the flow it stirs converge together
 
-Cells hold back the fluid and push it, and the fluid carries them. In a device with corners the
-flow is a weak one, whose gradients have no bound. A run advances its cells by what they read of the
+Cells hold back the fluid and push it, and the fluid carries them. The flow may be resolved over the
+depth of the device or a shallow one, `Grip`. In a device with corners it is a weak flow, whose
+gradients have no bound or which has none. A run advances its cells by what they read of the
 last solve, and solves for the flow again with the cells where they are then. The solve has the drag
 of the cells on its own velocity, but takes their push from the velocity that they read before.
 
@@ -16,7 +17,7 @@ of the cells on its own velocity, but takes their push from the velocity that th
 what they read of the flow. Three errors feed each other. The cells are carried by what they read,
 the drag and the push of a solve are those of cells that are off their course, and the push comes
 from a velocity that is out of date. The last is no small error, but each solve forgets a share of
-it (`FluidGrid.exists_lagged_error_le`), and so the errors of all solves together stay small
+it (`Grip.exists_lagged_error_le`), and so the errors of all solves together stay small
 (`exists_late_error_le`). What the first solve is given need not be right at all, since it is
 forgotten too.
 
@@ -46,6 +47,8 @@ structure Stirring (J E F : Type*) [Fintype J] [NormedAddCommGroup E] [NormedSpa
     (kernel : J → Kernel device) (T : ℝ) where
   /-- the course of the state -/
   z : ℝ → E
+  /-- how the walls hold the fluid -/
+  grip : Grip
   /-- the flow -/
   u : ℝ → device.VelocityField
   /-- the ports that state how much enters, and no pressure -/
@@ -97,7 +100,7 @@ structure Stirring (J E F : Type*) [Fintype J] [NormedAddCommGroup E] [NormedSpa
   /-- nor have the pressures -/
   continuous_P : ∀ i, ContinuousOn (fun t => P t i) (Icc 0 T)
   /-- the flow is that of the ports, of the drag of the cells, and of their push -/
-  flow : ∀ t ∈ Icc 0 T, device.IsWeakFlow stating (P t)
+  flow : ∀ t ∈ Icc 0 T, grip.IsFlow device stating (P t)
     (fun x => ∑ c, ζ c (z t) * weight c (z t) x / μ)
     (fun x => ∑ c, (ζ c (z t) * weight c (z t) x / μ) • give c (z t) (seen t)) (u t)
   /-- the weights are those by which a cell reads -/
@@ -154,11 +157,11 @@ structure IsRun (axis : σ → Fin 3) (g : FluidGrid ℝ) (o : ℝ³) (held : �
   /-- it is laid over the device, whose ports hold nearly their pressures, or bring in nearly what
   a flow does that is near that of the model -/
   laid : ∀ n ≤ N, ∃ P', g.IsLaidOver o device axis P' (held n) ∧
-    ∃ w ∈ device.clinging, ‖w - cells.u (n * Δt)‖ ≤ d ∧
+    ∃ w ∈ cells.grip.motions device, ‖w - cells.u (n * Δt)‖ ≤ d ∧
       (n < N → g.IsDriven o device cells.stating (cells.P (n * Δt))
         (fun i => device.entering i w.fst) P' d (U n))
-  /-- there are walls at both ends of some axis -/
-  sheltered : ∃ a, g.IsSheltered a ∧ (g.shape.dim a + 1) * g.h a ≤ H
+  /-- where the fluid clings to the walls, there are some at both ends of an axis -/
+  sheltered : cells.grip = .clings → ∃ a, g.IsSheltered a ∧ (g.shape.dim a + 1) * g.h a ≤ H
   /-- the cells begin near those of the model -/
   begins : ‖Z 0 - cells.z 0‖ ≤ d
   /-- the weights are those of the cells -/
@@ -177,10 +180,8 @@ structure IsRun (axis : σ → Fin 3) (g : FluidGrid ℝ) (o : ℝ³) (held : �
   /-- the solve finds no flow where the grid carries none -/
   idle : ∀ n < N, ∀ x, g.carries x = false → U n x = 0
   /-- its forces balance but for a small residual -/
-  balance : ∀ n < N, ∀ x, g.carries x →
-    |(g.A (g.sidesDrag (p n) (fun c => cells.ζ c (Z n)) ((∏ a, g.h a) * cells.μ)) *ᵥ U n +
-      g.G *ᵥ Q n) x - (g.force 0 (held n) 0 x +
-        g.sidesPush (p n) (fun c => cells.ζ c (Z n)) ((∏ a, g.h a) * cells.μ) (fed n) x)| ≤ d
+  balance : ∀ n < N, g.Balances cells.grip o (p n) (fun c => cells.ζ c (Z n))
+    ((∏ a, g.h a) * cells.μ) (held n) (fed n) d (U n) (Q n)
   /-- the fluid is hardly compressed -/
   leaks : ∀ n < N, g.leak (U n) (Q n) ≤ d
   /-- a step advances the cells at the rate by what they read of the solve -/
@@ -349,39 +350,21 @@ private theorem exists_steady (bounded : Bornology.IsBounded device.Ω) (T_nonne
 
 /-! ### What a solve is given -/
 
-/-- The mean beside a face adds up. -/
-private theorem meanBeside_sum {g : FluidGrid ℝ} (k : J → ℝ) (f : J → g.shape.Sites → ℝ)
-    (x : g.shape.Face) :
-    g.meanBeside (fun t => ∑ c, k c * f c t) x = ∑ c, k c * g.meanBeside (f c) x := by
-  unfold FluidGrid.meanBeside
-  split
-  · rw [← Finset.sum_add_distrib, Finset.sum_div]
-    exact Finset.sum_congr rfl fun c _ => by ring
-  all_goals simp
-
-/-- The drag on the faces has a bound that does not depend on the grid. -/
-private theorem sidesDrag_le {g : FluidGrid ℝ} {p : J → g.FluidSite → ℝ} {ζ : J → ℝ} {V μ B Y : ℝ}
+/-- The drag at the sites has a bound that does not depend on the grid. -/
+private theorem siteDrag_le {g : FluidGrid ℝ} {p : J → g.FluidSite → ℝ} {ζ : J → ℝ} {V μ B Y : ℝ}
     (V_pos : 0 < V) (μ_pos : 0 < μ) (B_nonneg : 0 ≤ B) (p_le : ∀ c t, p c t ≤ V * B)
-    (ζ_nonneg : ∀ c, 0 ≤ ζ c) (ζ_le : ∀ c, ζ c ≤ Y) (x : g.shape.Face) :
-    g.sidesDrag p ζ (V * μ) x ≤ Fintype.card J * (Y * B / μ) := by
+    (ζ_nonneg : ∀ c, 0 ≤ ζ c) (ζ_le : ∀ c, ζ c ≤ Y) (t : g.shape.Sites) :
+    g.siteDrag p ζ (V * μ) t ≤ Fintype.card J * (Y * B / μ) := by
   have VB : 0 ≤ V * B := by positivity
-  have site (c : J) (t : g.shape.Sites) : g.onSites (p c) t ≤ V * B := by
+  have site (c : J) : g.onSites (p c) t ≤ V * B := by
     unfold FluidGrid.onSites
     split_ifs
     exacts [p_le c _, VB]
-  have mean (c : J) : g.meanBeside (g.onSites (p c)) x ≤ V * B := by
-    unfold FluidGrid.meanBeside
-    split
-    · rename_i below above _ _
-      linarith [site c below, site c above]
-    · exact site c _
-    · exact site c _
-    · exact VB
   refine (Finset.sum_le_card_nsmul _ _ (Y * B / μ) fun c _ => ?_).trans_eq (by
     rw [Finset.card_univ, nsmul_eq_mul])
   have Y_nonneg := (ζ_nonneg c).trans (ζ_le c)
   rw [div_le_iff₀ (by positivity)]
-  refine (mul_le_mul_of_nonneg_left (mean c) (ζ_nonneg c)).trans
+  refine (mul_le_mul_of_nonneg_left (site c) (ζ_nonneg c)).trans
     ((mul_le_mul_of_nonneg_right (ζ_le c) VB).trans_eq ?_)
   field_simp
 
@@ -391,34 +374,75 @@ private theorem ζ_nonneg {t : ℝ} (t_mem : t ∈ Icc 0 T) {y : E} (near : ‖y
   (cells.ζ_ge c).elim (fun none => (none y).ge) fun ge =>
     cells.least_pos.le.trans (ge t t_mem y near)
 
+/-- What the cells of the model push by at a place, along one axis. -/
+private theorem push_apply {t : ℝ} (x : ℝ³) (a : Fin 3) :
+    (∑ c, (cells.ζ c (cells.z t) * cells.weight c (cells.z t) x / cells.μ) •
+      cells.give c (cells.z t) (cells.seen t)) a =
+        ∑ c, cells.ζ c (cells.z t) * cells.give c (cells.z t) (cells.seen t) a *
+          cells.weight c (cells.z t) x / cells.μ := by
+  rw [WithLp.ofLp_sum, Finset.sum_apply]
+  exact Finset.sum_congr rfl fun c _ => by
+    rw [PiLp.smul_apply, smul_eq_mul]
+    ring
+
+/-- **What the cells of a run spread is near what those of the model do**, at a place `x` where the
+means `q` of their weights are near the weights of the model: the drag, and the push along an
+axis. -/
+private theorem spread_near {D : ℝ} (D_ge : 1 ≤ D) (W_le : cells.W ≤ D) {t : ℝ}
+    (t_mem : t ∈ Icc 0 T) (ζ_le : ∀ c, |cells.ζ c (cells.z t)| ≤ D)
+    (give_le : ∀ c, ‖cells.give c (cells.z t) (cells.seen t)‖ ≤ D) {y : E}
+    (near : ‖y - cells.z t‖ ≤ cells.r) {v : J → ℝ³} {β : ℝ} (β_nonneg : 0 ≤ β) (β_le : β ≤ 1)
+    (moved : cells.L * ‖y - cells.z t‖ ≤ β)
+    (v_near : ∀ c, ‖v c - cells.give c (cells.z t) (cells.seen t)‖ ≤ β) {V : ℝ} (V_pos : 0 < V)
+    {x : ℝ³} (x_mem : x ∈ closure device.Ω) {q : J → ℝ}
+    (q_near : ∀ c, |q c - V * cells.weight c (cells.z t) x| ≤ V * β) :
+    |∑ c, cells.ζ c y * q c / (V * cells.μ) -
+        ∑ c, cells.ζ c (cells.z t) * cells.weight c (cells.z t) x / cells.μ| ≤
+          Fintype.card J * (7 * D ^ 2 / cells.μ) * β ∧
+      ∀ a, |∑ c, cells.ζ c y * v c a * q c / (V * cells.μ) -
+        (∑ c, (cells.ζ c (cells.z t) * cells.weight c (cells.z t) x / cells.μ) •
+          cells.give c (cells.z t) (cells.seen t)) a| ≤
+            Fintype.card J * (7 * D ^ 2 / cells.μ) * β := by
+  have ζ_near (c : J) : |cells.ζ c y - cells.ζ c (cells.z t)| ≤ β :=
+    (cells.ζ_follows t t_mem y near c).trans moved
+  have w_le (c : J) : |cells.weight c (cells.z t) x| ≤ D :=
+    (cells.weight_le t t_mem _ (self_near t) c _ x_mem).trans W_le
+  constructor
+  · have spread := FluidGrid.abs_spread_sub_le (v := fun _ => 1) (v' := fun _ => 1) V_pos
+      cells.μ_pos β_nonneg β_le D_ge ζ_le (fun _ => by simpa using D_ge) w_le ζ_near
+        (fun _ => by simpa using β_nonneg) q_near
+    simpa only [mul_one] using spread
+  · intro a
+    rw [push_apply]
+    exact FluidGrid.abs_spread_sub_le V_pos cells.μ_pos β_nonneg β_le D_ge ζ_le
+      (fun c => (PiLp.norm_apply_le _ a).trans (give_le c)) w_le ζ_near
+        (fun c => (PiLp.norm_apply_le (v c - cells.give c (cells.z t) (cells.seen t)) a).trans
+          (v_near c)) q_near
+
 /-- **A solve of a run is one for the flow of the model.** Its cells are at the state `y`, which is
 near that of the model. What it is fed is the velocity `v`, which is near what the cells of the
 model give, and `r` besides, which drives the solve and not the flow. -/
-private theorem isSolveOver {D : ℝ} (D_ge : 1 ≤ D) (W_le : cells.W ≤ D) {t : ℝ}
+private theorem isSolveBy {D : ℝ} (D_ge : 1 ≤ D) (W_le : cells.W ≤ D) {t : ℝ}
     (t_mem : t ∈ Icc 0 T) (ζ_le : ∀ c, |cells.ζ c (cells.z t)| ≤ D)
     (give_le : ∀ c, ‖cells.give c (cells.z t) (cells.seen t)‖ ≤ D) {y : E}
     (near : ‖y - cells.z t‖ ≤ cells.r) {g : FluidGrid ℝ} {o : ℝ³} {held : g.shape.Face → ℝ}
     (h_pos : ∀ a, 0 < g.h a) {P' : σ → ℝ} (laid : g.IsLaidOver o device axis P' held)
     {H d δ : ℝ}
-    (sheltered : ∃ a, g.IsSheltered a ∧ (g.shape.dim a + 1) * g.h a ≤ H) (h_le : ∑ a, g.h a ≤ d)
+    (sheltered : cells.grip = .clings →
+      ∃ a, g.IsSheltered a ∧ (g.shape.dim a + 1) * g.h a ≤ H) (h_le : ∑ a, g.h a ≤ d)
     (d_le : d ≤ δ) {p : J → g.FluidSite → ℝ}
     (weighs : ∀ c, g.Weighs o device ((kernel c).w (cells.rod c y)) d (p c))
-    (nonneg : ∀ c t, 0 ≤ p c t) {v r fed : J → ℝ³} (fed_eq : ∀ c, fed c = v c + r c) {β : ℝ}
+    (nonneg : ∀ c t, 0 ≤ p c t) {v r fed : J → ℝ³} (fed_eq : fed = v + r) {β : ℝ}
     (β_le : β ≤ 1) (far : d + cells.L * d + cells.L * ‖y - cells.z t‖ ≤ β)
     (v_near : ∀ c, ‖v c - cells.give c (cells.z t) (cells.seen t)‖ ≤ β)
     {U : g.shape.Face → ℝ} {Q : g.shape.Sites → ℝ} (idle : ∀ x, g.carries x = false → U x = 0)
-    (balance : ∀ x, g.carries x →
-      |(g.A (g.sidesDrag p (fun c => cells.ζ c y) ((∏ a, g.h a) * cells.μ)) *ᵥ U + g.G *ᵥ Q) x -
-        (g.force 0 held 0 x +
-          g.sidesPush p (fun c => cells.ζ c y) ((∏ a, g.h a) * cells.μ) fed x)| ≤ d)
-    (leaks : g.leak U Q ≤ d) :
-    g.IsSolveOver o device axis P'
+    (balance : g.Balances cells.grip o p (fun c => cells.ζ c y) ((∏ a, g.h a) * cells.μ) held fed d
+      U Q) (leaks : g.leak U Q ≤ d) :
+    g.IsSolveBy cells.grip o device axis P'
       (fun x => ∑ c, cells.ζ c (cells.z t) * cells.weight c (cells.z t) x / cells.μ)
       (fun x => ∑ c, (cells.ζ c (cells.z t) * cells.weight c (cells.z t) x / cells.μ) •
         cells.give c (cells.z t) (cells.seen t))
-      (g.sidesDrag p (fun c => cells.ζ c y) ((∏ a, g.h a) * cells.μ)) held
-      (fun a t => ∑ c, cells.ζ c y * v c a / ((∏ a, g.h a) * cells.μ) * g.onSites (p c) t)
-      (g.sidesPush p (fun c => cells.ζ c y) ((∏ a, g.h a) * cells.μ) r) H δ
+      p (fun c => cells.ζ c y) ((∏ a, g.h a) * cells.μ) held v r H δ
       (Fintype.card J * (7 * D ^ 2 / cells.μ) * β + d) U Q := by
   set V := ∏ a, g.h a
   have V_pos : 0 < V := Finset.prod_pos fun a _ => h_pos a
@@ -430,81 +454,124 @@ private theorem isSolveOver {D : ℝ} (D_ge : 1 ≤ D) (W_le : cells.W ≤ D) {t
   have Ld_nonneg : 0 ≤ cells.L * d := by positivity
   have β_nonneg : 0 ≤ β := by linarith
   have C_nonneg : 0 ≤ Fintype.card J * (7 * D ^ 2 / cells.μ) * β := by positivity
-  have ζ_near (c : J) : |cells.ζ c y - cells.ζ c (cells.z t)| ≤ β :=
-    (cells.ζ_follows t t_mem y near c).trans (by linarith)
-  -- the weights beside a face
-  have q_near (x : g.shape.Face) (carries : g.carries x) (c : J) :
-      |g.meanBeside (g.onSites (p c)) x -
-        V * cells.weight c (cells.z t) (g.onFace o x FluidGrid.middle)| ≤ V * β := by
-    have x_mem := laid.onFace_mem h_pos carries FluidGrid.middle
-    have one := FluidGrid.abs_meanBeside_sub_le h_pos laid L_nonneg (weighs c)
-      (cells.weight_eq t t_mem y near c) (cells.weight_steady t t_mem y near c) carries
-    have two := cells.weight_follows t t_mem y near c _ x_mem
-    have three := mul_le_mul_of_nonneg_left h_le L_nonneg
-    refine (abs_sub_le _ (V * cells.weight c y (g.onFace o x FluidGrid.middle)) _).trans ?_
+  have spread {x : ℝ³} (x_mem : x ∈ closure device.Ω) {q : J → ℝ}
+      (q_near : ∀ c, |q c - V * cells.weight c (cells.z t) x| ≤ V * β) :=
+    spread_near D_ge W_le t_mem ζ_le give_le near β_nonneg β_le (by linarith) v_near V_pos x_mem
+      q_near
+  -- the weights at a place, by those of the cells where they are
+  have follows {x : ℝ³} (x_mem : x ∈ closure device.Ω) {c : J} {q b : ℝ}
+      (own : |q - V * cells.weight c y x| ≤ V * b) (b_le : b + cells.L * ‖y - cells.z t‖ ≤ β) :
+      |q - V * cells.weight c (cells.z t) x| ≤ V * β := by
+    refine (abs_sub_le _ (V * cells.weight c y x) _).trans ?_
     rw [← mul_sub, abs_mul, abs_of_pos V_pos]
-    refine (add_le_add one (mul_le_mul_of_nonneg_left two V_pos.le)).trans ?_
+    refine (add_le_add own (mul_le_mul_of_nonneg_left (cells.weight_follows t t_mem y near c _
+      x_mem) V_pos.le)).trans ?_
     rw [← mul_add]
-    exact mul_le_mul_of_nonneg_left (by linarith) V_pos.le
-  have w_le (x : g.shape.Face) (carries : g.carries x) (c : J) :
-      |cells.weight c (cells.z t) (g.onFace o x FluidGrid.middle)| ≤ D :=
-    (cells.weight_le t t_mem _ (self_near t) c _
-      (laid.onFace_mem h_pos carries FluidGrid.middle)).trans W_le
-  have mean (x : g.shape.Face) : g.meanBeside (fun t => ∑ c, cells.ζ c y * v c x.1 /
-      (V * cells.μ) * g.onSites (p c) t) x =
-        ∑ c, cells.ζ c y * v c x.1 * g.meanBeside (g.onSites (p c)) x / (V * cells.μ) := by
-    rw [meanBeside_sum]
-    exact Finset.sum_congr rfl fun c _ => by ring
-  exact {
-    h_pos := h_pos
-    h_le := h_le.trans d_le
-    laid := laid
-    sheltered := sheltered
-    drag_nonneg := FluidGrid.sidesDrag_nonneg nonneg (ζ_nonneg t_mem near)
-      (mul_pos V_pos μ_pos)
-    dragged := fun x carries => by
-      have spread := FluidGrid.abs_spread_sub_le (v := fun _ => 1) (v' := fun _ => 1) V_pos μ_pos
-        β_nonneg β_le D_ge ζ_le (fun _ => by simpa using D_ge) (w_le x carries) ζ_near
-          (fun _ => by simpa using β_nonneg) (q_near x carries)
-      simp only [mul_one] at spread
-      exact spread.trans (le_add_of_nonneg_right d_nonneg)
-    pushed := fun x carries => by
-      have spread := FluidGrid.abs_spread_sub_le V_pos μ_pos β_nonneg β_le D_ge ζ_le
-        (fun c => (PiLp.norm_apply_le _ x.1).trans (give_le c)) (w_le x carries) ζ_near
-          (fun c => (PiLp.norm_apply_le (v c - cells.give c (cells.z t) (cells.seen t)) x.1).trans
-            (v_near c)) (q_near x carries)
-      have model : (∑ c, (cells.ζ c (cells.z t) * cells.weight c (cells.z t)
-          (g.onFace o x FluidGrid.middle) / cells.μ) •
-            cells.give c (cells.z t) (cells.seen t)) x.1 =
-          ∑ c, cells.ζ c (cells.z t) * cells.give c (cells.z t) (cells.seen t) x.1 *
-            cells.weight c (cells.z t) (g.onFace o x FluidGrid.middle) / cells.μ := by
-        rw [WithLp.ofLp_sum, Finset.sum_apply]
-        exact Finset.sum_congr rfl fun c _ => by
-          rw [PiLp.smul_apply, smul_eq_mul]
+    exact mul_le_mul_of_nonneg_left b_le V_pos.le
+  generalize grip_eq : cells.grip = grip at balance sheltered
+  cases grip with
+  | clings =>
+    have q_near (x : g.shape.Face) (carries : g.carries x) (c : J) :=
+      follows (laid.onFace_mem h_pos carries FluidGrid.middle)
+        (FluidGrid.abs_meanBeside_sub_le h_pos laid L_nonneg (weighs c)
+          (cells.weight_eq t t_mem y near c) (cells.weight_steady t t_mem y near c) carries) (by
+            have := mul_le_mul_of_nonneg_left h_le L_nonneg
+            linarith)
+    have mean (v : J → ℝ³) (x : g.shape.Face) :
+        g.meanBeside (g.sitePush p (fun c => cells.ζ c y) (V * cells.μ) v x.1) x =
+          g.sidesPush p (fun c => cells.ζ c y) (V * cells.μ) v x := by
+      have sums := FluidGrid.meanBeside_sum (fun c => cells.ζ c y * v c x.1 / (V * cells.μ))
+        (fun c => g.onSites (p c)) x
+      have own : g.sitePush p (fun c => cells.ζ c y) (V * cells.μ) v x.1 = fun t =>
+          ∑ c, cells.ζ c y * v c x.1 / (V * cells.μ) * g.onSites (p c) t :=
+        funext fun t => Finset.sum_congr rfl fun c _ => by ring
+      rw [own, sums]
+      exact Finset.sum_congr rfl fun c _ => by ring
+    exact {
+      h_pos := h_pos
+      h_le := h_le.trans d_le
+      laid := laid
+      sheltered := sheltered rfl
+      drag_nonneg := FluidGrid.sidesDrag_nonneg nonneg (ζ_nonneg t_mem near)
+        (mul_pos V_pos μ_pos)
+      dragged := fun x carries =>
+        (spread (laid.onFace_mem h_pos carries FluidGrid.middle) (q_near x carries)).1.trans
+          (le_add_of_nonneg_right d_nonneg)
+      pushed := fun x carries => by
+        rw [mean]
+        exact ((spread (laid.onFace_mem h_pos carries FluidGrid.middle) (q_near x carries)).2
+          x.1).trans (le_add_of_nonneg_right d_nonneg)
+      idle := idle
+      balance := fun x carries => by
+        have same : g.force 0 held (g.sitePush p (fun c => cells.ζ c y) (V * cells.μ) v) x +
+            g.sidesPush p (fun c => cells.ζ c y) (V * cells.μ) r x =
+              g.force 0 held 0 x + g.sidesPush p (fun c => cells.ζ c y) (V * cells.μ) fed x := by
+          have none : g.meanBeside ((0 : Fin 3 → g.shape.Sites → ℝ) x.1) x = 0 := by
+            unfold FluidGrid.meanBeside
+            split <;> simp
+          have parts : g.sidesPush p (fun c => cells.ζ c y) (V * cells.μ) fed x =
+              g.sidesPush p (fun c => cells.ζ c y) (V * cells.μ) v x +
+                g.sidesPush p (fun c => cells.ζ c y) (V * cells.μ) r x := by
+            unfold FluidGrid.sidesPush
+            rw [← Finset.sum_add_distrib]
+            exact Finset.sum_congr rfl fun c _ => by
+              rw [fed_eq, Pi.add_apply, PiLp.add_apply]
+              ring
+          simp only [FluidGrid.force, carries, ↓reduceIte, none, parts, mean]
           ring
-      rw [mean x, model]
-      exact spread.trans (le_add_of_nonneg_right d_nonneg)
-    idle := idle
-    balance := fun x carries => by
-      have same : g.force 0 held (fun a t => ∑ c, cells.ζ c y * v c a / (V * cells.μ) *
-          g.onSites (p c) t) x + g.sidesPush p (fun c => cells.ζ c y) (V * cells.μ) r x =
-            g.force 0 held 0 x + g.sidesPush p (fun c => cells.ζ c y) (V * cells.μ) fed x := by
-        have none : g.meanBeside ((0 : Fin 3 → g.shape.Sites → ℝ) x.1) x = 0 := by
-          unfold FluidGrid.meanBeside
-          split <;> simp
-        have parts : g.sidesPush p (fun c => cells.ζ c y) (V * cells.μ) fed x =
-            ∑ c, cells.ζ c y * v c x.1 * g.meanBeside (g.onSites (p c)) x / (V * cells.μ) +
-              g.sidesPush p (fun c => cells.ζ c y) (V * cells.μ) r x := by
-          unfold FluidGrid.sidesPush
-          rw [← Finset.sum_add_distrib]
-          exact Finset.sum_congr rfl fun c _ => by
-            rw [fed_eq, PiLp.add_apply]
-            ring
-        simp only [FluidGrid.force, carries, ↓reduceIte, none, parts, mean x]
-        ring
-      rw [sub_sub, same]
-      exact (balance x carries).trans (le_add_of_nonneg_left C_nonneg)
-    leaks := leaks.trans d_le }
+        rw [sub_sub, same]
+        exact (balance x carries).trans (le_add_of_nonneg_left C_nonneg)
+      leaks := leaks.trans d_le }
+  | slips gap =>
+    obtain ⟨γ, γ_near, law⟩ := balance
+    have q_near (t' : g.shape.Sites) (fluid : g.fluid t') (x : ℝ³) (x_mem : x ∈ g.tile o t')
+        (c : J) : |g.onSites (p c) t' - V * cells.weight c (cells.z t) x| ≤ V * β := by
+      have inside := laid.inside t' fluid x_mem
+      have own := (weighs c).near ⟨t', fluid⟩ x x_mem
+      have value : g.onSites (p c) t' = p c ⟨t', fluid⟩ := dite_eq_left fluid
+      rw [cells.weight_eq t t_mem y near c x inside] at own
+      rw [value]
+      exact follows (subset_closure inside) own (by linarith)
+    refine ⟨γ, fun t' fluid x x_mem => (γ_near t' fluid x x_mem).trans d_le, ?_⟩
+    exact {
+      h_pos := h_pos
+      h_le := h_le.trans d_le
+      fills := laid.toFills
+      wide := fun a => one_pos.trans (laid.deep a)
+      resists := fun t' fluid x x_mem => by
+        have one := (spread (subset_closure (laid.inside t' fluid x_mem))
+          (q_near t' fluid x x_mem)).1
+        have two := γ_near t' fluid x x_mem
+        change |gap x + _ - (γ t' + ∑ c, cells.ζ c y * g.onSites (p c) t' / (V * cells.μ))| ≤ _
+        rw [abs_sub_comm, add_sub_add_comm]
+        exact (abs_add_le _ _).trans (by linarith)
+      pushed := fun t' fluid a x x_mem => by
+        rw [abs_sub_comm]
+        exact ((spread (subset_closure (laid.inside t' fluid x_mem))
+          (q_near t' fluid x x_mem)).2 a).trans (le_add_of_nonneg_right d_nonneg)
+      idle := idle
+      balance := fun x carries => by
+        have parts : g.halvesBeside (g.sitePush p (fun c => cells.ζ c y) (V * cells.μ) fed x.1) x =
+            g.halvesBeside (g.sitePush p (fun c => cells.ζ c y) (V * cells.μ) v x.1) x +
+              g.halvesBeside (g.sitePush p (fun c => cells.ζ c y) (V * cells.μ) r x.1) x := by
+          rw [← FluidGrid.halvesBeside_add]
+          refine congrArg (g.halvesBeside · x) (funext fun t' => ?_)
+          rw [fed_eq, FluidGrid.sitePush_add]
+          rfl
+        have all := law x carries
+        rw [parts] at all
+        rw [sub_sub, sub_sub, ← add_assoc]
+        exact (by simpa only [add_assoc] using all : _ ≤ d).trans
+          (le_add_of_nonneg_left C_nonneg)
+      leaks := leaks.trans d_le }
+
+/-- The cells of the model slow the fluid. -/
+private theorem drag_nonneg {t : ℝ} (t_mem : t ∈ Icc 0 T) {x : ℝ³} (x_mem : x ∈ device.Ω) :
+    0 ≤ ∑ c, cells.ζ c (cells.z t) * cells.weight c (cells.z t) x / cells.μ := by
+  refine Finset.sum_nonneg fun c _ => div_nonneg (mul_nonneg (ζ_nonneg t_mem (self_near t) c) ?_)
+    cells.μ_pos.le
+  rw [← cells.weight_eq t t_mem _ (self_near t) c x x_mem]
+  exact (kernel c).nonneg _ x
 
 /-! ### The errors of the solves -/
 
@@ -648,14 +715,14 @@ private theorem added_le {R C L L₁ s M b b' ν d η : ℝ} (R_nonneg : 0 ≤ R
   linarith
 
 /-- What the cells read of an error is bounded by what their drag takes of it. -/
-private theorem sum_siteRead_le {g : FluidGrid ℝ} (h_pos : ∀ a, 0 < g.h a)
+private theorem sum_siteRead_le (grip : Grip) {g : FluidGrid ℝ} (h_pos : ∀ a, 0 < g.h a)
     {p : J → g.FluidSite → ℝ} {ζ : J → ℝ} {μ : ℝ} (μ_pos : 0 < μ) (nonneg : ∀ c t, 0 ≤ p c t)
     (sum_le : ∀ c, ∑ t, p c t ≤ 1) (ζ_nonneg : ∀ c, 0 ≤ ζ c) (e : g.shape.Face → ℝ) :
     ∑ c, ζ c * ‖g.siteRead (p c) e‖ ^ 2 / μ ≤
-      g.dragEnergy (g.sidesDrag p ζ ((∏ a, g.h a) * μ)) e := by
+      g.dragEnergy (g.dragBy grip p ζ ((∏ a, g.h a) * μ)) e := by
   have V_pos : 0 < ∏ a, g.h a := Finset.prod_pos fun a _ => h_pos a
-  have energy := mul_le_mul_of_nonneg_left (FluidGrid.sum_siteRead_sq_le nonneg sum_le ζ_nonneg
-    (mul_pos V_pos μ_pos) e) V_pos.le
+  have energy := mul_le_mul_of_nonneg_left (FluidGrid.sum_siteRead_sq_le_dragBy grip nonneg sum_le
+    ζ_nonneg (mul_pos V_pos μ_pos) e) V_pos.le
   refine le_trans (le_of_eq ?_) energy
   rw [Finset.mul_sum]
   exact Finset.sum_congr rfl fun c _ => by field_simp
@@ -717,8 +784,9 @@ the share `q < 1`, and to which the errors of the cells add in proportion. What 
 off in proportion to both, and the velocities are off from the means of test velocities by at most a
 multiple of `a n` in the mean square. The test velocities are near the flow, and they are of one
 family for all runs. -/
-theorem exists_solve_errors (cells : Stirring J E F device kernel T) (snug : device.IsSnug axis)
-    (bounded : Bornology.IsBounded device.Ω) (few : {i | (device.port i).Nonempty}.Finite)
+theorem exists_solve_errors (cells : Stirring J E F device kernel T)
+    (suits : cells.grip.Suits device axis) (bounded : Bornology.IsBounded device.Ω)
+    (few : {i | (device.port i).Nonempty}.Finite)
     (closed : ∀ i, IsCompact (device.port i))
     (apart : ∀ i k, i ≠ k → Disjoint (device.port i) (device.port k))
     (lies : device.LiesAcross axis) (T_nonneg : 0 ≤ T) {H G : ℝ} (H_pos : 0 < H) :
@@ -733,7 +801,8 @@ theorem exists_solve_errors (cells : Stirring J E F device kernel T) (snug : dev
                 ‖(fun c => g.siteRead (p n c) (U n)) - cells.seen (n * Δt)‖ ≤
                   K * (a n + ‖Z n - cells.z (n * Δt)‖) + η) ∧
               (∀ n < N, ‖Z n - cells.z (n * Δt)‖ ≤ r' → ∃ ψ ∈ Φ,
-                ∃ test : device.IsTestVelocity ψ, ‖test.toMotion - cells.u (n * Δt)‖ ≤ η ∧
+                ∃ test : device.IsTestVelocity ψ,
+                  ‖test.toMotion.fst - device.inFluid (cells.u (n * Δt)).fst‖ ≤ η ∧
                   (∏ a, g.h a) * ∑ x, (U n x - g.faceMean o (fun a x => ψ x a) x) ^ 2 ≤
                     K * a n ^ 2) ∧
               ∀ n < N, ‖Z n - cells.z (n * Δt)‖ ≤ r' →
@@ -760,10 +829,11 @@ theorem exists_solve_errors (cells : Stirring J E F device kernel T) (snug : dev
   have Y_pos : 0 < Y := by positivity
   obtain ⟨continuous_d, continuous_s⟩ := continuousOn_spread (cells := cells) bounded T_nonneg
   obtain ⟨q₀, q₀_nonneg, q₀_lt, F, F_nonneg, M₀, M₀_pos, forgets⟩ :=
-    FluidGrid.exists_lagged_error_le (κ := J) (X := Icc 0 T) snug bounded few closed apart lies
+    cells.grip.exists_lagged_error_le (κ := J) (X := Icc 0 T) suits bounded few closed apart lies
       (P := fun t => cells.P t) (u := fun t => cells.u t)
       (fun i => continuousOn_iff_continuous_domRestrict.mp (cells.continuous_P i))
-      continuous_d continuous_s (continuousOn_iff_continuous_domRestrict.mp cells.continuous_u)
+      continuous_d continuous_s (fun t x x_mem => drag_nonneg t.2 x_mem)
+      (continuousOn_iff_continuous_domRestrict.mp cells.continuous_u)
       (fun t => cells.flow t t.2) H_pos W_nonneg Y_pos μ_pos
   -- the share that is kept where the drags change a little over a step
   let q : ℝ := (1 + q₀) / 2
@@ -817,7 +887,7 @@ theorem exists_solve_errors (cells : Stirring J E F device kernel T) (snug : dev
     if n_lt : n < N then g.faceMean o fun a x => φ n n_lt x a else 0
   let b (n : ℕ) : ℝ := ‖Z n - cells.z (n * Δt)‖
   let drag (n : ℕ) : g.shape.Face → ℝ :=
-    g.sidesDrag (p n) (fun c => cells.ζ c (Z n)) (V * cells.μ)
+    g.dragBy cells.grip (p n) (fun c => cells.ζ c (Z n)) (V * cells.μ)
   let a (n : ℕ) : ℝ := if n < N then √(g.lasting M₀ (drag n) (U n - v n)) else 0
   have a_eq {n : ℕ} (n_lt : n < N) : a n = √(g.lasting M₀ (drag n) (U n - v n)) :=
     ite_eq_left n_lt
@@ -837,12 +907,12 @@ theorem exists_solve_errors (cells : Stirring J E F device kernel T) (snug : dev
   -- a solve that is fed `v'`, near what the cells of the model give, and `r` besides
   have solved {n : ℕ} (n_lt : n < N) (near : b n ≤ r') {v' r : J → ℝ³} {β : ℝ} (β_nonneg : 0 ≤ β)
       (β_le : β ≤ 1) (far : d + cells.L * d + cells.L * b n ≤ β)
-      (fed_eq : ∀ c, fed n c = v' c + r c)
+      (fed_eq : fed n = v' + r)
       (v'_near : ∀ c,
         ‖v' c - cells.give c (cells.z (n * Δt)) (cells.seen (n * Δt))‖ ≤ β) :
       g.lasting M₀ (drag n) (U n - v n) ≤
         q₀ ^ 2 * (∑ c, cells.ζ c (Z n) * ‖r c‖ ^ 2 / cells.μ) + ν ^ 2 + F * (C * β + d) ^ 2 := by
-    have solve := isSolveOver D_ge W_le (time n_lt.le) (fun c => ((D_le _ (time n_lt.le)).2 c).1)
+    have solve := isSolveBy D_ge W_le (time n_lt.le) (fun c => ((D_le _ (time n_lt.le)).2 c).1)
       (fun c => ((D_le _ (time n_lt.le)).2 c).2) (near.trans r'_le) h_pos (laid n n_lt.le)
         run.sheltered h_le d_le₁ (run.weighs n n_lt (near.trans r'_le)) (run.p_nonneg n n_lt) fed_eq
           β_le far v'_near (run.idle n n_lt) (run.balance n n_lt) (run.leaks n n_lt)
@@ -850,10 +920,10 @@ theorem exists_solve_errors (cells : Stirring J E F device kernel T) (snug : dev
     rw [v_eq]
     refine (near_φ n n_lt h_pos (h_le.trans d_le₁) (laid n n_lt.le)).2
       (by positivity) (run.p_nonneg n n_lt) (run.p_sum_le n n_lt) (p_le n_lt near)
-        (ζ_nonneg n_lt near) (fun x => ?_)
+        (ζ_nonneg n_lt near) (fun t => ?_)
           ((driven n n_lt.le n_lt).mono d_le₁) solve
-    refine (sidesDrag_le V_pos μ_pos (by positivity) (p_le n_lt near) (ζ_nonneg n_lt near)
-      (ζ_le n_lt near) x).trans ?_
+    refine (siteDrag_le V_pos μ_pos (by positivity) (p_le n_lt near) (ζ_nonneg n_lt near)
+      (ζ_le n_lt near) t).trans ?_
     have : m * (2 * D * (cells.W + 1) / cells.μ) ≤ m * (2 * D * (2 * D) / cells.μ) := by
       gcongr
       linarith
@@ -876,11 +946,12 @@ theorem exists_solve_errors (cells : Stirring J E F device kernel T) (snug : dev
   have a_sq {n : ℕ} (n_lt : n < N) (near : b n ≤ r') :
       a n ^ 2 = g.lasting M₀ (drag n) (U n - v n) :=
     a_eq n_lt ▸ Real.sq_sqrt (le_max_of_le_left (mul_nonneg V_pos.le (Finset.sum_nonneg fun x _ =>
-      mul_nonneg (FluidGrid.sidesDrag_nonneg (run.p_nonneg n n_lt) (ζ_nonneg n_lt near)
+      mul_nonneg (FluidGrid.dragBy_nonneg cells.grip (run.p_nonneg n n_lt) (ζ_nonneg n_lt near)
         (mul_pos V_pos μ_pos) x) (sq_nonneg _))))
   have reads_error {n : ℕ} (n_lt : n < N) (near : b n ≤ r') :
       ∑ c, cells.ζ c (Z n) * ‖g.siteRead (p n c) (U n - v n)‖ ^ 2 / cells.μ ≤ a n ^ 2 :=
-    (sum_siteRead_le h_pos μ_pos (run.p_nonneg n n_lt) (run.p_sum_le n n_lt) (ζ_nonneg n_lt near)
+    (sum_siteRead_le cells.grip h_pos μ_pos (run.p_nonneg n n_lt) (run.p_sum_le n n_lt)
+      (ζ_nonneg n_lt near)
       _).trans ((le_max_left _ _).trans (a_sq n_lt near).ge)
   refine ⟨a, a_nonneg, ?_, fun n n_lt near => ?_, fun n n_lt near => ?_,
     fun n n_lt near near' reads_le => ?_⟩
@@ -896,7 +967,7 @@ theorem exists_solve_errors (cells : Stirring J E F device kernel T) (snug : dev
       zero_le_one le_rfl (by
         have := mul_le_mul_of_nonneg_left begins L_nonneg
         have := mul_le_mul_of_nonneg_left d_le_ν (by positivity : 0 ≤ 1 + 2 * cells.L)
-        linarith) (fun c => by rw [add_sub_cancel]) fun c => by simp
+        linarith) (funext fun c => by simp) fun c => by simp
     refine Real.sqrt_le_sqrt (energy.trans (add_le_add (add_le_add ?_ ?_) ?_))
     · refine (mul_le_of_le_one_left (Finset.sum_nonneg fun c _ => div_nonneg (mul_nonneg
         (ζ_nonneg some near c) (sq_nonneg _)) μ_pos.le) q₀_sq).trans ?_
@@ -969,7 +1040,7 @@ theorem exists_solve_errors (cells : Stirring J E F device kernel T) (snug : dev
         have : 0 ≤ cells.L * (1 + L₁) * b n := by positivity
         have : 0 ≤ cells.L * ν := by positivity
         simp only [β]
-        linarith) (fun c => by rw [sub_add_cancel]) fun c => by
+        linarith) (funext fun c => by simp) fun c => by
       refine (norm_fed_sub_le (time n_le) (near.trans r'_le) (run.gives n n_lt (near.trans r'_le)
         reads_le c)
         test_near (changed.2 c).2).trans ?_
@@ -1038,14 +1109,14 @@ theorem exists_step_le [CompleteSpace E] (cells : Stirring J E F device kernel T
   have := mul_le_mul_of_nonneg_left d_le₂ Δt_pos.le
   linarith
 
-/-- **A colony and the flow it stirs converge together**, in a snug device, which may have corners,
-and between events. There is a share `q < 1`, and for every `ε` a `d`, such that a run with a
-spacing, a step, and errors of at most `d` has its cells within `ε` of those of the model at every
-step. What the cells read of a solve is within `ε` of what those of the model read, but for a part
-that comes from what the first solve was fed and that falls by the factor `q` with every solve. What
-the cells hear of signals is known here within `d`. -/
+/-- **A colony and the flow it stirs converge together**, in a device that suits the flow, which may
+have corners, and between events. There is a share `q < 1`, and for every `ε` a `d`, such that a run
+with a spacing, a step, and errors of at most `d` has its cells within `ε` of those of the model
+at every step. What the cells read of a solve is within `ε` of what those of the model read, but for
+a part that comes from what the first solve was fed and that falls by the factor `q` with every
+solve. What the cells hear of signals is known here within `d`. -/
 theorem converges [CompleteSpace E] (cells : Stirring J E F device kernel T)
-    (snug : device.IsSnug axis) (bounded : Bornology.IsBounded device.Ω)
+    (suits : cells.grip.Suits device axis) (bounded : Bornology.IsBounded device.Ω)
     (few : {i | (device.port i).Nonempty}.Finite) (closed : ∀ i, IsCompact (device.port i))
     (apart : ∀ i k, i ≠ k → Disjoint (device.port i) (device.port k))
     (lies : device.LiesAcross axis) (T_nonneg : 0 ≤ T) {H G : ℝ} (H_pos : 0 < H) :
@@ -1058,7 +1129,7 @@ theorem converges [CompleteSpace E] (cells : Stirring J E F device kernel T)
             (n < N →
               ‖(fun c => g.siteRead (p n c) (U n)) - cells.seen (n * Δt)‖ ≤ ε + B * q ^ n) := by
   obtain ⟨q, q_nonneg, q_lt, K, K_nonneg, A, A_nonneg, r', r'_pos, r'_le, errors⟩ :=
-    exists_solve_errors (cells := cells) snug bounded few closed apart lies T_nonneg (G := G) H_pos
+    exists_solve_errors (cells := cells) suits bounded few closed apart lies T_nonneg (G := G) H_pos
   obtain ⟨S, S_le⟩ := isCompact_Icc.exists_bound_of_continuousOn
     (continuousOn_seen (cells := cells) bounded T_nonneg)
   have L_nonneg := cells.L_nonneg

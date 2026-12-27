@@ -12,9 +12,10 @@ document at its own numbers and by its own clock, `Model.IsRun`, and it may begi
 concentrations, and at a time that are a little off. This is how a run stands after an event, so the
 theorem holds from each event to the next, as `Leg` and `Events` show.
 
-The conditions are those of the engine's plain case. The flow answers the cells, and their speed of
-swimming follows no signal, so that it changes with their numbers alone. No port opens onto a
-reservoir. What the ports state does not jump, and nor do the levels of the media in them.
+The conditions are those of the engine's plain case. The flow may be resolved over the depth of the
+device or a shallow one, `Model.grip`. It answers the cells, and their speed of swimming follows no
+signal, so that it changes with their numbers alone. No port opens onto a reservoir. What the ports
+state does not jump, and nor do the levels of the media in them.
 -/
 
 @[expose] public section
@@ -132,14 +133,12 @@ structure IsPlain (model : Model) (axis : ℕ → Fin 3) (a b : ℝ) : Prop wher
   covered : model.isCovered
   /-- no signal changes how fast a cell swims -/
   swims : model.swimsAlike
-  /-- the fluid clings to the walls -/
-  clings : model.Clings
   /-- each port faces one way -/
   faces : model.environment.device.facesOneWay
   /-- no port opens onto a reservoir -/
   alone : model.device.reservoirs = .none model.device.port
-  /-- a motion that clings weakly to the walls is a limit of test velocities -/
-  snug : model.device.IsSnug axis
+  /-- a motion that the walls admit is a limit of test velocities -/
+  suits : model.grip.Suits model.device axis
   /-- the ports lie across their axes -/
   lies : model.device.LiesAcross axis
   /-- what the ports state does not jump -/
@@ -174,7 +173,7 @@ theorem exists_run_near_signals {axis : ℕ → Fin 3} {a b : ℝ} (plain : mode
             (∀ k, (∏ a, g.h a) * ∑ i,
               |record.c n k i - g.siteMean o (motion.c (n * Δt) k).fst i| ≤ ε) ∧
             ‖record.hear n - heardOf motion (n * Δt)‖ ≤ ε := by
-  obtain ⟨sound, answers, covered, swims, clings, faces, alone, snug, lies, steady, settled⟩ :=
+  obtain ⟨sound, answers, covered, swims, faces, alone, suits, lies, steady, settled⟩ :=
     plain
   have T_nonneg := T_pos.le
   have bounded := model.isBounded_of_answers answers
@@ -188,8 +187,8 @@ theorem exists_run_near_signals {axis : ℕ → Fin 3} {a b : ℝ} (plain : mode
         (fun t t_mem _ k => read_nonneg (solves.c_nonneg k t t_mem) _) j
   have z_continuous := law.continuousOn T_nonneg
   have hears := continuousOn_heardOf sound covered bounded inRange T_nonneg solves
-  obtain ⟨cells, z_eq, u_eq, stating_eq, P_eq, seen_eq, rod_eq, -, ζ_eq, give_eq,
-    heard_eq, f_eq, μ_eq⟩ := exists_stirring (flowOf_eq swims) sound answers clings
+  obtain ⟨cells, z_eq, grip_eq, u_eq, stating_eq, P_eq, seen_eq, rod_eq, -, ζ_eq, give_eq,
+    heard_eq, f_eq, μ_eq⟩ := exists_stirring (flowOf_eq swims) sound answers
       inRange T_nonneg (fun n => (steady n).comp (by fun_prop) fun _ t_mem => own t_mem) hears law
   have clock {δ : ℝ} (δ_pos : 0 < δ) :=
     exists_clock_steady sound answers inRange steady settled z_continuous δ_pos
@@ -204,7 +203,7 @@ theorem exists_run_near_signals {axis : ℕ → Fin 3} {a b : ℝ} (plain : mode
   obtain ⟨hearing, p_eq, level_eq, spreads_eq, near_eq, releases_eq, takes_eq, loses_eq, follow⟩ :=
     exists_hearing sound answers covered (flowOf_eq swims) alone inRange T_nonneg solves
       steady_levels cells z_eq u_eq heard_eq
-  obtain ⟨q, q_nonneg, q_lt, B, B_nonneg, R, near⟩ := hearing.converges snug
+  obtain ⟨q, q_nonneg, q_lt, B, B_nonneg, R, near⟩ := hearing.converges (grip_eq ▸ suits)
     (isTight_device (opensApart_of_isSound sound) faces) alone
       (fun _ => nonempty_solutes (opensApart_of_isSound sound) _) bounded finite_ports
         model.isCompact_port (fun _ _ => disjoint_ports sound) lies T_pos (G := G) (D₁ := D₁)
@@ -262,12 +261,13 @@ theorem exists_run_near_signals {axis : ℕ → Fin 3} {a b : ℝ} (plain : mode
   have z_zero : cells.z 0 = numbersOf start.cell := by
     rw [z_eq]
     exact congrArg numbersOf solves.cell_start
-  have stirs := run.stirs same bounded stating_eq rod_eq ζ_eq give_eq f_eq μ_eq z_zero δ_pos.le
-    (d' := d') (by linarith) lasts (numbers.trans to_δ) answersNear within within'
+  have stirs := run.stirs same bounded grip_eq stating_eq rod_eq ζ_eq give_eq f_eq μ_eq z_zero
+    δ_pos.le (d' := d') (by linarith) lasts (numbers.trans to_δ) answersNear within within'
     fun n n_le => by
       obtain ⟨motions, holds, -⟩ := clock _ (shown n_le) _ (own (time n_le)) (off _) _ (time n_le)
-      refine ⟨_, (free_resistance clings).le (fluidMotionOf ((0, numbersOf (motion.cell (n * Δt))) :
-        Sensed start) (model.settings (alike.t + n * Δt))).2, ?_, fun i i_mem =>
+      refine ⟨_, grip_eq ▸ free_subset_motions (fluidMotionOf
+        ((0, numbersOf (motion.cell (n * Δt))) : Sensed start)
+          (model.settings (alike.t + n * Δt))).2, ?_, fun i i_mem =>
           intake_flowOf_of_statesSpeed (opensApart_of_isSound sound) (hasWays_of_isCovered covered)
             _ i_mem _, fun i => ?_⟩
       · rw [u_eq]

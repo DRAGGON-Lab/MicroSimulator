@@ -2,10 +2,11 @@ module
 
 public import MicroSimulator.Convergence.Spots
 public import MicroSimulator.Convergence.Answers
+public import MicroSimulator.Convergence.Snug
+public import MicroSimulator.Convergence.Grip
 public import MicroSimulator.Convergence.Stirring
 public import MicroSimulator.Convergence.SignalLaws
 public import MicroSimulator.Convergence.Hearing
-public import MicroSimulator.Convergence.Snug
 public import MicroSimulator.Convergence.Record
 public import MicroSimulator.Convergence.SameRadii
 public import MicroSimulator.Convergence.NearColony
@@ -29,8 +30,9 @@ on the model. This one shows that documents meet the conditions.
 gives the rates of the cells and the velocities that they give the fluid as functions of what they
 read there, and proves that these have no jumps and pass on no more of an error than they are given.
 `Stirring` concludes that the runs of a document whose cells stir its flow approach its solution
-between two events, `Model.exists_run_near`. It asks that the device be snug, which `Snug` decides
-from the bounds of the walls and ports of a chamber, `Model.isSnug_device`. `SignalLaws` gives what
+between two events, `Model.exists_run_near`. The fluid of a document clings to its walls or slips
+along them, `Model.grip`. The theorem asks that the device suit this, which `Snug` and `Grip` decide
+from the bounds of the walls and ports of a chamber, `Model.suits_device`. `SignalLaws` gives what
 the cells release, take up, and break down of signals, and how they slow them, as fields that follow
 the numbers of the cells and what they hear, and `Hearing` shows that by these the cells hear the
 signals of the document as the theorem on converging colonies asks.

@@ -49,7 +49,7 @@ private theorem norm_flux_add_sq_le (alone : device.reservoirs = .none device.po
     {N : Lp ℝ³ 2 device.volume} (N_eq : N =ᵐ[device.volume] fun x =>
       𝒟 x • ∇ (course.value t) x - course.value t x • ψ x) :
     ‖E.snd + N‖ ^ 2 ≤ 4 * ((D₀ ^ 2 + A ^ 2) * ‖course.state t - p‖ ^ 2 + ν ^ 2 * ‖p‖ ^ 2 +
-      M ^ 2 * ‖test.toMotion - u‖ ^ 2) := by
+      M ^ 2 * ‖test.toMotion.fst - u.fst‖ ^ 2) := by
   obtain ⟨field, pair⟩ := course.exists_test_value t
   have inside : ∀ᵐ x ∂device.volume, x ∈ device.Ω := by
     rw [volume_of_alone alone]
@@ -58,14 +58,14 @@ private theorem norm_flux_add_sq_le (alone : device.reservoirs = .none device.po
       Integrable (fun x => ‖F x‖ ^ 2) device.volume :=
     (Lp.memLp F).integrable_norm_pow two_ne_zero
   let r := course.state t - p
-  let v := test.toMotion - u
+  let v := test.toMotion.fst - u.fst
   have pointwise : ∀ᵐ x ∂device.volume, ‖(E.snd + N) x‖ ^ 2 ≤
       4 * (D₀ ^ 2 * ‖r.snd x‖ ^ 2 + ν ^ 2 * ‖p.snd x‖ ^ 2 + A ^ 2 * ‖r.fst x‖ ^ 2 +
-        M ^ 2 * ‖v.fst x‖ ^ 2) := by
+        M ^ 2 * ‖v x‖ ^ 2) := by
     filter_upwards [inside, p_le, carries, N_eq, Lp.coeFn_add E.snd N, field.memLp.coeFn_toLp,
       field.memLp_gradient.coeFn_toLp, Lp.coeFn_sub (course.state t).fst p.fst,
       Lp.coeFn_sub (course.state t).snd p.snd, Lp.coeFn_sub test.toMotion.fst u.fst,
-      test.coeFn_fst] with x x_mem small flux smooth sum value slope r_fst r_snd v_fst pace
+      test.coeFn_fst] with x x_mem small flux smooth sum value slope r_fst r_snd v_eq pace
     have value : (course.state t).fst x = course.value t x := by rw [← pair]; exact value
     have slope : (course.state t).snd x = ∇ (course.value t) x := by rw [← pair]; exact slope
     have r_fst : r.fst x = course.value t x - p.fst x := by
@@ -74,12 +74,12 @@ private theorem norm_flux_add_sq_le (alone : device.reservoirs = .none device.po
     have r_snd : r.snd x = ∇ (course.value t) x - p.snd x := by
       rw [← slope]
       exact r_snd
-    have v_fst : v.fst x = ψ x - u.fst x := by
-      refine v_fst.trans ?_
+    have v_eq : v x = ψ x - u.fst x := by
+      refine v_eq.trans ?_
       rw [Pi.sub_apply, pace, indicator_of_mem x_mem]
     have split : (E.snd + N) x = 𝒟 x • r.snd x + (𝒟 x - 𝒟' x) • p.snd x - r.fst x • ψ x -
-        p.fst x • v.fst x := by
-      rw [sum, Pi.add_apply, flux, smooth, r_fst, r_snd, v_fst]
+        p.fst x • v x := by
+      rw [sum, Pi.add_apply, flux, smooth, r_fst, r_snd, v_eq]
       module
     have one : ‖𝒟 x • r.snd x‖ ≤ D₀ * ‖r.snd x‖ := by
       rw [norm_smul]
@@ -90,11 +90,11 @@ private theorem norm_flux_add_sq_le (alone : device.reservoirs = .none device.po
     have three : ‖r.fst x • ψ x‖ ≤ A * ‖r.fst x‖ := by
       rw [norm_smul, mul_comm]
       exact mul_le_mul_of_nonneg_right (ψ_le x) (norm_nonneg _)
-    have four : ‖p.fst x • v.fst x‖ ≤ M * ‖v.fst x‖ := by
+    have four : ‖p.fst x • v x‖ ≤ M * ‖v x‖ := by
       rw [norm_smul]
       exact mul_le_mul_of_nonneg_right small (norm_nonneg _)
     have total : ‖(E.snd + N) x‖ ≤
-        D₀ * ‖r.snd x‖ + ν * ‖p.snd x‖ + A * ‖r.fst x‖ + M * ‖v.fst x‖ := by
+        D₀ * ‖r.snd x‖ + ν * ‖p.snd x‖ + A * ‖r.fst x‖ + M * ‖v x‖ := by
       rw [split]
       exact (norm_sub_le _ _).trans (add_le_add ((norm_sub_le _ _).trans (add_le_add
         ((norm_add_le _ _).trans (add_le_add one two)) three)) four)
@@ -102,7 +102,7 @@ private theorem norm_flux_add_sq_le (alone : device.reservoirs = .none device.po
     set a := D₀ * ‖r.snd x‖
     set b := ν * ‖p.snd x‖
     set c := A * ‖r.fst x‖
-    set d := M * ‖v.fst x‖
+    set d := M * ‖v x‖
     rw [← mul_pow, ← mul_pow, ← mul_pow, ← mul_pow]
     linarith [sq_nonneg (a - b), sq_nonneg (a - c), sq_nonneg (a - d), sq_nonneg (b - c),
       sq_nonneg (b - d), sq_nonneg (c - d)]
@@ -110,7 +110,7 @@ private theorem norm_flux_add_sq_le (alone : device.reservoirs = .none device.po
   have one := (square r.snd).const_mul (D₀ ^ 2)
   have two := (square p.snd).const_mul (ν ^ 2)
   have three := (square r.fst).const_mul (A ^ 2)
-  have four := (square v.fst).const_mul (M ^ 2)
+  have four := (square v).const_mul (M ^ 2)
   refine (integral_mono_ae (square _) ((((one.add two).add three).add four).const_mul 4)
     pointwise).trans ?_
   have sum₁ := integral_add ((one.add two).add three) four
@@ -122,13 +122,11 @@ private theorem norm_flux_add_sq_le (alone : device.reservoirs = .none device.po
     ← norm_sq_eq_integral, ← norm_sq_eq_integral]
   have r_sq := WithLp.prod_norm_sq_eq_of_L2 r
   have p_sq := WithLp.prod_norm_sq_eq_of_L2 p
-  have v_sq := WithLp.prod_norm_sq_eq_of_L2 v
   have h₁ := mul_nonneg (sq_nonneg D₀) (sq_nonneg ‖r.fst‖)
   have h₂ := mul_nonneg (sq_nonneg A) (sq_nonneg ‖r.snd‖)
   have h₃ := mul_nonneg (sq_nonneg ν) (sq_nonneg ‖p.fst‖)
-  have h₄ := mul_nonneg (sq_nonneg M) (sq_nonneg ‖v.snd‖)
   change _ ≤ 4 * ((D₀ ^ 2 + A ^ 2) * ‖r‖ ^ 2 + ν ^ 2 * ‖p‖ ^ 2 + M ^ 2 * ‖v‖ ^ 2)
-  rw [r_sq, p_sq, v_sq]
+  rw [r_sq, p_sq]
   linarith
 
 /-- **What a course leaves of the balance over a step** from `t₀` to `t₁`, by how far it is from the
@@ -147,7 +145,7 @@ theorem integral_mismatch_sq_le (alone : device.reservoirs = .none device.port) 
     (p_le : ∀ t ∈ Icc t₀ t₁, ∀ᵐ x ∂device.volume, |(p t).fst x| ≤ M)
     (carries : ∀ᵐ t, t ∈ Icc t₀ t₁ → (E t).snd =ᵐ[device.volume] fun x =>
       (p t).fst x • (u t).fst x - 𝒟' t x • (p t).snd x)
-    (u_near : ∀ t ∈ Icc t₀ t₁, ‖test.toMotion - u t‖ ≤ e) :
+    (u_near : ∀ t ∈ Icc t₀ t₁, ‖test.toMotion.fst - (u t).fst‖ ≤ e) :
     (t₁ - t₀) * ∫ x in device.Ω,
         ‖FluidGrid.mismatch 𝒟 (course.value t₁) ψ (course.fluxOver t₀ t₁) x‖ ^ 2 ≤
       ∫ t in t₀..t₁, (2 * ‖course.rate t + course.current t - E t‖ ^ 2 +

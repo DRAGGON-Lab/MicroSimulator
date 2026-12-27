@@ -313,15 +313,15 @@ private theorem hear_le {x O b X R M V d K : ℝ} (R_nonneg : 0 ≤ R) (M_nonneg
   linarith
 
 /-- **A colony, the flow that it stirs, and the signals that it makes and hears converge together**,
-in a snug device, which may have corners, and between events. There is a share `q < 1`, and for
-every `ε` a `d`, such that a run with a spacing, a step, and errors of at most `d` is near the model
-at every step. Its cells are within `ε` of those of the model, and so are its signals by amount
-and what the cells hear of them.
-What the cells read of the flow is as near but for a part that comes from what the first solve was
-fed, and that falls by the factor `q` with every solve. None of these readings is greater than `R₀`,
-and of greater ones nothing is asked. -/
-theorem converges [CompleteSpace E] (hearing : Hearing cells) (snug : device.IsSnug axis)
-    (tight : device.IsTight) (alone : device.reservoirs = .none device.port)
+in a device that suits the flow, which may have corners, and between events. There is a share
+`q < 1`, and for every `ε` a `d`, such that a run with a spacing, a step, and errors of at most `d`
+is near the model at every step. Its cells are within `ε` of those of the model, and so are its
+signals by amount and what the cells hear of them. What the cells read of the flow is as near but
+for a part that comes from what the first solve was fed, and that falls by the factor `q` with every
+solve. None of these readings is greater than `R₀`, and of greater ones nothing is asked. -/
+theorem converges [CompleteSpace E] (hearing : Hearing cells)
+    (suits : cells.grip.Suits device axis) (tight : device.IsTight)
+    (alone : device.reservoirs = .none device.port)
     (allowed : ∀ level, (device.solutes level).Nonempty)
     (bounded : Bornology.IsBounded device.Ω) (few : {i | (device.port i).Nonempty}.Finite)
     (closed : ∀ i, IsCompact (device.port i))
@@ -348,7 +348,7 @@ theorem converges [CompleteSpace E] (hearing : Hearing cells) (snug : device.IsS
   obtain ⟨S₀, S₀_le⟩ := isCompact_Icc.exists_bound_of_continuousOn
     (Stirring.continuousOn_seen (cells := cells) bounded T_nonneg)
   obtain ⟨q, q_nonneg, q_lt, K, K_nonneg, A, A_nonneg, r', r'_pos, r'_le, errors⟩ :=
-    cells.exists_solve_errors snug bounded few closed apart lies T_nonneg (G := G) H_pos
+    cells.exists_solve_errors suits bounded few closed apart lies T_nonneg (G := G) H_pos
   choose C₀ C₀_nonneg Θ Θ_nonneg companions using fun k =>
     (hearing.driven k).exists_companion (axis := axis) (D₁ := D₁) tight alone allowed bounded few
       closed T_pos α_pos
@@ -469,6 +469,11 @@ theorem converges [CompleteSpace E] (hearing : Hearing cells) (snug : device.IsS
         (fun n n_lt => by
           obtain ⟨ψ, ψ_mem, test, test_near, pace⟩ := velocities n (n_lt.trans_le N'_le)
             ((near n n_lt).trans ε'_le_r')
+          have inside : ∀ᵐ x ∂device.volume, x ∈ device.Ω := by
+            rw [device.volume_eq_of_alone alone]
+            exact ae_restrict_mem device.open_Ω.measurableSet
+          rw [Device.inFluid_eq_self (inside.mono fun x x_mem outside =>
+            absurd x_mem outside)] at test_near
           exact ⟨ψ, ψ_mem, test, test_near.trans ((min_le_right _ _).trans (e₀_le k)), pace⟩)
     -- the companions at the levels of the run
     choose C'' C''_zero relevelled off_levels using fun k => IsLaid.exists_releveled (c := C' k)

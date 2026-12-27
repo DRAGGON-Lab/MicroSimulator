@@ -35,6 +35,7 @@ public import MicroSimulator.Flow.Shallow.BrinkmanClosure
 public import MicroSimulator.Flow.Shallow.Convergence
 public import MicroSimulator.Flow.Shallow.Equation
 public import MicroSimulator.Flow.Shallow.FaceFlux
+public import MicroSimulator.Flow.Shallow.Forces
 public import MicroSimulator.Flow.Shallow.Lubrication
 public import MicroSimulator.Flow.Shallow.PlanePoiseuille
 public import MicroSimulator.Flow.Shallow.Pressure
@@ -93,7 +94,8 @@ that, for a region made of boxes, to its corners.
 extended linearly over the sites, `Resolved.Extend`, of any device that the grid fills,
 `Resolved.Fills`. The weak law of the shallow flow, `Shallow.WeakFlow`, gives it a pressure,
 `Shallow.Pressure`, whose slope is compared with the error of the solver itself. So the depth may
-jump, and the solver may lose some volume.
+jump, and the solver may lose some volume. One rate serves for all times of a run, since what is
+left of the forces follows the time, `Shallow.Forces`.
 
 `Steady` proves that ports drive one steady flow through any device. `Resistance` is what holds the
 fluid back, with the motions that it admits, and `Balance` the flow that a force drives against it.
