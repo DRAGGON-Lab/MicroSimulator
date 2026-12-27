@@ -15,8 +15,8 @@ and any resistance. Where viscosity resists the flow, and the cells act by a dra
 
 for each motion `w` that clings to the walls, where `ψ` is a smooth field that stands at the
 pressures of the ports, `Device.IsWeakFlow`. All forces are over the viscosity. A comparison with a
-grid is one between integrals, so it starts from this form. A velocity that solves the law of the
-model solves this one, `IsWeakFlow.of_solves`.
+grid is one between integrals, so it starts from this form. A motion that solves the law of the
+model solves this one, `IsWeakFlow.of_balance`.
 -/
 
 @[expose] public section
@@ -92,25 +92,25 @@ theorem inner_fst_of_mem_clinging (A : Lp ℝ³ 2 device.volume)
 /-- **The flow of the model is a weak flow.** The device resists by its viscosity `μ`, its ports
 hold the pressures `P`, and the bodies act through a kernel that weighs no place by more than
 `W`. -/
-theorem IsWeakFlow.of_solves [IsFiniteMeasure device.volume] {μ : ℝ} (μ_pos : 0 < μ) {a b : ℝ}
+theorem IsWeakFlow.of_balance [IsFiniteMeasure device.volume] {μ : ℝ} (μ_pos : 0 < μ) {a b : ℝ}
     (between : device.Between a b) {P : σ → ℝ} {ψ : ℝ³ → ℝ}
     (stands : device.untied.IsTestSolute P ψ) {q : device.SoluteField}
-    (q_mem : q ∈ device.untied.solutes P) {v : ℝ → device.VelocityField}
-    {f : ℝ → Lp ℝ³ 2 device.volume} {t : ℝ} (still : v t = 0) (drives : f t = -q.snd)
+    (q_mem : q ∈ device.untied.solutes P)
     {kernel : Kernel device} {ι : Type} [Fintype ι] {body : ι → Body} {W : ι → ℝ}
-    (le : ∀ k x, kernel.w (body k).rod x ≤ W k) {u : Lp ℝ³ 2 device.volume}
-    (solves : (FlowLaw.resisted (.viscous μ_pos between) device.clinging v f kernel).Solves
-      t body u) {d : ℝ³ → ℝ} {s : ℝ³ → ℝ³}
+    (le : ∀ k x, kernel.w (body k).rod x ≤ W k) {U : device.VelocityField}
+    (clings : U ∈ device.clinging)
+    (balance : ∀ Φ ∈ device.clinging, ⟪(Resistance.viscous μ_pos between).op U, Φ⟫ =
+      ⟪-q.snd, Φ.fst⟫ - ∑ k, ((body k).ζ *
+        (∫ x in device.Ω, kernel.w (body k).rod x * ⟪U.fst x, Φ.fst x⟫) -
+          ⟪(body k).F, kernel.read (body k).rod Φ.fst⟫)) {d : ℝ³ → ℝ} {s : ℝ³ → ℝ³}
     (drag : ∀ x ∈ device.Ω, d x = μ⁻¹ * ∑ k, (body k).ζ * kernel.w (body k).rod x)
     (force : ∀ x ∈ device.Ω, s x = μ⁻¹ • ∑ k, kernel.w (body k).rod x • (body k).F) :
-    ∃ U : device.VelocityField, U.fst = u ∧ device.IsWeakFlow (μ⁻¹ • P) d s U := by
-  obtain ⟨U, U_eq, free, balance⟩ := solves
-  rw [still, sub_zero] at free
+    device.IsWeakFlow (μ⁻¹ • P) d s U := by
   have scaled : device.untied.IsTestSolute (μ⁻¹ • P) (μ⁻¹ • ψ) := by
     simpa only [zero_smul, add_zero] using stands.combine stands μ⁻¹ 0
-  refine ⟨U, U_eq, free, _, scaled, fun Φ Φ_mem => ?_⟩
+  refine ⟨clings, _, scaled, fun Φ Φ_mem => ?_⟩
   have law := balance Φ Φ_mem
-  rw [Resistance.inner_viscous, inner_snd_of_mem_clinging U.snd Φ_mem, drives, inner_neg_left,
+  rw [Resistance.inner_viscous, inner_snd_of_mem_clinging U.snd Φ_mem, inner_neg_left,
     inner_slope_eq q_mem stands.pair_mem ⟨Φ.fst, fst_mem_flow_of_mem_clinging Φ_mem⟩] at law
   have within {p : ℝ³ → Prop} (holds : ∀ᵐ x ∂device.volume, p x) :
       ∀ᵐ x ∂MeasureTheory.volume.restrict device.Ω, p x := by
@@ -166,10 +166,10 @@ theorem IsWeakFlow.of_solves [IsFiniteMeasure device.volume] {μ : ℝ} (μ_pos 
     integral_finsetSum _ fun k _ => each k]
   have sums (k : ι) : ∫ x in device.Ω, ((body k).ζ * (kernel.w (body k).rod x *
       ⟪U.fst x, Φ.fst x⟫) - ⟪(body k).F, kernel.w (body k).rod x • Φ.fst x⟫) =
-        (body k).ζ * (∫ x in device.Ω, kernel.w (body k).rod x * ⟪u x, Φ.fst x⟫) -
+        (body k).ζ * (∫ x in device.Ω, kernel.w (body k).rod x * ⟪U.fst x, Φ.fst x⟫) -
           ⟪(body k).F, kernel.read (body k).rod Φ.fst⟫ := by
     rw [integral_sub ((slowed k).const_mul _) (pushed k), integral_const_mul,
-      integral_inner (read k), U_eq]
+      integral_inner (read k)]
     rfl
   rw [Finset.sum_congr rfl fun k _ => sums k, ← pressed]
   field_simp

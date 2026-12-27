@@ -292,7 +292,7 @@ private theorem locallyLipschitz_w [IsFiniteMeasure model.device.volume] : Local
     ((exists_dragKernel_le answers).choose_spec.2.2 _ _)
 
 /-- Its drag follows the places of all. -/
-private theorem locallyLipschitz_ζ : LocallyLipschitz
+theorem locallyLipschitz_ζ : LocallyLipschitz
     fun p : Alike limits reach start × model.Settings × Sensed start =>
       (standingOf (start := p.1.state) answers p.2.2.2 i).ζ :=
   LocallyLipschitz.at_any (W := model.Settings) (locallyLipschitz_steady_place fun R =>
@@ -304,7 +304,7 @@ variable (sound : model.isSound)
 include sound
 
 /-- So does what it resists. -/
-private theorem locallyLipschitz_R : LocallyLipschitz
+theorem locallyLipschitz_R : LocallyLipschitz
     fun p : Alike limits reach start × model.Settings × Sensed start =>
       (standingOf (start := p.1.state) answers p.2.2.2 i).R := by
   unfold standingOf obstruction
@@ -317,7 +317,7 @@ private theorem locallyLipschitz_R : LocallyLipschitz
             (fun j => (start.cell j).mark.who) i) .id (locallyLipschitz_pullOn i))
 
 /-- And so does its push. -/
-private theorem locallyLipschitz_returnOf : LocallyLipschitz
+theorem locallyLipschitz_returnOf : LocallyLipschitz
     fun p : Alike limits reach start × model.Settings × Sensed start =>
       returnOf (start := p.1.state) p.2.2 i := by
   have pushed (p : Alike limits reach start × model.Settings × Sensed start) :=
@@ -363,7 +363,7 @@ private theorem locallyLipschitz_force [IsFiniteMeasure model.device.volume] : L
 omit i in
 include answers in
 /-- The motion among the cells of a document whose flow answers them varies continuously. -/
-private theorem locallyLipschitz_answer [IsFiniteMeasure model.device.volume] : LocallyLipschitz
+theorem locallyLipschitz_answer [IsFiniteMeasure model.device.volume] : LocallyLipschitz
     fun p : Alike limits reach start × model.Settings × Sensed start =>
       (fluidMotionOf (start := p.1.state) p.2.2 p.2.1).1 :=
   locallyLipschitz_among (X := Alike limits reach start × model.Settings × Sensed start)

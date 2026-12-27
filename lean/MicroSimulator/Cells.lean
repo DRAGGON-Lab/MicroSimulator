@@ -5,6 +5,7 @@ public import MicroSimulator.Cells.Cell
 public import MicroSimulator.Cells.Kernel
 public import MicroSimulator.Cells.Tent
 public import MicroSimulator.Cells.TentBound
+public import MicroSimulator.Cells.TentToWalls
 public import MicroSimulator.Cells.Division
 public import MicroSimulator.Cells.Reactions
 public import MicroSimulator.Cells.Reading

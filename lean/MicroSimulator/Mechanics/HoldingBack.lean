@@ -14,6 +14,10 @@ that rubs lets it resist by its friction and the drag in series.
 The two have no jump as the cells of a colony move (`Contacts.isSteady_holdBack`,
 `Contacts.isSteady_pushBack`), and what a cell resists takes energy from the fluid or none
 (`inner_holdBack_nonneg`). So the flow among the cells follows them.
+
+The fluid then feels the mean drag of a cell on its own velocity less the one that the cell gives,
+`giveBack`. That one follows what the cell reads, and it changes by no more than that does
+(`norm_giveBack_sub_le`). A run that takes it from an old velocity does not make its error larger.
 -/
 
 @[expose] public section
@@ -231,6 +235,99 @@ theorem norm_pushBack_le (κ_nonneg : 0 ≤ κ) (w : ℝ) (g : ContactForce) :
     linarith [norm_sub_le (rubbing κ x g • drift μ κ c x (w • x.2.1) g) g.F]
 
 end Most
+
+/-! ### The velocity that a cell gives -/
+
+/-- **The velocity that a cell gives the fluid** which it reads to move at `u`. The fluid feels the
+mean drag of the cell on its own velocity less this one, which is the opposite of the force of the
+fluid on the cell. -/
+noncomputable def giveBack (μ κ c : ℝ) (x : RodPlace ℝ³) (w : ℝ) (g : ContactForce) (u : ℝ³) : ℝ³ :=
+  u - (1 / meanDragIn μ c x) • (holdBack held μ κ c x g u + pushBack held μ κ c x w g)
+
+/-- A map symmetric about an axis takes no vector to a longer one, if its two numbers are
+at most two and not negative. -/
+theorem norm_sub_axial_le {p : ℝ³} (short : ‖p‖ ≤ 1) {a c : ℝ} (a_mem : a ∈ Set.Icc 0 2)
+    (c_mem : c ∈ Set.Icc 0 2) (v : ℝ³) : ‖v - axial p a c v‖ ≤ ‖v‖ := by
+  refine le_of_sq_le_sq ?_ (norm_nonneg v)
+  set s := ⟪p, v⟫
+  set P := ‖p‖ ^ 2
+  have P_mem : P ∈ Set.Icc (0 : ℝ) 1 := ⟨sq_nonneg _, pow_le_one₀ (norm_nonneg _) short⟩
+  have s_sq : s ^ 2 ≤ P * ‖v‖ ^ 2 := by
+    rw [← mul_pow, ← sq_abs]
+    exact pow_le_pow_left₀ (abs_nonneg _) (abs_real_inner_le_norm p v) 2
+  have split : v - axial p a c v = (1 - c) • v + ((c - a) * s) • p := by
+    rw [axial_apply]
+    module
+  have size : ‖v - axial p a c v‖ ^ 2 = (1 - c) ^ 2 * ‖v‖ ^ 2 +
+      2 * ((1 - c) * (c - a)) * s ^ 2 + (c - a) ^ 2 * P * s ^ 2 := by
+    rw [split, norm_add_sq_real, norm_smul, norm_smul, real_inner_smul_left, real_inner_smul_right,
+      real_inner_comm, mul_pow, mul_pow, Real.norm_eq_abs, Real.norm_eq_abs, sq_abs, sq_abs]
+    ring
+  rw [size]
+  set k := 2 * ((1 - c) * (c - a)) + (c - a) ^ 2 * P with k_eq
+  have n_nonneg : 0 ≤ ‖v‖ ^ 2 := sq_nonneg _
+  have one_sub {x : ℝ} (x_mem : x ∈ Set.Icc (0 : ℝ) 1) : x ^ 2 ≤ 1 := pow_le_one₀ x_mem.1 x_mem.2
+  have ends (x : ℝ) (x_mem : x ∈ Set.Icc (0 : ℝ) 2) : (1 - x) ^ 2 ≤ 1 := by
+    rw [sq_le_one_iff_abs_le_one, abs_le]
+    exact ⟨by linarith [x_mem.2], by linarith [x_mem.1]⟩
+  have whole : (1 - c) ^ 2 * ‖v‖ ^ 2 + k * s ^ 2 ≤ ‖v‖ ^ 2 := by
+    rcases le_total k 0 with falls | rises
+    · have one := mul_le_mul_of_nonneg_right (ends c c_mem) n_nonneg
+      have two := mul_nonpos_of_nonpos_of_nonneg falls (sq_nonneg s)
+      linarith
+    · have between := ends (c * (1 - P) + a * P)
+        ⟨add_nonneg (mul_nonneg c_mem.1 (sub_nonneg.mpr P_mem.2)) (mul_nonneg a_mem.1 P_mem.1), by
+          have one := mul_le_mul_of_nonneg_right c_mem.2 (sub_nonneg.mpr P_mem.2)
+          have two := mul_le_mul_of_nonneg_right a_mem.2 P_mem.1
+          linarith⟩
+      have one := mul_le_mul_of_nonneg_left s_sq rises
+      have two := mul_le_mul_of_nonneg_right between n_nonneg
+      have same : (1 - c) ^ 2 * ‖v‖ ^ 2 + k * (P * ‖v‖ ^ 2) =
+          (1 - (c * (1 - P) + a * P)) ^ 2 * ‖v‖ ^ 2 := by
+        rw [k_eq]
+        ring
+      linarith
+  linarith
+
+/-- What a cell gives of a difference. -/
+theorem giveBack_sub (x : RodPlace ℝ³) (w : ℝ) (g : ContactForce) (u u' : ℝ³) :
+    giveBack held μ κ c x w g u - giveBack held μ κ c x w g u' =
+      u - u' - (1 / meanDragIn μ c x) • holdBack held μ κ c x g (u - u') := by
+  unfold giveBack
+  rw [map_sub]
+  module
+
+/-- **A cell gives back no more of a difference than it reads.** Both of its resistances lie between
+zero and twice its mean drag. -/
+theorem norm_giveBack_sub_le (μ_pos : 0 < μ) (κ_nonneg : 0 ≤ κ) {x : RodPlace ℝ³}
+    (place : IsPlace x) (crowd : 0 ≤ c) (w : ℝ) (g : ContactForce) (u u' : ℝ³) :
+    ‖giveBack held μ κ c x w g u - giveBack held μ κ c x w g u'‖ ≤ ‖u - u'‖ := by
+  have along := alongIn_pos μ_pos place.l_nonneg place.r_pos crowd
+  have across := acrossIn_pos μ_pos place.l_nonneg place.r_pos crowd
+  have le := alongIn_le_acrossIn μ_pos place.l_nonneg place.r_pos crowd
+  have rubs := rubbing_nonneg κ_nonneg place.l_nonneg place.r_pos g
+  have mean_pos : 0 < meanDragIn μ c x := by
+    unfold meanDragIn
+    positivity
+  have share {ζ : ℝ} (ζ_nonneg : 0 ≤ ζ) (ζ_le : ζ ≤ acrossIn μ x.2.2.1 x.2.2.2 c) :
+      1 / meanDragIn μ c x * ζ ∈ Set.Icc (0 : ℝ) 2 := by
+    refine ⟨by positivity, ?_⟩
+    rw [one_div_mul_eq_div, div_le_iff₀ mean_pos]
+    unfold meanDragIn
+    linarith
+  have scaled (a b : ℝ) (v : ℝ³) : (1 / meanDragIn μ c x) • axial x.2.1 a b v =
+      axial x.2.1 (1 / meanDragIn μ c x * a) (1 / meanDragIn μ c x * b) v := by
+    rw [axial_apply, axial_apply]
+    module
+  rw [giveBack_sub]
+  unfold holdBack
+  split_ifs
+  · exact (congrArg (‖u - u' - ·‖) (scaled _ _ _)).trans_le
+      (norm_sub_axial_le place.short (share along.le le) (share across.le le_rfl) _)
+  · have one := inSeries_mem rubs along
+    have two := inSeries_mem rubs across
+    exact (congrArg (‖u - u' - ·‖) (scaled _ _ _)).trans_le (norm_sub_axial_le place.short
+      (share one.1 (one.2.trans le)) (share two.1 two.2) _)
 
 section Steady
 

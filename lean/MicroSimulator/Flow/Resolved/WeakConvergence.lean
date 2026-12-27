@@ -22,7 +22,7 @@ solve at one time is also a solve for the flow at a time close by, with an error
 larger, `IsSolveOver.near`. So finitely many times stand for all, with their grids and their test
 velocities, and what is fine enough for each of finitely many smooth fields is so for all times.
 
-The weak flow is that of the model among its cells, `Device.IsWeakFlow.of_solves`. The device must
+The weak flow is that of the model among its cells, `Device.IsWeakFlow.of_balance`. The device must
 be snug, `Device.IsSnug`: then smooth fields come near the flow,
 `Device.IsWeakFlow.exists_smoothed`, and a solve is near them by `exists_energy_le`.
 
