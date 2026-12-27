@@ -28,6 +28,13 @@ The same factor bounds the sum of the squares of the errors, `sum_sq_le_of_step`
 equation of each site by `e_i` and add them. Two sites that exchange an amount in proportion to
 their concentrations lose more squares by it than they gain, since `2 e_i e_j ≤ e_i² + e_j²`.
 
+What they lose is at least `k_ij (e_i - e_j)²` for the conductance `k_ij` between them, and this is
+worth keeping. A course that is compared with a run may miss the flux between two sites by some
+`a_ij`. Divided by the spacing, such a defect has no bound as the grid becomes fine. But what it
+adds to the squares is `a_ij (e_i - e_j)`, and diffusion spends all of that except `a_ij² / k_ij`.
+Errors of the fluxes that are small in the mean square are therefore small in the end:
+`sum_sq_le_of_defect`.
+
 A flow that a solver finds is near the exact one in the mean square and not at every place, so the
 theorems below hold for either way to measure an error. A `SiteNorm` is a norm on the fields of the
 sites that respects size and in which a step grows by no more than that factor. `SiteNorm.largest`
@@ -116,63 +123,110 @@ theorem abs_le_of_step (Δt_nonneg : 0 ≤ Δt) (small : Δt * δ < 1)
   rw [← balance] at conserved
   linarith
 
-/-- **The sum of the squares of a step** is at most that of what the step was given, over the square
-of `1 - Δt δ`, where no site takes in more than `δ` on balance. -/
-theorem sum_sq_le_of_step (Δt_nonneg : 0 ≤ Δt) (δ_nonneg : 0 ≤ δ)
-    (conserves : ∀ i, -δ ≤ grid.outflow i + grid.lam i)
-    (step : ∀ i, e i - Δt * grid.rate e 0 i = b i) :
-    (1 - Δt * δ) * √(∑ i, e i ^ 2) ≤ √(∑ i, b i ^ 2) := by
-  set S := ∑ i, e i ^ 2 with S_def
-  have S_nonneg : 0 ≤ S := Finset.sum_nonneg fun i _ => sq_nonneg _
-  -- what the sites exchange makes no squares
+/-- **What transport makes of the squares**: at most what the flow gathers, less what diffuses
+between the sites and what is lost. -/
+theorem sum_mul_rate_le (conserves : ∀ i, -δ ≤ grid.outflow i + grid.lam i) (e : ι → ℝ) :
+    ∑ i, e i * grid.rate e 0 i ≤ δ / 2 * ∑ i, e i ^ 2 -
+      1 / 2 * ∑ i, ∑ j, grid.k i j * (e i - e j) ^ 2 - 1 / 2 * ∑ i, grid.lam i * e i ^ 2 := by
+  -- two sites that exchange an amount lose more squares by it than they gain
   have exchanged : ∑ i, e i * ∑ j, grid.gain i j * e j ≤
-      1 / 2 * ∑ i, (∑ j, grid.gain i j + ∑ j, grid.gain j i) * e i ^ 2 := by
+      1 / 2 * ∑ i, (∑ j, grid.gain i j + ∑ j, grid.gain j i) * e i ^ 2 -
+        1 / 2 * ∑ i, ∑ j, grid.k i j * (e i - e j) ^ 2 := by
     have halves : ∑ i, (∑ j, grid.gain i j + ∑ j, grid.gain j i) * e i ^ 2 =
         ∑ i, ∑ j, grid.gain i j * (e i ^ 2 + e j ^ 2) := by
       simp only [add_mul, Finset.sum_mul, Finset.sum_add_distrib, mul_add]
       rw [add_right_inj, Finset.sum_comm]
-    rw [halves, Finset.mul_sum]
+    rw [halves, ← mul_sub, ← Finset.sum_sub_distrib, Finset.mul_sum]
     refine Finset.sum_le_sum fun i _ => ?_
-    rw [Finset.mul_sum, Finset.mul_sum]
+    rw [← Finset.sum_sub_distrib, Finset.mul_sum, Finset.mul_sum]
     refine Finset.sum_le_sum fun j _ => ?_
-    nlinarith [mul_nonneg (grid.gain_nonneg i j) (sq_nonneg (e i - e j))]
+    have more : grid.k i j ≤ grid.gain i j := le_add_of_nonneg_right (le_max_right _ _)
+    nlinarith [mul_le_mul_of_nonneg_right more (sq_nonneg (e i - e j))]
   have received (i : ι) : ∑ j, grid.gain j i = grid.loss i - grid.lam i := by
     simp [TransportGrid.gain, TransportGrid.loss, grid.k_symm]
-  have energy : ∑ i, e i * grid.rate e 0 i ≤ δ / 2 * S := by
-    have parts : ∑ i, e i * grid.rate e 0 i =
-        ∑ i, e i * ∑ j, grid.gain i j * e j - ∑ i, grid.loss i * e i ^ 2 := by
-      rw [← Finset.sum_sub_distrib]
-      refine Finset.sum_congr rfl fun i _ => ?_
-      rw [grid.rate_eq, Pi.zero_apply]
-      ring
-    rw [parts, S_def, Finset.mul_sum]
-    refine (sub_le_sub_right exchanged _).trans ?_
-    rw [Finset.mul_sum, ← Finset.sum_sub_distrib]
+  have parts : ∑ i, e i * grid.rate e 0 i =
+      ∑ i, e i * ∑ j, grid.gain i j * e j - ∑ i, grid.loss i * e i ^ 2 := by
+    rw [← Finset.sum_sub_distrib]
+    refine Finset.sum_congr rfl fun i _ => ?_
+    rw [grid.rate_eq, Pi.zero_apply]
+    ring
+  have kept : 1 / 2 * ∑ i, (∑ j, grid.gain i j + ∑ j, grid.gain j i) * e i ^ 2 -
+      ∑ i, grid.loss i * e i ^ 2 ≤
+        δ / 2 * ∑ i, e i ^ 2 - 1 / 2 * ∑ i, grid.lam i * e i ^ 2 := by
+    simp only [Finset.mul_sum, ← Finset.sum_sub_distrib]
     refine Finset.sum_le_sum fun i _ => ?_
-    have balance := grid.loss_sub_sum_gain i
     have conserved := mul_le_mul_of_nonneg_right (conserves i) (sq_nonneg (e i))
-    have lost := mul_nonneg (grid.lam_nonneg i) (sq_nonneg (e i))
-    rw [← balance] at conserved
+    rw [← grid.loss_sub_sum_gain i] at conserved
     rw [received]
     linarith
-  have given : ∑ i, e i * b i = S - Δt * ∑ i, e i * grid.rate e 0 i := by
-    rw [S_def, Finset.mul_sum, ← Finset.sum_sub_distrib]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    rw [← step i]
+  rw [parts]
+  linarith
+
+/-- **The squares of a step** that is also given the defect `a` of what each two sites exchange and
+the defect `p` of what each loses. Diffusion spends what the defects bring, so they enter by their
+squares over the conductance, `A` and `P`, and not by what they gather at a site. -/
+theorem sum_sq_le_of_defect (Δt_nonneg : 0 ≤ Δt)
+    (conserves : ∀ i, -δ ≤ grid.outflow i + grid.lam i) {a A : ι → ι → ℝ} {p P : ι → ℝ}
+    (a_antisymm : ∀ i j, a i j = -a j i) (A_nonneg : ∀ i j, 0 ≤ A i j) (P_nonneg : ∀ i, 0 ≤ P i)
+    (a_le : ∀ i j, a i j ^ 2 ≤ grid.k i j * A i j) (p_le : ∀ i, p i ^ 2 ≤ grid.lam i * P i)
+    (step : ∀ i, e i - Δt * grid.rate e 0 i = b i + Δt * (∑ j, a i j + p i)) :
+    (1 - Δt * δ) * ∑ i, e i ^ 2 ≤ ∑ i, b i ^ 2 + Δt * (∑ i, ∑ j, A i j + ∑ i, P i) := by
+  have moved : ∑ i, e i * ∑ j, a i j = 1 / 2 * ∑ i, ∑ j, a i j * (e i - e j) := by
+    have turned : ∑ i, ∑ j, a i j * e j = -∑ i, ∑ j, a i j * e i := by
+      rw [Finset.sum_comm, ← Finset.sum_neg_distrib]
+      refine Finset.sum_congr rfl fun i _ => ?_
+      rw [← Finset.sum_neg_distrib]
+      exact Finset.sum_congr rfl fun j _ => by rw [a_antisymm j i]; ring
+    have own : ∑ i, e i * ∑ j, a i j = ∑ i, ∑ j, a i j * e i :=
+      Finset.sum_congr rfl fun i _ => by rw [mul_comm, Finset.sum_mul]
+    simp only [mul_sub, Finset.sum_sub_distrib, turned, own]
     ring
-  have product := Real.sum_mul_le_sqrt_mul_sqrt Finset.univ e b
-  have root := Real.mul_self_sqrt S_nonneg
-  have scaled := mul_le_mul_of_nonneg_left energy Δt_nonneg
-  have grown : 0 ≤ Δt * δ * S := by positivity
-  rcases (Real.sqrt_nonneg S).eq_or_lt with zero | pos
-  · rw [← zero, mul_zero]
-    exact Real.sqrt_nonneg _
-  · refine le_of_mul_le_mul_left ?_ pos
-    have same : √S * ((1 - Δt * δ) * √S) = (1 - Δt * δ) * S := by
-      rw [mul_left_comm, root]
-    rw [← S_def] at product
-    rw [same]
+  have product {x y k q : ℝ} (k_nonneg : 0 ≤ k) (q_nonneg : 0 ≤ q) (le : x ^ 2 ≤ k * q) :
+      2 * (x * y) ≤ k * y ^ 2 + q := by
+    refine le_of_sq_le_sq ?_ (by positivity)
+    nlinarith [sq_nonneg (k * y ^ 2 - q), mul_le_mul_of_nonneg_right le (sq_nonneg y)]
+  have exchanged : 1 / 2 * ∑ i, ∑ j, a i j * (e i - e j) ≤
+      1 / 2 * ∑ i, ∑ j, grid.k i j * (e i - e j) ^ 2 + 1 / 2 * ∑ i, ∑ j, A i j := by
+    simp only [Finset.mul_sum, ← Finset.sum_add_distrib]
+    refine Finset.sum_le_sum fun i _ => Finset.sum_le_sum fun j _ => ?_
+    have := product (y := e i - e j) (grid.k_nonneg i j) (A_nonneg i j) (a_le i j)
+    have := mul_nonneg (grid.k_nonneg i j) (sq_nonneg (e i - e j))
+    linarith [A_nonneg i j]
+  have lost : ∑ i, e i * p i ≤ 1 / 2 * ∑ i, grid.lam i * e i ^ 2 + 1 / 2 * ∑ i, P i := by
+    simp only [Finset.mul_sum, ← Finset.sum_add_distrib]
+    refine Finset.sum_le_sum fun i _ => ?_
+    linarith [product (y := e i) (grid.lam_nonneg i) (P_nonneg i) (p_le i), mul_comm (e i) (p i)]
+  have given : ∑ i, e i * b i ≤ 1 / 2 * ∑ i, e i ^ 2 + 1 / 2 * ∑ i, b i ^ 2 := by
+    simp only [Finset.mul_sum, ← Finset.sum_add_distrib]
+    exact Finset.sum_le_sum fun i _ => by nlinarith [sq_nonneg (e i - b i)]
+  have whole : ∑ i, e i ^ 2 = ∑ i, e i * b i +
+      Δt * (∑ i, e i * grid.rate e 0 i + ∑ i, e i * ∑ j, a i j + ∑ i, e i * p i) := by
+    simp only [← Finset.sum_add_distrib, Finset.mul_sum (a := Δt)]
+    refine Finset.sum_congr rfl fun i _ => ?_
+    linear_combination e i * step i
+  have energy := sum_mul_rate_le conserves e
+  have total : ∑ i, e i * grid.rate e 0 i + ∑ i, e i * ∑ j, a i j + ∑ i, e i * p i ≤
+      δ / 2 * ∑ i, e i ^ 2 + 1 / 2 * (∑ i, ∑ j, A i j + ∑ i, P i) := by
+    rw [moved]
     linarith
+  have := mul_le_mul_of_nonneg_left total Δt_nonneg
+  linarith
+
+/-- **The sum of the squares of a step** is at most that of what the step was given, over the square
+of `1 - Δt δ`, where no site takes in more than `δ` on balance. -/
+theorem sum_sq_le_of_step (Δt_nonneg : 0 ≤ Δt) (δ_nonneg : 0 ≤ δ) (small : Δt * δ < 1)
+    (conserves : ∀ i, -δ ≤ grid.outflow i + grid.lam i)
+    (step : ∀ i, e i - Δt * grid.rate e 0 i = b i) :
+    (1 - Δt * δ) * √(∑ i, e i ^ 2) ≤ √(∑ i, b i ^ 2) := by
+  have squares := sum_sq_le_of_defect (a := 0) (A := 0) (p := 0) (P := 0) Δt_nonneg conserves
+    (by simp) (by simp) (by simp) (by simp) (by simp) (b := b) (by simpa using step)
+  have S_nonneg : 0 ≤ ∑ i, e i ^ 2 := Finset.sum_nonneg fun i _ => sq_nonneg _
+  have part : 0 ≤ Δt * δ := by positivity
+  refine Real.le_sqrt_of_sq_le ?_
+  rw [mul_pow, Real.sq_sqrt S_nonneg]
+  simp only [Pi.zero_apply, Finset.sum_const_zero, add_zero, mul_zero] at squares
+  refine le_trans (mul_le_mul_of_nonneg_right ?_ S_nonneg) squares
+  nlinarith
 
 end TransportGrid
 
@@ -265,8 +319,8 @@ noncomputable def meanSquare (ι : Type*) [Fintype ι] (v : NNReal) : SiteNorm �
     rw [EuclideanSpace.norm_eq, EuclideanSpace.norm_eq]
     gcongr with i
     exact le i
-  stable {grid Δt δ e b} Δt_nonneg δ_nonneg _ conserves step := by
-    have squares := sum_sq_le_of_step Δt_nonneg δ_nonneg conserves step
+  stable {grid Δt δ e b} Δt_nonneg δ_nonneg small conserves step := by
+    have squares := sum_sq_le_of_step Δt_nonneg δ_nonneg small conserves step
     change (1 - Δt * δ) * (_ * ‖WithLp.toLp 2 e‖) ≤ _ * ‖WithLp.toLp 2 b‖
     rw [EuclideanSpace.norm_eq, EuclideanSpace.norm_eq, mul_left_comm]
     simp only [Real.norm_eq_abs, sq_abs]
