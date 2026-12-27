@@ -1,5 +1,6 @@
 module
 
+public import MicroSimulator.Coupling.Corners.Tight /- isTight_of_drawsIn -/
 public import MicroSimulator.Document.Meaning.Reservoirs /- Model.device, pairwise_areApart -/
 public import MicroSimulator.Flow.Stokes.Blocks /- Blocks, exists_corner -/
 
@@ -15,7 +16,8 @@ go on along the axis of the port. That is a region made of `Blocks`. The check a
 each of its corners. Moving along an axis leads into the fluid from one side at most, so no wall is
 without thickness and no two walls touch in an edge alone. And beside a port the fluid goes straight
 through, so the port is as wide as the channel that it ends. Then the walls can be drawn off, and
-the device is snug, `Model.isSnug_device`.
+the device is snug, `Model.isSnug_device`. The fluid can be drawn off the walls too, so the device
+is also tight, `Model.isTight_device`, which is what the comparison of a signal asks for.
 
 A cylinder that blocks signals does not pass the check. Along an axis its side is entered from both
 directions at the places where it lies along the axis.
@@ -708,6 +710,30 @@ theorem isSnug (faces : lattice.FacesOneWay ports solids) (apart : ∀ n m, n �
       exact (keeps faces x).2 port (List.mem_of_getElem? listed) x_rectangle up
   exact Device.isSnug_of_drawsOff flush draws bounded
 
+/-- **It is tight** as well. -/
+theorem isTight (faces : lattice.FacesOneWay ports solids) (apart : ∀ n m, n ≠ m →
+    Disjoint (lattice.opened ports n) (lattice.opened ports m)) : device.IsTight := by
+  have flush := is.flush faces apart
+  have bounded : Bornology.IsBounded device.Ω :=
+    (isBounded_boxRegion _ _).subset is.subset_box
+  obtain ⟨μ, draws⟩ := Device.exists_drawsIn bounded flush
+    (Ω' := (lattice.blocks ports solids).region)
+    (fun x x_mem => (is.mem_region_iff (is.subset_box x_mem)).mpr x_mem)
+    (fun x x_mem => is.notMem_region x_mem) (fun x _ => (keeps faces x).1) fun n x x_mem up => by
+      obtain ⟨port, listed, x_rectangle, -⟩ := is.exists_port x_mem
+      have axis_eq : portAxis ports n = port.side.axis := by simp [portAxis, listed]
+      rw [axis_eq]
+      exact (keeps faces x).2 port (List.mem_of_getElem? listed) x_rectangle up
+  refine Device.isTight_of_drawsIn draws bounded ?_
+  have open_ports : ⋃ n, device.port n = ⋃ n ∈ flush.busy, device.port n := by
+    refine subset_antisymm (iUnion_subset fun n x x_mem => ?_)
+      (iUnion₂_subset fun n _ => subset_iUnion _ n)
+    refine mem_biUnion (?_ : n ∈ flush.busy) x_mem
+    by_contra shut
+    simp [flush.port_eq_empty shut] at x_mem
+  rw [open_ports]
+  exact isClosed_biUnion_finset fun n _ => (flush.closed n).isClosed
+
 end IsChamber
 
 end Document.Lattice
@@ -777,6 +803,12 @@ theorem isSnug_device (sound : model.opensApart)
     model.device.IsSnug model.environment.device.portAxes := by
   obtain ⟨lattice, ports, solids, is, faces, apart, axes_eq⟩ := exists_isChamber sound faces
   exact axes_eq ▸ is.isSnug faces apart
+
+/-- **It is tight** as well, so that a signal may be found by its balance alone. -/
+theorem isTight_device (sound : model.opensApart)
+    (faces : model.environment.device.facesOneWay) : model.device.IsTight := by
+  obtain ⟨lattice, ports, solids, is, faces, apart, -⟩ := exists_isChamber sound faces
+  exact is.isTight faces apart
 
 /-- **Its ports lie across their axes.** -/
 theorem liesAcross_device (sound : model.opensApart)

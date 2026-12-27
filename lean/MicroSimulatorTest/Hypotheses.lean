@@ -457,6 +457,10 @@ def trapped : Model where
 example : trapped.device.IsSnug trap.portAxes :=
   Model.isSnug_device (by decide +kernel) (by decide +kernel)
 
+/-- And it is tight, so a signal in it is found by its balance. -/
+example : trapped.device.IsTight :=
+  Model.isTight_device (by decide +kernel) (by decide +kernel)
+
 /-- A closed box, two long along each axis. -/
 noncomputable def sealed : Device Empty := .box 0 (fun _ => 2) nofun nofun
 

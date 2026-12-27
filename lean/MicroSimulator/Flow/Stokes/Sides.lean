@@ -48,7 +48,7 @@ theorem exists_coordinates_near {x : ℝ³} {U : Set ℝ³} (U_mem : U ∈ 𝓝 
 
 /-- **A step that keeps out of a set** along every axis does not lead into it. The step from `y` has
 the sign `v`, or the axis does not matter. -/
-private theorem exists_mem_of_steps {Ω : Set ℝ³} {x v : ℝ³}
+theorem exists_mem_of_steps {Ω : Set ℝ³} {x v : ℝ³}
     (keeps : ∀ i, v i = 1 ∧ Keeps Ω i true x ∨ v i = -1 ∧ Keeps Ω i false x ∨
       Keeps Ω i true x ∧ Keeps Ω i false x) :
     ∃ ε > 0, ∀ y z : ℝ³, (∀ j, |y j - x j| < ε) → (∀ j, |z j - x j| < ε) →
@@ -158,7 +158,7 @@ private theorem exists_rest (C : Finset ℝ) {δ : ℝ} (δ_pos : 0 < δ) :
 
 /-- **A smooth function with the sign of two sets**: it is minus one near one closed set, one near
 another, and zero near a third. -/
-private theorem exists_signs {A B Q : Set ℝ³} (closed_A : IsClosed A) (closed_B : IsClosed B)
+theorem exists_signs {A B Q : Set ℝ³} (closed_A : IsClosed A) (closed_B : IsClosed B)
     (closed_Q : IsClosed Q) (apart : Disjoint A B) (A_off : Disjoint A Q) (B_off : Disjoint B Q) :
     ∃ g : ℝ³ → ℝ, ContDiff ℝ ∞ g ∧ (∀ᶠ x in 𝓝ˢ A, g x = -1) ∧ (∀ᶠ x in 𝓝ˢ B, g x = 1) ∧
       ∀ᶠ x in 𝓝ˢ Q, g x = 0 := by
