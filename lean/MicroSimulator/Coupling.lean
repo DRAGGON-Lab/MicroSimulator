@@ -9,6 +9,8 @@ public import MicroSimulator.Coupling.Exchange.Deposition
 public import MicroSimulator.Coupling.Exchange.FlowReading
 public import MicroSimulator.Coupling.Exchange.Lag
 public import MicroSimulator.Coupling.Exchange.LaggedFlow
+public import MicroSimulator.Coupling.Exchange.MadeBy
+public import MicroSimulator.Coupling.Exchange.Spread
 public import MicroSimulator.Coupling.Exchange.SiteWeights
 public import MicroSimulator.Coupling.Exchange.Interpolation
 public import MicroSimulator.Coupling.Exchange.VolumeFraction
@@ -85,8 +87,10 @@ corners approaches what those of the model read, and `Exchange.SiteWeights` that
 which they do are near those of the model. `Exchange.Lag` bounds the work of what the cells do by a
 velocity of the solve before, and `Exchange.LaggedFlow` proves that a solve forgets a share of that
 error. By these, `Colony.StirredFlow` proves that a colony converges together with a flow that it
-stirs around corners. `Corners.Tight` proves that a field with a weak gradient is one of a signal's
-differences in a device whose fluid can be drawn off the walls, `Corners.DrawnIn`, and
+stirs around corners. `Exchange.MadeBy` proves that what cells make of a signal and take up of it
+changes little in its amount with what decides it, and `Exchange.Spread` compares by amount what a
+grid holds with a field. `Corners.Tight` proves that a field with a weak gradient is one of a
+signal's differences in a device whose fluid can be drawn off the walls, `Corners.DrawnIn`, and
 `Corners.SmoothFlux` that smooth fluxes come near every flux that balances there. By these,
 `Corners.SmoothCourse` finds a smooth course as near as desired to a signal at corners.
 `Corners.FaceDefect` bounds by how much the scheme misses such a course at the sides of the sites,

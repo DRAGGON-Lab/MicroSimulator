@@ -146,7 +146,7 @@ theorem exists_stirring (sound : model.isSound) (answers : model.answers)
     (steady : ∀ n, ContinuousOn (fun t => model.stated n (start.t + t)) (Icc 0 T))
     {z : ℝ → Number start → ℝ}
     (law : Integrates T z fun t => changeAt (start.t + t) ((0, z t) : Sensed start)) :
-    ∃ cells : Stirring (Spot start) (Number start → ℝ) model.device kernelAt T,
+    ∃ cells : Stirring (Spot start) (Number start → ℝ) Unit model.device kernelAt T,
       cells.z = z ∧ (cells.u = fun t =>
         (fluidMotionOf ((0, z t) : Sensed start) (model.settings (start.t + t))).1) ∧
       cells.stating = model.stating ∧ (cells.P = fun t =>
@@ -154,7 +154,7 @@ theorem exists_stirring (sound : model.isSound) (answers : model.answers)
       (cells.stated = fun t => model.broughtAt (start.t + t)) ∧
       (cells.seen = fun t => seenAt (start.t + t) (z t)) ∧ cells.rod = rodAt ∧
       cells.weight = weightAt ∧ cells.ζ = dragAt ∧ cells.give = giveAt ∧
-      (cells.f = fun _ => rateBy) ∧ cells.μ = (model.environment.viscosity : ℚ) := by
+      (cells.f = fun _ y φ _ => rateBy y φ) ∧ cells.μ = (model.environment.viscosity : ℚ) := by
   have bounded := model.isBounded_of_answers answers
   have finite := isFiniteMeasure_of_answers answers
   have continuous := law.continuousOn T_nonneg
@@ -210,11 +210,12 @@ theorem exists_stirring (sound : model.isSound) (answers : model.answers)
     P := fun t => ((model.environment.viscosity : ℚ) : ℝ)⁻¹ • model.heldAt (start.t + t)
     stated := fun t => model.broughtAt (start.t + t)
     seen := fun t => seenAt (start.t + t) (z t)
+    heard := fun _ => ()
     rod := rodAt
     weight := weightAt
     ζ := dragAt
     give := giveAt
-    f := fun _ => rateBy
+    f := fun _ y φ _ => rateBy y φ
     μ := (model.environment.viscosity : ℚ)
     r := 1
     L := W + ∑ i, K i + ∑ c, G c + F
@@ -245,8 +246,9 @@ theorem exists_stirring (sound : model.isSound) (answers : model.answers)
       (here t_mem) φ _ (seen_le t_mem))).trans
         (mul_le_mul_of_nonneg_right (by linarith [G_le c]) (by positivity))
     give_contracts := fun _ _ y _ φ φ' => sum_giveAt_sub_le y φ φ'
-    f_follows := fun t t_mem y y_near φ => (rates y (z t) (near t_mem y_near) (here t_mem) φ _
-      (seen_le t_mem)).trans (mul_le_mul_of_nonneg_right (by linarith) (by positivity)) },
+    f_follows := fun t t_mem y y_near φ h _ => (rates y (z t) (near t_mem y_near) (here t_mem) φ _
+      (seen_le t_mem)).trans (mul_le_mul (by linarith) (le_add_of_nonneg_right (norm_nonneg _))
+        (by positivity) (by positivity)) },
     rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   · match c with
     | .inl i => exact .inr fun t t_mem y y_near => least_le y (near t_mem y_near) i
@@ -289,19 +291,19 @@ theorem exists_run_near (sound : model.isSound) (answers : model.answers)
     (steady : ∀ n, ContinuousOn (fun t => model.stated n (start.t + t)) (Icc 0 T))
     {motion : MotionFrom start} (solves : model.coupled.IsSolution T start motion) {H G : ℝ}
     (H_pos : 0 < H) :
-    ∃ cells : Stirring (Spot start) (Number start → ℝ) model.device kernelAt T,
+    ∃ cells : Stirring (Spot start) (Number start → ℝ) Unit model.device kernelAt T,
       ((cells.z = fun t => numbersOf (motion.cell t)) ∧
         (cells.seen = fun t => seenAt (start.t + t) (numbersOf (motion.cell t))) ∧
         cells.stating = model.stating ∧ (cells.P = fun t =>
           ((model.environment.viscosity : ℚ) : ℝ)⁻¹ • model.heldAt (start.t + t)) ∧
         (cells.stated = fun t => model.broughtAt (start.t + t)) ∧
         cells.rod = rodAt ∧ cells.ζ = dragAt ∧ cells.give = giveAt ∧
-        (cells.f = fun _ => rateBy) ∧ cells.μ = (model.environment.viscosity : ℚ)) ∧
+        (cells.f = fun _ y φ _ => rateBy y φ) ∧ cells.μ = (model.environment.viscosity : ℚ)) ∧
       ∃ q ≥ 0, q < 1 ∧ ∃ B ≥ 0, ∀ ε > 0, ∃ d₀ > 0, ∀ {g : FluidGrid ℝ} {o : ℝ³}
         {held : ℕ → g.shape.Face → ℝ} {d Δt : ℝ} {N : ℕ} {fed : ℕ → Spot start → ℝ³}
         {U : ℕ → g.shape.Face → ℝ} {Q : ℕ → g.shape.Sites → ℝ} {Z : ℕ → Number start → ℝ},
           d ≤ d₀ → cells.IsRun axis g o held (fun n c => siteWeightAt g o c (Z n)) H G d Δt N
-            fed U Q Z → ∀ n ≤ N, ‖Z n - numbersOf (motion.cell (n * Δt))‖ ≤ ε ∧
+            fed U Q Z (fun _ => ()) → ∀ n ≤ N, ‖Z n - numbersOf (motion.cell (n * Δt))‖ ≤ ε ∧
               ‖(fun c => g.siteRead (siteWeightAt g o c (Z n)) (U n)) -
                 seenAt (start.t + n * Δt) (numbersOf (motion.cell (n * Δt)))‖ ≤ ε + B * q ^ n := by
   have law : Integrates T (fun t => (numbersOf (motion.cell t) : Number start → ℝ)) fun t =>
@@ -317,7 +319,8 @@ theorem exists_run_near (sound : model.isSound) (answers : model.answers)
     q, q_nonneg, q_lt, B, B_nonneg, fun ε ε_pos => ?_⟩
   obtain ⟨d₀, d₀_pos, close⟩ := near ε ε_pos
   refine ⟨d₀, d₀_pos, fun d_le run n n_le => ?_⟩
-  have both := close d_le run n n_le
+  have both := close d_le run (fun _ _ => by
+    simpa using run.Δt_pos.le.trans run.Δt_le) n n_le
   rw [z_eq, seen_eq] at both
   exact both
 

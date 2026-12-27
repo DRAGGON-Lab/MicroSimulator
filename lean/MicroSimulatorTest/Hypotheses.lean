@@ -606,19 +606,21 @@ theorem still_water : ∀ᵐ x ∂sealed.volume, (0 : sealed.VelocityField).fst 
   have gradient := MeasureTheory.Lp.coeFn_zero VelocityGradient 2 sealed.volume
   exact velocity.and gradient
 
-/-- One cell in still water, which gives the fluid what it reads and is carried by it. -/
-noncomputable example : Stirring Unit ℝ sealed (fun _ => evenly) 1 where
+/-- One cell in still water, which gives the fluid what it reads, is carried by it, and climbs a
+signal of which there is none. -/
+noncomputable example : Stirring Unit ℝ ℝ sealed (fun _ => evenly) 1 where
   z _ := 0
   u _ := 0
   stating := ∅
   P _ := nofun
   stated _ := nofun
   seen _ _ := 0
+  heard _ := 0
   rod _ _ := rod
   weight _ _ _ := 1 / 8
   ζ _ _ := 1
   give c _ φ := φ c
-  f _ _ φ := φ () 0
+  f _ _ φ h := φ () 0 + h
   μ := 1
   r := 1
   L := 1
@@ -658,11 +660,12 @@ noncomputable example : Stirring Unit ℝ sealed (fun _ => evenly) 1 where
     exact (norm_le_pi_norm (φ - fun _ => (0 : ℝ³)) c).trans
       (le_add_of_nonneg_left (norm_nonneg (_ : ℝ)))
   give_contracts _ _ _ _ _ _ := le_rfl
-  f_follows _ _ _ _ φ := by
-    rw [one_mul]
-    exact ((PiLp.norm_apply_le (φ () - 0) 0).trans
-      (norm_le_pi_norm (φ - fun _ => (0 : ℝ³)) ())).trans
-        (le_add_of_nonneg_left (norm_nonneg (_ : ℝ)))
+  f_follows _ _ y _ φ h _ := by
+    have read : ‖φ () 0‖ ≤ ‖φ‖ := (PiLp.norm_apply_le (φ ()) 0).trans (norm_le_pi_norm φ ())
+    have all : φ - (fun _ => 0) = φ := sub_zero φ
+    rw [one_mul, all]
+    simp only [PiLp.zero_apply, add_zero, sub_zero]
+    linarith [norm_add_le (φ () 0) h, norm_nonneg y]
 
 /-! ## Cells under flow -/
 

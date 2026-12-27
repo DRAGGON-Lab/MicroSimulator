@@ -163,11 +163,11 @@ noncomputable def lasting (g : FluidGrid ℝ) (M : ℝ) (drag e : g.shape.Face �
 
 /-- **A solve forgets a share of the error before it.** For the weak flows of a compact family, such
 as those of a run at all of its times, there is one share `q² < 1`, and for every `ε` there are a
-`δ` and test velocities `φ` near the flows, such that two things hold on every grid with a spacing
-of at most `δ`. A cell reads of the means of `φ` over the faces what it reads of the flow, up to
-`ε`. And let a solve be driven by the pushes `r` of its cells besides those of the flow. Of its
-error against these means there lasts at most `q²` times the squares of `r`, by the drags of the
-cells, and what the other errors `e` of the solve add. -/
+`δ` and test velocities `φ` of one family within `ε` of the flows, such that two things hold on
+every grid with a spacing of at most `δ`. A cell reads of the means of `φ` over the faces what it
+reads of the flow, up to `ε`. And let a solve be driven by the pushes `r` of its cells besides those
+of the flow. Of its error against these means there lasts at most `q²` times the squares of `r`, by
+the drags of the cells, and what the other errors `e` of the solve add. -/
 theorem exists_lagged_error_le [TopologicalSpace X] [CompactSpace X] [DecidableEq σ]
     {T : Finset σ} (snug : device.IsSnug axis)
     (bounded : Bornology.IsBounded device.Ω) (few : {i | (device.port i).Nonempty}.Finite)
@@ -180,7 +180,9 @@ theorem exists_lagged_error_le [TopologicalSpace X] [CompactSpace X] [DecidableE
     (continuous_u : Continuous u) (flow : ∀ t, device.IsWeakFlow T (P t) (d t) (s t) (u t))
     {H W D μ : ℝ} (H_pos : 0 < H) (W_nonneg : 0 ≤ W) (D_pos : 0 < D)
     (μ_pos : 0 < μ) :
-    ∃ q ≥ 0, q < 1 ∧ ∃ F ≥ 0, ∃ M > 0, ∀ ε > 0, ∃ δ > 0, ∃ φ : X → ℝ³ → ℝ³,
+    ∃ q ≥ 0, q < 1 ∧ ∃ F ≥ 0, ∃ M > 0, ∀ ε > 0, ∃ δ > 0,
+      ∃ Φ : Set (ℝ³ → ℝ³), device.IsTestFamily Φ ∧ ∃ φ : X → ℝ³ → ℝ³, (∀ t, φ t ∈ Φ ∧
+        ∃ test : device.IsTestVelocity (φ t), ‖test.toMotion - u t‖ ≤ ε) ∧
       ∀ t, ∀ {g : FluidGrid ℝ} {o : ℝ³} {held : g.shape.Face → ℝ} {P' : σ → ℝ},
         (∀ a, 0 < g.h a) → ∑ a, g.h a ≤ δ → g.IsLaidOver o device axis P' held →
           (∀ (kernel : Kernel device) (rod : Rod) (p : g.FluidSite → ℝ),
@@ -222,7 +224,10 @@ theorem exists_lagged_error_le [TopologicalSpace X] [CompactSpace X] [DecidableE
   obtain ⟨δ₃, δ₃_pos, few_beside⟩ := exists_sum_meanBeside_le (axis := axis) bounded few closed
     (by positivity : 0 ≤ W + 1) (half_pos θ_pos)
   choose φ φ_mem test φ_near error using near
-  refine ⟨min δ₁ (min δ₂ δ₃), by positivity, φ, fun t {g o held P'} h_pos h_le laid => ⟨fun kernel
+  refine ⟨min δ₁ (min δ₂ δ₃), by positivity, Φ, family, φ, fun t => ⟨φ_mem t, test t, by
+    rw [norm_sub_rev]
+    exact (φ_near t).trans ((min_le_left _ _).trans (half_le_self ε_pos.le))⟩,
+    fun t {g o held P'} h_pos h_le laid => ⟨fun kernel
     rod p w_le weighs => ?_, fun {p ζ pushes r e U Q} e_nonneg nonneg sum_le p_le ζ_nonneg drag_le
       driven solve => ?_⟩⟩
   · have le₂ : min δ₁ (min δ₂ δ₃) ≤ δ₂ := (min_le_right _ _).trans (min_le_left _ _)
