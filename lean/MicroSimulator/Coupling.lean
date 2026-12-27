@@ -40,6 +40,7 @@ public import MicroSimulator.Coupling.Corners.CourseStep
 public import MicroSimulator.Coupling.Corners.DrawnIn
 public import MicroSimulator.Coupling.Corners.FaceDefect
 public import MicroSimulator.Coupling.Corners.FineCourse
+public import MicroSimulator.Coupling.Corners.LatticeSides
 public import MicroSimulator.Coupling.Corners.Mismatch
 public import MicroSimulator.Coupling.Corners.SignalError
 public import MicroSimulator.Coupling.Corners.SmoothCourse
@@ -98,12 +99,13 @@ proves that a field with a weak gradient is one of a signal's differences in a d
 can be drawn off the walls, `Corners.DrawnIn`, and `Corners.SmoothFlux` that smooth fluxes come near
 every flux that balances there. By these, `Corners.SmoothCourse` finds a smooth course as near as
 desired to a signal at corners. `Corners.FaceDefect` bounds by how much the scheme misses such a
-course at the sides of the sites, and `Corners.CourseStep` the errors of one of its steps against
-the course. One grid is fine for the course at all times, `Corners.FineCourse`. The mean over a step
-of what drives the course, `Corners.CourseMean`, leaves a part of the balance that is small only in
-the sum over all steps, `Corners.Mismatch`. By these, `Corners.StepError` bounds the error of a step
-and `Corners.SignalError` that of a run. A run has a companion that is fed exactly what the signal
-is, `Corners.Companion`. The rest is the exchange of momentum and solute between cells and grid, the
+course at the sides of the sites, `Corners.LatticeSides` finds what lies behind those sides, and
+`Corners.CourseStep` the errors of one of its steps against the course. One grid is fine for the
+course at all times, `Corners.FineCourse`. The mean over a step of what drives the course,
+`Corners.CourseMean`, leaves a part of the balance that is small only in the sum over all steps,
+`Corners.Mismatch`. By these, `Corners.StepError` bounds the error of a step and
+`Corners.SignalError` that of a run. A run has a companion that is fed exactly what the signal is,
+`Corners.Companion`. The rest is the exchange of momentum and solute between cells and grid, the
 force of the cells on the flow, and, in `CrowdAround`, how crowded each cell is. `Colony.Hearing` is
 a colony that stirs a flow, with the signals that it makes and hears, and `Colony.HeardRun` bounds
 what a step of a run adds to their errors. `Colony.HeardConvergence` proves that the colony, its
