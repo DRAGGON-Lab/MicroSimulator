@@ -8,6 +8,7 @@ public import MicroSimulator.Coupling.Exchange.SideVelocity
 public import MicroSimulator.Coupling.Exchange.Deposition
 public import MicroSimulator.Coupling.Exchange.FlowReading
 public import MicroSimulator.Coupling.Exchange.Lag
+public import MicroSimulator.Coupling.Exchange.LaggedFlow
 public import MicroSimulator.Coupling.Exchange.SiteWeights
 public import MicroSimulator.Coupling.Exchange.Interpolation
 public import MicroSimulator.Coupling.Exchange.VolumeFraction
@@ -69,6 +70,7 @@ those of the flow at the sites, and `Colony.SolvedFlow` that a colony, its signa
 converge together. `Exchange.FlowReading` proves that what the cells of a run read of a flow around
 corners approaches what those of the model read, and `Exchange.SiteWeights` that the weights by
 which they do are near those of the model. `Exchange.Lag` bounds the work of what the cells do by a
-velocity of the solve before. The rest is the exchange of momentum and solute between cells and
-grid, the force of the cells on the flow, and, in `CrowdAround`, how crowded each cell is.
+velocity of the solve before, and `Exchange.LaggedFlow` proves that a solve forgets a share of that
+error. The rest is the exchange of momentum and solute between cells and grid, the force of the
+cells on the flow, and, in `CrowdAround`, how crowded each cell is.
 -/

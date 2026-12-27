@@ -47,6 +47,13 @@ structure Weighs {σ : Type*} (g : FluidGrid ℝ) (o : ℝ³) (device : Device �
 variable {σ : Type*} {device : Device σ} {g : FluidGrid ℝ} {o : ℝ³} {w : ℝ³ → ℝ} {W δ : ℝ}
   {p : g.FluidSite → ℝ}
 
+/-- Weights that are near are so with a larger `δ`. -/
+theorem Weighs.mono (weighs : g.Weighs o device w δ p) (h_pos : ∀ a, 0 < g.h a) {δ' : ℝ}
+    (le : δ ≤ δ') : g.Weighs o device w δ' p where
+  near t x x_mem := (weighs.near t x x_mem).trans
+    (mul_le_mul_of_nonneg_left le (Finset.prod_nonneg fun a _ => (h_pos a).le))
+  rest := weighs.rest.trans le
+
 /-- The fluid sites fill at most the device. -/
 private theorem card_mul_le (h_pos : ∀ a, 0 < g.h a) (bounded : Bornology.IsBounded device.Ω)
     (inside : ∀ t, g.fluid t → g.tile o t ⊆ device.Ω) :
@@ -309,6 +316,59 @@ private theorem norm_siteRead_sub_le (h_pos : ∀ a, 0 < g.h a)
   refine (abs_add_three _ _ _).trans (add_le_add (add_le_add one (two.trans (le_of_eq ?_))) three)
   ring
 
+/-- **What a cell reads follows the velocities it reads.** For finitely many test velocities there
+is one `δ`, such that on every grid with a spacing of at most `δ` a cell reads of any velocities on
+the faces what it reads of a flow, up to `ε` and in proportion to how far both are from one of the
+test velocities. -/
+theorem exists_norm_siteRead_sub_le (bounded : Bornology.IsBounded device.Ω)
+    (kernel : Kernel device) {W : ℝ} (W_nonneg : 0 ≤ W) :
+    ∃ K ≥ 0, ∀ {Φ : Set (ℝ³ → ℝ³)}, Φ.Finite → (∀ φ ∈ Φ, device.IsTestVelocity φ) → ∀ ε > 0,
+      ∃ δ > 0, ∀ φ ∈ Φ, ∀ (test : device.IsTestVelocity φ) {g : FluidGrid ℝ} {o : ℝ³} {P : σ → ℝ}
+        {held : g.shape.Face → ℝ}, (∀ a, 0 < g.h a) → ∑ a, g.h a ≤ δ →
+          g.IsLaidOver o device axis P held → ∀ (rod : Rod) (p : g.FluidSite → ℝ),
+            (∀ x, kernel.w rod x ≤ W) → g.Weighs o device (kernel.w rod) δ p →
+              ∀ (U : g.shape.Face → ℝ) (u : device.VelocityField),
+                ‖g.siteRead p U - kernel.read rod u.fst‖ ≤ ε +
+                  K * (√((∏ a, g.h a) * ∑ x, (U x - g.faceMean o (fun a x => φ x a) x) ^ 2) +
+                    ‖u - test.toMotion‖) := by
+  set v : ℝ := volume.real device.Ω
+  have v_nonneg : 0 ≤ v := measureReal_nonneg
+  set D : ℝ := √(device.volume.real univ)
+  let K : ℝ := 3 * ((W + 1) * √v + W * D)
+  refine ⟨K, by positivity, fun {Φ} finite tests ε ε_pos => ?_⟩
+  let η : ℝ := min (1 / 2) (ε / (12 * (v * W + 1)))
+  have η_pos : 0 < η := by positivity
+  have η_small : v * W * η ≤ ε / 12 := by
+    refine (mul_le_mul (by linarith : v * W ≤ v * W + 1) (min_le_right _ _) η_pos.le
+      (by positivity)).trans_eq ?_
+    field_simp
+  obtain ⟨A, A_nonneg, δ₁, δ₁_pos, common⟩ := exists_common finite tests η_pos
+  let C : ℝ := (v + W) * (A + 1)
+  have C_nonneg : 0 ≤ C := by positivity
+  let δ₂ : ℝ := ε / (6 * (C + 1))
+  have δ₂_pos : 0 < δ₂ := by positivity
+  have δ₂_small : C * δ₂ ≤ ε / 6 := by
+    refine (mul_le_mul_of_nonneg_right (by linarith : C ≤ C + 1) δ₂_pos.le).trans_eq ?_
+    simp only [δ₂]
+    field_simp
+  refine ⟨min δ₁ (min δ₂ 1), by positivity, fun φ φ_mem test {g o P held} h_pos h_le laid rod p w_le
+    weighs U u => ?_⟩
+  obtain ⟨φ_le, φ_steady⟩ := common φ φ_mem
+  refine (norm_siteRead_sub_le h_pos bounded laid test W_nonneg w_le (by positivity)
+    ((min_le_right _ _).trans (min_le_right _ _)) weighs φ_le η_pos.le (min_le_left _ _)
+    (fun x y close => φ_steady x y (close.trans (h_le.trans (min_le_left _ _)))) le_rfl
+    le_rfl).trans ?_
+  have first : min δ₁ (min δ₂ 1) * C ≤ ε / 6 := (mul_comm _ _).trans_le ((mul_le_mul_of_nonneg_left
+    ((min_le_right _ _).trans (min_le_left _ _)) C_nonneg).trans δ₂_small)
+  set c := √((∏ a, g.h a) * ∑ x, (U x - g.faceMean o (fun a x => φ x a) x) ^ 2)
+  set r := ‖u - test.toMotion‖
+  have c_nonneg : 0 ≤ c := Real.sqrt_nonneg _
+  have r_nonneg : 0 ≤ r := norm_nonneg _
+  have one : 0 ≤ (W + 1) * √v * r := by positivity
+  have two : 0 ≤ W * D * c := by positivity
+  simp only [K, C] at first ⊢
+  linarith
+
 /-- **What the cells of a run read of its flow approaches what those of the model read.** For every
 `ε` there is a `δ` such that, at each time of a run and on every grid with a spacing of at most `δ`,
 a cell whose weights are those of the kernel up to `δ` reads the velocity within `ε`, and what the
@@ -331,55 +391,29 @@ theorem reads_converge [TopologicalSpace X] [CompactSpace X] (snug : device.IsSn
           ∀ (rod : Rod) (p : g.FluidSite → ℝ), (∀ x, kernel.w rod x ≤ W) →
             g.Weighs o device (kernel.w rod) δ p →
               ‖g.siteRead p U - kernel.read rod (u t).fst‖ ≤ ε + F * e := by
-  have := device.isFiniteMeasure_volume bounded
   obtain ⟨F, F_nonneg, solved⟩ := converges_to_weak_flows snug bounded few closed apart lies
     continuous_P continuous_d continuous_s continuous_u flow H_pos
-  set v : ℝ := volume.real device.Ω
-  have v_nonneg : 0 ≤ v := measureReal_nonneg
-  set D : ℝ := √(device.volume.real univ)
-  let K : ℝ := (W + 1) * √v + W * D
-  have K_nonneg : 0 ≤ K := by positivity
+  obtain ⟨K, K_nonneg, reads⟩ := exists_norm_siteRead_sub_le (axis := axis) bounded kernel W_nonneg
   let F' : ℝ := 2 * H ^ 2 * F
   have F'_nonneg : 0 ≤ F' := by positivity
-  refine ⟨3 * ((W + 1) * √v * √F'), by positivity, fun ε ε_pos => ?_⟩
-  -- a test velocity near the flow
-  let r : ℝ := min 1 (ε / (6 * (K + 1)))
+  refine ⟨K * √F', by positivity, fun ε ε_pos => ?_⟩
+  -- a test velocity near the flow, and a grid that is fine for all of these
+  let r : ℝ := ε / (4 * (K + 1))
   have r_pos : 0 < r := by positivity
-  have r_small : K * r ≤ ε / 6 := by
-    refine (mul_le_mul (by linarith : K ≤ K + 1) (min_le_right _ _) r_pos.le
-      (by positivity)).trans_eq ?_
+  have r_small : K * r ≤ ε / 4 := by
+    refine (mul_le_mul_of_nonneg_right (by linarith : K ≤ K + 1) r_pos.le).trans_eq ?_
+    simp only [r]
     field_simp
   obtain ⟨δ₁, δ₁_pos, Φ, finite, tests, near⟩ :=
     solved (min r (r ^ 2 / (2 * H ^ 2))) (by positivity)
-  -- a grid that is fine for all of these
-  let η : ℝ := min (1 / 2) (ε / (24 * (v * W + 1)))
-  have η_pos : 0 < η := by positivity
-  have η_small : v * W * η ≤ ε / 24 := by
-    refine (mul_le_mul (by linarith : v * W ≤ v * W + 1) (min_le_right _ _) η_pos.le
-      (by positivity)).trans_eq ?_
-    field_simp
-  obtain ⟨A, A_nonneg, δ₂, δ₂_pos, common⟩ := exists_common finite tests η_pos
-  let C : ℝ := (v + W) * (A + 1)
-  have C_nonneg : 0 ≤ C := by positivity
-  let δ₃ : ℝ := ε / (24 * (C + 1))
-  have δ₃_pos : 0 < δ₃ := by positivity
-  have δ₃_small : C * δ₃ ≤ ε / 24 := by
-    refine (mul_le_mul_of_nonneg_right (by linarith : C ≤ C + 1) δ₃_pos.le).trans_eq ?_
-    simp only [δ₃]
-    field_simp
-  let δ : ℝ := min (min δ₁ δ₂) (min δ₃ 1)
-  have δ_pos : 0 < δ := by positivity
-  have δ_le₁ : δ ≤ δ₁ := (min_le_left _ _).trans (min_le_left _ _)
-  have δ_le₂ : δ ≤ δ₂ := (min_le_left _ _).trans (min_le_right _ _)
-  have δ_le₃ : δ ≤ δ₃ := (min_le_right _ _).trans (min_le_left _ _)
-  have δ_le_one : δ ≤ 1 := (min_le_right _ _).trans (min_le_right _ _)
-  refine ⟨δ, δ_pos, fun t {g o drag held pushes e U Q} e_nonneg solve rod p w_le weighs => ?_⟩
+  obtain ⟨δ₂, δ₂_pos, read⟩ := reads finite tests (ε / 2) (half_pos ε_pos)
+  refine ⟨min δ₁ δ₂, by positivity, fun t {g o drag held pushes e U Q} e_nonneg solve rod p w_le
+    weighs => ?_⟩
   obtain ⟨φ, φ_mem, test, φ_near, error⟩ := near t
-  obtain ⟨φ_le, φ_steady⟩ := common φ φ_mem
   have h_pos := solve.h_pos
   have root : √((∏ a, g.h a) * ∑ x, (U x - g.faceMean o (fun a x => φ x a) x) ^ 2) ≤
       r + √F' * e := by
-    have energy := error e_nonneg { solve with h_le := solve.h_le.trans δ_le₁ }
+    have energy := error e_nonneg { solve with h_le := solve.h_le.trans (min_le_left _ _) }
     simp only [Pi.zero_apply, mul_zero, Finset.sum_const_zero, add_zero] at energy
     replace energy := energy.trans (add_le_add_left (min_le_right _ _) _)
     refine Real.sqrt_le_iff.mpr ⟨by positivity, (solve.sum_sq_le (v := U - g.faceMean o _)
@@ -391,13 +425,10 @@ theorem reads_converge [TopologicalSpace X] [CompactSpace X] (snug : device.IsSn
           simp only [F']
           field_simp
       _ ≤ _ := by linarith
-  refine (norm_siteRead_sub_le h_pos bounded solve.laid test W_nonneg w_le δ_pos.le δ_le_one
-    weighs φ_le η_pos.le (min_le_left _ _)
-    (fun x y close => φ_steady x y (close.trans (solve.h_le.trans δ_le₂))) root
-    (φ_near.trans (min_le_left _ _))).trans ?_
-  have first : δ * C ≤ ε / 24 := (mul_comm _ _).trans_le
-    ((mul_le_mul_of_nonneg_left δ_le₃ C_nonneg).trans δ₃_small)
-  simp only [K] at r_small
+  have weighs' : g.Weighs o device (kernel.w rod) δ₂ p := weighs.mono h_pos (min_le_right _ _)
+  refine (read φ φ_mem test h_pos (solve.h_le.trans (min_le_right _ _)) solve.laid rod p w_le
+    weighs' U (u t)).trans ?_
+  have := mul_le_mul_of_nonneg_left (add_le_add root (φ_near.trans (min_le_left _ _))) K_nonneg
   linarith
 
 end MicroSimulator.FluidGrid

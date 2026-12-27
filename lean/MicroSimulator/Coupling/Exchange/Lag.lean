@@ -236,7 +236,7 @@ theorem sum_mul_sidesPush_le (nonneg : ∀ c t, 0 ≤ p c t) (ζ_nonneg : ∀ c,
 
 /-! ### The layer beside the ports -/
 
-variable {σ : Type*} {device : Device σ} {axis : σ → Fin 3} {P : σ → ℝ}
+variable {σ : Type*} {device : Device σ} {axis : σ → Fin 3}
 
 /-- The layer beside the ports fills as little as one likes. -/
 private theorem exists_layer_le (bounded : Bornology.IsBounded device.Ω)
@@ -295,7 +295,7 @@ the cell. -/
 theorem exists_sum_meanBeside_le (bounded : Bornology.IsBounded device.Ω)
     (few : {i | (device.port i).Nonempty}.Finite)
     (closed : ∀ i, IsCompact (device.port i)) {W : ℝ} (W_nonneg : 0 ≤ W) {ε : ℝ} (ε_pos : 0 < ε) :
-    ∃ δ > 0, ∀ {g : FluidGrid ℝ} {o : ℝ³} {held : g.shape.Face → ℝ}, (∀ a, 0 < g.h a) →
+    ∃ δ > 0, ∀ {g : FluidGrid ℝ} {o : ℝ³} {P : σ → ℝ} {held : g.shape.Face → ℝ}, (∀ a, 0 < g.h a) →
       ∑ a, g.h a ≤ δ → g.IsLaidOver o device axis P held → ∀ {p : g.FluidSite → ℝ},
         (∀ t, 0 ≤ p t) → ∑ t, p t ≤ 1 → (∀ t, p t ≤ (∏ a, g.h a) * W) → ∀ a,
           ∑ i, (if g.carries ⟨a, i⟩ then g.meanBeside (g.onSites p) ⟨a, i⟩ else 0) ≤ 1 + ε := by
@@ -303,7 +303,7 @@ theorem exists_sum_meanBeside_le (bounded : Bornology.IsBounded device.Ω)
   let ports : Set ℝ³ := ⋃ i, device.port i
   obtain ⟨δ, δ_pos, small⟩ := exists_layer_le bounded few closed
     (by positivity : 0 < ε / (W + 1))
-  refine ⟨δ, δ_pos, fun {g o held} h_pos h_le laid p nonneg sum_le p_le a => ?_⟩
+  refine ⟨δ, δ_pos, fun {g o P held} h_pos h_le laid p nonneg sum_le p_le a => ?_⟩
   have layer := small _ (Finset.sum_pos (fun a _ => h_pos a) Finset.univ_nonempty) h_le
   let V := ∏ a, g.h a
   have V_pos : 0 < V := Finset.prod_pos fun a _ => h_pos a
