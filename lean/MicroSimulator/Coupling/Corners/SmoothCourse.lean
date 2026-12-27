@@ -159,13 +159,13 @@ private theorem isClosed_and_convex_bounded [IsFiniteMeasure device.volume] (B :
 
 /-- **What a field at the levels leaves of a signal**: it is zero in the ports, and it is driven by
 what drives the signal less the rate of the levels. -/
-private theorem integrates_rest [Fintype σ] {level : ℝ → σ → ℝ} {C : ℝ≥0}
+private theorem integrates_rest {ι : Type*} [Fintype ι] {level : ℝ → ι → ℝ} {C : ℝ≥0}
     (lipschitz : ∀ i, LipschitzWith C fun t => level t i) {T : ℝ} {p E : ℝ → device.SoluteField}
     (law : IsWeakLaw device.value T (fun t => (p t).fst) fun t => device.push (E t))
-    (χ : σ → device.SoluteField) {φ : device.SoluteField} (φ_mem : φ ∈ device.differences) :
+    (χ : ι → device.SoluteField) {φ : device.SoluteField} (φ_mem : φ ∈ device.differences) :
     Integrates T (fun t => ⟪device.flat (p t - ∑ i, level t i • χ i), φ⟫) fun t =>
       ⟪E t - ∑ i, deriv (fun t => level t i) t • device.flat (χ i), φ⟫ := by
-  have each (i : σ) : Integrates T (fun t => level t i * -⟪device.flat (χ i), φ⟫) fun t =>
+  have each (i : ι) : Integrates T (fun t => level t i * -⟪device.flat (χ i), φ⟫) fun t =>
       deriv (fun t => level t i) t * -⟪device.flat (χ i), φ⟫ := by
     have course (t : ℝ) : AbsolutelyContinuousOnInterval (fun t => level t i) 0 t :=
       (lipschitz i).lipschitzOnWith.absolutelyContinuousOnInterval
@@ -184,45 +184,51 @@ private theorem integrates_rest [Fintype σ] {level : ℝ → σ → ℝ} {C : �
 
 /-- **A smooth course comes as near as desired to a signal** in a tight device without reservoirs,
 and it is no larger than some `B`, however near it is. The levels change at a bounded rate, and the
-signal is bounded. -/
-theorem IsTight.exists_isNear [Fintype σ] [IsFiniteMeasure device.volume] (tight : device.IsTight)
+signal is bounded. Only finitely many ports have a level. -/
+theorem IsTight.exists_isNear [IsFiniteMeasure device.volume] (tight : device.IsTight)
     (alone : device.reservoirs = .none device.port)
     (allowed : ∀ level, (device.solutes level).Nonempty) {level : ℝ → σ → ℝ} {C : ℝ≥0}
-    (lipschitz : ∀ i, LipschitzWith C fun t => level t i) {T M : ℝ} (T_pos : 0 < T)
+    (lipschitz : ∀ i, LipschitzWith C fun t => level t i) {numbers : Finset σ}
+    (unused : ∀ i ∉ numbers, ∀ t, level t i = 0) {T M : ℝ} (T_pos : 0 < T)
     {p E : ℝ → device.SoluteField} (p_square : MemLp p 2 (MeasureTheory.volume.restrict (Icc 0 T)))
     (E_square : MemLp E 2 (MeasureTheory.volume.restrict (Icc 0 T)))
     (p_mem : ∀ᵐ t, t ∈ Icc 0 T → p t ∈ device.solutes (level t))
     (p_le : ∀ t ∈ Icc 0 T, ∀ᵐ x ∂device.volume, |(p t).fst x| ≤ M)
     (law : IsWeakLaw device.value T (fun t => (p t).fst) fun t => device.push (E t)) :
-    ∃ B, ∀ ε > 0, ∃ N, ∃ course : device.SmoothCourse (Fin (N + 1) ⊕ σ) (Fin N),
+    ∃ B, ∀ ε > 0, ∃ N, ∃ course : device.SmoothCourse (Fin (N + 1) ⊕ numbers) (Fin N),
       course.IsNear level T B p E ε := by
   classical
   -- a field for each port
-  have some (i : σ) : ∃ χ, device.IsTestSolute (Pi.single i 1) χ := by
-    obtain ⟨_, φ, test, -⟩ := closure_nonempty_iff.mp (allowed (Pi.single i 1))
+  have some (i : numbers) : ∃ χ, device.IsTestSolute (Pi.single i.1 1) χ := by
+    obtain ⟨_, φ, test, -⟩ := closure_nonempty_iff.mp (allowed (Pi.single i.1 1))
     exact ⟨φ, test⟩
   choose χ χ_test using some
   choose X X_le using fun i => (χ_test i).compact.exists_bound_of_continuous
     (χ_test i).smooth.continuous
-  have X_nonneg (i : σ) : 0 ≤ X i := (norm_nonneg _).trans (X_le i 0)
-  choose A A_le using fun i => isCompact_Icc.exists_bound_of_continuousOn (s := Icc 0 T)
-    (lipschitz i).continuous.continuousOn
+  have X_nonneg (i : numbers) : 0 ≤ X i := (norm_nonneg _).trans (X_le i 0)
+  choose A A_le using fun i : numbers => isCompact_Icc.exists_bound_of_continuousOn (s := Icc 0 T)
+    (lipschitz i.1).continuous.continuousOn
   let H : ℝ := ∑ i, A i * X i
   let B : ℝ := max 0 (M + H)
-  have A_nonneg (i : σ) : 0 ≤ A i := (norm_nonneg _).trans (A_le i 0 ⟨le_rfl, T_pos.le⟩)
+  have A_nonneg (i : numbers) : 0 ≤ A i := (norm_nonneg _).trans (A_le i 0 ⟨le_rfl, T_pos.le⟩)
   have H_nonneg : 0 ≤ H := Finset.sum_nonneg fun i _ => mul_nonneg (A_nonneg i) (X_nonneg i)
-  have held_le (t : ℝ) (t_mem : t ∈ Icc 0 T) (x : ℝ³) : |∑ i, level t i * χ i x| ≤ H := by
+  have held_le (t : ℝ) (t_mem : t ∈ Icc 0 T) (x : ℝ³) : |∑ i : numbers, level t i * χ i x| ≤ H := by
     refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun i _ => ?_)
     rw [abs_mul]
     exact mul_le_mul (A_le i t t_mem) (X_le i x) (abs_nonneg _) (A_nonneg i)
-  let held (t : ℝ) : device.SoluteField := ∑ i, level t i • (χ_test i).pair
+  let held (t : ℝ) : device.SoluteField := ∑ i : numbers, level t i • (χ_test i).pair
   let push (t : ℝ) : device.SoluteField :=
-    ∑ i, deriv (fun t => level t i) t • device.flat (χ_test i).pair
+    ∑ i : numbers, deriv (fun t => level t i) t • device.flat (χ_test i).pair
   have held_continuous : Continuous held := continuous_finsetSum _ fun i _ =>
     (lipschitz i).continuous.smul continuous_const
+  have at_level (t : ℝ) : ∑ i : numbers, level t i • (Pi.single i.1 1 : σ → ℝ) = level t := by
+    funext j
+    rw [Finset.sum_coe_sort numbers fun i => level t i • (Pi.single i 1 : σ → ℝ)]
+    by_cases j_mem : j ∈ numbers <;>
+      simp [Finset.sum_apply, Pi.single_apply, j_mem, unused]
   have held_mem (t : ℝ) : held t ∈ device.solutes (level t) := by
-    have sums (F : Finset σ) : ∑ i ∈ F, level t i • (χ_test i).pair ∈
-        device.solutes (∑ i ∈ F, level t i • Pi.single i 1) := by
+    have sums (F : Finset numbers) : ∑ i ∈ F, level t i • (χ_test i).pair ∈
+        device.solutes (∑ i ∈ F, level t i • Pi.single i.1 1) := by
       induction F using Finset.induction_on with
       | empty =>
         rw [Finset.sum_empty, Finset.sum_empty]
@@ -230,24 +236,22 @@ theorem IsTight.exists_isNear [Fintype σ] [IsFiniteMeasure device.volume] (tigh
       | insert i F i_notMem known =>
         rw [Finset.sum_insert i_notMem, Finset.sum_insert i_notMem]
         simpa using combine_mem (χ_test i).pair_mem known (level t i) 1
-    have whole : ∑ i, level t i • (Pi.single i 1 : σ → ℝ) = level t := by
-      funext j
-      simp [Finset.sum_apply, Pi.single_apply]
-    exact whole ▸ sums Finset.univ
-  have held_value (t : ℝ) : (held t).fst =ᵐ[device.volume] fun x => ∑ i, level t i * χ i x := by
-    have split : (held t).fst = ∑ i, level t i • (χ_test i).pair.fst := by
-      have := map_sum device.fieldValue (fun i => level t i • (χ_test i).pair) Finset.univ
+    exact at_level t ▸ sums Finset.univ
+  have held_value (t : ℝ) : (held t).fst =ᵐ[device.volume] fun x =>
+      ∑ i : numbers, level t i * χ i x := by
+    have split : (held t).fst = ∑ i : numbers, level t i • (χ_test i).pair.fst := by
+      have := map_sum device.fieldValue (fun i : numbers => level t i • (χ_test i).pair) Finset.univ
       simp only [map_smul] at this
       exact this
-    have each : ∀ᵐ x ∂device.volume, ∀ i, (level t i • (χ_test i).pair.fst) x =
+    have each : ∀ᵐ x ∂device.volume, ∀ i : numbers, (level t i • (χ_test i).pair.fst) x =
         level t i * χ i x := ae_all_iff.mpr fun i => by
       filter_upwards [Lp.coeFn_smul (level t i) (χ_test i).pair.fst, (χ_test i).memLp.coeFn_toLp]
         with x scaled same
       rw [scaled, Pi.smul_apply, smul_eq_mul]
       exact congrArg (level t i * ·) same
     rw [split]
-    filter_upwards [each, Lp.coeFn_finsetSum Finset.univ fun i => level t i • (χ_test i).pair.fst]
-      with x each sum
+    filter_upwards [each, Lp.coeFn_finsetSum Finset.univ fun i : numbers =>
+      level t i • (χ_test i).pair.fst] with x each sum
     rw [sum, Finset.sum_apply]
     exact Finset.sum_congr rfl fun i _ => each i
   have push_square : MemLp push 2 (MeasureTheory.volume.restrict (Icc 0 T)) :=
@@ -295,7 +299,8 @@ theorem IsTight.exists_isNear [Fintype σ] [IsFiniteMeasure device.volume] (tigh
     linarith
   obtain ⟨N, N_one, v, R, blocks⟩ := exists_isCutInto (P := device.flat) (κ := ε / 8) T_pos w_square
     (E_square.sub push_square) w_continuous
-    (fun φ φ_mem => integrates_rest lipschitz law (fun i => (χ_test i).pair) φ_mem) convex closed
+    (fun φ φ_mem => integrates_rest (fun i : numbers => lipschitz i) law
+      (fun i => (χ_test i).pair) φ_mem) convex closed
       w_mem (by positivity)
   have N_pos : (0 : ℝ) < N := by exact_mod_cast N_one
   let h : ℝ := T / N
@@ -319,10 +324,10 @@ theorem IsTight.exists_isNear [Fintype σ] [IsFiniteMeasure device.volume] (tigh
       ‖test.pair - (R k - (N / T : ℝ) • (device.flat (v (k + 1)) - device.flat (v k)))‖ < e :=
     tight.exists_flux_near alone (blocks.law k k.2) e_pos
   choose Q Q_test Q_near using fluxes
-  let course : device.SmoothCourse (Fin (N + 1) ⊕ σ) (Fin N) :=
+  let course : device.SmoothCourse (Fin (N + 1) ⊕ numbers) (Fin N) :=
     { field := Sum.elim (fun k => φ k) χ
-      stand := Sum.elim (fun _ => 0) fun i => Pi.single i 1
-      weight := Sum.elim (fun k => hat h k) fun i t => level t i
+      stand := Sum.elim (fun _ => 0) fun i => Pi.single i.1 1
+      weight := Sum.elim (fun k => hat h k) fun i t => level t i.1
       flux := Q
       share := fun k => (Ico (h * k) (h * (k + 1))).indicator 1
       test := by
@@ -387,13 +392,15 @@ theorem IsTight.exists_isNear [Fintype σ] [IsFiniteMeasure device.volume] (tigh
       ((φ_near k k_lt.le).1.trans (min_le_left _ _))
         ((φ_near (k + 1) k_lt).1.trans (min_le_left _ _)))
   refine ⟨N, course, fun t _ => ?_, fun t t_mem x => ?_, fun t t_mem => ?_, ?_, ?_⟩
-  · refine (Fintype.sum_sum_type _).trans ?_
-    funext j
-    simp [course, Finset.sum_apply, Pi.single_apply]
+  · refine (Fintype.sum_sum_type _).trans ((congrArg (· + _) ?_).trans
+      ((zero_add _).trans (at_level t)))
+    exact Finset.sum_eq_zero fun k _ => smul_zero _
   · obtain ⟨k, k_lt, inside⟩ := exists_block T_pos N_one t_mem
     have split : course.value t x =
-        ((1 - (t / h - k)) * φ k x + (t / h - k) * φ (k + 1) x) + ∑ i, level t i * χ i x := by
-      refine (Fintype.sum_sum_type _).trans (congrArg (· + ∑ i, level t i * χ i x) ?_)
+        ((1 - (t / h - k)) * φ k x + (t / h - k) * φ (k + 1) x) +
+          ∑ i : numbers, level t i * χ i x := by
+      refine (Fintype.sum_sum_type _).trans (congrArg (· + ∑ i : numbers,
+        level t i * χ i x) ?_)
       exact sum_hat_smul h_pos k_lt inside fun j => φ j x
     rw [split]
     refine (abs_add_le _ _).trans (add_le_add ((abs_add_le _ _).trans ?_) (held_le t t_mem x))

@@ -31,11 +31,16 @@ public import MicroSimulator.Coupling.History.OneHistory
 public import MicroSimulator.Coupling.History.Ruled
 public import MicroSimulator.Coupling.History.Change
 public import MicroSimulator.Coupling.History.Division
+public import MicroSimulator.Coupling.Corners.CourseMean
 public import MicroSimulator.Coupling.Corners.CourseStep
 public import MicroSimulator.Coupling.Corners.DrawnIn
 public import MicroSimulator.Coupling.Corners.FaceDefect
+public import MicroSimulator.Coupling.Corners.FineCourse
+public import MicroSimulator.Coupling.Corners.Mismatch
+public import MicroSimulator.Coupling.Corners.SignalError
 public import MicroSimulator.Coupling.Corners.SmoothCourse
 public import MicroSimulator.Coupling.Corners.SmoothFlux
+public import MicroSimulator.Coupling.Corners.StepError
 public import MicroSimulator.Coupling.Corners.Tight
 public import MicroSimulator.Coupling.Colony.MovingColony
 public import MicroSimulator.Coupling.Colony.MovingCourse
@@ -84,7 +89,10 @@ differences in a device whose fluid can be drawn off the walls, `Corners.DrawnIn
 `Corners.SmoothFlux` that smooth fluxes come near every flux that balances there. By these,
 `Corners.SmoothCourse` finds a smooth course as near as desired to a signal at corners.
 `Corners.FaceDefect` bounds by how much the scheme misses such a course at the sides of the sites,
-and `Corners.CourseStep` the errors of one of its steps against the course. The rest is the exchange
-of momentum and solute between cells and grid, the force of the cells on the flow, and,
-in `CrowdAround`, how crowded each cell is.
+and `Corners.CourseStep` the errors of one of its steps against the course. One grid is fine for the
+course at all times, `Corners.FineCourse`. The mean over a step of what drives the course,
+`Corners.CourseMean`, leaves a part of the balance that is small only in the sum over all steps,
+`Corners.Mismatch`. By these, `Corners.StepError` bounds the error of a step and
+`Corners.SignalError` that of a run. The rest is the exchange of momentum and solute between cells
+and grid, the force of the cells on the flow, and, in `CrowdAround`, how crowded each cell is.
 -/
