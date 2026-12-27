@@ -63,6 +63,7 @@ theorem IsRun.take {g : FluidGrid ℝ} {record : Record start g} {axis : ℕ →
     releases := fun n n_lt => run.releases n (n_lt.trans_le le)
     loses := fun n n_lt => run.loses n (n_lt.trans_le le)
     carries := fun n n_lt => run.carries n (n_lt.trans_le le)
+    faces := fun n n_lt => run.faces n (n_lt.trans_le le)
     levels := fun n n_lt => run.levels n (n_lt.trans_le le)
     steps := fun n n_lt => run.steps n (n_lt.trans_le le) }
 

@@ -42,7 +42,8 @@ the solute crosses half a spacing at `g_a`, and from there half a spacing at `g_
 one half enters the other, and that sets the concentration at the face between them. The flux is
 then that of a whole spacing at the harmonic mean `2 g_a g_b / (g_a + g_b)` (`faceShare_series`). It
 is the same from either side, so diffusion still conserves the solute, and a site that nothing
-passes closes its faces.
+passes closes its faces. The mean lies between the two shares, so it is as near to the share of the
+model at the face as those of the sites are, `abs_faceShare_sub_le`.
 -/
 
 @[expose] public section
@@ -200,6 +201,21 @@ theorem faceShare_self {a : K} (a_nonneg : 0 ≤ a) : faceShare a a = a := by
     field_simp
     ring
   · linarith
+
+/-- **The share of a face is as near** to any other as those of its two sites are. -/
+theorem abs_faceShare_sub_le {a b s δ : K} (a_nonneg : 0 ≤ a) (b_nonneg : 0 ≤ b)
+    (a_near : |a - s| ≤ δ) (b_near : |b - s| ≤ δ) : |faceShare a b - s| ≤ δ := by
+  rw [abs_le] at a_near b_near ⊢
+  unfold faceShare
+  split_ifs with positive
+  · constructor
+    · rw [le_sub_iff_add_le, le_div_iff₀ positive]
+      nlinarith [mul_le_mul_of_nonneg_right (by linarith : -δ + s ≤ b) a_nonneg,
+        mul_le_mul_of_nonneg_right (by linarith : -δ + s ≤ a) b_nonneg]
+    · rw [sub_le_iff_le_add, div_le_iff₀ positive]
+      nlinarith [mul_le_mul_of_nonneg_right (by linarith : b ≤ δ + s) a_nonneg,
+        mul_le_mul_of_nonneg_right (by linarith : a ≤ δ + s) b_nonneg]
+  · constructor <;> linarith
 
 end Faces
 

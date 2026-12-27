@@ -208,7 +208,7 @@ theorem exists_run_near_signals {axis : ℕ → Fin 3} {a b : ℝ} (plain : mode
     (isTight_device (opensApart_of_isSound sound) faces) alone
       (fun _ => nonempty_solutes (opensApart_of_isSound sound) _) bounded finite_ports
         model.isCompact_port (fun _ _ => disjoint_ports sound) lies T_pos (G := G) (D₁ := D₁)
-          H_pos α_pos
+          H_pos (half_pos α_pos)
   refine ⟨q, q_nonneg, q_lt, B, B_nonneg, R, fun ε ε_pos => ?_⟩
   obtain ⟨d', d'_pos, near⟩ := near ε ε_pos
   -- the numbers and what is heard have a bound
@@ -237,18 +237,19 @@ theorem exists_run_near_signals {axis : ℕ → Fin 3} {a b : ℝ} (plain : mode
   let ω : ℝ := min (δ / 2) (μ * δ)
   have ω_pos : 0 < ω := by positivity
   obtain ⟨ρ, ρ_pos, clock⟩ := clock ω_pos
-  refine ⟨min (d' / 2) (min δ ρ), by positivity, ?_⟩
+  refine ⟨min (min (d' / 2) (α / 2)) (min δ ρ), by positivity, ?_⟩
   filter_upwards [Alike.eventually_answersNear sound answers inRange M R δ_pos,
     Alike.eventually_soundsNear sound bounded inRange M δ_pos,
     Alike.eventually_portsOf_near inRange sound M (half_pos δ_pos)]
     with alike answersNear soundsNear portsNear
   intro same late numbers g o behind d Δt record d_le run lasts early over signals
-  have d_half : d ≤ d' / 2 := d_le.trans (min_le_left _ _)
+  have d_half : d ≤ d' / 2 := d_le.trans ((min_le_left _ _).trans (min_le_left _ _))
   have small : δ ≤ d' / 2 := by
     have := mul_nonneg n₀_nonneg δ_pos.le
     linarith
-  have to_δ : min (d' / 2) (min δ ρ) ≤ δ := (min_le_right _ _).trans (min_le_left _ _)
-  have to_ρ : min (d' / 2) (min δ ρ) ≤ ρ := (min_le_right _ _).trans (min_le_right _ _)
+  have to_δ : min (min (d' / 2) (α / 2)) (min δ ρ) ≤ δ := (min_le_right _ _).trans (min_le_left _ _)
+  have to_ρ : min (min (d' / 2) (α / 2)) (min δ ρ) ≤ ρ :=
+    (min_le_right _ _).trans (min_le_right _ _)
   have Δt_pos := run.Δt_pos
   have time {n : ℕ} (n_le : n ≤ record.N) : (n : ℝ) * Δt ∈ Icc 0 T :=
     ⟨by positivity, (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr n_le) Δt_pos.le).trans lasts⟩
@@ -276,12 +277,14 @@ theorem exists_run_near_signals {axis : ℕ → Fin 3} {a b : ℝ} (plain : mode
         simp only [Pi.smul_apply, smul_eq_mul]
         rw [← mul_sub, abs_mul, abs_of_pos (inv_pos.mpr μ_pos), inv_mul_le_iff₀ μ_pos]
         exact this
-  have sounds := run.sounds (d' := d') same spreads_eq near_eq releases_eq takes_eq loses_eq
-    δ_pos.le (by linarith) lasts (soundsNear same) within within' (fun k => by
+  obtain ⟨grid, D, sounds⟩ := run.sounds (d' := d') same spreads_eq near_eq releases_eq
+    takes_eq loses_eq δ_pos.le (by linarith) (by linarith)
+    (d_le.trans ((min_le_left _ _).trans (min_le_right _ _))) lasts (soundsNear same) within within'
+    (fun k => by
       rw [p_eq]
       have same : (motion.c 0 k).fst = start.c k := solves.c_start k
       rw [same]
-      exact (signals k).trans ((min_le_left _ _).trans (by linarith)))
+      exact (signals k).trans (((min_le_left _ _).trans (min_le_left _ _)).trans (by linarith)))
     fun n n_lt close k i => by
       have t'_mem := time (n := n + 1) n_lt
       have one := portsNear (alike.t + (n + 1 : ℕ) * Δt) (record.Z n)

@@ -3,6 +3,7 @@ module
 public import MicroSimulator.Convergence.SignalLaws /- releasesAt, spreadsAt -/
 public import MicroSimulator.Convergence.Stirring /- heldAt, broughtAt -/
 public import MicroSimulator.Coupling.Corners.SignalError /- IsCarrying -/
+public import MicroSimulator.Transport.Scheme.LimitedLaid /- exists_limited -/
 public import MicroSimulator.WellPosedness.Equations.AnsweringPorts /- portsOf -/
 
 /-!
@@ -17,6 +18,12 @@ that changes them.
 a solution of the document. Each step is held against the laws of the document at the numbers, the
 readings, and the time of the run itself, whose clock may be a little off. So the conditions can be
 checked on a run, and they mean the same after an event as before it.
+
+The signals are carried by the upwind scheme or by the limited one. The two differ in the
+concentration that a face carries, and both are covered, because a step of the limited scheme is one
+of the upwind scheme with a little less diffusion, `Model.IsRun.exists_upwind`. This asks that the
+flow be slow on the scale of the grid, `|u| h ≤ d` for the velocity through each side and its
+spacing, where the limited scheme is in use.
 -/
 
 @[expose] public section
@@ -56,6 +63,8 @@ structure Record (start : model.State) (g : FluidGrid ℝ) where
   lam : ℕ → Fin model.names.signals → g.FluidSite → ℝ
   /-- the concentrations -/
   c : ℕ → Fin model.names.signals → g.FluidSite → ℝ
+  /-- the concentrations that the flow carries from one site to another -/
+  φ : ℕ → Fin model.names.signals → g.FluidSite → g.FluidSite → ℝ
   /-- the transport of the signals -/
   grid : ℕ → Fin model.names.signals → TransportGrid g.FluidSite
   /-- the diffusivities at the sides of the sites -/
@@ -82,7 +91,8 @@ noncomputable def made (record : Record start g) (n : ℕ) (k : Fin model.names.
 noncomputable def residual (record : Record start g)
     (behind : g.FluidSite → Direction → Behind g.FluidSite ℕ) (Δt : ℝ) (n : ℕ)
     (k : Fin model.names.signals) (i : g.FluidSite) : ℝ :=
-  record.c (n + 1) k i - Δt * (record.grid n k).rate (record.c (n + 1) k) 0 i -
+  record.c (n + 1) k i -
+    Δt * (record.grid n k).limitedRate (record.φ n k) (record.c (n + 1) k) 0 i -
     (record.c n k i + Δt * (record.made n k i + ∑ s, sideFeed (record.D n k i) g.h
       (g.sideVelocity (record.U n) i) (record.ℓ n k) (behind i) s))
 
@@ -160,11 +170,75 @@ structure IsRun {start : model.State} {g : FluidGrid ℝ} (record : Record start
   /-- the flow carries each signal, which diffuses among the cells -/
   carries : ∀ n < record.N, ∀ k, g.IsCarrying o behind (spreadsAt k (record.Z n)) α D₁ d
     (record.grid n k) (record.D n k) (record.U n) (record.lam n k)
+  /-- it carries what is in the site it comes from, or a mean of this and what is in the next, if it
+  is slow on the scale of the grid -/
+  faces : ∀ n < record.N, ∀ k, (∀ i j, record.φ n k i j = record.c (n + 1) k i) ∨
+    (∀ i j, record.φ n k i j ∈ Set.uIcc (record.c (n + 1) k i) (record.c (n + 1) k j)) ∧
+      ∀ i s, |g.sideVelocity (record.U n) i s| * g.h s.1 ≤ d
   /-- the ports have nearly the levels that the flow among the cells gives them -/
   levels : ∀ n < record.N, ∀ k i,
     |record.ℓ n k i - portsOf start k (start.t + (n + 1 : ℕ) * Δt) (record.Z n) i| ≤ d
   /-- each step is solved but for a small amount -/
   steps : ∀ n < record.N, ∀ k,
     (∏ a, g.h a) * ∑ i, |record.residual behind Δt n k i| ≤ Δt * d
+
+/-- **Every step of a run is one of the upwind scheme**, whichever scheme the run uses. The limited
+scheme takes a little off the diffusivities. -/
+theorem IsRun.exists_upwind {start : model.State} {g : FluidGrid ℝ} {record : Record start g}
+    {axis : ℕ → Fin 3} {o : ℝ³} {behind : g.FluidSite → Direction → Behind g.FluidSite ℕ}
+    {H G R α D₁ d Δt : ℝ} (run : IsRun record axis o behind H G R α D₁ d Δt) (small : d ≤ α / 2) :
+    ∃ (grid : ℕ → Fin model.names.signals → TransportGrid g.FluidSite)
+      (D : ℕ → Fin model.names.signals → g.FluidSite → Direction → ℝ), ∀ n < record.N, ∀ k,
+        g.IsCarrying o behind (spreadsAt k (record.Z n)) (α / 2) D₁ (2 * d) (grid n k) (D n k)
+          (record.U n) (record.lam n k) ∧
+        ∀ i, record.residual behind Δt n k i = record.c (n + 1) k i -
+          Δt * (grid n k).rate (record.c (n + 1) k) 0 i -
+            (record.c n k i + Δt * (record.made n k i + ∑ s, sideFeed (D n k i) g.h
+              (g.sideVelocity (record.U n) i) (record.ℓ n k) (behind i) s)) := by
+  have d_pos : 0 < d := run.Δt_pos.trans_le run.Δt_le
+  have each (n : ℕ) (k) : ∃ (grid : TransportGrid g.FluidSite) (D : g.FluidSite → Direction → ℝ),
+      n < record.N → g.IsCarrying o behind (spreadsAt k (record.Z n)) (α / 2) D₁ (2 * d) grid D
+          (record.U n) (record.lam n k) ∧
+        ∀ i, record.residual behind Δt n k i = record.c (n + 1) k i -
+          Δt * grid.rate (record.c (n + 1) k) 0 i -
+            (record.c n k i + Δt * (record.made n k i + ∑ s, sideFeed (D i) g.h
+              (g.sideVelocity (record.U n) i) (record.ℓ n k) (behind i) s)) := by
+    by_cases n_lt : n < record.N
+    swap
+    · exact ⟨record.grid n k, record.D n k, fun now => absurd now n_lt⟩
+    have carries := run.carries n n_lt k
+    rcases run.faces n n_lt k with upwind | ⟨between, slow⟩
+    · refine ⟨record.grid n k, record.D n k, fun _ => ⟨{ carries with
+        least := fun i s => by linarith [carries.least i s]
+        near := fun i s open_side => (carries.near i s open_side).trans (by linarith) },
+          fun i => ?_⟩⟩
+      unfold Record.residual TransportGrid.limitedRate TransportGrid.limitedFlux
+      simp only [upwind]
+      rfl
+    · obtain ⟨grid, D, laid, D_mem, port, rate⟩ := carries.laid.exists_limited between fun i s =>
+        (slow i s).trans (by linarith [carries.least i s])
+      refine ⟨grid, D, fun _ => ⟨{
+        laid := laid
+        least := fun i s => by linarith [(D_mem i s).1, slow i s, carries.least i s]
+        most := fun i s => (D_mem i s).2.trans (carries.most i s)
+        lam_nonneg := carries.lam_nonneg
+        near := fun i s open_side => by
+          have own := abs_le.mp (carries.near i s open_side)
+          exact abs_le.mpr ⟨by linarith [(D_mem i s).1, slow i s], by linarith [(D_mem i s).2]⟩
+        conserves := carries.conserves
+        still := carries.still }, fun i => ?_⟩⟩
+      unfold Record.residual
+      rw [rate]
+      have feeds (s : Direction) : sideFeed (D i) g.h (g.sideVelocity (record.U n) i)
+          (record.ℓ n k) (behind i) s = sideFeed (record.D n k i) g.h
+            (g.sideVelocity (record.U n) i) (record.ℓ n k) (behind i) s := by
+        unfold sideFeed
+        rcases here : behind i s with j | p | _
+        · rfl
+        · simp only [port i s p here]
+        · rfl
+      simp only [feeds]
+  choose grid D holds using each
+  exact ⟨grid, D, fun n n_lt k => holds n k n_lt⟩
 
 end MicroSimulator.Model

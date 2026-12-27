@@ -16,6 +16,7 @@ public import MicroSimulator.Transport.Scheme.SideDefect
 public import MicroSimulator.Transport.Scheme.Convergence
 public import MicroSimulator.Transport.Scheme.Jacobi
 public import MicroSimulator.Transport.Scheme.Limited
+public import MicroSimulator.Transport.Scheme.LimitedLaid
 public import MicroSimulator.Transport.Scheme.LatticeStep
 public import MicroSimulator.Transport.Evolution.Reacting
 public import MicroSimulator.Transport.Evolution.Stretches
@@ -66,6 +67,7 @@ is for a grid to be laid over a region, and `LaidLattice` that the fluid sites o
 `Levels` bounds what a small error in the levels at the ports does.
 `Stability` bounds how the errors of the steps add up, whatever the grid, `Consistency` how far the
 differences between sites are from derivatives, and `Convergence` puts the two together.
+`LimitedLaid` finds that the limited scheme is the first-order one with a little less diffusion.
 `SideDefect` compares a run with a course that misses the fluxes a little, by the squares of what it
 misses.
 

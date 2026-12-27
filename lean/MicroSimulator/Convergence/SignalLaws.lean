@@ -147,6 +147,39 @@ noncomputable def spreadsAt (k : Fin model.names.signals) (z : Number start → 
   model.coupled.D k * crowdedDiffusivity
     (∑ i, hindrance (model.inside (start.cell i).mark.strain) * fillsAt i z x) (∑ i, fillsAt i z x)
 
+/-- What a cell covers is not negative. -/
+theorem fillsAt_nonneg (i : start.alive) (z : Number start → ℝ) (x : ℝ³) : 0 ≤ fillsAt i z x :=
+  mul_nonneg (cellOf z i).pressed.capsuleVolume_pos.le (tentUpTo_nonneg _ _ _ _ _)
+
+/-- The hindered part of what the cells fill is no more than the whole. -/
+theorem sum_hindrance_mem (z : Number start → ℝ) (x : ℝ³) :
+    ∑ i, hindrance (model.inside (start.cell i).mark.strain) * fillsAt i z x ∈
+      Icc 0 (∑ i, fillsAt i z x) :=
+  ⟨Finset.sum_nonneg fun i _ => mul_nonneg (model.hindrance_inside_mem _).1 (fillsAt_nonneg i z x),
+    Finset.sum_le_sum fun i _ => mul_le_of_le_one_left (fillsAt_nonneg i z x)
+      (model.hindrance_inside_mem _).2⟩
+
+/-- **A face of a run has nearly the diffusivity of the model.** Two sites hold the volumes `φ` and
+`φ'` of cells, and hindered volumes `S` and `S'`. If these are within `δ` of what the cells fill at
+a place `x` of their face, the harmonic mean of the diffusivities of the sites is as near to that of
+the model there. -/
+theorem abs_faceShare_sub_spreadsAt_le (k : Fin model.names.signals) (z : Number start → ℝ)
+    (x : ℝ³) {S S' φ φ' δ : ℝ} (S_mem : S ∈ Icc 0 φ) (S'_mem : S' ∈ Icc 0 φ')
+    (φ_near : |φ - ∑ i, fillsAt i z x| ≤ δ) (φ'_near : |φ' - ∑ i, fillsAt i z x| ≤ δ)
+    (S_near : |S - ∑ i, hindrance (model.inside (start.cell i).mark.strain) * fillsAt i z x| ≤ δ)
+    (S'_near : |S' - ∑ i, hindrance (model.inside (start.cell i).mark.strain) * fillsAt i z x| ≤
+      δ)
+    (open_site : 0 ≤ crowdedDiffusivity S φ) (open_site' : 0 ≤ crowdedDiffusivity S' φ') :
+    |model.coupled.D k * faceShare (crowdedDiffusivity S φ) (crowdedDiffusivity S' φ') -
+      spreadsAt k z x| ≤ model.coupled.D k * (6 * δ) := by
+  have D_nonneg := (model.coupled.D_pos k).le
+  have fills := sum_hindrance_mem z x
+  unfold spreadsAt
+  rw [← mul_sub, abs_mul, abs_of_nonneg D_nonneg]
+  refine mul_le_mul_of_nonneg_left (abs_faceShare_sub_le open_site open_site'
+    ((abs_crowdedDiffusivity_sub_le S_mem.1 fills.1 fills.2).trans (by linarith))
+    ((abs_crowdedDiffusivity_sub_le S'_mem.1 fills.1 fills.2).trans (by linarith))) D_nonneg
+
 /-! ### They follow the cells -/
 
 /-- The weights of a tent about a cell, whose radius does not change. -/
@@ -217,20 +250,6 @@ theorem fillsAt_follows (i : start.alive) :
     .of_le zero_le_one fun z z' => (abs_max_sub_max_le_abs _ _ _).trans
       ((norm_le_pi_norm (z - z') (i, .length)).trans_eq (one_mul _).symm)
   exact (length.smul (.const _)).add (.const _)
-
-omit bounded in
-/-- What a cell covers is not negative. -/
-theorem fillsAt_nonneg (i : start.alive) (z : Number start → ℝ) (x : ℝ³) : 0 ≤ fillsAt i z x :=
-  mul_nonneg (cellOf z i).pressed.capsuleVolume_pos.le (tentUpTo_nonneg _ _ _ _ _)
-
-omit bounded in
-/-- The hindered part of what the cells fill is no more than the whole. -/
-theorem sum_hindrance_mem (z : Number start → ℝ) (x : ℝ³) :
-    ∑ i, hindrance (model.inside (start.cell i).mark.strain) * fillsAt i z x ∈
-      Icc 0 (∑ i, fillsAt i z x) :=
-  ⟨Finset.sum_nonneg fun i _ => mul_nonneg (model.hindrance_inside_mem _).1 (fillsAt_nonneg i z x),
-    Finset.sum_le_sum fun i _ => mul_le_of_le_one_left (fillsAt_nonneg i z x)
-      (model.hindrance_inside_mem _).2⟩
 
 /-- **The diffusivity follows the cells**, up to the walls. -/
 theorem exists_spreadsAt_follows (k : Fin model.names.signals) :

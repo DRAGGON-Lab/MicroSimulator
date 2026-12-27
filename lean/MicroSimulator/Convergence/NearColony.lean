@@ -268,8 +268,8 @@ theorem IsRun.sounds (run : IsRun record axis o behind H G R α D₁ d Δt) (sam
     (spreads_eq : hearing.spreads = spreadsAt) (near_eq : hearing.near = nearAt)
     (releases_eq : hearing.releases = releasesAt) (takes_eq : hearing.takes = takesAt)
     (loses_eq : hearing.loses = losesAt) {M δ d' : ℝ} (δ_nonneg : 0 ≤ δ)
-    (d_le : d + (Fintype.card start.alive + 1) * δ ≤ d') (ends : record.N * Δt ≤ T)
-    (near : alike.SoundsNear M δ)
+    (d_le : d + (Fintype.card start.alive + 1) * δ ≤ d') (d_le₀ : 2 * d ≤ d')
+    (small : d ≤ α / 2) (ends : record.N * Δt ≤ T) (near : alike.SoundsNear M δ)
     (within : ∀ t ∈ Icc 0 T, ∀ y, ‖y - cells.z t‖ ≤ cells.r → ‖y‖ ≤ M)
     (within' : ∀ t ∈ Icc 0 T, ∀ h, ‖h - cells.heard t‖ ≤ cells.r → ‖h‖ ≤ M)
     (begins : ∀ k, (∏ a, g.h a) * ∑ i : g.FluidSite,
@@ -278,8 +278,9 @@ theorem IsRun.sounds (run : IsRun record axis o behind H G R α D₁ d Δt) (sam
       |portsOf alike.state k (alike.t + (n + 1 : ℕ) * Δt) (record.Z n) i -
         hearing.level k ((n + 1 : ℕ) * Δt) i| ≤
           δ + hearing.rate * ‖record.Z n - cells.z (n * Δt)‖) :
-    hearing.IsRun g o behind α D₁ d' Δt record.N record.U record.Z record.hear record.w record.m
-      record.lam record.c record.grid record.D record.ℓ := by
+    ∃ grid D, hearing.IsRun g o behind (α / 2) D₁ d' Δt record.N record.U record.Z record.hear
+      record.w record.m record.lam record.c grid D record.ℓ := by
+  obtain ⟨grid, D, upwind⟩ := run.exists_upwind small
   have more : 0 ≤ Fintype.card start.alive * δ := by positivity
   have d_le' : d ≤ d' := by linarith
   have d_le₁ : d + δ ≤ d' := by linarith
@@ -293,10 +294,10 @@ theorem IsRun.sounds (run : IsRun record axis o behind H G R α D₁ d Δt) (sam
   have V_pos : 0 < ∏ a, g.h a := Finset.prod_pos fun a _ => run.h_pos a
   have solved (n : ℕ) (n_lt : n < record.N) (close : ‖record.Z n - cells.z (n * Δt)‖ ≤ cells.r)
       (hears : ‖record.hear n - cells.heard (n * Δt)‖ ≤ cells.r) (k : Fin model.names.signals) :
-      (∏ a, g.h a) * ∑ i, |record.c (n + 1) k i - Δt * (record.grid n k).rate
+      (∏ a, g.h a) * ∑ i, |record.c (n + 1) k i - Δt * (grid n k).rate
         (record.c (n + 1) k) 0 i - (record.c n k i + Δt * (hearing.madeAt g k (record.Z n)
           (record.hear n) (record.m n k) (record.w n) (record.c n k) i +
-            ∑ s, sideFeed (record.D n k i) g.h (g.sideVelocity (record.U n) i) (record.ℓ n k)
+            ∑ s, sideFeed (D n k i) g.h (g.sideVelocity (record.U n) i) (record.ℓ n k)
               (behind i) s))| ≤ Δt * d' := by
     have h_le := within' _ (time n_lt.le) _ hears
     have z_le := within _ (time n_lt.le) _ close
@@ -315,9 +316,10 @@ theorem IsRun.sounds (run : IsRun record axis o behind H G R α D₁ d Δt) (sam
     refine Finset.sum_le_sum fun i _ => ?_
     rw [← abs_of_pos run.Δt_pos, ← abs_mul, abs_of_pos run.Δt_pos]
     refine le_trans (le_of_eq (congrArg abs ?_)) (abs_sub _ _)
-    simp only [Record.residual, Record.made, Hearing.madeAt, takes_eq]
+    rw [(upwind n n_lt k).2 i]
+    simp only [Record.made, Hearing.madeAt, takes_eq]
     ring
-  exact {
+  exact ⟨grid, D, {
     backs := run.backs
     begins := begins
     c_nonneg := run.c_nonneg
@@ -338,14 +340,14 @@ theorem IsRun.sounds (run : IsRun record axis o behind H G R α D₁ d Δt) (sam
           x (inside i i.2 x_mem))).trans d_le₁)
     carries := fun n n_lt _ k => by
       rw [spreads_eq, ← same.spreadsAt_eq]
-      have carries := run.carries n n_lt k
-      exact { carries with near := fun i s open_side => (carries.near i s open_side).trans d_le' }
+      have carries := (upwind n n_lt k).1
+      exact { carries with near := fun i s open_side => (carries.near i s open_side).trans d_le₀ }
     levels := fun n n_lt close k i => by
       have := abs_sub_le (record.ℓ n k i) (portsOf alike.state k (alike.t + (n + 1 : ℕ) * Δt)
         (record.Z n) i) (hearing.level k ((n + 1 : ℕ) * Δt) i)
       have own : |record.ℓ n k i - portsOf alike.state k (alike.t + (n + 1 : ℕ) * Δt)
         (record.Z n) i| ≤ d := run.levels n n_lt k i
       linarith [stand n n_lt close k i]
-    steps := solved }
+    steps := solved }⟩
 
 end MicroSimulator.Model
