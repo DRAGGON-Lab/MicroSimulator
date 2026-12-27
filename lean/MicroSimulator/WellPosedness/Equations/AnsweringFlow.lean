@@ -393,6 +393,24 @@ theorem locallyLipschitz_answer [IsFiniteMeasure model.device.volume] : LocallyL
               (locallyLipschitz_force answers sound)
 
 omit i in
+/-- **The motion of the fluid varies continuously** with the colony, with what the ports state, and
+with what the cells sense, whether it answers them or not. -/
+theorem locallyLipschitz_fluidMotionOf : LocallyLipschitz
+    fun p : Alike limits reach start × model.Settings × Sensed start =>
+      (fluidMotionOf (start := p.1.state) p.2.2 p.2.1).1 := by
+  by_cases answers : model.answers
+  · have finite := isFiniteMeasure_of_answers answers
+    exact locallyLipschitz_answer answers sound
+  · have alone (p : Alike limits reach start × model.Settings × Sensed start) :
+        (fluidMotionOf (start := p.1.state) p.2.2 p.2.1).1 =
+          (model.resistance.driven model.stating (model.pushes p.2.1)).1 :=
+      congrArg Subtype.val (dite_eq_right answers)
+    simp only [alone]
+    exact (LipschitzWith.subtype_val _).locallyLipschitz.comp
+      (((model.resistance.driven model.stating).lipschitzWith.comp
+        model.pushes.lipschitzWith).locallyLipschitz.comp locallyLipschitz_settings)
+
+omit i in
 /-- **The flow among the cells varies continuously** with the colony, with what the ports state,
 and with what the cells sense. -/
 theorem locallyLipschitz_flowOf : LocallyLipschitz

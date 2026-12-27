@@ -812,6 +812,18 @@ private theorem exists_isChamber (sound : model.opensApart)
     · simp [List.getElem?_eq_none (not_lt.mp n_lt)]
   | .chamber _ none _ _ | .substrate | .layout .. | .dish .. => simp [Shape.facesOneWay] at faces
 
+/-- Such a chamber is bounded. -/
+theorem isBounded_of_facesOneWay (faces : model.environment.device.facesOneWay) :
+    Bornology.IsBounded model.device.Ω := by
+  change Bornology.IsBounded model.environment.device.region.device.Ω
+  cases shape : model.environment.device with
+  | chamber walls lattice blocks ports =>
+    cases lattice with
+    | none => simp [shape, Shape.facesOneWay] at faces
+    | some lattice =>
+      exact (isBounded_boxRegion lattice.low lattice.high).subset (Wall.cutAll_subset _)
+  | substrate | layout | dish => simp [shape, Shape.facesOneWay] at faces
+
 /-- **The chamber of a document is snug** if its walls face one way. -/
 theorem isSnug_device (sound : model.opensApart)
     (faces : model.environment.device.facesOneWay) :

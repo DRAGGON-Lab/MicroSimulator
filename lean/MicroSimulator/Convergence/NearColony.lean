@@ -46,11 +46,11 @@ structure Alike.AnswersNear (alike : Alike limits reach start) (M R δ : ℝ) : 
         rateBy (start := start) (h, z) φ‖ ≤ δ
 
 /-- **Near colonies do so.** -/
-theorem Alike.eventually_answersNear (sound : model.isSound) (answers : model.answers)
+theorem Alike.eventually_answersNear (sound : model.isSound)
     (inRange : InRange limits reach start) (M R : ℝ) {δ : ℝ} (δ_pos : 0 < δ) :
     ∀ᶠ alike in 𝓝 (Alike.self inRange), alike.AnswersNear M R δ := by
   have gives := eventually_all.mpr fun c : Spot start => eventually_norm_sub_le
-    (locallyLipschitz_giveAt_alike sound answers c).continuous (Alike.self inRange) (max M R) δ_pos
+    (locallyLipschitz_giveAt_alike sound c).continuous (Alike.self inRange) (max M R) δ_pos
   have rates := eventually_norm_sub_le (locallyLipschitz_rateBy_alike sound).continuous
     (Alike.self inRange) (max M R) δ_pos
   filter_upwards [gives, rates] with alike gives rates

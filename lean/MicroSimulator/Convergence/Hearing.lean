@@ -246,7 +246,7 @@ private theorem exists_all_follow (bounded : Bornology.IsBounded model.device.Ω
   · exact more _ (spreads k x x_mem z z' z_le z'_le) (by linarith [D'_le k])
 
 /-- **The cells of a document hear its signals** along a solution between two events. -/
-theorem exists_hearing (sound : model.isSound) (answers : model.answers)
+theorem exists_hearing (sound : model.isSound) (bounded : Bornology.IsBounded model.device.Ω)
     (covered : model.isCovered) (deaf : IsDeaf start)
     (alone : model.device.reservoirs = .none model.device.port)
     (inRange : InRange limits reach start) (T_nonneg : 0 ≤ T)
@@ -266,8 +266,7 @@ theorem exists_hearing (sound : model.isSound) (answers : model.answers)
       ∀ k t, ∀ s ∈ Icc 0 T, ∀ y : Number start → ℝ, ‖y - cells.z s‖ ≤ cells.r → ∀ n,
         |portsOf start k t y n - portsOf start k t (cells.z s) n| ≤
           hearing.rate * ‖y - cells.z s‖ := by
-  have bounded := model.isBounded_of_answers answers
-  have finite := isFiniteMeasure_of_answers answers
+  have finite := model.device.isFiniteMeasure_volume bounded
   obtain ⟨weights, tents⟩ := exists_weights bounded start
   have course := isCourse_isSolution inRange sound tents covered bounded T_nonneg solves
   let z (t : ℝ) : Number start → ℝ := numbersOf (motion.cell t)

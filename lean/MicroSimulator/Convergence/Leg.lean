@@ -223,7 +223,7 @@ private theorem Leg.tendsto_last (plain : model.IsPlain axis a b)
   have T_nonneg : 0 ≤ T := t_mem.1.trans t_mem.2
   have sound := plain.sound
   have covered := plain.covered
-  have finite := isFiniteMeasure_of_answers plain.answers
+  have finite := model.device.isFiniteMeasure_volume (isBounded_of_facesOneWay plain.faces)
   have solves := isSolution_solutionOf sound covered inRange T_nonneg
   obtain ⟨cells_eq, signals_eq⟩ := advance_parts sound covered inRange solves t_mem
   obtain ⟨c_continuous, z_continuous⟩ := continuousOn_solution inRange T_nonneg solves
@@ -415,8 +415,8 @@ theorem Leg.exists_near (plain : model.IsPlain axis a b) (inRange : InRange limi
   have wider : InRange limits (reach + 1) start := inRange.mono (by linarith)
   have sound := plain.sound
   have covered := plain.covered
-  have bounded := model.isBounded_of_answers plain.answers
-  have finite := isFiniteMeasure_of_answers plain.answers
+  have bounded := isBounded_of_facesOneWay plain.faces
+  have finite := model.device.isFiniteMeasure_volume bounded
   have solves := isSolution_solutionOf sound covered inRange T_nonneg
   set motion := solutionOf start T
   obtain ⟨R₀, keeps⟩ := exists_keeps plain inRange T_pos starts ends solves (G := G) (D₁ := D₁)

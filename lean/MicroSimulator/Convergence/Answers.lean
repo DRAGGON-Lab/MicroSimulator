@@ -31,17 +31,26 @@ variable {model : Model} {start : model.State}
 noncomputable def dragOf (z : Number start → ℝ) (i : start.alive) : ℝ :=
   meanDragIn (model.environment.viscosity : ℚ) (crowdOf z i) (placeOf z i)
 
-/-- **The drag at a spot**: that of the cell around it, and none beside it. -/
+/-- **The drag at a spot**: that of the cell around it, and none beside it. A flow that does not
+answer the cells feels none of them. -/
 noncomputable def dragAt : Spot start → (Number start → ℝ) → ℝ
-  | .inl i, z => dragOf z i
+  | .inl i, z => if model.answers then dragOf z i else 0
   | .inr _, _ => 0
 
-/-- **The velocity that the cells give at a spot** where they read `φ`. -/
+/-- **The velocity that the cells give at a spot** where they read `φ`, to a flow that answers
+them. -/
 noncomputable def giveAt : Spot start → (Number start → ℝ) → (Spot start → ℝ³) → ℝ³
-  | .inl i, z, φ => giveBack (model.holds (start.cell i).mark = true)
+  | .inl i, z, φ => if model.answers then giveBack (model.holds (start.cell i).mark = true)
       (model.environment.viscosity : ℚ) (model.environment.friction : ℚ) (crowdOf z i) (placeOf z i)
-        (swimOf ((0, z) : Sensed start) i) (pushOf z i) (φ (.inl i))
+        (swimOf ((0, z) : Sensed start) i) (pushOf z i) (φ (.inl i)) else 0
   | .inr _, _, _ => 0
+
+/-- Where the flow does not answer the cells, nothing drags on it. -/
+theorem dragAt_of_alone (alone : ¬ model.answers) (c : Spot start) (z : Number start → ℝ) :
+    dragAt c z = 0 :=
+  match c with
+  | .inl _ => ite_eq_right alone
+  | .inr _ => rfl
 
 /-- **What a cell feels of the fluid** by what is read at its spots. -/
 noncomputable def feltBy (φ : Spot start → ℝ³) (i : start.alive) : Felt :=
@@ -126,15 +135,22 @@ theorem giveAt_smul_sub (c : Spot start) (z : Number start → ℝ) (t : ℝ) (�
     giveAt c z (t • (φ - φ')) - giveAt c z 0 = t • (giveAt c z φ - giveAt c z φ') := by
   match c with
   | .inl i =>
-    simp only [giveAt, giveBack_sub, Pi.smul_apply, Pi.sub_apply, Pi.zero_apply, sub_zero, map_smul]
-    module
+    by_cases answers : model.answers
+    · simp only [giveAt, answers, ite_true, giveBack_sub, Pi.smul_apply, Pi.sub_apply,
+        Pi.zero_apply, sub_zero, map_smul]
+      module
+    · simp [giveAt, answers]
   | .inr _ => simp [giveAt]
 
 /-- **The cells give back no more than they read.** -/
 theorem sum_giveAt_sub_le (z : Number start → ℝ) (φ φ' : Spot start → ℝ³) :
     ∑ c, dragAt c z * ‖giveAt c z φ - giveAt c z φ'‖ ^ 2 ≤
       ∑ c, dragAt c z * ‖φ c - φ' c‖ ^ 2 := by
-  simp only [Fintype.sum_sum_type, dragAt, zero_mul, Finset.sum_const_zero, add_zero]
+  by_cases answers : model.answers
+  swap
+  · simp [dragAt_of_alone answers]
+  simp only [Fintype.sum_sum_type, dragAt, giveAt, answers, ite_true, zero_mul,
+    Finset.sum_const_zero, add_zero]
   refine Finset.sum_le_sum fun i _ => ?_
   have place := isPlace_placeOf z i
   have crowd := model.crowding_nonneg (placeOf z) i
@@ -192,14 +208,44 @@ theorem exists_le_dragOf (answers : model.answers) (R : ℝ) :
     (fun i _ => (inv_pos.mpr (m_pos i)).le) (Finset.mem_univ i)
   linarith
 
+include inRange in
+/-- **The drags at the spots follow the numbers.** -/
+theorem locallyLipschitz_dragAt (c : Spot start) :
+    LocallyLipschitz fun z : Number start → ℝ => dragAt c z := by
+  by_cases answers : model.answers
+  swap
+  · simpa only [dragAt_of_alone answers] using LocallyLipschitz.const 0
+  match c with
+  | .inl i => simpa only [dragAt, answers, ite_true] using locallyLipschitz_dragOf inRange answers i
+  | .inr _ => exact .const 0
+
+include inRange in
+/-- **There is a least drag** among the spots that drag at all, for cells whose numbers have a
+bound. -/
+theorem exists_le_dragAt (R : ℝ) : ∃ least > 0, ∀ c : Spot start, (∀ z, dragAt c z = 0) ∨
+    ∀ z : Number start → ℝ, ‖z‖ ≤ R → least ≤ dragAt c z := by
+  by_cases answers : model.answers
+  swap
+  · exact ⟨1, one_pos, fun c => .inl (dragAt_of_alone answers c)⟩
+  obtain ⟨least, least_pos, le⟩ := exists_le_dragOf inRange answers R
+  refine ⟨least, least_pos, fun c => ?_⟩
+  match c with
+  | .inl i => exact .inr fun z z_le => (le z z_le i).trans_eq (ite_eq_left answers).symm
+  | .inr _ => exact .inl fun _ => rfl
+
 include sound in
 /-- **The velocities that the cells give follow the colony**, their numbers, and what they read. -/
-theorem locallyLipschitz_giveAt_alike (answers : model.answers) (c : Spot start) :
+theorem locallyLipschitz_giveAt_alike (c : Spot start) :
     LocallyLipschitz fun p : Alike limits reach start × (Number start → ℝ) × (Spot start → ℝ³) =>
       giveAt (start := p.1.state) c p.2.1 p.2.2 := by
   match c with
   | .inr _ => exact .const 0
   | .inl i =>
+    by_cases answers : model.answers
+    swap
+    · simp only [giveAt, answers]
+      exact .const 0
+    simp only [giveAt, answers, ite_true]
     have lift : LocallyLipschitz fun p : Alike limits reach start × (Number start → ℝ) ×
         (Spot start → ℝ³) => ((p.1, 0, (0, p.2.1)) :
           Alike limits reach start × model.Settings × Sensed start) :=
@@ -224,9 +270,9 @@ theorem locallyLipschitz_giveAt_alike (answers : model.answers) (c : Spot start)
 
 include sound inRange in
 /-- Those of one colony follow its numbers and what it reads. -/
-theorem locallyLipschitz_giveAt (answers : model.answers) (c : Spot start) :
+theorem locallyLipschitz_giveAt (c : Spot start) :
     LocallyLipschitz fun p : (Number start → ℝ) × (Spot start → ℝ³) => giveAt c p.1 p.2 :=
-  fun p => (locallyLipschitz_giveAt_alike (limits := limits) (reach := reach) sound answers c).comp
+  fun p => (locallyLipschitz_giveAt_alike (limits := limits) (reach := reach) sound c).comp
     ((LocallyLipschitz.const (Alike.self inRange)).prodMk .id) p
 
 /-- What is felt follows the colony and what is read. -/

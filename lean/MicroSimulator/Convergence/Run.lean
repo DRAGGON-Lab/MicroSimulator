@@ -13,9 +13,10 @@ concentrations, and at a time that are a little off. This is how a run stands af
 theorem holds from each event to the next, as `Leg` and `Events` show.
 
 The conditions are those of the engine's plain case. The flow may be resolved over the depth of the
-device or a shallow one, `Model.grip`. It answers the cells, and their speed of swimming follows no
-signal, so that it changes with their numbers alone. No port opens onto a reservoir. What the ports
-state does not jump, and nor do the levels of the media in them.
+device or a shallow one, `Model.grip`. It may answer the cells or be what the ports drive, whatever
+the cells do. If it answers them, their speed of swimming follows no signal, so that it changes with
+their numbers alone. No port opens onto a reservoir. What the ports state does not jump, and nor do
+the levels of the media in them.
 -/
 
 @[expose] public section
@@ -45,7 +46,7 @@ private theorem exists_steady {F : Type*} [PseudoMetricSpace F] {f : ℝ × ℝ 
 
 /-- **A run whose clock is nearly right drives the flow nearly as the model does**, and its ports
 stand at nearly the same levels. -/
-private theorem exists_clock_steady (sound : model.isSound) (answers : model.answers)
+private theorem exists_clock_steady (sound : model.isSound)
     (inRange : InRange limits reach start) {a b : ℝ}
     (steady : ∀ n, ContinuousOn (model.stated n) (Icc a b))
     (settled : ∀ k u n, ContinuousOn (fun t => model.level k t u n) (Icc a b))
@@ -56,7 +57,6 @@ private theorem exists_clock_steady (sound : model.isSound) (answers : model.ans
       (∀ n, |model.heldAt t n - model.heldAt t' n| ≤ δ) ∧
       ∀ s' ∈ Icc 0 T, |s - s'| ≤ ρ → ∀ k n,
         |portsOf start k t (z s) n - portsOf start k t' (z s') n| ≤ δ := by
-  have := isFiniteMeasure_of_answers answers
   have pushes : ContinuousOn (fun p : ℝ × ℝ => model.settings p.1) (Icc a b ×ˢ Icc 0 T) :=
     continuousOn_pi.mpr fun n =>
       (steady n).comp continuousOn_fst fun p (p_mem : p ∈ Icc a b ×ˢ Icc 0 T) => p_mem.1
@@ -66,7 +66,7 @@ private theorem exists_clock_steady (sound : model.isSound) (answers : model.ans
       (Icc a b ×ˢ Icc 0 T) := pushes.prodMk (continuousOn_const.prodMk numbers)
   have motions : Continuous fun p : model.Settings × Sensed start => (fluidMotionOf p.2 p.1).1 :=
     (LocallyLipschitz.at_self (limits := limits) (reach := reach)
-      (locallyLipschitz_answer answers sound) inRange).continuous
+      (locallyLipschitz_fluidMotionOf sound) inRange).continuous
   have flows : Continuous fun p : model.Settings × Sensed start => (flowOf p.2 p.1).1 :=
     continuous_subtype_val.comp (LocallyLipschitz.at_self (limits := limits) (reach := reach)
       (locallyLipschitz_flowOf sound) inRange).continuous
@@ -127,12 +127,10 @@ and while the clock is between `a` and `b`. -/
 structure IsPlain (model : Model) (axis : ℕ → Fin 3) (a b : ℝ) : Prop where
   /-- the document is sound -/
   sound : model.isSound
-  /-- the flow answers the cells -/
-  answers : model.answers
   /-- every feature of the model has a meaning in the library -/
   covered : model.isCovered
-  /-- no signal changes how fast a cell swims -/
-  swims : model.swimsAlike
+  /-- no signal changes how fast a cell swims, if the flow answers the cells -/
+  swims : model.answers → model.swimsAlike
   /-- each port faces one way -/
   faces : model.environment.device.facesOneWay
   /-- no port opens onto a reservoir -/
@@ -173,11 +171,11 @@ theorem exists_run_near_signals {axis : ℕ → Fin 3} {a b : ℝ} (plain : mode
             (∀ k, (∏ a, g.h a) * ∑ i,
               |record.c n k i - g.siteMean o (motion.c (n * Δt) k).fst i| ≤ ε) ∧
             ‖record.hear n - heardOf motion (n * Δt)‖ ≤ ε := by
-  obtain ⟨sound, answers, covered, swims, faces, alone, suits, lies, steady, settled⟩ :=
+  obtain ⟨sound, covered, swims, faces, alone, suits, lies, steady, settled⟩ :=
     plain
   have T_nonneg := T_pos.le
-  have bounded := model.isBounded_of_answers answers
-  have finite := isFiniteMeasure_of_answers answers
+  have bounded := isBounded_of_facesOneWay faces
+  have finite := model.device.isFiniteMeasure_volume bounded
   have own {t : ℝ} (t_mem : t ∈ Icc 0 T) : start.t + t ∈ Icc a b :=
     ⟨by linarith [t_mem.1], by linarith [t_mem.2]⟩
   have law : Integrates T (fun t => (numbersOf (motion.cell t) : Number start → ℝ)) fun t =>
@@ -188,10 +186,10 @@ theorem exists_run_near_signals {axis : ℕ → Fin 3} {a b : ℝ} (plain : mode
   have z_continuous := law.continuousOn T_nonneg
   have hears := continuousOn_heardOf sound covered bounded inRange T_nonneg solves
   obtain ⟨cells, z_eq, grip_eq, u_eq, stating_eq, P_eq, seen_eq, rod_eq, -, ζ_eq, give_eq,
-    heard_eq, f_eq, μ_eq⟩ := exists_stirring (flowOf_eq swims) sound answers
+    heard_eq, f_eq, μ_eq⟩ := exists_stirring (isDeaf swims) sound bounded
       inRange T_nonneg (fun n => (steady n).comp (by fun_prop) fun _ t_mem => own t_mem) hears law
   have clock {δ : ℝ} (δ_pos : 0 < δ) :=
-    exists_clock_steady sound answers inRange steady settled z_continuous δ_pos
+    exists_clock_steady sound inRange steady settled z_continuous δ_pos
   have steady_levels (k) (n) : ContinuousOn
       (fun t => portsOf start k (start.t + t) (numbersOf (motion.cell t)) n) (Icc 0 T) := by
     refine Metric.continuousOn_iff.mpr fun t t_mem δ δ_pos => ?_
@@ -201,7 +199,7 @@ theorem exists_run_near_signals {axis : ℕ → Fin 3} {a b : ℝ} (plain : mode
     rw [add_sub_add_left_eq_sub]
     exact close.le
   obtain ⟨hearing, p_eq, level_eq, spreads_eq, near_eq, releases_eq, takes_eq, loses_eq, follow⟩ :=
-    exists_hearing sound answers covered (flowOf_eq swims) alone inRange T_nonneg solves
+    exists_hearing sound bounded covered (isDeaf swims) alone inRange T_nonneg solves
       steady_levels cells z_eq u_eq heard_eq
   obtain ⟨q, q_nonneg, q_lt, B, B_nonneg, R, near⟩ := hearing.converges (grip_eq ▸ suits)
     (isTight_device (opensApart_of_isSound sound) faces) alone
@@ -237,7 +235,7 @@ theorem exists_run_near_signals {axis : ℕ → Fin 3} {a b : ℝ} (plain : mode
   have ω_pos : 0 < ω := by positivity
   obtain ⟨ρ, ρ_pos, clock⟩ := clock ω_pos
   refine ⟨min (min (d' / 2) (α / 2)) (min δ ρ), by positivity, ?_⟩
-  filter_upwards [Alike.eventually_answersNear sound answers inRange M R δ_pos,
+  filter_upwards [Alike.eventually_answersNear sound inRange M R δ_pos,
     Alike.eventually_soundsNear sound bounded inRange M δ_pos,
     Alike.eventually_portsOf_near inRange sound M (half_pos δ_pos)]
     with alike answersNear soundsNear portsNear

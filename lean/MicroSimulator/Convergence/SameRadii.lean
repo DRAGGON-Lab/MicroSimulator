@@ -39,8 +39,8 @@ theorem placeOf_eq : placeOf (start := alike.state) z = placeOf z :=
 /-- The fluid drags on them alike. -/
 theorem dragAt_eq (c : Spot start) : dragAt (start := alike.state) c z = dragAt c z :=
   match c with
-  | .inl i => congrArg (fun x : start.alive → RodPlace ℝ³ => meanDragIn
-      ((model.environment.viscosity : ℚ) : ℝ) (model.crowding x i) (x i)) (same.placeOf_eq z)
+  | .inl i => congrArg (fun x : start.alive → RodPlace ℝ³ => if model.answers then meanDragIn
+      ((model.environment.viscosity : ℚ) : ℝ) (model.crowding x i) (x i) else 0) (same.placeOf_eq z)
   | .inr _ => rfl
 
 /-- They weigh the fluid at their spots alike. -/
