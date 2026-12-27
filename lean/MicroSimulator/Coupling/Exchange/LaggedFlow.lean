@@ -181,24 +181,25 @@ theorem exists_lagged_error_le [TopologicalSpace X] [CompactSpace X] [DecidableE
     {H W D μ : ℝ} (H_pos : 0 < H) (W_nonneg : 0 ≤ W) (D_pos : 0 < D)
     (μ_pos : 0 < μ) :
     ∃ q ≥ 0, q < 1 ∧ ∃ F ≥ 0, ∃ M > 0, ∀ ε > 0, ∃ δ > 0,
-      ∃ Φ : Set (ℝ³ → ℝ³), device.IsTestFamily Φ ∧ ∃ φ : X → ℝ³ → ℝ³, (∀ t, φ t ∈ Φ ∧
-        ∃ test : device.IsTestVelocity (φ t), ‖test.toMotion - u t‖ ≤ ε) ∧
-      ∀ t, ∀ {g : FluidGrid ℝ} {o : ℝ³} {held : g.shape.Face → ℝ} {P' : σ → ℝ},
+      ∃ Φ : Set (ℝ³ → ℝ³), device.IsTestFamily Φ ∧
+      ∀ t, ∀ v ∈ device.clinging, ‖v - u t‖ ≤ δ → ∃ φ ∈ Φ,
+        (∃ test : device.IsTestVelocity φ, ‖test.toMotion - u t‖ ≤ ε) ∧
+        ∀ {g : FluidGrid ℝ} {o : ℝ³} {held : g.shape.Face → ℝ} {P' : σ → ℝ},
         (∀ a, 0 < g.h a) → ∑ a, g.h a ≤ δ → g.IsLaidOver o device axis P' held →
           (∀ (kernel : Kernel device) (rod : Rod) (p : g.FluidSite → ℝ),
             (∀ x, kernel.w rod x ≤ W) → g.Weighs o device (kernel.w rod) δ p →
-              ‖g.siteRead p (g.faceMean o fun a x => φ t x a) - kernel.read rod (u t).fst‖ ≤ ε) ∧
+              ‖g.siteRead p (g.faceMean o fun a x => φ x a) - kernel.read rod (u t).fst‖ ≤ ε) ∧
           ∀ {p : κ → g.FluidSite → ℝ} {ζ : κ → ℝ} {pushes : Fin 3 → g.shape.Sites → ℝ}
             {r : κ → ℝ³} {e : ℝ} {U : g.shape.Face → ℝ} {Q : g.shape.Sites → ℝ}, 0 ≤ e →
               (∀ c t, 0 ≤ p c t) → (∀ c, ∑ t, p c t ≤ 1) →
                 (∀ c t, p c t ≤ (∏ a, g.h a) * (W + 1)) → (∀ c, 0 ≤ ζ c) →
                   (∀ x, g.sidesDrag p ζ ((∏ a, g.h a) * μ) x ≤ D) →
-                    g.IsDriven o device T (P t) (fun i => device.entering i (u t).fst) P' δ U →
+                    g.IsDriven o device T (P t) (fun i => device.entering i v.fst) P' δ U →
                     g.IsSolveOver o device axis P' (d t) (s t)
                       (g.sidesDrag p ζ ((∏ a, g.h a) * μ)) held pushes
                         (g.sidesPush p ζ ((∏ a, g.h a) * μ) r) H δ e U Q →
                           g.lasting M (g.sidesDrag p ζ ((∏ a, g.h a) * μ))
-                            (U - g.faceMean o fun a x => φ t x a) ≤
+                            (U - g.faceMean o fun a x => φ x a) ≤
                               q ^ 2 * (∑ c, ζ c * ‖r c‖ ^ 2 / μ) + ε + F * e ^ 2 := by
   obtain ⟨F, F_nonneg, solved⟩ := converges_to_weak_flows snug bounded few closed apart lies
     continuous_P continuous_d continuous_s continuous_u flow H_pos
@@ -223,27 +224,28 @@ theorem exists_lagged_error_le [TopologicalSpace X] [CompactSpace X] [DecidableE
   obtain ⟨δ₂, δ₂_pos, read⟩ := reads family (ε / 2) (half_pos ε_pos)
   obtain ⟨δ₃, δ₃_pos, few_beside⟩ := exists_sum_meanBeside_le (axis := axis) bounded few closed
     (by positivity : 0 ≤ W + 1) (half_pos θ_pos)
-  choose φ φ_mem test φ_near error using near
-  refine ⟨min δ₁ (min δ₂ δ₃), by positivity, Φ, family, φ, fun t => ⟨φ_mem t, test t, by
+  refine ⟨min δ₁ (min δ₂ δ₃), by positivity, Φ, family, fun t v v_mem v_near => ?_⟩
+  obtain ⟨φ, φ_mem, test, φ_near, error⟩ := near t v v_mem (v_near.trans (min_le_left _ _))
+  refine ⟨φ, φ_mem, ⟨test, by
     rw [norm_sub_rev]
-    exact (φ_near t).trans ((min_le_left _ _).trans (half_le_self ε_pos.le))⟩,
-    fun t {g o held P'} h_pos h_le laid => ⟨fun kernel
+    exact φ_near.trans ((min_le_left _ _).trans (half_le_self ε_pos.le))⟩, fun {g o held P'}
+    h_pos h_le laid => ⟨fun kernel
     rod p w_le weighs => ?_, fun {p ζ pushes r e U Q} e_nonneg nonneg sum_le p_le ζ_nonneg drag_le
       driven solve => ?_⟩⟩
   · have le₂ : min δ₁ (min δ₂ δ₃) ≤ δ₂ := (min_le_right _ _).trans (min_le_left _ _)
-    refine (read (φ t) (φ_mem t) (test t) h_pos (h_le.trans le₂) laid kernel rod p w_le
+    refine (read φ φ_mem test h_pos (h_le.trans le₂) laid kernel rod p w_le
       (weighs.mono h_pos le₂) _ (u t)).trans ?_
     simp only [sub_self, ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true, zero_pow,
       Finset.sum_const_zero, mul_zero, Real.sqrt_zero, zero_add]
-    have := mul_le_mul_of_nonneg_left (φ_near t) K_nonneg
+    have := mul_le_mul_of_nonneg_left φ_near K_nonneg
     linarith
   set V := ∏ a, g.h a
   have V_pos : 0 < V := Finset.prod_pos fun a _ => h_pos a
   set drag := g.sidesDrag p ζ (V * μ)
-  set v : g.shape.Face → ℝ := U - g.faceMean o fun a x => φ t x a with v_eq
+  set v : g.shape.Face → ℝ := U - g.faceMean o fun a x => φ x a with v_eq
   have idle (x : g.shape.Face) (none : g.carries x = false) : v x = 0 := by
     simp [v_eq, faceMean, none, solve.idle x none]
-  have energy := error t e_nonneg (driven.mono (min_le_left _ _)) (solve.mono (min_le_left _ _))
+  have energy := error e_nonneg (driven.mono (min_le_left _ _)) (solve.mono (min_le_left _ _))
   have work := sum_mul_sidesPush_le nonneg ζ_nonneg (mul_pos V_pos μ_pos) (S := 1 + θ / 2)
     (fun c a => few_beside h_pos (h_le.trans ((min_le_right _ _).trans (min_le_right _ _))) laid
       (nonneg c) (sum_le c) (p_le c) a) idle r

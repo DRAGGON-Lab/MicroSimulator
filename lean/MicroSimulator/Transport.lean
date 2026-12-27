@@ -11,6 +11,7 @@ public import MicroSimulator.Transport.Scheme.Stability
 public import MicroSimulator.Transport.Scheme.Consistency
 public import MicroSimulator.Transport.Scheme.Laid
 public import MicroSimulator.Transport.Scheme.LaidLattice
+public import MicroSimulator.Transport.Scheme.Levels
 public import MicroSimulator.Transport.Scheme.SideDefect
 public import MicroSimulator.Transport.Scheme.Convergence
 public import MicroSimulator.Transport.Scheme.Jacobi
@@ -62,6 +63,7 @@ among cells, and the scheme on the grid that conserves and keeps concentrations 
 
 The scheme approaches the equation where the solution is smooth up to the walls. `Laid` says what it
 is for a grid to be laid over a region, and `LaidLattice` that the fluid sites of a lattice are.
+`Levels` bounds what a small error in the levels at the ports does.
 `Stability` bounds how the errors of the steps add up, whatever the grid, `Consistency` how far the
 differences between sites are from derivatives, and `Convergence` puts the two together.
 `SideDefect` compares a run with a course that misses the fluxes a little, by the squares of what it

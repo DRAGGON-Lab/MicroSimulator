@@ -420,7 +420,8 @@ theorem exists_run_near_signals (sound : model.isSound) (answers : model.answers
         (cells.seen = fun t => seenAt (start.t + t) (numbersOf (motion.cell t))) ∧
         cells.stating = model.stating ∧ (cells.P = fun t =>
           ((model.environment.viscosity : ℚ) : ℝ)⁻¹ • model.heldAt (start.t + t)) ∧
-        (cells.stated = fun t => model.broughtAt (start.t + t)) ∧
+        (∀ t ∈ Icc 0 T, ∀ n ∈ model.stating,
+          model.device.entering n (cells.u t).fst = model.broughtAt (start.t + t) n) ∧
         cells.rod = rodAt ∧ cells.ζ = dragAt ∧ cells.give = giveAt ∧
         cells.heard = heardOf motion ∧ (cells.f = fun _ y φ h => rateBy (h, y) φ) ∧
         cells.μ = (model.environment.viscosity : ℚ)) ∧
@@ -435,9 +436,10 @@ theorem exists_run_near_signals (sound : model.isSound) (answers : model.answers
         {w : ℕ → start.alive → g.FluidSite → ℝ}
         {m lam c : ℕ → Fin model.names.signals → g.FluidSite → ℝ}
         {grid : ℕ → Fin model.names.signals → TransportGrid g.FluidSite}
-        {D : ℕ → Fin model.names.signals → g.FluidSite → Direction → ℝ},
+        {D : ℕ → Fin model.names.signals → g.FluidSite → Direction → ℝ}
+        {ℓ : ℕ → Fin model.names.signals → ℕ → ℝ},
           d ≤ d₀ → cells.IsRun axis g o held p H G d Δt N fed U Q Z hear →
-            hearing.IsRun g o behind α D₁ d Δt N U Z hear w m lam c grid D → ∀ n ≤ N,
+            hearing.IsRun g o behind α D₁ d Δt N U Z hear w m lam c grid D ℓ → ∀ n ≤ N,
               ‖Z n - numbersOf (motion.cell (n * Δt))‖ ≤ ε ∧
                 ‖(fun c => g.siteRead (p n c) (U n)) -
                   seenAt (start.t + n * Δt) (numbersOf (motion.cell (n * Δt)))‖ ≤ ε + B * q ^ n ∧
@@ -450,9 +452,9 @@ theorem exists_run_near_signals (sound : model.isSound) (answers : model.answers
     integrates_pi.mpr fun j => numbers_isSolution solves inRange.unpressed T_nonneg
       (ρ := heardOf motion) (fun _ _ _ _ => rfl)
         (fun t t_mem _ k => read_nonneg (solves.c_nonneg k t t_mem) _) j
-  obtain ⟨cells, z_eq, u_eq, stating_eq, P_eq, stated_eq, seen_eq, rod_eq, -, ζ_eq, give_eq,
+  obtain ⟨cells, z_eq, u_eq, stating_eq, P_eq, seen_eq, rod_eq, -, ζ_eq, give_eq,
     heard_eq, f_eq, μ_eq⟩ := exists_stirring (flowOf_eq alike) sound answers clings
-      (hasWays_of_isCovered covered) inRange T_nonneg steady
+      inRange T_nonneg steady
       (continuousOn_heardOf sound covered bounded inRange T_nonneg solves) law
   obtain ⟨hearing, p_eq, others⟩ := exists_hearing sound answers covered (flowOf_eq alike) alone
     inRange T_nonneg solves steady_levels cells z_eq u_eq heard_eq
@@ -461,8 +463,10 @@ theorem exists_run_near_signals (sound : model.isSound) (answers : model.answers
       (fun _ => nonempty_solutes (opensApart_of_isSound sound) _) bounded finite_ports
         model.isCompact_port (fun _ _ => disjoint_ports sound) lies T_pos (G := G) (D₁ := D₁)
           H_pos α_pos
-  refine ⟨cells, hearing, ⟨z_eq, seen_eq, stating_eq, P_eq, stated_eq, rod_eq, ζ_eq, give_eq,
-    heard_eq, f_eq, μ_eq⟩, ⟨p_eq, others⟩, q, q_nonneg, q_lt, B, B_nonneg, fun ε ε_pos => ?_⟩
+  refine ⟨cells, hearing, ⟨z_eq, seen_eq, stating_eq, P_eq, u_eq ▸ fun t _ n n_mem =>
+    intake_flowOf_of_statesSpeed (opensApart_of_isSound sound) (hasWays_of_isCovered covered) _
+      n_mem _, rod_eq, ζ_eq, give_eq, heard_eq, f_eq, μ_eq⟩, ⟨p_eq, others⟩, q, q_nonneg, q_lt,
+    B, B_nonneg, fun ε ε_pos => ?_⟩
   obtain ⟨d₀, d₀_pos, close⟩ := near ε ε_pos
   refine ⟨d₀, d₀_pos, fun d_le run hears n n_le => ?_⟩
   have all := close d_le run hears n n_le

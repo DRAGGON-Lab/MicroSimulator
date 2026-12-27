@@ -613,7 +613,6 @@ noncomputable def stillCell : Stirring Unit ℝ (Unit → Unit → ℝ) sealed (
   u _ := 0
   stating := ∅
   P _ := nofun
-  stated _ := nofun
   seen _ _ := 0
   heard _ := 0
   rod _ _ := rod
@@ -648,7 +647,6 @@ noncomputable def stillCell : Stirring Unit ℝ (Unit → Unit → ℝ) sealed (
         rw [same.1, same.2]
         simp [gradient])]
       simp⟩ }
-  enters _ _ := nofun
   weight_eq _ _ _ _ _ _ inside := Set.indicator_of_mem inside fun _ => (1 / 8 : ℝ)
   weight_le _ _ _ _ _ _ _ := by norm_num
   weight_steady _ _ _ _ _ _ _ _ _ := by simp

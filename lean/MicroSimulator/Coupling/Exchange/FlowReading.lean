@@ -77,7 +77,7 @@ theorem Weighs.abs_le (weighs : g.Weighs o device w δ p) (h_pos : ∀ a, 0 < g.
   linarith
 
 /-- The fluid sites fill at most the device. -/
-private theorem card_mul_le (h_pos : ∀ a, 0 < g.h a) (bounded : Bornology.IsBounded device.Ω)
+theorem card_mul_le (h_pos : ∀ a, 0 < g.h a) (bounded : Bornology.IsBounded device.Ω)
     (inside : ∀ t, g.fluid t → g.tile o t ⊆ device.Ω) :
     (Fintype.card g.FluidSite : ℝ) * ∏ a, g.h a ≤ volume.real device.Ω := by
   have finite : volume device.Ω ≠ ⊤ := bounded.measure_lt_top.ne
@@ -390,7 +390,8 @@ theorem reads_converge [TopologicalSpace X] [CompactSpace X] [DecidableEq σ] {T
     ∃ F ≥ 0, ∀ ε > 0, ∃ δ > 0, ∀ t, ∀ {g : FluidGrid ℝ} {o : ℝ³} {drag held : g.shape.Face → ℝ}
       {pushes : Fin 3 → g.shape.Sites → ℝ} {e : ℝ} {U : g.shape.Face → ℝ}
       {Q : g.shape.Sites → ℝ} {P' : σ → ℝ}, 0 ≤ e →
-        g.IsDriven o device T (P t) (fun i => device.entering i (u t).fst) P' δ U →
+        ∀ v ∈ device.clinging, ‖v - u t‖ ≤ δ →
+        g.IsDriven o device T (P t) (fun i => device.entering i v.fst) P' δ U →
         g.IsSolveOver o device axis P' (d t) (s t) drag held pushes 0 H δ e U Q →
           ∀ (rod : Rod) (p : g.FluidSite → ℝ), (∀ x, kernel.w rod x ≤ W) →
             g.Weighs o device (kernel.w rod) δ p →
@@ -411,9 +412,10 @@ theorem reads_converge [TopologicalSpace X] [CompactSpace X] [DecidableEq σ] {T
   obtain ⟨δ₁, δ₁_pos, Φ, family, near⟩ :=
     solved (min r (r ^ 2 / (2 * H ^ 2))) (by positivity)
   obtain ⟨δ₂, δ₂_pos, read⟩ := reads family (ε / 2) (half_pos ε_pos)
-  refine ⟨min δ₁ δ₂, by positivity, fun t {g o drag held pushes e U Q P'} e_nonneg driven solve rod
-    p w_le weighs => ?_⟩
-  obtain ⟨φ, φ_mem, test, φ_near, error⟩ := near t
+  refine ⟨min δ₁ δ₂, by positivity, fun t {g o drag held pushes e U Q P'} e_nonneg v v_mem v_near
+    driven solve rod p w_le weighs => ?_⟩
+  obtain ⟨φ, φ_mem, test, φ_near, error⟩ :=
+    near t v v_mem (v_near.trans (min_le_left _ _))
   have h_pos := solve.h_pos
   have root : √((∏ a, g.h a) * ∑ x, (U x - g.faceMean o (fun a x => φ x a) x) ^ 2) ≤
       r + √F' * e := by
