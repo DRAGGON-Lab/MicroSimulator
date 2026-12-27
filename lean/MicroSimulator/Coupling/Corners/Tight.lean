@@ -40,13 +40,14 @@ def VanishesWeakly (e : ℝ³ → ℝ) (g : ℝ³ → ℝ³) : Prop :=
   ∀ Q, device.IsTestFlux Q → ∫ x in device.Ω, e x * div Q x + ⟪g x, Q x⟫ = 0
 
 /-- **Tight devices**: each field with a weak gradient that is weakly zero in the ports is a limit
-of test fields, with its gradient. -/
+of test fields, with its gradient. The test fields are no larger than the field. -/
 def IsTight : Prop :=
   ∀ (e : ℝ³ → ℝ) (g : ℝ³ → ℝ³), MemLp e 2 (MeasureTheory.volume.restrict device.Ω) →
     MemLp g 2 (MeasureTheory.volume.restrict device.Ω) → device.VanishesWeakly e g →
       ∀ κ : ℝ≥0∞, κ ≠ 0 → ∃ φ, device.IsTestSolute 0 φ ∧
         eLpNorm (fun x => φ x - e x) 2 (MeasureTheory.volume.restrict device.Ω) ≤ κ ∧
-          eLpNorm (fun x => ∇ φ x - g x) 2 (MeasureTheory.volume.restrict device.Ω) ≤ κ
+          eLpNorm (fun x => ∇ φ x - g x) 2 (MeasureTheory.volume.restrict device.Ω) ≤ κ ∧
+            ∀ M ≥ 0, (∀ᵐ x ∂MeasureTheory.volume.restrict device.Ω, |e x| ≤ M) → ∀ x, |φ x| ≤ M
 
 variable {device}
 
@@ -290,7 +291,22 @@ theorem isTight_of_drawsIn {μ : ℝ³ → ℝ³} (draws : device.DrawsIn μ)
       simp
     rw [split]
     exact (eLpNorm_add_le one_le_two).trans ((add_le_add (near_G j) le_rfl).trans (to_N j))
-  refine ⟨φ, test, ?_, ?_⟩
+  refine ⟨φ, test, ?_, ?_, fun M M_nonneg e_le x => ?_⟩
+  rotate_left 2
+  · -- a mean is no larger than what it is of
+    have f_le : ∀ᵐ y, |f y| ≤ M := by
+      filter_upwards [(ae_restrict_iff' measurable).mp e_le] with y y_le
+      by_cases y_mem : y ∈ device.Ω
+      · simpa [f, y_mem] using y_le y_mem
+      · simpa [f, y_mem] using M_nonneg
+    have weight := (contDiff_source (r := r) (Φ x)).continuous.integrable_of_hasCompactSupport
+      (μ := MeasureTheory.volume) (hasCompactSupport_source r_pos (Φ x))
+    change ‖∫ y, f y * source r (Φ x) y‖ ≤ M
+    refine (norm_integral_le_of_norm_le (weight.const_mul M) ?_).trans_eq ?_
+    · filter_upwards [f_le] with y y_le
+      rw [norm_mul, Real.norm_of_nonneg (source_nonneg r_pos _ _)]
+      exact mul_le_mul_of_nonneg_right y_le (source_nonneg r_pos _ _)
+    · rw [integral_const_mul, integral_source r_pos, mul_one]
   · refine le_trans (le_of_eq_of_le ?_ (eLpNorm_restrict_le _ 2 _ device.Ω)) (near_f.trans ?_)
     · refine eLpNorm_congr_ae ?_
       filter_upwards [ae_restrict_mem measurable] with x x_mem
