@@ -67,6 +67,7 @@ public import MicroSimulator.Coupling.Colony.AnsweringFlow
 public import MicroSimulator.Coupling.Colony.NearColony
 public import MicroSimulator.Coupling.Colony.NearCourse
 public import MicroSimulator.Coupling.Colony.NearAnswer
+public import MicroSimulator.Coupling.Colony.JoinedCourse
 public import MicroSimulator.Coupling.Colony.SharedBound
 
 /-!

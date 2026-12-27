@@ -998,7 +998,7 @@ noncomputable def coupled :
   stiffness := (model.mechanics.axialStiffness : ℚ)
   D k := ((model.environment.media k).diffusion : ℚ)
   slowing rod mark := model.shareAmong rod fun i => (mark i).strain
-  level := model.level
+  level k t := model.level k (model.statement t)
   feed := model.feed
   events := model.events
   stiffness_pos := Rat.cast_pos.mpr model.mechanics.axialStiffness.2
@@ -1009,7 +1009,7 @@ noncomputable def coupled :
   slowing_le_one rod mark x := by
     obtain ⟨least, least_pos, share_mem⟩ := model.exists_shareAmong_mem_Icc
     exact (share_mem rod _ x).2
-  level_nonneg := level_nonneg
+  level_nonneg k t := level_nonneg k (model.statement t)
 
 /-- A model without mechanics has no contacts. -/
 theorem contacts_eq_none (none : model.mechanics.enabled = false) : model.contacts = .none := by

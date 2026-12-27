@@ -11,6 +11,7 @@ public import MicroSimulator.Convergence.Hearing
 public import MicroSimulator.Convergence.Record
 public import MicroSimulator.Convergence.SameRadii
 public import MicroSimulator.Convergence.NearColony
+public import MicroSimulator.Convergence.Stretch
 public import MicroSimulator.Convergence.Lone
 public import MicroSimulator.Convergence.Run
 public import MicroSimulator.Convergence.Moment
@@ -31,19 +32,20 @@ on the model. This one shows that documents meet the conditions.
 `Spots` says where the cells of a document read the flow, and with what weights on a grid. `Answers`
 gives the rates of the cells and the velocities that they give the fluid as functions of what they
 read there, and proves that these have no jumps and pass on no more of an error than they are given.
-`Stirring` concludes that the runs of a document whose cells stir its flow approach its solution
-between two events, `Model.exists_run_near`. The fluid of a document clings to its walls or slips
-along them, `Model.grip`. The theorem asks that the device suit this, which `Snug` and `Grip` decide
-from the bounds of the walls and ports of a device, `Model.suits_device`, and `Round` for walls that
-are cylinders. `SignalLaws` gives what
-the cells release, take up, and break down of signals, and how they slow them, as fields that follow
-the numbers of the cells and what they hear, and `Hearing` shows that by these the cells hear the
-signals of the document as the theorem on converging colonies asks.
+`Stirring` shows that the cells of a document stir its flow as the theorem on converging colonies
+asks. The fluid of a document clings to its walls or slips along them, `Model.grip`. The theorem
+asks that the device suit this, which `Snug` and `Grip` decide from the bounds of the walls and
+ports of a device, `Model.suits_device`, and `Round` for walls that are cylinders. `SignalLaws`
+gives what the cells release, take up, and break down of signals, and how they slow them, as fields
+that follow the numbers of the cells and what they hear, and `Hearing` shows that by these the cells
+hear the signals of the document as that theorem asks.
 
 `Record` says what a run of a document is, by the laws of the document at the numbers and the time
 of the run itself. A run may begin from a colony that is a little off. `SameRadii` says what such
-colonies share, and `NearColony` that their laws are near. `Run` concludes that the runs of a
-document with signals approach its solution between two events, `Model.exists_run_near_signals`.
+colonies share, and `NearColony` that their laws are near. `Stretch` shows that runs approach a
+course of the model as long as nothing jumps that the ports and the media state. `Run` goes from one
+jump to the next and concludes that the runs of a document approach its solution between two events,
+`Model.exists_run_near_signals`.
 A document that states no signals and no ports has nothing to solve on a grid. `Lone` shows that the
 steps of its cells alone approach its solution, in a device of any shape,
 `Model.exists_lone_run_near`.

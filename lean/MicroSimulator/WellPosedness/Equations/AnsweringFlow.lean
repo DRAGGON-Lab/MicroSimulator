@@ -216,15 +216,15 @@ theorem resisted_fluidMotionOf (answers : model.answers) [IsFiniteMeasure model.
   exact (existsUnique_motion answers s P).choose_spec.1
 
 /-- Where the flow does not answer the cells it is the one that the ports drive. -/
-theorem flowOf_eq_fluid (alone : ¬ model.answers) (s : Sensed start) (t : ℝ) :
-    flowOf s (model.settings t) = model.fluid t :=
+theorem flowOf_eq_fluid (alone : ¬ model.answers) (s : Sensed start)
+    (P : model.Settings) : flowOf s P = model.drives P :=
   congrArg model.resistance.velocity (dite_eq_right alone)
 
 /-- In a device without end it is still. -/
 theorem flowOf_eq_zero (endless : ¬ Bornology.IsBounded model.device.Ω) (s : Sensed start)
-    (t : ℝ) : flowOf s (model.settings t) = 0 := by
+    (P : model.Settings) : flowOf s P = 0 := by
   rw [flowOf_eq_fluid fun answers => endless (model.isBounded_of_answers answers)]
-  exact model.isBounded_or_still.resolve_left endless t
+  exact model.isBounded_or_still.resolve_left endless P
 
 /-- A flow answers the cells only where the document says so. -/
 theorem enabled_of_answers (answers : model.answers) : model.flowFeedback.enabled := by
@@ -237,29 +237,30 @@ theorem enabled_of_answers (answers : model.answers) : model.flowFeedback.enable
 area. -/
 theorem intake_flowOf_of_statesSpeed (opens : model.opensApart)
     (through : model.environment.device.hasWays) (s : Sensed start) {n : ℕ}
-    (n_mem : n ∈ model.stating) (t : ℝ) :
-    model.device.intake n (flowOf s (model.settings t)) =
-      model.stated n t * model.device.portArea n := by
+    (n_mem : n ∈ model.stating) (P : model.Settings) :
+    model.device.intake n (flowOf s P) = model.forPort P n * model.device.portArea n := by
   by_cases answers : model.answers
   · have := isFiniteMeasure_of_answers answers
     have free := (model.resistance.mem_holding_iff
-      (fluidMotionOf s (model.settings t) - (model.push t).1)).mp
-        (resisted_fluidMotionOf answers s (model.settings t)).sub_mem n n_mem
+      (fluidMotionOf s P - (model.pushes P).1)).mp
+        (resisted_fluidMotionOf answers s P).sub_mem n n_mem
     rw [map_sub, map_sub, sub_eq_zero] at free
-    exact free.trans (intake_push opens through n_mem t)
+    exact free.trans (intake_pushes opens through n_mem P)
   · rw [flowOf_eq_fluid answers]
-    exact intake_fluid_of_statesSpeed opens through n_mem t
+    exact (Device.Resistance.intake_driven _ _ n_mem).trans
+      (intake_pushes opens through n_mem P)
 
-/-- **Whatever the cells sense, no reservoir runs dry.** The flow among them keeps to the speeds
-that the ports state. -/
-theorem supplies_flowOf (sound : model.isSound) (covered : model.isCovered)
+/-- Whatever the cells sense, no reservoir runs dry at any time. The flow among them keeps to the
+speeds that the ports state. -/
+theorem supplies_flowOf_settings (sound : model.isSound) (covered : model.isCovered)
     (bounded : Bornology.IsBounded model.device.Ω) (s : Sensed start) (t : ℝ) :
     model.device.Supplies (flowOf s (model.settings t)).1 := by
   have opens := opensApart_of_isSound sound
   have through := hasWays_of_isCovered covered
   exact supplies opens bounded (facts sound).supplied (t := t)
-    (fun n n_mem => intake_flowOf_of_statesSpeed opens through s n_mem t)
-      fun alone => flowOf_eq_fluid (fun answers => alone (enabled_of_answers answers)) s t
+    (fun n n_mem => (intake_flowOf_of_statesSpeed opens through s n_mem _).trans
+      (by rw [forPort_settings]))
+      fun alone => flowOf_eq_fluid (fun answers => alone (enabled_of_answers answers)) s _
 
 /-! ### It varies continuously -/
 

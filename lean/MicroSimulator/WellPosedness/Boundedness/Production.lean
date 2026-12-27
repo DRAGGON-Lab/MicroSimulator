@@ -1041,7 +1041,7 @@ private theorem exists_felt_le (sound : model.isSound)
       exact (fluid_le t).trans (le_mul_of_one_le_right U_nonneg (by linarith))
     · refine ⟨0, le_rfl, fun reach t now range bears solves within => ?_⟩
       have still : now.u = 0 := by
-        rw [given solves, model.isBounded_or_still.resolve_left bounded t]
+        rw [given solves, fluid, model.isBounded_or_still.resolve_left bounded _]
         rfl
       exact ⟨fun _ => still, by rw [still, norm_zero, zero_mul]⟩
 

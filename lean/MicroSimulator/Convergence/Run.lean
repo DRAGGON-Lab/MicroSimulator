@@ -1,23 +1,25 @@
 module
 
 public import MicroSimulator.Convergence.Lone /- isLone -/
-public import MicroSimulator.Convergence.NearColony /- stirs, sounds -/
+public import MicroSimulator.Convergence.Stretch /- exists_stretch_near -/
+public import MicroSimulator.WellPosedness.Equations.Programs /- exists_course_between -/
 
 /-!
 # Runs approach the solution of their document
 
-Between two events the cells of a document, the flow that they stir, and the signals that they make
-and hear are a `Stirring` and its `Hearing`. The runs of these converge, `Hearing.converges`, so the
-runs of the document do, `Model.exists_run_near_signals`. A run is held against the laws of the
-document at its own numbers and by its own clock, `Model.IsRun`, and it may begin from cells, from
-concentrations, and at a time that are a little off. This is how a run stands after an event, so the
-theorem holds from each event to the next, as `Leg` and `Events` show.
+Between two events the runs of a document converge to its solution, `Model.exists_run_near_signals`.
+A run is held against the laws of the document at its own numbers and by its own clock,
+`Model.IsRun`, and it may begin from cells, from concentrations, and at a time that are a little
+off. This is how a run stands after an event, so the theorem holds from each event to the next, as
+`Leg` and `Events` show.
 
-The conditions are those of the engine's plain case. The flow may be resolved over the depth of the
-device or a shallow one, `Model.grip`. It may answer the cells or be what the ports drive, whatever
-the cells do. If it answers them, their speed of swimming follows no signal, so that it changes with
-their numbers alone. No port opens onto a reservoir. What the ports state does not jump, and nor do
-the levels of the media in them.
+What the ports and the media state may jump, and neither the run nor the model stops there. The
+proof goes from one jump to the next. The document states nothing that jumps for a while after each
+time and for a while before it. Over such a stretch the solution is a course under a program that
+does not jump, `Model.exists_course_between`, and what is left of the run stays near it, if it
+begins near it, `Model.exists_stretch_near`. The clock of the run is a little off, and its steps do
+not end at the jump, so it takes the last step before a jump with the levels after it, and the first
+one after it a little late. Both change little, as the steps get short.
 -/
 
 @[expose] public section
@@ -31,294 +33,510 @@ open Document MovingColony
 
 variable {model : Model} {start : model.State} {limits : model.Limits} {reach T : ℝ}
 
-/-! ### The clock of a run -/
-
-/-- **What does not jump is steady**, over a stretch of the clock and one of the motion at once. -/
-private theorem exists_steady {F : Type*} [PseudoMetricSpace F] {f : ℝ × ℝ → F} {a b : ℝ}
-    (continuous : ContinuousOn f (Icc a b ×ˢ Icc 0 T)) {δ : ℝ} (δ_pos : 0 < δ) :
-    ∃ ρ > 0, ∀ t ∈ Icc a b, ∀ t' ∈ Icc a b, ∀ s ∈ Icc 0 T, ∀ s' ∈ Icc 0 T,
-      |t - t'| ≤ ρ → |s - s'| ≤ ρ → dist (f (t, s)) (f (t', s')) ≤ δ := by
-  obtain ⟨ρ, ρ_pos, near⟩ := Metric.uniformContinuousOn_iff.mp
-    ((isCompact_Icc.prod isCompact_Icc).uniformContinuousOn_of_continuous continuous) δ δ_pos
-  refine ⟨ρ / 2, half_pos ρ_pos, fun t t_mem t' t'_mem s s_mem s' s'_mem t_near s_near =>
-    (near _ ⟨t_mem, s_mem⟩ _ ⟨t'_mem, s'_mem⟩ ?_).le⟩
-  rw [Prod.dist_eq, Real.dist_eq, Real.dist_eq]
-  exact (max_le t_near s_near).trans_lt (half_lt_self ρ_pos)
-
-/-- **A run whose clock is nearly right drives the flow nearly as the model does**, and its ports
-stand at nearly the same levels. -/
-private theorem exists_clock_steady (sound : model.isSound)
-    (inRange : InRange limits reach start) {a b : ℝ}
-    (steady : ∀ n, ContinuousOn (model.stated n) (Icc a b))
-    (settled : ∀ k u n, ContinuousOn (fun t => model.level k t u n) (Icc a b))
-    {z : ℝ → Number start → ℝ} (continuous : ContinuousOn z (Icc 0 T)) {δ : ℝ} (δ_pos : 0 < δ) :
-    ∃ ρ > 0, ∀ t ∈ Icc a b, ∀ t' ∈ Icc a b, |t - t'| ≤ ρ → ∀ s ∈ Icc 0 T,
-      ‖(fluidMotionOf ((0, z s) : Sensed start) (model.settings t)).1 -
-        (fluidMotionOf ((0, z s) : Sensed start) (model.settings t')).1‖ ≤ δ ∧
-      (∀ n, |model.heldAt t n - model.heldAt t' n| ≤ δ) ∧
-      ∀ s' ∈ Icc 0 T, |s - s'| ≤ ρ → ∀ k n,
-        |portsOf start k t (z s) n - portsOf start k t' (z s') n| ≤ δ := by
-  have pushes : ContinuousOn (fun p : ℝ × ℝ => model.settings p.1) (Icc a b ×ˢ Icc 0 T) :=
-    continuousOn_pi.mpr fun n =>
-      (steady n).comp continuousOn_fst fun p (p_mem : p ∈ Icc a b ×ˢ Icc 0 T) => p_mem.1
-  have numbers : ContinuousOn (fun p : ℝ × ℝ => z p.2) (Icc a b ×ˢ Icc 0 T) :=
-    continuous.comp continuousOn_snd fun p (p_mem : p ∈ Icc a b ×ˢ Icc 0 T) => p_mem.2
-  have states : ContinuousOn (fun p : ℝ × ℝ => (model.settings p.1, ((0, z p.2) : Sensed start)))
-      (Icc a b ×ˢ Icc 0 T) := pushes.prodMk (continuousOn_const.prodMk numbers)
-  have motions : Continuous fun p : model.Settings × Sensed start => (fluidMotionOf p.2 p.1).1 :=
-    (LocallyLipschitz.at_self (limits := limits) (reach := reach)
-      (locallyLipschitz_fluidMotionOf sound) inRange).continuous
-  have flows : Continuous fun p : model.Settings × Sensed start => (flowOf p.2 p.1).1 :=
-    continuous_subtype_val.comp (LocallyLipschitz.at_self (limits := limits) (reach := reach)
-      (locallyLipschitz_flowOf sound) inRange).continuous
-  have levels (k : Fin model.names.signals) (n : ℕ) : ContinuousOn
-      (fun p : ℝ × ℝ => portsOf start k p.1 (z p.2) n) (Icc a b ×ˢ Icc 0 T) := by
-    obtain ⟨N, N_nonneg, near⟩ := exists_level_sub_le k
-    intro p p_mem
-    have flow := (flows.comp_continuousOn states) p p_mem
-    set u := (flowOf ((0, z p.2) : Sensed start) (model.settings p.1)).1
-    have still : ContinuousWithinAt (fun q : ℝ × ℝ => model.level k q.1 u n)
-        (Icc a b ×ˢ Icc 0 T) p :=
-      ((settled k u n).comp continuousOn_fst fun _ q_mem => q_mem.1) p p_mem
-    have gap : Tendsto (fun q : ℝ × ℝ => portsOf start k q.1 (z q.2) n - model.level k q.1 u n)
-        (𝓝[Icc a b ×ˢ Icc 0 T] p) (𝓝 0) := by
-      refine squeeze_zero_norm (fun q => near q.1 _ u n) ?_
-      have := ((tendsto_iff_norm_sub_tendsto_zero.mp flow).const_mul N)
-      simpa using this
-    have sum := gap.add still
-    simp only [sub_add_cancel, zero_add] at sum
-    exact sum
-  obtain ⟨ρ, ρ_pos, near⟩ := exists_steady (f := fun p : ℝ × ℝ =>
-    ((fluidMotionOf ((0, z p.2) : Sensed start) (model.settings p.1)).1, model.settings p.1,
-      fun (k : Fin model.names.signals) (n : model.numbers) => portsOf start k p.1 (z p.2) n))
-    ((motions.comp_continuousOn states).prodMk (pushes.prodMk
-      (continuousOn_pi.mpr fun k => continuousOn_pi.mpr fun n => levels k n))) δ_pos
-  refine ⟨ρ, ρ_pos, fun t t_mem t' t'_mem t_near s s_mem => ⟨?_, fun n => ?_,
-    fun s' s'_mem s_near k n => ?_⟩⟩
-  · have := near t t_mem t' t'_mem s s_mem s s_mem t_near (by simpa using ρ_pos.le)
-    exact (dist_eq_norm _ _).symm.trans_le ((le_max_left _ _).trans this)
-  · by_cases here : n ∈ model.numbers ∧ n ∉ model.stating
-    · have := near t t_mem t' t'_mem s s_mem s s_mem t_near (by simpa using ρ_pos.le)
-      have := ((le_max_left _ _).trans (le_max_right _ _)).trans this
-      simp only [heldAt, here.2, ite_false]
-      exact (dist_le_pi_dist (model.settings t) (model.settings t') ⟨n, here.1⟩).trans this
-    · have zero (t : ℝ) : model.heldAt t n = 0 := by
-        unfold heldAt
-        split_ifs with stating
-        · rfl
-        · have out : n ∉ model.numbers := fun inside => here ⟨inside, stating⟩
-          rw [Model.stated, portAt_eq_none out]
-          rfl
-      simpa [zero] using δ_pos.le
-  · by_cases here : n ∈ model.numbers
-    · have := near t t_mem t' t'_mem s s_mem s' s'_mem t_near s_near
-      have := ((le_max_right _ _).trans (le_max_right _ _)).trans this
-      let L (t : ℝ) (y : Number start → ℝ) (k : Fin model.names.signals) (n : model.numbers) : ℝ :=
-        portsOf start k t y n
-      exact ((dist_le_pi_dist (L t (z s) k) (L t' (z s') k) ⟨n, here⟩).trans
-        (dist_le_pi_dist (L t (z s)) (L t' (z s')) k)).trans this
-    · have zero (t : ℝ) (y : Number start → ℝ) : portsOf start k t y n = 0 :=
-        level_eq_zero k here _ _
-      simpa [zero] using δ_pos.le
-
-/-! ### Runs from near starts -/
-
-/-- **What the theorem asks of a flow and of signals**, in a device that faces the axis `axis i`
-with its port `i`, and while the clock is between `a` and `b`. -/
-structure HasPlainFluid (model : Model) (axis : ℕ → Fin 3) (a b : ℝ) : Prop where
-  /-- no signal changes how fast a cell swims, if the flow answers the cells -/
-  swims : model.answers → model.swimsAlike
-  /-- each port faces one way -/
-  faces : model.environment.device.facesOneWay
-  /-- no port opens onto a reservoir -/
-  alone : model.device.reservoirs = .none model.device.port
-  /-- a motion that the walls admit is a limit of test velocities -/
-  suits : model.grip.Suits model.device axis
-  /-- the ports lie across their axes -/
-  lies : model.device.LiesAcross axis
-  /-- what the ports state does not jump -/
-  steady : ∀ n, ContinuousOn (model.stated n) (Icc a b)
-  /-- nor do the levels of the media in them -/
-  settled : ∀ k u n, ContinuousOn (fun t => model.level k t u n) (Icc a b)
-
 /-- **The plain case of the engine.** Of a document that states no signals and no ports nothing is
 asked but that it is sound and covered, as the well-posedness of the model does. -/
-structure IsPlain (model : Model) (axis : ℕ → Fin 3) (a b : ℝ) : Prop where
+structure IsPlain (model : Model) (axis : ℕ → Fin 3) : Prop where
   /-- the document is sound -/
   sound : model.isSound
   /-- every feature of the model has a meaning in the library -/
   covered : model.isCovered
   /-- its cells are alone, or their flow and their signals are of the plain kind -/
-  fluid : ¬ model.isLone → model.HasPlainFluid axis a b
+  fluid : ¬ model.isLone → model.HasPlainFluid axis
 
-/-- **The runs of a document approach its solution**, up to the corners of its device and between
-two events. A run has a start and a clock of its own. It may begin from cells that are a little off,
-in their numbers and in what stays the same until the next event, as long as their radii are right,
-and its concentrations and its clock may be a little off as well. If its grid is fine, its steps are
-short, and its solves are exact enough, the numbers of its cells are within `ε` of those of the
-solution at every step, and so are what they hear and each signal by amount. What the cells read of
-the flow is as near, but for an error that each solve shrinks by the factor `q`. What they make of a
-reading greater than `R` does not matter, since none is. -/
-theorem exists_run_near_signals {axis : ℕ → Fin 3} {a b : ℝ} (sound : model.isSound)
-    (covered : model.isCovered) (fluid : model.HasPlainFluid axis a b)
-    (inRange : InRange limits reach start) (T_pos : 0 < T)
-    (starts : a ≤ start.t) (ends : start.t + T ≤ b) {motion : MotionFrom start}
+/-! ### Where a run is near a course -/
+
+/-- The amounts by which the site means of two fields differ sum to no more than a multiple of
+the distance of the fields. -/
+theorem sum_siteMean_sub_le {g : FluidGrid ℝ} {o : ℝ³} (h_pos : ∀ a, 0 < g.h a)
+    (alone : model.device.reservoirs = .none model.device.port)
+    [IsFiniteMeasure model.device.volume]
+    (inside : ∀ t, g.fluid t → g.tile o t ⊆ model.device.Ω)
+    (f f' : Lp ℝ 2 model.device.volume) :
+    (∏ a, g.h a) * ∑ i : g.FluidSite, |g.siteMean o f i - g.siteMean o f' i| ≤
+      ‖toAmount model.device.volume‖ * ‖f - f'‖ := by
+  have volume_eq := model.device.volume_eq_of_alone alone
+  have within : g.filled o ⊆ model.device.Ω := iUnion_subset fun i : g.FluidSite => inside i i.2
+  have field (f : Lp ℝ 2 model.device.volume) : IntegrableOn f model.device.Ω :=
+    (memLp_one_iff_integrable.mp (memLp_one f)).mono_measure volume_eq.ge
+  refine (FluidGrid.sum_abs_siteMean_sub_le h_pos ((field f).mono_set within)
+    ((field f').mono_set within)).trans ?_
+  have whole : ∫ x in g.filled o, |f x - f' x| ≤ ∫ x, |f x - f' x| ∂model.device.volume :=
+    (setIntegral_mono_set ((field f).sub (field f')).abs (.of_forall fun _ => abs_nonneg _)
+      within.eventuallyLE).trans_eq
+        (congrArg (fun μ : Measure ℝ³ => ∫ x, |f x - f' x| ∂μ) volume_eq.symm)
+  refine whole.trans (le_trans (le_of_eq ?_) ((toAmount model.device.volume).le_opNorm (f - f')))
+  rw [L1.norm_eq_integral_norm]
+  refine integral_congr_ae ?_
+  filter_upwards [coeFn_toAmount (f - f'), Lp.coeFn_sub f f'] with x amount same
+  rw [amount, same]
+  rfl
+
+variable (start) in
+/-- **What a colony has at a time**: its numbers, the signals around it, and what its cells hear. -/
+abbrev Trace : Type := (Number start → ℝ) × (Fin model.names.signals → Lp ℝ 2 model.device.volume) ×
+  (start.alive → Fin model.names.signals → ℝ)
+
+/-- What a course has at the time `t`. -/
+noncomputable def traceOf (c : ℝ → Fin model.names.signals → model.device.SoluteField)
+    (z : ℝ → Number start → ℝ) (t : ℝ) : Trace start :=
+  (z t, fun k => (c t k).fst, (sensedOf c z t).1)
+
+/-- **A run is within `ε` of such a trace** at its step `n`, the signals by amount. -/
+def Record.IsNear {alike : Alike limits reach start} {g : FluidGrid ℝ}
+    (record : Record alike.state g) (o : ℝ³) (n : ℕ) (x : Trace start) (ε : ℝ) : Prop :=
+  ‖record.Z n - x.1‖ ≤ ε ∧
+    (∀ k, (∏ a, g.h a) * ∑ i, |record.c n k i - g.siteMean o (x.2.1 k) i| ≤ ε) ∧
+      ‖record.hear n - x.2.2‖ ≤ ε
+
+/-- So it is near one that is near. -/
+theorem Record.IsNear.of_near [IsFiniteMeasure model.device.volume]
+    {alike : Alike limits reach start} {g : FluidGrid ℝ} {record : Record alike.state g} {o : ℝ³}
+    {n : ℕ} {x y : Trace start} {ε δ : ℝ} (near : record.IsNear o n x ε)
+    (h_pos : ∀ a, 0 < g.h a) (alone : model.device.reservoirs = .none model.device.port)
+    (inside : ∀ t, g.fluid t → g.tile o t ⊆ model.device.Ω)
+    (close : (1 + ‖toAmount model.device.volume‖) * ‖x - y‖ ≤ δ) : record.IsNear o n y (ε + δ) := by
+  have V_nonneg : 0 ≤ ∏ a, g.h a := Finset.prod_nonneg fun a _ => (h_pos a).le
+  have more := mul_nonneg (norm_nonneg (toAmount model.device.volume)) (norm_nonneg (x - y))
+  have one : ‖x - y‖ ≤ δ := by linarith
+  refine ⟨(norm_sub_le_norm_sub_add_norm_sub _ _ _).trans
+    (add_le_add near.1 ((norm_fst_le (x - y)).trans one)), fun k => ?_,
+      (norm_sub_le_norm_sub_add_norm_sub _ _ _).trans (add_le_add near.2.2
+        (((norm_snd_le (x - y).2).trans (norm_snd_le (x - y))).trans one))⟩
+  have parts := mul_le_mul_of_nonneg_left (Finset.sum_le_sum
+    fun (i : g.FluidSite) (_ : i ∈ Finset.univ) => abs_sub_le (record.c n k i)
+      (g.siteMean o (x.2.1 k) i) (g.siteMean o (y.2.1 k) i)) V_nonneg
+  rw [Finset.sum_add_distrib, mul_add] at parts
+  have moved := sum_siteMean_sub_le h_pos alone inside (x.2.1 k) (y.2.1 k)
+  have part : ‖x.2.1 k - y.2.1 k‖ ≤ ‖x - y‖ := (norm_le_pi_norm (x - y).2.1 k).trans
+    ((norm_fst_le (x - y).2).trans (norm_snd_le (x - y)))
+  have := mul_le_mul_of_nonneg_left part (norm_nonneg (toAmount model.device.volume))
+  linarith [near.2.1 k, norm_nonneg (x - y)]
+
+/-- What a course has does not jump. -/
+theorem continuousOn_traceOf (sound : model.isSound) (inRange : InRange limits reach start)
+    (T_nonneg : 0 ≤ T) [IsFiniteMeasure model.device.volume]
+    {weights : Weights start model.device.volume} (tents : weights.AreTents)
+    {now : ℝ → model.Statement} (program : IsProgram now) {a : ℝ}
+    {c₀ : Fin model.names.signals → Lp ℝ 2 model.device.volume} {z₀ : Number start → ℝ}
+    {c : ℝ → Fin model.names.signals → model.device.SoluteField} {z : ℝ → Number start → ℝ}
+    (course : IsCourseBy sound inRange program weights a T c₀ z₀ c z) :
+    ContinuousOn (traceOf c z) (Icc 0 T) := by
+  have senses := continuousOn_sensedOf sound inRange tents program course T_nonneg
+  exact ContinuousOn.prodMk senses.snd
+    ((continuousOn_pi.mpr fun k => (course.signals k).continuousOn).prodMk senses.fst)
+
+/-- What a course has changes little in a short time. -/
+private theorem exists_trace_near {f : ℝ → Trace start} (continuous : ContinuousOn f (Icc 0 T))
+    [IsFiniteMeasure model.device.volume] {η : ℝ} (η_pos : 0 < η) :
+    ∃ ρ > 0, ∀ t ∈ Icc 0 T, ∀ t' ∈ Icc 0 T, |t - t'| < ρ →
+      (1 + ‖toAmount model.device.volume‖) * ‖f t - f t'‖ ≤ η := by
+  have A_pos : 0 < 1 + ‖toAmount model.device.volume‖ := by positivity
+  obtain ⟨ρ, ρ_pos, near⟩ := Metric.uniformContinuousOn_iff.mp
+    (isCompact_Icc.uniformContinuousOn_of_continuous continuous) (η / _) (div_pos η_pos A_pos)
+  refine ⟨ρ, ρ_pos, fun t t_mem t' t'_mem close => ?_⟩
+  have := mul_le_mul_of_nonneg_left (near t t_mem t' t'_mem close).le A_pos.le
+  rwa [mul_div_cancel₀ _ A_pos.ne', dist_eq_norm] at this
+
+/-- **A course that follows a stretch of another and goes on a little beyond it** is near it for a
+while there too. -/
+private theorem exists_traces_near {f f' : ℝ → Trace start} {r L S : ℝ}
+    (continuous : ContinuousOn f (Icc 0 T)) (continuous' : ContinuousOn f' (Icc 0 (L + S)))
+    (same : ∀ t ∈ Icc 0 L, f' t = f (t + r)) (r_nonneg : 0 ≤ r) (L_nonneg : 0 ≤ L)
+    (ends : r + L ≤ T) (S_pos : 0 < S) [IsFiniteMeasure model.device.volume] {η : ℝ}
+    (η_pos : 0 < η) :
+    ∃ ρ > 0, ρ ≤ S ∧ (∀ t ∈ Icc 0 T, ∀ t' ∈ Icc 0 T, |t - t'| ≤ ρ →
+        (1 + ‖toAmount model.device.volume‖) * ‖f t - f t'‖ ≤ η) ∧
+      ∀ s, 0 ≤ s → s ≤ L + ρ → ∀ t ∈ Icc 0 T, |r + s - t| ≤ ρ →
+        (1 + ‖toAmount model.device.volume‖) * ‖f' s - f t‖ ≤ η := by
+  obtain ⟨ρ, ρ_pos, near⟩ := exists_trace_near continuous (half_pos η_pos)
+  obtain ⟨ρ', ρ'_pos, near'⟩ := exists_trace_near continuous' (half_pos η_pos)
+  let κ : ℝ := min (min (ρ / 3) (ρ' / 2)) S
+  have ⟨κ_le, κ_S⟩ := le_min_iff.mp (le_refl κ)
+  have ⟨κ_ρ, κ_ρ'⟩ := le_min_iff.mp κ_le
+  have κ_pos : 0 < κ := by positivity
+  refine ⟨κ, κ_pos, κ_S, fun t t_mem t' t'_mem close =>
+    (near t t_mem t' t'_mem (by linarith)).trans (half_le_self η_pos.le),
+      fun s s_nonneg s_le t t_mem close => ?_⟩
+  let u : ℝ := min s L
+  have u_mem : u ∈ Icc 0 L := ⟨le_min s_nonneg L_nonneg, min_le_right _ _⟩
+  have u_near : |s - u| ≤ κ := by
+    rw [abs_of_nonneg (sub_nonneg.mpr (min_le_left _ _)), sub_le_comm]
+    exact le_min (by linarith) (by linarith)
+  have ⟨u₁, u₂⟩ := abs_le.mp u_near
+  have ⟨t₁, t₂⟩ := abs_le.mp close
+  have one := near' s ⟨s_nonneg, by linarith⟩ u ⟨u_mem.1, by linarith [u_mem.2]⟩ (by linarith)
+  have two := near (u + r) ⟨by linarith [u_mem.1], by linarith [u_mem.2]⟩ t t_mem
+    (abs_lt.mpr ⟨by linarith, by linarith⟩)
+  rw [← same u u_mem] at two
+  have := mul_le_mul_of_nonneg_left (norm_sub_le_norm_sub_add_norm_sub (f' s) (f' u) (f t))
+    (by positivity : 0 ≤ 1 + ‖toAmount model.device.volume‖)
+  linarith
+
+/-! ### From one jump to the next -/
+
+/-- **The first step of a clock at a time or after it** comes soon after it, or soon after the start
+if that is later. -/
+private theorem exists_first_step {t t₀ σ Δt e : ℝ} (late : |t - t₀| ≤ e) (Δt_nonneg : 0 ≤ Δt)
+    (Δt_le : Δt ≤ e) {n : ℕ} (some : ¬ ∀ m < n, t + m * Δt < σ) :
+    ∃ m < n, σ ≤ t + m * Δt ∧ (∀ m' < m, t + m' * Δt < σ) ∧ |t + m * Δt - max σ t₀| ≤ e := by
+  classical
+  push Not at some
+  obtain ⟨m_lt, m_ge⟩ := Nat.find_spec some
+  have least {m : ℕ} (m_lt' : m < Nat.find some) : t + m * Δt < σ := by
+    have := Nat.find_min some m_lt'
+    push Not at this
+    exact this (m_lt'.trans m_lt)
+  generalize Nat.find some = m at m_lt m_ge least
+  refine ⟨m, m_lt, m_ge, fun m' => least, ?_⟩
+  have ⟨late₁, late₂⟩ := abs_le.mp late
+  rcases m with _ | m
+  · simp only [Nat.cast_zero, zero_mul, add_zero] at m_ge ⊢
+    rcases max_cases σ t₀ with ⟨eq, le⟩ | ⟨eq, le⟩ <;> rw [eq] <;>
+      exact abs_le.mpr ⟨by linarith, by linarith⟩
+  · have one := least m.lt_succ_self
+    have : 0 ≤ (m : ℝ) * Δt := by positivity
+    push_cast at m_ge ⊢
+    rcases max_cases σ t₀ with ⟨eq, le⟩ | ⟨eq, le⟩ <;> rw [eq] <;>
+      exact abs_le.mpr ⟨by linarith, by linarith⟩
+
+/-- **The steps of a run after the first `n`** are a run, up to each number `m` of them. -/
+private theorem exists_rest {g : FluidGrid ℝ} {record : Record start g}
+    {here : ℕ → model.Statement} {axis : ℕ → Fin 3} {o : ℝ³}
+    {behind : g.FluidSite → Direction → Behind g.FluidSite ℕ} {H G R α D₁ d Δt G' : ℝ}
+    (run : IsRunBy record here axis o behind H G R α D₁ d Δt) {n m : ℕ} (le : n + m ≤ record.N)
+    (starts : ∀ c, ‖record.fed n c‖ ≤ G') :
+    ∃ rest : Record start g,
+      IsRunBy rest (fun j => here (n + j)) axis o behind H G' R α D₁ d Δt ∧ rest.N = m ∧
+        ∀ j, rest.Z j = record.Z (n + j) ∧ rest.c j = record.c (n + j) ∧
+          rest.hear j = record.hear (n + j) ∧ rest.fed j = record.fed (n + j) :=
+  ⟨_, (run.take le).drop (Nat.le_add_right n m) starts, Nat.add_sub_cancel_left n m,
+    fun _ => ⟨rfl, rfl, rfl, rfl⟩⟩
+
+/-- **What a document states by a clock that is a little off** is nearly what the program says that
+continues it between two jumps. At the first step this holds of the ports, since that step may come
+at the jump. -/
+private theorem statement_near {now : ℝ → model.Statement} {K : NNReal}
+    (lipschitz : LipschitzWith K now) {σ σ' : ℝ}
+    (now_eq : ∀ t ∈ Ioo σ σ', now t = model.statement t)
+    (now_first : (now σ).1 = model.settings σ) {t θ Δt e d : ℝ} {n m : ℕ} (Δt_pos : 0 < Δt)
+    (first : σ ≤ t + n * Δt) (near : |t + n * Δt - θ| ≤ e) (e_le : e ≤ d / (K + 1)) (d_pos : 0 < d)
+    (before : ∀ m' < m, t + (n + m' : ℕ) * Δt < σ') :
+    ∀ m' < m, ‖(model.statement (t + (n + m' : ℕ) * Δt)).1 - (now (θ + m' * Δt)).1‖ ≤ d ∧
+      (0 < m' → ‖model.statement (t + (n + m' : ℕ) * Δt) - now (θ + m' * Δt)‖ ≤ d) := by
+  intro m' m'_lt
+  have ends := before m' m'_lt
+  have states : ‖now (t + (n + m' : ℕ) * Δt) - now (θ + m' * Δt)‖ ≤ d := by
+    rw [← dist_eq_norm]
+    refine (lipschitz.dist_le_mul _ _).trans ?_
+    have gap : dist (t + (n + m' : ℕ) * Δt) (θ + m' * Δt) ≤ e := by
+      rw [Real.dist_eq]
+      convert near using 2
+      push_cast
+      ring
+    refine (mul_le_mul_of_nonneg_left (gap.trans e_le) K.2).trans ?_
+    have whole : (K + 1 : ℝ) * (d / (K + 1)) = d := mul_div_cancel₀ _ (by positivity)
+    have : 0 ≤ d / (K + 1 : ℝ) := by positivity
+    change (K : ℝ) * (d / (K + 1)) ≤ d
+    linarith
+  have later (pos : 0 < m') : now (t + (n + m' : ℕ) * Δt) =
+      model.statement (t + (n + m' : ℕ) * Δt) := by
+    refine now_eq _ ⟨?_, ends⟩
+    have : 0 < (m' : ℝ) * Δt := by positivity
+    push_cast
+    linarith
+  refine ⟨?_, fun pos => later pos ▸ states⟩
+  rcases Nat.eq_zero_or_pos m' with rfl | pos
+  · rcases first.eq_or_lt with eq | gt
+    · refine le_trans (le_of_eq ?_) ((norm_fst_le _).trans states)
+      rw [Prod.fst_sub, add_zero, ← eq, now_first]
+      rfl
+    · rw [add_zero] at ends states ⊢
+      rw [← now_eq _ ⟨gt, ends⟩]
+      exact (norm_fst_le _).trans states
+  · rw [← later pos]
+    exact (norm_fst_le _).trans states
+
+section Jumps
+
+variable (axis : ℕ → Fin 3) (inRange : InRange limits reach start) (T : ℝ)
+  (c : ℝ → Fin model.names.signals → model.device.SoluteField) (z : ℝ → Number start → ℝ)
+  (H G α D₁ : ℝ)
+
+/-- **Runs are near a course until the time `σ`** of their clocks: at each step before which the
+clock shows less. What a solve is given for the cells has a bound until then. -/
+private def IsNearUntil (σ : ℝ) : Prop :=
+  ∃ R G', ∀ ε > 0, ∃ d₀ > 0, ∀ᶠ alike in 𝓝 (Alike.self inRange),
+    alike.HasRadii → |alike.t - start.t| ≤ d₀ →
+      ‖(numbersOf alike.cell : Number start → ℝ) - numbersOf start.cell‖ ≤ d₀ →
+      ∀ {g : FluidGrid ℝ} {o : ℝ³} {behind : g.FluidSite → Direction → Behind g.FluidSite ℕ}
+        {d Δt : ℝ} {record : Record alike.state g}, d ≤ d₀ →
+        IsRun record axis o behind H G R α D₁ d Δt → record.N * Δt ≤ T →
+        (∀ k, (∏ a, g.h a) * ∑ i, |record.c 0 k i - g.siteMean o (start.c k) i| ≤ d₀) →
+        ∀ n ≤ record.N, (∀ m < n, alike.t + m * Δt < σ) →
+          record.IsNear o n (traceOf c z (n * Δt)) ε ∧ ∀ j, ‖record.fed n j‖ ≤ G'
+
+variable {axis inRange T c z H G α D₁}
+
+/-- So they are until an earlier time. -/
+private theorem IsNearUntil.mono {σ σ' : ℝ}
+    (near : IsNearUntil axis inRange T c z H G α D₁ σ') (le : σ ≤ σ') :
+    IsNearUntil axis inRange T c z H G α D₁ σ := by
+  obtain ⟨R, G', near⟩ := near
+  refine ⟨R, G', fun ε ε_pos => ?_⟩
+  obtain ⟨d₀, d₀_pos, near⟩ := near ε ε_pos
+  refine ⟨d₀, d₀_pos, near.mono fun alike near radii late numbers g o behind d Δt record d_le run
+    lasts signals n n_le before => near radii late numbers d_le run lasts signals n n_le
+      fun m m_lt => (before m m_lt).trans_le le⟩
+
+omit inRange in
+/-- **The document states nothing that jumps** for a while before each time and after it. -/
+private theorem exists_steady (t : ℝ) :
+    (∃ l < t, ∃ C, LipschitzOnWith C model.statement (Ioo l t)) ∧
+      ∃ u > t, ∃ C, LipschitzOnWith C model.statement (Ioo t u) := by
+  obtain ⟨⟨C, s, s_mem, below⟩, C', s', s'_mem, above⟩ := model.isGradual_statement 0 t
+  obtain ⟨l, l_lt, l_sub⟩ := mem_nhdsLT_iff_exists_Ioo_subset.mp s_mem
+  obtain ⟨u, u_gt, u_sub⟩ := mem_nhdsGT_iff_exists_Ioo_subset.mp s'_mem
+  simp only [zero_add] at below above
+  exact ⟨⟨l, l_lt, C, (below ()).1.mono l_sub⟩, u, u_gt, C', (above ()).1.mono u_sub⟩
+
+variable (sound : model.isSound) (covered : model.isCovered) (fluid : model.HasPlainFluid axis)
+  [IsFiniteMeasure model.device.volume] {weights : Weights start model.device.volume}
+  (tents : weights.AreTents) (T_pos : 0 < T)
+  (course : IsCourseBy sound inRange isProgram_statement weights start.t T start.c
+    (numbersOf start.cell) c z) (H_pos : 0 < H) (α_pos : 0 < α)
+include sound covered fluid tents T_pos course H_pos α_pos
+
+/-- **Runs are near when they begin.** -/
+private theorem isNearUntil_first {σ : ℝ} (lt : σ < start.t) :
+    IsNearUntil axis inRange T c z H G α D₁ σ := by
+  have bounded := (givesWay_device (opensApart_of_isSound sound) fluid.faces).isBounded
+  obtain ⟨-, u, u_gt, C, steady⟩ := exists_steady (model := model) start.t
+  obtain ⟨now, program, ⟨K, now_lipschitz⟩, -, -⟩ := exists_program_between u_gt steady
+  obtain ⟨S, S_pos, c', z', stretch, same⟩ := exists_course_between sound inRange program covered
+    bounded tents course (r := 0) (L := 0) le_rfl le_rfl (by linarith) fun t t_mem => by
+      simp at t_mem
+  obtain ⟨c_eq, z_eq⟩ := same 0 ⟨le_rfl, le_rfl⟩
+  obtain ⟨R, G', near⟩ := exists_stretch_near sound covered fluid inRange (by linarith) tents
+    program now_lipschitz.continuous stretch (G := G) (D₁ := D₁) H_pos α_pos
+  refine ⟨R, G, fun ε ε_pos => ?_⟩
+  obtain ⟨d₀, d₀_pos, near⟩ := near ε ε_pos
+  let e : ℝ := min (d₀ / 2) ((start.t - σ) / 2)
+  have ⟨e_d, e_σ⟩ := le_min_iff.mp (le_refl e)
+  refine ⟨e, lt_min (half_pos d₀_pos) (by linarith), ?_⟩
+  filter_upwards [near] with alike near
+  intro radii late numbers g o behind d Δt record d_le run lasts signals n n_le before
+  obtain rfl : n = 0 := by
+    by_contra ne
+    have := before 0 (Nat.pos_of_ne_zero ne)
+    rw [Nat.cast_zero, zero_mul, add_zero] at this
+    linarith [(abs_le.mp late).1]
+  obtain ⟨c_start, z_start, -⟩ := isCourse_later_iff.mp course
+  obtain ⟨rest, rest_run, count, rest_eq⟩ :=
+    exists_rest run.toIsRunBy (n := 0) (m := 0) (Nat.zero_le _) run.starts
+  have part := near radii (record := rest) (by linarith) rest_run (by rw [count]; simp; linarith)
+    (by
+      rw [(rest_eq 0).1, z_start]
+      exact (norm_sub_le_norm_sub_add_norm_sub _ _ _).trans
+        ((add_le_add run.begins numbers).trans (by linarith)))
+    (fun k => by
+      rw [(rest_eq 0).2.1, c_start]
+      exact (signals k).trans (by linarith))
+    (fun _ => isStated_statement _) (fun m' m'_lt => absurd (count ▸ m'_lt) (Nat.not_lt_zero _))
+    (fun m' m'_lt => absurd (count ▸ m'_lt) (Nat.not_lt_zero _))
+  obtain ⟨cells, amounts, hears, -⟩ := part 0 count.ge
+  rw [(rest_eq 0).1] at cells
+  rw [(rest_eq 0).2.1] at amounts
+  rw [(rest_eq 0).2.2.1] at hears
+  have trace_eq : traceOf c' z' 0 = traceOf c z 0 := by
+    rw [add_zero] at c_eq z_eq
+    simp only [traceOf, sensedOf, c_eq, z_eq]
+  rw [Nat.cast_zero, zero_mul] at cells amounts hears ⊢
+  exact ⟨trace_eq ▸ ⟨cells, amounts, hears⟩, run.starts⟩
+
+/-- **Runs are near until the next jump**, if they are until the last. The clock of the last may
+show a time before the start or the end of the course after it. -/
+private theorem IsNearUntil.next {σ σ' : ℝ} (near : IsNearUntil axis inRange T c z H G α D₁ σ)
+    (lt : σ < σ') (first : start.t ≤ σ') (last : σ ≤ start.t + T) {C : NNReal}
+    (steady : LipschitzOnWith C model.statement (Ioo σ σ')) :
+    IsNearUntil axis inRange T c z H G α D₁ σ' := by
+  have T_nonneg := T_pos.le
+  have bounded := (givesWay_device (opensApart_of_isSound sound) fluid.faces).isBounded
+  obtain ⟨now, program, ⟨K, now_lipschitz⟩, now_eq, now_first⟩ := exists_program_between lt steady
+  -- the stretch of the course between the two jumps, and a little beyond
+  let θ : ℝ := max σ start.t
+  let r : ℝ := θ - start.t
+  let L : ℝ := min (σ' - θ) (T - r)
+  have r_nonneg : 0 ≤ r := sub_nonneg.mpr (le_max_right _ _)
+  have θ_le : θ ≤ σ' := max_le lt.le first
+  have r_le : r ≤ T := by
+    have : θ ≤ start.t + T := max_le last (by linarith)
+    simp only [r]
+    linarith
+  have L_nonneg : 0 ≤ L := le_min (by linarith) (by linarith)
+  have L_le : L ≤ T - r := min_le_right _ _
+  have θ_eq : start.t + r = θ := by simp only [r]; ring
+  obtain ⟨S, S_pos, c', z', stretch, same⟩ := exists_course_between sound inRange program covered
+    bounded tents course r_nonneg L_nonneg (by linarith) fun t t_mem => by
+      rw [θ_eq] at t_mem
+      exact now_eq t ⟨(le_max_left _ _).trans_lt t_mem.1,
+        t_mem.2.trans_le (by linarith [min_le_left (σ' - θ) (T - r)])⟩
+  rw [θ_eq] at stretch
+  have long_pos : 0 < L + S := by linarith
+  obtain ⟨R₁, G₁, near⟩ := near
+  obtain ⟨R₂, G₂, after⟩ := exists_stretch_near sound covered fluid inRange long_pos tents program
+    now_lipschitz.continuous stretch (G := G₁) (D₁ := D₁) H_pos α_pos
+  refine ⟨max R₁ R₂, max G₁ G₂, fun ε ε_pos => ?_⟩
+  obtain ⟨d₂, d₂_pos, after⟩ := after (ε / 2) (half_pos ε_pos)
+  -- both courses change little in a short time
+  let η : ℝ := min (ε / 4) (d₂ / 2)
+  have η_pos : 0 < η := by positivity
+  obtain ⟨ρ, ρ_pos, ρ_le, moves, moves'⟩ := exists_traces_near
+    (continuousOn_traceOf sound inRange T_nonneg tents isProgram_statement course)
+    (continuousOn_traceOf sound inRange long_pos.le tents program stretch) (fun t t_mem => by
+      obtain ⟨c_eq, z_eq⟩ := same t t_mem
+      simp only [traceOf, sensedOf, c_eq, z_eq]) r_nonneg L_nonneg (by linarith) S_pos η_pos
+  obtain ⟨d₁, d₁_pos, near⟩ := near (min ε (d₂ / 2)) (by positivity)
+  let e : ℝ := min (min d₁ d₂) (min (ρ / 2) (d₂ / (K + 1)))
+  refine ⟨e, by positivity, ?_⟩
+  filter_upwards [near, after] with alike near after
+  intro radii late numbers g o behind d Δt record d_le run lasts signals n n_le before
+  have ⟨e₁, e₂⟩ := le_min_iff.mp (le_refl e)
+  have ⟨e_d₁, e_d₂⟩ := le_min_iff.mp e₁
+  have ⟨e_ρ, e_K⟩ := le_min_iff.mp e₂
+  have Δt_pos := run.Δt_pos
+  have Δt_le : Δt ≤ e := run.Δt_le.trans d_le
+  have ⟨late₁, late₂⟩ := abs_le.mp late
+  have early := near radii (late.trans e_d₁) (numbers.trans e_d₁) (d_le.trans e_d₁)
+    (run.mono (le_max_left _ _)) lasts fun k => (signals k).trans e_d₁
+  by_cases all : ∀ m < n, alike.t + m * Δt < σ
+  · obtain ⟨close, fed_le⟩ := early n n_le all
+    exact ⟨⟨close.1.trans (min_le_left _ _), fun k => (close.2.1 k).trans (min_le_left _ _),
+      close.2.2.trans (min_le_left _ _)⟩, fun j => (fed_le j).trans (le_max_left _ _)⟩
+  obtain ⟨n₀, n₀_lt, n₀_ge, least, near_θ⟩ := exists_first_step late Δt_pos.le Δt_le all
+  have ⟨near_θ₁, near_θ₂⟩ := abs_le.mp near_θ
+  have time {m : ℕ} (m_le : m ≤ record.N) : (m : ℝ) * Δt ∈ Icc 0 T :=
+    ⟨by positivity, (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr m_le) Δt_pos.le).trans lasts⟩
+  have near_r : |(n₀ : ℝ) * Δt - r| ≤ 2 * e := by
+    simp only [r]
+    exact abs_le.mpr ⟨by linarith, by linarith⟩
+  have ⟨near_r₁, near_r₂⟩ := abs_le.mp near_r
+  have h_pos := run.h_pos
+  have inside : ∀ t, g.fluid t → g.tile o t ⊆ model.device.Ω := by
+    obtain ⟨_, laid, _⟩ := run.laid 0 (Nat.zero_le _)
+    exact laid.inside
+  -- there the run is near the stretch
+  obtain ⟨close, fed_le⟩ := early n₀ (n₀_lt.le.trans n_le) least
+  have begins := close.of_near h_pos fluid.alone inside (moves _
+    (time (n₀_lt.le.trans n_le)) r ⟨r_nonneg, r_le⟩ (by linarith))
+  have begins_le : min ε (d₂ / 2) + η ≤ d₂ := by
+    linarith [min_le_right ε (d₂ / 2), min_le_right (ε / 4) (d₂ / 2)]
+  have steps {m : ℕ} (m_le : n₀ + m ≤ n) : ((n₀ + m : ℕ) : ℝ) * Δt = n₀ * Δt + m * Δt := by
+    push_cast
+    ring
+  have clock {m : ℕ} (m_lt : n₀ + m < n) : alike.t + (n₀ + m : ℕ) * Δt < σ' := before _ m_lt
+  obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_lt n₀_lt
+  have fits : ((m + 1 : ℕ) : ℝ) * Δt ≤ L + 2 * e := by
+    have one := clock (m := m) (by omega)
+    have two := (time n_le).2
+    push_cast at one two ⊢
+    rw [← sub_le_iff_le_add]
+    exact le_min (by linarith) (by linarith)
+  have states := statement_near now_lipschitz now_eq now_first (m := m + 1) Δt_pos n₀_ge near_θ e_K
+    d₂_pos fun m' m'_lt => clock (by omega)
+  obtain ⟨rest, rest_run, count, rest_eq⟩ :=
+    exists_rest (run.mono (le_max_right R₁ R₂)).toIsRunBy (n := n₀) (m := m + 1) n_le fed_le
+  have part := after radii (record := rest) (d_le.trans e_d₂) rest_run (by rw [count]; linarith)
+    (by rw [(rest_eq 0).1]; exact begins.1.trans begins_le)
+    (fun k => by rw [(rest_eq 0).2.1]; exact (begins.2.1 k).trans begins_le)
+    (fun _ => isStated_statement _) (fun m' m'_lt => (states m' (count ▸ m'_lt)).1)
+    (fun m' m'_lt => (states (m' + 1) (count ▸ m'_lt)).2 m'.succ_pos)
+  obtain ⟨cells, amounts, hears, -⟩ := part (m + 1) count.ge
+  have fed_next := (part m (by omega)).2.2.2 (by omega)
+  rw [(rest_eq (m + 1)).1] at cells
+  rw [(rest_eq (m + 1)).2.1] at amounts
+  rw [(rest_eq (m + 1)).2.2.1] at hears
+  rw [(rest_eq (m + 1)).2.2.2] at fed_next
+  have there : record.IsNear o (n₀ + m + 1) (traceOf c' z' ((m + 1 : ℕ) * Δt)) (ε / 2) :=
+    ⟨cells, amounts, hears⟩
+  -- the stretch is near the course, since the clocks agree
+  have two := there.of_near h_pos fluid.alone inside (moves' _ (by positivity) (by linarith) _
+    (time n_le) (by
+      have split := steps (m := m + 1) le_rfl
+      rw [show n₀ + m + 1 = n₀ + (m + 1) by omega, split]
+      exact abs_le.mpr ⟨by linarith, by linarith⟩))
+  have total : ε / 2 + η ≤ ε := by linarith [min_le_left (ε / 4) (d₂ / 2)]
+  refine ⟨⟨two.1.trans total, fun k => (two.2.1 k).trans total, two.2.2.trans total⟩,
+    fun j => (fed_next j).trans (le_max_right _ _)⟩
+
+/-- **Runs are near the course as long as it lasts.** The times until which they are so far have no
+last one, since the document states nothing that jumps just before each time and just after it. -/
+private theorem exists_isNearUntil :
+    ∃ σ > start.t + T, IsNearUntil axis inRange T c z H G α D₁ σ := by
+  by_contra! none
+  let s : Set ℝ := {σ | IsNearUntil axis inRange T c z H G α D₁ σ}
+  have above : BddAbove s := ⟨start.t + T, fun σ near => not_lt.mp fun lt => none σ lt near⟩
+  have early {σ : ℝ} (lt : σ < start.t) : σ ∈ s :=
+    isNearUntil_first sound covered fluid tents T_pos course H_pos α_pos lt
+  have some : s.Nonempty := ⟨start.t - 1, early (by linarith)⟩
+  have first : start.t ≤ sSup s := le_of_forall_lt fun σ lt => by
+    obtain ⟨σ', gt, lt'⟩ := exists_between lt
+    exact gt.trans_le (le_csSup above (early lt'))
+  have last : sSup s ≤ start.t + T := csSup_le some fun σ near =>
+    not_lt.mp fun lt => none σ lt near
+  obtain ⟨⟨l, l_lt, C, below⟩, u, u_gt, C', beyond⟩ := exists_steady (model := model) (sSup s)
+  obtain ⟨σ, near, σ_gt⟩ := exists_lt_of_lt_csSup some l_lt
+  have here : IsNearUntil axis inRange T c z H G α D₁ (sSup s) := by
+    rcases (le_csSup above near).eq_or_lt with eq | lt
+    · exact eq ▸ near
+    · exact IsNearUntil.next sound covered fluid tents T_pos course H_pos α_pos near lt first
+        (lt.le.trans last) (below.mono (Ioo_subset_Ioo_left σ_gt.le))
+  exact (le_csSup above (IsNearUntil.next sound covered fluid tents T_pos course H_pos α_pos here
+    u_gt (first.trans (le_of_lt u_gt)) last beyond)).not_gt u_gt
+
+end Jumps
+
+/-- **The runs of a document approach its solution**, up to the corners of its device, through every
+jump of what its ports and media state, and between two events. A run has a start and a clock of its
+own. It may begin from cells that are a little off, in their numbers and in what stays the same
+until the next event, as long as their radii are right, and its concentrations and its clock may be
+a little off as well. If its grid is fine, its steps are short, and its solves are exact enough, the
+numbers of its cells are within `ε` of those of the solution at every step, and so are what they
+hear and each signal by amount. What they make of a reading greater than `R` does not matter, since
+none is. -/
+theorem exists_run_near_signals {axis : ℕ → Fin 3} (sound : model.isSound)
+    (covered : model.isCovered) (fluid : model.HasPlainFluid axis)
+    (inRange : InRange limits reach start) (T_pos : 0 < T) {motion : MotionFrom start}
     (solves : model.coupled.IsSolution T start motion)
     {H G α D₁ : ℝ} (H_pos : 0 < H) (α_pos : 0 < α) :
-    ∃ q ≥ 0, q < 1 ∧ ∃ B ≥ 0, ∃ R, ∀ ε > 0, ∃ d₀ > 0, ∀ᶠ alike in 𝓝 (Alike.self inRange),
+    ∃ R, ∀ ε > 0, ∃ d₀ > 0, ∀ᶠ alike in 𝓝 (Alike.self inRange),
       alike.HasRadii → |alike.t - start.t| ≤ d₀ →
         ‖(numbersOf alike.cell : Number start → ℝ) - numbersOf start.cell‖ ≤ d₀ →
         ∀ {g : FluidGrid ℝ} {o : ℝ³} {behind : g.FluidSite → Direction → Behind g.FluidSite ℕ}
           {d Δt : ℝ} {record : Record alike.state g}, d ≤ d₀ →
           IsRun record axis o behind H G R α D₁ d Δt → record.N * Δt ≤ T →
-          a ≤ alike.t → alike.t + record.N * Δt ≤ b →
           (∀ k, (∏ a, g.h a) * ∑ i, |record.c 0 k i - g.siteMean o (start.c k) i| ≤ d₀) →
           ∀ n ≤ record.N, ‖record.Z n - numbersOf (motion.cell (n * Δt))‖ ≤ ε ∧
-            (n < record.N → ‖record.reads n - seenAt (start.t + n * Δt)
-              (numbersOf (motion.cell (n * Δt)))‖ ≤ ε + B * q ^ n) ∧
             (∀ k, (∏ a, g.h a) * ∑ i,
               |record.c n k i - g.siteMean o (motion.c (n * Δt) k).fst i| ≤ ε) ∧
             ‖record.hear n - heardOf motion (n * Δt)‖ ≤ ε := by
-  obtain ⟨swims, faces, alone, suits, lies, steady, settled⟩ := fluid
-  have T_nonneg := T_pos.le
-  have gives := givesWay_device (opensApart_of_isSound sound) faces
-  have bounded := gives.isBounded
+  have bounded := (givesWay_device (opensApart_of_isSound sound) fluid.faces).isBounded
   have finite := model.device.isFiniteMeasure_volume bounded
-  have own {t : ℝ} (t_mem : t ∈ Icc 0 T) : start.t + t ∈ Icc a b :=
-    ⟨by linarith [t_mem.1], by linarith [t_mem.2]⟩
-  have law : Integrates T (fun t => (numbersOf (motion.cell t) : Number start → ℝ)) fun t =>
-      changeAt (start.t + t) ((heardOf motion t, numbersOf (motion.cell t)) : Sensed start) :=
-    integrates_pi.mpr fun j => numbers_isSolution solves inRange.unpressed T_nonneg
-      (ρ := heardOf motion) (fun _ _ _ _ => rfl)
-        (fun t t_mem _ k => read_nonneg (solves.c_nonneg k t t_mem) _) j
-  have z_continuous := law.continuousOn T_nonneg
-  have hears := continuousOn_heardOf sound covered inRange T_nonneg solves
-  obtain ⟨cells, z_eq, grip_eq, u_eq, stating_eq, P_eq, seen_eq, rod_eq, -, ζ_eq, give_eq,
-    heard_eq, f_eq, μ_eq⟩ := exists_stirring (isDeaf swims) sound bounded
-      inRange T_nonneg (fun n => (steady n).comp (by fun_prop) fun _ t_mem => own t_mem) hears law
-  have clock {δ : ℝ} (δ_pos : 0 < δ) :=
-    exists_clock_steady sound inRange steady settled z_continuous δ_pos
-  have steady_levels (k) (n) : ContinuousOn
-      (fun t => portsOf start k (start.t + t) (numbersOf (motion.cell t)) n) (Icc 0 T) := by
-    refine Metric.continuousOn_iff.mpr fun t t_mem δ δ_pos => ?_
-    obtain ⟨ρ, ρ_pos, near⟩ := clock (half_pos δ_pos)
-    refine ⟨ρ, ρ_pos, fun t' t'_mem close => (((near _ (own t'_mem) _ (own t_mem) ?_ _
-      t'_mem).2.2 _ t_mem close.le k n).trans_lt (half_lt_self δ_pos))⟩
-    rw [add_sub_add_left_eq_sub]
-    exact close.le
-  obtain ⟨hearing, p_eq, level_eq, spreads_eq, near_eq, releases_eq, takes_eq, loses_eq, follow⟩ :=
-    exists_hearing sound bounded covered (isDeaf swims) alone inRange T_nonneg solves
-      steady_levels cells z_eq u_eq heard_eq
-  obtain ⟨q, q_nonneg, q_lt, B, B_nonneg, R, near⟩ := hearing.converges (grip_eq ▸ suits)
-    gives.isTight alone
-      (fun _ => nonempty_solutes (opensApart_of_isSound sound) _) bounded finite_ports
-        model.isCompact_port (fun _ _ => disjoint_ports sound) lies T_pos (G := G) (D₁ := D₁)
-          H_pos (half_pos α_pos)
-  refine ⟨q, q_nonneg, q_lt, B, B_nonneg, R, fun ε ε_pos => ?_⟩
-  obtain ⟨_, _, d', d'_pos, near⟩ := near ε ε_pos
-  -- the numbers and what is heard have a bound
-  obtain ⟨A, z_le⟩ := isCompact_Icc.exists_bound_of_continuousOn z_continuous
-  obtain ⟨C, h_le⟩ := isCompact_Icc.exists_bound_of_continuousOn hears
-  let M : ℝ := max A C + cells.r
-  have within (t) (t_mem : t ∈ Icc 0 T) (y : Number start → ℝ) (close : ‖y - cells.z t‖ ≤ cells.r) :
-      ‖y‖ ≤ M := by
-    have := norm_le_norm_add_norm_sub' y (cells.z t)
-    have size : ‖cells.z t‖ ≤ A := z_eq ▸ z_le t t_mem
-    linarith [le_max_left A C]
-  have within' (t) (t_mem : t ∈ Icc 0 T) (h : start.alive → Fin model.names.signals → ℝ)
-      (close : ‖h - cells.heard t‖ ≤ cells.r) : ‖h‖ ≤ M := by
-    have := norm_le_norm_add_norm_sub' h (cells.heard t)
-    have size : ‖cells.heard t‖ ≤ C := heard_eq ▸ h_le t t_mem
-    linarith [le_max_right A C]
-  let n₀ : ℝ := Fintype.card start.alive
-  have n₀_nonneg : 0 ≤ n₀ := Nat.cast_nonneg _
-  let δ : ℝ := d' / (2 * (n₀ + 1))
-  have δ_pos : 0 < δ := by positivity
-  have δ_eq : (n₀ + 1) * δ = d' / 2 := by
-    simp only [δ]
-    field_simp
-  have μ_pos : 0 < ((model.environment.viscosity : ℚ) : ℝ) := viscosity_pos model
-  set μ : ℝ := ((model.environment.viscosity : ℚ) : ℝ) with μ_def
-  let ω : ℝ := min (δ / 2) (μ * δ)
-  have ω_pos : 0 < ω := by positivity
-  obtain ⟨ρ, ρ_pos, clock⟩ := clock ω_pos
-  refine ⟨min (min (d' / 2) (α / 2)) (min δ ρ), by positivity, ?_⟩
-  filter_upwards [Alike.eventually_answersNear sound inRange M R δ_pos,
-    Alike.eventually_soundsNear sound bounded inRange M δ_pos,
-    Alike.eventually_portsOf_near inRange sound M (half_pos δ_pos)]
-    with alike answersNear soundsNear portsNear
-  intro same late numbers g o behind d Δt record d_le run lasts early over signals
-  have d_half : d ≤ d' / 2 := d_le.trans ((min_le_left _ _).trans (min_le_left _ _))
-  have small : δ ≤ d' / 2 := by
-    have := mul_nonneg n₀_nonneg δ_pos.le
-    linarith
-  have to_δ : min (min (d' / 2) (α / 2)) (min δ ρ) ≤ δ := (min_le_right _ _).trans (min_le_left _ _)
-  have to_ρ : min (min (d' / 2) (α / 2)) (min δ ρ) ≤ ρ :=
-    (min_le_right _ _).trans (min_le_right _ _)
-  have Δt_pos := run.Δt_pos
-  have time {n : ℕ} (n_le : n ≤ record.N) : (n : ℝ) * Δt ∈ Icc 0 T :=
-    ⟨by positivity, (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr n_le) Δt_pos.le).trans lasts⟩
-  have shown {n : ℕ} (n_le : n ≤ record.N) : alike.t + n * Δt ∈ Icc a b := by
-    have := mul_le_mul_of_nonneg_right (Nat.cast_le (α := ℝ).mpr n_le) Δt_pos.le
-    exact ⟨by linarith [(time n_le).1], by linarith⟩
-  have off (t : ℝ) : |alike.t + t - (start.t + t)| ≤ ρ := by
-    rw [add_sub_add_right_eq_sub]
-    exact late.trans to_ρ
-  have z_zero : cells.z 0 = numbersOf start.cell := by
-    rw [z_eq]
-    exact congrArg numbersOf solves.cell_start
-  have stirs := run.stirs same bounded grip_eq stating_eq rod_eq ζ_eq give_eq f_eq μ_eq z_zero
-    δ_pos.le (d' := d') (by linarith) lasts (numbers.trans to_δ) answersNear within within'
-    fun n n_le => by
-      obtain ⟨motions, holds, -⟩ := clock _ (shown n_le) _ (own (time n_le)) (off _) _ (time n_le)
-      refine ⟨_, grip_eq ▸ free_subset_motions (fluidMotionOf
-        ((0, numbersOf (motion.cell (n * Δt))) : Sensed start)
-          (model.settings (alike.t + n * Δt))).2, ?_, fun i i_mem =>
-          intake_flowOf_of_statesSpeed (opensApart_of_isSound sound) (hasWays_of_isCovered covered)
-            _ i_mem _, fun i => ?_⟩
-      · rw [u_eq]
-        exact motions.trans ((min_le_left _ _).trans (by linarith))
-      · rw [P_eq]
-        have := (holds i).trans (min_le_right _ _)
-        simp only [Pi.smul_apply, smul_eq_mul]
-        rw [← mul_sub, abs_mul, abs_of_pos (inv_pos.mpr μ_pos), inv_mul_le_iff₀ μ_pos]
-        exact this
-  obtain ⟨grid, D, sounds⟩ := run.sounds (d' := d') (Λ := 0) same spreads_eq near_eq releases_eq
-    takes_eq loses_eq δ_pos.le (by linarith) (by linarith)
-    (d_le.trans ((min_le_left _ _).trans (min_le_right _ _))) lasts (soundsNear same) within within'
-    (fun k => by
-      rw [p_eq]
-      have same : (motion.c 0 k).fst = start.c k := solves.c_start k
-      rw [same]
-      exact (signals k).trans (((min_le_left _ _).trans (min_le_left _ _)).trans (by linarith)))
-    fun n n_lt close k i => by
-      have t'_mem := time (n := n + 1) n_lt
-      have one := portsNear (alike.t + (n + 1 : ℕ) * Δt) (record.Z n)
-        (within _ (time n_lt.le) _ close) k i
-      have two := follow k (alike.t + (n + 1 : ℕ) * Δt) _ (time n_lt.le) _ close i
-      have three := ((clock _ (shown (n := n + 1) n_lt) _ (own t'_mem) (off _) _
-        (time n_lt.le)).2.2 _ t'_mem (by
-          rw [abs_sub_comm, ← sub_mul]
-          push_cast
-          rw [add_sub_cancel_left, one_mul, abs_of_pos Δt_pos]
-          exact run.Δt_le.trans (d_le.trans to_ρ)) k i).trans (min_le_left _ _)
-      rw [level_eq]
-      simp only [levelsAlong, projIcc_of_mem T_nonneg t'_mem]
-      have z_n : cells.z (n * Δt) = numbersOf (motion.cell (n * Δt)) := congrFun z_eq _
-      rw [z_n] at two ⊢
-      have := abs_sub_le (portsOf alike.state k (alike.t + (n + 1 : ℕ) * Δt) (record.Z n) i)
-        (portsOf start k (alike.t + (n + 1 : ℕ) * Δt) (record.Z n) i)
-        (portsOf start k (start.t + (n + 1 : ℕ) * Δt)
-          (numbersOf (motion.cell ((n + 1 : ℕ) * Δt))) i)
-      have := abs_sub_le (portsOf start k (alike.t + (n + 1 : ℕ) * Δt) (record.Z n) i)
-        (portsOf start k (alike.t + (n + 1 : ℕ) * Δt) (numbersOf (motion.cell (n * Δt))) i)
-        (portsOf start k (start.t + (n + 1 : ℕ) * Δt)
-          (numbersOf (motion.cell ((n + 1 : ℕ) * Δt))) i)
-      rw [ite_self]
-      linarith
-  intro n n_le
-  have all := near le_rfl stirs sounds n n_le
-  rw [z_eq, seen_eq, p_eq, heard_eq] at all
-  exact ⟨all.1, all.2.1, all.2.2.1, all.2.2.2.1⟩
+  obtain ⟨weights, tents⟩ := exists_weights bounded start
+  have course := isCourse_isSolution inRange sound tents covered bounded T_pos.le solves
+  obtain ⟨σ, σ_gt, R, G', near⟩ := exists_isNearUntil sound covered fluid tents T_pos course
+    (G := G) (D₁ := D₁) H_pos α_pos
+  refine ⟨R, fun ε ε_pos => ?_⟩
+  obtain ⟨d₀, d₀_pos, near⟩ := near ε ε_pos
+  let e : ℝ := min d₀ ((σ - (start.t + T)) / 2)
+  have ⟨e_d, e_σ⟩ := le_min_iff.mp (le_refl e)
+  refine ⟨e, lt_min d₀_pos (by linarith), near.mono fun alike near radii late numbers g o behind d
+    Δt record d_le run lasts signals n n_le => ?_⟩
+  have time {m : ℕ} (m_le : m ≤ record.N) : (m : ℝ) * Δt ∈ Icc 0 T :=
+    ⟨mul_nonneg m.cast_nonneg run.Δt_pos.le, (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr m_le)
+      run.Δt_pos.le).trans lasts⟩
+  obtain ⟨⟨cells, amounts, hears⟩, -⟩ := near radii (late.trans e_d) (numbers.trans e_d)
+    (d_le.trans e_d) run lasts (fun k => (signals k).trans e_d) n n_le fun m m_lt => by
+      linarith [(time (m_lt.le.trans n_le)).2, (abs_le.mp late).2]
+  exact ⟨cells, amounts, heardOf_eq inRange solves (time n_le) ▸ hears⟩
 
 end MicroSimulator.Model

@@ -15,6 +15,7 @@ public import MicroSimulator.WellPosedness.Equations.Slowing
 public import MicroSimulator.WellPosedness.Equations.AnsweringPorts
 public import MicroSimulator.WellPosedness.Equations.Courses
 public import MicroSimulator.WellPosedness.Equations.Signals
+public import MicroSimulator.WellPosedness.Equations.Programs
 public import MicroSimulator.WellPosedness.Boundedness.Switches
 public import MicroSimulator.WellPosedness.Boundedness.Speeds
 public import MicroSimulator.WellPosedness.Boundedness.Count

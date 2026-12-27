@@ -213,6 +213,33 @@ theorem isPiecewiseLine_value (schedule : Schedule) :
   · exact .const _
   · exact .ite_lt _ (.const _) (later _ _ _)
 
+/-- **What it states at a time it still states just after.** -/
+theorem continuousWithinAt_value (schedule : Schedule) (t : ℝ) :
+    ContinuousWithinAt (fun t => schedule.value t) (Ici t) t := by
+  have one {c : ℝ} {f g : ℝ → ℝ} (before : ContinuousWithinAt f (Ici t) t)
+      (from_then : ContinuousWithinAt g (Ici t) t) :
+      ContinuousWithinAt (fun s => if s < c then f s else g s) (Ici t) t := by
+    rcases lt_or_ge t c with early | late
+    · refine before.congr_of_eventuallyEq ?_ (ite_eq_left early)
+      filter_upwards [mem_nhdsWithin_of_mem_nhds (Iio_mem_nhds early)] with s s_lt
+      exact ite_eq_left s_lt
+    · exact from_then.congr (fun s s_ge => ite_eq_right (late.trans s_ge).not_gt)
+        (ite_eq_right late.not_gt)
+  have later (ramp : Bool) (now : ℚ × ℚ) (rest : List (ℚ × ℚ)) :
+      ContinuousWithinAt (fun t => after ramp now rest t) (Ici t) t := by
+    induction rest generalizing now with
+    | nil => exact continuousWithinAt_const
+    | cons next rest known =>
+      unfold after
+      refine one ?_ (known next)
+      split_ifs
+      · exact Continuous.continuousWithinAt (by fun_prop)
+      · exact continuousWithinAt_const
+  unfold value
+  split
+  · exact continuousWithinAt_const
+  · exact one continuousWithinAt_const (later _ _ _)
+
 /-- It can be measured in time. -/
 theorem measurable_value (schedule : Schedule) : Measurable fun t => schedule.value t := by
   have later (ramp : Bool) (now : ℚ × ℚ) (rest : List (ℚ × ℚ)) :

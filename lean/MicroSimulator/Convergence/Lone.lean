@@ -53,8 +53,8 @@ theorem flowOf_of_isLone (sound : model.isSound) (lone : model.isLone) (s : Sens
   rw [dite_eq_right ignores, none, map_zero, map_zero]
 
 /-- So their numbers change at the rates that they have where they read no flow. -/
-theorem changeAt_of_isLone (sound : model.isSound) (lone : model.isLone) (t : ℝ)
-    (s : Sensed start) : changeAt t s = rateBy s 0 := by
+theorem changeAt_of_isLone (sound : model.isSound) (lone : model.isLone) (P : model.Settings)
+    (s : Sensed start) : changeAt P s = rateBy s 0 := by
   refine congrArg (changeOf · s) (funext fun i => ?_)
   rw [feltOf, flowOf_of_isLone sound lone]
   refine (model.felt_zero _).trans ?_

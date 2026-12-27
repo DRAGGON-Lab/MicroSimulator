@@ -487,10 +487,10 @@ example : ¬(Document.Shape.chamber (names := ⟨0, 0, 0, 1, 0⟩)
       (some { origin := ![1 / 2, 1 / 2, 0], shape := ![4, 2, 1] }) true []).facesOneWay := by
   decide +kernel
 
-/-- Cells in open space without signals are alone, so their document is of the plain kind at all
-times, and its runs converge. -/
-example (axis : ℕ → Fin 3) (a b : ℝ) :
-    ({ trapped with environment := { media := nofun } } : Model).IsPlain axis a b where
+/-- Cells in open space without signals are alone, so their document is of the plain kind,
+and its runs converge. -/
+example (axis : ℕ → Fin 3) :
+    ({ trapped with environment := { media := nofun } } : Model).IsPlain axis where
   sound := by decide +kernel
   covered := by decide +kernel
   fluid crowd := absurd (by decide +kernel) crowd

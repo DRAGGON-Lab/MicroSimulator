@@ -190,7 +190,7 @@ theorem exists_senses (sound : model.isSound) (covered : model.isCovered)
     obtain ⟨R, within⟩ := course.exists_le T_nonneg
     refine (((moving sound inRange weights).isLipschitzWithin_senses R).continuousOn_comp
       (course.continuousOn_contents T_nonneg) within).congr fun t t_mem => ?_
-    refine Eq.trans ?_ (senses_contents inRange sound tents
+    refine Eq.trans ?_ (senses_contents inRange sound tents isProgram_statement
       (fun k => solves.c_nonneg k t t_mem) _).symm
     exact congrArg (fun cell : start.alive → model.names.Cell =>
       ((fun i k => model.exchangeKernel.read (cell i).rest (motion.c t k).fst),

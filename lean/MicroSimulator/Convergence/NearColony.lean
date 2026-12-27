@@ -13,8 +13,8 @@ that of a solution, though not the same, the run makes nearly the same of what i
 The velocities that its cells give, the rates of their numbers, and what they release, take up, and
 break down are near for all numbers and all readings that have a bound, `Model.Alike.AnswersNear`
 and `Model.Alike.SoundsNear`. So by the laws of the solution it is a run as well, with errors that
-are a little larger, `Model.IsRun.stirs` and `Model.IsRun.sounds`. How well the clocks agree enters
-through the ports alone.
+are a little larger, `Model.IsRunBy.stirs` and `Model.IsRunBy.sounds`. What the ports
+and the media state at the steps of the run enters through the ports alone.
 -/
 
 @[expose] public section
@@ -29,7 +29,7 @@ open Document MovingColony
 variable {model : Model} {start : model.State} {limits : model.Limits} {reach T : ℝ}
   {g : FluidGrid ℝ} {axis : ℕ → Fin 3} {o : ℝ³}
   {behind : g.FluidSite → Direction → Behind g.FluidSite ℕ} {H G R α D₁ d Δt : ℝ}
-  {alike : Alike limits reach start} {record : Record alike.state g}
+  {alike : Alike limits reach start} {record : Record alike.state g} {here : ℕ → model.Statement}
   {cells : Stirring (Spot start) (Number start → ℝ)
     (start.alive → Fin model.names.signals → ℝ) model.device kernelAt T}
 
@@ -59,31 +59,29 @@ theorem Alike.eventually_answersNear (sound : model.isSound)
 
 /-- **The cells of a run are those that a `Stirring` asks for**, where the run begins from a near
 colony of the same radii, and its clock is nearly right. -/
-theorem IsRun.stirs (run : IsRun record axis o behind H G R α D₁ d Δt) (same : alike.HasRadii)
+theorem IsRunBy.stirs (run : IsRunBy record here axis o behind H G R α D₁ d Δt)
+    (same : alike.HasRadii)
     (bounded : Bornology.IsBounded model.device.Ω) (grip_eq : cells.grip = model.grip)
     (stating_eq : cells.stating = model.stating) (rod_eq : cells.rod = rodAt)
     (ζ_eq : cells.ζ = dragAt) (give_eq : cells.give = giveAt)
     (f_eq : cells.f = fun _ y φ h => rateBy (h, y) φ)
-    (μ_eq : cells.μ = (model.environment.viscosity : ℚ)) (z_zero : cells.z 0 = numbersOf start.cell)
+    (μ_eq : cells.μ = (model.environment.viscosity : ℚ))
     {M δ d' : ℝ} (δ_nonneg : 0 ≤ δ) (d_le : d + δ ≤ d') (ends : record.N * Δt ≤ T)
-    (begins : ‖(numbersOf alike.cell : Number start → ℝ) - numbersOf start.cell‖ ≤ δ)
+    (begins : ‖record.Z 0 - cells.z 0‖ ≤ d')
     (near : alike.AnswersNear M R δ)
     (within : ∀ t ∈ Icc 0 T, ∀ y, ‖y - cells.z t‖ ≤ cells.r → ‖y‖ ≤ M)
     (within' : ∀ t ∈ Icc 0 T, ∀ h, ‖h - cells.heard t‖ ≤ cells.r → ‖h‖ ≤ M)
     (ports : ∀ n ≤ record.N, ∃ w ∈ cells.grip.motions model.device, ‖w - cells.u (n * Δt)‖ ≤ d' ∧
-      (∀ i ∈ model.stating, model.device.entering i w.fst = model.broughtAt (alike.t + n * Δt) i) ∧
-        ∀ i, |(((model.environment.viscosity : ℚ) : ℝ)⁻¹ • model.heldAt (alike.t + n * Δt)) i -
-          cells.P (n * Δt) i| ≤ δ) :
+      (n < record.N →
+        (∀ i ∈ model.stating, model.device.entering i w.fst = broughtAt (here n).1 i) ∧
+          ∀ i, |(((model.environment.viscosity : ℚ) : ℝ)⁻¹ • heldAt (here n).1) i -
+            cells.P (n * Δt) i| ≤ δ)) :
     cells.IsRun axis g o record.held record.p H G R d' Δt record.N record.fed record.U record.Q
       record.Z record.hear := by
   have d_le' : d ≤ d' := by linarith
   have time {n : ℕ} (n_le : n ≤ record.N) : (n : ℝ) * Δt ∈ Icc 0 T :=
     ⟨mul_nonneg n.cast_nonneg run.Δt_pos.le, (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr n_le)
       run.Δt_pos.le).trans ends⟩
-  have first : ‖record.Z 0 - cells.z 0‖ ≤ d' := by
-    have own : ‖record.Z 0 - (numbersOf alike.cell : Number start → ℝ)‖ ≤ d := run.begins
-    rw [z_zero]
-    exact (norm_sub_le_norm_sub_add_norm_sub _ _ _).trans ((add_le_add own begins).trans d_le)
   have given (n : ℕ) (n_lt : n < record.N) (close : ‖record.Z n - cells.z (n * Δt)‖ ≤ cells.r)
       (reads_le : ‖record.reads n‖ ≤ R) (c : Spot start) :
       ‖record.fed (n + 1) c - giveAt (start := start) c (record.Z n) (record.reads n)‖ ≤ d' := by
@@ -119,16 +117,16 @@ theorem IsRun.stirs (run : IsRun record axis o behind H G R α D₁ d Δt) (same
     h_le := run.h_le.trans d_le'
     laid := fun n n_le => by
       obtain ⟨P', laid, driven⟩ := run.laid n n_le
-      obtain ⟨w, w_mem, w_near, brings, holds⟩ := ports n n_le
+      obtain ⟨w, w_mem, w_near, states⟩ := ports n n_le
       refine ⟨P', laid, w, w_mem, w_near, fun n_lt => ⟨fun i i_notMem => ?_, fun i i_mem => ?_⟩⟩
       · rw [stating_eq] at i_notMem
         exact (abs_sub_le _ _ _).trans
-          ((add_le_add ((driven n_lt).holds i i_notMem) (holds i)).trans d_le)
+          ((add_le_add ((driven n_lt).holds i i_notMem) ((states n_lt).2 i)).trans d_le)
       · rw [stating_eq] at i_mem
-        rw [brings i i_mem]
+        rw [(states n_lt).1 i i_mem]
         exact ((driven n_lt).brings i i_mem).trans d_le'
     sheltered := grip_eq ▸ run.sheltered
-    begins := first
+    begins := begins
     weighs := fun n n_le _ c => by
       rw [rod_eq, ← same.kernelAt_eq _ bounded c]
       exact (run.weighs n n_le c).mono run.h_pos d_le'
@@ -265,7 +263,8 @@ private theorem sum_abs_taken_le {C ι : Type*} [Fintype C] [Fintype ι] {t t' h
 
 /-- **The signals of a run are those that a `Hearing` asks for**, under the same conditions. The
 levels in the last step may be off by `Λ`. -/
-theorem IsRun.sounds (run : IsRun record axis o behind H G R α D₁ d Δt) (same : alike.HasRadii)
+theorem IsRunBy.sounds (run : IsRunBy record here axis o behind H G R α D₁ d Δt)
+    (same : alike.HasRadii)
     {hearing : Hearing (σ := ℕ) (κ := Fin model.names.signals) cells}
     (spreads_eq : hearing.spreads = spreadsAt) (near_eq : hearing.near = nearAt)
     (releases_eq : hearing.releases = releasesAt) (takes_eq : hearing.takes = takesAt)
@@ -277,7 +276,7 @@ theorem IsRun.sounds (run : IsRun record axis o behind H G R α D₁ d Δt) (sam
     (begins : ∀ k, (∏ a, g.h a) * ∑ i : g.FluidSite,
       |record.c 0 k i - g.siteMean o (hearing.p k 0).fst i| ≤ d')
     (stand : ∀ n < record.N, ‖record.Z n - cells.z (n * Δt)‖ ≤ cells.r → ∀ k i,
-      |portsOf alike.state k (alike.t + (n + 1 : ℕ) * Δt) (record.Z n) i -
+      |portsOf alike.state k (here (n + 1)) (record.Z n) i -
         hearing.level k ((n + 1 : ℕ) * Δt) i| ≤
           δ + hearing.rate * ‖record.Z n - cells.z (n * Δt)‖ + if n + 1 = record.N then Λ else 0) :
     ∃ grid D, hearing.IsRun g o behind (α / 2) D₁ d' Λ Δt record.N record.U record.Z record.hear
@@ -345,9 +344,9 @@ theorem IsRun.sounds (run : IsRun record axis o behind H G R α D₁ d Δt) (sam
       have carries := (upwind n n_lt k).1
       exact { carries with near := fun i s open_side => (carries.near i s open_side).trans d_le₀ }
     levels := fun n n_lt close k i => by
-      have := abs_sub_le (record.ℓ n k i) (portsOf alike.state k (alike.t + (n + 1 : ℕ) * Δt)
+      have := abs_sub_le (record.ℓ n k i) (portsOf alike.state k (here (n + 1))
         (record.Z n) i) (hearing.level k ((n + 1 : ℕ) * Δt) i)
-      have own : |record.ℓ n k i - portsOf alike.state k (alike.t + (n + 1 : ℕ) * Δt)
+      have own : |record.ℓ n k i - portsOf alike.state k (here (n + 1))
         (record.Z n) i| ≤ d := run.levels n n_lt k i
       linarith [stand n n_lt close k i]
     steps := solved }⟩

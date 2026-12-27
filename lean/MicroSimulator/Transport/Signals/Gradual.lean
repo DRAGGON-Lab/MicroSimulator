@@ -115,6 +115,12 @@ theorem prodMk {f : ι → ℝ → E} {g : ι → ℝ → E'} (hf : IsGradual f)
     IsGradual fun a t => (f a t, g a t) := fun t =>
   ⟨(hf t).1.prodMk (hg t).1, (hf t).2.prodMk (hg t).2⟩
 
+/-- Some of the courses, or some of them many times. -/
+theorem reindex {ι' : Type*} {f : ι → ℝ → E} (hf : IsGradual f) (a : ι' → ι) :
+    IsGradual fun i => f (a i) := fun t => by
+  obtain ⟨⟨C, s, s_mem, below⟩, C', s', s'_mem, above⟩ := hf t
+  exact ⟨⟨C, s, s_mem, fun i => below (a i)⟩, C', s', s'_mem, fun i => above (a i)⟩
+
 /-- Finitely many at a time. -/
 theorem pi {κ : Type*} [Fintype κ] {f : ι → ℝ → κ → ℝ} (each : ∀ k, IsGradual fun a t => f a t k) :
     IsGradual f := fun t =>
