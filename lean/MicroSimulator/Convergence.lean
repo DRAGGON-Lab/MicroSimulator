@@ -15,6 +15,7 @@ public import MicroSimulator.Convergence.Excess
 public import MicroSimulator.Convergence.Leg
 public import MicroSimulator.Convergence.Events
 public import MicroSimulator.Convergence.Distribution
+public import MicroSimulator.Convergence.Rounding
 
 /-!
 # Convergence
@@ -46,4 +47,8 @@ The runs of a document approach its history through any number of events, if thi
 `Model.Runs.exists_near`. `Distribution` concludes that what is expected of the runs approaches what
 is expected of the model, `Model.Runs.tendsto_integral`, also for runs that draw in every step
 whether an event happens.
+
+The errors of the solves are among those that have to go to zero. `Rounding` bounds what is left of
+them where the numbers of a run are stored to a fixed number of digits, and so how fine a grid and
+how short a step such a run can use, `Model.Record.sum_abs_residual_round_le`.
 -/
