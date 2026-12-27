@@ -304,7 +304,8 @@ theorem disjoint_ports (sound : model.isSound) {n m : ℕ} (ne : n ≠ m) :
 cells and what they read of the flow are the course of a `Stirring` whose drags, rates, and given
 velocities are those of the document. The numbers of the cells in a run are within `ε` of those of
 the solution at every step, and so is what they read, but for an error that each solve shrinks by
-the factor `q`, if the grid is fine, the steps are short, and the solves are exact enough. -/
+the factor `q`, if the grid is fine, the steps are short, and the solves are exact enough.
+What the cells make of a reading greater than `R` does not matter, since none is. -/
 theorem exists_run_near (sound : model.isSound) (answers : model.answers)
     (clings : model.Clings) (through : model.environment.device.hasWays)
     [IsEmpty (Fin model.names.signals)]
@@ -324,10 +325,10 @@ theorem exists_run_near (sound : model.isSound) (answers : model.answers)
           model.device.entering n (cells.u t).fst = model.broughtAt (start.t + t) n) ∧
         cells.rod = rodAt ∧ cells.ζ = dragAt ∧ cells.give = giveAt ∧
         (cells.f = fun _ y φ h => rateBy (h, y) φ) ∧ cells.μ = (model.environment.viscosity : ℚ)) ∧
-      ∃ q ≥ 0, q < 1 ∧ ∃ B ≥ 0, ∀ ε > 0, ∃ d₀ > 0, ∀ {g : FluidGrid ℝ} {o : ℝ³}
+      ∃ q ≥ 0, q < 1 ∧ ∃ B ≥ 0, ∃ R, ∀ ε > 0, ∃ d₀ > 0, ∀ {g : FluidGrid ℝ} {o : ℝ³}
         {held : ℕ → g.shape.Face → ℝ} {d Δt : ℝ} {N : ℕ} {fed : ℕ → Spot start → ℝ³}
         {U : ℕ → g.shape.Face → ℝ} {Q : ℕ → g.shape.Sites → ℝ} {Z : ℕ → Number start → ℝ},
-          d ≤ d₀ → cells.IsRun axis g o held (fun n c => siteWeightAt g o c (Z n)) H G d Δt N
+          d ≤ d₀ → cells.IsRun axis g o held (fun n c => siteWeightAt g o c (Z n)) H G R d Δt N
             fed U Q Z (fun _ => 0) → ∀ n ≤ N, ‖Z n - numbersOf (motion.cell (n * Δt))‖ ≤ ε ∧
               ‖(fun c => g.siteRead (siteWeightAt g o c (Z n)) (U n)) -
                 seenAt (start.t + n * Δt) (numbersOf (motion.cell (n * Δt)))‖ ≤ ε + B * q ^ n := by
@@ -339,13 +340,13 @@ theorem exists_run_near (sound : model.isSound) (answers : model.answers)
     f_eq, μ_eq⟩ := exists_stirring (h := fun _ => 0) (fun s P => congrArg (flowOf · P)
       (Prod.ext (Subsingleton.elim _ _) rfl)) sound answers clings inRange T_nonneg steady
       continuousOn_const law
-  obtain ⟨q, q_nonneg, q_lt, B, B_nonneg, near⟩ := cells.converges snug
+  obtain ⟨q, q_nonneg, q_lt, B, B_nonneg, R, near⟩ := cells.converges snug
     (model.isBounded_of_answers answers) finite_ports model.isCompact_port
       (fun _ _ => disjoint_ports sound) lies T_nonneg (G := G) H_pos
   refine ⟨cells, ⟨z_eq, seen_eq, stating_eq, P_eq, u_eq ▸ fun t _ n n_mem =>
     intake_flowOf_of_statesSpeed (opensApart_of_isSound sound) through _ n_mem _, rod_eq, ζ_eq,
     give_eq, f_eq, μ_eq⟩,
-    q, q_nonneg, q_lt, B, B_nonneg, fun ε ε_pos => ?_⟩
+    q, q_nonneg, q_lt, B, B_nonneg, R, fun ε ε_pos => ?_⟩
   obtain ⟨d₀, d₀_pos, close⟩ := near ε ε_pos
   refine ⟨d₀, d₀_pos, fun d_le run n n_le => ?_⟩
   have both := close d_le run (fun _ _ => by
