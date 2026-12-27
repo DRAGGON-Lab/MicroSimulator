@@ -6,6 +6,8 @@ public import MicroSimulator.Coupling.Exchange.Uptake
 public import MicroSimulator.Coupling.Exchange.Convergence
 public import MicroSimulator.Coupling.Exchange.SideVelocity
 public import MicroSimulator.Coupling.Exchange.Deposition
+public import MicroSimulator.Coupling.Exchange.FlowReading
+public import MicroSimulator.Coupling.Exchange.SiteWeights
 public import MicroSimulator.Coupling.Exchange.Interpolation
 public import MicroSimulator.Coupling.Exchange.VolumeFraction
 public import MicroSimulator.Coupling.Exchange.CrowdAround
@@ -63,6 +65,8 @@ that chance decides has a distribution. `Classical` is the model for smooth fiel
 `Colony.Convergence` that the cells and the signals of a run approach those of the model together
 between events. `Exchange.SideVelocity` proves that the velocities the flow solver finds are near
 those of the flow at the sites, and `Colony.SolvedFlow` that a colony, its signals, and its flow
-converge together. The rest is the exchange of momentum and solute between cells and grid, the force
-of the cells on the flow, and, in `CrowdAround`, how crowded each cell is.
+converge together. `Exchange.FlowReading` proves that what the cells of a run read of a flow around
+corners approaches what those of the model read, and `Exchange.SiteWeights` that the weights by
+which they do are near those of the model. The rest is the exchange of momentum and solute between
+cells and grid, the force of the cells on the flow, and, in `CrowdAround`, how crowded each cell is.
 -/

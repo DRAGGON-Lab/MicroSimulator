@@ -1,0 +1,394 @@
+module
+
+public import MicroSimulator.Cells.Reading /- Kernel.norm_read_le, read_sub -/
+public import MicroSimulator.Coupling.Exchange.SideVelocity /- sideFace, abs_faceMean_sub_le -/
+public import MicroSimulator.Flow.Resolved.WeakConvergence /- converges_to_weak_flows -/
+
+/-!
+# What a cell reads of a solved flow
+
+A cell reads the flow as a mean over the space around it. A run takes this mean over the sites of
+its grid: each fluid site has a weight, and the velocity at a site is the mean of those on its two
+faces along each axis, `FluidGrid.siteRead`.
+
+In a device with corners the solver's velocities approach the weak flow in the mean square, and at
+no single face. That is enough for a mean. Let the weight of a site be near the integral of the
+kernel over it, `FluidGrid.Weighs`. The velocities of a solve are near those of a smooth field, and
+by the inequality of Cauchy and Schwarz what a cell reads of the difference is at most its size in
+the mean square, whatever the grid. Of the smooth field, sites and integral read nearly the same.
+The smooth field is near the weak flow, and what a cell reads of that difference is as small. So
+what the cells of a run read approaches what those of the model read, for all cells and all times of
+a run at one rate, `FluidGrid.reads_converge`.
+-/
+
+@[expose] public section
+
+open MeasureTheory Set
+open MicroSimulator.Lattice (Direction)
+open Filter Topology
+
+namespace MicroSimulator.FluidGrid
+
+/-- **What a cell reads on a grid**: the mean velocity at the fluid sites by their weights `p`. The
+velocity at a site is the mean of those on its two faces along each axis. -/
+noncomputable def siteRead (g : FluidGrid ℝ) (p : g.FluidSite → ℝ) (U : g.shape.Face → ℝ) : ℝ³ :=
+  WithLp.toLp 2 fun a =>
+    ∑ t, p t * ((U (g.sideFace t (a, false)) + U (g.sideFace t (a, true))) / 2)
+
+/-- **The weights of the sites are those of a kernel** `w`, up to `δ` by volume, and the sites leave
+out at most the volume `δ` of the device. -/
+structure Weighs {σ : Type*} (g : FluidGrid ℝ) (o : ℝ³) (device : Device σ) (w : ℝ³ → ℝ) (δ : ℝ)
+    (p : g.FluidSite → ℝ) : Prop where
+  /-- a site weighs what the kernel does over it -/
+  near : ∀ t : g.FluidSite, ∀ x ∈ g.tile o t, |p t - (∏ a, g.h a) * w x| ≤ (∏ a, g.h a) * δ
+  /-- the sites fill the device -/
+  rest : volume.real (device.Ω \ ⋃ t : g.FluidSite, g.tile o t) ≤ δ
+
+variable {σ : Type*} {device : Device σ} {g : FluidGrid ℝ} {o : ℝ³} {w : ℝ³ → ℝ} {W δ : ℝ}
+  {p : g.FluidSite → ℝ}
+
+/-- The fluid sites fill at most the device. -/
+private theorem card_mul_le (h_pos : ∀ a, 0 < g.h a) (bounded : Bornology.IsBounded device.Ω)
+    (inside : ∀ t, g.fluid t → g.tile o t ⊆ device.Ω) :
+    (Fintype.card g.FluidSite : ℝ) * ∏ a, g.h a ≤ volume.real device.Ω := by
+  have finite : volume device.Ω ≠ ⊤ := bounded.measure_lt_top.ne
+  have whole := measureReal_iUnion_fintype (μ := volume) (f := fun t : g.FluidSite => g.tile o t)
+    (fun t t' other => disjoint_tile h_pos fun same => other (Subtype.ext same))
+    (fun t => isOpen_boxRegion.measurableSet)
+    fun t => ((measure_mono (inside t t.2)).trans_lt bounded.measure_lt_top).ne
+  simp only [volume_tile h_pos, Finset.sum_const, Finset.card_univ, nsmul_eq_mul] at whole
+  rw [← whole]
+  exact measureReal_mono (iUnion_subset fun t => inside t t.2) finite
+
+/-- **What a cell reads of an error** is at most its size in the mean square. -/
+private theorem abs_siteRead_le (h_pos : ∀ a, 0 < g.h a) (bounded : Bornology.IsBounded device.Ω)
+    (inside : ∀ t, g.fluid t → g.tile o t ⊆ device.Ω) {B : ℝ} (B_nonneg : 0 ≤ B)
+    (p_le : ∀ t, |p t| ≤ (∏ a, g.h a) * B) (e : g.shape.Face → ℝ) (a : Fin 3) :
+    |g.siteRead p e a| ≤ B * √(volume.real device.Ω) * √((∏ a, g.h a) * ∑ x, e x ^ 2) := by
+  set V := ∏ a, g.h a
+  have V_nonneg : 0 ≤ V := Finset.prod_nonneg fun a _ => (h_pos a).le
+  let m (t : g.FluidSite) : ℝ := (e (g.sideFace t (a, false)) + e (g.sideFace t (a, true))) / 2
+  have squares : ∑ t, m t ^ 2 ≤ ∑ x, e x ^ 2 := by
+    have sides := sum_sideFace_le (g := g) (f := fun x => e x ^ 2) fun x => sq_nonneg _
+    have each (t : g.FluidSite) : 2 * m t ^ 2 ≤ ∑ d, e (g.sideFace t d) ^ 2 := by
+      have pair : e (g.sideFace t (a, true)) ^ 2 + e (g.sideFace t (a, false)) ^ 2 ≤
+          ∑ d, e (g.sideFace t d) ^ 2 := by
+        rw [Fintype.sum_prod_type]
+        refine le_trans (le_of_eq ?_) (Finset.single_le_sum (f := fun b =>
+          ∑ up, e (g.sideFace t (b, up)) ^ 2) (fun b _ => Finset.sum_nonneg fun _ _ => sq_nonneg _)
+            (Finset.mem_univ a))
+        rw [Fintype.sum_bool]
+      simp only [m]
+      nlinarith [sq_nonneg (e (g.sideFace t (a, false)) - e (g.sideFace t (a, true)))]
+    have total := Finset.sum_le_sum fun t (_ : t ∈ Finset.univ) => each t
+    rw [← Finset.mul_sum] at total
+    linarith
+  have weights : ∑ t, p t ^ 2 ≤ V * (B ^ 2 * volume.real device.Ω) := by
+    have each (t : g.FluidSite) : p t ^ 2 ≤ (V * B) ^ 2 := by
+      rw [← sq_abs]
+      exact pow_le_pow_left₀ (abs_nonneg _) (p_le t) 2
+    refine (Finset.sum_le_sum fun t _ => each t).trans ?_
+    rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+    have := mul_le_mul_of_nonneg_left (card_mul_le h_pos bounded inside)
+      (by positivity : 0 ≤ V * B ^ 2)
+    linarith
+  have cauchy := Finset.sum_mul_sq_le_sq_mul_sq Finset.univ p m
+  change |∑ t, p t * m t| ≤ _
+  refine Real.abs_le_sqrt (cauchy.trans (mul_le_mul weights squares
+    (Finset.sum_nonneg fun _ _ => sq_nonneg _) (by positivity))) |>.trans (le_of_eq ?_)
+  have split : V * (B ^ 2 * volume.real device.Ω) * ∑ x, e x ^ 2 =
+      B ^ 2 * (volume.real device.Ω * (V * ∑ x, e x ^ 2)) := by ring
+  rw [split, Real.sqrt_mul (sq_nonneg B), Real.sqrt_sq B_nonneg, Real.sqrt_mul measureReal_nonneg]
+  ring
+
+/-- **A weighted sum over the sites is near the integral**, for values `m` at the sites that are
+near those of a field `f`. -/
+theorem abs_sum_sub_integral_le (h_pos : ∀ a, 0 < g.h a)
+    (bounded : Bornology.IsBounded device.Ω)
+    (inside : ∀ t, g.fluid t → g.tile o t ⊆ device.Ω) {f : ℝ³ → ℝ} (continuous_f : Continuous f)
+    (measurable : AEStronglyMeasurable w) (W_nonneg : 0 ≤ W)
+    (w_le : ∀ x, |w x| ≤ W) (δ_nonneg : 0 ≤ δ) (weighs : g.Weighs o device w δ p) {A η : ℝ}
+    (f_le : ∀ x, |f x| ≤ A) (η_nonneg : 0 ≤ η) {m : g.FluidSite → ℝ} (m_le : ∀ t, |m t| ≤ A)
+    (m_near : ∀ t : g.FluidSite, ∀ x ∈ g.tile o t, |m t - f x| ≤ η) :
+    |∑ t, p t * m t - ∫ x in device.Ω, w x * f x| ≤
+      volume.real device.Ω * (δ * A + W * η) + δ * (W * A) := by
+  set V := ∏ a, g.h a
+  have V_pos : 0 < V := Finset.prod_pos fun a _ => h_pos a
+  have A_nonneg : 0 ≤ A := (abs_nonneg _).trans (f_le 0)
+  have finite : volume device.Ω ≠ ⊤ := bounded.measure_lt_top.ne
+  have product_le (x : ℝ³) : |w x * f x| ≤ W * A := by
+    rw [abs_mul]
+    exact mul_le_mul (w_le x) (f_le x) (abs_nonneg _) W_nonneg
+  have integrable : IntegrableOn (fun x => w x * f x) device.Ω :=
+    Measure.integrableOn_of_bounded finite (measurable.mul continuous_f.aestronglyMeasurable)
+      (.of_forall product_le)
+  let tiles : Set ℝ³ := ⋃ t : g.FluidSite, g.tile o t
+  have within : tiles ⊆ device.Ω := iUnion_subset fun t => inside t t.2
+  have tiles_measurable : MeasurableSet tiles :=
+    .iUnion fun t => isOpen_boxRegion.measurableSet
+  have parts : ∫ x in tiles, w x * f x = ∑ t : g.FluidSite, ∫ x in g.tile o t, w x * f x :=
+    integral_iUnion_fintype (fun t => isOpen_boxRegion.measurableSet)
+      (fun t t' other => disjoint_tile h_pos fun same => other (Subtype.ext same))
+      fun t => integrable.mono_set (inside t t.2)
+  have cut : ∫ x in device.Ω, w x * f x =
+      (∑ t : g.FluidSite, ∫ x in g.tile o t, w x * f x) + ∫ x in device.Ω \ tiles, w x * f x := by
+    rw [← parts, ← integral_inter_add_sdiff tiles_measurable integrable, inter_eq_right.mpr within]
+  have each (t : g.FluidSite) :
+      |p t * m t - ∫ x in g.tile o t, w x * f x| ≤ V * (δ * A + W * η) := by
+    have small : volume (g.tile o t) < ⊤ := (measure_mono (inside t t.2)).trans_lt
+      bounded.measure_lt_top
+    have constant : p t * m t = ∫ _ in g.tile o t, p t * m t / V := by
+      rw [setIntegral_const, volume_tile h_pos, smul_eq_mul, mul_div_cancel₀ _ V_pos.ne']
+    rw [constant, ← integral_sub (integrableOn_const small.ne) (integrable.mono_set (inside t t.2)),
+      ← Real.norm_eq_abs, mul_comm V]
+    refine (norm_setIntegral_le_of_norm_le_const (C := δ * A + W * η) small
+      fun x x_mem => ?_).trans_eq (by rw [volume_tile h_pos])
+    have weight : |p t / V - w x| ≤ δ := by
+      have := weighs.near t x x_mem
+      rw [show p t / V - w x = (p t - V * w x) / V by field_simp, abs_div, abs_of_pos V_pos,
+        div_le_iff₀ V_pos]
+      linarith
+    have split : p t * m t / V - w x * f x = (p t / V - w x) * m t + w x * (m t - f x) := by ring
+    rw [Real.norm_eq_abs, split]
+    refine (abs_add_le _ _).trans (add_le_add ?_ ?_)
+    · rw [abs_mul]
+      exact mul_le_mul weight (m_le t) (abs_nonneg _) δ_nonneg
+    · rw [abs_mul]
+      exact mul_le_mul (w_le x) (m_near t x x_mem) (abs_nonneg _) W_nonneg
+  have others : |∫ x in device.Ω \ tiles, w x * f x| ≤ δ * (W * A) := by
+    rw [← Real.norm_eq_abs]
+    refine (norm_setIntegral_le_of_norm_le_const
+      ((measure_mono sdiff_subset).trans_lt bounded.measure_lt_top)
+      fun x _ => product_le x).trans ?_
+    rw [mul_comm]
+    exact mul_le_mul_of_nonneg_right weighs.rest (by positivity)
+  rw [cut, ← sub_sub, ← Finset.sum_sub_distrib]
+  refine ((abs_sub_le _ 0 _).trans_eq (by rw [sub_zero, zero_sub, abs_neg])).trans
+    (add_le_add ?_ others)
+  refine (Finset.abs_sum_le_sum_abs _ _).trans ((Finset.sum_le_sum fun t _ => each t).trans ?_)
+  rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← mul_assoc]
+  exact mul_le_mul_of_nonneg_right (card_mul_le h_pos bounded inside) (by positivity)
+
+/-- The size of a velocity is at most that of its three parts together. -/
+private theorem norm_le_of_abs_le {v : ℝ³} {c : ℝ} (le : ∀ a, |v a| ≤ c) : ‖v‖ ≤ 3 * c := by
+  have c_nonneg : 0 ≤ c := (abs_nonneg _).trans (le 0)
+  rw [EuclideanSpace.norm_eq]
+  refine Real.sqrt_le_iff.mpr ⟨by positivity, ?_⟩
+  have each (a : Fin 3) : ‖v a‖ ^ 2 ≤ c ^ 2 := pow_le_pow_left₀ (norm_nonneg _) (le a) 2
+  rw [Fin.sum_univ_three]
+  nlinarith [each 0, each 1, each 2]
+
+/-- Finitely many smooth fields have one bound, and change little over one distance. -/
+private theorem exists_common {Φ : Set (ℝ³ → ℝ³)} (finite : Φ.Finite)
+    (tests : ∀ φ ∈ Φ, device.IsTestVelocity φ) {η : ℝ} (η_pos : 0 < η) :
+    ∃ A ≥ 0, ∃ δ > 0, ∀ φ ∈ Φ, (∀ x, ‖φ x‖ ≤ A) ∧ ∀ x y, dist x y ≤ δ → ‖φ x - φ y‖ ≤ η := by
+  have bounds : ∀ᶠ A : ℝ in atTop, ∀ φ ∈ Φ, ∀ x, ‖φ x‖ ≤ A :=
+    (eventually_all_finite finite).mpr fun φ φ_mem => by
+      have test := tests φ φ_mem
+      obtain ⟨A, le⟩ := test.compact.exists_bound_of_continuous test.smooth.continuous
+      exact (eventually_ge_atTop A).mono fun B B_ge x => (le x).trans B_ge
+  have steady : ∀ᶠ δ : ℝ in 𝓝[>] 0, ∀ φ ∈ Φ, ∀ x y, dist x y ≤ δ → ‖φ x - φ y‖ ≤ η :=
+    (eventually_all_finite finite).mpr fun φ φ_mem => by
+      have test := tests φ φ_mem
+      obtain ⟨δ, δ_pos, near⟩ := Metric.uniformContinuous_iff.mp
+        (test.compact.uniformContinuous_of_continuous test.smooth.continuous) η η_pos
+      filter_upwards [Ioo_mem_nhdsGT δ_pos] with δ' δ'_mem x y close
+      rw [← dist_eq_norm]
+      exact (near (close.trans_lt δ'_mem.2)).le
+  obtain ⟨A, A_nonneg, le⟩ := ((eventually_ge_atTop 0).and bounds).exists
+  obtain ⟨δ, δ_pos, near⟩ := ((eventually_mem_nhdsWithin (a := (0 : ℝ))).and steady).exists
+  exact ⟨A, A_nonneg, δ, δ_pos, fun φ φ_mem => ⟨le φ φ_mem, near φ φ_mem⟩⟩
+
+variable {X : Type*} {axis : σ → Fin 3} {kernel : Kernel device} {rod : Rod}
+
+/-- What a cell reads of a test velocity, one part at a time. -/
+private theorem read_test_apply {φ : ℝ³ → ℝ³} (test : device.IsTestVelocity φ) (a : Fin 3) :
+    kernel.read rod test.toMotion.fst a = ∫ x in device.Ω, kernel.w rod x * φ x a := by
+  have same : ∀ᵐ x ∂volume.restrict device.Ω, test.toMotion.fst x = φ x := by
+    have there : ∀ᵐ x ∂volume.restrict device.Ω, test.toMotion.fst x = device.Ω.indicator φ x := by
+      rw [← device.restrict_volume]
+      exact ae_restrict_of_ae test.coeFn_fst
+    filter_upwards [there, ae_restrict_mem device.open_Ω.measurableSet] with x x_eq x_mem
+    rw [x_eq, indicator_of_mem x_mem]
+  have continuous : Continuous φ := test.smooth.continuous
+  obtain ⟨A, le⟩ := test.compact.exists_bound_of_continuous continuous
+  have integrable : IntegrableOn (fun x => kernel.w rod x • φ x) device.Ω :=
+    (kernel.integrable rod).integrableOn.smul_bdd A continuous.aestronglyMeasurable (.of_forall le)
+  have read : kernel.read rod test.toMotion.fst = ∫ x in device.Ω, kernel.w rod x • φ x :=
+    integral_congr_ae (same.mono fun x x_eq => congrArg (kernel.w rod x • ·) x_eq)
+  rw [read]
+  exact ((EuclideanSpace.proj a : ℝ³ →L[ℝ] ℝ).integral_comp_comm integrable).symm
+
+/-- **What a cell reads of one solve**, by how near its velocities are to the means of a test
+velocity, and how near that is to the flow. -/
+private theorem norm_siteRead_sub_le (h_pos : ∀ a, 0 < g.h a)
+    (bounded : Bornology.IsBounded device.Ω) {P : σ → ℝ} {held : g.shape.Face → ℝ}
+    (laid : g.IsLaidOver o device axis P held) {φ : ℝ³ → ℝ³} (test : device.IsTestVelocity φ)
+    (W_nonneg : 0 ≤ W) (w_le : ∀ x, kernel.w rod x ≤ W) (δ_nonneg : 0 ≤ δ) (δ_le_one : δ ≤ 1)
+    (weighs : g.Weighs o device (kernel.w rod) δ p) {A η : ℝ} (φ_le : ∀ x, ‖φ x‖ ≤ A)
+    (η_nonneg : 0 ≤ η) (η_le : η ≤ 1 / 2)
+    (steady : ∀ x y, dist x y ≤ ∑ a, g.h a → ‖φ x - φ y‖ ≤ η) {U : g.shape.Face → ℝ} {c r : ℝ}
+    (error : √((∏ a, g.h a) * ∑ x, (U x - g.faceMean o (fun a x => φ x a) x) ^ 2) ≤ c)
+    {u : device.VelocityField} (near : ‖u - test.toMotion‖ ≤ r) :
+    ‖g.siteRead p U - kernel.read rod u.fst‖ ≤ 3 * ((W + 1) * √(volume.real device.Ω) * c +
+      (δ * ((volume.real device.Ω + W) * (A + 1)) + volume.real device.Ω * W * (2 * η)) +
+        W * √(device.volume.real univ) * r) := by
+  have := device.isFiniteMeasure_volume bounded
+  have inside := laid.inside
+  have w_abs (x : ℝ³) : |kernel.w rod x| ≤ W :=
+    (abs_of_nonneg (kernel.nonneg rod x)).trans_le (w_le x)
+  have V_pos : 0 < ∏ a, g.h a := Finset.prod_pos fun a _ => h_pos a
+  have φ_continuous : Continuous φ := test.smooth.continuous
+  let M : g.shape.Face → ℝ := g.faceMean o fun a x => φ x a
+  let m (a : Fin 3) (i : g.FluidSite) : ℝ :=
+    (M (g.sideFace i (a, false)) + M (g.sideFace i (a, true))) / 2
+  have center_mem (i : g.FluidSite) : g.centerOf o i ∈ closure (g.tile o i) :=
+    placeIn_mem_closure_tile h_pos i.1 middle
+  have filled (i : g.FluidSite) : (g.tile o i).Nonempty := nonempty_of_measureReal_ne_zero
+    (μ := volume) (by rw [volume_tile h_pos]; exact V_pos.ne')
+  have p_le (i : g.FluidSite) : |p i| ≤ (∏ a, g.h a) * (W + 1) := by
+    obtain ⟨x, x_mem⟩ := filled i
+    have close := weighs.near i x x_mem
+    have size : |(∏ a, g.h a) * kernel.w rod x| ≤ (∏ a, g.h a) * W := by
+      rw [abs_mul, abs_of_pos V_pos]
+      exact mul_le_mul_of_nonneg_left (w_abs x) V_pos.le
+    have := abs_sub_abs_le_abs_sub (p i) ((∏ a, g.h a) * kernel.w rod x)
+    have := mul_le_mul_of_nonneg_left δ_le_one V_pos.le
+    linarith
+  have mean (i : g.FluidSite) (b : Direction) (x : ℝ³) (x_mem : x ∈ g.tile o i) :
+      |M (g.sideFace i b) - φ x b.1| ≤ 2 * η := by
+    have part (y z : ℝ³) (close : dist y z ≤ ∑ a, g.h a) : |φ y b.1 - φ z b.1| ≤ η :=
+      (PiLp.norm_apply_le (φ y - φ z) b.1).trans (steady y z close)
+    have first := abs_faceMean_sub_le (A₀ := A) isClosed_closure.measurableSet
+      (laid.meets h_pos test) (fun a => (by fun_prop : Continuous fun x => φ x a).continuousOn)
+      (fun a x _ => (PiLp.norm_apply_le (φ x) a).trans (φ_le x)) i b (ω := η) fun θ _ =>
+        part _ _ (dist_le_of_mem_closure_tile h_pos (placeIn_mem_closure_tile h_pos i.1 θ)
+          (center_mem i))
+    have second := part (g.centerOf o i) x (dist_le_of_mem_closure_tile h_pos (center_mem i)
+      (subset_closure x_mem))
+    exact (abs_sub_le _ _ _).trans (by linarith)
+  have m_near (a : Fin 3) (i : g.FluidSite) (x : ℝ³) (x_mem : x ∈ g.tile o i) :
+      |m a i - φ x a| ≤ 2 * η := by
+    have first := mean i (a, false) x x_mem
+    have second := mean i (a, true) x x_mem
+    have split : m a i - φ x a =
+        ((M (g.sideFace i (a, false)) - φ x a) + (M (g.sideFace i (a, true)) - φ x a)) / 2 := by
+      simp only [m]
+      ring
+    rw [split, abs_div, abs_two, div_le_iff₀ two_pos]
+    exact (abs_add_le _ _).trans (by linarith)
+  have φ_part (x : ℝ³) (a : Fin 3) : |φ x a| ≤ A := (PiLp.norm_apply_le (φ x) a).trans (φ_le x)
+  refine norm_le_of_abs_le fun a => ?_
+  have one := (abs_siteRead_le h_pos bounded inside (by positivity : 0 ≤ W + 1) p_le
+    (fun x => U x - M x) a).trans (mul_le_mul_of_nonneg_left error (by positivity))
+  have two := abs_sum_sub_integral_le (A := A + 1) (m := m a) h_pos bounded inside
+    (by fun_prop : Continuous fun x => φ x a) (kernel.integrable rod).aestronglyMeasurable
+    W_nonneg w_abs δ_nonneg weighs (fun x => (φ_part x a).trans (by linarith))
+    (by positivity : 0 ≤ 2 * η) (fun i => by
+      obtain ⟨x, x_mem⟩ := filled i
+      have := abs_sub_abs_le_abs_sub (m a i) (φ x a)
+      linarith [m_near a i x x_mem, φ_part x a]) (m_near a)
+  have three : |kernel.read rod test.toMotion.fst a - kernel.read rod u.fst a| ≤
+      W * √(device.volume.real univ) * r := by
+    have apart := kernel.norm_read_le w_le (u.fst - test.toMotion.fst)
+    rw [kernel.read_sub w_le, norm_sub_rev] at apart
+    refine (PiLp.norm_apply_le (kernel.read rod test.toMotion.fst - kernel.read rod u.fst)
+      a).trans (apart.trans (mul_le_mul_of_nonneg_left ?_ (by positivity)))
+    exact (Device.norm_pace_le (u - test.toMotion)).trans near
+  have split : g.siteRead p U a = g.siteRead p (fun x => U x - M x) a + ∑ i, p i * m a i := by
+    simp only [siteRead, m]
+    rw [← Finset.sum_add_distrib]
+    exact Finset.sum_congr rfl fun i _ => by ring
+  rw [← read_test_apply test a] at two
+  have whole : (g.siteRead p U - kernel.read rod u.fst) a = g.siteRead p (fun x => U x - M x) a +
+      (∑ i, p i * m a i - kernel.read rod test.toMotion.fst a) +
+        (kernel.read rod test.toMotion.fst a - kernel.read rod u.fst a) := by
+    rw [PiLp.sub_apply, split]
+    ring
+  rw [whole]
+  refine (abs_add_three _ _ _).trans (add_le_add (add_le_add one (two.trans (le_of_eq ?_))) three)
+  ring
+
+/-- **What the cells of a run read of its flow approaches what those of the model read.** For every
+`ε` there is a `δ` such that, at each time of a run and on every grid with a spacing of at most `δ`,
+a cell whose weights are those of the kernel up to `δ` reads the velocity within `ε`, and what the
+errors `e` of the drag, the force, and the solve add, in proportion to `e`. The device must be snug,
+and may have corners at which the flow has no greatest slope. -/
+theorem reads_converge [TopologicalSpace X] [CompactSpace X] (snug : device.IsSnug axis)
+    (bounded : Bornology.IsBounded device.Ω) (few : {i | (device.port i).Nonempty}.Finite)
+    (closed : ∀ i, IsCompact (device.port i))
+    (apart : ∀ i k, i ≠ k → Disjoint (device.port i) (device.port k))
+    (lies : device.LiesAcross axis) {P : X → σ → ℝ} {d : X → ℝ³ → ℝ} {s : X → ℝ³ → ℝ³}
+    {u : X → device.VelocityField} (continuous_P : ∀ i, Continuous fun t => P t i)
+    (continuous_d : ContinuousOn (fun z : X × ℝ³ => d z.1 z.2) (univ ×ˢ closure device.Ω))
+    (continuous_s : ContinuousOn (fun z : X × ℝ³ => s z.1 z.2) (univ ×ˢ closure device.Ω))
+    (continuous_u : Continuous u) (flow : ∀ t, device.IsWeakFlow (P t) (d t) (s t) (u t))
+    (kernel : Kernel device) {H W : ℝ} (H_pos : 0 < H) (W_nonneg : 0 ≤ W) :
+    ∃ F ≥ 0, ∀ ε > 0, ∃ δ > 0, ∀ t, ∀ {g : FluidGrid ℝ} {o : ℝ³} {drag held : g.shape.Face → ℝ}
+      {pushes : Fin 3 → g.shape.Sites → ℝ} {e : ℝ} {U : g.shape.Face → ℝ}
+      {Q : g.shape.Sites → ℝ}, 0 ≤ e →
+        g.IsSolveOver o device axis (P t) (d t) (s t) drag held pushes H δ e U Q →
+          ∀ (rod : Rod) (p : g.FluidSite → ℝ), (∀ x, kernel.w rod x ≤ W) →
+            g.Weighs o device (kernel.w rod) δ p →
+              ‖g.siteRead p U - kernel.read rod (u t).fst‖ ≤ ε + F * e := by
+  have := device.isFiniteMeasure_volume bounded
+  obtain ⟨F, F_nonneg, solved⟩ := converges_to_weak_flows snug bounded few closed apart lies
+    continuous_P continuous_d continuous_s continuous_u flow H_pos
+  set v : ℝ := volume.real device.Ω
+  have v_nonneg : 0 ≤ v := measureReal_nonneg
+  set D : ℝ := √(device.volume.real univ)
+  let K : ℝ := (W + 1) * √v + W * D
+  have K_nonneg : 0 ≤ K := by positivity
+  refine ⟨3 * ((W + 1) * √v * √F), by positivity, fun ε ε_pos => ?_⟩
+  -- a test velocity near the flow
+  let r : ℝ := min 1 (ε / (6 * (K + 1)))
+  have r_pos : 0 < r := by positivity
+  have r_small : K * r ≤ ε / 6 := by
+    refine (mul_le_mul (by linarith : K ≤ K + 1) (min_le_right _ _) r_pos.le
+      (by positivity)).trans_eq ?_
+    field_simp
+  have square_le : r ^ 2 ≤ r := by nlinarith [min_le_left 1 (ε / (6 * (K + 1)))]
+  obtain ⟨δ₁, δ₁_pos, Φ, finite, tests, near⟩ := solved (r ^ 2) (by positivity)
+  -- a grid that is fine for all of these
+  let η : ℝ := min (1 / 2) (ε / (24 * (v * W + 1)))
+  have η_pos : 0 < η := by positivity
+  have η_small : v * W * η ≤ ε / 24 := by
+    refine (mul_le_mul (by linarith : v * W ≤ v * W + 1) (min_le_right _ _) η_pos.le
+      (by positivity)).trans_eq ?_
+    field_simp
+  obtain ⟨A, A_nonneg, δ₂, δ₂_pos, common⟩ := exists_common finite tests η_pos
+  let C : ℝ := (v + W) * (A + 1)
+  have C_nonneg : 0 ≤ C := by positivity
+  let δ₃ : ℝ := ε / (24 * (C + 1))
+  have δ₃_pos : 0 < δ₃ := by positivity
+  have δ₃_small : C * δ₃ ≤ ε / 24 := by
+    refine (mul_le_mul_of_nonneg_right (by linarith : C ≤ C + 1) δ₃_pos.le).trans_eq ?_
+    simp only [δ₃]
+    field_simp
+  let δ : ℝ := min (min δ₁ δ₂) (min δ₃ 1)
+  have δ_pos : 0 < δ := by positivity
+  have δ_le₁ : δ ≤ δ₁ := (min_le_left _ _).trans (min_le_left _ _)
+  have δ_le₂ : δ ≤ δ₂ := (min_le_left _ _).trans (min_le_right _ _)
+  have δ_le₃ : δ ≤ δ₃ := (min_le_right _ _).trans (min_le_left _ _)
+  have δ_le_one : δ ≤ 1 := (min_le_right _ _).trans (min_le_right _ _)
+  refine ⟨δ, δ_pos, fun t {g o drag held pushes e U Q} e_nonneg solve rod p w_le weighs => ?_⟩
+  obtain ⟨φ, φ_mem, test, φ_near, error⟩ := near t
+  obtain ⟨φ_le, φ_steady⟩ := common φ φ_mem
+  have h_pos := solve.h_pos
+  have root : √((∏ a, g.h a) * ∑ x, (U x - g.faceMean o (fun a x => φ x a) x) ^ 2) ≤
+      r + √F * e := by
+    refine Real.sqrt_le_iff.mpr ⟨by positivity, (error e_nonneg { solve with
+      h_le := solve.h_le.trans δ_le₁ }).trans ?_⟩
+    have cross : 0 ≤ r * (√F * e) := by positivity
+    calc r ^ 2 + F * e ^ 2 = r ^ 2 + √F ^ 2 * e ^ 2 := by rw [Real.sq_sqrt F_nonneg]
+      _ ≤ _ := by linarith
+  refine (norm_siteRead_sub_le h_pos bounded solve.laid test W_nonneg w_le δ_pos.le δ_le_one
+    weighs φ_le η_pos.le (min_le_left _ _)
+    (fun x y close => φ_steady x y (close.trans (solve.h_le.trans δ_le₂))) root
+    (φ_near.trans square_le)).trans ?_
+  have first : δ * C ≤ ε / 24 := (mul_comm _ _).trans_le
+    ((mul_le_mul_of_nonneg_left δ_le₃ C_nonneg).trans δ₃_small)
+  simp only [K] at r_small
+  linarith
+
+end MicroSimulator.FluidGrid
