@@ -68,9 +68,18 @@ class SimulationStep {
         grid->cache_.held.reset();
       }
     }
-    // Division only appends lineage entries for newly allocated IDs. Never
-    // copy the history of extinct cells on the hot path.
-    while (world_.next_id_ > next_id_) world_.lineage_.erase(--world_.next_id_);
+    // Undo the maps entry by entry rather than from copies, which would cost
+    // every step that divides a cell the whole population and its history.
+    while (world_.next_id_ > next_id_) {
+      const auto id = --world_.next_id_;
+      world_.lineage_.erase(id);
+      world_.id_to_slot_.erase(id);
+    }
+    if (members_) {
+      for (std::size_t slot = 0; slot < world_.ids_.size(); ++slot) {
+        world_.id_to_slot_[world_.ids_[slot]] = static_cast<Slot>(slot);
+      }
+    }
   }
 
   [[nodiscard]] auto protect_material() {
@@ -96,8 +105,8 @@ class SimulationStep {
   }
 
   [[nodiscard]] auto protect_membership(bool needed) {
-    return StepRollback(needed, world_.ids_, world_.id_to_slot_, world_.radius_, world_.fixed_,
-                        world_.properties_);
+    members_ = needed;
+    return StepRollback(needed, world_.ids_, world_.radius_, world_.fixed_, world_.properties_);
   }
 
   ContactDynamicsResult advance(float dt, const ContactDynamicsParameters* dynamics = nullptr) {
@@ -111,6 +120,7 @@ class SimulationStep {
   double time_;
   std::optional<SignalSolveReport> report_;
   CellId next_id_;
+  bool members_{false};
   std::vector<float> levels_;
   std::optional<SignalGridSpec> spec_;
   std::uint64_t revision_{};

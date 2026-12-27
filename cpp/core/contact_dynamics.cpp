@@ -235,35 +235,42 @@ class ResidentStep : private detail::ContactDetection {
   // Writes the base geometry back to the state and fills in the step's
   // result from the last accepted substep.
   void finish(WorldState& state, ContactDynamicsResult& result) {
-    std::vector<device::float4> centers(cell_count_);
-    std::vector<device::float4> axes(cell_count_);
+    // One array takes most downloads in turn. In a large colony, the first
+    // touch of a new array costs more than the copy into it.
+    std::vector<device::float4> values(cell_count_);
+    const auto fetch = [&](StepBuffer buffer, auto& into) {
+      device->download(buffer, into.data(), into.size() * sizeof(into[0]));
+    };
+    fetch(StepBuffer::hydro, values);
+    for (std::size_t slot = 0; slot < cell_count_; ++slot) {
+      result.hydrodynamic_forces[slot] = {values[slot].x, values[slot].y, values[slot].z};
+    }
+    fetch(StepBuffer::fluid_drag, values);
+    for (std::size_t slot = 0; slot < cell_count_; ++slot) {
+      result.fluid_drags[slot] = {values[slot].x, values[slot].y};
+    }
+    fetch(StepBuffer::cell_rates, values);
+    std::vector<float> compressions(cell_count_);
+    for (std::size_t slot = 0; slot < cell_count_; ++slot) {
+      compressions[slot] = values[slot].z;
+      result.rest_length_increments[slot] = values[slot].w;
+    }
+    state.set_compressions(compressions);
     std::vector<device::ContactResponse> response(cell_count_);
-    std::vector<device::float4> hydro(cell_count_);
-    std::vector<device::float4> drag(cell_count_);
-    device->download(StepBuffer::hydro, hydro.data(), hydro.size() * sizeof(hydro[0]));
-    device->download(StepBuffer::fluid_drag, drag.data(), drag.size() * sizeof(drag[0]));
-    device->download(StepBuffer::base_centers, centers.data(), centers.size() * sizeof(centers[0]));
-    device->download(StepBuffer::base_axes, axes.data(), axes.size() * sizeof(axes[0]));
-    device->download(StepBuffer::accepted_response, response.data(),
-                     response.size() * sizeof(response[0]));
-    state.set_geometry(centers, axes);
-    device->held_cells = state.geometry_revision();
+    fetch(StepBuffer::accepted_response, response);
     for (std::size_t slot = 0; slot < cell_count_; ++slot) {
       const auto& linear = response[slot].linear_length;
       result.center_velocities[slot] = {linear.x, linear.y, linear.z};
-      result.hydrodynamic_forces[slot] = {hydro[slot].x, hydro[slot].y, hydro[slot].z};
-      result.fluid_drags[slot] = {drag[slot].x, drag[slot].y};
       result.axial_loads[slot] = response[slot].rotation.w;
-      result.length_increments[slot] = centers[slot].w - initial_lengths_[slot];
     }
-    std::vector<device::float4> rates(cell_count_);
-    device->download(StepBuffer::cell_rates, rates.data(), rates.size() * sizeof(rates[0]));
-    std::vector<float> compressions(cell_count_);
+    std::vector<device::float4> axes(cell_count_);
+    fetch(StepBuffer::base_axes, axes);
+    fetch(StepBuffer::base_centers, values);
     for (std::size_t slot = 0; slot < cell_count_; ++slot) {
-      compressions[slot] = rates[slot].z;
-      result.rest_length_increments[slot] = rates[slot].w;
+      result.length_increments[slot] = values[slot].w - initial_lengths_[slot];
     }
-    state.set_compressions(compressions);
+    state.set_geometry(values, axes);
+    device->held_cells = state.geometry_revision();
     std::vector<float> tensions(link_count_, 0.0F);
     if (link_count_ != 0) {
       device->download(StepBuffer::link_tension, tensions.data(), tensions.size() * sizeof(float));
@@ -693,7 +700,6 @@ ContactDynamicsResult advance_contact_dynamics(WorldState& state, const Constrai
     throw std::invalid_argument("time step must be finite and non-negative");
   }
   validate_contact_dynamics_parameters(parameters);
-  state.validate();
 
   ContactDynamicsResult result;
   result.center_velocities.resize(state.size());
