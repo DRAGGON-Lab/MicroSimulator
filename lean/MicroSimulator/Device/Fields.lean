@@ -99,6 +99,11 @@ theorem ae_mem_of_alone (alone : device.reservoirs = .none device.port) :
   ae_add_measure_iff.mpr ⟨ae_restrict_mem device.open_Ω.measurableSet,
     device.reservoirs.ae_measure fun j j_mem => by simp [alone, Reservoirs.none] at j_mem⟩
 
+/-- Such a device has the volume of its fluid. -/
+theorem volume_eq_of_alone (alone : device.reservoirs = .none device.port) :
+    device.volume = MeasureTheory.volume.restrict device.Ω := by
+  rw [← device.restrict_volume, Measure.restrict_eq_self_of_ae_mem (device.ae_mem_of_alone alone)]
+
 /-- What is measurable in the fluid and zero outside of it is measurable in the device. -/
 theorem aestronglyMeasurable_volume {E : Type*} [NormedAddCommGroup E] {f : ℝ³ → E}
     (measurable : AEStronglyMeasurable f (MeasureTheory.volume.restrict device.Ω))

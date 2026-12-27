@@ -608,7 +608,7 @@ theorem still_water : ∀ᵐ x ∂sealed.volume, (0 : sealed.VelocityField).fst 
 
 /-- One cell in still water, which gives the fluid what it reads, is carried by it, and climbs a
 signal of which there is none. -/
-noncomputable example : Stirring Unit ℝ ℝ sealed (fun _ => evenly) 1 where
+noncomputable def stillCell : Stirring Unit ℝ (Unit → Unit → ℝ) sealed (fun _ => evenly) 1 where
   z _ := 0
   u _ := 0
   stating := ∅
@@ -620,7 +620,7 @@ noncomputable example : Stirring Unit ℝ ℝ sealed (fun _ => evenly) 1 where
   weight _ _ _ := 1 / 8
   ζ _ _ := 1
   give c _ φ := φ c
-  f _ _ φ h := φ () 0 + h
+  f _ _ φ h := φ () 0 + h () ()
   μ := 1
   r := 1
   L := 1
@@ -664,8 +664,91 @@ noncomputable example : Stirring Unit ℝ ℝ sealed (fun _ => evenly) 1 where
     have read : ‖φ () 0‖ ≤ ‖φ‖ := (PiLp.norm_apply_le (φ ()) 0).trans (norm_le_pi_norm φ ())
     have all : φ - (fun _ => 0) = φ := sub_zero φ
     rw [one_mul, all]
-    simp only [PiLp.zero_apply, add_zero, sub_zero]
-    linarith [norm_add_le (φ () 0) h, norm_nonneg y]
+    simp only [PiLp.zero_apply, Pi.zero_apply, add_zero, sub_zero]
+    linarith [norm_add_le (φ () 0) (h () ()), norm_nonneg y, norm_le_pi_norm (h ()) (),
+      norm_le_pi_norm h ()]
+
+/-- What is not there does not change. -/
+theorem absent_isWeakLaw : IsWeakLaw sealed.value 1 (fun _ => (0 : sealed.SoluteField).fst)
+    fun _ => sealed.push 0 where
+  continuousOn := continuousOn_const
+  rate_square := by
+    have : MeasureTheory.IsFiniteMeasure (MeasureTheory.volume.restrict (Set.Icc (0 : ℝ) 1)) :=
+      ⟨by simp⟩
+    exact MeasureTheory.memLp_const (sealed.push 0)
+  weak φ := by
+    simp only [map_zero, _root_.zero_apply]
+    exact ⟨by simp, fun t _ => by simp⟩
+
+/-- A signal that is not there is driven by nothing. -/
+theorem absent_isDrivenSignal : sealed.IsDrivenSignal 1 0 (fun _ => nofun) (fun _ => 0)
+    (fun _ _ => 1) (fun _ => 0) fun _ => 0 where
+  lipschitz := ⟨0, nofun⟩
+  unused := ⟨∅, nofun⟩
+  square := .zero
+  drive_square := .zero
+  mem := .of_forall fun _ _ => by
+    rw [show (nofun : Empty → ℝ) = 0 from funext nofun]
+    exact sealed.differences.zero_mem
+  le _ _ := by
+    filter_upwards [MeasureTheory.Lp.coeFn_zero ℝ 2 sealed.volume] with x none
+    exact (abs_eq_zero.mpr none).le
+  law := absent_isWeakLaw
+  carries := .of_forall fun _ _ => by
+    filter_upwards [MeasureTheory.Lp.coeFn_zero ℝ 2 sealed.volume,
+      MeasureTheory.Lp.coeFn_zero ℝ³ 2 sealed.volume] with x value slope
+    have none : ((0 : sealed.SoluteField).snd : ℝ³ → ℝ³) x = 0 := slope
+    have none' : ((0 : sealed.SoluteField).fst : ℝ³ → ℝ) x = 0 := value
+    simp only [none, none', zero_smul, smul_zero, sub_zero]
+  continuous_u := continuousOn_const
+  continuous_𝒟 := continuousOn_const
+
+/-- The cell takes up and breaks down a signal, in proportion to what is there. -/
+noncomputable example : Hearing stillCell where
+  p _ _ := 0
+  drive _ _ := 0
+  level _ _ := nofun
+  spreads _ _ _ := 1
+  near _ _ _ := 1 / 8
+  releases _ _ _ _ := 0
+  takes _ _ h c := h c ()
+  loses _ _ _ _ := 1
+  rate := 1
+  most := 0
+  rate_nonneg := zero_le_one
+  most_nonneg := le_rfl
+  driven _ := absent_isDrivenSignal
+  p_nonneg _ _ _ := by
+    filter_upwards [MeasureTheory.Lp.coeFn_zero ℝ 2 sealed.volume] with x none using none.ge
+  heard_eq _ _ _ _ := by
+    have there := sealed.restrict_volume ▸ MeasureTheory.ae_restrict_of_ae (s := sealed.Ω)
+      (MeasureTheory.Lp.coeFn_zero ℝ 2 sealed.volume)
+    rw [MeasureTheory.integral_congr_ae (g := 0) (there.mono fun x (none : _ = (0 : ℝ)) => by
+      change 1 / 8 * ((0 : sealed.SoluteField).fst : ℝ³ → ℝ) x = 0
+      rw [show ((0 : sealed.SoluteField).fst : ℝ³ → ℝ) x = 0 from none, mul_zero])]
+    simp [stillCell]
+  made _ _ _ := by
+    filter_upwards [MeasureTheory.Lp.coeFn_zero ℝ 2 sealed.volume] with x value
+    have none : ((0 : sealed.SoluteField).fst : ℝ³ → ℝ) x = 0 := value
+    simp only [madeBy, none, mul_zero, sub_zero]
+  near_measurable _ _ _ := MeasureTheory.aestronglyMeasurable_const
+  near_mem _ _ _ _ _ _ _ := by norm_num
+  near_follows _ _ _ _ _ _ _ := by simp
+  releases_follow _ _ _ _ _ _ _ _ _ _ := by
+    simp only [sub_self, abs_zero]
+    positivity
+  takes_mem _ _ _ _ _ _ h_nonneg _ c := ⟨h_nonneg c (), (one_mul _).ge⟩
+  takes_follow _ _ _ y _ h _ _ c := by
+    rw [one_mul]
+    exact ((norm_le_pi_norm ((h - stillCell.heard _) c) ()).trans
+      (norm_le_pi_norm (h - stillCell.heard _) c)).trans (le_add_of_nonneg_left (norm_nonneg _))
+  loses_mem _ _ _ _ _ _ _ _ _ _ := ⟨zero_le_one, le_rfl⟩
+  loses_follow _ _ _ _ _ _ _ _ _ _ := by
+    simp only [sub_self, abs_zero]
+    positivity
+  spreads_follow _ _ _ _ _ _ := by
+    simp only [sub_self, abs_zero]
+    positivity
 
 /-! ## Cells under flow -/
 
