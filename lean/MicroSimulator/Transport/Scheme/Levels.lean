@@ -104,25 +104,28 @@ private theorem div_one_sub_le {M Δt a : ℝ} (M_nonneg : 0 ≤ M) (Δt_nonneg 
 
 /-- **Two runs that differ in the levels at their ports stay as near as these.** Where a run takes
 steps with the sources `f` and the levels `ℓ n`, there is one from the same start with the levels
-`ℓ' n`, and the two differ by at most `δ e²ᵀ`, where the levels differ by `δ`. -/
-theorem exists_releveled {N : ℕ} {Δt T δ : ℝ} (Δt_nonneg : 0 ≤ Δt) (Δt_le : Δt ≤ 1 / 2)
+`ℓ' n`. The two differ by at most `δ n e²ᵀ` before the step `n`, where the levels differ by at most
+`δ n` in it and by no more in any before. -/
+theorem exists_releveled {N : ℕ} {Δt T : ℝ} (Δt_nonneg : 0 ≤ Δt) (Δt_le : Δt ≤ 1 / 2)
     (ends : N * Δt ≤ T) {grid : ℕ → TransportGrid ι} {D w : ℕ → ι → Direction → ℝ}
     {lam : ℕ → ι → ℝ} (laid : ∀ n < N, IsLaid (grid n) behind (D n) h (w n) (lam n))
     (lam_nonneg : ∀ n < N, ∀ i, 0 ≤ lam n i) (conserves : ∀ n < N, ∀ i, -1 ≤ ∑ d, w n i d / h d.1)
-    {ℓ ℓ' : ℕ → σ → ℝ} (near : ∀ n < N, ∀ p, |ℓ' n p - ℓ n p| ≤ δ) (δ_nonneg : 0 ≤ δ)
+    {ℓ ℓ' : ℕ → σ → ℝ} {δ : ℕ → ℝ} (near : ∀ n < N, ∀ p, |ℓ' n p - ℓ n p| ≤ δ n)
+    (monotone : Monotone δ) (δ_nonneg : 0 ≤ δ 0)
     {f c : ℕ → ι → ℝ} (steps : ∀ n < N, (grid n).IsBackwardEuler Δt (c n)
       (fun i => f n i + ∑ d, sideFeed (D n i) h (w n i) (ℓ n) (behind i) d) (c (n + 1))) :
     ∃ c' : ℕ → ι → ℝ, c' 0 = c 0 ∧
       (∀ n < N, (grid n).IsBackwardEuler Δt (c' n)
         (fun i => f n i + ∑ d, sideFeed (D n i) h (w n i) (ℓ' n) (behind i) d) (c' (n + 1))) ∧
-      ∀ n ≤ N, ∀ i, |c' n i - c n i| ≤ δ * Real.exp (2 * T) := by
+      ∀ n ≤ N, ∀ i, |c' n i - c n i| ≤ δ n * Real.exp (2 * T) := by
   choose next next_step using fun (n : ℕ) (y : ι → ℝ) =>
     ((grid n).existsUnique_isBackwardEuler Δt_nonneg y
       (fun i => f n i + ∑ d, sideFeed (D n i) h (w n i) (ℓ' n) (behind i) d)).exists
   let c' (n : ℕ) : ι → ℝ := n.rec (c 0) next
   have stepped (n : ℕ) := next_step n (c' n)
   refine ⟨c', rfl, fun n _ => stepped n, fun n n_le i => ?_⟩
-  have each : ∀ n ≤ N, ∀ i, |c' n i - c n i| ≤ δ * Real.exp (2 * (n * Δt)) := by
+  have nonneg (n : ℕ) : 0 ≤ δ n := δ_nonneg.trans (monotone (Nat.zero_le n))
+  have each : ∀ n ≤ N, ∀ i, |c' n i - c n i| ≤ δ n * Real.exp (2 * (n * Δt)) := by
     intro n
     induction n with
     | zero =>
@@ -152,14 +155,16 @@ theorem exists_releveled {N : ℕ} {Δt T δ : ℝ} (Δt_nonneg : 0 ≤ Δt) (Δ
         change c' (n + 1) i - Δt * (grid n).rate (c' (n + 1)) 0 i = _ at one
         dsimp only at one two
         linear_combination one - two
-      have grown : δ ≤ δ * Real.exp (2 * (n * Δt)) :=
-        le_mul_of_one_le_right δ_nonneg (Real.one_le_exp (by positivity))
+      have grown : δ n ≤ δ n * Real.exp (2 * (n * Δt)) :=
+        le_mul_of_one_le_right (nonneg n) (Real.one_le_exp (by positivity))
       refine ((laid n n_lt).abs_le_of_levels (lam_nonneg n n_lt) (conserves n n_lt) Δt_nonneg
         (by linarith) (fun p => (near n n_lt p).trans grown) (before (by omega)) step i).trans
-          ((div_one_sub_le δ_nonneg Δt_nonneg Δt_le).trans_eq ?_)
+          ((div_one_sub_le (nonneg n) Δt_nonneg Δt_le).trans ?_)
+      refine le_trans (le_of_eq ?_) (mul_le_mul_of_nonneg_right (monotone n.le_succ)
+        (Real.exp_nonneg _))
       push_cast
       ring_nf
-  refine (each n n_le i).trans (mul_le_mul_of_nonneg_left (Real.exp_le_exp.mpr ?_) δ_nonneg)
+  refine (each n n_le i).trans (mul_le_mul_of_nonneg_left (Real.exp_le_exp.mpr ?_) (nonneg n))
   have := (mul_le_mul_of_nonneg_right (Nat.cast_le (α := ℝ).mpr n_le) Δt_nonneg).trans ends
   linarith
 

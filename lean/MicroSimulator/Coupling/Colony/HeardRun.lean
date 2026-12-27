@@ -57,18 +57,23 @@ structure IsRun (hearing : Hearing cells) (g : FluidGrid ℝ) (o : ℝ³)
   /-- they hear by these weights -/
   hears : ∀ n < N, ∀ j k, hear n j k = ∑ i, q n j i * c n k i
   /-- they release what their state and what they hear asks -/
-  releases : ∀ n < N, ‖Z n - cells.z (n * Δt)‖ ≤ cells.r → ∀ k (i : g.FluidSite), ∀ x ∈ g.tile o i,
+  releases : ∀ n < N, ‖Z n - cells.z (n * Δt)‖ ≤ cells.r →
+    ‖hear n - cells.heard (n * Δt)‖ ≤ cells.r → ∀ k (i : g.FluidSite), ∀ x ∈ g.tile o i,
     |m n k i - hearing.releases k (Z n) (hear n) x| ≤ d
   /-- so do they break down -/
-  loses : ∀ n < N, ‖Z n - cells.z (n * Δt)‖ ≤ cells.r → ∀ k (i : g.FluidSite), ∀ x ∈ g.tile o i,
+  loses : ∀ n < N, ‖Z n - cells.z (n * Δt)‖ ≤ cells.r →
+    ‖hear n - cells.heard (n * Δt)‖ ≤ cells.r → ∀ k (i : g.FluidSite), ∀ x ∈ g.tile o i,
     |lam n k i - hearing.loses k (Z n) (hear n) x| ≤ d
   /-- the flow carries each signal, which diffuses among the cells -/
   carries : ∀ n < N, ‖Z n - cells.z (n * Δt)‖ ≤ cells.r → ∀ k,
     g.IsCarrying o behind (hearing.spreads k (Z n)) α D₁ d (grid n k) (D n k) (U n) (lam n k)
-  /-- the ports have nearly their levels -/
-  levels : ∀ n < N, ∀ k p, |ℓ n k p - hearing.level k ((n + 1 : ℕ) * Δt) p| ≤ d
+  /-- the ports have nearly their levels, which may follow the cells through the flow -/
+  levels : ∀ n < N, ‖Z n - cells.z (n * Δt)‖ ≤ cells.r → ∀ k p,
+    |ℓ n k p - hearing.level k ((n + 1 : ℕ) * Δt) p| ≤
+      d + hearing.rate * ‖Z n - cells.z (n * Δt)‖
   /-- each step is solved but for a small amount -/
-  steps : ∀ n < N, ∀ k, (∏ a, g.h a) * ∑ i, |c (n + 1) k i -
+  steps : ∀ n < N, ‖Z n - cells.z (n * Δt)‖ ≤ cells.r →
+    ‖hear n - cells.heard (n * Δt)‖ ≤ cells.r → ∀ k, (∏ a, g.h a) * ∑ i, |c (n + 1) k i -
     Δt * (grid n k).rate (c (n + 1) k) 0 i - (c n k i + Δt * (hearing.madeAt g k (Z n) (hear n)
       (m n k) (q n) (c n k) i + ∑ s, sideFeed (D n k i) g.h (g.sideVelocity (U n) i)
         (ℓ n k) (behind i) s))| ≤ Δt * d
@@ -237,7 +242,7 @@ theorem made_sub_le (run : hearing.IsRun g o behind α D₁ d Δt N U Z hear q m
     (integrableOn_spread h_pos) φ_int fun x x_mem => by
       obtain ⟨i, x_mem⟩ := mem_iUnion.mp x_mem
       simp only [spread_eq h_pos x_mem]
-      exact ⟨run.releases n n_lt near k i x x_mem, run.loses n n_lt near k i x x_mem,
+      exact ⟨run.releases n n_lt near hears k i x x_mem, run.loses n n_lt near hears k i x x_mem,
         carries.lam_nonneg i, fun j => ⟨abs_weight_sub_le (run.weighs n n_lt near j) h_pos x_mem,
           div_nonneg (run.q_nonneg n n_lt j i) V_pos.le⟩⟩
   set F : ℝ³ → ℝ := madeBy (g.spread o (m n k)) (fun i => hearing.takes k (Z n) (hear n) i /
@@ -283,7 +288,9 @@ theorem made_sub_le (run : hearing.IsRun g o behind α D₁ d Δt N U Z hear q m
 /-- **What a step adds to the difference of two runs** by amount is what they are made by besides,
 over the time of the step. -/
 theorem amount_step_le (run : hearing.IsRun g o behind α D₁ d Δt N U Z hear q m lam c grid D ℓ)
-    (h_pos : ∀ a, 0 < g.h a) (Δt_nonneg : 0 ≤ Δt) {n : ℕ} (n_lt : n < N) (k : κ)
+    (h_pos : ∀ a, 0 < g.h a) (Δt_nonneg : 0 ≤ Δt) {n : ℕ} (n_lt : n < N)
+    (near : ‖Z n - cells.z (n * Δt)‖ ≤ cells.r)
+    (hears : ‖hear n - cells.heard (n * Δt)‖ ≤ cells.r) (k : κ)
     {f C₀ C₁ : g.FluidSite → ℝ} (step : (grid n k).IsBackwardEuler Δt C₀ (fun i => f i +
       ∑ s, sideFeed (D n k i) g.h (g.sideVelocity (U n) i)
         (ℓ n k) (behind i) s) C₁) :
@@ -317,7 +324,7 @@ theorem amount_step_le (run : hearing.IsRun g o behind α D₁ d Δt N U Z hear 
   have sums := mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun i (_ : i ∈ Finset.univ) => each i)
     V_nonneg
   rw [Finset.sum_add_distrib, Finset.sum_add_distrib, ← Finset.mul_sum] at sums
-  have small : (∏ a, g.h a) * ∑ i, |e i| ≤ Δt * d := run.steps n n_lt k
+  have small : (∏ a, g.h a) * ∑ i, |e i| ≤ Δt * d := run.steps n n_lt near hears k
   linarith
 
 /-- **How far a signal is off** by amount, where the numbers `C` are near the means of a field `φ`

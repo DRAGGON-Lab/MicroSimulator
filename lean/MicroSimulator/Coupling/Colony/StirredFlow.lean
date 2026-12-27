@@ -185,6 +185,7 @@ structure IsRun (axis : σ → Fin 3) (g : FluidGrid ℝ) (o : ℝ³) (held : �
   leaks : ∀ n ≤ N, g.leak (U n) (Q n) ≤ d
   /-- a step advances the cells at the rate by what they read of the solve -/
   moves : ∀ n < N, ‖Z n - cells.z (n * Δt)‖ ≤ cells.r →
+    ‖hear n - cells.heard (n * Δt)‖ ≤ cells.r →
     ‖fun c => g.siteRead (p n c) (U n)‖ ≤ R → ‖Z (n + 1) - Z n -
     Δt • cells.f (n * Δt) (Z n) (fun c => g.siteRead (p n c) (U n)) (hear n)‖ ≤ Δt * d
 
@@ -999,7 +1000,7 @@ theorem exists_step_le [CompleteSpace E] (cells : Stirring J E F device kernel T
   have later : ((n + 1 : ℕ) : ℝ) * Δt - n * Δt = Δt := by
     push_cast
     ring
-  have advanced := run.moves n n_lt near reads_le
+  have advanced := run.moves n n_lt near hears reads_le
   have rate := cells.f_follows _ mem _ near (fun c => g.siteRead (p n c) (U n)) _ hears
   have course := cells.law.norm_sub_sub_le mem mem' (by linarith) fun s s_mem =>
     (steady _ mem s ⟨mem.1.trans s_mem.1, s_mem.2.trans mem'.2⟩ (by

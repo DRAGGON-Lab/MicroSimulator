@@ -192,58 +192,92 @@ theorem exists_le_dragOf (answers : model.answers) (R : ℝ) :
     (fun i _ => (inv_pos.mpr (m_pos i)).le) (Finset.mem_univ i)
   linarith
 
-include sound inRange in
-/-- **The velocities that the cells give follow their numbers and what they read.** -/
-theorem locallyLipschitz_giveAt (answers : model.answers) (c : Spot start) :
-    LocallyLipschitz fun p : (Number start → ℝ) × (Spot start → ℝ³) => giveAt c p.1 p.2 := by
+include sound in
+/-- **The velocities that the cells give follow the colony**, their numbers, and what they read. -/
+theorem locallyLipschitz_giveAt_alike (answers : model.answers) (c : Spot start) :
+    LocallyLipschitz fun p : Alike limits reach start × (Number start → ℝ) × (Spot start → ℝ³) =>
+      giveAt (start := p.1.state) c p.2.1 p.2.2 := by
   match c with
   | .inr _ => exact .const 0
   | .inl i =>
-    have numbers : LocallyLipschitz fun p : (Number start → ℝ) × (Spot start → ℝ³) => p.1 :=
-      LipschitzWith.prod_fst.locallyLipschitz
-    have reads : LocallyLipschitz fun p : (Number start → ℝ) × (Spot start → ℝ³) =>
-        p.2 (.inl i) := ((LipschitzWith.eval _).comp LipschitzWith.prod_snd).locallyLipschitz
-    have lift := (locallyLipschitz_lift inRange).comp numbers
-    have drags := (locallyLipschitz_dragOf inRange answers i).comp numbers
-    have holding := locallyLipschitz_R (limits := limits) (reach := reach) (start := start)
-      answers i sound
-    have returning := locallyLipschitz_returnOf (limits := limits) (reach := reach)
-      (start := start) i sound
-    have holds : LocallyLipschitz fun p : (Number start → ℝ) × (Spot start → ℝ³) =>
-      (standingOf answers p.1 i).R := fun p => holding.comp lift p
-    have returns : LocallyLipschitz fun p : (Number start → ℝ) × (Spot start → ℝ³) =>
-      returnOf ((0, p.1) : Sensed start) i := fun p => returning.comp lift p
-    have over : LocallyLipschitz fun p : (Number start → ℝ) × (Spot start → ℝ³) =>
-        1 / dragOf p.1 i := drags.contDiffAt_comp (φ := fun a : ℝ => 1 / a) fun p =>
-      contDiffAt_const.div contDiffAt_id (dragOf_pos p.1 i).ne'
+    have lift : LocallyLipschitz fun p : Alike limits reach start × (Number start → ℝ) ×
+        (Spot start → ℝ³) => ((p.1, 0, (0, p.2.1)) :
+          Alike limits reach start × model.Settings × Sensed start) :=
+      LipschitzWith.prod_fst.locallyLipschitz.prodMk ((LocallyLipschitz.const _).prodMk
+        ((LocallyLipschitz.const _).prodMk
+          (LipschitzWith.prod_fst.comp LipschitzWith.prod_snd).locallyLipschitz))
+    have reads : LocallyLipschitz fun p : Alike limits reach start × (Number start → ℝ) ×
+        (Spot start → ℝ³) => p.2.2 (.inl i) :=
+      ((LipschitzWith.eval _).comp (LipschitzWith.prod_snd.comp
+        LipschitzWith.prod_snd)).locallyLipschitz
+    have drags := (locallyLipschitz_ζ (limits := limits) (reach := reach) (start := start)
+      answers i).comp lift
+    have holds := (locallyLipschitz_R (limits := limits) (reach := reach) (start := start)
+      answers i sound).comp lift
+    have returns := (locallyLipschitz_returnOf (limits := limits) (reach := reach)
+      (start := start) i sound).comp lift
+    have over : LocallyLipschitz fun p : Alike limits reach start × (Number start → ℝ) ×
+        (Spot start → ℝ³) => 1 / dragOf (start := p.1.state) p.2.1 i :=
+      drags.contDiffAt_comp (φ := fun a : ℝ => 1 / a) fun p =>
+        contDiffAt_const.div contDiffAt_id (dragOf_pos (start := p.1.state) p.2.1 i).ne'
     exact reads.sub (over.smul_vector ((LocallyLipschitz.clm_apply holds reads).add returns))
 
-/-- What is felt follows what is read. -/
+include sound inRange in
+/-- Those of one colony follow its numbers and what it reads. -/
+theorem locallyLipschitz_giveAt (answers : model.answers) (c : Spot start) :
+    LocallyLipschitz fun p : (Number start → ℝ) × (Spot start → ℝ³) => giveAt c p.1 p.2 :=
+  fun p => (locallyLipschitz_giveAt_alike (limits := limits) (reach := reach) sound answers c).comp
+    ((LocallyLipschitz.const (Alike.self inRange)).prodMk .id) p
+
+/-- What is felt follows the colony and what is read. -/
 private theorem locallyLipschitz_feltBy :
-    LocallyLipschitz fun φ : Spot start → ℝ³ => (feltBy φ : start.alive → Felt) := by
-  have reads (c : Spot start) : LocallyLipschitz fun φ : Spot start → ℝ³ => φ c :=
-    (LipschitzWith.eval c).locallyLipschitz
-  have along (i : start.alive) (axis : Fin 3) : LocallyLipschitz fun φ : Spot start → ℝ³ =>
-      (EuclideanSpace.proj axis : ℝ³ →L[ℝ] ℝ).smulRight ((1 / (2 * (start.cell i).rest.r)) •
-        (φ (.inr (i, axis, true)) - φ (.inr (i, axis, false)))) :=
+    LocallyLipschitz (β := start.alive → Felt)
+      fun p : Alike limits reach start × (Spot start → ℝ³) => feltBy (start := p.1.state) p.2 := by
+  have reads (c : Spot start) : LocallyLipschitz fun p : Alike limits reach start ×
+      (Spot start → ℝ³) => p.2 c :=
+    ((LipschitzWith.eval c).comp LipschitzWith.prod_snd).locallyLipschitz
+  have radius (i : start.alive) : LocallyLipschitz fun p : Alike limits reach start ×
+      (Spot start → ℝ³) => 1 / (2 * (p.1.cell i).rest.r) := by
+    have r : LocallyLipschitz fun p : Alike limits reach start × (Spot start → ℝ³) =>
+        (p.1.cell i).rest.r := fun p => (locallyLipschitz_r i).comp
+      (g := fun p : Alike limits reach start × (Spot start → ℝ³) => (p.1, (0 : Sensed start)))
+        (LipschitzWith.prod_fst.locallyLipschitz.prodMk (.const _)) p
+    exact r.contDiffAt_comp (φ := fun a : ℝ => 1 / (2 * a)) fun p =>
+      contDiffAt_const.div (contDiffAt_const.mul contDiffAt_id)
+        (mul_ne_zero two_ne_zero (p.1.cell i).rest.r_pos.ne')
+  have along (i : start.alive) (axis : Fin 3) : LocallyLipschitz
+      fun p : Alike limits reach start × (Spot start → ℝ³) =>
+        (EuclideanSpace.proj axis : ℝ³ →L[ℝ] ℝ).smulRight ((1 / (2 * (p.1.cell i).rest.r)) •
+          (p.2 (.inr (i, axis, true)) - p.2 (.inr (i, axis, false)))) :=
     (ContinuousLinearMap.smulRightL ℝ ℝ³ ℝ³
       (EuclideanSpace.proj axis : ℝ³ →L[ℝ] ℝ)).lipschitzWith.locallyLipschitz.comp
-        ((LocallyLipschitz.const _).smul_vector ((reads _).sub (reads _)))
+        ((radius i).smul_vector ((reads _).sub (reads _)))
   exact locallyLipschitz_pi fun i => (reads (.inl i)).prodMk
     (.finset_sum _ fun axis _ => along i axis)
 
-include sound inRange in
-/-- **The rates of the cells follow what they sense and what they read.** -/
-theorem locallyLipschitz_rateBy : LocallyLipschitz
-    fun p : Sensed start × (Spot start → ℝ³) => rateBy p.1 p.2 := by
+include sound in
+/-- **The rates of the cells follow the colony**, what it senses, and what it reads. -/
+theorem locallyLipschitz_rateBy_alike : LocallyLipschitz (β := Number start → ℝ)
+    fun p : Alike limits reach start × Sensed start × (Spot start → ℝ³) =>
+      rateBy (start := p.1.state) p.2.1 p.2.2 := by
   have rates := locallyLipschitz_changeOf (limits := limits) (reach := reach) (start := start) sound
-  have senses : LocallyLipschitz fun p : Sensed start × (Spot start → ℝ³) =>
-      ((Alike.self inRange, feltBy p.2, p.1) :
+  have feels : LocallyLipschitz (β := start.alive → Felt) fun p : Alike limits reach start ×
+      Sensed start × (Spot start → ℝ³) => feltBy (start := p.1.state) p.2.2 :=
+    fun p => locallyLipschitz_feltBy.comp (LipschitzWith.prod_fst.locallyLipschitz.prodMk
+      (LipschitzWith.prod_snd.comp LipschitzWith.prod_snd).locallyLipschitz) p
+  have senses : LocallyLipschitz fun p : Alike limits reach start × Sensed start ×
+      (Spot start → ℝ³) => ((p.1, feltBy (start := p.1.state) p.2.2, p.2.1) :
         Alike limits reach start × (start.alive → Felt) × Sensed start) :=
-    (LocallyLipschitz.const _).prodMk
-      ((locallyLipschitz_feltBy.comp LipschitzWith.prod_snd.locallyLipschitz).prodMk
-        LipschitzWith.prod_fst.locallyLipschitz)
+    LipschitzWith.prod_fst.locallyLipschitz.prodMk (feels.prodMk
+      (LipschitzWith.prod_fst.comp LipschitzWith.prod_snd).locallyLipschitz)
   exact fun p => rates.comp senses p
+
+include sound inRange in
+/-- Those of one colony follow what it senses and reads. -/
+theorem locallyLipschitz_rateBy : LocallyLipschitz
+    fun p : Sensed start × (Spot start → ℝ³) => rateBy p.1 p.2 :=
+  fun p => (locallyLipschitz_rateBy_alike (limits := limits) (reach := reach) sound).comp
+    ((LocallyLipschitz.const (Alike.self inRange)).prodMk .id) p
 
 end Follows
 

@@ -33,18 +33,19 @@ variable {J E C κ σ : Type*} [Fintype J] [NormedAddCommGroup E] [NormedSpace �
   [Fintype κ] [DecidableEq σ] {device : Device σ} {kernel : J → Kernel device} {T : ℝ}
   {cells : Stirring J E (C → κ → ℝ) device kernel T} {axis : σ → Fin 3}
 
-/-- What a step adds to the errors that are known by amount. -/
-private theorem amounts_step {b b' E₁ E₁' a s ν Δt L K K₁ K₃ K₄ n h D r L₀ η : ℝ} (b_nonneg : 0 ≤ b)
-    (E₁_nonneg : 0 ≤ E₁) (a_nonneg : 0 ≤ a) (s_nonneg : 0 ≤ s) (ν_nonneg : 0 ≤ ν)
+/-- What a step adds to the errors that are known by amount, where `e` is no less than them. -/
+private theorem amounts_step {e b b' E₁ E₁' a s ν Δt L K K₁ K₃ K₄ n h D r L₀ η : ℝ}
+    (b_nonneg : 0 ≤ b) (E₁_nonneg : 0 ≤ E₁) (a_nonneg : 0 ≤ a) (s_nonneg : 0 ≤ s) (ν_nonneg : 0 ≤ ν)
     (Δt_nonneg : 0 ≤ Δt) (L_nonneg : 0 ≤ L) (K_nonneg : 0 ≤ K) (K₁_nonneg : 0 ≤ K₁)
     (K₃_nonneg : 0 ≤ K₃) (K₄_nonneg : 0 ≤ K₄) (n_nonneg : 0 ≤ n) (reads : r ≤ K * (a + b) + ν)
-    (off : D ≤ K₃ * (b + E₁ + s + ν)) (hears : h ≤ K₁ * (b + E₁ + s + ν))
+    (e_ge : b + E₁ ≤ e) (off : D ≤ K₃ * (e + s + ν)) (hears : h ≤ K₁ * (e + s + ν))
     (first : b' ≤ b + Δt * (L * (b + r + h) + ν))
     (second : E₁' ≤ E₁ + Δt * (n * (K₄ * (b + h + D + 3 * ν) + 2 * ν)))
     (rate_le : L * (2 + K + K₁) + 1 + n * (K₄ * (4 + K₁ + K₃) + 2) ≤ L₀)
     (small : (L * (2 + K + K₁) + 1 + n * (K₄ * (4 + K₁ + K₃) + 2)) * ν ≤ η) :
-    b' + E₁' ≤ (1 + L₀ * Δt) * (b + E₁) + L₀ * Δt * (a + s) + Δt * η := by
-  set X := b + E₁ + s + ν + a with X_eq
+    b' + E₁' ≤ (1 + L₀ * Δt) * e + L₀ * Δt * (a + s) + Δt * η := by
+  have e_nonneg : 0 ≤ e := by linarith
+  set X := e + s + ν + a with X_eq
   have h₁ : r ≤ K * X + X := by
     have := mul_le_mul_of_nonneg_left (by linarith : a + b ≤ X) K_nonneg
     linarith
@@ -59,8 +60,8 @@ private theorem amounts_step {b b' E₁ E₁' a s ν Δt L K K₁ K₃ K₄ n h 
   have h₇ : L * (b + r + h) + ν + n * (K₄ * (b + h + D + 3 * ν) + 2 * ν) ≤ K₂ * X := by
     rw [K₂_eq]
     linarith
-  have h₈ : K₂ * X ≤ L₀ * (b + E₁ + s + a) + η := by
-    have := mul_le_mul_of_nonneg_right rate_le (by positivity : 0 ≤ b + E₁ + s + a)
+  have h₈ : K₂ * X ≤ L₀ * (e + s + a) + η := by
+    have := mul_le_mul_of_nonneg_right rate_le (by positivity : 0 ≤ e + s + a)
     rw [X_eq]
     linarith
   linarith [mul_le_mul_of_nonneg_left (h₇.trans h₈) Δt_nonneg]
@@ -264,40 +265,35 @@ private theorem shifted_le (hearing : Hearing cells) (alone : device.reservoirs 
   rw [integral_add one two]
   linarith
 
-/-- How far all signals together are off by amount. -/
-private theorem sum_off_le {O E₁ S : κ → ℝ} {v ν b : ℝ} (S_nonneg : ∀ k, 0 ≤ S k)
-    (E₁_nonneg : 0 ≤ ∑ k, E₁ k) (v_nonneg : 0 ≤ v) (ν_nonneg : 0 ≤ ν) (b_nonneg : 0 ≤ b)
-    (off : ∀ k, O k ≤ E₁ k + v * √(S k) + 5 * ν) :
-    ∑ k, O k ≤ (1 + Fintype.card κ * v + 5 * Fintype.card κ) *
-      (b + ∑ k, E₁ k + √(∑ k, S k) + ν) := by
-  have each (k : κ) : O k ≤ E₁ k + v * √(∑ k, S k) + 5 * ν :=
-    (off k).trans (add_le_add_left (add_le_add_right (mul_le_mul_of_nonneg_left (Real.sqrt_le_sqrt
-      (Finset.single_le_sum (fun k _ => S_nonneg k) (Finset.mem_univ k))) v_nonneg) _) _)
+/-- How far all signals together are off by amount, where `e` is no less than the amounts `E₁`. -/
+private theorem sum_off_le {O E₁ S : κ → ℝ} {v ν e x : ℝ} (S_nonneg : ∀ k, 0 ≤ S k)
+    (E₁_le : ∑ k, E₁ k ≤ e) (e_nonneg : 0 ≤ e) (v_nonneg : 0 ≤ v) (ν_nonneg : 0 ≤ ν)
+    (x_nonneg : 0 ≤ x) (off : ∀ k, O k ≤ E₁ k + v * √(S k) + 5 * ν + x * e) :
+    ∑ k, O k ≤ (1 + Fintype.card κ * v + 5 * Fintype.card κ + Fintype.card κ * x) *
+      (e + √(∑ k, S k) + ν) := by
+  have each (k : κ) : O k ≤ E₁ k + (v * √(∑ k, S k) + 5 * ν + x * e) := by
+    have := mul_le_mul_of_nonneg_left (Real.sqrt_le_sqrt
+      (Finset.single_le_sum (fun k _ => S_nonneg k) (Finset.mem_univ k))) v_nonneg
+    linarith [off k]
   refine (Finset.sum_le_sum fun k _ => each k).trans ?_
-  rw [Finset.sum_add_distrib, Finset.sum_add_distrib, Finset.sum_const, Finset.sum_const,
-    Finset.card_univ, nsmul_eq_mul, nsmul_eq_mul]
+  rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
   have root := Real.sqrt_nonneg (∑ k, S k)
-  have h₁ : 0 ≤ (Fintype.card κ * v + 5 * Fintype.card κ) * (b + ∑ k, E₁ k) := by positivity
-  have h₂ : 0 ≤ (1 + 5 * Fintype.card κ) * √(∑ k, S k) := by positivity
-  have h₃ : 0 ≤ (1 + Fintype.card κ * v) * ν := by positivity
+  have h₁ : 0 ≤ (Fintype.card κ * v + 5 * Fintype.card κ) * e := by positivity
+  have h₂ : 0 ≤ (1 + 5 * Fintype.card κ + Fintype.card κ * x) * √(∑ k, S k) := by positivity
+  have h₃ : 0 ≤ (1 + Fintype.card κ * v + Fintype.card κ * x) * ν := by positivity
   linarith
 
 omit [DecidableEq σ] in
 /-- What the levels of a run add to a signal, by amount. -/
 private theorem amount_relevelled_le {g : FluidGrid ℝ} {o : ℝ³} (h_pos : ∀ a, 0 < g.h a)
     (bounded : Bornology.IsBounded device.Ω) (inside : ∀ t, g.fluid t → g.tile o t ⊆ device.Ω)
-    {d X ν : ℝ} (d_nonneg : 0 ≤ d) (X_pos : 0 < X)
-    (d_le : d ≤ ν / (X * (volume.real device.Ω + 1))) {y y' : g.FluidSite → ℝ}
-    (near : ∀ i, |y i - y' i| ≤ d * X) : (∏ a, g.h a) * ∑ i, |y i - y' i| ≤ ν := by
+    {δ : ℝ} (δ_nonneg : 0 ≤ δ) {y y' : g.FluidSite → ℝ} (near : ∀ i, |y i - y' i| ≤ δ) :
+    (∏ a, g.h a) * ∑ i, |y i - y' i| ≤ δ * volume.real device.Ω := by
   have V_nonneg : 0 ≤ ∏ a, g.h a := Finset.prod_nonneg fun a _ => (h_pos a).le
   have sums := Finset.sum_le_card_nsmul Finset.univ _ _ fun i _ => near i
   rw [nsmul_eq_mul, Finset.card_univ] at sums
-  have volume_le := card_mul_le (o := o) h_pos bounded inside
-  have whole : 0 < volume.real device.Ω + 1 := by positivity
-  rw [le_div_iff₀ (by positivity)] at d_le
   have := mul_le_mul_of_nonneg_left sums V_nonneg
-  have := mul_le_mul_of_nonneg_right volume_le (mul_nonneg d_nonneg X_pos.le)
-  have := mul_nonneg d_nonneg X_pos.le
+  have := mul_le_mul_of_nonneg_right (card_mul_le (o := o) h_pos bounded inside) δ_nonneg
   linarith
 
 /-- How far what is heard is off. -/
@@ -360,7 +356,9 @@ theorem converges [CompleteSpace E] (hearing : Hearing cells) (snug : device.IsS
   set V := volume.real device.Ω with V_eq
   let m₀ : ℝ := Fintype.card κ
   have m₀_nonneg : 0 ≤ m₀ := Nat.cast_nonneg _
-  let K₃ : ℝ := 1 + m₀ * √V + 5 * m₀
+  let X : ℝ := Real.exp (2 * T)
+  have X_pos : 0 < X := Real.exp_pos _
+  let K₃ : ℝ := 1 + m₀ * √V + 5 * m₀ + m₀ * (R * X * V)
   let K₁ : ℝ := (R + 1) * K₃ + (R + 1) * hearing.most * V + R * hearing.most
   have K₃_nonneg : 0 ≤ K₃ := by positivity
   have K₁_nonneg : 0 ≤ K₁ := by positivity
@@ -398,8 +396,6 @@ theorem converges [CompleteSpace E] (hearing : Hearing cells) (snug : device.IsS
           mem_nhdsWithin_of_mem_nhds (Metric.closedBall_mem_nhds t δ_pos)] with t' t'_mem close
         exact (steady t t_mem t' t'_mem (Metric.mem_closedBall.mp close) k).1) ν_pos
   obtain ⟨δ₄, δ₄_pos, δ₄_le⟩ := exists_least δ₃_pos
-  let X : ℝ := Real.exp (2 * T)
-  have X_pos : 0 < X := Real.exp_pos _
   let δ₅ : ℝ := min (1 / 2) (ν / (X * (V + 1)))
   have δ₅_pos : 0 < δ₅ := by positivity
   refine ⟨min (min (min ν d₁) (min (min d₃ δ₁) (min δ₂ δ₄))) δ₅, by positivity, fun {g o held p
@@ -435,6 +431,7 @@ theorem converges [CompleteSpace E] (hearing : Hearing cells) (snug : device.IsS
   obtain ⟨a, a_nonneg, a_zero, reads, velocities, forgets⟩ := errors d_le_d₁ run
   set b : ℕ → ℝ := fun n => ‖Z n - cells.z (n * Δt)‖ with b_eq
   have b_nonneg (n : ℕ) : 0 ≤ b n := norm_nonneg _
+  have most_nonneg (n : ℕ) : 0 ≤ partialSups b n := (b_nonneg n).trans (le_partialSups b n)
   -- what holds of the steps up to one, as long as all before it are near
   have core : ∀ N' ≤ N, (∀ n < N', b n ≤ ε' ∧ a n ≤ q' ^ n * A + ε') →
       ∀ n ≤ N', b n ≤ ε' ∧ a n ≤ q' ^ n * A + ε' ∧
@@ -475,12 +472,20 @@ theorem converges [CompleteSpace E] (hearing : Hearing cells) (snug : device.IsS
       (fun n n_lt => (sound.carries n (n_lt.trans_le N'_le) (near' n_lt) k).laid)
       (fun n n_lt => (sound.carries n (n_lt.trans_le N'_le) (near' n_lt) k).lam_nonneg)
       (fun n n_lt => (sound.carries n (n_lt.trans_le N'_le) (near' n_lt) k).conserves)
-      (fun n n_lt => sound.levels n (n_lt.trans_le N'_le) k) d_nonneg
+      (δ := fun n => d + R * partialSups b n)
+      (fun n n_lt p => (sound.levels n (n_lt.trans_le N'_le) (near' n_lt) k p).trans
+        (add_le_add_right (mul_le_mul_of_nonneg_left (le_partialSups b n) R_nonneg) _))
+      (fun n n' le => add_le_add_right (mul_le_mul_of_nonneg_left ((partialSups b).monotone le)
+        R_nonneg) _) (add_nonneg d_nonneg (mul_nonneg R_nonneg (most_nonneg 0)))
       fun n n_lt => (companion k n n_lt).1
     have relevelled_near {n : ℕ} (n_le : n ≤ N') (k : κ) :
-        (∏ a, g.h a) * ∑ i, |C'' k n i - C' k n i| ≤ ν :=
-      amount_relevelled_le h_pos bounded inside d_nonneg X_pos
-        (d_le_δ₅.trans (min_le_right _ _)) (off_levels k n n_le)
+        (∏ a, g.h a) * ∑ i, |C'' k n i - C' k n i| ≤ ν + R * X * V * partialSups b n := by
+      have apart := amount_relevelled_le h_pos bounded inside (mul_nonneg (add_nonneg d_nonneg
+        (mul_nonneg R_nonneg (most_nonneg n))) X_pos.le) (off_levels k n n_le)
+      have small := d_le_δ₅.trans (min_le_right _ _)
+      rw [le_div_iff₀ (by positivity)] at small
+      have := mul_nonneg d_nonneg X_pos.le
+      linarith
     have cell_nonneg : 0 ≤ ∏ a, g.h a := Finset.prod_nonneg fun a _ => (h_pos a).le
     let E₁ (n : ℕ) (k : κ) : ℝ := (∏ a, g.h a) * ∑ i, |c n k i - C'' k n i|
     let S (n : ℕ) (k : κ) : ℝ :=
@@ -491,27 +496,37 @@ theorem converges [CompleteSpace E] (hearing : Hearing cells) (snug : device.IsS
       mul_nonneg cell_nonneg (Finset.sum_nonneg fun _ _ => sq_nonneg _)
     have E_sum (n : ℕ) : 0 ≤ ∑ k, E₁ n k := Finset.sum_nonneg fun k _ => E₁_nonneg n k
     have S_sum (n : ℕ) : 0 ≤ ∑ k, S n k := Finset.sum_nonneg fun k _ => S_nonneg n k
+    let e : ℕ → ℝ := partialSups fun n => b n + ∑ k, E₁ n k
+    have e_ge (n : ℕ) : b n + ∑ k, E₁ n k ≤ e n :=
+      le_partialSups (fun n => b n + ∑ k, E₁ n k) n
+    have e_nonneg (n : ℕ) : 0 ≤ e n := (add_nonneg (b_nonneg n) (E_sum n)).trans (e_ge n)
+    have most_le (n : ℕ) : partialSups b n ≤ e n :=
+      partialSups_mono (fun n => le_add_of_nonneg_right (E_sum n)) n
     have off_nonneg (n : ℕ) (k : κ) : 0 ≤ IsRun.offBy hearing g o (n * Δt) k (c n k) :=
       IsRun.offBy_nonneg _ k _
     have off {n : ℕ} (n_le : n ≤ N') : ∑ k, IsRun.offBy hearing g o (n * Δt) k (c n k) ≤
-        K₃ * (b n + ∑ k, E₁ n k + √(∑ k, S n k) + ν) := by
-      exact sum_off_le (S_nonneg n) (E_sum n) (Real.sqrt_nonneg V) ν_pos.le (b_nonneg n) fun k => by
+        K₃ * (e n + √(∑ k, S n k) + ν) := by
+      have amounts_le : ∑ k, E₁ n k ≤ e n := (le_add_of_nonneg_left (b_nonneg n)).trans (e_ge n)
+      exact sum_off_le (S_nonneg n) amounts_le (e_nonneg n)
+        (Real.sqrt_nonneg V) ν_pos.le (by positivity) fun k => by
         have near_field := IsRun.offBy_le alone bounded h_pos inside (φ_continuous k (n * Δt)) k
           (fields k (time (n_le.trans N'_le))) (back k h_pos inside
             (run.h_le.trans (d_le_δ₄.trans (δ₄_le k))) _ (time (n_le.trans N'_le))) (c n k) (C' k n)
         have parts := mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun i (_ : i ∈ Finset.univ) =>
           abs_sub_le (c n k i) (C'' k n i) (C' k n i)) cell_nonneg
         rw [Finset.sum_add_distrib, mul_add] at parts
+        have := mul_le_mul_of_nonneg_left (most_le n) (by positivity : 0 ≤ R * X * V)
         linarith [relevelled_near n_le k]
     have hears {n : ℕ} (n_lt : n < N') : ‖hear n - cells.heard (n * Δt)‖ ≤
-        K₁ * (b n + ∑ k, E₁ n k + √(∑ k, S n k) + ν) := by
+        K₁ * (e n + √(∑ k, S n k) + ν) := by
       have root := Real.sqrt_nonneg (∑ k, S n k)
       have E_n := E_sum n
+      have e_n := e_ge n
       exact hear_le R_nonneg M_nonneg measureReal_nonneg (off n_lt.le) (by linarith) (b_nonneg n)
         d_nonneg (sound.norm_hear_sub_le alone bounded h_pos inside d_nonneg d_le_one
           (n_lt.trans_le N'_le) (time (n_lt.le.trans N'_le)) (near' n_lt))
-    have small {n : ℕ} (e_le : b n + ∑ k, E₁ n k ≤ ε') (s_le : ∑ k, S n k ≤ ε' ^ 2) :
-        b n + ∑ k, E₁ n k + √(∑ k, S n k) + ν ≤ 3 * ε' := by
+    have small {n : ℕ} (e_le : e n ≤ ε') (s_le : ∑ k, S n k ≤ ε' ^ 2) :
+        e n + √(∑ k, S n k) + ν ≤ 3 * ε' := by
       have := (Real.sqrt_le_sqrt s_le).trans_eq (Real.sqrt_sq ε'_pos.le)
       linarith
     have start (k : κ) : E₁ 0 k ≤ 2 * ν := by
@@ -520,16 +535,15 @@ theorem converges [CompleteSpace E] (hearing : Hearing cells) (snug : device.IsS
       have begun := sound.begins k
       simp only [E₁, C''_zero, C'_zero]
       linarith
-    have all := late (Δt := Δt) (N := N') (e := fun n => b n + ∑ k, E₁ n k)
+    have all := late (Δt := Δt) (N := N') (e := e)
       (s := fun n => ∑ k, S n k) (a := a) (ω := fun n => ∑ k, ω k n) (w := fun n => ∑ k, v k n)
       Δt_pos (Δt_le.trans (d_le_ν.trans ν_parts.1)) ends
-      (fun n => add_nonneg (b_nonneg n) (E_sum n))
-      S_sum a_nonneg (fun n => Finset.sum_nonneg fun k _ => ω_nonneg k n)
+      e_nonneg S_sum a_nonneg (fun n => Finset.sum_nonneg fun k _ => ω_nonneg k n)
       (fun n => Finset.sum_nonneg fun k _ => v_nonneg k n) ?_ ?_ ?_ ?_ a_zero
       (fun n n_lt e_le s_le => ?_) (fun n n_lt e_le s_le => ?_) (fun n n_lt e_le e_le' => ?_)
     · intro n n_le
       obtain ⟨e_le, s_le, a_le⟩ := all n n_le
-      refine ⟨(le_add_of_nonneg_right (E_sum n)).trans e_le, a_le, fun k => ?_⟩
+      refine ⟨(le_add_of_nonneg_right (E_sum n)).trans ((e_ge n).trans e_le), a_le, fun k => ?_⟩
       refine (Finset.single_le_sum (fun k _ => off_nonneg n k) (Finset.mem_univ k)).trans
         ((off n_le).trans ?_)
       have := mul_le_mul_of_nonneg_left (small e_le s_le) K₃_nonneg
@@ -548,7 +562,8 @@ theorem converges [CompleteSpace E] (hearing : Hearing cells) (snug : device.IsS
       have second := Finset.sum_le_sum fun k (_ : k ∈ Finset.univ) => start k
       rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul] at second
       change _ ≤ m₀ * (2 * ν) at second
-      change b 0 + ∑ k, E₁ 0 k ≤ η
+      change partialSups (fun n => b n + ∑ k, E₁ n k) 0 ≤ η
+      rw [partialSups_zero]
       linarith [ν_parts.2.2]
     · have zero (k : κ) : S 0 k = 0 := by
         simp only [S, C'_zero, Nat.cast_zero, zero_mul, sub_self]
@@ -574,7 +589,7 @@ theorem converges [CompleteSpace E] (hearing : Hearing cells) (snug : device.IsS
           ‖hear n - cells.heard (n * Δt)‖ + ∑ k, IsRun.offBy hearing g o (n * Δt) k (c n k) +
             3 * ν) + 2 * ν) := by
         have solved := relevelled k n n_lt
-        have added := sound.amount_step_le h_pos Δt_pos.le n_lt' k solved
+        have added := sound.amount_step_le h_pos Δt_pos.le n_lt' (near' n_lt) heard_small k solved
         have means := steady_mean hearing alone bounded t_mem t'_mem (later n) k
           fun t t_in => (close t t_in k).2
         have source := sound.made_sub_le alone bounded made h_pos inside d_nonneg d_le_one n_lt'
@@ -590,25 +605,33 @@ theorem converges [CompleteSpace E] (hearing : Hearing cells) (snug : device.IsS
         linarith
       have together := Finset.sum_le_sum fun k (_ : k ∈ Finset.univ) => each k
       rw [Finset.sum_add_distrib] at together
+      change partialSups (fun n => b n + ∑ k, E₁ n k) (n + 1) ≤ _
+      rw [partialSups_add_one]
+      refine sup_le ?_ ?_
+      · change e n ≤ _
+        have := mul_nonneg (mul_nonneg (K₂_nonneg.trans L₀_ge.1) Δt_pos.le) (add_nonneg (e_nonneg n)
+          (add_nonneg (a_nonneg n) (Real.sqrt_nonneg (∑ k, S n k))))
+        have := mul_nonneg Δt_pos.le η_pos.le
+        linarith
       exact amounts_step (n := m₀) (s := √(∑ k, S n k)) (b_nonneg n) (E_sum n) (a_nonneg n)
         (Real.sqrt_nonneg _) ν_pos.le Δt_pos.le L_nonneg K_nonneg K₁_nonneg K₃_nonneg K₄_nonneg
         m₀_nonneg ((reads n n_lt'.le ((near n n_lt).trans ε'_le_r')).trans
-          (add_le_add_right (min_le_left _ _) _)) (off n_lt.le) heard moved
+          (add_le_add_right (min_le_left _ _) _)) (e_ge n) (off n_lt.le) heard moved
         (together.trans_eq (congrArg _ (by
           rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_left_comm])))
         L₀_ge.1 ν_parts.2.1
     · -- the companions in the mean square
       exact squares_sum_le (S := S n) (S' := S (n + 1)) (C := C₀) (b := b n) (R := R) (ν := ν)
         (S_nonneg n) C₀_nonneg (fun k => ω_nonneg k n) Δt_pos.le K_nonneg η_pos.le (b_nonneg n)
-        (le_add_of_nonneg_right (E_sum n)) d_nonneg d_le_ν ν_le_one ν_parts.1 L₀_ge.2.1 L₀_ge.2.2
-        fun k => (companion k n n_lt).2
+        ((le_add_of_nonneg_right (E_sum n)).trans (e_ge n)) d_nonneg d_le_ν ν_le_one ν_parts.1
+        L₀_ge.2.1 L₀_ge.2.2 fun k => (companion k n n_lt).2
     · -- the solves
-      have b_le : b n ≤ ε' := (le_add_of_nonneg_right (E_sum n)).trans e_le
-      have b_le' : b (n + 1) ≤ ε' := (le_add_of_nonneg_right (E_sum _)).trans e_le'
+      have b_le_e (n : ℕ) : b n ≤ e n := (le_add_of_nonneg_right (E_sum n)).trans (e_ge n)
+      have b_le : b n ≤ ε' := (b_le_e n).trans e_le
+      have b_le' : b (n + 1) ≤ ε' := (b_le_e _).trans e_le'
       refine (forgets n (n_lt.trans_le N'_le) (b_le.trans ε'_le_r')
         (b_le'.trans ε'_le_r') (reads_le n_lt)).trans ?_
-      have := mul_le_mul_of_nonneg_left (add_le_add (le_add_of_nonneg_right (a := b n) (E_sum n))
-        (le_add_of_nonneg_right (a := b (n + 1)) (E_sum (n + 1)))) K_nonneg
+      have := mul_le_mul_of_nonneg_left (add_le_add (b_le_e n) (b_le_e (n + 1))) K_nonneg
       have : min ν e₀ ≤ η := (min_le_left _ _).trans ν_parts.1
       change _ + K * (b n + b (n + 1)) + _ ≤ _
       linarith
