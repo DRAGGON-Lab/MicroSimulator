@@ -418,8 +418,8 @@ theorem converges [CompleteSpace E] (hearing : Hearing cells) (snug : device.IsS
         (lam := fun n => lam n k) (γ := fun n => d + R * b n) (Y := fun n => K * a n ^ 2) h_pos
         (run.h_le.trans (d_le_d₃.trans (d₃_le k))) laid sound.backs Δt_pos
         (Δt_le.trans (d_le_d₃.trans (d₃_le k))) ends
-        (fun n n_lt => sound.carries_near (n_lt.trans_le N'_le) (time (n_lt.le.trans N'_le))
-          (near' n_lt) k)
+        (fun n n_lt => sound.carries_near h_pos inside (n_lt.trans_le N'_le)
+          (time (n_lt.le.trans N'_le)) (near' n_lt) k)
         (fun n n_lt => by
           obtain ⟨ψ, ψ_mem, test, test_near, pace⟩ := velocities n (n_lt.le.trans N'_le)
             ((near n n_lt).trans ε'_le_r')

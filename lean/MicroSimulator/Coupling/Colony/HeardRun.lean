@@ -78,7 +78,8 @@ variable {g : FluidGrid ℝ} {o : ℝ³} {behind : g.FluidSite → Direction →
   {grid : ℕ → κ → TransportGrid g.FluidSite} {D : ℕ → κ → g.FluidSite → Direction → ℝ}
 
 /-- A step carries a signal by a diffusivity near that of the model. -/
-theorem carries_near (run : hearing.IsRun g o behind α D₁ d Δt N U Z hear q m lam c grid D) {n : ℕ}
+theorem carries_near (run : hearing.IsRun g o behind α D₁ d Δt N U Z hear q m lam c grid D)
+    (h_pos : ∀ a, 0 < g.h a) (inside : ∀ t, g.fluid t → g.tile o t ⊆ device.Ω) {n : ℕ}
     (n_lt : n < N) (t_mem : (n : ℝ) * Δt ∈ Icc 0 T)
     (near : ‖Z n - cells.z (n * Δt)‖ ≤ cells.r) (k : κ) :
     g.IsCarrying o behind (hearing.spreads k (cells.z (n * Δt))) α D₁
@@ -86,7 +87,8 @@ theorem carries_near (run : hearing.IsRun g o behind α D₁ d Δt N U Z hear q 
   __ := run.carries n n_lt near k
   near i s open_side := (abs_sub_le _ (hearing.spreads k (Z n) _) _).trans
     (add_le_add ((run.carries n n_lt near k).near i s open_side)
-      (hearing.spreads_follow k _ t_mem _ near _))
+      (hearing.spreads_follow k _ t_mem _ near _
+        (closure_mono (inside i i.2) (onFace_sideOf_mem h_pos i s middle))))
 
 /-- **How far a signal is off** at a step, by amount. -/
 noncomputable def offBy (hearing : Hearing cells) (g : FluidGrid ℝ) (o : ℝ³) (t : ℝ) (k : κ)

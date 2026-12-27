@@ -37,9 +37,19 @@ variable {model : Model} {start : model.State}
 noncomputable def seenAt (t : ℝ) (z : Number start → ℝ) (c : Spot start) : ℝ³ :=
   (kernelAt c).read (rodAt c z) (fluidMotionOf ((0, z) : Sensed start) (model.settings t)).1.fst
 
-/-- **The rates of the cells are those of what they read at their spots.** -/
-theorem rateBy_seenAt (t : ℝ) (z : Number start → ℝ) :
-    rateBy z (seenAt t z) = changeAt t ((0, z) : Sensed start) := rfl
+/-- **The flow does not follow what the cells hear**, but only their numbers. It would if their
+swimming followed a signal, since the swimmers push the fluid. -/
+def IsDeaf (start : model.State) : Prop :=
+  ∀ (s : Sensed start) (P : model.Settings), flowOf s P = flowOf ((0, s.2) : Sensed start) P
+
+/-- **The rates of the cells are those of what they read at their spots**, where the flow does not
+follow what they hear. -/
+theorem rateBy_seenAt (deaf : IsDeaf start) (t : ℝ) (s : Sensed start) :
+    rateBy s (seenAt t s.2) = changeAt t s := by
+  have flows := deaf s (model.settings t)
+  unfold changeAt feltOf
+  rw [flows]
+  rfl
 
 variable (model) in
 /-- **The pressure that a port holds** at the time `t`, and zero where it states a speed. -/
@@ -124,8 +134,8 @@ private theorem continuousOn_changeAt (sound : model.isSound)
     (bounded : Bornology.IsBounded model.device.Ω)
     {limits : model.Limits} {reach : ℝ} (inRange : InRange limits reach start) {T : ℝ}
     (steady : ∀ n, ContinuousOn (fun t => model.stated n (start.t + t)) (Icc 0 T))
-    {z : ℝ → Number start → ℝ} (continuous : ContinuousOn z (Icc 0 T)) :
-    ContinuousOn (fun t => changeAt (start.t + t) ((0, z t) : Sensed start)) (Icc 0 T) := by
+    {s : ℝ → Sensed start} (continuous : ContinuousOn s (Icc 0 T)) :
+    ContinuousOn (fun t => changeAt (start.t + t) (s t)) (Icc 0 T) := by
   have rates : Continuous fun p : model.Settings × Sensed start =>
       changeOf (fun i => model.felt (flowOf p.2 p.1).1 (cellOf p.2.2 i).pressed) p.2 :=
     (LocallyLipschitz.at_self (limits := limits) (reach := reach)
@@ -133,20 +143,22 @@ private theorem continuousOn_changeAt (sound : model.isSound)
         inRange).continuous
   have settings : ContinuousOn (fun t => model.settings (start.t + t)) (Icc 0 T) :=
     continuousOn_pi.mpr fun n => steady n
-  have along : ContinuousOn (fun t => (model.settings (start.t + t), ((0, z t) : Sensed start)))
-      (Icc 0 T) := settings.prodMk (continuousOn_const.prodMk continuous)
+  have along : ContinuousOn (fun t => (model.settings (start.t + t), s t)) (Icc 0 T) :=
+    settings.prodMk continuous
   exact (rates.comp_continuousOn along).congr fun _ _ => rfl
 
 /-- **The cells of a document stir its flow** as `Stirring` asks, along every course of their
-numbers that obeys the laws of the document. -/
-theorem exists_stirring (sound : model.isSound) (answers : model.answers)
+numbers that obeys the laws of the document, by what they hear. -/
+theorem exists_stirring (deaf : IsDeaf start) (sound : model.isSound) (answers : model.answers)
     (clings : model.Clings) (through : model.environment.device.hasWays)
     {limits : model.Limits} {reach : ℝ} (inRange : InRange limits reach start) {T : ℝ}
     (T_nonneg : 0 ≤ T)
     (steady : ∀ n, ContinuousOn (fun t => model.stated n (start.t + t)) (Icc 0 T))
+    {h : ℝ → start.alive → Fin model.names.signals → ℝ} (hears : ContinuousOn h (Icc 0 T))
     {z : ℝ → Number start → ℝ}
-    (law : Integrates T z fun t => changeAt (start.t + t) ((0, z t) : Sensed start)) :
-    ∃ cells : Stirring (Spot start) (Number start → ℝ) Unit model.device kernelAt T,
+    (law : Integrates T z fun t => changeAt (start.t + t) ((h t, z t) : Sensed start)) :
+    ∃ cells : Stirring (Spot start) (Number start → ℝ)
+        (start.alive → Fin model.names.signals → ℝ) model.device kernelAt T,
       cells.z = z ∧ (cells.u = fun t =>
         (fluidMotionOf ((0, z t) : Sensed start) (model.settings (start.t + t))).1) ∧
       cells.stating = model.stating ∧ (cells.P = fun t =>
@@ -154,7 +166,8 @@ theorem exists_stirring (sound : model.isSound) (answers : model.answers)
       (cells.stated = fun t => model.broughtAt (start.t + t)) ∧
       (cells.seen = fun t => seenAt (start.t + t) (z t)) ∧ cells.rod = rodAt ∧
       cells.weight = weightAt ∧ cells.ζ = dragAt ∧ cells.give = giveAt ∧
-      (cells.f = fun _ y φ _ => rateBy y φ) ∧ cells.μ = (model.environment.viscosity : ℚ) := by
+      cells.heard = h ∧ (cells.f = fun _ y φ h => rateBy (h, y) φ) ∧
+      cells.μ = (model.environment.viscosity : ℚ) := by
   have bounded := model.isBounded_of_answers answers
   have finite := isFiniteMeasure_of_answers answers
   have continuous := law.continuousOn T_nonneg
@@ -167,12 +180,19 @@ theorem exists_stirring (sound : model.isSound) (answers : model.answers)
   -- the course and what is read along it have a bound
   obtain ⟨A, z_le⟩ := isCompact_Icc.exists_bound_of_continuousOn continuous
   obtain ⟨B, u_le⟩ := isCompact_Icc.exists_bound_of_continuousOn moves
+  obtain ⟨C, h_le⟩ := isCompact_Icc.exists_bound_of_continuousOn hears
   let S : ℝ := W * √(model.device.volume.real univ)
-  let R : ℝ := max (A + 1) (S * |B|)
+  let R : ℝ := max (max (A + 1) (C + 1)) (S * |B|)
   have near {t : ℝ} (t_mem : t ∈ Icc 0 T) {y : Number start → ℝ} (y_near : ‖y - z t‖ ≤ 1) :
       ‖y‖ ≤ R := by
     have := norm_le_norm_add_norm_sub' y (z t)
-    exact (by linarith [z_le t t_mem] : ‖y‖ ≤ A + 1).trans (le_max_left _ _)
+    exact (by linarith [z_le t t_mem] : ‖y‖ ≤ A + 1).trans
+      ((le_max_left _ _).trans (le_max_left _ _))
+  have hearing {t : ℝ} (t_mem : t ∈ Icc 0 T) {h' : start.alive → Fin model.names.signals → ℝ}
+      (near : ‖h' - h t‖ ≤ 1) : ‖h'‖ ≤ R := by
+    have := norm_le_norm_add_norm_sub' h' (h t)
+    exact (by linarith [h_le t t_mem] : ‖h'‖ ≤ C + 1).trans
+      ((le_max_right _ _).trans (le_max_left _ _))
   have here {t : ℝ} (t_mem : t ∈ Icc 0 T) : ‖z t‖ ≤ R := near t_mem (by simp)
   have seen_le {t : ℝ} (t_mem : t ∈ Icc 0 T) : ‖seenAt (start.t + t) (z t)‖ ≤ R := by
     refine (pi_norm_le_iff_of_nonneg ((by positivity : 0 ≤ S * |B|).trans (le_max_right _ _))).mpr
@@ -210,12 +230,12 @@ theorem exists_stirring (sound : model.isSound) (answers : model.answers)
     P := fun t => ((model.environment.viscosity : ℚ) : ℝ)⁻¹ • model.heldAt (start.t + t)
     stated := fun t => model.broughtAt (start.t + t)
     seen := fun t => seenAt (start.t + t) (z t)
-    heard := fun _ => ()
+    heard := h
     rod := rodAt
     weight := weightAt
     ζ := dragAt
     give := giveAt
-    f := fun _ y φ _ => rateBy y φ
+    f := fun _ y φ h => rateBy (h, y) φ
     μ := (model.environment.viscosity : ℚ)
     r := 1
     L := W + ∑ i, K i + ∑ c, G c + F
@@ -227,8 +247,11 @@ theorem exists_stirring (sound : model.isSound) (answers : model.answers)
     W_nonneg := W_nonneg
     least_pos := least_pos
     seen_eq := fun _ _ _ => rfl
-    law := law
-    continuous_rate := continuousOn_changeAt sound bounded inRange steady continuous
+    law := by
+      simpa only [← rateBy_seenAt deaf] using law
+    continuous_rate := by
+      simpa only [← rateBy_seenAt deaf] using
+        continuousOn_changeAt sound bounded inRange steady (hears.prodMk continuous)
     continuous_u := moves
     continuous_P := fun n => continuousOn_const.mul (held n)
     flow := fun t _ => isWeakFlow sound answers clings _ _ fun c => (weights c (z t)).1
@@ -246,10 +269,8 @@ theorem exists_stirring (sound : model.isSound) (answers : model.answers)
       (here t_mem) φ _ (seen_le t_mem))).trans
         (mul_le_mul_of_nonneg_right (by linarith [G_le c]) (by positivity))
     give_contracts := fun _ _ y _ φ φ' => sum_giveAt_sub_le y φ φ'
-    f_follows := fun t t_mem y y_near φ h _ => (rates y (z t) (near t_mem y_near) (here t_mem) φ _
-      (seen_le t_mem)).trans (mul_le_mul (by linarith) (le_add_of_nonneg_right (norm_nonneg _))
-        (by positivity) (by positivity)) },
-    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    f_follows := fun t t_mem y y_near φ h' h_near => ?_ },
+    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   · match c with
     | .inl i => exact .inr fun t t_mem y y_near => least_le y (near t_mem y_near) i
     | .inr _ => exact .inl fun _ => rfl
@@ -260,6 +281,12 @@ theorem exists_stirring (sound : model.isSound) (answers : model.answers)
     | .inr _ =>
       simp only [dragAt, sub_self, abs_zero]
       positivity
+  · refine (rates (h', y) (h t, z t) (max_le (hearing t_mem h_near) (near t_mem y_near))
+      (max_le (hearing t_mem (by simp)) (here t_mem)) φ _ (seen_le t_mem)).trans
+        (mul_le_mul (by linarith) ?_ (by positivity) (by positivity))
+    have both : ‖(h', y) - (h t, z t)‖ ≤ ‖y - z t‖ + ‖h' - h t‖ :=
+      max_le (le_add_of_nonneg_left (norm_nonneg _)) (le_add_of_nonneg_right (norm_nonneg _))
+    linarith
 
 /-! ### Runs of a document -/
 
@@ -291,27 +318,30 @@ theorem exists_run_near (sound : model.isSound) (answers : model.answers)
     (steady : ∀ n, ContinuousOn (fun t => model.stated n (start.t + t)) (Icc 0 T))
     {motion : MotionFrom start} (solves : model.coupled.IsSolution T start motion) {H G : ℝ}
     (H_pos : 0 < H) :
-    ∃ cells : Stirring (Spot start) (Number start → ℝ) Unit model.device kernelAt T,
+    ∃ cells : Stirring (Spot start) (Number start → ℝ)
+        (start.alive → Fin model.names.signals → ℝ) model.device kernelAt T,
       ((cells.z = fun t => numbersOf (motion.cell t)) ∧
         (cells.seen = fun t => seenAt (start.t + t) (numbersOf (motion.cell t))) ∧
         cells.stating = model.stating ∧ (cells.P = fun t =>
           ((model.environment.viscosity : ℚ) : ℝ)⁻¹ • model.heldAt (start.t + t)) ∧
         (cells.stated = fun t => model.broughtAt (start.t + t)) ∧
         cells.rod = rodAt ∧ cells.ζ = dragAt ∧ cells.give = giveAt ∧
-        (cells.f = fun _ y φ _ => rateBy y φ) ∧ cells.μ = (model.environment.viscosity : ℚ)) ∧
+        (cells.f = fun _ y φ h => rateBy (h, y) φ) ∧ cells.μ = (model.environment.viscosity : ℚ)) ∧
       ∃ q ≥ 0, q < 1 ∧ ∃ B ≥ 0, ∀ ε > 0, ∃ d₀ > 0, ∀ {g : FluidGrid ℝ} {o : ℝ³}
         {held : ℕ → g.shape.Face → ℝ} {d Δt : ℝ} {N : ℕ} {fed : ℕ → Spot start → ℝ³}
         {U : ℕ → g.shape.Face → ℝ} {Q : ℕ → g.shape.Sites → ℝ} {Z : ℕ → Number start → ℝ},
           d ≤ d₀ → cells.IsRun axis g o held (fun n c => siteWeightAt g o c (Z n)) H G d Δt N
-            fed U Q Z (fun _ => ()) → ∀ n ≤ N, ‖Z n - numbersOf (motion.cell (n * Δt))‖ ≤ ε ∧
+            fed U Q Z (fun _ => 0) → ∀ n ≤ N, ‖Z n - numbersOf (motion.cell (n * Δt))‖ ≤ ε ∧
               ‖(fun c => g.siteRead (siteWeightAt g o c (Z n)) (U n)) -
                 seenAt (start.t + n * Δt) (numbersOf (motion.cell (n * Δt)))‖ ≤ ε + B * q ^ n := by
   have law : Integrates T (fun t => (numbersOf (motion.cell t) : Number start → ℝ)) fun t =>
       changeAt (start.t + t) ((0, numbersOf (motion.cell t)) : Sensed start) :=
     integrates_pi.mpr fun j => numbers_isSolution solves inRange.unpressed T_nonneg
       (ρ := fun _ => 0) (fun _ _ _ k => isEmptyElim k) (fun _ _ _ k => isEmptyElim k) j
-  obtain ⟨cells, z_eq, -, stating_eq, P_eq, stated_eq, seen_eq, rod_eq, -, ζ_eq, give_eq, f_eq,
-    μ_eq⟩ := exists_stirring sound answers clings through inRange T_nonneg steady law
+  obtain ⟨cells, z_eq, -, stating_eq, P_eq, stated_eq, seen_eq, rod_eq, -, ζ_eq, give_eq, heard_eq,
+    f_eq, μ_eq⟩ := exists_stirring (h := fun _ => 0) (fun s P => congrArg (flowOf · P)
+      (Prod.ext (Subsingleton.elim _ _) rfl)) sound answers clings through inRange T_nonneg steady
+      continuousOn_const law
   obtain ⟨q, q_nonneg, q_lt, B, B_nonneg, near⟩ := cells.converges snug
     (model.isBounded_of_answers answers) finite_ports model.isCompact_port
       (fun _ _ => disjoint_ports sound) lies T_nonneg (G := G) H_pos
@@ -320,7 +350,7 @@ theorem exists_run_near (sound : model.isSound) (answers : model.answers)
   obtain ⟨d₀, d₀_pos, close⟩ := near ε ε_pos
   refine ⟨d₀, d₀_pos, fun d_le run n n_le => ?_⟩
   have both := close d_le run (fun _ _ => by
-    simpa using run.Δt_pos.le.trans run.Δt_le) n n_le
+    simpa [heard_eq] using run.Δt_pos.le.trans run.Δt_le) n n_le
   rw [z_eq, seen_eq] at both
   exact both
 

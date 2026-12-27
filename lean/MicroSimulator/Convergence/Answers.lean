@@ -48,9 +48,9 @@ noncomputable def feltBy (φ : Spot start → ℝ³) (i : start.alive) : Felt :=
   (φ (.inl i), ∑ axis, (EuclideanSpace.proj axis : ℝ³ →L[ℝ] ℝ).smulRight
     ((1 / (2 * (start.cell i).rest.r)) • (φ (.inr (i, axis, true)) - φ (.inr (i, axis, false)))))
 
-/-- **How fast each number of the cells changes** where they read `φ`. -/
-noncomputable def rateBy (z : Number start → ℝ) (φ : Spot start → ℝ³) : Number start → ℝ :=
-  changeOf (feltBy φ) (0, z)
+/-- **How fast each number of the cells changes** where they sense `s` and read `φ` of the flow. -/
+noncomputable def rateBy (s : Sensed start) (φ : Spot start → ℝ³) : Number start → ℝ :=
+  changeOf (feltBy φ) s
 
 /-! ### They are linear in what is read -/
 
@@ -95,8 +95,8 @@ private theorem feltBy_smul_sub (t : ℝ) (φ φ' : Spot start → ℝ³) (i : s
 
 /-- **The rates of the cells are linear in what they read of the flow**, but for what does not
 depend on it. -/
-theorem rateBy_smul_sub (z : Number start → ℝ) (t : ℝ) (φ φ' : Spot start → ℝ³) :
-    rateBy z (t • (φ - φ')) - rateBy z 0 = t • (rateBy z φ - rateBy z φ') := by
+theorem rateBy_smul_sub (s : Sensed start) (t : ℝ) (φ φ' : Spot start → ℝ³) :
+    rateBy s (t • (φ - φ')) - rateBy s 0 = t • (rateBy s φ - rateBy s φ') := by
   have none (i : start.alive) : feltBy (0 : Spot start → ℝ³) i = 0 := by
     have := feltBy_smul_sub 0 (0 : Spot start → ℝ³) 0 i
     simpa using this
@@ -233,16 +233,16 @@ private theorem locallyLipschitz_feltBy :
     (.finset_sum _ fun axis _ => along i axis)
 
 include sound inRange in
-/-- **The rates of the cells follow their numbers and what they read.** -/
+/-- **The rates of the cells follow what they sense and what they read.** -/
 theorem locallyLipschitz_rateBy : LocallyLipschitz
-    fun p : (Number start → ℝ) × (Spot start → ℝ³) => rateBy p.1 p.2 := by
+    fun p : Sensed start × (Spot start → ℝ³) => rateBy p.1 p.2 := by
   have rates := locallyLipschitz_changeOf (limits := limits) (reach := reach) (start := start) sound
-  have senses : LocallyLipschitz fun p : (Number start → ℝ) × (Spot start → ℝ³) =>
-      ((Alike.self inRange, feltBy p.2, (0, p.1)) :
+  have senses : LocallyLipschitz fun p : Sensed start × (Spot start → ℝ³) =>
+      ((Alike.self inRange, feltBy p.2, p.1) :
         Alike limits reach start × (start.alive → Felt) × Sensed start) :=
     (LocallyLipschitz.const _).prodMk
       ((locallyLipschitz_feltBy.comp LipschitzWith.prod_snd.locallyLipschitz).prodMk
-        ((LocallyLipschitz.const _).prodMk LipschitzWith.prod_fst.locallyLipschitz))
+        LipschitzWith.prod_fst.locallyLipschitz)
   exact fun p => rates.comp senses p
 
 end Follows

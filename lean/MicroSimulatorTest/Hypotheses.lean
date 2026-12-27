@@ -746,7 +746,7 @@ noncomputable example : Hearing stillCell where
   loses_follow _ _ _ _ _ _ _ _ _ _ := by
     simp only [sub_self, abs_zero]
     positivity
-  spreads_follow _ _ _ _ _ _ := by
+  spreads_follow _ _ _ _ _ _ _ := by
     simp only [sub_self, abs_zero]
     positivity
 

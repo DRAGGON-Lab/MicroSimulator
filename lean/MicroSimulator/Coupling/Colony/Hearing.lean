@@ -100,7 +100,7 @@ structure Hearing (cells : Stirring J E (C → κ → ℝ) device kernel T) wher
       |loses k y h x - loses k (cells.z t) (cells.heard t) x| ≤
         rate * (‖y - cells.z t‖ + ‖h - cells.heard t‖)
   /-- the diffusivity follows the state -/
-  spreads_follow : ∀ k, ∀ t ∈ Icc 0 T, ∀ y, ‖y - cells.z t‖ ≤ cells.r → ∀ x,
+  spreads_follow : ∀ k, ∀ t ∈ Icc 0 T, ∀ y, ‖y - cells.z t‖ ≤ cells.r → ∀ x ∈ closure device.Ω,
     |spreads k y x - spreads k (cells.z t) x| ≤ rate * ‖y - cells.z t‖
 
 namespace Hearing

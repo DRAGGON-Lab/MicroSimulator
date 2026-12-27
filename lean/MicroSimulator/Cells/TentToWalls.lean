@@ -29,6 +29,12 @@ noncomputable def tentUpTo (R : ℝ) (y shift x : ℝ³) : ℝ :=
 theorem continuous_tentUpTo (R : ℝ) (y shift : ℝ³) : Continuous (tentUpTo device R y shift) :=
   ((continuous_tent _ _).div_const _).const_mul _
 
+/-- The weight of a tent is not negative. -/
+theorem tentUpTo_nonneg (R : ℝ) (y shift x : ℝ³) :
+    0 ≤ tentUpTo device R y shift x :=
+  mul_nonneg (exposure_nonneg device R y) (div_nonneg (tent_nonneg _ _ _)
+    (setIntegral_nonneg device.open_Ω.measurableSet fun _ _ => tent_nonneg _ _ _))
+
 /-- **A tent changes little from place to place.** -/
 theorem abs_tent_sub_tent_le {R : ℝ} (R_pos : 0 < R) (y x x' : ℝ³) :
     |tent R y x - tent R y x'| ≤ 3 / R * dist x x' := by
