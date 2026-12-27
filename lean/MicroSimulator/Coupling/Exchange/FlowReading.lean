@@ -54,6 +54,28 @@ theorem Weighs.mono (weighs : g.Weighs o device w δ p) (h_pos : ∀ a, 0 < g.h 
     (mul_le_mul_of_nonneg_left le (Finset.prod_nonneg fun a _ => (h_pos a).le))
   rest := weighs.rest.trans le
 
+/-- What a cell reads of a difference is the difference of what it reads. -/
+theorem siteRead_sub (p : g.FluidSite → ℝ) (U U' : g.shape.Face → ℝ) :
+    g.siteRead p (U - U') = g.siteRead p U - g.siteRead p U' := by
+  ext a
+  simp only [siteRead, PiLp.sub_apply, Pi.sub_apply, ← Finset.sum_sub_distrib]
+  exact Finset.sum_congr rfl fun t _ => by ring
+
+/-- **No site weighs much more** than the greatest weight of the kernel by its volume. -/
+theorem Weighs.abs_le (weighs : g.Weighs o device w δ p) (h_pos : ∀ a, 0 < g.h a)
+    (w_le : ∀ x, |w x| ≤ W) (δ_le_one : δ ≤ 1) (t : g.FluidSite) :
+    |p t| ≤ (∏ a, g.h a) * (W + 1) := by
+  have V_pos : 0 < ∏ a, g.h a := Finset.prod_pos fun a _ => h_pos a
+  obtain ⟨x, x_mem⟩ : (g.tile o t).Nonempty := nonempty_of_measureReal_ne_zero (μ := volume)
+    (by rw [volume_tile h_pos]; exact V_pos.ne')
+  have close := weighs.near t x x_mem
+  have size : |(∏ a, g.h a) * w x| ≤ (∏ a, g.h a) * W := by
+    rw [abs_mul, abs_of_pos V_pos]
+    exact mul_le_mul_of_nonneg_left (w_le x) V_pos.le
+  have := abs_sub_abs_le_abs_sub (p t) ((∏ a, g.h a) * w x)
+  have := mul_le_mul_of_nonneg_left δ_le_one V_pos.le
+  linarith
+
 /-- The fluid sites fill at most the device. -/
 private theorem card_mul_le (h_pos : ∀ a, 0 < g.h a) (bounded : Bornology.IsBounded device.Ω)
     (inside : ∀ t, g.fluid t → g.tile o t ⊆ device.Ω) :
@@ -253,15 +275,7 @@ private theorem norm_siteRead_sub_le (h_pos : ∀ a, 0 < g.h a)
     placeIn_mem_closure_tile h_pos i.1 middle
   have filled (i : g.FluidSite) : (g.tile o i).Nonempty := nonempty_of_measureReal_ne_zero
     (μ := volume) (by rw [volume_tile h_pos]; exact V_pos.ne')
-  have p_le (i : g.FluidSite) : |p i| ≤ (∏ a, g.h a) * (W + 1) := by
-    obtain ⟨x, x_mem⟩ := filled i
-    have close := weighs.near i x x_mem
-    have size : |(∏ a, g.h a) * kernel.w rod x| ≤ (∏ a, g.h a) * W := by
-      rw [abs_mul, abs_of_pos V_pos]
-      exact mul_le_mul_of_nonneg_left (w_abs x) V_pos.le
-    have := abs_sub_abs_le_abs_sub (p i) ((∏ a, g.h a) * kernel.w rod x)
-    have := mul_le_mul_of_nonneg_left δ_le_one V_pos.le
-    linarith
+  have p_le := weighs.abs_le h_pos w_abs δ_le_one
   have mean (i : g.FluidSite) (b : Direction) (x : ℝ³) (x_mem : x ∈ g.tile o i) :
       |M (g.sideFace i b) - φ x b.1| ≤ 2 * η := by
     have part (y z : ℝ³) (close : dist y z ≤ ∑ a, g.h a) : |φ y b.1 - φ z b.1| ≤ η :=

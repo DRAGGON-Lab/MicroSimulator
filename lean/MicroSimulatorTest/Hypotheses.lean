@@ -576,6 +576,84 @@ example : closedBox.IsSolveOver 0 sealed nofun nofun 0 0 0 0 0 0 3 3 0 0 0 where
     simp [FluidGrid.force, unpushed, none]
   no_divergence := by simp
 
+/-- A cell that reads the whole of the box evenly. -/
+noncomputable def evenly : Kernel sealed where
+  w _ := sealed.Ω.indicator fun _ => 1 / 8
+  nonneg _ _ := Set.indicator_nonneg (fun _ _ => by norm_num) _
+  supported _ _ outside := Set.indicator_of_notMem outside _
+  integrable _ := (MeasureTheory.integrable_indicator_iff sealed.open_Ω.measurableSet).mpr
+    (MeasureTheory.integrableOn_const (isBounded_boxRegion _ _).measure_lt_top.ne)
+  integral_eq_one _ _ := by
+    have size : MeasureTheory.volume.real sealed.Ω = 8 := by
+      change (MeasureTheory.volume (boxRegion 0 fun _ => 2)).toReal = 8
+      rw [volume_boxRegion]
+      norm_num
+    rw [MeasureTheory.integral_indicator sealed.open_Ω.measurableSet,
+      MeasureTheory.setIntegral_const, size]
+    norm_num
+
+/-- Still water has no velocity and no gradient. -/
+theorem still_water : ∀ᵐ x ∂sealed.volume, (0 : sealed.VelocityField).fst x = 0 ∧
+    (0 : sealed.VelocityField).snd x = 0 := by
+  have velocity := MeasureTheory.Lp.coeFn_zero ℝ³ 2 sealed.volume
+  have gradient := MeasureTheory.Lp.coeFn_zero VelocityGradient 2 sealed.volume
+  exact velocity.and gradient
+
+/-- One cell in still water, which gives the fluid what it reads and is carried by it. -/
+noncomputable example : Stirring Unit ℝ sealed evenly 1 where
+  z _ := 0
+  u _ := 0
+  P _ := nofun
+  seen _ _ := 0
+  rod _ _ := rod
+  weight _ _ _ := 1 / 8
+  ζ _ _ := 1
+  give c _ φ := φ c
+  f _ _ φ := φ () 0
+  μ := 1
+  r := 1
+  L := 1
+  W := 1
+  least := 1
+  μ_pos := one_pos
+  r_pos := one_pos
+  L_nonneg := zero_le_one
+  W_nonneg := zero_le_one
+  least_pos := one_pos
+  seen_eq _ _ _ := by
+    rw [Kernel.read_eq, MeasureTheory.integral_congr_ae (g := 0)
+      (still_water.mono fun x same => by rw [same.1, smul_zero, Pi.zero_apply])]
+    simp
+  law := ⟨by simp, fun t _ => by simp⟩
+  continuous_rate := continuousOn_const
+  continuous_u := continuousOn_const
+  continuous_P := nofun
+  flow _ _ := {
+    clings := Submodule.zero_mem _
+    balance := ⟨0, ⟨contDiff_const, .zero, 0, nofun⟩, fun W _ => by
+      have there := sealed.restrict_volume ▸ MeasureTheory.ae_restrict_of_ae (s := sealed.Ω)
+        still_water
+      rw [MeasureTheory.integral_congr_ae (g := 0) (there.mono fun x same => by
+        rw [same.1, same.2]
+        simp [gradient])]
+      simp⟩ }
+  weight_eq _ _ _ _ _ _ inside := Set.indicator_of_mem inside fun _ => (1 / 8 : ℝ)
+  weight_le _ _ _ _ _ _ _ := by norm_num
+  weight_steady _ _ _ _ _ _ _ _ _ := by simp
+  weight_follows _ _ _ _ _ _ _ := by simp
+  ζ_ge _ _ _ _ _ := le_rfl
+  ζ_follows _ _ _ _ _ := by simp
+  give_follows _ _ _ _ φ c := by
+    rw [one_mul]
+    exact (norm_le_pi_norm (φ - fun _ => (0 : ℝ³)) c).trans
+      (le_add_of_nonneg_left (norm_nonneg (_ : ℝ)))
+  give_contracts _ _ _ _ _ _ := le_rfl
+  f_follows _ _ _ _ φ := by
+    rw [one_mul]
+    exact ((PiLp.norm_apply_le (φ () - 0) 0).trans
+      (norm_le_pi_norm (φ - fun _ => (0 : ℝ³)) ())).trans
+        (le_add_of_nonneg_left (norm_nonneg (_ : ℝ)))
+
 /-! ## Cells under flow -/
 
 /-- One cell that reads one unknown of the flow, held by friction and pushed by a contact. -/

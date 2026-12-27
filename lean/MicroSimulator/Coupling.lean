@@ -35,6 +35,7 @@ public import MicroSimulator.Coupling.Colony.MovingColony
 public import MicroSimulator.Coupling.Colony.MovingCourse
 public import MicroSimulator.Coupling.Colony.Convergence
 public import MicroSimulator.Coupling.Colony.SolvedFlow
+public import MicroSimulator.Coupling.Colony.StirredFlow
 public import MicroSimulator.Coupling.Colony.AboveLevels
 public import MicroSimulator.Coupling.Colony.BelowBound
 public import MicroSimulator.Coupling.Colony.AnsweringLevels
@@ -71,6 +72,7 @@ converge together. `Exchange.FlowReading` proves that what the cells of a run re
 corners approaches what those of the model read, and `Exchange.SiteWeights` that the weights by
 which they do are near those of the model. `Exchange.Lag` bounds the work of what the cells do by a
 velocity of the solve before, and `Exchange.LaggedFlow` proves that a solve forgets a share of that
-error. The rest is the exchange of momentum and solute between cells and grid, the force of the
-cells on the flow, and, in `CrowdAround`, how crowded each cell is.
+error. By these, `Colony.StirredFlow` proves that a colony converges together with a flow that it
+stirs around corners. The rest is the exchange of momentum and solute between cells and grid, the
+force of the cells on the flow, and, in `CrowdAround`, how crowded each cell is.
 -/
