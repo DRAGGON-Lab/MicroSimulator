@@ -223,7 +223,7 @@ private theorem fderiv_smul_apply (φ : ℝ³ → ℝ³) (p : ℝ³) (r : ℝ) (
 the velocity changes like its derivative over two spacings. -/
 private theorem abs_slopeOut_sub_le (laid : g.IsLaidOver o device axis P held)
     (h_pos : ∀ a, 0 < g.h a) (test : device.IsTestVelocity φ)
-    (normal : ∀ i, ∀ x ∈ device.port i, ∀ a ≠ axis i, device.n x a = 0) {η : ℝ} (η_nonneg : 0 ≤ η)
+    (lies : device.LiesAcross axis) {η : ℝ} (η_nonneg : 0 ≤ η)
     (linear : ∀ x y z, dist y x ≤ 2 * ∑ a, g.h a → dist z x ≤ 2 * ∑ a, g.h a →
       ‖φ z - φ y - fderiv ℝ φ x (z - y)‖ ≤ η * ‖z - y‖)
     (walled : ∀ x, g.IsNearWall device x → φ x = 0 ∧ fderiv ℝ φ x = 0)
@@ -364,10 +364,8 @@ private theorem abs_slopeOut_sub_le (laid : g.IsLaidOver o device axis P held)
     have two : ∑ a, g.h a ≤ 2 * ∑ a, g.h a := by linarith [(h_pos d.1).trans_le (most d.1)]
     have change := linear p (g.onFace o x (Function.update θ d.1 e)) (g.onFace o x θ)
       ((near _).trans two) ((near θ).trans two)
-    have stop : φ (g.onFace o x (Function.update θ d.1 e)) x.1 = 0 := by
-      obtain ⟨c, value⟩ := test.normal i _ (ends θ)
-      rw [value, PiLp.smul_apply, normal i _ (ends θ) x.1 (by rw [axis_eq]; exact across.symm),
-        smul_zero]
+    have stop : φ (g.onFace o x (Function.update θ d.1 e)) x.1 = 0 :=
+      test.apply_eq_zero lies (ends θ) (by rw [axis_eq]; exact across.symm)
     rw [step] at change
     have size : ‖(-(τ θ * g.h d.1)) • unitAxis d.1‖ ≤ g.h d.1 := by
       rw [norm_smul, PiLp.norm_single, norm_one, mul_one, Real.norm_eq_abs, abs_neg, abs_mul,
@@ -641,7 +639,7 @@ velocity, and by their imbalance, both as integrals over the device. The errors 
 force, and the solve add in proportion to `e²`. Whatever is left is at most `κ`. -/
 theorem exists_sum_sq_le [Finite σ] (bounded : Bornology.IsBounded device.Ω)
     (closed : ∀ i, IsCompact (device.port i))
-    (normal : ∀ i, ∀ x ∈ device.port i, ∀ a ≠ axis i, device.n x a = 0) {d : ℝ³ → ℝ} {s : ℝ³ → ℝ³}
+    (lies : device.LiesAcross axis) {d : ℝ³ → ℝ} {s : ℝ³ → ℝ³}
     (continuous_d : ContinuousOn d (closure device.Ω))
     (continuous_s : ContinuousOn s (closure device.Ω)) (fields : device.Smoothed axis P φ S π)
     {H κ : ℝ} (H_pos : 0 < H) (κ_pos : 0 < κ) :
@@ -777,7 +775,7 @@ theorem exists_sum_sq_le [Finite σ] (bounded : Bornology.IsBounded device.Ω)
       have none : τ x b = 0 := stress.free x b carries own.1 unheld
       rw [none, abs_zero]
       positivity
-    have slope := abs_slopeOut_sub_le laid h_pos fields.test normal η_pos.le
+    have slope := abs_slopeOut_sub_le laid h_pos fields.test lies η_pos.le
       (fun x y z y_mem z_mem => linear_φ x y z (by linarith) (by linarith))
       (fun x ⟨w, w_mem, close⟩ => walled w w_mem x (by linarith)) carries b
       fun none same => own ⟨none, same⟩

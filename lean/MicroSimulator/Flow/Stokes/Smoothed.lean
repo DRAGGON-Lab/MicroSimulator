@@ -101,6 +101,32 @@ structure Smoothed (axis : σ → Fin 3) (P : σ → ℝ) (φ : ℝ³ → ℝ³)
   /-- the pressure stands at that of each port near it -/
   pressure : device.untied.IsTestSolute P π
 
+variable (device) in
+/-- **Ports that lie across the axes** `axis`: the normal of each is along its axis, wherever it
+does not touch a wall. At an edge that a port shares with a wall the normal may be any. -/
+def LiesAcross (axis : σ → Fin 3) : Prop :=
+  ∀ i, ∀ x ∈ device.port i, x ∉ closure device.wall →
+    ∃ k : ℝ, (EuclideanSpace.single (axis i) 1 : ℝ³) = k • device.n x
+
+/-- A test velocity runs along the axis of a port. -/
+theorem IsTestVelocity.apply_eq_zero {axis : σ → Fin 3} {φ : ℝ³ → ℝ³}
+    (test : device.IsTestVelocity φ)
+    (lies : device.LiesAcross axis) {i : σ} {x : ℝ³} (x_mem : x ∈ device.port i) {a : Fin 3}
+    (ne : a ≠ axis i) : φ x a = 0 := by
+  by_cases walled : x ∈ closure device.wall
+  · have none : φ x = 0 := image_eq_zero_of_notMem_tsupport fun near =>
+      disjoint_left.mp test.no_slip near walled
+    simp [none]
+  obtain ⟨k, k_eq⟩ := lies i x x_mem walled
+  obtain ⟨e, e_eq⟩ := test.normal i x x_mem
+  have along := congrArg (· a) k_eq
+  have unit := congrArg (· (axis i)) k_eq
+  have k_ne : k ≠ 0 := by
+    rintro rfl
+    simp at unit
+  have level : device.n x a = 0 := by simpa [ne, k_ne] using along
+  rw [e_eq, PiLp.smul_apply, level, smul_zero]
+
 /-- **What holds near each place of a compact port holds near the port**, at one distance for
 all. -/
 theorem exists_near_port [Finite σ] (closed : ∀ i, IsCompact (device.port i)) {Q : σ → ℝ³ → Prop}

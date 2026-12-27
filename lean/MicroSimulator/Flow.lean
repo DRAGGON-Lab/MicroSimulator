@@ -42,11 +42,16 @@ public import MicroSimulator.Flow.Steady.Resistance
 public import MicroSimulator.Flow.Steady.Slab
 public import MicroSimulator.Flow.Steady.Straight
 public import MicroSimulator.Flow.Stokes.ChannelFields
+public import MicroSimulator.Flow.Stokes.Displaced
 public import MicroSimulator.Flow.Stokes.Equation
+public import MicroSimulator.Flow.Stokes.Mirror
 public import MicroSimulator.Flow.Stokes.PipePoiseuille
+public import MicroSimulator.Flow.Stokes.Rooms
 public import MicroSimulator.Flow.Stokes.Sheltered
+public import MicroSimulator.Flow.Stokes.Smear
 public import MicroSimulator.Flow.Stokes.Smoothed
 public import MicroSimulator.Flow.Stokes.Snug
+public import MicroSimulator.Flow.Stokes.Squeeze
 public import MicroSimulator.Flow.Stokes.Tube
 public import MicroSimulator.Flow.Stokes.Viscous
 public import MicroSimulator.Flow.Stokes.WeakFlow
@@ -64,7 +69,10 @@ Where two walls meet at an edge that points into the fluid the flow is not smoot
 Its error is a stress between the faces, `Stress`, whose squares add up to integrals over the
 device, `Tiles`. `Stokes.Snug` proves that such fields come near every weak flow, `Stokes.WeakFlow`,
 if one property of the device holds, and `Resolved.WeakConvergence` concludes that the solver
-converges to it.
+converges to it. A device has the property if its walls can be drawn off the fluid,
+`Stokes.Squeeze`: a motion is continued through the ports, `Mirror`, read at places that are moved a
+little, `Displaced`, and smoothed, `Smear`. `Stokes.Rooms` shows this for a straight channel and for
+a channel with rooms at its sides.
 
 `Steady` proves that ports drive one steady flow through any device. `Resistance` is what holds the
 fluid back, with the motions that it admits, and `Balance` the flow that a force drives against it.

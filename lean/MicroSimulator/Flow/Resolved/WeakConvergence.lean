@@ -35,7 +35,7 @@ most `ε`, and what the errors `e` of the drag, the force, and the solve add, in
 `e²`. -/
 theorem converges_to_weak_flow [Finite σ] (snug : device.IsSnug axis)
     (bounded : Bornology.IsBounded device.Ω) (closed : ∀ i, IsCompact (device.port i))
-    (normal : ∀ i, ∀ x ∈ device.port i, ∀ a ≠ axis i, device.n x a = 0) {d : ℝ³ → ℝ} {s : ℝ³ → ℝ³}
+    (lies : device.LiesAcross axis) {d : ℝ³ → ℝ} {s : ℝ³ → ℝ³}
     (continuous_d : ContinuousOn d (closure device.Ω))
     (continuous_s : ContinuousOn s (closure device.Ω)) {u : device.VelocityField}
     (flow : device.IsWeakFlow P d s u) {H : ℝ} (H_pos : 0 < H) :
@@ -59,7 +59,7 @@ theorem converges_to_weak_flow [Finite σ] (snug : device.IsSnug axis)
     field_simp
   obtain ⟨φ, S, π, fields, near, failed, apart⟩ :=
     flow.exists_smoothed snug bounded continuous_d continuous_s r_pos
-  obtain ⟨δ, δ_pos, solved⟩ := exists_sum_sq_le bounded closed normal continuous_d continuous_s
+  obtain ⟨δ, δ_pos, solved⟩ := exists_sum_sq_le bounded closed lies continuous_d continuous_s
     fields H_pos (half_pos ε_pos)
   refine ⟨φ, fields.test, near.trans (min_le_left _ _), δ, δ_pos,
     fun {_ _ _ _ _ e _ _} e_nonneg solve => (solved e_nonneg solve).trans ?_⟩
