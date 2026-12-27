@@ -263,12 +263,13 @@ private theorem sum_abs_taken_le {C ι : Type*} [Fintype C] [Fintype ι] {t t' h
     mul_div_assoc]
   exact mul_le_of_le_one_right δ_nonneg (div_self_le_one _)
 
-/-- **The signals of a run are those that a `Hearing` asks for**, under the same conditions. -/
+/-- **The signals of a run are those that a `Hearing` asks for**, under the same conditions. The
+levels in the last step may be off by `Λ`. -/
 theorem IsRun.sounds (run : IsRun record axis o behind H G R α D₁ d Δt) (same : alike.HasRadii)
     {hearing : Hearing (σ := ℕ) (κ := Fin model.names.signals) cells}
     (spreads_eq : hearing.spreads = spreadsAt) (near_eq : hearing.near = nearAt)
     (releases_eq : hearing.releases = releasesAt) (takes_eq : hearing.takes = takesAt)
-    (loses_eq : hearing.loses = losesAt) {M δ d' : ℝ} (δ_nonneg : 0 ≤ δ)
+    (loses_eq : hearing.loses = losesAt) {M δ d' Λ : ℝ} (δ_nonneg : 0 ≤ δ)
     (d_le : d + (Fintype.card start.alive + 1) * δ ≤ d') (d_le₀ : 2 * d ≤ d')
     (small : d ≤ α / 2) (ends : record.N * Δt ≤ T) (near : alike.SoundsNear M δ)
     (within : ∀ t ∈ Icc 0 T, ∀ y, ‖y - cells.z t‖ ≤ cells.r → ‖y‖ ≤ M)
@@ -278,8 +279,8 @@ theorem IsRun.sounds (run : IsRun record axis o behind H G R α D₁ d Δt) (sam
     (stand : ∀ n < record.N, ‖record.Z n - cells.z (n * Δt)‖ ≤ cells.r → ∀ k i,
       |portsOf alike.state k (alike.t + (n + 1 : ℕ) * Δt) (record.Z n) i -
         hearing.level k ((n + 1 : ℕ) * Δt) i| ≤
-          δ + hearing.rate * ‖record.Z n - cells.z (n * Δt)‖) :
-    ∃ grid D, hearing.IsRun g o behind (α / 2) D₁ d' Δt record.N record.U record.Z record.hear
+          δ + hearing.rate * ‖record.Z n - cells.z (n * Δt)‖ + if n + 1 = record.N then Λ else 0) :
+    ∃ grid D, hearing.IsRun g o behind (α / 2) D₁ d' Λ Δt record.N record.U record.Z record.hear
       record.w record.m record.lam record.c grid D record.ℓ := by
   obtain ⟨grid, D, upwind⟩ := run.exists_upwind small
   have more : 0 ≤ Fintype.card start.alive * δ := by positivity
@@ -323,7 +324,7 @@ theorem IsRun.sounds (run : IsRun record axis o behind H G R α D₁ d Δt) (sam
   exact ⟨grid, D, {
     backs := run.backs
     begins := begins
-    c_nonneg := run.c_nonneg
+    c_nonneg := fun n n_lt => run.c_nonneg n n_lt.le
     weighs := fun n n_lt _ j => by
       rw [near_eq, ← same.nearAt_eq]
       exact (run.near n n_lt j).mono run.h_pos d_le'

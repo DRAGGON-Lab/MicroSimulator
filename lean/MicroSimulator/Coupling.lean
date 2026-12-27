@@ -36,6 +36,7 @@ public import MicroSimulator.Coupling.History.OneHistory
 public import MicroSimulator.Coupling.History.Ruled
 public import MicroSimulator.Coupling.History.Change
 public import MicroSimulator.Coupling.History.Division
+public import MicroSimulator.Coupling.Corners.Burst
 public import MicroSimulator.Coupling.Corners.Companion
 public import MicroSimulator.Coupling.Corners.CourseMean
 public import MicroSimulator.Coupling.Corners.CourseStep
@@ -58,6 +59,7 @@ public import MicroSimulator.Coupling.Colony.StirredFlow
 public import MicroSimulator.Coupling.Colony.Hearing
 public import MicroSimulator.Coupling.Colony.HeardRun
 public import MicroSimulator.Coupling.Colony.HeardConvergence
+public import MicroSimulator.Coupling.Colony.LastStep
 public import MicroSimulator.Coupling.Colony.AboveLevels
 public import MicroSimulator.Coupling.Colony.BelowBound
 public import MicroSimulator.Coupling.Colony.AnsweringLevels

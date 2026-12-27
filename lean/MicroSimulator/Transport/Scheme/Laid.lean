@@ -100,7 +100,7 @@ variable {grid : TransportGrid ι} {behind : ι → Direction → Behind ι σ}
 
 open Classical in
 /-- What two sites exchange is what passes through the side they share, if they share one. -/
-private theorem pair_eq (laid : IsLaid grid behind D h w lam) (c : ι → ℝ) (i j : ι) :
+theorem pair_eq (laid : IsLaid grid behind D h w lam) (c : ι → ℝ) (i j : ι) :
     grid.k i j * (c j - c i) - grid.upwindFlux c i j =
       ∑ d, if behind i d = .site j then sideRate (D i d) (h d.1) (w i d) (c i) (c j) else 0 := by
   unfold TransportGrid.upwindFlux

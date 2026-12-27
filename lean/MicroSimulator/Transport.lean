@@ -12,6 +12,7 @@ public import MicroSimulator.Transport.Scheme.Consistency
 public import MicroSimulator.Transport.Scheme.Laid
 public import MicroSimulator.Transport.Scheme.LaidLattice
 public import MicroSimulator.Transport.Scheme.Levels
+public import MicroSimulator.Transport.Scheme.Burst
 public import MicroSimulator.Transport.Scheme.SideDefect
 public import MicroSimulator.Transport.Scheme.Convergence
 public import MicroSimulator.Transport.Scheme.Jacobi

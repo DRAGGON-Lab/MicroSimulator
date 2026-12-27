@@ -1,6 +1,7 @@
 module
 
 public import MicroSimulator.Coupling.Colony.HeardRun /- IsRun -/
+public import MicroSimulator.Coupling.Corners.Burst /- sum_sq_sideVelocity_le -/
 public import MicroSimulator.Coupling.Corners.Companion /- exists_companion -/
 public import MicroSimulator.Transport.Scheme.Levels /- exists_releveled -/
 
@@ -318,7 +319,9 @@ in a device that suits the flow, which may have corners, and between events. The
 is near the model at every step. Its cells are within `ε` of those of the model, and so are its
 signals by amount and what the cells hear of them. What the cells read of the flow is as near but
 for a part that comes from what the first solve was fed, and that falls by the factor `q` with every
-solve. None of these readings is greater than `R₀`, and of greater ones nothing is asked. -/
+solve. None of these readings is greater than `R₀`, and of greater ones nothing is asked. The levels
+at the ports are right in every step. The velocities on the sides have a mean square of at most
+`Y`. -/
 theorem converges [CompleteSpace E] (hearing : Hearing cells)
     (suits : cells.grip.Suits device axis) (tight : device.IsTight)
     (alone : device.reservoirs = .none device.port)
@@ -328,7 +331,7 @@ theorem converges [CompleteSpace E] (hearing : Hearing cells)
     (apart : ∀ i k, i ≠ k → Disjoint (device.port i) (device.port k))
     (lies : device.LiesAcross axis) (T_pos : 0 < T) {H G α D₁ : ℝ} (H_pos : 0 < H)
     (α_pos : 0 < α) :
-    ∃ q ≥ 0, q < 1 ∧ ∃ B ≥ 0, ∃ R₀, ∀ ε > 0, ∃ d₀ > 0, ∀ {g : FluidGrid ℝ} {o : ℝ³}
+    ∃ q ≥ 0, q < 1 ∧ ∃ B ≥ 0, ∃ R₀, ∀ ε > 0, ∃ Y ≥ 0, ∃ d₀ > 0, ∀ {g : FluidGrid ℝ} {o : ℝ³}
       {held : ℕ → g.shape.Face → ℝ} {p : ℕ → J → g.FluidSite → ℝ}
       {behind : g.FluidSite → Direction → Behind g.FluidSite σ} {d Δt : ℝ} {N : ℕ}
       {fed : ℕ → J → ℝ³} {U : ℕ → g.shape.Face → ℝ} {Q : ℕ → g.shape.Sites → ℝ} {Z : ℕ → E}
@@ -336,13 +339,14 @@ theorem converges [CompleteSpace E] (hearing : Hearing cells)
       {grid : ℕ → κ → TransportGrid g.FluidSite} {D : ℕ → κ → g.FluidSite → Direction → ℝ}
       {ℓ : ℕ → κ → σ → ℝ},
         d ≤ d₀ → cells.IsRun axis g o held p H G R₀ d Δt N fed U Q Z hear →
-          hearing.IsRun g o behind α D₁ d Δt N U Z hear w m lam c grid D ℓ → ∀ n ≤ N,
+          hearing.IsRun g o behind α D₁ d 0 Δt N U Z hear w m lam c grid D ℓ → ∀ n ≤ N,
             ‖Z n - cells.z (n * Δt)‖ ≤ ε ∧
               (n < N →
                 ‖(fun c => g.siteRead (p n c) (U n)) - cells.seen (n * Δt)‖ ≤ ε + B * q ^ n) ∧
                 (∀ k, (∏ a, g.h a) * ∑ i,
                   |c n k i - g.siteMean o (hearing.p k (n * Δt)).fst i| ≤ ε) ∧
-                  ‖hear n - cells.heard (n * Δt)‖ ≤ ε := by
+                  ‖hear n - cells.heard (n * Δt)‖ ≤ ε ∧
+                  (n < N → (∏ a, g.h a) * ∑ i, ∑ s, g.sideVelocity (U n) i s ^ 2 ≤ Y) := by
   have T_nonneg := T_pos.le
   have finite : volume device.Ω ≠ ⊤ := bounded.measure_lt_top.ne
   obtain ⟨S₀, S₀_le⟩ := isCompact_Icc.exists_bound_of_continuousOn
@@ -403,7 +407,9 @@ theorem converges [CompleteSpace E] (hearing : Hearing cells)
   obtain ⟨δ₄, δ₄_pos, δ₄_le⟩ := exists_least δ₃_pos
   let δ₅ : ℝ := min (1 / 2) (ν / (X * (V + 1)))
   have δ₅_pos : 0 < δ₅ := by positivity
-  refine ⟨min (min (min ν d₁) (min (min d₃ δ₁) (min δ₂ δ₄))) δ₅, by positivity, fun {g o held p
+  obtain ⟨A₀, A₀_nonneg, Φ_le⟩ := family.bounded
+  refine ⟨4 * (K * (A + ε') ^ 2) + 12 * A₀ ^ 2 * V, by positivity,
+    min (min (min ν d₁) (min (min d₃ δ₁) (min δ₂ δ₄))) δ₅, by positivity, fun {g o held p
     behind d Δt N fed U Q Z hear w m lam c grid D ℓ} d_le run sound => ?_⟩
   have ⟨d_le, d_le_δ₅⟩ := le_min_iff.mp d_le
   have below := le_min_iff.mp d_le
@@ -485,7 +491,8 @@ theorem converges [CompleteSpace E] (hearing : Hearing cells)
       (fun n n_lt => (sound.carries n (n_lt.trans_le N'_le) (near' n_lt) k).conserves)
       (δ := fun n => d + R * partialSups b n)
       (fun n n_lt p => (sound.levels n (n_lt.trans_le N'_le) (near' n_lt) k p).trans
-        (add_le_add_right (mul_le_mul_of_nonneg_left (le_partialSups b n) R_nonneg) _))
+        ((congrArg _ (ite_self _)).trans (add_zero _) |>.trans_le (add_le_add_right
+          (mul_le_mul_of_nonneg_left (le_partialSups b n) R_nonneg) _)))
       (fun n n' le => add_le_add_right (mul_le_mul_of_nonneg_left ((partialSups b).monotone le)
         R_nonneg) _) (add_nonneg d_nonneg (mul_nonneg R_nonneg (most_nonneg 0)))
       fun n n_lt => (companion k n n_lt).1
@@ -662,12 +669,18 @@ theorem converges [CompleteSpace E] (hearing : Hearing cells)
   intro n n_le
   obtain ⟨b_le, a_le, signals, hears⟩ := all N le_rfl n n_le
   refine ⟨b_le.trans parts.1, fun n_lt => (reads n n_lt (b_le.trans ε'_le_r')).trans ?_,
-    fun k => ?_, hears.trans parts.2.2.2⟩
+    fun k => ?_, hears.trans parts.2.2.2, fun n_lt => ?_⟩
   · have one := mul_le_mul_of_nonneg_left (add_le_add a_le b_le) K_nonneg
     have two : min ν e₀ ≤ ε' := (min_le_left _ _).trans ν_le_ε'
     change K * (a n + b n) + _ ≤ _
     linarith [parts.2.2.1]
   · exact (sum_abs_sub_siteMean_le h_pos ((hearing.integrable_p alone bounded _ k).mono_set
       (filled_subset inside))).trans ((signals k).trans parts.2.1)
+  · obtain ⟨ψ, ψ_mem, -, -, pace⟩ := velocities n n_lt (b_le.trans ε'_le_r')
+    refine sum_sq_sideVelocity_le h_pos bounded inside (Φ_le ψ ψ_mem) (pace.trans ?_)
+    have share : q' ^ n * A ≤ A :=
+      mul_le_of_le_one_left A_nonneg (pow_le_one₀ q'_nonneg q'_lt.le)
+    exact mul_le_mul_of_nonneg_left
+      (pow_le_pow_left₀ (a_nonneg n) (a_le.trans (by linarith)) 2) K_nonneg
 
 end MicroSimulator.Hearing

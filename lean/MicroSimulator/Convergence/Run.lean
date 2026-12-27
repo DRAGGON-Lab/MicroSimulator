@@ -215,7 +215,7 @@ theorem exists_run_near_signals {axis : ℕ → Fin 3} {a b : ℝ} (sound : mode
         model.isCompact_port (fun _ _ => disjoint_ports sound) lies T_pos (G := G) (D₁ := D₁)
           H_pos (half_pos α_pos)
   refine ⟨q, q_nonneg, q_lt, B, B_nonneg, R, fun ε ε_pos => ?_⟩
-  obtain ⟨d', d'_pos, near⟩ := near ε ε_pos
+  obtain ⟨_, _, d', d'_pos, near⟩ := near ε ε_pos
   -- the numbers and what is heard have a bound
   obtain ⟨A, z_le⟩ := isCompact_Icc.exists_bound_of_continuousOn z_continuous
   obtain ⟨C, h_le⟩ := isCompact_Icc.exists_bound_of_continuousOn hears
@@ -283,7 +283,7 @@ theorem exists_run_near_signals {axis : ℕ → Fin 3} {a b : ℝ} (sound : mode
         simp only [Pi.smul_apply, smul_eq_mul]
         rw [← mul_sub, abs_mul, abs_of_pos (inv_pos.mpr μ_pos), inv_mul_le_iff₀ μ_pos]
         exact this
-  obtain ⟨grid, D, sounds⟩ := run.sounds (d' := d') same spreads_eq near_eq releases_eq
+  obtain ⟨grid, D, sounds⟩ := run.sounds (d' := d') (Λ := 0) same spreads_eq near_eq releases_eq
     takes_eq loses_eq δ_pos.le (by linarith) (by linarith)
     (d_le.trans ((min_le_left _ _).trans (min_le_right _ _))) lasts (soundsNear same) within within'
     (fun k => by
@@ -314,10 +314,11 @@ theorem exists_run_near_signals {axis : ℕ → Fin 3} {a b : ℝ} (sound : mode
         (portsOf start k (alike.t + (n + 1 : ℕ) * Δt) (numbersOf (motion.cell (n * Δt))) i)
         (portsOf start k (start.t + (n + 1 : ℕ) * Δt)
           (numbersOf (motion.cell ((n + 1 : ℕ) * Δt))) i)
+      rw [ite_self]
       linarith
   intro n n_le
   have all := near le_rfl stirs sounds n n_le
   rw [z_eq, seen_eq, p_eq, heard_eq] at all
-  exact all
+  exact ⟨all.1, all.2.1, all.2.2.1, all.2.2.2.1⟩
 
 end MicroSimulator.Model

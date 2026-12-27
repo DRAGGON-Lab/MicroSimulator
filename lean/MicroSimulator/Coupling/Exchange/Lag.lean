@@ -248,7 +248,7 @@ theorem sum_mul_sidesPush_le (nonneg : ∀ c t, 0 ≤ p c t) (ζ_nonneg : ∀ c,
 variable {σ : Type*} {device : Device σ} {axis : σ → Fin 3}
 
 /-- The layer beside the ports fills as little as one likes. -/
-private theorem exists_layer_le (bounded : Bornology.IsBounded device.Ω)
+theorem exists_layer_le (bounded : Bornology.IsBounded device.Ω)
     (few : {i | (device.port i).Nonempty}.Finite) (closed : ∀ i, IsCompact (device.port i)) {ε : ℝ}
     (ε_pos : 0 < ε) : ∃ δ > 0, ∀ r, 0 < r → r ≤ δ →
       (volume.restrict device.Ω).real (Metric.cthickening r (⋃ i, device.port i)) ≤ ε := by
@@ -280,7 +280,7 @@ private theorem exists_layer_le (bounded : Bornology.IsBounded device.Ω)
   linarith
 
 /-- Sites whose boxes lie in a set are no more than fill it. -/
-private theorem card_mul_le_of_subset {o : ℝ³} (h_pos : ∀ a, 0 < g.h a)
+theorem card_mul_le_of_subset {o : ℝ³} (h_pos : ∀ a, 0 < g.h a)
     (bounded : Bornology.IsBounded device.Ω) (inside : ∀ t, g.fluid t → g.tile o t ⊆ device.Ω)
     {A : Set ℝ³} (T : Finset g.FluidSite) (within : ∀ t ∈ T, g.tile o t ⊆ A) :
     (T.card : ℝ) * ∏ a, g.h a ≤ (volume.restrict device.Ω).real A := by

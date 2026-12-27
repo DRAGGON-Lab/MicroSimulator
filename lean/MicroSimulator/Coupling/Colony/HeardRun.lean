@@ -37,9 +37,10 @@ noncomputable def madeAt (hearing : Hearing cells) (g : FluidGrid ℝ) (k : κ) 
 /-- **A run of the signals** over `N` steps of length `Δt`, with errors of at most `d`, beside cells
 with the states `Z n`, in the velocities `U n`. The cells weigh the sites by `q n` and hear
 `hear n`. The release is `m n`, the loss `lam n`, the levels at the ports
-`ℓ n`, and the concentrations are `c n`. -/
+`ℓ n`, and the concentrations are `c n`. In the last step the levels may be off by `Λ` besides,
+since the schedule of a port may jump there. -/
 structure IsRun (hearing : Hearing cells) (g : FluidGrid ℝ) (o : ℝ³)
-    (behind : g.FluidSite → Direction → Behind g.FluidSite σ) (α D₁ d Δt : ℝ) (N : ℕ)
+    (behind : g.FluidSite → Direction → Behind g.FluidSite σ) (α D₁ d Λ Δt : ℝ) (N : ℕ)
     (U : ℕ → g.shape.Face → ℝ) (Z : ℕ → E) (hear : ℕ → C → κ → ℝ) (q : ℕ → C → g.FluidSite → ℝ)
     (m lam c : ℕ → κ → g.FluidSite → ℝ) (grid : ℕ → κ → TransportGrid g.FluidSite)
     (D : ℕ → κ → g.FluidSite → Direction → ℝ) (ℓ : ℕ → κ → σ → ℝ) : Prop where
@@ -48,7 +49,7 @@ structure IsRun (hearing : Hearing cells) (g : FluidGrid ℝ) (o : ℝ³)
   /-- the signals begin near those of the model -/
   begins : ∀ k, (∏ a, g.h a) * ∑ i : g.FluidSite, |c 0 k i - g.siteMean o (hearing.p k 0).fst i| ≤ d
   /-- no concentration is negative -/
-  c_nonneg : ∀ n ≤ N, ∀ k i, 0 ≤ c n k i
+  c_nonneg : ∀ n < N, ∀ k i, 0 ≤ c n k i
   /-- the cells weigh the sites by their weights -/
   weighs : ∀ n ≤ N, ‖Z n - cells.z (n * Δt)‖ ≤ cells.r → ∀ j,
     g.Weighs o device (hearing.near j (Z n)) d (q n j)
@@ -70,7 +71,7 @@ structure IsRun (hearing : Hearing cells) (g : FluidGrid ℝ) (o : ℝ³)
   /-- the ports have nearly their levels, which may follow the cells through the flow -/
   levels : ∀ n < N, ‖Z n - cells.z (n * Δt)‖ ≤ cells.r → ∀ k p,
     |ℓ n k p - hearing.level k ((n + 1 : ℕ) * Δt) p| ≤
-      d + hearing.rate * ‖Z n - cells.z (n * Δt)‖
+      d + hearing.rate * ‖Z n - cells.z (n * Δt)‖ + if n + 1 = N then Λ else 0
   /-- each step is solved but for a small amount -/
   steps : ∀ n < N, ‖Z n - cells.z (n * Δt)‖ ≤ cells.r →
     ‖hear n - cells.heard (n * Δt)‖ ≤ cells.r → ∀ k, (∏ a, g.h a) * ∑ i, |c (n + 1) k i -
@@ -81,13 +82,13 @@ structure IsRun (hearing : Hearing cells) (g : FluidGrid ℝ) (o : ℝ³)
 namespace IsRun
 
 variable {g : FluidGrid ℝ} {o : ℝ³} {behind : g.FluidSite → Direction → Behind g.FluidSite σ}
-  {α D₁ d Δt : ℝ} {N : ℕ} {U : ℕ → g.shape.Face → ℝ} {Z : ℕ → E} {hear : ℕ → C → κ → ℝ}
+  {α D₁ d Λ Δt : ℝ} {N : ℕ} {U : ℕ → g.shape.Face → ℝ} {Z : ℕ → E} {hear : ℕ → C → κ → ℝ}
   {q : ℕ → C → g.FluidSite → ℝ} {m lam c : ℕ → κ → g.FluidSite → ℝ}
   {grid : ℕ → κ → TransportGrid g.FluidSite} {D : ℕ → κ → g.FluidSite → Direction → ℝ}
   {ℓ : ℕ → κ → σ → ℝ}
 
 /-- A step carries a signal by a diffusivity near that of the model. -/
-theorem carries_near (run : hearing.IsRun g o behind α D₁ d Δt N U Z hear q m lam c grid D ℓ)
+theorem carries_near (run : hearing.IsRun g o behind α D₁ d Λ Δt N U Z hear q m lam c grid D ℓ)
     (h_pos : ∀ a, 0 < g.h a) (inside : ∀ t, g.fluid t → g.tile o t ⊆ device.Ω) {n : ℕ}
     (n_lt : n < N) (t_mem : (n : ℝ) * Δt ∈ Icc 0 T)
     (near : ‖Z n - cells.z (n * Δt)‖ ≤ cells.r) (k : κ) :
@@ -146,7 +147,7 @@ private theorem siteMean_add_spread_mul (h_pos : ∀ a, 0 < g.h a) {f φ : ℝ³
   rw [siteMean, siteMean, setAverage_eq, setAverage_eq, same]
 
 /-- **What the cells of a run hear** is off by as much as their state and the signals. -/
-theorem norm_hear_sub_le (run : hearing.IsRun g o behind α D₁ d Δt N U Z hear q m lam c grid D ℓ)
+theorem norm_hear_sub_le (run : hearing.IsRun g o behind α D₁ d Λ Δt N U Z hear q m lam c grid D ℓ)
     (alone : device.reservoirs = .none device.port) (bounded : Bornology.IsBounded device.Ω)
     (h_pos : ∀ a, 0 < g.h a) (inside : ∀ t, g.fluid t → g.tile o t ⊆ device.Ω) (d_nonneg : 0 ≤ d)
     (d_le : d ≤ 1) {n : ℕ} (n_le : n ≤ N) (t_mem : (n : ℝ) * Δt ∈ Icc 0 T)
@@ -196,7 +197,7 @@ theorem norm_hear_sub_le (run : hearing.IsRun g o behind α D₁ d Δt N U Z hea
 /-- **What a step makes of a signal** is what the model makes of it over the step, where the loss
 acts on a field `φ` near the signal. It is off by as much as the state, what is heard, and the
 signal are, and by a small amount `ω`, by which the model may change over the step. -/
-theorem made_sub_le (run : hearing.IsRun g o behind α D₁ d Δt N U Z hear q m lam c grid D ℓ)
+theorem made_sub_le (run : hearing.IsRun g o behind α D₁ d Λ Δt N U Z hear q m lam c grid D ℓ)
     (alone : device.reservoirs = .none device.port) (bounded : Bornology.IsBounded device.Ω)
     {K : ℝ} (made : ∀ {k : κ} {t : ℝ}, t ∈ Icc 0 T →
       ∀ {G : Set ℝ³}, MeasurableSet G → G ⊆ device.Ω → ∀ {d : ℝ}, 0 ≤ d → d ≤ 1 →
@@ -235,7 +236,7 @@ theorem made_sub_le (run : hearing.IsRun g o behind α D₁ d Δt N U Z hear q m
   have hear_nonneg : 0 ≤ hear n := fun j k => by
     rw [run.hears n n_lt.le j k]
     exact Finset.sum_nonneg fun i _ =>
-      mul_nonneg (run.q_nonneg n n_lt.le j i) (run.c_nonneg n n_lt.le k i)
+      mul_nonneg (run.q_nonneg n n_lt.le j i) (run.c_nonneg n n_lt k i)
   have here := made (k := k) t_mem (measurableSet_filled (g := g) (o := o)) (filled_subset inside)
     d_nonneg d_le near hear_nonneg hears (m := g.spread o (m n k)) (ℓ := g.spread o (lam n k))
     (c := g.spread o (c n k)) (φ := φ) (w := fun j => g.spread o fun i => q n j i / ∏ a, g.h a)
@@ -287,7 +288,7 @@ theorem made_sub_le (run : hearing.IsRun g o behind α D₁ d Δt N U Z hear q m
 
 /-- **What a step adds to the difference of two runs** by amount is what they are made by besides,
 over the time of the step. -/
-theorem amount_step_le (run : hearing.IsRun g o behind α D₁ d Δt N U Z hear q m lam c grid D ℓ)
+theorem amount_step_le (run : hearing.IsRun g o behind α D₁ d Λ Δt N U Z hear q m lam c grid D ℓ)
     (h_pos : ∀ a, 0 < g.h a) (Δt_nonneg : 0 ≤ Δt) {n : ℕ} (n_lt : n < N)
     (near : ‖Z n - cells.z (n * Δt)‖ ≤ cells.r)
     (hears : ‖hear n - cells.heard (n * Δt)‖ ≤ cells.r) (k : κ)
