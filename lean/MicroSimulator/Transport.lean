@@ -20,6 +20,7 @@ public import MicroSimulator.Transport.Evolution.Stretches
 public import MicroSimulator.Transport.Evolution.Cutoff
 public import MicroSimulator.Transport.Evolution.Nearby
 public import MicroSimulator.Transport.Evolution.WeakLaw
+public import MicroSimulator.Transport.Evolution.WeakBlocks
 public import MicroSimulator.Transport.Evolution.WeakContinuity
 public import MicroSimulator.Transport.Evolution.WeakExistence
 public import MicroSimulator.Transport.Evolution.Limits
@@ -67,7 +68,8 @@ A signal that spreads while cells change it is described in two parts, and the f
 signal in a device. `WeakLaw` states a law of change against test fields, for any space of states,
 and proves the inequality from which the balance of energy follows. `WeakContinuity` proves that
 what changes weakly is continuous in time, and `WeakExistence` that a law whose form controls the
-gradient has a solution from every start. `Solutes` is the space of concentrations with which a
+gradient has a solution from every start. `WeakBlocks` cuts such a law into finitely many blocks of
+time with a steady balance in each. `Solutes` is the space of concentrations with which a
 device tests a signal, and `Apart` finds one that stands at any levels in ports kept apart. `Cut`
 makes a test field of the positive part of a concentration. `Overflow` says what a flow draws from
 the reservoirs behind the ports and what runs over, and `Fed` what fresh liquid brings into them.

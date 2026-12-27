@@ -3,6 +3,7 @@ module
 public import MicroSimulator.Foundations.Calculus
 public import MicroSimulator.Foundations.Compact
 public import MicroSimulator.Foundations.Coordinates
+public import MicroSimulator.Foundations.Hats
 public import MicroSimulator.Foundations.Integrates
 public import MicroSimulator.Foundations.Iterated
 public import MicroSimulator.Foundations.LateError
@@ -14,6 +15,7 @@ public import MicroSimulator.Foundations.Resisted
 public import MicroSimulator.Foundations.Stages
 public import MicroSimulator.Foundations.Steady
 public import MicroSimulator.Foundations.WeightedGraph
+public import MicroSimulator.Foundations.Windows
 
 /-!
 # Foundations
@@ -28,4 +30,6 @@ argument does, as long as that is bounded, and `LocallyLipschitz` what does so n
 `Resisted` is the one motion at which a force and a resistance balance. `OneStep` bounds the error
 of a method that advances a quantity one step at a time, `LateError` that of one that also feeds on
 an error of the step before, and `Stages` that of one whose quantity jumps at events on the way.
+`Windows` proves that the means of a quantity over short windows of time come near it, and `Hats`
+gives the weights of a state that goes along a line from the end of each block of time to the next.
 -/

@@ -1,6 +1,8 @@
 module
 
 public import MicroSimulator.Coupling.Corners.Tight /- IsTight, IsTestFlux -/
+public import MicroSimulator.Flow.Stokes.Sheltered /- setIntegral_mul_div_add_eq_zero -/
+public import MicroSimulator.Transport.Signals.Flows /- differences_induction -/
 
 /-!
 # Smooth fluxes come near every flux that balances
@@ -108,20 +110,71 @@ noncomputable def smoothFluxes : Submodule ℝ device.SoluteField where
       refine scaled.trans ?_
       rw [Pi.smul_apply, same, Pi.smul_apply]
 
-/-- **In a tight device a field with a weak gradient is a difference of concentrations.** -/
-theorem IsTight.mem_differences (tight : device.IsTight)
+/-- Without reservoirs the volume of a device is that of its fluid. -/
+theorem volume_of_alone (alone : device.reservoirs = .none device.port) :
+    device.volume = MeasureTheory.volume.restrict device.Ω := by
+  have none : device.reservoirs.measure = 0 := by
+    refine (Measure.measure_univ_eq_zero).mp ?_
+    rw [measure_eq_zero_iff_ae_notMem]
+    exact device.reservoirs.ae_measure fun j j_mem => by simp [alone, Reservoirs.none] at j_mem
+  rw [Device.volume, none, add_zero]
+
+/-- **A test flux with its divergence.** -/
+noncomputable def IsTestFlux.pair {Q : ℝ³ → ℝ³} (test : device.IsTestFlux Q) :
+    device.SoluteField :=
+  WithLp.toLp 2 (test.memLp_div.toLp, test.memLp.toLp)
+
+/-- What a test flux makes of a field is an integral over the fluid. -/
+theorem IsTestFlux.inner_pair {Q : ℝ³ → ℝ³} (test : device.IsTestFlux Q)
+    (alone : device.reservoirs = .none device.port) (W : device.SoluteField) :
+    ⟪test.pair, W⟫ = ∫ x in device.Ω, W.fst x * div Q x + ⟪W.snd x, Q x⟫ := by
+  change ⟪test.pair.fst, W.fst⟫ + ⟪test.pair.snd, W.snd⟫ = _
+  rw [L2.inner_def, L2.inner_def, ← integral_add (L2.integrable_inner (𝕜 := ℝ) _ _)
+    (L2.integrable_inner (𝕜 := ℝ) _ _), ← volume_of_alone alone]
+  refine integral_congr_ae ?_
+  filter_upwards [test.memLp_div.coeFn_toLp, test.memLp.coeFn_toLp] with x x_eq x_eq'
+  change ⟪(test.memLp_div.toLp : ℝ³ → ℝ) x, W.fst x⟫ + ⟪(test.memLp.toLp : ℝ³ → ℝ³) x, _⟫ = _
+  rw [x_eq, x_eq', real_inner_comm (W.snd x)]
+  simp
+
+/-- **A difference of concentrations is weakly zero in the ports**, with its gradient. -/
+theorem vanishesWeakly_of_mem (alone : device.reservoirs = .none device.port)
+    {W : device.SoluteField} (W_mem : W ∈ device.differences) :
+    device.VanishesWeakly W.fst W.snd := by
+  intro Q test
+  rw [← test.inner_pair alone]
+  refine differences_induction (P := fun w => ⟪test.pair, w.1⟫ = 0)
+    (isClosed_eq (continuous_const.inner continuous_subtype_val) continuous_const)
+    (fun φ test' => ?_) ⟨W, W_mem⟩
+  change ⟪test.pair, test'.pair⟫ = 0
+  rw [test.inner_pair alone, ← volume_of_alone alone]
+  refine Eq.trans (integral_congr_ae ?_) (Eq.trans (by rw [volume_of_alone alone])
+    (setIntegral_mul_div_add_eq_zero (device := device) test.smooth test.compact test'.smooth
+      fun x x_mem => ?_))
+  · filter_upwards [test'.memLp.coeFn_toLp, test'.memLp_gradient.coeFn_toLp] with x x_eq x_eq'
+    change (test'.memLp.toLp : ℝ³ → ℝ) x * _ +
+      ⟪(test'.memLp_gradient.toLp : ℝ³ → ℝ³) x, _⟫ = _
+    rw [x_eq, x_eq', real_inner_comm]
+  · by_cases port : x ∈ ⋃ i, device.port i
+    · obtain ⟨i, port⟩ := mem_iUnion.mp port
+      obtain ⟨ρ, at_port⟩ := test'.at_port
+      refine .inl ((Filter.eventually_iff_exists_mem.mp (at_port i)).elim fun U U_mem => ?_)
+      filter_upwards [mem_nhdsSet_iff_forall.mp U_mem.1 x port] with y y_mem
+      rw [U_mem.2 y y_mem]
+      simp [alone, Reservoirs.none]
+    · exact .inr (notMem_tsupport_iff_eventuallyEq.mp fun near =>
+        disjoint_left.mp test.sealed near (subset_closure ⟨x_mem, port⟩))
+
+/-- **In a tight device a field with a weak gradient is near a test field**, which is no larger. -/
+theorem IsTight.exists_near (tight : device.IsTight)
     (alone : device.reservoirs = .none device.port) {W : device.SoluteField}
-    (vanishes : device.VanishesWeakly W.fst W.snd) : W ∈ device.differences := by
-  have same : device.volume = MeasureTheory.volume.restrict device.Ω := by
-    have none : device.reservoirs.measure = 0 := by
-      refine (Measure.measure_univ_eq_zero).mp ?_
-      rw [measure_eq_zero_iff_ae_notMem]
-      exact device.reservoirs.ae_measure fun j j_mem => by simp [alone, Reservoirs.none] at j_mem
-    rw [Device.volume, none, add_zero]
-  refine Metric.mem_closure_iff.mpr fun ε ε_pos => ?_
-  obtain ⟨φ, test, value, slope, -⟩ := tight W.fst W.snd (same ▸ Lp.memLp W.fst)
+    (vanishes : device.VanishesWeakly W.fst W.snd) {ε : ℝ} (ε_pos : 0 < ε) :
+    ∃ (φ : ℝ³ → ℝ) (test : device.IsTestSolute 0 φ), ‖test.pair - W‖ < ε ∧
+      ∀ M ≥ 0, (∀ᵐ x ∂device.volume, |W.fst x| ≤ M) → ∀ x, |φ x| ≤ M := by
+  have same := volume_of_alone alone
+  obtain ⟨φ, test, value, slope, no_larger⟩ := tight W.fst W.snd (same ▸ Lp.memLp W.fst)
     (same ▸ Lp.memLp W.snd) vanishes (ENNReal.ofReal (ε / 3)) (by simpa using ε_pos)
-  refine ⟨test.pair, ⟨φ, test, test.memLp.coeFn_toLp, test.memLp_gradient.coeFn_toLp⟩, ?_⟩
+  refine ⟨φ, test, ?_, fun M M_nonneg le => no_larger M M_nonneg (same ▸ le)⟩
   have near {F : Type} [NormedAddCommGroup F] (A B : Lp F 2 device.volume) {f : ℝ³ → F}
       (f_eq : B =ᵐ[device.volume] f) (le : eLpNorm (fun x => f x - A x) 2
         (MeasureTheory.volume.restrict device.Ω) ≤ ENNReal.ofReal (ε / 3)) :
@@ -134,13 +187,21 @@ theorem IsTight.mem_differences (tight : device.IsTight)
     rw [split, Pi.sub_apply, at_x]
   have one := near W.fst test.pair.fst test.memLp.coeFn_toLp value
   have two := near W.snd test.pair.snd test.memLp_gradient.coeFn_toLp slope
-  rw [dist_comm, dist_eq_norm]
   have parts (A : device.SoluteField) : ‖A‖ ≤ ‖A.fst‖ + ‖A.snd‖ := by
     refine abs_le_of_sq_le_sq' ?_ (by positivity) |>.2
     rw [WithLp.prod_norm_sq_eq_of_L2]
     nlinarith [norm_nonneg A.fst, norm_nonneg A.snd]
   refine (parts _).trans_lt ((add_le_add one two).trans_lt ?_)
   linarith
+
+/-- **In a tight device a field with a weak gradient is a difference of concentrations.** -/
+theorem IsTight.mem_differences (tight : device.IsTight)
+    (alone : device.reservoirs = .none device.port) {W : device.SoluteField}
+    (vanishes : device.VanishesWeakly W.fst W.snd) : W ∈ device.differences := by
+  refine Metric.mem_closure_iff.mpr fun ε ε_pos => ?_
+  obtain ⟨φ, test, near, -⟩ := tight.exists_near alone vanishes ε_pos
+  refine ⟨test.pair, ⟨φ, test, test.memLp.coeFn_toLp, test.memLp_gradient.coeFn_toLp⟩, ?_⟩
+  rwa [dist_comm, dist_eq_norm]
 
 /-- **Smooth fluxes come near a flux that balances**, with their divergences, in a tight device
 without reservoirs. -/
@@ -152,23 +213,20 @@ theorem IsTight.mem_closure_smoothFluxes (tight : device.IsTight)
   refine (Submodule.mem_orthogonal _ _).mpr fun W W_mem => ?_
   rw [real_inner_comm]
   refine balance W (tight.mem_differences alone fun Q test => ?_)
-  let F : device.SoluteField := WithLp.toLp 2 (test.memLp_div.toLp, test.memLp.toLp)
-  have F_mem : F ∈ device.smoothFluxes :=
+  rw [← test.inner_pair alone]
+  exact (Submodule.mem_orthogonal _ _).mp W_mem _
     ⟨Q, test, test.memLp_div.coeFn_toLp, test.memLp.coeFn_toLp⟩
-  have none : ⟪F.fst, W.fst⟫ + ⟪F.snd, W.snd⟫ = 0 :=
-    (Submodule.mem_orthogonal _ _).mp W_mem F F_mem
-  rw [L2.inner_def, L2.inner_def, ← integral_add (L2.integrable_inner (𝕜 := ℝ) F.fst W.fst)
-    (L2.integrable_inner (𝕜 := ℝ) F.snd W.snd)] at none
-  rw [← none, ← setIntegral_univ (μ := device.volume),
-    ← setIntegral_congr_set (s := device.Ω) (t := univ)
-      (eventuallyEqSet_univ.mpr (device.ae_mem_of_alone alone)), device.restrict_volume]
-  refine integral_congr_ae ?_
-  have first := ae_restrict_of_ae (s := device.Ω) test.memLp_div.coeFn_toLp
-  have second := ae_restrict_of_ae (s := device.Ω) test.memLp.coeFn_toLp
-  rw [device.restrict_volume] at first second
-  filter_upwards [first, second] with x x_eq x_eq'
-  change _ = ⟪(test.memLp_div.toLp : ℝ³ → ℝ) x, W.fst x⟫ + ⟪(test.memLp.toLp : ℝ³ → ℝ³) x, _⟫
-  rw [x_eq, x_eq', real_inner_comm (W.snd x)]
-  simp
+
+/-- **A flux that balances is near a test flux**, with its divergence. -/
+theorem IsTight.exists_flux_near (tight : device.IsTight)
+    (alone : device.reservoirs = .none device.port) {E : device.SoluteField}
+    (balance : ∀ w ∈ device.differences, ⟪E, w⟫ = 0) {ε : ℝ} (ε_pos : 0 < ε) :
+    ∃ (Q : ℝ³ → ℝ³) (test : device.IsTestFlux Q), ‖test.pair - E‖ < ε := by
+  obtain ⟨F, ⟨Q, test, first, second⟩, near⟩ :=
+    Metric.mem_closure_iff.mp (tight.mem_closure_smoothFluxes alone balance) ε ε_pos
+  have same : F = test.pair := (WithLp.equiv 2 _).injective (Prod.ext
+    (Lp.ext (first.trans test.memLp_div.coeFn_toLp.symm))
+      (Lp.ext (second.trans test.memLp.coeFn_toLp.symm)))
+  exact ⟨Q, test, by rwa [← same, ← dist_eq_norm, dist_comm]⟩
 
 end MicroSimulator.Device

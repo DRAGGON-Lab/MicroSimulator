@@ -84,6 +84,50 @@ theorem setIntegral_fderiv_eq_zero {ψ : ℝ³ → ℝ} (smooth : ContDiff ℝ 1
   rw [← integral_indicator device.open_Ω.measurableSet]
   simpa using parts
 
+/-- **What a field makes of a flux adds up to nothing** over a device, if at each place of the
+boundary one of the two vanishes nearby: `∫ ψ div φ + ⟪φ, ∇ψ⟫ = 0`. -/
+theorem setIntegral_mul_div_add_eq_zero {φ : ℝ³ → ℝ³} {ψ : ℝ³ → ℝ} (smooth' : ContDiff ℝ ∞ φ)
+    (compact : HasCompactSupport φ) (smooth : ContDiff ℝ ∞ ψ)
+    (clear : ∀ x ∈ frontier device.Ω, ψ =ᶠ[𝓝 x] 0 ∨ φ =ᶠ[𝓝 x] 0) :
+    ∫ x in device.Ω, ψ x * div φ x + ⟪φ x, ∇ ψ x⟫ = 0 := by
+  have each_smooth (i : Fin 3) : ContDiff ℝ 1 fun x => ψ x * φ x i :=
+    (smooth.mul ((contDiff_coordinate i).comp smooth')).of_le (by simp)
+  have each_compact (i : Fin 3) : HasCompactSupport fun x => ψ x * φ x i :=
+    (compact.comp_left (g := fun y : ℝ³ => y i) rfl).mul_left
+  have none (i : Fin 3) : ∫ x in device.Ω, fderiv ℝ (fun x => ψ x * φ x i) x
+      (EuclideanSpace.single i 1) = 0 := by
+    refine setIntegral_fderiv_eq_zero (each_smooth i) (each_compact i) fun x x_mem => .inl ?_
+    rcases clear x x_mem with zero | zero
+    · filter_upwards [zero] with y y_eq
+      rw [y_eq, Pi.zero_apply, zero_mul]
+    · filter_upwards [zero] with y y_eq
+      rw [y_eq, Pi.zero_apply, PiLp.zero_apply, mul_zero, Pi.zero_apply]
+  have integrable (i : Fin 3) : IntegrableOn (fun x => fderiv ℝ (fun x => ψ x * φ x i) x
+      (EuclideanSpace.single i 1)) device.Ω := by
+    refine (Continuous.integrable_of_hasCompactSupport ?_ ?_).integrableOn
+    · exact ((each_smooth i).continuous_fderiv one_ne_zero).clm_apply continuous_const
+    · exact ((each_compact i).fderiv (𝕜 := ℝ)).comp_left
+        (g := fun L : ℝ³ →L[ℝ] ℝ => L (EuclideanSpace.single i 1)) (by simp)
+  have total := (integral_finsetSum Finset.univ fun i _ => integrable i).trans
+    (Finset.sum_eq_zero fun i _ => none i)
+  rw [← total]
+  refine setIntegral_congr_fun device.open_Ω.measurableSet fun x _ => ?_
+  have component (i : Fin 3) : HasFDerivAt (fun y => φ y i)
+      ((EuclideanSpace.proj i : ℝ³ →L[ℝ] ℝ).comp (fderiv ℝ φ x)) x :=
+    (EuclideanSpace.proj i : ℝ³ →L[ℝ] ℝ).hasFDerivAt.comp x
+      (smooth'.differentiable (by simp) x).hasFDerivAt
+  have product (i : Fin 3) : fderiv ℝ (fun x => ψ x * φ x i) x (EuclideanSpace.single i 1) =
+      ψ x * fderiv ℝ φ x (EuclideanSpace.single i 1) i +
+        φ x i * fderiv ℝ ψ x (EuclideanSpace.single i 1) := by
+    rw [((smooth.differentiable (by simp) x).hasFDerivAt.fun_mul (component i)).fderiv]
+    simp
+  simp only [product]
+  rw [Finset.sum_add_distrib, ← Finset.mul_sum, PiLp.inner_apply]
+  refine congrArg (ψ x * div φ x + ·) ?_
+  refine Finset.sum_congr rfl fun i _ => ?_
+  rw [gradient_apply]
+  simp [mul_comm]
+
 /-- **A device between a floor and a ceiling**, at the heights `a` and `b`, with its ports in its
 sides: a vertical line through a port does not enter the fluid. -/
 structure Between (device : Device σ) (a b : ℝ) : Prop where
@@ -107,46 +151,14 @@ leaves as enters. -/
 theorem integral_inner_gradient (test : device.IsTestVelocity φ) {ψ : ℝ³ → ℝ}
     (smooth : ContDiff ℝ ∞ ψ) (zero : ∀ i, ∀ x ∈ device.port i, ψ =ᶠ[𝓝 x] 0) :
     ∫ x in device.Ω, ⟪φ x, ∇ ψ x⟫ = 0 := by
-  have differentiable (x) : DifferentiableAt ℝ ψ x := smooth.differentiable (by simp) x
-  have differentiable' (x) : DifferentiableAt ℝ φ x := test.smooth.differentiable (by simp) x
-  have each_smooth (i : Fin 3) : ContDiff ℝ 1 fun x => ψ x * φ x i :=
-    (smooth.mul ((contDiff_coordinate i).comp test.smooth)).of_le (by simp)
-  have each_compact (i : Fin 3) : HasCompactSupport fun x => ψ x * φ x i :=
-    (test.compact.comp_left (g := fun y : ℝ³ => y i) rfl).mul_left
-  have none (i : Fin 3) : ∫ x in device.Ω, fderiv ℝ (fun x => ψ x * φ x i) x
-      (EuclideanSpace.single i 1) = 0 := by
-    refine setIntegral_fderiv_eq_zero (each_smooth i) (each_compact i) fun x x_mem => .inl ?_
-    by_cases port : x ∈ ⋃ j, device.port j
+  refine Eq.trans ?_ (setIntegral_mul_div_add_eq_zero (device := device) test.smooth test.compact
+    smooth fun x x_mem => ?_)
+  · refine setIntegral_congr_fun device.open_Ω.measurableSet fun x x_mem => ?_
+    rw [test.incompressible x x_mem, mul_zero, zero_add]
+  · by_cases port : x ∈ ⋃ j, device.port j
     · obtain ⟨j, port⟩ := mem_iUnion.mp port
-      filter_upwards [zero j x port] with y y_eq
-      rw [y_eq, Pi.zero_apply, zero_mul]
-    · filter_upwards [test.eventually_eq_zero ⟨x_mem, port⟩] with y y_eq
-      rw [y_eq, Pi.zero_apply, PiLp.zero_apply, mul_zero, Pi.zero_apply]
-  have integrable (i : Fin 3) : IntegrableOn (fun x => fderiv ℝ (fun x => ψ x * φ x i) x
-      (EuclideanSpace.single i 1)) device.Ω := by
-    refine (Continuous.integrable_of_hasCompactSupport ?_ ?_).integrableOn
-    · exact ((each_smooth i).continuous_fderiv one_ne_zero).clm_apply continuous_const
-    · exact ((each_compact i).fderiv (𝕜 := ℝ)).comp_left
-        (g := fun L : ℝ³ →L[ℝ] ℝ => L (EuclideanSpace.single i 1)) (by simp)
-  have total := (integral_finsetSum Finset.univ fun i _ => integrable i).trans
-    (Finset.sum_eq_zero fun i _ => none i)
-  rw [← total]
-  refine setIntegral_congr_fun device.open_Ω.measurableSet fun x x_mem => ?_
-  have component (i : Fin 3) : HasFDerivAt (fun y => φ y i)
-      ((EuclideanSpace.proj i : ℝ³ →L[ℝ] ℝ).comp (fderiv ℝ φ x)) x :=
-    (EuclideanSpace.proj i : ℝ³ →L[ℝ] ℝ).hasFDerivAt.comp x (differentiable' x).hasFDerivAt
-  have product (i : Fin 3) : fderiv ℝ (fun x => ψ x * φ x i) x (EuclideanSpace.single i 1) =
-      ψ x * fderiv ℝ φ x (EuclideanSpace.single i 1) i +
-        φ x i * fderiv ℝ ψ x (EuclideanSpace.single i 1) := by
-    rw [((differentiable x).hasFDerivAt.fun_mul (component i)).fderiv]
-    simp
-  have still : ∑ i, fderiv ℝ φ x (EuclideanSpace.single i 1) i = 0 :=
-    test.incompressible x x_mem
-  simp only [product]
-  rw [Finset.sum_add_distrib, ← Finset.mul_sum, still, mul_zero, zero_add, PiLp.inner_apply]
-  refine Finset.sum_congr rfl fun i _ => ?_
-  rw [gradient_apply]
-  simp [mul_comm]
+      exact .inl (zero j x port)
+    · exact .inr (test.eventually_eq_zero ⟨x_mem, port⟩)
 
 /-- The rate at which a test velocity changes along an axis is no more than its gradient. -/
 theorem norm_fderiv_single_le (φ : ℝ³ → ℝ³) (x : ℝ³) (j : Fin 3) :

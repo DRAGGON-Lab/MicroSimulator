@@ -32,6 +32,7 @@ public import MicroSimulator.Coupling.History.Ruled
 public import MicroSimulator.Coupling.History.Change
 public import MicroSimulator.Coupling.History.Division
 public import MicroSimulator.Coupling.Corners.DrawnIn
+public import MicroSimulator.Coupling.Corners.SmoothCourse
 public import MicroSimulator.Coupling.Corners.SmoothFlux
 public import MicroSimulator.Coupling.Corners.Tight
 public import MicroSimulator.Coupling.Colony.MovingColony
@@ -78,7 +79,8 @@ velocity of the solve before, and `Exchange.LaggedFlow` proves that a solve forg
 error. By these, `Colony.StirredFlow` proves that a colony converges together with a flow that it
 stirs around corners. `Corners.Tight` proves that a field with a weak gradient is one of a signal's
 differences in a device whose fluid can be drawn off the walls, `Corners.DrawnIn`, and
-`Corners.SmoothFlux` that smooth fluxes come near every flux that balances there. The rest is the
-exchange of momentum and solute between cells and grid, the force of the cells on the flow, and, in
-`CrowdAround`, how crowded each cell is.
+`Corners.SmoothFlux` that smooth fluxes come near every flux that balances there. By these,
+`Corners.SmoothCourse` finds a smooth course as near as desired to a signal at corners. The rest is
+the exchange of momentum and solute between cells and grid, the force of the cells on the flow, and,
+in `CrowdAround`, how crowded each cell is.
 -/
