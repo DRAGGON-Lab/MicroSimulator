@@ -1,6 +1,7 @@
 module
 
 public import Mathlib.Analysis.InnerProductSpace.Projection.Submodule /- closures and complements -/
+public import MicroSimulator.Flow.Steady.InFluid /- integral_inner_gradient -/
 public import MicroSimulator.Flow.Stokes.Smoothed /- Smoothed, imbalance -/
 public import MicroSimulator.Flow.Stokes.WeakFlow /- IsWeakFlow -/
 
@@ -43,7 +44,7 @@ structure ClingsWeakly (axis : σ → Fin 3) (W : device.VelocityField) : Prop w
   gradient : ∀ S, device.IsTestStress axis S →
     ∫ x in device.Ω, ⟪S x, W.snd x⟫ + ⟪stressDiv S x, W.fst x⟫ = 0
   /-- as much fluid leaves every place as enters it -/
-  incompressible : ∀ q, device.untied.IsTestSolute 0 q → ∫ x in device.Ω, ⟪∇ q x, W.fst x⟫ = 0
+  passes : device.Passes W.fst
 
 variable (device) in
 /-- **A snug device**: every motion that clings weakly to its walls is a limit of test
@@ -262,7 +263,8 @@ private theorem clingsWeakly_of_orthogonal {T : Set σ} {W : device.VelocityFiel
     have work := none still off solute
     have flat (x : ℝ³) : stressDiv 0 x = 0 := by simp [stressDiv]
     simpa [flat] using work
-  refine ⟨⟨?_, fun q solute => pressed q 0 (fun _ _ => rfl) solute⟩, pressed⟩
+  refine ⟨⟨?_, fun q solute =>
+    (solute.integral_inner_gradient _).trans (pressed q 0 (fun _ _ => rfl) solute)⟩, pressed⟩
   · intro S stress
     have nothing : device.untied.IsTestSolute 0 (0 : ℝ³ → ℝ) :=
       ⟨contDiff_const, .zero, 0, by simp⟩

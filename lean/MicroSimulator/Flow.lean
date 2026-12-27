@@ -44,6 +44,7 @@ public import MicroSimulator.Flow.Steady.Balance
 public import MicroSimulator.Flow.Steady.Crowded
 public import MicroSimulator.Flow.Steady.Drawn
 public import MicroSimulator.Flow.Steady.Driven
+public import MicroSimulator.Flow.Steady.InFluid
 public import MicroSimulator.Flow.Steady.Resistance
 public import MicroSimulator.Flow.Steady.Slab
 public import MicroSimulator.Flow.Steady.Straight
@@ -99,9 +100,9 @@ In one that is resolved over the height the fluid clings to every wall and visco
 shear: `Stokes.Viscous`, which rests on Poincaré's inequality, `Stokes.Sheltered`. `Stokes.Tube`
 builds a smooth flow in a tube along a way through the fluid. So a port can carry the speed that it
 states wherever there is such a way, and `Driven` lets any ports state theirs while the others hold
-pressures. `Drawn` says what the ports draw from the reservoirs behind them. `Crowded` proves that
-fluid which cells hold back has one flow, and `AmongBodies` states the law of that flow by what each
-cell does to the fluid.
+pressures. `Drawn` says what the ports draw from the reservoirs behind them, and `InFluid` cuts a
+flow to the fluid. `Crowded` proves that fluid which cells hold back has one flow, and `AmongBodies`
+states the law of that flow by what each cell does to the fluid.
 
 `Ports` holds the pressures and fluxes at the ends of a device, and `Drift` how a cell is carried
 and turned. `Drag` is the force of the fluid on a cell.

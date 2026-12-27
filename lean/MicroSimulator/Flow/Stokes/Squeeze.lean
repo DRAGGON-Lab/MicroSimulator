@@ -1,5 +1,6 @@
 module
 
+public import MicroSimulator.Flow.Stokes.Carriers /- IsApproached -/
 public import MicroSimulator.Flow.Stokes.Displaced /- nudge, displaced -/
 public import MicroSimulator.Flow.Stokes.Mirror /- Flush, extend -/
 
@@ -17,6 +18,10 @@ reads what is behind the wall, which is nothing. So smearing the motion over a s
 leaves it zero near the walls. What is read is made incompressible again by the cofactors of the
 displacement. The result is a test velocity, and it comes near the motion as the displacement and
 the cube become small.
+
+The slopes of the motion have no part in this but that they stay near. So the same holds of a flow
+that slips along the walls: test velocities come near it in the mean square,
+`isApproached_of_drawsOff`.
 
 A wall without thickness has no such field, since a place of it that is moved off one side of it is
 moved into the fluid on the other.
@@ -325,13 +330,13 @@ private theorem fderiv_going (clings : device.ClingsWeakly axis W) (flush : devi
   exact law
 
 /-- **The smeared motion is not compressed.** -/
-private theorem sum_fderiv_going (clings : device.ClingsWeakly axis W)
+private theorem sum_fderiv_going (passes : device.Passes W.fst)
     (flush : device.Flush axis c) (reach : device.Reach axis c ν δ)
     (bounded : Bornology.IsBounded device.Ω) {r : ℝ} (r_pos : 0 < r) {z : ℝ³}
     (place : device.IsSmooth axis c δ (source r z)) :
     ∑ a, fderiv ℝ (smear r (going axis c δ flush.busy W a)) z (EuclideanSpace.single a 1) = 0 := by
-  have law := clings.extend_incompressible flush bounded reach.pos reach.apart (contDiff_source z)
-    (hasCompactSupport_source r_pos z) place
+  have law := ClingsWeakly.extend_incompressible passes flush bounded reach.pos reach.apart
+    (contDiff_source z) (hasCompactSupport_source r_pos z) place
   simp only [mul_comm (fderiv ℝ _ _ _)] at law
   simp only [fderiv_smear r_pos ((memLp_going _).locallyIntegrable one_le_two),
     Finset.sum_neg_distrib, neg_eq_zero]
@@ -379,7 +384,7 @@ private theorem smear_going_eq_zero {r : ℝ} (r_pos : 0 < r) {z : ℝ³}
 /-! ### A test velocity near the motion -/
 
 /-- **The displaced motion is a test velocity**, if the cube is small beside the displacement. -/
-private theorem isTestVelocity_displaced (clings : device.ClingsWeakly axis W)
+private theorem isTestVelocity_displaced (passes : device.Passes W.fst)
     (flush : device.Flush axis c) (draws : device.DrawsOff axis ν)
     (reach : device.Reach axis c ν δ) (bounded : Bornology.IsBounded device.Ω) {t r : ℝ}
     (r_pos : 0 < r)
@@ -414,7 +419,7 @@ private theorem isTestVelocity_displaced (clings : device.ClingsWeakly axis W)
     refine notMem_tsupport_iff_eventuallyEq.mpr ?_ x_support
     filter_upwards [dry x x_wall] with y clear using still clear
   · exact div_displaced smooth w_smooth
-      (sum_fderiv_going clings flush reach bounded r_pos (place x x_mem))
+      (sum_fderiv_going passes flush reach bounded r_pos (place x x_mem))
   · have on : nudge ν t x (axis i) = c i := by
       have run := reach.along i x (Metric.self_subset_cthickening _ x_mem)
       simp [nudge, run, flush.on i x x_mem]
@@ -463,14 +468,15 @@ private theorem eLpNorm_sum_mul_le {ι : Type*} [Fintype ι] {μ : Measure ℝ³
     (.of_forall fun x => ?_) 2
   exact (norm_mul _ _).trans_le (mul_le_mul_of_nonneg_right (e_le k x) (norm_nonneg _))
 
-/-- **A test velocity as near to the motion as one likes.** -/
-private theorem exists_test_near (clings : device.ClingsWeakly axis W)
+/-- **A test velocity as near to a flow as one likes.** Its slopes are near those of the flow as
+well, if the flow clings to the walls. -/
+private theorem exists_test_near (passes : device.Passes W.fst)
     (flush : device.Flush axis c) (draws : device.DrawsOff axis ν)
     (bounded : Bornology.IsBounded device.Ω) {κ : ℝ≥0∞} (κ_pos : κ ≠ 0) :
     ∃ φ, device.IsTestVelocity φ ∧
       (∀ a, eLpNorm (fun x => φ x a - W.fst x a) 2 (MeasureTheory.volume.restrict device.Ω) ≤ κ) ∧
-        ∀ j a, eLpNorm (fun x => velocityGradient φ x j a - W.snd x j a) 2
-          (MeasureTheory.volume.restrict device.Ω) ≤ κ := by
+        (device.ClingsWeakly axis W → ∀ j a, eLpNorm (fun x => velocityGradient φ x j a -
+          W.snd x j a) 2 (MeasureTheory.volume.restrict device.Ω) ≤ κ) := by
   obtain ⟨δ, reach⟩ := exists_reach flush draws
   have δ_pos := reach.pos
   obtain ⟨ρ, ρ_pos, smooth_near⟩ := exists_isSmooth flush reach bounded
@@ -544,7 +550,7 @@ private theorem exists_test_near (clings : device.ClingsWeakly axis W)
     smooth_near x (subset_closure x_mem) _ ((moved_dist x).trans t_ρ.le) _
       ((tsupport_source_subset r_pos _).trans
         (Metric.closedBall_subset_closedBall (by linarith [r_ρ.2])))
-  have test := isTestVelocity_displaced clings flush draws reach bounded (t := t) r_pos place
+  have test := isTestVelocity_displaced passes flush draws reach bounded (t := t) r_pos place
     (fun x x_mem => by
       have here : nudge ν t x ∈ Metric.thickening (η / 2) (nudge ν t '' closure device.wall) :=
         Metric.self_subset_thickening (half_pos η_pos) _ (mem_image_of_mem _ x_mem)
@@ -595,7 +601,7 @@ private theorem exists_test_near (clings : device.ClingsWeakly axis W)
   have measurable : MeasurableSet device.Ω := device.open_Ω.measurableSet
   have cofactor_continuous (a b : Fin 3) : Continuous (cofactor (nudge ν t) a b) :=
     (contDiff_cofactor (contDiff_nudge draws.smooth t) a b).continuous
-  refine ⟨_, test, fun a => ?_, fun j a => ?_⟩
+  refine ⟨_, test, fun a => ?_, fun clings j a => ?_⟩
   · have split : (fun x =>
         displaced (nudge ν t) (fun b => smear r (going axis c δ flush.busy W b)) x a -
           W.fst x a) =ᵐ[μ] (fun x => ∑ b, (cofactor (nudge ν t) a b x - if a = b then 1 else 0) *
@@ -686,6 +692,26 @@ private theorem norm_le_of_indicator {F : Type*} [NormedAddCommGroup F] {E : Lp 
     device.restrict_volume]
   exact ENNReal.toReal_le_of_le_ofReal κ_nonneg le
 
+variable {W : device.VelocityField} {φ : ℝ³ → ℝ³}
+
+/-- A test velocity whose parts are near those of a velocity is near it. -/
+private theorem norm_sub_le_of_parts (test : device.IsTestVelocity φ) {u : Lp ℝ³ 2 device.volume}
+    (same : u =ᵐ[device.volume] device.Ω.indicator W.fst) {κ : ℝ} (κ_nonneg : 0 ≤ κ)
+    (values : ∀ a, eLpNorm (fun x => φ x a - W.fst x a) 2
+      (MeasureTheory.volume.restrict device.Ω) ≤ ENNReal.ofReal κ) :
+    ‖test.toMotion.fst - u‖ ≤ 3 * κ := by
+  have W_fst : AEStronglyMeasurable W.fst (MeasureTheory.volume.restrict device.Ω) := by
+    rw [← device.restrict_volume]
+    exact (Lp.aestronglyMeasurable W.fst).restrict
+  refine norm_le_of_indicator (f := fun x => φ x - W.fst x) ?_ (by positivity) ?_
+  · filter_upwards [Lp.coeFn_sub test.toMotion.fst u, test.coeFn_fst, same] with x split one two
+    rw [split, Pi.sub_apply, one, two]
+    by_cases x_mem : x ∈ device.Ω <;> simp [x_mem]
+  · refine (eLpNorm_le_sum_apply (test.smooth.continuous.aestronglyMeasurable.sub
+      W_fst)).trans ((Finset.sum_le_sum fun a _ => values a).trans_eq ?_)
+    rw [ENNReal.ofReal_mul (by norm_num)]
+    simp
+
 /-- **A device whose walls can be drawn off is snug.** -/
 theorem isSnug_of_drawsOff (flush : device.Flush axis c) (draws : device.DrawsOff axis ν)
     (bounded : Bornology.IsBounded device.Ω) : device.IsSnug axis := by
@@ -704,31 +730,20 @@ theorem isSnug_of_drawsOff (flush : device.Flush axis c) (draws : device.DrawsOf
     rw [x_eq, indicator_of_mem x_mem]
   refine ⟨WithLp.toLp 2 (first.toLp, second.toLp), ?_, within first, within second⟩
   refine Metric.mem_closure_iff.mpr fun ε ε_pos => ?_
-  obtain ⟨φ, test, values, slopes⟩ := exists_test_near clings flush draws bounded
+  obtain ⟨φ, test, values, slopes⟩ := exists_test_near clings.passes flush draws bounded
     (κ := ENNReal.ofReal (ε / 27)) (by simpa using ε_pos)
   refine ⟨_, ⟨φ, test, rfl⟩, ?_⟩
   have third (E : ℝ≥0∞) : ∑ _a : Fin 3, E = 3 * E := by simp
   have combine (n : ℕ) {κ : ℝ} (κ_nonneg : 0 ≤ κ) :
       (n : ℝ≥0∞) * ENNReal.ofReal κ = ENNReal.ofReal (n * κ) := by
     rw [ENNReal.ofReal_mul (by positivity), ENNReal.ofReal_natCast]
-  have W_fst : AEStronglyMeasurable W.fst (MeasureTheory.volume.restrict device.Ω) := by
-    rw [← device.restrict_volume]
-    exact (Lp.aestronglyMeasurable W.fst).restrict
   have W_snd : AEStronglyMeasurable W.snd (MeasureTheory.volume.restrict device.Ω) := by
     rw [← device.restrict_volume]
     exact (Lp.aestronglyMeasurable W.snd).restrict
   have slope_continuous : Continuous (velocityGradient φ) :=
     continuous_velocityGradient (test.smooth.of_le (by simp))
-  have value_le : ‖test.toMotion.fst - first.toLp‖ ≤ 3 * (ε / 27) := by
-    refine norm_le_of_indicator (f := fun x => φ x - W.fst x) ?_ (by positivity) ?_
-    · filter_upwards [Lp.coeFn_sub test.toMotion.fst first.toLp, test.coeFn_fst,
-        first.coeFn_toLp] with x split one two
-      rw [split, Pi.sub_apply, one, two]
-      by_cases x_mem : x ∈ device.Ω <;> simp [x_mem]
-    · refine (eLpNorm_le_sum_apply (test.smooth.continuous.aestronglyMeasurable.sub
-        W_fst)).trans ((Finset.sum_le_sum fun a _ => values a).trans_eq ?_)
-      rw [third]
-      exact_mod_cast combine 3 (by positivity)
+  have value_le : ‖test.toMotion.fst - first.toLp‖ ≤ 3 * (ε / 27) :=
+    norm_sub_le_of_parts test first.coeFn_toLp (by positivity) values
   have slope_le : ‖test.toMotion.snd - second.toLp‖ ≤ 9 * (ε / 27) := by
     refine norm_le_of_indicator (f := fun x => velocityGradient φ x - W.snd x) ?_ (by positivity) ?_
     · filter_upwards [Lp.coeFn_sub test.toMotion.snd second.toLp, test.coeFn_snd,
@@ -738,7 +753,7 @@ theorem isSnug_of_drawsOff (flush : device.Flush axis c) (draws : device.DrawsOf
     · have whole := slope_continuous.aestronglyMeasurable.sub W_snd
       refine (eLpNorm_le_sum_apply whole).trans ((Finset.sum_le_sum fun j _ =>
         (eLpNorm_le_sum_apply ((PiLp.continuous_apply 2 _ j).comp_aestronglyMeasurable
-          whole)).trans (Finset.sum_le_sum fun a _ => slopes j a)).trans_eq ?_)
+          whole)).trans (Finset.sum_le_sum fun a _ => slopes clings j a)).trans_eq ?_)
       rw [third, third, ← mul_assoc]
       norm_num
   rw [dist_comm, dist_eq_norm]
@@ -747,6 +762,22 @@ theorem isSnug_of_drawsOff (flush : device.Flush axis c) (draws : device.DrawsOf
     rw [WithLp.prod_norm_sq_eq_of_L2]
     nlinarith [norm_nonneg A.fst, norm_nonneg A.snd]
   refine (parts _).trans_lt ((add_le_add value_le slope_le).trans_lt ?_)
+  linarith
+
+/-- **Test velocities come near every flow** through a device whose walls can be drawn off, though a
+flow may slip along the walls and they do not. -/
+theorem isApproached_of_drawsOff (flush : device.Flush axis c) (draws : device.DrawsOff axis ν)
+    (bounded : Bornology.IsBounded device.Ω) : device.IsApproached := by
+  classical
+  intro u u_mem
+  have passes : device.Passes u := Flow.passes ⟨u, u_mem⟩
+  let W : device.VelocityField := WithLp.toLp 2 (u, 0)
+  refine Metric.mem_closure_iff.mpr fun ε ε_pos => ?_
+  obtain ⟨φ, test, values, -⟩ := exists_test_near (W := W) passes flush draws bounded
+    (κ := ENNReal.ofReal (ε / 6)) (by simpa using ε_pos)
+  refine ⟨_, ⟨_, ⟨φ, test, rfl⟩, rfl⟩, ?_⟩
+  rw [dist_comm, dist_eq_norm]
+  refine (norm_sub_le_of_parts test (coeFn_inFluid u) (by positivity) values).trans_lt ?_
   linarith
 
 end MicroSimulator.Device

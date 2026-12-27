@@ -19,6 +19,9 @@ through, so the port is as wide as the channel that it ends. Then the walls can 
 the device is snug, `Model.isSnug_device`. The fluid can be drawn off the walls too, so the device
 is also tight, `Model.isTight_device`, which is what the comparison of a signal asks for.
 
+A shallow flow may slip along the walls. Test velocities come near it as well,
+`Model.isApproached_device`, which is what the convergence of the shallow solver asks for.
+
 A cylinder that blocks signals does not pass the check. Along an axis its side is entered from both
 directions at the places where it lies along the axis.
 -/
@@ -693,14 +696,14 @@ theorem flush (faces : lattice.FacesOneWay ports solids) (apart : ∀ n m, n ≠
         split_ifs at this
         exacts [this.2.false, this.1.false]
 
-/-- **A chamber whose walls face one way is snug.** -/
-theorem isSnug (faces : lattice.FacesOneWay ports solids) (apart : ∀ n m, n ≠ m →
+/-- **The walls of a chamber can be drawn off the fluid** if they face one way. -/
+private theorem exists_drawsOff (faces : lattice.FacesOneWay ports solids) (apart : ∀ n m, n ≠ m →
     Disjoint (lattice.opened ports n) (lattice.opened ports m)) :
-    device.IsSnug (portAxis ports) := by
+    ∃ ν, device.DrawsOff (portAxis ports) ν := by
   have flush := is.flush faces apart
   have bounded : Bornology.IsBounded device.Ω :=
     (isBounded_boxRegion _ _).subset is.subset_box
-  obtain ⟨ν, draws⟩ := Device.exists_drawsOff bounded flush.few flush.closed flush.on
+  exact Device.exists_drawsOff bounded flush.few flush.closed flush.on
     (Ω' := (lattice.blocks ports solids).region)
     (fun x x_mem => (is.mem_region_iff (is.subset_box x_mem)).mpr x_mem)
     (fun x x_mem => is.notMem_region x_mem) (fun x _ => (keeps faces x).1) fun n x x_mem up => by
@@ -708,7 +711,19 @@ theorem isSnug (faces : lattice.FacesOneWay ports solids) (apart : ∀ n m, n �
       have axis_eq : portAxis ports n = port.side.axis := by simp [portAxis, listed]
       rw [axis_eq]
       exact (keeps faces x).2 port (List.mem_of_getElem? listed) x_rectangle up
-  exact Device.isSnug_of_drawsOff flush draws bounded
+
+/-- **A chamber whose walls face one way is snug.** -/
+theorem isSnug (faces : lattice.FacesOneWay ports solids) (apart : ∀ n m, n ≠ m →
+    Disjoint (lattice.opened ports n) (lattice.opened ports m)) :
+    device.IsSnug (portAxis ports) :=
+  Device.isSnug_of_drawsOff (is.flush faces apart) (is.exists_drawsOff faces apart).choose_spec
+    ((isBounded_boxRegion _ _).subset is.subset_box)
+
+/-- **Test velocities come near every flow** through it. -/
+theorem isApproached (faces : lattice.FacesOneWay ports solids) (apart : ∀ n m, n ≠ m →
+    Disjoint (lattice.opened ports n) (lattice.opened ports m)) : device.IsApproached :=
+  Device.isApproached_of_drawsOff (is.flush faces apart)
+    (is.exists_drawsOff faces apart).choose_spec ((isBounded_boxRegion _ _).subset is.subset_box)
 
 /-- **It is tight** as well. -/
 theorem isTight (faces : lattice.FacesOneWay ports solids) (apart : ∀ n m, n ≠ m →
@@ -803,6 +818,12 @@ theorem isSnug_device (sound : model.opensApart)
     model.device.IsSnug model.environment.device.portAxes := by
   obtain ⟨lattice, ports, solids, is, faces, apart, axes_eq⟩ := exists_isChamber sound faces
   exact axes_eq ▸ is.isSnug faces apart
+
+/-- **Test velocities come near every flow** through it, so that the shallow solver converges. -/
+theorem isApproached_device (sound : model.opensApart)
+    (faces : model.environment.device.facesOneWay) : model.device.IsApproached := by
+  obtain ⟨lattice, ports, solids, is, faces, apart, -⟩ := exists_isChamber sound faces
+  exact is.isApproached faces apart
 
 /-- **It is tight** as well, so that a signal may be found by its balance alone. -/
 theorem isTight_device (sound : model.opensApart)

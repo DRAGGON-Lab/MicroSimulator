@@ -2,6 +2,7 @@ module
 
 public import Mathlib.Topology.Algebra.Module.FiniteDimension /- finite dimensions are closed -/
 public import MicroSimulator.Flow.Steady.Driven /- entering -/
+public import MicroSimulator.Flow.Steady.InFluid /- inFluid -/
 public import MicroSimulator.Flow.Stokes.Viscous /- clinging, testMotions -/
 
 /-!
@@ -26,6 +27,13 @@ variable (device) in
 /-- **The velocities of test motions**, without their gradients. -/
 noncomputable def testFlows : Submodule ℝ (Lp ℝ³ 2 device.volume) :=
   device.testMotions.map pace.toLinearMap
+
+variable (device) in
+/-- **Test velocities come near every flow** through a device, in the mean square over the fluid.
+They are nothing near the walls, where a flow may slip. -/
+def IsApproached : Prop :=
+  ∀ u ∈ device.boundedFlows.topologicalClosure,
+    device.inFluid u ∈ device.testFlows.topologicalClosure
 
 /-- **Finitely many test velocities bring in whatever a flow does** that others approach, through
 the ports of `S`, with shares that are at most in proportion to what it brings in. -/

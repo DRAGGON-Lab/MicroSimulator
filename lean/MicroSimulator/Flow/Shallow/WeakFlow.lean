@@ -3,6 +3,7 @@ module
 public import MicroSimulator.Flow.Steady.AmongBodies /- FlowLaw.resisted -/
 public import MicroSimulator.Flow.Steady.Balance /- inner_slope_eq -/
 public import MicroSimulator.Flow.Steady.Driven /- entering -/
+public import MicroSimulator.Flow.Steady.InFluid /- inFluid -/
 
 /-!
 # The weak law of a shallow flow, by integrals
@@ -43,6 +44,16 @@ structure IsShallowFlow [DecidableEq σ] (T : Finset σ) (P : σ → ℝ) (r : �
   balance : ∃ ψ, device.untied.IsTestSolute P ψ ∧ ∀ w ∈ device.boundedFlows.topologicalClosure,
     (∀ i ∈ T, device.entering i w = 0) → (∀ᵐ x ∂device.volume, x ∉ device.Ω → w x = 0) →
       ∫ x in device.Ω, r x * ⟪u x, w x⟫ + ⟪∇ ψ x, w x⟫ - ⟪s x, w x⟫ = 0
+
+/-- **Only the velocity in the fluid counts**, and not that in the reservoirs. -/
+theorem IsShallowFlow.inFluid [DecidableEq σ] {T : Finset σ} {P : σ → ℝ} {r : ℝ³ → ℝ}
+    {s : ℝ³ → ℝ³} {u : Lp ℝ³ 2 device.volume} (flow : device.IsShallowFlow T P r s u) :
+    device.IsShallowFlow T P r s (device.inFluid u) := by
+  obtain ⟨ψ, stands, law⟩ := flow.balance
+  refine ⟨inFluid_mem_flows flow.flows, ψ, stands, fun w w_mem leaves still => ?_⟩
+  refine Eq.trans (integral_congr_ae ?_) (law w w_mem leaves still)
+  filter_upwards [inFluid_ae_eq u] with x same
+  rw [same]
 
 /-- **The flow of the model in a shallow device is one.** The gap resists by `r₀`, its ports hold
 the pressures `P` or state a speed, and the bodies act through a kernel that weighs no place by more

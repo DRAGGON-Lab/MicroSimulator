@@ -449,16 +449,16 @@ private theorem inner_gradient_eq (q : ℝ³ → ℝ) (x w : ℝ³) :
   simp [mul_comm]
 
 /-- A smooth field that is zero near the ports is a pressure at rest. -/
-private theorem pressure_of_clear (clings : device.ClingsWeakly axis W) {q : ℝ³ → ℝ}
+private theorem pressure_of_clear (passes : device.Passes W.fst) {q : ℝ³ → ℝ}
     (smooth : ContDiff ℝ ∞ q) (compact : HasCompactSupport q)
     (clear : ∀ k, ∀ x ∈ device.port k, q =ᶠ[𝓝 x] 0) :
     ∫ x in device.Ω, ∑ a, fderiv ℝ q x (EuclideanSpace.single a 1) * W.fst x a = 0 := by
   have test : device.untied.IsTestSolute 0 q :=
     ⟨smooth, compact, 0, fun k => eventually_nhdsSet_iff_forall.mpr (clear k)⟩
-  simpa only [inner_gradient_eq] using clings.incompressible q test
+  simpa only [inner_gradient_eq] using (test.integral_inner_gradient _).symm.trans (passes q test)
 
 /-- **What a weak motion carries about a port.** -/
-private theorem pressure_about (clings : device.ClingsWeakly axis W) (flush : device.Flush axis c)
+private theorem pressure_about (passes : device.Passes W.fst) (flush : device.Flush axis c)
     (bounded : Bornology.IsBounded device.Ω) {q : ℝ³ → ℝ} (smooth : ContDiff ℝ ∞ q)
     (compact : HasCompactSupport q) {i : σ}
     (apart : ∀ k, k ≠ i → Disjoint (tsupport q) (device.port k))
@@ -484,7 +484,7 @@ private theorem pressure_about (clings : device.ClingsWeakly axis W) (flush : de
   have cut_compact : HasCompactSupport (q * layer (axis i) (c i) (1 / (n + 1))) :=
     compact.mul_right
   rw [← integral_finsetSum _ fun a _ => summable cut_smooth cut_compact a]
-  refine (clings.pressure_of_clear cut_smooth cut_compact fun k x x_mem => ?_).symm
+  refine (pressure_of_clear passes cut_smooth cut_compact fun k x x_mem => ?_).symm
   by_cases same : k = i
   · subst same
     exact cut_eventually_zero (flush.on k x x_mem) n
@@ -730,8 +730,8 @@ theorem extend_slope (clings : device.ClingsWeakly axis W) (flush : device.Flush
       simp only [s, onward, mirrorSign, first, second, ite_true]
       ring
 
-/-- **The continued motion is not compressed.** -/
-theorem extend_incompressible (clings : device.ClingsWeakly axis W) (flush : device.Flush axis c)
+/-- **The continued motion is not compressed**, whether or not it clings to the walls. -/
+theorem extend_incompressible (passes : device.Passes W.fst) (flush : device.Flush axis c)
     (bounded : Bornology.IsBounded device.Ω) (δ_pos : 0 < δ)
     (apart : ∀ i k, i ≠ k → Disjoint (Metric.thickening δ (device.port i))
       (Metric.thickening δ (device.port k))) {ψ : ℝ³ → ℝ} (smooth : ContDiff ℝ ∞ ψ)
@@ -754,7 +754,7 @@ theorem extend_incompressible (clings : device.ClingsWeakly axis W) (flush : dev
   have values (a : Fin 3) := integrableOn_fst bounded W a
   simp only [integral_mul_extend _ _ (values _) (slope _) (slope_compact _)]
   rcases place with clear | ⟨i, near⟩
-  · refine Eq.trans ?_ (clings.pressure_of_clear smooth compact
+  · refine Eq.trans ?_ (pressure_of_clear passes smooth compact
       fun k x x_mem => eventually_zero (clear k).1 x_mem)
     rw [integral_finsetSum _ fun a _ => summable (slope a) (slope_compact a) (values a)]
     refine Finset.sum_congr rfl fun a _ => ?_
@@ -763,7 +763,7 @@ theorem extend_incompressible (clings : device.ClingsWeakly axis W) (flush : dev
       (slope_support a y_near)) _ y_mem, add_zero]
   · obtain ⟨fold_smooth, fold_compact, fold_apart⟩ :=
       fold_facts flush apart δ_pos smooth compact near (-1)
-    refine Eq.trans ?_ (clings.pressure_about flush bounded fold_smooth fold_compact fold_apart
+    refine Eq.trans ?_ (pressure_about passes flush bounded fold_smooth fold_compact fold_apart
       fun y on => ?_)
     · rw [integral_finsetSum _ fun a _ => summable
         ((fold_smooth.continuous_fderiv (by simp)).clm_apply continuous_const)

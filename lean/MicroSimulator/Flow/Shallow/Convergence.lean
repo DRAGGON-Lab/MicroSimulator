@@ -4,7 +4,7 @@ public import MicroSimulator.Flow.Resolved.Extend /- extendFlow -/
 public import MicroSimulator.Flow.Shallow.System /- shallowVelocity -/
 public import MicroSimulator.Flow.Shallow.WeakFlow /- IsShallowFlow -/
 public import MicroSimulator.Flow.Stokes.Blend /- blends -/
-public import MicroSimulator.Flow.Stokes.Carriers /- exists_shares -/
+public import MicroSimulator.Flow.Stokes.Carriers /- exists_shares, IsApproached -/
 public import MicroSimulator.Flow.Stokes.WeakFlow /- entering_toMotion -/
 
 /-!
@@ -29,7 +29,8 @@ with small shares of a few other test velocities, `Device.exists_shares`, so tha
 nothing there and the unknown pressure does no work.
 
 The theorem asks one thing of the device: that test velocities come near all of its flows,
-`Device.IsApproached`.
+`Device.IsApproached`. It holds wherever the walls can be drawn off the fluid,
+`Device.isApproached_of_drawsOff`.
 -/
 
 @[expose] public section
@@ -44,11 +45,6 @@ local notation "I" => unitInterval
 namespace MicroSimulator
 
 variable {σ : Type*} {device : Device σ}
-
-/-- **Test velocities come near every flow** through a device, in the mean square. They are nothing
-near the walls, where a flow may slip. -/
-def Device.IsApproached (device : Device σ) : Prop :=
-  device.boundedFlows.topologicalClosure ≤ device.testFlows.topologicalClosure
 
 namespace FluidGrid
 
@@ -555,7 +551,7 @@ private theorem exists_isNear (approached : device.IsApproached)
     (closed : ∀ i, IsCompact (device.port i))
     (apart : ∀ i k, i ≠ k → Disjoint (device.port i) (device.port k))
     (least_pos : 0 < least) (most_nonneg : 0 ≤ most) {ε : ℝ} (ε_pos : 0 < ε)
-    {k : Lp ℝ³ 2 device.volume} (k_mem : k ∈ device.boundedFlows.topologicalClosure) :
+    {k : Lp ℝ³ 2 device.volume} (k_mem : k ∈ device.testFlows.topologicalClosure) :
     ∃ ρ > 0, ∃ δ > 0, ∀ u, ‖u - k‖ < ρ → IsNear device T least most ε δ u := by
   have finite := device.isFiniteMeasure_volume bounded
   have none (i : σ) (i_notMem : i ∉ few.toFinset) : device.port i = ∅ :=
@@ -587,7 +583,7 @@ private theorem exists_isNear (approached : device.IsApproached)
   have near₁ := ρ₁_small ρ ρ_pos.le (min_le_left _ _)
   have near₂ := ρ₂_small ρ ρ_pos.le (min_le_right _ _)
   obtain ⟨_, ⟨_, ⟨φ, test, rfl⟩, rfl⟩, φ_near⟩ :=
-    Metric.mem_closure_iff.mp (approached k_mem) ρ ρ_pos
+    Metric.mem_closure_iff.mp k_mem ρ ρ_pos
   rw [dist_eq_norm] at φ_near
   change ‖k - test.toMotion.fst‖ < ρ at φ_near
   -- how little the blends may change over a site
@@ -631,8 +627,12 @@ private theorem exists_isNear (approached : device.IsApproached)
     obtain ⟨χ, one, -⟩ := device.untied.exists_isTestSolute few.toFinset none
       (fun i => subset_rfl) closed (fun i _ k _ ne => apart i k ne) (Pi.single i 1)
     exact fills.entering_extendFlow apart none h_pos idle solve.conserves one
+  have near_found : g.extendFlow o U device ∈ device.testFlows.topologicalClosure := by
+    have whole := approached _ found
+    rwa [Device.inFluid_eq_self (coeFn_extendFlow.mono fun x x_eq x_notMem => x_eq.trans
+      (extend_eq_zero fun t fluid x_mem => x_notMem (fills.inside t fluid x_mem)))] at whole
   obtain ⟨a, a_le, same⟩ := shared (g.extendFlow o U device - test.toMotion.fst)
-    (Submodule.sub_mem _ (approached found)
+    (Submodule.sub_mem _ near_found
       (Submodule.le_topologicalClosure _ ⟨_, ⟨φ, test, rfl⟩, rfl⟩))
   have a_le := a_le (δ + S * (2 * ρ)) (by positivity) fun i i_mem => by
     have split : device.entering i (g.extendFlow o U device - test.toMotion.fst) =
@@ -755,12 +755,19 @@ theorem converges_to_shallow_flows (approached : device.IsApproached)
         (∀ i ∈ T, |g.inflow o device i (g.shallowVelocity m Q held pushes) -
           device.entering i u| ≤ δ) →
           ∫ x in device.Ω, ‖g.extend o (g.shallowVelocity m Q held pushes) x - u x‖ ^ 2 ≤ ε := by
-  suffices all : ∃ δ > 0, ∀ u ∈ K ∩ device.boundedFlows.topologicalClosure,
+  suffices all : ∃ δ > 0, ∀ u ∈ device.inFluid '' K ∩ device.testFlows.topologicalClosure,
       IsNear device T least most ε δ u by
     obtain ⟨δ, δ_pos, near⟩ := all
-    exact ⟨δ, δ_pos, fun u u_mem P r s measurable r_mem integrable flow g o P' m Q held pushes =>
-      near u ⟨u_mem, flow.flows⟩ P r s measurable r_mem integrable flow g o P' m Q held pushes⟩
-  refine (compact.inter_right (Submodule.isClosed_topologicalClosure _)).induction_on
+    refine ⟨δ, δ_pos, fun u u_mem P r s measurable r_mem integrable flow g o P' m Q held pushes
+      solve fine holds brings => ?_⟩
+    have cut := near _ ⟨mem_image_of_mem _ u_mem, approached u flow.flows⟩ P r s measurable r_mem
+      integrable flow.inFluid g o P' m Q held pushes solve fine holds
+        (by simpa only [Device.entering_inFluid] using brings)
+    refine le_trans (le_of_eq (integral_congr_ae ?_)) cut
+    filter_upwards [Device.inFluid_ae_eq u] with x same
+    rw [same]
+  refine ((compact.image device.inFluid.continuous).inter_right
+    (Submodule.isClosed_topologicalClosure _)).induction_on
     ⟨1, one_pos, fun u u_mem => u_mem.elim⟩
     (fun S S' subset ⟨δ, δ_pos, all⟩ => ⟨δ, δ_pos, fun u u_mem => all u (subset u_mem)⟩)
     (fun S S' ⟨δ, δ_pos, all⟩ ⟨δ', δ'_pos, all'⟩ => ⟨min δ δ', by positivity, fun u u_mem =>
