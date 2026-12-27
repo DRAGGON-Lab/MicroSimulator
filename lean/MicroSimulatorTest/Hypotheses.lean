@@ -83,9 +83,10 @@ example : SmoothSignal.IsRun (σ := Empty) (.largest Unit) 1
   Δt_le := le_rfl
   ends := by norm_num
   laid _ _ :=
-    { D_nonneg := zero_le_one
+    { D_nonneg := fun _ _ => zero_le_one
       h_pos := fun _ => one_pos
       once := fun _ _ _ _ one => nomatch one
+      back := fun _ _ _ one => nomatch one
       k_eq := fun _ _ => by simp [oneSite]
       u_eq := fun _ _ => by simp [oneSite]
       lam_eq := fun _ => by simp [oneSite, sideLoss]

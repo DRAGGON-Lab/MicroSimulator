@@ -251,7 +251,7 @@ variable [Fintype ι] {grid : TransportGrid ι} {w : ι → Direction → ℝ} {
 
 /-- **The defect of the scheme** at a smooth signal, over a step from `t` to `t'`: by how much its
 value at a site fails to satisfy the equation of the step, per unit of time. -/
-theorem abs_defect_le (laid : IsLaid grid behind signal.D h w lam)
+theorem abs_defect_le (laid : IsLaid grid behind (fun _ _ => signal.D) h w lam)
     (fits : signal.Fits x h behind level) (steady : signal.Steady t t' H ω A₀ A₁ A₂)
     (t_lt : t < t') (t_mem : t ∈ Icc 0 T) (t'_mem : t' ∈ Icc 0 T) (h_le : ∀ axis, h axis ≤ H)
     (i : ι) (w_le : ∀ d, |w i d| ≤ W)
@@ -260,7 +260,7 @@ theorem abs_defect_le (laid : IsLaid grid behind signal.D h w lam)
     |(signal.c t' (x i) - signal.c t (x i)) / (t' - t) -
         grid.rate (fun j => signal.c t' (x j))
           (fun j => signal.made t' (x j) +
-            ∑ d, sideFeed signal.D h (w j) (level t') (behind j) d) i| ≤
+            ∑ d, sideFeed (fun _ => signal.D) h (w j) (level t') (behind j) d) i| ≤
       ω + 6 * (signal.D * ω + (η * A₁ + W * (A₂ * H))) + (θ + ε) * A₀ := by
   have x_mem := fits.mem i
   have step_pos : 0 < t' - t := sub_pos.mpr t_lt
@@ -337,7 +337,7 @@ structure IsRun {κ : Type*} (norm : SiteNorm ι) (R : ℝ)
   /-- the run ends in the time of the signals -/
   ends : N * Δt ≤ T
   /-- the grid is laid over the region -/
-  laid : ∀ n k, IsLaid (grid n k) behind (signals k).D h (w n) (lam n k)
+  laid : ∀ n k, IsLaid (grid n k) behind (fun _ _ => (signals k).D) h (w n) (lam n k)
   /-- it is fine -/
   h_le : ∀ axis, h axis ≤ d
   /-- the signals meet its walls and ports -/
@@ -354,7 +354,8 @@ structure IsRun {κ : Type*} (norm : SiteNorm ι) (R : ℝ)
   /-- the concentrations solve the equations of each step but for a small residual -/
   steps : ∀ n < N, ∀ k, norm.size (fun i => (c (n + 1) k i - c n k i) / Δt -
     (grid n k).rate (c (n + 1) k) (fun j => m n k j +
-      ∑ e, sideFeed (signals k).D h (w n j) (level k ((n + 1 : ℕ) * Δt)) (behind j) e) i) ≤ d
+      ∑ e, sideFeed (fun _ => (signals k).D) h (w n j) (level k ((n + 1 : ℕ) * Δt))
+        (behind j) e) i) ≤ d
   /-- the run starts at the signals -/
   starts : ∀ k, norm.size (fun i => c 0 k i - (signals k).c 0 (x i)) ≤ d
 
@@ -426,7 +427,8 @@ theorem size_sub_le
       norm.size (fun i => ((signals k).c ((n + 1 : ℕ) * Δt) (x i) - (signals k).c (n * Δt) (x i)) /
         Δt - (grids n k).rate (fun j => (signals k).c ((n + 1 : ℕ) * Δt) (x j))
           (fun j => (signals k).made ((n + 1 : ℕ) * Δt) (x j) +
-            ∑ e, sideFeed (signals k).D h (ws n j) (levels k ((n + 1 : ℕ) * Δt)) (behind j) e) i) ≤
+            ∑ e, sideFeed (fun _ => (signals k).D) h (ws n j) (levels k ((n + 1 : ℕ) * Δt))
+              (behind j) e) i) ≤
         M * B + τ)
     (stays : Real.exp ((L + M + 2 * d) * T) * (d + T * (2 * d + τ)) ≤ r) :
     ∀ n ≤ N, a n ≤ Real.exp ((L + M + 2 * d) * T) * (d + T * (2 * d + τ)) ∧
@@ -443,12 +445,14 @@ theorem size_sub_le
   -- by how much the run and the signals fail the equations of a step
   let p (n : ℕ) (k : κ) (i : ι) : ℝ := (c (n + 1) k i - c n k i) / Δt - (grids n k).rate
     (c (n + 1) k) (fun j => ms n k j +
-      ∑ e, sideFeed (signals k).D h (ws n j) (levels k ((n + 1 : ℕ) * Δt)) (behind j) e) i
+      ∑ e, sideFeed (fun _ => (signals k).D) h (ws n j) (levels k ((n + 1 : ℕ) * Δt))
+        (behind j) e) i
   let q (n : ℕ) (k : κ) (i : ι) : ℝ := ((signals k).c ((n + 1 : ℕ) * Δt) (x i) -
       (signals k).c (n * Δt) (x i)) / Δt - (grids n k).rate
         (fun j => (signals k).c ((n + 1 : ℕ) * Δt) (x j))
         (fun j => (signals k).made ((n + 1 : ℕ) * Δt) (x j) +
-          ∑ e, sideFeed (signals k).D h (ws n j) (levels k ((n + 1 : ℕ) * Δt)) (behind j) e) i
+          ∑ e, sideFeed (fun _ => (signals k).D) h (ws n j) (levels k ((n + 1 : ℕ) * Δt))
+            (behind j) e) i
   have apart := SiteNorm.sub_le_of_steps (norm := norm) (N := N) (grids := grids) (c := c) (a := a)
     (C := fun n k i => (signals k).c (n * Δt) (x i))
     (ρ := fun n k i => ms n k i - (signals k).made ((n + 1 : ℕ) * Δt) (x i) +
@@ -476,9 +480,11 @@ theorem size_sub_le
       have linear := rate_sub (grids n k) (c (n + 1) k)
         (fun j => (signals k).c ((n + 1 : ℕ) * Δt) (x j))
         (fun j => ms n k j +
-          ∑ e, sideFeed (signals k).D h (ws n j) (levels k ((n + 1 : ℕ) * Δt)) (behind j) e)
+          ∑ e, sideFeed (fun _ => (signals k).D) h (ws n j) (levels k ((n + 1 : ℕ) * Δt))
+            (behind j) e)
         (fun j => (signals k).made ((n + 1 : ℕ) * Δt) (x j) +
-          ∑ e, sideFeed (signals k).D h (ws n j) (levels k ((n + 1 : ℕ) * Δt)) (behind j) e) i
+          ∑ e, sideFeed (fun _ => (signals k).D) h (ws n j) (levels k ((n + 1 : ℕ) * Δt))
+            (behind j) e) i
       have first : Δt * ((c (n + 1) k i - c n k i) / Δt) = c (n + 1) k i - c n k i :=
         mul_div_cancel₀ _ Δt_pos.ne'
       have second : Δt * (((signals k).c ((n + 1 : ℕ) * Δt) (x i) -

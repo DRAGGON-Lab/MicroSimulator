@@ -13,7 +13,7 @@ to a solid site, which is a wall, or off the lattice, where there is a port or a
 The fluid sites of a lattice, with what its ports take from them, are therefore a laid grid,
 `isLaid_fluidGrid`, whatever sites are solid. What is proved of laid grids is proved of the scheme
 on the lattice. The outward velocities of the two sides of a face are opposite, which is all that is
-asked of the flow.
+asked of the flow. Each site may keep a share of the diffusivity, as it does among cells.
 -/
 
 @[expose] public section
@@ -164,36 +164,58 @@ theorem behind_eq_site {a b : {a // fluid a}} {d : Direction} :
 
 variable [DecidablePred fluid]
 
-/-- **The transport grid of the fluid sites** of a lattice. A site at a port loses to it what the
-port takes. -/
+/-- **The diffusivity at a side** of a site, for the share of `D` that each site keeps: that of the
+face between two sites, and that of the site itself at a port. -/
+noncomputable def sideDiffusivity (D : ℝ) (share : Lattice nx ny nz → ℝ) (a : Lattice nx ny nz)
+    (d : Direction) : ℝ :=
+  D * match shift a d.1 d.2 with
+  | some b => faceShare (share a) (share b)
+  | none => share a
+
+/-- It is not negative. -/
+theorem sideDiffusivity_nonneg {D : ℝ} (D_nonneg : 0 ≤ D) {share : Lattice nx ny nz → ℝ}
+    (share_nonneg : ∀ a, 0 ≤ share a) (a : Lattice nx ny nz) (d : Direction) :
+    0 ≤ sideDiffusivity D share a d := by
+  unfold sideDiffusivity
+  split
+  · exact mul_nonneg D_nonneg (faceShare_nonneg (share_nonneg a) (share_nonneg _))
+  · exact mul_nonneg D_nonneg (share_nonneg a)
+
+/-- **The transport grid of the fluid sites** of a lattice, each of which keeps a share of the
+diffusivity `D`. A site at a port loses to it what the port takes. -/
 noncomputable def fluidGrid (D : ℝ) (h : Fin 3 → ℝ) (D_nonneg : 0 ≤ D) (h_pos : ∀ axis, 0 < h axis)
+    (share : Lattice nx ny nz → ℝ) (share_nonneg : ∀ a, 0 ≤ share a)
     (port : Lattice nx ny nz → Direction → Option σ) (w : Lattice nx ny nz → Direction → ℝ)
     (opposite : ∀ a b (d : Direction), shift a d.1 d.2 = some b → w b (d.1, !d.2) = -w a d)
     (lam : Lattice nx ny nz → ℝ) (lam_nonneg : ∀ a, 0 ≤ lam a) :
     TransportGrid {a // fluid a} :=
-  let whole := latticeTransportGrid D h D_nonneg (fun _ => 1) (fun _ => zero_le_one) fluid
+  let whole := latticeTransportGrid D h D_nonneg share share_nonneg fluid
     (flowBetween h w) (flowBetween_antisymm opposite) lam lam_nonneg
   { k := fun a b => whole.k a.1 b.1
     u := fun a b => whole.u a.1 b.1
-    lam := fun a => whole.lam a.1 + ∑ d, sideLoss D h (w a.1) (behind fluid port a) d
+    lam := fun a => whole.lam a.1 + ∑ d,
+      sideLoss (sideDiffusivity D share a.1) h (w a.1) (behind fluid port a) d
     k_symm := fun a b => whole.k_symm a.1 b.1
     k_nonneg := fun a b => whole.k_nonneg a.1 b.1
     u_antisymm := fun a b => whole.u_antisymm a.1 b.1
     lam_nonneg := fun a => add_nonneg (whole.lam_nonneg a.1) (Finset.sum_nonneg fun d _ => by
-      have := h_pos d.1
+      have spacing := h_pos d.1
+      have := sideDiffusivity_nonneg D_nonneg share_nonneg a.1 d
       unfold sideLoss
       split
-      · exact add_nonneg (by positivity) (div_nonneg (le_max_right _ _) this.le)
+      · exact add_nonneg (by positivity) (div_nonneg (le_max_right _ _) spacing.le)
       · exact le_rfl) }
 
 /-- **The fluid sites of a lattice are a laid grid.** -/
 theorem isLaid_fluidGrid {D : ℝ} {h : Fin 3 → ℝ} (D_nonneg : 0 ≤ D) (h_pos : ∀ axis, 0 < h axis)
+    {share : Lattice nx ny nz → ℝ} (share_nonneg : ∀ a, 0 ≤ share a)
     {w : Lattice nx ny nz → Direction → ℝ}
     (opposite : ∀ a b (d : Direction), shift a d.1 d.2 = some b → w b (d.1, !d.2) = -w a d)
     (still : ∀ (a : {a // fluid a}) d, behind fluid port a d = .wall → w a.1 d = 0)
     {lam : Lattice nx ny nz → ℝ} (lam_nonneg : ∀ a, 0 ≤ lam a) :
-    IsLaid (fluidGrid (fluid := fluid) D h D_nonneg h_pos port w opposite lam lam_nonneg)
-      (behind fluid port) D h (fun a => w a.1) fun a => lam a.1 := by
+    IsLaid (fluidGrid (fluid := fluid) D h D_nonneg h_pos share share_nonneg port w opposite lam
+      lam_nonneg) (behind fluid port) (fun a => sideDiffusivity D share a.1) h
+        (fun a => w a.1) fun a => lam a.1 := by
   classical
   -- what two sites exchange is a sum over the steps between them
   have pair (a b : {a // fluid a}) (f : Direction → ℝ) (g : ℝ)
@@ -212,11 +234,12 @@ theorem isLaid_fluidGrid {D : ℝ} {h : Fin 3 → ℝ} (D_nonneg : 0 ≤ D) (h_p
       push Not at near
       simp [closed, near]
   exact {
-    D_nonneg := D_nonneg
+    D_nonneg := fun a => sideDiffusivity_nonneg D_nonneg share_nonneg a.1
     h_pos := h_pos
     once := fun a b d d' one other => eq_of_shift (behind_eq_site.mp one) (behind_eq_site.mp other)
+    back := fun a b d there => behind_eq_site.mpr (shift_symm.mp (behind_eq_site.mp there))
     k_eq := fun a b => pair a b _ _ fun d step => by
-      rw [(isNeighbor_of_shift step h).2, faceShare_self zero_le_one, mul_one]
+      rw [(isNeighbor_of_shift step h).2, sideDiffusivity, step]
     u_eq := fun a b => pair a b _ _ fun d step => flowBetween_of_shift step
     lam_eq := fun a => rfl
     still := still }
