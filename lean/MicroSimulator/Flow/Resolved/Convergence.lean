@@ -40,7 +40,7 @@ terms, and `converges_of_mild` concludes that it goes to zero. Where the second 
 continuous on a compact region this holds of itself, `converges`.
 
 At an edge that points into the fluid, as where a trap opens on a channel, the slopes have no bound
-either. This module says nothing of such a flow.
+either. Such a flow is compared with smooth fields near it instead, in `Resolved.Corners`.
 -/
 
 @[expose] public section

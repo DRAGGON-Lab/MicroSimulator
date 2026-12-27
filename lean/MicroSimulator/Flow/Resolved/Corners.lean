@@ -654,7 +654,7 @@ theorem exists_sum_sq_le [Finite σ] (bounded : Bornology.IsBounded device.Ω)
           72 * H ^ 4 * ((∫ x in device.Ω, ‖φ x‖ ^ 2) + 10 * volume.real device.Ω) * e ^ 2 + κ := by
   have compact : IsCompact (closure device.Ω) := bounded.isCompact_closure
   have smooth_φ : ContDiff ℝ 1 φ := fields.test.smooth.of_le (by simp)
-  have smooth_S : ContDiff ℝ 1 S := fields.smooth.of_le (by simp)
+  have smooth_S : ContDiff ℝ 1 S := fields.stress.smooth.of_le (by simp)
   have smooth_π : ContDiff ℝ 1 π := fields.pressure.smooth.of_le (by simp)
   have continuous_φ : Continuous φ := smooth_φ.continuous
   have continuous_S : Continuous S := smooth_S.continuous
@@ -693,16 +693,16 @@ theorem exists_sum_sq_le [Finite σ] (bounded : Bornology.IsBounded device.Ω)
     nlinarith
   -- so fine a grid that every field changes like its derivative
   obtain ⟨δ₁, δ₁_pos, linear_φ⟩ := exists_linear_near smooth_φ fields.test.compact η_pos
-  obtain ⟨δ₂, δ₂_pos, linear_S⟩ := exists_linear_near smooth_S fields.compact η_pos
+  obtain ⟨δ₂, δ₂_pos, linear_S⟩ := exists_linear_near smooth_S fields.stress.compact η_pos
   obtain ⟨δ₃, δ₃_pos, linear_π⟩ := exists_linear_near smooth_π fields.pressure.compact η_pos
   obtain ⟨δ₄, δ₄_pos, near_φ⟩ := exists_norm_sub_le smooth_φ fields.test.compact η_pos
-  obtain ⟨δ₅, δ₅_pos, near_S⟩ := exists_norm_sub_le smooth_S fields.compact η_pos
+  obtain ⟨δ₅, δ₅_pos, near_S⟩ := exists_norm_sub_le smooth_S fields.stress.compact η_pos
   obtain ⟨δ₆, δ₆_pos, near_square⟩ := exists_forall_abs_sub_le compact continuous_square η_pos
   obtain ⟨ρ₁, ρ₁_pos, walled⟩ := fields.test.exists_near_wall
   obtain ⟨ρ₂, ρ₂_pos, at_port⟩ := Device.exists_near_port closed
     (Q := fun i y => S y (axis i) (axis i) = 0 ∧ π y = P i) fun i x x_mem => by
       obtain ⟨_, near⟩ := fields.pressure.at_port
-      exact (fields.free i x x_mem).and (eventually_nhdsSet_iff_forall.mp (near i) x x_mem)
+      exact (fields.stress.free i x x_mem).and (eventually_nhdsSet_iff_forall.mp (near i) x x_mem)
   let δ : ℝ := min (min (min (δ₁ / 2) δ₂) (min δ₃ δ₄)) (min (min δ₅ δ₆) (min (ρ₁ / 3) (ρ₂ / 2)))
   have δ_pos : 0 < δ := by positivity
   have le₁ : 2 * δ ≤ δ₁ := by

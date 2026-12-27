@@ -33,6 +33,20 @@ namespace MicroSimulator.Device
 
 variable {σ : Type*} {device : Device σ}
 
+/-- **The energy of a field** that is nothing outside the fluid is that in the fluid. -/
+theorem norm_sq_eq_setIntegral {F : Type*} [NormedAddCommGroup F] [InnerProductSpace ℝ F]
+    {E : Lp F 2 device.volume} {f : ℝ³ → F} (same : E =ᵐ[device.volume] device.Ω.indicator f) :
+    ‖E‖ ^ 2 = ∫ x in device.Ω, ‖f x‖ ^ 2 := by
+  rw [← real_inner_self_eq_norm_sq, L2.inner_def]
+  have square : (fun x => ⟪E x, E x⟫) =ᵐ[device.volume]
+      device.Ω.indicator fun x => ‖f x‖ ^ 2 := by
+    filter_upwards [same] with x x_eq
+    rw [x_eq, real_inner_self_eq_norm_sq]
+    by_cases x_mem : x ∈ device.Ω <;> simp [x_mem]
+  rw [integral_congr_ae square,
+    device.integral_volume fun x x_notMem => indicator_of_notMem x_notMem _]
+  exact setIntegral_congr_fun device.open_Ω.measurableSet fun x x_mem => indicator_of_mem x_mem _
+
 /-! ### Test velocities as motions -/
 
 namespace IsTestVelocity
@@ -82,20 +96,6 @@ theorem memLp_indicator {F : Type*} [NormedAddCommGroup F] {f : ℝ³ → F}
     MemLp (device.Ω.indicator f) 2 device.volume :=
   (continuous.memLp_of_hasCompactSupport compact).indicator
     device.open_Ω.measurableSet.nullMeasurableSet
-
-/-- The energy of such a field is that in the fluid. -/
-private theorem norm_sq_toLp {F : Type*} [NormedAddCommGroup F] [InnerProductSpace ℝ F]
-    {f : ℝ³ → F} (mem : MemLp (device.Ω.indicator f) 2 device.volume) :
-    ‖mem.toLp‖ ^ 2 = ∫ x in device.Ω, ‖f x‖ ^ 2 := by
-  rw [← real_inner_self_eq_norm_sq, L2.inner_def]
-  have same : (fun x => ⟪mem.toLp _ x, mem.toLp _ x⟫) =ᵐ[device.volume]
-      device.Ω.indicator fun x => ‖f x‖ ^ 2 := by
-    filter_upwards [mem.coeFn_toLp] with x x_eq
-    rw [x_eq, real_inner_self_eq_norm_sq]
-    by_cases x_mem : x ∈ device.Ω <;> simp [x_mem]
-  rw [integral_congr_ae same,
-    device.integral_volume fun x x_notMem => indicator_of_notMem x_notMem _]
-  exact setIntegral_congr_fun device.open_Ω.measurableSet fun x x_mem => indicator_of_mem x_mem _
 
 /-- A test velocity has a finite energy. -/
 theorem memLp (test : device.IsTestVelocity φ) : MemLp (device.Ω.indicator φ) 2 device.volume :=
@@ -235,9 +235,9 @@ theorem norm_sq_le_of_mem_clinging {a b : ℝ} (between : device.Between a b)
   refine clinging_induction closed (fun φ test => ?_) U_mem
   have energy := between.integral_sq_le test
   have first : ‖test.toMotion.fst‖ ^ 2 = ∫ x in device.Ω, ‖φ x‖ ^ 2 :=
-    IsTestVelocity.norm_sq_toLp test.memLp
+    norm_sq_eq_setIntegral test.coeFn_fst
   have second : ‖test.toMotion.snd‖ ^ 2 = ∫ x in device.Ω, ‖velocityGradient φ x‖ ^ 2 :=
-    IsTestVelocity.norm_sq_toLp test.memLp_gradient
+    norm_sq_eq_setIntegral test.coeFn_snd
   rw [← first, ← second] at energy
   rw [WithLp.prod_norm_sq_eq_of_L2]
   linarith

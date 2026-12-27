@@ -24,6 +24,7 @@ public import MicroSimulator.Flow.Resolved.System
 public import MicroSimulator.Flow.Resolved.Tiles
 public import MicroSimulator.Flow.Resolved.WallShear
 public import MicroSimulator.Flow.Resolved.Walls
+public import MicroSimulator.Flow.Resolved.WeakConvergence
 public import MicroSimulator.Flow.Resolved.WeightedContinuity
 public import MicroSimulator.Flow.Shallow.BrinkmanChannel
 public import MicroSimulator.Flow.Shallow.BrinkmanClosure
@@ -45,8 +46,10 @@ public import MicroSimulator.Flow.Stokes.Equation
 public import MicroSimulator.Flow.Stokes.PipePoiseuille
 public import MicroSimulator.Flow.Stokes.Sheltered
 public import MicroSimulator.Flow.Stokes.Smoothed
+public import MicroSimulator.Flow.Stokes.Snug
 public import MicroSimulator.Flow.Stokes.Tube
 public import MicroSimulator.Flow.Stokes.Viscous
+public import MicroSimulator.Flow.Stokes.WeakFlow
 
 /-!
 # Flow
@@ -59,7 +62,9 @@ grid, `Poincare`, and on the means of a flow over the faces, which have no diver
 Where two walls meet at an edge that points into the fluid the flow is not smooth, and
 `Resolved.Corners` compares the solver with smooth fields near the flow instead, `Stokes.Smoothed`.
 Its error is a stress between the faces, `Stress`, whose squares add up to integrals over the
-device, `Tiles`.
+device, `Tiles`. `Stokes.Snug` proves that such fields come near every weak flow, `Stokes.WeakFlow`,
+if one property of the device holds, and `Resolved.WeakConvergence` concludes that the solver
+converges to it.
 
 `Steady` proves that ports drive one steady flow through any device. `Resistance` is what holds the
 fluid back, with the motions that it admits, and `Balance` the flow that a force drives against it.

@@ -56,7 +56,9 @@ A run that looks for events only where a step begins still approaches its model 
 
 The theorems are about real numbers, and the residual of every solve is among the errors that have to go to zero. The residual of a transport step counts per unit of time. A solve that stops at a fixed residual in concentration therefore leaves an error in proportion to that residual over the step, and the error grows as the step becomes short. The rounding of binary32 arithmetic has the same effect, since the residual that it allows does not shrink with the step, and grows with the largest diagonal entry of the operator as the lattice is refined. The bound on a run, [`size_sub_le`](MicroSimulator/Transport/Scheme/Convergence.lean), holds at any size of these errors and says how much of them reaches the signals. A run with fixed tolerances in binary32 has a finest useful lattice and step, and no theorem here says where they lie.
 
-Neither the transport nor the flow theorem covers a device whose walls form a corner that points into the fluid, such as the mouth of a trap, since the gradients have no bound there.
+Where walls form a corner that points into the fluid, such as the mouth of a trap, the gradients have no bound. The velocities of the resolved solver still converge to the weak flow of the model ([`WeakConvergence`](MicroSimulator/Flow/Resolved/WeakConvergence.lean)), without a rate, and nothing is asked of the smoothness of that flow. The theorem takes a property of the device as a hypothesis, [`IsSnug`](MicroSimulator/Flow/Stokes/Snug.lean): a motion that vanishes at the walls in the sense of integrals is a limit of smooth motions that vanish near them. No device has been shown to have it. The theorem is about one flow at one time, so it does not enter the theorem of a colony yet. The transport of signals is not covered at such a corner.
+
+The transport theorems are about the `upwind` scheme. None is about `van_leer`, whose limiter makes the scheme nonlinear.
 
 | Package | Delivers | Size |
 | --- | --- | --- |
@@ -65,7 +67,9 @@ Neither the transport nor the flow theorem covers a device whose walls form a co
 | mild-flows | That the flow in a rectangular channel is [`Mild`](MicroSimulator/Flow/Resolved/Convergence.lean) with a roughness that goes to zero with the spacing, from a bound on its second derivatives near the edges | large |
 | leaky-solve | A flow solve that conserves volume only to a tolerance, with a constant that does not depend on the spacing. It needs a discrete inf-sup condition | large |
 | shallow-flow-converges | The shallow flow solver, whose unknown is the pressure | medium |
-| convergence-at-corners | The convergence of transport and of flow for signals and velocities that are only as smooth as [`EveryValidModelIsWellPosed`](MicroSimulator/WellPosedness/Goal.lean) finds them. A bound on the energy of a run gives a limit, which the uniqueness of the signal identifies, and no rate | research |
+| snug-devices | That straight channels and devices with traps are [`IsSnug`](MicroSimulator/Flow/Stokes/Snug.lean), by squeezing a motion away from the walls and smoothing it | large |
+| flow-at-corners-in-time | The convergence of the flow in [`WeakConvergence`](MicroSimulator/Flow/Resolved/WeakConvergence.lean) at one rate for all times of a run, as a colony that moves in the flow needs it | medium |
+| transport-at-corners | The convergence of transport for signals and velocities that are only as smooth as [`EveryValidModelIsWellPosed`](MicroSimulator/WellPosedness/Goal.lean) finds them, by comparison with smooth fields near them | research |
 | crowded-transport-converges | Transport whose diffusivity the cells around lower, by [`faceShare`](MicroSimulator/Transport/Crowding.lean) between two sites | medium |
 | rates-of-a-document | That the rates of a colony in a [`Document`](MicroSimulator/Document) are those of the springs of its rows, for walls, links, and joints as well as for [pairs of cells](MicroSimulator/Mechanics/Convergence.lean) | medium |
 | events-of-a-document | The events of a colony as [`Stages`](MicroSimulator/Foundations/Stages.lean) | medium |

@@ -78,19 +78,26 @@ namespace Device
 variable {σ : Type*} {device : Device σ}
 
 variable (device) in
-/-- **Smooth fields for a flow** in a device whose ports lie across the axes `axis` and hold the
-pressures `P`: a velocity, a stress, and a pressure. The velocity clings to the walls. Nothing pulls
-on the fluid along the axis of a port near it but the pressure. -/
-structure Smoothed (axis : σ → Fin 3) (P : σ → ℝ) (φ : ℝ³ → ℝ³) (S : ℝ³ → VelocityGradient)
-    (π : ℝ³ → ℝ) : Prop where
-  /-- the velocity is a test velocity -/
-  test : device.IsTestVelocity φ
+/-- **A test stress**, in a device whose ports lie across the axes `axis`. It is smooth, and near a
+port it does not pull on the fluid along the axis of the port. -/
+structure IsTestStress (axis : σ → Fin 3) (S : ℝ³ → VelocityGradient) : Prop where
   /-- the stress is smooth -/
   smooth : ContDiff ℝ ∞ S
   /-- it vanishes far away -/
   compact : HasCompactSupport S
   /-- it does not pull through a port -/
   free : ∀ i, ∀ x ∈ device.port i, ∀ᶠ y in 𝓝 x, S y (axis i) (axis i) = 0
+
+variable (device) in
+/-- **Smooth fields for a flow** in a device whose ports lie across the axes `axis` and hold the
+pressures `P`: a velocity, a stress, and a pressure. The velocity clings to the walls, and nothing
+pushes the fluid through a port but the pressure there. -/
+structure Smoothed (axis : σ → Fin 3) (P : σ → ℝ) (φ : ℝ³ → ℝ³) (S : ℝ³ → VelocityGradient)
+    (π : ℝ³ → ℝ) : Prop where
+  /-- the velocity is a test velocity -/
+  test : device.IsTestVelocity φ
+  /-- the stress is a test stress -/
+  stress : device.IsTestStress axis S
   /-- the pressure stands at that of each port near it -/
   pressure : device.untied.IsTestSolute P π
 
