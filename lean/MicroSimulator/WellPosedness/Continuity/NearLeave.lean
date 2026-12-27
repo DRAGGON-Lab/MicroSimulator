@@ -522,7 +522,7 @@ noncomputable def leaveFor (draws : Draws model.names.Chance) (state : model.Sta
   | .inr sort => chanceOf draws state i sort
 
 /-- What an event for a condition other than death leaves, where the cell has the room to divide. -/
-private theorem leaveFor_of_divides (draws : Draws model.names.Chance) {state : model.State}
+theorem leaveFor_of_divides (draws : Draws model.names.Chance) {state : model.State}
     {i : state.alive} {kind : model.Condition} (divides : kind.Divides)
     (room : 2 * (state.cell i).rest.r ≤ (state.cell i).pressed.l) :
     leaveFor draws state i (.inl kind) = state.divide i
@@ -536,7 +536,7 @@ private theorem leaveFor_of_divides (draws : Draws model.names.Chance) {state : 
   | death | change | joint | detach => exact divides.elim
 
 /-- What it leaves where the cell neither dies nor divides. -/
-private theorem leaveFor_of_changes (draws : Draws model.names.Chance) {state : model.State}
+theorem leaveFor_of_changes (draws : Draws model.names.Chance) {state : model.State}
     {i : state.alive} {kind : model.Condition} (whole : ¬ kind.Divides) (survives : kind ≠ .death) :
     leaveFor draws state i (.inl kind) =
       state.change i (model.changedMark (state.cell i).mark (· = kind)) := by

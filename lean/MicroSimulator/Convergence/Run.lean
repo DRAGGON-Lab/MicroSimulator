@@ -10,7 +10,7 @@ and hear are a `Stirring` and its `Hearing`. The runs of these converge, `Hearin
 runs of the document do, `Model.exists_run_near_signals`. A run is held against the laws of the
 document at its own numbers and by its own clock, `Model.IsRun`, and it may begin from cells, from
 concentrations, and at a time that are a little off. This is how a run stands after an event, so the
-theorem holds from each event to the next.
+theorem holds from each event to the next, as `Leg` and `Events` show.
 
 The conditions are those of the engine's plain case. The flow answers the cells, and their speed of
 swimming follows no signal, so that it changes with their numbers alone. No port opens onto a
@@ -121,6 +121,32 @@ private theorem exists_clock_steady (sound : model.isSound) (answers : model.ans
 
 /-! ### Runs from near starts -/
 
+/-- **The plain case of the engine**, in a device that faces the axis `axis i` with its port `i`,
+and while the clock is between `a` and `b`. -/
+structure IsPlain (model : Model) (axis : ℕ → Fin 3) (a b : ℝ) : Prop where
+  /-- the document is sound -/
+  sound : model.isSound
+  /-- the flow answers the cells -/
+  answers : model.answers
+  /-- every feature of the model has a meaning in the library -/
+  covered : model.isCovered
+  /-- no signal changes how fast a cell swims -/
+  swims : model.swimsAlike
+  /-- the fluid clings to the walls -/
+  clings : model.Clings
+  /-- each port faces one way -/
+  faces : model.environment.device.facesOneWay
+  /-- no port opens onto a reservoir -/
+  alone : model.device.reservoirs = .none model.device.port
+  /-- a motion that clings weakly to the walls is a limit of test velocities -/
+  snug : model.device.IsSnug axis
+  /-- the ports lie across their axes -/
+  lies : model.device.LiesAcross axis
+  /-- what the ports state does not jump -/
+  steady : ∀ n, ContinuousOn (model.stated n) (Icc a b)
+  /-- nor do the levels of the media in them -/
+  settled : ∀ k u n, ContinuousOn (fun t => model.level k t u n) (Icc a b)
+
 /-- **The runs of a document approach its solution**, up to the corners of its device and between
 two events. A run has a start and a clock of its own. It may begin from cells that are a little off,
 in their numbers and in what stays the same until the next event, as long as their radii are right,
@@ -129,14 +155,8 @@ short, and its solves are exact enough, the numbers of its cells are within `ε`
 solution at every step, and so are what they hear and each signal by amount. What the cells read of
 the flow is as near, but for an error that each solve shrinks by the factor `q`. What they make of a
 reading greater than `R` does not matter, since none is. -/
-theorem exists_run_near_signals (sound : model.isSound) (answers : model.answers)
-    (covered : model.isCovered) (swims : model.swimsAlike) (clings : model.Clings)
-    (faces : model.environment.device.facesOneWay)
-    (alone : model.device.reservoirs = .none model.device.port)
-    {axis : ℕ → Fin 3} (snug : model.device.IsSnug axis) (lies : model.device.LiesAcross axis)
-    (inRange : InRange limits reach start) (T_pos : 0 < T) {a b : ℝ}
-    (steady : ∀ n, ContinuousOn (model.stated n) (Icc a b))
-    (settled : ∀ k u n, ContinuousOn (fun t => model.level k t u n) (Icc a b))
+theorem exists_run_near_signals {axis : ℕ → Fin 3} {a b : ℝ} (plain : model.IsPlain axis a b)
+    (inRange : InRange limits reach start) (T_pos : 0 < T)
     (starts : a ≤ start.t) (ends : start.t + T ≤ b) {motion : MotionFrom start}
     (solves : model.coupled.IsSolution T start motion)
     {H G α D₁ : ℝ} (H_pos : 0 < H) (α_pos : 0 < α) :
@@ -154,6 +174,8 @@ theorem exists_run_near_signals (sound : model.isSound) (answers : model.answers
             (∀ k, (∏ a, g.h a) * ∑ i,
               |record.c n k i - g.siteMean o (motion.c (n * Δt) k).fst i| ≤ ε) ∧
             ‖record.hear n - heardOf motion (n * Δt)‖ ≤ ε := by
+  obtain ⟨sound, answers, covered, swims, clings, faces, alone, snug, lies, steady, settled⟩ :=
+    plain
   have T_nonneg := T_pos.le
   have bounded := model.isBounded_of_answers answers
   have finite := isFiniteMeasure_of_answers answers
