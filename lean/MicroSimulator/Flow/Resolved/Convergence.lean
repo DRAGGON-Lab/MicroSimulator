@@ -292,14 +292,29 @@ variable {flow : SmoothFlow K} {held : g.shape.Face → ℝ} {η A₀ A₁ A₂ 
 theorem continuous_onFace (x : g.shape.Face) : Continuous (g.onFace o x) :=
   (continuous_placeIn _ _ _).comp (by fun_prop)
 
+/-- **The next face is the same one, a spacing on.** -/
+theorem onFace_step {x y : g.shape.Face} {d : Direction} (moved : Shape.step x d = some y) :
+    ∃ k, y = ⟨x.1, k⟩ ∧ ∀ θ, g.onFace o ⟨x.1, k⟩ θ = along (g.onFace o x θ) d (g.h d.1) := by
+  obtain ⟨k, shifted, rfl⟩ := Option.map_eq_some_iff.mp moved
+  refine ⟨k, rfl, fun θ => ?_⟩
+  obtain ⟨c, a₀, a₁, a₂⟩ := x
+  obtain ⟨axis, up⟩ := d
+  ext b
+  fin_cases axis <;> simp only [Lattice.shift, Option.map_eq_some_iff] at shifted <;>
+    obtain ⟨m, step, rfl⟩ := shifted <;> have step := finShift_eq_some.mp step <;>
+    cases up <;> simp only [Bool.false_eq_true, ↓reduceIte] at step <;>
+    have step' := congrArg (Nat.cast (R := ℝ)) step <;> push_cast at step' <;>
+    fin_cases b <;>
+    simp [onFace, placeIn, along, Difference.sign, Lattice.coordinate] <;> grind
+
 /-- What the viscosity and the walls do to a face from one direction, in the momentum operator. -/
-private noncomputable def pull (g : FluidGrid ℝ) (v : g.shape.Face → ℝ) (x : g.shape.Face)
+noncomputable def pull (g : FluidGrid ℝ) (v : g.shape.Face → ℝ) (x : g.shape.Face)
     (d : Direction) : ℝ :=
   (Shape.step x d).elim 0 (fun y => if g.carries y then (v y - v x) / g.h d.1 ^ 2 else 0) -
     g.holdToward x d / g.h d.1 ^ 2 * v x
 
 /-- The momentum operator at a face, by direction. -/
-private theorem A_mulVec_eq (deep : ∀ axis, g.shape.dim axis ≠ 1) (v : g.shape.Face → ℝ)
+theorem A_mulVec_eq (deep : ∀ axis, g.shape.dim axis ≠ 1) (v : g.shape.Face → ℝ)
     {x : g.shape.Face} (carries : g.carries x) :
     (g.A drag *ᵥ v) x = drag x * v x - ∑ d, pull g v x d := by
   have viscous : ∑ y, g.w x y * (v x - v y) = -∑ d : Direction, (Shape.step x d).elim 0
@@ -378,19 +393,7 @@ private theorem abs_pull_sub_le (fits : g.Fits o flow held) (mild : g.Mild o flo
           simp only [fits.deep d.1, moved, idle, ↓reduceIte]
           split_ifs <;> norm_num
         exact this walled
-      obtain ⟨k, shifted, rfl⟩ := Option.map_eq_some_iff.mp moved
-      -- the next face is the same one, a spacing on
-      have next (θ : Fin 3 → I) :
-          g.onFace o ⟨x.1, k⟩ θ = along (g.onFace o x θ) d (g.h d.1) := by
-        obtain ⟨c, a₀, a₁, a₂⟩ := x
-        obtain ⟨axis, up⟩ := d
-        ext b
-        fin_cases axis <;> simp only [Lattice.shift, Option.map_eq_some_iff] at shifted <;>
-          obtain ⟨m, step, rfl⟩ := shifted <;> have step := finShift_eq_some.mp step <;>
-          cases up <;> simp only [Bool.false_eq_true, ↓reduceIte] at step <;>
-          have step' := congrArg (Nat.cast (R := ℝ)) step <;> push_cast at step' <;>
-          fin_cases b <;>
-          simp [onFace, placeIn, along, Difference.sign, Lattice.coordinate] <;> grind
+      obtain ⟨k, rfl, next⟩ := onFace_step (o := o) moved
       simp only [Option.elim_some, carries', ↓reduceIte]
       have mean' : g.faceMean o flow.u ⟨x.1, k⟩ =
           ∫ θ, flow.u x.1 (along (g.onFace o x θ) d (g.h d.1)) := by
@@ -497,7 +500,7 @@ private theorem abs_pull_sub_le (fits : g.Fits o flow held) (mild : g.Mild o flo
     linarith
 
 /-- The center of the site below a face is half a spacing below the face. -/
-private theorem centerOf_lower (h_pos : ∀ axis, 0 < g.h axis) (axis : Fin 3) (t : g.shape.Sites) :
+theorem centerOf_lower (h_pos : ∀ axis, 0 < g.h axis) (axis : Fin 3) (t : g.shape.Sites) :
     g.centerOf o t =
       along (g.onFace o ⟨axis, g.shape.upperFace axis t⟩ middle) (axis, false) (g.h axis / 2) ∧
     ∀ s ∈ Icc 0 (g.h axis / 2), ∃ r : I,
@@ -527,7 +530,7 @@ private theorem centerOf_lower (h_pos : ∀ axis, 0 < g.h axis) (axis : Fin 3) (
     · simp [placeIn, along, Difference.sign, same]
 
 /-- The center of the site above a face is half a spacing above it. -/
-private theorem centerOf_upper (h_pos : ∀ axis, 0 < g.h axis) (axis : Fin 3) (t : g.shape.Sites) :
+theorem centerOf_upper (h_pos : ∀ axis, 0 < g.h axis) (axis : Fin 3) (t : g.shape.Sites) :
     g.centerOf o t =
       along (g.onFace o ⟨axis, g.shape.lowerFace axis t⟩ middle) (axis, true) (g.h axis / 2) ∧
     ∀ s ∈ Icc 0 (g.h axis / 2), ∃ r : I,
