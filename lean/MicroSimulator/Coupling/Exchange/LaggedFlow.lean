@@ -191,7 +191,7 @@ theorem exists_lagged_error_le [TopologicalSpace X] [CompactSpace X] [DecidableE
               (∀ c t, 0 ≤ p c t) → (∀ c, ∑ t, p c t ≤ 1) →
                 (∀ c t, p c t ≤ (∏ a, g.h a) * (W + 1)) → (∀ c, 0 ≤ ζ c) →
                   (∀ x, g.sidesDrag p ζ ((∏ a, g.h a) * μ) x ≤ D) →
-                    g.IsDriven o device T (P t) (fun i => device.entering i (u t).fst) P' U →
+                    g.IsDriven o device T (P t) (fun i => device.entering i (u t).fst) P' δ U →
                     g.IsSolveOver o device axis P' (d t) (s t)
                       (g.sidesDrag p ζ ((∏ a, g.h a) * μ)) held pushes
                         (g.sidesPush p ζ ((∏ a, g.h a) * μ) r) H δ e U Q →
@@ -238,7 +238,7 @@ theorem exists_lagged_error_le [TopologicalSpace X] [CompactSpace X] [DecidableE
   set v : g.shape.Face → ℝ := U - g.faceMean o fun a x => φ t x a with v_eq
   have idle (x : g.shape.Face) (none : g.carries x = false) : v x = 0 := by
     simp [v_eq, faceMean, none, solve.idle x none]
-  have energy := error t e_nonneg driven { solve with h_le := h_le.trans (min_le_left _ _) }
+  have energy := error t e_nonneg (driven.mono (min_le_left _ _)) (solve.mono (min_le_left _ _))
   have work := sum_mul_sidesPush_le nonneg ζ_nonneg (mul_pos V_pos μ_pos) (S := 1 + θ / 2)
     (fun c a => few_beside h_pos (h_le.trans ((min_le_right _ _).trans (min_le_right _ _))) laid
       (nonneg c) (sum_le c) (p_le c) a) idle r

@@ -21,8 +21,13 @@ faces, `converges_to_weak_flows`. The test velocity is found first and the grid 
 A port may state a speed in place of a pressure. A solve then holds whatever pressure there brings
 in what is stated, and nothing is known of this pressure. The test velocity is made to bring in the
 same, with small shares of a few others, `Device.exists_carriers`. The means over the faces bring in
-exactly what it does, `IsLaidOver.inflow_faceMean`, so the error brings in nothing through such a
-port, and the unknown pressure does no work on it.
+exactly what it does, `IsLaidOver.inflow_faceMean`, so the unknown pressure works on no more than
+what the solve brings in amiss.
+
+A solve conserves volume and brings in what is stated only up to a tolerance. Its pressure works on
+what is lost, and a bound on this pressure would have to be proved for every grid. The conditions
+count what is lost by the pressure that the solve itself has found, `leak`, which can be read off
+the solve.
 
 In a run the flow changes as the cells move and as the ports are driven. One spacing serves for all
 of its times, since the times make up a compact set along which the flow changes continuously. A
@@ -63,7 +68,7 @@ private theorem exists_near_weak_flow [DecidableEq σ] {T : Finset σ} (snug : d
         ‖v - test.toMotion‖ ≤ ε ∧ ∀ {g : FluidGrid ℝ} {o : ℝ³}
           {drag held lag : g.shape.Face → ℝ} {pushes : Fin 3 → g.shape.Sites → ℝ} {e : ℝ}
           {U : g.shape.Face → ℝ} {Q : g.shape.Sites → ℝ} {P' : σ → ℝ}, 0 ≤ e →
-            g.IsDriven o device T P (fun i => device.entering i v.fst) P' U →
+            g.IsDriven o device T P (fun i => device.entering i v.fst) P' δ U →
               g.IsSolveOver o device axis P' d s drag held pushes lag H δ e U Q →
                 g.errorEnergy drag (U - g.faceMean o fun a x => φ x a) ≤
                   ε + 36 * H ^ 2 * ((B + 1) ^ 2 + 10 * volume.real device.Ω) * e ^ 2 +
@@ -95,8 +100,20 @@ private theorem exists_near_weak_flow [DecidableEq σ] {T : Finset σ} (snug : d
     field_simp
   obtain ⟨_, ⟨φ, test, rfl⟩, φ_near⟩ := Metric.mem_closure_iff.mp flow.clings ρ ρ_pos
   rw [dist_eq_norm] at φ_near
-  obtain ⟨δ, δ_pos, solved⟩ := exists_energy_le tests bounded few closed lies continuous_d
-    continuous_s ⟨test, stress, stands⟩ H_pos (half_pos ε_pos)
+  obtain ⟨δ₁, δ₁_pos, solved⟩ := exists_energy_le tests bounded few closed lies continuous_d
+    continuous_s ⟨test, stress, stands⟩ H_pos (by positivity : 0 < ε / 4)
+  -- what may be amiss at the ports, by the pressures of the smooth field
+  let R : ℝ := 1 + ∑ i ∈ few.toFinset, |P₁ i|
+  have R_pos : 0 < R := by positivity
+  let δ : ℝ := min δ₁ (ε / 4 / ((few.toFinset.card + 1) * R))
+  have δ_pos : 0 < δ := by positivity
+  have δ_small : few.toFinset.card * (R * δ) ≤ ε / 4 := by
+    have le : R * δ * (few.toFinset.card + 1) ≤ ε / 4 := by
+      refine (mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left (min_le_right _ _)
+        R_pos.le) (by positivity)).trans_eq ?_
+      field_simp
+    have : 0 ≤ R * δ := by positivity
+    linarith
   refine ⟨_, .blends test tests, ρ, ρ_pos, δ, δ_pos, fun v v_mem v_near => ?_⟩
   have V_near : ‖v - test.toMotion‖ ≤ 2 * ρ := by
     refine (norm_sub_le_norm_sub_add_norm_sub _ u _).trans ?_
@@ -147,11 +164,13 @@ private theorem exists_near_weak_flow [DecidableEq σ] {T : Finset σ} (snug : d
         simp only [lag']
         ring }
   have still : ∑ i ∈ few.toFinset, (P' i - P₁ i) *
-      g.inflow o device i (U - g.faceMean o fun a x => blend φ w b x a) = 0 := by
-    refine Finset.sum_eq_zero fun i i_mem => ?_
+      g.inflow o device i (U - g.faceMean o fun a x => blend φ w b x a) ≤ ε / 4 := by
+    refine ((Finset.sum_le_card_nsmul _ _ (R * δ) fun i i_mem => ?_).trans_eq
+      (nsmul_eq_mul _ _)).trans δ_small
     by_cases i_mem' : i ∈ T
     swap
     · rw [driven.holds i i_mem', P₁_eq i i_mem', sub_self, zero_mul]
+      positivity
     obtain ⟨χ, one, -⟩ := device.untied.exists_isTestSolute few.toFinset none
       (fun i => subset_rfl) closed (fun i _ k _ ne => apart i k ne) (Pi.single i 1)
     have brought : device.entering i v.fst = device.entering i blended.toMotion.fst := by
@@ -165,15 +184,29 @@ private theorem exists_near_weak_flow [DecidableEq σ] {T : Finset σ} (snug : d
     have split : U - g.faceMean o (fun a x => blend φ w b x a) =
         U + (-1 : ℝ) • g.faceMean o (fun a x => blend φ w b x a) := by
       rw [neg_one_smul, sub_eq_add_neg]
-    rw [split, inflow_add, inflow_smul, driven.brings i i_mem',
-      solve.laid.inflow_faceMean solve.h_pos one blended, brought, blended.entering_toMotion one]
-    ring
-  have whole := solved b b_le_one e_nonneg solve'
-  have lagged : (∏ a, g.h a) * ∑ x, (U - g.faceMean o fun a x => blend φ w b x a) x * lag' x =
-      (∏ a, g.h a) * ∑ x, (U - g.faceMean o fun a x => blend φ w b x a) x * lag x := by
+    have amiss : g.inflow o device i (U - g.faceMean o fun a x => blend φ w b x a) =
+        g.inflow o device i U - device.entering i v.fst := by
+      rw [split, inflow_add, inflow_smul, solve.laid.inflow_faceMean solve.h_pos one blended,
+        brought, blended.entering_toMotion one]
+      ring
+    rw [amiss]
+    have level : |P' i - P₁ i| ≤ R * (1 + |P' i|) := by
+      have one := Finset.single_le_sum (f := fun i => |P₁ i|) (fun i _ => abs_nonneg _) i_mem
+      have two : 0 ≤ (∑ i ∈ few.toFinset, |P₁ i|) * |P' i| := by positivity
+      refine (abs_sub _ _).trans ?_
+      simp only [R]
+      linarith
+    refine (le_abs_self _).trans ?_
+    rw [abs_mul]
+    refine (mul_le_mul_of_nonneg_right level (abs_nonneg _)).trans ?_
+    rw [mul_assoc, mul_comm (1 + |P' i|)]
+    exact mul_le_mul_of_nonneg_left (driven.brings i i_mem') R_pos.le
+  have whole := solved b b_le_one e_nonneg (solve'.mono (min_le_left _ _))
+  have lagged : (∏ a, g.h a) * ∑ x, (U - g.faceMean o fun a x => blend φ w b x a) x * lag' x ≤
+      (∏ a, g.h a) * ∑ x, (U - g.faceMean o fun a x => blend φ w b x a) x * lag x + ε / 4 := by
     simp only [lag', mul_add, Finset.sum_add_distrib]
-    rw [work, still, add_zero]
-  rw [lagged] at whole
+    rw [work]
+    exact add_le_add_right still _
   refine whole.trans ?_
   have energy : ∫ x in device.Ω, ‖blend φ w b x‖ ^ 2 ≤ (B + 1) ^ 2 := by
     rw [← Device.norm_sq_eq_setIntegral blended.coeFn_fst]
@@ -190,8 +223,8 @@ private theorem exists_near_weak_flow [DecidableEq σ] {T : Finset σ} (snug : d
   rw [total] at second
   linarith [second.trans r_small]
 
-/-- **Levels at the ports that are near each other** belong to a pressure that changes slowly. For
-one compact family of levels there is one distance from the ports within which it stands at
+/-- **Levels at the ports that are near each other** belong to a low pressure that changes slowly.
+For one compact family of levels there is one distance from the ports within which it stands at
 them. -/
 private theorem exists_slow [TopologicalSpace X] (few : {i | (device.port i).Nonempty}.Finite)
     (closed : ∀ i, IsCompact (device.port i))
@@ -199,7 +232,7 @@ private theorem exists_slow [TopologicalSpace X] (few : {i | (device.port i).Non
     (continuous_P : ∀ i, Continuous fun t => P t i) :
     ∃ ρ > 0, ∀ k, ∀ η > 0, ∀ᶠ t in 𝓝 k, ∃ ψ : ℝ³ → ℝ,
       (∀ i, ∀ x ∈ device.port i, ∀ y, dist y x < ρ → ψ y = P k i - P t i) ∧
-        ∀ x y, |ψ x - ψ y| ≤ η * dist x y := by
+        (∀ x y, |ψ x - ψ y| ≤ η * dist x y) ∧ ∀ y, |ψ y| ≤ 1 := by
   classical
   have one (i : σ) := device.untied.exists_isTestSolute few.toFinset
     (fun i i_notMem => not_nonempty_iff_eq_empty.mp (by simpa using i_notMem))
@@ -211,14 +244,20 @@ private theorem exists_slow [TopologicalSpace X] (few : {i | (device.port i).Non
         eventually_nhdsSet_iff_forall.mp (near i j (by simpa using ⟨x, x_mem⟩)) x x_mem
   choose C lipschitz using fun i =>
     (test i).smooth.lipschitzWith_of_hasCompactSupport (test i).compact (by simp)
+  choose A χ_le using fun i =>
+    (test i).compact.exists_bound_of_continuous (test i).smooth.continuous
   refine ⟨ρ, ρ_pos, fun k η η_pos => ?_⟩
+  have low : ∀ᶠ t in 𝓝 k, ∑ i ∈ few.toFinset, |P k i - P t i| * A i < 1 := by
+    have continuous : Continuous fun t => ∑ i ∈ few.toFinset, |P k i - P t i| * A i :=
+      continuous_finsetSum _ fun i _ => ((continuous_const.sub (continuous_P i)).abs).mul_const _
+    exact continuous.continuousAt.eventually (gt_mem_nhds (by simp))
   have small : ∀ᶠ t in 𝓝 k, ∑ i ∈ few.toFinset, |P k i - P t i| * C i < η := by
     have continuous : Continuous fun t => ∑ i ∈ few.toFinset, |P k i - P t i| * C i :=
       continuous_finsetSum _ fun i _ => ((continuous_const.sub (continuous_P i)).abs).mul_const _
     exact continuous.continuousAt.eventually (gt_mem_nhds (by simpa using η_pos))
-  filter_upwards [small] with t t_small
+  filter_upwards [small, low] with t t_small t_low
   refine ⟨fun y => ∑ i ∈ few.toFinset, (P k i - P t i) * χ i y, fun j x x_mem y close => ?_,
-    fun x y => ?_⟩
+    fun x y => ?_, fun y => ?_⟩
   · have j_mem : j ∈ few.toFinset := by simpa using ⟨x, x_mem⟩
     refine (Finset.sum_congr rfl fun i i_mem => by rw [at_port j x x_mem y close i i_mem]).trans ?_
     simp [Pi.single_apply, j_mem]
@@ -227,12 +266,16 @@ private theorem exists_slow [TopologicalSpace X] (few : {i | (device.port i).Non
       ((Finset.sum_mul _ _ _).symm.trans_le (mul_le_mul_of_nonneg_right t_small.le dist_nonneg)))
     rw [← mul_sub, abs_mul, mul_assoc]
     exact mul_le_mul_of_nonneg_left ((lipschitz i).dist_le_mul x y) (abs_nonneg _)
+  · refine ((Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun i _ => ?_)).trans t_low.le
+    rw [abs_mul]
+    exact mul_le_mul_of_nonneg_left (χ_le i y) (abs_nonneg _)
 
 /-- **The solver converges to the weak flows** of a snug device, at one rate for a compact family of
 them, such as those of a run at all of its times. For every `ε` there are a `δ` and a family of
 test velocities `Φ`, one within `ε` of each flow, such that every solve for that flow on a grid with
 a spacing of at most `δ` is near the means of the test velocity over the faces. Where the ports of
-`T` state a speed, the solve may hold any pressure that brings in what the flow does. The energy of
+`T` state a speed, the solve may hold any pressure that brings in what the flow does, up to `δ`, by
+which it may also fail to conserve volume. The energy of
 the error is at most `ε`, and what the errors `e` of the drag, the force, and the solve add, in
 proportion to `e²`, and the work of the force `lag`. -/
 theorem converges_to_weak_flows [TopologicalSpace X] [CompactSpace X] [DecidableEq σ]
@@ -251,7 +294,7 @@ theorem converges_to_weak_flows [TopologicalSpace X] [CompactSpace X] [Decidable
       ‖u t - test.toMotion‖ ≤ ε ∧ ∀ {g : FluidGrid ℝ} {o : ℝ³}
         {drag held lag : g.shape.Face → ℝ} {pushes : Fin 3 → g.shape.Sites → ℝ} {e : ℝ}
         {U : g.shape.Face → ℝ} {Q : g.shape.Sites → ℝ} {P' : σ → ℝ}, 0 ≤ e →
-          g.IsDriven o device T (P t) (fun i => device.entering i (u t).fst) P' U →
+          g.IsDriven o device T (P t) (fun i => device.entering i (u t).fst) P' δ U →
           g.IsSolveOver o device axis P' (d t) (s t) drag held pushes lag H δ e U Q →
             g.errorEnergy drag (U - g.faceMean o fun a x => φ x a) ≤ ε + F * e ^ 2 +
               (∏ a, g.h a) * ∑ x, (U - g.faceMean o fun a x => φ x a) x * lag x := by
@@ -267,7 +310,7 @@ theorem converges_to_weak_flows [TopologicalSpace X] [CompactSpace X] [Decidable
       ‖u t - test.toMotion‖ ≤ ε ∧ ∀ {g : FluidGrid ℝ} {o : ℝ³}
         {drag held lag : g.shape.Face → ℝ} {pushes : Fin 3 → g.shape.Sites → ℝ} {e : ℝ}
         {U : g.shape.Face → ℝ} {Q : g.shape.Sites → ℝ} {P' : σ → ℝ}, 0 ≤ e →
-          g.IsDriven o device T (P t) (fun i => device.entering i (u t).fst) P' U →
+          g.IsDriven o device T (P t) (fun i => device.entering i (u t).fst) P' δ U →
           g.IsSolveOver o device axis P' (d t) (s t) drag held pushes lag H δ e U Q →
             g.errorEnergy drag (U - g.faceMean o fun a x => φ x a) ≤ ε + 2 * F * e ^ 2 +
               (∏ a, g.h a) * ∑ x, (U - g.faceMean o fun a x => φ x a) x * lag x by
@@ -282,10 +325,10 @@ theorem converges_to_weak_flows [TopologicalSpace X] [CompactSpace X] [Decidable
   · rcases t_mem with t_mem | t_mem
     · obtain ⟨φ, φ_mem, test, near, solved⟩ := all t t_mem
       exact ⟨φ, .inl φ_mem, test, near, fun e_nonneg driven solve =>
-        solved e_nonneg driven { solve with h_le := solve.h_le.trans (min_le_left _ _) }⟩
+        solved e_nonneg (driven.mono (min_le_left _ _)) (solve.mono (min_le_left _ _))⟩
     · obtain ⟨φ, φ_mem, test, near, solved⟩ := all' t t_mem
       exact ⟨φ, .inr φ_mem, test, near, fun e_nonneg driven solve =>
-        solved e_nonneg driven { solve with h_le := solve.h_le.trans (min_le_right _ _) }⟩
+        solved e_nonneg (driven.mono (min_le_right _ _)) (solve.mono (min_le_right _ _))⟩
   have fixed : Continuous fun x : ℝ³ => (k, x) := by fun_prop
   obtain ⟨Φ, family, r, r_pos, δ, δ_pos, near⟩ := exists_near_weak_flow snug bounded few closed
     apart lies
@@ -320,19 +363,32 @@ theorem converges_to_weak_flows [TopologicalSpace X] [CompactSpace X] [Decidable
   have moved : ∀ᶠ t in 𝓝 k, ‖u t - u k‖ < r := by
     have continuous : Continuous fun t => ‖u t - u k‖ := (continuous_u.sub continuous_const).norm
     exact continuous.continuousAt.eventually (gt_mem_nhds (by simpa using r_pos))
-  refine ⟨_, nhdsWithin_le_nhds (((slow k η η_pos).and moved).and
-    ((uniform continuous_d).and (uniform continuous_s))), min δ (ρ / 2), by positivity,
-      Φ, family, fun t ⟨⟨⟨ψ, at_port, slow⟩, u_near⟩, d_near, s_near⟩ => ?_⟩
+  have levels : ∀ᶠ t in 𝓝 k, ∀ i ∈ T, |P k i - P t i| < 1 :=
+    (Finset.eventually_all _).mpr fun i _ => by
+      have continuous := (continuous_const (y := P k i)).sub (continuous_P i) |>.abs
+      exact continuous.continuousAt.eventually (gt_mem_nhds (by simp))
+  refine ⟨_, nhdsWithin_le_nhds (((slow k η η_pos).and (moved.and levels)).and
+    ((uniform continuous_d).and (uniform continuous_s))), min (δ / 2) (ρ / 2), by positivity,
+      Φ, family, fun t ⟨⟨⟨ψ, at_port, slow, low⟩, u_near, level⟩, d_near, s_near⟩ => ?_⟩
   obtain ⟨φ, φ_mem, test, φ_near, solved⟩ := near (u t) (flow t).clings u_near
   refine ⟨φ, φ_mem, test, by linarith, ?_⟩
   · intro g o drag held lag pushes e U Q P' e_nonneg driven solve
     obtain ⟨held', Q', solve'⟩ := solve.near (P' := P' + (P k - P t)) (Δ := P k - P t)
       (fun i => by simp) (fun x x_mem => (d_near x x_mem).le) (fun x x_mem => (s_near x x_mem).le)
       (fun i x x_mem y close => at_port i x x_mem y
-        ((close.trans (min_le_right _ _)).trans_lt (half_lt_self ρ_pos))) slow
-    refine (solved (by positivity)
-      ⟨fun i i_notMem => by simp [driven.holds i i_notMem], driven.brings⟩
-      { solve' with h_le := solve'.h_le.trans (min_le_left _ _) }).trans ?_
+        ((close.trans (min_le_right _ _)).trans_lt (half_lt_self ρ_pos))) slow low
+    have twice : 2 * min (δ / 2) (ρ / 2) ≤ δ := by linarith [min_le_left (δ / 2) (ρ / 2)]
+    have driven' : g.IsDriven o device T (P k) (fun i => device.entering i (u t).fst)
+        (P' + (P k - P t)) δ U := by
+      refine ⟨fun i i_notMem => by simp [driven.holds i i_notMem], fun i i_mem => ?_⟩
+      refine le_trans ?_ ((mul_le_mul_of_nonneg_left (driven.brings i i_mem) zero_le_two).trans
+        twice)
+      rw [mul_left_comm]
+      refine mul_le_mul_of_nonneg_left ?_ (abs_nonneg _)
+      have := (abs_add_le (P' i) (P k i - P t i)).trans (add_le_add_right (level i i_mem).le _)
+      rw [Pi.add_apply, Pi.sub_apply]
+      linarith [abs_nonneg (P' i)]
+    refine (solved (by positivity) driven' (solve'.mono twice)).trans ?_
     have square : (e + η) ^ 2 ≤ 2 * e ^ 2 + 2 * η ^ 2 := by nlinarith [sq_nonneg (e - η)]
     have scaled := mul_le_mul_of_nonneg_left square F_nonneg
     simp only [F] at scaled η_small ⊢

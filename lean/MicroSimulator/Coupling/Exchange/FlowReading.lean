@@ -390,7 +390,7 @@ theorem reads_converge [TopologicalSpace X] [CompactSpace X] [DecidableEq σ] {T
     ∃ F ≥ 0, ∀ ε > 0, ∃ δ > 0, ∀ t, ∀ {g : FluidGrid ℝ} {o : ℝ³} {drag held : g.shape.Face → ℝ}
       {pushes : Fin 3 → g.shape.Sites → ℝ} {e : ℝ} {U : g.shape.Face → ℝ}
       {Q : g.shape.Sites → ℝ} {P' : σ → ℝ}, 0 ≤ e →
-        g.IsDriven o device T (P t) (fun i => device.entering i (u t).fst) P' U →
+        g.IsDriven o device T (P t) (fun i => device.entering i (u t).fst) P' δ U →
         g.IsSolveOver o device axis P' (d t) (s t) drag held pushes 0 H δ e U Q →
           ∀ (rod : Rod) (p : g.FluidSite → ℝ), (∀ x, kernel.w rod x ≤ W) →
             g.Weighs o device (kernel.w rod) δ p →
@@ -417,7 +417,7 @@ theorem reads_converge [TopologicalSpace X] [CompactSpace X] [DecidableEq σ] {T
   have h_pos := solve.h_pos
   have root : √((∏ a, g.h a) * ∑ x, (U x - g.faceMean o (fun a x => φ x a) x) ^ 2) ≤
       r + √F' * e := by
-    have energy := error e_nonneg driven { solve with h_le := solve.h_le.trans (min_le_left _ _) }
+    have energy := error e_nonneg (driven.mono (min_le_left _ _)) (solve.mono (min_le_left _ _))
     simp only [Pi.zero_apply, mul_zero, Finset.sum_const_zero, add_zero] at energy
     replace energy := energy.trans (add_le_add_left (min_le_right _ _) _)
     refine Real.sqrt_le_iff.mpr ⟨by positivity, (solve.sum_sq_le (v := U - g.faceMean o _)

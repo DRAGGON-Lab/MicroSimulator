@@ -215,32 +215,36 @@ private theorem work_le (deep : ∀ axis, g.shape.dim axis ≠ 1) (h_pos : ∀ a
   change _ ≤ _ + (S + _)
   linarith
 
-/-- **A small stress makes a small flow, whatever the grid.** Let `e` have no divergence, and let
-the force on it be `β`, the pull of the stress `s`, and a force `lag` besides. Then what viscosity
-and the walls take of `e`, half of it, and what the drag takes, all of it, is bounded by the work of
-`lag` and by the squares of `β` and of `s`, with constants that do not depend on the spacing. -/
+/-- **A small stress makes a small flow, whatever the grid.** Let the force on `e` be `β`, the pull
+of the stress `s`, and a force `lag` besides. Then what viscosity and the walls take of `e`, half of
+it, and what the drag takes, all of it, is bounded by the work of `lag`, by that of the pressure `q`
+on the divergence of `e`, and by the squares of `β` and of `s`, with constants that do not depend on
+the spacing. -/
 theorem energy_le_of_stress {axis : Fin 3} (sheltered : g.IsSheltered axis)
     (deep : ∀ axis, g.shape.dim axis ≠ 1) (h_pos : ∀ axis, 0 < g.h axis)
     {e β lag : g.shape.Face → ℝ} {s : g.shape.Face → Direction → ℝ}
     (stress : g.IsStress s) {q : g.shape.Sites → ℝ} {H : ℝ}
-    (idle : ∀ x, g.carries x = false → e x = 0) (no_divergence : g.D *ᵥ e = 0)
+    (idle : ∀ x, g.carries x = false → e x = 0)
     (balance : ∀ x, g.carries x →
       (g.A drag *ᵥ e + g.G *ᵥ q) x = β x + ∑ d, Difference.sign d * s x d / g.h d.1 + lag x)
     (H_pos : 0 < H) (height : (g.shape.dim axis + 1) * g.h axis ≤ H) :
     e ⬝ᵥ g.A 0 *ᵥ e / 2 + ∑ x, drag x * e x ^ 2 ≤
       H ^ 2 * (∑ x, if g.carries x then β x ^ 2 else 0) +
-        (∑ x, if g.carries x then ∑ d, s x d ^ 2 else 0) + ∑ x, e x * lag x := by
-  -- the pressure does no work
+        (∑ x, if g.carries x then ∑ d, s x d ^ 2 else 0) + ∑ x, e x * lag x +
+          (g.D *ᵥ e) ⬝ᵥ q := by
+  -- the pressure works on the divergence alone
   have work : e ⬝ᵥ g.A drag *ᵥ e = ∑ x, e x * β x +
-      ∑ x, e x * ∑ d, Difference.sign d * s x d / g.h d.1 + ∑ x, e x * lag x := by
-    have none : e ⬝ᵥ g.G *ᵥ q = 0 := by
+      ∑ x, e x * ∑ d, Difference.sign d * s x d / g.h d.1 + ∑ x, e x * lag x +
+        (g.D *ᵥ e) ⬝ᵥ q := by
+    have pressed : e ⬝ᵥ g.G *ᵥ q = -((g.D *ᵥ e) ⬝ᵥ q) := by
       unfold G
       rw [neg_mulVec, dotProduct_neg, mulVec_transpose, dotProduct_comm, ← dotProduct_mulVec,
-        no_divergence, dotProduct_zero, neg_zero]
-    calc e ⬝ᵥ g.A drag *ᵥ e = e ⬝ᵥ (g.A drag *ᵥ e + g.G *ᵥ q) := by
-          rw [dotProduct_add, none, add_zero]
-      _ = ∑ x, e x * (g.A drag *ᵥ e + g.G *ᵥ q) x := rfl
+        dotProduct_comm]
+    calc e ⬝ᵥ g.A drag *ᵥ e = e ⬝ᵥ (g.A drag *ᵥ e + g.G *ᵥ q) + (g.D *ᵥ e) ⬝ᵥ q := by
+          rw [dotProduct_add, pressed, neg_add_cancel_right]
+      _ = ∑ x, e x * (g.A drag *ᵥ e + g.G *ᵥ q) x + (g.D *ᵥ e) ⬝ᵥ q := rfl
       _ = _ := by
+        congr 1
         rw [← Finset.sum_add_distrib, ← Finset.sum_add_distrib]
         refine Finset.sum_congr rfl fun x _ => ?_
         by_cases carries : g.carries x

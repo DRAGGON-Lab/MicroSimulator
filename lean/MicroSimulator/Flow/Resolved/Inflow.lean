@@ -40,12 +40,19 @@ variable {g o device}
 
 variable (g o device) in
 /-- **A solve is driven as a device asks**: its ports hold the pressures `P`, but for those in `T`,
-which may hold any and through which the velocities bring in what is `asked`. -/
-structure IsDriven (T : Finset σ) (P asked P' : σ → ℝ) (U : g.shape.Face → ℝ) : Prop where
+which may hold any and through which the velocities bring in what is `asked`. They do up to `δ`,
+which counts what is amiss once and once more for each unit of the pressure there. -/
+structure IsDriven (T : Finset σ) (P asked P' : σ → ℝ) (δ : ℝ) (U : g.shape.Face → ℝ) : Prop where
   /-- the other ports hold their pressures -/
   holds : ∀ i ∉ T, P' i = P i
   /-- these bring in what is asked -/
-  brings : ∀ i ∈ T, g.inflow o device i U = asked i
+  brings : ∀ i ∈ T, |g.inflow o device i U - asked i| * (1 + |P' i|) ≤ δ
+
+/-- So does one that is driven more exactly. -/
+theorem IsDriven.mono {T : Finset σ} {P asked P' : σ → ℝ} {δ δ' : ℝ} {U : g.shape.Face → ℝ}
+    (driven : g.IsDriven o device T P asked P' δ U) (le : δ ≤ δ') :
+    g.IsDriven o device T P asked P' δ' U :=
+  ⟨driven.holds, fun i i_mem => (driven.brings i i_mem).trans le⟩
 
 /-- What velocities bring in adds. -/
 theorem inflow_add (i : σ) (U V : g.shape.Face → ℝ) :

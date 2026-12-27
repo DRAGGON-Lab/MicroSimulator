@@ -588,10 +588,15 @@ private theorem abs_rest_le (laid : g.IsLaidOver o device axis P held) (h_pos : 
 
 /-! ### The error of a solve -/
 
-/-- **The conditions on a solve** on a grid laid over a device: `δ` bounds the spacing, `H` the
-length of a sheltered axis, and `e` every error that the solve takes from elsewhere. The drag and
-the force of the flow are `d` and `s`, over the viscosity as all forces are. A force `lag` drives
-the solve besides, and not the flow. -/
+/-- **What a solve leaks**: by volume, how far its velocities are from conserving volume, counted
+once and once more for each unit of its pressure, since the pressure works on what is lost. -/
+noncomputable def leak (g : FluidGrid ℝ) (U : g.shape.Face → ℝ) (Q : g.shape.Sites → ℝ) : ℝ :=
+  (∏ a, g.h a) * ∑ t, |(g.D *ᵥ U) t| * (1 + |Q t|)
+
+/-- **The conditions on a solve** on a grid laid over a device: `δ` bounds the spacing and what the
+solve leaks, `H` the length of a sheltered axis, and `e` every error that the solve takes from
+elsewhere. The drag and the force of the flow are `d` and `s`, over the viscosity as all forces are.
+A force `lag` drives the solve besides, and not the flow. -/
 structure IsSolveOver (g : FluidGrid ℝ) (o : ℝ³) (device : Device σ) (axis : σ → Fin 3) (P : σ → ℝ)
     (d : ℝ³ → ℝ) (s : ℝ³ → ℝ³) (drag held : g.shape.Face → ℝ) (pushes : Fin 3 → g.shape.Sites → ℝ)
     (lag : g.shape.Face → ℝ) (H δ e : ℝ) (U : g.shape.Face → ℝ) (Q : g.shape.Sites → ℝ) : Prop where
@@ -614,8 +619,18 @@ structure IsSolveOver (g : FluidGrid ℝ) (o : ℝ³) (device : Device σ) (axis
   /-- the forces balance but for a small residual -/
   balance : ∀ x, g.carries x →
     |(g.A drag *ᵥ U + g.G *ᵥ Q) x - g.force 0 held pushes x - lag x| ≤ e
-  /-- the fluid is not compressed -/
-  no_divergence : g.D *ᵥ U = 0
+  /-- the fluid is hardly compressed -/
+  leaks : g.leak U Q ≤ δ
+
+/-- A solve that meets the conditions meets looser ones. -/
+theorem IsSolveOver.mono {g : FluidGrid ℝ} {o : ℝ³} {d : ℝ³ → ℝ} {s : ℝ³ → ℝ³}
+    {drag held : g.shape.Face → ℝ} {pushes : Fin 3 → g.shape.Sites → ℝ} {lag : g.shape.Face → ℝ}
+    {H δ δ' e : ℝ} {U : g.shape.Face → ℝ} {Q : g.shape.Sites → ℝ}
+    (solve : g.IsSolveOver o device axis P d s drag held pushes lag H δ e U Q) (le : δ ≤ δ') :
+    g.IsSolveOver o device axis P d s drag held pushes lag H δ' e U Q :=
+  { solve with
+    h_le := solve.h_le.trans le
+    leaks := solve.leaks.trans le }
 
 /-- **What viscosity and drag take of an error** in the velocities, by volume. Of what viscosity and
 the walls take it counts half. -/
@@ -755,11 +770,11 @@ theorem exists_energy_le {ι : Type*} [Fintype ι] {w : ι → ℝ³ → ℝ³}
   have C_nonneg : 0 ≤ C := by
     rw [C_eq]
     positivity
-  let η : ℝ := min 1 (κ / (C + 1))
+  let η : ℝ := min 1 (κ / 2 / (C + 1))
   have η_pos : 0 < η := by positivity
   have η_le_one : η ≤ 1 := min_le_left _ _
-  have small : C * η ≤ κ := by
-    have := mul_le_mul_of_nonneg_left (min_le_right 1 (κ / (C + 1))) C_nonneg
+  have small : C * η ≤ κ / 2 := by
+    have := mul_le_mul_of_nonneg_left (min_le_right 1 (κ / 2 / (C + 1))) C_nonneg
     refine this.trans ?_
     rw [mul_div_assoc', div_le_iff₀ (by positivity)]
     nlinarith
@@ -777,21 +792,36 @@ theorem exists_energy_le {ι : Type*} [Fintype ι] {w : ι → ℝ³ → ℝ³}
     (Q := fun i y => S y (axis i) (axis i) = 0 ∧ π y = P i) fun i x x_mem => by
       obtain ⟨_, near⟩ := fields.pressure.at_port
       exact (fields.stress.free i x x_mem).and (eventually_nhdsSet_iff_forall.mp (near i) x x_mem)
-  let δ : ℝ := min (min (min (δ₁ / 2) δ₂) (min δ₃ δ₄)) (min (min δ₅ δ₆) (min (ρ₁ / 3) (ρ₂ / 2)))
+  obtain ⟨B, π_le⟩ := fields.pressure.compact.exists_bound_of_continuous smooth_π.continuous
+  have B_nonneg : 0 ≤ B := (norm_nonneg _).trans (π_le 0)
+  let δ₀ : ℝ := min (min (min (δ₁ / 2) δ₂) (min δ₃ δ₄)) (min (min δ₅ δ₆) (min (ρ₁ / 3) (ρ₂ / 2)))
+  let δ : ℝ := min δ₀ (κ / 2 / (1 + B))
   have δ_pos : 0 < δ := by positivity
+  have le₀ : δ ≤ δ₀ := min_le_left _ _
+  have le₉ : (1 + B) * δ ≤ κ / 2 := by
+    refine (mul_le_mul_of_nonneg_left (min_le_right _ _) (by positivity)).trans_eq ?_
+    field_simp
   have le₁ : 2 * δ ≤ δ₁ := by
-    have : δ ≤ δ₁ / 2 := (min_le_left _ _).trans ((min_le_left _ _).trans (min_le_left _ _))
+    have : δ ≤ δ₁ / 2 :=
+      le₀.trans ((min_le_left _ _).trans ((min_le_left _ _).trans (min_le_left _ _)))
     linarith
-  have le₂ : δ ≤ δ₂ := (min_le_left _ _).trans ((min_le_left _ _).trans (min_le_right _ _))
-  have le₃ : δ ≤ δ₃ := (min_le_left _ _).trans ((min_le_right _ _).trans (min_le_left _ _))
-  have le₄ : δ ≤ δ₄ := (min_le_left _ _).trans ((min_le_right _ _).trans (min_le_right _ _))
-  have le₅ : δ ≤ δ₅ := (min_le_right _ _).trans ((min_le_left _ _).trans (min_le_left _ _))
-  have le₆ : δ ≤ δ₆ := (min_le_right _ _).trans ((min_le_left _ _).trans (min_le_right _ _))
+  have le₂ : δ ≤ δ₂ :=
+    le₀.trans ((min_le_left _ _).trans ((min_le_left _ _).trans (min_le_right _ _)))
+  have le₃ : δ ≤ δ₃ :=
+    le₀.trans ((min_le_left _ _).trans ((min_le_right _ _).trans (min_le_left _ _)))
+  have le₄ : δ ≤ δ₄ :=
+    le₀.trans ((min_le_left _ _).trans ((min_le_right _ _).trans (min_le_right _ _)))
+  have le₅ : δ ≤ δ₅ :=
+    le₀.trans ((min_le_right _ _).trans ((min_le_left _ _).trans (min_le_left _ _)))
+  have le₆ : δ ≤ δ₆ :=
+    le₀.trans ((min_le_right _ _).trans ((min_le_left _ _).trans (min_le_right _ _)))
   have le₇ : 2 * δ < ρ₁ := by
-    have : δ ≤ ρ₁ / 3 := (min_le_right _ _).trans ((min_le_right _ _).trans (min_le_left _ _))
+    have : δ ≤ ρ₁ / 3 :=
+      le₀.trans ((min_le_right _ _).trans ((min_le_right _ _).trans (min_le_left _ _)))
     linarith
   have le₈ : δ < ρ₂ := by
-    have : δ ≤ ρ₂ / 2 := (min_le_right _ _).trans ((min_le_right _ _).trans (min_le_right _ _))
+    have : δ ≤ ρ₂ / 2 :=
+      le₀.trans ((min_le_right _ _).trans ((min_le_right _ _).trans (min_le_right _ _)))
     linarith
   refine ⟨δ, δ_pos, fun b b_le {g o drag held pushes lag e U Q} e_nonneg solve => ?_⟩
   -- the blend is a test velocity like any other from here on
@@ -831,7 +861,6 @@ theorem exists_energy_le {ι : Type*} [Fintype ι] {w : ι → ℝ³ → ℝ³}
   have bound := energy_le_of_stress (drag := drag) (e := U - v) (β := β) (lag := lag) (q := q)
     sheltered (fun a => (laid.deep a).ne') h_pos stress
     (fun x idle => by simp [solve.idle x idle, v_idle x idle])
-    (by rw [mulVec_sub, solve.no_divergence, laid.D_mulVec_faceMean h_pos test, sub_zero])
     (fun x _ => by simp only [β, τ]; ring) H_pos height
   -- the two parts of the force at each face
   have rest (x : g.shape.Face) (carries : g.carries x) :
@@ -910,8 +939,23 @@ theorem exists_energy_le {ι : Type*} [Fintype ι] {w : ι → ℝ³ → ℝ³}
     simpa using total
   unfold errorEnergy
   refine (mul_le_mul_of_nonneg_left bound volume_nonneg).trans ?_
-  rw [mul_add]
-  refine add_le_add_left ?_ _
+  rw [mul_add, mul_add]
+  have leaked : (∏ a, g.h a) * ((g.D *ᵥ (U - v)) ⬝ᵥ q) ≤ κ / 2 := by
+    rw [mulVec_sub, laid.D_mulVec_faceMean h_pos test, sub_zero]
+    have each (t : g.shape.Sites) :
+        (g.D *ᵥ U) t * q t ≤ (1 + B) * (|(g.D *ᵥ U) t| * (1 + |Q t|)) := by
+      have q_le : |q t| ≤ (1 + B) * (1 + |Q t|) := by
+        refine (abs_sub _ _).trans ((add_le_add_right (π_le (g.centerOf o t)) _).trans ?_)
+        have := mul_nonneg B_nonneg (abs_nonneg (Q t))
+        linarith
+      refine (le_abs_self _).trans ?_
+      rw [abs_mul]
+      refine (mul_le_mul_of_nonneg_left q_le (abs_nonneg _)).trans_eq ?_
+      ring
+    refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun t _ => each t)
+      volume_nonneg).trans ?_
+    rw [← Finset.mul_sum, mul_left_comm]
+    exact (mul_le_mul_of_nonneg_left solve.leaks (by positivity)).trans le₉
   have whole : (∏ a, g.h a) * (H ^ 2 * (∑ x, if g.carries x then β x ^ 2 else 0) +
       ∑ x, if g.carries x then ∑ b, τ x b ^ 2 else 0) ≤
         3 * H ^ 2 * (6 * ((∫ x in device.Ω, square 0 x) + η * V)) +
@@ -938,13 +982,18 @@ theorem exists_energy_le {ι : Type*} [Fintype ι] {w : ι → ℝ³ → ℝ³}
     have four := mul_le_mul_of_nonneg_left counted (by positivity :
       0 ≤ H ^ 2 * (3 * (4 + D) ^ 2 * η ^ 2 + 54 * e ^ 2) + 108 * η ^ 2)
     linarith
-  exact gather V_nonneg η_pos.le η_le_one (C_eq ▸ small) whole
+  have total : _ ≤ 18 * (H ^ 2 * (∫ x in device.Ω, ‖imbalance d s φ' S π x‖ ^ 2) +
+      4 * ∫ x in device.Ω, ‖velocityGradient φ' x - S x‖ ^ 2) +
+        36 * H ^ 2 * ((∫ x in device.Ω, ‖φ' x‖ ^ 2) + 10 * V) * e ^ 2 + κ / 2 :=
+    gather V_nonneg η_pos.le η_le_one (C_eq ▸ small) whole
+  linarith
 
 /-! ### Flows that are near each other -/
 
 /-- **A solve for one flow is a solve for a flow near it**, with a larger error. The pressures at
 the ports may differ by the levels `Δ` of a field `ψ` that changes slowly: what this field adds to
-the pressure of the solve pushes no face by more than its slope `e'`. -/
+the pressure of the solve pushes no face by more than its slope `e'`. It is nowhere above one, so
+what the solve leaks counts at most twice. -/
 theorem IsSolveOver.near {g : FluidGrid ℝ} {o : ℝ³} {P' Δ : σ → ℝ} {d d' : ℝ³ → ℝ}
     {s s' : ℝ³ → ℝ³} {drag held : g.shape.Face → ℝ} {pushes : Fin 3 → g.shape.Sites → ℝ}
     {lag : g.shape.Face → ℝ} {H δ e e' : ℝ} {U : g.shape.Face → ℝ} {Q : g.shape.Sites → ℝ}
@@ -953,8 +1002,9 @@ theorem IsSolveOver.near {g : FluidGrid ℝ} {o : ℝ³} {P' Δ : σ → ℝ} {d
     (d_near : ∀ x ∈ closure device.Ω, |d x - d' x| ≤ e')
     (s_near : ∀ x ∈ closure device.Ω, ‖s x - s' x‖ ≤ e') {ψ : ℝ³ → ℝ}
     (at_port : ∀ i, ∀ x ∈ device.port i, ∀ y, dist y x ≤ δ → ψ y = Δ i)
-    (slow : ∀ x y, |ψ x - ψ y| ≤ e' * dist x y) :
-    ∃ held' Q', g.IsSolveOver o device axis P' d' s' drag held' pushes lag H δ (e + e') U Q' := by
+    (slow : ∀ x y, |ψ x - ψ y| ≤ e' * dist x y) (low : ∀ x, |ψ x| ≤ 1) :
+    ∃ held' Q',
+      g.IsSolveOver o device axis P' d' s' drag held' pushes lag H (2 * δ) (e + e') U Q' := by
   let added (x : g.shape.Face) : ℝ := ψ (g.onFace o x middle)
   let q (t : g.shape.Sites) : ℝ := ψ (g.centerOf o t)
   have δ_nonneg : 0 ≤ δ := (Finset.sum_nonneg fun a _ => (solve.h_pos a).le).trans solve.h_le
@@ -973,9 +1023,11 @@ theorem IsSolveOver.near {g : FluidGrid ℝ} {o : ℝ³} {P' Δ : σ → ℝ} {d
       port := fun x up carries edge => by
         obtain ⟨i, along, level, level', on⟩ := ported x up carries edge
         exact ⟨i, along, by rw [Pi.add_apply, level, level', P'_eq], on⟩ }
+    h_le := solve.h_le.trans (by linarith)
     dragged := fun x carries => ?_
     pushed := fun x carries => ?_
-    balance := fun x carries => ?_ }⟩
+    balance := fun x carries => ?_
+    leaks := ?_ }⟩
   · exact (abs_sub_le _ (d (g.onFace o x middle)) _).trans (add_le_add (solve.dragged x carries)
       (d_near _ (solve.laid.onFace_mem solve.h_pos carries middle)))
   · refine (abs_sub_le _ (s (g.onFace o x middle) x.1) _).trans
@@ -1015,6 +1067,18 @@ theorem IsSolveOver.near {g : FluidGrid ℝ} {o : ℝ³} {P' Δ : σ → ℝ} {d
       ring
     rw [split]
     exact (abs_sub _ _).trans (add_le_add (solve.balance x carries) pushed)
+  · have V_nonneg : 0 ≤ ∏ a, g.h a := Finset.prod_nonneg fun a _ => (solve.h_pos a).le
+    refine le_trans ?_ (mul_le_mul_of_nonneg_left solve.leaks zero_le_two)
+    unfold leak
+    rw [mul_left_comm]
+    refine mul_le_mul_of_nonneg_left ?_ V_nonneg
+    rw [Finset.mul_sum]
+    refine Finset.sum_le_sum fun t _ => ?_
+    rw [mul_left_comm]
+    refine mul_le_mul_of_nonneg_left ?_ (abs_nonneg _)
+    have := (abs_add_le (Q t) (q t)).trans (add_le_add_right (low (g.centerOf o t)) _)
+    rw [Pi.add_apply]
+    linarith [abs_nonneg (Q t)]
 
 end FluidGrid
 

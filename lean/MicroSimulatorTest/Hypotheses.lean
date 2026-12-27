@@ -576,7 +576,7 @@ example : closedBox.IsSolveOver 0 sealed nofun nofun 0 0 0 0 0 0 3 3 0 0 0 where
     have none (side : Option closedBox.shape.Sites) :
         side.elim (0 : ℝ) (0 : closedBox.shape.Sites → ℝ) = 0 := by cases side <;> rfl
     simp [FluidGrid.force, unpushed, none]
-  no_divergence := by simp
+  leaks := by simp [FluidGrid.leak]
 
 /-- A cell that reads the whole of the box evenly. -/
 noncomputable def evenly : Kernel sealed where

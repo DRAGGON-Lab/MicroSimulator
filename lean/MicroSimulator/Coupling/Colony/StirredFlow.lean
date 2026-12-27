@@ -150,7 +150,7 @@ structure IsRun (axis : σ → Fin 3) (g : FluidGrid ℝ) (o : ℝ³) (held : �
   h_le : ∑ a, g.h a ≤ d
   /-- it is laid over the device, whose ports hold their pressures or bring in what they state -/
   laid : ∀ n ≤ N, ∃ P', g.IsLaidOver o device axis P' (held n) ∧
-    g.IsDriven o device cells.stating (cells.P (n * Δt)) (cells.stated (n * Δt)) P' (U n)
+    g.IsDriven o device cells.stating (cells.P (n * Δt)) (cells.stated (n * Δt)) P' d (U n)
   /-- there are walls at both ends of some axis -/
   sheltered : ∃ a, g.IsSheltered a ∧ (g.shape.dim a + 1) * g.h a ≤ H
   /-- the cells begin near those of the model -/
@@ -174,8 +174,8 @@ structure IsRun (axis : σ → Fin 3) (g : FluidGrid ℝ) (o : ℝ³) (held : �
     |(g.A (g.sidesDrag (p n) (fun c => cells.ζ c (Z n)) ((∏ a, g.h a) * cells.μ)) *ᵥ U n +
       g.G *ᵥ Q n) x - (g.force 0 (held n) 0 x +
         g.sidesPush (p n) (fun c => cells.ζ c (Z n)) ((∏ a, g.h a) * cells.μ) (fed n) x)| ≤ d
-  /-- the fluid is not compressed -/
-  no_divergence : ∀ n ≤ N, g.D *ᵥ U n = 0
+  /-- the fluid is hardly compressed -/
+  leaks : ∀ n ≤ N, g.leak (U n) (Q n) ≤ d
   /-- a step advances the cells at the rate by what they read of the solve -/
   moves : ∀ n < N, ‖Z n - cells.z (n * Δt)‖ ≤ cells.r → ‖Z (n + 1) - Z n -
     Δt • cells.f (n * Δt) (Z n) fun c => g.siteRead (p n c) (U n)‖ ≤ Δt * d
@@ -401,7 +401,7 @@ private theorem isSolveOver {D : ℝ} (D_ge : 1 ≤ D) (W_le : cells.W ≤ D) {t
       |(g.A (g.sidesDrag p (fun c => cells.ζ c y) ((∏ a, g.h a) * cells.μ)) *ᵥ U + g.G *ᵥ Q) x -
         (g.force 0 held 0 x +
           g.sidesPush p (fun c => cells.ζ c y) ((∏ a, g.h a) * cells.μ) fed x)| ≤ d)
-    (no_divergence : g.D *ᵥ U = 0) :
+    (leaks : g.leak U Q ≤ d) :
     g.IsSolveOver o device axis P'
       (fun x => ∑ c, cells.ζ c (cells.z t) * cells.weight c (cells.z t) x / cells.μ)
       (fun x => ∑ c, (cells.ζ c (cells.z t) * cells.weight c (cells.z t) x / cells.μ) •
@@ -494,7 +494,7 @@ private theorem isSolveOver {D : ℝ} (D_ge : 1 ≤ D) (W_le : cells.W ≤ D) {t
         ring
       rw [sub_sub, same]
       exact (balance x carries).trans (le_add_of_nonneg_left C_nonneg)
-    no_divergence := no_divergence }
+    leaks := leaks.trans d_le }
 
 /-! ### The errors of the solves -/
 
@@ -817,14 +817,15 @@ private theorem exists_solve_errors (snug : device.IsSnug axis)
     have solve := isSolveOver D_ge W_le (time n_le) (fun c => ((D_le _ (time n_le)).2 c).1)
       (fun c => ((D_le _ (time n_le)).2 c).2) (near.trans r'_le) h_pos laid
         run.sheltered h_le d_le₁ (run.weighs n n_le (near.trans r'_le)) (run.p_nonneg n n_le) fed_eq
-          β_le far v'_near (run.idle n n_le) (run.balance n n_le) (run.no_divergence n n_le)
+          β_le far v'_near (run.idle n n_le) (run.balance n n_le) (run.leaks n n_le)
     have v_eq : v n = g.faceMean o fun a x => φ ⟨n * Δt, time n_le⟩ x a := dite_eq_left n_le
     rw [v_eq]
     refine (near_φ ⟨n * Δt, time n_le⟩ h_pos (h_le.trans d_le₁) laid).2
       (by positivity) (run.p_nonneg n n_le) (run.p_sum_le n n_le) (p_le n_le near)
         (ζ_nonneg n_le near) (fun x => ?_)
-          ⟨driven.holds, fun i i_mem => (driven.brings i i_mem).trans
-            (cells.enters _ (time n_le) i i_mem).symm⟩ solve
+          ⟨driven.holds, fun i i_mem => by
+            rw [cells.enters _ (time n_le) i i_mem]
+            exact (driven.brings i i_mem).trans d_le₁⟩ solve
     refine (sidesDrag_le V_pos μ_pos (by positivity) (p_le n_le near) (ζ_nonneg n_le near)
       (ζ_le n_le near) x).trans ?_
     have : m * (2 * D * (cells.W + 1) / cells.μ) ≤ m * (2 * D * (2 * D) / cells.μ) := by
