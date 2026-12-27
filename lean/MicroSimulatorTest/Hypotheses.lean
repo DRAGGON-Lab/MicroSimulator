@@ -475,6 +475,107 @@ example : trap.IsSnug fun _ => 0 :=
       port_eq := fun _ => rfl
       lies := fun _ _ _ _ => ⟨1, (one_smul ℝ _).symm⟩ } oneRoom_ordered
 
+/-- A closed box, two long along each axis. -/
+noncomputable def sealed : Device Empty := .box 0 (fun _ => 2) nofun nofun
+
+/-- A place with one coordinate at an end lies on its wall. -/
+theorem mem_wall {x : ℝ³} (inside : ∀ i, 0 ≤ x i ∧ x i ≤ 2) (i : Fin 3) (on : x i = 0 ∨ x i = 2) :
+    x ∈ closure sealed.wall := by
+  refine subset_closure ⟨?_, by simp⟩
+  change x ∈ frontier (boxRegion _ _)
+  have ordered (i : Fin 3) : (0 : Fin 3 → ℝ) i < 2 := two_pos
+  rw [isOpen_boxRegion.frontier_eq, closure_boxRegion ordered]
+  refine ⟨⟨fun i => (inside i).1, fun i => (inside i).2⟩, fun within => ?_⟩
+  have := within i
+  rcases on with on | on <;> simp [on] at this
+
+/-- The places of the faces of its grid lie in it. -/
+theorem closedBox_onFace (x : closedBox.shape.Face) (θ : Fin 3 → unitInterval) (i : Fin 3) :
+    0 ≤ closedBox.onFace 0 x θ i ∧ closedBox.onFace 0 x θ i ≤ 2 := by
+  have value : closedBox.onFace 0 x θ i =
+      Lattice.coordinate x.2 i + (Function.update θ x.1 0 i : ℝ) := by
+    simp [FluidGrid.onFace, placeIn, closedBox, FluidGrid.around]
+  have most : ∀ (x : closedBox.shape.Face) (i : Fin 3),
+      Lattice.coordinate x.2 i + (if i = x.1 then 0 else 1) ≤ 2 := by decide
+  have most := most x i
+  rw [value]
+  refine ⟨add_nonneg (Nat.cast_nonneg _) (Function.update θ x.1 0 i).2.1, ?_⟩
+  by_cases same : i = x.1
+  · rw [ite_eq_left same] at most
+    rw [same, Function.update_self]
+    rw [same] at most
+    simpa using most
+  · rw [ite_eq_right same] at most
+    have := (Function.update θ x.1 0 i).2.2
+    have : (Lattice.coordinate x.2 i : ℝ) + 1 ≤ 2 := by exact_mod_cast most
+    linarith
+
+/-- Every one of them is near a wall, on a grid as coarse as this. -/
+theorem closedBox_isNearWall (x : closedBox.shape.Face) (θ : Fin 3 → unitInterval) :
+    closedBox.IsNearWall sealed (closedBox.onFace 0 x θ) := by
+  have inside := closedBox_onFace x θ
+  set p := closedBox.onFace 0 x θ
+  refine ⟨p - p 0 • EuclideanSpace.single 0 1, mem_wall (fun i => ?_) 0 (.inl (by simp)), ?_⟩
+  · by_cases first : i = 0
+    · subst first
+      simp
+    · simpa [first] using inside i
+  · rw [dist_eq_norm, sub_sub_cancel, norm_smul, PiLp.norm_single, norm_one, mul_one,
+      Real.norm_of_nonneg (inside 0).1]
+    refine (inside 0).2.trans ?_
+    norm_num [closedBox, FluidGrid.around]
+
+/-- The grid of two sites along each axis is laid over it. -/
+theorem closedBox_isLaidOver : closedBox.IsLaidOver 0 sealed nofun nofun 0 where
+  deep axis := by fin_cases axis <;> decide
+  clear := by decide
+  inside t _ := by
+    have most : ∀ (t : closedBox.shape.Sites) (i : Fin 3), Lattice.coordinate t i + 1 ≤ 2 := by
+      decide
+    intro x x_mem i
+    obtain ⟨low, high⟩ := x_mem i
+    have most : (Lattice.coordinate t i : ℝ) + 1 ≤ 2 := by exact_mod_cast most t i
+    have least : (0 : ℝ) ≤ Lattice.coordinate t i := Nat.cast_nonneg _
+    simp only [closedBox, FluidGrid.around, PiLp.zero_apply, zero_add, mul_one] at low high
+    exact ⟨least.trans_lt low, high.trans_le most⟩
+  closed t d _ idle θ := by
+    have ends : ∀ t d, closedBox.carries (closedBox.sideOf t d) = false →
+        Lattice.coordinate (closedBox.sideOf t d).2 d.1 = 0 ∨
+          Lattice.coordinate (closedBox.sideOf t d).2 d.1 = 2 := by decide
+    have value : closedBox.onFace 0 (closedBox.sideOf t d) θ d.1 =
+        Lattice.coordinate (closedBox.sideOf t d).2 d.1 := by
+      have own : Function.update θ (closedBox.sideOf t d).1 0 d.1 = 0 := Function.update_self ..
+      change (0 : ℝ) + (Lattice.coordinate (closedBox.sideOf t d).2 d.1 +
+        (Function.update θ (closedBox.sideOf t d).1 0 d.1 : ℝ)) * 1 = _
+      rw [own]
+      simp
+    refine mem_wall (closedBox_onFace _ θ) d.1 ?_
+    rw [value]
+    exact (ends t d idle).imp (fun zero => by simp [zero]) fun two => by simp [two]
+  beside x _ _ _ _ _ θ := closedBox_isNearWall x θ
+  rim x _ _ _ _ := .inl (closedBox_isNearWall x)
+  port x up carries edge := by
+    have none : ∀ (x : closedBox.shape.Face) (up : Bool), closedBox.carries x →
+        Shape.step x (x.1, up) ≠ none := by decide
+    exact absurd edge (none x up carries)
+
+/-- A solve over it that finds no flow. -/
+example : closedBox.IsSolveOver 0 sealed nofun nofun 0 0 0 0 0 3 3 0 0 0 where
+  h_pos _ := one_pos
+  h_le := by simp [closedBox, FluidGrid.around]
+  laid := closedBox_isLaidOver
+  sheltered := ⟨0, closedBox_isSheltered 0, by
+    norm_num [closedBox, FluidGrid.around, Shape.dim]⟩
+  drag_nonneg _ := le_rfl
+  dragged _ _ := by simp
+  pushed _ _ := by simp [unpushed]
+  idle _ _ := rfl
+  balance x _ := by
+    have none (side : Option closedBox.shape.Sites) :
+        side.elim (0 : ℝ) (0 : closedBox.shape.Sites → ℝ) = 0 := by cases side <;> rfl
+    simp [FluidGrid.force, unpushed, none]
+  no_divergence := by simp
+
 /-! ## Cells under flow -/
 
 /-- One cell that reads one unknown of the flow, held by friction and pushed by a contact. -/

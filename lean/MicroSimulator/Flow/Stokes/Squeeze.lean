@@ -63,8 +63,31 @@ structure Reach (axis : σ → Fin 3) (c : σ → ℝ) (ν : ℝ³ → ℝ³) (�
   /-- the field runs along the port -/
   along : ∀ i, ∀ y ∈ Metric.cthickening (2 * δ) (device.port i), ν y (axis i) = 0
 
+/-- **What each port has in the end, all have**, if a port that is not open has it from the
+start. -/
+private theorem eventually_ports (flush : device.Flush axis c) {l : Filter ℝ} {P : σ → ℝ → Prop}
+    (each : ∀ i, ∀ᶠ δ in l, P i δ) (shut : ∀ i, device.port i = ∅ → ∀ δ, P i δ) :
+    ∀ᶠ δ in l, ∀ i, P i δ := by
+  filter_upwards [(Finset.eventually_all flush.busy).mpr fun i _ => each i] with δ all i
+  by_cases i_mem : i ∈ flush.busy
+  exacts [all i i_mem, shut i (flush.port_eq_empty i_mem) δ]
+
+/-- Parts of the ports that are compact make up a compact set. -/
+private theorem isCompact_ports (flush : device.Flush axis c) {A : σ → Set ℝ³}
+    (compact : ∀ i, IsCompact (A i)) (shut : ∀ i, device.port i = ∅ → A i = ∅) :
+    IsCompact (⋃ i, A i) := by
+  have same : ⋃ i, A i = ⋃ i ∈ flush.busy, A i := by
+    refine subset_antisymm (iUnion_subset fun i => ?_) (iUnion₂_subset fun i _ =>
+      subset_iUnion A i)
+    by_cases i_mem : i ∈ flush.busy
+    · exact subset_iUnion₂ (s := fun i _ => A i) i i_mem
+    · rw [shut i (flush.port_eq_empty i_mem)]
+      exact empty_subset _
+  rw [same]
+  exact flush.busy.isCompact_biUnion fun i _ => compact i
+
 /-- There is such a distance. -/
-private theorem exists_reach [Finite σ] (flush : device.Flush axis c)
+private theorem exists_reach (flush : device.Flush axis c)
     (draws : device.DrawsOff axis ν) : ∃ δ, device.Reach axis c ν δ := by
   -- what holds near a port holds within every distance that is small enough
   have within {P : ℝ³ → Prop} {i : σ} (holds : ∀ᶠ y in 𝓝ˢ (device.port i), P y) :
@@ -75,7 +98,8 @@ private theorem exists_reach [Finite σ] (flush : device.Flush axis c)
     exact U_P (small (Metric.cthickening_mono (by linarith [d_mem.2]) _ y_mem))
   have apart : ∀ᶠ δ : ℝ in 𝓝[>] 0, ∀ i k, i ≠ k → Disjoint
       (Metric.thickening δ (device.port i)) (Metric.thickening δ (device.port k)) := by
-    refine eventually_all.mpr fun i => eventually_all.mpr fun k => ?_
+    refine eventually_ports flush (fun i => eventually_ports flush (fun k => ?_)
+      fun k shut δ _ => by simp [shut]) fun i shut δ k _ => by simp [shut]
     by_cases same : i = k
     · exact .of_forall fun _ ne => absurd same ne
     obtain ⟨δ, δ_pos, clear⟩ :=
@@ -84,8 +108,10 @@ private theorem exists_reach [Finite σ] (flush : device.Flush axis c)
     exact clear.mono (Metric.thickening_mono d_mem.2.le _) (Metric.thickening_mono d_mem.2.le _)
   choose s s_ne side using flush.inward
   obtain ⟨δ, ⟨⟨apart, inward⟩, along⟩, pos⟩ :=
-    (((apart.and (eventually_all.mpr fun i => within (side i))).and
-      (eventually_all.mpr fun i => within (draws.along i))).and self_mem_nhdsWithin).exists
+    (((apart.and (eventually_ports flush (fun i => within (side i))
+      fun i shut δ => by simp [shut])).and (eventually_ports flush
+        (fun i => within (draws.along i)) fun i shut δ => by simp [shut])).and
+          self_mem_nhdsWithin).exists
   exact ⟨δ, pos, apart, fun i => ⟨s i, s_ne i, inward i⟩, along⟩
 
 variable {δ : ℝ}
@@ -106,9 +132,10 @@ private theorem isCompact_image (bounded : Bornology.IsBounded device.Ω) (i : �
     (contDiff_mirror _ _).continuous
 
 /-- So are all of them together. -/
-private theorem isCompact_reached [Finite σ] (bounded : Bornology.IsBounded device.Ω) :
-    IsCompact (device.reached axis c δ) :=
-  bounded.isCompact_closure.union (isCompact_iUnion fun i => isCompact_image bounded i)
+private theorem isCompact_reached (flush : device.Flush axis c)
+    (bounded : Bornology.IsBounded device.Ω) : IsCompact (device.reached axis c δ) :=
+  bounded.isCompact_closure.union (isCompact_ports flush (fun i => isCompact_image bounded i)
+    fun i shut => by simp [image, shut])
 
 /-- An image stays as near the port as the fluid that it is of. -/
 private theorem image_subset (flush : device.Flush axis c) (δ_pos : 0 < δ) (i : σ) :
@@ -161,7 +188,7 @@ private theorem nudge_notMem_reached (flush : device.Flush axis c)
 
 /-- **About every place of the fluid** the continued motion obeys the laws of a motion, as far as
 some distance around it. -/
-private theorem exists_isSmooth [Finite σ] (flush : device.Flush axis c)
+private theorem exists_isSmooth (flush : device.Flush axis c)
     (reach : device.Reach axis c ν δ) (bounded : Bornology.IsBounded device.Ω) :
     ∃ ρ > 0, ∀ x ∈ closure device.Ω, ∀ z, dist z x ≤ ρ → ∀ ψ : ℝ³ → ℝ,
       tsupport ψ ⊆ Metric.closedBall z ρ → device.IsSmooth axis c δ ψ := by
@@ -169,7 +196,8 @@ private theorem exists_isSmooth [Finite σ] (flush : device.Flush axis c)
   -- away from the ports the images are apart from the fluid
   let far (i : σ) : Set ℝ³ := device.image axis c δ i \ Metric.thickening (δ / 2) (device.port i)
   have far_compact : IsCompact (⋃ i, far i) :=
-    isCompact_iUnion fun i => (isCompact_image bounded i).diff Metric.isOpen_thickening
+    isCompact_ports flush (fun i => (isCompact_image bounded i).diff Metric.isOpen_thickening)
+      fun i shut => by simp [far, image, shut]
   have clear : Disjoint (⋃ i, far i) (closure device.Ω) := by
     refine disjoint_iUnion_left.mpr fun i => disjoint_left.mpr fun p p_mem inside => ?_
     have near := Metric.cthickening_mono (by linarith : δ ≤ 2 * δ) _
@@ -207,11 +235,11 @@ private theorem exists_isSmooth [Finite σ] (flush : device.Flush axis c)
 
 section Continued
 
-variable [Fintype σ]
+variable {F : Finset σ}
 
 /-- A continued field is nothing beyond the fluid and its images. -/
 private theorem extend_eq_zero {s : σ → ℝ} {f : ℝ³ → ℝ} {y : ℝ³}
-    (outside : y ∉ device.reached axis c δ) : device.extend axis c δ s f y = 0 := by
+    (outside : y ∉ device.reached axis c δ) : device.extend F axis c δ s f y = 0 := by
   have first : y ∉ device.Ω := fun inside => outside (.inl (subset_closure inside))
   rw [extend, indicator_of_notMem first, zero_add]
   refine Finset.sum_eq_zero fun i _ => ?_
@@ -222,7 +250,7 @@ private theorem extend_eq_zero {s : σ → ℝ} {f : ℝ³ → ℝ} {y : ℝ³}
 /-- In the fluid it is the field. -/
 private theorem extend_eq_self (flush : device.Flush axis c) (reach : device.Reach axis c ν δ)
     {s : σ → ℝ} {f : ℝ³ → ℝ} {y : ℝ³} (y_mem : y ∈ device.Ω) :
-    device.extend axis c δ s f y = f y := by
+    device.extend F axis c δ s f y = f y := by
   rw [extend, indicator_of_mem y_mem, add_eq_left]
   refine Finset.sum_eq_zero fun i _ => ?_
   rw [indicator_of_notMem, mul_zero]
@@ -239,7 +267,7 @@ private theorem extend_eq_self (flush : device.Flush axis c) (reach : device.Rea
 /-- **A continued field has a finite energy** if the field has. -/
 private theorem memLp_extend {s : σ → ℝ} {f : ℝ³ → ℝ}
     (mem : MemLp f 2 (MeasureTheory.volume.restrict device.Ω)) :
-    MemLp (device.extend axis c δ s f) 2 := by
+    MemLp (device.extend F axis c δ s f) 2 := by
   have measurable : MeasurableSet device.Ω := device.open_Ω.measurableSet
   refine MemLp.add ((memLp_indicator_iff_restrict measurable.nullMeasurableSet).mpr mem)
     (memLp_finsetSum _ fun i _ => MemLp.const_mul ?_ _)
@@ -251,24 +279,25 @@ private theorem memLp_extend {s : σ → ℝ} {f : ℝ³ → ℝ}
 
 variable (axis c δ) in
 /-- The continued motion along the axis `a`. -/
-private noncomputable def going (W : device.VelocityField) (a : Fin 3) : ℝ³ → ℝ :=
-  device.extend axis c δ (onward axis a) fun x => W.fst x a
+private noncomputable def going (F : Finset σ) (W : device.VelocityField) (a : Fin 3) : ℝ³ → ℝ :=
+  device.extend F axis c δ (onward axis a) fun x => W.fst x a
 
 variable (axis c δ) in
 /-- Its slopes, continued. -/
-private noncomputable def sloping (W : device.VelocityField) (j a : Fin 3) : ℝ³ → ℝ :=
-  device.extend axis c δ (fun i => mirrorSign (axis i) j * onward axis a i) fun x => W.snd x j a
+private noncomputable def sloping (F : Finset σ) (W : device.VelocityField) (j a : Fin 3) :
+    ℝ³ → ℝ :=
+  device.extend F axis c δ (fun i => mirrorSign (axis i) j * onward axis a i) fun x => W.snd x j a
 
 variable {W : device.VelocityField}
 
 /-- Both have a finite energy. -/
-private theorem memLp_going (a : Fin 3) : MemLp (going axis c δ W a) 2 := by
+private theorem memLp_going (a : Fin 3) : MemLp (going axis c δ F W a) 2 := by
   refine memLp_extend ?_
   have whole := (Lp.memLp W.fst).restrict device.Ω
   rw [device.restrict_volume] at whole
   exact (EuclideanSpace.proj a : ℝ³ →L[ℝ] ℝ).comp_memLp' whole
 
-private theorem memLp_sloping (j a : Fin 3) : MemLp (sloping axis c δ W j a) 2 := by
+private theorem memLp_sloping (j a : Fin 3) : MemLp (sloping axis c δ F W j a) 2 := by
   refine memLp_extend ?_
   have whole := (Lp.memLp W.snd).restrict device.Ω
   rw [device.restrict_volume] at whole
@@ -286,8 +315,8 @@ private theorem tsupport_source_subset {r : ℝ} (r_pos : 0 < r) (z : ℝ³) :
 private theorem fderiv_going (clings : device.ClingsWeakly axis W) (flush : device.Flush axis c)
     (reach : device.Reach axis c ν δ) (bounded : Bornology.IsBounded device.Ω) {r : ℝ}
     (r_pos : 0 < r) {z : ℝ³} (place : device.IsSmooth axis c δ (source r z)) (j a : Fin 3) :
-    fderiv ℝ (smear r (going axis c δ W a)) z (EuclideanSpace.single j 1) =
-      smear r (sloping axis c δ W j a) z := by
+    fderiv ℝ (smear r (going axis c δ flush.busy W a)) z (EuclideanSpace.single j 1) =
+      smear r (sloping axis c δ flush.busy W j a) z := by
   rw [fderiv_smear r_pos ((memLp_going a).locallyIntegrable one_le_two), neg_eq_iff_add_eq_zero,
     add_comm]
   have law := clings.extend_slope flush bounded reach.pos reach.apart (contDiff_source z)
@@ -300,7 +329,7 @@ private theorem sum_fderiv_going (clings : device.ClingsWeakly axis W)
     (flush : device.Flush axis c) (reach : device.Reach axis c ν δ)
     (bounded : Bornology.IsBounded device.Ω) {r : ℝ} (r_pos : 0 < r) {z : ℝ³}
     (place : device.IsSmooth axis c δ (source r z)) :
-    ∑ a, fderiv ℝ (smear r (going axis c δ W a)) z (EuclideanSpace.single a 1) = 0 := by
+    ∑ a, fderiv ℝ (smear r (going axis c δ flush.busy W a)) z (EuclideanSpace.single a 1) = 0 := by
   have law := clings.extend_incompressible flush bounded reach.pos reach.apart (contDiff_source z)
     (hasCompactSupport_source r_pos z) place
   simp only [mul_comm (fderiv ℝ _ _ _)] at law
@@ -313,7 +342,7 @@ private theorem going_eq_zero (flush : device.Flush axis c) (reach : device.Reac
     (bounded : Bornology.IsBounded device.Ω) {r : ℝ} (r_pos : 0 < r) {z : ℝ³} {i : σ}
     (on : z (axis i) = c i)
     (near : Metric.closedBall z (2 * r) ⊆ Metric.thickening δ (device.port i)) {b : Fin 3}
-    (ne : b ≠ axis i) : smear r (going axis c δ W b) z = 0 := by
+    (ne : b ≠ axis i) : smear r (going axis c δ flush.busy W b) z = 0 := by
   have source_mirror (y : ℝ³) : source r z (mirror (axis i) (c i) y) = source r z y := by
     refine Finset.prod_congr rfl fun k _ => ?_
     by_cases same : k = axis i
@@ -323,12 +352,14 @@ private theorem going_eq_zero (flush : device.Flush axis c) (reach : device.Reac
       ring
     · rw [mirror_of_ne same]
   have values := ClingsWeakly.integrableOn_fst bounded W b
-  have folded := integral_mul_extend (axis := axis) (c := c) (δ := δ) (onward axis b) values
-    (contDiff_source (r := r) z).continuous (hasCompactSupport_source r_pos z)
+  have folded := integral_mul_extend flush.busy (axis := axis) (c := c) (δ := δ)
+    (onward axis b) values (contDiff_source (r := r) z).continuous
+    (hasCompactSupport_source r_pos z)
   simp only [ClingsWeakly.images_eq flush reach.apart ((tsupport_source_subset r_pos z).trans near),
     source_mirror, onward, mirrorSign, ite_eq_right ne] at folded
-  have turned : smear r (going axis c δ W b) z =
-      ∫ y, source r z y * device.extend axis c δ (onward axis b) (fun x => W.fst x b) y :=
+  have turned : smear r (going axis c δ flush.busy W b) z =
+      ∫ y, source r z y *
+        device.extend flush.busy axis c δ (onward axis b) (fun x => W.fst x b) y :=
     integral_congr_ae (.of_forall fun y => mul_comm _ _)
   rw [turned]
   refine Eq.trans ?_ (folded.trans (by simp))
@@ -337,7 +368,7 @@ private theorem going_eq_zero (flush : device.Flush axis c) (reach : device.Reac
 /-- The smeared motion is nothing where the weight meets no fluid and no image. -/
 private theorem smear_going_eq_zero {r : ℝ} (r_pos : 0 < r) {z : ℝ³}
     (clear : Disjoint (Metric.closedBall z (2 * r)) (device.reached axis c δ)) (b : Fin 3) :
-    smear r (going axis c δ W b) z = 0 := by
+    smear r (going axis c δ F W b) z = 0 := by
   refine integral_eq_zero_of_ae (.of_forall fun y => ?_)
   by_cases y_mem : y ∈ device.reached axis c δ
   · have none : source r z y = 0 := image_eq_zero_of_notMem_tsupport fun y_near =>
@@ -357,20 +388,21 @@ private theorem isTestVelocity_displaced (clings : device.ClingsWeakly axis W)
       Disjoint (Metric.closedBall (nudge ν t y) (2 * r)) (device.reached axis c δ))
     (stays : ∀ i, ∀ x ∈ device.port i,
       Metric.closedBall (nudge ν t x) (2 * r) ⊆ Metric.thickening δ (device.port i)) :
-    device.IsTestVelocity (displaced (nudge ν t) fun b => smear r (going axis c δ W b)) := by
+    device.IsTestVelocity
+      (displaced (nudge ν t) fun b => smear r (going axis c δ flush.busy W b)) := by
   have smooth := contDiff_nudge draws.smooth t
-  have w_smooth (b : Fin 3) : ContDiff ℝ ∞ (smear r (going axis c δ W b)) :=
+  have w_smooth (b : Fin 3) : ContDiff ℝ ∞ (smear r (going axis c δ flush.busy W b)) :=
     contDiff_smear r_pos ((memLp_going b).locallyIntegrable one_le_two)
   have still {x : ℝ³} (clear : Disjoint (Metric.closedBall (nudge ν t x) (2 * r))
       (device.reached axis c δ)) :
-      displaced (nudge ν t) (fun b => smear r (going axis c δ W b)) x = 0 := by
+      displaced (nudge ν t) (fun b => smear r (going axis c δ flush.busy W b)) x = 0 := by
     ext a
     simp [displaced, smear_going_eq_zero r_pos clear]
   refine ⟨contDiff_displaced smooth w_smooth, ?_, ?_, fun x x_mem => ?_, fun i x x_mem => ?_⟩
   · -- far away nothing is moved, and nothing is there
     refine HasCompactSupport.of_support_subset_isCompact (K := tsupport ν ∪
       Metric.cthickening (2 * r) (device.reached axis c δ))
-      (draws.compact.isCompact.union (isCompact_reached bounded).cthickening) fun x some => ?_
+      (draws.compact.isCompact.union (isCompact_reached flush bounded).cthickening) fun x some => ?_
     by_contra outside
     rw [mem_union, not_or] at outside
     have same : nudge ν t x = x := by
@@ -393,15 +425,16 @@ private theorem isTestVelocity_displaced (clings : device.ClingsWeakly axis W)
     · exact ⟨0, by rw [still (dry x walled).self_of_nhds, zero_smul]⟩
     obtain ⟨k, k_eq⟩ := flush.across i x x_mem walled
     refine ⟨cofactor (nudge ν t) (axis i) (axis i) x *
-      smear r (going axis c δ W (axis i)) (nudge ν t x) * k, ?_⟩
+      smear r (going axis c δ flush.busy W (axis i)) (nudge ν t x) * k, ?_⟩
     rw [mul_smul, ← k_eq]
     ext a
     have only (a : Fin 3) : ∑ b, cofactor (nudge ν t) a b x *
-        smear r (going axis c δ W b) (nudge ν t x) = cofactor (nudge ν t) a (axis i) x *
-          smear r (going axis c δ W (axis i)) (nudge ν t x) := by
+        smear r (going axis c δ flush.busy W b) (nudge ν t x) = cofactor (nudge ν t) a (axis i) x *
+          smear r (going axis c δ flush.busy W (axis i)) (nudge ν t x) := by
       refine Finset.sum_eq_single _ (fun b _ ne => ?_) (by simp)
       rw [going_eq_zero flush reach bounded r_pos on (stays i x x_mem) ne, mul_zero]
-    change ∑ b, cofactor (nudge ν t) a b x * smear r (going axis c δ W b) (nudge ν t x) = _
+    change ∑ b, cofactor (nudge ν t) a b x *
+      smear r (going axis c δ flush.busy W b) (nudge ν t x) = _
     rw [only]
     by_cases same : a = axis i
     · rw [same]
@@ -430,16 +463,14 @@ private theorem eLpNorm_sum_mul_le {ι : Type*} [Fintype ι] {μ : Measure ℝ³
     (.of_forall fun x => ?_) 2
   exact (norm_mul _ _).trans_le (mul_le_mul_of_nonneg_right (e_le k x) (norm_nonneg _))
 
-omit [Fintype σ] in
 /-- **A test velocity as near to the motion as one likes.** -/
-private theorem exists_test_near [Finite σ] (clings : device.ClingsWeakly axis W)
+private theorem exists_test_near (clings : device.ClingsWeakly axis W)
     (flush : device.Flush axis c) (draws : device.DrawsOff axis ν)
     (bounded : Bornology.IsBounded device.Ω) {κ : ℝ≥0∞} (κ_pos : κ ≠ 0) :
     ∃ φ, device.IsTestVelocity φ ∧
       (∀ a, eLpNorm (fun x => φ x a - W.fst x a) 2 (MeasureTheory.volume.restrict device.Ω) ≤ κ) ∧
         ∀ j a, eLpNorm (fun x => velocityGradient φ x j a - W.snd x j a) 2
           (MeasureTheory.volume.restrict device.Ω) ≤ κ := by
-  have := Fintype.ofFinite σ
   obtain ⟨δ, reach⟩ := exists_reach flush draws
   have δ_pos := reach.pos
   obtain ⟨ρ, ρ_pos, smooth_near⟩ := exists_isSmooth flush reach bounded
@@ -449,7 +480,7 @@ private theorem exists_test_near [Finite σ] (clings : device.ClingsWeakly axis 
   obtain ⟨B, B_le⟩ := draws.compact.exists_bound_of_continuous draws.smooth.continuous
   -- the motion and its slopes, in one family
   let F : Fin 3 ⊕ (Fin 3 × Fin 3) → ℝ³ → ℝ :=
-    Sum.elim (going axis c δ W) fun p => sloping axis c δ W p.1 p.2
+    Sum.elim (going axis c δ flush.busy W) fun p => sloping axis c δ flush.busy W p.1 p.2
   have F_mem (k) : MemLp (F k) 2 := by
     rcases k with a | p
     exacts [memLp_going a, memLp_sloping p.1 p.2]
@@ -500,7 +531,7 @@ private theorem exists_test_near [Finite σ] (clings : device.ClingsWeakly axis 
     exact nudge_notMem_reached flush reach (wall_subset x_mem)
       ((moved x).trans (by linarith)) (leaves t t_T x x_mem)
   obtain ⟨η, η_pos, separate⟩ :=
-    clear.exists_thickenings wall_compact (isCompact_reached bounded).isClosed
+    clear.exists_thickenings wall_compact (isCompact_reached flush bounded).isClosed
   -- a cube that is small beside all of these
   obtain ⟨r, ⟨⟨⟨r_ε, r_δ⟩, r_ρ⟩, r_η⟩⟩ :=
     (((eventually_all.mpr fun k => earlier (ε_pos k)).and
@@ -560,14 +591,15 @@ private theorem exists_test_near [Finite σ] (clings : device.ClingsWeakly axis 
   have small {S : ℝ≥0∞} (S_le : S ≤ M) : ENNReal.ofReal (C * t) * S ≤ κ / 4 :=
     (mul_le_mul_right S_le _).trans t_M.le
   have inside {s : σ → ℝ} {f : ℝ³ → ℝ} {x : ℝ³} (x_mem : x ∈ device.Ω) :
-      device.extend axis c δ s f x = f x := extend_eq_self flush reach x_mem
+      device.extend flush.busy axis c δ s f x = f x := extend_eq_self flush reach x_mem
   have measurable : MeasurableSet device.Ω := device.open_Ω.measurableSet
   have cofactor_continuous (a b : Fin 3) : Continuous (cofactor (nudge ν t) a b) :=
     (contDiff_cofactor (contDiff_nudge draws.smooth t) a b).continuous
   refine ⟨_, test, fun a => ?_, fun j a => ?_⟩
-  · have split : (fun x => displaced (nudge ν t) (fun b => smear r (going axis c δ W b)) x a -
-        W.fst x a) =ᵐ[μ] (fun x => ∑ b, (cofactor (nudge ν t) a b x - if a = b then 1 else 0) *
-          read (.inl b) x) + fun x => read (.inl a) x - F (.inl a) x := by
+  · have split : (fun x =>
+        displaced (nudge ν t) (fun b => smear r (going axis c δ flush.busy W b)) x a -
+          W.fst x a) =ᵐ[μ] (fun x => ∑ b, (cofactor (nudge ν t) a b x - if a = b then 1 else 0) *
+            read (.inl b) x) + fun x => read (.inl a) x - F (.inl a) x := by
       filter_upwards [ae_restrict_mem measurable] with x x_mem
       have value : F (.inl a) x = W.fst x a := inside x_mem
       rw [Pi.add_apply, value]
@@ -585,7 +617,8 @@ private theorem exists_test_near [Finite σ] (clings : device.ClingsWeakly axis 
     calc κ / 4 + κ / 2 ≤ κ / 4 + κ / 4 + κ / 2 := add_le_add_left le_self_add _
       _ = κ := by rw [quarters, ENNReal.add_halves]
   · have split : (fun x => velocityGradient
-        (displaced (nudge ν t) fun b => smear r (going axis c δ W b)) x j a - W.snd x j a) =ᵐ[μ]
+        (displaced (nudge ν t) fun b => smear r (going axis c δ flush.busy W b)) x j a -
+          W.snd x j a) =ᵐ[μ]
           ((fun x => ∑ b, fderiv ℝ (cofactor (nudge ν t) a b) x (EuclideanSpace.single j 1) *
             read (.inl b) x) + fun x => ∑ p : Fin 3 × Fin 3,
               (cofactor (nudge ν t) a p.2 x * stretch (nudge ν t) p.1 j x -
@@ -593,8 +626,9 @@ private theorem exists_test_near [Finite σ] (clings : device.ClingsWeakly axis 
                   fun x => read (.inr (j, a)) x - F (.inr (j, a)) x := by
       filter_upwards [ae_restrict_mem measurable] with x x_mem
       have value : F (.inr (j, a)) x = W.snd x j a := inside x_mem
-      have slope : velocityGradient (displaced (nudge ν t) fun b => smear r (going axis c δ W b))
-          x j a = ∑ b, (fderiv ℝ (cofactor (nudge ν t) a b) x (EuclideanSpace.single j 1) *
+      have slope : velocityGradient
+          (displaced (nudge ν t) fun b => smear r (going axis c δ flush.busy W b)) x j a =
+            ∑ b, (fderiv ℝ (cofactor (nudge ν t) a b) x (EuclideanSpace.single j 1) *
             read (.inl b) x + ∑ d, cofactor (nudge ν t) a b x * stretch (nudge ν t) d j x *
               read (.inr (d, b)) x) := by
         refine (fderiv_displaced (contDiff_nudge draws.smooth t)
@@ -653,7 +687,7 @@ private theorem norm_le_of_indicator {F : Type*} [NormedAddCommGroup F] {E : Lp 
   exact ENNReal.toReal_le_of_le_ofReal κ_nonneg le
 
 /-- **A device whose walls can be drawn off is snug.** -/
-theorem isSnug_of_drawsOff [Finite σ] (flush : device.Flush axis c) (draws : device.DrawsOff axis ν)
+theorem isSnug_of_drawsOff (flush : device.Flush axis c) (draws : device.DrawsOff axis ν)
     (bounded : Bornology.IsBounded device.Ω) : device.IsSnug axis := by
   intro W clings
   have measurable : MeasurableSet device.Ω := device.open_Ω.measurableSet

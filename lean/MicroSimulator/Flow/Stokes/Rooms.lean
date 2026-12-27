@@ -209,6 +209,7 @@ theorem IsDevice.flush [Finite ι] (is : rooms.IsDevice device) (ordered : ∀ i
     rw [is.port_eq] at x_mem
     exact x_mem.2
   across := is.lies
+  few := toFinite _
   inward i := by
     refine ⟨(![1, -1] : Fin 2 → ℝ) i, by fin_cases i <;> simp,
       eventually_nhdsSet_iff_forall.mpr fun x x_mem => ?_⟩

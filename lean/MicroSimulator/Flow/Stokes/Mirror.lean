@@ -327,9 +327,19 @@ structure Flush (axis : σ → Fin 3) (c : σ → ℝ) : Prop where
   on : ∀ i, ∀ x ∈ device.port i, x (axis i) = c i
   /-- the axis is normal to it -/
   across : device.LiesAcross axis
+  /-- finitely many ports are open -/
+  few : {i | (device.port i).Nonempty}.Finite
   /-- the fluid lies on one side, and meets the plane in the port -/
   inward : ∀ i, ∃ s : ℝ, s ≠ 0 ∧ ∀ᶠ y in 𝓝ˢ (device.port i), y ∈ closure device.Ω →
     0 ≤ s * (y (axis i) - c i) ∧ (y (axis i) = c i → y ∈ device.port i)
+
+/-- **The open ports**, all others being empty. -/
+noncomputable def Flush.busy (flush : device.Flush axis c) : Finset σ := flush.few.toFinset
+
+/-- All others are empty. -/
+theorem Flush.port_eq_empty (flush : device.Flush axis c) {i : σ} (i_notMem : i ∉ flush.busy) :
+    device.port i = ∅ :=
+  not_nonempty_iff_eq_empty.mp (by simpa [busy] using i_notMem)
 
 namespace ClingsWeakly
 
@@ -498,19 +508,19 @@ theorem Flush.mirror_mem_thickening (flush : device.Flush axis c) {δ : ℝ} {i 
 
 variable (device) in
 /-- **A field continued through the ports**, as far as `δ` around them. Its image behind the port
-`i` is taken with the factor `s i`. -/
-noncomputable def extend [Fintype σ] (axis : σ → Fin 3) (c : σ → ℝ) (δ : ℝ) (s : σ → ℝ)
+`i` of `F` is taken with the factor `s i`. -/
+noncomputable def extend (F : Finset σ) (axis : σ → Fin 3) (c : σ → ℝ) (δ : ℝ) (s : σ → ℝ)
     (f : ℝ³ → ℝ) (y : ℝ³) : ℝ :=
-  device.Ω.indicator f y + ∑ i, s i *
+  device.Ω.indicator f y + ∑ i ∈ F, s i *
     (device.Ω ∩ Metric.thickening δ (device.port i)).indicator f (mirror (axis i) (c i) y)
 
 /-- **The integral of a continued field** against a weight is one over the device, against the
 weight and its images. -/
-theorem integral_mul_extend [Fintype σ] {δ : ℝ} (s : σ → ℝ) {f ψ : ℝ³ → ℝ}
+theorem integral_mul_extend (F : Finset σ) {δ : ℝ} (s : σ → ℝ) {f ψ : ℝ³ → ℝ}
     (integrable : IntegrableOn f device.Ω) (continuous : Continuous ψ)
     (compact : HasCompactSupport ψ) :
-    ∫ y, ψ y * device.extend axis c δ s f y =
-      ∫ y in device.Ω, (ψ y + ∑ i, s i * (Metric.thickening δ (device.port i)).indicator
+    ∫ y, ψ y * device.extend F axis c δ s f y =
+      ∫ y in device.Ω, (ψ y + ∑ i ∈ F, s i * (Metric.thickening δ (device.port i)).indicator
         (ψ ∘ mirror (axis i) (c i)) y) * f y := by
   have measurable : MeasurableSet device.Ω := device.open_Ω.measurableSet
   have near (i : σ) : MeasurableSet (Metric.thickening δ (device.port i)) :=
@@ -541,8 +551,8 @@ theorem integral_mul_extend [Fintype σ] {δ : ℝ} (s : σ → ℝ) {f ψ : ℝ
       fun y => ψ (mirror (axis i) (c i) y) *
         (device.Ω ∩ Metric.thickening δ (device.port i)).indicator f y
     simpa using moved
-  have expand : (fun y => ψ y * device.extend axis c δ s f y) = fun y =>
-      ψ y * device.Ω.indicator f y + ∑ i, s i * (ψ y *
+  have expand : (fun y => ψ y * device.extend F axis c δ s f y) = fun y =>
+      ψ y * device.Ω.indicator f y + ∑ i ∈ F, s i * (ψ y *
         (device.Ω ∩ Metric.thickening δ (device.port i)).indicator f
           (mirror (axis i) (c i) y)) := by
     funext y
@@ -578,16 +588,18 @@ def IsSmooth (device : Device σ) (axis : σ → Fin 3) (c : σ → ℝ) (δ : �
 
 namespace ClingsWeakly
 
-variable [Fintype σ] {W : device.VelocityField} {δ : ℝ}
+variable {W : device.VelocityField} {δ : ℝ}
 
 /-- Only the image behind one port counts for a weight near that port. -/
 theorem images_eq (flush : device.Flush axis c)
     (apart : ∀ i k, i ≠ k → Disjoint (Metric.thickening δ (device.port i))
       (Metric.thickening δ (device.port k))) {ψ : ℝ³ → ℝ} {i : σ}
     (near : tsupport ψ ⊆ Metric.thickening δ (device.port i)) (s : σ → ℝ) (y : ℝ³) :
-    ∑ k, s k * (Metric.thickening δ (device.port k)).indicator (ψ ∘ mirror (axis k) (c k)) y =
-      s i * ψ (mirror (axis i) (c i) y) := by
-  refine (Finset.sum_eq_single i (fun k _ ne => ?_) (by simp)).trans ?_
+    ∑ k ∈ flush.busy, s k *
+      (Metric.thickening δ (device.port k)).indicator (ψ ∘ mirror (axis k) (c k)) y =
+        s i * ψ (mirror (axis i) (c i) y) := by
+  refine (Finset.sum_eq_single i (fun k _ ne => ?_) fun shut => by
+    simp [flush.port_eq_empty shut]).trans ?_
   · by_cases y_mem : y ∈ Metric.thickening δ (device.port k)
     · have none : ψ (mirror (axis k) (c k) y) = 0 :=
         image_eq_zero_of_notMem_tsupport fun y_near => disjoint_left.mp (apart k i ne)
@@ -602,10 +614,10 @@ theorem images_eq (flush : device.Flush axis c)
       rw [indicator_of_notMem y_mem, none]
 
 /-- No image counts for a weight that meets none. -/
-private theorem images_eq_zero {ψ : ℝ³ → ℝ}
+private theorem images_eq_zero (F : Finset σ) {ψ : ℝ³ → ℝ}
     (clear : ∀ k, ∀ y ∈ device.Ω ∩ Metric.thickening δ (device.port k),
       mirror (axis k) (c k) y ∉ tsupport ψ) (s : σ → ℝ) {y : ℝ³} (y_mem : y ∈ device.Ω) :
-    ∑ k, s k * (Metric.thickening δ (device.port k)).indicator (ψ ∘ mirror (axis k) (c k)) y =
+    ∑ k ∈ F, s k * (Metric.thickening δ (device.port k)).indicator (ψ ∘ mirror (axis k) (c k)) y =
       0 := by
   refine Finset.sum_eq_zero fun k _ => ?_
   by_cases near : y ∈ Metric.thickening δ (device.port k)
@@ -613,7 +625,6 @@ private theorem images_eq_zero {ψ : ℝ³ → ℝ}
       image_eq_zero_of_notMem_tsupport (clear k y ⟨y_mem, near⟩), mul_zero]
   · rw [indicator_of_notMem near, mul_zero]
 
-omit [Fintype σ] in
 /-- A weight folded at a port stays near it. -/
 private theorem fold_facts (flush : device.Flush axis c)
     (apart : ∀ i k, i ≠ k → Disjoint (Metric.thickening δ (device.port i))
@@ -667,9 +678,9 @@ theorem extend_slope (clings : device.ClingsWeakly axis W) (flush : device.Flush
     (apart : ∀ i k, i ≠ k → Disjoint (Metric.thickening δ (device.port i))
       (Metric.thickening δ (device.port k))) {ψ : ℝ³ → ℝ} (smooth : ContDiff ℝ ∞ ψ)
     (compact : HasCompactSupport ψ) (place : device.IsSmooth axis c δ ψ) (j a : Fin 3) :
-    (∫ y, ψ y * device.extend axis c δ (fun i => mirrorSign (axis i) j * onward axis a i)
+    (∫ y, ψ y * device.extend flush.busy axis c δ (fun i => mirrorSign (axis i) j * onward axis a i)
       (fun x => W.snd x j a) y) + ∫ y, fderiv ℝ ψ y (EuclideanSpace.single j 1) *
-        device.extend axis c δ (onward axis a) (fun x => W.fst x a) y = 0 := by
+        device.extend flush.busy axis c δ (onward axis a) (fun x => W.fst x a) y = 0 := by
   have slope : Continuous fun y => fderiv ℝ ψ y (EuclideanSpace.single j 1) :=
     (smooth.continuous_fderiv (by simp)).clm_apply continuous_const
   have slope_compact : HasCompactSupport fun y => fderiv ℝ ψ y (EuclideanSpace.single j 1) :=
@@ -683,16 +694,16 @@ theorem extend_slope (clings : device.ClingsWeakly axis W) (flush : device.Flush
     exact integrable.bdd_mul continuous.aestronglyMeasurable (.of_forall B_le)
   have values := integrableOn_fst bounded W a
   have slopes := integrableOn_snd bounded W j a
-  rw [integral_mul_extend _ slopes smooth.continuous compact,
-    integral_mul_extend _ values slope slope_compact]
+  rw [integral_mul_extend _ _ slopes smooth.continuous compact,
+    integral_mul_extend _ _ values slope slope_compact]
   rcases place with clear | ⟨i, near⟩
   · refine Eq.trans ?_ (clings.slope_of_clear smooth compact (j := j) (a := a)
       fun k _ _ x x_mem => eventually_zero (clear k).1 x_mem)
     rw [integral_add (summable smooth.continuous compact slopes)
       (summable slope slope_compact values)]
     congr 1 <;> refine setIntegral_congr_fun device.open_Ω.measurableSet fun y y_mem => ?_
-    · simp only [images_eq_zero (fun k => (clear k).2) _ y_mem, add_zero]
-    · simp only [images_eq_zero (fun k y y_mem y_near => (clear k).2 y y_mem
+    · simp only [images_eq_zero _ (fun k => (clear k).2) _ y_mem, add_zero]
+    · simp only [images_eq_zero _ (fun k y y_mem y_near => (clear k).2 y y_mem
         (slope_support y_near)) _ y_mem, add_zero]
   · let s : ℝ := mirrorSign (axis i) j * onward axis a i
     obtain ⟨fold_smooth, fold_compact, fold_apart⟩ :=
@@ -726,7 +737,7 @@ theorem extend_incompressible (clings : device.ClingsWeakly axis W) (flush : dev
       (Metric.thickening δ (device.port k))) {ψ : ℝ³ → ℝ} (smooth : ContDiff ℝ ∞ ψ)
     (compact : HasCompactSupport ψ) (place : device.IsSmooth axis c δ ψ) :
     ∑ a, ∫ y, fderiv ℝ ψ y (EuclideanSpace.single a 1) *
-      device.extend axis c δ (onward axis a) (fun x => W.fst x a) y = 0 := by
+      device.extend flush.busy axis c δ (onward axis a) (fun x => W.fst x a) y = 0 := by
   have slope (a : Fin 3) : Continuous fun y => fderiv ℝ ψ y (EuclideanSpace.single a 1) :=
     (smooth.continuous_fderiv (by simp)).clm_apply continuous_const
   have slope_compact (a : Fin 3) :
@@ -741,14 +752,14 @@ theorem extend_incompressible (clings : device.ClingsWeakly axis W) (flush : dev
     obtain ⟨B, B_le⟩ := compact.exists_bound_of_continuous continuous
     exact integrable.bdd_mul continuous.aestronglyMeasurable (.of_forall B_le)
   have values (a : Fin 3) := integrableOn_fst bounded W a
-  simp only [integral_mul_extend _ (values _) (slope _) (slope_compact _)]
+  simp only [integral_mul_extend _ _ (values _) (slope _) (slope_compact _)]
   rcases place with clear | ⟨i, near⟩
   · refine Eq.trans ?_ (clings.pressure_of_clear smooth compact
       fun k x x_mem => eventually_zero (clear k).1 x_mem)
     rw [integral_finsetSum _ fun a _ => summable (slope a) (slope_compact a) (values a)]
     refine Finset.sum_congr rfl fun a _ => ?_
     refine setIntegral_congr_fun device.open_Ω.measurableSet fun y y_mem => ?_
-    simp only [images_eq_zero (fun k y y_mem y_near => (clear k).2 y y_mem
+    simp only [images_eq_zero _ (fun k y y_mem y_near => (clear k).2 y y_mem
       (slope_support a y_near)) _ y_mem, add_zero]
   · obtain ⟨fold_smooth, fold_compact, fold_apart⟩ :=
       fold_facts flush apart δ_pos smooth compact near (-1)

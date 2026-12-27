@@ -128,22 +128,24 @@ theorem IsTestVelocity.apply_eq_zero {axis : σ → Fin 3} {φ : ℝ³ → ℝ³
   rw [e_eq, PiLp.smul_apply, level, smul_zero]
 
 /-- **What holds near each place of a compact port holds near the port**, at one distance for
-all. -/
-theorem exists_near_port [Finite σ] (closed : ∀ i, IsCompact (device.port i)) {Q : σ → ℝ³ → Prop}
+all, if finitely many are open. -/
+theorem exists_near_port (few : {i | (device.port i).Nonempty}.Finite)
+    (closed : ∀ i, IsCompact (device.port i)) {Q : σ → ℝ³ → Prop}
     (near : ∀ i, ∀ x ∈ device.port i, ∀ᶠ y in 𝓝 x, Q i y) :
     ∃ ρ > 0, ∀ i, ∀ x ∈ device.port i, ∀ y, dist y x < ρ → Q i y := by
-  cases nonempty_fintype σ
   have each (i : σ) : ∃ ρ > 0, ∀ x ∈ device.port i, ∀ y, dist y x < ρ → Q i y := by
     have there : {y | Q i y} ∈ 𝓝ˢ (device.port i) := mem_nhdsSet_iff_forall.mpr (near i)
     obtain ⟨ρ, ρ_pos, within⟩ := (Metric.hasBasis_nhdsSet_thickening (closed i)).mem_iff.mp there
     exact ⟨ρ, ρ_pos, fun x x_mem y close =>
       within (Metric.mem_thickening_iff.mpr ⟨x, x_mem, close⟩)⟩
   choose ρ ρ_pos within using each
-  rcases isEmpty_or_nonempty σ with none | some
-  · exact ⟨1, one_pos, fun i => none.elim i⟩
-  · exact ⟨Finset.univ.inf' Finset.univ_nonempty ρ,
-      (Finset.lt_inf'_iff _).mpr fun i _ => ρ_pos i, fun i x x_mem y close =>
-        within i x x_mem y (close.trans_le (Finset.inf'_le _ (Finset.mem_univ i)))⟩
+  have mem {i : σ} {x : ℝ³} (x_mem : x ∈ device.port i) : i ∈ few.toFinset := by
+    simpa using ⟨x, x_mem⟩
+  rcases few.toFinset.eq_empty_or_nonempty with none | some
+  · exact ⟨1, one_pos, fun i x x_mem => by simpa [none] using mem x_mem⟩
+  · exact ⟨few.toFinset.inf' some ρ, (Finset.lt_inf'_iff _).mpr fun i _ => ρ_pos i,
+      fun i x x_mem y close =>
+        within i x x_mem y (close.trans_le (Finset.inf'_le _ (mem x_mem)))⟩
 
 /-- **A test velocity is nothing near the walls**, within one distance everywhere. -/
 theorem IsTestVelocity.exists_near_wall {φ : ℝ³ → ℝ³} (test : device.IsTestVelocity φ) :

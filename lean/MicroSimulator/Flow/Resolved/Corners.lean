@@ -637,7 +637,8 @@ private theorem gather {H D η e V κ J E F B : ℝ} (V_nonneg : 0 ≤ V) (η_no
 square of the error is bounded by how far the stress of the fields is from the gradient of their
 velocity, and by their imbalance, both as integrals over the device. The errors `e` of the drag, the
 force, and the solve add in proportion to `e²`. Whatever is left is at most `κ`. -/
-theorem exists_sum_sq_le [Finite σ] (bounded : Bornology.IsBounded device.Ω)
+theorem exists_sum_sq_le (bounded : Bornology.IsBounded device.Ω)
+    (few : {i | (device.port i).Nonempty}.Finite)
     (closed : ∀ i, IsCompact (device.port i))
     (lies : device.LiesAcross axis) {d : ℝ³ → ℝ} {s : ℝ³ → ℝ³}
     (continuous_d : ContinuousOn d (closure device.Ω))
@@ -697,7 +698,7 @@ theorem exists_sum_sq_le [Finite σ] (bounded : Bornology.IsBounded device.Ω)
   obtain ⟨δ₅, δ₅_pos, near_S⟩ := exists_norm_sub_le smooth_S fields.stress.compact η_pos
   obtain ⟨δ₆, δ₆_pos, near_square⟩ := exists_forall_abs_sub_le compact continuous_square η_pos
   obtain ⟨ρ₁, ρ₁_pos, walled⟩ := fields.test.exists_near_wall
-  obtain ⟨ρ₂, ρ₂_pos, at_port⟩ := Device.exists_near_port closed
+  obtain ⟨ρ₂, ρ₂_pos, at_port⟩ := Device.exists_near_port few closed
     (Q := fun i y => S y (axis i) (axis i) = 0 ∧ π y = P i) fun i x x_mem => by
       obtain ⟨_, near⟩ := fields.pressure.at_port
       exact (fields.stress.free i x x_mem).and (eventually_nhdsSet_iff_forall.mp (near i) x x_mem)
@@ -844,6 +845,81 @@ theorem exists_sum_sq_le [Finite σ] (bounded : Bornology.IsBounded device.Ω)
     linarith
   refine (le_of_eq ?_).trans (gather V_nonneg η_pos.le η_le_one (C_eq ▸ small) whole)
   ring
+
+/-! ### Flows that are near each other -/
+
+/-- **A solve for one flow is a solve for a flow near it**, with a larger error. The pressures at
+the ports may differ by the levels `Δ` of a field `ψ` that changes slowly: what this field adds to
+the pressure of the solve pushes no face by more than its slope `e'`. -/
+theorem IsSolveOver.near {g : FluidGrid ℝ} {o : ℝ³} {P' Δ : σ → ℝ} {d d' : ℝ³ → ℝ}
+    {s s' : ℝ³ → ℝ³} {drag held : g.shape.Face → ℝ} {pushes : Fin 3 → g.shape.Sites → ℝ}
+    {H δ e e' : ℝ} {U : g.shape.Face → ℝ} {Q : g.shape.Sites → ℝ}
+    (solve : g.IsSolveOver o device axis P d s drag held pushes H δ e U Q)
+    (P'_eq : ∀ i, P' i = P i + Δ i)
+    (d_near : ∀ x ∈ closure device.Ω, |d x - d' x| ≤ e')
+    (s_near : ∀ x ∈ closure device.Ω, ‖s x - s' x‖ ≤ e') {ψ : ℝ³ → ℝ}
+    (at_port : ∀ i, ∀ x ∈ device.port i, ∀ y, dist y x ≤ δ → ψ y = Δ i)
+    (slow : ∀ x y, |ψ x - ψ y| ≤ e' * dist x y) :
+    ∃ held' Q', g.IsSolveOver o device axis P' d' s' drag held' pushes H δ (e + e') U Q' := by
+  let added (x : g.shape.Face) : ℝ := ψ (g.onFace o x middle)
+  let q (t : g.shape.Sites) : ℝ := ψ (g.centerOf o t)
+  have δ_nonneg : 0 ≤ δ := (Finset.sum_nonneg fun a _ => (solve.h_pos a).le).trans solve.h_le
+  have ported (x : g.shape.Face) (up : Bool) (carries : g.carries x)
+      (edge : Shape.step x (x.1, up) = none) : ∃ i, axis i = x.1 ∧ held x = P i ∧
+        added x = Δ i ∧ ∀ θ, g.onFace o x θ ∈ device.port i := by
+    obtain ⟨i, along, level, on⟩ := solve.laid.port x up carries edge
+    exact ⟨i, along, level, at_port i _ (on middle) _ (by simpa using δ_nonneg), on⟩
+  have laid_added : g.IsLaidOver o device axis Δ added :=
+    { solve.laid with
+      port := fun x up carries edge => by
+        obtain ⟨i, along, _, level, on⟩ := ported x up carries edge
+        exact ⟨i, along, level, on⟩ }
+  refine ⟨held + added, Q + q, { solve with
+    laid := { solve.laid with
+      port := fun x up carries edge => by
+        obtain ⟨i, along, level, level', on⟩ := ported x up carries edge
+        exact ⟨i, along, by rw [Pi.add_apply, level, level', P'_eq], on⟩ }
+    dragged := fun x carries => ?_
+    pushed := fun x carries => ?_
+    balance := fun x carries => ?_ }⟩
+  · exact (abs_sub_le _ (d (g.onFace o x middle)) _).trans (add_le_add (solve.dragged x carries)
+      (d_near _ (solve.laid.onFace_mem solve.h_pos carries middle)))
+  · refine (abs_sub_le _ (s (g.onFace o x middle) x.1) _).trans
+      (add_le_add (solve.pushed x carries) ?_)
+    exact (PiLp.norm_apply_le (s (g.onFace o x middle) - s' (g.onFace o x middle)) x.1).trans
+      (s_near _ (solve.laid.onFace_mem solve.h_pos carries middle))
+  · have spacing := solve.h_pos x.1
+    have near : ∀ i, ∀ x ∈ device.port i, ∀ y, dist y x ≤ ∑ a, g.h a → ψ y = Δ i :=
+      fun i x x_mem y close => at_port i x x_mem y (close.trans solve.h_le)
+    have below := pressure_beside laid_added solve.h_pos near carries false
+    have above := pressure_beside laid_added solve.h_pos near carries true
+    simp only [Bool.false_eq_true, ↓reduceIte] at below above
+    have pushed : |g.force q added 0 x| ≤ e' := by
+      have none : g.meanBeside ((0 : Fin 3 → g.shape.Sites → ℝ) x.1) x = 0 := by
+        unfold meanBeside
+        split <;> simp
+      rw [force, ite_eq_left carries, none, add_zero, below, above, abs_div, abs_of_pos spacing,
+        div_le_iff₀ spacing]
+      refine (slow _ _).trans_eq (congrArg (e' * ·) ?_)
+      rw [dist_eq_norm, along, along, add_sub_add_left_eq_sub, ← sub_smul, norm_smul,
+        PiLp.norm_single, norm_one, mul_one, Real.norm_eq_abs]
+      simp only [Difference.sign, Bool.false_eq_true, ↓reduceIte]
+      rw [abs_of_neg (by linarith)]
+      ring
+    have split : (g.A drag *ᵥ U + g.G *ᵥ (Q + q)) x - g.force 0 (held + added) pushes x =
+        ((g.A drag *ᵥ U + g.G *ᵥ Q) x - g.force 0 held pushes x) - g.force q added 0 x := by
+      have whole : g.force 0 (held + added) pushes x =
+          g.force 0 held pushes x + g.force 0 added 0 x := by
+        have none : g.meanBeside ((0 : Fin 3 → g.shape.Sites → ℝ) x.1) x = 0 := by
+          unfold meanBeside
+          split <;> simp
+        simp only [force, ite_eq_left carries, none, Pi.add_apply]
+        cases g.shape.lowerSite x.1 x.2 <;> cases g.shape.upperSite x.1 x.2 <;> simp <;> ring
+      rw [force_eq g q added 0 carries (solve.laid.clear x carries), whole, mulVec_add]
+      simp only [Pi.add_apply]
+      ring
+    rw [split]
+    exact (abs_sub _ _).trans (add_le_add (solve.balance x carries) pushed)
 
 end FluidGrid
 
