@@ -4,6 +4,7 @@ public import MicroSimulator.Convergence.Spots
 public import MicroSimulator.Convergence.Answers
 public import MicroSimulator.Convergence.Round
 public import MicroSimulator.Convergence.TightInside
+public import MicroSimulator.Convergence.GivesWay
 public import MicroSimulator.Convergence.Snug
 public import MicroSimulator.Convergence.Grip
 public import MicroSimulator.Convergence.Stirring
@@ -36,8 +37,9 @@ read there, and proves that these have no jumps and pass on no more of an error 
 `Stirring` shows that the cells of a document stir its flow as the theorem on converging colonies
 asks. The fluid of a document clings to its walls or slips along them, `Model.grip`. The theorem
 asks that the device suit this, which `Snug` and `Grip` decide from the bounds of the walls and
-ports of a device, `Model.suits_device`, and `Round` for walls that are cylinders. `TightInside`
-passes what a signal asks of a device on from a device inside it. `SignalLaws`
+ports of a device, `Model.suits_device`, and `Round` for walls that are cylinders. `GivesWay` proves
+it from how the fluid lies at the walls. At a port that is narrower than its wall it lays a plate
+and takes what holds for the fluid that is left, for signals by `TightInside`. `SignalLaws`
 gives what the cells release, take up, and break down of signals, and how they slow them, as fields
 that follow the numbers of the cells and what they hear, and `Hearing` shows that by these the cells
 hear the signals of the document as that theorem asks.

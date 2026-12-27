@@ -1,31 +1,30 @@
 module
 
+public import MicroSimulator.Convergence.GivesWay /- IsFramed.isFit -/
 public import MicroSimulator.Convergence.Round /- Round, Round.exists_leadsOut -/
-public import MicroSimulator.Coupling.Corners.Tight /- isTight_of_drawsIn -/
 public import MicroSimulator.Document.Meaning.Reservoirs /- Model.device, pairwise_areApart -/
 public import MicroSimulator.Flow.Stokes.Blocks /- Blocks, exists_corner -/
 
 /-!
 # Snug chambers
 
-A run is compared with the weak flow of the model in a device that is snug, `Device.IsSnug`. This
-module decides it for the device of a document, `Shape.facesOneWay`, by arithmetic on the bounds of
-its walls and ports.
-
-What it asks of a device is that its walls give way, `Device.GivesWay`: at each place of a wall some
-direction leads out of the fluid, and one that runs along the port if there is a port. Then the
-walls can be drawn off the fluid, and the device is snug. The fluid can be drawn off the walls too,
-so the device is also tight, which is what the comparison of a signal asks for. A shallow flow may
-slip along the walls. Test velocities come near it as well, which is what the convergence of the
-shallow solver asks for.
+A run is compared with the weak flow of the model in a device that is fit for it, `Device.IsFit`.
+This module decides it for the device of a document, `Shape.facesOneWay`, by arithmetic on the
+bounds of its walls and ports.
 
 The fluid of a chamber is a box without the boxes and the cylinders of its walls, and behind each
 port it is taken to go on along the axis of the port. Without the cylinders that is a region made of
-`Blocks`. The check asks two things at each of its corners. Moving along an axis leads into the
-fluid from one side at most, so no wall is without thickness and no two walls touch in an edge
-alone. And beside a port the fluid goes straight through, so the port is as wide as the channel that
-it ends. A cylinder has to stand apart from the others, and across its width the blocks look the
-same, `Round.Stands`.
+`Blocks`. The check asks at each of its corners that moving along an axis leads into the fluid from
+one side at most, so no wall is without thickness and no two walls touch in an edge alone. A
+cylinder has to stand apart from the others, and across its width the blocks look the same,
+`Round.Stands`.
+
+Beside a port the fluid may go straight through, `Lattice.IsStraight`. Then the port is as wide as
+the channel that it ends. A port that is narrower stands in a frame, `Lattice.HasFrame`. Seen along
+the axis of the port, the fluid right before it is a region of blocks as well, `Lattice.across`, and
+the check asks at the corners of that region that moving outward from an edge of the port leads into
+no fluid. So there the port ends in the wall or at the side of the channel. No cylinder reaches a
+narrow port.
 
 A dish is convex and has no ports, and at its walls what goes away from its middle leads out.
 -/
@@ -59,89 +58,6 @@ theorem mem_full_onward {i : Fin 3} {c : ℚ} {x : ℝ³} : x ∈ (onward i c).f
   simp [full, onward]
 
 end Block
-
-/-! ### Walls that give way -/
-
-namespace Device
-
-variable {σ : Type*} {device : Device σ} {axis : σ → Fin 3}
-
-variable (device) in
-/-- **The walls of a bounded device give way**: its ports are flush, and at each place of a wall
-some direction leads out of the fluid, one that runs along the port if there is one. The set `Ω'`
-holds the fluid, and goes on behind the ports. -/
-def GivesWay (axis : σ → Fin 3) : Prop :=
-  ∃ c Ω', Bornology.IsBounded device.Ω ∧ device.Flush axis c ∧ device.Ω ⊆ Ω' ∧
-    (∀ x ∈ closure device.wall, x ∉ Ω') ∧ (∀ x ∈ closure device.wall, ∃ v, LeadsOut Ω' x v) ∧
-      ∀ p, ∀ x ∈ device.port p, x ∈ closure device.wall →
-        ∃ v, v (axis p) = 0 ∧ LeadsOut Ω' x v
-
-namespace GivesWay
-
-variable (gives : device.GivesWay axis)
-include gives
-
-/-- **Such a device has tests**, which come near every flow. -/
-theorem hasTests : device.HasTests axis := by
-  obtain ⟨c, Ω', bounded, flush, over, off, out, beside⟩ := gives
-  obtain ⟨ν, draws⟩ := exists_drawsOff bounded flush over off out beside
-  exact hasTests_of_drawsOff flush draws bounded
-
-/-- **It is snug.** -/
-theorem isSnug : device.IsSnug axis := gives.hasTests.isSnug
-
-/-- **Test velocities come near every flow** through it. -/
-theorem isApproached : device.IsApproached := gives.hasTests.isApproached
-
-/-- **It is tight** as well. -/
-theorem isTight : device.IsTight := by
-  obtain ⟨c, Ω', bounded, flush, over, off, out, beside⟩ := gives
-  obtain ⟨μ, draws⟩ := exists_drawsIn bounded flush over off out beside
-  refine isTight_of_drawsIn draws bounded ?_
-  have open_ports : ⋃ n, device.port n = ⋃ n ∈ flush.busy, device.port n := by
-    refine subset_antisymm (iUnion_subset fun n x x_mem => ?_)
-      (iUnion₂_subset fun n _ => subset_iUnion _ n)
-    refine mem_biUnion (?_ : n ∈ flush.busy) x_mem
-    by_contra shut
-    simp [flush.port_eq_empty shut] at x_mem
-  rw [open_ports]
-  exact isClosed_biUnion_finset fun n _ => (flush.closed n).isClosed
-
-/-- Its ports lie across their axes. -/
-theorem liesAcross : device.LiesAcross axis := by
-  obtain ⟨c, Ω', -, flush, -⟩ := gives
-  exact flush.across
-
-/-- It is bounded. -/
-theorem isBounded : Bornology.IsBounded device.Ω := by
-  obtain ⟨c, Ω', bounded, -⟩ := gives
-  exact bounded
-
-end GivesWay
-
-/-- **The walls of a convex device without ports give way**: what goes away from a place inside
-leads out. -/
-theorem givesWay_of_convex (convex : Convex ℝ device.Ω) (bounded : Bornology.IsBounded device.Ω)
-    (some : device.Ω.Nonempty) (shut : ∀ p, device.port p = ∅) : device.GivesWay axis := by
-  obtain ⟨o, o_mem⟩ := some
-  refine ⟨0, device.Ω, bounded, ⟨fun p => ?_, fun p q _ => ?_, fun p x x_mem => ?_,
-    fun p x x_mem => ?_, ?_, fun p => ⟨1, one_ne_zero, ?_⟩⟩, subset_rfl, fun x x_mem inside => ?_,
-      fun x _ => ⟨x - o, LeadsOut.of_convex convex (device.open_Ω.mem_nhds o_mem) x⟩,
-        fun p x x_mem _ => ?_⟩
-  · simp [shut]
-  · simp [shut]
-  · simp [shut] at x_mem
-  · simp [shut] at x_mem
-  · simp [shut]
-  · simp [shut]
-  · have on : closure device.wall ⊆ frontier device.Ω :=
-      closure_minimal sdiff_subset isClosed_frontier
-    have := on x_mem
-    rw [device.open_Ω.frontier_eq] at this
-    exact this.2 inside
-  · simp [shut] at x_mem
-
-end Device
 
 /-! ### What the walls take from a chamber -/
 
@@ -290,34 +206,77 @@ def blocks (ports : List (Port names)) (solids : List Block) : Blocks where
     ports.map lattice.door
   solids := (solids.filter (lattice.Meets ·)).map lattice.stretch
 
-/-- **Every wall faces one way along each axis**, and the fluid goes straight through each port, at
-the corners of the blocks. -/
+/-- **Every wall faces one way along each axis**, at the corners of the blocks. -/
 def FacesOneWay (ports : List (Port names)) (solids : List Block) : Prop :=
   ∀ a ∈ (lattice.blocks ports solids).cuts 0, ∀ b ∈ (lattice.blocks ports solids).cuts 1,
-    ∀ c ∈ (lattice.blocks ports solids).cuts 2,
-      (∀ i, (lattice.blocks ports solids).KeepsAt ![a, b, c] i true ∨
-        (lattice.blocks ports solids).KeepsAt ![a, b, c] i false) ∧
-      ∀ port ∈ ports, (∀ i, (lattice.clip port i).1 ≤ ![a, b, c] i ∧
-        ![a, b, c] i ≤ (lattice.clip port i).2) →
-          ∀ up, (lattice.blocks ports solids).KeepsAt ![a, b, c] port.side.axis up
+    ∀ c ∈ (lattice.blocks ports solids).cuts 2, ∀ i,
+      (lattice.blocks ports solids).KeepsAt ![a, b, c] i true ∨
+        (lattice.blocks ports solids).KeepsAt ![a, b, c] i false
 
 instance (ports : List (Port names)) (solids : List Block) :
     Decidable (lattice.FacesOneWay ports solids) := inferInstanceAs (Decidable (∀ _, _))
+
+/-- **The cylinders stand apart**, each so that some direction leads out of the fluid at each of its
+places. -/
+def StandApart (ports : List (Port names)) (solids : List Block) (rounds : List Round) : Prop :=
+  rounds.Pairwise Round.Apart ∧ ∀ round ∈ rounds, round.Stands (lattice.blocks ports solids)
+
+instance (ports : List (Port names)) (solids : List Block) (rounds : List Round) :
+    Decidable (lattice.StandApart ports solids rounds) := inferInstanceAs (Decidable (_ ∧ _))
 
 /-- The number at which a port stands along its axis. -/
 def level (port : Port names) : ℚ :=
   if port.side.upper then lattice.top port.side.axis else lattice.bottom port.side.axis
 
-/-- **The cylinders stand apart**, each so that some direction leads out of the fluid at each of its
-places. One that reaches a port runs straight through it. -/
-def StandApart (ports : List (Port names)) (solids : List Block) (rounds : List Round) : Prop :=
-  rounds.Pairwise Round.Apart ∧ ∀ round ∈ rounds, round.Stands (lattice.blocks ports solids) ∧
-    ∀ port ∈ ports, round.Misses (fun i => (lattice.clip port i).1)
+/-- **The fluid goes straight through a port**, at the corners of the blocks. A cylinder that
+reaches the port runs straight through it. -/
+def IsStraight (ports : List (Port names)) (solids : List Block) (rounds : List Round)
+    (port : Port names) : Prop :=
+  (∀ a ∈ (lattice.blocks ports solids).cuts 0, ∀ b ∈ (lattice.blocks ports solids).cuts 1,
+    ∀ c ∈ (lattice.blocks ports solids).cuts 2,
+      (∀ i, (lattice.clip port i).1 ≤ ![a, b, c] i ∧ ![a, b, c] i ≤ (lattice.clip port i).2) →
+        ∀ up, (lattice.blocks ports solids).KeepsAt ![a, b, c] port.side.axis up) ∧
+    ∀ round ∈ rounds, round.Misses (fun i => (lattice.clip port i).1)
         (fun i => (lattice.clip port i).2) ∨
       port.side.axis = 2 ∧ round.Passes (lattice.blocks ports solids) (lattice.level port)
 
-instance (ports : List (Port names)) (solids : List Block) (rounds : List Round) :
-    Decidable (lattice.StandApart ports solids rounds) := inferInstanceAs (Decidable (_ ∧ _))
+instance (ports : List (Port names)) (solids : List Block) (rounds : List Round)
+    (port : Port names) : Decidable (lattice.IsStraight ports solids rounds port) :=
+  inferInstanceAs (Decidable (_ ∧ _))
+
+/-- **The fluid right before a port**, seen along its axis. An empty room marks the port. -/
+def across (ports : List (Port names)) (solids : List Block) (port : Port names) : Blocks where
+  rooms := [⟨fun i => if i = port.side.axis then none else some (lattice.bottom i),
+      fun i => if i = port.side.axis then none else some (lattice.top i)⟩,
+    ⟨fun i => some (lattice.clip port i).1, fun i => some (lattice.clip port i).2⟩]
+  solids := ((lattice.blocks ports solids).solids.filter fun solid =>
+      decide ((∀ c ∈ solid.low port.side.axis, c ≤ lattice.level port) ∧
+        ∀ c ∈ solid.high port.side.axis, lattice.level port ≤ c)).map fun solid =>
+    ⟨fun i => if i = port.side.axis then none else solid.low i,
+      fun i => if i = port.side.axis then none else solid.high i⟩
+
+/-- **A port has a frame**: it opens some of the side, and outward from its edges nothing leads into
+the fluid, at the corners of what is before it. No cylinder reaches it. -/
+def HasFrame (ports : List (Port names)) (solids : List Block) (rounds : List Round)
+    (port : Port names) : Prop :=
+  (∀ i, i ≠ port.side.axis → (lattice.clip port i).1 < (lattice.clip port i).2) ∧
+    (∀ a ∈ (lattice.across ports solids port).cuts 0,
+      ∀ b ∈ (lattice.across ports solids port).cuts 1,
+        ∀ c ∈ (lattice.across ports solids port).cuts 2,
+          (∀ i, (lattice.clip port i).1 ≤ ![a, b, c] i ∧ ![a, b, c] i ≤ (lattice.clip port i).2) →
+            ∀ i, i ≠ port.side.axis →
+              ((lattice.across ports solids port).KeepsAt ![a, b, c] i true ∨
+                (lattice.across ports solids port).KeepsAt ![a, b, c] i false) ∧
+              (![a, b, c] i = (lattice.clip port i).2 →
+                (lattice.across ports solids port).KeepsAt ![a, b, c] i true) ∧
+              (![a, b, c] i = (lattice.clip port i).1 →
+                (lattice.across ports solids port).KeepsAt ![a, b, c] i false)) ∧
+      ∀ round ∈ rounds, round.holds = false ∧
+        round.Misses (fun i => (lattice.clip port i).1) fun i => (lattice.clip port i).2
+
+instance (ports : List (Port names)) (solids : List Block) (rounds : List Round)
+    (port : Port names) : Decidable (lattice.HasFrame ports solids rounds port) :=
+  inferInstanceAs (Decidable (_ ∧ _ ∧ _))
 
 /-! ### It is what the device is -/
 
@@ -500,11 +459,11 @@ private theorem notMem_reach {x : ℝ³} (x_mem : x ∈ closure device.wall) :
 
 omit is in
 /-- **The check at the corners holds at every place**: moving along an axis leads into the fluid
-from one side at most, and at a port neither way along its axis. -/
-private theorem keeps (faces : lattice.FacesOneWay ports solids) (x : ℝ³) :
-    (∀ i, Keeps (lattice.blocks ports solids).region i true x ∨
+from one side at most, and at a straight port neither way along its axis. -/
+private theorem keeps (x : ℝ³) :
+    (lattice.FacesOneWay ports solids → ∀ i, Keeps (lattice.blocks ports solids).region i true x ∨
       Keeps (lattice.blocks ports solids).region i false x) ∧
-    ∀ port ∈ ports, x ∈ lattice.rectangle port →
+    ∀ port ∈ ports, lattice.IsStraight ports solids rounds port → x ∈ lattice.rectangle port →
       ∀ up, Keeps (lattice.blocks ports solids).region port.side.axis up x := by
   have window (i : Fin 3) : lattice.bottom i ∈ (lattice.blocks ports solids).cuts i ∧
       lattice.top i ∈ (lattice.blocks ports solids).cuts i :=
@@ -515,10 +474,13 @@ private theorem keeps (faces : lattice.FacesOneWay ports solids) (x : ℝ³) :
   have q_eq : ![q 0, q 1, q 2] = q := by
     funext i
     fin_cases i <;> rfl
-  obtain ⟨one, two⟩ := faces _ (q_mem 0) _ (q_mem 1) _ (q_mem 2)
-  rw [q_eq] at one two
-  refine ⟨fun i => (one i).imp (near i true) (near i false), fun port port_mem x_mem up =>
-    near _ up (two port port_mem (fun i => ?_) up)⟩
+  refine ⟨fun faces i => ?_, fun port port_mem straight x_mem up => near _ up ?_⟩
+  · have one := faces _ (q_mem 0) _ (q_mem 1) _ (q_mem 2)
+    rw [q_eq] at one
+    exact (one i).imp (near i true) (near i false)
+  have two := straight.1 _ (q_mem 0) _ (q_mem 1) _ (q_mem 2)
+  rw [q_eq] at two
+  refine two (fun i => ?_) up
   have cut : (lattice.clip port i).1 ∈ (lattice.blocks ports solids).cuts i ∧
       (lattice.clip port i).2 ∈ (lattice.blocks ports solids).cuts i := by
     by_cases same : i = port.side.axis
@@ -556,19 +518,6 @@ private theorem eventually_notMem (apart : ∀ n m, n ≠ m →
   refine one m (Finset.mem_range.mpr ?_) y_mem
   by_contra long
   simp [opened, List.getElem?_eq_none (not_lt.mp long)] at y_mem
-
-omit is in
-/-- The way out of an open set crosses its boundary. -/
-private theorem exists_mem_frontier {Ω : Set ℝ³} (open_Ω : IsOpen Ω) {z w : ℝ³} (z_mem : z ∈ Ω)
-    (w_off : w ∉ Ω) : ∃ y ∈ segment ℝ z w, y ∈ frontier Ω := by
-  by_contra! none
-  rw [open_Ω.frontier_eq] at none
-  have w_out : w ∉ closure Ω := fun w_mem => none w (right_mem_segment ℝ z w) ⟨w_mem, w_off⟩
-  obtain ⟨y, -, y_mem, y_off⟩ := (convex_segment z w).isPreconnected Ω (closure Ω)ᶜ open_Ω
-    isClosed_closure.isOpen_compl
-    (fun y y_mem => or_iff_not_imp_left.mpr fun off closed => none y y_mem ⟨closed, off⟩)
-    ⟨z, left_mem_segment ℝ z w, z_mem⟩ ⟨w, right_mem_segment ℝ z w, w_out⟩
-  exact y_off (subset_closure y_mem)
 
 /-- **Away from the walls a port ends the fluid along its axis alone.** -/
 private theorem strict (apart : ∀ n m, n ≠ m →
@@ -667,175 +616,152 @@ theorem liesAcross (apart : ∀ n m, n ≠ m →
       rfl
     exact ⟨-1, by simp [on, wide.ne]⟩
 
-/-- **The ports are flush**: each is a whole end of the fluid. -/
-theorem flush (faces : lattice.FacesOneWay ports solids) (apart : ∀ n m, n ≠ m →
-    Disjoint (lattice.opened ports n) (lattice.opened ports m)) :
-    device.Flush (portAxis ports) fun n =>
-      ports[n]?.elim 0 fun port => (lattice.level port : ℝ) where
-  closed n := by
-    rw [is.port_eq]
-    refine IsCompact.inter_right ?_ isClosed_frontier
-    unfold opened
-    cases ports[n]? with
-    | none => exact isCompact_empty
-    | some port => exact lattice.isCompact_rectangle port
-  apart n m ne := by
-    rw [is.port_eq, is.port_eq]
-    exact (apart n m ne).mono inter_subset_left inter_subset_left
-  on n x x_mem := by
-    obtain ⟨port, listed, x_rectangle, -⟩ := is.exists_port x_mem
-    simpa [portAxis, listed] using apply_of_mem_rectangle x_rectangle
-  across := is.liesAcross apart
-  few := (Finset.finite_toSet (Finset.range ports.length)).subset fun n ⟨x, x_mem⟩ => by
-    obtain ⟨port, listed, -⟩ := is.exists_port x_mem
-    simpa using (List.getElem?_eq_some_iff.mp listed).1
-  inward n := by
-    cases listed : ports[n]? with
-    | none =>
-      refine ⟨1, one_ne_zero, eventually_nhdsSet_iff_forall.mpr fun x x_mem => ?_⟩
-      obtain ⟨port, listed', -⟩ := is.exists_port x_mem
-      simp [listed] at listed'
-    | some port =>
-    have axis_eq : portAxis ports n = port.side.axis := by simp [portAxis, listed]
-    simp only [axis_eq, Option.elim_some]
-    refine ⟨if port.side.upper then -1 else 1, by split_ifs <;> norm_num,
-      eventually_nhdsSet_iff_forall.mpr fun x x_mem => ?_⟩
-    obtain ⟨port', listed', x_rectangle, -⟩ := is.exists_port x_mem
-    obtain rfl : port = port' := Option.some.inj (listed.symm.trans listed')
-    have port_mem := List.mem_of_getElem? listed
-    have through := (keeps faces x).2 port port_mem x_rectangle (!port.side.upper)
-    obtain ⟨U, U_mem, V, V_mem, step⟩ := mem_nhds_prod_iff.mp through
-    obtain ⟨ε, ε_pos, near⟩ := exists_coordinates_near (inter_mem (inter_mem U_mem V_mem)
-      (eventually_notMem (ports := ports) apart (is.port_eq n ▸ x_mem).1))
-    have level_eq := apply_of_mem_rectangle x_rectangle
-    -- fluid near the port lies before it
-    have before (z : ℝ³) (z_mem : z ∈ device.Ω) (z_near : ∀ j, |z j - x j| < ε) :
-        ∀ i ≠ port.side.axis, ((lattice.clip port i).1 : ℝ) < z i ∧
-          z i < (lattice.clip port i).2 := by
-      have z_box := mem_box.mp (is.subset_box z_mem)
-      let past : ℝ := if port.side.upper then ε / 2 else -(ε / 2)
-      let shifted (c : ℝ) : ℝ³ := WithLp.toLp 2 fun j => if j = port.side.axis then c else z j
-      have shifted_near (c : ℝ) (c_near : |c - lattice.level port| < ε) (j : Fin 3) :
-          |shifted c j - x j| < ε := by
-        change |(if j = port.side.axis then c else z j) - x j| < ε
-        split_ifs with same
-        · rwa [same, level_eq]
-        · exact z_near j
-      have past_near : |((lattice.level port : ℝ) + past) - lattice.level port| < ε := by
-        rw [add_sub_cancel_left]
-        simp only [past]
-        split_ifs
-        · rw [abs_of_pos (by positivity)]
-          linarith
-        · rw [abs_neg, abs_of_pos (by positivity)]
-          linarith
-      have behind : shifted (lattice.level port + past) ∈ (lattice.blocks ports solids).region := by
-        refine step (mk_mem_prod (near _ (shifted_near _ past_near)).1.1 (near z z_near).1.2)
-          (fun j ne => by simp [shifted, ne]) ?_
-          ((is.mem_reach_iff (is.subset_box z_mem)).mpr z_mem).1
-        have := z_box port.side.axis
-        cases up : port.side.upper
-        · simp only [shifted, past, level, up, ite_true, Bool.not_false, Bool.false_eq_true,
-            ite_false]
-          linarith [this.1]
-        · simp only [shifted, past, level, up, ite_true, Bool.not_true, Bool.false_eq_true,
-            ite_false]
-          linarith [this.2]
-      obtain ⟨⟨room, room_mem, inside⟩, -⟩ := behind
-      have outside : ¬((lattice.bottom port.side.axis : ℝ) < lattice.level port + past ∧
-          (lattice.level port : ℝ) + past < lattice.top port.side.axis) := by
-        simp only [past, level]
-        split_ifs
-        · exact fun both => by linarith [both.2]
-        · exact fun both => by linarith [both.1]
-      have at_axis : shifted (lattice.level port + past) port.side.axis =
-          lattice.level port + past := by simp [shifted]
-      rcases List.mem_cons.mp room_mem with rfl | room_mem
-      · refine absurd ?_ outside
-        simpa [at_axis] using inside port.side.axis
-      obtain ⟨other, other_mem, rfl⟩ := List.mem_map.mp room_mem
-      obtain ⟨m, listed_m⟩ := List.mem_iff_getElem?.mp other_mem
-      obtain ⟨along, across⟩ := mem_door.mp inside
-      -- the door behind which it lies is that of a port that is near, and so of this one
-      by_cases same_axis : port.side.axis = other.side.axis
-      swap
-      · refine absurd ?_ outside
-        have := across _ same_axis
-        rw [at_axis] at this
-        simp only [clip, Rat.cast_max, Rat.cast_min, max_lt_iff, lt_min_iff] at this
-        exact ⟨this.1.1, this.2.1⟩
-      have same_level : lattice.level other = lattice.level port := by
-        rw [← same_axis, at_axis] at along
-        have wide := lattice.low_lt_high port.side.axis
-        have low_eq : lattice.low port.side.axis = lattice.bottom port.side.axis := rfl
-        have high_eq : lattice.high port.side.axis = lattice.top port.side.axis := rfl
-        rw [low_eq, high_eq] at wide
-        simp only [level, past, ← same_axis] at along ⊢
-        split_ifs at along ⊢ <;> first | rfl | (exfalso; linarith)
-      have here : shifted (lattice.level port) ∈ lattice.rectangle other := by
-        refine mem_rectangle.mpr fun j => ?_
-        by_cases j_eq : j = port.side.axis
-        · subst j_eq
-          have le : lattice.bottom port.side.axis ≤ lattice.top port.side.axis :=
-            Rat.cast_le.mp (lattice.low_lt_high port.side.axis).le
-          have : shifted (lattice.level port) port.side.axis = lattice.level other := by
-            simp [shifted, same_level]
-          rw [this]
-          simp only [level, clip, opening, same_axis, ite_true]
-          rw [same_axis] at le
-          split_ifs <;> simp [le]
-        · have := across j (same_axis ▸ j_eq)
-          simp only [shifted, j_eq, ite_false] at this ⊢
-          exact ⟨this.1.le, this.2.le⟩
-      have m_eq : m = n := (near _ (shifted_near (lattice.level port) (by simpa using ε_pos))).2 m
-        (by simpa [opened, listed_m] using here)
-      subst m_eq
-      obtain rfl : port = other := Option.some.inj (listed.symm.trans listed_m)
-      intro i ne
-      have := across i ne
-      simpa [shifted, ne] using this
-    have around : ∀ᶠ y : ℝ³ in 𝓝 x, ∀ j, |y j - x j| < ε := by
-      refine eventually_all.mpr fun j => ?_
-      have := (PiLp.continuous_apply 2 (fun _ : Fin 3 => ℝ) j).continuousAt.eventually
-        (Metric.ball_mem_nhds (x j) ε_pos)
-      exact this
-    filter_upwards [eventually_eventually_nhds.mpr around] with y y_near y_mem
-    have y_box := mem_closure_box.mp (closure_mono is.subset_box y_mem) port.side.axis
-    refine ⟨?_, fun y_on => ?_⟩
-    · unfold level
-      split_ifs <;> linarith
-    · refine is.mem_port listed (mem_rectangle.mpr fun i => ?_) ?_
-      · by_cases same : i = port.side.axis
-        · subst same
-          rw [y_on, ← level_eq]
-          exact mem_rectangle.mp x_rectangle _
-        · have often := (mem_closure_iff_frequently.mp y_mem).and_eventually y_near
-          have coordinate : Continuous fun z : ℝ³ => z i := PiLp.continuous_apply 2 _ i
-          have closed : IsClosed {z : ℝ³ | ((lattice.clip port i).1 : ℝ) ≤ z i ∧
-              z i ≤ (lattice.clip port i).2} :=
-            (isClosed_le continuous_const coordinate).inter
-              (isClosed_le coordinate continuous_const)
-          refine closed.closure_subset (mem_closure_iff_frequently.mpr (often.mono ?_))
-          rintro z ⟨z_mem, z_near⟩
-          have := before z z_mem z_near i same
-          exact ⟨this.1.le, this.2.le⟩
-      · rw [device.open_Ω.frontier_eq]
-        refine ⟨y_mem, fun inside => ?_⟩
-        have := mem_box.mp (is.subset_box inside) port.side.axis
-        rw [y_on] at this
-        unfold level at this
-        split_ifs at this
-        exacts [this.2.false, this.1.false]
+/-- **A straight port is a whole end of the fluid**, which lies on one side of it. -/
+private theorem inward (apart : ∀ n m, n ≠ m →
+    Disjoint (lattice.opened ports n) (lattice.opened ports m)) {n : ℕ} {port : Port names}
+    (listed : ports[n]? = some port) (straight : lattice.IsStraight ports solids rounds port) :
+    ∃ s : ℝ, s ≠ 0 ∧ ∀ᶠ y in 𝓝ˢ (device.port n), y ∈ closure device.Ω →
+      0 ≤ s * (y port.side.axis - lattice.level port) ∧
+        (y port.side.axis = lattice.level port → y ∈ device.port n) := by
+  refine ⟨if port.side.upper then -1 else 1, by split_ifs <;> norm_num,
+    eventually_nhdsSet_iff_forall.mpr fun x x_mem => ?_⟩
+  obtain ⟨port', listed', x_rectangle, -⟩ := is.exists_port x_mem
+  obtain rfl : port = port' := Option.some.inj (listed.symm.trans listed')
+  have port_mem := List.mem_of_getElem? listed
+  have through := (keeps x).2 port port_mem straight x_rectangle (!port.side.upper)
+  obtain ⟨U, U_mem, V, V_mem, step⟩ := mem_nhds_prod_iff.mp through
+  obtain ⟨ε, ε_pos, near⟩ := exists_coordinates_near (inter_mem (inter_mem U_mem V_mem)
+    (eventually_notMem (ports := ports) apart (is.port_eq n ▸ x_mem).1))
+  have level_eq := apply_of_mem_rectangle x_rectangle
+  -- fluid near the port lies before it
+  have before (z : ℝ³) (z_mem : z ∈ device.Ω) (z_near : ∀ j, |z j - x j| < ε) :
+      ∀ i ≠ port.side.axis, ((lattice.clip port i).1 : ℝ) < z i ∧
+        z i < (lattice.clip port i).2 := by
+    have z_box := mem_box.mp (is.subset_box z_mem)
+    let past : ℝ := if port.side.upper then ε / 2 else -(ε / 2)
+    let shifted (c : ℝ) : ℝ³ := WithLp.toLp 2 fun j => if j = port.side.axis then c else z j
+    have shifted_near (c : ℝ) (c_near : |c - lattice.level port| < ε) (j : Fin 3) :
+        |shifted c j - x j| < ε := by
+      change |(if j = port.side.axis then c else z j) - x j| < ε
+      split_ifs with same
+      · rwa [same, level_eq]
+      · exact z_near j
+    have past_near : |((lattice.level port : ℝ) + past) - lattice.level port| < ε := by
+      rw [add_sub_cancel_left]
+      simp only [past]
+      split_ifs
+      · rw [abs_of_pos (by positivity)]
+        linarith
+      · rw [abs_neg, abs_of_pos (by positivity)]
+        linarith
+    have behind : shifted (lattice.level port + past) ∈ (lattice.blocks ports solids).region := by
+      refine step (mk_mem_prod (near _ (shifted_near _ past_near)).1.1 (near z z_near).1.2)
+        (fun j ne => by simp [shifted, ne]) ?_
+        ((is.mem_reach_iff (is.subset_box z_mem)).mpr z_mem).1
+      have := z_box port.side.axis
+      cases up : port.side.upper
+      · simp only [shifted, past, level, up, ite_true, Bool.not_false, Bool.false_eq_true,
+          ite_false]
+        linarith [this.1]
+      · simp only [shifted, past, level, up, ite_true, Bool.not_true, Bool.false_eq_true,
+          ite_false]
+        linarith [this.2]
+    obtain ⟨⟨room, room_mem, inside⟩, -⟩ := behind
+    have outside : ¬((lattice.bottom port.side.axis : ℝ) < lattice.level port + past ∧
+        (lattice.level port : ℝ) + past < lattice.top port.side.axis) := by
+      simp only [past, level]
+      split_ifs
+      · exact fun both => by linarith [both.2]
+      · exact fun both => by linarith [both.1]
+    have at_axis : shifted (lattice.level port + past) port.side.axis =
+        lattice.level port + past := by simp [shifted]
+    rcases List.mem_cons.mp room_mem with rfl | room_mem
+    · refine absurd ?_ outside
+      simpa [at_axis] using inside port.side.axis
+    obtain ⟨other, other_mem, rfl⟩ := List.mem_map.mp room_mem
+    obtain ⟨m, listed_m⟩ := List.mem_iff_getElem?.mp other_mem
+    obtain ⟨along, across⟩ := mem_door.mp inside
+    -- the door behind which it lies is that of a port that is near, and so of this one
+    by_cases same_axis : port.side.axis = other.side.axis
+    swap
+    · refine absurd ?_ outside
+      have := across _ same_axis
+      rw [at_axis] at this
+      simp only [clip, Rat.cast_max, Rat.cast_min, max_lt_iff, lt_min_iff] at this
+      exact ⟨this.1.1, this.2.1⟩
+    have same_level : lattice.level other = lattice.level port := by
+      rw [← same_axis, at_axis] at along
+      have wide := lattice.low_lt_high port.side.axis
+      have low_eq : lattice.low port.side.axis = lattice.bottom port.side.axis := rfl
+      have high_eq : lattice.high port.side.axis = lattice.top port.side.axis := rfl
+      rw [low_eq, high_eq] at wide
+      simp only [level, past, ← same_axis] at along ⊢
+      split_ifs at along ⊢ <;> first | rfl | (exfalso; linarith)
+    have here : shifted (lattice.level port) ∈ lattice.rectangle other := by
+      refine mem_rectangle.mpr fun j => ?_
+      by_cases j_eq : j = port.side.axis
+      · subst j_eq
+        have le : lattice.bottom port.side.axis ≤ lattice.top port.side.axis :=
+          Rat.cast_le.mp (lattice.low_lt_high port.side.axis).le
+        have : shifted (lattice.level port) port.side.axis = lattice.level other := by
+          simp [shifted, same_level]
+        rw [this]
+        simp only [level, clip, opening, same_axis, ite_true]
+        rw [same_axis] at le
+        split_ifs <;> simp [le]
+      · have := across j (same_axis ▸ j_eq)
+        simp only [shifted, j_eq, ite_false] at this ⊢
+        exact ⟨this.1.le, this.2.le⟩
+    have m_eq : m = n := (near _ (shifted_near (lattice.level port) (by simpa using ε_pos))).2 m
+      (by simpa [opened, listed_m] using here)
+    subst m_eq
+    obtain rfl : port = other := Option.some.inj (listed.symm.trans listed_m)
+    intro i ne
+    have := across i ne
+    simpa [shifted, ne] using this
+  have around : ∀ᶠ y : ℝ³ in 𝓝 x, ∀ j, |y j - x j| < ε := by
+    refine eventually_all.mpr fun j => ?_
+    have := (PiLp.continuous_apply 2 (fun _ : Fin 3 => ℝ) j).continuousAt.eventually
+      (Metric.ball_mem_nhds (x j) ε_pos)
+    exact this
+  filter_upwards [eventually_eventually_nhds.mpr around] with y y_near y_mem
+  have y_box := mem_closure_box.mp (closure_mono is.subset_box y_mem) port.side.axis
+  refine ⟨?_, fun y_on => ?_⟩
+  · unfold level
+    split_ifs <;> linarith
+  · refine is.mem_port listed (mem_rectangle.mpr fun i => ?_) ?_
+    · by_cases same : i = port.side.axis
+      · subst same
+        rw [y_on, ← level_eq]
+        exact mem_rectangle.mp x_rectangle _
+      · have often := (mem_closure_iff_frequently.mp y_mem).and_eventually y_near
+        have coordinate : Continuous fun z : ℝ³ => z i := PiLp.continuous_apply 2 _ i
+        have closed : IsClosed {z : ℝ³ | ((lattice.clip port i).1 : ℝ) ≤ z i ∧
+            z i ≤ (lattice.clip port i).2} :=
+          (isClosed_le continuous_const coordinate).inter
+            (isClosed_le coordinate continuous_const)
+        refine closed.closure_subset (mem_closure_iff_frequently.mpr (often.mono ?_))
+        rintro z ⟨z_mem, z_near⟩
+        have := before z z_mem z_near i same
+        exact ⟨this.1.le, this.2.le⟩
+    · rw [device.open_Ω.frontier_eq]
+      refine ⟨y_mem, fun inside => ?_⟩
+      have := mem_box.mp (is.subset_box inside) port.side.axis
+      rw [y_on] at this
+      unfold level at this
+      split_ifs at this
+      exacts [this.2.false, this.1.false]
 
 /-- **At each place of a wall some direction leads out of the fluid**, and it runs along a port that
-is there. -/
+is there, if the fluid goes straight through. -/
 private theorem exists_leadsOut (faces : lattice.FacesOneWay ports solids)
     (stand : lattice.StandApart ports solids rounds) {x : ℝ³} (x_mem : x ∈ closure device.wall) :
     ∃ v, LeadsOut (lattice.reach ports solids rounds) x v ∧
-      ∀ port ∈ ports, x ∈ lattice.rectangle port → v port.side.axis = 0 := by
+      ∀ port ∈ ports, lattice.IsStraight ports solids rounds port → x ∈ lattice.rectangle port →
+        v port.side.axis = 0 := by
   by_cases round : ∃ round ∈ rounds, x ∈ round.body
   · obtain ⟨round, mem, x_body⟩ := round
-    obtain ⟨stands, passes⟩ := stand.2 round mem
+    have stands := stand.2 round mem
     have side : round.away x ≤ (round.radius : ℚ) := by
       by_cases holds : round.holds
       · have fluid : device.Ω ⊆ {y | round.away y ≤ (round.radius : ℚ)} := fun y y_mem => by
@@ -848,7 +774,7 @@ private theorem exists_leadsOut (faces : lattice.FacesOneWay ports solids)
       · rw [Round.body, ite_eq_right holds] at x_body
         exact x_body.1
     obtain ⟨v, out, rests⟩ := round.exists_leadsOut stands x_body side
-    refine ⟨v, out.congr ?_, fun port port_mem x_port => ?_⟩
+    refine ⟨v, out.congr ?_, fun port _ straight x_port => ?_⟩
     · -- no other cylinder is near
       have others : IsClosed (⋃ other ∈ {other | other ∈ rounds ∧ other ≠ round}, other.body) :=
         ((List.finite_toSet rounds).subset fun _ both => both.1).isClosed_biUnion
@@ -869,40 +795,444 @@ private theorem exists_leadsOut (faces : lattice.FacesOneWay ports solids)
         · exact y_off other other_mem same
       · exact fun y_mem => y_rounds (mem_biUnion mem y_mem)
     · have within := mem_rectangle.mp x_port
-      rcases passes port port_mem with misses | ⟨axis_eq, passes⟩
+      rcases straight.2 round mem with misses | ⟨axis_eq, passes⟩
       · exact (misses.elim within x_body side).elim
       · rw [axis_eq]
         refine rests _ ?_ passes
         rw [← axis_eq]
         exact apply_of_mem_rectangle x_port
-  · obtain ⟨one_way, straight⟩ := keeps faces x
-    obtain ⟨v, out, rests⟩ := exists_leadsOut_of_keeps one_way
-    refine ⟨v, out.congr ?_, fun port port_mem x_port => rests _ (straight port port_mem x_port)⟩
+  · obtain ⟨one_way, through⟩ := keeps (lattice := lattice) (ports := ports) (solids := solids)
+      (rounds := rounds) x
+    obtain ⟨v, out, rests⟩ := exists_leadsOut_of_keeps (one_way faces)
+    refine ⟨v, out.congr ?_, fun port port_mem straight x_port =>
+      rests _ (through port port_mem straight x_port)⟩
     have closed : IsClosed (⋃ round ∈ rounds, round.body) :=
       (List.finite_toSet rounds).isClosed_biUnion fun _ _ => Round.isClosed_body
     filter_upwards [closed.isOpen_compl.mem_nhds (by simpa using round)] with y y_off
     exact ⟨fun y_mem => ⟨y_mem, y_off⟩, fun y_mem => y_mem.1⟩
 
-/-- Beside a port the direction runs along it. -/
-private theorem exists_beside (faces : lattice.FacesOneWay ports solids)
-    (stand : lattice.StandApart ports solids rounds) {n : ℕ} {x : ℝ³} (x_mem : x ∈ device.port n)
-    (x_wall : x ∈ closure device.wall) :
-    ∃ v, v (portAxis ports n) = 0 ∧ LeadsOut (lattice.reach ports solids rounds) x v := by
-  obtain ⟨port, listed, x_rectangle, -⟩ := is.exists_port x_mem
-  obtain ⟨v, out, along⟩ := is.exists_leadsOut faces stand x_wall
-  have axis_eq : portAxis ports n = port.side.axis := by simp [portAxis, listed]
-  exact ⟨v, axis_eq ▸ along port (List.mem_of_getElem? listed) x_rectangle, out⟩
+/-! ### Narrow ports -/
 
-/-- **The walls of a chamber give way** if they face one way. -/
-theorem givesWay (faces : lattice.FacesOneWay ports solids)
-    (stand : lattice.StandApart ports solids rounds) (apart : ∀ n m, n ≠ m →
-      Disjoint (lattice.opened ports n) (lattice.opened ports m)) :
-    device.GivesWay (portAxis ports) :=
-  ⟨_, _, (isBounded_boxRegion _ _).subset is.subset_box, is.flush faces apart,
-    fun _ x_mem => (is.mem_reach_iff (is.subset_box x_mem)).mpr x_mem,
-    fun _ x_mem => is.notMem_reach x_mem,
-    fun _ x_mem => (is.exists_leadsOut faces stand x_mem).imp fun _ found => found.1,
-    fun _ _ x_mem x_wall => is.exists_beside faces stand x_mem x_wall⟩
+omit is in
+/-- A place of the region before a port. -/
+private theorem mem_across {port : Port names} {x : ℝ³} :
+    x ∈ (lattice.across ports solids port).region ↔
+      (∀ i ≠ port.side.axis, (lattice.bottom i : ℝ) < x i ∧ x i < lattice.top i) ∧
+        ∀ solid ∈ (lattice.blocks ports solids).solids,
+          ((∀ c ∈ solid.low port.side.axis, c ≤ lattice.level port) ∧
+            ∀ c ∈ solid.high port.side.axis, lattice.level port ≤ c) →
+              ¬∀ i ≠ port.side.axis, (∀ c ∈ solid.low i, (c : ℝ) ≤ x i) ∧
+                ∀ c ∈ solid.high i, x i ≤ c := by
+  have pin : ¬∀ i, ((lattice.clip port i).1 : ℝ) < x i ∧ x i < (lattice.clip port i).2 := by
+    intro inside
+    have := inside port.side.axis
+    simp only [clip, opening, ite_true] at this
+    split_ifs at this <;> simp only [Rat.cast_max, Rat.cast_min, max_lt_iff, lt_min_iff] at this <;>
+      linarith [this.1.1, this.1.2, this.2.1, this.2.2]
+  have solid_iff (solid : Block) : x ∈ Block.full
+      ⟨fun i => if i = port.side.axis then none else solid.low i,
+        fun i => if i = port.side.axis then none else solid.high i⟩ ↔
+      ∀ i ≠ port.side.axis, (∀ c ∈ solid.low i, (c : ℝ) ≤ x i) ∧ ∀ c ∈ solid.high i, x i ≤ c := by
+    refine forall_congr' fun i => ?_
+    by_cases same : i = port.side.axis <;> simp [same]
+  simp only [Blocks.region, across, mem_ofPred_eq, List.mem_cons, List.not_mem_nil, or_false,
+    exists_eq_or_imp, exists_eq_left, List.forall_mem_map, List.mem_filter, decide_eq_true_eq,
+    and_imp, solid_iff]
+  refine and_congr ?_ Iff.rfl
+  simp only [Block.inside, mem_ofPred_eq, Option.mem_some_iff, forall_eq', pin, or_false]
+  refine forall_congr' fun i => ?_
+  by_cases same : i = port.side.axis <;> simp [same]
+
+/-- **The frame of a port** in a side of the box. -/
+noncomputable def _root_.MicroSimulator.Document.Lattice.frame (lattice : Lattice)
+    (port : Port names) : Frame where
+  axis := port.side.axis
+  side := if port.side.upper then -1 else 1
+  low i := (lattice.clip port i).1
+  high i := (lattice.clip port i).2
+
+omit is in
+/-- Along its axis it stands at the level of the port. -/
+private theorem clip_axis (port : Port names) :
+    (lattice.clip port port.side.axis).1 = lattice.level port ∧
+      (lattice.clip port port.side.axis).2 = lattice.level port := by
+  have order : lattice.bottom port.side.axis ≤ lattice.top port.side.axis :=
+    Rat.cast_le.mp (lattice.low_lt_high port.side.axis).le
+  simp only [clip, level, opening, ite_true]
+  split_ifs <;> simp [order]
+
+omit is in
+/-- It is the rectangle that the port opens. -/
+private theorem rect_frame (port : Port names) :
+    (lattice.frame port).rect = lattice.rectangle port :=
+  Set.ext fun _ => mem_rectangle.symm
+
+omit is in
+/-- How deep a place lies before the port. -/
+private theorem depth_frame (port : Port names) (x : ℝ³) : (lattice.frame port).depth x =
+    if port.side.upper then lattice.level port - x port.side.axis
+      else x port.side.axis - lattice.level port := by
+  simp only [Frame.depth, frame, (clip_axis port).1]
+  split_ifs <;> ring
+
+omit is in
+/-- What lies in the box lies before the port. -/
+private theorem depth_nonneg {port : Port names} {x : ℝ³}
+    (x_mem : x ∈ closure (boxRegion lattice.low lattice.high)) :
+    0 ≤ (lattice.frame port).depth x := by
+  have := mem_closure_box.mp x_mem port.side.axis
+  rw [depth_frame, level]
+  split_ifs <;> linarith
+
+/-- **The fluid lies at the frame of a narrow port** as it should. -/
+private theorem borders {port : Port names}
+    (frame : lattice.HasFrame ports solids rounds port) :
+    (lattice.frame port).Borders device.Ω (lattice.across ports solids port).region := by
+  obtain ⟨wide, corners, misses⟩ := frame
+  let S := (lattice.across ports solids port).region
+  have upright (x : ℝ³) (a : ℝ) : shift port.side.axis a x ∈ S ↔ x ∈ S := by
+    have same (i : Fin 3) (ne : i ≠ port.side.axis) : shift port.side.axis a x i = x i := by
+      simp [shift_apply, ne]
+    simp only [S, mem_across]
+    refine and_congr (forall₂_congr fun i ne => by rw [same i ne]) (forall₃_congr
+      fun solid _ _ => not_congr (forall₂_congr fun i ne => by rw [same i ne]))
+  -- what the check says at a place of the port
+  have keeps {x : ℝ³} (x_mem : x ∈ (lattice.frame port).rect) (i : Fin 3)
+      (ne : i ≠ port.side.axis) : (Keeps S i true x ∨ Keeps S i false x) ∧
+        (x i = (lattice.clip port i).2 → Keeps S i true x) ∧
+          (x i = (lattice.clip port i).1 → Keeps S i false x) := by
+    have cut (i : Fin 3) : (lattice.clip port i).1 ∈ (lattice.across ports solids port).cuts i ∧
+        (lattice.clip port i).2 ∈ (lattice.across ports solids port).cuts i :=
+      ⟨Blocks.mem_cuts (.inl (List.mem_cons_of_mem _ List.mem_cons_self)) (.inl rfl),
+        Blocks.mem_cuts (.inl (List.mem_cons_of_mem _ List.mem_cons_self)) (.inr rfl)⟩
+    obtain ⟨q, q_mem, order, near⟩ := Blocks.exists_corner
+      (fun i => List.ne_nil_of_mem (cut i).1) x
+    have q_eq : ![q 0, q 1, q 2] = q := by
+      funext i
+      fin_cases i <;> rfl
+    have within (i : Fin 3) : (lattice.clip port i).1 ≤ q i ∧ q i ≤ (lattice.clip port i).2 :=
+      ⟨(order i _ (cut i).1).1 (x_mem i).1, (order i _ (cut i).2).2 (x_mem i).2⟩
+    have found := corners _ (q_mem 0) _ (q_mem 1) _ (q_mem 2)
+    rw [q_eq] at found
+    obtain ⟨one, upper, lower⟩ := found within i ne
+    exact ⟨one.imp (near i true) (near i false),
+      fun on => near i true (upper (le_antisymm (within i).2 ((order i _ (cut i).2).1 on.ge))),
+      fun on => near i false (lower (le_antisymm ((order i _ (cut i).1).2 on.le) (within i).1))⟩
+  refine ⟨⟨?_, ?_, fun i ne => Rat.cast_lt.mpr (wide i ne)⟩, upright, Blocks.isOpen_region _,
+    fun x x_mem => ?_, fun x x_mem => ?_, fun x x_mem i ne => (keeps x_mem i ne).2.1,
+    fun x x_mem i ne => (keeps x_mem i ne).2.2⟩
+  · simp only [Lattice.frame]
+    split_ifs <;> simp
+  · simp only [Lattice.frame, (clip_axis port).1, (clip_axis port).2]
+  · have level_eq : x port.side.axis = lattice.level port :=
+      apply_of_mem_rectangle (rect_frame port ▸ x_mem)
+    have x_box := mem_closure_box.mp (rect_frame port ▸ x_mem : x ∈ lattice.rectangle port).1
+    have order := lattice.low_lt_high port.side.axis
+    change (lattice.bottom port.side.axis : ℝ) < lattice.top port.side.axis at order
+    have line : ContinuousAt (fun y : ℝ³ => y port.side.axis) x :=
+      (PiLp.continuous_apply 2 _ _).continuousAt
+    have opposite : ∀ᶠ y : ℝ³ in 𝓝 x, if port.side.upper then
+        (lattice.bottom port.side.axis : ℝ) < y port.side.axis
+          else y port.side.axis < lattice.top port.side.axis := by
+      cases up : port.side.upper
+      · simp only [level, up, Bool.false_eq_true, ite_false] at level_eq ⊢
+        exact line.eventually (gt_mem_nhds (level_eq.trans_lt order))
+      · simp only [level, up, ite_true] at level_eq ⊢
+        exact line.eventually (lt_mem_nhds (order.trans_eq level_eq.symm))
+    -- no solid ends at the plane of the port
+    have solid_near : ∀ᶠ y : ℝ³ in 𝓝 x, ∀ solid ∈ {solid | solid ∈
+        (lattice.blocks ports solids).solids}, ((∀ c ∈ solid.low port.side.axis,
+          (c : ℝ) ≤ y port.side.axis) ↔ ∀ c ∈ solid.low port.side.axis, c ≤ lattice.level port) ∧
+        ((∀ c ∈ solid.high port.side.axis, y port.side.axis ≤ (c : ℝ)) ↔
+          ∀ c ∈ solid.high port.side.axis, lattice.level port ≤ c) := by
+      refine (List.finite_toSet _).eventually_all.mpr fun solid mem => ?_
+      obtain ⟨old, old_mem, rfl⟩ := List.mem_map.mp mem
+      have meets := of_decide_eq_true (List.mem_filter.mp old_mem).2 port.side.axis
+      have stable {c : ℚ} (ne : c ≠ lattice.level port) : ∀ᶠ y : ℝ³ in 𝓝 x,
+          ((c : ℝ) ≤ y port.side.axis ↔ c ≤ lattice.level port) ∧
+            (y port.side.axis ≤ c ↔ lattice.level port ≤ c) := by
+        rcases ne.lt_or_gt with lt | gt
+        · filter_upwards [line.eventually (lt_mem_nhds
+            (level_eq ▸ Rat.cast_lt.mpr lt : (c : ℝ) < x port.side.axis))] with y y_lt
+          exact ⟨iff_of_true y_lt.le lt.le, iff_of_false y_lt.not_ge lt.not_ge⟩
+        · filter_upwards [line.eventually (gt_mem_nhds
+            (level_eq ▸ Rat.cast_lt.mpr gt : x port.side.axis < (c : ℝ)))] with y y_lt
+          exact ⟨iff_of_false y_lt.not_ge gt.not_ge, iff_of_true y_lt.le gt.le⟩
+      have inner {c : ℚ} (below : lattice.bottom port.side.axis < c)
+          (above : c < lattice.top port.side.axis) : c ≠ lattice.level port := by
+        unfold level
+        split_ifs
+        exacts [above.ne, below.ne']
+      have low : ∀ᶠ y : ℝ³ in 𝓝 x, ∀ c ∈ (lattice.stretch old).low port.side.axis,
+          ((c : ℝ) ≤ y port.side.axis ↔ c ≤ lattice.level port) := by
+        cases found : (lattice.stretch old).low port.side.axis with
+        | none => simp
+        | some c =>
+          obtain ⟨c_mem, below⟩ := Option.mem_filter_iff.mp (Option.mem_def.mpr found)
+          filter_upwards [stable (inner (by simpa using below) (meets.1 c c_mem))]
+            with y same c' c'_mem
+          obtain rfl := Option.mem_some_iff.mp c'_mem
+          exact same.1
+      have high : ∀ᶠ y : ℝ³ in 𝓝 x, ∀ c ∈ (lattice.stretch old).high port.side.axis,
+          (y port.side.axis ≤ (c : ℝ) ↔ lattice.level port ≤ c) := by
+        cases found : (lattice.stretch old).high port.side.axis with
+        | none => simp
+        | some c =>
+          obtain ⟨c_mem, above⟩ := Option.mem_filter_iff.mp (Option.mem_def.mpr found)
+          filter_upwards [stable (inner (meets.2 c c_mem) (by simpa using above))]
+            with y same c' c'_mem
+          obtain rfl := Option.mem_some_iff.mp c'_mem
+          exact same.2
+      filter_upwards [low, high] with y low high
+      exact ⟨forall₂_congr low, forall₂_congr high⟩
+    have clear : ∀ᶠ y in 𝓝 x, ∀ round ∈ {round | round ∈ rounds}, y ∉ round.body := by
+      refine (List.finite_toSet rounds).eventually_all.mpr fun round mem => ?_
+      obtain ⟨pillar, misses⟩ := misses round mem
+      refine Round.isClosed_body.isOpen_compl.mem_nhds fun x_body => misses.elim x_mem x_body ?_
+      rw [Round.body, ite_eq_right (by simp [pillar])] at x_body
+      exact x_body.1
+    filter_upwards [opposite, solid_near, clear] with y opposite solid_near clear
+    have box_iff : y ∈ boxRegion lattice.low lattice.high ↔ 0 < (lattice.frame port).depth y ∧
+        ∀ i ≠ port.side.axis, (lattice.bottom i : ℝ) < y i ∧ y i < lattice.top i := by
+      rw [mem_box, depth_frame, level]
+      constructor
+      · intro inside
+        have := inside port.side.axis
+        exact ⟨by split_ifs <;> linarith, fun i _ => inside i⟩
+      · rintro ⟨deep, inside⟩ i
+        by_cases same : i = port.side.axis
+        · subst same
+          split_ifs at deep opposite <;> constructor <;> linarith
+        · exact inside i same
+    have full_iff (solid : Block) (mem : solid ∈ (lattice.blocks ports solids).solids) :
+        y ∈ solid.full ↔ ((∀ c ∈ solid.low port.side.axis, c ≤ lattice.level port) ∧
+          ∀ c ∈ solid.high port.side.axis, lattice.level port ≤ c) ∧
+            ∀ i ≠ port.side.axis, (∀ c ∈ solid.low i, (c : ℝ) ≤ y i) ∧
+              ∀ c ∈ solid.high i, y i ≤ c := by
+      rw [← (solid_near solid mem).1, ← (solid_near solid mem).2]
+      refine ⟨fun inside => ⟨inside _, fun i _ => inside i⟩, fun ⟨along, rest⟩ i => ?_⟩
+      by_cases same : i = port.side.axis
+      · exact same ▸ along
+      · exact rest i same
+    rw [is.Ω_eq, mem_across]
+    constructor
+    · rintro ⟨inside, solid_off, -⟩
+      obtain ⟨deep, within⟩ := box_iff.mp inside
+      refine ⟨deep, within, fun solid mem along rest => ?_⟩
+      obtain ⟨old, old_mem, old_full⟩ := (mem_full_iff (ports := ports) inside).mpr
+        ⟨solid, mem, (full_iff solid mem).mpr ⟨along, rest⟩⟩
+      exact solid_off old old_mem old_full
+    · rintro ⟨deep, within, solid_off⟩
+      have inside := box_iff.mpr ⟨deep, within⟩
+      refine ⟨inside, fun old old_mem old_full => ?_, clear⟩
+      obtain ⟨solid, mem, full⟩ := (mem_full_iff (ports := ports) inside).mp
+        ⟨old, old_mem, old_full⟩
+      obtain ⟨along, rest⟩ := (full_iff solid mem).mp full
+      exact solid_off solid mem along rest
+  · have along (up : Bool) : Keeps S port.side.axis up x := by
+      refine .of_forall fun p agree _ inside => ?_
+      have : p.1 = shift port.side.axis (p.1 port.side.axis - p.2 port.side.axis) p.2 := by
+        ext i
+        by_cases same : i = port.side.axis
+        · subst same
+          simp [shift_apply]
+        · simp [shift_apply, same, agree i same]
+      rw [this, upright]
+      exact inside
+    obtain ⟨v, out, rests⟩ := exists_leadsOut_of_keeps (Ω := S) (x := x) fun i => by
+      by_cases same : i = port.side.axis
+      · exact .inl (same ▸ along true)
+      · exact (keeps x_mem i same).1
+    exact ⟨v, rests _ along, out⟩
+
+/-- **A chamber is fit for a comparison** with a run if its walls face one way, its cylinders stand
+apart, and each of its ports is straight or has a frame. -/
+theorem isFit (faces : lattice.FacesOneWay ports solids)
+    (stand : lattice.StandApart ports solids rounds) (kinds : ∀ port ∈ ports,
+      lattice.IsStraight ports solids rounds port ∨ lattice.HasFrame ports solids rounds port)
+    (apart : ∀ n m, n ≠ m → Disjoint (lattice.opened ports n) (lattice.opened ports m)) :
+    device.IsFit (portAxis ports) := by
+  classical
+  let frame (n : ℕ) : Frame := ports[n]?.elim ⟨0, 0, 0, 0⟩ lattice.frame
+  let narrow : Finset ℕ := (Finset.range ports.length).filter fun n =>
+    ∃ port, ports[n]? = some port ∧ ¬lattice.IsStraight ports solids rounds port
+  -- what is behind a narrow port
+  let behind (n : ℕ) : Set ℝ³ := {x | (frame n).depth x ≤ 0} ∩ (frame n).closedCore 0
+  have narrow_mem {n : ℕ} (mem : n ∈ narrow) : ∃ port, ports[n]? = some port ∧
+      frame n = lattice.frame port ∧ lattice.HasFrame ports solids rounds port := by
+    obtain ⟨port, listed, bent⟩ := (Finset.mem_filter.mp mem).2
+    have port_mem := List.mem_of_getElem? listed
+    exact ⟨port, listed, by simp [frame, listed], (kinds port port_mem).resolve_left bent⟩
+  have rect_eq {n : ℕ} (n_lt : n < ports.length) :
+      (frame n).rect = lattice.opened ports n := by
+    simp [frame, opened, List.getElem?_eq_getElem n_lt, rect_frame]
+  have listed_lt {n : ℕ} {port : Port names} (listed : ports[n]? = some port) :
+      n < ports.length := (List.getElem?_eq_some_iff.mp listed).1
+  have in_box {x : ℝ³} (x_mem : x ∈ closure device.Ω) :
+      x ∈ closure (boxRegion lattice.low lattice.high) := closure_mono is.subset_box x_mem
+  have closed_behind (n : ℕ) : IsClosed (behind n) :=
+    (isClosed_le Frame.continuous_depth continuous_const).inter Frame.isClosed_closedCore
+  -- a place of the box that is behind a port is in it
+  have on_port {port : Port names} {x : ℝ³}
+      (x_mem : x ∈ closure (boxRegion lattice.low lattice.high))
+      (x_behind : x ∈ {x | (lattice.frame port).depth x ≤ 0} ∩ (lattice.frame port).closedCore 0) :
+      x ∈ lattice.rectangle port := by
+    have level_eq : x port.side.axis = lattice.level port := by
+      have := le_antisymm x_behind.1 (depth_nonneg x_mem)
+      rw [depth_frame] at this
+      split_ifs at this <;> linarith
+    refine mem_rectangle.mpr fun i => ?_
+    by_cases same : i = port.side.axis
+    · rw [same, level_eq, (clip_axis port).1, (clip_axis port).2]
+      exact ⟨le_rfl, le_rfl⟩
+    · simpa [Lattice.frame] using x_behind.2 i same
+  let Ω' := lattice.reach ports solids rounds \ ⋃ n ∈ narrow, behind n
+  -- away from the narrow ports the fluid goes on as before
+  have goes_on {x : ℝ³} (x_mem : x ∈ closure device.Ω) (x_off : ∀ n ∈ narrow, x ∉ (frame n).rect) :
+      ∀ᶠ y in 𝓝 x, y ∈ lattice.reach ports solids rounds ↔ y ∈ Ω' := by
+    have closed : IsClosed (⋃ n ∈ narrow, behind n) :=
+      isClosed_biUnion_finset fun n _ => closed_behind n
+    have x_out : x ∉ ⋃ n ∈ narrow, behind n := by
+      simp only [mem_iUnion, not_exists]
+      intro n mem x_behind
+      obtain ⟨port, listed, frame_eq, -⟩ := narrow_mem mem
+      refine x_off n mem ?_
+      simp only [behind, frame_eq] at x_behind ⊢
+      exact (rect_frame port).symm ▸ on_port (in_box x_mem) x_behind
+    filter_upwards [closed.isOpen_compl.mem_nhds x_out] with y y_out
+    exact ⟨fun y_mem => ⟨y_mem, y_out⟩, fun y_mem => y_mem.1⟩
+  have over : device.Ω ⊆ Ω' := fun x x_mem => by
+    refine ⟨(is.mem_reach_iff (is.subset_box x_mem)).mpr x_mem, ?_⟩
+    simp only [mem_iUnion, not_exists]
+    intro n mem x_behind
+    obtain ⟨port, listed, frame_eq, -⟩ := narrow_mem mem
+    simp only [behind, frame_eq] at x_behind
+    have on := lattice.rectangle_subset port
+      (on_port (subset_closure (is.subset_box x_mem)) x_behind)
+    rw [isOpen_boxRegion.frontier_eq] at on
+    exact on.2 (is.subset_box x_mem)
+  -- at a narrow port it ends
+  have ends {n : ℕ} (mem : n ∈ narrow) {x : ℝ³} (x_mem : x ∈ (frame n).rect) :
+      ∀ᶠ y in 𝓝 x, y ∈ Ω' ↔ y ∈ device.Ω := by
+    have n_lt := Finset.mem_range.mp (Finset.mem_filter.mp mem).1
+    rw [rect_eq n_lt] at x_mem
+    have others : ∀ᶠ y in 𝓝 x, ∀ m ∈ Finset.range ports.length, m ≠ n → y ∉ behind m := by
+      refine (Filter.eventually_all_finset _).mpr fun m m_mem => ?_
+      by_cases same : m = n
+      · exact .of_forall fun _ ne => absurd same ne
+      have m_lt := Finset.mem_range.mp m_mem
+      filter_upwards [(closed_behind m).isOpen_compl.mem_nhds fun x_behind => by
+        refine disjoint_left.mp (apart n m (Ne.symm same)) x_mem ?_
+        simp only [behind, frame, List.getElem?_eq_getElem m_lt, Option.elim_some] at x_behind
+        simp only [opened, List.getElem?_eq_getElem n_lt, Option.elim_some] at x_mem
+        simpa only [opened, List.getElem?_eq_getElem m_lt, Option.elim_some] using
+          on_port x_mem.1 x_behind] with y y_off _
+      exact y_off
+    filter_upwards [others] with y others
+    refine ⟨fun ⟨y_reach, y_off⟩ => ?_, fun y_mem => over y_mem⟩
+    by_contra y_out
+    have y_box : y ∉ boxRegion lattice.low lattice.high := fun inside =>
+      y_out ((is.mem_reach_iff inside).mp y_reach)
+    obtain ⟨⟨⟨room, room_mem, inside⟩, -⟩, -⟩ := y_reach
+    rcases List.mem_cons.mp room_mem with rfl | room_mem
+    · exact y_box (mem_box.mpr fun i => by simpa using inside i)
+    obtain ⟨port, port_mem, rfl⟩ := List.mem_map.mp room_mem
+    obtain ⟨m, listed⟩ := List.mem_iff_getElem?.mp port_mem
+    obtain ⟨along, within⟩ := mem_door.mp inside
+    -- it is in the door of a port and not in the box, so it is behind the port
+    have y_behind : y ∈ behind m := by
+      simp only [behind, frame, listed, Option.elim_some]
+      refine ⟨?_, fun i ne => by simpa [Lattice.frame] using
+        ⟨(within i ne).1.le, (within i ne).2.le⟩⟩
+      by_contra deep
+      simp only [mem_ofPred_eq, not_le, depth_frame, level] at deep
+      refine y_box (mem_box.mpr fun i => ?_)
+      by_cases same : i = port.side.axis
+      · subst same
+        split_ifs at along deep <;> constructor <;> linarith
+      · have := within i same
+        simp only [clip, Rat.cast_max, Rat.cast_min, max_lt_iff, lt_min_iff] at this
+        exact ⟨this.1.1, this.2.1⟩
+    by_cases same : m = n
+    · exact y_off (mem_biUnion (same ▸ mem) y_behind)
+    · exact others m (Finset.mem_range.mpr (listed_lt listed)) same y_behind
+  have port_closed (n : ℕ) : IsCompact (device.port n) := by
+    rw [is.port_eq]
+    refine IsCompact.inter_right ?_ isClosed_frontier
+    unfold opened
+    cases ports[n]? with
+    | none => exact isCompact_empty
+    | some port => exact lattice.isCompact_rectangle port
+  have wall_box {x : ℝ³} (x_mem : x ∈ closure device.wall) : x ∈ closure device.Ω :=
+    Device.closure_wall_subset x_mem
+  -- a port that is not narrow is straight, and away from the frames of the others
+  have wide {n : ℕ} (n_mem : n ∉ narrow) {x : ℝ³} (x_mem : x ∈ device.port n) :
+      ∃ port, ports[n]? = some port ∧ x ∈ lattice.rectangle port ∧
+        lattice.IsStraight ports solids rounds port ∧ ∀ m ∈ narrow, x ∉ (frame m).rect := by
+    obtain ⟨port, listed, x_rectangle, -⟩ := is.exists_port x_mem
+    refine ⟨port, listed, x_rectangle, ?_, fun m m_mem x_rect => ?_⟩
+    · by_contra bent
+      exact n_mem (Finset.mem_filter.mpr
+        ⟨Finset.mem_range.mpr (listed_lt listed), port, listed, bent⟩)
+    · have m_lt := Finset.mem_range.mp (Finset.mem_filter.mp m_mem).1
+      rw [rect_eq m_lt] at x_rect
+      have ne : n ≠ m := fun same => n_mem (same ▸ m_mem)
+      exact disjoint_left.mp (apart n m ne) (is.port_eq n ▸ x_mem).1 x_rect
+  refine Device.IsFramed.isFit (frame := frame) (busy := Finset.range ports.length)
+    (narrow := narrow) (Ω' := Ω') ⟨(isBounded_boxRegion _ _).subset is.subset_box,
+      is.liesAcross apart, fun n n_mem => ?_, fun n n_mem => ?_, port_closed, fun n x x_mem => ?_,
+      fun n x x_mem => ?_, fun n n_mem m m_mem ne => ?_, over,
+      fun x x_mem x_in => is.notMem_reach x_mem x_in.1, fun x x_mem => ?_,
+      Finset.filter_subset _ _, fun n mem => ?_, fun n mem => ?_, fun n mem x x_mem => ?_,
+      fun n n_mem => ?_, fun n n_mem x x_mem x_wall => ?_⟩
+  · have n_lt := Finset.mem_range.mp n_mem
+    simp [frame, portAxis, List.getElem?_eq_getElem n_lt, Lattice.frame]
+  · refine eq_empty_iff_forall_notMem.mpr fun x x_mem => n_mem ?_
+    obtain ⟨port, listed, -⟩ := is.exists_port x_mem
+    exact Finset.mem_range.mpr (listed_lt listed)
+  · obtain ⟨port, listed, x_rectangle, -⟩ := is.exists_port x_mem
+    rw [rect_eq (listed_lt listed)]
+    exact (is.port_eq n ▸ x_mem).1
+  · obtain ⟨port, listed, x_rectangle, -⟩ := is.exists_port x_mem
+    simpa [frame, portAxis, listed, Lattice.frame, (clip_axis port).1] using
+      apply_of_mem_rectangle x_rectangle
+  · rw [rect_eq (Finset.mem_range.mp n_mem), rect_eq (Finset.mem_range.mp m_mem)]
+    exact apart n m ne
+  · by_cases near : ∃ n ∈ narrow, x ∈ (frame n).rect
+    · obtain ⟨n, mem, x_rect⟩ := near
+      obtain ⟨port, -, frame_eq, has⟩ := narrow_mem mem
+      obtain ⟨v, out⟩ := (is.borders has).exists_leadsOut (frame_eq ▸ x_rect)
+      exact ⟨v, out.congr ((ends mem x_rect).mono fun _ same => same.symm)⟩
+    · obtain ⟨v, out, -⟩ := is.exists_leadsOut faces stand x_mem
+      exact ⟨v, out.congr (goes_on (wall_box x_mem) fun n mem x_rect => near ⟨n, mem, x_rect⟩)⟩
+  · obtain ⟨port, -, frame_eq, has⟩ := narrow_mem mem
+    exact ⟨_, frame_eq ▸ is.borders has⟩
+  · obtain ⟨port, listed, frame_eq, -⟩ := narrow_mem mem
+    rw [is.port_eq, rect_eq (listed_lt listed), device.open_Ω.frontier_eq]
+    ext x
+    refine and_congr_right fun x_mem => ⟨fun both => both.1, fun x_closure => ⟨x_closure, ?_⟩⟩
+    intro inside
+    have on := lattice.rectangle_subset port (by simpa [opened, listed] using x_mem)
+    rw [isOpen_boxRegion.frontier_eq] at on
+    exact on.2 (is.subset_box inside)
+  · exact ends mem x_mem
+  · cases listed : ports[n]? with
+    | none =>
+      refine ⟨1, one_ne_zero, eventually_nhdsSet_iff_forall.mpr fun x x_mem => ?_⟩
+      obtain ⟨port, listed', -⟩ := is.exists_port x_mem
+      simp [listed] at listed'
+    | some port =>
+      have straight : lattice.IsStraight ports solids rounds port := by
+        by_contra bent
+        exact n_mem (Finset.mem_filter.mpr
+          ⟨Finset.mem_range.mpr (listed_lt listed), port, listed, bent⟩)
+      simpa [frame, portAxis, listed, Lattice.frame, (clip_axis port).1] using
+        is.inward apart listed straight
+  · obtain ⟨port, listed, x_rectangle, straight, x_off⟩ := wide n_mem x_mem
+    obtain ⟨v, out, along⟩ := is.exists_leadsOut faces stand x_wall
+    have axis_eq : portAxis ports n = port.side.axis := by simp [portAxis, listed]
+    exact ⟨v, axis_eq ▸ along port (List.mem_of_getElem? listed) straight x_rectangle,
+      out.congr (goes_on (wall_box x_wall) x_off)⟩
 
 end IsChamber
 
@@ -914,13 +1244,16 @@ namespace Document.Shape
 
 variable {names : Vocabulary}
 
-/-- **The walls of a device face one way**, and its ports are as wide as the channels that they
-end. Its cylinders stand apart. -/
+/-- **The walls of a device face one way**, and its cylinders stand apart. Each of its ports is as
+wide as the channel that it ends, or it stands in a frame that no cylinder reaches. -/
 def facesOneWay : Shape names → Bool
   | .chamber walls (some lattice) blocks ports =>
     let walls := if blocks then walls else []
-    decide (lattice.FacesOneWay ports (walls.flatMap Wall.solids) ∧
-      lattice.StandApart ports (walls.flatMap Wall.solids) (walls.flatMap Wall.rounds))
+    let solids := walls.flatMap Wall.solids
+    let rounds := walls.flatMap Wall.rounds
+    decide (lattice.FacesOneWay ports solids ∧ lattice.StandApart ports solids rounds ∧
+      ∀ port ∈ ports, lattice.IsStraight ports solids rounds port ∨
+        lattice.HasFrame ports solids rounds port)
   | .dish .. => true
   | _ => false
 
@@ -933,19 +1266,19 @@ namespace Model
 
 variable {model : Model}
 
-/-- **The walls of the device of a document give way** if they face one way. -/
-theorem givesWay_device (sound : model.opensApart)
+/-- **The device of a document is fit for a comparison** with a run if its walls face one way. -/
+theorem isFit_device (sound : model.opensApart)
     (faces : model.environment.device.facesOneWay) :
-    model.device.GivesWay model.environment.device.portAxes := by
+    model.device.IsFit model.environment.device.portAxes := by
   suffices ∀ (shape : Shape model.names) (tanks : Reservoirs shape.region.device.port),
       (∀ walls lattice blocks ports, shape = .chamber walls (some lattice) blocks ports →
         ports.Pairwise (lattice.areApart · ·)) → shape.facesOneWay →
-          (shape.region.device.withReservoirs tanks).GivesWay shape.portAxes from
+          (shape.region.device.withReservoirs tanks).IsFit shape.portAxes from
     this _ model.tanks (pairwise_areApart sound) faces
   intro shape tanks apart faces
   match shape with
   | .chamber walls (some lattice) blocks ports =>
-    obtain ⟨faces, stand⟩ := of_decide_eq_true faces
+    obtain ⟨faces, stand, kinds⟩ := of_decide_eq_true faces
     have is : lattice.IsChamber ports ((if blocks then walls else []).flatMap Wall.solids)
         ((if blocks then walls else []).flatMap Wall.rounds)
           ((Shape.chamber walls (some lattice) blocks ports).region.device.withReservoirs
@@ -953,7 +1286,7 @@ theorem givesWay_device (sound : model.opensApart)
       obtain ⟨Ω_eq, port_eq, n_eq⟩ := Wall.cutAll_eq (device := (lattice.region ports).device)
         (if blocks then walls else [])
       exact ⟨Ω_eq, port_eq, n_eq⟩
-    refine is.givesWay faces stand fun n m ne => ?_
+    refine is.isFit faces stand kinds fun n m ne => ?_
     have apart := List.pairwise_iff_getElem.mp (apart _ _ _ _ rfl)
     unfold Lattice.opened
     by_cases n_lt : n < ports.length
@@ -967,12 +1300,12 @@ theorem givesWay_device (sound : model.opensApart)
   | .dish radius height center =>
     have radius_pos : (0 : ℝ) < (radius : ℚ) := Rat.cast_pos.mpr radius.2
     have height_pos : (0 : ℝ) < (height : ℚ) := Rat.cast_pos.mpr height.2
-    exact Device.givesWay_of_convex convex_dishRegion isBounded_dishRegion
+    refine (Device.givesWay_of_convex convex_dishRegion isBounded_dishRegion
       ⟨WithLp.toLp 2 fun i => (center i : ℝ), by
         refine ⟨?_, ?_⟩
         · rw [sub_self, show planar 0 = 0 by ext j; fin_cases j <;> rfl, norm_zero]
           exact radius_pos
-        · simpa using height_pos⟩ fun _ => rfl
+        · simpa using height_pos⟩ fun _ => rfl).isFit
   | .chamber _ none _ _ | .substrate | .layout .. => simp [Shape.facesOneWay] at faces
 
 end Model

@@ -67,6 +67,9 @@ public import MicroSimulator.Flow.Stokes.Snug
 public import MicroSimulator.Flow.Stokes.Squeeze
 public import MicroSimulator.Flow.Stokes.Carried
 public import MicroSimulator.Flow.Stokes.Inside
+public import MicroSimulator.Flow.Stokes.Frame
+public import MicroSimulator.Flow.Stokes.Plates
+public import MicroSimulator.Flow.Stokes.Pushed
 public import MicroSimulator.Flow.Stokes.Tube
 public import MicroSimulator.Flow.Stokes.Viscous
 public import MicroSimulator.Flow.Stokes.WeakFlow
@@ -94,7 +97,10 @@ places some direction leads out of the fluid, `Stokes.Directions` and `Stokes.Si
 wherever each wall is entered from one side at most along every axis, and `Stokes.Blocks` reduces
 that, for a region made of boxes, to its corners.
 A device also has it if a motion of the device can be carried,
-`Stokes.Carried`, into one inside it that has it, `Stokes.Inside`.
+`Stokes.Carried`, into one inside it that has it, `Stokes.Inside`. So a port may be narrower than
+its wall: it has a frame, `Stokes.Frame`, a plate around the frame leaves a device in which the port
+is a whole end of the fluid, `Stokes.Plates`, and two nudges carry the motions there,
+`Stokes.Pushed`.
 
 `Shallow.Convergence` proves the same of the shallow solver. The velocities on the faces are
 extended linearly over the sites, `Resolved.Extend`, of any device that the grid fills,

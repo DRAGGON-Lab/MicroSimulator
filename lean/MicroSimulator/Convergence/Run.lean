@@ -309,7 +309,7 @@ include sound covered fluid tents T_pos course H_pos α_pos
 /-- **Runs are near when they begin.** -/
 private theorem isNearUntil_first {σ : ℝ} (lt : σ < start.t) :
     IsNearUntil axis inRange T c z H G α D₁ σ := by
-  have bounded := (givesWay_device (opensApart_of_isSound sound) fluid.faces).isBounded
+  have bounded := (isFit_device (opensApart_of_isSound sound) fluid.faces).isBounded
   obtain ⟨-, u, u_gt, C, steady⟩ := exists_steady (model := model) start.t
   obtain ⟨now, program, ⟨K, now_lipschitz⟩, -, -⟩ := exists_program_between u_gt steady
   obtain ⟨S, S_pos, c', z', stretch, same⟩ := exists_course_between sound inRange program covered
@@ -360,7 +360,7 @@ private theorem IsNearUntil.next {σ σ' : ℝ} (near : IsNearUntil axis inRange
     (steady : LipschitzOnWith C model.statement (Ioo σ σ')) :
     IsNearUntil axis inRange T c z H G α D₁ σ' := by
   have T_nonneg := T_pos.le
-  have bounded := (givesWay_device (opensApart_of_isSound sound) fluid.faces).isBounded
+  have bounded := (isFit_device (opensApart_of_isSound sound) fluid.faces).isBounded
   obtain ⟨now, program, ⟨K, now_lipschitz⟩, now_eq, now_first⟩ := exists_program_between lt steady
   -- the stretch of the course between the two jumps, and a little beyond
   let θ : ℝ := max σ start.t
@@ -519,7 +519,7 @@ theorem exists_run_near_signals {axis : ℕ → Fin 3} (sound : model.isSound)
             (∀ k, (∏ a, g.h a) * ∑ i,
               |record.c n k i - g.siteMean o (motion.c (n * Δt) k).fst i| ≤ ε) ∧
             ‖record.hear n - heardOf motion (n * Δt)‖ ≤ ε := by
-  have bounded := (givesWay_device (opensApart_of_isSound sound) fluid.faces).isBounded
+  have bounded := (isFit_device (opensApart_of_isSound sound) fluid.faces).isBounded
   have finite := model.device.isFiniteMeasure_volume bounded
   obtain ⟨weights, tents⟩ := exists_weights bounded start
   have course := isCourse_isSolution inRange sound tents covered bounded T_pos.le solves

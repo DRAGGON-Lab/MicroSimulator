@@ -34,7 +34,7 @@ variable {model : Model} {start : model.State} {limits : model.Limits} {reach T 
 /-- **What the theorem asks of a flow and of signals**, in a device that faces the axis `axis i`
 with its port `i`. -/
 structure HasPlainFluid (model : Model) (axis : ℕ → Fin 3) : Prop where
-  /-- each port faces one way -/
+  /-- its walls face one way, and its ports are straight or have frames -/
   faces : model.environment.device.facesOneWay
   /-- no port opens onto a reservoir -/
   alone : model.device.reservoirs = .none model.device.port
@@ -99,8 +99,8 @@ theorem exists_stretch_near {axis : ℕ → Fin 3} (sound : model.isSound) (cove
           (n < record.N → ∀ j, ‖record.fed (n + 1) j‖ ≤ G') := by
   obtain ⟨faces, alone, suits, lies⟩ := fluid
   have T_nonneg := T_pos.le
-  have gives := givesWay_device (opensApart_of_isSound sound) faces
-  have bounded := gives.isBounded
+  have fit := isFit_device (opensApart_of_isSound sound) faces
+  have bounded := fit.isBounded
   have senses := continuousOn_sensedOf sound inRange tents program course T_nonneg
   have hears : ContinuousOn (fun t => (sensedOf c z t).1) (Icc 0 T) := senses.fst
   have z_continuous : ContinuousOn z (Icc 0 T) := senses.snd
@@ -121,7 +121,7 @@ theorem exists_stretch_near {axis : ℕ → Fin 3} (sound : model.isSound) (cove
       (Finset.single_le_sum (f := fun k => |model.highest k|) (fun _ _ => abs_nonneg _)
         (Finset.mem_univ k)))⟩
   obtain ⟨q, q_nonneg, q_lt, B, B_nonneg, R₁, near⟩ := hearing.converges_to_jump (grip_eq ▸ suits)
-    gives.isTight alone
+    fit.isTight alone
       (fun _ => nonempty_solutes (opensApart_of_isSound sound) _) bounded finite_ports
         model.isCompact_port (fun _ _ => disjoint_ports sound) lies T_pos (G := G) (D₁ := D₁)
           H_pos (half_pos α_pos) Λ_nonneg

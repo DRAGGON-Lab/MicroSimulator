@@ -456,7 +456,7 @@ def trapped : Model where
 
 /-- It is snug, though walls meet at edges that point into the fluid. -/
 example : trapped.device.IsSnug trap.portAxes :=
-  (Model.givesWay_device (by decide +kernel) (by decide +kernel)).isSnug
+  (Model.isFit_device (by decide +kernel) (by decide +kernel)).isSnug
 
 /-- The document states a shallow flow, which slips along the walls. -/
 example : ∃ gap, trapped.grip = .slips gap :=
@@ -468,7 +468,7 @@ example : trapped.grip.Suits trapped.device trap.portAxes :=
 
 /-- And it is tight, so a signal in it is found by its balance. -/
 example : trapped.device.IsTight :=
-  (Model.givesWay_device (by decide +kernel) (by decide +kernel)).isTight
+  (Model.isFit_device (by decide +kernel) (by decide +kernel)).isTight
 
 /-- A channel with a round pillar in its middle, from the floor to the ceiling. -/
 def pillared : Document.Shape ⟨0, 0, 0, 1, 0⟩ :=
@@ -479,7 +479,31 @@ def pillared : Document.Shape ⟨0, 0, 0, 1, 0⟩ :=
 /-- It is snug, since the pillar stands apart from the sides. -/
 example : ({ trapped with environment := { device := pillared, media := nofun } } :
     Model).device.IsSnug pillared.portAxes :=
-  (Model.givesWay_device (by decide +kernel) (by decide +kernel)).isSnug
+  (Model.isFit_device (by decide +kernel) (by decide +kernel)).isSnug
+
+/-- A chamber with two ports that are narrower than the sides they stand in. One is in the middle
+of its side, and the other ends in a corner. -/
+def narrowed : Document.Shape ⟨0, 0, 0, 1, 0⟩ :=
+  .chamber [] (some { origin := ![1 / 2, 1 / 2, 0], shape := ![4, 2, 1] }) true
+    [{ side := ⟨0, false⟩, span := some (1 / 2, 3 / 2) },
+      { side := ⟨0, true⟩, span := some (0, 1) }]
+
+/-- The fluid does not go straight through them, but they have frames. So the device is snug. -/
+example : ({ trapped with environment := { device := narrowed, media := nofun } } :
+    Model).device.IsSnug narrowed.portAxes :=
+  (Model.isFit_device (by decide +kernel) (by decide +kernel)).isSnug
+
+/-- And it is tight. -/
+example : ({ trapped with environment := { device := narrowed, media := nofun } } :
+    Model).device.IsTight :=
+  (Model.isFit_device (by decide +kernel) (by decide +kernel)).isTight
+
+/-- A narrow port that a round pillar reaches does not pass. -/
+example : ¬(Document.Shape.chamber (names := ⟨0, 0, 0, 1, 0⟩)
+    [.cylinder ![0, 1, 0] ⟨1 / 4, by norm_num⟩ ⟨2, by norm_num⟩ false]
+      (some { origin := ![1 / 2, 1 / 2, 0], shape := ![4, 2, 1] }) true
+        [{ side := ⟨0, false⟩, span := some (1 / 2, 3 / 2) }]).facesOneWay := by
+  decide +kernel
 
 /-- A pillar that touches a side leaves a gap that ends in a cusp, and does not pass. -/
 example : ¬(Document.Shape.chamber (names := ⟨0, 0, 0, 1, 0⟩)

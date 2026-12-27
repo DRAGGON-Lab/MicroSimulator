@@ -248,7 +248,7 @@ theorem isTight_of_read (smooth : ContDiff ℝ ∞ ν) (compact : HasCompactSupp
     obtain ⟨ρ, stands⟩ := test.at_port
     filter_upwards [eventually_nhdsSet_iff_forall.mp (stands i) x x_mem] with y y_eq
     simpa [inside.alone, Reservoirs.none] using y_eq
-  obtain ⟨θ, θ_smooth, within, one, zero⟩ := exists_between
+  obtain ⟨θ, θ_smooth, within, one, zero⟩ := exists_share_between
     ((isClosed_tsupport φ).inter (isClosed_closure (s := inner.Ω))) closed
       (disjoint_left.mpr fun x x_mem x_B => by
         obtain ⟨i, x_port⟩ := meets x x_B x_mem.2

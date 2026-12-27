@@ -23,8 +23,8 @@ open scoped ContDiff ENNReal Gradient Manifold RealInnerProductSpace
 
 namespace MicroSimulator
 
-/-- **A smooth function between two closed sets**, one near the first and zero near the second. -/
-theorem exists_between {A B : Set ℝ³} (closed_A : IsClosed A) (closed_B : IsClosed B)
+/-- **A smooth share between two closed sets**, one near the first and zero near the second. -/
+theorem exists_share_between {A B : Set ℝ³} (closed_A : IsClosed A) (closed_B : IsClosed B)
     (apart : Disjoint A B) : ∃ θ : ℝ³ → ℝ, ContDiff ℝ ∞ θ ∧ (∀ x, 0 ≤ θ x ∧ θ x ≤ 1) ∧
       (∀ x ∈ A, ∀ᶠ y in 𝓝 x, θ y = 1) ∧ ∀ x ∈ B, ∀ᶠ y in 𝓝 x, θ y = 0 := by
   obtain ⟨θ, zero, one, within⟩ :=
@@ -80,7 +80,7 @@ include inside
 theorem exists_cut {K : Set ℝ³} (closed : IsClosed K) (off : Disjoint K (closure inner.wall)) :
     ∃ θ : ℝ³ → ℝ, ContDiff ℝ ∞ θ ∧ (∀ x, 0 ≤ θ x ∧ θ x ≤ 1) ∧
       (∀ x ∈ K, x ∈ closure inner.Ω → ∀ᶠ y in 𝓝 x, θ y = 1) ∧ ∀ x ∈ P, ∀ᶠ y in 𝓝 x, θ y = 0 := by
-  obtain ⟨θ, smooth, within, one, zero⟩ := exists_between (closed.inter isClosed_closure)
+  obtain ⟨θ, smooth, within, one, zero⟩ := exists_share_between (closed.inter isClosed_closure)
     inside.closed (disjoint_left.mpr fun x x_mem x_P =>
       disjoint_left.mp off x_mem.1 (inside.meets x x_P x_mem.2))
   exact ⟨θ, smooth, within, fun x x_mem x_closure => one x ⟨x_mem, x_closure⟩, zero⟩
