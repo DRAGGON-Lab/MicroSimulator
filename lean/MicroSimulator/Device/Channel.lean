@@ -3,6 +3,7 @@ module
 public import Mathlib.Analysis.Calculus.BumpFunction.FiniteDimension /- a smooth cutoff -/
 public import Mathlib.Analysis.Calculus.BumpFunction.InnerProduct /- balls of space -/
 public import Mathlib.Analysis.SpecialFunctions.SmoothTransition /- smoothTransition -/
+public import Mathlib.Geometry.Manifold.PartitionOfUnity /- smooth shares between closed sets -/
 public import Mathlib.MeasureTheory.Integral.DominatedConvergence /- limits of integrals -/
 public import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus /- slopes -/
 public import MicroSimulator.Device.Box /- Device.box, box_divergence -/
@@ -25,7 +26,7 @@ signals pass through it.
 @[expose] public section
 
 open MeasureTheory Set Filter Topology
-open scoped ContDiff Gradient RealInnerProductSpace
+open scoped ContDiff Gradient Manifold RealInnerProductSpace
 
 namespace MicroSimulator
 
@@ -43,6 +44,16 @@ theorem exists_cutoff {s : Set ℝ³} (bounded : Bornology.IsBounded s) :
     ⟨max R 1, max R 1 + 1, lt_max_of_lt_right one_pos, lt_add_one _⟩
   exact ⟨bump, bump.contDiff, bump.hasCompactSupport, fun x x_mem =>
     bump.eventuallyEq_one_of_mem_ball (Metric.ball_subset_ball (le_max_left _ _) (inside x_mem))⟩
+
+/-- **A smooth share between two closed sets**, one near the first and zero near the second. -/
+theorem exists_share_between {A B : Set ℝ³} (closed_A : IsClosed A) (closed_B : IsClosed B)
+    (apart : Disjoint A B) : ∃ θ : ℝ³ → ℝ, ContDiff ℝ ∞ θ ∧ (∀ x, 0 ≤ θ x ∧ θ x ≤ 1) ∧
+      (∀ x ∈ A, ∀ᶠ y in 𝓝 x, θ y = 1) ∧ ∀ x ∈ B, ∀ᶠ y in 𝓝 x, θ y = 0 := by
+  obtain ⟨θ, zero, one, within⟩ :=
+    exists_contMDiffMap_zero_one_nhds_of_isClosed (n := (⊤ : ℕ∞)) 𝓘(ℝ, ℝ³) closed_B closed_A
+      apart.symm
+  exact ⟨θ, θ.contMDiff.contDiff, within, eventually_nhdsSet_iff_forall.mp one,
+    eventually_nhdsSet_iff_forall.mp zero⟩
 
 /-- **Ramps.** Between two levels goes a smooth function that is constant near both ends and beyond
 them, and whose slope is bounded and tends to that of the straight line. -/

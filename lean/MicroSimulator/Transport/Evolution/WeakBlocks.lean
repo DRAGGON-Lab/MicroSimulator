@@ -108,14 +108,16 @@ private theorem inner_windowMean_sub [CompleteSpace X] {P : X →L[ℝ] X} {T : 
   ring_nf
 
 /-- **A law in the sense of integrals can be cut into blocks of time**, with states and what drives
-them as near those of the course as desired. What is allowed is closed and convex. -/
+them as near those of the course as desired. What is allowed is closed and convex, and what drives
+the blocks lies wherever what drives the course does. -/
 theorem exists_isCutInto [CompleteSpace X] {V : Submodule ℝ X} {P : X →L[ℝ] X} {K : Set X} {T κ : ℝ}
     {w r : ℝ → X} (T_pos : 0 < T) (w_square : MemLp w 2 (volume.restrict (Icc 0 T)))
     (r_square : MemLp r 2 (volume.restrict (Icc 0 T)))
     (continuous : ContinuousOn (fun t => P (w t)) (Icc 0 T))
     (law : ∀ φ ∈ V, Integrates T (fun t => ⟪P (w t), φ⟫) fun t => ⟪r t, φ⟫)
     (convex : Convex ℝ K) (closed : IsClosed K) (mem : ∀ᵐ t, t ∈ Icc 0 T → w t ∈ K)
-    (κ_pos : 0 < κ) : ∃ N ≥ 1, ∃ v R, IsCutInto N V P K T w r κ v R := by
+    {D : Submodule ℝ X} (D_closed : IsClosed (D : Set X)) (r_mem : ∀ᵐ t, t ∈ Icc 0 T → r t ∈ D)
+    (κ_pos : 0 < κ) : ∃ N ≥ 1, ∃ v R, IsCutInto N V P K T w r κ v R ∧ ∀ k < N, R k ∈ D := by
   obtain ⟨N₁, -, near⟩ := exists_windowMean_near firstWindow_le T_pos w_square κ_pos
   obtain ⟨N₂, -, near_next⟩ := exists_windowMean_near nextWindow_le T_pos w_square κ_pos
   obtain ⟨N₃, -, near_drive⟩ := exists_windowMean_near bothWindows_le T_pos r_square
@@ -157,8 +159,11 @@ theorem exists_isCutInto [CompleteSpace X] {V : Submodule ℝ X} {P : X →L[ℝ
       refine (steady _ (window_mem T_pos k_lt r_mem) _ (block_mem T_pos k_lt t_mem) ?_).le
       rw [Real.dist_eq]
       exact (abs_window_sub_le T_pos k_lt r_mem t_mem).trans_lt narrow
-  refine ⟨N, N_pos, v, R, fun k k_le => ?_, fun k k_lt φ φ_mem => ?_, near N (by omega), ?_, ?_,
-    fun k k_lt t t_mem => close firstWindow_le k_lt t_mem, fun k k_lt t t_mem => ?_⟩
+  refine ⟨N, N_pos, v, R, ⟨fun k k_le => ?_, fun k k_lt φ φ_mem => ?_, near N (by omega), ?_, ?_,
+    fun k k_lt t t_mem => close firstWindow_le k_lt t_mem, fun k k_lt t t_mem => ?_⟩,
+      fun k k_lt => D.smul_mem _ (D.convex.integral_mem D_closed
+        (ae_window bothWindows_le T_pos r_mem k_lt)
+          ((memLp_window bothWindows_le T_pos r_square k_lt).integrable one_le_two))⟩
   · rcases k_le.lt_or_eq with k_lt | rfl
     · exact square k k_lt firstWindow_le rfl
     · refine square N (k' := N - 1) (by omega) nextWindow_le ?_

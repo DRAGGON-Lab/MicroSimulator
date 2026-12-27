@@ -14,10 +14,9 @@ that are near those of the course which it is held against. At each step its por
 they do along the course. In the last step their levels may be those after a jump, since a step
 takes the levels that hold when it ends.
 
-The conditions on the flow and the signals are those of the engine's plain case,
-`Model.HasPlainFluid`. The flow may be resolved over the depth of the device or a shallow one,
-`Model.grip`. It may answer the cells or be what the ports drive, whatever the cells do. No port
-opens onto a reservoir.
+Of the device it is asked that its walls face one way and that its ports be straight or have frames,
+`Shape.facesOneWay`. The flow may be resolved over the depth of the device or a shallow one,
+`Model.grip`. It may answer the cells or be what the ports drive, whatever the cells do.
 -/
 
 @[expose] public section
@@ -30,18 +29,6 @@ namespace MicroSimulator.Model
 open Document MovingColony
 
 variable {model : Model} {start : model.State} {limits : model.Limits} {reach T : ℝ}
-
-/-- **What the theorem asks of a flow and of signals**, in a device that faces the axis `axis i`
-with its port `i`. -/
-structure HasPlainFluid (model : Model) (axis : ℕ → Fin 3) : Prop where
-  /-- its walls face one way, and its ports are straight or have frames -/
-  faces : model.environment.device.facesOneWay
-  /-- no port opens onto a reservoir -/
-  alone : model.device.reservoirs = .none model.device.port
-  /-- a motion that the walls admit is a limit of test velocities -/
-  suits : model.grip.Suits model.device axis
-  /-- the ports lie across their axes -/
-  lies : model.device.LiesAcross axis
 
 /-- What the ports hold follows what they state. -/
 private theorem abs_heldAt_sub_le (P P' : model.Settings) (n : ℕ) :
@@ -75,8 +62,9 @@ near what the program says, but for the levels in its last step, and if its grid
 are short, and its solves are exact enough, the numbers of its cells are within `ε` of those of the
 course at every step, and so are what they hear and each signal by amount. What a solve is given for
 the cells has a bound. -/
-theorem exists_stretch_near {axis : ℕ → Fin 3} (sound : model.isSound) (covered : model.isCovered)
-    (fluid : model.HasPlainFluid axis) (inRange : InRange limits reach start) (T_pos : 0 < T)
+theorem exists_stretch_near (sound : model.isSound) (covered : model.isCovered)
+    (faces : model.environment.device.facesOneWay) (inRange : InRange limits reach start)
+    (T_pos : 0 < T)
     [IsFiniteMeasure model.device.volume] {weights : Weights start model.device.volume}
     (tents : weights.AreTents) {now : ℝ → model.Statement} (program : IsProgram now)
     (steady : Continuous now) {a : ℝ}
@@ -87,20 +75,20 @@ theorem exists_stretch_near {axis : ℕ → Fin 3} (sound : model.isSound) (cove
     ∃ R G', ∀ ε > 0, ∃ d₀ > 0, ∀ᶠ alike in 𝓝 (Alike.self inRange), alike.HasRadii →
       ∀ {g : FluidGrid ℝ} {o : ℝ³} {behind : g.FluidSite → Direction → Behind g.FluidSite ℕ}
         {d Δt : ℝ} {record : Record alike.state g} {here : ℕ → model.Statement}, d ≤ d₀ →
-        IsRunBy record here axis o behind H G R α D₁ d Δt → record.N * Δt ≤ T →
+        IsRunBy record here o behind H G R α D₁ d Δt → record.N * Δt ≤ T →
         ‖record.Z 0 - z₀‖ ≤ d₀ →
-        (∀ k, (∏ a, g.h a) * ∑ i, |record.c 0 k i - g.siteMean o (c₀ k) i| ≤ d₀) →
+        (∀ k, g.off model.device o (record.c 0 k) (record.b 0 k) (c₀ k) ≤ d₀) →
         (∀ n, IsStated (here n)) →
         (∀ n < record.N, ‖(here n).1 - (now (a + n * Δt)).1‖ ≤ d₀) →
         (∀ n, n + 1 < record.N → ‖here (n + 1) - now (a + (n + 1 : ℕ) * Δt)‖ ≤ d₀) →
         ∀ n ≤ record.N, ‖record.Z n - z (n * Δt)‖ ≤ ε ∧
-          (∀ k, (∏ a, g.h a) * ∑ i, |record.c n k i - g.siteMean o (c (n * Δt) k).fst i| ≤ ε) ∧
+          (∀ k, g.off model.device o (record.c n k) (record.b n k) (c (n * Δt) k).fst ≤ ε) ∧
           ‖record.hear n - (sensedOf c z (n * Δt)).1‖ ≤ ε ∧
           (n < record.N → ∀ j, ‖record.fed (n + 1) j‖ ≤ G') := by
-  obtain ⟨faces, alone, suits, lies⟩ := fluid
   have T_nonneg := T_pos.le
   have fit := isFit_device (opensApart_of_isSound sound) faces
   have bounded := fit.isBounded
+  have suits := suits_device (opensApart_of_isSound sound) faces
   have senses := continuousOn_sensedOf sound inRange tents program course T_nonneg
   have hears : ContinuousOn (fun t => (sensedOf c z t).1) (Icc 0 T) := senses.fst
   have z_continuous : ContinuousOn z (Icc 0 T) := senses.snd
@@ -109,8 +97,9 @@ theorem exists_stretch_near {axis : ℕ → Fin 3} (sound : model.isSound) (cove
   obtain ⟨cells, z_eq, grip_eq, u_eq, stating_eq, P_eq, seen_eq, rod_eq, -, ζ_eq, give_eq,
     heard_eq, f_eq, μ_eq⟩ := exists_stirring sound bounded inRange T_nonneg
       (P := fun t => (now (a + t)).1) along.fst.continuousOn hears law
-  obtain ⟨hearing, p_eq, level_eq, spreads_eq, near_eq, releases_eq, takes_eq, loses_eq, follow⟩ :=
-    exists_hearing sound bounded alone inRange T_nonneg tents program
+  obtain ⟨hearing, p_eq, level_eq, spreads_eq, near_eq, releases_eq, takes_eq, loses_eq, feed_eq,
+    follow⟩ :=
+    exists_hearing sound covered bounded inRange T_nonneg tents program
       along.continuousOn course cells z_eq u_eq heard_eq
   -- the levels lie between zero and the highest
   let Λ : ℝ := ∑ k, |model.highest k|
@@ -121,10 +110,10 @@ theorem exists_stretch_near {axis : ℕ → Fin 3} (sound : model.isSound) (cove
       (Finset.single_le_sum (f := fun k => |model.highest k|) (fun _ _ => abs_nonneg _)
         (Finset.mem_univ k)))⟩
   obtain ⟨q, q_nonneg, q_lt, B, B_nonneg, R₁, near⟩ := hearing.converges_to_jump (grip_eq ▸ suits)
-    fit.isTight alone
+    fit.isTight (areApart (opensApart_of_isSound sound))
       (fun _ => nonempty_solutes (opensApart_of_isSound sound) _) bounded finite_ports
-        model.isCompact_port (fun _ _ => disjoint_ports sound) lies T_pos (G := G) (D₁ := D₁)
-          H_pos (half_pos α_pos) Λ_nonneg
+        model.isCompact_port (fun _ _ => disjoint_ports sound) fit.liesAcross T_pos (G := G)
+          (D₁ := D₁) H_pos (half_pos α_pos) Λ_nonneg
   -- the numbers and what is heard have a bound
   obtain ⟨A, s_le⟩ := isCompact_Icc.exists_bound_of_continuousOn senses
   let M : ℝ := A + cells.r
@@ -232,7 +221,7 @@ theorem exists_stretch_near {axis : ℕ → Fin 3} (sound : model.isSound) (cove
         exact ((abs_heldAt_sub_le _ _ i).trans close).trans
           ((min_le_left _ _).trans (min_le_right _ _))
   obtain ⟨grid, D, sounds⟩ := run.sounds (d' := d') (Λ := Λ) same spreads_eq near_eq releases_eq
-    takes_eq loses_eq δ_pos.le (by linarith) (by linarith) (d_le.trans to_α) lasts
+    takes_eq loses_eq feed_eq δ_pos.le (by linarith) (by linarith) (d_le.trans to_α) lasts
     (soundsNear same) within within'
     (fun k => by
       rw [p_eq]

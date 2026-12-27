@@ -98,6 +98,24 @@ theorem pair_combine (test : device.IsTestSolute level φ) (test' : device.IsTes
     rw [fderiv_add (first.const_smul a) (second.const_smul b), fderiv_const_smul first,
       fderiv_const_smul second, map_add, map_smul, map_smul]
 
+/-- **A sum of multiples of test fields** is a test field, and its pair is the sum of theirs. -/
+theorem exists_sum {ι : Type*} (s : Finset ι) (a : ι → ℝ) {stand : ι → σ → ℝ} {f : ι → ℝ³ → ℝ}
+    (test : ∀ i, device.IsTestSolute (stand i) (f i)) :
+    ∃ sum : device.IsTestSolute (∑ i ∈ s, a i • stand i) (∑ i ∈ s, a i • f i),
+      sum.pair = ∑ i ∈ s, a i • (test i).pair := by
+  classical
+  have none : device.IsTestSolute 0 0 :=
+    .of_const (c := 0) contDiff_const .zero fun _ => .of_forall fun _ => rfl
+  refine Finset.induction_on s ⟨none, (none.eq_pair (c := 0) (Lp.coeFn_zero _ _ _) ?_).symm⟩
+    fun i s i_notMem ⟨sum, same⟩ => ?_
+  · refine (Lp.coeFn_zero _ _ _).trans (.of_forall fun x => ?_)
+    simp [gradient]
+  · simp only [Finset.sum_insert i_notMem, ← same]
+    have both := (test i).combine sum (a i) 1
+    have pair := (test i).pair_combine sum (a i) 1
+    simp only [one_smul] at both pair
+    exact ⟨both, pair⟩
+
 /-- A test field is bounded. -/
 theorem exists_abs_le (test : device.IsTestSolute level φ) :
     ∃ B, ∀ᵐ x ∂device.volume, |test.pair.fst x| ≤ B := by

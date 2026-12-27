@@ -287,7 +287,7 @@ private theorem sq_le_four {y p q r t : ℝ} (le : |y| ≤ p + q + r + t) :
     sq_nonneg (q - t), sq_nonneg (r - t)]
 
 /-- By volume there are no more sites than the device holds. -/
-private theorem prod_mul_card_le {P : σ → ℝ} {held : g.shape.Face → ℝ}
+theorem prod_mul_card_le {P : σ → ℝ} {held : g.shape.Face → ℝ}
     (laid : g.IsLaidOver o device axis P held) (bounded : Bornology.IsBounded device.Ω)
     (h_pos : ∀ a, 0 < g.h a) :
     (∏ a, g.h a) * Fintype.card g.FluidSite ≤ volume.real device.Ω := by

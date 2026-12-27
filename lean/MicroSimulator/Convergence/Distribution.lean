@@ -27,19 +27,19 @@ namespace MicroSimulator.Model
 open Document
 
 variable {model : Model} {limits : model.Limits} {start : model.State}
-  {axis : ℕ → Fin 3} {H G α D₁ T : ℝ}
+  {H G α D₁ T : ℝ}
 
 /-- **Almost all runs approach the state that the model reaches with their draws**, if almost all
 histories are clean. The errors of the runs go to zero, and the laws hold for readings up to any
 bound `R`, once a run is fine enough. -/
-theorem Runs.ae_tendsto (plain : model.IsPlain axis) (H_pos : 0 < H) (α_pos : 0 < α)
+theorem Runs.ae_tendsto (plain : model.IsPlain) (H_pos : 0 < H) (α_pos : 0 < α)
     (inRange : ∃ reach, InRange limits reach start)
     {outcome : Draws model.names.Chance → model.State}
     (clean : ∀ᵐ draws ∂Draws.law, ∃ n, Path draws T True start n (outcome draws))
     {now : ℕ → Moment model} (near : Tendsto now atTop (Moment.near limits start))
     {run : ℕ → Draws model.names.Chance → Moment model}
     (runs : ∀ᵐ draws ∂Draws.law, ∀ R, ∀ᶠ j in atTop, ∃ m,
-      Runs limits draws axis H G R α D₁ T (now j) m (run j draws)) :
+      Runs limits draws H G R α D₁ T (now j) m (run j draws)) :
     ∀ᵐ draws ∂Draws.law,
       Tendsto (fun j => run j draws) atTop (Moment.near limits (outcome draws)) := by
   filter_upwards [clean, runs] with draws ⟨n, path⟩ runs V V_mem
@@ -52,14 +52,14 @@ theorem Runs.ae_tendsto (plain : model.IsPlain axis) (H_pos : 0 < H) (α_pos : 0
 
 /-- **The expected value of what is observed of the runs approaches that of the model**, for a
 bounded observation `f` of runs that approaches the observation `g` of a state near it. -/
-theorem Runs.tendsto_integral (plain : model.IsPlain axis) (H_pos : 0 < H) (α_pos : 0 < α)
+theorem Runs.tendsto_integral (plain : model.IsPlain) (H_pos : 0 < H) (α_pos : 0 < α)
     (inRange : ∃ reach, InRange limits reach start)
     {outcome : Draws model.names.Chance → model.State}
     (clean : ∀ᵐ draws ∂Draws.law, ∃ n, Path draws T True start n (outcome draws))
     {now : ℕ → Moment model} (near : Tendsto now atTop (Moment.near limits start))
     {run : ℕ → Draws model.names.Chance → Moment model}
     (runs : ∀ᵐ draws ∂Draws.law, ∀ R, ∀ᶠ j in atTop, ∃ m,
-      Runs limits draws axis H G R α D₁ T (now j) m (run j draws))
+      Runs limits draws H G R α D₁ T (now j) m (run j draws))
     {f : Moment model → ℝ} {g : model.State → ℝ} {C : ℝ} (bounded : ∀ now, |f now| ≤ C)
     (measurable : ∀ j, AEStronglyMeasurable (fun draws => f (run j draws)) Draws.law)
     (continuous : ∀ᵐ draws ∂Draws.law,
@@ -77,14 +77,14 @@ theorem Runs.tendsto_integral (plain : model.IsPlain axis) (H_pos : 0 < H) (α_p
 /-- **The same for runs with draws of their own**, out of which each makes the waits `waits j`.
 These have the distribution of the draws of the model, as those have that a run makes out of what it
 draws in every step. -/
-theorem Runs.tendsto_integral_of_steps (plain : model.IsPlain axis) (H_pos : 0 < H)
+theorem Runs.tendsto_integral_of_steps (plain : model.IsPlain) (H_pos : 0 < H)
     (α_pos : 0 < α) (inRange : ∃ reach, InRange limits reach start)
     {outcome : Draws model.names.Chance → model.State}
     (clean : ∀ᵐ draws ∂Draws.law, ∃ n, Path draws T True start n (outcome draws))
     {now : ℕ → Moment model} (near : Tendsto now atTop (Moment.near limits start))
     {run : ℕ → Draws model.names.Chance → Moment model}
     (runs : ∀ᵐ draws ∂Draws.law, ∀ R, ∀ᶠ j in atTop, ∃ m,
-      Runs limits draws axis H G R α D₁ T (now j) m (run j draws))
+      Runs limits draws H G R α D₁ T (now j) m (run j draws))
     {f : Moment model → ℝ} {g : model.State → ℝ} {C : ℝ} (bounded : ∀ now, |f now| ≤ C)
     (measurable : ∀ j, AEStronglyMeasurable (fun draws => f (run j draws)) Draws.law)
     (continuous : ∀ᵐ draws ∂Draws.law,

@@ -513,11 +513,27 @@ example : ¬(Document.Shape.chamber (names := ⟨0, 0, 0, 1, 0⟩)
 
 /-- Cells in open space without signals are alone, so their document is of the plain kind,
 and its runs converge. -/
-example (axis : ℕ → Fin 3) :
-    ({ trapped with environment := { media := nofun } } : Model).IsPlain axis where
+example : ({ trapped with environment := { media := nofun } } : Model).IsPlain where
   sound := by decide +kernel
   covered := by decide +kernel
-  fluid crowd := absurd (by decide +kernel) crowd
+  faces crowd := absurd (by decide +kernel) crowd
+
+/-- The trap with a reservoir behind its first port, which is fed. -/
+def refilled : Model :=
+  { trapped with environment := {
+      device := .chamber
+        [.box ![0, 3 / 2, 0] ![⟨1, one_pos⟩, ⟨1 / 2, by norm_num⟩, ⟨1, one_pos⟩] false,
+          .box ![3, 3 / 2, 0] ![⟨1, one_pos⟩, ⟨1 / 2, by norm_num⟩, ⟨1, one_pos⟩] false]
+        (some { origin := ![1 / 2, 1 / 2, 0], shape := ![4, 2, 1] }) true
+        [{ side := ⟨0, false⟩, reservoir := some 0 }, { side := ⟨0, true⟩ }]
+      reservoirs := [{ volume := ⟨10, by norm_num⟩, feedFlow := 1 }]
+      media := nofun } }
+
+/-- The runs of this document converge as well, corners, flow, and reservoir included. -/
+example : refilled.IsPlain where
+  sound := by decide +kernel
+  covered := by decide +kernel
+  faces _ := by decide +kernel
 
 /-- A closed box, two long along each axis. -/
 noncomputable def sealed : Device Empty := .box 0 (fun _ => 2) nofun nofun
@@ -776,11 +792,14 @@ theorem absent_isDrivenSignal : sealed.IsDrivenSignal 1 0 (fun _ => nofun) (fun 
     exact (abs_eq_zero.mpr none).le
   law := absent_isWeakLaw
   carries := .of_forall fun _ _ => by
-    filter_upwards [MeasureTheory.Lp.coeFn_zero ℝ 2 sealed.volume,
-      MeasureTheory.Lp.coeFn_zero ℝ³ 2 sealed.volume] with x value slope
+    filter_upwards [MeasureTheory.ae_mono sealed.restrict_le_volume
+      (MeasureTheory.Lp.coeFn_zero ℝ 2 sealed.volume), MeasureTheory.ae_mono
+        sealed.restrict_le_volume (MeasureTheory.Lp.coeFn_zero ℝ³ 2 sealed.volume)]
+          with x value slope
     have none : ((0 : sealed.SoluteField).snd : ℝ³ → ℝ³) x = 0 := slope
     have none' : ((0 : sealed.SoluteField).fst : ℝ³ → ℝ) x = 0 := value
     simp only [none, none', zero_smul, smul_zero, sub_zero]
+  levels := .of_forall fun _ _ => sealed.levelFields.zero_mem
   continuous_u := continuousOn_const
   continuous_𝒟 := continuousOn_const
 
@@ -793,6 +812,7 @@ noncomputable example : Hearing stillCell where
   near _ _ _ := 1 / 8
   releases _ _ _ _ := 0
   takes _ _ h c := h c ()
+  feed _ _ := 0
   loses _ _ _ _ := 1
   rate := 1
   most := 0
@@ -808,8 +828,11 @@ noncomputable example : Hearing stillCell where
       change 1 / 8 * ((0 : sealed.SoluteField).fst : ℝ³ → ℝ) x = 0
       rw [show ((0 : sealed.SoluteField).fst : ℝ³ → ℝ) x = 0 from none, mul_zero])]
     simp [stillCell]
+  fed _ _ _ j j_mem := absurd j_mem (Finset.notMem_empty j)
+  overflow_nonneg _ _ j j_mem := absurd j_mem (Finset.notMem_empty j)
   made _ _ _ := by
-    filter_upwards [MeasureTheory.Lp.coeFn_zero ℝ 2 sealed.volume] with x value
+    filter_upwards [MeasureTheory.ae_mono sealed.restrict_le_volume
+      (MeasureTheory.Lp.coeFn_zero ℝ 2 sealed.volume)] with x value
     have none : ((0 : sealed.SoluteField).fst : ℝ³ → ℝ) x = 0 := value
     simp only [madeBy, none, mul_zero, sub_zero]
   near_measurable _ _ _ := MeasureTheory.aestronglyMeasurable_const

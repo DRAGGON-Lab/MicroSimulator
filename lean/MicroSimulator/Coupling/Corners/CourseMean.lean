@@ -7,10 +7,12 @@ public import Mathlib.MeasureTheory.Integral.IntervalAverage /- ⨍ -/
 # The mean of a smooth course over a step
 
 What drives a smooth course is its rate together with its flux, a course of square-integrable
-fields. Over a step its mean is one such field, whose value is the remainder of the course and
-whose gradient is the mean flux, `coeFn_mean_drive`. So what a step of a scheme meets of the course
-is near the mean of what drives a signal, by the distance of the two in the space of fields. The
-square of a mean is at most the mean of the squares, `norm_mean_sq_le`.
+fields. Over a step its mean is one such field. In the fluid its value is the remainder of the
+course and its gradient the mean flux, `coeFn_mean_drive`. In a reservoir its value is the rate of
+the course there less what the mean flux brings through the ports, `mean_drive_mouth`. So what a
+step of a scheme meets of the course is near the mean of what drives a signal, by the distance of
+the two in the space of fields. The square of a mean is at most the mean of the squares,
+`norm_mean_sq_le`.
 -/
 
 @[expose] public section
@@ -44,55 +46,15 @@ namespace Device.SmoothCourse
 variable {σ ι κ : Type*} [Fintype ι] [Fintype κ] {device : Device σ}
   (course : device.SmoothCourse ι κ) {t₀ t₁ : ℝ}
 
-omit [Fintype ι] in
-/-- The mean flux with its divergence is the mean of the fluxes. -/
-private theorem exists_test_flux (t₀ t₁ : ℝ) :
-    ∃ test : device.IsTestFlux (course.fluxOver t₀ t₁),
-      test.pair = ∑ b, ((∫ t in t₀..t₁, course.share b t) / (t₁ - t₀)) •
-        (course.testFlux b).pair := by
-  let θ (b : κ) : ℝ := (∫ t in t₀..t₁, course.share b t) / (t₁ - t₀)
-  refine ⟨course.isTestFlux_fluxOver t₀ t₁, (WithLp.equiv 2 _).injective
-    (Prod.ext (Lp.ext ?_) (Lp.ext ?_))⟩
-  · have sum := Lp.coeFn_finsetSum Finset.univ fun b => θ b • (course.testFlux b).pair.fst
-    have parts := ae_all_iff.mpr fun b => Lp.coeFn_smul (θ b) (course.testFlux b).pair.fst
-    have values := ae_all_iff.mpr fun b => (course.testFlux b).memLp_div.coeFn_toLp
-    filter_upwards [(course.isTestFlux_fluxOver t₀ t₁).memLp_div.coeFn_toLp, sum, parts, values]
-      with x h₁ h₂ h₃ h₄
-    have slope := HasFDerivAt.sum fun b (_ : b ∈ Finset.univ) =>
-      ((course.testFlux b).smooth.differentiable (by simp) x).hasFDerivAt.const_smul (θ b)
-    have value : div (course.fluxOver t₀ t₁) x = ∑ b, θ b * div (course.flux b) x := by
-      unfold div fluxOver
-      rw [slope.fderiv]
-      simp only [_root_.sum_apply, _root_.smul_apply, WithLp.ofLp_sum, Finset.sum_apply,
-        PiLp.smul_apply, smul_eq_mul, Finset.mul_sum]
-      exact Finset.sum_comm
-    refine h₁.trans (value.trans (Eq.trans ?_ (congrArg (fun F : Lp ℝ 2 device.volume => F x)
-      (map_sum device.fieldValue _ _)).symm))
-    refine Eq.trans ?_ h₂.symm
-    rw [Finset.sum_apply]
-    refine Finset.sum_congr rfl fun b _ => ?_
-    rw [h₃ b, Pi.smul_apply]
-    exact congrArg (θ b * ·) (h₄ b).symm
-  · have sum := Lp.coeFn_finsetSum Finset.univ fun b => θ b • (course.testFlux b).pair.snd
-    have parts := ae_all_iff.mpr fun b => Lp.coeFn_smul (θ b) (course.testFlux b).pair.snd
-    have values := ae_all_iff.mpr fun b => (course.testFlux b).memLp.coeFn_toLp
-    filter_upwards [(course.isTestFlux_fluxOver t₀ t₁).memLp.coeFn_toLp, sum, parts, values]
-      with x h₁ h₂ h₃ h₄
-    refine h₁.trans (Eq.trans ?_ (congrArg (fun F : Lp ℝ³ 2 device.volume => F x)
-      (map_sum device.fieldSlope _ _)).symm)
-    refine Eq.trans ?_ h₂.symm
-    rw [Finset.sum_apply, fluxOver, Finset.sum_apply]
-    refine Finset.sum_congr rfl fun b _ => ?_
-    rw [h₃ b, Pi.smul_apply, Pi.smul_apply]
-    exact congrArg (θ b • ·) (h₄ b).symm
-
-/-- **The mean of what drives the course** over a step is its remainder with its mean flux. -/
-theorem coeFn_mean_drive (later : t₀ < t₁) :
-    (⨍ t in t₀..t₁, course.rate t + course.current t).fst =ᵐ[device.volume]
-        course.remainderOver t₀ t₁ ∧
-      (⨍ t in t₀..t₁, course.rate t + course.current t).snd =ᵐ[device.volume]
-        course.fluxOver t₀ t₁ := by
-  obtain ⟨test, pair⟩ := course.exists_test_flux t₀ t₁
+/-- The mean of what drives the course is the change of its state with the mean flux. -/
+private theorem exists_mean_drive (later : t₀ < t₁) :
+    ∃ (test : device.IsTestFlux (course.fluxOver t₀ t₁))
+      (test₀ : device.IsTestSolute (∑ a, course.weight a t₀ • course.stand a) (course.value t₀))
+      (test₁ : device.IsTestSolute (∑ a, course.weight a t₁ • course.stand a) (course.value t₁)),
+      ⨍ t in t₀..t₁, course.rate t + course.current t =
+        (t₁ - t₀)⁻¹ • device.flat (test₁.pair - test₀.pair) + test.pair := by
+  obtain ⟨test, pair⟩ := IsTestFlux.exists_sum Finset.univ
+    (fun b => (∫ t in t₀..t₁, course.share b t) / (t₁ - t₀)) course.testFlux
   obtain ⟨test₀, pair₀⟩ := course.exists_test_value t₀
   obtain ⟨test₁, pair₁⟩ := course.exists_test_value t₁
   obtain ⟨L, lipschitz⟩ := course.lipschitz
@@ -121,9 +83,8 @@ theorem coeFn_mean_drive (later : t₀ < t₁) :
     refine Finset.sum_congr rfl fun b _ => ?_
     rw [intervalIntegral.integral_smul_const, smul_smul,
       mul_div_cancel₀ _ (sub_pos.mpr later).ne']
-  have whole : ⨍ t in t₀..t₁, course.rate t + course.current t =
-      (t₁ - t₀)⁻¹ • device.flat (test₁.pair - test₀.pair) + test.pair := by
-    have one : IntervalIntegrable course.rate MeasureTheory.volume t₀ t₁ :=
+  refine ⟨test, test₀, test₁, ?_⟩
+  · have one : IntervalIntegrable course.rate MeasureTheory.volume t₀ t₁ :=
       (IntervalIntegrable.sum Finset.univ fun a _ => times (line a).intervalIntegrable_deriv
         (WithLp.toLp 2 ((course.test a).pair.fst, 0))).congr fun t _ => by
           simp [SmoothCourse.rate, Finset.sum_apply]
@@ -133,24 +94,64 @@ theorem coeFn_mean_drive (later : t₀ < t₁) :
           simp [SmoothCourse.current, Finset.sum_apply]
     rw [interval_average_eq, intervalIntegral.integral_add one two, rate, current, smul_add,
       inv_smul_smul₀ (sub_pos.mpr later).ne']
+    rfl
+
+/-- **The value of the mean of what drives the course**: the rate of the course and the drain of
+the mean flux. -/
+private theorem coeFn_mean_drive_fst (later : t₀ < t₁) :
+    (⨍ t in t₀..t₁, course.rate t + course.current t).fst =ᵐ[device.volume] fun x =>
+      (course.value t₁ x - course.value t₀ x) / (t₁ - t₀) +
+        device.drain (course.fluxOver t₀ t₁) x := by
+  obtain ⟨test, test₀, test₁, whole⟩ := course.exists_mean_drive later
   rw [whole]
+  filter_upwards [Lp.coeFn_add ((t₁ - t₀)⁻¹ • (test₁.pair.fst - test₀.pair.fst)) test.pair.fst,
+    Lp.coeFn_smul (t₁ - t₀)⁻¹ (test₁.pair.fst - test₀.pair.fst),
+    Lp.coeFn_sub test₁.pair.fst test₀.pair.fst, test₁.memLp.coeFn_toLp, test₀.memLp.coeFn_toLp,
+    test.memLp_drain.coeFn_toLp] with x h₁ h₂ h₃ h₄ h₅ h₆
+  have h₄ : test₁.pair.fst x = _ := h₄
+  have h₅ : test₀.pair.fst x = _ := h₅
+  have h₆ : test.pair.fst x = _ := h₆
+  refine h₁.trans ?_
+  rw [Pi.add_apply, h₂, Pi.smul_apply, h₃, Pi.sub_apply, h₄, h₅, h₆, smul_eq_mul]
+  ring
+
+/-- **The mean of what drives the course** over a step is, in the fluid, its remainder with its mean
+flux. -/
+theorem coeFn_mean_drive (later : t₀ < t₁) :
+    (⨍ t in t₀..t₁, course.rate t + course.current t).fst =ᵐ[
+        MeasureTheory.volume.restrict device.Ω] course.remainderOver t₀ t₁ ∧
+      (⨍ t in t₀..t₁, course.rate t + course.current t).snd =ᵐ[
+        MeasureTheory.volume.restrict device.Ω] course.fluxOver t₀ t₁ := by
+  have measurable := device.open_Ω.measurableSet
   constructor
-  · filter_upwards [Lp.coeFn_add ((t₁ - t₀)⁻¹ • (test₁.pair.fst - test₀.pair.fst)) test.pair.fst,
-      Lp.coeFn_smul (t₁ - t₀)⁻¹ (test₁.pair.fst - test₀.pair.fst),
-      Lp.coeFn_sub test₁.pair.fst test₀.pair.fst, test₁.memLp.coeFn_toLp, test₀.memLp.coeFn_toLp,
-      test.memLp_div.coeFn_toLp] with x h₁ h₂ h₃ h₄ h₅ h₆
-    have h₄ : test₁.pair.fst x = _ := h₄
-    have h₅ : test₀.pair.fst x = _ := h₅
-    have h₆ : test.pair.fst x = _ := h₆
-    refine h₁.trans ?_
-    rw [Pi.add_apply, h₂, Pi.smul_apply, h₃, Pi.sub_apply, h₄, h₅, h₆, remainderOver, smul_eq_mul]
-    ring
-  · filter_upwards [Lp.coeFn_add ((t₁ - t₀)⁻¹ • (0 : Lp ℝ³ 2 device.volume)) test.pair.snd,
-      test.memLp.coeFn_toLp, Lp.coeFn_smul (t₁ - t₀)⁻¹ (0 : Lp ℝ³ 2 device.volume),
-      Lp.coeFn_zero ℝ³ 2 device.volume] with x h₁ h₂ h₃ h₄
+  · filter_upwards [ae_mono device.restrict_le_volume (course.coeFn_mean_drive_fst later),
+      ae_restrict_mem measurable] with x same x_mem
+    rw [same, drain_of_mem x_mem, remainderOver]
+  · obtain ⟨test, test₀, test₁, whole⟩ := course.exists_mean_drive later
+    rw [whole]
+    filter_upwards [ae_restrict_mem measurable, ae_mono device.restrict_le_volume
+      (Lp.coeFn_add ((t₁ - t₀)⁻¹ • (0 : Lp ℝ³ 2 device.volume)) test.pair.snd),
+      ae_mono device.restrict_le_volume test.memLp_inside.coeFn_toLp,
+      ae_mono device.restrict_le_volume
+        (Lp.coeFn_smul (t₁ - t₀)⁻¹ (0 : Lp ℝ³ 2 device.volume)),
+      ae_mono device.restrict_le_volume (Lp.coeFn_zero ℝ³ 2 device.volume)]
+        with x x_mem h₁ h₂ h₃ h₄
     have h₂ : test.pair.snd x = _ := h₂
     refine h₁.trans ?_
-    rw [Pi.add_apply, h₂, h₃, Pi.smul_apply, h₄, Pi.zero_apply, smul_zero, zero_add]
+    rw [Pi.add_apply, h₂, h₃, Pi.smul_apply, h₄, Pi.zero_apply, smul_zero, zero_add,
+      indicator_of_mem x_mem]
+
+/-- **In a reservoir** it is the rate of the course there, less what the mean flux brings. -/
+theorem mean_drive_mouth (apart : device.reservoirs.AreApart) (later : t₀ < t₁) {j : ℕ}
+    (j_mem : j ∈ device.reservoirs.held) :
+    (⨍ t in t₀..t₁, course.rate t + course.current t).fst (device.reservoirs.mouth j) =
+      (course.value t₁ (device.reservoirs.mouth j) -
+        course.value t₀ (device.reservoirs.mouth j)) / (t₁ - t₀) -
+          (device.reservoirs.size j : ℝ)⁻¹ * device.passes j (course.fluxOver t₀ t₁) := by
+  rw [device.reservoirs.of_ae_measure (ae_mono (Measure.le_add_left le_rfl)
+    (course.coeFn_mean_drive_fst later)) j_mem]
+  beta_reduce
+  rw [drain_mouth apart j_mem, ← sub_eq_add_neg]
 
 end Device.SmoothCourse
 

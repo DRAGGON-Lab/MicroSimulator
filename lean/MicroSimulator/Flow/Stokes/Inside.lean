@@ -1,6 +1,6 @@
 module
 
-public import Mathlib.Geometry.Manifold.PartitionOfUnity /- smooth functions between closed sets -/
+public import MicroSimulator.Device.Channel /- exists_share_between -/
 public import MicroSimulator.Flow.Stokes.Carried /- carried, carriedSlope -/
 
 /-!
@@ -19,19 +19,9 @@ is near what is carried.
 @[expose] public section
 
 open MeasureTheory Set Filter Topology
-open scoped ContDiff ENNReal Gradient Manifold RealInnerProductSpace
+open scoped ContDiff ENNReal Gradient RealInnerProductSpace
 
 namespace MicroSimulator
-
-/-- **A smooth share between two closed sets**, one near the first and zero near the second. -/
-theorem exists_share_between {A B : Set ℝ³} (closed_A : IsClosed A) (closed_B : IsClosed B)
-    (apart : Disjoint A B) : ∃ θ : ℝ³ → ℝ, ContDiff ℝ ∞ θ ∧ (∀ x, 0 ≤ θ x ∧ θ x ≤ 1) ∧
-      (∀ x ∈ A, ∀ᶠ y in 𝓝 x, θ y = 1) ∧ ∀ x ∈ B, ∀ᶠ y in 𝓝 x, θ y = 0 := by
-  obtain ⟨θ, zero, one, within⟩ :=
-    exists_contMDiffMap_zero_one_nhds_of_isClosed (n := (⊤ : ℕ∞)) 𝓘(ℝ, ℝ³) closed_B closed_A
-      apart.symm
-  exact ⟨θ, θ.contMDiff.contDiff, within, eventually_nhdsSet_iff_forall.mp one,
-    eventually_nhdsSet_iff_forall.mp zero⟩
 
 /-- **What is small in one set** and nothing in the rest of a larger one is small in that. -/
 theorem eLpNorm_le_of_zero {A B : Set ℝ³} (measurable : MeasurableSet A)

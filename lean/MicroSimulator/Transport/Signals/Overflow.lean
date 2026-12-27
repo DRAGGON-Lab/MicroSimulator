@@ -172,6 +172,27 @@ theorem _root_.MicroSimulator.Reservoirs.AreApart.injOn (apart : device.reservoi
 noncomputable def drawnFrom (u : Lp ℝ³ 2 device.volume) (j : ℕ) : ℝ :=
   -((device.reservoirs.size j : ℝ)⁻¹ * ⟪(device.plug j).snd, u⟫)
 
+/-- **What runs over from a reservoir** in a flow, for each unit of its volume. -/
+noncomputable def overflowFrom (u : Lp ℝ³ 2 device.volume) (j : ℕ) : ℝ :=
+  device.reservoirs.renewal j - drawnFrom u j
+
+/-- It follows the flow. -/
+theorem exists_overflowFrom_sub_le : ∃ K ≥ 0, ∀ u u' : Lp ℝ³ 2 device.volume,
+    ∀ j ∈ device.reservoirs.held, |overflowFrom u j - overflowFrom u' j| ≤ K * ‖u - u'‖ := by
+  let K (j : ℕ) : ℝ := (device.reservoirs.size j : ℝ)⁻¹ * ‖(device.plug j).snd‖
+  have K_nonneg (j) : 0 ≤ K j := by positivity
+  refine ⟨∑ j ∈ device.reservoirs.held, K j, Finset.sum_nonneg fun j _ => K_nonneg j,
+    fun u u' j j_mem => ?_⟩
+  have same : overflowFrom u j - overflowFrom u' j =
+      (device.reservoirs.size j : ℝ)⁻¹ * ⟪(device.plug j).snd, u - u'⟫ := by
+    rw [inner_sub_right, overflowFrom, overflowFrom, drawnFrom, drawnFrom]
+    ring
+  rw [same, abs_mul, abs_of_nonneg (by positivity : (0 : ℝ) ≤ (device.reservoirs.size j : ℝ)⁻¹)]
+  refine (mul_le_mul_of_nonneg_left (abs_real_inner_le_norm _ _) (by positivity)).trans ?_
+  rw [← mul_assoc]
+  exact mul_le_mul_of_nonneg_right (Finset.single_le_sum (fun j _ => K_nonneg j) j_mem)
+    (norm_nonneg _)
+
 variable (device) in
 /-- **Values at the mouths** of the reservoirs: at each the value `a j`, and elsewhere zero. -/
 noncomputable def atMouths (a : ℕ → ℝ) (x : ℝ³) : ℝ :=
@@ -195,29 +216,35 @@ theorem coeFn_sum_spot (a : ℕ → ℝ) :
     rw [sum, Pi.add_apply, rest, scaled, Pi.smul_apply, spot, Finset.sum_insert j_notMem,
       smul_eq_mul]
 
+/-- They are zero in the fluid. -/
+theorem atMouths_of_mem (a : ℕ → ℝ) {x : ℝ³} (x_mem : x ∈ device.Ω) : device.atMouths a x = 0 :=
+  Finset.sum_eq_zero fun j j_mem => by
+    obtain ⟨i, mem⟩ := device.reservoirs.mouth_mem j j_mem
+    have ne : x ≠ device.reservoirs.mouth j :=
+      (disjoint_interior_frontier (s := device.Ω)).ne_of_mem
+        (device.open_Ω.interior_eq.symm ▸ x_mem) (device.port_subset i mem)
+    rw [indicator_of_notMem (mem_singleton_iff.not.mpr ne), mul_zero]
+
+/-- At the mouth of a reservoir they are its value. -/
+theorem atMouths_mouth (apart : device.reservoirs.AreApart) (a : ℕ → ℝ) {j : ℕ}
+    (j_mem : j ∈ device.reservoirs.held) : device.atMouths a (device.reservoirs.mouth j) = a j := by
+  refine (Finset.sum_eq_single_of_mem j j_mem fun k k_mem ne => ?_).trans ?_
+  · rw [indicator_of_notMem (mem_singleton_iff.not.mpr fun eq =>
+      ne (apart.injOn k_mem j_mem eq.symm)), mul_zero]
+  · rw [indicator_of_mem (mem_singleton _), mul_one]
+
 /-- **They integrate to a sum over the reservoirs**, each with its volume. -/
 theorem integral_atMouths_mul (apart : device.reservoirs.AreApart) (a : ℕ → ℝ) (f : ℝ³ → ℝ) :
     ∫ x, device.atMouths a x * f x ∂device.volume = ∑ j ∈ device.reservoirs.held,
       device.reservoirs.size j * (a j * f (device.reservoirs.mouth j)) := by
   have fluid : ∀ᵐ x ∂MeasureTheory.volume.restrict device.Ω, device.atMouths a x * f x = 0 := by
     refine (ae_restrict_iff' device.open_Ω.measurableSet).mpr (.of_forall fun x x_mem => ?_)
-    have none : device.atMouths a x = 0 := Finset.sum_eq_zero fun j j_mem => by
-      obtain ⟨i, mem⟩ := device.reservoirs.mouth_mem j j_mem
-      have ne : x ≠ device.reservoirs.mouth j :=
-        (disjoint_interior_frontier (s := device.Ω)).ne_of_mem
-          (device.open_Ω.interior_eq.symm ▸ x_mem) (device.port_subset i mem)
-      rw [indicator_of_notMem (mem_singleton_iff.not.mpr ne), mul_zero]
-    rw [none, zero_mul]
+    rw [atMouths_of_mem a x_mem, zero_mul]
   rw [integral_add_measure ((integrable_zero _ _ _).congr (fluid.mono fun x zero => zero.symm))
       (device.reservoirs.integrable_measure _), integral_eq_zero_of_ae fluid, zero_add,
         Reservoirs.integral_measure]
   refine Finset.sum_congr rfl fun j j_mem => ?_
-  have here : device.atMouths a (device.reservoirs.mouth j) = a j := by
-    refine (Finset.sum_eq_single_of_mem j j_mem fun k k_mem ne => ?_).trans ?_
-    · rw [indicator_of_notMem (mem_singleton_iff.not.mpr fun eq =>
-        ne (apart.injOn k_mem j_mem eq.symm)), mul_zero]
-    · rw [indicator_of_mem (mem_singleton _), mul_one]
-  rw [here]
+  rw [atMouths_mouth apart a j_mem]
 
 /-- Such a field is bounded. -/
 theorem memLp_sum_spot (a : ℕ → ℝ) :
@@ -235,6 +262,20 @@ theorem memLp_sum_spot (a : ℕ → ℝ) :
 theorem draw_eq (u : Lp ℝ³ 2 device.volume) :
     device.draw u = ∑ j ∈ device.reservoirs.held, drawnFrom u j • device.spot j := by
   simp [draw, drawnFrom, sum_apply]
+
+/-- What runs over is the sum of what does so from each reservoir. -/
+theorem overflow_eq (u : Lp ℝ³ 2 device.volume) :
+    device.overflow u = ∑ j ∈ device.reservoirs.held, overflowFrom u j • device.spot j := by
+  rw [overflow, renewal, draw_eq, ← Finset.sum_sub_distrib]
+  exact Finset.sum_congr rfl fun j _ => (sub_smul _ _ _).symm
+
+/-- At the mouth of a reservoir what runs over is what does so from it. -/
+theorem overflow_mouth (apart : device.reservoirs.AreApart) (u : Lp ℝ³ 2 device.volume) {j : ℕ}
+    (j_mem : j ∈ device.reservoirs.held) :
+    device.overflow u (device.reservoirs.mouth j) = overflowFrom u j := by
+  have same := device.reservoirs.of_ae_measure (ae_mono (Measure.le_add_left le_rfl)
+    (coeFn_sum_spot (device := device) (overflowFrom u))) j_mem
+  rw [overflow_eq, same, atMouths_mouth apart _ j_mem]
 
 /-- It is bounded. -/
 theorem memLp_draw (u : Lp ℝ³ 2 device.volume) : MemLp (device.draw u) ∞ device.volume := by

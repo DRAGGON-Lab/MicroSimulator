@@ -40,20 +40,18 @@ private theorem sq_norm_add_le {F : Type*} [NormedAddCommGroup F] (a b : F) :
 
 omit [Fintype κ] in
 /-- **At one time** the flux of a signal and that of smooth fields near it differ by little. -/
-private theorem norm_flux_add_sq_le (alone : device.reservoirs = .none device.port) {t : ℝ}
+private theorem norm_flux_add_sq_le {t : ℝ}
     {𝒟 𝒟' : ℝ³ → ℝ} {D₀ ν A M : ℝ} (𝒟_le : ∀ x ∈ device.Ω, |𝒟 x| ≤ D₀)
     (𝒟_near : ∀ x ∈ device.Ω, |𝒟 x - 𝒟' x| ≤ ν) {ψ : ℝ³ → ℝ³} (test : device.IsTestVelocity ψ)
     (ψ_le : ∀ x, ‖ψ x‖ ≤ A) {p E : device.SoluteField} {u : device.VelocityField}
     (p_le : ∀ᵐ x ∂device.volume, |p.fst x| ≤ M)
-    (carries : E.snd =ᵐ[device.volume] fun x => p.fst x • u.fst x - 𝒟' x • p.snd x)
-    {N : Lp ℝ³ 2 device.volume} (N_eq : N =ᵐ[device.volume] fun x =>
+    (carries : E.snd =ᵐ[MeasureTheory.volume.restrict device.Ω] fun x =>
+      p.fst x • u.fst x - 𝒟' x • p.snd x) (level : E ∈ device.levelFields)
+    {N : Lp ℝ³ 2 device.volume} (N_eq : N =ᵐ[device.volume] device.Ω.indicator fun x =>
       𝒟 x • ∇ (course.value t) x - course.value t x • ψ x) :
     ‖E.snd + N‖ ^ 2 ≤ 4 * ((D₀ ^ 2 + A ^ 2) * ‖course.state t - p‖ ^ 2 + ν ^ 2 * ‖p‖ ^ 2 +
       M ^ 2 * ‖test.toMotion.fst - u.fst‖ ^ 2) := by
   obtain ⟨field, pair⟩ := course.exists_test_value t
-  have inside : ∀ᵐ x ∂device.volume, x ∈ device.Ω := by
-    rw [volume_of_alone alone]
-    exact ae_restrict_mem device.open_Ω.measurableSet
   have square {G : Type _} [NormedAddCommGroup G] (F : Lp G 2 device.volume) :
       Integrable (fun x => ‖F x‖ ^ 2) device.volume :=
     (Lp.memLp F).integrable_norm_pow two_ne_zero
@@ -62,10 +60,22 @@ private theorem norm_flux_add_sq_le (alone : device.reservoirs = .none device.po
   have pointwise : ∀ᵐ x ∂device.volume, ‖(E.snd + N) x‖ ^ 2 ≤
       4 * (D₀ ^ 2 * ‖r.snd x‖ ^ 2 + ν ^ 2 * ‖p.snd x‖ ^ 2 + A ^ 2 * ‖r.fst x‖ ^ 2 +
         M ^ 2 * ‖v x‖ ^ 2) := by
-    filter_upwards [inside, p_le, carries, N_eq, Lp.coeFn_add E.snd N, field.memLp.coeFn_toLp,
-      field.memLp_gradient.coeFn_toLp, Lp.coeFn_sub (course.state t).fst p.fst,
-      Lp.coeFn_sub (course.state t).snd p.snd, Lp.coeFn_sub test.toMotion.fst u.fst,
-      test.coeFn_fst] with x x_mem small flux smooth sum value slope r_fst r_snd v_eq pace
+    refine ae_add_measure_iff.mpr ⟨?_, ?_⟩
+    rotate_left
+    · filter_upwards [mem_levelFields.mp level, device.ae_reservoirs_notMem,
+        ae_mono (Measure.le_add_left le_rfl) N_eq,
+        ae_mono (Measure.le_add_left le_rfl) (Lp.coeFn_add E.snd N)] with x flat outside smooth sum
+      rw [sum, Pi.add_apply, flat, smooth, indicator_of_notMem outside, add_zero, norm_zero,
+        zero_pow two_ne_zero]
+      positivity
+    have ae {q : ℝ³ → Prop} (all : ∀ᵐ x ∂device.volume, q x) :
+        ∀ᵐ x ∂MeasureTheory.volume.restrict device.Ω, q x := ae_mono device.restrict_le_volume all
+    filter_upwards [ae_restrict_mem device.open_Ω.measurableSet, ae p_le, carries, ae N_eq,
+      ae (Lp.coeFn_add E.snd N), ae field.memLp.coeFn_toLp, ae field.memLp_gradient.coeFn_toLp,
+      ae (Lp.coeFn_sub (course.state t).fst p.fst), ae (Lp.coeFn_sub (course.state t).snd p.snd),
+      ae (Lp.coeFn_sub test.toMotion.fst u.fst), ae test.coeFn_fst] with
+        x x_mem small flux smooth sum value slope r_fst r_snd v_eq pace
+    rw [indicator_of_mem x_mem] at smooth
     have value : (course.state t).fst x = course.value t x := by rw [← pair]; exact value
     have slope : (course.state t).snd x = ∇ (course.value t) x := by rw [← pair]; exact slope
     have r_fst : r.fst x = course.value t x - p.fst x := by
@@ -132,7 +142,7 @@ private theorem norm_flux_add_sq_le (alone : device.reservoirs = .none device.po
 /-- **What a course leaves of the balance over a step** from `t₀` to `t₁`, by how far it is from the
 signal in this time. The diffusivity `𝒟` is that of one time of the step, and the velocity `ψ` is
 within `e` of the flow. -/
-theorem integral_mismatch_sq_le (alone : device.reservoirs = .none device.port) (later : t₀ < t₁)
+theorem integral_mismatch_sq_le (later : t₀ < t₁)
     {𝒟 : ℝ³ → ℝ} {𝒟' : ℝ → ℝ³ → ℝ} (continuous : ContinuousOn 𝒟 device.Ω) {D₀ ν A M e : ℝ}
     (𝒟_le : ∀ x ∈ device.Ω, |𝒟 x| ≤ D₀)
     (𝒟_near : ∀ t ∈ Icc t₀ t₁, ∀ x ∈ device.Ω, |𝒟 x - 𝒟' t x| ≤ ν) {ψ : ℝ³ → ℝ³}
@@ -143,26 +153,27 @@ theorem integral_mismatch_sq_le (alone : device.reservoirs = .none device.port) 
     (drive_square : MemLp (fun t => course.rate t + course.current t) 2
       (MeasureTheory.volume.restrict (Icc t₀ t₁)))
     (p_le : ∀ t ∈ Icc t₀ t₁, ∀ᵐ x ∂device.volume, |(p t).fst x| ≤ M)
-    (carries : ∀ᵐ t, t ∈ Icc t₀ t₁ → (E t).snd =ᵐ[device.volume] fun x =>
+    (carries : ∀ᵐ t, t ∈ Icc t₀ t₁ → (E t).snd =ᵐ[MeasureTheory.volume.restrict device.Ω] fun x =>
       (p t).fst x • (u t).fst x - 𝒟' t x • (p t).snd x)
+    (levels : ∀ᵐ t, t ∈ Icc t₀ t₁ → E t ∈ device.levelFields)
     (u_near : ∀ t ∈ Icc t₀ t₁, ‖test.toMotion.fst - (u t).fst‖ ≤ e) :
     (t₁ - t₀) * ∫ x in device.Ω,
         ‖FluidGrid.mismatch 𝒟 (course.value t₁) ψ (course.fluxOver t₀ t₁) x‖ ^ 2 ≤
       ∫ t in t₀..t₁, (2 * ‖course.rate t + course.current t - E t‖ ^ 2 +
         8 * ((D₀ ^ 2 + A ^ 2) * ‖course.state t₁ - p t‖ ^ 2 + ν ^ 2 * ‖p t‖ ^ 2 +
           M ^ 2 * e ^ 2)) := by
-  have volume_eq := volume_of_alone alone
+  have measurable := device.open_Ω.measurableSet
   obtain ⟨field, pair⟩ := course.exists_test_value t₁
   have e_nonneg : 0 ≤ e := (norm_nonneg _).trans (u_near t₀ ⟨le_rfl, later.le⟩)
-  have N_mem : MemLp (fun x => 𝒟 x • ∇ (course.value t₁) x - course.value t₁ x • ψ x) 2
-      device.volume := by
-    refine .sub (field.memLp_gradient.of_le_mul (c := D₀) ?_ ?_)
-      (field.memLp.of_le_mul (c := A) ?_ ?_)
-    · rw [volume_eq]
-      exact (continuous.aestronglyMeasurable device.open_Ω.measurableSet).smul
+  have N_mem : MemLp (device.Ω.indicator fun x =>
+      𝒟 x • ∇ (course.value t₁) x - course.value t₁ x • ψ x) 2 device.volume := by
+    rw [memLp_indicator_iff_restrict measurable.nullMeasurableSet, restrict_volume]
+    refine .sub ((field.memLp_gradient.mono_measure device.restrict_le_volume).of_le_mul
+      (c := D₀) ?_ ?_) ((field.memLp.mono_measure device.restrict_le_volume).of_le_mul
+        (c := A) ?_ ?_)
+    · exact (continuous.aestronglyMeasurable measurable).smul
         (contDiff_gradient field.smooth).continuous.aestronglyMeasurable
-    · rw [volume_eq]
-      filter_upwards [ae_restrict_mem device.open_Ω.measurableSet] with x x_mem
+    · filter_upwards [ae_restrict_mem device.open_Ω.measurableSet] with x x_mem
       rw [norm_smul]
       exact mul_le_mul_of_nonneg_right (𝒟_le x x_mem) (norm_nonneg _)
     · exact (field.smooth.continuous.smul test.smooth.continuous).aestronglyMeasurable
@@ -190,20 +201,22 @@ theorem integral_mismatch_sq_le (alone : device.reservoirs = .none device.port) 
       device.fieldSlope.intervalIntegral_comp_comm drive_integrable,
       intervalIntegral.integral_const, smul_add, inv_smul_smul₀ length]
     rfl
-  have mismatch_eq : (⨍ t in t₀..t₁, Z t) =ᵐ[device.volume]
+  have mismatch_eq : (⨍ t in t₀..t₁, Z t) =ᵐ[MeasureTheory.volume.restrict device.Ω]
       FluidGrid.mismatch 𝒟 (course.value t₁) ψ (course.fluxOver t₀ t₁) := by
     rw [mean]
-    filter_upwards [Lp.coeFn_add (⨍ t in t₀..t₁, course.rate t + course.current t).snd N,
-      (course.coeFn_mean_drive later).2, N_mem.coeFn_toLp] with x sum flux rest
-    rw [sum, Pi.add_apply, flux, rest, FluidGrid.mismatch, add_comm]
-  have same : ∫ x in device.Ω,
-      ‖FluidGrid.mismatch 𝒟 (course.value t₁) ψ (course.fluxOver t₀ t₁) x‖ ^ 2 =
+    filter_upwards [ae_restrict_mem measurable, ae_mono device.restrict_le_volume
+      (Lp.coeFn_add (⨍ t in t₀..t₁, course.rate t + course.current t).snd N),
+      (course.coeFn_mean_drive later).2, ae_mono device.restrict_le_volume N_mem.coeFn_toLp] with
+        x x_mem sum flux rest
+    rw [sum, Pi.add_apply, flux, rest, indicator_of_mem x_mem, FluidGrid.mismatch, add_comm]
+  have within : ∫ x in device.Ω,
+      ‖FluidGrid.mismatch 𝒟 (course.value t₁) ψ (course.fluxOver t₀ t₁) x‖ ^ 2 ≤
         ‖⨍ t in t₀..t₁, Z t‖ ^ 2 := by
-    rw [norm_sq_eq_integral, ← volume_eq]
-    refine integral_congr_ae ?_
-    filter_upwards [mismatch_eq] with x same
-    rw [same]
-  rw [same]
+    rw [norm_sq_eq_integral, integral_congr_ae (g := fun x => ‖(⨍ t in t₀..t₁, Z t) x‖ ^ 2)
+      (mismatch_eq.mono fun x same => congrArg (‖·‖ ^ 2) same.symm)]
+    exact integral_mono_measure device.restrict_le_volume (.of_forall fun x => sq_nonneg _)
+      ((Lp.memLp _).integrable_norm_pow two_ne_zero)
+  refine (mul_le_mul_of_nonneg_left within (sub_pos.mpr later).le).trans ?_
   refine (norm_mean_sq_le later Z_square).trans ?_
   have on {f : ℝ → ℝ} (integrable : IntegrableOn f (Icc t₀ t₁)) :
       IntervalIntegrable f MeasureTheory.volume t₀ t₁ := by
@@ -215,14 +228,15 @@ theorem integral_mismatch_sq_le (alone : device.reservoirs = .none device.port) 
     (on (Z_square.integrable_norm_pow two_ne_zero))
     (on ((h₁.const_mul 2).add ((((h₂.const_mul _).add (h₃.const_mul _)).add
       (integrable_const _)).const_mul 8))) ?_
-  filter_upwards [ae_restrict_of_ae carries, ae_restrict_mem measurableSet_Icc] with t flux t_mem
+  filter_upwards [ae_restrict_of_ae carries, ae_restrict_of_ae levels,
+    ae_restrict_mem measurableSet_Icc] with t flux level t_mem
   have split : Z t = (course.rate t + course.current t - E t).snd + ((E t).snd + N) := by
     change (course.rate t + course.current t).snd + N = _
     rw [WithLp.sub_snd]
     abel
   rw [split]
-  have near := course.norm_flux_add_sq_le alone 𝒟_le (𝒟_near t t_mem) test ψ_le (p_le t t_mem)
-    (flux t_mem) N_mem.coeFn_toLp
+  have near := course.norm_flux_add_sq_le 𝒟_le (𝒟_near t t_mem) test ψ_le (p_le t t_mem)
+    (flux t_mem) (level t_mem) N_mem.coeFn_toLp
   have first := pow_le_pow_left₀ (norm_nonneg _)
     (WithLp.norm_snd_le _ (course.rate t + course.current t - E t)) 2
   have third := mul_le_mul_of_nonneg_left

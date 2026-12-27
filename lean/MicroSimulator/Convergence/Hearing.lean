@@ -18,8 +18,8 @@ steps all of this together on one grid. The theorem that such runs converge, `He
 asks that what the cells make of a signal follow their numbers and what they hear, and that each
 signal be driven by it. The cells of a document do this along every course on which nothing jumps
 that the ports and the media state, `Model.exists_hearing`. The levels in the ports then change at a
-bounded rate, since they follow lines and the numbers of the cells. No port may open onto a
-reservoir.
+bounded rate, since they follow lines and the numbers of the cells. A reservoir behind a port is fed
+and runs over, and its level is that of the solution at its mouth.
 -/
 
 @[expose] public section
@@ -116,26 +116,24 @@ theorem integrates_numbers (T_nonneg : 0 ≤ T) :
     fun t t_mem => congrFun (congrArg (changeAt (now (a + t)).1)
       (sensed_eq sound inRange tents program course t_mem)) j
 
-/-- What is made of a signal, where no port opens onto a reservoir, is what the laws of the cells
-say. -/
-private theorem signalRate_eq (alone : model.device.reservoirs = .none model.device.port)
-    (bounded : Bornology.IsBounded model.device.Ω) {t : ℝ} (t_mem : t ∈ Icc 0 T)
-    (k : Fin model.names.signals) :
+/-- What is made of a signal in the fluid is what the laws of the cells say. -/
+private theorem signalRate_eq (bounded : Bornology.IsBounded model.device.Ω) {t : ℝ}
+    (t_mem : t ∈ Icc 0 T) (k : Fin model.names.signals) :
     (movingBy sound inRange program weights).signalRate 2
-      ((movingBy sound inRange program weights).sensed c z t) k (c t k).fst =ᵐ[model.device.volume]
+      ((movingBy sound inRange program weights).sensed c z t) k (c t k).fst
+        =ᵐ[volume.restrict model.device.Ω]
         madeBy (releasesAt k (z t) (sensedOf c z t).1)
           (fun i => takesAt k (z t) (sensedOf c z t).1 i / (sensedOf c z t).1 i k)
             (fun i => nearAt i (z t)) (c t k).fst (losesAt k (z t) (sensedOf c z t).1)
               (c t k).fst := by
   rw [sensed_eq sound inRange tents program course t_mem]
-  filter_upwards [(movingBy sound inRange program weights).coeFn_signalRate (sensedOf c z t) k
-    (c t k).fst, model.device.ae_mem_of_alone alone] with x same x_mem
+  filter_upwards [ae_mono model.device.restrict_le_volume
+    ((movingBy sound inRange program weights).coeFn_signalRate (sensedOf c z t) k (c t k).fst),
+      ae_restrict_mem model.device.open_Ω.measurableSet] with x same x_mem
   have fed : ((movingBy sound inRange program weights).feed k).w x = 0 := by
     change (weights.feed k).w x = 0
     rw [tents.feed_eq k]
-    change model.device.atMouths _ x = 0
-    have none : model.device.reservoirs.held = ∅ := by rw [alone]; rfl
-    simp [Device.atMouths, none]
+    exact Device.atMouths_of_mem _ x_mem
   have near_eq (i : start.alive) :
       ((movingBy sound inRange program weights).near (z t) i).w x = nearAt i (z t) x :=
     (congrFun (tents.near_eq _ i) x).trans ((nearAt_follows (R := 0) bounded i).1 _ x x_mem)
@@ -153,19 +151,48 @@ private theorem signalRate_eq (alone : model.device.reservoirs = .none model.dev
   change max (givesOf s i k) 0 * _ - max (-givesOf s i k) 0 / _ * _ - breaksOf s i k * _ = _
   ring
 
+omit [IsFiniteMeasure model.device.volume] course in
+/-- What is made of a signal in a reservoir is what it is fed, since no cell reaches it. -/
+private theorem signalRate_mouth [IsFiniteMeasure model.device.volume] (s : Sensed start)
+    (k : Fin model.names.signals) (f : Lp ℝ 2 model.device.volume) {j : ℕ}
+    (j_mem : j ∈ model.device.reservoirs.held) :
+    (movingBy sound inRange program weights).signalRate 2 s k f
+      (model.device.reservoirs.mouth j) = model.device.reservoirs.renewal j * model.feed k j := by
+  have spaced := areApart (opensApart_of_isSound sound)
+  have same := model.device.reservoirs.of_ae_measure (ae_mono (Measure.le_add_left le_rfl)
+    ((movingBy sound inRange program weights).coeFn_signalRate s k f)) j_mem
+  have outside := model.device.reservoirs.of_ae_measure model.device.ae_reservoirs_notMem j_mem
+  have near_eq (i : start.alive) : ((movingBy sound inRange program weights).near s.2 i).w
+      (model.device.reservoirs.mouth j) = 0 :=
+    (congrFun (tents.near_eq _ i) _).trans (model.exchangeKernel.supported _ _ outside)
+  have around_eq (i : start.alive) : ((movingBy sound inRange program weights).around s.2 i).w
+      (model.device.reservoirs.mouth j) = 0 :=
+    (congrFun (tents.around_eq _ i) _).trans (model.coupled.crowdKernel.supported _ _ outside)
+  have fed : ((movingBy sound inRange program weights).feed k).w
+      (model.device.reservoirs.mouth j) =
+        model.device.reservoirs.renewal j * model.feed k j := by
+    change (weights.feed k).w _ = _
+    rw [tents.feed_eq k]
+    exact Device.atMouths_mouth spaced _ j_mem
+  rw [same]
+  beta_reduce
+  rw [fed]
+  simp only [near_eq, around_eq, mul_zero, zero_mul, sub_zero, Finset.sum_const_zero, zero_add]
+
 include steady
 
-/-- **Each signal of a course is driven** by what is made of it and by its flux. -/
-private theorem exists_driven
-    (alone : model.device.reservoirs = .none model.device.port)
-    (bounded : Bornology.IsBounded model.device.Ω)
+/-- **Each signal of a course is driven** by what is made of it, less what runs over, and by its
+flux. -/
+private theorem exists_driven (bounded : Bornology.IsBounded model.device.Ω)
     {v : ℝ → model.device.VelocityField} (v_continuous : ContinuousOn v (Icc 0 T))
     (v_eq : v = fun t => (fluidMotionOf (sensedOf c z t) (now (a + t)).1).1) {M : ℝ}
     (le : ∀ k, ∀ t ∈ Icc 0 T, ∀ᵐ x ∂model.device.volume, |(c t k).fst x| ≤ M)
     (k : Fin model.names.signals) :
     ∃ E : ℝ → model.device.SoluteField,
-      (∀ t, (E t).fst = (movingBy sound inRange program weights).signalRate 2
-        ((movingBy sound inRange program weights).sensed c z t) k (c t k).fst) ∧
+      (∀ t ∈ Icc 0 T, (E t).fst =ᵐ[model.device.volume] fun x =>
+        (movingBy sound inRange program weights).signalRate 2
+          ((movingBy sound inRange program weights).sensed c z t) k (c t k).fst x -
+            model.device.overflow (v t).fst x * (c t k).fst x) ∧
         model.device.IsDrivenSignal T M (levelsAlong now a z T_nonneg k) v
           (fun t => spreadsAt k (z t)) (fun t => c t k) E := by
   have z_continuous : ContinuousOn z (Icc 0 T) := course.continuousOn_numbers T_nonneg
@@ -192,10 +219,11 @@ private theorem exists_driven
     simp only [flow]
     rw [v_eq, here]
     rfl
-  have slowed : ∀ t ∈ Icc 0 T, slowedOf start k (z t) =ᵐ[model.device.volume]
+  have slowed : ∀ t ∈ Icc 0 T, slowedOf start k (z t) =ᵐ[volume.restrict model.device.Ω]
       spreadsAt k (z t) := by
     intro t t_mem
-    filter_upwards [coeFn_slowedOf k (z t), model.device.ae_mem_of_alone alone] with x same x_mem
+    filter_upwards [ae_mono model.device.restrict_le_volume (coeFn_slowedOf k (z t)),
+      ae_restrict_mem model.device.open_Ω.measurableSet] with x same x_mem
     rw [same, spreadsAt_eq bounded k _ x_mem]
   have levels : ∀ t ∈ Icc 0 T, levelsAlong now a z T_nonneg k t =
       portsOf start k (now (a + t)) (z t) := by
@@ -203,8 +231,10 @@ private theorem exists_driven
     simp only [levelsAlong, projIcc_of_mem T_nonneg t_mem]
   have unused : ∃ numbers : Finset ℕ, ∀ n ∉ numbers, ∀ t, levelsAlong now a z T_nonneg k t n = 0 :=
     ⟨model.numbers, fun n n_notMem t => level_eq_zero _ n_notMem _ _⟩
-  exact signal.exists_isDrivenSignal (g := rate) (u := flow) alone T_nonneg diffuses flows square
-    v_continuous v_same places slowed levels lipschitz unused (le k)
+  obtain ⟨E, drives, driven⟩ := signal.exists_isDrivenSignal (g := rate) (u := flow)
+    (areApart (opensApart_of_isSound sound)) T_nonneg diffuses flows square v_continuous v_same
+      places slowed levels lipschitz unused (le k)
+  exact ⟨E, fun t t_mem => v_same t t_mem ▸ drives t t_mem, driven⟩
 
 end Course
 
@@ -265,9 +295,9 @@ private theorem exists_all_follow (bounded : Bornology.IsBounded model.device.Ω
 
 /-- **The cells of a document hear its signals** along every course on which nothing jumps that is
 stated. -/
-theorem exists_hearing (sound : model.isSound) (bounded : Bornology.IsBounded model.device.Ω)
-    (alone : model.device.reservoirs = .none model.device.port)
-    (inRange : InRange limits reach start) (T_nonneg : 0 ≤ T)
+theorem exists_hearing (sound : model.isSound) (covered : model.isCovered)
+    (bounded : Bornology.IsBounded model.device.Ω) (inRange : InRange limits reach start)
+    (T_nonneg : 0 ≤ T)
     [IsFiniteMeasure model.device.volume] {weights : Weights start model.device.volume}
     (tents : weights.AreTents) {now : ℝ → model.Statement} (program : IsProgram now) {a : ℝ}
     (steady : ContinuousOn (fun t => now (a + t)) (Icc 0 T))
@@ -283,6 +313,7 @@ theorem exists_hearing (sound : model.isSound) (bounded : Bornology.IsBounded mo
       (hearing.p = fun k t => c t k) ∧ hearing.level = levelsAlong now a z T_nonneg ∧
       hearing.spreads = spreadsAt ∧ hearing.near = nearAt ∧ hearing.releases = releasesAt ∧
       hearing.takes = takesAt ∧ hearing.loses = losesAt ∧
+      (hearing.feed = fun k j => (model.feed k j : ℝ)) ∧
       ∀ now : model.Statement, IsStated now → ∀ s ∈ Icc 0 T, ∀ y : Number start → ℝ,
         ‖y - cells.z s‖ ≤ cells.r → ∀ k n,
           |portsOf start k now y n - portsOf start k now (cells.z s) n| ≤
@@ -317,8 +348,9 @@ theorem exists_hearing (sound : model.isSound) (bounded : Bornology.IsBounded mo
     (Finset.single_le_sum (f := fun k => |M k|) (fun k _ => abs_nonneg _) (Finset.mem_univ k))
   -- what drives each signal
   choose drive drive_eq driven using exists_driven sound inRange T_nonneg tents program
-    steady course alone bounded cells.continuous_u u_eq fun k t t_mem => (c_le k t t_mem).mono
+    steady course bounded cells.continuous_u u_eq fun k t t_mem => (c_le k t t_mem).mono
       fun _ le => le.trans (M_le k)
+  have spaced := areApart (opensApart_of_isSound sound)
   refine ⟨{
     p := fun k t => c t k
     drive := drive
@@ -327,6 +359,7 @@ theorem exists_hearing (sound : model.isSound) (bounded : Bornology.IsBounded mo
     near := nearAt
     releases := releasesAt
     takes := takesAt
+    feed := fun k j => (model.feed k j : ℝ)
     loses := losesAt
     rate := K
     most := M'
@@ -336,6 +369,8 @@ theorem exists_hearing (sound : model.isSound) (bounded : Bornology.IsBounded mo
     p_nonneg := fun k t t_mem => (Lp.coeFn_nonneg _).mpr (course.c_nonneg t t_mem k)
     heard_eq := ?_
     made := ?_
+    fed := ?_
+    overflow_nonneg := ?_
     near_measurable := fun i t _ => (continuous_tentUpTo model.device _ _ _).aestronglyMeasurable
     near_mem := ?_
     near_follows := ?_
@@ -344,7 +379,7 @@ theorem exists_hearing (sound : model.isSound) (bounded : Bornology.IsBounded mo
     takes_follow := ?_
     loses_mem := ?_
     loses_follow := ?_
-    spreads_follow := ?_ }, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_⟩
+    spreads_follow := ?_ }, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_⟩
   · intro t t_mem i k
     rw [heard_eq, z_eq]
     change model.exchangeKernel.read _ _ = _
@@ -353,8 +388,30 @@ theorem exists_hearing (sound : model.isSound) (bounded : Bornology.IsBounded mo
     exact setIntegral_congr_fun model.device.open_Ω.measurableSet fun x x_mem =>
       congrArg (· * _) ((nearAt_follows (R := 0) bounded i).1 (z t) x x_mem)
   · intro k t t_mem
-    rw [drive_eq, heard_eq, z_eq]
-    exact signalRate_eq sound inRange tents program course alone bounded t_mem k
+    rw [heard_eq, z_eq]
+    filter_upwards [ae_mono model.device.restrict_le_volume (drive_eq k t t_mem),
+      signalRate_eq sound inRange tents program course bounded t_mem k,
+      ae_mono model.device.restrict_le_volume
+        (Device.coeFn_sum_spot (device := model.device) (Device.overflowFrom (cells.u t).fst)),
+      ae_restrict_mem model.device.open_Ω.measurableSet] with x drives made spills x_mem
+    rw [drives, made, Device.overflow_eq, spills, Device.atMouths_of_mem _ x_mem, zero_mul,
+      sub_zero]
+  · intro k t t_mem j j_mem
+    have drives := model.device.reservoirs.of_ae_measure (ae_mono (Measure.le_add_left le_rfl)
+      (drive_eq k t t_mem)) j_mem
+    rw [drives]
+    beta_reduce
+    rw [signalRate_mouth sound inRange tents program _ k _ j_mem,
+      Device.overflow_mouth spaced _ j_mem]
+  · intro t t_mem j j_mem
+    have supplies := (supplies_flowOf sound inRange covered bounded (program.stated (a + t))
+      (sensedOf c z t)).overflow_nonneg
+    have same : (cells.u t).fst = (flowOf (sensedOf c z t) (now (a + t)).1).1 := by
+      rw [u_eq]
+      rfl
+    rw [← Device.overflow_mouth spaced _ j_mem, same]
+    exact model.device.reservoirs.of_ae_measure (ae_mono (Measure.le_add_left le_rfl)
+      ((Lp.coeFn_nonneg _).mpr supplies)) j_mem
   · intro t t_mem y y_near i x x_mem
     rw [z_eq] at y_near
     have y_le := numbers t_mem y_near

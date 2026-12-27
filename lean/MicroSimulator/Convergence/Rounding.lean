@@ -129,8 +129,8 @@ namespace Model.Record
 variable {model : Model} {start : model.State} {g : FluidGrid ℝ}
 
 /-- **A run that rounds its concentrations** satisfies the condition on the steps of a run, `IsRun`,
-where `u (1 / Δt + 2 Λ) A` is a part of the error `d` and the solve before rounding leaves the
-rest. The concentrations `c'` are those before the step `n + 1` is rounded. -/
+at the sites, where `u (1 / Δt + 2 Λ) A` is a part of the error `d` and the solve before rounding
+leaves the rest. The concentrations `c'` are those before the step `n + 1` is rounded. -/
 theorem sum_abs_residual_round_le (record : Record start g)
     {behind : g.FluidSite → Direction → Behind g.FluidSite ℕ} {Δt u Λ A d d' : ℝ}
     (h_pos : ∀ a, 0 < g.h a) (Δt_pos : 0 < Δt) (u_nonneg : 0 ≤ u) {n : ℕ}
@@ -141,7 +141,8 @@ theorem sum_abs_residual_round_le (record : Record start g)
     (amount : (∏ a, g.h a) * ∑ i, |c' i| ≤ A) (Λ_nonneg : 0 ≤ Λ)
     (solved : (∏ a, g.h a) * ∑ i, |c' i - Δt * (record.grid n k).rate c' 0 i -
       (record.c n k i + Δt * (record.made n k i + ∑ s, sideFeed (record.D n k i) g.h
-        (g.sideVelocity (record.U n) i) (record.ℓ n k) (behind i) s))| ≤ Δt * d')
+        (g.sideVelocity (record.U n) i) (portLevel model.device.reservoirs.behind (record.ℓ n k)
+          (record.b n k)) (behind i) s))| ≤ Δt * d')
     (room : d' + u * (1 / Δt + 2 * Λ) * A ≤ d) :
     (∏ a, g.h a) * ∑ i, |record.residual behind Δt n k i| ≤ Δt * d := by
   have V_pos : 0 < ∏ a, g.h a := Finset.prod_pos fun a _ => h_pos a

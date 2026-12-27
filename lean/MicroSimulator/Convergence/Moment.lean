@@ -233,13 +233,15 @@ structure Moment (model : Model) where
   state : model.State
   /-- the concentrations -/
   c : Fin model.names.signals → g.FluidSite → ℝ
+  /-- the levels in the reservoirs -/
+  b : Fin model.names.signals → ℕ → ℝ
 
 namespace Moment
 
 /-- **How far the concentrations are from fields**, by amount. -/
 noncomputable def off (now : Moment model)
     (c : Fin model.names.signals → Lp ℝ 2 model.device.volume) : ℝ :=
-  ∑ k, (∏ a, now.g.h a) * ∑ i, |now.c k i - now.g.siteMean now.o (c k) i|
+  ∑ k, now.g.off model.device now.o (now.c k) (now.b k) (c k)
 
 /-- **The moment after an event.** -/
 noncomputable def leaving (draws : Draws model.names.Chance) (now : Moment model)
@@ -291,7 +293,7 @@ theorem eventually_alike (inRange : InRange limits reach start)
     Alike.nhdsWithin_le inRange (image_mem_map holds)
   filter_upwards [(tendsto_comap.mono_left le).eventually image, le' (mem_principal_self _)]
     with now ⟨alike, holds, same⟩ ⟨radii, _⟩
-  rcases now with ⟨g, o, behind, d, Δt, ⟨t, alive, cell, c⟩, c'⟩
+  rcases now with ⟨g, o, behind, d, Δt, ⟨t, alive, cell, c⟩, c', b⟩
   obtain ⟨rfl, rfl, cells, signals⟩ := State.mk.inj same
   obtain rfl := eq_of_heq cells
   exact ⟨alike, holds, signals, fun i => radii i i.2 i.2, rfl⟩
@@ -433,7 +435,7 @@ theorem eventually_leaving (draws : Draws model.names.Chance) (inRange : InRange
     refine mem_map.mpr ?_
     filter_upwards [alikes, ready_mem] with now ⟨alike, into, signals, _, same⟩ ⟨here, roomy, _⟩
     rw [mem_preimage, show f now = _ from dite_eq_left here, c_eq, ← signals]
-    rcases now with ⟨g, o, behind, d, Δt, state, c⟩
+    rcases now with ⟨g, o, behind, d, Δt, state, c, b⟩
     dsimp only at same here roomy ⊢
     obtain ⟨c', rfl⟩ : ∃ c', state = { alike.state with c := c' } := ⟨_, same⟩
     have inside : leaveFor draws alike.state i cause ∈ W := into roomy
@@ -447,7 +449,7 @@ theorem eventually_leaving (draws : Draws model.names.Chance) (inRange : InRange
       (.of_forall fun _ => trivial)).filter_mono left
     filter_upwards [alikes, ready_mem] with now ⟨alike, _, _, radii, same⟩ ⟨here, roomy, _⟩
     rw [show f now = _ from dite_eq_left here]
-    rcases now with ⟨g, o, behind, d, Δt, state, c⟩
+    rcases now with ⟨g, o, behind, d, Δt, state, c, b⟩
     dsimp only at same here roomy ⊢
     obtain ⟨c', rfl⟩ : ∃ c', state = { alike.state with c := c' } := ⟨_, same⟩
     change SameRadii (leaveFor draws { alike.state with c := c' } i cause) _

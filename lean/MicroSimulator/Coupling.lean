@@ -39,12 +39,14 @@ public import MicroSimulator.Coupling.History.Division
 public import MicroSimulator.Coupling.Corners.Burst
 public import MicroSimulator.Coupling.Corners.Companion
 public import MicroSimulator.Coupling.Corners.CourseMean
+public import MicroSimulator.Coupling.Corners.CoursePassing
 public import MicroSimulator.Coupling.Corners.CourseStep
 public import MicroSimulator.Coupling.Corners.DrawnIn
 public import MicroSimulator.Coupling.Corners.FaceDefect
 public import MicroSimulator.Coupling.Corners.FineCourse
 public import MicroSimulator.Coupling.Corners.LatticeSides
 public import MicroSimulator.Coupling.Corners.Mismatch
+public import MicroSimulator.Coupling.Corners.Passing
 public import MicroSimulator.Coupling.Corners.SignalError
 public import MicroSimulator.Coupling.Corners.Driven
 public import MicroSimulator.Coupling.Corners.SmoothCourse
@@ -108,7 +110,9 @@ smooth fluxes come near every flux that balances there. By these, `Corners.Smoot
 smooth course as near as desired to a signal at corners. `Corners.FaceDefect` bounds by how much the
 scheme misses such a course at the sides of the sites, `Corners.LatticeSides` finds what lies behind
 those sides, and `Corners.CourseStep` the errors of one of its steps against the course. One grid is
-fine for the course at all times, `Corners.FineCourse`. The mean over a step of what drives the
+fine for the course at all times, `Corners.FineCourse`. `Corners.Passing` compares what crosses the
+ports of a reservoir on a grid with what does so in the model, and `Corners.CoursePassing` does this
+for the course. The mean over a step of what drives the
 course, `Corners.CourseMean`, leaves a part of the balance that is small only in the sum over all
 steps, `Corners.Mismatch`. By these, `Corners.StepError` bounds the error of a step and
 `Corners.SignalError` that of a run. `Corners.Driven` finds in the weak equation of a signal the
@@ -117,5 +121,6 @@ field that drives it. A run has a companion that is fed exactly what the signal 
 force of the cells on the flow, and, in `CrowdAround`, how crowded each cell is. `Colony.Hearing` is
 a colony that stirs a flow, with the signals that it makes and hears, and `Colony.HeardRun` bounds
 what a step of a run adds to their errors. `Colony.HeardConvergence` proves that the colony, its
-flow, and its signals converge together around corners.
+flow, and its signals converge together around corners, and `Colony.LastStep` that they do up to a
+jump of the levels at the ports, by `Corners.Burst`.
 -/

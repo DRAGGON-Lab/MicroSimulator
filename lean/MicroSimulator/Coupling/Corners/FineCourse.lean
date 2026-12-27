@@ -1,6 +1,6 @@
 module
 
-public import MicroSimulator.Coupling.Corners.CourseStep /- fluxOver, IsFineFor -/
+public import MicroSimulator.Coupling.Corners.CoursePassing /- abs_mean_share_le, IsFineFor -/
 public import MicroSimulator.Flow.Stokes.Blend /- IsTestFamily, Blend -/
 
 /-!
@@ -62,20 +62,27 @@ theorem gradient_value (t : ℝ) (x : ℝ³) :
   exact Finset.sum_congr rfl fun a _ => map_smul _ _ _
 
 omit [Fintype κ] in
-/-- **Near a port the course stands at its level**, within one distance at all times. -/
-theorem exists_eq_level (alone : device.reservoirs = .none device.port)
+/-- **Near a port the course stands at its level**, or at that of the reservoir behind it, within
+one distance at all times. -/
+theorem exists_eq_level (apart : device.reservoirs.AreApart)
     (few : {i | (device.port i).Nonempty}.Finite) (closed : ∀ i, IsCompact (device.port i)) :
     ∃ ρ > 0, ∀ t p, ∀ x ∈ device.port p, ∀ y, dist y x < ρ →
-      course.value t y = (∑ a, course.weight a t • course.stand a) p := by
+      course.value t y = portLevel device.reservoirs.behind
+        (∑ a, course.weight a t • course.stand a)
+          (fun j => course.value t (device.reservoirs.mouth j)) p := by
   obtain ⟨ρ, ρ_pos, near⟩ := exists_near_port few closed
-    (Q := fun p y => ∀ a, course.field a y = course.stand a p) fun p x x_mem =>
+    (Q := fun p y => ∀ a, course.field a y = portLevel device.reservoirs.behind (course.stand a)
+      (fun j => course.field a (device.reservoirs.mouth j)) p) fun p x x_mem =>
       Filter.eventually_all.mpr fun a => by
-        obtain ⟨_, at_port⟩ := (course.test a).at_port
-        have there := (at_port p).filter_mono (nhds_le_nhdsSet x_mem)
-        simpa [alone, Reservoirs.none] using there
+        obtain ⟨ρ, at_port⟩ := (course.test a).at_port
+        filter_upwards [(at_port p).filter_mono (nhds_le_nhdsSet x_mem)] with y there
+        rw [there, portLevel]
+        rcases onto : device.reservoirs.behind p with _ | j
+        · rfl
+        · exact (eq_at_mouth apart at_port (apart.1 p j onto)).self_of_nhds.symm
   refine ⟨ρ, ρ_pos, fun t p x x_mem y close => ?_⟩
-  rw [value, Finset.sum_apply]
-  exact Finset.sum_congr rfl fun a _ => by rw [near p x x_mem y close a]; rfl
+  simp only [value, near p x x_mem y close, portLevel]
+  cases device.reservoirs.behind p <;> simp [Finset.sum_apply]
 
 /-- The squares of two vectors that are at most `N` and differ by at most `τ`. -/
 private theorem abs_sq_sub_sq_le {F : Type*} [NormedAddCommGroup F] {a b : F} {N τ : ℝ}
@@ -87,7 +94,7 @@ private theorem abs_sq_sub_sq_le {F : Type*} [NormedAddCommGroup F] {a b : F} {N
 
 /-- **One spacing is fine for the course at all times**, with every velocity of a family, every
 mean flux, and the diffusivity of every time of a run. -/
-theorem exists_isFineFor (alone : device.reservoirs = .none device.port)
+theorem exists_isFineFor (apart : device.reservoirs.AreApart)
     (bounded : Bornology.IsBounded device.Ω)
     (few : {i | (device.port i).Nonempty}.Finite) (closed : ∀ i, IsCompact (device.port i))
     {T B A : ℝ} (value_le : ∀ t ∈ Icc 0 T, ∀ x, |course.value t x| ≤ B) {Φ : Set (ℝ³ → ℝ³)}
@@ -97,8 +104,9 @@ theorem exists_isFineFor (alone : device.reservoirs = .none device.port)
     {τ η : ℝ} (τ_pos : 0 < τ) (η_pos : 0 < η) :
     ∃ δ > 0, ∀ {g : FluidGrid ℝ}, (∀ a, 0 < g.h a) → ∑ a, g.h a ≤ δ → ∀ s ∈ Icc 0 T,
       ∀ t ∈ Icc 0 T, ∀ t₀ t₁, t₀ < t₁ → ∀ ψ ∈ Φ, g.IsFineFor device
-        (∑ a, course.weight a t • course.stand a) (𝒟 s) (course.value t) ψ
-          (course.fluxOver t₀ t₁) B A τ η := by
+        (portLevel device.reservoirs.behind (∑ a, course.weight a t • course.stand a)
+          fun j => course.value t (device.reservoirs.mouth j)) (𝒟 s) (course.value t) ψ
+            (course.fluxOver t₀ t₁) B A τ η := by
   rcases (Icc 0 T).eq_empty_or_nonempty with none | ⟨t', t'_mem⟩
   · exact ⟨1, one_pos, fun _ _ s s_mem => by simp [none] at s_mem⟩
   have B_nonneg : 0 ≤ B := (abs_nonneg _).trans (value_le t' t'_mem 0)
@@ -141,7 +149,7 @@ theorem exists_isFineFor (alone : device.reservoirs = .none device.port)
   obtain ⟨δ₄, δ₄_pos, near₄⟩ := family.steady ν ν_pos
   obtain ⟨δ₅, δ₅_pos, near₅⟩ := Metric.uniformContinuousOn_iff_le.mp
     (compact.uniformContinuousOn_of_continuous continuous) ν ν_pos
-  obtain ⟨ρ, ρ_pos, stands⟩ := course.exists_eq_level alone few closed
+  obtain ⟨ρ, ρ_pos, stands⟩ := course.exists_eq_level apart few closed
   let δ : ℝ := min (min δ₁ δ₂) (min (min δ₃ δ₄) (min δ₅ (ρ / 2)))
   refine ⟨δ, by positivity, fun {g} h_pos h_le s s_mem t t_mem t₀ t₁ later ψ ψ_mem => ?_⟩
   have le₁ : ∑ a, g.h a ≤ δ₁ := h_le.trans ((min_le_left _ _).trans (min_le_left _ _))
@@ -154,13 +162,7 @@ theorem exists_isFineFor (alone : device.reservoirs = .none device.port)
     h_le.trans ((min_le_right _ _).trans ((min_le_right _ _).trans (min_le_left _ _)))
   have le₆ : ∑ a, g.h a < ρ := (h_le.trans ((min_le_right _ _).trans ((min_le_right _ _).trans
     (min_le_right _ _)))).trans_lt (half_lt_self ρ_pos)
-  have share_le (b : κ) : |(∫ t in t₀..t₁, course.share b t) / (t₁ - t₀)| ≤ 1 := by
-    rw [abs_div, abs_of_pos (sub_pos.mpr later), div_le_one (sub_pos.mpr later)]
-    refine (intervalIntegral.norm_integral_le_of_norm_le_const (f := course.share b) (C := 1)
-      fun t _ => ?_).trans_eq ?_
-    · rw [Real.norm_of_nonneg (course.share_mem b t).1]
-      exact (course.share_mem b t).2
-    · rw [one_mul, abs_of_pos (sub_pos.mpr later)]
+  have share_le := course.abs_mean_share_le later
   have Q_eq (x : ℝ³) : course.fluxOver t₀ t₁ x =
       ∑ b, ((∫ t in t₀..t₁, course.share b t) / (t₁ - t₀)) • course.flux b x := by
     simp [fluxOver, Finset.sum_apply]
@@ -208,7 +210,8 @@ theorem exists_isFineFor (alone : device.reservoirs = .none device.port)
         z_near
     rwa [← InnerProductSpace.toDual_symm_apply] at line
   · have flat : course.value t =ᶠ[𝓝 x]
-        fun _ => (∑ a, course.weight a t • course.stand a) p := by
+        fun _ => portLevel device.reservoirs.behind (∑ a, course.weight a t • course.stand a)
+          (fun j => course.value t (device.reservoirs.mouth j)) p := by
       filter_upwards [Metric.ball_mem_nhds x ρ_pos] with y close
       exact stands t p x x_mem y close
     change (InnerProductSpace.toDual ℝ ℝ³).symm (fderiv ℝ (course.value t) x) = 0

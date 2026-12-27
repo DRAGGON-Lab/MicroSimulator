@@ -1,8 +1,7 @@
 module
 
-public import Mathlib.Geometry.Manifold.PartitionOfUnity /- a smooth field between closed sets -/
 public import MicroSimulator.Transport.Signals.Flows /- combine_mem, Flow -/
-public import MicroSimulator.Device.Channel /- exists_cutoff -/
+public import MicroSimulator.Device.Channel /- exists_cutoff, exists_share_between -/
 
 /-!
 # Ports that do not touch
@@ -21,20 +20,11 @@ there is a port, `Device.solutes_congr`, and any that is one in every port makes
 @[expose] public section
 
 open MeasureTheory Set Filter Topology
-open scoped ContDiff Gradient Manifold RealInnerProductSpace
+open scoped ContDiff Gradient RealInnerProductSpace
 
 namespace MicroSimulator.Device
 
 variable {σ : Type*} {device : Device σ}
-
-/-- **Between two closed sets that do not touch** goes a smooth field that is one near the first and
-zero near the second. -/
-theorem exists_smooth_between {s t : Set ℝ³} (closed_s : IsClosed s) (closed_t : IsClosed t)
-    (apart : Disjoint s t) : ∃ φ : ℝ³ → ℝ, ContDiff ℝ ∞ φ ∧ (∀ᶠ x in 𝓝ˢ s, φ x = 1) ∧
-      ∀ᶠ x in 𝓝ˢ t, φ x = 0 := by
-  obtain ⟨φ, zero, one, -⟩ := exists_contMDiffMap_zero_one_nhds_of_isClosed (n := ⊤) 𝓘(ℝ, ℝ³)
-    closed_t closed_s apart.symm
-  exact ⟨φ, contMDiff_iff_contDiff.mp φ.contMDiff, one, zero⟩
 
 /-- **A smooth concentration stands at any levels** in ports that lie in compact sets no two of
 which meet, and near all of these sets. All but finitely many ports are closed. In the reservoirs it
@@ -48,12 +38,13 @@ theorem exists_isTestSolute {s : σ → Set ℝ³} (F : Finset σ)
   have each (i : σ) : ∃ φ : ℝ³ → ℝ, ContDiff ℝ ∞ φ ∧ (i ∈ F → (∀ᶠ x in 𝓝ˢ (s i), φ x = 1) ∧
       ∀ j ∈ F, j ≠ i → ∀ᶠ x in 𝓝ˢ (s j), φ x = 0) := by
     by_cases i_mem : i ∈ F
-    · obtain ⟨φ, smooth, one, zero⟩ := exists_smooth_between (compact i).isClosed
-        (t := ⋃ j ∈ F.erase i, s j)
+    · obtain ⟨φ, smooth, -, one, zero⟩ := exists_share_between (compact i).isClosed
+        (B := ⋃ j ∈ F.erase i, s j)
         ((F.erase i).finite_toSet.isClosed_biUnion fun j _ => (compact j).isClosed)
         (disjoint_iUnion₂_right.mpr fun j j_mem => apart i i_mem j (Finset.mem_of_mem_erase j_mem)
           (Finset.ne_of_mem_erase j_mem).symm)
-      exact ⟨φ, smooth, fun _ => ⟨one, fun j j_mem ne => zero.filter_mono (nhdsSet_mono
+      exact ⟨φ, smooth, fun _ => ⟨eventually_nhdsSet_iff_forall.mpr one, fun j j_mem ne =>
+        (eventually_nhdsSet_iff_forall.mpr zero).filter_mono (nhdsSet_mono
         (subset_biUnion_of_mem (u := s) (Finset.mem_erase.mpr ⟨ne, j_mem⟩)))⟩⟩
     · exact ⟨0, contDiff_const, fun mem => absurd mem i_mem⟩
   choose φ smooth value using each

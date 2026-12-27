@@ -42,27 +42,27 @@ def Leg.IsQuiet (leg : Leg model) (draws : Draws model.names.Chance) : Prop :=
 /-- **Runs from a moment to another at the time `T`, through a number of events**, for given draws.
 Between two events a run is a stretch that passes none. It takes an event of a cause that a cell has
 reached, but for the errors, and goes on from what the event leaves. -/
-inductive Runs (limits : model.Limits) (draws : Draws model.names.Chance) (axis : ℕ → Fin 3)
+inductive Runs (limits : model.Limits) (draws : Draws model.names.Chance)
     (H G R α D₁ T : ℝ) : Moment model → ℕ → Moment model → Prop
   /-- the run ends at the time `T`, but for the errors -/
-  | rest {leg : Leg model} (sounds : leg.IsSound limits axis H G R α D₁) (quiet : leg.IsQuiet draws)
+  | rest {leg : Leg model} (sounds : leg.IsSound limits H G R α D₁) (quiet : leg.IsQuiet draws)
     (ends : |leg.last.state.t - T| ≤ leg.first.d) :
-    Runs limits draws axis H G R α D₁ T leg.first 0 leg.last
+    Runs limits draws H G R α D₁ T leg.first 0 leg.last
   /-- the run takes an event -/
   | event {leg : Leg model} {stop : Moment model} {n : ℕ}
-    (sounds : leg.IsSound limits axis H G R α D₁) (quiet : leg.IsQuiet draws)
+    (sounds : leg.IsSound limits H G R α D₁) (quiet : leg.IsQuiet draws)
     (i : leg.first.state.alive) (cause : model.Condition ⊕ model.names.Chance)
     (due : -leg.first.d ≤ leg.excess draws leg.record.N i cause)
     (room : ∀ kind : model.Condition, cause = .inl kind → kind.Divides →
       2 * (leg.cell i).rest.r ≤ (leg.cell i).pressed.l)
     (range : (leg.last.leaving draws i cause).state ∈ statesInRange limits)
-    (after : Runs limits draws axis H G R α D₁ T (leg.last.leaving draws i cause) n stop) :
-    Runs limits draws axis H G R α D₁ T leg.first (n + 1) stop
+    (after : Runs limits draws H G R α D₁ T (leg.last.leaving draws i cause) n stop) :
+    Runs limits draws H G R α D₁ T leg.first (n + 1) stop
 
-variable {draws : Draws model.names.Chance} {axis : ℕ → Fin 3} {H G R α D₁ T : ℝ}
+variable {draws : Draws model.names.Chance} {H G R α D₁ T : ℝ}
 
 /-- A stretch does not go back in time. -/
-theorem Leg.IsSound.time_nonneg {leg : Leg model} (sounds : leg.IsSound limits axis H G R α D₁) :
+theorem Leg.IsSound.time_nonneg {leg : Leg model} (sounds : leg.IsSound limits H G R α D₁) :
     0 ≤ leg.time :=
   mul_nonneg (Nat.cast_nonneg _) sounds.run.Δt_pos.le
 
@@ -74,7 +74,7 @@ theorem Leg.t_leaving (leg : Leg model) (draws : Draws model.names.Chance)
 
 /-- A run does not begin after it ends. -/
 theorem Runs.le {now stop : Moment model} {n : ℕ}
-    (runs : Runs limits draws axis H G R α D₁ T now n stop) : now.state.t ≤ T + now.d := by
+    (runs : Runs limits draws H G R α D₁ T now n stop) : now.state.t ≤ T + now.d := by
   induction runs with
   | @rest leg sounds _ ends =>
     have := sounds.time_nonneg
@@ -142,7 +142,7 @@ theorem Path.inRange (sound : model.isSound) (covered : model.isCovered) {clean 
 
 section Ends
 
-variable (plain : model.IsPlain axis) (H_pos : 0 < H) (α_pos : 0 < α)
+variable (plain : model.IsPlain) (H_pos : 0 < H) (α_pos : 0 < α)
 include plain H_pos α_pos
 
 /-- Where no event comes, runs from near moments take none and end near. -/
@@ -151,7 +151,7 @@ private theorem eventually_rest (inRange : ∃ reach, InRange limits reach start
     (quiet : ∀ t ∈ Icc 0 (T - start.t), ∀ name, ¬ IsDueTo draws (advance start t) name) :
     ∀ᶠ R in atTop, ∀ V ∈ Moment.near limits (advance start (T - start.t)),
       ∀ᶠ now in Moment.near limits start, ∀ m stop,
-        Runs limits draws axis H G R α D₁ T now m stop → m = 0 ∧ stop ∈ V := by
+        Runs limits draws H G R α D₁ T now m stop → m = 0 ∧ stop ∈ V := by
   have sound := plain.sound
   have covered := plain.covered
   have rest_nonneg : 0 ≤ T - start.t := by linarith
@@ -209,7 +209,7 @@ private theorem exists_first_near (inRange : ∃ reach, InRange limits reach sta
     (before : start.t + t < T) :
     ∃ R₀, ∀ R ≥ R₀, ∀ V ∈ Moment.near limits (advance start t),
       ∀ᶠ now in Moment.near limits start, now.state.alive = start.alive ∧
-        ∀ leg : Leg model, leg.first = now → leg.IsSound limits axis H G R α D₁ →
+        ∀ leg : Leg model, leg.first = now → leg.IsSound limits H G R α D₁ →
           leg.IsQuiet draws → ¬ |leg.last.state.t - T| ≤ leg.first.d ∧
             ∀ i cause, -leg.first.d ≤ leg.excess draws leg.record.N i cause →
               leg.last ∈ V ∧ 0 ≤ excessOf draws (advance start t) i cause := by
@@ -339,7 +339,7 @@ theorem Runs.eventually_near {n : ℕ} {stop : model.State}
     (inRange : ∃ reach, InRange limits reach start)
     (path : Path draws T True start n stop) :
     ∀ᶠ R in atTop, ∀ V ∈ Moment.near limits stop, ∀ᶠ now in Moment.near limits start,
-      ∀ m stop', Runs limits draws axis H G R α D₁ T now m stop' →
+      ∀ m stop', Runs limits draws H G R α D₁ T now m stop' →
         m = n ∧ stop' ∈ V := by
   have sound := plain.sound
   have covered := plain.covered
@@ -360,7 +360,7 @@ theorem Runs.eventually_near {n : ℕ} {stop : model.State}
     have rests : ∀ᶠ R in atTop, ∀ i : (advance start t).alive, IsDueTo draws (advance start t) i →
         ∀ V ∈ Moment.near limits stop,
           ∀ᶠ now in Moment.near limits (leave draws (advance start t) i),
-          ∀ m stop', Runs limits draws axis H G R α D₁ T now m stop' →
+          ∀ m stop', Runs limits draws H G R α D₁ T now m stop' →
             m = n ∧ stop' ∈ V := by
       refine eventually_all.mpr fun i => ?_
       by_cases due : IsDueTo draws (advance start t) i
@@ -380,7 +380,7 @@ theorem Runs.eventually_near {n : ℕ} {stop : model.State}
               2 * (now.state.cell ⟨i, here⟩).rest.r ≤ (now.state.cell ⟨i, here⟩).pressed.l) →
             (now.leaving draws ⟨i, here⟩ cause).state ∈ statesInRange limits →
               ∀ m stop',
-                Runs limits draws axis H G R α D₁ T (now.leaving draws ⟨i, here⟩ cause) m stop' →
+                Runs limits draws H G R α D₁ T (now.leaving draws ⟨i, here⟩ cause) m stop' →
                   m = n ∧ stop' ∈ V := by
       refine eventually_all.mpr fun i => eventually_all.mpr fun cause => ?_
       by_cases past : 0 ≤ excessOf draws (advance start t) i cause
@@ -415,7 +415,7 @@ theorem Runs.exists_near {n : ℕ} {stop : model.State}
     (path : Path draws T True start n stop) :
     ∃ R₀, ∀ R ≥ R₀, ∀ ε > 0, ∃ d₀ > 0, ∀ {now stop' : Moment model} {m : ℕ}, now.state = start →
       0 < now.d → now.d ≤ d₀ → |now.off start.c| ≤ d₀ →
-        Runs limits draws axis H G R α D₁ T now m stop' → m = n ∧ stop'.state.alive = stop.alive ∧
+        Runs limits draws H G R α D₁ T now m stop' → m = n ∧ stop'.state.alive = stop.alive ∧
           (∀ name (here : name ∈ stop'.state.alive) (there : name ∈ stop.alive) number,
             |numbersOf stop'.state.cell (⟨name, here⟩, number) -
               numbersOf stop.cell (⟨name, there⟩, number)| ≤ ε) ∧ |stop'.off stop.c| ≤ ε := by

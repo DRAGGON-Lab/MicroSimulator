@@ -27,7 +27,7 @@ namespace MicroSimulator.Model
 open Document MovingColony
 
 variable {model : Model} {start : model.State} {limits : model.Limits} {reach T : ℝ}
-  {g : FluidGrid ℝ} {axis : ℕ → Fin 3} {o : ℝ³}
+  {g : FluidGrid ℝ} {o : ℝ³}
   {behind : g.FluidSite → Direction → Behind g.FluidSite ℕ} {H G R α D₁ d Δt : ℝ}
   {alike : Alike limits reach start} {record : Record alike.state g} {here : ℕ → model.Statement}
   {cells : Stirring (Spot start) (Number start → ℝ)
@@ -60,7 +60,7 @@ theorem Alike.eventually_answersNear (sound : model.isSound)
 
 /-- **The cells of a run are those that a `Stirring` asks for**, where the run begins from a near
 colony of the same radii, and its clock is nearly right. -/
-theorem IsRunBy.stirs (run : IsRunBy record here axis o behind H G R α D₁ d Δt)
+theorem IsRunBy.stirs (run : IsRunBy record here o behind H G R α D₁ d Δt)
     (same : alike.HasRadii)
     (bounded : Bornology.IsBounded model.device.Ω) (grip_eq : cells.grip = model.grip)
     (stating_eq : cells.stating = model.stating) (rod_eq : cells.rod = rodAt)
@@ -77,8 +77,8 @@ theorem IsRunBy.stirs (run : IsRunBy record here axis o behind H G R α D₁ d �
         (∀ i ∈ model.stating, model.device.entering i w.fst = broughtAt (here n).1 i) ∧
           ∀ i, |(((model.environment.viscosity : ℚ) : ℝ)⁻¹ • heldAt (here n).1) i -
             cells.P (n * Δt) i| ≤ δ)) :
-    cells.IsRun axis g o record.held record.p H G R d' Δt record.N record.fed record.U record.Q
-      record.Z record.hear := by
+    cells.IsRun model.environment.device.portAxes g o record.held record.p H G R d' Δt record.N
+      record.fed record.U record.Q record.Z record.hear := by
   have d_le' : d ≤ d' := by linarith
   have time {n : ℕ} (n_le : n ≤ record.N) : (n : ℝ) * Δt ∈ Icc 0 T :=
     ⟨mul_nonneg n.cast_nonneg run.Δt_pos.le, (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr n_le)
@@ -266,24 +266,25 @@ private theorem sum_abs_taken_le {C ι : Type*} [Fintype C] [Fintype ι] {t t' h
 
 /-- **The signals of a run are those that a `Hearing` asks for**, under the same conditions. The
 levels in the last step may be off by `Λ`. -/
-theorem IsRunBy.sounds (run : IsRunBy record here axis o behind H G R α D₁ d Δt)
+theorem IsRunBy.sounds (run : IsRunBy record here o behind H G R α D₁ d Δt)
     (same : alike.HasRadii)
     {hearing : Hearing (σ := ℕ) (κ := Fin model.names.signals) cells}
     (spreads_eq : hearing.spreads = spreadsAt) (near_eq : hearing.near = nearAt)
     (releases_eq : hearing.releases = releasesAt) (takes_eq : hearing.takes = takesAt)
-    (loses_eq : hearing.loses = losesAt) {M δ d' Λ : ℝ} (δ_nonneg : 0 ≤ δ)
+    (loses_eq : hearing.loses = losesAt)
+    (feed_eq : hearing.feed = fun k j => (model.feed k j : ℝ)) {M δ d' Λ : ℝ} (δ_nonneg : 0 ≤ δ)
     (d_le : d + (Fintype.card start.alive + 1) * δ ≤ d') (d_le₀ : 2 * d ≤ d')
     (small : d ≤ α / 2) (ends : record.N * Δt ≤ T) (near : alike.SoundsNear M δ)
     (within : ∀ t ∈ Icc 0 T, ∀ y, ‖y - cells.z t‖ ≤ cells.r → ‖y‖ ≤ M)
     (within' : ∀ t ∈ Icc 0 T, ∀ h, ‖h - cells.heard t‖ ≤ cells.r → ‖h‖ ≤ M)
-    (begins : ∀ k, (∏ a, g.h a) * ∑ i : g.FluidSite,
-      |record.c 0 k i - g.siteMean o (hearing.p k 0).fst i| ≤ d')
+    (begins : ∀ k,
+      g.off model.device o (record.c 0 k) (record.b 0 k) (hearing.p k 0).fst ≤ d')
     (stand : ∀ n < record.N, ‖record.Z n - cells.z (n * Δt)‖ ≤ cells.r → ∀ k i,
       |portsOf alike.state k (here (n + 1)) (record.Z n) i -
         hearing.level k ((n + 1 : ℕ) * Δt) i| ≤
           δ + hearing.rate * ‖record.Z n - cells.z (n * Δt)‖ + if n + 1 = record.N then Λ else 0) :
     ∃ grid D, hearing.IsRun g o behind (α / 2) D₁ d' Λ Δt record.N record.U record.Z record.hear
-      record.w record.m record.lam record.c grid D record.ℓ := by
+      record.w record.m record.lam record.c grid D record.ℓ record.b record.over := by
   obtain ⟨grid, D, upwind⟩ := run.exists_upwind small
   have more : 0 ≤ Fintype.card start.alive * δ := by positivity
   have d_le' : d ≤ d' := by linarith
@@ -296,13 +297,26 @@ theorem IsRunBy.sounds (run : IsRunBy record here axis o behind H G R α D₁ d 
     ⟨mul_nonneg n.cast_nonneg run.Δt_pos.le, (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr n_le)
       run.Δt_pos.le).trans ends⟩
   have V_pos : 0 < ∏ a, g.h a := Finset.prod_pos fun a _ => run.h_pos a
+  have onto {n : ℕ} (n_lt : n < record.N) (k : Fin model.names.signals) {j : ℕ}
+      {t : g.FluidSite × Direction}
+      (t_mem : t ∈ sidesOnto model.device.reservoirs.behind behind j) :
+      D n k t.1 t.2 = record.D n k t.1 t.2 := by
+    classical
+    unfold sidesOnto at t_mem
+    obtain ⟨p, there, -⟩ := (Finset.mem_filter.mp t_mem).2
+    exact (upwind n n_lt k).2.1 _ _ p there
   have solved (n : ℕ) (n_lt : n < record.N) (close : ‖record.Z n - cells.z (n * Δt)‖ ≤ cells.r)
       (hears : ‖record.hear n - cells.heard (n * Δt)‖ ≤ cells.r) (k : Fin model.names.signals) :
-      (∏ a, g.h a) * ∑ i, |record.c (n + 1) k i - Δt * (grid n k).rate
+      g.amount model.device (fun i => record.c (n + 1) k i - Δt * (grid n k).rate
         (record.c (n + 1) k) 0 i - (record.c n k i + Δt * (hearing.madeAt g k (record.Z n)
           (record.hear n) (record.m n k) (record.w n) (record.c n k) i +
-            ∑ s, sideFeed (D n k i) g.h (g.sideVelocity (record.U n) i) (record.ℓ n k)
-              (behind i) s))| ≤ Δt * d' := by
+            ∑ s, sideFeed (D n k i) g.h (g.sideVelocity (record.U n) i)
+              (portLevel model.device.reservoirs.behind (record.ℓ n k) (record.b n k))
+                (behind i) s)))
+        (fun j => record.b (n + 1) k j - Hearing.keptIn Δt (record.over n) j * (record.b n k j -
+          Δt * g.tankTakes model.device behind (D n k) (record.U n) (record.c (n + 1) k)
+            (record.b n k) j + Δt * (model.device.reservoirs.renewal j * hearing.feed k j))) ≤
+          Δt * d' := by
     have h_le := within' _ (time n_lt.le) _ hears
     have z_le := within _ (time n_lt.le) _ close
     have taken := sum_abs_taken_le (t := takesAt (start := alike.state) k (record.Z n)
@@ -314,18 +328,30 @@ theorem IsRunBy.sounds (run : IsRunBy record here axis o behind H G R α D₁ d 
     have total := add_le_add own (mul_le_mul_of_nonneg_left taken run.Δt_pos.le)
     rw [← mul_add] at total
     refine le_trans ?_ (total.trans (mul_le_mul_of_nonneg_left d_le₂ run.Δt_pos.le))
-    rw [mul_left_comm Δt, ← mul_add]
-    refine mul_le_mul_of_nonneg_left ?_ V_pos.le
-    rw [Finset.mul_sum _ _ Δt, ← Finset.sum_add_distrib]
-    refine Finset.sum_le_sum fun i _ => ?_
-    rw [← abs_of_pos run.Δt_pos, ← abs_mul, abs_of_pos run.Δt_pos]
-    refine le_trans (le_of_eq (congrArg abs ?_)) (abs_sub _ _)
-    rw [(upwind n n_lt k).2 i]
-    simp only [Record.made, Hearing.madeAt, takes_eq]
-    ring
+    unfold FluidGrid.amount
+    rw [add_right_comm]
+    refine add_le_add ?_ (Finset.sum_le_sum fun j _ => le_of_eq ?_)
+    · rw [mul_left_comm Δt, ← mul_add]
+      refine mul_le_mul_of_nonneg_left ?_ V_pos.le
+      rw [Finset.mul_sum _ _ Δt, ← Finset.sum_add_distrib]
+      refine Finset.sum_le_sum fun i _ => ?_
+      rw [← abs_of_pos run.Δt_pos, ← abs_mul, abs_of_pos run.Δt_pos]
+      refine le_trans (le_of_eq (congrArg abs ?_)) (abs_sub _ _)
+      rw [(upwind n n_lt k).2.2 i]
+      simp only [Record.made, Hearing.madeAt, takes_eq]
+      ring
+    · have same : g.tankTakes model.device behind (D n k) (record.U n) (record.c (n + 1) k)
+          (record.b n k) j = g.tankTakes model.device behind (record.D n k) (record.U n)
+            (record.c (n + 1) k) (record.b n k) j := by
+        unfold FluidGrid.tankTakes takenFrom
+        rw [Finset.sum_congr rfl fun t t_mem => by rw [onto n_lt k t_mem]]
+      beta_reduce
+      rw [same, feed_eq]
+      rfl
   exact ⟨grid, D, {
     backs := run.backs
     begins := begins
+    rest := run.rest.trans d_le'
     c_nonneg := fun n n_lt => run.c_nonneg n n_lt.le
     weighs := fun n n_lt _ j => by
       rw [near_eq, ← same.nearAt_eq]
@@ -346,12 +372,17 @@ theorem IsRunBy.sounds (run : IsRunBy record here axis o behind H G R α D₁ d 
       rw [spreads_eq, ← same.spreadsAt_eq]
       have carries := (upwind n n_lt k).1
       exact { carries with near := fun i s open_side => (carries.near i s open_side).trans d_le₀ }
-    levels := fun n n_lt close k i => by
+    levels := fun n n_lt close k i none => by
       have := abs_sub_le (record.ℓ n k i) (portsOf alike.state k (here (n + 1))
         (record.Z n) i) (hearing.level k ((n + 1 : ℕ) * Δt) i)
       have own : |record.ℓ n k i - portsOf alike.state k (here (n + 1))
-        (record.Z n) i| ≤ d := run.levels n n_lt k i
+        (record.Z n) i| ≤ d := run.levels n n_lt k i none
       linarith [stand n n_lt close k i]
+    spills := fun n n_lt _ j j_mem => ⟨(run.spills n n_lt j j_mem).1,
+      (run.spills n n_lt j j_mem).2.trans d_le'⟩
+    takes := fun n n_lt _ k j j_mem => by
+      rw [Finset.sum_congr rfl fun t t_mem => by rw [onto n_lt k t_mem]]
+      exact run.takes n n_lt k j j_mem
     steps := solved }⟩
 
 end MicroSimulator.Model

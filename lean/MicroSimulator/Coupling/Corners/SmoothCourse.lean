@@ -137,6 +137,10 @@ theorem inner_flat (W φ : device.SoluteField) : ⟪device.flat W, φ⟫ = ⟪W.
   change ⟪W.fst, φ.fst⟫ + ⟪(0 : Lp ℝ³ 2 device.volume), φ.snd⟫ = _
   rw [inner_zero_left, add_zero]
 
+/-- It has no slope in the reservoirs. -/
+theorem flat_mem_levelFields (W : device.SoluteField) : device.flat W ∈ device.levelFields :=
+  mem_levelFields.mpr (ae_mono (Measure.le_add_left le_rfl) (Lp.coeFn_zero _ _ _))
+
 /-- **The fields that are zero in the ports and at most `B`** are a closed, convex set. -/
 private theorem isClosed_and_convex_bounded [IsFiniteMeasure device.volume] (B : ℝ) :
     IsClosed {W : device.SoluteField | W ∈ device.differences ∧
@@ -182,11 +186,11 @@ private theorem integrates_rest {ι : Type*} [Fintype ι] {level : ℝ → ι �
   simpa only [map_sub, map_sum, map_smul, inner_sub_left, sum_inner, real_inner_smul_left,
     mul_neg, Finset.sum_neg_distrib, ← sub_eq_add_neg] using both
 
-/-- **A smooth course comes as near as desired to a signal** in a tight device without reservoirs,
-and it is no larger than some `B`, however near it is. The levels change at a bounded rate, and the
+/-- **A smooth course comes as near as desired to a signal** in a tight device, and it
+is no larger than some `B`, however near it is. The levels change at a bounded rate, and the
 signal is bounded. Only finitely many ports have a level. -/
 theorem IsTight.exists_isNear [IsFiniteMeasure device.volume] (tight : device.IsTight)
-    (alone : device.reservoirs = .none device.port)
+    (apart : device.reservoirs.AreApart)
     (allowed : ∀ level, (device.solutes level).Nonempty) {level : ℝ → σ → ℝ} {C : ℝ≥0}
     (lipschitz : ∀ i, LipschitzWith C fun t => level t i) {numbers : Finset σ}
     (unused : ∀ i ∉ numbers, ∀ t, level t i = 0) {T M : ℝ} (T_pos : 0 < T)
@@ -194,6 +198,7 @@ theorem IsTight.exists_isNear [IsFiniteMeasure device.volume] (tight : device.Is
     (E_square : MemLp E 2 (MeasureTheory.volume.restrict (Icc 0 T)))
     (p_mem : ∀ᵐ t, t ∈ Icc 0 T → p t ∈ device.solutes (level t))
     (p_le : ∀ t ∈ Icc 0 T, ∀ᵐ x ∂device.volume, |(p t).fst x| ≤ M)
+    (E_level : ∀ᵐ t, t ∈ Icc 0 T → E t ∈ device.levelFields)
     (law : IsWeakLaw device.value T (fun t => (p t).fst) fun t => device.push (E t)) :
     ∃ B, ∀ ε > 0, ∃ N, ∃ course : device.SmoothCourse (Fin (N + 1) ⊕ numbers) (Fin N),
       course.IsNear level T B p E ε := by
@@ -290,18 +295,24 @@ theorem IsTight.exists_isNear [IsFiniteMeasure device.volume] (tight : device.Is
       rw [Pi.sub_apply, same]
       exact ((abs_sub _ _).trans (add_le_add le (held_le t t_mem x))).trans (le_max_right _ _)
   obtain ⟨closed, convex⟩ := isClosed_and_convex_bounded (device := device) B
-  refine ⟨B + H, fun ε ε_pos => ?_⟩
+  obtain ⟨K, K_nonneg, near_field⟩ := tight.exists_near apart
+  refine ⟨K * B + H, fun ε ε_pos => ?_⟩
   let e : ℝ := min (ε / 2) (√(ε / (16 * T)))
   have e_pos : 0 < e := by positivity
   have e_sq : 16 * T * e ^ 2 ≤ ε := by
     have := pow_le_pow_left₀ e_pos.le (min_le_right (ε / 2) (√(ε / (16 * T)))) 2
     rw [Real.sq_sqrt (by positivity), le_div_iff₀ (by positivity)] at this
     linarith
-  obtain ⟨N, N_one, v, R, blocks⟩ := exists_isCutInto (P := device.flat) (κ := ε / 8) T_pos w_square
+  have r_level : ∀ᵐ t, t ∈ Icc 0 T → r t ∈ device.levelFields := by
+    filter_upwards [E_level] with t E_mem t_mem
+    exact device.levelFields.sub_mem (E_mem t_mem) (Submodule.sum_mem _ fun i _ =>
+      Submodule.smul_mem _ _ (flat_mem_levelFields _))
+  obtain ⟨N, N_one, v, R, blocks, R_level⟩ := exists_isCutInto (P := device.flat) (κ := ε / 8)
+    T_pos w_square
     (E_square.sub push_square) w_continuous
     (fun φ φ_mem => integrates_rest (fun i : numbers => lipschitz i) law
       (fun i => (χ_test i).pair) φ_mem) convex closed
-      w_mem (by positivity)
+      w_mem isClosed_levelFields r_level (by positivity)
   have N_pos : (0 : ℝ) < N := by exact_mod_cast N_one
   let h : ℝ := T / N
   have h_pos : 0 < h := by positivity
@@ -310,19 +321,22 @@ theorem IsTight.exists_isNear [IsFiniteMeasure device.volume] (tight : device.Is
   let e' : ℝ := min e (h * e / 2)
   have e'_pos : 0 < e' := by positivity
   have fields (k : ℕ) : ∃ (φ : ℝ³ → ℝ) (test : device.IsTestSolute 0 φ),
-      k ≤ N → ‖test.pair - v k‖ ≤ e' ∧ ∀ x, |φ x| ≤ B := by
+      k ≤ N → ‖test.pair - v k‖ ≤ e' ∧ ∀ x, |φ x| ≤ K * B := by
+    have known {W : device.SoluteField} (W_mem : W ∈ device.differences) :=
+      near_field (fun Q test => IsTestFlux.inner_eq_zero apart test W_mem)
+        (solutes_subset_levelFields apart 0 W_mem) e'_pos
     by_cases k_le : k ≤ N
-    · obtain ⟨φ, test, near, no_larger⟩ := tight.exists_near alone
-        (vanishesWeakly_of_mem alone (blocks.mem k k_le).1) e'_pos
+    · obtain ⟨φ, test, near, no_larger⟩ := known (blocks.mem k k_le).1
       exact ⟨φ, test, fun _ =>
         ⟨near.le, no_larger B (le_max_left _ _) (blocks.mem k k_le).2⟩⟩
-    · obtain ⟨φ, test, -⟩ := tight.exists_near alone
-        (vanishesWeakly_of_mem alone device.differences.zero_mem) e'_pos
+    · obtain ⟨φ, test, -⟩ := known device.differences.zero_mem
       exact ⟨φ, test, fun le => absurd le k_le⟩
   choose φ φ_test φ_near using fields
   have fluxes (k : Fin N) : ∃ (Q : ℝ³ → ℝ³) (test : device.IsTestFlux Q),
       ‖test.pair - (R k - (N / T : ℝ) • (device.flat (v (k + 1)) - device.flat (v k)))‖ < e :=
-    tight.exists_flux_near alone (blocks.law k k.2) e_pos
+    tight.exists_flux_near apart (device.levelFields.sub_mem (R_level k k.2)
+      (Submodule.smul_mem _ _ (device.levelFields.sub_mem (flat_mem_levelFields _)
+        (flat_mem_levelFields _)))) (blocks.law k k.2) e_pos
   choose Q Q_test Q_near using fluxes
   let course : device.SmoothCourse (Fin (N + 1) ⊕ numbers) (Fin N) :=
     { field := Sum.elim (fun k => φ k) χ

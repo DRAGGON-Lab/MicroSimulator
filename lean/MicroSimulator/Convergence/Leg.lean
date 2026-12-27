@@ -30,17 +30,17 @@ open Document
 variable {model : Model} {limits : model.Limits} {reach T : ℝ} {start : model.State}
 
 /-- Both hold of a run of either kind. -/
-theorem IsAnyRun.mono {g : FluidGrid ℝ} {record : Record start g} {axis : ℕ → Fin 3} {o : ℝ³}
+theorem IsAnyRun.mono {g : FluidGrid ℝ} {record : Record start g} {o : ℝ³}
     {behind : g.FluidSite → Direction → Behind g.FluidSite ℕ} {H G R R' α D₁ d Δt : ℝ}
-    (run : IsAnyRun record axis o behind H G R α D₁ d Δt) (le : R' ≤ R) :
-    IsAnyRun record axis o behind H G R' α D₁ d Δt :=
+    (run : IsAnyRun record o behind H G R α D₁ d Δt) (le : R' ≤ R) :
+    IsAnyRun record o behind H G R' α D₁ d Δt :=
   ⟨run.alone, fun crowd => (run.among crowd).mono le⟩
 
 @[inherit_doc IsAnyRun.mono]
-theorem IsAnyRun.take {g : FluidGrid ℝ} {record : Record start g} {axis : ℕ → Fin 3} {o : ℝ³}
+theorem IsAnyRun.take {g : FluidGrid ℝ} {record : Record start g} {o : ℝ³}
     {behind : g.FluidSite → Direction → Behind g.FluidSite ℕ} {H G R α D₁ d Δt : ℝ}
-    (run : IsAnyRun record axis o behind H G R α D₁ d Δt) {N : ℕ} (le : N ≤ record.N) :
-    IsAnyRun { record with N := N } axis o behind H G R α D₁ d Δt where
+    (run : IsAnyRun record o behind H G R α D₁ d Δt) {N : ℕ} (le : N ≤ record.N) :
+    IsAnyRun { record with N := N } o behind H G R α D₁ d Δt where
   alone lone :=
     { run.alone lone with moves := fun n n_lt => (run.alone lone).moves n (n_lt.trans_le le) }
   among crowd := (run.among crowd).take le
@@ -51,10 +51,10 @@ def Record.Keeps {g : FluidGrid ℝ} {alike : Alike limits (reach + 1) start}
     (record : Record alike.state g) (o : ℝ³) (Δt ε : ℝ) (motion : MotionFrom start) : Prop :=
   ∀ n ≤ record.N, ‖record.Z n - numbersOf (motion.cell (n * Δt))‖ ≤ ε ∧
     ‖record.hear n - heardOf motion (n * Δt)‖ ≤ ε ∧
-      ∀ k, (∏ a, g.h a) * ∑ i, |record.c n k i - g.siteMean o (motion.c (n * Δt) k).fst i| ≤ ε
+      ∀ k, g.off model.device o (record.c n k) (record.b n k) (motion.c (n * Δt) k).fst ≤ ε
 
 /-- **Runs from near moments stay near the solution** from the state. -/
-theorem exists_keeps {axis : ℕ → Fin 3} (plain : model.IsPlain axis)
+theorem exists_keeps (plain : model.IsPlain)
     (inRange : InRange limits reach start) (T_pos : 0 < T) {motion : MotionFrom start}
     (solves : model.coupled.IsSolution T start motion) {H G α D₁ : ℝ} (H_pos : 0 < H)
     (α_pos : 0 < α) (wider : InRange limits (reach + 1) start) :
@@ -65,8 +65,9 @@ theorem exists_keeps {axis : ℕ → Fin 3} (plain : model.IsPlain axis)
             |alike.t - start.t| ≤ ε ∧
             (∀ i sort, (alike.cell i).chances sort = (start.cell i).chances sort) ∧
               ∀ R ≥ R₀, ∀ record : Record alike.state now.g,
-                IsAnyRun record axis now.o now.behind H G R α D₁ now.d now.Δt → record.c 0 = now.c →
-                  record.N * now.Δt ≤ T → record.Keeps now.o now.Δt ε motion := by
+                IsAnyRun record now.o now.behind H G R α D₁ now.d now.Δt →
+                  record.c 0 = now.c ∧ record.b 0 = now.b → record.N * now.Δt ≤ T →
+                    record.Keeps now.o now.Δt ε motion := by
   by_cases lone : model.isLone
   · have none := isEmpty_of_isLone lone
     refine ⟨0, fun {P} holds ε ε_pos => ?_⟩
@@ -80,7 +81,7 @@ theorem exists_keeps {axis : ℕ → Fin 3} (plain : model.IsPlain axis)
     rw [Subsingleton.elim (record.hear n - heardOf motion (n * now.Δt)) 0, norm_zero]
     exact ε_pos.le
   obtain ⟨R₀, near⟩ :=
-    exists_run_near_signals plain.sound plain.covered (plain.fluid lone) wider T_pos solves
+    exists_run_near_signals plain.sound plain.covered (plain.faces lone) wider T_pos solves
       (G := G) (D₁ := D₁) H_pos α_pos
   refine ⟨R₀, fun {P} holds ε ε_pos => ?_⟩
   obtain ⟨d₀, d₀_pos, near⟩ := near ε ε_pos
@@ -93,14 +94,12 @@ theorem exists_keeps {axis : ℕ → Fin 3} (plain : model.IsPlain axis)
   refine ⟨alike, same, holds, clock.trans (min_le_right _ _), chances,
     fun R R_ge record any begins lasts n n_le => ?_⟩
   have run := any.among lone
-  have V_nonneg : 0 ≤ ∏ a, now.g.h a := Finset.prod_nonneg fun a _ => (run.h_pos a).le
-  have signals (k : Fin model.names.signals) : (∏ a, now.g.h a) *
-      ∑ i, |record.c 0 k i - now.g.siteMean now.o (start.c k) i| ≤ d₀ := by
-    rw [begins]
-    exact (Finset.single_le_sum (f := fun k => (∏ a, now.g.h a) *
-      ∑ i, |now.c k i - now.g.siteMean now.o (start.c k) i|) (fun k _ => mul_nonneg V_nonneg
-        (Finset.sum_nonneg fun _ _ => abs_nonneg _)) (Finset.mem_univ k)).trans
-          ((le_abs_self _).trans off.le)
+  have signals (k : Fin model.names.signals) :
+      now.g.off model.device now.o (record.c 0 k) (record.b 0 k) (start.c k) ≤ d₀ := by
+    rw [begins.1, begins.2]
+    exact (Finset.single_le_sum (f := fun k => now.g.off model.device now.o (now.c k) (now.b k)
+      (start.c k)) (fun k _ => FluidGrid.amount_nonneg run.h_pos _ _) (Finset.mem_univ k)).trans
+        ((le_abs_self _).trans off.le)
   obtain ⟨cells, amounts, hears⟩ := near radii (clock.trans δ_le) (numbers.trans δ_le) d_lt.le
     (run.mono R_ge) lasts signals n n_le
   exact ⟨cells, hears, amounts⟩
@@ -124,7 +123,8 @@ noncomputable def time (leg : Leg model) : ℝ := leg.record.N * leg.first.Δt
 noncomputable def last (leg : Leg model) : Moment model :=
   { leg.first with
     state := ⟨leg.first.state.t + leg.time, leg.first.state.alive, leg.cell, leg.first.state.c⟩
-    c := leg.record.c leg.record.N }
+    c := leg.record.c leg.record.N
+    b := leg.record.b leg.record.N }
 
 /-- **How far a cell is past a cause** of an event at a step, by its numbers in the run and what it
 hears there. -/
@@ -135,12 +135,12 @@ noncomputable def excess (leg : Leg model) (draws : Draws model.names.Chance) (n
 /-- **What a stretch of a run is**: its record is that of a run from the moment at which it begins,
 and the cells at the end have the numbers of the last state, and the radii, the marks, and the
 counts of random events that they had. -/
-structure IsSound (leg : Leg model) (limits : model.Limits) (axis : ℕ → Fin 3) (H G R α D₁ : ℝ) :
+structure IsSound (leg : Leg model) (limits : model.Limits) (H G R α D₁ : ℝ) :
     Prop where
   /-- the record is that of a run -/
-  run : IsAnyRun leg.record axis leg.first.o leg.first.behind H G R α D₁ leg.first.d leg.first.Δt
+  run : IsAnyRun leg.record leg.first.o leg.first.behind H G R α D₁ leg.first.d leg.first.Δt
   /-- it begins with the concentrations of the moment -/
-  begins : leg.record.c 0 = leg.first.c
+  begins : leg.record.c 0 = leg.first.c ∧ leg.record.b 0 = leg.first.b
   /-- the cells have the last numbers -/
   ends : ‖(numbersOf leg.cell : Number leg.first.state → ℝ) - leg.record.Z leg.record.N‖ ≤
     leg.first.d
@@ -164,21 +164,20 @@ theorem numbersOf_congr {state state' : model.State} {cell : state.alive → mod
 
 section Near
 
-variable {axis : ℕ → Fin 3}
-
 /-- **The ends of stretches that take nearly the time `t`** come near the state that the solution
 has then. -/
-private theorem Leg.tendsto_last (plain : model.IsPlain axis)
+private theorem Leg.tendsto_last (plain : model.IsPlain)
     (inRange : InRange limits reach start) {H G R α D₁ t : ℝ} (t_mem : t ∈ Icc 0 T)
     (keeps : ∀ ε > 0, ∀ᶠ now in Moment.near limits start,
       ∃ alike : Alike limits (reach + 1) start, now.state = alike.state ∧ True ∧
         |alike.t - start.t| ≤ ε ∧
         (∀ i sort, (alike.cell i).chances sort = (start.cell i).chances sort) ∧
           ∀ record : Record alike.state now.g,
-            IsAnyRun record axis now.o now.behind H G R α D₁ now.d now.Δt → record.c 0 = now.c →
-              record.N * now.Δt ≤ T → record.Keeps now.o now.Δt ε (solutionOf start T)) :
+            IsAnyRun record now.o now.behind H G R α D₁ now.d now.Δt →
+              record.c 0 = now.c ∧ record.b 0 = now.b → record.N * now.Δt ≤ T →
+                record.Keeps now.o now.Δt ε (solutionOf start T)) :
     Tendsto Leg.last (comap Leg.first (Moment.near limits start) ⊓ (comap Leg.time (𝓝 t) ⊓
-      𝓟 {leg | leg.IsSound limits axis H G R α D₁ ∧ leg.time ≤ T}))
+      𝓟 {leg | leg.IsSound limits H G R α D₁ ∧ leg.time ≤ T}))
         (Moment.near limits (advance start t)) := by
   classical
   have T_nonneg : 0 ≤ T := t_mem.1.trans t_mem.2
@@ -189,12 +188,12 @@ private theorem Leg.tendsto_last (plain : model.IsPlain axis)
   obtain ⟨c_continuous, z_continuous⟩ := continuousOn_solution inRange T_nonneg solves
   obtain ⟨_, later⟩ := inRange.advance sound covered t_mem.1
   set l := comap Leg.first (Moment.near limits start) ⊓ (comap Leg.time (𝓝 t) ⊓
-    𝓟 {leg : Leg model | leg.IsSound limits axis H G R α D₁ ∧ leg.time ≤ T})
+    𝓟 {leg : Leg model | leg.IsSound limits H G R α D₁ ∧ leg.time ≤ T})
   have first : Tendsto Leg.first l (Moment.near limits start) :=
     tendsto_comap.mono_left inf_le_left
   have time : Tendsto Leg.time l (𝓝 t) :=
     tendsto_comap.mono_left (inf_le_right.trans inf_le_left)
-  have legs : ∀ᶠ leg in l, leg.IsSound limits axis H G R α D₁ ∧
+  have legs : ∀ᶠ leg in l, leg.IsSound limits H G R α D₁ ∧
       leg.time ≤ T := (inf_le_right.trans inf_le_right : l ≤ _) (mem_principal_self _)
   have times : ∀ᶠ leg in l, leg.time ∈ Icc 0 T := legs.mono fun leg ⟨sounds, le⟩ =>
     ⟨mul_nonneg (Nat.cast_nonneg _) sounds.run.Δt_pos.le, le⟩
@@ -223,7 +222,7 @@ private theorem Leg.tendsto_last (plain : model.IsPlain axis)
       first.eventually (Moment.eventually_d_lt (half_pos ε_pos))] with leg near ⟨sounds, le⟩
       ⟨_, d_lt⟩
     obtain ⟨alike, same, _, clock, chances, near⟩ := near
-    rcases leg with ⟨⟨g, o, behind, d, Δt, state, c⟩, record, cell⟩
+    rcases leg with ⟨⟨g, o, behind, d, Δt, state, c, b⟩, record, cell⟩
     dsimp only at same
     subst same
     obtain ⟨numbers, -, amounts⟩ := near record sounds.run sounds.begins le _ le_rfl
@@ -237,10 +236,10 @@ private theorem Leg.tendsto_last (plain : model.IsPlain axis)
       change d < ε / 2 at d_lt
       linarith
     · exact (congrFun (sounds.chances_eq ⟨i, here⟩) sort).trans (chances i sort)
-    · have nonneg (k : Fin model.names.signals) := mul_nonneg (Finset.prod_nonneg
-        fun a (_ : a ∈ Finset.univ) => ((sounds.run.of_signal k).h_pos a).le) (Finset.sum_nonneg
-        fun (i : g.FluidSite) (_ : i ∈ Finset.univ) => abs_nonneg (record.c record.N k i -
-          g.siteMean o ((solutionOf start T).c (record.N * Δt) k).fst i))
+    · have nonneg (k : Fin model.names.signals) :
+          0 ≤ g.off model.device o (record.c record.N k) (record.b record.N k)
+            ((solutionOf start T).c (record.N * Δt) k).fst :=
+        FluidGrid.amount_nonneg (sounds.run.of_signal k).h_pos _ _
       refine (abs_of_nonneg (Finset.sum_nonneg fun k _ => nonneg k)).trans_le ?_
       refine (Finset.sum_le_card_nsmul _ _ ε fun k _ =>
         (amounts k).trans (half_le_self ε_pos.le)).trans_eq ?_
@@ -259,7 +258,7 @@ private theorem Leg.tendsto_last (plain : model.IsPlain axis)
       rw [same]
       exact i.2
     rw [mem_preimage, cell_eq i leg here, sounds.mark_eq]
-    rcases leg with ⟨⟨g, o, behind, d, Δt, state, c⟩, record, cell⟩
+    rcases leg with ⟨⟨g, o, behind, d, Δt, state, c, b⟩, record, cell⟩
     dsimp only at same here ⊢
     obtain ⟨c', rfl⟩ : ∃ c', state = { alike.state with c := c' } := ⟨_, same⟩
     exact inside
@@ -322,7 +321,6 @@ private theorem Leg.tendsto_last (plain : model.IsPlain axis)
     rcases isEmpty_or_nonempty (Fin model.names.signals) with none | ⟨⟨k₀⟩⟩
     · simpa [Moment.off] using tendsto_const_nhds
     have finite := model.device.isFiniteMeasure_volume (isBounded_device sound k₀)
-    have fluid := plain.fluid fun lone => (isEmpty_of_isLone lone).false k₀
     set m : ℝ := (Fintype.card (Fin model.names.signals) : ℝ)
     have m_nonneg : 0 ≤ m := Nat.cast_nonneg _
     have near : Tendsto (fun leg : Leg model =>
@@ -343,38 +341,35 @@ private theorem Leg.tendsto_last (plain : model.IsPlain axis)
     filter_upwards [legs] with leg ⟨sounds, _⟩
     have run := sounds.run.of_signal k₀
     have h_pos := run.h_pos
-    have V_nonneg : 0 ≤ ∏ a, leg.first.g.h a := Finset.prod_nonneg fun a _ => (h_pos a).le
     obtain ⟨_, laid, _⟩ := run.laid 0 (Nat.zero_le _)
-    refine (abs_of_nonneg (Finset.sum_nonneg fun k _ => mul_nonneg V_nonneg
-      (Finset.sum_nonneg fun _ _ => abs_nonneg _))).trans_le ?_
+    refine (abs_of_nonneg (Finset.sum_nonneg fun k _ =>
+      FluidGrid.amount_nonneg h_pos _ _)).trans_le ?_
     refine le_trans ?_ (add_le_add_left (le_abs_self _) _)
     rw [Moment.off, ← Finset.sum_add_distrib]
     refine Finset.sum_le_sum fun k _ => ?_
-    refine le_trans ?_ (add_le_add_right (sum_siteMean_sub_le h_pos fluid.alone laid.inside _ _) _)
-    have parts := mul_le_mul_of_nonneg_left (Finset.sum_le_sum
-      fun (i : leg.first.g.FluidSite) (_ : i ∈ Finset.univ) => abs_sub_le (leg.last.c k i)
-        (leg.first.g.siteMean leg.first.o
-        ((solutionOf start T).c leg.time k).fst i)
-          (leg.first.g.siteMean leg.first.o ((advance start t).c k) i)) V_nonneg
-    rw [Finset.sum_add_distrib, mul_add] at parts
-    exact parts
+    exact (FluidGrid.amount_sub_le (device := model.device) h_pos (leg.last.c k)
+      (fun i => leg.first.g.siteMean leg.first.o ((solutionOf start T).c leg.time k).fst i)
+      (fun i => leg.first.g.siteMean leg.first.o ((advance start t).c k) i) (leg.last.b k)
+      (fun j => ((solutionOf start T).c leg.time k).fst (model.device.reservoirs.mouth j))
+      fun j => (advance start t).c k (model.device.reservoirs.mouth j)).trans
+        (add_le_add_right (off_siteMean_le h_pos laid.inside _ _) _)
 
 /-- **Stretches of runs from near moments follow the solution.** At each step every cell is nearly
 as far past each cause as it is in the solution. If a stretch takes nearly the time `t`, it ends
 near the state that the solution has then. -/
-theorem Leg.exists_near (plain : model.IsPlain axis) (inRange : InRange limits reach start)
+theorem Leg.exists_near (plain : model.IsPlain) (inRange : InRange limits reach start)
     (T_pos : 0 < T) (draws : Draws model.names.Chance) {H G α D₁ : ℝ} (H_pos : 0 < H)
     (α_pos : 0 < α) :
     ∃ R₀, ∀ R ≥ R₀,
       (∀ γ > 0, ∀ᶠ now in Moment.near limits start,
         now.state.alive = start.alive ∧ ∀ leg : Leg model, leg.first = now →
-          leg.IsSound limits axis H G R α D₁ → ∀ n ≤ leg.record.N, n * leg.first.Δt ≤ T →
+          leg.IsSound limits H G R α D₁ → ∀ n ≤ leg.record.N, n * leg.first.Δt ≤ T →
             ∀ i cause,
             |leg.excess draws n i cause -
               excessOf draws (advance start (n * leg.first.Δt)) i cause| ≤ γ) ∧
       ∀ t ∈ Icc 0 T, ∀ V ∈ Moment.near limits (advance start t), ∃ ρ > 0,
         ∀ᶠ now in Moment.near limits start, ∀ leg : Leg model, leg.first = now →
-          leg.IsSound limits axis H G R α D₁ → leg.time ≤ T → |leg.time - t| < ρ →
+          leg.IsSound limits H G R α D₁ → leg.time ≤ T → |leg.time - t| < ρ →
             leg.last ∈ V := by
   have T_nonneg := T_pos.le
   have wider : InRange limits (reach + 1) start := inRange.mono (by linarith)
@@ -391,7 +386,7 @@ theorem Leg.exists_near (plain : model.IsPlain axis) (inRange : InRange limits r
     obtain ⟨alike, same, near, -, chances, keeps⟩ := keeps
     refine ⟨by rw [same], ?_⟩
     rintro ⟨first, record, cell⟩ (rfl : first = now) leg n n_le lasts i cause
-    rcases first with ⟨g, o, behind, d, Δt, state, c⟩
+    rcases first with ⟨g, o, behind, d, Δt, state, c, b⟩
     dsimp only at same
     subst same
     have time : (n : ℝ) * Δt ∈ Icc 0 T := ⟨mul_nonneg n.cast_nonneg leg.run.Δt_pos.le, lasts⟩

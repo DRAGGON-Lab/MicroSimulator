@@ -40,11 +40,12 @@ def VanishesWeakly (e : ℝ³ → ℝ) (g : ℝ³ → ℝ³) : Prop :=
   ∀ Q, device.IsTestFlux Q → ∫ x in device.Ω, e x * div Q x + ⟪g x, Q x⟫ = 0
 
 /-- **Tight devices**: each field with a weak gradient that is weakly zero in the ports is a limit
-of test fields, with its gradient. The test fields are no larger than the field. -/
+of test fields, with its gradient. The test fields vanish near all ports, whatever reservoirs are
+behind them, and they are no larger than the field. -/
 def IsTight : Prop :=
   ∀ (e : ℝ³ → ℝ) (g : ℝ³ → ℝ³), MemLp e 2 (MeasureTheory.volume.restrict device.Ω) →
     MemLp g 2 (MeasureTheory.volume.restrict device.Ω) → device.VanishesWeakly e g →
-      ∀ κ : ℝ≥0∞, κ ≠ 0 → ∃ φ, device.IsTestSolute 0 φ ∧
+      ∀ κ : ℝ≥0∞, κ ≠ 0 → ∃ φ, device.untied.IsTestSolute 0 φ ∧
         eLpNorm (fun x => φ x - e x) 2 (MeasureTheory.volume.restrict device.Ω) ≤ κ ∧
           eLpNorm (fun x => ∇ φ x - g x) 2 (MeasureTheory.volume.restrict device.Ω) ≤ κ ∧
             ∀ M ≥ 0, (∀ᵐ x ∂MeasureTheory.volume.restrict device.Ω, |e x| ≤ M) → ∀ x, |φ x| ≤ M
@@ -197,7 +198,7 @@ theorem isTight_of_drawsIn {μ : ℝ³ → ℝ³} (draws : device.DrawsIn μ)
         exact far y y_mem)
       simp [this]
     · simp [f, y_mem]
-  have test : device.IsTestSolute 0 φ := by
+  have test : device.untied.IsTestSolute 0 φ := by
     refine .of_const φ_smooth ?_ fun i => ?_
     · obtain ⟨R, inside⟩ := bounded.subset_ball 0
       refine HasCompactSupport.of_support_subset_isCompact

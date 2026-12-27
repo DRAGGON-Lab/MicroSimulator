@@ -2,7 +2,7 @@ module
 
 public import MicroSimulator.Convergence.SignalLaws /- releasesAt, spreadsAt -/
 public import MicroSimulator.Convergence.Stirring /- heldAt, broughtAt -/
-public import MicroSimulator.Coupling.Corners.SignalError /- IsCarrying -/
+public import MicroSimulator.Coupling.Colony.HeardRun /- IsCarrying, amount, tankTakes -/
 public import MicroSimulator.Transport.Scheme.LimitedLaid /- exists_limited -/
 public import MicroSimulator.WellPosedness.Equations.AnsweringPorts /- portsOf -/
 
@@ -12,7 +12,7 @@ public import MicroSimulator.WellPosedness.Equations.AnsweringPorts /- portsOf -
 A run of a document goes from event to event in steps of one length on one grid. What it computes
 between two events is a `Model.Record`: at each step the numbers of the cells, the velocities and
 pressures of the solve, what the cells read and gave, and the concentrations of the signals with all
-that changes them.
+that changes them. The reservoirs behind the ports have levels of their own.
 
 `Model.IsRun` says when such a record is that of a run, up to an error `d`. Nothing in it refers to
 a solution of the document. Each step is held against the laws of the document at the numbers, the
@@ -68,8 +68,12 @@ structure Record (start : model.State) (g : FluidGrid ℝ) where
   grid : ℕ → Fin model.names.signals → TransportGrid g.FluidSite
   /-- the diffusivities at the sides of the sites -/
   D : ℕ → Fin model.names.signals → g.FluidSite → Direction → ℝ
-  /-- the levels at the ports -/
+  /-- the levels at the ports without a reservoir -/
   ℓ : ℕ → Fin model.names.signals → ℕ → ℝ
+  /-- the levels in the reservoirs -/
+  b : ℕ → Fin model.names.signals → ℕ → ℝ
+  /-- how fast each reservoir runs over -/
+  over : ℕ → ℕ → ℝ
 
 namespace Record
 
@@ -86,14 +90,25 @@ noncomputable def made (record : Record start g) (n : ℕ) (k : Fin model.names.
   record.m n k i - (∑ j, takesAt k (record.Z n) (record.hear n) j / record.hear n j k *
     (record.w n j i / ∏ a, g.h a)) * record.c n k i
 
-/-- What a step leaves of the balance of a signal at a site. -/
+/-- What a step leaves of the balance of a signal at a site. A reservoir holds its level through the
+step at the ports that open onto it. -/
 noncomputable def residual (record : Record start g)
     (behind : g.FluidSite → Direction → Behind g.FluidSite ℕ) (Δt : ℝ) (n : ℕ)
     (k : Fin model.names.signals) (i : g.FluidSite) : ℝ :=
   record.c (n + 1) k i -
     Δt * (record.grid n k).limitedRate (record.φ n k) (record.c (n + 1) k) 0 i -
     (record.c n k i + Δt * (record.made n k i + ∑ s, sideFeed (record.D n k i) g.h
-      (g.sideVelocity (record.U n) i) (record.ℓ n k) (behind i) s))
+      (g.sideVelocity (record.U n) i) (portLevel model.device.reservoirs.behind (record.ℓ n k)
+        (record.b n k)) (behind i) s))
+
+/-- What it leaves of the balance of a reservoir, which gives and takes through its ports, is fed,
+and keeps a share of what it has as it runs over. -/
+noncomputable def tankResidual (record : Record start g)
+    (behind : g.FluidSite → Direction → Behind g.FluidSite ℕ) (Δt : ℝ) (n : ℕ)
+    (k : Fin model.names.signals) (j : ℕ) : ℝ :=
+  record.b (n + 1) k j - Hearing.keptIn Δt (record.over n) j * (record.b n k j -
+    Δt * g.tankTakes model.device behind (record.D n k) (record.U n) (record.c (n + 1) k)
+      (record.b n k) j + Δt * (model.device.reservoirs.renewal j * model.feed k j))
 
 end Record
 
@@ -103,7 +118,7 @@ steps of length `Δt`, and errors of at most `d`. At the step `n` the ports and 
 reading is known to `d` where it is of a size of at most `R`. The flow is solved once in each step,
 and not in the last state. There the cells hear the signals, by which an event may be due. -/
 structure IsRunBy {start : model.State} {g : FluidGrid ℝ} (record : Record start g)
-    (here : ℕ → model.Statement) (axis : ℕ → Fin 3) (o : ℝ³)
+    (here : ℕ → model.Statement) (o : ℝ³)
     (behind : g.FluidSite → Direction → Behind g.FluidSite ℕ)
     (H G R α D₁ d Δt : ℝ) : Prop where
   /-- time passes -/
@@ -116,7 +131,8 @@ structure IsRunBy {start : model.State} {g : FluidGrid ℝ} (record : Record sta
   h_le : ∑ a, g.h a ≤ d
   /-- it is laid over the device, whose ports hold nearly their pressures, or bring in nearly what
   they state -/
-  laid : ∀ n ≤ record.N, ∃ P', g.IsLaidOver o model.device axis P' (record.held n) ∧
+  laid : ∀ n ≤ record.N, ∃ P', g.IsLaidOver o model.device
+    model.environment.device.portAxes P' (record.held n) ∧
     (n < record.N → g.IsDriven o model.device model.stating
       (((model.environment.viscosity : ℚ) : ℝ)⁻¹ • heldAt (here n).1)
       (broughtAt (here n).1) P' d (record.U n))
@@ -169,41 +185,55 @@ structure IsRunBy {start : model.State} {g : FluidGrid ℝ} (record : Record sta
   faces : ∀ n < record.N, ∀ k, (∀ i j, record.φ n k i j = record.c (n + 1) k i) ∨
     (∀ i j, record.φ n k i j ∈ Set.uIcc (record.c (n + 1) k i) (record.c (n + 1) k j)) ∧
       ∀ i s, |g.sideVelocity (record.U n) i s| * g.h s.1 ≤ d
-  /-- the ports have nearly the levels that the flow among the cells gives them -/
-  levels : ∀ n < record.N, ∀ k i,
+  /-- the sites fill the device -/
+  rest : MeasureTheory.volume.real (model.device.Ω \ g.filled o) ≤ d
+  /-- the ports without a reservoir have nearly the levels that the flow among the cells gives
+  them -/
+  levels : ∀ n < record.N, ∀ k i, model.device.reservoirs.behind i = none →
     |record.ℓ n k i - portsOf start k (here (n + 1)) (record.Z n) i| ≤ d
+  /-- a reservoir runs over by what it is fed and what the flow brings into it -/
+  spills : ∀ n < record.N, ∀ j ∈ model.device.reservoirs.held, 0 ≤ record.over n j ∧
+    |record.over n j - max (model.device.reservoirs.renewal j +
+      g.passesOnto model.device.reservoirs.behind behind (record.U n) j /
+        model.device.reservoirs.size j) 0| ≤ d
+  /-- a step takes at most half of what a reservoir holds -/
+  takes : ∀ n < record.N, ∀ k, ∀ j ∈ model.device.reservoirs.held,
+    Δt * ((∏ a, g.h a) * ∑ t ∈ sidesOnto model.device.reservoirs.behind behind j,
+      (record.D n k t.1 t.2 / g.h t.2.1 ^ 2 +
+        max (-g.sideVelocity (record.U n) t.1 t.2) 0 / g.h t.2.1)) ≤
+          model.device.reservoirs.size j / 2
   /-- each step is solved but for a small amount -/
-  steps : ∀ n < record.N, ∀ k,
-    (∏ a, g.h a) * ∑ i, |record.residual behind Δt n k i| ≤ Δt * d
+  steps : ∀ n < record.N, ∀ k, g.amount model.device (record.residual behind Δt n k)
+    (record.tankResidual behind Δt n k) ≤ Δt * d
 
 /-- **A record is that of a run** of the document from the state `start`. The clock of the run shows
 the time of this state when it begins. Of the concentrations in that state nothing is asked, since
 the record has its own. -/
 structure IsRun {start : model.State} {g : FluidGrid ℝ} (record : Record start g)
-    (axis : ℕ → Fin 3) (o : ℝ³) (behind : g.FluidSite → Direction → Behind g.FluidSite ℕ)
+    (o : ℝ³) (behind : g.FluidSite → Direction → Behind g.FluidSite ℕ)
     (H G R α D₁ d Δt : ℝ) : Prop extends
-    IsRunBy record (fun n => model.statement (start.t + n * Δt)) axis o behind H G R α D₁ d Δt where
+    IsRunBy record (fun n => model.statement (start.t + n * Δt)) o behind H G R α D₁ d Δt where
   /-- the cells begin with the numbers that they have in the state -/
   begins : ‖record.Z 0 - numbersOf start.cell‖ ≤ d
 
 section Parts
 
 variable {start : model.State} {g : FluidGrid ℝ} {record : Record start g}
-  {here : ℕ → model.Statement} {axis : ℕ → Fin 3} {o : ℝ³}
+  {here : ℕ → model.Statement} {o : ℝ³}
   {behind : g.FluidSite → Direction → Behind g.FluidSite ℕ} {H G R R' α D₁ d Δt : ℝ}
 
 /-- A run that keeps to what the cells make of readings up to a size keeps to it up to a smaller
 one. -/
-theorem IsRunBy.mono (run : IsRunBy record here axis o behind H G R α D₁ d Δt) (le : R' ≤ R) :
-    IsRunBy record here axis o behind H G R' α D₁ d Δt :=
+theorem IsRunBy.mono (run : IsRunBy record here o behind H G R α D₁ d Δt) (le : R' ≤ R) :
+    IsRunBy record here o behind H G R' α D₁ d Δt :=
   { run with
     gives := fun n n_lt small => run.gives n n_lt (small.trans le)
     moves := fun n n_lt small => run.moves n n_lt (small.trans le) }
 
 /-- **The first steps of a run** are a run. -/
-theorem IsRunBy.take (run : IsRunBy record here axis o behind H G R α D₁ d Δt) {N : ℕ}
+theorem IsRunBy.take (run : IsRunBy record here o behind H G R α D₁ d Δt) {N : ℕ}
     (le : N ≤ record.N) :
-    IsRunBy { record with N := N } here axis o behind H G R α D₁ d Δt :=
+    IsRunBy { record with N := N } here o behind H G R α D₁ d Δt :=
   { run with
     laid := fun n n_le => by
       obtain ⟨P', laid, driven⟩ := run.laid n (n_le.trans le)
@@ -225,6 +255,8 @@ theorem IsRunBy.take (run : IsRunBy record here axis o behind H G R α D₁ d Δ
     carries := fun n n_lt => run.carries n (n_lt.trans_le le)
     faces := fun n n_lt => run.faces n (n_lt.trans_le le)
     levels := fun n n_lt => run.levels n (n_lt.trans_le le)
+    spills := fun n n_lt => run.spills n (n_lt.trans_le le)
+    takes := fun n n_lt => run.takes n (n_lt.trans_le le)
     steps := fun n n_lt => run.steps n (n_lt.trans_le le) }
 
 /-- **What is left of a record** after its first steps. -/
@@ -245,12 +277,14 @@ def Record.drop (record : Record start g) (m : ℕ) : Record start g where
   grid n := record.grid (m + n)
   D n := record.D (m + n)
   ℓ n := record.ℓ (m + n)
+  b n := record.b (m + n)
+  over n := record.over (m + n)
 
 /-- **The later steps of a run** are a run too, if what the first of their solves is given has a
 bound. -/
-theorem IsRunBy.drop (run : IsRunBy record here axis o behind H G R α D₁ d Δt) {m : ℕ}
+theorem IsRunBy.drop (run : IsRunBy record here o behind H G R α D₁ d Δt) {m : ℕ}
     (le : m ≤ record.N) {G' : ℝ} (starts : ∀ c, ‖record.fed m c‖ ≤ G') :
-    IsRunBy (record.drop m) (fun n => here (m + n)) axis o behind H G' R α D₁ d Δt := by
+    IsRunBy (record.drop m) (fun n => here (m + n)) o behind H G' R α D₁ d Δt := by
   have lt {n : ℕ} (n_lt : n < record.N - m) : m + n < record.N := by omega
   have le' {n : ℕ} (n_le : n ≤ record.N - m) : m + n ≤ record.N := by omega
   exact {
@@ -260,6 +294,7 @@ theorem IsRunBy.drop (run : IsRunBy record here axis o behind H G R α D₁ d Δ
     h_le := run.h_le
     sheltered := run.sheltered
     backs := run.backs
+    rest := run.rest
     starts := starts
     laid := fun n n_le => by
       obtain ⟨P', laid, driven⟩ := run.laid (m + n) (le' n_le)
@@ -277,6 +312,8 @@ theorem IsRunBy.drop (run : IsRunBy record here axis o behind H G R α D₁ d Δ
     carries := fun n n_lt => run.carries (m + n) (lt n_lt)
     faces := fun n n_lt => run.faces (m + n) (lt n_lt)
     levels := fun n n_lt => run.levels (m + n) (lt n_lt)
+    spills := fun n n_lt => run.spills (m + n) (lt n_lt)
+    takes := fun n n_lt => run.takes (m + n) (lt n_lt)
     steps := fun n n_lt => run.steps (m + n) (lt n_lt)
     c_nonneg := fun n n_le => run.c_nonneg (m + n) (le' n_le)
     near := fun n n_le => run.near (m + n) (le' n_le)
@@ -284,39 +321,43 @@ theorem IsRunBy.drop (run : IsRunBy record here axis o behind H G R α D₁ d Δ
     hears := fun n n_le => run.hears (m + n) (le' n_le) }
 
 @[inherit_doc IsRunBy.mono]
-theorem IsRun.mono (run : IsRun record axis o behind H G R α D₁ d Δt) (le : R' ≤ R) :
-    IsRun record axis o behind H G R' α D₁ d Δt :=
+theorem IsRun.mono (run : IsRun record o behind H G R α D₁ d Δt) (le : R' ≤ R) :
+    IsRun record o behind H G R' α D₁ d Δt :=
   { run.toIsRunBy.mono le with begins := run.begins }
 
 @[inherit_doc IsRunBy.take]
-theorem IsRun.take (run : IsRun record axis o behind H G R α D₁ d Δt) {N : ℕ}
-    (le : N ≤ record.N) : IsRun { record with N := N } axis o behind H G R α D₁ d Δt :=
+theorem IsRun.take (run : IsRun record o behind H G R α D₁ d Δt) {N : ℕ}
+    (le : N ≤ record.N) : IsRun { record with N := N } o behind H G R α D₁ d Δt :=
   { run.toIsRunBy.take le with begins := run.begins }
 
 end Parts
 
 /-- **Every step of a run is one of the upwind scheme**, whichever scheme the run uses. The limited
-scheme takes a little off the diffusivities. -/
+scheme takes a little off the diffusivities, but none at the ports. -/
 theorem IsRunBy.exists_upwind {start : model.State} {g : FluidGrid ℝ} {record : Record start g}
-    {here : ℕ → model.Statement} {axis : ℕ → Fin 3} {o : ℝ³}
+    {here : ℕ → model.Statement} {o : ℝ³}
     {behind : g.FluidSite → Direction → Behind g.FluidSite ℕ} {H G R α D₁ d Δt : ℝ}
-    (run : IsRunBy record here axis o behind H G R α D₁ d Δt) (small : d ≤ α / 2) :
+    (run : IsRunBy record here o behind H G R α D₁ d Δt) (small : d ≤ α / 2) :
     ∃ (grid : ℕ → Fin model.names.signals → TransportGrid g.FluidSite)
       (D : ℕ → Fin model.names.signals → g.FluidSite → Direction → ℝ), ∀ n < record.N, ∀ k,
         g.IsCarrying o behind (spreadsAt k (record.Z n)) (α / 2) D₁ (2 * d) (grid n k) (D n k)
           (record.U n) (record.lam n k) ∧
+        (∀ i s p, behind i s = .port p → D n k i s = record.D n k i s) ∧
         ∀ i, record.residual behind Δt n k i = record.c (n + 1) k i -
           Δt * (grid n k).rate (record.c (n + 1) k) 0 i -
             (record.c n k i + Δt * (record.made n k i + ∑ s, sideFeed (D n k i) g.h
-              (g.sideVelocity (record.U n) i) (record.ℓ n k) (behind i) s)) := by
+              (g.sideVelocity (record.U n) i) (portLevel model.device.reservoirs.behind
+                (record.ℓ n k) (record.b n k)) (behind i) s)) := by
   have d_pos : 0 < d := run.Δt_pos.trans_le run.Δt_le
   have each (n : ℕ) (k) : ∃ (grid : TransportGrid g.FluidSite) (D : g.FluidSite → Direction → ℝ),
       n < record.N → g.IsCarrying o behind (spreadsAt k (record.Z n)) (α / 2) D₁ (2 * d) grid D
           (record.U n) (record.lam n k) ∧
+        (∀ i s p, behind i s = .port p → D i s = record.D n k i s) ∧
         ∀ i, record.residual behind Δt n k i = record.c (n + 1) k i -
           Δt * grid.rate (record.c (n + 1) k) 0 i -
             (record.c n k i + Δt * (record.made n k i + ∑ s, sideFeed (D i) g.h
-              (g.sideVelocity (record.U n) i) (record.ℓ n k) (behind i) s)) := by
+              (g.sideVelocity (record.U n) i) (portLevel model.device.reservoirs.behind
+                (record.ℓ n k) (record.b n k)) (behind i) s)) := by
     by_cases n_lt : n < record.N
     swap
     · exact ⟨record.grid n k, record.D n k, fun now => absurd now n_lt⟩
@@ -325,7 +366,7 @@ theorem IsRunBy.exists_upwind {start : model.State} {g : FluidGrid ℝ} {record 
     · refine ⟨record.grid n k, record.D n k, fun _ => ⟨{ carries with
         least := fun i s => by linarith [carries.least i s]
         near := fun i s open_side => (carries.near i s open_side).trans (by linarith) },
-          fun i => ?_⟩⟩
+          fun _ _ _ _ => rfl, fun i => ?_⟩⟩
       unfold Record.residual TransportGrid.limitedRate TransportGrid.limitedFlux
       simp only [upwind]
       rfl
@@ -340,12 +381,12 @@ theorem IsRunBy.exists_upwind {start : model.State} {g : FluidGrid ℝ} {record 
           have own := abs_le.mp (carries.near i s open_side)
           exact abs_le.mpr ⟨by linarith [(D_mem i s).1, slow i s], by linarith [(D_mem i s).2]⟩
         conserves := carries.conserves
-        still := carries.still }, fun i => ?_⟩⟩
+        still := carries.still }, port, fun i => ?_⟩⟩
       unfold Record.residual
       rw [rate]
-      have feeds (s : Direction) : sideFeed (D i) g.h (g.sideVelocity (record.U n) i)
-          (record.ℓ n k) (behind i) s = sideFeed (record.D n k i) g.h
-            (g.sideVelocity (record.U n) i) (record.ℓ n k) (behind i) s := by
+      have feeds (level : ℕ → ℝ) (s : Direction) : sideFeed (D i) g.h
+          (g.sideVelocity (record.U n) i) level (behind i) s = sideFeed (record.D n k i) g.h
+            (g.sideVelocity (record.U n) i) level (behind i) s := by
         unfold sideFeed
         rcases here : behind i s with j | p | _
         · rfl
@@ -354,5 +395,12 @@ theorem IsRunBy.exists_upwind {start : model.State} {g : FluidGrid ℝ} {record 
       simp only [feeds]
   choose grid D holds using each
   exact ⟨grid, D, fun n n_lt k => holds n k n_lt⟩
+
+/-- **How far concentrations are from a field**, by amount: those at the sites from its means there,
+and those in the reservoirs from its values at the mouths. -/
+noncomputable abbrev _root_.MicroSimulator.FluidGrid.off {σ : Type*} (g : FluidGrid ℝ)
+    (device : Device σ) (o : ℝ³) (c : g.FluidSite → ℝ) (b : ℕ → ℝ) (f : ℝ³ → ℝ) : ℝ :=
+  g.amount device (fun i => c i - g.siteMean o f i)
+    (fun j => b j - f (device.reservoirs.mouth j))
 
 end MicroSimulator.Model
