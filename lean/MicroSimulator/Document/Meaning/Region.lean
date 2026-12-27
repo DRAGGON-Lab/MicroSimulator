@@ -161,6 +161,15 @@ theorem port_cut_subset (n : ℕ) : (wall.cut device).port n ⊆ device.port n :
     simp only [cut]
     split_ifs <;> exact device.port_cut_subset _ n
 
+/-- What a wall leaves of a compact port is compact. -/
+theorem isCompact_port_cut {n : ℕ} (compact : IsCompact (device.port n)) :
+    IsCompact ((wall.cut device).port n) := by
+  cases wall with
+  | plane | sphere => exact compact
+  | box | cylinder =>
+    simp only [cut]
+    split_ifs <;> exact compact.inter_right isClosed_frontier
+
 /-- **What several walls leave** of a device. -/
 noncomputable def cutAll (device : Device ℕ) (walls : List Wall) : Device ℕ :=
   walls.foldr (fun wall left => wall.cut left) device
@@ -177,6 +186,13 @@ theorem port_cutAll_subset (walls : List Wall) (n : ℕ) :
   induction walls with
   | nil => exact subset_rfl
   | cons wall walls subset => exact (wall.port_cut_subset n).trans subset
+
+/-- What walls leave of a compact port is compact. -/
+theorem isCompact_port_cutAll (walls : List Wall) {n : ℕ} (compact : IsCompact (device.port n)) :
+    IsCompact ((cutAll device walls).port n) := by
+  induction walls with
+  | nil => exact compact
+  | cons wall walls left => exact wall.isCompact_port_cut left
 
 end Wall
 
@@ -216,6 +232,17 @@ theorem port_eq_empty (shape : Shape names) {n : ℕ} (n_notMem : n ∉ Finset.r
     rw [List.getElem?_eq_none (by simpa [openings] using n_notMem)]
     exact subset_rfl
   | .chamber _ none _ _ | .substrate | .layout .. | .dish .. => rfl
+
+/-- Every port is compact. -/
+theorem isCompact_port (shape : Shape names) (n : ℕ) : IsCompact (shape.region.device.port n) := by
+  match shape with
+  | .chamber walls (some lattice) blocks ports =>
+    refine Wall.isCompact_port_cutAll _ ?_
+    change IsCompact (ports[n]?.elim ∅ lattice.rectangle)
+    cases ports[n]? with
+    | none => exact isCompact_empty
+    | some port => exact lattice.isCompact_rectangle port
+  | .chamber _ none _ _ | .substrate | .layout .. | .dish .. => exact isCompact_empty
 
 /-- **A smooth field stands at any levels** near the ports of a device, where no two touch, and as
 far as some small distance around them. -/

@@ -78,7 +78,7 @@ Users write a model as a document in the [model format](../spec/v1alpha1/model.m
 
 ## Theorems and tests
 
-The theorems about a quantity are in the same file as its definition, or close to it. Those about the model as a whole are in [`WellPosedness`](MicroSimulator/WellPosedness.lean), which asks whether a model has exactly one answer. [The well-posedness page](../docs/development/well-posedness.md) follows that work, and [ROADMAP.md](ROADMAP.md) lists open problems.
+The theorems about a quantity are in the same file as its definition, or close to it. Those about the model as a whole are in [`WellPosedness`](MicroSimulator/WellPosedness.lean), which asks whether a model has exactly one answer, and in [`Convergence`](MicroSimulator/Convergence.lean), which asks whether a run approaches it. [The well-posedness page](../docs/development/well-posedness.md) follows that work, and [ROADMAP.md](ROADMAP.md) lists open problems.
 
 The theorems are about the mathematics and not about the engine's code. The code is tested against the library instead: some definitions can be evaluated exactly on small inputs, and the engine's tests compare its kernels with [these worked examples](../tests/conformance/README.md#worked-examples).
 
@@ -99,6 +99,7 @@ MicroSimulator/
   Coupling/          the coupled model, and the histories of a colony
   Document/          Model documents, the check, and what a document means
   WellPosedness/     the main theorem
+  Convergence/       the runs of a document, and its solution
 MicroSimulatorTest/  cases that satisfy the hypotheses of the main theorems
 CheckModel.lean      the check_model command
 WriteExamples.lean   the write_examples command

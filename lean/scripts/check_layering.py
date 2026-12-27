@@ -41,6 +41,7 @@ DIRECTORIES = [
     "WellPosedness.Uniqueness",
     "WellPosedness.Continuity",
     "WellPosedness.Measurability",
+    "Convergence",
 ]
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
