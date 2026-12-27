@@ -1,5 +1,6 @@
 module
 
+public import MicroSimulator.Convergence.Lone /- isLone -/
 public import MicroSimulator.Convergence.NearColony /- stirs, sounds -/
 
 /-!
@@ -122,13 +123,9 @@ private theorem exists_clock_steady (sound : model.isSound)
 
 /-! ### Runs from near starts -/
 
-/-- **The plain case of the engine**, in a device that faces the axis `axis i` with its port `i`,
-and while the clock is between `a` and `b`. -/
-structure IsPlain (model : Model) (axis : ℕ → Fin 3) (a b : ℝ) : Prop where
-  /-- the document is sound -/
-  sound : model.isSound
-  /-- every feature of the model has a meaning in the library -/
-  covered : model.isCovered
+/-- **What the theorem asks of a flow and of signals**, in a device that faces the axis `axis i`
+with its port `i`, and while the clock is between `a` and `b`. -/
+structure HasPlainFluid (model : Model) (axis : ℕ → Fin 3) (a b : ℝ) : Prop where
   /-- no signal changes how fast a cell swims, if the flow answers the cells -/
   swims : model.answers → model.swimsAlike
   /-- each port faces one way -/
@@ -144,6 +141,16 @@ structure IsPlain (model : Model) (axis : ℕ → Fin 3) (a b : ℝ) : Prop wher
   /-- nor do the levels of the media in them -/
   settled : ∀ k u n, ContinuousOn (fun t => model.level k t u n) (Icc a b)
 
+/-- **The plain case of the engine.** Of a document that states no signals and no ports nothing is
+asked but that it is sound and covered, as the well-posedness of the model does. -/
+structure IsPlain (model : Model) (axis : ℕ → Fin 3) (a b : ℝ) : Prop where
+  /-- the document is sound -/
+  sound : model.isSound
+  /-- every feature of the model has a meaning in the library -/
+  covered : model.isCovered
+  /-- its cells are alone, or their flow and their signals are of the plain kind -/
+  fluid : ¬ model.isLone → model.HasPlainFluid axis a b
+
 /-- **The runs of a document approach its solution**, up to the corners of its device and between
 two events. A run has a start and a clock of its own. It may begin from cells that are a little off,
 in their numbers and in what stays the same until the next event, as long as their radii are right,
@@ -152,7 +159,8 @@ short, and its solves are exact enough, the numbers of its cells are within `ε`
 solution at every step, and so are what they hear and each signal by amount. What the cells read of
 the flow is as near, but for an error that each solve shrinks by the factor `q`. What they make of a
 reading greater than `R` does not matter, since none is. -/
-theorem exists_run_near_signals {axis : ℕ → Fin 3} {a b : ℝ} (plain : model.IsPlain axis a b)
+theorem exists_run_near_signals {axis : ℕ → Fin 3} {a b : ℝ} (sound : model.isSound)
+    (covered : model.isCovered) (fluid : model.HasPlainFluid axis a b)
     (inRange : InRange limits reach start) (T_pos : 0 < T)
     (starts : a ≤ start.t) (ends : start.t + T ≤ b) {motion : MotionFrom start}
     (solves : model.coupled.IsSolution T start motion)
@@ -171,8 +179,7 @@ theorem exists_run_near_signals {axis : ℕ → Fin 3} {a b : ℝ} (plain : mode
             (∀ k, (∏ a, g.h a) * ∑ i,
               |record.c n k i - g.siteMean o (motion.c (n * Δt) k).fst i| ≤ ε) ∧
             ‖record.hear n - heardOf motion (n * Δt)‖ ≤ ε := by
-  obtain ⟨sound, covered, swims, faces, alone, suits, lies, steady, settled⟩ :=
-    plain
+  obtain ⟨swims, faces, alone, suits, lies, steady, settled⟩ := fluid
   have T_nonneg := T_pos.le
   have bounded := isBounded_of_facesOneWay faces
   have finite := model.device.isFiniteMeasure_volume bounded
@@ -184,7 +191,7 @@ theorem exists_run_near_signals {axis : ℕ → Fin 3} {a b : ℝ} (plain : mode
       (ρ := heardOf motion) (fun _ _ _ _ => rfl)
         (fun t t_mem _ k => read_nonneg (solves.c_nonneg k t t_mem) _) j
   have z_continuous := law.continuousOn T_nonneg
-  have hears := continuousOn_heardOf sound covered bounded inRange T_nonneg solves
+  have hears := continuousOn_heardOf sound covered inRange T_nonneg solves
   obtain ⟨cells, z_eq, grip_eq, u_eq, stating_eq, P_eq, seen_eq, rod_eq, -, ζ_eq, give_eq,
     heard_eq, f_eq, μ_eq⟩ := exists_stirring (isDeaf swims) sound bounded
       inRange T_nonneg (fun n => (steady n).comp (by fun_prop) fun _ t_mem => own t_mem) hears law

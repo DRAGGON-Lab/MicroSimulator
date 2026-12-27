@@ -25,7 +25,7 @@ variable {model : Model} {limits : model.Limits} {reach T : ℝ} {start : model.
 /-- **How far each cell is past each cause is near that in a solution** at all times, for a colony
 alike that is near, if its numbers and what its cells hear are. -/
 theorem exists_excess_near (sound : model.isSound) (covered : model.isCovered)
-    (bounded : Bornology.IsBounded model.device.Ω) (inRange : InRange limits reach start)
+    (inRange : InRange limits reach start)
     (T_nonneg : 0 ≤ T) {motion : MotionFrom start}
     (solves : model.coupled.IsSolution T start motion) (draws : Draws model.names.Chance) {γ : ℝ}
     (γ_pos : 0 < γ) :
@@ -37,7 +37,7 @@ theorem exists_excess_near (sound : model.isSound) (covered : model.isCovered)
               excessOf draws (advance start t) i cause| ≤ γ := by
   let σ (t : ℝ) : Sensed start := (heardOf motion t, numbersOf (motion.cell t))
   have course : ContinuousOn σ (Icc 0 T) :=
-    (continuousOn_heardOf sound covered bounded inRange T_nonneg solves).prodMk
+    (continuousOn_heardOf sound covered inRange T_nonneg solves).prodMk
       (continuousOn_solution inRange T_nonneg solves).2
   have compact := isCompact_Icc.image_of_continuousOn course
   -- along the solution the margins are those of its states

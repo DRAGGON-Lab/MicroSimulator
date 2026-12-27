@@ -67,6 +67,22 @@ theorem IsRun.take {g : FluidGrid ℝ} {record : Record start g} {axis : ℕ →
     levels := fun n n_lt => run.levels n (n_lt.trans_le le)
     steps := fun n n_lt => run.steps n (n_lt.trans_le le) }
 
+/-- Both hold of a run of either kind. -/
+theorem IsAnyRun.mono {g : FluidGrid ℝ} {record : Record start g} {axis : ℕ → Fin 3} {o : ℝ³}
+    {behind : g.FluidSite → Direction → Behind g.FluidSite ℕ} {H G R R' α D₁ d Δt : ℝ}
+    (run : IsAnyRun record axis o behind H G R α D₁ d Δt) (le : R' ≤ R) :
+    IsAnyRun record axis o behind H G R' α D₁ d Δt :=
+  ⟨run.alone, fun crowd => (run.among crowd).mono le⟩
+
+@[inherit_doc IsAnyRun.mono]
+theorem IsAnyRun.take {g : FluidGrid ℝ} {record : Record start g} {axis : ℕ → Fin 3} {o : ℝ³}
+    {behind : g.FluidSite → Direction → Behind g.FluidSite ℕ} {H G R α D₁ d Δt : ℝ}
+    (run : IsAnyRun record axis o behind H G R α D₁ d Δt) {N : ℕ} (le : N ≤ record.N) :
+    IsAnyRun { record with N := N } axis o behind H G R α D₁ d Δt where
+  alone lone :=
+    { run.alone lone with moves := fun n n_lt => (run.alone lone).moves n (n_lt.trans_le le) }
+  among crowd := (run.among crowd).take le
+
 /-- **How a run stays near a solution** until the time `T`: at each step the numbers, what the cells
 hear, and each signal are within `ε`. -/
 def Record.Keeps {g : FluidGrid ℝ} {alike : Alike limits (reach + 1) start}
@@ -88,11 +104,23 @@ theorem exists_keeps {axis : ℕ → Fin 3} {a b : ℝ} (plain : model.IsPlain a
             |alike.t - start.t| ≤ ε ∧
             (∀ i sort, (alike.cell i).chances sort = (start.cell i).chances sort) ∧
               ∀ R ≥ R₀, ∀ record : Record alike.state now.g,
-                IsRun record axis now.o now.behind H G R α D₁ now.d now.Δt → record.c 0 = now.c →
+                IsAnyRun record axis now.o now.behind H G R α D₁ now.d now.Δt → record.c 0 = now.c →
                   record.N * now.Δt ≤ T → record.Keeps now.o now.Δt ε motion := by
+  by_cases lone : model.isLone
+  · have none := isEmpty_of_isLone lone
+    refine ⟨0, fun {P} holds ε ε_pos => ?_⟩
+    obtain ⟨d₀, d₀_pos, near⟩ := exists_lone_run_near plain.sound lone wider T_pos.le solves ε_pos
+    filter_upwards [Moment.eventually_exists_alike inRange wider (holds.and near)
+      (lt_min d₀_pos ε_pos), Moment.eventually_d_lt d₀_pos]
+      with now ⟨alike, same, ⟨holds, near⟩, _, clock, numbers, chances⟩ ⟨_, d_lt⟩ _
+    refine ⟨alike, same, holds, clock.trans (min_le_right _ _), chances,
+      fun R _ record run _ lasts n n_le => ⟨near (numbers.trans (min_le_left _ _)) d_lt.le
+        (run.alone lone) lasts n n_le, ?_, fun k => none.elim k⟩⟩
+    rw [Subsingleton.elim (record.hear n - heardOf motion (n * now.Δt)) 0, norm_zero]
+    exact ε_pos.le
   obtain ⟨q, -, -, B, -, R₀, near⟩ :=
-    exists_run_near_signals plain wider T_pos starts ends.le solves
-    (G := G) (D₁ := D₁) H_pos α_pos
+    exists_run_near_signals plain.sound plain.covered (plain.fluid lone) wider T_pos starts
+      ends.le solves (G := G) (D₁ := D₁) H_pos α_pos
   refine ⟨R₀, fun {P} holds ε ε_pos => ?_⟩
   obtain ⟨d₀, d₀_pos, near⟩ := near ε ε_pos
   let δ : ℝ := min (min d₀ ε) (b - start.t - T)
@@ -103,7 +131,8 @@ theorem exists_keeps {axis : ℕ → Fin 3} {a b : ℝ} (plain : model.IsPlain a
     with now ⟨alike, same, ⟨holds, near⟩, radii, clock, numbers, chances⟩ ⟨_, d_lt⟩ off after
   have δ_le : δ ≤ d₀ := (min_le_left _ _).trans (min_le_left _ _)
   refine ⟨alike, same, holds, clock.trans ((min_le_left _ _).trans (min_le_right _ _)), chances,
-    fun R R_ge record run begins lasts n n_le => ?_⟩
+    fun R R_ge record any begins lasts n n_le => ?_⟩
+  have run := any.among lone
   have V_nonneg : 0 ≤ ∏ a, now.g.h a := Finset.prod_nonneg fun a _ => (run.h_pos a).le
   have signals (k : Fin model.names.signals) : (∏ a, now.g.h a) *
       ∑ i, |record.c 0 k i - now.g.siteMean now.o (start.c k) i| ≤ d₀ := by
@@ -151,7 +180,7 @@ counts of random events that they had. -/
 structure IsSound (leg : Leg model) (limits : model.Limits) (axis : ℕ → Fin 3) (H G R α D₁ : ℝ) :
     Prop where
   /-- the record is that of a run -/
-  run : IsRun leg.record axis leg.first.o leg.first.behind H G R α D₁ leg.first.d leg.first.Δt
+  run : IsAnyRun leg.record axis leg.first.o leg.first.behind H G R α D₁ leg.first.d leg.first.Δt
   /-- it begins with the concentrations of the moment -/
   begins : leg.record.c 0 = leg.first.c
   /-- the cells have the last numbers -/
@@ -214,7 +243,7 @@ private theorem Leg.tendsto_last (plain : model.IsPlain axis a b)
         |alike.t - start.t| ≤ ε ∧
         (∀ i sort, (alike.cell i).chances sort = (start.cell i).chances sort) ∧
           ∀ record : Record alike.state now.g,
-            IsRun record axis now.o now.behind H G R α D₁ now.d now.Δt → record.c 0 = now.c →
+            IsAnyRun record axis now.o now.behind H G R α D₁ now.d now.Δt → record.c 0 = now.c →
               record.N * now.Δt ≤ T → record.Keeps now.o now.Δt ε (solutionOf start T)) :
     Tendsto Leg.last (comap Leg.first (Moment.near limits start) ⊓ (comap Leg.time (𝓝 t) ⊓
       𝓟 {leg | a ≤ leg.first.state.t ∧ leg.IsSound limits axis H G R α D₁ ∧ leg.time ≤ T}))
@@ -223,7 +252,6 @@ private theorem Leg.tendsto_last (plain : model.IsPlain axis a b)
   have T_nonneg : 0 ≤ T := t_mem.1.trans t_mem.2
   have sound := plain.sound
   have covered := plain.covered
-  have finite := model.device.isFiniteMeasure_volume (isBounded_of_facesOneWay plain.faces)
   have solves := isSolution_solutionOf sound covered inRange T_nonneg
   obtain ⟨cells_eq, signals_eq⟩ := advance_parts sound covered inRange solves t_mem
   obtain ⟨c_continuous, z_continuous⟩ := continuousOn_solution inRange T_nonneg solves
@@ -277,8 +305,8 @@ private theorem Leg.tendsto_last (plain : model.IsPlain axis a b)
       change d < ε / 2 at d_lt
       linarith
     · exact (congrFun (sounds.chances_eq ⟨i, here⟩) sort).trans (chances i sort)
-    · have V_nonneg : 0 ≤ ∏ a, g.h a := Finset.prod_nonneg fun a _ => (sounds.run.h_pos a).le
-      have nonneg (k : Fin model.names.signals) := mul_nonneg V_nonneg (Finset.sum_nonneg
+    · have nonneg (k : Fin model.names.signals) := mul_nonneg (Finset.prod_nonneg
+        fun a (_ : a ∈ Finset.univ) => ((sounds.run.of_signal k).h_pos a).le) (Finset.sum_nonneg
         fun (i : g.FluidSite) (_ : i ∈ Finset.univ) => abs_nonneg (record.c record.N k i -
           g.siteMean o ((solutionOf start T).c (record.N * Δt) k).fst i))
       refine (abs_of_nonneg (Finset.sum_nonneg fun k _ => nonneg k)).trans_le ?_
@@ -359,6 +387,10 @@ private theorem Leg.tendsto_last (plain : model.IsPlain axis a b)
       rw [Real.dist_eq]
       exact clock.trans_lt (half_lt_self ε_pos)
   · -- the concentrations
+    rcases isEmpty_or_nonempty (Fin model.names.signals) with none | ⟨⟨k₀⟩⟩
+    · simpa [Moment.off] using tendsto_const_nhds
+    have finite := model.device.isFiniteMeasure_volume (isBounded_device sound k₀)
+    have fluid := plain.fluid fun lone => (isEmpty_of_isLone lone).false k₀
     set m : ℝ := (Fintype.card (Fin model.names.signals) : ℝ)
     have m_nonneg : 0 ≤ m := Nat.cast_nonneg _
     have near : Tendsto (fun leg : Leg model =>
@@ -377,15 +409,16 @@ private theorem Leg.tendsto_last (plain : model.IsPlain axis a b)
       simpa using tendsto_finsetSum Finset.univ fun k _ => each k
     refine squeeze_zero_norm' ?_ (by simpa using near.abs.add moved)
     filter_upwards [legs] with leg ⟨_, sounds, _⟩
-    have h_pos := sounds.run.h_pos
+    have run := sounds.run.of_signal k₀
+    have h_pos := run.h_pos
     have V_nonneg : 0 ≤ ∏ a, leg.first.g.h a := Finset.prod_nonneg fun a _ => (h_pos a).le
-    obtain ⟨_, laid, _⟩ := sounds.run.laid 0 (Nat.zero_le _)
+    obtain ⟨_, laid, _⟩ := run.laid 0 (Nat.zero_le _)
     refine (abs_of_nonneg (Finset.sum_nonneg fun k _ => mul_nonneg V_nonneg
       (Finset.sum_nonneg fun _ _ => abs_nonneg _))).trans_le ?_
     refine le_trans ?_ (add_le_add_left (le_abs_self _) _)
     rw [Moment.off, ← Finset.sum_add_distrib]
     refine Finset.sum_le_sum fun k _ => ?_
-    refine le_trans ?_ (add_le_add_right (sum_siteMean_sub_le h_pos plain.alone laid.inside _ _) _)
+    refine le_trans ?_ (add_le_add_right (sum_siteMean_sub_le h_pos fluid.alone laid.inside _ _) _)
     have parts := mul_le_mul_of_nonneg_left (Finset.sum_le_sum
       fun (i : leg.first.g.FluidSite) (_ : i ∈ Finset.univ) => abs_sub_le (leg.last.c k i)
         (leg.first.g.siteMean leg.first.o
@@ -415,14 +448,12 @@ theorem Leg.exists_near (plain : model.IsPlain axis a b) (inRange : InRange limi
   have wider : InRange limits (reach + 1) start := inRange.mono (by linarith)
   have sound := plain.sound
   have covered := plain.covered
-  have bounded := isBounded_of_facesOneWay plain.faces
-  have finite := model.device.isFiniteMeasure_volume bounded
   have solves := isSolution_solutionOf sound covered inRange T_nonneg
   set motion := solutionOf start T
   obtain ⟨R₀, keeps⟩ := exists_keeps plain inRange T_pos starts ends solves (G := G) (D₁ := D₁)
     H_pos α_pos wider
   refine ⟨R₀, fun R R_ge => ⟨fun γ γ_pos => ?_, fun t t_mem V V_mem => ?_⟩⟩
-  · obtain ⟨ε, ε_pos, near⟩ := exists_excess_near sound covered bounded wider T_nonneg solves draws
+  · obtain ⟨ε, ε_pos, near⟩ := exists_excess_near sound covered wider T_nonneg solves draws
       γ_pos
     filter_upwards [keeps near ε ε_pos] with now keeps after
     obtain ⟨alike, same, near, -, chances, keeps⟩ := keeps after

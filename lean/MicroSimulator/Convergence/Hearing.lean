@@ -5,6 +5,7 @@ public import MicroSimulator.Convergence.Snug /- isTight_device -/
 public import MicroSimulator.Convergence.Stirring /- exists_stirring -/
 public import MicroSimulator.Coupling.Colony.HeardConvergence /- Hearing, IsRun -/
 public import MicroSimulator.Coupling.Corners.Driven /- exists_isDrivenSignal -/
+public import MicroSimulator.WellPosedness.Boundedness.Quantities /- isBounded_device -/
 public import MicroSimulator.WellPosedness.Equations.AnsweringPorts /- isGradual_portsOf -/
 public import MicroSimulator.WellPosedness.Equations.Signals /- isCourse_isSolution -/
 
@@ -394,9 +395,12 @@ theorem exists_hearing (sound : model.isSound) (bounded : Bornology.IsBounded mo
 
 /-- What the cells of a solution hear has no jump. -/
 theorem continuousOn_heardOf (sound : model.isSound) (covered : model.isCovered)
-    (bounded : Bornology.IsBounded model.device.Ω) (inRange : InRange limits reach start)
+    (inRange : InRange limits reach start)
     (T_nonneg : 0 ≤ T) (solves : model.coupled.IsSolution T start motion) :
     ContinuousOn (heardOf motion) (Icc 0 T) := by
+  rcases isEmpty_or_nonempty (Fin model.names.signals) with none | ⟨⟨k⟩⟩
+  · exact (continuousOn_const (c := 0)).congr fun _ _ => Subsingleton.elim _ _
+  have bounded := isBounded_device sound k
   have finite := model.device.isFiniteMeasure_volume bounded
   obtain ⟨weights, tents⟩ := exists_weights bounded start
   have course := isCourse_isSolution inRange sound tents covered bounded T_nonneg solves

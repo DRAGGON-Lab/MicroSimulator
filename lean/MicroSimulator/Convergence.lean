@@ -10,6 +10,7 @@ public import MicroSimulator.Convergence.Hearing
 public import MicroSimulator.Convergence.Record
 public import MicroSimulator.Convergence.SameRadii
 public import MicroSimulator.Convergence.NearColony
+public import MicroSimulator.Convergence.Lone
 public import MicroSimulator.Convergence.Run
 public import MicroSimulator.Convergence.Moment
 public import MicroSimulator.Convergence.Excess
@@ -41,6 +42,9 @@ signals of the document as the theorem on converging colonies asks.
 of the run itself. A run may begin from a colony that is a little off. `SameRadii` says what such
 colonies share, and `NearColony` that their laws are near. `Run` concludes that the runs of a
 document with signals approach its solution between two events, `Model.exists_run_near_signals`.
+A document that states no signals and no ports has nothing to solve on a grid. `Lone` shows that the
+steps of its cells alone approach its solution, in a device of any shape,
+`Model.exists_lone_run_near`.
 
 `Moment` says when a run is near a state of the model at one moment, and that events respect it.
 `Excess` compares how far the cells of a run and those of the solution are past the causes of their

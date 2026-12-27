@@ -470,6 +470,14 @@ example : trapped.grip.Suits trapped.device trap.portAxes :=
 example : trapped.device.IsTight :=
   Model.isTight_device (by decide +kernel) (by decide +kernel)
 
+/-- Cells in open space without signals are alone, so their document is of the plain kind at all
+times, and its runs converge. -/
+example (axis : ℕ → Fin 3) (a b : ℝ) :
+    ({ trapped with environment := { media := nofun } } : Model).IsPlain axis a b where
+  sound := by decide +kernel
+  covered := by decide +kernel
+  fluid crowd := absurd (by decide +kernel) crowd
+
 /-- A closed box, two long along each axis. -/
 noncomputable def sealed : Device Empty := .box 0 (fun _ => 2) nofun nofun
 
