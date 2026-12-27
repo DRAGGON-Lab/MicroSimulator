@@ -130,6 +130,23 @@ private theorem abs_siteRead_le (h_pos : ∀ a, 0 < g.h a) (bounded : Bornology.
   rw [split, Real.sqrt_mul (sq_nonneg B), Real.sqrt_sq B_nonneg, Real.sqrt_mul measureReal_nonneg]
   ring
 
+/-- The size of a velocity is at most that of its three parts together. -/
+private theorem norm_le_of_abs_le {v : ℝ³} {c : ℝ} (le : ∀ a, |v a| ≤ c) : ‖v‖ ≤ 3 * c := by
+  have c_nonneg : 0 ≤ c := (abs_nonneg _).trans (le 0)
+  rw [EuclideanSpace.norm_eq]
+  refine Real.sqrt_le_iff.mpr ⟨by positivity, ?_⟩
+  have each (a : Fin 3) : ‖v a‖ ^ 2 ≤ c ^ 2 := pow_le_pow_left₀ (norm_nonneg _) (le a) 2
+  rw [Fin.sum_univ_three]
+  nlinarith [each 0, each 1, each 2]
+
+/-- **What a cell reads of an error** is at most a multiple of its size in the mean square, whatever
+the grid. -/
+theorem norm_siteRead_le (h_pos : ∀ a, 0 < g.h a) (bounded : Bornology.IsBounded device.Ω)
+    (inside : ∀ t, g.fluid t → g.tile o t ⊆ device.Ω) {B : ℝ} (B_nonneg : 0 ≤ B)
+    (p_le : ∀ t, |p t| ≤ (∏ a, g.h a) * B) (e : g.shape.Face → ℝ) :
+    ‖g.siteRead p e‖ ≤ 3 * (B * √(volume.real device.Ω) * √((∏ a, g.h a) * ∑ x, e x ^ 2)) :=
+  norm_le_of_abs_le (abs_siteRead_le h_pos bounded inside B_nonneg p_le e)
+
 /-- **A weighted sum over the sites is near the integral**, for values `m` at the sites that are
 near those of a field `f`. -/
 theorem abs_sum_sub_integral_le (h_pos : ∀ a, 0 < g.h a)
@@ -197,15 +214,6 @@ theorem abs_sum_sub_integral_le (h_pos : ∀ a, 0 < g.h a)
   refine (Finset.abs_sum_le_sum_abs _ _).trans ((Finset.sum_le_sum fun t _ => each t).trans ?_)
   rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← mul_assoc]
   exact mul_le_mul_of_nonneg_right (card_mul_le h_pos bounded inside) (by positivity)
-
-/-- The size of a velocity is at most that of its three parts together. -/
-private theorem norm_le_of_abs_le {v : ℝ³} {c : ℝ} (le : ∀ a, |v a| ≤ c) : ‖v‖ ≤ 3 * c := by
-  have c_nonneg : 0 ≤ c := (abs_nonneg _).trans (le 0)
-  rw [EuclideanSpace.norm_eq]
-  refine Real.sqrt_le_iff.mpr ⟨by positivity, ?_⟩
-  have each (a : Fin 3) : ‖v a‖ ^ 2 ≤ c ^ 2 := pow_le_pow_left₀ (norm_nonneg _) (le a) 2
-  rw [Fin.sum_univ_three]
-  nlinarith [each 0, each 1, each 2]
 
 /-- Finitely many smooth fields have one bound, and change little over one distance. -/
 private theorem exists_common {Φ : Set (ℝ³ → ℝ³)} (finite : Φ.Finite)
@@ -333,16 +341,16 @@ private theorem norm_siteRead_sub_le (h_pos : ∀ a, 0 < g.h a)
 /-- **What a cell reads follows the velocities it reads.** For finitely many test velocities there
 is one `δ`, such that on every grid with a spacing of at most `δ` a cell reads of any velocities on
 the faces what it reads of a flow, up to `ε` and in proportion to how far both are from one of the
-test velocities. -/
+test velocities. The `δ` serves for every kernel that is nowhere above `W`. -/
 theorem exists_norm_siteRead_sub_le (bounded : Bornology.IsBounded device.Ω)
-    (kernel : Kernel device) {W : ℝ} (W_nonneg : 0 ≤ W) :
+    {W : ℝ} (W_nonneg : 0 ≤ W) :
     ∃ K ≥ 0, ∀ {Φ : Set (ℝ³ → ℝ³)}, Φ.Finite → (∀ φ ∈ Φ, device.IsTestVelocity φ) → ∀ ε > 0,
       ∃ δ > 0, ∀ φ ∈ Φ, ∀ (test : device.IsTestVelocity φ) {g : FluidGrid ℝ} {o : ℝ³} {P : σ → ℝ}
         {held : g.shape.Face → ℝ}, (∀ a, 0 < g.h a) → ∑ a, g.h a ≤ δ →
-          g.IsLaidOver o device axis P held → ∀ (rod : Rod) (p : g.FluidSite → ℝ),
-            (∀ x, kernel.w rod x ≤ W) → g.Weighs o device (kernel.w rod) δ p →
-              ∀ (U : g.shape.Face → ℝ) (u : device.VelocityField),
-                ‖g.siteRead p U - kernel.read rod u.fst‖ ≤ ε +
+          g.IsLaidOver o device axis P held → ∀ (kernel : Kernel device) (rod : Rod)
+            (p : g.FluidSite → ℝ), (∀ x, kernel.w rod x ≤ W) →
+              g.Weighs o device (kernel.w rod) δ p → ∀ (U : g.shape.Face → ℝ)
+                (u : device.VelocityField), ‖g.siteRead p U - kernel.read rod u.fst‖ ≤ ε +
                   K * (√((∏ a, g.h a) * ∑ x, (U x - g.faceMean o (fun a x => φ x a) x) ^ 2) +
                     ‖u - test.toMotion‖) := by
   set v : ℝ := volume.real device.Ω
@@ -365,8 +373,8 @@ theorem exists_norm_siteRead_sub_le (bounded : Bornology.IsBounded device.Ω)
     refine (mul_le_mul_of_nonneg_right (by linarith : C ≤ C + 1) δ₂_pos.le).trans_eq ?_
     simp only [δ₂]
     field_simp
-  refine ⟨min δ₁ (min δ₂ 1), by positivity, fun φ φ_mem test {g o P held} h_pos h_le laid rod p w_le
-    weighs U u => ?_⟩
+  refine ⟨min δ₁ (min δ₂ 1), by positivity, fun φ φ_mem test {g o P held} h_pos h_le laid kernel
+    rod p w_le weighs U u => ?_⟩
   obtain ⟨φ_le, φ_steady⟩ := common φ φ_mem
   refine (norm_siteRead_sub_le h_pos bounded laid test W_nonneg w_le (by positivity)
     ((min_le_right _ _).trans (min_le_right _ _)) weighs φ_le η_pos.le (min_le_left _ _)
@@ -407,7 +415,7 @@ theorem reads_converge [TopologicalSpace X] [CompactSpace X] (snug : device.IsSn
               ‖g.siteRead p U - kernel.read rod (u t).fst‖ ≤ ε + F * e := by
   obtain ⟨F, F_nonneg, solved⟩ := converges_to_weak_flows snug bounded few closed apart lies
     continuous_P continuous_d continuous_s continuous_u flow H_pos
-  obtain ⟨K, K_nonneg, reads⟩ := exists_norm_siteRead_sub_le (axis := axis) bounded kernel W_nonneg
+  obtain ⟨K, K_nonneg, reads⟩ := exists_norm_siteRead_sub_le (axis := axis) bounded W_nonneg
   let F' : ℝ := 2 * H ^ 2 * F
   have F'_nonneg : 0 ≤ F' := by positivity
   refine ⟨K * √F', by positivity, fun ε ε_pos => ?_⟩
@@ -440,7 +448,7 @@ theorem reads_converge [TopologicalSpace X] [CompactSpace X] (snug : device.IsSn
           field_simp
       _ ≤ _ := by linarith
   have weighs' : g.Weighs o device (kernel.w rod) δ₂ p := weighs.mono h_pos (min_le_right _ _)
-  refine (read φ φ_mem test h_pos (solve.h_le.trans (min_le_right _ _)) solve.laid rod p w_le
+  refine (read φ φ_mem test h_pos (solve.h_le.trans (min_le_right _ _)) solve.laid kernel rod p w_le
     weighs' U (u t)).trans ?_
   have := mul_le_mul_of_nonneg_left (add_le_add root (φ_near.trans (min_le_left _ _))) K_nonneg
   linarith

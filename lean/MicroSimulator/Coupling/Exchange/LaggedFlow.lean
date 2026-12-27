@@ -155,12 +155,18 @@ theorem abs_spread_sub_le {V μ D b : ℝ} (V_pos : 0 < V) (μ_pos : 0 < μ) (b_
 noncomputable def dragEnergy (g : FluidGrid ℝ) (drag e : g.shape.Face → ℝ) : ℝ :=
   (∏ a, g.h a) * ∑ x, drag x * e x ^ 2
 
+/-- **What lasts of an error** in the velocities: by volume, the greater of what the drag takes of
+it and of its square over `M`. The first is what the cells pass on to the next solve, and the second
+bounds what is read of the error, by a cell or by what has no drag. -/
+noncomputable def lasting (g : FluidGrid ℝ) (M : ℝ) (drag e : g.shape.Face → ℝ) : ℝ :=
+  max (g.dragEnergy drag e) ((∏ a, g.h a) * (∑ x, e x ^ 2) / M)
+
 /-- **A solve forgets a share of the error before it.** For the weak flows of a compact family, such
 as those of a run at all of its times, there is one share `q² < 1`, and for every `ε` there are a
 `δ` and test velocities `φ` near the flows, such that two things hold on every grid with a spacing
 of at most `δ`. A cell reads of the means of `φ` over the faces what it reads of the flow, up to
 `ε`. And let a solve be driven by the pushes `r` of its cells besides those of the flow. Of its
-error against these means the drag takes at most `q²` times the squares of `r`, by the drags of the
+error against these means there lasts at most `q²` times the squares of `r`, by the drags of the
 cells, and what the other errors `e` of the solve add. -/
 theorem exists_lagged_error_le [TopologicalSpace X] [CompactSpace X] (snug : device.IsSnug axis)
     (bounded : Bornology.IsBounded device.Ω) (few : {i | (device.port i).Nonempty}.Finite)
@@ -171,13 +177,13 @@ theorem exists_lagged_error_le [TopologicalSpace X] [CompactSpace X] (snug : dev
     (continuous_d : ContinuousOn (fun z : X × ℝ³ => d z.1 z.2) (univ ×ˢ closure device.Ω))
     (continuous_s : ContinuousOn (fun z : X × ℝ³ => s z.1 z.2) (univ ×ˢ closure device.Ω))
     (continuous_u : Continuous u) (flow : ∀ t, device.IsWeakFlow (P t) (d t) (s t) (u t))
-    (kernel : Kernel device) {H W D μ : ℝ} (H_pos : 0 < H) (W_nonneg : 0 ≤ W) (D_pos : 0 < D)
+    {H W D μ : ℝ} (H_pos : 0 < H) (W_nonneg : 0 ≤ W) (D_pos : 0 < D)
     (μ_pos : 0 < μ) :
-    ∃ q ≥ 0, q < 1 ∧ ∃ F ≥ 0, ∀ ε > 0, ∃ δ > 0, ∃ φ : X → ℝ³ → ℝ³,
+    ∃ q ≥ 0, q < 1 ∧ ∃ F ≥ 0, ∃ M > 0, ∀ ε > 0, ∃ δ > 0, ∃ φ : X → ℝ³ → ℝ³,
       ∀ t, ∀ {g : FluidGrid ℝ} {o : ℝ³} {held : g.shape.Face → ℝ}, (∀ a, 0 < g.h a) →
         ∑ a, g.h a ≤ δ → g.IsLaidOver o device axis (P t) held →
-          (∀ (rod : Rod) (p : g.FluidSite → ℝ), (∀ x, kernel.w rod x ≤ W) →
-            g.Weighs o device (kernel.w rod) δ p →
+          (∀ (kernel : Kernel device) (rod : Rod) (p : g.FluidSite → ℝ),
+            (∀ x, kernel.w rod x ≤ W) → g.Weighs o device (kernel.w rod) δ p →
               ‖g.siteRead p (g.faceMean o fun a x => φ t x a) - kernel.read rod (u t).fst‖ ≤ ε) ∧
           ∀ {p : κ → g.FluidSite → ℝ} {ζ : κ → ℝ} {pushes : Fin 3 → g.shape.Sites → ℝ}
             {r : κ → ℝ³} {e : ℝ} {U : g.shape.Face → ℝ} {Q : g.shape.Sites → ℝ}, 0 ≤ e →
@@ -187,12 +193,12 @@ theorem exists_lagged_error_le [TopologicalSpace X] [CompactSpace X] (snug : dev
                     g.IsSolveOver o device axis (P t) (d t) (s t)
                       (g.sidesDrag p ζ ((∏ a, g.h a) * μ)) held pushes
                         (g.sidesPush p ζ ((∏ a, g.h a) * μ) r) H δ e U Q →
-                          g.dragEnergy (g.sidesDrag p ζ ((∏ a, g.h a) * μ))
+                          g.lasting M (g.sidesDrag p ζ ((∏ a, g.h a) * μ))
                             (U - g.faceMean o fun a x => φ t x a) ≤
                               q ^ 2 * (∑ c, ζ c * ‖r c‖ ^ 2 / μ) + ε + F * e ^ 2 := by
   obtain ⟨F, F_nonneg, solved⟩ := converges_to_weak_flows snug bounded few closed apart lies
     continuous_P continuous_d continuous_s continuous_u flow H_pos
-  obtain ⟨K, K_nonneg, reads⟩ := exists_norm_siteRead_sub_le (axis := axis) bounded kernel W_nonneg
+  obtain ⟨K, K_nonneg, reads⟩ := exists_norm_siteRead_sub_le (axis := axis) bounded W_nonneg
   -- viscosity takes at least this times what the drag takes
   let θ : ℝ := 1 / (D * H ^ 2)
   have θ_pos : 0 < θ := by positivity
@@ -201,7 +207,8 @@ theorem exists_lagged_error_le [TopologicalSpace X] [CompactSpace X] (snug : dev
   have q_lt : q < 1 := by
     rw [Real.sqrt_lt' one_pos, one_pow, div_lt_one (by positivity)]
     linarith
-  refine ⟨q, Real.sqrt_nonneg _, q_lt, 2 * F, by positivity, fun ε ε_pos => ?_⟩
+  refine ⟨q, Real.sqrt_nonneg _, q_lt, 2 * F, by positivity, H ^ 2 * (1 + θ), by positivity,
+    fun ε ε_pos => ?_⟩
   let ε₁ : ℝ := min (ε / 2) (ε / (2 * (K + 1)))
   have ε₁_pos : 0 < ε₁ := by positivity
   have ε₁_small : K * ε₁ ≤ ε / 2 := by
@@ -213,11 +220,11 @@ theorem exists_lagged_error_le [TopologicalSpace X] [CompactSpace X] (snug : dev
   obtain ⟨δ₃, δ₃_pos, few_beside⟩ := exists_sum_meanBeside_le (axis := axis) bounded few closed
     (by positivity : 0 ≤ W + 1) (half_pos θ_pos)
   choose φ φ_mem test φ_near error using near
-  refine ⟨min δ₁ (min δ₂ δ₃), by positivity, φ, fun t {g o held} h_pos h_le laid => ⟨fun rod p w_le
-    weighs => ?_, fun {p ζ pushes r e U Q} e_nonneg nonneg sum_le p_le ζ_nonneg drag_le solve =>
-      ?_⟩⟩
+  refine ⟨min δ₁ (min δ₂ δ₃), by positivity, φ, fun t {g o held} h_pos h_le laid => ⟨fun kernel rod
+    p w_le weighs => ?_, fun {p ζ pushes r e U Q} e_nonneg nonneg sum_le p_le ζ_nonneg drag_le
+      solve => ?_⟩⟩
   · have le₂ : min δ₁ (min δ₂ δ₃) ≤ δ₂ := (min_le_right _ _).trans (min_le_left _ _)
-    refine (read (φ t) (φ_mem t) (test t) h_pos (h_le.trans le₂) laid rod p w_le
+    refine (read (φ t) (φ_mem t) (test t) h_pos (h_le.trans le₂) laid kernel rod p w_le
       (weighs.mono h_pos le₂) _ (u t)).trans ?_
     simp only [sub_self, ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true, zero_pow,
       Finset.sum_const_zero, mul_zero, Real.sqrt_zero, zero_add]
@@ -270,12 +277,28 @@ theorem exists_lagged_error_le [TopologicalSpace X] [CompactSpace X] (snug : dev
     rw [mul_add, mul_left_comm V ((1 + θ / 2) / 2), R_same] at this
     linarith
   have least := mul_le_mul_of_nonneg_left taken V_pos.le
-  have total : (1 + θ) * (V * Y) ≤ (1 + θ / 2) * R + (ε + 2 * F * e ^ 2) := by
+  have total : V * E + V * Y ≤ (1 + θ) * (q ^ 2 * R + ε + 2 * F * e ^ 2) := by
+    have same : (1 + θ) * q ^ 2 = 1 + θ / 2 := by
+      rw [q_sq]
+      field_simp
     have := min_le_left (ε / 2) (ε / (2 * (K + 1)))
+    have rest : 0 ≤ θ * (ε + 2 * F * e ^ 2) := by positivity
+    calc _ ≤ (1 + θ / 2) * R + (ε + 2 * F * e ^ 2) := by linarith
+      _ ≤ (1 + θ) * q ^ 2 * R + (ε + 2 * F * e ^ 2) + θ * (ε + 2 * F * e ^ 2) := by
+        rw [same]
+        linarith
+      _ = _ := by ring
+  have Y_nonneg : 0 ≤ Y := Finset.sum_nonneg fun x _ => mul_nonneg
+    (sidesDrag_nonneg nonneg ζ_nonneg (mul_pos V_pos μ_pos) x) (sq_nonneg _)
+  have VY_nonneg : 0 ≤ V * Y := mul_nonneg V_pos.le Y_nonneg
+  refine max_le ?_ ?_
+  · change V * Y ≤ _
+    refine le_of_mul_le_mul_left (total.trans' ?_) (by positivity : 0 < 1 + θ)
     linarith
-  have rest : 0 ≤ θ * (ε + 2 * F * e ^ 2) := by positivity
-  change V * Y ≤ _
-  rw [q_sq, div_mul_eq_mul_div, add_assoc, ← sub_le_iff_le_add, le_div_iff₀ (by positivity)]
-  linarith
+  · rw [div_le_iff₀ (by positivity)]
+    have one := mul_le_mul_of_nonneg_left squares V_pos.le
+    have two := mul_le_mul_of_nonneg_left total (sq_nonneg H)
+    have three : 0 ≤ H ^ 2 * (V * Y) := by positivity
+    linarith
 
 end MicroSimulator.FluidGrid

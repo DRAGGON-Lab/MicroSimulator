@@ -600,7 +600,7 @@ theorem still_water : ∀ᵐ x ∂sealed.volume, (0 : sealed.VelocityField).fst 
   exact velocity.and gradient
 
 /-- One cell in still water, which gives the fluid what it reads and is carried by it. -/
-noncomputable example : Stirring Unit ℝ sealed evenly 1 where
+noncomputable example : Stirring Unit ℝ sealed (fun _ => evenly) 1 where
   z _ := 0
   u _ := 0
   P _ := nofun
@@ -641,7 +641,7 @@ noncomputable example : Stirring Unit ℝ sealed evenly 1 where
   weight_le _ _ _ _ _ _ _ := by norm_num
   weight_steady _ _ _ _ _ _ _ _ _ := by simp
   weight_follows _ _ _ _ _ _ _ := by simp
-  ζ_ge _ _ _ _ _ := le_rfl
+  ζ_ge _ := .inr fun _ _ _ _ => le_rfl
   ζ_follows _ _ _ _ _ := by simp
   give_follows _ _ _ _ φ c := by
     rw [one_mul]
