@@ -43,6 +43,7 @@ public import MicroSimulator.Coupling.Corners.FineCourse
 public import MicroSimulator.Coupling.Corners.LatticeSides
 public import MicroSimulator.Coupling.Corners.Mismatch
 public import MicroSimulator.Coupling.Corners.SignalError
+public import MicroSimulator.Coupling.Corners.Driven
 public import MicroSimulator.Coupling.Corners.SmoothCourse
 public import MicroSimulator.Coupling.Corners.SmoothFlux
 public import MicroSimulator.Coupling.Corners.StepError
@@ -104,7 +105,8 @@ course at the sides of the sites, `Corners.LatticeSides` finds what lies behind 
 course at all times, `Corners.FineCourse`. The mean over a step of what drives the course,
 `Corners.CourseMean`, leaves a part of the balance that is small only in the sum over all steps,
 `Corners.Mismatch`. By these, `Corners.StepError` bounds the error of a step and
-`Corners.SignalError` that of a run. A run has a companion that is fed exactly what the signal is,
+`Corners.SignalError` that of a run. `Corners.Driven` finds in the weak equation of a signal the
+field that drives it. A run has a companion that is fed exactly what the signal is,
 `Corners.Companion`. The rest is the exchange of momentum and solute between cells and grid, the
 force of the cells on the flow, and, in `CrowdAround`, how crowded each cell is. `Colony.Hearing` is
 a colony that stirs a flow, with the signals that it makes and hears, and `Colony.HeardRun` bounds

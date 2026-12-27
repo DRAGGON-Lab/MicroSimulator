@@ -291,13 +291,13 @@ theorem exists_stirring (deaf : IsDeaf start) (sound : model.isSound) (answers :
 /-! ### Runs of a document -/
 
 /-- Only finitely many ports open. -/
-private theorem finite_ports : {n | (model.device.port n).Nonempty}.Finite :=
+theorem finite_ports : {n | (model.device.port n).Nonempty}.Finite :=
   model.numbers.finite_toSet.subset fun n some => by
     by_contra n_notMem
     exact some.ne_empty (model.port_eq_empty n n_notMem)
 
 /-- No two of them meet. -/
-private theorem disjoint_ports (sound : model.isSound) {n m : ℕ} (ne : n ≠ m) :
+theorem disjoint_ports (sound : model.isSound) {n m : ℕ} (ne : n ≠ m) :
     Disjoint (model.device.port n) (model.device.port m) := by
   obtain ⟨φ, test⟩ := exists_isTestSolute (opensApart_of_isSound sound) fun n => (n : ℝ)
   obtain ⟨_, near⟩ := test.at_port

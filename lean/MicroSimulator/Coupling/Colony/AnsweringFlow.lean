@@ -300,6 +300,13 @@ theorem memLp_answer_later {a : ℝ} (course : (colony.later a).IsCourse level D
     MemLp (fun t => flow t (colony.sensed p z t)) 2 (volume.restrict (Icc 0 T)) :=
   course.memLp_answer answers T_nonneg
 
+/-- And this of what is made of each signal. -/
+theorem memLp_signalRate_later {a : ℝ} (course : (colony.later a).IsCourse level D u T c₀ z₀ p z)
+    (T_nonneg : 0 ≤ T) (k : κ) :
+    MemLp (fun t => colony.signalRate 2 (colony.sensed p z t) k (p t k).fst) 2
+      (volume.restrict (Icc 0 T)) :=
+  course.memLp_signalRate T_nonneg k
+
 /-- **Courses whose colonies, flows, and levels follow each other stay near.** The rates of the two
 colonies differ by at most `K` times what the courses differ by, and by `δ` more. The flows do so
 with the constant `L`, and the levels and the diffusivities with `N`. The signals of the first
