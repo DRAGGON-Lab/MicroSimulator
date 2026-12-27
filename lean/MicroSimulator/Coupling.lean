@@ -31,6 +31,7 @@ public import MicroSimulator.Coupling.History.OneHistory
 public import MicroSimulator.Coupling.History.Ruled
 public import MicroSimulator.Coupling.History.Change
 public import MicroSimulator.Coupling.History.Division
+public import MicroSimulator.Coupling.Corners.Companion
 public import MicroSimulator.Coupling.Corners.CourseMean
 public import MicroSimulator.Coupling.Corners.CourseStep
 public import MicroSimulator.Coupling.Corners.DrawnIn
@@ -93,6 +94,7 @@ and `Corners.CourseStep` the errors of one of its steps against the course. One 
 course at all times, `Corners.FineCourse`. The mean over a step of what drives the course,
 `Corners.CourseMean`, leaves a part of the balance that is small only in the sum over all steps,
 `Corners.Mismatch`. By these, `Corners.StepError` bounds the error of a step and
-`Corners.SignalError` that of a run. The rest is the exchange of momentum and solute between cells
-and grid, the force of the cells on the flow, and, in `CrowdAround`, how crowded each cell is.
+`Corners.SignalError` that of a run. A run has a companion that is fed exactly what the signal is,
+`Corners.Companion`. The rest is the exchange of momentum and solute between cells and grid, the
+force of the cells on the flow, and, in `CrowdAround`, how crowded each cell is.
 -/

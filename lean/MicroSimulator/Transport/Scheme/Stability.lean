@@ -35,6 +35,9 @@ adds to the squares is `a_ij (e_i - e_j)`, and diffusion spends all of that exce
 Errors of the fluxes that are small in the mean square are therefore small in the end:
 `sum_sq_le_of_defect`.
 
+The total amount of an error, the sum of its sizes, grows in no flow at all, `sum_abs_le_of_step`,
+because what a site sends to another it loses.
+
 A flow that a solver finds is near the exact one in the mean square and not at every place, so the
 theorems below hold for either way to measure an error. A `SiteNorm` is a norm on the fields of the
 sites that respects size and in which a step grows by no more than that factor. `SiteNorm.largest`
@@ -227,6 +230,36 @@ theorem sum_sq_le_of_step (Δt_nonneg : 0 ≤ Δt) (δ_nonneg : 0 ≤ δ) (small
   simp only [Pi.zero_apply, Finset.sum_const_zero, add_zero, mul_zero] at squares
   refine le_trans (mul_le_mul_of_nonneg_right ?_ S_nonneg) squares
   nlinarith
+
+/-- **The amount of a step**, the sum of its sizes over the sites, is at most that of what the step
+was given. What a site sends to another it loses, so this holds in any flow. -/
+theorem sum_abs_le_of_step (Δt_nonneg : 0 ≤ Δt)
+    (step : ∀ i, e i - Δt * grid.rate e 0 i = b i) : ∑ i, |e i| ≤ ∑ i, |b i| := by
+  have each (i : ι) : (1 + Δt * grid.loss i) * |e i| ≤
+      |b i| + Δt * ∑ j, grid.gain i j * |e j| := by
+    have kept : (1 + Δt * grid.loss i) * e i = b i + Δt * ∑ j, grid.gain i j * e j := by
+      have := step i
+      rw [grid.rate_eq, Pi.zero_apply] at this
+      linarith
+    have factor : 0 ≤ 1 + Δt * grid.loss i :=
+      add_nonneg zero_le_one (mul_nonneg Δt_nonneg (grid.loss_nonneg i))
+    rw [← abs_of_nonneg factor, ← abs_mul, kept]
+    refine (abs_add_le _ _).trans (add_le_add_right ?_ _)
+    rw [abs_mul, abs_of_nonneg Δt_nonneg]
+    refine mul_le_mul_of_nonneg_left ((Finset.abs_sum_le_sum_abs _ _).trans_eq ?_) Δt_nonneg
+    exact Finset.sum_congr rfl fun j _ => by rw [abs_mul, abs_of_nonneg (grid.gain_nonneg i j)]
+  have sent (j : ι) : ∑ i, grid.gain i j ≤ grid.loss j := by
+    unfold gain loss
+    simp only [grid.k_symm _ j]
+    exact le_add_of_nonneg_right (grid.lam_nonneg j)
+  have exchanged : ∑ i, ∑ j, grid.gain i j * |e j| ≤ ∑ j, grid.loss j * |e j| := by
+    rw [Finset.sum_comm]
+    refine Finset.sum_le_sum fun j _ => ?_
+    rw [← Finset.sum_mul]
+    exact mul_le_mul_of_nonneg_right (sent j) (abs_nonneg _)
+  have total := Finset.sum_le_sum fun i (_ : i ∈ Finset.univ) => each i
+  simp only [add_mul, one_mul, Finset.sum_add_distrib, mul_assoc, ← Finset.mul_sum] at total
+  linarith [mul_le_mul_of_nonneg_left exchanged Δt_nonneg]
 
 end TransportGrid
 

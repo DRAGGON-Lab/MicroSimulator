@@ -71,6 +71,29 @@ structure IsDrivenSignal (device : Device σ) (T M : ℝ) (level : ℝ → σ �
   /-- nor has the diffusivity -/
   continuous_𝒟 : ContinuousOn (fun z : ℝ × ℝ³ => 𝒟 z.1 z.2) (Icc 0 T ×ˢ closure device.Ω)
 
+/-- **A step carries a signal** on the grid laid over the device, with the velocities `U`, the
+diffusivities `D` at the sides, and the loss `lam`. The diffusivities lie between `α` and `D₁`, and
+they are within `γ` of `𝒟` at the middles of the sides. -/
+structure _root_.MicroSimulator.FluidGrid.IsCarrying (g : FluidGrid ℝ) (o : ℝ³)
+    (behind : g.FluidSite → Direction → Behind g.FluidSite σ) (𝒟 : ℝ³ → ℝ) (α D₁ γ : ℝ)
+    (grid : TransportGrid g.FluidSite) (D : g.FluidSite → Direction → ℝ)
+    (U : g.shape.Face → ℝ) (lam : g.FluidSite → ℝ) : Prop where
+  /-- the grid of the transport is laid over that of the flow -/
+  laid : IsLaid grid behind D g.h (g.sideVelocity U) lam
+  /-- the signal diffuses -/
+  least : ∀ i d, α ≤ D i d
+  /-- it does so at a bounded rate -/
+  most : ∀ i d, D i d ≤ D₁
+  /-- a loss removes -/
+  lam_nonneg : ∀ i, 0 ≤ lam i
+  /-- the diffusivity at a side is near that of the model -/
+  near : ∀ i d, behind i d ≠ .wall →
+    |D i d - 𝒟 (g.onFace o (g.sideFace i d) FluidGrid.middle)| ≤ γ
+  /-- no site takes in more than its volume in a unit of time -/
+  conserves : ∀ i, -1 ≤ ∑ d, g.sideVelocity U i d / g.h d.1
+  /-- nothing flows through a wall -/
+  still : ∀ i d, behind i d = .wall → g.sideVelocity U i d = 0
+
 /-- One step, where the grid loses little. -/
 private theorem step_le {S S' s δ R : ℝ} (S_nonneg : 0 ≤ S) (S'_nonneg : 0 ≤ S') (s_pos : 0 < s)
     (s_le : s ≤ 1 / 2) (δ_le : δ ≤ 1) (R_nonneg : 0 ≤ R)
@@ -185,13 +208,8 @@ theorem IsDrivenSignal.exists_error_le {device : Device σ} {axis : σ → Fin 3
                 ∀ n < N, ∀ ψ ∈ Φ, ∀ test : device.IsTestVelocity ψ,
                   ‖test.toMotion - u (n * Δt)‖ ≤ e →
                   ∀ {grid : TransportGrid g.FluidSite} {D : g.FluidSite → Direction → ℝ}
-                    {U : g.shape.Face → ℝ} {lam c c' m f : g.FluidSite → ℝ} {δ γ X Y : ℝ},
-                    IsLaid grid behind D g.h (g.sideVelocity U) lam → (∀ i d, α ≤ D i d) →
-                    (∀ i d, D i d ≤ D₁) → (∀ i, 0 ≤ lam i) → δ ≤ 1 →
-                    (∀ i, -δ ≤ ∑ d, g.sideVelocity U i d / g.h d.1) →
-                    (∀ i d, behind i d ≠ .wall →
-                      |D i d - 𝒟 (n * Δt) (g.onFace o (g.sideFace i d) FluidGrid.middle)| ≤ γ) →
-                    (∀ i d, behind i d = .wall → g.sideVelocity U i d = 0) →
+                    {U : g.shape.Face → ℝ} {lam c c' m f : g.FluidSite → ℝ} {γ X Y : ℝ},
+                    g.IsCarrying o behind (𝒟 (n * Δt)) α D₁ γ grid D U lam →
                     (∀ i, (c' i - c i) / Δt = grid.rate c' (fun j => m j + ∑ d, sideFeed (D j) g.h
                       (g.sideVelocity U j) (level ((n + 1 : ℕ) * Δt)) (behind j) d) i + f i) →
                     (∏ a, g.h a) * ∑ i, (m i - lam i * g.siteMean o (φ ((n + 1 : ℕ) * Δt)) i +
@@ -336,8 +354,7 @@ theorem IsDrivenSignal.exists_error_le {device : Device σ} {axis : σ → Fin 3
   refine ⟨fun n => 96 * α⁻¹ * over H n,
     fun n => 2 * (4 * over K n + α⁻¹ * (48 * over G n + Δt * small)),
     fun n => mul_nonneg (by positivity) (over_nonneg H_nonneg n), fun n => ?_, ?_, ?_,
-    fun n n_lt ψ ψ_mem test test_near {grid D U lam c c' m f δ γ X Y} laid' D_ge D_le lam_nonneg
-      δ_le conserves D_near still step source pace => ?_⟩
+    fun n n_lt ψ ψ_mem test test_near {grid D U lam c c' m f γ X Y} carrying step source pace => ?_⟩
   · have := over_nonneg K_nonneg n
     have := over_nonneg G_nonneg n
     positivity
@@ -384,8 +401,9 @@ theorem IsDrivenSignal.exists_error_le {device : Device σ} {axis : σ → Fin 3
   rw [near.at_level _ next_mem] at grid_fine
   have error := course.sum_sq_error_le alone bounded laid h_pos backs later
     (by linarith) grid_fine s_le_one continuous_𝒟 test.smooth.continuous
-    (shorter signal.drive_square) (shorter (course.memLp_drive T)) laid' α_pos D_ge D_le lam_nonneg
-    conserves D_near still (by rwa [step_eq]) source pace
+    (shorter signal.drive_square) (shorter (course.memLp_drive T)) carrying.laid α_pos
+    carrying.least carrying.most carrying.lam_nonneg carrying.conserves carrying.near
+    carrying.still (by rwa [step_eq]) source pace
   have mismatch := course.integral_mismatch_sq_le alone later (continuous_𝒟.mono subset_closure)
     slowed (ν := s) (𝒟' := 𝒟) (fun t t_mem x x_mem => by
       have := 𝒟_steady (n * Δt, x) ⟨n_mem, subset_closure x_mem⟩ (t, x)
@@ -455,7 +473,7 @@ theorem IsDrivenSignal.exists_error_le {device : Device σ} {axis : σ → Fin 3
   rw [step_eq] at error
   exact parts_le (by positivity) (by positivity) (le_trans (by positivity) source)
     (le_trans (by positivity) pace) (over_nonneg K_nonneg n) (over_nonneg G_nonneg n)
-    (over_nonneg H_nonneg n) small_nonneg B_nonneg (by positivity) Δt_pos short δ_le rfl rest_le
+    (over_nonneg H_nonneg n) small_nonneg B_nonneg (by positivity) Δt_pos short le_rfl rfl rest_le
     slope_le error
 
 end Device

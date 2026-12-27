@@ -1,5 +1,6 @@
 module
 
+public import Mathlib.Algebra.Order.BigOperators.Ring.Finset /- one_le_prod₀ -/
 public import Mathlib.Analysis.SpecialFunctions.Exp /- Real.exp -/
 public import Mathlib.Tactic.Linarith /- nlinarith -/
 
@@ -14,6 +15,10 @@ short the steps are. The second error may begin at any size, since it is forgott
 
 What a step adds to the first error besides may be large in some steps. Only the sum of these
 amounts `w` over the run has to be small.
+
+A run may carry an error `s` beside `b` that is known in the mean square alone, so that `b` grows by
+its root. The three stay small together too, `exists_late_square_le`, by the same argument for their
+squares.
 -/
 
 @[expose] public section
@@ -169,6 +174,195 @@ theorem exists_late_error_le {L K q T A ε : ℝ} (L_nonneg : 0 ≤ L) (K_nonneg
     have both := mul_le_mul_of_nonneg_left (add_le_add now later) K_nonneg
     refine (second n n_le now later).trans ?_
     rw [pow_succ]
+    linarith
+
+/-- One step of the squares of two errors, of which the first grows by the root of the second. -/
+private theorem squares_step {L Δt η ω w e e' s s' a : ℝ} (L_nonneg : 0 ≤ L) (Δt_pos : 0 < Δt)
+    (Δt_le : Δt ≤ 1) (η_nonneg : 0 ≤ η) (η_le : η ≤ 1) (ω_nonneg : 0 ≤ ω)
+    (e'_nonneg : 0 ≤ e') (s_nonneg : 0 ≤ s)
+    (first : e' ≤ (1 + L * Δt) * e + L * Δt * (a + √s) + Δt * η)
+    (second : s' ≤ (1 + L * Δt) * s + L * Δt * (a ^ 2 + η) + L * ω * (e ^ 2 + η) + w) :
+    e' ^ 2 + s' ≤ (1 + (1 + 8 * L ^ 2 + L) * Δt) * ((1 + L * ω) * (e ^ 2 + s)) +
+      (1 + 8 * L ^ 2 + L) * Δt * a ^ 2 + Δt * ((8 + L) * η) + (L * η * ω + w) := by
+  have root : √s ^ 2 = s := Real.sq_sqrt s_nonneg
+  let R : ℝ := L * e + L * a + L * √s + η
+  have R_sq : R ^ 2 ≤ 4 * (L ^ 2 * e ^ 2 + L ^ 2 * a ^ 2 + L ^ 2 * s + η) := by
+    have η_sq : η ^ 2 ≤ η := pow_le_of_le_one η_nonneg η_le two_ne_zero
+    rw [← root]
+    simp only [R]
+    linarith [sq_nonneg (L * e - L * a), sq_nonneg (L * e - L * √s), sq_nonneg (L * e - η),
+      sq_nonneg (L * a - L * √s), sq_nonneg (L * a - η), sq_nonneg (L * √s - η)]
+  have moved : e' ^ 2 ≤ (e + Δt * R) ^ 2 := by
+    refine pow_le_pow_left₀ e'_nonneg (first.trans (le_of_eq ?_)) 2
+    simp only [R]
+    ring
+  have short : Δt * Δt * R ^ 2 ≤ Δt * R ^ 2 := by
+    have := mul_le_mul_of_nonneg_right Δt_le (mul_nonneg Δt_pos.le (sq_nonneg R))
+    linarith
+  have mixed := mul_nonneg Δt_pos.le (sq_nonneg (e - R))
+  have grown := mul_le_mul_of_nonneg_left R_sq (by positivity : 0 ≤ 2 * Δt)
+  have one : 0 ≤ (1 + 8 * L ^ 2 + L) * Δt * (L * ω * (e ^ 2 + s)) := by positivity
+  have two : 0 ≤ L * Δt * e ^ 2 + (1 + L * ω) * 0 + Δt * s + L * ω * s + Δt * a ^ 2 := by
+    positivity
+  linarith
+
+/-- **Three errors stay small together**, two that a run carries and one that comes late. The errors
+`e` and `a` are as before, `s` is a mean square, and `e` grows by its root. What `e` adds to `s` in
+a step is no share of the time that the step takes. It comes with a weight `ω`, and only the sum of
+these weights over the run has a bound `Θ`. The errors `e` and `√s` stay below `ε`, and so does `a`,
+but for what is left of its start. -/
+theorem exists_late_square_le {L K q T Θ A : ℝ} (L_nonneg : 0 ≤ L) (K_nonneg : 0 ≤ K)
+    (q_nonneg : 0 ≤ q) (q_lt : q < 1) (T_nonneg : 0 ≤ T) (A_nonneg : 0 ≤ A) :
+    ∃ p ≥ 0, p < 1 ∧ ∀ ε > 0, ∃ η > 0, ∀ {Δt : ℝ} {N : ℕ} {e s a ω w : ℕ → ℝ},
+      0 < Δt → Δt ≤ η → N * Δt ≤ T → (∀ n, 0 ≤ e n) → (∀ n, 0 ≤ s n) → (∀ n, 0 ≤ a n) →
+        (∀ n, 0 ≤ ω n) → (∀ n, 0 ≤ w n) → ∑ n ∈ Finset.range N, ω n ≤ Θ →
+          ∑ n ∈ Finset.range N, w n ≤ η → e 0 ≤ η → s 0 ≤ η → a 0 ≤ A →
+            (∀ n < N, e n ≤ ε → s n ≤ ε ^ 2 →
+              e (n + 1) ≤ (1 + L * Δt) * e n + L * Δt * (a n + √(s n)) + Δt * η) →
+            (∀ n < N, e n ≤ ε → s n ≤ ε ^ 2 → s (n + 1) ≤ (1 + L * Δt) * s n +
+              L * Δt * (a n ^ 2 + η) + L * ω n * (e n ^ 2 + η) + w n) →
+            (∀ n < N, e n ≤ ε → e (n + 1) ≤ ε → a (n + 1) ≤ q * a n + K * (e n + e (n + 1)) + η) →
+              ∀ n ≤ N, e n ≤ ε ∧ s n ≤ ε ^ 2 ∧ a n ≤ p ^ n * A + ε := by
+  -- the squares, over what the weights make of them
+  let κ : ℝ := (1 - q ^ 2) / 2
+  have q_sq : q ^ 2 < 1 := pow_lt_one₀ q_nonneg q_lt two_ne_zero
+  have κ_pos : 0 < κ := by simp only [κ]; linarith
+  let p : ℝ := √((1 + q ^ 2) / 2)
+  have p_sq : p ^ 2 = (1 + q ^ 2) / 2 := Real.sq_sqrt (by positivity)
+  have p_lt : p ^ 2 < 1 := by rw [p_sq]; linarith
+  have share : q ^ 2 * (1 + κ) ≤ p ^ 2 := by
+    rw [p_sq]
+    have := mul_le_mul_of_nonneg_right q_sq.le κ_pos.le
+    simp only [κ] at this ⊢
+    linarith
+  refine ⟨p, Real.sqrt_nonneg _, (sq_lt_one_iff₀ (Real.sqrt_nonneg _)).mp p_lt,
+    fun ε ε_pos => ?_⟩
+  let E : ℝ := Real.exp (L * max Θ 0)
+  have E_one : 1 ≤ E := Real.one_le_exp (by positivity)
+  let C : ℝ := 1 + 8 * L ^ 2 + L
+  let K' : ℝ := (1 + 1 / κ) * (3 * K ^ 2 * E)
+  have K'_nonneg : 0 ≤ K' := by positivity
+  let B : ℝ := (2 * K' + 1) / (1 - p ^ 2)
+  have gap : 0 < 1 - p ^ 2 := by linarith
+  have B_nonneg : 0 ≤ B := by positivity
+  let ε' : ℝ := ε ^ 2 / (E + B)
+  have ε'_pos : 0 < ε' := by positivity
+  have ε'_eq : (E + B) * ε' = ε ^ 2 := mul_div_cancel₀ _ (by positivity)
+  have ε'_E : E * ε' ≤ ε ^ 2 := by linarith [mul_nonneg B_nonneg ε'_pos.le]
+  have ε'_B : B * ε' ≤ ε ^ 2 := by linarith [mul_nonneg (one_pos.le.trans E_one) ε'_pos.le]
+  obtain ⟨η₁, η₁_pos, close⟩ := exists_late_error_le (L := C) (K := K') (q := p ^ 2) (T := T)
+    (A := A ^ 2) (by positivity) K'_nonneg (sq_nonneg p) p_lt T_nonneg (sq_nonneg A) ε'_pos
+  let F : ℝ := 8 + L + L * max Θ 0 + 3 * (1 + 1 / κ) + 2
+  let η : ℝ := min 1 (η₁ / F)
+  have F_pos : 0 < F := by positivity
+  have η_pos : 0 < η := by positivity
+  have η_le : η ≤ 1 := min_le_left _ _
+  have η_small : F * η ≤ η₁ :=
+    (mul_le_mul_of_nonneg_left (min_le_right _ _) F_pos.le).trans_eq (mul_div_cancel₀ _ F_pos.ne')
+  have η_sq : η ^ 2 ≤ η := pow_le_of_le_one η_pos.le η_le two_ne_zero
+  have parts : (8 + L) * η ≤ η₁ ∧ L * max Θ 0 * η + η ≤ η₁ ∧ 3 * (1 + 1 / κ) * η ≤ η₁ ∧
+      2 * η ≤ η₁ := by
+    have h₁ : 0 ≤ (8 + L) * η := by positivity
+    have h₂ : 0 ≤ L * max Θ 0 * η := by positivity
+    have h₃ : 0 ≤ 3 * (1 + 1 / κ) * η := by positivity
+    simp only [F] at η_small
+    refine ⟨?_, ?_, ?_, ?_⟩ <;> linarith
+  obtain ⟨η_time, η_sum, η_late, η_start⟩ := parts
+  refine ⟨η, η_pos, fun {Δt N e s a ω w} Δt_pos Δt_le ends e_nonneg s_nonneg a_nonneg ω_nonneg
+    w_nonneg ω_sum w_sum e_zero s_zero a_zero first second late => ?_⟩
+  let P (n : ℕ) : ℝ := ∏ k ∈ Finset.range n, (1 + L * ω k)
+  have factor (n : ℕ) : 1 ≤ 1 + L * ω n := le_add_of_nonneg_right (mul_nonneg L_nonneg (ω_nonneg n))
+  have P_one (n : ℕ) : 1 ≤ P n := Finset.one_le_prod₀ fun k _ => factor k
+  have P_pos (n : ℕ) : 0 < P n := one_pos.trans_le (P_one n)
+  have P_le {n : ℕ} (n_le : n ≤ N) : P n ≤ E := by
+    have each : P n ≤ ∏ k ∈ Finset.range n, Real.exp (L * ω k) := by
+      refine Finset.prod_le_prod₀ (fun k _ => one_pos.le.trans (factor k)) fun k _ => ?_
+      rw [add_comm]
+      exact Real.add_one_le_exp _
+    refine each.trans ?_
+    rw [← Real.exp_sum, ← Finset.mul_sum]
+    refine Real.exp_le_exp.mpr (mul_le_mul_of_nonneg_left ?_ L_nonneg)
+    exact ((Finset.sum_le_sum_of_subset_of_nonneg (Finset.range_mono n_le)
+      fun k _ _ => ω_nonneg k).trans ω_sum).trans (le_max_left _ _)
+  have P_succ (n : ℕ) : P (n + 1) = P n * (1 + L * ω n) := Finset.prod_range_succ _ n
+  let b (n : ℕ) : ℝ := (e n ^ 2 + s n) / P n
+  have whole (n : ℕ) : e n ^ 2 + s n = P n * b n := (mul_div_cancel₀ _ (P_pos n).ne').symm
+  have b_nonneg (n : ℕ) : 0 ≤ b n :=
+    div_nonneg (add_nonneg (sq_nonneg _) (s_nonneg n)) (P_pos n).le
+  have within {n : ℕ} (n_le : n ≤ N) : e n ^ 2 + s n ≤ E * b n := by
+    rw [whole]
+    exact mul_le_mul_of_nonneg_right (P_le n_le) (b_nonneg n)
+  have small {n : ℕ} (n_le : n ≤ N) (b_le : b n ≤ ε') : e n ≤ ε ∧ s n ≤ ε ^ 2 := by
+    have both := ((within n_le).trans (mul_le_mul_of_nonneg_left b_le
+      (one_pos.le.trans E_one))).trans ε'_E
+    exact ⟨le_of_sq_le_sq (by linarith [s_nonneg n]) ε_pos.le, by linarith [sq_nonneg (e n)]⟩
+  have all := close (b := b) (a := fun n => a n ^ 2) (w := fun n => L * η * ω n + w n) Δt_pos
+    (Δt_le.trans (by linarith)) ends b_nonneg (fun n => sq_nonneg _)
+    (fun n => add_nonneg (mul_nonneg (by positivity) (ω_nonneg n)) (w_nonneg n)) ?_ ?_
+    (pow_le_pow_left₀ (a_nonneg 0) a_zero 2) (fun n n_lt b_le => ?_) fun n n_lt b_le b_le' => ?_
+  · intro n n_le
+    obtain ⟨b_le, a_le⟩ := all n n_le
+    refine ⟨(small n_le b_le).1, (small n_le b_le).2, le_of_sq_le_sq (a_le.trans ?_)
+      (by positivity)⟩
+    have : 0 ≤ p ^ n * A * ε := by positivity
+    rw [← pow_mul, mul_comm 2 n, pow_mul]
+    linarith
+  · rw [Finset.sum_add_distrib, ← Finset.mul_sum]
+    have := mul_le_mul_of_nonneg_left (ω_sum.trans (le_max_left Θ 0))
+      (by positivity : 0 ≤ L * η)
+    linarith
+  · have same : b 0 = e 0 ^ 2 + s 0 := by simp [b, P]
+    rw [same]
+    have := pow_le_pow_left₀ (e_nonneg 0) e_zero 2
+    linarith
+  · obtain ⟨e_le, s_le⟩ := small n_lt.le b_le
+    have step := squares_step L_nonneg Δt_pos (Δt_le.trans η_le) η_pos.le η_le (ω_nonneg n)
+      (e_nonneg _) (s_nonneg n) (first n n_lt e_le s_le) (second n n_lt e_le s_le)
+    have Q_pos := P_pos (n + 1)
+    have over {x : ℝ} (x_nonneg : 0 ≤ x) : x ≤ P (n + 1) * x :=
+      le_mul_of_one_le_left x_nonneg (P_one _)
+    refine (div_le_iff₀' Q_pos).mpr (step.trans ?_)
+    rw [whole n]
+    have h₁ := over (by positivity : 0 ≤ C * Δt * a n ^ 2)
+    have h₂ := over (by positivity : 0 ≤ Δt * ((8 + L) * η))
+    have h₃ := over (add_nonneg (mul_nonneg (by positivity : 0 ≤ L * η) (ω_nonneg n)) (w_nonneg n))
+    have h₄ := mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left η_time Δt_pos.le) Q_pos.le
+    have h₅ : (1 + C * Δt) * ((1 + L * ω n) * (P n * b n)) =
+        P (n + 1) * ((1 + C * Δt) * b n) := by
+      rw [P_succ]
+      ring
+    change (1 + C * Δt) * _ + C * Δt * a n ^ 2 + _ + _ ≤ _
+    rw [h₅]
+    linarith
+  · have now := within n_lt.le
+    have next := within (Nat.succ_le_of_lt n_lt)
+    have step := late n n_lt (small n_lt.le b_le).1 (small n_lt b_le').1
+    have a_nonneg' := a_nonneg n
+    have e_nonneg' := e_nonneg n
+    have e_nonneg'' := e_nonneg (n + 1)
+    set y := K * (e n + e (n + 1)) + η with y_eq
+    have y_nonneg : 0 ≤ y := by positivity
+    have split : a (n + 1) ^ 2 ≤ (1 + κ) * (q * a n) ^ 2 + (1 + 1 / κ) * y ^ 2 := by
+      refine (pow_le_pow_left₀ (a_nonneg _) (step.trans_eq (add_assoc _ _ _)) 2).trans ?_
+      have cross : 2 * (q * a n) * y ≤ κ * (q * a n) ^ 2 + 1 / κ * y ^ 2 := by
+        have := mul_nonneg (one_div_pos.mpr κ_pos).le (sq_nonneg (κ * (q * a n) - y))
+        have same : 1 / κ * (κ * (q * a n) - y) ^ 2 =
+            κ * (q * a n) ^ 2 + 1 / κ * y ^ 2 - 2 * (q * a n) * y := by
+          field_simp
+          ring
+        linarith
+      linarith
+    have y_sq : y ^ 2 ≤ 3 * K ^ 2 * (e n ^ 2 + e (n + 1) ^ 2) + 3 * η := by
+      rw [y_eq]
+      linarith [sq_nonneg (K * e n - K * e (n + 1)), sq_nonneg (K * e n - η),
+        sq_nonneg (K * e (n + 1) - η)]
+    have kept := mul_le_mul_of_nonneg_right share (sq_nonneg (a n))
+    have squares : e n ^ 2 + e (n + 1) ^ 2 ≤ E * (b n + b (n + 1)) := by
+      linarith [s_nonneg n, s_nonneg (n + 1)]
+    have h₁ := mul_le_mul_of_nonneg_left (y_sq.trans (add_le_add_left
+      (mul_le_mul_of_nonneg_left squares (by positivity : 0 ≤ 3 * K ^ 2)) _))
+        (by positivity : 0 ≤ 1 + 1 / κ)
+    simp only [K']
     linarith
 
 end MicroSimulator
