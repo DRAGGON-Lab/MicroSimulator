@@ -18,6 +18,7 @@ public import MicroSimulator.Flow.Resolved.Inflow
 public import MicroSimulator.Flow.Resolved.Momentum
 public import MicroSimulator.Flow.Resolved.Poincare
 public import MicroSimulator.Flow.Resolved.PressureOperator
+public import MicroSimulator.Flow.Resolved.SiteMean
 public import MicroSimulator.Flow.Resolved.SolveError
 public import MicroSimulator.Flow.Resolved.StaggeredGrid
 public import MicroSimulator.Flow.Resolved.Stress
@@ -71,15 +72,16 @@ grid, `Poincare`, and on the means of a flow over the faces, which have no diver
 Where two walls meet at an edge that points into the fluid the flow is not smooth, and
 `Resolved.Corners` compares the solver with smooth fields near the flow instead, `Stokes.Smoothed`.
 Its error is a stress between the faces, `Stress`, whose squares add up to integrals over the
-device, `Tiles`. `Stokes.Snug` proves that such fields come near every weak flow, `Stokes.WeakFlow`,
-if one property of the device holds, and `Resolved.WeakConvergence` concludes that the solver
-converges to it. Where a port states a speed, the smooth fields are blended so that they bring in
-the same, `Stokes.Blend` and `Stokes.Carriers`, and `Resolved.Inflow` proves that their means over
-the faces do too. A device has the property if its walls can be drawn off the fluid,
-`Stokes.Squeeze`: a motion is continued through the ports, `Mirror`, read at places that are moved a
-little, `Displaced`, and smoothed, `Smear`. `Stokes.Sides` finds how to draw them off wherever each
-wall is entered from one side at most along every axis, and `Stokes.Blocks` reduces that, for a
-region made of boxes, to its corners.
+device, `Tiles`. The means of a rough field over the sites have squares that add up to no more than
+its own, `SiteMean`. `Stokes.Snug` proves that such fields come near every weak flow,
+`Stokes.WeakFlow`, if one property of the device holds, and `Resolved.WeakConvergence` concludes
+that the solver converges to it. Where a port states a speed, the smooth fields are blended so that
+they bring in the same, `Stokes.Blend` and `Stokes.Carriers`, and `Resolved.Inflow` proves that
+their means over the faces do too. A device has the property if its walls can be drawn off the
+fluid, `Stokes.Squeeze`: a motion is continued through the ports, `Mirror`, read at places that are
+moved a little, `Displaced`, and smoothed, `Smear`. `Stokes.Sides` finds how to draw them off
+wherever each wall is entered from one side at most along every axis, and `Stokes.Blocks` reduces
+that, for a region made of boxes, to its corners.
 
 `Steady` proves that ports drive one steady flow through any device. `Resistance` is what holds the
 fluid back, with the motions that it admits, and `Balance` the flow that a force drives against it.

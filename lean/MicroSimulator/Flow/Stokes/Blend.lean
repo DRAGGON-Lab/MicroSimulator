@@ -21,10 +21,11 @@ open scoped ContDiff
 
 namespace MicroSimulator
 
-variable {ι : Type*} [Fintype ι] {φ : ℝ³ → ℝ³} {w : ι → ℝ³ → ℝ³}
+variable {ι F : Type*} [Fintype ι] [NormedAddCommGroup F] [NormedSpace ℝ F] {φ : ℝ³ → F}
+  {w : ι → ℝ³ → F}
 
-/-- **A velocity blended with others**, of which it takes the shares `a`. -/
-noncomputable def blend (φ : ℝ³ → ℝ³) (w : ι → ℝ³ → ℝ³) (a : ι → ℝ) : ℝ³ → ℝ³ :=
+/-- **A field blended with others**, of which it takes the shares `a`. -/
+noncomputable def blend (φ : ℝ³ → F) (w : ι → ℝ³ → F) (a : ι → ℝ) : ℝ³ → F :=
   φ + ∑ j, a j • w j
 
 namespace Blend
@@ -63,12 +64,6 @@ theorem fderiv_blend (a : ι → ℝ) (x : ℝ³) :
     ((smooth_w j).differentiable one_ne_zero x).hasFDerivAt.const_smul (a j)
   exact ((smooth_φ.differentiable one_ne_zero x).hasFDerivAt.add
     (HasFDerivAt.sum fun j _ => each j)).fderiv
-
-/-- So is its gradient. -/
-theorem velocityGradient_blend (a : ι → ℝ) (x : ℝ³) : velocityGradient (blend φ w a) x =
-    velocityGradient φ x + ∑ j, a j • velocityGradient (w j) x := by
-  refine PiLp.ext fun k => ?_
-  simp [velocityGradient, fderiv_blend smooth_φ smooth_w, _root_.sum_apply]
 
 /-- **Blends change like their derivatives** over one short distance. -/
 theorem exists_linear_near (compact_φ : HasCompactSupport φ)
@@ -129,6 +124,15 @@ theorem exists_norm_sub_le (compact_φ : HasCompactSupport φ)
     field_simp
 
 end Smooth
+
+variable {φ : ℝ³ → ℝ³} {w : ι → ℝ³ → ℝ³}
+
+/-- The gradient of a blend of velocities is blended of theirs. -/
+theorem velocityGradient_blend (smooth_φ : ContDiff ℝ 1 φ) (smooth_w : ∀ j, ContDiff ℝ 1 (w j))
+    (a : ι → ℝ) (x : ℝ³) : velocityGradient (blend φ w a) x =
+      velocityGradient φ x + ∑ j, a j • velocityGradient (w j) x := by
+  refine PiLp.ext fun k => ?_
+  simp [velocityGradient, fderiv_blend smooth_φ smooth_w, _root_.sum_apply]
 
 variable {σ : Type*} {device : Device σ} (test_φ : device.IsTestVelocity φ)
   (test_w : ∀ j, device.IsTestVelocity (w j))
