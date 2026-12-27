@@ -181,7 +181,8 @@ theorem exists_run_near_signals {axis : ℕ → Fin 3} {a b : ℝ} (sound : mode
             ‖record.hear n - heardOf motion (n * Δt)‖ ≤ ε := by
   obtain ⟨swims, faces, alone, suits, lies, steady, settled⟩ := fluid
   have T_nonneg := T_pos.le
-  have bounded := isBounded_of_facesOneWay faces
+  have gives := givesWay_device (opensApart_of_isSound sound) faces
+  have bounded := gives.isBounded
   have finite := model.device.isFiniteMeasure_volume bounded
   have own {t : ℝ} (t_mem : t ∈ Icc 0 T) : start.t + t ∈ Icc a b :=
     ⟨by linarith [t_mem.1], by linarith [t_mem.2]⟩
@@ -209,7 +210,7 @@ theorem exists_run_near_signals {axis : ℕ → Fin 3} {a b : ℝ} (sound : mode
     exists_hearing sound bounded covered (isDeaf swims) alone inRange T_nonneg solves
       steady_levels cells z_eq u_eq heard_eq
   obtain ⟨q, q_nonneg, q_lt, B, B_nonneg, R, near⟩ := hearing.converges (grip_eq ▸ suits)
-    (isTight_device (opensApart_of_isSound sound) faces) alone
+    gives.isTight alone
       (fun _ => nonempty_solutes (opensApart_of_isSound sound) _) bounded finite_ports
         model.isCompact_port (fun _ _ => disjoint_ports sound) lies T_pos (G := G) (D₁ := D₁)
           H_pos (half_pos α_pos)

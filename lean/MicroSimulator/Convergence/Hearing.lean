@@ -1,7 +1,7 @@
 module
 
 public import MicroSimulator.Convergence.SignalLaws /- releasesAt, spreadsAt -/
-public import MicroSimulator.Convergence.Snug /- isTight_device -/
+public import MicroSimulator.Convergence.Snug /- givesWay_device -/
 public import MicroSimulator.Convergence.Stirring /- exists_stirring -/
 public import MicroSimulator.Coupling.Colony.HeardConvergence /- Hearing, IsRun -/
 public import MicroSimulator.Coupling.Corners.Driven /- exists_isDrivenSignal -/

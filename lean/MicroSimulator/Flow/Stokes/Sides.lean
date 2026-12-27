@@ -1,30 +1,30 @@
 module
 
 public import Mathlib.Analysis.Calculus.BumpFunction.FiniteDimension /- ContDiffBump -/
-public import Mathlib.Geometry.Manifold.PartitionOfUnity /- a smooth function between two sets -/
+public import MicroSimulator.Flow.Stokes.Directions /- LeadsOut -/
 public import MicroSimulator.Flow.Stokes.Squeeze /- isSnug_of_drawsOff -/
 
 /-!
-# Walls that face one way along each axis
+# Walls that can be drawn off the fluid
 
 A device is snug if a smooth field draws its walls off the fluid. This module finds such a field
-from how the fluid lies at the walls, `exists_drawsOff`, for walls of any form that stand along the
-axes.
+from how the fluid lies at the walls, `exists_drawsOff`. At each place of a wall some direction has
+to lead out of the fluid, `LeadsOut`, and beside a port one that runs along the port. A port is no
+wall, so the fluid is taken to go on behind it.
 
-At a place of a wall take one axis. Moving up along it, however little, may lead from a solid into
-the fluid, and so may moving down. If only one of them does, the field points the other way there.
-If neither does, the fluid looks the same along the axis, and it does not matter where the field
-points. The one case that is excluded is that both do, `Keeps`, as at a wall without thickness, or
-where two blocks touch in an edge. Then a small step along the field, one axis after another, never
-leads into the fluid from outside.
-
-A port is no wall, so the fluid is taken to go on behind it.
+Such a direction exists at walls that stand along the axes and face one way along each of them,
+`exists_leadsOut_of_keeps`. At a place of a wall take one axis. Moving up along it, however little,
+may lead from a solid into the fluid, and so may moving down. If only one of them does, the
+direction goes the other way there. If neither does, the fluid looks the same along the axis, and
+the direction has no part along it. The one case that is excluded is that both do, `Keeps`, as at a
+wall without thickness, or where two blocks touch in an edge. Then a small step along the direction,
+one axis after another, never leads into the fluid from outside.
 -/
 
 @[expose] public section
 
 open Set Filter Topology
-open scoped ContDiff Manifold
+open scoped ContDiff
 
 namespace MicroSimulator
 
@@ -48,7 +48,7 @@ theorem exists_coordinates_near {x : ℝ³} {U : Set ℝ³} (U_mem : U ∈ 𝓝 
 
 /-- **A step that keeps out of a set** along every axis does not lead into it. The step from `y` has
 the sign `v`, or the axis does not matter. -/
-theorem exists_mem_of_steps {Ω : Set ℝ³} {x v : ℝ³}
+private theorem exists_mem_of_steps {Ω : Set ℝ³} {x v : ℝ³}
     (keeps : ∀ i, v i = 1 ∧ Keeps Ω i true x ∨ v i = -1 ∧ Keeps Ω i false x ∨
       Keeps Ω i true x ∧ Keeps Ω i false x) :
     ∃ ε > 0, ∀ y z : ℝ³, (∀ j, |y j - x j| < ε) → (∀ j, |z j - x j| < ε) →
@@ -110,6 +110,50 @@ theorem exists_mem_of_steps {Ω : Set ℝ³} {x v : ℝ³}
   rw [← last]
   exact next 2 (next 1 (next 0 (first ▸ z_mem)))
 
+/-- **At walls that face one way along each axis some direction leads out**, and it has no part
+along an axis on which moving leads in neither way. -/
+theorem exists_leadsOut_of_keeps {Ω : Set ℝ³} {x : ℝ³}
+    (one_way : ∀ i, Keeps Ω i true x ∨ Keeps Ω i false x) :
+    ∃ v, LeadsOut Ω x v ∧ ∀ i, (∀ up, Keeps Ω i up x) → v i = 0 := by
+  classical
+  let v : ℝ³ := WithLp.toLp 2 fun i =>
+    if Keeps Ω i true x then if Keeps Ω i false x then 0 else 1 else -1
+  have v_eq (i : Fin 3) :
+      v i = if Keeps Ω i true x then if Keeps Ω i false x then 0 else 1 else -1 := rfl
+  obtain ⟨ε, ε_pos, steps⟩ := exists_mem_of_steps (Ω := Ω) (x := x) (v := v) fun i => by
+    rw [v_eq]
+    by_cases one : Keeps Ω i true x <;> by_cases two : Keeps Ω i false x
+    · simp [one, two]
+    · simp [one, two]
+    · simp [one, two]
+    · exact absurd (one_way i) (not_or.mpr ⟨one, two⟩)
+  refine ⟨v, ?_, fun i both => by simp [v_eq, both]⟩
+  have start : Tendsto (fun p : ℝ³ × ℝ³ × ℝ => p.1) (𝓝 (x, v, 0)) (𝓝 x) :=
+    Continuous.tendsto' (by fun_prop) _ _ rfl
+  have stop : Tendsto (fun p : ℝ³ × ℝ³ × ℝ => p.1 + p.2.2 • p.2.1) (𝓝 (x, v, 0)) (𝓝 x) :=
+    Continuous.tendsto' (by fun_prop) _ _ (by simp)
+  have ways : Tendsto (fun p : ℝ³ × ℝ³ × ℝ => p.2.1) (𝓝 (x, v, 0)) (𝓝 v) :=
+    Continuous.tendsto' (by fun_prop) _ _ rfl
+  have part {a b : ℝ³} {r : ℝ} (near : a ∈ Metric.ball b r) (j : Fin 3) : |a j - b j| < r := by
+    refine lt_of_le_of_lt ?_ near
+    rw [dist_eq_norm, ← PiLp.sub_apply, ← Real.norm_eq_abs]
+    exact PiLp.norm_apply_le (a - b) j
+  filter_upwards [start.eventually (Metric.ball_mem_nhds x ε_pos),
+    stop.eventually (Metric.ball_mem_nhds x ε_pos),
+    ways.eventually (Metric.ball_mem_nhds v one_pos)] with ⟨y, w, t⟩ here there way t_pos off inside
+  refine off (steps y _ (part here) (part there) (fun j => ?_) inside)
+  have near := abs_lt.mp (part way j)
+  have moved : (y + t • w) j - y j = t * w j := by simp
+  simp only at near t_pos
+  rw [moved]
+  by_cases up : v j = 1
+  · rw [up] at near ⊢
+    exact .inl (mul_nonneg one_pos.le (mul_nonneg t_pos.le (by linarith)))
+  by_cases down : v j = -1
+  · rw [down] at near ⊢
+    exact .inl (by nlinarith)
+  · exact .inr ⟨up, down⟩
+
 /-- **A map of the line that rests at given numbers** and is near the identity. -/
 private theorem exists_rest (C : Finset ℝ) {δ : ℝ} (δ_pos : 0 < δ) :
     ∃ ρ : ℝ → ℝ, ContDiff ℝ ∞ ρ ∧ (∀ s, |ρ s - s| ≤ δ) ∧ ∀ c ∈ C, ρ =ᶠ[𝓝 c] fun _ => c := by
@@ -156,83 +200,48 @@ private theorem exists_rest (C : Finset ℝ) {δ : ℝ} (δ_pos : 0 < δ) :
       rw [Real.dist_eq c c'] at this
       linarith
 
-/-- **A smooth function with the sign of two sets**: it is minus one near one closed set, one near
-another, and zero near a third. -/
-theorem exists_signs {A B Q : Set ℝ³} (closed_A : IsClosed A) (closed_B : IsClosed B)
-    (closed_Q : IsClosed Q) (apart : Disjoint A B) (A_off : Disjoint A Q) (B_off : Disjoint B Q) :
-    ∃ g : ℝ³ → ℝ, ContDiff ℝ ∞ g ∧ (∀ᶠ x in 𝓝ˢ A, g x = -1) ∧ (∀ᶠ x in 𝓝ˢ B, g x = 1) ∧
-      ∀ᶠ x in 𝓝ˢ Q, g x = 0 := by
-  obtain ⟨f, f_zero, f_one, -⟩ := exists_contMDiffMap_zero_one_nhds_of_isClosed 𝓘(ℝ, ℝ³)
-    (n := (⊤ : ℕ∞)) (closed_A.union closed_Q) closed_B (apart.union_left B_off.symm)
-  obtain ⟨h, h_zero, h_one, -⟩ := exists_contMDiffMap_zero_one_nhds_of_isClosed 𝓘(ℝ, ℝ³)
-    (n := (⊤ : ℕ∞)) (closed_B.union closed_Q) closed_A (apart.symm.union_left A_off.symm)
-  rw [nhdsSet_union, eventually_sup] at f_zero h_zero
-  refine ⟨fun x => f x - h x, f.contMDiff.contDiff.sub h.contMDiff.contDiff, ?_, ?_, ?_⟩
-  · filter_upwards [f_zero.1, h_one] with x one two
-    simp [one, two]
-  · filter_upwards [f_one, h_zero.1] with x one two
-    simp [one, two]
-  · filter_upwards [f_zero.2, h_zero.2] with x one two
-    simp [one, two]
-
 namespace Device
 
 variable {σ : Type*} {device : Device σ} {axis : σ → Fin 3} {c : σ → ℝ}
 
-/-- **Walls that face one way along each axis can be drawn off** the fluid. The set `Ω'` holds the
-fluid, and goes on behind the ports. -/
-theorem exists_drawsOff (bounded : Bornology.IsBounded device.Ω)
-    (few : {p | (device.port p).Nonempty}.Finite) (closed : ∀ p, IsCompact (device.port p))
-    (on : ∀ p, ∀ x ∈ device.port p, x (axis p) = c p) {Ω' : Set ℝ³} (over : device.Ω ⊆ Ω')
-    (off : ∀ x ∈ closure device.wall, x ∉ Ω')
-    (one_way : ∀ x ∈ closure device.wall, ∀ i, Keeps Ω' i true x ∨ Keeps Ω' i false x)
-    (behind : ∀ p, ∀ x ∈ device.port p, ∀ up, Keeps Ω' (axis p) up x) :
+/-- The walls are on the boundary of the fluid. -/
+theorem closure_wall_subset : closure device.wall ⊆ closure device.Ω :=
+  closure_minimal (sdiff_subset.trans frontier_subset_closure) isClosed_closure
+
+/-- So those of a bounded device are compact. -/
+theorem isCompact_closure_wall (bounded : Bornology.IsBounded device.Ω) :
+    IsCompact (closure device.wall) :=
+  bounded.isCompact_closure.of_isClosed_subset isClosed_closure closure_wall_subset
+
+/-- **Walls can be drawn off the fluid** if at each of their places some direction leads out of it,
+and beside a port one that runs along the port. The set `Ω'` holds the fluid, and goes on behind the
+ports. -/
+theorem exists_drawsOff (bounded : Bornology.IsBounded device.Ω) (flush : device.Flush axis c)
+    {Ω' : Set ℝ³} (over : device.Ω ⊆ Ω') (off : ∀ x ∈ closure device.wall, x ∉ Ω')
+    (out : ∀ x ∈ closure device.wall, ∃ v, LeadsOut Ω' x v)
+    (beside : ∀ p, ∀ x ∈ device.port p, x ∈ closure device.wall →
+      ∃ v, v (axis p) = 0 ∧ LeadsOut Ω' x v) :
     ∃ ν, device.DrawsOff axis ν := by
-  have wall_sub : closure device.wall ⊆ closure device.Ω :=
-    closure_minimal (sdiff_subset.trans frontier_subset_closure) isClosed_closure
-  have wall_compact : IsCompact (closure device.wall) :=
-    bounded.isCompact_closure.of_isClosed_subset isClosed_closure wall_sub
-  -- where moving along an axis leads into the fluid, and the ports across it
-  let enters (i : Fin 3) (up : Bool) : Set ℝ³ := closure device.wall ∩ {x | ¬Keeps Ω' i up x}
-  let ports (i : Fin 3) : Set ℝ³ := ⋃ p ∈ few.toFinset, {x ∈ device.port p | axis p = i}
-  have enters_closed (i up) : IsClosed (enters i up) :=
-    isClosed_closure.inter (isOpen_keeps Ω' i up).isClosed_compl
-  have ports_closed (i) : IsClosed (ports i) := by
-    refine isClosed_biUnion_finset fun p _ => ?_
-    by_cases same : axis p = i
-    · simpa [same] using (closed p).isClosed
-    · simp [same]
-  have mem_ports {p : σ} {x : ℝ³} (x_mem : x ∈ device.port p) : x ∈ ports (axis p) :=
-    mem_biUnion (few.mem_toFinset.mpr ⟨x, x_mem⟩) ⟨x_mem, rfl⟩
-  have clear (i up) : Disjoint (enters i up) (ports i) := by
-    refine disjoint_left.mpr fun x x_mem x_port => ?_
-    obtain ⟨p, -, x_mem', rfl⟩ := mem_iUnion₂.mp x_port
-    exact x_mem.2 (behind p x x_mem' up)
-  choose g g_smooth g_true g_false g_ports using fun i => exists_signs (enters_closed i true)
-    (enters_closed i false) (ports_closed i) (disjoint_left.mpr fun x x_mem x_mem' =>
-      (one_way x x_mem.1 i).elim x_mem.2 x_mem'.2) (clear i true) (clear i false)
-  -- there is some room about each of these sets
-  have ports_compact (i) : IsCompact (ports i) := few.toFinset.isCompact_biUnion fun p _ => by
-    by_cases same : axis p = i
-    · simpa [same] using closed p
-    · simp [same]
-  have room {K : Set ℝ³} (compact : IsCompact K) {P : ℝ³ → Prop} (near : ∀ᶠ x in 𝓝ˢ K, P x) :
-      ∃ δ > 0, ∀ x ∈ K, ∀ y, dist y x < δ → P y := by
-    obtain ⟨δ, δ_pos, sub⟩ := (Metric.hasBasis_nhdsSet_thickening compact).mem_iff.mp near
-    exact ⟨δ, δ_pos, fun x x_mem y y_near => sub (Metric.mem_thickening_iff.mpr ⟨x, x_mem, y_near⟩)⟩
-  have enters_compact (i up) : IsCompact (enters i up) :=
-    wall_compact.of_isClosed_subset (enters_closed i up) inter_subset_left
-  choose d₁ d₁_pos near₁ using fun i => room (enters_compact i true) (g_true i)
-  choose d₂ d₂_pos near₂ using fun i => room (enters_compact i false) (g_false i)
-  choose d₃ d₃_pos near₃ using fun i => room (ports_compact i) (g_ports i)
-  obtain ⟨d, d_pos, d_le⟩ : ∃ d > 0, ∀ i, d ≤ d₁ i ∧ d ≤ d₂ i ∧ d ≤ d₃ i := by
-    obtain ⟨m, le⟩ := Finite.exists_min fun i => min (d₁ i) (min (d₂ i) (d₃ i))
-    refine ⟨_, lt_min (d₁_pos m) (lt_min (d₂_pos m) (d₃_pos m)), fun i => ?_⟩
-    exact ⟨(le i).trans (min_le_left _ _), (le i).trans ((min_le_right _ _).trans
-      (min_le_left _ _)), (le i).trans ((min_le_right _ _).trans (min_le_right _ _))⟩
+  have wall_compact := isCompact_closure_wall bounded
+  obtain ⟨g, g_smooth, leads, δ, δ_pos, along⟩ := exists_leadsOut (Ω := Ω') isClosed_closure
+    flush.busy flush.closed flush.apart (D := fun p => {v | v (axis p) = 0})
+    (fun p v v_mem w w_mem a b _ _ _ => by
+      simp only [mem_ofPred_eq] at v_mem w_mem ⊢
+      simp [v_mem, w_mem]) (fun p => ⟨0, by simp⟩) out fun p _ => beside p
+  -- the field may be read a little beside
+  obtain ⟨d, d_pos, d_le, reads⟩ : ∃ d > 0, d ≤ δ ∧ ∀ x ∈ closure device.wall, ∀ y,
+      dist y x < d → LeadsOut Ω' x (g y) := by
+    have open_near := (LeadsOut.isOpen Ω').preimage (f := fun p : ℝ³ × ℝ³ => (p.1, g p.2))
+        (continuous_fst.prodMk (g_smooth.continuous.comp continuous_snd))
+    obtain ⟨d, d_pos, sub⟩ := (wall_compact.image (f := fun x => (x, x))
+      (by fun_prop)).exists_thickening_subset_open open_near (image_subset_iff.mpr leads)
+    refine ⟨min d δ, by positivity, min_le_right _ _, fun x x_mem y y_near => ?_⟩
+    refine sub (a := (x, y)) (Metric.mem_thickening_iff.mpr ⟨(x, x), mem_image_of_mem _ x_mem, ?_⟩)
+    rw [Prod.dist_eq, dist_self]
+    exact max_lt d_pos (y_near.trans_le (min_le_left _ _))
   -- the places are read where the planes of the ports rest
   obtain ⟨ρ, ρ_smooth, ρ_near, ρ_rests⟩ :=
-    exists_rest (few.toFinset.image c) (by positivity : 0 < d / 6)
+    exists_rest (flush.busy.image c) (by positivity : 0 < d / 6)
   let rest (x : ℝ³) : ℝ³ := WithLp.toLp 2 fun j => ρ (x j)
   have rest_smooth : ContDiff ℝ ∞ rest :=
     contDiff_piLp' 2 fun j => ρ_smooth.comp (contDiff_coordinate j)
@@ -243,97 +252,35 @@ theorem exists_drawsOff (bounded : Bornology.IsBounded device.Ω)
       pow_le_pow_left₀ dist_nonneg (ρ_near (x j)) 2
     rw [Fin.sum_univ_three]
     nlinarith [each 0, each 1, each 2]
-  have value {i : Fin 3} {x y : ℝ³} (y_near : dist y x < d / 2) : dist (rest y) x < d := by
-    linarith [dist_triangle (rest y) y x, rest_near y]
-  let field (x : ℝ³) : ℝ³ := WithLp.toLp 2 fun i => g i (rest x)
-  have field_smooth : ContDiff ℝ ∞ field :=
-    contDiff_piLp' 2 fun i => (g_smooth i).comp rest_smooth
+  let field (x : ℝ³) : ℝ³ := g (rest x)
+  have field_smooth : ContDiff ℝ ∞ field := g_smooth.comp rest_smooth
   obtain ⟨χ, χ_smooth, χ_compact, χ_one⟩ := exists_cutoff bounded.closure
   have same {x : ℝ³} (x_mem : x ∈ closure device.Ω) : (fun x => χ x • field x) =ᶠ[𝓝 x] field := by
     filter_upwards [χ_one x x_mem] with y one
     simp [one]
   have port_mem {p : σ} {x : ℝ³} (x_mem : x ∈ device.port p) : x ∈ closure device.Ω :=
     frontier_subset_closure (device.port_subset p x_mem)
+  have busy {p : σ} {x : ℝ³} (x_mem : x ∈ device.port p) : p ∈ flush.busy := by
+    by_contra shut
+    simp [flush.port_eq_empty shut] at x_mem
   refine ⟨fun x => χ x • field x, χ_smooth.smul field_smooth, χ_compact.smul_right, ?_,
     fun p => ?_, fun p x x_mem j => ?_⟩
-  · suffices leaves : ∀ᶠ t : ℝ in 𝓝 0, ∀ y ∈ closure device.wall, 0 < t →
-        nudge (fun x => χ x • field x) t y ∉ closure device.Ω by
-      obtain ⟨T, T_pos, sub⟩ := Metric.eventually_nhds_iff.mp leaves
-      refine ⟨T / 2, by positivity, fun t t_mem x x_mem => sub ?_ x x_mem t_mem.1⟩
-      rw [Real.dist_eq, sub_zero, abs_of_pos t_mem.1]
-      linarith [t_mem.2]
-    suffices each : ∀ x ∈ closure device.wall, ∀ᶠ z : ℝ × ℝ³ in 𝓝 (0, x),
-        z.2 ∈ closure device.wall → 0 < z.1 →
-          nudge (fun x => χ x • field x) z.1 z.2 ∉ closure device.Ω by
-      filter_upwards [wall_compact.eventually_forall_of_forall_eventually (x₀ := (0 : ℝ))
-        (P := fun t y => y ∈ closure device.wall → 0 < t →
-          nudge (fun x => χ x • field x) t y ∉ closure device.Ω) each] with t all y y_mem
-      exact all y y_mem y_mem
-    intro x x_mem
-    -- the sign of the field about `x`
-    classical
-    let v : ℝ³ := WithLp.toLp 2 fun i =>
-      if x ∈ enters i true then -1 else if x ∈ enters i false then 1 else 0
-    have v_eq (i : Fin 3) :
-        v i = if x ∈ enters i true then -1 else if x ∈ enters i false then 1 else 0 := rfl
-    have keeps (i : Fin 3) : v i = 1 ∧ Keeps Ω' i true x ∨ v i = -1 ∧ Keeps Ω' i false x ∨
-        Keeps Ω' i true x ∧ Keeps Ω' i false x := by
-      rw [v_eq]
-      by_cases one : Keeps Ω' i true x <;> by_cases two : Keeps Ω' i false x
-      · exact .inr (.inr ⟨one, two⟩)
-      · simp [enters, one, two, x_mem]
-      · simp [enters, one, two, x_mem]
-      · exact absurd (one_way x x_mem i) (not_or.mpr ⟨one, two⟩)
-    obtain ⟨ε, ε_pos, steps⟩ := exists_mem_of_steps keeps
-    have moves : ContinuousAt (fun z : ℝ × ℝ³ => nudge (fun x => χ x • field x) z.1 z.2) (0, x) :=
-      (continuous_snd.add (continuous_fst.smul
-        ((χ_smooth.smul field_smooth).continuous.comp continuous_snd))).continuousAt
-    have start : nudge (fun x => χ x • field x) 0 x = x := by simp [nudge]
-    have near_x : ∀ᶠ y in 𝓝 x, dist y x < min (d / 2) ε :=
-      Metric.ball_mem_nhds x (lt_min (by positivity) ε_pos)
-    have near_z : ∀ᶠ z : ℝ × ℝ³ in 𝓝 (0, x),
-        dist (nudge (fun x => χ x • field x) z.1 z.2) x < ε / 2 := by
-      filter_upwards [moves.eventually (Metric.ball_mem_nhds _ (half_pos ε_pos))] with z z_near
-      have close : dist (nudge (fun x => χ x • field x) z.1 z.2)
-        (nudge (fun x => χ x • field x) 0 x) < ε / 2 := z_near
-      rwa [start] at close
-    filter_upwards [near_z, continuous_snd.continuousAt.eventually near_x,
-      continuous_snd.continuousAt.eventually (same (wall_sub x_mem)),
-      continuous_fst.continuousAt.eventually (Metric.ball_mem_nhds (0 : ℝ) ε_pos)]
-        with ⟨t, y⟩ to_near y_near field_eq t_near y_mem t_pos inside
-    simp only at to_near y_near field_eq t_pos inside
-    have t_lt : t < ε := by
-      have : dist t 0 < ε := t_near
-      rwa [Real.dist_eq, sub_zero, abs_of_pos t_pos] at this
-    obtain ⟨z, z_mem, z_near⟩ := Metric.mem_closure_iff.mp inside (t / 2) (by positivity)
-    have to_eq (j : Fin 3) :
-        nudge (fun x => χ x • field x) t y j = y j + t * g j (rest y) := by
-      rw [nudge, field_eq]
-      rfl
-    have part (a b : ℝ³) (j : Fin 3) : |a j - b j| ≤ dist a b := by
-      rw [dist_eq_norm, ← PiLp.sub_apply, ← Real.norm_eq_abs]
-      exact PiLp.norm_apply_le (a - b) j
-    refine off y y_mem (steps y z
-      (fun j => (part y x j).trans_lt (y_near.trans_le (min_le_right _ _)))
-      (fun j => (part z x j).trans_lt ?_) (fun j => ?_) (over z_mem))
-    · linarith [dist_triangle_left z x (nudge (fun x => χ x • field x) t y)]
-    · have gap := (abs_lt.mp ((part _ z j).trans_lt z_near))
-      rw [to_eq] at gap
-      have here := y_near.trans_le (min_le_left _ _)
-      rw [v_eq]
-      split_ifs with one two
-      · have sign := near₁ j x one (rest y) ((value (i := j) here).trans_le (d_le j).1)
-        rw [sign] at gap
-        exact .inl (by linarith [gap.1, gap.2])
-      · have sign := near₂ j x two (rest y) ((value (i := j) here).trans_le (d_le j).2.1)
-        rw [sign] at gap
-        exact .inl (by linarith [gap.1, gap.2])
-      · exact .inr (by norm_num)
+  · obtain ⟨T, T_pos, steps⟩ := exists_steps_leadOut wall_compact off field_smooth.continuous
+      fun x x_mem => reads x x_mem _ (by linarith [rest_near x])
+    refine ⟨T, T_pos, fun t t_mem x x_mem inside => ?_⟩
+    obtain ⟨z, z_mem, z_near⟩ :=
+      Metric.mem_closure_iff.mp inside (T * t) (mul_pos T_pos t_mem.1)
+    refine steps t t_mem x x_mem x (by simpa using T_pos.le) z ?_ (over z_mem)
+    have here : χ x • field x = field x := (same (closure_wall_subset x_mem)).self_of_nhds
+    rw [nudge, here, dist_comm] at z_near
+    exact z_near.le
   · refine eventually_nhdsSet_iff_forall.mpr fun x x_mem => ?_
     filter_upwards [Metric.ball_mem_nhds x (half_pos d_pos)] with y y_near
-    have none := near₃ (axis p) x (mem_ports x_mem) (rest y)
-      ((value (i := axis p) y_near).trans_le (d_le _).2.2)
-    change χ y * g (axis p) (rest y) = 0
+    have y_near : dist y x < d / 2 := y_near
+    have none : g (rest y) (axis p) = 0 := along p (busy x_mem) _
+      (Metric.mem_cthickening_of_dist_le _ x _ _ x_mem
+        (by linarith [dist_triangle (rest y) y x, rest_near y]))
+    change χ y * g (rest y) (axis p) = 0
     rw [none, mul_zero]
   · rw [stretch, (same (port_mem x_mem)).fderiv_eq]
     have slope : HasFDerivAt field (fderiv ℝ field x) x :=
@@ -349,8 +296,8 @@ theorem exists_drawsOff (bounded : Bornology.IsBounded device.Ω)
       exact slope'.comp_hasDerivAt 0 line_slope
     have flat : (fun s => field (line s)) =ᶠ[𝓝 0] fun _ => field x := by
       have rests := ρ_rests (c p)
-        (Finset.mem_image_of_mem c (few.mem_toFinset.mpr ⟨x, x_mem⟩))
-      have at_x := on p x x_mem
+        (Finset.mem_image_of_mem c (busy x_mem))
+      have at_x := flush.on p x x_mem
       have goes : Tendsto (fun s : ℝ => c p + s) (𝓝 0) (𝓝 (c p)) := by
         have : ContinuousAt (fun s : ℝ => c p + s) 0 := by fun_prop
         simpa [ContinuousAt] using this
@@ -363,7 +310,7 @@ theorem exists_drawsOff (bounded : Bornology.IsBounded device.Ω)
           rw [at_x, rests.self_of_nhds]
           simpa [line, at_x] using s_rests
         · simp [line, here]
-      change (WithLp.toLp 2 fun i => g i (rest (line s)) : ℝ³) = _
+      change g (rest (line s)) = _
       rw [this]
     rw [along.unique ((hasDerivAt_const (0 : ℝ) (field x)).congr_of_eventuallyEq flat)]
     rfl

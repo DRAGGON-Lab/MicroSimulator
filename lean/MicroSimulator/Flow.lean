@@ -59,6 +59,7 @@ public import MicroSimulator.Flow.Stokes.Equation
 public import MicroSimulator.Flow.Stokes.Mirror
 public import MicroSimulator.Flow.Stokes.PipePoiseuille
 public import MicroSimulator.Flow.Stokes.Sheltered
+public import MicroSimulator.Flow.Stokes.Directions
 public import MicroSimulator.Flow.Stokes.Sides
 public import MicroSimulator.Flow.Stokes.Smear
 public import MicroSimulator.Flow.Stokes.Smoothed
@@ -86,7 +87,8 @@ that the solver converges to it. Where a port states a speed, the smooth fields 
 they bring in the same, `Stokes.Blend` and `Stokes.Carriers`, and `Resolved.Inflow` proves that
 their means over the faces do too. A device has the property if its walls can be drawn off the
 fluid, `Stokes.Squeeze`: a motion is continued through the ports, `Mirror`, read at places that are
-moved a little, `Displaced`, and smoothed, `Smear`. `Stokes.Sides` finds how to draw them off
+moved a little, `Displaced`, and smoothed, `Smear`. The walls can be drawn off if at each of their
+places some direction leads out of the fluid, `Stokes.Directions` and `Stokes.Sides`. That is so
 wherever each wall is entered from one side at most along every axis, and `Stokes.Blocks` reduces
 that, for a region made of boxes, to its corners.
 

@@ -1,5 +1,6 @@
 module
 
+public import MicroSimulator.Convergence.Round /- Round, Round.exists_leadsOut -/
 public import MicroSimulator.Coupling.Corners.Tight /- isTight_of_drawsIn -/
 public import MicroSimulator.Document.Meaning.Reservoirs /- Model.device, pairwise_areApart -/
 public import MicroSimulator.Flow.Stokes.Blocks /- Blocks, exists_corner -/
@@ -8,22 +9,25 @@ public import MicroSimulator.Flow.Stokes.Blocks /- Blocks, exists_corner -/
 # Snug chambers
 
 A run is compared with the weak flow of the model in a device that is snug, `Device.IsSnug`. This
-module decides it for the chamber of a document, `Shape.facesOneWay`, by arithmetic on the bounds of
+module decides it for the device of a document, `Shape.facesOneWay`, by arithmetic on the bounds of
 its walls and ports.
 
-The fluid of a chamber is a box without the boxes of its walls, and behind each port it is taken to
-go on along the axis of the port. That is a region made of `Blocks`. The check asks two things at
-each of its corners. Moving along an axis leads into the fluid from one side at most, so no wall is
-without thickness and no two walls touch in an edge alone. And beside a port the fluid goes straight
-through, so the port is as wide as the channel that it ends. Then the walls can be drawn off, and
-the device is snug, `Model.isSnug_device`. The fluid can be drawn off the walls too, so the device
-is also tight, `Model.isTight_device`, which is what the comparison of a signal asks for.
+What it asks of a device is that its walls give way, `Device.GivesWay`: at each place of a wall some
+direction leads out of the fluid, and one that runs along the port if there is a port. Then the
+walls can be drawn off the fluid, and the device is snug. The fluid can be drawn off the walls too,
+so the device is also tight, which is what the comparison of a signal asks for. A shallow flow may
+slip along the walls. Test velocities come near it as well, which is what the convergence of the
+shallow solver asks for.
 
-A shallow flow may slip along the walls. Test velocities come near it as well,
-`Model.isApproached_device`, which is what the convergence of the shallow solver asks for.
+The fluid of a chamber is a box without the boxes and the cylinders of its walls, and behind each
+port it is taken to go on along the axis of the port. Without the cylinders that is a region made of
+`Blocks`. The check asks two things at each of its corners. Moving along an axis leads into the
+fluid from one side at most, so no wall is without thickness and no two walls touch in an edge
+alone. And beside a port the fluid goes straight through, so the port is as wide as the channel that
+it ends. A cylinder has to stand apart from the others, and across its width the blocks look the
+same, `Round.Stands`.
 
-A cylinder that blocks signals does not pass the check. Along an axis its side is entered from both
-directions at the places where it lies along the axis.
+A dish is convex and has no ports, and at its walls what goes away from its middle leads out.
 -/
 
 @[expose] public section
@@ -56,23 +60,108 @@ theorem mem_full_onward {i : Fin 3} {c : ℚ} {x : ℝ³} : x ∈ (onward i c).f
 
 end Block
 
+/-! ### Walls that give way -/
+
+namespace Device
+
+variable {σ : Type*} {device : Device σ} {axis : σ → Fin 3}
+
+variable (device) in
+/-- **The walls of a bounded device give way**: its ports are flush, and at each place of a wall
+some direction leads out of the fluid, one that runs along the port if there is one. The set `Ω'`
+holds the fluid, and goes on behind the ports. -/
+def GivesWay (axis : σ → Fin 3) : Prop :=
+  ∃ c Ω', Bornology.IsBounded device.Ω ∧ device.Flush axis c ∧ device.Ω ⊆ Ω' ∧
+    (∀ x ∈ closure device.wall, x ∉ Ω') ∧ (∀ x ∈ closure device.wall, ∃ v, LeadsOut Ω' x v) ∧
+      ∀ p, ∀ x ∈ device.port p, x ∈ closure device.wall →
+        ∃ v, v (axis p) = 0 ∧ LeadsOut Ω' x v
+
+namespace GivesWay
+
+variable (gives : device.GivesWay axis)
+include gives
+
+/-- **Such a device is snug.** -/
+theorem isSnug : device.IsSnug axis := by
+  obtain ⟨c, Ω', bounded, flush, over, off, out, beside⟩ := gives
+  obtain ⟨ν, draws⟩ := exists_drawsOff bounded flush over off out beside
+  exact isSnug_of_drawsOff flush draws bounded
+
+/-- **Test velocities come near every flow** through it. -/
+theorem isApproached : device.IsApproached := by
+  obtain ⟨c, Ω', bounded, flush, over, off, out, beside⟩ := gives
+  obtain ⟨ν, draws⟩ := exists_drawsOff bounded flush over off out beside
+  exact isApproached_of_drawsOff flush draws bounded
+
+/-- **It is tight** as well. -/
+theorem isTight : device.IsTight := by
+  obtain ⟨c, Ω', bounded, flush, over, off, out, beside⟩ := gives
+  obtain ⟨μ, draws⟩ := exists_drawsIn bounded flush over off out beside
+  refine isTight_of_drawsIn draws bounded ?_
+  have open_ports : ⋃ n, device.port n = ⋃ n ∈ flush.busy, device.port n := by
+    refine subset_antisymm (iUnion_subset fun n x x_mem => ?_)
+      (iUnion₂_subset fun n _ => subset_iUnion _ n)
+    refine mem_biUnion (?_ : n ∈ flush.busy) x_mem
+    by_contra shut
+    simp [flush.port_eq_empty shut] at x_mem
+  rw [open_ports]
+  exact isClosed_biUnion_finset fun n _ => (flush.closed n).isClosed
+
+/-- Its ports lie across their axes. -/
+theorem liesAcross : device.LiesAcross axis := by
+  obtain ⟨c, Ω', -, flush, -⟩ := gives
+  exact flush.across
+
+/-- It is bounded. -/
+theorem isBounded : Bornology.IsBounded device.Ω := by
+  obtain ⟨c, Ω', bounded, -⟩ := gives
+  exact bounded
+
+end GivesWay
+
+/-- **The walls of a convex device without ports give way**: what goes away from a place inside
+leads out. -/
+theorem givesWay_of_convex (convex : Convex ℝ device.Ω) (bounded : Bornology.IsBounded device.Ω)
+    (some : device.Ω.Nonempty) (shut : ∀ p, device.port p = ∅) : device.GivesWay axis := by
+  obtain ⟨o, o_mem⟩ := some
+  refine ⟨0, device.Ω, bounded, ⟨fun p => ?_, fun p q _ => ?_, fun p x x_mem => ?_,
+    fun p x x_mem => ?_, ?_, fun p => ⟨1, one_ne_zero, ?_⟩⟩, subset_rfl, fun x x_mem inside => ?_,
+      fun x _ => ⟨x - o, LeadsOut.of_convex convex (device.open_Ω.mem_nhds o_mem) x⟩,
+        fun p x x_mem _ => ?_⟩
+  · simp [shut]
+  · simp [shut]
+  · simp [shut] at x_mem
+  · simp [shut] at x_mem
+  · simp [shut]
+  · simp [shut]
+  · have on : closure device.wall ⊆ frontier device.Ω :=
+      closure_minimal sdiff_subset isClosed_frontier
+    have := on x_mem
+    rw [device.open_Ω.frontier_eq] at this
+    exact this.2 inside
+  · simp [shut] at x_mem
+
+end Device
+
 /-! ### What the walls take from a chamber -/
 
 namespace Document.Wall
 
-/-- **The closed boxes that a wall takes** from the fluid, unless it is round. -/
-def solids : Wall → Option (List Block)
-  | .plane .. | .sphere .. => some []
-  | .box center half true => some ((List.finRange 3).flatMap fun i =>
-      [.upTo i (center i - half i), .onward i (center i + half i)])
+/-- **The closed boxes that a wall takes** from the fluid. The ends of a cylinder that holds the
+fluid are two. -/
+def solids : Wall → List Block
+  | .plane .. | .sphere .. | .cylinder _ _ _ false => []
+  | .box center half true => (List.finRange 3).flatMap fun i =>
+      [.upTo i (center i - half i), .onward i (center i + half i)]
   | .box center half false =>
-      some [⟨fun i => some (center i - half i), fun i => some (center i + half i)⟩]
-  | .cylinder .. => none
+      [⟨fun i => some (center i - half i), fun i => some (center i + half i)⟩]
+  | .cylinder center _ halfHeight true =>
+      [.upTo 2 (center 2 - halfHeight), .onward 2 (center 2 + halfHeight)]
 
-/-- Those of several walls. -/
-def allSolids : List Wall → Option (List Block)
-  | [] => some []
-  | wall :: walls => do return (← wall.solids) ++ (← allSolids walls)
+/-- **The round bodies that it takes.** -/
+def rounds : Wall → List Round
+  | .cylinder center radius halfHeight holdsCells => [⟨center, radius, halfHeight, holdsCells⟩]
+  | _ => []
 
 variable {device : Device ℕ}
 
@@ -85,18 +174,18 @@ private theorem mem_frontier_between {A B C : Set ℝ³} (open_A : IsOpen A) (op
   rw [open_B.frontier_eq]
   exact ⟨closure_mono A_sub in_A.1, fun x_mem => in_C.2 (B_sub x_mem)⟩
 
-/-- **A wall that is made of boxes** takes them from the fluid, and leaves of a port what is still
+/-- **A wall takes its boxes and its round body** from the fluid, and leaves of a port what is still
 in the boundary, with the normal that it had. -/
-private theorem cut_eq (wall : Wall) {S : List Block} (solids_eq : wall.solids = some S) :
-    (wall.cut device).Ω = {x ∈ device.Ω | ∀ solid ∈ S, x ∉ solid.full} ∧
+private theorem cut_eq (wall : Wall) :
+    (wall.cut device).Ω = {x ∈ device.Ω | (∀ solid ∈ wall.solids, x ∉ solid.full) ∧
+      ∀ round ∈ wall.rounds, x ∉ round.body} ∧
       (∀ n, (wall.cut device).port n = device.port n ∩ frontier (wall.cut device).Ω) ∧
         ∀ x ∈ frontier device.Ω, (wall.cut device).n x = device.n x := by
   match wall with
   | .plane .. | .sphere .. =>
-    obtain rfl : [] = S := by simpa [solids] using solids_eq
-    exact ⟨by simp [cut], fun n => (inter_eq_left.mpr (device.port_subset n)).symm, fun _ _ => rfl⟩
+    exact ⟨by simp [cut, solids, rounds],
+      fun n => (inter_eq_left.mpr (device.port_subset n)).symm, fun _ _ => rfl⟩
   | .box center half false =>
-    obtain rfl := (Option.some.inj solids_eq).symm
     have ordered (i : Fin 3) : (center i : ℝ) - (half i : ℚ) < center i + (half i : ℚ) := by
       have : (0 : ℝ) < (half i : ℚ) := Rat.cast_pos.mpr (half i).2
       linarith
@@ -104,32 +193,49 @@ private theorem cut_eq (wall : Wall) {S : List Block} (solids_eq : wall.solids =
     ext x
     change x ∈ device.Ω \ closure (boxRegion _ _) ↔ _
     rw [closure_boxRegion ordered]
-    simp [Block.full, toCoordinates, Pi.le_def, forall_and]
+    simp [solids, rounds, Block.full, toCoordinates, Pi.le_def, forall_and]
   | .box center half true =>
-    obtain rfl := (Option.some.inj solids_eq).symm
     refine ⟨?_, fun n => rfl, fun x x_mem => ite_eq_left x_mem⟩
     ext x
     change x ∈ device.Ω ∩ boxRegion _ _ ↔ _
-    simp [boxRegion, Block.mem_full_upTo, Block.mem_full_onward, or_imp, forall_and]
+    simp [solids, rounds, boxRegion, Block.mem_full_upTo, Block.mem_full_onward, or_imp, forall_and]
     tauto
+  | .cylinder center radius half false =>
+    refine ⟨?_, fun n => rfl, fun x x_mem => ite_eq_left x_mem⟩
+    ext x
+    change x ∈ device.Ω \ closure (dishRegion _ _ _) ↔ _
+    rw [closure_dishRegion (Rat.cast_pos.mpr radius.2) (Rat.cast_pos.mpr half.2)]
+    simp [solids, rounds, Round.body, Round.away]
+  | .cylinder center radius half true =>
+    refine ⟨?_, fun n => rfl, fun x x_mem => ite_eq_left x_mem⟩
+    ext x
+    change x ∈ device.Ω ∩ dishRegion _ _ _ ↔ _
+    simp only [solids, rounds, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp,
+      forall_eq, Block.mem_full_upTo, Block.mem_full_onward, Round.body, ite_true, not_le,
+      mem_ofPred_eq, Rat.cast_sub, Rat.cast_add]
+    change x ∈ device.Ω ∧ ‖planar _‖ < _ ∧ |x 2 - (center 2 : ℝ)| < _ ↔
+      x ∈ device.Ω ∧ _ ∧ ‖planar _‖ < _
+    rw [abs_lt]
+    constructor
+    · rintro ⟨inside, side, low, high⟩
+      exact ⟨inside, ⟨by linarith, by linarith⟩, side⟩
+    · rintro ⟨inside, ⟨low, high⟩, side⟩
+      exact ⟨inside, side, by linarith, by linarith⟩
 
 /-- **So do several.** -/
-theorem cutAll_eq (walls : List Wall) {S : List Block} (solids_eq : allSolids walls = some S) :
-    (cutAll device walls).Ω = {x ∈ device.Ω | ∀ solid ∈ S, x ∉ solid.full} ∧
+theorem cutAll_eq (walls : List Wall) :
+    (cutAll device walls).Ω = {x ∈ device.Ω | (∀ solid ∈ walls.flatMap solids, x ∉ solid.full) ∧
+      ∀ round ∈ walls.flatMap rounds, x ∉ round.body} ∧
       (∀ n, (cutAll device walls).port n = device.port n ∩ frontier (cutAll device walls).Ω) ∧
         ∀ x ∈ frontier device.Ω, x ∈ frontier (cutAll device walls).Ω →
           (cutAll device walls).n x = device.n x := by
-  induction walls generalizing S with
+  induction walls with
   | nil =>
-    obtain rfl : [] = S := by simpa [allSolids] using solids_eq
     exact ⟨by simp [cutAll], fun n => (inter_eq_left.mpr (device.port_subset n)).symm,
       fun _ _ _ => rfl⟩
   | cons wall walls hyp =>
-    obtain ⟨A, A_eq, B, B_eq, rfl⟩ : ∃ A, wall.solids = some A ∧ ∃ B, allSolids walls = some B ∧
-        A ++ B = S := by
-      simpa [allSolids, Option.bind_eq_some_iff] using solids_eq
-    obtain ⟨Ω_eq, port_eq, n_eq⟩ := hyp B_eq
-    obtain ⟨Ω_eq', port_eq', n_eq'⟩ := cut_eq (device := cutAll device walls) wall A_eq
+    obtain ⟨Ω_eq, port_eq, n_eq⟩ := hyp
+    obtain ⟨Ω_eq', port_eq', n_eq'⟩ := cut_eq (device := cutAll device walls) wall
     have between {x : ℝ³} (inner : x ∈ frontier (wall.cut (cutAll device walls)).Ω)
         (outer : x ∈ frontier device.Ω) : x ∈ frontier (cutAll device walls).Ω :=
       mem_frontier_between (Device.open_Ω _) (Device.open_Ω _) device.open_Ω (cut_subset wall)
@@ -138,7 +244,7 @@ theorem cutAll_eq (walls : List Wall) {S : List Block} (solids_eq : allSolids wa
     · change (wall.cut (cutAll device walls)).Ω = _
       rw [Ω_eq', Ω_eq]
       ext x
-      simp only [mem_ofPred_eq, List.mem_append, or_imp, forall_and]
+      simp only [mem_ofPred_eq, List.flatMap_cons, List.mem_append, or_imp, forall_and]
       tauto
     · change (wall.cut (cutAll device walls)).port n = _ ∩ frontier (wall.cut _).Ω
       rw [port_eq', port_eq]
@@ -198,6 +304,21 @@ def FacesOneWay (ports : List (Port names)) (solids : List Block) : Prop :=
 instance (ports : List (Port names)) (solids : List Block) :
     Decidable (lattice.FacesOneWay ports solids) := inferInstanceAs (Decidable (∀ _, _))
 
+/-- The number at which a port stands along its axis. -/
+def level (port : Port names) : ℚ :=
+  if port.side.upper then lattice.top port.side.axis else lattice.bottom port.side.axis
+
+/-- **The cylinders stand apart**, each so that some direction leads out of the fluid at each of its
+places. One that reaches a port runs straight through it. -/
+def StandApart (ports : List (Port names)) (solids : List Block) (rounds : List Round) : Prop :=
+  rounds.Pairwise Round.Apart ∧ ∀ round ∈ rounds, round.Stands (lattice.blocks ports solids) ∧
+    ∀ port ∈ ports, round.Misses (fun i => (lattice.clip port i).1)
+        (fun i => (lattice.clip port i).2) ∨
+      port.side.axis = 2 ∧ round.Passes (lattice.blocks ports solids) (lattice.level port)
+
+instance (ports : List (Port names)) (solids : List Block) (rounds : List Round) :
+    Decidable (lattice.StandApart ports solids rounds) := inferInstanceAs (Decidable (_ ∧ _))
+
 /-! ### It is what the device is -/
 
 variable {lattice} {ports : List (Port names)} {solids : List Block}
@@ -221,10 +342,6 @@ private theorem mem_rectangle {port : Port names} {x : ℝ³} : x ∈ lattice.re
   refine forall_congr' fun i => ?_
   simp only [clip, Rat.cast_max, Rat.cast_min, max_le_iff, le_min_iff]
   tauto
-
-/-- The number at which a port stands along its axis. -/
-def level (port : Port names) : ℚ :=
-  if port.side.upper then lattice.top port.side.axis else lattice.bottom port.side.axis
 
 /-- The rectangle of a port stands there. -/
 private theorem apply_of_mem_rectangle {port : Port names} {x : ℝ³}
@@ -278,12 +395,18 @@ private theorem mem_full_iff {x : ℝ³} (x_mem : x ∈ boxRegion lattice.low la
       · exact (inside i).2 c (Option.mem_filter_iff.mpr ⟨c_mem, by simpa using below⟩)
       · exact (x_mem i).2.le.trans (Rat.cast_le.mpr (not_lt.mp below))
 
-/-- **What a chamber is**: the box of a lattice without some solids, with the parts of its
-rectangles that are in the boundary of the fluid as ports. -/
+variable (lattice) in
+/-- **The fluid with what is behind the ports.** -/
+def reach (ports : List (Port names)) (solids : List Block) (rounds : List Round) : Set ℝ³ :=
+  (lattice.blocks ports solids).region \ ⋃ round ∈ rounds, round.body
+
+/-- **What a chamber is**: the box of a lattice without some blocks and some round bodies, with the
+parts of its rectangles that are in the boundary of the fluid as ports. -/
 structure IsChamber (lattice : Lattice) (ports : List (Port names)) (solids : List Block)
-    (device : Device ℕ) : Prop where
+    (rounds : List Round) (device : Device ℕ) : Prop where
   /-- the fluid -/
-  Ω_eq : device.Ω = {x ∈ boxRegion lattice.low lattice.high | ∀ solid ∈ solids, x ∉ solid.full}
+  Ω_eq : device.Ω = {x ∈ boxRegion lattice.low lattice.high |
+    (∀ solid ∈ solids, x ∉ solid.full) ∧ ∀ round ∈ rounds, x ∉ round.body}
   /-- the ports -/
   port_eq : ∀ n, device.port n = lattice.opened ports n ∩ frontier device.Ω
   /-- the normal on the sides of the box -/
@@ -292,7 +415,8 @@ structure IsChamber (lattice : Lattice) (ports : List (Port names)) (solids : Li
 
 namespace IsChamber
 
-variable {device : Device ℕ} (is : IsChamber lattice ports solids device)
+variable {rounds : List Round} {device : Device ℕ}
+  (is : IsChamber lattice ports solids rounds device)
 include is
 
 /-- The fluid is in the box. -/
@@ -300,15 +424,22 @@ theorem subset_box : device.Ω ⊆ boxRegion lattice.low lattice.high := by
   rw [is.Ω_eq]
   exact fun x x_mem => x_mem.1
 
-/-- Within the box the blocks are the fluid. -/
-private theorem mem_region_iff {x : ℝ³} (x_mem : x ∈ boxRegion lattice.low lattice.high) :
-    x ∈ (lattice.blocks ports solids).region ↔ x ∈ device.Ω := by
+/-- Within the box it is the fluid. -/
+private theorem mem_reach_iff {x : ℝ³} (x_mem : x ∈ boxRegion lattice.low lattice.high) :
+    x ∈ lattice.reach ports solids rounds ↔ x ∈ device.Ω := by
   have same := (mem_full_iff (ports := ports) (solids := solids) x_mem).not
   push Not at same
+  have within : ∃ room ∈ (lattice.blocks ports solids).rooms, x ∈ room.inside :=
+    ⟨_, List.mem_cons_self, fun i => by simpa using mem_box.mp x_mem i⟩
   rw [is.Ω_eq]
-  refine ⟨fun inside => ⟨x_mem, same.mpr inside.2⟩, fun inside =>
-    ⟨⟨_, List.mem_cons_self, fun i => ?_⟩, same.mp inside.2⟩⟩
-  simpa using mem_box.mp x_mem i
+  simp only [reach, Blocks.region, Set.mem_sdiff, mem_ofPred_eq, mem_iUnion, exists_prop,
+    not_exists, not_and, within, x_mem, true_and, same]
+
+omit is in
+/-- It is open. -/
+private theorem isOpen_reach : IsOpen (lattice.reach ports solids rounds) :=
+  (Blocks.isOpen_region _).sdiff ((List.finite_toSet rounds).isClosed_biUnion fun _ _ =>
+    Round.isClosed_body)
 
 /-- What is in the port of a number is in the rectangle of a port that is listed. -/
 private theorem exists_port {n : ℕ} {x : ℝ³} (x_mem : x ∈ device.port n) :
@@ -327,17 +458,17 @@ private theorem mem_port {n : ℕ} {port : Port names} (listed : ports[n]? = som
   exact ⟨by simpa [opened, listed] using x_mem, on⟩
 
 /-- **The fluid behind the ports does not reach the walls.** -/
-private theorem notMem_region {x : ℝ³} (x_mem : x ∈ closure device.wall) :
-    x ∉ (lattice.blocks ports solids).region := by
+private theorem notMem_reach {x : ℝ³} (x_mem : x ∈ closure device.wall) :
+    x ∉ lattice.reach ports solids rounds := by
   intro inside
   obtain ⟨y, y_region, y_wall, y_off⟩ :=
-    mem_closure_iff.mp x_mem _ (Blocks.isOpen_region _) inside
+    mem_closure_iff.mp x_mem _ isOpen_reach inside
   have y_on := y_wall
   rw [device.open_Ω.frontier_eq] at y_on
   by_cases y_box : y ∈ boxRegion lattice.low lattice.high
-  · exact y_on.2 ((is.mem_region_iff y_box).mp y_region)
+  · exact y_on.2 ((is.mem_reach_iff y_box).mp y_region)
   have y_closure := mem_closure_box.mp (closure_mono is.subset_box y_on.1)
-  obtain ⟨⟨room, room_mem, y_room⟩, -⟩ := y_region
+  obtain ⟨⟨⟨room, room_mem, y_room⟩, -⟩, -⟩ := y_region
   rcases List.mem_cons.mp room_mem with rfl | room_mem
   · exact y_box (mem_box.mpr fun i => by simpa using y_room i)
   obtain ⟨port, port_mem, rfl⟩ := List.mem_map.mp room_mem
@@ -601,7 +732,7 @@ theorem flush (faces : lattice.FacesOneWay ports solids) (apart : ∀ n m, n ≠
       have behind : shifted (lattice.level port + past) ∈ (lattice.blocks ports solids).region := by
         refine step (mk_mem_prod (near _ (shifted_near _ past_near)).1.1 (near z z_near).1.2)
           (fun j ne => by simp [shifted, ne]) ?_
-          ((is.mem_region_iff (is.subset_box z_mem)).mpr z_mem)
+          ((is.mem_reach_iff (is.subset_box z_mem)).mpr z_mem).1
         have := z_box port.side.axis
         cases up : port.side.upper
         · simp only [shifted, past, level, up, ite_true, Bool.not_false, Bool.false_eq_true,
@@ -696,58 +827,82 @@ theorem flush (faces : lattice.FacesOneWay ports solids) (apart : ∀ n m, n ≠
         split_ifs at this
         exacts [this.2.false, this.1.false]
 
-/-- **The walls of a chamber can be drawn off the fluid** if they face one way. -/
-private theorem exists_drawsOff (faces : lattice.FacesOneWay ports solids) (apart : ∀ n m, n ≠ m →
-    Disjoint (lattice.opened ports n) (lattice.opened ports m)) :
-    ∃ ν, device.DrawsOff (portAxis ports) ν := by
-  have flush := is.flush faces apart
-  have bounded : Bornology.IsBounded device.Ω :=
-    (isBounded_boxRegion _ _).subset is.subset_box
-  exact Device.exists_drawsOff bounded flush.few flush.closed flush.on
-    (Ω' := (lattice.blocks ports solids).region)
-    (fun x x_mem => (is.mem_region_iff (is.subset_box x_mem)).mpr x_mem)
-    (fun x x_mem => is.notMem_region x_mem) (fun x _ => (keeps faces x).1) fun n x x_mem up => by
-      obtain ⟨port, listed, x_rectangle, -⟩ := is.exists_port x_mem
-      have axis_eq : portAxis ports n = port.side.axis := by simp [portAxis, listed]
-      rw [axis_eq]
-      exact (keeps faces x).2 port (List.mem_of_getElem? listed) x_rectangle up
+/-- **At each place of a wall some direction leads out of the fluid**, and it runs along a port that
+is there. -/
+private theorem exists_leadsOut (faces : lattice.FacesOneWay ports solids)
+    (stand : lattice.StandApart ports solids rounds) {x : ℝ³} (x_mem : x ∈ closure device.wall) :
+    ∃ v, LeadsOut (lattice.reach ports solids rounds) x v ∧
+      ∀ port ∈ ports, x ∈ lattice.rectangle port → v port.side.axis = 0 := by
+  by_cases round : ∃ round ∈ rounds, x ∈ round.body
+  · obtain ⟨round, mem, x_body⟩ := round
+    obtain ⟨stands, passes⟩ := stand.2 round mem
+    have side : round.away x ≤ (round.radius : ℚ) := by
+      by_cases holds : round.holds
+      · have fluid : device.Ω ⊆ {y | round.away y ≤ (round.radius : ℚ)} := fun y y_mem => by
+          rw [is.Ω_eq] at y_mem
+          have := y_mem.2.2 round mem
+          simp only [Round.body, holds, ite_true, mem_ofPred_eq, not_le] at this
+          exact this.le
+        exact closure_minimal fluid (isClosed_le Round.continuous_away continuous_const)
+          (Device.closure_wall_subset x_mem)
+      · rw [Round.body, ite_eq_right holds] at x_body
+        exact x_body.1
+    obtain ⟨v, out, rests⟩ := round.exists_leadsOut stands x_body side
+    refine ⟨v, out.congr ?_, fun port port_mem x_port => ?_⟩
+    · -- no other cylinder is near
+      have others : IsClosed (⋃ other ∈ {other | other ∈ rounds ∧ other ≠ round}, other.body) :=
+        ((List.finite_toSet rounds).subset fun _ both => both.1).isClosed_biUnion
+          fun _ _ => Round.isClosed_body
+      have off : x ∉ ⋃ other ∈ {other | other ∈ rounds ∧ other ≠ round}, other.body := by
+        simp only [mem_iUnion, not_exists]
+        intro other ⟨other_mem, ne⟩ x_other
+        have pairs := stand.1.imp fun apart => Round.Apart.disjoint apart
+        have : Std.Symm fun one two : Round => Disjoint one.body two.body := ⟨fun _ _ h => h.symm⟩
+        exact disjoint_left.mp (pairs.forall other_mem mem ne) x_other x_body
+      filter_upwards [others.isOpen_compl.mem_nhds off] with y y_off
+      simp only [mem_iUnion, not_exists, mem_compl_iff, and_imp] at y_off
+      refine and_congr_right fun _ => ⟨fun y_round => ?_, fun y_rounds => ?_⟩
+      · simp only [mem_iUnion, not_exists]
+        intro other other_mem
+        by_cases same : other = round
+        · exact same ▸ y_round
+        · exact y_off other other_mem same
+      · exact fun y_mem => y_rounds (mem_biUnion mem y_mem)
+    · have within := mem_rectangle.mp x_port
+      rcases passes port port_mem with misses | ⟨axis_eq, passes⟩
+      · exact (misses.elim within x_body side).elim
+      · rw [axis_eq]
+        refine rests _ ?_ passes
+        rw [← axis_eq]
+        exact apply_of_mem_rectangle x_port
+  · obtain ⟨one_way, straight⟩ := keeps faces x
+    obtain ⟨v, out, rests⟩ := exists_leadsOut_of_keeps one_way
+    refine ⟨v, out.congr ?_, fun port port_mem x_port => rests _ (straight port port_mem x_port)⟩
+    have closed : IsClosed (⋃ round ∈ rounds, round.body) :=
+      (List.finite_toSet rounds).isClosed_biUnion fun _ _ => Round.isClosed_body
+    filter_upwards [closed.isOpen_compl.mem_nhds (by simpa using round)] with y y_off
+    exact ⟨fun y_mem => ⟨y_mem, y_off⟩, fun y_mem => y_mem.1⟩
 
-/-- **A chamber whose walls face one way is snug.** -/
-theorem isSnug (faces : lattice.FacesOneWay ports solids) (apart : ∀ n m, n ≠ m →
-    Disjoint (lattice.opened ports n) (lattice.opened ports m)) :
-    device.IsSnug (portAxis ports) :=
-  Device.isSnug_of_drawsOff (is.flush faces apart) (is.exists_drawsOff faces apart).choose_spec
-    ((isBounded_boxRegion _ _).subset is.subset_box)
+/-- Beside a port the direction runs along it. -/
+private theorem exists_beside (faces : lattice.FacesOneWay ports solids)
+    (stand : lattice.StandApart ports solids rounds) {n : ℕ} {x : ℝ³} (x_mem : x ∈ device.port n)
+    (x_wall : x ∈ closure device.wall) :
+    ∃ v, v (portAxis ports n) = 0 ∧ LeadsOut (lattice.reach ports solids rounds) x v := by
+  obtain ⟨port, listed, x_rectangle, -⟩ := is.exists_port x_mem
+  obtain ⟨v, out, along⟩ := is.exists_leadsOut faces stand x_wall
+  have axis_eq : portAxis ports n = port.side.axis := by simp [portAxis, listed]
+  exact ⟨v, axis_eq ▸ along port (List.mem_of_getElem? listed) x_rectangle, out⟩
 
-/-- **Test velocities come near every flow** through it. -/
-theorem isApproached (faces : lattice.FacesOneWay ports solids) (apart : ∀ n m, n ≠ m →
-    Disjoint (lattice.opened ports n) (lattice.opened ports m)) : device.IsApproached :=
-  Device.isApproached_of_drawsOff (is.flush faces apart)
-    (is.exists_drawsOff faces apart).choose_spec ((isBounded_boxRegion _ _).subset is.subset_box)
-
-/-- **It is tight** as well. -/
-theorem isTight (faces : lattice.FacesOneWay ports solids) (apart : ∀ n m, n ≠ m →
-    Disjoint (lattice.opened ports n) (lattice.opened ports m)) : device.IsTight := by
-  have flush := is.flush faces apart
-  have bounded : Bornology.IsBounded device.Ω :=
-    (isBounded_boxRegion _ _).subset is.subset_box
-  obtain ⟨μ, draws⟩ := Device.exists_drawsIn bounded flush
-    (Ω' := (lattice.blocks ports solids).region)
-    (fun x x_mem => (is.mem_region_iff (is.subset_box x_mem)).mpr x_mem)
-    (fun x x_mem => is.notMem_region x_mem) (fun x _ => (keeps faces x).1) fun n x x_mem up => by
-      obtain ⟨port, listed, x_rectangle, -⟩ := is.exists_port x_mem
-      have axis_eq : portAxis ports n = port.side.axis := by simp [portAxis, listed]
-      rw [axis_eq]
-      exact (keeps faces x).2 port (List.mem_of_getElem? listed) x_rectangle up
-  refine Device.isTight_of_drawsIn draws bounded ?_
-  have open_ports : ⋃ n, device.port n = ⋃ n ∈ flush.busy, device.port n := by
-    refine subset_antisymm (iUnion_subset fun n x x_mem => ?_)
-      (iUnion₂_subset fun n _ => subset_iUnion _ n)
-    refine mem_biUnion (?_ : n ∈ flush.busy) x_mem
-    by_contra shut
-    simp [flush.port_eq_empty shut] at x_mem
-  rw [open_ports]
-  exact isClosed_biUnion_finset fun n _ => (flush.closed n).isClosed
+/-- **The walls of a chamber give way** if they face one way. -/
+theorem givesWay (faces : lattice.FacesOneWay ports solids)
+    (stand : lattice.StandApart ports solids rounds) (apart : ∀ n m, n ≠ m →
+      Disjoint (lattice.opened ports n) (lattice.opened ports m)) :
+    device.GivesWay (portAxis ports) :=
+  ⟨_, _, (isBounded_boxRegion _ _).subset is.subset_box, is.flush faces apart,
+    fun _ x_mem => (is.mem_reach_iff (is.subset_box x_mem)).mpr x_mem,
+    fun _ x_mem => is.notMem_reach x_mem,
+    fun _ x_mem => (is.exists_leadsOut faces stand x_mem).imp fun _ found => found.1,
+    fun _ _ x_mem x_wall => is.exists_beside faces stand x_mem x_wall⟩
 
 end IsChamber
 
@@ -759,12 +914,14 @@ namespace Document.Shape
 
 variable {names : Vocabulary}
 
-/-- **The walls of a chamber face one way**, and its ports are as wide as the channels that they
-end. No round wall may block signals. -/
+/-- **The walls of a device face one way**, and its ports are as wide as the channels that they
+end. Its cylinders stand apart. -/
 def facesOneWay : Shape names → Bool
   | .chamber walls (some lattice) blocks ports =>
-    (Wall.allSolids (if blocks then walls else [])).any fun solids =>
-      decide (lattice.FacesOneWay ports solids)
+    let walls := if blocks then walls else []
+    decide (lattice.FacesOneWay ports (walls.flatMap Wall.solids) ∧
+      lattice.StandApart ports (walls.flatMap Wall.solids) (walls.flatMap Wall.rounds))
+  | .dish .. => true
   | _ => false
 
 /-- **The axes across which the ports lie.** -/
@@ -776,30 +933,27 @@ namespace Model
 
 variable {model : Model}
 
-/-- Such a chamber is made of blocks, and no two of its ports meet. -/
-private theorem exists_isChamber (sound : model.opensApart)
+/-- **The walls of the device of a document give way** if they face one way. -/
+theorem givesWay_device (sound : model.opensApart)
     (faces : model.environment.device.facesOneWay) :
-    ∃ (lattice : Lattice) (ports : List (Port model.names)) (solids : List Block),
-      lattice.IsChamber ports solids model.device ∧ lattice.FacesOneWay ports solids ∧
-        (∀ n m, n ≠ m → Disjoint (lattice.opened ports n) (lattice.opened ports m)) ∧
-          portAxis ports = model.environment.device.portAxes := by
+    model.device.GivesWay model.environment.device.portAxes := by
   suffices ∀ (shape : Shape model.names) (tanks : Reservoirs shape.region.device.port),
       (∀ walls lattice blocks ports, shape = .chamber walls (some lattice) blocks ports →
         ports.Pairwise (lattice.areApart · ·)) → shape.facesOneWay →
-          ∃ (lattice : Lattice) (ports : List (Port model.names)) (solids : List Block),
-            lattice.IsChamber ports solids (shape.region.device.withReservoirs tanks) ∧
-              lattice.FacesOneWay ports solids ∧
-                (∀ n m, n ≠ m → Disjoint (lattice.opened ports n) (lattice.opened ports m)) ∧
-                  portAxis ports = shape.portAxes from
+          (shape.region.device.withReservoirs tanks).GivesWay shape.portAxes from
     this _ model.tanks (pairwise_areApart sound) faces
   intro shape tanks apart faces
   match shape with
   | .chamber walls (some lattice) blocks ports =>
-    obtain ⟨solids, solids_eq, faces⟩ := (Option.any_eq_true _ _).mp faces
-    obtain ⟨Ω_eq, port_eq, n_eq⟩ := Wall.cutAll_eq (device := (lattice.region ports).device)
-      (if blocks then walls else []) solids_eq
-    refine ⟨lattice, ports, solids, ⟨Ω_eq, port_eq, n_eq⟩, of_decide_eq_true faces,
-      fun n m ne => ?_, rfl⟩
+    obtain ⟨faces, stand⟩ := of_decide_eq_true faces
+    have is : lattice.IsChamber ports ((if blocks then walls else []).flatMap Wall.solids)
+        ((if blocks then walls else []).flatMap Wall.rounds)
+          ((Shape.chamber walls (some lattice) blocks ports).region.device.withReservoirs
+            tanks) := by
+      obtain ⟨Ω_eq, port_eq, n_eq⟩ := Wall.cutAll_eq (device := (lattice.region ports).device)
+        (if blocks then walls else [])
+      exact ⟨Ω_eq, port_eq, n_eq⟩
+    refine is.givesWay faces stand fun n m ne => ?_
     have apart := List.pairwise_iff_getElem.mp (apart _ _ _ _ rfl)
     unfold Lattice.opened
     by_cases n_lt : n < ports.length
@@ -810,45 +964,16 @@ private theorem exists_isChamber (sound : model.opensApart)
         · exact (lattice.disjoint_rectangle (apart m n m_lt n_lt gt)).symm
       · simp [List.getElem?_eq_none (not_lt.mp m_lt)]
     · simp [List.getElem?_eq_none (not_lt.mp n_lt)]
-  | .chamber _ none _ _ | .substrate | .layout .. | .dish .. => simp [Shape.facesOneWay] at faces
-
-/-- Such a chamber is bounded. -/
-theorem isBounded_of_facesOneWay (faces : model.environment.device.facesOneWay) :
-    Bornology.IsBounded model.device.Ω := by
-  change Bornology.IsBounded model.environment.device.region.device.Ω
-  cases shape : model.environment.device with
-  | chamber walls lattice blocks ports =>
-    cases lattice with
-    | none => simp [shape, Shape.facesOneWay] at faces
-    | some lattice =>
-      exact (isBounded_boxRegion lattice.low lattice.high).subset (Wall.cutAll_subset _)
-  | substrate | layout | dish => simp [shape, Shape.facesOneWay] at faces
-
-/-- **The chamber of a document is snug** if its walls face one way. -/
-theorem isSnug_device (sound : model.opensApart)
-    (faces : model.environment.device.facesOneWay) :
-    model.device.IsSnug model.environment.device.portAxes := by
-  obtain ⟨lattice, ports, solids, is, faces, apart, axes_eq⟩ := exists_isChamber sound faces
-  exact axes_eq ▸ is.isSnug faces apart
-
-/-- **Test velocities come near every flow** through it, so that the shallow solver converges. -/
-theorem isApproached_device (sound : model.opensApart)
-    (faces : model.environment.device.facesOneWay) : model.device.IsApproached := by
-  obtain ⟨lattice, ports, solids, is, faces, apart, -⟩ := exists_isChamber sound faces
-  exact is.isApproached faces apart
-
-/-- **It is tight** as well, so that a signal may be found by its balance alone. -/
-theorem isTight_device (sound : model.opensApart)
-    (faces : model.environment.device.facesOneWay) : model.device.IsTight := by
-  obtain ⟨lattice, ports, solids, is, faces, apart, -⟩ := exists_isChamber sound faces
-  exact is.isTight faces apart
-
-/-- **Its ports lie across their axes.** -/
-theorem liesAcross_device (sound : model.opensApart)
-    (faces : model.environment.device.facesOneWay) :
-    model.device.LiesAcross model.environment.device.portAxes := by
-  obtain ⟨lattice, ports, solids, is, -, apart, axes_eq⟩ := exists_isChamber sound faces
-  exact axes_eq ▸ is.liesAcross apart
+  | .dish radius height center =>
+    have radius_pos : (0 : ℝ) < (radius : ℚ) := Rat.cast_pos.mpr radius.2
+    have height_pos : (0 : ℝ) < (height : ℚ) := Rat.cast_pos.mpr height.2
+    exact Device.givesWay_of_convex convex_dishRegion isBounded_dishRegion
+      ⟨WithLp.toLp 2 fun i => (center i : ℝ), by
+        refine ⟨?_, ?_⟩
+        · rw [sub_self, show planar 0 = 0 by ext j; fin_cases j <;> rfl, norm_zero]
+          exact radius_pos
+        · simpa using height_pos⟩ fun _ => rfl
+  | .chamber _ none _ _ | .substrate | .layout .. => simp [Shape.facesOneWay] at faces
 
 end Model
 

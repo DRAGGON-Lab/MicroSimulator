@@ -1,6 +1,6 @@
 module
 
-public import MicroSimulator.Convergence.Snug /- isSnug_device, isApproached_device -/
+public import MicroSimulator.Convergence.Snug /- givesWay_device -/
 public import MicroSimulator.Coupling.Exchange.EitherFlow /- Grip -/
 public import MicroSimulator.Document.Meaning.Resistance /- Clings, free_resistance -/
 
@@ -46,11 +46,11 @@ theorem suits_device (sound : model.opensApart)
     model.grip.Suits model.device model.environment.device.portAxes := by
   by_cases clings : model.Clings
   · rw [grip, ite_eq_left clings]
-    exact isSnug_device sound faces
+    exact (givesWay_device sound faces).isSnug
   · rw [grip, ite_eq_right clings]
     obtain ⟨least, most, least_pos, mem⟩ := model.environment.device.depthAt_mem
     have most_pos := least_pos.trans_le ((mem 0).1.trans (mem 0).2)
-    refine ⟨isApproached_device sound faces,
+    refine ⟨(givesWay_device sound faces).isApproached,
       measurable_const.div (model.environment.device.measurable_depthAt.pow_const 2),
       12 / most ^ 2, 12 / least ^ 2, by positivity, fun x _ => ⟨?_, ?_⟩⟩
     · have depth_pos := least_pos.trans_le (mem x).1

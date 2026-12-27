@@ -456,7 +456,7 @@ def trapped : Model where
 
 /-- It is snug, though walls meet at edges that point into the fluid. -/
 example : trapped.device.IsSnug trap.portAxes :=
-  Model.isSnug_device (by decide +kernel) (by decide +kernel)
+  (Model.givesWay_device (by decide +kernel) (by decide +kernel)).isSnug
 
 /-- The document states a shallow flow, which slips along the walls. -/
 example : ∃ gap, trapped.grip = .slips gap :=
@@ -468,7 +468,24 @@ example : trapped.grip.Suits trapped.device trap.portAxes :=
 
 /-- And it is tight, so a signal in it is found by its balance. -/
 example : trapped.device.IsTight :=
-  Model.isTight_device (by decide +kernel) (by decide +kernel)
+  (Model.givesWay_device (by decide +kernel) (by decide +kernel)).isTight
+
+/-- A channel with a round pillar in its middle, from the floor to the ceiling. -/
+def pillared : Document.Shape ⟨0, 0, 0, 1, 0⟩ :=
+  .chamber [.cylinder ![2, 1, 0] ⟨1 / 2, by norm_num⟩ ⟨2, by norm_num⟩ false]
+    (some { origin := ![1 / 2, 1 / 2, 0], shape := ![4, 2, 1] }) true
+    [{ side := ⟨0, false⟩ }, { side := ⟨0, true⟩ }]
+
+/-- It is snug, since the pillar stands apart from the sides. -/
+example : ({ trapped with environment := { device := pillared, media := nofun } } :
+    Model).device.IsSnug pillared.portAxes :=
+  (Model.givesWay_device (by decide +kernel) (by decide +kernel)).isSnug
+
+/-- A pillar that touches a side leaves a gap that ends in a cusp, and does not pass. -/
+example : ¬(Document.Shape.chamber (names := ⟨0, 0, 0, 1, 0⟩)
+    [.cylinder ![2, 1, 0] ⟨1, one_pos⟩ ⟨2, by norm_num⟩ false]
+      (some { origin := ![1 / 2, 1 / 2, 0], shape := ![4, 2, 1] }) true []).facesOneWay := by
+  decide +kernel
 
 /-- Cells in open space without signals are alone, so their document is of the plain kind at all
 times, and its runs converge. -/
