@@ -53,6 +53,12 @@ def Record.Keeps {g : FluidGrid ℝ} {alike : Alike limits (reach + 1) start}
     ‖record.hear n - heardOf motion (n * Δt)‖ ≤ ε ∧
       ∀ k, g.off model.device o (record.c n k) (record.b n k) (motion.c (n * Δt) k).fst ≤ ε
 
+/-- **A record begins at a moment**: its concentrations are within the errors of those that the
+moment has, by amount. -/
+def Moment.Begins (now : Moment model) {start : model.State} (record : Record start now.g) : Prop :=
+  ∀ k, now.g.amount model.device (fun i => record.c 0 k i - now.c k i)
+    (fun j => record.b 0 k j - now.b k j) ≤ now.d
+
 /-- **Runs from near moments stay near the solution** from the state. -/
 theorem exists_keeps (sound : model.isSound) (covered : model.isCovered)
     (inRange : InRange limits reach start) (T_pos : 0 < T) {motion : MotionFrom start}
@@ -66,7 +72,7 @@ theorem exists_keeps (sound : model.isSound) (covered : model.isCovered)
             (∀ i sort, (alike.cell i).chances sort = (start.cell i).chances sort) ∧
               ∀ R ≥ R₀, ∀ record : Record alike.state now.g,
                 IsAnyRun record now.o now.behind H G R α D₁ now.d now.Δt →
-                  record.c 0 = now.c ∧ record.b 0 = now.b → record.N * now.Δt ≤ T →
+                  now.Begins record → record.N * now.Δt ≤ T →
                     record.Keeps now.o now.Δt ε motion := by
   by_cases lone : model.isLone
   · have none := isEmpty_of_isLone lone
@@ -85,23 +91,25 @@ theorem exists_keeps (sound : model.isSound) (covered : model.isCovered)
       (G := G) (D₁ := D₁) H_pos α_pos
   refine ⟨R₀, fun {P} holds ε ε_pos => ?_⟩
   obtain ⟨d₀, d₀_pos, near⟩ := near ε ε_pos
-  let δ : ℝ := min d₀ ε
+  let δ : ℝ := min (d₀ / 2) ε
   have δ_pos : 0 < δ := by positivity
   filter_upwards [Moment.eventually_exists_alike inRange wider (holds.and near) δ_pos,
-    Moment.eventually_d_lt d₀_pos, Moment.eventually_off_lt d₀_pos]
+    Moment.eventually_d_lt (half_pos d₀_pos), Moment.eventually_off_lt (half_pos d₀_pos)]
     with now ⟨alike, same, ⟨holds, near⟩, radii, clock, numbers, chances⟩ ⟨_, d_lt⟩ off
-  have δ_le : δ ≤ d₀ := min_le_left _ _
+  have δ_le : δ ≤ d₀ := (min_le_left _ _).trans (half_le_self d₀_pos.le)
   refine ⟨alike, same, holds, clock.trans (min_le_right _ _), chances,
     fun R R_ge record any begins lasts n n_le => ?_⟩
   have run := any.among lone
   have signals (k : Fin model.names.signals) :
       now.g.off model.device now.o (record.c 0 k) (record.b 0 k) (start.c k) ≤ d₀ := by
-    rw [begins.1, begins.2]
-    exact (Finset.single_le_sum (f := fun k => now.g.off model.device now.o (now.c k) (now.b k)
-      (start.c k)) (fun k _ => FluidGrid.amount_nonneg run.h_pos _ _) (Finset.mem_univ k)).trans
-        ((le_abs_self _).trans off.le)
-  obtain ⟨cells, amounts, hears⟩ := near radii (clock.trans δ_le) (numbers.trans δ_le) d_lt.le
-    (run.mono R_ge) lasts signals n n_le
+    have own := (Finset.single_le_sum (f := fun k => now.g.off model.device now.o (now.c k)
+      (now.b k) (start.c k)) (fun k _ => FluidGrid.amount_nonneg run.h_pos _ _)
+        (Finset.mem_univ k)).trans ((le_abs_self _).trans off.le)
+    refine (FluidGrid.amount_sub_le run.h_pos _ (now.c k) _ _ (now.b k) _).trans
+      ((add_le_add (begins k) own).trans ?_)
+    linarith
+  obtain ⟨cells, amounts, hears⟩ := near radii (clock.trans δ_le) (numbers.trans δ_le)
+    (d_lt.le.trans (half_le_self d₀_pos.le)) (run.mono R_ge) lasts signals n n_le
   exact ⟨cells, hears, amounts⟩
 
 /-- **A stretch of a run**, from one moment to where its record ends, with the cells that it leaves.
@@ -139,8 +147,8 @@ structure IsSound (leg : Leg model) (limits : model.Limits) (H G R α D₁ : ℝ
     Prop where
   /-- the record is that of a run -/
   run : IsAnyRun leg.record leg.first.o leg.first.behind H G R α D₁ leg.first.d leg.first.Δt
-  /-- it begins with the concentrations of the moment -/
-  begins : leg.record.c 0 = leg.first.c ∧ leg.record.b 0 = leg.first.b
+  /-- it begins with the concentrations of the moment, but for the errors -/
+  begins : leg.first.Begins leg.record
   /-- the cells have the last numbers -/
   ends : ‖(numbersOf leg.cell : Number leg.first.state → ℝ) - leg.record.Z leg.record.N‖ ≤
     leg.first.d
@@ -174,7 +182,7 @@ private theorem Leg.tendsto_last (sound : model.isSound) (covered : model.isCove
         (∀ i sort, (alike.cell i).chances sort = (start.cell i).chances sort) ∧
           ∀ record : Record alike.state now.g,
             IsAnyRun record now.o now.behind H G R α D₁ now.d now.Δt →
-              record.c 0 = now.c ∧ record.b 0 = now.b → record.N * now.Δt ≤ T →
+              now.Begins record → record.N * now.Δt ≤ T →
                 record.Keeps now.o now.Δt ε (solutionOf start T)) :
     Tendsto Leg.last (comap Leg.first (Moment.near limits start) ⊓ (comap Leg.time (𝓝 t) ⊓
       𝓟 {leg | leg.IsSound limits H G R α D₁ ∧ leg.time ≤ T}))

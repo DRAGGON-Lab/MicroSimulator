@@ -41,7 +41,9 @@ def Leg.IsQuiet (leg : Leg model) (draws : Draws model.names.Chance) : Prop :=
 
 /-- **Runs from a moment to another at the time `T`, through a number of events**, for given draws.
 Between two events a run is a stretch that passes none. It takes an event of a cause that a cell has
-reached, but for the errors, and goes on from what the event leaves. -/
+reached, but for the errors, and goes on from what the event leaves. The next stretch may begin a
+little off that, by its clock, by the numbers of its cells, and by its concentrations. So the step
+in which a run takes an event need not follow the laws of either colony, if it changes little. -/
 inductive Runs (limits : model.Limits) (draws : Draws model.names.Chance)
     (H G R α D₁ T : ℝ) : Moment model → ℕ → Moment model → Prop
   /-- the run ends at the time `T`, but for the errors -/
@@ -56,7 +58,8 @@ inductive Runs (limits : model.Limits) (draws : Draws model.names.Chance)
     (room : ∀ kind : model.Condition, cause = .inl kind → kind.Divides →
       2 * (leg.cell i).rest.r ≤ (leg.cell i).pressed.l)
     (range : (leg.last.leaving draws i cause).state ∈ statesInRange limits)
-    (after : Runs limits draws H G R α D₁ T (leg.last.leaving draws i cause) n stop) :
+    {τ : ℝ} (soon : τ ∈ Icc 0 leg.first.d)
+    (after : Runs limits draws H G R α D₁ T ((leg.last.leaving draws i cause).later τ) n stop) :
     Runs limits draws H G R α D₁ T leg.first (n + 1) stop
 
 variable {draws : Draws model.names.Chance} {H G R α D₁ T : ℝ}
@@ -80,11 +83,11 @@ theorem Runs.le {now stop : Moment model} {n : ℕ}
     have := sounds.time_nonneg
     have late : leg.first.state.t + leg.time - T ≤ leg.first.d := (abs_le.mp ends).2
     linarith
-  | @event leg _ _ sounds _ i cause _ _ _ _ after =>
+  | @event leg _ _ sounds _ i cause _ _ _ τ soon _ after =>
     have := sounds.time_nonneg
-    have late := (leg.t_leaving draws i cause).symm.trans_le after
-    change leg.first.state.t + leg.time ≤ T + leg.first.d at late
-    linarith
+    have ended := leg.t_leaving draws i cause
+    change (leg.last.leaving draws i cause).state.t + τ ≤ T + leg.first.d at after
+    linarith [soon.1]
 
 /-- What stays negative on a compact set stays away from zero. -/
 private theorem eventually_le_neg {K : Set ℝ} (compact : IsCompact K) {f : ℝ → ℝ}
@@ -184,10 +187,13 @@ private theorem eventually_rest (inRange : ∃ reach, InRange limits reach start
     change leg.first.state.t + leg.time - T ≤ leg.first.d at behind
     refine ⟨rfl, lands leg rfl sounds ?_ (abs_lt.mpr ⟨?_, ?_⟩)⟩ <;>
       simp only [S] <;> linarith
-  | @event leg _ _ sounds _ i cause due _ _ rest =>
+  | @event leg _ _ sounds _ i cause due _ _ τ soon rest =>
     exfalso
-    have ends := (leg.t_leaving draws i cause).symm.trans_le rest.le
-    change leg.first.state.t + leg.time ≤ T + leg.first.d at ends
+    have ends : leg.first.state.t + leg.time ≤ T + leg.first.d := by
+      have after := rest.le
+      have ended := leg.t_leaving draws i cause
+      change (leg.last.leaving draws i cause).state.t + τ ≤ T + leg.first.d at after
+      linarith [soon.1]
     have lasts : leg.time ≤ S + η := by
       simp only [S]
       linarith
@@ -373,9 +379,8 @@ theorem Runs.eventually_near {n : ℕ} {stop : model.State}
             (∀ kind : model.Condition, cause = .inl kind → kind.Divides →
               2 * (now.state.cell ⟨i, here⟩).rest.r ≤ (now.state.cell ⟨i, here⟩).pressed.l) →
             (now.leaving draws ⟨i, here⟩ cause).state ∈ statesInRange limits →
-              ∀ m stop',
-                Runs limits draws H G R α D₁ T (now.leaving draws ⟨i, here⟩ cause) m stop' →
-                  m = n ∧ stop' ∈ V := by
+              ∀ τ ∈ Icc 0 now.d, ∀ m stop', Runs limits draws H G R α D₁ T
+                ((now.leaving draws ⟨i, here⟩ cause).later τ) m stop' → m = n ∧ stop' ∈ V := by
       refine eventually_all.mpr fun i => eventually_all.mpr fun cause => ?_
       by_cases past : 0 ≤ excessOf draws (advance start t) i cause
       · have due : IsDueTo draws (advance start t) i := ⟨cause, past⟩
@@ -385,7 +390,8 @@ theorem Runs.eventually_near {n : ℕ} {stop : model.State}
             excessOf draws (advance start t) i other < 0 :=
           not_le.mp fun past => different (one other past)
         obtain ⟨_, within⟩ := within
-        have near := rests i due V V_mem
+        obtain ⟨_, left⟩ := within.leave due
+        have near := Moment.eventually_later left (rests i due V V_mem)
         rw [leave_eq_leaveFor draws past only] at near
         exact (Moment.eventually_leaving draws within i (decided i rfl) past only near).mono
           fun now into _ here room range => into here room range
@@ -394,9 +400,9 @@ theorem Runs.eventually_near {n : ℕ} {stop : model.State}
     obtain ⟨alive, first⟩ := first
     cases runs with
     | @rest leg sounds passes ends => exact absurd ends (first leg rfl sounds passes).1
-    | @event leg _ m sounds passes i cause due room range rest =>
+    | @event leg _ m sounds passes i cause due room range τ soon rest =>
       obtain ⟨near, past⟩ := (first leg rfl sounds passes).2 i cause due
-      have there := near ⟨i, alive ▸ i.2⟩ cause past i.2 room range m stop' rest
+      have there := near ⟨i, alive ▸ i.2⟩ cause past i.2 room range τ soon m stop' rest
       exact ⟨congrArg (· + 1) there.1, there.2⟩
 
 /-- **A run of the document through events ends near its solution.** Take a clean path of `n` events
