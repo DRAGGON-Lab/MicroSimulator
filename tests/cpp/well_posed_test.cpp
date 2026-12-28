@@ -31,6 +31,7 @@ void check(bool held, const std::string& file, std::string_view what) {
 
 struct Verdict {
   std::string file;
+  bool unsupported;
   std::vector<std::string> reasons;
 };
 
@@ -48,7 +49,9 @@ struct Verdict {
       }
       verdicts.back().reasons.push_back(std::move(reason));
     } else {
-      verdicts.push_back({.file = line.substr(0, line.find(": ")), .reasons = {}});
+      verdicts.push_back({.file = line.substr(0, line.find(": ")),
+                          .unsupported = line.ends_with(": unsupported"),
+                          .reasons = {}});
     }
   }
   return verdicts;
@@ -57,7 +60,7 @@ struct Verdict {
 void test_verdicts(const fs::path& verdicts, const std::vector<fs::path>& directories) {
   std::size_t accepted = 0;
   std::size_t compared = 0;
-  for (const auto& [name, reasons] : read_verdicts(verdicts)) {
+  for (const auto& [name, unsupported, reasons] : read_verdicts(verdicts)) {
     fs::path file;
     for (const auto& directory : directories) {
       if (fs::exists(directory / name)) {
@@ -67,6 +70,12 @@ void test_verdicts(const fs::path& verdicts, const std::vector<fs::path>& direct
     check(!file.empty(), name, "the verdicts name a model that is not there");
     const auto document = ms::read_document(file);
     const auto issues = ms::validate_document(document);
+    // An unsupported feature has a location, but no Lean judgment. The engine
+    // must still accept the example without counting it as a proved model.
+    if (unsupported) {
+      check(issues.empty(), name, "the engine rejected an example outside the formal model");
+      continue;
+    }
     check(issues.empty() == reasons.empty(), name,
           issues.empty() ? "accepted, and Lean refuses it" : issues.front().message);
     if (issues.empty()) {

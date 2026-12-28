@@ -1,4 +1,6 @@
 biopixel.model.json: proved
+cell-adhesion.model.json: unsupported
+  $.spec.strains[0].cellAdhesion
 chamber.model.json: proved
 colony.model.json: proved
 cpp-colony.model.json: proved
