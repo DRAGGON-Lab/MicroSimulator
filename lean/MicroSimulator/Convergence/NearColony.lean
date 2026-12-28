@@ -67,36 +67,40 @@ theorem IsRunBy.stirs (run : IsRunBy record here o behind H G R α D₁ d Δt)
     (ζ_eq : cells.ζ = dragAt) (give_eq : cells.give = giveAt)
     (f_eq : cells.f = fun _ y φ h => rateBy (h, y) φ)
     (μ_eq : cells.μ = (model.environment.viscosity : ℚ))
-    {M δ d' : ℝ} (δ_nonneg : 0 ≤ δ) (d_le : d + δ ≤ d') (ends : record.N * Δt ≤ T)
+    {M R₀ δ d' : ℝ} (δ_nonneg : 0 ≤ δ) (d_le : d + δ ≤ d') (ends : record.N * Δt ≤ T)
     (begins : ‖record.Z 0 - cells.z 0‖ ≤ d')
-    (near : alike.AnswersNear M R δ)
+    (near : alike.AnswersNear M R₀ δ)
     (within : ∀ t ∈ Icc 0 T, ∀ y, ‖y - cells.z t‖ ≤ cells.r → ‖y‖ ≤ M)
-    (within' : ∀ t ∈ Icc 0 T, ∀ h, ‖h - cells.heard t‖ ≤ cells.r → ‖h‖ ≤ M)
+    (within' : ∀ t ∈ Icc 0 T, ∀ h, ‖h - cells.heard t‖ ≤ cells.r → ‖h‖ ≤ M) (M_le : M ≤ R)
+    (R₀_le : R₀ ≤ R)
     (ports : ∀ n ≤ record.N, ∃ w ∈ cells.grip.motions model.device, ‖w - cells.u (n * Δt)‖ ≤ d' ∧
       (n < record.N →
         (∀ i ∈ model.stating, model.device.entering i w.fst = broughtAt (here n).1 i) ∧
           ∀ i, |(((model.environment.viscosity : ℚ) : ℝ)⁻¹ • heldAt (here n).1) i -
             cells.P (n * Δt) i| ≤ δ)) :
-    cells.IsRun model.environment.device.portAxes g o record.held record.p H G R d' Δt record.N
+    cells.IsRun model.environment.device.portAxes g o record.held record.p H G R₀ d' Δt record.N
       record.fed record.U record.Q record.Z record.hear := by
   have d_le' : d ≤ d' := by linarith
   have time {n : ℕ} (n_le : n ≤ record.N) : (n : ℝ) * Δt ∈ Icc 0 T :=
     ⟨mul_nonneg n.cast_nonneg run.Δt_pos.le, (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr n_le)
       run.Δt_pos.le).trans ends⟩
+  have fits {n : ℕ} (n_lt : n < record.N) (close : ‖record.Z n - cells.z (n * Δt)‖ ≤ cells.r)
+      (hears : ‖record.hear n - cells.heard (n * Δt)‖ ≤ cells.r) : record.Fits R n :=
+    ⟨(within _ (time n_lt.le) _ close).trans M_le, (within' _ (time n_lt.le) _ hears).trans M_le⟩
   have given (n : ℕ) (n_lt : n < record.N) (close : ‖record.Z n - cells.z (n * Δt)‖ ≤ cells.r)
       (hears : ‖record.hear n - cells.heard (n * Δt)‖ ≤ cells.r)
-      (reads_le : ‖record.reads n‖ ≤ R) (c : Spot start) :
+      (reads_le : ‖record.reads n‖ ≤ R₀) (c : Spot start) :
       ‖record.fed (n + 1) c -
         giveAt (start := start) c (record.Z n) (record.reads n) (record.hear n)‖ ≤ d' := by
-    have own := run.gives n n_lt reads_le c
+    have own := run.gives n n_lt (fits n_lt close hears) (reads_le.trans R₀_le) c
     have other := near.gives c (record.hear n) (record.Z n) (record.reads n)
       (within' _ (time n_lt.le) _ hears) (within _ (time n_lt.le) _ close) reads_le
     exact (norm_sub_le_norm_sub_add_norm_sub _ _ _).trans ((add_le_add own other).trans d_le)
   have moved (n : ℕ) (n_lt : n < record.N) (close : ‖record.Z n - cells.z (n * Δt)‖ ≤ cells.r)
       (hears : ‖record.hear n - cells.heard (n * Δt)‖ ≤ cells.r)
-      (reads_le : ‖record.reads n‖ ≤ R) : ‖record.Z (n + 1) - record.Z n -
+      (reads_le : ‖record.reads n‖ ≤ R₀) : ‖record.Z (n + 1) - record.Z n -
         Δt • rateBy (start := start) (record.hear n, record.Z n) (record.reads n)‖ ≤ Δt * d' := by
-    have own := run.moves n n_lt reads_le
+    have own := run.moves n n_lt (fits n_lt close hears) (reads_le.trans R₀_le)
     have rates := near.changes (record.hear n) (record.Z n) (record.reads n)
       (within' _ (time n_lt.le) _ hears) (within _ (time n_lt.le) _ close) reads_le
     generalize rateBy (start := alike.state) (record.hear n, record.Z n) (record.reads n) = v
@@ -277,6 +281,7 @@ theorem IsRunBy.sounds (run : IsRunBy record here o behind H G R α D₁ d Δt)
     (small : d ≤ α / 2) (ends : record.N * Δt ≤ T) (near : alike.SoundsNear M δ)
     (within : ∀ t ∈ Icc 0 T, ∀ y, ‖y - cells.z t‖ ≤ cells.r → ‖y‖ ≤ M)
     (within' : ∀ t ∈ Icc 0 T, ∀ h, ‖h - cells.heard t‖ ≤ cells.r → ‖h‖ ≤ M)
+    (M_le : M ≤ R)
     (begins : ∀ k,
       g.off model.device o (record.c 0 k) (record.b 0 k) (hearing.p k 0).fst ≤ d')
     (stand : ∀ n < record.N, ‖record.Z n - cells.z (n * Δt)‖ ≤ cells.r → ∀ k i,
@@ -297,14 +302,19 @@ theorem IsRunBy.sounds (run : IsRunBy record here o behind H G R α D₁ d Δt)
     ⟨mul_nonneg n.cast_nonneg run.Δt_pos.le, (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr n_le)
       run.Δt_pos.le).trans ends⟩
   have V_pos : 0 < ∏ a, g.h a := Finset.prod_pos fun a _ => run.h_pos a
-  have onto {n : ℕ} (n_lt : n < record.N) (k : Fin model.names.signals) {j : ℕ}
-      {t : g.FluidSite × Direction}
+  have size {n : ℕ} (n_lt : n < record.N) (close : ‖record.Z n - cells.z (n * Δt)‖ ≤ cells.r) :
+      ‖record.Z n‖ ≤ R := (within _ (time n_lt.le) _ close).trans M_le
+  have fits {n : ℕ} (n_lt : n < record.N) (close : ‖record.Z n - cells.z (n * Δt)‖ ≤ cells.r)
+      (hears : ‖record.hear n - cells.heard (n * Δt)‖ ≤ cells.r) : record.Fits R n :=
+    ⟨size n_lt close, (within' _ (time n_lt.le) _ hears).trans M_le⟩
+  have onto {n : ℕ} (n_lt : n < record.N) (z_le : ‖record.Z n‖ ≤ R)
+      (k : Fin model.names.signals) {j : ℕ} {t : g.FluidSite × Direction}
       (t_mem : t ∈ sidesOnto model.device.reservoirs.behind behind j) :
       D n k t.1 t.2 = record.D n k t.1 t.2 := by
     classical
     unfold sidesOnto at t_mem
     obtain ⟨p, there, -⟩ := (Finset.mem_filter.mp t_mem).2
-    exact (upwind n n_lt k).2.1 _ _ p there
+    exact (upwind n n_lt z_le k).2.1 _ _ p there
   have solved (n : ℕ) (n_lt : n < record.N) (close : ‖record.Z n - cells.z (n * Δt)‖ ≤ cells.r)
       (hears : ‖record.hear n - cells.heard (n * Δt)‖ ≤ cells.r) (k : Fin model.names.signals) :
       g.amount model.device (fun i => record.c (n + 1) k i - Δt * (grid n k).rate
@@ -318,11 +328,12 @@ theorem IsRunBy.sounds (run : IsRunBy record here o behind H G R α D₁ d Δt)
             (record.b n k) j + Δt * (model.device.reservoirs.renewal j * hearing.feed k j))) ≤
           Δt * d' := by
     have h_le := within' _ (time n_lt.le) _ hears
-    have z_le := within _ (time n_lt.le) _ close
+    have z_le := size n_lt close
+    have z_le' := within _ (time n_lt.le) _ close
     have taken := sum_abs_taken_le (t := takesAt (start := alike.state) k (record.Z n)
       (record.hear n)) (t' := takesAt (start := start) k (record.Z n) (record.hear n))
       (h := fun j => record.hear n j k) (w := record.w n) (c := record.c n k) V_pos δ_nonneg
-        (near.takes k _ _ h_le z_le) (run.w_nonneg n n_lt.le) (run.c_nonneg n n_lt.le k)
+        (near.takes k _ _ h_le z_le') (run.w_nonneg n n_lt.le) (run.c_nonneg n n_lt.le k)
           (run.hears n n_lt.le · k)
     have own := run.steps n n_lt k
     have total := add_le_add own (mul_le_mul_of_nonneg_left taken run.Δt_pos.le)
@@ -337,14 +348,14 @@ theorem IsRunBy.sounds (run : IsRunBy record here o behind H G R α D₁ d Δt)
       refine Finset.sum_le_sum fun i _ => ?_
       rw [← abs_of_pos run.Δt_pos, ← abs_mul, abs_of_pos run.Δt_pos]
       refine le_trans (le_of_eq (congrArg abs ?_)) (abs_sub _ _)
-      rw [(upwind n n_lt k).2.2 i]
+      rw [(upwind n n_lt z_le k).2.2 i]
       simp only [Record.made, Hearing.madeAt, takes_eq]
       ring
     · have same : g.tankTakes model.device behind (D n k) (record.U n) (record.c (n + 1) k)
           (record.b n k) j = g.tankTakes model.device behind (record.D n k) (record.U n)
             (record.c (n + 1) k) (record.b n k) j := by
         unfold FluidGrid.tankTakes takenFrom
-        rw [Finset.sum_congr rfl fun t t_mem => by rw [onto n_lt k t_mem]]
+        rw [Finset.sum_congr rfl fun t t_mem => by rw [onto n_lt z_le k t_mem]]
       beta_reduce
       rw [same, feed_eq]
       rfl
@@ -360,28 +371,32 @@ theorem IsRunBy.sounds (run : IsRunBy record here o behind H G R α D₁ d Δt)
     hears := run.hears
     releases := fun n n_lt close hears k i x x_mem => by
       rw [releases_eq]
-      exact (abs_sub_le _ _ _).trans ((add_le_add (run.releases n n_lt k i x x_mem)
+      exact (abs_sub_le _ _ _).trans ((add_le_add
+        (run.releases n n_lt (fits n_lt close hears) k i x x_mem)
         (near.releases k _ _ (within' _ (time n_lt.le) _ hears) (within _ (time n_lt.le) _ close)
           x (inside i i.2 x_mem))).trans d_le₁)
     loses := fun n n_lt close hears k i x x_mem => by
       rw [loses_eq]
-      exact (abs_sub_le _ _ _).trans ((add_le_add (run.loses n n_lt k i x x_mem)
+      exact (abs_sub_le _ _ _).trans ((add_le_add
+        (run.loses n n_lt (fits n_lt close hears) k i x x_mem)
         (near.loses k _ _ (within' _ (time n_lt.le) _ hears) (within _ (time n_lt.le) _ close)
           x (inside i i.2 x_mem))).trans d_le₁)
-    carries := fun n n_lt _ k => by
+    carries := fun n n_lt close k => by
+      have z_le := size n_lt close
       rw [spreads_eq, ← same.spreadsAt_eq]
-      have carries := (upwind n n_lt k).1
+      have carries := (upwind n n_lt z_le k).1
       exact { carries with near := fun i s open_side => (carries.near i s open_side).trans d_le₀ }
     levels := fun n n_lt close k i none => by
       have := abs_sub_le (record.ℓ n k i) (portsOf alike.state k (here (n + 1))
         (record.Z n) i) (hearing.level k ((n + 1 : ℕ) * Δt) i)
       have own : |record.ℓ n k i - portsOf alike.state k (here (n + 1))
-        (record.Z n) i| ≤ d := run.levels n n_lt k i none
+        (record.Z n) i| ≤ d := run.levels n n_lt (size n_lt close) k i none
       linarith [stand n n_lt close k i]
     spills := fun n n_lt _ j j_mem => ⟨(run.spills n n_lt j j_mem).1,
       (run.spills n n_lt j j_mem).2.trans d_le'⟩
-    takes := fun n n_lt _ k j j_mem => by
-      rw [Finset.sum_congr rfl fun t t_mem => by rw [onto n_lt k t_mem]]
+    takes := fun n n_lt close k j j_mem => by
+      have z_le := size n_lt close
+      rw [Finset.sum_congr rfl fun t t_mem => by rw [onto n_lt z_le k t_mem]]
       exact run.takes n n_lt k j j_mem
     steps := solved }⟩
 

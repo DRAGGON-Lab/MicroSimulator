@@ -130,7 +130,7 @@ theorem exists_stretch_near (sound : model.isSound) (covered : model.isCovered)
   -- so do the readings, and what the cells make of them
   obtain ⟨V, seen_le⟩ := isCompact_Icc.exists_bound_of_continuousOn
     (Stirring.continuousOn_seen (cells := cells) bounded T_nonneg)
-  let R : ℝ := max R₁ (V + 1 + B)
+  let R : ℝ := max (max R₁ M) (V + 1 + B)
   obtain ⟨F, given_le⟩ : ∃ F, ∀ j, ∀ s : Sensed start, ∀ φ, ‖s‖ ≤ M → ‖φ‖ ≤ R →
       ‖giveAt (start := start) j s.2 φ s.1‖ ≤ F := by
     have each (j : Spot start) := (isCompact_closedBall
@@ -193,11 +193,13 @@ theorem exists_stretch_near (sound : model.isSound) (covered : model.isCovered)
   have z_zero : cells.z 0 = z₀ := by
     rw [z_eq]
     exact (isCourse_later_iff.mp course).2.1
-  have stirs := (run.mono (le_max_left _ _ : R₁ ≤ R)).stirs same bounded grip_eq stating_eq rod_eq
+  have M_le : M ≤ R := (le_max_right R₁ M).trans (le_max_left _ _)
+  have R₁_le : R₁ ≤ R := (le_max_left R₁ M).trans (le_max_left _ _)
+  have stirs := run.stirs (R₀ := R₁) same bounded grip_eq stating_eq rod_eq
     ζ_eq give_eq f_eq μ_eq δ_pos.le (d' := d') (by linarith) lasts
       (by rw [z_zero]; linarith) ⟨fun c h z φ h_le z_le φ_le => answersNear.gives c h z φ h_le z_le
-        (φ_le.trans (le_max_left _ _)), fun h z φ h_le z_le φ_le => answersNear.changes h z φ h_le
-          z_le (φ_le.trans (le_max_left _ _))⟩ within within' fun n n_le => by
+        (φ_le.trans R₁_le), fun h z φ h_le z_le φ_le => answersNear.changes h z φ h_le
+          z_le (φ_le.trans R₁_le)⟩ within within' M_le R₁_le fun n n_le => by
       rcases n_le.eq_or_lt with rfl | n_lt
       · refine ⟨cells.u (record.N * Δt), ?_, by simpa using d'_pos.le,
           fun n_lt => absurd n_lt (lt_irrefl _)⟩
@@ -222,7 +224,7 @@ theorem exists_stretch_near (sound : model.isSound) (covered : model.isCovered)
           ((min_le_left _ _).trans (min_le_right _ _))
   obtain ⟨grid, D, sounds⟩ := run.sounds (d' := d') (Λ := Λ) same spreads_eq near_eq releases_eq
     takes_eq loses_eq feed_eq δ_pos.le (by linarith) (by linarith) (d_le.trans to_α) lasts
-    (soundsNear same) within within'
+    (soundsNear same) within within' M_le
     (fun k => by
       rw [p_eq]
       have first : (c 0 k).fst = c₀ k := (isCourse_later_iff.mp course).1 k
@@ -280,9 +282,9 @@ theorem exists_stretch_near (sound : model.isSound) (covered : model.isCovered)
   have reads_le : ‖record.reads n‖ ≤ R := by
     have := norm_le_norm_add_norm_sub' (record.reads n) (cells.seen (n * Δt))
     have := seen_le _ (time n_le)
-    refine le_trans ?_ (le_max_right R₁ _)
+    refine le_trans ?_ (le_max_right (max R₁ M) _)
     linarith [own_reads n_lt]
-  have own := run.gives n n_lt reads_le j
+  have own := run.gives n n_lt ⟨size.trans M_le, size'.trans M_le⟩ reads_le j
   have other := answersNear.gives j (record.hear n) (record.Z n) (record.reads n) size' size
     reads_le
   have made := given_le j (record.hear n, record.Z n) (record.reads n)
