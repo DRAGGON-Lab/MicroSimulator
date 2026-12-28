@@ -905,8 +905,7 @@ struct Numerics {
                    JsonValue::string(pascal_case(signal_advection_kind_name(numerics.advection)))},
                   {"solver", JsonValue::object({
                                  {"maxIterations", count_json(numerics.solver.max_iterations)},
-                                 {"absoluteTolerance", number(numerics.solver.absolute_tolerance)},
-                                 {"relativeTolerance", number(numerics.solver.relative_tolerance)},
+                                 {"tolerance", number(numerics.solver.tolerance)},
                              })},
               }));
   const auto& contact = numerics.contact;
@@ -960,8 +959,7 @@ struct Numerics {
     if (const auto* solver = signals_reader.find("solver"); solver != nullptr) {
       ObjectReader solver_reader(*solver, signals_reader.at("solver"));
       read_count(solver_reader, "maxIterations", numerics.solver.max_iterations, 1, uint32_max);
-      read_real(solver_reader, "absoluteTolerance", numerics.solver.absolute_tolerance);
-      read_real(solver_reader, "relativeTolerance", numerics.solver.relative_tolerance);
+      read_real(solver_reader, "tolerance", numerics.solver.tolerance);
       solver_reader.finish();
     }
     signals_reader.finish();
@@ -1591,7 +1589,8 @@ namespace {
             [&] { definition.environment.resolved_at(*numerics.spacing); });
   }
   at_path(signals_path["advection"], [&] { definition.environment.advecting(numerics.advection); });
-  at_path(signals_path["solver"], [&] { definition.environment.solving(numerics.solver); });
+  at_path(signals_path["solver"]["tolerance"],
+          [&] { definition.environment.solving(numerics.solver); });
 
   Mechanics mechanics = numerics.contact;
   if (decode_mechanics(reader.find("mechanics"), reader.at("mechanics"), mechanics)) {

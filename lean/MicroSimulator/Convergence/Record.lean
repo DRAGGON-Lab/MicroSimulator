@@ -217,6 +217,26 @@ noncomputable def tankResidual (record : Record start g)
     Δt * g.tankTakes model.device behind (record.D n k) (record.U n) (record.c (n + 1) k)
       (record.b n k) j + Δt * (model.device.reservoirs.renewal j * model.feed k j))
 
+/-- **A solve that tests the residual of every site against the step** leaves as little as
+`Model.IsRunBy.steps` and `Model.IsRunBy.even` ask. Its tolerance `τ` counts per unit of time and is
+the same on every grid: it only has to be small by the volume `V` of the fluid and the
+reservoirs. -/
+theorem solved_of_abs_residual_le (record : Record start g)
+    {behind : g.FluidSite → Direction → Behind g.FluidSite ℕ} {Δt τ V d : ℝ}
+    (h_pos : ∀ a, 0 < g.h a) (Δt_nonneg : 0 ≤ Δt) (τ_nonneg : 0 ≤ τ) (τ_le : τ ≤ 1)
+    (small : V * τ ≤ d) (volume : (∏ a, g.h a) * Fintype.card g.FluidSite +
+      ∑ j ∈ model.device.reservoirs.held, (model.device.reservoirs.size j : ℝ) ≤ V)
+    {n : ℕ} {k : Fin model.names.signals}
+    (sites : ∀ i, |record.residual behind Δt n k i| ≤ Δt * τ)
+    (tanks : ∀ j ∈ model.device.reservoirs.held, |record.tankResidual behind Δt n k j| ≤ Δt * τ) :
+    g.amount model.device (record.residual behind Δt n k) (record.tankResidual behind Δt n k) ≤
+      Δt * d ∧ ∀ i, |record.residual behind Δt n k i| ≤ Δt := by
+  refine ⟨(FluidGrid.amount_le h_pos sites tanks).trans ?_, fun i =>
+    (sites i).trans (mul_le_of_le_one_right Δt_nonneg τ_le)⟩
+  refine (mul_le_mul_of_nonneg_right volume (mul_nonneg Δt_nonneg τ_nonneg)).trans ?_
+  rw [mul_left_comm]
+  exact mul_le_mul_of_nonneg_left small Δt_nonneg
+
 end Record
 
 /-- **A record is that of a run by the laws of the document**, with the cells of the state `start`,

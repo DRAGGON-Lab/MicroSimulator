@@ -112,8 +112,7 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
            {"advection_scheme", name_json(signal_advection_kind_name(spec.advection_scheme))},
            {"solver", JsonValue::object({
                           {"max_iterations", unsigned_json(spec.solver.max_iterations)},
-                          {"absolute_tolerance", JsonValue::number(spec.solver.absolute_tolerance)},
-                          {"relative_tolerance", JsonValue::number(spec.solver.relative_tolerance)},
+                          {"tolerance", JsonValue::number(spec.solver.tolerance)},
                       })},
            {"boundaries", JsonValue::object({
                               {"x_lower", boundary_json(spec.x_lower)},
@@ -345,14 +344,10 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
 
   const auto& solver = *spec_value.find("solver");
   const auto solver_path = spec_path["solver"];
-  expect_object(solver, solver_path,
-                {"max_iterations", "absolute_tolerance", "relative_tolerance"});
+  expect_object(solver, solver_path, {"max_iterations", "tolerance"});
   spec.solver.max_iterations = static_cast<std::uint32_t>(expect_unsigned(
       *solver.find("max_iterations"), solver_path["max_iterations"], 1, uint32_max));
-  spec.solver.absolute_tolerance =
-      expect_float(*solver.find("absolute_tolerance"), solver_path["absolute_tolerance"]);
-  spec.solver.relative_tolerance =
-      expect_float(*solver.find("relative_tolerance"), solver_path["relative_tolerance"]);
+  spec.solver.tolerance = expect_float(*solver.find("tolerance"), solver_path["tolerance"]);
 
   const auto& boundaries = *spec_value.find("boundaries");
   const auto boundaries_path = spec_path["boundaries"];

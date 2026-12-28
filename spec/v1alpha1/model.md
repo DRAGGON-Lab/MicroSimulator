@@ -443,8 +443,7 @@ The discretization the model is computed with. These settings change what the mo
 | `lattice.spacing` | 3 reals | none | The spacing of the signal lattice. Left out, the device sets it. |
 | `signals.advection` | `Upwind`, `VanLeer` | `Upwind` | How a face's advective flux takes its concentration. |
 | `signals.solver.maxIterations` | count | `10000` | At least 1, at most 2^32 − 1. |
-| `signals.solver.absoluteTolerance` | real | `1e-7` | |
-| `signals.solver.relativeTolerance` | real | `1e-5` | |
+| `signals.solver.tolerance` | real | `1e-6` | Positive. How fast a solve may let the concentration of a site drift from the solution of its equation, in concentration per time unit. |
 | `contact.overlapTolerance` | real | `0.001` | |
 | `contact.maxIterations` | count | `20000` | At most 2^32 − 1. |
 | `flow.resolveInterval` | count | `0` | Re-solves the flow around the colony at least every this many steps. Zero leaves the flow as it was first solved. Not zero only in a model with mechanics and a device that media flows through. |

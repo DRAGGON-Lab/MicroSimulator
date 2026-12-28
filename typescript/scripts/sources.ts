@@ -133,7 +133,7 @@ export function everything(): Model {
     .removingCellsWhere(api.cell.z.greaterThan(1.5))
     .resolvedAt([2, 2, 1])
     .advecting("VanLeer")
-    .solving({ maxIterations: 500, absoluteTolerance: 1e-9 });
+    .solving({ maxIterations: 500, tolerance: 1e-7 });
   return api
     .model('Everything: a "model"')
     .resourceName("everything")

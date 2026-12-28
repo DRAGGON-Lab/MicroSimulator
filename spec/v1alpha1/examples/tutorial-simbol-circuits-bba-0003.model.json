@@ -31,7 +31,7 @@
     "numerics": {
       "signals": {
         "solver": {
-          "absoluteTolerance": 9.999999960041972e-13
+          "tolerance": 1.000000013351432e-10
         }
       }
     },

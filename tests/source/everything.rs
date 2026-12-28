@@ -107,7 +107,7 @@ pub fn build() -> ModelBuilder {
         .removing_cells_where(cell::z().greater_than(1.5))
         .resolved_at([2.0, 2.0, 1.0])
         .advecting(SignalAdvection::VanLeer)
-        .solving(SignalSolver::default().max_iterations(500).absolute_tolerance(1.0e-9));
+        .solving(SignalSolver::default().max_iterations(500).tolerance(1.0e-7));
     model("Everything: a \"model\"")
         .resource_name("everything")
         .describing("States a little of everything.")

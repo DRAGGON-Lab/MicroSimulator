@@ -503,25 +503,26 @@ class CudaBackend final : public ComputeBackend {
     signal_solve_reduce_b_.reserve(cuda::signal_tiles(level_count), "signal reduction B");
   }
 
-  // Put the initial residual and RHS norm side by side for one host read.
+  // Put the initial residual and the size of the RHS side by side for one host read.
   // A final single-tile reduction can write directly into the requested slot.
-  void reduce_signal_terms(std::uint32_t term_count, float* sum) {
+  void reduce_signal_terms(std::uint32_t term_count, float* largest) {
     if (term_count == 0) {
-      check_cuda(cudaMemsetAsync(sum, 0, sizeof(float), stream_), "failed to zero CUDA signal sum");
+      check_cuda(cudaMemsetAsync(largest, 0, sizeof(float), stream_),
+                 "failed to zero a CUDA signal norm");
       return;
     }
     if (term_count == 1) {
-      check_cuda(cudaMemcpyAsync(sum, signal_solve_terms_.data(), sizeof(float),
+      check_cuda(cudaMemcpyAsync(largest, signal_solve_terms_.data(), sizeof(float),
                                  cudaMemcpyDeviceToDevice, stream_),
-                 "failed to copy CUDA signal sum");
+                 "failed to copy a CUDA signal norm");
       return;
     }
     const float* input = signal_solve_terms_.data();
     float* output = signal_solve_reduce_a_.data();
     auto element_count = term_count;
     while (element_count > 1) {
-      if (element_count <= cuda::signal_tile) output = sum;
-      cuda::launch_reduce_sum_pairs(input, output, element_count, stream_);
+      if (element_count <= cuda::signal_tile) output = largest;
+      cuda::launch_reduce_max_pairs(input, output, element_count, stream_);
       check_cuda(cudaGetLastError(), "failed to launch the CUDA signal-reduction kernel");
       input = output;
       output = output == signal_solve_reduce_a_.data() ? signal_solve_reduce_b_.data()
@@ -532,8 +533,7 @@ class CudaBackend final : public ComputeBackend {
 
   // Completes the right-hand side first.
   [[nodiscard]] std::array<float, 2> begin_signal_solve(const float* current,
-                                                        float* right_hand_side,
-                                                        std::uint32_t level_count) {
+                                                        float* right_hand_side) {
     // This prefix has no host decisions until both reductions are complete.
     signal_graphs_.back().run(
         stream_,
@@ -544,11 +544,11 @@ class CudaBackend final : public ComputeBackend {
               current, right_hand_side, signal_solve_terms_.data(), grid_operator_, stream_);
           check_cuda(cudaGetLastError(), "failed to launch the CUDA signal-residual kernel");
           const auto count = grid_operator_.level_count();
-          reduce_signal_terms(cuda::signal_tiles(count), signal_start_.data()->sums);
-          cuda::launch_signal_square_terms(right_hand_side, signal_solve_terms_.data(),
-                                           grid_operator_, stream_);
+          reduce_signal_terms(cuda::signal_tiles(count), signal_start_.data()->sizes);
+          cuda::launch_signal_size_terms(right_hand_side, signal_solve_terms_.data(),
+                                         grid_operator_, stream_);
           check_cuda(cudaGetLastError(), "failed to launch the CUDA signal-norm kernel");
-          reduce_signal_terms(count, signal_start_.data()->sums + 1);
+          reduce_signal_terms(count, signal_start_.data()->sizes + 1);
         },
         current, right_hand_side, grid_operator_.levels, grid_operator_.spacing, grid_operator_.dt,
         grid_operator_.signal_count, grid_operator_.boundaries, grid_operator_.shape,
@@ -559,9 +559,20 @@ class CudaBackend final : public ComputeBackend {
                "failed to download CUDA signal status");
     check_cuda(cudaStreamSynchronize(stream_), "CUDA signal norms failed");
     if (start.error) throw std::domain_error("CUDA rate kernels produced a non-finite value");
-    std::array<float, 2> sums{start.sums[0], start.sums[1]};
-    for (auto& sum : sums) sum = std::sqrt(sum / static_cast<float>(level_count));
-    return sums;
+    return {start.sizes[0], start.sizes[1]};
+  }
+
+  // The largest size of a field's fluid levels.
+  [[nodiscard]] float signal_field_size(const float* field) {
+    auto* size = signal_start_.data()->sizes;
+    cuda::launch_signal_size_terms(field, signal_solve_terms_.data(), grid_operator_, stream_);
+    check_cuda(cudaGetLastError(), "failed to launch the CUDA signal-norm kernel");
+    reduce_signal_terms(grid_operator_.level_count(), size);
+    float result = 0.0F;
+    check_cuda(cudaMemcpyAsync(&result, size, sizeof(result), cudaMemcpyDeviceToHost, stream_),
+               "failed to download a CUDA signal norm");
+    check_cuda(cudaStreamSynchronize(stream_), "CUDA signal norm failed");
+    return result;
   }
 
   // Takes the implicit step of the grid on the device from `levels`, and
@@ -577,14 +588,15 @@ class CudaBackend final : public ComputeBackend {
     check_cuda(cudaMemsetAsync(signal_solve_a_.data(), 0, level_count * sizeof(float), stream_),
                "failed to clear the CUDA signal change");
     const float* current = signal_solve_a_.data();
-    const auto norms = begin_signal_solve(current, right_hand_side, level_count);
+    const auto norms = begin_signal_solve(current, right_hand_side);
     const bool grouped = grid_operator_.level_count() <= cuda::signal_group_limit;
     // Longer solves amortize the host read over more sweeps. History only
     // changes submission size. The shared driver still controls the budget.
     const auto batch = grouped ? 16U : next_signal_batch_;
     const detail::SignalJacobiOperations operations{
-        .initial_residual_rms = [&] { return norms[0]; },
-        .right_hand_side_rms = [&] { return norms[1]; },
+        .initial_residual = [&] { return norms[0]; },
+        .right_hand_side_size = [&] { return norms[1]; },
+        .level_size = [&] { return signal_field_size(levels); },
         .operator_scale = grid.layout().implicit_operator_scale(grid_operator_.dt),
         .begin_sweeps =
             [&] {
@@ -606,7 +618,7 @@ class CudaBackend final : public ComputeBackend {
                   first == signal_solve_a_.data() ? signal_solve_b_.data() : signal_solve_a_.data();
               if (grouped) {
                 cuda::launch_signal_grouped(current, first, second, right_hand_side, grid_operator_,
-                                            error, state, threshold, level_count, count, stream_);
+                                            error, state, threshold, count, stream_);
                 check_cuda(cudaGetLastError(), "failed to launch grouped CUDA signal sweeps");
               } else {
                 check_cuda(cudaMemcpyAsync(&state->threshold, &threshold, sizeof(float),
@@ -636,7 +648,7 @@ class CudaBackend final : public ComputeBackend {
                         float* output = signal_solve_reduce_a_.data();
                         auto element_count = cuda::signal_tiles(term_count);
                         while (element_count > cuda::signal_tile) {
-                          cuda::launch_reduce_sum_pairs(input, output, element_count, stream_,
+                          cuda::launch_reduce_max_pairs(input, output, element_count, stream_,
                                                         gate);
                           check_cuda(cudaGetLastError(),
                                      "failed to launch the CUDA signal-reduction kernel");
@@ -647,7 +659,7 @@ class CudaBackend final : public ComputeBackend {
                           element_count = cuda::signal_tiles(element_count);
                         }
                         cuda::launch_signal_sweep_check(input, element_count, error, state,
-                                                        level_count, term_count, stream_);
+                                                        term_count, stream_);
                         check_cuda(cudaGetLastError(),
                                    "failed to launch the CUDA sweep-check kernel");
                         from = to;
@@ -666,13 +678,13 @@ class CudaBackend final : public ComputeBackend {
               if (result.iterations) current = result.iterations % 2 ? first : second;
               return detail::SignalSweepBatch{
                   .iterations = result.iterations,
-                  .residual_rms = result.residual_rms,
+                  .residual = result.residual,
                   .valid = result.invalid == 0,
               };
             },
         .batch = batch,
     };
-    const auto report = detail::solve_signal_jacobi(operations, spec.solver);
+    const auto report = detail::solve_signal_jacobi(operations, spec.solver, grid_operator_.dt);
     if (!report.converged) {
       throw std::runtime_error(
           signal_solve_failure("CUDA implicit signal solve", spec, report.iterations));
@@ -760,7 +772,7 @@ class CudaBackend final : public ComputeBackend {
   // into scratch and validate the error flag with the norms before any sweep.
   struct SignalStart {
     std::uint32_t error;
-    float sums[2];
+    float sizes[2];
   };
   CudaBuffer<SignalStart> signal_start_;
   // The grid specification the transport buffers hold, zero for none, and

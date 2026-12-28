@@ -295,27 +295,26 @@ float signal_operator_diagonal(const SignalGridSpec& spec, std::size_t signal, s
   return diagonal;
 }
 
-// The root mean square, over every level of the grid, of values that are zero
-// at obstacle sites.
-float rms(const SignalGrid& grid, std::span<const float> values) {
-  if (values.empty()) {
-    return 0.0F;
-  }
+// The largest size of the values of the fluid sites, or one that is not finite
+// if there is any.
+float largest(const SignalGrid& grid, std::span<const float> values) {
   const std::span<const std::uint32_t> fluid = grid.layout().fluid_sites;
   const auto sites = grid.spec().site_count();
-  const auto sum = detail::parallel_reduce(
-      grid.spec().signal_count * fluid.size(), fluid_grain, 0.0,
+  const auto greater = [](float left, float right) {
+    return right > left || std::isnan(right) ? right : left;
+  };
+  return detail::parallel_reduce(
+      grid.spec().signal_count * fluid.size(), fluid_grain, 0.0F,
       [&](std::size_t begin, std::size_t end) {
-        double piece = 0.0;
+        auto piece = 0.0F;
         for (std::size_t index = begin; index < end; ++index) {
-          const auto value = static_cast<double>(
-              values[((index / fluid.size()) * sites) + fluid[index % fluid.size()]]);
-          piece += value * value;
+          piece = greater(
+              piece,
+              std::abs(values[((index / fluid.size()) * sites) + fluid[index % fluid.size()]]));
         }
         return piece;
       },
-      [](double left, double right) { return left + right; });
-  return static_cast<float>(std::sqrt(sum / static_cast<double>(values.size())));
+      greater);
 }
 
 }  // namespace
@@ -429,10 +428,8 @@ void SignalSolveParameters::validate() const {
   if (max_iterations == 0) {
     throw std::invalid_argument("signal solver iteration limit must be positive");
   }
-  if (!std::isfinite(absolute_tolerance) || absolute_tolerance < 0.0F ||
-      !std::isfinite(relative_tolerance) || relative_tolerance < 0.0F ||
-      (absolute_tolerance == 0.0F && relative_tolerance == 0.0F)) {
-    throw std::invalid_argument("signal solver tolerances must be finite and non-negative");
+  if (!std::isfinite(tolerance) || tolerance <= 0.0F) {
+    throw std::invalid_argument("signal solver tolerance must be finite and positive");
   }
 }
 
@@ -1155,16 +1152,17 @@ SignalSolveResult signal_grid_implicit_candidate(const SignalGrid& grid, float d
       spec.advection_scheme == SignalAdvectionKind::van_leer ? shared::van_leer_relaxation : 1.0F;
   // Leaves the operator rates of the current iterate in `rates`, which the
   // next sweep reuses.
-  const auto residual_rms = [&] {
+  const auto residual_size = [&] {
     grid_rates_into(grid, current, RatesOf::change, {.levels = old, .change = current}, rates);
     for_each_level([&](std::size_t index, std::size_t) {
       residual[index] = right_hand_side[index] - current[index] + (dt * rates[index]);
     });
-    return rms(grid, residual);
+    return largest(grid, residual);
   };
   const detail::SignalJacobiOperations operations{
-      .initial_residual_rms = residual_rms,
-      .right_hand_side_rms = [&] { return rms(grid, right_hand_side); },
+      .initial_residual = residual_size,
+      .right_hand_side_size = [&] { return largest(grid, right_hand_side); },
+      .level_size = [&] { return largest(grid, old); },
       .operator_scale = operator_scale,
       .begin_sweeps = [] {},
       .sweep_batch =
@@ -1176,10 +1174,10 @@ SignalSolveResult signal_grid_implicit_candidate(const SignalGrid& grid, float d
               next[index] = current[index] + (relaxation * (update - current[index]));
             });
             current.swap(next);
-            return detail::SignalSweepBatch{.iterations = 1, .residual_rms = residual_rms()};
+            return detail::SignalSweepBatch{.iterations = 1, .residual = residual_size()};
           },
   };
-  const auto report = detail::solve_signal_jacobi(operations, spec.solver);
+  const auto report = detail::solve_signal_jacobi(operations, spec.solver, dt);
   for_each_level([&](std::size_t index, std::size_t) { current[index] += old[index]; });
   return {.levels = std::move(current), .report = report};
 }

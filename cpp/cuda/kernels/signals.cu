@@ -146,11 +146,10 @@ __device__ TransportPoint transport_point(const float* field, bool whole,
   return {.rate = rate, .diagonal = diagonal};
 }
 
-__global__ void signal_square_terms(const float* input, float* terms, SignalOperatorGpu grid) {
+__global__ void signal_size_terms(const float* input, float* terms, SignalOperatorGpu grid) {
   const auto entry = (blockIdx.x * blockDim.x) + threadIdx.x;
   if (entry < grid.level_count()) {
-    const auto value = input[fluid_level(grid.fluid, grid.shape.sites, entry)];
-    terms[entry] = value * value;
+    terms[entry] = fabsf(input[fluid_level(grid.fluid, grid.shape.sites, entry)]);
   }
 }
 
@@ -204,35 +203,38 @@ __device__ void signal_implicit_residual_terms_at(const float* current,
                                                   std::uint32_t entry) {
   const auto index = fluid_level(grid.fluid, grid.shape.sites, entry);
   const auto transport = transport_point(current, false, grid, index);
-  const auto residual = right_hand_side[index] - current[index] + grid.dt * transport.rate;
-  *terms = residual * residual;
+  *terms = fabsf(right_hand_side[index] - current[index] + grid.dt * transport.rate);
 }
 
-// Ascending shuffle distances reproduce adjacent-pair sums. Do not add
-// padding to an odd tail, even on the last partial warp.
-__device__ float warp_pairs(float value, unsigned index, unsigned count) {
+// The greater of two sizes, or one that is not a number.
+__device__ float greater(float left, float right) {
+  return right > left || isnan(right) ? right : left;
+}
+
+// The largest of the first `count` values of a warp.
+__device__ float warp_largest(float value, unsigned index, unsigned count) {
 #pragma unroll
   for (unsigned stride = 1; stride < 32; stride *= 2) {
     const float other = __shfl_down_sync(0xffffffffU, value, stride);
-    if (index + stride < count) value += other;
+    if (index + stride < count) value = greater(value, other);
   }
   return value;
 }
 
 __device__ void reduce_tile(float* terms, unsigned count) {
   static_assert(signal_tile == 256);
-  __shared__ float sums[signal_tile / 32];
+  __shared__ float largest[signal_tile / 32];
   const unsigned lane = threadIdx.x % 32;
   const unsigned warp = threadIdx.x / 32;
   __syncthreads();
   const float value = threadIdx.x < count ? terms[threadIdx.x] : 0.0F;
-  const float sum = warp_pairs(value, threadIdx.x, count);
-  if (!lane) sums[warp] = sum;
+  const float first = warp_largest(value, threadIdx.x, count);
+  if (!lane) largest[warp] = first;
   __syncthreads();
   if (warp == 0) {
     const unsigned warps = (count + 31) / 32;
-    const float total = warp_pairs(lane < warps ? sums[lane] : 0.0F, lane, warps);
-    if (!lane) terms[0] = total;
+    const float whole = warp_largest(lane < warps ? largest[lane] : 0.0F, lane, warps);
+    if (!lane) terms[0] = whole;
   }
   __syncthreads();
 }
@@ -244,7 +246,7 @@ __device__ void reduce_group(float* terms, std::uint32_t count) {
   for (unsigned stride = 1; stride < count; stride *= 2) {
     for (unsigned i = threadIdx.x * (2 * stride); i + stride < count;
          i += blockDim.x * (2 * stride)) {
-      terms[i] += terms[i + stride];
+      terms[i] = greater(terms[i], terms[i + stride]);
     }
     __syncthreads();
   }
@@ -265,7 +267,7 @@ __global__ void signal_implicit_residual_terms(const float* current, const float
   if (!threadIdx.x) terms[blockIdx.x] = tile[0];
 }
 
-__global__ void reduce_sum_pairs(const float* input, float* output, std::uint32_t count,
+__global__ void reduce_max_pairs(const float* input, float* output, std::uint32_t count,
                                  const std::uint32_t* gate) {
   if (gate && *gate) return;
   __shared__ float terms[signal_tile];
@@ -278,37 +280,35 @@ __global__ void reduce_sum_pairs(const float* input, float* output, std::uint32_
 
 __device__ void finish_signal_sweep_check(const float* reduction, const std::uint32_t* error,
                                           SignalSweepStateGpu* state, float threshold,
-                                          std::uint32_t level_count,
                                           std::uint32_t fluid_level_count) {
   if (blockIdx.x * blockDim.x + threadIdx.x != 0 || state->done != 0U) {
     return;
   }
   state->iterations += 1U;
-  const auto sum = fluid_level_count == 0 ? 0.0F : reduction[0];
-  const auto rms = sqrtf(sum / static_cast<float>(level_count));
-  state->residual_rms = rms;
+  const auto residual = fluid_level_count == 0 ? 0.0F : reduction[0];
+  state->residual = residual;
   if (*error != 0U) {
     state->invalid = 1U;
     state->done = 1U;
-  } else if (!isfinite(rms) || rms <= threshold) {
+  } else if (!isfinite(residual) || residual <= threshold) {
     state->done = 1U;
   }
 }
 
 __global__ void signal_sweep_check(const float* reduction, unsigned partial_count,
                                    const std::uint32_t* error, SignalSweepStateGpu* state,
-                                   std::uint32_t level_count, std::uint32_t fluid_level_count) {
+                                   std::uint32_t fluid_level_count) {
   if (__syncthreads_or(state->done)) return;
   __shared__ float terms[signal_tile];
   if (threadIdx.x < partial_count) terms[threadIdx.x] = reduction[threadIdx.x];
   reduce_tile(terms, partial_count);
-  finish_signal_sweep_check(terms, error, state, state->threshold, level_count, fluid_level_count);
+  finish_signal_sweep_check(terms, error, state, state->threshold, fluid_level_count);
 }
 
 __global__ void signal_grouped(const float* current, float* first, float* second,
                                const float* right_hand_side, SignalOperatorGpu grid,
                                std::uint32_t* error, SignalSweepStateGpu* state, float threshold,
-                               std::uint32_t level_count, std::uint32_t sweeps) {
+                               std::uint32_t sweeps) {
   extern __shared__ float terms[];
   const auto count = grid.level_count();
   for (unsigned sweep = 0; sweep < sweeps; ++sweep) {
@@ -321,7 +321,7 @@ __global__ void signal_grouped(const float* current, float* first, float* second
       signal_implicit_residual_terms_at(output, right_hand_side, terms + entry, grid, entry);
     }
     reduce_group(terms, count);
-    finish_signal_sweep_check(terms, error, state, threshold, level_count, count);
+    finish_signal_sweep_check(terms, error, state, threshold, count);
     __syncthreads();
     if (state->done) return;
     current = output;
@@ -338,13 +338,13 @@ std::uint32_t fluid_blocks(const SignalOperatorGpu& grid) {
 
 }  // namespace
 
-void launch_signal_square_terms(const float* input, float* terms, const SignalOperatorGpu& grid,
-                                cudaStream_t stream) {
+void launch_signal_size_terms(const float* input, float* terms, const SignalOperatorGpu& grid,
+                              cudaStream_t stream) {
   const auto block_count = fluid_blocks(grid);
   if (block_count == 0) {
     return;
   }
-  signal_square_terms<<<block_count, threads_per_block, 0, stream>>>(input, terms, grid);
+  signal_size_terms<<<block_count, threads_per_block, 0, stream>>>(input, terms, grid);
 }
 
 void launch_begin_signal_change(float* change, const SignalOperatorGpu& grid, cudaStream_t stream) {
@@ -390,24 +390,23 @@ void launch_signal_implicit_residual_terms(const float* current, const float* ri
 void launch_signal_grouped(const float* current, float* first, float* second,
                            const float* right_hand_side, const SignalOperatorGpu& grid,
                            std::uint32_t* error, SignalSweepStateGpu* state, float threshold,
-                           std::uint32_t level_count, std::uint32_t sweeps, cudaStream_t stream) {
+                           std::uint32_t sweeps, cudaStream_t stream) {
   signal_grouped<<<1, threads_per_block, grid.level_count() * sizeof(float), stream>>>(
-      current, first, second, right_hand_side, grid, error, state, threshold, level_count, sweeps);
+      current, first, second, right_hand_side, grid, error, state, threshold, sweeps);
 }
 
-void launch_reduce_sum_pairs(const float* input, float* output, std::uint32_t element_count,
+void launch_reduce_max_pairs(const float* input, float* output, std::uint32_t element_count,
                              cudaStream_t stream, const std::uint32_t* gate) {
   const auto block_count = signal_tiles(element_count);
   if (!block_count) return;
-  reduce_sum_pairs<<<block_count, signal_tile, 0, stream>>>(input, output, element_count, gate);
+  reduce_max_pairs<<<block_count, signal_tile, 0, stream>>>(input, output, element_count, gate);
 }
 
 void launch_signal_sweep_check(const float* reduction, unsigned partial_count,
                                const std::uint32_t* error, SignalSweepStateGpu* state,
-                               std::uint32_t level_count, std::uint32_t fluid_level_count,
-                               cudaStream_t stream) {
+                               std::uint32_t fluid_level_count, cudaStream_t stream) {
   signal_sweep_check<<<1, signal_tile, 0, stream>>>(reduction, partial_count, error, state,
-                                                    level_count, fluid_level_count);
+                                                    fluid_level_count);
 }
 
 }  // namespace microsimulator::cuda

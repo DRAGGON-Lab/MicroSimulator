@@ -401,7 +401,7 @@ def test_a_mixer_junction_delivers_the_shares_its_design_states() -> None:
         )
     ports.append(ms.Port(outlet.side, outlet.low, outlet.high))
     solver = ms.SignalSolveParameters()
-    solver.absolute_tolerance = 1.0e-6
+    solver.tolerance = 1.0e-6
     junction = ms.Environment(
         ms.Layout(boxes=list(window.boxes), size=window.size, ports=ports, wall_thickness=50.0)
     )

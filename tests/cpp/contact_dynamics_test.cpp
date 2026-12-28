@@ -243,7 +243,7 @@ microsimulator::SignalGridSpec uniform_flow(float speed) {
   spec.x_lower = {.kind = microsimulator::GridBoundaryKind::fixed, .values = {0.0F}, .patches = {}};
   spec.x_upper = spec.x_lower;
   spec.solver = {
-      .max_iterations = 1, .absolute_tolerance = 1.0e-12F, .relative_tolerance = 1.0e-12F};
+      .max_iterations = 1, .tolerance = 1.0e-12F};
   microsimulator::SignalGridVelocityField field;
   field.x_faces.assign(std::size_t{13} * 8 * 6, speed);
   field.y_faces.assign(std::size_t{12} * 9 * 6, 0.0F);

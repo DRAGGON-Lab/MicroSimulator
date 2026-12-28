@@ -84,8 +84,7 @@ def channel_grid(nx: int, ny: int, h: float) -> SignalGridSpec:
         boundary.kind = GridBoundaryKind.FIXED
         boundary.values = [level]
         setattr(spec, name, boundary)
-    spec.solver.absolute_tolerance = 1e-7
-    spec.solver.relative_tolerance = 1e-6
+    spec.solver.tolerance = 1e-6
     return spec
 
 

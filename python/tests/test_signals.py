@@ -65,11 +65,8 @@ def _instruction(
 
 def test_cpu_signal_transport_and_sampling() -> None:
     spec = _line_spec()
-    # The relative tolerance asks for a reduction of the residual the step
-    # starts with, so it sets how closely the committed field approaches the
-    # exact one: this solve is checked to a millionth, so it asks for rather
-    # better than that.
-    spec.solver.relative_tolerance = 1.0e-7
+    # The field is checked to a millionth, so the solve asks for rather better.
+    spec.solver.tolerance = 1.0e-7
     simulation = Simulation()
     simulation.configure_signal_grid(spec, [0.0, 1.0, 0.0])
 
@@ -85,7 +82,7 @@ def test_cpu_signal_transport_and_sampling() -> None:
     assert report is not None
     assert report.converged
     assert report.iterations > 0
-    assert report.residual_rms <= 2.0e-5
+    assert report.residual <= 1.0e-6
     with pytest.raises(IndexError, match="outside"):
         simulation.sample_signals(Vec3(3.0, 0.0, 0.0))
 
@@ -380,7 +377,7 @@ def test_sites_that_slow_diffusion_resist_in_series(backend: BackendKind) -> Non
     share = [1.0] * 5 + [0.2] * 6 + [0.0625]
     spec = _line_spec(len(share))
     spec.diffusion_share = share
-    spec.solver.relative_tolerance = 1.0e-6
+    spec.solver.tolerance = 1.0e-8
     lower = GridBoundary()
     lower.kind = GridBoundaryKind.FIXED
     lower.values = [1.0]

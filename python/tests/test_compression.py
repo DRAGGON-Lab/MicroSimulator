@@ -226,8 +226,7 @@ def test_a_refused_step_leaves_what_is_pressed_out_of_each_cell() -> None:
     # its cells have moved.
     solver = grid.solver
     solver.max_iterations = 1
-    solver.absolute_tolerance = 1.0e-30
-    solver.relative_tolerance = 1.0e-30
+    solver.tolerance = 1.0e-30
     grid.solver = solver
     simulation.configure_signal_grid(grid)
     cells: list[int] = []

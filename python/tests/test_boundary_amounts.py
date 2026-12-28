@@ -50,8 +50,7 @@ def _duct(scheme: ms.SignalAdvectionKind) -> SignalGridSpec:
                 obstacles[(x * 12 + y) * 2 + z] = 1
     spec.obstacles = obstacles
     solver = ms.SignalSolveParameters()
-    solver.absolute_tolerance = 1.0e-7
-    solver.relative_tolerance = 1.0e-7
+    solver.tolerance = 1.0e-6
     solver.max_iterations = 20_000
     spec.solver = solver
     return spec

@@ -127,7 +127,7 @@ def _signal(strain: ms.Strain, parameters: Mapping[str, JSONValue]) -> ms.Enviro
     )
 
     solver = ms.SignalSolveParameters()
-    solver.absolute_tolerance = 1.0e-12
+    solver.tolerance = 1.0e-10
     lattice = ms.Lattice(origin=(-40.0, -40.0, -1.0), shape=(80, 80, 3))
     return (
         ms.Chamber(lattice=lattice)

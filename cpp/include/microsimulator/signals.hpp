@@ -41,8 +41,9 @@ enum class SignalAdvectionKind : std::uint8_t {
 
 struct SignalSolveParameters {
   std::uint32_t max_iterations{10'000};
-  float absolute_tolerance{1.0e-7F};
-  float relative_tolerance{1.0e-5F};
+  // How fast a step may let the concentration of any site drift from the
+  // solution of its equation, in concentration per unit of time.
+  float tolerance{1.0e-6F};
 
   void validate() const;
 };
@@ -50,7 +51,8 @@ struct SignalSolveParameters {
 struct SignalSolveReport {
   bool converged{true};
   std::uint32_t iterations{0};
-  float residual_rms{0.0F};
+  // The largest residual of any site, in concentration.
+  float residual{0.0F};
   // The amount of each signal that entered the grid over the step through
   // each region of its boundaries, at [region * signal count + signal]. See
   // signal_boundary_amounts.

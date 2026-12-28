@@ -57,6 +57,22 @@ theorem FluidGrid.amount_nonneg {σ : Type*} {g : FluidGrid ℝ} {device : Devic
   unfold amount
   positivity
 
+/-- Where no concentration is of a size above `e`, the amount is at most what `e` would be. -/
+theorem FluidGrid.amount_le {σ : Type*} {g : FluidGrid ℝ} {device : Device σ}
+    (h_pos : ∀ a, 0 < g.h a) {c : g.FluidSite → ℝ} {b : ℕ → ℝ} {e : ℝ} (sites : ∀ i, |c i| ≤ e)
+    (tanks : ∀ j ∈ device.reservoirs.held, |b j| ≤ e) : g.amount device c b ≤
+      ((∏ a, g.h a) * Fintype.card g.FluidSite +
+        ∑ j ∈ device.reservoirs.held, (device.reservoirs.size j : ℝ)) * e := by
+  have V_nonneg := Finset.prod_nonneg fun a (_ : a ∈ Finset.univ) => (h_pos a).le
+  have fluid := mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun i (_ : i ∈ Finset.univ) =>
+    sites i) V_nonneg
+  have held := Finset.sum_le_sum fun j (mem : j ∈ device.reservoirs.held) =>
+    mul_le_mul_of_nonneg_left (tanks j mem) (NNReal.coe_nonneg (device.reservoirs.size j))
+  rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← mul_assoc] at fluid
+  rw [← Finset.sum_mul] at held
+  rw [add_mul]
+  exact add_le_add fluid held
+
 /-- The amount of a difference is no more than by way of a third. -/
 theorem FluidGrid.amount_sub_le {σ : Type*} {g : FluidGrid ℝ} {device : Device σ}
     (h_pos : ∀ a, 0 < g.h a) (c c' c'' : g.FluidSite → ℝ) (b b' b'' : ℕ → ℝ) :

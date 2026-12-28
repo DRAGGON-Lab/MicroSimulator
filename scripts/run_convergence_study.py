@@ -74,9 +74,7 @@ def build(level: int, held: bool, backend: BackendKind) -> tuple[ms.Model, ms.Si
         .carrying(nutrient, ms.Medium(diffusion=40.0, inlet=INLET, outlet=OUTLET, initial=INLET))
         .resolved_at((SPACING[0] * finer, SPACING[1] * finer, SPACING[2] * finer))
         .solving(
-            ms.SignalSolveParameters(
-                absolute_tolerance=1e-7 * precision, relative_tolerance=1e-5 * precision
-            )
+            ms.SignalSolveParameters(tolerance=1e-6 * precision)
         )
     )
     strain = (
@@ -132,8 +130,8 @@ def run(level: int, held: bool, backend: BackendKind, duration: float) -> Run:
         if report.signals is None:
             raise ValueError("the trap solved no signals")
         divisions += report.divisions
-        residual = max(residual, report.signals.residual_rms / dt)
-        left += report.signals.residual_rms
+        residual = max(residual, report.signals.residual / dt)
+        left += report.signals.residual
         # The grid of a layout has one layer of sites around the window. In the ports these are
         # fluid, and what they hold is the level that the window's own sites meet there.
         levels = model.field(nutrient)

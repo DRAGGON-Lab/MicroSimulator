@@ -95,14 +95,16 @@ def test_a_feed_and_an_overflow_make_a_chemostat() -> None:
     assert model.last_step.reservoirs[0][0] > 1.4
 
 
-def test_the_least_feed_washes_a_loop_out() -> None:
+@pytest.mark.parametrize("steps", [40, 1_000])
+def test_the_least_feed_washes_a_loop_out(steps: int) -> None:
     # What a slow feed of fresh liquid brings in runs over, and takes dye along.
+    # In a short step that is little, and a solve still has to see it.
     volume = 4.0e3
     feed = 5.0e-5 * _FLOW
     model = _loop([ms.Reservoir("tank", volume, initial={_DYE: 1.0}, feed_flow=feed)], initial=1.0)
     start = volume + _device_amount(model)
-    for _ in range(40):
-        model.step(0.5)
+    for _ in range(steps):
+        model.step(20.0 / steps)
     (levels,) = model.last_step.reservoirs
     lost = start - levels[0] * volume - _device_amount(model)
     assert math.isclose(lost, feed * 20.0, rel_tol=0.05), lost / (feed * 20.0)

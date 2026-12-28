@@ -80,9 +80,9 @@ class MetalBackend final : public ComputeBackend {
       signals_implicit_residual_pipeline_ =
           make_pipeline(device_, signals, @"implicit_residual_terms");
       signals_begin_change_pipeline_ = make_pipeline(device_, signals, @"begin_signal_change");
-      signals_square_pipeline_ = make_pipeline(device_, signals, @"signal_square_terms");
+      signals_size_pipeline_ = make_pipeline(device_, signals, @"signal_size_terms");
       signals_sweep_check_pipeline_ = make_pipeline(device_, signals, @"signal_sweep_check");
-      signals_reduce_pipeline_ = make_pipeline(device_, signals, @"reduce_signal_sum_pairs");
+      signals_reduce_pipeline_ = make_pipeline(device_, signals, @"reduce_signal_max_pairs");
       signal_gate_open_.zero(device_, sizeof(std::uint32_t), "signal gate");
       signal_sweep_state_.reserve(device_, sizeof(MetalSweepState), "signal sweep state");
 
@@ -447,7 +447,7 @@ class MetalBackend final : public ComputeBackend {
     return grid_statics_;
   }
 
-  // Encodes the sum of the first `element_count` terms. Its dispatches do
+  // Encodes the largest of the first `element_count` terms. Its dispatches do
   // nothing while `gate` holds a nonzero value.
   id<MTLBuffer> encode_signal_reduction(id<MTLComputeCommandEncoder> encoder,
                                         std::uint32_t element_count, id<MTLBuffer> gate) {
@@ -493,7 +493,7 @@ class MetalBackend final : public ComputeBackend {
     [encoder setBuffer:signal_diffusion_share_ offset:0 atIndex:first + 14];
   }
 
-  // Encodes the sum of an iterate's squared residuals, which does nothing
+  // Encodes the largest size of an iterate's residuals, which does nothing
   // while `gate` holds a nonzero value, and returns the buffer that holds it.
   id<MTLBuffer> encode_signal_residual(id<MTLComputeCommandEncoder> encoder, id<MTLBuffer> levels,
                                        id<MTLBuffer> current, id<MTLBuffer> right_hand_side,
@@ -510,10 +510,9 @@ class MetalBackend final : public ComputeBackend {
     return encode_signal_reduction(encoder, grid_statics_.fluid_level_count(), gate);
   }
 
-  // The root mean square over the grid's levels of the terms whose sum
-  // `encode` encodes.
+  // The largest of the terms whose reduction `encode` encodes.
   template <typename Encode>
-  [[nodiscard]] float signal_rms(const Encode& encode) {
+  [[nodiscard]] float signal_size(const Encode& encode) {
     if (grid_statics_.fluid_level_count() == 0) {
       return 0.0F;
     }
@@ -526,8 +525,7 @@ class MetalBackend final : public ComputeBackend {
       const id<MTLBuffer> reduction = encode(encoder);
       [encoder endEncoding];
       wait_for_command(command_buffer, "Metal signal norm failed");
-      return std::sqrt(*static_cast<const float*>(reduction.contents) /
-                       static_cast<float>(grid_statics_.level_count));
+      return *static_cast<const float*>(reduction.contents);
     }
   }
 
@@ -545,9 +543,9 @@ class MetalBackend final : public ComputeBackend {
     }
     signal_solve_a_.zero(device_, statics.level_count * sizeof(float), "signal solve");
     id<MTLBuffer> current = signal_solve_a_;
-    // Encodes one Jacobi sweep from `from` into `to` and its residual terms'
-    // sum, all skipped once the batch is finished. Returns the buffer that
-    // holds the sum.
+    // Encodes one Jacobi sweep from `from` into `to` and its largest residual,
+    // all skipped once the batch is finished. Returns the buffer that holds
+    // the residual.
     const auto encode_sweep = [&](id<MTLComputeCommandEncoder> encoder, id<MTLBuffer> from,
                                   id<MTLBuffer> to) {
       [encoder setBuffer:from offset:0 atIndex:0];
@@ -562,10 +560,22 @@ class MetalBackend final : public ComputeBackend {
       dispatch(encoder, signals_implicit_jacobi_pipeline_, fluid_level_count);
       return encode_signal_residual(encoder, levels, to, right_hand_side, dt, signal_sweep_state_);
     };
+    const auto field_size = [&](id<MTLBuffer> field) {
+      return signal_size([&](id<MTLComputeCommandEncoder> encoder) {
+        [encoder setBuffer:field offset:0 atIndex:0];
+        [encoder setBuffer:signal_solve_terms_ offset:0 atIndex:1];
+        [encoder setBytes:&fluid_level_count length:sizeof(fluid_level_count) atIndex:2];
+        [encoder setBuffer:signal_fluid_sites_ offset:0 atIndex:3];
+        [encoder setBytes:&statics.fluid_count length:sizeof(statics.fluid_count) atIndex:4];
+        [encoder setBytes:&statics.shape.sites length:sizeof(statics.shape.sites) atIndex:5];
+        dispatch(encoder, signals_size_pipeline_, fluid_level_count);
+        return encode_signal_reduction(encoder, fluid_level_count, signal_gate_open_);
+      });
+    };
     const detail::SignalJacobiOperations operations{
-        .initial_residual_rms =
+        .initial_residual =
             [&] {
-              return signal_rms([&](id<MTLComputeCommandEncoder> encoder) {
+              return signal_size([&](id<MTLComputeCommandEncoder> encoder) {
                 [encoder setBuffer:levels offset:0 atIndex:0];
                 [encoder setBuffer:right_hand_side offset:0 atIndex:1];
                 [encoder setBuffer:signal_diffusion_ offset:0 atIndex:3];
@@ -576,23 +586,8 @@ class MetalBackend final : public ComputeBackend {
                                               signal_gate_open_);
               });
             },
-        .right_hand_side_rms =
-            [&] {
-              return signal_rms([&](id<MTLComputeCommandEncoder> encoder) {
-                [encoder setBuffer:right_hand_side offset:0 atIndex:0];
-                [encoder setBuffer:signal_solve_terms_ offset:0 atIndex:1];
-                [encoder setBytes:&fluid_level_count length:sizeof(fluid_level_count) atIndex:2];
-                [encoder setBuffer:signal_fluid_sites_ offset:0 atIndex:3];
-                [encoder setBytes:&statics.fluid_count
-                           length:sizeof(statics.fluid_count)
-                          atIndex:4];
-                [encoder setBytes:&statics.shape.sites
-                           length:sizeof(statics.shape.sites)
-                          atIndex:5];
-                dispatch(encoder, signals_square_pipeline_, fluid_level_count);
-                return encode_signal_reduction(encoder, fluid_level_count, signal_gate_open_);
-              });
-            },
+        .right_hand_side_size = [&] { return field_size(right_hand_side); },
+        .level_size = [&] { return field_size(levels); },
         .operator_scale = grid.layout().implicit_operator_scale(dt),
         .begin_sweeps = [&] { *static_cast<std::uint32_t*>(error.contents) = 0; },
         .sweep_batch =
@@ -618,10 +613,7 @@ class MetalBackend final : public ComputeBackend {
                   [encoder setBuffer:error offset:0 atIndex:1];
                   [encoder setBuffer:signal_sweep_state_ offset:0 atIndex:2];
                   [encoder setBytes:&threshold length:sizeof(threshold) atIndex:3];
-                  [encoder setBytes:&statics.level_count
-                             length:sizeof(statics.level_count)
-                            atIndex:4];
-                  [encoder setBytes:&fluid_level_count length:sizeof(fluid_level_count) atIndex:5];
+                  [encoder setBytes:&fluid_level_count length:sizeof(fluid_level_count) atIndex:4];
                   dispatch(encoder, signals_sweep_check_pipeline_, 1);
                 }
                 [encoder endEncoding];
@@ -630,13 +622,13 @@ class MetalBackend final : public ComputeBackend {
               current = iterates[state->iterations];
               return detail::SignalSweepBatch{
                   .iterations = state->iterations,
-                  .residual_rms = state->residual_rms,
+                  .residual = state->residual,
                   .valid = state->invalid == 0,
               };
             },
         .batch = signal_sweep_batch,
     };
-    const auto report = detail::solve_signal_jacobi(operations, grid.spec().solver);
+    const auto report = detail::solve_signal_jacobi(operations, grid.spec().solver, dt);
     if (!report.converged) {
       throw std::runtime_error(
           signal_solve_failure("Metal implicit signal solve", grid.spec(), report.iterations));
@@ -653,7 +645,7 @@ class MetalBackend final : public ComputeBackend {
   id<MTLComputePipelineState> signals_implicit_jacobi_pipeline_{nil};
   id<MTLComputePipelineState> signals_implicit_residual_pipeline_{nil};
   id<MTLComputePipelineState> signals_begin_change_pipeline_{nil};
-  id<MTLComputePipelineState> signals_square_pipeline_{nil};
+  id<MTLComputePipelineState> signals_size_pipeline_{nil};
   id<MTLComputePipelineState> signals_reduce_pipeline_{nil};
   id<MTLComputePipelineState> signals_sweep_check_pipeline_{nil};
   // A gate that is always open, and the progress of a batch of sweeps.

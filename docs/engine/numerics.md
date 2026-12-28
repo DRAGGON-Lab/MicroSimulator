@@ -18,7 +18,7 @@ Over a short run, this means that cell counts and lineages should be identical a
 
 The engine stores the state of a model in single precision, which carries about seven decimal digits. Most calculations use the same precision, because it is fast on every GPU and the remaining errors are usually much larger. Solving for the [flow](flow.md) is an exception. Small rounding errors can accumulate over the many iterations of a flow solve, so those solvers use higher precision where they need it and round the final velocities to single precision.
 
-Single precision limits how small a solver tolerance can usefully be. A concentration near 10 can only be represented to within about $10^{-6}$, so asking a solver to reduce its error below that level asks for digits that cannot be stored. The biopixel example, which has nutrient at this concentration on a fine grid, uses an absolute tolerance of $10^{-5}$ for this reason. If a flow or transport solve fails to reach its tolerance, the engine reports an error and does not continue with the unfinished result.
+Single precision limits how small a solver tolerance can usefully be. A concentration near 10 can only be represented to within about $10^{-6}$, so asking a solver to reduce its error below that level asks for digits that cannot be stored. The solve for the [signals](transport.md#the-implicit-solve) raises such a tolerance to what single precision can reach. If a flow or transport solve fails to reach its tolerance, the engine reports an error and does not continue with the unfinished result.
 
 ## Judging accuracy
 

@@ -205,8 +205,8 @@ __device__ inline GridFaceState grid_face_state(SignalGridShapeGpu shape,
 }
 
 // Writes the squares of a field's fluid levels, one term per fluid level.
-void launch_signal_square_terms(const float* input, float* terms, const SignalOperatorGpu& grid,
-                                cudaStream_t stream);
+void launch_signal_size_terms(const float* input, float* terms, const SignalOperatorGpu& grid,
+                              cudaStream_t stream);
 // Adds to `change`, which holds what the cells add over the step, what upwind
 // transport and the reaction do to the grid's levels over it. The sum is the
 // right-hand side of the implicit step for the change of the levels.
@@ -218,7 +218,7 @@ void launch_signal_implicit_jacobi(const float* current, float* output,
                                    const float* right_hand_side, const SignalOperatorGpu& grid,
                                    std::uint32_t* error, cudaStream_t stream,
                                    const std::uint32_t* gate = nullptr);
-// Writes one sum of squared residuals per tile of fluid levels.
+// Writes the largest size of a residual per tile of fluid levels.
 void launch_signal_implicit_residual_terms(const float* current, const float* right_hand_side,
                                            float* terms, const SignalOperatorGpu& grid,
                                            cudaStream_t stream,
@@ -230,7 +230,7 @@ inline constexpr std::uint32_t signal_group_limit = 7 * signal_tile - 1;
 inline std::uint32_t signal_tiles(std::uint32_t count) {
   return count == 0 ? 0 : 1 + (count - 1) / signal_tile;
 }
-void launch_reduce_sum_pairs(const float* input, float* output, std::uint32_t element_count,
+void launch_reduce_max_pairs(const float* input, float* output, std::uint32_t element_count,
                              cudaStream_t stream, const std::uint32_t* gate = nullptr);
 
 // Progress of a batch of implicit signal sweeps on the device. Sweeps after
@@ -238,7 +238,7 @@ void launch_reduce_sum_pairs(const float* input, float* output, std::uint32_t el
 struct SignalSweepStateGpu {
   std::uint32_t done;
   std::uint32_t iterations;
-  float residual_rms;
+  float residual;
   std::uint32_t invalid;
   float threshold;
 };
@@ -246,15 +246,14 @@ struct SignalSweepStateGpu {
 void launch_signal_grouped(const float* current, float* first, float* second,
                            const float* right_hand_side, const SignalOperatorGpu& grid,
                            std::uint32_t* error, SignalSweepStateGpu* state, float threshold,
-                           std::uint32_t level_count, std::uint32_t sweeps, cudaStream_t stream);
+                           std::uint32_t sweeps, cudaStream_t stream);
 
-// Reduce up to signal_tile remaining partial sums and finish the
-// batch when its residual RMS is within `threshold`, is not finite, or the
+// Reduce up to signal_tile remaining partial maxima and finish the
+// batch when its largest residual is within `threshold`, is not finite, or the
 // sweep was invalid. A Jacobi kernel, residual kernel, or reduction given
 // `&state->done` as its gate does nothing once the batch is finished.
 void launch_signal_sweep_check(const float* reduction, unsigned partial_count,
                                const std::uint32_t* error, SignalSweepStateGpu* state,
-                               std::uint32_t level_count, std::uint32_t fluid_level_count,
-                               cudaStream_t stream);
+                               std::uint32_t fluid_level_count, cudaStream_t stream);
 
 }  // namespace microsimulator::cuda

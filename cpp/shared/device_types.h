@@ -337,6 +337,6 @@ struct FlowDriftData {
 struct SignalSweepState {
   uint done;
   uint iterations;
-  float residual_rms;
+  float residual;
   uint invalid;
 };

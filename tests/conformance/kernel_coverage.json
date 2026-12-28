@@ -36,14 +36,14 @@
     "dilution": [],
     "transport_step": [
       "add_signal_change", "begin_signal_change", "implicit_jacobi", "implicit_residual_terms",
-      "reduce_signal_sum_pairs", "reduce_sum_pairs",
-      "signal_grouped", "signal_implicit_residual_terms", "signal_square_terms",
+      "reduce_signal_max_pairs", "reduce_max_pairs",
+      "signal_grouped", "signal_implicit_residual_terms", "signal_size_terms",
       "signal_sweep_check"
     ],
     "transport_step_by_sweeps": [
       "add_signal_change", "begin_signal_change", "implicit_jacobi", "implicit_residual_terms",
-      "reduce_signal_sum_pairs", "reduce_sum_pairs",
-      "signal_implicit_jacobi", "signal_implicit_residual_terms", "signal_square_terms",
+      "reduce_signal_max_pairs", "reduce_max_pairs",
+      "signal_implicit_jacobi", "signal_implicit_residual_terms", "signal_size_terms",
       "signal_sweep_check"
     ]
   },

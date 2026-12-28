@@ -136,14 +136,12 @@ class GridShape:
 
 class SignalSolveParameters:
     max_iterations: int
-    absolute_tolerance: float
-    relative_tolerance: float
+    tolerance: float
 
     def __init__(
         self,
         max_iterations: int = 10000,
-        absolute_tolerance: float = 1.0e-7,
-        relative_tolerance: float = 1.0e-5,
+        tolerance: float = 1.0e-6,
     ) -> None: ...
     def validate(self) -> None: ...
 
@@ -153,7 +151,7 @@ class SignalSolveReport:
     @property
     def iterations(self) -> int: ...
     @property
-    def residual_rms(self) -> float: ...
+    def residual(self) -> float: ...
     @property
     def boundary_amounts(self) -> list[float]: ...
 

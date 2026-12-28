@@ -1503,13 +1503,11 @@
                   "maximum": 4294967295,
                   "default": 10000
                 },
-                "absoluteTolerance": {
+                "tolerance": {
+                  "description": "How fast a solve may let the concentration of a site drift from the solution of its equation, in concentration per time unit.",
                   "$ref": "#/$defs/real",
-                  "default": 1e-07
-                },
-                "relativeTolerance": {
-                  "$ref": "#/$defs/real",
-                  "default": 1e-05
+                  "exclusiveMinimum": 0,
+                  "default": 1e-06
                 }
               },
               "additionalProperties": false,

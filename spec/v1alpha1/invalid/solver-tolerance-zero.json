@@ -8,8 +8,7 @@
     "numerics": {
       "signals": {
         "solver": {
-          "absoluteTolerance": 0,
-          "relativeTolerance": 0
+          "tolerance": 0
         }
       }
     }
