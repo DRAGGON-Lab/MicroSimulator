@@ -25,10 +25,6 @@ open Document
 
 variable {model : Model} {start : model.State} {limits : model.Limits} {reach T : ℝ}
 
-variable (model) in
-/-- **The cells of a document are alone** if it states no signals and no ports. -/
-def isLone : Bool := decide (model.names.signals = 0) && decide (model.numbers = ∅)
-
 /-- There are no signals. -/
 theorem isEmpty_of_isLone (lone : model.isLone) : IsEmpty (Fin model.names.signals) := by
   simp only [isLone, Bool.and_eq_true, decide_eq_true_eq] at lone
@@ -42,7 +38,7 @@ theorem flowOf_of_isLone (sound : model.isSound) (lone : model.isLone) (s : Sens
     have enabled := enabled_of_answers answers
     have forces : model.answersForces := by
       simp only [isSound, Bool.and_eq_true] at sound
-      exact sound.1.2
+      exact sound.1.1.2
     simp [answersForces, enabled, lone.2] at forces
   have none : model.pushes P = 0 := by
     have : IsEmpty model.numbers := by

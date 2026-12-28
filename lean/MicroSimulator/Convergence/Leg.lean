@@ -54,7 +54,7 @@ def Record.Keeps {g : FluidGrid ℝ} {alike : Alike limits (reach + 1) start}
       ∀ k, g.off model.device o (record.c n k) (record.b n k) (motion.c (n * Δt) k).fst ≤ ε
 
 /-- **Runs from near moments stay near the solution** from the state. -/
-theorem exists_keeps (plain : model.IsPlain)
+theorem exists_keeps (sound : model.isSound) (covered : model.isCovered)
     (inRange : InRange limits reach start) (T_pos : 0 < T) {motion : MotionFrom start}
     (solves : model.coupled.IsSolution T start motion) {H G α D₁ : ℝ} (H_pos : 0 < H)
     (α_pos : 0 < α) (wider : InRange limits (reach + 1) start) :
@@ -71,7 +71,7 @@ theorem exists_keeps (plain : model.IsPlain)
   by_cases lone : model.isLone
   · have none := isEmpty_of_isLone lone
     refine ⟨0, fun {P} holds ε ε_pos => ?_⟩
-    obtain ⟨d₀, d₀_pos, near⟩ := exists_lone_run_near plain.sound lone wider T_pos.le solves ε_pos
+    obtain ⟨d₀, d₀_pos, near⟩ := exists_lone_run_near sound lone wider T_pos.le solves ε_pos
     filter_upwards [Moment.eventually_exists_alike inRange wider (holds.and near)
       (lt_min d₀_pos ε_pos), Moment.eventually_d_lt d₀_pos]
       with now ⟨alike, same, ⟨holds, near⟩, _, clock, numbers, chances⟩ ⟨_, d_lt⟩
@@ -81,7 +81,7 @@ theorem exists_keeps (plain : model.IsPlain)
     rw [Subsingleton.elim (record.hear n - heardOf motion (n * now.Δt)) 0, norm_zero]
     exact ε_pos.le
   obtain ⟨R₀, near⟩ :=
-    exists_run_near_signals plain.sound plain.covered (plain.faces lone) wider T_pos solves
+    exists_run_near_signals sound covered (faces_of_isSound sound lone) wider T_pos solves
       (G := G) (D₁ := D₁) H_pos α_pos
   refine ⟨R₀, fun {P} holds ε ε_pos => ?_⟩
   obtain ⟨d₀, d₀_pos, near⟩ := near ε ε_pos
@@ -166,7 +166,7 @@ section Near
 
 /-- **The ends of stretches that take nearly the time `t`** come near the state that the solution
 has then. -/
-private theorem Leg.tendsto_last (plain : model.IsPlain)
+private theorem Leg.tendsto_last (sound : model.isSound) (covered : model.isCovered)
     (inRange : InRange limits reach start) {H G R α D₁ t : ℝ} (t_mem : t ∈ Icc 0 T)
     (keeps : ∀ ε > 0, ∀ᶠ now in Moment.near limits start,
       ∃ alike : Alike limits (reach + 1) start, now.state = alike.state ∧ True ∧
@@ -181,8 +181,6 @@ private theorem Leg.tendsto_last (plain : model.IsPlain)
         (Moment.near limits (advance start t)) := by
   classical
   have T_nonneg : 0 ≤ T := t_mem.1.trans t_mem.2
-  have sound := plain.sound
-  have covered := plain.covered
   have solves := isSolution_solutionOf sound covered inRange T_nonneg
   obtain ⟨cells_eq, signals_eq⟩ := advance_parts sound covered inRange solves t_mem
   obtain ⟨c_continuous, z_continuous⟩ := continuousOn_solution inRange T_nonneg solves
@@ -357,7 +355,8 @@ private theorem Leg.tendsto_last (plain : model.IsPlain)
 /-- **Stretches of runs from near moments follow the solution.** At each step every cell is nearly
 as far past each cause as it is in the solution. If a stretch takes nearly the time `t`, it ends
 near the state that the solution has then. -/
-theorem Leg.exists_near (plain : model.IsPlain) (inRange : InRange limits reach start)
+theorem Leg.exists_near (sound : model.isSound) (covered : model.isCovered)
+    (inRange : InRange limits reach start)
     (T_pos : 0 < T) (draws : Draws model.names.Chance) {H G α D₁ : ℝ} (H_pos : 0 < H)
     (α_pos : 0 < α) :
     ∃ R₀, ∀ R ≥ R₀,
@@ -373,11 +372,9 @@ theorem Leg.exists_near (plain : model.IsPlain) (inRange : InRange limits reach 
             leg.last ∈ V := by
   have T_nonneg := T_pos.le
   have wider : InRange limits (reach + 1) start := inRange.mono (by linarith)
-  have sound := plain.sound
-  have covered := plain.covered
   have solves := isSolution_solutionOf sound covered inRange T_nonneg
   set motion := solutionOf start T
-  obtain ⟨R₀, keeps⟩ := exists_keeps plain inRange T_pos solves (G := G) (D₁ := D₁)
+  obtain ⟨R₀, keeps⟩ := exists_keeps sound covered inRange T_pos solves (G := G) (D₁ := D₁)
     H_pos α_pos wider
   refine ⟨R₀, fun R R_ge => ⟨fun γ γ_pos => ?_, fun t t_mem V V_mem => ?_⟩⟩
   · obtain ⟨ε, ε_pos, near⟩ := exists_excess_near sound covered wider T_nonneg solves draws
@@ -394,7 +391,7 @@ theorem Leg.exists_near (plain : model.IsPlain) (inRange : InRange limits reach 
       lasts n le_rfl
     exact near chances _ time _ _ hears cells i cause
   · obtain ⟨F, F_mem, G', G'_mem, inside⟩ := mem_inf_iff_superset.mp
-      (tendsto_last (H := H) (G := G) (α := α) (D₁ := D₁) (R := R) plain inRange t_mem
+      (tendsto_last (H := H) (G := G) (α := α) (D₁ := D₁) (R := R) sound covered inRange t_mem
         (fun ε ε_pos => (keeps (P := fun _ => True) (.of_forall fun _ => trivial) ε ε_pos).mono
           fun now keeps => by
             obtain ⟨alike, same, _, clock, chances, keeps⟩ := keeps

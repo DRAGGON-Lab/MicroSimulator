@@ -1,0 +1,63 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "pillars-that-touch"
+  },
+  "spec": {
+    "strains": [
+      {
+        "name": "cell"
+      }
+    ],
+    "environment": {
+      "device": {
+        "type": "Chamber",
+        "lattice": {
+          "shape": [
+            20,
+            20,
+            4
+          ]
+        },
+        "wallsBlockSignals": true,
+        "ports": [
+          {
+            "side": "XLower",
+            "speed": 5
+          },
+          {
+            "side": "XUpper",
+            "pressure": 0
+          }
+        ],
+        "cylinders": [
+          {
+            "center": [
+              8,
+              10,
+              2
+            ],
+            "radius": 3,
+            "halfHeight": 4
+          },
+          {
+            "center": [
+              14,
+              10,
+              2
+            ],
+            "radius": 3,
+            "halfHeight": 4
+          }
+        ]
+      },
+      "media": [
+        {
+          "signal": "S",
+          "diffusion": 10
+        }
+      ]
+    }
+  }
+}

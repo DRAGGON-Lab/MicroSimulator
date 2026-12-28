@@ -9,22 +9,16 @@ public import MicroSimulator.Flow.Stokes.Blocks /- Blocks, exists_corner -/
 # Snug chambers
 
 A run is compared with the weak flow of the model in a device that is fit for it, `Device.IsFit`.
-This module decides it for the device of a document, `Shape.facesOneWay`, by arithmetic on the
-bounds of its walls and ports.
+This module proves it for the device of a document whose walls face one way, `Shape.facesOneWay`,
+which the check of the document decides.
 
 The fluid of a chamber is a box without the boxes and the cylinders of its walls, and behind each
 port it is taken to go on along the axis of the port. Without the cylinders that is a region made of
-`Blocks`. The check asks at each of its corners that moving along an axis leads into the fluid from
-one side at most, so no wall is without thickness and no two walls touch in an edge alone. A
-cylinder has to stand apart from the others, and across its width the blocks look the same,
-`Round.Stands`.
+`Blocks`, and what is checked at its corners holds at every place. `Round` finds the directions that
+lead out of the fluid at a cylinder.
 
-Beside a port the fluid may go straight through, `Lattice.IsStraight`. Then the port is as wide as
-the channel that it ends. A port that is narrower stands in a frame, `Lattice.HasFrame`. Seen along
-the axis of the port, the fluid right before it is a region of blocks as well, `Lattice.across`, and
-the check asks at the corners of that region that moving outward from an edge of the port leads into
-no fluid. So there the port ends in the wall or at the side of the channel. No cylinder reaches a
-narrow port.
+At a straight port, `Lattice.IsStraight`, the direction runs along the port. A port that is narrower
+stands in a frame, `Lattice.HasFrame`, and `GivesWay` lays a plate there.
 
 A dish is convex and has no ports, and at its walls what goes away from its middle leads out.
 -/
@@ -39,16 +33,6 @@ open Document
 
 namespace Block
 
-/-- All places up to a number along an axis. -/
-def upTo (i : Fin 3) (c : ℚ) : Block where
-  low _ := none
-  high j := if j = i then some c else none
-
-/-- All places from a number on. -/
-def onward (i : Fin 3) (c : ℚ) : Block where
-  low j := if j = i then some c else none
-  high _ := none
-
 /-- A place in the first. -/
 theorem mem_full_upTo {i : Fin 3} {c : ℚ} {x : ℝ³} : x ∈ (upTo i c).full ↔ x i ≤ c := by
   simp [full, upTo]
@@ -62,22 +46,6 @@ end Block
 /-! ### What the walls take from a chamber -/
 
 namespace Document.Wall
-
-/-- **The closed boxes that a wall takes** from the fluid. The ends of a cylinder that holds the
-fluid are two. -/
-def solids : Wall → List Block
-  | .plane .. | .sphere .. | .cylinder _ _ _ false => []
-  | .box center half true => (List.finRange 3).flatMap fun i =>
-      [.upTo i (center i - half i), .onward i (center i + half i)]
-  | .box center half false =>
-      [⟨fun i => some (center i - half i), fun i => some (center i + half i)⟩]
-  | .cylinder center _ halfHeight true =>
-      [.upTo 2 (center 2 - halfHeight), .onward 2 (center 2 + halfHeight)]
-
-/-- **The round bodies that it takes.** -/
-def rounds : Wall → List Round
-  | .cylinder center radius halfHeight holdsCells => [⟨center, radius, halfHeight, holdsCells⟩]
-  | _ => []
 
 variable {device : Device ℕ}
 
@@ -176,107 +144,6 @@ end Document.Wall
 namespace Document.Lattice
 
 variable (lattice : Lattice) {names : Vocabulary}
-
-/-- What a port opens within the box of the lattice, along each axis. -/
-def clip (port : Port names) (i : Fin 3) : ℚ × ℚ :=
-  (max (lattice.bottom i) (lattice.opening port i).1,
-    min (lattice.top i) (lattice.opening port i).2)
-
-/-- **Where the fluid goes on behind a port**: straight along the axis of the port. -/
-def door (port : Port names) : Block where
-  low i := if i = port.side.axis then if port.side.upper then some (lattice.bottom i) else none
-    else some (lattice.clip port i).1
-  high i := if i = port.side.axis then if port.side.upper then none else some (lattice.top i)
-    else some (lattice.clip port i).2
-
-/-- A solid that touches the box of the lattice. -/
-def Meets (solid : Block) : Prop :=
-  ∀ i, (∀ c ∈ solid.low i, c < lattice.top i) ∧ ∀ c ∈ solid.high i, lattice.bottom i < c
-
-instance (solid : Block) : Decidable (lattice.Meets solid) := inferInstanceAs (Decidable (∀ _, _))
-
-/-- A solid that reaches a side of the box goes on behind it. -/
-def stretch (solid : Block) : Block where
-  low i := (solid.low i).filter (lattice.bottom i < ·)
-  high i := (solid.high i).filter (· < lattice.top i)
-
-/-- **The fluid of a chamber**, which goes on behind its ports. -/
-def blocks (ports : List (Port names)) (solids : List Block) : Blocks where
-  rooms := ⟨fun i => some (lattice.bottom i), fun i => some (lattice.top i)⟩ ::
-    ports.map lattice.door
-  solids := (solids.filter (lattice.Meets ·)).map lattice.stretch
-
-/-- **Every wall faces one way along each axis**, at the corners of the blocks. -/
-def FacesOneWay (ports : List (Port names)) (solids : List Block) : Prop :=
-  ∀ a ∈ (lattice.blocks ports solids).cuts 0, ∀ b ∈ (lattice.blocks ports solids).cuts 1,
-    ∀ c ∈ (lattice.blocks ports solids).cuts 2, ∀ i,
-      (lattice.blocks ports solids).KeepsAt ![a, b, c] i true ∨
-        (lattice.blocks ports solids).KeepsAt ![a, b, c] i false
-
-instance (ports : List (Port names)) (solids : List Block) :
-    Decidable (lattice.FacesOneWay ports solids) := inferInstanceAs (Decidable (∀ _, _))
-
-/-- **The cylinders stand apart**, each so that some direction leads out of the fluid at each of its
-places. -/
-def StandApart (ports : List (Port names)) (solids : List Block) (rounds : List Round) : Prop :=
-  rounds.Pairwise Round.Apart ∧ ∀ round ∈ rounds, round.Stands (lattice.blocks ports solids)
-
-instance (ports : List (Port names)) (solids : List Block) (rounds : List Round) :
-    Decidable (lattice.StandApart ports solids rounds) := inferInstanceAs (Decidable (_ ∧ _))
-
-/-- The number at which a port stands along its axis. -/
-def level (port : Port names) : ℚ :=
-  if port.side.upper then lattice.top port.side.axis else lattice.bottom port.side.axis
-
-/-- **The fluid goes straight through a port**, at the corners of the blocks. A cylinder that
-reaches the port runs straight through it. -/
-def IsStraight (ports : List (Port names)) (solids : List Block) (rounds : List Round)
-    (port : Port names) : Prop :=
-  (∀ a ∈ (lattice.blocks ports solids).cuts 0, ∀ b ∈ (lattice.blocks ports solids).cuts 1,
-    ∀ c ∈ (lattice.blocks ports solids).cuts 2,
-      (∀ i, (lattice.clip port i).1 ≤ ![a, b, c] i ∧ ![a, b, c] i ≤ (lattice.clip port i).2) →
-        ∀ up, (lattice.blocks ports solids).KeepsAt ![a, b, c] port.side.axis up) ∧
-    ∀ round ∈ rounds, round.Misses (fun i => (lattice.clip port i).1)
-        (fun i => (lattice.clip port i).2) ∨
-      port.side.axis = 2 ∧ round.Passes (lattice.blocks ports solids) (lattice.level port)
-
-instance (ports : List (Port names)) (solids : List Block) (rounds : List Round)
-    (port : Port names) : Decidable (lattice.IsStraight ports solids rounds port) :=
-  inferInstanceAs (Decidable (_ ∧ _))
-
-/-- **The fluid right before a port**, seen along its axis. An empty room marks the port. -/
-def across (ports : List (Port names)) (solids : List Block) (port : Port names) : Blocks where
-  rooms := [⟨fun i => if i = port.side.axis then none else some (lattice.bottom i),
-      fun i => if i = port.side.axis then none else some (lattice.top i)⟩,
-    ⟨fun i => some (lattice.clip port i).1, fun i => some (lattice.clip port i).2⟩]
-  solids := ((lattice.blocks ports solids).solids.filter fun solid =>
-      decide ((∀ c ∈ solid.low port.side.axis, c ≤ lattice.level port) ∧
-        ∀ c ∈ solid.high port.side.axis, lattice.level port ≤ c)).map fun solid =>
-    ⟨fun i => if i = port.side.axis then none else solid.low i,
-      fun i => if i = port.side.axis then none else solid.high i⟩
-
-/-- **A port has a frame**: it opens some of the side, and outward from its edges nothing leads into
-the fluid, at the corners of what is before it. No cylinder reaches it. -/
-def HasFrame (ports : List (Port names)) (solids : List Block) (rounds : List Round)
-    (port : Port names) : Prop :=
-  (∀ i, i ≠ port.side.axis → (lattice.clip port i).1 < (lattice.clip port i).2) ∧
-    (∀ a ∈ (lattice.across ports solids port).cuts 0,
-      ∀ b ∈ (lattice.across ports solids port).cuts 1,
-        ∀ c ∈ (lattice.across ports solids port).cuts 2,
-          (∀ i, (lattice.clip port i).1 ≤ ![a, b, c] i ∧ ![a, b, c] i ≤ (lattice.clip port i).2) →
-            ∀ i, i ≠ port.side.axis →
-              ((lattice.across ports solids port).KeepsAt ![a, b, c] i true ∨
-                (lattice.across ports solids port).KeepsAt ![a, b, c] i false) ∧
-              (![a, b, c] i = (lattice.clip port i).2 →
-                (lattice.across ports solids port).KeepsAt ![a, b, c] i true) ∧
-              (![a, b, c] i = (lattice.clip port i).1 →
-                (lattice.across ports solids port).KeepsAt ![a, b, c] i false)) ∧
-      ∀ round ∈ rounds, round.holds = false ∧
-        round.Misses (fun i => (lattice.clip port i).1) fun i => (lattice.clip port i).2
-
-instance (ports : List (Port names)) (solids : List Block) (rounds : List Round)
-    (port : Port names) : Decidable (lattice.HasFrame ports solids rounds port) :=
-  inferInstanceAs (Decidable (_ ∧ _ ∧ _))
 
 /-! ### It is what the device is -/
 
@@ -752,55 +619,19 @@ private theorem inward (apart : ∀ n m, n ≠ m →
       split_ifs at this
       exacts [this.2.false, this.1.false]
 
-/-- **At each place of a wall some direction leads out of the fluid**, and it runs along a port that
-is there, if the fluid goes straight through. -/
+omit is in
+/-- **At each place some direction leads out of the fluid**, and it runs along a port that is there,
+if the fluid goes straight through. -/
 private theorem exists_leadsOut (faces : lattice.FacesOneWay ports solids)
-    (stand : lattice.StandApart ports solids rounds) {x : ℝ³} (x_mem : x ∈ closure device.wall) :
+    (stand : lattice.StandWell ports solids rounds) (x : ℝ³) :
     ∃ v, LeadsOut (lattice.reach ports solids rounds) x v ∧
       ∀ port ∈ ports, lattice.IsStraight ports solids rounds port → x ∈ lattice.rectangle port →
         v port.side.axis = 0 := by
   by_cases round : ∃ round ∈ rounds, x ∈ round.body
   · obtain ⟨round, mem, x_body⟩ := round
-    have stands := stand.2 round mem
-    have side : round.away x ≤ (round.radius : ℚ) := by
-      by_cases holds : round.holds
-      · have fluid : device.Ω ⊆ {y | round.away y ≤ (round.radius : ℚ)} := fun y y_mem => by
-          rw [is.Ω_eq] at y_mem
-          have := y_mem.2.2 round mem
-          simp only [Round.body, holds, ite_true, mem_ofPred_eq, not_le] at this
-          exact this.le
-        exact closure_minimal fluid (isClosed_le Round.continuous_away continuous_const)
-          (Device.closure_wall_subset x_mem)
-      · rw [Round.body, ite_eq_right holds] at x_body
-        exact x_body.1
-    obtain ⟨v, out, rests⟩ := round.exists_leadsOut stands x_body side
-    refine ⟨v, out.congr ?_, fun port _ straight x_port => ?_⟩
-    · -- no other cylinder is near
-      have others : IsClosed (⋃ other ∈ {other | other ∈ rounds ∧ other ≠ round}, other.body) :=
-        ((List.finite_toSet rounds).subset fun _ both => both.1).isClosed_biUnion
-          fun _ _ => Round.isClosed_body
-      have off : x ∉ ⋃ other ∈ {other | other ∈ rounds ∧ other ≠ round}, other.body := by
-        simp only [mem_iUnion, not_exists]
-        intro other ⟨other_mem, ne⟩ x_other
-        have pairs := stand.1.imp fun apart => Round.Apart.disjoint apart
-        have : Std.Symm fun one two : Round => Disjoint one.body two.body := ⟨fun _ _ h => h.symm⟩
-        exact disjoint_left.mp (pairs.forall other_mem mem ne) x_other x_body
-      filter_upwards [others.isOpen_compl.mem_nhds off] with y y_off
-      simp only [mem_iUnion, not_exists, mem_compl_iff, and_imp] at y_off
-      refine and_congr_right fun _ => ⟨fun y_round => ?_, fun y_rounds => ?_⟩
-      · simp only [mem_iUnion, not_exists]
-        intro other other_mem
-        by_cases same : other = round
-        · exact same ▸ y_round
-        · exact y_off other other_mem same
-      · exact fun y_mem => y_rounds (mem_biUnion mem y_mem)
-    · have within := mem_rectangle.mp x_port
-      rcases straight.2 round mem with misses | ⟨axis_eq, passes⟩
-      · exact (misses.elim within x_body side).elim
-      · rw [axis_eq]
-        refine rests _ ?_ passes
-        rw [← axis_eq]
-        exact apply_of_mem_rectangle x_port
+    obtain ⟨v, out⟩ := Round.exists_leadsOut ((keeps (rounds := rounds) x).1 faces) stand
+    exact ⟨v, out, fun port _ straight x_port =>
+      ((straight.2 round mem).elim (mem_rectangle.mp x_port) x_body).elim⟩
   · obtain ⟨one_way, through⟩ := keeps (lattice := lattice) (ports := ports) (solids := solids)
       (rounds := rounds) x
     obtain ⟨v, out, rests⟩ := exists_leadsOut_of_keeps (one_way faces)
@@ -987,10 +818,8 @@ private theorem borders {port : Port names}
       exact ⟨forall₂_congr low, forall₂_congr high⟩
     have clear : ∀ᶠ y in 𝓝 x, ∀ round ∈ {round | round ∈ rounds}, y ∉ round.body := by
       refine (List.finite_toSet rounds).eventually_all.mpr fun round mem => ?_
-      obtain ⟨pillar, misses⟩ := misses round mem
-      refine Round.isClosed_body.isOpen_compl.mem_nhds fun x_body => misses.elim x_mem x_body ?_
-      rw [Round.body, ite_eq_right (by simp [pillar])] at x_body
-      exact x_body.1
+      exact Round.isClosed_body.isOpen_compl.mem_nhds fun x_body =>
+        (misses round mem).elim x_mem x_body
     filter_upwards [opposite, solid_near, clear] with y opposite solid_near clear
     have box_iff : y ∈ boxRegion lattice.low lattice.high ↔ 0 < (lattice.frame port).depth y ∧
         ∀ i ≠ port.side.axis, (lattice.bottom i : ℝ) < y i ∧ y i < lattice.top i := by
@@ -1048,7 +877,7 @@ private theorem borders {port : Port names}
 /-- **A chamber is fit for a comparison** with a run if its walls face one way, its cylinders stand
 apart, and each of its ports is straight or has a frame. -/
 theorem isFit (faces : lattice.FacesOneWay ports solids)
-    (stand : lattice.StandApart ports solids rounds) (kinds : ∀ port ∈ ports,
+    (stand : lattice.StandWell ports solids rounds) (kinds : ∀ port ∈ ports,
       lattice.IsStraight ports solids rounds port ∨ lattice.HasFrame ports solids rounds port)
     (apart : ∀ n m, n ≠ m → Disjoint (lattice.opened ports n) (lattice.opened ports m)) :
     device.IsFit (portAxis ports) := by
@@ -1203,7 +1032,7 @@ theorem isFit (faces : lattice.FacesOneWay ports solids)
       obtain ⟨port, -, frame_eq, has⟩ := narrow_mem mem
       obtain ⟨v, out⟩ := (is.borders has).exists_leadsOut (frame_eq ▸ x_rect)
       exact ⟨v, out.congr ((ends mem x_rect).mono fun _ same => same.symm)⟩
-    · obtain ⟨v, out, -⟩ := is.exists_leadsOut faces stand x_mem
+    · obtain ⟨v, out, -⟩ := exists_leadsOut faces stand x
       exact ⟨v, out.congr (goes_on (wall_box x_mem) fun n mem x_rect => near ⟨n, mem, x_rect⟩)⟩
   · obtain ⟨port, -, frame_eq, has⟩ := narrow_mem mem
     exact ⟨_, frame_eq ▸ is.borders has⟩
@@ -1229,7 +1058,7 @@ theorem isFit (faces : lattice.FacesOneWay ports solids)
       simpa [frame, portAxis, listed, Lattice.frame, (clip_axis port).1] using
         is.inward apart listed straight
   · obtain ⟨port, listed, x_rectangle, straight, x_off⟩ := wide n_mem x_mem
-    obtain ⟨v, out, along⟩ := is.exists_leadsOut faces stand x_wall
+    obtain ⟨v, out, along⟩ := exists_leadsOut faces stand x
     have axis_eq : portAxis ports n = port.side.axis := by simp [portAxis, listed]
     exact ⟨v, axis_eq ▸ along port (List.mem_of_getElem? listed) straight x_rectangle,
       out.congr (goes_on (wall_box x_wall) x_off)⟩
@@ -1243,19 +1072,6 @@ end Document.Lattice
 namespace Document.Shape
 
 variable {names : Vocabulary}
-
-/-- **The walls of a device face one way**, and its cylinders stand apart. Each of its ports is as
-wide as the channel that it ends, or it stands in a frame that no cylinder reaches. -/
-def facesOneWay : Shape names → Bool
-  | .chamber walls (some lattice) blocks ports =>
-    let walls := if blocks then walls else []
-    let solids := walls.flatMap Wall.solids
-    let rounds := walls.flatMap Wall.rounds
-    decide (lattice.FacesOneWay ports solids ∧ lattice.StandApart ports solids rounds ∧
-      ∀ port ∈ ports, lattice.IsStraight ports solids rounds port ∨
-        lattice.HasFrame ports solids rounds port)
-  | .dish .. => true
-  | _ => false
 
 /-- **The axes across which the ports lie.** -/
 def portAxes (shape : Shape names) : ℕ → Fin 3 := portAxis shape.ports

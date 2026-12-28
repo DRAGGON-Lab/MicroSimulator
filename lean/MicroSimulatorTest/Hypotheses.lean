@@ -511,12 +511,36 @@ example : ¬(Document.Shape.chamber (names := ⟨0, 0, 0, 1, 0⟩)
       (some { origin := ![1 / 2, 1 / 2, 0], shape := ![4, 2, 1] }) true []).facesOneWay := by
   decide +kernel
 
-/-- Cells in open space without signals are alone, so their document is of the plain kind,
-and its runs converge. -/
-example : ({ trapped with environment := { media := nofun } } : Model).IsPlain where
-  sound := by decide +kernel
-  covered := by decide +kernel
-  faces crowd := absurd (by decide +kernel) crowd
+/-- One that is sunk into the side, and into another that stands off it, passes. -/
+def crossed : Document.Shape ⟨0, 0, 0, 1, 0⟩ :=
+  .chamber
+    [.cylinder ![2, 1 / 4, 0] ⟨1 / 2, by norm_num⟩ ⟨2, by norm_num⟩ false,
+      .cylinder ![9 / 4, 3 / 4, 0] ⟨1 / 2, by norm_num⟩ ⟨2, by norm_num⟩ false]
+    (some { origin := ![1 / 2, 1 / 2, 0], shape := ![4, 2, 1] }) true
+    [{ side := ⟨0, false⟩ }, { side := ⟨0, true⟩ }]
+
+/-- So its device is snug. -/
+example : ({ trapped with environment := { device := crossed, media := nofun } } :
+    Model).device.IsSnug crossed.portAxes :=
+  (Model.isFit_device (by decide +kernel) (by decide +kernel)).isSnug
+
+/-- Two pillars that touch leave cusps between them, and do not pass. -/
+example : ¬(Document.Shape.chamber (names := ⟨0, 0, 0, 1, 0⟩)
+    [.cylinder ![3 / 2, 1, 0] ⟨1 / 2, by norm_num⟩ ⟨2, by norm_num⟩ false,
+      .cylinder ![5 / 2, 1, 0] ⟨1 / 2, by norm_num⟩ ⟨2, by norm_num⟩ false]
+      (some { origin := ![1 / 2, 1 / 2, 0], shape := ![4, 2, 1] }) true []).facesOneWay := by
+  decide +kernel
+
+/-- Neither do two blocks that meet in an edge. -/
+example : ¬(Document.Shape.chamber (names := ⟨0, 0, 0, 1, 0⟩)
+    [.box ![1, 1 / 2, 0] ![⟨1, one_pos⟩, ⟨1 / 2, by norm_num⟩, ⟨1, one_pos⟩] false,
+      .box ![3, 3 / 2, 0] ![⟨1, one_pos⟩, ⟨1 / 2, by norm_num⟩, ⟨1, one_pos⟩] false]
+      (some { origin := ![1 / 2, 1 / 2, 0], shape := ![4, 2, 1] }) true []).facesOneWay := by
+  decide +kernel
+
+/-- Cells in open space without signals are alone, so nothing is asked of their walls. -/
+example : ({ trapped with environment := { media := nofun } } : Model).isSound := by
+  decide +kernel
 
 /-- The trap with a reservoir behind its first port, which is fed. -/
 def refilled : Model :=
@@ -530,10 +554,8 @@ def refilled : Model :=
       media := nofun } }
 
 /-- The runs of this document converge as well, corners, flow, and reservoir included. -/
-example : refilled.IsPlain where
-  sound := by decide +kernel
-  covered := by decide +kernel
-  faces _ := by decide +kernel
+example : refilled.isSound ∧ refilled.isCovered := by
+  decide +kernel
 
 /-- A closed box, two long along each axis. -/
 noncomputable def sealed : Device Empty := .box 0 (fun _ => 2) nofun nofun

@@ -33,18 +33,6 @@ open Document MovingColony
 
 variable {model : Model} {start : model.State} {limits : model.Limits} {reach T : ℝ}
 
-/-- **The documents whose runs converge.** All of this is decided by arithmetic. Of a document that
-states no signals and no ports nothing is asked but that it is sound and covered, as the
-well-posedness of the model does. -/
-structure IsPlain (model : Model) : Prop where
-  /-- the document is sound -/
-  sound : model.isSound
-  /-- every feature of the model has a meaning in the library -/
-  covered : model.isCovered
-  /-- its cells are alone, or the walls of its device face one way, and its ports are straight or
-  have frames -/
-  faces : ¬ model.isLone → model.environment.device.facesOneWay
-
 /-! ### Where a run is near a course -/
 
 /-- **Two fields differ on a grid by no more than a multiple of their distance**, by the amounts of

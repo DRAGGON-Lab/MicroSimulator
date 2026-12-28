@@ -32,7 +32,8 @@ variable {model : Model} {limits : model.Limits} {start : model.State}
 /-- **Almost all runs approach the state that the model reaches with their draws**, if almost all
 histories are clean. The errors of the runs go to zero, and the laws hold for readings up to any
 bound `R`, once a run is fine enough. -/
-theorem Runs.ae_tendsto (plain : model.IsPlain) (H_pos : 0 < H) (α_pos : 0 < α)
+theorem Runs.ae_tendsto (sound : model.isSound) (covered : model.isCovered)
+    (H_pos : 0 < H) (α_pos : 0 < α)
     (inRange : ∃ reach, InRange limits reach start)
     {outcome : Draws model.names.Chance → model.State}
     (clean : ∀ᵐ draws ∂Draws.law, ∃ n, Path draws T True start n (outcome draws))
@@ -43,7 +44,7 @@ theorem Runs.ae_tendsto (plain : model.IsPlain) (H_pos : 0 < H) (α_pos : 0 < α
     ∀ᵐ draws ∂Draws.law,
       Tendsto (fun j => run j draws) atTop (Moment.near limits (outcome draws)) := by
   filter_upwards [clean, runs] with draws ⟨n, path⟩ runs V V_mem
-  obtain ⟨R, close⟩ := (Runs.eventually_near plain H_pos α_pos (G := G) (D₁ := D₁)
+  obtain ⟨R, close⟩ := (Runs.eventually_near sound covered H_pos α_pos (G := G) (D₁ := D₁)
     inRange path).exists
   have ends : ∀ᶠ j in atTop, run j draws ∈ V := by
     filter_upwards [near.eventually (close V V_mem), runs R] with j close ⟨m, runs⟩
@@ -52,7 +53,8 @@ theorem Runs.ae_tendsto (plain : model.IsPlain) (H_pos : 0 < H) (α_pos : 0 < α
 
 /-- **The expected value of what is observed of the runs approaches that of the model**, for a
 bounded observation `f` of runs that approaches the observation `g` of a state near it. -/
-theorem Runs.tendsto_integral (plain : model.IsPlain) (H_pos : 0 < H) (α_pos : 0 < α)
+theorem Runs.tendsto_integral (sound : model.isSound) (covered : model.isCovered)
+    (H_pos : 0 < H) (α_pos : 0 < α)
     (inRange : ∃ reach, InRange limits reach start)
     {outcome : Draws model.names.Chance → model.State}
     (clean : ∀ᵐ draws ∂Draws.law, ∃ n, Path draws T True start n (outcome draws))
@@ -70,15 +72,15 @@ theorem Runs.tendsto_integral (plain : model.IsPlain) (H_pos : 0 < H) (α_pos : 
     inferInstanceAs (IsProbabilityMeasure (Measure.infinitePi fun _ => Draws.lawOfOne))
   refine tendsto_integral_of_dominated_convergence (fun _ => C) measurable (integrable_const C)
     (fun j => .of_forall fun draws => bounded _) ?_
-  filter_upwards [Runs.ae_tendsto plain H_pos α_pos inRange clean near runs,
+  filter_upwards [Runs.ae_tendsto sound covered H_pos α_pos inRange clean near runs,
     continuous] with draws ends continuous
   exact continuous.comp ends
 
 /-- **The same for runs with draws of their own**, out of which each makes the waits `waits j`.
 These have the distribution of the draws of the model, as those have that a run makes out of what it
 draws in every step. -/
-theorem Runs.tendsto_integral_of_steps (plain : model.IsPlain) (H_pos : 0 < H)
-    (α_pos : 0 < α) (inRange : ∃ reach, InRange limits reach start)
+theorem Runs.tendsto_integral_of_steps (sound : model.isSound) (covered : model.isCovered)
+    (H_pos : 0 < H) (α_pos : 0 < α) (inRange : ∃ reach, InRange limits reach start)
     {outcome : Draws model.names.Chance → model.State}
     (clean : ∀ᵐ draws ∂Draws.law, ∃ n, Path draws T True start n (outcome draws))
     {now : ℕ → Moment model} (near : Tendsto now atTop (Moment.near limits start))
@@ -94,7 +96,7 @@ theorem Runs.tendsto_integral_of_steps (plain : model.IsPlain) (H_pos : 0 < H)
     (fair : ∀ j, MeasurePreserving (waits j) (P j) Draws.law) :
     Tendsto (fun j => ∫ ω, f (run j (waits j ω)) ∂P j) atTop
       (𝓝 (∫ draws, g (outcome draws) ∂Draws.law)) := by
-  refine (Runs.tendsto_integral plain H_pos α_pos inRange clean near runs bounded
+  refine (Runs.tendsto_integral sound covered H_pos α_pos inRange clean near runs bounded
     measurable continuous).congr fun j => ?_
   have own := measurable j
   rw [← (fair j).map_eq] at own

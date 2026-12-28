@@ -513,6 +513,7 @@ A model is well posed when it has one outcome for its start and its random draws
 - matrix that cells shed neither sheds, multiplies, nor gains molecules, and starts with no property drawn at random;
 - a round wall around the cells is wider than the thickest of them;
 - where a device has `ports`, no two of them touch, one holds a pressure, none opens the floor or the ceiling, and walls that block signals hang from the ceiling and leave a way from each port that states a speed to one that holds a pressure;
+- where a device has `ports` or the model has signals, walls that block signals overlap where they touch, so that no two of them meet in an edge or a line alone, no cylinder reaches a port, and no three cylinders overlap;
 - the ports onto a reservoir draw no more than they return and its `feedFlow` brings, as the speeds or the pressures that they state tell;
 - where the flow is solved again as the cells move, cells swim at a speed that follows a signal only if the flow between two pressures cannot turn what enters a port around.
 

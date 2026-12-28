@@ -41,6 +41,7 @@ include(CMakePackageConfigHelpers)
 add_library(microsimulator_core STATIC
   cpp/core/analysis.cpp
   cpp/core/atomic_file.cpp
+  cpp/core/blocks.cpp
   cpp/core/cell_contact_plan.cpp
   cpp/core/cell_rule_launch.cpp
   cpp/core/cell_rules.cpp

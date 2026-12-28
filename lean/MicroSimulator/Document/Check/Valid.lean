@@ -2,6 +2,7 @@ module
 
 public import Mathlib.Data.Rat.Floor /- ⌈⌉₊ -/
 public import MicroSimulator.Document.Check.Bound /- Bound, Expression.bound, isSoundCondition -/
+public import MicroSimulator.Document.Check.Facing /- Shape.facesOneWay -/
 public import MicroSimulator.Document.Check.Loops /- Model.unwinds -/
 public import MicroSimulator.Document.Check.Passage /- Shape.hasWays, Shape.hasDepth -/
 public import MicroSimulator.Document.Check.Supply /- isSupplied -/
@@ -889,15 +890,25 @@ mechanics gives. -/
 def answersForces : Bool :=
   !model.flowFeedback.enabled || (model.mechanics.enabled && decide model.numbers.Nonempty)
 
+/-- **The cells of a document are alone** in their device: it states no signals and no ports. -/
+def isLone : Bool := decide (model.names.signals = 0) && decide (model.numbers = ∅)
+
+/-- **The walls in the way of the fluid face one way**, where there is a fluid to speak of. Where
+they do not, two of them touch without overlapping, and the fluid of a lattice need not come near
+that of the device. -/
+def facesOneWay : Bool := model.isLone || model.environment.device.facesOneWay
+
 /-! ### What a model needs -/
 
-/-- **Sound models.** The conditions that a model needs to be well posed. -/
+/-- **Sound models.** The conditions that a model needs to be well posed, and for the engine to come
+near it. -/
 def isSound : Bool :=
   decide (∀ s, (model.strain s).isSound (model.rangeOf s)) &&
     model.isTame && model.fits && model.opensApart && model.isLineal && model.unwinds &&
     model.isPooled &&
     model.holdsMatrix && model.clings && model.chains && model.sticks && model.isSupplied &&
-    model.hasRegion && model.answersForces && model.environment.device.hasDepth
+    model.hasRegion && model.answersForces && model.environment.device.hasDepth &&
+    model.facesOneWay
 
 variable {model} in
 /-- **What the check says of a model**, one fact for each condition. -/
@@ -926,15 +937,23 @@ structure Facts (model : Model) : Prop where
   supplied : model.isSupplied
   /-- signals and ports have a lattice -/
   region : model.hasRegion
+  /-- the walls in the way of the fluid face one way -/
+  faces : model.facesOneWay
 
 variable {model} in
 /-- **A sound model meets every condition.** -/
 theorem facts (sound : model.isSound) : Facts model := by
   simp only [isSound, Bool.and_eq_true, decide_eq_true_eq] at sound
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨strain, tame⟩, fits⟩, opens⟩, lineal⟩, unwinds⟩, pooled⟩, matrix⟩, clings⟩,
-    _⟩, _⟩, supplied⟩, region⟩, _⟩, _⟩ := sound
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨strain, tame⟩, fits⟩, opens⟩, lineal⟩, unwinds⟩, pooled⟩, matrix⟩, clings⟩,
+    _⟩, _⟩, supplied⟩, region⟩, _⟩, _⟩, faces⟩ := sound
   exact ⟨strain, tame, fits, opens, lineal, unwinds, pooled, matrix,
-    by simpa [Model.clings] using clings, supplied, region⟩
+    by simpa [Model.clings] using clings, supplied, region, faces⟩
+
+variable {model} in
+/-- In a sound document the walls face one way, unless its cells are alone. -/
+theorem faces_of_isSound (sound : model.isSound) (crowd : ¬ model.isLone) :
+    model.environment.device.facesOneWay :=
+  (Bool.or_eq_true_iff.mp (facts sound).faces).resolve_left crowd
 
 /-! ### What is covered -/
 

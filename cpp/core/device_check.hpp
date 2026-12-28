@@ -6,13 +6,15 @@
 #include <utility>
 #include <vector>
 
+#include "core/blocks.hpp"
 #include "core/rational.hpp"
 #include "microsimulator/environment.hpp"
 
 // A device in exact numbers, for the check of a model: whether its ports are
-// apart, whether its fluid has one depth over each place, and whether there is
-// a way through its walls from one port to another. The Lean library defines
-// the same in lean/MicroSimulator/Document/Check/Passage.lean and
+// apart, whether its fluid has one depth over each place, whether its walls face
+// one way, and whether there is a way through them from one port to another. The
+// Lean library defines the same in Passage.lean and Facing.lean of
+// lean/MicroSimulator/Document/Check, and in
 // lean/MicroSimulator/Document/Format/Layout.lean. The two have to agree.
 namespace microsimulator::detail {
 
@@ -85,6 +87,8 @@ class FluidRegion {
   // The walls in the way of the fluid of a device with ports hang from its
   // ceiling.
   [[nodiscard]] bool has_depth() const;
+  // No walls touch each other or a port without overlapping.
+  [[nodiscard]] bool faces_one_way() const;
   // There is a way from each port that states a speed to one that holds a
   // pressure.
   [[nodiscard]] bool has_ways() const;
@@ -97,6 +101,14 @@ class FluidRegion {
   [[nodiscard]] Span gap() const;
   // The least depth of the fluid anywhere.
   [[nodiscard]] Rational lowest() const;
+  // What a port opens within the box of the lattice.
+  [[nodiscard]] Span clip(const ExactPort& port, int axis) const;
+  // The fluid without the cylinders. It goes on behind its ports.
+  [[nodiscard]] Blocks blocks(std::vector<Block>& solids) const;
+  // The fluid goes straight through a port.
+  [[nodiscard]] bool is_straight(const Blocks& blocks, const ExactPort& port) const;
+  // A port ends in the wall that it stands in, or at a side of the channel.
+  [[nodiscard]] bool has_frame(const std::vector<Block>& solids, const ExactPort& port) const;
   // For each column of the lattice, whether it touches no wall.
   [[nodiscard]] std::vector<std::uint8_t> free_columns() const;
   // The columns that have the whole of a face in a port, first to last along

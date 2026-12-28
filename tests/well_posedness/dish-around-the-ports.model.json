@@ -1,0 +1,55 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "dish-around-the-ports"
+  },
+  "spec": {
+    "strains": [
+      {
+        "name": "cell"
+      }
+    ],
+    "environment": {
+      "device": {
+        "type": "Chamber",
+        "lattice": {
+          "shape": [
+            20,
+            20,
+            4
+          ]
+        },
+        "wallsBlockSignals": true,
+        "ports": [
+          {
+            "side": "XLower",
+            "speed": 5
+          },
+          {
+            "side": "XUpper",
+            "pressure": 0
+          }
+        ],
+        "cylinders": [
+          {
+            "center": [
+              9.5,
+              9.5,
+              1.5
+            ],
+            "radius": 30,
+            "halfHeight": 2,
+            "allowedRegion": "Inside"
+          }
+        ]
+      },
+      "media": [
+        {
+          "signal": "S",
+          "diffusion": 10
+        }
+      ]
+    }
+  }
+}

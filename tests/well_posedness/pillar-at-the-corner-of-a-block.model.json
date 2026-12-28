@@ -1,0 +1,68 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "pillar-at-the-corner-of-a-block"
+  },
+  "spec": {
+    "strains": [
+      {
+        "name": "cell"
+      }
+    ],
+    "environment": {
+      "device": {
+        "type": "Chamber",
+        "lattice": {
+          "shape": [
+            20,
+            20,
+            4
+          ]
+        },
+        "wallsBlockSignals": true,
+        "ports": [
+          {
+            "side": "XLower",
+            "speed": 5
+          },
+          {
+            "side": "XUpper",
+            "pressure": 0
+          }
+        ],
+        "boxes": [
+          {
+            "center": [
+              7,
+              7,
+              2
+            ],
+            "halfExtents": [
+              3,
+              3,
+              4
+            ]
+          }
+        ],
+        "cylinders": [
+          {
+            "center": [
+              10,
+              13,
+              2
+            ],
+            "radius": 3,
+            "halfHeight": 4
+          }
+        ]
+      },
+      "media": [
+        {
+          "signal": "S",
+          "diffusion": 10
+        }
+      ]
+    }
+  }
+}

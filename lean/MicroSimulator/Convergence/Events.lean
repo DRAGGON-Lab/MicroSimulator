@@ -142,8 +142,8 @@ theorem Path.inRange (sound : model.isSound) (covered : model.isCovered) {clean 
 
 section Ends
 
-variable (plain : model.IsPlain) (H_pos : 0 < H) (α_pos : 0 < α)
-include plain H_pos α_pos
+variable (sound : model.isSound) (covered : model.isCovered) (H_pos : 0 < H) (α_pos : 0 < α)
+include sound covered H_pos α_pos
 
 /-- Where no event comes, runs from near moments take none and end near. -/
 private theorem eventually_rest (inRange : ∃ reach, InRange limits reach start)
@@ -152,8 +152,6 @@ private theorem eventually_rest (inRange : ∃ reach, InRange limits reach start
     ∀ᶠ R in atTop, ∀ V ∈ Moment.near limits (advance start (T - start.t)),
       ∀ᶠ now in Moment.near limits start, ∀ m stop,
         Runs limits draws H G R α D₁ T now m stop → m = 0 ∧ stop ∈ V := by
-  have sound := plain.sound
-  have covered := plain.covered
   have rest_nonneg : 0 ≤ T - start.t := by linarith
   obtain ⟨η, η_pos, quiet⟩ := exists_quiet sound covered inRange rest_nonneg quiet
   have quiet := (eventually_of_draws quiet).self_of_nhdsWithin inRange
@@ -165,7 +163,7 @@ private theorem eventually_rest (inRange : ∃ reach, InRange limits reach start
       ((continuousOn_excessOf sound covered ⟨_, within⟩ i cause).mono Icc_subset_Ici_self)
       fun s s_mem => not_le.mp fun past => quiet s s_mem i ⟨cause, past⟩
   obtain ⟨γ, low, γ_pos⟩ := (low.and self_mem_nhdsWithin).exists
-  obtain ⟨R₀, near⟩ := Leg.exists_near plain within (T := S + η) (by positivity) draws
+  obtain ⟨R₀, near⟩ := Leg.exists_near sound covered within (T := S + η) (by positivity) draws
     (G := G) (D₁ := D₁) H_pos α_pos
   filter_upwards [eventually_ge_atTop R₀] with R R_ge V V_mem
   obtain ⟨margins, lands⟩ := near R R_ge
@@ -213,8 +211,6 @@ private theorem exists_first_near (inRange : ∃ reach, InRange limits reach sta
           leg.IsQuiet draws → ¬ |leg.last.state.t - T| ≤ leg.first.d ∧
             ∀ i cause, -leg.first.d ≤ leg.excess draws leg.record.N i cause →
               leg.last ∈ V ∧ 0 ≤ excessOf draws (advance start t) i cause := by
-  have sound := plain.sound
-  have covered := plain.covered
   obtain ⟨cause₀, _, _, δ, δ_pos, past⟩ := passes name due
   let i₀ : start.alive := ⟨name, due.mem⟩
   let h : ℝ := min δ ((T - start.t - t) / 2)
@@ -224,7 +220,7 @@ private theorem exists_first_near (inRange : ∃ reach, InRange limits reach sta
   have continuous (i : start.alive) (cause) :=
     continuousOn_excessOf (draws := draws) sound covered inRange i cause
   obtain ⟨reach, within⟩ := inRange
-  obtain ⟨R₀, near⟩ := Leg.exists_near plain within (T := t + h) (by positivity) draws
+  obtain ⟨R₀, near⟩ := Leg.exists_near sound covered within (T := t + h) (by positivity) draws
     (G := G) (D₁ := D₁) H_pos α_pos
   refine ⟨R₀, fun R R_ge V V_mem => ?_⟩
   obtain ⟨margins, lands⟩ := near R R_ge
@@ -341,12 +337,10 @@ theorem Runs.eventually_near {n : ℕ} {stop : model.State}
     ∀ᶠ R in atTop, ∀ V ∈ Moment.near limits stop, ∀ᶠ now in Moment.near limits start,
       ∀ m stop', Runs limits draws H G R α D₁ T now m stop' →
         m = n ∧ stop' ∈ V := by
-  have sound := plain.sound
-  have covered := plain.covered
   induction n generalizing start with
   | zero =>
     cases path with
-    | rest later quiet => exact eventually_rest plain H_pos α_pos inRange later quiet
+    | rest later quiet => exact eventually_rest sound covered H_pos α_pos inRange later quiet
   | succ n step =>
     cases path with
     | @event _ _ t name _ t_nonneg quiet due _ passes after =>
@@ -369,7 +363,7 @@ theorem Runs.eventually_near {n : ℕ} {stop : model.State}
         obtain ⟨_, within⟩ := within
         exact (step (within.leave due) rest).mono fun R near _ => near
       · exact .of_forall fun _ now => absurd now due
-    obtain ⟨R₀, first⟩ := exists_first_near plain H_pos α_pos inRange t_nonneg quiet due
+    obtain ⟨R₀, first⟩ := exists_first_near sound covered H_pos α_pos inRange t_nonneg quiet due
       here before (G := G) (D₁ := D₁)
     filter_upwards [rests, eventually_ge_atTop R₀] with R rests R_ge V V_mem
     -- so do those that take an event near the state in which it is due
@@ -420,9 +414,9 @@ theorem Runs.exists_near {n : ℕ} {stop : model.State}
             |numbersOf stop'.state.cell (⟨name, here⟩, number) -
               numbersOf stop.cell (⟨name, there⟩, number)| ≤ ε) ∧ |stop'.off stop.c| ≤ ε := by
   obtain ⟨R₀, near⟩ := eventually_atTop.mp
-    (Runs.eventually_near plain H_pos α_pos (G := G) (D₁ := D₁) inRange path)
+    (Runs.eventually_near sound covered H_pos α_pos (G := G) (D₁ := D₁) inRange path)
   refine ⟨R₀, fun R R_ge ε ε_pos => ?_⟩
-  obtain ⟨_, ended⟩ := path.inRange plain.sound plain.covered inRange
+  obtain ⟨_, ended⟩ := path.inRange sound covered inRange
   have close : ∀ᶠ now in Moment.near limits stop, now.state.alive = stop.alive ∧
       (∀ name (here : name ∈ now.state.alive) (there : name ∈ stop.alive) number,
         |numbersOf now.state.cell (⟨name, here⟩, number) -

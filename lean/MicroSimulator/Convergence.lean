@@ -36,13 +36,13 @@ gives the rates of the cells and the velocities that they give the fluid as func
 read there, and proves that these have no jumps and pass on no more of an error than they are given.
 `Stirring` shows that the cells of a document stir its flow as the theorem on converging colonies
 asks. The fluid of a document clings to its walls or slips along them, `Model.grip`. The theorem
-asks that the device suit this, which `Snug` and `Grip` decide from the bounds of the walls and
-ports of a device, `Model.suits_device`, and `Round` for walls that are cylinders. `GivesWay` proves
-it from how the fluid lies at the walls. At a port that is narrower than its wall it lays a plate
-and takes what holds for the fluid that is left, for signals by `TightInside`. `SignalLaws`
-gives what the cells release, take up, and break down of signals, and how they slow them, as fields
-that follow the numbers of the cells and what they hear, and `Hearing` shows that by these the cells
-hear the signals of the document as that theorem asks.
+asks that the device suit this. `Snug` and `Grip` prove it of every sound document,
+`Model.suits_device`, from the bounds of its walls and ports, and `Round` does for cylinders.
+`GivesWay` proves it from how the fluid lies at the walls. At a port that is narrower than its wall
+it lays a plate and takes what holds for the fluid that is left, for signals by `TightInside`.
+`SignalLaws` gives what the cells release, take up, and break down of signals, and how they slow
+them, as fields that follow the numbers of the cells and what they hear, and `Hearing` shows that by
+these the cells hear the signals of the document as that theorem asks.
 
 `Record` says what a run of a document is, by the laws of the document at the numbers and the time
 of the run itself. A run may begin from a colony that is a little off. `SameRadii` says what such
