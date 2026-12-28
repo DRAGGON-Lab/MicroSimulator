@@ -60,12 +60,13 @@ def Moment.Begins (now : Moment model) {start : model.State} (record : Record st
   ∀ k, now.g.amount model.device (fun i => record.c 0 k i - now.c k i)
     (fun j => record.b 0 k j - now.b k j) ≤ now.d
 
-/-- **Runs from near moments stay near the solution** from the state. -/
+/-- **Runs from near moments stay near the solution** from the state, and what they leave has a
+bound that is the same for every grid. -/
 theorem exists_keeps (sound : model.isSound) (covered : model.isCovered)
     (inRange : InRange limits reach start) (T_pos : 0 < T) {motion : MotionFrom start}
     (solves : model.coupled.IsSolution T start motion) {lag : ℕ} {H G α D₁ : ℝ} (H_pos : 0 < H)
     (α_pos : 0 < α) (wider : InRange limits (reach + 1) start) :
-    ∃ R₀, ∀ {P : Alike limits (reach + 1) start → Prop},
+    ∃ R₀ G', ∀ {P : Alike limits (reach + 1) start → Prop},
       (∀ᶠ alike in 𝓝 (Alike.self wider), P alike) → ∀ ε > 0,
         ∀ᶠ now in Moment.near limits start,
           ∃ alike : Alike limits (reach + 1) start, now.state = alike.state ∧ P alike ∧
@@ -74,23 +75,24 @@ theorem exists_keeps (sound : model.isSound) (covered : model.isCovered)
               ∀ R ≥ R₀, ∀ record : Record alike.state now.g,
                 IsAnyRun record now.o now.behind lag H G R α D₁ now.d now.Δt →
                   now.Begins record → record.N * now.Δt ≤ T →
-                    record.Keeps now.o now.Δt ε motion := by
+                    record.Keeps now.o now.Δt ε motion ∧
+                      (¬ model.isLone → record.Leaves now.o now.d G') := by
   by_cases lone : model.isLone
   · have none := isEmpty_of_isLone lone
-    refine ⟨0, fun {P} holds ε ε_pos => ?_⟩
+    refine ⟨0, 0, fun {P} holds ε ε_pos => ?_⟩
     obtain ⟨d₀, d₀_pos, near⟩ := exists_lone_run_near sound lone wider T_pos.le solves ε_pos
     filter_upwards [Moment.eventually_exists_alike inRange wider (holds.and near)
       (lt_min d₀_pos ε_pos), Moment.eventually_d_lt d₀_pos]
       with now ⟨alike, same, ⟨holds, near⟩, _, clock, numbers, chances⟩ ⟨_, d_lt⟩
     refine ⟨alike, same, holds, clock.trans (min_le_right _ _), chances,
-      fun R _ record run _ lasts n n_le => ⟨near (numbers.trans (min_le_left _ _)) d_lt.le
-        (run.alone lone) lasts n n_le, ?_, fun k => none.elim k⟩⟩
+      fun R _ record run _ lasts => ⟨fun n n_le => ⟨near (numbers.trans (min_le_left _ _)) d_lt.le
+        (run.alone lone) lasts n n_le, ?_, fun k => none.elim k⟩, fun among => absurd lone among⟩⟩
     rw [Subsingleton.elim (record.hear n - heardOf motion (n * now.Δt)) 0, norm_zero]
     exact ε_pos.le
-  obtain ⟨R₀, near⟩ :=
+  obtain ⟨R₀, G', near⟩ :=
     exists_run_near_signals sound covered (faces_of_isSound sound lone) wider T_pos solves
       (lag := lag) (G := G) (D₁ := D₁) H_pos α_pos
-  refine ⟨R₀, fun {P} holds ε ε_pos => ?_⟩
+  refine ⟨R₀, G', fun {P} holds ε ε_pos => ?_⟩
   obtain ⟨d₀, d₀_pos, near⟩ := near ε ε_pos
   let δ : ℝ := min (d₀ / 2) ε
   have δ_pos : 0 < δ := by positivity
@@ -99,7 +101,7 @@ theorem exists_keeps (sound : model.isSound) (covered : model.isCovered)
     with now ⟨alike, same, ⟨holds, near⟩, radii, clock, numbers, chances⟩ ⟨_, d_lt⟩ off
   have δ_le : δ ≤ d₀ := (min_le_left _ _).trans (half_le_self d₀_pos.le)
   refine ⟨alike, same, holds, clock.trans (min_le_right _ _), chances,
-    fun R R_ge record any begins lasts n n_le => ?_⟩
+    fun R R_ge record any begins lasts => ?_⟩
   have run := any.among lone
   have signals (k : Fin model.names.signals) :
       now.g.off model.device now.o (record.c 0 k) (record.b 0 k) (start.c k) ≤ d₀ := by
@@ -109,9 +111,9 @@ theorem exists_keeps (sound : model.isSound) (covered : model.isCovered)
     refine (FluidGrid.amount_sub_le run.h_pos _ (now.c k) _ _ (now.b k) _).trans
       ((add_le_add (begins k) own).trans ?_)
     linarith
-  obtain ⟨cells, amounts, hears⟩ := near radii (clock.trans δ_le) (numbers.trans δ_le)
-    (d_lt.le.trans (half_le_self d₀_pos.le)) (run.mono R_ge) lasts signals n n_le
-  exact ⟨cells, hears, amounts⟩
+  obtain ⟨all, leaves⟩ := near radii (clock.trans δ_le) (numbers.trans δ_le)
+    (d_lt.le.trans (half_le_self d₀_pos.le)) (run.mono R_ge) lasts signals
+  exact ⟨fun n n_le => (all n n_le).imp id And.symm, fun _ => leaves⟩
 
 /-- **A stretch of a run**, from one moment to where its record ends, with the cells that it leaves.
 -/
@@ -197,7 +199,7 @@ private theorem exists_keeps_stock (sound : model.isSound) (covered : model.isCo
     (inRange : InRange limits reach start) (T_pos : 0 < T) {motion : MotionFrom start}
     (solves : model.coupled.IsSolution T start motion) {lag : ℕ} {H G α D₁ : ℝ} (H_pos : 0 < H)
     (α_pos : 0 < α) (wider : InRange limits (reach + 1) start) :
-    ∃ R₀, ∀ {P : Alike limits (reach + 1) start → Prop},
+    ∃ R₀ G', ∀ {P : Alike limits (reach + 1) start → Prop},
       (∀ᶠ alike in 𝓝 (Alike.self wider), P alike) → ∀ ε > 0,
         ∀ᶠ now in Moment.near limits start,
           ∃ alike : Alike limits (reach + 1) start, now.state = alike.state ∧ P alike ∧
@@ -206,23 +208,25 @@ private theorem exists_keeps_stock (sound : model.isSound) (covered : model.isCo
               ∀ R ≥ R₀, ∀ record : Record alike.state now.g,
                 IsAnyRun record now.o now.behind lag H G R α D₁ now.d now.Δt →
                   now.Begins record → record.N * now.Δt ≤ T →
-                    record.Keeps now.o now.Δt ε motion ∧ (record.KeepsStock now.d now.Δt →
-                      ∀ i s, 0 ≤ record.Z record.N (i, .species s)) := by
+                    record.Keeps now.o now.Δt ε motion ∧
+                      (¬ model.isLone → record.Leaves now.o now.d G') ∧
+                        (record.KeepsStock now.d now.Δt →
+                          ∀ i s, 0 ≤ record.Z record.N (i, .species s)) := by
   obtain ⟨A, A_le⟩ := isCompact_Icc.exists_bound_of_continuousOn
     ((continuousOn_heardOf sound covered inRange T_pos.le solves).prodMk
       (continuousOn_solution inRange T_pos.le solves).2)
   obtain ⟨L, L_nonneg, spends⟩ := Alike.exists_spends_le sound wider (A + 1 + 1)
-  obtain ⟨R₀, keeps⟩ := exists_keeps sound covered inRange T_pos solves (lag := lag) (G := G)
+  obtain ⟨R₀, G', keeps⟩ := exists_keeps sound covered inRange T_pos solves (lag := lag) (G := G)
     (D₁ := D₁) H_pos α_pos wider
-  refine ⟨R₀, fun {P} holds ε ε_pos => ?_⟩
+  refine ⟨R₀, G', fun {P} holds ε ε_pos => ?_⟩
   filter_upwards [keeps (holds.and spends) (min ε 1) (by positivity),
     Moment.eventually_d_lt (by positivity : 0 < min 1 (1 / (2 * (L + 1))))]
     with now ⟨alike, same, ⟨holds, spends⟩, clock, chances, near⟩ ⟨_, d_lt⟩
   refine ⟨alike, same, holds, clock.trans (min_le_left _ _), chances,
     fun R R_ge record run begins lasts => ?_⟩
-  have keeps := near R R_ge record run begins lasts
+  obtain ⟨keeps, leaves⟩ := near R R_ge record run begins lasts
   have to_ε := min_le_left ε 1
-  refine ⟨fun n n_le => ?_, fun stock => ?_⟩
+  refine ⟨fun n n_le => ?_, leaves, fun stock => ?_⟩
   · obtain ⟨cells, hears, amounts⟩ := keeps n n_le
     exact ⟨cells.trans to_ε, hears.trans to_ε, fun k => (amounts k).trans to_ε⟩
   have Δt_pos := run.Δt_pos
@@ -442,12 +446,15 @@ private theorem Leg.tendsto_last (sound : model.isSound) (covered : model.isCove
 
 /-- **Stretches of runs from near moments follow the solution.** At each step every cell is nearly
 as far past each cause as it is in the solution. If a stretch takes nearly the time `t`, it ends
-near the state that the solution has then. -/
+near the state that the solution has then. What it leaves has a bound. -/
 theorem Leg.exists_near (sound : model.isSound) (covered : model.isCovered)
     (inRange : InRange limits reach start)
     (T_pos : 0 < T) (draws : Draws model.names.Chance) {lag : ℕ} {H G α D₁ : ℝ} (H_pos : 0 < H)
     (α_pos : 0 < α) :
-    ∃ R₀, ∀ R ≥ R₀,
+    ∃ R₀ G', ∀ R ≥ R₀,
+      (∀ᶠ now in Moment.near limits start, ∀ leg : Leg model, leg.first = now →
+        leg.IsSound limits lag H G R α D₁ → leg.time ≤ T →
+          ¬ model.isLone → leg.record.Leaves leg.first.o leg.first.d G') ∧
       (∀ γ > 0, ∀ᶠ now in Moment.near limits start,
         now.state.alive = start.alive ∧ ∀ leg : Leg model, leg.first = now →
           leg.IsSound limits lag H G R α D₁ → ∀ n ≤ leg.record.N, n * leg.first.Δt ≤ T →
@@ -462,10 +469,18 @@ theorem Leg.exists_near (sound : model.isSound) (covered : model.isCovered)
   have wider : InRange limits (reach + 1) start := inRange.mono (by linarith)
   have solves := isSolution_solutionOf sound covered inRange T_nonneg
   set motion := solutionOf start T
-  obtain ⟨R₀, keeps⟩ := exists_keeps_stock sound covered inRange T_pos solves
+  obtain ⟨R₀, G', keeps⟩ := exists_keeps_stock sound covered inRange T_pos solves
     (lag := lag) (G := G) (D₁ := D₁)
     H_pos α_pos wider
-  refine ⟨R₀, fun R R_ge => ⟨fun γ γ_pos => ?_, fun t t_mem V V_mem => ?_⟩⟩
+  refine ⟨R₀, G', fun R R_ge => ⟨?_, fun γ γ_pos => ?_, fun t t_mem V V_mem => ?_⟩⟩
+  · filter_upwards [keeps (P := fun _ => True) (.of_forall fun _ => trivial) 1 one_pos]
+      with now keeps
+    obtain ⟨alike, same, -, -, -, keeps⟩ := keeps
+    rintro ⟨first, record, cell⟩ (rfl : first = now) leg lasts
+    rcases first with ⟨g, o, behind, d, Δt, state, c, b⟩
+    dsimp only at same
+    subst same
+    exact (keeps R R_ge record leg.run leg.begins lasts).2.1
   · obtain ⟨ε, ε_pos, near⟩ := exists_excess_near sound covered wider T_nonneg solves draws
       γ_pos
     filter_upwards [keeps near ε ε_pos] with now keeps
@@ -479,15 +494,16 @@ theorem Leg.exists_near (sound : model.isSound) (covered : model.isCovered)
     obtain ⟨cells, hears, -⟩ := (keeps R R_ge { record with N := n } (leg.run.take n_le) leg.begins
       lasts).1 n le_rfl
     exact near chances _ time _ _ hears cells i cause
-  · obtain ⟨F, F_mem, G', G'_mem, inside⟩ := mem_inf_iff_superset.mp
+  · obtain ⟨F, F_mem, S', S'_mem, inside⟩ := mem_inf_iff_superset.mp
       (tendsto_last (H := H) (lag := lag) (G := G) (α := α) (D₁ := D₁) (R := R) sound covered
         inRange t_mem
         (fun ε ε_pos => (keeps (P := fun _ => True) (.of_forall fun _ => trivial) ε ε_pos).mono
           fun now keeps => by
             obtain ⟨alike, same, _, clock, chances, keeps⟩ := keeps
-            exact ⟨alike, same, clock, chances, keeps R R_ge⟩) V_mem)
+            exact ⟨alike, same, clock, chances, fun record run begins lasts =>
+              (keeps R R_ge record run begins lasts).imp id And.right⟩) V_mem)
     obtain ⟨F', F'_mem, F'_le⟩ := mem_comap.mp F_mem
-    obtain ⟨G'', G''_mem, S, S_mem, both⟩ := mem_inf_iff_superset.mp G'_mem
+    obtain ⟨G'', G''_mem, S, S_mem, both⟩ := mem_inf_iff_superset.mp S'_mem
     obtain ⟨W, W_mem, W_le⟩ := mem_comap.mp G''_mem
     obtain ⟨ρ, ρ_pos, ball⟩ := Metric.mem_nhds_iff.mp W_mem
     refine ⟨ρ, ρ_pos, ?_⟩

@@ -40,7 +40,7 @@ theorem Runs.ae_tendsto (sound : model.isSound) (covered : model.isCovered)
     {now : ℕ → Moment model} (near : Tendsto now atTop (Moment.near limits start))
     {run : ℕ → Draws model.names.Chance → Moment model}
     (runs : ∀ᵐ draws ∂Draws.law, ∀ R, ∀ᶠ j in atTop, ∃ m,
-      Runs limits draws lag H G R α D₁ T (now j) m (run j draws)) :
+      Runs limits draws lag H R α D₁ T G (now j) m (run j draws)) :
     ∀ᵐ draws ∂Draws.law,
       Tendsto (fun j => run j draws) atTop (Moment.near limits (outcome draws)) := by
   filter_upwards [clean, runs] with draws ⟨n, path⟩ runs V V_mem
@@ -62,7 +62,7 @@ theorem Runs.tendsto_integral (sound : model.isSound) (covered : model.isCovered
     {now : ℕ → Moment model} (near : Tendsto now atTop (Moment.near limits start))
     {run : ℕ → Draws model.names.Chance → Moment model}
     (runs : ∀ᵐ draws ∂Draws.law, ∀ R, ∀ᶠ j in atTop, ∃ m,
-      Runs limits draws lag H G R α D₁ T (now j) m (run j draws))
+      Runs limits draws lag H R α D₁ T G (now j) m (run j draws))
     {f : Moment model → ℝ} {g : model.State → ℝ} {C : ℝ} (bounded : ∀ now, |f now| ≤ C)
     (measurable : ∀ j, AEStronglyMeasurable (fun draws => f (run j draws)) Draws.law)
     (continuous : ∀ᵐ draws ∂Draws.law,
@@ -87,7 +87,7 @@ theorem Runs.tendsto_integral_of_steps (sound : model.isSound) (covered : model.
     {now : ℕ → Moment model} (near : Tendsto now atTop (Moment.near limits start))
     {run : ℕ → Draws model.names.Chance → Moment model}
     (runs : ∀ᵐ draws ∂Draws.law, ∀ R, ∀ᶠ j in atTop, ∃ m,
-      Runs limits draws lag H G R α D₁ T (now j) m (run j draws))
+      Runs limits draws lag H R α D₁ T G (now j) m (run j draws))
     {f : Moment model → ℝ} {g : model.State → ℝ} {C : ℝ} (bounded : ∀ now, |f now| ≤ C)
     (measurable : ∀ j, AEStronglyMeasurable (fun draws => f (run j draws)) Draws.law)
     (continuous : ∀ᵐ draws ∂Draws.law,

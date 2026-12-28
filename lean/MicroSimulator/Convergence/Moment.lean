@@ -365,66 +365,6 @@ theorem tendsto_near {B : Type*} {l : Filter B} {f : B → Moment model}
       ⟨reach, within.of_signals _ signals_nonneg signals_bounded⟩⟩),
       tendsto_inf.mpr ⟨tendsto_comap_iff.mpr signals, tendsto_principal.mpr (radii.and range)⟩⟩⟩
 
-/-- **The same moment by a clock that is further on.** -/
-noncomputable def later (now : Moment model) (τ : ℝ) : Moment model :=
-  { now with state := { now.state with t := now.state.t + τ } }
-
-/-- **A clock that is further on by no more than the errors** leaves near moments near. -/
-theorem eventually_later (inRange : InRange limits reach start) {V : Set (Moment model)}
-    (V_mem : V ∈ near limits start) :
-    ∀ᶠ now in near limits start, ∀ τ ∈ Icc 0 now.d, now.later τ ∈ V := by
-  classical
-  let l : Filter (Moment model × ℝ) :=
-    comap Prod.fst (near limits start) ⊓ 𝓟 {p | p.2 ∈ Icc 0 p.1.d}
-  suffices tendsto : Tendsto (fun p : Moment model × ℝ => p.1.later p.2) l (near limits start) by
-    obtain ⟨W, W_mem, inside⟩ := mem_comap.mp (mem_inf_principal.mp (tendsto V_mem))
-    exact mem_of_superset W_mem fun now now_mem τ τ_mem => inside (a := (now, τ)) now_mem τ_mem
-  have first : Tendsto Prod.fst l (near limits start) := tendsto_comap.mono_left inf_le_left
-  have short : ∀ᶠ p in l, p.2 ∈ Icc 0 p.1.d := mem_inf_of_right (mem_principal_self _)
-  have radii_range : ∀ᶠ now in near limits start,
-      SameRadii now.state start ∧ now.state ∈ statesInRange limits :=
-    (inf_le_right.trans (inf_le_right.trans inf_le_right) : near limits start ≤ _)
-      (mem_principal_self _)
-  have alikes {P : Alike limits (reach + 1) start → Prop}
-      (holds : ∀ᶠ alike in Alike.nearState limits (reach + 1) start, P alike) :=
-    first.eventually (eventually_alike inRange holds)
-  have small : Tendsto d (near limits start) (𝓝[>] 0) := tendsto_comap.mono_left inf_le_left
-  have small : Tendsto (fun p : Moment model × ℝ => p.1.d) l (𝓝[>] 0) := small.comp first
-  have signals : Tendsto (fun now => now.off start.c) (near limits start) (𝓝 0) :=
-    tendsto_comap.mono_left (inf_le_right.trans (inf_le_right.trans inf_le_left))
-  have signals : Tendsto (fun p : Moment model × ℝ => p.1.off start.c) l (𝓝 0) :=
-    signals.comp first
-  let cell (i : start.alive) (p : Moment model × ℝ) : model.names.Cell :=
-    if here : ↑i ∈ p.1.state.alive then p.1.state.cell ⟨i, here⟩ else start.cell i
-  refine tendsto_near small ?_
-    (first.eventually (radii_range.mono fun _ both => both.1))
-    ((first.eventually radii_range).mono fun p ⟨_, reach, within⟩ =>
-      ⟨reach, within.of_signals _ within.c_nonneg within.c_bounded⟩)
-    inRange.c_nonneg inRange.c_bounded signals
-  refine State.tendsto_of_names ?_ cell (fun i W W_mem => ?_)
-    (fun i => .of_forall fun p here => ?_) ?_ tendsto_const_nhds
-  · filter_upwards [alikes (P := fun _ => True) (.of_forall fun _ => trivial)]
-      with p ⟨alike, _, _, _, same⟩
-    change p.1.state.alive = _
-    rw [same]
-  · have near := Alike.tendsto_cell (limits := limits) (reach := reach + 1) le_rfl i
-    refine mem_map.mpr ?_
-    filter_upwards [alikes (near W_mem)] with p ⟨alike, inside, _, _, same⟩
-    obtain ⟨⟨g, o, behind, d, Δt, state, c, b⟩, τ⟩ := p
-    dsimp only at same
-    obtain ⟨c', rfl⟩ : ∃ c', state = { alike.state with c := c' } := ⟨_, same⟩
-    rw [mem_preimage, show cell i _ = alike.cell i from dite_eq_left i.2]
-    exact inside
-  · change ↑i ∈ p.1.state.alive at here
-    have same : cell i p = p.1.state.cell ⟨i, here⟩ := dite_eq_left here
-    exact same.symm
-  · refine Metric.tendsto_nhds.mpr fun ε ε_pos => ?_
-    filter_upwards [short, first.eventually (eventually_clock inRange (half_pos ε_pos)),
-      first.eventually (eventually_d_lt (half_pos ε_pos))] with p ⟨τ_nonneg, τ_le⟩ clock ⟨_, d_lt⟩
-    obtain ⟨one, two⟩ := abs_lt.mp clock
-    change |p.1.state.t + p.2 - start.t| < ε
-    exact abs_lt.mpr ⟨by linarith, by linarith⟩
-
 /-- **What holds near a state holds of the moments in it** whose errors are small enough and whose
 concentrations are near enough to its signals. -/
 theorem exists_of_near (inRange : ∃ reach, InRange limits reach start) {P : Moment model → Prop}

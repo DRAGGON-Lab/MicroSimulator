@@ -105,12 +105,14 @@ theorem IsRunBy.stirs (run : IsRunBy record here o behind lag H G R α D₁ d Δ
   have moved (n : ℕ) (n_lt : n < record.N) (close : ‖record.Z n - cells.z (n * Δt)‖ ≤ cells.r)
       (hears : ‖record.hear n - cells.heard (n * Δt)‖ ≤ cells.r)
       (reads_le : ‖record.reads n‖ ≤ R₀) : ‖record.Z (n + 1) - record.Z n -
-        Δt • rateBy (start := start) (record.hear n, record.Z n) (record.reads n)‖ ≤ Δt * d' := by
-    exact (near.moves (record.hear n) (record.Z n) (record.Z (n + 1)) (record.reads n) d Δt
+        Δt • rateBy (start := start) (record.hear n, record.Z n) (record.reads n)‖ ≤ Δt * d' ∨
+          n = 0 ∧ ‖record.Z (n + 1) - record.Z n‖ ≤ d' :=
+    (run.moves n n_lt (fits n_lt close hears) (reads_le.trans R₀_le)).imp (fun own =>
+      (near.moves (record.hear n) (record.Z n) (record.Z (n + 1)) (record.reads n) d Δt
       (within' _ (time n_lt.le) _ hears) (within _ (time n_lt.le) _ close) reads_le run.Δt_pos
-        (run.Δt_le.trans d_le_e) d_le_e
-          (run.moves n n_lt (fits n_lt close hears) (reads_le.trans R₀_le))).trans
-            (mul_le_mul_of_nonneg_left δ_le run.Δt_pos.le)
+        (run.Δt_le.trans d_le_e) d_le_e own).trans
+          (mul_le_mul_of_nonneg_left δ_le run.Δt_pos.le)) fun ⟨first, little⟩ =>
+            ⟨first, little.trans d_le'⟩
   exact {
     Δt_pos := run.Δt_pos
     Δt_le := run.Δt_le.trans d_le'
@@ -648,6 +650,70 @@ theorem IsRunBy.c_le (run : IsRunBy record here o behind lag H G R α D₁ d Δt
       fun i' i'_lt => sofar i' (i'_lt.trans i_lt)) k
   exact ⟨fun i => (sites i).trans le, fun j j_mem => (tanks j j_mem).trans le⟩
 
+/-- **What cells break down has a bound**, as long as they keep to a size. -/
+private theorem IsRunBy.breaks_le (run : IsRunBy record here o behind lag H G R α D₁ d Δt)
+    {M B : ℝ} (sized : alike.IsSized M B) (B_nonneg : 0 ≤ B) (d_le : d ≤ 1)
+    {h : start.alive → Fin model.names.signals → ℝ} {z : Number start → ℝ} (h_le : ‖h‖ ≤ M)
+    (z_le : ‖z‖ ≤ M) {v : start.alive → g.FluidSite → ℝ}
+    (around : ∀ j, g.Weighs o model.device (aroundAt (start := alike.state) j z) d (v j))
+    {k : Fin model.names.signals} {lam : g.FluidSite → ℝ}
+    (loses : ∀ i, |lam i - g.deposit v (fun j =>
+      breaksOf ((h, z) : Sensed alike.state) j k) i| ≤ d) (t : g.FluidSite) :
+    lam t ≤ 1 + B + B * B := by
+  have d_nonneg : 0 ≤ d := run.Δt_pos.le.trans run.Δt_le
+  set x := g.onFace o (g.sideFace t (0, true)) FluidGrid.middle
+  have x_mem : x ∈ closure (g.tile o t) := FluidGrid.onFace_sideOf_mem run.h_pos t.1 _ _
+  have x_mem' : x ∈ closure model.device.Ω := by
+    obtain ⟨_, laid, _⟩ := run.laid 0 (Nat.zero_le _)
+    exact closure_mono (laid.inside t t.2) x_mem
+  let q (j : start.alive) : ℝ := breaksOf ((h, z) : Sensed alike.state) j k
+  have total : ∑ j, |q j| ≤ B := sized.breaks k _ _ h_le z_le
+  have near := FluidGrid.abs_deposit_sub_le around run.h_pos
+    (fun j => continuous_tentUpTo _ _ _ _) q t x_mem
+  have felt : ∑ j, q j * aroundAt (start := alike.state) j z x ≤ B * B := by
+    refine (Finset.sum_le_sum fun j _ => (le_abs_self _).trans ((abs_mul _ _).trans_le
+      (mul_le_mul_of_nonneg_left (sized.arounds j _ z_le x x_mem') (abs_nonneg _)))).trans ?_
+    rw [← Finset.sum_mul]
+    exact mul_le_mul_of_nonneg_right total B_nonneg
+  have part := mul_le_mul total d_le d_nonneg B_nonneg
+  have one := (abs_le.mp (loses t)).2
+  have two := (abs_le.mp near).2
+  change lam t - g.deposit v q t ≤ d at one
+  change g.deposit v q t - ∑ j, q j * aroundAt (start := alike.state) j z x ≤ _ at two
+  linarith
+
+/-- **So have their drag and their push**, if the velocities that they are given have one. -/
+private theorem IsRunBy.resists_le (run : IsRunBy record here o behind lag H G R α D₁ d Δt)
+    {M B F : ℝ} (sized : alike.IsSized M B) (B_nonneg : 0 ≤ B) (d_le : d ≤ 1)
+    {z : Number start → ℝ} (z_le : ‖z‖ ≤ M) {p : Spot start → g.FluidSite → ℝ}
+    (weighs : ∀ c, g.Weighs o model.device ((kernelAt (start := alike.state) c).w
+      (rodAt (start := alike.state) c z)) d (p c)) (p_nonneg : ∀ c t, 0 ≤ p c t)
+    {φ : Spot start → ℝ³} (φ_le : ∀ c, ‖φ c‖ ≤ F) (F_nonneg : 0 ≤ F) (t : g.shape.Sites) :
+    let most := (1 + F) * (1 + Fintype.card (Spot start) *
+      (B * (B + 1) / (model.environment.viscosity : ℚ)))
+    g.siteDrag p (fun c => dragAt (start := alike.state) c z)
+        ((∏ a, g.h a) * (model.environment.viscosity : ℚ)) t ∈ Icc 0 most ∧
+      ∀ a, |g.sitePush p (fun c => dragAt (start := alike.state) c z)
+        ((∏ a, g.h a) * (model.environment.viscosity : ℚ)) φ a t| ≤ most := by
+  intro most
+  have μ_pos := viscosity_pos model
+  have V_pos : 0 < ∏ a, g.h a := Finset.prod_pos fun a _ => run.h_pos a
+  have ζ_mem (c : Spot start) := sized.drags c _ z_le
+  have drag_le := FluidGrid.siteDrag_le (p := p) V_pos μ_pos (by positivity : 0 ≤ B + 1)
+    (fun c t => (le_abs_self _).trans ((weighs c).abs_le run.h_pos (sized.weights c _) d_le t))
+      (fun c => (ζ_mem c).1) (fun c => (ζ_mem c).2) t
+  have drag_nonneg := FluidGrid.siteDrag_nonneg p_nonneg (fun c => (ζ_mem c).1)
+    (mul_pos V_pos μ_pos) t
+  have push_le (a : Fin 3) := FluidGrid.abs_sitePush_le (mul_pos V_pos μ_pos) p_nonneg
+    (fun c => (ζ_mem c).1) φ_le a t
+  set drag := g.siteDrag p (fun c => dragAt (start := alike.state) c z)
+    ((∏ a, g.h a) * (model.environment.viscosity : ℚ)) t
+  have more := mul_le_mul_of_nonneg_left drag_le F_nonneg
+  have some := mul_nonneg F_nonneg (drag_nonneg.trans drag_le)
+  refine ⟨⟨drag_nonneg, ?_⟩, fun a => (push_le a).trans ?_⟩ <;>
+    · simp only [most]
+      linarith
+
 /-- **What a run has from before a step has a bound**, if what it has from before it begins and what
 the solves up to it are given do, as long as the cells keep to a size. -/
 theorem IsRunBy.isGiven (run : IsRunBy record here o behind lag H G R α D₁ d Δt) {M B F G' : ℝ}
@@ -680,24 +746,10 @@ theorem IsRunBy.isGiven (run : IsRunBy record here o behind lag H G R α D₁ d 
     have r_lt := r_le.trans_lt i_lt
     obtain ⟨z_le, -⟩ := sofar r (by omega) r_lt.le
     obtain ⟨drag_eq, push_eq⟩ := run.resists i i_lt r took
-    have μ_pos := viscosity_pos model
-    have V_pos : 0 < ∏ a, g.h a := Finset.prod_pos fun a _ => run.h_pos a
-    have ζ_mem (c : Spot start) := sized.drags c _ z_le
-    have drag_le : record.dragOf r t ≤ Fintype.card (Spot start) *
-        (B * (B + 1) / (model.environment.viscosity : ℚ)) :=
-      FluidGrid.siteDrag_le V_pos μ_pos (by positivity)
-        (fun c t => (le_abs_self _).trans ((run.weighs r r_lt c).abs_le run.h_pos
-          (sized.weights c _) d_le t)) (fun c => (ζ_mem c).1) (fun c => (ζ_mem c).2) t
-    have drag_nonneg : 0 ≤ record.dragOf r t := FluidGrid.siteDrag_nonneg (run.p_nonneg r r_lt)
-      (fun c => (ζ_mem c).1) (mul_pos V_pos μ_pos) t
-    set Y : ℝ := Fintype.card (Spot start) * (B * (B + 1) / (model.environment.viscosity : ℚ))
-    have FY : 0 ≤ F * Y := mul_nonneg F_nonneg (drag_nonneg.trans drag_le)
     rw [drag_eq, push_eq]
-    refine ⟨⟨drag_nonneg, by linarith⟩, fun a => (FluidGrid.abs_sitePush_le (mul_pos V_pos μ_pos)
-      (run.p_nonneg r r_lt) (fun c => (ζ_mem c).1) (fed_le r (by omega)) a t).trans ?_⟩
-    have := mul_le_mul_of_nonneg_left drag_le F_nonneg
-    change F * record.dragOf r t ≤ _
-    linarith
+    exact (run.resists_le sized B_nonneg d_le z_le (run.weighs r r_lt) (run.p_nonneg r r_lt)
+      (fed_le r (by omega)) F_nonneg t).imp (fun mem => ⟨mem.1, mem.2.trans holds⟩)
+        fun small a => (small a).trans holds
   lam i i_lt older k t := by
     rcases lt_or_ge (record.was i) 0 with before | since
     · exact (run.starts.lam i i_lt (by exact_mod_cast before) k t).trans le
@@ -706,29 +758,26 @@ theorem IsRunBy.isGiven (run : IsRunBy record here o behind lag H G R α D₁ d 
       have := (run.taken i i_lt).1
       omega
     obtain ⟨z_le, h_le⟩ := sofar r (by omega) (r_le.trans i_lt.le)
-    have d_nonneg : 0 ≤ d := run.Δt_pos.le.trans run.Δt_le
-    set x := g.onFace o (g.sideFace t (0, true)) FluidGrid.middle
-    have x_mem : x ∈ closure (g.tile o t) := FluidGrid.onFace_sideOf_mem run.h_pos t.1 _ _
-    have x_mem' : x ∈ closure model.device.Ω := by
-      obtain ⟨_, laid, _⟩ := run.laid 0 (Nat.zero_le _)
-      exact closure_mono (laid.inside t t.2) x_mem
-    let q (j : start.alive) : ℝ :=
-      breaksOf ((record.hear r, record.Z r) : Sensed alike.state) j k
-    have total : ∑ j, |q j| ≤ B := sized.breaks k _ _ h_le z_le
-    have near := FluidGrid.abs_deposit_sub_le (run.around i i_lt r was) run.h_pos
-      (fun j => continuous_tentUpTo _ _ _ _) q t x_mem
-    have felt : ∑ j, q j * aroundAt (start := alike.state) j (record.Z r) x ≤ B * B := by
-      refine (Finset.sum_le_sum fun j _ => (le_abs_self _).trans ((abs_mul _ _).trans_le
-        (mul_le_mul_of_nonneg_left (sized.arounds j _ z_le x x_mem') (abs_nonneg _)))).trans ?_
-      rw [← Finset.sum_mul]
-      exact mul_le_mul_of_nonneg_right total B_nonneg
-    have part := mul_le_mul total d_le d_nonneg B_nonneg
-    have one := (abs_le.mp (run.loses i i_lt r was k t)).2
-    have two := (abs_le.mp near).2
-    change record.lam i k t - g.deposit (record.v i) q t ≤ d at one
-    change g.deposit (record.v i) q t - ∑ j, q j *
-      aroundAt (start := alike.state) j (record.Z r) x ≤ _ at two
-    linarith
+    exact (run.breaks_le sized B_nonneg d_le h_le z_le (run.around i i_lt r was)
+      (run.loses i i_lt r was k) t).trans enough
+
+/-- **What a run leaves has a bound** as well, if its cells have kept to a size. -/
+theorem IsRunBy.leaves (run : IsRunBy record here o behind lag H G R α D₁ d Δt) {M B F G' : ℝ}
+    (sized : alike.IsSized M B) (B_nonneg : 0 ≤ B) (d_le : d ≤ 1)
+    (sofar : ∀ i ≤ record.N, ‖record.Z i‖ ≤ M ∧ ‖record.hear i‖ ≤ M)
+    (fed_le : ∀ i ≤ record.N, ∀ c, ‖record.fed i c‖ ≤ F) (F_nonneg : 0 ≤ F)
+    (le : G ≤ G') (enough : 1 + B + B * B ≤ G')
+    (holds : (1 + F) * (1 + Fintype.card (Spot start) *
+      (B * (B + 1) / (model.environment.viscosity : ℚ))) ≤ G')
+    (most : ∀ k, (∀ i, record.c record.N k i ≤ G') ∧
+      ∀ j ∈ model.device.reservoirs.held, record.b record.N k j ≤ G') :
+    record.Leaves o d G' where
+  given := run.isGiven sized B_nonneg d_le (fun i _ => sofar i) fed_le F_nonneg le enough holds most
+  breaks := fun _ around _ _ loses i => (run.breaks_le sized B_nonneg d_le
+    (sofar _ le_rfl).2 (sofar _ le_rfl).1 around loses i).trans enough
+  resists := fun _ weighs p_nonneg t => (run.resists_le sized B_nonneg d_le (sofar _ le_rfl).1
+    weighs p_nonneg (fed_le _ le_rfl) F_nonneg t).imp (fun mem => ⟨mem.1, mem.2.trans holds⟩)
+      fun small a => (small a).trans holds
 
 /-- **The diffusivity at a side of a run is near that of the model** at the middle of the side, by
 the volumes of the cells that fill its sites. -/

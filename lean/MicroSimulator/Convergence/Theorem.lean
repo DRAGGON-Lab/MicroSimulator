@@ -46,7 +46,7 @@ def RunsApproach (model : Model) (start : model.State) (T : ℝ)
     ∀ {now : ℕ → Moment model}, Tendsto now atTop (Moment.near limits start) →
       ∀ {run : ℕ → Draws model.names.Chance → Moment model},
         (∀ᵐ draws ∂Draws.law, ∀ R, ∀ᶠ j in atTop, ∃ m,
-          Runs limits draws lag H G R α D₁ T (now j) m (run j draws)) →
+          Runs limits draws lag H R α D₁ T G (now j) m (run j draws)) →
         ∀ᵐ draws ∂Draws.law,
           Tendsto (fun j => run j draws) atTop (Moment.near limits (outcome draws))
 

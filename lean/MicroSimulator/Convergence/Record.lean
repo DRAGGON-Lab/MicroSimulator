@@ -168,6 +168,42 @@ theorem IsGiven.mono {record : Record start g} {n : ℕ} {G G' : ℝ} (given : r
     fun k => ⟨fun i => ((given.most k).1 i).trans le, fun j j_mem =>
       ((given.most k).2 j j_mem).trans le⟩⟩
 
+/-- **What a run leaves is of a size of at most `G`**: what a later step would have from before the
+last state, and what the cells of the last state break down, with their drag and their push. A flow
+or a medium that is taken from these cells may outlast them, since an event changes the colony
+before the next is taken. -/
+structure Leaves (record : Record start g) (o : ℝ³) (d G : ℝ) : Prop where
+  /-- what is from before the last state has the bound -/
+  given : record.IsGiven record.N G
+  /-- so does what its cells break down -/
+  breaks : ∀ v : start.alive → g.FluidSite → ℝ,
+    (∀ j, g.Weighs o model.device (aroundAt j (record.Z record.N)) d (v j)) →
+      ∀ (k : Fin model.names.signals) (lam : g.FluidSite → ℝ), (∀ i, |lam i - g.deposit v (fun j =>
+        breaksOf ((record.hear record.N, record.Z record.N) : Sensed start) j k) i| ≤ d) →
+          ∀ i, lam i ≤ G
+  /-- and so do their drag and their push -/
+  resists : ∀ p : Spot start → g.FluidSite → ℝ, (∀ c, g.Weighs o model.device
+    ((kernelAt c).w (rodAt c (record.Z record.N))) d (p c)) → (∀ c t, 0 ≤ p c t) → ∀ t,
+      g.siteDrag p (fun c => dragAt c (record.Z record.N))
+        ((∏ a, g.h a) * (model.environment.viscosity : ℚ)) t ∈ Set.Icc 0 G ∧
+      ∀ a, |g.sitePush p (fun c => dragAt c (record.Z record.N))
+        ((∏ a, g.h a) * (model.environment.viscosity : ℚ)) (record.fed record.N) a t| ≤ G
+
+/-- What a run leaves has every greater bound. -/
+theorem Leaves.mono {record : Record start g} {o : ℝ³} {d G G' : ℝ} (leaves : record.Leaves o d G)
+    (le : G ≤ G') : record.Leaves o d G' where
+  given := leaves.given.mono le
+  breaks := fun v around k lam near i => (leaves.breaks v around k lam near i).trans le
+  resists := fun p weighs nonneg t => (leaves.resists p weighs nonneg t).imp
+    (fun mem => ⟨mem.1, mem.2.trans le⟩) fun small a => (small a).trans le
+
+/-- **A step moves the cells** by the laws of the document, where they read `φ`. The first step may
+do so by other rules, if the cells change little in it. In the step after an event the cells go on
+at the rates that were found for those before it. -/
+def Moves (record : Record start g) (φ : Spot start → ℝ³) (d Δt : ℝ) (n : ℕ) : Prop :=
+  IsAdvanced (record.hear n, record.Z n) φ d Δt (record.Z (n + 1)) ∨
+    n = 0 ∧ ‖record.Z (n + 1) - record.Z n‖ ≤ d
+
 /-- What a step leaves of the balance of a signal at a site. A reservoir holds its level through the
 step at the ports that open onto it. -/
 noncomputable def residual (record : Record start g)
@@ -244,9 +280,9 @@ structure IsRunBy {start : model.State} {g : FluidGrid ℝ} (record : Record sta
     record.push n = record.pushOf r
   /-- the fluid is hardly compressed -/
   leaks : ∀ n < record.N, g.leak (record.U n) (record.Q n) ≤ d
-  /-- a step advances the cells by what they read and hear, in substeps where they push -/
+  /-- a step moves the cells by what they read and hear, in substeps where they push -/
   moves : ∀ n < record.N, record.Fits R n → ‖record.reads n‖ ≤ R →
-    IsAdvanced (record.hear n, record.Z n) (record.reads n) d Δt (record.Z (n + 1))
+    record.Moves (record.reads n) d Δt n
   /-- what lies behind a side is what the device has there -/
   backs : g.Backs o model.device behind
   /-- the run begins without a negative concentration -/
@@ -450,7 +486,8 @@ theorem IsRunBy.drop (run : IsRunBy record here o behind lag H G R α D₁ d Δt
     idle := fun n n_lt => run.idle (m + n) (lt n_lt)
     balance := fun n n_lt => run.balance (m + n) (lt n_lt)
     leaks := fun n n_lt => run.leaks (m + n) (lt n_lt)
-    moves := fun n n_lt => run.moves (m + n) (lt n_lt)
+    moves := fun n n_lt fits small => (run.moves (m + n) (lt n_lt) fits small).imp id
+      fun ⟨first, little⟩ => ⟨(Nat.add_eq_zero_iff.mp first).2, little⟩
     releases := fun n n_lt => run.releases (m + n) (lt n_lt)
     loses := fun n n_lt r was => run.loses (m + n) (lt n_lt) (m + r) (at_step was)
     around := fun n n_lt r was => run.around (m + n) (lt n_lt) (m + r) (at_step was)

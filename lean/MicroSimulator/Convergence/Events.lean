@@ -19,6 +19,10 @@ path leads there, `Path.of_due`. So the proof goes by the number of events. The 
 comes at nearly the right time, to one of the cells that are due, and what it leaves is near what it
 leaves in the history.
 
+The step after an event is the first of the new colony. Its flow and its medium are still those of
+the cells before, so what a stretch leaves has to be bounded alike on every grid, `Record.Leaves`,
+and `Leg.exists_near` proves that it is.
+
 The draws of the run are those of the history. A random event happens in both once the integral of
 its rate reaches a drawn number.
 -/
@@ -41,25 +45,27 @@ def Leg.IsQuiet (leg : Leg model) (draws : Draws model.names.Chance) : Prop :=
 
 /-- **Runs from a moment to another at the time `T`, through a number of events**, for given draws.
 Between two events a run is a stretch that passes none. It takes an event of a cause that a cell has
-reached, but for the errors, and goes on from what the event leaves. The next stretch may begin a
-little off that, by its clock, by the numbers of its cells, and by its concentrations. So the step
-in which a run takes an event need not follow the laws of either colony, if it changes little. -/
+reached, but for the errors, and goes on from what the event leaves. What the next stretch has from
+before it is that of this one: the flow and the medium in its first step are those of the cells
+before the event. So it has every bound `G'` that this one leaves. What the first stretch has from
+before it is of a size of at most `G`. -/
 inductive Runs (limits : model.Limits) (draws : Draws model.names.Chance)
-    (lag : ℕ) (H G R α D₁ T : ℝ) : Moment model → ℕ → Moment model → Prop
+    (lag : ℕ) (H R α D₁ T : ℝ) : ℝ → Moment model → ℕ → Moment model → Prop
   /-- the run ends at the time `T`, but for the errors -/
-  | rest {leg : Leg model} (sounds : leg.IsSound limits lag H G R α D₁) (quiet : leg.IsQuiet draws)
-    (ends : |leg.last.state.t - T| ≤ leg.first.d) :
-    Runs limits draws lag H G R α D₁ T leg.first 0 leg.last
-  /-- the run takes an event -/
-  | event {leg : Leg model} {stop : Moment model} {n : ℕ}
+  | rest {G : ℝ} {leg : Leg model} (sounds : leg.IsSound limits lag H G R α D₁)
+    (quiet : leg.IsQuiet draws) (ends : |leg.last.state.t - T| ≤ leg.first.d) :
+    Runs limits draws lag H R α D₁ T G leg.first 0 leg.last
+  /-- the run takes an event, and not after the end -/
+  | event {G : ℝ} {leg : Leg model} {stop : Moment model} {n : ℕ}
     (sounds : leg.IsSound limits lag H G R α D₁) (quiet : leg.IsQuiet draws)
     (i : leg.first.state.alive) (cause : model.Condition ⊕ model.names.Chance)
     (due : -leg.first.d ≤ leg.excess draws leg.record.N i cause)
     (room : ∀ kind : model.Condition, cause = .inl kind → kind.Divides →
       2 * (leg.cell i).rest.r ≤ (leg.cell i).pressed.l)
-    {τ : ℝ} (soon : τ ∈ Icc 0 leg.first.d)
-    (after : Runs limits draws lag H G R α D₁ T ((leg.last.leaving draws i cause).later τ) n stop) :
-    Runs limits draws lag H G R α D₁ T leg.first (n + 1) stop
+    (early : leg.last.state.t ≤ T + leg.first.d)
+    (after : ∀ G' ≥ G, (¬ model.isLone → leg.record.Leaves leg.first.o leg.first.d G') →
+      Runs limits draws lag H R α D₁ T G' (leg.last.leaving draws i cause) n stop) :
+    Runs limits draws lag H R α D₁ T G leg.first (n + 1) stop
 
 variable {draws : Draws model.names.Chance} {lag : ℕ} {H G R α D₁ T : ℝ}
 
@@ -67,26 +73,6 @@ variable {draws : Draws model.names.Chance} {lag : ℕ} {H G R α D₁ T : ℝ}
 theorem Leg.IsSound.time_nonneg {leg : Leg model} (sounds : leg.IsSound limits lag H G R α D₁) :
     0 ≤ leg.time :=
   mul_nonneg (Nat.cast_nonneg _) sounds.run.Δt_pos.le
-
-/-- An event at the end of a stretch takes no time. -/
-theorem Leg.t_leaving (leg : Leg model) (draws : Draws model.names.Chance)
-    (i : leg.first.state.alive) (cause : model.Condition ⊕ model.names.Chance) :
-    (leg.last.leaving draws i cause).state.t = leg.first.state.t + leg.time :=
-  t_leaveFor draws leg.last.state i cause
-
-/-- A run does not begin after it ends. -/
-theorem Runs.le {now stop : Moment model} {n : ℕ}
-    (runs : Runs limits draws lag H G R α D₁ T now n stop) : now.state.t ≤ T + now.d := by
-  induction runs with
-  | @rest leg sounds _ ends =>
-    have := sounds.time_nonneg
-    have late : leg.first.state.t + leg.time - T ≤ leg.first.d := (abs_le.mp ends).2
-    linarith
-  | @event leg _ _ sounds _ i cause _ _ τ soon _ after =>
-    have := sounds.time_nonneg
-    have ended := leg.t_leaving draws i cause
-    change (leg.last.leaving draws i cause).state.t + τ ≤ T + leg.first.d at after
-    linarith [soon.1]
 
 /-- What stays negative on a compact set stays away from zero. -/
 private theorem eventually_le_neg {K : Set ℝ} (compact : IsCompact K) {f : ℝ → ℝ}
@@ -153,7 +139,7 @@ private theorem eventually_rest (inRange : ∃ reach, InRange limits reach start
     (quiet : ∀ t ∈ Icc 0 (T - start.t), ∀ name, ¬ IsDueTo draws (advance start t) name) :
     ∀ᶠ R in atTop, ∀ V ∈ Moment.near limits (advance start (T - start.t)),
       ∀ᶠ now in Moment.near limits start, ∀ m stop,
-        Runs limits draws lag H G R α D₁ T now m stop → m = 0 ∧ stop ∈ V := by
+        Runs limits draws lag H R α D₁ T G now m stop → m = 0 ∧ stop ∈ V := by
   have rest_nonneg : 0 ≤ T - start.t := by linarith
   obtain ⟨η, η_pos, quiet⟩ := exists_quiet sound covered inRange rest_nonneg quiet
   have quiet := (eventually_of_draws quiet).self_of_nhdsWithin inRange
@@ -165,10 +151,10 @@ private theorem eventually_rest (inRange : ∃ reach, InRange limits reach start
       ((continuousOn_excessOf sound covered ⟨_, within⟩ i cause).mono Icc_subset_Ici_self)
       fun s s_mem => not_le.mp fun past => quiet s s_mem i ⟨cause, past⟩
   obtain ⟨γ, low, γ_pos⟩ := (low.and self_mem_nhdsWithin).exists
-  obtain ⟨R₀, near⟩ := Leg.exists_near sound covered within (T := S + η) (by positivity) draws
+  obtain ⟨R₀, _, near⟩ := Leg.exists_near sound covered within (T := S + η) (by positivity) draws
     (lag := lag) (G := G) (D₁ := D₁) H_pos α_pos
   filter_upwards [eventually_ge_atTop R₀] with R R_ge V V_mem
-  obtain ⟨margins, lands⟩ := near R R_ge
+  obtain ⟨-, margins, lands⟩ := near R R_ge
   obtain ⟨ρ, ρ_pos, lands⟩ := lands S ⟨rest_nonneg, by linarith⟩ V V_mem
   have δ_pos : 0 < min γ (min ρ η / 2) := by positivity
   filter_upwards [margins γ γ_pos, lands, Moment.eventually_d_lt δ_pos,
@@ -180,19 +166,15 @@ private theorem eventually_rest (inRange : ∃ reach, InRange limits reach start
   have to_γ := min_le_left γ (min ρ η / 2)
   obtain ⟨early, late⟩ := abs_lt.mp clock
   cases runs with
-  | @rest leg sounds _ ends =>
+  | @rest _ leg sounds _ ends =>
     obtain ⟨before, behind⟩ := abs_le.mp ends
     change -leg.first.d ≤ leg.first.state.t + leg.time - T at before
     change leg.first.state.t + leg.time - T ≤ leg.first.d at behind
     refine ⟨rfl, lands leg rfl sounds ?_ (abs_lt.mpr ⟨?_, ?_⟩)⟩ <;>
       simp only [S] <;> linarith
-  | @event leg _ _ sounds _ i cause due _ τ soon rest =>
+  | @event _ leg _ _ sounds _ i cause due _ ended _ =>
     exfalso
-    have ends : leg.first.state.t + leg.time ≤ T + leg.first.d := by
-      have after := rest.le
-      have ended := leg.t_leaving draws i cause
-      change (leg.last.leaving draws i cause).state.t + τ ≤ T + leg.first.d at after
-      linarith [soon.1]
+    have ends : leg.first.state.t + leg.time ≤ T + leg.first.d := ended
     have lasts : leg.time ≤ S + η := by
       simp only [S]
       linarith
@@ -204,18 +186,20 @@ private theorem eventually_rest (inRange : ∃ reach, InRange limits reach start
 
 /-- **A run finds the first event** at nearly the time at which it comes, if the state in which it
 is due passes its events. A stretch that passes no event does not last until the time `T`, and where
-one is due at its end, it ends near that state, for a cause that the cell has reached there. -/
+one is due at its end, it ends near that state, for a cause that the cell has reached there. What it
+leaves has a bound. -/
 private theorem exists_first_near (inRange : ∃ reach, InRange limits reach start)
     {t : ℝ} (t_nonneg : 0 ≤ t)
     (quiet : ∀ s ∈ Ico 0 t, ∀ name, ¬ IsDueTo draws (advance start s) name) {name : Name}
     (due : IsDueTo draws (advance start t) name) (passes : Passes draws (advance start t))
     (before : start.t + t < T) :
-    ∃ R₀, ∀ R ≥ R₀, ∀ V ∈ Moment.near limits (advance start t),
+    ∃ R₀ G', ∀ R ≥ R₀, ∀ V ∈ Moment.near limits (advance start t),
       ∀ᶠ now in Moment.near limits start, now.state.alive = start.alive ∧
         ∀ leg : Leg model, leg.first = now → leg.IsSound limits lag H G R α D₁ →
           leg.IsQuiet draws → ¬ |leg.last.state.t - T| ≤ leg.first.d ∧
             ∀ i cause, -leg.first.d ≤ leg.excess draws leg.record.N i cause →
-              leg.last ∈ V ∧ 0 ≤ excessOf draws (advance start t) i cause := by
+              leg.last ∈ V ∧ 0 ≤ excessOf draws (advance start t) i cause ∧
+                (¬ model.isLone → leg.record.Leaves leg.first.o leg.first.d G') := by
   obtain ⟨cause₀, _, _, δ, δ_pos, past⟩ := passes name due
   let i₀ : start.alive := ⟨name, due.mem⟩
   let h : ℝ := min δ ((T - start.t - t) / 2)
@@ -225,10 +209,10 @@ private theorem exists_first_near (inRange : ∃ reach, InRange limits reach sta
   have continuous (i : start.alive) (cause) :=
     continuousOn_excessOf (draws := draws) sound covered inRange i cause
   obtain ⟨reach, within⟩ := inRange
-  obtain ⟨R₀, near⟩ := Leg.exists_near sound covered within (T := t + h) (by positivity) draws
+  obtain ⟨R₀, G', near⟩ := Leg.exists_near sound covered within (T := t + h) (by positivity) draws
     (lag := lag) (G := G) (D₁ := D₁) H_pos α_pos
-  refine ⟨R₀, fun R R_ge V V_mem => ?_⟩
-  obtain ⟨margins, lands⟩ := near R R_ge
+  refine ⟨R₀, G', fun R R_ge V V_mem => ?_⟩
+  obtain ⟨leaves, margins, lands⟩ := near R R_ge
   obtain ⟨ρ, ρ_pos, lands⟩ := lands t ⟨t_nonneg, by linarith⟩ V V_mem
   -- what is not due then is not due shortly before or after
   have still : ∀ᶠ s in 𝓝[Ici 0] t, ∀ (i : start.alive) cause,
@@ -283,8 +267,8 @@ private theorem exists_first_near (inRange : ∃ reach, InRange limits reach sta
   obtain ⟨γ, ⟨early, others, rises⟩, γ_pos⟩ :=
     ((early.and (others.and rises)).and self_mem_nhdsWithin).exists
   have γ_pos : 0 < γ := γ_pos
-  filter_upwards [margins γ γ_pos, lands, Moment.eventually_d_lt (lt_min γ_pos κ_pos),
-    Moment.eventually_clock within κ_pos] with now margins lands ⟨_, d_lt⟩ clock
+  filter_upwards [leaves, margins γ γ_pos, lands, Moment.eventually_d_lt (lt_min γ_pos κ_pos),
+    Moment.eventually_clock within κ_pos] with now leaves margins lands ⟨_, d_lt⟩ clock
   obtain ⟨alive, margins⟩ := margins
   refine ⟨alive, fun leg first_eq sounds passes => ?_⟩
   subst first_eq
@@ -326,7 +310,8 @@ private theorem exists_first_near (inRange : ∃ reach, InRange limits reach sta
       by_contra! soon
       have := early j cause leg.time ⟨time_nonneg, soon⟩
       linarith
-    refine ⟨lands leg rfl sounds lasts (abs_lt.mpr ⟨by linarith, by linarith⟩), ?_⟩
+    refine ⟨lands leg rfl sounds lasts (abs_lt.mpr ⟨by linarith, by linarith⟩), ?_,
+      leaves leg rfl sounds lasts⟩
     by_contra! negative
     have := others j cause negative leg.time ⟨max_le time_nonneg (by linarith), short.le⟩
     linarith
@@ -339,10 +324,11 @@ since none is. -/
 theorem Runs.eventually_near {n : ℕ} {stop : model.State}
     (inRange : ∃ reach, InRange limits reach start)
     (path : Path draws T True start n stop) :
-    ∀ᶠ R in atTop, ∀ V ∈ Moment.near limits stop, ∀ᶠ now in Moment.near limits start,
-      ∀ m stop', Runs limits draws lag H G R α D₁ T now m stop' →
+    ∀ G, ∀ᶠ R in atTop, ∀ V ∈ Moment.near limits stop, ∀ᶠ now in Moment.near limits start,
+      ∀ m stop', Runs limits draws lag H R α D₁ T G now m stop' →
         m = n ∧ stop' ∈ V := by
-  induction n generalizing start with
+  intro G
+  induction n generalizing start G with
   | zero =>
     cases path with
     | rest later quiet => exact eventually_rest sound covered H_pos α_pos inRange later quiet
@@ -355,21 +341,21 @@ theorem Runs.eventually_near {n : ℕ} {stop : model.State}
       obtain ⟨_, inRange⟩ := inRange
       exact inRange.advance sound covered t_nonneg
     have whole := Path.now sound covered within due ⟨passes, before⟩ after
+    obtain ⟨R₀, G', first⟩ := exists_first_near sound covered H_pos α_pos inRange t_nonneg quiet
+      due here before (lag := lag) (G := G) (D₁ := D₁)
     -- whichever cell comes first, runs from near what its event leaves end near
     have rests : ∀ᶠ R in atTop, ∀ i : (advance start t).alive, IsDueTo draws (advance start t) i →
         ∀ V ∈ Moment.near limits stop,
           ∀ᶠ now in Moment.near limits (leave draws (advance start t) i),
-          ∀ m stop', Runs limits draws lag H G R α D₁ T now m stop' →
+          ∀ m stop', Runs limits draws lag H R α D₁ T (max G G') now m stop' →
             m = n ∧ stop' ∈ V := by
       refine eventually_all.mpr fun i => ?_
       by_cases due : IsDueTo draws (advance start t) i
       · obtain ⟨m, same, rest⟩ := whole.of_due sound covered within due
         obtain rfl : n = m := Nat.succ.inj same
         obtain ⟨_, within⟩ := within
-        exact (step (within.leave due) rest).mono fun R near _ => near
+        exact (step (within.leave due) rest _).mono fun R near _ => near
       · exact .of_forall fun _ now => absurd now due
-    obtain ⟨R₀, first⟩ := exists_first_near sound covered H_pos α_pos inRange t_nonneg quiet due
-      here before (lag := lag) (G := G) (D₁ := D₁)
     filter_upwards [rests, eventually_ge_atTop R₀] with R rests R_ge V V_mem
     -- so do those that take an event near the state in which it is due
     have good : ∀ᶠ now in Moment.near limits (advance start t),
@@ -377,8 +363,8 @@ theorem Runs.eventually_near {n : ℕ} {stop : model.State}
           0 ≤ excessOf draws (advance start t) i cause → ∀ here : ↑i ∈ now.state.alive,
             (∀ kind : model.Condition, cause = .inl kind → kind.Divides →
               2 * (now.state.cell ⟨i, here⟩).rest.r ≤ (now.state.cell ⟨i, here⟩).pressed.l) →
-              ∀ τ ∈ Icc 0 now.d, ∀ m stop', Runs limits draws lag H G R α D₁ T
-                ((now.leaving draws ⟨i, here⟩ cause).later τ) m stop' → m = n ∧ stop' ∈ V := by
+              ∀ m stop', Runs limits draws lag H R α D₁ T (max G G')
+                (now.leaving draws ⟨i, here⟩ cause) m stop' → m = n ∧ stop' ∈ V := by
       refine eventually_all.mpr fun i => eventually_all.mpr fun cause => ?_
       by_cases past : 0 ≤ excessOf draws (advance start t) i cause
       · have due : IsDueTo draws (advance start t) i := ⟨cause, past⟩
@@ -389,7 +375,7 @@ theorem Runs.eventually_near {n : ℕ} {stop : model.State}
           not_le.mp fun past => different (one other past)
         obtain ⟨_, within⟩ := within
         obtain ⟨_, left⟩ := within.leave due
-        have near := Moment.eventually_later left (rests i due V V_mem)
+        have near := rests i due V V_mem
         rw [leave_eq_leaveFor draws past only] at near
         exact (Moment.eventually_leaving draws within i (decided i rfl) past only near).mono
           fun now into _ here room => into here room
@@ -397,10 +383,11 @@ theorem Runs.eventually_near {n : ℕ} {stop : model.State}
     filter_upwards [first R R_ge _ good] with now first m stop' runs
     obtain ⟨alive, first⟩ := first
     cases runs with
-    | @rest leg sounds passes ends => exact absurd ends (first leg rfl sounds passes).1
-    | @event leg _ m sounds passes i cause due room τ soon rest =>
-      obtain ⟨near, past⟩ := (first leg rfl sounds passes).2 i cause due
-      have there := near ⟨i, alive ▸ i.2⟩ cause past i.2 room τ soon m stop' rest
+    | @rest _ leg sounds passes ends => exact absurd ends (first leg rfl sounds passes).1
+    | @event _ leg _ m sounds passes i cause due room _ rest =>
+      obtain ⟨near, past, leaves⟩ := (first leg rfl sounds passes).2 i cause due
+      have there := near ⟨i, alive ▸ i.2⟩ cause past i.2 room m stop' (rest _ (le_max_left _ _)
+        fun among => (leaves among).mono (le_max_right _ _))
       exact ⟨congrArg (· + 1) there.1, there.2⟩
 
 /-- **A run of the document through events ends near its solution.** Take a clean path of `n` events
@@ -413,7 +400,7 @@ theorem Runs.exists_near {n : ℕ} {stop : model.State}
     (path : Path draws T True start n stop) :
     ∃ R₀, ∀ R ≥ R₀, ∀ ε > 0, ∃ d₀ > 0, ∀ {now stop' : Moment model} {m : ℕ}, now.state = start →
       0 < now.d → now.d ≤ d₀ → |now.off start.c| ≤ d₀ →
-        Runs limits draws lag H G R α D₁ T now m stop' → m = n ∧ stop'.state.alive = stop.alive ∧
+        Runs limits draws lag H R α D₁ T G now m stop' → m = n ∧ stop'.state.alive = stop.alive ∧
           (∀ name (here : name ∈ stop'.state.alive) (there : name ∈ stop.alive) number,
             |numbersOf stop'.state.cell (⟨name, here⟩, number) -
               numbersOf stop.cell (⟨name, there⟩, number)| ≤ ε) ∧ |stop'.off stop.c| ≤ ε := by

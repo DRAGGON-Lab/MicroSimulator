@@ -535,42 +535,67 @@ own. It may begin from cells that are a little off, in their numbers and in what
 until the next event, as long as their radii are right, and its concentrations and its clock may be
 a little off as well. If its grid is fine, its steps are short, and its solves are exact enough, the
 numbers of its cells are within `ε` of those of the solution at every step, and so are what they
-hear and each signal by amount. What they make of a reading greater than `R` does not matter, since
-none is. -/
+hear and each signal by amount. What it leaves has a bound that is the same for every grid. What
+they make of a reading greater than `R` does not matter, since none is. -/
 theorem exists_run_near_signals (sound : model.isSound)
     (covered : model.isCovered) (faces : model.environment.device.facesOneWay)
     (inRange : InRange limits reach start) (T_pos : 0 < T) {motion : MotionFrom start}
     (solves : model.coupled.IsSolution T start motion)
     {lag : ℕ} {H G α D₁ : ℝ} (H_pos : 0 < H) (α_pos : 0 < α) :
-    ∃ R, ∀ ε > 0, ∃ d₀ > 0, ∀ᶠ alike in 𝓝 (Alike.self inRange),
+    ∃ R G', ∀ ε > 0, ∃ d₀ > 0, ∀ᶠ alike in 𝓝 (Alike.self inRange),
       alike.HasRadii → |alike.t - start.t| ≤ d₀ →
         ‖(numbersOf alike.cell : Number start → ℝ) - numbersOf start.cell‖ ≤ d₀ →
         ∀ {g : FluidGrid ℝ} {o : ℝ³} {behind : g.FluidSite → Direction → Behind g.FluidSite ℕ}
           {d Δt : ℝ} {record : Record alike.state g}, d ≤ d₀ →
           IsRun record o behind lag H G R α D₁ d Δt → record.N * Δt ≤ T →
           (∀ k, g.off model.device o (record.c 0 k) (record.b 0 k) (start.c k) ≤ d₀) →
-          ∀ n ≤ record.N, ‖record.Z n - numbersOf (motion.cell (n * Δt))‖ ≤ ε ∧
+          (∀ n ≤ record.N, ‖record.Z n - numbersOf (motion.cell (n * Δt))‖ ≤ ε ∧
             (∀ k, g.off model.device o (record.c n k) (record.b n k)
               (motion.c (n * Δt) k).fst ≤ ε) ∧
-            ‖record.hear n - heardOf motion (n * Δt)‖ ≤ ε := by
+            ‖record.hear n - heardOf motion (n * Δt)‖ ≤ ε) ∧ record.Leaves o d G' := by
   have bounded := (isFit_device (opensApart_of_isSound sound) faces).isBounded
   have finite := model.device.isFiniteMeasure_volume bounded
   obtain ⟨weights, tents⟩ := exists_weights bounded start
   have course := isCourse_isSolution inRange sound tents covered bounded T_pos.le solves
-  obtain ⟨σ, σ_gt, R, G', near⟩ := exists_isNearUntil sound covered faces tents T_pos course
+  obtain ⟨σ, σ_gt, R, G₁, near⟩ := exists_isNearUntil sound covered faces tents T_pos course
     (lag := lag) (G := G) (D₁ := D₁) H_pos α_pos
-  refine ⟨R, fun ε ε_pos => ?_⟩
-  obtain ⟨d₀, d₀_pos, near⟩ := near ε ε_pos
-  let e : ℝ := min d₀ ((σ - (start.t + T)) / 2)
-  have ⟨e_d, e_σ⟩ := le_min_iff.mp (le_refl e)
-  refine ⟨e, lt_min d₀_pos (by linarith), near.mono fun alike near radii late numbers g o behind d
-    Δt record d_le run lasts signals n n_le => ?_⟩
+  -- the cells keep to a size, so what they leave does
+  obtain ⟨A, A_le⟩ := isCompact_Icc.exists_bound_of_continuousOn
+    (continuousOn_sensedOf sound inRange tents isProgram_statement course T_pos.le)
+  obtain ⟨B, B_nonneg, sized⟩ := Alike.exists_isSized sound bounded inRange (A + 1)
+  let Y : ℝ := 1 + Fintype.card (Spot start) * (B * (B + 1) / (model.environment.viscosity : ℚ))
+  let G' : ℝ := max (max (max G G₁) ((1 + |G₁|) * Y)) (1 + B + B * B)
+  have G₁_le : G₁ ≤ G' := ((le_max_right _ _).trans (le_max_left _ _)).trans (le_max_left _ _)
+  refine ⟨R, G', fun ε ε_pos => ?_⟩
+  obtain ⟨d₀, d₀_pos, near⟩ := near (min ε 1) (lt_min ε_pos one_pos)
+  let e : ℝ := min (min d₀ 1) ((σ - (start.t + T)) / 2)
+  have ⟨e_d₁, e_σ⟩ := le_min_iff.mp (le_refl e)
+  have ⟨e_d, e_one⟩ := le_min_iff.mp e_d₁
+  refine ⟨e, lt_min (lt_min d₀_pos one_pos) (by linarith), ?_⟩
+  filter_upwards [near, sized] with alike near sized
+  intro radii late numbers g o behind d Δt record d_le run lasts signals
   have time {m : ℕ} (m_le : m ≤ record.N) : (m : ℝ) * Δt ∈ Icc 0 T :=
     ⟨mul_nonneg m.cast_nonneg run.Δt_pos.le, (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr m_le)
       run.Δt_pos.le).trans lasts⟩
-  obtain ⟨⟨cells, amounts, hears⟩, -⟩ := near radii (late.trans e_d) (numbers.trans e_d)
+  have all (n : ℕ) (n_le : n ≤ record.N) := near radii (late.trans e_d) (numbers.trans e_d)
     (d_le.trans e_d) run lasts (fun k => (signals k).trans e_d) n n_le fun m m_lt => by
       linarith [(time (m_lt.le.trans n_le)).2, (abs_le.mp late).2]
-  exact ⟨cells, amounts, heardOf_eq inRange solves (time n_le) ▸ hears⟩
+  refine ⟨fun n n_le => ?_, run.toIsRunBy.leaves (sized radii) B_nonneg (d_le.trans e_one)
+    (fun n n_le => ?_) (fun n n_le j => ((all n n_le).2.1 j).trans (le_abs_self _)) (abs_nonneg _)
+      (((le_max_left _ _).trans (le_max_left _ _)).trans (le_max_left _ _)) (le_max_right _ _)
+        ((le_max_right _ _).trans (le_max_left _ _)) fun k =>
+          ⟨fun i => (((all _ le_rfl).2.2.2 k).1 i).trans G₁_le,
+            fun j j_mem => (((all _ le_rfl).2.2.2 k).2 j j_mem).trans G₁_le⟩⟩
+  · obtain ⟨⟨cells, amounts, hears⟩, -⟩ := all n n_le
+    have to_ε := min_le_left ε 1
+    exact ⟨cells.trans to_ε, fun k => (amounts k).trans to_ε,
+      heardOf_eq inRange solves (time n_le) ▸ hears.trans to_ε⟩
+  · obtain ⟨⟨cells, -, hears⟩, -⟩ := all n n_le
+    have size := A_le _ (time n_le)
+    have to_one := min_le_right ε 1
+    exact ⟨(norm_le_norm_add_norm_sub' _ _).trans
+        (add_le_add ((norm_snd_le _).trans size) (cells.trans to_one)),
+      (norm_le_norm_add_norm_sub' _ _).trans
+        (add_le_add ((norm_fst_le _).trans size) (hears.trans to_one))⟩
 
 end MicroSimulator.Model
