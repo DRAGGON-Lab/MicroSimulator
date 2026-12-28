@@ -201,8 +201,8 @@ private theorem exists_rest {g : FluidGrid ℝ} {record : Record start g}
             rest.b j = record.b (n + j) :=
   ⟨_, (run.take le).drop (Nat.le_add_right n m)
     ⟨starts.fed, fun i i_lt => starts.lam i (i_lt.trans_le le),
-      fun i i_lt => starts.kept i (i_lt.trans_le le)⟩ nonneg, Nat.add_sub_cancel_left n m,
-    fun _ => ⟨rfl, rfl, rfl, rfl, rfl⟩⟩
+      fun i i_lt => starts.kept i (i_lt.trans_le le), starts.most⟩ nonneg,
+    Nat.add_sub_cancel_left n m, fun _ => ⟨rfl, rfl, rfl, rfl, rfl⟩⟩
 
 /-- **What a document states by a clock that is a little off** is nearly what the program says that
 continues it between two jumps. At the first step this holds of the ports, since that step may come
@@ -255,8 +255,8 @@ variable (inRange : InRange limits reach start) (T : ℝ)
   (lag : ℕ) (H G α D₁ : ℝ)
 
 /-- **Runs are near a course until the time `σ`** of their clocks: at each step before which the
-clock shows less. What a solve is given for the cells has a bound until then, and no concentration
-is negative. -/
+clock shows less. What a solve is given for the cells has a bound until then, as do the
+concentrations, of which none is negative. -/
 private def IsNearUntil (σ : ℝ) : Prop :=
   ∃ R G', ∀ ε > 0, ∃ d₀ > 0, ∀ᶠ alike in 𝓝 (Alike.self inRange),
     alike.HasRadii → |alike.t - start.t| ≤ d₀ →
@@ -267,7 +267,8 @@ private def IsNearUntil (σ : ℝ) : Prop :=
         (∀ k, g.off model.device o (record.c 0 k) (record.b 0 k) (start.c k) ≤ d₀) →
         ∀ n ≤ record.N, (∀ m < n, alike.t + m * Δt < σ) →
           record.IsNear o n (traceOf c z (n * Δt)) ε ∧ (∀ j, ‖record.fed n j‖ ≤ G') ∧
-            ∀ k i, 0 ≤ record.c n k i
+            (∀ k i, 0 ≤ record.c n k i) ∧ ∀ k, (∀ i, record.c n k i ≤ G') ∧
+              ∀ j ∈ model.device.reservoirs.held, record.b n k j ≤ G'
 
 variable {inRange T c z lag H G α D₁}
 
@@ -347,7 +348,7 @@ private theorem isNearUntil_first {σ : ℝ} (lt : σ < start.t) :
     rw [add_zero] at c_eq z_eq
     simp only [traceOf, sensedOf, c_eq, z_eq]
   rw [Nat.cast_zero, zero_mul] at cells amounts hears ⊢
-  exact ⟨trace_eq ▸ ⟨cells, amounts, hears⟩, run.starts.fed, run.c_start⟩
+  exact ⟨trace_eq ▸ ⟨cells, amounts, hears⟩, run.starts.fed, run.c_start, run.starts.most⟩
 
 /-- **Runs are near until the next jump**, if they are until the last. The clock of the last may
 show a time before the start or the end of the course after it. -/
@@ -384,7 +385,7 @@ private theorem IsNearUntil.next {σ σ' : ℝ} (near : IsNearUntil inRange T c 
     (continuousOn_sensedOf sound inRange tents isProgram_statement course T_nonneg)
   obtain ⟨B, B_nonneg, sized⟩ := Alike.exists_isSized sound bounded inRange (A + 1)
   let Y : ℝ := 1 + Fintype.card (Spot start) * (B * (B + 1) / (model.environment.viscosity : ℚ))
-  let G₀ : ℝ := max (max G ((1 + |G₁|) * Y)) (1 + B + B * B)
+  let G₀ : ℝ := max (max (max G G₁) ((1 + |G₁|) * Y)) (1 + B + B * B)
   obtain ⟨R₂, G₂, after⟩ := exists_stretch_near sound covered faces inRange long_pos tents program
     now_lipschitz.continuous stretch (lag := lag) (G := G₀) (D₁ := D₁) H_pos α_pos
   refine ⟨max R₁ R₂, max G₁ G₂, fun ε ε_pos => ?_⟩
@@ -414,9 +415,11 @@ private theorem IsNearUntil.next {σ σ' : ℝ} (near : IsNearUntil inRange T c 
   have to_ε : min (min ε 1) (d₂ / 2) ≤ ε := (min_le_left _ _).trans (min_le_left _ _)
   have to_one : min (min ε 1) (d₂ / 2) ≤ 1 := (min_le_left _ _).trans (min_le_right _ _)
   by_cases all : ∀ m < n, alike.t + m * Δt < σ
-  · obtain ⟨close, fed_le, nonneg⟩ := early n n_le all
+  · obtain ⟨close, fed_le, nonneg, most⟩ := early n n_le all
     exact ⟨⟨close.1.trans to_ε, fun k => (close.2.1 k).trans to_ε, close.2.2.trans to_ε⟩,
-      fun j => (fed_le j).trans (le_max_left _ _), nonneg⟩
+      fun j => (fed_le j).trans (le_max_left _ _), nonneg, fun k =>
+        ⟨fun i => ((most k).1 i).trans (le_max_left _ _), fun j j_mem =>
+          ((most k).2 j j_mem).trans (le_max_left _ _)⟩⟩
   obtain ⟨n₀, n₀_lt, n₀_ge, least, near_θ⟩ := exists_first_step late Δt_pos.le Δt_le all
   have ⟨near_θ₁, near_θ₂⟩ := abs_le.mp near_θ
   have time {m : ℕ} (m_le : m ≤ record.N) : (m : ℝ) * Δt ∈ Icc 0 T :=
@@ -430,7 +433,7 @@ private theorem IsNearUntil.next {σ σ' : ℝ} (near : IsNearUntil inRange T c 
     obtain ⟨_, laid, _⟩ := run.laid 0 (Nat.zero_le _)
     exact laid.inside
   -- there the run is near the stretch
-  obtain ⟨close, fed_le, nonneg⟩ := early n₀ (n₀_lt.le.trans n_le) least
+  obtain ⟨close, fed_le, nonneg, most⟩ := early n₀ (n₀_lt.le.trans n_le) least
   have begins := close.of_near h_pos inside (moves _
     (time (n₀_lt.le.trans n_le)) r ⟨r_nonneg, r_le⟩ (by linarith))
   have begins_le : min (min ε 1) (d₂ / 2) + η ≤ d₂ := by
@@ -448,6 +451,8 @@ private theorem IsNearUntil.next {σ σ' : ℝ} (near : IsNearUntil inRange T c 
     exact le_min (by linarith) (by linarith)
   have states := statement_near now_lipschitz now_eq now_first (m := m + 1) Δt_pos n₀_ge near_θ e_K
     d₂_pos fun m' m'_lt => clock (by omega)
+  have G₁_le : G₁ ≤ G₀ :=
+    ((le_max_right _ _).trans (le_max_left _ _)).trans (le_max_left _ _)
   have given : record.IsGiven n₀ G₀ := run.toIsRunBy.isGiven (sized radii) B_nonneg
     (d_le.trans e_one) (fun i i_lt i_le => by
       obtain ⟨⟨cells, -, hears⟩, -⟩ := early i i_le fun m m_lt => least m (m_lt.trans i_lt)
@@ -464,8 +469,9 @@ private theorem IsNearUntil.next {σ σ' : ℝ} (near : IsNearUntil inRange T c 
         linarith⟩)
     (fun i i_le j => ((early i (i_le.trans (n₀_lt.le.trans n_le))
       fun m m_lt => least m (m_lt.trans_le i_le)).2.1 j).trans (le_abs_self _)) (abs_nonneg _)
-    ((le_max_left _ _).trans (le_max_left _ _)) (le_max_right _ _)
-    ((le_max_right _ _).trans (le_max_left _ _))
+    (((le_max_left _ _).trans (le_max_left _ _)).trans (le_max_left _ _)) (le_max_right _ _)
+    ((le_max_right _ _).trans (le_max_left _ _)) fun k =>
+      ⟨fun i => ((most k).1 i).trans G₁_le, fun j j_mem => ((most k).2 j j_mem).trans G₁_le⟩
   obtain ⟨rest, rest_run, count, rest_eq⟩ :=
     exists_rest (run.mono (le_max_right R₁ R₂)).toIsRunBy (n := n₀) (m := m + 1) n_le given
       nonneg
@@ -474,11 +480,12 @@ private theorem IsNearUntil.next {σ σ' : ℝ} (near : IsNearUntil inRange T c 
     (fun k => by rw [(rest_eq 0).2.1, (rest_eq 0).2.2.2.2]; exact (begins.2.1 k).trans begins_le)
     (fun _ => isStated_statement _) (fun m' m'_lt => (states m' (count ▸ m'_lt)).1)
     (fun m' m'_lt => (states (m' + 1) (count ▸ m'_lt)).2 m'.succ_pos)
-  obtain ⟨cells, amounts, hears, -, nonneg'⟩ := part (m + 1) count.ge
+  obtain ⟨cells, amounts, hears, -, nonneg', most'⟩ := part (m + 1) count.ge
   have fed_next := (part m (by omega)).2.2.2.1 (by omega)
   rw [(rest_eq (m + 1)).1] at cells
   rw [(rest_eq (m + 1)).2.1, (rest_eq (m + 1)).2.2.2.2] at amounts
   rw [(rest_eq (m + 1)).2.1] at nonneg'
+  rw [(rest_eq (m + 1)).2.1, (rest_eq (m + 1)).2.2.2.2] at most'
   rw [(rest_eq (m + 1)).2.2.1] at hears
   rw [(rest_eq (m + 1)).2.2.2.1] at fed_next
   have there : record.IsNear o (n₀ + m + 1) (traceOf c' z' ((m + 1 : ℕ) * Δt)) (ε / 2) :=
@@ -491,7 +498,9 @@ private theorem IsNearUntil.next {σ σ' : ℝ} (near : IsNearUntil inRange T c 
       exact abs_le.mpr ⟨by linarith, by linarith⟩))
   have total : ε / 2 + η ≤ ε := by linarith [min_le_left (ε / 4) (d₂ / 2)]
   refine ⟨⟨two.1.trans total, fun k => (two.2.1 k).trans total, two.2.2.trans total⟩,
-    fun j => (fed_next j).trans (le_max_right _ _), nonneg'⟩
+    fun j => (fed_next j).trans (le_max_right _ _), nonneg', fun k =>
+      ⟨fun i => ((most' k).1 i).trans (le_max_right _ _), fun j j_mem =>
+        ((most' k).2 j j_mem).trans (le_max_right _ _)⟩⟩
 
 /-- **Runs are near the course as long as it lasts.** The times until which they are so far have no
 last one, since the document states nothing that jumps just before each time and just after it. -/

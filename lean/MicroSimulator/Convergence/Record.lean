@@ -22,9 +22,10 @@ checked on a run, and they mean the same after an event as before it.
 
 The signals are carried by the upwind scheme or by the limited one. The two differ in the
 concentration that a face carries, and both are covered, because a step of the limited scheme is one
-of the upwind scheme with a little less diffusion, `Model.IsRunBy.exists_upwind`. This asks that the
-flow be slow on the scale of the grid, `|u| h ≤ d` for the velocity through each side and its
-spacing, where the limited scheme is in use.
+of the upwind scheme with a little less diffusion, `Model.IsRunBy.exists_upwind`. Where the flow is
+fast on the scale of the grid, what the limited scheme adds is a flux of its own instead. A solve
+may have such velocities at a few sides, for its residual is small only in the mean, and nothing is
+asked of them.
 -/
 
 @[expose] public section
@@ -145,7 +146,8 @@ noncomputable def pushOf (record : Record start g) (n : ℕ) : Fin 3 → g.shape
 
 /-- **What a run has from before the step `n` is of a size of at most `G`**: the velocities that the
 solve of this step is given, what the cells break down in the steps whose medium is older, and the
-drag and the push in the solves that have those of an older step. -/
+drag and the push in the solves that have those of an older step. So are the concentrations with
+which the step begins, at the sites and in the reservoirs. -/
 structure IsGiven (record : Record start g) (n : ℕ) (G : ℝ) : Prop where
   /-- so are the velocities -/
   fed : ∀ c, ‖record.fed n c‖ ≤ G
@@ -154,13 +156,17 @@ structure IsGiven (record : Record start g) (n : ℕ) (G : ℝ) : Prop where
   /-- so are the drag and the push -/
   kept : ∀ i < record.N, record.took i < n → ∀ t, record.drag i t ∈ Set.Icc 0 G ∧
     ∀ a, |record.push i a t| ≤ G
+  /-- so are the concentrations -/
+  most : ∀ k, (∀ i, record.c n k i ≤ G) ∧ ∀ j ∈ model.device.reservoirs.held, record.b n k j ≤ G
 
 /-- What has a bound has every greater one. -/
 theorem IsGiven.mono {record : Record start g} {n : ℕ} {G G' : ℝ} (given : record.IsGiven n G)
     (le : G ≤ G') : record.IsGiven n G' :=
   ⟨fun c => (given.fed c).trans le, fun i i_lt older k x => (given.lam i i_lt older k x).trans le,
     fun i i_lt older t => (given.kept i i_lt older t).imp (fun mem => ⟨mem.1, mem.2.trans le⟩)
-      fun small a => (small a).trans le⟩
+      fun small a => (small a).trans le,
+    fun k => ⟨fun i => ((given.most k).1 i).trans le, fun j j_mem =>
+      ((given.most k).2 j j_mem).trans le⟩⟩
 
 /-- What a step leaves of the balance of a signal at a site. A reservoir holds its level through the
 step at the ports that open onto it. -/
@@ -274,11 +280,12 @@ structure IsRunBy {start : model.State} {g : FluidGrid ℝ} (record : Record sta
   /-- which diffuses among the cells -/
   spreads : ∀ n < record.N, ∀ r : ℕ, record.was n = r → ∀ k i s, behind i s ≠ .wall →
     |record.D n k i s - record.spreads behind n r k i s| ≤ d
-  /-- it carries what is in the site it comes from, or a mean of this and what is in the next, if it
-  is slow on the scale of the grid -/
-  faces : ∀ n < record.N, ∀ k, (∀ i j, record.φ n k i j = record.c (n + 1) k i) ∨
-    (∀ i j, record.φ n k i j ∈ Set.uIcc (record.c (n + 1) k i) (record.c (n + 1) k j)) ∧
-      ∀ i s, |g.sideVelocity (record.U n) i s| * g.h s.1 ≤ d
+  /-- it carries a mean of what is in the site it comes from and what is in the next -/
+  faces : ∀ n < record.N, ∀ k i j,
+    record.φ n k i j ∈ Set.uIcc (record.c (n + 1) k i) (record.c (n + 1) k j)
+  /-- and where no site has more than the one it comes from, what is in this -/
+  peaks : ∀ n < record.N, ∀ k i, (∀ j, record.c (n + 1) k j ≤ record.c (n + 1) k i) →
+    ∀ j, record.φ n k i j = record.c (n + 1) k i
   /-- the sites fill the device -/
   rest : MeasureTheory.volume.real (model.device.Ω \ g.filled o) ≤ d
   /-- the ports without a reservoir have nearly the levels that go with what the solve brings in
@@ -299,6 +306,8 @@ structure IsRunBy {start : model.State} {g : FluidGrid ℝ} (record : Record sta
   /-- each step is solved but for a small amount -/
   steps : ∀ n < record.N, ∀ k, g.amount model.device (record.residual behind Δt n k)
     (record.tankResidual behind Δt n k) ≤ Δt * d
+  /-- and at no site is it large -/
+  even : ∀ n < record.N, ∀ k i, |record.residual behind Δt n k i| ≤ Δt
 
 /-- **A record is that of a run** of the document from the state `start`. The clock of the run shows
 the time of this state when it begins. Of the concentrations in that state nothing is asked, since
@@ -347,7 +356,7 @@ theorem IsRunBy.take (run : IsRunBy record here o behind lag H G R α D₁ d Δt
     releases := fun n n_lt => run.releases n (n_lt.trans_le le)
     loses := fun n n_lt => run.loses n (n_lt.trans_le le)
     starts := ⟨run.starts.fed, fun i i_lt => run.starts.lam i (i_lt.trans_le le),
-      fun i i_lt => run.starts.kept i (i_lt.trans_le le)⟩
+      fun i i_lt => run.starts.kept i (i_lt.trans_le le), run.starts.most⟩
     tookLate := fun n n_lt => run.tookLate n (n_lt.trans_le le)
     resists := fun n n_lt => run.resists n (n_lt.trans_le le)
     taken := fun n n_lt => run.taken n (n_lt.trans_le le)
@@ -359,7 +368,9 @@ theorem IsRunBy.take (run : IsRunBy record here o behind lag H G R α D₁ d Δt
     levels := fun n n_lt => run.levels n (n_lt.trans_le le)
     spills := fun n n_lt => run.spills n (n_lt.trans_le le)
     takes := fun n n_lt => run.takes n (n_lt.trans_le le)
-    steps := fun n n_lt => run.steps n (n_lt.trans_le le) }
+    peaks := fun n n_lt => run.peaks n (n_lt.trans_le le)
+    steps := fun n n_lt => run.steps n (n_lt.trans_le le)
+    even := fun n n_lt => run.even n (n_lt.trans_le le) }
 
 /-- **What is left of a record** after its first steps. -/
 def Record.drop (record : Record start g) (m : ℕ) : Record start g where
@@ -414,7 +425,7 @@ theorem IsRunBy.drop (run : IsRunBy record here o behind lag H G R α D₁ d Δt
       omega), fun i i_lt older => starts.kept (m + i) (lt i_lt) (by
       have : record.took (m + i) - m < (0 : ℕ) := older
       push_cast at this
-      omega)⟩
+      omega), starts.most⟩
     tookLate := fun n n_lt => by
       have := run.tookLate (m + n) (lt n_lt)
       change record.took (m + n) - m ≤ n ∧ n < record.took (m + n) - m + lag
@@ -447,6 +458,8 @@ theorem IsRunBy.drop (run : IsRunBy record here o behind lag H G R α D₁ d Δt
     spreads := fun n n_lt r was => run.spreads (m + n) (lt n_lt) (m + r) (at_step was)
     carries := fun n n_lt => run.carries (m + n) (lt n_lt)
     faces := fun n n_lt => run.faces (m + n) (lt n_lt)
+    peaks := fun n n_lt => run.peaks (m + n) (lt n_lt)
+    even := fun n n_lt => run.even (m + n) (lt n_lt)
     levels := fun n n_lt => run.levels (m + n) (lt n_lt)
     spills := fun n n_lt => run.spills (m + n) (lt n_lt)
     takes := fun n n_lt => run.takes (m + n) (lt n_lt)
@@ -511,65 +524,89 @@ theorem IsRun.take (run : IsRun record o behind lag H G R α D₁ d Δt) {N : �
 end Parts
 
 /-- **Every step of a run is one of the upwind scheme**, whichever scheme the run uses. The limited
-scheme takes a little off the diffusivities, but none at the ports. -/
+scheme takes a little off the diffusivities, but none at the ports. Where the flow is fast on the
+scale of the grid it adds a flux between the sites instead, which is no more than what the flow
+carries of a concentration `M`, if this is greater than all that the step ends with. -/
 theorem IsRunBy.exists_upwind {start : model.State} {g : FluidGrid ℝ} {record : Record start g}
     {here : ℕ → model.Statement} {o : ℝ³}
     {behind : g.FluidSite → Direction → Behind g.FluidSite ℕ} {lag : ℕ} {H G R α D₁ d Δt : ℝ}
-    (run : IsRunBy record here o behind lag H G R α D₁ d Δt) (small : d ≤ α / 2) :
+    (run : IsRunBy record here o behind lag H G R α D₁ d Δt) (small : √d ≤ α / 2) :
     ∃ (grid : ℕ → Fin model.names.signals → TransportGrid g.FluidSite)
-      (D : ℕ → Fin model.names.signals → g.FluidSite → Direction → ℝ), ∀ n < record.N, ∀ k,
+      (D extra : ℕ → Fin model.names.signals → g.FluidSite → Direction → ℝ), ∀ n < record.N, ∀ k,
         g.IsCarried behind (α / 2) D₁ (grid n k) (D n k) (record.U n) (record.lam n k) ∧
-        (∀ i s, |D n k i s - record.D n k i s| ≤ d) ∧
+        (∀ i s, |D n k i s - record.D n k i s| ≤ √d) ∧
         (∀ i s p, behind i s = .port p → D n k i s = record.D n k i s) ∧
+        IsBetween behind (extra n k) ∧
+        (∀ M, (∀ i, record.c (n + 1) k i ∈ Set.Icc 0 M) → ∀ i s, extra n k i s = 0 ∨
+          1 ≤ g.sideVelocity (record.U n) i s ^ 2 * g.h s.1 ∧
+            |extra n k i s| ≤ M * |g.sideVelocity (record.U n) i s|) ∧
         ∀ i, record.residual behind Δt n k i = record.c (n + 1) k i -
           Δt * (grid n k).rate (record.c (n + 1) k) 0 i -
-            (record.c n k i + Δt * (record.made n k i + ∑ s, sideFeed (D n k i) g.h
-              (g.sideVelocity (record.U n) i) (portLevel model.device.reservoirs.behind
-                (record.ℓ n k) (record.b n k)) (behind i) s)) := by
-  have d_pos : 0 < d := run.Δt_pos.trans_le run.Δt_le
-  have each (n : ℕ) (k) : ∃ (grid : TransportGrid g.FluidSite) (D : g.FluidSite → Direction → ℝ),
+            (record.c n k i + Δt * (record.made n k i + ∑ s, extra n k i s / g.h s.1 +
+              ∑ s, sideFeed (D n k i) g.h (g.sideVelocity (record.U n) i)
+                (portLevel model.device.reservoirs.behind (record.ℓ n k) (record.b n k))
+                  (behind i) s)) := by
+  -- the slow sides are those at which the flow gets through a spacing no faster than diffusion
+  have slow {n : ℕ} {i : g.FluidSite} {s : Direction}
+      (calm : g.sideVelocity (record.U n) i s ^ 2 * g.h s.1 < 1) :
+      |g.sideVelocity (record.U n) i s| * g.h s.1 ≤ √d := by
+    have h_pos := run.h_pos s.1
+    have side := (Finset.single_le_sum (fun a _ => (run.h_pos a).le) (Finset.mem_univ s.1)).trans
+      run.h_le
+    refine Real.le_sqrt_of_sq_le ?_
+    rw [mul_pow, sq_abs]
+    have := mul_le_mul_of_nonneg_right calm.le h_pos.le
+    linarith
+  have each (n : ℕ) (k) : ∃ (grid : TransportGrid g.FluidSite)
+      (D extra : g.FluidSite → Direction → ℝ),
       n < record.N → g.IsCarried behind (α / 2) D₁ grid D (record.U n) (record.lam n k) ∧
-        (∀ i s, |D i s - record.D n k i s| ≤ d) ∧
+        (∀ i s, |D i s - record.D n k i s| ≤ √d) ∧
         (∀ i s p, behind i s = .port p → D i s = record.D n k i s) ∧
+        IsBetween behind extra ∧
+        (∀ M, (∀ i, record.c (n + 1) k i ∈ Set.Icc 0 M) → ∀ i s, extra i s = 0 ∨
+          1 ≤ g.sideVelocity (record.U n) i s ^ 2 * g.h s.1 ∧
+            |extra i s| ≤ M * |g.sideVelocity (record.U n) i s|) ∧
         ∀ i, record.residual behind Δt n k i = record.c (n + 1) k i -
           Δt * grid.rate (record.c (n + 1) k) 0 i -
-            (record.c n k i + Δt * (record.made n k i + ∑ s, sideFeed (D i) g.h
-              (g.sideVelocity (record.U n) i) (portLevel model.device.reservoirs.behind
-                (record.ℓ n k) (record.b n k)) (behind i) s)) := by
+            (record.c n k i + Δt * (record.made n k i + ∑ s, extra i s / g.h s.1 +
+              ∑ s, sideFeed (D i) g.h (g.sideVelocity (record.U n) i)
+                (portLevel model.device.reservoirs.behind (record.ℓ n k) (record.b n k))
+                  (behind i) s)) := by
     by_cases n_lt : n < record.N
     swap
-    · exact ⟨record.grid n k, record.D n k, fun now => absurd now n_lt⟩
+    · exact ⟨record.grid n k, record.D n k, 0, fun now => absurd now n_lt⟩
     have carries := run.carries n n_lt k
-    rcases run.faces n n_lt k with upwind | ⟨between, slow⟩
-    · refine ⟨record.grid n k, record.D n k, fun _ => ⟨{ carries with
-        least := fun i s => by linarith [carries.least i s] },
-          fun i s => by simpa using d_pos.le, fun _ _ _ _ => rfl, fun i => ?_⟩⟩
-      unfold Record.residual TransportGrid.limitedRate TransportGrid.limitedFlux
-      simp only [upwind]
-      rfl
-    · obtain ⟨grid, D, laid, D_mem, port, rate⟩ := carries.laid.exists_limited between fun i s =>
-        (slow i s).trans (by linarith [carries.least i s])
-      refine ⟨grid, D, fun _ => ⟨{
-        laid := laid
-        least := fun i s => by linarith [(D_mem i s).1, slow i s, carries.least i s]
-        most := fun i s => (D_mem i s).2.trans (carries.most i s)
-        lam_nonneg := carries.lam_nonneg
-        conserves := carries.conserves
-        still := carries.still }, fun i s => abs_le.mpr
-          ⟨by linarith [(D_mem i s).1, slow i s], by linarith [(D_mem i s).2]⟩, port, fun i => ?_⟩⟩
-      unfold Record.residual
-      rw [rate]
-      have feeds (level : ℕ → ℝ) (s : Direction) : sideFeed (D i) g.h
-          (g.sideVelocity (record.U n) i) level (behind i) s = sideFeed (record.D n k i) g.h
-            (g.sideVelocity (record.U n) i) level (behind i) s := by
-        unfold sideFeed
-        rcases here : behind i s with j | p | _
-        · rfl
-        · simp only [port i s p here]
-        · rfl
-      simp only [feeds]
-  choose grid D holds using each
-  exact ⟨grid, D, fun n n_lt k => holds n k n_lt⟩
+    obtain ⟨grid, D, extra, laid, D_mem, port, passes, slight, rate⟩ :=
+      carries.laid.exists_limited (run.faces n n_lt k) fun i s calm =>
+        (slow calm).trans (small.trans (by
+          linarith [carries.least i s, (Real.sqrt_nonneg d).trans small]))
+    have off (i) (s) : D i s ≤ record.D n k i s ∧ record.D n k i s - √d ≤ D i s := by
+      rcases D_mem i s with same | ⟨calm, mem⟩
+      · rw [same]
+        exact ⟨le_rfl, sub_le_self _ (Real.sqrt_nonneg d)⟩
+      · exact ⟨mem.2, (sub_le_sub_left (slow calm) _).trans mem.1⟩
+    refine ⟨grid, D, extra, fun _ => ⟨{
+      laid := laid
+      least := fun i s => by linarith [(off i s).2, carries.least i s]
+      most := fun i s => (off i s).1.trans (carries.most i s)
+      lam_nonneg := carries.lam_nonneg
+      conserves := carries.conserves
+      still := carries.still }, fun i s => abs_le.mpr
+        ⟨by linarith [(off i s).2], by linarith [(off i s).1, Real.sqrt_nonneg d]⟩, port, passes,
+      fun M mem => slight M fun i j => abs_le.mpr
+        ⟨by linarith [(mem i).2, (mem j).1], by linarith [(mem i).1, (mem j).2]⟩, fun i => ?_⟩⟩
+    unfold Record.residual
+    rw [rate 0 i]
+    have fed (s : Direction) : sideFeed (record.D n k i) g.h (g.sideVelocity (record.U n) i)
+        (portLevel model.device.reservoirs.behind (record.ℓ n k) (record.b n k)) (behind i) s =
+          sideFeed (D i) g.h (g.sideVelocity (record.U n) i) (portLevel
+            model.device.reservoirs.behind (record.ℓ n k) (record.b n k)) (behind i) s := by
+      rcases there : behind i s with j | p | _ <;> simp only [sideFeed, there]
+      rw [port i s p there]
+    rw [Finset.sum_congr rfl fun s _ => fed s]
+    ring
+  choose grid D extra upwind using each
+  exact ⟨grid, D, extra, fun n n_lt k => upwind n k n_lt⟩
 
 /-- **How far concentrations are from a field**, by amount: those at the sites from its means there,
 and those in the reservoirs from its values at the mouths. -/

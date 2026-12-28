@@ -30,7 +30,9 @@ test velocities within `e` of the flow, and diffusivities that are off by `γ`. 
 starts at the means of `φ`. What it adds in a step to the mean square of its error is the share of
 the time that belongs to that and to `Y`, a small amount `w`, and an amount in proportion to `γ²`,
 by weights `ω` that are small and whose sum has a bound. The levels `B'` of the companion in the
-reservoirs step beside its concentrations, as the run steps its own, and keep the same shares. -/
+reservoirs step beside its concentrations, as the run steps its own, and keep the same shares. A
+flux `F` that the run adds between its sites is given to the companion too, and enters by the sum
+`Z` of its squares. -/
 theorem IsDrivenSignal.exists_companion {device : Device σ} {axis : σ → Fin 3} {T M : ℝ}
     {level : ℝ → σ → ℝ} {u : ℝ → device.VelocityField} {𝒟 : ℝ → ℝ³ → ℝ}
     {p E : ℝ → device.SoluteField} (signal : device.IsDrivenSignal T M level u 𝒟 p E)
@@ -44,8 +46,8 @@ theorem IsDrivenSignal.exists_companion {device : Device σ} {axis : σ → Fin 
         ∃ d₀ > 0, ∀ {g : FluidGrid ℝ} {o : ℝ³} {P : σ → ℝ} {held : g.shape.Face → ℝ}
           {behind : g.FluidSite → Direction → Behind g.FluidSite σ} {Δt : ℝ} {N : ℕ}
           {grid : ℕ → TransportGrid g.FluidSite} {D : ℕ → g.FluidSite → Direction → ℝ}
-          {U : ℕ → g.shape.Face → ℝ} {lam : ℕ → g.FluidSite → ℝ} {γ Y : ℕ → ℝ}
-          {kept : ℕ → ℕ → ℝ},
+          {U : ℕ → g.shape.Face → ℝ} {lam : ℕ → g.FluidSite → ℝ} {γ Y Z : ℕ → ℝ}
+          {F : ℕ → g.FluidSite → Direction → ℝ} {kept : ℕ → ℕ → ℝ},
           (∀ a, 0 < g.h a) → ∑ a, g.h a ≤ d₀ → g.IsLaidOver o device axis P held →
             MeasureTheory.volume.real (device.Ω \ g.filled o) ≤ d₀ → g.Backs o device behind →
               0 < Δt → Δt ≤ d₀ → N * Δt ≤ T →
@@ -58,6 +60,8 @@ theorem IsDrivenSignal.exists_companion {device : Device σ} {axis : σ → Fin 
               (∀ n < N, ∃ ψ ∈ Φ, ∃ test : device.IsTestVelocity ψ,
                 ‖test.toMotion.fst - (u (n * Δt)).fst‖ ≤ e ∧
                   (∏ a, g.h a) * ∑ x, (U n x - g.faceMean o (fun a x => ψ x a) x) ^ 2 ≤ Y n) →
+              (∀ n < N, IsBetween behind (F n)) →
+              (∀ n < N, (∏ a, g.h a) * ∑ i, ∑ d, F n i d ^ 2 ≤ Z n) →
               ∃ (C' : ℕ → g.FluidSite → ℝ) (B' : ℕ → ℕ → ℝ) (ω w : ℕ → ℝ),
                 (∀ i, C' 0 i = g.siteMean o (φ 0) i) ∧
                 (∀ j, B' 0 j = φ 0 (device.reservoirs.mouth j)) ∧
@@ -66,7 +70,7 @@ theorem IsDrivenSignal.exists_companion {device : Device σ} {axis : σ → Fin 
                 ∑ n ∈ Finset.range N, ω n ≤ Θ ∧ ∑ n ∈ Finset.range N, w n ≤ η ∧
                 ∀ n < N, (grid n).IsBackwardEuler Δt (C' n)
                   (fun i => g.siteMean o (⨍ t in (n * Δt)..((n + 1 : ℕ) * Δt), E t).fst i +
-                    lam n i * g.siteMean o (φ ((n + 1 : ℕ) * Δt)) i +
+                    lam n i * g.siteMean o (φ ((n + 1 : ℕ) * Δt)) i + ∑ d, F n i d / g.h d.1 +
                       ∑ d, sideFeed (D n i) g.h (g.sideVelocity (U n) i)
                         (portLevel device.reservoirs.behind (level ((n + 1 : ℕ) * Δt)) (B' n))
                           (behind i) d) (C' (n + 1)) ∧
@@ -79,7 +83,7 @@ theorem IsDrivenSignal.exists_companion {device : Device σ} {axis : σ → Fin 
                     (1 - kept n j) * φ ((n + 1 : ℕ) * Δt) (device.reservoirs.mouth j)) ∧
                   g.sqError o device (φ ((n + 1 : ℕ) * Δt)) (C' (n + 1)) (B' (n + 1)) ≤
                     (1 + C * Δt) * g.sqError o device (φ (n * Δt)) (C' n) (B' n) +
-                      C * Δt * Y n + ω n * γ n ^ 2 + w n := by
+                      C * Δt * (Y n + Z n) + ω n * γ n ^ 2 + w n := by
   obtain ⟨C, C_nonneg, Θ, Θ_nonneg, errors⟩ := signal.exists_error_le (D₁ := D₁) (axis := axis)
     tight apart allowed bounded few closed T_pos α_pos C₀_nonneg
   refine ⟨C, C_nonneg, Θ, Θ_nonneg, fun η η_pos => ?_⟩
@@ -87,13 +91,15 @@ theorem IsDrivenSignal.exists_companion {device : Device σ} {axis : σ → Fin 
   refine ⟨e, e_pos, fun {Φ} family => ?_⟩
   obtain ⟨φ, continuous, φ_le, near, d₀, d₀_pos, steps⟩ := courses family
   refine ⟨φ, continuous, φ_le, near, d₀, d₀_pos, fun {g o P held behind Δt N grid D U lam γ Y
-    kept} h_pos h_le laid rest_le backs Δt_pos Δt_le ends carrying spared kept_pos velocities => ?_⟩
+    Z F kept} h_pos h_le laid rest_le backs Δt_pos Δt_le ends carrying spared kept_pos
+    velocities passed extra => ?_⟩
   obtain ⟨ω, w, ω_nonneg, w_nonneg, ω_le, ω_sum, w_sum, step⟩ :=
     steps h_pos h_le laid rest_le backs Δt_pos Δt_le ends
   let mean (n : ℕ) : ℝ³ → ℝ := (⨍ t in (n * Δt)..((n + 1 : ℕ) * Δt), E t).fst
   let made (n : ℕ) (i : g.FluidSite) : ℝ :=
     g.siteMean o (mean n) i + lam n i * g.siteMean o (φ ((n + 1 : ℕ) * Δt)) i
-  let fed (n : ℕ) (b : ℕ → ℝ) (i : g.FluidSite) : ℝ := made n i + ∑ d, sideFeed (D n i) g.h
+  let fed (n : ℕ) (b : ℕ → ℝ) (i : g.FluidSite) : ℝ := made n i + ∑ d, F n i d / g.h d.1 +
+    ∑ d, sideFeed (D n i) g.h
     (g.sideVelocity (U n) i) (portLevel device.reservoirs.behind (level ((n + 1 : ℕ) * Δt)) b)
       (behind i) d
   choose next next_step using fun (n : ℕ) (c : g.FluidSite → ℝ) (b : ℕ → ℝ) =>
@@ -115,8 +121,8 @@ theorem IsDrivenSignal.exists_companion {device : Device σ} {axis : σ → Fin 
     (1 - kept n j) / (kept n j * Δt) * φ ((n + 1 : ℕ) * Δt) (device.reservoirs.mouth j)
   have added := step n n_lt ψ ψ_mem test test_near (carrying n n_lt) (c := (run n).1)
     (c' := (run (n + 1)).1) (m := made n) (f := 0) (X := 0) (b := (run n).2) (b' := (run (n + 1)).2)
-    (kept := kept n) (made := given) { spared n n_lt with
-      step := fun j j_mem => ?_ } (fun i => ?_) ?_ pace
+    (kept := kept n) (made := given) (passed n n_lt) { spared n n_lt with
+      step := fun j j_mem => ?_ } (fun i => ?_) ?_ pace (extra n n_lt)
   · simpa using added
   · have kept_ne := (kept_pos n n_lt j j_mem).ne'
     change kept n j * ((run n).2 j - Δt * taken n (run (n + 1)).1 (run n).2 j +
@@ -129,11 +135,11 @@ theorem IsDrivenSignal.exists_companion {device : Device σ} {axis : σ → Fin 
     rw [div_eq_iff Δt_pos.ne']
     change (run (n + 1)).1 i - Δt * (grid n).rate (run (n + 1)).1 0 i =
       (run n).1 i + Δt * fed n (run n).2 i at solved
-    have split : (grid n).rate (run (n + 1)).1 (fed n (run n).2) i =
-        (grid n).rate (run (n + 1)).1 0 i + fed n (run n).2 i := by simp [TransportGrid.rate]
-    change _ = ((grid n).rate (run (n + 1)).1 (fed n (run n).2) i +
-      (0 : g.FluidSite → ℝ) i) * Δt
+    have split (f : g.FluidSite → ℝ) : (grid n).rate (run (n + 1)).1 f i =
+        (grid n).rate (run (n + 1)).1 0 i + f i := by simp [TransportGrid.rate]
     rw [split, Pi.zero_apply]
+    simp only [fed] at solved
+    change (run (n + 1)).1 i - (run n).1 i = _
     linarith
   · refine (congrArg₂ (· + ·) (?_ : _ = (0 : ℝ)) (Finset.sum_eq_zero fun j j_mem => ?_)).trans_le
       (add_zero _).le

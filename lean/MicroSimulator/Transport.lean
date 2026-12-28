@@ -13,6 +13,7 @@ public import MicroSimulator.Transport.Scheme.Laid
 public import MicroSimulator.Transport.Scheme.LaidLattice
 public import MicroSimulator.Transport.Scheme.Levels
 public import MicroSimulator.Transport.Scheme.Exchanged
+public import MicroSimulator.Transport.Scheme.Greatest
 public import MicroSimulator.Transport.Scheme.Burst
 public import MicroSimulator.Transport.Scheme.SideDefect
 public import MicroSimulator.Transport.Scheme.Convergence

@@ -173,22 +173,26 @@ private theorem sum_small_le {ι : Type*} (I : Finset ι) {K G : ι → ℝ} {a 
   linarith
 
 /-- What a step adds, by its parts. -/
-private theorem parts_le {S X Y K G H B a γ s small slope rest z v S' δ c ζ μ : ℝ}
+private theorem parts_le {S X Y Z K G H B a γ s small slope rest z v S' δ c ζ μ : ℝ}
     (S_nonneg : 0 ≤ S) (S'_nonneg : 0 ≤ S') (X_nonneg : 0 ≤ X) (Y_nonneg : 0 ≤ Y)
+    (Z_nonneg : 0 ≤ Z)
     (K_nonneg : 0 ≤ K) (G_nonneg : 0 ≤ G) (H_nonneg : 0 ≤ H) (small_nonneg : 0 ≤ small)
     (B_nonneg : 0 ≤ B) (a_nonneg : 0 ≤ a) (s_nonneg : 0 ≤ s) (c_nonneg : 0 ≤ c) {Δt : ℝ}
     (Δt_pos : 0 < Δt) (short : Δt ≤ 1 / 2) (δ_le : δ ≤ 1)
     (small_eq : small = 48 * s * v + 24 * (z * s) ^ 2 * v)
     (rest_le : Δt * rest ≤ G) (slope_le : Δt * slope ≤ H) (ζ_le : ζ ≤ s) (μ_le : μ ≤ s * Δt)
     (error : (1 - Δt * δ) * S' ≤ (1 + c * Δt) * S + 6 * Δt * X + 6 * K + 6 * Δt * ζ + c * μ +
-      a * (48 * (Δt * rest) + Δt * (48 * s * v + 48 * γ ^ 2 * slope + 8 * (B + 1) ^ 2 * Y +
-        24 * (z * s) ^ 2 * v))) :
+      a * (48 * (Δt * rest) + Δt * (48 * s * v + 48 * γ ^ 2 * slope +
+        (8 * (B + 1) ^ 2 * Y + Z) + 24 * (z * s) ^ 2 * v))) :
     S' ≤ (1 + (2 * c + 12 + 16 * (B + 1) ^ 2 * a + B) * Δt) * S +
-      (2 * c + 12 + 16 * (B + 1) ^ 2 * a + B) * Δt * (X + Y) + 96 * a * H * γ ^ 2 +
+      (2 * c + 12 + 16 * (B + 1) ^ 2 * a + B) * Δt * (X + (Y + Z)) + 96 * a * H * γ ^ 2 +
         2 * (6 * K + (6 + c) * s * Δt + a * (48 * G + Δt * small)) := by
   have inner : 48 * (Δt * rest) +
-      Δt * (48 * s * v + 48 * γ ^ 2 * slope + 8 * (B + 1) ^ 2 * Y + 24 * (z * s) ^ 2 * v) ≤
-        48 * G + Δt * small + 48 * γ ^ 2 * H + 8 * (B + 1) ^ 2 * (Δt * Y) := by
+      Δt * (48 * s * v + 48 * γ ^ 2 * slope + (8 * (B + 1) ^ 2 * Y + Z) +
+        24 * (z * s) ^ 2 * v) ≤
+          48 * G + Δt * small + 48 * γ ^ 2 * H + 8 * (B + 1) ^ 2 * (Δt * (Y + Z)) := by
+    have weighed : Δt * Z ≤ 8 * (B + 1) ^ 2 * (Δt * Z) :=
+      le_mul_of_one_le_left (by positivity) (by nlinarith)
     have := mul_le_mul_of_nonneg_left slope_le (by positivity : 0 ≤ 48 * γ ^ 2)
     rw [small_eq]
     linarith
@@ -196,12 +200,12 @@ private theorem parts_le {S X Y K G H B a γ s small slope rest z v S' δ c ζ �
   have passed := mul_le_mul_of_nonneg_left ζ_le (by positivity : 0 ≤ 6 * Δt)
   have changed := mul_le_mul_of_nonneg_left μ_le c_nonneg
   have closing := step_le (R := 6 * Δt * X + 6 * K + (6 + c) * s * Δt + a * (48 * G + Δt * small +
-      48 * γ ^ 2 * H + 8 * (B + 1) ^ 2 * (Δt * Y))) S_nonneg S'_nonneg Δt_pos
+      48 * γ ^ 2 * H + 8 * (B + 1) ^ 2 * (Δt * (Y + Z)))) S_nonneg S'_nonneg Δt_pos
     short δ_le (by positivity) c_nonneg (error.trans (by linarith))
   have h₁ : 0 ≤ 16 * (B + 1) ^ 2 * a := by positivity
   have h₂ : 0 ≤ (10 + 16 * (B + 1) ^ 2 * a + B) * (Δt * S) := by positivity
   have h₃ : 0 ≤ (2 * c + 16 * (B + 1) ^ 2 * a + B) * (Δt * X) := by positivity
-  have h₄ : 0 ≤ (2 * c + 12 + B) * (Δt * Y) := by positivity
+  have h₄ : 0 ≤ (2 * c + 12 + B) * (Δt * (Y + Z)) := by positivity
   linarith
 
 /-- **The error of a signal over a run.** The constants `C` and `Θ` are those of the signal. For
@@ -211,7 +215,8 @@ most `η`. A run steps the signal from `c` to `c'` on a grid with a spacing of a
 most `d₀`, with the velocities `U`, which are off by `Y` from the means of a test velocity `ψ` that
 is within `e` of the flow. The reservoirs step from the levels `b` to `b'`, and the flow draws from
 them no faster than by `C₀`. What the run makes and loses is off by `X`, and its diffusivity by
-`γ`. -/
+`γ`. A flux `F` between the sites may come with the step, whose squares have the sum `Z` by volume.
+-/
 theorem IsDrivenSignal.exists_error_le {device : Device σ} {axis : σ → Fin 3}
     {T M : ℝ} {level : ℝ → σ → ℝ} {u : ℝ → device.VelocityField} {𝒟 : ℝ → ℝ³ → ℝ}
     {p E : ℝ → device.SoluteField} (signal : device.IsDrivenSignal T M level u 𝒟 p E)
@@ -234,14 +239,15 @@ theorem IsDrivenSignal.exists_error_le {device : Device σ} {axis : σ → Fin 3
                   ‖test.toMotion.fst - (u (n * Δt)).fst‖ ≤ e →
                   ∀ {grid : TransportGrid g.FluidSite} {D : g.FluidSite → Direction → ℝ}
                     {U : g.shape.Face → ℝ} {lam c c' m f : g.FluidSite → ℝ}
-                    {kept made b b' : ℕ → ℝ} {γ X Y : ℝ},
-                    g.IsCarrying o behind (𝒟 (n * Δt)) α D₁ γ grid D U lam →
+                    {F : g.FluidSite → Direction → ℝ} {kept made b b' : ℕ → ℝ} {γ X Y Z : ℝ},
+                    g.IsCarrying o behind (𝒟 (n * Δt)) α D₁ γ grid D U lam → IsBetween behind F →
                     IsExchanged device.reservoirs.behind behind device.reservoirs.held
                       (fun j => device.reservoirs.size j) (∏ a, g.h a) C₀ D g.h (g.sideVelocity U)
                         Δt kept made c' b b' →
                     (∀ i, (c' i - c i) / Δt = grid.rate c' (fun j => m j + ∑ d, sideFeed (D j) g.h
                       (g.sideVelocity U j) (portLevel device.reservoirs.behind
-                        (level ((n + 1 : ℕ) * Δt)) b) (behind j) d) i + f i) →
+                        (level ((n + 1 : ℕ) * Δt)) b) (behind j) d) i +
+                          (f i + ∑ d, F i d / g.h d.1)) →
                     (∏ a, g.h a) * ∑ i, (m i - lam i * g.siteMean o (φ ((n + 1 : ℕ) * Δt)) i +
                       f i - g.siteMean o (⨍ t in (n * Δt)..((n + 1 : ℕ) * Δt), E t).fst i) ^ 2 +
                       ∑ j ∈ device.reservoirs.held, (device.reservoirs.size j : ℝ) *
@@ -249,9 +255,10 @@ theorem IsDrivenSignal.exists_error_le {device : Device σ} {axis : σ → Fin 3
                           (device.reservoirs.mouth j)) - (1 - kept j) / Δt *
                             φ ((n + 1 : ℕ) * Δt) (device.reservoirs.mouth j)) ^ 2 ≤ X →
                     (∏ a, g.h a) * ∑ x, (U x - g.faceMean o (fun a x => ψ x a) x) ^ 2 ≤ Y →
+                    (∏ a, g.h a) * ∑ i, ∑ d, F i d ^ 2 ≤ Z →
                     g.sqError o device (φ ((n + 1 : ℕ) * Δt)) c' b' ≤
                       (1 + C * Δt) * g.sqError o device (φ (n * Δt)) c b +
-                        C * Δt * (X + Y) + ω n * γ ^ 2 + w n := by
+                        C * Δt * (X + (Y + Z)) + ω n * γ ^ 2 + w n := by
   have finite : IsFiniteMeasure device.volume := device.isFiniteMeasure_volume bounded
   obtain ⟨L, lipschitz⟩ := signal.lipschitz
   obtain ⟨numbers, unused⟩ := signal.unused
@@ -266,7 +273,7 @@ theorem IsDrivenSignal.exists_error_le {device : Device σ} {axis : σ → Fin 3
   have vol_nonneg : 0 ≤ vol := measureReal_nonneg
   set P₂ := ∫ t in 0..T, ‖p t‖ ^ 2
   have P₂_nonneg : 0 ≤ P₂ := intervalIntegral.integral_nonneg T_pos.le fun t _ => sq_nonneg _
-  let a := 32 * α⁻¹
+  let a := 64 * α⁻¹
   have a_nonneg : 0 ≤ a := by positivity
   let C₁ := 10 + 2 * C₀ + 2 * C₀ ^ 2
   have C₁_nonneg : 0 ≤ C₁ := by positivity
@@ -412,8 +419,8 @@ theorem IsDrivenSignal.exists_error_le {device : Device σ} {axis : σ → Fin 3
   refine ⟨fun n => 96 * a * over H n,
     fun n => 2 * (6 * over K n + (6 + C₁) * s * Δt + a * (48 * over G n + Δt * small)),
     fun n => mul_nonneg (by positivity) (over_nonneg H_nonneg n), fun n => ?_, fun n n_lt => ?_,
-    ?_, ?_, fun n n_lt ψ ψ_mem test test_near {grid D U lam c c' m f kept made
-      b b' γ X Y} carrying exchanged step source pace => ?_⟩
+    ?_, ?_, fun n n_lt ψ ψ_mem test test_near {grid D U lam c c' m f F kept made
+      b b' γ X Y Z} carrying between exchanged step source pace extra => ?_⟩
   · have := over_nonneg K_nonneg n
     have := over_nonneg G_nonneg n
     positivity
@@ -482,7 +489,7 @@ theorem IsDrivenSignal.exists_error_le {device : Device σ} {axis : σ → Fin 3
     (by rwa [step_eq]) grid_fine s_le_one continuous_𝒟 test.smooth.continuous
     (briefly signal.drive_square) (briefly (course.memLp_drive T)) carrying.laid α_pos
     carrying.least carrying.most carrying.lam_nonneg zero_le_one carrying.conserves carrying.near
-    carrying.still C₀_nonneg (by rwa [step_eq]) (by rwa [step_eq]) (by rwa [step_eq])
+    carrying.still C₀_nonneg (by rwa [step_eq]) between (by rwa [step_eq]) (by rwa [step_eq]) extra
     (by rwa [step_eq]) pace passed changed
   have mismatch := course.integral_mismatch_sq_le later (continuous_𝒟.mono subset_closure)
     slowed (ν := s) (𝒟' := 𝒟) (fun t t_mem x x_mem => by
@@ -553,13 +560,11 @@ theorem IsDrivenSignal.exists_error_le {device : Device σ} {axis : σ → Fin 3
     simp only [H]
     linarith [sq_nonneg (‖course.state ((n + 1 : ℕ) * Δt) - p t‖ - ‖p t‖)]
   rw [step_eq] at error
+  have V_pos : 0 < ∏ a, g.h a := Finset.prod_pos fun a _ => h_pos a
   exact parts_le (FluidGrid.sqError_nonneg h_pos _ _ _) (FluidGrid.sqError_nonneg h_pos _ _ _)
-    (le_trans (by
-      have : 0 < ∏ a, g.h a := Finset.prod_pos fun a _ => h_pos a
-      positivity) source)
-    (le_trans (by
-      have : 0 < ∏ a, g.h a := Finset.prod_pos fun a _ => h_pos a
-      positivity) pace) (over_nonneg K_nonneg n) (over_nonneg G_nonneg n)
+    (le_trans (by positivity) source)
+    (le_trans (by positivity) pace) (le_trans (by positivity) extra)
+    (over_nonneg K_nonneg n) (over_nonneg G_nonneg n)
     (over_nonneg H_nonneg n) small_nonneg B_nonneg a_nonneg s_pos.le C₁_nonneg Δt_pos short le_rfl
     rfl rest_le slope_le le_rfl le_rfl error
 

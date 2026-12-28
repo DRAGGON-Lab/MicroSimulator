@@ -152,7 +152,8 @@ noncomputable def restAt (g : FluidGrid ℝ) (o : ℝ³)
       (g.faceMean o fun a x => course.fluxOver t₀ t₁ x a) j)) -
     (1 - kept j) / (t₁ - t₀) * course.value t₁ (device.reservoirs.mouth j)
 
-/-- **The errors of a step of the scheme against the course**, by the sums of their squares. -/
+/-- **The errors of a step of the scheme against the course**, by the sums of their squares. A flux
+`F` between the sites may come with the step. -/
 theorem sqError_step_le (apart : device.reservoirs.AreApart)
     (laid : g.IsLaidOver o device axis P held) (h_pos : ∀ a, 0 < g.h a)
     {behind : g.FluidSite → Direction → Behind g.FluidSite σ} (backs : g.Backs o device behind)
@@ -162,13 +163,14 @@ theorem sqError_step_le (apart : device.reservoirs.AreApart)
     (later : t₀ < t₁) (short : t₁ - t₀ ≤ 1 / 32) (δ_nonneg : 0 ≤ δ)
     (conserves : ∀ i, -δ ≤ ∑ d, g.sideVelocity U i d / g.h d.1) {C₀ : ℝ} (C₀_nonneg : 0 ≤ C₀)
     (short' : C₀ * (t₁ - t₀) ≤ 1 / 8) {kept made b b' : ℕ → ℝ}
-    {level : σ → ℝ} {c c' m f : g.FluidSite → ℝ}
+    {level : σ → ℝ} {c c' m f : g.FluidSite → ℝ} {F : g.FluidSite → Direction → ℝ}
+    (passed : IsBetween behind F)
     (exchanged : IsExchanged device.reservoirs.behind behind device.reservoirs.held
       (fun j => device.reservoirs.size j) (∏ a, g.h a) C₀ D g.h (g.sideVelocity U) (t₁ - t₀) kept
         made c' b b')
     (step : ∀ i, (c' i - c i) / (t₁ - t₀) = grid.rate c' (fun j => m j +
       ∑ d, sideFeed (D j) g.h (g.sideVelocity U j) (portLevel device.reservoirs.behind level b)
-        (behind j) d) i + f i) :
+        (behind j) d) i + (f i + ∑ d, F i d / g.h d.1)) :
     (1 - (t₁ - t₀) * δ) * g.sqError o device (course.value t₁) c' b' ≤
       (∏ a, g.h a) * ∑ i, (c i - g.siteMean o (course.value t₀) i + (t₁ - t₀) *
         (m i - lam i * g.siteMean o (course.value t₁) i + f i -
@@ -181,10 +183,10 @@ theorem sqError_step_le (apart : device.reservoirs.AreApart)
             course.value t₀ (device.reservoirs.mouth j)) ^ 2 +
         2 * (t₁ - t₀) * ∑ j ∈ device.reservoirs.held,
           (device.reservoirs.size j : ℝ) * course.restAt g o behind t₀ t₁ kept made j ^ 2 +
-        32 * (t₁ - t₀) * (((∏ a, g.h a) * ∑ i, ∑ d, g.sideDefect o behind
+        32 * (t₁ - t₀) * (((∏ a, g.h a) * ∑ i, ∑ d, (g.sideDefect o behind
           (portLevel device.reservoirs.behind level fun j =>
             course.value t₁ (device.reservoirs.mouth j)) D (course.value t₁)
-              (course.fluxOver t₀ t₁) U i d ^ 2) / α) := by
+              (course.fluxOver t₀ t₁) U i d + F i d) ^ 2) / α) := by
   have idle (x) (none : g.carries x = false) :
       g.faceMean o (fun a x => course.fluxOver t₀ t₁ x a) x = 0 := by
     simp [FluidGrid.faceMean, none]
@@ -194,15 +196,23 @@ theorem sqError_step_le (apart : device.reservoirs.AreApart)
     (φ' := fun i => g.siteMean o (course.value t₁) i)
     (ψ := fun j => course.value t₀ (device.reservoirs.mouth j))
     (ψ' := fun j => course.value t₁ (device.reservoirs.mouth j))
-    (r := fun i => g.siteMean o (course.remainderOver t₀ t₁) i)
+    (r := fun i => g.siteMean o (course.remainderOver t₀ t₁) i + ∑ d, F i d / g.h d.1)
     (R := fun j => (course.value t₁ (device.reservoirs.mouth j) -
         course.value t₀ (device.reservoirs.mouth j)) / (t₁ - t₀) -
       (device.reservoirs.size j : ℝ)⁻¹ * g.passesOnto device.reservoirs.behind behind
         (g.faceMean o fun a x => course.fluxOver t₀ t₁ x a) j)
-    (y := fun i d => -g.sideVelocity (g.faceMean o fun a x => course.fluxOver t₀ t₁ x a) i d)
-    (course.siteMean_value_sub laid h_pos t₀ t₁) (fun j _ => ?_)
-    (fun i j d there => by simp only [backs.sideVelocity_back _ there])
-    fun i d here => by simp only [backs.sideVelocity_wall idle here, neg_zero]
+    (y := fun i d =>
+      -g.sideVelocity (g.faceMean o fun a x => course.fluxOver t₀ t₁ x a) i d - F i d)
+    (fun i => by
+      rw [course.siteMean_value_sub laid h_pos t₀ t₁ i]
+      simp only [sub_div, Finset.sum_sub_distrib]
+      ring) (fun j _ => ?_)
+    (fun i j d there => by
+      simp only [backs.sideVelocity_back _ there, passed.back i j d there]
+      ring)
+    fun i d here => by
+      simp only [backs.sideVelocity_wall idle here, passed.only i d (by simp [here]), neg_zero,
+        sub_zero]
   · have less := mul_nonneg (sub_pos.mpr later).le δ_nonneg
     have reservoirs_nonneg : 0 ≤ ∑ j ∈ device.reservoirs.held, (device.reservoirs.size j : ℝ) *
         (b' j - course.value t₁ (device.reservoirs.mouth j)) ^ 2 := by positivity
@@ -210,8 +220,17 @@ theorem sqError_step_le (apart : device.reservoirs.AreApart)
     refine le_trans ?_ (all.trans_eq ?_)
     · unfold FluidGrid.sqError
       linarith
-    · simp only [FluidGrid.sideDefect, sub_neg_eq_add, restAt]
-  · simp only [FluidGrid.passesOnto, neg_div, Finset.sum_neg_distrib]
+    · have side (a b f : ℝ) : a - (-b - f) = a + b + f := by ring
+      have site (a b f r : ℝ) : a + (b + f) - (r + f) = a + b - r := by ring
+      simp only [FluidGrid.sideDefect, restAt, side, site]
+  · have none : ∑ t ∈ sidesOnto device.reservoirs.behind behind j, F t.1 t.2 / g.h t.2.1 = 0 :=
+      Finset.sum_eq_zero fun t t_mem => by
+        classical
+        unfold sidesOnto at t_mem
+        obtain ⟨p, there, -⟩ := (Finset.mem_filter.mp t_mem).2
+        rw [passed.only t.1 t.2 (by simp [there]), zero_div]
+    simp only [FluidGrid.passesOnto, sub_div, neg_div, Finset.sum_neg_distrib,
+      Finset.sum_sub_distrib, none]
     ring
 
 end Device.SmoothCourse

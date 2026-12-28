@@ -92,6 +92,15 @@ structure IsLaid (grid : TransportGrid ι) (behind : ι → Direction → Behind
   /-- nothing flows through a wall -/
   still : ∀ i d, behind i d = .wall → w i d = 0
 
+/-- **A flux between the sites**: what enters a site through a side it shares with another leaves
+the other, and nothing passes at a port or a wall. -/
+structure IsBetween {ι σ : Type*} (behind : ι → Direction → Behind ι σ)
+    (F : ι → Direction → ℝ) : Prop where
+  /-- what enters one site leaves the other -/
+  back : ∀ i j d, behind i d = .site j → F j (d.1, !d.2) = -F i d
+  /-- nothing passes but between sites -/
+  only : ∀ i d, (∀ j, behind i d ≠ .site j) → F i d = 0
+
 namespace IsLaid
 
 variable {grid : TransportGrid ι} {behind : ι → Direction → Behind ι σ}

@@ -157,7 +157,8 @@ private theorem sq_restAt_le {kept made : ℕ → ℝ} {j : ℕ}
 
 /-- **The errors after a step** from `t₀` to `t₁`. What is made and lost at the sites and in the
 reservoirs is off by `X` in the sum of the squares, the velocities by `Y`, and the diffusivity by
-`γ` at each side. What the grid carries of the mean flux into the reservoirs is off by `ζ`, and the
+`γ` at each side. A flux between the sites comes with the step, whose squares have the sum `Z` by
+volume. What the grid carries of the mean flux into the reservoirs is off by `ζ`, and the
 course changes there by `μ`. -/
 theorem sqError_le (apart : device.reservoirs.AreApart)
     (bounded : Bornology.IsBounded device.Ω) (laid : g.IsLaidOver o device axis P held)
@@ -180,13 +181,14 @@ theorem sqError_le (apart : device.reservoirs.AreApart)
       |D i d - 𝒟 (g.onFace o (g.sideFace i d) FluidGrid.middle)| ≤ γ)
     (still : ∀ i d, behind i d = .wall → g.sideVelocity U i d = 0)
     {C₀ : ℝ} (C₀_nonneg : 0 ≤ C₀) (short' : C₀ * (t₁ - t₀) ≤ 1 / 8) {kept made b b' : ℕ → ℝ}
-    {c c' m f : g.FluidSite → ℝ}
+    {c c' m f : g.FluidSite → ℝ} {F : g.FluidSite → Direction → ℝ} (passed : IsBetween behind F)
     (exchanged : IsExchanged device.reservoirs.behind behind device.reservoirs.held
       (fun j => device.reservoirs.size j) (∏ a, g.h a) C₀ D g.h (g.sideVelocity U) (t₁ - t₀) kept
         made c' b b')
     (step : ∀ i, (c' i - c i) / (t₁ - t₀) = grid.rate c' (fun j => m j +
       ∑ d, sideFeed (D j) g.h (g.sideVelocity U j) (portLevel device.reservoirs.behind level b)
-        (behind j) d) i + f i) {X Y ζ μ : ℝ}
+        (behind j) d) i + (f i + ∑ d, F i d / g.h d.1)) {X Y Z ζ μ : ℝ}
+    (extra : (∏ a, g.h a) * ∑ i, ∑ d, F i d ^ 2 ≤ Z)
     (source : (∏ a, g.h a) * ∑ i, (m i - lam i * g.siteMean o (course.value t₁) i + f i -
         g.siteMean o (⨍ t in t₀..t₁, E t).fst i) ^ 2 +
       ∑ j ∈ device.reservoirs.held, (device.reservoirs.size j : ℝ) *
@@ -205,11 +207,11 @@ theorem sqError_le (apart : device.reservoirs.AreApart)
         6 * (t₁ - t₀) * X +
         6 * (∫ t in t₀..t₁, ‖course.rate t + course.current t - E t‖ ^ 2) +
         6 * (t₁ - t₀) * ζ + (10 + 2 * C₀ + 2 * C₀ ^ 2) * μ +
-        32 * α⁻¹ * (48 * ((t₁ - t₀) * ∫ x in device.Ω,
+        64 * α⁻¹ * (48 * ((t₁ - t₀) * ∫ x in device.Ω,
             ‖FluidGrid.mismatch 𝒟 (course.value t₁) ψ (course.fluxOver t₀ t₁) x‖ ^ 2) +
           (t₁ - t₀) * (48 * η * MeasureTheory.volume.real device.Ω +
             48 * γ ^ 2 * (∫ x in device.Ω, ‖∇ (course.value t₁) x‖ ^ 2 + η) +
-              8 * (B + 1) ^ 2 * Y +
+              (8 * (B + 1) ^ 2 * Y + Z) +
                 24 * ((D₁ + A + B + 1) * τ) ^ 2 * MeasureTheory.volume.real device.Ω)) := by
   set V := ∏ a, g.h a
   set s := t₁ - t₀
@@ -222,7 +224,7 @@ theorem sqError_le (apart : device.reservoirs.AreApart)
     (course.exists_test_value t₁).choose.smooth.of_le (by simp)
   have flux := course.isTestFlux_fluxOver t₀ t₁
   have base := course.sqError_step_le apart laid h_pos backs laid' α_pos D_ge lam_nonneg later short
-    δ_nonneg conserves C₀_nonneg short' exchanged step
+    δ_nonneg conserves C₀_nonneg short' passed exchanged step
   have sides := FluidGrid.sum_sideDefect_sq_le laid bounded h_pos backs fine τ_le continuous_𝒟
     smooth continuous_ψ flux.smooth.continuous (fun i d => α_pos.le.trans (D_ge i d)) D_le D_near U
       still
@@ -261,12 +263,15 @@ theorem sqError_le (apart : device.reservoirs.AreApart)
     integrableOn_const bounded.measure_lt_top.ne
   rw [integral_add integrable constant, setIntegral_const, smul_eq_mul] at sides
   have velocities := mul_le_mul_of_nonneg_left pace (by positivity : 0 ≤ 8 * (B + 1) ^ 2)
-  have scaled := mul_le_mul_of_nonneg_left (sides.trans (add_le_add_left (add_le_add_right
-    velocities _) _)) (by positivity : 0 ≤ 32 * α⁻¹ * s)
-  have split : 32 * s * ((V * ∑ i, ∑ d, g.sideDefect o behind level' D (course.value t₁)
-      (course.fluxOver t₀ t₁) U i d ^ 2) / α) = 32 * α⁻¹ * s * (V * ∑ i, ∑ d,
-        g.sideDefect o behind level' D (course.value t₁) (course.fluxOver t₀ t₁) U i d ^ 2) := by
-    ring
+  have scaled := mul_le_mul_of_nonneg_left (add_le_add (sides.trans (add_le_add_left
+    (add_le_add_right velocities _) _)) extra) (by positivity : 0 ≤ 64 * α⁻¹ * s)
+  have both := Finset.sum_le_sum fun i (_ : i ∈ Finset.univ) =>
+    Finset.sum_le_sum fun d (_ : d ∈ Finset.univ) =>
+      add_sq_le (a := g.sideDefect o behind level' D (course.value t₁)
+        (course.fluxOver t₀ t₁) U i d) (b := F i d)
+  simp only [← Finset.mul_sum, Finset.sum_add_distrib] at both
+  have both := mul_le_mul_of_nonneg_left both (by positivity : 0 ≤ 32 * α⁻¹ * s * V)
+  have split (r : ℝ) : 32 * s * (V * r / α) = 32 * α⁻¹ * s * V * r := by ring
   rw [split] at base
   -- all of them together
   set Q := V * ∑ i, ∑ d, g.sideDefect o behind level' D (course.value t₁)

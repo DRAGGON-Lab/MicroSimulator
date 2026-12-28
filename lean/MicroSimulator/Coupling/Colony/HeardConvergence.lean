@@ -454,8 +454,9 @@ private theorem sum_older_le {θ Λ η : ℝ} {ω v : ℕ → ℝ} {N : ℕ} (θ
   linarith
 
 /-- The square of two errors is at most twice those of each. -/
-private theorem squares_older_le {ω x y A B v : ℝ} (ω_nonneg : 0 ≤ ω) :
-    A + B + ω * (x + y) ^ 2 + v ≤ A + B + 2 * ω * x ^ 2 + (v + 2 * ω * y ^ 2) := by
+private theorem squares_older_le {ω x y A B v K M a : ℝ} (ω_nonneg : 0 ≤ ω) :
+    A + B * (K * a ^ 2 + 8 * M ^ 2 * (K * a ^ 2)) + ω * (x + y) ^ 2 + v ≤
+      A + B * ((K + 8 * M ^ 2 * K) * a ^ 2) + 2 * ω * x ^ 2 + (v + 2 * ω * y ^ 2) := by
   linarith [mul_nonneg ω_nonneg (sq_nonneg (x - y))]
 
 open Classical in
@@ -542,6 +543,30 @@ private theorem exists_beside {g : FluidGrid ℝ}
   beta_reduce
   rw [tanks j j_mem]
 
+/-- Below two positive lengths there is a third. -/
+private theorem exists_le_two {x y : ℝ} (x_pos : 0 < x) (y_pos : 0 < y) :
+    ∃ δ > 0, δ ≤ x ∧ δ ≤ y :=
+  ⟨min x y, lt_min x_pos y_pos, min_le_left _ _, min_le_right _ _⟩
+
+/-- Twice the weights of the signals, over the steps. -/
+private theorem sum_twice_le {ω : κ → ℕ → ℝ} {Θ : κ → ℝ} {N : ℕ}
+    (le : ∀ k, ∑ n ∈ Finset.range N, ω k n ≤ Θ k) :
+    ∑ n ∈ Finset.range N, ∑ k, 2 * ω k n ≤ ∑ k, 2 * Θ k := by
+  rw [Finset.sum_comm]
+  refine Finset.sum_le_sum fun k _ => ?_
+  rw [← Finset.mul_sum]
+  exact mul_le_mul_of_nonneg_left (le k) two_pos.le
+
+/-- What the signals add over the steps, if each adds its share. -/
+private theorem sum_shares_le {v : κ → ℕ → ℝ} {η : ℝ} {N : ℕ} (η_nonneg : 0 ≤ η)
+    (le : ∀ k, ∑ n ∈ Finset.range N, v k n ≤ η / ((Fintype.card κ : ℝ) + 1)) :
+    ∑ n ∈ Finset.range N, ∑ k, v k n ≤ η := by
+  rw [Finset.sum_comm]
+  refine (Finset.sum_le_sum fun k _ => le k).trans ?_
+  rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_div_assoc',
+    div_le_iff₀ (by positivity)]
+  linarith
+
 open Classical in
 /-- **A companion of a run that stays with its levels.** Beside steps at the levels of the model
 there are others that take the levels of the run, but where these are off by more than `s` besides
@@ -549,13 +574,13 @@ what follows from the errors of the cells. They stay near the first by amount. A
 levels of the run itself ends as near by amount as a burst is small, and where the levels are not
 off it is no other. -/
 private theorem exists_companion_at_levels {hearing : Hearing cells} {g : FluidGrid ℝ} {o : ℝ³}
-    {behind : g.FluidSite → Direction → Behind g.FluidSite σ} {α D₁ d Λ θ Δt : ℝ} {N : ℕ}
+    {behind : g.FluidSite → Direction → Behind g.FluidSite σ} {α D₁ top d Λ θ Δt : ℝ} {N : ℕ}
     {U : ℕ → g.shape.Face → ℝ} {Z : ℕ → E} {hear : ℕ → C → κ → ℝ} {q : ℕ → C → g.FluidSite → ℝ}
     {m lam c : ℕ → κ → g.FluidSite → ℝ} {grid : ℕ → κ → TransportGrid g.FluidSite}
-    {D : ℕ → κ → g.FluidSite → Direction → ℝ} {ℓ : ℕ → κ → σ → ℝ} {b : ℕ → κ → ℕ → ℝ}
+    {D extra : ℕ → κ → g.FluidSite → Direction → ℝ} {ℓ : ℕ → κ → σ → ℝ} {b : ℕ → κ → ℕ → ℝ}
     {over : ℕ → ℕ → ℝ} (bounded : Bornology.IsBounded device.Ω)
     (spaced : device.reservoirs.AreApart)
-    (sound : hearing.IsRun g o behind α D₁ d Λ θ Δt N U Z hear q m lam c grid D ℓ b over)
+    (sound : hearing.IsRun g o behind α D₁ top d Λ θ Δt N U Z hear q m lam c grid D extra ℓ b over)
     (h_pos : ∀ a, 0 < g.h a) (inside : ∀ t, g.fluid t → g.tile o t ⊆ device.Ω) (d_nonneg : 0 ≤ d)
     (Δt_nonneg : 0 ≤ Δt) (Δt_le : Δt ≤ 1 / 2) (Λ_nonneg : 0 ≤ Λ) (θ_nonneg : 0 ≤ θ) (θ_le : θ ≤ 1)
     {N' : ℕ} (N'_le : N' ≤ N) (ends : N' * Δt ≤ T)
@@ -638,10 +663,10 @@ private theorem exists_companion_at_levels {hearing : Hearing cells} {g : FluidG
 /-- **What a step adds to the error of a signal**, by amount, against a companion `C₁` that is fed
 the mean of what drives the signal of the model. -/
 private theorem signal_step_le {hearing : Hearing cells} {g : FluidGrid ℝ} {o : ℝ³}
-    {behind : g.FluidSite → Direction → Behind g.FluidSite σ} {α D₁ d Λ θ Δt : ℝ} {N : ℕ}
+    {behind : g.FluidSite → Direction → Behind g.FluidSite σ} {α D₁ top d Λ θ Δt : ℝ} {N : ℕ}
     {U : ℕ → g.shape.Face → ℝ} {Z : ℕ → E} {hear : ℕ → C → κ → ℝ} {q : ℕ → C → g.FluidSite → ℝ}
     {m lam c : ℕ → κ → g.FluidSite → ℝ} {grid : ℕ → κ → TransportGrid g.FluidSite}
-    {D : ℕ → κ → g.FluidSite → Direction → ℝ} {ℓ : ℕ → κ → σ → ℝ} {b : ℕ → κ → ℕ → ℝ}
+    {D extra : ℕ → κ → g.FluidSite → Direction → ℝ} {ℓ : ℕ → κ → σ → ℝ} {b : ℕ → κ → ℕ → ℝ}
     {over : ℕ → ℕ → ℝ} (bounded : Bornology.IsBounded device.Ω)
     (spaced : device.reservoirs.AreApart) {K₅ D₀ : ℝ} (K₅_nonneg : 0 ≤ K₅)
     (made : ∀ {k : κ} {t : ℝ}, t ∈ Icc 0 T →
@@ -659,7 +684,8 @@ private theorem signal_step_le {hearing : Hearing cells} {g : FluidGrid ℝ} {o 
     (h_pos : ∀ a, 0 < g.h a) (inside : ∀ t, g.fluid t → g.tile o t ⊆ device.Ω) (d_nonneg : 0 ≤ d)
     {ν : ℝ} (d_le : d ≤ ν) (Λ_nonneg : 0 ≤ Λ) (θ_nonneg : 0 ≤ θ) (Δt_pos : 0 < Δt)
     (Δt_le : Δt ≤ ν)
-    (sound : hearing.IsRun g o behind α D₁ d Λ θ Δt N U Z hear q m lam c grid D ℓ b over) {n : ℕ}
+    (sound : hearing.IsRun g o behind α D₁ top d Λ θ Δt N U Z hear q m lam c grid D extra ℓ b over)
+    {n : ℕ}
     (lag_le : d + Λ * (partialSups (fun i : ℕ => ‖Z i - cells.z (i * Δt)‖) n +
       partialSups (fun i : ℕ => ‖hear i - cells.heard (i * Δt)‖) n) + Λ * θ ^ n ≤ D₀)
     (n_lt : n < N) (t_mem : (n : ℝ) * Δt ∈ Icc 0 T) (t'_mem : ((n + 1 : ℕ) : ℝ) * Δt ∈ Icc 0 T)
@@ -683,8 +709,9 @@ private theorem signal_step_le {hearing : Hearing cells} {g : FluidGrid ℝ} {o 
     {C₀ C₁ : g.FluidSite → ℝ} {B₀ B₁ : ℕ → ℝ}
     (step : (grid n k).IsBackwardEuler Δt C₀ (fun i =>
       g.siteMean o (⨍ t in (n * Δt)..((n + 1 : ℕ) * Δt), hearing.drive k t).fst i +
-        lam n k i * g.siteMean o φ i + ∑ s, sideFeed (D n k i) g.h (g.sideVelocity (U n) i)
-          (portLevel device.reservoirs.behind (ℓ n k) B₀) (behind i) s) C₁)
+        lam n k i * g.siteMean o φ i + ∑ s, extra n k i s / g.h s.1 +
+          ∑ s, sideFeed (D n k i) g.h (g.sideVelocity (U n) i)
+            (portLevel device.reservoirs.behind (ℓ n k) B₀) (behind i) s) C₁)
     (exchange : ∀ j ∈ device.reservoirs.held, B₁ j = keptIn Δt (over n) j * (B₀ j -
       Δt * g.tankTakes device behind (D n k) (U n) C₁ B₀ j) + (keptIn Δt (over n) j * (Δt *
         (⨍ t in (n * Δt)..((n + 1 : ℕ) * Δt), hearing.drive k t).fst (device.reservoirs.mouth j)) +
@@ -764,7 +791,9 @@ by amount, at the sites and in the reservoirs, and what the cells hear of them. 
 of the flow is as near but for a part that comes from what the first solve was fed, and that falls
 by the factor `q` with every solve. None of these readings is greater than `R₀`, and of greater ones
 nothing is asked. The levels at the ports may follow the errors of the cells, as may what the cells
-break down and how they slow what diffuses. Besides, all these may be off by `Λ θⁿ` at the step `n`,
+break down and how they slow what diffuses. Where the flow is fast on the scale of the grid, more
+may pass between two sites than diffusion and the flow make of their concentrations, by as much as
+the flow carries of a concentration `top`. Besides, all these may be off by `Λ θⁿ` at the step `n`,
 which is much in the first steps alone, and the levels by `Λ` in the last. What the ports send into
 the grid in one step is little by amount, `FluidGrid.exists_burst_le`, so these few steps do little.
 -/
@@ -775,7 +804,7 @@ theorem converges [CompleteSpace E] (hearing : Hearing cells)
     (bounded : Bornology.IsBounded device.Ω) (few : {i | (device.port i).Nonempty}.Finite)
     (closed : ∀ i, IsCompact (device.port i))
     (apart : ∀ i k, i ≠ k → Disjoint (device.port i) (device.port k))
-    (lies : device.LiesAcross axis) (T_pos : 0 < T) (lag : ℕ) {H G α D₁ Λ θ : ℝ} (H_pos : 0 < H)
+    (lies : device.LiesAcross axis) (T_pos : 0 < T) (lag : ℕ) {H G α D₁ top Λ θ : ℝ} (H_pos : 0 < H)
     (α_pos : 0 < α) (Λ_nonneg : 0 ≤ Λ) (θ_nonneg : 0 ≤ θ) (θ_lt : θ < 1) :
     ∃ q ≥ 0, q < 1 ∧ ∃ B ≥ 0, ∃ R₀, ∀ ε > 0, ∃ d₀ > 0,
       ∀ {g : FluidGrid ℝ} {o : ℝ³}
@@ -784,9 +813,11 @@ theorem converges [CompleteSpace E] (hearing : Hearing cells)
       {fed : ℕ → J → ℝ³} {U : ℕ → g.shape.Face → ℝ} {Q : ℕ → g.shape.Sites → ℝ} {Z : ℕ → E}
       {hear : ℕ → C → κ → ℝ} {w : ℕ → C → g.FluidSite → ℝ} {m lam c : ℕ → κ → g.FluidSite → ℝ}
       {grid : ℕ → κ → TransportGrid g.FluidSite} {D : ℕ → κ → g.FluidSite → Direction → ℝ}
-      {ℓ : ℕ → κ → σ → ℝ} {b : ℕ → κ → ℕ → ℝ} {over : ℕ → ℕ → ℝ},
+      {extra : ℕ → κ → g.FluidSite → Direction → ℝ} {ℓ : ℕ → κ → σ → ℝ} {b : ℕ → κ → ℕ → ℝ}
+      {over : ℕ → ℕ → ℝ},
         d ≤ d₀ → cells.IsRun axis g o held p lag H G R₀ d Δt N fed U Q Z hear →
-          hearing.IsRun g o behind α D₁ d Λ θ Δt N U Z hear w m lam c grid D ℓ b over → ∀ n ≤ N,
+          hearing.IsRun g o behind α D₁ top d Λ θ Δt N U Z hear w m lam c grid D extra ℓ b over →
+            ∀ n ≤ N,
             ‖Z n - cells.z (n * Δt)‖ ≤ ε ∧
               (n < N →
                 ‖(fun c => g.siteRead (p n c) (U n)) - cells.seen (n * Δt)‖ ≤ ε + B * q ^ n) ∧
@@ -849,13 +880,17 @@ theorem converges [CompleteSpace E] (hearing : Hearing cells)
     simp only [K₂]
     linarith
   have K₂_nonneg : 0 ≤ K₂ := one_pos.le.trans K₂_ge
-  have sum_nonneg : 0 ≤ ∑ k, C₀ k * (1 + K) :=
+  -- what the flux between the sites adds to the errors of the velocities
+  let K₀ : ℝ := K + 8 * top ^ 2 * K
+  have K₀_nonneg : 0 ≤ K₀ := by positivity
+  have sum_nonneg : 0 ≤ ∑ k, C₀ k * (1 + K₀) :=
     Finset.sum_nonneg fun k _ => mul_nonneg (C₀_nonneg k) (by positivity)
-  let L₀ : ℝ := K₂ + ∑ k, C₀ k * (1 + K) + 2 * ((R + Λ) ^ 2 + 1)
+  let L₀ : ℝ := K₂ + ∑ k, C₀ k * (1 + K₀) + 2 * ((R + Λ) ^ 2 + 1)
   have squares_nonneg : 0 ≤ 2 * ((R + Λ) ^ 2 + 1) := by positivity
-  have L₀_ge : K₂ ≤ L₀ ∧ ∑ k, C₀ k * (1 + K) ≤ L₀ ∧ 2 * ((R + Λ) ^ 2 + 1) ≤ L₀ := by
+  have L₀_ge : K₂ ≤ L₀ ∧ ∑ k, C₀ k * (1 + K₀) ≤ L₀ ∧ 2 * ((R + Λ) ^ 2 + 1) ≤ L₀ := by
     refine ⟨?_, ?_, ?_⟩ <;> simp only [L₀] <;> linarith
-  clear_value K₃ K₁ K₂ L₀
+  have K₀_eq : K₀ = K + 8 * top ^ 2 * K := rfl
+  clear_value K₃ K₁ K₂ K₀ L₀
   obtain ⟨q', q'_nonneg, q'_lt, late⟩ := exists_late_square_le (L := L₀) (Θ := ∑ k, 2 * Θ k)
     (K₂_nonneg.trans L₀_ge.1) (by positivity : 0 ≤ K * (1 + K₁)) q_nonneg q_lt T_nonneg A_nonneg
   refine ⟨q', q'_nonneg, q'_lt, K * A, by positivity, S₀ + 1 + K * (A + 2 * r'),
@@ -890,12 +925,12 @@ theorem converges [CompleteSpace E] (hearing : Hearing cells)
           (hearing.integrable_p bounded t k))
             ((steady t t_mem t' t'_mem (Metric.mem_closedBall.mp close)).2 k).1).1) ν_pos
   obtain ⟨δ₄, δ₄_pos, δ₄_le⟩ := exists_least δ₃_pos
-  obtain ⟨δ₅, δ₅_pos, δ₅_le, δ₅_le'⟩ :
-      ∃ δ₅ > 0, δ₅ ≤ 1 / 2 ∧ δ₅ ≤ ν / (2 * (X * (V + S₁ + 1))) :=
-    ⟨min _ _, lt_min (by norm_num) (by positivity), min_le_left _ _, min_le_right _ _⟩
+  obtain ⟨δ₅, δ₅_pos, δ₅_le, δ₅_le'⟩ := exists_le_two (by norm_num : (0 : ℝ) < 1 / 2)
+    (by positivity : 0 < ν / (2 * (X * (V + S₁ + 1))))
   obtain ⟨A₀, A₀_nonneg, Φ_le⟩ := family.bounded
-  obtain ⟨δ₆, δ₆_pos, δ₆_le, δ₆_le'⟩ : ∃ δ₆ > 0, δ₆ ≤ ρ ∧ δ₆ ≤ ν / (A₀ + 1) :=
-    ⟨min _ _, lt_min ρ_pos (by positivity), min_le_left _ _, min_le_right _ _⟩
+  obtain ⟨δ₆, δ₆_pos, δ₆_le, δ₆_le_both⟩ := exists_le_two ρ_pos
+    (by positivity : 0 < min (ν / (A₀ + 1)) (1 / (4 * A₀ ^ 2 + 1)))
+  have ⟨δ₆_le', δ₆_le''⟩ := le_min_iff.mp δ₆_le_both
   -- the steps in which the levels are off by more than that are few, and each does little
   obtain ⟨ν₁, ν₁_pos, δ₈, δ₈_pos, few_add⟩ := exists_few ν_pos Λ_nonneg θ_nonneg θ_lt δ₅_pos
     (mul_nonneg K₅_nonneg Λ_nonneg) m₀_nonneg
@@ -904,8 +939,8 @@ theorem converges [CompleteSpace E] (hearing : Hearing cells)
     (by positivity : 0 ≤ 4 * (K * (A + ε') ^ 2) + 12 * A₀ ^ 2 * V) ν₁_pos
   refine ⟨min (min (min ν d₁) (min (min d₃ δ₁) (min δ₂ δ₄))) (min δ₅ (min (min δ₆ δ₇) δ₈)),
     by positivity,
-    fun {g o held p behind d Δt N fed U Q Z hear w m lam c grid D ℓ tank runs} d_le run sound =>
-      ?_⟩
+    fun {g o held p behind d Δt N fed U Q Z hear w m lam c grid D extra ℓ tank runs} d_le run
+      sound => ?_⟩
   have ⟨d_le, d_le'⟩ := le_min_iff.mp d_le
   have ⟨d_le_δ₅, d_le_rest⟩ := le_min_iff.mp d_le'
   have ⟨d_le_rest, d_le_δ₈⟩ := le_min_iff.mp d_le_rest
@@ -1005,6 +1040,10 @@ theorem converges [CompleteSpace E] (hearing : Hearing cells)
     have near (n : ℕ) (n_lt : n < N') : b n ≤ ε' := (before n n_lt).1
     have goods {n : ℕ} (n_lt : n < N') (i : ℕ) (i_le : i ≤ n) := before i (i_le.trans_lt n_lt)
     have near' {n : ℕ} (n_lt : n < N') : b n ≤ cells.r := (near n n_lt).trans (ε'_le_r'.trans r'_le)
+    have heard_near {n : ℕ} (n_lt : n < N') (i : ℕ) (i_le : i ≤ n) :
+        ‖Z i - cells.z (i * Δt)‖ ≤ cells.r ∧ ‖hear i - cells.heard (i * Δt)‖ ≤ cells.r :=
+      ⟨near' (i_le.trans_lt n_lt),
+        (before i (i_le.trans_lt n_lt)).2.2.trans (ε'_hears.trans r'_le)⟩
     have ends : (N' : ℝ) * Δt ≤ T := (time N'_le).2
     obtain ⟨P', laid, -⟩ := run.laid 0 (Nat.zero_le _)
     have spared (k : κ) (n : ℕ) (n_lt : n < N') := sound.spared Δt_pos.le (n_lt.trans_le N'_le)
@@ -1012,7 +1051,8 @@ theorem converges [CompleteSpace E] (hearing : Hearing cells)
     choose C' B' ω v C'_zero B'_zero ω_nonneg v_nonneg ω_le ω_sum v_sum companion using fun k =>
       companions k (Δt := Δt) (N := N') (grid := fun n => grid n k) (D := fun n => D n k) (U := U)
         (lam := fun n => lam n k) (γ := fun n => d + (R + Λ) * partialSups b n + Λ * θ ^ n)
-        (Y := fun n => K * a n ^ 2)
+        (Y := fun n => K * a n ^ 2) (Z := fun n => 8 * top ^ 2 * (K * a n ^ 2))
+        (F := fun n => extra n k)
         (kept := fun n => keptIn Δt (runs n)) h_pos
         (run.h_le.trans (d_le_d₃.trans (d₃_le k))) laid
         (sound.rest.trans (d_le_d₃.trans (d₃_le k))) sound.backs Δt_pos
@@ -1024,6 +1064,11 @@ theorem converges [CompleteSpace E] (hearing : Hearing cells)
           obtain ⟨-, ψ, ψ_mem, test, test_near, pace⟩ :=
             solved (n_lt.trans_le N'_le) (goods n_lt)
           exact ⟨ψ, ψ_mem, test, test_near.trans ((min_le_right _ _).trans (e₀_le k)), pace⟩)
+        (fun n n_lt => sound.passes n (n_lt.trans_le N'_le) (heard_near n_lt) k)
+        (fun n n_lt => by
+          obtain ⟨-, ψ, ψ_mem, -, -, pace⟩ := solved (n_lt.trans_le N'_le) (goods n_lt)
+          exact sum_sq_slight_le h_pos (Φ_le ψ ψ_mem) (run.h_le.trans (d_le_δ₆.trans δ₆_le''))
+            (sound.slight n (n_lt.trans_le N'_le) (heard_near n_lt) k) pace)
     -- those that stay with the levels of the run
     have pace_le {n : ℕ} (n_lt : n < N') : (∏ a, g.h a) * ∑ i, ∑ s, g.sideVelocity (U n) i s ^ 2 ≤
         4 * (K * (A + ε') ^ 2) + 12 * A₀ ^ 2 * V := by
@@ -1032,11 +1077,11 @@ theorem converges [CompleteSpace E] (hearing : Hearing cells)
         mul_le_of_le_one_left A_nonneg (pow_le_one₀ q'_nonneg q'_lt.le)
       exact sum_sq_sideVelocity_le h_pos bounded inside (Φ_le ψ ψ_mem) (pace.trans
         (mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (a_nonneg n)
-          ((before n n_lt).2.1.trans (by linarith)) 2) K_nonneg))
+          ((before n n_lt).2.1.trans (by linarith only [share])) 2) K_nonneg))
     choose C'' B'' C''_zero B''_zero relevelled beside using fun k =>
       exists_companion_at_levels bounded spaced sound h_pos inside d_nonneg Δt_pos.le
         (Δt_le.trans (d_le_δ₅.trans δ₅_le)) Λ_nonneg θ_nonneg θ_lt.le N'_le ends
-        (fun n n_lt => ⟨near' n_lt, (before n n_lt).2.2.trans (ε'_hears.trans r'_le)⟩) P₀_nonneg
+        (fun n n_lt => heard_near n_lt n le_rfl) P₀_nonneg
         δ₅_pos.le k (spared k) (ν := ν₁)
         (fun n n_lt ℓ' ℓ'_le z z_step => burst h_pos (run.h_le.trans d_le_δ₇) inside sound.backs
           Δt_pos.le (Δt_le.trans d_le_δ₇) (sound.carries n (n_lt.trans_le N'_le)
@@ -1060,7 +1105,7 @@ theorem converges [CompleteSpace E] (hearing : Hearing cells)
       have more := mul_le_mul_of_nonneg_right d_le_δ₅
         (by positivity : 0 ≤ X * (V + S₁))
       have := mul_nonneg δ₅_pos.le X_pos.le
-      linarith
+      linarith only [apart, small, more, this]
     let E₁ (n : ℕ) (k : κ) : ℝ := g.amount device (fun i => c n k i - C'' k n i)
       (fun j => tank n k j - B'' k n j)
     let S (n : ℕ) (k : κ) : ℝ :=
@@ -1089,7 +1134,7 @@ theorem converges [CompleteSpace E] (hearing : Hearing cells)
     have e_ge' (n : ℕ) : b n + (∑ k, E₁ n k + rest n) ≤ e n := by
       rw [← add_assoc]
       exact add_le_add_left (le_partialSups (fun n => b n + ∑ k, E₁ n k) n) _
-    have e_ge (n : ℕ) : b n + ∑ k, E₁ n k ≤ e n := by linarith [e_ge' n, rest_nonneg n]
+    have e_ge (n : ℕ) : b n + ∑ k, E₁ n k ≤ e n := by linarith only [e_ge' n, rest_nonneg n]
     have e_nonneg (n : ℕ) : 0 ≤ e n := (add_nonneg (b_nonneg n) (E_sum n)).trans (e_ge n)
     let s (n : ℕ) : ℝ := partialSups (fun n => ∑ k, S n k) n
     have s_ge {i n : ℕ} (i_le : i ≤ n) : ∑ k, S i k ≤ s n :=
@@ -1122,7 +1167,7 @@ theorem converges [CompleteSpace E] (hearing : Hearing cells)
           (B'' k i) (B' k i)
         have := mul_le_mul_of_nonneg_left (((partialSups b).monotone i_le).trans (most_le n))
           (by positivity : 0 ≤ Λ * X * (V + S₁))
-        linarith [relevelled_near i_le' k]
+        linarith only [near_field, parts, this, relevelled_near i_le' k]
     have hears {i n : ℕ} (i_le : i ≤ n) (n_le : n ≤ N') (near : b i ≤ cells.r) :
         ‖hear i - cells.heard (i * Δt)‖ ≤ K₁ * (e n + √(s n) + ν) := by
       have root := Real.sqrt_nonneg (s n)
@@ -1139,11 +1184,11 @@ theorem converges [CompleteSpace E] (hearing : Hearing cells)
     have small {n : ℕ} (e_le : e n ≤ ε') (s_le : s n ≤ ε' ^ 2) :
         e n + √(s n) + ν ≤ 3 * ε' := by
       have := (Real.sqrt_le_sqrt s_le).trans_eq (Real.sqrt_sq ε'_pos.le)
-      linarith
+      linarith only [this, e_le, ν_le_ε']
     have heard_small {n : ℕ} (n_lt : n < N') (e_le : e n ≤ ε') (s_le : s n ≤ ε' ^ 2) :
         ‖hear n - cells.heard (n * Δt)‖ ≤ r' := by
       have := mul_le_mul_of_nonneg_left (small e_le s_le) K₁_nonneg
-      linarith [hears le_rfl n_lt.le (near' n_lt)]
+      linarith only [this, hears le_rfl n_lt.le (near' n_lt), ε'_hears]
     have start (k : κ) : E₁ 0 k ≤ 2 * ν := by
       have near₀ := fields k (t := 0) ⟨le_rfl, T_nonneg⟩
       have := start_le hearing bounded h_pos inside (φ_continuous k 0) near₀ (c 0 k)
@@ -1175,16 +1220,8 @@ theorem converges [CompleteSpace E] (hearing : Hearing cells)
         linarith
       · have := mul_le_mul_of_nonneg_left (small e_le s_le) K₁_nonneg
         linarith
-    · rw [Finset.sum_comm]
-      refine Finset.sum_le_sum fun k _ => ?_
-      rw [← Finset.mul_sum]
-      exact mul_le_mul_of_nonneg_left (ω_sum k) two_pos.le
-    · rw [Finset.sum_comm]
-      refine (Finset.sum_le_sum fun k _ => v'_sum k).trans ?_
-      rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-      change m₀ * (η / (m₀ + 1)) ≤ η
-      rw [mul_div_assoc', div_le_iff₀ (by positivity)]
-      linarith
+    · exact sum_twice_le ω_sum
+    · exact sum_shares_le η_pos.le v'_sum
     · have first : b 0 ≤ ν := by
         have := run.begins.trans d_le_ν
         simpa [b_eq] using this
@@ -1194,7 +1231,7 @@ theorem converges [CompleteSpace E] (hearing : Hearing cells)
       have third : rest 0 ≤ ν := few_add Δt_pos.le (Δt_le.trans d_le_δ₈) N N'
       change partialSups (fun n => b n + ∑ k, E₁ n k) 0 + rest 0 ≤ η
       rw [partialSups_zero]
-      linarith [ν_parts.2.2]
+      linarith only [first, second, third, ν_parts.2.2]
     · have zero (k : κ) : S 0 k = 0 := by
         simp only [S, sqError, C'_zero, B'_zero, Nat.cast_zero, zero_mul, sub_self]
         simp
@@ -1222,7 +1259,7 @@ theorem converges [CompleteSpace E] (hearing : Hearing cells)
         have most := mul_le_mul_of_nonneg_left (add_le_add ((most_le n).trans e_le)
           ((hears_most n_lt).trans (mul_le_mul_of_nonneg_left (small e_le s_le) K₁_nonneg)))
             Λ_nonneg
-        linarith
+        linarith only [share, most, d_le_ν, ν_le_ε', ε'_lag]
       have each (k : κ) : E₁ (n + 1) k ≤ E₁ n k + Δt * (K₄ * (partialSups b n +
           partialSups (fun i : ℕ => ‖hear i - cells.heard (i * Δt)‖) n +
             ∑ k, IsRun.offBy hearing g o (n * Δt) k (c n k) (tank n k) + 3 * ν + a n) +
@@ -1233,8 +1270,7 @@ theorem converges [CompleteSpace E] (hearing : Hearing cells)
           (C₁ := C₁) (B₀ := B'' k n) (B₁ := B₁) bounded spaced K₅_nonneg made h_pos inside
           d_nonneg d_le_ν Λ_nonneg θ_nonneg
           Δt_pos (Δt_le.trans d_le_ν) sound lag_le n_lt' t_mem t'_mem
-          (fun i i_lt => ⟨near' (i_lt.trans n_lt),
-            (before i (i_lt.trans n_lt)).2.2.trans (ε'_hears.trans r'_le)⟩) (near' n_lt)
+          (fun i i_lt => heard_near n_lt i i_lt.le) (near' n_lt)
           heard_small drawn k (φ_continuous k _) (fun y => (φ_le k _ t'_mem y).trans (C₀_le k))
           (fun j j_mem => (overflow_le _ t_mem j j_mem).2.trans O_le) draw_small
           (spills k n_lt' (goods n_lt)) (fun t t_in => ((close t t_in).2 k).2)
@@ -1246,7 +1282,7 @@ theorem converges [CompleteSpace E] (hearing : Hearing cells)
         have parts : wrong n = (if δ₅ < Λ * (θ ^ n + if n + 1 = N then 1 else 0) then ν₁ else 0) +
           Δt * (K₅ * Λ) * θ ^ n := rfl
         rw [parts]
-        linarith
+        linarith only [one, two, aside]
       have together := Finset.sum_le_sum fun k (_ : k ∈ Finset.univ) => each k
       rw [Finset.sum_add_distrib, Finset.sum_add_distrib, Finset.sum_const, Finset.sum_const,
         Finset.card_univ, nsmul_eq_mul, nsmul_eq_mul, mul_left_comm] at together
@@ -1276,9 +1312,9 @@ theorem converges [CompleteSpace E] (hearing : Hearing cells)
       exact squares_most_le (S := S n) (S' := S (n + 1)) (C := C₀) (b := partialSups b n)
         (R := R + Λ) (ν := ν) (S_nonneg n) (s_ge le_rfl) C₀_nonneg
         (fun k => mul_nonneg two_pos.le (ω_nonneg k n)) (fun k => v'_nonneg k n)
-        Δt_pos.le K_nonneg η_pos.le (most_nonneg n) (most_le n) d_nonneg
+        Δt_pos.le K₀_nonneg η_pos.le (most_nonneg n) (most_le n) d_nonneg
         d_le_ν ν_le_one ν_parts.1 L₀_ge.2.1 L₀_ge.2.2 fun k =>
-          (companion k n n_lt).2.2.trans (squares_older_le (ω_nonneg k n))
+          K₀_eq ▸ (companion k n n_lt).2.2.trans (squares_older_le (ω_nonneg k n))
     · -- the solves
       have b_le_e (n : ℕ) : b n ≤ e n := (le_add_of_nonneg_right (E_sum n)).trans (e_ge n)
       have b_le : b n ≤ ε' := (b_le_e n).trans e_le

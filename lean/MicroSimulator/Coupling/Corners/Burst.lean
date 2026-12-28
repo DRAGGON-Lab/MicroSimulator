@@ -57,6 +57,16 @@ private theorem exists_layer (ports : Set ℝ³) {ρ : ℝ} (ρ_pos : 0 < ρ) :
     refine max_le (by positivity) (mul_le_mul_of_nonneg_left ?_ (inv_nonneg.mpr ρ_pos.le))
     simpa using (Metric.lipschitz_infDist_pt ports).dist_le_mul x y
 
+/-- The mean of a velocity over a face is no greater than the velocity. -/
+private theorem abs_faceMean_le {g : FluidGrid ℝ} {o : ℝ³} {ψ : ℝ³ → ℝ³} {A : ℝ}
+    (ψ_le : ∀ x, ‖ψ x‖ ≤ A) (x : g.shape.Face) : |g.faceMean o (fun a x => ψ x a) x| ≤ A := by
+  unfold faceMean
+  split_ifs
+  · refine (norm_integral_le_of_norm_le_const (.of_forall fun θ =>
+      (PiLp.norm_apply_le _ _).trans (ψ_le _))).trans_eq ?_
+    simp
+  · simpa using (norm_nonneg _).trans (ψ_le 0)
+
 /-- **What the sides of the sites carry** in the mean square, where the velocities are near the
 means of a velocity of at most `A`. -/
 theorem sum_sq_sideVelocity_le {g : FluidGrid ℝ} {o : ℝ³} (h_pos : ∀ a, 0 < g.h a)
@@ -67,13 +77,7 @@ theorem sum_sq_sideVelocity_le {g : FluidGrid ℝ} {o : ℝ³} (h_pos : ∀ a, 0
       4 * Y + 12 * A ^ 2 * volume.real device.Ω := by
   have V_nonneg : 0 ≤ ∏ a, g.h a := Finset.prod_nonneg fun a _ => (h_pos a).le
   have A_nonneg : 0 ≤ A := (norm_nonneg _).trans (ψ_le 0)
-  have mean_le (x) : |g.faceMean o (fun a x => ψ x a) x| ≤ A := by
-    unfold faceMean
-    split_ifs
-    · refine (norm_integral_le_of_norm_le_const (.of_forall fun θ =>
-        (PiLp.norm_apply_le _ _).trans (ψ_le _))).trans_eq ?_
-      simp
-    · simpa using A_nonneg
+  have mean_le := abs_faceMean_le (g := g) (o := o) ψ_le
   have each (i : g.FluidSite) (d : Direction) : g.sideVelocity U i d ^ 2 ≤
       2 * (U (g.sideFace i d) - g.faceMean o (fun a x => ψ x a) (g.sideFace i d)) ^ 2 +
         2 * A ^ 2 := by
@@ -96,6 +100,55 @@ theorem sum_sq_sideVelocity_le {g : FluidGrid ℝ} {o : ℝ³} (h_pos : ∀ a, 0
     (mul_le_mul_of_nonneg_left faces zero_le_two) _)) V_nonneg
   have two := mul_le_mul_of_nonneg_left count (by positivity : 0 ≤ 12 * A ^ 2)
   push_cast at one
+  linarith
+
+/-- **What the sides carry where the flow is fast** on the scale of the grid is no more, in the mean
+square, than what the velocities are off by. This is for a flux `F` that vanishes elsewhere, and
+that is there no more than what the velocities carry of a concentration `M`. -/
+theorem sum_sq_slight_le {g : FluidGrid ℝ} {o : ℝ³} (h_pos : ∀ a, 0 < g.h a)
+    {ψ : ℝ³ → ℝ³} {A : ℝ} (ψ_le : ∀ x, ‖ψ x‖ ≤ A) (fine : ∑ a, g.h a ≤ 1 / (4 * A ^ 2 + 1))
+    {U : g.shape.Face → ℝ} {F : g.FluidSite → Direction → ℝ} {M Y : ℝ}
+    (slight : ∀ i d, F i d = 0 ∨ 1 ≤ g.sideVelocity U i d ^ 2 * g.h d.1 ∧
+      |F i d| ≤ M * |g.sideVelocity U i d|)
+    (near : (∏ a, g.h a) * ∑ x, (U x - g.faceMean o (fun a x => ψ x a) x) ^ 2 ≤ Y) :
+    (∏ a, g.h a) * ∑ i, ∑ d, F i d ^ 2 ≤ 8 * M ^ 2 * Y := by
+  have V_nonneg : 0 ≤ ∏ a, g.h a := Finset.prod_nonneg fun a _ => (h_pos a).le
+  have A_nonneg : 0 ≤ A := (norm_nonneg _).trans (ψ_le 0)
+  have each (i : g.FluidSite) (d : Direction) : F i d ^ 2 ≤ 4 * M ^ 2 *
+      (U (g.sideFace i d) - g.faceMean o (fun a x => ψ x a) (g.sideFace i d)) ^ 2 := by
+    rcases slight i d with none | ⟨fast, le⟩
+    · rw [none, zero_pow two_ne_zero]
+      positivity
+    have sign : |g.sideVelocity U i d| = |U (g.sideFace i d)| := by
+      rcases d with ⟨a, _ | _⟩ <;> simp [sideVelocity, Difference.sign]
+    rw [← sq_abs (g.sideVelocity U i d), sign] at fast
+    rw [sign] at le
+    set u := U (g.sideFace i d)
+    set m := g.faceMean o (fun a x => ψ x a) (g.sideFace i d)
+    have m_le : |m| ≤ A := abs_faceMean_le ψ_le _
+    -- the velocity is at least twice the mean
+    have twice : 2 * A ≤ |u| := by
+      refine abs_le_of_sq_le_sq' ?_ (abs_nonneg u) |>.2
+      refine le_of_mul_le_mul_right ?_ (h_pos d.1)
+      have side := mul_le_mul_of_nonneg_left ((Finset.single_le_sum (fun a _ => (h_pos a).le)
+        (Finset.mem_univ d.1)).trans fine) (by positivity : 0 ≤ 4 * A ^ 2 + 1)
+      rw [mul_one_div_cancel (by positivity)] at side
+      linarith [h_pos d.1]
+    have most : |u| ≤ 2 * |u - m| := by linarith [abs_sub_abs_le_abs_sub u m]
+    calc F i d ^ 2 = |F i d| ^ 2 := (sq_abs _).symm
+      _ ≤ (M * |u|) ^ 2 := pow_le_pow_left₀ (abs_nonneg _) le 2
+      _ = M ^ 2 * |u| ^ 2 := by ring
+      _ ≤ M ^ 2 * (2 * |u - m|) ^ 2 :=
+        mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (abs_nonneg _) most 2) (sq_nonneg M)
+      _ = 4 * M ^ 2 * (u - m) ^ 2 := by rw [mul_pow, sq_abs]; ring
+  have sums := Finset.sum_le_sum fun i (_ : i ∈ Finset.univ) =>
+    Finset.sum_le_sum fun d (_ : d ∈ Finset.univ) => each i d
+  simp only [← Finset.mul_sum] at sums
+  have faces := sum_sideFace_le (g := g)
+    (f := fun x => (U x - g.faceMean o (fun a x => ψ x a) x) ^ 2) fun x => sq_nonneg _
+  have one := mul_le_mul_of_nonneg_left (sums.trans
+    (mul_le_mul_of_nonneg_left faces (by positivity : 0 ≤ 4 * M ^ 2))) V_nonneg
+  have two := mul_le_mul_of_nonneg_left near (by positivity : 0 ≤ 8 * M ^ 2)
   linarith
 
 /-- What the sites give to the reservoirs, by the squares of the concentrations beside them. -/

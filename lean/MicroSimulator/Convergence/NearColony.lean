@@ -4,6 +4,7 @@ public import MicroSimulator.Convergence.Advancing /- exists_isAdvanced_near -/
 public import MicroSimulator.Convergence.Hearing /- Hearing.IsRun -/
 public import MicroSimulator.Convergence.Record /- Record, IsRun -/
 public import MicroSimulator.Convergence.SameRadii /- HasRadii -/
+public import MicroSimulator.Transport.Scheme.Greatest /- limited_le, tank_le -/
 public import MicroSimulator.WellPosedness.Continuity.NearStart /- eventually_norm_sub_le -/
 
 /-!
@@ -423,6 +424,230 @@ theorem IsRunBy.c_nonneg (run : IsRunBy record here o behind lag H G R α D₁ d
     exact ((mul_le_mul_of_nonneg_left most run.Δt_pos.le).trans
       (mul_le_mul_of_nonneg_right run.Δt_le (by positivity))).trans short
 
+/-- How fast the greatest concentration of a run may rise, where `B` bounds its cells: by what they
+release, by what a step leaves of the balance at a site, and by what it leaves in a reservoir. -/
+noncomputable def risesBy (model : Model) (B : ℝ) : ℝ :=
+  2 + B + B * B + ∑ j ∈ model.device.reservoirs.held, (model.device.reservoirs.size j : ℝ)⁻¹
+
+/-- It is not negative. -/
+theorem risesBy_nonneg {B : ℝ} (B_nonneg : 0 ≤ B) : 0 ≤ model.risesBy B := by
+  unfold risesBy
+  positivity
+
+/-- One step of a bound that grows at the rate three and by `β`. -/
+private theorem grows_step {X β Δt Y : ℝ} (n : ℕ) (β_nonneg : 0 ≤ β)
+    (Δt_nonneg : 0 ≤ Δt)
+    (le : Y ≤ Real.exp (3 * Δt) * (Real.exp (3 * (n * Δt)) * (X + n * Δt * β) + Δt * β)) :
+    Y ≤ Real.exp (3 * ((n + 1 : ℕ) * Δt)) * (X + (n + 1 : ℕ) * Δt * β) := by
+  have more : Δt * β ≤ Real.exp (3 * (n * Δt)) * (Δt * β) :=
+    le_mul_of_one_le_left (by positivity) (Real.one_le_exp (by positivity))
+  refine (le.trans (mul_le_mul_of_nonneg_left (add_le_add_right more _)
+    (Real.exp_pos _).le)).trans_eq ?_
+  rw [← mul_add, ← mul_assoc, ← Real.exp_add]
+  push_cast
+  ring_nf
+
+/-- What a reservoir keeps of what it has and is fed, as it runs over by the volume that enters. -/
+private theorem kept_le {Δt Y net renewal feed over d : ℝ} (Δt_nonneg : 0 ≤ Δt) (Y_nonneg : 0 ≤ Y)
+    (renewal_nonneg : 0 ≤ renewal) (feed_le : feed ≤ Y) (over_ge : renewal + net - d ≤ over)
+    (d_le : d ≤ 1) :
+    Real.exp (-(Δt * over)) * (Y * (1 + Δt * net) + Δt * (renewal * feed)) ≤
+      Real.exp Δt * Y := by
+  have fed := mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left feed_le renewal_nonneg) Δt_nonneg
+  have grown := mul_le_mul_of_nonneg_left (Real.add_one_le_exp (Δt * (renewal + net))) Y_nonneg
+  have rate := mul_le_mul_of_nonneg_left (by linarith : renewal + net - over ≤ 1) Δt_nonneg
+  calc _ ≤ Real.exp (-(Δt * over)) * (Y * Real.exp (Δt * (renewal + net))) :=
+        mul_le_mul_of_nonneg_left (by linarith) (Real.exp_pos _).le
+    _ = Real.exp (Δt * (renewal + net - over)) * Y := by
+      rw [mul_left_comm, ← Real.exp_add, mul_comm]
+      ring_nf
+    _ ≤ _ := mul_le_mul_of_nonneg_right (Real.exp_le_exp.mpr (by linarith)) Y_nonneg
+
+/-- At each step the concentrations of a run have a bound that grows with time. -/
+private theorem IsRunBy.c_le_exp (run : IsRunBy record here o behind lag H G R α D₁ d Δt)
+    {M B X : ℝ} (sized : alike.IsSized M B) (B_nonneg : 0 ≤ B) (d_le : d ≤ 1 / 2)
+    (spaced : model.device.reservoirs.AreApart) (stated : ∀ n, IsStated (here n)) (G_le : G ≤ X)
+    (X_ge : ∀ k, model.highest k + 1 ≤ X) {n : ℕ} (n_le : n ≤ record.N)
+    (sofar : ∀ i < n, ‖record.Z i‖ ≤ M ∧ ‖record.hear i‖ ≤ M)
+    (nonneg : ∀ i < n, ∀ k x, 0 ≤ record.c i k x) (k : Fin model.names.signals) :
+    (∀ i, record.c n k i ≤ Real.exp (3 * (n * Δt)) * (X + n * Δt * model.risesBy B)) ∧
+      ∀ j ∈ model.device.reservoirs.held,
+        record.b n k j ≤ Real.exp (3 * (n * Δt)) * (X + n * Δt * model.risesBy B) := by
+  have X_nonneg : 0 ≤ X := by linarith [X_ge k, model.highest_nonneg k]
+  have β_nonneg := model.risesBy_nonneg B_nonneg
+  have Δt_nonneg := run.Δt_pos.le
+  have d_nonneg : 0 ≤ d := Δt_nonneg.trans run.Δt_le
+  induction n with
+  | zero =>
+    simp only [Nat.cast_zero, zero_mul, mul_zero, Real.exp_zero, one_mul, add_zero]
+    exact ⟨fun i => ((run.starts.most k).1 i).trans G_le,
+      fun j j_mem => ((run.starts.most k).2 j j_mem).trans G_le⟩
+  | succ n before =>
+    have n_lt : n < record.N := n_le
+    obtain ⟨c_le, b_le⟩ := before n_lt.le (fun i i_lt => sofar i (i_lt.trans n.lt_succ_self))
+      fun i i_lt => nonneg i (i_lt.trans n.lt_succ_self)
+    obtain ⟨z_le, h_le⟩ := sofar n n.lt_succ_self
+    have c_nonneg := nonneg n n.lt_succ_self
+    set A := Real.exp (3 * (n * Δt)) * (X + n * Δt * model.risesBy B) with A_eq
+    have X_le : X ≤ A := by
+      have := mul_nonneg (mul_nonneg (Nat.cast_nonneg n) Δt_nonneg) β_nonneg
+      exact (le_add_of_nonneg_right this).trans (le_mul_of_one_le_left (by positivity)
+        (Real.one_le_exp (by positivity)))
+    let S : ℝ := ∑ j ∈ model.device.reservoirs.held, (model.device.reservoirs.size j : ℝ)⁻¹
+    have S_nonneg : 0 ≤ S := by positivity
+    have β_eq : model.risesBy B = 2 + B + B * B + S := rfl
+    have V_pos : 0 < ∏ a, g.h a := Finset.prod_pos fun a _ => run.h_pos a
+    have carries := run.carries n n_lt k
+    -- what the cells release has a bound at each site
+    have released (i : g.FluidSite) : record.m n k i ≤ 1 + B + B * B := by
+      let q (j : start.alive) : ℝ :=
+        max (givesOf ((record.hear n, record.Z n) : Sensed alike.state) j k) 0
+      set x := g.onFace o (g.sideFace i (0, true)) FluidGrid.middle
+      have x_mem : x ∈ closure (g.tile o i) := FluidGrid.onFace_sideOf_mem run.h_pos i.1 _ _
+      have x_mem' : x ∈ closure model.device.Ω := by
+        obtain ⟨_, laid, _⟩ := run.laid 0 (Nat.zero_le _)
+        exact closure_mono (laid.inside i i.2) x_mem
+      have total : ∑ j, |q j| ≤ B := sized.gives k _ _ h_le z_le
+      have near := FluidGrid.abs_deposit_sub_le (run.near n n_lt.le) run.h_pos
+        (fun j => continuous_tentUpTo _ _ _ _) q i x_mem
+      have felt : ∑ j, q j * nearAt (start := alike.state) j (record.Z n) x ≤ B * B := by
+        refine (Finset.sum_le_sum fun j _ => (le_abs_self _).trans ((abs_mul _ _).trans_le
+          (mul_le_mul_of_nonneg_left (sized.nears j _ z_le x x_mem') (abs_nonneg _)))).trans ?_
+        rw [← Finset.sum_mul]
+        exact mul_le_mul_of_nonneg_right total B_nonneg
+      have part := mul_le_mul total (by linarith : d ≤ 1) d_nonneg B_nonneg
+      have one := (abs_le.mp (run.releases n n_lt k i)).2
+      have two := (abs_le.mp near).2
+      change record.m n k i - g.deposit (record.w n) q i ≤ d at one
+      change g.deposit (record.w n) q i - ∑ j, q j *
+        nearAt (start := alike.state) j (record.Z n) x ≤ _ at two
+      linarith
+    -- and what they take up makes it no greater
+    have made (i : g.FluidSite) : record.made n k i ≤ 1 + B + B * B := by
+      have hears (j : start.alive) : 0 ≤ record.hear n j k := by
+        rw [run.hears n n_lt.le j k]
+        exact Finset.sum_nonneg fun i _ => mul_nonneg (run.w_nonneg n n_lt.le j i) (c_nonneg k i)
+      have uptake : 0 ≤ record.uptake n k i := Finset.sum_nonneg fun j _ =>
+        mul_nonneg (div_nonneg (le_max_right _ _) (hears j))
+          (div_nonneg (run.w_nonneg n n_lt.le j i) V_pos.le)
+      exact (sub_le_self _ (mul_nonneg uptake (c_nonneg k i))).trans (released i)
+    -- so the sites keep to a bound
+    let Y : ℝ := A + Δt * (2 + B + B * B)
+    have Y_ge : A ≤ Y := le_add_of_nonneg_right (by positivity)
+    have Y_nonneg : 0 ≤ Y := (X_nonneg.trans X_le).trans Y_ge
+    have half : Δt ≤ 1 / 2 := run.Δt_le.trans d_le
+    have level_le (p : ℕ) : portLevel model.device.reservoirs.behind (record.ℓ n k)
+        (record.b n k) p ≤ A := by
+      unfold portLevel
+      rcases opens : model.device.reservoirs.behind p with _ | j
+      · have near := (abs_le.mp (run.levels n n_lt k p opens)).2
+        have high := model.levelBy_le_highest k (stated (n + 1)) p
+          (g.inflow o model.device p (record.U n))
+        exact (by linarith [X_ge k] : record.ℓ n k p ≤ X).trans X_le
+      · exact b_le j (spaced.1 p j opens)
+    have sites (i : g.FluidSite) : record.c (n + 1) k i ≤ (1 + 2 * Δt) * Y := by
+      refine carries.laid.limited_le carries.lam_nonneg carries.conserves (run.faces n n_lt k)
+        (run.peaks n n_lt k) (X_nonneg.trans X_le) level_le Y_ge (r := fun i => record.c n k i +
+          Δt * record.made n k i + record.residual behind Δt n k i) (fun i => ?_) Δt_nonneg half
+            (fun i => ?_) i
+      · have := mul_le_mul_of_nonneg_left (made i) Δt_nonneg
+        have := (abs_le.mp (run.even n n_lt k i)).2
+        simp only [Y]
+        linarith [c_le i]
+      · unfold Record.residual
+        ring
+    have grown : (1 + 2 * Δt) * Y ≤ Real.exp (2 * Δt) * Y :=
+      mul_le_mul_of_nonneg_right (by linarith [Real.add_one_le_exp (2 * Δt)]) Y_nonneg
+    have sum_exp : Real.exp Δt * (Real.exp (2 * Δt) * Y) = Real.exp (3 * Δt) * Y := by
+      rw [← mul_assoc, ← Real.exp_add]
+      ring_nf
+    refine ⟨fun i => grows_step n β_nonneg Δt_nonneg ?_, fun j j_mem =>
+      grows_step n β_nonneg Δt_nonneg ?_⟩
+    · refine ((sites i).trans grown).trans (mul_le_mul (Real.exp_le_exp.mpr (by linarith)) ?_
+        Y_nonneg (Real.exp_pos _).le)
+      have := mul_nonneg Δt_nonneg S_nonneg
+      simp only [Y, β_eq, A_eq]
+      linarith
+    · -- and the reservoirs to another
+      have size_pos : (0 : ℝ) < model.device.reservoirs.size j :=
+        NNReal.coe_pos.mpr (model.device.reservoirs.size_pos j j_mem)
+      have Y'_nonneg : 0 ≤ Real.exp (2 * Δt) * Y := by positivity
+      have Y'_ge : Y ≤ Real.exp (2 * Δt) * Y :=
+        le_mul_of_one_le_left Y_nonneg (Real.one_le_exp (by positivity))
+      have gives := tank_le (b := record.b n k) (j := j) (onto := model.device.reservoirs.behind)
+        (size := fun j => model.device.reservoirs.size j) (w := g.sideVelocity (record.U n))
+        size_pos V_pos.le Δt_nonneg run.h_pos carries.laid.D_nonneg
+        (fun i => (sites i).trans grown) ((b_le j j_mem).trans (Y_ge.trans Y'_ge))
+        ((run.takes n n_lt k j j_mem).trans (half_le_self size_pos.le))
+      have rest : |record.tankResidual behind Δt n k j| ≤ Δt * S := by
+        have all := run.steps n n_lt k
+        have own := Finset.single_le_sum (f := fun j => (model.device.reservoirs.size j : ℝ) *
+          |record.tankResidual behind Δt n k j|) (fun _ _ => by positivity) j_mem
+        have others : 0 ≤ (∏ a, g.h a) * ∑ i, |record.residual behind Δt n k i| := by positivity
+        have part : (model.device.reservoirs.size j : ℝ)⁻¹ ≤ S := Finset.single_le_sum
+          (f := fun j => (model.device.reservoirs.size j : ℝ)⁻¹) (fun _ _ => by positivity) j_mem
+        unfold FluidGrid.amount at all
+        beta_reduce at own
+        have total : (model.device.reservoirs.size j : ℝ) *
+            |record.tankResidual behind Δt n k j| ≤ Δt * 1 := by
+          have := mul_le_mul_of_nonneg_left (by linarith : d ≤ 1) Δt_nonneg
+          linarith
+        rw [mul_one, ← le_div_iff₀' size_pos, div_eq_mul_inv] at total
+        exact total.trans (mul_le_mul_of_nonneg_left part Δt_nonneg)
+      have over_ge := (abs_le.mp (run.spills n n_lt j j_mem).2).1
+      have keeps := kept_le (net := g.passesOnto model.device.reservoirs.behind behind
+        (record.U n) j / model.device.reservoirs.size j) (over := record.over n j)
+        Δt_nonneg Y'_nonneg (NNReal.coe_nonneg (model.device.reservoirs.renewal j))
+        ((model.feed_le_highest k j_mem).trans ((by linarith [X_ge k] :
+          model.highest k ≤ X).trans (X_le.trans (Y_ge.trans Y'_ge))))
+        (by linarith [le_max_left (model.device.reservoirs.renewal j + g.passesOnto
+          model.device.reservoirs.behind behind (record.U n) j / model.device.reservoirs.size j) 0])
+        (by linarith : d ≤ 1)
+      have whole : record.b (n + 1) k j ≤ Real.exp (3 * Δt) * Y + Δt * S := by
+        have split : record.b (n + 1) k j = Hearing.keptIn Δt (record.over n) j * (record.b n k j -
+            Δt * g.tankTakes model.device behind (record.D n k) (record.U n) (record.c (n + 1) k)
+              (record.b n k) j + Δt * (model.device.reservoirs.renewal j * model.feed k j)) +
+                record.tankResidual behind Δt n k j := by
+          unfold Record.tankResidual
+          ring
+        rw [split]
+        refine add_le_add ?_ ((le_abs_self _).trans rest)
+        rw [← sum_exp]
+        exact (mul_le_mul_of_nonneg_left (add_le_add_left gives _) (Real.exp_pos _).le).trans keeps
+      refine whole.trans ?_
+      have more : Δt * S ≤ Real.exp (3 * Δt) * (Δt * S) :=
+        le_mul_of_one_le_left (by positivity) (Real.one_le_exp (by positivity))
+      refine (add_le_add_right more _).trans_eq ?_
+      simp only [Y, β_eq, A_eq]
+      ring
+
+/-- **No concentration of a run becomes greater** than a bound that depends on how long the run
+lasts, but not on its grid, as long as the numbers of its cells and what they hear are of a size of
+at most `M`. Here `X` is no less than what the run has at first and than all levels that its ports
+may state. -/
+theorem IsRunBy.c_le (run : IsRunBy record here o behind lag H G R α D₁ d Δt) {M B X : ℝ}
+    (sized : alike.IsSized M B) (B_nonneg : 0 ≤ B) (d_le : d ≤ 1 / 2)
+    (short : d * (Fintype.card start.alive * B * (B + 1)) ≤ 1)
+    (spaced : model.device.reservoirs.AreApart) (stated : ∀ n, IsStated (here n)) (G_le : G ≤ X)
+    (X_ge : ∀ k, model.highest k + 1 ≤ X) (lasts : record.N * Δt ≤ T) {n : ℕ} (n_le : n ≤ record.N)
+    (sofar : ∀ i < n, ‖record.Z i‖ ≤ M ∧ ‖record.hear i‖ ≤ M) (k : Fin model.names.signals) :
+    (∀ i, record.c n k i ≤ Real.exp (3 * T) * (X + T * model.risesBy B)) ∧
+      ∀ j ∈ model.device.reservoirs.held,
+        record.b n k j ≤ Real.exp (3 * T) * (X + T * model.risesBy B) := by
+  have X_nonneg : 0 ≤ X := by linarith [X_ge k, model.highest_nonneg k]
+  have rises := model.risesBy_nonneg B_nonneg
+  have t_nonneg : 0 ≤ n * Δt := mul_nonneg (Nat.cast_nonneg n) run.Δt_pos.le
+  have t_le := (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr n_le) run.Δt_pos.le).trans lasts
+  have le : Real.exp (3 * (n * Δt)) * (X + n * Δt * model.risesBy B) ≤
+      Real.exp (3 * T) * (X + T * model.risesBy B) := by
+    have := mul_le_mul_of_nonneg_right t_le rises
+    exact mul_le_mul (Real.exp_le_exp.mpr (by linarith)) (by linarith)
+      (add_nonneg X_nonneg (mul_nonneg t_nonneg rises)) (Real.exp_pos _).le
+  have ⟨sites, tanks⟩ := run.c_le_exp sized B_nonneg d_le spaced stated G_le X_ge n_le sofar
+    (fun i i_lt => run.c_nonneg sized B_nonneg (d_le.trans (by norm_num)) short (i_lt.le.trans n_le)
+      fun i' i'_lt => sofar i' (i'_lt.trans i_lt)) k
+  exact ⟨fun i => (sites i).trans le, fun j j_mem => (tanks j j_mem).trans le⟩
+
 /-- **What a run has from before a step has a bound**, if what it has from before it begins and what
 the solves up to it are given do, as long as the cells keep to a size. -/
 theorem IsRunBy.isGiven (run : IsRunBy record here o behind lag H G R α D₁ d Δt) {M B F G' : ℝ}
@@ -431,8 +656,11 @@ theorem IsRunBy.isGiven (run : IsRunBy record here o behind lag H G R α D₁ d 
     (fed_le : ∀ i ≤ n, ∀ c, ‖record.fed i c‖ ≤ F) (F_nonneg : 0 ≤ F)
     (le : G ≤ G') (enough : 1 + B + B * B ≤ G')
     (holds : (1 + F) * (1 + Fintype.card (Spot start) *
-      (B * (B + 1) / (model.environment.viscosity : ℚ))) ≤ G') :
+      (B * (B + 1) / (model.environment.viscosity : ℚ))) ≤ G')
+    (most : ∀ k, (∀ i, record.c n k i ≤ G') ∧
+      ∀ j ∈ model.device.reservoirs.held, record.b n k j ≤ G') :
     record.IsGiven n G' where
+  most := most
   fed c := by
     have : 0 ≤ Fintype.card (Spot start) * (B * (B + 1) / (model.environment.viscosity : ℚ)) := by
       have := viscosity_pos model
@@ -615,13 +843,13 @@ theorem IsRunBy.sounds (run : IsRunBy record here o behind lag H G R α D₁ d �
     (feed_eq : hearing.feed = fun k j => (model.feed k j : ℝ)) {M B δ δ₁ d' Λ θ : ℝ}
     (δ_nonneg : 0 ≤ δ)
     (B_nonneg : 0 ≤ B)
-    (d_le : (2 + B) * d + (Fintype.card start.alive + 1) * δ + hearing.rate * δ₁ ≤ d')
+    (d_le : √d + (2 + B) * d + (Fintype.card start.alive + 1) * δ + hearing.rate * δ₁ ≤ d')
     (δ₁_nonneg : 0 ≤ δ₁) (δ₁_le : δ₁ ≤ cells.r)
     (steady : ∀ t ∈ Icc 0 T, ∀ t' ∈ Icc 0 T, |t - t'| ≤ lag * d →
       ‖cells.z t - cells.z t'‖ + ‖cells.heard t - cells.heard t'‖ ≤ δ₁)
     (Λ_ge : 2 * hearing.rate ≤ Λ) (θ_nonneg : 0 ≤ θ)
     (older : ∀ n < lag, |G| + hearing.rate + |D₁| + ∑ k, model.coupled.D k ≤ Λ * θ ^ n)
-    (small : d ≤ α / 2) (d_le_one : d ≤ 1)
+    (small : √d ≤ α / 2) (d_le_one : d ≤ 1)
     (short : d * (Fintype.card start.alive * B * (B + 1)) ≤ 1) (ends : record.N * Δt ≤ T)
     (near : alike.SoundsNear M δ)
     (sized : alike.IsSized M B)
@@ -634,18 +862,22 @@ theorem IsRunBy.sounds (run : IsRunBy record here o behind lag H G R α D₁ d �
         model.device.reservoirs.behind p = none →
           |record.ℓ n k p - hearing.level k ((n + 1 : ℕ) * Δt) p| ≤
             d' + Λ * partialSups (fun i : ℕ => ‖record.Z i - cells.z (i * Δt)‖) n +
-              Λ * (θ ^ n + if n + 1 = record.N then 1 else 0)) :
-    ∃ grid D, hearing.IsRun g o behind (α / 2) D₁ d' Λ θ Δt record.N record.U record.Z record.hear
-      record.w record.m record.lam record.c grid D record.ℓ record.b record.over := by
-  obtain ⟨grid, D, upwind⟩ := run.exists_upwind small
+              Λ * (θ ^ n + if n + 1 = record.N then 1 else 0)) {top : ℝ}
+    (most : ∀ n < record.N, (∀ i ≤ n, ‖record.Z i - cells.z (i * Δt)‖ ≤ cells.r ∧
+      ‖record.hear i - cells.heard (i * Δt)‖ ≤ cells.r) → ∀ k i, record.c (n + 1) k i ≤ top) :
+    ∃ grid D extra, hearing.IsRun g o behind (α / 2) D₁ top d' Λ θ Δt record.N record.U record.Z
+      record.hear
+      record.w record.m record.lam record.c grid D extra record.ℓ record.b record.over := by
+  obtain ⟨grid, D, extra, upwind⟩ := run.exists_upwind small
   have more : 0 ≤ Fintype.card start.alive * δ := by positivity
   have d_nonneg : 0 ≤ d := run.Δt_pos.le.trans run.Δt_le
   have B_part : 0 ≤ B * d := mul_nonneg B_nonneg d_nonneg
   have R_nonneg := hearing.rate_nonneg
   have change_nonneg : 0 ≤ hearing.rate * δ₁ := mul_nonneg R_nonneg δ₁_nonneg
   have Λ_nonneg : 0 ≤ Λ := by linarith
+  have root_nonneg := Real.sqrt_nonneg d
   have d_le' : d ≤ d' := by linarith
-  have d_le₀ : d + d + B * d + hearing.rate * δ₁ ≤ d' := by linarith
+  have d_le₀ : √d + d + B * d + hearing.rate * δ₁ ≤ d' := by linarith
   have d_le₁ : d + B * d + δ ≤ d' := by linarith
   have d_le₃ : d + B * d + δ + hearing.rate * δ₁ ≤ d' := by linarith
   have d_le₂ : d + Fintype.card start.alive * δ ≤ d' := by linarith
@@ -709,9 +941,10 @@ theorem IsRunBy.sounds (run : IsRunBy record here o behind lag H G R α D₁ d �
       g.amount model.device (fun i => record.c (n + 1) k i - Δt * (grid n k).rate
         (record.c (n + 1) k) 0 i - (record.c n k i + Δt * (hearing.madeAt g k (record.Z n)
           (record.hear n) (record.m n k) (record.w n) (record.c n k) i +
-            ∑ s, sideFeed (D n k i) g.h (g.sideVelocity (record.U n) i)
-              (portLevel model.device.reservoirs.behind (record.ℓ n k) (record.b n k))
-                (behind i) s)))
+            ∑ s, extra n k i s / g.h s.1 +
+              ∑ s, sideFeed (D n k i) g.h (g.sideVelocity (record.U n) i)
+                (portLevel model.device.reservoirs.behind (record.ℓ n k) (record.b n k))
+                  (behind i) s)))
         (fun j => record.b (n + 1) k j - Hearing.keptIn Δt (record.over n) j * (record.b n k j -
           Δt * g.tankTakes model.device behind (D n k) (record.U n) (record.c (n + 1) k)
             (record.b n k) j + Δt * (model.device.reservoirs.renewal j * hearing.feed k j))) ≤
@@ -738,7 +971,7 @@ theorem IsRunBy.sounds (run : IsRunBy record here o behind lag H G R α D₁ d �
       refine Finset.sum_le_sum fun i _ => ?_
       rw [← abs_of_pos run.Δt_pos, ← abs_mul, abs_of_pos run.Δt_pos]
       refine le_trans (le_of_eq (congrArg abs ?_)) (abs_sub _ _)
-      rw [(upwind n n_lt k).2.2.2 i]
+      rw [(upwind n n_lt k).2.2.2.2.2 i]
       simp only [Record.made, Record.uptake, Hearing.madeAt, takes_eq]
       ring
     · have same : g.tankTakes model.device behind (D n k) (record.U n) (record.c (n + 1) k)
@@ -749,7 +982,7 @@ theorem IsRunBy.sounds (run : IsRunBy record here o behind lag H G R α D₁ d �
       beta_reduce
       rw [same, feed_eq]
       rfl
-  exact ⟨grid, D, {
+  exact ⟨grid, D, extra, {
     backs := run.backs
     begins := begins
     rest := run.rest.trans d_le'
@@ -865,6 +1098,10 @@ theorem IsRunBy.sounds (run : IsRunBy record here o behind lag H G R α D₁ d �
       have total := (abs_sub_le _ _ _).trans (add_le_add ((abs_sub_le _ _ _).trans
         (add_le_add ((abs_sub_le _ _ _).trans (add_le_add own four)) five)) six)
       linarith
+    passes := fun n n_lt _ k => (upwind n n_lt k).2.2.2.1
+    slight := fun n n_lt sofar k => (upwind n n_lt k).2.2.2.2.1 top fun i =>
+      ⟨c_nonneg (Nat.succ_le_of_lt n_lt) (fun i i_lt => sofar i (Nat.lt_succ_iff.mp i_lt)) k i,
+        most n n_lt sofar k i⟩
     levels := levels
     spills := fun n n_lt _ j j_mem => ⟨(run.spills n n_lt j j_mem).1,
       (run.spills n n_lt j j_mem).2.trans d_le'⟩
