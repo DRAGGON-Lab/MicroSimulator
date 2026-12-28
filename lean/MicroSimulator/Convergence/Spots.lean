@@ -180,13 +180,7 @@ theorem siteWeightAt_nonneg {g : FluidGrid ℝ} (h_pos : ∀ a, 0 < g.h a) (o : 
     (z : Number start → ℝ) (t : g.FluidSite) : 0 ≤ siteWeightAt g o c z t := by
   obtain ⟨R, R_pos, -, -, -, R_eq, -⟩ := exists_tent c
   have reach_pos : 0 < reachAround c := (R_eq 0).symm ▸ R_pos _
-  have each (t : g.FluidSite) (y : ℝ³) : 0 ≤ g.tentWeight o y (reachAround c) t :=
-    Finset.prod_nonneg fun a _ => axisWeight_nonneg (by
-      have := h_pos a
-      gcongr
-      linarith)
-  exact mul_nonneg (exposure_nonneg _ _ _)
-    (div_nonneg (each t _) (Finset.sum_nonneg fun t _ => each t _))
+  exact FluidGrid.shares_tentWeight_nonneg h_pos (exposure_nonneg _ _ _) _ reach_pos t
 
 /-- Those of a spot sum to at most one. -/
 theorem sum_siteWeightAt_le (g : FluidGrid ℝ) (o : ℝ³) (c : Spot start) (z : Number start → ℝ) :

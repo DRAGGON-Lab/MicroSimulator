@@ -131,6 +131,7 @@ theorem exists_stretch_near (sound : model.isSound) (covered : model.isCovered)
   obtain ⟨V, seen_le⟩ := isCompact_Icc.exists_bound_of_continuousOn
     (Stirring.continuousOn_seen (cells := cells) bounded T_nonneg)
   let R : ℝ := max (max R₁ M) (V + 1 + B)
+  obtain ⟨B₁, B₁_nonneg, sized⟩ := Alike.exists_isSized sound inRange M
   obtain ⟨F, given_le⟩ : ∃ F, ∀ j, ∀ s : Sensed start, ∀ φ, ‖s‖ ≤ M → ‖φ‖ ≤ R →
       ‖giveAt (start := start) j s.2 φ s.1‖ ≤ F := by
     have each (j : Spot start) := (isCompact_closedBall
@@ -171,14 +172,22 @@ theorem exists_stretch_near (sound : model.isSound) (covered : model.isCovered)
     linarith
   obtain ⟨ρ, ρ_pos, moves⟩ := Metric.uniformContinuousOn_iff.mp
     (isCompact_Icc.uniformContinuousOn_of_continuous z_continuous) ω ω_pos
-  refine ⟨min (min (d' / 2) (α / 2)) (min (min 1 ω) (ρ / 2)), by positivity, ?_⟩
-  filter_upwards [Alike.eventually_answersNear sound inRange M R δ_pos,
+  refine ⟨min (min (d' / (2 * (2 + B₁))) (α / 2)) (min (min 1 ω) (ρ / 2)), by positivity, ?_⟩
+  filter_upwards [sized, Alike.eventually_answersNear sound inRange M R δ_pos,
     Alike.eventually_soundsNear sound bounded inRange M δ_pos,
     Alike.eventually_portsOf_near inRange sound M (half_pos δ_pos)]
-    with alike answersNear soundsNear portsNear
+    with alike sized answersNear soundsNear portsNear
   intro same g o behind d Δt record here d_le run lasts numbers signals stated drives stands
-  have ⟨le₁, le₂⟩ := le_min_iff.mp (le_refl (min (min (d' / 2) (α / 2)) (min (min 1 ω) (ρ / 2))))
-  have ⟨to_d', to_α⟩ := le_min_iff.mp le₁
+  have ⟨le₁, le₂⟩ := le_min_iff.mp (le_refl (min (min (d' / (2 * (2 + B₁))) (α / 2))
+    (min (min 1 ω) (ρ / 2))))
+  have ⟨to_part, to_α⟩ := le_min_iff.mp le₁
+  have to_d'_all : (2 + B₁) * d ≤ d' / 2 := by
+    have := mul_le_mul_of_nonneg_left (d_le.trans to_part) (by positivity : 0 ≤ 2 + B₁)
+    refine this.trans_eq ?_
+    field_simp
+  have to_d' : min (min (d' / (2 * (2 + B₁))) (α / 2)) (min (min 1 ω) (ρ / 2)) ≤ d' / 2 := by
+    refine to_part.trans (div_le_div_of_nonneg_left d'_pos.le two_pos ?_)
+    linarith
   have ⟨le₃, to_ρ⟩ := le_min_iff.mp le₂
   have ⟨to_one, to_ω⟩ := le_min_iff.mp le₃
   have small : n₀ * δ + δ ≤ d' / 2 := by linarith
@@ -223,8 +232,8 @@ theorem exists_stretch_near (sound : model.isSound) (covered : model.isCovered)
         exact ((abs_heldAt_sub_le _ _ i).trans close).trans
           ((min_le_left _ _).trans (min_le_right _ _))
   obtain ⟨grid, D, sounds⟩ := run.sounds (d' := d') (Λ := Λ) same spreads_eq near_eq releases_eq
-    takes_eq loses_eq feed_eq δ_pos.le (by linarith) (by linarith) (d_le.trans to_α) lasts
-    (soundsNear same) within within' M_le
+    takes_eq loses_eq feed_eq δ_pos.le B₁_nonneg (by linarith) (d_le.trans to_α) lasts
+    (soundsNear same) (sized same) within within' M_le
     (fun k => by
       rw [p_eq]
       have first : (c 0 k).fst = c₀ k := (isCourse_later_iff.mp course).1 k

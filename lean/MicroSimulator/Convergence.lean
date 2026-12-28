@@ -9,6 +9,7 @@ public import MicroSimulator.Convergence.Snug
 public import MicroSimulator.Convergence.Grip
 public import MicroSimulator.Convergence.Stirring
 public import MicroSimulator.Convergence.SignalLaws
+public import MicroSimulator.Convergence.Deposits
 public import MicroSimulator.Convergence.Hearing
 public import MicroSimulator.Convergence.Record
 public import MicroSimulator.Convergence.SameRadii
@@ -42,8 +43,9 @@ asks that the device suit this. `Snug` and `Grip` prove it of every sound docume
 `GivesWay` proves it from how the fluid lies at the walls. At a port that is narrower than its wall
 it lays a plate and takes what holds for the fluid that is left, for signals by `TightInside`.
 `SignalLaws` gives what the cells release, take up, and break down of signals, and how they slow
-them, as fields that follow the numbers of the cells and what they hear, and `Hearing` shows that by
-these the cells hear the signals of the document as that theorem asks.
+them, as fields that follow the numbers of the cells and what they hear. `Deposits` gives the
+weights by which they do so on a grid, and `Hearing` shows that by these laws the cells hear the
+signals of the document as that theorem asks.
 
 `Record` says what a run of a document is, by the laws of the document at the numbers and the time
 of the run itself. A run may begin from a colony that is a little off. `SameRadii` says what such

@@ -206,6 +206,17 @@ theorem abs_tentWeight_sub_le (h_pos : ∀ a, 0 < g.h a) (R_pos : 0 < R) (t : g.
     small (s := r 1 - T 1) (T_nonneg 0) (T_le 0) (r_nonneg 2) (r_le 2),
     small (s := r 2 - T 2) (T_nonneg 0) (T_le 0) (T_nonneg 1) (T_le 1)]
 
+/-- No share of a tent is negative. -/
+theorem shares_tentWeight_nonneg {g : FluidGrid ℝ} {o : ℝ³} (h_pos : ∀ a, 0 < g.h a) {touch : ℝ}
+    (touch_nonneg : 0 ≤ touch) (y : ℝ³) {R : ℝ} (R_pos : 0 < R) (t : g.FluidSite) :
+    0 ≤ shares touch (g.tentWeight o y R) t := by
+  have each (t : g.FluidSite) : 0 ≤ g.tentWeight o y R t :=
+    Finset.prod_nonneg fun a _ => axisWeight_nonneg (by
+      have := h_pos a
+      gcongr
+      linarith)
+  exact mul_nonneg touch_nonneg (div_nonneg (each t) (Finset.sum_nonneg fun t _ => each t))
+
 /-- **The weights of a run are those of the model**, on every grid that is fine enough and whose
 sites fill the device but for little, for all cells whose tents have radii between two positive
 numbers. -/

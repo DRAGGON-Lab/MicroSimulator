@@ -56,6 +56,8 @@ structure Record (start : model.State) (g : FluidGrid ℝ) where
   hear : ℕ → start.alive → Fin model.names.signals → ℝ
   /-- the weights by which they hear -/
   w : ℕ → start.alive → g.FluidSite → ℝ
+  /-- the weights by which they break down signals and fill the space around them -/
+  v : ℕ → start.alive → g.FluidSite → ℝ
   /-- what they release -/
   m : ℕ → Fin model.names.signals → g.FluidSite → ℝ
   /-- how fast they break the signals down -/
@@ -98,6 +100,23 @@ noncomputable def made (record : Record start g) (n : ℕ) (k : Fin model.names.
     (i : g.FluidSite) : ℝ :=
   record.m n k i - (∑ j, takesAt k (record.Z n) (record.hear n) j / record.hear n j k *
     (record.w n j i / ∏ a, g.h a)) * record.c n k i
+
+/-- **How much of its diffusivity a signal keeps** in a site, by the volumes of the cells in it and
+how much they hinder. -/
+noncomputable def openAt (record : Record start g) (n : ℕ) (t : g.FluidSite) : ℝ :=
+  crowdedDiffusivity
+    (g.deposit (record.v n) (fun i => hindrance (model.inside (start.cell i).mark.strain) *
+      (cellOf (record.Z n) i).pressed.capsuleVolume) t)
+    (g.deposit (record.v n) (fun i => (cellOf (record.Z n) i).pressed.capsuleVolume) t)
+
+/-- **The diffusivity at a side**: between two sites the harmonic mean of theirs, and at a port that
+of the site. -/
+noncomputable def spreads (record : Record start g)
+    (behind : g.FluidSite → Direction → Behind g.FluidSite ℕ) (n : ℕ)
+    (k : Fin model.names.signals) (i : g.FluidSite) (s : Direction) : ℝ :=
+  model.coupled.D k * match behind i s with
+    | .site j => faceShare (record.openAt n i) (record.openAt n j)
+    | _ => record.openAt n i
 
 /-- What a step leaves of the balance of a signal at a site. A reservoir holds its level through the
 step at the ports that open onto it. -/
@@ -181,15 +200,22 @@ structure IsRunBy {start : model.State} {g : FluidGrid ℝ} (record : Record sta
   w_nonneg : ∀ n ≤ record.N, ∀ j i, 0 ≤ record.w n j i
   /-- they hear by these weights -/
   hears : ∀ n ≤ record.N, ∀ j k, record.hear n j k = ∑ i, record.w n j i * record.c n k i
+  /-- by weights of their own they act on the space around them -/
+  around : ∀ n < record.N, ∀ j, g.Weighs o model.device (aroundAt j (record.Z n)) d (record.v n j)
+  /-- none of these is negative -/
+  v_nonneg : ∀ n < record.N, ∀ j i, 0 ≤ record.v n j i
   /-- they release what their numbers and what they hear asks -/
-  releases : ∀ n < record.N, record.Fits R n → ∀ k (i : g.FluidSite), ∀ x ∈ g.tile o i,
-    |record.m n k i - releasesAt k (record.Z n) (record.hear n) x| ≤ d
+  releases : ∀ n < record.N, ∀ k i, |record.m n k i - g.deposit (record.w n)
+    (fun j => max (givesOf ((record.hear n, record.Z n) : Sensed start) j k) 0) i| ≤ d
   /-- so do they break down -/
-  loses : ∀ n < record.N, record.Fits R n → ∀ k (i : g.FluidSite), ∀ x ∈ g.tile o i,
-    |record.lam n k i - losesAt k (record.Z n) (record.hear n) x| ≤ d
-  /-- the flow carries each signal, which diffuses among the cells -/
-  carries : ∀ n < record.N, ‖record.Z n‖ ≤ R → ∀ k, g.IsCarrying o behind
-    (spreadsAt k (record.Z n)) α D₁ d (record.grid n k) (record.D n k) (record.U n) (record.lam n k)
+  loses : ∀ n < record.N, ∀ k i, |record.lam n k i - g.deposit (record.v n)
+    (fun j => breaksOf ((record.hear n, record.Z n) : Sensed start) j k) i| ≤ d
+  /-- the flow carries each signal -/
+  carries : ∀ n < record.N, ∀ k, g.IsCarried behind α D₁ (record.grid n k) (record.D n k)
+    (record.U n) (record.lam n k)
+  /-- which diffuses among the cells -/
+  spreads : ∀ n < record.N, ∀ k i s, behind i s ≠ .wall →
+    |record.D n k i s - record.spreads behind n k i s| ≤ d
   /-- it carries what is in the site it comes from, or a mean of this and what is in the next, if it
   is slow on the scale of the grid -/
   faces : ∀ n < record.N, ∀ k, (∀ i j, record.φ n k i j = record.c (n + 1) k i) ∨
@@ -239,9 +265,6 @@ theorem IsRunBy.mono (run : IsRunBy record here o behind H G R α D₁ d Δt) (l
   { run with
     gives := fun n n_lt fits small => run.gives n n_lt (fits.mono le) (small.trans le)
     moves := fun n n_lt fits small => run.moves n n_lt (fits.mono le) (small.trans le)
-    releases := fun n n_lt fits => run.releases n n_lt (fits.mono le)
-    loses := fun n n_lt fits => run.loses n n_lt (fits.mono le)
-    carries := fun n n_lt fits => run.carries n n_lt (fits.trans le)
     levels := fun n n_lt fits => run.levels n n_lt (fits.trans le) }
 
 /-- **The first steps of a run** are a run. -/
@@ -266,6 +289,9 @@ theorem IsRunBy.take (run : IsRunBy record here o behind H G R α D₁ d Δt) {N
     hears := fun n n_le => run.hears n (n_le.trans le)
     releases := fun n n_lt => run.releases n (n_lt.trans_le le)
     loses := fun n n_lt => run.loses n (n_lt.trans_le le)
+    around := fun n n_lt => run.around n (n_lt.trans_le le)
+    v_nonneg := fun n n_lt => run.v_nonneg n (n_lt.trans_le le)
+    spreads := fun n n_lt => run.spreads n (n_lt.trans_le le)
     carries := fun n n_lt => run.carries n (n_lt.trans_le le)
     faces := fun n n_lt => run.faces n (n_lt.trans_le le)
     levels := fun n n_lt => run.levels n (n_lt.trans_le le)
@@ -284,6 +310,7 @@ def Record.drop (record : Record start g) (m : ℕ) : Record start g where
   Z n := record.Z (m + n)
   hear n := record.hear (m + n)
   w n := record.w (m + n)
+  v n := record.v (m + n)
   m n := record.m (m + n)
   lam n := record.lam (m + n)
   c n := record.c (m + n)
@@ -323,6 +350,9 @@ theorem IsRunBy.drop (run : IsRunBy record here o behind H G R α D₁ d Δt) {m
     moves := fun n n_lt => run.moves (m + n) (lt n_lt)
     releases := fun n n_lt => run.releases (m + n) (lt n_lt)
     loses := fun n n_lt => run.loses (m + n) (lt n_lt)
+    around := fun n n_lt => run.around (m + n) (lt n_lt)
+    v_nonneg := fun n n_lt => run.v_nonneg (m + n) (lt n_lt)
+    spreads := fun n n_lt => run.spreads (m + n) (lt n_lt)
     carries := fun n n_lt => run.carries (m + n) (lt n_lt)
     faces := fun n n_lt => run.faces (m + n) (lt n_lt)
     levels := fun n n_lt => run.levels (m + n) (lt n_lt)
@@ -353,9 +383,9 @@ theorem IsRunBy.exists_upwind {start : model.State} {g : FluidGrid ℝ} {record 
     {behind : g.FluidSite → Direction → Behind g.FluidSite ℕ} {H G R α D₁ d Δt : ℝ}
     (run : IsRunBy record here o behind H G R α D₁ d Δt) (small : d ≤ α / 2) :
     ∃ (grid : ℕ → Fin model.names.signals → TransportGrid g.FluidSite)
-      (D : ℕ → Fin model.names.signals → g.FluidSite → Direction → ℝ), ∀ n < record.N,
-        ‖record.Z n‖ ≤ R → ∀ k, g.IsCarrying o behind (spreadsAt k (record.Z n)) (α / 2) D₁
-          (2 * d) (grid n k) (D n k) (record.U n) (record.lam n k) ∧
+      (D : ℕ → Fin model.names.signals → g.FluidSite → Direction → ℝ), ∀ n < record.N, ∀ k,
+        g.IsCarried behind (α / 2) D₁ (grid n k) (D n k) (record.U n) (record.lam n k) ∧
+        (∀ i s, |D n k i s - record.D n k i s| ≤ d) ∧
         (∀ i s p, behind i s = .port p → D n k i s = record.D n k i s) ∧
         ∀ i, record.residual behind Δt n k i = record.c (n + 1) k i -
           Δt * (grid n k).rate (record.c (n + 1) k) 0 i -
@@ -364,40 +394,35 @@ theorem IsRunBy.exists_upwind {start : model.State} {g : FluidGrid ℝ} {record 
                 (record.ℓ n k) (record.b n k)) (behind i) s)) := by
   have d_pos : 0 < d := run.Δt_pos.trans_le run.Δt_le
   have each (n : ℕ) (k) : ∃ (grid : TransportGrid g.FluidSite) (D : g.FluidSite → Direction → ℝ),
-      n < record.N → ‖record.Z n‖ ≤ R →
-        g.IsCarrying o behind (spreadsAt k (record.Z n)) (α / 2) D₁ (2 * d) grid D
-          (record.U n) (record.lam n k) ∧
+      n < record.N → g.IsCarried behind (α / 2) D₁ grid D (record.U n) (record.lam n k) ∧
+        (∀ i s, |D i s - record.D n k i s| ≤ d) ∧
         (∀ i s p, behind i s = .port p → D i s = record.D n k i s) ∧
         ∀ i, record.residual behind Δt n k i = record.c (n + 1) k i -
           Δt * grid.rate (record.c (n + 1) k) 0 i -
             (record.c n k i + Δt * (record.made n k i + ∑ s, sideFeed (D i) g.h
               (g.sideVelocity (record.U n) i) (portLevel model.device.reservoirs.behind
                 (record.ℓ n k) (record.b n k)) (behind i) s)) := by
-    by_cases now : n < record.N ∧ ‖record.Z n‖ ≤ R
+    by_cases n_lt : n < record.N
     swap
-    · exact ⟨record.grid n k, record.D n k, fun n_lt fits => absurd ⟨n_lt, fits⟩ now⟩
-    obtain ⟨n_lt, fits⟩ := now
-    have carries := run.carries n n_lt fits k
+    · exact ⟨record.grid n k, record.D n k, fun now => absurd now n_lt⟩
+    have carries := run.carries n n_lt k
     rcases run.faces n n_lt k with upwind | ⟨between, slow⟩
-    · refine ⟨record.grid n k, record.D n k, fun _ _ => ⟨{ carries with
-        least := fun i s => by linarith [carries.least i s]
-        near := fun i s open_side => (carries.near i s open_side).trans (by linarith) },
-          fun _ _ _ _ => rfl, fun i => ?_⟩⟩
+    · refine ⟨record.grid n k, record.D n k, fun _ => ⟨{ carries with
+        least := fun i s => by linarith [carries.least i s] },
+          fun i s => by simpa using d_pos.le, fun _ _ _ _ => rfl, fun i => ?_⟩⟩
       unfold Record.residual TransportGrid.limitedRate TransportGrid.limitedFlux
       simp only [upwind]
       rfl
     · obtain ⟨grid, D, laid, D_mem, port, rate⟩ := carries.laid.exists_limited between fun i s =>
         (slow i s).trans (by linarith [carries.least i s])
-      refine ⟨grid, D, fun _ _ => ⟨{
+      refine ⟨grid, D, fun _ => ⟨{
         laid := laid
         least := fun i s => by linarith [(D_mem i s).1, slow i s, carries.least i s]
         most := fun i s => (D_mem i s).2.trans (carries.most i s)
         lam_nonneg := carries.lam_nonneg
-        near := fun i s open_side => by
-          have own := abs_le.mp (carries.near i s open_side)
-          exact abs_le.mpr ⟨by linarith [(D_mem i s).1, slow i s], by linarith [(D_mem i s).2]⟩
         conserves := carries.conserves
-        still := carries.still }, port, fun i => ?_⟩⟩
+        still := carries.still }, fun i s => abs_le.mpr
+          ⟨by linarith [(D_mem i s).1, slow i s], by linarith [(D_mem i s).2]⟩, port, fun i => ?_⟩⟩
       unfold Record.residual
       rw [rate]
       have feeds (level : ℕ → ℝ) (s : Direction) : sideFeed (D i) g.h
@@ -410,7 +435,7 @@ theorem IsRunBy.exists_upwind {start : model.State} {g : FluidGrid ℝ} {record 
         · rfl
       simp only [feeds]
   choose grid D holds using each
-  exact ⟨grid, D, fun n n_lt fits k => holds n k n_lt fits⟩
+  exact ⟨grid, D, fun n n_lt k => holds n k n_lt⟩
 
 /-- **How far concentrations are from a field**, by amount: those at the sites from its means there,
 and those in the reservoirs from its values at the mouths. -/

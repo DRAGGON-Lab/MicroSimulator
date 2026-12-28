@@ -73,11 +73,10 @@ structure IsDrivenSignal (device : Device σ) (T M : ℝ) (level : ℝ → σ �
   /-- nor has the diffusivity -/
   continuous_𝒟 : ContinuousOn (fun z : ℝ × ℝ³ => 𝒟 z.1 z.2) (Icc 0 T ×ˢ closure device.Ω)
 
-/-- **A step carries a signal** on the grid laid over the device, with the velocities `U`, the
-diffusivities `D` at the sides, and the loss `lam`. The diffusivities lie between `α` and `D₁`, and
-they are within `γ` of `𝒟` at the middles of the sides. -/
-structure _root_.MicroSimulator.FluidGrid.IsCarrying (g : FluidGrid ℝ) (o : ℝ³)
-    (behind : g.FluidSite → Direction → Behind g.FluidSite σ) (𝒟 : ℝ³ → ℝ) (α D₁ γ : ℝ)
+/-- **A step carries a signal** on the grid, with the velocities `U`, the diffusivities `D` at the
+sides, which lie between `α` and `D₁`, and the loss `lam`. -/
+structure _root_.MicroSimulator.FluidGrid.IsCarried (g : FluidGrid ℝ)
+    (behind : g.FluidSite → Direction → Behind g.FluidSite σ) (α D₁ : ℝ)
     (grid : TransportGrid g.FluidSite) (D : g.FluidSite → Direction → ℝ)
     (U : g.shape.Face → ℝ) (lam : g.FluidSite → ℝ) : Prop where
   /-- the grid of the transport is laid over that of the flow -/
@@ -88,13 +87,21 @@ structure _root_.MicroSimulator.FluidGrid.IsCarrying (g : FluidGrid ℝ) (o : �
   most : ∀ i d, D i d ≤ D₁
   /-- a loss removes -/
   lam_nonneg : ∀ i, 0 ≤ lam i
-  /-- the diffusivity at a side is near that of the model -/
-  near : ∀ i d, behind i d ≠ .wall →
-    |D i d - 𝒟 (g.onFace o (g.sideFace i d) FluidGrid.middle)| ≤ γ
   /-- no site takes in more than its volume in a unit of time -/
   conserves : ∀ i, -1 ≤ ∑ d, g.sideVelocity U i d / g.h d.1
   /-- nothing flows through a wall -/
   still : ∀ i d, behind i d = .wall → g.sideVelocity U i d = 0
+
+/-- **A step carries a signal of the model** on the grid laid over the device: its diffusivities are
+within `γ` of `𝒟` at the middles of the sides. -/
+structure _root_.MicroSimulator.FluidGrid.IsCarrying (g : FluidGrid ℝ) (o : ℝ³)
+    (behind : g.FluidSite → Direction → Behind g.FluidSite σ) (𝒟 : ℝ³ → ℝ) (α D₁ γ : ℝ)
+    (grid : TransportGrid g.FluidSite) (D : g.FluidSite → Direction → ℝ)
+    (U : g.shape.Face → ℝ) (lam : g.FluidSite → ℝ) : Prop
+    extends g.IsCarried behind α D₁ grid D U lam where
+  /-- the diffusivity at a side is near that of the model -/
+  near : ∀ i d, behind i d ≠ .wall →
+    |D i d - 𝒟 (g.onFace o (g.sideFace i d) FluidGrid.middle)| ≤ γ
 
 /-- One step, where the grid loses little. -/
 private theorem step_le {S S' s δ R c : ℝ} (S_nonneg : 0 ≤ S) (S'_nonneg : 0 ≤ S') (s_pos : 0 < s)

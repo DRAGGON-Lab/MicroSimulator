@@ -48,6 +48,34 @@ structure Weighs {σ : Type*} (g : FluidGrid ℝ) (o : ℝ³) (device : Device �
 variable {σ : Type*} {device : Device σ} {g : FluidGrid ℝ} {o : ℝ³} {w : ℝ³ → ℝ} {W δ : ℝ}
   {p : g.FluidSite → ℝ}
 
+/-- **What cells put on a site** by their weights `w`, per volume, where each has `q` to give. -/
+noncomputable def deposit {C : Type*} [Fintype C] (g : FluidGrid ℝ) (w : C → g.FluidSite → ℝ)
+    (q : C → ℝ) (t : g.FluidSite) : ℝ :=
+  ∑ c, q c * (w c t / ∏ a, g.h a)
+
+/-- **A deposit is near what the cells give at a place**, up to the walls of the site, if their
+kernels have no jump. -/
+theorem abs_deposit_sub_le {C : Type*} [Fintype C] {f : C → ℝ³ → ℝ} {w : C → g.FluidSite → ℝ}
+    (weighs : ∀ c, g.Weighs o device (f c) δ (w c)) (h_pos : ∀ a, 0 < g.h a)
+    (continuous : ∀ c, Continuous (f c)) (q : C → ℝ) (t : g.FluidSite) {x : ℝ³}
+    (x_mem : x ∈ closure (g.tile o t)) :
+    |g.deposit w q t - ∑ c, q c * f c x| ≤ (∑ c, |q c|) * δ := by
+  have V_pos : 0 < ∏ a, g.h a := Finset.prod_pos fun a _ => h_pos a
+  have each (c : C) : |w c t / (∏ a, g.h a) - f c x| ≤ δ := by
+    refine closure_minimal (s := g.tile o t) (t := {x | |w c t / (∏ a, g.h a) - f c x| ≤ δ})
+      (fun y y_mem => ?_) (isClosed_le (continuous_const.sub (continuous c)).abs continuous_const)
+        x_mem
+    have near := (weighs c).near t y y_mem
+    have split : w c t / (∏ a, g.h a) - f c y =
+        (w c t - (∏ a, g.h a) * f c y) / ∏ a, g.h a := by
+      field_simp
+    change |_| ≤ δ
+    rwa [split, abs_div, abs_of_pos V_pos, div_le_iff₀ V_pos, mul_comm δ]
+  rw [deposit, ← Finset.sum_sub_distrib, Finset.sum_mul]
+  refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun c _ => ?_)
+  rw [← mul_sub, abs_mul]
+  exact mul_le_mul_of_nonneg_left (each c) (abs_nonneg _)
+
 /-- Weights that are near are so with a larger `δ`. -/
 theorem Weighs.mono (weighs : g.Weighs o device w δ p) (h_pos : ∀ a, 0 < g.h a) {δ' : ℝ}
     (le : δ ≤ δ') : g.Weighs o device w δ' p where
