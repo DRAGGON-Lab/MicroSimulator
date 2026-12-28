@@ -11,10 +11,15 @@ float grid_level(device const float* levels, GridShape shape, uint signal, uint 
   return levels[signal * shape.sites + site_index(shape, x, y, z)];
 }
 
-float exterior_value(constant uint* boundary_kinds, device const float* fixed_values, uint face,
-                     uint plane, uint signal, uint signal_count, float current) {
+// The exterior stencil value beyond a boundary site: what the reservoir there
+// holds or, unless `whole`, its change over a step, which is none.
+float exterior_value(constant uint* boundary_kinds, device const float* fixed_values, bool whole,
+                     uint face, uint plane, uint signal, uint signal_count, float current) {
   if (boundary_kinds[face] == 0u) {
     return current;
+  }
+  if (!whole) {
+    return 0.0f;
   }
   uint offset = boundary_kinds[6u + face];
   if (offset == 0u) {
@@ -24,62 +29,58 @@ float exterior_value(constant uint* boundary_kinds, device const float* fixed_va
 }
 
 // What the van Leer scheme adds to the upwind site's concentration at a face:
-// half the limited slope, 0.5 * psi(r) * (downwind - upwind) with
-// r = (upwind - far) / (downwind - upwind) and psi(r) = (r + |r|) / (1 + |r|).
-// It is zero at an extremum, where the two differences disagree in sign.
-float van_leer_increment(float upwind, float downwind, float far) {
-  float behind = upwind - far;
-  float ahead = downwind - upwind;
+// half the limited slope, 0.5 * psi(r) * ahead with r = behind / ahead and
+// psi(r) = (r + |r|) / (1 + |r|), where `behind` is the upwind site's level
+// less that of the site beyond it, and `ahead` the downwind site's less the
+// upwind site's. It is zero at an extremum, where the two disagree in sign.
+float van_leer_increment(float behind, float ahead) {
   return behind * ahead > 0.0f ? behind * ahead / (behind + ahead) : 0.0f;
 }
 
+// The difference of two levels once `change` is added to `levels`, from
+// differences, so that its rounding does not grow with the levels.
+float changed_difference(device const float* levels, device const float* change, uint of,
+                         uint from) {
+  return (levels[of] - levels[from]) + (change[of] - change[from]);
+}
+
 // The limited corrections to the advective fluxes through a site's two faces
-// on one axis, as the upper face's less the lower face's. A face takes a
-// correction only when its upwind site, its downwind site and the site two
-// upwind are all fluid sites of the grid joined by open faces; otherwise it
-// keeps the upwind flux. `lower` and `upper` are the site's neighbors on the
-// axis as transport reads them.
-float van_leer_correction(device const float* levels, device const uchar* obstacles,
-                          GridShape shape, uint signal, uint3 coordinate, uint axis, float current,
-                          float lower, float upper, bool closed_lower, bool closed_upper,
+// on one axis, as the upper face's less the lower face's, once `change` is
+// added to `levels`. A face takes a correction only when its upwind site, its
+// downwind site and the site two upwind are all fluid sites of the grid joined
+// by open faces; otherwise it keeps the upwind flux. `index` is the site's
+// level and `site` its place in the grid.
+float van_leer_correction(device const float* levels, device const float* change,
+                          device const uchar* obstacles, GridShape shape, uint index, uint site,
+                          uint3 coordinate, uint axis, bool closed_lower, bool closed_upper,
                           float lower_velocity, float upper_velocity) {
-  uint3 dimensions = uint3(shape.x, shape.y, shape.z);
-  uint count = dimensions[axis];
-  bool lower_site = !closed_lower && coordinate[axis] > 0u;
-  bool upper_site = !closed_upper && coordinate[axis] + 1u < count;
+  uint count = uint3(shape.x, shape.y, shape.z)[axis];
+  uint stride = uint3(shape.y * shape.z, shape.z, 1u)[axis];
+  uint along = coordinate[axis];
+  bool lower_site = !closed_lower && along > 0u;
+  bool upper_site = !closed_upper && along + 1u < count;
+  float below = lower_site ? changed_difference(levels, change, index, index - stride) : 0.0f;
+  float above = upper_site ? changed_difference(levels, change, index + stride, index) : 0.0f;
   float lower_correction = 0.0f;
   float upper_correction = 0.0f;
   if (lower_site) {
     if (lower_velocity >= 0.0f) {
-      // The site two below, where it is fluid in the grid.
-      if (coordinate[axis] >= 2u) {
-        uint3 beyond = coordinate;
-        beyond[axis] = coordinate[axis] - 2u;
-        if (obstacles[site_index(shape, beyond.x, beyond.y, beyond.z)] == 0u) {
-          lower_correction =
-              lower_velocity *
-              van_leer_increment(lower, current,
-                                 grid_level(levels, shape, signal, beyond.x, beyond.y, beyond.z));
-        }
+      if (along >= 2u && obstacles[site - 2u * stride] == 0u) {
+        float beyond = changed_difference(levels, change, index - stride, index - 2u * stride);
+        lower_correction = lower_velocity * van_leer_increment(beyond, below);
       }
     } else if (upper_site) {
-      lower_correction = lower_velocity * van_leer_increment(current, lower, upper);
+      lower_correction = lower_velocity * van_leer_increment(-above, -below);
     }
   }
   if (upper_site) {
     if (upper_velocity >= 0.0f) {
       if (lower_site) {
-        upper_correction = upper_velocity * van_leer_increment(current, upper, lower);
+        upper_correction = upper_velocity * van_leer_increment(below, above);
       }
-    } else if (coordinate[axis] + 2u < count) {
-      uint3 beyond = coordinate;
-      beyond[axis] = coordinate[axis] + 2u;
-      if (obstacles[site_index(shape, beyond.x, beyond.y, beyond.z)] == 0u) {
-        upper_correction =
-            upper_velocity *
-            van_leer_increment(upper, current,
-                               grid_level(levels, shape, signal, beyond.x, beyond.y, beyond.z));
-      }
+    } else if (along + 2u < count && obstacles[site + 2u * stride] == 0u) {
+      float beyond = changed_difference(levels, change, index + 2u * stride, index + stride);
+      upper_correction = upper_velocity * van_leer_increment(-beyond, -above);
     }
   }
   return upper_correction - lower_correction;

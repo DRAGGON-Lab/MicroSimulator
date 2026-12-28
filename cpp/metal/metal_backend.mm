@@ -79,6 +79,7 @@ class MetalBackend final : public ComputeBackend {
       signals_implicit_jacobi_pipeline_ = make_pipeline(device_, signals, @"implicit_jacobi");
       signals_implicit_residual_pipeline_ =
           make_pipeline(device_, signals, @"implicit_residual_terms");
+      signals_begin_change_pipeline_ = make_pipeline(device_, signals, @"begin_signal_change");
       signals_square_pipeline_ = make_pipeline(device_, signals, @"signal_square_terms");
       signals_sweep_check_pipeline_ = make_pipeline(device_, signals, @"signal_sweep_check");
       signals_reduce_pipeline_ = make_pipeline(device_, signals, @"reduce_signal_sum_pairs");
@@ -221,9 +222,10 @@ class MetalBackend final : public ComputeBackend {
       coupled_grid_levels_.write(device_, grid->levels(), "coupled grid levels");
       sync_grid(*grid);
     }
-    if (launch.exchanges()) {
-      coupled_grid_output_.reserve(device_, launch.level_count * sizeof(float),
-                                   "coupled grid output");
+    // What the cells add to each level over the step: nothing, unless the
+    // exchange below writes it.
+    if (grid != nullptr) {
+      coupled_grid_output_.zero(device_, launch.level_count * sizeof(float), "coupled grid output");
     }
     // The cell stage binds the grid's buffers, which it reads only for a
     // signal; without a grid any buffer stands in.
@@ -293,15 +295,16 @@ class MetalBackend final : public ComputeBackend {
     }
     std::optional<SignalSolveReport> report;
     if (grid != nullptr) {
-      id<MTLBuffer> right_hand_side =
-          launch.exchanges() ? coupled_grid_output_ : coupled_grid_levels_;
       id<MTLBuffer> result = nil;
-      std::tie(result, report) =
-          solve_signal_implicit(*grid, coupled_grid_levels_, right_hand_side, coupled_error_, dt);
+      std::tie(result, report) = solve_signal_implicit(*grid, coupled_grid_levels_,
+                                                       coupled_grid_output_, coupled_error_, dt);
       // The grid refuses levels it cannot hold, so it takes its own before the
       // species take theirs: a refused step changes neither.
-      const auto* output = static_cast<const float*>(result.contents);
-      grid->accept_step(std::vector<float>(output, output + level_count));
+      const auto* change = static_cast<const float*>(result.contents);
+      const auto held = grid->levels();
+      std::vector<float> next(level_count);
+      std::ranges::transform(held, std::span(change, level_count), next.begin(), std::plus<>{});
+      grid->accept_step(std::move(next));
     }
     if (launch.species_level_count() != 0) {
       std::memcpy(species_levels.data(), coupled_species_levels_.data<float>(),
@@ -492,9 +495,9 @@ class MetalBackend final : public ComputeBackend {
 
   // Encodes the sum of an iterate's squared residuals, which does nothing
   // while `gate` holds a nonzero value, and returns the buffer that holds it.
-  id<MTLBuffer> encode_signal_residual(id<MTLComputeCommandEncoder> encoder, id<MTLBuffer> current,
-                                       id<MTLBuffer> right_hand_side, float dt,
-                                       id<MTLBuffer> gate) {
+  id<MTLBuffer> encode_signal_residual(id<MTLComputeCommandEncoder> encoder, id<MTLBuffer> levels,
+                                       id<MTLBuffer> current, id<MTLBuffer> right_hand_side,
+                                       float dt, id<MTLBuffer> gate) {
     [encoder setBuffer:current offset:0 atIndex:0];
     [encoder setBuffer:right_hand_side offset:0 atIndex:1];
     [encoder setBuffer:signal_solve_terms_ offset:0 atIndex:2];
@@ -502,6 +505,7 @@ class MetalBackend final : public ComputeBackend {
     [encoder setBuffer:signal_fixed_values_ offset:0 atIndex:4];
     bind_grid_constants(encoder, dt, 5);
     [encoder setBuffer:gate offset:0 atIndex:20];
+    [encoder setBuffer:levels offset:0 atIndex:21];
     dispatch(encoder, signals_implicit_residual_pipeline_, grid_statics_.fluid_level_count());
     return encode_signal_reduction(encoder, grid_statics_.fluid_level_count(), gate);
   }
@@ -527,11 +531,11 @@ class MetalBackend final : public ComputeBackend {
     }
   }
 
-  // Takes the implicit step of the grid on the device from `initial`, and
-  // returns the buffer that holds the levels. Throws when it does not
-  // converge.
+  // Takes the implicit step of the grid on the device from `levels`, and
+  // returns the buffer that holds their change. `right_hand_side` holds what
+  // the cells add over the step. Throws when the solve does not converge.
   [[nodiscard]] std::pair<id<MTLBuffer>, SignalSolveReport> solve_signal_implicit(
-      const SignalGrid& grid, id<MTLBuffer> initial, id<MTLBuffer> right_hand_side,
+      const SignalGrid& grid, id<MTLBuffer> levels, id<MTLBuffer> right_hand_side,
       id<MTLBuffer> error, float dt) {
     const auto& statics = grid_statics_;
     const auto fluid_level_count = statics.fluid_level_count();
@@ -539,7 +543,8 @@ class MetalBackend final : public ComputeBackend {
                            &signal_solve_reduce_a_, &signal_solve_reduce_b_}) {
       buffer->reserve(device_, statics.level_count * sizeof(float), "signal solve");
     }
-    id<MTLBuffer> current = initial;
+    signal_solve_a_.zero(device_, statics.level_count * sizeof(float), "signal solve");
+    id<MTLBuffer> current = signal_solve_a_;
     // Encodes one Jacobi sweep from `from` into `to` and its residual terms'
     // sum, all skipped once the batch is finished. Returns the buffer that
     // holds the sum.
@@ -553,14 +558,21 @@ class MetalBackend final : public ComputeBackend {
       [encoder setBuffer:error offset:0 atIndex:5];
       bind_grid_constants(encoder, dt, 6);
       [encoder setBuffer:signal_sweep_state_ offset:0 atIndex:21];
+      [encoder setBuffer:levels offset:0 atIndex:22];
       dispatch(encoder, signals_implicit_jacobi_pipeline_, fluid_level_count);
-      return encode_signal_residual(encoder, to, right_hand_side, dt, signal_sweep_state_);
+      return encode_signal_residual(encoder, levels, to, right_hand_side, dt, signal_sweep_state_);
     };
     const detail::SignalJacobiOperations operations{
         .initial_residual_rms =
             [&] {
               return signal_rms([&](id<MTLComputeCommandEncoder> encoder) {
-                return encode_signal_residual(encoder, initial, right_hand_side, dt,
+                [encoder setBuffer:levels offset:0 atIndex:0];
+                [encoder setBuffer:right_hand_side offset:0 atIndex:1];
+                [encoder setBuffer:signal_diffusion_ offset:0 atIndex:3];
+                [encoder setBuffer:signal_fixed_values_ offset:0 atIndex:4];
+                bind_grid_constants(encoder, dt, 5);
+                dispatch(encoder, signals_begin_change_pipeline_, fluid_level_count);
+                return encode_signal_residual(encoder, levels, current, right_hand_side, dt,
                                               signal_gate_open_);
               });
             },
@@ -587,8 +599,7 @@ class MetalBackend final : public ComputeBackend {
             [&](std::uint32_t count, float threshold) {
               auto* state = signal_sweep_state_.data<MetalSweepState>();
               *state = {};
-              // Sweeps write the two scratch iterates in turn, never the one the
-              // solve started from.
+              // Sweeps write the two iterates in turn.
               std::vector<id<MTLBuffer>> iterates{current};
               for (std::uint32_t sweep = 0; sweep < count; ++sweep) {
                 iterates.push_back(iterates.back() == signal_solve_a_ ? signal_solve_b_
@@ -641,6 +652,7 @@ class MetalBackend final : public ComputeBackend {
   id<MTLCommandQueue> queue_{nil};
   id<MTLComputePipelineState> signals_implicit_jacobi_pipeline_{nil};
   id<MTLComputePipelineState> signals_implicit_residual_pipeline_{nil};
+  id<MTLComputePipelineState> signals_begin_change_pipeline_{nil};
   id<MTLComputePipelineState> signals_square_pipeline_{nil};
   id<MTLComputePipelineState> signals_reduce_pipeline_{nil};
   id<MTLComputePipelineState> signals_sweep_check_pipeline_{nil};

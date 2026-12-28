@@ -11,8 +11,13 @@ float face_share(float own, float other) {
   return both > 0.0f ? 2.0f * own * other / both : 0.0f;
 }
 
-TransportPoint transport_point(device const float* levels, device const float* diffusion,
-                               device const float* fixed_values,
+// The rate at a site under the grid's transport and reaction. With `whole` it
+// is that of the levels `field` under upwind transport, with what the
+// reservoirs and the sources bring in. Without, it is that of the change
+// `field` of the levels `levels`: neither alters it, and the limiter, which
+// reads both, adds its whole correction.
+TransportPoint transport_point(device const float* field, device const float* levels, bool whole,
+                               device const float* diffusion, device const float* fixed_values,
                                device const float* reaction_source,
                                device const float* reaction_loss, device const uchar* obstacles,
                                device const float* x_faces, device const float* y_faces,
@@ -28,28 +33,28 @@ TransportPoint transport_point(device const float* levels, device const float* d
   if (obstacles[site] != 0u) {
     return {0.0f, 0.0f};
   }
-  float current = levels[index];
+  float current = field[index];
 
   float3 lower;
   float3 upper;
-  lower.x = x == 0u ? exterior_value(boundary_kinds, fixed_values, 0u, y * shape.z + z, signal,
-                                     signal_count, current)
-                    : grid_level(levels, shape, signal, x - 1u, y, z);
-  upper.x = x + 1u == shape.x ? exterior_value(boundary_kinds, fixed_values, 1u, y * shape.z + z,
-                                               signal, signal_count, current)
-                              : grid_level(levels, shape, signal, x + 1u, y, z);
-  lower.y = y == 0u ? exterior_value(boundary_kinds, fixed_values, 2u, x * shape.z + z, signal,
-                                     signal_count, current)
-                    : grid_level(levels, shape, signal, x, y - 1u, z);
-  upper.y = y + 1u == shape.y ? exterior_value(boundary_kinds, fixed_values, 3u, x * shape.z + z,
-                                               signal, signal_count, current)
-                              : grid_level(levels, shape, signal, x, y + 1u, z);
-  lower.z = z == 0u ? exterior_value(boundary_kinds, fixed_values, 4u, x * shape.y + y, signal,
-                                     signal_count, current)
-                    : grid_level(levels, shape, signal, x, y, z - 1u);
-  upper.z = z + 1u == shape.z ? exterior_value(boundary_kinds, fixed_values, 5u, x * shape.y + y,
-                                               signal, signal_count, current)
-                              : grid_level(levels, shape, signal, x, y, z + 1u);
+  lower.x = x == 0u ? exterior_value(boundary_kinds, fixed_values, whole, 0u, y * shape.z + z,
+                                     signal, signal_count, current)
+                    : grid_level(field, shape, signal, x - 1u, y, z);
+  upper.x = x + 1u == shape.x ? exterior_value(boundary_kinds, fixed_values, whole, 1u,
+                                               y * shape.z + z, signal, signal_count, current)
+                              : grid_level(field, shape, signal, x + 1u, y, z);
+  lower.y = y == 0u ? exterior_value(boundary_kinds, fixed_values, whole, 2u, x * shape.z + z,
+                                     signal, signal_count, current)
+                    : grid_level(field, shape, signal, x, y - 1u, z);
+  upper.y = y + 1u == shape.y ? exterior_value(boundary_kinds, fixed_values, whole, 3u,
+                                               x * shape.z + z, signal, signal_count, current)
+                              : grid_level(field, shape, signal, x, y + 1u, z);
+  lower.z = z == 0u ? exterior_value(boundary_kinds, fixed_values, whole, 4u, x * shape.y + y,
+                                     signal, signal_count, current)
+                    : grid_level(field, shape, signal, x, y, z - 1u);
+  upper.z = z + 1u == shape.z ? exterior_value(boundary_kinds, fixed_values, whole, 5u,
+                                               x * shape.y + y, signal, signal_count, current)
+                              : grid_level(field, shape, signal, x, y, z + 1u);
 
   uint3 dimensions = uint3(shape.x, shape.y, shape.z);
   GridFaceState faces = grid_face_state(shape, boundary_kinds, obstacles, x_faces, y_faces, z_faces,
@@ -106,10 +111,10 @@ TransportPoint transport_point(device const float* levels, device const float* d
       upper_flux = 0.0f;
     }
     rate -= (upper_flux - lower_flux) * inverse_spacing;
-    if (boundary_kinds[12] == 1u) {
-      rate -= van_leer_correction(levels, obstacles, shape, signal, uint3(x, y, z), axis, current,
-                                  lower[axis], upper[axis], closed_lower[axis], closed_upper[axis],
-                                  faces.lower[axis], faces.upper[axis]) *
+    if (!whole && boundary_kinds[12] == 1u) {
+      rate -= van_leer_correction(levels, field, obstacles, shape, index, site, uint3(x, y, z),
+                                  axis, closed_lower[axis], closed_upper[axis], faces.lower[axis],
+                                  faces.upper[axis]) *
               inverse_spacing;
     }
     if (!closed_upper[axis] && faces.upper[axis] > 0.0f) {
@@ -119,7 +124,7 @@ TransportPoint transport_point(device const float* levels, device const float* d
       diagonal += faces.lower[axis] * inverse_spacing;
     }
   }
-  rate += reaction_source[index] - reaction_loss[index] * current;
+  rate += (whole ? reaction_source[index] : 0.0f) - reaction_loss[index] * current;
   diagonal -= reaction_loss[index];
   return {rate, diagonal};
 }
@@ -129,6 +134,31 @@ TransportPoint transport_point(device const float* levels, device const float* d
 uint fluid_level(device const uint* fluid_sites, uint fluid_count, uint sites, uint entry) {
   uint signal = entry / fluid_count;
   return signal * sites + fluid_sites[entry - signal * fluid_count];
+}
+
+// Adds to `change`, which holds what the cells add over the step, what upwind
+// transport and the reaction do to the old levels over it. The sum is the
+// right-hand side of the implicit step for the change of the levels.
+kernel void begin_signal_change(
+    device const float* levels [[buffer(0)]], device float* change [[buffer(1)]],
+    device const float* diffusion [[buffer(3)]], device const float* fixed_values [[buffer(4)]],
+    constant uint* boundary_kinds [[buffer(5)]], constant GridShape& shape [[buffer(6)]],
+    constant float4& spacing [[buffer(7)]], constant float& dt [[buffer(8)]],
+    constant uint& signal_count [[buffer(9)]], device const float* reaction_source [[buffer(10)]],
+    device const float* reaction_loss [[buffer(11)]], device const uchar* obstacles [[buffer(12)]],
+    device const float* x_faces [[buffer(13)]], device const float* y_faces [[buffer(14)]],
+    device const float* z_faces [[buffer(15)]], constant uint& has_velocity_field [[buffer(16)]],
+    device const uint* fluid_sites [[buffer(17)]], constant uint& fluid_count [[buffer(18)]],
+    device const float* diffusion_share [[buffer(19)]], uint entry [[thread_position_in_grid]]) {
+  if (entry >= signal_count * fluid_count) {
+    return;
+  }
+  uint index = fluid_level(fluid_sites, fluid_count, shape.sites, entry);
+  TransportPoint transport =
+      transport_point(levels, levels, true, diffusion, fixed_values, reaction_source, reaction_loss,
+                      obstacles, x_faces, y_faces, z_faces, has_velocity_field, boundary_kinds,
+                      shape, spacing, signal_count, diffusion_share, index);
+  change[index] += dt * transport.rate;
 }
 
 kernel void implicit_jacobi(
@@ -143,15 +173,15 @@ kernel void implicit_jacobi(
     device const float* z_faces [[buffer(16)]], constant uint& has_velocity_field [[buffer(17)]],
     device const uint* fluid_sites [[buffer(18)]], constant uint& fluid_count [[buffer(19)]],
     device const float* diffusion_share [[buffer(20)]], device const uint* gate [[buffer(21)]],
-    uint entry [[thread_position_in_grid]]) {
+    device const float* levels [[buffer(22)]], uint entry [[thread_position_in_grid]]) {
   if (entry >= signal_count * fluid_count || gate[0] != 0u) {
     return;
   }
   uint index = fluid_level(fluid_sites, fluid_count, shape.sites, entry);
   TransportPoint transport =
-      transport_point(current, diffusion, fixed_values, reaction_source, reaction_loss, obstacles,
-                      x_faces, y_faces, z_faces, has_velocity_field, boundary_kinds, shape, spacing,
-                      signal_count, diffusion_share, index);
+      transport_point(current, levels, false, diffusion, fixed_values, reaction_source,
+                      reaction_loss, obstacles, x_faces, y_faces, z_faces, has_velocity_field,
+                      boundary_kinds, shape, spacing, signal_count, diffusion_share, index);
   float remainder = transport.rate - transport.diagonal * current[index];
   float update = (right_hand_side[index] + dt * remainder) / (1.0f - dt * transport.diagonal);
   float relaxation = boundary_kinds[12] == 1u ? van_leer_relaxation : 1.0f;
@@ -174,15 +204,15 @@ kernel void implicit_residual_terms(
     device const float* z_faces [[buffer(15)]], constant uint& has_velocity_field [[buffer(16)]],
     device const uint* fluid_sites [[buffer(17)]], constant uint& fluid_count [[buffer(18)]],
     device const float* diffusion_share [[buffer(19)]], device const uint* gate [[buffer(20)]],
-    uint entry [[thread_position_in_grid]]) {
+    device const float* levels [[buffer(21)]], uint entry [[thread_position_in_grid]]) {
   if (entry >= signal_count * fluid_count || gate[0] != 0u) {
     return;
   }
   uint index = fluid_level(fluid_sites, fluid_count, shape.sites, entry);
   TransportPoint transport =
-      transport_point(current, diffusion, fixed_values, reaction_source, reaction_loss, obstacles,
-                      x_faces, y_faces, z_faces, has_velocity_field, boundary_kinds, shape, spacing,
-                      signal_count, diffusion_share, index);
+      transport_point(current, levels, false, diffusion, fixed_values, reaction_source,
+                      reaction_loss, obstacles, x_faces, y_faces, z_faces, has_velocity_field,
+                      boundary_kinds, shape, spacing, signal_count, diffusion_share, index);
   float residual = right_hand_side[index] - current[index] + dt * transport.rate;
   terms[entry] = residual * residual;
 }

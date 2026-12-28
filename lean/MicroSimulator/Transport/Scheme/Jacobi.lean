@@ -41,6 +41,12 @@ The factor says when the iteration is slow: `ρ` nears one as `Δt L` grows, whi
 carries the fastest fluid across many sites. The contraction rests on conservation, like the
 positivity of the step, and it does not need the velocity field to have no divergence.
 
+The engine sweeps the change of the concentration over the step and not the concentration, because
+the rounding of a sweep is then in proportion to the change. It begins from no change, with what the
+step does to the old concentration as the right side. The iterates are the same but for the old
+concentration that is added to them at the end, `iterate_sweep_add`, so all of the above holds of
+them too.
+
 This is the iteration of the first-order scheme. The rate of the limited scheme is not linear, and
 nothing here says that sweeps with it converge.
 -/
@@ -93,6 +99,28 @@ theorem sweep_eq_self_iff (Δt_nonneg : 0 ≤ Δt) :
     unfold sweep
     rw [div_eq_iff diagonal_pos.ne']
     linarith
+
+/-- **Sweeping the change of a field is sweeping the field.** The right side for the change is what
+the step leaves of the field that it starts from. -/
+theorem sweep_add (Δt_nonneg : 0 ≤ Δt) (δ : ι → ℝ) :
+    grid.sweep Δt rhs (c + δ) =
+      c + grid.sweep Δt (fun i => rhs i - (c i - Δt * grid.rate c 0 i)) δ := by
+  funext i
+  have diagonal_pos := grid.one_add_loss_pos Δt_nonneg i
+  simp only [sweep, Pi.add_apply, grid.rate_eq, Pi.zero_apply, add_zero, mul_add,
+    Finset.sum_add_distrib]
+  rw [div_eq_iff diagonal_pos.ne', add_mul, div_mul_cancel₀ _ diagonal_pos.ne']
+  ring
+
+/-- **So it is after any number of sweeps.** From no change, the sweeps of the change stay those of
+the field less the field that the step starts from. -/
+theorem iterate_sweep_add (Δt_nonneg : 0 ≤ Δt) (n : ℕ) :
+    (grid.sweep Δt rhs)^[n] c =
+      c + (grid.sweep Δt fun i => rhs i - (c i - Δt * grid.rate c 0 i))^[n] 0 := by
+  induction n with
+  | zero => simp
+  | succ n same => rw [Function.iterate_succ_apply', Function.iterate_succ_apply', same,
+      sweep_add Δt_nonneg]
 
 /-- **A sweep brings two iterates closer.** The weighted size of the difference of two sweeps is
 at most `Δt Σ_j (loss_j - λ_j) |c_j - c'_j|`. -/

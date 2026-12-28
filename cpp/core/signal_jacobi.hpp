@@ -54,12 +54,13 @@ inline constexpr std::uint32_t signal_stall_sweeps = 64;
 // the threshold and be discarded; scaling by the initial residual asks for a
 // fixed reduction of whatever this step actually has to resolve.
 //
-// A residual cannot fall below what float32 can represent. It is the
-// difference between the right-hand side and the implicit operator applied to
-// the iterate, so its rounding error scales with the field's magnitude, which
-// the right-hand side carries, times the operator's largest diagonal entry: a
-// fine lattice or a strong loss makes that entry large and the reachable
-// residual correspondingly coarser. An absolute tolerance asking for less
+// A residual cannot fall below what float32 can represent. The iterate is the
+// change of the field over the step, and the residual is the difference
+// between the right-hand side and the implicit operator applied to that
+// change. Its rounding error therefore scales with the size of the change,
+// which the right-hand side carries, times the operator's largest diagonal
+// entry: a fine lattice or a strong loss makes that entry large and the
+// reachable residual correspondingly coarser. An absolute tolerance asking for less
 // than this floor is raised to it rather than making the solve unreachable.
 //
 // Rounding in the sweeps can hold the residual a small multiple above the

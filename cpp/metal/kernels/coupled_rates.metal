@@ -131,10 +131,9 @@ kernel void advance_coupled_cells(
   }
 }
 
-// The right-hand side of the implicit step: each level plus what the cells in
-// reach of its site add over the step. A cell releases to each site by its
-// weight, and takes from each by its weight and by what the site holds, so it
-// asks nothing of a site that has nothing.
+// What the cells in reach of each site add to its level over the step. A cell releases to each site
+// by its weight, and takes from each by its weight and by what the site holds, so it asks nothing
+// of a site that has nothing.
 kernel void advance_coupled_grid(
     device const float* levels [[buffer(0)]], device float* output [[buffer(1)]],
     device const CellBox* boxes [[buffer(2)]], device const float* weights [[buffer(3)]],
@@ -151,7 +150,7 @@ kernel void advance_coupled_grid(
   uint3 coordinates = site_coordinates(grid, site);
   float current = levels[index];
 
-  // No cell reaches an obstacle, so a site inside one keeps its level.
+  // No cell reaches an obstacle, so nothing is added to a site inside one.
   float source = 0.0f;
   float inverse_voxel_volume = 1.0f / grid.spacing.w;
   uint first = site == 0u ? 0u : ends[site - 1u];
@@ -164,7 +163,7 @@ kernel void advance_coupled_grid(
     float share = rate < 0.0f && reading > 0.0f ? current / reading : 1.0f;
     source += weight * share * rate * inverse_voxel_volume;
   }
-  float candidate = current + dt * source;
+  float candidate = dt * source;
   output[index] = candidate;
   if (!isfinite(candidate)) {
     atomic_fetch_or_explicit(error, 2u, memory_order_relaxed);

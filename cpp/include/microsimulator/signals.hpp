@@ -283,11 +283,11 @@ void validate_signal_levels(const SignalGridSpec& spec, std::span<const float> l
 [[nodiscard]] std::string signal_solve_failure(std::string_view solve, const SignalGridSpec& spec,
                                                std::uint32_t iterations);
 
-// Settles the levels a transport step produced before they are validated.
-// Under the van Leer scheme a level may come out below zero by rounding
-// alone, where upwind transport cannot; those within rounding of zero for the
-// field's largest level become zero. Every other level is left as it is.
-void settle_step_levels(const SignalGridSpec& spec, std::vector<float>& levels);
+// Settles the levels a transport step produced before they are validated. A
+// level that a step empties may come out below zero by rounding alone; those
+// within rounding of zero for the field's largest level become zero. Every
+// other level is left as it is.
+void settle_step_levels(std::vector<float>& levels);
 
 // Moves the grid by its implicit step, with a concentration rate for every
 // level added when `source_rates` is not empty.

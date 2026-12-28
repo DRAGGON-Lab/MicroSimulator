@@ -9,6 +9,7 @@ These records state the reasoning behind each major interface of the engine at t
 - [Signal grid obstacles](0017-grid-obstacles.md)
 - [Face-staggered signal velocity fields](0019-velocity-fields.md)
 - [Limited second-order advection](0028-limited-advection.md)
+- [A signal step solves for the change of the levels](0044-solving-for-the-change.md)
 - [Transport and flow over fluid sites](0029-transport-over-fluid-sites.md)
 - [Reservoirs and what transport carries through a boundary](0038-reservoirs.md)
 - [Shallow flow](0022-brinkman-flow.md)

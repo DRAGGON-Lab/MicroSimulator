@@ -314,10 +314,9 @@ __global__ void advance_reactions(const float4* centers, const float4* geometry,
   }
 }
 
-// The right-hand side of the implicit step: each level plus what the cells in
-// reach of its site add over the step. A cell releases to each site by its
-// weight, and takes from each by its weight and by what the site holds, so it
-// asks nothing of a site that has nothing.
+// What the cells in reach of each site add to its level over the step. A cell releases to each site
+// by its weight, and takes from each by its weight and by what the site holds, so it asks nothing
+// of a site that has nothing.
 __global__ void advance_coupled_grid(const float* levels, float* output, CellWeightView view,
                                      const float* cell_readings, const float* cell_signal_rates,
                                      std::uint32_t* error, float dt, std::uint32_t signal_count,
@@ -333,7 +332,7 @@ __global__ void advance_coupled_grid(const float* levels, float* output, CellWei
   const auto coordinates = site_coordinates(view.grid, site);
   const auto current = levels[index];
 
-  // No cell reaches an obstacle, so a site inside one keeps its level.
+  // No cell reaches an obstacle, so nothing is added to a site inside one.
   float source = 0.0F;
   const auto inverse_voxel_volume = 1.0F / view.grid.spacing.w;
   const auto first = site == 0 ? 0U : ends[site - 1];
@@ -346,7 +345,7 @@ __global__ void advance_coupled_grid(const float* levels, float* output, CellWei
     const auto share = rate < 0.0F && reading > 0.0F ? current / reading : 1.0F;
     source += weight * share * rate * inverse_voxel_volume;
   }
-  const auto candidate = current + dt * source;
+  const auto candidate = dt * source;
   output[index] = candidate;
   if (!isfinite(candidate)) {
     atomicOr(error, 2U);
