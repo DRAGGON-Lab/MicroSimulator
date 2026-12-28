@@ -141,6 +141,53 @@ def test_a_reservoir_is_checked_when_the_model_is_built() -> None:
     assert (small.time, small.completed_steps, small.last_step.reservoirs) == (0.0, 0, [])
 
 
+def _side_port(volume: float) -> ms.Model:
+    """A channel between two pressures, open along its side onto a reservoir that
+    takes liquid upstream and gives as much back downstream."""
+    environment = (
+        ms.Environment(
+            ms.Layout(
+                boxes=[((0.0, 0.0, 0.0), (_WIDTH, _LENGTH, _HEIGHT))],
+                size=(_WIDTH, _LENGTH),
+                ports=[
+                    ms.Port(ms.GridFace.Y_LOWER, 0.0, _WIDTH, pressure=1.0),
+                    ms.Port(ms.GridFace.Y_UPPER, 0.0, _WIDTH, pressure=-1.0),
+                    ms.Port(ms.GridFace.X_UPPER, 10.0, 30.0, speed=0.0, reservoir="tank"),
+                ],
+            )
+        )
+        .resolved_at((2.0, 2.0, 2.0))
+        .with_reservoir(ms.Reservoir("tank", volume))
+        .carrying(_DYE, ms.Medium(diffusion=1.0))
+    )
+    return ms.Model.builder("side").inside(environment).time_unit("s").build()
+
+
+def test_a_step_is_limited_by_all_that_a_port_draws() -> None:
+    # On balance no liquid crosses the port.
+    _side_port(1.0e6).step(0.01)
+    with pytest.raises(ValueError, match="half of what reservoir"):
+        _side_port(10.0).step(0.01)
+
+
+def test_a_step_is_limited_by_what_diffuses_out_of_a_reservoir_at_rest() -> None:
+    environment = (
+        ms.Environment(
+            ms.Layout(
+                boxes=[((0.0, 0.0, 0.0), (_WIDTH, _LENGTH, _HEIGHT))],
+                size=(_WIDTH, _LENGTH),
+                ports=[ms.Port(ms.GridFace.Y_LOWER, 0.0, _WIDTH, reservoir="tank")],
+            )
+        )
+        .resolved_at((2.0, 2.0, 2.0))
+        .with_reservoir(ms.Reservoir("tank", 1.0, initial={_DYE: 1.0}))
+        .carrying(_DYE, ms.Medium(diffusion=20.0))
+    )
+    model = ms.Model.builder("rest").inside(environment).time_unit("s").build()
+    with pytest.raises(ValueError, match="half of what reservoir"):
+        model.step(0.01)
+
+
 def _reporting_loop(backend: ms.BackendKind) -> ms.Model:
     inlet = ms.Port(
         ms.GridFace.Y_LOWER,

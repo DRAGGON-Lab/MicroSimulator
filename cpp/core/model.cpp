@@ -348,11 +348,12 @@ struct Model::Impl {
   void apply_ports();
   // Gives the grid's boundaries the media of the present time.
   void push_boundaries(double time);
-  // The volume each port carries into the device per unit of time, from the
-  // velocity field of `spec`: none where it has no field.
-  // What each port carries into the device, and the open area it crosses.
+  // The volume each port carries into the device per unit of time by the
+  // velocity field of `spec`, net and through the sites where it runs inward,
+  // and the open area it crosses.
   struct PortFlow {
     double flux{0.0};
+    double inward{0.0};
     double area{0.0};
   };
   [[nodiscard]] std::vector<PortFlow> port_flows(const SignalGridSpec& spec) const;
@@ -1593,27 +1594,30 @@ void Model::Impl::combine_ports(SignalGridSpec& spec) {
 
 auto Model::Impl::port_flows(const SignalGridSpec& spec) const -> std::vector<PortFlow> {
   std::vector<PortFlow> flows(ports.size());
-  if (!spec.velocity_field.has_value()) {
-    return flows;
-  }
   const detail::FlowGridLayout layout(spec);
-  const auto& field = *spec.velocity_field;
-  const std::array<std::span<const float>, 3> faces{field.x_faces, field.y_faces, field.z_faces};
+  std::array<std::span<const float>, 3> faces;
+  if (const auto& field = spec.velocity_field; field.has_value()) {
+    faces = {field->x_faces, field->y_faces, field->z_faces};
+  }
   const auto offsets = layout.face_offsets();
   for (std::size_t port = 0; port < ports.size(); ++port) {
     const auto geometry = detail::port_face_geometry(ports[port].face);
     const auto area = static_cast<double>(layout.spacing()[geometry.in_plane[0]]) *
                       layout.spacing()[geometry.in_plane[1]];
-    double sum = 0.0;
-    std::size_t open = 0;
+    const auto along = faces[geometry.component];
+    auto& flow_through = flows[port];
     detail::for_each_port_face(layout, ports[port], [&](std::size_t face, std::size_t site) {
-      if (!spec.solid_site(site)) {
-        sum += faces[geometry.component][face - offsets[geometry.component]];
-        ++open;
+      if (spec.solid_site(site)) {
+        return;
+      }
+      flow_through.area += area;
+      if (!along.empty()) {
+        const auto speed = static_cast<double>(along[face - offsets[geometry.component]]);
+        const auto entering = (geometry.upper ? -area : area) * speed;
+        flow_through.flux += entering;
+        flow_through.inward += std::max(entering, 0.0);
       }
     });
-    flows[port] = {.flux = (geometry.upper ? -area : area) * sum,
-                   .area = area * static_cast<double>(open)};
   }
   return flows;
 }
@@ -1716,12 +1720,11 @@ std::vector<double> Model::Impl::reservoir_overflows(float dt) const {
       continue;
     }
     const auto geometry = detail::port_face_geometry(ports[port].face);
-    const auto [flux, area] = flows[port];
+    const auto [flux, inward, area] = flows[port];
     drawn[reservoir] += flux;
     moved[reservoir] += std::abs(flux);
-    taken[reservoir] +=
-        std::max(flux, 0.0) + (area * static_cast<double>(diffusion) /
-                               static_cast<double>(layout.spacing()[geometry.component]));
+    taken[reservoir] += inward + (area * static_cast<double>(diffusion) /
+                                  static_cast<double>(layout.spacing()[geometry.component]));
   }
   for (std::size_t index = 0; index < reservoirs.size(); ++index) {
     const auto& reservoir = reservoirs[index];
