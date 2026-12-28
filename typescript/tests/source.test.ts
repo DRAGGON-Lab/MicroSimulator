@@ -45,11 +45,9 @@ describe("a model as source text", () => {
       new URL("../../examples/microfluidic_trap_adhesion.py", import.meta.url),
       "utf8",
     );
-    const base = fixture(
-      "examples",
-      "cell-adhesion.model.json",
-    ) as unknown as Model;
+    const base = fixture("examples", "colony.model.json") as unknown as Model;
     const model = documentFrom(text, "python", base);
+    expect(sameDocument(run(sourceOf(model, "typescript")), model)).toBe(true);
     expect(model.spec?.strains?.[0]?.cellAdhesion).toEqual([
       {
         name: "B",
@@ -63,7 +61,14 @@ describe("a model as source text", () => {
         },
       },
     ]);
-    expect(sourceIsWhole(model)).toBe(true);
+    for (const language of sourceLanguages) {
+      expect(
+        sameDocument(
+          documentFrom(sourceOf(model, language), language, model),
+          model,
+        ),
+      ).toBe(true);
+    }
   });
 
   it.each(documents)(

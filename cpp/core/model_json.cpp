@@ -435,6 +435,25 @@ void read_named(ObjectReader& reader, std::string_view key,
   return reaction;
 }
 
+void check_links(const ObjectReader& reader, const Adhesion& links) {
+  if (links.stiffness <= 0.0F) {
+    fail(reader.at("stiffness"), "a link's stiffness is positive");
+  }
+  const std::array<std::pair<std::string_view, float>, 5> not_negative{{
+      {"strength", links.strength},
+      {"reach", links.reach},
+      {"bindingRate", links.binding_rate},
+      {"unbindingRate", links.unbinding_rate},
+      {"forceScale", links.force_scale},
+  }};
+  for (const auto& [name, value] : not_negative) {
+    if (value < 0.0F) {
+      fail(reader.at(name),
+           "an adhesion's strength, reach, rates, and force scale are not negative");
+    }
+  }
+}
+
 [[nodiscard]] JsonValue protein_json(const CellAdhesion& rule) {
   return JsonValue::object({{"halfDensity", number(rule.half_density)},
                             {"basalRate", number(rule.basal_rate)},
@@ -463,11 +482,7 @@ void read_named(ObjectReader& reader, std::string_view key,
   if (rule.half_density <= 0) fail(r.at("halfDensity"), "half density must be positive");
   if (rule.basal_rate < 0) fail(r.at("basalRate"), "basal rate cannot be negative");
   if (rule.strength <= 0) fail(r.at("strength"), "strength must be positive");
-  try {
-    validate_adhesion(rule.links());
-  } catch (const std::invalid_argument& e) {
-    fail(path, e.what());
-  }
+  check_links(r, rule.links());
   return rule;
 }
 
@@ -1158,22 +1173,7 @@ void at_path(const JsonPath& path, Step&& step) {
       read_real(adhesion_reader, "forceScale", held.adhesion.force_scale);
       read_count(adhesion_reader, "sites", held.adhesion.sites, 1, max_adhesion_sites);
       adhesion_reader.finish();
-      if (held.adhesion.stiffness <= 0.0F) {
-        fail(adhesion_reader.at("stiffness"), "a link's stiffness is positive");
-      }
-      const std::array<std::pair<std::string_view, float>, 5> not_negative{{
-          {"strength", held.adhesion.strength},
-          {"reach", held.adhesion.reach},
-          {"bindingRate", held.adhesion.binding_rate},
-          {"unbindingRate", held.adhesion.unbinding_rate},
-          {"forceScale", held.adhesion.force_scale},
-      }};
-      for (const auto& [name, value] : not_negative) {
-        if (value < 0.0F) {
-          fail(adhesion_reader.at(name),
-               "an adhesion's strength, reach, rates, and force scale are not negative");
-        }
-      }
+      check_links(adhesion_reader, held.adhesion);
     }
     surface_reader.finish();
     if (held.friction < 0.0F) {

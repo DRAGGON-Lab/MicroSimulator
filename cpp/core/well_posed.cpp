@@ -10,6 +10,7 @@
 #include <utility>
 
 #include "core/device_check.hpp"
+#include "core/model_documents.hpp"
 #include "core/rational.hpp"
 #include "core/rule_bounds.hpp"
 
@@ -1346,7 +1347,20 @@ std::vector<DocumentIssue> Check::issues() {
 
 }  // namespace
 
-std::vector<DocumentIssue> ill_posed(const ModelDefinition& definition, const ModelNames& names) {
+std::vector<DocumentIssue> ill_posed(const ModelDefinition& definition, const ModelNames& names,
+                                     bool experimental_cell_adhesion) {
+  if (!experimental_cell_adhesion) {
+    for (std::size_t i = 0; i < definition.strains.size(); ++i) {
+      if (std::ranges::any_of(definition.strains[i].rules().expression, [](const auto& entry) {
+            return entry.first.cell_adhesion.has_value();
+          })) {
+        return {
+            {.path = strain_path(i, "cellAdhesion"),
+             .message =
+                 "protein-mediated cell adhesion is outside the current proof of well-posedness"}};
+      }
+    }
+  }
   try {
     return Check(definition, names).issues();
   } catch (const CheckLimitError& error) {

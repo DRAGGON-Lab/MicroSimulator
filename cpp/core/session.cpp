@@ -2,6 +2,7 @@
 
 #include <bit>
 #include <cmath>
+#include <cstdlib>
 #include <string_view>
 #include <system_error>
 #include <utility>
@@ -53,6 +54,13 @@ Session::~Session() = default;
 
 void Session::configure(const SessionOptions& options) {
   backend_ = options.backend.value_or(run_.backend);
+  // Local opt-in for session hosts such as the desktop app. Neither a Run
+  // nor a checkpoint can grant it, and validate_document stays strict.
+  if (backend_.kind == BackendKind::cpu) {
+    // NOLINTNEXTLINE(concurrency-mt-unsafe): launch setting, read only.
+    const auto* opt_in = std::getenv("MICROSIMULATOR_EXPERIMENTAL_CELL_ADHESION");
+    if (opt_in && std::string_view(opt_in) == "1") backend_.experimental_cell_adhesion = true;
+  }
   if (!backend_available(backend_.kind, backend_.device_index)) {
     throw SessionError(SessionError::Kind::backend_unavailable,
                        "backend '" + std::string(backend_kind_name(backend_.kind)) + "' device " +

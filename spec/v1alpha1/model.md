@@ -171,7 +171,7 @@ A strain is a kind of cell and what it does.
 | `radius` | real | `0.5` | Positive. The radius of a founder that states none. |
 | `growth` | [expression](#expressions) | none | The rate, per unit time, at which a cell's biomass grows as a fraction of itself. The cell keeps its radius `r` and lengthens, at this rate times its length at rest plus `2r`. |
 | `expression` | named expressions | `[]` | The rate of change of each intracellular species. Growth dilutes the species besides. |
-| `cellAdhesion` | named adhesion laws | none | CPU only. Each name MUST appear in this strain’s `expression`. All strains expressing the same adhesive species MUST declare the same law. |
+| `cellAdhesion` | named adhesion laws | none | Experimental CPU runs only. Standard validation refuses nonempty declarations pending proof coverage. Each name MUST appear in this strain’s `expression`. All strains expressing the same adhesive species MUST declare the same law. |
 | `exchange` | named expressions | `[]` | The amount per unit time each cell adds to a signal. Uptake is negative. |
 | `degradation` | named expressions | `[]` | The rate, per unit time and per unit of the signal, at which a cell's biomass removes a signal from the medium it sits in. |
 | `assignment` | named expressions | `[]` | Species held at a value after every step, in place of a rate. |

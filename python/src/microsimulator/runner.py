@@ -20,6 +20,7 @@ from ._core import (  # pyright: ignore[reportMissingModuleSource]
     BackendKind,
     Model,
     backend_available,
+    cpu,
 )
 from .checkpoint import JSONValue
 
@@ -42,6 +43,7 @@ class ModelContext:
     device_index: int
     seed: int
     parameters: Mapping[str, JSONValue] = field(default_factory=_empty_parameters)
+    experimental_cell_adhesion: bool = False
 
     def __post_init__(self) -> None:
         if self.device_index < 0:
@@ -58,6 +60,10 @@ class ModelContext:
     def on(self) -> Backend:
         """The backend and device the runner selected, for ``ModelBuilder.on``."""
 
+        if self.experimental_cell_adhesion:
+            if self.backend != BackendKind.CPU or self.device_index != 0:
+                raise BatchError("experimental cell adhesion requires the CPU backend")
+            return cpu(experimental_cell_adhesion=True)
         return Backend(self.backend, self.device_index)
 
 

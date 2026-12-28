@@ -8,6 +8,8 @@ import microsimulator as ms
 import pytest
 from engine import simulation_of
 
+EXPERIMENTAL_CPU = ms.cpu(experimental_cell_adhesion=True)
+
 
 def protein(
     *,
@@ -37,7 +39,7 @@ def protein(
 def pair(
     a: ms.Species, left: float = 1.0, right: float | None = 1.0, gap: float = 0.0, rate: float = 0.0
 ) -> ms.Model:
-    builder = ms.Model.builder("pair").on(ms.cpu()).seed(43)
+    builder = ms.Model.builder("pair").on(EXPERIMENTAL_CPU).seed(43)
     for name, y, level in (("left", 0, left), ("right", 1 + gap, right)):
         strain = ms.Strain(name)
         if level is not None:
@@ -62,7 +64,7 @@ def test_pair_rate_and_single_group(tmp_path: Path) -> None:
     assert bond.tension == 0
     path = tmp_path / "pair.json"
     model.save(path)
-    replay = ms.Model.load(path, ms.cpu())
+    replay = ms.Model.load(path, EXPERIMENTAL_CPU)
     for _ in range(4):
         assert replay.cell_bonds()[0].count == model.cell_bonds()[0].count
         model.step(0.1)
@@ -117,7 +119,7 @@ def test_density_changes_with_radius_and_not_length() -> None:
     def count(radius: float, length: float) -> int:
         model = (
             ms.Model.builder("density")
-            .on(ms.cpu())
+            .on(EXPERIMENTAL_CPU)
             .seed(42)
             .inoculate(
                 strain,
@@ -191,7 +193,7 @@ def test_division_and_removal() -> None:
     other = ms.Strain("neighbor").expresses(a, 1).starting_with(a, 1).dies_when(a > 1.015)
     model = (
         ms.Model.builder("division")
-        .on(ms.cpu())
+        .on(EXPERIMENTAL_CPU)
         .inoculate(parent, [ms.Founder(length=4, position=(0, 0, 2))])
         .inoculate(other, [ms.Founder(length=2, position=(4, 0, 2))])
         .build()
@@ -249,7 +251,7 @@ def pull(speed: float = 10, strength: float = 1, sites: int = 4) -> ms.Model:
     strain = ms.Strain("cell").expresses(a, 0.0).starting_with(a, 1.0)
     m = (
         ms.Model.builder("pull")
-        .on(ms.cpu())
+        .on(EXPERIMENTAL_CPU)
         .inside(env)
         .inoculate(
             strain,
@@ -285,7 +287,7 @@ def test_obstacle_blocks_capture() -> None:
     wall = ms.BoxConstraintInit(center=(0, 0.52, 2), half_extents=(2, 0.01, 1))
     model = (
         ms.Model.builder("wall")
-        .on(ms.cpu())
+        .on(EXPERIMENTAL_CPU)
         .inside(ms.Chamber(boxes=[wall]))
         .inoculate(
             ms.Strain("producer").expresses(a, 0).starting_with(a, 1),
@@ -311,7 +313,7 @@ def test_independent_groups_and_compaction() -> None:
     )
     model = (
         ms.Model.builder("compaction")
-        .on(ms.cpu())
+        .on(EXPERIMENTAL_CPU)
         .inoculate(ms.Strain("unrelated"), [ms.Founder(position=(20, 0, 2))])
         .inoculate(producer, [ms.Founder(length=2, position=(0, y, 2)) for y in (0, 1)])
         .build()
@@ -338,7 +340,7 @@ def test_failed_step_restores_groups(tmp_path: Path) -> None:
     )
     model = (
         ms.Model.builder("retry")
-        .on(ms.cpu())
+        .on(EXPERIMENTAL_CPU)
         .inoculate(strain, [ms.Founder(length=2, position=(0, y, 2)) for y in (0, 1)])
         .build()
     )
@@ -360,7 +362,7 @@ def test_neighbors_can_load_and_rupture_a_group() -> None:
         producer = ms.Strain("cell").expresses(a, 0).starting_with(a, 1)
         model = (
             ms.Model.builder("push")
-            .on(ms.cpu())
+            .on(EXPERIMENTAL_CPU)
             .inoculate(
                 producer,
                 [
@@ -402,7 +404,7 @@ def test_nearly_parallel_capture_uses_minimum_gap(reach: float, length: float) -
         ms.Founder(length=length, position=(0, 0, z), direction=(1, y, 0), fixed=True)
         for y, z in [(0, 2), (0.05, 3)]
     ]
-    model = ms.Model.builder("pair").on(ms.cpu()).inoculate(strain, founders).build()
+    model = ms.Model.builder("pair").on(EXPERIMENTAL_CPU).inoculate(strain, founders).build()
     contacts = model.find_cell_contacts().contacts
     assert len(contacts) == 2
     assert all(c.signed_separation > reach for c in contacts)
@@ -432,7 +434,7 @@ def test_both_bond_endpoints_divide_in_the_same_step() -> None:
     )
     model = (
         ms.Model.builder("two divisions")
-        .on(ms.cpu())
+        .on(EXPERIMENTAL_CPU)
         .inoculate(strain, [ms.Founder(length=4, position=(x, 0, 2)) for x in (0, 5)])
         .build()
     )
@@ -443,3 +445,36 @@ def test_both_bond_endpoints_divide_in_the_same_step() -> None:
     assert (after.first_id, after.second_id) == (4, 5)
     assert (after.first_fraction, after.second_fraction) == (0.5, -0.5)
     assert after.count == before.count
+
+
+def test_adhesion_requires_local_opt_in_even_after_save(tmp_path: Path) -> None:
+    model = pair(protein())
+    model.step(0.01)
+    for document in (model.definition, model.run_definition):
+        (issue,) = ms.validate_document(document)
+        assert issue.path.endswith(".strains[0].cellAdhesion")
+        assert "outside the current proof" in issue.message
+        with pytest.raises(ms.ModelError, match="outside the current proof"):
+            ms.Model.from_definition(document)
+        ms.Model.from_definition(document, EXPERIMENTAL_CPU)
+
+    path = tmp_path / "experimental.json"
+    model.save(path)
+    with pytest.raises(ms.ModelError, match="outside the current proof"):
+        ms.Model.load(path)
+    assert ms.Model.load(path, EXPERIMENTAL_CPU).cell_bonds()[0].count == 4
+
+
+def test_experimental_adhesion_keeps_unrelated_checks() -> None:
+    with pytest.raises(ms.ModelError, match="may be negative"):
+        pair(protein(), rate=-1)
+
+
+@pytest.mark.parametrize(
+    "member", ["bindingRate", "unbindingRate", "stiffness", "reach", "forceScale"]
+)
+def test_invalid_link_parameter_location(member: str) -> None:
+    document = json.loads(json.dumps(pair(protein()).definition))
+    document["spec"]["strains"][0]["cellAdhesion"][0]["value"][member] = -1
+    (issue,) = ms.validate_document(document)
+    assert issue.path == f"$.spec.strains[0].cellAdhesion[0].value.{member}"

@@ -27,7 +27,7 @@ inductive Fault where
   /-- A malformed document, with the location and reason. -/
   | invalid (place reason : String)
   /-- A feature of the format with no representation in the formal model. -/
-  | unsupported (place : String)
+  | unsupported (feature : String)
   deriving Inhabited
 
 namespace Read
@@ -374,8 +374,9 @@ def strain (place : String) (json : Json) : Result (Strain names.vocabulary) := 
   let absent : Strain names.vocabulary := {}
   let o ← object strainMembers place json
   -- Dropping the bonds would prove a different model.
-  if (o.members.lookup "cellAdhesion").isSome then
-    throw (Fault.unsupported (o.at_ "cellAdhesion"))
+  if !(← o.get "cellAdhesion" (list fun _ => pure) []).isEmpty then
+    throw (Fault.unsupported
+      "protein-mediated cell adhesion is outside the current proof of well-posedness")
   let rule := rule names
   let signals {α : Type} := table (α := α) "signal" names.signals
   let species {α : Type} := table (α := α) "species" names.species

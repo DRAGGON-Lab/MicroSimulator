@@ -1,0 +1,47 @@
+{
+  "apiVersion": "microsimulator.org/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "cell-adhesion"
+  },
+  "spec": {
+    "title": "cell-adhesion",
+    "strains": [
+      {
+        "name": "producer",
+        "expression": [
+          {
+            "name": "A",
+            "value": 1
+          }
+        ],
+        "cellAdhesion": [
+          {
+            "name": "A",
+            "value": {
+              "halfDensity": 0.25,
+              "bindingRate": 10,
+              "strength": 1
+            }
+          }
+        ],
+        "founders": [
+          {
+            "position": [
+              0,
+              0,
+              2
+            ]
+          },
+          {
+            "position": [
+              0,
+              1,
+              2
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

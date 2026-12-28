@@ -57,7 +57,7 @@ def model_for(*, cue: float = 1, transfer: float = 1, partner: float = 1) -> ms.
     b = ms.Strain("partner").expresses(DISPLAY, 0).starting_with(DISPLAY, partner)
     return (
         ms.Model.builder("adhesion-trigger")
-        .on(ms.cpu())
+        .on(ms.cpu(experimental_cell_adhesion=True))
         .seed(42)
         .inside(bath)
         .inoculate(a, [ms.Founder(position=(0, -0.5, 0), length=2)])
@@ -92,7 +92,7 @@ def trace(dt: float, *, resume: bool = False, **options: float) -> list[Sample]:
             with tempfile.TemporaryDirectory() as tmp:
                 path = Path(tmp) / "active.json"
                 model.save(path)
-                model = ms.Model.load(path, ms.cpu())
+                model = ms.Model.load(path, ms.cpu(experimental_cell_adhesion=True))
         rows.append(sample(model))
     return rows
 

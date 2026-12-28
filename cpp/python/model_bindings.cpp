@@ -187,10 +187,13 @@ void bind_model(nb::module_& module) {
           "kind"_a = ms::BackendKind::cpu, "device_index"_a = 0)
       .def_rw("kind", &ms::Backend::kind)
       .def_rw("device_index", &ms::Backend::device_index)
+      .def_ro("experimental_cell_adhesion", &ms::Backend::experimental_cell_adhesion)
       .def(
           "__eq__", [](const ms::Backend& self, const ms::Backend& other) { return self == other; },
           nb::is_operator())
       .def("__repr__", [](const ms::Backend& self) {
+        if (self.experimental_cell_adhesion && self.kind == ms::BackendKind::cpu)
+          return std::string("cpu(experimental_cell_adhesion=True)");
         return "Backend(" + std::string(ms::backend_kind_name(self.kind)) + ", " +
                std::to_string(self.device_index) + ")";
       });
@@ -203,7 +206,12 @@ void bind_model(nb::module_& module) {
         return ms::detail::ModelAccess::simulation(model);
       },
       "model"_a, nb::rv_policy::reference, nb::keep_alive<0, 1>());
-  module.def("cpu", [] { return ms::Backend::cpu(); });
+  module.def(
+      "cpu",
+      [](bool experimental_cell_adhesion) {
+        return experimental_cell_adhesion ? ms::Backend::experimental_cpu() : ms::Backend::cpu();
+      },
+      nb::kw_only(), "experimental_cell_adhesion"_a = false);
   module.def("metal", &ms::Backend::metal, "device_index"_a = 0);
   module.def("cuda", &ms::Backend::cuda, "device_index"_a = 0);
 

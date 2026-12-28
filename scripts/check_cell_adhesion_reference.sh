@@ -74,7 +74,7 @@ int main() {
          .stiffness=2, .reach=1.f/128, .sites=4});
     auto strain = ms::Strain{"rod"}.with_radius(.5f).expresses(protein,0.f).starting_with(protein,1.f);
     auto pair = [&](float g) {
-      return ms::Model::builder("held").inoculate(strain,
+      return ms::Model::builder("held").on(ms::Backend::experimental_cpu()).inoculate(strain,
           {{.position={0,0,2}, .direction={1,0,0}, .length=2, .fixed=true},
            {.position={0.5f,0.25f,3+g}, .direction={0,1,0}, .length=2, .fixed=true}}).build();
     };
@@ -83,7 +83,7 @@ int main() {
     if (held.cell_bonds().size()!=1 || held.cell_bonds()[0].count!=4) return 2;
     auto document = held.checkpoint_document();
     document.simulation.world.cells[1].position.z+=gap;
-    auto pulled = ms::Model::restore(document);
+    auto pulled = ms::Model::restore(document, ms::Backend::experimental_cpu());
     pulled.step(.01f);
     if (pulled.cell_bonds().size()!=1) return 3;
     auto bond=pulled.cell_bonds()[0];

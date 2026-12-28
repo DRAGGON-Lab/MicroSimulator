@@ -1,5 +1,7 @@
 # Protein-mediated cell adhesion on the CPU
 
+**Experimental CPU runs only.** Standard validation rejects protein-mediated bonds until the Lean model covers them. Use `ms.cpu(experimental_cell_adhesion=True)` explicitly when building a model or loading a checkpoint. Neither the model nor the checkpoint saves that permission. Other validation rules still apply.
+
 Define adhesion on a species once. Any two strains expressing that species can bind to one another. A reporter can display the protein level without acquiring its adhesive behavior.
 
 ```python
@@ -21,7 +23,7 @@ B = ms.Species("B").with_cell_adhesion(
 producer = ms.Strain("producer").expresses(A, 0.1).expresses(B, 0.3)
 
 model = (
-    ms.Model.builder("two-proteins").on(ms.cpu()).seed(42)
+    ms.Model.builder("two-proteins").on(ms.cpu(experimental_cell_adhesion=True)).seed(42)
     .inside(chamber)
     .inoculate(producer, [
         ms.Founder(position=(0, y, 0.5), length=2, radius=0.5)
@@ -83,6 +85,22 @@ The solver removes a group reaching 99.9% of its cap and prevents recapture in t
 `group.tension` is the total pN from the last accepted mechanical solve, before turnover. `group.count` is occupancy after turnover. A newly formed group reports zero tension. Ruptured groups disappear from the list. Use a smaller step to resolve fast motion, large rotations or rapid turnover.
 
 This is a per-pair site model with equal load sharing. A cell contacting several neighbors has a separate site capacity for each neighbor. The model has no global protein budget, individual spatial link coordinates or contact-area scaling.
+
+## Growing colony in the trap
+
+The [Python trap example](../../examples/microfluidic_trap_adhesion.py) produces B at 0.2 and degrades it at 0.1 times its concentration. Growth dilutes B separately. From the repository root, run it with an explicit CPU context.
+
+```python
+from examples.microfluidic_trap_adhesion import build
+import microsimulator as ms
+
+context = ms.ModelContext(ms.BackendKind.CPU, 0, 42, experimental_cell_adhesion=True)
+model = build(context)
+model.run(steps=400, dt=0.02)
+print(len(model.ids()), sum(group.count for group in model.cell_bonds()))
+```
+
+For the desktop app, launch the executable with `MICROSIMULATOR_EXPERIMENTAL_CELL_ADHESION=1` in its environment. This opts CPU sessions in for the lifetime of that process. Select CPU and paste the example into the Python editor. Leave the variable unset for standard sessions. The CLI and library document validators remain strict.
 
 ## Reproduce the checks
 

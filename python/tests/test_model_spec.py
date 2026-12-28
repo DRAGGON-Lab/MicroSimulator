@@ -299,7 +299,11 @@ def _filled(resource: Json, filler: _Filler) -> Json:
 
 def test_the_defaults_in_the_schemas_are_the_defaults_the_engine_fills_in() -> None:
     filler = _Filler()
-    for path in _documents():
+    # The adhesion fixture exercises schema defaults even though the
+    # well-posedness check excludes it from the standard examples.
+    adhesion = _ROOT / "tests" / "source" / "cell_adhesion.model.json"
+    assert _schema_errors(_read(adhesion)) == []
+    for path in [*_documents(), adhesion]:
         document = _read(path)
         assert _filled(document, filler) == ms.normalize_document(document), path.name
 

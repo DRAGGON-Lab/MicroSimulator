@@ -676,7 +676,8 @@ void Model::Impl::check_well_posed() const {
       .signals = symbols.signals, .species = symbols.species, .properties = {}};
   std::ranges::copy_if(symbols.properties, std::back_inserter(names.properties),
                        [](const std::string& name) { return !is_kept(name); });
-  if (auto issues = detail::ill_posed(definition, names); !issues.empty()) {
+  if (auto issues = detail::ill_posed(definition, names, backend.experimental_cell_adhesion);
+      !issues.empty()) {
     throw IllPosedModelError(std::move(issues));
   }
 }
@@ -2554,6 +2555,7 @@ Model Model::restore(const CheckpointDocument& document, Backend backend) {
   impl->declare_symbols();
   impl->check_references();
   impl->proteins = detail::adhesion_proteins(impl->definition, impl->symbols, backend);
+  if (!impl->proteins.empty()) impl->check_well_posed();
   impl->adopt(document.simulation);
   impl->bonds = detail::restore_bonds(bonds, impl->simulation->world(), impl->proteins);
   // The reservoirs hold what the run left in them.
@@ -2650,6 +2652,7 @@ RunOptions run_options(const RunDefinition& run, const std::filesystem::path& di
 RunDefinition Model::run_definition() const {
   auto run = impl_->run.has_value() ? *impl_->run : run_of(impl_->definition, impl_->backend);
   run.backend = impl_->backend;
+  run.backend.experimental_cell_adhesion = false;
   return run;
 }
 

@@ -131,3 +131,28 @@ fn a_failure_reaches_the_window_with_its_kind() {
     );
     assert_eq!(Engine::validate(&fixture("colony.run.json")).unwrap(), "[]");
 }
+
+#[test]
+fn adhesion_requires_explicit_cpu_session_opt_in() {
+    let mut model: Value = serde_json::from_str(include_str!(
+        "../../../tests/well_posedness/cell-adhesion.model.json"
+    ))
+    .unwrap();
+    model["spec"]["numerics"] = json!({"timeStep": 0.01});
+    let document = model.to_string();
+    let engine = Engine::default();
+    let strict = microsimulator::validate(&document).unwrap();
+    assert!(strict.contains("outside the current proof"));
+    if std::env::var("MICROSIMULATOR_EXPERIMENTAL_CELL_ADHESION").as_deref() == Ok("1") {
+        assert_eq!(Engine::validate(&document).unwrap(), "[]");
+        engine.open(&document).unwrap();
+        engine.step(2).unwrap();
+        model["spec"]["strains"][0]["expression"][0]["value"] = json!(-1);
+        let invalid = model.to_string();
+        assert_ne!(Engine::validate(&invalid).unwrap(), "[]");
+        assert!(engine.open(&invalid).is_err());
+    } else {
+        assert_eq!(Engine::validate(&document).unwrap(), strict);
+        assert!(engine.open(&document).is_err());
+    }
+}

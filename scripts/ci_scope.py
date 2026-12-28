@@ -74,13 +74,22 @@ READS = {
     "lean": ["lean/", "spec/v1alpha1/examples/", "tests/examples/", "tests/well_posedness/"],
     "rust": [*HOST_ENGINE, *CARGO, "spec/", "tests/source/"],
     "node": [*HOST_ENGINE, "cpp/node/", *WORKSPACE, "node/", "spec/", "typescript/"],
-    "typescript": [*WORKSPACE, "node/", "spec/", "tests/source/", "typescript/"],
+    "typescript": [
+        *WORKSPACE,
+        "examples/microfluidic_trap_adhesion.py",
+        "node/",
+        "spec/",
+        "tests/source/",
+        "tests/well_posedness/cell-adhesion.model.json",
+        "typescript/",
+    ],
     # The app holds the engine, through the Rust package.
     "desktop": [
         *HOST_ENGINE,
         *CARGO,
         *WORKSPACE,
         "desktop/",
+        "tests/well_posedness/cell-adhesion.model.json",
         "node/",
         "spec/",
         "typescript/",
