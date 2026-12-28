@@ -217,6 +217,64 @@ theorem reach_nonneg (within : InRange limits reach state) : 0 ≤ reach := by
       (within.orderly.card_le limits.thinnest_pos)
   exact nonneg_of_mul_nonneg_right (mass.trans within.biomass_le) pos
 
+/-- **A colony whose cells keep their radii, their marks, and their counts of random events** is in
+range of some reach, if its other numbers are ones that cells can have. -/
+theorem of_cells (inRange : InRange limits reach state) {cell : state.alive → model.names.Cell}
+    {c : Fin model.names.signals → Lp ℝ 2 model.device.volume} (t : ℝ)
+    (r_eq : ∀ i, (cell i).rest.r = (state.cell i).rest.r)
+    (mark_eq : ∀ i, (cell i).mark = (state.cell i).mark)
+    (chances_eq : ∀ i, (cell i).chances = (state.cell i).chances)
+    (pressed : ∀ i, (cell i).IsPressed) (waited_nonneg : ∀ i sort, 0 ≤ (cell i).waited sort)
+    (unpressed : model.mechanics.enabled = false → ∀ i, (cell i).C = 0)
+    (species_nonneg : ∀ i s, 0 ≤ (cell i).q s) (c_nonneg : ∀ k, 0 ≤ c k)
+    (c_bounded : ∀ k, c k ∈ boundedFields model.device.volume) :
+    ∃ far, InRange limits far ⟨t, state.alive, cell, c⟩ := by
+  have pos : 0 < Real.pi * limits.thinnest ^ 2 := by
+    have := limits.thinnest_pos
+    positivity
+  let next : model.State := ⟨t, state.alive, cell, c⟩
+  let place (i : state.alive) : ℝ := ‖(cell i).rest.x‖ + (cell i).rest.L + limits.longest
+  let far : ℝ := reach + ∑ i, |place i| + |next.biomass| / (Real.pi * limits.thinnest ^ 2)
+  have first : 0 ≤ ∑ i, |place i| := Finset.sum_nonneg fun _ _ => abs_nonneg _
+  have second : 0 ≤ |next.biomass| / (Real.pi * limits.thinnest ^ 2) := by positivity
+  have reach_le : reach ≤ far := by
+    simp only [far]
+    linarith
+  have reach_nonneg := inRange.reach_nonneg
+  refine ⟨far, ⟨⟨fun i => (inRange.orderly.thick i).trans_eq (r_eq i).symm, pressed, waited_nonneg,
+    fun i j k rest descends => ?_⟩, fun i => ?_, fun i => ?_, unpressed, species_nonneg, c_nonneg,
+    c_bounded, fun i => ?_, fun i => ?_, fun i => ?_, fun i => ?_, fun i up => ?_, ?_⟩⟩
+  · obtain ⟨sort, count, less, same⟩ := inRange.orderly.apart i j k rest descends
+    exact ⟨sort, count, less.trans_eq (congrFun (chances_eq i) sort).symm, same⟩
+  · change ((model.rangeOf (cell i).mark.strain).leastRadius : ℝ) ≤ (cell i).rest.r
+    rw [mark_eq, r_eq]
+    exact inRange.least_radius i
+  · change (cell i).rest.r ≤ ((model.rangeOf (cell i).mark.strain).greatestRadius : ℝ)
+    rw [mark_eq, r_eq]
+    exact inRange.greatest_radius i
+  · change ((cell i).mark.strain, (cell i).mark.property) ∈ limits.marks
+    rw [mark_eq]
+    exact inRange.mark_mem i
+  · have := (le_abs_self _).trans (Finset.single_le_sum (f := fun i => |place i|)
+      (fun _ _ => abs_nonneg _) (Finset.mem_univ i))
+    change place i ≤ far
+    simp only [far]
+    linarith
+  · change (model.rangeOf (cell i).mark.strain).holdsLength → |(cell i).mark.divisionLength| ≤ far
+    rw [mark_eq]
+    exact fun holds => (inRange.divisionLength_le i holds).trans reach_le
+  · change ‖(cell i).mark.anchor‖ ≤ far
+    rw [mark_eq]
+    exact (inRange.anchor_le i).trans reach_le
+  · exact (congrFun (congrArg Mark.links (mark_eq i)) up).trans_le (inRange.links_le i up)
+  · have mass : next.biomass ≤ Real.pi * limits.thinnest ^ 2 *
+        (|next.biomass| / (Real.pi * limits.thinnest ^ 2)) := by
+      rw [mul_div_cancel₀ _ pos.ne']
+      exact le_abs_self _
+    refine mass.trans (mul_le_mul_of_nonneg_left ?_ pos.le)
+    simp only [far]
+    linarith
+
 end InRange
 
 variable {reach : ℝ} {now : model.Posture}

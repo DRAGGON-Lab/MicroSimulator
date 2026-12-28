@@ -544,6 +544,54 @@ theorem leaveFor_of_changes (draws : Draws model.names.Chance) {state : model.St
   | death => exact absurd rfl survives
   | _ => exact dite_eq_right fun divides => whole divides.1
 
+/-- A mark of which nothing is due stays as it is. -/
+private theorem changedMark_of_not (mark : Mark model.names) {due : model.Condition → Prop}
+    (none : ∀ kind, ¬ due kind) : model.changedMark mark due = mark := by
+  unfold changedMark tipsIn
+  simp only [none, nextOf_of_not fun _ => not_false, true_or, ite_true, ite_false]
+
+/-- **What an event leaves is in range**, whether or not the event is due. -/
+theorem InRange.leaveFor {limits : model.Limits} {reach : ℝ} {state : model.State}
+    (within : InRange limits reach state) (draws : Draws model.names.Chance) (i : state.alive)
+    (cause : model.Condition ⊕ model.names.Chance) :
+    ∃ far, InRange limits far (leaveFor draws state i cause) := by
+  cases cause with
+  | inr sort => exact ⟨_, InRange.chance (now := settled state) within i sort _⟩
+  | inl kind =>
+    refine ⟨reach, ?_⟩
+    have own (kind : model.Condition) : InRange limits reach
+        (state.change i (model.changedMark (state.cell i).mark (· = kind))) :=
+      within.of_cases i (draws.ofDivision i) _ rfl (within.orderly.change i _) rfl
+        (State.biomass_change _ _).le fun j => by
+          rcases State.cell_change i _ j with ⟨eq, _⟩ | eq
+          exacts [.inr (.inl eq), .inl ⟨j.2, eq⟩]
+    by_cases dies : kind = .death
+    · subst dies
+      refine within.of_cases i (draws.ofDivision i) (fun _ => False) rfl (within.orderly.remove i)
+        rfl ?_ fun j => .inl ⟨Finset.mem_of_mem_erase j.2, rfl⟩
+      change (state.remove i).biomass ≤ _
+      rw [State.biomass_remove]
+      exact sub_le_self _ (state.cell i).rest.B_pos.le
+    by_cases divides : kind.Divides ∧ 2 * (state.cell i).rest.r ≤ (state.cell i).pressed.l
+    swap
+    · have eq : Model.leaveFor draws state i (.inl kind) =
+          state.change i (model.changedMark (state.cell i).mark (· = kind)) := by
+        cases kind with
+        | death => exact absurd rfl dies
+        | _ => exact dite_eq_right divides
+      exact eq ▸ own kind
+    obtain ⟨divides, room⟩ := divides
+    rw [leaveFor_of_divides draws divides room]
+    refine within.of_cases i (draws.ofDivision i) (fun _ => False)
+      (changedMark_of_not _ fun _ => id).symm (within.orderly.divide _ _ _ _ _) rfl
+        (State.biomass_divide _ _ _ _ (within.orderly.pressed i) (within.orderly.isFresh i)).le
+          fun j => (divide_cases (within.orderly.pressed i) (draws.ofDivision i) rfl rfl
+            (fun _ => le_rfl) room ?_ j).imp_right .inr
+    dsimp only
+    congr 1
+    funext second
+    cases second <;> rfl
+
 /-- **An event that is due for one cause leaves what this cause does.** -/
 theorem leave_eq_leaveFor (draws : Draws model.names.Chance) {state : model.State}
     {i : state.alive} {cause : model.Condition ⊕ model.names.Chance}

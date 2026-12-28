@@ -8,6 +8,7 @@ public import MicroSimulator.Convergence.GivesWay
 public import MicroSimulator.Convergence.Snug
 public import MicroSimulator.Convergence.Grip
 public import MicroSimulator.Convergence.Stirring
+public import MicroSimulator.Convergence.Stocks
 public import MicroSimulator.Convergence.SignalLaws
 public import MicroSimulator.Convergence.Deposits
 public import MicroSimulator.Convergence.Hearing
@@ -69,12 +70,13 @@ steps of its cells alone approach its solution, in a device of any shape,
 
 `Moment` says when a run is near a state of the model at one moment, and that events respect it.
 `Excess` compares how far the cells of a run and those of the solution are past the causes of their
-events, and `Leg` follows a run from one event to the next. `Events` puts the stretches together.
-The runs of a document approach its history through any number of events, if this is clean,
-`Model.Runs.exists_near`. `Distribution` concludes that what is expected of the runs approaches what
-is expected of the model, `Model.Runs.tendsto_integral`, also for runs that draw in every step
-whether an event happens. `Theorem` says so of every document that passes the check, with nothing
-asked of it besides, `everyValidModelConverges`.
+events. `Stocks` shows that a run uses up no more of a species than there is, and `Leg` follows a
+run from one event to the next. `Events` puts the stretches together. The runs of a document
+approach its history through any number of events, if this is clean, `Model.Runs.exists_near`.
+`Distribution` concludes that what is expected of the runs approaches what is expected of the model,
+`Model.Runs.tendsto_integral`, also for runs that draw in every step whether an event happens.
+`Theorem` says so of every document that passes the check, with nothing asked of it besides,
+`everyValidModelConverges`.
 
 The errors of the solves are among those that have to go to zero. `Rounding` bounds what is left of
 them where the numbers of a run are stored to a fixed number of digits, and so how fine a grid and

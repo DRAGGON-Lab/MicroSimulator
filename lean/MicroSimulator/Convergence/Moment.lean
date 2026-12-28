@@ -255,6 +255,13 @@ noncomputable def near (limits : model.Limits) (start : model.State) : Filter (M
     (𝓝[statesInRange limits] start) ⊓ (comap (off · start.c) (𝓝 0) ⊓
       𝓟 {now | SameRadii now.state start ∧ now.state ∈ statesInRange limits}))
 
+/-- The colonies are in the range of the check. -/
+theorem eventually_inRange : ∀ᶠ now in near limits start, now.state ∈ statesInRange limits := by
+  have le : near limits start ≤
+      𝓟 {now | SameRadii now.state start ∧ now.state ∈ statesInRange limits} :=
+    inf_le_right.trans (inf_le_right.trans inf_le_right)
+  exact Filter.Eventually.mono (le (mem_principal_self _)) fun _ both => both.2
+
 /-- The errors are small. -/
 theorem eventually_d_lt {δ : ℝ} (δ_pos : 0 < δ) :
     ∀ᶠ now in near limits start, 0 < now.d ∧ now.d < δ :=
@@ -446,8 +453,7 @@ theorem exists_of_near (inRange : ∃ reach, InRange limits reach start) {P : Mo
     exact inRange
 
 /-- **An event carries near moments to near ones**, if it is not on an edge and the cell is due for
-one cause alone. A cell that divides needs the room, and the cells that are left need to be in the
-range of the check. -/
+one cause alone. A cell that divides needs the room. -/
 theorem eventually_leaving (draws : Draws model.names.Chance) (inRange : InRange limits reach start)
     (i : start.alive) {cause : model.Condition ⊕ model.names.Chance}
     (decided : ¬ IsOnEdge draws start i cause) (past : 0 ≤ excessOf draws start i cause)
@@ -456,8 +462,7 @@ theorem eventually_leaving (draws : Draws model.names.Chance) (inRange : InRange
     ∀ᶠ now in near limits start, ∀ here : ↑i ∈ now.state.alive,
       (∀ kind : model.Condition, cause = .inl kind → kind.Divides →
         2 * (now.state.cell ⟨i, here⟩).rest.r ≤ (now.state.cell ⟨i, here⟩).pressed.l) →
-      (now.leaving draws ⟨i, here⟩ cause).state ∈ statesInRange limits →
-        now.leaving draws ⟨i, here⟩ cause ∈ V := by
+      now.leaving draws ⟨i, here⟩ cause ∈ V := by
   classical
   let room (state : model.State) (here : ↑i ∈ state.alive) : Prop :=
     ∀ kind : model.Condition, cause = .inl kind → kind.Divides →
@@ -471,8 +476,9 @@ theorem eventually_leaving (draws : Draws model.names.Chance) (inRange : InRange
   have c_eq := c_leaveFor draws start i cause
   suffices tendsto : Tendsto f (near limits start ⊓ 𝓟 ready)
       (near limits (leaveFor draws start i cause)) by
-    filter_upwards [eventually_inf_principal.mp (tendsto V_mem)] with now into here room range
-    have inside : f now ∈ V := into ⟨here, room, range⟩
+    filter_upwards [eventually_inf_principal.mp (tendsto V_mem), eventually_inRange]
+      with now into ⟨_, range⟩ here room
+    have inside : f now ∈ V := into ⟨here, room, range.leaveFor draws _ cause⟩
     rwa [show f now = _ from dite_eq_left here] at inside
   have left : near limits start ⊓ 𝓟 ready ≤ near limits start := inf_le_left
   have ready_mem : ∀ᶠ now in near limits start ⊓ 𝓟 ready, now ∈ ready :=
