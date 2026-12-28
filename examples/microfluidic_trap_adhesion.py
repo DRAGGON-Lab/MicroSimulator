@@ -1,4 +1,4 @@
-"""Microfluidic trap with constitutive adhesin production and first-order decay."""
+# Microfluidic trap with constitutive adhesin production and first-order decay.
 
 import microsimulator as ms
 
