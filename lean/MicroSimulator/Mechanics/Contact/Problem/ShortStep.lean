@@ -131,9 +131,9 @@ structure IsBounded (colony : Colony ι l κ) (s : ι ⊕ l × Fin 3 → ℝ) (A
   /-- no row opens faster under the springs -/
   opening_le : ∀ j, |colony.opening s j| ≤ A
   /-- the velocity that a row gives a cell -/
-  moved_le : ∀ j b, ‖(colony.resistance b).moved ((colony.row j).force b)‖ ≤ A
+  moved_le : ∀ j b, ‖colony.moved b ((colony.row j).force b)‖ ≤ A
   /-- the angular velocity that it gives a cell -/
-  turned_le : ∀ j b, ‖(colony.resistance b).turned ((colony.row j).torque b)‖ ≤ A
+  turned_le : ∀ j b, ‖colony.turned b ((colony.row j).torque b)‖ ≤ A
   /-- the load that it puts on a cell -/
   lever_le : ∀ j b, |(colony.row j).lever b| ≤ A
   /-- the elongation follows the load -/

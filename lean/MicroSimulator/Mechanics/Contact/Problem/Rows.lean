@@ -24,7 +24,8 @@ together put
 
 on it, and the cell answers with the velocity `moved_b F_b + V_b` and the angular velocity
 `turned_b T_b + Ω_b`, where `V_b` and `Ω_b` are its motion without contact, and with a change of
-length at the rate `ρ_b f(load_b) - e_b (load_b - held_b)`.
+length at the rate `ρ_b f(load_b) - e_b (load_b - held_b)`. A cell that is held in place answers
+with no motion, but its length changes as that of any other.
 
 The rate at which a row opens is the power of its unit force and torque against the motion of the
 cells, less what their change of length closes. So the gap of a row after a substep of length `h`
@@ -319,6 +320,8 @@ structure Colony (ι l κ : Type*) where
   capacity : l → ℝ
   /-- what resists each cell -/
   resistance : κ → Resistance
+  /-- the cells that are held in place, which no force moves -/
+  fixed : κ → Bool
   /-- `V`, the velocity each cell has without contact -/
   V : κ → ℝ³
   /-- `Ω`, the angular velocity each cell has without contact -/
@@ -359,13 +362,53 @@ noncomputable def torque (b : κ) : ℝ³ :=
 noncomputable def load (b : κ) : ℝ :=
   max (∑ j, (colony.row j).lever b * g j) 0
 
+omit [Fintype ι] [Fintype l] in
+/-- **The velocity a force gives a cell**, zero for one that is held in place. -/
+noncomputable def moved (b : κ) : ℝ³ →ₗ[ℝ] ℝ³ :=
+  if colony.fixed b then 0 else (colony.resistance b).moved
+
+omit [Fintype ι] [Fintype l] in
+/-- **The angular velocity a torque gives a cell**, zero for one that is held in place. -/
+noncomputable def turned (b : κ) : ℝ³ →ₗ[ℝ] ℝ³ :=
+  if colony.fixed b then 0 else (colony.resistance b).turned
+
+omit [Fintype ι] [Fintype l] in
+/-- The motion that forces give the cells is symmetric in the forces. -/
+theorem inner_moved_comm (b : κ) (F G : ℝ³) :
+    ⟪F, colony.moved b G⟫ = ⟪G, colony.moved b F⟫ := by
+  unfold moved
+  split_ifs
+  exacts [by simp, inner_axial_comm]
+
+omit [Fintype ι] [Fintype l] in
+/-- And so is the turning that torques give them. -/
+theorem inner_turned_comm (b : κ) (F G : ℝ³) :
+    ⟪F, colony.turned b G⟫ = ⟪G, colony.turned b F⟫ := by
+  unfold turned
+  split_ifs
+  exacts [by simp, inner_axial_comm]
+
+omit [Fintype ι] [Fintype l] in
+/-- No force moves a cell against itself, whether the cell is held or not. -/
+theorem inner_moved_self_nonneg (b : κ) (F : ℝ³) : 0 ≤ ⟪F, colony.moved b F⟫ := by
+  unfold moved
+  split_ifs
+  exacts [by simp, (colony.resistance b).inner_moved_self_nonneg F]
+
+omit [Fintype ι] [Fintype l] in
+/-- And no torque turns it against itself. -/
+theorem inner_turned_self_nonneg (b : κ) (T : ℝ³) : 0 ≤ ⟪T, colony.turned b T⟫ := by
+  unfold turned
+  split_ifs
+  exacts [by simp, (colony.resistance b).inner_turned_self_nonneg T]
+
 /-- **The velocity of a cell** under the multipliers `g`. -/
 noncomputable def velocity (b : κ) : ℝ³ :=
-  (colony.resistance b).moved (colony.force g b) + colony.V b
+  colony.moved b (colony.force g b) + colony.V b
 
 /-- **The angular velocity of a cell** under the multipliers `g`. -/
 noncomputable def angularVelocity (b : κ) : ℝ³ :=
-  (colony.resistance b).turned (colony.torque g b) + colony.Ω b
+  colony.turned b (colony.torque g b) + colony.Ω b
 
 /-- **The rate at which a cell's length changes** under the multipliers `g`. -/
 noncomputable def lengthRate (b : κ) : ℝ :=
@@ -377,14 +420,14 @@ variable [Fintype κ]
 /-- **The separation**: the rate at which row `j` opens under a unit multiplier on row `k`. -/
 noncomputable def separation : Matrix (ι ⊕ l × Fin 3) (ι ⊕ l × Fin 3) ℝ :=
   Matrix.of fun j k => ∑ b,
-    (⟪(colony.row j).force b, (colony.resistance b).moved ((colony.row k).force b)⟫
-      + ⟪(colony.row j).torque b, (colony.resistance b).turned ((colony.row k).torque b)⟫)
+    (⟪(colony.row j).force b, colony.moved b ((colony.row k).force b)⟫
+      + ⟪(colony.row j).torque b, colony.turned b ((colony.row k).torque b)⟫)
 
 /-- A row of the separation, applied to the multipliers. -/
 theorem separation_mulVec (j : ι ⊕ l × Fin 3) :
     (colony.separation *ᵥ g) j = ∑ b,
-      (⟪(colony.row j).force b, (colony.resistance b).moved (colony.force g b)⟫
-        + ⟪(colony.row j).torque b, (colony.resistance b).turned (colony.torque g b)⟫) := by
+      (⟪(colony.row j).force b, colony.moved b (colony.force g b)⟫
+        + ⟪(colony.row j).torque b, colony.turned b (colony.torque g b)⟫) := by
   simp only [mulVec, dotProduct, separation, Matrix.of_apply, force, torque, map_sum, map_smul,
     inner_sum, real_inner_smul_right, Finset.sum_mul, ← Finset.sum_add_distrib]
   rw [Finset.sum_comm]
@@ -394,12 +437,12 @@ theorem separation_mulVec (j : ι ⊕ l × Fin 3) :
 torque against the motion they give it. -/
 theorem dotProduct_separation_mulVec :
     g' ⬝ᵥ colony.separation *ᵥ g = ∑ b,
-      (⟪colony.force g' b, (colony.resistance b).moved (colony.force g b)⟫
-        + ⟪colony.torque g' b, (colony.resistance b).turned (colony.torque g b)⟫) := by
-  have scattered : ∀ b, ⟪colony.force g' b, (colony.resistance b).moved (colony.force g b)⟫
-      + ⟪colony.torque g' b, (colony.resistance b).turned (colony.torque g b)⟫ =
-      ∑ j, g' j * (⟪(colony.row j).force b, (colony.resistance b).moved (colony.force g b)⟫
-        + ⟪(colony.row j).torque b, (colony.resistance b).turned (colony.torque g b)⟫) := by
+      (⟪colony.force g' b, colony.moved b (colony.force g b)⟫
+        + ⟪colony.torque g' b, colony.turned b (colony.torque g b)⟫) := by
+  have scattered : ∀ b, ⟪colony.force g' b, colony.moved b (colony.force g b)⟫
+      + ⟪colony.torque g' b, colony.turned b (colony.torque g b)⟫ =
+      ∑ j, g' j * (⟪(colony.row j).force b, colony.moved b (colony.force g b)⟫
+        + ⟪(colony.row j).torque b, colony.turned b (colony.torque g b)⟫) := by
     intro b
     rw [show colony.force g' b = ∑ j, g' j • (colony.row j).force b from rfl,
       show colony.torque g' b = ∑ j, g' j • (colony.row j).torque b from rfl,
@@ -413,7 +456,8 @@ omit [Fintype ι] [Fintype l] in
 /-- **The separation is symmetric.** -/
 theorem transpose_separation : colony.separationᵀ = colony.separation := by
   ext j k
-  exact Finset.sum_congr rfl fun b _ => congrArg₂ (· + ·) inner_axial_comm inner_axial_comm
+  exact Finset.sum_congr rfl fun b _ => congrArg₂ (· + ·)
+    (colony.inner_moved_comm b _ _) (colony.inner_turned_comm b _ _)
 
 omit [Fintype ι] [Fintype l] in
 /-- **Forces never bring the cells closer together**: the separation is positive semidefinite. -/
@@ -424,8 +468,7 @@ theorem posSemidef_separation [Finite ι] [Finite l] : colony.separation.PosSemi
     ((conjTranspose_eq_transpose_of_trivial _).trans colony.transpose_separation) fun g => ?_
   rw [star_trivial, dotProduct_separation_mulVec]
   exact Finset.sum_nonneg fun b _ =>
-    add_nonneg ((colony.resistance b).inner_moved_self_nonneg _)
-      ((colony.resistance b).inner_turned_self_nonneg _)
+    add_nonneg (colony.inner_moved_self_nonneg b _) (colony.inner_turned_self_nonneg b _)
 
 /-- **The contact problem of a colony.** The gap as the substep begins is the offset of each row
 and what the motion its cells have without contact opens. -/

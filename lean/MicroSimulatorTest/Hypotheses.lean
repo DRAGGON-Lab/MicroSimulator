@@ -303,6 +303,7 @@ noncomputable def againstWall : Colony Unit Unit Unit where
   hold _ := 1
   capacity _ := 1
   resistance _ := dragged
+  fixed _ := false
   V _ := 0
   Ω _ := 0
   ρ _ := 1
@@ -341,6 +342,7 @@ noncomputable def carried : Colony Empty Empty Unit where
   hold := Empty.elim
   capacity := Empty.elim
   resistance _ := dragged
+  fixed _ := false
   V _ := dragged.p
   Ω _ := 0
   ρ _ := 0
