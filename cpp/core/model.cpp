@@ -360,8 +360,8 @@ struct Model::Impl {
   [[nodiscard]] std::vector<PortFlow> port_flows(const SignalGridSpec& spec) const;
   // Each reservoir's concentrations as the model begins with them.
   void fill_reservoirs();
-  // The liquid each reservoir's overflow carries off per unit of time, and
-  // zero for one whose ports and feed balance to the accuracy of the flow.
+  // The liquid each reservoir's overflow carries off per unit of time: what
+  // its feed and its ports bring in beyond what they draw.
   // Throws ModelError for a step of `dt` that a reservoir cannot supply.
   [[nodiscard]] std::vector<double> reservoir_overflows(float dt) const;
   // Gives each reservoir what its feed and its ports carried over a step of
@@ -1742,9 +1742,9 @@ std::vector<double> Model::Impl::reservoir_overflows(float dt) const {
     const auto& reservoir = reservoirs[index];
     const auto feed = static_cast<double>(reservoir.feed_flow);
     const auto surplus = feed - drawn[index];
-    // What the flow solve's tolerance leaves of a balance is no overflow.
-    const auto accuracy = 1.0e-4 * (feed + moved[index]);
-    if (surplus < -accuracy) {
+    // Ports that balance do so to the flow solve's tolerance, so a deficit
+    // within this share of what they move is not refused.
+    if (surplus < -1.0e-4 * (feed + moved[index])) {
       throw ModelError("the ports of reservoir '" + reservoir.name +
                        "' draw more liquid than its feed and its other ports bring in");
     }
@@ -1752,7 +1752,7 @@ std::vector<double> Model::Impl::reservoir_overflows(float dt) const {
       throw ModelError("a step may take up to half of what reservoir '" + reservoir.name +
                        "' holds through its ports; shorten the step");
     }
-    overflows[index] = surplus > accuracy ? surplus : 0.0;
+    overflows[index] = std::max(surplus, 0.0);
   }
   return overflows;
 }
