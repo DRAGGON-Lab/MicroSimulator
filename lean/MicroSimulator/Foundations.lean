@@ -1,6 +1,7 @@
 module
 
 public import MicroSimulator.Foundations.Calculus
+public import MicroSimulator.Foundations.Coincidence
 public import MicroSimulator.Foundations.Compact
 public import MicroSimulator.Foundations.Coordinates
 public import MicroSimulator.Foundations.Hats
@@ -34,5 +35,6 @@ an error of the step before, and `Stages` that of one whose quantity jumps at ev
 `Windows` proves that the means of a quantity over short windows of time come near it, and `Hats`
 gives the weights of a state that goes along a line from the end of each block of time to the next.
 `StepDraws` proves that a process that draws in every step whether an event happens is one that
-draws once how long to wait for it.
+draws once how long to wait for it, and `Coincidence` that two events hardly ever come to one cell
+in the same short step.
 -/
