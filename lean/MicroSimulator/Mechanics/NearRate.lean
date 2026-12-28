@@ -1,15 +1,18 @@
 module
 
+public import MicroSimulator.Mechanics.Contact.Problem.Stopping /- IsStopped -/
 public import MicroSimulator.Mechanics.SpringRows /- ColonyLaw.colony, ColonyLaw.spring -/
 
 /-!
 # A short substep moves a colony at nearly its rate
 
 The multipliers of a substep are near the springs of its rows, by a multiple of the length of the
-substep and of the error of the solve (`Contact.Problem.ShortStep`), and the springs move the cells
-as the model says (`SpringRows`). The multiple depends on how stiff the contacts are and how fast
+substep, of that of the test by which its solve stops, and of how far its joints are past their
+strength (`Contact.Problem.Stopping`), and the springs move the cells as the model says
+(`SpringRows`). The multiple depends on how stiff the contacts are and how fast
 they open. This module bounds both for every colony of cells that are neither too thin nor too long
 and that lie within a region, so that one multiple serves them all, `ColonyLaw.exists_near_rate`.
+The force that a solve finds in a joint is near its tension, `ColonyLaw.exists_near_tension`.
 
 The bounds are those of the parts. A contact is no more compliant than its spring, but one that is
 deeper than what a substep closes is stiffer in proportion, so the depth has to have a bound, and it
@@ -659,12 +662,27 @@ private theorem exists_isBounded (law : ColonyLaw S) (thin_pos : 0 < thin)
       ((inv_anti₀ delay_pos (by linarith)).trans (floor now within b).2.2)
         (by positivity) (by positivity)).trans (by linarith)
 
-/-- **Multipliers solve a substep** of length `h` up to an error `δ`: they are within it of some
-whose gaps are in balance with them but for `δ`. A link that is pulled past its strength may so hold
-a little less than this, though its gap is not small. -/
+/-- **A solve of a substep** of length `h` stops at the multipliers `g`, for a test of the length
+`δ`. The joints between cells are loose in it. -/
 def Solves (law : ColonyLaw S) (now : ColonyNow S κ) {h : ℝ} (h_pos : 0 < h) (δ : ℝ)
     (g : Contact κ law ⊕ Group now × Fin 3 → ℝ) : Prop :=
-  ∃ g', (∀ j, |g j - g' j| ≤ δ) ∧ (law.colony now h_pos).problem.IsSolutionWithin g' δ
+  (law.colony now h_pos).IsStopped (fun group => group.isRight = true) g δ
+
+/-- **The joints hold** but for `ε`: none is pulled further past its strength than that. -/
+def Holds (law : ColonyLaw S) (now : ColonyNow S κ) (ε : ℝ) : Prop :=
+  ∀ b, law.contacts.past now.who now.place b ≤ ε
+
+omit [LinearOrder κ] in
+/-- So its tension is at most that much more than its strength. -/
+theorem Holds.tension_le {now : ColonyNow S κ} {ε : ℝ} (holds : law.Holds now ε)
+    (p : JoinOf fun b => (now.who b).2) :
+    (law.jointAt now p).tension (now.both p) ≤ (law.jointAt now p).strength + ε := by
+  have most := (Finset.le_sup' (fun j => if (now.who p.1.1).2.Joins (now.who j).2 then
+    (law.contacts.joint (now.who p.1.1).1 (now.who j).1).tension (now.place p.1.1, now.place j) -
+      (law.contacts.joint (now.who p.1.1).1 (now.who j).1).strength else -1)
+        (Finset.mem_univ p.1.2)).trans (holds p.1.1)
+  simp only [ite_eq_left p.2] at most
+  linarith
 
 /-- **How a cell moves** under the multipliers `g` of a substep of length `h`: its velocity, the
 turn of its axis, how fast its length at rest grows, and how fast its load presses it shorter. -/
@@ -679,17 +697,104 @@ noncomputable def rate (law : ColonyLaw S) (now : ColonyNow S κ) (b : κ) : ℝ
   (law.drifts now b, law.turns now b, law.grows now b, law.presses now b)
 
 /-- **The solves of a colony within a region give nearly the rate of the model**: how a cell moves
-in a substep of length `h` whose solve errs by `δ` differs from it by at most `A (h + δ)`. -/
+in a substep of length `h` differs from it by at most `A (h + δ + ε)`, if the solve stops by a test
+of the length `δ` and the joints hold but for `ε`. -/
 def IsNearRate (law : ColonyLaw S) (who : κ → S × Tips) (thin thick R : ℝ) (N : ℕ) (A : ℝ) : Prop :=
   ∀ now : ColonyNow S κ, now.who = who → now.IsWithin thin thick R N →
-    ∀ {h δ : ℝ} (h_pos : 0 < h), h ≤ 1 → 0 ≤ δ → ∀ {g : Contact κ law ⊕ Group now × Fin 3 → ℝ},
-      law.Solves now h_pos δ g → ∀ b,
-        ‖law.motion now h_pos g b - law.rate now b‖ ≤ A * (h + δ)
+    ∀ {h δ ε : ℝ} (h_pos : 0 < h), h ≤ 1 → 0 ≤ δ → 0 ≤ ε → law.Holds now ε →
+      ∀ {g : Contact κ law ⊕ Group now × Fin 3 → ℝ}, law.Solves now h_pos δ g → ∀ b,
+        ‖law.motion now h_pos g b - law.rate now b‖ ≤ A * (h + δ + ε)
+
+omit [Fintype κ] in
+/-- **A joint that is past its strength by `ε` has a spring that is short by `ε / k`** of what would
+hold it. -/
+private theorem norm_gap_sub_le (joint : JointLaw) (k_pos : 0 < joint.k) {ε : ℝ} (ε_nonneg : 0 ≤ ε)
+    {q : RodPlace ℝ³ × RodPlace ℝ³} (holds : joint.tension q ≤ joint.strength + ε) :
+    ‖JointLaw.gap q - joint.k⁻¹ • joint.force q‖ ≤ joint.k⁻¹ * ε := by
+  have inv_nonneg := (inv_pos.mpr k_pos).le
+  have split : JointLaw.gap q - joint.k⁻¹ • joint.force q =
+      joint.k⁻¹ • (joint.k • JointLaw.gap q - joint.force q) := by
+    rw [smul_sub, smul_smul, inv_mul_cancel₀ k_pos.ne', one_smul]
+  rw [split, norm_smul, Real.norm_of_nonneg inv_nonneg]
+  refine mul_le_mul_of_nonneg_left ?_ inv_nonneg
+  have size : ‖joint.k • JointLaw.gap q‖ = joint.tension q := by
+    rw [norm_smul, Real.norm_of_nonneg k_pos.le, JointLaw.tension]
+  rw [JointLaw.force]
+  rcases le_or_gt ‖joint.k • JointLaw.gap q‖ joint.strength with inside | outside
+  · rwa [heldInBall_eq inside, sub_self, norm_zero]
+  · have pos := joint.strength_nonneg.trans_lt outside
+    have share : joint.strength * ‖joint.k • JointLaw.gap q‖⁻¹ ≤ 1 :=
+      (mul_inv_le_iff₀ pos).mpr (by rw [one_mul]; exact outside.le)
+    rw [heldInBall, min_eq_right share]
+    generalize joint.k • JointLaw.gap q = v at *
+    have cut : v - (joint.strength * ‖v‖⁻¹) • v = (1 - joint.strength * ‖v‖⁻¹) • v := by module
+    rw [cut, norm_smul, Real.norm_of_nonneg (by linarith), sub_mul, one_mul,
+      inv_mul_cancel_right₀ pos.ne']
+    linarith
+
+omit [Fintype κ] in
+/-- The rows of a colony within a region push with bounds. -/
+private theorem row_le {now : ColonyNow S κ} {B : ℝ} {j : Contact κ law ⊕ Group now × Fin 3}
+    (within : IsRowWithin now (law.row now j) B) (b : κ) :
+    ‖(law.row now j).force b‖ ≤ B ∧ ‖(law.row now j).torque b‖ ≤ B := by
+  obtain ⟨force, ⟨arm, torque_eq, arm_le⟩, -⟩ := within b
+  refine ⟨force, ?_⟩
+  rw [torque_eq]
+  refine (norm_torqueOf_le _ _).trans ?_
+  rwa [(now.rod b).unit_p, one_mul]
+
+/-- **The multipliers at which a solve stops are near the springs of the model**, for all colonies
+within a region. -/
+private theorem exists_solves_near (law : ColonyLaw S) (thin_pos : 0 < thin)
+    (regular : law.contacts.IsRegular thin thick)
+    (answers : ∃ K, 0 ≤ K ∧ ∀ F F' : ℝ, 0 ≤ F → 0 ≤ F' →
+      |law.response F - law.response F'| ≤ K * |F - F'|)
+    (who : κ → S × Tips) (R : ℝ) (N : ℕ) :
+    ∃ C, 0 ≤ C ∧ ∀ now : ColonyNow S κ, now.who = who → now.IsWithin thin thick R N →
+      ∀ {h δ ε : ℝ} (h_pos : 0 < h), h ≤ 1 → 0 ≤ δ → 0 ≤ ε → law.Holds now ε →
+        ∀ {g : Contact κ law ⊕ Group now × Fin 3 → ℝ}, law.Solves now h_pos δ g →
+          ∀ j, |g j - law.spring now j| ≤ C * (h + δ + ε) := by
+  obtain ⟨A, A_nonneg, c₀, c₀_pos, bounded⟩ := exists_isBounded law thin_pos regular answers who R N
+  obtain ⟨B, B_nonneg, _, _, rows⟩ := exists_row_le law thin_pos who R N
+  obtain ⟨J, J_le⟩ := Finite.exists_le fun p : κ × κ =>
+    (law.contacts.joint (who p.1).1 (who p.2).1).k⁻¹
+  let n : ℝ := Fintype.card (Contact κ law ⊕ (κ × Bool ⊕ JoinOf fun b => (who b).2) × Fin 3)
+  have n_nonneg : 0 ≤ n := Nat.cast_nonneg _
+  let P := Colony.stoppingFactor n (Fintype.card κ) A B c₀
+  have P_nonneg : 0 ≤ P := by
+    simp only [P, Colony.stoppingFactor]
+    positivity
+  refine ⟨n * (A + |J| + P) / c₀ + c₀⁻¹, by positivity,
+    fun now same within h δ ε h_pos h_le δ_nonneg ε_nonneg holds g solution j => ?_⟩
+  subst same
+  have near := Colony.abs_sub_le_of_isStopped (bounded now rfl within h_pos h_le) c₀_pos
+    (fun j => row_le (rows now rfl within j).2) h_le solution δ_nonneg
+      (by positivity : 0 ≤ |J| * ε) (isSprings_spring h_pos) (by
+    rintro (e | p) loose axis
+    · exact absurd loose (by simp)
+    · have short := norm_gap_sub_le (law.jointAt now p) (law.joint_pos _ _) ε_nonneg
+        (holds.tension_le p)
+      have part := (PiLp.norm_apply_le _ axis).trans short
+      refine le_trans (le_of_eq_of_le ?_ part) (mul_le_mul_of_nonneg_right
+        ((J_le p.1).trans (le_abs_self J)) ε_nonneg)
+      change |JointLaw.gap (now.both p) axis + (law.jointAt now p).k⁻¹ *
+        -(law.jointAt now p).force (now.both p) axis| = |JointLaw.gap (now.both p) axis -
+          (law.jointAt now p).k⁻¹ * (law.jointAt now p).force (now.both p) axis|
+      rw [mul_neg, sub_eq_add_neg]) j
+  have first : h * A + |J| * ε + P * δ ≤ (A + |J| + P) * (h + δ + ε) := by
+    have J_nonneg := abs_nonneg J
+    nlinarith [mul_nonneg A_nonneg δ_nonneg, mul_nonneg A_nonneg ε_nonneg,
+      mul_nonneg J_nonneg h_pos.le, mul_nonneg J_nonneg δ_nonneg, mul_nonneg P_nonneg h_pos.le,
+      mul_nonneg P_nonneg ε_nonneg]
+  have second : δ ≤ h + δ + ε := by linarith
+  calc _ ≤ n * (h * A + |J| * ε + P * δ) / c₀ + c₀⁻¹ * δ := near
+    _ ≤ n * ((A + |J| + P) * (h + δ + ε)) / c₀ + c₀⁻¹ * (h + δ + ε) := by gcongr
+    _ = _ := by ring
 
 /-- **A short substep moves a colony at nearly the rate of the model.** For all colonies within a
-region there is one multiple of its length `h` and of the error `δ` of its solve that bounds how far
-off are the velocity of each cell, the turn of its axis, its growth under the load, and the rate at
-which this presses it shorter. -/
+region one multiple of its length `h`, of the length `δ` at which its solve stops, and of how far
+its joints are past their strength bounds how far off are the velocity of each cell, the turn of its
+axis, its growth under the load, and the rate at which this presses it shorter. -/
 theorem exists_near_rate (law : ColonyLaw S) (thin_pos : 0 < thin)
     (regular : law.contacts.IsRegular thin thick)
     (answers : ∃ K, 0 ≤ K ∧ ∀ F F' : ℝ, 0 ≤ F → 0 ≤ F' →
@@ -699,31 +804,29 @@ theorem exists_near_rate (law : ColonyLaw S) (thin_pos : 0 < thin)
   obtain ⟨A, A_nonneg, c₀, c₀_pos, bounded⟩ := exists_isBounded law thin_pos regular answers who R N
   obtain ⟨M, M_nonneg, motion⟩ := exists_motion_le law thin_pos regular who R N
   obtain ⟨m, m_nonneg, floor⟩ := exists_floor law thin_pos
+  obtain ⟨E, E_nonneg, solves⟩ := exists_solves_near law thin_pos regular answers who R N
   let n : ℝ := Fintype.card (Contact κ law ⊕ (κ × Bool ⊕ JoinOf fun b => (who b).2) × Fin 3)
   have n_nonneg : 0 ≤ n := Nat.cast_nonneg _
-  let C := n * (A * (n * (A + 1) / c₀ + 1))
+  let C := n * (A * E)
   have C_nonneg : 0 ≤ C := by positivity
   refine ⟨C + A * C + m * M, by positivity,
-    fun now same within h δ h_pos h_le δ_nonneg g solution b => ?_⟩
+    fun now same within h δ ε h_pos h_le δ_nonneg ε_nonneg holds g solution b => ?_⟩
   subst same
   have here := bounded now rfl within h_pos h_le
-  obtain ⟨g', beside, solution⟩ := solution
-  have near (j) : |g j - law.spring now j| ≤ n * (h * A + δ) / c₀ + δ :=
-    (abs_sub_le _ (g' j) _).trans ((add_le_add (beside j)
-      (Colony.abs_sub_le here c₀_pos solution (isSprings_spring h_pos) j)).trans_eq (add_comm _ _))
+  have near := solves now rfl within h_pos h_le δ_nonneg ε_nonneg holds solution
   obtain ⟨v, ω, growth, yielding⟩ := Colony.near_springs here near b
-  have total : 0 ≤ h + δ := by positivity
-  have error : n * (A * (n * (h * A + δ) / c₀ + δ)) ≤ C * (h + δ) := by
-    have : h * A + δ ≤ (A + 1) * (h + δ) := by nlinarith [mul_nonneg A_nonneg δ_nonneg]
-    have : δ ≤ h + δ := by linarith
-    calc n * (A * (n * (h * A + δ) / c₀ + δ)) ≤
-          n * (A * (n * ((A + 1) * (h + δ)) / c₀ + (h + δ))) := by gcongr
-      _ = C * (h + δ) := by simp only [C]; ring
-  have error' : A * (n * (A * (n * (h * A + δ) / c₀ + δ))) ≤ A * C * (h + δ) :=
+  have total : 0 ≤ h + δ + ε := by positivity
+  set D := E * (h + δ + ε) with D_def
+  change _ ≤ n * (A * D) at v
+  change _ ≤ n * (A * D) at ω
+  change _ ≤ A * (n * (A * D)) at growth
+  change _ ≤ A * (n * (A * D)) at yielding
+  have error : n * (A * D) ≤ C * (h + δ + ε) := le_of_eq (by simp only [D_def, C]; ring)
+  have error' : A * (n * (A * D)) ≤ A * C * (h + δ + ε) :=
     (mul_le_mul_of_nonneg_left error A_nonneg).trans_eq (by ring)
-  have AC_nonneg : 0 ≤ A * C * (h + δ) := by positivity
-  have mM_nonneg : 0 ≤ m * M * (h + δ) := by positivity
-  have C_total : 0 ≤ C * (h + δ) := by positivity
+  have AC_nonneg : 0 ≤ A * C * (h + δ + ε) := by positivity
+  have mM_nonneg : 0 ≤ m * M * (h + δ + ε) := by positivity
+  have C_total : 0 ≤ C * (h + δ + ε) := by positivity
   rw [velocity_spring] at v
   refine max_le (v.trans (error.trans (by linarith))) (max_le ?_ (max_le ?_ ?_))
   · change ‖torqueOf ((law.colony now h_pos).angularVelocity g b) (now.rod b).p -
@@ -744,13 +847,75 @@ theorem exists_near_rate (law : ColonyLaw S) (thin_pos : 0 < thin)
     have pressed := (motion now rfl within b).1
     have delay := (floor now within b).2.2
     have delay_nonneg := (inv_pos.mpr (law.delay_pos now b)).le
-    have small : h / law.delay now b * |law.presses now b| ≤ m * M * (h + δ) := by
+    have small : h / law.delay now b * |law.presses now b| ≤ m * M * (h + δ + ε) := by
       calc _ ≤ h * m * M := by
             rw [div_eq_mul_inv]
             gcongr
-        _ ≤ m * M * (h + δ) := by nlinarith [mul_nonneg (mul_nonneg m_nonneg M_nonneg) δ_nonneg]
+        _ ≤ m * M * (h + δ + ε) := by
+          nlinarith [mul_nonneg (mul_nonneg m_nonneg M_nonneg) δ_nonneg,
+            mul_nonneg (mul_nonneg m_nonneg M_nonneg) ε_nonneg]
     refine (abs_sub_le _ _ _).trans ((add_le_add (yielding.trans error')
       (late.trans small)).trans (by linarith))
+
+/-- **The force that a solve finds in a joint is nearly its tension**, by where the cells are, also
+past its strength. So where a run lets a joint go by the force of its solve, it does so where the
+model does, but for the length `h` of the substep and that of the test. -/
+theorem exists_near_tension (law : ColonyLaw S) (thin_pos : 0 < thin)
+    (regular : law.contacts.IsRegular thin thick)
+    (answers : ∃ K, 0 ≤ K ∧ ∀ F F' : ℝ, 0 ≤ F → 0 ≤ F' →
+      |law.response F - law.response F'| ≤ K * |F - F'|)
+    (who : κ → S × Tips) (R : ℝ) (N : ℕ) :
+    ∃ A, 0 ≤ A ∧ ∀ now : ColonyNow S κ, now.who = who → now.IsWithin thin thick R N →
+      ∀ {h δ : ℝ} (h_pos : 0 < h), h ≤ 1 → 0 ≤ δ → δ ≤ 1 → law.Holds now 1 →
+        ∀ {g : Contact κ law ⊕ Group now × Fin 3 → ℝ}, law.Solves now h_pos δ g →
+          ∀ p : JoinOf fun b => (now.who b).2,
+            |‖groupForce g (.inr p)‖ - (law.jointAt now p).tension (now.both p)| ≤
+              A * (h + δ) := by
+  obtain ⟨A, A_nonneg, c₀, c₀_pos, bounded⟩ := exists_isBounded law thin_pos regular answers who R N
+  obtain ⟨B, B_nonneg, _, _, rows⟩ := exists_row_le law thin_pos who R N
+  obtain ⟨E, E_nonneg, solves⟩ := exists_solves_near law thin_pos regular answers who R N
+  obtain ⟨J, J_le⟩ := Finite.exists_le fun p : κ × κ =>
+    (law.contacts.joint (who p.1).1 (who p.2).1).k
+  let n : ℝ := Fintype.card (Contact κ law ⊕ (κ × Bool ⊕ JoinOf fun b => (who b).2) × Fin 3)
+  have n_nonneg : 0 ≤ n := Nat.cast_nonneg _
+  let P := A + Fintype.card κ * (2 * (B + A * A) * (n * (A * (E * 3))))
+  have P_nonneg : 0 ≤ P := by positivity
+  refine ⟨|J| * (3 * (1 + P)), by positivity,
+    fun now same within h δ h_pos h_le δ_nonneg δ_le holds g solution p => ?_⟩
+  subst same
+  have near (j) : |g j - law.spring now j| ≤ E * 3 :=
+    (solves now rfl within h_pos h_le δ_nonneg zero_le_one holds solution j).trans
+      (mul_le_mul_of_nonneg_left (by linarith) E_nonneg)
+  have part (axis) := Colony.abs_offset_add_le (bounded now rfl within h_pos h_le)
+    (fun j => row_le (rows now rfl within j).2) solution near (group := .inr p) rfl axis
+  have k_pos := law.joint_pos (now.who p.1.1).1 (now.who p.1.2).1
+  have k_le : (law.jointAt now p).k ≤ |J| := (J_le p.1).trans (le_abs_self J)
+  set k := (law.jointAt now p).k
+  set v := JointLaw.gap (now.both p)
+  -- the spring of the joint, but for the test and the motion
+  have whole : ‖v + k⁻¹ • groupForce g (.inr p)‖ ≤ 3 * (δ + h * P) := by
+    have most_nonneg : 0 ≤ δ + h * P := by positivity
+    rw [EuclideanSpace.norm_eq]
+    refine Real.sqrt_le_iff.mpr ⟨by positivity, ?_⟩
+    have each (axis : Fin 3) :
+        ‖(v + k⁻¹ • groupForce g (.inr p)) axis‖ ^ 2 ≤ (δ + h * P) ^ 2 :=
+      pow_le_pow_left₀ (norm_nonneg _) (part axis) 2
+    rw [Fin.sum_univ_three]
+    nlinarith [each 0, each 1, each 2, sq_nonneg (δ + h * P)]
+  have scaled : k • (v + k⁻¹ • groupForce g (.inr p)) = groupForce g (.inr p) - -(k • v) := by
+    rw [smul_add, smul_smul, mul_inv_cancel₀ k_pos.ne', one_smul]
+    abel
+  have tension : (law.jointAt now p).tension (now.both p) = ‖-(k • v)‖ := by
+    rw [norm_neg, norm_smul, Real.norm_of_nonneg k_pos.le, JointLaw.tension]
+  rw [tension]
+  refine (abs_norm_sub_norm_le _ _).trans ?_
+  rw [← scaled, norm_smul, Real.norm_of_nonneg k_pos.le]
+  have total : δ + h * P ≤ (1 + P) * (h + δ) := by
+    nlinarith [mul_nonneg P_nonneg δ_nonneg, h_pos.le]
+  calc k * ‖v + k⁻¹ • groupForce g (.inr p)‖ ≤ |J| * (3 * ((1 + P) * (h + δ))) := by
+        gcongr
+        exact whole.trans (by linarith)
+    _ = _ := by ring
 
 end ColonyLaw
 

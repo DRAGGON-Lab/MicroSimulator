@@ -13,7 +13,7 @@ anew at each substep.
 
 `Model.colonyLaw` gives the law of forces of a document whose cells push, and `Model.nowOf` what a
 substep knows of its cells. `Model.IsSubstep` says when numbers of the cells follow from others by a
-substep whose solve errs by little, and `Model.IsAdvanced` when they do by a whole step.
+substep whose solve stops by a short test, and `Model.IsAdvanced` when they do by a whole step.
 -/
 
 @[expose] public section
@@ -73,9 +73,9 @@ noncomputable def nowOf (s : Sensed start) (φ : Spot start → ℝ³) (z : Numb
   crowd_nonneg i := model.crowding_nonneg _ i
   ρ_nonneg _ := le_max_right _ _
 
-/-- **The numbers `z'` follow from `z` by a substep** of length `h`, up to an error `d` of its
-solve and of the move. The numbers that no contact changes go on at the rates that they have where
-the step begins. -/
+/-- **The numbers `z'` follow from `z` by a substep** of length `h`, up to an error `d` of the test
+of its solve and of the move. The numbers that no contact changes go on at the rates that they have
+where the step begins. -/
 structure IsSubstep (pushes : model.mechanics.enabled) (s : Sensed start) (φ : Spot start → ℝ³)
     (d h : ℝ) (z z' : Number start → ℝ) : Prop where
   /-- the axes are unit vectors -/
@@ -97,9 +97,11 @@ structure IsSubstep (pushes : model.mechanics.enabled) (s : Sensed start) (φ : 
 
 /-- **A step advances the cells** from what they sense, `s`, where they read `φ`, to the numbers
 `z'`, up to an error `d`. Cells that push do so in substeps of the lengths `h`, each of which may
-read the flow anew. Others go on at the rates that they have. -/
+read the flow anew. No joint is past its strength where the step begins, but for the error, since a
+joint that is lets go where a step ends. Other cells go on at the rates that they have. -/
 def IsAdvanced (s : Sensed start) (φ : Spot start → ℝ³) (d Δt : ℝ) (z' : Number start → ℝ) : Prop :=
   if pushes : model.mechanics.enabled then
+    (∀ i, model.contacts.past (fun j => (start.cell j).mark.who) (placeOf s.2) i ≤ d) ∧
     ∃ (K : ℕ) (h : ℕ → ℝ) (Z : ℕ → Number start → ℝ) (ψ : ℕ → Spot start → ℝ³),
       Z 0 = s.2 ∧ Z K = z' ∧ ∑ k ∈ Finset.range K, h k = Δt ∧
         ∀ k < K, ‖ψ k - φ‖ ≤ d ∧ IsSubstep pushes s (ψ k) d (h k) (Z k) (Z (k + 1))

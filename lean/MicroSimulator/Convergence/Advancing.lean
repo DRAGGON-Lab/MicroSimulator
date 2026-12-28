@@ -560,13 +560,48 @@ where the solves do. -/
 private theorem IsSubstep.near_within {pushes : model.mechanics.enabled} {s : Sensed start}
     {φ : Spot start → ℝ³} {d h thin thick R A : ℝ} {N : ℕ} {z z' : Number start → ℝ}
     (step : IsSubstep pushes s φ d h z z') (d_nonneg : 0 ≤ d) (A_nonneg : 0 ≤ A) (h_le : h ≤ 1)
+    {ε : ℝ} (ε_nonneg : 0 ≤ ε) (holds : ∀ i, model.contacts.past
+      (fun j => (start.cell j).mark.who) (placeOf z) i ≤ ε)
     (near : (model.colonyLaw pushes).IsNearRate (fun i : start.alive => (start.cell i).mark.who)
       thin thick R N A)
     (within : (nowOf s φ z).IsWithin thin thick R N) :
-    ‖z' - z - h • slideOf s φ z‖ ≤ h * (2 * (A * (h + d)) + d) := by
+    ‖z' - z - h • slideOf s φ z‖ ≤ h * (2 * (A * (h + d + ε)) + d) := by
   have h_nonneg := step.solves.1.le
+  have places : placeOf z = (nowOf s φ z).place :=
+    funext fun j => (place_cellOf z j (step.unit j)).symm
+  rw [places] at holds
   exact step.near d_nonneg (by positivity) fun h_pos _ solution i =>
-    near (nowOf s φ z) rfl within h_pos h_le d_nonneg solution i
+    near (nowOf s φ z) rfl within h_pos h_le d_nonneg ε_nonneg holds solution i
+
+/-- **A joint is hardly further past its strength** where the cells have hardly moved. -/
+private theorem eventually_past_near (inRange : InRange limits reach start) (M : ℝ) {δ : ℝ}
+    (δ_pos : 0 < δ) :
+    ∃ ρ > 0, ∀ᶠ alike in 𝓝 (Alike.self inRange), ∀ z z' : Number start → ℝ, ‖z‖ ≤ M → ‖z'‖ ≤ M →
+      ‖z - z'‖ ≤ ρ → ∀ i,
+        model.contacts.past (fun j => (alike.state.cell j).mark.who)
+            (placeOf (start := alike.state) z) i ≤
+          model.contacts.past (fun j => (alike.state.cell j).mark.who)
+            (placeOf (start := alike.state) z') i + δ := by
+  have each (i : start.alive) := exists_eventually_steady
+    ((model.contacts.continuous_past (fun j => (start.cell j).mark.who) i).comp
+      (locallyLipschitz_placeOf (limits := limits) (reach := reach) (start := start)).continuous)
+        (Alike.self inRange) M δ_pos
+  choose ρ ρ_pos steady using each
+  obtain ⟨least, least_pos, least_le⟩ : ∃ least > 0, ∀ i, least ≤ ρ i := by
+    rcases isEmpty_or_nonempty start.alive with none | some
+    · exact ⟨1, one_pos, fun i => none.elim i⟩
+    · obtain ⟨i, least⟩ := Finite.exists_min ρ
+      exact ⟨ρ i, ρ_pos i, least⟩
+  refine ⟨least, least_pos, (eventually_all.mpr steady).mono fun alike steady z z' z_le z'_le close
+    i => ?_⟩
+  have M_nonneg := (norm_nonneg z).trans z_le
+  have near := steady i ((0, z) : Sensed start) (0, z') (max_le (by simpa) z_le)
+    (max_le (by simpa) z'_le) (max_le (by simpa using least_pos.le.trans (least_le i))
+      (close.trans (least_le i)))
+  have who_eq : (fun j => (alike.state.cell j).mark.who) =
+      fun j : start.alive => (start.cell j).mark.who := funext alike.who_eq
+  rw [who_eq]
+  exact sub_le_iff_le_add'.mp ((le_abs_self _).trans near)
 
 /-- **A substep moves the cells at nearly their rate**, for all colonies nearby. -/
 private theorem eventually_isSubstep_near (sound : model.isSound)
@@ -574,24 +609,28 @@ private theorem eventually_isSubstep_near (sound : model.isSound)
     (δ_pos : 0 < δ) :
     ∃ e > 0, ∀ᶠ alike in 𝓝 (Alike.self inRange), ∀ (s : Sensed start) (φ : Spot start → ℝ³)
       (z z' : Number start → ℝ) (d h : ℝ), ‖s‖ ≤ M → ‖φ‖ ≤ M → ‖z‖ ≤ M → 0 ≤ d → d ≤ e → h ≤ e →
+        (∀ i, model.contacts.past (fun j => (alike.state.cell j).mark.who)
+          (placeOf (start := alike.state) z) i ≤ e) →
         IsSubstep (start := alike.state) pushes s φ d h z z' →
           ‖z' - z - h • (slideOf (start := alike.state) s φ z : Number start → ℝ)‖ ≤ h * δ := by
   obtain ⟨R, N, within⟩ := exists_nowOf_isWithin sound inRange M
   obtain ⟨A, A_nonneg, near⟩ := ColonyLaw.exists_near_rate (model.colonyLaw pushes)
     limits.thinnest_pos (isRegular_of_isSound sound limits) model.exists_loadResponse_sub_le
       (fun i : start.alive => (start.cell i).mark.who) R N
-  refine ⟨min 1 (δ / (4 * A + 1)), by positivity, within.mono fun alike within => ?_⟩
+  refine ⟨min 1 (δ / (6 * A + 1)), by positivity, within.mono fun alike within => ?_⟩
   have who_eq : (fun i : start.alive => (start.cell i).mark.who) =
       fun i => (alike.state.cell i).mark.who := (funext alike.who_eq).symm
   rw [who_eq] at near
-  intro s φ z z' d h s_le φ_le z_le d_nonneg d_le h_le step
+  intro s φ z z' d h s_le φ_le z_le d_nonneg d_le h_le holds step
   have h_pos := step.solves.1
-  have moved := step.near_within d_nonneg A_nonneg (h_le.trans (min_le_left _ _)) near
+  have moved := step.near_within d_nonneg A_nonneg (h_le.trans (min_le_left _ _))
+    (by positivity) holds near
       (within s φ z s_le φ_le z_le step.unit step.long)
   refine moved.trans (mul_le_mul_of_nonneg_left ?_ h_pos.le)
-  have small : min 1 (δ / (4 * A + 1)) * (4 * A + 1) ≤ δ :=
+  have small : min 1 (δ / (6 * A + 1)) * (6 * A + 1) ≤ δ :=
     (le_div_iff₀ (by positivity)).mp (min_le_right _ _)
-  have := mul_le_mul_of_nonneg_left (add_le_add h_le d_le) A_nonneg
+  have := mul_le_mul_of_nonneg_left (add_le_add_left (add_le_add h_le d_le)
+    (min 1 (δ / (6 * A + 1)))) A_nonneg
   linarith
 
 /-- A step of a colony nearby advances it at nearly its own rate. -/
@@ -611,14 +650,19 @@ private theorem eventually_isAdvanced_near_own (sound : model.isSound)
     eventually_isSubstep_near sound pushes inRange (M + 1) (half_pos δ_pos)
   obtain ⟨V, speeds⟩ := exists_eventually_norm_le (locallyLipschitz_rateBy_alike (limits := limits)
     (reach := reach) (start := start) sound).continuous (Alike.self inRange) M
-  let ρ' := min ρ 1
-  refine ⟨min (min e ρ') (ρ' / (|V| + δ)), by positivity, ?_⟩
-  filter_upwards [slides, substeps, speeds] with alike slides substeps speeds
+  obtain ⟨ρ₀, ρ₀_pos, pasts⟩ := eventually_past_near inRange (M + 1) (half_pos e_pos)
+  let ρ' := min (min ρ ρ₀) 1
+  let e' := min (e / 2) ρ'
+  refine ⟨min e' (ρ' / (|V| + δ)), by positivity, ?_⟩
+  filter_upwards [slides, substeps, speeds, pasts] with alike slides substeps speeds pasts
   intro s φ z' d Δt s_le φ_le Δt_pos Δt_le d_le step
   rw [IsAdvanced, dite_eq_left pushes] at step
-  obtain ⟨K, h, Z, ψ, begins, ends, total, steps⟩ := step
-  have to_e := (min_le_left (min e ρ') (ρ' / (|V| + δ))).trans (min_le_left _ _)
-  have to_ρ := (min_le_left (min e ρ') (ρ' / (|V| + δ))).trans (min_le_right _ _)
+  obtain ⟨holds, K, h, Z, ψ, begins, ends, total, steps⟩ := step
+  have to_half := (min_le_left e' (ρ' / (|V| + δ))).trans (min_le_left _ _)
+  have to_e : min e' (ρ' / (|V| + δ)) ≤ e := to_half.trans (by linarith)
+  have to_ρ := (min_le_left e' (ρ' / (|V| + δ))).trans (min_le_right _ _)
+  have ρ'_le : ρ' ≤ ρ := (min_le_left _ _).trans (min_le_left _ _)
+  have ρ'_le₀ : ρ' ≤ ρ₀ := (min_le_left _ _).trans (min_le_right _ _)
   have short : Δt * (|V| + δ) ≤ ρ' :=
     (le_div_iff₀ (by positivity)).mp (Δt_le.trans (min_le_right _ _))
   have speed : ‖(rateBy (start := alike.state) s φ : Number start → ℝ)‖ ≤ V :=
@@ -642,9 +686,12 @@ private theorem eventually_isAdvanced_near_own (sound : model.isSound)
     have := norm_le_norm_add_norm_sub' (ψ k) φ
     linarith
   have solved := substeps s (ψ k) (Z k) (Z (k + 1)) d (h k) (by linarith) ψ_le z_le d_nonneg
-    (d_le.trans to_e) (h_le.trans (Δt_le.trans to_e)) substep
+    (d_le.trans to_e) (h_le.trans (Δt_le.trans to_e)) (fun i => by
+      have more := pasts (Z k) s.2 z_le ((norm_snd_le s).trans (by linarith))
+        (close.trans ρ'_le₀) i
+      linarith [holds i, d_le.trans to_half]) substep
   have apart := slides s φ (ψ k) (Z k) (by linarith) (by linarith) ψ_le z_le
-    (reads.trans (d_le.trans (to_ρ.trans (min_le_left _ _)))) (close.trans (min_le_left _ _))
+    (reads.trans (d_le.trans (to_ρ.trans ρ'_le))) (close.trans ρ'_le)
   rw [rate_eq] at apart
   generalize (slideOf (start := alike.state) s (ψ k) (Z k) : Number start → ℝ) = v₁ at solved apart
   have split : Z (k + 1) - Z k - h k • v = (Z (k + 1) - Z k - h k • v₁) + h k • (v₁ - v) := by

@@ -169,24 +169,25 @@ theorem abs_load_sub_le {D : ℝ} (lever_le : ∀ j b, |(colony.row j).lever b| 
   rw [← mul_sub, abs_mul]
   exact mul_le_mul (lever_le j b) (near j) (abs_nonneg _) ((abs_nonneg _).trans (lever_le j b))
 
-/-- **The cells move nearly as the springs would move them.** Where the multipliers are within `D`
-of the springs, the velocity and the angular velocity of a cell are within `n A D` of what the
-springs make them, for `n` rows, and the rates at which it grows and yields within `n A² D`. -/
-theorem near_springs {D : ℝ} (bounded : colony.IsBounded s A c₀) (near : ∀ j, |g j - s j| ≤ D)
-    (b : κ) :
-    ‖colony.velocity g b - colony.velocity s b‖ ≤ Fintype.card (ι ⊕ l × Fin 3) * (A * D) ∧
-      ‖colony.angularVelocity g b - colony.angularVelocity s b‖ ≤
+/-- **Near multipliers move the cells alike**, and so cells move nearly as the springs would move
+them. Where two sets of multipliers are within `D` of each other, they give a cell velocities and
+angular velocities within `n A D`, for `n` rows, and rates of growing and yielding within
+`n A² D`. -/
+theorem near_springs {g' : ι ⊕ l × Fin 3 → ℝ} {D : ℝ} (bounded : colony.IsBounded s A c₀)
+    (near : ∀ j, |g j - g' j| ≤ D) (b : κ) :
+    ‖colony.velocity g b - colony.velocity g' b‖ ≤ Fintype.card (ι ⊕ l × Fin 3) * (A * D) ∧
+      ‖colony.angularVelocity g b - colony.angularVelocity g' b‖ ≤
         Fintype.card (ι ⊕ l × Fin 3) * (A * D) ∧
-      |colony.ρ b * colony.f b (colony.load g b) - colony.ρ b * colony.f b (colony.load s b)| ≤
+      |colony.ρ b * colony.f b (colony.load g b) - colony.ρ b * colony.f b (colony.load g' b)| ≤
         A * (Fintype.card (ι ⊕ l × Fin 3) * (A * D)) ∧
       |colony.elastic b * (colony.load g b - colony.held b) -
-        colony.elastic b * (colony.load s b - colony.held b)| ≤
+        colony.elastic b * (colony.load g' b - colony.held b)| ≤
           A * (Fintype.card (ι ⊕ l × Fin 3) * (A * D)) := by
   have loads := abs_load_sub_le bounded.lever_le near b
   have A_nonneg : 0 ≤ A := (colony.elastic_nonneg b).trans (bounded.elastic_le b)
   have motion (M : ℝ³ →ₗ[ℝ] ℝ³) (part : ι ⊕ l × Fin 3 → ℝ³) (V : ℝ³)
       (part_le : ∀ j, ‖M (part j)‖ ≤ A) :
-      ‖M (∑ j, g j • part j) + V - (M (∑ j, s j • part j) + V)‖ ≤
+      ‖M (∑ j, g j • part j) + V - (M (∑ j, g' j • part j) + V)‖ ≤
         Fintype.card (ι ⊕ l × Fin 3) * (A * D) := by
     rw [add_sub_add_right_eq_sub, ← map_sub, ← Finset.sum_sub_distrib, map_sum]
     refine (norm_sum_le _ _).trans ((Finset.sum_le_card_nsmul _ _ (A * D) fun j _ => ?_).trans_eq

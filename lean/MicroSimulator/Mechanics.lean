@@ -21,6 +21,7 @@ public import MicroSimulator.Mechanics.Contact.Problem.Limits
 public import MicroSimulator.Mechanics.Contact.Problem.Rows
 public import MicroSimulator.Mechanics.Contact.Problem.Substep
 public import MicroSimulator.Mechanics.Contact.Problem.ShortStep
+public import MicroSimulator.Mechanics.Contact.Problem.Stopping
 public import MicroSimulator.Mechanics.Contact.Force.ColonyForce
 public import MicroSimulator.Mechanics.Contact.Force.Touch
 public import MicroSimulator.Mechanics.Contact.Force.Surface
@@ -61,6 +62,8 @@ velocity, and `PushedCell` that the motion of a cell that is pushed has no jump.
 so of all the cells of a colony at once, and bounds how fast they move. `HoldingBack` says it of
 what those cells do to the fluid. `TwoLengths` shows that a length set by the load of the same
 instant can have two values. `ShortStep` proves that the forces of a short substep are near those of
-springs, and `Convergence` that the places the substeps find approach those of the model between
-events.
+springs, `Stopping` that the test by which a solve stops is enough for this, and `Convergence` that
+the places the substeps find approach those of the model between events. `SpringRows` states the
+contact problem of a whole colony, and `NearRate` bounds how far a substep of it is from the rate of
+the model.
 -/

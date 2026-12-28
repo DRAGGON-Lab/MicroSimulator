@@ -181,8 +181,8 @@ namespace ContactProblem
 variable {κ : Type*} [Fintype ι] [Fintype l] [Fintype κ]
   {problem : ContactProblem (ι ⊕ l × Fin 3) κ} {g : ι ⊕ l × Fin 3 → ℝ}
 
-/-- Work over the rows is work over the contacts and over the groups. -/
-private theorem work_eq (G d : ι ⊕ l × Fin 3 → ℝ) :
+/-- **Work over the rows is work over the contacts and over the groups.** -/
+theorem work_eq (G d : ι ⊕ l × Fin 3 → ℝ) :
     G ⬝ᵥ d = ∑ j, G (.inl j) * d (.inl j) + ∑ group, ⟪groupForce G group, groupForce d group⟫ := by
   simp only [dotProduct, Fintype.sum_sum_type, Fintype.sum_prod_type, groupForce,
     PiLp.inner_apply, RCLike.inner_apply, conj_trivial]
