@@ -14,6 +14,7 @@ public import MicroSimulator.Convergence.Deposits
 public import MicroSimulator.Convergence.Hearing
 public import MicroSimulator.Convergence.Substeps
 public import MicroSimulator.Convergence.Record
+public import MicroSimulator.Convergence.Tested
 public import MicroSimulator.Convergence.SameRadii
 public import MicroSimulator.Convergence.Advancing
 public import MicroSimulator.Convergence.NearColony
@@ -80,7 +81,9 @@ do the expected values of an engine that draws the events of each step by rules 
 `Model.Runs.tendsto_integral_lawAfter`. `Theorem` says so of every document that passes the check,
 with nothing asked of it besides, `everyValidModelConverges`.
 
-The errors of the solves are among those that have to go to zero. `Rounding` bounds what is left of
-them where the numbers of a run are stored to a fixed number of digits, and so how fine a grid and
-how short a step such a run can use, `Model.Record.sum_abs_residual_round_le`.
+The errors of the solves are among those that have to go to zero. `Tested` shows that a tolerance on
+each solve of the flow is enough for this, on every fine grid, `Model.exists_tested_le`. `Rounding`
+bounds what is left of them where the numbers of a run are stored to a fixed number of digits, and
+so how fine a grid and how short a step such a run can use,
+`Model.Record.sum_abs_residual_round_le`.
 -/

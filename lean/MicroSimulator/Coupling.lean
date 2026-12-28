@@ -12,6 +12,7 @@ public import MicroSimulator.Coupling.Exchange.LaggedFlow
 public import MicroSimulator.Coupling.Exchange.ShallowLag
 public import MicroSimulator.Coupling.Exchange.EitherFlow
 public import MicroSimulator.Coupling.Exchange.KeptSolve
+public import MicroSimulator.Coupling.Exchange.TestedSolve
 public import MicroSimulator.Coupling.Exchange.MadeBy
 public import MicroSimulator.Coupling.Exchange.Spread
 public import MicroSimulator.Coupling.Exchange.SpreadMeans
@@ -101,7 +102,9 @@ corners approaches what those of the model read, and `Exchange.SiteWeights` that
 which they do are near those of the model. `Exchange.Lag` bounds the work of what the cells do by a
 velocity of the solve before, and `Exchange.LaggedFlow` proves that a solve forgets a share of that
 error. `Exchange.ShallowLag` proves the same of the shallow solver, and `Exchange.EitherFlow` states
-the two as one. `Exchange.KeptSolve` bounds a solve that has the drag of other cells. By these,
+the two as one. `Exchange.KeptSolve` bounds a solve that has the drag of other cells, and
+`Exchange.TestedSolve` shows that a tolerance on each solve of a flow keeps all of its errors small.
+By these,
 `Colony.StirredFlow` proves that a colony converges together with a flow that it stirs around
 corners, and `Colony.SettledFlow` how soon the solves of such a run find what enters through each
 port. `Exchange.MadeBy` proves that what cells make of a signal and take up of it changes little in
