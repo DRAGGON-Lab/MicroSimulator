@@ -274,9 +274,7 @@ def test_a_cell_takes_nothing_from_an_empty_site(backend: BackendKind) -> None:
         pytest.skip("backend unavailable")
     spec = _line_spec()
     spec.diffusion = [0.0]
-    simulation, cell_id = _feeding_cell(
-        spec, [0.0, 1.0, 0.0], Vec3(1.0, 0.0, 0.0), backend, 1.0
-    )
+    simulation, cell_id = _feeding_cell(spec, [0.0, 1.0, 0.0], Vec3(1.0, 0.0, 0.0), backend, 1.0)
     simulation.step(0.5)
     # The middle site weighs 0.64 and is all the cell reads.
     amount = 0.5 * 0.64 / 1.64
@@ -285,7 +283,7 @@ def test_a_cell_takes_nothing_from_an_empty_site(backend: BackendKind) -> None:
 
 
 @pytest.mark.parametrize("backend", list(BackendKind))
-def test_a_cell_does_not_feed_through_a_wall(backend: BackendKind) -> None:
+def test_a_cell_feeds_on_all_the_fluid_it_reaches(backend: BackendKind) -> None:
     """A wall one site thick is thinner than a cell's reach on this grid."""
 
     if not backend_available(backend):
@@ -298,8 +296,8 @@ def test_a_cell_does_not_feed_through_a_wall(backend: BackendKind) -> None:
     simulation, _ = _feeding_cell(spec, levels, Vec3(1.5, 0.0, 0.0), backend, 0.1)
     simulation.step(0.5)
     after = simulation.signal_levels
-    assert after[7] < 1.0
-    assert after[8:] == levels[8:]
+    assert after[7] < after[9] < 1.0
+    assert after[8] == 0.0
 
 
 def test_a_source_below_the_field_noise_commits_a_converged_step() -> None:
@@ -834,3 +832,40 @@ def test_streams_in_a_straight_channel_mix_at_the_rate_diffusion_sets(
     assert math.isclose(measured, continuum, rel_tol=0.04)
     # The streams are still far from blended where the rate is measured.
     assert amplitude(60) > 0.5
+
+
+# A wall one site thick, thinner than a cell's tent, parts two channels up to an
+# open end. A cell slides along it past the end. The share of what it releases
+# that lands beyond the wall follows its place without a jump.
+@pytest.mark.parametrize("backend", list(BackendKind))
+def test_what_a_cell_reaches_past_a_wall_changes_without_a_jump(backend: BackendKind) -> None:
+    if not backend_available(backend):
+        pytest.skip(f"{backend.name} backend is unavailable")
+    h, along, across = 0.25, 48, 16
+    spec = SignalGridSpec()
+    shape = GridShape()
+    shape.x, shape.y, shape.z = along, across, 1
+    spec.shape, spec.signal_count, spec.diffusion = shape, 1, [0.0]
+    spec.spacing = Vec3(h, h, h)
+    wall = across // 2
+    spec.obstacles = [
+        int(y == wall and x < along // 2) for x in range(along) for y in range(across)
+    ]
+
+    def beyond(x: float) -> float:
+        simulation = Simulation(backend)
+        simulation.configure_signal_grid(spec, [0.0] * spec.level_count)
+        simulation.set_rate_plan(
+            RatePlan(0, 1, [_instruction(RateOp.CONSTANT, value=1.0)], [], [0])
+        )
+        cell = CellInit()
+        cell.position, cell.growth_rate = Vec3(x, (wall - 1) * h, 0), 0
+        simulation.add_cell(cell)
+        simulation.step(0.01)
+        levels = np.asarray(simulation.signal_levels).reshape(along, across)
+        return float(levels[:, wall + 1 :].sum() / levels.sum())
+
+    # From where the tent ends short of the opening to where the wall is behind.
+    shares = [beyond(x) for x in np.linspace(3.5, 8.0, 46)]
+    assert all(share > 0 for share in shares)
+    assert max(abs(after - before) for before, after in pairwise(shares)) < 0.02

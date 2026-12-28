@@ -30,7 +30,9 @@ Profile = NDArray[np.float64]
 
 
 @pytest.mark.parametrize("backend", list(BackendKind))
-def test_sampling_and_scatter_do_not_bridge_disconnected_corners(backend: BackendKind) -> None:
+def test_release_bridges_corners_and_sampling_does_not(
+    backend: BackendKind,
+) -> None:
     if not backend_available(backend):
         pytest.skip("backend unavailable")
     spec = SignalGridSpec()
@@ -52,7 +54,10 @@ def test_sampling_and_scatter_do_not_bridge_disconnected_corners(backend: Backen
     cell.position, cell.growth_rate = position, 0
     simulation.add_cell(cell)
     simulation.step(0.25)
-    assert simulation.signal_levels == [2.25, 0, 0, 50]
+    near, *walls, far = simulation.signal_levels
+    assert walls == [0, 0]
+    assert near - 2 > far - 50 > 0
+    assert math.isclose((near - 2) + (far - 50), 0.25, rel_tol=1e-4)
 
 
 # The error of a decaying wave carried down a channel of n sites whose

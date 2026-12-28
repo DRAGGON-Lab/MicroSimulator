@@ -3,7 +3,7 @@
 // The work runs in five passes over two index spaces:
 //
 //   1. weigh_cells (per cell): the cell's box and the weights of its
-//      tent over the box, restricted to one connected fluid region.
+//      tent over the fluid sites of the box.
 //   2. count_site_cells (per cell): how many cells reach each site.
 //   3. scan_blocks and scan_add of scan.metal (per site): the inclusive
 //      prefix sum of the counts, which gives each site its range of
@@ -59,10 +59,9 @@ static CellBox cell_box(constant CellWeightGrid& grid, float4 center) {
   return box;
 }
 
-// The box and weights of one cell, which sum to its share. Where the grid has
-// obstacles, only the face-connected fluid region holding the strongest
-// weight carries weight: corner contact is not fluid, and a cell does not
-// reach through a wall. All weights are zero where the box holds no fluid.
+// The box and weights of one cell, which sum to its share. Every fluid site
+// of the box carries weight, so the weights follow the cell without a jump.
+// All are zero where the box holds no fluid.
 kernel void weigh_cells(device const float4* centers [[buffer(0)]],
                         device const uchar* solid [[buffer(1)]],
                         device CellBox* boxes [[buffer(2)]], device float* weights [[buffer(3)]],
@@ -83,8 +82,7 @@ kernel void weigh_cells(device const float4* centers [[buffer(0)]],
   uint ey = box.extent.y;
   uint ez = box.extent.z;
   float3 radius = max(float3(center.w), grid.least_radius.xyz);
-  float strongest = 0.0f;
-  uint seed = 0u;
+  float total = 0.0f;
   for (uint ix = 0u; ix < ex; ++ix) {
     float wx = axis_weight(box.lower.x + ix, grid.origin.x, grid.spacing.x, center.x, radius.x);
     for (uint iy = 0u; iy < ey; ++iy) {
@@ -98,49 +96,12 @@ kernel void weigh_cells(device const float4* centers [[buffer(0)]],
           weight = 0.0f;
         }
         block[local] = weight;
-        if (weight > strongest) {
-          strongest = weight;
-          seed = local;
-        }
+        total += weight;
       }
     }
   }
-  if (!(strongest > 0.0f)) {
+  if (!(total > 0.0f)) {
     return;
-  }
-  if (grid.has_obstacles != 0u) {
-    // A negative weight marks a site reached from the seed. Sweeps repeat
-    // until one reaches no new site.
-    uint plane = ey * ez;
-    block[seed] = -block[seed];
-    bool changed = true;
-    while (changed) {
-      changed = false;
-      for (uint local = 0u; local < box.extent.w; ++local) {
-        if (!(block[local] > 0.0f)) {
-          continue;
-        }
-        uint ix = local / plane;
-        uint iy = (local / ez) % ey;
-        uint iz = local % ez;
-        bool reached =
-            (ix > 0u && block[local - plane] < 0.0f) ||
-            (ix + 1u < ex && block[local + plane] < 0.0f) ||
-            (iy > 0u && block[local - ez] < 0.0f) || (iy + 1u < ey && block[local + ez] < 0.0f) ||
-            (iz > 0u && block[local - 1u] < 0.0f) || (iz + 1u < ez && block[local + 1u] < 0.0f);
-        if (reached) {
-          block[local] = -block[local];
-          changed = true;
-        }
-      }
-    }
-    for (uint local = 0u; local < box.extent.w; ++local) {
-      block[local] = block[local] < 0.0f ? -block[local] : 0.0f;
-    }
-  }
-  float total = 0.0f;
-  for (uint local = 0u; local < box.extent.w; ++local) {
-    total += block[local];
   }
   for (uint local = 0u; local < box.extent.w; ++local) {
     block[local] *= shares[cell] / total;

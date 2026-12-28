@@ -26,9 +26,7 @@ namespace microsimulator::detail {
 class CellWeights {
  public:
   // Weighs every cell of a plan, where `solid` holds one flag per site of a
-  // grid with obstacles. Where the grid has obstacles, only the face-connected
-  // fluid region holding a cell's strongest weight carries weight: corner
-  // contact is not fluid, and a cell does not reach through a wall.
+  // grid with obstacles. Solid sites carry no weight.
   CellWeights(const CellWeightPlan& plan, std::span<const std::uint8_t> solid);
 
   // Calls body(site, weight) for every site that `cell` reaches, in

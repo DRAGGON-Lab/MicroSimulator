@@ -94,10 +94,9 @@ __device__ device::CellBox cell_box(const device::CellWeightGrid& grid, float4 c
   return box;
 }
 
-// The box and weights of one cell, which sum to its share. Where the grid
-// has obstacles, only the face-connected fluid region holding the strongest
-// weight carries weight: corner contact is not fluid, and a cell does not
-// reach through a wall. All weights are zero where the box holds no fluid.
+// The box and weights of one cell, which sum to its share. Every fluid site
+// of the box carries weight, so the weights follow the cell without a jump.
+// All are zero where the box holds no fluid.
 __global__ void weigh_cells(device::CellWeightGrid grid, const float4* centers, const float* shares,
                             const unsigned char* solid, device::CellBox* boxes, float* weights) {
   const auto cell = element_index();
@@ -115,8 +114,7 @@ __global__ void weigh_cells(device::CellWeightGrid grid, const float4* centers, 
   const unsigned int ey = box.extent.y;
   const unsigned int ez = box.extent.z;
   const float3 radius = tent_radii(grid, center);
-  float strongest = 0.0f;
-  unsigned int seed = 0;
+  float total = 0.0f;
   for (unsigned int ix = 0; ix < ex; ++ix) {
     const float wx =
         axis_weight(box.lower.x + ix, grid.origin.x, grid.spacing.x, center.x, radius.x);
@@ -131,49 +129,12 @@ __global__ void weigh_cells(device::CellWeightGrid grid, const float4* centers, 
           weight = 0.0f;
         }
         block[local] = weight;
-        if (weight > strongest) {
-          strongest = weight;
-          seed = local;
-        }
+        total += weight;
       }
     }
   }
-  if (!(strongest > 0.0f)) {
+  if (!(total > 0.0f)) {
     return;
-  }
-  if (grid.has_obstacles != 0) {
-    // A negative weight marks a site reached from the seed. Sweeps repeat
-    // until one reaches no new site.
-    const unsigned int plane = ey * ez;
-    block[seed] = -block[seed];
-    bool changed = true;
-    while (changed) {
-      changed = false;
-      for (unsigned int local = 0; local < box.extent.w; ++local) {
-        if (!(block[local] > 0.0f)) {
-          continue;
-        }
-        const unsigned int ix = local / plane;
-        const unsigned int iy = (local / ez) % ey;
-        const unsigned int iz = local % ez;
-        const bool reached =
-            (ix > 0 && block[local - plane] < 0.0f) ||
-            (ix + 1 < ex && block[local + plane] < 0.0f) || (iy > 0 && block[local - ez] < 0.0f) ||
-            (iy + 1 < ey && block[local + ez] < 0.0f) || (iz > 0 && block[local - 1] < 0.0f) ||
-            (iz + 1 < ez && block[local + 1] < 0.0f);
-        if (reached) {
-          block[local] = -block[local];
-          changed = true;
-        }
-      }
-    }
-    for (unsigned int local = 0; local < box.extent.w; ++local) {
-      block[local] = block[local] < 0.0f ? -block[local] : 0.0f;
-    }
-  }
-  float total = 0.0f;
-  for (unsigned int local = 0; local < box.extent.w; ++local) {
-    total += block[local];
   }
   for (unsigned int local = 0; local < box.extent.w; ++local) {
     block[local] *= shares[cell] / total;

@@ -135,8 +135,9 @@ void test_conservation_and_truncation() {
   require_conserved(spec, cells, deposit, inside);
 }
 
-// A wall across the grid keeps a cell's biomass on its own side.
-void test_wall_separates_support() {
+// A cell spreads over all the fluid its tent reaches, also past a thin wall,
+// and leaves nothing in the wall.
+void test_wall_within_support() {
   auto spec = box(20, 12, 1);
   spec.obstacles.assign(spec.site_count(), 0);
   for (std::uint32_t y = 0; y < spec.shape.y; ++y) {
@@ -149,11 +150,12 @@ void test_wall_separates_support() {
   cells.radii = {0.5F};
   Simulation simulation({.backend = microsimulator::Backend::cpu()});
   const auto deposit = simulation.deposit_biomass(spec, cells);
-  for (std::uint32_t x = 10; x < spec.shape.x; ++x) {
-    for (std::uint32_t y = 0; y < spec.shape.y; ++y) {
-      require(deposit.density[site(spec, x, y, 0)] == 0.0F, "no biomass past the wall");
-    }
+  for (std::uint32_t y = 0; y < spec.shape.y; ++y) {
+    require(deposit.density[site(spec, 10, y, 0)] == 0.0F, "no biomass in the wall");
   }
+  const auto beside = deposit.density[site(spec, 9, spec.shape.y / 2, 0)];
+  const auto past = deposit.density[site(spec, 11, spec.shape.y / 2, 0)];
+  require(past > 0.0F && past < beside, "less biomass past the wall than beside the cell");
   require_close(total(deposit.density, 0, spec.site_count()), biomass(2.0F, 0.5F), 1.0e-5,
                 "conservation beside a wall");
 }
@@ -512,7 +514,7 @@ void require_close_cell_contacts(const microsimulator::ContactGraph& actual,
 
 int main() {
   test_conservation_and_truncation();
-  test_wall_separates_support();
+  test_wall_within_support();
   microsimulator::test::for_each_backend_device(test_no_fluid_in_reach);
 
   microsimulator::set_cpu_thread_count(1);

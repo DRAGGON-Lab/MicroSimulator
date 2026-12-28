@@ -82,18 +82,15 @@ CellBox cell_box(const CellWeightGrid& grid, const device::float4& center) {
 }
 
 // Fills `block` with the weights of a cell over its box, summing to `share`.
-// Where the grid has obstacles, only the face-connected fluid region holding
-// the strongest weight carries weight: corner contact is not fluid, and
-// a cell does not reach through a wall. All weights are zero where the box
-// holds no fluid.
+// Every fluid site of the box carries weight, so the weights follow the cell
+// without a jump. All are zero where the box holds no fluid.
 void cell_weights(const CellWeightGrid& grid, const device::float4& center, float share,
                   const CellBox& box, std::span<const std::uint8_t> solid, std::span<float> block) {
   const auto ex = box.extent.x;
   const auto ey = box.extent.y;
   const auto ez = box.extent.z;
   const auto radii = tent_radii(grid, center);
-  float strongest = 0.0F;
-  std::uint32_t seed = 0;
+  float total = 0.0F;
   for (std::uint32_t ix = 0; ix < ex; ++ix) {
     const float wx =
         axis_weight(box.lower.x + ix, grid.origin.x, grid.spacing.x, center.x, radii[0]);
@@ -108,54 +105,14 @@ void cell_weights(const CellWeightGrid& grid, const device::float4& center, floa
           weight = 0.0F;
         }
         block[local] = weight;
-        if (weight > strongest) {
-          strongest = weight;
-          seed = local;
-        }
+        total += weight;
       }
     }
   }
-  if (!(strongest > 0.0F)) {
+  if (!(total > 0.0F)) {
     return;
   }
-  const auto size = box.extent.w;
-  if (grid.has_obstacles != 0) {
-    // A fill from the seed through face neighbors that carry weight; the
-    // sites it does not reach lose their weight.
-    std::vector<std::uint8_t> reached(size, 0);
-    std::vector<std::uint32_t> frontier{seed};
-    reached[seed] = 1;
-    const auto plane = ey * ez;
-    while (!frontier.empty()) {
-      const auto local = frontier.back();
-      frontier.pop_back();
-      const auto ix = local / plane;
-      const auto iy = (local / ez) % ey;
-      const auto iz = local % ez;
-      const auto visit = [&](bool exists, std::uint32_t neighbor) {
-        if (exists && reached[neighbor] == 0 && block[neighbor] > 0.0F) {
-          reached[neighbor] = 1;
-          frontier.push_back(neighbor);
-        }
-      };
-      visit(ix > 0, local - plane);
-      visit(ix + 1 < ex, local + plane);
-      visit(iy > 0, local - ez);
-      visit(iy + 1 < ey, local + ez);
-      visit(iz > 0, local - 1);
-      visit(iz + 1 < ez, local + 1);
-    }
-    for (std::uint32_t local = 0; local < size; ++local) {
-      if (reached[local] == 0) {
-        block[local] = 0.0F;
-      }
-    }
-  }
-  float total = 0.0F;
-  for (std::uint32_t local = 0; local < size; ++local) {
-    total += block[local];
-  }
-  for (std::uint32_t local = 0; local < size; ++local) {
+  for (std::uint32_t local = 0; local < box.extent.w; ++local) {
     block[local] *= share / total;
   }
 }
