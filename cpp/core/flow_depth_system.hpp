@@ -152,18 +152,29 @@ class ShallowFlowReduction {
            (static_cast<double>(max_height_) * static_cast<double>(max_height_));
   }
 
-  // The pressure at every site of the original grid, and zero in solid.
-  [[nodiscard]] std::vector<double> lift_pressure(std::span<const double> solved) const {
+  // What the system's sites hold, at every site of the original grid, and zero
+  // in solid.
+  template <typename Value>
+  [[nodiscard]] std::vector<Value> lift_sites(std::span<const Value> solved) const {
     if (solved.size() != mobility_.size()) {
-      throw std::logic_error("shallow pressure size mismatch");
+      throw std::logic_error("shallow site values size mismatch");
     }
-    std::vector<double> pressure(original_layout_.site_count(), 0.0);
-    for (std::size_t site = 0; site < pressure.size(); ++site) {
+    std::vector<Value> values(original_layout_.site_count(), Value{0});
+    for (std::size_t site = 0; site < values.size(); ++site) {
       if (!original_.solid_site(site)) {
-        pressure[site] = solved[system_site(site)];
+        values[site] = solved[system_site(site)];
       }
     }
-    return pressure;
+    return values;
+  }
+
+  // The sites of the original grid that hold fluid.
+  [[nodiscard]] std::size_t fluid_sites() const {
+    std::size_t count = 0;
+    for (std::size_t site = 0; site < original_layout_.site_count(); ++site) {
+      count += original_.solid_site(site) ? 0 : 1;
+    }
+    return count;
   }
 
   // A port of the original grid as a port of the system's grid. A port must
@@ -565,6 +576,16 @@ class DepthAveragedFlowSystem {
     return face_pressure_;
   }
 
+  // This system with another right-hand side over the active sites: the system
+  // that a correction to a solution of this one obeys, whose right-hand side is
+  // that solution's residual.
+  [[nodiscard]] DepthAveragedFlowSystem corrected(std::span<const double> residual) const {
+    auto system = *this;
+    std::ranges::transform(residual, system.active_.right_hand_side.begin(),
+                           [](double value) { return static_cast<float>(value); });
+    return system;
+  }
+
   // The operator on a vector over the active sites.
   void apply(std::span<const double> input, std::vector<double>& output) const {
     apply_depth_operator(layout_, active_.neighbors, active_.conductance,
@@ -595,13 +616,79 @@ class DepthAveragedFlowSystem {
 };
 
 // One solved depth-averaged pressure system: the velocity on every face of
-// its grid, the pressure at every site of it, and how the solve went.
+// its grid, the pressure at every site of it, and how the solve went. `lost`
+// is how fast each site loses or gains volume, as a share of the rate that the
+// tolerance counts against. A backend's own solve leaves it empty, and its
+// residual is relative to the right-hand side.
 struct DepthSystemSolve {
   std::vector<float> velocity;
   std::vector<double> pressure;
+  std::vector<float> lost;
   std::uint32_t iterations{0};
   float relative_residual{0.0F};
 };
+
+// The most corrections of a depth-averaged solve.
+inline constexpr std::uint32_t depth_correction_passes = 8;
+
+// Solves a depth-averaged pressure system until the volume its sites lose is at
+// most `tolerance`, in the mean over them, of the rate at which the flow that
+// `pressure_size` drives along the grid would cross it. That rate belongs to
+// the device and not to its grid, so the tolerance means the same on every
+// grid. The residual is computed here in binary64, and a solution that loses
+// more is corrected. `solve_system(system, tolerance, max_iterations)` solves
+// one system on a backend to a residual relative to its right-hand side.
+template <typename SolveSystem>
+[[nodiscard]] DepthSystemSolve solve_depth_refined(const DepthAveragedFlowSystem& system,
+                                                   double tolerance, double pressure_size,
+                                                   std::uint32_t max_iterations,
+                                                   SolveSystem&& solve_system) {
+  const auto& active = system.active();
+  const auto length = grid_extents(system.layout()).length;
+  const auto rate = pressure_size / (length * length);
+  const auto allowed = tolerance * rate * static_cast<double>(active.size());
+  const auto least = static_cast<double>(std::numeric_limits<float>::epsilon());
+  DepthSystemSolve result =
+      solve_system(system, static_cast<float>(std::max(tolerance, least)), max_iterations);
+  std::vector<double> solution(active.size());
+  std::vector<double> residual(active.size());
+  for (std::uint32_t pass = 0;; ++pass) {
+    for (std::size_t index = 0; index < solution.size(); ++index) {
+      solution[index] = result.pressure[active.sites[index]];
+    }
+    system.apply(solution, residual);
+    double lost = 0.0;
+    for (std::size_t index = 0; index < residual.size(); ++index) {
+      residual[index] = static_cast<double>(active.right_hand_side[index]) - residual[index];
+      lost += std::abs(residual[index]);
+    }
+    if (!std::isfinite(lost)) {
+      throw std::runtime_error("depth-averaged flow produced a non-finite residual");
+    }
+    if (lost <= allowed) {
+      result.relative_residual =
+          lost == 0.0 ? 0.0F : static_cast<float>(tolerance * (lost / allowed));
+      break;
+    }
+    if (pass == depth_correction_passes) {
+      throw std::runtime_error("depth-averaged flow did not converge: its sites lose " +
+                               std::to_string(lost / allowed) + " times what is allowed");
+    }
+    const auto share = std::max(correction_margin * (allowed / lost), least);
+    const DepthSystemSolve correction =
+        solve_system(system.corrected(residual), static_cast<float>(share), max_iterations);
+    result.iterations += correction.iterations;
+    for (std::size_t site = 0; site < result.pressure.size(); ++site) {
+      result.pressure[site] += correction.pressure[site];
+    }
+    result.velocity = system.velocity(result.pressure);
+  }
+  result.lost.assign(system.layout().site_count(), 0.0F);
+  for (std::size_t index = 0; index < residual.size() && rate > 0.0; ++index) {
+    result.lost[active.sites[index]] = static_cast<float>(std::abs(residual[index]) / rate);
+  }
+  return result;
+}
 
 // A shallow flow driven through ports: its pressure system, the ports on the
 // grid of the system, and the faces each port carries flow through.
@@ -622,38 +709,47 @@ class ShallowPortFlow {
     return reduction_;
   }
 
-  // The combined field over the original grid. `solve_system(system)` solves
-  // one pressure system and returns its DepthSystemSolve.
+  // The combined field over the original grid.
+  // `solve_system(system, tolerance, pressure_size)` solves one pressure system
+  // and returns its DepthSystemSolve.
   template <typename SolveSystem>
-  [[nodiscard]] PortFlowSolution solve(float viscosity, SolveSystem&& solve_system,
-                                       bool keep_basis = false) const {
+  [[nodiscard]] PortFlowSolution solve(float viscosity, double tolerance,
+                                       SolveSystem&& solve_system, bool keep_basis = false) const {
     // What the cells drive with every port held at zero pressure.
-    std::optional<PortFlowSolve> driven;
-    if (!reduction_.force().empty()) {
+    const auto solve_cells = [&](double asked) -> std::optional<PortFlowSolve> {
+      if (reduction_.force().empty()) {
+        return std::nullopt;
+      }
       const std::vector<float> at_rest(ports_.size(), 0.0F);
       const auto boundary =
           port_flow_boundary(reduction_.reduced_layout(), reduced_ports_, at_rest);
       auto velocity = reduction_.body_velocity(reduction_.force(), boundary);
       const DepthAveragedFlowSystem forced(reduction_.grid(), reduction_.mobility(), boundary,
                                            velocity);
-      const DepthSystemSolve correction = solve_system(forced);
+      const auto size = driving_pressure_size(reduction_.reduced_layout(), {}, reduction_.force());
+      const DepthSystemSolve correction = solve_system(forced, asked, size);
       for (std::size_t face = 0; face < velocity.size(); ++face) {
         velocity[face] += correction.velocity[face];
       }
-      driven = PortFlowSolve{.velocity = reduction_.lift(std::move(velocity)),
-                             .pressure = reduction_.lift_pressure(correction.pressure)};
-    }
+      return PortFlowSolve{.velocity = reduction_.lift(std::move(velocity)),
+                           .pressure = reduction_.lift_sites<double>(correction.pressure),
+                           .lost = reduction_.lift_sites<float>(correction.lost),
+                           .pressure_size = size};
+    };
     return superpose_port_flows(
-        ports_, faces_, reduction_.pressure_scale(viscosity),
-        [&](std::span<const float> pressures) {
+        ports_, faces_, reduction_.pressure_scale(viscosity), tolerance, reduction_.fluid_sites(),
+        [&](std::span<const float> pressures, double asked) {
           const DepthAveragedFlowSystem system(
               reduction_.grid(), reduction_.mobility(),
               port_flow_boundary(reduction_.reduced_layout(), reduced_ports_, pressures));
-          DepthSystemSolve solved = solve_system(system);
+          const auto size = driving_pressure_size(reduction_.reduced_layout(), pressures, {});
+          DepthSystemSolve solved = solve_system(system, asked, size);
           return PortFlowSolve{.velocity = reduction_.lift(std::move(solved.velocity)),
-                               .pressure = reduction_.lift_pressure(solved.pressure)};
+                               .pressure = reduction_.lift_sites<double>(solved.pressure),
+                               .lost = reduction_.lift_sites<float>(solved.lost),
+                               .pressure_size = size};
         },
-        std::move(driven), keep_basis);
+        solve_cells, keep_basis);
   }
 
  private:
@@ -687,7 +783,7 @@ class ShallowPortFlow {
     const DepthAveragedFlowSystem system(
         reduction.grid(), reduction.mobility(),
         port_flow_boundary(reduction.reduced_layout(), reduced_ports, pressures));
-    return reduction.lift_pressure(solve_depth_averaged_pressure(system, 1.0e-6F, 50'000));
+    return reduction.lift_sites<double>(solve_depth_averaged_pressure(system, 1.0e-6F, 50'000));
   } catch (const std::invalid_argument&) {
     return {};
   }

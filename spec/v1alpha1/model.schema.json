@@ -1546,7 +1546,7 @@
               "default": 0
             },
             "tolerance": {
-              "description": "The relative tolerance of every flow solve.",
+              "description": "The largest share of the driving pressure that a flow solve leaves out of balance, and of the volume it moves that it loses.",
               "$ref": "#/$defs/real",
               "exclusiveMinimum": 0,
               "default": 1e-06

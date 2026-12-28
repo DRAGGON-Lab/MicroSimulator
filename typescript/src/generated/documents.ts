@@ -742,7 +742,7 @@ export interface Numerics {
      */
     resolveInterval?: number;
     /**
-     * The relative tolerance of every flow solve.
+     * The largest share of the driving pressure that a flow solve leaves out of balance, and of the volume it moves that it loses.
      * @default 0.000001
      */
     tolerance?: number;

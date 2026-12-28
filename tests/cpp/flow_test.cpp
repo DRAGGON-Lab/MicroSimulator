@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <stdexcept>
 #include <vector>
@@ -661,19 +662,47 @@ int main() {
     // difference is the velocity there, so the pressures have to enter the
     // field as they were solved.
     const float nearly_three = 3.0F * (1.0F + 0x1p-20F);
+    const auto no_cells = [](double) -> std::optional<microsimulator::detail::PortFlowSolve> {
+      return std::nullopt;
+    };
     const std::vector<microsimulator::detail::PortFaces> faces{{.faces = {0}, .signed_area = 1.0},
                                                                {.faces = {1}, .signed_area = 1.0}};
     const std::vector<microsimulator::FlowPort> ports{
         {.face = GridFace::x_lower, .patch = {}, .kind = FlowPortKind::speed, .value = 1.0F},
         {.face = GridFace::y_lower, .patch = {}, .kind = FlowPortKind::speed, .value = 1.0F}};
     const auto solution = microsimulator::detail::superpose_port_flows(
-        ports, faces, 1.0, [&](std::span<const float> held) {
+        ports, faces, 1.0, 1.0e-6, 1,
+        [&](std::span<const float> held, double) {
           return microsimulator::detail::PortFlowSolve{
               .velocity = {3.0F * held[0], nearly_three * held[1], held[0] - held[1]},
-              .pressure = {0.0}};
-        });
+              .pressure = {0.0},
+              .lost = {0.0F}};
+        },
+        no_cells);
     const double expected = (1.0 / 3.0) - (1.0 / static_cast<double>(nearly_three));
     assert(std::abs(solution.velocity[2] - expected) <= 1.0e-6 * expected);
+
+    // Two solves whose own losses are small enough, but at a site where the
+    // pressures of both are high. Together they count for more than the
+    // tolerance, so both are asked for less until they do not.
+    std::vector<double> asked;
+    const auto keeping = [&](double pressure) {
+      return microsimulator::detail::superpose_port_flows(
+          ports, faces, 1.0, 1.0e-3, 1,
+          [&](std::span<const float> held, double tolerance) {
+            asked.push_back(tolerance);
+            return microsimulator::detail::PortFlowSolve{
+                .velocity = {held[0], held[1]},
+                .pressure = {pressure},
+                .lost = {static_cast<float>(tolerance)}};
+          },
+          no_cells);
+    };
+    assert(keeping(1.0).solves == 2);
+    asked.clear();
+    assert(keeping(4.0).solves == 4);
+    assert(asked[0] == asked[1] && asked[2] < 0.2 * asked[1]);
+    assert_throws<std::runtime_error>([&] { static_cast<void>(keeping(1.0e6)); });
   }
 
   {

@@ -8,6 +8,7 @@ public import MicroSimulator.Flow.Law
 public import MicroSimulator.Flow.Ports.Combination
 public import MicroSimulator.Flow.Ports.Schedule
 public import MicroSimulator.Flow.Ports.Superposition
+public import MicroSimulator.Flow.Resolved.Combined
 public import MicroSimulator.Flow.Resolved.Convergence
 public import MicroSimulator.Flow.Resolved.Corners
 public import MicroSimulator.Flow.Resolved.DiscretePoiseuille
@@ -90,7 +91,8 @@ its own, `SiteMean`. `Stokes.Snug` proves that such fields come near every weak 
 `Stokes.WeakFlow`, if one property of the device holds, and `Resolved.WeakConvergence` concludes
 that the solver converges to it. Where a port states a speed, the smooth fields are blended so that
 they bring in the same, `Stokes.Blend` and `Stokes.Carriers`, and `Resolved.Inflow` proves that
-their means over the faces do too. A device has the property if its walls can be drawn off the
+their means over the faces do too. What a combination of solves loses is bounded by what each does,
+`Resolved.Combined`. A device has the property if its walls can be drawn off the
 fluid, `Stokes.Squeeze`: a motion is continued through the ports, `Mirror`, read at places that are
 moved a little, `Displaced`, and smoothed, `Smear`. The walls can be drawn off if at each of their
 places some direction leads out of the fluid, `Stokes.Directions` and `Stokes.Sides`. That is so

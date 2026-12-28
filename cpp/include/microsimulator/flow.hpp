@@ -94,6 +94,8 @@ struct FlowParameters {
   // The fluid's dynamic viscosity, in pN·T/µm² for model time T. With lengths
   // in µm, the pressures of a solve are then in Pa.
   float viscosity{1.0F};
+  // The largest share of the driving pressure that a solve leaves out of
+  // balance, and of the volume it moves that it loses.
   float relative_tolerance{1.0e-6F};
   // The most iterations of each solve: of conjugate gradient in shallow flow,
   // and of FGMRES in resolved flow, which allows no more than 500.
@@ -108,11 +110,10 @@ struct FlowParameters {
   void validate() const;
 };
 
-// `iterations` and `inner_iterations` sum, and the residuals are the largest
-// over, the `solves` solves whose combination is the field. The inner
-// iterations, `divergence_rms` of the combined field, and `min_gap_voxels`, the
-// narrowest passage in voxels, are those of resolved flow, and zero in shallow
-// flow.
+// `iterations` and `inner_iterations` sum, and `relative_residual`, the share
+// that `relative_tolerance` bounds, is the largest over, the `solves` solves whose combination is
+// the field. The inner iterations, `divergence_rms` of the combined field, and `min_gap_voxels`,
+// the narrowest passage in voxels, are those of resolved flow, and zero in shallow flow.
 struct FlowReport {
   std::uint32_t solves{0};
   std::uint32_t iterations{0};

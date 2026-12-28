@@ -447,7 +447,7 @@ The discretization the model is computed with. These settings change what the mo
 | `contact.overlapTolerance` | real | `0.001` | |
 | `contact.maxIterations` | count | `20000` | At most 2^32 − 1. |
 | `flow.resolveInterval` | count | `0` | Re-solves the flow around the colony at least every this many steps. Zero leaves the flow as it was first solved. Not zero only in a model with mechanics and a device that media flows through. |
-| `flow.tolerance` | real | `1e-6` | The relative tolerance of every flow solve. |
+| `flow.tolerance` | real | `1e-6` | The largest share of the driving pressure that a flow solve leaves out of balance, and of the volume it moves that it loses. Both shares are of quantities that belong to the device, so the tolerance means the same on every lattice. |
 | `flow.maxIterations` | count | `50000` | At least 1, at most 2^32 − 1. Resolved flow takes no more than 500. |
 | `degradation.interval` | count | `1` | At least 1. Refreshes what the cells degrade, and how they slow diffusion, every this many steps. |
 

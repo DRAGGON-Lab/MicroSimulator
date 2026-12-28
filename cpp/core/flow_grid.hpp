@@ -333,7 +333,51 @@ struct PortFaces {
 struct PortFlowSolve {
   std::vector<float> velocity;
   std::vector<double> pressure;
+  // How fast each site gains or loses volume, as a share of the rate that the
+  // tolerance of a flow solve counts against.
+  std::vector<float> lost;
+  // The size of the pressures that drive the flow.
+  double pressure_size{1.0};
 };
+
+// The longest side of a grid, and the shortest of those more than a site deep.
+struct GridExtents {
+  double length{0.0};
+  double height{0.0};
+};
+
+[[nodiscard]] inline GridExtents grid_extents(const FlowGridLayout& layout) {
+  GridExtents extents;
+  for (std::size_t axis = 0; axis < 3; ++axis) {
+    const auto side = static_cast<double>(layout.dimensions()[axis]) * layout.spacing()[axis];
+    extents.length = std::max(extents.length, side);
+    if (layout.dimensions()[axis] > 1 && (extents.height == 0.0 || side < extents.height)) {
+      extents.height = side;
+    }
+  }
+  if (extents.height == 0.0) {
+    extents.height = extents.length;
+  }
+  return extents;
+}
+
+// The size of the pressures that ports hold and a force on the fluid balances
+// over the length of the grid.
+[[nodiscard]] inline double driving_pressure_size(const FlowGridLayout& layout,
+                                                  std::span<const float> held,
+                                                  std::span<const std::array<float, 3>> force) {
+  double size = 0.0;
+  for (const auto pressure : held) {
+    size = std::max(size, std::abs(static_cast<double>(pressure)));
+  }
+  double push = 0.0;
+  for (const auto& at_site : force) {
+    for (const auto component : at_site) {
+      push = std::max(push, std::abs(static_cast<double>(component)));
+    }
+  }
+  return size + (push * grid_extents(layout).length);
+}
 
 struct PortFlowSolution {
   std::vector<float> velocity;
@@ -462,20 +506,39 @@ struct PortFlowSolution {
   return solution;
 }
 
+// The share of what is still to be gained that a correction of a solve leaves,
+// so that one that falls a little short is not followed by another.
+inline constexpr double correction_margin = 0.5;
+
+// The share of its tolerance that a flow asks of each of its solves, which
+// leaves room for the pressures of the others, and how often it asks for less.
+inline constexpr double solve_tolerance_share = 0.25;
+inline constexpr std::uint32_t solve_attempts = 4;
+
 // The field that carries each speed port's stated mean speed and holds each
-// pressure port at its stated pressure. `solve(pressures)` returns the
+// pressure port at its stated pressure. `solve(pressures, tolerance)` returns the
 // PortFlowSolve that holds each port at the given pressure, in the units of
-// the solved system; `pressure_scale` turns those into Pa, and `by_cells` is
-// what the device's cells drive with every port at zero pressure. Port fluxes
+// the solved system, and `solve_cells(tolerance)` what the device's cells drive
+// with every port at zero pressure, if they drive anything; `pressure_scale`
+// turns the pressures of the system into Pa. Port fluxes
 // are linear in the pressures, so one solve for each speed port held alone at
 // pressure one gives the pressures that deliver the stated speeds. One more
 // holds all the pressure ports together, unless the solution keeps the basis,
 // which has a solve for every port.
-template <typename Solve>
+//
+// The pressure works on the volume that a field loses, and where solves are
+// combined, that of each works on what the others lose. What a solve loses,
+// counted once and once more for the pressure of every solve as a share of its
+// size, is therefore at most `tolerance` in the mean over the `fluid_sites`
+// sites of the grid. This holds for the combined field whatever the ports
+// state. Each solve is asked for a share of the tolerance, and where that is
+// not enough all are asked for less.
+template <typename Solve, typename SolveCells>
 [[nodiscard]] PortFlowSolution superpose_port_flows(std::span<const FlowPort> ports,
                                                     std::span<const PortFaces> faces,
-                                                    double pressure_scale, Solve&& solve,
-                                                    std::optional<PortFlowSolve> by_cells = {},
+                                                    double pressure_scale, double tolerance,
+                                                    std::size_t fluid_sites, Solve&& solve,
+                                                    SolveCells&& solve_cells,
                                                     bool keep_basis = false) {
   if (!std::isfinite(pressure_scale) || pressure_scale <= 0.0) {
     throw std::invalid_argument("flow viscosity must be finite and positive");
@@ -489,12 +552,6 @@ template <typename Solve>
     basis.faces.push_back(port.faces);
     basis.signed_areas.push_back(port.signed_area);
   }
-  std::uint32_t solves = 0;
-  if (by_cells.has_value()) {
-    ++solves;
-    basis.driven_velocity = std::move(by_cells->velocity);
-    basis.driven_pressure = std::move(by_cells->pressure);
-  }
   const auto has_unit_flow = [&](const FlowPort& port) {
     return keep_basis || port.kind == FlowPortKind::speed;
   };
@@ -506,30 +563,69 @@ template <typename Solve>
   }
   const bool holds_pressure =
       std::ranges::any_of(held, [](float pressure) { return pressure != 0.0F; });
-  // Ports that are all at zero pressure still give a field, at rest.
-  if (holds_pressure || (solves == 0 && std::ranges::none_of(ports, has_unit_flow))) {
-    PortFlowSolve solved = solve(std::span<const float>(held));
-    ++solves;
-    if (basis.driven_velocity.empty()) {
-      basis.driven_velocity = std::move(solved.velocity);
-      basis.driven_pressure = std::move(solved.pressure);
-    } else {
-      std::ranges::transform(basis.driven_velocity, solved.velocity, basis.driven_velocity.begin(),
-                             std::plus<>{});
-      std::ranges::transform(basis.driven_pressure, solved.pressure, basis.driven_pressure.begin(),
-                             std::plus<>{});
-    }
-  }
-  for (std::size_t port = 0; port < ports.size(); ++port) {
-    PortFlowSolve solved;
-    if (has_unit_flow(ports[port])) {
-      std::vector<float> unit(ports.size(), 0.0F);
-      unit[port] = 1.0F;
-      solved = solve(std::span<const float>(unit));
+  std::uint32_t solves = 0;
+  double asked = tolerance * solve_tolerance_share;
+  for (std::uint32_t attempt = 1;; ++attempt) {
+    basis.driven_velocity.clear();
+    basis.driven_pressure.clear();
+    basis.velocities.clear();
+    basis.pressures.clear();
+    // What each solve loses, and the weight with which it counts at a site.
+    std::vector<std::vector<float>> losses;
+    std::vector<double> weight;
+    const auto solved_for = [&](PortFlowSolve& solved) {
       ++solves;
+      weight.resize(solved.pressure.size(), 1.0);
+      for (std::size_t site = 0; site < weight.size() && solved.pressure_size > 0.0; ++site) {
+        weight[site] += std::abs(solved.pressure[site]) / solved.pressure_size;
+      }
+      losses.push_back(std::move(solved.lost));
+    };
+    std::optional<PortFlowSolve> by_cells = solve_cells(asked);
+    if (by_cells.has_value()) {
+      solved_for(*by_cells);
+      basis.driven_velocity = std::move(by_cells->velocity);
+      basis.driven_pressure = std::move(by_cells->pressure);
     }
-    basis.velocities.push_back(std::move(solved.velocity));
-    basis.pressures.push_back(std::move(solved.pressure));
+    // Ports that are all at zero pressure still give a field, at rest.
+    if (holds_pressure || (!by_cells.has_value() && std::ranges::none_of(ports, has_unit_flow))) {
+      PortFlowSolve solved = solve(std::span<const float>(held), asked);
+      solved_for(solved);
+      if (basis.driven_velocity.empty()) {
+        basis.driven_velocity = std::move(solved.velocity);
+        basis.driven_pressure = std::move(solved.pressure);
+      } else {
+        std::ranges::transform(basis.driven_velocity, solved.velocity,
+                               basis.driven_velocity.begin(), std::plus<>{});
+        std::ranges::transform(basis.driven_pressure, solved.pressure,
+                               basis.driven_pressure.begin(), std::plus<>{});
+      }
+    }
+    for (std::size_t port = 0; port < ports.size(); ++port) {
+      PortFlowSolve solved;
+      if (has_unit_flow(ports[port])) {
+        std::vector<float> unit(ports.size(), 0.0F);
+        unit[port] = 1.0F;
+        solved = solve(std::span<const float>(unit), asked);
+        solved_for(solved);
+      }
+      basis.velocities.push_back(std::move(solved.velocity));
+      basis.pressures.push_back(std::move(solved.pressure));
+    }
+    const auto conserves = std::ranges::all_of(losses, [&](const std::vector<float>& lost) {
+      double sum = 0.0;
+      for (std::size_t site = 0; site < lost.size(); ++site) {
+        sum += static_cast<double>(lost[site]) * weight[site];
+      }
+      return sum <= tolerance * static_cast<double>(fluid_sites);
+    });
+    if (conserves) {
+      break;
+    }
+    if (attempt == solve_attempts) {
+      throw std::runtime_error("flow solves together lose more volume than their tolerance allows");
+    }
+    asked *= 0.1;
   }
   auto solution = combine_port_flows(basis, ports);
   solution.solves = solves;
