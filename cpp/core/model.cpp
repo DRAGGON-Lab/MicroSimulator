@@ -314,7 +314,6 @@ struct Model::Impl {
                                                          float dt) const;
   void shed_matrix(std::vector<ShedParticle> shed);
   void set_boundaries(SignalGridSpec& spec, double time) const;
-  void apply_inlets();
   void apply_assignments();
   void refresh_medium(std::span<const float> values);
   [[nodiscard]] std::vector<float> volumes_per_biomass(const DepositCells& cells) const;
@@ -348,7 +347,7 @@ struct Model::Impl {
   // device the flow they drive.
   void apply_ports();
   // Gives the grid's boundaries the media of the present time.
-  void push_boundaries();
+  void push_boundaries(double time);
   // The volume each port carries into the device per unit of time, from the
   // velocity field of `spec`: none where it has no field.
   // What each port carries into the device, and the open area it crosses.
@@ -1079,7 +1078,7 @@ void Model::Impl::set_boundaries(SignalGridSpec& spec, double time) const {
     // says it for a port that holds a pressure, which cells may turn around,
     // so the medium outside goes from one to the other gradually.
     const auto index = static_cast<std::size_t>(&port - stated_ports.data());
-    const auto held = ports[index].value;
+    const auto held = detail::port_value(port, time);
     const auto& flow_through = flows[index];
     double share = 0.0;
     if (port.speed.has_value()) {
@@ -1292,16 +1291,9 @@ void Model::Impl::add_founder(std::size_t index, const Founder& founder) {
   }
 }
 
-void Model::Impl::apply_inlets() {
-  if (!scheduled_inlets || !simulation->has_signal_grid()) {
-    return;
-  }
-  push_boundaries();
-}
-
-void Model::Impl::push_boundaries() {
+void Model::Impl::push_boundaries(double time) {
   auto spec = simulation->signal_grid()->spec();
-  set_boundaries(spec, simulation->time());
+  set_boundaries(spec, time);
   for (const auto face : faces) {
     const auto& boundary = spec.boundary(face);
     if (boundary.kind != GridBoundaryKind::fixed) {
@@ -1817,7 +1809,6 @@ void Model::Impl::apply_ports() {
     combine_ports(spec);
   }
   simulation->set_velocity_field(std::move(spec.velocity_field));
-  push_boundaries();
 }
 
 void Model::Impl::couple_flow(const ContactDynamicsResult& motion,
@@ -2168,9 +2159,12 @@ void Model::Impl::step(float dt) {
   apply_ports();
   report.ports = port_states;
   const auto overflows = reservoir_overflows(dt);
-  apply_inlets();
-  if (!reservoir_levels.empty() && simulation->has_signal_grid()) {
-    push_boundaries();
+  // The signals are solved for the end of the step, so the media outside the
+  // ports are those of that time, on the sides that the present flow gives.
+  if ((scheduled_ports || scheduled_inlets || !reservoir_levels.empty() ||
+       definition.flow_resolve_interval != 0) &&
+      simulation->has_signal_grid()) {
+    push_boundaries(simulation->time() + dt);
   }
 
   const auto cell_count = simulation->cell_count();

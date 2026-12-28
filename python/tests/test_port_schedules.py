@@ -204,6 +204,51 @@ def test_the_medium_outside_a_pressure_port_changes_gradually_as_its_flow_turns(
         assert math.isclose(value, expected, rel_tol=1.0e-3)
 
 
+def test_the_medium_outside_a_pressure_port_follows_the_flow_that_cells_hold_back() -> None:
+    dye = ms.Signal("dye")
+    entire = 1.0 / 60.0  # the mean speed, in µm/s, from which only the inlet medium enters
+    device = ms.Layout(
+        boxes=[((0.0, 0.0, 0.0), (_WIDTH, _LENGTH, _HEIGHT))],
+        size=(_WIDTH, _LENGTH),
+        ports=[
+            ms.Port(ms.GridFace.Y_LOWER, 0.0, _WIDTH, pressure=5.0e-4),
+            ms.Port(ms.GridFace.Y_UPPER, 0.0, _WIDTH),
+        ],
+    )
+    environment = (
+        ms.Environment(device)
+        .carrying(dye, ms.Medium(diffusion=5.0, inlet=5.0, outlet=1.0))
+        .resolved_at((2.0, 2.0, 2.0))
+    )
+    founders = [
+        ms.Founder(position=(x, y, 2.0), length=2.0, fixed=True)
+        for x in range(2, 20, 4)
+        for y in range(10, 32, 4)
+    ]
+    model = (
+        ms.Model.builder("held-back")
+        .inside(environment)
+        .time_unit("s")
+        .inoculate(ms.Strain("cell").with_radius(0.8), founders)
+        .mechanics(ms.Mechanics())
+        .resolving_flow_every(1, ms.FlowFeedback(hindrance=0.0))
+        .build()
+    )
+
+    def outside() -> float:
+        grid = simulation_of(model)._checkpoint().signal_grid  # pyright: ignore[reportPrivateUsage]
+        assert grid is not None
+        return grid.spec.y_lower.patches[0].values[0]
+
+    model.step(0.01)
+    free = outside()
+    speed = model.last_step.ports[0].mean_speed
+    assert 0.0 < speed < 0.9 * entire
+    model.step(0.01)
+    assert outside() < 0.9 * free
+    assert math.isclose(outside(), 1.0 + 4.0 * speed / entire, rel_tol=1.0e-4)
+
+
 def test_a_run_resumes_in_the_middle_of_a_schedule(tmp_path: Path) -> None:
     def build() -> ms.Model:
         return _junction(

@@ -256,6 +256,18 @@ def test_a_scheduled_inlet_changes_the_media_entering_the_channel() -> None:
     assert _grid(pulsed).y_lower.values == [0.0]
 
 
+def test_a_step_takes_the_medium_of_the_time_at_which_it_ends() -> None:
+    dye = ms.Signal("dye")
+    channel = ms.Layout(boxes=[((0, 0, 0), (20, 40, 4))], size=(20, 40), ports=_THROUGH)
+    inlet = ms.InletSchedule(0.0, [0.0, 0.1], [0.0, 10.0], ramp=True)
+    chip = channel.carrying(dye, ms.Medium(diffusion=40.0, inlet=inlet)).resolved_at((4, 4, 2))
+    model = ms.Model.builder("ramp").inside(chip).build()
+    for step in range(1, 5):
+        model.step(0.01)
+        (level,) = _grid(model).y_lower.patches[0].values
+        assert math.isclose(level, step, rel_tol=1.0e-5)
+
+
 def _trap_chamber_window() -> DesignWindow:
     scene = load_design_scene(_TRAP_CHAMBER)
     trap = scene.instance("trap")
