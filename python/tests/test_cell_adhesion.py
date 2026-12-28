@@ -1,5 +1,6 @@
 """Protein-mediated, load-sharing cell bonds on the CPU."""
 
+import json
 import math
 from pathlib import Path
 
@@ -388,3 +389,57 @@ def test_neighbors_can_load_and_rupture_a_group() -> None:
     expected = 4 * 8 * (1 - d) * d / 0.45
     assert math.isclose(held.cell_bonds()[0].tension, expected, rel_tol=0.02)
     assert not pushed(0.1).cell_bonds()
+
+
+@pytest.mark.parametrize("reach", [0.0, 0.001])
+@pytest.mark.parametrize("length", [4.0, 6.0])
+def test_nearly_parallel_capture_uses_minimum_gap(reach: float, length: float) -> None:
+    # The axes cross in projection. The surfaces touch halfway along each rod
+    # even though the two mechanical witnesses are both outside capture range.
+    a = protein(reach=reach)
+    strain = ms.Strain("rod").expresses(a, 0).starting_with(a, 1)
+    founders = [
+        ms.Founder(length=length, position=(0, 0, z), direction=(1, y, 0), fixed=True)
+        for y, z in [(0, 2), (0.05, 3)]
+    ]
+    model = ms.Model.builder("pair").on(ms.cpu()).inoculate(strain, founders).build()
+    contacts = model.find_cell_contacts().contacts
+    assert len(contacts) == 2
+    assert all(c.signed_separation > reach for c in contacts)
+    model.step(0.01)
+    (group,) = model.cell_bonds()
+    assert group.count == 4
+    assert math.isclose(group.rest, 1, abs_tol=1e-6)
+    assert abs(group.first_fraction) < 1e-4
+    assert abs(group.second_fraction) < 1e-4
+
+
+def test_conflict_locates_second_strain() -> None:
+    document = json.loads(json.dumps(pair(protein()).run_definition))
+    strains = document["spec"]["model"]["spec"]["strains"]
+    strains[1]["cellAdhesion"][0]["value"]["strength"] = 2
+    (issue,) = ms.validate_document(document)
+    assert issue.path == "$.spec.model.spec.strains[1].cellAdhesion[0].value"
+
+
+def test_both_bond_endpoints_divide_in_the_same_step() -> None:
+    a = protein()
+    strain = (
+        ms.Strain("rod")
+        .expresses(a, 1)
+        .starting_with(a, 1)
+        .divides_when((a > 1.005) & (ms.cell.length > 3), ms.Jitter.NONE)
+    )
+    model = (
+        ms.Model.builder("two divisions")
+        .on(ms.cpu())
+        .inoculate(strain, [ms.Founder(length=4, position=(x, 0, 2)) for x in (0, 5)])
+        .build()
+    )
+    model.step(0.01)
+    (before,) = model.cell_bonds()
+    model.step(0)
+    (after,) = model.cell_bonds()
+    assert (after.first_id, after.second_id) == (4, 5)
+    assert (after.first_fraction, after.second_fraction) == (0.5, -0.5)
+    assert after.count == before.count

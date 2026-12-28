@@ -5,8 +5,10 @@
 #include <limits>
 #include <tuple>
 
+#include "core/cell_contact_plan.hpp"
 #include "core/json_reader.hpp"
 #include "core/link_kinetics.hpp"
+#include "core/model_documents.hpp"
 #include "core/nearness.hpp"
 #include "microsimulator/checkpoint_file.hpp"
 
@@ -16,26 +18,29 @@ Proteins adhesion_proteins(const ModelDefinition& definition, const SymbolTable&
                            Backend backend) {
   Proteins proteins;
   for (std::size_t i = 0; i < definition.strains.size(); ++i) {
+    std::size_t item = 0;
     for (const auto& [species, rate] : definition.strains[i].rules().expression) {
       if (!species.cell_adhesion) continue;
-      if (!definition.mechanics) throw ModelError("cell adhesion requires mechanics");
+      const auto path = strain_path(i, "cellAdhesion") + "[" + std::to_string(item++) + "].value";
+      if (!definition.mechanics) throw ModelError("cell adhesion requires mechanics", path);
       if (backend.kind != BackendKind::cpu)
-        throw ModelError("cell adhesion requires the CPU backend");
+        throw ModelError("cell adhesion requires the CPU backend", path);
       const auto& rule = *species.cell_adhesion;
       if (!(rule.half_density > 0 && std::isfinite(rule.half_density)))
-        throw ModelError("half_density must be finite and positive");
+        throw ModelError("half_density must be finite and positive", path + ".halfDensity");
       if (!(rule.basal_rate >= 0 && std::isfinite(rule.basal_rate)))
-        throw ModelError("basal_rate must be finite and non-negative");
+        throw ModelError("basal_rate must be finite and non-negative", path + ".basalRate");
       const auto& links = rule.links();
       try {
         validate_adhesion(links);
       } catch (const std::invalid_argument& error) {
-        throw ModelError(error.what());
+        throw ModelError(error.what(), path);
       }
       const auto sites = static_cast<float>(links.sites);
       if (!(links.strength > 0 && std::isfinite(sites * links.strength) &&
             std::isfinite(sites * links.stiffness) && std::isfinite(1.0F / links.stiffness)))
-        throw ModelError("cell bond strength and stiffness must give finite positive group totals");
+        throw ModelError("cell bond strength and stiffness must give finite positive group totals",
+                         path);
       auto& p = proteins[species.name];
       if (p.expressed.empty()) {
         p.rule = rule;
@@ -43,20 +48,23 @@ Proteins adhesion_proteins(const ModelDefinition& definition, const SymbolTable&
                                              symbols.species.begin());
         p.expressed.resize(definition.strains.size());
       } else if (!(p.rule == rule)) {
-        throw ModelError("conflicting cell adhesion rules for '" + species.name + "'");
+        throw ModelError("conflicting cell adhesion rules for '" + species.name + "'", path);
       }
       p.expressed[i] = true;
     }
   }
   if (proteins.empty()) return proteins;
-  for (const auto& strain : definition.strains) {
-    for (const auto& [species, rate] : strain.rules().expression) {
+  for (std::size_t i = 0; i < definition.strains.size(); ++i) {
+    const auto& rules = definition.strains[i].rules();
+    for (const auto& [species, rate] : rules.expression) {
       if (!species.cell_adhesion && proteins.contains(species.name))
-        throw ModelError("conflicting cell adhesion rules for '" + species.name + "'");
+        throw ModelError("conflicting cell adhesion rules for '" + species.name + "'",
+                         strain_path(i, "cellAdhesion"));
     }
-    for (const auto& [species, expr] : strain.rules().assignment) {
+    for (const auto& [species, expr] : rules.assignment) {
       if (proteins.contains(species.name))
-        throw ModelError("adhesive species '" + species.name + "' cannot also be a reporter");
+        throw ModelError("adhesive species '" + species.name + "' cannot also be a reporter",
+                         strain_path(i, "assignment"));
     }
   }
   return proteins;
@@ -68,11 +76,24 @@ auto key(const CellBond& b) {
   return std::tie(b.first_id, b.second_id, b.species);
 }
 
-float fraction(const CellSnapshot& c, Vec3 p) {
+// Geometry alone, without copying species or properties into a cell snapshot.
+struct Rod {
+  Vec3 position, direction;
+  float length, radius;
+};
+
+Rod rod(CellGeometryView g, Slot s) {
+  return {{g.position_x[s], g.position_y[s], g.position_z[s]},
+          {g.direction_x[s], g.direction_y[s], g.direction_z[s]},
+          g.lengths[s],
+          g.radii[s]};
+}
+
+float fraction(const Rod& c, Vec3 p) {
   return c.length > 0 ? std::clamp(dot(p - c.position, c.direction) / c.length, -0.5F, 0.5F) : 0;
 }
 
-Vec3 anchor(const CellSnapshot& c, float f) {
+Vec3 anchor(const Rod& c, float f) {
   return c.position + c.direction * (f * c.length);
 }
 
@@ -119,22 +140,27 @@ bool obstructed(const ConstraintSet& walls, Vec3 a, Vec3 b) {
 
 bool blocked(const ConstraintSet& walls, const WorldState& world, const CellBond& group) {
   if (walls.empty()) return false;
-  return obstructed(walls, anchor(world.cell(group.first_id), group.first_fraction),
-                    anchor(world.cell(group.second_id), group.second_fraction));
+  const auto g = world.geometry_state();
+  return obstructed(walls, anchor(rod(g, world.slot_for(group.first_id)), group.first_fraction),
+                    anchor(rod(g, world.slot_for(group.second_id)), group.second_fraction));
 }
 
 }  // namespace
 
-void divide_bonds(std::vector<CellBond>& groups, const CellSnapshot& parent,
-                  const CellSnapshot& first, const CellSnapshot& second) {
-  // Retain anchors on the surviving centerline segments, before jitter.
+void divide_bonds(std::vector<CellBond>& groups, const BondDivisions& divisions) {
+  bool moved = false;
   const auto inherit = [&](CellId& id, float& f) {
-    if (id != parent.id) return true;
-    const auto x = (f + 0.5F) * parent.length;
-    const auto& daughter = x <= first.length ? first : second;
-    if (x > first.length && x < parent.length - second.length) return false;
-    id = daughter.id;
-    f = fraction(daughter, anchor(parent, f));
+    const auto it = divisions.find(id);
+    if (it == divisions.end()) return true;
+    const auto& d = it->second;
+    const float x = (f + 0.5F) * d.parent_length;
+    const bool first = x <= d.first_length;
+    const float start = first ? 0 : d.parent_length - d.second_length;
+    if (x < start) return false;
+    const float length = first ? d.first_length : d.second_length;
+    id = first ? d.first : d.second;
+    f = length > 0 ? std::clamp((x - start) / length - 0.5F, -0.5F, 0.5F) : 0;
+    moved = true;
     return true;
   };
   std::erase_if(groups, [&](CellBond& b) {
@@ -146,7 +172,7 @@ void divide_bonds(std::vector<CellBond>& groups, const CellSnapshot& parent,
     }
     return false;
   });
-  std::ranges::sort(groups, {}, key);
+  if (moved) std::ranges::sort(groups, {}, key);
 }
 
 BondStep::BondStep(const Proteins& proteins, const WorldState& world, const ConstraintSet& walls,
@@ -155,10 +181,11 @@ BondStep::BondStep(const Proteins& proteins, const WorldState& world, const Cons
   std::erase_if(groups, [&](const CellBond& b) {
     return !world.contains(b.first_id) || !world.contains(b.second_id) || blocked(walls, world, b);
   });
+  dynamics.cell_springs.reserve(groups.size());
   for (const auto& b : groups) {
     const auto& links = proteins.at(b.species).rule;
     const auto n = static_cast<float>(b.count);
-    dynamics.cell_springs.push_back({world.cell(b.first_id).slot, world.cell(b.second_id).slot,
+    dynamics.cell_springs.push_back({world.slot_for(b.first_id), world.slot_for(b.second_id),
                                      b.first_fraction, b.second_fraction, b.rest,
                                      n * links.stiffness, n * links.strength});
   }
@@ -186,10 +213,6 @@ BondStep::BondStep(const Proteins& proteins, const WorldState& world, const Cons
 void BondStep::finish(const WorldState& world, const ContactGraph& contacts,
                       std::span<const float> tensions, float dt, std::uint64_t seed,
                       std::uint64_t step) {
-  using Pair = std::pair<CellId, CellId>;
-  std::map<Pair, std::vector<const CellContact*>> touching;
-  for (const auto& c : contacts.contacts()) touching[{c.first_id, c.second_id}].push_back(&c);
-
   using Key = std::tuple<CellId, CellId, std::string>;
   std::map<Key, CellBond> held;
   const auto draw = [&](const Protein& p, CellId i, CellId j, DrawPurpose purpose) {
@@ -202,60 +225,71 @@ void BondStep::finish(const WorldState& world, const ContactGraph& contacts,
     const auto& l = p.rule;
     b.tension = tensions[i];
     const auto n = static_cast<float>(b.count);
-    if (blocked(walls_, world, b) || b.tension >= CellSpring::rupture_fraction * (n * l.strength)) {
+    if (blocked(walls_, world, b) || ruptured(b.tension, n * l.strength)) {
       // Keep a marker to prevent reattachment during the rupture step.
       b.count = 0;
     } else {
-      auto rate = l.unbinding_rate;
-      if (rate > 0 && l.force_scale > 0) rate *= std::exp((b.tension / n) / l.force_scale);
+      const auto rate = release_rate(l.unbinding_rate, b.tension / n, l.force_scale);
       b.count -= happen(b.count, chance(rate, dt),
                         draw(p, b.first_id, b.second_id, DrawPurpose::cell_release));
       if (!b.count) continue;
     }
     held.emplace(key(b), b);
   }
-  for (const auto& [pair, points] : touching) {
-    const auto [i, j] = pair;
-    const auto a = world.cell(i), b = world.cell(j);
+  const auto geometry = world.geometry_state();
+  auto remaining = contacts.contacts();
+  while (!remaining.empty()) {
+    const auto points = take_pair(remaining);
+    const auto& contact = points.front();
+    if (nearness(contact.gap, reach) == 0) continue;
+    const auto i = contact.first_id, j = contact.second_id;
+    const auto a = rod(geometry, contact.first_slot), b = rod(geometry, contact.second_slot);
     for (const auto& [name, p] : proteins_) {
       const auto& l = p.rule;
       const auto& values = activity_.at(name);
-      const auto x = values[a.slot], y = values[b.slot];
+      const auto x = values[contact.first_slot], y = values[contact.second_slot];
       if (x < 0 || y < 0) continue;
       // Each homophilic link needs protein on both cells. Excess on one
       // side cannot raise the rate past the other side's activity.
       const auto rate = l.basal_rate + l.binding_rate * std::min(x, y);
       if (!(rate > 0)) continue;
-      // A parallel contact has two witnesses but only one patch.
-      float fa = 0, fb = 0, weight = 0;
-      double proximity = 0;
-      for (const auto* c : points) {
-        const auto near = nearness(c->signed_separation, l.reach);
-        proximity = std::max(proximity, near);
-        const auto w = static_cast<float>(near);
-        fa += w * fraction(a, c->point_on_first - c->normal * a.radius);
-        fb += w * fraction(b, c->point_on_first + c->normal * (c->signed_separation + b.radius));
-        weight += w;
-      }
-      if (weight == 0) continue;
+      double proximity = nearness(contact.gap, l.reach);
+      if (proximity == 0) continue;
       const Key k{i, j, name};
       auto found = held.find(k);
       const bool fresh = found == held.end();
       const auto count = fresh ? 0U : found->second.count;
       if (!fresh && (count == 0 || count == l.sites)) continue;
+      float fa = 0, fb = 0;
       if (!fresh) {
         fa = found->second.first_fraction;
         fb = found->second.second_fraction;
       } else {
-        fa /= weight;
-        fb /= weight;
+        // Preserve the midpoint of a parallel patch. If neither mechanical
+        // witness is in reach, use the actual nearest points between them.
+        float weight = 0;
+        for (const auto& c : points) {
+          const float w = static_cast<float>(nearness(c.signed_separation, l.reach));
+          fa += w * fraction(a, c.point_on_first - c.normal * a.radius);
+          fb += w * fraction(b, c.point_on_first + c.normal * (c.signed_separation + b.radius));
+          weight += w;
+        }
+        if (weight > 0) {
+          fa /= weight;
+          fb /= weight;
+        } else {
+          const auto [pa, pb] = closest_centers(geometry, contact.first_slot, contact.second_slot);
+          fa = fraction(a, pa);
+          fb = fraction(b, pb);
+        }
       }
-      const auto distance = norm(anchor(a, fa) - anchor(b, fb));
+      const auto first = anchor(a, fa), second = anchor(b, fb);
+      const auto distance = norm(first - second);
       if (!fresh) {
         // Additional links bind to the existing patch even if the cells slid.
         proximity = nearness(distance - (a.radius + b.radius), l.reach);
       }
-      if (proximity == 0 || distance == 0 || obstructed(walls_, anchor(a, fa), anchor(b, fb))) {
+      if (proximity == 0 || distance == 0 || obstructed(walls_, first, second)) {
         continue;
       }
       const auto added = happen(l.sites - count, chance(static_cast<float>(rate * proximity), dt),

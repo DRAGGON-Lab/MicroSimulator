@@ -76,7 +76,6 @@ void validate_adhesion(const Adhesion& adhesion);
 // One tension-only spring connecting material points on two centerlines.
 // Fractions run from -1/2 to 1/2. Stiffness and strength are group totals.
 struct CellSpring {
-  static constexpr float rupture_fraction = 0.999F;
   Slot first, second;
   float first_fraction, second_fraction;
   float rest, stiffness, strength;

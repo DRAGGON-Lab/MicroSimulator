@@ -16,8 +16,17 @@ using Proteins = std::map<std::string, Protein>;
 [[nodiscard]] Proteins adhesion_proteins(const ModelDefinition& definition,
                                          const SymbolTable& symbols, Backend backend);
 
-void divide_bonds(std::vector<CellBond>& groups, const CellSnapshot& parent,
-                  const CellSnapshot& first, const CellSnapshot& second);
+// Lengths before daughter jitter. The new caps remove part of the centerline.
+struct BondDivision {
+  CellId first, second;
+  float parent_length, first_length, second_length;
+};
+using BondDivisions = std::map<CellId, BondDivision>;
+void divide_bonds(std::vector<CellBond>& groups, const BondDivisions& divisions);
+
+// The CPU narrow phase supplies the nearest centerline points when the
+// contact witnesses themselves lie outside the binding range.
+[[nodiscard]] std::pair<Vec3, Vec3> closest_centers(CellGeometryView cells, Slot a, Slot b);
 
 // A trial uses pre-motion levels and the accepted geometry. Nothing in
 // this workspace survives a rejected step.

@@ -117,6 +117,14 @@ class MetalContactStepDevice final : public detail::ContactStepDevice {
     [encoder memoryBarrierWithScope:MTLBarrierScopeBuffers];
   }
 
+  void spring_rows(std::span<const CellSpring>, std::span<const float>) override {
+    throw std::invalid_argument("cell adhesion requires the CPU backend");
+  }
+
+  void accept_springs(std::span<float>) override {
+    throw std::invalid_argument("cell adhesion requires the CPU backend");
+  }
+
   void scan(const device::ContactStepParams& params) override {
     dispatch_group(scan_, params);
   }

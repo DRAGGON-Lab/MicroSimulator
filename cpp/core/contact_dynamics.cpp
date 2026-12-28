@@ -182,7 +182,7 @@ class ResidentStep : private detail::ContactDetection {
       run(StepKernel::rows_build, touch_capacity(), with_capacities(p));
       run(StepKernel::link_rows, 3 * link_count_, with_capacities(p));
       run(StepKernel::rows_commit, 1, p);
-      if (springs_) springs_->append_springs(parameters_.cell_springs, tensions_);
+      if (spring_count_) device->spring_rows(parameters_.cell_springs, tensions_);
       index_rows(p, true);
       if (probing) {
         auto early = with_capacities(p);
@@ -291,12 +291,8 @@ class ResidentStep : private detail::ContactDetection {
                          walls.constraint_count),
         parameters_(parameters),
         cell_count_(cells.cell_count) {
-    if (!parameters.cell_springs.empty()) {
-      springs_ = dynamic_cast<detail::CellSpringDevice*>(device);
-      if (!springs_) throw std::invalid_argument("cell adhesion requires the CPU backend");
-      tensions_.resize(parameters.cell_springs.size());
-      spring_count_ = static_cast<std::uint32_t>(tensions_.size());
-    }
+    tensions_.resize(parameters.cell_springs.size());
+    spring_count_ = static_cast<std::uint32_t>(tensions_.size());
     row_capacity =
         grown(spring_count_ + 2 * touch_capacity() + cell_count_ +
               3 * static_cast<std::uint32_t>(state.links().size() + state.joints().size()));
@@ -530,7 +526,7 @@ class ResidentStep : private detail::ContactDetection {
   void accept(const device::ContactStepParams& p) {
     run(StepKernel::accept, std::max(cell_count_ + 1, row_capacity), p);
     run(StepKernel::accept_commit, 1, p);
-    if (springs_) springs_->accept_springs(tensions_);
+    if (spring_count_) device->accept_springs(tensions_);
   }
 
   void grow_detection(const Status& words) {
@@ -603,7 +599,6 @@ class ResidentStep : private detail::ContactDetection {
   const ContactDynamicsParameters& parameters_;
   std::vector<float> initial_lengths_;
   std::uint32_t cell_count_{0};
-  detail::CellSpringDevice* springs_{nullptr};
   std::vector<float> tensions_;
   std::uint32_t spring_count_{0};
   std::uint32_t link_count_{0};

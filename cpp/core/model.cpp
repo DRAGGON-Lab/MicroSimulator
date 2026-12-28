@@ -13,6 +13,7 @@
 #include <unordered_set>
 
 #include "core/cell_bonds.hpp"
+#include "core/cell_contact_plan.hpp"
 #include "core/crowding.hpp"
 #include "core/division.hpp"
 #include "core/flow_grid.hpp"
@@ -77,15 +78,7 @@ void collect(const Expr& expression, SymbolTable& symbols) {
   }
 }
 
-// The path of a strain's member within a model document's spec.
-[[nodiscard]] std::string strain_path(std::size_t index, std::string_view member = {}) {
-  auto path = ".strains[" + std::to_string(index) + "]";
-  if (!member.empty()) {
-    path += '.';
-    path += member;
-  }
-  return path;
-}
+using detail::strain_path;
 
 // Checks one declared expression, and says where it was declared, in words
 // and as a document path,
@@ -370,7 +363,7 @@ struct Model::Impl {
   // solves the flow again when it is due.
   void couple_flow(const ContactDynamicsResult& motion, std::span<const float> swim_speeds,
                    StepReport& report);
-  void divide(CellId parent_id);
+  void divide(CellId parent_id, detail::BondDivisions& divisions);
   void settle_daughter(CellId id, const CellSnapshot& parent);
   [[nodiscard]] float division_target(const StrainRules& rules, CellId id, float length) const;
   void step(float dt);
@@ -2049,7 +2042,7 @@ void Model::Impl::shed_matrix(std::vector<ShedParticle> shed) {
   }
 }
 
-void Model::Impl::divide(CellId parent_id) {
+void Model::Impl::divide(CellId parent_id, detail::BondDivisions& divisions) {
   const auto parent = simulation->cell(parent_id);
   const auto& rules = strain(static_cast<std::size_t>(parent.cell_type));
   const auto fraction =
@@ -2060,7 +2053,11 @@ void Model::Impl::divide(CellId parent_id) {
           : 0.5F;
   const auto [first, second] = simulation->divide(parent_id, fraction, rules.joint_strength > 0.0F);
   if (!bonds.empty()) {
-    detail::divide_bonds(bonds, parent, simulation->cell(first), simulation->cell(second));
+    const auto& world = simulation->world();
+    const auto lengths = world.geometry_state().lengths;
+    divisions.emplace(parent_id, detail::BondDivision{first, second, parent.length,
+                                                      lengths[world.slot_for(first)],
+                                                      lengths[world.slot_for(second)]});
   }
   settle_daughter(first, parent);
   settle_daughter(second, parent);
@@ -2198,12 +2195,8 @@ void Model::Impl::step(float dt) {
     // The rate at which each cell changes on contact, by transition.
     std::vector<double> contact_rates(cell_count * widest, 0.0);
     if (contact_reach > 0.0F) {
-      // The contact points of cells side by side lie farther apart than the
-      // cells do, by less than the sine at which two such points become one
-      // times the length of a cell.
-      const auto longest = std::ranges::max(world.geometry_state().lengths);
       const auto graph = simulation->find_cell_contacts(
-          {.activation_margin = contact_reach + (contact_parallel_sine_threshold * longest)});
+          detail::capture_margin(world.geometry_state(), contact_reach));
       const auto add = [&](Slot cell, Slot neighbor, float gap) {
         const auto& transitions = strain(static_cast<std::size_t>(types[cell])).transitions;
         const auto& neighbor_name = strain_names[static_cast<std::size_t>(types[neighbor])];
@@ -2215,15 +2208,9 @@ void Model::Impl::step(float dt) {
           }
         }
       };
-      const auto contacts = graph.contacts();
-      for (std::size_t item = 0; item < contacts.size(); ++item) {
-        const auto& contact = contacts[item];
-        // A pair with two contact points is one neighbor. The points of a pair
-        // follow each other.
-        if (item + 1 < contacts.size() && contacts[item + 1].first_id == contact.first_id &&
-            contacts[item + 1].second_id == contact.second_id) {
-          ++item;
-        }
+      auto contacts = graph.contacts();
+      while (!contacts.empty()) {
+        const auto& contact = detail::take_pair(contacts).front();
         add(contact.first_slot, contact.second_slot, contact.gap);
         add(contact.second_slot, contact.first_slot, contact.gap);
       }
@@ -2280,9 +2267,11 @@ void Model::Impl::step(float dt) {
   auto membership = step.protect_membership(changes_cells);
   auto pose = step.protect_pose(changes_cells || dynamics.has_value());
   shed_matrix(shed);
+  detail::BondDivisions divisions;
   for (const auto id : dividing) {
-    divide(id);
+    divide(id, divisions);
   }
+  if (!divisions.empty()) detail::divide_bonds(bonds, divisions);
   for (const auto id : leaving) {
     simulation->remove_cell(id);
   }
@@ -2307,9 +2296,8 @@ void Model::Impl::step(float dt) {
     }
     motion = step.advance(dt, &moving);
     if (trial && dt > 0) {
-      // Detection uses a strict inequality. Include exact touching even at zero reach.
-      const auto margin = std::max(trial->reach, std::numeric_limits<float>::epsilon());
-      const auto contacts = simulation->find_cell_contacts({.activation_margin = margin});
+      const auto contacts = simulation->find_cell_contacts(
+          detail::capture_margin(simulation->world().geometry_state(), trial->reach));
       trial->finish(simulation->world(), contacts, motion.cell_tensions, dt, definition.seed,
                     completed_steps);
     }

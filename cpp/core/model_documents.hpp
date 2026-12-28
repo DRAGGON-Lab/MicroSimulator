@@ -9,6 +9,16 @@
 // and the model builder share.
 namespace microsimulator::detail {
 
+// The path of a strain's member within a model document's spec.
+[[nodiscard]] inline std::string strain_path(std::size_t index, std::string_view member = {}) {
+  auto path = ".strains[" + std::to_string(index) + "]";
+  if (!member.empty()) {
+    path += '.';
+    path += member;
+  }
+  return path;
+}
+
 // Reads the `about` member of a model document and returns it with empty
 // members left out. Throws JsonError for an unknown member, an ORCID that is
 // not an ORCID URL, a citation that is not a URI, or a date that is not an
