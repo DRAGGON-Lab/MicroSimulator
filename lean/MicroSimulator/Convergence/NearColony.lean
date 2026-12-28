@@ -1,5 +1,6 @@
 module
 
+public import MicroSimulator.Convergence.Advancing /- exists_isAdvanced_near -/
 public import MicroSimulator.Convergence.Hearing /- Hearing.IsRun -/
 public import MicroSimulator.Convergence.Record /- Record, IsRun -/
 public import MicroSimulator.Convergence.SameRadii /- HasRadii -/
@@ -34,29 +35,31 @@ variable {model : Model} {start : model.State} {limits : model.Limits} {reach T 
     (start.alive → Fin model.names.signals → ℝ) model.device kernelAt T}
 
 /-- **What the cells of a colony make of a reading is nearly what those of another make of it**, for
-numbers and signals of a size of at most `M` and readings of one of at most `R`. -/
-structure Alike.AnswersNear (alike : Alike limits reach start) (M R δ : ℝ) : Prop where
+numbers and signals of a size of at most `M` and readings of one of at most `R`. A step advances
+them at nearly the same rates, if it is no longer than `e` and errs by no more. -/
+structure Alike.AnswersNear (alike : Alike limits reach start) (M R δ e : ℝ) : Prop where
   /-- they give the fluid nearly the same velocities -/
   gives : ∀ c (h : start.alive → Fin model.names.signals → ℝ) (z : Number start → ℝ) φ,
     ‖h‖ ≤ M → ‖z‖ ≤ M → ‖φ‖ ≤ R →
       ‖giveAt (start := alike.state) c z φ h - giveAt (start := start) c z φ h‖ ≤ δ
-  /-- their numbers change nearly alike -/
-  changes : ∀ (h : start.alive → Fin model.names.signals → ℝ) (z : Number start → ℝ) φ,
-    ‖h‖ ≤ M → ‖z‖ ≤ M → ‖φ‖ ≤ R →
-      ‖(rateBy (start := alike.state) (h, z) φ : Number start → ℝ) -
-        rateBy (start := start) (h, z) φ‖ ≤ δ
+  /-- their numbers go on at nearly the rates of the others -/
+  moves : ∀ (h : start.alive → Fin model.names.signals → ℝ) (z z' : Number start → ℝ) φ (d Δt : ℝ),
+    ‖h‖ ≤ M → ‖z‖ ≤ M → ‖φ‖ ≤ R → 0 < Δt → Δt ≤ e → d ≤ e →
+      IsAdvanced (start := alike.state) (h, z) φ d Δt z' →
+        ‖z' - z - Δt • rateBy (start := start) (h, z) φ‖ ≤ Δt * δ
 
 /-- **Near colonies do so.** -/
-theorem Alike.eventually_answersNear (sound : model.isSound)
+theorem Alike.exists_answersNear (sound : model.isSound)
     (inRange : InRange limits reach start) (M R : ℝ) {δ : ℝ} (δ_pos : 0 < δ) :
-    ∀ᶠ alike in 𝓝 (Alike.self inRange), alike.AnswersNear M R δ := by
+    ∃ e > 0, ∀ᶠ alike in 𝓝 (Alike.self inRange), alike.AnswersNear M R δ e := by
   have gives := eventually_all.mpr fun c : Spot start => eventually_norm_sub_le
     (locallyLipschitz_giveAt_alike sound c).continuous (Alike.self inRange) (max M R) δ_pos
-  have rates := eventually_norm_sub_le (locallyLipschitz_rateBy_alike sound).continuous
-    (Alike.self inRange) (max M R) δ_pos
-  filter_upwards [gives, rates] with alike gives rates
+  obtain ⟨e, e_pos, advances⟩ := exists_isAdvanced_near sound inRange (max M R) δ_pos
+  refine ⟨e, e_pos, ?_⟩
+  filter_upwards [gives, advances] with alike gives advances
   exact ⟨fun c h z φ h_le z_le φ_le => gives c ((h, z), φ) (max_le_max (max_le h_le z_le) φ_le),
-    fun h z φ h_le z_le φ_le => rates ((h, z), φ) (max_le_max (max_le h_le z_le) φ_le)⟩
+    fun h z z' φ d Δt h_le z_le φ_le => advances (h, z) φ z' d Δt
+      ((max_le h_le z_le).trans (le_max_left _ _)) (φ_le.trans (le_max_right _ _))⟩
 
 /-- **The cells of a run are those that a `Stirring` asks for**, where the run begins from a near
 colony of the same radii, and its clock is nearly right. -/
@@ -67,9 +70,10 @@ theorem IsRunBy.stirs (run : IsRunBy record here o behind H G R α D₁ d Δt)
     (ζ_eq : cells.ζ = dragAt) (give_eq : cells.give = giveAt)
     (f_eq : cells.f = fun _ y φ h => rateBy (h, y) φ)
     (μ_eq : cells.μ = (model.environment.viscosity : ℚ))
-    {M R₀ δ d' : ℝ} (δ_nonneg : 0 ≤ δ) (d_le : d + δ ≤ d') (ends : record.N * Δt ≤ T)
+    {M R₀ δ d' e : ℝ} (δ_nonneg : 0 ≤ δ) (d_le : d + δ ≤ d') (d_le_e : d ≤ e)
+    (ends : record.N * Δt ≤ T)
     (begins : ‖record.Z 0 - cells.z 0‖ ≤ d')
-    (near : alike.AnswersNear M R₀ δ)
+    (near : alike.AnswersNear M R₀ δ e)
     (within : ∀ t ∈ Icc 0 T, ∀ y, ‖y - cells.z t‖ ≤ cells.r → ‖y‖ ≤ M)
     (within' : ∀ t ∈ Icc 0 T, ∀ h, ‖h - cells.heard t‖ ≤ cells.r → ‖h‖ ≤ M) (M_le : M ≤ R)
     (R₀_le : R₀ ≤ R)
@@ -81,6 +85,7 @@ theorem IsRunBy.stirs (run : IsRunBy record here o behind H G R α D₁ d Δt)
     cells.IsRun model.environment.device.portAxes g o record.held record.p H G R₀ d' Δt record.N
       record.fed record.U record.Q record.Z record.hear := by
   have d_le' : d ≤ d' := by linarith
+  have δ_le : δ ≤ d' := by linarith [run.Δt_pos, run.Δt_le]
   have time {n : ℕ} (n_le : n ≤ record.N) : (n : ℝ) * Δt ∈ Icc 0 T :=
     ⟨mul_nonneg n.cast_nonneg run.Δt_pos.le, (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr n_le)
       run.Δt_pos.le).trans ends⟩
@@ -100,22 +105,11 @@ theorem IsRunBy.stirs (run : IsRunBy record here o behind H G R α D₁ d Δt)
       (hears : ‖record.hear n - cells.heard (n * Δt)‖ ≤ cells.r)
       (reads_le : ‖record.reads n‖ ≤ R₀) : ‖record.Z (n + 1) - record.Z n -
         Δt • rateBy (start := start) (record.hear n, record.Z n) (record.reads n)‖ ≤ Δt * d' := by
-    have own := run.moves n n_lt (fits n_lt close hears) (reads_le.trans R₀_le)
-    have rates := near.changes (record.hear n) (record.Z n) (record.reads n)
-      (within' _ (time n_lt.le) _ hears) (within _ (time n_lt.le) _ close) reads_le
-    generalize rateBy (start := alike.state) (record.hear n, record.Z n) (record.reads n) = v
-      at own rates
-    generalize rateBy (start := start) (record.hear n, record.Z n) (record.reads n) = v' at rates ⊢
-    change ‖v - v'‖ ≤ δ at rates
-    have split : record.Z (n + 1) - record.Z n - Δt • v' =
-        (record.Z (n + 1) - record.Z n - Δt • v) + Δt • (v - v') := by
-      rw [smul_sub]
-      abel
-    refine (congrArg norm split).trans_le ((norm_add_le _ _).trans ?_)
-    rw [norm_smul, Real.norm_of_nonneg run.Δt_pos.le]
-    refine (add_le_add own (mul_le_mul_of_nonneg_left rates run.Δt_pos.le)).trans ?_
-    rw [← mul_add]
-    exact mul_le_mul_of_nonneg_left d_le run.Δt_pos.le
+    exact (near.moves (record.hear n) (record.Z n) (record.Z (n + 1)) (record.reads n) d Δt
+      (within' _ (time n_lt.le) _ hears) (within _ (time n_lt.le) _ close) reads_le run.Δt_pos
+        (run.Δt_le.trans d_le_e) d_le_e
+          (run.moves n n_lt (fits n_lt close hears) (reads_le.trans R₀_le))).trans
+            (mul_le_mul_of_nonneg_left δ_le run.Δt_pos.le)
   exact {
     Δt_pos := run.Δt_pos
     Δt_le := run.Δt_le.trans d_le'

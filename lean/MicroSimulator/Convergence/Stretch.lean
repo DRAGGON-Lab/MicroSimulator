@@ -185,19 +185,23 @@ theorem exists_stretch_near (sound : model.isSound) (covered : model.isCovered)
   obtain ⟨ρ, ρ_pos, moves⟩ := Metric.uniformContinuousOn_iff.mp
     (isCompact_Icc.uniformContinuousOn_of_continuous (z_continuous.prodMk along.continuousOn)) ω
       ω_pos
-  refine ⟨min (min (d' / (2 * (2 + B₁))) (α / 2)) (min (min 1 ω) (ρ / 2)), by positivity, ?_⟩
-  filter_upwards [sized, Alike.eventually_answersNear sound inRange M R δ_pos,
+  obtain ⟨e₀, e₀_pos, answersNear⟩ := Alike.exists_answersNear sound inRange M R δ_pos
+  refine ⟨min (min (d' / (2 * (2 + B₁))) (min (α / 2) e₀)) (min (min 1 ω) (ρ / 2)),
+    by positivity, ?_⟩
+  filter_upwards [sized, answersNear,
     Alike.eventually_soundsNear sound bounded inRange M δ_pos]
     with alike sized answersNear soundsNear
   intro same g o behind d Δt record here d_le run lasts numbers signals stated drives stands
-  have ⟨le₁, le₂⟩ := le_min_iff.mp (le_refl (min (min (d' / (2 * (2 + B₁))) (α / 2))
+  have ⟨le₁, le₂⟩ := le_min_iff.mp (le_refl (min (min (d' / (2 * (2 + B₁))) (min (α / 2) e₀))
     (min (min 1 ω) (ρ / 2))))
-  have ⟨to_part, to_α⟩ := le_min_iff.mp le₁
+  have ⟨to_part, le₄⟩ := le_min_iff.mp le₁
+  have ⟨to_α, to_e₀⟩ := le_min_iff.mp le₄
   have to_d'_all : (2 + B₁) * d ≤ d' / 2 := by
     have := mul_le_mul_of_nonneg_left (d_le.trans to_part) (by positivity : 0 ≤ 2 + B₁)
     refine this.trans_eq ?_
     field_simp
-  have to_d' : min (min (d' / (2 * (2 + B₁))) (α / 2)) (min (min 1 ω) (ρ / 2)) ≤ d' / 2 := by
+  have to_d' : min (min (d' / (2 * (2 + B₁))) (min (α / 2) e₀)) (min (min 1 ω) (ρ / 2)) ≤
+      d' / 2 := by
     refine to_part.trans (div_le_div_of_nonneg_left d'_pos.le two_pos ?_)
     linarith
   have ⟨le₃, to_ρ⟩ := le_min_iff.mp le₂
@@ -218,10 +222,11 @@ theorem exists_stretch_near (sound : model.isSound) (covered : model.isCovered)
   have R₁₂_le : max R₁ R₂ ≤ R := (le_max_left _ M).trans (le_max_left _ _)
   have stirs {R₀ e : ℝ} (R₀_le : R₀ ≤ R) (e_ge : d' ≤ e) := run.stirs (R₀ := R₀)
     same bounded grip_eq stating_eq rod_eq
-    ζ_eq give_eq f_eq μ_eq δ_pos.le (d' := e) (by linarith) lasts
+    ζ_eq give_eq f_eq μ_eq δ_pos.le (d' := e) (by linarith) (d_le.trans to_e₀) lasts
       (by rw [z_zero]; linarith) ⟨fun c h z φ h_le z_le φ_le => answersNear.gives c h z φ h_le z_le
-        (φ_le.trans R₀_le), fun h z φ h_le z_le φ_le => answersNear.changes h z φ h_le
-          z_le (φ_le.trans R₀_le)⟩ within within' M_le R₀_le fun n n_le => by
+        (φ_le.trans R₀_le), fun h z z' φ d Δt h_le z_le φ_le =>
+          answersNear.moves h z z' φ d Δt h_le z_le (φ_le.trans R₀_le)⟩
+            within within' M_le R₀_le fun n n_le => by
       rcases n_le.eq_or_lt with rfl | n_lt
       · refine ⟨cells.u (record.N * Δt), ?_, by simpa using d'_pos.le.trans e_ge,
           fun n_lt => absurd n_lt (lt_irrefl _)⟩

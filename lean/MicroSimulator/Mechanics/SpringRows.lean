@@ -243,9 +243,8 @@ end Touch
 /-! ### The colony -/
 
 /-- **The laws of a colony**: what pushes and pulls its cells, which are of the kinds `S`, how they
-yield and grow under a load, and what the fluid and the walls resist, for radii from `thin` to
-`thick`. -/
-structure ColonyLaw (S : Type) (thin thick : ℝ) where
+yield and grow under a load, and what the fluid and the walls resist. -/
+structure ColonyLaw (S : Type) where
   /-- what the cells, the walls, and the joints do -/
   contacts : Contacts S
   /-- what the links do -/
@@ -260,8 +259,9 @@ structure ColonyLaw (S : Type) (thin thick : ℝ) where
   K : ℝ
   /-- `D`, the most overlap that is closed in a substep -/
   D : ℝ
-  /-- the walls are made of contacts -/
-  made : ∀ surface ∈ contacts.surfaces, surface.IsMadeOfTouches thin thick
+  /-- the walls are made of contacts, for cells of all radii -/
+  made : ∀ {thin : ℝ}, 0 < thin → ∀ thick, ∀ surface ∈ contacts.surfaces,
+    surface.IsMadeOfTouches thin thick
   /-- a contact of two cells is a spring -/
   pair_pos : ∀ a b, 0 < (contacts.pair a b).k
   /-- so is a joint -/
@@ -276,8 +276,6 @@ structure ColonyLaw (S : Type) (thin thick : ℝ) where
   K_pos : 0 < K
   /-- some overlap is closed -/
   D_pos : 0 < D
-  /-- cells have a radius -/
-  thin_pos : 0 < thin
 
 /-- **What a substep knows of its cells**: their rods, what they are, what their links hold, and
 what moves them beside their contacts. -/
@@ -309,7 +307,7 @@ structure ColonyNow (S κ : Type) where
 
 namespace ColonyLaw
 
-variable {S κ : Type} {thin thick : ℝ} [Fintype κ] [LinearOrder κ] (law : ColonyLaw S thin thick)
+variable {S κ : Type} [Fintype κ] [LinearOrder κ] (law : ColonyLaw S)
   (now : ColonyNow S κ)
 
 /-- The contacts of a cell with all walls. -/
@@ -320,7 +318,7 @@ def touches : List (RodPlace ℝ³ → ℝ × Touch ℝ³) :=
 def _root_.MicroSimulator.ColonyNow.place (b : κ) : RodPlace ℝ³ := (now.rod b).place
 
 /-- **The contacts of a colony**: two of each pair, and those of each cell with the walls. -/
-abbrev Contact (κ : Type) [LinearOrder κ] (law : ColonyLaw S thin thick) :=
+abbrev Contact (κ : Type) [LinearOrder κ] (law : ColonyLaw S) :=
   PairOf κ × Bool ⊕ κ × Fin law.touches.length
 
 /-- **The groups of its rows that pull**: the links at each pole, and the joints. -/
@@ -357,7 +355,8 @@ omit [Fintype κ] [LinearOrder κ] in
 theorem isSound_wall (b : κ) (j : Fin law.touches.length) :
     (law.touches[j.1] (now.place b)).2.IsSound := by
   obtain ⟨surface, surface_mem, mem⟩ := List.mem_flatMap.mp (List.getElem_mem j.2)
-  exact (law.made surface surface_mem).isSound _ mem _ (now.rod b).r_pos
+  have r_pos := (now.rod b).r_pos
+  exact (law.made r_pos (now.rod b).r surface surface_mem).isSound _ mem _ r_pos
 
 omit [Fintype κ] in
 /-- A contact is a spring. -/
@@ -384,6 +383,24 @@ noncomputable def row : Contact κ law ⊕ Group now × Fin 3 → ContactRow κ
 /-- **What pushes and pulls each cell**, by the law of forces. -/
 noncomputable def push (b : κ) : ContactForce :=
   law.contacts.on now.who now.place b (law.links.pull (now.bound b) (now.anchor b) (now.place b))
+
+/-- **The velocity of each cell**, zero for one that is held. -/
+noncomputable def drifts (b : κ) : ℝ³ :=
+  if now.fixed b then 0 else
+    drift law.μ law.friction (now.crowd b) (now.place b) (now.w b) (law.push now b)
+
+/-- **How fast its axis turns.** -/
+noncomputable def turns (b : κ) : ℝ³ :=
+  if now.fixed b then 0 else
+    turn law.μ law.friction (now.crowd b) (now.place b) (now.G b) (law.push now b)
+
+/-- **How fast its length at rest grows** under its load. -/
+noncomputable def grows (b : κ) : ℝ :=
+  now.ρ b * law.response (law.push now b).load
+
+/-- **How fast its load presses it shorter.** -/
+noncomputable def presses (b : κ) : ℝ :=
+  press law.μ law.K (now.crowd b) (now.place b) (now.C b) (law.push now b)
 
 /-- **What resists each cell.** -/
 noncomputable def resistance (b : κ) : Resistance where
@@ -630,7 +647,8 @@ theorem force_spring {h : ℝ} (h_pos : 0 < h) (b : κ) :
     split_ifs
     · exact one_smul _ _
     · exact zero_smul _ _
-  · exact fun surface mem => (law.made surface mem).F_eq _ (now.rod b).r_pos
+  · have r_pos := (now.rod b).r_pos
+    exact fun surface mem => (law.made r_pos (now.rod b).r surface mem).F_eq _ r_pos
 
 /-- The moment along the axis of a cell that a row gives it as a spring. -/
 private noncomputable def momentAt (now : ColonyNow S κ) (b : κ) :
@@ -732,7 +750,8 @@ theorem torque_spring {h : ℝ} (h_pos : 0 < h) (b : κ) :
     · subst own
       rw [one_smul]
     · rw [zero_smul, smul_zero]
-  · exact fun surface mem => (law.made surface mem).Q_eq _ (now.rod b).r_pos
+  · have r_pos := (now.rod b).r_pos
+    exact fun surface mem => (law.made r_pos (now.rod b).r surface mem).Q_eq _ r_pos
 
 /-- **And they load it as the law of forces says.** -/
 theorem load_spring {h : ℝ} (h_pos : 0 < h) (b : κ) :
@@ -797,7 +816,8 @@ theorem load_spring {h : ℝ} (h_pos : 0 < h) (b : κ) :
       rw [one_mul]
       rfl
     · rw [zero_mul, neg_zero, contactLever_side, mul_zero]
-  · exact fun surface mem => (law.made surface mem).load_eq _ (now.rod b).r_pos
+  · have r_pos := (now.rod b).r_pos
+    exact fun surface mem => (law.made r_pos (now.rod b).r surface mem).load_eq _ r_pos
 
 /-! ### They are the springs of the problem -/
 
@@ -859,9 +879,8 @@ theorem isSprings_spring {h : ℝ} (h_pos : 0 < h) :
 
 /-- **The springs move each cell** at the velocity of a pushed cell. -/
 theorem velocity_spring {h : ℝ} (h_pos : 0 < h) (b : κ) :
-    (law.colony now h_pos).velocity (law.spring now) b = if now.fixed b then 0 else
-      drift law.μ law.friction (now.crowd b) (now.place b) (now.w b) (law.push now b) := by
-  rw [Colony.velocity, force_spring]
+    (law.colony now h_pos).velocity (law.spring now) b = law.drifts now b := by
+  rw [Colony.velocity, force_spring, drifts]
   change (if now.fixed b then 0 else (law.resistance now b).moved) _ +
     (if now.fixed b then 0 else (law.resistance now b).moved _) = _
   split_ifs
@@ -872,10 +891,9 @@ theorem velocity_spring {h : ℝ} (h_pos : 0 < h) (b : κ) :
 /-- **They turn its axis** at the rate of a pushed cell. -/
 theorem torqueOf_angularVelocity_spring {h : ℝ} (h_pos : 0 < h) (b : κ) :
     torqueOf ((law.colony now h_pos).angularVelocity (law.spring now) b) (now.rod b).p =
-      if now.fixed b then 0 else
-        turn law.μ law.friction (now.crowd b) (now.place b) (now.G b) (law.push now b) := by
+      law.turns now b := by
   have unit := (now.rod b).unit_p
-  rw [Colony.angularVelocity, torque_spring]
+  rw [Colony.angularVelocity, torque_spring, turns]
   change torqueOf ((if now.fixed b then 0 else (law.resistance now b).turned) _ +
     (if now.fixed b then 0 else (law.resistance now b).turned _)) _ = _
   split_ifs
@@ -898,14 +916,12 @@ the time that the cell takes to yield. A cell that is compressed must have a len
 theorem abs_press_spring_sub_le {h : ℝ} (h_pos : 0 < h) (b : κ)
     (long : 0 < (now.rod b).l ∨ now.C b = 0) :
     |(law.colony now h_pos).elastic b * ((law.colony now h_pos).load (law.spring now) b -
-        (law.colony now h_pos).held b) -
-      press law.μ law.K (now.crowd b) (now.place b) (now.C b) (law.push now b)| ≤
-        h / law.delay now b *
-          |press law.μ law.K (now.crowd b) (now.place b) (now.C b) (law.push now b)| := by
+        (law.colony now h_pos).held b) - law.presses now b| ≤
+      h / law.delay now b * |law.presses now b| := by
   rw [load_spring]
   rcases (now.rod b).l_nonneg.eq_or_lt with zero | pos
   · have none : now.C b = 0 := long.resolve_left zero.not_lt
-    have still : press law.μ law.K (now.crowd b) (now.place b) (now.C b) (law.push now b) = 0 := by
+    have still : law.presses now b = 0 := by
       change yieldRate (now.rod b).l (now.C b) _ _ _ = 0
       rw [yieldRate, ← zero, none, zero_mul, zero_div, sub_zero, zero_div]
     change |yieldPerLoad (now.rod b).l _ _ _ * _ - _| ≤ _

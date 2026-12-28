@@ -732,22 +732,32 @@ theorem exists_degradation {i : start.alive} {k : Fin model.names.signals} :
     obtain ⟨x, x_eq, sign⟩ := (Option.any_eq_true _ _).mp meets
     exact .inr ⟨rule', x, rfl, x_eq, sign⟩
 
+/-- The rate at which a cell would grow under no load varies continuously. -/
+theorem locallyLipschitz_growthRate (i : start.alive) :
+    LocallyLipschitz fun p : Alike limits reach start × Sensed start =>
+      (strainAt (start := p.1.state) i).growthRate (readingOf (start := p.1.state) p.2 i) := by
+  obtain ⟨x, x_eq, _⟩ := exists_growthBound sound (start.cell i).mark.strain
+  simp only [strainAt_alike]
+  exact ((readsOf sound i).growthRate (absent := none) (by simp) x_eq).lipschitz
+
 /-- **Cells grow at a rate that varies continuously.** -/
 theorem locallyLipschitz_growthOf (i : start.alive) :
     LocallyLipschitz fun p : Alike limits reach start × Sensed start =>
-      growthOf (start := p.1.state) p.2 i := by
-  obtain ⟨x, x_eq, _⟩ := exists_growthBound sound (start.cell i).mark.strain
-  simp only [growthOf_alike]
-  exact locallyLipschitz_mul
-    ((readsOf sound i).growthRate (absent := none) (by simp) x_eq).lipschitz
-    (locallyLipschitz_shareOf sound i)
+      growthOf (start := p.1.state) p.2 i :=
+  locallyLipschitz_mul (locallyLipschitz_growthRate sound i) (locallyLipschitz_shareOf sound i)
+
+/-- No cell would shrink under no load. -/
+theorem growthRate_nonneg (inRange : InRange limits reach start) (s : Sensed start)
+    (i : start.alive) : 0 ≤ (strainAt i).growthRate (readingOf s i) := by
+  obtain ⟨x, x_eq, sign⟩ := exists_growthBound sound (start.cell i).mark.strain
+  exact ((readsOf sound i).growthRate (absent := none) (by simp) x_eq).nonneg sign
+    (Alike.self inRange, s)
 
 /-- No cell shrinks. -/
 theorem growthOf_nonneg (inRange : InRange limits reach start) (s : Sensed start)
-    (i : start.alive) : 0 ≤ growthOf s i := by
-  obtain ⟨x, x_eq, sign⟩ := exists_growthBound sound (start.cell i).mark.strain
-  exact mul_nonneg (((readsOf sound i).growthRate (absent := none) (by simp) x_eq).nonneg
-    sign (Alike.self inRange, s)) (model.loadResponse.nonneg _ (load_pushOf_nonneg _ i))
+    (i : start.alive) : 0 ≤ growthOf s i :=
+  mul_nonneg (growthRate_nonneg sound inRange s i)
+    (model.loadResponse.nonneg _ (load_pushOf_nonneg _ i))
 
 /-- What a rule states varies continuously if its bound is known. -/
 private theorem locallyLipschitz_valueOf_of_meets (i : start.alive)

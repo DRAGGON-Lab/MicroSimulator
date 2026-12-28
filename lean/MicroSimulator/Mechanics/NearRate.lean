@@ -131,14 +131,14 @@ structure ColonyNow.IsWithin {S κ : Type} (now : ColonyNow S κ) (thin thick R 
 
 namespace ColonyLaw
 
-variable {S κ : Type} {thin thick : ℝ} [Fintype κ] [LinearOrder κ] {law : ColonyLaw S thin thick}
+variable {S κ : Type} {thin thick : ℝ} [Fintype κ] [LinearOrder κ] {law : ColonyLaw S}
   {who : κ → S × Tips} {R : ℝ} {N : ℕ}
 
 omit [Fintype κ] in
 /-- **The contacts of a colony within a region have bounds**: where they are, how deep, and how
 stiff. -/
-private theorem exists_touch_le [Finite κ] (law : ColonyLaw S thin thick) (who : κ → S × Tips)
-    (R : ℝ) :
+private theorem exists_touch_le [Finite κ] (law : ColonyLaw S) (thin_pos : 0 < thin)
+    (who : κ → S × Tips) (R : ℝ) :
     ∃ B, ∀ now : ColonyNow S κ, now.who = who → (∀ b, now.place b ∈ rodsWithin ℝ³ thin thick R) →
       ∀ (j : Contact κ law) (b : κ), (law.sideAt j b = 0 ∨ |law.placeAt now j b| ≤ B) ∧
         |(law.touchAt now j).φ| ≤ B ∧ (law.touchAt now j).k ≤ B := by
@@ -153,7 +153,7 @@ private theorem exists_touch_le [Finite κ] (law : ColonyLaw S thin thick) (who 
       (E := ℝ³) (thin := thin) (thick := thick) (R := R) (poleSide up)
     have between := (isSteady_center.second.add (two.smul isSteady_axis.second)).sub
       (isSteady_center.first.add (one.smul isSteady_axis.first))
-    have gap := between.norm.sub (PairLaw.isSteady_width law.thin_pos)
+    have gap := between.norm.sub (PairLaw.isSteady_width thin_pos)
     obtain ⟨A, A_le⟩ := one.bounded
     obtain ⟨B, B_le⟩ := two.bounded
     obtain ⟨C, C_le⟩ := gap.bounded
@@ -167,7 +167,7 @@ private theorem exists_touch_le [Finite κ] (law : ColonyLaw S thin thick) (who 
       |(law.touches[j.1] x).1| ≤ B ∧ |(law.touches[j.1] x).2.φ| ≤ B ∧
         (law.touches[j.1] x).2.k ≤ B := by
     obtain ⟨surface, surface_mem, mem⟩ := List.mem_flatMap.mp (List.getElem_mem j.2)
-    obtain ⟨B, B_le⟩ := (law.made surface surface_mem).exists_le R
+    obtain ⟨B, B_le⟩ := (law.made thin_pos thick surface surface_mem).exists_le R
     exact ⟨B, fun x => B_le _ mem x⟩
   choose P P_le using pairs
   choose W W_le using walls
@@ -204,13 +204,13 @@ private def IsRowWithin (now : ColonyNow S κ) (row : ContactRow κ) (B : ℝ) :
 
 omit [Fintype κ] in
 /-- The row of a contact at most `T` from the center of a cell is one. -/
-private theorem isRowWithin_touch {now : ColonyNow S κ} {T B : ℝ} (j : Contact κ law)
+private theorem isRowWithin_touch {now : ColonyNow S κ} {T B : ℝ} (thin_pos : 0 < thin)
+    (j : Contact κ law)
     (thin_le : ∀ b, thin ≤ (now.rod b).r)
     (place : ∀ b, law.sideAt j b = 0 ∨ |law.placeAt now j b| ≤ T) (one_le : 1 ≤ B) (T_le : T ≤ B)
     (lever_le : T / (thin / 10) + 1 / 2 ≤ B) : IsRowWithin now (law.row now (.inl j)) B := by
   intro b
   have B_nonneg : 0 ≤ B := zero_le_one.trans one_le
-  have thin_pos := law.thin_pos
   have sound := isSound_touchAt (law := law) (now := now) j
   have root_le : √(law.touchAt now j).share ≤ 1 := Real.sqrt_le_one.mpr sound.share_le
   have root_nonneg := Real.sqrt_nonneg (law.touchAt now j).share
@@ -318,18 +318,17 @@ private theorem isRowWithin_joint {now : ColonyNow S κ} {T B : ℝ}
 
 omit [Fintype κ] in
 /-- **The rows of a colony within a region have bounds**, and so have their springs. -/
-private theorem exists_row_le [Finite κ] (law : ColonyLaw S thin thick) (who : κ → S × Tips)
-    (R : ℝ) (N : ℕ) :
+private theorem exists_row_le [Finite κ] (law : ColonyLaw S) (thin_pos : 0 < thin)
+    (who : κ → S × Tips) (R : ℝ) (N : ℕ) :
     ∃ B, 0 ≤ B ∧ ∃ c₀ > 0, ∀ now : ColonyNow S κ, now.who = who → now.IsWithin thin thick R N →
       ∀ j, c₀ ≤ (law.row now j).compliance ∧ IsRowWithin now (law.row now j) B := by
-  obtain ⟨T₀, T₀_le⟩ := exists_touch_le law who R
+  obtain ⟨T₀, T₀_le⟩ := exists_touch_le (thick := thick) law thin_pos who R
   obtain ⟨J, J_le⟩ := Finite.exists_le fun p : κ × κ =>
     (law.contacts.joint (who p.1).1 (who p.2).1).k
   have T_le := le_max_left T₀ 1
   have T_pos : 0 < max T₀ 1 := lt_max_of_lt_right one_pos
   set T := max T₀ 1
   have J'_pos : 0 < max J 1 := lt_max_of_lt_right one_pos
-  have thin_pos := law.thin_pos
   have D_pos := law.D_pos
   have k_pos := law.links_pos
   have long_nonneg : 0 ≤ |R| + 2 * |thick| := by positivity
@@ -354,7 +353,7 @@ private theorem exists_row_le [Finite κ] (law : ColonyLaw S thin thick) (who : 
       rcases j with ⟨p, _⟩ | ⟨c, _⟩
       exacts [p.1.1, c]⟩)
     exact ⟨(min_le_left _ _).trans (le_recoveredCompliance (isSound_touchAt j).k_pos
-      (stiff.trans T_le) (gap.trans T_le) D_pos), isRowWithin_touch (T := T) j
+      (stiff.trans T_le) (gap.trans T_le) D_pos), isRowWithin_touch (T := T) thin_pos j
         (fun b => (within.place_mem b).2.2.2.1)
         (fun b => (T₀_le now rfl within.place_mem j b).1.imp_right (·.trans T_le))
         (by linarith) (by linarith) (by linarith)⟩
@@ -408,12 +407,12 @@ private theorem norm_pull_le (links : LinkLaw) {n : Bool → ℕ} (few : ∀ up,
     exact (mul_le_of_le_one_left (abs_nonneg _) (by norm_num)).trans work
 
 /-- **What the springs do to a colony within a region has bounds.** -/
-private theorem exists_push_le (law : ColonyLaw S thin thick)
+private theorem exists_push_le (law : ColonyLaw S) (thin_pos : 0 < thin)
     (regular : law.contacts.IsRegular thin thick) (who : κ → S × Tips) (R : ℝ) (N : ℕ) :
     ∃ B, 0 ≤ B ∧ ∀ now : ColonyNow S κ, now.who = who → now.IsWithin thin thick R N → ∀ b,
       ‖(law.push now b).F‖ ≤ B ∧ ‖(law.push now b).Q‖ ≤ B ∧ |(law.push now b).load| ≤ B := by
   let R' := max R (2 * (N * law.links.strength) * (1 + |R|))
-  have steady := law.contacts.isSteady_on law.thin_pos regular R' who
+  have steady := law.contacts.isSteady_on thin_pos regular R' who
   choose F F_le using fun b => (steady b).1.bounded
   choose Q Q_le using fun b => (steady b).2.1.bounded
   choose L L_le using fun b => (steady b).2.2.1.bounded
@@ -436,14 +435,13 @@ private theorem exists_push_le (law : ColonyLaw S thin thick)
 
 omit [Fintype κ] [LinearOrder κ] in
 /-- **What resists a cell has a floor** in a region, and so has the time that it takes to yield. -/
-private theorem exists_floor (law : ColonyLaw S thin thick) : ∃ m, 0 ≤ m ∧
+private theorem exists_floor (law : ColonyLaw S) (thin_pos : 0 < thin) : ∃ m, 0 ≤ m ∧
     ∀ {κ : Type} [Fintype κ] [LinearOrder κ] {R : ℝ} {N : ℕ} (now : ColonyNow S κ),
       now.IsWithin thin thick R N → ∀ b,
         (∀ F, ‖(law.resistance now b).moved F‖ ≤ m * ‖F‖) ∧
         (∀ F, ‖(law.resistance now b).turned (torqueOf (now.rod b).p F)‖ ≤ m * ‖F‖) ∧
         (law.delay now b)⁻¹ ≤ m := by
   have μ_pos := law.μ_pos
-  have thin_pos := law.thin_pos
   have K_pos := law.K_pos
   have least_pos : 0 < Real.pi * law.μ * thin / 5 := by positivity
   set least := Real.pi * law.μ * thin / 5
@@ -490,7 +488,7 @@ private theorem exists_floor (law : ColonyLaw S thin thick) : ∃ m, 0 ≤ m ∧
 private theorem abs_press_push_le {now : ColonyNow S κ} {P m : ℝ} (b : κ)
     (within : now.IsWithin thin thick R N) (load_le : |(law.push now b).load| ≤ P)
     (delay : (law.delay now b)⁻¹ ≤ m) :
-    |press law.μ law.K (now.crowd b) (now.place b) (now.C b) (law.push now b)| ≤
+    |law.presses now b| ≤
       m * (|R| * P / law.K + |R|) := by
   have K_pos := law.K_pos
   have delay_nonneg := (inv_pos.mpr (law.delay_pos now b)).le
@@ -508,7 +506,7 @@ private theorem norm_velocity_spring_le {now : ColonyNow S κ} {P m h : ℝ} (b 
     (F_le : ‖(law.push now b).F‖ ≤ P)
     (moved : ∀ F, ‖(law.resistance now b).moved F‖ ≤ m * ‖F‖) :
     ‖(law.colony now h_pos).velocity (law.spring now) b‖ ≤ m * P + 3 * |R| := by
-  rw [velocity_spring]
+  rw [velocity_spring, drifts]
   split_ifs
   · rw [norm_zero]
     positivity
@@ -542,16 +540,16 @@ private theorem norm_angularVelocity_spring_le {now : ColonyNow S κ} {P m h : �
   linarith [within.G_le b, le_abs_self R]
 
 /-- **The springs move a colony within a region at bounded speeds.** -/
-private theorem exists_motion_le (law : ColonyLaw S thin thick)
+private theorem exists_motion_le (law : ColonyLaw S) (thin_pos : 0 < thin)
     (regular : law.contacts.IsRegular thin thick) (who : κ → S × Tips) (R : ℝ) (N : ℕ) :
     ∃ B, 0 ≤ B ∧ ∀ now : ColonyNow S κ, now.who = who → now.IsWithin thin thick R N → ∀ b,
-      |press law.μ law.K (now.crowd b) (now.place b) (now.C b) (law.push now b)| ≤ B ∧
+      |law.presses now b| ≤ B ∧
       ∀ {h : ℝ} (h_pos : 0 < h), h ≤ 1 →
         ‖(law.colony now h_pos).velocity (law.spring now) b‖ ≤ B ∧
         ‖(law.colony now h_pos).angularVelocity (law.spring now) b‖ ≤ B ∧
         |(law.colony now h_pos).lengthRate (law.spring now) b| ≤ B := by
-  obtain ⟨P, P_nonneg, P_le⟩ := exists_push_le law regular who R N
-  obtain ⟨m, m_nonneg, floor⟩ := exists_floor law
+  obtain ⟨P, P_nonneg, P_le⟩ := exists_push_le law thin_pos regular who R N
+  obtain ⟨m, m_nonneg, floor⟩ := exists_floor law thin_pos
   have K_pos := law.K_pos
   have R_nonneg := abs_nonneg R
   have E_nonneg : 0 ≤ m * (|R| * P / law.K + |R|) := by positivity
@@ -576,8 +574,7 @@ private theorem exists_motion_le (law : ColonyLaw S thin thick)
       abs_of_nonneg (law.response.nonneg _ load_nonneg)]
     exact (mul_le_of_le_one_right (now.ρ_nonneg b) (law.response.le_one _ load_nonneg)).trans
       ((within.ρ_le b).trans (le_abs_self R))
-  have late : h / law.delay now b * |press law.μ law.K (now.crowd b) (now.place b) (now.C b)
-      (law.push now b)| ≤ m * E := by
+  have late : h / law.delay now b * |law.presses now b| ≤ m * E := by
     rw [div_eq_mul_inv]
     refine mul_le_mul ?_ pressed (abs_nonneg _) m_nonneg
     exact (mul_le_of_le_one_left delay_nonneg h_le).trans delay
@@ -589,7 +586,7 @@ private theorem exists_motion_le (law : ColonyLaw S thin thick)
   refine abs_le.mpr ⟨?_, ?_⟩ <;> linarith [parts.1, parts.2, whole.1, whole.2, growth.1, growth.2]
 
 /-- **A colony within a region has the bounds** that its springs need. -/
-private theorem exists_isBounded (law : ColonyLaw S thin thick)
+private theorem exists_isBounded (law : ColonyLaw S) (thin_pos : 0 < thin)
     (regular : law.contacts.IsRegular thin thick)
     (answers : ∃ K, 0 ≤ K ∧ ∀ F F' : ℝ, 0 ≤ F → 0 ≤ F' →
       |law.response F - law.response F'| ≤ K * |F - F'|)
@@ -597,9 +594,9 @@ private theorem exists_isBounded (law : ColonyLaw S thin thick)
     ∃ A, 0 ≤ A ∧ ∃ c₀ > 0, ∀ now : ColonyNow S κ, now.who = who → now.IsWithin thin thick R N →
       ∀ {h : ℝ} (h_pos : 0 < h), h ≤ 1 →
         (law.colony now h_pos).IsBounded (law.spring now) A c₀ := by
-  obtain ⟨B, B_nonneg, c₀, c₀_pos, rows⟩ := exists_row_le law who R N
-  obtain ⟨M, M_nonneg, motion⟩ := exists_motion_le law regular who R N
-  obtain ⟨m, m_nonneg, floor⟩ := exists_floor law
+  obtain ⟨B, B_nonneg, c₀, c₀_pos, rows⟩ := exists_row_le law thin_pos who R N
+  obtain ⟨M, M_nonneg, motion⟩ := exists_motion_le law thin_pos regular who R N
+  obtain ⟨m, m_nonneg, floor⟩ := exists_floor law thin_pos
   obtain ⟨K, K_nonneg, follows⟩ := answers
   have K_pos := law.K_pos
   have R_nonneg := abs_nonneg R
@@ -662,56 +659,76 @@ private theorem exists_isBounded (law : ColonyLaw S thin thick)
       ((inv_anti₀ delay_pos (by linarith)).trans (floor now within b).2.2)
         (by positivity) (by positivity)).trans (by linarith)
 
+/-- **Multipliers solve a substep** of length `h` up to an error `δ`: they are within it of some
+whose gaps are in balance with them but for `δ`. A link that is pulled past its strength may so hold
+a little less than this, though its gap is not small. -/
+def Solves (law : ColonyLaw S) (now : ColonyNow S κ) {h : ℝ} (h_pos : 0 < h) (δ : ℝ)
+    (g : Contact κ law ⊕ Group now × Fin 3 → ℝ) : Prop :=
+  ∃ g', (∀ j, |g j - g' j| ≤ δ) ∧ (law.colony now h_pos).problem.IsSolutionWithin g' δ
+
+/-- **How a cell moves** under the multipliers `g` of a substep of length `h`: its velocity, the
+turn of its axis, how fast its length at rest grows, and how fast its load presses it shorter. -/
+noncomputable def motion (law : ColonyLaw S) (now : ColonyNow S κ) {h : ℝ} (h_pos : 0 < h)
+    (g : Contact κ law ⊕ Group now × Fin 3 → ℝ) (b : κ) : ℝ³ × ℝ³ × ℝ × ℝ :=
+  let colony := law.colony now h_pos
+  (colony.velocity g b, torqueOf (colony.angularVelocity g b) (now.rod b).p,
+    now.ρ b * law.response (colony.load g b), colony.elastic b * (colony.load g b - colony.held b))
+
+/-- **How it moves by the model.** -/
+noncomputable def rate (law : ColonyLaw S) (now : ColonyNow S κ) (b : κ) : ℝ³ × ℝ³ × ℝ × ℝ :=
+  (law.drifts now b, law.turns now b, law.grows now b, law.presses now b)
+
+/-- **The solves of a colony within a region give nearly the rate of the model**: how a cell moves
+in a substep of length `h` whose solve errs by `δ` differs from it by at most `A (h + δ)`. -/
+def IsNearRate (law : ColonyLaw S) (who : κ → S × Tips) (thin thick R : ℝ) (N : ℕ) (A : ℝ) : Prop :=
+  ∀ now : ColonyNow S κ, now.who = who → now.IsWithin thin thick R N →
+    ∀ {h δ : ℝ} (h_pos : 0 < h), h ≤ 1 → 0 ≤ δ → ∀ {g : Contact κ law ⊕ Group now × Fin 3 → ℝ},
+      law.Solves now h_pos δ g → ∀ b,
+        ‖law.motion now h_pos g b - law.rate now b‖ ≤ A * (h + δ)
+
 /-- **A short substep moves a colony at nearly the rate of the model.** For all colonies within a
 region there is one multiple of its length `h` and of the error `δ` of its solve that bounds how far
 off are the velocity of each cell, the turn of its axis, its growth under the load, and the rate at
 which this presses it shorter. -/
-theorem exists_near_rate (law : ColonyLaw S thin thick)
+theorem exists_near_rate (law : ColonyLaw S) (thin_pos : 0 < thin)
     (regular : law.contacts.IsRegular thin thick)
     (answers : ∃ K, 0 ≤ K ∧ ∀ F F' : ℝ, 0 ≤ F → 0 ≤ F' →
       |law.response F - law.response F'| ≤ K * |F - F'|)
     (who : κ → S × Tips) (R : ℝ) (N : ℕ) :
-    ∃ A, 0 ≤ A ∧ ∀ now : ColonyNow S κ, now.who = who → now.IsWithin thin thick R N →
-      ∀ {h δ : ℝ} (h_pos : 0 < h), h ≤ 1 → 0 ≤ δ → ∀ {g : Contact κ law ⊕ Group now × Fin 3 → ℝ},
-        (law.colony now h_pos).problem.IsSolutionWithin g δ → ∀ b,
-          ‖(law.colony now h_pos).velocity g b - (if now.fixed b then 0 else
-            drift law.μ law.friction (now.crowd b) (now.place b) (now.w b) (law.push now b))‖ ≤
-              A * (h + δ) ∧
-          ‖torqueOf ((law.colony now h_pos).angularVelocity g b) (now.rod b).p -
-            (if now.fixed b then 0 else
-              turn law.μ law.friction (now.crowd b) (now.place b) (now.G b) (law.push now b))‖ ≤
-                A * (h + δ) ∧
-          |now.ρ b * law.response ((law.colony now h_pos).load g b) -
-            now.ρ b * law.response (law.push now b).load| ≤ A * (h + δ) ∧
-          |(law.colony now h_pos).elastic b * ((law.colony now h_pos).load g b -
-            (law.colony now h_pos).held b) - press law.μ law.K (now.crowd b) (now.place b)
-              (now.C b) (law.push now b)| ≤ A * (h + δ) := by
-  obtain ⟨A, A_nonneg, c₀, c₀_pos, bounded⟩ := exists_isBounded law regular answers who R N
-  obtain ⟨M, M_nonneg, motion⟩ := exists_motion_le law regular who R N
-  obtain ⟨m, m_nonneg, floor⟩ := exists_floor law
+    ∃ A, 0 ≤ A ∧ law.IsNearRate who thin thick R N A := by
+  obtain ⟨A, A_nonneg, c₀, c₀_pos, bounded⟩ := exists_isBounded law thin_pos regular answers who R N
+  obtain ⟨M, M_nonneg, motion⟩ := exists_motion_le law thin_pos regular who R N
+  obtain ⟨m, m_nonneg, floor⟩ := exists_floor law thin_pos
   let n : ℝ := Fintype.card (Contact κ law ⊕ (κ × Bool ⊕ JoinOf fun b => (who b).2) × Fin 3)
   have n_nonneg : 0 ≤ n := Nat.cast_nonneg _
-  let C := n * (A * (n * (A + 1) / c₀))
+  let C := n * (A * (n * (A + 1) / c₀ + 1))
   have C_nonneg : 0 ≤ C := by positivity
   refine ⟨C + A * C + m * M, by positivity,
     fun now same within h δ h_pos h_le δ_nonneg g solution b => ?_⟩
   subst same
   have here := bounded now rfl within h_pos h_le
-  have near := Colony.abs_sub_le here c₀_pos solution (isSprings_spring h_pos)
+  obtain ⟨g', beside, solution⟩ := solution
+  have near (j) : |g j - law.spring now j| ≤ n * (h * A + δ) / c₀ + δ :=
+    (abs_sub_le _ (g' j) _).trans ((add_le_add (beside j)
+      (Colony.abs_sub_le here c₀_pos solution (isSprings_spring h_pos) j)).trans_eq (add_comm _ _))
   obtain ⟨v, ω, growth, yielding⟩ := Colony.near_springs here near b
   have total : 0 ≤ h + δ := by positivity
-  have error : n * (A * (n * (h * A + δ) / c₀)) ≤ C * (h + δ) := by
+  have error : n * (A * (n * (h * A + δ) / c₀ + δ)) ≤ C * (h + δ) := by
     have : h * A + δ ≤ (A + 1) * (h + δ) := by nlinarith [mul_nonneg A_nonneg δ_nonneg]
-    calc n * (A * (n * (h * A + δ) / c₀)) ≤ n * (A * (n * ((A + 1) * (h + δ)) / c₀)) := by gcongr
+    have : δ ≤ h + δ := by linarith
+    calc n * (A * (n * (h * A + δ) / c₀ + δ)) ≤
+          n * (A * (n * ((A + 1) * (h + δ)) / c₀ + (h + δ))) := by gcongr
       _ = C * (h + δ) := by simp only [C]; ring
-  have error' : A * (n * (A * (n * (h * A + δ) / c₀))) ≤ A * C * (h + δ) :=
+  have error' : A * (n * (A * (n * (h * A + δ) / c₀ + δ))) ≤ A * C * (h + δ) :=
     (mul_le_mul_of_nonneg_left error A_nonneg).trans_eq (by ring)
   have AC_nonneg : 0 ≤ A * C * (h + δ) := by positivity
   have mM_nonneg : 0 ≤ m * M * (h + δ) := by positivity
   have C_total : 0 ≤ C * (h + δ) := by positivity
   rw [velocity_spring] at v
-  refine ⟨v.trans (error.trans (by linarith)), ?_, ?_, ?_⟩
-  · rw [← torqueOf_angularVelocity_spring h_pos b]
+  refine max_le (v.trans (error.trans (by linarith))) (max_le ?_ (max_le ?_ ?_))
+  · change ‖torqueOf ((law.colony now h_pos).angularVelocity g b) (now.rod b).p -
+      law.turns now b‖ ≤ _
+    rw [← torqueOf_angularVelocity_spring h_pos b]
     have split : torqueOf ((law.colony now h_pos).angularVelocity g b) (now.rod b).p -
         torqueOf ((law.colony now h_pos).angularVelocity (law.spring now) b) (now.rod b).p =
         torqueOf ((law.colony now h_pos).angularVelocity g b -
@@ -727,8 +744,7 @@ theorem exists_near_rate (law : ColonyLaw S thin thick)
     have pressed := (motion now rfl within b).1
     have delay := (floor now within b).2.2
     have delay_nonneg := (inv_pos.mpr (law.delay_pos now b)).le
-    have small : h / law.delay now b * |press law.μ law.K (now.crowd b) (now.place b) (now.C b)
-        (law.push now b)| ≤ m * M * (h + δ) := by
+    have small : h / law.delay now b * |law.presses now b| ≤ m * M * (h + δ) := by
       calc _ ≤ h * m * M := by
             rw [div_eq_mul_inv]
             gcongr

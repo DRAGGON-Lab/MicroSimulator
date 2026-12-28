@@ -2,6 +2,7 @@ module
 
 public import MicroSimulator.Convergence.SignalLaws /- releasesAt, spreadsAt -/
 public import MicroSimulator.Convergence.Stirring /- heldAt, broughtAt -/
+public import MicroSimulator.Convergence.Substeps /- IsAdvanced -/
 public import MicroSimulator.Coupling.Colony.HeardRun /- IsCarrying, amount, tankTakes -/
 public import MicroSimulator.Transport.Scheme.LimitedLaid /- exists_limited -/
 
@@ -186,9 +187,9 @@ structure IsRunBy {start : model.State} {g : FluidGrid ℝ} (record : Record sta
       (record.Q n)
   /-- the fluid is hardly compressed -/
   leaks : ∀ n < record.N, g.leak (record.U n) (record.Q n) ≤ d
-  /-- a step advances the cells at the rate by what they read and hear -/
-  moves : ∀ n < record.N, record.Fits R n → ‖record.reads n‖ ≤ R → ‖record.Z (n + 1) - record.Z n -
-    Δt • rateBy (record.hear n, record.Z n) (record.reads n)‖ ≤ Δt * d
+  /-- a step advances the cells by what they read and hear, in substeps where they push -/
+  moves : ∀ n < record.N, record.Fits R n → ‖record.reads n‖ ≤ R →
+    IsAdvanced (record.hear n, record.Z n) (record.reads n) d Δt (record.Z (n + 1))
   /-- what lies behind a side is what the device has there -/
   backs : g.Backs o model.device behind
   /-- no concentration is negative -/

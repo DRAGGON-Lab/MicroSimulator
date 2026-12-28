@@ -11,8 +11,10 @@ public import MicroSimulator.Convergence.Stirring
 public import MicroSimulator.Convergence.SignalLaws
 public import MicroSimulator.Convergence.Deposits
 public import MicroSimulator.Convergence.Hearing
+public import MicroSimulator.Convergence.Substeps
 public import MicroSimulator.Convergence.Record
 public import MicroSimulator.Convergence.SameRadii
+public import MicroSimulator.Convergence.Advancing
 public import MicroSimulator.Convergence.NearColony
 public import MicroSimulator.Convergence.PortLevels
 public import MicroSimulator.Convergence.Stretch
@@ -47,6 +49,11 @@ it lays a plate and takes what holds for the fluid that is left, for signals by 
 them, as fields that follow the numbers of the cells and what they hear. `Deposits` gives the
 weights by which they do so on a grid, and `Hearing` shows that by these laws the cells hear the
 signals of the document as that theorem asks.
+
+Cells that push on each other are advanced in substeps, each of which solves a contact problem.
+`Substeps` states this problem for a document, and when numbers follow from others by such a step,
+`Model.IsAdvanced`. `Advancing` proves that short steps whose solves err by little advance the cells
+at nearly the rate of the document, `Model.exists_isAdvanced_near`.
 
 `Record` says what a run of a document is, by the laws of the document at the numbers and the time
 of the run itself. A run may begin from a colony that is a little off. `SameRadii` says what such

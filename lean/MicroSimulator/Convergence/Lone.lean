@@ -1,16 +1,16 @@
 module
 
+public import MicroSimulator.Convergence.Advancing /- exists_isAdvanced_near -/
 public import MicroSimulator.Convergence.Record /- Record -/
 public import MicroSimulator.Foundations.OneStep /- exists_isStepped_near -/
-public import MicroSimulator.WellPosedness.Continuity.NearStart /- eventually_norm_sub_le -/
 
 /-!
 # Runs of cells that are alone
 
 A document may state no signals and no ports. Its cells grow, push on each other and on walls, swim,
 and make species, in open space, on a floor, in a dish, or in a chamber. Its fluid is still, and a
-run of it solves nothing on a grid. Each step advances the numbers of the cells at the rates that
-they have where they read no flow, `Model.IsLoneRun`. Such runs converge to the solution of the
+run of it solves nothing on a grid. Each step advances the numbers of the cells where they read no
+flow, `Model.IsLoneRun`. Such runs converge to the solution of the
 document, `Model.exists_lone_run_near`, whatever the shape of its device.
 -/
 
@@ -66,9 +66,8 @@ structure IsLoneRun {g : FluidGrid ℝ} (record : Record start g) (d Δt : ℝ) 
   Δt_le : Δt ≤ d
   /-- the cells begin with the numbers that they have in the state -/
   begins : ‖record.Z 0 - numbersOf start.cell‖ ≤ d
-  /-- a step advances them at the rate that they have where the fluid is still -/
-  moves : ∀ n < record.N, ‖record.Z (n + 1) - record.Z n -
-    Δt • rateBy (record.hear n, record.Z n) 0‖ ≤ Δt * d
+  /-- a step advances them where the fluid is still, in substeps where they push -/
+  moves : ∀ n < record.N, IsAdvanced (record.hear n, record.Z n) 0 d Δt (record.Z (n + 1))
 
 /-- **The runs of cells that are alone approach their solution** between two events, from near
 starts. -/
@@ -104,10 +103,12 @@ theorem exists_lone_run_near (sound : model.isSound) (lone : model.isLone)
     (rates.continuous.comp_continuousOn continuous)
     (fun s s_mem y y_near => near y (x s) (within s_mem y_near) (within s_mem (by simp)))
       T_nonneg K_nonneg one_pos ε_pos
-  refine ⟨d' / 2, by positivity, ?_⟩
-  filter_upwards [eventually_norm_sub_le (locallyLipschitz_rateBy_alike sound).continuous
-    (Alike.self inRange) R (half_pos d'_pos)] with alike alikes
+  obtain ⟨e, e_pos, advances⟩ := exists_isAdvanced_near sound inRange R d'_pos
+  refine ⟨min (d' / 2) e, by positivity, ?_⟩
+  filter_upwards [advances] with alike advances
   intro numbers g d Δt record d_le run ends n n_le
+  have ⟨to_d', to_e⟩ := le_min_iff.mp d_le
+  have numbers := numbers.trans (min_le_left _ _)
   have Δt_pos := run.Δt_pos
   refine close (N := record.N) (t := fun n => n * Δt) (X := record.Z) {
     t_zero := by simp
@@ -124,23 +125,15 @@ theorem exists_lone_run_near (sound : model.isSound) (lone : model.isLone)
     have own := run.moves n n_lt
     have size := within t_mem here
     have R_nonneg : 0 ≤ R := (norm_nonneg _).trans size
-    have rate := alikes ((0, record.Z n), 0) (max_le (max_le (by simpa) size) (by simpa))
     have nothing : record.hear n = 0 := funext fun _ => funext fun k => isEmptyElim k
     rw [nothing] at own
+    have moved := advances (0, record.Z n) 0 (record.Z (n + 1)) d Δt (max_le (by simpa) size)
+      (by simpa) Δt_pos (run.Δt_le.trans to_e) to_e own
     change ‖record.Z (n + 1) - record.Z n - (((n + 1 : ℕ) : ℝ) * Δt - n * Δt) •
       f (n * Δt) (record.Z n)‖ ≤
       (((n + 1 : ℕ) : ℝ) * Δt - n * Δt) * d'
     rw [show ((n + 1 : ℕ) : ℝ) * Δt - n * Δt = Δt by push_cast; ring]
-    generalize rateBy (start := alike.state) ((0, record.Z n) : Sensed start) 0 = v at own rate
-    change ‖v - f (n * Δt) (record.Z n)‖ ≤ d' / 2 at rate
-    generalize f (n * Δt) (record.Z n) = v' at rate ⊢
-    have split : record.Z (n + 1) - record.Z n - Δt • v' =
-        (record.Z (n + 1) - record.Z n - Δt • v) + Δt • (v - v') := by
-      rw [smul_sub]
-      abel
-    refine (congrArg norm split).trans_le ((norm_add_le _ _).trans ?_)
-    rw [norm_smul, Real.norm_of_nonneg Δt_pos.le]
-    nlinarith
+    exact moved
 
 /-! ### Runs of either kind -/
 

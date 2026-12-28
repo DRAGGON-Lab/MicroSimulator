@@ -279,7 +279,7 @@ theorem locallyLipschitz_giveAt (c : Spot start) :
     ((LocallyLipschitz.const (Alike.self inRange)).prodMk .id) p
 
 /-- What is felt follows the colony and what is read. -/
-private theorem locallyLipschitz_feltBy :
+theorem locallyLipschitz_feltBy :
     LocallyLipschitz (β := start.alive → Felt)
       fun p : Alike limits reach start × (Spot start → ℝ³) => feltBy (start := p.1.state) p.2 := by
   have reads (c : Spot start) : LocallyLipschitz fun p : Alike limits reach start ×
