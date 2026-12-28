@@ -1121,7 +1121,11 @@ inline void step_overlap_flags(uint index, const ContactStepBindings& b, Contact
   // The solve holds every row to one tolerance in those scaled units, so the
   // tolerance here has no scale either.
   float scale = std::sqrt(touch.normal.w);
-  float allowed = p.tolerance + scale * step_word_float(b, MS_STEP_EXCESS) +
+  // Places are stored to so many digits, and no row resolves an overlap finer
+  // than those of the cell's own place.
+  float4 center = b.trial_centers[touch.first];
+  float rounding = contact_roundoff * (length(Vec3f{center.x, center.y, center.z}) + center.w);
+  float allowed = std::max(p.tolerance, rounding) + scale * step_word_float(b, MS_STEP_EXCESS) +
                   step_pressed_in(touch, b, p) + b.solve_state[0].floor;
   b.found_flags[index] = scale * depth > allowed ? 1u : 0u;
 }

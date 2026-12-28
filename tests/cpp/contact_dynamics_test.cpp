@@ -120,6 +120,33 @@ void test_end_to_end_cells_push_apart_and_keep_growing() {
   assert(close(result.axial_loads[0], result.axial_loads[1], 1.0e-3F));
 }
 
+// Two cells that grow into each other this slowly close less than the overlap
+// tolerance in a short step, and hardly press on each other.
+void test_short_steps_leave_less_overlap() {
+  for (const auto dt : {0.02F, 0.005F, 0.00125F}) {
+    Simulation simulation;
+    CellInit cell;
+    cell.length = 2.0F;
+    cell.growth_rate = 0.02F;
+    cell.position = {-1.5F, 0.0F, 0.0F};
+    const auto first = simulation.add_cell(cell);
+    cell.position = {1.5F, 0.0F, 0.0F};
+    const auto second = simulation.add_cell(cell);
+    ContactDynamicsParameters parameters;
+    parameters.surface_friction = plate_friction;
+    auto deepest = 0.0F;
+    for (int step = 0; step < 40; ++step) {
+      std::ignore = simulation.step(dt, parameters);
+      const auto left = simulation.cell(first);
+      const auto right = simulation.cell(second);
+      deepest = std::max(deepest, 0.5F * (left.length + right.length) + left.radius + right.radius -
+                                      (right.position.x - left.position.x));
+    }
+    constexpr auto rounding = 1.0e-5F;
+    assert(deepest <= parameters.overlap_tolerance * dt / 0.02F + rounding);
+  }
+}
+
 void test_cell_between_walls_stalls_at_the_stall_load() {
   Simulation simulation;
   microsimulator::PlaneConstraintInit left;
@@ -406,6 +433,7 @@ int main() {
   test_growth_load_factor_follows_each_law();
   test_separated_cells_grow_without_moving();
   test_end_to_end_cells_push_apart_and_keep_growing();
+  test_short_steps_leave_less_overlap();
   test_cell_between_walls_stalls_at_the_stall_load();
   test_fixed_cell_holds_its_place();
   test_failed_step_leaves_the_simulation_unchanged();

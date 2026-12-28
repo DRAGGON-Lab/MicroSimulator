@@ -72,6 +72,12 @@ constexpr float max_growth_fraction = 0.25F;
 constexpr std::uint32_t max_refinements = 10;
 constexpr std::uint32_t max_step_halvings = 12;
 
+// The shortest step that may leave the whole overlap tolerance. A shorter one
+// leaves a share of it in proportion to its length, so that the error of a
+// contact force goes to zero with the step. What a move along a linearized gap
+// is off by falls with the square of the step, which keeps it below that share.
+constexpr float full_tolerance_step = 0.02F;
+
 using detail::grown;
 using detail::StepBuffer;
 using detail::StepKernel;
@@ -88,7 +94,8 @@ using detail::StepKernel;
   return std::numeric_limits<float>::infinity();
 }
 
-// The overlap accepted at the end of a substep. An overlap of e that a jammed
+// The overlap accepted at the end of a substep of a step that is not short. An
+// overlap of e that a jammed
 // pair cannot recover stays as a contact force of e * stiffness. Where growth
 // responds to load, the tolerance is therefore held to the overlap that a
 // small fraction of the load scale of that response presses into a contact.
@@ -98,7 +105,7 @@ using detail::StepKernel;
                                                     parameters.contact_stiffness);
 }
 
-// The residual that a solve converges to. It is an error of e * stiffness in a
+// The residual that a solve converges to in such a step. It is an error of e * stiffness in a
 // contact force, and largest at the stiffer of the cells and the walls.
 [[nodiscard]] float solve_tolerance(const ContactDynamicsParameters& parameters) {
   return std::min(solve_tolerance_fraction * effective_overlap_tolerance(parameters),
@@ -298,15 +305,17 @@ class ResidentStep : private detail::ContactDetection {
     params.contact_compliance = 1.0F / parameters.contact_stiffness;
     params.wall_compliance = 1.0F / parameters.wall_stiffness;
     params.recovery = max_overlap_recovery;
-    params.tolerance = effective_overlap_tolerance(parameters);
+    const auto share = std::min(1.0F, dt / full_tolerance_step);
+    const auto accepted = effective_overlap_tolerance(parameters);
+    params.tolerance = share * accepted;
     params.max_rotation = maximum_substep_rotation;
     params.step_dt = dt;
     params.surface_friction = parameters.surface_friction;
     params.viscosity = parameters.viscosity;
     params.axial_compliance = 1.0F / parameters.axial_stiffness;
     params.max_iterations = parameters.max_iterations;
-    params.solve.tolerance = solve_tolerance(parameters);
-    params.solve.floor_limit = params.tolerance;
+    params.solve.tolerance = share * solve_tolerance(parameters);
+    params.solve.floor_limit = accepted;
     params.solve.law = static_cast<std::uint32_t>(parameters.growth.law);
     params.solve.sensitivity = parameters.growth.sensitivity;
     params.solve.free_load = parameters.growth.free_load;

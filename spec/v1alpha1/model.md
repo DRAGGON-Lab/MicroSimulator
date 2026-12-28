@@ -444,7 +444,7 @@ The discretization the model is computed with. These settings change what the mo
 | `signals.advection` | `Upwind`, `VanLeer` | `Upwind` | How a face's advective flux takes its concentration. |
 | `signals.solver.maxIterations` | count | `10000` | At least 1, at most 2^32 − 1. |
 | `signals.solver.tolerance` | real | `1e-6` | Positive. How fast a solve may let the concentration of a site drift from the solution of its equation, in concentration per time unit. |
-| `contact.overlapTolerance` | real | `0.001` | |
+| `contact.overlapTolerance` | real | `0.001` | Positive. The overlap that a step may leave beyond what the force of a contact accounts for. A step shorter than 0.02 time units leaves a share of it in proportion to its length. |
 | `contact.maxIterations` | count | `20000` | At most 2^32 − 1. |
 | `flow.resolveInterval` | count | `0` | Re-solves the flow around the colony at least every this many steps. Zero leaves the flow as it was first solved. Not zero only in a model with mechanics and a device that media flows through. |
 | `flow.tolerance` | real | `1e-6` | The largest share of the driving pressure that a flow solve leaves out of balance, and of the volume it moves that it loses. Both shares are of quantities that belong to the device, so the tolerance means the same on every lattice. |

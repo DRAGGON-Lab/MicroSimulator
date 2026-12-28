@@ -91,6 +91,8 @@ A contact is a one-sided linear spring solved implicitly. A resting contact unde
 
 Compliance keeps the problem solvable when a space holds more than it can: rigid constraints have no solution in an over-full region, whereas springs give finite forces. The price is that an overlap a jammed pair cannot recover persists as a force. The overlap accepted at the end of a substep is therefore `overlap_tolerance` (default $10^{-3}$) or, where growth responds to load, the smaller overlap that a tenth of the response's load scale presses into a contact.
 
+An accepted overlap $e$ leaves an error of $e k$ in the force of a contact, and a shorter step alone does not lower it. A step shorter than 0.02 time units therefore accepts only a share of the overlap in proportion to its length, so the forces become exact as the step goes to zero. Moving the cells along a linearized gap leaves an overlap that falls with the square of the step, and so it stays within that share. What single precision cannot resolve remains: a solve is done at the residual that rounding leaves it, and an overlap finer than the digits of a cell's position is accepted. Steps this short cost two to four times the solver iterations in a colony that fills a trap, and up to ten times in a packed one whose cells slide with little friction.
+
 A contact that starts a substep deeper than 0.05 asks for only that much separation and is stiffened in proportion. A pair that is free to move then separates at a bounded rate, while a pair that cannot move still feels the full spring force of its overlap.
 
 ### A cell's length yields to its load
