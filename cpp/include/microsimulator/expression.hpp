@@ -3,6 +3,7 @@
 #include <concepts>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -10,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#include "microsimulator/contact_dynamics.hpp"
 #include "microsimulator/json.hpp"
 #include "microsimulator/rate_plan.hpp"
 
@@ -39,9 +41,38 @@ struct Signal {
   std::string name;
 };
 
+// A homophilic protein. The model supplies the seed for the link draws.
+struct CellAdhesion {
+  float half_density{};
+  float binding_rate{};
+  float strength{};
+  float basal_rate{};
+  float stiffness{Adhesion{}.stiffness};
+  float reach{Adhesion{}.reach};
+  float unbinding_rate{};
+  float force_scale{};
+  std::uint32_t sites{1};
+
+  [[nodiscard]] Adhesion links() const {
+    return {.strength = strength,
+            .stiffness = stiffness,
+            .reach = reach,
+            .binding_rate = binding_rate,
+            .unbinding_rate = unbinding_rate,
+            .force_scale = force_scale,
+            .sites = sites};
+  }
+  [[nodiscard]] bool operator==(const CellAdhesion&) const = default;
+};
+
 // A chemical inside each cell, held as a concentration that growth dilutes.
 struct Species {
   std::string name;
+  std::optional<CellAdhesion> cell_adhesion{};
+
+  [[nodiscard]] Species with_cell_adhesion(CellAdhesion rule) const {
+    return {name, rule};
+  }
 };
 
 // A number each cell carries that only the model's rules change. A daughter

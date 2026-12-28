@@ -23,11 +23,11 @@ open Lean (Json)
 namespace MicroSimulator.Document
 
 /-- **Why a file gives no model**: what is wrong in it, and where. -/
-structure Fault where
-  /-- the path of the member at fault -/
-  place : String
-  /-- what is wrong with it -/
-  reason : String
+inductive Fault where
+  /-- A malformed document, with the location and reason. -/
+  | invalid (place reason : String)
+  /-- A feature of the format with no representation in the formal model. -/
+  | unsupported (feature : String)
   deriving Inhabited
 
 namespace Read
@@ -36,7 +36,7 @@ namespace Read
 abbrev Result := Except Fault
 
 /-- The file is no document of the format. -/
-def unreadable {α : Type} (place reason : String) : Result α := .error ⟨place, reason⟩
+def unreadable {α : Type} (place reason : String) : Result α := .error (.invalid place reason)
 
 /-! ### Values -/
 
@@ -367,12 +367,16 @@ def strainMembers : List String :=
     "divisionLength", "addsLength", "divisionCondition", "divisionFraction", "jitter",
     "divisionAxis", "inheritance", "partitions", "shares", "anchors", "swimming", "tumbling",
     "tumblesInPlane", "cohesion", "jointStrength", "diffusionInside", "shedding", "death",
-    "transitions", "initialSpecies", "initialProperties", "founders"]
+    "transitions", "initialSpecies", "initialProperties", "founders", "cellAdhesion"]
 
 /-- **A strain.** -/
 def strain (place : String) (json : Json) : Result (Strain names.vocabulary) := do
   let absent : Strain names.vocabulary := {}
   let o ← object strainMembers place json
+  -- Dropping the bonds would prove a different model.
+  if !(← o.get "cellAdhesion" (list fun _ => pure) []).isEmpty then
+    throw (Fault.unsupported
+      "protein-mediated cell adhesion is outside the current proof of well-posedness")
   let rule := rule names
   let signals {α : Type} := table (α := α) "signal" names.signals
   let species {α : Type} := table (α := α) "species" names.species

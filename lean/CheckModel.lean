@@ -7,8 +7,8 @@ import MicroSimulator.Document.Check.Read
 
 * *proved*: the check accepts the document, so its model is well posed
   (`everyValidModelIsWellPosed`).
-* *not yet proved*: the document meets every condition of the check, and uses a feature that the
-  theorem does not speak of.
+* *not yet proved*: a feature lies outside the theorem. The reader can stop at such a feature
+  before checking the other conditions.
 * *refused*: the document breaks a condition of the check. Some such models are harmless.
 * *unreadable*: the file is no Model document.
 
@@ -23,7 +23,8 @@ def verdict (text : String) : UInt32 × String × List String :=
   match Json.parse text with
   | .error reason => (2, "unreadable", [reason])
   | .ok json => match Document.read json with
-    | .error ⟨place, reason⟩ => (2, "unreadable", [s!"{place} {reason}"])
+    | .error (.unsupported feature) => (1, "not yet proved", [s!"not covered: {feature}"])
+    | .error (.invalid place reason) => (2, "unreadable", [s!"{place} {reason}"])
     | .ok file =>
       let unsound := file.model.unsound file.labels
       let uncovered := file.model.resolved.uncovered.map (s!"not covered: {·}")

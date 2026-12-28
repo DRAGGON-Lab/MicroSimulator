@@ -1,6 +1,7 @@
 // A model is written as a program in Python, C++, Rust, and TypeScript, and
 // each program is read back as the model it states.
 
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import * as api from "../src/index.ts";
@@ -39,6 +40,37 @@ function run(text: string): Model {
 }
 
 describe("a model as source text", () => {
+  it("reads the Python adhesion trap directly in the app", () => {
+    const text = readFileSync(
+      new URL("../../examples/microfluidic_trap_adhesion.py", import.meta.url),
+      "utf8",
+    );
+    const base = fixture("examples", "colony.model.json") as unknown as Model;
+    const model = documentFrom(text, "python", base);
+    expect(sameDocument(run(sourceOf(model, "typescript")), model)).toBe(true);
+    expect(model.spec?.strains?.[0]?.cellAdhesion).toEqual([
+      {
+        name: "B",
+        value: {
+          halfDensity: 0.05,
+          bindingRate: 3,
+          unbindingRate: 1,
+          strength: 0.4,
+          stiffness: 8,
+          sites: 64,
+        },
+      },
+    ]);
+    for (const language of sourceLanguages) {
+      expect(
+        sameDocument(
+          documentFrom(sourceOf(model, language), language, model),
+          model,
+        ),
+      ).toBe(true);
+    }
+  });
+
   it.each(documents)(
     "%s reads back as itself from every language",
     (_, document) => {

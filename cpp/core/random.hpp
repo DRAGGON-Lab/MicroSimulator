@@ -31,6 +31,8 @@ enum class DrawPurpose : std::uint32_t {
   share = 13,
   shedding = 14,
   anchor = 15,
+  cell_release = 16,
+  cell_binding = 17,
 };
 
 struct DrawKey {

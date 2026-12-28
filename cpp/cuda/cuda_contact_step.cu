@@ -413,6 +413,14 @@ class CudaContactStepDevice final : public detail::ContactStepDevice {
     pending_.push_back({Action::kernel, kernel, count, as_cuda(params)});
   }
 
+  void spring_rows(std::span<const CellSpring>, std::span<const float>) override {
+    throw std::invalid_argument("cell adhesion requires the CPU backend");
+  }
+
+  void accept_springs(std::span<float>) override {
+    throw std::invalid_argument("cell adhesion requires the CPU backend");
+  }
+
   void scan(const microsimulator::device::ContactStepParams& params) override {
     std::uint32_t items = params.cell_count;
     if (params.scan == MS_STEP_SCAN_BUCKETS) {

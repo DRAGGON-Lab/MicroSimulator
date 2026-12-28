@@ -59,7 +59,12 @@ def test_the_programs_are_found() -> None:
 def test_a_program_builds_the_model_it_was_written_from(program: Path) -> None:
     scope: dict[str, Any] = {}
     exec(compile(program.read_text(encoding="utf-8"), str(program), "exec"), scope)
-    context = ms.ModelContext(backend=ms.BackendKind.CPU, device_index=0, seed=0)
+    context = ms.ModelContext(
+        backend=ms.BackendKind.CPU,
+        device_index=0,
+        seed=0,
+        experimental_cell_adhesion=program.stem == "cell_adhesion",
+    )
     model = scope["build"](context)
     expected = _expected(program.stem)
     built = dict(model.definition)

@@ -5,6 +5,7 @@
 #include <optional>
 
 #include "core/device_types.hpp"
+#include "microsimulator/contact_dynamics.hpp"
 
 namespace microsimulator::detail {
 
@@ -57,6 +58,12 @@ class ContactStepDevice {
   // `rows_hint` is the number of rows the host expects, which lets a device
   // choose between solving in one group and solving a step at a time.
   virtual void solve(const device::ContactStepParams& params, std::uint32_t rows_hint) = 0;
+
+  // Add the occupied cell patches after the wall and joint rows. Only
+  // accepted substeps update the tensions. GPU devices reject these stages.
+  virtual void spring_rows(std::span<const CellSpring> springs,
+                           std::span<const float> tensions) = 0;
+  virtual void accept_springs(std::span<float> tensions) = 0;
 
   // The revision of the cells that `base_centers`, `base_axes`, and `ids`
   // hold, and of the grid whose walls and velocities `solid` and the faces

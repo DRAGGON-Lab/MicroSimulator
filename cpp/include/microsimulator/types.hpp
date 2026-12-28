@@ -67,6 +67,12 @@ struct Backend {
   BackendKind kind{BackendKind::cpu};
   std::uint32_t device_index{0};
 
+  // Local execution permission only. Documents and checkpoints cannot grant it.
+  bool experimental_cell_adhesion{false};
+
+  [[nodiscard]] static constexpr Backend experimental_cpu() noexcept {
+    return {.kind = BackendKind::cpu, .experimental_cell_adhesion = true};
+  }
   [[nodiscard]] static constexpr Backend cpu() noexcept {
     return {.kind = BackendKind::cpu, .device_index = 0};
   }

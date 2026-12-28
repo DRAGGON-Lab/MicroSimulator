@@ -659,6 +659,26 @@ class Reader {
           : `${describe(kind)} has no verb \`${callee.name}\`: it has ${known.join(", ")}`,
       );
     }
+    // Python also accepts the adhesion record as keyword arguments.
+    if (
+      this.#language === "python" &&
+      verb === "with_cell_adhesion" &&
+      shape.items.length > 0 &&
+      shape.items.every(
+        (item) => item.name !== undefined && item.name !== "rule",
+      )
+    ) {
+      const fields = this.#fields("cell_adhesion", shape.items, shape);
+      const names = new Set(fields.map(([name]) => name));
+      if (names.size !== fields.length)
+        this.#fail(shape, "duplicate adhesion parameter");
+      for (const name of ["half_density", "binding_rate", "strength"]) {
+        if (!names.has(name))
+          this.#fail(shape, `missing adhesion parameter \`${name}\``);
+      }
+      const rule: Node = { k: "record", type: "cell_adhesion", fields };
+      return { node: { k: "verb", on: on.node, verb, args: [rule] }, kind };
+    }
     const args = this.#args(
       shape,
       shape.items,

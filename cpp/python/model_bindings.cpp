@@ -187,10 +187,13 @@ void bind_model(nb::module_& module) {
           "kind"_a = ms::BackendKind::cpu, "device_index"_a = 0)
       .def_rw("kind", &ms::Backend::kind)
       .def_rw("device_index", &ms::Backend::device_index)
+      .def_ro("experimental_cell_adhesion", &ms::Backend::experimental_cell_adhesion)
       .def(
           "__eq__", [](const ms::Backend& self, const ms::Backend& other) { return self == other; },
           nb::is_operator())
       .def("__repr__", [](const ms::Backend& self) {
+        if (self.experimental_cell_adhesion && self.kind == ms::BackendKind::cpu)
+          return std::string("cpu(experimental_cell_adhesion=True)");
         return "Backend(" + std::string(ms::backend_kind_name(self.kind)) + ", " +
                std::to_string(self.device_index) + ")";
       });
@@ -203,7 +206,12 @@ void bind_model(nb::module_& module) {
         return ms::detail::ModelAccess::simulation(model);
       },
       "model"_a, nb::rv_policy::reference, nb::keep_alive<0, 1>());
-  module.def("cpu", [] { return ms::Backend::cpu(); });
+  module.def(
+      "cpu",
+      [](bool experimental_cell_adhesion) {
+        return experimental_cell_adhesion ? ms::Backend::experimental_cpu() : ms::Backend::cpu();
+      },
+      nb::kw_only(), "experimental_cell_adhesion"_a = false);
   module.def("metal", &ms::Backend::metal, "device_index"_a = 0);
   module.def("cuda", &ms::Backend::cuda, "device_index"_a = 0);
 
@@ -215,6 +223,29 @@ void bind_model(nb::module_& module) {
           "name"_a)
       .def_ro("name", &ms::Signal::name)
       .def("__repr__", [](const ms::Signal& self) { return "Signal('" + self.name + "')"; });
+  nb::class_<ms::CellAdhesion>(module, "CellAdhesion")
+      .def(nb::init<float, float, float, float, float, float, float, float, std::uint32_t>(),
+           nb::kw_only(), "half_density"_a, "binding_rate"_a, "strength"_a, "basal_rate"_a = 0.0F,
+           "stiffness"_a = ms::Adhesion{}.stiffness, "reach"_a = ms::Adhesion{}.reach,
+           "unbinding_rate"_a = 0.0F, "force_scale"_a = 0.0F, "sites"_a = 1)
+      .def_ro("half_density", &ms::CellAdhesion::half_density)
+      .def_ro("binding_rate", &ms::CellAdhesion::binding_rate)
+      .def_ro("strength", &ms::CellAdhesion::strength)
+      .def_ro("basal_rate", &ms::CellAdhesion::basal_rate)
+      .def_ro("stiffness", &ms::CellAdhesion::stiffness)
+      .def_ro("reach", &ms::CellAdhesion::reach)
+      .def_ro("unbinding_rate", &ms::CellAdhesion::unbinding_rate)
+      .def_ro("force_scale", &ms::CellAdhesion::force_scale)
+      .def_ro("sites", &ms::CellAdhesion::sites);
+  nb::class_<ms::CellBond>(module, "CellBond")
+      .def_ro("first_id", &ms::CellBond::first_id)
+      .def_ro("second_id", &ms::CellBond::second_id)
+      .def_ro("species", &ms::CellBond::species)
+      .def_ro("first_fraction", &ms::CellBond::first_fraction)
+      .def_ro("second_fraction", &ms::CellBond::second_fraction)
+      .def_ro("rest", &ms::CellBond::rest)
+      .def_ro("count", &ms::CellBond::count)
+      .def_ro("tension", &ms::CellBond::tension);
   auto species = nb::class_<ms::Species>(module, "Species");
   species
       .def(
@@ -222,6 +253,19 @@ void bind_model(nb::module_& module) {
           [](ms::Species* self, std::string name) { new (self) ms::Species{std::move(name)}; },
           "name"_a)
       .def_ro("name", &ms::Species::name)
+      .def_ro("cell_adhesion", &ms::Species::cell_adhesion)
+      .def("with_cell_adhesion", &ms::Species::with_cell_adhesion, "rule"_a)
+      .def(
+          "with_cell_adhesion",
+          [](const ms::Species& self, float half_density, float binding_rate, float strength,
+             float basal_rate, float stiffness, float reach, float unbinding_rate,
+             float force_scale, std::uint32_t sites) {
+            return self.with_cell_adhesion({half_density, binding_rate, strength, basal_rate,
+                                            stiffness, reach, unbinding_rate, force_scale, sites});
+          },
+          nb::kw_only(), "half_density"_a, "binding_rate"_a, "strength"_a, "basal_rate"_a = 0.0F,
+          "stiffness"_a = ms::Adhesion{}.stiffness, "reach"_a = ms::Adhesion{}.reach,
+          "unbinding_rate"_a = 0.0F, "force_scale"_a = 0.0F, "sites"_a = 1)
       .def("__repr__", [](const ms::Species& self) { return "Species('" + self.name + "')"; });
   auto property = nb::class_<ms::Property>(module, "Property");
   property
@@ -1052,6 +1096,12 @@ void bind_model(nb::module_& module) {
           [](const ms::Model& model) {
             return ms::python::from_json(ms::run_definition_to_json(model.run_definition()));
           })
+      .def("cell_bonds",
+           [](const ms::Model& model) {
+             BusyObjects::require_idle(&model);
+             const auto groups = model.cell_bonds();
+             return std::vector<ms::CellBond>(groups.begin(), groups.end());
+           })
       .def("cells",
            [](const ms::Model& model) {
              BusyObjects::require_idle(&model);

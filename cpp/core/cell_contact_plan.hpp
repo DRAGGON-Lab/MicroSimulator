@@ -1,6 +1,8 @@
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
+#include <limits>
 #include <span>
 #include <vector>
 
@@ -9,6 +11,24 @@
 #include "microsimulator/world_state.hpp"
 
 namespace microsimulator::detail {
+
+// The contact witnesses of almost parallel rods can be farther apart than
+// the nearest points. Include them both, then test the pair's actual gap.
+[[nodiscard]] inline ContactParameters capture_margin(CellGeometryView geometry, float reach) {
+  const float longest = geometry.size() ? std::ranges::max(geometry.lengths) : 0.0F;
+  return {.activation_margin = std::max(std::numeric_limits<float>::epsilon(),
+                                        reach + contact_parallel_sine_threshold * longest)};
+}
+
+// Detection orders the one or two witnesses of a pair consecutively.
+[[nodiscard]] inline std::span<const CellContact> take_pair(
+    std::span<const CellContact>& contacts) {
+  const bool two = contacts.size() > 1 && contacts[0].first_id == contacts[1].first_id &&
+                   contacts[0].second_id == contacts[1].second_id;
+  const auto pair = contacts.first(two ? 2 : 1);
+  contacts = contacts.subspan(pair.size());
+  return pair;
+}
 
 // The number of cells, and of the buckets a detection hashes them into.
 struct CellContactPlan {

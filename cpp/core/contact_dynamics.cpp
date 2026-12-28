@@ -182,6 +182,7 @@ class ResidentStep : private detail::ContactDetection {
       run(StepKernel::rows_build, touch_capacity(), with_capacities(p));
       run(StepKernel::link_rows, 3 * link_count_, with_capacities(p));
       run(StepKernel::rows_commit, 1, p);
+      if (spring_count_) device->spring_rows(parameters_.cell_springs, tensions_);
       index_rows(p, true);
       if (probing) {
         auto early = with_capacities(p);
@@ -256,6 +257,7 @@ class ResidentStep : private detail::ContactDetection {
       result.rest_length_increments[slot] = values[slot].w;
     }
     state.set_compressions(compressions);
+    result.cell_tensions = std::move(tensions_);
     std::vector<device::ContactResponse> response(cell_count_);
     fetch(StepBuffer::accepted_response, response);
     for (std::size_t slot = 0; slot < cell_count_; ++slot) {
@@ -289,8 +291,10 @@ class ResidentStep : private detail::ContactDetection {
                          walls.constraint_count),
         parameters_(parameters),
         cell_count_(cells.cell_count) {
+    tensions_.resize(parameters.cell_springs.size());
+    spring_count_ = static_cast<std::uint32_t>(tensions_.size());
     row_capacity =
-        grown(2 * touch_capacity() + cell_count_ +
+        grown(spring_count_ + 2 * touch_capacity() + cell_count_ +
               3 * static_cast<std::uint32_t>(state.links().size() + state.joints().size()));
     rows_hint_ = 4 * cell_count_;
 
@@ -307,6 +311,12 @@ class ResidentStep : private detail::ContactDetection {
     params.max_iterations = parameters.max_iterations;
     params.solve.tolerance = solve_tolerance(parameters);
     params.solve.floor_limit = params.tolerance;
+    // Resolve the smallest breaking extension even at the rounding floor.
+    for (const auto& spring : parameters.cell_springs) {
+      const float extension = spring.strength / spring.stiffness;
+      params.solve.tolerance = std::min(params.solve.tolerance, 0.00025F * extension);
+      params.solve.floor_limit = std::min(params.solve.floor_limit, 0.001F * extension);
+    }
     params.solve.law = static_cast<std::uint32_t>(parameters.growth.law);
     params.solve.sensitivity = parameters.growth.sensitivity;
     params.solve.free_load = parameters.growth.free_load;
@@ -516,13 +526,15 @@ class ResidentStep : private detail::ContactDetection {
   void accept(const device::ContactStepParams& p) {
     run(StepKernel::accept, std::max(cell_count_ + 1, row_capacity), p);
     run(StepKernel::accept_commit, 1, p);
+    if (spring_count_) device->accept_springs(tensions_);
   }
 
   void grow_detection(const Status& words) {
     grow(words);
     reserve_touches();
-    if (row_capacity < touch_capacity() + cell_count_ + 3 * link_count_) {
-      row_capacity = grown(touch_capacity() + cell_count_ + 3 * link_count_);
+    const auto required = touch_capacity() + cell_count_ + 3 * link_count_ + spring_count_;
+    if (row_capacity < required) {
+      row_capacity = grown(required);
       reserve_rows(true);
     }
   }
@@ -587,6 +599,8 @@ class ResidentStep : private detail::ContactDetection {
   const ContactDynamicsParameters& parameters_;
   std::vector<float> initial_lengths_;
   std::uint32_t cell_count_{0};
+  std::vector<float> tensions_;
+  std::uint32_t spring_count_{0};
   std::uint32_t link_count_{0};
   std::uint32_t rows_hint_{0};
 };
@@ -700,6 +714,14 @@ ContactDynamicsResult advance_contact_dynamics(WorldState& state, const Constrai
     throw std::invalid_argument("time step must be finite and non-negative");
   }
   validate_contact_dynamics_parameters(parameters);
+  for (const auto& s : parameters.cell_springs) {
+    if (s.first >= state.size() || s.second >= state.size() || s.first == s.second ||
+        !(std::abs(s.first_fraction) <= 0.5F && std::abs(s.second_fraction) <= 0.5F &&
+          s.rest >= 0 && s.stiffness > 0 && s.strength > 0 && std::isfinite(s.rest) &&
+          std::isfinite(s.stiffness) && std::isfinite(s.strength))) {
+      throw std::invalid_argument("invalid cell spring");
+    }
+  }
 
   ContactDynamicsResult result;
   result.center_velocities.resize(state.size());

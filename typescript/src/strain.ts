@@ -173,6 +173,18 @@ export class Strain {
   // Makes a species at this rate. Growth dilutes it besides.
   expresses(species: Species, rate: ExprLike): this {
     put((this.#rules.expression ??= []), species.name, Expr.of(rate).toJSON());
+    if (species.cellAdhesion) {
+      put(
+        (this.#rules.cellAdhesion ??= []),
+        species.name,
+        species.cellAdhesion,
+      );
+    } else if (this.#rules.cellAdhesion) {
+      this.#rules.cellAdhesion = this.#rules.cellAdhesion.filter(
+        (entry) => entry.name !== species.name,
+      );
+      if (!this.#rules.cellAdhesion.length) delete this.#rules.cellAdhesion;
+    }
     return this;
   }
 

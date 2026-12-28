@@ -225,6 +225,48 @@ export interface Strain {
     name: string;
     value: Expression;
   }[];
+  /** CPU only. Adhesion laws attached to expressed species by name. Identical names share one law. */
+  cellAdhesion?: {
+    name: string;
+    value: {
+      /** Protein amount per unit surface area at half activity. */
+      halfDensity: number;
+      /** Maximum protein-dependent association rate per free site. */
+      bindingRate: number;
+      /** Rupture force of one link in pN. */
+      strength: number;
+      /**
+       * Additional association rate per eligible free site.
+       * @default 0
+       */
+      basalRate?: number;
+      /**
+       * Stiffness per link in pN per micrometer.
+       * @default 100
+       */
+      stiffness?: number;
+      /**
+       * Maximum surface gap for capture in micrometers.
+       * @default 0.05
+       */
+      reach?: number;
+      /**
+       * Release rate per unloaded link.
+       * @default 0
+       */
+      unbindingRate?: number;
+      /**
+       * Bell force scale per link in pN. Zero disables force acceleration.
+       * @default 0
+       */
+      forceScale?: number;
+      /**
+       * Maximum links per pair for this protein.
+       * @default 1
+       */
+      sites?: number;
+    };
+  }[];
   /**
    * The amount per unit time each cell adds to a signal. Uptake is negative. Names are unique within the list, and their order is kept.
    * @default []

@@ -11,12 +11,28 @@
 #include <type_traits>
 #include <vector>
 
+#include "core/cell_bonds.hpp"
 #include "core/contact_step_device.hpp"
+#include "core/link_kinetics.hpp"
 #include "core/parallel.hpp"
 #include "cpu/cpu_contact_solve.hpp"
 #include "cpu/kernels/contact_step.hpp"
 
 namespace microsimulator {
+
+std::pair<Vec3, Vec3> detail::closest_centers(CellGeometryView cells, Slot a, Slot b) {
+  const auto capsule = [&](Slot i) {
+    return device::ContactCapsule{
+        {cells.position_x[i], cells.position_y[i], cells.position_z[i]},
+        {cells.direction_x[i], cells.direction_y[i], cells.direction_z[i]},
+        cells.lengths[i],
+        cells.radii[i]};
+  };
+  const auto [x, y] =
+      device::capsule_closest_points(capsule(a), capsule(b), contact_degeneracy_epsilon);
+  return {{x.x, x.y, x.z}, {y.x, y.y, y.z}};
+}
+
 namespace {
 
 // Elements handed to one thread at a time.
@@ -29,6 +45,51 @@ using detail::StepKernel;
 // is enqueued, so nothing waits.
 class CpuContactStepDevice final : public detail::ContactStepDevice {
  public:
+  void spring_rows(std::span<const CellSpring> springs, std::span<const float> tensions) override {
+    auto& b = bindings_;
+    if (device::step_gated(b)) return;
+    spring_start_ = b.status[MS_STEP_ROWS];
+    const auto xyz = [](device::float4 v) { return device::Vec3f{v.x, v.y, v.z}; };
+    const auto count = static_cast<std::uint32_t>(springs.size());
+    b.status[MS_STEP_ROWS] += count;
+    run_elements(count, [&](std::uint32_t i) {
+      const auto& s = springs[i];
+      const auto a = b.base_centers[s.first], c = b.base_centers[s.second];
+      const auto u = xyz(b.base_axes[s.first]), v = xyz(b.base_axes[s.second]);
+      const auto ra = u * (s.first_fraction * a.w), rb = v * (s.second_fraction * c.w);
+      const auto delta = (xyz(c) + rb) - (xyz(a) + ra);
+      const float distance = length(delta);
+      const auto n = distance > 0 ? delta / distance : device::Vec3f{};
+      const auto ta = cross(ra, n), tb = cross(rb, n);
+      // A negative multiplier pulls the two anchors together. The upper
+      // bound of zero leaves all compressive forces to contact repulsion.
+      const auto row = spring_start_ + i;
+      // Keys 0–4 belong to contacts, wall links and chain joints.
+      b.keys[row] = {s.first, 5U, s.second, i};
+      auto& r = b.rows[row];
+      r = {};
+      r.first_slot = s.first;
+      r.second_slot = s.second;
+      r.lower = detail::ruptured(tensions[i], s.strength) ? 0.0F : -s.strength;
+      r.upper = 0;
+      r.first_linear = {-n.x, -n.y, -n.z, s.first_fraction * dot(u, n)};
+      r.second_linear = {n.x, n.y, n.z, -s.second_fraction * dot(v, n)};
+      r.first_angular = {-ta.x, -ta.y, -ta.z, distance - s.rest};
+      r.second_angular = {tb.x, tb.y, tb.z, 1.0F / s.stiffness};
+    });
+  }
+
+  void accept_springs(std::span<float> tensions) override {
+    for (std::size_t i = 0; i < tensions.size(); ++i) {
+      const auto row = spring_start_ + i;
+      if (bindings_.rows[row].lower < 0) {
+        tensions[i] = -bindings_.multipliers[row];
+        if (detail::ruptured(tensions[i], -bindings_.rows[row].lower))
+          bindings_.remembered_multipliers[row] = 0;
+      }
+    }
+  }
+
   void reserve(StepBuffer buffer, std::size_t bytes, bool preserve) override {
     auto& storage = storage_[static_cast<std::size_t>(buffer)];
     const auto elements = (bytes + sizeof(device::float4) - 1) / sizeof(device::float4);
@@ -115,6 +176,7 @@ class CpuContactStepDevice final : public detail::ContactStepDevice {
   }
 
   std::array<std::vector<device::float4>, detail::step_buffer_count> storage_;
+  std::uint32_t spring_start_{};
   device::ContactStepBindings bindings_{};
 };
 

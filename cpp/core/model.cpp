@@ -12,6 +12,8 @@
 #include <type_traits>
 #include <unordered_set>
 
+#include "core/cell_bonds.hpp"
+#include "core/cell_contact_plan.hpp"
 #include "core/crowding.hpp"
 #include "core/division.hpp"
 #include "core/flow_grid.hpp"
@@ -76,15 +78,7 @@ void collect(const Expr& expression, SymbolTable& symbols) {
   }
 }
 
-// The path of a strain's member within a model document's spec.
-[[nodiscard]] std::string strain_path(std::size_t index, std::string_view member = {}) {
-  auto path = ".strains[" + std::to_string(index) + "]";
-  if (!member.empty()) {
-    path += '.';
-    path += member;
-  }
-  return path;
-}
+using detail::strain_path;
 
 // Checks one declared expression, and says where it was declared, in words
 // and as a document path,
@@ -266,6 +260,8 @@ struct Model::Impl {
   bool scheduled_inlets{false};
 
   std::optional<ContactDynamicsParameters> dynamics;
+  detail::Proteins proteins;
+  std::vector<CellBond> bonds;
 
   std::uint64_t completed_steps{0};
   // The run the model was built from, when it was built from one.
@@ -367,7 +363,7 @@ struct Model::Impl {
   // solves the flow again when it is due.
   void couple_flow(const ContactDynamicsResult& motion, std::span<const float> swim_speeds,
                    StepReport& report);
-  void divide(CellId parent_id);
+  void divide(CellId parent_id, detail::BondDivisions& divisions);
   void settle_daughter(CellId id, const CellSnapshot& parent);
   [[nodiscard]] float division_target(const StrainRules& rules, CellId id, float length) const;
   void step(float dt);
@@ -680,7 +676,8 @@ void Model::Impl::check_well_posed() const {
       .signals = symbols.signals, .species = symbols.species, .properties = {}};
   std::ranges::copy_if(symbols.properties, std::back_inserter(names.properties),
                        [](const std::string& name) { return !is_kept(name); });
-  if (auto issues = detail::ill_posed(definition, names); !issues.empty()) {
+  if (auto issues = detail::ill_posed(definition, names, backend.experimental_cell_adhesion);
+      !issues.empty()) {
     throw IllPosedModelError(std::move(issues));
   }
 }
@@ -689,6 +686,7 @@ void Model::Impl::build() {
   validate_definition();
   declare_symbols();
   check_references();
+  proteins = detail::adhesion_proteins(definition, symbols, backend);
   assemble_simulation();
   compile();
   add_founders();
@@ -2045,7 +2043,7 @@ void Model::Impl::shed_matrix(std::vector<ShedParticle> shed) {
   }
 }
 
-void Model::Impl::divide(CellId parent_id) {
+void Model::Impl::divide(CellId parent_id, detail::BondDivisions& divisions) {
   const auto parent = simulation->cell(parent_id);
   const auto& rules = strain(static_cast<std::size_t>(parent.cell_type));
   const auto fraction =
@@ -2055,6 +2053,13 @@ void Model::Impl::divide(CellId parent_id) {
                                                     .purpose = DrawPurpose::division_fraction})
           : 0.5F;
   const auto [first, second] = simulation->divide(parent_id, fraction, rules.joint_strength > 0.0F);
+  if (!bonds.empty()) {
+    const auto& world = simulation->world();
+    const auto lengths = world.geometry_state().lengths;
+    divisions.emplace(parent_id, detail::BondDivision{first, second, parent.length,
+                                                      lengths[world.slot_for(first)],
+                                                      lengths[world.slot_for(second)]});
+  }
   settle_daughter(first, parent);
   settle_daughter(second, parent);
   if (rules.anchors && parent.fixed) {
@@ -2142,7 +2147,7 @@ void Model::Impl::step(float dt) {
   auto growth_before = step.protect_growth(may_resize || growth_output);
   auto types_before = step.protect_types(may_resize || may_switch);
   detail::StepRollback controller(true, completed_steps, reservoir_levels, ports, port_states,
-                                  steps_since_flow);
+                                  steps_since_flow, bonds);
   // Applying a schedule only solves a basis when there is none yet.
   detail::StepRollback first_basis(scheduled_ports && port_basis.empty(), port_basis, solved_drag);
   // Publish the new report only on success. The previous report may hold
@@ -2191,12 +2196,8 @@ void Model::Impl::step(float dt) {
     // The rate at which each cell changes on contact, by transition.
     std::vector<double> contact_rates(cell_count * widest, 0.0);
     if (contact_reach > 0.0F) {
-      // The contact points of cells side by side lie farther apart than the
-      // cells do, by less than the sine at which two such points become one
-      // times the length of a cell.
-      const auto longest = std::ranges::max(world.geometry_state().lengths);
       const auto graph = simulation->find_cell_contacts(
-          {.activation_margin = contact_reach + (contact_parallel_sine_threshold * longest)});
+          detail::capture_margin(world.geometry_state(), contact_reach));
       const auto add = [&](Slot cell, Slot neighbor, float gap) {
         const auto& transitions = strain(static_cast<std::size_t>(types[cell])).transitions;
         const auto& neighbor_name = strain_names[static_cast<std::size_t>(types[neighbor])];
@@ -2208,15 +2209,9 @@ void Model::Impl::step(float dt) {
           }
         }
       };
-      const auto contacts = graph.contacts();
-      for (std::size_t item = 0; item < contacts.size(); ++item) {
-        const auto& contact = contacts[item];
-        // A pair with two contact points is one neighbor. The points of a pair
-        // follow each other.
-        if (item + 1 < contacts.size() && contacts[item + 1].first_id == contact.first_id &&
-            contacts[item + 1].second_id == contact.second_id) {
-          ++item;
-        }
+      auto contacts = graph.contacts();
+      while (!contacts.empty()) {
+        const auto& contact = detail::take_pair(contacts).front();
         add(contact.first_slot, contact.second_slot, contact.gap);
         add(contact.second_slot, contact.first_slot, contact.gap);
       }
@@ -2273,9 +2268,11 @@ void Model::Impl::step(float dt) {
   auto membership = step.protect_membership(changes_cells);
   auto pose = step.protect_pose(changes_cells || dynamics.has_value());
   shed_matrix(shed);
+  detail::BondDivisions divisions;
   for (const auto id : dividing) {
-    divide(id);
+    divide(id, divisions);
   }
+  if (!divisions.empty()) detail::divide_bonds(bonds, divisions);
   for (const auto id : leaving) {
     simulation->remove_cell(id);
   }
@@ -2294,7 +2291,17 @@ void Model::Impl::step(float dt) {
     if (definition.flow_resolve_interval != 0) {
       sample_surroundings(moving);
     }
+    std::optional<detail::BondStep> trial;
+    if (!proteins.empty()) {
+      trial.emplace(proteins, simulation->world(), simulation->constraints(), bonds, moving);
+    }
     motion = step.advance(dt, &moving);
+    if (trial && dt > 0) {
+      const auto contacts = simulation->find_cell_contacts(
+          detail::capture_margin(simulation->world().geometry_state(), trial->reach));
+      trial->finish(simulation->world(), contacts, motion.cell_tensions, dt, definition.seed,
+                    completed_steps);
+    }
     report.contacts = motion.report;
     if (dt > 0.0F) {
       report.axial_loads = std::move(motion.axial_loads);
@@ -2535,9 +2542,10 @@ Model Model::restore(const CheckpointDocument& document, Backend backend) {
   const auto* completed = held.find("completed_steps");
   const auto* reservoirs = held.find("reservoirs");
   const auto* flow = held.find("flow");
+  const auto* bonds = held.find("cell_bonds");
   if (completed == nullptr || reservoirs == nullptr || flow == nullptr ||
-      held.as_object().size() != 4 || !completed->is_integer() || !reservoirs->is_array() ||
-      !flow->is_object()) {
+      held.as_object().size() != (bonds ? 5U : 4U) || !completed->is_integer() ||
+      !reservoirs->is_array() || !flow->is_object()) {
     throw CheckpointError(
         "a checkpoint's model holds completed_steps, reservoirs, flow, and definition");
   }
@@ -2546,7 +2554,10 @@ Model Model::restore(const CheckpointDocument& document, Backend backend) {
   impl->validate_definition();
   impl->declare_symbols();
   impl->check_references();
+  impl->proteins = detail::adhesion_proteins(impl->definition, impl->symbols, backend);
+  if (!impl->proteins.empty()) impl->check_well_posed();
   impl->adopt(document.simulation);
+  impl->bonds = detail::restore_bonds(bonds, impl->simulation->world(), impl->proteins);
   // The reservoirs hold what the run left in them.
   for (const auto& reservoir : reservoirs->as_array()) {
     if (!reservoir.is_array()) {
@@ -2587,18 +2598,20 @@ void Model::step(float dt) {
 }
 
 CheckpointDocument Model::checkpoint_document(const JsonValue& provenance) const {
+  JsonValue::Object fields{
+      {"completed_steps", JsonValue::integer(impl_->completed_steps)},
+      {"reservoirs", reservoirs_json(impl_->reservoir_levels)},
+      {"flow", JsonValue::object({
+                   {"steps_since_solve", JsonValue::integer(impl_->steps_since_flow)},
+                   {"exerted", detail::floats_to_json(impl_->solved_deposit)},
+                   {"fluid", impl_->fluid_json()},
+               })},
+      {"definition", run_definition_to_json(run_definition())},
+  };
+  if (!impl_->proteins.empty()) fields.push_back({"cell_bonds", detail::bonds_json(impl_->bonds)});
   return {
       .simulation = impl_->simulation->checkpoint(),
-      .model = JsonValue::object({
-          {"completed_steps", JsonValue::integer(impl_->completed_steps)},
-          {"reservoirs", reservoirs_json(impl_->reservoir_levels)},
-          {"flow", JsonValue::object({
-                       {"steps_since_solve", JsonValue::integer(impl_->steps_since_flow)},
-                       {"exerted", detail::floats_to_json(impl_->solved_deposit)},
-                       {"fluid", impl_->fluid_json()},
-                   })},
-          {"definition", run_definition_to_json(run_definition())},
-      }),
+      .model = JsonValue::object(std::move(fields)),
       .provenance = provenance,
       .source_backend = impl_->simulation->backend_info(),
   };
@@ -2639,6 +2652,7 @@ RunOptions run_options(const RunDefinition& run, const std::filesystem::path& di
 RunDefinition Model::run_definition() const {
   auto run = impl_->run.has_value() ? *impl_->run : run_of(impl_->definition, impl_->backend);
   run.backend = impl_->backend;
+  run.backend.experimental_cell_adhesion = false;
   return run;
 }
 
@@ -2801,6 +2815,10 @@ const ModelDefinition& Model::definition() const noexcept {
 
 const SymbolTable& Model::symbols() const noexcept {
   return impl_->symbols;
+}
+
+std::span<const CellBond> Model::cell_bonds() const noexcept {
+  return impl_->bonds;
 }
 
 ContactGraph Model::find_cell_contacts() const {

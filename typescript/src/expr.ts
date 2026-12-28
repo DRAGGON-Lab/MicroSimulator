@@ -1,7 +1,7 @@
 // Expressions: arithmetic over signals, species, properties, and what a cell
 // knows about itself, written with methods and the functions beside them.
 
-import type { Expression } from "./generated/documents.ts";
+import type { Expression, Strain } from "./generated/documents.ts";
 
 // A model that a builder cannot state.
 export class ModelError extends Error {
@@ -149,7 +149,14 @@ export class Signal extends Expr {
 }
 
 // An intracellular concentration, which growth dilutes.
+type CellAdhesion = NonNullable<Strain["cellAdhesion"]>[number]["value"];
+
 export class Species extends Expr {
+  readonly cellAdhesion?: CellAdhesion;
+
+  withCellAdhesion(rule: CellAdhesion): Species {
+    return Object.assign(new Species(this.name), { cellAdhesion: { ...rule } });
+  }
   readonly kind = "Species";
   readonly name: string;
 

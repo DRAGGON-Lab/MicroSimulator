@@ -73,6 +73,14 @@ struct Adhesion {
 
 void validate_adhesion(const Adhesion& adhesion);
 
+// One tension-only spring connecting material points on two centerlines.
+// Fractions run from -1/2 to 1/2. Stiffness and strength are group totals.
+struct CellSpring {
+  Slot first, second;
+  float first_fraction, second_fraction;
+  float rest, stiffness, strength;
+};
+
 struct ContactDynamicsParameters {
   // The friction of a surface on a cell it presses on: a force per unit
   // speed, per unit of the cell's length, and per unit of the force the
@@ -131,6 +139,8 @@ struct ContactDynamicsParameters {
   float overlap_tolerance{1.0e-3F};
   std::uint32_t max_iterations{20000};
   GrowthLoadResponse growth;
+  // CPU only. Resolved from live cell bonds for the current population.
+  std::vector<CellSpring> cell_springs{};
 };
 
 void validate_contact_dynamics_parameters(const ContactDynamicsParameters& parameters);
@@ -167,6 +177,8 @@ struct ContactDynamicsResult {
   std::vector<float> link_tensions;
   // What each joint of a chain carried, in the same way.
   std::vector<float> joint_tensions;
+  // Last accepted tension in cell_springs order, latched on rupture.
+  std::vector<float> cell_tensions;
 };
 
 }  // namespace microsimulator

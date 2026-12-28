@@ -14,6 +14,10 @@ use serde_json::Value;
 #[rustfmt::skip]
 #[path = "../../tests/source/biopixel.rs"]
 mod biopixel;
+
+#[rustfmt::skip]
+#[path = "../../tests/source/cell_adhesion.rs"]
+mod cell_adhesion;
 #[rustfmt::skip]
 #[path = "../../tests/source/chamber.rs"]
 mod chamber;
@@ -89,8 +93,9 @@ fn expected(name: &str) -> String {
 
 #[test]
 fn a_program_states_the_model_it_was_written_from() {
-    let programs: [Program; 11] = [
+    let programs: [Program; 12] = [
         ("biopixel", biopixel::build),
+        ("cell_adhesion", cell_adhesion::build),
         ("chamber", chamber::build),
         ("colony", colony::build),
         ("everything", everything::build),

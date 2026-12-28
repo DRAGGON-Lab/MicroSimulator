@@ -176,16 +176,21 @@ export function everything(): Model {
     .document();
 }
 
+// The experimental fixture belongs with Lean's unproved models, outside
+// the set of documents that pass standard validation.
+const experimental = new URL("../../tests/well_posedness/", import.meta.url);
+
+function readModel(name: string, directory: URL): [string, Model] {
+  const path = new URL(`${name}.model.json`, directory);
+  return [name, JSON.parse(readFileSync(path, "utf8")) as Model];
+}
+
 // Each model's name and the model.
 export function models(): Array<[string, Model]> {
   return [
     ["everything", everything()],
-    ...written.map((name): [string, Model] => [
-      name,
-      JSON.parse(
-        readFileSync(new URL(`${name}.model.json`, specification), "utf8"),
-      ) as Model,
-    ]),
+    readModel("cell-adhesion", experimental),
+    ...written.map((name) => readModel(name, specification)),
   ];
 }
 
@@ -194,7 +199,7 @@ export function generated(): Map<string, string> {
   const files = new Map<string, string>();
   for (const [name, model] of models()) {
     const stem = name.replaceAll("-", "_");
-    if (name === "everything") {
+    if (name === "everything" || name === "cell-adhesion") {
       files.set(`${stem}.model.json`, `${JSON.stringify(model, null, 2)}\n`);
     }
     for (const language of ["python", "cpp", "rust"] as const) {

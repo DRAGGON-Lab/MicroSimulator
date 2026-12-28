@@ -18,6 +18,7 @@ template <typename Symbol, typename Value>
 void put(std::vector<std::pair<Symbol, Value>>& entries, const Symbol& symbol, Value value) {
   for (auto& [existing, held] : entries) {
     if (existing.name == symbol.name) {
+      existing = symbol;
       held = std::move(value);
       return;
     }

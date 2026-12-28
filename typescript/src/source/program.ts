@@ -166,6 +166,17 @@ export const records: Record<string, Array<[string, Type]>> = {
     ["friction", "num"],
     ["adhesion", { record: "adhesion" }],
   ],
+  cell_adhesion: [
+    ["half_density", "num"],
+    ["binding_rate", "num"],
+    ["strength", "num"],
+    ["basal_rate", "num"],
+    ["stiffness", "num"],
+    ["reach", "num"],
+    ["unbinding_rate", "num"],
+    ["force_scale", "num"],
+    ["sites", "int"],
+  ],
   adhesion: [
     ["strength", "num"],
     ["stiffness", "num"],
@@ -310,6 +321,9 @@ const jitter: Type = { enum: "jitter" };
 
 // The verbs of each kind of value. Every verb gives back the kind it is of.
 export const verbs: Record<string, Record<string, Signature>> = {
+  species: {
+    with_cell_adhesion: fn([{ record: "cell_adhesion" }], "species"),
+  },
   strain: {
     with_radius: fn(["num"], "strain"),
     grows: fn(["expr"], "strain"),
@@ -451,12 +465,24 @@ export function programOf(document: documents.Model | documents.Run): Program {
   };
 
   // A symbol is bound the first time it is read.
+  const adhesion = new Map(
+    (spec.strains ?? []).flatMap((s) =>
+      (s.cellAdhesion ?? []).map(({ name, value }) => [name, value] as const),
+    ),
+  );
   const symbols = new Map<string, Node>();
   const symbol = (kind: "signal" | "species" | "property", name: string) => {
     const key = `${kind} ${name}`;
     let held = symbols.get(key);
     if (held === undefined) {
-      held = bind(name, call(kind, str(name)));
+      const rule = kind === "species" ? adhesion.get(name) : undefined;
+      const node = call(kind, str(name));
+      held = bind(
+        name,
+        rule
+          ? verb(node, "with_cell_adhesion", record("cell_adhesion", rule))
+          : node,
+      );
       symbols.set(key, held);
     }
     return held;

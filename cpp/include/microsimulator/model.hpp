@@ -423,6 +423,15 @@ class ModelBuilder {
   Backend backend_{};
 };
 
+// A group of parallel links between two centerline anchors, ordered by ID.
+struct CellBond {
+  CellId first_id, second_id;
+  std::string species;
+  float first_fraction, second_fraction, rest;
+  std::uint32_t count;
+  float tension;
+};
+
 // A population of cells in a device, and the rules that advance it.
 class Model {
  public:
@@ -471,6 +480,7 @@ class Model {
   [[nodiscard]] RunDefinition run_definition() const;
   // The names of the model's channels, each in the order of its index.
   [[nodiscard]] const SymbolTable& symbols() const noexcept;
+  [[nodiscard]] std::span<const CellBond> cell_bonds() const noexcept;
   // Which cells touch, and which walls each cell touches, from the cells'
   // geometry as it stands.
   [[nodiscard]] ContactGraph find_cell_contacts() const;

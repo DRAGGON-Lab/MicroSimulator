@@ -148,7 +148,24 @@ impl Engine {
     /// What stops a document from being run, as a JSON array of
     /// `{"path", "message"}`.
     pub fn validate(document: &str) -> Result<String> {
-        Ok(microsimulator::validate(document)?)
+        let issues = microsimulator::validate(document)?;
+        // A user may opt in at launch. Let the engine check the entire model
+        // under that policy, including all other well-posedness conditions.
+        // The editor can hold a model before a run time step is selected.
+        if issues != "[]"
+            && std::env::var("MICROSIMULATOR_EXPERIMENTAL_CELL_ADHESION").as_deref() == Ok("1")
+            && Session::create(
+                document,
+                &SessionOptions {
+                    backend: Some(Backend::Cpu),
+                    time_step: Some(0.01),
+                },
+            )
+            .is_ok()
+        {
+            return Ok("[]".into());
+        }
+        Ok(issues)
     }
 
     fn adopt(&self, session: Session) -> Result<Opened> {

@@ -213,6 +213,8 @@ class WorldState {
   // two of them.
   void set_joints(std::vector<Joint> joints);
 
+  // A slot is valid until cells are added, divided or removed.
+  [[nodiscard]] Slot slot_for(CellId id) const;
   [[nodiscard]] CellSnapshot cell(CellId id) const;
   [[nodiscard]] std::vector<CellSnapshot> cells() const;
   [[nodiscard]] std::optional<CellId> lineage_parent(CellId id) const noexcept;
@@ -224,7 +226,6 @@ class WorldState {
   friend class detail::SimulationStep;
 
   [[nodiscard]] CellId allocate_id();
-  [[nodiscard]] Slot slot_for(CellId id) const;
   void append(CellId id, const CellInit& cell);
   void replace(Slot slot, CellId id, const CellInit& cell);
 

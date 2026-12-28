@@ -57,6 +57,8 @@ assignment-that-jumps.model.json: refused
   strain cell: the value assigned to A may jump, or divide by zero, or take a logarithm or a root of what can be zero
 assignment-that-reads-itself.model.json: refused
   strain cell: an assigned species depends on itself
+cell-adhesion.model.json: not yet proved
+  not covered: protein-mediated cell adhesion is outside the current proof of well-posedness
 changes-a-distance-apart.model.json: proved
 changes-that-circle-at-one-length.model.json: refused
   changes of strain on conditions form a loop, along which no sum of levels has to travel from one condition to another

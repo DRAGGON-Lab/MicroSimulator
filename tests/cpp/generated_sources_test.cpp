@@ -17,6 +17,10 @@
 namespace biopixel {
 #include "../source/biopixel.cpp"
 }  // namespace biopixel
+
+namespace cell_adhesion {
+#include "../source/cell_adhesion.cpp"
+}  // namespace cell_adhesion
 namespace chamber {
 #include "../source/chamber.cpp"
 }  // namespace chamber
@@ -78,6 +82,7 @@ int main(int argument_count, char** arguments) {
   const fs::path root = arguments[1];
   const std::vector<std::pair<std::string, ms::ModelBuilder (*)()>> programs{
       {"biopixel", biopixel::build},
+      {"cell_adhesion", cell_adhesion::build},
       {"chamber", chamber::build},
       {"colony", colony::build},
       {"everything", everything::build},
@@ -99,7 +104,9 @@ int main(int argument_count, char** arguments) {
     const auto path =
         fs::exists(own) ? own : root / "spec" / "v1alpha1" / "examples" / (fixture + ".model.json");
     const auto expected = held(ms::parse_json(read(path)));
-    const auto built = held(ms::model_definition_to_json(build().build().definition()));
+    auto builder = build();
+    if (name == "cell_adhesion") builder.on(ms::Backend::experimental_cpu());
+    const auto built = held(ms::model_definition_to_json(builder.build().definition()));
     if (ms::canonical_json(ms::model_definition_to_json(built)) !=
         ms::canonical_json(ms::model_definition_to_json(expected))) {
       std::fprintf(stderr, "%s does not build the model it was written from\n", name.c_str());

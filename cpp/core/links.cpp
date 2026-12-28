@@ -9,33 +9,15 @@
 #include <utility>
 #include <vector>
 
+#include "core/link_kinetics.hpp"
 #include "core/nearness.hpp"
-#include "core/random.hpp"
 
 namespace microsimulator::detail {
 
 namespace {
 
-// The share of a group's strength at which it counts as having given way.
-// The solve holds a tension at its bound to within rounding.
-constexpr float given_way_fraction = 0.999F;
-
 // The draws of the two poles of a cell are numbered apart.
 constexpr std::uint32_t pole_draws = 1U << 16U;
-
-[[nodiscard]] float chance(float rate, float dt) {
-  return rate > 0.0F ? -std::expm1(-rate * dt) : 0.0F;
-}
-
-// How many of `trials` independent events of probability `probability`
-// happen, from the draws of `key` on.
-[[nodiscard]] std::uint32_t happen(std::uint32_t trials, float probability, DrawKey key) {
-  std::uint32_t count = 0;
-  for (std::uint32_t trial = 0; trial < trials; ++trial, ++key.index) {
-    count += draw_unit(key) < static_cast<double>(probability) ? 1U : 0U;
-  }
-  return count;
-}
 
 }  // namespace
 
@@ -87,12 +69,11 @@ void advance_links(WorldState& state, const ExternalContactGraph& touching,
   std::map<std::pair<CellId, std::int32_t>, Link> groups;
   for (auto link : state.links()) {
     const auto strength = static_cast<float>(link.count) * adhesion.strength;
-    if (link.tension >= given_way_fraction * strength) {
+    if (ruptured(link.tension, strength)) {
       continue;
     }
     const auto force = link.tension / static_cast<float>(link.count);
-    const auto rate = adhesion.unbinding_rate *
-                      (adhesion.force_scale > 0.0F ? std::exp(force / adhesion.force_scale) : 1.0F);
+    const auto rate = release_rate(adhesion.unbinding_rate, force, adhesion.force_scale);
     link.count -=
         happen(link.count, chance(rate, dt), key(link.cell, link.pole, DrawPurpose::link_release));
     if (link.count != 0) {
