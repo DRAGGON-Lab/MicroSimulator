@@ -63,6 +63,7 @@ The aim is met when that list is the whole format: every document that can be wr
 | `anchors` | | One daughter of a held cell let go, by the side of the split on which its lineage is attached | |
 | `swimming` | A speed that jumps, or that rises with the place faster than in proportion to it | Thrust along the axis, and its reaction on a fluid that answers the cells | |
 | `tumbling`, `tumblesInPlane` | A rate that jumps | Turns at random times, to a direction in space or in the plane | |
+| `cellAdhesion` | Missing mechanics, conflicting protein laws, or invalid link parameters | | Protein-dependent bond formation, release, rupture and anchor inheritance on division are outside the current Lean model. |
 | `cohesion` | A force that the spring of a contact does not reach within 0.1, one that both strains state, and any in a model whose cells do not push | A pull that grows as a contact stretches and fades to nothing at a gap of 0.1 | |
 | `jointStrength` | Joints in a model whose cells do not push, and in a strain whose cells tumble or divide other than along the axis of their parent | Joints that pull as a spring, pass to the daughters, and let go at a force | |
 | `diffusionInside` | Zero | Signals that diffuse more slowly where there are cells, at a rate that follows the cells with no jump ([`Slowing`](../../lean/MicroSimulator/WellPosedness/Equations/Slowing.lean)). Two such signals are compared by a third, which diffuses as the one and is made as the other ([`Slowed`](../../lean/MicroSimulator/Transport/Signals/Slowed.lean)) | |

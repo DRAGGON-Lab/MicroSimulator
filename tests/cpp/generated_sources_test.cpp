@@ -17,6 +17,10 @@
 namespace biopixel {
 #include "../source/biopixel.cpp"
 }  // namespace biopixel
+
+namespace cell_adhesion {
+#include "../source/cell_adhesion.cpp"
+}  // namespace cell_adhesion
 namespace chamber {
 #include "../source/chamber.cpp"
 }  // namespace chamber
@@ -78,6 +82,7 @@ int main(int argument_count, char** arguments) {
   const fs::path root = arguments[1];
   const std::vector<std::pair<std::string, ms::ModelBuilder (*)()>> programs{
       {"biopixel", biopixel::build},
+      {"cell_adhesion", cell_adhesion::build},
       {"chamber", chamber::build},
       {"colony", colony::build},
       {"everything", everything::build},

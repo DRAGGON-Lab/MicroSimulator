@@ -435,6 +435,42 @@ void read_named(ObjectReader& reader, std::string_view key,
   return reaction;
 }
 
+[[nodiscard]] JsonValue protein_json(const CellAdhesion& rule) {
+  return JsonValue::object({{"halfDensity", number(rule.half_density)},
+                            {"basalRate", number(rule.basal_rate)},
+                            {"strength", number(rule.strength)},
+                            {"stiffness", number(rule.stiffness)},
+                            {"reach", number(rule.reach)},
+                            {"bindingRate", number(rule.binding_rate)},
+                            {"unbindingRate", number(rule.unbinding_rate)},
+                            {"forceScale", number(rule.force_scale)},
+                            {"sites", count_json(rule.sites)}});
+}
+
+[[nodiscard]] CellAdhesion decode_protein(const JsonValue& value, const JsonPath& path) {
+  ObjectReader r(value, path);
+  CellAdhesion rule;
+  rule.half_density = expect_float(r.require("halfDensity"), r.at("halfDensity"));
+  read_real(r, "basalRate", rule.basal_rate);
+  rule.strength = expect_float(r.require("strength"), r.at("strength"));
+  rule.binding_rate = expect_float(r.require("bindingRate"), r.at("bindingRate"));
+  read_real(r, "stiffness", rule.stiffness);
+  read_real(r, "reach", rule.reach);
+  read_real(r, "unbindingRate", rule.unbinding_rate);
+  read_real(r, "forceScale", rule.force_scale);
+  read_count(r, "sites", rule.sites, 1, max_adhesion_sites);
+  r.finish();
+  if (rule.half_density <= 0) fail(r.at("halfDensity"), "half density must be positive");
+  if (rule.basal_rate < 0) fail(r.at("basalRate"), "basal rate cannot be negative");
+  if (rule.strength <= 0) fail(r.at("strength"), "strength must be positive");
+  try {
+    validate_adhesion(rule.links());
+  } catch (const std::invalid_argument& e) {
+    fail(path, e.what());
+  }
+  return rule;
+}
+
 [[nodiscard]] JsonValue strain_json(const StrainRules& rules,
                                     const std::vector<Founder>& founders) {
   Members members;
@@ -442,6 +478,11 @@ void read_named(ObjectReader& reader, std::string_view key,
   members.put("radius", number(rules.radius));
   put_expr(members, "growth", rules.growth);
   members.put("expression", named_json(rules.expression, expression_to_json));
+  std::vector<std::pair<Species, CellAdhesion>> proteins;
+  for (const auto& [species, rate] : rules.expression) {
+    if (species.cell_adhesion) proteins.emplace_back(species, *species.cell_adhesion);
+  }
+  if (!proteins.empty()) members.put("cellAdhesion", named_json(proteins, protein_json));
   members.put("exchange", named_json(rules.exchange, expression_to_json));
   members.put("degradation", named_json(rules.degradation, expression_to_json));
   members.put("assignment", named_json(rules.assignment, expression_to_json));
@@ -496,6 +537,15 @@ struct DecodedStrain {
   }
   read_expr(reader, "growth", rules.growth);
   read_named(reader, "expression", rules.expression, decode_expr);
+  std::vector<std::pair<Species, CellAdhesion>> proteins;
+  read_named(reader, "cellAdhesion", proteins, decode_protein);
+  for (const auto& [species, rule] : proteins) {
+    auto found = std::ranges::find_if(
+        rules.expression, [&](const auto& entry) { return entry.first.name == species.name; });
+    if (found == rules.expression.end())
+      fail(reader.at("cellAdhesion"), "adhesion requires an expressed species");
+    found->first.cell_adhesion = rule;
+  }
   read_named(reader, "exchange", rules.exchange, decode_expr);
   read_named(reader, "degradation", rules.degradation, decode_expr);
   read_named(reader, "assignment", rules.assignment, decode_expr);

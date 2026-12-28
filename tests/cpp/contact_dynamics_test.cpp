@@ -71,6 +71,38 @@ void test_growth_load_factor_follows_each_law() {
   assert(rejected);
 }
 
+void test_cell_spring() {
+  const auto pull = [](bool fixed, float rest, float strength) {
+    Simulation simulation;
+    CellInit cell;
+    cell.growth_rate = 0;
+    cell.fixed = fixed;
+    simulation.add_cell(cell);
+    cell.position.y = 1.125F;
+    simulation.add_cell(cell);
+    ContactDynamicsParameters p;
+    p.viscosity = 0.1F;
+    p.cell_springs.push_back({0, 1, 0, 0, rest, 32.0F, strength});
+    auto result = simulation.step(0.01F, p);
+    assert(result.cell_tensions.size() == 1);
+    const auto force = result.cell_tensions[0];
+    if (!fixed) {
+      // Backward Euler for two equally mobile cells in a quiescent fluid.
+      const float drag = result.fluid_drags[0][1];
+      const float expected = 32.0F * (1.125F - rest) / (1.0F + 2.0F * 0.01F * 32.0F / drag);
+      assert(close(force, expected, 1e-3F));
+      const auto positions = simulation.cells();
+      assert(close(positions[0].position.y, 0.01F * expected / drag));
+      assert(close(positions[1].position.y, 1.125F - 0.01F * expected / drag));
+    }
+    return force;
+  };
+  assert(close(pull(true, 1.25F, 8), 0));
+  assert(close(pull(true, 1, 8), 4, 1e-3F));
+  assert(close(pull(true, 1, 2), 2));
+  assert(pull(false, 1, 8) > 0);
+}
+
 void test_separated_cells_grow_without_moving() {
   Simulation simulation;
   CellInit cell;
@@ -356,6 +388,7 @@ void test_a_step_leaves_the_device_holding_the_cells() {
 }  // namespace
 
 int main() {
+  test_cell_spring();
   test_growth_load_factor_follows_each_law();
   test_separated_cells_grow_without_moving();
   test_end_to_end_cells_push_apart_and_keep_growing();

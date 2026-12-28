@@ -214,6 +214,12 @@ Walls that only rub the cells do not give that result. Each cell passes the wall
 
 The fit is to one number, and it rests on the assumption that elongation falls linearly with load. It shows that adhesion to the walls is enough to explain the measurement. It does not show that no other account would.
 
+### Protein-mediated cell adhesion on the CPU
+
+A species declared with `with_cell_adhesion` gives its expressing strains a shared cell adhesion law. The smaller of the two cells’ surface activities controls the rate at which free sites bind. Each protein has one group of parallel links per cell pair. If a group has $n$ links, the tension-only spring between its centerline anchors has stiffness $nk$ and rupture force $nF_{\max}$. Each link experiences one $n$th of the tension for Bell release. The CPU solver includes the spring in the contact solve, so fluid drag, growth, neighbors and wall links all contribute to the load.
+
+Use `model.cell_bonds()` to inspect the pair IDs, protein, anchors, count and last solved tension. Wall groups stay in `model.links()`. The [API and equations](../development/conditional-adhesion.md) give an executable example and explain the step order and limits.
+
 ## Division
 
 Division replaces a parent with two daughters end to end along its axis. The daughters' outer ends sit where the parent's were and their inner caps touch, so the centerline available to them is $l - 2r$. For a fraction $\alpha$ strictly between zero and one, the daughters receive
@@ -258,7 +264,7 @@ Strict planar mechanics, with every center at one height and every axis in the p
 
 ## Limits
 
-Contacts between cells are frictionless, and a surface's friction on a cell rises with the cell's speed and has no threshold to overcome, so a cell that a surface rubs creeps under any force unless links hold it. Cells that stick to each other do so along the contact's normal alone, and the force that parts them does not depend on how long they have touched or how fast they are pulled. Links at the loads of a dead-end channel are solved together with a surface's friction: where only the fluid resists the cells, the solve does not resolve links that hold a tenth of a micronewton. A cell's length yields to its axial load and its width does not, so cells are rigid across their axis apart from the contact compliance. Bending and cell-scale hydrodynamic interactions are outside the model.
+Contacts between cells are frictionless, and a surface's friction on a cell rises with the cell's speed and has no threshold to overcome, so a cell that a surface rubs creeps under any force unless links hold it. A strain-level hold acts along the contact normal with a fixed force limit. Protein-mediated bonds on the CPU persist beyond contact and share their load across a variable number of links. Links at the loads of a dead-end channel are solved together with a surface's friction: where only the fluid resists the cells, the solve does not resolve links that hold a tenth of a micronewton. A cell's length yields to its axial load and its width does not, so cells are rigid across their axis apart from the contact compliance. Bending and cell-scale hydrodynamic interactions are outside the model.
 
 Contact stiffness trades overlap against cost. In an unconfined colony of 2,000 cells without load response, ten times the stiffness leaves a fifth of the overlap and takes about eight times the iterations. Loads grow with the size of a colony whose growth ignores them, so the stiffness needed to keep overlaps small grows with the colony.
 

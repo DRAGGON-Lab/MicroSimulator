@@ -12,6 +12,7 @@
 #include <type_traits>
 #include <unordered_set>
 
+#include "core/cell_bonds.hpp"
 #include "core/crowding.hpp"
 #include "core/division.hpp"
 #include "core/flow_grid.hpp"
@@ -266,6 +267,8 @@ struct Model::Impl {
   bool scheduled_inlets{false};
 
   std::optional<ContactDynamicsParameters> dynamics;
+  detail::Proteins proteins;
+  std::vector<CellBond> bonds;
 
   std::uint64_t completed_steps{0};
   // The run the model was built from, when it was built from one.
@@ -689,6 +692,7 @@ void Model::Impl::build() {
   validate_definition();
   declare_symbols();
   check_references();
+  proteins = detail::adhesion_proteins(definition, symbols, backend);
   assemble_simulation();
   compile();
   add_founders();
@@ -2055,6 +2059,9 @@ void Model::Impl::divide(CellId parent_id) {
                                                     .purpose = DrawPurpose::division_fraction})
           : 0.5F;
   const auto [first, second] = simulation->divide(parent_id, fraction, rules.joint_strength > 0.0F);
+  if (!bonds.empty()) {
+    detail::divide_bonds(bonds, parent, simulation->cell(first), simulation->cell(second));
+  }
   settle_daughter(first, parent);
   settle_daughter(second, parent);
   if (rules.anchors && parent.fixed) {
@@ -2142,7 +2149,7 @@ void Model::Impl::step(float dt) {
   auto growth_before = step.protect_growth(may_resize || growth_output);
   auto types_before = step.protect_types(may_resize || may_switch);
   detail::StepRollback controller(true, completed_steps, reservoir_levels, ports, port_states,
-                                  steps_since_flow);
+                                  steps_since_flow, bonds);
   // Applying a schedule only solves a basis when there is none yet.
   detail::StepRollback first_basis(scheduled_ports && port_basis.empty(), port_basis, solved_drag);
   // Publish the new report only on success. The previous report may hold
@@ -2294,7 +2301,18 @@ void Model::Impl::step(float dt) {
     if (definition.flow_resolve_interval != 0) {
       sample_surroundings(moving);
     }
+    std::optional<detail::BondStep> trial;
+    if (!proteins.empty()) {
+      trial.emplace(proteins, simulation->world(), simulation->constraints(), bonds, moving);
+    }
     motion = step.advance(dt, &moving);
+    if (trial && dt > 0) {
+      // Detection uses a strict inequality. Include exact touching even at zero reach.
+      const auto margin = std::max(trial->reach, std::numeric_limits<float>::epsilon());
+      const auto contacts = simulation->find_cell_contacts({.activation_margin = margin});
+      trial->finish(simulation->world(), contacts, motion.cell_tensions, dt, definition.seed,
+                    completed_steps);
+    }
     report.contacts = motion.report;
     if (dt > 0.0F) {
       report.axial_loads = std::move(motion.axial_loads);
@@ -2535,9 +2553,10 @@ Model Model::restore(const CheckpointDocument& document, Backend backend) {
   const auto* completed = held.find("completed_steps");
   const auto* reservoirs = held.find("reservoirs");
   const auto* flow = held.find("flow");
+  const auto* bonds = held.find("cell_bonds");
   if (completed == nullptr || reservoirs == nullptr || flow == nullptr ||
-      held.as_object().size() != 4 || !completed->is_integer() || !reservoirs->is_array() ||
-      !flow->is_object()) {
+      held.as_object().size() != (bonds ? 5U : 4U) || !completed->is_integer() ||
+      !reservoirs->is_array() || !flow->is_object()) {
     throw CheckpointError(
         "a checkpoint's model holds completed_steps, reservoirs, flow, and definition");
   }
@@ -2546,7 +2565,9 @@ Model Model::restore(const CheckpointDocument& document, Backend backend) {
   impl->validate_definition();
   impl->declare_symbols();
   impl->check_references();
+  impl->proteins = detail::adhesion_proteins(impl->definition, impl->symbols, backend);
   impl->adopt(document.simulation);
+  impl->bonds = detail::restore_bonds(bonds, impl->simulation->world(), impl->proteins);
   // The reservoirs hold what the run left in them.
   for (const auto& reservoir : reservoirs->as_array()) {
     if (!reservoir.is_array()) {
@@ -2587,18 +2608,20 @@ void Model::step(float dt) {
 }
 
 CheckpointDocument Model::checkpoint_document(const JsonValue& provenance) const {
+  JsonValue::Object fields{
+      {"completed_steps", JsonValue::integer(impl_->completed_steps)},
+      {"reservoirs", reservoirs_json(impl_->reservoir_levels)},
+      {"flow", JsonValue::object({
+                   {"steps_since_solve", JsonValue::integer(impl_->steps_since_flow)},
+                   {"exerted", detail::floats_to_json(impl_->solved_deposit)},
+                   {"fluid", impl_->fluid_json()},
+               })},
+      {"definition", run_definition_to_json(run_definition())},
+  };
+  if (!impl_->proteins.empty()) fields.push_back({"cell_bonds", detail::bonds_json(impl_->bonds)});
   return {
       .simulation = impl_->simulation->checkpoint(),
-      .model = JsonValue::object({
-          {"completed_steps", JsonValue::integer(impl_->completed_steps)},
-          {"reservoirs", reservoirs_json(impl_->reservoir_levels)},
-          {"flow", JsonValue::object({
-                       {"steps_since_solve", JsonValue::integer(impl_->steps_since_flow)},
-                       {"exerted", detail::floats_to_json(impl_->solved_deposit)},
-                       {"fluid", impl_->fluid_json()},
-                   })},
-          {"definition", run_definition_to_json(run_definition())},
-      }),
+      .model = JsonValue::object(std::move(fields)),
       .provenance = provenance,
       .source_backend = impl_->simulation->backend_info(),
   };
@@ -2801,6 +2824,10 @@ const ModelDefinition& Model::definition() const noexcept {
 
 const SymbolTable& Model::symbols() const noexcept {
   return impl_->symbols;
+}
+
+std::span<const CellBond> Model::cell_bonds() const noexcept {
+  return impl_->bonds;
 }
 
 ContactGraph Model::find_cell_contacts() const {

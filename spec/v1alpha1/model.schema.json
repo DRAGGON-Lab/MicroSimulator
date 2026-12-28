@@ -493,6 +493,86 @@
           },
           "default": []
         },
+        "cellAdhesion": {
+          "description": "CPU only. Adhesion laws attached to expressed species by name. Identical names share one law.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "$ref": "#/$defs/name"
+              },
+              "value": {
+                "type": "object",
+                "properties": {
+                  "halfDensity": {
+                    "description": "Protein amount per unit surface area at half activity.",
+                    "$ref": "#/$defs/real",
+                    "exclusiveMinimum": 0
+                  },
+                  "bindingRate": {
+                    "description": "Maximum protein-dependent association rate per free site.",
+                    "$ref": "#/$defs/real",
+                    "minimum": 0
+                  },
+                  "strength": {
+                    "description": "Rupture force of one link in pN.",
+                    "$ref": "#/$defs/real",
+                    "exclusiveMinimum": 0
+                  },
+                  "basalRate": {
+                    "description": "Additional association rate per eligible free site.",
+                    "$ref": "#/$defs/real",
+                    "minimum": 0,
+                    "default": 0
+                  },
+                  "stiffness": {
+                    "description": "Stiffness per link in pN per micrometer.",
+                    "$ref": "#/$defs/real",
+                    "exclusiveMinimum": 0,
+                    "default": 100
+                  },
+                  "reach": {
+                    "description": "Maximum surface gap for capture in micrometers.",
+                    "$ref": "#/$defs/real",
+                    "minimum": 0,
+                    "default": 0.05
+                  },
+                  "unbindingRate": {
+                    "description": "Release rate per unloaded link.",
+                    "$ref": "#/$defs/real",
+                    "minimum": 0,
+                    "default": 0
+                  },
+                  "forceScale": {
+                    "description": "Bell force scale per link in pN. Zero disables force acceleration.",
+                    "$ref": "#/$defs/real",
+                    "minimum": 0,
+                    "default": 0
+                  },
+                  "sites": {
+                    "description": "Maximum links per pair for this protein.",
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 65535,
+                    "default": 1
+                  }
+                },
+                "required": [
+                  "halfDensity",
+                  "bindingRate",
+                  "strength"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "name",
+              "value"
+            ],
+            "additionalProperties": false
+          }
+        },
         "exchange": {
           "description": "The amount per unit time each cell adds to a signal. Uptake is negative. Names are unique within the list, and their order is kept.",
           "type": "array",

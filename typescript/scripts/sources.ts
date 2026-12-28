@@ -16,6 +16,7 @@ const output = new URL("../../tests/source/", import.meta.url);
 // The fixtures of the specification that are written as programs.
 export const written = [
   "colony",
+  "cell-adhesion",
   "chamber",
   "biopixel",
   "layout",

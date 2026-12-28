@@ -5,6 +5,7 @@
 #include <optional>
 
 #include "core/device_types.hpp"
+#include "microsimulator/contact_dynamics.hpp"
 
 namespace microsimulator::detail {
 
@@ -63,6 +64,14 @@ class ContactStepDevice {
   // hold. Empty where they hold neither, or something in between.
   std::optional<std::uint64_t> held_cells;
   std::optional<std::uint64_t> held_field;
+};
+
+// Optional CPU extension. Other devices keep their current buffer layouts.
+class CellSpringDevice : public ContactStepDevice {
+ public:
+  virtual void append_springs(std::span<const CellSpring> springs,
+                              std::span<const float> tensions) = 0;
+  virtual void accept_springs(std::span<float> tensions) = 0;
 };
 
 }  // namespace microsimulator::detail

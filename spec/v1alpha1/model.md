@@ -171,6 +171,7 @@ A strain is a kind of cell and what it does.
 | `radius` | real | `0.5` | Positive. The radius of a founder that states none. |
 | `growth` | [expression](#expressions) | none | The rate, per unit time, at which a cell's biomass grows as a fraction of itself. The cell keeps its radius `r` and lengthens, at this rate times its length at rest plus `2r`. |
 | `expression` | named expressions | `[]` | The rate of change of each intracellular species. Growth dilutes the species besides. |
+| `cellAdhesion` | named adhesion laws | none | CPU only. Each name MUST appear in this strain’s `expression`. All strains expressing the same adhesive species MUST declare the same law. |
 | `exchange` | named expressions | `[]` | The amount per unit time each cell adds to a signal. Uptake is negative. |
 | `degradation` | named expressions | `[]` | The rate, per unit time and per unit of the signal, at which a cell's biomass removes a signal from the medium it sits in. |
 | `assignment` | named expressions | `[]` | Species held at a value after every step, in place of a rate. |
@@ -197,6 +198,10 @@ A strain is a kind of cell and what it does.
 | `initialSpecies` | named distributions | `[]` | The level of a species in a founder that states none. |
 | `initialProperties` | named distributions | `[]` | The value of a property in a founder that states none. |
 | `founders` | list | `[]` | See [Founders](#founders). |
+
+An adhesive species requires mechanics. Each law states a positive `halfDensity` (amount per µm²), a nonnegative `bindingRate` (per time) and a positive `strength` (pN per link). Optional members are `sites` (1 to 65535, default 1), `stiffness` (positive, default 100 pN/µm), `reach` (default 0.05 µm), `basalRate` and `unbindingRate` (default 0 per time), and `forceScale` (default 0 pN). Rates, reach and force scale are nonnegative. A zero force scale disables force acceleration.
+
+The amount of a species is its concentration times the resting biomass volume. Divide by the current capsule surface area to obtain density ρ. Each cell contributes activity a = ρ/(ρ + halfDensity). Each free site binds at rate basalRate + bindingRate × min(a₁, a₂) at contact. Across a positive gap this rate falls linearly to zero at reach, as for wall links. Each bound link shares the load equally with the others in that group. See the [CPU model](../../docs/development/conditional-adhesion.md).
 
 A species is an intracellular concentration that growth dilutes. A property is a number each cell carries that only rules and reactions change: a daughter inherits it and growth does not dilute it. The property names `division length`, `anchor x`, `anchor y`, and `anchor z` are reserved: a model MAY read them in an expression and MUST NOT name them in `initialProperties`, `partitions`, `shares`, a reaction's `changes`, or a founder's `properties`.
 

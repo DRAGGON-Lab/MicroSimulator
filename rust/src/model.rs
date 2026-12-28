@@ -77,8 +77,8 @@ pub use crate::documents::{
     ModelSpecFlowFeedback as FlowFeedback, ModelSpecUnitsTime as TimeUnit,
     NumericsContact as Contact, NumericsSignalsAdvection as SignalAdvection,
     NumericsSignalsSolver as SignalSolver, Port, PortSchedule, PortSide as Face,
-    ReferenceQualifier as Qualifier, StrainDivisionAxis as DivisionAxis, StrainJitter as Jitter,
-    SubstrateDevice,
+    ReferenceQualifier as Qualifier, StrainCellAdhesion as CellAdhesion,
+    StrainDivisionAxis as DivisionAxis, StrainJitter as Jitter, SubstrateDevice,
 };
 
 /// An expression. A comparison is 1 where it holds and 0 elsewhere, and a
@@ -182,19 +182,20 @@ impl From<i32> for Expr {
 /// Declares a name that is an expression: a struct that holds the name, is
 /// read as an [`Expr`], and has a function that makes it.
 macro_rules! symbol {
-    ($(#[$about:meta])* $type:ident, $make:ident, $variant:ident, $member:ident) => {
+    ($(#[$about:meta])* $type:ident, $make:ident, $variant:ident, $member:ident $(, $field:ident : $extra:ty)?) => {
         $(#[$about])*
         #[derive(Clone, Debug, PartialEq)]
         pub struct $type {
             name: String,
             expression: Expr,
+            $($field: Option<$extra>,)?
         }
 
         impl $type {
             pub fn new(name: impl Into<String>) -> Self {
                 let name = name.into();
                 let expression = Expr(Expression::$variant { $member: name.clone() });
-                Self { name, expression }
+                Self { name, expression, $($field: None,)? }
             }
 
             pub fn name(&self) -> &str {
@@ -248,8 +249,17 @@ symbol!(
     Species,
     species,
     Species,
-    species
+    species,
+    cell_adhesion: CellAdhesion
 );
+
+impl Species {
+    /// Attaches a homophilic adhesion law to this species on the CPU.
+    pub fn with_cell_adhesion(mut self, rule: CellAdhesion) -> Self {
+        self.cell_adhesion = Some(rule);
+        self
+    }
+}
 symbol!(
     /// A number each cell carries that only rules change.
     Property,
@@ -567,6 +577,14 @@ impl Strain {
     /// Makes a species at this rate. Growth dilutes it besides.
     pub fn expresses(mut self, species: &Species, rate: impl Into<Expr>) -> Self {
         put(&mut self.rules.expression, &species.name, rate.into().0);
+        if let Some(rule) = &species.cell_adhesion {
+            put(&mut self.rules.cell_adhesion, &species.name, rule.clone());
+        } else if let Some(rules) = &mut self.rules.cell_adhesion {
+            rules.retain(|entry| entry.name != species.name);
+            if rules.is_empty() {
+                self.rules.cell_adhesion = None;
+            }
+        }
         self
     }
 
