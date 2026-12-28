@@ -15,6 +15,7 @@ use serde_json::Value;
 #[path = "../../tests/source/biopixel.rs"]
 mod biopixel;
 
+#[rustfmt::skip]
 #[path = "../../tests/source/cell_adhesion.rs"]
 mod cell_adhesion;
 #[rustfmt::skip]
