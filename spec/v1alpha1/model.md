@@ -266,7 +266,7 @@ A rule is an expression: arithmetic over signals, species, properties, and what 
 | `{"cell": terminal}` | Something the cell knows about itself. |
 | `{"op": operation, "args": [...]}` | The operation applied to its operands, each an expression. |
 
-The cell terminals are `X`, `Y`, `Z` (the position of its center), `Length`, `Radius`, `GrowthRate`, `Type` (the index of its strain in `strains`), `Volume`, `SurfaceArea`, and `VolumeChangeRate`.
+The cell terminals are `X`, `Y`, `Z` (the position of its center), `Length`, `Radius`, `GrowthRate`, `Type` (the index of its strain in `strains`), `Volume`, `SurfaceArea`, and `VolumeChangeRate`. `GrowthRate` is the rate that the cell's strain states for its present state, before any load slows it, and the rule of growth itself may not read it.
 
 | Operands | Operations |
 | --- | --- |

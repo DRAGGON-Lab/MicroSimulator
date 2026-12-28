@@ -146,7 +146,7 @@ A model step first updates scheduled ports, fluid motion and inlet conditions. I
 
 1. Rules are evaluated for every cell from the state at the start of the step.
 2. Strain changes take effect. Divisions and then removals run in ascending cell ID order.
-3. Growth and contact are solved together.
+3. Growth rates are evaluated for the cells that are now there, and growth and contact are solved together.
 4. Species and signal updates use the material growth from the step.
 5. The model updates reservoirs and reported quantities and solves the flow again when due.
 
@@ -222,7 +222,7 @@ $$
 l_1 = \alpha\,(l - 2r), \qquad l_2 = (1 - \alpha)\,(l - 2r).
 $$
 
-A parent shorter than $2r$ is rejected. Both daughters copy the parent's radius, growth rate, strain, fixedness, and species concentrations, each receives a new identifier, and the lineage records the parent. The fraction is geometric; how species and plasmids are partitioned is a separate rule covered in [plasmids and contacts](../guides/plasmids-and-contacts.md).
+A parent shorter than $2r$ is rejected. Both daughters copy the parent's radius, strain, fixedness, and species concentrations, each receives a new identifier, and the lineage records the parent. The fraction is geometric; how species and plasmids are partitioned is a separate rule covered in [plasmids and contacts](../guides/plasmids-and-contacts.md).
 
 In a model, a strain's `divides_at(length, jitter)` rule draws a division length for each cell from the given distribution and divides the cell when it reaches that length. The daughters are equal unless the strain states `splitting_at(fraction)`, which draws $\alpha$ afresh at every division from a distribution whose every draw lies strictly between zero and one. A founder longer than its drawn length starts at that length, so no founder divides on its first step. The draw comes from the model's seed and the cell's identifier, which makes it repeatable.
 

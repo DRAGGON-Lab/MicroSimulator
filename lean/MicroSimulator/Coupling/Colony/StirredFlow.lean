@@ -197,19 +197,17 @@ structure IsSolvedFor (axis : σ → Fin 3) (g : FluidGrid ℝ) (o : ℝ³)
   leaks : ∀ n < N, g.leak (U n) (Q n) ≤ d
 
 /-- **A run of the cells and of the flow they stir**, whose steps advance the cells by what they
-read of the solve. The first step may do so by other rules, if the cells change little in it. -/
+read of the solve. -/
 structure IsRun (axis : σ → Fin 3) (g : FluidGrid ℝ) (o : ℝ³)
     (held : ℕ → g.shape.Face → ℝ) (p : ℕ → J → g.FluidSite → ℝ) (lag : ℕ) (H G R d Δt : ℝ) (N : ℕ)
     (fed : ℕ → J → ℝ³) (U : ℕ → g.shape.Face → ℝ) (Q : ℕ → g.shape.Sites → ℝ) (Z : ℕ → E)
     (hear : ℕ → F) : Prop
     extends cells.IsSolvedFor axis g o held p lag H G R d Δt N fed U Q Z hear where
-  /-- a step advances the cells at the rate by what they read of the solve, or it is the first and
-  changes them little -/
+  /-- a step advances the cells at the rate by what they read of the solve -/
   moves : ∀ n < N, ‖Z n - cells.z (n * Δt)‖ ≤ cells.r →
     ‖hear n - cells.heard (n * Δt)‖ ≤ cells.r →
     ‖fun c => g.siteRead (p n c) (U n)‖ ≤ R → ‖Z (n + 1) - Z n -
-    Δt • cells.f (n * Δt) (Z n) (fun c => g.siteRead (p n c) (U n)) (hear n)‖ ≤ Δt * d ∨
-      n = 0 ∧ ‖Z (n + 1) - Z n‖ ≤ d
+    Δt • cells.f (n * Δt) (Z n) (fun c => g.siteRead (p n c) (U n)) (hear n)‖ ≤ Δt * d
 
 variable {cells}
 
@@ -1414,8 +1412,7 @@ theorem exists_solve_errors (cells : Stirring J E F device kernel T)
       (by positivity)
 
 /-- **A step of the cells** adds to their error in proportion to the time it takes, to the error
-itself, and to those of what they read of the flow and hear of the signals. The first step may add a
-little besides. -/
+itself, and to those of what they read of the flow and hear of the signals. -/
 theorem exists_step_le [CompleteSpace E] (cells : Stirring J E F device kernel T)
     (bounded : Bornology.IsBounded device.Ω) (T_nonneg : 0 ≤ T) {η : ℝ} (η_pos : 0 < η) :
     ∃ d₀ > 0, ∀ {g : FluidGrid ℝ} {o : ℝ³} {held : ℕ → g.shape.Face → ℝ}
@@ -1426,19 +1423,15 @@ theorem exists_step_le [CompleteSpace E] (cells : Stirring J E F device kernel T
             ‖hear n - cells.heard (n * Δt)‖ ≤ cells.r →
             ‖Z (n + 1) - cells.z ((n + 1 : ℕ) * Δt)‖ ≤ ‖Z n - cells.z (n * Δt)‖ + Δt * (cells.L *
               (‖Z n - cells.z (n * Δt)‖ + ‖(fun c => g.siteRead (p n c) (U n)) -
-                cells.seen (n * Δt)‖ + ‖hear n - cells.heard (n * Δt)‖) + η) +
-                  if n = 0 then η else 0 := by
+                cells.seen (n * Δt)‖ + ‖hear n - cells.heard (n * Δt)‖) + η) := by
   have L_nonneg := cells.L_nonneg
   obtain ⟨δ, δ_pos, steady⟩ := exists_steady (cells := cells) bounded T_nonneg (half_pos η_pos)
-  obtain ⟨δ', δ'_pos, still⟩ := Metric.continuousOn_iff.mp (cells.law.continuousOn T_nonneg) 0
-    ⟨le_rfl, T_nonneg⟩ (η / 2) (half_pos η_pos)
-  refine ⟨min (min δ (δ' / 2)) (η / 2), by positivity,
+  refine ⟨min δ (η / 2), by positivity,
     fun {g o held p lag H G R d Δt N fed U Q Z hear} d_le run n n_lt near reads_le hears =>
       ?_⟩
   have Δt_pos := run.Δt_pos
-  have d_le₁ : d ≤ δ := d_le.trans ((min_le_left _ _).trans (min_le_left _ _))
+  have d_le₁ : d ≤ δ := d_le.trans (min_le_left _ _)
   have d_le₂ : d ≤ η / 2 := d_le.trans (min_le_right _ _)
-  have d_le₃ : d ≤ δ' / 2 := d_le.trans ((min_le_left _ _).trans (min_le_right _ _))
   have time {n : ℕ} (n_le : n ≤ N) : (n : ℝ) * Δt ∈ Icc 0 T :=
     ⟨by positivity, (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr n_le) Δt_pos.le).trans run.ends⟩
   have mem := time n_lt.le
@@ -1446,25 +1439,7 @@ theorem exists_step_le [CompleteSpace E] (cells : Stirring J E F device kernel T
   have later : ((n + 1 : ℕ) : ℝ) * Δt - n * Δt = Δt := by
     push_cast
     ring
-  rcases run.moves n n_lt near hears reads_le with advanced | ⟨rfl, little⟩
-  swap
-  · have apart := still _ mem' (by
-      rw [Real.dist_eq, sub_zero, abs_of_nonneg mem'.1]
-      push_cast
-      linarith [run.Δt_le])
-    rw [dist_eq_norm] at apart
-    have first : ((0 : ℕ) : ℝ) * Δt = 0 := by simp
-    rw [ite_eq_left rfl, first]
-    have split : Z (0 + 1) - cells.z ((0 + 1 : ℕ) * Δt) = (Z 0 - cells.z 0) + (Z (0 + 1) - Z 0) -
-        (cells.z ((0 + 1 : ℕ) * Δt) - cells.z 0) := by
-      abel
-    rw [split]
-    refine (norm_sub_le _ _).trans ((add_le_add (norm_add_le_of_le le_rfl little)
-      apart.le).trans ?_)
-    have : 0 ≤ Δt * (cells.L * (‖Z 0 - cells.z 0‖ + ‖(fun c => g.siteRead (p 0 c) (U 0)) -
-      cells.seen 0‖ + ‖hear 0 - cells.heard 0‖) + η) := by positivity
-    linarith
-  refine le_add_of_le_of_nonneg ?_ (by split_ifs <;> first | exact η_pos.le | exact le_rfl)
+  have advanced := run.moves n n_lt near hears reads_le
   have rate := cells.f_follows _ mem _ near (fun c => g.siteRead (p n c) (U n)) _ hears
   have course := cells.law.norm_sub_sub_le mem mem' (by linarith) fun s s_mem =>
     (steady _ mem s ⟨mem.1.trans s_mem.1, s_mem.2.trans mem'.2⟩ (by
@@ -1575,13 +1550,8 @@ theorem converges [CompleteSpace E] (cells : Stirring J E F device kernel T)
   have core : ∀ N' ≤ N, (∀ n < N', b n ≤ ε' ∧ a n ≤ q ^ n * A + (2 * K + 1) / (1 - q) * ε') →
       ∀ n ≤ N', b n ≤ ε' ∧ a n ≤ q ^ n * A + (2 * K + 1) / (1 - q) * ε' := by
     intro N' N'_le before
-    refine close (b := b) (a := a) (w := fun n => if n = 0 then ν else 0) Δt_pos
-      (run.Δt_le.trans (d_le_ν.trans ν_le_η))
-      (time N'_le).2 (fun n => norm_nonneg _) a_nonneg
-      (fun n => by split_ifs <;> first | exact ν_pos.le | exact le_rfl)
-      (by
-        rw [Finset.sum_ite_eq']
-        split_ifs <;> first | exact ν_le_η | exact η_pos.le)
+    refine close (b := b) (a := a) (w := 0) Δt_pos (run.Δt_le.trans (d_le_ν.trans ν_le_η))
+      (time N'_le).2 (fun n => norm_nonneg _) a_nonneg (fun _ => le_rfl) (by simpa using η_pos.le)
       (by simpa [b_eq] using run.begins.trans (d_le_ν.trans ν_le_η)) a_zero (fun n n_lt near => ?_)
       fun n n_lt near near' => ?_
     swap
@@ -1590,6 +1560,7 @@ theorem converges [CompleteSpace E] (cells : Stirring J E F device kernel T)
       have := mul_le_mul_of_nonneg_left heard K_nonneg
       linarith
     -- a step of the cells
+    rw [Pi.zero_apply, add_zero]
     have n_lt' := n_lt.trans_le N'_le
     have heard := (hears n n_lt').trans d_le_ν
     obtain ⟨own, -, bounded_reads⟩ :=

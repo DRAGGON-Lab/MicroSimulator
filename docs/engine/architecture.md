@@ -20,14 +20,15 @@ A model that needs something the vocabulary cannot say gets a new verb with a na
 
 1. Inlet compositions are set for the present time.
 2. Each strain's rules are evaluated for every cell.
-3. Growth rates, signal removal by cells, and strain changes are applied.
+3. Signal removal by cells and strain changes are applied.
 4. Cells divide, in ascending cell identifier. Each daughter takes its own drawn division length, orientation jitter, share of inherited species, and counts.
 5. Cells that died or left are removed.
 6. The [reactions](growth.md#reactions-among-a-few-molecules) among the molecules each cell counts are played out over the step.
-7. The engine step runs: growth with [contact dynamics](mechanics.md), [species and exchange rates](growth.md), and [signal transport](transport.md).
-8. Reported species are recorded, and the [flow](flow.md) is solved again around the colony when a re-solve is due.
+7. Growth and swimming are evaluated for the cells that are now there, so that a daughter grows at the rate of its own length, and a cell that has changed its strain at the rate of the new one.
+8. The engine step runs: growth with [contact dynamics](mechanics.md), [species and exchange rates](growth.md), and [signal transport](transport.md).
+9. Reported species are recorded, and the [flow](flow.md) is solved again around the colony when a re-solve is due.
 
-The rules in the second stage are compiled once, when the model is built. The builder joins the strains' rules for each output (a growth rate, a division flag, a removal flag) with a selection on the cell's strain and lowers the result to a small instruction set of rate operations, emitting a shared subexpression once. The backend then evaluates those instructions for every cell.
+The rules in the second stage are compiled once, when the model is built. The builder joins the strains' rules for each output (a division flag, a removal flag, a growth rate) with a selection on the cell's strain and lowers the result to a small instruction set of rate operations, emitting a shared subexpression once. A rule that reads the cell's growth rate contains the rule of growth itself, and so sees the rate that belongs to the state it is evaluated on. The backend then evaluates those instructions for every cell.
 
 Two kinds of per-cell state feed the rules. A species is a concentration, which growth dilutes. A property is a number that only rules and reactions change: a daughter inherits it and growth leaves it alone. The length a cell will divide at, the copies of a plasmid or a message, and the anchor of a fixed lineage are properties. Rates and rules read both. Only rates may read the volume change of the current step, which exists only inside the engine step.
 

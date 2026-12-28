@@ -218,7 +218,6 @@ struct Model::Impl {
   std::optional<Simulation> simulation;
 
   CellRulePlan rules;
-  std::optional<std::size_t> growth_output;
   std::optional<std::size_t> removal_output;
   std::optional<std::size_t> division_output;
   std::vector<ConditionTransition> condition_transitions;
@@ -227,8 +226,10 @@ struct Model::Impl {
   std::vector<std::pair<std::size_t, std::size_t>> degradation_outputs;
   // Whether a strain slows diffusion in a model that carries signals.
   bool slowed_diffusion{false};
-  // Evaluated for the cells that are about to move.
-  CellRulePlan motility;
+  // Evaluated for the cells that are about to move, once those that divide,
+  // change, or leave in the step have done so.
+  CellRulePlan motion_rules;
+  std::optional<std::size_t> growth_output;
   std::optional<std::size_t> swimming_output;
   std::optional<std::size_t> tumbling_output;
   ReactionPlan reactions;
@@ -327,7 +328,7 @@ struct Model::Impl {
   // averaged as the cell's force on the fluid is spread.
   // Turns the cells that tumble over `dt` and gives the speed at which each
   // cell swims, by slot, or nothing where no strain swims.
-  [[nodiscard]] std::vector<float> steer_cells(float dt);
+  [[nodiscard]] std::vector<float> steer_cells(std::span<const float> values, float dt);
   void sample_surroundings(ContactDynamicsParameters& motion);
   // Plays the reactions of every cell out over `dt`.
   void react(float dt);
@@ -765,26 +766,34 @@ void Model::Impl::compile() {
 
   // What is decided for each cell before a step.
   constexpr bool rule = false;
-  ExprCompiler compiler(symbols);
+  std::vector<std::optional<Expr>> growth(strain_count);
+  bool grows = false;
+  for (std::size_t index = 0; index < strain_count; ++index) {
+    if (const auto& found = strain(index).growth; found.has_value()) {
+      check(*found, symbols, rule, said(index, "grows"), strain_path(index, "growth"));
+      if (reads(*found, RateOp::growth_rate)) {
+        throw ModelError(said(index, "grows") + ": it reads the growth rate, which it states",
+                         strain_path(index, "growth"));
+      }
+      growth[index] = found;
+      grows = true;
+    }
+  }
+  const Expr growth_rate = by_strain(growth, Expr(0.0F));
+
+  ExprCompiler compiler(symbols, growth_rate);
   std::vector<std::uint32_t> outputs;
   const auto emit = [&](const Expr& expression) {
     outputs.push_back(compiler.add(expression));
     return outputs.size() - 1;
   };
 
-  std::vector<std::optional<Expr>> growth(strain_count);
   std::vector<std::optional<Expr>> death(strain_count);
   std::vector<std::optional<Expr>> division(strain_count);
-  bool grows = false;
   bool dies = definition.environment.removal().has_value();
   bool divides = false;
   for (std::size_t index = 0; index < strain_count; ++index) {
     const auto& rules = strain(index);
-    if (rules.growth.has_value()) {
-      check(*rules.growth, symbols, rule, said(index, "grows"), strain_path(index, "growth"));
-      growth[index] = rules.growth;
-      grows = true;
-    }
     if (rules.death.has_value()) {
       check(*rules.death, symbols, rule, said(index, "dies"), strain_path(index, "death"));
       death[index] = rules.death;
@@ -799,9 +808,6 @@ void Model::Impl::compile() {
       division[index] = rules.division_condition;
       divides = true;
     }
-  }
-  if (grows) {
-    growth_output = emit(by_strain(growth, Expr(0.0F)));
   }
   if (dies) {
     Expr removal = by_strain(death, Expr(0.0F));
@@ -855,8 +861,15 @@ void Model::Impl::compile() {
   rules = CellRulePlan(symbols.species.size(), symbols.signals.size(), symbols.properties.size(),
                        compiler.take_instructions(), std::move(outputs));
 
-  ExprCompiler motility_compiler(symbols);
-  std::vector<std::uint32_t> motility_outputs;
+  ExprCompiler motion_compiler(symbols, growth_rate);
+  std::vector<std::uint32_t> motion_outputs;
+  const auto emit_motion = [&](const Expr& expression) {
+    motion_outputs.push_back(motion_compiler.add(expression));
+    return std::optional{motion_outputs.size() - 1};
+  };
+  if (grows) {
+    growth_output = emit_motion(growth_rate);
+  }
   const auto compile_motility = [&](std::optional<Expr> StrainRules::* member,
                                     const std::string& verb, const std::string& name) {
     std::vector<std::optional<Expr>> per_strain(strain_count);
@@ -875,15 +888,15 @@ void Model::Impl::compile() {
     if (!any) {
       return std::optional<std::size_t>{};
     }
-    motility_outputs.push_back(motility_compiler.add(by_strain(per_strain, Expr(0.0F))));
-    return std::optional{motility_outputs.size() - 1};
+    return emit_motion(by_strain(per_strain, Expr(0.0F)));
   };
   swimming_output = compile_motility(&StrainRules::swimming, "swims", "swimming");
   tumbling_output = compile_motility(&StrainRules::tumbling, "tumbles", "tumbling");
-  motility = CellRulePlan(symbols.species.size(), symbols.signals.size(), symbols.properties.size(),
-                          motility_compiler.take_instructions(), std::move(motility_outputs));
+  motion_rules =
+      CellRulePlan(symbols.species.size(), symbols.signals.size(), symbols.properties.size(),
+                   motion_compiler.take_instructions(), std::move(motion_outputs));
 
-  ExprCompiler propensity_compiler(symbols);
+  ExprCompiler propensity_compiler(symbols, growth_rate);
   std::vector<std::uint32_t> propensities;
   std::vector<std::vector<CountChange>> changes;
   for (std::size_t index = 0; index < strain_count; ++index) {
@@ -906,7 +919,7 @@ void Model::Impl::compile() {
                    propensity_compiler.take_instructions(), std::move(propensities)),
       changes);
 
-  ExprCompiler assignment_compiler(symbols);
+  ExprCompiler assignment_compiler(symbols, growth_rate);
   std::vector<std::uint32_t> assignment_outputs;
   for (std::size_t species = 0; species < symbols.species.size(); ++species) {
     const auto& name = symbols.species[species];
@@ -1421,13 +1434,12 @@ std::vector<float> Model::Impl::volumes_per_biomass(const DepositCells& cells) c
   return volumes;
 }
 
-std::vector<float> Model::Impl::steer_cells(float dt) {
-  const auto width = motility.outputs().size();
+std::vector<float> Model::Impl::steer_cells(std::span<const float> values, float dt) {
+  const auto width = motion_rules.outputs().size();
   const auto count = simulation->cell_count();
-  if (width == 0 || count == 0) {
+  if (values.empty()) {
     return {};
   }
-  const auto values = simulation->evaluate_cell_rules(motility);
   if (tumbling_output.has_value()) {
     const auto& world = simulation->world();
     const std::vector<CellId> ids(world.geometry_state().ids.begin(),
@@ -2183,13 +2195,6 @@ void Model::Impl::step(float dt) {
     return output.has_value() && values[(cell * width) + *output] != 0.0F;
   };
 
-  if (growth_output.has_value() && cell_count != 0) {
-    std::vector<float> growth(cell_count);
-    for (std::size_t cell = 0; cell < cell_count; ++cell) {
-      growth[cell] = values[(cell * width) + *growth_output];
-    }
-    simulation->set_growth_rates(growth);
-  }
   refresh_medium(values);
 
   const auto shed = matrix_to_shed(values, dt);
@@ -2298,12 +2303,25 @@ void Model::Impl::step(float dt) {
   auto counts = step.protect_properties(reactions.size() != 0);
   react(dt);
 
+  std::vector<float> motion_values;
+  const auto motion_width = motion_rules.outputs().size();
+  if (motion_width != 0 && simulation->cell_count() != 0) {
+    motion_values = simulation->evaluate_cell_rules(motion_rules);
+  }
+  if (growth_output.has_value()) {
+    std::vector<float> growth(simulation->cell_count());
+    for (std::size_t cell = 0; cell < growth.size(); ++cell) {
+      growth[cell] = motion_values[(cell * motion_width) + *growth_output];
+    }
+    simulation->set_growth_rates(growth);
+  }
+
   ContactDynamicsResult motion;
   std::vector<float> swim_speeds;
   if (dynamics.has_value()) {
     // What is given cell by cell belongs to this trial's population.
     auto moving = *dynamics;
-    swim_speeds = steer_cells(dt);
+    swim_speeds = steer_cells(motion_values, dt);
     moving.swim_speeds = swim_speeds;
     if (definition.flow_resolve_interval != 0) {
       sample_surroundings(moving);

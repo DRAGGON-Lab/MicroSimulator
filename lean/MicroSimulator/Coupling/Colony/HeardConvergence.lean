@@ -45,14 +45,14 @@ variable {J E C κ σ : Type*} [Fintype J] [NormedAddCommGroup E] [NormedSpace �
   {cells : Stirring J E (C → κ → ℝ) device kernel T} {axis : σ → Fin 3}
 
 /-- What a step adds to the errors that are known by amount, where `e` is no less than them. -/
-private theorem amounts_step {x e b b' B E₁ E₁' a s ν Δt L K K₁ K₃ K₄ n h h' D r L₀ η : ℝ}
+private theorem amounts_step {e b b' B E₁ E₁' a s ν Δt L K K₁ K₃ K₄ n h h' D r L₀ η : ℝ}
     (b_nonneg : 0 ≤ b) (E₁_nonneg : 0 ≤ E₁) (a_nonneg : 0 ≤ a) (s_nonneg : 0 ≤ s) (ν_nonneg : 0 ≤ ν)
     (Δt_nonneg : 0 ≤ Δt) (L_nonneg : 0 ≤ L) (K_nonneg : 0 ≤ K) (K₁_nonneg : 0 ≤ K₁)
     (K₃_nonneg : 0 ≤ K₃) (K₄_nonneg : 0 ≤ K₄) (n_nonneg : 0 ≤ n) (reads : r ≤ K * (a + b) + ν)
     (e_ge : b + E₁ ≤ e) (off : D ≤ K₃ * (e + s + ν)) (hears : h ≤ K₁ * (e + s + ν))
     (B_le : B ≤ e) (hears' : h' ≤ K₁ * (e + s + ν))
-    (first : b' ≤ b + Δt * (L * (b + r + h) + ν) + x)
-    (second : E₁' + x ≤ E₁ + Δt * (n * (K₄ * (B + h' + D + 3 * ν + a) + 2 * ν)))
+    (first : b' ≤ b + Δt * (L * (b + r + h) + ν))
+    (second : E₁' ≤ E₁ + Δt * (n * (K₄ * (B + h' + D + 3 * ν + a) + 2 * ν)))
     (rate_le : L * (2 + K + K₁) + 1 + n * (K₄ * (5 + K₁ + K₃) + 2) ≤ L₀)
     (small : (L * (2 + K + K₁) + 1 + n * (K₄ * (5 + K₁ + K₃) + 2)) * ν ≤ η) :
     b' + E₁' ≤ (1 + L₀ * Δt) * e + L₀ * Δt * (a + s) + Δt * η := by
@@ -116,11 +116,11 @@ private theorem exists_near {r r' ε K K₁ K₃ G : ℝ} (r_pos : 0 < r) (r'_po
 /-- How small the errors of a run have to be. -/
 private theorem exists_small {ε η K m : ℝ} (ε_pos : 0 < ε) (η_pos : 0 < η) (K_nonneg : 0 ≤ K)
     (m_nonneg : 0 ≤ m) :
-    ∃ ν > 0, ν ≤ 1 ∧ ν ≤ ε ∧ ν ≤ η ∧ K * ν ≤ η ∧ (3 + 2 * m) * ν ≤ η := by
-  let ν : ℝ := min (min 1 ε) (η / (K + 2 * m + 3))
+    ∃ ν > 0, ν ≤ 1 ∧ ν ≤ ε ∧ ν ≤ η ∧ K * ν ≤ η ∧ (2 + 2 * m) * ν ≤ η := by
+  let ν : ℝ := min (min 1 ε) (η / (K + 2 * m + 2))
   have ν_pos : 0 < ν := by positivity
-  have small := mul_le_mul_of_nonneg_left (min_le_right _ _ : ν ≤ η / (K + 2 * m + 3))
-    (by positivity : 0 ≤ K + 2 * m + 3)
+  have small := mul_le_mul_of_nonneg_left (min_le_right _ _ : ν ≤ η / (K + 2 * m + 2))
+    (by positivity : 0 ≤ K + 2 * m + 2)
   rw [mul_div_cancel₀ _ (by positivity)] at small
   have h₁ : 0 ≤ K * ν := by positivity
   have h₂ : 0 ≤ m * ν := by positivity
@@ -1124,19 +1124,12 @@ theorem converges [CompleteSpace E] (hearing : Hearing cells)
       simp only [wrong]
       refine add_nonneg ?_ (by positivity)
       split_ifs <;> first | exact ν₁_pos.le | exact le_rfl
-    -- and what the first step may add to the error of the cells
-    let jolt (n : ℕ) : ℝ := if n = 0 then ν else 0
-    have jolt_nonneg (n : ℕ) : 0 ≤ jolt n := by
-      simp only [jolt]
-      split_ifs <;> first | exact ν_pos.le | exact le_rfl
-    let rest (n : ℕ) : ℝ := m₀ * ∑ i ∈ Finset.Ico n N', wrong i + jolt n
+    let rest (n : ℕ) : ℝ := m₀ * ∑ i ∈ Finset.Ico n N', wrong i
     have rest_nonneg (n : ℕ) : 0 ≤ rest n :=
-      add_nonneg (mul_nonneg m₀_nonneg (Finset.sum_nonneg fun i _ => wrong_nonneg i))
-        (jolt_nonneg n)
-    have rest_eq {n : ℕ} (n_lt : n < N') : rest n = m₀ * wrong n + rest (n + 1) + jolt n := by
+      mul_nonneg m₀_nonneg (Finset.sum_nonneg fun i _ => wrong_nonneg i)
+    have rest_eq {n : ℕ} (n_lt : n < N') : rest n = m₀ * wrong n + rest (n + 1) := by
       simp only [rest]
-      rw [Finset.sum_eq_sum_Ico_succ_bot n_lt, mul_add, show jolt (n + 1) = 0 from
-        ite_eq_right n.succ_ne_zero, add_zero]
+      rw [Finset.sum_eq_sum_Ico_succ_bot n_lt, mul_add]
     let e (n : ℕ) : ℝ := partialSups (fun n => b n + ∑ k, E₁ n k) n + rest n
     have e_ge' (n : ℕ) : b n + (∑ k, E₁ n k + rest n) ≤ e n := by
       rw [← add_assoc]
@@ -1235,8 +1228,7 @@ theorem converges [CompleteSpace E] (hearing : Hearing cells)
       have second := Finset.sum_le_sum fun k (_ : k ∈ Finset.univ) => start k
       rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul] at second
       change _ ≤ m₀ * (2 * ν) at second
-      have third : rest 0 ≤ ν + ν := add_le_add (few_add Δt_pos.le (Δt_le.trans d_le_δ₈) N N')
-        (ite_eq_left rfl).le
+      have third : rest 0 ≤ ν := few_add Δt_pos.le (Δt_le.trans d_le_δ₈) N N'
       change partialSups (fun n => b n + ∑ k, E₁ n k) 0 + rest 0 ≤ η
       rw [partialSups_zero]
       linarith only [first, second, third, ν_parts.2.2]
@@ -1299,7 +1291,6 @@ theorem converges [CompleteSpace E] (hearing : Hearing cells)
       rw [partialSups_add_one, ← max_add_add_right]
       refine max_le ?_ ?_
       · have own : partialSups (fun n => b n + ∑ k, E₁ n k) n + rest n = e n := rfl
-        have := jolt_nonneg n
         have := mul_nonneg m₀_nonneg (wrong_nonneg n)
         have := mul_nonneg (mul_nonneg (K₂_nonneg.trans L₀_ge.1) Δt_pos.le) (add_nonneg (e_nonneg n)
           (add_nonneg (a_nonneg n) (Real.sqrt_nonneg (s n))))

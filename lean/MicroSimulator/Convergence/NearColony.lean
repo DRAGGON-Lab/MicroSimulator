@@ -105,14 +105,12 @@ theorem IsRunBy.stirs (run : IsRunBy record here o behind lag H G R α D₁ d Δ
   have moved (n : ℕ) (n_lt : n < record.N) (close : ‖record.Z n - cells.z (n * Δt)‖ ≤ cells.r)
       (hears : ‖record.hear n - cells.heard (n * Δt)‖ ≤ cells.r)
       (reads_le : ‖record.reads n‖ ≤ R₀) : ‖record.Z (n + 1) - record.Z n -
-        Δt • rateBy (start := start) (record.hear n, record.Z n) (record.reads n)‖ ≤ Δt * d' ∨
-          n = 0 ∧ ‖record.Z (n + 1) - record.Z n‖ ≤ d' :=
-    (run.moves n n_lt (fits n_lt close hears) (reads_le.trans R₀_le)).imp (fun own =>
-      (near.moves (record.hear n) (record.Z n) (record.Z (n + 1)) (record.reads n) d Δt
+        Δt • rateBy (start := start) (record.hear n, record.Z n) (record.reads n)‖ ≤ Δt * d' :=
+    (near.moves (record.hear n) (record.Z n) (record.Z (n + 1)) (record.reads n) d Δt
       (within' _ (time n_lt.le) _ hears) (within _ (time n_lt.le) _ close) reads_le run.Δt_pos
-        (run.Δt_le.trans d_le_e) d_le_e own).trans
-          (mul_le_mul_of_nonneg_left δ_le run.Δt_pos.le)) fun ⟨first, little⟩ =>
-            ⟨first, little.trans d_le'⟩
+        (run.Δt_le.trans d_le_e) d_le_e
+          (run.moves n n_lt (fits n_lt close hears) (reads_le.trans R₀_le))).trans
+            (mul_le_mul_of_nonneg_left δ_le run.Δt_pos.le)
   exact {
     Δt_pos := run.Δt_pos
     Δt_le := run.Δt_le.trans d_le'
