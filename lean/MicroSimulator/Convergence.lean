@@ -14,6 +14,7 @@ public import MicroSimulator.Convergence.Hearing
 public import MicroSimulator.Convergence.Record
 public import MicroSimulator.Convergence.SameRadii
 public import MicroSimulator.Convergence.NearColony
+public import MicroSimulator.Convergence.PortLevels
 public import MicroSimulator.Convergence.Stretch
 public import MicroSimulator.Convergence.Lone
 public import MicroSimulator.Convergence.Run
@@ -49,7 +50,9 @@ signals of the document as that theorem asks.
 
 `Record` says what a run of a document is, by the laws of the document at the numbers and the time
 of the run itself. A run may begin from a colony that is a little off. `SameRadii` says what such
-colonies share, and `NearColony` that their laws are near. `Stretch` shows that runs approach a
+colonies share, and `NearColony` that their laws are near. `PortLevels` shows that the levels that a
+run gives its ports, by what its solves bring in there, are near those of the document but in a few
+steps. `Stretch` shows that runs approach a
 course of the model as long as nothing jumps that the ports and the media state. `Run` goes from one
 jump to the next and concludes that the runs of a document approach its solution between two events,
 `Model.exists_run_near_signals`.

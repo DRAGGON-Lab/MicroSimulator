@@ -251,10 +251,8 @@ private theorem exists_all_follow (bounded : Bornology.IsBounded model.device.Ω
     (∀ k, ∀ x ∈ closure model.device.Ω, ∀ s s' : Sensed start, ‖s‖ ≤ R → ‖s'‖ ≤ R →
       |losesAt k s.2 s.1 x| ≤ K ∧
         |losesAt k s.2 s.1 x - losesAt k s'.2 s'.1 x| ≤ K * ‖s - s'‖) ∧
-    (∀ k, ∀ x ∈ closure model.device.Ω, ∀ z z' : Number start → ℝ, ‖z‖ ≤ R → ‖z'‖ ≤ R →
-      |spreadsAt k z x - spreadsAt k z' x| ≤ K * ‖z - z'‖) ∧
-    ∀ now : model.Statement, IsStated now → ∀ z z' : Number start → ℝ, ‖z‖ ≤ R → ‖z'‖ ≤ R →
-      ∀ k n, |portsOf start k now z n - portsOf start k now z' n| ≤ K * ‖z - z'‖ := by
+    ∀ k, ∀ x ∈ closure model.device.Ω, ∀ z z' : Number start → ℝ, ‖z‖ ≤ R → ‖z'‖ ≤ R →
+      |spreadsAt k z x - spreadsAt k z' x| ≤ K * ‖z - z'‖ := by
   obtain ⟨K₁, K₁_nonneg, nears⟩ := FollowsOn.exists_forall fun i : start.alive =>
     (nearAt_follows (R := R) bounded i).2
   obtain ⟨K₂, K₂_nonneg, releases⟩ := FollowsOn.exists_forall fun k =>
@@ -267,17 +265,14 @@ private theorem exists_all_follow (bounded : Bornology.IsBounded model.device.Ω
   have D'_sum : 0 ≤ ∑ k, D' k := Finset.sum_nonneg fun k _ => D'_nonneg k
   have D'_le (k) : D' k ≤ ∑ k, D' k :=
     Finset.single_le_sum (fun k _ => D'_nonneg k) (Finset.mem_univ k)
-  obtain ⟨B, -, stated_le⟩ := model.exists_norm_statement_le
-  obtain ⟨P, P_nonneg, ports⟩ := exists_portsOf_sub_le sound inRange (max B R)
   have more {E : Type _} [SeminormedAddCommGroup E] {a K : ℝ} (e : E)
-      (le : a ≤ K * ‖e‖) (K_le : K ≤ K₁ + K₂ + K₃ + K₄ + ∑ k, D' k + P) :
-      a ≤ (K₁ + K₂ + K₃ + K₄ + ∑ k, D' k + P) * ‖e‖ :=
+      (le : a ≤ K * ‖e‖) (K_le : K ≤ K₁ + K₂ + K₃ + K₄ + ∑ k, D' k) :
+      a ≤ (K₁ + K₂ + K₃ + K₄ + ∑ k, D' k) * ‖e‖ :=
     le.trans (mul_le_mul_of_nonneg_right K_le (norm_nonneg e))
-  refine ⟨K₁ + K₂ + K₃ + K₄ + ∑ k, D' k + P, by positivity,
+  refine ⟨K₁ + K₂ + K₃ + K₄ + ∑ k, D' k, by positivity,
     fun i x x_mem z z' z_le z'_le => ?_, fun k x x_mem s s' s_le s'_le => ?_,
     fun k i s s' s_le s'_le => ?_,
-    fun k x x_mem s s' s_le s'_le => ?_, fun k x x_mem z z' z_le z'_le => ?_,
-    fun now stated z z' z_le z'_le k n => ?_⟩
+    fun k x x_mem s s' s_le s'_le => ?_, fun k x x_mem z z' z_le z'_le => ?_⟩
   · have both := nears i x x_mem z z' z_le z'_le
     exact ⟨both.1.trans (by linarith), more _ both.2 (by linarith)⟩
   · exact more _ (releases k x x_mem s s' s_le s'_le).2 (by linarith)
@@ -287,11 +282,6 @@ private theorem exists_all_follow (bounded : Bornology.IsBounded model.device.Ω
   · have both := loses k x x_mem s s' s_le s'_le
     exact ⟨both.1.trans (by linarith), more _ both.2 (by linarith)⟩
   · exact more _ (spreads k x x_mem z z' z_le z'_le) (by linarith [D'_le k])
-  · have now_le := (stated_le now stated).trans (le_max_left B R)
-    have moved := ports now now z z' now_le now_le (z_le.trans (le_max_right _ _))
-      (z'_le.trans (le_max_right _ _)) k n
-    rw [sub_self, norm_zero, zero_add] at moved
-    exact more (z - z') moved (by linarith)
 
 /-- **The cells of a document hear its signals** along every course on which nothing jumps that is
 stated. -/
@@ -313,11 +303,7 @@ theorem exists_hearing (sound : model.isSound) (covered : model.isCovered)
       (hearing.p = fun k t => c t k) ∧ hearing.level = levelsAlong now a z T_nonneg ∧
       hearing.spreads = spreadsAt ∧ hearing.near = nearAt ∧ hearing.releases = releasesAt ∧
       hearing.takes = takesAt ∧ hearing.loses = losesAt ∧
-      (hearing.feed = fun k j => (model.feed k j : ℝ)) ∧
-      ∀ now : model.Statement, IsStated now → ∀ s ∈ Icc 0 T, ∀ y : Number start → ℝ,
-        ‖y - cells.z s‖ ≤ cells.r → ∀ k n,
-          |portsOf start k now y n - portsOf start k now (cells.z s) n| ≤
-            hearing.rate * ‖y - cells.z s‖ := by
+      hearing.feed = fun k j => (model.feed k j : ℝ) := by
   have z_continuous : ContinuousOn z (Icc 0 T) := course.continuousOn_numbers T_nonneg
   let h (t : ℝ) : start.alive → Fin model.names.signals → ℝ := (sensedOf c z t).1
   -- the course and what is heard have a bound
@@ -340,7 +326,7 @@ theorem exists_hearing (sound : model.isSound) (covered : model.isCovered)
   have apart (y : Number start → ℝ) (h' : start.alive → Fin model.names.signals → ℝ) (t : ℝ) :
       ‖((h', y) : Sensed start) - (h t, z t)‖ ≤ ‖y - z t‖ + ‖h' - h t‖ :=
     max_le (le_add_of_nonneg_left (norm_nonneg _)) (le_add_of_nonneg_right (norm_nonneg _))
-  obtain ⟨K, K_nonneg, nears, releases, takes, loses, spreads, ports⟩ :=
+  obtain ⟨K, K_nonneg, nears, releases, takes, loses, spreads⟩ :=
     exists_all_follow (start := start) bounded sound inRange R
   choose M c_le using fun k => (course.signals k).bounded
   let M' : ℝ := ∑ k, |M k|
@@ -379,7 +365,7 @@ theorem exists_hearing (sound : model.isSound) (covered : model.isCovered)
     takes_follow := ?_
     loses_mem := ?_
     loses_follow := ?_
-    spreads_follow := ?_ }, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_⟩
+    spreads_follow := ?_ }, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   · intro t t_mem i k
     rw [heard_eq, z_eq]
     change model.exchangeKernel.read _ _ = _
@@ -453,10 +439,6 @@ theorem exists_hearing (sound : model.isSound) (covered : model.isCovered)
     rw [z_eq] at y_near ⊢
     exact (spreads k x x_mem y (z t) (numbers t_mem y_near)
       ((norm_snd_le _).trans (inside t_mem)))
-  · intro now stated s s_mem y y_near k n
-    have same : cells.z s = z s := congrFun z_eq s
-    exact ports now stated y _ (numbers s_mem (same ▸ y_near))
-      (same ▸ (norm_snd_le _).trans (inside s_mem)) k n
 
 /-- What the cells of a solution hear has no jump. -/
 theorem continuousOn_heardOf (sound : model.isSound) (covered : model.isCovered)

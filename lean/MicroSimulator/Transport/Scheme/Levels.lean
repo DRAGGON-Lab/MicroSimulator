@@ -312,6 +312,51 @@ theorem sum_abs_sub_le_of_exchange (laid : IsLaid grid behind D h w lam)
     rw [linear, exchange j j_mem, exchange' j j_mem]
     ring
 
+/-- **Two steps that differ in the levels alone** differ by what the difference of the levels makes
+by itself, at the sites and in the reservoirs. -/
+theorem _root_.MicroSimulator.sub_of_levels {onto : σ → Option ℕ} {held : Finset ℕ}
+    {size : ℕ → ℝ} {V Δt : ℝ} {f c₀ c c' : ι → ℝ} {ℓ ℓ' : σ → ℝ} {b₀ b b' r kept : ℕ → ℝ}
+    (step : grid.IsBackwardEuler Δt c₀ (fun i => f i +
+      ∑ d, sideFeed (D i) h (w i) (portLevel onto ℓ b₀) (behind i) d) c)
+    (step' : grid.IsBackwardEuler Δt c₀ (fun i => f i +
+      ∑ d, sideFeed (D i) h (w i) (portLevel onto ℓ' b₀) (behind i) d) c')
+    (exchange : ∀ j ∈ held, b j = kept j *
+      (b₀ j - Δt * takenFrom onto behind size V D h w c b₀ j) + r j)
+    (exchange' : ∀ j ∈ held, b' j = kept j *
+      (b₀ j - Δt * takenFrom onto behind size V D h w c' b₀ j) + r j) :
+    grid.IsBackwardEuler Δt 0 (fun i => ∑ d, sideFeed (D i) h (w i)
+        (portLevel onto (fun p => ℓ p - ℓ' p) 0) (behind i) d) (fun i => c i - c' i) ∧
+      ∀ j ∈ held, b j - b' j = kept j *
+        (0 - Δt * takenFrom onto behind size V D h w (fun i => c i - c' i) 0 j) := by
+  refine ⟨fun i => ?_, fun j j_mem => ?_⟩
+  · have linear : grid.rate (fun i => c i - c' i) 0 i = grid.rate c 0 i - grid.rate c' 0 i := by
+      simp only [TransportGrid.rate_eq, Pi.zero_apply, mul_sub, Finset.sum_sub_distrib]
+      ring
+    have feeds : ∑ d, sideFeed (D i) h (w i) (portLevel onto (fun p => ℓ p - ℓ' p) 0)
+        (behind i) d = ∑ d, sideFeed (D i) h (w i) (portLevel onto ℓ b₀) (behind i) d -
+          ∑ d, sideFeed (D i) h (w i) (portLevel onto ℓ' b₀) (behind i) d := by
+      rw [← Finset.sum_sub_distrib]
+      refine Finset.sum_congr rfl fun d _ => ?_
+      unfold sideFeed
+      rcases behind i d with j | p | _
+      · simp
+      · rcases opens : onto p with _ | j <;> simp [portLevel, opens, mul_sub]
+      · simp
+    have one := step i
+    have two := step' i
+    dsimp only at one two ⊢
+    rw [linear, feeds, Pi.zero_apply]
+    linear_combination one - two
+  · have takes : takenFrom onto behind size V D h w (fun i => c i - c' i) 0 j =
+        takenFrom onto behind size V D h w c b₀ j - takenFrom onto behind size V D h w c' b₀ j := by
+      simp only [takenFrom, ← sub_div, ← mul_sub, ← Finset.sum_sub_distrib]
+      congr 2
+      refine Finset.sum_congr rfl fun t _ => ?_
+      simp only [sideRate, Pi.zero_apply]
+      ring
+    rw [exchange j j_mem, exchange' j j_mem, takes]
+    ring
+
 /-- **Two runs that differ in the levels stated for their ports stay as near as these.** Where a run
 takes steps with the sources `f` at the sites and `r` in the reservoirs, and with the levels `ℓ n`,
 there is one from the same start with the levels `ℓ' n`. The two differ by at most

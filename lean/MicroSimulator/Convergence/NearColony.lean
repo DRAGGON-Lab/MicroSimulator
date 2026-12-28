@@ -419,29 +419,30 @@ private theorem sum_abs_taken_le {C ι : Type*} [Fintype C] [Fintype ι] {t t' h
     mul_div_assoc]
   exact mul_le_of_le_one_right δ_nonneg (div_self_le_one _)
 
-/-- **The signals of a run are those that a `Hearing` asks for**, under the same conditions. The
-levels in the last step may be off by `Λ`. -/
+/-- **The signals of a run are those that a `Hearing` asks for**, under the same conditions, if its
+levels are those that this asks for. -/
 theorem IsRunBy.sounds (run : IsRunBy record here o behind H G R α D₁ d Δt)
     (same : alike.HasRadii)
     {hearing : Hearing (σ := ℕ) (κ := Fin model.names.signals) cells}
     (spreads_eq : hearing.spreads = spreadsAt) (near_eq : hearing.near = nearAt)
     (releases_eq : hearing.releases = releasesAt) (takes_eq : hearing.takes = takesAt)
     (loses_eq : hearing.loses = losesAt)
-    (feed_eq : hearing.feed = fun k j => (model.feed k j : ℝ)) {M B δ d' Λ : ℝ} (δ_nonneg : 0 ≤ δ)
+    (feed_eq : hearing.feed = fun k j => (model.feed k j : ℝ)) {M B δ d' Λ θ : ℝ} (δ_nonneg : 0 ≤ δ)
     (B_nonneg : 0 ≤ B)
     (d_le : (2 + B) * d + (Fintype.card start.alive + 1) * δ ≤ d')
     (small : d ≤ α / 2) (ends : record.N * Δt ≤ T) (near : alike.SoundsNear M δ)
     (sized : alike.IsSized M B)
     (within : ∀ t ∈ Icc 0 T, ∀ y, ‖y - cells.z t‖ ≤ cells.r → ‖y‖ ≤ M)
     (within' : ∀ t ∈ Icc 0 T, ∀ h, ‖h - cells.heard t‖ ≤ cells.r → ‖h‖ ≤ M)
-    (M_le : M ≤ R)
     (begins : ∀ k,
       g.off model.device o (record.c 0 k) (record.b 0 k) (hearing.p k 0).fst ≤ d')
-    (stand : ∀ n < record.N, ‖record.Z n - cells.z (n * Δt)‖ ≤ cells.r → ∀ k i,
-      |portsOf alike.state k (here (n + 1)) (record.Z n) i -
-        hearing.level k ((n + 1 : ℕ) * Δt) i| ≤
-          δ + hearing.rate * ‖record.Z n - cells.z (n * Δt)‖ + if n + 1 = record.N then Λ else 0) :
-    ∃ grid D, hearing.IsRun g o behind (α / 2) D₁ d' Λ Δt record.N record.U record.Z record.hear
+    (levels : ∀ n < record.N, (∀ i ≤ n, ‖record.Z i - cells.z (i * Δt)‖ ≤ cells.r ∧
+      ‖record.hear i - cells.heard (i * Δt)‖ ≤ cells.r) → ∀ k p,
+        model.device.reservoirs.behind p = none →
+          |record.ℓ n k p - hearing.level k ((n + 1 : ℕ) * Δt) p| ≤
+            d' + Λ * partialSups (fun i : ℕ => ‖record.Z i - cells.z (i * Δt)‖) n +
+              Λ * (θ ^ n + if n + 1 = record.N then 1 else 0)) :
+    ∃ grid D, hearing.IsRun g o behind (α / 2) D₁ d' Λ θ Δt record.N record.U record.Z record.hear
       record.w record.m record.lam record.c grid D record.ℓ record.b record.over := by
   obtain ⟨grid, D, upwind⟩ := run.exists_upwind small
   have more : 0 ≤ Fintype.card start.alive * δ := by positivity
@@ -458,8 +459,6 @@ theorem IsRunBy.sounds (run : IsRunBy record here o behind H G R α D₁ d Δt)
     ⟨mul_nonneg n.cast_nonneg run.Δt_pos.le, (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr n_le)
       run.Δt_pos.le).trans ends⟩
   have V_pos : 0 < ∏ a, g.h a := Finset.prod_pos fun a _ => run.h_pos a
-  have size {n : ℕ} (n_lt : n < record.N) (close : ‖record.Z n - cells.z (n * Δt)‖ ≤ cells.r) :
-      ‖record.Z n‖ ≤ R := (within _ (time n_lt.le) _ close).trans M_le
   have onto {n : ℕ} (n_lt : n < record.N)
       (k : Fin model.names.signals) {j : ℕ} {t : g.FluidSite × Direction}
       (t_mem : t ∈ sidesOnto model.device.reservoirs.behind behind j) :
@@ -552,12 +551,7 @@ theorem IsRunBy.sounds (run : IsRunBy record here o behind H G R α D₁ d Δt)
       exact (abs_sub_le _ (record.D n k i s) _).trans ((add_le_add one
         ((abs_sub_le _ (record.spreads behind n k i s) _).trans (add_le_add two three))).trans
           (by linarith))
-    levels := fun n n_lt close k i none => by
-      have := abs_sub_le (record.ℓ n k i) (portsOf alike.state k (here (n + 1))
-        (record.Z n) i) (hearing.level k ((n + 1 : ℕ) * Δt) i)
-      have own : |record.ℓ n k i - portsOf alike.state k (here (n + 1))
-        (record.Z n) i| ≤ d := run.levels n n_lt (size n_lt close) k i none
-      linarith [stand n n_lt close k i]
+    levels := levels
     spills := fun n n_lt _ j j_mem => ⟨(run.spills n n_lt j j_mem).1,
       (run.spills n n_lt j j_mem).2.trans d_le'⟩
     takes := fun n n_lt _ k j j_mem => by

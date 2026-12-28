@@ -181,6 +181,28 @@ theorem relevel (apart : ∀ i k, i ≠ k → Disjoint (device.port i) (device.p
 
 include h_pos
 
+omit h_pos in
+/-- **What velocities bring in through all ports** is what they gather in the sites. -/
+theorem sum_inflow (apart : ∀ i k, i ≠ k → Disjoint (device.port i) (device.port k)) {F : Finset σ}
+    (closed : ∀ i ∉ F, device.port i = ∅) (U : g.shape.Face → ℝ) :
+    ∑ i ∈ F, g.inflow o device i U = -((∏ a, g.h a) * ∑ t, (g.D *ᵥ U) t) := by
+  obtain ⟨held', fills', -⟩ := fills.relevel apart closed 1
+  have work := fills'.work_held apart closed U
+  simp only [Pi.one_apply, one_mul] at work
+  have same (x : g.shape.Face) : U x * g.force 0 held' 0 x = U x * g.force 0 1 0 x := by
+    by_cases carries : g.carries x
+    swap
+    · simp [force, carries]
+    rcases fills'.within_or_at_port carries with nothing | ⟨i, holds, -⟩
+    · simp [nothing]
+    · rw [force_held _ carries, force_held _ carries, holds, Pi.one_apply, Pi.one_apply]
+  have turned : ∑ x, U x * g.force 0 1 0 x = -∑ t, (g.D *ᵥ U) t := by
+    simp only [force_one fills.clear]
+    change _ ⬝ᵥ g.G *ᵥ 1 = _
+    rw [G, neg_mulVec, dotProduct_neg, mulVec_transpose, dotProduct_comm, ← dotProduct_mulVec]
+    simp [dotProduct]
+  rw [← work, Finset.sum_congr rfl fun x _ => same x, turned, mul_neg]
+
 /-- **The means of a test velocity over the faces bring in what the velocity does.** That is what it
 does to the slope of a field that is one in the port and zero in all others, with the sign
 turned. -/

@@ -4,7 +4,6 @@ public import MicroSimulator.Convergence.SignalLaws /- releasesAt, spreadsAt -/
 public import MicroSimulator.Convergence.Stirring /- heldAt, broughtAt -/
 public import MicroSimulator.Coupling.Colony.HeardRun /- IsCarrying, amount, tankTakes -/
 public import MicroSimulator.Transport.Scheme.LimitedLaid /- exists_limited -/
-public import MicroSimulator.WellPosedness.Equations.AnsweringPorts /- portsOf -/
 
 /-!
 # The record of a run
@@ -223,10 +222,10 @@ structure IsRunBy {start : model.State} {g : FluidGrid ℝ} (record : Record sta
       ∀ i s, |g.sideVelocity (record.U n) i s| * g.h s.1 ≤ d
   /-- the sites fill the device -/
   rest : MeasureTheory.volume.real (model.device.Ω \ g.filled o) ≤ d
-  /-- the ports without a reservoir have nearly the levels that the flow among the cells gives
-  them -/
-  levels : ∀ n < record.N, ‖record.Z n‖ ≤ R → ∀ k i, model.device.reservoirs.behind i = none →
-    |record.ℓ n k i - portsOf start k (here (n + 1)) (record.Z n) i| ≤ d
+  /-- the ports without a reservoir have nearly the levels that go with what the solve brings in
+  through them -/
+  levels : ∀ n < record.N, ∀ k i, model.device.reservoirs.behind i = none →
+    |record.ℓ n k i - model.levelBy k (here (n + 1)) i (g.inflow o model.device i (record.U n))| ≤ d
   /-- a reservoir runs over by what it is fed and what the flow brings into it -/
   spills : ∀ n < record.N, ∀ j ∈ model.device.reservoirs.held, 0 ≤ record.over n j ∧
     |record.over n j - max (model.device.reservoirs.renewal j +
@@ -264,8 +263,7 @@ theorem IsRunBy.mono (run : IsRunBy record here o behind H G R α D₁ d Δt) (l
     IsRunBy record here o behind H G R' α D₁ d Δt :=
   { run with
     gives := fun n n_lt fits small => run.gives n n_lt (fits.mono le) (small.trans le)
-    moves := fun n n_lt fits small => run.moves n n_lt (fits.mono le) (small.trans le)
-    levels := fun n n_lt fits => run.levels n n_lt (fits.trans le) }
+    moves := fun n n_lt fits small => run.moves n n_lt (fits.mono le) (small.trans le) }
 
 /-- **The first steps of a run** are a run. -/
 theorem IsRunBy.take (run : IsRunBy record here o behind H G R α D₁ d Δt) {N : ℕ}

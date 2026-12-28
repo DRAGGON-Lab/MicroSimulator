@@ -223,12 +223,17 @@ noncomputable def outside (k : Fin model.names.signals) (n : ℕ) (port : Port m
     (((model.environment.media k).outlet : ℚ) + model.share n port now e *
       (model.inletOf k now - ((model.environment.media k).outlet : ℚ))) fun stated => (stated : ℚ)
 
-/-- **The level of a signal** at the port of each number, where the fluid has the velocities `u`. It
-is zero where there is no port, and where a reservoir stands behind the port. -/
+/-- **The level of a signal** at the port of a number, through which the flow `e` enters. It is zero
+where there is no port, and where a reservoir stands behind the port. -/
+noncomputable def levelBy (k : Fin model.names.signals) (now : model.Statement) (n : ℕ) (e : ℝ) :
+    ℝ :=
+  (model.portAt n).elim 0 fun port =>
+    if port.reservoir.isSome then 0 else model.outside k n port now e
+
+/-- The level where the fluid has the velocities `u`. -/
 noncomputable def level (k : Fin model.names.signals) (now : model.Statement)
     (u : Lp ℝ³ 2 model.device.volume) (n : ℕ) : ℝ :=
-  (model.portAt n).elim 0 fun port =>
-    if port.reservoir.isSome then 0 else model.outside k n port now (model.device.entering n u)
+  model.levelBy k now n (model.device.entering n u)
 
 /-- The medium that enters has no negative concentration. -/
 theorem inletOf_nonneg (k : Fin model.names.signals) (now : model.Statement) :
@@ -342,9 +347,9 @@ theorem outlet_nonneg : (0 : ℝ) ≤ (((model.environment.media k).outlet : ℚ
   Rat.cast_nonneg.mpr (NNRat.coe_nonneg _)
 
 /-- No level is negative. -/
-theorem level_nonneg (now : model.Statement) (u : Lp ℝ³ 2 model.device.volume) (n : ℕ) :
-    0 ≤ model.level k now u n := by
-  unfold level outside
+theorem levelBy_nonneg (now : model.Statement) (n : ℕ) (e : ℝ) :
+    0 ≤ model.levelBy k now n e := by
+  unfold levelBy outside
   cases model.portAt n with
   | none => exact le_rfl
   | some port =>
@@ -354,17 +359,27 @@ theorem level_nonneg (now : model.Statement) (u : Lp ℝ³ 2 model.device.volume
     · cases port.media k with
       | some stated => exact Rat.cast_nonneg.mpr (NNRat.coe_nonneg _)
       | none =>
-        obtain ⟨share_nonneg, share_le⟩ := model.share_mem n port now (model.device.entering n u)
+        obtain ⟨share_nonneg, share_le⟩ := model.share_mem n port now e
         have inlet := model.inletOf_nonneg k now
         simp only [Option.elim_none]
         nlinarith [mul_nonneg share_nonneg inlet,
           mul_nonneg (sub_nonneg.mpr share_le) (outlet_nonneg k)]
 
+@[inherit_doc levelBy_nonneg]
+theorem level_nonneg (now : model.Statement) (u : Lp ℝ³ 2 model.device.volume) (n : ℕ) :
+    0 ≤ model.level k now u n :=
+  levelBy_nonneg k now n _
+
 /-- Where no port is the level is zero. -/
-theorem level_eq_zero {n : ℕ} (n_notMem : n ∉ model.numbers) (now : model.Statement)
-    (u : Lp ℝ³ 2 model.device.volume) : model.level k now u n = 0 := by
-  rw [level, portAt_eq_none n_notMem]
+theorem levelBy_eq_zero {n : ℕ} (n_notMem : n ∉ model.numbers) (now : model.Statement) (e : ℝ) :
+    model.levelBy k now n e = 0 := by
+  rw [levelBy, portAt_eq_none n_notMem]
   rfl
+
+@[inherit_doc levelBy_eq_zero]
+theorem level_eq_zero {n : ℕ} (n_notMem : n ∉ model.numbers) (now : model.Statement)
+    (u : Lp ℝ³ 2 model.device.volume) : model.level k now u n = 0 :=
+  levelBy_eq_zero k n_notMem now _
 
 /-- The medium that enters has no greater concentration than what is stated. -/
 theorem inletOf_le (now : model.Statement) : model.inletOf k now ≤ ‖now‖ :=
@@ -414,10 +429,9 @@ theorem locallyLipschitz_outside (port : Port model.names) {e : X → ℝ}
     exact mixed.comp (shares.prodMk inlets)
 
 /-- **The level of a signal varies continuously** with what is stated and with what enters. -/
-theorem locallyLipschitz_level {u : X → Lp ℝ³ 2 model.device.volume}
-    (enters : LocallyLipschitz fun x => model.device.entering n (u x)) :
-    LocallyLipschitz fun x => model.level k (now x) (u x) n := by
-  unfold level
+theorem locallyLipschitz_levelBy {e : X → ℝ} (enters : LocallyLipschitz e) :
+    LocallyLipschitz fun x => model.levelBy k (now x) n (e x) := by
+  unfold levelBy
   cases model.portAt n with
   | none => exact .const _
   | some port =>
@@ -426,18 +440,84 @@ theorem locallyLipschitz_level {u : X → Lp ℝ³ 2 model.device.volume}
     · exact .const _
     · exact locallyLipschitz_outside k states port enters
 
+@[inherit_doc locallyLipschitz_levelBy]
+theorem locallyLipschitz_level {u : X → Lp ℝ³ 2 model.device.volume}
+    (enters : LocallyLipschitz fun x => model.device.entering n (u x)) :
+    LocallyLipschitz fun x => model.level k (now x) (u x) n :=
+  locallyLipschitz_levelBy k states enters
+
 end Continuity
+
+variable (model) in
+/-- **The levels follow what enters at a bounded rate**, whatever is stated. -/
+theorem exists_levelBy_sub_le : ∃ K : ℝ, 0 ≤ K ∧ ∀ now : model.Statement, IsStated now →
+    ∀ k n e e', |model.levelBy k now n e - model.levelBy k now n e'| ≤ K * |e - e'| := by
+  obtain ⟨B, B_nonneg, statement_le⟩ := model.exists_norm_statement_le
+  let part (k : Fin model.names.signals) (n : ℕ) : ℝ :=
+    |((model.environment.mediaBlend : ℚ) * model.device.portArea n)⁻¹| *
+      (B + ((model.environment.media k).outlet : ℚ))
+  have part_nonneg (k n) : 0 ≤ part k n :=
+    mul_nonneg (abs_nonneg _) (add_nonneg B_nonneg (outlet_nonneg k))
+  refine ⟨∑ k, ∑ n ∈ model.numbers, part k n, Finset.sum_nonneg fun k _ =>
+    Finset.sum_nonneg fun n _ => part_nonneg k n, fun now stated k n e e' => ?_⟩
+  by_cases n_mem : n ∈ model.numbers
+  swap
+  · rw [levelBy_eq_zero k n_mem, levelBy_eq_zero k n_mem, sub_self, abs_zero]
+    exact mul_nonneg (Finset.sum_nonneg fun k _ => Finset.sum_nonneg fun n _ => part_nonneg k n)
+      (abs_nonneg _)
+  refine le_trans ?_ (mul_le_mul_of_nonneg_right ((Finset.single_le_sum
+    (fun n _ => part_nonneg k n) n_mem).trans (Finset.single_le_sum
+      (f := fun k => ∑ n ∈ model.numbers, part k n)
+        (fun k _ => Finset.sum_nonneg fun n _ => part_nonneg k n) (Finset.mem_univ k)))
+          (abs_nonneg _))
+  have none : 0 ≤ part k n * |e - e'| := mul_nonneg (part_nonneg k n) (abs_nonneg _)
+  unfold levelBy outside
+  cases model.portAt n with
+  | none => simpa using none
+  | some port =>
+    simp only [Option.elim_some]
+    split_ifs
+    · simpa using none
+    cases port.media k with
+    | some => simpa using none
+    | none =>
+      have shares : |model.share n port now e - model.share n port now e'| ≤
+          |((model.environment.mediaBlend : ℚ) * model.device.portArea n)⁻¹| * |e - e'| := by
+        unfold share
+        split_ifs
+        · rw [sub_self, abs_zero]
+          positivity
+        · have cut (x y : ℝ) : |max 0 (min 1 x) - max 0 (min 1 y)| ≤ |x - y| := by
+            have low := abs_max_sub_max_le_max 0 (min 1 x) 0 (min 1 y)
+            have high := abs_min_sub_min_le_max 1 x 1 y
+            rw [sub_self, abs_zero, max_eq_right (a := (0 : ℝ)) (abs_nonneg _)] at low high
+            exact low.trans high
+          refine (cut _ _).trans_eq ?_
+          rw [← abs_mul]
+          congr 1
+          ring
+      have media : |model.inletOf k now - ((model.environment.media k).outlet : ℚ)| ≤
+          B + ((model.environment.media k).outlet : ℚ) := by
+        have inlet := (inletOf_le k now).trans (statement_le now stated)
+        have := model.inletOf_nonneg k now
+        have := outlet_nonneg k
+        rw [abs_le]
+        constructor <;> linarith
+      simp only [Option.elim_none, add_sub_add_left_eq_sub, ← sub_mul, abs_mul]
+      refine (mul_le_mul shares media (abs_nonneg _) (by positivity)).trans_eq ?_
+      simp only [part]
+      ring
 
 /-! ### How high they stand -/
 
 /-- **No level is ever above some number.** -/
-theorem bddAbove_level : BddAbove (range fun q : (ℝ × Lp ℝ³ 2 model.device.volume) × ℕ =>
-    model.level k (model.statement q.1.1) q.1.2 q.2) := by
+theorem bddAbove_levelBy : BddAbove (range fun q : (ℝ × ℕ) × ℝ =>
+    model.levelBy k (model.statement q.1.1) q.1.2 q.2) := by
   obtain ⟨B, B_nonneg, statement_le⟩ := model.exists_norm_statement_le
   have inlet_le (t : ℝ) :=
     (inletOf_le k (model.statement t)).trans (statement_le _ (isStated_statement t))
-  have each (n : ℕ) : ∃ M : ℝ, ∀ t u, model.level k (model.statement t) u n ≤ M := by
-    unfold level outside
+  have each (n : ℕ) : ∃ M : ℝ, ∀ t e, model.levelBy k (model.statement t) n e ≤ M := by
+    unfold levelBy outside
     cases model.portAt n with
     | none => exact ⟨0, fun _ _ => le_rfl⟩
     | some port =>
@@ -447,32 +527,37 @@ theorem bddAbove_level : BddAbove (range fun q : (ℝ × Lp ℝ³ 2 model.device
       cases port.media k with
       | some => exact ⟨_, fun _ _ => le_rfl⟩
       | none =>
-        refine ⟨B + ((model.environment.media k).outlet : ℚ), fun t u => ?_⟩
+        refine ⟨B + ((model.environment.media k).outlet : ℚ), fun t e => ?_⟩
         obtain ⟨share_nonneg, share_le⟩ :=
-          model.share_mem n port (model.statement t) (model.device.entering n u)
+          model.share_mem n port (model.statement t) e
         simp only [Option.elim_none]
         nlinarith [mul_nonneg share_nonneg (outlet_nonneg k),
           mul_le_mul share_le (inlet_le t) (model.inletOf_nonneg k _) zero_le_one]
   choose M le using each
   refine ⟨∑ n ∈ model.numbers, |M n|, ?_⟩
-  rintro _ ⟨⟨⟨t, u⟩, n⟩, rfl⟩
+  rintro _ ⟨⟨⟨t, n⟩, e⟩, rfl⟩
   by_cases n_mem : n ∈ model.numbers
-  · exact (le n t u).trans ((le_abs_self _).trans (Finset.single_le_sum
+  · exact (le n t e).trans ((le_abs_self _).trans (Finset.single_le_sum
       (f := fun n => |M n|) (fun _ _ => abs_nonneg _) n_mem))
-  · exact (level_eq_zero k n_mem _ u).trans_le (Finset.sum_nonneg fun _ _ => abs_nonneg _)
+  · exact (levelBy_eq_zero k n_mem _ e).trans_le (Finset.sum_nonneg fun _ _ => abs_nonneg _)
 
 variable (model) in
 /-- **The highest level** at which a signal ever stands in a port or in what feeds a reservoir. -/
 noncomputable def highest : ℝ :=
-  max (⨆ q : (ℝ × Lp ℝ³ 2 model.device.volume) × ℕ, model.level k (model.statement q.1.1) q.1.2 q.2)
+  max (⨆ q : (ℝ × ℕ) × ℝ, model.levelBy k (model.statement q.1.1) q.1.2 q.2)
     (model.tanks.held.sup (model.feed k) : ℝ≥0)
 
 /-- No level is above it. -/
+theorem levelBy_le_highest {now : model.Statement} (stated : IsStated now) (n : ℕ) (e : ℝ) :
+    model.levelBy k now n e ≤ model.highest k :=
+  stated.of_isClosed (p := fun now => model.levelBy k now n e ≤ model.highest k)
+    (isClosed_le (locallyLipschitz_levelBy k .id (.const _)).continuous continuous_const) fun t =>
+      (le_ciSup (bddAbove_levelBy k) ((t, n), e)).trans (le_max_left _ _)
+
+@[inherit_doc levelBy_le_highest]
 theorem level_le_highest {now : model.Statement} (stated : IsStated now)
     (u : Lp ℝ³ 2 model.device.volume) (n : ℕ) : model.level k now u n ≤ model.highest k :=
-  stated.of_isClosed (p := fun now => model.level k now u n ≤ model.highest k)
-    (isClosed_le (locallyLipschitz_level k .id (.const _)).continuous continuous_const) fun t =>
-      (le_ciSup (bddAbove_level k) ((t, u), n)).trans (le_max_left _ _)
+  levelBy_le_highest k stated n _
 
 /-- Nothing is fed at a higher one. -/
 theorem feed_le_highest {j : ℕ} (j_mem : j ∈ model.device.reservoirs.held) :
@@ -527,6 +612,58 @@ theorem intake_eq_of_sub_mem (bounded : Bornology.IsBounded model.device.Ω) {n 
   rw [Finset.sum_eq_zero fun m m_mem => none m (alone m (Finset.mem_of_mem_erase m_mem)
     (Finset.ne_of_mem_erase m_mem)), neg_zero]
 
+omit opens in
+/-- Outside a port that states its speed stands the same whatever enters. -/
+theorem levelBy_eq_of_mem_stating (k : Fin model.names.signals) (now : model.Statement) {n : ℕ}
+    (n_mem : n ∈ model.stating) (e e' : ℝ) :
+    model.levelBy k now n e = model.levelBy k now n e' := by
+  obtain ⟨port, port_eq, states⟩ := mem_stating_iff.mp n_mem
+  simp only [levelBy, port_eq, Option.elim_some, outside, share, states, ite_true]
+
+omit opens in
+/-- So does it outside one that keeps its media. -/
+theorem levelBy_eq_of_keepsMedia (k : Fin model.names.signals) {now : model.Statement}
+    (follows : IsStated now) {n : ℕ} (keeps : (model.portAt n).all model.keepsMedia) (e e' : ℝ) :
+    model.levelBy k now n e = model.levelBy k now n e' := by
+  unfold levelBy
+  cases port_eq : model.portAt n with
+  | none => rfl
+  | some port =>
+  simp only [Option.elim_some]
+  split_ifs with onto
+  · rfl
+  simp only [port_eq, Option.all_some, keepsMedia, onto, Bool.false_or, decide_eq_true_eq] at keeps
+  unfold outside
+  cases stated : port.media k with
+  | some => rfl
+  | none =>
+    have same := (keeps k).resolve_left (by simp [stated])
+    have value : model.inletOf k now = ((model.environment.media k).outlet : ℚ) := by
+      have stands := follows.of_isClosed (p := fun now => now.2.2 k =
+        (((model.environment.media k).outlet : ℚ) : ℝ))
+          (isClosed_eq (by fun_prop) continuous_const) (Schedule.value_eq_of_standsAt same)
+      rw [inletOf, stands, max_eq_right (outlet_nonneg k)]
+    simp only [Option.elim_none, value, sub_self, mul_zero]
+
+omit opens in
+/-- **Where the cells cannot change what stands outside the ports**, what enters through one makes
+no difference to its level, or all the others state their speeds. -/
+theorem levelBy_eq_or_alone (settles : model.settlesMedia) {n : ℕ} (n_mem : n ∈ model.numbers) :
+    (∀ (k : Fin model.names.signals) (now : model.Statement), IsStated now → ∀ e e',
+      model.levelBy k now n e = model.levelBy k now n e') ∨
+        ∀ m ∈ model.numbers, m ≠ n → m ∈ model.stating := by
+  by_cases states : n ∈ model.stating
+  · exact .inl fun k now _ => levelBy_eq_of_mem_stating k now states
+  have holds : n ∈ model.numbers \ model.stating := Finset.mem_sdiff.mpr ⟨n_mem, states⟩
+  rcases of_decide_eq_true settles with single | keeps
+  · obtain ⟨last, only⟩ := Finset.card_eq_one.mp single
+    refine .inr fun m m_mem ne => ?_
+    by_contra m_notMem
+    have m_last := only ▸ Finset.mem_sdiff.mpr ⟨m_mem, m_notMem⟩
+    exact ne ((Finset.mem_singleton.mp m_last).trans
+      (Finset.mem_singleton.mp (only ▸ holds)).symm)
+  · exact .inl fun k now follows => levelBy_eq_of_keepsMedia k follows (keeps n holds)
+
 /-- **The cells make no difference to what stands outside the ports** where the check finds so: in
 every flow that keeps to the stated speeds the levels are the same. -/
 theorem level_eq_of_sub_mem (bounded : Bornology.IsBounded model.device.Ω)
@@ -538,42 +675,9 @@ theorem level_eq_of_sub_mem (bounded : Bornology.IsBounded model.device.Ω)
   by_cases n_mem : n ∈ model.numbers
   swap
   · rw [level_eq_zero k n_mem, level_eq_zero k n_mem]
-  unfold level
-  cases port_eq : model.portAt n with
-  | none => rfl
-  | some port =>
-  simp only [Option.elim_some]
-  split_ifs with onto
-  · rfl
-  by_cases states : port.statesSpeed
-  · simp only [outside, share, states, ite_true]
-  have holds : n ∈ model.numbers \ model.stating := Finset.mem_sdiff.mpr ⟨n_mem, fun stated => by
-    obtain ⟨other, other_eq, other_states⟩ := mem_stating_iff.mp stated
-    exact states (Option.some.inj (port_eq.symm.trans other_eq) ▸ other_states)⟩
-  rcases of_decide_eq_true settles with single | keeps
-  · obtain ⟨last, only⟩ := Finset.card_eq_one.mp single
-    have alone (m : ℕ) (m_mem : m ∈ model.numbers) (ne : m ≠ n) : m ∈ model.stating := by
-      by_contra m_notMem
-      have m_last := only ▸ Finset.mem_sdiff.mpr ⟨m_mem, m_notMem⟩
-      exact ne ((Finset.mem_singleton.mp m_last).trans
-        (Finset.mem_singleton.mp (only ▸ holds)).symm)
-    have same : model.device.entering n u.1 = model.device.entering n u'.1 :=
-      intake_eq_of_sub_mem opens bounded n_mem alone free
-    rw [same]
-  · have keeps := keeps n holds
-    simp only [port_eq, Option.all_some, keepsMedia, onto, Bool.false_or,
-      decide_eq_true_eq] at keeps
-    unfold outside
-    cases stated : port.media k with
-    | some => rfl
-    | none =>
-      have same := (keeps k).resolve_left (by simp [stated])
-      have value : model.inletOf k now = ((model.environment.media k).outlet : ℚ) := by
-        have stands := follows.of_isClosed (p := fun now => now.2.2 k =
-          (((model.environment.media k).outlet : ℚ) : ℝ))
-            (isClosed_eq (by fun_prop) continuous_const) (Schedule.value_eq_of_standsAt same)
-        rw [inletOf, stands, max_eq_right (outlet_nonneg k)]
-      simp only [Option.elim_none, value, sub_self, mul_zero]
+  rcases levelBy_eq_or_alone settles n_mem with same | alone
+  · exact same k now follows _ _
+  · exact congrArg _ (intake_eq_of_sub_mem opens bounded n_mem alone free)
 
 /-- **The check asks that fluid gets through** from a port that states a speed. -/
 theorem admits_of_hasWays (through : model.environment.device.hasWays) {n : ℕ}

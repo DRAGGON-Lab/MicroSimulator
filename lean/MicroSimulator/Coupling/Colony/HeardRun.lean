@@ -50,13 +50,15 @@ noncomputable abbrev _root_.MicroSimulator.FluidGrid.tankTakes (g : FluidGrid �
     (g.sideVelocity U) c b j
 
 /-- **A run of the signals** over `N` steps of length `Δt`, with errors of at most `d`, beside cells
-with the states `Z n`, in the velocities `U n`. The cells weigh the sites by `q n` and hear
-`hear n`. The release is `m n`, the loss `lam n`, the levels at the ports without a reservoir are
-`ℓ n`, those in the reservoirs `b n`, and the concentrations are `c n`. A reservoir runs over at the
-rate `over n`. In the last step the levels may be off by `Λ` besides,
-since the schedule of a port may jump there. -/
+with the states `Z n`, in the velocities `U n`. The cells weigh the sites by `q n` and hear `hear
+n`. The release is `m n`, the loss `lam n`, the levels at the ports without a reservoir are `ℓ n`,
+those in the reservoirs `b n`, and the concentrations are `c n`. A reservoir runs over at the rate
+`over n`. The levels follow the flow among the cells, so they may be off by `Λ` times the errors
+that the cells have had so far. The solves of a run find this flow only in time, so at the step `n`
+they may be off by `Λ θⁿ` besides. In the last step they may be off by `Λ`, since the schedule of a
+port may jump there. -/
 structure IsRun (hearing : Hearing cells) (g : FluidGrid ℝ) (o : ℝ³)
-    (behind : g.FluidSite → Direction → Behind g.FluidSite σ) (α D₁ d Λ Δt : ℝ) (N : ℕ)
+    (behind : g.FluidSite → Direction → Behind g.FluidSite σ) (α D₁ d Λ θ Δt : ℝ) (N : ℕ)
     (U : ℕ → g.shape.Face → ℝ) (Z : ℕ → E) (hear : ℕ → C → κ → ℝ) (q : ℕ → C → g.FluidSite → ℝ)
     (m lam c : ℕ → κ → g.FluidSite → ℝ) (grid : ℕ → κ → TransportGrid g.FluidSite)
     (D : ℕ → κ → g.FluidSite → Direction → ℝ) (ℓ : ℕ → κ → σ → ℝ)
@@ -89,9 +91,11 @@ structure IsRun (hearing : Hearing cells) (g : FluidGrid ℝ) (o : ℝ³)
   carries : ∀ n < N, ‖Z n - cells.z (n * Δt)‖ ≤ cells.r → ∀ k,
     g.IsCarrying o behind (hearing.spreads k (Z n)) α D₁ d (grid n k) (D n k) (U n) (lam n k)
   /-- the ports have nearly their levels, which may follow the cells through the flow -/
-  levels : ∀ n < N, ‖Z n - cells.z (n * Δt)‖ ≤ cells.r → ∀ k p,
-    device.reservoirs.behind p = none → |ℓ n k p - hearing.level k ((n + 1 : ℕ) * Δt) p| ≤
-      d + hearing.rate * ‖Z n - cells.z (n * Δt)‖ + if n + 1 = N then Λ else 0
+  levels : ∀ n < N, (∀ i ≤ n, ‖Z i - cells.z (i * Δt)‖ ≤ cells.r ∧
+    ‖hear i - cells.heard (i * Δt)‖ ≤ cells.r) → ∀ k p, device.reservoirs.behind p = none →
+      |ℓ n k p - hearing.level k ((n + 1 : ℕ) * Δt) p| ≤
+        d + Λ * partialSups (fun i : ℕ => ‖Z i - cells.z (i * Δt)‖) n +
+          Λ * (θ ^ n + if n + 1 = N then 1 else 0)
   /-- a reservoir runs over by what it is fed and what the velocities bring into it -/
   spills : ∀ n < N, ‖Z n - cells.z (n * Δt)‖ ≤ cells.r → ∀ j ∈ device.reservoirs.held,
     0 ≤ over n j ∧ |over n j - max (device.reservoirs.renewal j +
@@ -114,13 +118,13 @@ structure IsRun (hearing : Hearing cells) (g : FluidGrid ℝ) (o : ℝ³)
 namespace IsRun
 
 variable {g : FluidGrid ℝ} {o : ℝ³} {behind : g.FluidSite → Direction → Behind g.FluidSite σ}
-  {α D₁ d Λ Δt : ℝ} {N : ℕ} {U : ℕ → g.shape.Face → ℝ} {Z : ℕ → E} {hear : ℕ → C → κ → ℝ}
+  {α D₁ d Λ θ Δt : ℝ} {N : ℕ} {U : ℕ → g.shape.Face → ℝ} {Z : ℕ → E} {hear : ℕ → C → κ → ℝ}
   {q : ℕ → C → g.FluidSite → ℝ} {m lam c : ℕ → κ → g.FluidSite → ℝ}
   {grid : ℕ → κ → TransportGrid g.FluidSite} {D : ℕ → κ → g.FluidSite → Direction → ℝ}
   {ℓ : ℕ → κ → σ → ℝ} {b : ℕ → κ → ℕ → ℝ} {over : ℕ → ℕ → ℝ}
 
 /-- A step carries a signal by a diffusivity near that of the model. -/
-theorem carries_near (run : hearing.IsRun g o behind α D₁ d Λ Δt N U Z hear q m lam c grid D ℓ b
+theorem carries_near (run : hearing.IsRun g o behind α D₁ d Λ θ Δt N U Z hear q m lam c grid D ℓ b
       over)
     (h_pos : ∀ a, 0 < g.h a) (inside : ∀ t, g.fluid t → g.tile o t ⊆ device.Ω) {n : ℕ}
     (n_lt : n < N) (t_mem : (n : ℝ) * Δt ∈ Icc 0 T)
@@ -134,7 +138,7 @@ theorem carries_near (run : hearing.IsRun g o behind α D₁ d Λ Δt N U Z hear
         (closure_mono (inside i i.2) (onFace_sideOf_mem h_pos i s middle))))
 
 /-- **A step takes little from the reservoirs** where the velocities do not draw too fast. -/
-theorem spared (run : hearing.IsRun g o behind α D₁ d Λ Δt N U Z hear q m lam c grid D ℓ b over)
+theorem spared (run : hearing.IsRun g o behind α D₁ d Λ θ Δt N U Z hear q m lam c grid D ℓ b over)
     (Δt_nonneg : 0 ≤ Δt) {n : ℕ} (n_lt : n < N) (near : ‖Z n - cells.z (n * Δt)‖ ≤ cells.r)
     {P₀ : ℝ} (drawn : ∀ j ∈ device.reservoirs.held,
       |g.passesOnto device.reservoirs.behind behind (U n) j| ≤ P₀ * device.reservoirs.size j)
@@ -201,8 +205,8 @@ private theorem siteMean_add_spread_mul (h_pos : ∀ a, 0 < g.h a) {f φ : ℝ³
   rw [siteMean, siteMean, setAverage_eq, setAverage_eq, same]
 
 /-- **What the cells of a run hear** is off by as much as their state and the signals. -/
-theorem norm_hear_sub_le (run : hearing.IsRun g o behind α D₁ d Λ Δt N U Z hear q m lam c grid D ℓ b
-      over)
+theorem norm_hear_sub_le
+    (run : hearing.IsRun g o behind α D₁ d Λ θ Δt N U Z hear q m lam c grid D ℓ b over)
     (bounded : Bornology.IsBounded device.Ω)
     (h_pos : ∀ a, 0 < g.h a) (inside : ∀ t, g.fluid t → g.tile o t ⊆ device.Ω) (d_nonneg : 0 ≤ d)
     (d_le : d ≤ 1) {n : ℕ} (n_le : n ≤ N) (t_mem : (n : ℝ) * Δt ∈ Icc 0 T)
@@ -255,7 +259,7 @@ theorem norm_hear_sub_le (run : hearing.IsRun g o behind α D₁ d Λ Δt N U Z 
 /-- **What a step makes of a signal** is what the model makes of it over the step, where the loss
 acts on a field `φ` near the signal. It is off by as much as the state, what is heard, and the
 signal are, and by a small amount `ω`, by which the model may change over the step. -/
-theorem made_sub_le (run : hearing.IsRun g o behind α D₁ d Λ Δt N U Z hear q m lam c grid D ℓ b
+theorem made_sub_le (run : hearing.IsRun g o behind α D₁ d Λ θ Δt N U Z hear q m lam c grid D ℓ b
       over)
     (bounded : Bornology.IsBounded device.Ω)
     {K : ℝ} (K_nonneg : 0 ≤ K) (made : ∀ {k : κ} {t : ℝ}, t ∈ Icc 0 T →
@@ -348,7 +352,7 @@ theorem made_sub_le (run : hearing.IsRun g o behind α D₁ d Λ Δt N U Z hear 
 /-- **What a step adds to the difference of two runs** by amount is what they are made by besides,
 over the time of the step, at the sites and in the reservoirs. -/
 theorem amount_step_le
-    (run : hearing.IsRun g o behind α D₁ d Λ Δt N U Z hear q m lam c grid D ℓ b over)
+    (run : hearing.IsRun g o behind α D₁ d Λ θ Δt N U Z hear q m lam c grid D ℓ b over)
     (apart : device.reservoirs.AreApart) (h_pos : ∀ a, 0 < g.h a) (Δt_nonneg : 0 ≤ Δt) {n : ℕ}
     (n_lt : n < N) (near : ‖Z n - cells.z (n * Δt)‖ ≤ cells.r)
     (hears : ‖hear n - cells.heard (n * Δt)‖ ≤ cells.r) {P₀ : ℝ}
@@ -451,7 +455,7 @@ private theorem tank_le {Δt x o F p φ w M Oₘ : ℝ} (Δt_nonneg : 0 ≤ Δt)
 /-- **What the reservoirs are given and lose in a step** is what those of a companion do, which is
 given the mean of the drive and keeps the values `φ` of a field near the signal. It is off by as
 much as they run over at other rates, and by a small amount. -/
-theorem tanks_le (run : hearing.IsRun g o behind α D₁ d Λ Δt N U Z hear q m lam c grid D ℓ b over)
+theorem tanks_le (run : hearing.IsRun g o behind α D₁ d Λ θ Δt N U Z hear q m lam c grid D ℓ b over)
     (Δt_nonneg : 0 ≤ Δt) {n : ℕ} (n_lt : n < N) (t_mem : (n : ℝ) * Δt ∈ Icc 0 T)
     (near : ‖Z n - cells.z (n * Δt)‖ ≤ cells.r) (k : κ) {whole : device.SoluteField}
     {φ : ℝ³ → ℝ} {ω ω' M Oₘ x : ℝ} (φ_le : ∀ y, |φ y| ≤ M)
@@ -624,13 +628,13 @@ theorem exists_runs_near (hearing : Hearing cells) (apart : device.reservoirs.Ar
     (few : {i | (device.port i).Nonempty}.Finite) (closed : ∀ i, IsCompact (device.port i))
     (bounded : Bornology.IsBounded device.Ω) : ∃ P ≥ 0, ∃ ρ > 0, ∀ {axis : σ → Fin 3}
       {g : FluidGrid ℝ} {o : ℝ³} {held : ℕ → g.shape.Face → ℝ} {p : ℕ → J → g.FluidSite → ℝ}
-      {behind : g.FluidSite → Direction → Behind g.FluidSite σ} {H G R₀ α D₁ d Λ Δt : ℝ} {N : ℕ}
+      {behind : g.FluidSite → Direction → Behind g.FluidSite σ} {H G R₀ α D₁ d Λ θ Δt : ℝ} {N : ℕ}
       {fed : ℕ → J → ℝ³} {U : ℕ → g.shape.Face → ℝ} {Q : ℕ → g.shape.Sites → ℝ} {Z : ℕ → E}
       {hear : ℕ → C → κ → ℝ} {w : ℕ → C → g.FluidSite → ℝ} {m lam c : ℕ → κ → g.FluidSite → ℝ}
       {grid : ℕ → κ → TransportGrid g.FluidSite} {D : ℕ → κ → g.FluidSite → Direction → ℝ}
       {ℓ : ℕ → κ → σ → ℝ} {b : ℕ → κ → ℕ → ℝ} {over : ℕ → ℕ → ℝ},
         cells.IsRun axis g o held p H G R₀ d Δt N fed U Q Z hear →
-          hearing.IsRun g o behind α D₁ d Λ Δt N U Z hear w m lam c grid D ℓ b over → d ≤ ρ →
+          hearing.IsRun g o behind α D₁ d Λ θ Δt N U Z hear w m lam c grid D ℓ b over → d ≤ ρ →
           κ → ∀ n < N, ‖Z n - cells.z (n * Δt)‖ ≤ cells.r → ∀ {ψ : ℝ³ → ℝ³}
             (test : device.IsTestVelocity ψ) {A Y : ℝ}, (∀ x, ‖ψ x‖ ≤ A) →
             (∏ a, g.h a) * ∑ x, (U n x - g.faceMean o (fun a x => ψ x a) x) ^ 2 ≤ Y →
@@ -641,7 +645,7 @@ theorem exists_runs_near (hearing : Hearing cells) (apart : device.reservoirs.Ar
                 device.inFluid (cells.u (n * Δt)).fst‖) := by
   obtain ⟨P, P_nonneg, ρ, ρ_pos, spill⟩ :=
     Device.exists_overflow_near apart few closed bounded
-  refine ⟨P, P_nonneg, ρ, ρ_pos, fun {axis g o held p behind H G R₀ α D₁ d Λ Δt N fed U Q Z hear w
+  refine ⟨P, P_nonneg, ρ, ρ_pos, fun {axis g o held p behind H G R₀ α D₁ d Λ θ Δt N fed U Q Z hear w
     m lam c grid D ℓ b over} run sound d_le k n n_lt near {ψ} test {A Y} pace_le pace j j_mem =>
       ?_⟩
   obtain ⟨P', laid, -⟩ := run.laid n n_lt.le

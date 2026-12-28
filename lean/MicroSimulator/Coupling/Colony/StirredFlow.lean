@@ -138,14 +138,15 @@ variable {J E F σ : Type*} [Fintype J] [NormedAddCommGroup E] [NormedSpace ℝ 
   [SeminormedAddCommGroup F] [DecidableEq σ] {device : Device σ}
   {kernel : J → Kernel device} {T : ℝ} (cells : Stirring J E F device kernel T) {axis : σ → Fin 3}
 
-/-- **A run of the cells and of the flow they stir** over `N` steps of length `Δt`, with errors of
-at most `d`. The cells `Z n` have the weights `p n` on the sites. The solve `U n` is given their
-drag and the velocities `fed n`, which are those that they made of what they read of the solve
-before. In the first step they are anything of a size of at most `G`. Of signals the cells hear
-`hear n`. What the cells make of a reading is known to `d` where it is of a size of at most `R`. -/
-structure IsRun (axis : σ → Fin 3) (g : FluidGrid ℝ) (o : ℝ³) (held : ℕ → g.shape.Face → ℝ)
-    (p : ℕ → J → g.FluidSite → ℝ) (H G R d Δt : ℝ) (N : ℕ) (fed : ℕ → J → ℝ³)
-    (U : ℕ → g.shape.Face → ℝ) (Q : ℕ → g.shape.Sites → ℝ) (Z : ℕ → E)
+/-- **A run of the flow that cells stir** over `N` steps of length `Δt`, with errors of at most `d`.
+How the cells move is left open. The cells `Z n` have the weights `p n` on the sites. The solve `U
+n` is given their drag and the velocities `fed n`, which are those that they made of what they read
+of the solve before. In the first step they are anything of a size of at most `G`. Of signals the
+cells hear `hear n`. What the cells make of a reading is known to `d` where it is of a size of at
+most `R`. -/
+structure IsSolvedFor (axis : σ → Fin 3) (g : FluidGrid ℝ) (o : ℝ³)
+    (held : ℕ → g.shape.Face → ℝ) (p : ℕ → J → g.FluidSite → ℝ) (H G R d Δt : ℝ) (N : ℕ)
+    (fed : ℕ → J → ℝ³) (U : ℕ → g.shape.Face → ℝ) (Q : ℕ → g.shape.Sites → ℝ) (Z : ℕ → E)
     (hear : ℕ → F) : Prop where
   /-- time passes -/
   Δt_pos : 0 < Δt
@@ -188,6 +189,14 @@ structure IsRun (axis : σ → Fin 3) (g : FluidGrid ℝ) (o : ℝ³) (held : �
     ((∏ a, g.h a) * cells.μ) (held n) (fed n) d (U n) (Q n)
   /-- the fluid is hardly compressed -/
   leaks : ∀ n < N, g.leak (U n) (Q n) ≤ d
+
+/-- **A run of the cells and of the flow they stir**, whose steps advance the cells by what they
+read of the solve. -/
+structure IsRun (axis : σ → Fin 3) (g : FluidGrid ℝ) (o : ℝ³)
+    (held : ℕ → g.shape.Face → ℝ) (p : ℕ → J → g.FluidSite → ℝ) (H G R d Δt : ℝ) (N : ℕ)
+    (fed : ℕ → J → ℝ³) (U : ℕ → g.shape.Face → ℝ) (Q : ℕ → g.shape.Sites → ℝ) (Z : ℕ → E)
+    (hear : ℕ → F) : Prop
+    extends cells.IsSolvedFor axis g o held p H G R d Δt N fed U Q Z hear where
   /-- a step advances the cells at the rate by what they read of the solve -/
   moves : ∀ n < N, ‖Z n - cells.z (n * Δt)‖ ≤ cells.r →
     ‖hear n - cells.heard (n * Δt)‖ ≤ cells.r →
@@ -817,7 +826,7 @@ theorem exists_solve_errors (cells : Stirring J E F device kernel T)
       ∀ {g : FluidGrid ℝ} {o : ℝ³} {held : ℕ → g.shape.Face → ℝ} {p : ℕ → J → g.FluidSite → ℝ}
         {R d Δt : ℝ} {N : ℕ} {fed : ℕ → J → ℝ³} {U : ℕ → g.shape.Face → ℝ}
         {Q : ℕ → g.shape.Sites → ℝ} {Z : ℕ → E} {hear : ℕ → F}, d ≤ d₀ →
-          cells.IsRun axis g o held p H G R d Δt N fed U Q Z hear →
+          cells.IsSolvedFor axis g o held p H G R d Δt N fed U Q Z hear →
             ∃ a : ℕ → ℝ, (∀ n, 0 ≤ a n) ∧ a 0 ≤ A ∧
               (∀ n < N, ‖Z n - cells.z (n * Δt)‖ ≤ r' →
                 ‖(fun c => g.siteRead (p n c) (U n)) - cells.seen (n * Δt)‖ ≤
@@ -1195,7 +1204,7 @@ theorem converges [CompleteSpace E] (cells : Stirring J E F device kernel T)
   have Lν : 0 ≤ cells.L * ν := by positivity
   have Kν : 0 ≤ K * ν := by positivity
   have ν_le_η : ν ≤ η := by linarith
-  obtain ⟨a, a_nonneg, a_zero, reads, -, next⟩ := errors d_le₁ run
+  obtain ⟨a, a_nonneg, a_zero, reads, -, next⟩ := errors d_le₁ run.toIsSolvedFor
   have ν_le_half : ν ≤ ε₀ / 2 := (min_le_left _ _).trans (min_le_left _ _)
   have time {n : ℕ} (n_le : n ≤ N) : (n : ℝ) * Δt ∈ Icc 0 T :=
     ⟨by positivity, (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr n_le) Δt_pos.le).trans run.ends⟩

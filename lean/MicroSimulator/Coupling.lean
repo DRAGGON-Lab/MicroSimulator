@@ -56,12 +56,12 @@ public import MicroSimulator.Coupling.Corners.Tight
 public import MicroSimulator.Coupling.Colony.MovingColony
 public import MicroSimulator.Coupling.Colony.MovingCourse
 public import MicroSimulator.Coupling.Colony.Convergence
+public import MicroSimulator.Coupling.Colony.SettledFlow
 public import MicroSimulator.Coupling.Colony.SolvedFlow
 public import MicroSimulator.Coupling.Colony.StirredFlow
 public import MicroSimulator.Coupling.Colony.Hearing
 public import MicroSimulator.Coupling.Colony.HeardRun
 public import MicroSimulator.Coupling.Colony.HeardConvergence
-public import MicroSimulator.Coupling.Colony.LastStep
 public import MicroSimulator.Coupling.Colony.AboveLevels
 public import MicroSimulator.Coupling.Colony.BelowBound
 public import MicroSimulator.Coupling.Colony.AnsweringLevels
@@ -101,7 +101,8 @@ which they do are near those of the model. `Exchange.Lag` bounds the work of wha
 velocity of the solve before, and `Exchange.LaggedFlow` proves that a solve forgets a share of that
 error. `Exchange.ShallowLag` proves the same of the shallow solver, and `Exchange.EitherFlow` states
 the two as one. By these, `Colony.StirredFlow` proves that a colony converges together with a flow
-that it stirs around corners. `Exchange.MadeBy` proves that what cells make of a signal and take up
+that it stirs around corners, and `Colony.SettledFlow` how soon the solves of such a run find what
+enters through each port. `Exchange.MadeBy` proves that what cells make of a signal and take up
 of it changes little in its amount with what decides it, and `Exchange.Spread` compares by amount
 what a grid holds with a field, whose means come back near it, `Exchange.SpreadMeans`.
 `Corners.Tight` proves that a field with a weak gradient is one of a signal's differences in a
@@ -121,6 +122,6 @@ field that drives it. A run has a companion that is fed exactly what the signal 
 force of the cells on the flow, and, in `CrowdAround`, how crowded each cell is. `Colony.Hearing` is
 a colony that stirs a flow, with the signals that it makes and hears, and `Colony.HeardRun` bounds
 what a step of a run adds to their errors. `Colony.HeardConvergence` proves that the colony, its
-flow, and its signals converge together around corners, and `Colony.LastStep` that they do up to a
-jump of the levels at the ports, by `Corners.Burst`.
+flow, and its signals converge together around corners, also where the levels at the ports are wrong
+in a few steps, by `Corners.Burst`.
 -/

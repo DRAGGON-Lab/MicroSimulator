@@ -1,17 +1,18 @@
 module
 
 public import MicroSimulator.Convergence.NearColony /- stirs, sounds -/
-public import MicroSimulator.Coupling.Colony.LastStep /- converges_to_jump -/
+public import MicroSimulator.Convergence.PortLevels /- exists_levelBy_near -/
 
 /-!
 # A stretch of a run without a jump
 
 Between two events the cells of a document, the flow that they stir, and the signals that they make
 and hear are a `Stirring` and its `Hearing`, as long as nothing jumps that the ports and the media
-state. The runs of these converge, `Hearing.converges_to_jump`, so the runs by the laws of the
-document do, `Model.exists_stretch_near`. Such a run may begin from any numbers and concentrations
-that are near those of the course which it is held against. At each step its ports state nearly what
-they do along the course. In the last step their levels may be those after a jump, since a step
+state. The runs of these converge, `Hearing.converges`, so the runs by the laws of the document do,
+`Model.exists_stretch_near`. Such a run may begin from any numbers and concentrations that are near
+those of the course which it is held against. At each step its ports state nearly what they do along
+the course. In the first few steps their levels may be off, since the solves find the flow only in
+time, `Model.exists_levelBy_near`. In the last step they may be those after a jump, since a step
 takes the levels that hold when it ends.
 
 Of the device it is asked that its walls face one way and that its ports be straight or have frames,
@@ -97,23 +98,25 @@ theorem exists_stretch_near (sound : model.isSound) (covered : model.isCovered)
   obtain ⟨cells, z_eq, grip_eq, u_eq, stating_eq, P_eq, seen_eq, rod_eq, -, ζ_eq, give_eq,
     heard_eq, f_eq, μ_eq⟩ := exists_stirring sound bounded inRange T_nonneg
       (P := fun t => (now (a + t)).1) along.fst.continuousOn hears law
-  obtain ⟨hearing, p_eq, level_eq, spreads_eq, near_eq, releases_eq, takes_eq, loses_eq, feed_eq,
-    follow⟩ :=
+  obtain ⟨hearing, p_eq, level_eq, spreads_eq, near_eq, releases_eq, takes_eq, loses_eq,
+    feed_eq⟩ :=
     exists_hearing sound covered bounded inRange T_nonneg tents program
       along.continuousOn course cells z_eq u_eq heard_eq
-  -- the levels lie between zero and the highest
-  let Λ : ℝ := ∑ k, |model.highest k|
-  have Λ_nonneg : 0 ≤ Λ := Finset.sum_nonneg fun _ _ => abs_nonneg _
-  have level_le {state : model.State} (k) {here : model.Statement} (stated : IsStated here)
-      (y : Number state → ℝ) (n) : portsOf state k here y n ∈ Icc 0 Λ :=
-    ⟨level_nonneg k _ _ _, (level_le_highest k stated _ _).trans ((le_abs_self _).trans
-      (Finset.single_le_sum (f := fun k => |model.highest k|) (fun _ _ => abs_nonneg _)
-        (Finset.mem_univ k)))⟩
-  obtain ⟨q, q_nonneg, q_lt, B, B_nonneg, R₁, near⟩ := hearing.converges_to_jump (grip_eq ▸ suits)
+  -- the levels lie between zero and the highest, and those of a run are near the ones of the flow
+  obtain ⟨θ, θ_nonneg, θ_lt, K₃, K₃_nonneg, R₂, near_level⟩ := exists_levelBy_near sound covered
+    faces cells grip_eq stating_eq give_eq T_nonneg (G := G) H_pos
+  let Λ₀ : ℝ := ∑ k, |model.highest k|
+  have Λ₀_nonneg : 0 ≤ Λ₀ := Finset.sum_nonneg fun _ _ => abs_nonneg _
+  have highest_le (k) : model.highest k ≤ Λ₀ := (le_abs_self _).trans
+    (Finset.single_le_sum (f := fun k => |model.highest k|) (fun _ _ => abs_nonneg _)
+      (Finset.mem_univ k))
+  let Λ : ℝ := Λ₀ + K₃
+  have Λ_nonneg : 0 ≤ Λ := by positivity
+  obtain ⟨q, q_nonneg, q_lt, B, B_nonneg, R₁, near⟩ := hearing.converges (grip_eq ▸ suits)
     fit.isTight (areApart (opensApart_of_isSound sound))
       (fun _ => nonempty_solutes (opensApart_of_isSound sound) _) bounded finite_ports
         model.isCompact_port (fun _ _ => disjoint_ports sound) fit.liesAcross T_pos (G := G)
-          (D₁ := D₁) H_pos (half_pos α_pos) Λ_nonneg
+          (D₁ := D₁) H_pos (half_pos α_pos) Λ_nonneg θ_nonneg θ_lt
   -- the numbers and what is heard have a bound
   obtain ⟨A, s_le⟩ := isCompact_Icc.exists_bound_of_continuousOn senses
   let M : ℝ := A + cells.r
@@ -130,7 +133,7 @@ theorem exists_stretch_near (sound : model.isSound) (covered : model.isCovered)
   -- so do the readings, and what the cells make of them
   obtain ⟨V, seen_le⟩ := isCompact_Icc.exists_bound_of_continuousOn
     (Stirring.continuousOn_seen (cells := cells) bounded T_nonneg)
-  let R : ℝ := max (max R₁ M) (V + 1 + B)
+  let R : ℝ := max (max (max R₁ R₂) M) (V + 1 + B)
   obtain ⟨B₁, B₁_nonneg, sized⟩ := Alike.exists_isSized sound inRange M
   obtain ⟨F, given_le⟩ : ∃ F, ∀ j, ∀ s : Sensed start, ∀ φ, ‖s‖ ≤ M → ‖φ‖ ≤ R →
       ‖giveAt (start := start) j s.2 φ s.1‖ ≤ F := by
@@ -142,13 +145,19 @@ theorem exists_stretch_near (sound : model.isSound) (covered : model.isCovered)
       (Finset.single_le_sum (f := fun j => |F j|) (fun _ _ => abs_nonneg _) (Finset.mem_univ j))⟩
     exact mem_closedBall_zero_iff.mpr (max_le_max s_le φ_le)
   refine ⟨R, F + 2, fun ε ε_pos => ?_⟩
-  obtain ⟨d', d'_pos, near⟩ := near (min ε (min 1 cells.r))
+  obtain ⟨d₁, d₁_pos, near⟩ := near (min ε (min 1 cells.r))
     (lt_min ε_pos (lt_min one_pos cells.r_pos))
+  obtain ⟨d₂, d₂_pos, near_level⟩ := near_level (d₁ / 4) (by positivity)
+  obtain ⟨d', d'_pos, d'_le₁, d'_le₂⟩ : ∃ d' > 0, d' ≤ d₁ ∧ d' ≤ d₂ :=
+    ⟨min d₁ d₂, lt_min d₁_pos d₂_pos, min_le_left _ _, min_le_right _ _⟩
   -- how what is stated enters
   obtain ⟨S, -, stated_le⟩ := model.exists_norm_statement_le
   obtain ⟨K₁, K₁_nonneg, motions⟩ := exists_fluidMotionOf_sub_le sound inRange (max S A)
   obtain ⟨K₂, K₂_nonneg, levels⟩ :=
     exists_portsOf_sub_le (start := start) sound inRange (max S A)
+  obtain ⟨L, L_nonneg, follows⟩ := model.exists_levelBy_sub_le
+  let W : ℝ := ∑ i ∈ model.numbers, ‖model.device.entering i‖
+  have W_nonneg : 0 ≤ W := Finset.sum_nonneg fun _ _ => norm_nonneg _
   let n₀ : ℝ := Fintype.card start.alive
   have n₀_nonneg : 0 ≤ n₀ := Nat.cast_nonneg _
   let δ : ℝ := min 1 (d' / (2 * (n₀ + 1)))
@@ -158,25 +167,28 @@ theorem exists_stretch_near (sound : model.isSound) (covered : model.isCovered)
     field_simp
   have μ_pos : 0 < ((model.environment.viscosity : ℚ) : ℝ) := viscosity_pos model
   set μ : ℝ := ((model.environment.viscosity : ℚ) : ℝ) with μ_def
-  let ω : ℝ := min (min (δ / (K₁ + 1)) (μ * δ)) (δ / (4 * (K₂ + 1)))
+  let ω : ℝ := min (min (min (δ / (K₁ + 1)) (μ * δ)) (δ / (4 * (K₂ + 1))))
+    (d₁ / (16 * (L * W * K₁ + 1)))
   have ω_pos : 0 < ω := by positivity
   have ω_le₁ : K₁ * ω ≤ δ := by
     have := mul_le_mul_of_nonneg_left
-      (((min_le_left _ _).trans (min_le_left _ _) : ω ≤ δ / (K₁ + 1))) (by positivity : 0 ≤ K₁ + 1)
+      (((min_le_left _ _).trans (min_le_left _ _)).trans (min_le_left _ _) : ω ≤ δ / (K₁ + 1))
+        (by positivity : 0 ≤ K₁ + 1)
     rw [mul_div_cancel₀ _ (by positivity : K₁ + 1 ≠ 0)] at this
     linarith
   have ω_le₂ : K₂ * ω ≤ δ / 4 := by
-    have := mul_le_mul_of_nonneg_left (min_le_right _ _ : ω ≤ δ / (4 * (K₂ + 1)))
+    have := mul_le_mul_of_nonneg_left
+      ((min_le_left _ _).trans (min_le_right _ _) : ω ≤ δ / (4 * (K₂ + 1)))
       (by positivity : 0 ≤ 4 * (K₂ + 1))
     rw [mul_div_cancel₀ _ (by positivity : 4 * (K₂ + 1) ≠ 0)] at this
     linarith
   obtain ⟨ρ, ρ_pos, moves⟩ := Metric.uniformContinuousOn_iff.mp
-    (isCompact_Icc.uniformContinuousOn_of_continuous z_continuous) ω ω_pos
+    (isCompact_Icc.uniformContinuousOn_of_continuous (z_continuous.prodMk along.continuousOn)) ω
+      ω_pos
   refine ⟨min (min (d' / (2 * (2 + B₁))) (α / 2)) (min (min 1 ω) (ρ / 2)), by positivity, ?_⟩
   filter_upwards [sized, Alike.eventually_answersNear sound inRange M R δ_pos,
-    Alike.eventually_soundsNear sound bounded inRange M δ_pos,
-    Alike.eventually_portsOf_near inRange sound M (half_pos δ_pos)]
-    with alike sized answersNear soundsNear portsNear
+    Alike.eventually_soundsNear sound bounded inRange M δ_pos]
+    with alike sized answersNear soundsNear
   intro same g o behind d Δt record here d_le run lasts numbers signals stated drives stands
   have ⟨le₁, le₂⟩ := le_min_iff.mp (le_refl (min (min (d' / (2 * (2 + B₁))) (α / 2))
     (min (min 1 ω) (ρ / 2))))
@@ -202,15 +214,16 @@ theorem exists_stretch_near (sound : model.isSound) (covered : model.isCovered)
   have z_zero : cells.z 0 = z₀ := by
     rw [z_eq]
     exact (isCourse_later_iff.mp course).2.1
-  have M_le : M ≤ R := (le_max_right R₁ M).trans (le_max_left _ _)
-  have R₁_le : R₁ ≤ R := (le_max_left R₁ M).trans (le_max_left _ _)
-  have stirs := run.stirs (R₀ := R₁) same bounded grip_eq stating_eq rod_eq
-    ζ_eq give_eq f_eq μ_eq δ_pos.le (d' := d') (by linarith) lasts
+  have M_le : M ≤ R := (le_max_right _ M).trans (le_max_left _ _)
+  have R₁₂_le : max R₁ R₂ ≤ R := (le_max_left _ M).trans (le_max_left _ _)
+  have stirs {R₀ e : ℝ} (R₀_le : R₀ ≤ R) (e_ge : d' ≤ e) := run.stirs (R₀ := R₀)
+    same bounded grip_eq stating_eq rod_eq
+    ζ_eq give_eq f_eq μ_eq δ_pos.le (d' := e) (by linarith) lasts
       (by rw [z_zero]; linarith) ⟨fun c h z φ h_le z_le φ_le => answersNear.gives c h z φ h_le z_le
-        (φ_le.trans R₁_le), fun h z φ h_le z_le φ_le => answersNear.changes h z φ h_le
-          z_le (φ_le.trans R₁_le)⟩ within within' M_le R₁_le fun n n_le => by
+        (φ_le.trans R₀_le), fun h z φ h_le z_le φ_le => answersNear.changes h z φ h_le
+          z_le (φ_le.trans R₀_le)⟩ within within' M_le R₀_le fun n n_le => by
       rcases n_le.eq_or_lt with rfl | n_lt
-      · refine ⟨cells.u (record.N * Δt), ?_, by simpa using d'_pos.le,
+      · refine ⟨cells.u (record.N * Δt), ?_, by simpa using d'_pos.le.trans e_ge,
           fun n_lt => absurd n_lt (lt_irrefl _)⟩
         rw [grip_eq, u_eq]
         exact free_subset_motions (fluidMotionOf _ _).2
@@ -230,52 +243,116 @@ theorem exists_stretch_near (sound : model.isSound) (covered : model.isCovered)
         simp only [Pi.smul_apply, smul_eq_mul]
         rw [← mul_sub, abs_mul, abs_of_pos (inv_pos.mpr μ_pos), inv_mul_le_iff₀ μ_pos]
         exact ((abs_heldAt_sub_le _ _ i).trans close).trans
-          ((min_le_left _ _).trans (min_le_right _ _))
-  obtain ⟨grid, D, sounds⟩ := run.sounds (d' := d') (Λ := Λ) same spreads_eq near_eq releases_eq
+          (((min_le_left _ _).trans (min_le_left _ _)).trans (min_le_right _ _))
+  -- the levels are those of the flow, but in the first steps and in the last
+  have levels_near (run' : cells.IsRun model.environment.device.portAxes g o record.held
+      record.p H G R₂ d₂ Δt record.N record.fed record.U record.Q record.Z record.hear) (n : ℕ)
+      (n_lt : n < record.N) (close : ∀ i ≤ n, ‖record.Z i - cells.z (i * Δt)‖ ≤ cells.r ∧
+        ‖record.hear i - cells.heard (i * Δt)‖ ≤ cells.r) (k : Fin model.names.signals) (i : ℕ)
+      (none : model.device.reservoirs.behind i = none) :
+      |record.ℓ n k i - hearing.level k ((n + 1 : ℕ) * Δt) i| ≤
+        d₁ + Λ * partialSups (fun i : ℕ => ‖record.Z i - cells.z (i * Δt)‖) n +
+          Λ * (θ ^ n + if n + 1 = record.N then 1 else 0) := by
+    have t_mem := time n_lt.le
+    have t'_mem := time (n := n + 1) n_lt
+    have S_nonneg : 0 ≤ partialSups (fun i : ℕ => ‖record.Z i - cells.z (i * Δt)‖) n :=
+      (norm_nonneg _).trans (le_partialSups (fun i : ℕ => ‖record.Z i - cells.z (i * Δt)‖) n)
+    set S' := partialSups (fun i : ℕ => ‖record.Z i - cells.z (i * Δt)‖) n
+    have θ_n : 0 ≤ θ ^ n := pow_nonneg θ_nonneg n
+    have formula := run.levels n n_lt k i none
+    have d_small : 2 * d ≤ d₁ / 2 := by
+      have := mul_nonneg B₁_nonneg (Δt_pos.le.trans run.Δt_le)
+      linarith
+    rw [level_eq]
+    simp only [levelsAlong, projIcc_of_mem T_nonneg t'_mem]
+    set e := g.inflow o model.device i (record.U n)
+    set target := portsOf start k (now (a + (n + 1 : ℕ) * Δt)) (z ((n + 1 : ℕ) * Δt)) i
+      with target_eq
+    have first := abs_sub_le (record.ℓ n k i) (model.levelBy k (here (n + 1)) i e) target
+    split_ifs with last
+    · have low := levelBy_nonneg k (here (n + 1)) i e
+      have high := (levelBy_le_highest k (stated (n + 1)) i e).trans (highest_le k)
+      have low' : 0 ≤ target := level_nonneg k _ _ _
+      have high' : target ≤ Λ₀ :=
+        (level_le_highest k (program.stated _) _ _).trans (highest_le k)
+      have jump : |model.levelBy k (here (n + 1)) i e - target| ≤ Λ₀ := by
+        rw [abs_le]
+        constructor <;> linarith
+      have one := mul_nonneg Λ_nonneg S_nonneg
+      have two := mul_nonneg Λ_nonneg θ_n
+      have three : Λ₀ ≤ Λ := le_add_of_nonneg_right K₃_nonneg
+      linarith
+    let s := sensedOf c z (n * Δt)
+    have one := near_level le_rfl run'.toIsSolvedFor n n_lt close (here (n + 1)) (stated _) k i
+    have apart := moves _ t_mem _ t'_mem (by
+      rw [Real.dist_eq, abs_sub_comm, ← sub_mul]
+      push_cast
+      rw [add_sub_cancel_left, one_mul, abs_of_pos Δt_pos]
+      linarith [run.Δt_le])
+    rw [Prod.dist_eq, max_lt_iff, dist_eq_norm, dist_eq_norm] at apart
+    have states := (stands n (by omega)).trans to_ω
+    -- what is stated changes little in a step
+    have two : |model.level k (here (n + 1)) (cells.u (n * Δt)).fst i -
+        portsOf start k (here (n + 1)) (z (n * Δt)) i| ≤ d₁ / 8 := by
+      have same : portsOf start k (here (n + 1)) (z (n * Δt)) =
+          model.level k (here (n + 1)) (flowOf s (here (n + 1)).1).1 :=
+        (level_flowOf sound covered bounded k (stated (n + 1)) s).symm
+      rw [same]
+      by_cases i_mem : i ∈ model.numbers
+      swap
+      · rw [level_eq_zero k i_mem, level_eq_zero k i_mem, sub_zero, abs_zero]
+        positivity
+      refine (follows _ (stated _) k i _ _).trans ?_
+      have near_now : ‖(now (a + n * Δt)).1 - (here (n + 1)).1‖ ≤ 2 * ω := by
+        have := norm_sub_le_norm_sub_add_norm_sub (now (a + n * Δt))
+          (now (a + (n + 1 : ℕ) * Δt)) (here (n + 1))
+        rw [norm_sub_rev (now (a + (n + 1 : ℕ) * Δt))] at this
+        refine (norm_fst_le (now (a + n * Δt) - here (n + 1))).trans ?_
+        linarith [apart.2]
+      have motion := (motions (now (a + n * Δt)).1 (here (n + 1)).1 s
+        ((norm_fst_le _).trans (size (program.stated _))) ((norm_fst_le _).trans (size (stated _)))
+          ((s_le _ t_mem).trans (le_max_right _ _))).trans
+            (mul_le_mul_of_nonneg_left near_now K₁_nonneg)
+      have flux : |model.device.entering i (cells.u (n * Δt)).fst -
+          model.device.entering i (flowOf s (here (n + 1)).1).1| ≤ W * (K₁ * (2 * ω)) := by
+        rw [← map_sub, ← Real.norm_eq_abs, u_eq]
+        refine (ContinuousLinearMap.le_opNorm _ _).trans (mul_le_mul (Finset.single_le_sum
+          (f := fun i => ‖model.device.entering i‖) (fun _ _ => norm_nonneg _) i_mem) ?_
+            (norm_nonneg _) W_nonneg)
+        exact (WithLp.norm_fst_le _ ((fluidMotionOf s (now (a + n * Δt)).1).1 -
+          (fluidMotionOf s (here (n + 1)).1).1)).trans motion
+      have ω_le₃ := mul_le_mul_of_nonneg_left (min_le_right _ _ : ω ≤ d₁ / (16 * (L * W * K₁ + 1)))
+        (by positivity : 0 ≤ 16 * (L * W * K₁ + 1))
+      rw [mul_div_cancel₀ _ (by positivity : 16 * (L * W * K₁ + 1) ≠ 0)] at ω_le₃
+      have := mul_le_mul_of_nonneg_left flux L_nonneg
+      linarith
+    have three := levels (here (n + 1)) (now (a + (n + 1 : ℕ) * Δt)) (z (n * Δt))
+      (z ((n + 1 : ℕ) * Δt)) (size (stated _)) (size (program.stated _)) (z_size t_mem)
+        (z_size t'_mem) k i
+    have four := mul_le_mul_of_nonneg_left (add_le_add states apart.1.le) K₂_nonneg
+    have second := abs_sub_le (model.levelBy k (here (n + 1)) i e)
+      (model.level k (here (n + 1)) (cells.u (n * Δt)).fst i) target
+    have third := abs_sub_le (model.level k (here (n + 1)) (cells.u (n * Δt)).fst i)
+      (portsOf start k (here (n + 1)) (z (n * Δt)) i) target
+    have δ_small : δ ≤ d₁ / 2 := by linarith
+    have rate := mul_nonneg Λ₀_nonneg (add_nonneg θ_n S_nonneg)
+    have parts : Λ * S' + Λ * (θ ^ n + 0) = Λ₀ * (θ ^ n + S') + K₃ * (θ ^ n + S') := by
+      simp only [Λ]
+      ring
+    linarith
+  obtain ⟨grid, D, sounds⟩ := run.sounds (d' := d₁) (Λ := Λ) (θ := θ) same spreads_eq near_eq
+    releases_eq
     takes_eq loses_eq feed_eq δ_pos.le B₁_nonneg (by linarith) (d_le.trans to_α) lasts
-    (soundsNear same) (sized same) within within' M_le
+    (soundsNear same) (sized same) within within'
     (fun k => by
       rw [p_eq]
       have first : (c 0 k).fst = c₀ k := (isCourse_later_iff.mp course).1 k
       rw [first]
       exact (signals k).trans (by linarith))
-    fun n n_lt close k i => by
-      have t_mem := time n_lt.le
-      have t'_mem := time (n := n + 1) n_lt
-      have rate := mul_nonneg hearing.rate_nonneg (norm_nonneg (record.Z n - cells.z (n * Δt)))
-      rw [level_eq]
-      simp only [levelsAlong, projIcc_of_mem T_nonneg t'_mem]
-      split_ifs with last
-      · obtain ⟨low, high⟩ := level_le k (stated (n + 1)) (record.Z n) i
-        obtain ⟨low', high'⟩ := level_le (state := start) k
-          (program.stated (a + (n + 1 : ℕ) * Δt)) (z ((n + 1 : ℕ) * Δt)) i
-        rw [abs_le]
-        constructor <;> linarith
-      have one := portsNear (here (n + 1)) (stated _) (record.Z n) (within _ t_mem _ close) k i
-      have two := follow (here (n + 1)) (stated _) _ t_mem _ close k i
-      have three := levels (here (n + 1)) (now (a + (n + 1 : ℕ) * Δt)) (z (n * Δt))
-        (z ((n + 1 : ℕ) * Δt)) (size (stated _)) (size (program.stated _)) (z_size t_mem)
-          (z_size t'_mem) k i
-      have still : ‖z (n * Δt) - z ((n + 1 : ℕ) * Δt)‖ ≤ ω := by
-        rw [← dist_eq_norm]
-        refine (moves _ t_mem _ t'_mem ?_).le
-        rw [Real.dist_eq, abs_sub_comm, ← sub_mul]
-        push_cast
-        rw [add_sub_cancel_left, one_mul, abs_of_pos Δt_pos]
-        linarith [run.Δt_le]
-      have states := (stands n (by omega)).trans to_ω
-      have four := mul_le_mul_of_nonneg_left (add_le_add states still) K₂_nonneg
-      have z_n : cells.z (n * Δt) = z (n * Δt) := congrFun z_eq _
-      rw [z_n] at two ⊢
-      have := abs_sub_le (portsOf alike.state k (here (n + 1)) (record.Z n) i)
-        (portsOf start k (here (n + 1)) (record.Z n) i)
-        (portsOf start k (now (a + (n + 1 : ℕ) * Δt)) (z ((n + 1 : ℕ) * Δt)) i)
-      have := abs_sub_le (portsOf start k (here (n + 1)) (record.Z n) i)
-        (portsOf start k (here (n + 1)) (z (n * Δt)) i)
-        (portsOf start k (now (a + (n + 1 : ℕ) * Δt)) (z ((n + 1 : ℕ) * Δt)) i)
-      linarith
+    (levels_near (stirs ((le_max_right _ _).trans R₁₂_le) d'_le₂))
   intro n n_le
-  obtain ⟨numbers, reads, amounts, heard⟩ := near le_rfl stirs sounds n n_le
+  obtain ⟨numbers, reads, amounts, heard⟩ := near le_rfl
+    (stirs ((le_max_left _ _).trans R₁₂_le) d'_le₁) sounds n n_le
   have to_ε : min ε (min 1 cells.r) ≤ ε := min_le_left _ _
   have to_r : min ε (min 1 cells.r) ≤ cells.r := (min_le_right _ _).trans (min_le_right _ _)
   have to_one' : min ε (min 1 cells.r) ≤ 1 := (min_le_right _ _).trans (min_le_left _ _)
@@ -291,7 +368,7 @@ theorem exists_stretch_near (sound : model.isSound) (covered : model.isCovered)
   have reads_le : ‖record.reads n‖ ≤ R := by
     have := norm_le_norm_add_norm_sub' (record.reads n) (cells.seen (n * Δt))
     have := seen_le _ (time n_le)
-    refine le_trans ?_ (le_max_right (max R₁ M) _)
+    refine le_trans ?_ (le_max_right (max (max R₁ R₂) M) _)
     linarith [own_reads n_lt]
   have own := run.gives n n_lt ⟨size.trans M_le, size'.trans M_le⟩ reads_le j
   have other := answersNear.gives j (record.hear n) (record.Z n) (record.reads n) size' size
