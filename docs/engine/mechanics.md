@@ -134,7 +134,7 @@ A step is divided into substeps so that in none of them does a cell end elongate
 1. Find the cell pairs and walls within 0.1 of each other and build their rows at the current geometry.
 2. Solve for the multipliers and move the cells: centers by velocity, directions by rotation, lengths by the loaded elongation.
 3. Find contacts that overlap at the moved geometry by more than the accepted overlap plus what their force accounts for.
-4. Append a row for each and solve again from the current multipliers, until no such contact remains.
+4. Append a row for each, which presses with the overlap that the contact's force does not account for, and solve again from the current multipliers, until no such contact remains.
 
 Rows are linearized at the start of a substep, so no cell may turn through more than half a radian within one. A substep that fails to converge, needs more than ten rounds, or turns a cell too far is retried at a shorter length. Because a cell's turn is close to proportional to the substep length, the engine plans the retry from the measured turn and aims for 0.4 radians, which can shorten a substep several times at once. A substep that settles in few rounds doubles the next one. After twelve halvings the step throws, and a step that throws leaves the simulation unchanged.
 

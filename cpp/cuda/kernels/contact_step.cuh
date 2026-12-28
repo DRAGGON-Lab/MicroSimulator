@@ -550,7 +550,8 @@ __device__ inline float step_hold(ContactTouch touch, const ContactStepBindings&
 // The row of a touch at the geometry of `centers` and `axes`. A contact
 // deeper than the recovery limit asks for only that much separation, and is
 // stiffened in proportion so that a pair unable to separate still meets the
-// full contact force of its overlap.
+// full contact force of its overlap. `held` is the part of the overlap that
+// the contact's other rows already press with, which this row leaves to them.
 //
 // A contact of weight w pushes with w times the force of a full one. Its row is
 // scaled by the root of w, which leaves the solve as well conditioned as
@@ -558,7 +559,7 @@ __device__ inline float step_hold(ContactTouch touch, const ContactStepBindings&
 // row's gap is sqrt(w) times the contact's.
 __device__ inline ContactRowData step_make_row(ContactTouch touch, const ContactStepBindings& b,
                                                const float4* centers, const float4* axes,
-                                               ContactStepParams p) {
+                                               float held, ContactStepParams p) {
   float separation = touch.point.w;
   float compliance = step_compliance(touch, p);
   float scale = sqrtf(touch.normal.w);
@@ -572,9 +573,9 @@ __device__ inline ContactRowData step_make_row(ContactTouch touch, const Contact
   row.lower = -scale * step_hold(touch, b, p);
   row.upper = INFINITY;
   row.weight = touch.normal.w;
-  float offset = separation > -p.recovery ? separation : -p.recovery;
-  float row_compliance =
-      separation < -p.recovery ? compliance * p.recovery / -separation : compliance;
+  float left = separation + held;
+  float offset = left > -p.recovery ? left : -p.recovery;
+  float row_compliance = left < -p.recovery ? compliance * p.recovery / -left : compliance;
   float3 first_arm =
       cross((point - make_float3(first_center.x, first_center.y, first_center.z)), normal);
   float3 first_centerline = (point - (normal * first_axis.w));
@@ -608,7 +609,7 @@ __device__ inline void step_rows_build(uint index, const ContactStepBindings& b,
     return;
   }
   ContactTouch touch = b.touches[index];
-  b.rows[index] = step_make_row(touch, b, b.base_centers, b.base_axes, p);
+  b.rows[index] = step_make_row(touch, b, b.base_centers, b.base_axes, 0.0f, p);
   b.keys[index] = step_key(touch);
   float depth = -touch.point.w;
   if (depth > 0.0f) {
@@ -1071,6 +1072,20 @@ __device__ inline void step_move_check(uint index, const ContactStepBindings& b,
   }
 }
 
+// The overlap that the forces of a touch's rows press in, in the units of a row.
+__device__ inline float step_pressed_in(ContactTouch touch, const ContactStepBindings& b,
+                                        ContactStepParams p) {
+  uint4 key = step_key(touch);
+  float force = 0.0f;
+  for (uint entry = b.keyed_offsets[key.x]; entry < b.keyed_offsets[key.x + 1u]; ++entry) {
+    uint row = b.keyed_rows[entry];
+    if (step_same_key(b.keys[row], key)) {
+      force += b.multipliers[row];
+    }
+  }
+  return fmaxf(force, 0.0f) * step_compliance(touch, p);
+}
+
 // Flags each contact at the trial geometry that overlaps by more than a
 // substep may accept plus what its own force presses in, and records a move that takes a
 // cell through another or into a wall.
@@ -1085,16 +1100,12 @@ __device__ inline void step_overlap_flags(uint index, const ContactStepBindings&
   }
   ContactTouch touch = b.found[index];
   uint4 key = step_key(touch);
-  float force = 0.0f;
   float started = 0.0f;
   for (uint entry = b.keyed_offsets[key.x]; entry < b.keyed_offsets[key.x + 1u]; ++entry) {
     uint row = b.keyed_rows[entry];
-    if (step_same_key(b.keys[row], key)) {
-      force += b.multipliers[row];
-      // The rows of the contacts the substep begins with come first.
-      if (row < b.status[MS_STEP_TOUCHES]) {
-        started = fmaxf(started, -b.touches[row].point.w);
-      }
+    // The rows of the contacts the substep begins with come first.
+    if (step_same_key(b.keys[row], key) && row < b.status[MS_STEP_TOUCHES]) {
+      started = fmaxf(started, -b.touches[row].point.w);
     }
   }
   float depth = -touch.point.w;
@@ -1120,13 +1131,16 @@ __device__ inline void step_overlap_flags(uint index, const ContactStepBindings&
   // tolerance here has no scale either.
   float scale = sqrtf(touch.normal.w);
   float allowed = p.tolerance + scale * step_word_float(b, MS_STEP_EXCESS) +
-                  fmaxf(force, 0.0f) * step_compliance(touch, p) + b.solve_state[0].floor;
+                  step_pressed_in(touch, b, p) + b.solve_state[0].floor;
   b.found_flags[index] = scale * depth > allowed ? 1u : 0u;
 }
 
 // The rows of the overlapping contacts go after the rows already solved, for
 // which the host has made room. Each is linearized where it was found, its offset set so that the
-// multipliers that produced the move predict the gap the move left.
+// multipliers that produced the move predict the gap the move left. It presses
+// with the overlap that the forces of its contact do not account for, so that a
+// contact with several rows is one spring. A row that pulls is one of those the
+// substep begins with.
 __device__ inline void step_append(uint index, const ContactStepBindings& b, ContactStepParams p) {
   if (index >= p.touch_capacity || step_gated(b) || index >= b.status[MS_STEP_FOUND] ||
       b.found_flags[index] == 0u) {
@@ -1134,7 +1148,9 @@ __device__ inline void step_append(uint index, const ContactStepBindings& b, Con
   }
   uint row = b.status[MS_STEP_ROWS] + b.found_ends[index] - 1u;
   ContactTouch touch = b.found[index];
-  ContactRowData data = step_make_row(touch, b, b.trial_centers, b.trial_axes, p);
+  float held = step_pressed_in(touch, b, p) / sqrtf(touch.normal.w);
+  ContactRowData data = step_make_row(touch, b, b.trial_centers, b.trial_axes, held, p);
+  data.lower = 0.0f;
   float rate =
       contact_side_rate(data.first_linear, data.first_angular, b.response[data.first_slot]);
   if (data.second_slot != MS_STEP_NO_SECOND) {
