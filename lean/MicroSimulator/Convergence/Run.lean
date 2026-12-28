@@ -200,7 +200,8 @@ private theorem exists_rest {g : FluidGrid ℝ} {record : Record start g}
           rest.hear j = record.hear (n + j) ∧ rest.fed j = record.fed (n + j) ∧
             rest.b j = record.b (n + j) :=
   ⟨_, (run.take le).drop (Nat.le_add_right n m)
-    ⟨starts.fed, fun i i_lt => starts.lam i (i_lt.trans_le le)⟩ nonneg, Nat.add_sub_cancel_left n m,
+    ⟨starts.fed, fun i i_lt => starts.lam i (i_lt.trans_le le),
+      fun i i_lt => starts.kept i (i_lt.trans_le le)⟩ nonneg, Nat.add_sub_cancel_left n m,
     fun _ => ⟨rfl, rfl, rfl, rfl, rfl⟩⟩
 
 /-- **What a document states by a clock that is a little off** is nearly what the program says that
@@ -382,7 +383,8 @@ private theorem IsNearUntil.next {σ σ' : ℝ} (near : IsNearUntil inRange T c 
   obtain ⟨A, A_le⟩ := isCompact_Icc.exists_bound_of_continuousOn
     (continuousOn_sensedOf sound inRange tents isProgram_statement course T_nonneg)
   obtain ⟨B, B_nonneg, sized⟩ := Alike.exists_isSized sound bounded inRange (A + 1)
-  let G₀ : ℝ := max (max G G₁) (1 + B + B * B)
+  let Y : ℝ := 1 + Fintype.card (Spot start) * (B * (B + 1) / (model.environment.viscosity : ℚ))
+  let G₀ : ℝ := max (max G ((1 + |G₁|) * Y)) (1 + B + B * B)
   obtain ⟨R₂, G₂, after⟩ := exists_stretch_near sound covered faces inRange long_pos tents program
     now_lipschitz.continuous stretch (lag := lag) (G := G₀) (D₁ := D₁) H_pos α_pos
   refine ⟨max R₁ R₂, max G₁ G₂, fun ε ε_pos => ?_⟩
@@ -460,8 +462,10 @@ private theorem IsNearUntil.next {σ σ' : ℝ} (near : IsNearUntil inRange T c 
         have := (norm_fst_le _).trans size
         change ‖record.hear i - (sensedOf c z (i * Δt)).1‖ ≤ _ at hears
         linarith⟩)
-    (fun j => (fed_le j).trans ((le_max_right _ _).trans (le_max_left _ _)))
+    (fun i i_le j => ((early i (i_le.trans (n₀_lt.le.trans n_le))
+      fun m m_lt => least m (m_lt.trans_le i_le)).2.1 j).trans (le_abs_self _)) (abs_nonneg _)
     ((le_max_left _ _).trans (le_max_left _ _)) (le_max_right _ _)
+    ((le_max_right _ _).trans (le_max_left _ _))
   obtain ⟨rest, rest_run, count, rest_eq⟩ :=
     exists_rest (run.mono (le_max_right R₁ R₂)).toIsRunBy (n := n₀) (m := m + 1) n_le given
       nonneg

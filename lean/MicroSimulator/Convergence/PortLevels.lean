@@ -54,13 +54,13 @@ theorem exists_levelBy_near (sound : model.isSound) (covered : model.isCovered)
     (cells : Stirring (Spot start) (Number start → ℝ)
       (start.alive → Fin model.names.signals → ℝ) model.device kernelAt T)
     (grip_eq : cells.grip = model.grip) (stating_eq : cells.stating = model.stating)
-    (give_eq : cells.give = giveAt) (T_nonneg : 0 ≤ T) {H G : ℝ} (H_pos : 0 < H) :
+    (give_eq : cells.give = giveAt) (T_nonneg : 0 ≤ T) (lag : ℕ) {H G : ℝ} (H_pos : 0 < H) :
     ∃ q ≥ 0, q < 1 ∧ ∃ K ≥ 0, ∃ R₀, ∀ η > 0, ∃ d₀ > 0,
       ∀ {g : FluidGrid ℝ} {o : ℝ³} {held : ℕ → g.shape.Face → ℝ}
         {p : ℕ → Spot start → g.FluidSite → ℝ} {d Δt : ℝ} {N : ℕ} {fed : ℕ → Spot start → ℝ³}
         {U : ℕ → g.shape.Face → ℝ} {Q : ℕ → g.shape.Sites → ℝ} {Z : ℕ → Number start → ℝ}
         {hear : ℕ → start.alive → Fin model.names.signals → ℝ}, d ≤ d₀ →
-          cells.IsSolvedFor model.environment.device.portAxes g o held p H G R₀ d Δt N fed U Q Z
+          cells.IsSolvedFor model.environment.device.portAxes g o held p lag H G R₀ d Δt N fed U Q Z
             hear → ∀ n < N, (∀ i ≤ n, ‖Z i - cells.z (i * Δt)‖ ≤ cells.r ∧
               ‖hear i - cells.heard (i * Δt)‖ ≤ cells.r) →
                 ∀ here : model.Statement, IsStated here → ∀ k i,
@@ -78,7 +78,7 @@ theorem exists_levelBy_near (sound : model.isSound) (covered : model.isCovered)
   by_cases deaf : ¬ model.answers ∨ model.swimsAlike
   · obtain ⟨q, q_nonneg, q_lt, K, K_nonneg, R₀, r', r'_pos, -, near⟩ :=
       cells.exists_inflow_near (grip_eq ▸ suits_device opens faces) bounded finite_ports
-        model.isCompact_port apart fit.liesAcross T_nonneg model.port_eq_empty (G := G) H_pos
+        model.isCompact_port apart fit.liesAcross T_nonneg lag model.port_eq_empty (G := G) H_pos
           fun c y φ h h' => by
           rw [give_eq]
           exact giveAt_eq deaf c y φ h h'

@@ -161,13 +161,21 @@ bounds what is read of the error, by a cell or by what has no drag. -/
 noncomputable def lasting (g : FluidGrid ℝ) (M : ℝ) (drag e : g.shape.Face → ℝ) : ℝ :=
   max (g.dragEnergy drag e) ((∏ a, g.h a) * (∑ x, e x ^ 2) / M)
 
+/-- A square that is at most a number and a multiple of its root is at most a number. -/
+theorem sq_le_of_le_add_mul {x X Y : ℝ} (le : x ^ 2 ≤ X + Y * x) : x ^ 2 ≤ 2 * X + Y ^ 2 := by
+  linarith [sq_nonneg (x - Y)]
+
 /-- **A solve forgets a share of the error before it.** For the weak flows of a compact family, such
 as those of a run at all of its times, there is one share `q² < 1`, and for every `ε` there are a
 `δ` and test velocities `φ` of one family within `ε` of the flows, such that two things hold on
 every grid with a spacing of at most `δ`. A cell reads of the means of `φ` over the faces what it
 reads of the flow, up to `ε`. And let a solve be driven by the pushes `r` of its cells besides those
 of the flow. Of its error against these means there lasts at most `q²` times the squares of `r`, by
-the drags of the cells, and what the other errors `e` of the solve add. -/
+the drags of the cells, and what the other errors `e` of the solve add.
+
+A third thing holds of a solve that any force `lag` drives besides. If the work of this force on the
+error is at most what the drag takes and `b` times the size of the error, then the error has a bound
+by `b`. -/
 theorem exists_lagged_error_le [TopologicalSpace X] [CompactSpace X] [DecidableEq σ]
     {T : Finset σ} (snug : device.IsSnug axis)
     (bounded : Bornology.IsBounded device.Ω) (few : {i | (device.port i).Nonempty}.Finite)
@@ -180,7 +188,7 @@ theorem exists_lagged_error_le [TopologicalSpace X] [CompactSpace X] [DecidableE
     (continuous_u : Continuous u) (flow : ∀ t, device.IsWeakFlow T (P t) (d t) (s t) (u t))
     {H W D μ : ℝ} (H_pos : 0 < H) (W_nonneg : 0 ≤ W) (D_pos : 0 < D)
     (μ_pos : 0 < μ) :
-    ∃ q ≥ 0, q < 1 ∧ ∃ F ≥ 0, ∃ M > 0, ∀ ε > 0, ∃ δ > 0,
+    ∃ q ≥ 0, q < 1 ∧ ∃ F ≥ 0, ∃ M > 0, ∃ S ≥ 0, ∀ ε > 0, ∃ δ > 0,
       ∃ Φ : Set (ℝ³ → ℝ³), device.IsTestFamily Φ ∧
       ∀ t, ∀ v ∈ device.clinging, ‖v - u t‖ ≤ δ → ∃ φ ∈ Φ,
         (∃ test : device.IsTestVelocity φ, ‖test.toMotion - u t‖ ≤ ε) ∧
@@ -189,6 +197,15 @@ theorem exists_lagged_error_le [TopologicalSpace X] [CompactSpace X] [DecidableE
           (∀ (kernel : Kernel device) (rod : Rod) (p : g.FluidSite → ℝ),
             (∀ x, kernel.w rod x ≤ W) → g.Weighs o device (kernel.w rod) δ p →
               ‖g.siteRead p (g.faceMean o fun a x => φ x a) - kernel.read rod (u t).fst‖ ≤ ε) ∧
+          (∀ {drag lag : g.shape.Face → ℝ} {pushes : Fin 3 → g.shape.Sites → ℝ} {e b : ℝ}
+            {U : g.shape.Face → ℝ} {Q : g.shape.Sites → ℝ}, 0 ≤ e →
+              g.IsDriven o device T (P t) (fun i => device.entering i v.fst) P' δ U →
+              g.IsSolveOver o device axis P' (d t) (s t) drag held pushes lag H δ e U Q →
+              (∏ a, g.h a) * ∑ x, (U - g.faceMean o fun a x => φ x a) x * lag x ≤
+                g.dragEnergy drag (U - g.faceMean o fun a x => φ x a) + b *
+                  √((∏ a, g.h a) * ∑ x, (U - g.faceMean o fun a x => φ x a) x ^ 2) →
+              (∏ a, g.h a) * ∑ x, (U - g.faceMean o fun a x => φ x a) x ^ 2 ≤
+                S * (ε + e ^ 2 + b ^ 2)) ∧
           ∀ {p : κ → g.FluidSite → ℝ} {ζ : κ → ℝ} {pushes : Fin 3 → g.shape.Sites → ℝ}
             {r : κ → ℝ³} {e : ℝ} {U : g.shape.Face → ℝ} {Q : g.shape.Sites → ℝ}, 0 ≤ e →
               (∀ c t, 0 ≤ p c t) → (∀ c, ∑ t, p c t ≤ 1) →
@@ -213,7 +230,7 @@ theorem exists_lagged_error_le [TopologicalSpace X] [CompactSpace X] [DecidableE
     rw [Real.sqrt_lt' one_pos, one_pow, div_lt_one (by positivity)]
     linarith
   refine ⟨q, Real.sqrt_nonneg _, q_lt, 2 * F, by positivity, H ^ 2 * (1 + θ), by positivity,
-    fun ε ε_pos => ?_⟩
+    4 * H ^ 2 * (1 + F) + 4 * H ^ 4, by positivity, fun ε ε_pos => ?_⟩
   let ε₁ : ℝ := min (ε / 2) (ε / (2 * (K + 1)))
   have ε₁_pos : 0 < ε₁ := by positivity
   have ε₁_small : K * ε₁ ≤ ε / 2 := by
@@ -230,7 +247,8 @@ theorem exists_lagged_error_le [TopologicalSpace X] [CompactSpace X] [DecidableE
     rw [norm_sub_rev]
     exact φ_near.trans ((min_le_left _ _).trans (half_le_self ε_pos.le))⟩, fun {g o held P'}
     h_pos h_le laid => ⟨fun kernel
-    rod p w_le weighs => ?_, fun {p ζ pushes r e U Q} e_nonneg nonneg sum_le p_le ζ_nonneg drag_le
+    rod p w_le weighs => ?_, fun {drag lag pushes e b U Q} e_nonneg driven solve work => ?_,
+      fun {p ζ pushes r e U Q} e_nonneg nonneg sum_le p_le ζ_nonneg drag_le
       driven solve => ?_⟩⟩
   · have le₂ : min δ₁ (min δ₂ δ₃) ≤ δ₂ := (min_le_right _ _).trans (min_le_left _ _)
     refine (read φ φ_mem test h_pos (h_le.trans le₂) laid kernel rod p w_le
@@ -240,6 +258,29 @@ theorem exists_lagged_error_le [TopologicalSpace X] [CompactSpace X] [DecidableE
     have := mul_le_mul_of_nonneg_left ((Device.norm_pace_le (u t - test.toMotion)).trans φ_near)
       K_nonneg
     change K * ‖(u t).fst - test.toMotion.fst‖ ≤ _ at this
+    linarith
+  · have V_nonneg : 0 ≤ ∏ a, g.h a := Finset.prod_nonneg fun a _ => (h_pos a).le
+    have energy := error e_nonneg (driven.mono (min_le_left _ _)) (solve.mono (min_le_left _ _))
+    have squares := mul_le_mul_of_nonneg_left (sum_sq_le_of_sheltered solve.sheltered h_pos
+      (v := U - g.faceMean o fun a x => φ x a) fun x none => by
+        simp [faceMean, none, solve.idle x none]) V_nonneg
+    unfold errorEnergy at energy
+    rw [mul_add] at energy
+    change _ ≤ (∏ a, g.h a) * _ + _ at work
+    set Y := (∏ a, g.h a) * ∑ x, (U - g.faceMean o fun a x => φ x a) x ^ 2
+    have Y_nonneg : 0 ≤ Y := mul_nonneg V_nonneg (Finset.sum_nonneg fun x _ => sq_nonneg _)
+    have ε₁_le : ε₁ ≤ ε := (min_le_left _ _).trans (half_le_self ε_pos.le)
+    have whole : √Y ^ 2 ≤ 2 * H ^ 2 * (ε + F * e ^ 2) + 2 * H ^ 2 * b * √Y := by
+      rw [Real.sq_sqrt Y_nonneg]
+      have := mul_le_mul_of_nonneg_left (energy.trans (add_le_add_right work _))
+        (by positivity : 0 ≤ 2 * H ^ 2)
+      have := mul_le_mul_of_nonneg_left ε₁_le (by positivity : 0 ≤ 2 * H ^ 2)
+      linarith
+    have total := sq_le_of_le_add_mul whole
+    rw [Real.sq_sqrt Y_nonneg] at total
+    have one : 0 ≤ 4 * H ^ 2 * F * (ε + b ^ 2) := by positivity
+    have two : 0 ≤ 4 * H ^ 4 * (ε + e ^ 2) := by positivity
+    have three : 0 ≤ 4 * H ^ 2 * (e ^ 2 + b ^ 2) := by positivity
     linarith
   set V := ∏ a, g.h a
   have V_pos : 0 < V := Finset.prod_pos fun a _ => h_pos a
@@ -252,20 +293,8 @@ theorem exists_lagged_error_le [TopologicalSpace X] [CompactSpace X] [DecidableE
     (fun c a => few_beside h_pos (h_le.trans ((min_le_right _ _).trans (min_le_right _ _))) laid
       (nonneg c) (sum_le c) (p_le c) a) idle r
   -- what viscosity takes
-  obtain ⟨b, sheltered, height⟩ := solve.sheltered
   set E := v ⬝ᵥ g.A 0 *ᵥ v
-  have squares : ∑ x, v x ^ 2 ≤ H ^ 2 * E := by
-    have poincare := FluidGrid.sum_sq_le (drag := 0) sheltered (h_pos b) (fun _ => le_rfl) idle
-    have spacing := (h_pos b).le
-    have E_nonneg : 0 ≤ E := by
-      by_contra negative
-      have all : 0 ≤ ∑ x, v x ^ 2 := Finset.sum_nonneg fun x _ => sq_nonneg _
-      have : 0 < ((g.shape.dim b + 1 : ℝ) * g.h b) ^ 2 := by
-        have := h_pos b
-        positivity
-      nlinarith [mul_neg_of_pos_of_neg this (not_le.mp negative)]
-    exact poincare.trans (mul_le_mul_of_nonneg_right (pow_le_pow_left₀ (by positivity) height 2)
-      E_nonneg)
+  have squares : ∑ x, v x ^ 2 ≤ H ^ 2 * E := sum_sq_le_of_sheltered solve.sheltered h_pos idle
   have taken : θ * ∑ x, drag x * v x ^ 2 ≤ E := by
     have one : ∑ x, drag x * v x ^ 2 ≤ D * ∑ x, v x ^ 2 := by
       rw [Finset.mul_sum]

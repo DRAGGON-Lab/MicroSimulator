@@ -33,7 +33,7 @@ variable {J E F σ : Type*} [Fintype J] [NormedAddCommGroup E] [NormedSpace ℝ 
 is added. -/
 private theorem le_of_forgets {q A x : ℝ} {a : ℕ → ℝ} {n : ℕ} (q_nonneg : 0 ≤ q) (q_lt : q < 1)
     (first : a 0 ≤ A) (x_nonneg : 0 ≤ x)
-    (next : ∀ j < n, a j ≤ q ^ j * A + x / (1 - q) → a (j + 1) ≤ q * a j + x) :
+    (next : ∀ j < n, a (j + 1) ≤ q * a j + x) :
     ∀ j ≤ n, a j ≤ q ^ j * A + x / (1 - q) := by
   have rest : 0 < 1 - q := by linarith
   have whole : x / (1 - q) = q * (x / (1 - q)) + x := by
@@ -50,7 +50,7 @@ private theorem le_of_forgets {q A x : ℝ} {a : ℕ → ℝ} {n : ℕ} (q_nonne
     have own := before (by omega)
     have := mul_le_mul_of_nonneg_left own q_nonneg
     rw [pow_succ']
-    linarith [next j j_lt own]
+    linarith [next j j_lt]
 
 /-- The size of velocities is no more than their mean square. -/
 private theorem size_le {g : FluidGrid ℝ} (h_pos : ∀ a, 0 < g.h a) {E : g.shape.Face → ℝ} {Y : ℝ}
@@ -74,14 +74,14 @@ theorem exists_inflow_near (cells : Stirring J E F device kernel T)
     (few : {i | (device.port i).Nonempty}.Finite)
     (closed : ∀ i, IsCompact (device.port i))
     (apart : ∀ i k, i ≠ k → Disjoint (device.port i) (device.port k))
-    (lies : device.LiesAcross axis) (T_nonneg : 0 ≤ T) {F' : Finset σ}
+    (lies : device.LiesAcross axis) (T_nonneg : 0 ≤ T) (lag : ℕ) {F' : Finset σ}
     (none : ∀ i ∉ F', device.port i = ∅) {H G : ℝ} (H_pos : 0 < H)
     (deaf : ∀ c y φ h h', cells.give c y φ h = cells.give c y φ h') :
     ∃ q ≥ 0, q < 1 ∧ ∃ K ≥ 0, ∃ R₀, ∃ r' > 0, r' ≤ cells.r ∧ ∀ η > 0, ∃ d₀ > 0,
       ∀ {g : FluidGrid ℝ} {o : ℝ³} {held : ℕ → g.shape.Face → ℝ} {p : ℕ → J → g.FluidSite → ℝ}
         {d Δt : ℝ} {N : ℕ} {fed : ℕ → J → ℝ³} {U : ℕ → g.shape.Face → ℝ}
         {Q : ℕ → g.shape.Sites → ℝ} {Z : ℕ → E} {hear : ℕ → F}, d ≤ d₀ →
-          cells.IsSolvedFor axis g o held p H G R₀ d Δt N fed U Q Z hear → ∀ n < N,
+          cells.IsSolvedFor axis g o held p lag H G R₀ d Δt N fed U Q Z hear → ∀ n < N,
             (∀ i ≤ n, ‖Z i - cells.z (i * Δt)‖ ≤ r' ∧
               ‖hear i - cells.heard (i * Δt)‖ ≤ cells.r) → ∀ i ∈ F',
               |g.inflow o device i (U n) - device.entering i (cells.u (n * Δt)).fst| ≤
@@ -93,7 +93,7 @@ theorem exists_inflow_near (cells : Stirring J E F device kernel T)
   obtain ⟨S₀, S₀_le⟩ := isCompact_Icc.exists_bound_of_continuousOn
     (continuousOn_seen (cells := cells) bounded T_nonneg)
   obtain ⟨q, q_nonneg, q_lt, K, K_nonneg, A, A_nonneg, r', r'_pos, r'_le, errors⟩ :=
-    cells.exists_solve_errors suits bounded few closed apart lies T_nonneg (G := G) H_pos
+    cells.exists_solve_errors suits bounded few closed apart lies T_nonneg lag (G := G) H_pos
   have rest_pos : 0 < 1 - q := by linarith
   let W : ℝ := ∑ i ∈ F', ‖device.entering i‖
   have W_nonneg : 0 ≤ W := Finset.sum_nonneg fun _ _ => norm_nonneg _
@@ -111,8 +111,8 @@ theorem exists_inflow_near (cells : Stirring J E F device kernel T)
   have h_pos := run.h_pos
   have Δt_pos := run.Δt_pos
   -- the solves up to this one do not tell what the cells hear
-  have solved : cells.IsSolvedFor axis g o held p H G (S₀ + K * (A₁ + r') + 1) d Δt (n + 1) fed U Q
-      Z fun n => cells.heard (n * Δt) :=
+  have solved : cells.IsSolvedFor axis g o held p lag H G (S₀ + K * (A₁ + r') + 1) d Δt (n + 1) fed
+      U Q Z fun n => cells.heard (n * Δt) :=
     { run with
       ends := (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr n_lt) Δt_pos.le).trans run.ends
       laid := fun j j_le => by
@@ -127,34 +127,40 @@ theorem exists_inflow_near (cells : Stirring J E F device kernel T)
       idle := fun j j_lt => run.idle j (j_lt.trans_le n_lt)
       balance := fun j j_lt => run.balance j (j_lt.trans_le n_lt)
       leaks := fun j j_lt => run.leaks j (j_lt.trans_le n_lt) }
-  obtain ⟨a, a_nonneg, a_zero, reads, velocities, forgets⟩ :=
+  obtain ⟨a, a_nonneg, a_zero, forgets, solves⟩ :=
     errors (d_le.trans (min_le_left _ _)) solved
   set b : ℕ → ℝ := fun i => ‖Z i - cells.z (i * Δt)‖
   set S := partialSups b n
   have b_le {j : ℕ} (j_le : j ≤ n) : b j ≤ S := le_partialSups_of_le b j_le
   have S_le : S ≤ r' := partialSups_le _ _ _ fun j j_le => (near j j_le).1
   have S_nonneg : 0 ≤ S := (norm_nonneg _).trans (b_le le_rfl)
+  have first : ∀ j ≤ n, a j ≤ q ^ j * A + (2 * K * S + η') / (1 - q) := by
+    refine le_of_forgets q_nonneg q_lt a_zero (by positivity) fun j j_lt => ?_
+    have next := forgets j
+    rw [sub_self, norm_zero, add_zero] at next
+    have := mul_le_mul_of_nonneg_left (add_le_add (b_le j_lt.le) (b_le j_lt)) K_nonneg
+    linarith
+  have falls := first n le_rfl
   have x_le : (2 * K * S + η') / (1 - q) ≤ (2 * K * r' + 1) / (1 - q) := by
     have := mul_le_mul_of_nonneg_left S_le K_nonneg
     exact div_le_div_of_nonneg_right (by linarith) rest_pos.le
-  have falls := le_of_forgets (n := n) q_nonneg q_lt a_zero
-    (by positivity : 0 ≤ 2 * K * S + η') (fun j j_lt own => by
-      have a_le : a j ≤ A₁ := own.trans (add_le_add
+  -- the cells read nothing greater than what a step answers to
+  have reads_le : ∀ j ≤ n, ‖fun c => g.siteRead (p j c) (U j)‖ ≤ S₀ + K * (A₁ + r') + 1 := by
+    intro j
+    induction j using Nat.strong_induction_on with
+    | _ j earlier =>
+      intro j_le
+      have a_le : a j ≤ A₁ := (first j j_le).trans (add_le_add
         (mul_le_of_le_one_left A_nonneg (pow_le_one₀ q_nonneg q_lt.le)) x_le)
-      have b_j := (near j j_lt.le).1
       have t_mem : (j : ℝ) * Δt ∈ Icc 0 T := ⟨by positivity, (mul_le_mul_of_nonneg_right
-        (Nat.cast_le.mpr (j_lt.trans n_lt).le) Δt_pos.le).trans run.ends⟩
-      have reads_le : ‖fun c => g.siteRead (p j c) (U j)‖ ≤ S₀ + K * (A₁ + r') + 1 := by
-        have := mul_le_mul_of_nonneg_left (add_le_add a_le b_j) K_nonneg
-        linarith [reads j (by omega) b_j, S₀_le _ t_mem,
-          norm_le_norm_sub_add (fun c => g.siteRead (p j c) (U j)) (cells.seen (j * Δt))]
-      have next := forgets j (by omega) b_j (near (j + 1) j_lt).1 (by simpa using r'_pos.le)
-        reads_le
-      rw [sub_self, norm_zero, add_zero] at next
-      have := mul_le_mul_of_nonneg_left (add_le_add (b_le j_lt.le) (b_le j_lt)) K_nonneg
-      linarith) n le_rfl
+        (Nat.cast_le.mpr (j_le.trans n_lt.le)) Δt_pos.le).trans run.ends⟩
+      have := mul_le_mul_of_nonneg_left (add_le_add a_le (near j j_le).1) K_nonneg
+      linarith [(solves j (by omega) (fun i i_le => (near i (i_le.trans j_le)).1) fun i i_lt =>
+          ⟨by simpa using r'_pos.le, earlier i i_lt (i_lt.le.trans j_le)⟩).1, S₀_le _ t_mem,
+        norm_le_norm_sub_add (fun c => g.siteRead (p j c) (U j)) (cells.seen (j * Δt))]
   -- this one is near a smooth flow
-  obtain ⟨ψ, -, test, test_near, pace⟩ := velocities n (Nat.lt_succ_self n) (near n le_rfl).1
+  obtain ⟨ψ, -, test, test_near, pace⟩ := (solves n (Nat.lt_succ_self n)
+    (fun i i_le => (near i i_le).1) fun i i_lt => ⟨by simpa using r'_pos.le, reads_le i i_lt.le⟩).2
   obtain ⟨P', laid, -⟩ := run.laid n n_lt.le
   have fills := laid.toFills
   obtain ⟨χ, one⟩ := some i
@@ -218,14 +224,14 @@ theorem exists_inflow_near_of_alone (cells : Stirring J E F device kernel T)
     (closed : ∀ i ∉ F', device.port i = ∅)
     (stands : ∀ level, (device.untied.solutes level).Nonempty) :
     ∃ C ≥ 0, ∀ {g : FluidGrid ℝ} {o : ℝ³} {held : ℕ → g.shape.Face → ℝ}
-      {p : ℕ → J → g.FluidSite → ℝ} {H G R d Δt : ℝ} {N : ℕ} {fed : ℕ → J → ℝ³}
+      {p : ℕ → J → g.FluidSite → ℝ} {lag : ℕ} {H G R d Δt : ℝ} {N : ℕ} {fed : ℕ → J → ℝ³}
       {U : ℕ → g.shape.Face → ℝ} {Q : ℕ → g.shape.Sites → ℝ} {Z : ℕ → E} {hear : ℕ → F},
-        cells.IsSolvedFor axis g o held p H G R d Δt N fed U Q Z hear → ∀ n < N, ∀ i ∈ F',
+        cells.IsSolvedFor axis g o held p lag H G R d Δt N fed U Q Z hear → ∀ n < N, ∀ i ∈ F',
           (∀ k ∈ F', k ≠ i → k ∈ cells.stating) →
             |g.inflow o device i (U n) - device.entering i (cells.u (n * Δt)).fst| ≤ C * d := by
   refine ⟨1 + ∑ k ∈ F', (1 + ‖device.entering k‖), add_nonneg zero_le_one
     (Finset.sum_nonneg fun _ _ => by positivity),
-    fun {g o held p H G R d Δt N fed U Q Z hear} run n n_lt i i_mem alone => ?_⟩
+    fun {g o held p lag H G R d Δt N fed U Q Z hear} run n n_lt i i_mem alone => ?_⟩
   have d_nonneg : 0 ≤ d := run.Δt_pos.le.trans run.Δt_le
   have t_mem : (n : ℝ) * Δt ∈ Icc 0 T := ⟨mul_nonneg n.cast_nonneg run.Δt_pos.le,
     (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr n_lt.le) run.Δt_pos.le).trans run.ends⟩

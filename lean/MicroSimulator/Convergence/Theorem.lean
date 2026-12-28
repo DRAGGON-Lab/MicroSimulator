@@ -38,8 +38,8 @@ variable {model : Model}
 /-- **The runs of a document approach the states `outcome`** at the time `T`: for almost all draws
 the run with these draws ends near the state, once its grid is fine, its steps are short, its errors
 are small, and it begins near `start`. The numbers `H`, `G`, `α`, and `D₁` bound the device, what
-a run has from before it begins, and the diffusivities, and `lag` is how many
-steps the medium around the cells may stay as it is. -/
+a run has from before it begins, and the diffusivities, and `lag` is how many steps the medium
+around the cells and their drag on the fluid may stay as they are. -/
 def RunsApproach (model : Model) (start : model.State) (T : ℝ)
     (outcome : Draws model.names.Chance → model.State) : Prop :=
   ∃ limits : model.Limits, ∀ {lag : ℕ} {H G α D₁ : ℝ}, 0 < H → 0 < α →

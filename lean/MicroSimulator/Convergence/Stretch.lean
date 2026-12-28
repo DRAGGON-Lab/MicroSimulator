@@ -105,7 +105,7 @@ theorem exists_stretch_near (sound : model.isSound) (covered : model.isCovered)
       along.continuousOn course cells z_eq u_eq heard_eq
   -- the levels lie between zero and the highest, and those of a run are near the ones of the flow
   obtain ⟨θ₀, θ₀_nonneg, θ₀_lt, K₃, K₃_nonneg, R₂, near_level⟩ := exists_levelBy_near sound covered
-    faces cells grip_eq stating_eq give_eq T_nonneg (G := G) H_pos
+    faces cells grip_eq stating_eq give_eq T_nonneg lag (G := G) H_pos
   let Λ₀ : ℝ := ∑ k, |model.highest k|
   have Λ₀_nonneg : 0 ≤ Λ₀ := Finset.sum_nonneg fun _ _ => abs_nonneg _
   have highest_le (k) : model.highest k ≤ Λ₀ := (le_abs_self _).trans
@@ -133,7 +133,8 @@ theorem exists_stretch_near (sound : model.isSound) (covered : model.isCovered)
   obtain ⟨q, q_nonneg, q_lt, B, B_nonneg, R₁, near⟩ := hearing.converges (grip_eq ▸ suits)
     fit.isTight (areApart (opensApart_of_isSound sound))
       (fun _ => nonempty_solutes (opensApart_of_isSound sound) _) bounded finite_ports
-        model.isCompact_port (fun _ _ => disjoint_ports sound) fit.liesAcross T_pos (G := G)
+        model.isCompact_port (fun _ _ => disjoint_ports sound) fit.liesAcross T_pos lag
+        (G := G)
           (D₁ := D₁) H_pos (half_pos α_pos) Λ_nonneg θ_nonneg θ_lt
   -- the numbers and what is heard have a bound
   obtain ⟨A, s_le⟩ := isCompact_Icc.exists_bound_of_continuousOn senses
@@ -309,7 +310,7 @@ theorem exists_stretch_near (sound : model.isSound) (covered : model.isCovered)
           (((min_le_left _ _).trans (min_le_left _ _)).trans (min_le_right _ _))
   -- the levels are those of the flow, but in the first steps and in the last
   have levels_near (run' : cells.IsRun model.environment.device.portAxes g o record.held
-      record.p H G R₂ d₂ Δt record.N record.fed record.U record.Q record.Z record.hear) (n : ℕ)
+      record.p lag H G R₂ d₂ Δt record.N record.fed record.U record.Q record.Z record.hear) (n : ℕ)
       (n_lt : n < record.N) (close : ∀ i ≤ n, ‖record.Z i - cells.z (i * Δt)‖ ≤ cells.r ∧
         ‖record.hear i - cells.heard (i * Δt)‖ ≤ cells.r) (k : Fin model.names.signals) (i : ℕ)
       (none : model.device.reservoirs.behind i = none) :

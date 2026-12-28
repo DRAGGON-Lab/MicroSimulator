@@ -168,7 +168,9 @@ a `δ` and test velocities `φ` of one family within `ε` of the flows. Let a so
 spacing of at most `δ` be driven by the pushes `r` of its cells besides those of the flow. Of its
 error against the means of `φ` over the faces there lasts at most `q²` times the squares of `r`, by
 the drags of the cells, and what the other errors `e` of the solve add. The cells drag on the fluid
-by at most `D`. -/
+by at most `D`. A solve that any force `lag` drives besides has an error with a bound by `b`, if the
+work of this force on the error is at most what the drag takes and `b` times the size of the
+error. -/
 theorem exists_shallow_lagged_error_le [TopologicalSpace X] [CompactSpace X] [DecidableEq σ]
     {T : Finset σ} (approached : device.IsApproached)
     (bounded : Bornology.IsBounded device.Ω) (few : {i | (device.port i).Nonempty}.Finite)
@@ -183,10 +185,22 @@ theorem exists_shallow_lagged_error_le [TopologicalSpace X] [CompactSpace X] [De
     (d_nonneg : ∀ t, ∀ x ∈ device.Ω, 0 ≤ d t x) (continuous_u : Continuous u)
     (flow : ∀ t, device.IsShallowFlow T (P t) (fun x => gap x + d t x) (s t) (u t))
     {D μ : ℝ} (D_pos : 0 < D) (μ_pos : 0 < μ) :
-    ∃ q ≥ 0, q < 1 ∧ ∃ F ≥ 0, ∃ M > 0, ∀ ε > 0, ∃ δ > 0,
+    ∃ q ≥ 0, q < 1 ∧ ∃ F ≥ 0, ∃ M > 0, ∃ S ≥ 0, ∀ ε > 0, ∃ δ > 0,
       ∃ Φ : Set (ℝ³ → ℝ³), device.IsTestFamily Φ ∧
       ∀ t, ∀ v, device.Passes v → ‖v - u t‖ ≤ δ → ∃ φ ∈ Φ, ∃ test : device.IsTestVelocity φ,
         ‖device.inFluid (u t) - test.toMotion.fst‖ ≤ ε ∧
+        (∀ {g : FluidGrid ℝ} {o : ℝ³} {held lag : g.shape.Face → ℝ} {P' : σ → ℝ}
+          {drag γ : g.shape.Sites → ℝ} {pushes : Fin 3 → g.shape.Sites → ℝ} {e b : ℝ}
+          {U : g.shape.Face → ℝ} {Q : g.shape.Sites → ℝ}, 0 ≤ e → (∀ t, 0 ≤ drag t) →
+            (∀ t, g.fluid t → ∀ x ∈ g.tile o t, |γ t - gap x| ≤ δ) →
+              g.IsDriven o device T (P t) (fun i => device.entering i v) P' δ U →
+              g.IsShallowSolve o device P' (fun x => gap x + d t x) (s t) (γ + drag) held pushes lag
+                δ e U Q →
+              (∏ a, g.h a) * ∑ x, (U - g.faceMean o fun a x => φ x a) x * lag x ≤
+                g.dragEnergy (g.halvesBeside drag) (U - g.faceMean o fun a x => φ x a) + b *
+                  √((∏ a, g.h a) * ∑ x, (U - g.faceMean o fun a x => φ x a) x ^ 2) →
+              (∏ a, g.h a) * ∑ x, (U - g.faceMean o fun a x => φ x a) x ^ 2 ≤
+                S * (ε + e ^ 2 + b ^ 2)) ∧
         ∀ {g : FluidGrid ℝ} {o : ℝ³} {held : g.shape.Face → ℝ} {P' : σ → ℝ}
           {p : κ → g.FluidSite → ℝ} {ζ : κ → ℝ} {pushes : Fin 3 → g.shape.Sites → ℝ}
           {γ : g.shape.Sites → ℝ} {r : κ → ℝ³} {e : ℝ} {U : g.shape.Face → ℝ}
@@ -247,40 +261,89 @@ theorem exists_shallow_lagged_error_le [TopologicalSpace X] [CompactSpace X] [De
     rw [Real.sqrt_lt' one_pos, one_pow, div_lt_one (by positivity)]
     linarith
   refine ⟨q, Real.sqrt_nonneg _, q_lt, 2 * F, by positivity, 4 * (1 + θ) / least, by positivity,
-    fun ε ε_pos => ?_⟩
+    16 * (1 + F) / least + 64 / least ^ 2, by positivity, fun ε ε_pos => ?_⟩
   obtain ⟨δ, δ_pos, Φ, family, near⟩ := solved (ε / 2) (half_pos ε_pos)
   refine ⟨min δ (least / 4), by positivity, Φ, family, fun t v passes v_near => ?_⟩
   obtain ⟨φ, φ_mem, test, close, energy⟩ := near t v passes (v_near.trans (min_le_left _ _))
-  refine ⟨φ, φ_mem, test, close.trans (half_le_self ε_pos.le), fun {g o held P' p ζ pushes γ r e U
-    Q} e_nonneg nonneg sum_le ζ_nonneg drag_le γ_near driven solve => ?_⟩
+  -- the energy of an error, whatever drives the solve
+  have shared {g : FluidGrid ℝ} {o : ℝ³} {held lag : g.shape.Face → ℝ} {P' : σ → ℝ}
+      {S γ : g.shape.Sites → ℝ} {pushes : Fin 3 → g.shape.Sites → ℝ} {e : ℝ}
+      {U : g.shape.Face → ℝ} {Q : g.shape.Sites → ℝ} (e_nonneg : 0 ≤ e) (S_nonneg : ∀ t, 0 ≤ S t)
+      (γ_near : ∀ t, g.fluid t → ∀ x ∈ g.tile o t, |γ t - gap x| ≤ min δ (least / 4))
+      (driven : g.IsDriven o device T (P t) (fun i => device.entering i v) P' (min δ (least / 4)) U)
+      (solve : g.IsShallowSolve o device P' (fun x => gap x + d t x) (s t) (γ + S) held pushes lag
+        (min δ (least / 4)) e U Q) :
+      least / 4 * g.size (U - g.faceMean o fun a x => φ x a) ^ 2 +
+        g.dragEnergy (g.halvesBeside S) (U - g.faceMean o fun a x => φ x a) ≤ ε / 2 + F * e ^ 2 +
+          (∏ a, g.h a) * ∑ x, (U - g.faceMean o fun a x => φ x a) x * lag x ∧
+      (∏ a, g.h a) * ∑ x, (U - g.faceMean o fun a x => φ x a) x ^ 2 ≤
+        2 * g.size (U - g.faceMean o fun a x => φ x a) ^ 2 := by
+    have h_pos := solve.h_pos
+    have V_pos : 0 < ∏ a, g.h a := Finset.prod_pos fun a _ => h_pos a
+    have γ_ge (t : g.shape.Sites) (fluid : g.fluid t) : 3 / 4 * least ≤ γ t := by
+      obtain ⟨x, x_mem⟩ : (g.tile o t).Nonempty := nonempty_of_measureReal_ne_zero (μ := volume)
+        (by rw [volume_tile h_pos]; exact V_pos.ne')
+      have one := (abs_le.mp ((γ_near t fluid x x_mem).trans (min_le_right _ _))).1
+      have two := (gap_mem x (solve.fills.inside t fluid x_mem)).1
+      linarith
+    have energy := energy e_nonneg (fun t fluid => add_nonneg (by linarith [γ_ge t fluid])
+      (S_nonneg t)) (driven.mono (min_le_left _ _)) ({ solve with
+        resists := fun t fluid x x_mem => by
+          rw [r₀_eq _ (solve.fills.inside t fluid x_mem)]
+          exact solve.resists t fluid x x_mem }.mono (min_le_left _ _))
+    set E := U - g.faceMean o fun a x => φ x a with E_def
+    have taken : 3 / 4 * least * g.size E ^ 2 + g.dragEnergy (g.halvesBeside S) E ≤
+        (∏ a, g.h a) * ∑ x, g.halvesBeside (γ + S) x * E x ^ 2 := by
+      have own := mul_size_sq_le h_pos γ_ge E
+      simp only [halvesBeside_add, add_mul, Finset.sum_add_distrib, mul_add]
+      exact add_le_add own le_rfl
+    change (∏ a, g.h a) * ∑ x, g.halvesBeside (γ + S) x * E x ^ 2 ≤ least / 2 * g.size E ^ 2 +
+      ε / 2 + F * e ^ 2 + (∏ a, g.h a) * ∑ x, E x * lag x at energy
+    refine ⟨by linarith, ?_⟩
+    exact solve.fills.sum_sq_le_size h_pos solve.wide fun x still => by
+      simp [E_def, faceMean, still, solve.idle x still]
+  refine ⟨φ, φ_mem, test, close.trans (half_le_self ε_pos.le), fun {g o held lag P' drag γ pushes e
+    b U Q} e_nonneg drag_nonneg γ_near driven solve work => ?_, fun {g o held P' p ζ pushes γ r e U
+      Q} e_nonneg nonneg sum_le ζ_nonneg drag_le γ_near driven solve => ?_⟩
+  · obtain ⟨energy, squares⟩ := shared e_nonneg drag_nonneg γ_near driven solve
+    have V_nonneg : 0 ≤ ∏ a, g.h a := Finset.prod_nonneg fun a _ => (solve.h_pos a).le
+    set Y := (∏ a, g.h a) * ∑ x, (U - g.faceMean o fun a x => φ x a) x ^ 2
+    have Y_nonneg : 0 ≤ Y := mul_nonneg V_nonneg (Finset.sum_nonneg fun x _ => sq_nonneg _)
+    have whole : √Y ^ 2 ≤ 8 / least * (ε + F * e ^ 2) + 8 / least * b * √Y := by
+      rw [Real.sq_sqrt Y_nonneg]
+      have := mul_le_mul_of_nonneg_left (energy.trans (add_le_add_right work _))
+        (by positivity : 0 ≤ 8 / least)
+      have same : 8 / least * (least / 4 * g.size (U - g.faceMean o fun a x => φ x a) ^ 2) =
+          2 * g.size (U - g.faceMean o fun a x => φ x a) ^ 2 := by
+        field_simp
+        ring
+      have rest : 0 ≤ 8 / least * (ε / 2) := by positivity
+      rw [mul_add, same] at this
+      linarith
+    have total := sq_le_of_le_add_mul whole
+    rw [Real.sq_sqrt Y_nonneg] at total
+    refine total.trans ?_
+    have one : 0 ≤ 16 / least * (F * (ε + b ^ 2) + e ^ 2 + b ^ 2) := by positivity
+    have two : 0 ≤ 64 / least ^ 2 * (ε + e ^ 2) := by positivity
+    have parts : (16 * (1 + F) / least + 64 / least ^ 2) * (ε + e ^ 2 + b ^ 2) =
+        2 * (8 / least * (ε + F * e ^ 2)) + (8 / least * b) ^ 2 +
+          16 / least * (F * (ε + b ^ 2) + e ^ 2 + b ^ 2) + 64 / least ^ 2 * (ε + e ^ 2) := by
+      field_simp
+      ring
+    linarith
   set V := ∏ a, g.h a
   have h_pos := solve.h_pos
   have V_pos : 0 < V := Finset.prod_pos fun a _ => h_pos a
   have m_pos : 0 < V * μ := mul_pos V_pos μ_pos
   set S := g.siteDrag p ζ (V * μ) with S_eq
   have S_nonneg := siteDrag_nonneg (g := g) nonneg ζ_nonneg m_pos
-  have γ_ge (t : g.shape.Sites) (fluid : g.fluid t) : 3 / 4 * least ≤ γ t := by
-    obtain ⟨x, x_mem⟩ : (g.tile o t).Nonempty := nonempty_of_measureReal_ne_zero (μ := volume)
-      (by rw [volume_tile h_pos]; exact V_pos.ne')
-    have one := (abs_le.mp ((γ_near t fluid x x_mem).trans (min_le_right _ _))).1
-    have two := (gap_mem x (solve.fills.inside t fluid x_mem)).1
-    linarith
-  have energy := energy e_nonneg (fun t fluid => add_nonneg (by linarith [γ_ge t fluid])
-    (S_nonneg t)) (driven.mono (min_le_left _ _)) ({ solve with
-      resists := fun t fluid x x_mem => by
-        rw [r₀_eq _ (solve.fills.inside t fluid x_mem)]
-        exact solve.resists t fluid x x_mem }.mono (min_le_left _ _))
+  obtain ⟨energy, squares⟩ := shared e_nonneg S_nonneg γ_near driven solve
   set E := U - g.faceMean o fun a x => φ x a with E_def
   set Y := V * ∑ x, g.halvesBeside S x * E x ^ 2 with Y_eq
   set Z := g.size E ^ 2
   set R := ∑ c, ζ c * ‖r c‖ ^ 2 / μ
-  change V * ∑ x, g.halvesBeside (γ + S) x * E x ^ 2 ≤ least / 2 * Z + ε / 2 + F * e ^ 2 +
+  change least / 4 * Z + Y ≤ ε / 2 + F * e ^ 2 +
     V * ∑ x, E x * g.halvesBeside (g.sitePush p ζ (V * μ) r x.1) x at energy
-  have taken : 3 / 4 * least * Z + Y ≤
-      V * ∑ x, g.halvesBeside (γ + S) x * E x ^ 2 := by
-    have own := mul_size_sq_le h_pos γ_ge E
-    simp only [halvesBeside_add, add_mul, Finset.sum_add_distrib, mul_add]
-    exact add_le_add own le_rfl
   have Y_le : Y ≤ D * Z := by
     have most := mul_size_sq_le h_pos (rough := fun t => D - S t) (least := 0)
       (fun t _ => sub_nonneg.mpr (drag_le t)) E
@@ -326,23 +389,7 @@ theorem exists_shallow_lagged_error_le [TopologicalSpace X] [CompactSpace X] [De
       simp only [θ]
       field_simp
     linarith
-  · have squares : V * ∑ x, E x ^ 2 ≤ 2 * Z := by
-      have energy : 0 ≤ V * ∑ x, g.halvesBeside 1 x * E x ^ 2 :=
-        mul_nonneg V_pos.le (Finset.sum_nonneg fun x _ => mul_nonneg
-          (halvesBeside_nonneg (fun _ _ => zero_le_one) x) (sq_nonneg _))
-      simp only [Z, size]
-      rw [Real.sq_sqrt energy, mul_left_comm]
-      refine mul_le_mul_of_nonneg_left ?_ V_pos.le
-      rw [Finset.mul_sum]
-      refine Finset.sum_le_sum fun x _ => ?_
-      by_cases carries : g.carries x
-      · have half := half_le_halvesBeside solve.wide (solve.fills.clear x carries)
-        have := mul_le_mul_of_nonneg_right half (sq_nonneg (E x))
-        linarith
-      · have still : g.carries x = false := by simpa using carries
-        have none : E x = 0 := by simp [E_def, faceMean, still, solve.idle x still]
-        simp [none]
-    rw [div_le_div_iff₀ (by positivity) (by positivity)]
+  · rw [div_le_div_iff₀ (by positivity) (by positivity)]
     have : V * (∑ x, E x ^ 2) * (1 + θ) ≤ 2 * Z * (1 + θ) :=
       mul_le_mul_of_nonneg_right squares (by positivity)
     refine this.trans ?_

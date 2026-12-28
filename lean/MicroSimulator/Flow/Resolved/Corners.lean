@@ -527,6 +527,23 @@ the walls take it counts half. -/
 noncomputable def errorEnergy (g : FluidGrid ℝ) (drag e : g.shape.Face → ℝ) : ℝ :=
   (∏ a, g.h a) * (e ⬝ᵥ g.A 0 *ᵥ e / 2 + ∑ x, drag x * e x ^ 2)
 
+/-- **What viscosity takes of velocities bounds them**, between walls at most `H` apart. -/
+theorem sum_sq_le_of_sheltered {g : FluidGrid ℝ} {H : ℝ}
+    (sheltered : ∃ a, g.IsSheltered a ∧ (g.shape.dim a + 1) * g.h a ≤ H) (h_pos : ∀ a, 0 < g.h a)
+    {v : g.shape.Face → ℝ} (idle : ∀ x, g.carries x = false → v x = 0) :
+    ∑ x, v x ^ 2 ≤ H ^ 2 * (v ⬝ᵥ g.A 0 *ᵥ v) := by
+  obtain ⟨a, sheltered, height⟩ := sheltered
+  have spacing := (h_pos a).le
+  have squares := FluidGrid.sum_sq_le (drag := 0) sheltered (h_pos a) (fun _ => le_rfl) idle
+  have E_nonneg : 0 ≤ v ⬝ᵥ g.A 0 *ᵥ v := by
+    rw [dotProduct_A]
+    refine add_nonneg (mul_nonneg (by norm_num) (Finset.sum_nonneg fun x _ =>
+      Finset.sum_nonneg fun y _ => mul_nonneg (w_nonneg x y) (sq_nonneg _)))
+        (Finset.sum_nonneg fun x _ => mul_nonneg (add_nonneg (hold_nonneg x) ?_) (sq_nonneg _))
+    simp [dragOn]
+  exact squares.trans
+    (mul_le_mul_of_nonneg_right (pow_le_pow_left₀ (by positivity) height 2) E_nonneg)
+
 /-- **The energy bounds the error in the mean square**, whatever the grid. -/
 theorem IsSolveOver.sum_sq_le {g : FluidGrid ℝ} {o : ℝ³} {d : ℝ³ → ℝ} {s : ℝ³ → ℝ³}
     {drag held : g.shape.Face → ℝ} {pushes : Fin 3 → g.shape.Sites → ℝ} {lag : g.shape.Face → ℝ}
@@ -534,21 +551,11 @@ theorem IsSolveOver.sum_sq_le {g : FluidGrid ℝ} {o : ℝ³} {d : ℝ³ → ℝ
     (solve : g.IsSolveOver o device axis P d s drag held pushes lag H δ e U Q)
     {v : g.shape.Face → ℝ} (idle : ∀ x, g.carries x = false → v x = 0) :
     (∏ a, g.h a) * ∑ x, v x ^ 2 ≤ 2 * H ^ 2 * g.errorEnergy drag v := by
-  obtain ⟨a, sheltered, height⟩ := solve.sheltered
   have V_nonneg : 0 ≤ ∏ a, g.h a := Finset.prod_nonneg fun a _ => (solve.h_pos a).le
-  have spacing := (solve.h_pos a).le
-  have squares := FluidGrid.sum_sq_le (drag := 0) sheltered (solve.h_pos a) (fun _ => le_rfl) idle
-  have E_nonneg : 0 ≤ v ⬝ᵥ g.A 0 *ᵥ v := by
-    rw [dotProduct_A]
-    refine add_nonneg (mul_nonneg (by norm_num) (Finset.sum_nonneg fun x _ =>
-      Finset.sum_nonneg fun y _ => mul_nonneg (w_nonneg x y) (sq_nonneg _)))
-        (Finset.sum_nonneg fun x _ => mul_nonneg (add_nonneg (hold_nonneg x) ?_) (sq_nonneg _))
-    simp [dragOn]
   have K_nonneg : 0 ≤ ∑ x, drag x * v x ^ 2 :=
     Finset.sum_nonneg fun x _ => mul_nonneg (solve.drag_nonneg x) (sq_nonneg _)
-  have taller := mul_le_mul_of_nonneg_right
-    (pow_le_pow_left₀ (by positivity) height 2) E_nonneg
-  have scaled := mul_le_mul_of_nonneg_left (squares.trans taller) V_nonneg
+  have scaled := mul_le_mul_of_nonneg_left
+    (sum_sq_le_of_sheltered solve.sheltered solve.h_pos idle) V_nonneg
   have rest : 0 ≤ 2 * H ^ 2 * ((∏ a, g.h a) * ∑ x, drag x * v x ^ 2) := by positivity
   unfold errorEnergy
   linarith

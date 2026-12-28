@@ -661,12 +661,13 @@ theorem exists_runs_near (hearing : Hearing cells) (apart : device.reservoirs.Ar
     (few : {i | (device.port i).Nonempty}.Finite) (closed : ∀ i, IsCompact (device.port i))
     (bounded : Bornology.IsBounded device.Ω) : ∃ P ≥ 0, ∃ ρ > 0, ∀ {axis : σ → Fin 3}
       {g : FluidGrid ℝ} {o : ℝ³} {held : ℕ → g.shape.Face → ℝ} {p : ℕ → J → g.FluidSite → ℝ}
-      {behind : g.FluidSite → Direction → Behind g.FluidSite σ} {H G R₀ α D₁ d Λ θ Δt : ℝ} {N : ℕ}
+      {behind : g.FluidSite → Direction → Behind g.FluidSite σ} {lag : ℕ}
+      {H G R₀ α D₁ d Λ θ Δt : ℝ} {N : ℕ}
       {fed : ℕ → J → ℝ³} {U : ℕ → g.shape.Face → ℝ} {Q : ℕ → g.shape.Sites → ℝ} {Z : ℕ → E}
       {hear : ℕ → C → κ → ℝ} {w : ℕ → C → g.FluidSite → ℝ} {m lam c : ℕ → κ → g.FluidSite → ℝ}
       {grid : ℕ → κ → TransportGrid g.FluidSite} {D : ℕ → κ → g.FluidSite → Direction → ℝ}
       {ℓ : ℕ → κ → σ → ℝ} {b : ℕ → κ → ℕ → ℝ} {over : ℕ → ℕ → ℝ},
-        cells.IsRun axis g o held p H G R₀ d Δt N fed U Q Z hear →
+        cells.IsRun axis g o held p lag H G R₀ d Δt N fed U Q Z hear →
           hearing.IsRun g o behind α D₁ d Λ θ Δt N U Z hear w m lam c grid D ℓ b over → d ≤ ρ →
           κ → ∀ n < N, (∀ i ≤ n, ‖Z i - cells.z (i * Δt)‖ ≤ cells.r) → ∀ {ψ : ℝ³ → ℝ³}
             (test : device.IsTestVelocity ψ) {A Y : ℝ}, (∀ x, ‖ψ x‖ ≤ A) →
@@ -678,8 +679,9 @@ theorem exists_runs_near (hearing : Hearing cells) (apart : device.reservoirs.Ar
                 device.inFluid (cells.u (n * Δt)).fst‖) := by
   obtain ⟨P, P_nonneg, ρ, ρ_pos, spill⟩ :=
     Device.exists_overflow_near apart few closed bounded
-  refine ⟨P, P_nonneg, ρ, ρ_pos, fun {axis g o held p behind H G R₀ α D₁ d Λ θ Δt N fed U Q Z hear w
-    m lam c grid D ℓ b over} run sound d_le k n n_lt near {ψ} test {A Y} pace_le pace j j_mem =>
+  refine ⟨P, P_nonneg, ρ, ρ_pos, fun {axis g o held p behind lag H G R₀ α D₁ d Λ θ Δt N fed U Q Z
+    hear w m lam c grid D ℓ b over} run sound d_le k n n_lt near {ψ} test {A Y} pace_le pace j
+      j_mem =>
       ?_⟩
   obtain ⟨P', laid, -⟩ := run.laid n n_lt.le
   refine (spill run.h_pos (run.h_le.trans d_le) laid sound.backs

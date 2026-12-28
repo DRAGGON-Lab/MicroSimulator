@@ -11,6 +11,7 @@ public import MicroSimulator.Coupling.Exchange.Lag
 public import MicroSimulator.Coupling.Exchange.LaggedFlow
 public import MicroSimulator.Coupling.Exchange.ShallowLag
 public import MicroSimulator.Coupling.Exchange.EitherFlow
+public import MicroSimulator.Coupling.Exchange.KeptSolve
 public import MicroSimulator.Coupling.Exchange.MadeBy
 public import MicroSimulator.Coupling.Exchange.Spread
 public import MicroSimulator.Coupling.Exchange.SpreadMeans
@@ -100,28 +101,29 @@ corners approaches what those of the model read, and `Exchange.SiteWeights` that
 which they do are near those of the model. `Exchange.Lag` bounds the work of what the cells do by a
 velocity of the solve before, and `Exchange.LaggedFlow` proves that a solve forgets a share of that
 error. `Exchange.ShallowLag` proves the same of the shallow solver, and `Exchange.EitherFlow` states
-the two as one. By these, `Colony.StirredFlow` proves that a colony converges together with a flow
-that it stirs around corners, and `Colony.SettledFlow` how soon the solves of such a run find what
-enters through each port. `Exchange.MadeBy` proves that what cells make of a signal and take up
-of it changes little in its amount with what decides it, and `Exchange.Spread` compares by amount
-what a grid holds with a field, whose means come back near it, `Exchange.SpreadMeans`.
-`Corners.Tight` proves that a field with a weak gradient is one of a signal's differences in a
-device whose fluid can be drawn off the walls, `Corners.DrawnIn`, and `Corners.SmoothFlux` that
-smooth fluxes come near every flux that balances there. By these, `Corners.SmoothCourse` finds a
-smooth course as near as desired to a signal at corners. `Corners.FaceDefect` bounds by how much the
-scheme misses such a course at the sides of the sites, `Corners.LatticeSides` finds what lies behind
-those sides, and `Corners.CourseStep` the errors of one of its steps against the course. One grid is
-fine for the course at all times, `Corners.FineCourse`. `Corners.Passing` compares what crosses the
-ports of a reservoir on a grid with what does so in the model, and `Corners.CoursePassing` does this
-for the course. The mean over a step of what drives the
-course, `Corners.CourseMean`, leaves a part of the balance that is small only in the sum over all
-steps, `Corners.Mismatch`. By these, `Corners.StepError` bounds the error of a step and
-`Corners.SignalError` that of a run. `Corners.Driven` finds in the weak equation of a signal the
-field that drives it. A run has a companion that is fed exactly what the signal is,
-`Corners.Companion`. The rest is the exchange of momentum and solute between cells and grid, the
-force of the cells on the flow, and, in `CrowdAround`, how crowded each cell is. `Colony.Hearing` is
-a colony that stirs a flow, with the signals that it makes and hears, and `Colony.HeardRun` bounds
-what a step of a run adds to their errors. `Colony.HeardConvergence` proves that the colony, its
-flow, and its signals converge together around corners, also where the levels at the ports are wrong
-in a few steps, by `Corners.Burst`.
+the two as one. `Exchange.KeptSolve` bounds a solve that has the drag of other cells. By these,
+`Colony.StirredFlow` proves that a colony converges together with a flow that it stirs around
+corners, and `Colony.SettledFlow` how soon the solves of such a run find what enters through each
+port. `Exchange.MadeBy` proves that what cells make of a signal and take up of it changes little in
+its amount with what decides it, and `Exchange.Spread` compares by amount what a grid holds with a
+field, whose means come back near it, `Exchange.SpreadMeans`. `Corners.Tight` proves that a field
+with a weak gradient is one of a signal's differences in a device whose fluid can be drawn off the
+walls, `Corners.DrawnIn`, and `Corners.SmoothFlux` that smooth fluxes come near every flux that
+balances there. By these, `Corners.SmoothCourse` finds a smooth course as near as desired to a
+signal at corners. `Corners.FaceDefect` bounds by how much the scheme misses such a course at the
+sides of the sites, `Corners.LatticeSides` finds what lies behind those sides, and
+`Corners.CourseStep` the errors of one of its steps against the course. One grid is fine for the
+course at all times, `Corners.FineCourse`. `Corners.Passing` compares what crosses the ports of a
+reservoir on a grid with what does so in the model, and `Corners.CoursePassing` does this for the
+course. The mean over a step of what drives the course, `Corners.CourseMean`, leaves a part of the
+balance that is small only in the sum over all steps, `Corners.Mismatch`. By these,
+`Corners.StepError` bounds the error of a step and `Corners.SignalError` that of a run.
+`Corners.Driven` finds in the weak equation of a signal the field that drives it. A run has a
+companion that is fed exactly what the signal is, `Corners.Companion`. The rest is the exchange of
+momentum and solute between cells and grid, the force of the cells on the flow, and, in
+`CrowdAround`, how crowded each cell is. `Colony.Hearing` is a colony that stirs a flow, with the
+signals that it makes and hears, and `Colony.HeardRun` bounds what a step of a run adds to their
+errors. `Colony.HeardConvergence` proves that the colony, its flow, and its signals converge
+together around corners, also where the levels at the ports are wrong in a few steps, by
+`Corners.Burst`.
 -/

@@ -255,6 +255,99 @@ theorem half_le_halvesBeside (wide : ∀ a, 0 < g.shape.dim a) {x : g.shape.Face
     simp only [own, Option.filter_some, fluid, ↓reduceIte, Option.elim_some, Pi.one_apply]
     linarith
 
+/-- **Velocities are no greater than twice their size**, by their squares, if there are none where
+the grid carries no flow. -/
+theorem Fills.sum_sq_le_size (fills : g.Fills o device P held) (h_pos : ∀ a, 0 < g.h a)
+    (wide : ∀ a, 0 < g.shape.dim a) {E : g.shape.Face → ℝ}
+    (idle : ∀ x, g.carries x = false → E x = 0) :
+    (∏ a, g.h a) * ∑ x, E x ^ 2 ≤ 2 * g.size E ^ 2 := by
+  have V_nonneg : 0 ≤ ∏ a, g.h a := Finset.prod_nonneg fun a _ => (h_pos a).le
+  have energy : 0 ≤ (∏ a, g.h a) * ∑ x, g.halvesBeside 1 x * E x ^ 2 :=
+    mul_nonneg V_nonneg (Finset.sum_nonneg fun x _ => mul_nonneg
+      (halvesBeside_nonneg (fun _ _ => zero_le_one) x) (sq_nonneg _))
+  rw [size, Real.sq_sqrt energy, mul_left_comm]
+  refine mul_le_mul_of_nonneg_left ?_ V_nonneg
+  rw [Finset.mul_sum]
+  refine Finset.sum_le_sum fun x _ => ?_
+  by_cases carries : g.carries x
+  · have := mul_le_mul_of_nonneg_right (half_le_halvesBeside wide (fills.clear x carries))
+      (sq_nonneg (E x))
+    linarith
+  · simp [idle x (by simpa using carries)]
+
+/-- On each site the squares of the means are no more than those of the velocity there. -/
+private theorem Fills.sum_faceMean_sq_le (fills : g.Fills o device P held) (h_pos : ∀ a, 0 < g.h a)
+    {φ : ℝ³ → ℝ³} (test : device.IsTestVelocity φ) {η : ℝ}
+    (steady : ∀ x y, dist x y ≤ ∑ a, g.h a → ‖φ x - φ y‖ ≤ η) {t : g.shape.Sites}
+    (fluid : g.fluid t) {x : ℝ³} (x_mem : x ∈ g.tile o t) {v : g.shape.Face → ℝ}
+    (v_eq : v = g.faceMean o fun a x => φ x a) :
+    ∑ a, (v ⟨a, g.shape.lowerFace a t⟩ ^ 2 + v ⟨a, g.shape.upperFace a t⟩ ^ 2) / 2 ≤
+      6 * (‖φ x‖ ^ 2 + η ^ 2) := by
+  have each (d : Direction) : v (g.sideOf t d) ^ 2 ≤ 2 * ‖φ x‖ ^ 2 + 2 * η ^ 2 := by
+    have near := fills.abs_sub_faceMean_le h_pos test steady fluid d x_mem
+    have own := PiLp.norm_apply_le (φ x) d.1
+    rw [← v_eq] at near
+    rw [Real.norm_eq_abs] at own
+    have one := pow_le_pow_left₀ (abs_nonneg _) near 2
+    have two := pow_le_pow_left₀ (abs_nonneg _) own 2
+    rw [sq_abs] at one two
+    linarith [sq_nonneg (2 * φ x d.1 - v (g.sideOf t d))]
+  refine (Finset.sum_le_card_nsmul _ _ (2 * ‖φ x‖ ^ 2 + 2 * η ^ 2) fun a _ => ?_).trans_eq ?_
+  · have low := each (a, false)
+    have high := each (a, true)
+    simp only [sideOf, ↓reduceIte, Bool.false_eq_true] at low high
+    linarith
+  · rw [Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
+    push_cast
+    ring
+
+/-- **The size of the means of a steady velocity** is bounded by the velocity in the mean square. -/
+theorem Fills.size_faceMean_sq_le (fills : g.Fills o device P held) (h_pos : ∀ a, 0 < g.h a)
+    (bounded : Bornology.IsBounded device.Ω) {φ : ℝ³ → ℝ³} (test : device.IsTestVelocity φ) {η : ℝ}
+    (steady : ∀ x y, dist x y ≤ ∑ a, g.h a → ‖φ x - φ y‖ ≤ η) :
+    g.size (g.faceMean o fun a x => φ x a) ^ 2 ≤
+      6 * ((∫ x in device.Ω, ‖φ x‖ ^ 2) + η ^ 2 * volume.real device.Ω) := by
+  obtain ⟨v, v_eq⟩ : ∃ v, v = g.faceMean o fun a x => φ x a := ⟨_, rfl⟩
+  have V_nonneg : 0 ≤ ∏ a, g.h a := Finset.prod_nonneg fun a _ => (h_pos a).le
+  have energy : 0 ≤ (∏ a, g.h a) * ∑ x, g.halvesBeside 1 x * v x ^ 2 :=
+    mul_nonneg V_nonneg (Finset.sum_nonneg fun x _ => mul_nonneg
+      (halvesBeside_nonneg (fun _ _ => zero_le_one) x) (sq_nonneg _))
+  have finite : volume device.Ω ≠ ⊤ := bounded.measure_lt_top.ne
+  have squares : IntegrableOn (fun x => ‖φ x‖ ^ 2) device.Ω :=
+    ((test.smooth.continuous.memLp_of_hasCompactSupport (p := 2)
+      test.compact).integrable_norm_pow two_ne_zero).integrableOn
+  have constant : IntegrableOn (fun _ : ℝ³ => η ^ 2) device.Ω := integrableOn_const finite
+  obtain ⟨f, f_eq⟩ : ∃ f : ℝ³ → ℝ, f = fun x => 6 * (‖φ x‖ ^ 2 + η ^ 2) := ⟨_, rfl⟩
+  have integrable : IntegrableOn f device.Ω := f_eq ▸ (squares.add constant).const_mul 6
+  have site (t : g.shape.Sites) (fluid : g.fluid t) :
+      (∏ a, g.h a) * ∑ a, (v ⟨a, g.shape.lowerFace a t⟩ ^ 2 +
+        v ⟨a, g.shape.upperFace a t⟩ ^ 2) / 2 ≤ ∫ x in g.tile o t, f x := by
+    obtain ⟨c, c_eq⟩ : ∃ c, c = ∑ a, (v ⟨a, g.shape.lowerFace a t⟩ ^ 2 +
+      v ⟨a, g.shape.upperFace a t⟩ ^ 2) / 2 := ⟨_, rfl⟩
+    have inside := fills.inside t fluid
+    have small : volume (g.tile o t) ≠ ⊤ :=
+      ((measure_mono inside).trans_lt bounded.measure_lt_top).ne
+    have least := setIntegral_mono_on (μ := volume) (f := fun _ => c) (g := f)
+      (integrableOn_const small) (integrable.mono_set inside) isOpen_boxRegion.measurableSet
+        fun x x_mem => by
+          rw [c_eq, f_eq]
+          exact fills.sum_faceMean_sq_le h_pos test steady fluid x_mem v_eq
+    rw [setIntegral_const, smul_eq_mul, volume_tile h_pos] at least
+    rwa [← c_eq]
+  have whole := sum_halvesBeside_mul (g := g) (fun _ => 1) fun x => v x ^ 2
+  simp only [Pi.one_apply, one_mul] at whole
+  have total : ∫ x in device.Ω, f x =
+      6 * ((∫ x in device.Ω, ‖φ x‖ ^ 2) + η ^ 2 * volume.real device.Ω) := by
+    rw [f_eq, integral_const_mul, integral_add squares constant, setIntegral_const, smul_eq_mul,
+      mul_comm (volume.real _)]
+  have tiles := integral_biUnion_finset (μ := volume) (f := f)
+    (Finset.univ.filter fun t => g.fluid t) (s := g.tile o)
+    (fun t _ => isOpen_boxRegion.measurableSet) (fun t _ t' _ other => disjoint_tile h_pos other)
+      fun t t_mem => integrable.mono_set (fills.inside t (Finset.mem_filter.mp t_mem).2)
+  rw [← v_eq, size, Real.sq_sqrt energy, whole, Finset.mul_sum, ← total,
+    ← setIntegral_congr_set fills.iUnion_tile_ae_eq, tiles]
+  exact Finset.sum_le_sum fun t t_mem => site t (Finset.mem_filter.mp t_mem).2
+
 /-- **The law of the solver** against other velocities: the resistance of the half sites does on
 them what the pressures of the ports and the pushes of the cells do, and what its own pressure does
 on the volume that they lose, but for the residual. -/

@@ -47,6 +47,13 @@ structure Record (start : model.State) (g : FluidGrid ℝ) where
   p : ℕ → Spot start → g.FluidSite → ℝ
   /-- the velocities that a solve is given for the cells -/
   fed : ℕ → Spot start → ℝ³
+  /-- the step from whose cells the drag and the push of a solve were last taken, or a negative
+  number if they are older than the run -/
+  took : ℕ → ℤ
+  /-- the drag of the cells that a solve has at each site -/
+  drag : ℕ → g.shape.Sites → ℝ
+  /-- their push that it has there -/
+  push : ℕ → Fin 3 → g.shape.Sites → ℝ
   /-- the velocities that it finds -/
   U : ℕ → g.shape.Face → ℝ
   /-- the pressures that it finds -/
@@ -126,18 +133,34 @@ noncomputable def spreads (record : Record start g)
     | .site j => faceShare (record.openAt n r i) (record.openAt n r j)
     | _ => record.openAt n r i
 
+/-- The drag of the cells of a step at each site, by which they slow the fluid. -/
+noncomputable def dragOf (record : Record start g) (n : ℕ) : g.shape.Sites → ℝ :=
+  g.siteDrag (record.p n) (fun c => dragAt c (record.Z n))
+    ((∏ a, g.h a) * (model.environment.viscosity : ℚ))
+
+/-- The push of the cells of a step at each site, by the velocities that its solve is given. -/
+noncomputable def pushOf (record : Record start g) (n : ℕ) : Fin 3 → g.shape.Sites → ℝ :=
+  g.sitePush (record.p n) (fun c => dragAt c (record.Z n))
+    ((∏ a, g.h a) * (model.environment.viscosity : ℚ)) (record.fed n)
+
 /-- **What a run has from before the step `n` is of a size of at most `G`**: the velocities that the
-solve of this step is given, and what the cells break down in the steps whose medium is older. -/
+solve of this step is given, what the cells break down in the steps whose medium is older, and the
+drag and the push in the solves that have those of an older step. -/
 structure IsGiven (record : Record start g) (n : ℕ) (G : ℝ) : Prop where
   /-- so are the velocities -/
   fed : ∀ c, ‖record.fed n c‖ ≤ G
   /-- so is the breakdown -/
   lam : ∀ i < record.N, record.was i < n → ∀ k x, record.lam i k x ≤ G
+  /-- so are the drag and the push -/
+  kept : ∀ i < record.N, record.took i < n → ∀ t, record.drag i t ∈ Set.Icc 0 G ∧
+    ∀ a, |record.push i a t| ≤ G
 
 /-- What has a bound has every greater one. -/
 theorem IsGiven.mono {record : Record start g} {n : ℕ} {G G' : ℝ} (given : record.IsGiven n G)
     (le : G ≤ G') : record.IsGiven n G' :=
-  ⟨fun c => (given.fed c).trans le, fun i i_lt older k x => (given.lam i i_lt older k x).trans le⟩
+  ⟨fun c => (given.fed c).trans le, fun i i_lt older k x => (given.lam i i_lt older k x).trans le,
+    fun i i_lt older t => (given.kept i i_lt older t).imp (fun mem => ⟨mem.1, mem.2.trans le⟩)
+      fun small a => (small a).trans le⟩
 
 /-- What a step leaves of the balance of a signal at a site. A reservoir holds its level through the
 step at the ports that open onto it. -/
@@ -166,6 +189,7 @@ steps of length `Δt`, and errors of at most `d`. At the step `n` the ports and 
 n`. What it has from before it begins is of a size of at most `G`. The medium around the cells,
 which is what they break down and how they slow what diffuses, is taken anew at least every `lag`
 steps. So it may be that of an earlier step, and in the first steps it may be older than the run.
+The same holds of the drag and the push of the cells in the solves, while the ports go on.
 What the cells do is known to `d` where their numbers and what they hear and read are of a size of
 at most `R`. The flow is solved once in each step, and not in the last state. There the cells hear
 the signals, by which an event may be due. -/
@@ -205,9 +229,13 @@ structure IsRunBy {start : model.State} {g : FluidGrid ℝ} (record : Record sta
   /-- the solve finds no flow where the grid carries none -/
   idle : ∀ n < record.N, ∀ x, g.carries x = false → record.U n x = 0
   /-- its forces balance but for a small residual -/
-  balance : ∀ n < record.N, g.Balances model.grip o (record.p n) (fun c => dragAt c (record.Z n))
-    ((∏ a, g.h a) * (model.environment.viscosity : ℚ)) (record.held n) (record.fed n) d (record.U n)
-      (record.Q n)
+  balance : ∀ n < record.N, g.Balances model.grip o (record.drag n) (record.push n)
+    (record.held n) d (record.U n) (record.Q n)
+  /-- the drag and the push in it are not much older than the step -/
+  tookLate : ∀ n < record.N, record.took n ≤ n ∧ n < record.took n + lag
+  /-- they are those of the cells of the step from which they are taken -/
+  resists : ∀ n < record.N, ∀ r : ℕ, record.took n = r → record.drag n = record.dragOf r ∧
+    record.push n = record.pushOf r
   /-- the fluid is hardly compressed -/
   leaks : ∀ n < record.N, g.leak (record.U n) (record.Q n) ≤ d
   /-- a step advances the cells by what they read and hear, in substeps where they push -/
@@ -318,7 +346,10 @@ theorem IsRunBy.take (run : IsRunBy record here o behind lag H G R α D₁ d Δt
     hears := fun n n_le => run.hears n (n_le.trans le)
     releases := fun n n_lt => run.releases n (n_lt.trans_le le)
     loses := fun n n_lt => run.loses n (n_lt.trans_le le)
-    starts := ⟨run.starts.fed, fun i i_lt => run.starts.lam i (i_lt.trans_le le)⟩
+    starts := ⟨run.starts.fed, fun i i_lt => run.starts.lam i (i_lt.trans_le le),
+      fun i i_lt => run.starts.kept i (i_lt.trans_le le)⟩
+    tookLate := fun n n_lt => run.tookLate n (n_lt.trans_le le)
+    resists := fun n n_lt => run.resists n (n_lt.trans_le le)
     taken := fun n n_lt => run.taken n (n_lt.trans_le le)
     around := fun n n_lt => run.around n (n_lt.trans_le le)
     v_nonneg := fun n n_lt => run.v_nonneg n (n_lt.trans_le le)
@@ -336,6 +367,9 @@ def Record.drop (record : Record start g) (m : ℕ) : Record start g where
   held n := record.held (m + n)
   p n := record.p (m + n)
   fed n := record.fed (m + n)
+  took n := record.took (m + n) - m
+  drag n := record.drag (m + n)
+  push n := record.push (m + n)
   U n := record.U (m + n)
   Q n := record.Q (m + n)
   Z n := record.Z (m + n)
@@ -377,7 +411,19 @@ theorem IsRunBy.drop (run : IsRunBy record here o behind lag H G R α D₁ d Δt
     starts := ⟨starts.fed, fun i i_lt older => starts.lam (m + i) (lt i_lt) (by
       have : record.was (m + i) - m < (0 : ℕ) := older
       push_cast at this
+      omega), fun i i_lt older => starts.kept (m + i) (lt i_lt) (by
+      have : record.took (m + i) - m < (0 : ℕ) := older
+      push_cast at this
       omega)⟩
+    tookLate := fun n n_lt => by
+      have := run.tookLate (m + n) (lt n_lt)
+      change record.took (m + n) - m ≤ n ∧ n < record.took (m + n) - m + lag
+      push_cast at this
+      omega
+    resists := fun n n_lt r took => run.resists (m + n) (lt n_lt) (m + r) (by
+      have : record.took (m + n) - m = r := took
+      push_cast
+      omega)
     taken := fun n n_lt => by
       have := run.taken (m + n) (lt n_lt)
       change record.was (m + n) - m ≤ n ∧ n < record.was (m + n) - m + lag

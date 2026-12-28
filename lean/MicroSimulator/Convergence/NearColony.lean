@@ -82,7 +82,7 @@ theorem IsRunBy.stirs (run : IsRunBy record here o behind lag H G R α D₁ d Δ
         (∀ i ∈ model.stating, model.device.entering i w.fst = broughtAt (here n).1 i) ∧
           ∀ i, |(((model.environment.viscosity : ℚ) : ℝ)⁻¹ • heldAt (here n).1) i -
             cells.P (n * Δt) i| ≤ δ)) :
-    cells.IsRun model.environment.device.portAxes g o record.held record.p H G R₀ d' Δt record.N
+    cells.IsRun model.environment.device.portAxes g o record.held record.p lag H G R₀ d' Δt record.N
       record.fed record.U record.Q record.Z record.hear := by
   have d_le' : d ≤ d' := by linarith
   have δ_le : δ ≤ d' := by linarith [run.Δt_pos, run.Δt_le]
@@ -138,13 +138,22 @@ theorem IsRunBy.stirs (run : IsRunBy record here o behind lag H G R α D₁ d Δ
       rw [give_eq]
       exact given
     idle := run.idle
-    balance := fun n n_le => by
-      have drags : (fun c => cells.ζ c (record.Z n)) =
-          fun c => dragAt (start := alike.state) c (record.Z n) := by
+    balance := fun n n_lt => by
+      have drags (r : ℕ) : (fun c => cells.ζ c (record.Z r)) =
+          fun c => dragAt (start := alike.state) c (record.Z r) := by
         rw [ζ_eq]
         exact funext fun c => (same.dragAt_eq _ c).symm
-      rw [drags, μ_eq, grip_eq]
-      exact (run.balance n n_le).mono d_le'
+      refine ⟨record.drag n, record.push n, grip_eq ▸ (run.balance n n_lt).mono d_le', ?_⟩
+      have late := run.tookLate n n_lt
+      rcases lt_or_ge (record.took n) 0 with before | since
+      · exact .inr ⟨by omega, run.starts.kept n n_lt (by exact_mod_cast before)⟩
+      obtain ⟨r, took⟩ := Int.eq_ofNat_of_zero_le since
+      obtain ⟨drag_eq, push_eq⟩ := run.resists n n_lt r took
+      refine .inl ⟨r, by omega, by omega, ?_, ?_⟩
+      · rw [drag_eq, drags, μ_eq]
+        rfl
+      · rw [push_eq, drags, μ_eq]
+        rfl
     leaks := fun n n_le => (run.leaks n n_le).trans d_le'
     moves := by
       rw [f_eq]
@@ -254,6 +263,12 @@ structure Alike.IsSized (alike : Alike limits reach start) (M B : ℝ) : Prop wh
   /-- nor are those by which it acts on the space around it -/
   arounds : ∀ (i : start.alive) (z : Number start → ℝ), ‖z‖ ≤ M → ∀ x ∈ closure model.device.Ω,
     |aroundAt (start := alike.state) i z x| ≤ B
+  /-- they drag on the fluid by no more -/
+  drags : ∀ (c : Spot start) (z : Number start → ℝ), ‖z‖ ≤ M →
+    dragAt (start := alike.state) c z ∈ Icc 0 B
+  /-- and by weights that are no greater -/
+  weights : ∀ (c : Spot start) (z : Number start → ℝ) x,
+    |(kernelAt (start := alike.state) c).w (rodAt (start := alike.state) c z) x| ≤ B
 
 /-- **The colonies near a given one have such a bound in common.** -/
 theorem Alike.exists_isSized (sound : model.isSound)
@@ -270,6 +285,12 @@ theorem Alike.exists_isSized (sound : model.isSound)
     (nearAt_follows (R := M) bounded i).2
   obtain ⟨U, U_nonneg, arounds⟩ := FollowsOn.exists_forall fun i : start.alive =>
     (aroundAt_follows (R := M) bounded i).2
+  obtain ⟨least, least_pos, drags_ge⟩ := exists_le_dragAt inRange M
+  choose Y' Y'_nonneg drags_le using fun c : Spot start => (IsLipschitzWithin.of_locallyLipschitz
+    (R := M) (locallyLipschitz_dragAt inRange c)).exists_le
+  let Y : ℝ := ∑ c, Y' c
+  have Y_nonneg : 0 ≤ Y := Finset.sum_nonneg fun c _ => Y'_nonneg c
+  obtain ⟨W', W'_nonneg, weights⟩ := exists_weightAt_le (start := start) bounded
   obtain ⟨L, takes_le⟩ := Alike.exists_takes_le inRange sound
     (fun alike => Weights.none alike.state model.device.volume) M
   let V (i : start.alive) : ℝ := Real.pi * (start.cell i).rest.r ^ 2 * |M| +
@@ -287,7 +308,7 @@ theorem Alike.exists_isSized (sound : model.isSound)
   have first : 0 ≤ n * (A₁ + 1) := by positivity
   have second : 0 ≤ n * (A₂ + 1) := by positivity
   have L_abs := abs_nonneg L
-  refine ⟨n * (A₁ + 1) + n * (A₂ + 1) + E + (W + U + |L|), by positivity, ?_⟩
+  refine ⟨n * (A₁ + 1) + n * (A₂ + 1) + E + (W + U + |L|) + (Y + W'), by positivity, ?_⟩
   filter_upwards [eventually_norm_sub_le (locallyLipschitz_givesOf sound).continuous
     (Alike.self inRange) M one_pos, eventually_norm_sub_le
       (locallyLipschitz_breaksOf sound).continuous (Alike.self inRange) M one_pos, takes_le]
@@ -301,7 +322,7 @@ theorem Alike.exists_isSized (sound : model.isSound)
       (by rw [nsmul_eq_mul, Finset.card_univ])
   refine ⟨fun k h z h_le z_le => ?_, fun k h z h_le z_le => ?_, fun k z z_le => ?_,
     fun k h z h_le z_le i hears => ?_, fun i z z_le x x_mem => ?_,
-    fun i z z_le x x_mem => ?_⟩
+    fun i z z_le x x_mem => ?_, fun c z z_le => ?_, fun c z x => ?_⟩
   · refine (total fun i => ?_).trans (by linarith : n * (A₁ + 1) ≤ _)
     have size : |givesOf (start := alike.state) (h, z) i k| ≤ A₁ + 1 :=
       entry (gives (h, z) (max_le h_le z_le)) (gives_le (h, z) (max_le h_le z_le)) i k
@@ -336,6 +357,19 @@ theorem Alike.exists_isSized (sound : model.isSound)
   · rw [same.nearAt_eq]
     exact ((nears i x x_mem z z z_le z_le).1).trans (by linarith)
   · exact ((arounds i x x_mem z z z_le z_le).1).trans (by linarith)
+  · rw [same.dragAt_eq z c]
+    refine ⟨?_, ((le_abs_self _).trans ((drags_le c z z_le).trans (Finset.single_le_sum
+      (f := Y') (fun c _ => Y'_nonneg c) (Finset.mem_univ c)))).trans (by linarith)⟩
+    rcases drags_ge c with none | ge
+    · exact (none z).ge
+    · exact least_pos.le.trans (ge z z_le)
+  · rw [same.kernelAt_eq z bounded c]
+    by_cases x_mem : x ∈ model.device.Ω
+    · obtain ⟨eq, le, -⟩ := weights c z
+      rw [eq x x_mem]
+      exact (le x (subset_closure x_mem)).trans (by linarith)
+    · rw [(kernelAt c).supported _ x x_mem, abs_zero]
+      positivity
 
 /-- **No concentration of a run becomes negative** in steps that are short enough, as long as the
 numbers of its cells and what they hear are of a size of at most `M`. -/
@@ -390,13 +424,52 @@ theorem IsRunBy.c_nonneg (run : IsRunBy record here o behind lag H G R α D₁ d
       (mul_le_mul_of_nonneg_right run.Δt_le (by positivity))).trans short
 
 /-- **What a run has from before a step has a bound**, if what it has from before it begins and what
-the solve of the step is given do, as long as the cells keep to a size. -/
-theorem IsRunBy.isGiven (run : IsRunBy record here o behind lag H G R α D₁ d Δt) {M B G' : ℝ}
+the solves up to it are given do, as long as the cells keep to a size. -/
+theorem IsRunBy.isGiven (run : IsRunBy record here o behind lag H G R α D₁ d Δt) {M B F G' : ℝ}
     (sized : alike.IsSized M B) (B_nonneg : 0 ≤ B) (d_le : d ≤ 1) {n : ℕ}
     (sofar : ∀ i < n, i ≤ record.N → ‖record.Z i‖ ≤ M ∧ ‖record.hear i‖ ≤ M)
-    (fed_le : ∀ c, ‖record.fed n c‖ ≤ G') (le : G ≤ G') (enough : 1 + B + B * B ≤ G') :
+    (fed_le : ∀ i ≤ n, ∀ c, ‖record.fed i c‖ ≤ F) (F_nonneg : 0 ≤ F)
+    (le : G ≤ G') (enough : 1 + B + B * B ≤ G')
+    (holds : (1 + F) * (1 + Fintype.card (Spot start) *
+      (B * (B + 1) / (model.environment.viscosity : ℚ))) ≤ G') :
     record.IsGiven n G' where
-  fed := fed_le
+  fed c := by
+    have : 0 ≤ Fintype.card (Spot start) * (B * (B + 1) / (model.environment.viscosity : ℚ)) := by
+      have := viscosity_pos model
+      positivity
+    refine (fed_le n le_rfl c).trans (le_trans ?_ holds)
+    have : 0 ≤ (1 + F) * (Fintype.card (Spot start) *
+      (B * (B + 1) / (model.environment.viscosity : ℚ))) := by positivity
+    linarith
+  kept i i_lt older t := by
+    rcases lt_or_ge (record.took i) 0 with before | since
+    · exact (run.starts.kept i i_lt (by exact_mod_cast before) t).imp
+        (fun mem => ⟨mem.1, mem.2.trans le⟩) fun small a => (small a).trans le
+    obtain ⟨r, took⟩ := Int.eq_ofNat_of_zero_le since
+    have r_le : r ≤ i := by
+      have := (run.tookLate i i_lt).1
+      omega
+    have r_lt := r_le.trans_lt i_lt
+    obtain ⟨z_le, -⟩ := sofar r (by omega) r_lt.le
+    obtain ⟨drag_eq, push_eq⟩ := run.resists i i_lt r took
+    have μ_pos := viscosity_pos model
+    have V_pos : 0 < ∏ a, g.h a := Finset.prod_pos fun a _ => run.h_pos a
+    have ζ_mem (c : Spot start) := sized.drags c _ z_le
+    have drag_le : record.dragOf r t ≤ Fintype.card (Spot start) *
+        (B * (B + 1) / (model.environment.viscosity : ℚ)) :=
+      FluidGrid.siteDrag_le V_pos μ_pos (by positivity)
+        (fun c t => (le_abs_self _).trans ((run.weighs r r_lt c).abs_le run.h_pos
+          (sized.weights c _) d_le t)) (fun c => (ζ_mem c).1) (fun c => (ζ_mem c).2) t
+    have drag_nonneg : 0 ≤ record.dragOf r t := FluidGrid.siteDrag_nonneg (run.p_nonneg r r_lt)
+      (fun c => (ζ_mem c).1) (mul_pos V_pos μ_pos) t
+    set Y : ℝ := Fintype.card (Spot start) * (B * (B + 1) / (model.environment.viscosity : ℚ))
+    have FY : 0 ≤ F * Y := mul_nonneg F_nonneg (drag_nonneg.trans drag_le)
+    rw [drag_eq, push_eq]
+    refine ⟨⟨drag_nonneg, by linarith⟩, fun a => (FluidGrid.abs_sitePush_le (mul_pos V_pos μ_pos)
+      (run.p_nonneg r r_lt) (fun c => (ζ_mem c).1) (fed_le r (by omega)) a t).trans ?_⟩
+    have := mul_le_mul_of_nonneg_left drag_le F_nonneg
+    change F * record.dragOf r t ≤ _
+    linarith
   lam i i_lt older k t := by
     rcases lt_or_ge (record.was i) 0 with before | since
     · exact (run.starts.lam i i_lt (by exact_mod_cast before) k t).trans le

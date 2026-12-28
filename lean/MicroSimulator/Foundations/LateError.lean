@@ -369,4 +369,75 @@ theorem exists_late_square_le {L K q T Θ A : ℝ} (L_nonneg : 0 ≤ L) (K_nonne
     simp only [K']
     linarith
 
+/-- **An error that is made anew from one a few steps back** stays below one that is made from that
+of the last step. The errors `e` keep the share `q < 1` of one from at most `lag + 1` steps before,
+and add what came in at that step. In the first `lag` steps they have only a bound. The errors that
+bound them keep a greater share `ρ < 1`, and count at most `C` times what comes in. -/
+theorem exists_lagged_bound {q : ℝ} (q_pos : 0 < q) (q_lt : q < 1) (lag : ℕ) :
+    ∃ ρ ≥ 0, ρ < 1 ∧ ∃ C ≥ 0, ∀ {A : ℝ} {w : ℕ → ℝ}, 0 ≤ A → (∀ n, 0 ≤ w n) →
+      ∃ a : ℕ → ℝ, (∀ n, 0 ≤ a n) ∧ a 0 = C * A ∧ (∀ n, a (n + 1) = ρ * a n + C * w n) ∧
+        ∀ {e : ℕ → ℝ} {n : ℕ}, (∀ i ≤ n, i < lag ∧ e i ≤ A ∨
+          ∃ r, r + 1 ≤ i ∧ i < r + 1 + lag ∧ e i ≤ q * e r + w r) → e n ≤ a n := by
+  let ρ : ℝ := 1 - (1 - q) / (lag + 1)
+  have part_pos : 0 < (1 - q) / (lag + 1) := div_pos (sub_pos.mpr q_lt) (by positivity)
+  have part_le : (1 - q) / (lag + 1) ≤ 1 - q :=
+    div_le_self (sub_pos.mpr q_lt).le (by linarith [(Nat.cast_nonneg lag : (0 : ℝ) ≤ lag)])
+  have ρ_ge : q ≤ ρ := by
+    simp only [ρ]
+    linarith
+  have ρ_lt : ρ < 1 := by
+    simp only [ρ]
+    linarith
+  have ρ_nonneg : 0 ≤ ρ := q_pos.le.trans ρ_ge
+  have keeps : q ≤ ρ ^ (lag + 1) := by
+    have bernoulli := one_add_mul_le_pow (a := -((1 - q) / (lag + 1))) (by linarith) (lag + 1)
+    refine le_trans ?_ (bernoulli.trans_eq (by simp only [ρ, sub_eq_add_neg]))
+    have whole : (lag + 1 : ℝ) * ((1 - q) / (lag + 1)) = 1 - q := by field_simp
+    push_cast
+    linarith
+  refine ⟨ρ, ρ_nonneg, ρ_lt, 1 / q, by positivity, fun {A w} A_nonneg w_nonneg => ?_⟩
+  let a : ℕ → ℝ := fun n => Nat.rec (1 / q * A) (fun n a => ρ * a + 1 / q * w n) n
+  have next (n : ℕ) : a (n + 1) = ρ * a n + 1 / q * w n := rfl
+  have a_nonneg (n : ℕ) : 0 ≤ a n := by
+    induction n with
+    | zero => exact (by positivity : 0 ≤ 1 / q * A)
+    | succ n before =>
+      have := w_nonneg n
+      rw [next]
+      positivity
+  have falls (r m : ℕ) : ρ ^ m * a r ≤ a (r + m) := by
+    induction m with
+    | zero => simp
+    | succ m before =>
+      have := mul_le_mul_of_nonneg_left before ρ_nonneg
+      have := w_nonneg (r + m)
+      have : 0 ≤ 1 / q * w (r + m) := by positivity
+      rw [← add_assoc, next, pow_succ']
+      linarith
+  -- over at most `lag + 1` steps they keep the share `q`
+  have share {m : ℕ} (m_le : m ≤ lag + 1) : q ≤ ρ ^ m :=
+    keeps.trans (pow_le_pow_of_le_one ρ_nonneg ρ_lt.le m_le)
+  refine ⟨a, a_nonneg, rfl, next, fun {e n} errors => ?_⟩
+  induction n using Nat.strong_induction_on with
+  | _ n before =>
+    rcases errors n le_rfl with ⟨n_lt, small⟩ | ⟨r, r_lt, n_lt, small⟩
+    · have kept := (mul_le_mul_of_nonneg_right (share (by omega : n ≤ lag + 1))
+        (a_nonneg 0)).trans (falls 0 n)
+      have first : q * a 0 = A := by
+        change q * (1 / q * A) = A
+        field_simp
+      rw [zero_add, first] at kept
+      exact small.trans kept
+    · have own := before r (by omega) fun i i_le => errors i (by omega)
+      obtain ⟨m, rfl⟩ : ∃ m, n = r + 1 + m := ⟨n - (r + 1), by omega⟩
+      have kept := falls (r + 1) m
+      rw [next, mul_add, ← mul_assoc, ← pow_succ] at kept
+      have old := mul_le_mul_of_nonneg_right (share (by omega : m + 1 ≤ lag + 1)) (a_nonneg r)
+      have new : w r ≤ ρ ^ m * (1 / q * w r) := by
+        have := mul_le_mul_of_nonneg_right (share (by omega : m ≤ lag + 1))
+          (mul_nonneg (by positivity : 0 ≤ 1 / q) (w_nonneg r))
+        rwa [← mul_assoc, mul_one_div_cancel q_pos.ne', one_mul] at this
+      have := mul_le_mul_of_nonneg_left own q_pos.le
+      linarith
+
 end MicroSimulator
