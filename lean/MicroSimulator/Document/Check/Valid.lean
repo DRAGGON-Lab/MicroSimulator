@@ -1024,11 +1024,14 @@ def capped (cap : ℚ≥0) : Model :=
   { model with strain := fun s =>
       { model.strain s with lengthCap := some ((model.strain s).lengthCap.getD cap) } }
 
-/-- **The model that the check looks at.** Where all cells divide in time, none is ever longer than
-some number, and growth may take it for no longer than that. The check does not ask for the number,
-so it takes zero. -/
-def bounded : Model :=
-  { model with strain := if model.dividesInTime then (model.capped 0).strain else model.strain }
+/-- **The model with a cap where all cells divide in time.** None of them is then ever longer than
+some number, and growth may take it for no longer than that. -/
+def within (cap : ℚ≥0) : Model :=
+  { model with strain := if model.dividesInTime then (model.capped cap).strain else model.strain }
+
+/-- **The model that the check looks at.** The check does not ask how long cells may be, so it takes
+zero. -/
+def bounded : Model := model.within 0
 
 /-- **The check of a document.** Its assigned species have values, its device can be built, and the
 document in which both are written out is covered, and the one that the check looks at is sound. -/

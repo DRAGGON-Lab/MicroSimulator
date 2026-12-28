@@ -185,6 +185,39 @@ theorem IsShort.eventually (short : IsShort Λ start) :
   obtain ⟨r_lt, D_lt, l_lt⟩ := all i grows
   exact ⟨r_lt.le, D_lt.le, l_lt.le⟩
 
+/-- **Every start has numbers for its ceiling and its cap**, and any greater ones serve. -/
+theorem exists_isShort {Λ₀ : ℝ} (ceilings : ∀ Λ ≥ Λ₀, model.IsCeiling Λ) (start : model.State) :
+    ∃ Λ, IsShort Λ start ∧ model.IsCeiling Λ ∧ model.IsCeiling (Λ + 1) ∧
+      ∃ cap : ℚ≥0, Λ + 1 ≤ cap := by
+  let sizes : ℝ := ∑ i, (2 * (start.cell i).rest.r + |(start.cell i).mark.divisionLength| +
+    (start.cell i).pressed.l)
+  have part_nonneg (i : start.alive) : 0 ≤ 2 * (start.cell i).rest.r +
+      |(start.cell i).mark.divisionLength| + (start.cell i).pressed.l :=
+    add_nonneg (add_nonneg (mul_nonneg zero_le_two (start.cell i).rest.r_pos.le) (abs_nonneg _))
+      (start.cell i).pressed.l_nonneg
+  have within (i : start.alive) := Finset.single_le_sum (fun i _ => part_nonneg i)
+    (Finset.mem_univ i)
+  obtain ⟨n, n_ge⟩ := exists_nat_ge (max Λ₀ sizes + 1)
+  refine ⟨max Λ₀ sizes, fun i _ => ?_, ceilings _ (le_max_left _ _),
+    ceilings _ ((le_max_left _ _).trans (lt_add_one _).le), n, by simpa using n_ge⟩
+  have r_pos := (start.cell i).rest.r_pos
+  have l_nonneg := (start.cell i).pressed.l_nonneg
+  have D_le := le_abs_self (start.cell i).mark.divisionLength
+  have D_nonneg := abs_nonneg (start.cell i).mark.divisionLength
+  have le := (within i).trans (le_max_right Λ₀ sizes)
+  exact ⟨by linarith, by linarith, by linarith⟩
+
+/-- **A history that crosses cleanly does so with a cap** that has room above the ceiling. -/
+theorem crossesCleanly_capped (divides : model.dividesInTime) (ceiling : model.IsCeiling Λ)
+    (le : Λ + 1 ≤ cap) (short : IsShort Λ start) {N : ℕ} {stretch : ℕ → model.Stretch}
+    (history : model.coupled.IsHistory draws start T N stretch)
+    (clean : model.coupled.CrossesCleanly draws N stretch) :
+    (model.capped cap).coupled.CrossesCleanly draws N stretch := by
+  have along := IsShort.run divides ceiling short history.toIsRun
+  rw [coupled_capped]
+  exact (agreesFrom_capped ceiling le).crossesCleanly
+    (fun j j_lt => along j j_lt.le _ ⟨history.length_nonneg j j_lt.le, le_rfl⟩) clean
+
 /-- **A document whose cells all divide in time is well-posed if those with a cap are.** -/
 theorem isWellPosed_of_capped (divides : model.dividesInTime)
     (shares : ∃ ρ : ℝ, 0 ≤ ρ ∧ ρ < 1 ∧ ∀ s u,
@@ -192,26 +225,7 @@ theorem isWellPosed_of_capped (divides : model.dividesInTime)
     (wellPosed : ∀ cap, (model.capped cap).coupled.IsWellPosed (model.capped cap).starts) :
     model.coupled.IsWellPosed model.starts := by
   obtain ⟨Λ₀, ceilings⟩ := exists_isCeiling divides shares
-  -- the numbers for a start
-  have chosen (start : model.State) : ∃ Λ, IsShort Λ start ∧ model.IsCeiling Λ ∧
-      model.IsCeiling (Λ + 1) ∧ ∃ cap : ℚ≥0, Λ + 1 ≤ cap := by
-    let sizes : ℝ := ∑ i, (2 * (start.cell i).rest.r + |(start.cell i).mark.divisionLength| +
-      (start.cell i).pressed.l)
-    have part_nonneg (i : start.alive) : 0 ≤ 2 * (start.cell i).rest.r +
-        |(start.cell i).mark.divisionLength| + (start.cell i).pressed.l :=
-      add_nonneg (add_nonneg (mul_nonneg zero_le_two (start.cell i).rest.r_pos.le) (abs_nonneg _))
-        (start.cell i).pressed.l_nonneg
-    have within (i : start.alive) := Finset.single_le_sum (fun i _ => part_nonneg i)
-      (Finset.mem_univ i)
-    obtain ⟨n, n_ge⟩ := exists_nat_ge (max Λ₀ sizes + 1)
-    refine ⟨max Λ₀ sizes, fun i _ => ?_, ceilings _ (le_max_left _ _),
-      ceilings _ ((le_max_left _ _).trans (lt_add_one _).le), n, by simpa using n_ge⟩
-    have r_pos := (start.cell i).rest.r_pos
-    have l_nonneg := (start.cell i).pressed.l_nonneg
-    have D_le := le_abs_self (start.cell i).mark.divisionLength
-    have D_nonneg := abs_nonneg (start.cell i).mark.divisionLength
-    have le := (within i).trans (le_max_right Λ₀ sizes)
-    exact ⟨by linarith, by linarith, by linarith⟩
+  have chosen (start : model.State) := exists_isShort ceilings start
   have starts_eq (cap : ℚ≥0) : (model.capped cap).starts = model.starts :=
     starts_capped cap
   constructor
@@ -232,12 +246,8 @@ theorem isWellPosed_of_capped (divides : model.dividesInTime)
     obtain ⟨Λ, short, ceiling, ceiling', cap, le⟩ := chosen start
     filter_upwards [(wellPosed cap).continuous start ((starts_eq cap).symm ▸ allowed)]
       with draws depends T later N stretch history clean U U_mem
-    have along := IsShort.run divides ceiling short history.toIsRun
     have history' := (isHistory_capped divides ceiling (by linarith) short).mpr history
-    have clean' : (model.capped cap).coupled.CrossesCleanly draws N stretch := by
-      rw [coupled_capped]
-      exact (agreesFrom_capped ceiling le).crossesCleanly
-        (fun j j_lt => along j j_lt.le _ ⟨history.length_nonneg j j_lt.le, le_rfl⟩) clean
+    have clean' := crossesCleanly_capped divides ceiling le short history clean
     have nearby := depends T later N stretch history' clean' U U_mem
     rw [starts_eq] at nearby
     filter_upwards [nearby, nhdsWithin_le_nhds short.eventually] with near ⟨reached, all⟩ short'

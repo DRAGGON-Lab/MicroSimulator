@@ -22,6 +22,7 @@ public import MicroSimulator.Convergence.Leg
 public import MicroSimulator.Convergence.Events
 public import MicroSimulator.Convergence.Distribution
 public import MicroSimulator.Convergence.Rounding
+public import MicroSimulator.Convergence.Theorem
 
 /-!
 # Convergence
@@ -60,7 +61,8 @@ events, and `Leg` follows a run from one event to the next. `Events` puts the st
 The runs of a document approach its history through any number of events, if this is clean,
 `Model.Runs.exists_near`. `Distribution` concludes that what is expected of the runs approaches what
 is expected of the model, `Model.Runs.tendsto_integral`, also for runs that draw in every step
-whether an event happens.
+whether an event happens. `Theorem` says so of every document that passes the check, with nothing
+asked of it besides, `everyValidModelConverges`.
 
 The errors of the solves are among those that have to go to zero. `Rounding` bounds what is left of
 them where the numbers of a run are stored to a fixed number of digits, and so how fine a grid and
