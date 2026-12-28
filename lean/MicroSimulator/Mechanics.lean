@@ -39,6 +39,7 @@ public import MicroSimulator.Mechanics.Links
 public import MicroSimulator.Mechanics.PushedCell
 public import MicroSimulator.Mechanics.PushedColony
 public import MicroSimulator.Mechanics.SpringRows
+public import MicroSimulator.Mechanics.NearRate
 public import MicroSimulator.Mechanics.Swimming
 
 /-!

@@ -549,7 +549,7 @@ private theorem sum_axes (F : ℝ³) :
   fin_cases i <;> simp [Fin.sum_univ_three]
 
 /-- What the links of a cell do, as sums over its poles. -/
-private theorem pull_eq (links : LinkLaw) (n : Bool → ℕ) (a : Bool → ℝ³) (x : RodPlace ℝ³) :
+theorem pull_eq (links : LinkLaw) (n : Bool → ℕ) (a : Bool → ℝ³) (x : RodPlace ℝ³) :
     links.pull n a x = (∑ up, (n up : ℝ) • links.force (a up) x up,
       ∑ up, (poleSide up * (x.2.2.1 / 2)) • (n up : ℝ) • links.force (a up) x up,
       ∑ up, -(1 / 2 * (poleSide up * ⟪(n up : ℝ) • links.force (a up) x up, x.2.1⟫))) := by
