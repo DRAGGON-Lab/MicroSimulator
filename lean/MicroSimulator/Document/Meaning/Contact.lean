@@ -54,11 +54,11 @@ noncomputable def pointOf (x : Fin 3 → ℚ) : ℝ³ := WithLp.toLp 2 fun i => 
 /-- **A round wall** of stiffness `k` and radius `W` about `o` with the cells inside, for the part
 of a vector that reaches `across` it. -/
 noncomputable def Surface.round (k W : ℝ) (o : ℝ³) (across : ℝ³ →L[ℝ] ℝ³) : Surface :=
-  .ofEnds (roundPush k W o across) (roundGap W o across)
+  .ofEnds (roundPush k W o across) (roundTouch k W o across)
 
 /-- **A flat wall** of stiffness `k` through `o`, whose normal points to the cells. -/
 noncomputable def Surface.flat (k : ℝ) (o normal : ℝ³) : Surface :=
-  .ofEnds (planePush k o (‖normal‖⁻¹ • normal)) (planeGap o (‖normal‖⁻¹ • normal))
+  .ofEnds (planePush k o (‖normal‖⁻¹ • normal)) (planeTouch k o (‖normal‖⁻¹ • normal))
 
 /-- The unit vector along an axis, or against it. -/
 noncomputable def axisVector (i : Fin 3) (sign : ℝ) : ℝ³ := EuclideanSpace.single i sign
@@ -132,6 +132,40 @@ theorem isRegular_surfaces {thin thick : ℝ} (thin_pos : 0 < thin) (wall : Wall
   · exact mem ▸ Surface.isRegular_ofObstacle thin_pos _
   · rcases mem with rfl | rfl | rfl
     · exact round _ _ (fits _ rfl)
+    · exact flat _ _
+    · exact flat _ _
+
+/-- **A flat wall is made of its contacts** with a cell, for a normal of any length. -/
+theorem isMadeOfTouches_flat {thin thick : ℝ} (thin_pos : 0 < thin) {k : ℝ} (k_pos : 0 < k)
+    (o normal : ℝ³) : (Surface.flat k o normal).IsMadeOfTouches thin thick := by
+  have direction : ‖‖normal‖⁻¹ • normal‖ ≤ 1 := by
+    rw [norm_smul, norm_inv, norm_norm]
+    exact inv_mul_le_one
+  exact Surface.isMadeOfTouches_ofEnds (fun _ _ => rfl)
+    (fun _ _ _ => force_planeTouch k_pos.le) (fun _ _ => rfl)
+      (fun _ _ _ => isSound_planeTouch k_pos direction) (isSteady_planeGap thin_pos _ _)
+
+/-- **The surfaces of a wall are made of their contacts** with a cell. -/
+theorem isMadeOfTouches_surfaces {thin thick : ℝ} (thin_pos : 0 < thin) (wall : Wall) :
+    ∀ surface ∈ wall.surfaces k, surface.IsMadeOfTouches thin thick := by
+  have k_pos : (0 : ℝ) < (k : ℚ) := Rat.cast_pos.mpr k.2
+  have flat := isMadeOfTouches_flat (thick := thick) thin_pos k_pos
+  have round (o : ℝ³) (across : ℝ³ →L[ℝ] ℝ³) (W : ℝ) :
+      (Surface.round (k : ℚ) W o across).IsMadeOfTouches thin thick :=
+    Surface.isMadeOfTouches_ofEnds (fun _ _ => rfl)
+      (fun _ _ _ => force_roundTouch k_pos.le) (fun _ _ => rfl)
+      (fun _ _ _ => isSound_roundTouch k_pos) (isSteady_roundGap thin_pos _ _ _)
+  intro surface mem
+  rcases wall with _ | ⟨_, _, _ | _⟩ | ⟨_, _, _ | _⟩ | ⟨_, _, _, _ | _⟩ <;>
+    simp only [surfaces, List.mem_flatMap, List.mem_cons, List.not_mem_nil, or_false] at mem
+  · exact mem ▸ flat _ _
+  · exact mem ▸ Surface.isMadeOfTouches_ofObstacle thin_pos k_pos
+  · exact mem ▸ round _ _ _
+  · exact mem ▸ Surface.isMadeOfTouches_ofObstacle thin_pos k_pos
+  · obtain ⟨_, _, rfl | rfl⟩ := mem <;> exact flat _ _
+  · exact mem ▸ Surface.isMadeOfTouches_ofObstacle thin_pos k_pos
+  · rcases mem with rfl | rfl | rfl
+    · exact round _ _ _
     · exact flat _ _
     · exact flat _ _
 
@@ -250,6 +284,21 @@ theorem isRegular_contacts {thin thick : ℝ} (thin_pos : 0 < thin)
         (isSteady_planeGap thin_pos _ _)
     · obtain ⟨wall, wall_mem, mem⟩ := List.mem_flatMap.mp mem
       exact wall.isRegular_surfaces thin_pos (fits wall wall_mem) surface mem
+  · simp [Contacts.none] at mem
+
+/-- **What pushes in a model is made of contacts.** -/
+theorem isMadeOfTouches_contacts {thin thick : ℝ} (thin_pos : 0 < thin) :
+    ∀ surface ∈ model.contacts.surfaces, surface.IsMadeOfTouches thin thick := by
+  intro surface mem
+  unfold contacts at mem
+  split_ifs at mem
+  · dsimp only at mem
+    split at mem
+    · simp only [List.mem_cons, List.not_mem_nil, or_false] at mem
+      exact mem ▸ Wall.isMadeOfTouches_flat thin_pos
+        (Rat.cast_pos.mpr model.mechanics.wallStiffness.2) _ _
+    · obtain ⟨wall, _, mem⟩ := List.mem_flatMap.mp mem
+      exact wall.isMadeOfTouches_surfaces thin_pos surface mem
   · simp [Contacts.none] at mem
 
 /-- **The response to a load has no jump.** -/

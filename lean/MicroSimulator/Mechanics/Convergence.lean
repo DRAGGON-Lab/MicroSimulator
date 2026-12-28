@@ -16,9 +16,8 @@ changes them.
 
 Two facts carry the proof. The forces of a short substep are near those of springs
 (`Contact.Problem.ShortStep`), which are the forces of the model: `isSprings_of` gives the springs
-in closed form, and `PairLaw.contactForce_eq` shows that the force of a contact in the model is that
-of such a spring. And a method that advances a quantity at nearly its rate stays near it
-(`Foundations.OneStep`).
+in closed form, and `Mechanics.SpringRows` shows that they push a colony as the model says. And a
+method that advances a quantity at nearly its rate stays near it (`Foundations.OneStep`).
 
 The rows are those of all contacts that the cells may make. One whose gap is open has a spring that
 does not push, so a run may leave out any row that stays open.
@@ -86,49 +85,6 @@ theorem isSprings_of {s φ : ι ⊕ l × Fin 3 → ℝ} {c : l → ℝ}
 
 end Springs
 
-/-- **The force of a contact between two cells is that of a spring** that pushes with its overlap
-times `k` and pulls at most with the hold at its gap, along the unit vector between its points, for
-the share `w` of a full contact. A row scaled by `√w` exerts it, as `scaled_row_force` says. -/
-theorem PairLaw.contactForce_eq {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
-    (law : PairLaw) {q : RodPlace E × RodPlace E} (fades : 0 < PairLaw.fade q) (side : ℝ) :
-    let v := law.between q side
-    let φ := ‖v‖ - PairLaw.width q
-    law.contactForce q side = (law.share q * min 1 (‖v‖ / PairLaw.fade q) *
-      max (-(law.k * φ)) (-max 0 (law.hold *
-        min 1 ((law.reach - φ) * (law.reach - law.hold * law.k⁻¹)⁻¹)))) • ‖v‖⁻¹ • v := by
-  intro v φ
-  rcases eq_or_ne v 0 with zero | apart
-  · have between : law.between q side = 0 := zero
-    simp [contactForce, pushForce, pullForce, push, draw, between, zero]
-  have length_pos : 0 < ‖v‖ := norm_pos_iff.mpr apart
-  have factor : (max ‖v‖ (fade q))⁻¹ = min 1 (‖v‖ / fade q) * ‖v‖⁻¹ := by
-    rcases le_total ‖v‖ (fade q) with near | far
-    · rw [max_eq_right near, min_eq_right ((div_le_one fades).mpr near)]
-      field_simp
-    · rw [max_eq_left far, min_eq_left ((one_le_div fades).mpr far), one_mul]
-  have parts : law.k * max 0 (width q - ‖v‖) - law.pull φ =
-      max (-(law.k * φ)) (-max 0 (law.hold *
-        min 1 ((law.reach - φ) * (law.reach - law.hold * law.k⁻¹)⁻¹))) := by
-    have flip : width q - ‖v‖ = -φ := (neg_sub _ _).symm
-    set H := law.hold * min 1 ((law.reach - φ) * (law.reach - law.hold * law.k⁻¹)⁻¹)
-    have k_nonneg := law.k_nonneg
-    rw [flip, pull]
-    rcases le_total φ 0 with closed | opened
-    · have pushed : law.k * φ ≤ 0 := mul_nonpos_of_nonneg_of_nonpos k_nonneg closed
-      rw [max_eq_right (by linarith : 0 ≤ -φ), max_eq_left ((min_le_left _ _).trans pushed),
-        max_eq_left (by linarith [le_max_left 0 H])]
-      ring
-    · have pulled : 0 ≤ law.k * φ := mul_nonneg k_nonneg opened
-      rw [max_eq_left (by linarith : -φ ≤ 0), mul_zero, zero_sub, max_neg_neg]
-      congr 1
-      rcases le_total 0 H with holds | none
-      · rw [max_eq_right holds, max_eq_right (le_min pulled holds)]
-      · rw [max_eq_left none, min_eq_right pulled, max_eq_left ((min_le_right _ _).trans none)]
-  change law.share q • law.push q v - law.share q • law.draw q v = _
-  rw [push, draw, ← smul_sub, ← sub_smul, ← sub_mul, parts, factor, smul_smul, smul_smul]
-  congr 1
-  ring
-
 /-- **The implicit step of the compression** goes at nearly the rate of the model where the step
 `Δt` is short beside the delay `τ`. -/
 theorem abs_yielding_sub_le {L C F K τ Δt : ℝ} (L_pos : 0 < L) (K_pos : 0 < K) (τ_pos : 0 < τ)
@@ -144,6 +100,18 @@ theorem abs_yielding_sub_le {L C F K τ Δt : ℝ} (L_pos : 0 < L) (K_pos : 0 < 
   rw [same, abs_mul, abs_neg, abs_of_nonneg (by positivity)]
   gcongr
   linarith
+
+/-- A torque is at most the product of the arm and the force. -/
+theorem norm_torqueOf_le (a b : ℝ³) : ‖torqueOf a b‖ ≤ ‖a‖ * ‖b‖ := by
+  refine abs_le_of_sq_le_sq' ?_ (by positivity) |>.2
+  have lagrange : ‖torqueOf a b‖ ^ 2 = (‖a‖ * ‖b‖) ^ 2 - ⟪a, b⟫ ^ 2 := by
+    rw [mul_pow]
+    simp only [EuclideanSpace.norm_sq_eq, Real.norm_eq_abs, sq_abs, torqueOf, PiLp.inner_apply,
+      RCLike.inner_apply, conj_trivial, Fin.sum_univ_three, cross_apply,
+      Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
+    ring
+  rw [lagrange]
+  linarith [sq_nonneg ⟪a, b⟫]
 
 /-! ### A run of substeps -/
 
@@ -190,18 +158,6 @@ structure IsSubstepped (f : ℝ → Places κ → Places κ) (x : ℝ → Places
   /-- the substep moves the cells as its multipliers say, a turn to first order -/
   moves : ∀ n < N, ‖X (n + 1) - X n - (colony n).h • (colony n).rates (g n)
     (fun b => (X n b).2.1)‖ ≤ (colony n).h * d
-
-/-- A torque is at most the product of the arm and the force. -/
-private theorem norm_torqueOf_le (a b : ℝ³) : ‖torqueOf a b‖ ≤ ‖a‖ * ‖b‖ := by
-  refine abs_le_of_sq_le_sq' ?_ (by positivity) |>.2
-  have lagrange : ‖torqueOf a b‖ ^ 2 = (‖a‖ * ‖b‖) ^ 2 - ⟪a, b⟫ ^ 2 := by
-    rw [mul_pow]
-    simp only [EuclideanSpace.norm_sq_eq, Real.norm_eq_abs, sq_abs, torqueOf, PiLp.inner_apply,
-      RCLike.inner_apply, conj_trivial, Fin.sum_univ_three, cross_apply,
-      Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
-    ring
-  rw [lagrange]
-  linarith [sq_nonneg ⟪a, b⟫]
 
 variable {f : ℝ → Places κ → Places κ} {x : ℝ → Places κ} {T r A c₀ d : ℝ} {N : ℕ} {t : ℕ → ℝ}
   {X : ℕ → Places κ} {colony : ℕ → Colony ι l κ} {g : ℕ → ι ⊕ l × Fin 3 → ℝ}

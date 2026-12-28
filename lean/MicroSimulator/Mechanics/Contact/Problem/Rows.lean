@@ -251,11 +251,11 @@ ahead of the first along the axis. -/
 noncomputable def jointRow {κ : Type*} [DecidableEq κ] (cell next : κ) (p p' : ℝ³) (L L' : ℝ)
     (axis : Fin 3) (offset compliance : ℝ) (compliance_nonneg : 0 ≤ compliance) :
     ContactRow κ where
-  force b := if b = cell then -EuclideanSpace.single axis 1 else
+  force b := (if b = cell then -EuclideanSpace.single axis 1 else 0) +
     if b = next then EuclideanSpace.single axis 1 else 0
-  torque b := if b = cell then torqueOf ((L / 2) • p) (-EuclideanSpace.single axis 1) else
+  torque b := (if b = cell then torqueOf ((L / 2) • p) (-EuclideanSpace.single axis 1) else 0) +
     if b = next then torqueOf (-(L' / 2) • p') (EuclideanSpace.single axis 1) else 0
-  lever b := if b = cell then p axis / 2 else if b = next then p' axis / 2 else 0
+  lever b := (if b = cell then p axis / 2 else 0) + if b = next then p' axis / 2 else 0
   offset := offset
   compliance := compliance
   compliance_nonneg := compliance_nonneg
@@ -272,8 +272,8 @@ theorem jointRow_opening {κ : Type*} [DecidableEq κ] {cell next : κ} (apart :
         (⟪row.force next, v'⟫ + ⟪row.torque next, ω'⟫ - row.lever next * rate') =
       ((v' - torqueOf ω' ((L' / 2) • p') - (rate' / 2) • p') -
         (v + torqueOf ω ((L / 2) • p) + (rate / 2) • p)) axis := by
-  simp only [jointRow, ite_true, apart, ite_false, torqueOf, PiLp.inner_apply,
-    RCLike.inner_apply, conj_trivial, Fin.sum_univ_three, cross_apply]
+  simp only [jointRow, ite_true, apart, apart.symm, ite_false, add_zero, zero_add, torqueOf,
+    PiLp.inner_apply, RCLike.inner_apply, conj_trivial, Fin.sum_univ_three, cross_apply]
   fin_cases axis <;> simp <;> ring
 
 /-- **A joint pulls its two cells with opposite forces.** -/
@@ -282,7 +282,7 @@ theorem jointRow_force_add {κ : Type*} [DecidableEq κ] {cell next : κ} (apart
     (compliance_nonneg : 0 ≤ compliance) :
     let row := jointRow cell next p p' L L' axis offset compliance compliance_nonneg
     row.force cell + row.force next = 0 := by
-  simp [jointRow, apart]
+  simp [jointRow, apart, apart.symm]
 
 /-! ## The load responses are continuous -/
 

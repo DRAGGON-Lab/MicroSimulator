@@ -1,7 +1,7 @@
 module
 
 public import MicroSimulator.Mechanics.Contact.Law /- ContactForce -/
-public import MicroSimulator.Mechanics.Contact.Force.Load /- endsLoad, Obstacle.load -/
+public import MicroSimulator.Mechanics.Contact.Force.Touch /- Touch, endsLoad, Obstacle.load -/
 
 /-!
 # Surfaces that push on a cell
@@ -51,6 +51,8 @@ structure Surface where
   pressing : RodPlace ℝ³ → ℝ
   /-- how far from the surface the cell is at a pole, less than nothing where it overlaps -/
   gap : RodPlace ℝ³ → Bool → ℝ
+  /-- its contacts with the cell, each with its place along the axis -/
+  touches : List (RodPlace ℝ³ → ℝ × Touch ℝ³)
 
 namespace Surface
 
@@ -82,18 +84,20 @@ structure Presses (surface : Surface) : Prop where
 
 /-! ### Walls that push at the ends -/
 
-/-- **A wall that pushes at both ends** of a cell, at the given gap from each point. -/
-noncomputable def ofEnds (push : ℝ → ℝ³ → ℝ³) (gap : ℝ → ℝ³ → ℝ) : Surface where
+/-- **A wall that pushes at both ends** of a cell, by its contact with each point. -/
+noncomputable def ofEnds (push : ℝ → ℝ³ → ℝ³) (touch : ℝ → ℝ³ → Touch ℝ³) : Surface where
   F := endsForce push
   Q := endsMoment push
   load := endsLoad push
   pressing x := ‖push x.2.2.2 (rodPoint x (-(x.2.2.1 / 2)))‖ +
     ‖push x.2.2.2 (rodPoint x (x.2.2.1 / 2))‖
-  gap x up := gap x.2.2.2 (poleAt x up)
+  gap x up := (touch x.2.2.2 (poleAt x up)).φ
+  touches := [fun x => (-(x.2.2.1 / 2), touch x.2.2.2 (rodPoint x (-(x.2.2.1 / 2)))),
+    fun x => (x.2.2.1 / 2, touch x.2.2.2 (rodPoint x (x.2.2.1 / 2)))]
 
 /-- Such a wall presses. -/
-theorem presses_ofEnds (push : ℝ → ℝ³ → ℝ³) (gap : ℝ → ℝ³ → ℝ) :
-    (ofEnds push gap).Presses where
+theorem presses_ofEnds (push : ℝ → ℝ³ → ℝ³) (touch : ℝ → ℝ³ → Touch ℝ³) :
+    (ofEnds push touch).Presses where
   load_nonneg x r_pos :=
     have short_pos : 0 < shortLength x.2.2.2 := by unfold shortLength; positivity
     add_nonneg (contactLoad_nonneg short_pos _ _ _ _) (contactLoad_nonneg short_pos _ _ _ _)
@@ -120,9 +124,11 @@ theorem _root_.MicroSimulator.IsSteadyGap.atPole {gap : ℝ → ℝ³ → ℝ}
 
 /-- **A wall that pushes at the ends is regular** where its push on a point is steady and grows at
 most in proportion, and the gap from a point is steady. -/
-theorem isRegular_ofEnds (thin_pos : 0 < thin) {push : ℝ → ℝ³ → ℝ³} {gap : ℝ → ℝ³ → ℝ}
+theorem isRegular_ofEnds (thin_pos : 0 < thin) {push : ℝ → ℝ³ → ℝ³}
+    {touch : ℝ → ℝ³ → Touch ℝ³}
     (steady : IsSteadyPush thin thick push) (linear : IsLinearPush thick push)
-    (steady_gap : IsSteadyGap thin thick gap) : (ofEnds push gap).IsRegular thin thick where
+    (steady_gap : IsSteadyGap thin thick fun r p => (touch r p).φ) :
+    (ofEnds push touch).IsRegular thin thick where
   isSteady_F R := (isSteady_endsForce steady R).1
   isSteady_Q R := (isSteady_endsForce steady R).2
   isSteady_load R := isSteady_endsLoad thin_pos steady R
@@ -185,6 +191,63 @@ theorem isLinearPush_round {k W : ℝ} (k_nonneg : 0 ≤ k) (o : ℝ³) (across 
         nlinarith [mul_nonneg (norm_nonneg o) (norm_nonneg p)]
     _ = _ := by ring
 
+/-! ### The contacts of a surface -/
+
+/-- **A surface is made of its contacts** where what it does to a cell is what they do as springs,
+among cells with radii from `thin` to `thick`. -/
+structure IsMadeOfTouches (surface : Surface) (thin thick : ℝ) : Prop where
+  /-- the force is that of the contacts -/
+  F_eq : ∀ x : RodPlace ℝ³, 0 < x.2.2.2 →
+    surface.F x = (surface.touches.map fun touch => (touch x).2.force).sum
+  /-- so is the moment -/
+  Q_eq : ∀ x : RodPlace ℝ³, 0 < x.2.2.2 →
+    surface.Q x = (surface.touches.map fun touch => (touch x).1 • (touch x).2.force).sum
+  /-- and the load, by the lever of each -/
+  load_eq : ∀ x : RodPlace ℝ³, 0 < x.2.2.2 → surface.load x =
+    (surface.touches.map fun touch => (touch x).2.strength * contactLever (-⟪x.2.1, (touch x).2.n⟫)
+      (touch x).1 x.2.2.1 (shortLength x.2.2.2)).sum
+  /-- the contacts are in order -/
+  isSound : ∀ touch ∈ surface.touches, ∀ x : RodPlace ℝ³, 0 < x.2.2.2 → (touch x).2.IsSound
+  /-- their places, their gaps, and their stiffness have bounds -/
+  exists_le : ∀ R, ∃ B, ∀ touch ∈ surface.touches, ∀ x ∈ rodsWithin ℝ³ thin thick R,
+    |(touch x).1| ≤ B ∧ |(touch x).2.φ| ≤ B ∧ (touch x).2.k ≤ B
+
+/-- **A wall that pushes at the ends is made of two contacts**, where its push on a point is that
+of its contact there. -/
+theorem isMadeOfTouches_ofEnds {push : ℝ → ℝ³ → ℝ³} {touch : ℝ → ℝ³ → Touch ℝ³} {k : ℝ}
+    (stiff : ∀ r p, (touch r p).k = k)
+    (force_eq : ∀ r p, 0 < r → (touch r p).force = push r p)
+    (none : ∀ r p, (touch r p).hold = 0) (sound : ∀ r p, 0 < r → (touch r p).IsSound)
+    (steady_gap : IsSteadyGap thin thick fun r p => (touch r p).φ) :
+    (ofEnds push touch).IsMadeOfTouches thin thick where
+  F_eq x r_pos := by
+    simp only [ofEnds, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero,
+      force_eq _ _ r_pos, endsForce]
+  Q_eq x r_pos := by
+    simp only [ofEnds, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero,
+      force_eq _ _ r_pos, endsMoment]
+  load_eq x r_pos := by
+    simp only [ofEnds, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero, endsLoad,
+      ← force_eq _ _ r_pos, Touch.load_eq _ (none _ _) (sound _ _ r_pos).share_nonneg]
+  isSound held mem x r_pos := by
+    simp only [ofEnds, List.mem_cons, List.not_mem_nil, or_false] at mem
+    rcases mem with rfl | rfl <;> exact sound _ _ r_pos
+  exists_le R := by
+    have half : IsSteady (rodsWithin ℝ³ thin thick R) fun x => x.2.2.1 / 2 := isSteady_half
+    obtain ⟨A, A_le⟩ := half.bounded
+    obtain ⟨B, B_le⟩ := (steady_gap R _ half.neg).bounded
+    obtain ⟨C, C_le⟩ := (steady_gap R _ half).bounded
+    refine ⟨max (max A k) (max B C), fun held mem x within => ?_⟩
+    simp only [ofEnds, List.mem_cons, List.not_mem_nil, or_false] at mem
+    rcases mem with rfl | rfl
+    · exact ⟨(abs_neg _).trans_le ((A_le x within).trans
+          ((le_max_left _ _).trans (le_max_left _ _))),
+        (B_le x within).trans ((le_max_left _ _).trans (le_max_right _ _)),
+        (stiff _ _).trans_le ((le_max_right _ _).trans (le_max_left _ _))⟩
+    · exact ⟨(A_le x within).trans ((le_max_left _ _).trans (le_max_left _ _)),
+        (C_le x within).trans ((le_max_right _ _).trans (le_max_right _ _)),
+        (stiff _ _).trans_le ((le_max_right _ _).trans (le_max_left _ _))⟩
+
 /-! ### Obstacles -/
 
 /-- **An obstacle** as a surface. -/
@@ -192,16 +255,18 @@ noncomputable def ofObstacle (wall : Obstacle ℝ³) : Surface where
   F := wall.force
   Q := wall.moment
   load := wall.load
-  pressing x := (ofEnds wall.push wall.gap).pressing x + ‖wall.betweenPush x‖
-  gap := (ofEnds wall.push wall.gap).gap
+  pressing x := (ofEnds wall.push wall.touch).pressing x + ‖wall.betweenPush x‖
+  gap := (ofEnds wall.push wall.touch).gap
+  touches := (ofEnds wall.push wall.touch).touches ++
+    [fun x => (wall.between x, wall.betweenTouch x)]
 
 /-- An obstacle presses. -/
 theorem presses_ofObstacle (wall : Obstacle ℝ³) : (ofObstacle wall).Presses where
   load_nonneg x r_pos :=
     have short_pos : 0 < shortLength x.2.2.2 := by unfold shortLength; positivity
-    add_nonneg ((presses_ofEnds _ wall.gap).load_nonneg x r_pos)
+    add_nonneg ((presses_ofEnds _ wall.touch).load_nonneg x r_pos)
       (contactLoad_nonneg short_pos _ _ _ _)
-  pressing_nonneg x := add_nonneg ((presses_ofEnds _ wall.gap).pressing_nonneg x) (norm_nonneg _)
+  pressing_nonneg x := add_nonneg ((presses_ofEnds _ wall.touch).pressing_nonneg x) (norm_nonneg _)
 
 /-- **An obstacle is regular.** -/
 theorem isRegular_ofObstacle (thin_pos : 0 < thin) (wall : Obstacle ℝ³) :
@@ -216,8 +281,8 @@ theorem isRegular_ofObstacle (thin_pos : 0 < thin) (wall : Obstacle ℝ³) :
     ⟨wall.k * (2 * |thick|), by positivity, fun r r_mem p =>
       ((wall.norm_push_le r_mem.1 p).trans (push_le r_mem)).trans
         (le_mul_of_one_le_right (by positivity) (by linarith [norm_nonneg p]))⟩
-  have ends := isRegular_ofEnds thin_pos (wall.isSteady_push (thick := thick) thin_pos) linear
-    (wall.isSteady_gap thin_pos)
+  have ends := isRegular_ofEnds (touch := wall.touch) thin_pos
+    (wall.isSteady_push (thick := thick) thin_pos) linear (wall.isSteady_gap thin_pos)
   refine
     { isSteady_F := fun R => (wall.isSteady_force thin_pos).1
       isSteady_Q := fun R => (wall.isSteady_force thin_pos).2
@@ -235,6 +300,48 @@ theorem isRegular_ofObstacle (thin_pos : 0 < thin) (wall : Obstacle ℝ³) :
   rw [add_mul]
   exact add_le_add (A_le R x within) (((wall.norm_betweenPush_le radius.1).trans
     (push_le radius)).trans (le_mul_of_one_le_right (by positivity) (by linarith)))
+
+/-- **An obstacle is made of three contacts**, one at each end of the cell and one between them. -/
+theorem isMadeOfTouches_ofObstacle (thin_pos : 0 < thin) {wall : Obstacle ℝ³} (k_pos : 0 < wall.k) :
+    (ofObstacle wall).IsMadeOfTouches thin thick := by
+  have ends := isMadeOfTouches_ofEnds (thin := thin) (thick := thick)
+    (touch := wall.touch) (fun _ _ => rfl)
+    (fun _ p r_pos => wall.force_touch r_pos p) (fun _ _ => rfl)
+      (fun _ p r_pos => wall.isSound_touch k_pos r_pos p) (wall.isSteady_gap thin_pos)
+  refine
+    { F_eq := fun x r_pos => ?_
+      Q_eq := fun x r_pos => ?_
+      load_eq := fun x r_pos => ?_
+      isSound := fun touch mem x r_pos => ?_
+      exists_le := fun R => ?_ }
+  · simp only [ofObstacle, List.map_append, List.sum_append, List.map_cons, List.map_nil,
+      List.sum_cons, List.sum_nil, add_zero, Obstacle.force_betweenTouch r_pos]
+    exact congrArg (· + _) (ends.F_eq x r_pos)
+  · simp only [ofObstacle, List.map_append, List.sum_append, List.map_cons, List.map_nil,
+      List.sum_cons, List.sum_nil, add_zero, Obstacle.force_betweenTouch r_pos]
+    exact congrArg (· + _) (ends.Q_eq x r_pos)
+  · simp only [ofObstacle, List.map_append, List.sum_append, List.map_cons, List.map_nil,
+      List.sum_cons, List.sum_nil, add_zero]
+    rw [← Touch.load_eq _ rfl (Obstacle.isSound_betweenTouch k_pos r_pos).share_nonneg,
+      Obstacle.force_betweenTouch r_pos]
+    exact congrArg (· + _) (ends.load_eq x r_pos)
+  · rcases List.mem_append.mp mem with mem | mem
+    · exact ends.isSound touch mem x r_pos
+    · rw [List.mem_singleton.mp mem]
+      exact Obstacle.isSound_betweenTouch k_pos r_pos
+  · obtain ⟨A, A_le⟩ := ends.exists_le R
+    have between := wall.isSteady_between (thick := thick) (R := R) thin_pos
+    obtain ⟨B, B_le⟩ := between.bounded
+    obtain ⟨C, C_le⟩ := (wall.isSteady_gap thin_pos R _ between).bounded
+    refine ⟨max (max A wall.k) (max B C), fun touch mem x within => ?_⟩
+    rcases List.mem_append.mp mem with mem | mem
+    · have le : A ≤ max (max A wall.k) (max B C) := (le_max_left _ _).trans (le_max_left _ _)
+      obtain ⟨place, gap, stiff⟩ := A_le touch mem x within
+      exact ⟨place.trans le, gap.trans le, stiff.trans le⟩
+    · rw [List.mem_singleton.mp mem]
+      exact ⟨(B_le x within).trans ((le_max_left _ _).trans (le_max_right _ _)),
+        (C_le x within).trans ((le_max_right _ _).trans (le_max_right _ _)),
+        (le_max_right _ _).trans (le_max_left _ _)⟩
 
 end Surface
 

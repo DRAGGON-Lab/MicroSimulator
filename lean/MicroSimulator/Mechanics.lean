@@ -22,6 +22,7 @@ public import MicroSimulator.Mechanics.Contact.Problem.Rows
 public import MicroSimulator.Mechanics.Contact.Problem.Substep
 public import MicroSimulator.Mechanics.Contact.Problem.ShortStep
 public import MicroSimulator.Mechanics.Contact.Force.ColonyForce
+public import MicroSimulator.Mechanics.Contact.Force.Touch
 public import MicroSimulator.Mechanics.Contact.Force.Surface
 public import MicroSimulator.Mechanics.Contact.Force.Crossing
 public import MicroSimulator.Mechanics.Contact.Force.PairForce
@@ -37,6 +38,7 @@ public import MicroSimulator.Mechanics.HoldingBack
 public import MicroSimulator.Mechanics.Links
 public import MicroSimulator.Mechanics.PushedCell
 public import MicroSimulator.Mechanics.PushedColony
+public import MicroSimulator.Mechanics.SpringRows
 public import MicroSimulator.Mechanics.Swimming
 
 /-!
