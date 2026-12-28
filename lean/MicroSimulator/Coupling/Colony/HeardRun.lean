@@ -54,9 +54,11 @@ with the states `Z n`, in the velocities `U n`. The cells weigh the sites by `q 
 n`. The release is `m n`, the loss `lam n`, the levels at the ports without a reservoir are `ℓ n`,
 those in the reservoirs `b n`, and the concentrations are `c n`. A reservoir runs over at the rate
 `over n`. The levels follow the flow among the cells, so they may be off by `Λ` times the errors
-that the cells have had so far. The solves of a run find this flow only in time, so at the step `n`
-they may be off by `Λ θⁿ` besides. In the last step they may be off by `Λ`, since the schedule of a
-port may jump there. -/
+that the cells have had so far. So may what the cells break down and how they slow what diffuses,
+which a run may take from a few steps before. The solves of a run find this flow only in time, and
+what it takes from before may be older than its cells, so at the step `n` these may be off by `Λ θⁿ`
+besides. In the last step the levels may be off by `Λ`, since
+the schedule of a port may jump there. -/
 structure IsRun (hearing : Hearing cells) (g : FluidGrid ℝ) (o : ℝ³)
     (behind : g.FluidSite → Direction → Behind g.FluidSite σ) (α D₁ d Λ θ Δt : ℝ) (N : ℕ)
     (U : ℕ → g.shape.Face → ℝ) (Z : ℕ → E) (hear : ℕ → C → κ → ℝ) (q : ℕ → C → g.FluidSite → ℝ)
@@ -84,13 +86,17 @@ structure IsRun (hearing : Hearing cells) (g : FluidGrid ℝ) (o : ℝ³)
   releases : ∀ n < N, ‖Z n - cells.z (n * Δt)‖ ≤ cells.r →
     ‖hear n - cells.heard (n * Δt)‖ ≤ cells.r → ∀ k (i : g.FluidSite), ∀ x ∈ g.tile o i,
     |m n k i - hearing.releases k (Z n) (hear n) x| ≤ d
-  /-- so do they break down -/
-  loses : ∀ n < N, ‖Z n - cells.z (n * Δt)‖ ≤ cells.r →
-    ‖hear n - cells.heard (n * Δt)‖ ≤ cells.r → ∀ k (i : g.FluidSite), ∀ x ∈ g.tile o i,
-    |lam n k i - hearing.loses k (Z n) (hear n) x| ≤ d
-  /-- the flow carries each signal, which diffuses among the cells -/
-  carries : ∀ n < N, ‖Z n - cells.z (n * Δt)‖ ≤ cells.r → ∀ k,
-    g.IsCarrying o behind (hearing.spreads k (Z n)) α D₁ d (grid n k) (D n k) (U n) (lam n k)
+  /-- so do they break down, or as it asked a few steps before -/
+  loses : ∀ n < N, (∀ i ≤ n, ‖Z i - cells.z (i * Δt)‖ ≤ cells.r ∧
+    ‖hear i - cells.heard (i * Δt)‖ ≤ cells.r) → ∀ k (i : g.FluidSite), ∀ x ∈ g.tile o i,
+    |lam n k i - hearing.loses k (Z n) (hear n) x| ≤
+      d + Λ * (partialSups (fun i : ℕ => ‖Z i - cells.z (i * Δt)‖) n +
+        partialSups (fun i : ℕ => ‖hear i - cells.heard (i * Δt)‖) n) + Λ * θ ^ n
+  /-- the flow carries each signal, which diffuses among the cells as they are or were -/
+  carries : ∀ n < N, (∀ i ≤ n, ‖Z i - cells.z (i * Δt)‖ ≤ cells.r) → ∀ k,
+    g.IsCarrying o behind (hearing.spreads k (Z n)) α D₁
+      (d + Λ * partialSups (fun i : ℕ => ‖Z i - cells.z (i * Δt)‖) n + Λ * θ ^ n) (grid n k)
+        (D n k) (U n) (lam n k)
   /-- the ports have nearly their levels, which may follow the cells through the flow -/
   levels : ∀ n < N, (∀ i ≤ n, ‖Z i - cells.z (i * Δt)‖ ≤ cells.r ∧
     ‖hear i - cells.heard (i * Δt)‖ ≤ cells.r) → ∀ k p, device.reservoirs.behind p = none →
@@ -129,14 +135,20 @@ theorem carries_near (run : hearing.IsRun g o behind α D₁ d Λ θ Δt N U Z h
       over)
     (h_pos : ∀ a, 0 < g.h a) (inside : ∀ t, g.fluid t → g.tile o t ⊆ device.Ω) {n : ℕ}
     (n_lt : n < N) (t_mem : (n : ℝ) * Δt ∈ Icc 0 T)
-    (near : ‖Z n - cells.z (n * Δt)‖ ≤ cells.r) (k : κ) :
+    (near : ∀ i ≤ n, ‖Z i - cells.z (i * Δt)‖ ≤ cells.r) (k : κ) :
     g.IsCarrying o behind (hearing.spreads k (cells.z (n * Δt))) α D₁
-      (d + hearing.rate * ‖Z n - cells.z (n * Δt)‖) (grid n k) (D n k) (U n) (lam n k) where
+      (d + (hearing.rate + Λ) * partialSups (fun i : ℕ => ‖Z i - cells.z (i * Δt)‖) n + Λ * θ ^ n)
+        (grid n k) (D n k) (U n) (lam n k) where
   __ := run.carries n n_lt near k
-  near i s open_side := (abs_sub_le _ (hearing.spreads k (Z n) _) _).trans
-    (add_le_add ((run.carries n n_lt near k).near i s open_side)
-      (hearing.spreads_follow k _ t_mem _ near _
-        (closure_mono (inside i i.2) (onFace_sideOf_mem h_pos i s middle))))
+  near i s open_side := by
+    refine (abs_sub_le _ (hearing.spreads k (Z n) _) _).trans
+      ((add_le_add ((run.carries n n_lt near k).near i s open_side)
+        (hearing.spreads_follow k _ t_mem _ (near n le_rfl) _
+          (closure_mono (inside i i.2) (onFace_sideOf_mem h_pos i s middle)))).trans ?_)
+    have := mul_le_mul_of_nonneg_left
+      (le_partialSups (fun i : ℕ => ‖Z i - cells.z (i * Δt)‖) n) hearing.rate_nonneg
+    beta_reduce at this
+    linarith
 
 /-- **A step takes little from the reservoirs** where the velocities do not draw too fast. -/
 theorem spared (run : hearing.IsRun g o behind α D₁ d Λ θ Δt N U Z hear q m lam c grid D ℓ b over)
@@ -263,8 +275,8 @@ signal are, and by a small amount `ω`, by which the model may change over the s
 theorem made_sub_le (run : hearing.IsRun g o behind α D₁ d Λ θ Δt N U Z hear q m lam c grid D ℓ b
       over)
     (bounded : Bornology.IsBounded device.Ω)
-    {K : ℝ} (K_nonneg : 0 ≤ K) (made : ∀ {k : κ} {t : ℝ}, t ∈ Icc 0 T →
-      ∀ {G : Set ℝ³}, MeasurableSet G → G ⊆ device.Ω → ∀ {d : ℝ}, 0 ≤ d → d ≤ 1 →
+    {K D₀ : ℝ} (K_nonneg : 0 ≤ K) (made : ∀ {k : κ} {t : ℝ}, t ∈ Icc 0 T →
+      ∀ {G : Set ℝ³}, MeasurableSet G → G ⊆ device.Ω → ∀ {d : ℝ}, 0 ≤ d → d ≤ D₀ →
         ∀ {y : E} {h : C → κ → ℝ}, ‖y - cells.z t‖ ≤ cells.r → 0 ≤ h →
           ‖h - cells.heard t‖ ≤ cells.r → ∀ {m ℓ c φ : ℝ³ → ℝ} {w : C → ℝ³ → ℝ},
             IntegrableOn c G → IntegrableOn φ G →
@@ -276,7 +288,10 @@ theorem made_sub_le (run : hearing.IsRun g o behind α D₁ d Λ θ Δt N U Z he
                 (∫ x in G, |c x - (hearing.p k t).fst x|) +
                   ∫ x in G, |φ x - (hearing.p k t).fst x|))
     (h_pos : ∀ a, 0 < g.h a) (inside : ∀ t, g.fluid t → g.tile o t ⊆ device.Ω) (d_nonneg : 0 ≤ d)
-    (d_le : d ≤ 1) {n : ℕ} (n_lt : n < N) (t_mem : (n : ℝ) * Δt ∈ Icc 0 T)
+    (Λ_nonneg : 0 ≤ Λ) (θ_nonneg : 0 ≤ θ) {n : ℕ} {δ : ℝ} (δ_ge : d + Λ * (partialSups
+      (fun i : ℕ => ‖Z i - cells.z (i * Δt)‖) n +
+        partialSups (fun i : ℕ => ‖hear i - cells.heard (i * Δt)‖) n) + Λ * θ ^ n ≤ δ)
+    (δ_le : δ ≤ D₀) (n_lt : n < N) (t_mem : (n : ℝ) * Δt ∈ Icc 0 T)
     (sofar : ∀ i < n, ‖Z i - cells.z (i * Δt)‖ ≤ cells.r ∧
       ‖hear i - cells.heard (i * Δt)‖ ≤ cells.r)
     (near : ‖Z n - cells.z (n * Δt)‖ ≤ cells.r)
@@ -285,7 +300,7 @@ theorem made_sub_le (run : hearing.IsRun g o behind α D₁ d Λ θ Δt N U Z he
     (steady : ∫ x in device.Ω, |(hearing.drive k (n * Δt)).fst x - whole.fst x| ≤ ω) :
     (∏ a, g.h a) * ∑ i, |hearing.madeAt g k (Z n) (hear n) (m n k) (q n) (c n k) i -
       (g.siteMean o whole.fst i + lam n k i * g.siteMean o φ i)| ≤
-        K * (‖Z n - cells.z (n * Δt)‖ + ‖hear n - cells.heard (n * Δt)‖ + d +
+        K * (‖Z n - cells.z (n * Δt)‖ + ‖hear n - cells.heard (n * Δt)‖ + δ +
           offBy hearing g o (n * Δt) k (c n k) (b n k) +
             ∫ x in g.filled o, |φ x - (hearing.p k (n * Δt)).fst x|) + ω := by
   have := device.isFiniteMeasure_volume bounded
@@ -297,20 +312,30 @@ theorem made_sub_le (run : hearing.IsRun g o behind α D₁ d Λ θ Δt N U Z he
   have φ_int : IntegrableOn φ (g.filled o) :=
     (continuous.continuousOn.integrableOn_compact bounded.isCompact_closure).mono_set
       ((filled_subset inside).trans subset_closure)
-  have carries := run.carries n n_lt near k
+  have all (i : ℕ) (i_le : i ≤ n) : ‖Z i - cells.z (i * Δt)‖ ≤ cells.r ∧
+      ‖hear i - cells.heard (i * Δt)‖ ≤ cells.r :=
+    i_le.lt_or_eq.elim (sofar i) fun same => same ▸ ⟨near, hears⟩
+  have carries := run.carries n n_lt (fun i i_le => (all i i_le).1) k
+  have d_le : d ≤ δ := by
+    have one := (norm_nonneg _).trans (le_partialSups (fun i : ℕ => ‖Z i - cells.z (i * Δt)‖) n)
+    have two := (norm_nonneg _).trans
+      (le_partialSups (fun i : ℕ => ‖hear i - cells.heard (i * Δt)‖) n)
+    linarith [mul_nonneg Λ_nonneg (add_nonneg one two), mul_nonneg Λ_nonneg (pow_nonneg θ_nonneg n)]
   have hear_nonneg : 0 ≤ hear n := fun j k => by
     rw [run.hears n n_lt.le j k]
     exact Finset.sum_nonneg fun i _ =>
       mul_nonneg (run.q_nonneg n n_lt.le j i) (run.c_nonneg n n_lt sofar k i)
   have here := made (k := k) t_mem (measurableSet_filled (g := g) (o := o)) (filled_subset inside)
-    d_nonneg d_le near hear_nonneg hears (m := g.spread o (m n k)) (ℓ := g.spread o (lam n k))
-    (c := g.spread o (c n k)) (φ := φ) (w := fun j => g.spread o fun i => q n j i / ∏ a, g.h a)
+    (d_nonneg.trans d_le) δ_le near hear_nonneg hears (m := g.spread o (m n k))
+    (ℓ := g.spread o (lam n k)) (c := g.spread o (c n k)) (φ := φ)
+    (w := fun j => g.spread o fun i => q n j i / ∏ a, g.h a)
     (integrableOn_spread h_pos) φ_int fun x x_mem => by
       obtain ⟨i, x_mem⟩ := mem_iUnion.mp x_mem
       simp only [spread_eq h_pos x_mem]
-      exact ⟨run.releases n n_lt near hears k i x x_mem, run.loses n n_lt near hears k i x x_mem,
-        carries.lam_nonneg i, fun j => ⟨abs_weight_sub_le (run.weighs n n_lt.le near j) h_pos x_mem,
-          div_nonneg (run.q_nonneg n n_lt.le j i) V_pos.le⟩⟩
+      exact ⟨(run.releases n n_lt near hears k i x x_mem).trans d_le,
+        (run.loses n n_lt all k i x x_mem).trans δ_ge, carries.lam_nonneg i, fun j =>
+          ⟨(abs_weight_sub_le (run.weighs n n_lt.le near j) h_pos x_mem).trans d_le,
+            div_nonneg (run.q_nonneg n n_lt.le j i) V_pos.le⟩⟩
   set F : ℝ³ → ℝ := madeBy (g.spread o (m n k)) (fun i => hearing.takes k (Z n) (hear n) i /
     hear n i k) (fun j => g.spread o fun i => q n j i / ∏ a, g.h a) (g.spread o (c n k))
       (g.spread o (lam n k)) φ with F_eq
@@ -377,7 +402,8 @@ theorem amount_step_le
             |keptIn Δt (over n) j * (Δt * (device.reservoirs.renewal j * hearing.feed k j)) -
               r j| := by
   have V_nonneg : 0 ≤ ∏ a, g.h a := Finset.prod_nonneg fun a _ => (h_pos a).le
-  have carries := run.carries n n_lt near k
+  have carries := run.carries n n_lt (fun i i_le =>
+    i_le.lt_or_eq.elim (fun i_lt => (sofar i i_lt).1) fun same => same ▸ near) k
   let e (i : g.FluidSite) : ℝ := c (n + 1) k i - Δt * (grid n k).rate (c (n + 1) k) 0 i -
     (c n k i + Δt * (hearing.madeAt g k (Z n) (hear n) (m n k) (q n) (c n k) i +
       ∑ s, sideFeed (D n k i) g.h (g.sideVelocity (U n) i)
@@ -642,7 +668,7 @@ theorem exists_runs_near (hearing : Hearing cells) (apart : device.reservoirs.Ar
       {ℓ : ℕ → κ → σ → ℝ} {b : ℕ → κ → ℕ → ℝ} {over : ℕ → ℕ → ℝ},
         cells.IsRun axis g o held p H G R₀ d Δt N fed U Q Z hear →
           hearing.IsRun g o behind α D₁ d Λ θ Δt N U Z hear w m lam c grid D ℓ b over → d ≤ ρ →
-          κ → ∀ n < N, ‖Z n - cells.z (n * Δt)‖ ≤ cells.r → ∀ {ψ : ℝ³ → ℝ³}
+          κ → ∀ n < N, (∀ i ≤ n, ‖Z i - cells.z (i * Δt)‖ ≤ cells.r) → ∀ {ψ : ℝ³ → ℝ³}
             (test : device.IsTestVelocity ψ) {A Y : ℝ}, (∀ x, ‖ψ x‖ ≤ A) →
             (∏ a, g.h a) * ∑ x, (U n x - g.faceMean o (fun a x => ψ x a) x) ^ 2 ≤ Y →
             ∀ j ∈ device.reservoirs.held, |device.reservoirs.renewal j +

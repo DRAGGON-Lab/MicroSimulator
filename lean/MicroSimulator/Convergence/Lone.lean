@@ -140,17 +140,18 @@ theorem exists_lone_run_near (sound : model.isSound) (lone : model.isLone)
 /-- **A record is that of a run** of a document: of cells that are alone, or of cells in a flow with
 their signals. -/
 structure IsAnyRun {g : FluidGrid ℝ} (record : Record start g) (o : ℝ³)
-    (behind : g.FluidSite → Direction → Behind g.FluidSite ℕ) (H G R α D₁ d Δt : ℝ) : Prop where
+    (behind : g.FluidSite → Direction → Behind g.FluidSite ℕ) (lag : ℕ)
+    (H G R α D₁ d Δt : ℝ) : Prop where
   /-- cells that are alone step by themselves -/
   alone : model.isLone → IsLoneRun record d Δt
   /-- others do so with the flow and the signals on the grid -/
-  among : ¬ model.isLone → IsRun record o behind H G R α D₁ d Δt
+  among : ¬ model.isLone → IsRun record o behind lag H G R α D₁ d Δt
 
 namespace IsAnyRun
 
 variable {g : FluidGrid ℝ} {record : Record start g} {o : ℝ³}
-  {behind : g.FluidSite → Direction → Behind g.FluidSite ℕ} {H G R α D₁ d Δt : ℝ}
-  (run : IsAnyRun record o behind H G R α D₁ d Δt)
+  {behind : g.FluidSite → Direction → Behind g.FluidSite ℕ} {lag : ℕ} {H G R α D₁ d Δt : ℝ}
+  (run : IsAnyRun record o behind lag H G R α D₁ d Δt)
 include run
 
 /-- Time passes. -/
@@ -164,7 +165,7 @@ theorem Δt_le : Δt ≤ d := by
   exacts [(run.alone lone).Δt_le, (run.among lone).Δt_le]
 
 /-- A run with signals is one on a grid. -/
-theorem of_signal (k : Fin model.names.signals) : IsRun record o behind H G R α D₁ d Δt :=
+theorem of_signal (k : Fin model.names.signals) : IsRun record o behind lag H G R α D₁ d Δt :=
   run.among fun lone => (isEmpty_of_isLone lone).false k
 
 end IsAnyRun

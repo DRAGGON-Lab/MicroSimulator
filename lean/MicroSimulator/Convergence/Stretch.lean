@@ -73,11 +73,11 @@ theorem exists_stretch_near (sound : model.isSound) (covered : model.isCovered)
     {c₀ : Fin model.names.signals → Lp ℝ 2 model.device.volume} {z₀ : Number start → ℝ}
     {c : ℝ → Fin model.names.signals → model.device.SoluteField} {z : ℝ → Number start → ℝ}
     (course : IsCourseBy sound inRange program weights a T c₀ z₀ c z)
-    {H G α D₁ : ℝ} (H_pos : 0 < H) (α_pos : 0 < α) :
+    {lag : ℕ} {H G α D₁ : ℝ} (H_pos : 0 < H) (α_pos : 0 < α) :
     ∃ R G', ∀ ε > 0, ∃ d₀ > 0, ∀ᶠ alike in 𝓝 (Alike.self inRange), alike.HasRadii →
       ∀ {g : FluidGrid ℝ} {o : ℝ³} {behind : g.FluidSite → Direction → Behind g.FluidSite ℕ}
         {d Δt : ℝ} {record : Record alike.state g} {here : ℕ → model.Statement}, d ≤ d₀ →
-        IsRunBy record here o behind H G R α D₁ d Δt → record.N * Δt ≤ T →
+        IsRunBy record here o behind lag H G R α D₁ d Δt → record.N * Δt ≤ T →
         ‖record.Z 0 - z₀‖ ≤ d₀ →
         (∀ k, g.off model.device o (record.c 0 k) (record.b 0 k) (c₀ k) ≤ d₀) →
         (∀ n, IsStated (here n)) →
@@ -104,15 +104,32 @@ theorem exists_stretch_near (sound : model.isSound) (covered : model.isCovered)
     exists_hearing sound covered bounded inRange T_nonneg tents program
       along.continuousOn course cells z_eq u_eq heard_eq
   -- the levels lie between zero and the highest, and those of a run are near the ones of the flow
-  obtain ⟨θ, θ_nonneg, θ_lt, K₃, K₃_nonneg, R₂, near_level⟩ := exists_levelBy_near sound covered
+  obtain ⟨θ₀, θ₀_nonneg, θ₀_lt, K₃, K₃_nonneg, R₂, near_level⟩ := exists_levelBy_near sound covered
     faces cells grip_eq stating_eq give_eq T_nonneg (G := G) H_pos
   let Λ₀ : ℝ := ∑ k, |model.highest k|
   have Λ₀_nonneg : 0 ≤ Λ₀ := Finset.sum_nonneg fun _ _ => abs_nonneg _
   have highest_le (k) : model.highest k ≤ Λ₀ := (le_abs_self _).trans
     (Finset.single_le_sum (f := fun k => |model.highest k|) (fun _ _ => abs_nonneg _)
       (Finset.mem_univ k))
-  let Λ : ℝ := Λ₀ + K₃
+  -- in the first steps the medium may be older than the run
+  let θ : ℝ := max θ₀ (1 / 2)
+  have θ_pos : 0 < θ := lt_max_of_lt_right (by norm_num)
+  have θ_nonneg := θ_pos.le
+  have θ_lt : θ < 1 := max_lt θ₀_lt (by norm_num)
+  have R_nonneg := hearing.rate_nonneg
+  have D_sum : 0 ≤ ∑ k, model.coupled.D k :=
+    Finset.sum_nonneg fun k _ => (model.coupled.D_pos k).le
+  let Λ₁ : ℝ := (|G| + hearing.rate + |D₁| + ∑ k, model.coupled.D k) / θ ^ lag
+  have Λ₁_nonneg : 0 ≤ Λ₁ := by positivity
+  let Λ : ℝ := Λ₀ + K₃ + (2 * hearing.rate + Λ₁)
   have Λ_nonneg : 0 ≤ Λ := by positivity
+  have older (n : ℕ) (n_lt : n < lag) :
+      |G| + hearing.rate + |D₁| + ∑ k, model.coupled.D k ≤ Λ * θ ^ n := by
+    have whole : Λ₁ * θ ^ lag = |G| + hearing.rate + |D₁| + ∑ k, model.coupled.D k :=
+      div_mul_cancel₀ _ (by positivity)
+    rw [← whole]
+    exact mul_le_mul (by simp only [Λ]; linarith) (pow_le_pow_of_le_one θ_nonneg θ_lt.le n_lt.le)
+      (by positivity) Λ_nonneg
   obtain ⟨q, q_nonneg, q_lt, B, B_nonneg, R₁, near⟩ := hearing.converges (grip_eq ▸ suits)
     fit.isTight (areApart (opensApart_of_isSound sound))
       (fun _ => nonempty_solutes (opensApart_of_isSound sound) _) bounded finite_ports
@@ -149,8 +166,33 @@ theorem exists_stretch_near (sound : model.isSound) (covered : model.isCovered)
   obtain ⟨d₁, d₁_pos, near⟩ := near (min ε (min 1 cells.r))
     (lt_min ε_pos (lt_min one_pos cells.r_pos))
   obtain ⟨d₂, d₂_pos, near_level⟩ := near_level (d₁ / 4) (by positivity)
-  obtain ⟨d', d'_pos, d'_le₁, d'_le₂⟩ : ∃ d' > 0, d' ≤ d₁ ∧ d' ≤ d₂ :=
-    ⟨min d₁ d₂, lt_min d₁_pos d₂_pos, min_le_left _ _, min_le_right _ _⟩
+  obtain ⟨d', d'_pos, d'_le_half, d'_le₂⟩ : ∃ d' > 0, d' ≤ d₁ / 2 ∧ d' ≤ d₂ :=
+    ⟨min (d₁ / 2) d₂, lt_min (half_pos d₁_pos) d₂_pos, min_le_left _ _, min_le_right _ _⟩
+  have d'_le₁ : d' ≤ d₁ := by linarith
+  -- how little the course changes while the medium stays as it is
+  obtain ⟨δ₁, δ₁_pos, δ₁_le, δ₁_small⟩ :
+      ∃ δ₁ > 0, δ₁ ≤ cells.r ∧ hearing.rate * δ₁ ≤ d₁ / 2 := by
+    refine ⟨min cells.r (d₁ / 2 / (hearing.rate + 1)), lt_min cells.r_pos (by positivity),
+      min_le_left _ _, ?_⟩
+    have := mul_le_mul_of_nonneg_left (min_le_right cells.r (d₁ / 2 / (hearing.rate + 1)))
+      (by positivity : 0 ≤ hearing.rate + 1)
+    rw [mul_div_cancel₀ _ (by positivity)] at this
+    have : 0 ≤ min cells.r (d₁ / 2 / (hearing.rate + 1)) :=
+      le_min cells.r_pos.le (by positivity)
+    linarith
+  obtain ⟨ρ₁, ρ₁_pos, changes⟩ := Metric.uniformContinuousOn_iff_le.mp
+    (isCompact_Icc.uniformContinuousOn_of_continuous senses) (δ₁ / 2) (half_pos δ₁_pos)
+  have steady₁ {d : ℝ} (d_le : d ≤ ρ₁ / (lag + 1)) (d_nonneg : 0 ≤ d) (t) (t_mem : t ∈ Icc 0 T) (t')
+      (t'_mem : t' ∈ Icc 0 T) (close : |t - t'| ≤ lag * d) :
+      ‖cells.z t - cells.z t'‖ + ‖cells.heard t - cells.heard t'‖ ≤ δ₁ := by
+    have whole := mul_le_mul_of_nonneg_left d_le (by positivity : (0 : ℝ) ≤ lag + 1)
+    rw [mul_div_cancel₀ _ (by positivity)] at whole
+    have apart := changes t t_mem t' t'_mem (by rw [Real.dist_eq]; linarith)
+    rw [dist_eq_norm] at apart
+    rw [z_eq, heard_eq]
+    have one := (norm_snd_le (sensedOf c z t - sensedOf c z t')).trans apart
+    have two := (norm_fst_le (sensedOf c z t - sensedOf c z t')).trans apart
+    exact (add_le_add one two).trans (add_halves δ₁).le
   -- how what is stated enters
   obtain ⟨S, -, stated_le⟩ := model.exists_norm_statement_le
   obtain ⟨K₁, K₁_nonneg, motions⟩ := exists_fluidMotionOf_sub_le sound inRange (max S A)
@@ -190,16 +232,19 @@ theorem exists_stretch_near (sound : model.isSound) (covered : model.isCovered)
   let B₂ : ℝ := n₀ * B₁ * (B₁ + 1)
   have B₂_nonneg : 0 ≤ B₂ := by positivity
   refine ⟨min (min (min (d' / (2 * (2 + B₁))) (min (α / 2) e₀)) (min (min 1 ω) (ρ / 2)))
-    (1 / (B₂ + 1)), by positivity, ?_⟩
+    (min (1 / (B₂ + 1)) (ρ₁ / (lag + 1))), by positivity, ?_⟩
   filter_upwards [sized, answersNear,
     Alike.eventually_soundsNear sound bounded inRange M δ_pos]
     with alike sized answersNear soundsNear
   intro same g o behind d Δt record here d_le run lasts numbers signals stated drives stands
   have short : d * B₂ ≤ 1 := by
-    have := mul_le_mul_of_nonneg_right (d_le.trans (min_le_right _ _)) B₂_nonneg
+    have := mul_le_mul_of_nonneg_right
+      (d_le.trans ((min_le_right _ _).trans (min_le_left _ _))) B₂_nonneg
     refine this.trans ?_
     rw [div_mul_eq_mul_div, one_mul, div_le_one (by positivity)]
     linarith
+  have steady₁ := steady₁ (d_le.trans ((min_le_right _ _).trans (min_le_right _ _)))
+    (run.Δt_pos.le.trans run.Δt_le)
   replace d_le := d_le.trans (min_le_left _ _)
   replace numbers := numbers.trans (min_le_left _ _)
   replace signals := fun k => (signals k).trans (min_le_left _ _)
@@ -298,10 +343,13 @@ theorem exists_stretch_near (sound : model.isSound) (covered : model.isCovered)
         constructor <;> linarith
       have one := mul_nonneg Λ_nonneg S_nonneg
       have two := mul_nonneg Λ_nonneg θ_n
-      have three : Λ₀ ≤ Λ := le_add_of_nonneg_right K₃_nonneg
+      have three : Λ₀ ≤ Λ := by simp only [Λ]; linarith
       linarith
     let s := sensedOf c z (n * Δt)
     have one := near_level le_rfl run'.toIsSolvedFor n n_lt close (here (n + 1)) (stated _) k i
+    have falls := mul_le_mul_of_nonneg_left (pow_le_pow_left₀ θ₀_nonneg (le_max_left θ₀ (1 / 2)) n)
+      K₃_nonneg
+    change K₃ * θ₀ ^ n ≤ K₃ * θ ^ n at falls
     have apart := moves _ t_mem _ t'_mem (by
       rw [Real.dist_eq, abs_sub_comm, ← sub_mul]
       push_cast
@@ -354,12 +402,15 @@ theorem exists_stretch_near (sound : model.isSound) (covered : model.isCovered)
       (portsOf start k (here (n + 1)) (z (n * Δt)) i) target
     have δ_small : δ ≤ d₁ / 2 := by linarith
     have rate := mul_nonneg Λ₀_nonneg (add_nonneg θ_n S_nonneg)
-    have parts : Λ * S' + Λ * (θ ^ n + 0) = Λ₀ * (θ ^ n + S') + K₃ * (θ ^ n + S') := by
+    have rest : 0 ≤ (2 * hearing.rate + Λ₁) * (θ ^ n + S') := by positivity
+    have parts : Λ * S' + Λ * (θ ^ n + 0) = Λ₀ * (θ ^ n + S') + K₃ * (θ ^ n + S') +
+        (2 * hearing.rate + Λ₁) * (θ ^ n + S') := by
       simp only [Λ]
       ring
     linarith
   obtain ⟨grid, D, sounds⟩ := run.sounds (d' := d₁) (Λ := Λ) (θ := θ) same spreads_eq near_eq
-    releases_eq takes_eq loses_eq feed_eq δ_pos.le B₁_nonneg (by linarith) (d_le.trans to_α)
+    releases_eq takes_eq loses_eq feed_eq δ_pos.le B₁_nonneg (by linarith)
+    δ₁_pos.le δ₁_le steady₁ (by simp only [Λ]; linarith) θ_nonneg older (d_le.trans to_α)
     (d_le.trans to_one) short lasts (soundsNear same) (sized same) within within'
     (fun k => by
       rw [p_eq]

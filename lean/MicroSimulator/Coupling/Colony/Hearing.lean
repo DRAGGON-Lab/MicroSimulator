@@ -248,10 +248,10 @@ theorem abs_heard_sub_le (bounded : Bornology.IsBounded device.Ω) (t_mem : t �
   linarith
 
 /-- **What is made of a signal follows** the state, what is heard, and the amount of the signal,
-where the cells release, weigh, and break down as they do up to `d`. -/
-theorem exists_made_sub_le (bounded : Bornology.IsBounded device.Ω) :
+where the cells release, weigh, and break down as they do up to `d`, which has a bound. -/
+theorem exists_made_sub_le (bounded : Bornology.IsBounded device.Ω) {D₀ : ℝ} (D₀_nonneg : 0 ≤ D₀) :
     ∃ K ≥ 0, ∀ {k : κ} {t : ℝ}, t ∈ Icc 0 T →
-      ∀ {G : Set ℝ³}, MeasurableSet G → G ⊆ device.Ω → ∀ {d : ℝ}, 0 ≤ d → d ≤ 1 →
+      ∀ {G : Set ℝ³}, MeasurableSet G → G ⊆ device.Ω → ∀ {d : ℝ}, 0 ≤ d → d ≤ D₀ →
         ∀ {y : E} {h : C → κ → ℝ}, ‖y - cells.z t‖ ≤ cells.r → 0 ≤ h →
           ‖h - cells.heard t‖ ≤ cells.r → ∀ {m ℓ c φ : ℝ³ → ℝ} {w : C → ℝ³ → ℝ},
             IntegrableOn c G → IntegrableOn φ G →
@@ -265,7 +265,7 @@ theorem exists_made_sub_le (bounded : Bornology.IsBounded device.Ω) :
   have L_nonneg := hearing.rate_nonneg
   have M_nonneg := hearing.most_nonneg
   have finite : volume device.Ω ≠ ⊤ := bounded.measure_lt_top.ne
-  set L := hearing.rate + 1
+  set L := hearing.rate + 1 + D₀
   set M := hearing.most
   set V := volume.real device.Ω
   have L_ge : 1 ≤ L := by simp only [L]; linarith
@@ -290,7 +290,8 @@ theorem exists_made_sub_le (bounded : Bornology.IsBounded device.Ω) :
   have rate_le : hearing.rate ≤ L := by simp only [L]; linarith
   have δ_ge : hearing.rate * (a + b) + d ≤ δ := by
     simp only [δ, L]
-    linarith [mul_nonneg L_nonneg d_nonneg]
+    linarith [mul_nonneg (add_nonneg L_nonneg D₀_nonneg) d_nonneg,
+      mul_nonneg D₀_nonneg (add_nonneg a_nonneg b_nonneg)]
   have reads (i : C) : |h i k - cells.heard t i k| ≤ b :=
     (norm_le_pi_norm ((h - cells.heard t) i) k).trans (norm_le_pi_norm (h - cells.heard t) i)
   have same : ∫ x in G, |madeBy m (fun i => hearing.takes k y h i / h i k) w c ℓ φ x -
@@ -396,7 +397,7 @@ theorem exists_drive_steady (bounded : Bornology.IsBounded device.Ω) (T_nonneg 
   have M_nonneg := hearing.most_nonneg
   have r_pos := cells.r_pos
   have := device.isFiniteMeasure_volume bounded
-  obtain ⟨K, K_nonneg, made⟩ := hearing.exists_made_sub_le bounded
+  obtain ⟨K, K_nonneg, made⟩ := hearing.exists_made_sub_le bounded zero_le_one
   obtain ⟨O, O_nonneg, over⟩ := hearing.exists_overflow_le
   obtain ⟨P, P_nonneg, follows⟩ := Device.exists_overflowFrom_sub_le (device := device)
   set V := volume.real device.Ω

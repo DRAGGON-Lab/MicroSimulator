@@ -29,8 +29,8 @@ run with a spacing and a step of at most `d₀` has velocities that are off by `
 test velocities within `e` of the flow, and diffusivities that are off by `γ`. Its companion `C`
 starts at the means of `φ`. What it adds in a step to the mean square of its error is the share of
 the time that belongs to that and to `Y`, a small amount `w`, and an amount in proportion to `γ²`,
-by weights `ω` whose sum has a bound. The levels `B'` of the companion in the reservoirs step beside
-its concentrations, as the run steps its own, and keep the same shares. -/
+by weights `ω` that are small and whose sum has a bound. The levels `B'` of the companion in the
+reservoirs step beside its concentrations, as the run steps its own, and keep the same shares. -/
 theorem IsDrivenSignal.exists_companion {device : Device σ} {axis : σ → Fin 3} {T M : ℝ}
     {level : ℝ → σ → ℝ} {u : ℝ → device.VelocityField} {𝒟 : ℝ → ℝ³ → ℝ}
     {p E : ℝ → device.SoluteField} (signal : device.IsDrivenSignal T M level u 𝒟 p E)
@@ -62,6 +62,7 @@ theorem IsDrivenSignal.exists_companion {device : Device σ} {axis : σ → Fin 
                 (∀ i, C' 0 i = g.siteMean o (φ 0) i) ∧
                 (∀ j, B' 0 j = φ 0 (device.reservoirs.mouth j)) ∧
                 (∀ n, 0 ≤ ω n) ∧ (∀ n, 0 ≤ w n) ∧
+                (∀ n < N, ω n ≤ η) ∧
                 ∑ n ∈ Finset.range N, ω n ≤ Θ ∧ ∑ n ∈ Finset.range N, w n ≤ η ∧
                 ∀ n < N, (grid n).IsBackwardEuler Δt (C' n)
                   (fun i => g.siteMean o (⨍ t in (n * Δt)..((n + 1 : ℕ) * Δt), E t).fst i +
@@ -87,7 +88,7 @@ theorem IsDrivenSignal.exists_companion {device : Device σ} {axis : σ → Fin 
   obtain ⟨φ, continuous, φ_le, near, d₀, d₀_pos, steps⟩ := courses family
   refine ⟨φ, continuous, φ_le, near, d₀, d₀_pos, fun {g o P held behind Δt N grid D U lam γ Y
     kept} h_pos h_le laid rest_le backs Δt_pos Δt_le ends carrying spared kept_pos velocities => ?_⟩
-  obtain ⟨ω, w, ω_nonneg, w_nonneg, ω_sum, w_sum, step⟩ :=
+  obtain ⟨ω, w, ω_nonneg, w_nonneg, ω_le, ω_sum, w_sum, step⟩ :=
     steps h_pos h_le laid rest_le backs Δt_pos Δt_le ends
   let mean (n : ℕ) : ℝ³ → ℝ := (⨍ t in (n * Δt)..((n + 1 : ℕ) * Δt), E t).fst
   let made (n : ℕ) (i : g.FluidSite) : ℝ :=
@@ -106,7 +107,7 @@ theorem IsDrivenSignal.exists_companion {device : Device σ} {axis : σ → Fin 
   let run (n : ℕ) : (g.FluidSite → ℝ) × (ℕ → ℝ) := n.rec
     (fun i => g.siteMean o (φ 0) i, fun j => φ 0 (device.reservoirs.mouth j)) after
   refine ⟨fun n => (run n).1, fun n => (run n).2, ω, w, fun _ => rfl, fun _ => rfl, ω_nonneg,
-    w_nonneg, ω_sum, w_sum, fun n n_lt =>
+    w_nonneg, ω_le, ω_sum, w_sum, fun n n_lt =>
       ⟨next_step n (run n).1 (run n).2, fun j _ => rfl, ?_⟩⟩
   obtain ⟨ψ, ψ_mem, test, test_near, pace⟩ := velocities n n_lt
   -- what the companion is fed makes up for what it does not keep

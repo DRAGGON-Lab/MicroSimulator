@@ -206,7 +206,8 @@ private theorem parts_le {S X Y K G H B a γ s small slope rest z v S' δ c ζ �
 
 /-- **The error of a signal over a run.** The constants `C` and `Θ` are those of the signal. For
 every `η` there is an `e`, such that for each family of test velocities there are smooth fields `φ`,
-near the signal, and a `d₀`. A run steps the signal from `c` to `c'` on a grid with a spacing of at
+near the signal, and a `d₀`. The weights `ω` of a run have a sum of at most `Θ`, and each is at
+most `η`. A run steps the signal from `c` to `c'` on a grid with a spacing of at
 most `d₀`, with the velocities `U`, which are off by `Y` from the means of a test velocity `ψ` that
 is within `e` of the flow. The reservoirs step from the levels `b` to `b'`, and the flow draws from
 them no faster than by `C₀`. What the run makes and loses is off by `X`, and its diffusivity by
@@ -227,6 +228,7 @@ theorem IsDrivenSignal.exists_error_le {device : Device σ} {axis : σ → Fin 3
             MeasureTheory.volume.real (device.Ω \ g.filled o) ≤ d₀ → g.Backs o device behind →
               0 < Δt → Δt ≤ d₀ → N * Δt ≤ T →
               ∃ ω w : ℕ → ℝ, (∀ n, 0 ≤ ω n) ∧ (∀ n, 0 ≤ w n) ∧
+                (∀ n < N, ω n ≤ η) ∧
                 ∑ n ∈ Finset.range N, ω n ≤ Θ ∧ ∑ n ∈ Finset.range N, w n ≤ η ∧
                 ∀ n < N, ∀ ψ ∈ Φ, ∀ test : device.IsTestVelocity ψ,
                   ‖test.toMotion.fst - (u (n * Δt)).fst‖ ≤ e →
@@ -319,35 +321,6 @@ theorem IsDrivenSignal.exists_error_le {device : Device σ} {axis : σ → Fin 3
   · have : 0 ≤ 16 * (B + 1) ^ 2 * a := by positivity
     simp only [C]
     linarith
-  obtain ⟨δ₁, δ₁_pos, fine⟩ := course.exists_isFineFor apart bounded few closed value_le family
-    A_nonneg pace_le signal.continuous_𝒟 s_pos s_pos
-  obtain ⟨δ₂, δ₂_pos, u_steady⟩ := Metric.uniformContinuousOn_iff_le.mp
-    (isCompact_Icc.uniformContinuousOn_of_continuous signal.continuous_u) e e_pos
-  obtain ⟨δ₃, δ₃_pos, 𝒟_steady⟩ := Metric.uniformContinuousOn_iff_le.mp
-    (compact.uniformContinuousOn_of_continuous signal.continuous_𝒟) s s_pos
-  obtain ⟨δ₄, δ₄_pos, state_steady⟩ := Metric.uniformContinuousOn_iff_le.mp
-    ((isCompact_Icc (a := 0) (b := T)).uniformContinuousOn_of_continuous
-      course.continuous_state.continuousOn) s s_pos
-  obtain ⟨δ₆, δ₆_pos, mouths_steady⟩ := course.exists_steady_mouths apart bounded s_pos
-  let δ₅ : ℝ := min (min (1 / 32) (1 / (8 * (C₀ + 1)))) δ₆
-  have δ₅_pos : 0 < δ₅ := by positivity
-  refine ⟨min (min δ₁ δ₅) (min δ₂ (min δ₃ δ₄)), by positivity,
-    fun {g o P held behind Δt N} h_pos h_le laid rest_le backs Δt_pos Δt_le ends => ?_⟩
-  have h_le₁ := h_le.trans ((min_le_left _ _).trans (min_le_left _ _))
-  have Δt_le₅ : Δt ≤ δ₅ := Δt_le.trans ((min_le_left _ _).trans (min_le_right _ _))
-  have rest_le₆ := rest_le.trans ((min_le_left _ _).trans ((min_le_right _ _).trans
-    (min_le_right _ _)))
-  have shorter : Δt ≤ 1 / 32 := Δt_le₅.trans ((min_le_left _ _).trans (min_le_left _ _))
-  have short : Δt ≤ 1 / 2 := shorter.trans (by norm_num)
-  have slow : C₀ * Δt ≤ 1 / 8 := by
-    have := Δt_le₅.trans ((min_le_left _ _).trans (min_le_right _ _))
-    rw [le_div_iff₀ (by positivity)] at this
-    linarith
-  have Δt_le₂ : Δt ≤ δ₂ := Δt_le.trans ((min_le_right _ _).trans (min_le_left _ _))
-  have Δt_le₃ : Δt ≤ δ₃ :=
-    Δt_le.trans ((min_le_right _ _).trans ((min_le_right _ _).trans (min_le_left _ _)))
-  have Δt_le₄ : Δt ≤ δ₄ :=
-    Δt_le.trans ((min_le_right _ _).trans ((min_le_right _ _).trans (min_le_right _ _)))
   -- what is off at each time
   let K (t : ℝ) : ℝ := ‖course.rate t + course.current t - E t‖ ^ 2
   let R (t : ℝ) : ℝ := ‖course.state t - p t‖ ^ 2
@@ -383,6 +356,45 @@ theorem IsDrivenSignal.exists_error_le {device : Device σ} {axis : σ → Fin 3
     linarith
   have H_total : ∫ t in 0..T, H t ≤ 4 * T + 4 + 2 * P₂ + T * vol :=
     H_eq.trans_le (by linarith)
+  -- no short time has much of the weights
+  obtain ⟨δ₇, δ₇_pos, H_steady⟩ := Metric.uniformContinuousOn_iff_le.mp
+    (isCompact_Icc.uniformContinuousOn_of_continuous
+      (intervalIntegral.continuousOn_primitive_interval (a := 0) (b := T)
+        (by rwa [uIcc_of_le T_pos.le] : IntegrableOn H (uIcc 0 T)))) (η / (96 * a + 1))
+          (by positivity)
+  obtain ⟨δ₁, δ₁_pos, fine⟩ := course.exists_isFineFor apart bounded few closed value_le family
+    A_nonneg pace_le signal.continuous_𝒟 s_pos s_pos
+  obtain ⟨δ₂, δ₂_pos, u_steady⟩ := Metric.uniformContinuousOn_iff_le.mp
+    (isCompact_Icc.uniformContinuousOn_of_continuous signal.continuous_u) e e_pos
+  obtain ⟨δ₃, δ₃_pos, 𝒟_steady⟩ := Metric.uniformContinuousOn_iff_le.mp
+    (compact.uniformContinuousOn_of_continuous signal.continuous_𝒟) s s_pos
+  obtain ⟨δ₄, δ₄_pos, state_steady⟩ := Metric.uniformContinuousOn_iff_le.mp
+    ((isCompact_Icc (a := 0) (b := T)).uniformContinuousOn_of_continuous
+      course.continuous_state.continuousOn) s s_pos
+  obtain ⟨δ₆, δ₆_pos, mouths_steady⟩ := course.exists_steady_mouths apart bounded s_pos
+  let δ₅ : ℝ := min (min (1 / 32) (1 / (8 * (C₀ + 1)))) δ₆
+  have δ₅_pos : 0 < δ₅ := by positivity
+  refine ⟨min (min (min δ₁ δ₅) (min δ₂ (min δ₃ δ₄))) δ₇, by positivity,
+    fun {g o P held behind Δt N} h_pos h_le laid rest_le backs Δt_pos Δt_le ends => ?_⟩
+  have Δt_le₇ := Δt_le.trans (min_le_right _ _)
+  replace h_le := h_le.trans (min_le_left _ _)
+  replace rest_le := rest_le.trans (min_le_left _ _)
+  replace Δt_le := Δt_le.trans (min_le_left _ _)
+  have h_le₁ := h_le.trans ((min_le_left _ _).trans (min_le_left _ _))
+  have Δt_le₅ : Δt ≤ δ₅ := Δt_le.trans ((min_le_left _ _).trans (min_le_right _ _))
+  have rest_le₆ := rest_le.trans ((min_le_left _ _).trans ((min_le_right _ _).trans
+    (min_le_right _ _)))
+  have shorter : Δt ≤ 1 / 32 := Δt_le₅.trans ((min_le_left _ _).trans (min_le_left _ _))
+  have short : Δt ≤ 1 / 2 := shorter.trans (by norm_num)
+  have slow : C₀ * Δt ≤ 1 / 8 := by
+    have := Δt_le₅.trans ((min_le_left _ _).trans (min_le_right _ _))
+    rw [le_div_iff₀ (by positivity)] at this
+    linarith
+  have Δt_le₂ : Δt ≤ δ₂ := Δt_le.trans ((min_le_right _ _).trans (min_le_left _ _))
+  have Δt_le₃ : Δt ≤ δ₃ :=
+    Δt_le.trans ((min_le_right _ _).trans ((min_le_right _ _).trans (min_le_left _ _)))
+  have Δt_le₄ : Δt ≤ δ₄ :=
+    Δt_le.trans ((min_le_right _ _).trans ((min_le_right _ _).trans (min_le_right _ _)))
   let over (f : ℝ → ℝ) (n : ℕ) : ℝ := ∫ t in (n * Δt)..((n + 1 : ℕ) * Δt), f t
   have ordered (n : ℕ) : (n : ℝ) * Δt ≤ (n + 1 : ℕ) * Δt :=
     mul_le_mul_of_nonneg_right (by simp) Δt_pos.le
@@ -399,12 +411,30 @@ theorem IsDrivenSignal.exists_error_le {device : Device σ} {axis : σ → Fin 3
     positivity
   refine ⟨fun n => 96 * a * over H n,
     fun n => 2 * (6 * over K n + (6 + C₁) * s * Δt + a * (48 * over G n + Δt * small)),
-    fun n => mul_nonneg (by positivity) (over_nonneg H_nonneg n), fun n => ?_, ?_, ?_,
-    fun n n_lt ψ ψ_mem test test_near {grid D U lam c c' m f kept made
+    fun n => mul_nonneg (by positivity) (over_nonneg H_nonneg n), fun n => ?_, fun n n_lt => ?_,
+    ?_, ?_, fun n n_lt ψ ψ_mem test test_near {grid D U lam c c' m f kept made
       b b' γ X Y} carrying exchanged step source pace => ?_⟩
   · have := over_nonneg K_nonneg n
     have := over_nonneg G_nonneg n
     positivity
+  · have first : (n : ℝ) * Δt ∈ Icc 0 T := ⟨by positivity, (mul_le_mul_of_nonneg_right
+      (by exact_mod_cast n_lt.le) Δt_pos.le).trans ends⟩
+    have last : ((n + 1 : ℕ) : ℝ) * Δt ∈ Icc 0 T := ⟨by positivity, (mul_le_mul_of_nonneg_right
+      (by exact_mod_cast n_lt) Δt_pos.le).trans ends⟩
+    have on (t : ℝ) (t_mem : t ∈ Icc 0 T) : IntervalIntegrable H MeasureTheory.volume 0 t :=
+      (intervalIntegrable_iff_integrableOn_Icc_of_le t_mem.1).mpr
+        (H_on.mono_set (Icc_subset_Icc_right t_mem.2))
+    rw [← uIcc_of_le T_pos.le] at first last
+    have near := H_steady _ last _ first (by
+      rw [Real.dist_eq, ← sub_mul]
+      push_cast
+      rw [add_sub_cancel_left, one_mul, abs_of_pos Δt_pos]
+      exact Δt_le₇)
+    rw [uIcc_of_le T_pos.le] at first last
+    rw [Real.dist_eq, intervalIntegral.integral_interval_sub_left (on _ last) (on _ first)] at near
+    have small : over H n ≤ η / (96 * a + 1) := (le_abs_self _).trans near
+    refine (mul_le_mul (by linarith : 96 * a ≤ 96 * a + 1) small (over_nonneg H_nonneg n)
+      (by positivity)).trans_eq (mul_div_cancel₀ _ (by positivity))
   · rw [← Finset.mul_sum]
     exact mul_le_mul_of_nonneg_left ((sum_steps_le H_nonneg H_on Δt_pos ends).trans H_total)
       (by positivity)

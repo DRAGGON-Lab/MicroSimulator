@@ -159,6 +159,16 @@ theorem sum_hindrance_mem (z : Number start → ℝ) (x : ℝ³) :
     Finset.sum_le_sum fun i _ => mul_le_of_le_one_left (fillsAt_nonneg i z x)
       (model.hindrance_inside_mem _).2⟩
 
+/-- The diffusivity among the cells is at most that without them. -/
+theorem spreadsAt_mem (k : Fin model.names.signals) (z : Number start → ℝ) (x : ℝ³) :
+    spreadsAt k z x ∈ Icc 0 (model.coupled.D k) := by
+  have := crowdedDiffusivity_mem_Icc (κ := start.alive) Finset.univ
+    (d := fun i => model.inside (start.cell i).mark.strain) (φ := fun i => fillsAt i z x)
+    (least := 0) ⟨le_rfl, zero_le_one⟩
+    (fun i _ => ⟨(model.inside_mem _).1.le, (model.inside_mem _).2⟩) fun i _ => fillsAt_nonneg i z x
+  exact ⟨mul_nonneg (model.coupled.D_pos k).le this.1,
+    mul_le_of_le_one_right (model.coupled.D_pos k).le this.2⟩
+
 /-- **A face of a run has nearly the diffusivity of the model.** Two sites hold the volumes `φ` and
 `φ'` of cells, and hindered volumes `S` and `S'`. If these are within `δ` of what the cells fill at
 a place `x` of their face, the harmonic mean of the diffusivities of the sites is as near to that of

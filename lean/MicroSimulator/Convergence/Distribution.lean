@@ -27,7 +27,7 @@ namespace MicroSimulator.Model
 open Document
 
 variable {model : Model} {limits : model.Limits} {start : model.State}
-  {H G α D₁ T : ℝ}
+  {lag : ℕ} {H G α D₁ T : ℝ}
 
 /-- **Almost all runs approach the state that the model reaches with their draws**, if almost all
 histories are clean. The errors of the runs go to zero, and the laws hold for readings up to any
@@ -40,11 +40,12 @@ theorem Runs.ae_tendsto (sound : model.isSound) (covered : model.isCovered)
     {now : ℕ → Moment model} (near : Tendsto now atTop (Moment.near limits start))
     {run : ℕ → Draws model.names.Chance → Moment model}
     (runs : ∀ᵐ draws ∂Draws.law, ∀ R, ∀ᶠ j in atTop, ∃ m,
-      Runs limits draws H G R α D₁ T (now j) m (run j draws)) :
+      Runs limits draws lag H G R α D₁ T (now j) m (run j draws)) :
     ∀ᵐ draws ∂Draws.law,
       Tendsto (fun j => run j draws) atTop (Moment.near limits (outcome draws)) := by
   filter_upwards [clean, runs] with draws ⟨n, path⟩ runs V V_mem
-  obtain ⟨R, close⟩ := (Runs.eventually_near sound covered H_pos α_pos (G := G) (D₁ := D₁)
+  obtain ⟨R, close⟩ := (Runs.eventually_near sound covered H_pos α_pos
+    (lag := lag) (G := G) (D₁ := D₁)
     inRange path).exists
   have ends : ∀ᶠ j in atTop, run j draws ∈ V := by
     filter_upwards [near.eventually (close V V_mem), runs R] with j close ⟨m, runs⟩
@@ -61,7 +62,7 @@ theorem Runs.tendsto_integral (sound : model.isSound) (covered : model.isCovered
     {now : ℕ → Moment model} (near : Tendsto now atTop (Moment.near limits start))
     {run : ℕ → Draws model.names.Chance → Moment model}
     (runs : ∀ᵐ draws ∂Draws.law, ∀ R, ∀ᶠ j in atTop, ∃ m,
-      Runs limits draws H G R α D₁ T (now j) m (run j draws))
+      Runs limits draws lag H G R α D₁ T (now j) m (run j draws))
     {f : Moment model → ℝ} {g : model.State → ℝ} {C : ℝ} (bounded : ∀ now, |f now| ≤ C)
     (measurable : ∀ j, AEStronglyMeasurable (fun draws => f (run j draws)) Draws.law)
     (continuous : ∀ᵐ draws ∂Draws.law,
@@ -86,7 +87,7 @@ theorem Runs.tendsto_integral_of_steps (sound : model.isSound) (covered : model.
     {now : ℕ → Moment model} (near : Tendsto now atTop (Moment.near limits start))
     {run : ℕ → Draws model.names.Chance → Moment model}
     (runs : ∀ᵐ draws ∂Draws.law, ∀ R, ∀ᶠ j in atTop, ∃ m,
-      Runs limits draws H G R α D₁ T (now j) m (run j draws))
+      Runs limits draws lag H G R α D₁ T (now j) m (run j draws))
     {f : Moment model → ℝ} {g : model.State → ℝ} {C : ℝ} (bounded : ∀ now, |f now| ≤ C)
     (measurable : ∀ j, AEStronglyMeasurable (fun draws => f (run j draws)) Draws.law)
     (continuous : ∀ᵐ draws ∂Draws.law,

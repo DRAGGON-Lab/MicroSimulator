@@ -57,6 +57,9 @@ structure Record (start : model.State) (g : FluidGrid ℝ) where
   hear : ℕ → start.alive → Fin model.names.signals → ℝ
   /-- the weights by which they hear -/
   w : ℕ → start.alive → g.FluidSite → ℝ
+  /-- the step from whose cells the medium around them was last taken, which is what they break down
+  and how they slow what diffuses, or a negative number if it is older than the run -/
+  was : ℕ → ℤ
   /-- the weights by which they break down signals and fill the space around them -/
   v : ℕ → start.alive → g.FluidSite → ℝ
   /-- what they release -/
@@ -107,21 +110,34 @@ noncomputable def made (record : Record start g) (n : ℕ) (k : Fin model.names.
   record.m n k i - record.uptake n k i * record.c n k i
 
 /-- **How much of its diffusivity a signal keeps** in a site, by the volumes of the cells in it and
-how much they hinder. -/
-noncomputable def openAt (record : Record start g) (n : ℕ) (t : g.FluidSite) : ℝ :=
+how much they hinder, if the medium of the step `n` is taken from the cells of the step `r`. -/
+noncomputable def openAt (record : Record start g) (n r : ℕ) (t : g.FluidSite) : ℝ :=
   crowdedDiffusivity
     (g.deposit (record.v n) (fun i => hindrance (model.inside (start.cell i).mark.strain) *
-      (cellOf (record.Z n) i).pressed.capsuleVolume) t)
-    (g.deposit (record.v n) (fun i => (cellOf (record.Z n) i).pressed.capsuleVolume) t)
+      (cellOf (record.Z r) i).pressed.capsuleVolume) t)
+    (g.deposit (record.v n) (fun i => (cellOf (record.Z r) i).pressed.capsuleVolume) t)
 
 /-- **The diffusivity at a side**: between two sites the harmonic mean of theirs, and at a port that
 of the site. -/
 noncomputable def spreads (record : Record start g)
-    (behind : g.FluidSite → Direction → Behind g.FluidSite ℕ) (n : ℕ)
+    (behind : g.FluidSite → Direction → Behind g.FluidSite ℕ) (n r : ℕ)
     (k : Fin model.names.signals) (i : g.FluidSite) (s : Direction) : ℝ :=
   model.coupled.D k * match behind i s with
-    | .site j => faceShare (record.openAt n i) (record.openAt n j)
-    | _ => record.openAt n i
+    | .site j => faceShare (record.openAt n r i) (record.openAt n r j)
+    | _ => record.openAt n r i
+
+/-- **What a run has from before the step `n` is of a size of at most `G`**: the velocities that the
+solve of this step is given, and what the cells break down in the steps whose medium is older. -/
+structure IsGiven (record : Record start g) (n : ℕ) (G : ℝ) : Prop where
+  /-- so are the velocities -/
+  fed : ∀ c, ‖record.fed n c‖ ≤ G
+  /-- so is the breakdown -/
+  lam : ∀ i < record.N, record.was i < n → ∀ k x, record.lam i k x ≤ G
+
+/-- What has a bound has every greater one. -/
+theorem IsGiven.mono {record : Record start g} {n : ℕ} {G G' : ℝ} (given : record.IsGiven n G)
+    (le : G ≤ G') : record.IsGiven n G' :=
+  ⟨fun c => (given.fed c).trans le, fun i i_lt older k x => (given.lam i i_lt older k x).trans le⟩
 
 /-- What a step leaves of the balance of a signal at a site. A reservoir holds its level through the
 step at the ports that open onto it. -/
@@ -147,14 +163,16 @@ end Record
 
 /-- **A record is that of a run by the laws of the document**, with the cells of the state `start`,
 steps of length `Δt`, and errors of at most `d`. At the step `n` the ports and the media state `here
-n`. The first solve is given velocities of a size of at most `G`. What the cells do is known to `d`
-where their numbers and what they hear and read are of a size of at most `R`. The flow is solved
-once in each step, and not in the last state. There the cells hear the signals, by which an event
-may be due. -/
+n`. What it has from before it begins is of a size of at most `G`. The medium around the cells,
+which is what they break down and how they slow what diffuses, is taken anew at least every `lag`
+steps. So it may be that of an earlier step, and in the first steps it may be older than the run.
+What the cells do is known to `d` where their numbers and what they hear and read are of a size of
+at most `R`. The flow is solved once in each step, and not in the last state. There the cells hear
+the signals, by which an event may be due. -/
 structure IsRunBy {start : model.State} {g : FluidGrid ℝ} (record : Record start g)
     (here : ℕ → model.Statement) (o : ℝ³)
     (behind : g.FluidSite → Direction → Behind g.FluidSite ℕ)
-    (H G R α D₁ d Δt : ℝ) : Prop where
+    (lag : ℕ) (H G R α D₁ d Δt : ℝ) : Prop where
   /-- time passes -/
   Δt_pos : 0 < Δt
   /-- the steps are short -/
@@ -179,8 +197,8 @@ structure IsRunBy {start : model.State} {g : FluidGrid ℝ} (record : Record sta
   p_nonneg : ∀ n < record.N, ∀ c t, 0 ≤ record.p n c t
   /-- those of a spot sum to at most one -/
   p_sum_le : ∀ n < record.N, ∀ c, ∑ t, record.p n c t ≤ 1
-  /-- what the first solve is given has a bound -/
-  starts : ∀ c, ‖record.fed 0 c‖ ≤ G
+  /-- what the run has from before has a bound -/
+  starts : record.IsGiven 0 G
   /-- a later one is given what the cells made of the solve before and of what they heard -/
   gives : ∀ n < record.N, record.Fits R n → ‖record.reads n‖ ≤ R → ∀ c,
     ‖record.fed (n + 1) c - giveAt c (record.Z n) (record.reads n) (record.hear n)‖ ≤ d
@@ -208,22 +226,26 @@ structure IsRunBy {start : model.State} {g : FluidGrid ℝ} (record : Record sta
   w_nonneg : ∀ n ≤ record.N, ∀ j i, 0 ≤ record.w n j i
   /-- they hear by these weights -/
   hears : ∀ n ≤ record.N, ∀ j k, record.hear n j k = ∑ i, record.w n j i * record.c n k i
+  /-- the medium around them is not much older than the step -/
+  taken : ∀ n < record.N, record.was n ≤ n ∧ n < record.was n + lag
   /-- by weights of their own they act on the space around them -/
-  around : ∀ n < record.N, ∀ j, g.Weighs o model.device (aroundAt j (record.Z n)) d (record.v n j)
+  around : ∀ n < record.N, ∀ r : ℕ, record.was n = r → ∀ j,
+    g.Weighs o model.device (aroundAt j (record.Z r)) d (record.v n j)
   /-- none of these is negative -/
   v_nonneg : ∀ n < record.N, ∀ j i, 0 ≤ record.v n j i
   /-- they release what their numbers and what they hear asks -/
   releases : ∀ n < record.N, ∀ k i, |record.m n k i - g.deposit (record.w n)
     (fun j => max (givesOf ((record.hear n, record.Z n) : Sensed start) j k) 0) i| ≤ d
-  /-- so do they break down -/
-  loses : ∀ n < record.N, ∀ k i, |record.lam n k i - g.deposit (record.v n)
-    (fun j => breaksOf ((record.hear n, record.Z n) : Sensed start) j k) i| ≤ d
+  /-- so do they break down, when the medium is taken -/
+  loses : ∀ n < record.N, ∀ r : ℕ, record.was n = r → ∀ k i,
+    |record.lam n k i - g.deposit (record.v n)
+      (fun j => breaksOf ((record.hear r, record.Z r) : Sensed start) j k) i| ≤ d
   /-- the flow carries each signal -/
   carries : ∀ n < record.N, ∀ k, g.IsCarried behind α D₁ (record.grid n k) (record.D n k)
     (record.U n) (record.lam n k)
   /-- which diffuses among the cells -/
-  spreads : ∀ n < record.N, ∀ k i s, behind i s ≠ .wall →
-    |record.D n k i s - record.spreads behind n k i s| ≤ d
+  spreads : ∀ n < record.N, ∀ r : ℕ, record.was n = r → ∀ k i s, behind i s ≠ .wall →
+    |record.D n k i s - record.spreads behind n r k i s| ≤ d
   /-- it carries what is in the site it comes from, or a mean of this and what is in the next, if it
   is slow on the scale of the grid -/
   faces : ∀ n < record.N, ∀ k, (∀ i j, record.φ n k i j = record.c (n + 1) k i) ∨
@@ -255,8 +277,8 @@ the time of this state when it begins. Of the concentrations in that state nothi
 the record has its own. -/
 structure IsRun {start : model.State} {g : FluidGrid ℝ} (record : Record start g)
     (o : ℝ³) (behind : g.FluidSite → Direction → Behind g.FluidSite ℕ)
-    (H G R α D₁ d Δt : ℝ) : Prop extends
-    IsRunBy record (fun n => model.statement (start.t + n * Δt)) o behind H G R α D₁ d Δt where
+    (lag : ℕ) (H G R α D₁ d Δt : ℝ) : Prop extends
+    IsRunBy record (fun n => model.statement (start.t + n * Δt)) o behind lag H G R α D₁ d Δt where
   /-- the cells begin with the numbers that they have in the state -/
   begins : ‖record.Z 0 - numbersOf start.cell‖ ≤ d
 
@@ -264,20 +286,20 @@ section Parts
 
 variable {start : model.State} {g : FluidGrid ℝ} {record : Record start g}
   {here : ℕ → model.Statement} {o : ℝ³}
-  {behind : g.FluidSite → Direction → Behind g.FluidSite ℕ} {H G R R' α D₁ d Δt : ℝ}
+  {behind : g.FluidSite → Direction → Behind g.FluidSite ℕ} {lag : ℕ} {H G R R' α D₁ d Δt : ℝ}
 
 /-- A run that keeps to what the cells make of readings up to a size keeps to it up to a smaller
 one. -/
-theorem IsRunBy.mono (run : IsRunBy record here o behind H G R α D₁ d Δt) (le : R' ≤ R) :
-    IsRunBy record here o behind H G R' α D₁ d Δt :=
+theorem IsRunBy.mono (run : IsRunBy record here o behind lag H G R α D₁ d Δt) (le : R' ≤ R) :
+    IsRunBy record here o behind lag H G R' α D₁ d Δt :=
   { run with
     gives := fun n n_lt fits small => run.gives n n_lt (fits.mono le) (small.trans le)
     moves := fun n n_lt fits small => run.moves n n_lt (fits.mono le) (small.trans le) }
 
 /-- **The first steps of a run** are a run. -/
-theorem IsRunBy.take (run : IsRunBy record here o behind H G R α D₁ d Δt) {N : ℕ}
+theorem IsRunBy.take (run : IsRunBy record here o behind lag H G R α D₁ d Δt) {N : ℕ}
     (le : N ≤ record.N) :
-    IsRunBy { record with N := N } here o behind H G R α D₁ d Δt :=
+    IsRunBy { record with N := N } here o behind lag H G R α D₁ d Δt :=
   { run with
     laid := fun n n_le => by
       obtain ⟨P', laid, driven⟩ := run.laid n (n_le.trans le)
@@ -296,6 +318,8 @@ theorem IsRunBy.take (run : IsRunBy record here o behind H G R α D₁ d Δt) {N
     hears := fun n n_le => run.hears n (n_le.trans le)
     releases := fun n n_lt => run.releases n (n_lt.trans_le le)
     loses := fun n n_lt => run.loses n (n_lt.trans_le le)
+    starts := ⟨run.starts.fed, fun i i_lt => run.starts.lam i (i_lt.trans_le le)⟩
+    taken := fun n n_lt => run.taken n (n_lt.trans_le le)
     around := fun n n_lt => run.around n (n_lt.trans_le le)
     v_nonneg := fun n n_lt => run.v_nonneg n (n_lt.trans_le le)
     spreads := fun n n_lt => run.spreads n (n_lt.trans_le le)
@@ -317,6 +341,7 @@ def Record.drop (record : Record start g) (m : ℕ) : Record start g where
   Z n := record.Z (m + n)
   hear n := record.hear (m + n)
   w n := record.w (m + n)
+  was n := record.was (m + n) - m
   v n := record.v (m + n)
   m n := record.m (m + n)
   lam n := record.lam (m + n)
@@ -328,14 +353,19 @@ def Record.drop (record : Record start g) (m : ℕ) : Record start g where
   b n := record.b (m + n)
   over n := record.over (m + n)
 
-/-- **The later steps of a run** are a run too, if what the first of their solves is given has a
-bound and no concentration is negative where they begin. -/
-theorem IsRunBy.drop (run : IsRunBy record here o behind H G R α D₁ d Δt) {m : ℕ}
-    (le : m ≤ record.N) {G' : ℝ} (starts : ∀ c, ‖record.fed m c‖ ≤ G')
+/-- **The later steps of a run** are a run too, if what they have from before them has a bound and
+no concentration is negative where they begin. -/
+theorem IsRunBy.drop (run : IsRunBy record here o behind lag H G R α D₁ d Δt) {m : ℕ}
+    (le : m ≤ record.N) {G' : ℝ} (starts : record.IsGiven m G')
     (nonneg : ∀ k i, 0 ≤ record.c m k i) :
-    IsRunBy (record.drop m) (fun n => here (m + n)) o behind H G' R α D₁ d Δt := by
+    IsRunBy (record.drop m) (fun n => here (m + n)) o behind lag H G' R α D₁ d Δt := by
   have lt {n : ℕ} (n_lt : n < record.N - m) : m + n < record.N := by omega
   have le' {n : ℕ} (n_le : n ≤ record.N - m) : m + n ≤ record.N := by omega
+  -- the medium of a later step is that of a step after the first `m`, or older than these
+  have at_step {n r : ℕ} (was : (record.drop m).was n = r) : record.was (m + n) = (m + r : ℕ) := by
+    have : record.was (m + n) - m = r := was
+    push_cast
+    omega
   exact {
     Δt_pos := run.Δt_pos
     Δt_le := run.Δt_le
@@ -344,7 +374,15 @@ theorem IsRunBy.drop (run : IsRunBy record here o behind H G R α D₁ d Δt) {m
     sheltered := run.sheltered
     backs := run.backs
     rest := run.rest
-    starts := starts
+    starts := ⟨starts.fed, fun i i_lt older => starts.lam (m + i) (lt i_lt) (by
+      have : record.was (m + i) - m < (0 : ℕ) := older
+      push_cast at this
+      omega)⟩
+    taken := fun n n_lt => by
+      have := run.taken (m + n) (lt n_lt)
+      change record.was (m + n) - m ≤ n ∧ n < record.was (m + n) - m + lag
+      push_cast at this
+      omega
     laid := fun n n_le => by
       obtain ⟨P', laid, driven⟩ := run.laid (m + n) (le' n_le)
       exact ⟨P', laid, fun n_lt => driven (lt n_lt)⟩
@@ -357,10 +395,10 @@ theorem IsRunBy.drop (run : IsRunBy record here o behind H G R α D₁ d Δt) {m
     leaks := fun n n_lt => run.leaks (m + n) (lt n_lt)
     moves := fun n n_lt => run.moves (m + n) (lt n_lt)
     releases := fun n n_lt => run.releases (m + n) (lt n_lt)
-    loses := fun n n_lt => run.loses (m + n) (lt n_lt)
-    around := fun n n_lt => run.around (m + n) (lt n_lt)
+    loses := fun n n_lt r was => run.loses (m + n) (lt n_lt) (m + r) (at_step was)
+    around := fun n n_lt r was => run.around (m + n) (lt n_lt) (m + r) (at_step was)
     v_nonneg := fun n n_lt => run.v_nonneg (m + n) (lt n_lt)
-    spreads := fun n n_lt => run.spreads (m + n) (lt n_lt)
+    spreads := fun n n_lt r was => run.spreads (m + n) (lt n_lt) (m + r) (at_step was)
     carries := fun n n_lt => run.carries (m + n) (lt n_lt)
     faces := fun n n_lt => run.faces (m + n) (lt n_lt)
     levels := fun n n_lt => run.levels (m + n) (lt n_lt)
@@ -399,7 +437,7 @@ theorem Record.keeps_of_isSwept {n : ℕ} {k : Fin model.names.signals} (Δt_non
   · exact le_rfl
 
 /-- **Nor does the level of a reservoir become negative**, where its balance is met. -/
-theorem IsRunBy.b_nonneg_of_tankResidual (run : IsRunBy record here o behind H G R α D₁ d Δt)
+theorem IsRunBy.b_nonneg_of_tankResidual (run : IsRunBy record here o behind lag H G R α D₁ d Δt)
     {n : ℕ} (n_lt : n < record.N) {k : Fin model.names.signals} {j : ℕ}
     (j_mem : j ∈ model.device.reservoirs.held) (D_nonneg : ∀ i s, 0 ≤ record.D n k i s)
     (c_nonneg : ∀ i, 0 ≤ record.c (n + 1) k i) (b_nonneg : 0 ≤ record.b n k j)
@@ -415,13 +453,13 @@ theorem IsRunBy.b_nonneg_of_tankResidual (run : IsRunBy record here o behind H G
   exact mul_nonneg (Real.exp_pos _).le (add_nonneg left fed)
 
 @[inherit_doc IsRunBy.mono]
-theorem IsRun.mono (run : IsRun record o behind H G R α D₁ d Δt) (le : R' ≤ R) :
-    IsRun record o behind H G R' α D₁ d Δt :=
+theorem IsRun.mono (run : IsRun record o behind lag H G R α D₁ d Δt) (le : R' ≤ R) :
+    IsRun record o behind lag H G R' α D₁ d Δt :=
   { run.toIsRunBy.mono le with begins := run.begins }
 
 @[inherit_doc IsRunBy.take]
-theorem IsRun.take (run : IsRun record o behind H G R α D₁ d Δt) {N : ℕ}
-    (le : N ≤ record.N) : IsRun { record with N := N } o behind H G R α D₁ d Δt :=
+theorem IsRun.take (run : IsRun record o behind lag H G R α D₁ d Δt) {N : ℕ}
+    (le : N ≤ record.N) : IsRun { record with N := N } o behind lag H G R α D₁ d Δt :=
   { run.toIsRunBy.take le with begins := run.begins }
 
 end Parts
@@ -430,8 +468,8 @@ end Parts
 scheme takes a little off the diffusivities, but none at the ports. -/
 theorem IsRunBy.exists_upwind {start : model.State} {g : FluidGrid ℝ} {record : Record start g}
     {here : ℕ → model.Statement} {o : ℝ³}
-    {behind : g.FluidSite → Direction → Behind g.FluidSite ℕ} {H G R α D₁ d Δt : ℝ}
-    (run : IsRunBy record here o behind H G R α D₁ d Δt) (small : d ≤ α / 2) :
+    {behind : g.FluidSite → Direction → Behind g.FluidSite ℕ} {lag : ℕ} {H G R α D₁ d Δt : ℝ}
+    (run : IsRunBy record here o behind lag H G R α D₁ d Δt) (small : d ≤ α / 2) :
     ∃ (grid : ℕ → Fin model.names.signals → TransportGrid g.FluidSite)
       (D : ℕ → Fin model.names.signals → g.FluidSite → Direction → ℝ), ∀ n < record.N, ∀ k,
         g.IsCarried behind (α / 2) D₁ (grid n k) (D n k) (record.U n) (record.lam n k) ∧

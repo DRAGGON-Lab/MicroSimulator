@@ -38,14 +38,15 @@ variable {model : Model}
 /-- **The runs of a document approach the states `outcome`** at the time `T`: for almost all draws
 the run with these draws ends near the state, once its grid is fine, its steps are short, its errors
 are small, and it begins near `start`. The numbers `H`, `G`, `α`, and `D₁` bound the device, what
-the first solve is given, and the diffusivities. -/
+a run has from before it begins, and the diffusivities, and `lag` is how many
+steps the medium around the cells may stay as it is. -/
 def RunsApproach (model : Model) (start : model.State) (T : ℝ)
     (outcome : Draws model.names.Chance → model.State) : Prop :=
-  ∃ limits : model.Limits, ∀ {H G α D₁ : ℝ}, 0 < H → 0 < α →
+  ∃ limits : model.Limits, ∀ {lag : ℕ} {H G α D₁ : ℝ}, 0 < H → 0 < α →
     ∀ {now : ℕ → Moment model}, Tendsto now atTop (Moment.near limits start) →
       ∀ {run : ℕ → Draws model.names.Chance → Moment model},
         (∀ᵐ draws ∂Draws.law, ∀ R, ∀ᶠ j in atTop, ∃ m,
-          Runs limits draws H G R α D₁ T (now j) m (run j draws)) →
+          Runs limits draws lag H G R α D₁ T (now j) m (run j draws)) →
         ∀ᵐ draws ∂Draws.law,
           Tendsto (fun j => run j draws) atTop (Moment.near limits (outcome draws))
 
