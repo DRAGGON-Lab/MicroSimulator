@@ -1,9 +1,9 @@
 module
 
 public import MicroSimulator.Foundations.Calculus
-public import MicroSimulator.Foundations.Coincidence
 public import MicroSimulator.Foundations.Compact
 public import MicroSimulator.Foundations.Coordinates
+public import MicroSimulator.Foundations.FirstOrder
 public import MicroSimulator.Foundations.Hats
 public import MicroSimulator.Foundations.Integrates
 public import MicroSimulator.Foundations.Iterated
@@ -16,6 +16,7 @@ public import MicroSimulator.Foundations.Resisted
 public import MicroSimulator.Foundations.Stages
 public import MicroSimulator.Foundations.Steady
 public import MicroSimulator.Foundations.StepDraws
+public import MicroSimulator.Foundations.StepLaw
 public import MicroSimulator.Foundations.WeightedGraph
 public import MicroSimulator.Foundations.Windows
 
@@ -35,6 +36,6 @@ an error of the step before, and `Stages` that of one whose quantity jumps at ev
 `Windows` proves that the means of a quantity over short windows of time come near it, and `Hats`
 gives the weights of a state that goes along a line from the end of each block of time to the next.
 `StepDraws` proves that a process that draws in every step whether an event happens is one that
-draws once how long to wait for it, and `Coincidence` that two events hardly ever come to one cell
-in the same short step.
+draws once how long to wait for it. `FirstOrder` compares ways to draw the events of a short step,
+and `StepLaw` shows that such a process ends with nearly the same law by any of them.
 -/

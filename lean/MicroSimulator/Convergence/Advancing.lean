@@ -430,7 +430,7 @@ private theorem norm_sub_le_of_steps {E : Type*} [NormedAddCommGroup E] [NormedS
 /-! ### Bounds for colonies nearby -/
 
 /-- **What varies continuously has one bound on a ball for all colonies nearby.** -/
-private theorem exists_eventually_norm_le {E F : Type*} [NormedAddCommGroup E] [ProperSpace E]
+theorem exists_eventually_norm_le {E F : Type*} [NormedAddCommGroup E] [ProperSpace E]
     [NormedAddCommGroup F] {f : Alike limits reach start × E → F} (continuous : Continuous f)
     (x₀ : Alike limits reach start) (M : ℝ) :
     ∃ B, ∀ᶠ alike in 𝓝 x₀, ∀ s, ‖s‖ ≤ M → ‖f (alike, s)‖ ≤ B := by

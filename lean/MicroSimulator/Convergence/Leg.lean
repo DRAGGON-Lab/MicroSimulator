@@ -2,6 +2,7 @@ module
 
 public import MicroSimulator.Convergence.Moment /- Moment -/
 public import MicroSimulator.Convergence.Excess /- exists_excess_near -/
+public import MicroSimulator.Convergence.Rates /- IsCalm -/
 public import MicroSimulator.Convergence.Run /- exists_run_near_signals -/
 public import MicroSimulator.Convergence.Stocks /- KeepsStock -/
 public import MicroSimulator.WellPosedness.Continuity.NearPath /- advance -/
@@ -194,7 +195,8 @@ theorem numbersOf_congr {state state' : model.State} {cell : state.alive → mod
 
 section Near
 
-/-- Runs from near moments stay near the solution, and use up no more of a species than there is. -/
+/-- Runs from near moments stay near the solution, and use up no more of a species than there is.
+How calm they are is the same for every grid. -/
 private theorem exists_keeps_stock (sound : model.isSound) (covered : model.isCovered)
     (inRange : InRange limits reach start) (T_pos : 0 < T) {motion : MotionFrom start}
     (solves : model.coupled.IsSolution T start motion) {lag : ℕ} {H G α D₁ : ℝ} (H_pos : 0 < H)
@@ -209,7 +211,8 @@ private theorem exists_keeps_stock (sound : model.isSound) (covered : model.isCo
                 IsAnyRun record now.o now.behind lag H G R α D₁ now.d now.Δt →
                   now.Begins record → record.N * now.Δt ≤ T →
                     record.Keeps now.o now.Δt ε motion ∧
-                      (¬ model.isLone → record.Leaves now.o now.d G') ∧
+                      (record.IsCalm G' ∧
+                        (¬ model.isLone → record.Leaves now.o now.d G')) ∧
                         (record.KeepsStock now.d now.Δt →
                           ∀ i s, 0 ≤ record.Z record.N (i, .species s)) := by
   obtain ⟨A, A_le⟩ := isCompact_Icc.exists_bound_of_continuousOn
@@ -218,33 +221,40 @@ private theorem exists_keeps_stock (sound : model.isSound) (covered : model.isCo
   obtain ⟨L, L_nonneg, spends⟩ := Alike.exists_spends_le sound wider (A + 1 + 1)
   obtain ⟨R₀, G', keeps⟩ := exists_keeps sound covered inRange T_pos solves (lag := lag) (G := G)
     (D₁ := D₁) H_pos α_pos wider
-  refine ⟨R₀, G', fun {P} holds ε ε_pos => ?_⟩
-  filter_upwards [keeps (holds.and spends) (min ε 1) (by positivity),
+  obtain ⟨r, hazards⟩ := Alike.exists_hazard_le sound wider (A + 1)
+  refine ⟨R₀, max G' (max (A + 1) r), fun {P} holds ε ε_pos => ?_⟩
+  filter_upwards [keeps (holds.and (spends.and hazards)) (min ε 1) (by positivity),
     Moment.eventually_d_lt (by positivity : 0 < min 1 (1 / (2 * (L + 1))))]
-    with now ⟨alike, same, ⟨holds, spends⟩, clock, chances, near⟩ ⟨_, d_lt⟩
+    with now ⟨alike, same, ⟨holds, spends, hazards⟩, clock, chances, near⟩ ⟨_, d_lt⟩
   refine ⟨alike, same, holds, clock.trans (min_le_left _ _), chances,
     fun R R_ge record run begins lasts => ?_⟩
   obtain ⟨keeps, leaves⟩ := near R R_ge record run begins lasts
   have to_ε := min_le_left ε 1
-  refine ⟨fun n n_le => ?_, leaves, fun stock => ?_⟩
+  have Δt_pos := run.Δt_pos
+  have fits (n : ℕ) (n_le : n ≤ record.N) : record.Fits (A + 1) n := by
+    obtain ⟨cells, hears, -⟩ := keeps n n_le
+    have size := A_le (n * now.Δt) ⟨mul_nonneg n.cast_nonneg Δt_pos.le,
+      (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr n_le) Δt_pos.le).trans lasts⟩
+    have to_one := min_le_right ε 1
+    exact ⟨(norm_le_norm_add_norm_sub' _ _).trans
+        (add_le_add ((norm_snd_le _).trans size) (cells.trans to_one)),
+      (norm_le_norm_add_norm_sub' _ _).trans
+        (add_le_add ((norm_fst_le _).trans size) (hears.trans to_one))⟩
+  have calm : record.IsCalm (max (A + 1) r) := fun n n_le => by
+    have size : ‖((record.hear n, record.Z n) : Sensed alike.state)‖ ≤ A + 1 :=
+      norm_prod_le_iff.mpr ⟨(fits n n_le).2, (fits n n_le).1⟩
+    exact ⟨(fits n n_le).mono (le_max_left _ _), (hazards _ size).trans (le_max_right _ _)⟩
+  refine ⟨fun n n_le => ?_, ⟨calm.mono (le_max_right _ _),
+    fun among => (leaves among).mono (le_max_left _ _)⟩, fun stock => ?_⟩
   · obtain ⟨cells, hears, amounts⟩ := keeps n n_le
     exact ⟨cells.trans to_ε, hears.trans to_ε, fun k => (amounts k).trans to_ε⟩
-  have Δt_pos := run.Δt_pos
   have short : now.Δt * L ≤ 1 / 2 := by
     have small := (run.Δt_le.trans d_lt.le).trans (min_le_right _ _)
     have := mul_le_mul_of_nonneg_right small (by positivity : 0 ≤ 2 * (L + 1))
     rw [div_mul_cancel₀ _ (by positivity)] at this
     linarith
   refine stock.nonneg (M := A + 1) spends (d_lt.le.trans (min_le_left _ _)) Δt_pos.le short le_rfl
-    fun n n_lt => ?_
-  obtain ⟨cells, hears, -⟩ := keeps n n_lt.le
-  have size := A_le (n * now.Δt) ⟨mul_nonneg n.cast_nonneg Δt_pos.le, (mul_le_mul_of_nonneg_right
-    (Nat.cast_le.mpr n_lt.le) Δt_pos.le).trans lasts⟩
-  have to_one := min_le_right ε 1
-  exact ⟨(norm_le_norm_add_norm_sub' _ _).trans
-      (add_le_add ((norm_snd_le _).trans size) (cells.trans to_one)),
-    (norm_le_norm_add_norm_sub' _ _).trans
-      (add_le_add ((norm_fst_le _).trans size) (hears.trans to_one))⟩
+    fun n n_lt => fits n n_lt.le
 
 /-- **The ends of stretches that take nearly the time `t`** come near the state that the solution
 has then. -/
@@ -446,7 +456,7 @@ private theorem Leg.tendsto_last (sound : model.isSound) (covered : model.isCove
 
 /-- **Stretches of runs from near moments follow the solution.** At each step every cell is nearly
 as far past each cause as it is in the solution. If a stretch takes nearly the time `t`, it ends
-near the state that the solution has then. What it leaves has a bound. -/
+near the state that the solution has then. How calm it is and what it leaves have a bound. -/
 theorem Leg.exists_near (sound : model.isSound) (covered : model.isCovered)
     (inRange : InRange limits reach start)
     (T_pos : 0 < T) (draws : Draws model.names.Chance) {lag : ℕ} {H G α D₁ : ℝ} (H_pos : 0 < H)
@@ -454,7 +464,8 @@ theorem Leg.exists_near (sound : model.isSound) (covered : model.isCovered)
     ∃ R₀ G', ∀ R ≥ R₀,
       (∀ᶠ now in Moment.near limits start, ∀ leg : Leg model, leg.first = now →
         leg.IsSound limits lag H G R α D₁ → leg.time ≤ T →
-          ¬ model.isLone → leg.record.Leaves leg.first.o leg.first.d G') ∧
+          leg.record.IsCalm G' ∧
+            (¬ model.isLone → leg.record.Leaves leg.first.o leg.first.d G')) ∧
       (∀ γ > 0, ∀ᶠ now in Moment.near limits start,
         now.state.alive = start.alive ∧ ∀ leg : Leg model, leg.first = now →
           leg.IsSound limits lag H G R α D₁ → ∀ n ≤ leg.record.N, n * leg.first.Δt ≤ T →

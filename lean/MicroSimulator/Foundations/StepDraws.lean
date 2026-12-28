@@ -143,24 +143,22 @@ theorem measurePreserving_carry (a : ℝ≥0∞) :
 noncomputable abbrev drawsLaw (ι : Type*) : Measure (ι → ℝ × M) :=
   Measure.infinitePi fun _ => drawLaw ν
 
-/-- The same for any number of waits at once, each with an amount of its own. -/
-theorem measurePreserving_carry_pi (a : ι → ℝ≥0∞) :
-    MeasurePreserving (fun p : (ι → ℝ × M) × (ι → ℝ × M) => fun i => carry (a i) (p.1 i) (p.2 i))
+/-- What makes one draw out of two makes any number of them out of twice as many. -/
+theorem measurePreserving_pi_of_two {f : ι → (ℝ × M) × (ℝ × M) → ℝ × M}
+    (each : ∀ i, MeasurePreserving (f i) ((drawLaw ν).prod (drawLaw ν)) (drawLaw ν)) :
+    MeasurePreserving (fun p : (ι → ℝ × M) × (ι → ℝ × M) => fun i => f i (p.1 i, p.2 i))
       ((drawsLaw ν ι).prod (drawsLaw ν ι)) (drawsLaw ν ι) := by
-  have meas (i : ι) : Measurable fun p : (ℝ × M) × (ℝ × M) => carry (a i) p.1 p.2 :=
-    measurable_carry.comp (measurable_const.prodMk measurable_id)
-  have meas_pi : Measurable fun p : (ι → ℝ × M) × (ι → ℝ × M) => fun i =>
-      carry (a i) (p.1 i) (p.2 i) :=
+  have meas (i : ι) := (each i).measurable
+  have meas_pi : Measurable fun p : (ι → ℝ × M) × (ι → ℝ × M) => fun i => f i (p.1 i, p.2 i) :=
     Measurable.of_eval fun i => (meas i).comp (by fun_prop :
       Measurable fun p : (ι → ℝ × M) × (ι → ℝ × M) => (p.1 i, p.2 i))
   refine ⟨meas_pi, Measure.eq_infinitePi _ fun s t t_meas => ?_⟩
   have box : MeasurableSet (Set.pi (s : Set ι) t) :=
     .pi s.countable_toSet fun i _ => t_meas i
-  let g (i : ι) (e : ℝ × M) : ℝ≥0∞ :=
-    drawLaw ν (Prod.mk e ⁻¹' ((fun p => carry (a i) p.1 p.2) ⁻¹' t i))
+  let g (i : ι) (e : ℝ × M) : ℝ≥0∞ := drawLaw ν (Prod.mk e ⁻¹' (f i ⁻¹' t i))
   have g_meas (i) : Measurable (g i) := measurable_measure_prodMk_left ((meas i) (t_meas i))
   have slices (e : ι → ℝ × M) : drawsLaw ν ι (Prod.mk e ⁻¹'
-      ((fun p => fun i => carry (a i) (p.1 i) (p.2 i)) ⁻¹' Set.pi (s : Set ι) t)) =
+      ((fun p => fun i => f i (p.1 i, p.2 i)) ⁻¹' Set.pi (s : Set ι) t)) =
         ∏ i ∈ s, g i (e i) :=
     Measure.infinitePi_pi _ fun i _ => measurable_prodMk_left ((meas i) (t_meas i))
   rw [Measure.map_apply meas_pi box, Measure.prod_apply (meas_pi box), lintegral_congr slices,
@@ -169,7 +167,29 @@ theorem measurePreserving_carry_pi (a : ι → ℝ≥0∞) :
   refine Finset.prod_congr rfl fun i _ => ?_
   rw [(measurePreserving_eval_infinitePi (fun _ : ι => drawLaw ν) i).lintegral_comp (g_meas i),
     ← Measure.prod_apply ((meas i) (t_meas i)),
-    (measurePreserving_carry ν (a i)).measure_preimage (t_meas i).nullMeasurableSet]
+    (each i).measure_preimage (t_meas i).nullMeasurableSet]
+
+/-- **Any number of waits at once** out of two each, with an amount for each. -/
+theorem measurePreserving_carry_pi (a : ι → ℝ≥0∞) :
+    MeasurePreserving (fun p : (ι → ℝ × M) × (ι → ℝ × M) => fun i => carry (a i) (p.1 i) (p.2 i))
+      ((drawsLaw ν ι).prod (drawsLaw ν ι)) (drawsLaw ν ι) :=
+  measurePreserving_pi_of_two ν fun i => measurePreserving_carry ν (a i)
+
+open Classical in
+/-- **A wait is independent of its other numbers and of the other draws**: it may be taken from
+draws of their own. -/
+theorem measurePreserving_wait (i : ι) :
+    MeasurePreserving (fun p : (ι → ℝ × M) × (ι → ℝ × M) => fun j =>
+      if j = i then ((p.1 j).1, (p.2 j).2) else p.2 j)
+        ((drawsLaw ν ι).prod (drawsLaw ν ι)) (drawsLaw ν ι) := by
+  have probability := isProbabilityMeasure_expMeasure one_pos
+  refine measurePreserving_pi_of_two ν
+    (f := fun j p => if j = i then (p.1.1, p.2.2) else p.2) fun j => ?_
+  by_cases same : j = i
+  · simp only [same, ite_true]
+    exact measurePreserving_fst.prod measurePreserving_snd
+  · simp only [same, ite_false]
+    exact measurePreserving_snd
 
 /-- **The draws of the first step and of the others** are independent, and each distributed as
 before. -/
@@ -384,11 +404,17 @@ theorem carried_nonneg {E : ℕ → ι → ℝ × M} (nonneg : ∀ n i, 0 ≤ (E
 not spent. -/
 private theorem state_eq_of_agree {run : StepRun S ι M} {spent : S → ι → Prop}
     (uses : run.UsesOnce spent)
-    {E : ℕ → ι → ℝ × M} (nonneg : ∀ n i, 0 ≤ (E n i).1) (n : ℕ) (s : S) {w : ι → ℝ × M}
-    (same : ∀ i, ¬ spent s i → w i = run.carried n s E i) : run.state s E n = run.once n s w := by
-  induction n generalizing s E w with
-  | zero => rfl
+    {E : ℕ → ι → ℝ × M} (nonneg : ∀ n i, 0 ≤ (E n i).1) {k n : ℕ} (k_le : k ≤ n)
+    (s : S) {w : ι → ℝ × M} (same : ∀ i, ¬ spent s i → w i = run.carried n s E i) :
+    run.state s E k = run.once k s w := by
+  induction n generalizing k s E w with
+  | zero =>
+    obtain rfl := Nat.le_zero.mp k_le
+    rfl
   | succ n step =>
+    rcases k with _ | k
+    · rfl
+    have k_le := Nat.le_of_succ_le_succ k_le
     have later := fun k => nonneg (k + 1)
     -- a wait ends in this step for both or for neither
     have ends (i) (fresh : ¬ spent s i) (late : ¬ ENNReal.ofReal (E 0 i).1 < run.amount s i) :
@@ -408,7 +434,7 @@ private theorem state_eq_of_agree {run : StepRun S ι M} {spent : S → ι → P
         rw [w_eq, ENNReal.le_ofReal_iff_toReal_le finite (add_nonneg ENNReal.toReal_nonneg
           (run.carried_nonneg later n _ i))]
         exact le_add_of_nonneg_right (run.carried_nonneg later n _ i)
-    rw [← state_succ, step later (run.next s (E 0)) (w := fun i =>
+    rw [← state_succ, step later k_le (run.next s (E 0)) (w := fun i =>
       ((w i).1 - (run.amount s i).toReal, (w i).2)) fun i fresh => ?_, ← now]
     · rfl
     have old : ¬ spent s i := fun old => fresh (uses.stays s _ i old)
@@ -416,19 +442,20 @@ private theorem state_eq_of_agree {run : StepRun S ι M} {spent : S → ι → P
       fresh (uses.ends s _ i early)
     rw [(ends i old late).2, add_sub_cancel_left]
 
-/-- **To draw in every step is to draw each wait once.** The state that a run reaches is that of the
-run with the waits `carried` out of its draws, which are distributed as waits that are drawn once.
--/
+/-- **To draw in every step is to draw each wait once.** The states of a run up to a step are those
+of the run with the waits `carried` out of its draws, which are distributed as waits that are drawn
+once. -/
 theorem ae_state_eq [Countable ι] {run : StepRun S ι M} {spent : S → ι → Prop}
     (uses : run.UsesOnce spent) (n : ℕ) (s : S) :
     ∀ᵐ E ∂Measure.infinitePi fun _ : ℕ => drawsLaw ν ι,
-      run.state s E n = run.once n s (run.carried n s E) := by
+      ∀ k ≤ n, run.state s E k = run.once k s (run.carried n s E) := by
   have positive : ∀ᵐ E ∂Measure.infinitePi fun _ : ℕ => drawsLaw ν ι, ∀ n i, 0 ≤ (E n i).1 :=
     ae_all_iff.mpr fun n => ae_all_iff.mpr fun i =>
       ((measurePreserving_eval_infinitePi (fun _ : ℕ => drawsLaw ν ι) n).quasiMeasurePreserving.ae
         ((measurePreserving_eval_infinitePi (fun _ : ι => drawLaw ν) i).quasiMeasurePreserving.ae
           (Measure.quasiMeasurePreserving_fst.ae ae_expMeasure_nonneg)))
-  exact positive.mono fun E nonneg => state_eq_of_agree uses nonneg n s fun _ _ => rfl
+  exact positive.mono fun E nonneg k k_le =>
+    state_eq_of_agree uses nonneg k_le s fun _ _ => rfl
 
 /-- **So the two have one distribution.** -/
 theorem map_state [Countable ι] {run : StepRun S ι M} {spent : S → ι → Prop}
@@ -438,7 +465,7 @@ theorem map_state [Countable ι] {run : StepRun S ι M} {spent : S → ι → Pr
   have meas : Measurable (run.once n s) :=
     (run.measurable_once n).comp (measurable_const.prodMk measurable_id)
   have carried := run.measurePreserving_carried ν n s
-  exact (Measure.map_congr (ae_state_eq ν uses n s)).trans
+  exact (Measure.map_congr ((ae_state_eq ν uses n s).mono fun E same => same n le_rfl)).trans
     ((Measure.map_map meas carried.measurable).symm.trans (congrArg _ carried.map_eq))
 
 end StepRun

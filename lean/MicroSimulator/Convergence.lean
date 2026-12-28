@@ -18,6 +18,7 @@ public import MicroSimulator.Convergence.SameRadii
 public import MicroSimulator.Convergence.Advancing
 public import MicroSimulator.Convergence.NearColony
 public import MicroSimulator.Convergence.PortLevels
+public import MicroSimulator.Convergence.Rates
 public import MicroSimulator.Convergence.Stretch
 public import MicroSimulator.Convergence.Lone
 public import MicroSimulator.Convergence.Run
@@ -70,13 +71,14 @@ steps of its cells alone approach its solution, in a device of any shape,
 
 `Moment` says when a run is near a state of the model at one moment, and that events respect it.
 `Excess` compares how far the cells of a run and those of the solution are past the causes of their
-events. `Stocks` shows that a run uses up no more of a species than there is, and `Leg` follows a
-run from one event to the next. `Events` puts the stretches together. The runs of a document
-approach its history through any number of events, if this is clean, `Model.Runs.exists_near`.
-`Distribution` concludes that what is expected of the runs approaches what is expected of the model,
-`Model.Runs.tendsto_integral`, also for runs that draw in every step whether an event happens.
-`Theorem` says so of every document that passes the check, with nothing asked of it besides,
-`everyValidModelConverges`.
+events. `Stocks` shows that a run uses up no more of a species than there is, and `Rates` that its
+random events come at rates that have a bound. `Leg` follows a run from one event to the next.
+`Events` puts the stretches together. The runs of a document approach its history through any number
+of events, if this is clean, `Model.Runs.exists_near`. `Distribution` concludes that what is
+expected of the runs approaches what is expected of the model, `Model.Runs.tendsto_integral`, and so
+do the expected values of an engine that draws the events of each step by rules of its own,
+`Model.Runs.tendsto_integral_lawAfter`. `Theorem` says so of every document that passes the check,
+with nothing asked of it besides, `everyValidModelConverges`.
 
 The errors of the solves are among those that have to go to zero. `Rounding` bounds what is left of
 them where the numbers of a run are stored to a fixed number of digits, and so how fine a grid and
