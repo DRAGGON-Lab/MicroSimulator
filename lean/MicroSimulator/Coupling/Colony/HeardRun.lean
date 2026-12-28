@@ -70,8 +70,9 @@ structure IsRun (hearing : Hearing cells) (g : FluidGrid ℝ) (o : ℝ³)
     (fun j => b 0 k j - (hearing.p k 0).fst (device.reservoirs.mouth j)) ≤ d
   /-- the sites fill the device -/
   rest : volume.real (device.Ω \ g.filled o) ≤ d
-  /-- no concentration is negative -/
-  c_nonneg : ∀ n < N, ∀ k i, 0 ≤ c n k i
+  /-- no concentration is negative, as long as the run is near the model -/
+  c_nonneg : ∀ n < N, (∀ i < n, ‖Z i - cells.z (i * Δt)‖ ≤ cells.r ∧
+    ‖hear i - cells.heard (i * Δt)‖ ≤ cells.r) → ∀ k i, 0 ≤ c n k i
   /-- the cells weigh the sites by their weights -/
   weighs : ∀ n ≤ N, ‖Z n - cells.z (n * Δt)‖ ≤ cells.r → ∀ j,
     g.Weighs o device (hearing.near j (Z n)) d (q n j)
@@ -106,8 +107,8 @@ structure IsRun (hearing : Hearing cells) (g : FluidGrid ℝ) (o : ℝ³)
       (D n k t.1 t.2 / g.h t.2.1 ^ 2 + max (-g.sideVelocity (U n) t.1 t.2) 0 / g.h t.2.1)) ≤
         device.reservoirs.size j / 2
   /-- each step is solved but for a small amount -/
-  steps : ∀ n < N, ‖Z n - cells.z (n * Δt)‖ ≤ cells.r →
-    ‖hear n - cells.heard (n * Δt)‖ ≤ cells.r → ∀ k, g.amount device (fun i => c (n + 1) k i -
+  steps : ∀ n < N, (∀ i ≤ n, ‖Z i - cells.z (i * Δt)‖ ≤ cells.r ∧
+    ‖hear i - cells.heard (i * Δt)‖ ≤ cells.r) → ∀ k, g.amount device (fun i => c (n + 1) k i -
       Δt * (grid n k).rate (c (n + 1) k) 0 i - (c n k i + Δt * (hearing.madeAt g k (Z n) (hear n)
         (m n k) (q n) (c n k) i + ∑ s, sideFeed (D n k i) g.h (g.sideVelocity (U n) i)
           (portLevel device.reservoirs.behind (ℓ n k) (b n k)) (behind i) s)))
@@ -276,6 +277,8 @@ theorem made_sub_le (run : hearing.IsRun g o behind α D₁ d Λ θ Δt N U Z he
                   ∫ x in G, |φ x - (hearing.p k t).fst x|))
     (h_pos : ∀ a, 0 < g.h a) (inside : ∀ t, g.fluid t → g.tile o t ⊆ device.Ω) (d_nonneg : 0 ≤ d)
     (d_le : d ≤ 1) {n : ℕ} (n_lt : n < N) (t_mem : (n : ℝ) * Δt ∈ Icc 0 T)
+    (sofar : ∀ i < n, ‖Z i - cells.z (i * Δt)‖ ≤ cells.r ∧
+      ‖hear i - cells.heard (i * Δt)‖ ≤ cells.r)
     (near : ‖Z n - cells.z (n * Δt)‖ ≤ cells.r)
     (hears : ‖hear n - cells.heard (n * Δt)‖ ≤ cells.r) {φ : ℝ³ → ℝ} (continuous : Continuous φ)
     {whole : device.SoluteField} {ω : ℝ} (k : κ)
@@ -298,7 +301,7 @@ theorem made_sub_le (run : hearing.IsRun g o behind α D₁ d Λ θ Δt N U Z he
   have hear_nonneg : 0 ≤ hear n := fun j k => by
     rw [run.hears n n_lt.le j k]
     exact Finset.sum_nonneg fun i _ =>
-      mul_nonneg (run.q_nonneg n n_lt.le j i) (run.c_nonneg n n_lt k i)
+      mul_nonneg (run.q_nonneg n n_lt.le j i) (run.c_nonneg n n_lt sofar k i)
   have here := made (k := k) t_mem (measurableSet_filled (g := g) (o := o)) (filled_subset inside)
     d_nonneg d_le near hear_nonneg hears (m := g.spread o (m n k)) (ℓ := g.spread o (lam n k))
     (c := g.spread o (c n k)) (φ := φ) (w := fun j => g.spread o fun i => q n j i / ∏ a, g.h a)
@@ -354,7 +357,10 @@ over the time of the step, at the sites and in the reservoirs. -/
 theorem amount_step_le
     (run : hearing.IsRun g o behind α D₁ d Λ θ Δt N U Z hear q m lam c grid D ℓ b over)
     (apart : device.reservoirs.AreApart) (h_pos : ∀ a, 0 < g.h a) (Δt_nonneg : 0 ≤ Δt) {n : ℕ}
-    (n_lt : n < N) (near : ‖Z n - cells.z (n * Δt)‖ ≤ cells.r)
+    (n_lt : n < N)
+    (sofar : ∀ i < n, ‖Z i - cells.z (i * Δt)‖ ≤ cells.r ∧
+      ‖hear i - cells.heard (i * Δt)‖ ≤ cells.r)
+    (near : ‖Z n - cells.z (n * Δt)‖ ≤ cells.r)
     (hears : ‖hear n - cells.heard (n * Δt)‖ ≤ cells.r) {P₀ : ℝ}
     (drawn : ∀ j ∈ device.reservoirs.held,
       |g.passesOnto device.reservoirs.behind behind (U n) j| ≤ P₀ * device.reservoirs.size j)
@@ -408,7 +414,8 @@ theorem amount_step_le
           (NNReal.coe_nonneg (device.reservoirs.size j))
   simp only [mul_add, Finset.sum_add_distrib] at tanks
   have small : (∏ a, g.h a) * ∑ i, |e i| + ∑ j ∈ device.reservoirs.held,
-    (device.reservoirs.size j : ℝ) * |e' j| ≤ Δt * d := run.steps n n_lt near hears k
+    (device.reservoirs.size j : ℝ) * |e' j| ≤ Δt * d := run.steps n n_lt (fun i i_le =>
+        i_le.lt_or_eq.elim (sofar i) fun same => same ▸ ⟨near, hears⟩) k
   unfold amount
   simp only [mul_add, Finset.sum_add_distrib] at both ⊢
   linarith

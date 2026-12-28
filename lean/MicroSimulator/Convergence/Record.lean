@@ -5,6 +5,7 @@ public import MicroSimulator.Convergence.Stirring /- heldAt, broughtAt -/
 public import MicroSimulator.Convergence.Substeps /- IsAdvanced -/
 public import MicroSimulator.Coupling.Colony.HeardRun /- IsCarrying, amount, tankTakes -/
 public import MicroSimulator.Transport.Scheme.LimitedLaid /- exists_limited -/
+public import MicroSimulator.Transport.Scheme.Relaxed /- IsSwept, sub_takenFrom_nonneg -/
 
 /-!
 # The record of a run
@@ -94,12 +95,16 @@ theorem Fits.mono {record : Record start g} {R R' : ℝ} {n : ℕ} (fits : recor
     (le : R' ≤ R) : record.Fits R n :=
   ⟨fits.1.trans le, fits.2.trans le⟩
 
+/-- **How fast the cells take a signal up** at a site, for each unit of what is there. -/
+noncomputable def uptake (record : Record start g) (n : ℕ) (k : Fin model.names.signals)
+    (i : g.FluidSite) : ℝ :=
+  ∑ j, takesAt k (record.Z n) (record.hear n) j / record.hear n j k * (record.w n j i / ∏ a, g.h a)
+
 /-- **What a step makes of a signal** at a site: what the cells release there, less what they take
 up, in proportion to the concentration at the start of the step. -/
 noncomputable def made (record : Record start g) (n : ℕ) (k : Fin model.names.signals)
     (i : g.FluidSite) : ℝ :=
-  record.m n k i - (∑ j, takesAt k (record.Z n) (record.hear n) j / record.hear n j k *
-    (record.w n j i / ∏ a, g.h a)) * record.c n k i
+  record.m n k i - record.uptake n k i * record.c n k i
 
 /-- **How much of its diffusivity a signal keeps** in a site, by the volumes of the cells in it and
 how much they hinder. -/
@@ -192,8 +197,11 @@ structure IsRunBy {start : model.State} {g : FluidGrid ℝ} (record : Record sta
     IsAdvanced (record.hear n, record.Z n) (record.reads n) d Δt (record.Z (n + 1))
   /-- what lies behind a side is what the device has there -/
   backs : g.Backs o model.device behind
-  /-- no concentration is negative -/
-  c_nonneg : ∀ n ≤ record.N, ∀ k i, 0 ≤ record.c n k i
+  /-- the run begins without a negative concentration -/
+  c_start : ∀ k i, 0 ≤ record.c 0 k i
+  /-- and a step makes none, if it is short enough for the cells to leave something at each site -/
+  keeps : ∀ n < record.N, ∀ k, (∀ i, 0 ≤ record.c n k i) → (∀ i, Δt * record.uptake n k i ≤ 1) →
+    ∀ i, 0 ≤ record.c (n + 1) k i
   /-- the cells weigh the sites by their weights -/
   near : ∀ n ≤ record.N, ∀ j, g.Weighs o model.device (nearAt j (record.Z n)) d (record.w n j)
   /-- no such weight is negative -/
@@ -282,7 +290,7 @@ theorem IsRunBy.take (run : IsRunBy record here o behind H G R α D₁ d Δt) {N
     balance := fun n n_lt => run.balance n (n_lt.trans_le le)
     leaks := fun n n_lt => run.leaks n (n_lt.trans_le le)
     moves := fun n n_lt => run.moves n (n_lt.trans_le le)
-    c_nonneg := fun n n_le => run.c_nonneg n (n_le.trans le)
+    keeps := fun n n_lt => run.keeps n (n_lt.trans_le le)
     near := fun n n_le => run.near n (n_le.trans le)
     w_nonneg := fun n n_le => run.w_nonneg n (n_le.trans le)
     hears := fun n n_le => run.hears n (n_le.trans le)
@@ -321,9 +329,10 @@ def Record.drop (record : Record start g) (m : ℕ) : Record start g where
   over n := record.over (m + n)
 
 /-- **The later steps of a run** are a run too, if what the first of their solves is given has a
-bound. -/
+bound and no concentration is negative where they begin. -/
 theorem IsRunBy.drop (run : IsRunBy record here o behind H G R α D₁ d Δt) {m : ℕ}
-    (le : m ≤ record.N) {G' : ℝ} (starts : ∀ c, ‖record.fed m c‖ ≤ G') :
+    (le : m ≤ record.N) {G' : ℝ} (starts : ∀ c, ‖record.fed m c‖ ≤ G')
+    (nonneg : ∀ k i, 0 ≤ record.c m k i) :
     IsRunBy (record.drop m) (fun n => here (m + n)) o behind H G' R α D₁ d Δt := by
   have lt {n : ℕ} (n_lt : n < record.N - m) : m + n < record.N := by omega
   have le' {n : ℕ} (n_le : n ≤ record.N - m) : m + n ≤ record.N := by omega
@@ -358,10 +367,52 @@ theorem IsRunBy.drop (run : IsRunBy record here o behind H G R α D₁ d Δt) {m
     spills := fun n n_lt => run.spills (m + n) (lt n_lt)
     takes := fun n n_lt => run.takes (m + n) (lt n_lt)
     steps := fun n n_lt => run.steps (m + n) (lt n_lt)
-    c_nonneg := fun n n_le => run.c_nonneg (m + n) (le' n_le)
+    c_start := nonneg
+    keeps := fun n n_lt => run.keeps (m + n) (lt n_lt)
     near := fun n n_le => run.near (m + n) (le' n_le)
     w_nonneg := fun n n_le => run.w_nonneg (m + n) (le' n_le)
     hears := fun n n_le => run.hears (m + n) (le' n_le) }
+
+/-- **A step that is solved by sweeps makes no concentration negative**, as `IsRunBy.keeps` asks,
+if nothing negative is released and no level at the ports is negative. -/
+theorem Record.keeps_of_isSwept {n : ℕ} {k : Fin model.names.signals} (Δt_nonneg : 0 ≤ Δt)
+    (h_pos : ∀ a, 0 < g.h a) (D_nonneg : ∀ i s, 0 ≤ record.D n k i s)
+    (m_nonneg : ∀ i, 0 ≤ record.m n k i) (ℓ_nonneg : ∀ i, 0 ≤ record.ℓ n k i)
+    (b_nonneg : ∀ j, 0 ≤ record.b n k j)
+    (swept : (record.grid n k).IsSwept Δt (fun i => record.c n k i + Δt * (record.made n k i +
+      ∑ s, sideFeed (record.D n k i) g.h (g.sideVelocity (record.U n) i) (portLevel
+        model.device.reservoirs.behind (record.ℓ n k) (record.b n k)) (behind i) s))
+          (record.c n k) (record.c (n + 1) k))
+    (c_nonneg : ∀ i, 0 ≤ record.c n k i) (affords : ∀ i, Δt * record.uptake n k i ≤ 1) :
+    ∀ i, 0 ≤ record.c (n + 1) k i := by
+  refine swept.nonneg Δt_nonneg (fun i => ?_) c_nonneg
+  refine rightSide_nonneg Δt_nonneg (c_nonneg i) (m_nonneg i)
+    (Finset.sum_nonneg fun s _ => ?_) (affords i)
+  unfold sideFeed
+  split
+  · refine mul_nonneg (add_nonneg (div_nonneg (D_nonneg i s) (sq_nonneg _))
+      (div_nonneg (le_max_right _ _) (h_pos s.1).le)) ?_
+    unfold portLevel
+    cases model.device.reservoirs.behind _ with
+    | none => exact ℓ_nonneg _
+    | some j => exact b_nonneg j
+  · exact le_rfl
+
+/-- **Nor does the level of a reservoir become negative**, where its balance is met. -/
+theorem IsRunBy.b_nonneg_of_tankResidual (run : IsRunBy record here o behind H G R α D₁ d Δt)
+    {n : ℕ} (n_lt : n < record.N) {k : Fin model.names.signals} {j : ℕ}
+    (j_mem : j ∈ model.device.reservoirs.held) (D_nonneg : ∀ i s, 0 ≤ record.D n k i s)
+    (c_nonneg : ∀ i, 0 ≤ record.c (n + 1) k i) (b_nonneg : 0 ≤ record.b n k j)
+    (met : record.tankResidual behind Δt n k j = 0) : 0 ≤ record.b (n + 1) k j := by
+  have left := sub_takenFrom_nonneg (onto := model.device.reservoirs.behind) (behind := behind)
+    (size := fun j => model.device.reservoirs.size j) (w := g.sideVelocity (record.U n))
+    (Finset.prod_nonneg fun a _ => (run.h_pos a).le) run.Δt_pos.le
+    (NNReal.coe_pos.mpr (model.device.reservoirs.size_pos j j_mem)) D_nonneg run.h_pos c_nonneg
+    b_nonneg (run.takes n n_lt k j j_mem)
+  have fed : (0 : ℝ) ≤ Δt * (model.device.reservoirs.renewal j * model.feed k j) :=
+    mul_nonneg run.Δt_pos.le (mul_nonneg (NNReal.coe_nonneg _) (NNReal.coe_nonneg _))
+  rw [sub_eq_zero.mp met]
+  exact mul_nonneg (Real.exp_pos _).le (add_nonneg left fed)
 
 @[inherit_doc IsRunBy.mono]
 theorem IsRun.mono (run : IsRun record o behind H G R α D₁ d Δt) (le : R' ≤ R) :

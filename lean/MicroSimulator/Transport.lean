@@ -18,6 +18,7 @@ public import MicroSimulator.Transport.Scheme.SideDefect
 public import MicroSimulator.Transport.Scheme.Convergence
 public import MicroSimulator.Transport.Scheme.Jacobi
 public import MicroSimulator.Transport.Scheme.Limited
+public import MicroSimulator.Transport.Scheme.Relaxed
 public import MicroSimulator.Transport.Scheme.LimitedLaid
 public import MicroSimulator.Transport.Scheme.LatticeStep
 public import MicroSimulator.Transport.Evolution.Reacting

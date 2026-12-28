@@ -551,6 +551,8 @@ private theorem signal_step_le {hearing : Hearing cells} {g : FluidGrid ℝ} {o 
     {ν : ℝ} (d_le : d ≤ ν) (d_le_one : d ≤ 1) (Δt_pos : 0 < Δt) (Δt_le : Δt ≤ ν)
     (sound : hearing.IsRun g o behind α D₁ d Λ θ Δt N U Z hear q m lam c grid D ℓ b over) {n : ℕ}
     (n_lt : n < N) (t_mem : (n : ℝ) * Δt ∈ Icc 0 T) (t'_mem : ((n + 1 : ℕ) : ℝ) * Δt ∈ Icc 0 T)
+    (sofar : ∀ i < n, ‖Z i - cells.z (i * Δt)‖ ≤ cells.r ∧
+      ‖hear i - cells.heard (i * Δt)‖ ≤ cells.r)
     (near : ‖Z n - cells.z (n * Δt)‖ ≤ cells.r)
     (hears : ‖hear n - cells.heard (n * Δt)‖ ≤ cells.r) {P₀ : ℝ}
     (drawn : ∀ j ∈ device.reservoirs.held,
@@ -590,14 +592,15 @@ private theorem signal_step_le {hearing : Hearing cells} {g : FluidGrid ℝ} {o 
   have later : (n : ℝ) * Δt < (n + 1 : ℕ) * Δt := by
     push_cast
     linarith
-  have added := sound.amount_step_le spaced h_pos Δt_pos.le n_lt near hears drawn k step exchange
+  have added := sound.amount_step_le spaced h_pos Δt_pos.le n_lt sofar near hears drawn k step
+    exchange
   have whole (F : device.SoluteField) : IntegrableOn F.fst device.Ω :=
     (memLp_one_iff_integrable.mp (memLp_one F.fst)).mono_measure device.restrict_le_volume
   obtain ⟨means, means'⟩ := device.parts_le_of_volume ((whole _).sub (whole _))
     (steady_mean hearing bounded t_mem t'_mem later k steady)
   simp only [Pi.sub_apply] at means means'
   have source := sound.made_sub_le bounded K₅_nonneg made h_pos inside d_nonneg d_le_one
-    n_lt t_mem near hears continuous k means
+    n_lt t_mem sofar near hears continuous k means
   obtain ⟨field, field'⟩ := shifted_le (g := g) (o := o) hearing bounded inside continuous field
     still
   have tanks := sound.tanks_le Δt_pos.le n_lt t_mem near k φ_le over_le x_le off means' field'
@@ -1046,8 +1049,10 @@ theorem converges [CompleteSpace E] (hearing : Hearing cells)
         have next {C₁ : g.FluidSite → ℝ} {B₁ : ℕ → ℝ} := signal_step_le (C₀ := C'' k n)
           (C₁ := C₁) (B₀ := B'' k n) (B₁ := B₁) bounded spaced K₅_nonneg made h_pos inside
           d_nonneg d_le_ν d_le_one
-          Δt_pos (Δt_le.trans d_le_ν) sound n_lt' t_mem t'_mem (near' n_lt) heard_small drawn k
-          (φ_continuous k _) (fun y => (φ_le k _ t'_mem y).trans (C₀_le k))
+          Δt_pos (Δt_le.trans d_le_ν) sound n_lt' t_mem t'_mem
+          (fun i i_lt => ⟨near' (i_lt.trans n_lt),
+            (before i (i_lt.trans n_lt)).2.2.trans (ε'_hears.trans r'_le)⟩) (near' n_lt)
+          heard_small drawn k (φ_continuous k _) (fun y => (φ_le k _ t'_mem y).trans (C₀_le k))
           (fun j j_mem => (overflow_le _ t_mem j j_mem).2.trans O_le) draw_small
           (spills k n_lt' (before n n_lt).1) (fun t t_in => ((close t t_in).2 k).2)
           (fields k t'_mem) ((close _ (right_mem_Icc.mpr (later n).le)).2 k).1
