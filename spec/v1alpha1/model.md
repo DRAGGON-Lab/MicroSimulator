@@ -312,8 +312,13 @@ Uptake has no form of its own. A cell that consumes a nutrient states a negative
 | `inlet` | object | its members' defaults | The concentration of media entering through a port that names none, as a function of model time. |
 | `outlet` | real | `0` | The concentration just outside a port that names none, where media leaves through it. |
 | `initial` | real | `0` | The concentration the fluid starts at. |
+| `coating` | object | none | Experimental CPU runs only. The signal can coat cells, enter the fluid and bind to solid walls. |
 
 An `inlet` holds `initial` (default `0`), `times` (default `[]`), `values` (default `[]`), and `ramp` (default `false`). The concentration is `initial` until `times[0]` and `values[i]` from `times[i]`. With `ramp` it varies linearly from each listed value to the next and holds the last one afterwards. `times` is strictly increasing, `values` holds one concentration per time, and no concentration is negative.
+
+A `coating` requires positive `density` (amount per µm³), positive `halfDensity` (amount per µm² at half activity) and cell `adsorption`. The nonnegative `decayRate` applies to all three pools. The nonnegative `viscosityCoefficient` multiplies mobile concentration to give the fractional rise in viscosity. Both default to zero.
+
+Each adsorption rule requires `bindingRate` (µm per unit time), `releaseRate` (per unit time) and `saturationDensity` (amount per µm²). Rates are nonnegative and saturation density is positive. State `wallAdsorption` and `wallAdhesion` together. State `cellAdhesion` together with `partners`, either `sameCoating` (both cells need this coating) or `anyCell` (one suffices). Both adhesion rules use the surface adhesion link parameters and require positive strength and mechanics. These rules do not enable experimental execution by themselves.
 
 ### Reservoirs
 

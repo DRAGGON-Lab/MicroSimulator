@@ -15,6 +15,7 @@ export interface Schema {
     "object" | "array" | "string" | "number" | "integer" | "boolean";
   readonly properties?: Readonly<Record<string, Schema>>;
   readonly required?: readonly string[];
+  readonly dependentRequired?: Readonly<Record<string, readonly string[]>>;
   readonly additionalProperties?: boolean;
   readonly items?: Schema;
   readonly minItems?: number;
@@ -249,6 +250,16 @@ export class SchemaReader {
     for (const key of schema.required ?? []) {
       if (!Object.hasOwn(value, key)) {
         fail(path, `missing member '${key}'`);
+      }
+    }
+    for (const [key, dependencies] of Object.entries(
+      schema.dependentRequired ?? {},
+    )) {
+      if (!Object.hasOwn(value, key)) continue;
+      for (const other of dependencies) {
+        if (!Object.hasOwn(value, other)) {
+          fail(path, `member '${key}' requires '${other}'`);
+        }
       }
     }
     const held: JsonObject = {};

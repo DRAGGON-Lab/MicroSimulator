@@ -16,6 +16,23 @@ The model leaves sorting to transport and mechanics. It prescribes no phase sepa
 
 ## Run the examples
 
+### Inspect the microfluidic trap in the desktop app
+
+Launch the desktop app from the repository root with `MICROSIMULATOR_EXPERIMENTAL_EPS=1 pnpm desktop:dev`. Select CPU and paste [the EPS trap](../../examples/microfluidic_trap_eps.py) into the Python editor. Set the seed to 42 and the time step to 0.02. In Display, select **EPS** for the signal slice and **Streamlines** for fluid flow. Pause around step 400 (eight simulated minutes). The color scale shows mobile concentration. To inspect the coating, wall deposits and occupied links, save a checkpoint and read it in Python.
+
+```python
+import microsimulator as ms
+
+model = ms.Model.load("trap.json", ms.cpu(experimental_eps=True))
+state = model.matrix_state(ms.Signal("EPS"))
+print(sum(state["bound_amount"]), state["mobile_amount"], sum(state["wall_amount"]))
+print(sum(b.count for b in model.cell_bonds()), sum(link.count for link in model.links()))
+```
+
+The trap keeps the nutrient supply and geometry of the adhesin example. Production is proportional to biomass. The common first-order decay rate is 0.1 per minute. The wall capture range of 0.35 µm spans the 0.25 µm gap between a centered founder and the floor or ceiling. The transport, viscosity and adhesion parameters are illustrative.
+
+### Compare matching coatings and deposition
+
 From the repository root with the rebuilt Python extension, run `python docs/development/examples/eps_same_coating.py` to print amounts in all three pools and occupied link counts over four minutes. The [four-cell example](../../examples/eps_same_coating.py) exercises selective adhesion in flow. The [trail example](../../examples/eps_trail.py) isolates wall deposition with mechanical capture switched off.
 
 ```python

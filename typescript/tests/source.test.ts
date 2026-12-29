@@ -40,6 +40,36 @@ function run(text: string): Model {
 }
 
 describe("a model as source text", () => {
+  it.each(["microfluidic_trap_eps", "eps_same_coating", "eps_trail"])(
+    "preserves %s through the app code editor",
+    (example) => {
+      const text = readFileSync(
+        new URL(`../../examples/${example}.py`, import.meta.url),
+        "utf8",
+      );
+      const base = fixture("examples", "colony.model.json") as unknown as Model;
+      const model = documentFrom(text, "python", base);
+      const coating = model.spec?.environment?.media?.find(
+        (m) => m.signal === "EPS",
+      )?.coating;
+      expect(coating?.wallAdsorption?.bindingRate).toBeGreaterThan(0);
+      if (example !== "eps_trail") {
+        expect(coating?.partners).toBe("sameCoating");
+        expect(coating?.viscosityCoefficient).toBe(0.5);
+      }
+      expect(sameDocument(run(sourceOf(model, "typescript")), model)).toBe(
+        true,
+      );
+      for (const language of sourceLanguages) {
+        const source = sourceOf(model, language);
+        expect(
+          sameDocument(documentFrom(source, language, base), model),
+          language,
+        ).toBe(true);
+      }
+    },
+  );
+
   it("reads the Python adhesion trap directly in the app", () => {
     const text = readFileSync(
       new URL("../../examples/microfluidic_trap_adhesion.py", import.meta.url),

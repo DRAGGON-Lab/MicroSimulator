@@ -307,5 +307,39 @@ def test_the_defaults_in_the_schemas_are_the_defaults_the_engine_fills_in() -> N
         document = _read(path)
         assert _filled(document, filler) == ms.normalize_document(document), path.name
 
+    # A minimal experimental coating omits both decay and viscosity.
+    chamber = _read(_EXAMPLES / "chamber.model.json")
+    chamber["spec"]["environment"]["media"][0]["coating"] = {
+        "density": 1,
+        "halfDensity": 0.05,
+        "adsorption": {"bindingRate": 0.1, "releaseRate": 0.5, "saturationDensity": 0.5},
+    }
+    assert _schema_errors(chamber) == []
+    assert _filled(chamber, filler) == ms.normalize_document(chamber)
+
     # Every default a schema states is one some document above left out.
     assert sorted(_default_locations() - filler.applied) == []
+
+
+def test_eps_media_survive_schema_and_engine_roundtrip(tmp_path: Path) -> None:
+    context = ms.ModelContext(ms.BackendKind.CPU, 0, 42, experimental_eps=True)
+    model, _ = ms.build_model(_ROOT / "examples/microfluidic_trap_eps.py", context)
+    for document in (model.definition, model.run_definition):
+        path = tmp_path / f"trap.{document['kind']}.json"
+        ms.write_document(path, document)
+        saved = _read(path)
+        assert _schema_errors(saved) == []
+        assert _schema_errors(document) == []
+        assert ms.normalize_document(saved) == ms.normalize_document(document)
+
+    media = cast(Json, model.definition)["spec"]["environment"]["media"]
+    coating = next(item["coating"] for item in media if item["signal"] == "EPS")
+    schema = _validator(
+        _SCHEMAS["model"]["$defs"]["coating"] | {"$defs": _SCHEMAS["model"]["$defs"]}
+    )
+    assert _valid(schema, coating)
+    assert _valid(schema, {**coating, "partners": "anyCell"})
+    for key in ("adsorption", "partners", "cellAdhesion", "wallAdhesion", "wallAdsorption"):
+        assert not _valid(schema, {k: v for k, v in coating.items() if k != key})
+    assert not _valid(schema, {**coating, "partners": "unknown"})
+    assert not _valid(schema, {**coating, "typo": 1})

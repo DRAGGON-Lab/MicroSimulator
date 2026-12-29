@@ -16,6 +16,33 @@ const run = (spec: object, name = "r") => ({
   spec,
 });
 describe("a document that cannot be read", () => {
+  it.each([
+    [{ partners: "sameCoating" }, "cellAdhesion"],
+    [{ cellAdhesion: { strength: 1 } }, "partners"],
+    [{ wallAdhesion: { strength: 1 } }, "wallAdsorption"],
+    [
+      {
+        wallAdsorption: {
+          bindingRate: 1,
+          releaseRate: 0,
+          saturationDensity: 1,
+        },
+      },
+      "wallAdhesion",
+    ],
+  ] as const)("rejects incomplete EPS rules %j", (partial, missing) => {
+    const coating = {
+      density: 1,
+      halfDensity: 0.1,
+      adsorption: { bindingRate: 0, releaseRate: 1, saturationDensity: 1 },
+      ...partial,
+    };
+    const media = [{ signal: "EPS", diffusion: 0.1, coating }];
+    expect(() => normalizeDocument(model({ environment: { media } }))).toThrow(
+      `requires '${missing}'`,
+    );
+  });
+
   it.each<[string, unknown, string]>([
     [
       "a name with a part longer than 63 characters",

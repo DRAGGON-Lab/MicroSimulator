@@ -1,4 +1,4 @@
-"""A moving source deposits EPS indirectly through the liquid and then leaves."""
+# A moving source deposits EPS indirectly through the liquid and then leaves.
 
 import microsimulator as ms
 

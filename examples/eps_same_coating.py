@@ -1,4 +1,4 @@
-"""Two pairs sharing one EPS signal. Enable experimental_eps on the CPU context."""
+# Two pairs sharing one EPS signal. Enable experimental_eps on the CPU context.
 
 import microsimulator as ms
 

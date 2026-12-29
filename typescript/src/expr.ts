@@ -1,7 +1,13 @@
 // Expressions: arithmetic over signals, species, properties, and what a cell
 // knows about itself, written with methods and the functions beside them.
 
-import type { Expression, Strain } from "./generated/documents.ts";
+import type {
+  Adsorption,
+  Coating,
+  EnvironmentSurfaceAdhesion as Adhesion,
+  Expression,
+  Strain,
+} from "./generated/documents.ts";
 
 // A model that a builder cannot state.
 export class ModelError extends Error {
@@ -140,6 +146,50 @@ function named(name: string, what: string): string {
 // A diffusing quantity the environment's media carry, read where a cell is.
 export class Signal extends Expr {
   readonly kind = "Signal";
+  readonly coating?: Coating;
+
+  withCoating(
+    density: number,
+    halfDensity: number,
+    decayRate: number,
+    adsorption: Adsorption,
+  ): Signal {
+    return Object.assign(new Signal(this.name), {
+      coating: {
+        ...this.coating,
+        density,
+        halfDensity,
+        decayRate,
+        adsorption: { ...adsorption },
+      },
+    });
+  }
+
+  #withMaterial(change: Partial<Coating>): Signal {
+    if (!this.coating)
+      throw new ModelError("define a coating before its interactions");
+    return Object.assign(new Signal(this.name), {
+      coating: { ...this.coating, ...change },
+    });
+  }
+
+  withViscosity(coefficient: number): Signal {
+    return this.#withMaterial({ viscosityCoefficient: coefficient });
+  }
+
+  withWallAdhesion(adhesion: Adhesion, adsorption: Adsorption): Signal {
+    return this.#withMaterial({
+      wallAdhesion: { ...adhesion },
+      wallAdsorption: { ...adsorption },
+    });
+  }
+
+  withCellAdhesion(
+    adhesion: Adhesion,
+    partners: NonNullable<Coating["partners"]>,
+  ): Signal {
+    return this.#withMaterial({ cellAdhesion: { ...adhesion }, partners });
+  }
   readonly name: string;
 
   constructor(name: string) {

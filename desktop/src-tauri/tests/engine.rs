@@ -156,3 +156,30 @@ fn adhesion_requires_explicit_cpu_session_opt_in() {
         assert!(engine.open(&document).is_err());
     }
 }
+
+#[test]
+fn eps_requires_its_own_cpu_session_opt_in() {
+    let mut model: Value = serde_json::from_str(&fixture("chamber.model.json")).unwrap();
+    model["spec"]["numerics"] = json!({"timeStep": 0.01});
+    model["spec"]["environment"]["media"][0]["coating"] = json!({
+        "density": 1, "halfDensity": 0.05,
+        "adsorption": { "bindingRate": 0.1, "releaseRate": 0.5, "saturationDensity": 0.5 }
+    });
+    let document = model.to_string();
+    let engine = Engine::default();
+    let strict = microsimulator::validate(&document).unwrap();
+    assert!(strict.contains("EPS is outside the current proof"));
+    if std::env::var("MICROSIMULATOR_EXPERIMENTAL_EPS").as_deref() == Ok("1") {
+        assert_eq!(Engine::validate(&document).unwrap(), "[]");
+        let opened = engine.open(&document).unwrap();
+        assert!(opened.run_document.contains("coating"));
+        engine.step(2).unwrap();
+        model["spec"]["environment"]["media"][0]["coating"]["density"] = json!(0);
+        let invalid = model.to_string();
+        assert_ne!(Engine::validate(&invalid).unwrap(), "[]");
+        assert!(engine.open(&invalid).is_err());
+    } else {
+        assert_eq!(Engine::validate(&document).unwrap(), strict);
+        assert!(engine.open(&document).is_err());
+    }
+}

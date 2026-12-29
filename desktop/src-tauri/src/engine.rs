@@ -153,7 +153,8 @@ impl Engine {
         // under that policy, including all other well-posedness conditions.
         // The editor can hold a model before a run time step is selected.
         if issues != "[]"
-            && std::env::var("MICROSIMULATOR_EXPERIMENTAL_CELL_ADHESION").as_deref() == Ok("1")
+            && (std::env::var("MICROSIMULATOR_EXPERIMENTAL_CELL_ADHESION").as_deref() == Ok("1")
+                || std::env::var("MICROSIMULATOR_EXPERIMENTAL_EPS").as_deref() == Ok("1"))
             && Session::create(
                 document,
                 &SessionOptions {

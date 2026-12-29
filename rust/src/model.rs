@@ -69,16 +69,17 @@ use crate::documents::{self, Expression, ExpressionCell, ExpressionOp, Named};
 use crate::{Backend, Result, RunReport, Session, SessionOptions};
 
 pub use crate::documents::{
-    About, AllowedRegion, Author, ChamberDevice, ChamberDeviceBox, ChamberDeviceCylinder,
-    ChamberDeviceLattice, ChamberDevicePlane, ChamberDeviceSphere, Device, DishDevice,
-    Distribution, EnvironmentFluid as Fluid, EnvironmentReservoir as Reservoir,
-    EnvironmentSurface as Surface, EnvironmentSurfaceAdhesion as Adhesion, Founder, LayoutDevice,
-    LayoutDeviceBox, Mechanics, MechanicsLoad, Medium, MediumInlet,
-    ModelSpecFlowFeedback as FlowFeedback, ModelSpecUnitsTime as TimeUnit,
-    NumericsContact as Contact, NumericsSignalsAdvection as SignalAdvection,
-    NumericsSignalsSolver as SignalSolver, Port, PortSchedule, PortSide as Face,
-    ReferenceQualifier as Qualifier, StrainCellAdhesion as CellAdhesion,
-    StrainDivisionAxis as DivisionAxis, StrainJitter as Jitter, SubstrateDevice,
+    About, Adsorption, AllowedRegion, Author, ChamberDevice, ChamberDeviceBox,
+    ChamberDeviceCylinder, ChamberDeviceLattice, ChamberDevicePlane, ChamberDeviceSphere,
+    CoatingPartners as MatrixPartners, Device, DishDevice, Distribution, EnvironmentFluid as Fluid,
+    EnvironmentReservoir as Reservoir, EnvironmentSurface as Surface,
+    EnvironmentSurfaceAdhesion as Adhesion, Founder, LayoutDevice, LayoutDeviceBox, Mechanics,
+    MechanicsLoad, Medium, MediumInlet, ModelSpecFlowFeedback as FlowFeedback,
+    ModelSpecUnitsTime as TimeUnit, NumericsContact as Contact,
+    NumericsSignalsAdvection as SignalAdvection, NumericsSignalsSolver as SignalSolver, Port,
+    PortSchedule, PortSide as Face, ReferenceQualifier as Qualifier,
+    StrainCellAdhesion as CellAdhesion, StrainDivisionAxis as DivisionAxis, StrainJitter as Jitter,
+    SubstrateDevice,
 };
 
 /// An expression. A comparison is 1 where it holds and 0 elsewhere, and a
@@ -242,8 +243,49 @@ symbol!(
     Signal,
     signal,
     Signal,
-    signal
+    signal,
+    coating: documents::Coating
 );
+
+impl Signal {
+    /// New material coats the producer before entering the fluid.
+    pub fn with_coating(
+        mut self,
+        density: f64,
+        half_density: f64,
+        decay_rate: f64,
+        adsorption: Adsorption,
+    ) -> Self {
+        let material = self.coating.get_or_insert_default();
+        material.density = density;
+        material.half_density = half_density;
+        material.decay_rate = Some(decay_rate);
+        material.adsorption = adsorption;
+        self
+    }
+
+    /// Relative viscosity increase per unit mobile concentration.
+    pub fn with_viscosity(mut self, coefficient: f64) -> Self {
+        self.coating.get_or_insert_default().viscosity_coefficient = Some(coefficient);
+        self
+    }
+
+    /// Reversible deposition and mechanical links on solid walls.
+    pub fn with_wall_adhesion(mut self, adhesion: Adhesion, adsorption: Adsorption) -> Self {
+        let material = self.coating.get_or_insert_default();
+        material.wall_adhesion = Some(adhesion);
+        material.wall_adsorption = Some(adsorption);
+        self
+    }
+
+    /// Mechanical links between cells carrying this material.
+    pub fn with_cell_adhesion(mut self, adhesion: Adhesion, partners: MatrixPartners) -> Self {
+        let material = self.coating.get_or_insert_default();
+        material.cell_adhesion = Some(adhesion);
+        material.partners = Some(partners);
+        self
+    }
+}
 symbol!(
     /// An intracellular concentration, which growth dilutes.
     Species,
@@ -862,7 +904,10 @@ impl Environment {
     /// The media carry a signal. Carrying a signal again replaces its
     /// medium. The medium's `signal` is the one given here.
     pub fn carrying(mut self, signal: &Signal, medium: Medium) -> Self {
-        let medium = medium.signal(signal.name());
+        let mut medium = medium.signal(signal.name());
+        if let Some(coating) = &signal.coating {
+            medium.coating = Some(coating.clone());
+        }
         let media = self.held.media.get_or_insert_default();
         match media.iter_mut().find(|held| held.signal == signal.name()) {
             Some(held) => *held = medium,

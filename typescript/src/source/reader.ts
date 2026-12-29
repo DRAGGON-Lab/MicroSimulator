@@ -23,6 +23,7 @@ import {
   functions,
   records,
   snake,
+  signalArguments,
   verbs,
   type Node,
   type Op,
@@ -662,6 +663,7 @@ class Reader {
     // Python also accepts the adhesion record as keyword arguments.
     if (
       this.#language === "python" &&
+      kind === "species" &&
       verb === "with_cell_adhesion" &&
       shape.items.length > 0 &&
       shape.items.every(
@@ -679,9 +681,26 @@ class Reader {
       const rule: Node = { k: "record", type: "cell_adhesion", fields };
       return { node: { k: "verb", on: on.node, verb, args: [rule] }, kind };
     }
+    let items = shape.items;
+    if (this.#language === "python" && kind === "signal") {
+      const keys = signalArguments[verb] ?? [];
+      const named = new Map(
+        items.map((item, index) => [
+          item.name ?? (index === 0 ? "adhesion" : undefined),
+          item,
+        ]),
+      );
+      if (items.length !== keys.length)
+        this.#fail(shape, `expected ${keys.join(", ")}`);
+      items = keys.map(
+        (key) =>
+          named.get(key) ??
+          this.#fail(shape, `missing signal parameter \`${key}\``),
+      );
+    }
     const args = this.#args(
       shape,
-      shape.items,
+      items,
       signature.params,
       signature.required ?? signature.params.length,
       `\`${callee.name}\``,

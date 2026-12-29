@@ -91,6 +91,7 @@ export class Environment {
   carrying(signal: Signal, medium: Medium): this {
     const { inlet, ...rest } = medium;
     const held: documents.Medium = { signal: signal.name, ...rest };
+    if (signal.coating) held.coating = structuredClone(signal.coating);
     if (inlet !== undefined) {
       held.inlet = typeof inlet === "number" ? { initial: inlet } : inlet;
     }
