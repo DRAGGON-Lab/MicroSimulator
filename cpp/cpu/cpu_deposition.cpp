@@ -179,6 +179,38 @@ void cell_weights(const DepositGrid& grid, const device::float4& center, const D
 
 }  // namespace
 
+// Use a physical support width for both capture and release. A point source
+// sampled back at the same point would recapture more on every finer mesh.
+std::vector<detail::MatrixStencil> matrix_stencils(const SignalGridSpec& spec,
+                                                   std::span<const FluidContact> contacts,
+                                                   std::span<const float> radii) {
+  std::vector<detail::MatrixStencil> stencils(contacts.size());
+  if (contacts.empty()) return stencils;
+  const auto plan =
+      detail::plan_deposit(spec, {}, {.averaging_radius = 2 * std::ranges::max(radii)});
+  detail::parallel_for(contacts.size(), cell_grain, [&](std::size_t begin, std::size_t end) {
+    auto grid = plan.grid;
+    std::vector<float> weights;
+    for (auto i = begin; i < end; ++i) {
+      if (contacts[i].share == 0) continue;
+      const auto p = contacts[i].position;
+      const device::float4 center{p.x, p.y, p.z, 0};
+      grid.origin.w = 2 * radii[i];
+      const auto box = cell_box(grid, center);
+      weights.resize(box.extent.w);
+      cell_weights(grid, center, box, plan.solid, weights);
+      double sum = 0;
+      for (std::uint32_t j = 0; j < box.extent.w; ++j) {
+        if (weights[j] <= 0) continue;
+        stencils[i].push_back({box_site(grid, box, j), weights[j]});
+        sum += weights[j];
+      }
+      for (auto& entry : stencils[i]) entry.weight /= sum;
+    }
+  });
+  return stencils;
+}
+
 BiomassDeposit deposit_biomass_cpu(const SignalGridSpec& spec, const DepositCells& cells,
                                    const BiomassDepositParameters& parameters) {
   const auto plan = detail::plan_deposit(spec, cells, parameters);

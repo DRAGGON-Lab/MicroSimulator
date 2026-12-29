@@ -8,15 +8,16 @@
 #include "core/cell_contact_plan.hpp"
 #include "core/json_reader.hpp"
 #include "core/link_kinetics.hpp"
+#include "core/matrix.hpp"
 #include "core/model_documents.hpp"
 #include "core/nearness.hpp"
 #include "microsimulator/checkpoint_file.hpp"
 
 namespace microsimulator::detail {
 
-Proteins adhesion_proteins(const ModelDefinition& definition, const SymbolTable& symbols,
-                           Backend backend) {
-  Proteins proteins;
+BondRules adhesion_proteins(const ModelDefinition& definition, const SymbolTable& symbols,
+                            Backend backend) {
+  BondRules proteins;
   for (std::size_t i = 0; i < definition.strains.size(); ++i) {
     std::size_t item = 0;
     for (const auto& [species, rate] : definition.strains[i].rules().expression) {
@@ -175,15 +176,16 @@ void divide_bonds(std::vector<CellBond>& groups, const BondDivisions& divisions)
   if (moved) std::ranges::sort(groups, {}, key);
 }
 
-BondStep::BondStep(const Proteins& proteins, const WorldState& world, const ConstraintSet& walls,
-                   std::vector<CellBond>& groups, ContactDynamicsParameters& dynamics)
-    : proteins_(proteins), walls_(walls), groups_(groups) {
+BondStep::BondStep(const BondRules& rules, const WorldState& world, const ConstraintSet& walls,
+                   std::vector<CellBond>& groups, ContactDynamicsParameters& dynamics,
+                   const MatrixState& matrix)
+    : rules_(rules), walls_(walls), groups_(groups) {
   std::erase_if(groups, [&](const CellBond& b) {
     return !world.contains(b.first_id) || !world.contains(b.second_id) || blocked(walls, world, b);
   });
   dynamics.cell_springs.reserve(groups.size());
   for (const auto& b : groups) {
-    const auto& links = proteins.at(b.species).rule;
+    const auto& links = rules.at(b.species).rule;
     const auto n = static_cast<float>(b.count);
     dynamics.cell_springs.push_back({world.slot_for(b.first_id), world.slot_for(b.second_id),
                                      b.first_fraction, b.second_fraction, b.rest,
@@ -192,11 +194,15 @@ BondStep::BondStep(const Proteins& proteins, const WorldState& world, const Cons
   const auto geometry = world.geometry_state();
   const auto levels = world.species_state();
   const auto types = world.cell_attributes().cell_types;
-  for (const auto& [name, p] : proteins) {
+  for (const auto& [name, p] : rules) {
     reach = std::max(reach, p.rule.reach);
     auto& activity = activity_[name];
     activity.resize(world.size());
     for (std::size_t i = 0; i < world.size(); ++i) {
+      if (p.matrix) {
+        activity[i] = matrix.pools.at(*p.matrix).activity(world, static_cast<Slot>(i));
+        continue;
+      }
       const auto length = geometry.lengths[i], r = geometry.radii[i];
       const double c = std::max(0.0F, levels.levels[i * levels.species_count + p.species]);
       const double amount = c * effective_cell_volume(length + world.compressions()[i], r);
@@ -215,13 +221,13 @@ void BondStep::finish(const WorldState& world, const ContactGraph& contacts,
                       std::uint64_t step) {
   using Key = std::tuple<CellId, CellId, std::string>;
   std::map<Key, CellBond> held;
-  const auto draw = [&](const Protein& p, CellId i, CellId j, DrawPurpose purpose) {
+  const auto draw = [&](const BondRule& p, CellId i, CellId j, DrawPurpose purpose) {
     return DrawKey{
-        .seed = mix(mix(seed ^ p.species) ^ j), .cell = i, .step = step, .purpose = purpose};
+        .seed = mix(mix(seed ^ p.stream()) ^ j), .cell = i, .step = step, .purpose = purpose};
   };
   for (std::size_t i = 0; i < groups_.size(); ++i) {
     auto& b = groups_[i];
-    const auto& p = proteins_.at(b.species);
+    const auto& p = rules_.at(b.species);
     const auto& l = p.rule;
     b.tension = tensions[i];
     const auto n = static_cast<float>(b.count);
@@ -244,14 +250,15 @@ void BondStep::finish(const WorldState& world, const ContactGraph& contacts,
     if (nearness(contact.gap, reach) == 0) continue;
     const auto i = contact.first_id, j = contact.second_id;
     const auto a = rod(geometry, contact.first_slot), b = rod(geometry, contact.second_slot);
-    for (const auto& [name, p] : proteins_) {
+    for (const auto& [name, p] : rules_) {
       const auto& l = p.rule;
       const auto& values = activity_.at(name);
       const auto x = values[contact.first_slot], y = values[contact.second_slot];
       if (x < 0 || y < 0) continue;
-      // Each homophilic link needs protein on both cells. Excess on one
-      // side cannot raise the rate past the other side's activity.
-      const auto rate = l.basal_rate + l.binding_rate * std::min(x, y);
+      // Homophilic pairs are limited by the less covered partner.
+      // Inclusive matrix attachment can use either coated surface.
+      const auto rate =
+          l.basal_rate + l.binding_rate * (p.inclusive ? std::max(x, y) : std::min(x, y));
       if (!(rate > 0)) continue;
       double proximity = nearness(contact.gap, l.reach);
       if (proximity == 0) continue;
@@ -325,9 +332,9 @@ JsonValue bonds_json(std::span<const CellBond> groups) {
 }
 
 std::vector<CellBond> restore_bonds(const JsonValue* value, const WorldState& world,
-                                    const Proteins& proteins) {
-  if (!value && proteins.empty()) return {};
-  if (!value || proteins.empty() || !value->is_array())
+                                    const BondRules& rules) {
+  if (!value && rules.empty()) return {};
+  if (!value || rules.empty() || !value->is_array())
     throw CheckpointError("invalid cell_bonds state");
   std::vector<CellBond> groups;
   try {
@@ -354,11 +361,11 @@ std::vector<CellBond> restore_bonds(const JsonValue* value, const WorldState& wo
                  number("tension")};
       r.finish();
       if (b.first_id >= b.second_id || !world.contains(b.first_id) ||
-          !world.contains(b.second_id) || !proteins.contains(b.species) ||
-          b.count > proteins.at(b.species).rule.sites || std::abs(b.first_fraction) > 0.5F ||
+          !world.contains(b.second_id) || !rules.contains(b.species) ||
+          b.count > rules.at(b.species).rule.sites || std::abs(b.first_fraction) > 0.5F ||
           std::abs(b.second_fraction) > 0.5F || b.rest <= 0 || b.tension < 0 ||
-          b.tension > static_cast<float>(proteins.at(b.species).rule.sites) *
-                          proteins.at(b.species).rule.strength ||
+          b.tension > static_cast<float>(rules.at(b.species).rule.sites) *
+                          rules.at(b.species).rule.strength ||
           (!groups.empty() && key(groups.back()) >= key(b)))
         throw CheckpointError("invalid cell bond");
       groups.push_back(std::move(b));

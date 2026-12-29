@@ -680,7 +680,8 @@ inline void step_link_rows(uint index, const ContactStepBindings& b, ContactStep
   }
   uint at = b.status[MS_STEP_TOUCHES] + index;
   b.rows[at] = row;
-  b.keys[at] = uint4{link.slot, joint ? 4u : (link.pole > 0.0f ? 3u : 2u), axis, 0u};
+  b.keys[at] = uint4{link.slot, joint ? 4u : (link.pole > 0.0f ? 3u : 2u), axis,
+                     joint ? 0u : static_cast<uint>(link.point.w)};
 }
 
 inline void step_limit_links(uint index, const ContactStepBindings& b, ContactStepParams p) {

@@ -108,6 +108,8 @@ struct ContactDynamicsParameters {
   // A rod takes it on the sphere of its own volume, raised along its axis
   // and across it as beds of rods raise it.
   std::vector<float> crowding{};
+  std::vector<float> cell_viscosities{};
+  std::vector<Adhesion> wall_materials{};
   // The fluid's velocity at each cell, by slot, where the caller has averaged
   // it as it spreads the cells' forces on the fluid. Where it is empty each
   // cell reads the velocity field at its center.

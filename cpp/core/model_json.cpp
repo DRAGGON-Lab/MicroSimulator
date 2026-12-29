@@ -1056,9 +1056,90 @@ struct Numerics {
 
 // --- Environment ------------------------------------------------------------
 
+JsonValue links_json(const Adhesion& adhesion) {
+  return JsonValue::object({
+      {"strength", number(adhesion.strength)},
+      {"stiffness", number(adhesion.stiffness)},
+      {"reach", number(adhesion.reach)},
+      {"bindingRate", number(adhesion.binding_rate)},
+      {"unbindingRate", number(adhesion.unbinding_rate)},
+      {"forceScale", number(adhesion.force_scale)},
+      {"sites", count_json(adhesion.sites)},
+  });
+}
+
+Adhesion decode_links(const JsonValue& value, const JsonPath& path) {
+  Adhesion links;
+  ObjectReader adhesion_reader(value, path);
+  read_real(adhesion_reader, "strength", links.strength);
+  read_real(adhesion_reader, "stiffness", links.stiffness);
+  read_real(adhesion_reader, "reach", links.reach);
+  read_real(adhesion_reader, "bindingRate", links.binding_rate);
+  read_real(adhesion_reader, "unbindingRate", links.unbinding_rate);
+  read_real(adhesion_reader, "forceScale", links.force_scale);
+  read_count(adhesion_reader, "sites", links.sites, 1, max_adhesion_sites);
+  adhesion_reader.finish();
+  check_links(adhesion_reader, links);
+  return links;
+}
+
+JsonValue adsorption_json(const Adsorption& a) {
+  return JsonValue::object({{"bindingRate", number(a.binding_rate)},
+                            {"releaseRate", number(a.release_rate)},
+                            {"saturationDensity", number(a.saturation_density)}});
+}
+
+Adsorption decode_adsorption(const JsonValue& value, const JsonPath& path) {
+  ObjectReader r(value, path);
+  Adsorption a{expect_float(r.require("bindingRate"), r.at("bindingRate")),
+               expect_float(r.require("releaseRate"), r.at("releaseRate")),
+               expect_float(r.require("saturationDensity"), r.at("saturationDensity"))};
+  r.finish();
+  return a;
+}
+
+JsonValue coating_json(const Coating& c) {
+  Members out;
+  out.put("density", number(c.density));
+  out.put("halfDensity", number(c.half_density));
+  out.put("decayRate", number(c.decay_rate));
+  out.put("adsorption", adsorption_json(c.adsorption));
+  out.put("viscosityCoefficient", number(c.viscosity_coefficient));
+  if (c.wall_adsorption) out.put("wallAdsorption", adsorption_json(*c.wall_adsorption));
+  if (c.wall) out.put("wallAdhesion", links_json(*c.wall));
+  if (c.cell) {
+    out.put("cellAdhesion", links_json(*c.cell));
+    out.put("partners", text(c.partners == MatrixPartners::any_cell ? "anyCell" : "sameCoating"));
+  }
+  return out.done();
+}
+
+Coating decode_coating(const JsonValue& value, const JsonPath& path) {
+  ObjectReader r(value, path);
+  Coating c;
+  c.density = expect_float(r.require("density"), r.at("density"));
+  c.half_density = expect_float(r.require("halfDensity"), r.at("halfDensity"));
+  read_real(r, "decayRate", c.decay_rate);
+  read_real(r, "viscosityCoefficient", c.viscosity_coefficient);
+  c.adsorption = decode_adsorption(r.require("adsorption"), r.at("adsorption"));
+  if (const auto* a = r.find("wallAdsorption"))
+    c.wall_adsorption = decode_adsorption(*a, r.at("wallAdsorption"));
+  if (const auto* a = r.find("wallAdhesion")) c.wall = decode_links(*a, r.at("wallAdhesion"));
+  if (const auto* a = r.find("cellAdhesion")) {
+    c.cell = decode_links(*a, r.at("cellAdhesion"));
+    const auto partners = expect_string(r.require("partners"), r.at("partners"));
+    if (partners == "anyCell")
+      c.partners = MatrixPartners::any_cell;
+    else if (partners != "sameCoating")
+      fail(r.at("partners"), "unknown matrix partner mode");
+  }
+  r.finish();
+  return c;
+}
+
 [[nodiscard]] JsonValue medium_json(const std::pair<Signal, Medium>& entry) {
   const auto& medium = entry.second;
-  return JsonValue::object({
+  JsonValue::Object fields{
       {"signal", text(entry.first.name)},
       {"diffusion", number(medium.diffusion)},
       {"inlet", JsonValue::object({
@@ -1069,7 +1150,9 @@ struct Numerics {
                 })},
       {"outlet", number(medium.outlet)},
       {"initial", number(medium.initial)},
-  });
+  };
+  if (entry.first.coating) fields.push_back({"coating", coating_json(*entry.first.coating)});
+  return JsonValue::object(std::move(fields));
 }
 
 [[nodiscard]] JsonValue environment_json(const Environment& environment) {
@@ -1079,19 +1162,10 @@ struct Numerics {
                            {"viscosity", number(environment.fluid().viscosity)},
                        }));
   const auto& adhesion = environment.surface().adhesion;
-  members.put("surface",
-              JsonValue::object({
-                  {"friction", number(environment.surface().friction)},
-                  {"adhesion", JsonValue::object({
-                                   {"strength", number(adhesion.strength)},
-                                   {"stiffness", number(adhesion.stiffness)},
-                                   {"reach", number(adhesion.reach)},
-                                   {"bindingRate", number(adhesion.binding_rate)},
-                                   {"unbindingRate", number(adhesion.unbinding_rate)},
-                                   {"forceScale", number(adhesion.force_scale)},
-                                   {"sites", JsonValue::integer(std::int64_t{adhesion.sites})},
-                               })},
-              }));
+  members.put("surface", JsonValue::object({
+                             {"friction", number(environment.surface().friction)},
+                             {"adhesion", links_json(adhesion)},
+                         }));
   members.put("reservoirs", array_json(environment.reservoirs(), [](const Reservoir& reservoir) {
                 return JsonValue::object({
                     {"name", text(reservoir.name)},
@@ -1164,16 +1238,7 @@ void at_path(const JsonPath& path, Step&& step) {
     read_real(surface_reader, "friction", held.friction);
     if (const auto* adhesion = surface_reader.find("adhesion"); adhesion != nullptr) {
       const auto adhesion_path = surface_reader.at("adhesion");
-      ObjectReader adhesion_reader(*adhesion, adhesion_path);
-      read_real(adhesion_reader, "strength", held.adhesion.strength);
-      read_real(adhesion_reader, "stiffness", held.adhesion.stiffness);
-      read_real(adhesion_reader, "reach", held.adhesion.reach);
-      read_real(adhesion_reader, "bindingRate", held.adhesion.binding_rate);
-      read_real(adhesion_reader, "unbindingRate", held.adhesion.unbinding_rate);
-      read_real(adhesion_reader, "forceScale", held.adhesion.force_scale);
-      read_count(adhesion_reader, "sites", held.adhesion.sites, 1, max_adhesion_sites);
-      adhesion_reader.finish();
-      check_links(adhesion_reader, held.adhesion);
+      held.adhesion = decode_links(*adhesion, adhesion_path);
     }
     surface_reader.finish();
     if (held.friction < 0.0F) {
@@ -1202,8 +1267,11 @@ void at_path(const JsonPath& path, Step&& step) {
       item_reader.read("inlet", medium.inlet, decode_inlet);
       read_real(item_reader, "outlet", medium.outlet);
       read_real(item_reader, "initial", medium.initial);
+      Signal signal{std::move(name)};
+      if (const auto* c = item_reader.find("coating"))
+        signal.coating = decode_coating(*c, item_reader.at("coating"));
       item_reader.finish();
-      at_path(item_path, [&] { environment.carrying(Signal{std::move(name)}, medium); });
+      at_path(item_path, [&] { environment.carrying(signal, medium); });
     }
   }
   if (const auto* reservoirs = reader.find("reservoirs"); reservoirs != nullptr) {

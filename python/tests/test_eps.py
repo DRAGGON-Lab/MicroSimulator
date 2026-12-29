@@ -1,0 +1,451 @@
+"""Conservative surface exchange and mechanical response of EPS on CPU."""
+
+from __future__ import annotations
+
+import math
+from pathlib import Path
+from typing import Any, cast
+
+import microsimulator as ms
+import numpy as np
+import pytest
+
+CPU = ms.cpu(experimental_eps=True)
+SAME = ms.MatrixPartners.SAME_COATING
+ANY = ms.MatrixPartners.ANY_CELL
+
+
+def adsorption(binding: float = 0, release: float = 0) -> ms.Adsorption:
+    return ms.Adsorption(binding_rate=binding, release_rate=release, saturation_density=0.5)
+
+
+def polymer(binding: float = 0, release: float = 0, decay: float = 0) -> ms.Signal:
+    return ms.Signal("EPS").with_coating(
+        density=2, half_density=0.05, decay_rate=decay, adsorption=adsorption(binding, release)
+    )
+
+
+def links(rate: float = 1e6, sites: int = 4) -> ms.Adhesion:
+    return ms.Adhesion(binding_rate=rate, strength=1, stiffness=8, sites=sites)
+
+
+def box(eps: ms.Signal, initial: float = 0) -> ms.Environment:
+    return (
+        ms.Layout(boxes=[((0, 0, 0), (10, 10, 2))], size=(10, 10))
+        .carrying(eps, ms.Medium(diffusion=0.1, initial=initial))
+        .resolved_at((1, 1, 1))
+    )
+
+
+def pair(eps: ms.Signal, right: float = 0, initial: float = 0) -> ms.Model:
+    builder = ms.Model.builder("pair").on(CPU).inside(box(eps, initial))
+    for name, x, rate in (("left", 3, 1.0), ("right", 6, right)):
+        strain = ms.Strain(name)
+        if rate:
+            strain.secretes(eps, rate)
+        builder.inoculate(strain, [ms.Founder(position=(x, 5, 0.5), length=2)])
+    return builder.build()
+
+
+def total(model: ms.Model, eps: ms.Signal) -> float:
+    state = model.matrix_state(eps)
+    return sum(state["bound_amount"]) + sum(state["wall_amount"]) + state["mobile_amount"]
+
+
+def test_coating_first_and_geometry() -> None:
+    eps = polymer()
+    model = pair(eps)
+    model.step(0.1)
+    state = model.matrix_state(eps)
+    np.testing.assert_allclose(state["bound_amount"], [0.1, 0], rtol=1e-6)
+    assert state["mobile_amount"] == 0
+    density = 0.1 / (3 * math.pi)
+    np.testing.assert_allclose(state["surface_density"], [density, 0], rtol=1e-6)
+    np.testing.assert_allclose(state["activity"], [density / (0.05 + density), 0], rtol=1e-6)
+    r = 0.5 + state["thickness"][0]
+    assert math.isclose(
+        2 * math.pi * (2 * (r**2 - 0.25) + 4 / 3 * (r**3 - 0.125)), 0.1, rel_tol=1e-6
+    )
+    model.run(steps=10, dt=1)
+    assert model.matrix_state(eps)["surface_density"][0] > 0.5
+    assert math.isclose(total(model, eps), 10.1, rel_tol=1e-6)
+
+
+def test_closed_box_conservation_and_wall_deposition() -> None:
+    eps = polymer(0.4, 1).with_wall_adhesion(links(), adsorption=adsorption(1, 0.2))
+    model = pair(eps)
+    model.step(0.01)
+    assert sum(model.matrix_state(eps)["wall_amount"]) == 0
+    model.run(steps=99, dt=0.01)
+    state = model.matrix_state(eps)
+    assert 0 < state["mobile_amount"] < 1
+    assert sum(state["wall_amount"]) > 0
+    assert state["bound_amount"][1] > 0
+    assert math.isclose(total(model, eps), 1, abs_tol=2e-5, rel_tol=1e-6)
+    assert np.min(model.field(eps)) >= 0
+
+
+def test_shared_decay_and_competing_sinks() -> None:
+    eps = polymer(1e6, 0, 0.2).with_wall_adhesion(links(), adsorption=adsorption(1e6))
+    model = (
+        ms.Model.builder("competition")
+        .on(CPU)
+        .inside(box(eps, 0.001))
+        .inoculate(ms.Strain("receiver"), [ms.Founder(position=(5, 5, 0.5))])
+        .build()
+    )
+    before = total(model, eps)
+    model.step(0.1)
+    assert math.isclose(total(model, eps), before * math.exp(-0.02), rel_tol=1e-5)
+    assert model.matrix_state(eps)["bound_amount"][0] > 0
+    assert min(model.matrix_state(eps)["wall_amount"]) >= 0
+    assert np.min(model.field(eps)) >= 0
+
+
+@pytest.mark.parametrize(("mode", "right", "expected"), [(SAME, 0, 0), (SAME, 1, 4), (ANY, 0, 4)])
+def test_partner_mode(mode: ms.MatrixPartners, right: float, expected: int) -> None:
+    eps = polymer().with_cell_adhesion(links(), partners=mode)
+    model = pair(eps, right)
+    model.step(0.1)
+    assert not model.cell_bonds()
+    model.step(0.1)
+    assert sum(b.count for b in model.cell_bonds()) == expected
+
+
+@pytest.mark.parametrize("mode", [SAME, ANY])
+def test_capture_probability(mode: ms.MatrixPartners) -> None:
+    eps = polymer().with_cell_adhesion(links(2, 20000), partners=mode)
+    model = pair(eps, 0.3)
+    model.step(0.2)
+    a, b = model.matrix_state(eps)["activity"]
+    rate = 2 * (min(a, b) if mode == SAME else max(a, b))
+    model.step(0.2)
+    assert math.isclose(
+        model.cell_bonds()[0].count / 20000, -math.expm1(-rate * 0.2), abs_tol=0.01, rel_tol=1e-6
+    )
+
+
+@pytest.mark.parametrize(("mode", "captures"), [(SAME, False), (ANY, True)])
+def test_deposit_binds_only_inclusive_bare_cell(mode: ms.MatrixPartners, captures: bool) -> None:
+    eps = (
+        polymer()
+        .with_wall_adhesion(links(), adsorption=adsorption(1))
+        .with_cell_adhesion(links(), partners=mode)
+    )
+    model = pair(eps, initial=0.2)
+    model.run(steps=3, dt=0.05)
+    assert model.matrix_state(eps)["bound_amount"][1] == 0
+    assert any(link.cell == model.cells()[1].id for link in model.links()) is captures
+
+
+def test_basal_wall_and_eps_links_resume(tmp_path: Path) -> None:
+    eps = (
+        polymer(0.1, 0.2)
+        .with_wall_adhesion(links(), adsorption=adsorption(1))
+        .with_cell_adhesion(links(), partners=SAME)
+    )
+    device = box(eps).with_surface(ms.Surface(adhesion=links()))
+    model = (
+        ms.Model.builder("basal")
+        .on(CPU)
+        .inside(device)
+        .inoculate(
+            ms.Strain("producer").secretes(eps, 1),
+            [ms.Founder(position=(x, 5, 0.5), length=2) for x in (3, 6)],
+        )
+        .build()
+    )
+    model.run(steps=5, dt=0.02)
+    assert {link.material for link in model.links()} == {0, 1}
+    assert model.cell_bonds()
+    path = tmp_path / "held.json"
+    model.save(path)
+    with pytest.raises(ValueError, match="EPS"):
+        ms.Model.load(path)
+    replay = ms.Model.load(path, CPU)
+    for m in (model, replay):
+        m.run(steps=3, dt=0.02)
+    assert model.matrix_state(eps) == replay.matrix_state(eps)
+    assert [link.count for link in model.links()] == [link.count for link in replay.links()]
+    assert model.cell_bonds()[0].count == replay.cell_bonds()[0].count
+
+
+def test_uniform_viscosity_changes_flow_and_drag() -> None:
+    def run(coefficient: float, fixed_speed: bool) -> tuple[float, float, float]:
+        eps = polymer().with_viscosity(coefficient=coefficient)
+        port = ms.Port(speed=1) if fixed_speed else ms.Port(pressure=0.0001)
+        device = (
+            ms.Layout(
+                boxes=[((0, 0, 0), (10, 20, 2))],
+                size=(10, 20),
+                ports=[port, ms.Port(side=ms.GridFace.Y_UPPER)],
+            )
+            .carrying(eps, ms.Medium(diffusion=0.1, initial=1, inlet=1, outlet=1))
+            .resolved_at((1, 1, 1))
+        )
+        model = (
+            ms.Model.builder("flow")
+            .on(CPU)
+            .time_unit("s")
+            .inside(device)
+            .inoculate(ms.Strain("fixed"), [ms.Founder(position=(5, 10, 1), fixed=True)])
+            .build()
+        )
+        model.step(0.01)
+        inlet = model.last_step.ports[0]
+        return inlet.pressure, inlet.flux, model.last_step.fluid_force.y
+
+    pressure, _, force = run(0, True)
+    thicker, _, drag = run(1, True)
+    assert pressure != 0 and force != 0
+    assert math.isclose(thicker / pressure, 2, rel_tol=0.002)
+    assert math.isclose(drag / force, 2, rel_tol=0.002)
+    assert math.isclose(run(1, False)[1] / run(0, False)[1], 0.5, rel_tol=0.002)
+
+
+def test_local_opt_in_and_roundtrip() -> None:
+    eps = polymer(0.2, 0.1)
+    model = pair(eps)
+    assert ms.validate_document(model.definition)
+    for backend in (ms.cpu(), ms.cpu(experimental_cell_adhesion=True)):
+        with pytest.raises(ValueError, match="EPS"):
+            ms.Model.from_definition(model.definition, backend)
+    assert ms.Model.from_definition(model.definition, CPU).definition == model.definition
+    with pytest.raises(ValueError, match="conflicting"):
+        box(eps).carrying(polymer(), ms.Medium(diffusion=1))
+    with pytest.raises(ValueError, match="adsorption"):
+        pair(polymer(-1))
+
+
+def test_example() -> None:
+    path = Path(__file__).resolve().parents[2] / "examples" / "eps_same_coating.py"
+    context = ms.ModelContext(ms.BackendKind.CPU, 0, 42, experimental_eps=True)
+    model = ms.build_model(path, context)[0]
+    model.run(steps=200, dt=0.02)
+    state = model.matrix_state(ms.Signal("EPS"))
+    assert state["bound_amount"][-1] > 0
+    assert sum(state["wall_amount"]) > 0
+    assert model.cell_bonds() and model.links()
+
+
+def test_trail_persists_after_departure() -> None:
+    path = Path(__file__).resolve().parents[2] / "examples" / "eps_trail.py"
+    model = ms.build_model(path, ms.ModelContext(ms.BackendKind.CPU, 0, 42, experimental_eps=True))[
+        0
+    ]
+    model.run(steps=150, dt=0.05)
+    assert model.cell_count == 0
+    eps = ms.Signal("EPS")
+    state = model.matrix_state(eps)
+    shape = model.field(eps).shape
+    floor = np.zeros(shape[:2])
+    for key, density in zip(state["wall_faces"], state["wall_density"], strict=True):
+        voxel, side = divmod(key, 6)
+        if side == 4:
+            x, y, _ = np.unravel_index(voxel, shape)
+            floor[x, y] = density
+    assert floor[5:14, 4:6].min() > 0
+    assert floor[:, 4:6].sum() > floor[:, 1:3].sum()
+    before = total(model, eps)
+    model.run(steps=20, dt=0.05)
+    assert math.isclose(total(model, eps), before * math.exp(-0.01), rel_tol=1e-4)
+
+
+def test_division_and_removal() -> None:
+    eps = polymer()
+    timer = ms.Species("timer")
+    source = (
+        ms.Strain("source")
+        .secretes(eps, 1)
+        .expresses(timer, 1)
+        .divides_when((timer > 0.05) & (ms.cell.length > 3), ms.Jitter.NONE)
+        .splitting_at(0.4)
+        .dies_when(timer > 0.15)
+    )
+    model = (
+        ms.Model.builder("division")
+        .on(CPU)
+        .inside(box(eps))
+        .inoculate(source, [ms.Founder(position=(5, 5, 1), length=4)])
+        .build()
+    )
+    model.step(0.1)
+    model.step(0)
+    # The split fraction applies to the cylinder. Each daughter also has two caps.
+    volumes = [cell.radius**2 * (cell.length + 2 * cell.radius) for cell in model.cells()]
+    assert len(volumes) == 2
+    np.testing.assert_allclose(
+        model.matrix_state(eps)["bound_amount"],
+        [0.1 * v / sum(volumes) for v in volumes],
+        rtol=1e-5,
+    )
+    model.step(0.1)
+    model.step(0)
+    assert model.cell_count == 0
+    assert total(model, eps) == 0
+
+
+def test_rejected_step_restores_all_pools(tmp_path: Path) -> None:
+    eps = polymer(0.1, 1).with_wall_adhesion(links(), adsorption=adsorption(1))
+    timer = ms.Species("timer")
+    strain = (
+        ms.Strain("source")
+        .expresses(timer, 1)
+        .starting_with(timer, 1)
+        .secretes(eps, 1)
+        .reports(ms.Species("reporter"), 3.2e38 * timer)
+    )
+    m = (
+        ms.Model.builder("rollback")
+        .on(CPU)
+        .inside(box(eps, 0.01))
+        .inoculate(strain, [ms.Founder(position=(4, 5, 0.5))])
+        .build()
+    )
+    m.step(0.01)
+    before, after = tmp_path / "before.json", tmp_path / "after.json"
+    m.save(before)
+    with pytest.raises((RuntimeError, ValueError), match="not finite"):
+        m.step(0.1)
+    m.save(after)
+    assert before.read_bytes() == after.read_bytes()
+
+
+def test_protein_and_matrix_are_independent() -> None:
+    eps = polymer().with_cell_adhesion(links(), partners=SAME)
+    protein = ms.Species("EPS").with_cell_adhesion(
+        half_density=0.1, binding_rate=1e6, strength=1, sites=2
+    )
+    strain = ms.Strain("both").secretes(eps, 1).expresses(protein, 0).starting_with(protein, 1)
+    model = (
+        ms.Model.builder("two bonds")
+        .on(ms.cpu(experimental_cell_adhesion=True, experimental_eps=True))
+        .inside(box(eps))
+        .inoculate(strain, [ms.Founder(position=(x, 5, 1), length=2) for x in (3, 6)])
+        .build()
+    )
+    model.run(steps=3, dt=0.01)
+    assert {bond.species: bond.count for bond in model.cell_bonds()} == {"EPS": 2, "EPS:EPS": 4}
+
+
+def test_constant_source_with_release_and_loss() -> None:
+    eps = polymer(release=0.3, decay=0.1)
+    for steps in (1, 20):
+        model = pair(eps)
+        model.run(steps=steps, dt=1 / steps)
+        state = model.matrix_state(eps)
+        assert math.isclose(state["bound_amount"][0], -math.expm1(-0.4) / 0.4, rel_tol=1e-6)
+        assert math.isclose(total(model, eps), -math.expm1(-0.1) / 0.1, rel_tol=1e-5)
+
+
+def test_matching_requires_the_same_material() -> None:
+    a = polymer().with_cell_adhesion(links(), partners=SAME)
+    b = (
+        ms.Signal("other")
+        .with_coating(density=1, half_density=1, decay_rate=0, adsorption=adsorption())
+        .with_cell_adhesion(links(), partners=SAME)
+    )
+    model = (
+        ms.Model.builder("different")
+        .on(CPU)
+        .inside(box(a).carrying(b, ms.Medium(diffusion=0.1)))
+        .inoculate(ms.Strain("a").secretes(a, 1), [ms.Founder(position=(3, 5, 1), length=2)])
+        .inoculate(ms.Strain("b").secretes(b, 1), [ms.Founder(position=(6, 5, 1), length=2)])
+        .build()
+    )
+    model.run(steps=3, dt=0.1)
+    assert not model.cell_bonds()
+    assert model.matrix_state(a)["activity"][1] == 0
+    assert model.matrix_state(b)["activity"][0] == 0
+
+
+def test_eps_bonds_rupture_under_flow() -> None:
+    def pull(strength: float) -> ms.Model:
+        eps = polymer().with_cell_adhesion(
+            ms.Adhesion(binding_rate=1e8, sites=4, reach=0.1, strength=strength, stiffness=1),
+            partners=SAME,
+        )
+        device = (
+            ms.Layout(
+                boxes=[((0, 0, 0), (12, 40, 4))],
+                size=(12, 40),
+                ports=[ms.Port(speed=10), ms.Port(side=ms.GridFace.Y_UPPER)],
+            )
+            .carrying(eps, ms.Medium(diffusion=0.1))
+            .resolved_at((1, 1, 1))
+        )
+        model = (
+            ms.Model.builder("rupture")
+            .on(CPU)
+            .time_unit("s")
+            .inside(device)
+            .inoculate(
+                ms.Strain("producer").secretes(eps, 1),
+                [
+                    ms.Founder(position=(6, y, 2), length=2, fixed=fixed)
+                    for y, fixed in [(10, True), (11, False)]
+                ],
+            )
+            .build()
+        )
+        model.run(steps=2, dt=0.001)
+        assert model.cell_bonds()[0].count == 4
+        model.run(steps=30, dt=0.01)
+        return model
+
+    held = pull(1)
+    assert held.cell_bonds()[0].tension > 0
+    released = pull(0.001)
+    assert not released.cell_bonds()
+    assert released.positions()[1, 1] > held.positions()[1, 1] + 1
+
+
+def test_lateral_viscosity_gradient_redirects_flow() -> None:
+    from engine import simulation_of
+
+    eps = polymer().with_viscosity(coefficient=1)
+    device = (
+        ms.Layout(
+            boxes=[((0, 0, 0), (10, 20, 2))],
+            size=(10, 20),
+            ports=[ms.Port(pressure=0.0001), ms.Port(side=ms.GridFace.Y_UPPER)],
+        )
+        .carrying(eps, ms.Medium(diffusion=0.001))
+        .resolved_at((1, 1, 1))
+    )
+    model = (
+        ms.Model.builder("parallel")
+        .on(CPU)
+        .time_unit("s")
+        .inside(device)
+        .inoculate(ms.Strain("fixed"), [ms.Founder(position=(5, 10, 1), fixed=True)])
+        .build()
+    )
+    sim = simulation_of(model)
+    field = model.field(eps).copy()
+    field[1:6, :, 1:3] = 1
+    sim.set_signal_levels(field.ravel().tolist())
+    model.step(0.0001)
+    saved = sim._checkpoint().signal_grid  # pyright: ignore[reportPrivateUsage]
+    assert saved is not None
+    flow = saved.spec.velocity_field
+    assert flow is not None
+    vy = np.array(flow.y_faces).reshape((12, 23, 4))
+    assert vy[8, 10, 1] > 0
+    assert math.isclose(vy[3, 10, 1] / vy[8, 10, 1], 0.5, rel_tol=0.01)
+
+
+def test_trail_refines_with_the_signal_grid() -> None:
+    path = Path(__file__).resolve().parents[2] / "examples" / "eps_trail.py"
+    context = ms.ModelContext(ms.BackendKind.CPU, 0, 42, experimental_eps=True)
+    document = ms.build_model(path, context)[0].definition
+    spec = cast(dict[str, Any], document["spec"])
+    deposits: list[float] = []
+    for spacing in (1, 0.5, 0.25):
+        spec["numerics"]["lattice"]["spacing"] = [spacing] * 3
+        model = ms.Model.from_definition(document, CPU)
+        model.run(steps=300, dt=0.025)
+        deposits.append(sum(model.matrix_state(ms.Signal("EPS"))["wall_amount"]))
+    coarse, middle, fine = deposits
+    assert abs(fine - middle) < 0.5 * abs(middle - coarse)
+    assert math.isclose(fine, middle, rel_tol=0.06)

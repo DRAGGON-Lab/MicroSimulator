@@ -36,9 +36,63 @@ class ModelError : public std::invalid_argument {
   std::string path_;
 };
 
+enum class MatrixPartners { same_coating, any_cell };
+
+struct Adsorption {
+  float binding_rate{};
+  float release_rate{};
+  float saturation_density{1};
+  bool operator==(const Adsorption&) const = default;
+};
+
+struct Coating {
+  float density{}, half_density{}, decay_rate{};
+  Adsorption adsorption;
+  float viscosity_coefficient{};
+  std::optional<Adsorption> wall_adsorption;
+  std::optional<Adhesion> wall, cell;
+  MatrixPartners partners{MatrixPartners::same_coating};
+  bool operator==(const Coating&) const = default;
+};
+
 // A dissolved chemical carried by the medium around the cells.
 struct Signal {
   std::string name;
+  std::optional<Coating> coating{};
+
+  [[nodiscard]] Signal with_coating(float density, float half_density, float decay_rate,
+                                    Adsorption adsorption) const {
+    Signal copy = *this;
+    auto& material = copy.coating ? *copy.coating : copy.coating.emplace();
+    material.density = density;
+    material.half_density = half_density;
+    material.decay_rate = decay_rate;
+    material.adsorption = adsorption;
+    return copy;
+  }
+  [[nodiscard]] Signal with_viscosity(float coefficient) const {
+    Signal copy = *this;
+    copy.material().viscosity_coefficient = coefficient;
+    return copy;
+  }
+  [[nodiscard]] Signal with_wall_adhesion(Adhesion links, Adsorption adsorption) const {
+    Signal copy = *this;
+    copy.material().wall = links;
+    copy.material().wall_adsorption = adsorption;
+    return copy;
+  }
+  [[nodiscard]] Signal with_cell_adhesion(Adhesion links, MatrixPartners partners) const {
+    Signal copy = *this;
+    copy.material().cell = links;
+    copy.material().partners = partners;
+    return copy;
+  }
+
+ private:
+  Coating& material() {
+    if (!coating) throw ModelError("define a coating before its interactions");
+    return *coating;
+  }
 };
 
 // A homophilic protein. The model supplies the seed for the link draws.

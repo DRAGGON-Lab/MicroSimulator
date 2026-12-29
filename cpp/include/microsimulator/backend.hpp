@@ -5,6 +5,7 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <stdexcept>
 #include <vector>
 
 #include "microsimulator/cell_rules.hpp"
@@ -26,7 +27,7 @@ class ContactStepDevice;
 }  // namespace detail
 
 // The compute a backend provides. Each backend is a final class deriving from
-// this one, and every method is pure virtual, so a backend that leaves any of
+// this one, and every standard stage is pure virtual, so a backend that leaves any of
 // them out does not compile. Every stage that visits cells, sites, faces, or
 // contacts during a step is a method here, so that the CPU, CUDA, and Metal
 // backends each implement all of them.
@@ -50,6 +51,13 @@ class ComputeBackend {
       WorldState& state, SignalGrid* grid, std::span<const FluidContact> contacts,
       const RatePlan& plan, std::span<const float> previous_lengths,
       std::span<const float> increments, float dt) = 0;
+
+  // Experimental surface exchange has no fallback to ordinary secretion.
+  virtual std::optional<SignalSolveReport> advance_matrix_rates(
+      WorldState&, SignalGrid&, std::span<const FluidContact>, const RatePlan&,
+      std::span<const float>, std::span<const float>, float, detail::MatrixState&) {
+    throw std::logic_error("EPS exchange requires the CPU backend");
+  }
 
   // Every output of the plan for every cell, cell by cell, from the state as
   // it stands. `grid` is null when the simulation has no signal grid.

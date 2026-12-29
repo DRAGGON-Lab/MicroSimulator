@@ -183,6 +183,8 @@ Environment& Environment::carrying(const Signal& signal, Medium medium) {
   medium.inlet.validate();
   for (auto& [existing, held] : media_) {
     if (existing.name == signal.name) {
+      if (existing.coating != signal.coating)
+        throw ModelError("conflicting coating definitions for '" + signal.name + "'");
       held = std::move(medium);
       return *this;
     }

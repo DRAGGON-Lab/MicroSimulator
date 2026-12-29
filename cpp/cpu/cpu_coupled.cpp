@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "core/parallel.hpp"
+#include "cpu/cpu_deposition.hpp"
 #include "cpu/rate_interpreter.hpp"
 #include "microsimulator/rate_plan.hpp"
 #include "microsimulator/signals.hpp"
@@ -60,7 +61,8 @@ std::optional<SignalSolveReport> advance_rates_cpu(WorldState& state, SignalGrid
                                                    std::span<const FluidContact> contacts,
                                                    const RatePlan& plan,
                                                    std::span<const float> previous_lengths,
-                                                   std::span<const float> increments, float dt) {
+                                                   std::span<const float> increments, float dt,
+                                                   detail::MatrixState* matrix) {
   validate_rate_step(state, grid, contacts, plan, previous_lengths, increments, dt);
 
   const auto geometry = state.geometry_state();
@@ -121,9 +123,7 @@ std::optional<SignalSolveReport> advance_rates_cpu(WorldState& state, SignalGrid
         }
       }
       for (std::size_t signal = 0; signal < signal_count; ++signal) {
-        exchange[(cell * signal_count) + signal] = contacts[cell].share *
-                                                   workspace[plan.signal_outputs()[signal]] /
-                                                   grid_spec->voxel_volume();
+        exchange[(cell * signal_count) + signal] = workspace[plan.signal_outputs()[signal]];
       }
     }
   });
@@ -132,12 +132,18 @@ std::optional<SignalSolveReport> advance_rates_cpu(WorldState& state, SignalGrid
     std::ranges::copy(next_species, species_state.levels.begin());
     return std::nullopt;
   }
+  if (matrix) {
+    const auto footprints = matrix_stencils(grid->spec(), contacts, geometry.radii);
+    matrix->exchange(state, *grid, contacts, footprints, exchange, dt);
+  }
   // Cells share grid sites, so the sources are summed one cell at a time.
   std::vector<float> signal_sources(grid_spec != nullptr ? grid_spec->level_count() : 0, 0.0F);
   for (std::size_t cell = 0; signal_count != 0 && cell < state.size(); ++cell) {
     const auto& stencil = stencils[cell];
     for (std::size_t signal = 0; signal < signal_count; ++signal) {
-      const auto concentration_rate = exchange[(cell * signal_count) + signal];
+      const auto concentration_rate = contacts[cell].share *
+                                      exchange[(cell * signal_count) + signal] /
+                                      grid_spec->voxel_volume();
       for (std::size_t entry = 0; entry < stencil.count; ++entry) {
         signal_sources[(signal * site_count) + stencil.sites[entry]] +=
             stencil.weights[entry] * concentration_rate;

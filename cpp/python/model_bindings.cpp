@@ -187,11 +187,16 @@ void bind_model(nb::module_& module) {
           "kind"_a = ms::BackendKind::cpu, "device_index"_a = 0)
       .def_rw("kind", &ms::Backend::kind)
       .def_rw("device_index", &ms::Backend::device_index)
+      .def_ro("experimental_eps", &ms::Backend::experimental_eps)
       .def_ro("experimental_cell_adhesion", &ms::Backend::experimental_cell_adhesion)
       .def(
           "__eq__", [](const ms::Backend& self, const ms::Backend& other) { return self == other; },
           nb::is_operator())
       .def("__repr__", [](const ms::Backend& self) {
+        if (self.experimental_eps && self.kind == ms::BackendKind::cpu)
+          return std::string(self.experimental_cell_adhesion
+                                 ? "cpu(experimental_cell_adhesion=True, experimental_eps=True)"
+                                 : "cpu(experimental_eps=True)");
         if (self.experimental_cell_adhesion && self.kind == ms::BackendKind::cpu)
           return std::string("cpu(experimental_cell_adhesion=True)");
         return "Backend(" + std::string(ms::backend_kind_name(self.kind)) + ", " +
@@ -208,13 +213,23 @@ void bind_model(nb::module_& module) {
       "model"_a, nb::rv_policy::reference, nb::keep_alive<0, 1>());
   module.def(
       "cpu",
-      [](bool experimental_cell_adhesion) {
-        return experimental_cell_adhesion ? ms::Backend::experimental_cpu() : ms::Backend::cpu();
+      [](bool experimental_cell_adhesion, bool experimental_eps) {
+        return ms::Backend{.experimental_cell_adhesion = experimental_cell_adhesion,
+                           .experimental_eps = experimental_eps};
       },
-      nb::kw_only(), "experimental_cell_adhesion"_a = false);
+      nb::kw_only(), "experimental_cell_adhesion"_a = false, "experimental_eps"_a = false);
   module.def("metal", &ms::Backend::metal, "device_index"_a = 0);
   module.def("cuda", &ms::Backend::cuda, "device_index"_a = 0);
 
+  nb::enum_<ms::MatrixPartners>(module, "MatrixPartners")
+      .value("SAME_COATING", ms::MatrixPartners::same_coating)
+      .value("ANY_CELL", ms::MatrixPartners::any_cell);
+  nb::class_<ms::Adsorption>(module, "Adsorption")
+      .def(nb::init<float, float, float>(), nb::kw_only(), "binding_rate"_a, "release_rate"_a,
+           "saturation_density"_a)
+      .def_ro("binding_rate", &ms::Adsorption::binding_rate)
+      .def_ro("release_rate", &ms::Adsorption::release_rate)
+      .def_ro("saturation_density", &ms::Adsorption::saturation_density);
   auto signal = nb::class_<ms::Signal>(module, "Signal");
   signal
       .def(
@@ -222,6 +237,13 @@ void bind_model(nb::module_& module) {
           [](ms::Signal* self, std::string name) { new (self) ms::Signal{std::move(name)}; },
           "name"_a)
       .def_ro("name", &ms::Signal::name)
+      .def("with_coating", &ms::Signal::with_coating, nb::kw_only(), "density"_a, "half_density"_a,
+           "decay_rate"_a, "adsorption"_a)
+      .def("with_viscosity", &ms::Signal::with_viscosity, nb::kw_only(), "coefficient"_a)
+      .def("with_wall_adhesion", &ms::Signal::with_wall_adhesion, "adhesion"_a, nb::kw_only(),
+           "adsorption"_a)
+      .def("with_cell_adhesion", &ms::Signal::with_cell_adhesion, "adhesion"_a, nb::kw_only(),
+           "partners"_a)
       .def("__repr__", [](const ms::Signal& self) { return "Signal('" + self.name + "')"; });
   nb::class_<ms::CellAdhesion>(module, "CellAdhesion")
       .def(nb::init<float, float, float, float, float, float, float, float, std::uint32_t>(),
@@ -1096,6 +1118,13 @@ void bind_model(nb::module_& module) {
           [](const ms::Model& model) {
             return ms::python::from_json(ms::run_definition_to_json(model.run_definition()));
           })
+      .def(
+          "matrix_state",
+          [](const ms::Model& model, const ms::Signal& signal) {
+            ms::python::BusyObjects::require_idle(&model);
+            return ms::python::from_json(model.matrix_state(signal));
+          },
+          "signal"_a)
       .def("cell_bonds",
            [](const ms::Model& model) {
              BusyObjects::require_idle(&model);

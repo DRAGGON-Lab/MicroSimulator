@@ -8,6 +8,9 @@
 
 namespace microsimulator {
 
+namespace detail {
+class MatrixState;
+}
 class SignalGrid;
 class WorldState;
 struct FluidContact;
@@ -103,6 +106,7 @@ std::optional<SignalSolveReport> advance_rates_cpu(WorldState& state, SignalGrid
                                                    std::span<const FluidContact> contacts,
                                                    const RatePlan& plan,
                                                    std::span<const float> previous_lengths,
-                                                   std::span<const float> increments, float dt);
+                                                   std::span<const float> increments, float dt,
+                                                   detail::MatrixState* matrix = nullptr);
 
 }  // namespace microsimulator

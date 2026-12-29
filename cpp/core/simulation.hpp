@@ -128,7 +128,8 @@ class Simulation {
  private:
   friend class detail::SimulationStep;
 
-  ContactDynamicsResult advance(float dt, const ContactDynamicsParameters* dynamics);
+  ContactDynamicsResult advance(float dt, const ContactDynamicsParameters* dynamics,
+                                detail::MatrixState* matrix = nullptr);
 
   WorldState state_;
   ConstraintSet constraints_;

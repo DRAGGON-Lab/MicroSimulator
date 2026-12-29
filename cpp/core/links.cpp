@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "core/link_kinetics.hpp"
+#include "core/matrix.hpp"
 #include "core/nearness.hpp"
 
 namespace microsimulator::detail {
@@ -52,85 +53,89 @@ void release_joints(WorldState& state, const ContactDynamicsParameters& paramete
   state.set_joints(std::move(held));
 }
 
-void advance_links(WorldState& state, const ExternalContactGraph& touching,
-                   const Adhesion& adhesion, float dt, double time) {
-  if (!(adhesion.strength > 0.0F)) {
-    return;
-  }
-  const auto step = std::bit_cast<std::uint64_t>(time);
-  const auto key = [&](CellId cell, std::int32_t pole, DrawPurpose purpose) {
-    return DrawKey{.seed = adhesion.seed,
-                   .cell = cell,
-                   .step = step,
-                   .purpose = purpose,
-                   .index = pole > 0 ? pole_draws : 0U};
-  };
-
-  std::map<std::pair<CellId, std::int32_t>, Link> groups;
-  for (auto link : state.links()) {
-    const auto strength = static_cast<float>(link.count) * adhesion.strength;
-    if (ruptured(link.tension, strength)) {
-      continue;
-    }
-    const auto force = link.tension / static_cast<float>(link.count);
-    const auto rate = release_rate(adhesion.unbinding_rate, force, adhesion.force_scale);
-    link.count -=
-        happen(link.count, chance(rate, dt), key(link.cell, link.pole, DrawPurpose::link_release));
-    if (link.count != 0) {
-      groups.emplace(std::pair{link.cell, link.pole}, link);
-    }
-  }
-
-  // The nearest wall within reach of each pole.
-  std::map<std::pair<CellId, std::int32_t>, const ExternalContact*> nearest;
-  for (const auto& contact : touching.contacts()) {
-    if (contact.location == RodContactLocation::interior ||
-        contact.signed_separation > adhesion.reach) {
-      continue;
-    }
-    const std::pair site{contact.cell_id,
-                         contact.location == RodContactLocation::positive ? 1 : -1};
-    const auto [held, inserted] = nearest.emplace(site, &contact);
-    if (!inserted && contact.signed_separation < held->second->signed_separation) {
-      held->second = &contact;
-    }
-  }
-  for (const auto& [site, contact] : nearest) {
-    const auto found = groups.find(site);
-    const auto bound = found == groups.end() ? 0U : found->second.count;
-    if (bound >= adhesion.sites) {
-      continue;
-    }
-    const auto rate = static_cast<float>(adhesion.binding_rate *
-                                         nearness(contact->signed_separation, adhesion.reach));
-    const auto added = happen(adhesion.sites - bound, chance(rate, dt),
-                              key(site.first, site.second, DrawPurpose::link_binding));
-    if (added == 0) {
-      continue;
-    }
-    const auto cell = state.cell(site.first);
-    const auto end =
-        cell.position + cell.direction * (0.5F * static_cast<float>(site.second) * cell.length);
-    if (found != groups.end()) {
-      // New links bind at rest. Move the mean anchor without adding force.
-      auto& group = found->second;
-      const auto total = group.count + added;
-      group.point = group.point +
-                    (end - group.point) * (static_cast<float>(added) / static_cast<float>(total));
-      group.count = total;
-      continue;
-    }
-    groups.emplace(site, Link{.cell = site.first,
-                              .pole = site.second,
-                              .point = end,
-                              .count = added,
-                              .tension = 0.0F});
-  }
-
+void advance_links(WorldState& state, const ExternalContactGraph& touching, const Adhesion& basal,
+                   float dt, double time, const MatrixState* matrix, const SignalGridSpec* grid,
+                   std::span<const Adhesion> materials) {
   std::vector<Link> links;
-  links.reserve(groups.size());
-  for (const auto& [site, link] : groups) {
-    links.push_back(link);
+  for (std::size_t group = 0; group <= materials.size(); ++group) {
+    const auto& adhesion = group ? materials[group - 1] : basal;
+    if (!(adhesion.strength > 0.0F)) continue;
+    const auto step = std::bit_cast<std::uint64_t>(time);
+    const auto key = [&](CellId cell, std::int32_t pole, DrawPurpose purpose) {
+      return DrawKey{.seed = adhesion.seed,
+                     .cell = cell,
+                     .step = step,
+                     .purpose = purpose,
+                     .index = pole > 0 ? pole_draws : 0U};
+    };
+
+    std::map<std::pair<CellId, std::int32_t>, Link> groups;
+    for (auto link : state.links()) {
+      if (link.material != group) continue;
+      const auto strength = static_cast<float>(link.count) * adhesion.strength;
+      if (ruptured(link.tension, strength)) {
+        continue;
+      }
+      const auto force = link.tension / static_cast<float>(link.count);
+      const auto rate = release_rate(adhesion.unbinding_rate, force, adhesion.force_scale);
+      link.count -= happen(link.count, chance(rate, dt),
+                           key(link.cell, link.pole, DrawPurpose::link_release));
+      if (link.count != 0) {
+        groups.emplace(std::pair{link.cell, link.pole}, link);
+      }
+    }
+
+    // The nearest wall within reach of each pole.
+    std::map<std::pair<CellId, std::int32_t>, const ExternalContact*> nearest;
+    for (const auto& contact : touching.contacts()) {
+      if (contact.location == RodContactLocation::interior ||
+          contact.signed_separation > adhesion.reach) {
+        continue;
+      }
+      const std::pair site{contact.cell_id,
+                           contact.location == RodContactLocation::positive ? 1 : -1};
+      const auto [held, inserted] = nearest.emplace(site, &contact);
+      if (!inserted && contact.signed_separation < held->second->signed_separation) {
+        held->second = &contact;
+      }
+    }
+    for (const auto& [site, contact] : nearest) {
+      const auto found = groups.find(site);
+      const auto bound = found == groups.end() ? 0U : found->second.count;
+      if (bound >= adhesion.sites) {
+        continue;
+      }
+      const auto activity = group ? matrix->wall_activity(group - 1, state, *contact, *grid) : 1.;
+      const auto rate = static_cast<float>(adhesion.binding_rate * activity *
+                                           nearness(contact->signed_separation, adhesion.reach));
+      const auto added = happen(adhesion.sites - bound, chance(rate, dt),
+                                key(site.first, site.second, DrawPurpose::link_binding));
+      if (added == 0) {
+        continue;
+      }
+      const auto cell = state.cell(site.first);
+      const auto end =
+          cell.position + cell.direction * (0.5F * static_cast<float>(site.second) * cell.length);
+      if (found != groups.end()) {
+        // New links bind at rest. Move the mean anchor without adding force.
+        auto& group = found->second;
+        const auto total = group.count + added;
+        group.point = group.point +
+                      (end - group.point) * (static_cast<float>(added) / static_cast<float>(total));
+        group.count = total;
+        continue;
+      }
+      groups.emplace(site, Link{.cell = site.first,
+                                .pole = site.second,
+                                .point = end,
+                                .count = added,
+                                .tension = 0.0F,
+                                .material = static_cast<std::uint32_t>(group)});
+    }
+
+    for (const auto& [site, link] : groups) {
+      links.push_back(link);
+    }
   }
   state.set_links(std::move(links));
 }

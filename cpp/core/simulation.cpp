@@ -10,6 +10,7 @@
 #include "core/contact_stepper.hpp"
 #include "core/fluid_contact.hpp"
 #include "core/links.hpp"
+#include "core/matrix.hpp"
 #include "core/step_rollback.hpp"
 
 namespace microsimulator {
@@ -250,7 +251,8 @@ ContactDynamicsResult Simulation::step(float dt, const ContactDynamicsParameters
   return step.advance(dt, &parameters);
 }
 
-ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsParameters* dynamics) {
+ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsParameters* dynamics,
+                                          detail::MatrixState* matrix) {
   if (!std::isfinite(dt) || dt < 0.0F) {
     throw std::invalid_argument("time step must be finite and non-negative");
   }
@@ -286,13 +288,17 @@ ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsParamet
       detail::release_joints(state_, *dynamics, result.joint_tensions);
     }
     const auto& adhesion = dynamics->adhesion;
-    if (adhesion.strength > 0.0F && dt > 0.0F) {
+    if ((adhesion.strength > 0.0F || !dynamics->wall_materials.empty()) && dt > 0.0F) {
       state_.set_link_tensions(result.link_tensions);
-      const ConstraintContactParameters within_reach{.activation_margin = adhesion.reach};
+      float reach = adhesion.reach;
+      for (const auto& wall : dynamics->wall_materials) reach = std::max(reach, wall.reach);
+      const ConstraintContactParameters within_reach{.activation_margin = reach};
       detail::advance_links(state_,
                             detail::find_external_contacts(backend_->contact_step_device(), state_,
                                                            constraints_, within_reach),
-                            adhesion, dt, time_);
+                            adhesion, dt, time_, matrix,
+                            signal_grid_ ? &signal_grid_->spec() : nullptr,
+                            dynamics->wall_materials);
     }
   } else {
     state_.advance_growth(dt);
@@ -313,10 +319,16 @@ ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsParamet
   const auto& increments = result.rest_length_increments;
   last_signal_solve_report_.reset();
   if (has_rates) {
-    last_signal_solve_report_ = backend_->advance_rates(
-        state_, signal_grid_ ? &*signal_grid_ : nullptr,
-        rate_plan_.signal_count() != 0 ? fluid_contacts() : std::vector<FluidContact>{}, rate_plan_,
-        initial_rest, increments, dt);
+    if (matrix) {
+      last_signal_solve_report_ =
+          backend_->advance_matrix_rates(state_, *signal_grid_, fluid_contacts(), rate_plan_,
+                                         initial_rest, increments, dt, *matrix);
+    } else {
+      last_signal_solve_report_ = backend_->advance_rates(
+          state_, signal_grid_ ? &*signal_grid_ : nullptr,
+          rate_plan_.signal_count() != 0 ? fluid_contacts() : std::vector<FluidContact>{},
+          rate_plan_, initial_rest, increments, dt);
+    }
   }
   if (last_signal_solve_report_.has_value()) {
     last_signal_solve_report_->boundary_amounts =

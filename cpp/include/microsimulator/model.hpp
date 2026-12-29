@@ -481,6 +481,7 @@ class Model {
   // The names of the model's channels, each in the order of its index.
   [[nodiscard]] const SymbolTable& symbols() const noexcept;
   [[nodiscard]] std::span<const CellBond> cell_bonds() const noexcept;
+  [[nodiscard]] JsonValue matrix_state(const Signal& signal) const;
   // Which cells touch, and which walls each cell touches, from the cells'
   // geometry as it stands.
   [[nodiscard]] ContactGraph find_cell_contacts() const;

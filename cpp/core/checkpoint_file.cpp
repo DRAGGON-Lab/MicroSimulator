@@ -132,36 +132,39 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
   const auto& constraints = checkpoint.constraints;
   return JsonValue::object({
       {"time", JsonValue::number(checkpoint.time)},
-      {"world", JsonValue::object({
-                    {"species_count", unsigned_json(checkpoint.world.species_count)},
-                    {"property_count", unsigned_json(checkpoint.world.property_count)},
-                    {"next_id", unsigned_json(checkpoint.world.next_id)},
-                    {"cells", array_json(checkpoint.world.cells, cell_json)},
-                    {"lineage", array_json(checkpoint.world.lineage,
-                                           [](const LineageEntry& entry) {
-                                             return JsonValue::object({
-                                                 {"child", unsigned_json(entry.child)},
-                                                 {"parent", unsigned_json(entry.parent)},
-                                             });
-                                           })},
-                    {"links", array_json(checkpoint.world.links,
-                                         [](const Link& link) {
-                                           return JsonValue::object({
-                                               {"cell", unsigned_json(link.cell)},
-                                               {"pole",
-                                                JsonValue::integer(std::int64_t{link.pole})},
-                                               {"point", vec3_to_json(link.point)},
-                                               {"count", unsigned_json(link.count)},
-                                           });
-                                         })},
-                    {"joints", array_json(checkpoint.world.joints,
-                                          [](const Joint& joint) {
-                                            return JsonValue::object({
-                                                {"cell", unsigned_json(joint.cell)},
-                                                {"next", unsigned_json(joint.next)},
-                                            });
-                                          })},
-                })},
+      {"world",
+       JsonValue::object({
+           {"species_count", unsigned_json(checkpoint.world.species_count)},
+           {"property_count", unsigned_json(checkpoint.world.property_count)},
+           {"next_id", unsigned_json(checkpoint.world.next_id)},
+           {"cells", array_json(checkpoint.world.cells, cell_json)},
+           {"lineage", array_json(checkpoint.world.lineage,
+                                  [](const LineageEntry& entry) {
+                                    return JsonValue::object({
+                                        {"child", unsigned_json(entry.child)},
+                                        {"parent", unsigned_json(entry.parent)},
+                                    });
+                                  })},
+           {"links", array_json(checkpoint.world.links,
+                                [](const Link& link) {
+                                  JsonValue::Object fields{
+                                      {"cell", unsigned_json(link.cell)},
+                                      {"pole", JsonValue::integer(std::int64_t{link.pole})},
+                                      {"point", vec3_to_json(link.point)},
+                                      {"count", unsigned_json(link.count)},
+                                  };
+                                  if (link.material)
+                                    fields.push_back({"material", unsigned_json(link.material)});
+                                  return JsonValue::object(std::move(fields));
+                                })},
+           {"joints", array_json(checkpoint.world.joints,
+                                 [](const Joint& joint) {
+                                   return JsonValue::object({
+                                       {"cell", unsigned_json(joint.cell)},
+                                       {"next", unsigned_json(joint.next)},
+                                   });
+                                 })},
+       })},
       {"constraints",
        JsonValue::object({
            {"next_id", unsigned_json(constraints.next_id)},
@@ -396,18 +399,23 @@ constexpr std::uint64_t uint64_max = std::numeric_limits<std::uint64_t>::max();
                          .parent = decode_id(*item.find("parent"), item_path["parent"]),
                      };
                    });
-  checkpoint.world.links =
-      decode_array(*world.find("links"), world_path["links"],
-                   [](const JsonValue& item, const JsonPath& item_path) {
-                     expect_object(item, item_path, {"cell", "pole", "point", "count"});
-                     return Link{
-                         .cell = decode_id(*item.find("cell"), item_path["cell"]),
-                         .pole = expect_int32(*item.find("pole"), item_path["pole"]),
-                         .point = expect_vec3(*item.find("point"), item_path["point"]),
-                         .count = decode_uint32(*item.find("count"), item_path["count"]),
-                         .tension = 0.0F,
-                     };
-                   });
+  checkpoint.world.links = decode_array(
+      *world.find("links"), world_path["links"],
+      [](const JsonValue& item, const JsonPath& item_path) {
+        const auto* material = item.is_object() ? item.find("material") : nullptr;
+        if (material)
+          expect_object(item, item_path, {"cell", "pole", "point", "count", "material"});
+        else
+          expect_object(item, item_path, {"cell", "pole", "point", "count"});
+        return Link{
+            .cell = decode_id(*item.find("cell"), item_path["cell"]),
+            .pole = expect_int32(*item.find("pole"), item_path["pole"]),
+            .point = expect_vec3(*item.find("point"), item_path["point"]),
+            .count = decode_uint32(*item.find("count"), item_path["count"]),
+            .tension = 0.0F,
+            .material = material ? decode_uint32(*material, item_path["material"]) : 0U,
+        };
+      });
   checkpoint.world.joints =
       decode_array(*world.find("joints"), world_path["joints"],
                    [](const JsonValue& item, const JsonPath& item_path) {

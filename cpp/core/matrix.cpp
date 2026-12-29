@@ -1,0 +1,363 @@
+#include "core/matrix.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <numbers>
+#include <numeric>
+
+#include "core/flow_grid.hpp"
+#include "core/json_reader.hpp"
+#include "microsimulator/checkpoint_file.hpp"
+
+namespace microsimulator::detail {
+
+namespace {
+// Amount left by a unit source over a step with a first-order loss.
+double integrated_source(double loss, double dt) {
+  return loss == 0 ? dt : -std::expm1(-loss * dt) / loss;
+}
+
+double area(const WorldState& world, Slot slot) {
+  const auto geometry = world.geometry_state();
+  return effective_cell_surface_area(geometry.lengths[slot], geometry.radii[slot]);
+}
+
+void validate(const Adsorption& rule) {
+  if (!(rule.binding_rate >= 0 && rule.release_rate >= 0 && rule.saturation_density > 0 &&
+        std::isfinite(rule.binding_rate) && std::isfinite(rule.release_rate) &&
+        std::isfinite(rule.saturation_density)))
+    throw ModelError("adsorption needs finite nonnegative rates and positive saturation density");
+}
+}  // namespace
+
+double MatrixPool::amount(CellId id) const {
+  const auto found = bound.find(id);
+  return found == bound.end() ? 0 : found->second;
+}
+
+double MatrixPool::activity(const WorldState& world, Slot slot) const {
+  const double density = amount(world.geometry_state().ids[slot]) / area(world, slot);
+  return density / (rule.half_density + density);
+}
+
+void MatrixState::configure(const ModelDefinition& definition, Backend backend, BondRules& rules) {
+  const auto& media = definition.environment.media();
+  for (const auto& strain : definition.strains) {
+    for (const auto& [signal, rate] : strain.rules().exchange) {
+      if (!signal.coating) continue;
+      const auto found =
+          std::ranges::find_if(media, [&](const auto& m) { return m.first.name == signal.name; });
+      if (found == media.end() || found->first.coating != signal.coating)
+        throw ModelError("conflicting coating definitions for '" + signal.name + "'");
+    }
+  }
+  for (std::size_t i = 0; i < media.size(); ++i) {
+    const auto& signal = media[i].first;
+    if (!signal.coating) continue;
+    if (backend.kind != BackendKind::cpu) throw ModelError("EPS requires the CPU backend");
+    const auto& c = *signal.coating;
+    if (!(c.density > 0 && c.half_density > 0 && c.decay_rate >= 0 &&
+          c.viscosity_coefficient >= 0 && std::isfinite(c.density) &&
+          std::isfinite(c.half_density) && std::isfinite(c.decay_rate) &&
+          std::isfinite(c.viscosity_coefficient)))
+      throw ModelError("EPS needs finite positive densities and nonnegative decay and viscosity");
+    validate(c.adsorption);
+    if (c.wall_adsorption) validate(*c.wall_adsorption);
+    if (c.wall.has_value() != c.wall_adsorption.has_value())
+      throw ModelError("wall adhesion and adsorption must be defined together");
+    for (auto* links : {&c.wall, &c.cell}) {
+      if (!*links) continue;
+      if (!definition.mechanics) throw ModelError("EPS adhesion requires mechanics");
+      const auto& a = **links;
+      validate_adhesion(a);
+      if (!(a.strength > 0 && std::isfinite(a.strength * static_cast<float>(a.sites)) &&
+            std::isfinite(a.stiffness * static_cast<float>(a.sites)) &&
+            std::isfinite(1.f / a.stiffness)))
+        throw ModelError("EPS bonds need finite positive strength and stiffness");
+    }
+    if (c.viscosity_coefficient > 0) {
+      if (viscous) throw ModelError("only one EPS viscosity law is supported");
+      viscous = i;
+    }
+    if (c.cell) {
+      const auto& a = *c.cell;
+      // Pair groups share the existing solver. Keep their keys and draws distinct.
+      const auto key = "EPS:" + signal.name;
+      if (rules.contains(key)) throw ModelError("ambiguous EPS bond key '" + key + "'");
+      auto& pair = rules[key];
+      pair.matrix = i;
+      pair.inclusive = c.partners == MatrixPartners::any_cell;
+      pair.rule = {c.half_density, a.binding_rate,   a.strength,    0,      a.stiffness,
+                   a.reach,        a.unbinding_rate, a.force_scale, a.sites};
+    }
+    pools.emplace(i, MatrixPool{signal.name, c, {}, {}});
+  }
+}
+
+void MatrixState::locate_faces(const SignalGridSpec& grid, std::span<const FlowPort> ports) {
+  if (!std::ranges::any_of(pools, [](const auto& p) { return p.second.rule.wall.has_value(); }))
+    return;
+  const FlowGridLayout layout(grid);
+  for (std::size_t site = 0; site < grid.site_count(); ++site) {
+    if (grid.solid_site(site)) continue;
+    const auto xyz = layout.site_coordinates(site);
+    for (std::size_t side = 0; side < 6; ++side) {
+      const auto axis = side / 2;
+      const auto neighbor = layout.neighbor_site(site, axis, side % 2 ? 1 : -1);
+      if (neighbor && !grid.solid_site(*neighbor)) continue;
+      if (!neighbor) {
+        const auto face = static_cast<GridFace>(side);
+        const auto u = xyz[axis == 0 ? 1 : 0], v = xyz[axis == 2 ? 1 : 2];
+        if (std::ranges::any_of(ports, [&](const auto& port) {
+              return port.face == face && port.patch.contains(u, v);
+            }))
+          continue;
+        if (ports.empty() && grid.boundary(face).kind == GridBoundaryKind::fixed) continue;
+      }
+      faces.push_back({6 * site + side, grid.voxel_volume() / layout.spacing()[axis]});
+    }
+  }
+  for (auto& [index, pool] : pools)
+    if (pool.rule.wall) pool.wall.resize(faces.size());
+}
+
+void MatrixState::divide(CellId parent, CellId first, CellId second, double share) {
+  for (auto& [index, pool] : pools) {
+    const auto held = pool.amount(parent);
+    pool.bound.erase(parent);
+    pool.bound[first] = share * held;
+    pool.bound[second] = held - pool.bound[first];
+  }
+}
+
+void MatrixState::remove(CellId id) {
+  for (auto& [index, pool] : pools) pool.bound.erase(id);
+}
+
+void MatrixState::exchange(const WorldState& world, SignalGrid& grid,
+                           std::span<const FluidContact> contacts,
+                           std::span<const MatrixStencil> stencils, std::span<float> rates,
+                           float dt) {
+  if (dt == 0) return;
+  const auto& spec = grid.spec();
+  const auto volume = spec.voxel_volume();
+  const auto sites = spec.site_count();
+  std::vector<float> levels(grid.levels().begin(), grid.levels().end());
+  struct Transfer {
+    std::size_t site;
+    double* surface;
+    double demand;
+  };
+  for (auto& [index, pool] : pools) {
+    auto field = std::span(levels).subspan(index * sites, sites);
+    std::vector<double> available(sites), demand(sites);
+    std::vector<Transfer> transfers;
+    for (std::size_t site = 0; site < sites; ++site)
+      available[site] = volume * static_cast<double>(field[site]);
+    // Plan every withdrawal against the same initial concentrations. Release is
+    // internal to the material balance. Unavailable liquid cannot receive it.
+    const auto exchange_surface = [&](double& amount, double surface, double share,
+                                      const Adsorption& rule,
+                                      std::span<const MatrixWeight> stencil) {
+      if (share == 0 || stencil.empty()) return;
+      const double capacity = surface * rule.saturation_density;
+      const double free = std::max(0., capacity - amount);
+      double concentration = 0;
+      for (const auto& [site, weight] : stencil) concentration += field[site] * weight;
+      // Freeze the liquid concentration over this exchange step. Integrate
+      // the two competing rates together so equilibrium stays stationary.
+      const double on = free > 0 ? rule.binding_rate * concentration / rule.saturation_density : 0;
+      const double off = rule.release_rate;
+      const double duration = integrated_source(on + off, share * dt);
+      const double capture = free * (on * duration);
+      const double released = amount * std::min(1., off * duration);
+      amount -= released;
+      for (const auto& [site, weight] : stencil) {
+        available[site] += released * weight;
+        if (concentration > 0 && capture > 0 && weight > 0 && field[site] > 0) {
+          const double request = capture * weight * field[site] / concentration;
+          demand[site] += request;
+          transfers.push_back({site, &amount, request});
+        }
+      }
+    };
+    const auto ids = world.geometry_state().ids;
+    for (std::size_t i = 0; i < world.size(); ++i) {
+      exchange_surface(pool.bound[ids[i]], area(world, static_cast<Slot>(i)), contacts[i].share,
+                       pool.rule.adsorption, stencils[i]);
+    }
+    for (std::size_t j = 0; j < pool.wall.size(); ++j) {
+      const std::array one{MatrixWeight{static_cast<std::uint32_t>(faces[j].key / 6), 1.}};
+      // A voxel stores the concentration at its center. Eliminate the wall
+      // concentration between diffusion across the half voxel and adsorption
+      // on the free surface. The same resistance also slows desorption.
+      const auto& rule = *pool.rule.wall_adsorption;
+      const double surface = faces[j].area;
+      const double free = std::max(0., 1 - pool.wall[j] / (surface * rule.saturation_density));
+      const double half_width = volume / (2 * surface);
+      const double share = 1 / (1 + half_width * free * rule.binding_rate / spec.diffusion[index]);
+      exchange_surface(pool.wall[j], surface, share, rule, one);
+    }
+    for (const auto& transfer : transfers) {
+      const auto site = transfer.site;
+      *transfer.surface += transfer.demand * std::min(1., available[site] / demand[site]);
+    }
+    const double survival = std::exp(-static_cast<double>(pool.rule.decay_rate) * dt);
+    for (auto& amount : pool.wall) amount *= survival;
+    for (std::size_t site = 0; site < sites; ++site)
+      available[site] = std::max(0., available[site] - demand[site]) * survival;
+    // Fresh production starts on the cell. Count its surviving amount once,
+    // distributing only the part released during this step to liquid.
+    const double decay = pool.rule.decay_rate;
+    const double total = integrated_source(decay, dt);
+    for (std::size_t i = 0; i < world.size(); ++i) {
+      auto& bound = pool.bound.at(ids[i]);
+      bound *= survival;
+      auto& rate = rates[i * spec.signal_count + index];
+      if (rate <= 0) continue;
+      const auto& stencil = stencils[i];
+      const double release =
+          stencil.empty()
+              ? 0
+              : static_cast<double>(pool.rule.adsorption.release_rate) * contacts[i].share;
+      const double retained = integrated_source(decay + release, dt);
+      bound += rate * retained;
+      const auto released = rate * std::max(0., total - retained);
+      for (const auto& [site, weight] : stencil) available[site] += released * weight;
+      rate = 0;
+    }
+    for (std::size_t site = 0; site < sites; ++site)
+      field[site] = static_cast<float>(available[site] / volume);
+  }
+  grid.set_levels(levels);
+}
+
+double MatrixState::wall_activity(std::size_t signal, const WorldState& world,
+                                  const ExternalContact& contact,
+                                  const SignalGridSpec& grid) const {
+  const auto& pool = pools.at(signal);
+  const double x = pool.activity(world, contact.cell_slot);
+  if (!pool.rule.cell || pool.wall.empty()) return x;
+  const FlowGridLayout layout(grid);
+  // ExternalContact uses a normal from the cell toward the wall. Step
+  // half a voxel inward from the projected wall point to find the fluid face.
+  const auto n = contact.normal * -1.f;
+  const std::array normal{n.x, n.y, n.z};
+  std::size_t axis = 0;
+  for (std::size_t i = 1; i < 3; ++i)
+    if (std::abs(normal[i]) > std::abs(normal[axis])) axis = i;
+  const auto point = contact.point_on_cell - n * contact.signed_separation - grid.origin;
+  const std::array position{point.x, point.y, point.z};
+  std::array<std::uint32_t, 3> xyz{};
+  for (std::size_t i = 0; i < 3; ++i) {
+    const auto coord = position[i] / layout.spacing()[i] + 0.5f * normal[i];
+    xyz[i] = static_cast<std::uint32_t>(
+        std::clamp(std::floor(coord + 0.5f), 0.f, static_cast<float>(layout.dimensions()[i] - 1)));
+  }
+  const auto key = 6 * layout.site_index(xyz[0], xyz[1], xyz[2]) + 2 * axis + (normal[axis] < 0);
+  const auto face = std::ranges::lower_bound(faces, key, {}, &MatrixFace::key);
+  if (face == faces.end() || face->key != key) return x;
+  const auto density = pool.wall[static_cast<std::size_t>(face - faces.begin())] / face->area;
+  const double y = density / (pool.rule.half_density + density);
+  const double trail = pool.rule.partners == MatrixPartners::any_cell ? y : std::min(x, y);
+  return x + (1 - x) * trail;
+}
+
+namespace {
+JsonValue amounts(std::span<const double> values) {
+  JsonValue::Array out;
+  for (double x : values) out.push_back(JsonValue::number(x));
+  return JsonValue::array(std::move(out));
+}
+}  // namespace
+
+JsonValue MatrixState::snapshot(const WorldState& world) const {
+  JsonValue::Object out;
+  for (const auto& [index, pool] : pools) {
+    std::vector<double> cells;
+    for (auto id : world.geometry_state().ids) cells.push_back(pool.amount(id));
+    out.push_back(
+        {pool.name, JsonValue::object({{"cells", amounts(cells)}, {"walls", amounts(pool.wall)}})});
+  }
+  return JsonValue::object(std::move(out));
+}
+
+void MatrixState::restore(const JsonValue* held, const WorldState& world) {
+  for (const auto& link : world.links()) {
+    if (link.material == 0) continue;
+    const auto it = pools.find(link.material - 1);
+    if (it == pools.end() || !it->second.rule.wall || link.count > it->second.rule.wall->sites)
+      throw CheckpointError("invalid EPS wall links");
+  }
+  if (pools.empty() && !held) return;
+  if (!held || !held->is_object() || held->as_object().size() != pools.size())
+    throw CheckpointError("checkpoint needs matching EPS materials");
+  for (auto& [index, pool] : pools) {
+    const auto* state = held->find(pool.name);
+    if (!state || !state->is_object() || state->as_object().size() != 2)
+      throw CheckpointError("invalid EPS state");
+    const auto read = [&](const char* key, std::size_t size, auto set) {
+      const auto* values = state->find(key);
+      if (!values || !values->is_array() || values->as_array().size() != size)
+        throw CheckpointError("EPS state size mismatch");
+      for (std::size_t i = 0; i < size; ++i) {
+        const auto& value = values->as_array()[i];
+        const auto amount = expect_number(value, JsonPath{}[key][i]);
+        if (!(amount >= 0 && std::isfinite(amount))) throw CheckpointError("invalid EPS amount");
+        set(i, amount);
+      }
+    };
+    read("cells", world.size(),
+         [&](std::size_t i, double value) { pool.bound[world.geometry_state().ids[i]] = value; });
+    read("walls", pool.wall.size(), [&](std::size_t i, double value) { pool.wall[i] = value; });
+  }
+}
+
+JsonValue MatrixState::report(const WorldState& world, const SignalGrid& grid,
+                              const Signal& signal) const {
+  for (const auto& [index, pool] : pools) {
+    if (signal.name != pool.name) continue;
+    std::vector<double> bound, densities, activities, thickness, wall_density;
+    JsonValue::Array keys;
+    const auto geometry = world.geometry_state();
+    for (std::size_t i = 0; i < world.size(); ++i) {
+      const auto slot = static_cast<Slot>(i);
+      const auto amount = pool.amount(geometry.ids[i]);
+      bound.push_back(amount);
+      densities.push_back(amount / area(world, slot));
+      activities.push_back(pool.activity(world, slot));
+      const double r = geometry.radii[i], l = geometry.lengths[i];
+      // The shell volume is monotone in its outer radius.
+      const auto volume = [&](double radius) {
+        return std::numbers::pi * radius * radius * (l + 4 * radius / 3);
+      };
+      double low = r, high = r + std::cbrt(amount / pool.rule.density);
+      for (int j = 0; j < 48; ++j) {
+        const double mid = std::midpoint(low, high);
+        if (volume(mid) - volume(r) < amount / pool.rule.density)
+          low = mid;
+        else
+          high = mid;
+      }
+      thickness.push_back(low - r);
+    }
+    for (std::size_t i = 0; i < pool.wall.size(); ++i) {
+      wall_density.push_back(pool.wall[i] / faces[i].area);
+      keys.push_back(JsonValue::integer(static_cast<std::uint64_t>(faces[i].key)));
+    }
+    const auto sites = grid.spec().site_count();
+    const auto field = grid.levels().subspan(index * sites, sites);
+    const double mobile =
+        std::accumulate(field.begin(), field.end(), 0.) * grid.spec().voxel_volume();
+    return JsonValue::object({{"bound_amount", amounts(bound)},
+                              {"surface_density", amounts(densities)},
+                              {"activity", amounts(activities)},
+                              {"thickness", amounts(thickness)},
+                              {"wall_amount", amounts(pool.wall)},
+                              {"wall_density", amounts(wall_density)},
+                              {"wall_faces", JsonValue::array(std::move(keys))},
+                              {"mobile_amount", JsonValue::number(mobile)}});
+  }
+  throw ModelError("no coating for signal '" + signal.name + "'");
+}
+}  // namespace microsimulator::detail

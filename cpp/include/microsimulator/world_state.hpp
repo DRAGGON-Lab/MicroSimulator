@@ -48,7 +48,7 @@ struct LineageEntry {
   CellId parent{invalid_cell_id};
 };
 
-// Each pole holds at most one group of adhesive links. Its spring runs from
+// Each pole holds at most one group per adhesive material. Its spring runs from
 // the end of the centerline to the mean anchor of the links. The cell is
 // free to turn about that end.
 struct Link {
@@ -63,6 +63,8 @@ struct Link {
   // What the group pulled with over the last contact step. It is zero until a
   // step has run, and a checkpoint does not hold it.
   float tension{0.0F};
+  // Zero for basal adhesion, otherwise the one-based signal index.
+  std::uint32_t material{};
 };
 
 // What holds two cells of a chain together: the tip at the positive end of

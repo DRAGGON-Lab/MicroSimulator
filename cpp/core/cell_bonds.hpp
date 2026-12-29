@@ -6,15 +6,24 @@
 
 namespace microsimulator::detail {
 
-struct Protein {
-  CellAdhesion rule;
-  std::size_t species;
-  std::vector<bool> expressed;
-};
-using Proteins = std::map<std::string, Protein>;
+class MatrixState;
 
-[[nodiscard]] Proteins adhesion_proteins(const ModelDefinition& definition,
-                                         const SymbolTable& symbols, Backend backend);
+struct BondRule {
+  CellAdhesion rule;
+  std::size_t species{};
+  std::vector<bool> expressed;
+  std::optional<std::size_t> matrix{};
+  bool inclusive{};
+
+  [[nodiscard]] std::uint64_t stream() const {
+    // Existing protein streams keep their species index.
+    return matrix ? (std::uint64_t{1} << 63) | *matrix : species;
+  }
+};
+using BondRules = std::map<std::string, BondRule>;
+
+[[nodiscard]] BondRules adhesion_proteins(const ModelDefinition& definition,
+                                          const SymbolTable& symbols, Backend backend);
 
 // Lengths before daughter jitter. The new caps remove part of the centerline.
 struct BondDivision {
@@ -32,14 +41,15 @@ void divide_bonds(std::vector<CellBond>& groups, const BondDivisions& divisions)
 // this workspace survives a rejected step.
 class BondStep {
  public:
-  BondStep(const Proteins& proteins, const WorldState& world, const ConstraintSet& walls,
-           std::vector<CellBond>& groups, ContactDynamicsParameters& dynamics);
+  BondStep(const BondRules& rules, const WorldState& world, const ConstraintSet& walls,
+           std::vector<CellBond>& groups, ContactDynamicsParameters& dynamics,
+           const MatrixState& matrix);
   float reach{};
   void finish(const WorldState& world, const ContactGraph& contacts,
               std::span<const float> tensions, float dt, std::uint64_t seed, std::uint64_t step);
 
  private:
-  const Proteins& proteins_;
+  const BondRules& rules_;
   const ConstraintSet& walls_;
   std::vector<CellBond>& groups_;
   std::map<std::string, std::vector<double>> activity_;
@@ -47,6 +57,6 @@ class BondStep {
 
 [[nodiscard]] JsonValue bonds_json(std::span<const CellBond> groups);
 [[nodiscard]] std::vector<CellBond> restore_bonds(const JsonValue* value, const WorldState& world,
-                                                  const Proteins& proteins);
+                                                  const BondRules& rules);
 
 }  // namespace microsimulator::detail
