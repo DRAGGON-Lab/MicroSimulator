@@ -910,7 +910,9 @@ theorem converges [CompleteSpace E] (hearing : Hearing cells)
   rw [le_div_iff₀ (by positivity)] at η'_le
   choose e₁ e₁_pos companions using fun k => companions k η' η'_pos
   obtain ⟨e₀, e₀_pos, e₀_le⟩ := exists_least e₁_pos
-  obtain ⟨d₁, d₁_pos, Φ, family, errors⟩ := errors (min ν e₀) (by positivity)
+  obtain ⟨d₄, d₄_pos, Φ, family, errors⟩ := errors (min ν e₀) (by positivity)
+  obtain ⟨d₅, d₅_pos, stills⟩ := family.exists_isStillBeside
+  let d₁ : ℝ := min d₄ d₅
   choose φ φ_continuous φ_le φ_near d₂ d₂_pos companions using fun k => companions k family
   obtain ⟨d₃, d₃_pos, d₃_le⟩ := exists_least d₂_pos
   obtain ⟨δ₁, δ₁_pos, step⟩ := cells.exists_step_le (axis := axis) bounded T_nonneg ν_pos
@@ -969,7 +971,8 @@ theorem converges [CompleteSpace E] (hearing : Hearing cells)
     exact integral_abs_le_of_sq (MemLp.sub (.of_bound (φ_continuous k t).aestronglyMeasurable
       (C₀ k) (.of_forall (φ_le k t t_mem))) (Lp.memLp _)) ν_pos
         ((φ_near k t t_mem).trans η'_le')
-  obtain ⟨a, a_nonneg, a_zero, forgets, solves⟩ := errors d_le_d₁ run.toIsSolvedFor
+  obtain ⟨a, a_nonneg, a_zero, forgets, solves⟩ :=
+    errors (d_le_d₁.trans (min_le_left _ _)) run.toIsSolvedFor
   set b : ℕ → ℝ := fun n => ‖Z n - cells.z (n * Δt)‖ with b_eq
   have b_nonneg (n : ℕ) : 0 ≤ b n := norm_nonneg _
   have most_nonneg (n : ℕ) : 0 ≤ partialSups b n := (b_nonneg n).trans (le_partialSups b n)
@@ -1006,8 +1009,9 @@ theorem converges [CompleteSpace E] (hearing : Hearing cells)
     intro j j_mem
     obtain ⟨-, ψ, ψ_mem, test, test_near, pace⟩ := solved n_lt good
     refine (spill run sound (d_le_δ₆.trans δ₆_le) k n n_lt
-      (fun i i_le => (good i i_le).1.trans (ε'_le_r'.trans r'_le)) test (Φ_le ψ ψ_mem) pace j
-        j_mem).trans (mul_le_mul_of_nonneg_left ?_ P_nonneg)
+      (fun i i_le => (good i i_le).1.trans (ε'_le_r'.trans r'_le)) test
+        (stills ψ ψ_mem g (run.h_le.trans (d_le_d₁.trans (min_le_right _ _)))) (Φ_le ψ ψ_mem)
+          pace j j_mem).trans (mul_le_mul_of_nonneg_left ?_ P_nonneg)
     have rest := mul_le_mul_of_nonneg_left (d_le_δ₆.trans δ₆_le')
       (by positivity : 0 ≤ A₀ + 1)
     rw [mul_div_cancel₀ _ (by positivity)] at rest

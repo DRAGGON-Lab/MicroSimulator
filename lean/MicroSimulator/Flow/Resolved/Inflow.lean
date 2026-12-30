@@ -208,15 +208,15 @@ does to the slope of a field that is one in the port and zero in all others, wit
 turned. -/
 theorem inflow_faceMean [DecidableEq σ] {i : σ} {χ : ℝ³ → ℝ}
     (one : device.untied.IsTestSolute (Pi.single i 1) χ) {φ : ℝ³ → ℝ³}
-    (test : device.IsTestVelocity φ) :
+    (test : device.IsTestVelocity φ) (still : g.IsStillBeside device φ) :
     g.inflow o device i (g.faceMean o fun a x => φ x a) = -∫ x in device.Ω, ⟪∇ χ x, φ x⟫ := by
   have smooth_χ : ContDiff ℝ ∞ χ := one.smooth
   have smooth_φ : ContDiff ℝ ∞ φ := test.smooth
   let ψ : ℝ³ → ℝ³ := fun x => χ x • φ x
   have smooth : ContDiff ℝ ∞ ψ := smooth_χ.smul smooth_φ
   have compact : HasCompactSupport ψ := test.compact.smul_left (f := χ)
-  have still (x : ℝ³) (walled : x ∈ closure device.wall) : ψ x = 0 := by
-    simp [ψ, test.eq_zero walled]
+  have still : g.IsStillBeside device ψ :=
+    still.smul (smooth_χ.differentiable (by simp)) (smooth_φ.differentiable (by simp))
   -- on a face in a port the field is one or nothing
   have each (x : g.shape.Face) : g.faceMean o (fun a x => φ x a) x *
       g.force 0 (g.atPort o device i) 0 x =
@@ -268,7 +268,7 @@ theorem inflow_faceMean [DecidableEq σ] {i : σ} {χ : ℝ³ → ℝ}
       change ∑ x, g.D t x * _ = 0
       exact Finset.sum_eq_zero fun x _ => by simp [D, solid]
   rw [inflow, Finset.sum_congr rfl fun x _ => each x, turned, mul_neg, sites,
-    setIntegral_congr_set fills.iUnion_tile_ae_eq]
+    ← fills.setIntegral_eq fun x near => still.div_eq_zero near]
   refine congrArg Neg.neg (setIntegral_congr_fun device.open_Ω.measurableSet fun x x_mem => ?_)
   have none := test.incompressible x x_mem
   have dχ := smooth_χ.differentiable (by simp) x

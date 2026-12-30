@@ -128,7 +128,7 @@ structure IsFit (limits : model.Limits) (g : FluidGrid ℝ) (o : ℝ³)
   sheltered : model.grip = .clings → ∃ a, g.IsSheltered a ∧ (g.shape.dim a + 1) * g.h a ≤ H
   /-- what lies behind a side is what the device has there -/
   backs : g.Backs o model.device behind
-  /-- the sites fill the device -/
+  /-- the sites fill the device but for little -/
   rest : MeasureTheory.volume.real (model.device.Ω \ g.filled o) ≤ d
   /-- the weights are those of the model -/
   weighs : ∀ start ∈ statesInRange limits, WeighsAll start g o d

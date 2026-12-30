@@ -105,7 +105,9 @@ theorem exists_inflow_near (cells : Stirring J E F device kernel T)
     ⟨min 1 (η / B), by positivity, min_le_left _ _,
       (mul_le_mul_of_nonneg_left (min_le_right _ _) (by positivity)).trans_eq
         (mul_div_cancel₀ _ (by positivity : B ≠ 0))⟩
-  obtain ⟨d₀, d₀_pos, Φ, -, errors⟩ := errors η' η'_pos
+  obtain ⟨d₁, d₁_pos, Φ, family, errors⟩ := errors η' η'_pos
+  obtain ⟨d₂, d₂_pos, stills⟩ := family.exists_isStillBeside
+  let d₀ : ℝ := min d₁ d₂
   refine ⟨min d₀ η', by positivity, fun {g o held p d Δt N fed U Q Z hear} d_le run n n_lt near
     i i_mem => ?_⟩
   have h_pos := run.h_pos
@@ -128,7 +130,7 @@ theorem exists_inflow_near (cells : Stirring J E F device kernel T)
       balance := fun j j_lt => run.balance j (j_lt.trans_le n_lt)
       leaks := fun j j_lt => run.leaks j (j_lt.trans_le n_lt) }
   obtain ⟨a, a_nonneg, a_zero, forgets, solves⟩ :=
-    errors (d_le.trans (min_le_left _ _)) solved
+    errors (d_le.trans ((min_le_left _ _).trans (min_le_left _ _))) solved
   set b : ℕ → ℝ := fun i => ‖Z i - cells.z (i * Δt)‖
   set S := partialSups b n
   have b_le {j : ℕ} (j_le : j ≤ n) : b j ≤ S := le_partialSups_of_le b j_le
@@ -159,8 +161,10 @@ theorem exists_inflow_near (cells : Stirring J E F device kernel T)
           ⟨by simpa using r'_pos.le, earlier i i_lt (i_lt.le.trans j_le)⟩).1, S₀_le _ t_mem,
         norm_le_norm_sub_add (fun c => g.siteRead (p j c) (U j)) (cells.seen (j * Δt))]
   -- this one is near a smooth flow
-  obtain ⟨ψ, -, test, test_near, pace⟩ := (solves n (Nat.lt_succ_self n)
+  obtain ⟨ψ, ψ_mem, test, test_near, pace⟩ := (solves n (Nat.lt_succ_self n)
     (fun i i_le => (near i i_le).1) fun i i_lt => ⟨by simpa using r'_pos.le, reads_le i i_lt.le⟩).2
+  have still := stills ψ ψ_mem g
+    (run.h_le.trans (d_le.trans ((min_le_left _ _).trans (min_le_right _ _))))
   obtain ⟨P', laid, -⟩ := run.laid n n_lt.le
   have fills := laid.toFills
   obtain ⟨χ, one⟩ := some i
@@ -168,13 +172,13 @@ theorem exists_inflow_near (cells : Stirring J E F device kernel T)
   have brought : g.inflow o device i (U n - v) =
       g.inflow o device i (U n) - device.entering i test.toMotion.fst := by
     have split : U n - v = U n + (-1 : ℝ) • v := by rw [neg_one_smul, ← sub_eq_add_neg]
-    rw [split, inflow_add, inflow_smul, fills.inflow_faceMean h_pos one test,
+    rw [split, inflow_add, inflow_smul, fills.inflow_faceMean h_pos one test still,
       test.entering_toMotion one]
     ring
   have lost : (∏ a, g.h a) * ∑ t, |(g.D *ᵥ (U n - v)) t| ≤ d := by
     refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun t _ => ?_)
       (Finset.prod_nonneg fun a _ => (h_pos a).le)).trans (run.leaks n n_lt)
-    rw [mulVec_sub, fills.D_mulVec_faceMean h_pos test, sub_zero]
+    rw [mulVec_sub, fills.D_mulVec_faceMean h_pos test still, sub_zero]
     exact le_mul_of_one_le_right (abs_nonneg _) (by linarith [abs_nonneg (Q n t)])
   have sized : √(∫ x in device.Ω, ‖g.extend o (U n - v) x‖ ^ 2) ≤ √K * a n := by
     refine (fills.sqrt_extend_le h_pos _).trans ((size_le h_pos pace).trans_eq ?_)

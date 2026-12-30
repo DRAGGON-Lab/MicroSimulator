@@ -187,8 +187,8 @@ end Blend
 
 /-! ### Families of test velocities -/
 
-/-- **Test velocities that share their bounds**: one height for all, and one distance over which
-none of them changes much. -/
+/-- **Test velocities that share their bounds**: one height for all, one distance over which none of
+them changes much, and one distance from the walls within which none of them moves. -/
 structure Device.IsTestFamily {σ : Type*} (device : Device σ) (Φ : Set (ℝ³ → ℝ³)) : Prop where
   /-- each is a test velocity -/
   test : ∀ φ ∈ Φ, device.IsTestVelocity φ
@@ -196,6 +196,9 @@ structure Device.IsTestFamily {σ : Type*} (device : Device σ) (Φ : Set (ℝ³
   bounded : ∃ A ≥ 0, ∀ φ ∈ Φ, ∀ x, ‖φ x‖ ≤ A
   /-- over one distance they all change little -/
   steady : ∀ η > 0, ∃ δ > 0, ∀ φ ∈ Φ, ∀ x y, dist x y ≤ δ → ‖φ x - φ y‖ ≤ η
+  /-- within one distance of the walls they are all nothing -/
+  still : ∃ ρ > 0, ∀ φ ∈ Φ, ∀ x ∈ closure device.wall, ∀ y, dist y x < ρ →
+    φ y = 0 ∧ fderiv ℝ φ y = 0
 
 namespace Device.IsTestFamily
 
@@ -203,12 +206,12 @@ variable {σ : Type*} {device : Device σ} {Φ Φ' : Set (ℝ³ → ℝ³)}
 
 /-- The family without members. -/
 theorem empty : device.IsTestFamily ∅ :=
-  ⟨nofun, ⟨0, le_rfl, nofun⟩, fun _ _ => ⟨1, one_pos, nofun⟩⟩
+  ⟨nofun, ⟨0, le_rfl, nofun⟩, fun _ _ => ⟨1, one_pos, nofun⟩, ⟨1, one_pos, nofun⟩⟩
 
 /-- Two families make one. -/
 theorem union (family : device.IsTestFamily Φ) (family' : device.IsTestFamily Φ') :
     device.IsTestFamily (Φ ∪ Φ') := by
-  refine ⟨fun φ φ_mem => φ_mem.elim (family.test φ) (family'.test φ), ?_, fun η η_pos => ?_⟩
+  refine ⟨fun φ φ_mem => φ_mem.elim (family.test φ) (family'.test φ), ?_, fun η η_pos => ?_, ?_⟩
   · obtain ⟨A, A_nonneg, le⟩ := family.bounded
     obtain ⟨A', -, le'⟩ := family'.bounded
     exact ⟨max A A', le_max_of_le_left A_nonneg, fun φ φ_mem x => φ_mem.elim
@@ -219,12 +222,17 @@ theorem union (family : device.IsTestFamily Φ) (family' : device.IsTestFamily �
     exact ⟨min δ δ', by positivity, fun φ φ_mem x y close => φ_mem.elim
       (fun φ_mem => near φ φ_mem x y (close.trans (min_le_left _ _)))
         fun φ_mem => near' φ φ_mem x y (close.trans (min_le_right _ _))⟩
+  · obtain ⟨ρ, ρ_pos, still⟩ := family.still
+    obtain ⟨ρ', ρ'_pos, still'⟩ := family'.still
+    exact ⟨min ρ ρ', by positivity, fun φ φ_mem x x_mem y close => φ_mem.elim
+      (fun φ_mem => still φ φ_mem x x_mem y (close.trans_le (min_le_left _ _)))
+        fun φ_mem => still' φ φ_mem x x_mem y (close.trans_le (min_le_right _ _))⟩
 
 /-- **The blends of a velocity with small shares of others** are a family. -/
 theorem blends {ι : Type*} [Fintype ι] {φ : ℝ³ → ℝ³} {w : ι → ℝ³ → ℝ³}
     (test_φ : device.IsTestVelocity φ) (test_w : ∀ j, device.IsTestVelocity (w j)) :
     device.IsTestFamily {ψ | ∃ a : ι → ℝ, ‖a‖ ≤ 1 ∧ ψ = blend φ w a} := by
-  refine ⟨?_, ?_, fun η η_pos => ?_⟩
+  refine ⟨?_, ?_, fun η η_pos => ?_, ?_⟩
   · rintro _ ⟨a, -, rfl⟩
     exact Blend.isTestVelocity test_φ test_w a
   · obtain ⟨A, A_le⟩ := test_φ.compact.exists_bound_of_continuous test_φ.smooth.continuous
@@ -246,6 +254,10 @@ theorem blends {ι : Type*} [Fintype ι] {φ : ℝ³ → ℝ³} {w : ι → ℝ�
     refine ⟨δ, δ_pos, ?_⟩
     rintro _ ⟨a, a_le, rfl⟩
     exact near a a_le
+  · obtain ⟨ρ, ρ_pos, still⟩ := Blend.exists_near_wall test_φ test_w
+    refine ⟨ρ, ρ_pos, ?_⟩
+    rintro _ ⟨a, -, rfl⟩
+    exact still a
 
 end Device.IsTestFamily
 

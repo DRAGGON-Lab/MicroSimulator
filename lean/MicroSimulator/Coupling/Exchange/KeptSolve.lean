@@ -64,12 +64,13 @@ theorem abs_sitePush_le {p : J → g.FluidSite → ℝ} {ζ : J → ℝ} {m : �
 over which it changes by at most one. -/
 theorem IsLaidOver.sum_sq_faceMean_le (laid : g.IsLaidOver o device axis P held)
     (h_pos : ∀ a, 0 < g.h a) (bounded : Bornology.IsBounded device.Ω) {φ : ℝ³ → ℝ³}
-    (test : device.IsTestVelocity φ) (steady : ∀ x y, dist x y ≤ ∑ a, g.h a → ‖φ x - φ y‖ ≤ 1) :
+    (test : device.IsTestVelocity φ) (still : g.IsStillBeside device φ)
+    (steady : ∀ x y, dist x y ≤ ∑ a, g.h a → ‖φ x - φ y‖ ≤ 1) :
     (∏ a, g.h a) * ∑ x, g.faceMean o (fun a x => φ x a) x ^ 2 ≤
       12 * (‖test.toMotion.fst‖ ^ 2 + volume.real device.Ω) := by
   have squares := laid.toFills.sum_sq_le_size h_pos (fun a => one_pos.trans (laid.deep a))
-    (E := g.faceMean o fun a x => φ x a) fun x still => by simp [faceMean, still]
-  have size := laid.toFills.size_faceMean_sq_le h_pos bounded test steady
+    (E := g.faceMean o fun a x => φ x a) fun x closed => by simp [faceMean, closed]
+  have size := laid.toFills.size_faceMean_sq_le h_pos bounded test steady still
   rw [Device.norm_sq_eq_setIntegral test.coeFn_fst]
   linarith
 

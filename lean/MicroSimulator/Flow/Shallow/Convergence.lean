@@ -181,8 +181,9 @@ theorem Fills.sqrt_extend_le (fills : g.Fills o device P held) (h_pos : ∀ a, 0
 /-- **The mean of a steady velocity over a side of a site** is near its value in the site. -/
 theorem Fills.abs_sub_faceMean_le (fills : g.Fills o device P held) (h_pos : ∀ a, 0 < g.h a)
     {φ : ℝ³ → ℝ³} (test : device.IsTestVelocity φ) {η : ℝ}
-    (steady : ∀ x y, dist x y ≤ ∑ a, g.h a → ‖φ x - φ y‖ ≤ η) {t : g.shape.Sites}
-    (fluid : g.fluid t) (d : Direction) {x : ℝ³} (x_mem : x ∈ g.tile o t) :
+    (steady : ∀ x y, dist x y ≤ ∑ a, g.h a → ‖φ x - φ y‖ ≤ η)
+    (still : g.IsStillBeside device φ) {t : g.shape.Sites} (fluid : g.fluid t)
+    (d : Direction) {x : ℝ³} (x_mem : x ∈ g.tile o t) :
     |φ x d.1 - g.faceMean o (fun a x => φ x a) (g.sideOf t d)| ≤ η := by
   have change (θ : Fin 3 → I) : ‖φ x - φ (g.onFace o (g.sideOf t d) θ)‖ ≤ η :=
     steady _ _ (dist_le_of_mem_closure_tile h_pos (subset_closure x_mem)
@@ -202,26 +203,29 @@ theorem Fills.abs_sub_faceMean_le (fills : g.Fills o device P held) (h_pos : ∀
       (PiLp.norm_apply_le (φ x - φ _) d.1).trans (change θ))
   · have wall := fills.closed t d fluid (by simpa using carries) middle
     have near := change middle
-    rw [test.eq_zero wall, sub_zero] at near
+    rw [(still _ wall).1, sub_zero] at near
     simpa [faceMean, carries] using (PiLp.norm_apply_le (φ x) d.1).trans near
 
 /-- **So the means, extended over the sites, are near the velocity.** -/
 theorem Fills.ae_norm_extend_faceMean_sub_le (fills : g.Fills o device P held)
     (h_pos : ∀ a, 0 < g.h a) {φ : ℝ³ → ℝ³} (test : device.IsTestVelocity φ) {η : ℝ}
-    (steady : ∀ x y, dist x y ≤ ∑ a, g.h a → ‖φ x - φ y‖ ≤ η) :
-    ∀ᵐ x ∂volume.restrict device.Ω,
+    (steady : ∀ x y, dist x y ≤ ∑ a, g.h a → ‖φ x - φ y‖ ≤ η)
+    (still : g.IsStillBeside device φ) : ∀ᵐ x ∂volume.restrict device.Ω,
       ‖g.extend o (g.faceMean o fun a x => φ x a) x - φ x‖ ≤ 3 * η := by
-  rw [← Measure.restrict_congr_set fills.iUnion_tile_ae_eq]
-  filter_upwards [ae_restrict_mem (Finset.measurableSet_biUnion _ fun t _ =>
-    isOpen_boxRegion.measurableSet)] with x x_mem
-  obtain ⟨t, t_mem, x_mem⟩ := mem_iUnion₂.mp x_mem
-  have fluid := (Finset.mem_filter.mp t_mem).2
-  have η_nonneg : 0 ≤ η := (abs_nonneg _).trans
-    (fills.abs_sub_faceMean_le h_pos test steady fluid (0, false) x_mem)
+  have η_nonneg : 0 ≤ η := (norm_nonneg _).trans (steady 0 0 (by
+    rw [dist_self]
+    exact Finset.sum_nonneg fun a _ => (h_pos a).le))
+  filter_upwards [fills.ae_mem_tile_or_near] with x either
+  by_cases inside : ∃ t, g.fluid t ∧ x ∈ g.tile o t
+  swap
+  · rw [extend_eq_zero fun t fluid x_mem => inside ⟨t, fluid, x_mem⟩,
+      (still x (either.resolve_left inside)).1]
+    simpa using η_nonneg
+  obtain ⟨t, fluid, x_mem⟩ := inside
   have each (a : Fin 3) : ‖(g.extend o (g.faceMean o fun a x => φ x a) x - φ x) a‖ ≤ η := by
     obtain ⟨nonneg, le_one⟩ := shareIn_mem h_pos x_mem a
-    have low := abs_le.mp (fills.abs_sub_faceMean_le h_pos test steady fluid (a, false) x_mem)
-    have high := abs_le.mp (fills.abs_sub_faceMean_le h_pos test steady fluid (a, true) x_mem)
+    have low := abs_le.mp (fills.abs_sub_faceMean_le h_pos test steady still fluid (a, false) x_mem)
+    have high := abs_le.mp (fills.abs_sub_faceMean_le h_pos test steady still fluid (a, true) x_mem)
     simp only [sideOf, ↓reduceIte, Bool.false_eq_true] at low high
     rw [extend_eq h_pos fluid x_mem, Real.norm_eq_abs, abs_le]
     simp only [acrossSite, PiLp.sub_apply]
@@ -278,13 +282,14 @@ theorem Fills.sum_sq_le_size (fills : g.Fills o device P held) (h_pos : ∀ a, 0
 /-- On each site the squares of the means are no more than those of the velocity there. -/
 private theorem Fills.sum_faceMean_sq_le (fills : g.Fills o device P held) (h_pos : ∀ a, 0 < g.h a)
     {φ : ℝ³ → ℝ³} (test : device.IsTestVelocity φ) {η : ℝ}
-    (steady : ∀ x y, dist x y ≤ ∑ a, g.h a → ‖φ x - φ y‖ ≤ η) {t : g.shape.Sites}
-    (fluid : g.fluid t) {x : ℝ³} (x_mem : x ∈ g.tile o t) {v : g.shape.Face → ℝ}
+    (steady : ∀ x y, dist x y ≤ ∑ a, g.h a → ‖φ x - φ y‖ ≤ η)
+    (still : g.IsStillBeside device φ) {t : g.shape.Sites} (fluid : g.fluid t)
+    {x : ℝ³} (x_mem : x ∈ g.tile o t) {v : g.shape.Face → ℝ}
     (v_eq : v = g.faceMean o fun a x => φ x a) :
     ∑ a, (v ⟨a, g.shape.lowerFace a t⟩ ^ 2 + v ⟨a, g.shape.upperFace a t⟩ ^ 2) / 2 ≤
       6 * (‖φ x‖ ^ 2 + η ^ 2) := by
   have each (d : Direction) : v (g.sideOf t d) ^ 2 ≤ 2 * ‖φ x‖ ^ 2 + 2 * η ^ 2 := by
-    have near := fills.abs_sub_faceMean_le h_pos test steady fluid d x_mem
+    have near := fills.abs_sub_faceMean_le h_pos test steady still fluid d x_mem
     have own := PiLp.norm_apply_le (φ x) d.1
     rw [← v_eq] at near
     rw [Real.norm_eq_abs] at own
@@ -304,8 +309,8 @@ private theorem Fills.sum_faceMean_sq_le (fills : g.Fills o device P held) (h_po
 /-- **The size of the means of a steady velocity** is bounded by the velocity in the mean square. -/
 theorem Fills.size_faceMean_sq_le (fills : g.Fills o device P held) (h_pos : ∀ a, 0 < g.h a)
     (bounded : Bornology.IsBounded device.Ω) {φ : ℝ³ → ℝ³} (test : device.IsTestVelocity φ) {η : ℝ}
-    (steady : ∀ x y, dist x y ≤ ∑ a, g.h a → ‖φ x - φ y‖ ≤ η) :
-    g.size (g.faceMean o fun a x => φ x a) ^ 2 ≤
+    (steady : ∀ x y, dist x y ≤ ∑ a, g.h a → ‖φ x - φ y‖ ≤ η)
+    (still : g.IsStillBeside device φ) : g.size (g.faceMean o fun a x => φ x a) ^ 2 ≤
       6 * ((∫ x in device.Ω, ‖φ x‖ ^ 2) + η ^ 2 * volume.real device.Ω) := by
   obtain ⟨v, v_eq⟩ : ∃ v, v = g.faceMean o fun a x => φ x a := ⟨_, rfl⟩
   have V_nonneg : 0 ≤ ∏ a, g.h a := Finset.prod_nonneg fun a _ => (h_pos a).le
@@ -331,7 +336,7 @@ theorem Fills.size_faceMean_sq_le (fills : g.Fills o device P held) (h_pos : ∀
       (integrableOn_const small) (integrable.mono_set inside) isOpen_boxRegion.measurableSet
         fun x x_mem => by
           rw [c_eq, f_eq]
-          exact fills.sum_faceMean_sq_le h_pos test steady fluid x_mem v_eq
+          exact fills.sum_faceMean_sq_le h_pos test steady still fluid x_mem v_eq
     rw [setIntegral_const, smul_eq_mul, volume_tile h_pos] at least
     rwa [← c_eq]
   have whole := sum_halvesBeside_mul (g := g) (fun _ => 1) fun x => v x ^ 2
@@ -344,8 +349,13 @@ theorem Fills.size_faceMean_sq_le (fills : g.Fills o device P held) (h_pos : ∀
     (Finset.univ.filter fun t => g.fluid t) (s := g.tile o)
     (fun t _ => isOpen_boxRegion.measurableSet) (fun t _ t' _ other => disjoint_tile h_pos other)
       fun t t_mem => integrable.mono_set (fills.inside t (Finset.mem_filter.mp t_mem).2)
-  rw [← v_eq, size, Real.sq_sqrt energy, whole, Finset.mul_sum, ← total,
-    ← setIntegral_congr_set fills.iUnion_tile_ae_eq, tiles]
+  have within : ⋃ t ∈ Finset.univ.filter (g.fluid ·), g.tile o t ⊆ device.Ω :=
+    iUnion₂_subset fun t t_mem => fills.inside t (Finset.mem_filter.mp t_mem).2
+  have part := setIntegral_mono_set integrable (.of_forall fun x => by
+    rw [f_eq]
+    positivity) within.eventuallyLE
+  rw [← v_eq, size, Real.sq_sqrt energy, whole, Finset.mul_sum, ← total]
+  refine le_trans ?_ (tiles.symm.trans_le part)
   exact Finset.sum_le_sum fun t t_mem => site t (Finset.mem_filter.mp t_mem).2
 
 /-- **The law of the solver** against other velocities: the resistance of the half sites does on
@@ -393,6 +403,12 @@ noncomputable def onTiles (g : FluidGrid ℝ) (o : ℝ³) (f : g.shape.Sites →
 /-- It is measurable. -/
 theorem measurable_onTiles {f : g.shape.Sites → ℝ} : Measurable (g.onTiles o f) :=
   Finset.measurable_sum _ fun _ _ => measurable_const.indicator isOpen_boxRegion.measurableSet
+
+/-- Outside the sites it is nothing. -/
+theorem onTiles_eq_zero {f : g.shape.Sites → ℝ} {x : ℝ³}
+    (outside : ∀ t, g.fluid t → x ∉ g.tile o t) : g.onTiles o f x = 0 :=
+  Finset.sum_eq_zero fun t t_mem =>
+    indicator_of_notMem (outside t (Finset.mem_filter.mp t_mem).2) _
 
 /-- In a site it is the number of the site. -/
 theorem onTiles_eq (h_pos : ∀ a, 0 < g.h a) {f : g.shape.Sites → ℝ} {t : g.shape.Sites}
@@ -535,7 +551,8 @@ end Forces
 private theorem Fills.setIntegral_extend_sub_sq_le (fills : g.Fills o device P held)
     (h_pos : ∀ a, 0 < g.h a) (bounded : Bornology.IsBounded device.Ω) {u : Lp ℝ³ 2 device.volume}
     {φ : ℝ³ → ℝ³} (test : device.IsTestVelocity φ)
-    (steady : ∀ x y, dist x y ≤ ∑ a, g.h a → ‖φ x - φ y‖ ≤ η) {U : g.shape.Face → ℝ} {c : ℝ}
+    (steady : ∀ x y, dist x y ≤ ∑ a, g.h a → ‖φ x - φ y‖ ≤ η) (still : g.IsStillBeside device φ)
+    {U : g.shape.Face → ℝ} {c : ℝ}
     (small : g.size (U - g.faceMean o fun a x => φ x a) ≤ c)
     (change : η * (3 * √(3 * volume.real device.Ω)) ≤ c)
     (near : ‖device.inFluid u - test.toMotion.fst‖ ≤ c) :
@@ -563,7 +580,7 @@ private theorem Fills.setIntegral_extend_sub_sq_le (fills : g.Fills o device P h
   · exact (fills.setIntegral_norm_extend_sq_le h_pos).trans ((Real.sqrt_le_left c_nonneg).mp small)
   · refine (integral_mono_ae (((fields _).sub smooth).integrable_norm_pow two_ne_zero)
       (integrable_const ((3 * η) ^ 2)) ((fills.ae_norm_extend_faceMean_sub_le h_pos test
-        steady).mono fun x le => pow_le_pow_left₀ (norm_nonneg _) le 2)).trans ?_
+        steady still).mono fun x le => pow_le_pow_left₀ (norm_nonneg _) le 2)).trans ?_
     rw [setIntegral_const, smul_eq_mul]
     have square := pow_le_pow_left₀ (by positivity) change 2
     have root : √(3 * volume.real device.Ω) ^ 2 = 3 * volume.real device.Ω :=
@@ -577,17 +594,18 @@ private theorem Fills.setIntegral_extend_sub_sq_le (fills : g.Fills o device P h
     rw [x_eq, Pi.sub_apply, norm_sub_rev]
 
 /-- What resists the fluid as the sites are resists a velocity of finite energy by one. -/
-theorem Fills.memLp_onTiles_smul (fills : g.Fills o device P held) (h_pos : ∀ a, 0 < g.h a)
-    (rough_mem : ∀ t, g.fluid t → rough t ∈ Icc 0 most) {v : ℝ³ → ℝ³}
+theorem memLp_onTiles_smul (h_pos : ∀ a, 0 < g.h a)
+    (most_nonneg : 0 ≤ most) (rough_mem : ∀ t, g.fluid t → rough t ∈ Icc 0 most) {v : ℝ³ → ℝ³}
     (mem : MemLp v 2 (volume.restrict device.Ω)) :
     MemLp (fun x => g.onTiles o rough x • v x) 2 (volume.restrict device.Ω) := by
   refine mem.of_le_mul (c := most)
     (measurable_onTiles.aestronglyMeasurable.smul mem.aestronglyMeasurable) ?_
-  rw [← Measure.restrict_congr_set fills.iUnion_tile_ae_eq]
-  filter_upwards [ae_restrict_mem (Finset.measurableSet_biUnion _ fun t _ =>
-    isOpen_boxRegion.measurableSet)] with x x_mem
-  obtain ⟨t, t_mem, x_mem⟩ := mem_iUnion₂.mp x_mem
-  have fluid := (Finset.mem_filter.mp t_mem).2
+  refine .of_forall fun x => ?_
+  by_cases inside : ∃ t, g.fluid t ∧ x ∈ g.tile o t
+  swap
+  · rw [onTiles_eq_zero fun t fluid x_mem => inside ⟨t, fluid, x_mem⟩, zero_smul, norm_zero]
+    positivity
+  obtain ⟨t, fluid, x_mem⟩ := inside
   rw [onTiles_eq h_pos fluid x_mem, norm_smul, Real.norm_of_nonneg (rough_mem t fluid).1]
   exact mul_le_mul_of_nonneg_right (rough_mem t fluid).2 (norm_nonneg _)
 
@@ -626,9 +644,10 @@ more than where it is resisted as in the device. -/
 theorem IsShallowSolve.sqrt_unbalanced_le
     (solve : g.IsShallowSolve o device P r s rough held pushes lag δ e U Q) {M : ℝ}
     (measurable : Measurable r) (r_le : ∀ᵐ x ∂volume.restrict device.Ω, ‖r x‖ ≤ most)
-    (most_nonneg : 0 ≤ most) (rough_mem : ∀ t, g.fluid t → rough t ∈ Icc 0 M)
+    (most_nonneg : 0 ≤ most) (M_nonneg : 0 ≤ M) (rough_mem : ∀ t, g.fluid t → rough t ∈ Icc 0 M)
     (s_mem : MemLp s 2 (volume.restrict device.Ω)) {φ : ℝ³ → ℝ³} (test : device.IsTestVelocity φ)
-    {θ : σ → ℝ} {q : ℝ³ → ℝ} (stands : device.untied.IsTestSolute θ q) :
+    (still : g.IsStillBeside device φ) {θ : σ → ℝ} {q : ℝ³ → ℝ}
+    (stands : device.untied.IsTestSolute θ q) :
     √(∫ x in device.Ω, ‖s x - g.onTiles o rough x • φ x - ∇ q x‖ ^ 2) ≤
       √(∫ x in device.Ω, ‖s x - r x • φ x - ∇ q x‖ ^ 2) + e * √(∫ x in device.Ω, ‖φ x‖ ^ 2) := by
   have φ_mem : MemLp φ 2 (volume.restrict device.Ω) :=
@@ -638,14 +657,14 @@ theorem IsShallowSolve.sqrt_unbalanced_le
       ((stands.compact.fderiv (𝕜 := ℝ)).comp_left
         (g := (InnerProductSpace.toDual ℝ ℝ³).symm) (by simp))).restrict _
   have ρ_mem : MemLp (fun x => g.onTiles o rough x • φ x) 2 (volume.restrict device.Ω) :=
-    solve.fills.memLp_onTiles_smul solve.h_pos rough_mem φ_mem
+    memLp_onTiles_smul solve.h_pos M_nonneg rough_mem φ_mem
   refine sqrt_setIntegral_le_add ((s_mem.sub ρ_mem).sub slope_mem)
     ((s_mem.sub (memLp_resisted measurable r_le most_nonneg φ_mem)).sub slope_mem) φ_mem ?_
-  rw [← Measure.restrict_congr_set solve.fills.iUnion_tile_ae_eq]
-  filter_upwards [ae_restrict_mem (Finset.measurableSet_biUnion _ fun t _ =>
-    isOpen_boxRegion.measurableSet)] with x x_mem
-  obtain ⟨t, t_mem, x_mem⟩ := mem_iUnion₂.mp x_mem
-  have fluid := (Finset.mem_filter.mp t_mem).2
+  filter_upwards [solve.fills.ae_mem_tile_or_near] with x either
+  by_cases inside : ∃ t, g.fluid t ∧ x ∈ g.tile o t
+  swap
+  · simp [(still x (either.resolve_left inside)).1]
+  obtain ⟨t, fluid, x_mem⟩ := inside
   have split : s x - g.onTiles o rough x • φ x - ∇ q x - (s x - r x • φ x - ∇ q x) =
       (r x - rough t) • φ x := by
     rw [onTiles_eq solve.h_pos fluid x_mem, sub_smul]
@@ -687,7 +706,8 @@ theorem IsShallowSolve.energy_le
     (apart : ∀ i k, i ≠ k → Disjoint (device.port i) (device.port k))
     (rough_mem : ∀ t, g.fluid t → rough t ∈ Icc 0 most) (most_nonneg : 0 ≤ most) (e_nonneg : 0 ≤ e)
     (s_mem : MemLp s 2 (volume.restrict device.Ω)) {φ : ℝ³ → ℝ³} (test : device.IsTestVelocity φ)
-    (steady : ∀ x y, dist x y ≤ ∑ a, g.h a → ‖φ x - φ y‖ ≤ η) {q : ℝ³ → ℝ} {θ : σ → ℝ}
+    (steady : ∀ x y, dist x y ≤ ∑ a, g.h a → ‖φ x - φ y‖ ≤ η)
+    (still : g.IsStillBeside device φ) {q : ℝ³ → ℝ} {θ : σ → ℝ}
     (stands : device.untied.IsTestSolute θ q) {M : ℝ} (q_le : ∀ x, |q x| ≤ M)
     (θ_le : ∀ i ∈ T, |θ i| ≤ M) {κ : ℝ}
     (near : √(∫ x in device.Ω, ‖s x - g.onTiles o rough x • φ x - ∇ q x‖ ^ 2) ≤ κ) {C l : ℝ}
@@ -717,7 +737,7 @@ theorem IsShallowSolve.energy_le
   have idle (x : g.shape.Face) (still : g.carries x = false) : E x = 0 := by
     simp [E, V, solve.idle x still, faceMean, still]
   have same : g.D *ᵥ E = g.D *ᵥ U := by
-    rw [mulVec_sub, fills.D_mulVec_faceMean h_pos test, sub_zero]
+    rw [mulVec_sub, fills.D_mulVec_faceMean h_pos test still, sub_zero]
   have small := fills.sqrt_extend_le h_pos E
   -- what is lost
   have lost : (∏ a, g.h a) * ∑ t, |(g.D *ᵥ E) t| ≤ δ := by
@@ -742,7 +762,7 @@ theorem IsShallowSolve.energy_le
       g.inflow o device i U - device.entering i test.toMotion.fst := by
     obtain ⟨χ, one⟩ := some i
     have split : E = U + (-1 : ℝ) • V := by rw [neg_one_smul, ← sub_eq_add_neg]
-    rw [split, inflow_add, inflow_smul, fills.inflow_faceMean h_pos one test,
+    rw [split, inflow_add, inflow_smul, fills.inflow_faceMean h_pos one test still,
       test.entering_toMotion one]
     ring
   have driven : (∏ a, g.h a) * ∑ x, E x * g.force 0 held 0 x -
@@ -775,14 +795,14 @@ theorem IsShallowSolve.energy_le
   have continuous_φ : Continuous φ := test.smooth.continuous
   let ρ : ℝ³ → ℝ := g.onTiles o rough
   have moved : MemLp (fun x => ρ x • φ x) 2 (volume.restrict device.Ω) :=
-    fills.memLp_onTiles_smul h_pos rough_mem
+    memLp_onTiles_smul h_pos most_nonneg rough_mem
       ((continuous_φ.memLp_of_hasCompactSupport test.compact).restrict _)
   let c (t : g.shape.Sites) (x : g.shape.Face) : ℝ := rough t * V x - pushes x.1 t
   have even (t : g.shape.Sites) (fluid : g.fluid t) (d : Direction) (x : ℝ³)
       (x_mem : x ∈ g.tile o t) :
       |(ρ x • φ x - s x) d.1 - c t (g.sideOf t d)| ≤ most * η + e := by
     have mean_near : |φ x d.1 - V (g.sideOf t d)| ≤ η :=
-      fills.abs_sub_faceMean_le h_pos test steady fluid d x_mem
+      fills.abs_sub_faceMean_le h_pos test steady still fluid d x_mem
     have split : (ρ x • φ x - s x) d.1 - c t (g.sideOf t d) =
         rough t * (φ x d.1 - V (g.sideOf t d)) - (s x d.1 - pushes d.1 t) := by
       simp only [c, PiLp.sub_apply, PiLp.smul_apply, smul_eq_mul, ρ, onTiles_eq h_pos fluid x_mem]
@@ -990,7 +1010,9 @@ private theorem exists_isNear (approached : device.IsApproached)
   have η_pos : 0 < η := by positivity
   have change := η_small η η_pos.le (min_le_left _ _)
   have η_le : η ≤ 1 := min_le_right _ _
-  obtain ⟨δ₀, δ₀_pos, steady⟩ := family.steady η η_pos
+  obtain ⟨δ₀₀, δ₀₀_pos, steady⟩ := family.steady η η_pos
+  obtain ⟨δ₀₁, δ₀₁_pos, stills⟩ := family.exists_isStillBeside
+  let δ₀ : ℝ := min δ₀₀ δ₀₁
   obtain ⟨δ₁, δ₁_pos, δ₁_small⟩ := exists_small (q := F.card * C) (by positivity) b_pos
   obtain ⟨δ₂, δ₂_pos, δ₂_small⟩ := exists_small
     (q := F.card * (2 * C + (1 + M)) + (1 + M)) (by positivity) (half_pos ε_pos)
@@ -1061,7 +1083,9 @@ private theorem exists_isNear (approached : device.IsApproached)
       (Real.norm_of_nonneg (r_mem x x_mem).1).trans_le (r_mem x x_mem).2
   have changes (x y : ℝ³) (near : dist x y ≤ ∑ a, g.h a) :
       ‖blend φ w a x - blend φ w a y‖ ≤ η :=
-    steady _ member x y (near.trans (solve.h_le.trans fine₀))
+    steady _ member x y (near.trans (solve.h_le.trans (fine₀.trans (min_le_left _ _))))
+  have still : g.IsStillBeside device (blend φ w a) :=
+    stills _ member g (solve.h_le.trans (fine₀.trans (min_le_right _ _)))
   have s_mem := memLp_push measurable r_le most_nonneg left
   have rough_mem (t : g.shape.Sites) (fluid : g.fluid t) : rough t ∈ Icc 0 (most + e') :=
     ⟨rough_nonneg t fluid, solve.rough_le r_mem fluid⟩
@@ -1080,13 +1104,13 @@ private theorem exists_isNear (approached : device.IsApproached)
     linarith [Device.norm_inFluid_le u]
   have balanced : √(∫ x in device.Ω, ‖s x - g.onTiles o rough x • blend φ w a x - ∇ q x‖ ^ 2) ≤
       ρ + b + most * (2 * d) + e' * (B + 1) := by
-    refine (solve.sqrt_unbalanced_le measurable r_le most_nonneg rough_mem s_mem blended
-      stands).trans (add_le_add ?_ (mul_le_mul_of_nonneg_left size e'_nonneg))
+    refine (solve.sqrt_unbalanced_le measurable r_le most_nonneg (by positivity) rough_mem s_mem
+      blended still stands).trans (add_le_add ?_ (mul_le_mul_of_nonneg_left size e'_nonneg))
     refine (FluidGrid.sqrt_unbalanced_le measurable r_le most_nonneg left blended e_eq f₀).trans ?_
     have := mul_le_mul_of_nonneg_left close most_nonneg
     linarith
   have bound := solve.energy_le bounded none apart rough_mem (by positivity) e'_nonneg s_mem blended
-    changes stands q_le θ_le balanced C_nonneg
+    changes still stands q_le θ_le balanced C_nonneg
       (fun i i_mem E idle => reaches i i_mem fills h_pos idle) (by positivity : 0 ≤ δ + ρ)
         (fun i i_mem i_notMem => by
           rw [levels i i_notMem]
@@ -1219,7 +1243,9 @@ theorem converges_in_mean_square (approached : device.IsApproached)
   obtain ⟨δ₁, δ₁_pos, Φ, family, near⟩ := solved ε' (by positivity)
   obtain ⟨η, η_pos, change⟩ :=
     exists_small (q := 3 * √(3 * volume.real device.Ω)) (by positivity) c_pos
-  obtain ⟨δ₂, δ₂_pos, steady⟩ := family.steady η η_pos
+  obtain ⟨δ₂₀, δ₂₀_pos, steady⟩ := family.steady η η_pos
+  obtain ⟨δ₂₁, δ₂₁_pos, stills⟩ := family.exists_isStillBeside
+  let δ₂ : ℝ := min δ₂₀ δ₂₁
   obtain ⟨δ₃, δ₃_pos, small⟩ := exists_small F_nonneg (by positivity : 0 < least * c ^ 2 / 4)
   refine ⟨min (min δ₁ δ₂) (min δ₃ 1), by positivity,
     fun t g o P' rough Q held U pushes least_le driven solve => ?_⟩
@@ -1245,7 +1271,8 @@ theorem converges_in_mean_square (approached : device.IsApproached)
     have : ε' ≤ least * c ^ 2 / 4 := min_le_right _ _
     linarith
   exact c_sq ▸ solve.fills.setIntegral_extend_sub_sq_le solve.h_pos bounded test
-    (fun x y le => steady φ φ_mem x y (le.trans (solve.h_le.trans le₂))) size_le
+    (fun x y le => steady φ φ_mem x y (le.trans (solve.h_le.trans (le₂.trans (min_le_left _ _)))))
+      (stills φ φ_mem g (solve.h_le.trans (le₂.trans (min_le_right _ _)))) size_le
       (change η η_pos.le le_rfl) (close.trans (min_le_left _ _))
 
 end FluidGrid

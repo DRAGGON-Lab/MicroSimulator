@@ -47,12 +47,9 @@ namespace FluidGrid
 variable {σ : Type*} {device : Device σ} {axis : σ → Fin 3} {P : σ → ℝ} {g : FluidGrid ℝ}
   {o : ℝ³} {held drag : g.shape.Face → ℝ}
 
-/-- **A place is near a wall**, within two spacings. -/
-def IsNearWall (g : FluidGrid ℝ) (device : Device σ) (x : ℝ³) : Prop :=
-  ∃ w ∈ closure device.wall, dist x w ≤ 2 * ∑ axis, g.h axis
-
-/-- **A grid is laid over a device** for a resolved flow: it fills the device, viscosity acts along
-every axis, and next to where a face has no neighbor there is a wall or a port. -/
+/-- **A grid is laid over a device** for a resolved flow: it fills the device up to its walls,
+viscosity acts along every axis, and next to where a face has no neighbor there is a wall or a
+port. -/
 structure IsLaidOver (g : FluidGrid ℝ) (o : ℝ³) (device : Device σ) (axis : σ → Fin 3) (P : σ → ℝ)
     (held : g.shape.Face → ℝ) : Prop extends g.Fills o device P held where
   /-- viscosity acts along every axis -/
@@ -165,7 +162,7 @@ private theorem abs_slopeOut_sub_le (laid : g.IsLaidOver o device axis P held)
     (lies : device.LiesAcross axis) {η : ℝ} (η_nonneg : 0 ≤ η)
     (linear : ∀ x y z, dist y x ≤ 2 * ∑ a, g.h a → dist z x ≤ 2 * ∑ a, g.h a →
       ‖φ z - φ y - fderiv ℝ φ x (z - y)‖ ≤ η * ‖z - y‖)
-    (walled : ∀ x, g.IsNearWall device x → φ x = 0 ∧ fderiv ℝ φ x = 0)
+    (walled : g.IsStillBeside device φ)
     {x : g.shape.Face} (carries : g.carries x) (d : Direction)
     (inner : Shape.step x d = none → d.1 ≠ x.1) :
     |slopeOut g (g.faceMean o fun a x => φ x a) x d -
@@ -743,6 +740,8 @@ theorem exists_energy_le {ι : Type*} [Fintype ι] {w : ι → ℝ³ → ℝ³}
   have h_pos := solve.h_pos
   have h_le := solve.h_le
   have laid := solve.laid
+  have still : g.IsStillBeside device φ' := fun x ⟨w, w_mem, close⟩ =>
+    walled w w_mem x (by linarith)
   set v := g.faceMean o (fun a x => φ' x a) with v_def
   have v_idle (x : g.shape.Face) (idle : g.carries x = false) : v x = 0 := by
     simp [v_def, faceMean, idle]
@@ -796,7 +795,7 @@ theorem exists_energy_le {ι : Type*} [Fintype ι] {w : ι → ℝ³ → ℝ³}
       positivity
     have slope := abs_slopeOut_sub_le laid h_pos test lies η_pos.le
       (fun x y z y_mem z_mem => linear_φ x y z (by linarith) (by linarith))
-      (fun x ⟨w, w_mem, close⟩ => walled w w_mem x (by linarith)) carries b
+      still carries b
       fun none same => own ⟨none, same⟩
     have moved := (near_S (g.betweenAt o x b) (g.onFace o x middle) (by
       rw [betweenAt, dist_along, abs_of_pos (half_pos (h_pos b.1))]
@@ -838,7 +837,7 @@ theorem exists_energy_le {ι : Type*} [Fintype ι] {w : ι → ℝ³ → ℝ³}
   refine (mul_le_mul_of_nonneg_left bound volume_nonneg).trans ?_
   rw [mul_add, mul_add]
   have leaked : (∏ a, g.h a) * ((g.D *ᵥ (U - v)) ⬝ᵥ q) ≤ κ / 2 := by
-    rw [mulVec_sub, laid.D_mulVec_faceMean h_pos test, sub_zero]
+    rw [mulVec_sub, laid.D_mulVec_faceMean h_pos test still, sub_zero]
     have each (t : g.shape.Sites) :
         (g.D *ᵥ U) t * q t ≤ (1 + B) * (|(g.D *ᵥ U) t| * (1 + |Q t|)) := by
       have q_le : |q t| ≤ (1 + B) * (1 + |Q t|) := by

@@ -115,7 +115,9 @@ private theorem exists_near_weak_flow [DecidableEq σ] {T : Finset σ} (snug : d
       field_simp
     have : 0 ≤ R * δ := by positivity
     linarith
-  refine ⟨_, .blends test tests, ρ, ρ_pos, δ, δ_pos, fun v v_mem v_near => ?_⟩
+  have family := Device.IsTestFamily.blends test tests
+  obtain ⟨δ₂, δ₂_pos, stills⟩ := family.exists_isStillBeside
+  refine ⟨_, family, ρ, ρ_pos, min δ δ₂, by positivity, fun v v_mem v_near => ?_⟩
   have V_near : ‖v - test.toMotion‖ ≤ 2 * ρ := by
     refine (norm_sub_le_norm_sub_add_norm_sub _ u _).trans ?_
     linarith
@@ -151,6 +153,10 @@ private theorem exists_near_weak_flow [DecidableEq σ] {T : Finset σ} (snug : d
   have m_le : m ≤ ε := (min_le_right _ _).trans (min_le_left _ _)
   refine ⟨_, ⟨b, b_le_one, rfl⟩, blended, by linarith,
     fun {g o drag held lag pushes e U Q P'} e_nonneg holds driven solve => ?_⟩
+  have beside : g.IsStillBeside device (blend φ w b) :=
+    stills _ ⟨b, b_le_one, rfl⟩ g (solve.h_le.trans (min_le_right _ _))
+  replace solve := solve.mono (min_le_left _ _)
+  replace driven := driven.mono (min_le_left _ _)
   -- the solve at the pressures of the smooth field
   have none (i) (i_notMem : i ∉ few.toFinset) : device.port i = ∅ :=
     not_nonempty_iff_eq_empty.mp (by simpa using i_notMem)
@@ -187,7 +193,7 @@ private theorem exists_near_weak_flow [DecidableEq σ] {T : Finset σ} (snug : d
       rw [neg_one_smul, sub_eq_add_neg]
     have amiss : g.inflow o device i (U - g.faceMean o fun a x => blend φ w b x a) =
         g.inflow o device i U - device.entering i v.fst := by
-      rw [split, inflow_add, inflow_smul, solve.laid.inflow_faceMean solve.h_pos one blended,
+      rw [split, inflow_add, inflow_smul, solve.laid.inflow_faceMean solve.h_pos one blended beside,
         brought, blended.entering_toMotion one]
       ring
     rw [amiss]

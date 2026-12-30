@@ -144,7 +144,8 @@ of the solve. The test velocities `w` bring in through each of these ports what 
 says, `shares`. The solve is resisted by `M`, and what it loses counts at most a share `δ` of the
 square of the pressures. -/
 theorem one_add_sum_abs_le {J : Type*} [Fintype J] {w : J → ℝ³ → ℝ³}
-    (tests : ∀ j, device.IsTestVelocity (w j)) {share : σ → J → ℝ}
+    (tests : ∀ j, device.IsTestVelocity (w j)) (stills : ∀ j, g.IsStillBeside device (w j))
+    {share : σ → J → ℝ}
     (shares : ∀ i ∈ T, ∀ k ∈ T,
       (Pi.single i 1 : σ → ℝ) k = ∑ j, share i j * device.entering k (tests j).toMotion.fst)
     (stands : ∀ i, ∃ χ, device.untied.IsTestSolute (Pi.single i 1) χ)
@@ -207,12 +208,12 @@ theorem one_add_sum_abs_le {J : Type*} [Fintype J] {w : J → ℝ³ → ℝ³}
       α * r + (b' + δ * S) * (K * ω) := by
     set W := g.faceMean o fun a x => w j x a with W_eq
     have still (x) (closed : g.carries x = false) : W x = 0 := by simp [W_eq, faceMean, closed]
-    have kept : g.D *ᵥ W = 0 := fills.D_mulVec_faceMean h_pos (tests j)
+    have kept : g.D *ᵥ W = 0 := fills.D_mulVec_faceMean h_pos (tests j) (stills j)
     have own : ∑ k ∈ T, P k * device.entering k (tests j).toMotion.fst =
         ∑ k ∈ T, P k * g.inflow o device k W := by
       refine Finset.sum_congr rfl fun k _ => ?_
       obtain ⟨χ, one⟩ := stands k
-      rw [fills.inflow_faceMean h_pos one (tests j), (tests j).entering_toMotion one]
+      rw [fills.inflow_faceMean h_pos one (tests j) (stills j), (tests j).entering_toMotion one]
     have law := work still
     have held := rest still
     simp only [kept, Pi.zero_apply, mul_zero, Finset.sum_const_zero, sub_zero, abs_zero,
@@ -296,7 +297,7 @@ theorem exists_one_add_sum_abs_le (few : {i | (device.port i).Nonempty}.Finite)
       ∀ B ≥ 0, ∀ c ≥ 0, ∀ α ≥ 0, ∀ ω ≥ 0, ∃ L ≥ 1, ∃ δ₀ > 0, ∀ {g : FluidGrid ℝ} {o : ℝ³}
         {P : σ → ℝ} {held U : g.shape.Face → ℝ} {Q : g.shape.Sites → ℝ}
         {M : Matrix g.shape.Face g.shape.Face ℝ} {δ : ℝ}, 0 ≤ δ → δ ≤ δ₀ →
-          g.Fills o device P held → (∀ a, 0 < g.h a) → (∀ a, 0 < g.shape.dim a) →
+          ∑ a, g.h a ≤ δ₀ → g.Fills o device P held → (∀ a, 0 < g.h a) → (∀ a, 0 < g.shape.dim a) →
           (∀ u v, u ⬝ᵥ M *ᵥ v = v ⬝ᵥ M *ᵥ u) → (∀ u, 0 ≤ u ⬝ᵥ M *ᵥ u) →
           (∀ x, g.carries x = false → U x = 0) →
           (∀ x, g.carries x → |(M *ᵥ U + g.G *ᵥ Q) x - g.force 0 held 0 x| ≤
@@ -325,6 +326,8 @@ theorem exists_one_add_sum_abs_le (few : {i | (device.port i).Nonempty}.Finite)
       exact ⟨a, fun _ k k_mem => (enters k k_mem).symm.trans (same k k_mem)⟩
     · exact ⟨0, fun mem => absurd mem i_mem⟩
   choose share shares using each
+  obtain ⟨δ₁, δ₁_pos, stills⟩ := exists_isStillBeside (device := device)
+    (fun j => (tests j).compact) fun j => (tests j).no_slip
   refine ⟨n, w, tests, fun B B_nonneg c c_nonneg α α_nonneg ω ω_nonneg => ?_⟩
   let N : ℝ := ∑ i ∈ T, ∑ j, |share i j|
   let K : ℝ := 1 + 2 * √(3 * volume.real device.Ω)
@@ -333,17 +336,20 @@ theorem exists_one_add_sum_abs_le (few : {i | (device.port i).Nonempty}.Finite)
   have D_nonneg : 0 ≤ D := by positivity
   have least : 0 ≤ 16 * N ^ 2 * (α ^ 2 * (B + b' ^ 2 * (K * c) ^ 2) + (K * ω) ^ 2 * b' ^ 2) := by
     positivity
-  refine ⟨_, by linarith, 1 / (D + 1), by positivity, fun {g o P held U Q M δ} δ_nonneg δ_le fills
-    h_pos wide symm nonneg idle balance others asked leaks moved tested sized =>
-      one_add_sum_abs_le tests (fun i i_mem => shares i i_mem) stands fills h_pos wide bounded apart
-        none Finset.subset_union_right symm nonneg idle rfl rfl B_nonneg B_nonneg c_nonneg δ_nonneg
-        (δ_le.trans ?_) α_nonneg ω_nonneg C_nonneg (fun i i_mem E still => ?_) balance
+  refine ⟨_, by linarith, min (1 / (D + 1)) δ₁, by positivity,
+    fun {g o P held U Q M δ} δ_nonneg δ_le h_le fills h_pos wide symm nonneg idle balance others
+      asked leaks moved tested sized =>
+      one_add_sum_abs_le tests (stills g (h_le.trans (min_le_right _ _)))
+        (fun i i_mem => shares i i_mem) stands fills h_pos wide bounded apart none
+        Finset.subset_union_right symm nonneg idle rfl rfl B_nonneg B_nonneg c_nonneg δ_nonneg
+        ((δ_le.trans (min_le_left _ _)).trans ?_)
+          α_nonneg ω_nonneg C_nonneg (fun i i_mem E still => ?_) balance
         (fun i _ => others i) asked leaks moved tested sized (N := N) (K := K) (b' := b') rfl rfl
         rfl ?_⟩
   · exact (div_le_one (by positivity)).mpr (by linarith)
   · exact (reaches i i_mem fills h_pos still).trans (mul_le_mul_of_nonneg_left
       (add_le_add_left (fills.sqrt_extend_le h_pos E) _) C_nonneg)
-  · refine (mul_le_mul_of_nonneg_left δ_le D_nonneg).trans ?_
+  · refine (mul_le_mul_of_nonneg_left (δ_le.trans (min_le_left _ _)) D_nonneg).trans ?_
     rw [mul_one_div]
     exact (div_le_one (by positivity)).mpr (by linarith)
 
@@ -368,6 +374,8 @@ theorem exists_size_faceMean_le {J : Type*} [Finite J] {w : J → ℝ³ → ℝ�
   cases nonempty_fintype J
   obtain ⟨δ₀, δ₀_pos, steady⟩ :=
     (Device.IsTestFamily.blends isTestVelocity_zero tests).steady 1 one_pos
+  obtain ⟨δ₁, δ₁_pos, stills⟩ := exists_isStillBeside (device := device)
+    (fun j => (tests j).compact) fun j => (tests j).no_slip
   have own (j : J) : w j = blend 0 w (Pi.single j 1) := by
     funext x
     simp [Blend.blend_apply, Pi.single_apply]
@@ -375,10 +383,12 @@ theorem exists_size_faceMean_le {J : Type*} [Finite J] {w : J → ℝ³ → ℝ�
       0 ≤ 6 * ((∫ x in device.Ω, ‖w j x‖ ^ 2) + 1 ^ 2 * volume.real device.Ω) := by
     positivity
   refine ⟨√(∑ j, 6 * ((∫ x in device.Ω, ‖w j x‖ ^ 2) + 1 ^ 2 * volume.real device.Ω)),
-    Real.sqrt_nonneg _, δ₀, δ₀_pos, fun fills h_pos h_le j => Real.le_sqrt_of_sq_le ?_⟩
-  refine (fills.size_faceMean_sq_le h_pos bounded (tests j) (η := 1) fun x y close =>
-    steady (w j) ⟨Pi.single j 1, ?_, own j⟩ x y (close.trans h_le)).trans
-      (Finset.single_le_sum (fun j _ => energy j) (Finset.mem_univ j))
+    Real.sqrt_nonneg _, min δ₀ δ₁, by positivity,
+      fun fills h_pos h_le j => Real.le_sqrt_of_sq_le ?_⟩
+  refine (fills.size_faceMean_sq_le h_pos bounded (tests j) (η := 1) (fun x y close =>
+    steady (w j) ⟨Pi.single j 1, ?_, own j⟩ x y (close.trans (h_le.trans (min_le_left _ _))))
+      (stills _ (h_le.trans (min_le_right _ _)) j)).trans
+        (Finset.single_le_sum (fun j _ => energy j) (Finset.mem_univ j))
   exact (pi_norm_le_iff_of_nonneg zero_le_one).mpr fun k => by
     by_cases same : k = j <;> simp [same]
 
@@ -422,9 +432,9 @@ theorem exists_shallow_pressures_le (few : {i | (device.port i).Nonempty}.Finite
   have rough_nonneg (x : g.shape.Face) : 0 ≤ g.halvesBeside rough x :=
     halvesBeside_nonneg (fun t fluid => least_pos.le.trans (rough_mem t fluid).1) x
   have sized := fun j => sized fills h_pos (h_le.trans (min_le_left _ _)) j
-  refine all (M := diagonal (g.halvesBeside rough)) δ_nonneg (δ_le.trans (min_le_right _ _)) fills
-    h_pos wide (fun u v => ?_) (fun u => ?_) idle (fun x carries => ?_) others asked leaks ?_
-      (fun j => ?_) sized
+  refine all (M := diagonal (g.halvesBeside rough)) δ_nonneg (δ_le.trans (min_le_right _ _))
+    (h_le.trans (min_le_right _ _)) fills h_pos wide (fun u v => ?_) (fun u => ?_) idle
+      (fun x carries => ?_) others asked leaks ?_ (fun j => ?_) sized
   · simp only [dotProduct, mulVec_diagonal]
     exact Finset.sum_congr rfl fun x _ => by ring
   · rw [energy]
@@ -567,8 +577,9 @@ theorem exists_resolved_pressures_le {axis : σ → Fin 3}
     Finset.sum_nonneg fun x _ => mul_nonneg (dragOn_mem x).1 (sq_nonneg _)
   have sized := fun j => sized laid.toFills h_pos
     (h_le.trans ((min_le_left _ _).trans (min_le_left _ _))) j
-  refine all (M := g.A drag) δ_nonneg (δ_le.trans (min_le_right _ _)) laid.toFills
-    h_pos wide (fun u v => ?_) (fun u => ?_) idle balance others asked leaks ?_ (fun j => ?_) sized
+  refine all (M := g.A drag) δ_nonneg (δ_le.trans (min_le_right _ _))
+    (h_le.trans (min_le_right _ _)) laid.toFills h_pos wide (fun u v => ?_) (fun u => ?_) idle
+      balance others asked leaks ?_ (fun j => ?_) sized
   · have symm : (g.A drag)ᵀ = g.A drag := by
       simp only [A, transpose_add, diagonal_transpose, WeightedGraph.transpose_laplacian w_symm]
     rw [dotProduct_mulVec, ← mulVec_transpose, symm, dotProduct_comm]

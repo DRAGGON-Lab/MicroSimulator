@@ -7,10 +7,10 @@ public import MicroSimulator.Flow.Ports.Solvable /- exists_flow -/
 # Some flow passes the tests of a solve
 
 A solve ends when what it has found passes the tests of `FluidGrid.IsTested`. This module shows that
-something does, at any tolerance and on every grid that is laid over the device: the exact answer of
-the equations, `Grip.exists_tested`. It loses no volume at all. Where the fluid slips along the side
-walls the solve takes one depth for each site, and this has to be near the depth everywhere in the
-site.
+something does, at any tolerance and on every fine grid that is laid over the device: the exact
+answer of the equations, `Grip.exists_tested`. It loses no volume at all. Where the fluid slips
+along the side walls the solve takes one depth for each site, and this has to be near the depth
+everywhere in the site.
 -/
 
 @[expose] public section
@@ -35,33 +35,37 @@ theorem Grip.IsFollowed.mono {grip : Grip} {g : FluidGrid ℝ} {o : ℝ³} {δ �
   | clings => trivial
   | slips gap => exact fun t fluid x x_mem y y_mem => (followed t fluid x x_mem y y_mem).trans le
 
-/-- **Some flow passes the tests of a solve**, whatever is stated at the ports and whatever the
-cells do to the fluid, at every tolerance that the grid can follow. It loses no volume. -/
+/-- **Some flow passes the tests of a solve** on every fine grid, whatever is stated at the ports
+and whatever the cells do to the fluid, at every tolerance that the grid can follow. It loses no
+volume. -/
 theorem Grip.exists_tested [DecidableEq σ] {grip : Grip} (suits : grip.Suits device axis)
     (few : {i | (device.port i).Nonempty}.Finite) (closed : ∀ i, IsCompact (device.port i))
     (apart : ∀ i k, i ≠ k → Disjoint (device.port i) (device.port k))
     (through : ∀ i ∈ T, ∃ V ∈ grip.motions device,
-      ∀ k ∈ T, device.entering k V.fst = (Pi.single i 1 : σ → ℝ) k)
-    {g : FluidGrid ℝ} {o : ℝ³} {stated asked P₀ : σ → ℝ} {held₀ : g.shape.Face → ℝ}
-    {drag : g.shape.Sites → ℝ} {push : Fin 3 → g.shape.Sites → ℝ} {δ : ℝ} (δ_nonneg : 0 ≤ δ)
-    (h_pos : ∀ a, 0 < g.h a) (laid : g.IsLaidOver o device axis P₀ held₀)
-    (sheltered : grip = .clings → ∃ a, g.IsSheltered a) (followed : grip.IsFollowed g o δ)
-    (drag_nonneg : ∀ t, 0 ≤ drag t) :
-    ∃ P held U Q, g.IsLaidOver o device axis P held ∧
-      g.IsTested grip o device T stated asked drag push held δ P U Q ∧ g.D *ᵥ U = 0 := by
+      ∀ k ∈ T, device.entering k V.fst = (Pi.single i 1 : σ → ℝ) k) :
+    ∃ δ₀ > 0, ∀ {g : FluidGrid ℝ} {o : ℝ³} {stated asked P₀ : σ → ℝ} {held₀ : g.shape.Face → ℝ}
+      {drag : g.shape.Sites → ℝ} {push : Fin 3 → g.shape.Sites → ℝ} {δ : ℝ}, 0 ≤ δ →
+      (∀ a, 0 < g.h a) → ∑ a, g.h a ≤ δ₀ → g.IsLaidOver o device axis P₀ held₀ →
+      (grip = .clings → ∃ a, g.IsSheltered a) → grip.IsFollowed g o δ → (∀ t, 0 ≤ drag t) →
+        ∃ P held U Q, g.IsLaidOver o device axis P held ∧
+          g.IsTested grip o device T stated asked drag push held δ P U Q ∧ g.D *ᵥ U = 0 := by
   have entered := grip.exists_entering suits through
   let F : Finset σ := few.toFinset ∪ T
   have none (i : σ) (i_notMem : i ∉ F) : device.port i = ∅ :=
     not_nonempty_iff_eq_empty.mp fun some =>
       i_notMem (Finset.mem_union_left _ (by simpa using some))
+  obtain ⟨δ₀, δ₀_pos, brought⟩ := FluidGrid.exists_brings (T := T) none closed apart entered
+  refine ⟨δ₀, δ₀_pos, fun {g o stated asked P₀ held₀ drag push δ} δ_nonneg h_pos h_le laid sheltered
+    followed drag_nonneg => ?_⟩
+  have some := brought laid.toFills h_pos h_le asked
   have room (P : σ → ℝ) : 0 ≤ 1 + ∑ i ∈ T, |P i| :=
     add_nonneg zero_le_one (Finset.sum_nonneg fun i _ => abs_nonneg _)
   have wide (a : Fin 3) : 0 < g.shape.dim a := one_pos.trans (laid.deep a)
   -- it is enough to solve for a resistance
   have solved {M : Matrix g.shape.Face g.shape.Face ℝ} (posDef : M.PosDef)
       (idle : ∀ x, g.carries x = false → ∀ u, (M *ᵥ u) x = u x) :=
-    laid.toFills.exists_flow h_pos none closed apart Finset.subset_union_right entered posDef idle
-      stated asked fun x => g.onFaces grip (push x.1) x
+    laid.toFills.exists_flow h_pos none apart Finset.subset_union_right posDef idle stated some
+      fun x => g.onFaces grip (push x.1) x
   have tested {P : σ → ℝ} {U : g.shape.Face → ℝ} {Q : g.shape.Sites → ℝ}
       (holds : ∀ i ∉ T, P i = stated i) (conserves : g.D *ᵥ U = 0)
       (brings : ∀ i ∈ T, g.inflow o device i U = asked i) :

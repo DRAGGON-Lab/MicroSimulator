@@ -10,15 +10,16 @@ public import Mathlib.Data.Matrix.ColumnRowPartitioned /- fromRows -/
 A solve looks for velocities on the faces and pressures in the sites such that the forces balance
 and no volume is lost. Some ports hold a pressure, and others have to bring in a stated volume and
 take whatever pressure this needs. This module proves that there always is such a flow, on every
-grid that is laid over a device, whatever the cells do to the fluid.
+fine grid that is laid over a device, whatever the cells do to the fluid.
 
 A pressure at a port is to the volume that enters there what the pressure in a site is to the volume
 that gathers in it. So the stated volumes are more rows of the condition that no volume is lost, and
 the unknown pressures of their ports are more pressures. Let `M` be the matrix by which the walls,
 the viscosity, and the cells resist the fluid. It is positive definite, and so the balance `M U + G
 Q = f` has an answer under any such conditions, if there is one velocity at all that meets them.
-Smooth velocities of the device give one. Their means over the faces lose no volume and bring in
-exactly what the velocities do, on a coarse grid as on a fine one, `Fills.inflow_faceMean`.
+Smooth velocities of the device give one, `exists_brings`. They are nothing near the walls, so on a
+fine grid their means over the faces lose no volume and bring in exactly what the velocities do,
+`Fills.inflow_faceMean`.
 -/
 
 @[expose] public section
@@ -54,24 +55,29 @@ namespace FluidGrid
 variable {σ : Type*} [DecidableEq σ] {g : FluidGrid ℝ} {o : ℝ³} {device : Device σ} {T F : Finset σ}
   {P : σ → ℝ} {held : g.shape.Face → ℝ}
 
-/-- **Some velocity on the faces brings in what is asked** and loses no volume, if the device has
-flows that enter through each port of `T` alone, of those in `T`. -/
-theorem Fills.exists_brings (fills : g.Fills o device P held) (h_pos : ∀ a, 0 < g.h a)
-    (none : ∀ i ∉ F, device.port i = ∅) (closed : ∀ i, IsCompact (device.port i))
+/-- **Some velocity on the faces of every fine grid brings in what is asked** and loses no volume,
+if the device has flows that enter through each port of `T` alone, of those in `T`. -/
+theorem exists_brings (none : ∀ i ∉ F, device.port i = ∅) (closed : ∀ i, IsCompact (device.port i))
     (apart : ∀ i k, i ≠ k → Disjoint (device.port i) (device.port k))
     (through : ∀ i ∈ T, ∃ v ∈ device.testFlows.topologicalClosure,
-      ∀ k ∈ T, device.entering k v = (Pi.single i 1 : σ → ℝ) k) (asked : σ → ℝ) :
-    ∃ u : g.shape.Face → ℝ, g.D *ᵥ u = 0 ∧ ∀ k ∈ T, g.inflow o device k u = asked k := by
+      ∀ k ∈ T, device.entering k v = (Pi.single i 1 : σ → ℝ) k) :
+    ∃ δ > 0, ∀ {g : FluidGrid ℝ} {o : ℝ³} {P : σ → ℝ} {held : g.shape.Face → ℝ},
+      g.Fills o device P held → (∀ a, 0 < g.h a) → ∑ a, g.h a ≤ δ → ∀ asked : σ → ℝ,
+        ∃ u : g.shape.Face → ℝ, g.D *ᵥ u = 0 ∧ ∀ k ∈ T, g.inflow o device k u = asked k := by
   have stands (i : σ) : ∃ χ, device.untied.IsTestSolute (Pi.single i 1) χ :=
     (device.untied.exists_isTestSolute F none (fun _ => subset_rfl) closed
       (fun i _ k _ ne => apart i k ne) (Pi.single i 1)).imp fun _ found => found.1
   obtain ⟨n, w, tests, _, _, shared⟩ := device.exists_shares T
+  obtain ⟨δ, δ_pos, stills⟩ := exists_isStillBeside (device := device)
+    (fun j => (tests j).compact) fun j => (tests j).no_slip
+  refine ⟨δ, δ_pos, fun {g o P held} fills h_pos h_le asked => ?_⟩
+  have still := stills g h_le
   let W (j : Fin n) : g.shape.Face → ℝ := g.faceMean o fun a x => w j x a
-  have kept (j : Fin n) : g.D *ᵥ W j = 0 := fills.D_mulVec_faceMean h_pos (tests j)
+  have kept (j : Fin n) : g.D *ᵥ W j = 0 := fills.D_mulVec_faceMean h_pos (tests j) (still j)
   have enters (j : Fin n) (k : σ) :
       g.inflow o device k (W j) = device.entering k (tests j).toMotion.fst := by
     obtain ⟨χ, one⟩ := stands k
-    rw [fills.inflow_faceMean h_pos one (tests j), (tests j).entering_toMotion one]
+    rw [fills.inflow_faceMean h_pos one (tests j) (still j), (tests j).entering_toMotion one]
   have sums {ι : Type} (S : Finset ι) (k : σ) (a : ι → ℝ) (u : ι → g.shape.Face → ℝ) :
       g.inflow o device k (∑ j ∈ S, a j • u j) = ∑ j ∈ S, a j * g.inflow o device k (u j) := by
     classical
@@ -106,22 +112,24 @@ theorem Fills.exists_brings (fills : g.Fills o device P held) (h_pos : ∀ a, 0 
       rw [brings i i_mem k k_mem, Pi.single_eq_of_ne ne.symm, mul_zero])
         fun k_notMem => absurd k_mem k_notMem, brings k k_mem k k_mem, Pi.single_eq_same, mul_one]
 
-/-- **There is a flow that meets all that is stated.** The ports outside of `T` hold the pressures
+omit [DecidableEq σ] in
+/-- **There is a flow that meets all that is stated**, if some velocities bring in what is asked and
+lose no volume. The ports outside of `T` hold the pressures
 `stated`, those of `T` bring in what is `asked` at some pressure, no volume is lost, and the forces
 balance, where `M` resists the fluid and `f` pushes it. -/
 theorem Fills.exists_flow (fills : g.Fills o device P held) (h_pos : ∀ a, 0 < g.h a)
-    (none : ∀ i ∉ F, device.port i = ∅) (closed : ∀ i, IsCompact (device.port i))
+    (none : ∀ i ∉ F, device.port i = ∅)
     (apart : ∀ i k, i ≠ k → Disjoint (device.port i) (device.port k)) (subset : T ⊆ F)
-    (through : ∀ i ∈ T, ∃ v ∈ device.testFlows.topologicalClosure,
-      ∀ k ∈ T, device.entering k v = (Pi.single i 1 : σ → ℝ) k)
     {M : Matrix g.shape.Face g.shape.Face ℝ} (posDef : M.PosDef)
-    (idle : ∀ x, g.carries x = false → ∀ u, (M *ᵥ u) x = u x) (stated asked : σ → ℝ)
+    (idle : ∀ x, g.carries x = false → ∀ u, (M *ᵥ u) x = u x) (stated : σ → ℝ) {asked : σ → ℝ}
+    (some : ∃ u : g.shape.Face → ℝ, g.D *ᵥ u = 0 ∧ ∀ i ∈ T, g.inflow o device i u = asked i)
     (f : g.shape.Face → ℝ) : ∃ P' held' U Q, g.Fills o device P' held' ∧
       (∀ i ∉ T, P' i = stated i) ∧ (∀ x, g.carries x = false → U x = 0) ∧
         (∀ x, g.carries x → (M *ᵥ U + g.G *ᵥ Q) x = g.force 0 held' 0 x + f x) ∧
           g.D *ᵥ U = 0 ∧ ∀ i ∈ T, g.inflow o device i U = asked i := by
+  classical
   have V_pos : 0 < ∏ a, g.h a := Finset.prod_pos fun a _ => h_pos a
-  obtain ⟨u₀, kept, brings⟩ := fills.exists_brings (T := T) h_pos none closed apart through asked
+  obtain ⟨u₀, kept, brings⟩ := some
   obtain ⟨held₀, fills₀, -⟩ := fills.relevel apart none stated
   let R : Matrix T g.shape.Face ℝ := fun i x => g.force 0 (g.atPort o device i) 0 x
   have enters (i : T) (u : g.shape.Face → ℝ) :

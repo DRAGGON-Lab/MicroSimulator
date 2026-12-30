@@ -13,7 +13,7 @@ public import MicroSimulator.Coupling.Corners.LatticeSides /- exists_backs -/
 are answers that pass the tests of all the solves of a step, `Model.exists_solves`, and steps with
 such answers make a record of the method, `Model.isMade_recordOf`.
 
-The flow solve has an answer on every grid that is laid over the device, and one that loses no
+The flow solve has an answer on every fine grid that is laid over the device, and one that loses no
 volume, `Grip.exists_tested`. Where the fluid slips between two plates, the grid has to follow the
 depth: a site has one depth, and this can be near that of the device only if the depth hardly
 changes within a site. The contacts of a step have an answer whatever its length,
@@ -48,7 +48,7 @@ structure IsMesh (model : Model) (g : FluidGrid ℝ) (o : ℝ³)
     (behind : g.FluidSite → Direction → Behind g.FluidSite ℕ) (H : ℝ) : Prop where
   /-- every spacing is positive -/
   h_pos : ∀ a, 0 < g.h a
-  /-- the sites fill the device, whatever its ports hold -/
+  /-- the sites fill the device up to its walls, whatever its ports hold -/
   laid : ∃ P held, g.IsLaidOver o model.device model.environment.device.portAxes P held
   /-- there are walls near each other where the fluid clings to them -/
   sheltered : model.grip = .clings → ∃ a, g.IsSheltered a ∧ (g.shape.dim a + 1) * g.h a ≤ H
@@ -56,6 +56,23 @@ structure IsMesh (model : Model) (g : FluidGrid ℝ) (o : ℝ³)
   backs : g.Backs o model.device behind
   /-- a side between two sites is seen from both -/
   back : ∀ i j d, behind i d = .site j → behind j (d.1, !d.2) = .site i
+
+/-- **The sites of a fine mesh leave out little of the device.** -/
+theorem exists_rest_le (bounded : Bornology.IsBounded model.device.Ω) {d : ℝ} (d_pos : 0 < d) :
+    ∃ δ > 0, ∀ {g : FluidGrid ℝ} {o : ℝ³}
+      {behind : g.FluidSite → Direction → Behind g.FluidSite ℕ} {H : ℝ},
+      IsMesh model g o behind H → ∑ a, g.h a ≤ δ →
+        MeasureTheory.volume.real (model.device.Ω \ g.filled o) ≤ d := by
+  obtain ⟨δ, δ_pos, few⟩ := FluidGrid.exists_volume_near_wall_le bounded d_pos
+  refine ⟨δ, δ_pos, fun {g o behind H} mesh h_le => le_trans ?_ (few g h_le)⟩
+  obtain ⟨P, held, laid⟩ := mesh.laid
+  refine ENNReal.toReal_mono ((MeasureTheory.measure_mono inter_subset_left).trans_lt
+    bounded.measure_lt_top).ne (MeasureTheory.measure_mono_ae ?_)
+  have either := (MeasureTheory.ae_restrict_iff' model.device.open_Ω.measurableSet).mp
+    laid.toFills.ae_mem_tile_or_near
+  filter_upwards [either] with x either x_mem
+  refine ⟨x_mem.1, (either x_mem.1).resolve_left fun ⟨t, fluid, inside⟩ => x_mem.2 ?_⟩
+  exact mem_iUnion.mpr ⟨⟨t, fluid⟩, inside⟩
 
 /-- Two sites of a mesh share one side. -/
 theorem IsMesh.once {H : ℝ} (mesh : IsMesh model g o behind H) (i j : g.FluidSite)
@@ -291,30 +308,35 @@ structure GridMove.Solves (e : GridMove start g) (x : GridState start g) (o : �
   small : ∀ k i, |e.c k i - Δt * (e.grid k).limitedRate (rule.values behind (e.c k)) (e.c k) 0 i -
     e.feeds x o behind Δt n k i| ≤ Δt * δ
 
-/-- **There is a move from every state** whose cells drag and push by at most `A`, on a mesh that
-follows the depth of the device, if the step is short. -/
-theorem exists_solves (sound : model.isSound) (covered : model.isCovered) (crowd : ¬ model.isLone)
-    (within : ∃ limits : model.Limits, start ∈ statesInRange limits) {H A δ Δt : ℝ}
-    (mesh : IsMesh model g o behind H) (δ_pos : 0 < δ) (followed : model.grip.IsFollowed g o δ)
-    (Δt_pos : 0 < Δt) (short : IsBriefOn model g o behind A δ Δt) (x : GridState start g)
-    (kept : ∀ t, (x.seen o).dragOf 0 t ∈ Icc 0 A ∧ ∀ a, |(x.seen o).pushOf 0 a t| ≤ A) (n : ℕ)
-    (rule : FaceRule) : ∃ e : GridMove start g, e.Solves x o behind rule δ Δt n := by
+/-- **There is a move from every state** whose cells drag and push by at most `A`, on a fine mesh
+that follows the depth of the device, if the step is short. -/
+theorem exists_solves (sound : model.isSound) (covered : model.isCovered) (crowd : ¬ model.isLone) :
+    ∃ δ₀ > 0, ∀ {start : model.State} {g : FluidGrid ℝ} {o : ℝ³}
+      {behind : g.FluidSite → Direction → Behind g.FluidSite ℕ} {H A δ Δt : ℝ},
+      (∃ limits : model.Limits, start ∈ statesInRange limits) → IsMesh model g o behind H →
+      ∑ a, g.h a ≤ δ₀ → 0 < δ → model.grip.IsFollowed g o δ → 0 < Δt →
+      IsBriefOn model g o behind A δ Δt → ∀ x : GridState start g,
+      (∀ t, (x.seen o).dragOf 0 t ∈ Icc 0 A ∧ ∀ a, |(x.seen o).pushOf 0 a t| ≤ A) →
+        ∀ (n : ℕ) (rule : FaceRule), ∃ e : GridMove start g, e.Solves x o behind rule δ Δt n := by
   have opens := opensApart_of_isSound sound
   have faces := faces_of_isSound sound crowd
   have fit := isFit_device opens faces
+  obtain ⟨δ₀, δ₀_pos, answers⟩ := Grip.exists_tested (T := model.stating)
+    (suits_device opens faces) finite_ports model.isCompact_port
+      (fun _ _ ne => disjoint_ports sound ne) fun i i_mem => by
+        obtain ⟨W, enters⟩ := admits_of_hasWays opens (hasWays_of_isCovered covered) i_mem
+        exact ⟨W.1, free_subset_motions W.2, enters⟩
+  refine ⟨δ₀, δ₀_pos, fun {start g o behind H A δ Δt} within mesh h_le δ_pos followed Δt_pos short x
+    kept n rule => ?_⟩
   have h_pos := mesh.h_pos
   have V_pos : 0 < ∏ a, g.h a := Finset.prod_pos fun a _ => h_pos a
   obtain ⟨P₀, held₀, laid₀⟩ := mesh.laid
-  obtain ⟨P, held, U, Q, laid, tested, kept_volume⟩ := Grip.exists_tested (T := model.stating)
-    (suits_device opens faces) finite_ports model.isCompact_port
-      (fun _ _ ne => disjoint_ports sound ne) (fun i i_mem => by
-        obtain ⟨W, enters⟩ := admits_of_hasWays opens (hasWays_of_isCovered covered) i_mem
-        exact ⟨W.1, free_subset_motions W.2, enters⟩) (stated :=
-          ((model.environment.viscosity : ℚ) : ℝ)⁻¹ •
-            heldAt (model.statement (start.t + n * Δt)).1)
-        (asked := broughtAt (model.statement (start.t + n * Δt)).1) (push := (x.seen o).pushOf 0)
-        δ_pos.le h_pos laid₀ (fun clings => (mesh.sheltered clings).imp fun _ both => both.1)
-          followed fun t => (kept t).1.1
+  obtain ⟨P, held, U, Q, laid, tested, kept_volume⟩ := answers
+    (stated := ((model.environment.viscosity : ℚ) : ℝ)⁻¹ •
+      heldAt (model.statement (start.t + n * Δt)).1)
+    (asked := broughtAt (model.statement (start.t + n * Δt)).1) (push := (x.seen o).pushOf 0)
+    δ_pos.le h_pos h_le laid₀ (fun clings => (mesh.sheltered clings).imp fun _ both => both.1)
+      followed fun t => (kept t).1.1
   obtain ⟨Z', moves⟩ := exists_isStep δ_pos.le (((x.seen o).hear 0, x.Z) : Sensed start)
     (fun c => g.siteRead ((x.seen o).p 0 c) U) Δt_pos
   have ρ_pos : (0 : ℝ) < (model.degradationRadius : ℚ) :=

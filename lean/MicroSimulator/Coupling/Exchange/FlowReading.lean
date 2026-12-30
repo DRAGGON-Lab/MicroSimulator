@@ -275,7 +275,8 @@ velocity, and how near that is to the flow. -/
 private theorem norm_siteRead_sub_le (h_pos : ∀ a, 0 < g.h a)
     (bounded : Bornology.IsBounded device.Ω) {P : σ → ℝ} {held : g.shape.Face → ℝ}
     (laid : g.IsLaidOver o device axis P held) {φ : ℝ³ → ℝ³} (test : device.IsTestVelocity φ)
-    (W_nonneg : 0 ≤ W) (w_le : ∀ x, kernel.w rod x ≤ W) (δ_nonneg : 0 ≤ δ) (δ_le_one : δ ≤ 1)
+    (still : g.IsStillBeside device φ) (W_nonneg : 0 ≤ W) (w_le : ∀ x, kernel.w rod x ≤ W)
+    (δ_nonneg : 0 ≤ δ) (δ_le_one : δ ≤ 1)
     (weighs : g.Weighs o device (kernel.w rod) δ p) {A η : ℝ} (φ_le : ∀ x, ‖φ x‖ ≤ A)
     (η_nonneg : 0 ≤ η) (η_le : η ≤ 1 / 2)
     (steady : ∀ x y, dist x y ≤ ∑ a, g.h a → ‖φ x - φ y‖ ≤ η) {U : g.shape.Face → ℝ} {c r : ℝ}
@@ -303,7 +304,7 @@ private theorem norm_siteRead_sub_le (h_pos : ∀ a, 0 < g.h a)
     have part (y z : ℝ³) (close : dist y z ≤ ∑ a, g.h a) : |φ y b.1 - φ z b.1| ≤ η :=
       (PiLp.norm_apply_le (φ y - φ z) b.1).trans (steady y z close)
     have first := abs_faceMean_sub_le (A₀ := A) isClosed_closure.measurableSet
-      (laid.meets h_pos fun _ => test.eq_zero)
+      (laid.meets h_pos still)
       (fun a => (by fun_prop : Continuous fun x => φ x a).continuousOn)
       (fun a x _ => (PiLp.norm_apply_le (φ x) a).trans (φ_le x)) i b (ω := η) fun θ _ =>
         part _ _ (dist_le_of_mem_closure_tile h_pos (placeIn_mem_closure_tile h_pos i.1 θ)
@@ -379,6 +380,7 @@ theorem exists_norm_siteRead_sub_le (bounded : Bornology.IsBounded device.Ω)
       (by positivity)).trans_eq ?_
     field_simp
   obtain ⟨A, A_nonneg, φ_le⟩ := family.bounded
+  obtain ⟨δ₀, δ₀_pos, φ_still⟩ := family.exists_isStillBeside
   obtain ⟨δ₁, δ₁_pos, φ_steady⟩ := family.steady η η_pos
   let C : ℝ := (v + W) * (A + 1)
   have C_nonneg : 0 ≤ C := by positivity
@@ -388,14 +390,16 @@ theorem exists_norm_siteRead_sub_le (bounded : Bornology.IsBounded device.Ω)
     refine (mul_le_mul_of_nonneg_right (by linarith : C ≤ C + 1) δ₂_pos.le).trans_eq ?_
     simp only [δ₂]
     field_simp
-  refine ⟨min δ₁ (min δ₂ 1), by positivity, fun φ φ_mem test {g o P held} h_pos h_le laid kernel
-    rod p w_le weighs U u => ?_⟩
-  refine (norm_siteRead_sub_le h_pos bounded laid test W_nonneg w_le (by positivity)
+  refine ⟨min (min δ₀ δ₁) (min δ₂ 1), by positivity, fun φ φ_mem test {g o P held} h_pos h_le laid
+    kernel rod p w_le weighs U u => ?_⟩
+  refine (norm_siteRead_sub_le h_pos bounded laid test (φ_still φ φ_mem g
+    (h_le.trans ((min_le_left _ _).trans (min_le_left _ _)))) W_nonneg w_le (by positivity)
     ((min_le_right _ _).trans (min_le_right _ _)) weighs (φ_le φ φ_mem) η_pos.le (min_le_left _ _)
-    (fun x y close => φ_steady φ φ_mem x y (close.trans (h_le.trans (min_le_left _ _)))) le_rfl
-    le_rfl).trans ?_
-  have first : min δ₁ (min δ₂ 1) * C ≤ ε / 6 := (mul_comm _ _).trans_le ((mul_le_mul_of_nonneg_left
-    ((min_le_right _ _).trans (min_le_left _ _)) C_nonneg).trans δ₂_small)
+    (fun x y close => φ_steady φ φ_mem x y (close.trans (h_le.trans
+      ((min_le_left _ _).trans (min_le_right _ _))))) le_rfl le_rfl).trans ?_
+  have first : min (min δ₀ δ₁) (min δ₂ 1) * C ≤ ε / 6 := (mul_comm _ _).trans_le
+    ((mul_le_mul_of_nonneg_left ((min_le_right _ _).trans (min_le_left _ _)) C_nonneg).trans
+      δ₂_small)
   set c := √((∏ a, g.h a) * ∑ x, (U x - g.faceMean o (fun a x => φ x a) x) ^ 2)
   set r := ‖u - test.toMotion.fst‖
   have c_nonneg : 0 ≤ c := Real.sqrt_nonneg _

@@ -690,7 +690,8 @@ theorem exists_runs_near (hearing : Hearing cells) (apart : device.reservoirs.Ar
         cells.IsRun axis g o held p lag H G R₀ d Δt N fed U Q Z hear →
           hearing.IsRun g o behind α D₁ top d Λ θ Δt N U Z hear w m lam c grid D extra ℓ b over →
             d ≤ ρ → κ → ∀ n < N, (∀ i ≤ n, ‖Z i - cells.z (i * Δt)‖ ≤ cells.r) → ∀ {ψ : ℝ³ → ℝ³}
-            (test : device.IsTestVelocity ψ) {A Y : ℝ}, (∀ x, ‖ψ x‖ ≤ A) →
+            (test : device.IsTestVelocity ψ), g.IsStillBeside device ψ → ∀ {A Y : ℝ},
+            (∀ x, ‖ψ x‖ ≤ A) →
             (∏ a, g.h a) * ∑ x, (U n x - g.faceMean o (fun a x => ψ x a) x) ^ 2 ≤ Y →
             ∀ j ∈ device.reservoirs.held, |device.reservoirs.renewal j +
               g.passesOnto device.reservoirs.behind behind (U n) j / device.reservoirs.size j -
@@ -700,11 +701,11 @@ theorem exists_runs_near (hearing : Hearing cells) (apart : device.reservoirs.Ar
   obtain ⟨P, P_nonneg, ρ, ρ_pos, spill⟩ :=
     Device.exists_overflow_near apart few closed bounded
   refine ⟨P, P_nonneg, ρ, ρ_pos, fun {axis g o held p behind lag H G R₀ α D₁ top d Λ θ Δt N fed U Q
-    Z hear w m lam c grid D extra ℓ b over} run sound d_le k n n_lt near {ψ} test {A Y} pace_le pace
-      j j_mem => ?_⟩
+    Z hear w m lam c grid D extra ℓ b over} run sound d_le k n n_lt near {ψ} test still {A Y}
+      pace_le pace j j_mem => ?_⟩
   obtain ⟨P', laid, -⟩ := run.laid n n_lt.le
   refine (spill run.h_pos (run.h_le.trans d_le) laid sound.backs
-    (sound.carries n n_lt near k).laid.back (run.idle n n_lt) test pace_le pace
+    (sound.carries n n_lt near k).laid.back (run.idle n n_lt) test still pace_le pace
       (cells.u (n * Δt)).fst j j_mem).trans (mul_le_mul_of_nonneg_left ?_ P_nonneg)
   have leaks : (∏ a, g.h a) * ∑ i : g.FluidSite, |g.D.mulVec (U n) i| ≤ d := by
     refine (mul_le_mul_of_nonneg_left ?_ (Finset.prod_nonneg fun a _ => (run.h_pos a).le)).trans

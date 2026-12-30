@@ -102,7 +102,8 @@ solves of a step have answers, `Model.exists_solves`. `GridMethod` goes from ste
 event to event. It shows that the solves are good, that the method ends, on every fine mesh with
 steps that are short beside it, and that wherever it ends is near the model. This holds for every
 document that passes the check, `everyValidModelIsComputedOnGrids`. All of this is about grids that
-fill the device, as those of a run do, `Model.IsRunBy`. No grid fills one with a round body in it.
+fill the device up to its walls, as those of a run do, `Model.IsRunBy`. They may follow a round body
+by stairs.
 
 All of these theorems ask that almost all histories of the document be clean. `Clean` proves it of
 documents whose cells only grow and divide, for all ends but countably many. For them the

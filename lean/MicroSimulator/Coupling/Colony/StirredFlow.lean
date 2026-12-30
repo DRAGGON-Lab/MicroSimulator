@@ -1065,7 +1065,9 @@ private theorem exists_lagged_errors (cells : Stirring J E F device kernel T)
   have Lν : 0 ≤ cells.L * ν := by positivity
   obtain ⟨δ₁, δ₁_pos, Φ, family, near_flow⟩ := forgets (ν ^ 2) (by positivity)
   obtain ⟨δ₂, δ₂_pos, steady⟩ := exists_steady (cells := cells) bounded T_nonneg ν_pos
-  obtain ⟨δ₃, δ₃_pos, even⟩ := family.steady 1 one_pos
+  obtain ⟨δ₄, δ₄_pos, even⟩ := family.steady 1 one_pos
+  obtain ⟨δ₅, δ₅_pos, stills⟩ := family.exists_isStillBeside
+  let δ₃ : ℝ := min δ₄ δ₅
   refine ⟨min (min ν δ₃) (min δ₁ (δ₂ / (lag + 1))), by positivity, Φ, family,
     fun {g o held p R d Δt N fed U Q Z hear} d_le run => ?_⟩
   have d_le_ν : d ≤ ν := d_le.trans ((min_le_left _ _).trans (min_le_left _ _))
@@ -1236,8 +1238,10 @@ private theorem exists_lagged_errors (cells : Stirring J E F device kernel T)
                 (run.leaks n n_lt)
     obtain ⟨test, test_near⟩ := φ_test n n_lt
     have means : V * ∑ x, v n x ^ 2 ≤ v₀ ^ 2 := by
-      have own := (laid n n_lt.le).sum_sq_faceMean_le h_pos bounded test fun x y close =>
-        even _ (φ_mem n n_lt) x y (close.trans (h_le.trans d_le₃))
+      have own := (laid n n_lt.le).sum_sq_faceMean_le h_pos bounded test
+        (stills _ (φ_mem n n_lt) g (h_le.trans (d_le₃.trans (min_le_right _ _))))
+        fun x y close => even _ (φ_mem n n_lt) x y
+          (close.trans (h_le.trans (d_le₃.trans (min_le_left _ _))))
       have size : ‖test.toMotion.fst‖ ≤ D + 1 := by
         have one := norm_le_norm_sub_add test.toMotion.fst (device.inFluid (cells.u (n * Δt)).fst)
         have two := (Device.norm_inFluid_le (cells.u (n * Δt)).fst).trans

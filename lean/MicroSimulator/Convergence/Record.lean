@@ -335,7 +335,7 @@ structure IsRunBy {start : model.State} {g : FluidGrid ℝ} (record : Record sta
   /-- and where no site has more than the one it comes from, what is in this -/
   peaks : ∀ n < record.N, ∀ k i, (∀ j, record.c (n + 1) k j ≤ record.c (n + 1) k i) →
     ∀ j, record.φ n k i j = record.c (n + 1) k i
-  /-- the sites fill the device -/
+  /-- the sites fill the device but for little -/
   rest : MeasureTheory.volume.real (model.device.Ω \ g.filled o) ≤ d
   /-- the ports without a reservoir have nearly the levels that go with what the solve brings in
   through them -/

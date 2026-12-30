@@ -631,7 +631,7 @@ theorem closedBox_isLaidOver : closedBox.IsLaidOver 0 sealed nofun nofun 0 where
       · simp [b, first, low.le, first.le]
       · simp only [b, first, ite_false, Fin.val_one, Nat.cast_one]
         exact ⟨not_lt.mp first, high.le.trans (by norm_num)⟩
-    refine ⟨(b 0, b 1, b 2), rfl, ?_⟩
+    refine .inl ⟨(b 0, b 1, b 2), rfl, ?_⟩
     have same (i : Fin 3) : Lattice.coordinate (nx := 2) (ny := 2) (nz := 2) (b 0, b 1, b 2) i =
         b i := by fin_cases i <;> rfl
     let θ (i : Fin 3) : unitInterval := ⟨x i - (b i : ℕ), by linarith [(near i).1],
@@ -642,20 +642,7 @@ theorem closedBox_isLaidOver : closedBox.IsLaidOver 0 sealed nofun nofun 0 where
     have own := same i
     simp only [closedBox, FluidGrid.around] at own ⊢
     simp [placeIn, own, θ]
-  closed t d _ idle θ := by
-    have ends : ∀ t d, closedBox.carries (closedBox.sideOf t d) = false →
-        Lattice.coordinate (closedBox.sideOf t d).2 d.1 = 0 ∨
-          Lattice.coordinate (closedBox.sideOf t d).2 d.1 = 2 := by decide
-    have value : closedBox.onFace 0 (closedBox.sideOf t d) θ d.1 =
-        Lattice.coordinate (closedBox.sideOf t d).2 d.1 := by
-      have own : Function.update θ (closedBox.sideOf t d).1 0 d.1 = 0 := Function.update_self ..
-      change (0 : ℝ) + (Lattice.coordinate (closedBox.sideOf t d).2 d.1 +
-        (Function.update θ (closedBox.sideOf t d).1 0 d.1 : ℝ)) * 1 = _
-      rw [own]
-      simp
-    refine mem_wall (closedBox_onFace _ θ) d.1 ?_
-    rw [value]
-    exact (ends t d idle).imp (fun zero => by simp [zero]) fun two => by simp [two]
+  closed _ _ _ _ θ := closedBox_isNearWall _ θ
   beside x _ _ _ _ _ θ := closedBox_isNearWall x θ
   rim x _ _ _ _ := .inl (closedBox_isNearWall x)
   port x up carries edge := by

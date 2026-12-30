@@ -139,6 +139,7 @@ private theorem passesOnto_eq_sum (backs : g.Backs o device behind)
 
 /-- They carry the integral of its divergence over the sites. -/
 private theorem passesOnto_eq_integral {R : ℝ³ → ℝ³} (test : device.IsTestFlux R)
+    (still : g.IsStillBeside device R)
     (laid : g.IsLaidOver o device axis P held) (h_pos : ∀ a, 0 < g.h a)
     (backs : g.Backs o device behind)
     (back : ∀ i j d, behind i d = .site j → behind j (d.1, !d.2) = .site i) {j : ℕ}
@@ -151,7 +152,7 @@ private theorem passesOnto_eq_integral {R : ℝ³ → ℝ³} (test : device.IsTe
     FluidGrid.integral_filled h_pos integrable]
   refine Finset.sum_congr rfl fun i _ => ?_
   rw [laid.D_mulVec_faceMean_apply h_pos (test.smooth.of_le (by simp)) test.compact
-      (fun _ => test.eq_zero) i.2,
+      still i.2,
     ← FluidGrid.siteMean_eq h_pos _ test.continuous_div, FluidGrid.siteMean, setAverage_eq,
     FluidGrid.volume_tile h_pos, smul_eq_mul,
     mul_inv_cancel_left₀ (Finset.prod_pos fun a _ => h_pos a).ne']
@@ -159,8 +160,9 @@ private theorem passesOnto_eq_integral {R : ℝ³ → ℝ³} (test : device.IsTe
 /-- **A smooth flux passes a reservoir on a grid** as it does in the model, up to what the sites
 leave out. -/
 theorem IsTestFlux.abs_passes_sub_le {Q : ℝ³ → ℝ³} (test : device.IsTestFlux Q)
-    (bounded : Bornology.IsBounded device.Ω) (laid : g.IsLaidOver o device axis P held)
-    (h_pos : ∀ a, 0 < g.h a) (backs : g.Backs o device behind)
+    (still : g.IsStillBeside device Q) (bounded : Bornology.IsBounded device.Ω)
+    (laid : g.IsLaidOver o device axis P held) (h_pos : ∀ a, 0 < g.h a)
+    (backs : g.Backs o device behind)
     (back : ∀ i j d, behind i d = .site j → behind j (d.1, !d.2) = .site i) {j : ℕ} {χ : ℝ³ → ℝ}
     (plug : device.IsPlug j χ) {K : ℝ}
     (K_le : ∀ x ∈ device.Ω, |χ x * div Q x + ⟪∇ χ x, Q x⟫| ≤ K) :
@@ -192,7 +194,9 @@ theorem IsTestFlux.abs_passes_sub_le {Q : ℝ³ → ℝ³} (test : device.IsTest
     rw [plug.passes_eq, setIntegral_sdiff FluidGrid.measurableSet_filled integrable
       (FluidGrid.filled_subset laid.inside)]
     simp only [div_eq]
-  rw [same, passesOnto_eq_integral R_test laid h_pos backs back none, rest]
+  rw [same, passesOnto_eq_integral R_test
+    (still.smul (plug.test.smooth.differentiable (by simp)) (test.smooth.differentiable (by simp)))
+      laid h_pos backs back none, rest]
   exact norm_setIntegral_le_of_norm_le_const (f := div fun x => χ x • Q x)
     ((measure_mono sdiff_subset).trans_lt bounded.measure_lt_top) fun x x_mem => by
       rw [div_eq]
@@ -262,7 +266,8 @@ theorem IsPlug.abs_passesOnto_sub_le {j : ℕ} {χ : ℝ³ → ℝ} (plug : devi
     (stands : ∀ p, ∀ x ∈ device.port p, ∀ y, dist y x ≤ ∑ a, g.h a →
       χ y = if device.reservoirs.behind p = some j then 1 else 0)
     {U : g.shape.Face → ℝ} (idle : ∀ x, g.carries x = false → U x = 0) {ψ : ℝ³ → ℝ³}
-    (test : device.IsTestVelocity ψ) {A Y : ℝ} (pace_le : ∀ x, ‖ψ x‖ ≤ A)
+    (test : device.IsTestVelocity ψ) (still : g.IsStillBeside device ψ) {A Y : ℝ}
+    (pace_le : ∀ x, ‖ψ x‖ ≤ A)
     (pace : (∏ a, g.h a) * ∑ x, (U x - g.faceMean o (fun a x => ψ x a) x) ^ 2 ≤ Y) :
     |g.passesOnto device.reservoirs.behind behind U j -
         ⟪(device.plug j).snd, test.toMotion.fst⟫| ≤
@@ -276,7 +281,7 @@ theorem IsPlug.abs_passesOnto_sub_le {j : ℕ} {χ : ℝ³ → ℝ} (plug : devi
   have Ψ_idle := faceMean_idle (g := g) (o := o) ψ
   have e_idle (x) (none : g.carries x = false) : e x = 0 := by
     simp only [e, idle x none, Ψ, Ψ_idle x none, sub_zero]
-  have smooth := test.isTestFlux.abs_passes_sub_le bounded laid h_pos backs back plug
+  have smooth := test.isTestFlux.abs_passes_sub_le still bounded laid h_pos backs back plug
     (K := L * A) fun x x_mem => by
       rw [test.incompressible x x_mem, mul_zero, zero_add]
       exact (abs_real_inner_le_norm _ _).trans
@@ -295,7 +300,7 @@ theorem IsPlug.abs_passesOnto_sub_le {j : ℕ} {χ : ℝ³ → ℝ} (plug : devi
       split_ifs <;> simp
   have leaks (i : g.FluidSite) : ∑ d, g.sideVelocity e i d / g.h d.1 = (g.D *ᵥ U) i := by
     rw [FluidGrid.sum_sideVelocity_div e_idle, show e = U - Ψ from rfl, mulVec_sub,
-      laid.D_mulVec_faceMean h_pos test, sub_zero]
+      laid.D_mulVec_faceMean h_pos test still, sub_zero]
   simp only [leaks] at crossing
   -- the plug changes little from one site to the next
   have across (i : g.FluidSite) (d : Direction) : |acrossSide behind (fun i => χ (g.centerOf o i))
@@ -389,7 +394,8 @@ theorem exists_overflow_near (apart : device.reservoirs.AreApart)
         ∑ a, g.h a ≤ ρ → g.IsLaidOver o device axis P held → g.Backs o device behind →
         (∀ i j d, behind i d = .site j → behind j (d.1, !d.2) = .site i) →
         ∀ {U : g.shape.Face → ℝ}, (∀ x, g.carries x = false → U x = 0) → ∀ {ψ : ℝ³ → ℝ³}
-          (test : device.IsTestVelocity ψ) {A Y : ℝ}, (∀ x, ‖ψ x‖ ≤ A) →
+          (test : device.IsTestVelocity ψ), g.IsStillBeside device ψ → ∀ {A Y : ℝ},
+          (∀ x, ‖ψ x‖ ≤ A) →
           (∏ a, g.h a) * ∑ x, (U x - g.faceMean o (fun a x => ψ x a) x) ^ 2 ≤ Y →
           ∀ u : Lp ℝ³ 2 device.volume, ∀ j ∈ device.reservoirs.held,
             |device.reservoirs.renewal j + g.passesOnto device.reservoirs.behind behind U j /
@@ -402,12 +408,12 @@ theorem exists_overflow_near (apart : device.reservoirs.AreApart)
     ∑ j ∈ device.reservoirs.held, ‖(device.plug j).snd‖
   let I : ℝ := ∑ j ∈ device.reservoirs.held, (device.reservoirs.size j : ℝ)⁻¹
   refine ⟨I * B, by positivity, ρ / 2, by positivity, fun {g o axis P held behind} h_pos h_le laid
-    backs back {U} idle {ψ} test {A Y} pace_le pace u j j_mem => ?_⟩
+    backs back {U} idle {ψ} test still {A Y} pace_le pace u j j_mem => ?_⟩
   obtain ⟨χ, plug, χ_le, slope_le, steady, stands⟩ := plugs j j_mem
   have size_pos : 0 < (device.reservoirs.size j : ℝ) :=
     NNReal.coe_pos.mpr (device.reservoirs.size_pos j j_mem)
   have near := plug.abs_passesOnto_sub_le χ_le slope_le L_nonneg steady bounded laid h_pos backs
-    back (fun p x x_mem y close => stands p x x_mem y (by linarith)) idle test pace_le pace
+    back (fun p x x_mem y close => stands p x x_mem y (by linarith)) idle test still pace_le pace
   have cut : ⟪(device.plug j).snd, device.inFluid u⟫ = ⟪(device.plug j).snd, u⟫ := by
     rw [← inner_inFluid, inFluid_eq_self]
     refine ae_add_measure_iff.mpr ⟨?_, ?_⟩

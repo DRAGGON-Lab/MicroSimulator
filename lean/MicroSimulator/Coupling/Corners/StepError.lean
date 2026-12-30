@@ -162,7 +162,8 @@ volume. What the grid carries of the mean flux into the reservoirs is off by `ζ
 course changes there by `μ`. -/
 theorem sqError_le (apart : device.reservoirs.AreApart)
     (bounded : Bornology.IsBounded device.Ω) (laid : g.IsLaidOver o device axis P held)
-    (h_pos : ∀ a, 0 < g.h a) (backs : g.Backs o device behind) (later : t₀ < t₁)
+    (h_pos : ∀ a, 0 < g.h a) (backs : g.Backs o device behind)
+    (flux_still : g.IsStillBeside device (course.fluxOver t₀ t₁)) (later : t₀ < t₁)
     (short : t₁ - t₀ ≤ 1 / 32)
     (fine : g.IsFineFor device (portLevel device.reservoirs.behind level fun j =>
       course.value t₁ (device.reservoirs.mouth j)) 𝒟 (course.value t₁) ψ (course.fluxOver t₀ t₁)
@@ -223,8 +224,8 @@ theorem sqError_le (apart : device.reservoirs.AreApart)
   have smooth : ContDiff ℝ 1 (course.value t₁) :=
     (course.exists_test_value t₁).choose.smooth.of_le (by simp)
   have flux := course.isTestFlux_fluxOver t₀ t₁
-  have base := course.sqError_step_le apart laid h_pos backs laid' α_pos D_ge lam_nonneg later short
-    δ_nonneg conserves C₀_nonneg short' passed exchanged step
+  have base := course.sqError_step_le apart laid h_pos backs laid' α_pos D_ge lam_nonneg flux_still
+    later short δ_nonneg conserves C₀_nonneg short' passed exchanged step
   have sides := FluidGrid.sum_sideDefect_sq_le laid bounded h_pos backs fine τ_le continuous_𝒟
     smooth continuous_ψ flux.smooth.continuous (fun i d => α_pos.le.trans (D_ge i d)) D_le D_near U
       still

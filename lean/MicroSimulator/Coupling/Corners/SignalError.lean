@@ -379,16 +379,19 @@ theorem IsDrivenSignal.exists_error_le {device : Device σ} {axis : σ → Fin 3
     ((isCompact_Icc (a := 0) (b := T)).uniformContinuousOn_of_continuous
       course.continuous_state.continuousOn) s s_pos
   obtain ⟨δ₆, δ₆_pos, mouths_steady⟩ := course.exists_steady_mouths apart bounded s_pos
+  obtain ⟨δ₈, δ₈_pos, flux_still⟩ := course.exists_isStillBeside_fluxOver
   let δ₅ : ℝ := min (min (1 / 32) (1 / (8 * (C₀ + 1)))) δ₆
   have δ₅_pos : 0 < δ₅ := by positivity
-  refine ⟨min (min (min δ₁ δ₅) (min δ₂ (min δ₃ δ₄))) δ₇, by positivity,
+  refine ⟨min (min (min δ₁ δ₅) (min δ₂ (min δ₃ δ₄))) (min δ₇ δ₈), by positivity,
     fun {g o P held behind Δt N} h_pos h_le laid rest_le backs Δt_pos Δt_le ends => ?_⟩
-  have Δt_le₇ := Δt_le.trans (min_le_right _ _)
+  have Δt_le₇ := Δt_le.trans ((min_le_right _ _).trans (min_le_left _ _))
+  have h_le₈ := h_le.trans ((min_le_right _ _).trans (min_le_right _ _))
   replace h_le := h_le.trans (min_le_left _ _)
   replace rest_le := rest_le.trans (min_le_left _ _)
   replace Δt_le := Δt_le.trans (min_le_left _ _)
   have h_le₁ := h_le.trans ((min_le_left _ _).trans (min_le_left _ _))
   have Δt_le₅ : Δt ≤ δ₅ := Δt_le.trans ((min_le_left _ _).trans (min_le_right _ _))
+  have h_le₆ := h_le.trans ((min_le_left _ _).trans ((min_le_right _ _).trans (min_le_right _ _)))
   have rest_le₆ := rest_le.trans ((min_le_left _ _).trans ((min_le_right _ _).trans
     (min_le_right _ _)))
   have shorter : Δt ≤ 1 / 32 := Δt_le₅.trans ((min_le_left _ _).trans (min_le_left _ _))
@@ -483,10 +486,10 @@ theorem IsDrivenSignal.exists_error_le {device : Device σ} {axis : σ → Fin 3
       fun x x_mem => ⟨n_mem, x_mem⟩
   have grid_fine := fine h_pos h_le₁ _ n_mem _ next_mem _ _ later ψ ψ_mem
   rw [near.at_level _ next_mem] at grid_fine
-  obtain ⟨passed, changed⟩ := mouths_steady laid h_pos backs carrying.laid.back rest_le₆ _ _ later
-    (step_eq.trans_le (Δt_le₅.trans (min_le_right _ _)))
-  have error := course.sqError_le (X := X) apart bounded laid h_pos backs later
-    (by rwa [step_eq]) grid_fine s_le_one continuous_𝒟 test.smooth.continuous
+  obtain ⟨passed, changed⟩ := mouths_steady laid h_pos h_le₆ backs carrying.laid.back rest_le₆ _ _
+    later (step_eq.trans_le (Δt_le₅.trans (min_le_right _ _)))
+  have error := course.sqError_le (X := X) apart bounded laid h_pos backs (flux_still g h_le₈ _ _)
+    later (by rwa [step_eq]) grid_fine s_le_one continuous_𝒟 test.smooth.continuous
     (briefly signal.drive_square) (briefly (course.memLp_drive T)) carrying.laid α_pos
     carrying.least carrying.most carrying.lam_nonneg zero_le_one carrying.conserves carrying.near
     carrying.still C₀_nonneg (by rwa [step_eq]) between (by rwa [step_eq]) (by rwa [step_eq]) extra

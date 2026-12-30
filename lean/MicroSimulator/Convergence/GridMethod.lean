@@ -36,9 +36,8 @@ there.
 The faces between sites carry the concentration upwind of them or what the limiter of van Leer makes
 of it, by the `FaceRule` that the method is given. All of this holds for both.
 
-A mesh fills the device, `Model.IsMesh`, and so all walls of the fluid lie along the axes. No mesh
-fills a device with a round body in it, such as a pillar. Of a document with one the theorem says
-nothing.
+A mesh fills the device but for places near a wall, `Model.IsMesh`, so it may follow a round body,
+such as a pillar, by stairs.
 -/
 
 @[expose] public section
@@ -399,13 +398,15 @@ theorem Leg.exists_isMade (inRange : ∃ reach, InRange limits reach start)
   obtain ⟨_, close⟩ := id inRange
   obtain ⟨R₁, A, near⟩ := Leg.exists_near sound covered close T_pos draws (lag := lag) (G := G)
     (D₁ := D₁) H_pos α_pos
+  obtain ⟨δ₀, δ₀_pos, answers⟩ := exists_solves sound covered crowd
   refine ⟨A, ?_⟩
   filter_upwards [sounds (max R₀ R₁) (le_max_left _ _), (near (max R₀ R₁) (le_max_right _ _)).1,
-    Moment.eventually_inRange]
-    with now sounds leaves within fit Δt_pos Δt_le δ δ_le goes c_nonneg b_nonneg most K lasts
+    Moment.eventually_inRange, Moment.eventually_d_lt δ₀_pos]
+    with now sounds leaves within ⟨_, d_lt⟩ fit Δt_pos Δt_le δ δ_le goes c_nonneg b_nonneg most K
+      lasts
   classical
   rcases now with ⟨g, o, behind, d, Δt, state, c, b⟩
-  dsimp only at sounds leaves within fit Δt_pos Δt_le δ_le goes c_nonneg b_nonneg most lasts
+  dsimp only at sounds leaves within d_lt fit Δt_pos Δt_le δ_le goes c_nonneg b_nonneg most lasts
   obtain ⟨mesh, followed, δ_pos, short⟩ := goes
   dsimp only at mesh followed short
   let now : Moment model := ⟨g, o, behind, d, Δt, state, c, b⟩
@@ -472,8 +473,8 @@ theorem Leg.exists_isMade (inRange : ∃ reach, InRange limits reach start)
         have kept := leaves.resists (fun j => siteWeightAt g o j (x n).Z)
           (fun j => (fit.weighs _ within).spots j _)
             fun j t => siteWeightAt_nonneg mesh.h_pos o j _ t
-        exact move_solves (exists_solves sound covered crowd ⟨limits, within⟩ mesh δ_pos followed
-          Δt_pos short (x n) kept n rule)
+        exact move_solves (answers ⟨limits, within⟩ mesh (fit.h_le.trans d_lt.le) δ_pos
+          followed Δt_pos short (x n) kept n rule)
     refine ⟨legTo (Nat.find some), rfl, made (solves _ le_rfl) (fun _ => holds) quiet, ?_⟩
     exact (Nat.find_spec some).imp_right fun found => found.2
   · push Not at holds
@@ -790,28 +791,29 @@ theorem gridStepsApproach {T : ℝ} (inRange : ∃ reach, InRange limits reach s
   obtain ⟨d, d_pos, holds⟩ := Moment.exists_of_near inRange ((ends _ near).and makes)
   obtain ⟨η, η_pos, weighs⟩ := exists_weights_weigh limits bounded d_pos
   obtain ⟨δ₀, δ₀_pos, brief⟩ := exists_isBriefOn sound covered crowd H_pos (le_max_right A 0)
-  refine ⟨min (min η δ₀) (min d (d ^ 2)), by positivity, fun {g o behind} mesh h_le => ?_⟩
+  obtain ⟨δ₁, δ₁_pos, leaves⟩ := exists_rest_le bounded (lt_min η_pos d_pos)
+  refine ⟨min (min (min η δ₀) (min d (d ^ 2))) δ₁, by positivity,
+    fun {g o behind} mesh h_le => ?_⟩
+  have rest := leaves mesh (h_le.trans (min_le_right _ _))
+  replace h_le := h_le.trans (min_le_left _ _)
   have ⟨le₁, le₂⟩ := le_min_iff.mp (le_refl (min (min η δ₀) (min d (d ^ 2))))
   have ⟨to_η, to_δ₀⟩ := le_min_iff.mp le₁
   have ⟨to_d, to_sq⟩ := le_min_iff.mp le₂
   obtain ⟨θ, θ_pos, brief⟩ := brief mesh (h_le.trans to_δ₀)
   refine ⟨θ, θ_pos, ?_⟩
   intro Δt Δt_pos Δt_le δ δ_nonneg δ_le c b c_mem b_mem now off
+  replace Δt_le := Δt_le.trans (min_le_left _ _)
+  replace δ_le := δ_le.trans (min_le_left _ _)
   obtain ⟨P, held, laid⟩ := mesh.laid
-  have rest : MeasureTheory.volume.real (model.device.Ω \ g.filled o) = 0 := by
-    have same : (⋃ t ∈ Finset.univ.filter (g.fluid ·), g.tile o t : Set ℝ³) = g.filled o := by
-      unfold FluidGrid.filled
-      simp [iUnion_subtype]
-    rw [MeasureTheory.measureReal_def, (MeasureTheory.ae_le_set.mp
-      (same ▸ laid.toFills.iUnion_tile_ae_eq.symm.le)), ENNReal.toReal_zero]
-  obtain ⟨ends, makes⟩ := holds (now := { now with d := d }) rfl d_pos le_rfl (off.trans to_d)
+  obtain ⟨ends, makes⟩ := holds (now := { now with d := d }) rfl d_pos le_rfl
+    (off.trans ((min_le_left _ _).trans to_d))
   have fit : IsFit limits g o behind H d :=
     { h_pos := mesh.h_pos
       h_le := h_le.trans to_d
       sheltered := mesh.sheltered
       backs := mesh.backs
-      rest := rest.trans_le d_pos.le
-      weighs := weighs mesh.h_pos laid.inside (h_le.trans to_η) (rest.trans_le η_pos.le) }
+      rest := rest.trans (min_le_right _ _)
+      weighs := weighs mesh.h_pos laid.inside (h_le.trans to_η) (rest.trans (min_le_left _ _)) }
   have Δt_le_d := Δt_le.trans to_d
   have rest_nonneg : 0 ≤ (T - start.t) / Δt := div_nonneg (sub_nonneg.mpr path.le) Δt_pos.le
   have low := mul_le_mul_of_nonneg_right (Nat.le_ceil ((T - start.t) / Δt)) Δt_pos.le
@@ -846,8 +848,7 @@ theorem gridStepsApproach_of_isSound (sound : model.isSound) (covered : model.is
 end Model
 
 /-- **The method on grids computes every valid model** that states a signal or a port, wherever
-almost all histories are clean. It speaks of grids that fill the device, and a round body leaves
-none. -/
+almost all histories are clean. -/
 theorem everyValidModelIsComputedOnGrids (model : Model) (valid : model.validates)
     (crowd : ¬ model.resolved.isLone) :
     ∀ start ∈ model.resolved.starts, ∀ T outcome, model.resolved.IsCleanTo start T outcome →

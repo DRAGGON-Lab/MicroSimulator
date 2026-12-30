@@ -10,8 +10,8 @@ public import MicroSimulator.Transport.Scheme.SideDefect /- IsLaid.sum_sq_le -/
 A smooth course is a sum of test fields with weights in time, and its flux a sum of test fluxes with
 shares. Over a step from `t₀` to `t₁` the means of its value over the sites change by what the mean
 flux of the step brings through their sides, and by the mean of the *remainder*, which is the rate
-of the course and the divergence of the flux together. Both hold without an error, whatever the
-grid (`siteMean_value_sub`).
+of the course and the divergence of the flux together. Both hold without an error on every grid so
+fine that the fluxes are nothing beside its walls (`siteMean_value_sub`).
 
 The scheme lets in what the same means and the velocities of a solve make of the sides. The errors
 of a step of the scheme against the course are therefore those of the step before, what the
@@ -109,6 +109,20 @@ theorem isTestFlux_fluxOver (t₀ t₁ : ℝ) : device.IsTestFlux (course.fluxOv
   Finset.sum_induction _ device.IsTestFlux (fun _ _ => .add) .zero
     fun b _ => (course.testFlux b).const_smul _
 
+omit [Fintype ι] in
+/-- **The mean fluxes are still beside the walls** of every fine grid, whatever the step. -/
+theorem exists_isStillBeside_fluxOver : ∃ δ > 0, ∀ g : FluidGrid ℝ, ∑ a, g.h a ≤ δ →
+    ∀ t₀ t₁, g.IsStillBeside device (course.fluxOver t₀ t₁) := by
+  obtain ⟨δ, δ_pos, still⟩ := FluidGrid.exists_isStillBeside (device := device)
+    (fun b => (course.testFlux b).compact) fun b => (course.testFlux b).sealed
+  refine ⟨δ, δ_pos, fun g h_le t₀ t₁ x near => ⟨?_, ?_⟩⟩
+  · simp only [fluxOver, Finset.sum_apply, Pi.smul_apply]
+    exact Finset.sum_eq_zero fun b _ => by rw [(still g h_le b x near).1, smul_zero]
+  · have each (b : κ) := ((course.testFlux b).smooth.differentiable (by simp) x).hasFDerivAt
+    rw [fluxOver, (HasFDerivAt.sum fun b _ => (each b).const_smul
+      ((∫ t in t₀..t₁, course.share b t) / (t₁ - t₀))).fderiv]
+    exact Finset.sum_eq_zero fun b _ => by rw [(still g h_le b x near).2, smul_zero]
+
 omit [Fintype κ] in
 /-- **The value of the course is a test field**, and the state is the field with its gradient. -/
 theorem exists_test_value (t : ℝ) :
@@ -129,7 +143,7 @@ variable {axis : σ → Fin 3} {g : FluidGrid ℝ} {o : ℝ³} {P : σ → ℝ} 
 
 /-- **The means over the sites change by the mean flux** and the mean of the remainder. -/
 theorem siteMean_value_sub (laid : g.IsLaidOver o device axis P held) (h_pos : ∀ a, 0 < g.h a)
-    (t₀ t₁ : ℝ) (i : g.FluidSite) :
+    {t₀ t₁ : ℝ} (still : g.IsStillBeside device (course.fluxOver t₀ t₁)) (i : g.FluidSite) :
     (g.siteMean o (course.value t₁) i - g.siteMean o (course.value t₀) i) / (t₁ - t₀) =
       ∑ d, -g.sideVelocity (g.faceMean o fun a x => course.fluxOver t₀ t₁ x a) i d / g.h d.1 +
         g.siteMean o (course.remainderOver t₀ t₁) i := by
@@ -138,7 +152,7 @@ theorem siteMean_value_sub (laid : g.IsLaidOver o device axis P held) (h_pos : �
       g.h d.1 = g.siteMean o (div (course.fluxOver t₀ t₁)) i := by
     rw [FluidGrid.sum_sideVelocity_div (fun x idle => by simp [FluidGrid.faceMean, idle]),
       laid.D_mulVec_faceMean_apply h_pos (test.smooth.of_le (by simp)) test.compact
-        (fun _ => test.eq_zero) i.2, FluidGrid.siteMean_eq h_pos _ test.continuous_div]
+        still i.2, FluidGrid.siteMean_eq h_pos _ test.continuous_div]
   have integrable {f : ℝ³ → ℝ} (continuous : Continuous f) : IntegrableOn f (g.tile o i.1) :=
     (continuous.continuousOn.integrableOn_compact
       (isBounded_boxRegion _ _).isCompact_closure).mono_set subset_closure
@@ -176,7 +190,8 @@ theorem sqError_step_le (apart : device.reservoirs.AreApart)
     {grid : TransportGrid g.FluidSite} {D : g.FluidSite → Direction → ℝ} {U : g.shape.Face → ℝ}
     {lam : g.FluidSite → ℝ} (laid' : IsLaid grid behind D g.h (g.sideVelocity U) lam) {α : ℝ}
     (α_pos : 0 < α) (D_ge : ∀ i d, α ≤ D i d) (lam_nonneg : ∀ i, 0 ≤ lam i) {t₀ t₁ δ : ℝ}
-    (later : t₀ < t₁) (short : t₁ - t₀ ≤ 1 / 32) (δ_nonneg : 0 ≤ δ)
+    (flux_still : g.IsStillBeside device (course.fluxOver t₀ t₁)) (later : t₀ < t₁)
+    (short : t₁ - t₀ ≤ 1 / 32) (δ_nonneg : 0 ≤ δ)
     (conserves : ∀ i, -δ ≤ ∑ d, g.sideVelocity U i d / g.h d.1) {C₀ : ℝ} (C₀_nonneg : 0 ≤ C₀)
     (short' : C₀ * (t₁ - t₀) ≤ 1 / 8) {kept made b b' : ℕ → ℝ}
     {level : σ → ℝ} {c c' m f : g.FluidSite → ℝ} {F : g.FluidSite → Direction → ℝ}
@@ -220,7 +235,7 @@ theorem sqError_step_le (apart : device.reservoirs.AreApart)
     (y := fun i d =>
       -g.sideVelocity (g.faceMean o fun a x => course.fluxOver t₀ t₁ x a) i d - F i d)
     (fun i => by
-      rw [course.siteMean_value_sub laid h_pos t₀ t₁ i]
+      rw [course.siteMean_value_sub laid h_pos flux_still i]
       simp only [sub_div, Finset.sum_sub_distrib]
       ring) (fun j _ => ?_)
     (fun i j d there => by
