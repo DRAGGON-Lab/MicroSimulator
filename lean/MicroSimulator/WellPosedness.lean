@@ -51,6 +51,14 @@ public import MicroSimulator.WellPosedness.Continuity.Dependence
 public import MicroSimulator.WellPosedness.Measurability.Random
 public import MicroSimulator.WellPosedness.Measurability.RandomLeave
 public import MicroSimulator.WellPosedness.Measurability.Outcome
+public import MicroSimulator.WellPosedness.Clean.Relength
+public import MicroSimulator.WellPosedness.Clean.Simple
+public import MicroSimulator.WellPosedness.Clean.Twins
+public import MicroSimulator.WellPosedness.Clean.Courses
+public import MicroSimulator.WellPosedness.Clean.Replay
+public import MicroSimulator.WellPosedness.Clean.Path
+public import MicroSimulator.WellPosedness.Clean.Founders
+public import MicroSimulator.WellPosedness.Clean.Almost
 public import MicroSimulator.WellPosedness.InTime
 public import MicroSimulator.WellPosedness.Theorem
 
@@ -112,6 +120,16 @@ Growth may be the faster the longer a cell is, if every cell divides in time. Th
 then taken for the document in which growth takes no cell for longer than a cap. `Boundedness.Short`
 proves that no cell of the colony gets longer than some number, and `InTime` that the document is
 well-posed because those with a cap are.
+
+**Clean histories.** The fourth step asks for a history that crosses its events cleanly, and so do
+the theorems on convergence. `Clean` proves that almost all histories are such where the cells
+divide at lengths that are drawn, also where they push on each other. A number that is drawn for an
+event decides nothing until the event comes, so the history can be told again with another one.
+`Relength` shows that the equations do not feel it, `Simple` describes the colonies in question, and
+`Twins` that two which differ in one number take the same events. `Courses` proves that how far a
+cell has come has a derivative. `Replay` concludes that an event goes wrong for a set of numbers of
+measure zero, `Path` that a history in which none does is clean, and `Almost` that this is so for
+almost all founders, `Founders`, and draws, `Model.ae_path`.
 
 The validation accepts the features that `Model.isCovered` lists, and to widen that list is the work
 that is left.

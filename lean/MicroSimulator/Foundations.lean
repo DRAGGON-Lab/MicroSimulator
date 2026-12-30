@@ -3,6 +3,7 @@ module
 public import MicroSimulator.Foundations.Calculus
 public import MicroSimulator.Foundations.Compact
 public import MicroSimulator.Foundations.Coordinates
+public import MicroSimulator.Foundations.CriticalValues
 public import MicroSimulator.Foundations.FirstOrder
 public import MicroSimulator.Foundations.Hats
 public import MicroSimulator.Foundations.Integrates
@@ -12,6 +13,7 @@ public import MicroSimulator.Foundations.Lipschitz
 public import MicroSimulator.Foundations.LocallyLipschitz
 public import MicroSimulator.Foundations.Nearest
 public import MicroSimulator.Foundations.OneStep
+public import MicroSimulator.Foundations.Redraw
 public import MicroSimulator.Foundations.Resisted
 public import MicroSimulator.Foundations.Stages
 public import MicroSimulator.Foundations.Steady
@@ -38,4 +40,6 @@ gives the weights of a state that goes along a line from the end of each block o
 `StepDraws` proves that a process that draws in every step whether an event happens is one that
 draws once how long to wait for it. `FirstOrder` compares ways to draw the events of a short step,
 and `StepLaw` shows that such a process ends with nearly the same law by any of them.
+`CriticalValues` proves that a function of the time passes almost every value steeply, and `Redraw`
+that a set of independent draws has probability zero if it has so for each draw taken again.
 -/

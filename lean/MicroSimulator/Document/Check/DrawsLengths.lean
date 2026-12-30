@@ -1,0 +1,199 @@
+module
+
+public import MicroSimulator.Document.Check.Capped /- rangeOf_capped, within_eq_capped -/
+
+/-!
+# Documents whose cells divide at drawn lengths
+
+A cell of most documents divides at a length that is drawn evenly from between two numbers when it
+is born. `Model.drawsLengths` recognizes the documents in which this is the only condition that a
+cell can meet. Its cells may push on each other, swim, tumble, react, and exchange signals. But they
+do not die on a condition, change their strain, or stay joined, and they bind to nothing.
+
+Three more things are asked, so that the number that is drawn has room to matter and matters only
+where it should. No rule reads the length at which its cell will divide, `ruleIgnoresLength`. The
+draw is even, with no bound that would give some length a positive probability of its own, and a
+cell of any of the lengths has room for two daughters, `Distribution.isEven`. And no daughter is
+born as long as where it divides. A cell of the length `l` and the radius `r` leaves less than
+`l - 2 r` to each daughter, so it is enough that this is at most the least length that can be drawn.
+`Distribution.isEven` asks it of the greatest length that can be drawn, and `Distribution.isNear`
+of the founders, which may be longer than where they divide.
+
+The answer does not depend on how long growth lets a cell become, `drawsLengths_within`.
+-/
+
+@[expose] public section
+
+namespace MicroSimulator
+
+open Document
+
+/-- **An expression ignores the length at which the cell divides.** -/
+def Expression.ignoresLength {κ ξ π : Type*} : Expression κ ξ π → Bool
+  | .constant _ | .signal _ | .species _ | .property _ => true
+  | .cell terminal => decide (terminal ≠ .divisionLength)
+  | .unary _ a => a.ignoresLength
+  | .binary _ a b => a.ignoresLength && b.ignoresLength
+  | .select condition a b => condition.ignoresLength && a.ignoresLength && b.ignoresLength
+
+/-- Its value is the same whatever that is. -/
+theorem Expression.value_congr_length {κ ξ π : Type*} {scope scope' : Scope κ ξ π}
+    {e : Expression κ ξ π} (ignores : e.ignoresLength) (signal : scope.signal = scope'.signal)
+    (species : scope.species = scope'.species) (property : scope.property = scope'.property)
+    (cell : ∀ terminal, terminal ≠ .divisionLength →
+      scope.cell terminal = scope'.cell terminal) : e.value scope = e.value scope' := by
+  induction e with
+  | constant => rfl
+  | signal k => exact congrFun signal k
+  | species s => exact congrFun species s
+  | property p => exact congrFun property p
+  | cell terminal => exact cell terminal (of_decide_eq_true ignores)
+  | unary op a step => exact congrArg op.apply (step ignores)
+  | binary op a b first second =>
+    simp only [ignoresLength, Bool.and_eq_true] at ignores
+    exact congrArg₂ op.apply (first ignores.1) (second ignores.2)
+  | select condition a b first second third =>
+    simp only [ignoresLength, Bool.and_eq_true] at ignores
+    simp only [value, first ignores.1.1, second ignores.1.2, third ignores.2]
+
+/-- A rule that a strain may state ignores that length. -/
+def ruleIgnoresLength {names : Vocabulary} (rule : Option (Rule names)) : Bool :=
+  rule.all Expression.ignoresLength
+
+/-- **A length of division is drawn from between two numbers**, evenly. The lower one leaves room
+for the ends of a cell, and so little is between the two that a daughter is shorter than it. -/
+def Distribution.isEven (length : Distribution) (range : ℚ × ℚ) (adds : Bool) : Bool :=
+  match length with
+  | ⟨.uniform lower upper, none, none⟩ =>
+    decide (lower < upper ∧ 2 * range.2 ≤ lower ∧ (adds ∨ upper - 2 * range.1 ≤ lower))
+  | _ => false
+
+/-- **The daughters of a cell of the length `l` are shorter than where they divide**, if `length`
+is drawn and the cell has the radius `radius` at least. The cell itself may be longer. -/
+def Distribution.isNear (length : Distribution) (l radius : ℚ) (adds : Bool) : Bool :=
+  match length with
+  | ⟨.uniform lower _, _, _⟩ => adds || decide (l - 2 * radius ≤ lower)
+  | _ => false
+
+/-- **The cells of the strain divide at drawn lengths**, and meet no other condition. No rule reads
+the length that was drawn. -/
+def Document.Strain.drawsLengths {names : Vocabulary} (strain : Strain names)
+    (range : Range names) : Bool :=
+  strain.divisionLength.all (fun length =>
+      length.isEven (range.leastRadius, range.greatestRadius) strain.addsLength &&
+        strain.founders.all fun founder =>
+          length.isNear founder.length range.leastRadius strain.addsLength) &&
+    strain.divisionCondition.isNone && strain.death.isNone && strain.transitions.isEmpty &&
+    decide (∀ m, (strain.shedding m).isNone) && strain.shares.isEmpty && !strain.anchors &&
+    decide (strain.divisionAxis ≠ .across) && decide (strain.jointStrength = 0) &&
+    ruleIgnoresLength strain.growth && ruleIgnoresLength strain.swimming &&
+    ruleIgnoresLength strain.tumbling &&
+    decide (∀ s, ruleIgnoresLength (strain.expression s)) &&
+    decide (∀ k, ruleIgnoresLength (strain.exchange k)) &&
+    decide (∀ k, ruleIgnoresLength (strain.degradation k)) &&
+    decide (∀ j, (strain.reactions j).all fun reaction => reaction.propensity.ignoresLength)
+
+namespace Model
+
+/-- **All cells of the document divide at drawn lengths**, and nothing else happens to them on a
+condition. -/
+def drawsLengths (model : Model) : Bool :=
+  decide (model.environment.adhesion.strength = 0) &&
+    decide (∀ s, (model.strain s).drawsLengths (model.rangeOf s))
+
+variable {model : Model}
+
+/-- The answer is the same for every cap. -/
+theorem drawsLengths_capped (a b : ℚ≥0) :
+    (model.capped a).drawsLengths = (model.capped b).drawsLengths := by
+  unfold drawsLengths
+  rw [rangeOf_capped, rangeOf_capped]
+  rfl
+
+/-- **So it is that of the document that the check looks at.** -/
+theorem drawsLengths_within (cap : ℚ≥0) :
+    (model.within cap).drawsLengths = model.bounded.drawsLengths := by
+  unfold bounded
+  cases divides : model.dividesInTime with
+  | false => rw [within_eq_self _ divides, within_eq_self _ divides]
+  | true => rw [within_eq_capped _ divides, within_eq_capped _ divides, drawsLengths_capped cap 0]
+
+/-- **What such a strain states.** -/
+structure DrawsLengths (model : Model) (s : Fin model.names.strains) : Prop where
+  /-- the length at which a cell divides is drawn from between two numbers -/
+  divisionLength : ∀ length, (model.strain s).divisionLength = some length →
+    ∃ lower upper, length = ⟨.uniform lower upper, none, none⟩ ∧ lower < upper ∧
+      2 * (model.rangeOf s).greatestRadius ≤ lower ∧
+      ((model.strain s).addsLength ∨ upper - 2 * (model.rangeOf s).leastRadius ≤ lower) ∧
+      ∀ founder ∈ (model.strain s).founders,
+        (model.strain s).addsLength ∨
+          (founder.length : ℚ) - 2 * (model.rangeOf s).leastRadius ≤ lower
+  /-- its cells divide on no condition -/
+  divisionCondition : (model.strain s).divisionCondition = none
+  /-- they do not die -/
+  death : (model.strain s).death = none
+  /-- they do not change their strain -/
+  transitions : (model.strain s).transitions = []
+  /-- they shed nothing -/
+  shedding : ∀ m, (model.strain s).shedding m = none
+  /-- no molecule is dealt out by the share of the biomass -/
+  shares : (model.strain s).shares = []
+  /-- no lineage stays attached to a daughter -/
+  anchors : (model.strain s).anchors = false
+  /-- no daughter lies across her parent -/
+  divisionAxis : (model.strain s).divisionAxis ≠ .across
+  /-- the daughters are not joined -/
+  jointStrength : (model.strain s).jointStrength = 0
+  /-- growth ignores the length that was drawn -/
+  growth : ruleIgnoresLength (model.strain s).growth
+  /-- so does the speed at which a cell swims -/
+  swimming : ruleIgnoresLength (model.strain s).swimming
+  /-- and how often it tumbles -/
+  tumbling : ruleIgnoresLength (model.strain s).tumbling
+  /-- and what changes its species -/
+  expression : ∀ v, ruleIgnoresLength ((model.strain s).expression v)
+  /-- and what it gives to the fluid -/
+  exchange : ∀ k, ruleIgnoresLength ((model.strain s).exchange k)
+  /-- and how fast it breaks signals down -/
+  degradation : ∀ k, ruleIgnoresLength ((model.strain s).degradation k)
+  /-- and how fast its molecules react -/
+  reactions : ∀ j reaction, (model.strain s).reactions j = some reaction →
+    reaction.propensity.ignoresLength
+
+/-- The check finds this. -/
+theorem drawsLengths_facts (drawn : model.drawsLengths) :
+    model.environment.adhesion.strength = 0 ∧ ∀ s, model.DrawsLengths s := by
+  simp only [drawsLengths, Bool.and_eq_true, decide_eq_true_eq] at drawn
+  refine ⟨drawn.1, fun s => ?_⟩
+  have facts := drawn.2 s
+  simp only [Strain.drawsLengths, Bool.and_eq_true, Option.isNone_iff_eq_none, List.isEmpty_iff,
+    decide_eq_true_eq, Bool.not_eq_true'] at facts
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨length, condition⟩, death⟩, transitions⟩, shedding⟩, shares⟩, anchors⟩,
+    axis⟩, joint⟩, growth⟩, swimming⟩, tumbling⟩, expression⟩, exchange⟩, degradation⟩,
+    reactions⟩ := facts
+  refine ⟨fun drawn stated => ?_, condition, death, transitions, shedding, shares, anchors, axis,
+    joint, growth, swimming, tumbling, expression, exchange, degradation,
+    fun j reaction stated => ?_⟩
+  · rw [stated] at length
+    simp only [Option.all_some, Bool.and_eq_true, List.all_eq_true] at length
+    obtain ⟨even, near⟩ := length
+    obtain ⟨spread, low, high⟩ := drawn
+    cases spread with
+    | constant | normal => exact absurd even (by simp [Distribution.isEven])
+    | uniform lower upper =>
+      cases low with
+      | some => exact absurd even (by simp [Distribution.isEven])
+      | none =>
+        cases high with
+        | some => exact absurd even (by simp [Distribution.isEven])
+        | none =>
+          obtain ⟨less, room, short⟩ := of_decide_eq_true even
+          refine ⟨lower, upper, rfl, less, room, short, fun founder member => ?_⟩
+          simpa [Distribution.isNear] using near founder member
+  · have := reactions j
+    rw [stated] at this
+    exact this
+
+end Model
+
+end MicroSimulator

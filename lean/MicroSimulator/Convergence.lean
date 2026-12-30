@@ -37,6 +37,7 @@ public import MicroSimulator.Convergence.Made
 public import MicroSimulator.Convergence.GridStep
 public import MicroSimulator.Convergence.GridMethod
 public import MicroSimulator.Convergence.Clean
+public import MicroSimulator.Convergence.Drawn
 
 /-!
 # Convergence
@@ -105,7 +106,10 @@ fill the device, as those of a run do, `Model.IsRunBy`. No grid fills one with a
 
 All of these theorems ask that almost all histories of the document be clean. `Clean` proves it of
 documents whose cells only grow and divide, for all ends but countably many. For them the
-convergence holds with nothing asked of the histories, `growingCellsAreComputed`.
+convergence holds with nothing asked of the histories, `growingCellsAreComputed`. `Drawn` says the
+same of documents whose cells divide at drawn lengths, `drawnLengthsAreComputed`. Their cells may
+push on each other, and nothing is asked of the end, but the start is the colony that the document
+founds.
 
 The errors of the solves are among those that have to go to zero. `Tested` shows that a tolerance on
 each solve of the flow is enough for this, on every fine grid, `Model.exists_tested_le`. `Rounding`

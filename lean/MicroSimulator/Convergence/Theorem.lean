@@ -56,14 +56,22 @@ def IsCleanTo (model : Model) (start : model.State) (T : ℝ)
   ∀ᵐ draws ∂Draws.law, ∃ N stretch, model.coupled.IsHistory draws start T N stretch ∧
     model.coupled.CrossesCleanly draws N stretch ∧ (stretch N).stop = outcome draws
 
+/-- The runs of a sound document approach the ends of its clean paths. -/
+theorem runsApproach (sound : model.isSound) (covered : model.isCovered) {start : model.State}
+    {limits : model.Limits} (inRange : ∃ reach, InRange limits reach start) {T : ℝ}
+    {outcome : Draws model.names.Chance → model.State}
+    (clean : ∀ᵐ draws ∂Draws.law, ∃ n, Path draws T True start n (outcome draws)) :
+    model.RunsApproach start T outcome :=
+  ⟨limits, fun H_pos α_pos _ near _ runs =>
+    Runs.ae_tendsto sound covered H_pos α_pos inRange clean near runs⟩
+
 /-- The runs of a sound document approach its histories. -/
 theorem runsApproach_of_isSound (sound : model.isSound) (covered : model.isCovered)
     {start : model.State} (allowed : start ∈ model.starts) {T : ℝ}
     {outcome : Draws model.names.Chance → model.State} (clean : model.IsCleanTo start T outcome) :
     model.RunsApproach start T outcome := by
   obtain ⟨limits, reach, inRange⟩ := IsStart.exists_inRange sound allowed
-  refine ⟨limits, fun H_pos α_pos _ near _ runs =>
-    Runs.ae_tendsto sound covered H_pos α_pos ⟨reach, inRange⟩ ?_ near runs⟩
+  refine runsApproach sound covered ⟨reach, inRange⟩ ?_
   filter_upwards [clean] with draws ⟨N, stretch, history, crosses, ends⟩
   exact ⟨N, ends ▸ Path.of_isHistory sound covered ⟨reach, inRange⟩ history fun _ => crosses⟩
 
