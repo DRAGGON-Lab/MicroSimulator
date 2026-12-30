@@ -30,6 +30,7 @@ public import MicroSimulator.Convergence.Events
 public import MicroSimulator.Convergence.Distribution
 public import MicroSimulator.Convergence.Rounding
 public import MicroSimulator.Convergence.Theorem
+public import MicroSimulator.Convergence.Method
 
 /-!
 # Convergence
@@ -80,6 +81,10 @@ expected of the runs approaches what is expected of the model, `Model.Runs.tends
 do the expected values of an engine that draws the events of each step by rules of its own,
 `Model.Runs.tendsto_integral_lawAfter`. `Theorem` says so of every document that passes the check,
 with nothing asked of it besides, `everyValidModelConverges`.
+
+That a method makes such runs is a statement about the method. `Method` defines one for growing
+cells that nothing pushes, in a document without signals and ports, and proves it. So for these
+documents the convergence is that of steps which are written out, `everyGrowingModelIsComputed`.
 
 The errors of the solves are among those that have to go to zero. `Tested` shows that a tolerance on
 each solve of the flow is enough for this, on every fine grid, `Model.exists_tested_le`. `Rounding`

@@ -10,8 +10,8 @@ public import MicroSimulator.WellPosedness.Theorem /- isSound_of_validates, isHi
 
 `everyValidModelConverges` is that sentence. The document is the one of
 `everyValidModelIsWellPosed`, with nothing asked of it besides, and the history is the one that this
-theorem gives. What a run is and how small its errors are is said by `Model.Runs`. That the engine
-makes such runs is another statement.
+theorem gives. What a run is and how small its errors are is said by `Model.Runs`. That a method
+makes such runs is another statement, which `Method` proves of growing cells that nothing pushes.
 
 The histories have to be clean for almost all draws, as in the third demand of well-posedness. If a
 cell comes exactly to the length at which it divides and stalls there, a run with the least error
@@ -67,30 +67,40 @@ theorem runsApproach_of_isSound (sound : model.isSound) (covered : model.isCover
   filter_upwards [clean] with draws ⟨N, stretch, history, crosses, ends⟩
   exact ⟨N, ends ▸ Path.of_isHistory sound covered ⟨reach, inRange⟩ history fun _ => crosses⟩
 
-/-- What is said of the document with the strains that it has with a cap is said of that with the
+/-- What is said of a document with the strains that it has with a cap is said of that with the
 cap. -/
-private theorem RunsApproach.within {cap : ℚ≥0} {start : model.State} {T : ℝ}
+private theorem of_strain {cap : ℚ≥0} {start : model.State} {T : ℝ}
     {outcome : Draws model.names.Chance → model.State}
+    {Approach : (model : Model) → model.State → ℝ →
+      (Draws model.names.Chance → model.State) → Prop}
     {strain : Fin model.names.strains → Strain model.names}
     (same : (model.within cap).strain = strain)
-    (approach : ({ model with strain := strain } : Model).RunsApproach start T outcome) :
-    (model.within cap).RunsApproach start T outcome := by
+    (approach : Approach { model with strain := strain } start T outcome) :
+    Approach (model.within cap) start T outcome := by
   subst same
   exact approach
 
-/-- **The runs of a valid document approach its histories**, for any cap that is large enough. -/
-theorem runsApproach_of_validates (valid : model.validates) {start : model.resolved.State}
+/-- **What approaches the clean histories of all sound documents approaches those of a valid one**,
+for any cap that is large enough. -/
+theorem exists_cap_of_validates
+    {Approach : (model : Model) → model.State → ℝ →
+      (Draws model.names.Chance → model.State) → Prop}
+    (approach : ∀ model : Model, model.isSound → model.isCovered →
+      ∀ {start : model.State}, start ∈ model.starts → ∀ {T : ℝ}
+        {outcome : Draws model.names.Chance → model.State}, model.IsCleanTo start T outcome →
+          Approach model start T outcome)
+    (valid : model.validates) {start : model.resolved.State}
     (allowed : start ∈ model.resolved.starts) {T : ℝ}
     {outcome : Draws model.resolved.names.Chance → model.resolved.State}
     (clean : model.resolved.IsCleanTo start T outcome) :
-    ∃ cap₀, ∀ cap ≥ cap₀, (model.resolved.within cap).RunsApproach start T outcome := by
+    ∃ cap₀, ∀ cap ≥ cap₀, Approach (model.resolved.within cap) start T outcome := by
   obtain ⟨sound, covered⟩ := isSound_of_validates valid
   generalize model.resolved = model at *
   cases divides : model.dividesInTime with
   | false =>
     rw [bounded, within_eq_self _ divides] at sound
-    exact ⟨0, fun cap _ => .within (by simp [Model.within, divides])
-      (runsApproach_of_isSound sound covered allowed clean)⟩
+    exact ⟨0, fun cap _ => of_strain (Approach := Approach) (by simp [Model.within, divides])
+      (approach _ sound covered allowed clean)⟩
   | true =>
     rw [bounded, within_eq_capped _ divides] at sound
     have shares := exists_share_le sound
@@ -98,13 +108,23 @@ theorem runsApproach_of_validates (valid : model.validates) {start : model.resol
     obtain ⟨Λ, short, ceiling, -, cap₀, le⟩ := exists_isShort ceilings start
     refine ⟨cap₀, fun cap cap_ge => ?_⟩
     have le : Λ + 1 ≤ cap := le.trans (by exact_mod_cast cap_ge)
-    refine .within (strain := (model.capped cap).strain) (by simp only [Model.within, divides]; rfl)
-      (runsApproach_of_isSound (model := model.capped cap)
+    refine of_strain (Approach := Approach) (strain := (model.capped cap).strain)
+      (by simp only [Model.within, divides]; rfl) (approach (model.capped cap)
         ((isSound_capped cap 0).trans sound) ((isCovered_capped cap).trans covered)
           ((starts_capped cap).symm ▸ allowed) ?_)
     filter_upwards [clean] with draws ⟨N, stretch, history, crosses, ends⟩
     exact ⟨N, stretch, (isHistory_capped divides ceiling (by linarith) short).mpr history,
       crossesCleanly_capped divides ceiling le short history crosses, ends⟩
+
+/-- **The runs of a valid document approach its histories**, for any cap that is large enough. -/
+theorem runsApproach_of_validates (valid : model.validates) {start : model.resolved.State}
+    (allowed : start ∈ model.resolved.starts) {T : ℝ}
+    {outcome : Draws model.resolved.names.Chance → model.resolved.State}
+    (clean : model.resolved.IsCleanTo start T outcome) :
+    ∃ cap₀, ∀ cap ≥ cap₀, (model.resolved.within cap).RunsApproach start T outcome :=
+  exists_cap_of_validates (Approach := RunsApproach)
+    (fun _ sound covered _ allowed _ _ => runsApproach_of_isSound sound covered allowed) valid
+      allowed clean
 
 end Model
 

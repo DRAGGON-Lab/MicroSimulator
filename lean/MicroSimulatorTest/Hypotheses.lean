@@ -901,3 +901,100 @@ example {ι : Type*} [Fintype ι] (grid : StaggeredGrid Unit ι) (f uOld : Unit 
   obtain ⟨u, ⟨p, flow⟩, -⟩ := StaggeredGrid.existsUnique_velocity
     (grid := grid.withDrag oneCell.d oneCell.d_nonneg) (f + oneCell.source uOld)
   exact ⟨u, p, flow⟩
+
+/-! ## A method -/
+
+/-- One cell that grows by its own size in a unit of time and never divides. -/
+def growing : Model where
+  names := ⟨0, 0, 0, 1, 0⟩
+  strain _ := { growth := some (.constant 1), founders := [{}] }
+  environment := { media := nofun }
+  mechanics := { enabled := false }
+
+/-- It starts with one cell. -/
+theorem growing_alive : (growing.founding 0).alive.card = 1 := by
+  decide +kernel
+
+/-- No event ever comes to the cell, for almost all draws, so its history is clean. -/
+theorem growing_path (T : ℝ) (T_nonneg : 0 ≤ T) : ∀ᵐ draws ∂Draws.law,
+    Model.Path draws T True (growing.founding 0) 0 (Model.advance (growing.founding 0) T) := by
+  have sound : growing.isSound := by decide +kernel
+  have covered : growing.isCovered := by decide +kernel
+  obtain ⟨limits, reach, inRange⟩ :=
+    Model.IsStart.exists_inRange sound (Model.isStart_founding sound 0)
+  filter_upwards [Draws.ae_wait_pos] with draws wait_pos
+  have path := Model.Path.rest (draws := draws) (clean := True) (T := T)
+    (state := growing.founding 0) T_nonneg ?_
+  · rwa [show T - (growing.founding 0).t = T from sub_zero T] at path
+  rintro t ⟨t_nonneg, -⟩ name ⟨cause, past⟩
+  refine absurd past (not_le.mpr ?_)
+  have solves := Model.isSolution_solutionOf sound covered inRange t_nonneg
+  by_cases alive : name ∈ (growing.founding 0).alive
+  swap
+  · cases cause with
+    | inl kind => exact (dite_eq_right alive).trans_lt (by norm_num)
+    | inr sort => exact (dite_eq_right alive).trans_lt (by norm_num)
+  let i : (growing.founding 0).alive := ⟨name, alive⟩
+  have marks (j : (growing.founding 0).alive) :
+      ((Model.advance (growing.founding 0) t).cell j).mark = ((growing.founding 0).cell j).mark :=
+    solves.mark t ⟨t_nonneg, le_rfl⟩ j
+  cases cause with
+  | inl kind =>
+    refine (Model.marginOf_eq (state := Model.advance (growing.founding 0) t) i kind).trans_lt ?_
+    cases kind with
+    | divisionLength => exact neg_one_lt_zero
+    | divisionCondition => exact (min_le_left _ _).trans_lt neg_one_lt_zero
+    | death => exact neg_one_lt_zero
+    | change k => exact k.elim0
+    | joint =>
+      unfold Model.margin Contacts.past
+      refine (Finset.sup'_lt_iff _).mpr fun (j : (growing.founding 0).alive) _ => ?_
+      have apart : ¬ ((Model.advance (growing.founding 0) t).cell i).mark.who.2.Joins
+          ((Model.advance (growing.founding 0) t).cell j).mark.who.2 := by
+        rw [marks i, marks j]
+        exact fun joins => Bool.false_ne_true joins.1
+      exact (ite_eq_right apart).trans_lt neg_one_lt_zero
+    | detach up =>
+      have none : ((Model.advance (growing.founding 0) t).cell i).mark.links up = 0 := by
+        rw [marks i]
+        rfl
+      exact (ite_eq_left none).trans_lt neg_one_lt_zero
+  | inr sort =>
+    refine (dite_eq_left alive).trans_lt ?_
+    have none (s : ℝ) (s_mem : s ∈ Set.Icc 0 t) :
+        growing.events.hazard ((Model.solutionOf (growing.founding 0) t).posture
+          (growing.founding 0).t s) i sort = 0 := by
+      have mark := solves.mark s s_mem i
+      cases sort with
+      | tumble => exact ite_eq_left (by simp [Model.holds, growing])
+      | react strain j => exact j.elim0
+      | meet target =>
+        unfold Model.events Model.hazard Model.meeting Document.Strain.meeting
+        simp [Model.strainOf, growing]
+      | shed m => exact (congrArg (· * _) (max_self _)).trans (zero_mul _)
+      | bind up => exact ite_eq_left (show growing.linkLaw.strength = 0 from by
+          simp [Model.linkLaw, growing])
+      | unbind up =>
+        refine (congrArg (fun links : ℕ => (links : ℝ) * _) (congrArg (·.links up) mark)).trans ?_
+        exact (congrArg (· * _) Nat.cast_zero).trans (zero_mul _)
+    have waited : ((Model.advance (growing.founding 0) t).cell i).waited sort = 0 := by
+      have still := (intervalIntegral.integral_congr (μ := MeasureTheory.volume)
+        (g := fun _ => (0 : ℝ))
+        fun s s_mem => none s (by rwa [Set.uIcc_of_le t_nonneg] at s_mem)).trans
+          intervalIntegral.integral_zero
+      have start : ((Model.solutionOf (growing.founding 0) t).cell 0 i).waited sort = 0 := by
+        rw [solves.cell_start]
+        exact congrFun ((Model.isStart_founding sound 0).waited_eq i) sort
+      exact ((solves.waits i sort).eq t ⟨t_nonneg, le_rfl⟩).trans
+        ((congrArg₂ (· + ·) start still).trans (add_zero 0))
+    change ((Model.advance (growing.founding 0) t).cell i).waited sort - _ < 0
+    rw [waited, zero_sub]
+    exact neg_neg_of_pos (wait_pos _)
+
+/-- So the method computes this document, and nothing is left to assume. -/
+example (T : ℝ) (T_nonneg : 0 ≤ T) : growing.StepsApproach (growing.founding 0) T
+    fun _ => Model.advance (growing.founding 0) T := by
+  have sound : growing.isSound := by decide +kernel
+  obtain ⟨_, inRange⟩ := Model.IsStart.exists_inRange sound (Model.isStart_founding sound 0)
+  exact Model.stepsApproach sound (by decide +kernel) (by decide +kernel) rfl inRange
+    ((growing_path T T_nonneg).mono fun _ path => ⟨0, path⟩)

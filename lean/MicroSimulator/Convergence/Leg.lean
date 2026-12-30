@@ -197,7 +197,7 @@ section Near
 
 /-- Runs from near moments stay near the solution, and use up no more of a species than there is.
 How calm they are is the same for every grid. -/
-private theorem exists_keeps_stock (sound : model.isSound) (covered : model.isCovered)
+theorem exists_keeps_stock (sound : model.isSound) (covered : model.isCovered)
     (inRange : InRange limits reach start) (T_pos : 0 < T) {motion : MotionFrom start}
     (solves : model.coupled.IsSolution T start motion) {lag : ℕ} {H G α D₁ : ℝ} (H_pos : 0 < H)
     (α_pos : 0 < α) (wider : InRange limits (reach + 1) start) :
