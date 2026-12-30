@@ -40,7 +40,14 @@ export const navigation: readonly NavSection[] = [
       "docs/engine/mechanics.md",
       "docs/engine/growth.md",
       "docs/engine/numerics.md",
+    ],
+  },
+  {
+    title: "Mathematics",
+    pages: [
       "docs/engine/formalization.md",
+      "docs/engine/well-posedness.md",
+      "docs/engine/convergence.md",
     ],
   },
   {

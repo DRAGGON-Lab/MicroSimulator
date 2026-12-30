@@ -249,12 +249,15 @@ Every device takes the same verbs.
 
 ## When a declaration is wrong
 
-`build()` raises `ms.ModelError` before anything runs, and the message names what was written:
+`build()` raises `ms.ModelError` before anything runs, and the message names what was written. This strain grows on a nutrient that nothing supplies:
 
 ```python
 ms.Model.builder("broken").inoculate(ms.Strain("E. coli").grows(ms.monod(nutrient))).build()
-# ModelError: strain 'E. coli' grows: it reads signal 'nutrient', which no device carries
 ```
+
+The message is "strain 'E. coli' grows: it reads signal 'nutrient', which no device carries".
+
+It also refuses a model whose equations may have no solution, such as one in which a species drives its own production in proportion to the square of its level. [Well-posedness](engine/well-posedness.md) explains which rates pass.
 
 ## Names and order
 
