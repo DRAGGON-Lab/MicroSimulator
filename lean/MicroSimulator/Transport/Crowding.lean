@@ -193,6 +193,16 @@ theorem faceShare_nonneg {a b : K} (a_nonneg : 0 ≤ a) (b_nonneg : 0 ≤ b) : 0
   unfold faceShare
   split_ifs <;> positivity
 
+/-- **A face keeps a share between two bounds** if its sites do. -/
+theorem faceShare_mem_Icc {least a b : ℝ} (least_nonneg : 0 ≤ least) (a_mem : a ∈ Set.Icc least 1)
+    (b_mem : b ∈ Set.Icc least 1) : faceShare a b ∈ Set.Icc least 1 := by
+  obtain ⟨a_ge, a_le⟩ := a_mem
+  obtain ⟨b_ge, b_le⟩ := b_mem
+  unfold faceShare
+  split_ifs with positive
+  · refine ⟨(le_div_iff₀ positive).mpr ?_, (div_le_one positive).mpr ?_⟩ <;> nlinarith
+  · exact ⟨by linarith, zero_le_one⟩
+
 /-- A face between two sites alike keeps what they do. -/
 theorem faceShare_self {a : K} (a_nonneg : 0 ≤ a) : faceShare a a = a := by
   unfold faceShare

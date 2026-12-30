@@ -90,8 +90,8 @@ step `n` the ports and the media state `here n`. If it begins near the course, i
 near what the program says, but for the levels in its last step, and if its grid is fine, its steps
 are short, and its solves are exact enough, the numbers of its cells are within `ε` of those of the
 course at every step, and so are what they hear and each signal by amount. No concentration of the
-run is negative, and all have a bound that is the same for every grid. What a solve is given for the
-cells has a bound as well. -/
+run is negative, and all have a bound that is the same for every grid. What the cells read and what
+a solve is given for them has a bound as well. -/
 theorem exists_stretch_near (sound : model.isSound) (covered : model.isCovered)
     (faces : model.environment.device.facesOneWay) (inRange : InRange limits reach start)
     (T_pos : 0 < T)
@@ -114,7 +114,8 @@ theorem exists_stretch_near (sound : model.isSound) (covered : model.isCovered)
         ∀ n ≤ record.N, ‖record.Z n - z (n * Δt)‖ ≤ ε ∧
           (∀ k, g.off model.device o (record.c n k) (record.b n k) (c (n * Δt) k).fst ≤ ε) ∧
           ‖record.hear n - (sensedOf c z (n * Δt)).1‖ ≤ ε ∧
-          (n < record.N → ∀ j, ‖record.fed (n + 1) j‖ ≤ G') ∧ (∀ k i, 0 ≤ record.c n k i) ∧
+          (n < record.N → ‖record.reads n‖ ≤ G' ∧ ∀ j, ‖record.fed (n + 1) j‖ ≤ G') ∧
+          (∀ k i, 0 ≤ record.c n k i) ∧
           ∀ k, (∀ i, record.c n k i ≤ G') ∧
             ∀ j ∈ model.device.reservoirs.held, record.b n k j ≤ G' := by
   have T_nonneg := T_pos.le
@@ -195,7 +196,7 @@ theorem exists_stretch_near (sound : model.isSound) (covered : model.isCovered)
     refine ⟨∑ j, |F j|, fun j s φ s_le φ_le => ((le j (s, φ) ?_).trans (le_abs_self _)).trans
       (Finset.single_le_sum (f := fun j => |F j|) (fun _ _ => abs_nonneg _) (Finset.mem_univ j))⟩
     exact mem_closedBall_zero_iff.mpr (max_le_max s_le φ_le)
-  refine ⟨R, max (F + 2) top, fun ε ε_pos => ?_⟩
+  refine ⟨R, max (max R (F + 2)) top, fun ε ε_pos => ?_⟩
   obtain ⟨d₁, d₁_pos, near⟩ := near (min ε (min 1 cells.r))
     (lt_min ε_pos (lt_min one_pos cells.r_pos))
   obtain ⟨d₂, d₂_pos, near_level⟩ := near_level (d₁ / 4) (by positivity)
@@ -473,7 +474,7 @@ theorem exists_stretch_near (sound : model.isSound) (covered : model.isCovered)
     exact ⟨within _ (time i_le) _ (numbers.trans to_r),
       within' _ (time i_le) _ (heard.trans to_r)⟩
   refine ⟨numbers.trans to_ε, fun k => (amounts k).trans to_ε, heard.trans to_ε,
-    fun n_lt j => le_max_of_le_left ?_,
+    fun n_lt => ?_,
     run.c_nonneg (sized same) B₁_nonneg (d_le.trans to_one) short n_le sofar, fun k =>
       ⟨fun i => ((most n_le sofar k).1 i).trans (le_max_right _ _), fun j j_mem =>
         ((most n_le sofar k).2 j j_mem).trans (le_max_right _ _)⟩⟩
@@ -482,7 +483,8 @@ theorem exists_stretch_near (sound : model.isSound) (covered : model.isCovered)
     have := seen_le _ (time n_le)
     refine le_trans ?_ (le_max_right (max (max R₁ R₂) M) _)
     linarith [own_reads n_lt]
-  exact fed_le run answersNear given_le (min_le_left _ _) (d_le.trans to_one) M_le n_lt size size'
-    reads_le j
+  exact ⟨reads_le.trans ((le_max_left _ _).trans (le_max_left _ _)), fun j =>
+    (fed_le run answersNear given_le (min_le_left _ _) (d_le.trans to_one) M_le n_lt size size'
+      reads_le j).trans ((le_max_right _ _).trans (le_max_left _ _))⟩
 
 end MicroSimulator.Model

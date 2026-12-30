@@ -524,7 +524,7 @@ if nothing negative is released and no level at the ports is negative. -/
 theorem Record.keeps_of_isSwept {n : ℕ} {k : Fin model.names.signals} (Δt_nonneg : 0 ≤ Δt)
     (h_pos : ∀ a, 0 < g.h a) (D_nonneg : ∀ i s, 0 ≤ record.D n k i s)
     (m_nonneg : ∀ i, 0 ≤ record.m n k i) (ℓ_nonneg : ∀ i, 0 ≤ record.ℓ n k i)
-    (b_nonneg : ∀ j, 0 ≤ record.b n k j)
+    (b_nonneg : ∀ i j, model.device.reservoirs.behind i = some j → 0 ≤ record.b n k j)
     (swept : (record.grid n k).IsSwept Δt (fun i => record.c n k i + Δt * (record.made n k i +
       ∑ s, sideFeed (record.D n k i) g.h (g.sideVelocity (record.U n) i) (portLevel
         model.device.reservoirs.behind (record.ℓ n k) (record.b n k)) (behind i) s))
@@ -539,9 +539,9 @@ theorem Record.keeps_of_isSwept {n : ℕ} {k : Fin model.names.signals} (Δt_non
   · refine mul_nonneg (add_nonneg (div_nonneg (D_nonneg i s) (sq_nonneg _))
       (div_nonneg (le_max_right _ _) (h_pos s.1).le)) ?_
     unfold portLevel
-    cases model.device.reservoirs.behind _ with
+    cases there : model.device.reservoirs.behind _ with
     | none => exact ℓ_nonneg _
-    | some j => exact b_nonneg j
+    | some j => exact b_nonneg _ j there
   · exact le_rfl
 
 /-- **Nor does the level of a reservoir become negative**, where its balance is met. -/

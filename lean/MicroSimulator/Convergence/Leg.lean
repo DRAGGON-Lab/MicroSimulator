@@ -62,7 +62,7 @@ def Moment.Begins (now : Moment model) {start : model.State} (record : Record st
     (fun j => record.b 0 k j - now.b k j) ≤ now.d
 
 /-- **Runs from near moments stay near the solution** from the state, and what they leave has a
-bound that is the same for every grid. -/
+bound that is the same for every grid, as has what their cells read. -/
 theorem exists_keeps (sound : model.isSound) (covered : model.isCovered)
     (inRange : InRange limits reach start) (T_pos : 0 < T) {motion : MotionFrom start}
     (solves : model.coupled.IsSolution T start motion) {lag : ℕ} {H G α D₁ : ℝ} (H_pos : 0 < H)
@@ -77,7 +77,8 @@ theorem exists_keeps (sound : model.isSound) (covered : model.isCovered)
                 IsAnyRun record now.o now.behind lag H G R α D₁ now.d now.Δt →
                   now.Begins record → record.N * now.Δt ≤ T →
                     record.Keeps now.o now.Δt ε motion ∧
-                      (¬ model.isLone → record.Leaves now.o now.d G') := by
+                      (¬ model.isLone → record.Leaves now.o now.d G' ∧
+                        ∀ n < record.N, ‖record.reads n‖ ≤ G') := by
   by_cases lone : model.isLone
   · have none := isEmpty_of_isLone lone
     refine ⟨0, 0, fun {P} holds ε ε_pos => ?_⟩
@@ -212,7 +213,8 @@ theorem exists_keeps_stock (sound : model.isSound) (covered : model.isCovered)
                   now.Begins record → record.N * now.Δt ≤ T →
                     record.Keeps now.o now.Δt ε motion ∧
                       (record.IsCalm G' ∧
-                        (¬ model.isLone → record.Leaves now.o now.d G')) ∧
+                        (¬ model.isLone → record.Leaves now.o now.d G' ∧
+                          ∀ n < record.N, ‖record.reads n‖ ≤ G')) ∧
                         (record.KeepsStock now.d now.Δt →
                           ∀ i s, 0 ≤ record.Z record.N (i, .species s)) := by
   obtain ⟨A, A_le⟩ := isCompact_Icc.exists_bound_of_continuousOn
@@ -245,7 +247,8 @@ theorem exists_keeps_stock (sound : model.isSound) (covered : model.isCovered)
       norm_prod_le_iff.mpr ⟨(fits n n_le).2, (fits n n_le).1⟩
     exact ⟨(fits n n_le).mono (le_max_left _ _), (hazards _ size).trans (le_max_right _ _)⟩
   refine ⟨fun n n_le => ?_, ⟨calm.mono (le_max_right _ _),
-    fun among => (leaves among).mono (le_max_left _ _)⟩, fun stock => ?_⟩
+    fun among => ⟨(leaves among).1.mono (le_max_left _ _),
+      fun n n_lt => ((leaves among).2 n n_lt).trans (le_max_left _ _)⟩⟩, fun stock => ?_⟩
   · obtain ⟨cells, hears, amounts⟩ := keeps n n_le
     exact ⟨cells.trans to_ε, hears.trans to_ε, fun k => (amounts k).trans to_ε⟩
   have short : now.Δt * L ≤ 1 / 2 := by
@@ -491,7 +494,8 @@ theorem Leg.exists_near (sound : model.isSound) (covered : model.isCovered)
     rcases first with ⟨g, o, behind, d, Δt, state, c, b⟩
     dsimp only at same
     subst same
-    exact (keeps R R_ge record leg.run leg.begins lasts).2.1
+    exact (keeps R R_ge record leg.run leg.begins lasts).2.1.imp_right
+      fun leaves among => (leaves among).1
   · obtain ⟨ε, ε_pos, near⟩ := exists_excess_near sound covered wider T_nonneg solves draws
       γ_pos
     filter_upwards [keeps near ε ε_pos] with now keeps

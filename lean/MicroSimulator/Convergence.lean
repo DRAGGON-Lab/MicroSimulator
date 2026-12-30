@@ -33,6 +33,8 @@ public import MicroSimulator.Convergence.Distribution
 public import MicroSimulator.Convergence.Rounding
 public import MicroSimulator.Convergence.Theorem
 public import MicroSimulator.Convergence.Method
+public import MicroSimulator.Convergence.Made
+public import MicroSimulator.Convergence.GridMethod
 
 /-!
 # Convergence
@@ -90,6 +92,11 @@ ports `Moves` defines a step, whose substeps each take any answer that passes th
 solve, and shows that it is one of a run, `Model.exists_isAdvanced`. `Method` goes with such steps
 from event to event and proves that this makes runs. So for these documents the convergence is that
 of steps which are written out, `everyLoneModelIsComputed`.
+
+With signals or ports the method also solves on a grid. `Made` says what it computes there and that
+this is a run as long as its solves are good, `Model.Record.IsMade.isRun`. `GridMethod` shows that
+they are, step by step and from event to event. So wherever this method ends is near the model, for
+every document that passes the check, `everyValidModelIsApproachedOnGrids`.
 
 The errors of the solves are among those that have to go to zero. `Tested` shows that a tolerance on
 each solve of the flow is enough for this, on every fine grid, `Model.exists_tested_le`. `Rounding`

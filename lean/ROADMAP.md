@@ -104,7 +104,7 @@ The solve of the flow may likewise keep the drag and the push of the cells for a
 | clean-histories | Conditions on a document under which almost all of its histories are clean, such as that every condition is on a length that grows at a positive rate | large |
 | rounding-of-a-solve | That a binary32 solve reaches a residual near what [`Rounding`](MicroSimulator/Convergence/Rounding.lean) shows storage alone to leave, from the rounding of each operation of the solve, and the same for the solve of the flow | large |
 | added-contacts | That the runs of a method that solves a substep again with more contacts, where the move leaves an overlap past its tolerance, are [`Runs`](MicroSimulator/Convergence/Events.lean) too. A [`Substeps`](MicroSimulator/Convergence/Substeps.lean) has the contacts that are there as a substep begins | medium |
-| method-on-a-grid | The same for documents with signals and a flow, whose solves stop at a tolerance | large |
+| ends-of-a-method-on-a-grid | That the method of [`GridMethod`](MicroSimulator/Convergence/GridMethod.lean) ends somewhere, for documents with signals or a flow: its solves find answers that pass their tests, on grids that fill the device and with steps that are short beside the spacing. Wherever it ends is near the model, [`everyValidModelIsApproachedOnGrids`](MicroSimulator/Convergence/GridMethod.lean) | large |
 | trials-of-a-step | That the trials and races of one step of the engine, in their order, have the law of [`StepRun.IsNearlyStep`](MicroSimulator/Foundations/StepLaw.lean) | research |
 
 ### Worked examples
