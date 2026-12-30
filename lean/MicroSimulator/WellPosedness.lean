@@ -46,6 +46,7 @@ public import MicroSimulator.WellPosedness.Continuity.Path
 public import MicroSimulator.WellPosedness.Continuity.NearPath
 public import MicroSimulator.WellPosedness.Continuity.HistoryPath
 public import MicroSimulator.WellPosedness.Continuity.Crossing
+public import MicroSimulator.WellPosedness.Continuity.OnlyDivides
 public import MicroSimulator.WellPosedness.Continuity.Dependence
 public import MicroSimulator.WellPosedness.Measurability.Random
 public import MicroSimulator.WellPosedness.Measurability.RandomLeave
@@ -97,7 +98,9 @@ each a directory that uses only those before it.
    continuous, and `NearLeave` that the third is where an event has one cause. Events that fall at
    one instant commute, by `Commute`, so `Path` can take them in any order, and `NearPath` proves by
    induction on the events that near starts have near paths. `HistoryPath` shows that a history is a
-   path, and `Dependence` concludes, `Model.eventually_reaches`.
+   path, and `Dependence` concludes, `Model.eventually_reaches`. It asks for a history that crosses
+   its events cleanly. `Crossing` shows that a cell that is getting longer does, and `OnlyDivides`
+   that all cells do where nothing goes on but growth and division.
 
 5. **Measurability.** The state that a history reaches is a measurable function of the draws, so it
    has a distribution. `Random` proves it of what a document draws, `RandomLeave` of what an event

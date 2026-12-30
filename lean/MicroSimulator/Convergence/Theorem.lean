@@ -69,7 +69,7 @@ theorem runsApproach_of_isSound (sound : model.isSound) (covered : model.isCover
 
 /-- What is said of a document with the strains that it has with a cap is said of that with the
 cap. -/
-private theorem of_strain {cap : ℚ≥0} {start : model.State} {T : ℝ}
+theorem of_strain {cap : ℚ≥0} {start : model.State} {T : ℝ}
     {outcome : Draws model.names.Chance → model.State}
     {Approach : (model : Model) → model.State → ℝ →
       (Draws model.names.Chance → model.State) → Prop}

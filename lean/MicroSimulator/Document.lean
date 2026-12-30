@@ -12,6 +12,7 @@ public import MicroSimulator.Document.Check.Passage
 public import MicroSimulator.Document.Check.Supply
 public import MicroSimulator.Document.Check.Valid
 public import MicroSimulator.Document.Check.Capped
+public import MicroSimulator.Document.Check.OnlyDivides
 public import MicroSimulator.Document.Check.Reasons
 public import MicroSimulator.Document.Check.Read
 public import MicroSimulator.Document.Check.Gradual
@@ -59,7 +60,8 @@ a chamber, `Facing` for walls that touch without overlapping, `Loops` whether co
 change the strain of a cell in a circle at one instant, and `Supply` asks whether the ports ever
 draw more from a reservoir than its feed replaces, which `Meaning.Supply` proves enough.
 `Check.Capped` says that the check of a document in which growth takes no cell for longer than a cap
-does not depend on the cap.
+does not depend on the cap. `OnlyDivides` recognizes documents whose cells do nothing but grow and
+divide.
 
 **What a document means.** `Meaning.Basic` is the coupled model that a document describes. `Contact`
 turns its walls and stiffnesses into the surfaces and pairs that push its cells. `Region` is the
