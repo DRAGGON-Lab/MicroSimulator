@@ -18,7 +18,7 @@ A model that needs something the vocabulary cannot say gets a new verb with a na
 
 `Model::run` advances a stated number of steps and returns, so progress reports, frames, and analysis happen between calls. Within one step the work has a fixed order:
 
-1. Inlet compositions are set for the present time.
+1. Inlet compositions are set for the time at which the step ends.
 2. Each strain's rules are evaluated for every cell.
 3. Signal removal by cells and strain changes are applied.
 4. Cells divide, in ascending cell identifier. Each daughter takes its own drawn division length, orientation jitter, share of inherited species, and counts.

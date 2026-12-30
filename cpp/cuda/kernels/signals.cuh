@@ -204,7 +204,7 @@ __device__ inline GridFaceState grid_face_state(SignalGridShapeGpu shape,
   return faces;
 }
 
-// Writes the squares of a field's fluid levels, one term per fluid level.
+// Writes the sizes of a field's fluid levels, one term per fluid level.
 void launch_signal_size_terms(const float* input, float* terms, const SignalOperatorGpu& grid,
                               cudaStream_t stream);
 // Adds to `change`, which holds what the cells add over the step, what upwind

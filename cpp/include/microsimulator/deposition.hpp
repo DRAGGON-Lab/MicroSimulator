@@ -41,10 +41,9 @@ struct BiomassDepositParameters {
 
 // Conserved biomass B = pi r^2 (L + 2r) per unit volume at each grid site,
 // and for each channel its per-cell value times B per unit volume. Each cell
-// spreads over the sites of its tent within one face-connected fluid region,
-// renormalized there, so the sum over sites of density times site volume is
-// the total biomass of the cells inside the grid. Cells outside the grid's
-// extent deposit nothing.
+// spreads over the fluid sites of its tent, renormalized there, so the sum
+// over sites of density times site volume is the total biomass of the cells
+// inside the grid. Cells outside the grid's extent deposit nothing.
 struct BiomassDeposit {
   std::vector<float> density;
   std::uint32_t channel_count{0};

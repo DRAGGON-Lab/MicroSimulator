@@ -28,7 +28,7 @@ These checks address numerical behavior under explicit assumptions. The conserva
 
 ## Convergence of a whole model
 
-The [Lean library](../../lean/ROADMAP.md#convergence) proves that runs of a document approach its solution when the lattice, the step, and the errors of the solves go to zero together. That theorem is about real numbers and about any run that meets its conditions. [`run_convergence_study.py`](../../scripts/run_convergence_study.py) asks what the engine does. It runs a small version of the [microfluidic trap](../../examples/microfluidic_trap.py), with flow that the cells stir, a nutrient that they take up, contact, and three divisions, and halves the spacing, the step, and the tolerances from one level to the next:
+The [Lean library](../../lean/ROADMAP.md#convergence) proves that runs of a document approach its solution when the lattice, the step, and the errors of the solves go to zero together, for models of which almost every history meets its events cleanly. That theorem is about real numbers and about any run that meets its conditions. [`run_convergence_study.py`](../../scripts/run_convergence_study.py) asks what the engine does. It runs a small version of the [microfluidic trap](../../examples/microfluidic_trap.py), with flow that the cells stir, a nutrient that they take up, contact, and three divisions, and halves the spacing, the step, and the tolerances from one level to the next:
 
 ```console
 uv run python scripts/run_convergence_study.py

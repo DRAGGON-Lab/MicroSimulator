@@ -347,7 +347,7 @@ struct Model::Impl {
   // Gives the ports the speeds and pressures of the present time, and the
   // device the flow they drive.
   void apply_ports();
-  // Gives the grid's boundaries the media of the present time.
+  // Gives the grid's boundaries the media of `time`.
   void push_boundaries(double time);
   // The volume each port carries into the device per unit of time by the
   // velocity field of `spec`, net and through the sites where it runs inward,

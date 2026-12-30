@@ -32,7 +32,7 @@ Spreading an uptake by weight alone has a second fault. A cell whose weights cov
 
 - Uptake converges as the grid is refined. A test on every backend requires the change between spacings to shrink.
 - Results on a given grid differ from those of the trilinear rule. The difference is small where a cell barely disturbs the medium and large where it depletes it.
-- A cell reaches more sites: up to 64 where the spacing is coarser than its tent, and about $(5r/h)^3$ for cell radius $r$ and finer spacing $h$. Memory and the cost of the exchange grow accordingly.
+- A cell reaches more sites: up to 27 where the spacing is coarser than its tent, and about $(5r/h)^3$ for cell radius $r$ and finer spacing $h$. Memory and the cost of the exchange grow accordingly.
 - A cell reaches all the fluid in its tent, also behind a wall that is thinner than the tent. The model that [the formalization](../well-posedness.md) proves well-posed does the same. Keeping to the fluid that is joined to the cell within its tent would separate two pockets, but the weights would then jump as the cell passes the end of the wall between them. A wall that is to separate the cells beside it from the medium behind it has to be thicker than their tents reach. A rule that does both exists: the weight of a place could be the least value of the tent along the best way to it through the fluid, which comes up from zero as the end of a wall comes into reach. It costs a search for every cell and step.
 - `sample_signals` reads the field at a point and still interpolates between the eight sites around it.
 - The exchange is explicit in time, so an uptake larger than what the cell's surroundings hold is still refused, and needs a shorter step.

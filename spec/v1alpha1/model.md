@@ -468,14 +468,15 @@ An expression names what it reads depth first, an operation before its operands 
 
 A model advances by a time step in this order:
 
-1. the inlet concentrations for the present time;
+1. the inlet concentrations for the time at which the step ends;
 2. every rule, evaluated for every cell;
-3. growth rates, the removal of signals by the cells, and strain changes;
+3. the removal of signals by the cells, and strain changes;
 4. divisions, in ascending cell identifier;
 5. removals;
 6. reactions, with everything but the counts as the stages before left it;
-7. growth with contact mechanics, species and exchange rates, and signal transport;
-8. assigned species, and the flow re-solved around the colony when it is due.
+7. the rates of growth and swimming, evaluated for the cells that are now there;
+8. growth with contact mechanics, species and exchange rates, and signal transport;
+9. assigned species, and the flow re-solved around the colony when it is due.
 
 ### Randomness
 

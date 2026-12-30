@@ -27,7 +27,7 @@ The error of the first column grows with refinement, so a colony that reads this
 
 ## Consequences
 
-- Rounding no longer grows with the background, and what cells read converges as the lattice, the step, and the tolerances are refined together.
-- A solve takes the sweeps that its tolerances ask for. Models whose steps lay under the floor take more: 221 instead of 1 in the Danino clock, 21 instead of 14 in the microfluidic trap.
-- The tolerances still apply to all signals of a grid together, so a signal near the absolute tolerance needs a smaller one.
+- Rounding no longer grows with the background, and what cells read converges as the lattice, the step, and the tolerance are refined together.
+- A solve takes the sweeps that its tolerance asks for. Models whose steps lay under the floor take more: 221 instead of 1 in the Danino clock, 21 instead of 14 in the microfluidic trap.
+- One tolerance applies to all signals of a grid, so a model with a signal whose levels change by little more than the tolerance in a unit of time needs a smaller one.
 - The levels are stored in binary32, so a change below about $10^{-7}$ of a level is lost when it is added.
