@@ -14,7 +14,8 @@ state together, `continuous_past`.
 An event that has come does not come again. The number that was drawn for it is spent, `IsSpent`:
 the cell is gone, or has counted the event. It stays spent while time passes and through all later
 events, `IsSpent.advance` and `IsSpent.leave`. And an event brings no other closer. What a cell is
-past after it she was past before, by as much, `past_of_leave`.
+past after it she was past before, by as much, unless she is a daughter who is born longer than
+where she divides, `past_of_leave`.
 -/
 
 @[expose] public section
@@ -406,11 +407,21 @@ theorem isSpent_leave (lives : marginOf state name .death < 0) {key : Key model}
     exact Nat.lt_succ_self _
 
 /-- **An event brings no level closer**: what a cell is past after it she was past before, by as
-much. -/
+much. A daughter may be past the length at which she divides when she is born. She is not due to die
+then. -/
 theorem past_of_leave (wait_pos : ∀ event, 0 < (draws event).1)
     (short : HasShortDaughters state) {key : Key model}
     (after : 0 ≤ past draws (Model.leave draws state name) key) :
-    past draws (Model.leave draws state name) key = past draws state key := by
+    past draws (Model.leave draws state name) key = past draws state key ∨
+      (0 ≤ past draws state (name, none) ∧ key.2 = none ∧
+        marginOf (Model.leave draws state name) key.1 .death < 0 ∧ ∃ second,
+          past draws (Model.leave draws state name) key =
+            (model.strain (state.cell ⟨name, due.mem⟩).mark.strain).daughterLength
+              (draws.ofDivision name) (state.cell ⟨name, due.mem⟩) second -
+            (model.strain (state.cell ⟨name, due.mem⟩).mark.strain).nextDivision
+              (drawFor (draws.ofDivision name) second 3)
+              ((model.strain (state.cell ⟨name, due.mem⟩).mark.strain).daughterLength
+                (draws.ofDivision name) (state.cell ⟨name, due.mem⟩) second)) := by
   classical
   obtain ⟨other, event⟩ := key
   have congr (same : look (Model.leave draws state name) other = look state other) :
@@ -424,7 +435,7 @@ theorem past_of_leave (wait_pos : ∀ event, 0 < (draws event).1)
   · have here := found other
     split_ifs at here
     · obtain _ | ⟨sort, count⟩ := event <;> simp [Awaits, here] at awaits
-    · exact congr here
+    · exact .inl (congr here)
   · have divides : ∃ length, (model.strain
         (state.cell ⟨name, due.mem⟩).mark.strain).divisionLength = some length := by
       refine Option.ne_none_iff_exists'.mp fun none => ?_
@@ -433,29 +444,60 @@ theorem past_of_leave (wait_pos : ∀ event, 0 < (draws event).1)
     obtain ⟨length, divides⟩ := divides
     have daughter (second : Bool) (born : look (Model.leave draws state name) other = some
         ((model.strain (state.cell ⟨name, due.mem⟩).mark.strain).daughter
-          (draws.ofDivision name) (state.cell ⟨name, due.mem⟩) name room second)) : False := by
+          (draws.ofDivision name) (state.cell ⟨name, due.mem⟩) name room second)) :
+        event = none ∧ marginOf (Model.leave draws state name) other .death < 0 ∧
+          past draws (Model.leave draws state name) (other, event) =
+            (model.strain (state.cell ⟨name, due.mem⟩).mark.strain).daughterLength
+              (draws.ofDivision name) (state.cell ⟨name, due.mem⟩) second -
+            (model.strain (state.cell ⟨name, due.mem⟩).mark.strain).nextDivision
+              (drawFor (draws.ofDivision name) second 3)
+              ((model.strain (state.cell ⟨name, due.mem⟩).mark.strain).daughterLength
+                (draws.ofDivision name) (state.cell ⟨name, due.mem⟩) second) := by
       obtain _ | ⟨sort, count⟩ := event
-      · have short := (daughter_short drawn simple ⟨name, due.mem⟩ divides short
+      · have shorter := (daughter_short drawn simple ⟨name, due.mem⟩ divides
           (draws.ofDivision name) room second).1
+        have length := (simple.inRange.choose_spec.orderly.pressed ⟨name, due.mem⟩)
+        have long := (pressed_daughter (model.strain
+          (state.cell ⟨name, due.mem⟩).mark.strain) (draws.ofDivision name) second (name := name)
+            (room := room) length).1
+        have D_eq := (model.strain (state.cell ⟨name, due.mem⟩).mark.strain).divisionLength_daughter
+          (draws.ofDivision name) (state.cell ⟨name, due.mem⟩) name room second
+        have here := mem_of_look born
+        have cell_eq := Option.some.inj ((look_of_mem here).symm.trans born)
         simp only [course, threshold, born, Option.elim_some] at after
-        linarith
+        have dies : (model.strain (state.cell ⟨name, due.mem⟩).mark.strain).death = none := by
+          by_contra some
+          refine absurd (shorter ?_) (not_lt.mpr (sub_nonneg.mp after))
+          by_cases adds : (model.strain (state.cell ⟨name, due.mem⟩).mark.strain).addsLength
+          · exact .inr adds
+          · refine .inl ⟨short, ?_⟩
+            simpa [Strain.mayBeLong, adds, Option.isSome_iff_ne_none] using some
+        refine ⟨rfl, marginOf_death_of_none ⟨other, here⟩ ?_, value.trans ?_⟩
+        · rw [cell_eq]
+          exact dies
+        · simp only [course, threshold, born, Option.elim_some]
+          exact congrArg₂ (· - ·) long D_eq
       · have wait := wait_pos (other, some (sort, count))
         simp only [course, threshold, born, Option.elim_some] at after
         have zero : ((model.strain (state.cell ⟨name, due.mem⟩).mark.strain).daughter
           (draws.ofDivision name) (state.cell ⟨name, due.mem⟩) name room second).waited sort = 0 :=
             rfl
         linarith
+    have reached := reached.trans_eq (past_division (draws := draws) drawn simple name).symm
     have here := found other
     split_ifs at here with first second own
-    · exact (daughter false here).elim
-    · exact (daughter true here).elim
+    · obtain ⟨no, lives, eq⟩ := daughter false here
+      exact .inr ⟨reached, no, lives, false, eq⟩
+    · obtain ⟨no, lives, eq⟩ := daughter true here
+      exact .inr ⟨reached, no, lives, true, eq⟩
     · obtain _ | ⟨sort, count⟩ := event <;> simp [Awaits, here] at awaits
-    · exact congr here
+    · exact .inl (congr here)
   · have here := found other
     split_ifs at here with own
     swap
-    · exact congr here
+    · exact .inl (congr here)
     subst own
+    left
     have old := look_of_mem due.mem
     obtain _ | ⟨sort', count⟩ := event
     · refine (value.trans ?_).trans (ite_eq_left ?_).symm

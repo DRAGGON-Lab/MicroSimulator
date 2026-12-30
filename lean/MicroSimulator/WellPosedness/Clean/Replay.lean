@@ -28,9 +28,9 @@ wrong, `y` is one of these numbers.
 These form a set of measure zero that does not depend on `y`. The number is drawn from a
 distribution with a density, so it is in the set with probability zero, `measure_goesWrong`.
 
-The argument is about steps before which no cell is at a level that was drawn, `IsQuiet`. The
-founders can be longer than where they divide, and then they divide at once, `atNext_of_due`. `Path`
-looks at these, and at the deaths, which come at a level that the document states.
+The argument is about steps before which no cell is at a level that was drawn, `IsQuiet`. Founders
+and daughters can be longer than where they divide, and then they divide at once, `atNext_of_due`.
+`Path` looks at these, and at the deaths, which come at a level that the document states.
 -/
 
 @[expose] public section
@@ -129,7 +129,7 @@ theorem IsSimple.step (wait_pos : ∀ event, 0 < (draws event).1) (simple : IsSi
   unfold Model.step
   split_ifs with due
   · obtain ⟨simple', short', some⟩ := atNext_ready drawn sound covered simple short due
-    exact ⟨simple'.leave drawn wait_pos (isFirst_chosen some).1 short',
+    exact ⟨simple'.leave drawn wait_pos (isFirst_chosen some).1,
       short'.leave drawn simple' (isFirst_chosen some).1⟩
   · exact ⟨simple, short⟩
 

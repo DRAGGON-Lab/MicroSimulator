@@ -7,7 +7,8 @@ public import MicroSimulator.Document.Meaning.Start /- founding -/
 # The founders of such a colony
 
 The colony that a document founds is one of those that `IsSimple` describes, `isSimple_founding`. No
-founder has waited for anything, and none is so long that a daughter could divide at once.
+founder has waited for anything, and in a strain whose cells die none is so long that a daughter
+could divide at once.
 
 The lengths at which the founders divide come from a number for each. `withFirst u v` puts the
 numbers `v` in the place of those among all the numbers `u` that are drawn for the founders. The
@@ -110,7 +111,8 @@ theorem isSimple_founding (inRange : ∃ reach, InRange limits reach (model.foun
         2 * ((model.rangeOf founder.1).greatestRadius : ℝ) ≤
             ((model.founding u).cell i).mark.divisionLength ∧
         ((model.strain founder.1).addsLength = false →
-            ((model.founding u).cell i).mark.divisionLength ≤ (upper : ℝ) ∧
+            ((model.founding u).cell i).mark.divisionLength ≤ (upper : ℝ)) ∧
+        ((model.strain founder.1).mayBeLong = false →
             ((model.founding u).cell i).rest.l ≤
               lower + 2 * ((model.rangeOf founder.1).leastRadius : ℝ)) := by
     intro founder length divides lower upper even
@@ -141,25 +143,27 @@ theorem isSimple_founding (inRange : ∃ reach, InRange limits reach (model.foun
     have more := mul_nonneg (sub_nonneg.mpr less.le) unit.1
     have most := mul_le_of_le_one_right (sub_nonneg.mpr less.le) unit.2
     rw [D_eq, l_eq]
-    split_ifs with adds
-    · exact ⟨by linarith, fun not => absurd adds (by simp [not])⟩
+    refine ⟨?_, fun not => ?_, fun limited => ?_⟩
+    · split_ifs <;> linarith
+    · rw [ite_eq_right (by simp [not])]
+      linarith
     · have short : ((founder.2.length : ℚ) : ℝ) -
           2 * ((model.rangeOf founder.1).leastRadius : ℝ) ≤ lower := by
-        exact_mod_cast short.resolve_left adds
-      exact ⟨by linarith, fun _ => ⟨by linarith, by linarith⟩⟩
+        exact_mod_cast short.resolve_left (by simp [limited])
+      linarith
   refine ⟨⟨inRange, fun i i_mem => ?_, fun i i_mem j j_mem before => ?_, fun _ _ => rfl,
     fun _ _ _ => rfl, fun _ => rfl, fun i length divides lower upper even => ?_⟩,
-    fun i length divides lower upper even adds => ?_, fun draws wait_pos name event => ?_⟩
+    fun i length divides lower upper even limited => ?_, fun draws wait_pos name event => ?_⟩
   · obtain ⟨n, -, rfl⟩ := Finset.mem_image.mp i_mem
     exact .inl ⟨n, rfl⟩
   · obtain ⟨n, -, rfl⟩ := Finset.mem_image.mp i_mem
     obtain ⟨m, -, rfl⟩ := Finset.mem_image.mp j_mem
     exact before.eq_of_length rfl
   · have := facts i length divides lower upper even
-    exact ⟨this.1, fun adds => (this.2 adds).1⟩
+    exact ⟨this.1, this.2.1⟩
   · have pressed : ((model.founding u).cell i).pressed.l = ((model.founding u).cell i).rest.l :=
       congrArg Rod.l (Cell.pressed_eq rfl)
-    exact pressed.trans_le ((facts i length divides lower upper even).2 adds).2
+    exact pressed.trans_le ((facts i length divides lower upper even).2.2 limited)
   · refine not_le.mp fun reached => ?_
     have awaits := awaits_of_past reached
     rw [past, ite_eq_left awaits] at reached

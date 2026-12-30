@@ -306,7 +306,7 @@ theorem IsCalm.passes (wait_pos : ∀ event, 0 < (draws event).1)
   obtain ⟨kind, met⟩ := (isDueTo_iff_wait.mp due).resolve_right
     fun ⟨event, reached⟩ => absurd reached (not_le.mpr (calm _ _))
   refine ⟨.inl kind, fun other reached => ?_, fun i own edge =>
-      good.beside i kind (own ▸ met) (edges now follows i _ edge).2,
+      good.beside i kind (own ▸ met) ((edges now follows).edges i _ edge).2,
     good.beyond name kind met⟩
   obtain other | sort := other
   · exact congrArg _ (good.only name kind other met reached)
@@ -381,7 +381,7 @@ theorem IsAlone.clean (wait_pos : ∀ event, 0 < (draws event).1)
     · have := only (reached'.trans_eq (past_chance ⟨other, due.mem⟩ sort').symm)
       simp only [Prod.mk.injEq, Option.some.injEq, true_and] at this
       exact congrArg _ this.1
-  · obtain ⟨⟨_, kind⟩, -⟩ := edges _ .none i _ edge
+  · obtain ⟨⟨_, kind⟩, -⟩ := (edges _ .none).edges i _ edge
     exact absurd kind (by simp)
   · obtain ⟨_, inRange⟩ := inRange
     have same := (advance_cell sound covered inRange t_mem.1.le ⟨other, due.mem⟩).2.2

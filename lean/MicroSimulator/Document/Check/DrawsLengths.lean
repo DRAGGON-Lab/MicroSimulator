@@ -14,11 +14,12 @@ joined, and they bind to nothing. In some of these documents no cell dies, `Mode
 Three more things are asked, so that the number that is drawn has room to matter and matters only
 where it should. No rule reads the length at which its cell will divide, `ruleIgnoresLength`. The
 draw is even, with no bound that would give some length a positive probability of its own, and a
-cell of any of the lengths has room for two daughters, `Distribution.isEven`. And no daughter is
-born as long as where it divides. A cell of the length `l` and the radius `r` leaves less than
-`l - 2 r` to each daughter, so it is enough that this is at most the least length that can be drawn.
-`Distribution.isEven` asks it of the greatest length that can be drawn, and `Distribution.isNear`
-of the founders, which may be longer than where they divide.
+cell of any of the lengths has room for two daughters, `Distribution.isEven`. And in a strain whose
+cells die, no daughter is born as long as where it divides, so that no cell is due to divide and to
+die at one instant. A cell of the length `l` and the radius `r` leaves less than `l - 2 r` to each
+daughter, so it is enough that this is at most the least length that can be drawn.
+`Distribution.isEven` asks it of the greatest length that can be drawn, and `Distribution.isNear` of
+the founders, which may be longer than where they divide.
 
 The answer does not depend on how long growth lets a cell become, `drawsLengths_within`.
 -/
@@ -84,28 +85,36 @@ def ruleIgnoresLength {names : Vocabulary} (rule : Option (Rule names)) : Bool :
   rule.all Expression.ignoresLength
 
 /-- **A length of division is drawn from between two numbers**, evenly. The lower one leaves room
-for the ends of a cell, and so little is between the two that a daughter is shorter than it. -/
-def Distribution.isEven (length : Distribution) (range : ℚ × ℚ) (adds : Bool) : Bool :=
+for the ends of a cell. Unless the strain is `exempt`, so little is between the two that a daughter
+is shorter than it. -/
+def Distribution.isEven (length : Distribution) (range : ℚ × ℚ) (exempt : Bool) : Bool :=
   match length with
   | ⟨.uniform lower upper, none, none⟩ =>
-    decide (lower < upper ∧ 2 * range.2 ≤ lower ∧ (adds ∨ upper - 2 * range.1 ≤ lower))
+    decide (lower < upper ∧ 2 * range.2 ≤ lower ∧ (exempt ∨ upper - 2 * range.1 ≤ lower))
   | _ => false
 
 /-- **The daughters of a cell of the length `l` are shorter than where they divide**, if `length`
-is drawn and the cell has the radius `radius` at least. The cell itself may be longer. -/
-def Distribution.isNear (length : Distribution) (l radius : ℚ) (adds : Bool) : Bool :=
+is drawn and the cell has the radius `radius` at least. The cell itself may be longer. This is not
+asked of a strain that is `exempt`. -/
+def Distribution.isNear (length : Distribution) (l radius : ℚ) (exempt : Bool) : Bool :=
   match length with
-  | ⟨.uniform lower _, _, _⟩ => adds || decide (l - 2 * radius ≤ lower)
+  | ⟨.uniform lower _, _, _⟩ => exempt || decide (l - 2 * radius ≤ lower)
   | _ => false
+
+/-- **Nothing is asked of how long the cells of the strain are at birth.** Where the length that is
+drawn is added to it, no cell is born longer than where it divides. Where no cell dies, one that is
+so divides at once. -/
+def Document.Strain.mayBeLong {names : Vocabulary} (strain : Strain names) : Bool :=
+  strain.addsLength || strain.death.isNone
 
 /-- **The cells of the strain divide at drawn lengths**, and meet no other condition but one on
 which they die. No rule reads the length that was drawn. -/
 def Document.Strain.drawsLengths {names : Vocabulary} (strain : Strain names)
     (range : Range names) : Bool :=
   strain.divisionLength.all (fun length =>
-      length.isEven (range.leastRadius, range.greatestRadius) strain.addsLength &&
+      length.isEven (range.leastRadius, range.greatestRadius) strain.mayBeLong &&
         strain.founders.all fun founder =>
-          length.isNear founder.length range.leastRadius strain.addsLength) &&
+          length.isNear founder.length range.leastRadius strain.mayBeLong) &&
     strain.divisionCondition.isNone && ruleIgnoresLength strain.death &&
     strain.transitions.isEmpty && decide (∀ m, (strain.shedding m).isNone) &&
     !strain.anchors && decide (strain.jointStrength = 0) &&
@@ -159,9 +168,9 @@ structure DrawsLengths (model : Model) (s : Fin model.names.strains) : Prop wher
   divisionLength : ∀ length, (model.strain s).divisionLength = some length →
     ∃ lower upper, length = ⟨.uniform lower upper, none, none⟩ ∧ lower < upper ∧
       2 * (model.rangeOf s).greatestRadius ≤ lower ∧
-      ((model.strain s).addsLength ∨ upper - 2 * (model.rangeOf s).leastRadius ≤ lower) ∧
+      ((model.strain s).mayBeLong ∨ upper - 2 * (model.rangeOf s).leastRadius ≤ lower) ∧
       ∀ founder ∈ (model.strain s).founders,
-        (model.strain s).addsLength ∨
+        (model.strain s).mayBeLong ∨
           (founder.length : ℚ) - 2 * (model.rangeOf s).leastRadius ≤ lower
   /-- its cells divide on no condition -/
   divisionCondition : (model.strain s).divisionCondition = none

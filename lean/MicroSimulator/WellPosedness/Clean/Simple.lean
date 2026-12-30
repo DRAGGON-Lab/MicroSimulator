@@ -16,8 +16,9 @@ name that is gone never comes back.
 
 A colony stays such a one while time passes, `IsSimple.advance`. An event leaves nothing of a cell
 that dies, two daughters, or the cell after a random event, `look_leave_cases`, and the colony is
-such a one again, `IsSimple.leave`, if no cell is too long, `HasShortDaughters`. Then a daughter is
-shorter than where she divides, `daughter_short`, so an event does not set off a division at once.
+such a one again, `IsSimple.leave`. A daughter can be born longer than where she divides, and then
+she divides at once. In a strain whose cells die this is excluded: if no cell is too long,
+`HasShortDaughters`, a daughter is shorter than where she divides, `daughter_short`.
 -/
 
 @[expose] public section
@@ -59,11 +60,11 @@ structure IsSimple (limits : model.Limits) (state : model.State) : Prop where
       ((model.strain (state.cell i).mark.strain).addsLength = false →
         (state.cell i).mark.divisionLength ≤ (upper : ℝ))
 
-/-- **No cell is so long that a daughter could divide at once.** -/
+/-- **No cell is so long that a daughter could divide at once**, in a strain in which none may. -/
 def HasShortDaughters (state : model.State) : Prop :=
   ∀ i length, (model.strain (state.cell i).mark.strain).divisionLength = some length →
     ∀ lower upper, length = ⟨.uniform lower upper, none, none⟩ →
-      (model.strain (state.cell i).mark.strain).addsLength = false →
+      (model.strain (state.cell i).mark.strain).mayBeLong = false →
         (state.cell i).pressed.l ≤
           lower + 2 * ((model.rangeOf (state.cell i).mark.strain).leastRadius : ℝ)
 
@@ -125,11 +126,25 @@ theorem marginOf_divisionLength_none (i : state.alive)
   rw [none]
   rfl
 
+omit drawn simple in
+/-- A cell of a strain that states no condition on which its cells die is not due to. -/
+theorem marginOf_death_of_none (i : state.alive)
+    (none : (model.strain (state.cell i).mark.strain).death = none) :
+    marginOf state i .death < 0 := by
+  rw [marginOf_eq]
+  change (model.strain (state.cell i).mark.strain).marginOf _
+    (model.strain (state.cell i).mark.strain).death < 0
+  rw [none]
+  simp [Strain.marginOf]
+
 /-- Where no cell is past the length at which she divides, none is too long. -/
 theorem hasShortDaughters_of_below
     (below : ∀ i : state.alive, marginOf state i .divisionLength ≤ 0) :
     HasShortDaughters state := by
-  intro i length divides lower upper even adds
+  intro i length divides lower upper even limited
+  have adds : (model.strain (state.cell i).mark.strain).addsLength = false := by
+    simp only [Strain.mayBeLong, Bool.or_eq_false_iff] at limited
+    exact limited.1
   obtain ⟨lower', upper', even', -, -, short, -⟩ :=
     ((drawsLengths_facts drawn).2 (state.cell i).mark.strain).divisionLength length divides
   have most := (simple.lengths i length divides lower upper even).2 adds
@@ -138,7 +153,7 @@ theorem hasShortDaughters_of_below
   subst even
   simp only [Distribution.mk.injEq, Spread.uniform.injEq, and_true] at even'
   obtain ⟨rfl, rfl⟩ := even'
-  have short := short.resolve_left (by simp [adds])
+  have short := short.resolve_left (by simp [limited])
   have : (upper : ℝ) - 2 * ((model.rangeOf (state.cell i).mark.strain).leastRadius : ℝ) ≤
       lower := by exact_mod_cast short
   linarith
@@ -258,14 +273,17 @@ theorem pressed_daughter (ordered : parent.IsPressed) :
 
 end Daughters
 
-/-- A daughter whose length is drawn is born shorter than that. -/
+/-- **The length drawn for a daughter leaves room**, and she is born shorter than it where that
+length is added to her own, or where her strain allows no other. -/
 theorem daughter_short (i : state.alive) {length : Distribution}
     (divides : (model.strain (state.cell i).mark.strain).divisionLength = some length)
-    (short : HasShortDaughters state) (u : ℕ → unitInterval)
+    (u : ℕ → unitInterval)
     (room : 2 * (state.cell i).rest.r ≤ (state.cell i).pressed.l) (second : Bool) :
     let daughter := (model.strain (state.cell i).mark.strain).daughter u (state.cell i) i room
       second
-    daughter.pressed.l < daughter.mark.divisionLength ∧
+    ((HasShortDaughters state ∧ (model.strain (state.cell i).mark.strain).mayBeLong = false) ∨
+        (model.strain (state.cell i).mark.strain).addsLength →
+      daughter.pressed.l < daughter.mark.divisionLength) ∧
       ∀ lower upper, length = ⟨.uniform lower upper, none, none⟩ →
         2 * ((model.rangeOf (state.cell i).mark.strain).greatestRadius : ℝ) ≤
           daughter.mark.divisionLength ∧
@@ -282,7 +300,6 @@ theorem daughter_short (i : state.alive) {length : Distribution}
     (i : Name) room second
   obtain ⟨lower, upper, even, less, wide, -⟩ :=
     ((drawsLengths_facts drawn).2 (state.cell i).mark.strain).divisionLength length divides
-  have near := short i length divides lower upper even
   have unit := (drawFor u second 3).2
   have wide :
       (2 : ℝ) * ((model.rangeOf (state.cell i).mark.strain).greatestRadius : ℝ) ≤ lower := by
@@ -303,15 +320,17 @@ theorem daughter_short (i : state.alive) {length : Distribution}
     linarith
   rw [born, D_eq]
   split_ifs with adds
-  · refine ⟨by linarith, fun a b same => ⟨by linarith, fun not => ?_⟩⟩
+  · refine ⟨fun _ => by linarith, fun a b same => ⟨by linarith, fun not => ?_⟩⟩
     exact absurd adds (by simp [not])
-  · have near := near (by simpa using adds)
-    have shorter : (model.strain (state.cell i).mark.strain).daughterLength u (state.cell i)
-        second < lower := by
-      rcases room.eq_or_lt with least | more
-      · linarith
-      · linarith [l_lt more]
-    refine ⟨by linarith, fun a b same => ⟨by linarith, fun _ => ?_⟩⟩
+  · refine ⟨fun fit => ?_, fun a b same => ⟨by linarith, fun _ => ?_⟩⟩
+    · obtain ⟨short, limited⟩ := fit.resolve_right adds
+      have near := short i _ divides lower upper rfl limited
+      have shorter : (model.strain (state.cell i).mark.strain).daughterLength u (state.cell i)
+          second < lower := by
+        rcases room.eq_or_lt with least | more
+        · linarith
+        · linarith [l_lt more]
+      linarith
     simp only [Distribution.mk.injEq, Spread.uniform.injEq, and_true] at same
     rw [← same.2]
     linarith
@@ -368,7 +387,7 @@ theorem IsSimple.not_isIdle (wait_pos : ∀ event, 0 < (draws event).1) (i : sta
 
 /-- **An event leaves such a colony** if no cell is too long. -/
 theorem IsSimple.leave (wait_pos : ∀ event, 0 < (draws event).1) {name : Name}
-    (due : IsDueTo draws state name) (short : HasShortDaughters state) :
+    (due : IsDueTo draws state name) :
     IsSimple limits (Model.leave draws state name) := by
   classical
   obtain ⟨reach, inRange⟩ := simple.inRange
@@ -441,7 +460,7 @@ theorem IsSimple.leave (wait_pos : ∀ event, 0 < (draws event).1) {name : Name}
     · rcases cell_of j with ⟨second, eq⟩ | ⟨i, eq⟩ <;> rw [eq]
       · intro length' divides' lower upper even
         obtain rfl : length' = length := Option.some.inj (divides'.symm.trans divides)
-        exact (daughter_short drawn simple ⟨name, due.mem⟩ divides short _ room second).2 lower
+        exact (daughter_short drawn simple ⟨name, due.mem⟩ divides _ room second).2 lower
           upper even
       · exact simple.lengths i
   · have cell_of (j : (Model.leave draws state name).alive) :

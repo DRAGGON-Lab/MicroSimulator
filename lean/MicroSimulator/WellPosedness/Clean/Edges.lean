@@ -18,6 +18,11 @@ that is drawn, `w = √(1 - h²)`, and an angle `θ`. Almost surely `w` is not z
 along `p`, then `p₀ sin θ = p₁ cos θ`, and `p₀` and `p₁` are not both zero. Few angles satisfy this,
 `countable_angles`, so this has probability zero too, `volume_along_eq_zero`.
 
+A daughter can be born longer than where she divides, if this length is drawn from between two
+numbers that are far apart. She then divides at once. She is on an edge if she is just as long. Her
+own length depends on the share that she gets, and the other is drawn for her alone, so this has
+probability zero, `volume_isBornDue_eq_zero`.
+
 For a given cell the numbers of a division, `volume_isHit_eq_zero`, and of a random event,
 `Model.volume_isChanceOnEdge_eq_zero`, are thus on no edge, almost surely. One edge is left out. A
 lineage that is attached stays with the daughter on whose side of the split it is. If the share of
@@ -198,11 +203,59 @@ theorem volume_isHit_eq_zero (parent : names.Cell) :
   · exact volume_hits_eq_zero (strain.measurable_biomassShare measurable_id
       stronglyMeasurable_const) _ fun u x => biomassShare_update strain u parent (by omega) x
 
+/-- **A daughter is born just as long as where she divides**, though this length is drawn evenly
+from between two numbers. -/
+def Document.Strain.IsBornDue (u : ℕ → unitInterval) (parent : names.Cell) : Prop :=
+  (∃ lower upper, strain.divisionLength = some ⟨.uniform lower upper, none, none⟩ ∧
+    lower < upper) ∧ ∃ second, strain.daughterLength u parent second =
+      strain.nextDivision (drawFor u second 3) (strain.daughterLength u parent second)
+
+/-- **Almost surely none is**, for a given parent. -/
+theorem volume_isBornDue_eq_zero (parent : names.Cell) :
+    evenly {u | strain.IsBornDue u parent} = 0 := by
+  by_cases even : ∃ lower upper, strain.divisionLength =
+      some ⟨.uniform lower upper, none, none⟩ ∧ lower < upper
+  swap
+  · exact measure_mono_null (fun _ born => even born.1) measure_empty
+  obtain ⟨lower, upper, divides, less⟩ := even
+  have wide : (0 : ℝ) < upper - lower := sub_pos.mpr (by exact_mod_cast less)
+  -- the number that would make her so
+  let number (second : Bool) (u : ℕ → unitInterval) : ℝ :=
+    ((if strain.addsLength then 0 else strain.daughterLength u parent second) - lower) /
+      (upper - lower)
+  refine measure_mono_null (t := ⋃ second,
+    {u | (u (2 * 3 + second.toNat + 1) : ℝ) = number second u}) (fun u ⟨_, second, same⟩ =>
+      mem_iUnion.mpr ⟨second, ?_⟩) (measure_iUnion_null fun second => ?_)
+  · unfold Strain.nextDivision at same
+    rw [divides] at same
+    change _ = _ + ((lower : ℝ) + (upper - lower) * u (2 * 3 + second.toNat + 1)) at same
+    refine (eq_div_iff wide.ne').mpr ?_
+    split_ifs at same ⊢ <;> linarith
+  · refine volume_hits_eq_zero ?_ _ fun u x => ?_
+    · refine (Measurable.sub_const ?_ _).div_const _
+      split_ifs
+      exacts [measurable_const,
+        strain.measurable_daughterLength measurable_id stronglyMeasurable_const second]
+    · have share : strain.share (Function.update u (2 * 3 + second.toNat + 1) x) =
+          strain.share u := by
+        simp only [Strain.share, Function.update_of_ne (show 0 ≠ 2 * 3 + second.toNat + 1 by omega)]
+      simp only [number, Strain.daughterLength, Strain.part, share]
+
 variable {Ω : Type*} [MeasurableSpace Ω] {u : Ω → ℕ → unitInterval} (numbers : Measurable u)
   {parent : Ω → names.Cell} (random : StronglyMeasurable parent)
 include numbers random
 
-/-- It is measurable whether one does. -/
+/-- It is measurable whether one is. -/
+theorem measurableSet_isBornDue : MeasurableSet {ω | strain.IsBornDue (u ω) (parent ω)} := by
+  refine .inter (.const _) ?_
+  change MeasurableSet {ω | ∃ second, strain.daughterLength (u ω) (parent ω) second =
+    strain.nextDivision (drawFor (u ω) second 3) (strain.daughterLength (u ω) (parent ω) second)}
+  rw [ofPred_exists]
+  exact .iUnion fun second => measurableSet_eq_fun
+    (strain.measurable_daughterLength numbers random second)
+      (strain.measurable_nextDivision numbers random second)
+
+/-- It is measurable whether numbers hit an edge. -/
 theorem measurableSet_isHit : MeasurableSet {ω | strain.IsHit (u ω) (parent ω)} := by
   have parts := Cell.continuous_coordinates.comp_stronglyMeasurable random
   have p : StronglyMeasurable fun ω => (parent ω).rest.p := parts.fst.snd.fst

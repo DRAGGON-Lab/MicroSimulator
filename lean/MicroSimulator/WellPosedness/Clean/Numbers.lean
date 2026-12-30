@@ -6,9 +6,9 @@ public import MicroSimulator.WellPosedness.Clean.Waits /- IsUsed, afterSteps -/
 /-!
 # The numbers of an event are used once
 
-Numbers are drawn for each event besides its wait: where a cell divides, which daughter gets a
-molecule, and at which place a particle starts. This module proves, for every document, that almost
-surely none of them falls on an edge, `ae_hitsNoEdge`.
+Numbers are drawn for each event besides its wait: where a cell divides, at which length each
+daughter will, which of them gets a molecule, and at which place a particle starts. This module
+proves, for every document, that almost surely none of them falls on an edge, `ae_hitsNoEdge`.
 
 For a cell that is given this holds, as `Edges` shows. But the cell is one of a history, and it has
 to be excluded that the history knows the numbers beforehand. It does not. The numbers belong to one
@@ -213,7 +213,8 @@ theorem afterAll_differ (differ : Differ key draws draws')
 /-- **The numbers of an event hit an edge**, for the cell as she is in a state before it. -/
 def HitsEdge (draws : Draws model.names.Chance) (state : model.State) (key : Key model) : Prop :=
   ∃ cell, look state key.1 = some cell ∧ match key.2 with
-    | none => ∃ s, (model.strain s).IsHit (draws key).2 cell
+    | none => ∃ s, (model.strain s).IsHit (draws key).2 cell ∨
+        (model.strain s).IsBornDue (draws key).2 cell
     | some (sort, count) => cell.chances sort = count ∧ model.IsChanceOnEdge cell sort (draws key).2
 
 /-- Then they are not used yet. -/
@@ -226,12 +227,15 @@ theorem HitsEdge.not_isUsed (hits : HitsEdge draws state key) : ¬ IsUsed state 
   obtain ⟨⟨sort, count⟩, rfl, less⟩ := used ⟨name, here⟩ rfl
   exact less.ne' hits.1
 
-/-- **No numbers hit an edge in a state.** What is left is a lineage that is attached just at the
-split of its cell. -/
-def HitsNone (draws : Draws model.names.Chance) (state : model.State) : Prop :=
-  ∀ (i : state.alive) (cause : model.Condition ⊕ model.names.Chance), IsOnEdge draws state i cause →
-    (∃ kind, cause = .inl kind) ∧ (model.strain (becoming state i).mark.strain).IsAtSplit
-      (draws.ofDivision i) (state.cell i)
+/-- **No numbers hit an edge in a state.** -/
+structure HitsNone (draws : Draws model.names.Chance) (state : model.State) : Prop where
+  /-- what is left is a lineage that is attached just at the split of its cell -/
+  edges : ∀ (i : state.alive) (cause : model.Condition ⊕ model.names.Chance),
+    IsOnEdge draws state i cause → (∃ kind, cause = .inl kind) ∧
+      (model.strain (becoming state i).mark.strain).IsAtSplit (draws.ofDivision i) (state.cell i)
+  /-- no daughter would be born just as long as where she divides -/
+  born : ∀ (i : state.alive) s,
+    ¬ (model.strain s).IsBornDue (draws.ofDivision i) (state.cell i)
 
 /-- **The numbers of a history up to `T` hit no edge**, in whatever order the events of an instant
 come. -/
@@ -324,7 +328,8 @@ theorem hitsEdge_null (inRange : start ∈ statesInRange limits) (early : start.
   obtain ⟨cell, found, -⟩ := hits₀
   obtain ⟨name, _ | ⟨sort, count⟩⟩ := key
   · refine measure_mono_null (fun z hits => ?_) (measure_iUnion_null fun s =>
-      volume_isHit_eq_zero (model.strain s) cell)
+      measure_union_null (volume_isHit_eq_zero (model.strain s) cell)
+        (volume_isBornDue_eq_zero (model.strain s) cell))
     obtain ⟨cell', found', s, hit⟩ := hits
     rw [same z] at found'
     obtain rfl := Option.some.inj (found.symm.trans found')
@@ -365,7 +370,8 @@ private theorem measurableSet_hitsEdge {there : Draws model.names.Chance → mod
     (measurable_pi_apply _).snd
   have eq : {draws | HitsEdge draws (there draws) (name, event)} =
       {draws | name ∈ (there draws).alive} ∩ {draws | match event with
-        | none => ∃ s, (model.strain s).IsHit (draws (name, event)).2 (cell draws)
+        | none => ∃ s, (model.strain s).IsHit (draws (name, event)).2 (cell draws) ∨
+            (model.strain s).IsBornDue (draws (name, event)).2 (cell draws)
         | some (sort, count) => (cell draws).chances sort = count ∧
           model.IsChanceOnEdge (cell draws) sort (draws (name, event)).2} := by
     ext draws
@@ -385,7 +391,8 @@ private theorem measurableSet_hitsEdge {there : Draws model.names.Chance → mod
   cases event with
   | none =>
     simp only [ofPred_exists]
-    exact .iUnion fun s => measurableSet_isHit (model.strain s) numbers random_cell
+    exact .iUnion fun s => (measurableSet_isHit (model.strain s) numbers random_cell).union
+      (measurableSet_isBornDue (model.strain s) numbers random_cell)
   | some event =>
     have parts := Cell.continuous_coordinates.comp_stronglyMeasurable random_cell
     have counts : Measurable fun draws => (cell draws).chances event.1 :=
@@ -418,12 +425,14 @@ theorem ae_hitsNoEdge (inRange : start ∈ statesInRange limits) (early : start.
     refine (Measure.measure_prod_null (measurable_update (a := key) draws measurable)).mpr
       (.of_forall fun w => ?_)
     exact hitsEdge_null sound covered inRange early n names key draws w
-  filter_upwards [all] with draws right n now follows i cause edge
+  filter_upwards [all] with draws right n now follows
   obtain ⟨names, rfl⟩ := follows.exists_afterAll
+  refine ⟨fun i cause edge => ?_, fun i s born =>
+    right n names (i, none) ⟨_, look_of_mem i.2, s, .inr born⟩⟩
   cases cause with
   | inl kind =>
     refine ⟨⟨kind, rfl⟩, ((model.strain _).onEdge_iff.mp edge).resolve_left fun hit => ?_⟩
-    exact right n names (i, none) ⟨_, look_of_mem i.2, _, hit⟩
+    exact right n names (i, none) ⟨_, look_of_mem i.2, _, .inl hit⟩
   | inr sort =>
     exact absurd ⟨_, look_of_mem i.2, rfl, edge⟩ (right n names (i, some (sort, _)))
 
