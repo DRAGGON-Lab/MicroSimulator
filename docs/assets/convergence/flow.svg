@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 320" width="640" height="320" role="img">
+<title>Error in the velocity against the number of sites across the channel</title>
+<style>
+  text { font: 13px Inter, ui-sans-serif, system-ui, sans-serif; fill: #55627f }
+  .title { font-size: 15px; font-weight: 600; fill: #071735 }
+  .label { fill: #071735 }
+  .grid { stroke: #dfe5f0 }
+  .line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round }
+  .blue { stroke: #2a78d6 }
+  .orange { stroke: #eb6834 }
+  .exact { stroke: #55627f; stroke-width: 1.5; stroke-dasharray: 6 4 }
+  .dot { stroke: #f4f6fb; stroke-width: 2 }
+  .dot.blue { fill: #2a78d6 }
+  .dot.orange { fill: #eb6834 }
+  @media (prefers-color-scheme: dark) {
+    text { fill: #93a0bc }
+    .title, .label { fill: #eaf0fb }
+    .grid { stroke: #1b2846 }
+    .blue { stroke: #3987e5 }
+    .orange { stroke: #d95926 }
+    .exact { stroke: #93a0bc }
+    .dot { stroke: #060b18 }
+    .dot.blue { fill: #3987e5 }
+    .dot.orange { fill: #d95926 }
+  }
+</style>
+<text x="0.0" y="16.0" class="title" text-anchor="start">Corners slow the convergence of the flow</text>
+<text x="0.0" y="38.0" class="" text-anchor="start">Error in the velocity, or its change when the spacing is halved</text>
+<line x1="56" x2="430" y1="235.3" y2="235.3" class="grid"/>
+<text x="48.0" y="239.8" class="" text-anchor="end">10⁻⁴</text>
+<line x1="56" x2="430" y1="168.8" y2="168.8" class="grid"/>
+<text x="48.0" y="173.3" class="" text-anchor="end">0.001</text>
+<line x1="56" x2="430" y1="102.4" y2="102.4" class="grid"/>
+<text x="48.0" y="106.9" class="" text-anchor="end">0.01</text>
+<text x="77.3" y="290.0" class="" text-anchor="middle">16</text>
+<text x="187.9" y="290.0" class="" text-anchor="middle">32</text>
+<text x="298.4" y="290.0" class="" text-anchor="middle">64</text>
+<text x="409.0" y="290.0" class="" text-anchor="middle">128</text>
+<text x="243.0" y="312.0" class="" text-anchor="middle">Sites across the channel</text>
+<polyline class="line orange" points="77.3,75.8 187.9,95.9 298.4,116.6 409.0,137.7"/>
+<circle class="dot orange" cx="77.3" cy="75.8" r="5"/>
+<circle class="dot orange" cx="187.9" cy="95.9" r="5"/>
+<circle class="dot orange" cx="298.4" cy="116.6" r="5"/>
+<circle class="dot orange" cx="409.0" cy="137.7" r="5"/>
+<polyline class="line blue" points="77.3,129.9 187.9,169.6 298.4,209.5 409.0,249.5"/>
+<circle class="dot blue" cx="77.3" cy="129.9" r="5"/>
+<circle class="dot blue" cx="187.9" cy="169.6" r="5"/>
+<circle class="dot blue" cx="298.4" cy="209.5" r="5"/>
+<circle class="dot blue" cx="409.0" cy="249.5" r="5"/>
+<text x="446.0" y="135.7" class="label" text-anchor="start">Past a block</text>
+<text x="446.0" y="153.7" class="" text-anchor="start">change, halved each time</text>
+<text x="446.0" y="247.5" class="label" text-anchor="start">Straight channel</text>
+<text x="446.0" y="265.5" class="" text-anchor="start">error, divided by 4 each time</text>
+</svg>

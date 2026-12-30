@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 320" width="640" height="320" role="img">
+<title>Error in the length of a growing cell against the time step</title>
+<style>
+  text { font: 13px Inter, ui-sans-serif, system-ui, sans-serif; fill: #55627f }
+  .title { font-size: 15px; font-weight: 600; fill: #071735 }
+  .label { fill: #071735 }
+  .grid { stroke: #dfe5f0 }
+  .line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round }
+  .blue { stroke: #2a78d6 }
+  .orange { stroke: #eb6834 }
+  .exact { stroke: #55627f; stroke-width: 1.5; stroke-dasharray: 6 4 }
+  .dot { stroke: #f4f6fb; stroke-width: 2 }
+  .dot.blue { fill: #2a78d6 }
+  .dot.orange { fill: #eb6834 }
+  @media (prefers-color-scheme: dark) {
+    text { fill: #93a0bc }
+    .title, .label { fill: #eaf0fb }
+    .grid { stroke: #1b2846 }
+    .blue { stroke: #3987e5 }
+    .orange { stroke: #d95926 }
+    .exact { stroke: #93a0bc }
+    .dot { stroke: #060b18 }
+    .dot.blue { fill: #3987e5 }
+    .dot.orange { fill: #d95926 }
+  }
+</style>
+<text x="0.0" y="16.0" class="title" text-anchor="start">Rounding undoes the gain from very short steps</text>
+<text x="0.0" y="38.0" class="" text-anchor="start">Error in the length at time 0.5</text>
+<line x1="56" x2="430" y1="270.0" y2="270.0" class="grid"/>
+<text x="48.0" y="274.5" class="" text-anchor="end">10⁻⁵</text>
+<line x1="56" x2="430" y1="218.8" y2="218.8" class="grid"/>
+<text x="48.0" y="223.3" class="" text-anchor="end">10⁻⁴</text>
+<line x1="56" x2="430" y1="167.5" y2="167.5" class="grid"/>
+<text x="48.0" y="172.0" class="" text-anchor="end">0.001</text>
+<line x1="56" x2="430" y1="116.3" y2="116.3" class="grid"/>
+<text x="48.0" y="120.8" class="" text-anchor="end">0.01</text>
+<line x1="56" x2="430" y1="65.0" y2="65.0" class="grid"/>
+<text x="48.0" y="69.5" class="" text-anchor="end">0.1</text>
+<text x="71.8" y="290.0" class="" text-anchor="middle">0.1</text>
+<text x="140.4" y="290.0" class="" text-anchor="middle">0.01</text>
+<text x="209.0" y="290.0" class="" text-anchor="middle">0.001</text>
+<text x="277.6" y="290.0" class="" text-anchor="middle">10⁻⁴</text>
+<text x="346.2" y="290.0" class="" text-anchor="middle">10⁻⁵</text>
+<text x="414.8" y="290.0" class="" text-anchor="middle">10⁻⁶</text>
+<text x="243.0" y="312.0" class="" text-anchor="middle">Time step</text>
+<polyline class="line blue" points="71.8,71.0 106.5,95.8 140.4,120.7 175.1,146.5 209.0,171.9 243.6,197.8 277.6,222.9 312.2,249.1 346.2,253.4 366.8,237.5 387.5,239.7 414.8,167.9"/>
+<circle class="dot blue" cx="71.8" cy="71.0" r="5"/>
+<circle class="dot blue" cx="106.5" cy="95.8" r="5"/>
+<circle class="dot blue" cx="140.4" cy="120.7" r="5"/>
+<circle class="dot blue" cx="175.1" cy="146.5" r="5"/>
+<circle class="dot blue" cx="209.0" cy="171.9" r="5"/>
+<circle class="dot blue" cx="243.6" cy="197.8" r="5"/>
+<circle class="dot blue" cx="277.6" cy="222.9" r="5"/>
+<circle class="dot blue" cx="312.2" cy="249.1" r="5"/>
+<circle class="dot blue" cx="346.2" cy="253.4" r="5"/>
+<circle class="dot blue" cx="366.8" cy="237.5" r="5"/>
+<circle class="dot blue" cx="387.5" cy="239.7" r="5"/>
+<circle class="dot blue" cx="414.8" cy="167.9" r="5"/>
+<text x="144.4" y="102.7" class="label" text-anchor="start">Shorter steps help</text>
+<text x="446.0" y="165.9" class="label" text-anchor="start">Rounding dominates</text>
+<text x="446.0" y="183.9" class="" text-anchor="start">after 500,000 steps</text>
+</svg>

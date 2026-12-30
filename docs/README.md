@@ -60,10 +60,14 @@ The guides take one subject each, with models you can run:
 - [Analysis](guides/analysis.md): from checkpoints to tables and fields you can measure.
 - [Models in C++](guides/cpp.md): the same models from a program that links the library.
 
-**How it works** explains the engine for readers who need to trust or extend it, beginning with [how the engine is built](engine/architecture.md) and continuing through [flow](engine/flow.md), [transport and signals](engine/transport.md), [cell mechanics](engine/mechanics.md), [growth and chemistry](engine/growth.md), [numerical guarantees](engine/numerics.md), and [the Lean formalization](engine/formalization.md) of the mathematics. **Reference** specifies the [command line](reference/command-line.md) and the formats a model is stored and exchanged in.
+**How it works** explains the engine for readers who need to trust or extend it, beginning with [how the engine is built](engine/architecture.md) and continuing through [flow](engine/flow.md), [transport and signals](engine/transport.md), [cell mechanics](engine/mechanics.md), [growth and chemistry](engine/growth.md), and [numerical guarantees](engine/numerics.md).
+
+**Mathematics** covers what is proved about the model, which is [stated in Lean](engine/formalization.md): every valid model is [well-posed](engine/well-posedness.md), and the numerical method [converges](engine/convergence.md) to its solution if its events are crossed cleanly.
+
+**Reference** specifies the [command line](reference/command-line.md) and the formats a model is stored and exchanged in.
 
 ## What a result means
 
 Lengths are in micrometers. Time is in the unit the model states, which is minutes unless it says seconds or hours: a strain that grows at rate 1 doubles its length in $\ln 2 \approx 0.69$ of those units. Pressures are in pascals. Concentrations are in whatever units the inlet values use. The example models choose these parameters to make a clear and affordable run, and none of them is calibrated to a particular experiment.
 
-The numerical methods are checked against analytic solutions and conservation budgets, and the engine chapters say what each check establishes. Comparing a model with a real device is a further step that belongs to the modeler: supply measured geometry, boundary conditions, and rates, then confirm that the quantity of interest holds steady as the grid and the time step are refined. The current status of each backend and the testing policy are in [testing and validation](development/validation.md).
+The numerical methods are also checked against analytic solutions and conservation budgets, and the engine chapters say what each check establishes. Comparing a model with a real device is a further step that belongs to the modeler: supply measured geometry, boundary conditions, and rates, then confirm that the quantity of interest holds steady as the grid and the time step are refined. The current status of each backend and the testing policy are in [testing and validation](development/validation.md).

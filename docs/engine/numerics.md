@@ -26,6 +26,8 @@ Agreement between backends shows that they perform the same calculation, but all
 
 A particular model still has errors of its own, because it divides space into a grid and time into steps. Their size depends on the model, and the way to measure it is to refine: halve the grid spacing, the time step, and the interval between flow solves, each in turn, and see whether the quantity of interest changes. If it does, the original run was too coarse.
 
+[Convergence](convergence.md) explains why refined runs approach the solution of the model, and what is proved about it.
+
 Refinement shows that the equations have been solved accurately. Whether they describe an experiment is a separate question, which depends on measured geometry, rates, and boundary conditions. The rates in the examples are illustrative, and the law relating the density of cells to their resistance to flow is empirical.
 
-The properties of the equations themselves, such as whether a flow has exactly one solution, are the subject of [the Lean formalization](formalization.md).
+Whether the equations have a solution at all is settled before a run begins, because validation accepts only [well-posed models](well-posedness.md).

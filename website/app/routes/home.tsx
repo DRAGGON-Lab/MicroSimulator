@@ -8,7 +8,7 @@ import { Link } from "react-router";
 import { modelExamples } from "../site/model-examples.ts";
 import { AppWindow } from "../site/AppWindow.tsx";
 import { DeviceStage } from "../site/DeviceStage.tsx";
-import { Mathematics } from "../site/Mathematics.tsx";
+import { Relations, Theorems } from "../site/Mathematics.tsx";
 import { mathematics } from "../site/mathematics.ts";
 import { ModelApi } from "../site/ModelApi.tsx";
 import { pageMeta } from "../site/meta.ts";
@@ -132,17 +132,27 @@ export default function Home({ loaderData }: Route.ComponentProps) {
 
       <section className="border-t border-line bg-surface">
         <div className="mx-auto grid max-w-[76rem] gap-x-14 gap-y-10 px-5 py-20 sm:px-8 lg:grid-cols-[minmax(0,4fr)_minmax(0,7fr)] lg:py-24">
+          <h2 className={`${heading} text-balance lg:col-span-2`}>
+            A well-posed multiphysics model, with numerics which converge to it
+          </h2>
           <div>
-            <h2 className={heading}>
-              Flow, transport, and growth, solved together
-            </h2>
-            <p className="mt-4 leading-[1.65] text-muted">
-              The walls of a device bound its flow, its solutes, and its cells
-              alike. The flow carries the solutes, the solutes set how fast
-              cells grow, and growing cells draw the solutes down.
+            <p className="leading-[1.65] text-muted">
+              Flow, transport, and growth are solved together as one model. The
+              model is formalized in Lean, along with a proof of its
+              well-posedness and a proof that the numerical methods converge to
+              that well-posed solution.
             </p>
+            <Link
+              to="/docs/engine/formalization"
+              className={`${buttonClass({ size: "lg" })} mt-7`}
+            >
+              Read the mathematics
+            </Link>
           </div>
-          <Mathematics calculations={loaderData.mathematics} />
+          <Relations relations={loaderData.mathematics.relations} />
+          <div className="min-w-0 lg:col-span-2">
+            <Theorems theorems={loaderData.mathematics.theorems} />
+          </div>
         </div>
       </section>
 

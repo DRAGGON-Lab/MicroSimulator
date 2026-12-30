@@ -60,3 +60,7 @@ model.positions(), model.growth_rates(), model.field(nutrient)
 ```
 
 The colony fills the trap and spills into the channel, where the flow carries cells to the outlet. See [`examples/microfluidic_trap.py`](examples/microfluidic_trap.py) for the same model with its constants named and explained.
+
+## Mathematics
+
+The model behind MicroSimulator is [stated in Lean](docs/engine/formalization.md), a language whose compiler checks proofs. Every model that passes validation is proved to be [well-posed](docs/engine/well-posedness.md): its equations have exactly one solution for given random draws. The numerical method is proved to [converge](docs/engine/convergence.md) to that solution for every such model whose events are crossed cleanly.
