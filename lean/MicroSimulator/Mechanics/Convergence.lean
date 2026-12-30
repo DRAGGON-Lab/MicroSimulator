@@ -87,14 +87,14 @@ end Springs
 
 /-- **The implicit step of the compression** goes at nearly the rate of the model where the step
 `Δt` is short beside the delay `τ`. -/
-theorem abs_yielding_sub_le {L C F K τ Δt : ℝ} (L_pos : 0 < L) (K_pos : 0 < K) (τ_pos : 0 < τ)
+theorem abs_yielding_sub_le {L C F K τ Δt : ℝ} (K_pos : 0 < K) (τ_pos : 0 < τ)
     (Δt_nonneg : 0 ≤ Δt) :
-    |yieldPerLoad L K Δt τ * (F - heldLoad L C K) - yieldRate L C F K τ| ≤
+    |yieldPerLoad L K Δt τ * F - recoveryRate C Δt τ - yieldRate L C F K τ| ≤
       Δt / τ * |yieldRate L C F K τ| := by
   have total : 0 < Δt + τ := by positivity
-  have same : yieldPerLoad L K Δt τ * (F - heldLoad L C K) - yieldRate L C F K τ =
+  have same : yieldPerLoad L K Δt τ * F - recoveryRate C Δt τ - yieldRate L C F K τ =
       -(Δt / (Δt + τ)) * yieldRate L C F K τ := by
-    unfold yieldPerLoad heldLoad yieldRate
+    unfold yieldPerLoad recoveryRate yieldRate
     field_simp
     ring
   rw [same, abs_mul, abs_neg, abs_of_nonneg (by positivity)]

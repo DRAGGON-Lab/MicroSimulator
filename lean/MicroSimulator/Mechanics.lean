@@ -21,6 +21,7 @@ public import MicroSimulator.Mechanics.Contact.Problem.Limits
 public import MicroSimulator.Mechanics.Contact.Problem.Rows
 public import MicroSimulator.Mechanics.Contact.Problem.Substep
 public import MicroSimulator.Mechanics.Contact.Problem.ShortStep
+public import MicroSimulator.Mechanics.Contact.Problem.Answer
 public import MicroSimulator.Mechanics.Contact.Problem.Stopping
 public import MicroSimulator.Mechanics.Contact.Force.ColonyForce
 public import MicroSimulator.Mechanics.Contact.Force.Touch
@@ -42,6 +43,7 @@ public import MicroSimulator.Mechanics.PushedColony
 public import MicroSimulator.Mechanics.SpringRows
 public import MicroSimulator.Mechanics.NearRate
 public import MicroSimulator.Mechanics.Swimming
+public import MicroSimulator.Mechanics.Turned
 
 /-!
 # Mechanics
@@ -65,5 +67,7 @@ instant can have two values. `ShortStep` proves that the forces of a short subst
 springs, `Stopping` that the test by which a solve stops is enough for this, and `Convergence` that
 the places the substeps find approach those of the model between events. `SpringRows` states the
 contact problem of a whole colony, and `NearRate` bounds how far a substep of it is from the rate of
-the model.
+the model. That there is always an answer that passes the test of a solve is shown beside the
+problem, `Colony.exists_isStopped`. `Turned` turns an axis by an angle and keeps its length, which a
+step along the rate of the axis does not.
 -/

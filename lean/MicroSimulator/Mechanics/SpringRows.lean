@@ -912,22 +912,13 @@ theorem torqueOf_angularVelocity_spring {h : ℝ} (h_pos : 0 < h) (b : κ) :
   rfl
 
 /-- **They press it shorter** at nearly the rate of a pushed cell, where the substep is short beside
-the time that the cell takes to yield. A cell that is compressed must have a length. -/
-theorem abs_press_spring_sub_le {h : ℝ} (h_pos : 0 < h) (b : κ)
-    (long : 0 < (now.rod b).l ∨ now.C b = 0) :
-    |(law.colony now h_pos).elastic b * ((law.colony now h_pos).load (law.spring now) b -
-        (law.colony now h_pos).held b) - law.presses now b| ≤
+the time that the cell takes to yield. A cell without a length recovers from its compression too. -/
+theorem abs_press_spring_sub_le {h : ℝ} (h_pos : 0 < h) (b : κ) :
+    |(law.colony now h_pos).elastic b * (law.colony now h_pos).load (law.spring now) b -
+        recoveryRate (now.C b) h (law.delay now b) - law.presses now b| ≤
       h / law.delay now b * |law.presses now b| := by
   rw [load_spring]
-  rcases (now.rod b).l_nonneg.eq_or_lt with zero | pos
-  · have none : now.C b = 0 := long.resolve_left zero.not_lt
-    have still : law.presses now b = 0 := by
-      change yieldRate (now.rod b).l (now.C b) _ _ _ = 0
-      rw [yieldRate, ← zero, none, zero_mul, zero_div, sub_zero, zero_div]
-    change |yieldPerLoad (now.rod b).l _ _ _ * _ - _| ≤ _
-    rw [still, yieldPerLoad, ← zero]
-    simp
-  · exact abs_yielding_sub_le pos law.K_pos (law.delay_pos now b) h_pos.le
+  exact abs_yielding_sub_le law.K_pos (law.delay_pos now b) h_pos.le
 
 end Springs
 

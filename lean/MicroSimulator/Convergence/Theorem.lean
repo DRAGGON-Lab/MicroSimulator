@@ -11,7 +11,7 @@ public import MicroSimulator.WellPosedness.Theorem /- isSound_of_validates, isHi
 `everyValidModelConverges` is that sentence. The document is the one of
 `everyValidModelIsWellPosed`, with nothing asked of it besides, and the history is the one that this
 theorem gives. What a run is and how small its errors are is said by `Model.Runs`. That a method
-makes such runs is another statement, which `Method` proves of growing cells that nothing pushes.
+makes such runs is another statement, which `Method` proves of documents without signals and ports.
 
 The histories have to be clean for almost all draws, as in the third demand of well-posedness. If a
 cell comes exactly to the length at which it divides and stalls there, a run with the least error

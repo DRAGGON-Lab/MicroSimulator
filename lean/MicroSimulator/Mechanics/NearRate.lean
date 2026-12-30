@@ -1,6 +1,6 @@
 module
 
-public import MicroSimulator.Mechanics.Contact.Problem.Stopping /- IsStopped -/
+public import MicroSimulator.Mechanics.Contact.Problem.Answer /- IsStopped, exists_isStopped -/
 public import MicroSimulator.Mechanics.SpringRows /- ColonyLaw.colony, ColonyLaw.spring -/
 
 /-!
@@ -129,8 +129,6 @@ structure ColonyNow.IsWithin {S κ : Type} (now : ColonyNow S κ) (thin thick R 
   C_le : ∀ b, |now.C b| ≤ R
   /-- few links hold them -/
   bound_le : ∀ b up, now.bound b up ≤ N
-  /-- a cell that is compressed has a length -/
-  long : ∀ b, 0 < (now.rod b).l ∨ now.C b = 0
 
 namespace ColonyLaw
 
@@ -569,7 +567,7 @@ private theorem exists_motion_le (law : ColonyLaw S) (thin_pos : 0 < thin)
   · exact (norm_velocity_spring_le b h_pos within P_nonneg m_nonneg F_le moved).trans (by linarith)
   · exact (norm_angularVelocity_spring_le b h_pos within P_nonneg m_nonneg Q_le turned).trans
       (by linarith)
-  have near := law.abs_press_spring_sub_le (now := now) h_pos b (within.long b)
+  have near := law.abs_press_spring_sub_le (now := now) h_pos b
   have load := load_spring (law := law) (now := now) h_pos b
   have load_nonneg : 0 ≤ (law.push now b).load := le_max_left _ _
   have grows : |now.ρ b * law.response (law.push now b).load| ≤ |R| := by
@@ -582,11 +580,25 @@ private theorem exists_motion_le (law : ColonyLaw S) (thin_pos : 0 < thin)
     refine mul_le_mul ?_ pressed (abs_nonneg _) m_nonneg
     exact (mul_le_of_le_one_left delay_nonneg h_le).trans delay
   rw [← load] at grows
+  -- a cell without a length does not yield
+  have yields : (law.colony now h_pos).elastic b * ((law.colony now h_pos).load (law.spring now) b -
+      (law.colony now h_pos).held b) = 0 ∨ (law.colony now h_pos).elastic b *
+        ((law.colony now h_pos).load (law.spring now) b - (law.colony now h_pos).held b) =
+          (law.colony now h_pos).elastic b * (law.colony now h_pos).load (law.spring now) b -
+            recoveryRate (now.C b) h (law.delay now b) := by
+    rcases eq_or_ne (now.rod b).l 0 with none | some
+    · left
+      change yieldPerLoad (now.rod b).l _ _ _ * _ = 0
+      rw [none, yieldPerLoad, zero_div, zero_mul]
+    · right
+      rw [mul_sub]
+      exact congrArg (_ - ·) (yieldPerLoad_mul_heldLoad some K_pos.ne')
   change |now.ρ b * law.response ((law.colony now h_pos).load (law.spring now) b) - _| ≤ _
   have parts := abs_le.mp (near.trans late)
   have whole := abs_le.mp pressed
   have growth := abs_le.mp grows
-  refine abs_le.mpr ⟨?_, ?_⟩ <;> linarith [parts.1, parts.2, whole.1, whole.2, growth.1, growth.2]
+  rcases yields with same | same <;> rw [same] <;> refine abs_le.mpr ⟨?_, ?_⟩ <;>
+    linarith [parts.1, parts.2, whole.1, whole.2, growth.1, growth.2]
 
 /-- **A colony within a region has the bounds** that its springs need. -/
 private theorem exists_isBounded (law : ColonyLaw S) (thin_pos : 0 < thin)
@@ -668,6 +680,33 @@ def Solves (law : ColonyLaw S) (now : ColonyNow S κ) {h : ℝ} (h_pos : 0 < h) 
     (g : Contact κ law ⊕ Group now × Fin 3 → ℝ) : Prop :=
   (law.colony now h_pos).IsStopped (fun group => group.isRight = true) g δ
 
+omit [Fintype κ] in
+/-- Every row is a spring. -/
+private theorem compliance_pos (law : ColonyLaw S) (now : ColonyNow S κ) :
+    ∀ j, 0 < (law.row now j).compliance
+  | .inl j => recoveredCompliance_pos (inv_pos.mpr (isSound_touchAt j).k_pos) law.D_pos
+  | .inr (.inl _, _) => inv_pos.mpr (mul_pos (Nat.cast_pos.mpr (lt_max_of_lt_right one_pos))
+      law.links_pos)
+  | .inr (.inr _, _) => inv_pos.mpr (law.joint_pos _ _)
+
+/-- **Every colony has multipliers at which a solve stops**, for a test of any length. -/
+theorem exists_solves (law : ColonyLaw S) (continuous : ContinuousOn law.response (Set.Ici 0))
+    (now : ColonyNow S κ) {h : ℝ} (h_pos : 0 < h) {δ : ℝ} (δ_nonneg : 0 ≤ δ) :
+    ∃ g, law.Solves now h_pos δ g :=
+  Colony.exists_isStopped _ _ (law.compliance_pos now) (fun _ => continuous) δ_nonneg
+
+/-- What stops a solve stops one with a longer test. -/
+theorem Solves.mono {now : ColonyNow S κ} {h δ δ' : ℝ} {h_pos : 0 < h}
+    {g : Contact κ law ⊕ Group now × Fin 3 → ℝ} (solves : law.Solves now h_pos δ g)
+    (le : δ ≤ δ') : law.Solves now h_pos δ' g where
+  pulls := solves.pulls
+  closed j := (neg_le_neg le).trans (solves.closed j)
+  shut j pulls := (solves.shut j pulls).trans le
+  rests group held := by
+    obtain ⟨carries, a, a_pos, soft, moved⟩ := solves.rests group held
+    exact ⟨carries, a, a_pos, soft, moved.trans (mul_le_mul_of_nonneg_left le a_pos.le)⟩
+  meets group free := (solves.meets group free).trans le
+
 /-- **The joints hold** but for `ε`: none is pulled further past its strength than that. -/
 def Holds (law : ColonyLaw S) (now : ColonyNow S κ) (ε : ℝ) : Prop :=
   ∀ b, law.contacts.past now.who now.place b ≤ ε
@@ -685,12 +724,46 @@ theorem Holds.tension_le {now : ColonyNow S κ} {ε : ℝ} (holds : law.Holds no
   linarith
 
 /-- **How a cell moves** under the multipliers `g` of a substep of length `h`: its velocity, the
-turn of its axis, how fast its length at rest grows, and how fast its load presses it shorter. -/
+turn of its axis, how fast its length at rest grows, and how fast its load presses it shorter, less
+how fast its compression recovers. -/
 noncomputable def motion (law : ColonyLaw S) (now : ColonyNow S κ) {h : ℝ} (h_pos : 0 < h)
     (g : Contact κ law ⊕ Group now × Fin 3 → ℝ) (b : κ) : ℝ³ × ℝ³ × ℝ × ℝ :=
   let colony := law.colony now h_pos
   (colony.velocity g b, torqueOf (colony.angularVelocity g b) (now.rod b).p,
-    now.ρ b * law.response (colony.load g b), colony.elastic b * (colony.load g b - colony.held b))
+    now.ρ b * law.response (colony.load g b),
+    colony.elastic b * colony.load g b - recoveryRate (now.C b) h (law.delay now b))
+
+section Parts
+
+variable (law : ColonyLaw S) (now : ColonyNow S κ) {h : ℝ} (h_pos : 0 < h)
+  (g : Contact κ law ⊕ Group now × Fin 3 → ℝ) (b : κ)
+
+/-- **The angular velocity of a cell** under the multipliers `g`. -/
+noncomputable def spin : ℝ³ := (law.colony now h_pos).angularVelocity g b
+
+/-- **How fast its load makes its length yield**, but for what the compression recovers. -/
+noncomputable def yielding : ℝ :=
+  (law.colony now h_pos).elastic b * (law.colony now h_pos).load g b
+
+/-- The turn of an axis is what the angular velocity makes of it. -/
+theorem motion_turns : (law.motion now h_pos g b).2.1 =
+    torqueOf (law.spin now h_pos g b) (now.rod b).p :=
+  rfl
+
+/-- A cell is pressed shorter by what yields, less what recovers. -/
+theorem motion_presses : (law.motion now h_pos g b).2.2.2 =
+    law.yielding now h_pos g b - recoveryRate (now.C b) h (law.delay now b) :=
+  rfl
+
+/-- No load makes a cell shrink. -/
+theorem motion_grows_nonneg : 0 ≤ (law.motion now h_pos g b).2.2.1 :=
+  mul_nonneg (now.ρ_nonneg b) (LoadResponse.nonneg _ _ (le_max_right _ _))
+
+/-- Nor does one make it longer. -/
+theorem yielding_nonneg : 0 ≤ law.yielding now h_pos g b :=
+  mul_nonneg ((law.colony now h_pos).elastic_nonneg b) (le_max_right _ _)
+
+end Parts
 
 /-- **How it moves by the model.** -/
 noncomputable def rate (law : ColonyLaw S) (now : ColonyNow S κ) (b : κ) : ℝ³ × ℝ³ × ℝ × ℝ :=
@@ -843,7 +916,7 @@ theorem exists_near_rate (law : ColonyLaw S) (thin_pos : 0 < thin)
     exact ω.trans (error.trans (by linarith))
   · rw [load_spring] at growth
     exact growth.trans (error'.trans (by linarith))
-  · have late := law.abs_press_spring_sub_le (now := now) h_pos b (within.long b)
+  · have late := law.abs_press_spring_sub_le (now := now) h_pos b
     have pressed := (motion now rfl within b).1
     have delay := (floor now within b).2.2
     have delay_nonneg := (inv_pos.mpr (law.delay_pos now b)).le
@@ -854,8 +927,74 @@ theorem exists_near_rate (law : ColonyLaw S) (thin_pos : 0 < thin)
         _ ≤ m * M * (h + δ + ε) := by
           nlinarith [mul_nonneg (mul_nonneg m_nonneg M_nonneg) δ_nonneg,
             mul_nonneg (mul_nonneg m_nonneg M_nonneg) ε_nonneg]
+    -- the loads differ, and what the compression recovers does not
+    have yielding : |((law.colony now h_pos).elastic b * (law.colony now h_pos).load g b -
+        recoveryRate (now.C b) h (law.delay now b)) - ((law.colony now h_pos).elastic b *
+          (law.colony now h_pos).load (law.spring now) b -
+            recoveryRate (now.C b) h (law.delay now b))| ≤ A * (n * (A * D)) := by
+      refine le_of_eq_of_le (congrArg abs ?_) yielding
+      ring
     refine (abs_sub_le _ _ _).trans ((add_le_add (yielding.trans error')
       (late.trans small)).trans (by linarith))
+
+/-- **What a solve finds has bounds** for all colonies within a region: how fast it turns a cell,
+and how fast its load makes the length of a cell yield, for each unit of the length. -/
+theorem exists_solves_le (law : ColonyLaw S) (thin_pos : 0 < thin)
+    (regular : law.contacts.IsRegular thin thick)
+    (answers : ∃ K, 0 ≤ K ∧ ∀ F F' : ℝ, 0 ≤ F → 0 ≤ F' →
+      |law.response F - law.response F'| ≤ K * |F - F'|)
+    (who : κ → S × Tips) (R : ℝ) (N : ℕ) :
+    ∃ M, 0 ≤ M ∧ ∀ now : ColonyNow S κ, now.who = who → now.IsWithin thin thick R N →
+      ∀ {h δ : ℝ} (h_pos : 0 < h), h ≤ 1 → 0 ≤ δ → δ ≤ 1 → law.Holds now 1 →
+        ∀ {g : Contact κ law ⊕ Group now × Fin 3 → ℝ}, law.Solves now h_pos δ g → ∀ b,
+          ‖law.spin now h_pos g b‖ ≤ M ∧ law.yielding now h_pos g b ≤ M * (now.rod b).l := by
+  obtain ⟨A, A_nonneg, c₀, _, bounded⟩ := exists_isBounded law thin_pos regular answers who R N
+  obtain ⟨V, V_nonneg, motion⟩ := exists_motion_le law thin_pos regular who R N
+  obtain ⟨P, P_nonneg, push_le⟩ := exists_push_le law thin_pos regular who R N
+  obtain ⟨m, m_nonneg, floor⟩ := exists_floor law thin_pos
+  obtain ⟨E, E_nonneg, solves⟩ := exists_solves_near law thin_pos regular answers who R N
+  have K_pos := law.K_pos
+  let n : ℝ := Fintype.card (Contact κ law ⊕ (κ × Bool ⊕ JoinOf fun b => (who b).2) × Fin 3)
+  have n_nonneg : 0 ≤ n := Nat.cast_nonneg _
+  let far := n * (A * (E * 3))
+  have far_nonneg : 0 ≤ far := by positivity
+  refine ⟨far + V + m / law.K * (P + far), by positivity,
+    fun now same within h δ h_pos h_le δ_nonneg δ_le holds g solution b => ?_⟩
+  subst same
+  have rest_nonneg : 0 ≤ m / law.K * (P + far) := by positivity
+  have here := bounded now rfl within h_pos h_le
+  have near (j) : |g j - law.spring now j| ≤ E * 3 :=
+    (solves now rfl within h_pos h_le δ_nonneg zero_le_one holds solution j).trans
+      (mul_le_mul_of_nonneg_left (by linarith) E_nonneg)
+  obtain ⟨-, ω, -, -⟩ := Colony.near_springs here near b
+  have ω : _ ≤ far := ω
+  unfold spin yielding
+  constructor
+  · have := norm_le_norm_add_norm_sub' ((law.colony now h_pos).angularVelocity g b)
+      ((law.colony now h_pos).angularVelocity (law.spring now) b)
+    linarith [((motion now rfl within b).2 h_pos h_le).2.1]
+  · have loads : |(law.colony now h_pos).load g b -
+        (law.colony now h_pos).load (law.spring now) b| ≤ far := by
+      refine (abs_max_sub_max_le_abs _ _ _).trans ?_
+      rw [← Finset.sum_sub_distrib]
+      refine (Finset.abs_sum_le_sum_abs _ _).trans ((Finset.sum_le_card_nsmul _ _ (A * (E * 3))
+        fun j _ => ?_).trans_eq (by rw [nsmul_eq_mul, Finset.card_univ]))
+      rw [← mul_sub, abs_mul]
+      exact mul_le_mul (here.lever_le j b) (near j) (abs_nonneg _) A_nonneg
+    rw [load_spring] at loads
+    have load_le : (law.colony now h_pos).load g b ≤ P + far := by
+      linarith [(abs_le.mp loads).2, (le_abs_self _).trans (push_le now rfl within b).2.2]
+    have delay_pos := law.delay_pos now b
+    have l_nonneg := (now.rod b).l_nonneg
+    have soft : (law.colony now h_pos).elastic b ≤ m / law.K * (now.rod b).l := by
+      change yieldPerLoad (now.rod b).l law.K h (law.delay now b) ≤ _
+      have : (h + law.delay now b)⁻¹ ≤ m :=
+        (inv_anti₀ delay_pos (by linarith)).trans (floor now within b).2.2
+      rw [yieldPerLoad, ← div_div, div_eq_mul_inv]
+      refine (mul_le_mul_of_nonneg_left this (by positivity)).trans_eq (by ring)
+    refine (mul_le_mul soft load_le (le_max_right _ _) (by positivity)).trans ?_
+    rw [mul_right_comm]
+    exact mul_le_mul_of_nonneg_right (by linarith) l_nonneg
 
 /-- **The force that a solve finds in a joint is nearly its tension**, by where the cells are, also
 past its strength. So where a run lets a joint go by the force of its solve, it does so where the

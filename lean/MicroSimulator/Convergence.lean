@@ -24,6 +24,7 @@ public import MicroSimulator.Convergence.Stretch
 public import MicroSimulator.Convergence.Lone
 public import MicroSimulator.Convergence.Run
 public import MicroSimulator.Convergence.Moment
+public import MicroSimulator.Convergence.Moves
 public import MicroSimulator.Convergence.Excess
 public import MicroSimulator.Convergence.Leg
 public import MicroSimulator.Convergence.Events
@@ -82,9 +83,11 @@ do the expected values of an engine that draws the events of each step by rules 
 `Model.Runs.tendsto_integral_lawAfter`. `Theorem` says so of every document that passes the check,
 with nothing asked of it besides, `everyValidModelConverges`.
 
-That a method makes such runs is a statement about the method. `Method` defines one for growing
-cells that nothing pushes, in a document without signals and ports, and proves it. So for these
-documents the convergence is that of steps which are written out, `everyGrowingModelIsComputed`.
+That a method makes such runs is a statement about the method. For documents without signals and
+ports `Moves` defines a step, whose substeps each take any answer that passes the test of a contact
+solve, and shows that it is one of a run, `Model.exists_isAdvanced`. `Method` goes with such steps
+from event to event and proves that this makes runs. So for these documents the convergence is that
+of steps which are written out, `everyLoneModelIsComputed`.
 
 The errors of the solves are among those that have to go to zero. `Tested` shows that a tolerance on
 each solve of the flow is enough for this, on every fine grid, `Model.exists_tested_le`. `Rounding`

@@ -904,12 +904,12 @@ example {ι : Type*} [Fintype ι] (grid : StaggeredGrid Unit ι) (f uOld : Unit 
 
 /-! ## A method -/
 
-/-- One cell that grows by its own size in a unit of time and never divides. -/
+/-- One cell that grows by its own size in a unit of time and never divides. Its mechanics are on,
+so each step solves a contact problem, in which nothing touches the cell. -/
 def growing : Model where
   names := ⟨0, 0, 0, 1, 0⟩
   strain _ := { growth := some (.constant 1), founders := [{}] }
   environment := { media := nofun }
-  mechanics := { enabled := false }
 
 /-- It starts with one cell. -/
 theorem growing_alive : (growing.founding 0).alive.card = 1 := by
@@ -966,7 +966,9 @@ theorem growing_path (T : ℝ) (T_nonneg : 0 ≤ T) : ∀ᵐ draws ∂Draws.law,
           (growing.founding 0).t s) i sort = 0 := by
       have mark := solves.mark s s_mem i
       cases sort with
-      | tumble => exact ite_eq_left (by simp [Model.holds, growing])
+      | tumble =>
+        unfold Model.events Model.hazard Model.tumbling
+        simp [Model.strainOf, growing, Document.Strain.valueOf]
       | react strain j => exact j.elim0
       | meet target =>
         unfold Model.events Model.hazard Model.meeting Document.Strain.meeting
@@ -996,5 +998,5 @@ example (T : ℝ) (T_nonneg : 0 ≤ T) : growing.StepsApproach (growing.founding
     fun _ => Model.advance (growing.founding 0) T := by
   have sound : growing.isSound := by decide +kernel
   obtain ⟨_, inRange⟩ := Model.IsStart.exists_inRange sound (Model.isStart_founding sound 0)
-  exact Model.stepsApproach sound (by decide +kernel) (by decide +kernel) rfl inRange
+  exact Model.stepsApproach sound (by decide +kernel) (by decide +kernel) inRange
     ((growing_path T T_nonneg).mono fun _ path => ⟨0, path⟩)

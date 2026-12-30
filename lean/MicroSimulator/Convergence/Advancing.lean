@@ -442,10 +442,10 @@ theorem exists_eventually_norm_le {E F : Type*} [NormedAddCommGroup E] [ProperSp
   linarith [norm_le_norm_add_norm_sub' (f (alike, s)) (f (x₀, s)), near s s_le]
 
 /-- **The colonies of substeps are within a region**, for numbers and readings that have a bound. -/
-private theorem exists_nowOf_isWithin (sound : model.isSound) (inRange : InRange limits reach start)
+theorem exists_nowOf_isWithin (sound : model.isSound) (inRange : InRange limits reach start)
     (M : ℝ) : ∃ (R : ℝ) (N : ℕ), ∀ᶠ alike in 𝓝 (Alike.self inRange), ∀ (s : Sensed start)
       (φ : Spot start → ℝ³) (z : Number start → ℝ), ‖s‖ ≤ M → ‖φ‖ ≤ M → ‖z‖ ≤ M →
-        (∀ i, ‖axisOf z i‖ = 1) → (∀ i, 0 < lengthOf z i ∨ compressionOf z i = 0) →
+        (∀ i, ‖axisOf z i‖ = 1) →
           (nowOf (start := alike.state) s φ z).IsWithin limits.thinnest limits.thickest R N := by
   obtain ⟨B₁, places⟩ := exists_eventually_norm_le
     (locallyLipschitz_placeOf (limits := limits) (reach := reach) (start := start)).continuous
@@ -463,7 +463,7 @@ private theorem exists_nowOf_isWithin (sound : model.isSound) (inRange : InRange
   let N : ℕ := ∑ i : start.alive, ∑ up, (start.cell i).mark.links up
   refine ⟨R, N, ?_⟩
   filter_upwards [places, feels, eventually_all.mpr swims, eventually_all.mpr grows]
-    with alike places feels swims grows s φ z s_le φ_le z_le unit long
+    with alike places feels swims grows s φ z s_le φ_le z_le unit
   have s_le := s_le.trans (le_max_left M 0)
   have φ_le := φ_le.trans (le_max_left M 0)
   have here : ‖((0, z) : Sensed start)‖ ≤ max M 0 :=
@@ -510,9 +510,7 @@ private theorem exists_nowOf_isWithin (sound : model.isSound) (inRange : InRange
       exact (Finset.single_le_sum (f := (start.cell i).mark.links) (fun _ _ => Nat.zero_le _)
         (Finset.mem_univ up)).trans (Finset.single_le_sum
           (f := fun i : start.alive => ∑ up, (start.cell i).mark.links up)
-            (fun _ _ => Nat.zero_le _) (Finset.mem_univ i))
-    long := fun i => (long i).imp_left fun pos =>
-      pos.trans_eq (pressed_cellOf_l (start := alike.state) z i).symm }
+            (fun _ _ => Nat.zero_le _) (Finset.mem_univ i)) }
 
 /-- **What varies continuously changes little over a short way in a ball**, in all colonies
 nearby. -/
@@ -574,7 +572,7 @@ private theorem IsSubstep.near_within {pushes : model.mechanics.enabled} {s : Se
     near (nowOf s φ z) rfl within h_pos h_le d_nonneg ε_nonneg holds solution i
 
 /-- **A joint is hardly further past its strength** where the cells have hardly moved. -/
-private theorem eventually_past_near (inRange : InRange limits reach start) (M : ℝ) {δ : ℝ}
+theorem eventually_past_near (inRange : InRange limits reach start) (M : ℝ) {δ : ℝ}
     (δ_pos : 0 < δ) :
     ∃ ρ > 0, ∀ᶠ alike in 𝓝 (Alike.self inRange), ∀ z z' : Number start → ℝ, ‖z‖ ≤ M → ‖z'‖ ≤ M →
       ‖z - z'‖ ≤ ρ → ∀ i,
@@ -604,7 +602,7 @@ private theorem eventually_past_near (inRange : InRange limits reach start) (M :
   exact sub_le_iff_le_add'.mp ((le_abs_self _).trans near)
 
 /-- **A substep moves the cells at nearly their rate**, for all colonies nearby. -/
-private theorem eventually_isSubstep_near (sound : model.isSound)
+theorem eventually_isSubstep_near (sound : model.isSound)
     (pushes : model.mechanics.enabled) (inRange : InRange limits reach start) (M : ℝ) {δ : ℝ}
     (δ_pos : 0 < δ) :
     ∃ e > 0, ∀ᶠ alike in 𝓝 (Alike.self inRange), ∀ (s : Sensed start) (φ : Spot start → ℝ³)
@@ -625,7 +623,7 @@ private theorem eventually_isSubstep_near (sound : model.isSound)
   have h_pos := step.solves.1
   have moved := step.near_within d_nonneg A_nonneg (h_le.trans (min_le_left _ _))
     (by positivity) holds near
-      (within s φ z s_le φ_le z_le step.unit step.long)
+      (within s φ z s_le φ_le z_le step.unit)
   refine moved.trans (mul_le_mul_of_nonneg_left ?_ h_pos.le)
   have small : min 1 (δ / (6 * A + 1)) * (6 * A + 1) ≤ δ :=
     (le_div_iff₀ (by positivity)).mp (min_le_right _ _)

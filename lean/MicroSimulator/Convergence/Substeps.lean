@@ -80,8 +80,6 @@ structure IsSubstep (pushes : model.mechanics.enabled) (s : Sensed start) (φ : 
     (d h : ℝ) (z z' : Number start → ℝ) : Prop where
   /-- the axes are unit vectors -/
   unit : ∀ i, ‖axisOf z i‖ = 1
-  /-- a cell that is compressed has a length -/
-  long : ∀ i, 0 < lengthOf z i ∨ compressionOf z i = 0
   /-- the solve finds multipliers that move the cells -/
   solves : ∃ h_pos : 0 < h, ∃ g, (model.colonyLaw pushes).Solves (nowOf s φ z) h_pos d g ∧ ∀ i,
     let ⟨drift, turn, growth, press⟩ := (model.colonyLaw pushes).motion (nowOf s φ z) h_pos g i
