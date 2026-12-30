@@ -22,7 +22,7 @@ local notation "I" => unitInterval
 namespace MicroSimulator
 
 /-- A step on the lattice changes one coordinate by one. -/
-private theorem coordinate_shift {nx ny nz : ℕ} {a b : Lattice nx ny nz} {d : Direction}
+theorem coordinate_shift {nx ny nz : ℕ} {a b : Lattice nx ny nz} {d : Direction}
     (step : shift a d.1 d.2 = some b) (j : Fin 3) : (Lattice.coordinate b j : ℤ) =
       Lattice.coordinate a j + if j = d.1 then if d.2 then 1 else -1 else 0 := by
   obtain ⟨a0, a1, a2⟩ := a
@@ -70,7 +70,7 @@ theorem sideOf_shift {a b : g.shape.Sites} {d : Direction}
     simp [sideOf, Shape.upperFace, Shape.lowerFace, moved]
 
 /-- Beside a face that is clear the neighbor is fluid. -/
-private theorem fluid_of_isClear {a b : g.shape.Sites} {d : Direction}
+theorem fluid_of_isClear {a b : g.shape.Sites} {d : Direction}
     (step : shift a d.1 d.2 = some b) (clear : g.isClear (g.sideOf a d)) : g.fluid b := by
   rw [← sideOf_shift step] at clear
   obtain ⟨axis, up⟩ := d
@@ -80,7 +80,7 @@ private theorem fluid_of_isClear {a b : g.shape.Sites} {d : Direction}
   exacts [clear.1, clear.2]
 
 /-- Where the lattice ends, so do the faces. -/
-private theorem step_sideOf {a : g.shape.Sites} {d : Direction}
+theorem step_sideOf {a : g.shape.Sites} {d : Direction}
     (last : shift a d.1 d.2 = none) : Shape.step (g.sideOf a d) d = none := by
   refine Option.map_eq_none_iff.mpr (Option.eq_none_iff_forall_ne_some.mpr fun y next => ?_)
   obtain ⟨⟨a0, a0_lt⟩, ⟨a1, a1_lt⟩, ⟨a2, a2_lt⟩⟩ := a
