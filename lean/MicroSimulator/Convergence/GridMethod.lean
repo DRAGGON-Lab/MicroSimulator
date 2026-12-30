@@ -1,6 +1,6 @@
 module
 
-public import MicroSimulator.Convergence.Made /- IsMade -/
+public import MicroSimulator.Convergence.GridStep /- exists_solves, isMade_recordOf -/
 public import MicroSimulator.Convergence.Method /- cellWith -/
 
 /-!
@@ -9,8 +9,8 @@ public import MicroSimulator.Convergence.Method /- cellWith -/
 A document that states signals or ports has its flow and its signals solved on a grid.
 `Record.IsMade` says what a method computes there in a number of steps. This module goes with it
 from event to event, `Model.ComputesOn`: before a step it takes an event of a cell that is due for
-one, and otherwise it makes the step. It proves that wherever such a method ends is near the state
-that the model reaches, `Model.gridStepsApproach`.
+one, and otherwise it makes the step. It proves that the method ends somewhere, and that wherever it
+can end is near the state that the model reaches, `Model.gridStepsApproach`.
 
 **The method makes a run**, `Model.Leg.eventually_isSound`. Theorems on runs ask that the flow and
 the velocities of the cells keep to a bound, that no concentration is negative, and that every step
@@ -25,13 +25,21 @@ The tolerance `δ` of the solves and the step `Δt` are at most the square of th
 run is allowed. The factors that the tests of the solves lose are the same for all grids, and so
 small errors make up for them.
 
+**It goes on**, `Model.Leg.exists_isMade`. A step has an answer from every state whose cells drag
+and push by at most some `A`, if it is short beside the mesh, by `GridStep`. The steps before are
+those of a run, which gives this `A`. So the step may be chosen once for all, after the mesh.
+
 **Events** go as in a run. The first of a clean history comes at nearly its time, whichever cell the
 method takes first. What it leaves is near what it leaves in the model, and the method goes on from
 there.
 
-The theorem is about every place where the method can end. It says nothing of whether the solves
-find an answer. The faces between sites may carry the concentration upwind of them or what the
-limiter of van Leer makes of it.
+The faces between sites may carry the concentration upwind of them or what the limiter of van Leer
+makes of it. All that the method can end at is near the model with both. That it ends is proved by
+steps of the upwind scheme.
+
+A mesh fills the device, `Model.IsMesh`, and so all walls of the fluid lie along the axes. No mesh
+fills a device with a round body in it, such as a pillar. Of a document with one the theorem says
+nothing.
 -/
 
 @[expose] public section
@@ -94,36 +102,6 @@ inductive ComputesOn (draws : Draws model.names.Chance) (lag : ℕ) (F δ : ℝ)
     ComputesOn draws lag F δ K leg.first stop
 
 /-! ### Its stretches are those of a run -/
-
-/-- **What the ports state has a bound.** -/
-theorem exists_stated_le (model : Model) : ∃ S : ℝ, ∀ t i,
-    |(((model.environment.viscosity : ℚ) : ℝ)⁻¹ • heldAt (model.statement t).1) i| ≤ S ∧
-      |broughtAt (model.statement t).1 i| ≤ S := by
-  obtain ⟨U, U_nonneg, le⟩ := model.exists_norm_settings_le
-  let μ : ℝ := ((model.environment.viscosity : ℚ) : ℝ)⁻¹
-  let A : ℝ := ∑ n ∈ model.numbers, |model.device.portArea n|
-  have A_nonneg : 0 ≤ A := Finset.sum_nonneg fun _ _ => abs_nonneg _
-  have port (t : ℝ) (i : ℕ) : |model.forPort (model.settings t) i| ≤ U := by
-    unfold forPort
-    split_ifs with here
-    · exact (norm_le_pi_norm (model.settings t) ⟨i, here⟩).trans (le t)
-    · rwa [abs_zero]
-  refine ⟨|μ| * U + U * A, fun t i => ⟨?_, ?_⟩⟩
-  · rw [Pi.smul_apply, smul_eq_mul, abs_mul]
-    refine le_add_of_le_of_nonneg (mul_le_mul_of_nonneg_left ?_ (abs_nonneg _)) (by positivity)
-    unfold heldAt
-    split_ifs
-    · rwa [abs_zero]
-    · exact port t i
-  · refine le_add_of_nonneg_of_le (by positivity) ?_
-    unfold broughtAt
-    rw [abs_mul]
-    by_cases here : i ∈ model.numbers
-    · exact mul_le_mul (port t i) (Finset.single_le_sum
-        (f := fun n => |model.device.portArea n|) (fun _ _ => abs_nonneg _) here)
-          (abs_nonneg _) U_nonneg
-    · rw [forPort, dite_eq_right here, abs_zero, zero_mul]
-      positivity
 
 /-- The weights by which the cells of a method read the flow are those of the model. -/
 private theorem weighs_of_isMade {d δ Δt F : ℝ} {g : FluidGrid ℝ} {record : Record start g}
@@ -385,6 +363,125 @@ theorem Leg.eventually_isSound (inRange : ∃ reach, InRange limits reach start)
     stock := stock
     stocked := fun i s some => div_nonneg some (Rod.B_pos _).le }
 
+/-! ### It finds its stretches -/
+
+omit sound covered crowd in
+/-- **The method has what it needs to go on** from the moment `now`: a mesh that follows the depth
+of the device up to a tolerance that is positive, and a step that is short beside the mesh for cells
+that drag and push by at most `A`. -/
+structure Moment.GoesOn (now : Moment model) (H A δ : ℝ) : Prop where
+  /-- the grid is a mesh -/
+  mesh : IsMesh model now.g now.o now.behind H
+  /-- which follows the depth -/
+  followed : model.grip.IsFollowed now.g now.o δ
+  /-- the solves may leave something -/
+  δ_pos : 0 < δ
+  /-- the step is short -/
+  short : IsBriefOn model now.g now.o now.behind A δ now.Δt
+
+/-- **The method finds a stretch** from every near moment. It makes the steps that are asked for, or
+stops where an event is due. -/
+theorem Leg.exists_isMade (inRange : ∃ reach, InRange limits reach start)
+    (draws : Draws model.names.Chance) {T : ℝ} (T_pos : 0 < T) {lag : ℕ} (lag_pos : 0 < lag)
+    {H G F α D₁ least : ℝ} (F_nonneg : 0 ≤ F)
+    (H_pos : 0 < H) (α_pos : 0 < α) (least_pos : 0 < least) (least_le : least ≤ 1)
+    (inside : ∀ s, least ≤ model.inside s) (α_le : ∀ k, α ≤ model.coupled.D k * least)
+    (D₁_ge : ∀ k, model.coupled.D k ≤ D₁) (F_le : F ≤ G) : ∃ A,
+      ∀ᶠ now in Moment.near limits start, IsFit limits now.g now.o now.behind H now.d →
+        0 < now.Δt → now.Δt ≤ now.d ^ 2 → ∀ δ, δ ≤ now.d ^ 2 → now.GoesOn H A δ →
+          (∀ k i, 0 ≤ now.c k i) → (∀ k, ∀ j ∈ model.device.reservoirs.held, 0 ≤ now.b k j) →
+          (∀ k, (∀ i, now.c k i ≤ G) ∧ ∀ j ∈ model.device.reservoirs.held, now.b k j ≤ G) →
+          ∀ K : ℕ, K * now.Δt ≤ T → ∃ leg : Leg model, leg.first = now ∧
+            leg.IsMade draws lag F δ ∧ (leg.record.N = K ∨ leg.record.N < K ∧
+              ∃ i cause, 0 ≤ leg.excess draws leg.record.N i cause) := by
+  obtain ⟨R₀, sounds⟩ := Leg.eventually_isSound sound covered crowd inRange draws T_pos
+    (lag := lag) H_pos α_pos least_pos least_le inside α_le D₁_ge F_le
+  obtain ⟨_, close⟩ := id inRange
+  obtain ⟨R₁, A, near⟩ := Leg.exists_near sound covered close T_pos draws (lag := lag) (G := G)
+    (D₁ := D₁) H_pos α_pos
+  refine ⟨A, ?_⟩
+  filter_upwards [sounds (max R₀ R₁) (le_max_left _ _), (near (max R₀ R₁) (le_max_right _ _)).1,
+    Moment.eventually_inRange]
+    with now sounds leaves within fit Δt_pos Δt_le δ δ_le goes c_nonneg b_nonneg most K lasts
+  classical
+  rcases now with ⟨g, o, behind, d, Δt, state, c, b⟩
+  dsimp only at sounds leaves within fit Δt_pos Δt_le δ_le goes c_nonneg b_nonneg most lasts
+  obtain ⟨mesh, followed, δ_pos, short⟩ := goes
+  dsimp only at mesh followed short
+  let now : Moment model := ⟨g, o, behind, d, Δt, state, c, b⟩
+  obtain ⟨P₀, held₀, laid₀⟩ := mesh.laid
+  -- a move from every state, one that solves if there is any
+  let still : TransportGrid g.FluidSite :=
+    ⟨0, 0, 0, fun _ _ => rfl, fun _ _ => le_rfl, fun _ _ => by simp, fun _ => le_rfl⟩
+  let move (n : ℕ) (y : GridState state g) : GridMove state g :=
+    if some : ∃ e : GridMove state g, e.Solves y o behind δ Δt n then some.choose
+    else ⟨held₀, 0, 0, 0, fun _ => still, 0⟩
+  have move_solves {n : ℕ} {y : GridState state g}
+      (some : ∃ e : GridMove state g, e.Solves y o behind δ Δt n) :
+      (move n y).Solves y o behind δ Δt n := by
+    simp only [move, dite_eq_left some]
+    exact some.choose_spec
+  have move_laid (n : ℕ) (y : GridState state g) : ∃ P, g.IsLaidOver o model.device
+      model.environment.device.portAxes P (move n y).held := by
+    by_cases some : ∃ e : GridMove state g, e.Solves y o behind δ Δt n
+    · obtain ⟨P, laid, -⟩ := (move_solves some).flow
+      exact ⟨P, laid⟩
+    · simp only [move, dite_eq_right some]
+      exact ⟨P₀, laid₀⟩
+  let x (n : ℕ) : GridState state g := Nat.rec ⟨numbersOf state.cell, c, b, 0⟩
+    (fun n y => (move n y).next y o behind Δt) n
+  let e (n : ℕ) : GridMove state g := move n (x n)
+  let legTo (N : ℕ) : Leg model := ⟨now, recordOf o behind Δt x e N, cellWith (x N).Z⟩
+  have made {N : ℕ} (solves : ∀ n < N, (e n).Solves (x n) o behind δ Δt n)
+      (holds : 0 < N → ∀ i, (legTo 0).excess draws 0 i (.inl .joint) < 0)
+      (quiet : ∀ n > 0, n < N → ∀ i cause, (legTo 0).excess draws n i cause < 0) :
+      (legTo N).IsMade draws lag F δ :=
+    { made := isMade_recordOf lag_pos rfl (fun _ => by simpa [x] using F_nonneg) (fun _ => rfl)
+        (move_laid N (x N)) solves
+      c_eq := rfl
+      b_eq := rfl
+      cell_eq := rfl
+      holds := holds
+      quiet := quiet }
+  by_cases holds : ∀ i, (legTo 0).excess draws 0 i (.inl .joint) < 0
+  · let ends (m : ℕ) : Prop := m = K ∨
+      (0 < m ∧ m < K ∧ ∃ i cause, 0 ≤ (legTo 0).excess draws m i cause)
+    have some : ∃ m, ends m := ⟨K, .inl rfl⟩
+    have to_K : Nat.find some ≤ K := Nat.find_min' some (.inl rfl)
+    have quiet (n : ℕ) (n_pos : n > 0) (n_lt : n < Nat.find some) (i cause) :
+        (legTo 0).excess draws n i cause < 0 := by
+      by_contra! past
+      exact Nat.find_min some n_lt (.inr ⟨n_pos, n_lt.trans_le to_K, i, cause, past⟩)
+    -- each solve finds an answer, since the steps before are those of a run
+    have solves (N : ℕ) (N_le : N ≤ Nat.find some) :
+        ∀ n < N, (e n).Solves (x n) o behind δ Δt n := by
+      induction N with
+      | zero => omega
+      | succ N before =>
+        have before := before (by omega)
+        intro n n_lt
+        rcases Nat.lt_succ_iff_lt_or_eq.mp n_lt with earlier | rfl
+        · exact before n earlier
+        have short_time : (legTo n).time ≤ T := by
+          have : (n : ℝ) ≤ K := by exact_mod_cast (by omega : n ≤ K)
+          exact (mul_le_mul_of_nonneg_right this Δt_pos.le).trans lasts
+        have made := made before (fun _ => holds) fun m m_pos m_lt => quiet m m_pos (by omega)
+        obtain ⟨-, -, sound'⟩ := sounds fit Δt_pos Δt_le δ δ_pos.le δ_le c_nonneg b_nonneg most
+          (legTo n) rfl made short_time
+        have leaves := (leaves (legTo n) rfl (sound' G F_le most) short_time).2 crowd
+        have kept := leaves.resists (fun j => siteWeightAt g o j (x n).Z)
+          (fun j => (fit.weighs _ within).spots j _)
+            fun j t => siteWeightAt_nonneg mesh.h_pos o j _ t
+        exact move_solves (exists_solves sound covered crowd ⟨limits, within⟩ mesh δ_pos followed
+          Δt_pos short (x n) kept n)
+    refine ⟨legTo (Nat.find some), rfl, made (solves _ le_rfl) (fun _ => holds) quiet, ?_⟩
+    exact (Nat.find_spec some).imp_right fun found => found.2
+  · push Not at holds
+    obtain ⟨i, past⟩ := holds
+    refine ⟨legTo 0, rfl, made (by omega) (by omega) (by omega), ?_⟩
+    rcases K.eq_zero_or_pos with rfl | K_pos
+    exacts [.inl rfl, .inr ⟨K_pos, i, _, past⟩]
+
 /-! ### Its events are those of a run -/
 
 omit sound covered crowd in
@@ -407,27 +504,41 @@ theorem room_of_excessAt {draws : Draws model.names.Chance} {s : Sensed start} {
   | death | change | joint | detach => exact divides.elim
 
 /-- **What the method is to a run**: from the moment `now` it ends after the steps that lead to the
-time `T`, and wherever it does, a run does. The moment is one of the method with no more than `G`
-of any signal, its grid is fit, and its steps and tolerances are small beside its errors. -/
+time `T`, if it has what it needs to go on, and wherever it can end, a run does. The moment is one
+of the method with no more than `G` of any signal, its grid is fit, and its steps and tolerances are
+small beside its errors. -/
 private def MakesRuns (limits : model.Limits) (draws : Draws model.names.Chance) (lag : ℕ)
-    (H R α D₁ F T G : ℝ) (now : Moment model) : Prop :=
+    (H R α D₁ F T A G : ℝ) (now : Moment model) : Prop :=
   IsFit limits now.g now.o now.behind H now.d → 0 < now.Δt → now.Δt ≤ now.d ^ 2 →
     ∀ δ ≥ 0, δ ≤ now.d ^ 2 → (∀ k i, 0 ≤ now.c k i) →
       (∀ k, ∀ j ∈ model.device.reservoirs.held, 0 ≤ now.b k j) →
       (∀ k, (∀ i, now.c k i ≤ G) ∧ ∀ j ∈ model.device.reservoirs.held, now.b k j ≤ G) →
         ∀ K : ℕ, |now.state.t + K * now.Δt - T| ≤ now.d →
-          ∀ stop, ComputesOn draws lag F δ K now stop → ∃ legs, ∀ G' ≥ F,
-            (∀ k, (∀ i, now.c k i ≤ G') ∧ ∀ j ∈ model.device.reservoirs.held, now.b k j ≤ G') →
-              Runs limits draws lag H R α D₁ T G' now legs stop
+          (now.GoesOn H A δ → ∃ stop, ComputesOn draws lag F δ K now stop) ∧
+            ∀ stop, ComputesOn draws lag F δ K now stop → ∃ legs, ∀ G' ≥ F,
+              (∀ k, (∀ i, now.c k i ≤ G') ∧
+                ∀ j ∈ model.device.reservoirs.held, now.b k j ≤ G') →
+                  Runs limits draws lag H R α D₁ T G' now legs stop
+
+omit sound covered crowd in
+/-- It needs no less for cells that drag and push more. -/
+private theorem MakesRuns.mono {draws : Draws model.names.Chance} {lag : ℕ}
+    {H R α D₁ F T A A' G : ℝ} {now : Moment model}
+    (makes : MakesRuns limits draws lag H R α D₁ F T A G now) (le : A ≤ A') :
+    MakesRuns limits draws lag H R α D₁ F T A' G now := by
+  intro fit Δt_pos Δt_le δ δ_nonneg δ_le c_nonneg b_nonneg most K ends
+  obtain ⟨some, runs⟩ := makes fit Δt_pos Δt_le δ δ_nonneg δ_le c_nonneg b_nonneg most K ends
+  exact ⟨fun goes => some { goes with short := IsBriefOn.mono goes.short le }, runs⟩
 
 /-- **The method makes runs** from every near moment, if the history is clean. -/
 private theorem eventually_makesRuns {draws : Draws model.names.Chance} {T : ℝ} {n : ℕ}
-    {stop : model.State} {lag : ℕ} {H F α D₁ least : ℝ} (H_pos : 0 < H) (α_pos : 0 < α)
+    {stop : model.State} {lag : ℕ} (lag_pos : 0 < lag) {H F α D₁ least : ℝ} (F_nonneg : 0 ≤ F)
+    (H_pos : 0 < H) (α_pos : 0 < α)
     (least_pos : 0 < least) (least_le : least ≤ 1) (inside : ∀ s, least ≤ model.inside s)
     (α_le : ∀ k, α ≤ model.coupled.D k * least) (D₁_ge : ∀ k, model.coupled.D k ≤ D₁)
     (inRange : ∃ reach, InRange limits reach start) (path : Path draws T True start n stop) :
-    ∀ G ≥ F, ∀ᶠ R in atTop, ∀ᶠ now in Moment.near limits start,
-      MakesRuns limits draws lag H R α D₁ F T G now := by
+    ∀ G ≥ F, ∃ A, ∀ᶠ R in atTop, ∀ᶠ now in Moment.near limits start,
+      MakesRuns limits draws lag H R α D₁ F T A G now := by
   induction n generalizing start with
   | zero =>
     intro G F_le
@@ -438,29 +549,41 @@ private theorem eventually_makesRuns {draws : Draws model.names.Chance} {T : ℝ
     obtain ⟨R₁, sounds⟩ := Leg.eventually_isSound sound covered crowd inRange draws
       (T := T - start.t + 2) (by linarith) (lag := lag) H_pos α_pos least_pos least_le inside α_le
         D₁_ge F_le
+    obtain ⟨A, finds⟩ := Leg.exists_isMade sound covered crowd inRange draws (T := T - start.t + 2)
+      (by linarith) lag_pos F_nonneg H_pos α_pos least_pos least_le inside α_le D₁_ge F_le
+    refine ⟨A, ?_⟩
     filter_upwards [eventually_ge_atTop (max R₀ R₁)] with R R_ge
     have close := inRange
     obtain ⟨_, close⟩ := close
     filter_upwards [near R ((le_max_left _ _).trans R_ge) univ univ_mem,
       sounds R ((le_max_right _ _).trans R_ge), Moment.eventually_d_lt one_pos,
-      Moment.eventually_clock close one_pos]
-      with now near sounds ⟨d_pos, d_lt⟩ clock fit Δt_pos Δt_le δ δ_nonneg δ_le c_nonneg b_nonneg
-        most K ends stop' computes
+      Moment.eventually_clock close one_pos, finds]
+      with now near sounds ⟨d_pos, d_lt⟩ clock finds fit Δt_pos Δt_le δ δ_nonneg δ_le
+        c_nonneg b_nonneg most K ends
     have lasts {m : ℕ} (m_le : m ≤ K) : m * now.Δt ≤ T - start.t + 2 ∧
         now.state.t + m * now.Δt ≤ T + now.d := by
       have := mul_le_mul_of_nonneg_right (Nat.cast_le (α := ℝ).mpr m_le) Δt_pos.le
       constructor <;> linarith [(abs_le.mp ends).2, (abs_lt.mp clock).1]
+    have none {leg : Leg model} (first_eq : leg.first = now) (made : leg.IsMade draws lag F δ)
+        (lt : leg.record.N < K) (i cause) : ¬ 0 ≤ leg.excess draws leg.record.N i cause := by
+      subst first_eq
+      obtain ⟨-, -, sounds⟩ := sounds fit Δt_pos Δt_le δ δ_nonneg δ_le c_nonneg b_nonneg most leg
+        rfl made (lasts lt.le).1
+      have := (near leg rfl (sounds G F_le most) (lasts lt.le).2).1 i cause
+      linarith
+    refine ⟨fun goes => ?_, fun stop' computes => ?_⟩
+    · obtain ⟨leg, first_eq, made, rfl | ⟨lt, i, cause, due⟩⟩ := finds fit Δt_pos Δt_le δ δ_le goes
+        c_nonneg b_nonneg most K (lasts le_rfl).1
+      · subst first_eq
+        exact ⟨_, .rest made⟩
+      · exact absurd due (none first_eq made lt i cause)
     cases computes with
     | @rest leg made =>
       obtain ⟨-, -, sounds⟩ := sounds fit Δt_pos Δt_le δ δ_nonneg δ_le c_nonneg b_nonneg most leg
         rfl made (lasts le_rfl).1
       exact ⟨[leg], fun G' F_le' most' =>
         .rest (sounds G' F_le' most') (made.isQuiet d_pos.le Δt_pos) ends⟩
-    | @event _ leg _ made lt i cause due others =>
-      obtain ⟨-, -, sounds⟩ := sounds fit Δt_pos Δt_le δ δ_nonneg δ_le c_nonneg b_nonneg most leg
-        rfl made (lasts lt.le).1
-      have none := (near leg rfl (sounds G F_le most) (lasts lt.le).2).1 i cause
-      linarith
+    | @event _ leg _ made lt i cause due others => exact absurd due (none rfl made lt i cause)
   | succ n step =>
     intro G F_le
     cases path with
@@ -476,16 +599,17 @@ private theorem eventually_makesRuns {draws : Draws model.names.Chance} {T : ℝ
     obtain ⟨R₁, sounds⟩ := Leg.eventually_isSound sound covered crowd inRange draws
       (T := T - start.t + 2) (by linarith) (lag := lag) H_pos α_pos least_pos least_le inside α_le
         D₁_ge F_le
+    obtain ⟨A₀, finds⟩ := Leg.exists_isMade sound covered crowd inRange draws
+      (T := T - start.t + 2) (by linarith) lag_pos F_nonneg H_pos α_pos least_pos least_le inside
+        α_le D₁_ge F_le
     -- the method goes on from near what the event leaves, whichever cell comes first
-    have good : ∀ᶠ R in atTop, ∀ (i : (advance start t).alive)
-        (cause : model.Condition ⊕ model.names.Chance),
-          0 ≤ excessOf draws (advance start t) i cause →
-            ∀ᶠ now in Moment.near limits (advance start t), ∀ here : ↑i ∈ now.state.alive,
-              (∀ kind : model.Condition, cause = .inl kind → kind.Divides →
-                2 * (now.state.cell ⟨i, here⟩).rest.r ≤ (now.state.cell ⟨i, here⟩).pressed.l) →
-                MakesRuns limits draws lag H R α D₁ F T (max G Y)
-                  (now.leaving draws ⟨i, here⟩ cause) := by
-      refine eventually_all.mpr fun i => eventually_all.mpr fun cause => ?_
+    have good (i : (advance start t).alive) (cause : model.Condition ⊕ model.names.Chance) :
+        ∃ A, ∀ᶠ R in atTop, ∀ᶠ now in Moment.near limits (advance start t),
+          0 ≤ excessOf draws (advance start t) i cause → ∀ here : ↑i ∈ now.state.alive,
+            (∀ kind : model.Condition, cause = .inl kind → kind.Divides →
+              2 * (now.state.cell ⟨i, here⟩).rest.r ≤ (now.state.cell ⟨i, here⟩).pressed.l) →
+              MakesRuns limits draws lag H R α D₁ F T A (max G Y)
+                (now.leaving draws ⟨i, here⟩ cause) := by
       by_cases past : 0 ≤ excessOf draws (advance start t) i cause
       · have due : IsDueTo draws (advance start t) i := ⟨cause, past⟩
         obtain ⟨cause', one, decided, _⟩ := here i due
@@ -496,43 +620,49 @@ private theorem eventually_makesRuns {draws : Draws model.names.Chance} {T : ℝ
         obtain ⟨k, same, rest⟩ := whole.of_due sound covered within due
         obtain rfl : n = k := Nat.succ.inj same
         obtain ⟨_, within⟩ := within
-        have near := step (within.leave due) rest (max G Y) (F_le.trans (le_max_left _ _))
+        obtain ⟨A, near⟩ := step (within.leave due) rest (max G Y) (F_le.trans (le_max_left _ _))
         rw [leave_eq_leaveFor draws past only] at near
-        exact near.mono fun R near _ =>
-          Moment.eventually_leaving draws within i (decided i rfl) past only near
-      · exact .of_forall fun _ now => absurd now past
-    filter_upwards [eventually_ge_atTop (max R₀ R₁), good] with R R_ge good
-    have good : ∀ᶠ now in Moment.near limits (advance start t), ∀ (i : (advance start t).alive)
-        (cause : model.Condition ⊕ model.names.Chance),
-          0 ≤ excessOf draws (advance start t) i cause → ∀ here : ↑i ∈ now.state.alive,
-            (∀ kind : model.Condition, cause = .inl kind → kind.Divides →
-              2 * (now.state.cell ⟨i, here⟩).rest.r ≤ (now.state.cell ⟨i, here⟩).pressed.l) →
-              MakesRuns limits draws lag H R α D₁ F T (max G Y)
-                (now.leaving draws ⟨i, here⟩ cause) := by
-      refine eventually_all.mpr fun i => eventually_all.mpr fun cause => ?_
-      by_cases past : 0 ≤ excessOf draws (advance start t) i cause
-      · exact (good i cause past).mono fun _ makes _ => makes
-      · exact .of_forall fun _ now => absurd now past
+        exact ⟨A, near.mono fun R near =>
+          (Moment.eventually_leaving draws within i (decided i rfl) past only near).mono
+            fun _ makes _ => makes⟩
+      · exact ⟨0, .of_forall fun _ => .of_forall fun _ now => absurd now past⟩
+    choose A₁ good using good
+    obtain ⟨A₂, A₂_ge⟩ := Finite.exists_le fun t : (advance start t).alive ×
+      (model.Condition ⊕ model.names.Chance) => A₁ t.1 t.2
+    refine ⟨max A₀ A₂, ?_⟩
+    filter_upwards [eventually_ge_atTop (max R₀ R₁), eventually_all.mpr fun i =>
+      eventually_all.mpr fun cause => good i cause] with R R_ge good
+    have good := eventually_all.mpr fun i => eventually_all.mpr fun cause => good i cause
     have close := inRange
     obtain ⟨_, close⟩ := close
     filter_upwards [first R ((le_max_left _ _).trans R_ge) _ good,
       sounds R ((le_max_right _ _).trans R_ge), Moment.eventually_d_lt one_pos,
-      Moment.eventually_clock close one_pos]
-      with now first sounds ⟨d_pos, d_lt⟩ clock fit Δt_pos Δt_le δ δ_nonneg δ_le c_nonneg b_nonneg
-        most K ends stop' computes
+      Moment.eventually_clock close one_pos, finds]
+      with now first sounds ⟨d_pos, d_lt⟩ clock finds fit Δt_pos Δt_le δ δ_nonneg δ_le
+        c_nonneg b_nonneg most K ends
     obtain ⟨alive, first⟩ := first
     have lasts {m : ℕ} (m_le : m ≤ K) : m * now.Δt ≤ T - start.t + 2 ∧
         now.state.t + m * now.Δt ≤ T + now.d := by
       have := mul_le_mul_of_nonneg_right (Nat.cast_le (α := ℝ).mpr m_le) Δt_pos.le
       constructor <;> linarith [(abs_le.mp ends).2, (abs_lt.mp clock).1]
-    cases computes with
-    | @rest leg made =>
-      -- the steps do not get by the event
+    -- the steps do not get by the event
+    have stops {leg : Leg model} (first_eq : leg.first = now) (made : leg.IsMade draws lag F δ) :
+        leg.record.N ≠ K := by
+      subst first_eq
+      rintro rfl
       obtain ⟨-, -, sounds⟩ := sounds fit Δt_pos Δt_le δ δ_nonneg δ_le c_nonneg b_nonneg most leg
         rfl made (lasts le_rfl).1
-      exact absurd ends
-        (first leg rfl (sounds G F_le most) (made.isQuiet d_pos.le Δt_pos)).1
-    | @event _ leg _ made lt i cause due others =>
+      exact (first leg rfl (sounds G F_le most) (made.isQuiet d_pos.le Δt_pos)).1 ends
+    -- and go on after it
+    have after {leg : Leg model} (first_eq : leg.first = now) (made : leg.IsMade draws lag F δ)
+        (lt : leg.record.N < K) {i cause} (due : 0 ≤ leg.excess draws leg.record.N i cause) :
+        ((leg.last.leaving draws i cause).GoesOn H (max A₀ A₂) δ → ∃ stop', ComputesOn draws lag F δ
+          (K - leg.record.N) (leg.last.leaving draws i cause) stop') ∧
+        ∀ stop', ComputesOn draws lag F δ (K - leg.record.N) (leg.last.leaving draws i cause)
+          stop' → ∃ legs, ∀ G' ≥ F, (∀ k, (∀ i, leg.first.c k i ≤ G') ∧
+            ∀ j ∈ model.device.reservoirs.held, leg.first.b k j ≤ G') →
+              Runs limits draws lag H R α D₁ T G' leg.first legs stop' := by
+      subst first_eq
       obtain ⟨c_nonneg', b_nonneg', sounds⟩ := sounds fit Δt_pos Δt_le δ δ_nonneg δ_le c_nonneg
         b_nonneg most leg rfl made (lasts lt.le).1
       have still := made.isQuiet d_pos.le Δt_pos
@@ -554,25 +684,31 @@ private theorem eventually_makesRuns {draws : Draws model.names.Chance} {T : ℝ
       have bound (k) : (∀ x, leg.last.c k x ≤ max G Y) ∧
           ∀ j ∈ model.device.reservoirs.held, leg.last.b k j ≤ max G Y :=
         ((leaves crowd).mono (le_max_right G Y)).given.most k
-      obtain ⟨legs, runs⟩ := near ⟨i, alive ▸ i.2⟩ cause there i.2 room fit Δt_pos Δt_le δ δ_nonneg
-        δ_le c_nonneg' b_nonneg' bound (K - leg.record.N)
+      obtain ⟨some, runs⟩ := (near ⟨i, alive ▸ i.2⟩ cause there i.2 room).mono
+        ((A₂_ge (_, _)).trans (le_max_right A₀ A₂)) fit Δt_pos Δt_le δ δ_nonneg δ_le c_nonneg'
+          b_nonneg' bound (K - leg.record.N)
           (by
             change |(leg.last.leaving draws i cause).state.t +
               (K - leg.record.N : ℕ) * leg.first.Δt - T| ≤ leg.first.d
-            rwa [remains]) stop' others
+            rwa [remains])
+      refine ⟨some, fun stop' others => ?_⟩
+      obtain ⟨legs, runs⟩ := runs stop' others
       exact ⟨leg :: legs, fun G' F_le' most' => .event (sounds G' F_le' most') still i cause reached
         room (lasts lt.le).2 fun G'' le leaves => runs G'' (F_le'.trans le)
           fun k => (leaves crowd).given.most k⟩
-
-omit sound covered crowd in
-/-- **The grid of the method fills the device**, as its first solve asks. -/
-theorem ComputesOn.exists_fills {draws : Draws model.names.Chance} {lag K : ℕ} {F δ : ℝ}
-    {now stop : Moment model} (computes : ComputesOn draws lag F δ K now stop) :
-    ∃ P held, now.g.Fills now.o model.device P held := by
-  cases computes with
-  | rest made | event made =>
-    obtain ⟨P, laid, -⟩ := made.made.solves 0 (Nat.zero_le _)
-    exact ⟨P, _, laid.toFills⟩
+    refine ⟨fun goes => ?_, fun stop' computes => ?_⟩
+    · obtain ⟨leg, first_eq, made, whole | ⟨lt, i, cause, due⟩⟩ := finds fit Δt_pos Δt_le δ δ_le
+        { goes with short := IsBriefOn.mono goes.short (le_max_left _ _) } c_nonneg b_nonneg most K
+          (lasts le_rfl).1
+      · exact absurd whole (stops first_eq made)
+      · obtain ⟨stop', others⟩ := (after first_eq made lt due).1 (by
+          subst first_eq
+          exact ⟨goes.mesh, goes.followed, goes.δ_pos, goes.short⟩)
+        subst first_eq
+        exact ⟨stop', .event made lt i cause due others⟩
+    · cases computes with
+      | rest made => exact absurd rfl (stops rfl made)
+      | event made lt i cause due others => exact (after rfl made lt due).2 stop' others
 
 omit sound covered crowd in
 /-- Finitely many positive numbers are at least some positive one. -/
@@ -599,30 +735,32 @@ private theorem ComputesOn.with_d {draws : Draws model.names.Chance} {lag K : �
 omit sound covered crowd in
 /-- **The method on grids approaches the states `outcome`** at the time `T` from `start`. For almost
 all draws, wherever the method can end is near the outcome, in the names and the numbers of the
-cells and in the amounts of the signals, if the spacings of the grid, the length of the steps, and
+cells and in the amounts of the signals, if the spacings of the mesh, the length of the steps, and
 the tolerance of the solves are small, and the method begins with concentrations near the signals.
-The grid is any that fills the device, as the first solve asks. Where the fluid clings to walls,
-two of them are at most `H` apart. The number `G` bounds what the method begins with, and `lag` how
-many steps the drag of the cells and the medium around them may stay as they are. -/
+And it ends somewhere, if the steps are also short beside the mesh and the mesh follows the depth of
+the device up to the tolerance, which is positive. The number `G` bounds what the method begins
+with, `H` how far apart the walls of a clinging fluid are, and `lag` how many steps the drag of the
+cells and the medium around them may stay as they are. -/
 def GridStepsApproach (model : Model) (start : model.State) (T : ℝ)
     (outcome : Draws model.names.Chance → model.State) : Prop :=
-  ∀ (lag : ℕ), ∀ H > 0, ∀ G, ∀ᵐ draws ∂Draws.law, ∀ U ∈ 𝓝 (outcome draws), ∀ ε > 0, ∃ η > 0,
-    ∀ now : Moment model, now.state = start →
-      (∀ a, 0 < now.g.h a) → ∑ a, now.g.h a ≤ η →
-      (model.grip = .clings → ∃ a, now.g.IsSheltered a ∧ (now.g.shape.dim a + 1) * now.g.h a ≤ H) →
-      now.g.Backs now.o model.device now.behind →
-      (∀ k i, now.c k i ∈ Icc 0 G) →
-      (∀ k, ∀ j ∈ model.device.reservoirs.held, now.b k j ∈ Icc 0 G) →
-      |now.off start.c| ≤ η → 0 < now.Δt → now.Δt ≤ η → ∀ δ ≥ 0, δ ≤ η →
-        ∀ stop, ComputesOn draws lag G δ ⌈(T - start.t) / now.Δt⌉₊ now stop →
-          { stop.state with c := (outcome draws).c } ∈ U ∧ |stop.off (outcome draws).c| < ε
+  ∀ lag > 0, ∀ H > 0, ∀ G ≥ 0, ∀ᵐ draws ∂Draws.law, ∀ U ∈ 𝓝 (outcome draws), ∀ ε > 0, ∃ η > 0,
+    ∀ {g : FluidGrid ℝ} {o : ℝ³} {behind : g.FluidSite → Direction → Behind g.FluidSite ℕ},
+      IsMesh model g o behind H → ∑ a, g.h a ≤ η → ∃ θ > 0, ∀ Δt > 0, Δt ≤ η → ∀ δ ≥ 0, δ ≤ η →
+        ∀ c b, (∀ k i, c k i ∈ Icc 0 G) →
+          (∀ k, ∀ j ∈ model.device.reservoirs.held, b k j ∈ Icc 0 G) →
+          let now : Moment model := ⟨g, o, behind, 0, Δt, start, c, b⟩
+          |now.off start.c| ≤ η →
+            (0 < δ → model.grip.IsFollowed g o δ → Δt ≤ θ →
+              ∃ stop, ComputesOn draws lag G δ ⌈(T - start.t) / Δt⌉₊ now stop) ∧
+            ∀ stop, ComputesOn draws lag G δ ⌈(T - start.t) / Δt⌉₊ now stop →
+              { stop.state with c := (outcome draws).c } ∈ U ∧ |stop.off (outcome draws).c| < ε
 
 /-- **The method on grids converges to the model** wherever almost all histories are clean. -/
 theorem gridStepsApproach {T : ℝ} (inRange : ∃ reach, InRange limits reach start)
     {outcome : Draws model.names.Chance → model.State}
     (clean : ∀ᵐ draws ∂Draws.law, ∃ n, Path draws T True start n (outcome draws)) :
     model.GridStepsApproach start T outcome := by
-  intro lag H H_pos G
+  intro lag lag_pos H H_pos G G_nonneg
   have bounded := (isFit_device (opensApart_of_isSound sound)
     (faces_of_isSound sound crowd)).isBounded
   obtain ⟨least, least_pos, least_le, inside⟩ : ∃ least > 0, least ≤ 1 ∧
@@ -638,8 +776,8 @@ theorem gridStepsApproach {T : ℝ} (inRange : ∃ reach, InRange limits reach s
   intro U U_mem ε ε_pos
   obtain ⟨_, ends⟩ := Runs.eventually_near sound covered H_pos α_pos (lag := lag)
     (D₁ := ∑ k, model.coupled.D k) inRange path G
-  have makes := eventually_makesRuns sound covered crowd (F := G) (lag := lag) H_pos α_pos least_pos
-    least_le inside α_le D₁_ge inRange path G le_rfl
+  obtain ⟨A, makes⟩ := eventually_makesRuns sound covered crowd lag_pos G_nonneg H_pos α_pos
+    least_pos least_le inside α_le D₁_ge inRange path G le_rfl
   obtain ⟨R, ends, makes⟩ := (ends.and makes).exists
   have near : {now : Moment model | { now.state with c := (outcome draws).c } ∈ U ∧
       |now.off (outcome draws).c| < ε} ∈ Moment.near limits (outcome draws) := by
@@ -649,44 +787,47 @@ theorem gridStepsApproach {T : ℝ} (inRange : ∃ reach, InRange limits reach s
     exact inter_mem (states (mem_nhdsWithin_of_mem_nhds U_mem)) (Moment.eventually_off_lt ε_pos)
   obtain ⟨d, d_pos, holds⟩ := Moment.exists_of_near inRange ((ends _ near).and makes)
   obtain ⟨η, η_pos, weighs⟩ := exists_weights_weigh limits bounded d_pos
-  refine ⟨min η (min d (d ^ 2)), by positivity, ?_⟩
-  rintro ⟨g, o, behind, d', Δt, state, c, b⟩ same
-  dsimp only at same
-  subst same
-  intro h_pos h_le sheltered backs c_mem b_mem off Δt_pos Δt_le δ δ_nonneg δ_le stop computes
-  dsimp only at h_pos h_le sheltered backs c_mem b_mem off Δt_pos Δt_le computes
-  have ⟨to_η, rest⟩ := le_min_iff.mp (le_refl (min η (min d (d ^ 2))))
-  have ⟨to_d, to_sq⟩ := le_min_iff.mp rest
-  -- the first solve has the grid fill the device
-  obtain ⟨P, held, fills⟩ := computes.exists_fills
+  obtain ⟨δ₀, δ₀_pos, brief⟩ := exists_isBriefOn sound covered crowd H_pos (le_max_right A 0)
+  refine ⟨min (min η δ₀) (min d (d ^ 2)), by positivity, fun {g o behind} mesh h_le => ?_⟩
+  have ⟨le₁, le₂⟩ := le_min_iff.mp (le_refl (min (min η δ₀) (min d (d ^ 2))))
+  have ⟨to_η, to_δ₀⟩ := le_min_iff.mp le₁
+  have ⟨to_d, to_sq⟩ := le_min_iff.mp le₂
+  obtain ⟨θ, θ_pos, brief⟩ := brief mesh (h_le.trans to_δ₀)
+  refine ⟨θ, θ_pos, ?_⟩
+  intro Δt Δt_pos Δt_le δ δ_nonneg δ_le c b c_mem b_mem now off
+  obtain ⟨P, held, laid⟩ := mesh.laid
   have rest : MeasureTheory.volume.real (model.device.Ω \ g.filled o) = 0 := by
     have same : (⋃ t ∈ Finset.univ.filter (g.fluid ·), g.tile o t : Set ℝ³) = g.filled o := by
       unfold FluidGrid.filled
       simp [iUnion_subtype]
     rw [MeasureTheory.measureReal_def, (MeasureTheory.ae_le_set.mp
-      (same ▸ fills.iUnion_tile_ae_eq.symm.le)), ENNReal.toReal_zero]
-  obtain ⟨ends, makes⟩ := holds (now := ⟨g, o, behind, d, Δt, state, c, b⟩) rfl d_pos le_rfl
-    (off.trans to_d)
+      (same ▸ laid.toFills.iUnion_tile_ae_eq.symm.le)), ENNReal.toReal_zero]
+  obtain ⟨ends, makes⟩ := holds (now := { now with d := d }) rfl d_pos le_rfl (off.trans to_d)
   have fit : IsFit limits g o behind H d :=
-    { h_pos := h_pos
+    { h_pos := mesh.h_pos
       h_le := h_le.trans to_d
-      sheltered := sheltered
-      backs := backs
+      sheltered := mesh.sheltered
+      backs := mesh.backs
       rest := rest.trans_le d_pos.le
-      weighs := weighs h_pos fills.inside (h_le.trans to_η) (rest.trans_le η_pos.le) }
+      weighs := weighs mesh.h_pos laid.inside (h_le.trans to_η) (rest.trans_le η_pos.le) }
   have Δt_le_d := Δt_le.trans to_d
-  have rest_nonneg : 0 ≤ (T - state.t) / Δt := div_nonneg (sub_nonneg.mpr path.le) Δt_pos.le
-  have low := mul_le_mul_of_nonneg_right (Nat.le_ceil ((T - state.t) / Δt)) Δt_pos.le
+  have rest_nonneg : 0 ≤ (T - start.t) / Δt := div_nonneg (sub_nonneg.mpr path.le) Δt_pos.le
+  have low := mul_le_mul_of_nonneg_right (Nat.le_ceil ((T - start.t) / Δt)) Δt_pos.le
   have high := mul_le_mul_of_nonneg_right (Nat.ceil_lt_add_one rest_nonneg).le Δt_pos.le
   rw [add_mul, one_mul] at high
   rw [div_mul_cancel₀ _ Δt_pos.ne'] at low high
   have most (k) : (∀ i, c k i ≤ G) ∧ ∀ j ∈ model.device.reservoirs.held, b k j ≤ G :=
     ⟨fun i => (c_mem k i).2, fun j j_mem => (b_mem k j j_mem).2⟩
-  obtain ⟨legs, runs⟩ := makes fit Δt_pos (Δt_le.trans to_sq) δ δ_nonneg (δ_le.trans to_sq)
-    (fun k i => (c_mem k i).1) (fun k j j_mem => (b_mem k j j_mem).1) most _
-      (abs_le.mpr ⟨by change -d ≤ state.t + _ * Δt - T; linarith,
-        by change state.t + _ * Δt - T ≤ d; linarith⟩) _ (computes.with_d d)
-  exact (ends legs _ (runs G le_rfl most)).2.1
+  obtain ⟨some, runs⟩ := makes fit Δt_pos (Δt_le.trans to_sq) δ δ_nonneg (δ_le.trans to_sq)
+    (fun k i => (c_mem k i).1) (fun k j j_mem => (b_mem k j j_mem).1) most
+      ⌈(T - start.t) / Δt⌉₊ (abs_le.mpr ⟨by change -d ≤ start.t + _ * Δt - T; linarith,
+        by change start.t + _ * Δt - T ≤ d; linarith⟩)
+  refine ⟨fun δ_pos followed Δt_short => ?_, fun stop computes => ?_⟩
+  · obtain ⟨stop, computes⟩ := some ⟨mesh, followed, δ_pos, IsBriefOn.mono
+      (brief Δt Δt_pos Δt_short δ δ_nonneg (δ_le.trans to_δ₀)) (le_max_left _ _)⟩
+    exact ⟨_, computes.with_d 0⟩
+  · obtain ⟨legs, runs⟩ := runs _ (computes.with_d d)
+    exact (ends legs _ (runs G le_rfl most)).2.1
 
 end Runs
 
@@ -702,9 +843,10 @@ theorem gridStepsApproach_of_isSound (sound : model.isSound) (covered : model.is
 
 end Model
 
-/-- **Wherever the method on grids ends, it is near the model**, for every valid document that
-states a signal or a port and whose histories are almost all clean. -/
-theorem everyValidModelIsApproachedOnGrids (model : Model) (valid : model.validates)
+/-- **The method on grids computes every valid model** that states a signal or a port, wherever
+almost all histories are clean. It speaks of grids that fill the device, and a round body leaves
+none. -/
+theorem everyValidModelIsComputedOnGrids (model : Model) (valid : model.validates)
     (crowd : ¬ model.resolved.isLone) :
     ∀ start ∈ model.resolved.starts, ∀ T outcome, model.resolved.IsCleanTo start T outcome →
       ∃ cap₀, ∀ cap ≥ cap₀, (model.resolved.within cap).GridStepsApproach start T outcome := by

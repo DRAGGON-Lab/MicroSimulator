@@ -28,6 +28,36 @@ open Document
 
 variable {model : Model}
 
+/-- **What the ports state has a bound.** -/
+theorem exists_stated_le (model : Model) : ∃ S : ℝ, ∀ t i,
+    |(((model.environment.viscosity : ℚ) : ℝ)⁻¹ • heldAt (model.statement t).1) i| ≤ S ∧
+      |broughtAt (model.statement t).1 i| ≤ S := by
+  obtain ⟨U, U_nonneg, le⟩ := model.exists_norm_settings_le
+  let μ : ℝ := ((model.environment.viscosity : ℚ) : ℝ)⁻¹
+  let A : ℝ := ∑ n ∈ model.numbers, |model.device.portArea n|
+  have A_nonneg : 0 ≤ A := Finset.sum_nonneg fun _ _ => abs_nonneg _
+  have port (t : ℝ) (i : ℕ) : |model.forPort (model.settings t) i| ≤ U := by
+    unfold forPort
+    split_ifs with here
+    · exact (norm_le_pi_norm (model.settings t) ⟨i, here⟩).trans (le t)
+    · rwa [abs_zero]
+  refine ⟨|μ| * U + U * A, fun t i => ⟨?_, ?_⟩⟩
+  · rw [Pi.smul_apply, smul_eq_mul, abs_mul]
+    refine le_add_of_le_of_nonneg (mul_le_mul_of_nonneg_left ?_ (abs_nonneg _)) (by positivity)
+    unfold heldAt
+    split_ifs
+    · rwa [abs_zero]
+    · exact port t i
+  · refine le_add_of_nonneg_of_le (by positivity) ?_
+    unfold broughtAt
+    rw [abs_mul]
+    by_cases here : i ∈ model.numbers
+    · exact mul_le_mul (port t i) (Finset.single_le_sum
+        (f := fun n => |model.device.portArea n|) (fun _ _ => abs_nonneg _) here)
+          (abs_nonneg _) U_nonneg
+    · rw [forPort, dite_eq_right here, abs_zero, zero_mul]
+      positivity
+
 /-- **What a run asks of a flow follows from the tests of its solves**, in every document that
 passes the check: that the forces balance, that the ports hold or bring in what they state, and that
 hardly any fluid is lost. All three are at most a number `L` times the tolerance `δ`. -/

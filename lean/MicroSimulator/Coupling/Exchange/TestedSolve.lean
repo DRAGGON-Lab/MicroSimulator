@@ -66,11 +66,11 @@ theorem Grip.exists_entering [DecidableEq σ] (grip : Grip) (suits : grip.Suits 
     exact ⟨device.inFluid V.fst, suits.1 V.fst V_mem, fun k k_mem =>
       (Device.entering_inFluid k V.fst).trans (enters k k_mem)⟩
 
-/-- **A tested solve is as near to its equations as one likes**, if the tolerance is small and the
-grid is fine. What is off is at most a number times the tolerance, and this number serves for every
-grid and for all drags, pushes, and statements of a size of at most `B`. Through each port of `T`
-alone, of those in `T`, a motion gets in that the walls admit. -/
-theorem Grip.exists_tested_le [DecidableEq σ] {grip : Grip} (suits : grip.Suits device axis)
+/-- **The pressures of a tested solve have a bound** that serves for every fine grid and for all
+drags, pushes, and statements of a size of at most `B`. Through each port of `T` alone, of those in
+`T`, a motion gets in that the walls admit. -/
+theorem Grip.exists_tested_pressures_le [DecidableEq σ] {grip : Grip}
+    (suits : grip.Suits device axis)
     (few : {i | (device.port i).Nonempty}.Finite) (closed : ∀ i, IsCompact (device.port i))
     (bounded : Bornology.IsBounded device.Ω)
     (apart : ∀ i k, i ≠ k → Disjoint (device.port i) (device.port k))
@@ -86,45 +86,8 @@ theorem Grip.exists_tested_le [DecidableEq σ] {grip : Grip} (suits : grip.Suits
         (∀ t, g.fluid t → drag t ∈ Icc 0 B) → (∀ a t, g.fluid t → |push a t| ≤ B) →
         (∀ i, |stated i| ≤ B) → (∀ i, |asked i| ≤ B) →
         g.IsTested grip o device T stated asked drag push held δ P U Q →
-          g.Balances grip o drag push held (L * δ) U Q ∧
-            g.IsDriven o device T stated asked P (L * δ) U ∧ g.leak U Q ≤ L * δ := by
+          1 + ∑ i ∈ T, |P i| ≤ L := by
   have entered := grip.exists_entering suits through
-  -- it is enough to bound the pressures
-  suffices all : ∃ L ≥ 1, ∃ δ₀ > 0, ∀ {g : FluidGrid ℝ} {o : ℝ³} {stated asked P : σ → ℝ}
-      {held U : g.shape.Face → ℝ} {drag Q : g.shape.Sites → ℝ}
-      {push : Fin 3 → g.shape.Sites → ℝ} {δ : ℝ}, 0 ≤ δ → δ ≤ δ₀ → ∑ a, g.h a ≤ δ₀ →
-        (∀ a, 0 < g.h a) → g.IsLaidOver o device axis P held →
-        (grip = .clings → ∃ a, g.IsSheltered a ∧ (g.shape.dim a + 1) * g.h a ≤ H) →
-        (∀ t, g.fluid t → drag t ∈ Icc 0 B) → (∀ a t, g.fluid t → |push a t| ≤ B) →
-        (∀ i, |stated i| ≤ B) → (∀ i, |asked i| ≤ B) →
-        g.IsTested grip o device T stated asked drag push held δ P U Q →
-          1 + ∑ i ∈ T, |P i| ≤ L by
-    obtain ⟨L, L_ge, δ₀, δ₀_pos, all⟩ := all
-    refine ⟨L ^ 2, one_le_pow₀ L_ge, δ₀, δ₀_pos, fun {g o stated asked P held U drag Q push δ}
-      δ_nonneg δ_le h_le h_pos laid sheltered drag_mem push_le stated_le asked_le tested => ?_⟩
-    have le := all δ_nonneg δ_le h_le h_pos laid sheltered drag_mem push_le stated_le asked_le
-      tested
-    have S_ge : 1 ≤ 1 + ∑ i ∈ T, |P i| :=
-      le_add_of_nonneg_right (Finset.sum_nonneg fun i _ => abs_nonneg _)
-    have square : δ * (1 + ∑ i ∈ T, |P i|) ^ 2 ≤ L ^ 2 * δ := by
-      rw [mul_comm]
-      exact mul_le_mul_of_nonneg_right (pow_le_pow_left₀ (by linarith) le 2) δ_nonneg
-    have once : δ * (1 + ∑ i ∈ T, |P i|) ≤ L ^ 2 * δ :=
-      (mul_le_mul_of_nonneg_left (le_self_pow₀ S_ge two_ne_zero) δ_nonneg).trans square
-    have own : δ ≤ L ^ 2 * δ := le_mul_of_one_le_left δ_nonneg (one_le_pow₀ L_ge)
-    refine ⟨?_, ⟨fun i i_notMem => (tested.holds i i_notMem).trans own, fun i i_mem => ?_⟩,
-      tested.leaks.trans square⟩
-    · have balance := tested.balance
-      cases grip with
-      | clings => exact fun x carries => (balance x carries).trans once
-      | slips gap =>
-        obtain ⟨γ, near, law⟩ := balance
-        exact ⟨γ, fun t fluid x x_mem => (near t fluid x x_mem).trans own,
-          fun x carries => (law x carries).trans once⟩
-    · refine (mul_le_mul (tested.brings i i_mem) (add_le_add_right (Finset.single_le_sum
-        (f := fun i => |P i|) (fun i _ => abs_nonneg _) i_mem) 1) (by positivity)
-          (by positivity)).trans ?_
-      rwa [mul_assoc, ← sq]
   have others {δ : ℝ} {stated P : σ → ℝ} (δ_le : δ ≤ 1) (stated_le : ∀ i, |stated i| ≤ B)
       (holds : ∀ i ∉ T, |P i - stated i| ≤ δ) (i : σ) (i_notMem : i ∉ T) : |P i| ≤ B + 1 := by
     have := abs_sub_abs_le_abs_sub (P i) (stated i)
@@ -186,5 +149,56 @@ theorem Grip.exists_tested_le [DecidableEq σ] {grip : Grip} (suits : grip.Suits
     · have mem := g.onFaces_mem (neg_nonpos.mpr B_nonneg) B_nonneg
         (fun t fluid => abs_le.mp (push_le x.1 t fluid)) (.slips gap) x
       exact (left (law x carries) (abs_le.mpr mem)).trans (by linarith)
+
+/-- **A tested solve is as near to its equations as one likes**, if the tolerance is small and the
+grid is fine. What is off is at most a number times the tolerance, and this number serves for every
+grid and for all drags, pushes, and statements of a size of at most `B`. Through each port of `T`
+alone, of those in `T`, a motion gets in that the walls admit. -/
+theorem Grip.exists_tested_le [DecidableEq σ] {grip : Grip} (suits : grip.Suits device axis)
+    (few : {i | (device.port i).Nonempty}.Finite) (closed : ∀ i, IsCompact (device.port i))
+    (bounded : Bornology.IsBounded device.Ω)
+    (apart : ∀ i k, i ≠ k → Disjoint (device.port i) (device.port k))
+    (lies : device.LiesAcross axis)
+    (through : ∀ i ∈ T, ∃ V ∈ grip.motions device,
+      ∀ k ∈ T, device.entering k V.fst = (Pi.single i 1 : σ → ℝ) k) {H B : ℝ} (H_pos : 0 < H)
+    (B_nonneg : 0 ≤ B) :
+    ∃ L ≥ 1, ∃ δ₀ > 0, ∀ {g : FluidGrid ℝ} {o : ℝ³} {stated asked P : σ → ℝ}
+      {held U : g.shape.Face → ℝ} {drag Q : g.shape.Sites → ℝ}
+      {push : Fin 3 → g.shape.Sites → ℝ} {δ : ℝ}, 0 ≤ δ → δ ≤ δ₀ → ∑ a, g.h a ≤ δ₀ →
+        (∀ a, 0 < g.h a) → g.IsLaidOver o device axis P held →
+        (grip = .clings → ∃ a, g.IsSheltered a ∧ (g.shape.dim a + 1) * g.h a ≤ H) →
+        (∀ t, g.fluid t → drag t ∈ Icc 0 B) → (∀ a t, g.fluid t → |push a t| ≤ B) →
+        (∀ i, |stated i| ≤ B) → (∀ i, |asked i| ≤ B) →
+        g.IsTested grip o device T stated asked drag push held δ P U Q →
+          g.Balances grip o drag push held (L * δ) U Q ∧
+            g.IsDriven o device T stated asked P (L * δ) U ∧ g.leak U Q ≤ L * δ := by
+  -- it is enough to bound the pressures
+  obtain ⟨L, L_ge, δ₀, δ₀_pos, all⟩ := grip.exists_tested_pressures_le suits few closed
+    bounded apart lies through H_pos B_nonneg
+  refine ⟨L ^ 2, one_le_pow₀ L_ge, δ₀, δ₀_pos, fun {g o stated asked P held U drag Q push δ}
+    δ_nonneg δ_le h_le h_pos laid sheltered drag_mem push_le stated_le asked_le tested => ?_⟩
+  have le := all δ_nonneg δ_le h_le h_pos laid sheltered drag_mem push_le stated_le asked_le
+    tested
+  have S_ge : 1 ≤ 1 + ∑ i ∈ T, |P i| :=
+    le_add_of_nonneg_right (Finset.sum_nonneg fun i _ => abs_nonneg _)
+  have square : δ * (1 + ∑ i ∈ T, |P i|) ^ 2 ≤ L ^ 2 * δ := by
+    rw [mul_comm]
+    exact mul_le_mul_of_nonneg_right (pow_le_pow_left₀ (by linarith) le 2) δ_nonneg
+  have once : δ * (1 + ∑ i ∈ T, |P i|) ≤ L ^ 2 * δ :=
+    (mul_le_mul_of_nonneg_left (le_self_pow₀ S_ge two_ne_zero) δ_nonneg).trans square
+  have own : δ ≤ L ^ 2 * δ := le_mul_of_one_le_left δ_nonneg (one_le_pow₀ L_ge)
+  refine ⟨?_, ⟨fun i i_notMem => (tested.holds i i_notMem).trans own, fun i i_mem => ?_⟩,
+    tested.leaks.trans square⟩
+  · have balance := tested.balance
+    cases grip with
+    | clings => exact fun x carries => (balance x carries).trans once
+    | slips gap =>
+      obtain ⟨γ, near, law⟩ := balance
+      exact ⟨γ, fun t fluid x x_mem => (near t fluid x x_mem).trans own,
+        fun x carries => (law x carries).trans once⟩
+  · refine (mul_le_mul (tested.brings i i_mem) (add_le_add_right (Finset.single_le_sum
+      (f := fun i => |P i|) (fun i _ => abs_nonneg _) i_mem) 1) (by positivity)
+        (by positivity)).trans ?_
+    rwa [mul_assoc, ← sq]
 
 end MicroSimulator

@@ -34,6 +34,7 @@ public import MicroSimulator.Convergence.Rounding
 public import MicroSimulator.Convergence.Theorem
 public import MicroSimulator.Convergence.Method
 public import MicroSimulator.Convergence.Made
+public import MicroSimulator.Convergence.GridStep
 public import MicroSimulator.Convergence.GridMethod
 
 /-!
@@ -94,9 +95,12 @@ from event to event and proves that this makes runs. So for these documents the 
 of steps which are written out, `everyLoneModelIsComputed`.
 
 With signals or ports the method also solves on a grid. `Made` says what it computes there and that
-this is a run as long as its solves are good, `Model.Record.IsMade.isRun`. `GridMethod` shows that
-they are, step by step and from event to event. So wherever this method ends is near the model, for
-every document that passes the check, `everyValidModelIsApproachedOnGrids`.
+this is a run as long as its solves are good, `Model.Record.IsMade.isRun`. `GridStep` shows that the
+solves of a step have answers, `Model.exists_solves`. `GridMethod` goes from step to step and from
+event to event. It shows that the solves are good, that the method ends, on every fine mesh with
+steps that are short beside it, and that wherever it ends is near the model. This holds for every
+document that passes the check, `everyValidModelIsComputedOnGrids`. All of this is about grids that
+fill the device, as those of a run do, `Model.IsRunBy`. No grid fills one with a round body in it.
 
 The errors of the solves are among those that have to go to zero. `Tested` shows that a tolerance on
 each solve of the flow is enough for this, on every fine grid, `Model.exists_tested_le`. `Rounding`

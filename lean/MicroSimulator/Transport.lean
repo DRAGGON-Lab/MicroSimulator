@@ -11,6 +11,7 @@ public import MicroSimulator.Transport.Scheme.Stability
 public import MicroSimulator.Transport.Scheme.Consistency
 public import MicroSimulator.Transport.Scheme.Laid
 public import MicroSimulator.Transport.Scheme.LaidLattice
+public import MicroSimulator.Transport.Scheme.LaidSides
 public import MicroSimulator.Transport.Scheme.Levels
 public import MicroSimulator.Transport.Scheme.Exchanged
 public import MicroSimulator.Transport.Scheme.Greatest
@@ -68,14 +69,14 @@ among cells, and the scheme on the grid that conserves and keeps concentrations 
 
 The scheme approaches the equation where the solution is smooth up to the walls. `Laid` says what it
 is for a grid to be laid over a region, and `LaidLattice` that the fluid sites of a lattice are.
-`Levels` bounds what a small error in the levels at the ports does.
-`Stability` bounds how the errors of the steps add up, whatever the grid, `Consistency` how far the
-differences between sites are from derivatives, and `Convergence` puts the two together.
-`LimitedLaid` finds that the limited scheme is the first-order one with a little less diffusion.
-`SideDefect` compares a run with a course that misses the fluxes a little, by the squares of what it
-misses. `Exchanged` is a step of the reservoirs behind the ports beside one of the sites, `Levels`
-bounds what an error of the levels does to a signal, and `Burst` what the ports send into the grid
-in one step.
+`LaidSides` makes such a grid from what lies behind its sides. `Levels` bounds what a small error in
+the levels at the ports does. `Stability` bounds how the errors of the steps add up, whatever the
+grid, `Consistency` how far the differences between sites are from derivatives, and `Convergence`
+puts the two together. `LimitedLaid` finds that the limited scheme is the first-order one with a
+little less diffusion. `SideDefect` compares a run with a course that misses the fluxes a little, by
+the squares of what it misses. `Exchanged` is a step of the reservoirs behind the ports beside one
+of the sites, `Levels` bounds what an error of the levels does to a signal, and `Burst` what the
+ports send into the grid in one step.
 
 A signal that spreads while cells change it is described in two parts, and the first is the law of a
 signal in a device. `WeakLaw` states a law of change against test fields, for any space of states,

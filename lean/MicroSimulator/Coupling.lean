@@ -14,6 +14,7 @@ public import MicroSimulator.Coupling.Exchange.EitherFlow
 public import MicroSimulator.Coupling.Exchange.KeptSolve
 public import MicroSimulator.Coupling.Exchange.TestedSolve
 public import MicroSimulator.Coupling.Exchange.SolvedTest
+public import MicroSimulator.Coupling.Exchange.TestedVelocity
 public import MicroSimulator.Coupling.Exchange.MadeBy
 public import MicroSimulator.Coupling.Exchange.Spread
 public import MicroSimulator.Coupling.Exchange.SpreadMeans
@@ -105,11 +106,12 @@ velocity of the solve before, and `Exchange.LaggedFlow` proves that a solve forg
 error. `Exchange.ShallowLag` proves the same of the shallow solver, and `Exchange.EitherFlow` states
 the two as one. `Exchange.KeptSolve` bounds a solve that has the drag of other cells, and
 `Exchange.TestedSolve` shows that a tolerance on each solve of a flow keeps all of its errors small.
-`Exchange.SolvedTest` proves that on every grid some velocities pass that test. By these,
-`Colony.StirredFlow` proves that a colony converges together with a flow that it stirs around
-corners, and `Colony.SettledFlow` how soon the solves of such a run find what enters through each
-port. `Exchange.MadeBy` proves that what cells make of a signal and take up of it changes little in
-its amount with what decides it, and `Exchange.Spread` compares by amount what a grid holds with a
+`Exchange.SolvedTest` proves that on every grid some velocities pass that test, and
+`Exchange.TestedVelocity` that on one grid all that do have a bound. By these, `Colony.StirredFlow`
+proves that a colony converges together with a flow that it stirs around corners, and
+`Colony.SettledFlow` how soon the solves of such a run find what enters through each port.
+`Exchange.MadeBy` proves that what cells make of a signal and take up of it changes little in its
+amount with what decides it, and `Exchange.Spread` compares by amount what a grid holds with a
 field, whose means come back near it, `Exchange.SpreadMeans`. `Corners.Tight` proves that a field
 with a weak gradient is one of a signal's differences in a device whose fluid can be drawn off the
 walls, `Corners.DrawnIn`, and `Corners.SmoothFlux` that smooth fluxes come near every flux that
