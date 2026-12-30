@@ -171,7 +171,7 @@ private theorem past_length {name : Name} (here : name ∈ state.alive) :
   simp [past, Awaits, course, threshold, look_of_mem here]
 
 /-- How far she is past a wait. -/
-private theorem past_wait {name : Name} (here : name ∈ state.alive) (sort : model.names.Chance)
+theorem past_wait {name : Name} (here : name ∈ state.alive) (sort : model.names.Chance)
     (count : ℕ) : past draws state (name, some (sort, count)) =
       if (state.cell ⟨name, here⟩).chances sort = count then
         (state.cell ⟨name, here⟩).waited sort - (draws (name, some (sort, count))).1

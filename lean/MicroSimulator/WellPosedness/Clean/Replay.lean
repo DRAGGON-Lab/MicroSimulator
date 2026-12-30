@@ -2,7 +2,7 @@ module
 
 public import MicroSimulator.Foundations.CriticalValues /- passesSteeply_or_mem -/
 public import MicroSimulator.WellPosedness.Clean.Courses /- continuousOn_past, past_of_leave -/
-public import MicroSimulator.WellPosedness.Measurability.Outcome /- step, firstTime, IsDueBy -/
+public import MicroSimulator.WellPosedness.Clean.Waits /- atNext, Holds, afterSteps -/
 
 /-!
 # A history told again with another number
@@ -47,15 +47,6 @@ variable {model : Model} {limits : model.Limits} {draws draws' : Draws model.nam
 /-- **No cell is at a level that was drawn.** One may be due to die. -/
 def IsQuiet (draws : Draws model.names.Chance) (state : model.State) : Prop :=
   ∀ key, past draws state key < 0
-
-/-- **The state at the next event**, before it comes. -/
-noncomputable def atNext (draws : Draws model.names.Chance) (state : model.State) : model.State :=
-  advance state (firstTime draws state)
-
-/-- **What is drawn for an event does not decide the next one**: that of the step is another. -/
-def Holds (T : ℝ) (draws : Draws model.names.Chance) (state : model.State) (key : Key model) :
-    Prop :=
-  IsDueBy T draws state → past draws (atNext draws state) key < 0
 
 /-! ### One step -/
 
@@ -244,11 +235,6 @@ theorem step_relength (simple : IsSimple limits state)
 end Step
 
 /-! ### Many steps -/
-
-/-- The state after a number of steps. -/
-noncomputable def afterSteps (T : ℝ) (draws : Draws model.names.Chance) (start : model.State)
-    (n : ℕ) : model.State :=
-  (step T draws)^[n] start
 
 /-- **The next event is clean** if its cell passes the level steeply, no other cell is at one, none
 is due to die, and the time is not over. -/

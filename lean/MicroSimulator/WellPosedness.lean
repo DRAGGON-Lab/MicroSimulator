@@ -55,10 +55,12 @@ public import MicroSimulator.WellPosedness.Clean.Relength
 public import MicroSimulator.WellPosedness.Clean.Simple
 public import MicroSimulator.WellPosedness.Clean.Twins
 public import MicroSimulator.WellPosedness.Clean.Courses
+public import MicroSimulator.WellPosedness.Clean.Waits
 public import MicroSimulator.WellPosedness.Clean.Replay
 public import MicroSimulator.WellPosedness.Clean.Path
 public import MicroSimulator.WellPosedness.Clean.Founders
 public import MicroSimulator.WellPosedness.Clean.Almost
+public import MicroSimulator.WellPosedness.Clean.Conditions
 public import MicroSimulator.WellPosedness.InTime
 public import MicroSimulator.WellPosedness.Theorem
 
@@ -131,6 +133,10 @@ that two which differ in one number take the same events. `Courses` proves that 
 come has a derivative. `Replay` concludes that an event goes wrong for a set of numbers of measure
 zero, `Path` that a history in which none does is clean if its deaths are, and `Almost` that this is
 so for almost all founders, `Founders`, and draws, `Model.ae_path`.
+
+In every other document the waits for random events are drawn as well. `Waits` tells its history
+again with another wait, and `Conditions` concludes that almost surely no random event goes wrong.
+So a history is clean if it meets its conditions cleanly, `Model.ae_path_of_meetsConditions`.
 
 The validation accepts the features that `Model.isCovered` lists, and to widen that list is the work
 that is left.

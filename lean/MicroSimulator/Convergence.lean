@@ -39,6 +39,7 @@ public import MicroSimulator.Convergence.GridMethod
 public import MicroSimulator.Convergence.Meshes
 public import MicroSimulator.Convergence.Clean
 public import MicroSimulator.Convergence.Drawn
+public import MicroSimulator.Convergence.Conditions
 
 /-!
 # Convergence
@@ -114,7 +115,9 @@ convergence holds with nothing asked of the histories, `growingCellsAreComputed`
 same of documents whose cells divide at drawn lengths, `drawnLengthsAreComputed`. Their cells may
 push on each other, and nothing is asked of the end, but the start is the colony that the document
 founds. If the cells die on a condition as well, it is asked that they go past it and do not just
-touch it, `dyingCellsAreComputed`.
+touch it, `dyingCellsAreComputed`. `Conditions` says it of every valid document and every start. Its
+random events are clean almost surely, so it is enough that the conditions are met cleanly,
+`everyValidModelIsComputed`.
 
 The errors of the solves are among those that have to go to zero. `Tested` shows that a tolerance on
 each solve of the flow is enough for this, on every fine grid, `Model.exists_tested_le`. `Rounding`
