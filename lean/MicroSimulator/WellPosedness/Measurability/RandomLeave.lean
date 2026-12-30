@@ -358,6 +358,21 @@ private theorem stronglyMeasurable_turn {p : Ω → ℝ³} (random : StronglyMea
     exact .ite (across.measurable (measurableSet_singleton 0)) random
       (across.norm.measurable.inv.stronglyMeasurable.smul across)
 
+include numbers random in
+/-- The share of the biomass that the first daughter gets is measurable. -/
+theorem Document.Strain.measurable_biomassShare :
+    Measurable fun ω => strain.biomassShare (u ω) (parent ω) := by
+  have parts := Cell.continuous_coordinates.comp_stronglyMeasurable random
+  have l : StronglyMeasurable fun ω => (parent ω).pressed.l :=
+    (parts.fst.snd.snd.fst.add parts.fst.snd.snd.snd.snd.neg).sup stronglyMeasurable_const
+  have r : StronglyMeasurable fun ω => (parent ω).rest.r := parts.fst.snd.snd.snd.fst
+  have first := measurable_part strain numbers false
+  have caps := r.measurable.const_mul 2
+  have disk := (r.measurable.pow_const 2).const_mul Real.pi
+  exact (disk.mul ((((first.mul (l.measurable.sub caps)).add
+    (first.mul parts.fst.snd.snd.snd.snd.measurable)).max measurable_const).add caps)).div
+      (disk.mul (parts.fst.snd.snd.fst.measurable.add caps))
+
 open Classical in
 include numbers random in
 /-- **A daughter that chance decides is strongly measurable** if its parent is. -/
@@ -383,13 +398,7 @@ theorem Document.Strain.stronglyMeasurable_daughter
   have axis : StronglyMeasurable fun ω => (parent ω).rest.p +
       strain.turn (u ω) (parent ω).rest.p second :=
     p.add (stronglyMeasurable_turn strain numbers second p)
-  have share : Measurable fun ω => strain.biomassShare (u ω) (parent ω) := by
-    have first := (measurable_part strain numbers false)
-    have caps := r.measurable.const_mul 2
-    have disk := (r.measurable.pow_const 2).const_mul Real.pi
-    exact (disk.mul ((((first.mul (l.measurable.sub caps)).add
-      (first.mul parts.fst.snd.snd.snd.snd.measurable)).max measurable_const).add caps)).div
-        (disk.mul (parts.fst.snd.snd.fst.measurable.add caps))
+  have share := strain.measurable_biomassShare numbers random
   have divides : StronglyMeasurable fun ω => strain.nextDivision (drawFor (u ω) second 3)
       (strain.daughterLength (u ω) (parent ω) second) := by
     unfold nextDivision

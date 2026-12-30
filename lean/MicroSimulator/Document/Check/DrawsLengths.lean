@@ -108,8 +108,7 @@ def Document.Strain.drawsLengths {names : Vocabulary} (strain : Strain names)
           length.isNear founder.length range.leastRadius strain.addsLength) &&
     strain.divisionCondition.isNone && ruleIgnoresLength strain.death &&
     strain.transitions.isEmpty && decide (∀ m, (strain.shedding m).isNone) &&
-    strain.shares.isEmpty && !strain.anchors &&
-    decide (strain.divisionAxis ≠ .across) && decide (strain.jointStrength = 0) &&
+    !strain.anchors && decide (strain.jointStrength = 0) &&
     ruleIgnoresLength strain.growth && ruleIgnoresLength strain.swimming &&
     ruleIgnoresLength strain.tumbling &&
     decide (∀ s, ruleIgnoresLength (strain.expression s)) &&
@@ -172,12 +171,8 @@ structure DrawsLengths (model : Model) (s : Fin model.names.strains) : Prop wher
   transitions : (model.strain s).transitions = []
   /-- they shed nothing -/
   shedding : ∀ m, (model.strain s).shedding m = none
-  /-- no molecule is dealt out by the share of the biomass -/
-  shares : (model.strain s).shares = []
   /-- no lineage stays attached to a daughter -/
   anchors : (model.strain s).anchors = false
-  /-- no daughter lies across her parent -/
-  divisionAxis : (model.strain s).divisionAxis ≠ .across
   /-- the daughters are not joined -/
   jointStrength : (model.strain s).jointStrength = 0
   /-- growth ignores the length that was drawn -/
@@ -204,11 +199,11 @@ theorem drawsLengths_facts (drawn : model.drawsLengths) :
   have facts := drawn.2 s
   simp only [Strain.drawsLengths, Bool.and_eq_true, Option.isNone_iff_eq_none, List.isEmpty_iff,
     decide_eq_true_eq, Bool.not_eq_true'] at facts
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨length, condition⟩, death⟩, transitions⟩, shedding⟩, shares⟩, anchors⟩,
-    axis⟩, joint⟩, growth⟩, swimming⟩, tumbling⟩, expression⟩, exchange⟩, degradation⟩,
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨length, condition⟩, death⟩, transitions⟩, shedding⟩, anchors⟩,
+    joint⟩, growth⟩, swimming⟩, tumbling⟩, expression⟩, exchange⟩, degradation⟩,
     reactions⟩ := facts
-  refine ⟨fun drawn stated => ?_, condition, death, transitions, shedding, shares, anchors, axis,
-    joint, growth, swimming, tumbling, expression, exchange, degradation,
+  refine ⟨fun drawn stated => ?_, condition, death, transitions, shedding, anchors, joint,
+    growth, swimming, tumbling, expression, exchange, degradation,
     fun j reaction stated => ?_⟩
   · rw [stated] at length
     simp only [Option.all_some, Bool.and_eq_true, List.all_eq_true] at length

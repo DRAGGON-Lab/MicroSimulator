@@ -2,6 +2,7 @@ module
 
 public import MicroSimulator.Foundations.Redraw /- infinitePi_eq_zero_of_update -/
 public import MicroSimulator.WellPosedness.Clean.Founders /- founding_update -/
+public import MicroSimulator.WellPosedness.Clean.Numbers /- ae_hitsNoEdge, atNext_mem -/
 public import MicroSimulator.WellPosedness.Clean.Path /- exists_path_of_not_goesWrong -/
 
 /-!
@@ -56,19 +57,6 @@ theorem measurable_past (key : Key model) :
     (random_draws.stronglyMeasurable.prodMk random)).measurable
 
 include mem
-
-/-- The state at the next event is measurable. -/
-theorem stronglyMeasurable_atNext :
-    StronglyMeasurable fun ω => atNext (draws ω) (state ω) :=
-  stronglyMeasurable_advance sound covered random mem
-    (measurable_firstTime sound covered random_draws random mem) fun _ =>
-      Real.sInf_nonneg fun _ due => due.1
-
-omit [MeasurableSpace Ω] random_draws random in
-/-- It is in range. -/
-theorem atNext_mem (ω : Ω) : atNext (draws ω) (state ω) ∈ statesInRange limits := by
-  obtain ⟨_, inRange⟩ := mem ω
-  exact inRange.advance sound covered (Real.sInf_nonneg fun _ due => due.1)
 
 omit sound covered mem in
 /-- It is measurable whether no cell is at a level. -/
@@ -408,11 +396,12 @@ theorem ae_path (u : ℕ → ℕ → unitInterval) (T_pos : 0 < T) :
   filter_upwards [ae_not_goesWrong drawn sound covered u T_pos.le, ae_past_ne_zero drawn u]
     with v right off outcome reaches
   obtain ⟨simple, short, waits⟩ := isSimple_founding drawn sound (withFirst u v) (inRange v)
-  filter_upwards [right, reaches, Draws.ae_isEndless] with draws right ⟨N, stretch, history, ends⟩
-    endless deaths
+  filter_upwards [right, reaches, Draws.ae_isEndless,
+    ae_hitsNoEdge sound covered (inRange v) T_pos.le]
+      with draws right ⟨N, stretch, history, ends⟩ endless edges deaths
   exact ⟨N, ends ▸ exists_path_of_not_goesWrong drawn sound covered endless.wait_pos simple short
     ⟨off draws, waits draws endless.wait_pos, fun name _ => deaths.starts name⟩ T_pos deaths
-      (Path.of_isHistory sound covered (inRange v) history (clean := False) nofun) right⟩
+      edges (Path.of_isHistory sound covered (inRange v) history (clean := False) nofun) right⟩
 
 end Redraw
 

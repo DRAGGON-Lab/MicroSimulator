@@ -1,5 +1,6 @@
 module
 
+public import MicroSimulator.WellPosedness.Clean.Numbers /- HitsNoEdge -/
 public import MicroSimulator.WellPosedness.Clean.Replay /- GoesWrong, atNext_facts -/
 
 /-!
@@ -46,6 +47,11 @@ def DiesAtOnce (state : model.State) : Prop :=
   ∀ name, 0 ≤ marginOf state name .death →
     ∃ δ > 0, ∀ t ∈ Ioc 0 δ, 0 < marginOf (advance state t) name .death
 
+/-- **The events of a state can be clean**: a cell that is due to die passes the condition, and no
+number that is drawn is on an edge. -/
+def IsPassable (draws : Draws model.names.Chance) (state : model.State) : Prop :=
+  DiesAtOnce state ∧ HitsNone draws state
+
 /-- **The deaths of a history up to `T` are clean**, in whatever order those of one instant come. -/
 structure DiesCleanly (T : ℝ) (draws : Draws model.names.Chance) (start : model.State) : Prop where
   /-- no founder is due to die -/
@@ -85,34 +91,26 @@ variable (drawn : model.drawsLengths) (sound : model.isSound) (covered : model.i
 include drawn sound covered
 
 omit sound covered in
-/-- No event of such a colony is on an edge. -/
-theorem not_isOnEdge_of_drawn (wait_pos : ∀ event, 0 < (draws event).1)
-    (simple : IsSimple limits state) (i : state.alive)
-    {cause : model.Condition ⊕ model.names.Chance} (past : 0 ≤ excessOf draws state i cause) :
-    ¬ IsOnEdge draws state i cause := by
-  have facts := (drawsLengths_facts drawn).2
-  cases cause with
-  | inl kind =>
-    have fact := facts (becoming state i).mark.strain
-    simp [IsOnEdge, Strain.OnEdge, fact.divisionAxis, fact.shares, fact.anchors]
-  | inr sort =>
-    have never := simple.not_isIdle wait_pos i past
-    cases sort with
-    | shed => exact absurd trivial never
-    | tumble | react | meet | bind | unbind => exact id
+/-- No event of such a colony is on an edge, since no lineage is attached. -/
+theorem not_isOnEdge_of_drawn (passable : IsPassable draws state) (i : state.alive)
+    (cause : model.Condition ⊕ model.names.Chance) : ¬ IsOnEdge draws state i cause := by
+  intro edge
+  have attached := (passable.2 i cause edge).2.1
+  rw [((drawsLengths_facts drawn).2 _).anchors] at attached
+  exact absurd attached (by simp)
 
 omit sound covered in
 /-- **A cell that is due to die and at no level** has one cause for her event, and passes it. -/
-theorem exists_cause_of_dies (wait_pos : ∀ event, 0 < (draws event).1)
-    (simple : IsSimple limits state) (atOnce : DiesAtOnce state) {name : Name}
+theorem exists_cause_of_dies
+    (simple : IsSimple limits state) (passable : IsPassable draws state) {name : Name}
     (dies : 0 ≤ marginOf state name .death) (below : ∀ event, past draws state (name, event) < 0) :
     ∃ cause : model.Condition ⊕ model.names.Chance,
       (∀ other, 0 ≤ excessOf draws state name other → other = cause) ∧
         (∀ i : state.alive, i = name → ¬ IsOnEdge draws state i cause) ∧
         ∃ δ > 0, ∀ t ∈ Ioc 0 δ, 0 < excessOf draws (advance state t) name cause := by
   have due : IsDueTo draws state name := ⟨.inl .death, dies⟩
-  refine ⟨.inl .death, fun other reached => ?_, fun i own =>
-    not_isOnEdge_of_drawn drawn wait_pos simple i (own ▸ dies), atOnce name dies⟩
+  refine ⟨.inl .death, fun other reached => ?_, fun i _ =>
+    not_isOnEdge_of_drawn drawn passable i _, passable.1 name dies⟩
   obtain kind | sort := other
   · by_contra different
     by_cases length : kind = .divisionLength
@@ -129,7 +127,7 @@ omit sound covered in
 passed and kept apart. -/
 theorem IsQuiet.passes (wait_pos : ∀ event, 0 < (draws event).1) (simple : IsSimple limits state)
     (short : HasShortDaughters state) (quiet : IsQuiet draws state)
-    (atOnce : ∀ now, Follows draws state now → DiesAtOnce now) {now : model.State}
+    (passable : ∀ now, Follows draws state now → IsPassable draws now) {now : model.State}
     (follows : Follows draws state now) :
     IsQuiet draws now ∧ Passes draws now ∧ KeepsApart draws now := by
   have all : IsSimple limits now ∧ HasShortDaughters now ∧ IsQuiet draws now := by
@@ -145,7 +143,7 @@ theorem IsQuiet.passes (wait_pos : ∀ event, 0 < (draws event).1) (simple : IsS
   obtain ⟨_, inRange⟩ := simple.inRange
   refine ⟨quiet, fun name due => ?_, keepsApart_of_free inRange fun i _ => simple.free i⟩
   rcases (isDueTo_iff_past drawn simple).mp due with dies | ⟨event, reached⟩
-  · exact exists_cause_of_dies drawn wait_pos simple (atOnce now follows) dies fun _ => quiet _
+  · exact exists_cause_of_dies drawn simple (passable now follows) dies fun _ => quiet _
   · exact absurd reached (not_le.mpr (quiet _))
 
 /-- **A step whose event is clean** leaves a colony in which no cell is at a level, and the event is
@@ -154,7 +152,7 @@ theorem clean_step (wait_pos : ∀ event, 0 < (draws event).1) (simple : IsSimpl
     (short : HasShortDaughters state) (quiet : IsQuiet draws state) (due : IsDueBy T draws state)
     {key : Key model} (reached : 0 ≤ past draws (atNext draws state) key)
     (clean : IsClean T draws state key)
-    (atOnce : ∀ now, Follows draws (atNext draws state) now → DiesAtOnce now) :
+    (passable : ∀ now, Follows draws (atNext draws state) now → IsPassable draws now) :
     step T draws state = leave draws (atNext draws state) key.1 ∧
       IsDueTo draws (atNext draws state) key.1 ∧
       IsQuiet draws (step T draws state) ∧ IsSpent (step T draws state) key ∧
@@ -201,7 +199,7 @@ theorem clean_step (wait_pos : ∀ event, 0 < (draws event).1) (simple : IsSimpl
   rcases either with rfl | later
   swap
   · exact (quiet'.passes drawn wait_pos after.1 after.2
-      (fun now later => atOnce now (next.trans later)) later).2
+      (fun now later => passable now (next.trans later)) later).2
   refine ⟨fun name due => ?_, fun name due other different due' =>
     absurd ((name_eq due').trans (name_eq due).symm) different⟩
   obtain rfl := name_eq due
@@ -209,9 +207,8 @@ theorem clean_step (wait_pos : ∀ event, 0 < (draws event).1) (simple : IsSimpl
       (Ioi 0) := (continuousOn_past sound covered simple'.inRange key).mono Ioi_subset_Ici_self
   obtain ⟨δ, δ_pos, beyond⟩ := steep.exists_pos continuous
   obtain ⟨name, _ | ⟨sort, count⟩⟩ := key
-  · refine ⟨.inl .divisionLength, fun other reached' => ?_, fun i own =>
-      not_isOnEdge_of_drawn drawn wait_pos simple' i
-        (reached.trans_eq (own ▸ past_division drawn simple' _)), δ, δ_pos, fun t t_mem => ?_⟩
+  · refine ⟨.inl .divisionLength, fun other reached' => ?_, fun i _ =>
+      not_isOnEdge_of_drawn drawn (passable _ .none) i _, δ, δ_pos, fun t t_mem => ?_⟩
     · obtain kind | sort := other
       · by_contra different
         by_cases dies : kind = .death
@@ -226,10 +223,8 @@ theorem clean_step (wait_pos : ∀ event, 0 < (draws event).1) (simple : IsSimpl
     obtain rfl := Option.some.inj ((look_of_mem due.mem).symm.trans found)
     have waited := past_chance (draws := draws) ⟨name, due.mem⟩ sort
     rw [chances] at waited
-    refine ⟨.inr sort, fun other reached' => ?_, fun i own =>
-      not_isOnEdge_of_drawn drawn wait_pos simple' i
-        (reached.trans_eq (waited.trans
-          (congrArg (excessOf draws _ · (.inr sort)) own.symm))), δ, δ_pos, fun t t_mem => ?_⟩
+    refine ⟨.inr sort, fun other reached' => ?_, fun i _ =>
+      not_isOnEdge_of_drawn drawn (passable _ .none) i _, δ, δ_pos, fun t t_mem => ?_⟩
     · obtain kind | sort' := other
       · by_cases length : kind = .divisionLength
         · subst length
@@ -290,7 +285,7 @@ theorem IsOffEdge.leave (wait_pos : ∀ event, 0 < (draws event).1) (simple : Is
 /-- **Such a state passes its events and keeps them apart**, and so do those that they leave. -/
 theorem IsOffEdge.passes (wait_pos : ∀ event, 0 < (draws event).1)
     (simple : IsSimple limits state) (short : HasShortDaughters state) (off : IsOffEdge draws state)
-    (atOnce : ∀ now, Follows draws state now → DiesAtOnce now) {now : model.State}
+    (passable : ∀ now, Follows draws state now → IsPassable draws now) {now : model.State}
     (follows : Follows draws state now) :
     Passes draws now ∧ KeepsApart draws now := by
   have all : IsSimple limits now ∧ HasShortDaughters now ∧ IsOffEdge draws now := by
@@ -304,14 +299,13 @@ theorem IsOffEdge.passes (wait_pos : ∀ event, 0 < (draws event).1)
   obtain ⟨_, inRange⟩ := simple.inRange
   refine ⟨fun name due => ?_, keepsApart_of_free inRange fun i _ => simple.free i⟩
   rcases (isDueTo_iff_past drawn simple).mp due with dies | ⟨event, reached⟩
-  · refine exists_cause_of_dies drawn wait_pos simple (atOnce now follows) dies fun event => ?_
+  · refine exists_cause_of_dies drawn simple (passable now follows) dies fun event => ?_
     exact not_le.mp fun reached => absurd dies
       (not_le.mpr (off.2.2 name ((off.pos reached).1 ▸ reached)))
   obtain ⟨same, pos⟩ := off.pos reached
   rw [same] at reached pos
-  refine ⟨.inl .divisionLength, fun other reached' => ?_, fun i own =>
-    not_isOnEdge_of_drawn drawn wait_pos simple i
-      (reached.trans_eq (own ▸ past_division drawn simple _)), ?_⟩
+  refine ⟨.inl .divisionLength, fun other reached' => ?_, fun i _ =>
+    not_isOnEdge_of_drawn drawn (passable now follows) i _, ?_⟩
   · obtain kind | sort := other
     · by_contra different
       by_cases dies : kind = .death
@@ -360,7 +354,7 @@ theorem step_facts (wait_pos : ∀ event, 0 < (draws event).1) (simple : IsSimpl
     (short : HasShortDaughters state) (off : IsOffEdge draws state) (early : state.t < T)
     (due : IsDueBy T draws state) (clean : IsQuiet draws state →
       ∀ key, 0 ≤ past draws (atNext draws state) key → IsClean T draws state key)
-    (atOnce : ∀ now, Follows draws (atNext draws state) now → DiesAtOnce now)
+    (passable : ∀ now, Follows draws (atNext draws state) now → IsPassable draws now)
     (soon : (∃ name, 0 ≤ marginOf (atNext draws state) name .death) →
       state.t + firstTime draws state < T) :
     ∃ name, step T draws state = leave draws (atNext draws state) name ∧
@@ -380,7 +374,7 @@ theorem step_facts (wait_pos : ∀ event, 0 < (draws event).1) (simple : IsSimpl
       obtain ⟨key, reached⟩ := level
       have clean := clean quiet key reached
       obtain ⟨step_eq, here, quiet', spent, passes⟩ :=
-        clean_step drawn sound covered wait_pos simple short quiet due reached clean atOnce
+        clean_step drawn sound covered wait_pos simple short quiet due reached clean passable
       refine ⟨key.1, step_eq, here, t_nonneg, clean.2.2.2, undue, passes,
         ⟨fun name => (quiet' _).ne, fun name event => quiet' _,
           fun name reached => absurd reached (not_le.mpr (quiet' _))⟩, fun other old => .inl ?_⟩
@@ -406,9 +400,9 @@ theorem step_facts (wait_pos : ∀ event, 0 < (draws event).1) (simple : IsSimpl
         some.imp fun name due => ((isDueTo_iff_past drawn simple').mp due).resolve_right
           fun ⟨event, reached⟩ => level ⟨_, reached⟩
       have after : IsQuiet draws (step T draws state) :=
-        (quiet'.passes drawn wait_pos simple' short' atOnce (step_eq ▸ .event .none here)).1
+        (quiet'.passes drawn wait_pos simple' short' passable (step_eq ▸ .event .none here)).1
       refine ⟨_, step_eq, here, t_nonneg, soon dies, undue,
-        fun now follows => (quiet'.passes drawn wait_pos simple' short' atOnce follows).2,
+        fun now follows => (quiet'.passes drawn wait_pos simple' short' passable follows).2,
         ⟨fun name => (after _).ne, fun name event => after _,
           fun name reached => absurd reached (not_le.mpr (after _))⟩, fun other old => .inl ?_⟩
       rcases old with (old | pos) | reached
@@ -425,10 +419,10 @@ theorem step_facts (wait_pos : ∀ event, 0 < (draws event).1) (simple : IsSimpl
       unfold step
       rw [ite_eq_left due]
       exact congrArg (fun now => leave draws now (nameAt (chosen draws now))) same
-    rw [same] at atOnce
+    rw [same] at passable
     rw [same, zero, step_eq]
     refine ⟨_, rfl, here, le_rfl, by simpa using early, fun s s_mem => ?_,
-      fun now => off.passes drawn sound covered wait_pos simple short atOnce,
+      fun now => off.passes drawn sound covered wait_pos simple short passable,
       off.leave drawn wait_pos simple short here, fun key old => ?_⟩
     · exact absurd (s_mem.1.trans_lt s_mem.2) (lt_irrefl _)
     · refine IsSettled.leave drawn simple off here ?_
@@ -438,7 +432,8 @@ theorem step_facts (wait_pos : ∀ event, 0 < (draws event).1) (simple : IsSimpl
 theorem exists_path_of_not_goesWrong {start stop : model.State} {N : ℕ}
     (wait_pos : ∀ event, 0 < (draws event).1) (simple : IsSimple limits start)
     (short : HasShortDaughters start) (off : IsOffEdge draws start) (early : start.t < T)
-    (deaths : DiesCleanly T draws start) (path : Path draws T False start N stop)
+    (deaths : DiesCleanly T draws start) (edges : HitsNoEdge T draws start)
+    (path : Path draws T False start N stop)
     (right : ∀ n key, ¬ GoesWrong T n key draws start) :
     Path draws T True start N stop := by
   have ready := simple.after (T := T) drawn sound covered wait_pos short
@@ -470,7 +465,8 @@ theorem exists_path_of_not_goesWrong {start stop : model.State} {N : ℕ}
       obtain ⟨off, early, settled⟩ := before fun k k_lt => all k (by omega)
       have due := all n (by omega)
       obtain ⟨name, step_eq, -, -, t_lt, -, -, off', settled'⟩ := step_facts drawn sound covered
-        wait_pos (ready n).1 (ready n).2 off early due (clean n due settled) (deaths.passes n due)
+        wait_pos (ready n).1 (ready n).2 off early due (clean n due settled)
+          (fun now follows => ⟨deaths.passes n due now follows, edges n now follows⟩)
           (deaths.early n due)
       rw [next]
       refine ⟨off', ?_, fun k k_lt key reached => settled' key ?_⟩
@@ -491,7 +487,8 @@ theorem exists_path_of_not_goesWrong {start stop : model.State} {N : ℕ}
       have due := all n (by omega)
       obtain ⟨name, step_eq, here, t_nonneg, t_lt, before, passes, -, -⟩ := step_facts drawn sound
         covered wait_pos (ready n).1 (ready n).2 off early due (clean n due settled)
-          (deaths.passes n due) (deaths.early n due)
+          (fun now follows => ⟨deaths.passes n due now follows, edges n now follows⟩)
+            (deaths.early n due)
       refine .event t_nonneg before here (fun absent => absurd trivial absent)
         (fun _ => ⟨passes, t_lt⟩) ?_
       have rest := step (n + 1) (by omega)

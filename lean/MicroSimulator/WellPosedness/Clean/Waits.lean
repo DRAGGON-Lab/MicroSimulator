@@ -135,7 +135,7 @@ theorem chances_le_leave (inRange : ∃ reach, InRange limits reach state) {name
       exact Nat.le_succ _
     · rw [Function.update_of_ne same]
 
-/-! ### Waits that are used -/
+/-! ### What is used -/
 
 /-- **A name is taken** once no cell can be given it any more: what would lead to it from a living
 cell is a particle that the cell has shed already. -/
@@ -143,10 +143,11 @@ def IsTaken (state : model.State) (name : Name) : Prop :=
   ∀ i : state.alive, ∀ k rest, name = (i : Name) ++ k :: rest →
     ∃ sort, ∃ count < (state.cell i).chances sort, k = Name.shedNumber (Encodable.encode sort) count
 
-/-- **A wait is used** if its cell cannot be born any more, and has had the event if it lives. -/
-def IsUsed (state : model.State) (name : Name) (event : model.names.Chance × ℕ) : Prop :=
-  IsTaken state name ∧ ∀ i : state.alive, (i : Name) = name →
-    event.2 < (state.cell i).chances event.1
+/-- **What is drawn for an event is used** if its cell cannot be born any more, and has had the
+event if she lives. A cell that has divided does not live. -/
+def IsUsed (state : model.State) (key : Key model) : Prop :=
+  IsTaken state key.1 ∧ ∀ i : state.alive, (i : Name) = key.1 →
+    ∃ event, key.2 = some event ∧ event.2 < (state.cell i).chances event.1
 
 /-- The name of a living cell is taken. -/
 theorem isTaken_of_mem (inRange : ∃ reach, InRange limits reach state) {name : Name}
@@ -156,11 +157,12 @@ theorem isTaken_of_mem (inRange : ∃ reach, InRange limits reach state) {name :
 
 /-- A wait that is used is not awaited. -/
 theorem IsUsed.not_awaits {name : Name} {event : model.names.Chance × ℕ}
-    (used : IsUsed state name event) : ¬ Awaits state (name, some event) := by
+    (used : IsUsed state (name, some event)) : ¬ Awaits state (name, some event) := by
   rintro ⟨cell, found, same⟩
   have here := mem_of_look found
   have cell_eq := Option.some.inj ((look_of_mem here).symm.trans found)
-  have := used.2 ⟨name, here⟩ rfl
+  obtain ⟨_, eq, this⟩ := used.2 ⟨name, here⟩ rfl
+  obtain rfl := Option.some.inj eq
   rw [cell_eq, same] at this
   exact lt_irrefl _ this
 
@@ -206,9 +208,9 @@ private theorem old_or_new (inRange : ∃ reach, InRange limits reach state) {na
     rw [Option.some.inj (same.trans (look_of_mem here))]
 
 /-- **It stays used through all events.** -/
-theorem IsUsed.leave (inRange : ∃ reach, InRange limits reach state) {name other : Name}
-    (due : IsDueTo draws state name) {event : model.names.Chance × ℕ}
-    (used : IsUsed state other event) : IsUsed (Model.leave draws state name) other event := by
+theorem IsUsed.leave (inRange : ∃ reach, InRange limits reach state) {name : Name}
+    (due : IsDueTo draws state name) {key : Key model} (used : IsUsed state key) :
+    IsUsed (Model.leave draws state name) key := by
   constructor
   · intro j k rest same
     rcases old_or_new inRange due j with ⟨i, i_eq, more⟩ | ⟨second, eq⟩ | ⟨sort, eq⟩
@@ -218,7 +220,8 @@ theorem IsUsed.leave (inRange : ∃ reach, InRange limits reach state) {name oth
     · exact absurd (eq ▸ same) ((not_touched used.1 due.mem _).2 sort)
   · intro j same
     rcases old_or_new inRange due j with ⟨i, i_eq, more⟩ | ⟨second, eq⟩ | ⟨sort, eq⟩
-    · exact (used.2 i (i_eq.trans same)).trans_le (more _)
+    · obtain ⟨event, eq, less⟩ := used.2 i (i_eq.trans same)
+      exact ⟨event, eq, less.trans_le (more _)⟩
     · exact absurd (same.symm.trans (eq.trans (List.append_nil _).symm))
         ((not_touched used.1 due.mem []).1 second)
     · exact absurd (same.symm.trans (eq.trans (List.append_nil _).symm))
@@ -237,9 +240,8 @@ theorem isTaken_leave (inRange : ∃ reach, InRange limits reach state) {name : 
 
 /-- **It stays used while time passes.** -/
 theorem IsUsed.advance (sound : model.isSound) (covered : model.isCovered)
-    (inRange : ∃ reach, InRange limits reach state) {t : ℝ} (t_nonneg : 0 ≤ t) {name : Name}
-    {event : model.names.Chance × ℕ} (used : IsUsed state name event) :
-    IsUsed (Model.advance state t) name event := by
+    (inRange : ∃ reach, InRange limits reach state) {t : ℝ} (t_nonneg : 0 ≤ t) {key : Key model}
+    (used : IsUsed state key) : IsUsed (Model.advance state t) key := by
   obtain ⟨_, inRange⟩ := inRange
   have chances (i : state.alive) := (advance_cell sound covered inRange t_nonneg i).2.2
   constructor
@@ -247,7 +249,8 @@ theorem IsUsed.advance (sound : model.isSound) (covered : model.isCovered)
     obtain ⟨sort, count, less, eq⟩ := used.1 i k rest same
     exact ⟨sort, count, less.trans_eq (congrFun (chances i) sort).symm, eq⟩
   · intro i same
-    exact (used.2 i same).trans_eq (congrFun (chances i) event.1).symm
+    obtain ⟨event, eq, less⟩ := used.2 i same
+    exact ⟨event, eq, less.trans_eq (congrFun (chances i) event.1).symm⟩
 
 /-- **An event is due where a cell meets a condition or has waited long enough.** -/
 theorem isDueTo_iff_wait {name : Name} : IsDueTo draws state name ↔
@@ -273,7 +276,7 @@ theorem isUsed_leave (inRange : ∃ reach, InRange limits reach state) {name : N
     {event : model.names.Chance × ℕ} (reached : 0 ≤ past draws state (name, some event))
     (stays : ∀ kind : model.Condition, marginOf state name kind < 0)
     (only : ∀ other, 0 ≤ past draws state (name, some other) → other = event) :
-    IsUsed (Model.leave draws state name) name event := by
+    IsUsed (Model.leave draws state name) (name, some event) := by
   have due : IsDueTo draws state name := isDueTo_iff_wait.mpr (.inr ⟨_, reached⟩)
   refine ⟨isTaken_leave inRange due, fun j own => ?_⟩
   obtain ⟨_, valid⟩ := inRange
@@ -288,6 +291,7 @@ theorem isUsed_leave (inRange : ∃ reach, InRange limits reach state) {name : N
     rw [show Model.leave draws state name = _ from
       leave_of_sortOf (i := ⟨name, due.mem⟩) draws stays happens]
     exact model.events.after_chance (settled state) ⟨name, due.mem⟩ sort _
+  refine ⟨event, rfl, ?_⟩
   rw [after.chances_acting j own, ← same, Function.update_self]
   exact Nat.lt_succ_self _
 

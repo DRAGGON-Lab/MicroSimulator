@@ -56,6 +56,8 @@ public import MicroSimulator.WellPosedness.Clean.Simple
 public import MicroSimulator.WellPosedness.Clean.Twins
 public import MicroSimulator.WellPosedness.Clean.Courses
 public import MicroSimulator.WellPosedness.Clean.Waits
+public import MicroSimulator.WellPosedness.Clean.Edges
+public import MicroSimulator.WellPosedness.Clean.Numbers
 public import MicroSimulator.WellPosedness.Clean.Replay
 public import MicroSimulator.WellPosedness.Clean.Path
 public import MicroSimulator.WellPosedness.Clean.Founders
@@ -136,6 +138,8 @@ so for almost all founders, `Founders`, and draws, `Model.ae_path`.
 
 In every other document the waits for random events are drawn as well. `Waits` tells its history
 again with another wait, and `Conditions` concludes that almost surely no random event goes wrong.
+The other numbers of an event fall on no edge for a given cell, `Edges`, and so for the cell that a
+history brings to it, since it uses them only once, `Numbers`.
 So a history is clean if it meets its conditions cleanly, `Model.ae_path_of_meetsConditions`.
 
 The validation accepts the features that `Model.isCovered` lists, and to widen that list is the work

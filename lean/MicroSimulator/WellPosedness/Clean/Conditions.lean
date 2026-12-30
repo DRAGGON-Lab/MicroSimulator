@@ -17,7 +17,8 @@ the cell has waited for the time `w`, on a course that does not depend on `w`. I
 `w` is a critical value of this course, the value at which some other event is due, or that at the
 end. These numbers have measure zero.
 
-What is left are the conditions, `MeetsConditions`. A cell that meets one has to go past it, and
+The other numbers that are drawn for the events fall on no edge either, `ae_hitsNoEdge`. What is
+left are the conditions, `MeetsConditions`. A cell that meets one has to go past it, and
 the time must not be over just then. Whether this is so depends on the document. It cannot hold for
 all of them, since a cell can come to rest just at a level that is stated. Where it holds the
 history is clean, `exists_path_of_meetsConditions`, so for every document almost all histories
@@ -253,16 +254,16 @@ end Null
 
 /-! ### The conditions -/
 
-/-- **A state passes its conditions.** A cell that meets one meets no other, would at once be past
-it if she went on, and nothing drawn for the event is on an edge. The event of one cell does not
-decide what is due to another. -/
+/-- **A state passes its conditions.** A cell that meets one meets no other, and would at once
+be past it if she went on. A lineage that is attached is not so just at the split. The event of one
+cell does not decide what is due to another. -/
 structure PassesConditions (draws : Draws model.names.Chance) (state : model.State) : Prop where
   /-- a cell meets one condition at a time -/
   only : ∀ name (kind other : model.Condition), 0 ≤ marginOf state name kind →
     0 ≤ marginOf state name other → other = kind
-  /-- nothing drawn is on an edge -/
-  decided : ∀ (i : state.alive) (kind : model.Condition), 0 ≤ marginOf state i kind →
-    ¬ IsOnEdge draws state i (.inl kind)
+  /-- no lineage is attached just at the split of its cell -/
+  beside : ∀ (i : state.alive) (kind : model.Condition), 0 ≤ marginOf state i kind →
+    ¬ (model.strain (becoming state i).mark.strain).IsAtSplit (draws.ofDivision i) (state.cell i)
   /-- a cell goes past the condition -/
   beyond : ∀ name (kind : model.Condition), 0 ≤ marginOf state name kind →
     ∃ δ > 0, ∀ t ∈ Ioc 0 δ, 0 < marginOf (advance state t) name kind
@@ -282,17 +283,13 @@ structure MeetsConditions (T : ℝ) (draws : Draws model.names.Chance) (start : 
     (∃ name, ∃ kind : model.Condition,
       0 ≤ marginOf (atNext draws (afterSteps T draws start n)) name kind) →
         (afterSteps T draws start n).t + firstTime draws (afterSteps T draws start n) < T
-  /-- no place that is drawn for a particle is on an edge -/
-  sheds : ∀ n, IsDueBy T draws (afterSteps T draws start n) →
-    ∀ (i : (atNext draws (afterSteps T draws start n)).alive) sort,
-      0 ≤ excessOf draws (atNext draws (afterSteps T draws start n)) i (.inr sort) →
-        ¬ IsOnEdge draws (atNext draws (afterSteps T draws start n)) i (.inr sort)
 
 /-- Where no wait is over, what passes its conditions passes its events, and no wait is over after
 them. -/
 theorem IsCalm.passes (wait_pos : ∀ event, 0 < (draws event).1)
     (inRange : ∃ reach, InRange limits reach state) (calm : IsCalm draws state)
-    (conditions : ∀ now, Follows draws state now → PassesConditions draws now) {now : model.State}
+    (conditions : ∀ now, Follows draws state now → PassesConditions draws now)
+    (edges : ∀ now, Follows draws state now → HitsNone draws now) {now : model.State}
     (follows : Follows draws state now) :
     (∃ reach, InRange limits reach now) ∧ IsCalm draws now ∧ Passes draws now ∧
       KeepsApart draws now := by
@@ -308,7 +305,8 @@ theorem IsCalm.passes (wait_pos : ∀ event, 0 < (draws event).1)
   refine ⟨valid, calm, fun name due => ?_, good.apart⟩
   obtain ⟨kind, met⟩ := (isDueTo_iff_wait.mp due).resolve_right
     fun ⟨event, reached⟩ => absurd reached (not_le.mpr (calm _ _))
-  refine ⟨.inl kind, fun other reached => ?_, fun i own => good.decided i kind (own ▸ met),
+  refine ⟨.inl kind, fun other reached => ?_, fun i own edge =>
+      good.beside i kind (own ▸ met) (edges now follows i _ edge).2,
     good.beyond name kind met⟩
   obtain other | sort := other
   · exact congrArg _ (good.only name kind other met reached)
@@ -327,12 +325,10 @@ theorem IsAlone.clean (wait_pos : ∀ event, 0 < (draws event).1)
     {event : model.names.Chance × ℕ} (alone : IsAlone T draws state (name, some event))
     (reached : 0 ≤ past draws (atNext draws state) (name, some event))
     (conditions : ∀ now, Follows draws (atNext draws state) now → PassesConditions draws now)
-    (sheds : ∀ (i : (atNext draws state).alive) sort,
-      0 ≤ excessOf draws (atNext draws state) i (.inr sort) →
-        ¬ IsOnEdge draws (atNext draws state) i (.inr sort)) :
+    (edges : ∀ now, Follows draws (atNext draws state) now → HitsNone draws now) :
     (∀ other, IsDueTo draws (atNext draws state) other → other = name) ∧
       IsCalm draws (leave draws (atNext draws state) name) ∧
-      IsUsed (leave draws (atNext draws state) name) name event ∧
+      IsUsed (leave draws (atNext draws state) name) (name, some event) ∧
       ∀ now, Follows draws (atNext draws state) now → Passes draws now ∧ KeepsApart draws now := by
   obtain ⟨steep, others, stays, -⟩ := alone
   set here := atNext draws state
@@ -346,7 +342,7 @@ theorem IsAlone.clean (wait_pos : ∀ event, 0 < (draws event).1)
     obtain ⟨event', reached⟩ := (isDueTo_iff_wait.mp due).resolve_left
       fun ⟨kind, met⟩ => absurd met (not_le.mpr (stays _ _))
     exact congrArg Prod.fst (only reached)
-  have used : IsUsed (leave draws here name) name event :=
+  have used : IsUsed (leave draws here name) (name, some event) :=
     isUsed_leave inRange reached (stays name) fun other reached =>
       Option.some.inj (congrArg Prod.snd (only reached))
   have calm : IsCalm draws (leave draws here name) := fun other event' =>
@@ -365,7 +361,8 @@ theorem IsAlone.clean (wait_pos : ∀ event, 0 < (draws event).1)
   rcases either with rfl | later
   swap
   · exact (calm.passes wait_pos (inRange.choose_spec.leave due)
-      (fun now later => conditions now ((Follows.event .none due).trans later)) later).2.2
+      (fun now later => conditions now ((Follows.event .none due).trans later))
+        (fun now later => edges now ((Follows.event .none due).trans later)) later).2.2
   refine ⟨fun other due' => ?_, (conditions _ .none).apart⟩
   obtain rfl := name_eq other due'
   have continuous : ContinuousOn (fun s => past draws (advance here s) (other, some event))
@@ -377,13 +374,15 @@ theorem IsAlone.clean (wait_pos : ∀ event, 0 < (draws event).1)
   have waited := past_chance (draws := draws) ⟨other, due.mem⟩ sort
   rw [chances] at waited
   have excess := reached.trans_eq waited
-  refine ⟨.inr sort, fun cause reached' => ?_, fun i own => sheds i sort (own ▸ excess), δ, δ_pos,
+  refine ⟨.inr sort, fun cause reached' => ?_, fun i own edge => ?_, δ, δ_pos,
     fun t t_mem => ?_⟩
   · obtain kind | sort' := cause
     · exact absurd reached' (not_le.mpr (stays other kind))
     · have := only (reached'.trans_eq (past_chance ⟨other, due.mem⟩ sort').symm)
       simp only [Prod.mk.injEq, Option.some.injEq, true_and] at this
       exact congrArg _ this.1
+  · obtain ⟨⟨_, kind⟩, -⟩ := edges _ .none i _ edge
+    exact absurd kind (by simp)
   · obtain ⟨_, inRange⟩ := inRange
     have same := (advance_cell sound covered inRange t_mem.1.le ⟨other, due.mem⟩).2.2
     have := past_chance (draws := draws) (state := advance here t) ⟨other, due.mem⟩ sort
@@ -396,7 +395,8 @@ theorem exists_path_of_meetsConditions {stop : model.State} {N : ℕ}
     (wait_pos : ∀ event, 0 < (draws event).1) (inRange : start ∈ statesInRange limits)
     (waited : ∀ i, (start.cell i).waited = 0) (path : Path draws T False start N stop)
     (right : ∀ n name event, ¬ WaitGoesWrong T n (name, some event) draws start)
-    (meets : MeetsConditions T draws start) : Path draws T True start N stop := by
+    (edges : HitsNoEdge T draws start) (meets : MeetsConditions T draws start) :
+    Path draws T True start N stop := by
   have valid (n : ℕ) : afterSteps T draws start n ∈ statesInRange limits :=
     (steps_inRange sound covered inRange path.le n).1
   have next (n : ℕ) : afterSteps T draws start (n + 1) =
@@ -407,7 +407,7 @@ theorem exists_path_of_meetsConditions {stop : model.State} {N : ℕ}
       (calm : IsCalm draws (afterSteps T draws start n))
       (used : ∀ k < n, ∀ name event,
         0 ≤ past draws (atNext draws (afterSteps T draws start k)) (name, some event) →
-          IsUsed (afterSteps T draws start n) name event) :
+          IsUsed (afterSteps T draws start n) (name, some event)) :
       ∃ name, afterSteps T draws start (n + 1) =
           leave draws (atNext draws (afterSteps T draws start n)) name ∧
         IsDueTo draws (atNext draws (afterSteps T draws start n)) name ∧
@@ -416,7 +416,7 @@ theorem exists_path_of_meetsConditions {stop : model.State} {N : ℕ}
           Passes draws now ∧ KeepsApart draws now) ∧
         IsCalm draws (afterSteps T draws start (n + 1)) ∧ ∀ k < n + 1, ∀ name event,
           0 ≤ past draws (atNext draws (afterSteps T draws start k)) (name, some event) →
-            IsUsed (afterSteps T draws start (n + 1)) name event := by
+            IsUsed (afterSteps T draws start (n + 1)) (name, some event) := by
     obtain ⟨t_nonneg, -, dues, -, -, -⟩ := atNext_calm sound covered (valid n) calm due
     have valid' : ∃ reach, InRange limits reach (atNext draws (afterSteps T draws start n)) := by
       obtain ⟨_, inRange⟩ := valid n
@@ -431,7 +431,7 @@ theorem exists_path_of_meetsConditions {stop : model.State} {N : ℕ}
       rfl
     have old (k) (k_lt : k < n) (name) (event)
         (reached : 0 ≤ past draws (atNext draws (afterSteps T draws start k)) (name, some event)) :
-        IsUsed (afterSteps T draws start (n + 1)) name event := by
+        IsUsed (afterSteps T draws start (n + 1)) (name, some event) := by
       rw [step_eq]
       exact ((used k k_lt name event reached).advance sound covered (valid n) t_nonneg).leave
         valid' here
@@ -445,7 +445,7 @@ theorem exists_path_of_meetsConditions {stop : model.State} {N : ℕ}
         exact (used k k_lt name event before).not_awaits
           ((awaits_advance sound covered (valid n) t_nonneg _).mp (awaits_of_past reached))
       obtain ⟨name_eq, calm', used', passes⟩ := alone.clean sound covered wait_pos valid' reached
-        (meets.passes n due) (meets.sheds n due)
+        (meets.passes n due) (edges n)
       have own := name_eq _ here
       refine ⟨_, step_eq, here, alone.2.2.2, passes, ?_, fun k k_lt other event' reached' => ?_⟩
       · rw [step_eq, own]
@@ -464,10 +464,12 @@ theorem exists_path_of_meetsConditions {stop : model.State} {N : ℕ}
       have met := (isDueTo_iff_wait.mp here).resolve_right
         fun ⟨event, reached⟩ => absurd reached (not_le.mpr (over _ _))
       refine ⟨_, step_eq, here, meets.early n due ⟨_, met⟩,
-        fun now follows => (calm'.passes wait_pos valid' (meets.passes n due) follows).2.2, ?_,
+        fun now follows =>
+          (calm'.passes wait_pos valid' (meets.passes n due) (edges n) follows).2.2, ?_,
         fun k k_lt other event' reached' => ?_⟩
       · rw [step_eq]
-        exact (calm'.passes wait_pos valid' (meets.passes n due) (.event .none here)).2.1
+        exact (calm'.passes wait_pos valid' (meets.passes n due) (edges n)
+          (.event .none here)).2.1
       · rcases (Nat.lt_succ_iff.mp k_lt).eq_or_lt with rfl | less
         · exact absurd reached' (not_le.mpr (over _ _))
         · exact old k less other event' reached'
@@ -484,7 +486,7 @@ theorem exists_path_of_meetsConditions {stop : model.State} {N : ℕ}
   have along (n : ℕ) (all : ∀ k < n, IsDueBy T draws (afterSteps T draws start k)) :
       IsCalm draws (afterSteps T draws start n) ∧ ∀ k < n, ∀ name event,
         0 ≤ past draws (atNext draws (afterSteps T draws start k)) (name, some event) →
-          IsUsed (afterSteps T draws start n) name event := by
+          IsUsed (afterSteps T draws start n) (name, some event) := by
     induction n with
     | zero => exact ⟨begins, fun k k_lt => absurd k_lt (Nat.not_lt_zero k)⟩
     | succ n before =>
@@ -520,11 +522,12 @@ theorem ae_path_of_meetsConditions (allowed : start ∈ model.starts)
       ∃ N, Path draws T True start N (outcome draws) := by
   obtain ⟨limits, inRange⟩ := IsStart.exists_inRange sound allowed
   by_cases early : start.t ≤ T
-  · filter_upwards [ae_not_waitGoesWrong sound covered inRange early, reaches, Draws.ae_isEndless]
-      with draws right ⟨N, stretch, history, ends⟩ endless meets
+  · filter_upwards [ae_not_waitGoesWrong sound covered inRange early,
+      ae_hitsNoEdge sound covered inRange early, reaches, Draws.ae_isEndless]
+        with draws right edges ⟨N, stretch, history, ends⟩ endless meets
     exact ⟨N, ends ▸ exists_path_of_meetsConditions sound covered endless.wait_pos inRange
       allowed.waited_eq (Path.of_isHistory sound covered inRange history (clean := False) nofun)
-        right meets⟩
+        right edges meets⟩
   · filter_upwards [reaches] with draws ⟨N, stretch, history, ends⟩
     exact absurd (Path.of_isHistory sound covered inRange history (clean := False) nofun).le early
 
