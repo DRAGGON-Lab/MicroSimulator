@@ -681,8 +681,8 @@ private theorem IsRunBy.breaks_le (run : IsRunBy record here o behind lag H G R 
   linarith
 
 /-- **So have their drag and their push**, if the velocities that they are given have one. -/
-private theorem IsRunBy.resists_le (run : IsRunBy record here o behind lag H G R α D₁ d Δt)
-    {M B F : ℝ} (sized : alike.IsSized M B) (B_nonneg : 0 ≤ B) (d_le : d ≤ 1)
+theorem Alike.IsSized.resists_le {M B F : ℝ} (sized : alike.IsSized M B)
+    (h_pos : ∀ a, 0 < g.h a) (B_nonneg : 0 ≤ B) (d_le : d ≤ 1)
     {z : Number start → ℝ} (z_le : ‖z‖ ≤ M) {p : Spot start → g.FluidSite → ℝ}
     (weighs : ∀ c, g.Weighs o model.device ((kernelAt (start := alike.state) c).w
       (rodAt (start := alike.state) c z)) d (p c)) (p_nonneg : ∀ c t, 0 ≤ p c t)
@@ -695,10 +695,10 @@ private theorem IsRunBy.resists_le (run : IsRunBy record here o behind lag H G R
         ((∏ a, g.h a) * (model.environment.viscosity : ℚ)) φ a t| ≤ most := by
   intro most
   have μ_pos := viscosity_pos model
-  have V_pos : 0 < ∏ a, g.h a := Finset.prod_pos fun a _ => run.h_pos a
+  have V_pos : 0 < ∏ a, g.h a := Finset.prod_pos fun a _ => h_pos a
   have ζ_mem (c : Spot start) := sized.drags c _ z_le
   have drag_le := FluidGrid.siteDrag_le (p := p) V_pos μ_pos (by positivity : 0 ≤ B + 1)
-    (fun c t => (le_abs_self _).trans ((weighs c).abs_le run.h_pos (sized.weights c _) d_le t))
+    (fun c t => (le_abs_self _).trans ((weighs c).abs_le h_pos (sized.weights c _) d_le t))
       (fun c => (ζ_mem c).1) (fun c => (ζ_mem c).2) t
   have drag_nonneg := FluidGrid.siteDrag_nonneg p_nonneg (fun c => (ζ_mem c).1)
     (mul_pos V_pos μ_pos) t
@@ -745,7 +745,7 @@ theorem IsRunBy.isGiven (run : IsRunBy record here o behind lag H G R α D₁ d 
     obtain ⟨z_le, -⟩ := sofar r (by omega) r_lt.le
     obtain ⟨drag_eq, push_eq⟩ := run.resists i i_lt r took
     rw [drag_eq, push_eq]
-    exact (run.resists_le sized B_nonneg d_le z_le (run.weighs r r_lt) (run.p_nonneg r r_lt)
+    exact (sized.resists_le run.h_pos B_nonneg d_le z_le (run.weighs r r_lt) (run.p_nonneg r r_lt)
       (fed_le r (by omega)) F_nonneg t).imp (fun mem => ⟨mem.1, mem.2.trans holds⟩)
         fun small a => (small a).trans holds
   lam i i_lt older k t := by
@@ -773,7 +773,7 @@ theorem IsRunBy.leaves (run : IsRunBy record here o behind lag H G R α D₁ d �
   given := run.isGiven sized B_nonneg d_le (fun i _ => sofar i) fed_le F_nonneg le enough holds most
   breaks := fun _ around _ _ loses i => (run.breaks_le sized B_nonneg d_le
     (sofar _ le_rfl).2 (sofar _ le_rfl).1 around loses i).trans enough
-  resists := fun _ weighs p_nonneg t => (run.resists_le sized B_nonneg d_le (sofar _ le_rfl).1
+  resists := fun _ weighs p_nonneg t => (sized.resists_le run.h_pos B_nonneg d_le (sofar _ le_rfl).1
     weighs p_nonneg (fed_le _ le_rfl) F_nonneg t).imp (fun mem => ⟨mem.1, mem.2.trans holds⟩)
       fun small a => (small a).trans holds
 

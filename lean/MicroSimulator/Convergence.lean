@@ -11,6 +11,7 @@ public import MicroSimulator.Convergence.Stirring
 public import MicroSimulator.Convergence.Stocks
 public import MicroSimulator.Convergence.SignalLaws
 public import MicroSimulator.Convergence.Deposits
+public import MicroSimulator.Convergence.Weights
 public import MicroSimulator.Convergence.Hearing
 public import MicroSimulator.Convergence.Substeps
 public import MicroSimulator.Convergence.Record
@@ -52,8 +53,9 @@ asks that the device suit this. `Snug` and `Grip` prove it of every sound docume
 it lays a plate and takes what holds for the fluid that is left, for signals by `TightInside`.
 `SignalLaws` gives what the cells release, take up, and break down of signals, and how they slow
 them, as fields that follow the numbers of the cells and what they hear. `Deposits` gives the
-weights by which they do so on a grid, and `Hearing` shows that by these laws the cells hear the
-signals of the document as that theorem asks.
+weights by which they do so on a grid. `Weights` shows that on one fine grid all these weights are
+near those of the model for every colony that events lead to, `Model.exists_weights_weigh`.
+`Hearing` shows that by these laws the cells hear the signals of the document as that theorem asks.
 
 Cells that push on each other are advanced in substeps, each of which solves a contact problem.
 `Substeps` states this problem for a document, and when numbers follow from others by such a step,

@@ -14,7 +14,7 @@ and weights that follow the center of the cell, `Model.exists_weightAt_le`.
 
 On a grid a spot weighs each site by the integral of its tent over it, `Model.siteWeightAt`, and
 these weights are near those of the kernel where the grid is fine
-(`Model.exists_siteWeightAt_weighs`).
+(`Model.exists_weights_weigh`).
 -/
 
 @[expose] public section
@@ -142,38 +142,6 @@ noncomputable def siteWeightAt (g : FluidGrid ℝ) (o : ℝ³) (c : Spot start) 
     (model.environment.device.region.seat (centerOf z (cellAt c))))
       (g.tentWeight o (model.environment.device.region.seat (centerOf z (cellAt c)) + shiftAt c)
         (reachAround c))
-
-/-- **These are the weights of the kernel** up to `δ`, on every fine grid whose sites fill the
-device but for little. -/
-theorem exists_siteWeightAt_weighs (bounded : Bornology.IsBounded model.device.Ω) {δ : ℝ}
-    (δ_pos : 0 < δ) : ∃ η > 0, ∀ {g : FluidGrid ℝ} {o : ℝ³}, (∀ a, 0 < g.h a) →
-      (∀ t, g.fluid t → g.tile o t ⊆ model.device.Ω) → ∑ a, g.h a ≤ η →
-        volume.real (model.device.Ω \ ⋃ t : g.FluidSite, g.tile o t) ≤ η →
-          ∀ (c : Spot start) (z : Number start → ℝ),
-            g.Weighs o model.device ((kernelAt c).w (rodAt c z)) δ (siteWeightAt g o c z) := by
-  have each (c : Spot start) : ∃ η > 0, ∀ {g : FluidGrid ℝ} {o : ℝ³}, (∀ a, 0 < g.h a) →
-      (∀ t, g.fluid t → g.tile o t ⊆ model.device.Ω) → ∑ a, g.h a ≤ η →
-        volume.real (model.device.Ω \ ⋃ t : g.FluidSite, g.tile o t) ≤ η →
-          ∀ z : Number start → ℝ,
-            g.Weighs o model.device ((kernelAt c).w (rodAt c z)) δ (siteWeightAt g o c z) := by
-    obtain ⟨R, R_pos, shift, small, kernel_eq, R_eq, shift_eq⟩ := exists_tent c
-    have reach_pos : 0 < reachAround c := (R_eq 0).symm ▸ R_pos _
-    obtain ⟨η, η_pos, weighs⟩ := FluidGrid.exists_tentWeight_weighs bounded
-      model.environment.device.region.seat model.environment.device.region.seat_mem R R_pos shift
-        small (greatest := reachAround c) reach_pos δ_pos
-    refine ⟨η, η_pos, fun h_pos inside h_le rest z => ?_⟩
-    have here := weighs h_pos inside h_le rest (rodAt c z) (R_eq z).ge (R_eq z).le
-    rw [R_eq, shift_eq] at here
-    rw [kernel_eq]
-    exact here
-  choose η η_pos weighs using each
-  obtain ⟨least, least_pos, least_le⟩ : ∃ least > 0, ∀ c, least ≤ η c := by
-    rcases isEmpty_or_nonempty (Spot start) with none | some
-    · exact ⟨1, one_pos, isEmptyElim⟩
-    · obtain ⟨c, le⟩ := Finite.exists_min η
-      exact ⟨η c, η_pos c, le⟩
-  exact ⟨least, least_pos, fun h_pos inside h_le rest c =>
-    weighs c h_pos inside (h_le.trans (least_le c)) (rest.trans (least_le c))⟩
 
 /-- No weight is negative. -/
 theorem siteWeightAt_nonneg {g : FluidGrid ℝ} (h_pos : ∀ a, 0 < g.h a) (o : ℝ³) (c : Spot start)
