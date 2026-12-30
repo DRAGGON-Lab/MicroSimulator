@@ -10,7 +10,7 @@ A solve ends when what it has found passes the tests of `FluidGrid.IsTested`. Th
 something does, at any tolerance and on every fine grid that is laid over the device: the exact
 answer of the equations, `Grip.exists_tested`. It loses no volume at all. Where the fluid slips
 along the side walls the solve takes one depth for each site, and this has to be near the depth
-everywhere in the site.
+everywhere in the site, but for a few sites.
 -/
 
 @[expose] public section
@@ -21,19 +21,23 @@ namespace MicroSimulator
 
 variable {σ : Type*} {device : Device σ} {axis : σ → Fin 3} {T : Finset σ}
 
-/-- **A grid follows the depth** up to `δ` where the fluid slips: within a site the gap resists the
-fluid nearly the same everywhere. -/
+/-- **A grid follows the depth** up to `δ` where the fluid slips: the gap resists the fluid
+everywhere in a site nearly as it does at one place in it, but in a volume of at most `δ`. The depth
+jumps at the edge of a wall that hangs from the ceiling, and a site may lie across it. -/
 def Grip.IsFollowed (grip : Grip) (g : FluidGrid ℝ) (o : ℝ³) (δ : ℝ) : Prop :=
   match grip with
   | .clings => True
-  | .slips gap => ∀ t, g.fluid t → ∀ x ∈ g.tile o t, ∀ y ∈ g.tile o t, |gap x - gap y| ≤ δ
+  | .slips gap => ∃ y : g.shape.Sites → ℝ³, (∀ t, y t ∈ g.tile o t) ∧
+    g.Follows o gap (fun t => gap (y t)) δ δ
 
 /-- A grid that follows the depth closely follows it loosely. -/
 theorem Grip.IsFollowed.mono {grip : Grip} {g : FluidGrid ℝ} {o : ℝ³} {δ δ' : ℝ}
     (followed : grip.IsFollowed g o δ) (le : δ ≤ δ') : grip.IsFollowed g o δ' := by
   cases grip with
   | clings => trivial
-  | slips gap => exact fun t fluid x x_mem y y_mem => (followed t fluid x x_mem y y_mem).trans le
+  | slips gap =>
+    obtain ⟨y, y_mem, follows⟩ := followed
+    exact ⟨y, y_mem, follows.mono le le⟩
 
 /-- **Some flow passes the tests of a solve** on every fine grid, whatever is stated at the ports
 and whatever the cells do to the fluid, at every tolerance that the grid can follow. It loses no
@@ -99,9 +103,7 @@ theorem Grip.exists_tested [DecidableEq σ] {grip : Grip} (suits : grip.Suits de
     refine (abs_eq_zero.mpr (sub_self _)).trans_le (mul_nonneg δ_nonneg (room P))
   | slips gap =>
     obtain ⟨-, -, least, most, least_pos, gap_mem⟩ := suits
-    have center (t : g.shape.Sites) : ∃ y, y ∈ g.tile o t := closure_nonempty_iff.mp
-      ⟨_, FluidGrid.placeIn_mem_closure_tile (o := o) h_pos t 0⟩
-    choose y y_mem using center
+    obtain ⟨y, y_mem, follows⟩ := followed
     let γ (t : g.shape.Sites) : ℝ := gap (y t)
     let r (x : g.shape.Face) : ℝ := if g.carries x then g.halvesBeside (γ + drag) x else 1
     have r_pos (x : g.shape.Face) : 0 < r x := by
@@ -128,8 +130,8 @@ theorem Grip.exists_tested [DecidableEq σ] {grip : Grip} (suits : grip.Suits de
       solved (posDef_diagonal_iff.mpr r_pos) fun x closed u => by
         rw [mulVec_diagonal, show r x = 1 from ite_eq_right (by simp [closed]), one_mul]
     obtain ⟨holds, brings, leaks⟩ := tested (Q := Q) holds conserves brings
-    refine ⟨P, held, U, Q, { laid with toFills := fills }, ⟨idle, ⟨γ, fun t fluid x x_mem =>
-      followed t fluid _ (y_mem t) x x_mem, fun x carries => ?_⟩, holds, brings, leaks⟩, conserves⟩
+    refine ⟨P, held, U, Q, { laid with toFills := fills }, ⟨idle, ⟨γ, follows,
+      fun x carries => ?_⟩, holds, brings, leaks⟩, conserves⟩
     have law := balance x carries
     rw [Pi.add_apply, mulVec_diagonal, show r x = _ from ite_eq_left carries] at law
     rw [law]

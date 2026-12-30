@@ -38,7 +38,7 @@ structure FluidGrid.IsTested (g : FluidGrid ℝ) (grip : Grip) (o : ℝ³) (devi
     | .clings => ∀ x, g.carries x → |(g.A (g.meanBeside drag) *ᵥ U + g.G *ᵥ Q) x -
         (g.force 0 held 0 x + g.meanBeside (push x.1) x)| ≤ δ * (1 + ∑ i ∈ T, |P i|)
     | .slips gap => ∃ γ : g.shape.Sites → ℝ,
-        (∀ t, g.fluid t → ∀ x ∈ g.tile o t, |γ t - gap x| ≤ δ) ∧
+        g.Follows o gap γ δ δ ∧
           ∀ x, g.carries x → |g.halvesBeside (γ + drag) x * U x + (g.G *ᵥ Q) x -
             (g.force 0 held 0 x + g.halvesBeside (push x.1) x)| ≤ δ * (1 + ∑ i ∈ T, |P i|)
   /-- the other ports hold what they state -/
@@ -137,15 +137,14 @@ theorem Grip.exists_tested_pressures_le [DecidableEq σ] {grip : Grip}
           (fun i i_notMem => (others δ_le_one stated_le tested.holds i i_notMem).trans B_le)
             (fun i i_mem => (carried asked_le tested.brings i i_mem).trans (by linarith))
               tested.leaks
-    · obtain ⟨x, x_mem⟩ := closure_nonempty_iff.mp
-        ⟨_, FluidGrid.placeIn_mem_closure_tile (o := o) h_pos t 0⟩
-      have close := abs_le.mp (near t fluid x x_mem)
+    · obtain ⟨x, x_mem, close⟩ := near.somewhere t fluid
+      replace close := abs_le.mp close
       have mem := gap_mem x (laid.inside t fluid x_mem)
       have dragged := drag_mem t fluid
       rw [Pi.add_apply]
-      exact ⟨by linarith [close.1, mem.1, dragged.1], by
+      exact ⟨by linarith [close.2, mem.1, dragged.1], by
         simp only [Y]
-        linarith [close.2, mem.2, dragged.2]⟩
+        linarith [close.1, mem.2, dragged.2]⟩
     · have mem := g.onFaces_mem (neg_nonpos.mpr B_nonneg) B_nonneg
         (fun t fluid => abs_le.mp (push_le x.1 t fluid)) (.slips gap) x
       exact (left (law x carries) (abs_le.mpr mem)).trans (by linarith)
@@ -194,7 +193,7 @@ theorem Grip.exists_tested_le [DecidableEq σ] {grip : Grip} (suits : grip.Suits
     | clings => exact fun x carries => (balance x carries).trans once
     | slips gap =>
       obtain ⟨γ, near, law⟩ := balance
-      exact ⟨γ, fun t fluid x x_mem => (near t fluid x x_mem).trans own,
+      exact ⟨γ, near.mono own own,
         fun x carries => (law x carries).trans once⟩
   · refine (mul_le_mul (tested.brings i i_mem) (add_le_add_right (Finset.single_le_sum
       (f := fun i => |P i|) (fun i _ => abs_nonneg _) i_mem) 1) (by positivity)

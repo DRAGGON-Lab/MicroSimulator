@@ -553,19 +553,19 @@ private theorem isSolveBy {D : ℝ} (D_ge : 1 ≤ D) (W_le : cells.W ≤ D) {t :
         (c : J) : |g.onSites (p c) t' - V * cells.weight c (cells.z t) x| ≤ V * β :=
       (onSites_near t_mem near h_pos laid weighs fluid x_mem c).trans
         (mul_le_mul_of_nonneg_left (by linarith) V_pos.le)
-    refine ⟨γ, fun t' fluid x x_mem => (γ_near t' fluid x x_mem).trans d_le, ?_⟩
+    refine ⟨γ, γ_near.mono d_le d_le, ?_⟩
     exact {
       h_pos := h_pos
       h_le := h_le.trans d_le
       fills := laid.toFills
       wide := fun a => one_pos.trans (laid.deep a)
-      resists := fun t' fluid x x_mem => by
+      resists := γ_near.trans (fun t' fluid x x_mem => by
         have one := (spread (subset_closure (laid.inside t' fluid x_mem))
           (q_near t' fluid x x_mem)).1
-        have two := γ_near t' fluid x x_mem
-        change |gap x + _ - (γ t' + ∑ c, cells.ζ c y * g.onSites (p c) t' / (V * cells.μ))| ≤ _
-        rw [abs_sub_comm, add_sub_add_comm]
-        exact (abs_add_le _ _).trans (by linarith)
+        change |gap x + _ - (γ t' + ∑ c, cells.ζ c y * g.onSites (p c) t' / (V * cells.μ)) - _| ≤ _
+        rw [abs_sub_comm] at one
+        refine (le_of_eq (congrArg abs ?_)).trans one
+        ring) (by linarith) d_le
       pushed := fun t' fluid a x x_mem => by
         rw [abs_sub_comm]
         exact ((spread (subset_closure (laid.inside t' fluid x_mem))

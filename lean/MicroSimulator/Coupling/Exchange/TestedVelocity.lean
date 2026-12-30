@@ -172,12 +172,11 @@ theorem Grip.exists_tested_velocity_le [DecidableEq σ] {grip : Grip}
     have δ_le_half : δ ≤ least / 2 := δ_le.trans ((min_le_right _ _).trans (min_le_right _ _))
     obtain ⟨γ, near, law⟩ := tested.balance
     have rough (t) (fluid : g.fluid t) : least / 2 ≤ (γ + drag) t := by
-      obtain ⟨x, x_mem⟩ := closure_nonempty_iff.mp
-        ⟨_, FluidGrid.placeIn_mem_closure_tile (o := o) h_pos t 0⟩
-      have close := abs_le.mp (near t fluid x x_mem)
+      obtain ⟨x, x_mem, close⟩ := near.somewhere t fluid
+      replace close := abs_le.mp close
       have mem := gap_mem x (laid.inside t fluid x_mem)
       rw [Pi.add_apply]
-      linarith [close.1, mem.1, (drag_mem t fluid).1]
+      linarith [close.2, mem.1, (drag_mem t fluid).1]
     refine abs_le_of_sum_sq_le (f := fun x => g.halvesBeside (γ + drag) x * U x + (g.G *ᵥ Q) x)
       (by positivity) (F_nonneg h_pos) (fun x some => ?_) ?_
     · have carries : g.carries x := by

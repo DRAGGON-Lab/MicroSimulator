@@ -157,7 +157,7 @@ def Balances (g : FluidGrid ℝ) (grip : Grip) (o : ℝ³) (drag : g.shape.Sites
   | .clings => ∀ x, g.carries x → |(g.A (g.meanBeside drag) *ᵥ U + g.G *ᵥ Q) x -
       (g.force 0 held 0 x + g.meanBeside (push x.1) x)| ≤ d
   | .slips gap => ∃ γ : g.shape.Sites → ℝ,
-      (∀ t, g.fluid t → ∀ x ∈ g.tile o t, |γ t - gap x| ≤ d) ∧
+      g.Follows o gap γ d d ∧
         ∀ x, g.carries x → |g.halvesBeside (γ + drag) x * U x + (g.G *ᵥ Q) x -
           (g.force 0 held 0 x + g.halvesBeside (push x.1) x)| ≤ d
 
@@ -171,7 +171,7 @@ theorem Balances.mono {g : FluidGrid ℝ} {grip : Grip} {o : ℝ³} {drag : g.sh
   | .clings => fun x carries => (balance x carries).trans le
   | .slips _ =>
     let ⟨γ, near, law⟩ := balance
-    ⟨γ, fun t fluid x x_mem => (near t fluid x x_mem).trans le,
+    ⟨γ, near.mono le le,
       fun x carries => (law x carries).trans le⟩
 
 /-- **A solve for a flow of the model** whose cells drag on it by `d` and push it by `s`. The cells
@@ -185,7 +185,7 @@ def IsSolveBy (g : FluidGrid ℝ) (grip : Grip) (o : ℝ³) (device : Device σ)
   | .clings => g.IsSolveOver o device axis P d s (g.dragBy .clings p ζ m) held (g.sitePush p ζ m v)
       lag H δ e U Q
   | .slips gap => ∃ γ : g.shape.Sites → ℝ,
-      (∀ t, g.fluid t → ∀ x ∈ g.tile o t, |γ t - gap x| ≤ δ) ∧
+      g.Follows o gap γ δ δ ∧
         g.IsShallowSolve o device P (fun x => gap x + d x) s (γ + g.siteDrag p ζ m) held
           (g.sitePush p ζ m v) lag δ e U Q
 
@@ -329,12 +329,12 @@ theorem _root_.MicroSimulator.Grip.exists_lagged_error_le [TopologicalSpace X] [
     · obtain ⟨γ, γ_near, solve⟩ := solve
       refine (steered e_nonneg (siteDrag_nonneg nonneg ζ_nonneg
         (mul_pos (Finset.prod_pos fun a _ => h_pos a) μ_pos))
-          (fun t fluid x x_mem => (γ_near t fluid x x_mem).trans (min_le_left _ _))
+          (γ_near.mono (min_le_left _ _) (min_le_left _ _))
             (driven.mono (min_le_left _ _)) (solve.mono (min_le_left _ _)) work).trans ?_
       gcongr
     · obtain ⟨γ, γ_near, solve⟩ := solve
       refine (error e_nonneg nonneg sum_le ζ_nonneg drag_le
-        (fun t fluid x x_mem => (γ_near t fluid x x_mem).trans (min_le_left _ _))
+        (γ_near.mono (min_le_left _ _) (min_le_left _ _))
           (driven.mono (min_le_left _ _)) (solve.mono (min_le_left _ _))).trans ?_
       linarith
 

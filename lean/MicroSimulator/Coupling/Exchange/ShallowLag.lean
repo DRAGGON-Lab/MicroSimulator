@@ -192,7 +192,7 @@ theorem exists_shallow_lagged_error_le [TopologicalSpace X] [CompactSpace X] [De
         (∀ {g : FluidGrid ℝ} {o : ℝ³} {held lag : g.shape.Face → ℝ} {P' : σ → ℝ}
           {drag γ : g.shape.Sites → ℝ} {pushes : Fin 3 → g.shape.Sites → ℝ} {e b : ℝ}
           {U : g.shape.Face → ℝ} {Q : g.shape.Sites → ℝ}, 0 ≤ e → (∀ t, 0 ≤ drag t) →
-            (∀ t, g.fluid t → ∀ x ∈ g.tile o t, |γ t - gap x| ≤ δ) →
+            g.Follows o gap γ δ δ →
               g.IsDriven o device T (P t) (fun i => device.entering i v) P' δ U →
               g.IsShallowSolve o device P' (fun x => gap x + d t x) (s t) (γ + drag) held pushes lag
                 δ e U Q →
@@ -206,7 +206,7 @@ theorem exists_shallow_lagged_error_le [TopologicalSpace X] [CompactSpace X] [De
           {γ : g.shape.Sites → ℝ} {r : κ → ℝ³} {e : ℝ} {U : g.shape.Face → ℝ}
           {Q : g.shape.Sites → ℝ}, 0 ≤ e → (∀ c t, 0 ≤ p c t) → (∀ c, ∑ t, p c t ≤ 1) →
             (∀ c, 0 ≤ ζ c) → (∀ t, g.siteDrag p ζ ((∏ a, g.h a) * μ) t ≤ D) →
-              (∀ t, g.fluid t → ∀ x ∈ g.tile o t, |γ t - gap x| ≤ δ) →
+              g.Follows o gap γ δ δ →
                 g.IsDriven o device T (P t) (fun i => device.entering i v) P' δ U →
                 g.IsShallowSolve o device P' (fun x => gap x + d t x) (s t)
                   (γ + g.siteDrag p ζ ((∏ a, g.h a) * μ)) held pushes
@@ -269,7 +269,7 @@ theorem exists_shallow_lagged_error_le [TopologicalSpace X] [CompactSpace X] [De
   have shared {g : FluidGrid ℝ} {o : ℝ³} {held lag : g.shape.Face → ℝ} {P' : σ → ℝ}
       {S γ : g.shape.Sites → ℝ} {pushes : Fin 3 → g.shape.Sites → ℝ} {e : ℝ}
       {U : g.shape.Face → ℝ} {Q : g.shape.Sites → ℝ} (e_nonneg : 0 ≤ e) (S_nonneg : ∀ t, 0 ≤ S t)
-      (γ_near : ∀ t, g.fluid t → ∀ x ∈ g.tile o t, |γ t - gap x| ≤ min δ (least / 4))
+      (γ_near : g.Follows o gap γ (min δ (least / 4)) (min δ (least / 4)))
       (driven : g.IsDriven o device T (P t) (fun i => device.entering i v) P' (min δ (least / 4)) U)
       (solve : g.IsShallowSolve o device P' (fun x => gap x + d t x) (s t) (γ + S) held pushes lag
         (min δ (least / 4)) e U Q) :
@@ -281,16 +281,14 @@ theorem exists_shallow_lagged_error_le [TopologicalSpace X] [CompactSpace X] [De
     have h_pos := solve.h_pos
     have V_pos : 0 < ∏ a, g.h a := Finset.prod_pos fun a _ => h_pos a
     have γ_ge (t : g.shape.Sites) (fluid : g.fluid t) : 3 / 4 * least ≤ γ t := by
-      obtain ⟨x, x_mem⟩ : (g.tile o t).Nonempty := nonempty_of_measureReal_ne_zero (μ := volume)
-        (by rw [volume_tile h_pos]; exact V_pos.ne')
-      have one := (abs_le.mp ((γ_near t fluid x x_mem).trans (min_le_right _ _))).1
+      obtain ⟨x, x_mem, close⟩ := γ_near.somewhere t fluid
+      have one := (abs_le.mp (close.trans (min_le_right _ _))).2
       have two := (gap_mem x (solve.fills.inside t fluid x_mem)).1
       linarith
     have energy := energy e_nonneg (fun t fluid => add_nonneg (by linarith [γ_ge t fluid])
       (S_nonneg t)) (driven.mono (min_le_left _ _)) ({ solve with
-        resists := fun t fluid x x_mem => by
-          rw [r₀_eq _ (solve.fills.inside t fluid x_mem)]
-          exact solve.resists t fluid x x_mem }.mono (min_le_left _ _))
+        resists := solve.resists.congr fun t fluid x x_mem =>
+          r₀_eq _ (solve.fills.inside t fluid x_mem) }.mono (min_le_left _ _))
     set E := U - g.faceMean o fun a x => φ x a with E_def
     have taken : 3 / 4 * least * g.size E ^ 2 + g.dragEnergy (g.halvesBeside S) E ≤
         (∏ a, g.h a) * ∑ x, g.halvesBeside (γ + S) x * E x ^ 2 := by

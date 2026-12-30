@@ -15,11 +15,11 @@ such answers make a record of the method, `Model.isMade_recordOf`.
 
 The flow solve has an answer on every fine grid that is laid over the device, and one that loses no
 volume, `Grip.exists_tested`. Where the fluid slips between two plates, the grid has to follow the
-depth: a site has one depth, and this can be near that of the device only if the depth hardly
-changes within a site. The contacts of a step have an answer whatever its length,
-`Model.exists_isStep`. The signals pass between the sites by the flow and by diffusivities that both
-sites of a side agree on, so there is a transport grid, `TransportGrid.exists_isLaid`, and sweeps
-solve its step to any tolerance that is positive, `IsLaid.exists_isSwept`.
+depth. A site has one depth, and that of the device may be another in a small volume, as under the
+edge of a wall that hangs from the ceiling. The contacts of a step have an answer whatever its
+length, `Model.exists_isStep`. The signals pass between the sites by the flow and by diffusivities
+that both sites of a side agree on, so there is a transport grid, `TransportGrid.exists_isLaid`, and
+sweeps solve its step to any tolerance that is positive, `IsLaid.exists_isSwept`.
 
 Two things are asked of the step. It may take no more than half of what a reservoir holds. And the
 flow may carry no more than a tenth of a site's volume through its sides, or the sweeps of the

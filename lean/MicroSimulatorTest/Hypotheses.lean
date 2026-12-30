@@ -676,7 +676,11 @@ example : closedBox.IsShallowSolve 0 sealed nofun (fun _ => 1) (fun _ => 0) (fun
   h_le := le_rfl
   fills := closedBox_isLaidOver.toFills
   wide a := one_pos.trans (closedBox_isLaidOver.deep a)
-  resists _ _ _ _ := by simp
+  resists := by
+    refine ⟨fun t _ => ?_, by simp [closedBox, FluidGrid.around]⟩
+    obtain ⟨x, x_mem⟩ : (closedBox.tile 0 t).Nonempty :=
+      closure_nonempty_iff.mp ⟨_, FluidGrid.placeIn_mem_closure_tile (fun _ => one_pos) t 0⟩
+    exact ⟨x, x_mem, by simp⟩
   pushed _ _ _ _ _ := by simp
   idle _ _ := rfl
   balance x _ := by
