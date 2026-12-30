@@ -11,10 +11,11 @@ one cause, which is past its threshold right after, no number drawn for it falls
 events at one instant do not disturb each other. This module proves all of this for the documents
 that `Model.onlyDivides` recognizes.
 
-In such a document no cell waits for a random event, `hazard_eq_zero`, and the length at which it
+In such a document no cell waits for a random event, `hazard_eq_zero`, and the size at which it
 divides is the only threshold that a cell can reach, `margin_neg`. Nothing presses on a cell, so its
-length changes by growth alone, `L' = μ L` with a rate `μ` above a positive number. It is therefore
-past the threshold right after it reaches it, `lengthening_pos`. The events of two cells are kept
+length changes by growth alone, `L' = μ L` with a rate `μ` above a positive number,
+`lengthening_pos`. Its volume grows with its length. It is therefore past the threshold right after
+it reaches it, `exists_past_size`. The events of two cells are kept
 apart because a division changes nothing of another cell, and without mechanics no joint is ever
 pulled apart.
 
@@ -48,16 +49,13 @@ section Posture
 variable (plain : model.onlyDivides) {now : model.Posture} (i : now.alive)
 include plain
 
-/-- The only condition that a cell can meet is the length at which it divides. -/
+/-- The only condition that a cell can meet is one on which it divides. -/
 theorem margin_neg (unlinked : ∀ up, (now.cell i).mark.links up = 0) {kind : model.Condition}
-    (other : kind ≠ .divisionLength) : model.margin now i kind < 0 := by
+    (other : ¬ kind.Divides) : model.margin now i kind < 0 := by
   obtain ⟨off, facts⟩ := onlyDivides_facts plain
   have fact := facts (now.cell i).mark.strain
   cases kind with
-  | divisionLength => exact absurd rfl other
-  | divisionCondition =>
-    refine (min_le_left _ _).trans_lt ?_
-    simp [strainOf, fact.divisionCondition, Strain.marginOf]
+  | divisionLength | divisionCondition => exact absurd trivial other
   | death => simp [margin, strainOf, fact.death, Strain.marginOf]
   | change k => simp [margin, strainOf, Strain.changeCondition, fact.transitions, Strain.marginOf]
   | joint =>
@@ -93,9 +91,10 @@ section State
 variable (plain : model.onlyDivides)
 include plain
 
-/-- **A cell that divides at a length always gets longer.** -/
+/-- **A cell that divides always gets longer.** -/
 theorem lengthening_pos {reach : ℝ} (inRange : InRange limits reach state)
-    (i : state.alive) (divides : (model.strain (state.cell i).mark.strain).divisionLength ≠ none) :
+    (i : state.alive) (divides : (model.strain (state.cell i).mark.strain).divisionLength ≠ none ∨
+      (model.strain (state.cell i).mark.strain).divisionCondition ≠ none) :
     0 < lengthening (settled state) i := by
   obtain ⟨off, facts⟩ := onlyDivides_facts plain
   have bears : model.Bears (settled state) := ⟨fun _ => rfl, fun _ => rfl⟩
@@ -122,18 +121,124 @@ theorem lengthening_pos {reach : ℝ} (inRange : InRange limits reach state)
   rw [pressed, sub_zero, share, mul_one]
   exact mul_pos rate (state.cell i).rest.L_pos
 
+omit plain in
+/-- A cell that meets a condition to divide is of a strain that states one. -/
+theorem exists_rule (i : state.alive) (past : 0 ≤ marginOf state i .divisionCondition) :
+    ∃ rule, (model.strain (state.cell i).mark.strain).divisionCondition = some rule := by
+  refine Option.ne_none_iff_exists'.mp fun none => ?_
+  have := (past.trans_eq (marginOf_eq i _)).trans (min_le_left _ _)
+  simp only [strainOf, settled, none, Strain.marginOf, Option.elim_none] at this
+  linarith
+
+omit plain in
+/-- A cell that is due to divide is of a strain that states where its cells do. -/
+theorem states_of_margin (i : state.alive) {kind : model.Condition} (divides : kind.Divides)
+    (past : 0 ≤ marginOf state i kind) :
+    (model.strain (state.cell i).mark.strain).divisionLength ≠ none ∨
+      (model.strain (state.cell i).mark.strain).divisionCondition ≠ none := by
+  cases kind with
+  | divisionLength =>
+    refine .inl fun none => ?_
+    rw [marginOf_eq] at past
+    simp only [margin, strainOf, settled, none, Option.elim_none] at past
+    linarith
+  | divisionCondition =>
+    exact .inr (Option.ne_none_iff_exists'.mpr (exists_rule i past))
+  | death | change | joint | detach => exact absurd divides id
+
+/-- **A cell meets one of the two conditions on which cells divide**, as its strain states one. -/
+theorem divides_unique (i : state.alive) {kind other : model.Condition} (divides : kind.Divides)
+    (divides' : other.Divides) (past : 0 ≤ marginOf state i kind)
+    (past' : 0 ≤ marginOf state i other) : other = kind := by
+  have fact := (onlyDivides_facts plain).2 (state.cell i).mark.strain
+  have both (length : 0 ≤ marginOf state i .divisionLength)
+      (condition : 0 ≤ marginOf state i .divisionCondition) : False := by
+    obtain ⟨rule, stated⟩ := exists_rule i condition
+    have length := length.trans_eq (marginOf_eq i _)
+    simp only [margin, strainOf, settled, (fact.divisionCondition rule stated).2,
+      Option.elim_none] at length
+    linarith
+  cases kind <;> cases other <;> first
+    | rfl
+    | exact absurd divides id
+    | exact absurd divides' id
+    | exact (both past past').elim
+    | exact (both past' past).elim
+
+/-- **A cell that divides at a size is past it at once.** -/
+theorem exists_past_size (sound : model.isSound) (covered : model.isCovered) {reach : ℝ}
+    (inRange : InRange limits reach state) (i : state.alive) {kind : model.Condition}
+    (divides : kind.Divides) (past : 0 ≤ marginOf state i kind) :
+    ∃ δ > 0, ∀ t ∈ Ioc 0 δ, 0 < marginOf (advance state t) i kind := by
+  have longer := lengthening_pos plain inRange i (states_of_margin i divides past)
+  obtain ⟨off, facts⟩ := onlyDivides_facts plain
+  cases kind with
+  | death | change | joint | detach => exact absurd divides id
+  | divisionLength =>
+    exact exists_past_divisionLength sound covered inRange (draws := fun _ => (0, 0)) i past longer
+  | divisionCondition =>
+    obtain ⟨rule, stated⟩ := exists_rule i past
+    obtain ⟨δ, δ_pos, more⟩ := exists_longer sound covered inRange i longer
+    refine ⟨δ, δ_pos, fun t t_mem => ?_⟩
+    have more := more t t_mem
+    obtain ⟨radius, mark, -⟩ := advance_cell sound covered inRange t_mem.1.le i
+    obtain ⟨_, later⟩ := inRange.advance sound covered t_mem.1.le
+    have rest := Cell.pressed_eq (inRange.unpressed off i)
+    have rest' := Cell.pressed_eq (later.unpressed off i)
+    rw [marginOf_eq i] at past
+    rw [marginOf_eq (state := advance state t) i]
+    have room := past.trans (min_le_right _ _)
+    have size := past.trans (min_le_left _ _)
+    refine lt_min ?_ ?_
+    · have stated' : (model.strainOf (settled (advance state t)) i).divisionCondition =
+          some rule := (congrArg (fun mark : Mark model.names =>
+            (model.strain mark.strain).divisionCondition) mark).trans stated
+      have sized := ((facts _).divisionCondition rule stated).1
+      unfold Expression.isSize at sized
+      split at sized
+      swap
+      · exact absurd sized (by simp)
+      next op terminal number =>
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at sized
+      -- how far a cell is past the size, before and after
+      have margin_eq (now : model.Posture) (i : now.alive)
+          (stated : (model.strainOf now i).divisionCondition =
+            some (.binary op (.cell terminal) (.constant number))) :
+          (model.strainOf now i).marginOf (model.reading now i)
+            (model.strainOf now i).divisionCondition =
+              (if terminal = .length then (now.rod i).l else (now.cell i).rest.B) - number := by
+        rw [stated]
+        rcases sized with ⟨rfl | rfl, rfl | rfl⟩ <;>
+          simp [Strain.marginOf, Expression.margin, Expression.isSteady, Expression.value, scope,
+            reading]
+      rw [margin_eq (settled state) i stated] at size
+      rw [margin_eq (settled (advance state t)) i stated']
+      refine size.trans_lt (sub_lt_sub_right ?_ _)
+      split_ifs
+      · exact more
+      · change (state.cell i).rest.B < ((advance state t).cell i).rest.B
+        rw [rest, rest'] at more
+        unfold Rod.B
+        rw [radius]
+        have := (state.cell i).rest.r_pos
+        exact mul_lt_mul_of_pos_left (by linarith) (by positivity)
+    · change 0 < ((advance state t).cell i).pressed.l - 2 * ((advance state t).cell i).rest.r
+      change 0 ≤ (state.cell i).pressed.l - 2 * (state.cell i).rest.r at room
+      rw [radius]
+      linarith
+
 variable (simple : IsPlain state) (wait_pos : ∀ event, 0 < (draws event).1)
 include simple wait_pos
 
-/-- An event is due to a cell only at the length at which it divides. -/
+/-- An event is due to a cell only on a condition on which it divides. -/
 theorem excessOf_neg (name : Name) {cause : model.Condition ⊕ model.names.Chance}
-    (other : cause ≠ .inl .divisionLength) : excessOf draws state name cause < 0 := by
+    (other : ∀ kind, cause = .inl kind → ¬ kind.Divides) : excessOf draws state name cause < 0 := by
   by_cases here : name ∈ state.alive
   · rw [excessOf_eq ⟨name, here⟩]
     cases cause with
     | inl kind =>
       exact margin_neg plain (now := settled state) ⟨name, here⟩ (simple.unlinked _)
-        fun same => other (congrArg _ same)
+        (other kind rfl)
     | inr sort =>
       change (state.cell ⟨name, here⟩).waited sort - draws.wait name _ sort < 0
       rw [simple.waited, Pi.zero_apply, zero_sub]
@@ -141,25 +246,24 @@ theorem excessOf_neg (name : Name) {cause : model.Condition ⊕ model.names.Chan
   · cases cause <;> simp [excessOf, marginOf, here]
 
 /-- So that is what is due. -/
-theorem due_divisionLength {name : Name} (due : IsDueTo draws state name) :
-    0 ≤ marginOf state name .divisionLength := by
+theorem exists_divides {name : Name} (due : IsDueTo draws state name) :
+    ∃ kind : model.Condition, kind.Divides ∧ 0 ≤ marginOf state name kind := by
   obtain ⟨cause, past⟩ := due
-  by_contra! before
-  by_cases same : cause = .inl .divisionLength
-  · subst same
-    exact absurd past (not_le.mpr before)
-  · exact absurd past (not_le.mpr (excessOf_neg plain simple wait_pos name same))
+  by_contra! none
+  refine absurd past
+    (not_le.mpr (excessOf_neg plain simple wait_pos name fun kind same divides => ?_))
+  subst same
+  exact absurd past (not_le.mpr (none kind divides))
 
 /-- **The event of a cell leaves two in its place**, and nothing else begins. -/
 theorem leave_isPlain {reach : ℝ} (inRange : InRange limits reach state) {name : Name}
     (due : IsDueTo draws state name) : IsPlain (leave draws state name) ∧
       (leave draws state name).alive.card = state.alive.card + 1 := by
   have here := due.mem
-  have past := due_divisionLength plain simple wait_pos due
+  obtain ⟨kind, divides, past⟩ := exists_divides plain simple wait_pos due
   have lives : marginOf state name .death < 0 :=
-    excessOf_neg plain simple wait_pos name (cause := .inl .death) (by simp)
-  have found := look_leave_of_divides (draws := draws) (i := ⟨name, here⟩) lives
-    (kind := .divisionLength) trivial past
+    excessOf_neg plain simple wait_pos name (cause := .inl .death) (by simp [Condition.Divides])
+  have found := look_leave_of_divides (draws := draws) (i := ⟨name, here⟩) lives divides past
   have each (j : (leave draws state name).alive) :
       (∀ up, ((leave draws state name).cell j).mark.links up = 0) ∧
         ((leave draws state name).cell j).waited = 0 := by
@@ -177,7 +281,7 @@ theorem leave_isPlain {reach : ℝ} (inRange : InRange limits reach state) {name
       exact ⟨simple.unlinked _, simple.waited _⟩
   refine ⟨⟨fun j => (each j).1, fun j => (each j).2⟩, ?_⟩
   have fresh := inRange.orderly.isFresh ⟨name, here⟩
-  rw [leave_of_divides (i := ⟨name, here⟩) draws lives (kind := .divisionLength) trivial past]
+  rw [leave_of_divides (i := ⟨name, here⟩) draws lives divides past]
   change (insert (Name.daughter name false) (insert (Name.daughter name true)
     (state.alive.erase name))).card = _
   have second : Name.daughter name true ∉ state.alive.erase name := fun mem =>
@@ -201,22 +305,20 @@ theorem passesEvents_of_isPlain : model.coupled.PassesEvents draws state := by
   intro motion solves i due
   have same := postureAt_zero sound covered inRange le_rfl solves
   have due := (isDue_iff_of_eq same i).mp due
-  have past := due_divisionLength plain simple wait_pos due
-  refine ⟨.inl .divisionLength, fun other here => ?_, not_onEdge plain _ _ _, ?_⟩
-  · by_contra different
-    exact absurd (here.trans_eq (excess_eq_excessOf same i other))
-      (not_le.mpr (excessOf_neg plain simple wait_pos i different))
+  obtain ⟨kind, divides, past⟩ := exists_divides plain simple wait_pos due
+  refine ⟨.inl kind, fun other here => ?_, not_onEdge plain _ _ _, ?_⟩
+  · have here := here.trans_eq (excess_eq_excessOf same i other)
+    by_contra different
+    refine absurd here (not_le.mpr (excessOf_neg plain simple wait_pos i fun other' eq divides' =>
+      different ?_))
+    subst eq
+    exact congrArg _ (divides_unique (state := state) plain i divides divides' past here)
   obtain ⟨_, within⟩ := inRange
-  have divides : (model.strain (state.cell i).mark.strain).divisionLength ≠ none := fun none => by
-    have past := past.trans_eq (marginOf_eq (state := state) i .divisionLength)
-    simp only [margin, strainOf, settled, none, Option.elim_none] at past
-    linarith
-  obtain ⟨δ, δ_pos, beyond⟩ := exists_past_divisionLength sound covered within (draws := draws) i
-    past (lengthening_pos plain within i divides)
+  obtain ⟨δ, δ_pos, beyond⟩ := exists_past_size plain sound covered within i divides past
   have solves' := isSolution_solutionOf sound covered within δ_pos.le
   refine ⟨δ, δ_pos, solutionOf state δ, solves', fun t t_mem => ?_⟩
   have along := postureAt_eq_advance sound covered within solves' ⟨t_mem.1.le, t_mem.2⟩
-  exact (beyond t t_mem).trans_eq (excess_eq_excessOf along i _).symm
+  exact (beyond t t_mem).trans_eq (excess_eq_excessOf (draws := draws) along i (.inl kind)).symm
 
 /-- **It keeps them apart.** -/
 theorem keepsApart_of_isPlain : model.coupled.KeepsApart draws state := by
@@ -230,12 +332,14 @@ theorem keepsApart_of_isPlain : model.coupled.KeepsApart draws state := by
   refine (iff_of_eq (congrArg (0 ≤ ·) (excess_eq_excessOf same' j' cause))).trans
     (Iff.trans ?_ (iff_of_eq (congrArg (0 ≤ ·) (excess_eq_excessOf same j cause).symm)))
   rw [own]
+  have never (kind : model.Condition) : (.inl .joint : model.Condition ⊕ model.names.Chance) =
+      .inl kind → ¬ kind.Divides := fun same => Sum.inl_injective same ▸ id
   by_cases joint : cause = .inl .joint
   · subst joint
     exact iff_of_false
       (not_le.mpr (excessOf_neg plain (leave_isPlain plain simple wait_pos within due).1 wait_pos _
-        nofun))
-      (not_le.mpr (excessOf_neg plain simple wait_pos _ nofun))
+        never))
+      (not_le.mpr (excessOf_neg plain simple wait_pos _ never))
   · exact iff_of_eq (congrArg (0 ≤ ·) (excessOf_congr (leave_t draws) leave_c
       (look_leave_other within due due' fun eq => different (Subtype.ext eq.symm)) joint))
 

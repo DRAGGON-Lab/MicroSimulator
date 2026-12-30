@@ -98,6 +98,22 @@ variable (sound : model.isSound) (covered : model.isCovered)
   (inRange : InRange limits reach start) {draws : Draws model.names.Chance} (i : start.alive)
 include sound covered inRange
 
+/-- **A cell that is lengthening is longer at once.** -/
+theorem exists_longer (longer : 0 < lengthening (settled start) i) :
+    ∃ δ > 0, ∀ t ∈ Ioc 0 δ,
+      (start.cell i).pressed.l < ((advance start t).cell i).pressed.l := by
+  have solves := isSolution_solutionOf sound covered inRange zero_le_one
+  have same := postureAt_zero sound covered ⟨reach, inRange⟩ zero_le_one solves
+  obtain ⟨δ, ⟨δ_pos, δ_le⟩, more⟩ := (integrates_length zero_le_one solves i).exists_lt one_pos
+    (continuousOn_lengthening sound covered inRange zero_le_one solves i)
+      (longer.trans_eq (eq_of_settled lengthening same i i.2).symm)
+  refine ⟨δ, δ_pos, fun t t_mem => ?_⟩
+  have now : t ∈ Icc (0 : ℝ) 1 := ⟨t_mem.1.le, t_mem.2.trans δ_le⟩
+  have first := eq_of_settled (fun now i => (now.cell i).pressed.l) same i i.2
+  have second := eq_of_settled (fun now i => (now.cell i).pressed.l)
+    (postureAt_eq_advance sound covered inRange solves now) i i.2
+  exact (first.symm.trans_lt (more t t_mem)).trans_eq second
+
 /-- **A cell that is lengthening when it reaches the length at which it divides goes past it.** -/
 theorem exists_past_divisionLength (due : 0 ≤ excessOf draws start i (.inl .divisionLength))
     (longer : 0 < lengthening (settled start) i) :

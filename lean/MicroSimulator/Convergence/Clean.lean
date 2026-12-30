@@ -10,10 +10,10 @@ public import MicroSimulator.WellPosedness.Continuity.OnlyDivides /- crossesClea
 
 The theorems on convergence ask that almost all histories of a document be clean up to the time at
 which a run ends. This module proves it of the documents whose cells only grow and divide,
-`Model.onlyDivides`. Their cells cross the length at which they divide while they get longer, and no
-two of them disturb each other. So a history of such a document can fail to be clean in one way
-alone, which is that a cell divides at the very moment at which the history ends. A run that is a
-little slow would then end with one cell fewer.
+`Model.onlyDivides`. Their cells cross the size at which they divide while they grow, and no two of
+them disturb each other. So a history of such a document can fail to be clean in one way alone,
+which is that a cell divides at the very moment at which the history ends. A run that is a little
+slow would then end with one cell fewer.
 
 This cannot be excluded for every end. If the founders divide at a stated length and grow at a
 constant rate, they divide at one moment for all draws. But it happens at few moments. Let `N(T)` be
