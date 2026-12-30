@@ -48,6 +48,24 @@ structure FluidGrid.IsTested (g : FluidGrid ℝ) (grip : Grip) (o : ℝ³) (devi
   /-- what is lost counts by the pressures twice -/
   leaks : g.leak U Q ≤ δ * (1 + ∑ i ∈ T, |P i|) ^ 2
 
+/-- **What the walls admit, smooth velocities bring in.** If through each port of `T` alone, of
+those in `T`, a motion gets in that the walls admit, so does a limit of test velocities. -/
+theorem Grip.exists_entering [DecidableEq σ] (grip : Grip) (suits : grip.Suits device axis)
+    (through : ∀ i ∈ T, ∃ V ∈ grip.motions device,
+      ∀ k ∈ T, device.entering k V.fst = (Pi.single i 1 : σ → ℝ) k) (i : σ) (i_mem : i ∈ T) :
+    ∃ v ∈ device.testFlows.topologicalClosure,
+      ∀ k ∈ T, device.entering k v = (Pi.single i 1 : σ → ℝ) k := by
+  obtain ⟨V, V_mem, enters⟩ := through i i_mem
+  cases grip with
+  | clings =>
+    exact ⟨V.fst, Device.clinging_induction
+      (P := fun V => V.fst ∈ device.testFlows.topologicalClosure)
+      ((Submodule.isClosed_topologicalClosure _).preimage Device.pace.continuous)
+      (fun φ test => Submodule.le_topologicalClosure _ ⟨_, ⟨φ, test, rfl⟩, rfl⟩) V_mem, enters⟩
+  | slips gap =>
+    exact ⟨device.inFluid V.fst, suits.1 V.fst V_mem, fun k k_mem =>
+      (Device.entering_inFluid k V.fst).trans (enters k k_mem)⟩
+
 /-- **A tested solve is as near to its equations as one likes**, if the tolerance is small and the
 grid is fine. What is off is at most a number times the tolerance, and this number serves for every
 grid and for all drags, pushes, and statements of a size of at most `B`. Through each port of `T`
@@ -70,18 +88,7 @@ theorem Grip.exists_tested_le [DecidableEq σ] {grip : Grip} (suits : grip.Suits
         g.IsTested grip o device T stated asked drag push held δ P U Q →
           g.Balances grip o drag push held (L * δ) U Q ∧
             g.IsDriven o device T stated asked P (L * δ) U ∧ g.leak U Q ≤ L * δ := by
-  have entered : ∀ i ∈ T, ∃ v ∈ device.testFlows.topologicalClosure,
-      ∀ k ∈ T, device.entering k v = (Pi.single i 1 : σ → ℝ) k := fun i i_mem => by
-    obtain ⟨V, V_mem, enters⟩ := through i i_mem
-    cases grip with
-    | clings =>
-      exact ⟨V.fst, Device.clinging_induction
-        (P := fun V => V.fst ∈ device.testFlows.topologicalClosure)
-        ((Submodule.isClosed_topologicalClosure _).preimage Device.pace.continuous)
-        (fun φ test => Submodule.le_topologicalClosure _ ⟨_, ⟨φ, test, rfl⟩, rfl⟩) V_mem, enters⟩
-    | slips gap =>
-      exact ⟨device.inFluid V.fst, suits.1 V.fst V_mem, fun k k_mem =>
-        (Device.entering_inFluid k V.fst).trans (enters k k_mem)⟩
+  have entered := grip.exists_entering suits through
   -- it is enough to bound the pressures
   suffices all : ∃ L ≥ 1, ∃ δ₀ > 0, ∀ {g : FluidGrid ℝ} {o : ℝ³} {stated asked P : σ → ℝ}
       {held U : g.shape.Face → ℝ} {drag Q : g.shape.Sites → ℝ}
