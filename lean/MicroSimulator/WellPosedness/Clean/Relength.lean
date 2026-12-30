@@ -10,7 +10,8 @@ Take two colonies that are the same but for the lengths at which their cells wil
 document that `Model.drawsLengths` recognizes no rule reads these lengths. So until the next event
 both do the same. Cells move, grow, and make their species alike, `velocity_relength` and
 `elongation_relength`, they do the same to the fluid and the signals, `body_relength` and
-`transport_relength`, and random events come at the same rates, `hazard_relength`.
+`transport_relength`, random events come at the same rates, `hazard_relength`, and each cell is as
+far from its death, `marginOf_death_relength`.
 
 It follows that a solution of the equations for one colony, with the lengths of the other put in, is
 one for the other, `isSolution_relength`. As there is only one solution, the state after a time is
@@ -208,6 +209,37 @@ theorem hazard_relength (now : model.Posture) (i : now.alive) (sort : model.name
           (by rw [fact.shedding]; rfl) 0)
   | bind up => rfl
   | unbind up => rfl
+
+/-- **They are as far from their death.** -/
+theorem margin_death_relength (now : model.Posture) (i : now.alive) :
+    model.margin (relengthPosture f now) i .death = model.margin now i .death := by
+  have fact := (drawsLengths_facts drawn).2 (now.cell i).mark.strain
+  have growth := growthRate_with (reading := model.reading now i)
+    (D := newLength f i (now.cell i).mark) fact.growth
+  have ignores := fact.death
+  change (model.strain (now.cell i).mark.strain).marginOf
+    (readingWith (model.reading now i) (newLength f i (now.cell i).mark))
+      (model.strain (now.cell i).mark.strain).death =
+        (model.strain (now.cell i).mark.strain).marginOf (model.reading now i)
+          (model.strain (now.cell i).mark.strain).death
+  unfold Strain.marginOf
+  rw [growth]
+  cases stated : (model.strain (now.cell i).mark.strain).death with
+  | none => rfl
+  | some rule =>
+    rw [stated] at ignores
+    refine Expression.margin_congr_length ignores rfl rfl rfl fun terminal other => ?_
+    cases terminal <;> first | rfl | exact absurd rfl other
+
+/-- So it is in a state. -/
+theorem marginOf_death_relength (state : model.State) (name : Name) :
+    marginOf (relength f state) name .death = marginOf state name .death := by
+  by_cases here : name ∈ state.alive
+  · exact (marginOf_eq (state := relength f state) ⟨name, here⟩ .death).trans
+      ((margin_death_relength drawn f (settled state) ⟨name, here⟩).trans
+        (marginOf_eq ⟨name, here⟩ .death).symm)
+  · have here' : name ∉ (relength f state).alive := here
+    simp only [marginOf, dite_eq_right here, dite_eq_right here']
 
 end Rates
 

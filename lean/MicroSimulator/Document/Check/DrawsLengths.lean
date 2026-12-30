@@ -6,9 +6,10 @@ public import MicroSimulator.Document.Check.Capped /- rangeOf_capped, within_eq_
 # Documents whose cells divide at drawn lengths
 
 A cell of most documents divides at a length that is drawn evenly from between two numbers when it
-is born. `Model.drawsLengths` recognizes the documents in which this is the only condition that a
-cell can meet. Its cells may push on each other, swim, tumble, react, and exchange signals. But they
-do not die on a condition, change their strain, or stay joined, and they bind to nothing.
+is born. `Model.drawsLengths` recognizes the documents in which a cell can meet no other condition
+but one on which it dies, such as that it is past the end of a channel. Its cells may push on each
+other, swim, tumble, react, and exchange signals. But they do not change their strain or stay
+joined, and they bind to nothing. In some of these documents no cell dies, `Model.neverDies`.
 
 Three more things are asked, so that the number that is drawn has room to matter and matters only
 where it should. No rule reads the length at which its cell will divide, `ruleIgnoresLength`. The
@@ -56,6 +57,28 @@ theorem Expression.value_congr_length {κ ξ π : Type*} {scope scope' : Scope �
     simp only [ignoresLength, Bool.and_eq_true] at ignores
     simp only [value, first ignores.1.1, second ignores.1.2, third ignores.2]
 
+/-- So is the margin of a condition. -/
+theorem Expression.margin_congr_length {κ ξ π : Type*} {scope scope' : Scope κ ξ π}
+    {e : Expression κ ξ π} (ignores : e.ignoresLength) (signal : scope.signal = scope'.signal)
+    (species : scope.species = scope'.species) (property : scope.property = scope'.property)
+    (cell : ∀ terminal, terminal ≠ .divisionLength →
+      scope.cell terminal = scope'.cell terminal) : e.margin scope = e.margin scope' := by
+  have value {e : Expression κ ξ π} (ignores : e.ignoresLength) : e.value scope = e.value scope' :=
+    value_congr_length ignores signal species property cell
+  induction e with
+  | constant | signal | species | property | cell | unary =>
+    exact congrArg verdict (value ignores)
+  | binary op a b first second =>
+    have parts := ignores
+    simp only [ignoresLength, Bool.and_eq_true] at parts
+    cases op <;> first
+      | exact congrArg verdict (value ignores)
+      | simp only [margin, value ignores, value parts.1, value parts.2, first parts.1,
+          second parts.2]
+  | select condition a b first second third =>
+    simp only [ignoresLength, Bool.and_eq_true] at ignores
+    simp only [margin, first ignores.1.1, second ignores.1.2, third ignores.2]
+
 /-- A rule that a strain may state ignores that length. -/
 def ruleIgnoresLength {names : Vocabulary} (rule : Option (Rule names)) : Bool :=
   rule.all Expression.ignoresLength
@@ -75,16 +98,17 @@ def Distribution.isNear (length : Distribution) (l radius : ℚ) (adds : Bool) :
   | ⟨.uniform lower _, _, _⟩ => adds || decide (l - 2 * radius ≤ lower)
   | _ => false
 
-/-- **The cells of the strain divide at drawn lengths**, and meet no other condition. No rule reads
-the length that was drawn. -/
+/-- **The cells of the strain divide at drawn lengths**, and meet no other condition but one on
+which they die. No rule reads the length that was drawn. -/
 def Document.Strain.drawsLengths {names : Vocabulary} (strain : Strain names)
     (range : Range names) : Bool :=
   strain.divisionLength.all (fun length =>
       length.isEven (range.leastRadius, range.greatestRadius) strain.addsLength &&
         strain.founders.all fun founder =>
           length.isNear founder.length range.leastRadius strain.addsLength) &&
-    strain.divisionCondition.isNone && strain.death.isNone && strain.transitions.isEmpty &&
-    decide (∀ m, (strain.shedding m).isNone) && strain.shares.isEmpty && !strain.anchors &&
+    strain.divisionCondition.isNone && ruleIgnoresLength strain.death &&
+    strain.transitions.isEmpty && decide (∀ m, (strain.shedding m).isNone) &&
+    strain.shares.isEmpty && !strain.anchors &&
     decide (strain.divisionAxis ≠ .across) && decide (strain.jointStrength = 0) &&
     ruleIgnoresLength strain.growth && ruleIgnoresLength strain.swimming &&
     ruleIgnoresLength strain.tumbling &&
@@ -96,10 +120,14 @@ def Document.Strain.drawsLengths {names : Vocabulary} (strain : Strain names)
 namespace Model
 
 /-- **All cells of the document divide at drawn lengths**, and nothing else happens to them on a
-condition. -/
+condition but that they die. -/
 def drawsLengths (model : Model) : Bool :=
   decide (model.environment.adhesion.strength = 0) &&
     decide (∀ s, (model.strain s).drawsLengths (model.rangeOf s))
+
+/-- **No cell of the document dies** on a condition. -/
+def neverDies (model : Model) : Bool :=
+  decide (∀ s, (model.strain s).death.isNone)
 
 variable {model : Model}
 
@@ -118,6 +146,14 @@ theorem drawsLengths_within (cap : ℚ≥0) :
   | false => rw [within_eq_self _ divides, within_eq_self _ divides]
   | true => rw [within_eq_capped _ divides, within_eq_capped _ divides, drawsLengths_capped cap 0]
 
+/-- With a cap a document has the same deaths. -/
+theorem neverDies_within (cap : ℚ≥0) : (model.within cap).neverDies = model.neverDies := by
+  cases divides : model.dividesInTime with
+  | false => rw [within_eq_self _ divides]
+  | true =>
+    rw [within_eq_capped _ divides]
+    rfl
+
 /-- **What such a strain states.** -/
 structure DrawsLengths (model : Model) (s : Fin model.names.strains) : Prop where
   /-- the length at which a cell divides is drawn from between two numbers -/
@@ -130,8 +166,8 @@ structure DrawsLengths (model : Model) (s : Fin model.names.strains) : Prop wher
           (founder.length : ℚ) - 2 * (model.rangeOf s).leastRadius ≤ lower
   /-- its cells divide on no condition -/
   divisionCondition : (model.strain s).divisionCondition = none
-  /-- they do not die -/
-  death : (model.strain s).death = none
+  /-- the condition on which they die ignores the length that was drawn -/
+  death : ruleIgnoresLength (model.strain s).death
   /-- they do not change their strain -/
   transitions : (model.strain s).transitions = []
   /-- they shed nothing -/

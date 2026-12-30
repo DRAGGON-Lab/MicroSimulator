@@ -113,7 +113,8 @@ documents whose cells only grow and divide, for all ends but countably many. For
 convergence holds with nothing asked of the histories, `growingCellsAreComputed`. `Drawn` says the
 same of documents whose cells divide at drawn lengths, `drawnLengthsAreComputed`. Their cells may
 push on each other, and nothing is asked of the end, but the start is the colony that the document
-founds.
+founds. If the cells die on a condition as well, it is asked that they go past it and do not just
+touch it, `dyingCellsAreComputed`.
 
 The errors of the solves are among those that have to go to zero. `Tested` shows that a tolerance on
 each solve of the flow is enough for this, on every fine grid, `Model.exists_tested_le`. `Rounding`

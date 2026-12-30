@@ -6,17 +6,18 @@ public import MicroSimulator.WellPosedness.Continuity.Crossing /- excessOf_congr
 /-!
 # Colonies whose cells divide at drawn lengths
 
-In a document that `Model.drawsLengths` recognizes, a cell meets one condition at most, that she is
-as long as the length drawn for her, `marginOf_neg_of_drawn`. The states that such a colony can come
-to are described by `IsSimple`. No cell is linked or hangs by a joint, none has waited for an event
-that never comes, and the length at which each divides is one that could be drawn and leaves room
-for two daughters. The names matter as well. A cell is named after a founder or as the daughter of
-another, and no cell of the colony descends from another, so a name that is gone never comes back.
+In a document that `Model.drawsLengths` recognizes, a cell meets two conditions at most, that she
+is as long as the length drawn for her and the one on which she dies, `marginOf_neg_of_drawn`. The
+states that such a colony can come to are described by `IsSimple`. No cell is linked or hangs by a
+joint, none has waited for an event that never comes, and the length at which each divides is one
+that could be drawn and leaves room for two daughters. The names matter as well. A cell is named
+after a founder or as the daughter of another, and no cell of the colony descends from another, so a
+name that is gone never comes back.
 
-A colony stays such a one while time passes, `IsSimple.advance`. An event leaves two daughters or a
-cell after a random event, `look_leave_cases`, and the colony is such a one again,
-`IsSimple.leave`, if no cell is too long, `HasShortDaughters`. Then a daughter is shorter than where
-she divides, `daughter_short`, so an event does not set off another at once.
+A colony stays such a one while time passes, `IsSimple.advance`. An event leaves nothing of a cell
+that dies, two daughters, or the cell after a random event, `look_leave_cases`, and the colony is
+such a one again, `IsSimple.leave`, if no cell is too long, `HasShortDaughters`. Then a daughter is
+shorter than where she divides, `daughter_short`, so an event does not set off a division at once.
 -/
 
 @[expose] public section
@@ -71,9 +72,9 @@ section Margins
 variable (drawn : model.drawsLengths) (simple : IsSimple limits state)
 include drawn simple
 
-/-- **Such a cell meets one condition at most**, that on her length. -/
+/-- **Such a cell meets two conditions at most**, that on her length and that on which she dies. -/
 theorem marginOf_neg_of_drawn (name : Name) {kind : model.Condition}
-    (other : kind ≠ .divisionLength) : marginOf state name kind < 0 := by
+    (other : kind ≠ .divisionLength) (stays : kind ≠ .death) : marginOf state name kind < 0 := by
   by_cases here : name ∈ state.alive
   swap
   · simp [marginOf, here]
@@ -91,11 +92,7 @@ theorem marginOf_neg_of_drawn (name : Name) {kind : model.Condition}
       (model.strain (state.cell ⟨name, here⟩).mark.strain).divisionCondition < 0
     rw [fact.divisionCondition]
     simp [Strain.marginOf]
-  | death =>
-    change (model.strain (state.cell ⟨name, here⟩).mark.strain).marginOf _
-      (model.strain (state.cell ⟨name, here⟩).mark.strain).death < 0
-    rw [fact.death]
-    simp [Strain.marginOf]
+  | death => exact absurd rfl stays
   | change k =>
     change (model.strain (state.cell ⟨name, here⟩).mark.strain).marginOf _
       ((model.strain (state.cell ⟨name, here⟩).mark.strain).changeCondition k) < 0
@@ -148,9 +145,9 @@ theorem hasShortDaughters_of_below
 
 /-- A cell becomes nothing else before she divides. -/
 theorem becoming_of_drawn (i : state.alive) : becoming state i = state.cell i :=
-  becoming_of_not (fun _ => marginOf_neg_of_drawn drawn simple i (by simp))
-    (marginOf_neg_of_drawn drawn simple i (by simp))
-    fun _ => marginOf_neg_of_drawn drawn simple i (by simp)
+  becoming_of_not (fun _ => marginOf_neg_of_drawn drawn simple i (by simp) (by simp))
+    (marginOf_neg_of_drawn drawn simple i (by simp) (by simp))
+    fun _ => marginOf_neg_of_drawn drawn simple i (by simp) (by simp)
 
 end Margins
 
@@ -162,10 +159,12 @@ variable (drawn : model.drawsLengths) (simple : IsSimple limits state)
 include drawn simple
 
 open Classical in
-/-- **What an event leaves**: two daughters, or the cell after a random event, and nothing else is
-other than it was. -/
+/-- **What an event leaves**: nothing of a cell that dies, two daughters, or the cell after a random
+event, and nothing else is other than it was. -/
 theorem look_leave_cases {name : Name} (due : IsDueTo draws state name) :
-    (∃ room, 0 ≤ marginOf state name .divisionLength ∧ ∀ other,
+    (0 ≤ marginOf state name .death ∧ ∀ other, look (leave draws state name) other =
+      if other = name then none else look state other) ∨
+    (marginOf state name .death < 0 ∧ ∃ room, 0 ≤ marginOf state name .divisionLength ∧ ∀ other,
       look (leave draws state name) other =
         if other = Name.daughter name false then
           some ((model.strain (state.cell ⟨name, due.mem⟩).mark.strain).daughter
@@ -174,16 +173,20 @@ theorem look_leave_cases {name : Name} (due : IsDueTo draws state name) :
           some ((model.strain (state.cell ⟨name, due.mem⟩).mark.strain).daughter
             (draws.ofDivision name) (state.cell ⟨name, due.mem⟩) name room true)
         else if other = name then none else look state other) ∨
-    (marginOf state name .divisionLength < 0 ∧ ∃ sort,
+    (marginOf state name .death < 0 ∧ marginOf state name .divisionLength < 0 ∧ ∃ sort,
       sortOf (fun sort => 0 ≤ excessOf draws state name (.inr sort)) = some sort ∧
       0 ≤ excessOf draws state name (.inr sort) ∧ ∀ other,
         look (leave draws state name) other =
           if other = name then some (struckOf draws state ⟨name, due.mem⟩ sort)
           else look state other) := by
-  have lives := marginOf_neg_of_drawn drawn simple name (kind := .death) (by simp)
+  rcases le_or_gt 0 (marginOf state name .death) with dies | lives
+  · refine .inl ⟨dies, fun other => ?_⟩
+    rw [show leave draws state name = _ from leave_of_dies (i := ⟨name, due.mem⟩) draws dies]
+    exact look_remove ⟨name, due.mem⟩ other
+  refine .inr ?_
   rcases le_or_gt 0 (marginOf state name .divisionLength) with past | before
   · have room := room_of_margin (i := ⟨name, due.mem⟩) (kind := .divisionLength) trivial past
-    refine .inl ⟨room, past, fun other => ?_⟩
+    refine .inl ⟨lives, room, past, fun other => ?_⟩
     refine (look_leave_of_divides (draws := draws) (i := ⟨name, due.mem⟩) lives
       (kind := .divisionLength) trivial past other).trans ?_
     have same := becoming_of_drawn drawn simple ⟨name, due.mem⟩
@@ -196,7 +199,9 @@ theorem look_leave_cases {name : Name} (due : IsDueTo draws state name) :
     rw [← daughters, ← daughters]
   · have stays (kind : model.Condition) : marginOf state name kind < 0 := by
       by_cases same : kind = .divisionLength
-      exacts [same ▸ before, marginOf_neg_of_drawn drawn simple name same]
+      · exact same ▸ before
+      by_cases dies : kind = .death
+      exacts [dies ▸ lives, marginOf_neg_of_drawn drawn simple name same dies]
     obtain ⟨sort, happens⟩ := due.exists_sortOf stays
     have past : 0 ≤ excessOf draws state name (.inr sort) := by
       obtain ⟨other, eq, past⟩ := exists_sortOf
@@ -204,7 +209,7 @@ theorem look_leave_cases {name : Name} (due : IsDueTo draws state name) :
           obtain ⟨kind | sort, past⟩ := due
           exacts [absurd past (not_le.mpr (stays kind)), ⟨sort, past⟩])
       exact Option.some.inj (eq.symm.trans happens) ▸ past
-    refine .inr ⟨before, sort, happens, past, fun other => ?_⟩
+    refine .inr ⟨lives, before, sort, happens, past, fun other => ?_⟩
     rw [show leave draws state name = _ from
       leave_of_sortOf (i := ⟨name, due.mem⟩) draws stays happens, look_chanceOf]
     have none : bornOf draws state ⟨name, due.mem⟩ sort = none := by
@@ -371,7 +376,22 @@ theorem IsSimple.leave (wait_pos : ∀ event, 0 < (draws event).1) {name : Name}
   have name_ne : name ≠ [] := by
     rcases simple.named name due.mem with ⟨n, rfl⟩ | ⟨parent, -, second, rfl⟩ <;>
       simp [Name.daughter]
-  rcases look_leave_cases drawn simple due with ⟨room, past, found⟩ | ⟨-, sort, -, past, found⟩
+  rcases look_leave_cases drawn simple due with
+    ⟨-, found⟩ | ⟨-, room, past, found⟩ | ⟨-, -, sort, -, past, found⟩
+  · have old (j) (alive : j ∈ (Model.leave draws state name).alive) : j ∈ state.alive := by
+      have here := (look_of_mem alive).symm.trans (found j)
+      split_ifs at here
+      exact mem_of_look here.symm
+    have cell_of (j : (Model.leave draws state name).alive) :
+        ∃ i : state.alive, (Model.leave draws state name).cell j = state.cell i := by
+      have here := (look_of_mem j.2).symm.trans (found j)
+      split_ifs at here
+      exact ⟨⟨j, old j j.2⟩, Option.some.inj (here.trans (look_of_mem (old j j.2)))⟩
+    refine ⟨inRange.leave due, fun j alive => simple.named j (old j alive),
+      fun i i_mem j j_mem => simple.apart i (old i i_mem) j (old j j_mem),
+      fun j up => ?_, fun j other idle => ?_, fun j => ?_, fun j => ?_⟩
+    all_goals obtain ⟨i, eq⟩ := cell_of j; rw [eq]
+    exacts [simple.unlinked i up, simple.idle i other idle, simple.free i, simple.lengths i]
   · have cases_of (j) (alive : j ∈ (Model.leave draws state name).alive) :
         (∃ second, j = Name.daughter name second) ∨ (j ≠ name ∧ j ∈ state.alive) := by
       have here := (look_of_mem alive).symm.trans (found j)
@@ -485,7 +505,14 @@ theorem HasShortDaughters.leave {name : Name} (due : IsDueTo draws state name)
   classical
   intro j length divides lower upper even adds
   have here := look_of_mem j.2
-  rcases look_leave_cases drawn simple due with ⟨room, past, found⟩ | ⟨-, sort, -, -, found⟩
+  rcases look_leave_cases drawn simple due with
+    ⟨-, found⟩ | ⟨-, room, past, found⟩ | ⟨-, -, sort, -, -, found⟩
+  · rw [found] at here
+    split_ifs at here
+    have old := mem_of_look here
+    have eq := Option.some.inj (here.symm.trans (look_of_mem old))
+    rw [eq] at divides adds ⊢
+    exact short ⟨j, old⟩ length divides lower upper even adds
   · have daughter (second) (eq : (Model.leave draws state name).cell j =
         (model.strain (state.cell ⟨name, due.mem⟩).mark.strain).daughter
           (draws.ofDivision name) (state.cell ⟨name, due.mem⟩) name room second) :

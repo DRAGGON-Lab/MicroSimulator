@@ -311,7 +311,19 @@ include drawn simple due
 theorem IsSpent.leave {key : Key model} (spent : IsSpent state key) :
     IsSpent (Model.leave draws state name) key := by
   classical
-  rcases look_leave_cases drawn simple due with ⟨room, -, found⟩ | ⟨-, sort, -, -, found⟩
+  rcases look_leave_cases drawn simple due with
+    ⟨-, found⟩ | ⟨-, room, -, found⟩ | ⟨-, -, sort, -, -, found⟩
+  · rcases spent with gone | ⟨sort, count, eq, cell, here, more⟩
+    · refine .inl fun i alive before => ?_
+      have here := (look_of_mem alive).symm.trans (found i)
+      split_ifs at here
+      exact gone i (mem_of_look here.symm) before
+    by_cases own : key.1 = name
+    · refine .inl fun i alive before => ?_
+      have here := (look_of_mem alive).symm.trans (found i)
+      split_ifs at here with other
+      exact other (simple.apart i (mem_of_look here.symm) name due.mem (own ▸ before))
+    · exact .inr ⟨sort, count, eq, cell, (found key.1).trans ((ite_eq_right own).trans here), more⟩
   · have old (gone : ∀ i ∈ state.alive, ¬ i <+: key.1) :
         ∀ i ∈ (Model.leave draws state name).alive, ¬ i <+: key.1 := by
       intro i alive before
@@ -355,12 +367,17 @@ theorem IsSpent.leave {key : Key model} (spent : IsSpent state key) :
       exacts [sorts ▸ more.trans (Nat.lt_succ_self _), more]
     · exact .inr ⟨sort', count, eq, cell, (found key.1).trans ((ite_eq_right own).trans here), more⟩
 
-/-- **A cell that divides has spent her length.** -/
+/-- **A cell that is as long as where she divides has spent her length**, whether she divides or
+dies. -/
 theorem isSpent_of_divides (reached : 0 ≤ past draws state (name, none)) :
     IsSpent (Model.leave draws state name) (name, none) := by
   classical
   rw [past_division drawn simple] at reached
-  rcases look_leave_cases drawn simple due with ⟨room, -, found⟩ | ⟨before, -⟩
+  rcases look_leave_cases drawn simple due with ⟨-, found⟩ | ⟨-, room, -, found⟩ | ⟨-, before, -⟩
+  · refine .inl fun i alive (before : i <+: name) => ?_
+    have here := (look_of_mem alive).symm.trans (found i)
+    split_ifs at here with other
+    exact other (simple.apart i (mem_of_look here.symm) name due.mem before)
   swap
   · exact absurd reached (not_le.mpr before)
   refine .inl fun i alive (before : i <+: name) => ?_
@@ -372,12 +389,14 @@ theorem isSpent_of_divides (reached : 0 ≤ past draws state (name, none)) :
     simp [second, Name.daughter] at this
   · exact other (simple.apart i (mem_of_look here.symm) name due.mem before)
 
-/-- **The event that comes is spent then**, where it is the only one. -/
-theorem isSpent_leave {key : Key model} (only : ∀ other, 0 ≤ past draws state other → other = key) :
+/-- **The event that comes is spent then**, where it is the only one and no death. -/
+theorem isSpent_leave (lives : marginOf state name .death < 0) {key : Key model}
+    (only : ∀ other, 0 ≤ past draws state other → other = key) :
     IsSpent (Model.leave draws state name) key := by
   classical
   rcases look_leave_cases drawn simple due with
-    ⟨room, reached, found⟩ | ⟨-, sort, -, reached, found⟩
+    ⟨dies, -⟩ | ⟨-, room, reached, found⟩ | ⟨-, -, sort, -, reached, found⟩
+  · exact absurd dies (not_le.mpr lives)
   · have reached := reached.trans_eq (past_division (draws := draws) drawn simple name).symm
     exact only _ reached ▸ isSpent_of_divides drawn simple due reached
   · obtain rfl := only (name, some (sort, (state.cell ⟨name, due.mem⟩).chances sort))
@@ -386,7 +405,7 @@ theorem isSpent_leave {key : Key model} (only : ∀ other, 0 ≤ past draws stat
     rw [chances_struckOf, ite_eq_left rfl]
     exact Nat.lt_succ_self _
 
-/-- **An event makes no other due**: what a cell is past after it she was past before, by as
+/-- **An event brings no level closer**: what a cell is past after it she was past before, by as
 much. -/
 theorem past_of_leave (wait_pos : ∀ event, 0 < (draws event).1)
     (short : HasShortDaughters state) {key : Key model}
@@ -400,7 +419,12 @@ theorem past_of_leave (wait_pos : ∀ event, 0 < (draws event).1)
   have awaits := awaits_of_past after
   have value : past draws (Model.leave draws state name) (other, event) = _ := ite_eq_left awaits
   rw [value] at after
-  rcases look_leave_cases drawn simple due with ⟨room, reached, found⟩ | ⟨-, sort, -, -, found⟩
+  rcases look_leave_cases drawn simple due with
+    ⟨-, found⟩ | ⟨-, room, reached, found⟩ | ⟨-, -, sort, -, -, found⟩
+  · have here := found other
+    split_ifs at here
+    · obtain _ | ⟨sort, count⟩ := event <;> simp [Awaits, here] at awaits
+    · exact congr here
   · have divides : ∃ length, (model.strain
         (state.cell ⟨name, due.mem⟩).mark.strain).divisionLength = some length := by
       refine Option.ne_none_iff_exists'.mp fun none => ?_

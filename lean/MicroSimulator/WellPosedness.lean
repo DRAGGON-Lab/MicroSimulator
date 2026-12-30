@@ -123,13 +123,14 @@ well-posed because those with a cap are.
 
 **Clean histories.** The fourth step asks for a history that crosses its events cleanly, and so do
 the theorems on convergence. `Clean` proves that almost all histories are such where the cells
-divide at lengths that are drawn, also where they push on each other. A number that is drawn for an
-event decides nothing until the event comes, so the history can be told again with another one.
-`Relength` shows that the equations do not feel it, `Simple` describes the colonies in question, and
-`Twins` that two which differ in one number take the same events. `Courses` proves that how far a
-cell has come has a derivative. `Replay` concludes that an event goes wrong for a set of numbers of
-measure zero, `Path` that a history in which none does is clean, and `Almost` that this is so for
-almost all founders, `Founders`, and draws, `Model.ae_path`.
+divide at lengths that are drawn, also where they push on each other. If they die on a condition, it
+has to be known that they go past it, `Model.DiesCleanly`. A number that is drawn for an event
+decides nothing until the event comes, so the history can be told again with another one. `Relength`
+shows that the equations do not feel it, `Simple` describes the colonies in question, and `Twins`
+that two which differ in one number take the same events. `Courses` proves that how far a cell has
+come has a derivative. `Replay` concludes that an event goes wrong for a set of numbers of measure
+zero, `Path` that a history in which none does is clean if its deaths are, and `Almost` that this is
+so for almost all founders, `Founders`, and draws, `Model.ae_path`.
 
 The validation accepts the features that `Model.isCovered` lists, and to widen that list is the work
 that is left.

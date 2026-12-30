@@ -9,7 +9,8 @@ Every event of a colony has a number that was drawn for it alone. For the divisi
 the length at which she divides, and for a random event it is how long she has to wait. The cell is
 on the way to the event, `Awaits`. She has come so far, which is her length or how long she has
 waited, `course`, and the event comes when this reaches the number, `threshold`. The difference is
-`past`, and an event is due where it is not negative, `isDueTo_iff_past`.
+`past`, and such an event is due where it is not negative, `isDueTo_iff_past`. The one other thing
+that can come to a cell is her death, on a condition that the document states.
 
 Change that number for one event and leave all else as it is. The draws of the two colonies are then
 `Twins`. All other events are as far off in one as in the other, `past_relength`. When one of those
@@ -90,19 +91,23 @@ theorem past_chance (i : state.alive) (sort : model.names.Chance) :
   simp [past, Awaits, look_of_mem i.2, course, threshold]
   rfl
 
-/-- **An event is due where a cell is at a level that was drawn.** -/
+/-- **An event is due where a cell is to die or is at a level that was drawn.** -/
 theorem isDueTo_iff_past {name : Name} :
-    IsDueTo draws state name ↔ ∃ event, 0 ≤ past draws state (name, event) := by
+    IsDueTo draws state name ↔ 0 ≤ marginOf state name .death ∨
+      ∃ event, 0 ≤ past draws state (name, event) := by
   constructor
   · intro due
     have here := due.mem
     obtain ⟨kind | sort, reached⟩ := due
     · by_cases same : kind = .divisionLength
       · subst same
-        exact ⟨none, reached.trans_eq (past_division drawn simple name).symm⟩
-      · exact absurd reached (not_le.mpr (marginOf_neg_of_drawn drawn simple name same))
-    · exact ⟨_, reached.trans_eq (past_chance ⟨name, here⟩ sort).symm⟩
-  · rintro ⟨event, reached⟩
+        exact .inr ⟨none, reached.trans_eq (past_division drawn simple name).symm⟩
+      by_cases dies : kind = .death
+      · exact .inl (dies ▸ reached)
+      · exact absurd reached (not_le.mpr (marginOf_neg_of_drawn drawn simple name same dies))
+    · exact .inr ⟨_, reached.trans_eq (past_chance ⟨name, here⟩ sort).symm⟩
+  · rintro (dies | ⟨event, reached⟩)
+    · exact ⟨.inl .death, dies⟩
     match event with
     | none => exact ⟨.inl .divisionLength, reached.trans_eq (past_division drawn simple name)⟩
     | some (sort, count) =>
@@ -261,6 +266,7 @@ theorem leave_twins (drawn : model.drawsLengths) (simple : IsSimple limits state
     rw [← past_division drawn simple' (draws := draws'), ← past_division drawn simple
       (draws := draws)]
     exact alike none
+  have dying := marginOf_death_relength drawn f state name
   refine eq_of_look ?_ ?_ fun other => ?_
   · rw [leave_t]
     exact (leave_t (state := state) (name := name) draws).symm
@@ -268,8 +274,14 @@ theorem leave_twins (drawn : model.drawsLengths) (simple : IsSimple limits state
     exact (leave_c (draws := draws) (state := state) (name := name)).symm
   rw [look_relength]
   rcases look_leave_cases drawn simple due with
-    ⟨room, reached, found⟩ | ⟨short, sort, one, -, found⟩
-  · rcases look_leave_cases drawn simple' due' with ⟨room', -, found'⟩ | ⟨short', -⟩
+    ⟨dies, found⟩ | ⟨lives, room, reached, found⟩ | ⟨lives, short, sort, one, -, found⟩
+  · rcases look_leave_cases drawn simple' due' with ⟨-, found'⟩ | ⟨lives', -⟩ | ⟨lives', -⟩
+    · rw [found, found', look_relength]
+      split_ifs <;> rfl
+    all_goals exact absurd (dies.trans_eq dying.symm) (not_le.mpr lives')
+  · rcases look_leave_cases drawn simple' due' with
+      ⟨dies', -⟩ | ⟨-, room', -, found'⟩ | ⟨-, short', -⟩
+    · exact absurd (dies'.trans_eq dying) (not_le.mpr lives)
     swap
     · exact absurd (division.mpr reached) (not_le.mpr short')
     rw [found, found', look_relength]
@@ -281,7 +293,8 @@ theorem leave_twins (drawn : model.drawsLengths) (simple : IsSimple limits state
     · rfl
     · rfl
   · rcases look_leave_cases drawn simple' due' with
-      ⟨-, reached', -⟩ | ⟨-, sort', one', -, found'⟩
+      ⟨dies', -⟩ | ⟨-, -, reached', -⟩ | ⟨-, -, sort', one', -, found'⟩
+    · exact absurd (dies'.trans_eq dying) (not_le.mpr lives)
     · exact absurd (division.mp reached') (not_le.mpr short)
     have same : sort' = sort := by
       refine Option.some.inj (one'.symm.trans (Eq.trans (congrArg sortOf ?_) one))

@@ -21,8 +21,8 @@ of these, as there are of steps. So almost surely nothing goes wrong for any of 
 `ae_not_goesWrong`. And almost surely no founder is just as long as where it divides,
 `ae_past_ne_zero`.
 
-It follows that almost all histories are clean, for almost all `v` and any numbers `u` that are
-drawn for the founders besides, `ae_path`.
+It follows that almost all histories whose deaths are clean, `DiesCleanly`, are clean altogether,
+for almost all `v` and any numbers `u` that are drawn for the founders besides, `ae_path`.
 -/
 
 @[expose] public section
@@ -70,15 +70,12 @@ theorem atNext_mem (ω : Ω) : atNext (draws ω) (state ω) ∈ statesInRange li
   obtain ⟨_, inRange⟩ := mem ω
   exact inRange.advance sound covered (Real.sInf_nonneg fun _ due => due.1)
 
-omit covered in
-/-- It is measurable whether nothing is due. -/
+omit sound covered mem in
+/-- It is measurable whether no cell is at a level. -/
 theorem measurableSet_isQuiet : MeasurableSet {ω | IsQuiet (draws ω) (state ω)} := by
-  have : {ω | IsQuiet (draws ω) (state ω)} =
-      ⋂ name, {ω | IsDueTo (draws ω) (state ω) name}ᶜ := by
-    ext ω
-    simp [IsQuiet]
-  exact this ▸ .iInter fun name =>
-    (measurableSet_isDueTo sound random_draws random mem name).compl
+  simp only [IsQuiet, ofPred_forall]
+  exact .iInter fun key => measurableSet_lt (measurable_past random_draws random key)
+    measurable_const
 
 /-- It is measurable whether the next event is another. -/
 theorem measurableSet_holds (key : Key model) :
@@ -112,7 +109,12 @@ theorem measurableSet_isClean (key : Key model) :
   have early : MeasurableSet {ω | (state ω).t + firstTime (draws ω) (state ω) < T} :=
     measurableSet_lt ((State.continuous_t.comp_stronglyMeasurable random).measurable.add
       (measurable_firstTime sound covered random_draws random mem)) measurable_const
-  exact steep.inter (alone.inter early)
+  have lives : MeasurableSet
+      {ω | ∀ name, marginOf (atNext (draws ω) (state ω)) name .death < 0} := by
+    simp only [ofPred_forall, ← not_le]
+    exact .iInter fun name =>
+      (measurableSet_excess sound random_draws next next_mem name (.inl .death)).compl
+  exact steep.inter (alone.inter (lives.inter early))
 
 end State
 
@@ -135,7 +137,7 @@ theorem measurableSet_goesWrong (n : ℕ) (key : Key model) :
     simp only [ofPred_forall]
     exact .iInter fun event => measurableSet_lt measurable_const
       ((measurable_pi_apply event).comp random_draws).fst
-  have quiet := measurableSet_isQuiet sound random_draws (steps n) (within n)
+  have quiet := measurableSet_isQuiet random_draws (steps n)
   have holds : MeasurableSet
       {ω | ∀ k < n, Holds T (draws ω) (afterSteps T (draws ω) (start ω) k) key} := by
     simp only [ofPred_forall]
@@ -393,23 +395,23 @@ theorem ae_past_ne_zero (u : ℕ → ℕ → unitInterval) :
   obtain ⟨m, -, rfl⟩ := Finset.mem_image.mp (mem_of_look found)
   exact one m zero
 
-/-- **Almost all histories of founders whose lengths are drawn are clean**, whatever other numbers
-`u` are drawn for the founders. -/
+/-- **Almost all histories of founders whose lengths are drawn are clean if their deaths are**,
+whatever other numbers `u` are drawn for the founders. -/
 theorem ae_path (u : ℕ → ℕ → unitInterval) (T_pos : 0 < T) :
     ∀ᵐ v ∂Measure.infinitePi fun _ : ℕ => (volume : Measure unitInterval),
       ∀ outcome : Draws model.names.Chance → model.State,
         (∀ᵐ draws ∂Draws.law, model.coupled.Reaches draws (model.founding (withFirst u v)) T
           (outcome draws)) →
-        ∀ᵐ draws ∂Draws.law, ∃ N,
+        ∀ᵐ draws ∂Draws.law, DiesCleanly T draws (model.founding (withFirst u v)) → ∃ N,
           Path draws T True (model.founding (withFirst u v)) N (outcome draws) := by
   obtain ⟨limits, inRange⟩ := exists_inRange_founding sound u
   filter_upwards [ae_not_goesWrong drawn sound covered u T_pos.le, ae_past_ne_zero drawn u]
     with v right off outcome reaches
   obtain ⟨simple, short, waits⟩ := isSimple_founding drawn sound (withFirst u v) (inRange v)
   filter_upwards [right, reaches, Draws.ae_isEndless] with draws right ⟨N, stretch, history, ends⟩
-    endless
+    endless deaths
   exact ⟨N, ends ▸ exists_path_of_not_goesWrong drawn sound covered endless.wait_pos simple short
-    ⟨off draws, waits draws endless.wait_pos⟩ T_pos
+    ⟨off draws, waits draws endless.wait_pos, fun name _ => deaths.starts name⟩ T_pos deaths
       (Path.of_isHistory sound covered (inRange v) history (clean := False) nofun) right⟩
 
 end Redraw
