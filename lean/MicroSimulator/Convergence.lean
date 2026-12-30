@@ -36,6 +36,7 @@ public import MicroSimulator.Convergence.Method
 public import MicroSimulator.Convergence.Made
 public import MicroSimulator.Convergence.GridStep
 public import MicroSimulator.Convergence.GridMethod
+public import MicroSimulator.Convergence.Meshes
 public import MicroSimulator.Convergence.Clean
 public import MicroSimulator.Convergence.Drawn
 
@@ -103,7 +104,9 @@ event to event. It shows that the solves are good, that the method ends, on ever
 steps that are short beside it, and that wherever it ends is near the model. This holds for every
 document that passes the check, `everyValidModelIsComputedOnGrids`. All of this is about grids that
 fill the device up to its walls, as those of a run do, `Model.IsRunBy`. They may follow a round body
-by stairs.
+by stairs. `Meshes` finds such grids for every document that passes the check, as fine as desired,
+`Model.exists_isMesh_le`. So the method ends as near as desired to what the model reaches,
+`everyValidModelIsReachedOnGrids`.
 
 All of these theorems ask that almost all histories of the document be clean. `Clean` proves it of
 documents whose cells only grow and divide, for all ends but countably many. For them the
