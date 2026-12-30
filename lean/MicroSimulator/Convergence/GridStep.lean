@@ -18,12 +18,13 @@ volume, `Grip.exists_tested`. Where the fluid slips between two plates, the grid
 depth: a site has one depth, and this can be near that of the device only if the depth hardly
 changes within a site. The contacts of a step have an answer whatever its length,
 `Model.exists_isStep`. The signals pass between the sites by the flow and by diffusivities that both
-sites of a side agree on, so there is a transport grid, `TransportGrid.exists_isLaid`, and sweeps of
-the upwind scheme solve its step to any tolerance that is positive, `TransportGrid.exists_isSwept`.
+sites of a side agree on, so there is a transport grid, `TransportGrid.exists_isLaid`, and sweeps
+solve its step to any tolerance that is positive, `IsLaid.exists_isSwept`.
 
-One thing is asked of the step. It may take no more than half of what a reservoir holds. How much
-that is depends on how fast the flow passes the ports. On one mesh the velocities of all tested
-flows have a bound, if the cells drag and push by no more than some `A`,
+Two things are asked of the step. It may take no more than half of what a reservoir holds. And the
+flow may carry no more than a tenth of a site's volume through its sides, or the sweeps of the
+limited scheme may not settle. Both depend on how fast the flow is. On one mesh the velocities of
+all tested flows have a bound, if the cells drag and push by no more than some `A`,
 `Grip.exists_tested_velocity_le`. So on every fine mesh there is a length below which every step is
 short enough, `Model.exists_isBriefOn`.
 -/
@@ -37,7 +38,7 @@ namespace MicroSimulator.Model
 
 open Document
 
-variable {model : Model} {start : model.State} {g : FluidGrid ℝ} {o : ℝ³}
+variable {model : Model} {start : model.State} {g : FluidGrid ℝ} {rule : FaceRule} {o : ℝ³}
   {behind : g.FluidSite → Direction → Behind g.FluidSite ℕ}
 
 /-- **A grid is a mesh of the device of a model**: it fills the device, with walls at most `H` apart
@@ -84,7 +85,8 @@ theorem exists_isMesh {H : ℝ} (h_pos : ∀ a, 0 < g.h a) {P : ℕ → ℝ} {he
     Lattice.behind_eq_site.mpr (Lattice.shift_symm.mp (Lattice.behind_eq_site.mp there))⟩
 
 /-- **A step is short beside a grid** if no flow that passes the tests of a solve, with drags and
-pushes of at most `A`, moves more than half of what a reservoir holds. -/
+pushes of at most `A`, moves more than half of what a reservoir holds, or more than a tenth of a
+site through its sides. -/
 def IsBriefOn (model : Model) (g : FluidGrid ℝ) (o : ℝ³)
     (behind : g.FluidSite → Direction → Behind g.FluidSite ℕ) (A δ Δt : ℝ) : Prop :=
   ∀ {now : model.Statement} {P : ℕ → ℝ} {held U : g.shape.Face → ℝ}
@@ -94,11 +96,12 @@ def IsBriefOn (model : Model) (g : FluidGrid ℝ) (o : ℝ³)
       g.IsTested model.grip o model.device model.stating
         (((model.environment.viscosity : ℚ) : ℝ)⁻¹ • heldAt now.1) (broughtAt now.1)
           drag push held δ P U Q → g.D *ᵥ U = 0 →
-        ∀ k (D : g.FluidSite → Direction → ℝ), (∀ i s, D i s ≤ model.coupled.D k) →
+        (∀ k (D : g.FluidSite → Direction → ℝ), (∀ i s, D i s ≤ model.coupled.D k) →
           ∀ j ∈ model.device.reservoirs.held,
             Δt * ((∏ a, g.h a) * ∑ t ∈ sidesOnto model.device.reservoirs.behind behind j,
               (D t.1 t.2 / g.h t.2.1 ^ 2 + max (-g.sideVelocity U t.1 t.2) 0 / g.h t.2.1)) ≤
-                model.device.reservoirs.size j / 2
+                model.device.reservoirs.size j / 2) ∧
+        ∀ i, Δt * ∑ d, |g.sideVelocity U i d| / g.h d.1 ≤ 1 / 10
 
 /-- What is short beside a grid for some cells is so for cells that drag and push less. -/
 theorem IsBriefOn.mono {A A' δ Δt : ℝ} (short : IsBriefOn model g o behind A δ Δt) (le : A' ≤ A) :
@@ -144,25 +147,37 @@ theorem exists_isBriefOn (sound : model.isSound) (covered : model.isCovered)
     · obtain ⟨j, j_mem, least⟩ := Finset.exists_min_image _
         (fun j => (model.device.reservoirs.size j : ℝ)) some
       exact ⟨_, NNReal.coe_pos.mpr (model.device.reservoirs.size_pos j j_mem), least⟩
-  refine ⟨s / (2 * (most + 1)), by positivity, fun Δt Δt_pos Δt_le δ δ_nonneg δ_le =>
-    fun {now P held U drag Q push} now_mem laid kept tested still k D D_le j j_mem => ?_⟩
+  have across : 0 ≤ ∑ d : Direction, Y / g.h d.1 :=
+    Finset.sum_nonneg fun d _ => div_nonneg Y_nonneg (h_pos _).le
+  refine ⟨min (s / (2 * (most + 1))) (1 / (10 * (∑ d : Direction, Y / g.h d.1 + 1))),
+    by positivity, fun Δt Δt_pos Δt_le δ δ_nonneg δ_le =>
+      fun {now P held U drag Q push} now_mem laid kept tested still => ?_⟩
+  have ⟨Δt_le, Δt_le'⟩ := le_min_iff.mp Δt_le
   obtain ⟨t, rfl⟩ := now_mem
   have speed := fast δ_nonneg δ_le laid
     (fun t _ => ⟨(kept t).1.1, (kept t).1.2.trans (le_max_left _ _)⟩)
       (fun a t _ => ((kept t).2 a).trans (le_max_left _ _))
         (fun i => (stated t i).1.trans (le_max_right _ _))
           (fun i => (stated t i).2.trans (le_max_right _ _)) tested still
+  have side_le (i d) : |g.sideVelocity U i d| ≤ Y := by
+    have sign : |Difference.sign d| = 1 := by
+      rcases d with ⟨a, _ | _⟩ <;> simp [Difference.sign]
+    rw [FluidGrid.sideVelocity, abs_mul, sign, one_mul]
+    exact speed _
+  refine ⟨fun k D D_le j j_mem => ?_, fun i => ?_⟩
+  swap
+  · have sum : ∑ d, |g.sideVelocity U i d| / g.h d.1 ≤ ∑ d : Direction, Y / g.h d.1 :=
+      Finset.sum_le_sum fun d _ => div_le_div_of_nonneg_right (side_le i d) (h_pos _).le
+    have room := (le_div_iff₀ (by positivity)).mp Δt_le'
+    have := mul_le_mul_of_nonneg_left sum Δt_pos.le
+    linarith
   have carried : (∏ a, g.h a) * ∑ t ∈ sidesOnto model.device.reservoirs.behind behind j,
       (D t.1 t.2 / g.h t.2.1 ^ 2 + max (-g.sideVelocity U t.1 t.2) 0 / g.h t.2.1) ≤ most := by
     refine mul_le_mul_of_nonneg_left ((Finset.sum_le_sum fun t _ => ?_).trans
       (Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _) fun t _ _ => each t)) V_nonneg
     have h_pos := h_pos t.2.1
-    have side : max (-g.sideVelocity U t.1 t.2) 0 ≤ Y := by
-      refine max_le ((neg_le_abs _).trans ?_) Y_nonneg
-      have sign : |Difference.sign t.2| = 1 := by
-        rcases t.2 with ⟨a, _ | _⟩ <;> simp [Difference.sign]
-      rw [FluidGrid.sideVelocity, abs_mul, sign, one_mul]
-      exact speed _
+    have side : max (-g.sideVelocity U t.1 t.2) 0 ≤ Y :=
+      max_le ((neg_le_abs _).trans (side_le _ _)) Y_nonneg
     have D_le : D t.1 t.2 ≤ ∑ k, model.coupled.D k := (D_le t.1 t.2).trans
       (Finset.single_le_sum (f := model.coupled.D) (fun k _ => (model.coupled.D_pos k).le)
         (Finset.mem_univ k))
@@ -251,7 +266,8 @@ noncomputable def GridMove.feeds (e : GridMove start g) (x : GridState start g) 
 /-- **The solves of the step `n` have found the move `e`** from the state `x`. Each passes its
 tests. -/
 structure GridMove.Solves (e : GridMove start g) (x : GridState start g) (o : ℝ³)
-    (behind : g.FluidSite → Direction → Behind g.FluidSite ℕ) (δ Δt : ℝ) (n : ℕ) : Prop where
+    (behind : g.FluidSite → Direction → Behind g.FluidSite ℕ) (rule : FaceRule) (δ Δt : ℝ)
+    (n : ℕ) : Prop where
   /-- the flow passes its tests and is not compressed -/
   flow : ∃ P, g.IsLaidOver o model.device model.environment.device.portAxes P e.held ∧
     g.IsTested model.grip o model.device model.stating (((model.environment.viscosity : ℚ) : ℝ)⁻¹ •
@@ -272,7 +288,7 @@ structure GridMove.Solves (e : GridMove start g) (x : GridState start g) (o : �
   /-- sweeps have solved for the signals -/
   swept : ∀ k, (e.grid k).IsSwept Δt (e.feeds x o behind Δt n k) (x.c k) (e.c k)
   /-- up to a small residual -/
-  small : ∀ k i, |e.c k i - Δt * (e.grid k).limitedRate (fun i _ => e.c k i) (e.c k) 0 i -
+  small : ∀ k i, |e.c k i - Δt * (e.grid k).limitedRate (rule.values behind (e.c k)) (e.c k) 0 i -
     e.feeds x o behind Δt n k i| ≤ Δt * δ
 
 /-- **There is a move from every state** whose cells drag and push by at most `A`, on a mesh that
@@ -281,8 +297,8 @@ theorem exists_solves (sound : model.isSound) (covered : model.isCovered) (crowd
     (within : ∃ limits : model.Limits, start ∈ statesInRange limits) {H A δ Δt : ℝ}
     (mesh : IsMesh model g o behind H) (δ_pos : 0 < δ) (followed : model.grip.IsFollowed g o δ)
     (Δt_pos : 0 < Δt) (short : IsBriefOn model g o behind A δ Δt) (x : GridState start g)
-    (kept : ∀ t, (x.seen o).dragOf 0 t ∈ Icc 0 A ∧ ∀ a, |(x.seen o).pushOf 0 a t| ≤ A) (n : ℕ) :
-    ∃ e : GridMove start g, e.Solves x o behind δ Δt n := by
+    (kept : ∀ t, (x.seen o).dragOf 0 t ∈ Icc 0 A ∧ ∀ a, |(x.seen o).pushOf 0 a t| ≤ A) (n : ℕ)
+    (rule : FaceRule) : ∃ e : GridMove start g, e.Solves x o behind rule δ Δt n := by
   have opens := opensApart_of_isSound sound
   have faces := faces_of_isSound sound crowd
   have fit := isFit_device opens faces
@@ -320,7 +336,8 @@ theorem exists_solves (sound : model.isSound) (covered : model.isCovered) (crowd
           (div_nonneg (v_nonneg j i) V_pos.le)
   choose grid grid_laid using grids
   let e₀ : GridMove start g := ⟨held, U, Q, Z', grid, x.c⟩
-  choose c' swept small using fun k => (grid k).exists_isSwept Δt_pos.le
+  have ⟨takes, slow⟩ := short ⟨_, rfl⟩ laid kept tested kept_volume
+  choose c' swept small using fun k => (grid_laid k).exists_isSwept rule Δt_pos.le slow
     (e₀.feeds x o behind Δt n k) (x.c k) (mul_pos Δt_pos δ_pos)
   exact ⟨⟨held, U, Q, Z', grid, c'⟩, {
     flow := ⟨P, laid, tested, fun t => by
@@ -328,7 +345,7 @@ theorem exists_solves (sound : model.isSound) (covered : model.isCovered) (crowd
       simp⟩
     moves := moves
     laid := grid_laid
-    takes := fun k => short ⟨_, rfl⟩ laid kept tested kept_volume k _ fun i s => (D_mem k i s).2
+    takes := fun k => takes k _ fun i s => (D_mem k i s).2
     swept := swept
     small := small }⟩
 
@@ -348,7 +365,8 @@ noncomputable def GridMove.next (e : GridMove start g) (x : GridState start g) (
 
 /-- **The record of `N` steps** that go through the states `x` by the moves `e`. -/
 noncomputable def recordOf (o : ℝ³) (behind : g.FluidSite → Direction → Behind g.FluidSite ℕ)
-    (Δt : ℝ) (x : ℕ → GridState start g) (e : ℕ → GridMove start g) (N : ℕ) : Record start g :=
+    (rule : FaceRule) (Δt : ℝ) (x : ℕ → GridState start g) (e : ℕ → GridMove start g) (N : ℕ) :
+    Record start g :=
   { seenOf o x with
     N := N
     held := fun n => (e n).held
@@ -356,7 +374,7 @@ noncomputable def recordOf (o : ℝ³) (behind : g.FluidSite → Direction → B
     push := (seenOf o x).pushOf
     U := fun n => (e n).U
     Q := fun n => (e n).Q
-    φ := fun n k i _ => (e n).c k i
+    φ := fun n k => rule.values behind ((e n).c k)
     grid := fun n => (e n).grid
     D := fun n => (seenOf o x).spreads behind n n
     ℓ := fun n => (e n).levels o Δt n
@@ -369,8 +387,8 @@ theorem isMade_recordOf {lag : ℕ} (lag_pos : 0 < lag) {F δ Δt : ℝ} {x : �
     {e : ℕ → GridMove start g} {N : ℕ} (begins : (x 0).Z = numbersOf start.cell)
     (given : ∀ c, ‖(x 0).fed c‖ ≤ F) (follows : ∀ n, x (n + 1) = (e n).next (x n) o behind Δt)
     (held : ∃ P, g.IsLaidOver o model.device model.environment.device.portAxes P (e N).held)
-    (solves : ∀ n < N, (e n).Solves (x n) o behind δ Δt n) :
-    (recordOf o behind Δt x e N).IsMade o behind lag F δ Δt := by
+    (solves : ∀ n < N, (e n).Solves (x n) o behind rule δ Δt n) :
+    (recordOf o behind rule Δt x e N).IsMade o behind rule lag F δ Δt := by
   have Z_eq (n : ℕ) : (x (n + 1)).Z = (e n).Z := congrArg GridState.Z (follows n)
   have c_eq (n : ℕ) : (x (n + 1)).c = (e n).c := congrArg GridState.c (follows n)
   have b_eq (n : ℕ) : (x (n + 1)).b = ((e n).next (x n) o behind Δt).b :=
@@ -398,9 +416,9 @@ theorem isMade_recordOf {lag : ℕ} (lag_pos : 0 < lag) {F δ Δt : ℝ} {x : �
     m_eq := fun n _ k => rfl
     medium := fun n _ => ⟨n, le_rfl, by omega, rfl, fun _ => rfl, fun _ => rfl, fun _ _ _ => rfl⟩
     laid := fun n n_lt => (solves n n_lt).laid
-    faces := fun n _ k => .inl (by
-      change (fun i _ => (e n).c k i) = fun i _ => (x (n + 1)).c k i
-      rw [c_eq])
+    faces := fun n _ k => by
+      change rule.values behind ((e n).c k) = rule.values behind ((x (n + 1)).c k)
+      rw [c_eq]
     ℓ_eq := fun n _ k i => rfl
     over_eq := fun n _ j => rfl
     takes := fun n n_lt => (solves n n_lt).takes
@@ -411,8 +429,8 @@ theorem isMade_recordOf {lag : ℕ} (lag_pos : 0 < lag) {F δ Δt : ℝ} {x : �
     small := fun n n_lt k i => by
       have small := (solves n n_lt).small k i
       rw [← c_eq] at small
-      change |(x (n + 1)).c k i - Δt * ((e n).grid k).limitedRate (fun i _ => (e n).c k i)
-        ((x (n + 1)).c k) 0 i - _| ≤ _
+      change |(x (n + 1)).c k i - Δt * ((e n).grid k).limitedRate
+        (rule.values behind ((e n).c k)) ((x (n + 1)).c k) 0 i - _| ≤ _
       rw [← c_eq]
       exact small
     tanks := fun n _ k j _ => by

@@ -104,7 +104,6 @@ The solve of the flow may likewise keep the drag and the push of the cells for a
 | clean-histories | Conditions on a document under which almost all of its histories are clean, such as that every condition is on a length that grows at a positive rate | large |
 | rounding-of-a-solve | That a binary32 solve reaches a residual near what [`Rounding`](MicroSimulator/Convergence/Rounding.lean) shows storage alone to leave, from the rounding of each operation of the solve, and the same for the solve of the flow | large |
 | added-contacts | That the runs of a method that solves a substep again with more contacts, where the move leaves an overlap past its tolerance, are [`Runs`](MicroSimulator/Convergence/Events.lean) too. A [`Substeps`](MicroSimulator/Convergence/Substeps.lean) has the contacts that are there as a substep begins | medium |
-| limited-solves | That sweeps of the `van_leer` scheme solve a step of a signal. The method of [`GridMethod`](MicroSimulator/Convergence/GridMethod.lean) is near the model wherever it ends, with both schemes, and is shown to end with `upwind` | medium |
 | meshes-of-a-document | That every valid document has meshes as fine as is asked, [`IsMesh`](MicroSimulator/Convergence/GridStep.lean), that follow its depth. A box with walls along the axes has one whose spacings divide all of its lengths. | medium |
 | round-bodies-on-a-grid | The convergence for a device with a cylinder in it, whose grids have stairs where the wall is round. A run asks for a grid that fills the device, [`IsLaidOver`](MicroSimulator/Flow/Resolved/Corners.lean), and there is none here, so [`everyValidModelConverges`](MicroSimulator/Convergence/Theorem.lean) says nothing of such a document if it states signals or ports | research |
 | trials-of-a-step | That the trials and races of one step of the engine, in their order, have the law of [`StepRun.IsNearlyStep`](MicroSimulator/Foundations/StepLaw.lean) | research |
@@ -151,7 +150,7 @@ The schemes conserve and keep concentrations from going negative under their ste
 | Package | Delivers | Size |
 | --- | --- | --- |
 | grid-wide-step-bound | That one bound for the whole grid, from its spacing, fastest flow, and greatest loss, implies the condition on the step at every site | small |
-| limited-implicit-sweeps | The implicit step of the limited scheme, and whether half-relaxed sweeps converge to it | research |
+| limited-implicit-sweeps | That half-relaxed sweeps converge to an implicit step of the limited scheme however long it is. They do where the flow carries at most a tenth of a site through its sides in a step ([`LimitedSolve`](MicroSimulator/Transport/Scheme/LimitedSolve.lean)) | research |
 
 ### Contact
 

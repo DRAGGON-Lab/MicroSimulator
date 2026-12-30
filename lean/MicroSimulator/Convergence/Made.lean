@@ -1,5 +1,6 @@
 module
 
+public import MicroSimulator.Transport.Scheme.LimitedSolve /- FaceRule -/
 public import MicroSimulator.Convergence.Tested /- exists_tested_le -/
 public import MicroSimulator.Convergence.Weights /- WeighsAll -/
 public import MicroSimulator.Convergence.Moves /- IsStep -/
@@ -45,7 +46,8 @@ passes a test at the tolerance `δ`. All else is computed from what they find. T
 and the medium around them are taken anew at least every `lag` steps, and the first solve is given
 velocities of a size of at most `F`. -/
 structure Record.IsMade {g : FluidGrid ℝ} (record : Record start g) (o : ℝ³)
-    (behind : g.FluidSite → Direction → Behind g.FluidSite ℕ) (lag : ℕ) (F δ Δt : ℝ) : Prop where
+    (behind : g.FluidSite → Direction → Behind g.FluidSite ℕ) (rule : FaceRule) (lag : ℕ)
+    (F δ Δt : ℝ) : Prop where
   /-- the cells begin with the numbers that they have -/
   begins : record.Z 0 = numbersOf start.cell
   /-- they read the flow by the integrals of their tents over the sites -/
@@ -87,10 +89,8 @@ structure Record.IsMade {g : FluidGrid ℝ} (record : Record start g) (o : ℝ³
   /-- the signals pass between the sites by these diffusivities and by the flow -/
   laid : ∀ n < record.N, ∀ k, IsLaid (record.grid n k) behind (record.D n k) g.h
     (g.sideVelocity (record.U n)) (record.lam n k)
-  /-- a face carries what is upwind of it, or what the limiter of van Leer makes of it -/
-  faces : ∀ n < record.N, ∀ k, (record.φ n k = fun i _ => record.c (n + 1) k i) ∨
-    ∃ far : g.FluidSite → g.FluidSite → g.FluidSite, record.φ n k = fun i j => vanLeerFaceValue
-      (record.c (n + 1) k i) (record.c (n + 1) k j) (record.c (n + 1) k (far i j))
+  /-- the faces carry what the scheme makes of the concentrations around them -/
+  faces : ∀ n < record.N, ∀ k, record.φ n k = rule.values behind (record.c (n + 1) k)
   /-- the ports have the levels that go with what the solve brings in -/
   ℓ_eq : ∀ n < record.N, ∀ k i, record.ℓ n k i = model.levelBy k
     (model.statement (start.t + (n + 1 : ℕ) * Δt)) i (g.inflow o model.device i (record.U n))
@@ -136,7 +136,8 @@ structure IsFit (limits : model.Limits) (g : FluidGrid ℝ) (o : ℝ³)
 section Run
 
 variable {g : FluidGrid ℝ} {record : Record start g} {o : ℝ³}
-  {behind : g.FluidSite → Direction → Behind g.FluidSite ℕ} {lag : ℕ} {H G F R α D₁ d δ Δt : ℝ}
+  {behind : g.FluidSite → Direction → Behind g.FluidSite ℕ} {rule : FaceRule} {lag : ℕ}
+  {H G F R α D₁ d δ Δt : ℝ}
 
 /-- **Among the cells every site keeps a share of the diffusivity**, from `least` to all of it. -/
 theorem Record.openAt_mem {least : ℝ} (least_mem : least ∈ Set.Icc 0 1)
@@ -172,7 +173,7 @@ theorem Record.spreads_mem {least : ℝ} (least_mem : least ∈ Set.Icc 0 1)
 /-- **What the method makes is a run** up to the step `n`, if the tests of its solves are strict
 enough for the errors `d`, its steps move the cells as a run asks, and no concentration has become
 negative before. -/
-theorem Record.IsMade.isRun (made : record.IsMade o behind lag F δ Δt) (sound : model.isSound)
+theorem Record.IsMade.isRun (made : record.IsMade o behind rule lag F δ Δt) (sound : model.isSound)
     (within : start ∈ statesInRange limits) (fit : IsFit limits g o behind H d) {least : ℝ}
     (least_pos : 0 < least) (least_le : least ≤ 1) (inside : ∀ s, least ≤ model.inside s)
     (α_le : ∀ k, α ≤ model.coupled.D k * least) (D₁_ge : ∀ k, model.coupled.D k ≤ D₁)
@@ -327,21 +328,12 @@ theorem Record.IsMade.isRun (made : record.IsMade o behind lag F δ Δt) (sound 
       exact exact_ (D_eq k i s)
     faces := fun m m_lt k i j => by
       change record.φ m k i j ∈ Set.uIcc (record.c (m + 1) k i) (record.c (m + 1) k j)
-      rcases made.faces m (lt m_lt) k with upwind | ⟨far, limited⟩
-      · rw [upwind]
-        exact Set.left_mem_uIcc
-      · rw [limited]
-        exact vanLeerFaceValue_mem_uIcc
+      rw [made.faces m (lt m_lt) k]
+      exact rule.values_mem_uIcc
     peaks := fun m m_lt k i top j => by
       change record.φ m k i j = record.c (m + 1) k i
-      rcases made.faces m (lt m_lt) k with upwind | ⟨far, limited⟩
-      · rw [upwind]
-      · rw [limited]
-        have falls : ¬ 0 < (record.c (m + 1) k i - record.c (m + 1) k (far i j)) *
-            (record.c (m + 1) k j - record.c (m + 1) k i) :=
-          not_lt.mpr (mul_nonpos_of_nonneg_of_nonpos (sub_nonneg.mpr (top _))
-            (sub_nonpos.mpr (top j)))
-        simp only [vanLeerFaceValue, vanLeerIncrement, ite_eq_right falls, add_zero]
+      rw [made.faces m (lt m_lt) k]
+      exact rule.values_of_greatest top
     rest := fit.rest
     levels := fun m m_lt k i _ => exact_ (made.ℓ_eq m (lt m_lt) k i)
     spills := fun m m_lt j _ => by

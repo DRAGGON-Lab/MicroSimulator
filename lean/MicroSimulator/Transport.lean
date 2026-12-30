@@ -21,6 +21,7 @@ public import MicroSimulator.Transport.Scheme.Convergence
 public import MicroSimulator.Transport.Scheme.Jacobi
 public import MicroSimulator.Transport.Scheme.Limited
 public import MicroSimulator.Transport.Scheme.Relaxed
+public import MicroSimulator.Transport.Scheme.LimitedSolve
 public import MicroSimulator.Transport.Scheme.LimitedLaid
 public import MicroSimulator.Transport.Scheme.LatticeStep
 public import MicroSimulator.Transport.Evolution.Reacting
@@ -76,7 +77,8 @@ puts the two together. `LimitedLaid` finds that the limited scheme is the first-
 little less diffusion. `SideDefect` compares a run with a course that misses the fluxes a little, by
 the squares of what it misses. `Exchanged` is a step of the reservoirs behind the ports beside one
 of the sites, `Levels` bounds what an error of the levels does to a signal, and `Burst` what the
-ports send into the grid in one step.
+ports send into the grid in one step. `LimitedSolve` shows that sweeps solve a step of the limited
+scheme where the flow carries little through each site in the step.
 
 A signal that spreads while cells change it is described in two parts, and the first is the law of a
 signal in a device. `WeakLaw` states a law of change against test fields, for any space of states,
