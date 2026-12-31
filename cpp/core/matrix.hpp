@@ -51,6 +51,7 @@ class MatrixState {
 
  private:
   float viscosity_coefficient_{};
+  std::uint32_t viscosity_output_{};
   std::vector<RateInstruction> viscosity_program_;
   std::vector<float> viscosity_workspace_;
 };

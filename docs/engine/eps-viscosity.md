@@ -76,7 +76,13 @@ eps = eps.with_viscosity(law)
 
 Use the returned signal when building the strain and device. A new declaration replaces the previous law on that copy. Sampling calls the supplied function at the knots once. Between knots the model uses a cubic Hermite interpolant of the log ratio. Check the approximation between knots and add samples where needed. Model documents and checkpoints store the [expression](../../spec/v1alpha1/model.md#expressions), so loading one requires no Python callback or SciPy. The desktop source editor can express the saved law as `with_relative_viscosity(ratio=...)`. Author Python functions and preset calls in the Python SDK.
 
-Every law must return exactly 1 at zero, and finite values of at least 1 wherever evaluated. Presets and sampled laws reject evaluations above their upper concentration bound. The solver uses $\mu_f r(c)$ for drag and adds $12[r(c)-1]/H^2$ to solvent-normalized resistance in the [shallow flow solver](flow.md#shallow-flow). The multiplier depends on concentration alone. The resolved flow solver and GPU backends do not support these laws.
+### Numerical checks
+
+The CPU checks the law at zero when building or loading a model and requires a ratio of exactly 1 there. At every evaluation, each intermediate value must be finite in single precision and the final ratio must be at least 1. Presets and sampled laws also reject concentrations above their upper bound.
+
+Both branches of `ms.select` are evaluated. For a law that rises logarithmically above 1 µM, use `1 + ms.log(ms.select(c > 1, c, 1))`. This gives the logarithm a positive input even at zero. Writing `ms.select(c > 1, 1 + ms.log(c), 1)` would evaluate `log(0)` during the initial check and fail. Errors identify the operation and the concentration in µM.
+
+The solver uses $\mu_f r(c)$ for drag and adds $12[r(c)-1]/H^2$ to solvent-normalized resistance in the [shallow flow solver](flow.md#shallow-flow). The multiplier depends on concentration alone. The resolved flow solver and GPU backends do not support these laws.
 
 ## Calibration and assumptions
 

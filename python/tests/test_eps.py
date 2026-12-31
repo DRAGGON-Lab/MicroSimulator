@@ -296,6 +296,34 @@ def test_viscosity_law_rejects_invalid_inputs_and_outputs() -> None:
         ms.viscosity.interpolate(lambda c: 1 - c, [0, 1])
 
 
+def test_viscosity_rejects_nan_hidden_by_a_comparison_at_zero() -> None:
+    eps = polymer().with_viscosity(lambda c: 1 + (ms.log(c - 1) > 0))
+    with pytest.raises(ValueError, match=r"EPS viscosity.*logarithm.*non-finite.*at 0 µM"):
+        pair(eps)
+
+
+def test_viscosity_rejects_overflow_in_unselected_flow_branch() -> None:
+    eps = polymer().with_viscosity(lambda c: ms.select(c > 0, 1 + c, ms.exp(100 * c)))
+    with pytest.raises(ValueError, match=r"EPS viscosity.*exponential.*non-finite.*at 1 µM"):
+        uniform_flow(eps, ms.viscosity.MOLECULES_PER_UM3_PER_MICROMOLAR)
+
+
+def test_viscosity_rejects_hidden_division_by_zero_and_rolls_back_drag(tmp_path: Path) -> None:
+    eps = polymer().with_viscosity(lambda c: ms.select(c > 0, 1 + c, 1 / (1 - c)))
+    model = pair(eps, initial=ms.viscosity.MOLECULES_PER_UM3_PER_MICROMOLAR)
+    before, after = tmp_path / "before.json", tmp_path / "after.json"
+    model.save(before)
+    with pytest.raises(ValueError, match=r"EPS viscosity.*divide.*non-finite.*at 1 µM"):
+        model.step(0.01)
+    model.save(after)
+    assert before.read_bytes() == after.read_bytes()
+
+
+def test_linear_viscosity_rejects_overflow_before_the_flow_solver() -> None:
+    with pytest.raises(ValueError, match=r"linear EPS viscosity.*finite"):
+        uniform_flow(polymer().with_viscosity(coefficient=2e38), 2)
+
+
 def test_local_opt_in_and_roundtrip() -> None:
     eps = polymer(0.2, 0.1)
     model = pair(eps)

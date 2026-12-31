@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <format>
 #include <numbers>
 #include <numeric>
 
@@ -9,6 +10,7 @@
 #include "core/json_reader.hpp"
 #include "core/rate_interpreter.hpp"
 #include "microsimulator/checkpoint_file.hpp"
+#include "microsimulator/names.hpp"
 
 namespace microsimulator::detail {
 
@@ -85,8 +87,10 @@ void MatrixState::configure(const ModelDefinition& definition, Backend backend, 
         SymbolTable symbols;
         symbols.signals.push_back(signal.name);
         ExprCompiler compiler(symbols);
-        (void)compiler.add(c.relative_viscosity->ratio);
+        viscosity_output_ = compiler.add(c.relative_viscosity->ratio);
         viscosity_program_ = compiler.take_instructions();
+        validate_rate_program(viscosity_program_, {&viscosity_output_, 1}, 0, 1, 0, false,
+                              "EPS viscosity");
         for (const auto& instruction : viscosity_program_) {
           const auto op = instruction.operation;
           if (rate_operand_count(op) == 0 && op != RateOp::constant && op != RateOp::signal)
@@ -113,17 +117,33 @@ void MatrixState::configure(const ModelDefinition& definition, Backend backend, 
 }
 
 float MatrixState::viscosity_increase(float concentration) {
-  if (viscosity_program_.empty()) return viscosity_coefficient_ * concentration;
+  if (!std::isfinite(concentration) || concentration < 0)
+    throw ModelError("EPS viscosity requires a finite nonnegative mobile concentration");
+  if (viscosity_program_.empty()) {
+    const float increase = viscosity_coefficient_ * concentration;
+    if (!std::isfinite(increase))
+      throw ModelError(std::format(
+          "linear EPS viscosity increase is not finite at raw concentration {}", concentration));
+    return increase;
+  }
   // One µM corresponds to 10^-6 mol/L × 10^-15 L/µm³ × Avogadro's constant.
   const float micromolar = concentration / 602.214076F;
   const RateInputs inputs{{}, {&micromolar, 1}, {}, {}, {}};
-  for (std::size_t i = 0; i < viscosity_program_.size(); ++i)
-    viscosity_workspace_[i] =
-        evaluate_rate_instruction(viscosity_program_[i], viscosity_workspace_, inputs);
-  const auto ratio = viscosity_workspace_.back();
-  if (!(ratio >= 1 && std::isfinite(ratio)))
-    throw ModelError("relative EPS viscosity must be finite and at least one at " +
-                     std::to_string(micromolar) + " µM (check the law's concentration range)");
+  for (std::size_t i = 0; i < viscosity_program_.size(); ++i) {
+    const auto& instruction = viscosity_program_[i];
+    const float value = evaluate_rate_instruction(instruction, viscosity_workspace_, inputs);
+    if (!std::isfinite(value))
+      throw ModelError(
+          std::format("EPS viscosity instruction {} ({}) produced a non-finite value at {} µM", i,
+                      rate_op_name(instruction.operation), micromolar));
+    viscosity_workspace_[i] = value;
+  }
+  const auto ratio = viscosity_workspace_[viscosity_output_];
+  if (ratio < 1)
+    throw ModelError(
+        std::format("relative EPS viscosity must be at least one at {} µM "
+                    "(check the law's concentration range)",
+                    micromolar));
   return ratio - 1;
 }
 
