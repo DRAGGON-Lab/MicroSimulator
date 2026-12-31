@@ -179,11 +179,11 @@ class CpuContactStepDevice final : public detail::ContactStepDevice {
     });
   }
 
-  void bind() {
+  void bind(){
 #define MS_CPU_STEP_BIND(name, type)                                                   \
   bindings_.name = reinterpret_cast<std::remove_pointer_t<decltype(bindings_.name)>*>( \
       storage_[static_cast<std::size_t>(StepBuffer::name)].data());
-    MS_CONTACT_STEP_BUFFERS(MS_CPU_STEP_BIND)
+      MS_CONTACT_STEP_BUFFERS(MS_CPU_STEP_BIND)
 #undef MS_CPU_STEP_BIND
   }
 
