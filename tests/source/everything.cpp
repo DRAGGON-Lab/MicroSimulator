@@ -98,7 +98,7 @@ ms::ModelBuilder build() {
     .removing_cells_where(ms::cell::z > 1.5F)
     .resolved_at({2.0F, 2.0F, 1.0F})
     .advecting(ms::SignalAdvectionKind::van_leer)
-    .solving({.max_iterations = 500, .absolute_tolerance = 1.0e-9F});
+    .solving({.max_iterations = 500, .tolerance = 1.0e-7F});
   return ms::Model::builder("Everything: a \"model\"")
     .resource_name("everything")
     .describing("States a little of everything.")

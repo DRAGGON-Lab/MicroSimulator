@@ -135,9 +135,8 @@
       "signals": {
         "advection": "Upwind",
         "solver": {
-          "absoluteTolerance": 1.0000000116860974e-07,
           "maxIterations": 10000,
-          "relativeTolerance": 9.999999747378752e-06
+          "tolerance": 9.999999974752427e-07
         }
       }
     },

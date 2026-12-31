@@ -18,7 +18,8 @@ Each site has the mobility of its column, less what the cells there take from it
 two neighbors lies between their centers, and two conductors in series conduct as the *harmonic
 mean* of the two, `2ab / (a + b)`. A site of no mobility, which is how a wall enters, closes the
 face, and a shallow column beside a deep one limits the flow between them. At an open edge of the
-grid there is half a site alone.
+grid there is half a site alone. The cells push the fluid of each half site between the two
+pressures, so a face takes half of the push of each site beside it, `FluidGrid.halvesBeside`.
 
 Cells lower the mobility of a site: their resistance and that of the floor and roof add.
 -/
@@ -41,11 +42,13 @@ def FluidGrid.faceMobility {K : Type*} [Zero K] [Add K] [Mul K] [Div K] [OfNat K
   | some t, none | none, some t => 2 * m t
   | none, none => 0
 
-/-- **The shallow velocity on a face**: its mobility times the force on it. -/
+/-- **The shallow velocity on a face** that carries flow: its mobility times the force on it, which
+is the fall of the pressure and the push of the cells in the half sites beside it. -/
 def FluidGrid.shallowVelocity {K : Type*} [Zero K] [Add K] [Sub K] [Mul K] [Div K] [OfNat K 2]
     [LT K] [DecidableLT K] (g : FluidGrid K) (m p : g.shape.Sites → K) (held : g.shape.Face → K)
     (pushes : Fin 3 → g.shape.Sites → K) (x : g.shape.Face) : K :=
-  g.faceMobility m x * g.force p held pushes x
+  if g.carries x then g.faceMobility m x * (g.force p held 0 x + g.halvesBeside (pushes x.1) x)
+  else 0
 
 /-- **The flux between two columns** whose mobilities are `cl` and `cu` a distance `h` apart, with
 pressures `pl` and `pu`, and cells that push by `fl` and `fu`. -/

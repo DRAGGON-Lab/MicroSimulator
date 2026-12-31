@@ -154,4 +154,59 @@ theorem tentCdf_eq_integral_of_nonneg (nonneg : 0 ≤ x) (below : x ≤ 1) :
     simp only [not_below, not_negative, inside, ↓reduceIte]
     ring
 
+/-- **The cumulative integral is the integral of the tent**, at any place. -/
+theorem tentCdf_eq_integral (x : ℝ) : tentCdf x = ∫ t in (-1 : ℝ)..x, max 0 (1 - |t|) := by
+  -- beyond its reach the tent is zero
+  have none {a b : ℝ} (far : ∀ t ∈ Set.uIcc a b, 1 ≤ |t|) :
+      ∫ t in a..b, max 0 (1 - |t|) = 0 := by
+    rw [intervalIntegral.integral_congr (g := fun _ => 0) fun t t_mem =>
+      max_eq_left (by linarith [far t t_mem])]
+    simp
+  rcases le_total x (-1) with below | above
+  · rw [tentCdf_of_le below, none fun t t_mem => ?_]
+    rw [Set.uIcc_of_ge below] at t_mem
+    exact le_abs.mpr (.inr (by linarith [t_mem.2]))
+  rcases le_total x 0 with nonpos | nonneg
+  · exact tentCdf_eq_integral_of_nonpos above nonpos
+  rcases le_total x 1 with inside | beyond
+  · exact tentCdf_eq_integral_of_nonneg nonneg inside
+  rw [← intervalIntegral.integral_add_adjacent_intervals (intervalIntegrable_tent (-1) 1)
+    (intervalIntegrable_tent 1 x), ← tentCdf_eq_integral_of_nonneg zero_le_one le_rfl,
+    none fun t t_mem => ?_, tentCdf_of_ge beyond, tentCdf_of_ge le_rfl, add_zero]
+  rw [Set.uIcc_of_le beyond] at t_mem
+  exact le_abs.mpr (.inl t_mem.1)
+
+/-- **The weight of a voxel is the integral of the tent over it.** -/
+theorem axisWeight_eq_integral (lower upper : ℝ) :
+    axisWeight lower upper = ∫ t in lower..upper, max 0 (1 - |t|) := by
+  rw [axisWeight, tentCdf_eq_integral, tentCdf_eq_integral]
+  rw [← intervalIntegral.integral_add_adjacent_intervals (intervalIntegrable_tent (-1) lower)
+    (intervalIntegrable_tent lower upper), add_sub_cancel_left]
+
+/-- **The weight of a small voxel** is near its width times the tent at any place in it. -/
+theorem abs_axisWeight_sub_le {z : ℝ} (lower_le : lower ≤ z) (le_upper : z ≤ upper) :
+    |axisWeight lower upper - (upper - lower) * max 0 (1 - |z|)| ≤ (upper - lower) ^ 2 := by
+  have constant : (upper - lower) * max 0 (1 - |z|) = ∫ _ in lower..upper, max 0 (1 - |z|) := by
+    rw [intervalIntegral.integral_const, smul_eq_mul]
+  rw [axisWeight_eq_integral, constant, ← intervalIntegral.integral_sub
+    (intervalIntegrable_tent _ _) intervalIntegrable_const, sq]
+  have ordered : lower ≤ upper := lower_le.trans le_upper
+  have width := abs_of_nonneg (sub_nonneg.mpr ordered)
+  refine (intervalIntegral.norm_integral_le_of_norm_le_const (C := upper - lower)
+    (f := fun t : ℝ => max 0 (1 - |t|) - max 0 (1 - |z|)) fun t t_mem => ?_).trans_eq
+      (by rw [width])
+  rw [Set.uIoc_of_le ordered] at t_mem
+  refine (abs_max_sub_max_le_max _ _ _ _).trans ?_
+  rw [sub_self, abs_zero, max_eq_right (abs_nonneg _), sub_sub_sub_cancel_left]
+  refine (abs_abs_sub_abs_le_abs_sub _ _).trans (abs_le.mpr ?_)
+  constructor <;> linarith [t_mem.1, t_mem.2]
+
+/-- The tent is at most one, so a voxel weighs at most its width. -/
+theorem axisWeight_le (ordered : lower ≤ upper) : axisWeight lower upper ≤ upper - lower := by
+  rw [axisWeight_eq_integral]
+  refine (intervalIntegral.integral_mono_on ordered (intervalIntegrable_tent _ _)
+    (intervalIntegrable_const (c := (1 : ℝ)))
+    fun t _ => max_le zero_le_one (by linarith [abs_nonneg t])).trans_eq ?_
+  simp
+
 end MicroSimulator

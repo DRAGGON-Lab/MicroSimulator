@@ -321,8 +321,7 @@ def test_signal_solver_configuration_round_trips(tmp_path: Path) -> None:
     checkpoint = simulation._checkpoint()
     assert checkpoint.signal_grid is not None
     checkpoint.signal_grid.spec.solver.max_iterations = 321
-    checkpoint.signal_grid.spec.solver.absolute_tolerance = 2.0e-7
-    checkpoint.signal_grid.spec.solver.relative_tolerance = 3.0e-6
+    checkpoint.signal_grid.spec.solver.tolerance = 2.0e-7
     simulation = Simulation(BackendKind.CPU, checkpoint)
     path = tmp_path / "solver.json"
     save_checkpoint(simulation, path)
@@ -332,8 +331,7 @@ def test_signal_solver_configuration_round_trips(tmp_path: Path) -> None:
     assert restored_checkpoint.signal_grid is not None
     spec = restored_checkpoint.signal_grid.spec
     assert spec.solver.max_iterations == 321
-    assert math.isclose(spec.solver.absolute_tolerance, 2.0e-7, rel_tol=1.0e-6)
-    assert math.isclose(spec.solver.relative_tolerance, 3.0e-6, rel_tol=1.0e-6)
+    assert math.isclose(spec.solver.tolerance, 2.0e-7, rel_tol=1.0e-6)
 
 
 def test_checkpoint_holds_its_model(tmp_path: Path) -> None:

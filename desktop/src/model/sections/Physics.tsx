@@ -181,13 +181,8 @@ export function NumericsPage() {
           minimum={1}
         />
         <NumberAt
-          path={[...numerics, "signals", "solver", "absoluteTolerance"]}
-          label="Absolute tolerance"
-          minimum={0}
-        />
-        <NumberAt
-          path={[...numerics, "signals", "solver", "relativeTolerance"]}
-          label="Relative tolerance"
+          path={[...numerics, "signals", "solver", "tolerance"]}
+          label="Solver tolerance"
           minimum={0}
         />
       </Group>

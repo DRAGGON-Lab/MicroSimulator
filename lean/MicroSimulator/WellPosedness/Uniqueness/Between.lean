@@ -180,9 +180,9 @@ theorem isSolution_alone (T_nonneg : 0 ≤ T)
       isEmptyElim (numbersOf start.cell) p z) :
     IsOfCells (z T) ∧ model.coupled.IsSolution T start (motionOf (fun _ => isEmptyElim) z) := by
   have numbers (j) : Integrates T (fun t => z t j) fun t =>
-      changeAt (start.t + t) (sensedOf (fun _ => isEmptyElim) z t) j :=
+      changeAt (model.settings (start.t + t)) (sensedOf (fun _ => isEmptyElim) z t) j :=
     (course.numbers j).congr T_nonneg fun s _ =>
-      congrArg (fun reads => changeAt (start.t + s) (reads, z s) j)
+      congrArg (fun reads => changeAt (model.settings (start.t + s)) (reads, z s) j)
         (funext fun _ => funext isEmptyElim)
   have continuous : ContinuousOn (sensedOf (fun _ => isEmptyElim) z) (Icc 0 T) :=
     ((continuousOn_const (c := fun _ => isEmptyElim)).prodMk (continuousOn_pi.mpr fun j =>
@@ -190,8 +190,8 @@ theorem isSolution_alone (T_nonneg : 0 ≤ T)
         Prod.ext (funext fun _ => funext isEmptyElim) rfl
   have ofCells (u) (u_mem : u ∈ Icc 0 T) : IsOfCells (z u) := isOfCells_of_integrates
     (s := sensedOf (fun _ => isEmptyElim) z) inRange sound
-      (exists_feltOf_le sound inRange continuous start.t).choose_spec T_nonneg numbers
-        course.z_start course.z_nonneg u_mem
+      (exists_feltOf_le sound isProgram_statement inRange continuous start.t).choose_spec T_nonneg
+        numbers course.z_start course.z_nonneg u_mem
   exact ⟨ofCells T ⟨T_nonneg, le_rfl⟩, isSolution_motionOf T_nonneg inRange.orderly.pressed
     inRange.unpressed inRange.species_nonneg (fun _ _ _ => isEmptyElim) course.z_start
     ofCells numbers isEmptyElim isEmptyElim isEmptyElim isEmptyElim isEmptyElim isEmptyElim
@@ -208,7 +208,7 @@ theorem isCourse_alone (T_nonneg : 0 ≤ T) (solves : model.coupled.IsSolution T
   refine (numbers_isSolution (ρ := fun _ _ => isEmptyElim) solves inRange.unpressed T_nonneg
     (fun _ _ _ => isEmptyElim) (fun _ _ _ => isEmptyElim) j).congr T_nonneg fun t _ => ?_
   exact congrArg (fun reads =>
-    changeAt (start.t + t) (reads, numbersOf (motion.cell t)) j)
+    changeAt (model.settings (start.t + t)) (reads, numbersOf (motion.cell t)) j)
       (funext fun _ => funext isEmptyElim)
 
 end Alone
@@ -244,13 +244,14 @@ theorem exists_isSolution (sound : model.isSound) (covered : model.isCovered)
     obtain ⟨weights, tents⟩ := exists_weights bounded start
     obtain ⟨α, β, diffuses⟩ := model.exists_diffusesAmong bounded
     obtain ⟨p, z, course⟩ := (moving sound inRange weights).exists_isAnsweredFrom
-      (ports := portsOf start) (slowed := slowedOf start)
-      (flow := fun t s => flowOf s (model.settings t))
+      (ports := fun k t => portsOf start k (model.statement t)) (slowed := slowedOf start)
+      (flow := fun t s => flowOf s (model.statement t).1)
       (c₀ := start.c) (z₀ := numbersOf start.cell) (B := B) start.t
-      (fun k => carries_of_isSound sound inRange bounded (diffuses inRange k)) T_nonneg
-      (isTimedRate_flowOf sound inRange)
-      (fun t s => supplies_flowOf sound covered bounded s t) inRange.c_nonneg
-      inRange.c_bounded start_nonneg tents.integral_near_le
+      (fun k => carries_of_isSound sound inRange isProgram_statement bounded (diffuses inRange k))
+      T_nonneg
+      (isTimedRate_flowOf sound isProgram_statement inRange)
+      (fun t s => supplies_flowOf sound inRange covered bounded (isStated_statement t) s)
+      inRange.c_nonneg inRange.c_bounded start_nonneg tents.integral_near_le
       fun t t_mem p z course => by
         obtain ⟨ofCells, solves⟩ :=
           isSolution_isCourse inRange sound tents covered bounded t_mem.1 course
@@ -289,12 +290,9 @@ theorem eq_of_isSolution (sound : model.isSound) (covered : model.isCovered)
   · have bounded := isBounded_device sound k₀
     have finite : IsFiniteMeasure model.device.volume := model.device.isFiniteMeasure_volume bounded
     obtain ⟨weights, tents⟩ := exists_weights bounded start
-    obtain ⟨α, β, diffuses⟩ := model.exists_diffusesAmong bounded
-    have course {motion : MotionFrom start} (solves : model.coupled.IsSolution T start motion) :=
-      isCourse_isSolution inRange sound tents covered bounded T_nonneg solves
-    exact (course solves).unique_answered (course solves')
-      (fun k => carries_of_isSound sound inRange bounded (diffuses inRange k))
-      (isTimedRate_flowOf sound inRange) T_nonneg
+    exact (isCourse_isSolution inRange sound tents covered bounded T_nonneg solves).unique sound
+      inRange isProgram_statement bounded
+        (isCourse_isSolution inRange sound tents covered bounded T_nonneg solves') T_nonneg
 
 /-- **The postures of two solutions are the same**, and with them all that an event depends on. -/
 theorem posture_eq_of_isSolution (sound : model.isSound) (covered : model.isCovered)

@@ -78,14 +78,23 @@ theorem IsCarried.append (T_nonneg : 0 ≤ T) (S_nonneg : 0 ≤ S)
       rwa [sub_add_cancel] at this
   weak φ test := (first.weak φ test).append T_nonneg S_nonneg (second.weak φ test)
 
-/-- What counts of a flow is what it is at the times of the signal. -/
+/-- What counts of a flow is what it is at almost every time, if no reservoir runs dry. -/
+theorem IsCarried.congr_flow_ae (signal : device.IsCarried level D v u T p g) (T_nonneg : 0 ≤ T)
+    {u' : ℝ → device.Flow} (same : ∀ᵐ t, t ∈ Icc 0 T → u t = u' t)
+    (supplies : ∀ t ∈ Icc 0 T, device.Supplies (u' t).1) :
+    device.IsCarried level D v u' T p g :=
+  { signal with
+    supplies := supplies
+    weak := fun φ test => (signal.weak φ test).congr_ae T_nonneg (fun _ _ => rfl) <| by
+      filter_upwards [same] with t same t_mem
+      rw [same t_mem] }
+
+/-- What counts of it is what it is at the times of the signal. -/
 theorem IsCarried.congr_flow (signal : device.IsCarried level D v u T p g) (T_nonneg : 0 ≤ T)
     {u' : ℝ → device.Flow} (same : ∀ t ∈ Icc 0 T, u t = u' t) :
     device.IsCarried level D v u' T p g :=
-  { signal with
-    supplies := fun t t_mem => same t t_mem ▸ signal.supplies t t_mem
-    weak := fun φ test => (signal.weak φ test).congr T_nonneg fun t t_mem => by
-      rw [same t t_mem] }
+  signal.congr_flow_ae T_nonneg (.of_forall same) fun t t_mem =>
+    same t t_mem ▸ signal.supplies t t_mem
 
 /-- What counts of a diffusivity is what it is at the times of the signal. -/
 theorem IsCarried.congr_diffusivity (signal : device.IsCarried level D v u T p g)

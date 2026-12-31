@@ -321,10 +321,14 @@ Expr expression_from_json(const JsonValue& value) {
   return detail::decode_expression(value, detail::JsonPath{});
 }
 
-ExprCompiler::ExprCompiler(const SymbolTable& symbols) : symbols_(&symbols) {
+ExprCompiler::ExprCompiler(const SymbolTable& symbols, std::optional<Expr> growth)
+    : symbols_(&symbols), growth_(std::move(growth)) {
 }
 
 std::uint32_t ExprCompiler::add(const Expr& expression) {
+  if (growth_.has_value() && expression.operation() == RateOp::growth_rate) {
+    return add(*growth_);
+  }
   for (const auto& [lowered, index] : emitted_) {
     if (lowered.identity() == expression.identity()) {
       return index;

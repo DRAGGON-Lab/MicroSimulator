@@ -208,13 +208,13 @@ theorem holds_eq (i : start.alive) :
 /-- A cell feels of the fluid what its numbers have it feel. -/
 theorem felt_eq (i : start.alive) :
     model.felt (flowOf s (model.settings (start.t + t))).1 (motion.rod t i) =
-      feltOf s i (start.t + t) :=
+      feltOf s i (model.settings (start.t + t)) :=
   congrArg _ (senses.rod_eq i)
 
 /-- A cell turns as its numbers have it. -/
 theorem rotating_eq (i : start.alive) :
     rotating (flowOf s (model.settings (start.t + t))).1 (postureAt motion t) i =
-      turnOf s.2 i (feltOf s i (start.t + t)).2 := by
+      turnOf s.2 i (feltOf s i (model.settings (start.t + t))).2 := by
   unfold rotating turnOf
   rw [senses.holds_eq, senses.crowdedBy_eq i, ← senses.felt_eq i]
   exact congrArg (ite _ 0) (congrArg₂ (turn _ _ _ · _) (senses.place_eq i) (senses.push_eq i))
@@ -269,11 +269,11 @@ theorem swimming_eq (i : start.alive) : swimmingOf (postureAt motion t) i = swim
 /-- A cell moves as its numbers have it. -/
 theorem drifting_eq (i : start.alive) :
     drifting (flowOf s (model.settings (start.t + t))).1 (postureAt motion t) i =
-      driftOf s i (feltOf s i (start.t + t)).1 := by
+      driftOf s i (feltOf s i (model.settings (start.t + t))).1 := by
   have axis : (motion.rod t i).p = heldInBall 1 (axisOf s.2 i) :=
     congrArg (fun x : RodPlace ℝ³ => x.2.1) (senses.place_eq i)
   have carries : carrying (flowOf s (model.settings (start.t + t))).1 (postureAt motion t) i =
-      carryOf s i (feltOf s i (start.t + t)).1 := by
+      carryOf s i (feltOf s i (model.settings (start.t + t))).1 := by
     unfold carrying carryOf
     rw [senses.swimming_eq i, ← senses.felt_eq i]
     exact congrArg (fun p => (model.felt (flowOf s (model.settings (start.t + t))).1
@@ -521,11 +521,12 @@ theorem isSolution_motionOf (T_nonneg : 0 ≤ T) (pressed : ∀ i, (start.cell i
     (read_nonneg : ∀ t ∈ Icc 0 T, ∀ i k, 0 ≤ (sensedOf p z t).1 i k)
     (z_start : z 0 = numbersOf start.cell) (ofCells : ∀ t ∈ Icc 0 T, IsOfCells (z t))
     (numbers : ∀ j, Integrates T (fun t => z t j) fun t =>
-      changeAt (start.t + t) (sensedOf p z t) j)
+      changeAt (model.settings (start.t + t)) (sensedOf p z t) j)
     (c_start : ∀ k, (p 0 k).fst = start.c k)
     (c_continuous : ∀ k, ContinuousOn (fun t => (p t k).fst) (Icc 0 T))
     (square_integrable : ∀ k, MemLp (fun t => p t k) 2 (volume.restrict (Icc 0 T)))
-    (c_mem : ∀ k, ∀ᵐ t, t ∈ Icc 0 T → p t k ∈ model.device.solutes (model.level k (start.t + t)
+    (c_mem : ∀ k, ∀ᵐ t, t ∈ Icc 0 T → p t k ∈ model.device.solutes (model.level k
+      (model.statement (start.t + t))
       (flowOf (sensedOf p z t) (model.settings (start.t + t))).1))
     (c_nonneg : ∀ k, ∀ t ∈ Icc 0 T, 0 ≤ (p t k).fst)
     (c_bounded : ∀ k, ∃ M, ∀ t ∈ Icc 0 T, ∀ᵐ x ∂model.device.volume, |(p t k).fst x| ≤ M)
@@ -638,7 +639,7 @@ theorem numbers_isSolution (T_nonneg : 0 ≤ T)
       model.exchangeKernel.read (motion.cell t i).rest (motion.c t k).fst = ρ t i k)
     (read_nonneg : ∀ t ∈ Icc 0 T, ∀ i k, 0 ≤ ρ t i k) (j : Number start) :
     Integrates T (fun t => numbersOf (motion.cell t) j) fun t =>
-      changeAt (start.t + t) (ρ t, numbersOf (motion.cell t)) j := by
+      changeAt (model.settings (start.t + t)) (ρ t, numbersOf (motion.cell t)) j := by
   have senses (t) (t_mem : t ∈ Icc 0 T) : Senses motion t (ρ t, numbersOf (motion.cell t)) :=
     senses_isSolution solves unpressed t_mem (read_eq t t_mem) (read_nonneg t t_mem)
   have presses (t) (t_mem : t ∈ Icc 0 T) (i : start.alive) :=

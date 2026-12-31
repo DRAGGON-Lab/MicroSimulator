@@ -218,7 +218,6 @@ struct Model::Impl {
   std::optional<Simulation> simulation;
 
   CellRulePlan rules;
-  std::optional<std::size_t> growth_output;
   std::optional<std::size_t> removal_output;
   std::optional<std::size_t> division_output;
   std::vector<ConditionTransition> condition_transitions;
@@ -227,8 +226,10 @@ struct Model::Impl {
   std::vector<std::pair<std::size_t, std::size_t>> degradation_outputs;
   // Whether a strain slows diffusion in a model that carries signals.
   bool slowed_diffusion{false};
-  // Evaluated for the cells that are about to move.
-  CellRulePlan motility;
+  // Evaluated for the cells that are about to move, once those that divide,
+  // change, or leave in the step have done so.
+  CellRulePlan motion_rules;
+  std::optional<std::size_t> growth_output;
   std::optional<std::size_t> swimming_output;
   std::optional<std::size_t> tumbling_output;
   ReactionPlan reactions;
@@ -314,18 +315,20 @@ struct Model::Impl {
                                                          float dt) const;
   void shed_matrix(std::vector<ShedParticle> shed);
   void set_boundaries(SignalGridSpec& spec, double time) const;
-  void apply_inlets();
   void apply_assignments();
   void refresh_medium(std::span<const float> values);
   [[nodiscard]] std::vector<float> volumes_per_biomass(const DepositCells& cells) const;
   // The cells of the model as a deposit takes them, in slot order.
   [[nodiscard]] DepositCells deposit_cells() const;
+  // How much each cell is in touch with the fluid, by slot, where it acts on
+  // the grid through a tent of `averaging_radius`.
+  [[nodiscard]] std::vector<float> touches(const DepositCells& cells, float averaging_radius) const;
   // Sets what the next contact step takes from the grid around each cell:
   // what crowding multiplies the fluid's drag by, and the fluid's velocity,
   // averaged as the cell's force on the fluid is spread.
   // Turns the cells that tumble over `dt` and gives the speed at which each
   // cell swims, by slot, or nothing where no strain swims.
-  [[nodiscard]] std::vector<float> steer_cells(float dt);
+  [[nodiscard]] std::vector<float> steer_cells(std::span<const float> values, float dt);
   void sample_surroundings(ContactDynamicsParameters& motion);
   // Plays the reactions of every cell out over `dt`.
   void react(float dt);
@@ -344,20 +347,21 @@ struct Model::Impl {
   // Gives the ports the speeds and pressures of the present time, and the
   // device the flow they drive.
   void apply_ports();
-  // Gives the grid's boundaries the media of the present time.
-  void push_boundaries();
-  // The volume each port carries into the device per unit of time, from the
-  // velocity field of `spec`: none where it has no field.
-  // What each port carries into the device, and the open area it crosses.
+  // Gives the grid's boundaries the media of `time`.
+  void push_boundaries(double time);
+  // The volume each port carries into the device per unit of time by the
+  // velocity field of `spec`, net and through the sites where it runs inward,
+  // and the open area it crosses.
   struct PortFlow {
     double flux{0.0};
+    double inward{0.0};
     double area{0.0};
   };
   [[nodiscard]] std::vector<PortFlow> port_flows(const SignalGridSpec& spec) const;
   // Each reservoir's concentrations as the model begins with them.
   void fill_reservoirs();
-  // The liquid each reservoir's overflow carries off per unit of time, and
-  // zero for one whose ports and feed balance to the accuracy of the flow.
+  // The liquid each reservoir's overflow carries off per unit of time: what
+  // its feed and its ports bring in beyond what they draw.
   // Throws ModelError for a step of `dt` that a reservoir cannot supply.
   [[nodiscard]] std::vector<double> reservoir_overflows(float dt) const;
   // Gives each reservoir what its feed and its ports carried over a step of
@@ -762,26 +766,34 @@ void Model::Impl::compile() {
 
   // What is decided for each cell before a step.
   constexpr bool rule = false;
-  ExprCompiler compiler(symbols);
+  std::vector<std::optional<Expr>> growth(strain_count);
+  bool grows = false;
+  for (std::size_t index = 0; index < strain_count; ++index) {
+    if (const auto& found = strain(index).growth; found.has_value()) {
+      check(*found, symbols, rule, said(index, "grows"), strain_path(index, "growth"));
+      if (reads(*found, RateOp::growth_rate)) {
+        throw ModelError(said(index, "grows") + ": it reads the growth rate, which it states",
+                         strain_path(index, "growth"));
+      }
+      growth[index] = found;
+      grows = true;
+    }
+  }
+  const Expr growth_rate = by_strain(growth, Expr(0.0F));
+
+  ExprCompiler compiler(symbols, growth_rate);
   std::vector<std::uint32_t> outputs;
   const auto emit = [&](const Expr& expression) {
     outputs.push_back(compiler.add(expression));
     return outputs.size() - 1;
   };
 
-  std::vector<std::optional<Expr>> growth(strain_count);
   std::vector<std::optional<Expr>> death(strain_count);
   std::vector<std::optional<Expr>> division(strain_count);
-  bool grows = false;
   bool dies = definition.environment.removal().has_value();
   bool divides = false;
   for (std::size_t index = 0; index < strain_count; ++index) {
     const auto& rules = strain(index);
-    if (rules.growth.has_value()) {
-      check(*rules.growth, symbols, rule, said(index, "grows"), strain_path(index, "growth"));
-      growth[index] = rules.growth;
-      grows = true;
-    }
     if (rules.death.has_value()) {
       check(*rules.death, symbols, rule, said(index, "dies"), strain_path(index, "death"));
       death[index] = rules.death;
@@ -796,9 +808,6 @@ void Model::Impl::compile() {
       division[index] = rules.division_condition;
       divides = true;
     }
-  }
-  if (grows) {
-    growth_output = emit(by_strain(growth, Expr(0.0F)));
   }
   if (dies) {
     Expr removal = by_strain(death, Expr(0.0F));
@@ -852,8 +861,15 @@ void Model::Impl::compile() {
   rules = CellRulePlan(symbols.species.size(), symbols.signals.size(), symbols.properties.size(),
                        compiler.take_instructions(), std::move(outputs));
 
-  ExprCompiler motility_compiler(symbols);
-  std::vector<std::uint32_t> motility_outputs;
+  ExprCompiler motion_compiler(symbols, growth_rate);
+  std::vector<std::uint32_t> motion_outputs;
+  const auto emit_motion = [&](const Expr& expression) {
+    motion_outputs.push_back(motion_compiler.add(expression));
+    return std::optional{motion_outputs.size() - 1};
+  };
+  if (grows) {
+    growth_output = emit_motion(growth_rate);
+  }
   const auto compile_motility = [&](std::optional<Expr> StrainRules::* member,
                                     const std::string& verb, const std::string& name) {
     std::vector<std::optional<Expr>> per_strain(strain_count);
@@ -872,15 +888,15 @@ void Model::Impl::compile() {
     if (!any) {
       return std::optional<std::size_t>{};
     }
-    motility_outputs.push_back(motility_compiler.add(by_strain(per_strain, Expr(0.0F))));
-    return std::optional{motility_outputs.size() - 1};
+    return emit_motion(by_strain(per_strain, Expr(0.0F)));
   };
   swimming_output = compile_motility(&StrainRules::swimming, "swims", "swimming");
   tumbling_output = compile_motility(&StrainRules::tumbling, "tumbles", "tumbling");
-  motility = CellRulePlan(symbols.species.size(), symbols.signals.size(), symbols.properties.size(),
-                          motility_compiler.take_instructions(), std::move(motility_outputs));
+  motion_rules =
+      CellRulePlan(symbols.species.size(), symbols.signals.size(), symbols.properties.size(),
+                   motion_compiler.take_instructions(), std::move(motion_outputs));
 
-  ExprCompiler propensity_compiler(symbols);
+  ExprCompiler propensity_compiler(symbols, growth_rate);
   std::vector<std::uint32_t> propensities;
   std::vector<std::vector<CountChange>> changes;
   for (std::size_t index = 0; index < strain_count; ++index) {
@@ -903,7 +919,7 @@ void Model::Impl::compile() {
                    propensity_compiler.take_instructions(), std::move(propensities)),
       changes);
 
-  ExprCompiler assignment_compiler(symbols);
+  ExprCompiler assignment_compiler(symbols, growth_rate);
   std::vector<std::uint32_t> assignment_outputs;
   for (std::size_t species = 0; species < symbols.species.size(); ++species) {
     const auto& name = symbols.species[species];
@@ -1076,7 +1092,7 @@ void Model::Impl::set_boundaries(SignalGridSpec& spec, double time) const {
     // says it for a port that holds a pressure, which cells may turn around,
     // so the medium outside goes from one to the other gradually.
     const auto index = static_cast<std::size_t>(&port - stated_ports.data());
-    const auto held = ports[index].value;
+    const auto held = detail::port_value(port, time);
     const auto& flow_through = flows[index];
     double share = 0.0;
     if (port.speed.has_value()) {
@@ -1289,16 +1305,9 @@ void Model::Impl::add_founder(std::size_t index, const Founder& founder) {
   }
 }
 
-void Model::Impl::apply_inlets() {
-  if (!scheduled_inlets || !simulation->has_signal_grid()) {
-    return;
-  }
-  push_boundaries();
-}
-
-void Model::Impl::push_boundaries() {
+void Model::Impl::push_boundaries(double time) {
   auto spec = simulation->signal_grid()->spec();
-  set_boundaries(spec, simulation->time());
+  set_boundaries(spec, time);
   for (const auto face : faces) {
     const auto& boundary = spec.boundary(face);
     if (boundary.kind != GridBoundaryKind::fixed) {
@@ -1347,14 +1356,9 @@ void Model::Impl::refresh_medium(std::span<const float> values) {
   const auto channel_count = degraded + (slowed_diffusion ? 2 : 0);
   cells.channel_count = static_cast<std::uint32_t>(channel_count);
   cells.channels.resize(cell_count * channel_count);
-  // How much each cell is in touch with the fluid, which both fade with.
-  const auto geometry = simulation->world().geometry_state();
-  std::vector<float> touch(cell_count);
+  // Both fade with how much a cell is in touch with the fluid.
+  const auto touch = touches(cells, definition.degradation_radius);
   for (std::size_t cell = 0; cell < cell_count; ++cell) {
-    touch[cell] = detail::fluid_share(
-        spec, simulation->constraints(),
-        {geometry.position_x[cell], geometry.position_y[cell], geometry.position_z[cell]},
-        detail::tent_fade * definition.degradation_radius);
     for (std::size_t channel = 0; channel < degraded; ++channel) {
       cells.channels[(channel * cell_count) + cell] =
           touch[cell] * values[(cell * width) + degradation_outputs[channel].second];
@@ -1430,13 +1434,12 @@ std::vector<float> Model::Impl::volumes_per_biomass(const DepositCells& cells) c
   return volumes;
 }
 
-std::vector<float> Model::Impl::steer_cells(float dt) {
-  const auto width = motility.outputs().size();
+std::vector<float> Model::Impl::steer_cells(std::span<const float> values, float dt) {
+  const auto width = motion_rules.outputs().size();
   const auto count = simulation->cell_count();
-  if (width == 0 || count == 0) {
+  if (values.empty()) {
     return {};
   }
-  const auto values = simulation->evaluate_cell_rules(motility);
   if (tumbling_output.has_value()) {
     const auto& world = simulation->world();
     const std::vector<CellId> ids(world.geometry_state().ids.begin(),
@@ -1491,6 +1494,16 @@ void Model::Impl::react(float dt) {
   simulation->advance_reactions(reactions, streams, dt);
 }
 
+std::vector<float> Model::Impl::touches(const DepositCells& cells, float averaging_radius) const {
+  const auto& spec = simulation->signal_grid()->spec();
+  std::vector<float> touch(cells.size());
+  for (std::size_t cell = 0; cell < touch.size(); ++cell) {
+    touch[cell] = detail::fluid_share(spec, simulation->constraints(), cells.positions[cell],
+                                      detail::tent_fade * averaging_radius);
+  }
+  return touch;
+}
+
 void Model::Impl::sample_surroundings(ContactDynamicsParameters& motion) {
   const auto& feedback = definition.flow_feedback;
   const auto& spec = simulation->signal_grid()->spec();
@@ -1514,15 +1527,20 @@ void Model::Impl::sample_surroundings(ContactDynamicsParameters& motion) {
       }
     }
   }
+  const auto touch = touches(cells, feedback.averaging_radius);
   cells.channel_count = 1;
   cells.channels = volumes_per_biomass(cells);
+  for (std::size_t cell = 0; cell < count; ++cell) {
+    cells.channels[cell] *= touch[cell];
+  }
   const auto deposit =
       simulation->deposit_biomass(spec, cells, {.averaging_radius = feedback.averaging_radius});
   if (flowing) {
     motion.fluid_velocity.resize(count);
     for (std::size_t cell = 0; cell < count; ++cell) {
-      motion.fluid_velocity[cell] = {deposit.sampled[cell], deposit.sampled[count + cell],
-                                     deposit.sampled[(2 * count) + cell]};
+      motion.fluid_velocity[cell] = {touch[cell] * deposit.sampled[cell],
+                                     touch[cell] * deposit.sampled[count + cell],
+                                     touch[cell] * deposit.sampled[(2 * count) + cell]};
     }
   }
   if (feedback.hindrance == 0.0F) {
@@ -1588,27 +1606,30 @@ void Model::Impl::combine_ports(SignalGridSpec& spec) {
 
 auto Model::Impl::port_flows(const SignalGridSpec& spec) const -> std::vector<PortFlow> {
   std::vector<PortFlow> flows(ports.size());
-  if (!spec.velocity_field.has_value()) {
-    return flows;
-  }
   const detail::FlowGridLayout layout(spec);
-  const auto& field = *spec.velocity_field;
-  const std::array<std::span<const float>, 3> faces{field.x_faces, field.y_faces, field.z_faces};
+  std::array<std::span<const float>, 3> faces;
+  if (const auto& field = spec.velocity_field; field.has_value()) {
+    faces = {field->x_faces, field->y_faces, field->z_faces};
+  }
   const auto offsets = layout.face_offsets();
   for (std::size_t port = 0; port < ports.size(); ++port) {
     const auto geometry = detail::port_face_geometry(ports[port].face);
     const auto area = static_cast<double>(layout.spacing()[geometry.in_plane[0]]) *
                       layout.spacing()[geometry.in_plane[1]];
-    double sum = 0.0;
-    std::size_t open = 0;
+    const auto along = faces[geometry.component];
+    auto& flow_through = flows[port];
     detail::for_each_port_face(layout, ports[port], [&](std::size_t face, std::size_t site) {
-      if (!spec.solid_site(site)) {
-        sum += faces[geometry.component][face - offsets[geometry.component]];
-        ++open;
+      if (spec.solid_site(site)) {
+        return;
+      }
+      flow_through.area += area;
+      if (!along.empty()) {
+        const auto speed = static_cast<double>(along[face - offsets[geometry.component]]);
+        const auto entering = (geometry.upper ? -area : area) * speed;
+        flow_through.flux += entering;
+        flow_through.inward += std::max(entering, 0.0);
       }
     });
-    flows[port] = {.flux = (geometry.upper ? -area : area) * sum,
-                   .area = area * static_cast<double>(open)};
   }
   return flows;
 }
@@ -1711,20 +1732,19 @@ std::vector<double> Model::Impl::reservoir_overflows(float dt) const {
       continue;
     }
     const auto geometry = detail::port_face_geometry(ports[port].face);
-    const auto [flux, area] = flows[port];
+    const auto [flux, inward, area] = flows[port];
     drawn[reservoir] += flux;
     moved[reservoir] += std::abs(flux);
-    taken[reservoir] +=
-        std::max(flux, 0.0) + (area * static_cast<double>(diffusion) /
-                               static_cast<double>(layout.spacing()[geometry.component]));
+    taken[reservoir] += inward + (area * static_cast<double>(diffusion) /
+                                  static_cast<double>(layout.spacing()[geometry.component]));
   }
   for (std::size_t index = 0; index < reservoirs.size(); ++index) {
     const auto& reservoir = reservoirs[index];
     const auto feed = static_cast<double>(reservoir.feed_flow);
     const auto surplus = feed - drawn[index];
-    // What the flow solve's tolerance leaves of a balance is no overflow.
-    const auto accuracy = 1.0e-4 * (feed + moved[index]);
-    if (surplus < -accuracy) {
+    // Ports that balance do so to the flow solve's tolerance, so a deficit
+    // within this share of what they move is not refused.
+    if (surplus < -1.0e-4 * (feed + moved[index])) {
       throw ModelError("the ports of reservoir '" + reservoir.name +
                        "' draw more liquid than its feed and its other ports bring in");
     }
@@ -1732,7 +1752,7 @@ std::vector<double> Model::Impl::reservoir_overflows(float dt) const {
       throw ModelError("a step may take up to half of what reservoir '" + reservoir.name +
                        "' holds through its ports; shorten the step");
     }
-    overflows[index] = surplus > accuracy ? surplus : 0.0;
+    overflows[index] = std::max(surplus, 0.0);
   }
   return overflows;
 }
@@ -1804,7 +1824,6 @@ void Model::Impl::apply_ports() {
     combine_ports(spec);
   }
   simulation->set_velocity_field(std::move(spec.velocity_field));
-  push_boundaries();
 }
 
 void Model::Impl::couple_flow(const ContactDynamicsResult& motion,
@@ -1819,8 +1838,9 @@ void Model::Impl::couple_flow(const ContactDynamicsResult& motion,
   // fluid's velocity at the cell less the force the fluid exerted on it. The
   // fluid feels the drag on its own velocity implicitly, so only the part of
   // a rod's drag that differs along and across its axis waits for the next
-  // solve. A deposit carries a channel's value times the cell's biomass, so
-  // each is given per unit of biomass.
+  // solve. Both fade as a cell in a wall loses touch with the fluid. A deposit
+  // carries a channel's value times the cell's biomass, so each is given per
+  // unit of biomass.
   auto cells = deposit_cells();
   const auto count = cells.size();
   if (motion.hydrodynamic_forces.size() != count) {
@@ -1828,6 +1848,7 @@ void Model::Impl::couple_flow(const ContactDynamicsResult& motion,
   }
   cells.channel_count = 4;
   cells.channels.assign(4 * count, 0.0F);
+  const auto touch = touches(cells, feedback.averaging_radius);
   const auto directions = simulation->world().geometry_state();
   std::array<double, 3> total{};
   double exerted = 0.0;
@@ -1847,14 +1868,16 @@ void Model::Impl::couple_flow(const ContactDynamicsResult& motion,
     const auto swum = swim_speeds.empty() ? 0.0F : swim_speeds[cell];
     const auto along = (axis[0] * pushed[0]) + (axis[1] * pushed[1]) + (axis[2] * pushed[2]);
     const auto mean = (drag[0] + (2.0F * drag[1])) / 3.0F;
-    cells.channels[cell] = mean / biomass;
+    cells.channels[cell] = touch[cell] * mean / biomass;
     for (std::size_t component = 0; component < 3; ++component) {
       const auto past = (pushed[component] / drag[1]) +
                         (((1.0F / drag[0]) - (1.0F / drag[1])) * along * axis[component]);
       const auto fluid = velocity[component] + past - (swum * axis[component]);
       cells.channels[((component + 1) * count) + cell] =
-          ((mean * fluid) - pushed[component]) / biomass;
-      total[component] += pushed[component];
+          touch[cell] * ((mean * fluid) - pushed[component]) / biomass;
+      // What a cell that the fluid touches in part exerts on it: the fluid
+      // that the cell feels is faded already.
+      total[component] += (touch[cell] * pushed[component]) + ((1.0F - touch[cell]) * mean * fluid);
     }
     exerted += std::hypot(force.x, force.y, force.z);
   }
@@ -2151,9 +2174,12 @@ void Model::Impl::step(float dt) {
   apply_ports();
   report.ports = port_states;
   const auto overflows = reservoir_overflows(dt);
-  apply_inlets();
-  if (!reservoir_levels.empty() && simulation->has_signal_grid()) {
-    push_boundaries();
+  // The signals are solved for the end of the step, so the media outside the
+  // ports are those of that time, on the sides that the present flow gives.
+  if ((scheduled_ports || scheduled_inlets || !reservoir_levels.empty() ||
+       definition.flow_resolve_interval != 0) &&
+      simulation->has_signal_grid()) {
+    push_boundaries(simulation->time() + dt);
   }
 
   const auto cell_count = simulation->cell_count();
@@ -2169,13 +2195,6 @@ void Model::Impl::step(float dt) {
     return output.has_value() && values[(cell * width) + *output] != 0.0F;
   };
 
-  if (growth_output.has_value() && cell_count != 0) {
-    std::vector<float> growth(cell_count);
-    for (std::size_t cell = 0; cell < cell_count; ++cell) {
-      growth[cell] = values[(cell * width) + *growth_output];
-    }
-    simulation->set_growth_rates(growth);
-  }
   refresh_medium(values);
 
   const auto shed = matrix_to_shed(values, dt);
@@ -2284,12 +2303,25 @@ void Model::Impl::step(float dt) {
   auto counts = step.protect_properties(reactions.size() != 0);
   react(dt);
 
+  std::vector<float> motion_values;
+  const auto motion_width = motion_rules.outputs().size();
+  if (motion_width != 0 && simulation->cell_count() != 0) {
+    motion_values = simulation->evaluate_cell_rules(motion_rules);
+  }
+  if (growth_output.has_value()) {
+    std::vector<float> growth(simulation->cell_count());
+    for (std::size_t cell = 0; cell < growth.size(); ++cell) {
+      growth[cell] = motion_values[(cell * motion_width) + *growth_output];
+    }
+    simulation->set_growth_rates(growth);
+  }
+
   ContactDynamicsResult motion;
   std::vector<float> swim_speeds;
   if (dynamics.has_value()) {
     // What is given cell by cell belongs to this trial's population.
     auto moving = *dynamics;
-    swim_speeds = steer_cells(dt);
+    swim_speeds = steer_cells(motion_values, dt);
     moving.swim_speeds = swim_speeds;
     if (definition.flow_resolve_interval != 0) {
       sample_surroundings(moving);

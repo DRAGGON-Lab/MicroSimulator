@@ -298,6 +298,56 @@ def test_a_fixed_bed_resists_a_resolved_flow(backend: ms.BackendKind) -> None:
 
 
 @pytest.mark.parametrize("backend", _BACKENDS)
+@pytest.mark.parametrize("resolved", [False, True])
+def test_a_cell_pressed_into_a_wall_loses_touch_with_the_flow_by_degrees(
+    backend: ms.BackendKind, resolved: bool
+) -> None:
+    # The kernel reaches 3, so a cell has lost all touch 1.2 deep in the wall
+    # at x = 8, although the kernel still covers fluid from there.
+    environment = (
+        ms.Environment(
+            ms.Layout(
+                boxes=[((0.0, 0.0, 0.0), (8.0, 24.0, 2.0))],
+                size=(12.0, 24.0),
+                ports=[
+                    ms.Port(ms.GridFace.Y_LOWER, 0.0, 8.0, speed=30.0),
+                    ms.Port(ms.GridFace.Y_UPPER, 0.0, 8.0),
+                ],
+                resolved_flow=resolved,
+            )
+        )
+        .carrying(ms.Signal("dye"), ms.Medium(diffusion=400.0))
+        .resolved_at((1.0, 1.0, 1.0))
+    )
+
+    def last_step(x: float | None) -> ms.StepReport:
+        held = [ms.Founder(position=(x, 12.0, 1.0), length=1.2, fixed=True)] if x else []
+        model = (
+            ms.Model.builder("pressed")
+            .on(ms.Backend(backend))
+            .inside(environment)
+            .time_unit("s")
+            .mechanics(ms.Mechanics())
+            .resolving_flow_every(1, ms.FlowFeedback(hindrance=0.0, averaging_radius=3.0))
+            .inoculate(ms.Strain("cell").with_radius(0.4), held)
+            .build()
+        )
+        for _ in range(6):
+            model.step(0.01)
+        return model.last_step
+
+    empty = last_step(None).ports[0].pressure
+    beside, half, lost = last_step(7.99), last_step(8.6), last_step(9.3)
+    rises = [report.ports[0].pressure - empty for report in (beside, half)]
+    assert 0.3 * rises[0] < rises[1] < 0.6 * rises[0]
+    assert half.fluid_force.y < 0.6 * beside.fluid_force.y
+    # The fluid received what such a cell exerts on it, and the wall the rest.
+    assert half.flow_coupling_residual < 5e-3
+    assert lost.fluid_force.y == 0.0
+    assert math.isclose(lost.ports[0].pressure, empty, rel_tol=1e-6)
+
+
+@pytest.mark.parametrize("backend", _BACKENDS)
 def test_the_interval_between_solves_leaves_a_settled_bed_alone(backend: ms.BackendKind) -> None:
     _, often = _bed(backend=backend, cells=True, steps=12)
     _, seldom = _bed(backend=backend, cells=True, steps=12, interval=2)

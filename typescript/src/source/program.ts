@@ -177,8 +177,7 @@ export const records: Record<string, Array<[string, Type]>> = {
   ],
   solver: [
     ["max_iterations", "int"],
-    ["absolute_tolerance", "num"],
-    ["relative_tolerance", "num"],
+    ["tolerance", "num"],
   ],
   layout: [
     ["boxes", { list: { record: "fluid_box" } }],

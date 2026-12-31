@@ -154,13 +154,11 @@ def build(context: ms.ModelContext) -> ms.Model:
     if not isinstance(scheme, str) or scheme not in SCHEMES:
         raise ValueError(f"the mixer's scheme parameter must be one of {sorted(SCHEMES)}")
 
-    solver = ms.SignalSolveParameters()
-    solver.absolute_tolerance = 1.0e-5
     chip = ms.Environment(device(load_design_scene(Path(scene_path))))
     for signal in (MARKER, *LIQUIDS):
         chip.carrying(signal, ms.Medium(diffusion=DIFFUSIVITY))
     chip.resolved_at((float(spacing), float(spacing), DEPTH_SPACING))
-    chip.advecting(SCHEMES[scheme]).solving(solver)
+    chip.advecting(SCHEMES[scheme])
     return (
         ms.Model.builder("mixer device")
         .on(context.on)

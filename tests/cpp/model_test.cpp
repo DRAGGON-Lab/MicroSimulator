@@ -728,8 +728,8 @@ void test_definition_json_round_trip() {
       // A lattice spacing of zero.
       {R"({"numerics": {"lattice": {"spacing": [1, 0, 1]}}})", "$.spec.numerics.lattice.spacing"},
       // A negative solver tolerance.
-      {R"({"numerics": {"signals": {"solver": {"absoluteTolerance": -1}}}})",
-       "$.spec.numerics.signals.solver"},
+      {R"({"numerics": {"signals": {"solver": {"tolerance": -1}}}})",
+       "$.spec.numerics.signals.solver.tolerance"},
       // A strain named twice.
       {R"({"strains": [{"name": "cell", "founders": [{}]}, {"name": "cell", "founders": [{}]}]})",
        "$.spec.strains[1].name"},

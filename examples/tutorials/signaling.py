@@ -33,7 +33,7 @@ def _strain(name: str, division: tuple[float, float]) -> ms.Strain:
 
 def _transport(environment: ms.Environment) -> ms.Environment:
     solver = ms.SignalSolveParameters()
-    solver.absolute_tolerance = 1.0e-12
+    solver.tolerance = 1.0e-10
     return environment.solving(solver)
 
 

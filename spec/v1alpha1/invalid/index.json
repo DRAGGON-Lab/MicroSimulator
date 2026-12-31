@@ -434,11 +434,11 @@
     "schemaRejects": true
   },
   {
-    "file": "solver-tolerances-both-zero.json",
+    "file": "solver-tolerance-zero.json",
     "reason": "A signal solver needs a tolerance it can meet.",
-    "path": "$.spec.numerics.signals.solver",
+    "path": "$.spec.numerics.signals.solver.tolerance",
     "schema": "model",
-    "schemaRejects": false
+    "schemaRejects": true
   },
   {
     "file": "species-expressed-and-assigned.json",

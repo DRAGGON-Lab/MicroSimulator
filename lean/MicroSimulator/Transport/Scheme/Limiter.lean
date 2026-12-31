@@ -164,6 +164,13 @@ theorem vanLeerFaceValue_mem_uIcc :
   · rw [vanLeerIncrement_of_extremum (not_lt.mp same_sign), add_zero]
     exact Set.left_mem_uIcc
 
+/-- **A greatest site gives its own value.** Where neither the site ahead nor the one behind has a
+greater concentration, the face carries the upwind one. -/
+theorem vanLeerFaceValue_of_greatest (ahead : downwind ≤ upwind) (behind : far ≤ upwind) :
+    vanLeerFaceValue upwind downwind far = upwind := by
+  rw [vanLeerFaceValue, vanLeerIncrement_of_extremum
+    (mul_nonpos_of_nonneg_of_nonpos (sub_nonneg.mpr behind) (sub_nonpos.mpr ahead)), add_zero]
+
 /-- **A limited face carries at most twice the upwind value.** In a field that is nowhere
 negative, `c_f ≤ 2 c_U`. -/
 theorem vanLeerFaceValue_le_two_mul (upwind_nonneg : 0 ≤ upwind) (far_nonneg : 0 ≤ far) :

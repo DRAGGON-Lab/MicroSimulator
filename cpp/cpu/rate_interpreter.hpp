@@ -7,7 +7,6 @@
 #include <stdexcept>
 
 #include "microsimulator/rate_plan.hpp"
-#include "microsimulator/signals.hpp"
 #include "microsimulator/world_state.hpp"
 
 namespace microsimulator::detail {
@@ -95,23 +94,6 @@ struct RateInputs {
                                                   : workspace[instruction.third];
   }
   throw std::logic_error("unknown rate operation");
-}
-
-// The concentration of every signal that a cell reads through its touch with
-// the fluid, and the sites and weights that it reads and feeds.
-inline SignalGridStencil sample_cell_signals(const SignalGrid& grid, const FluidContact& contact,
-                                             std::span<float> sampled) {
-  const auto levels = grid.levels();
-  const auto site_count = grid.spec().site_count();
-  auto stencil = signal_grid_stencil(grid.spec(), contact.position);
-  for (std::size_t signal = 0; signal < sampled.size(); ++signal) {
-    float value = 0.0F;
-    for (std::size_t entry = 0; entry < stencil.count; ++entry) {
-      value += stencil.weights[entry] * levels[(signal * site_count) + stencil.sites[entry]];
-    }
-    sampled[signal] = contact.share * value;
-  }
-  return stencil;
 }
 
 }  // namespace microsimulator::detail

@@ -906,6 +906,9 @@ struct WallShearInputs {
 // of them are allowed.
 struct ResolvedSolveControls {
   float relative_tolerance{1.0e-6F};
+  // The size of the pressures that drive the flow, against which a refined
+  // solve counts.
+  double pressure_size{1.0};
   std::uint32_t max_outer_iterations{500};
   float inner_relative_tolerance{1.0e-2F};
   std::uint32_t max_inner_iterations{50'000};
@@ -919,6 +922,9 @@ struct ResolvedSystemSolve {
   // The solved pressure at every site: the correction to the system's known
   // pressure.
   std::vector<float> pressure;
+  // How fast each site gains or loses volume, as a share of the rate that the
+  // tolerance counts against. Empty in a backend's own solve.
+  std::vector<float> lost{};
   std::uint32_t outer_iterations{0};
   std::uint64_t inner_iterations{0};
   float relative_residual{0.0F};
@@ -930,12 +936,23 @@ struct ResolvedSystemSolve {
 inline constexpr float refinement_tolerance = 1.0e-3F;
 inline constexpr std::uint32_t refinement_passes = 12;
 
+// The mean speed of flow between parallel plates is the pressure gradient times
+// the square of their distance over this, at unit viscosity.
+inline constexpr double plate_resistance = 12.0;
+
 // Solves a block system to its tolerance by refinement. The residual of the
 // solution so far is computed here in binary64, a backend solves for the
-// correction that residual asks for, to `refinement_tolerance`, and the
-// correction is added in binary64. The residual that judges convergence is
-// then never one a backend rounded, so the tolerance a solve can reach does
-// not depend on the precision of the backend's vectors.
+// correction that residual asks for, no further than `refinement_tolerance`,
+// and the correction is added in binary64. The residual that judges
+// convergence is then never one a backend rounded, so the tolerance a solve
+// can reach does not depend on the precision of the backend's vectors.
+//
+// A solution has converged when two shares are at most the tolerance. One is
+// the largest residual force on any face, of the driving pressure over the
+// length of the grid. The other is the volume that sites gain or lose, in the
+// mean over them, of the rate at which flow between two plates as far apart as
+// the grid is high would cross it under that pressure. Both sizes belong to
+// the device and not to its grid, so a tolerance means the same on every grid.
 // `solve_system(system, controls)` solves one block system on a backend.
 template <typename SolveSystem>
 [[nodiscard]] ResolvedSystemSolve solve_refined(const ResolvedFlowSystem& system,
@@ -950,41 +967,44 @@ template <typename SolveSystem>
   std::vector<double> pressure(site_count, 0.0);
   std::vector<double> momentum(face_count, 0.0);
   std::vector<double> continuity(site_count, 0.0);
-  double force_square = 0.0;
-  for (std::size_t face = 0; face < face_count; ++face) {
-    force_square += static_cast<double>(system.force()[face]) * system.force()[face];
-  }
+  const auto extents = grid_extents(system.layout());
+  const auto largest_force = controls.pressure_size / extents.length;
+  const auto rate =
+      largest_force * extents.height * extents.height / (plate_resistance * extents.length);
+  const auto fluid_sites = static_cast<double>(
+      std::ranges::count_if(system.fluid(), [](std::uint8_t fluid) { return fluid != 0; }));
   ResolvedSystemSolve result;
-  double momentum_square = 0.0;
-  double continuity_square = 0.0;
-  // The residual of the solution so far, and its squares.
+  double momentum_largest = 0.0;
+  double lost = 0.0;
+  // The residual of the solution so far, and its two sizes.
   const auto measure = [&] {
     std::vector<double> applied;
     system.apply_momentum(velocity, applied);
     const auto gradient = system.gradient(pressure);
     const auto divergence = system.divergence(velocity);
-    momentum_square = 0.0;
-    continuity_square = 0.0;
+    momentum_largest = 0.0;
+    lost = 0.0;
     for (std::size_t face = 0; face < face_count; ++face) {
       momentum[face] = system.active()[face] != 0 ? static_cast<double>(system.force()[face]) -
                                                         applied[face] - gradient[face]
                                                   : 0.0;
-      momentum_square += momentum[face] * momentum[face];
+      momentum_largest = std::max(momentum_largest, std::abs(momentum[face]));
     }
     for (std::size_t site = 0; site < site_count; ++site) {
       continuity[site] = system.fluid()[site] != 0 ? -scale * divergence[site] : 0.0;
-      continuity_square += continuity[site] * continuity[site];
+      lost += std::abs(continuity[site]) / scale;
     }
   };
-  if (force_square == 0.0) {
+  if (std::ranges::all_of(system.force(), [](float force) { return force == 0.0F; })) {
     result.velocity.assign(face_count, 0.0F);
     result.pressure.assign(site_count, 0.0F);
+    result.lost.assign(site_count, 0.0F);
     return result;
   }
   for (std::uint32_t pass = 0;; ++pass) {
     if (pass != 0) {
       measure();
-      const auto residual = std::sqrt((momentum_square + continuity_square) / force_square);
+      const auto residual = std::max(momentum_largest / largest_force, lost / (rate * fluid_sites));
       if (!std::isfinite(residual)) {
         throw std::runtime_error("resolved-flow refinement produced a non-finite residual");
       }
@@ -996,6 +1016,10 @@ template <typename SolveSystem>
         throw std::runtime_error("resolved-flow refinement did not converge: relative residual " +
                                  std::to_string(residual));
       }
+      // A correction gains what is missing and no more.
+      inner.relative_tolerance = static_cast<float>(
+          std::max(correction_margin * static_cast<double>(controls.relative_tolerance) / residual,
+                   static_cast<double>(refinement_tolerance)));
     }
     const ResolvedSystemSolve solved =
         pass == 0 ? solve_system(system, inner)
@@ -1015,6 +1039,10 @@ template <typename SolveSystem>
         static_cast<float>(velocity[face] * static_cast<double>(system.flux_weight()[face]));
   }
   result.pressure.assign(pressure.begin(), pressure.end());
+  result.lost.resize(site_count);
+  for (std::size_t site = 0; site < site_count; ++site) {
+    result.lost[site] = static_cast<float>(std::abs(continuity[site]) / (scale * rate));
+  }
   return result;
 }
 
@@ -1029,7 +1057,7 @@ template <typename SolveSystem>
   validate_flow_ports(spec, ports);
   const FlowGridLayout layout(spec);
   const auto faces = open_port_faces(spec, layout, ports);
-  ResolvedSolveControls controls{.relative_tolerance = parameters.relative_tolerance};
+  ResolvedSolveControls controls;
   controls.max_outer_iterations =
       std::min(controls.max_outer_iterations, parameters.max_iterations);
   FlowReport report;
@@ -1041,22 +1069,35 @@ template <typename SolveSystem>
   // The drag is part of every solve. What the cells' force drives with every
   // port at zero pressure adds to the flow the ports drive.
   const FlowDrag dragging{.drag = parameters.forcing.drag, .source = {}};
-  std::optional<PortFlowSolve> by_cells;
-  if (!parameters.forcing.source.empty()) {
-    const std::vector<float> at_rest(ports.size(), 0.0F);
+  const std::vector<float> at_rest(ports.size(), 0.0F);
+  const auto solve_cells = [&](double asked) -> std::optional<PortFlowSolve> {
+    if (parameters.forcing.source.empty()) {
+      return std::nullopt;
+    }
+    controls.relative_tolerance = static_cast<float>(asked);
+    controls.pressure_size = driving_pressure_size(layout, {}, parameters.forcing.source);
     const ResolvedFlowSystem forced(spec, port_flow_boundary(layout, ports, at_rest), {},
                                     parameters.forcing);
     ResolvedSystemSolve solved = solve_refined(forced, controls, solve_system);
     measure(solved);
-    by_cells = PortFlowSolve{
+    return PortFlowSolve{
         .velocity = std::move(solved.velocity),
-        .pressure = std::vector<double>(solved.pressure.begin(), solved.pressure.end())};
+        .pressure = std::vector<double>(solved.pressure.begin(), solved.pressure.end()),
+        .lost = std::move(solved.lost),
+        .pressure_size = controls.pressure_size};
+  };
+  std::size_t fluid_count = 0;
+  for (std::size_t site = 0; site < spec.site_count(); ++site) {
+    fluid_count += spec.solid_site(site) ? 0 : 1;
   }
   // The block system is solved at unit viscosity, so its pressures are in
   // units of the viscosity.
   const auto solution = superpose_port_flows(
       ports, faces, static_cast<double>(parameters.viscosity),
-      [&](std::span<const float> pressures) {
+      static_cast<double>(parameters.relative_tolerance), fluid_count,
+      [&](std::span<const float> pressures, double asked) {
+        controls.relative_tolerance = static_cast<float>(asked);
+        controls.pressure_size = driving_pressure_size(layout, pressures, {});
         // Where the geometry allows, solve for the correction to the shallow
         // flow's pressure, which already carries the drop along each channel.
         const auto known = shallow_port_pressure(spec, ports, pressures);
@@ -1065,7 +1106,9 @@ template <typename SolveSystem>
         ResolvedSystemSolve solved = solve_refined(system, controls, solve_system);
         measure(solved);
         PortFlowSolve result{.velocity = std::move(solved.velocity),
-                             .pressure = std::vector<double>(spec.site_count(), 0.0)};
+                             .pressure = std::vector<double>(spec.site_count(), 0.0),
+                             .lost = std::move(solved.lost),
+                             .pressure_size = controls.pressure_size};
         for (std::size_t site = 0; site < result.pressure.size(); ++site) {
           if (system.fluid()[site] != 0) {
             result.pressure[site] =
@@ -1074,20 +1117,17 @@ template <typename SolveSystem>
         }
         return result;
       },
-      std::move(by_cells), parameters.keep_basis);
+      solve_cells, parameters.keep_basis);
 
   // The divergence of the combined field and the gaps of the geometry do not
   // depend on the pressures the ports hold.
-  const std::vector<float> at_rest(ports.size(), 0.0F);
   const ResolvedFlowSystem system(spec, port_flow_boundary(layout, ports, at_rest), {}, dragging);
   const std::vector<double> velocity(solution.velocity.begin(), solution.velocity.end());
   const auto divergence = system.flux_divergence(velocity);
   double square_sum = 0.0;
-  std::size_t fluid_count = 0;
   for (std::size_t site = 0; site < divergence.size(); ++site) {
     if (system.fluid()[site] != 0) {
       square_sum += divergence[site] * divergence[site];
-      ++fluid_count;
     }
   }
   report.solves = solution.solves;

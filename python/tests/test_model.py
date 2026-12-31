@@ -231,6 +231,45 @@ def test_a_step_reports_its_divisions_and_removals_together() -> None:
     assert model.ids().tolist() == [2]
 
 
+def test_rules_read_the_growth_rate_of_the_present_state() -> None:
+    size = ms.cell.length + 2 * ms.cell.radius
+    slow = ms.Strain("slow").grows(0.1)
+    rod = (
+        ms.Strain("rod")
+        .grows(1 / size)
+        .divides_when(ms.cell.length >= 3.0)
+        .dies_when(ms.cell.growth_rate < 0.15)
+        .becomes(slow, ms.when(ms.cell.y > 5.0))
+    )
+    founders = [
+        ms.Founder(length=2.0),
+        ms.Founder(position=(0, -9, 0), length=3.5),
+        ms.Founder(position=(0, 9, 0), length=2.0),
+    ]
+    model = (
+        ms.Model.builder("rates").inoculate(rod, founders).inoculate(slow).without_mechanics()
+    ).build()
+    before = model.lengths()
+    model.step(0.01)
+
+    # No founder takes its rate for zero and dies.
+    assert (model.last_step.divisions, model.last_step.removals) == (1, 0)
+    # The daughters grow at the rates of their own lengths, and the third cell at that of the
+    # strain it has become.
+    ids = model.ids().tolist()
+    rates = dict(zip(ids, model.growth_rates().tolist(), strict=True))
+    lengths = {1: float(before[0]), 4: 1.25, 5: 1.25}
+    for cell, length in lengths.items():
+        assert math.isclose(rates[cell], 1 / (length + 1.0), rel_tol=1e-6)
+    assert math.isclose(rates[3], 0.1, rel_tol=1e-6)
+
+
+def test_growth_may_not_read_its_own_rate() -> None:
+    strain = ms.Strain("rod").grows(1 - ms.cell.growth_rate)
+    with pytest.raises(ms.ModelError, match="it reads the growth rate, which it states"):
+        ms.Model.builder("circle").inoculate(strain, [ms.Founder()]).build()
+
+
 def _retry_model(backend: ms.BackendKind, mechanics: bool) -> ms.Model:
     x = ms.Species("x")
     strain = (

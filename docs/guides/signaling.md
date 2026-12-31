@@ -14,7 +14,7 @@ All three use seed 42 and a time step of 0.01.
 
 A `Signal` is a dissolved chemical. It lives on a `Lattice`, a regular grid of sites with an origin, a shape, and a spacing, and each site holds a concentration. A device's `carrying(signal, ms.Medium(diffusion=...))` puts the signal in the medium and gives it a diffusion coefficient. Devices such as `Layout` lay out their own lattice, and a `Chamber` takes one explicitly.
 
-A strain touches a signal in three ways. Reading a signal in an expression gives the concentration interpolated at the cell's center. `secretes(signal, rate)` and `consumes(signal, rate)` give an amount per unit time that the cell releases or takes up. `degrades(signal, rate)` makes the cell's biomass a first-order sink for the signal where the cell is.
+A strain touches a signal in three ways. Reading a signal in an expression gives the mean concentration around the cell, over a tent that reaches 2.5 cell radii from its center. `secretes(signal, rate)` and `consumes(signal, rate)` give an amount per unit time that the cell releases or takes up. `degrades(signal, rate)` makes the cell's biomass a first-order sink for the signal where the cell is.
 
 The distinction between an amount and a concentration is what makes exchange conserve mass. A cell and a lattice site have different volumes, so the same number of molecules changes their concentrations by different amounts. Rates of `secretes` and `consumes` are amounts, and the engine divides by the volume of the receiving sites when it deposits them. The same weights serve reading and depositing, so what a cell takes from the lattice is exactly what the lattice loses.
 

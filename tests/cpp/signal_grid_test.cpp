@@ -50,13 +50,14 @@ std::vector<float> rates_of(const microsimulator::SignalGrid& grid) {
 }
 
 // A solve of a field of one, whose residual falls by half each sweep and then
-// stays at `stall` rounding floors.
-microsimulator::SignalSolveReport stalled_solve(float stall, std::uint32_t batch) {
+// stays at `stall` rounding floors, in a grid whose largest level is `level`.
+microsimulator::SignalSolveReport stalled_solve(float stall, std::uint32_t batch, float level) {
   constexpr auto floor = std::numeric_limits<float>::epsilon();
   auto residual = 1.0F;
   const microsimulator::detail::SignalJacobiOperations operations{
-      .initial_residual_rms = [&] { return residual; },
-      .right_hand_side_rms = [] { return 1.0F; },
+      .initial_residual = [&] { return residual; },
+      .right_hand_side_size = [] { return 1.0F; },
+      .level_size = [&] { return level; },
       .operator_scale = 1.0F,
       .begin_sweeps = [] {},
       .sweep_batch =
@@ -66,13 +67,13 @@ microsimulator::SignalSolveReport stalled_solve(float stall, std::uint32_t batch
               residual = std::max(0.5F * residual, stall * floor);
               ++taken.iterations;
             }
-            taken.residual_rms = residual;
+            taken.residual = residual;
             return taken;
           },
       .batch = batch,
   };
   return microsimulator::detail::solve_signal_jacobi(
-      operations, {.max_iterations = 1000, .absolute_tolerance = 0.0F, .relative_tolerance = 0.0F});
+      operations, {.max_iterations = 1000, .tolerance = 1.0e-12F}, 1.0F);
 }
 
 }  // namespace
@@ -81,13 +82,15 @@ int main() {
   for (const std::uint32_t batch : {1U, 16U}) {
     // A residual that reaches the floor ends the solve there, one that rounding
     // holds just above it ends it once it stops falling, and one held well
-    // above it is a solve that failed.
-    const auto reached = stalled_solve(0.5F, batch);
+    // above it is a solve that failed, unless the levels round by more.
+    const auto reached = stalled_solve(0.5F, batch, 1.0F);
     assert(reached.converged && reached.iterations < 30);
-    const auto held = stalled_solve(2.0F, batch);
+    const auto held = stalled_solve(2.0F, batch, 1.0F);
     assert(held.converged && held.iterations > 64 && held.iterations < 120);
-    const auto failed = stalled_solve(8.0F, batch);
+    const auto failed = stalled_solve(8.0F, batch, 1.0F);
     assert(!failed.converged && failed.iterations == 1000);
+    const auto lost = stalled_solve(8.0F, batch, 10.0F);
+    assert(lost.converged && lost.iterations > 64 && lost.iterations < 120);
   }
   {
     // A column of four sites with a reservoir below it. The step carries the
@@ -145,13 +148,12 @@ int main() {
 
   {
     auto spec = line_spec(3);
-    spec.solver.absolute_tolerance = 1.0e-7F;
-    spec.solver.relative_tolerance = 1.0e-6F;
+    spec.solver.tolerance = 1.0e-6F;
     microsimulator::SignalGrid grid(spec, {0.0F, 1.0F, 0.0F});
     const auto report = microsimulator::advance_signal_grid_cpu(grid, 1.0F);
     assert(report.converged);
     assert(report.iterations > 0);
-    assert(report.residual_rms <= 2.0e-6F);
+    assert(report.residual <= 1.0e-6F);
     assert_close(grid.levels()[0], 0.25F);
     assert_close(grid.levels()[1], 0.5F);
     assert_close(grid.levels()[2], 0.25F);
@@ -160,8 +162,7 @@ int main() {
   {
     auto spec = line_spec(9);
     spec.solver.max_iterations = 1;
-    spec.solver.absolute_tolerance = 1.0e-12F;
-    spec.solver.relative_tolerance = 0.0F;
+    spec.solver.tolerance = 1.0e-12F;
     microsimulator::SignalGrid grid(spec, {0.0F, 0.0F, 0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 0.0F, 0.0F});
     const auto result = microsimulator::signal_grid_implicit_candidate(grid, 2.0F);
     assert(!result.report.converged);
@@ -708,7 +709,7 @@ int main() {
       auto spec = line_spec(count);
       spec.diffusion = {0.0F};
       spec.advection_scheme = scheme;
-      spec.solver.relative_tolerance = 1.0e-7F;
+      spec.solver.tolerance = 1.0e-6F;
       spec.x_lower = {.kind = microsimulator::GridBoundaryKind::fixed, .values = {0.0F}};
       spec.x_upper = {.kind = microsimulator::GridBoundaryKind::fixed, .values = {0.0F}};
       spec.velocity_field = uniform_flow(spec, {1.0F, 0.0F, 0.0F});

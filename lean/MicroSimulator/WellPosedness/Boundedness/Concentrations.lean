@@ -48,9 +48,10 @@ theorem exists_rise_le (limits : model.Limits) (sound : model.isSound) (covered 
   have course := isCourse_isSolution inRange sound tents covered bounded T_nonneg solves
   have numbers := course.continuousOn_numbers T_nonneg
   refine course.le_later T_nonneg bounded ((diffuses inRange k).along measurableSet_Icc numbers)
-    (course.memLp_answer_later ((isTimedRate_flowOf sound inRange).later start.t) T_nonneg)
+    (course.memLp_answer_later
+      ((isTimedRate_flowOf sound isProgram_statement inRange).later start.t) T_nonneg)
     ((highest_nonneg k).trans high) (by positivity)
-    (fun t side => (level_le_highest k _ _ side).trans high) start_le
+    (fun t side => (level_le_highest k (isStated_statement _) _ side).trans high) start_le
     (W := W) (F := F) (fun t t_mem i x => ?_) (fun x => ?_) (fun t t_mem => ?_) t_mem
   · change (weights.near _ i).w x ≤ W
     rw [tents.near_eq]

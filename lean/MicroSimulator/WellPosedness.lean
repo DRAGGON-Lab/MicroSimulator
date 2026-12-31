@@ -15,6 +15,7 @@ public import MicroSimulator.WellPosedness.Equations.Slowing
 public import MicroSimulator.WellPosedness.Equations.AnsweringPorts
 public import MicroSimulator.WellPosedness.Equations.Courses
 public import MicroSimulator.WellPosedness.Equations.Signals
+public import MicroSimulator.WellPosedness.Equations.Programs
 public import MicroSimulator.WellPosedness.Boundedness.Switches
 public import MicroSimulator.WellPosedness.Boundedness.Speeds
 public import MicroSimulator.WellPosedness.Boundedness.Count
@@ -45,10 +46,23 @@ public import MicroSimulator.WellPosedness.Continuity.Path
 public import MicroSimulator.WellPosedness.Continuity.NearPath
 public import MicroSimulator.WellPosedness.Continuity.HistoryPath
 public import MicroSimulator.WellPosedness.Continuity.Crossing
+public import MicroSimulator.WellPosedness.Continuity.OnlyDivides
 public import MicroSimulator.WellPosedness.Continuity.Dependence
 public import MicroSimulator.WellPosedness.Measurability.Random
 public import MicroSimulator.WellPosedness.Measurability.RandomLeave
 public import MicroSimulator.WellPosedness.Measurability.Outcome
+public import MicroSimulator.WellPosedness.Clean.Relength
+public import MicroSimulator.WellPosedness.Clean.Simple
+public import MicroSimulator.WellPosedness.Clean.Twins
+public import MicroSimulator.WellPosedness.Clean.Courses
+public import MicroSimulator.WellPosedness.Clean.Waits
+public import MicroSimulator.WellPosedness.Clean.Edges
+public import MicroSimulator.WellPosedness.Clean.Numbers
+public import MicroSimulator.WellPosedness.Clean.Replay
+public import MicroSimulator.WellPosedness.Clean.Path
+public import MicroSimulator.WellPosedness.Clean.Founders
+public import MicroSimulator.WellPosedness.Clean.Almost
+public import MicroSimulator.WellPosedness.Clean.Conditions
 public import MicroSimulator.WellPosedness.InTime
 public import MicroSimulator.WellPosedness.Theorem
 
@@ -96,7 +110,9 @@ each a directory that uses only those before it.
    continuous, and `NearLeave` that the third is where an event has one cause. Events that fall at
    one instant commute, by `Commute`, so `Path` can take them in any order, and `NearPath` proves by
    induction on the events that near starts have near paths. `HistoryPath` shows that a history is a
-   path, and `Dependence` concludes, `Model.eventually_reaches`.
+   path, and `Dependence` concludes, `Model.eventually_reaches`. It asks for a history that crosses
+   its events cleanly. `Crossing` shows that a cell that is getting longer does, and `OnlyDivides`
+   that all cells do where nothing goes on but growth and division.
 
 5. **Measurability.** The state that a history reaches is a measurable function of the draws, so it
    has a distribution. `Random` proves it of what a document draws, `RandomLeave` of what an event
@@ -108,6 +124,23 @@ Growth may be the faster the longer a cell is, if every cell divides in time. Th
 then taken for the document in which growth takes no cell for longer than a cap. `Boundedness.Short`
 proves that no cell of the colony gets longer than some number, and `InTime` that the document is
 well-posed because those with a cap are.
+
+**Clean histories.** The fourth step asks for a history that crosses its events cleanly, and so do
+the theorems on convergence. `Clean` proves that almost all histories are such where the cells
+divide at lengths that are drawn, also where they push on each other. If they die on a condition, it
+has to be known that they go past it, `Model.DiesCleanly`. A number that is drawn for an event
+decides nothing until the event comes, so the history can be told again with another one. `Relength`
+shows that the equations do not feel it, `Simple` describes the colonies in question, and `Twins`
+that two which differ in one number take the same events. `Courses` proves that how far a cell has
+come has a derivative. `Replay` concludes that an event goes wrong for a set of numbers of measure
+zero, `Path` that a history in which none does is clean if its deaths are, and `Almost` that this is
+so for almost all founders, `Founders`, and draws, `Model.ae_path`.
+
+In every other document the waits for random events are drawn as well. `Waits` tells its history
+again with another wait, and `Conditions` concludes that almost surely no random event goes wrong.
+The other numbers of an event fall on no edge for a given cell, `Edges`, and so for the cell that a
+history brings to it, since it uses them only once, `Numbers`.
+So a history is clean if it meets its conditions cleanly, `Model.ae_path_of_meetsConditions`.
 
 The validation accepts the features that `Model.isCovered` lists, and to widen that list is the work
 that is left.

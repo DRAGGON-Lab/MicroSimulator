@@ -4,6 +4,8 @@
 #include <functional>
 #include <iterator>
 #include <numeric>
+#include <span>
+#include <tuple>
 #include <utility>
 
 namespace microsimulator::detail {
@@ -43,6 +45,188 @@ constexpr std::uint32_t max_layout_columns = 200;
   }
   const auto small = value.numerator().small();
   return small.has_value() && *small < limit ? static_cast<std::uint32_t>(*small) : limit;
+}
+
+// A cylinder about the third axis. A pillar takes from the fluid what is within
+// it, and one that holds the fluid what is beyond its side.
+struct Round {
+  ExactVec center;
+  Rational radius;
+  Rational half;
+  bool holds{false};
+
+  // The height at which it ends, above or below.
+  [[nodiscard]] Rational tip(bool up) const {
+    return up ? center.z + half : center.z - half;
+  }
+  [[nodiscard]] Rational low(int axis) const {
+    return center[axis] - (axis == 2 ? half : radius);
+  }
+  [[nodiscard]] Rational high(int axis) const {
+    return center[axis] + (axis == 2 ? half : radius);
+  }
+  [[nodiscard]] bool operator==(const Round& other) const {
+    return center.x == other.center.x && center.y == other.center.y && center.z == other.center.z &&
+           radius == other.radius && half == other.half && holds == other.holds;
+  }
+};
+
+// The square of the distance between two axes.
+[[nodiscard]] Rational gap_between(const Round& one, const Round& two) {
+  return squared(one.center.x - two.center.x) + squared(one.center.y - two.center.y);
+}
+
+// The side of a cylinder has a way into its body that leads into no fluid, at
+// each corner of the blocks that is on the side.
+[[nodiscard]] bool grips(const Round& round, const Blocks& blocks) {
+  const auto cuts = [&](int axis) {
+    const auto within = axis == 2 ? std::span(blocks.cuts(2))
+                                  : blocks.cuts_within(axis, round.low(axis), round.high(axis));
+    std::vector<Rational> all(within.begin(), within.end());
+    all.push_back(round.center[axis]);
+    return all;
+  };
+  const auto heights = cuts(2);
+  const auto along = cuts(1);
+  for (const auto& x : cuts(0)) {
+    const auto left = squared(round.radius) - squared(x - round.center.x);
+    for (const auto& y : along) {
+      if (squared(y - round.center.y) != left) {
+        continue;
+      }
+      for (const auto& z : heights) {
+        const Blocks::Cell at{blocks.cell(0, x), blocks.cell(1, y), blocks.cell(2, z)};
+        const auto leads_in = [&](int axis, const Rational& value) {
+          return value != round.center[axis] &&
+                 blocks.keeps(at, axis, (value < round.center[axis]) != round.holds);
+        };
+        if (!leads_in(0, x) && !leads_in(1, y)) {
+          return false;
+        }
+      }
+    }
+  }
+  return true;
+}
+
+// An end of a pillar is past the fluid, or has a way into the pillar that leads
+// into no fluid.
+[[nodiscard]] bool ends(const Round& round, const Blocks& blocks, bool up) {
+  const auto tip = round.tip(up);
+  if (std::ranges::all_of(blocks.rooms(), [&](const Block& room) {
+        const auto& bound = up ? room.high[2] : room.low[2];
+        return bound.has_value() && (up ? *bound <= tip : tip <= *bound);
+      })) {
+    return true;
+  }
+  const auto level = blocks.cell(2, tip);
+  for (std::size_t y = 1; y <= 2 * blocks.cuts(1).size(); y += 2) {
+    for (std::size_t x = 1; x <= 2 * blocks.cuts(0).size(); x += 2) {
+      if (!blocks.keeps({x, y, level}, 2, !up)) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+// The bodies of two cylinders do not touch.
+[[nodiscard]] bool are_apart(const Round& one, const Round& two) {
+  if (one.holds && two.holds) {
+    return false;
+  }
+  const auto gap = gap_between(one, two);
+  if (one.holds || two.holds) {
+    const auto room = one.holds ? one.radius - two.radius : two.radius - one.radius;
+    return room.sign() > 0 && gap < squared(room);
+  }
+  return squared(one.radius + two.radius) < gap ||
+         one.half + two.half < size_of(one.center.z - two.center.z);
+}
+
+// The sides of two cylinders meet at an angle and away from the sides of the
+// blocks, and neither ends where the other begins.
+[[nodiscard]] bool cross(const Round& one, const Round& two, const Blocks& blocks) {
+  for (int axis = 0; axis < 2; ++axis) {
+    const auto other = 1 - axis;
+    const auto between = two.center[other] - one.center[other];
+    for (const auto& cut : blocks.cuts_within(axis, one.low(axis), one.high(axis))) {
+      const auto left = squared(one.radius) - squared(cut - one.center[axis]);
+      const auto rest = squared(two.radius) - squared(cut - two.center[axis]);
+      // The other coordinate of the places that both circles have at the cut.
+      const bool meet =
+          between.sign() == 0
+              ? left == rest
+              : squared((left - rest - squared(one.center[other]) + squared(two.center[other])) /
+                            (Rational(2) * between) -
+                        one.center[other]) == left;
+      if (meet) {
+        return false;
+      }
+    }
+  }
+  const auto touching = one.holds == two.holds ? one.radius + two.radius : one.radius - two.radius;
+  return gap_between(one, two) != squared(touching) && one.tip(true) != two.tip(false) &&
+         one.tip(false) != two.tip(true);
+}
+
+// Each cylinder stands among the blocks with a way into it everywhere, and any
+// two are apart or cross each other, but no three together.
+[[nodiscard]] bool stand_well(std::vector<Round> rounds, const Blocks& blocks) {
+  for (const auto& round : rounds) {
+    if (!grips(round, blocks) ||
+        (!round.holds && (!ends(round, blocks, true) || !ends(round, blocks, false)))) {
+      return false;
+    }
+  }
+  // Those that hold the fluid come first, and pillars from left to right.
+  std::ranges::sort(rounds, [](const Round& one, const Round& two) {
+    return one.holds != two.holds ? one.holds : one.low(0) < two.low(0);
+  });
+  std::vector<std::vector<std::size_t>> crossed(rounds.size());
+  for (std::size_t first = 0; first < rounds.size(); ++first) {
+    const auto& one = rounds[first];
+    for (auto second = first + 1; second < rounds.size(); ++second) {
+      const auto& two = rounds[second];
+      if (!one.holds && one.high(0) < two.low(0)) {
+        break;
+      }
+      if (one == two || are_apart(one, two)) {
+        continue;
+      }
+      if (!cross(one, two, blocks)) {
+        return false;
+      }
+      const auto meets_both = [&](std::size_t third) {
+        return rounds[third] != one && rounds[third] != two &&
+               std::ranges::contains(crossed[second], third);
+      };
+      if (std::ranges::any_of(crossed[first], meets_both)) {
+        return false;
+      }
+      crossed[first].push_back(second);
+      crossed[second].push_back(first);
+    }
+  }
+  return true;
+}
+
+// The body of a cylinder does not reach a box.
+[[nodiscard]] bool misses(const Round& round, const std::array<Span, 3>& box) {
+  if (round.holds) {
+    const auto farthest = [&](int axis) {
+      const auto& [low, high] = box[static_cast<std::size_t>(axis)];
+      return std::max(squared(low - round.center[axis]), squared(high - round.center[axis]));
+    };
+    return farthest(0) + farthest(1) < squared(round.radius);
+  }
+  for (int axis = 0; axis < 3; ++axis) {
+    const auto& [low, high] = box[static_cast<std::size_t>(axis)];
+    if (high < round.low(axis) || round.high(axis) < low) {
+      return true;
+    }
+  }
+  return false;
 }
 
 // The columns `first <= column < last` of one axis.
@@ -301,6 +485,180 @@ bool FluidRegion::has_depth() const {
          (floor < ceiling &&
           std::ranges::all_of(
               walls_, [&](const auto& wall) { return wall.holds || ceiling <= wall.high.z; }));
+}
+
+Span FluidRegion::clip(const ExactPort& port, int axis) const {
+  const auto index = static_cast<std::size_t>(axis);
+  const auto& [low, high] = port.opening[index];
+  return {std::max(bottom_[index], low), std::min(top(axis), high)};
+}
+
+Blocks FluidRegion::blocks(std::vector<Block>& solids) const {
+  Block window;
+  for (int axis = 0; axis < 3; ++axis) {
+    const auto index = static_cast<std::size_t>(axis);
+    window.low[index] = bottom_[index];
+    window.high[index] = top(axis);
+  }
+  std::vector<Block> rooms{window};
+  for (const auto& port : ports_) {
+    auto& door = rooms.emplace_back(window);
+    for (int axis = 0; axis < 3; ++axis) {
+      const auto index = static_cast<std::size_t>(axis);
+      if (axis == port.axis) {
+        (port.upper ? door.high : door.low)[index] = std::nullopt;
+      } else {
+        std::tie(door.low[index], door.high[index]) = clip(port, axis);
+      }
+    }
+  }
+  // A solid that touches the box of the lattice goes on behind the sides that it
+  // reaches.
+  const auto take = [&](Block solid) {
+    for (std::size_t axis = 0; axis < 3; ++axis) {
+      auto& low = solid.low[axis];
+      auto& high = solid.high[axis];
+      if ((low.has_value() && *low >= *window.high[axis]) ||
+          (high.has_value() && *high <= *window.low[axis])) {
+        return;
+      }
+      if (low.has_value() && *low <= *window.low[axis]) {
+        low.reset();
+      }
+      if (high.has_value() && *high >= *window.high[axis]) {
+        high.reset();
+      }
+    }
+    solids.push_back(std::move(solid));
+  };
+  for (const auto& wall : walls_) {
+    if (!wall.holds && !wall.radius.has_value()) {
+      take({.low = {wall.low.x, wall.low.y, wall.low.z},
+            .high = {wall.high.x, wall.high.y, wall.high.z}});
+    }
+    if (wall.holds) {
+      for (int axis = wall.radius.has_value() ? 2 : 0; axis < 3; ++axis) {
+        const auto index = static_cast<std::size_t>(axis);
+        Block before;
+        before.high[index] = wall.low[axis];
+        take(std::move(before));
+        Block after;
+        after.low[index] = wall.high[axis];
+        take(std::move(after));
+      }
+    }
+  }
+  return {std::move(rooms), solids};
+}
+
+bool FluidRegion::is_straight(const Blocks& blocks, const ExactPort& port) const {
+  const auto cuts = [&](int axis) {
+    const auto [low, high] = clip(port, axis);
+    return blocks.cuts_within(axis, low, high);
+  };
+  for (const auto& z : cuts(2)) {
+    for (const auto& y : cuts(1)) {
+      for (const auto& x : cuts(0)) {
+        const Blocks::Cell at{blocks.cell(0, x), blocks.cell(1, y), blocks.cell(2, z)};
+        if (!blocks.keeps(at, port.axis, true) || !blocks.keeps(at, port.axis, false)) {
+          return false;
+        }
+      }
+    }
+  }
+  return true;
+}
+
+bool FluidRegion::has_frame(const std::vector<Block>& solids, const ExactPort& port) const {
+  const auto along = static_cast<std::size_t>(port.axis);
+  const auto level = port.upper ? top(port.axis) : bottom_[along];
+  // The fluid right before the port, seen along its axis. An empty room marks
+  // the port.
+  Block side;
+  Block opening;
+  for (int axis = 0; axis < 3; ++axis) {
+    const auto index = static_cast<std::size_t>(axis);
+    const auto [low, high] = clip(port, axis);
+    opening.low[index] = low;
+    opening.high[index] = high;
+    if (axis != port.axis) {
+      if (low >= high) {
+        return false;
+      }
+      side.low[index] = bottom_[index];
+      side.high[index] = top(axis);
+    }
+  }
+  std::vector<Block> beside;
+  for (auto solid : solids) {
+    auto& low = solid.low[along];
+    auto& high = solid.high[along];
+    if ((!low.has_value() || *low <= level) && (!high.has_value() || level <= *high)) {
+      low.reset();
+      high.reset();
+      beside.push_back(std::move(solid));
+    }
+  }
+  // What the port opens is empty along its axis, so it adds no fluid.
+  const Blocks across({side, opening}, std::move(beside));
+  const auto cuts = [&](int axis) {
+    const auto [low, high] = clip(port, axis);
+    return across.cuts_within(axis, low, high);
+  };
+  for (const auto& z : cuts(2)) {
+    for (const auto& y : cuts(1)) {
+      for (const auto& x : cuts(0)) {
+        const ExactVec corner{.x = x, .y = y, .z = z};
+        const Blocks::Cell at{across.cell(0, x), across.cell(1, y), across.cell(2, z)};
+        for (int axis = 0; axis < 3; ++axis) {
+          if (axis == port.axis) {
+            continue;
+          }
+          const auto [low, high] = clip(port, axis);
+          const bool up = across.keeps(at, axis, true);
+          const bool down = across.keeps(at, axis, false);
+          if ((!up && !down) || (corner[axis] == high && !up) || (corner[axis] == low && !down)) {
+            return false;
+          }
+        }
+      }
+    }
+  }
+  return true;
+}
+
+bool FluidRegion::faces_one_way() const {
+  std::vector<Block> solids;
+  const auto fluid = blocks(solids);
+  const auto last = [&](int axis) { return 2 * fluid.cuts(axis).size(); };
+  for (std::size_t z = 1; z < last(2); z += 2) {
+    for (std::size_t y = 1; y < last(1); y += 2) {
+      for (std::size_t x = 1; x < last(0); x += 2) {
+        for (int axis = 0; axis < 3; ++axis) {
+          if (!fluid.keeps({x, y, z}, axis, true) && !fluid.keeps({x, y, z}, axis, false)) {
+            return false;
+          }
+        }
+      }
+    }
+  }
+  std::vector<Round> rounds;
+  for (const auto& wall : walls_) {
+    if (wall.radius.has_value()) {
+      rounds.push_back({.center = {.x = half_of(wall.low.x + wall.high.x),
+                                   .y = half_of(wall.low.y + wall.high.y),
+                                   .z = half_of(wall.low.z + wall.high.z)},
+                        .radius = *wall.radius,
+                        .half = half_of(wall.high.z - wall.low.z),
+                        .holds = wall.holds});
+    }
+  }
+  return stand_well(rounds, fluid) && std::ranges::all_of(ports_, [&](const ExactPort& port) {
+           const std::array<Span, 3> opened{clip(port, 0), clip(port, 1), clip(port, 2)};
+           return std::ranges::all_of(rounds,
+                                      [&](const Round& round) { return misses(round, opened); }) &&
+                  (is_straight(fluid, port) || has_frame(solids, port));
+         });
 }
 
 std::vector<std::uint8_t> FluidRegion::free_columns() const {

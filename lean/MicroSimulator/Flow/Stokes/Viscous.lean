@@ -33,6 +33,20 @@ namespace MicroSimulator.Device
 
 variable {σ : Type*} {device : Device σ}
 
+/-- **The energy of a field** that is nothing outside the fluid is that in the fluid. -/
+theorem norm_sq_eq_setIntegral {F : Type*} [NormedAddCommGroup F] [InnerProductSpace ℝ F]
+    {E : Lp F 2 device.volume} {f : ℝ³ → F} (same : E =ᵐ[device.volume] device.Ω.indicator f) :
+    ‖E‖ ^ 2 = ∫ x in device.Ω, ‖f x‖ ^ 2 := by
+  rw [← real_inner_self_eq_norm_sq, L2.inner_def]
+  have square : (fun x => ⟪E x, E x⟫) =ᵐ[device.volume]
+      device.Ω.indicator fun x => ‖f x‖ ^ 2 := by
+    filter_upwards [same] with x x_eq
+    rw [x_eq, real_inner_self_eq_norm_sq]
+    by_cases x_mem : x ∈ device.Ω <;> simp [x_mem]
+  rw [integral_congr_ae square,
+    device.integral_volume fun x x_notMem => indicator_of_notMem x_notMem _]
+  exact setIntegral_congr_fun device.open_Ω.measurableSet fun x x_mem => indicator_of_mem x_mem _
+
 /-! ### Test velocities as motions -/
 
 namespace IsTestVelocity
@@ -82,20 +96,6 @@ theorem memLp_indicator {F : Type*} [NormedAddCommGroup F] {f : ℝ³ → F}
     MemLp (device.Ω.indicator f) 2 device.volume :=
   (continuous.memLp_of_hasCompactSupport compact).indicator
     device.open_Ω.measurableSet.nullMeasurableSet
-
-/-- The energy of such a field is that in the fluid. -/
-private theorem norm_sq_toLp {F : Type*} [NormedAddCommGroup F] [InnerProductSpace ℝ F]
-    {f : ℝ³ → F} (mem : MemLp (device.Ω.indicator f) 2 device.volume) :
-    ‖mem.toLp‖ ^ 2 = ∫ x in device.Ω, ‖f x‖ ^ 2 := by
-  rw [← real_inner_self_eq_norm_sq, L2.inner_def]
-  have same : (fun x => ⟪mem.toLp _ x, mem.toLp _ x⟫) =ᵐ[device.volume]
-      device.Ω.indicator fun x => ‖f x‖ ^ 2 := by
-    filter_upwards [mem.coeFn_toLp] with x x_eq
-    rw [x_eq, real_inner_self_eq_norm_sq]
-    by_cases x_mem : x ∈ device.Ω <;> simp [x_mem]
-  rw [integral_congr_ae same,
-    device.integral_volume fun x x_notMem => indicator_of_notMem x_notMem _]
-  exact setIntegral_congr_fun device.open_Ω.measurableSet fun x x_mem => indicator_of_mem x_mem _
 
 /-- A test velocity has a finite energy. -/
 theorem memLp (test : device.IsTestVelocity φ) : MemLp (device.Ω.indicator φ) 2 device.volume :=
@@ -151,59 +151,76 @@ end IsTestVelocity
 
 /-! ### Motions that cling to the walls -/
 
+/-- Fluid at rest is the motion that is zero. -/
+theorem IsTestVelocity.toMotion_zero :
+    (IsTestVelocity.zero (device := device)).toMotion = 0 := by
+  refine WithLp.ofLp_injective 2 (Prod.ext (Lp.ext ?_) (Lp.ext ?_))
+  · refine EventuallyEq.trans ?_ (Lp.coeFn_zero _ _ _).symm
+    filter_upwards [(IsTestVelocity.zero (device := device)).coeFn_fst] with x x_eq
+    exact x_eq.trans (by simp)
+  · refine EventuallyEq.trans ?_ (Lp.coeFn_zero _ _ _).symm
+    filter_upwards [(IsTestVelocity.zero (device := device)).coeFn_snd] with x x_eq
+    refine x_eq.trans (indicator_apply_eq_zero.mpr fun _ => ?_)
+    ext
+    simp [velocityGradient]
+
+/-- The motions of test velocities add. -/
+theorem IsTestVelocity.toMotion_add {φ φ' : ℝ³ → ℝ³} (test : device.IsTestVelocity φ)
+    (test' : device.IsTestVelocity φ') :
+    (test.add test').toMotion = test.toMotion + test'.toMotion := by
+  refine WithLp.ofLp_injective 2 (Prod.ext (Lp.ext ?_) (Lp.ext ?_))
+  · filter_upwards [Lp.coeFn_add test.toMotion.fst test'.toMotion.fst, test.coeFn_fst,
+      test'.coeFn_fst, (test.add test').coeFn_fst] with x sum first second whole
+    refine whole.trans (Eq.trans ?_ sum.symm)
+    rw [Pi.add_apply, first, second, indicator_add']
+    rfl
+  · filter_upwards [Lp.coeFn_add test.toMotion.snd test'.toMotion.snd, test.coeFn_snd,
+      test'.coeFn_snd, (test.add test').coeFn_snd] with x sum first second whole
+    refine whole.trans (Eq.trans ?_ sum.symm)
+    have split : velocityGradient (φ + φ') = velocityGradient φ + velocityGradient φ' := by
+      funext y
+      ext j : 1
+      simp [velocityGradient, fderiv_add (test.smooth.differentiable (by simp) y)
+        (test'.smooth.differentiable (by simp) y)]
+    rw [Pi.add_apply, first, second, split, indicator_add']
+    rfl
+
+/-- So do their multiples. -/
+theorem IsTestVelocity.toMotion_const_smul {φ : ℝ³ → ℝ³} (a : ℝ)
+    (test : device.IsTestVelocity φ) :
+    (test.const_smul a).toMotion = a • test.toMotion := by
+  refine WithLp.ofLp_injective 2 (Prod.ext (Lp.ext ?_) (Lp.ext ?_))
+  · filter_upwards [Lp.coeFn_smul a test.toMotion.fst, test.coeFn_fst,
+      (test.const_smul a).coeFn_fst] with x scaled first whole
+    refine whole.trans (Eq.trans ?_ scaled.symm)
+    rw [Pi.smul_apply, first]
+    exact indicator_const_smul_apply device.Ω a φ x
+  · filter_upwards [Lp.coeFn_smul a test.toMotion.snd, test.coeFn_snd,
+      (test.const_smul a).coeFn_snd] with x scaled first whole
+    refine whole.trans (Eq.trans ?_ scaled.symm)
+    have split : velocityGradient (a • φ) = a • velocityGradient φ := by
+      funext y
+      ext j : 1
+      simp [velocityGradient, fderiv_const_smul (test.smooth.differentiable (by simp) y)]
+    rw [Pi.smul_apply, first, split]
+    exact indicator_const_smul_apply device.Ω a (velocityGradient φ) x
+
 variable (device) in
-/-- **The motions that cling to the walls** of a device: limits of test velocities, each with its
-gradient. -/
+/-- **The motions of test velocities**, each with its gradient. -/
+noncomputable def testMotions : Submodule ℝ device.VelocityField where
+  carrier := {U | ∃ (φ : ℝ³ → ℝ³) (test : device.IsTestVelocity φ), U = test.toMotion}
+  zero_mem' := ⟨0, .zero, IsTestVelocity.toMotion_zero.symm⟩
+  add_mem' := by
+    rintro _ _ ⟨φ, test, rfl⟩ ⟨φ', test', rfl⟩
+    exact ⟨φ + φ', test.add test', (test.toMotion_add test').symm⟩
+  smul_mem' := by
+    rintro a _ ⟨φ, test, rfl⟩
+    exact ⟨a • φ, test.const_smul a, (test.toMotion_const_smul a).symm⟩
+
+variable (device) in
+/-- **The motions that cling to the walls** of a device: limits of test velocities. -/
 noncomputable def clinging : Submodule ℝ device.VelocityField :=
-  Submodule.topologicalClosure
-    { carrier := {U | ∃ (φ : ℝ³ → ℝ³) (test : device.IsTestVelocity φ), U = test.toMotion}
-      zero_mem' := ⟨0, .zero, by
-        refine WithLp.ofLp_injective 2 (Prod.ext (Lp.ext ?_) (Lp.ext ?_))
-        · refine (Lp.coeFn_zero _ _ _).trans (EventuallyEq.symm ?_)
-          filter_upwards [(IsTestVelocity.zero (device := device)).coeFn_fst] with x x_eq
-          exact x_eq.trans (by simp)
-        · refine (Lp.coeFn_zero _ _ _).trans (EventuallyEq.symm ?_)
-          filter_upwards [(IsTestVelocity.zero (device := device)).coeFn_snd] with x x_eq
-          refine x_eq.trans (indicator_apply_eq_zero.mpr fun _ => ?_)
-          ext
-          simp [velocityGradient]⟩
-      add_mem' := by
-        rintro _ _ ⟨φ, test, rfl⟩ ⟨φ', test', rfl⟩
-        refine ⟨φ + φ', test.add test',
-          WithLp.ofLp_injective 2 (Prod.ext (Lp.ext ?_) (Lp.ext ?_))⟩
-        · filter_upwards [Lp.coeFn_add test.toMotion.fst test'.toMotion.fst, test.coeFn_fst,
-            test'.coeFn_fst, (test.add test').coeFn_fst] with x sum first second whole
-          refine sum.trans (Eq.trans ?_ whole.symm)
-          rw [Pi.add_apply, first, second, indicator_add']
-          rfl
-        · filter_upwards [Lp.coeFn_add test.toMotion.snd test'.toMotion.snd, test.coeFn_snd,
-            test'.coeFn_snd, (test.add test').coeFn_snd] with x sum first second whole
-          refine sum.trans (Eq.trans ?_ whole.symm)
-          have split : velocityGradient (φ + φ') = velocityGradient φ + velocityGradient φ' := by
-            funext y
-            ext j : 1
-            simp [velocityGradient, fderiv_add (test.smooth.differentiable (by simp) y)
-              (test'.smooth.differentiable (by simp) y)]
-          rw [Pi.add_apply, first, second, split, indicator_add']
-          rfl
-      smul_mem' := by
-        rintro a _ ⟨φ, test, rfl⟩
-        refine ⟨a • φ, test.const_smul a,
-          WithLp.ofLp_injective 2 (Prod.ext (Lp.ext ?_) (Lp.ext ?_))⟩
-        · filter_upwards [Lp.coeFn_smul a test.toMotion.fst, test.coeFn_fst,
-            (test.const_smul a).coeFn_fst] with x scaled first whole
-          refine scaled.trans (Eq.trans ?_ whole.symm)
-          rw [Pi.smul_apply, first]
-          exact (indicator_const_smul_apply device.Ω a φ x).symm
-        · filter_upwards [Lp.coeFn_smul a test.toMotion.snd, test.coeFn_snd,
-            (test.const_smul a).coeFn_snd] with x scaled first whole
-          refine scaled.trans (Eq.trans ?_ whole.symm)
-          have split : velocityGradient (a • φ) = a • velocityGradient φ := by
-            funext y
-            ext j : 1
-            simp [velocityGradient, fderiv_const_smul (test.smooth.differentiable (by simp) y)]
-          rw [Pi.smul_apply, first, split]
-          exact (indicator_const_smul_apply device.Ω a (velocityGradient φ) x).symm }
+  device.testMotions.topologicalClosure
 
 /-- A test velocity is such a motion. -/
 theorem IsTestVelocity.toMotion_mem {φ : ℝ³ → ℝ³} (test : device.IsTestVelocity φ) :
@@ -235,9 +252,9 @@ theorem norm_sq_le_of_mem_clinging {a b : ℝ} (between : device.Between a b)
   refine clinging_induction closed (fun φ test => ?_) U_mem
   have energy := between.integral_sq_le test
   have first : ‖test.toMotion.fst‖ ^ 2 = ∫ x in device.Ω, ‖φ x‖ ^ 2 :=
-    IsTestVelocity.norm_sq_toLp test.memLp
+    norm_sq_eq_setIntegral test.coeFn_fst
   have second : ‖test.toMotion.snd‖ ^ 2 = ∫ x in device.Ω, ‖velocityGradient φ x‖ ^ 2 :=
-    IsTestVelocity.norm_sq_toLp test.memLp_gradient
+    norm_sq_eq_setIntegral test.coeFn_snd
   rw [← first, ← second] at energy
   rw [WithLp.prod_norm_sq_eq_of_L2]
   linarith

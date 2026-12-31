@@ -136,9 +136,45 @@ theorem inner_resistance (weighs : cell.w = kernel.weights le) (u φ : Lp ℝ³ 
 
 end Obstruction
 
-/-- **The law is a balance against obstructions.** Where each body is a cell that resists what it
-reads by `R` and pushes by `P` besides, a velocity solves the law if it is that of the motion which
-balances the ports and the pushes against the device and the cells. -/
+/-- **A motion balances the bodies as it does obstructions.** Each body is a cell that resists what
+it reads of the motion `U` by `R`, and pushes by `P` besides. -/
+theorem resisted_among_iff [IsFiniteMeasure device.volume] {R : Device.Resistance device}
+    {K : Submodule ℝ device.VelocityField} {v U : device.VelocityField}
+    {f : Lp ℝ³ 2 device.volume} {kernel : Kernel device} {ι : Type} [Fintype ι]
+    {body : ι → Body} {W : ι → ℝ}
+    (le : ∀ k x, kernel.w (body k).rod x ≤ W k) (cells : ι → Obstruction device) (P : ι → ℝ³)
+    (weighs : ∀ k, (cells k).w = kernel.weights (le k))
+    (drags : ∀ k, (body k).ζ = (cells k).ζ)
+    (returns : ∀ k, (body k).F = (cells k).ζ • kernel.read (body k).rod U.fst -
+      ((cells k).R (kernel.read (body k).rod U.fst) + P k)) :
+    (U - v ∈ K ∧ ∀ Φ ∈ K, ⟪R.op U, Φ⟫ = ⟪f, Φ.fst⟫ - ∑ k, ((body k).ζ *
+      (∫ x in device.Ω, kernel.w (body k).rod x * ⟪U.fst x, Φ.fst x⟫) -
+        ⟪(body k).F, kernel.read (body k).rod Φ.fst⟫)) ↔
+      Resisted (R.among cells).op K v (bare (f - ∑ k, (cells k).spread (P k))) U := by
+  have same (Φ : device.VelocityField) :
+      ⟪R.op U, Φ⟫ = ⟪f, Φ.fst⟫ - ∑ k, ((body k).ζ *
+        (∫ x in device.Ω, kernel.w (body k).rod x * ⟪U.fst x, Φ.fst x⟫) -
+          ⟪(body k).F, kernel.read (body k).rod Φ.fst⟫) ↔
+      ⟪(R.among cells).op U, Φ⟫ = ⟪bare (f - ∑ k, (cells k).spread (P k)), Φ⟫ := by
+    have whole : ⟪(R.among cells).op U, Φ⟫ =
+        ⟪R.op U, Φ⟫ + ∑ k, ⟪(cells k).resistance U.fst, Φ.fst⟫ := by
+      change ⟪R.op U + bare ((∑ k, (cells k).resistance) U.fst), Φ⟫ = _
+      rw [inner_add_left, inner_bare, sum_apply, sum_inner]
+    have each (k : ι) : (body k).ζ *
+        (∫ x in device.Ω, kernel.w (body k).rod x * ⟪U.fst x, Φ.fst x⟫) -
+          ⟪(body k).F, kernel.read (body k).rod Φ.fst⟫ =
+            ⟪(cells k).resistance U.fst, Φ.fst⟫ + ⟪(cells k).spread (P k), Φ.fst⟫ := by
+      rw [(cells k).inner_resistance (weighs k), (cells k).inner_spread (weighs k), drags, returns,
+        ← sub_sub, inner_sub_left _ (P k)]
+      ring
+    rw [whole, inner_bare, inner_sub_left, sum_inner, Finset.sum_congr rfl fun k _ => each k,
+      Finset.sum_add_distrib]
+    constructor <;> intro balance <;> linarith
+  exact ⟨fun ⟨free, balance⟩ => ⟨free, fun Φ Φ_mem => (same Φ).mp (balance Φ Φ_mem)⟩,
+    fun ⟨free, balance⟩ => ⟨free, fun Φ Φ_mem => (same Φ).mpr (balance Φ Φ_mem)⟩⟩
+
+/-- **The law is a balance against obstructions.** A velocity solves the law if it is that of the
+motion which balances the ports and the pushes against the device and the cells. -/
 theorem FlowLaw.solves_resisted_iff [IsFiniteMeasure device.volume] {R : Device.Resistance device}
     {K : Submodule ℝ device.VelocityField} {v : ℝ → device.VelocityField}
     {f : ℝ → Lp ℝ³ 2 device.volume} {kernel : Kernel device} {t : ℝ} {ι : Type} [Fintype ι]
@@ -151,26 +187,7 @@ theorem FlowLaw.solves_resisted_iff [IsFiniteMeasure device.volume] {R : Device.
     (resisted R K v f kernel).Solves t body u ↔ ∃ U : device.VelocityField, U.fst = u ∧
       Resisted (R.among cells).op K (v t) (bare (f t - ∑ k, (cells k).spread (P k))) U := by
   refine exists_congr fun U => and_congr_right fun U_eq => ?_
-  have same (Φ : device.VelocityField) :
-      ⟪R.op U, Φ⟫ = ⟪f t, Φ.fst⟫ - ∑ k, ((body k).ζ *
-        (∫ x in device.Ω, kernel.w (body k).rod x * ⟪u x, Φ.fst x⟫) -
-          ⟪(body k).F, kernel.read (body k).rod Φ.fst⟫) ↔
-      ⟪(R.among cells).op U, Φ⟫ = ⟪bare (f t - ∑ k, (cells k).spread (P k)), Φ⟫ := by
-    have whole : ⟪(R.among cells).op U, Φ⟫ =
-        ⟪R.op U, Φ⟫ + ∑ k, ⟪(cells k).resistance u, Φ.fst⟫ := by
-      change ⟪R.op U + bare ((∑ k, (cells k).resistance) U.fst), Φ⟫ = _
-      rw [inner_add_left, inner_bare, sum_apply, sum_inner, U_eq]
-    have each (k : ι) : (body k).ζ *
-        (∫ x in device.Ω, kernel.w (body k).rod x * ⟪u x, Φ.fst x⟫) -
-          ⟪(body k).F, kernel.read (body k).rod Φ.fst⟫ =
-            ⟪(cells k).resistance u, Φ.fst⟫ + ⟪(cells k).spread (P k), Φ.fst⟫ := by
-      rw [(cells k).inner_resistance (weighs k), (cells k).inner_spread (weighs k), drags, returns,
-        ← sub_sub, inner_sub_left _ (P k)]
-      ring
-    rw [whole, inner_bare, inner_sub_left, sum_inner, Finset.sum_congr rfl fun k _ => each k,
-      Finset.sum_add_distrib]
-    constructor <;> intro balance <;> linarith
-  exact ⟨fun ⟨free, balance⟩ => ⟨free, fun Φ Φ_mem => (same Φ).mp (balance Φ Φ_mem)⟩,
-    fun ⟨free, balance⟩ => ⟨free, fun Φ Φ_mem => (same Φ).mpr (balance Φ Φ_mem)⟩⟩
+  subst U_eq
+  exact resisted_among_iff le cells P weighs drags returns
 
 end MicroSimulator

@@ -3,6 +3,7 @@
 #include <concepts>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -239,7 +240,10 @@ struct SymbolTable {
 // than once, and an operation repeated on the same inputs, is emitted once.
 class ExprCompiler {
  public:
-  explicit ExprCompiler(const SymbolTable& symbols);
+  // Where `growth` is given, an expression that reads the growth rate of its
+  // cell computes it by this rule, from the state that it reads itself.
+  // Otherwise it reads the rate at which the cell grows in the present step.
+  explicit ExprCompiler(const SymbolTable& symbols, std::optional<Expr> growth = std::nullopt);
 
   // The index of the instruction holding the expression's value. Throws
   // ModelError when the expression reads a symbol the table does not hold.
@@ -250,6 +254,7 @@ class ExprCompiler {
 
  private:
   const SymbolTable* symbols_;
+  std::optional<Expr> growth_;
   std::vector<RateInstruction> instructions_;
   // Each expression object lowered so far and where its value is. Holding the
   // expression keeps its identity from being reused by another.

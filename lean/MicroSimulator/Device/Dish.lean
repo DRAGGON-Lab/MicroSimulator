@@ -35,6 +35,27 @@ theorem isOpen_dishRegion : IsOpen (dishRegion o W a) := by
   exact (isOpen_lt (continuous_planar.comp offset).norm continuous_const).inter
     (isOpen_lt ((PiLp.continuous_apply 2 _ 2).comp offset).abs continuous_const)
 
+/-- A dish is convex. -/
+theorem convex_dishRegion : Convex ℝ (dishRegion o W a) := by
+  intro x ⟨x_side, x_height⟩ y ⟨y_side, y_height⟩ s t s_nonneg t_nonneg sum
+  have shift : s • x + t • y - o = s • (x - o) + t • (y - o) := by
+    calc s • x + t • y - o = s • x + t • y - (s + t) • o := by rw [sum, one_smul]
+      _ = _ := by module
+  constructor
+  · have split : planar (s • x + t • y - o) = s • planar (x - o) + t • planar (y - o) := by
+      rw [shift]
+      ext j
+      fin_cases j <;> simp [planar]
+    rw [split]
+    exact mem_ball_zero_iff.mp (convex_ball 0 W (mem_ball_zero_iff.mpr x_side)
+      (mem_ball_zero_iff.mpr y_side) s_nonneg t_nonneg sum)
+  · have split : (s • x + t • y - o) 2 = s • (x - o) 2 + t • (y - o) 2 := by
+      rw [shift]
+      simp
+    rw [split]
+    exact mem_ball_zero_iff.mp (convex_ball (0 : ℝ) a (mem_ball_zero_iff.mpr x_height)
+      (mem_ball_zero_iff.mpr y_height) s_nonneg t_nonneg sum)
+
 /-- A dish is bounded. -/
 theorem isBounded_dishRegion : Bornology.IsBounded (dishRegion o W a) := by
   refine (Metric.isBounded_closedBall (x := o) (r := W + a)).subset fun x ⟨side, height⟩ => ?_

@@ -30,12 +30,12 @@ contributions. A periodic face that wraps onto a solid site is also closed. The 
 stability bound is unchanged; closing faces only removes flux terms, so the declared bound
 remains conservative.
 
-Trilinear sampling and scatter renormalize over fluid sites: stencil weights at solid sites
-are zeroed and the remaining weights are divided by their sum, so sampling and scatter stay
-adjoint and every scattered amount lands in fluid volume. This admits the common case of a cell
-pressed against a wall, whose interpolation cube straddles the wall surface. A cell whose entire
-stencil is solid reads and feeds the nearest fluid site within its radius and one voxel, and the
-share of its exchange that it keeps falls to zero as its center goes one radius deep into the
+Sampling and scatter renormalize over fluid sites: a cell's weights at solid sites are zeroed
+and the remaining weights ([ADR 0041](0041-exchange-footprint.md)) are divided by their sum, so
+every scattered amount lands in fluid volume. This admits the common case of a cell pressed
+against a wall, whose weights straddle the wall surface. A cell whose weights all fall on solid
+sites reads and feeds the grid about the nearest fluid site within its radius and one voxel, and
+the share of its exchange that it keeps falls to zero as its center goes one radius deep into the
 wall, as [the transport page](../../engine/transport.md) describes.
 
 Obstacle masks are exact checkpoint state. CPU, Metal, and CUDA implement the same closed-face operator natively; a backend
@@ -64,10 +64,10 @@ walls.
   mask resolution is the grid resolution.
 - Renormalized weights make near-wall sampling exact for conservation but slightly reweight
   the interpolation toward fluid sites; models comparing against unmasked runs should expect
-  differences only within one voxel of a wall.
+  differences only within one tent radius of a wall.
 
 ## Sampling across disconnected fluid regions
 
-Interpolation and cell source deposition use only the face-connected fluid component containing the largest positive trilinear weight. Ties use the first site in x/y/z iteration order. Weights within this component are renormalized to sum to one. Fluid voxels touching only at an edge or corner cannot exchange material through a cell stencil; a sample with no positive fluid weight is rejected. CPU, Metal, and CUDA apply the same eight-site connectivity rule.
+`sample_signals` reads the field at a point, and uses only the face-connected fluid component containing the largest positive weight. Ties use the first site in x/y/z iteration order. Weights within this component are renormalized to sum to one. Cells follow another rule. They read and write every fluid site within their tent, also behind a wall that is thinner than the tent, on the CPU, Metal, and CUDA alike ([ADR 0041](0041-exchange-footprint.md)).
 
-`python/tests/test_transport_accuracy.py` checks both sampling and deposition across a disconnected diagonal, and verifies mass conservation, nonnegative concentrations, and refinement toward an analytic periodic advection-diffusion solution on each available backend. The conservative upwind scheme remains first order in space for advection; biological observables require grid refinement because conservation alone does not control numerical diffusion.
+`python/tests/test_transport_accuracy.py` checks across a disconnected diagonal that a release reaches both regions and sampling at a point does not, and verifies mass conservation, nonnegative concentrations, and refinement toward an analytic periodic advection-diffusion solution on each available backend. The conservative upwind scheme remains first order in space for advection; biological observables require grid refinement because conservation alone does not control numerical diffusion.

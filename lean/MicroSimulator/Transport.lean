@@ -7,14 +7,29 @@ public import MicroSimulator.Transport.Scheme.Limiter
 public import MicroSimulator.Transport.Scheme.FaceFlux
 public import MicroSimulator.Transport.Scheme.Lattice
 public import MicroSimulator.Transport.Scheme.TimeStep
+public import MicroSimulator.Transport.Scheme.Stability
+public import MicroSimulator.Transport.Scheme.Consistency
+public import MicroSimulator.Transport.Scheme.Laid
+public import MicroSimulator.Transport.Scheme.LaidLattice
+public import MicroSimulator.Transport.Scheme.LaidSides
+public import MicroSimulator.Transport.Scheme.Levels
+public import MicroSimulator.Transport.Scheme.Exchanged
+public import MicroSimulator.Transport.Scheme.Greatest
+public import MicroSimulator.Transport.Scheme.Burst
+public import MicroSimulator.Transport.Scheme.SideDefect
+public import MicroSimulator.Transport.Scheme.Convergence
 public import MicroSimulator.Transport.Scheme.Jacobi
 public import MicroSimulator.Transport.Scheme.Limited
+public import MicroSimulator.Transport.Scheme.Relaxed
+public import MicroSimulator.Transport.Scheme.LimitedSolve
+public import MicroSimulator.Transport.Scheme.LimitedLaid
 public import MicroSimulator.Transport.Scheme.LatticeStep
 public import MicroSimulator.Transport.Evolution.Reacting
 public import MicroSimulator.Transport.Evolution.Stretches
 public import MicroSimulator.Transport.Evolution.Cutoff
 public import MicroSimulator.Transport.Evolution.Nearby
 public import MicroSimulator.Transport.Evolution.WeakLaw
+public import MicroSimulator.Transport.Evolution.WeakBlocks
 public import MicroSimulator.Transport.Evolution.WeakContinuity
 public import MicroSimulator.Transport.Evolution.WeakExistence
 public import MicroSimulator.Transport.Evolution.Limits
@@ -53,11 +68,24 @@ public import MicroSimulator.Transport.Signals.Steep
 The transport of solutes: the advection-diffusion-reaction equation, how fast a solute diffuses
 among cells, and the scheme on the grid that conserves and keeps concentrations from going negative.
 
+The scheme approaches the equation where the solution is smooth up to the walls. `Laid` says what it
+is for a grid to be laid over a region, and `LaidLattice` that the fluid sites of a lattice are.
+`LaidSides` makes such a grid from what lies behind its sides. `Levels` bounds what a small error in
+the levels at the ports does. `Stability` bounds how the errors of the steps add up, whatever the
+grid, `Consistency` how far the differences between sites are from derivatives, and `Convergence`
+puts the two together. `LimitedLaid` finds that the limited scheme is the first-order one with a
+little less diffusion. `SideDefect` compares a run with a course that misses the fluxes a little, by
+the squares of what it misses. `Exchanged` is a step of the reservoirs behind the ports beside one
+of the sites, `Levels` bounds what an error of the levels does to a signal, and `Burst` what the
+ports send into the grid in one step. `LimitedSolve` shows that sweeps solve a step of the limited
+scheme where the flow carries little through each site in the step.
+
 A signal that spreads while cells change it is described in two parts, and the first is the law of a
 signal in a device. `WeakLaw` states a law of change against test fields, for any space of states,
 and proves the inequality from which the balance of energy follows. `WeakContinuity` proves that
 what changes weakly is continuous in time, and `WeakExistence` that a law whose form controls the
-gradient has a solution from every start. `Solutes` is the space of concentrations with which a
+gradient has a solution from every start. `WeakBlocks` cuts such a law into finitely many blocks of
+time with a steady balance in each. `Solutes` is the space of concentrations with which a
 device tests a signal, and `Apart` finds one that stands at any levels in ports kept apart. `Cut`
 makes a test field of the positive part of a concentration. `Overflow` says what a flow draws from
 the reservoirs behind the ports and what runs over, and `Fed` what fresh liquid brings into them.

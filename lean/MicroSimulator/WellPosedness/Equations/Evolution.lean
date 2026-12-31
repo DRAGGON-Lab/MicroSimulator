@@ -183,69 +183,15 @@ include sound inRange
 omit sound in
 /-- At every time a colony is in range of some reach. -/
 theorem exists_inRange {t : ℝ} (t_mem : t ∈ Icc 0 T) :
-    ∃ far, InRange limits far (postureAt motion t).toState := by
-  have mark := solves.mark t t_mem
-  have pos : 0 < Real.pi * limits.thinnest ^ 2 := by
-    have := limits.thinnest_pos
-    positivity
-  let state := (postureAt motion t).toState
-  let place (i : start.alive) : ℝ :=
-    ‖(motion.cell t i).rest.x‖ + (motion.cell t i).rest.L + limits.longest
-  let far : ℝ := ∑ i, |place i| + ∑ i, |(motion.cell t i).mark.divisionLength| +
-    ∑ i, ‖(motion.cell t i).mark.anchor‖ + |state.biomass| / (Real.pi * limits.thinnest ^ 2)
-  have far_eq : far = ∑ i, |place i| + ∑ i, |(motion.cell t i).mark.divisionLength| +
-    ∑ i, ‖(motion.cell t i).mark.anchor‖ + |state.biomass| / (Real.pi * limits.thinnest ^ 2) := rfl
-  have first : 0 ≤ ∑ i, |place i| := Finset.sum_nonneg fun _ _ => abs_nonneg _
-  have second : 0 ≤ ∑ i, |(motion.cell t i).mark.divisionLength| :=
-    Finset.sum_nonneg fun _ _ => abs_nonneg _
-  have third : 0 ≤ |state.biomass| / (Real.pi * limits.thinnest ^ 2) := by positivity
-  have fourth : 0 ≤ ∑ i, ‖(motion.cell t i).mark.anchor‖ :=
-    Finset.sum_nonneg fun _ _ => norm_nonneg _
-  have anchor_le (i : start.alive) : ‖(motion.cell t i).mark.anchor‖ ≤ far := by
-    have := Finset.single_le_sum (f := fun i => ‖(motion.cell t i).mark.anchor‖)
-      (fun _ _ => norm_nonneg _) (Finset.mem_univ i)
-    linarith
-  have place_le (i : start.alive) : place i ≤ far := by
-    have := (le_abs_self _).trans (Finset.single_le_sum (f := fun i => |place i|)
-      (fun _ _ => abs_nonneg _) (Finset.mem_univ i))
-    linarith
-  have length_le (i : start.alive) : |(motion.cell t i).mark.divisionLength| ≤ far := by
-    have := Finset.single_le_sum (f := fun i => |(motion.cell t i).mark.divisionLength|)
-      (fun _ _ => abs_nonneg _) (Finset.mem_univ i)
-    linarith
-  refine ⟨far, ⟨⟨fun i => ?_, solves.isPressed t_mem, fun i sort => ?_,
-    fun i j k rest descends => ?_⟩, fun i => ?_, fun i => ?_,
-    fun none => C_eq solves none (inRange.unpressed none) t_mem,
-    fun i s => solves.species_nonneg t t_mem i s, fun k => solves.c_nonneg k t t_mem,
-    fun k => (solves.c_bounded k).imp fun _ le => le t t_mem, fun i => ?_, fun i => ?_,
-    fun i _ => ?_, anchor_le, fun i up => ?_, ?_⟩⟩
-  · exact (inRange.orderly.thick i).trans_eq (solves.radius t t_mem i).symm
-  · refine le_of_le_of_eq ?_ ((solves.waits i sort).eq t t_mem).symm
-    rw [solves.cell_start]
-    exact add_nonneg (inRange.orderly.waited_nonneg i sort)
-      (intervalIntegral.integral_nonneg t_mem.1 fun _ _ => model.events.hazard_nonneg _ _ _)
-  · obtain ⟨sort, count, less, same⟩ := inRange.orderly.apart i j k rest descends
-    exact ⟨sort, count, less.trans_eq (congrFun (solves.chances t t_mem i) sort).symm, same⟩
-  · change ((model.rangeOf (motion.cell t i).mark.strain).leastRadius : ℝ) ≤
-      (motion.cell t i).rest.r
-    rw [mark i, solves.radius t t_mem i]
-    exact inRange.least_radius i
-  · change (motion.cell t i).rest.r ≤
-      ((model.rangeOf (motion.cell t i).mark.strain).greatestRadius : ℝ)
-    rw [mark i, solves.radius t t_mem i]
-    exact inRange.greatest_radius i
-  · change ((motion.cell t i).mark.strain, (motion.cell t i).mark.property) ∈ limits.marks
-    rw [mark i]
-    exact inRange.mark_mem i
-  · exact place_le i
-  · exact length_le i
-  · exact (congrFun (congrArg Mark.links (mark i)) up).trans_le (inRange.links_le i up)
-  · have mass : state.biomass ≤ Real.pi * limits.thinnest ^ 2 *
-        (|state.biomass| / (Real.pi * limits.thinnest ^ 2)) := by
-      rw [mul_div_cancel₀ _ pos.ne']
-      exact le_abs_self _
-    refine mass.trans (mul_le_mul_of_nonneg_left ?_ pos.le)
-    linarith
+    ∃ far, InRange limits far (postureAt motion t).toState :=
+  inRange.of_cells _ (solves.radius t t_mem) (solves.mark t t_mem) (solves.chances t t_mem)
+    (solves.isPressed t_mem) (fun i sort => by
+      refine le_of_le_of_eq ?_ ((solves.waits i sort).eq t t_mem).symm
+      rw [solves.cell_start]
+      exact add_nonneg (inRange.orderly.waited_nonneg i sort)
+        (intervalIntegral.integral_nonneg t_mem.1 fun _ _ => model.events.hazard_nonneg _ _ _))
+    (fun none => C_eq solves none (inRange.unpressed none) t_mem) (solves.species_nonneg t t_mem)
+    (fun k => solves.c_nonneg k t t_mem) fun k => (solves.c_bounded k).imp fun _ le => le t t_mem
 
 /-- No cell shrinks. -/
 theorem rateAt_nonneg {t : ℝ} (t_mem : t ∈ Icc 0 T) (i : start.alive) : 0 ≤ rateAt motion i t := by

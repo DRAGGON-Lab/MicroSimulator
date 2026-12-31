@@ -1,7 +1,7 @@
 """Float64 reference for the native biomass deposition.
 
 The package deposits natively in binary32. This module evaluates the same
-tent kernel and connected-fluid restriction in binary64 with NumPy, so the
+tent kernel in binary64 with NumPy, so the
 tests can bound the native results against an independent implementation.
 """
 
@@ -44,7 +44,7 @@ def _solid_mask(spec: SignalGridSpec) -> _BoolGrid | None:
 def _deposition_weights(
     spec: SignalGridSpec, position: Vec3, averaging_radius: float, solid: _BoolGrid | None
 ) -> tuple[tuple[slice, ...], _FloatGrid] | None:
-    """Voxel integrals of the normalized tent kernel on one connected fluid region."""
+    """Voxel integrals of the normalized tent kernel over the fluid."""
     dims = (spec.shape.x, spec.shape.y, spec.shape.z)
     origin = (spec.origin.x, spec.origin.y, spec.origin.z)
     spacing = (spec.spacing.x, spec.spacing.y, spec.spacing.z)
@@ -77,22 +77,6 @@ def _deposition_weights(
     region = tuple(slices)
     if solid is not None:
         kernel[solid[region]] = 0
-        # Restrict to one face-connected fluid component of the kernel support.
-        connected = np.zeros(kernel.shape, dtype=bool)
-        seed = tuple(int(i) for i in np.unravel_index(int(np.argmax(kernel)), kernel.shape))
-        pending = [seed]
-        while pending:
-            index = pending.pop()
-            if connected[index] or kernel[index] <= 0:
-                continue
-            connected[index] = True
-            for axis in range(3):
-                for offset in (-1, 1):
-                    adjacent = list(index)
-                    adjacent[axis] += offset
-                    if 0 <= adjacent[axis] < kernel.shape[axis]:
-                        pending.append(tuple(adjacent))
-        kernel[~connected] = 0
     total = float(kernel.sum())
     if total <= 0:
         return region, kernel
@@ -109,8 +93,8 @@ def colony_volume_fraction(
 
     B is the effective biochemical volume, not geometric capsule volume.
     The tent kernel radius is in physical length units and remains fixed under
-    mesh refinement. Boundary-truncated kernels are renormalized within one
-    connected fluid region. Cells outside the grid's physical extent are omitted.
+    mesh refinement. Kernels that a wall or the grid's edge cuts are
+    renormalized over the fluid they reach. Cells outside the grid's physical extent are omitted.
     """
     if not math.isfinite(averaging_radius) or averaging_radius <= 0:
         raise ValueError("averaging radius must be finite and positive")

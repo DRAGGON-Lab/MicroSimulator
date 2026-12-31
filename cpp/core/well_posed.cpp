@@ -1315,6 +1315,12 @@ void Check::check_flow() {
   need(!region_.has_value() || region_->has_depth(), ".environment.device",
        "walls that block signals in a Chamber with ports do not hang from its ceiling, so the "
        "fluid has no one depth over the floor for a flow to go by");
+  need(!region_.has_value() || (environment.media().empty() && ports.empty()) ||
+           region_->faces_one_way(),
+       ".environment.device",
+       "walls that block signals touch each other or a port in an edge or a line alone, or a "
+       "cylinder reaches a port or two others at once, so the least change of a wall may open a "
+       "way for the fluid or close it: let the walls overlap, or leave a gap between them");
   need(!region_.has_value() || region_->has_ways(), ".environment.device",
        "walls that block signals inside the lattice of a Chamber with ports, where no way is found "
        "from a port that states a speed to one that holds a pressure");

@@ -2,27 +2,25 @@
 
 #include <cuda_runtime_api.h>
 
-#include <memory>
+#include <vector>
 
+#include "cuda_buffer.cuh"
+#include "cuda_cell_weights.cuh"
+#include "cuda_packed_inputs.cuh"
 #include "microsimulator/deposition.hpp"
 #include "microsimulator/signals.hpp"
 
 namespace microsimulator::cuda {
-class DepositionState {
- public:
-  struct Impl;
-  DepositionState();
-  ~DepositionState();
-  Impl& impl() noexcept {
-    return *impl_;
-  }
 
- private:
-  std::unique_ptr<Impl> impl_;
+// The storage a deposit reuses from call to call.
+struct DepositionState {
+  PackedInputs inputs;
+  CudaBuffer<float> output;
+  std::vector<float> readback;
 };
 
-[[nodiscard]] BiomassDeposit deposit_biomass(DepositionState& storage, const SignalGridSpec& spec,
-                                             const DepositCells& cells,
+[[nodiscard]] BiomassDeposit deposit_biomass(DepositionState& storage, CellWeights& weights,
+                                             const SignalGridSpec& spec, const DepositCells& cells,
                                              const BiomassDepositParameters& parameters,
                                              cudaStream_t stream);
 

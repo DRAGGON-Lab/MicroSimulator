@@ -4,6 +4,7 @@
 #include <span>
 #include <vector>
 
+#include "core/cell_weights.hpp"
 #include "core/device_types.hpp"
 #include "microsimulator/cell_rules.hpp"
 #include "microsimulator/signals.hpp"
@@ -16,12 +17,12 @@ namespace microsimulator::detail {
 // launch was planned from.
 struct CellRuleLaunch {
   device::CellRuleData data{};
+  // The tents through which the cells read signals, laid out only when the
+  // plan samples one.
+  CellWeightPlan exchange;
   // Each cell's position, and its length and radius in x and y.
   std::vector<device::float4> centers;
   std::vector<device::float4> geometry;
-  // Where each cell touches the fluid, and by how much. Empty when the plan
-  // samples no signal.
-  std::vector<device::float4> contacts;
   std::span<const float> growth_rates;
   std::span<const std::int32_t> cell_types;
   std::span<const float> species;

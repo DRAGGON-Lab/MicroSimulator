@@ -180,9 +180,8 @@
       "signals": {
         "advection": "VanLeer",
         "solver": {
-          "absoluteTolerance": 1.0000000116860974e-07,
           "maxIterations": 20000,
-          "relativeTolerance": 9.999999974752427e-07
+          "tolerance": 1.0000000116860974e-07
         }
       },
       "timeStep": 0.019999999552965164

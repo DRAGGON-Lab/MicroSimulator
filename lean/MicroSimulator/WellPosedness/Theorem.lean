@@ -64,10 +64,10 @@ theorem isWellPosed_of_validates (valid : model.validates) : model.IsWellPosed :
   generalize model.resolved = model at *
   cases divides : model.dividesInTime with
   | false =>
-    rw [bounded_eq_self divides] at sound
+    rw [bounded, within_eq_self _ divides] at sound
     exact isWellPosed_of_isSound sound covered
   | true =>
-    rw [bounded_eq_capped divides] at sound
+    rw [bounded, within_eq_capped _ divides] at sound
     have shares := exists_share_le sound
     refine isWellPosed_of_capped divides shares fun cap => isWellPosed_of_isSound ?_ ?_
     · exact (isSound_capped cap 0).trans sound

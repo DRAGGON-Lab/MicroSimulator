@@ -14,8 +14,8 @@ namespace microsimulator::detail {
 struct SignalSweepBatch {
   // Sweeps taken in this run.
   std::uint32_t iterations{0};
-  // Residual RMS of the last iterate the run produced.
-  float residual_rms{0.0F};
+  // Largest residual of the last iterate the run produced.
+  float residual{0.0F};
   // False when a sweep computed an invalid value.
   bool valid{true};
 };
@@ -24,9 +24,11 @@ struct SignalSweepBatch {
 // backend supplies them over its own storage for the iterate; the stopping
 // rule is the same for every backend.
 struct SignalJacobiOperations {
-  // Residual RMS of the starting iterate.
-  std::function<float()> initial_residual_rms;
-  std::function<float()> right_hand_side_rms;
+  // Largest residual of the starting iterate, and largest right-hand side.
+  std::function<float()> initial_residual;
+  std::function<float()> right_hand_side_size;
+  // Largest level the step starts from. Called only when a solve stalls.
+  std::function<float()> level_size;
   // Largest diagonal entry of the implicit operator, from
   // SignalGridLayout::implicit_operator_scale.
   float operator_scale{1.0F};
@@ -34,7 +36,7 @@ struct SignalJacobiOperations {
   // already converged.
   std::function<void()> begin_sweeps;
   // Takes up to the given number of sweeps without returning to the host,
-  // stopping after the first whose residual RMS is within the given
+  // stopping after the first whose largest residual is within the given
   // threshold, is not finite, or whose sweep is invalid.
   std::function<SignalSweepBatch(std::uint32_t, float)> sweep_batch;
   // Sweeps requested per call of `sweep_batch`.
@@ -45,64 +47,67 @@ struct SignalJacobiOperations {
 inline constexpr float signal_stall_floors = 4.0F;
 inline constexpr std::uint32_t signal_stall_sweeps = 64;
 
-// Sweeps until the residual RMS falls to the threshold or the iteration limit
-// is reached.
+// Sweeps until the largest residual of any site falls to the threshold or the
+// iteration limit is reached.
 //
-// The relative term scales the residual the step starts with, not the field it
-// starts from. A field's own magnitude says nothing about how much of it this
-// step has to change, so scaling by the field lets a small source fall under
-// the threshold and be discarded; scaling by the initial residual asks for a
-// fixed reduction of whatever this step actually has to resolve.
+// The tolerance counts per unit of time, so what the steps of a run leave adds
+// up to at most the tolerance times the length of the run, however short the
+// steps are. It holds at every site, so it means the same on every grid.
 //
-// A residual cannot fall below what float32 can represent. It is the
-// difference between the right-hand side and the implicit operator applied to
-// the iterate, so its rounding error scales with the field's magnitude, which
-// the right-hand side carries, times the operator's largest diagonal entry: a
-// fine lattice or a strong loss makes that entry large and the reachable
-// residual correspondingly coarser. An absolute tolerance asking for less
+// A residual cannot fall below what float32 can represent. The iterate is the
+// change of the field over the step, and the residual is the difference
+// between the right-hand side and the implicit operator applied to that
+// change. Its rounding error therefore scales with the size of the change,
+// which the right-hand side carries, times the operator's largest diagonal
+// entry: a fine lattice or a strong loss makes that entry large and the
+// reachable residual correspondingly coarser. A tolerance asking for less
 // than this floor is raised to it rather than making the solve unreachable.
 //
 // Rounding in the sweeps can hold the residual a small multiple above the
 // floor, at a level that depends on the field and on whether the processor
-// fuses its multiplications. A residual within `signal_stall_floors` floors
-// that has reached no new minimum for `signal_stall_sweeps` sweeps is as small
-// as binary32 makes it, and the solve has converged.
-[[nodiscard]] inline SignalSolveReport solve_signal_jacobi(
-    const SignalJacobiOperations& operations, const SignalSolveParameters& parameters) {
+// fuses its multiplications. Near a steady state the slopes of the van Leer
+// scheme can hold it higher, since they stay while the change goes to zero. A
+// solve has therefore converged once its residual has reached no new minimum
+// for `signal_stall_sweeps` sweeps and is within `signal_stall_floors` floors,
+// or as many units of the rounding of the largest level. An error of that size
+// is no more than a few steps leave as they add their changes to the levels.
+[[nodiscard]] inline SignalSolveReport solve_signal_jacobi(const SignalJacobiOperations& operations,
+                                                           const SignalSolveParameters& parameters,
+                                                           float dt) {
   SignalSolveReport report;
-  report.residual_rms = operations.initial_residual_rms();
-  const auto floor = std::numeric_limits<float>::epsilon() * operations.right_hand_side_rms() *
-                     operations.operator_scale;
-  const auto threshold = std::max(parameters.absolute_tolerance, floor) +
-                         (parameters.relative_tolerance * report.residual_rms);
-  if (std::isfinite(report.residual_rms) && report.residual_rms <= threshold) {
+  report.residual = operations.initial_residual();
+  constexpr auto epsilon = std::numeric_limits<float>::epsilon();
+  const auto floor = epsilon * operations.right_hand_side_size() * operations.operator_scale;
+  const auto threshold = std::max(parameters.tolerance * dt, floor);
+  if (std::isfinite(report.residual) && report.residual <= threshold) {
     report.converged = true;
     return report;
   }
   report.converged = false;
-  if (!std::isfinite(report.residual_rms) || !std::isfinite(threshold)) {
+  if (!std::isfinite(report.residual) || !std::isfinite(threshold)) {
     return report;
   }
 
   operations.begin_sweeps();
   const auto batch = std::max<std::uint32_t>(1, operations.batch);
-  auto least = report.residual_rms;
+  auto least = report.residual;
   std::uint32_t least_at = 0;
   while (report.iterations < parameters.max_iterations) {
     const auto requested = std::min(batch, parameters.max_iterations - report.iterations);
     const auto result = operations.sweep_batch(requested, threshold);
     report.iterations += result.iterations;
-    report.residual_rms = result.residual_rms;
-    if (!result.valid || !std::isfinite(report.residual_rms)) {
+    report.residual = result.residual;
+    if (!result.valid || !std::isfinite(report.residual)) {
       return report;
     }
-    if (report.residual_rms < least) {
-      least = report.residual_rms;
+    if (report.residual < least) {
+      least = report.residual;
       least_at = report.iterations;
     }
-    const auto stalled = report.iterations - least_at >= signal_stall_sweeps &&
-                         report.residual_rms <= signal_stall_floors * floor;
-    if (report.residual_rms <= threshold || stalled) {
+    const auto stalled =
+        report.iterations - least_at >= signal_stall_sweeps &&
+        report.residual <= signal_stall_floors * std::max(floor, epsilon * operations.level_size());
+    if (report.residual <= threshold || stalled) {
       report.converged = true;
       return report;
     }

@@ -117,10 +117,10 @@ variable (inRange : InRange limits reach start) (sound : model.isSound)
 include tents
 
 /-- **What the colony senses** of signals that are not negative is what its cells read. -/
-theorem senses_contents
+theorem senses_contents {now : ℝ → model.Statement} (program : IsProgram now)
     {c : Fin model.names.signals → Lp ℝ 2 model.device.volume} (c_nonneg : ∀ k, 0 ≤ c k)
     (z : Number start → ℝ) :
-    (moving sound inRange weights).senses (MovingColony.contents c z) =
+    (movingBy sound inRange program weights).senses (MovingColony.contents c z) =
       (fun i k => model.exchangeKernel.read (cellOf z i).rest (c k), z) := by
   refine Prod.ext (funext fun i => funext fun k => ?_) rfl
   refine ((weights.near z i).norm_weigh (toAmount_nonneg.mpr (c_nonneg k))).trans
@@ -143,11 +143,10 @@ theorem read_nonneg {f : Lp ℝ 2 model.device.volume} (f_nonneg : 0 ≤ f) (rod
 theorem isCourse_isSolution (covered : model.isCovered)
     (bounded : Bornology.IsBounded model.device.Ω) (T_nonneg : 0 ≤ T)
     (solves : model.coupled.IsSolution T start motion) :
-    (moving sound inRange weights).IsAnsweredFrom (portsOf start) (slowedOf start)
-      (fun t s => flowOf s (model.settings t)) start.t T start.c (numbersOf start.cell) motion.c
-        fun t => numbersOf (motion.cell t) := by
+    IsCourseBy sound inRange isProgram_statement weights start.t T start.c (numbersOf start.cell)
+      motion.c fun t => numbersOf (motion.cell t) := by
   have senses_eq (t) (t_mem : t ∈ Icc 0 T) := senses_contents inRange sound tents
-    (fun k => solves.c_nonneg k t t_mem) (numbersOf (motion.cell t))
+    isProgram_statement (fun k => solves.c_nonneg k t t_mem) (numbersOf (motion.cell t))
   have reads (t) (t_mem : t ∈ Icc 0 T) (i k) :=
     read_nonneg (solves.c_nonneg k t t_mem) (motion.cell t i).rest
   have cells (t) (t_mem : t ∈ Icc 0 T) (i) :=
@@ -157,17 +156,18 @@ theorem isCourse_isSolution (covered : model.isCovered)
     fun t t_mem k => solves.c_nonneg k t t_mem, fun t t_mem j =>
     (isOfCells_isSolution solves inRange.unpressed t_mem).nonneg j, fun j => ?_,
     fun k => ⟨solves.c_continuous k, solves.c_bounded k, solves.square_integrable k, ?_,
-      fun _ _ => supplies_flowOf sound covered bounded _ _, fun φ test => ?_⟩⟩
+      fun _ _ => supplies_flowOf sound inRange covered bounded (isStated_statement _) _,
+      fun φ test => ?_⟩⟩
   · refine (numbers_isSolution solves inRange.unpressed T_nonneg (fun _ _ _ _ => rfl)
       reads j).congr T_nonneg fun t t_mem => ?_
     have same := senses_eq t t_mem
     simp only [cells t t_mem] at same
-    exact congrFun (congrArg (changeAt (start.t + t)) same.symm) j
+    exact congrFun (congrArg (changeAt (model.settings (start.t + t))) same.symm) j
   · filter_upwards [solves.c_mem k, flow_isSolution solves inRange.unpressed (fun _ _ _ _ => rfl)
       reads] with t stands flowing t_mem
     have inside := stands t_mem
     rw [flowing t_mem] at inside
-    exact (mem_solutes_flowOf sound covered bounded k (start.t + t)
+    exact (mem_solutes_flowOf sound covered bounded k (isStated_statement (start.t + t))
       (fun i k => model.exchangeKernel.read (motion.cell t i).rest (motion.c t k).fst,
         numbersOf (motion.cell t)) (motion.c t k)).mp inside
   · refine (solves.transports k φ test).congr_ae T_nonneg (fun _ _ => rfl) ?_
@@ -186,26 +186,26 @@ theorem isCourse_isSolution (covered : model.isCovered)
 theorem isSolution_isCourse (covered : model.isCovered)
     (bounded : Bornology.IsBounded model.device.Ω) (T_nonneg : 0 ≤ T)
     {p : ℝ → Fin model.names.signals → model.device.SoluteField} {z : ℝ → Number start → ℝ}
-    (course : (moving sound inRange weights).IsAnsweredFrom (portsOf start) (slowedOf start)
-      (fun t s => flowOf s (model.settings t)) start.t T start.c (numbersOf start.cell) p z) :
+    (course : IsCourseBy sound inRange isProgram_statement weights start.t T start.c
+      (numbersOf start.cell) p z) :
     (∀ t ∈ Icc 0 T, IsOfCells (z t)) ∧ model.coupled.IsSolution T start (motionOf p z) := by
   obtain ⟨c_start, z_start, c_nonneg, z_nonneg, changes, signals⟩ :=
     MovingColony.isCourse_later_iff.mp course
   have senses_eq (t) (t_mem : t ∈ Icc 0 T) :
       (moving sound inRange weights).sensed p z t = sensedOf p z t :=
-    senses_contents inRange sound tents (c_nonneg t t_mem) (z t)
+    senses_contents inRange sound tents isProgram_statement (c_nonneg t t_mem) (z t)
   have reads (t) (t_mem : t ∈ Icc 0 T) (i k) : 0 ≤ (sensedOf p z t).1 i k :=
     read_nonneg (c_nonneg t t_mem k) _
   have numbers (j) : Integrates T (fun t => z t j) fun t =>
-      changeAt (start.t + t) (sensedOf p z t) j :=
+      changeAt (model.settings (start.t + t)) (sensedOf p z t) j :=
     (changes j).congr T_nonneg fun t t_mem =>
-      congrFun (congrArg (changeAt (start.t + t)) (senses_eq t t_mem)) j
+      congrFun (congrArg (changeAt (model.settings (start.t + t))) (senses_eq t t_mem)) j
   have continuous : ContinuousOn (sensedOf p z) (Icc 0 T) :=
     (course.continuousOn_sensed_later T_nonneg).congr fun t t_mem => (senses_eq t t_mem).symm
   have ofCells (t) (t_mem : t ∈ Icc 0 T) : IsOfCells (z t) :=
     isOfCells_of_integrates (s := sensedOf p z) inRange sound
-      (exists_feltOf_le sound inRange continuous start.t).choose_spec T_nonneg numbers z_start
-        z_nonneg t_mem
+      (exists_feltOf_le sound isProgram_statement inRange continuous start.t).choose_spec T_nonneg
+        numbers z_start z_nonneg t_mem
   refine ⟨ofCells, ?_⟩
   refine isSolution_motionOf T_nonneg inRange.orderly.pressed inRange.unpressed
     inRange.species_nonneg reads z_start ofCells numbers c_start
@@ -214,8 +214,8 @@ theorem isSolution_isCourse (covered : model.isCovered)
     (fun k t t_mem => c_nonneg t t_mem k) (fun k => (signals k).bounded)
     fun k φ test => ?_
   · filter_upwards [(signals k).mem] with t inside t_mem
-    exact (mem_solutes_flowOf sound covered bounded k (start.t + t) (sensedOf p z t) (p t k)).mpr
-      (inside t_mem)
+    exact (mem_solutes_flowOf sound covered bounded k (isStated_statement (start.t + t))
+      (sensedOf p z t) (p t k)).mpr (inside t_mem)
   refine ((signals k).weak φ test).congr T_nonneg fun t t_mem => ?_
   have law := transport_eq (motion := motionOf p z) inRange sound tents
     (senses_motionOf (ofCells t t_mem).unit (reads t t_mem)) .rfl k test

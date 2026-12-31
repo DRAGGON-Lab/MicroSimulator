@@ -41,9 +41,11 @@ include(CMakePackageConfigHelpers)
 add_library(microsimulator_core STATIC
   cpp/core/analysis.cpp
   cpp/core/atomic_file.cpp
+  cpp/core/blocks.cpp
   cpp/core/cell_contact_plan.cpp
   cpp/core/cell_rule_launch.cpp
   cpp/core/cell_rules.cpp
+  cpp/core/cell_weights.cpp
   cpp/core/channels.cpp
   cpp/core/checkpoint.cpp
   cpp/core/checkpoint_file.cpp
@@ -91,6 +93,7 @@ add_library(microsimulator_core STATIC
   cpp/cpu/cpu_backend.cpp
   cpp/cpu/cpu_cell_rules.cpp
   cpp/cpu/cpu_reactions.cpp
+  cpp/cpu/cpu_cell_weights.cpp
   cpp/cpu/cpu_contact_dynamics.cpp
   cpp/cpu/cpu_contact_step.cpp
   cpp/cpu/cpu_coupled.cpp
@@ -176,12 +179,15 @@ if(MICROSIMULATOR_ENABLE_METAL)
   microsimulator_embed_metal_source(signals
     cpp/metal/kernels/grid_transport.metal cpp/metal/kernels/signals.metal)
   microsimulator_embed_metal_source(coupled_rates
-    cpp/metal/kernels/grid_transport.metal cpp/metal/kernels/coupled_rates.metal)
+    cpp/metal/kernels/grid_transport.metal cpp/metal/kernels/cell_weights.metal
+    cpp/metal/kernels/coupled_rates.metal)
   microsimulator_embed_metal_source(flow cpp/metal/kernels/flow_grid.metal cpp/metal/kernels/flow.metal)
   microsimulator_embed_metal_source(depth_flow
     cpp/metal/kernels/flow_grid.metal cpp/metal/kernels/flow_depth.metal)
+  microsimulator_embed_metal_source(cell_weights
+    cpp/metal/kernels/scan.metal cpp/metal/kernels/cell_weights.metal cpp/metal/kernels/cell_tents.metal)
   microsimulator_embed_metal_source(deposition
-    cpp/metal/kernels/scan.metal cpp/metal/kernels/deposition.metal)
+    cpp/metal/kernels/cell_weights.metal cpp/metal/kernels/deposition.metal)
   microsimulator_embed_metal_source(contact_step
     cpp/shared/contact_step_layout.h cpp/metal/kernels/scan.metal cpp/metal/kernels/external_contacts.metal
     cpp/metal/kernels/cell_contacts.metal cpp/shared/contact_blocks.h cpp/metal/kernels/contact_solve.metal
@@ -190,6 +196,7 @@ if(MICROSIMULATOR_ENABLE_METAL)
 
   target_sources(microsimulator_core PRIVATE
     cpp/metal/metal_backend.mm
+    cpp/metal/metal_cell_weights.mm
     cpp/metal/metal_deposition.mm
     cpp/metal/metal_contact_step.mm
     cpp/metal/metal_flow.mm
@@ -213,6 +220,7 @@ if(MICROSIMULATOR_ENABLE_CUDA)
 
   target_sources(microsimulator_core PRIVATE
     cpp/cuda/cuda_backend.cu
+    cpp/cuda/cuda_cell_weights.cu
     cpp/cuda/cuda_deposition.cu
     cpp/cuda/cuda_contact_step.cu
     cpp/cuda/cuda_flow.cu

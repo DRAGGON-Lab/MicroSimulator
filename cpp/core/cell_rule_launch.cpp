@@ -30,24 +30,14 @@ CellRuleLaunch plan_cell_rules(const WorldState& state, const SignalGrid* grid,
   launch.data.property_count = static_cast<std::uint32_t>(plan.property_count());
   launch.data.instruction_count = static_cast<std::uint32_t>(plan.instructions().size());
   launch.data.output_count = static_cast<std::uint32_t>(plan.outputs().size());
-  launch.data.shape = {.x = 1, .y = 1, .z = 1, .sites = 1};
-  launch.data.spacing = {1.0F, 1.0F, 1.0F, 0.0F};
   if (samples) {
     const auto& spec = grid->spec();
-    launch.data.shape = {
-        .x = spec.shape.x,
-        .y = spec.shape.y,
-        .z = spec.shape.z,
-        .sites = static_cast<std::uint32_t>(spec.site_count()),
-    };
-    launch.data.origin = {spec.origin.x, spec.origin.y, spec.origin.z, 0.0F};
-    launch.data.spacing = {spec.spacing.x, spec.spacing.y, spec.spacing.z, 0.0F};
+    launch.exchange = plan_exchange(spec, contacts, state.geometry_state().radii);
     launch.levels = grid->levels();
     launch.solid.assign(spec.site_count(), 0);
     if (spec.has_obstacles()) {
       launch.solid = spec.obstacles;
     }
-    launch.contacts = device_contacts(contacts);
   }
 
   const auto geometry = state.geometry_state();

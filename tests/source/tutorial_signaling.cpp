@@ -25,7 +25,7 @@ ms::ModelBuilder build() {
     }
   }
     .carrying(signal_, {.diffusion = 10.0F})
-    .solving({.absolute_tolerance = 1.0e-12F});
+    .solving({.tolerance = 1.0e-10F});
   return ms::Model::builder("signaling single_gene")
     .inside(device)
     .inoculate(cell_, {{}});

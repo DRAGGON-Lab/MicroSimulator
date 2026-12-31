@@ -733,7 +733,7 @@
         "advection": "VanLeer",
         "solver": {
           "maxIterations": 500,
-          "absoluteTolerance": 1e-9
+          "tolerance": 1e-7
         }
       },
       "timeStep": 0.01,

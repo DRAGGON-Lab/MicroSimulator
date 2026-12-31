@@ -25,7 +25,8 @@ A gradient may be large for a short time, but its square can be integrated over 
 is enough for Grönwall's inequality.
 
 So a colony has one course from each start, `IsCourse.unique_of_answer`, and it has one for as long
-as its contents stay bounded, `exists_isCourse_of_answer`. The course is found by iteration. Guess
+as its contents stay bounded, `exists_isCourse_of_answer`, which is for some time at least,
+`exists_isCourse_briefly`. The course is found by iteration. Guess
 what the cells sense, let the flow answer it, and take what they sense in that flow as the next
 guess. All these flows have a common bound, so the gradients have one as well, and each round
 brings two guesses closer by the same rule.
@@ -299,6 +300,13 @@ theorem memLp_answer_later {a : ℝ} (course : (colony.later a).IsCourse level D
     (answers : IsTimedRate flow) (T_nonneg : 0 ≤ T) :
     MemLp (fun t => flow t (colony.sensed p z t)) 2 (volume.restrict (Icc 0 T)) :=
   course.memLp_answer answers T_nonneg
+
+/-- And this of what is made of each signal. -/
+theorem memLp_signalRate_later {a : ℝ} (course : (colony.later a).IsCourse level D u T c₀ z₀ p z)
+    (T_nonneg : 0 ≤ T) (k : κ) :
+    MemLp (fun t => colony.signalRate 2 (colony.sensed p z t) k (p t k).fst) 2
+      (volume.restrict (Icc 0 T)) :=
+  course.memLp_signalRate T_nonneg k
 
 /-- **Courses whose colonies, flows, and levels follow each other stay near.** The rates of the two
 colonies differ by at most `K` times what the courses differ by, and by `δ` more. The flows do so
@@ -978,6 +986,28 @@ theorem exists_cut_le (carries : ∀ k, device.CarriesAnswering (ports k) (slowe
     rw [sub_zero, abs_of_nonneg t_mem.1]
     exact mul_le_mul_of_nonneg_left (t_mem.2.trans (le_abs_self T)) (by positivity)
 
+/-- A colony in a flow that answers it has a course for as long as its contents are at most `most`.
+Its rates are cut off beyond what the cells sense of such contents. -/
+private theorem exists_isCourse_while
+    (carries : ∀ k, device.CarriesAnswering (ports k) (slowed k) α β)
+    (T_nonneg : 0 ≤ T) (answers : IsTimedRate flow) (supplies : ∀ t s, device.Supplies (flow t s).1)
+    (c₀_nonneg : ∀ k, 0 ≤ c₀ k)
+    (c₀_bounded : ∀ k, ∃ M, ∀ᵐ x ∂device.volume, |c₀ k x| ≤ M)
+    (z₀_nonneg : ∀ j, ¬colony.signed j → 0 ≤ z₀ j)
+    (whole : ∀ z i, ∫ x, (colony.near z i).w x ∂device.volume ≤ 1) (most : ℝ) :
+    ∃ p z, ContinuousOn (fun t => ‖contents (fun k => (p t k).fst) (z t)‖) (Icc 0 T) ∧
+      ‖contents (device := device) (fun k => (p 0 k).fst) (z 0)‖ = ‖contents c₀ z₀‖ ∧
+      ∀ t ∈ Icc 0 T, (∀ s ∈ Icc 0 t, ‖contents (fun k => (p s k).fst) (z s)‖ ≤ most) →
+        colony.IsCourse (fun k t => ports k t (z t)) (fun k t => slowed k (z t))
+          (fun t => flow t (colony.sensed p z t)) t c₀ z₀ p z := by
+  obtain ⟨R, -, senses_le⟩ := (colony.isLipschitzWithin_senses most).exists_le
+  obtain ⟨B', cut_le⟩ := exists_cut_le (colony := colony) (c₀ := c₀) (z₀ := z₀) carries T R whole
+  obtain ⟨p, z, course⟩ := exists_isCourse_of_bound (colony := colony.cut R) carries T_nonneg
+    answers supplies c₀_nonneg c₀_bounded z₀_nonneg cut_le
+  exact ⟨p, z, (course.continuousOn_contents T_nonneg).norm,
+    by simp only [course.c_start, course.z_start], fun t t_mem small =>
+      (course.mono t_mem).of_cut t_mem.1 fun s s_mem => senses_le _ (small s s_mem)⟩
+
 /-- **A colony in a flow that answers it has a course for as long as its contents stay bounded**:
 for the time `T`, where one number is above the contents at the end of every shorter course. -/
 theorem exists_isCourse_of_answer (carries : ∀ k, device.CarriesAnswering (ports k) (slowed k) α β)
@@ -992,26 +1022,36 @@ theorem exists_isCourse_of_answer (carries : ∀ k, device.CarriesAnswering (por
           ‖contents (fun k => (p t k).fst) (z t)‖ ≤ B) :
     ∃ p z, colony.IsCourse (fun k t => ports k t (z t)) (fun k t => slowed k (z t))
       (fun t => flow t (colony.sensed p z t)) T c₀ z₀ p z := by
-  -- cut the rates off beyond what the cells sense of contents below this number
-  let most : ℝ := max B ‖contents c₀ z₀‖ + 1
-  obtain ⟨R, -, senses_le⟩ := (colony.isLipschitzWithin_senses most).exists_le
-  obtain ⟨B', cut_le⟩ := exists_cut_le (colony := colony) (c₀ := c₀) (z₀ := z₀) carries T R whole
-  obtain ⟨p, z, course⟩ := exists_isCourse_of_bound (colony := colony.cut R) carries T_nonneg
-    answers supplies c₀_nonneg c₀_bounded z₀_nonneg cut_le
-  have true_of {t : ℝ} (t_mem : t ∈ Icc 0 T)
-      (small : ∀ s ∈ Icc 0 t, ‖contents (fun k => (p s k).fst) (z s)‖ ≤ most) :
-      colony.IsCourse (fun k t => ports k t (z t)) (fun k t => slowed k (z t))
-        (fun t => flow t (colony.sensed p z t)) t c₀ z₀ p z :=
-    (course.mono t_mem).of_cut t_mem.1 fun s s_mem => senses_le _ (small s s_mem)
-  have start : contents (device := device) (fun k => (p 0 k).fst) (z 0) = contents c₀ z₀ := by
-    simp only [course.c_start, course.z_start]
+  obtain ⟨p, z, continuous, start, true_of⟩ := exists_isCourse_while (colony := colony) carries
+    T_nonneg answers supplies c₀_nonneg c₀_bounded z₀_nonneg whole (max B ‖contents c₀ z₀‖ + 1)
   -- the contents never get there, so the cut does nothing
-  have below := lt_of_continuousOn (course.continuousOn_contents T_nonneg).norm
-    (by
-      rw [start]
-      exact (le_max_right _ _).trans (le_add_of_nonneg_right zero_le_one)) fun t t_mem small =>
-    ((bound t t_mem p z (true_of t_mem small)).trans (le_max_left _ _)).trans_lt (lt_add_one _)
-  exact ⟨p, z, true_of ⟨T_nonneg, le_rfl⟩ fun s s_mem => (below s s_mem).le⟩
+  have below := lt_of_continuousOn continuous
+    (start.trans_le ((le_max_right _ _).trans (le_add_of_nonneg_right zero_le_one)))
+      fun t t_mem small =>
+        ((bound t t_mem p z (true_of t t_mem small)).trans (le_max_left _ _)).trans_lt
+          (lt_add_one _)
+  exact ⟨p, z, true_of T ⟨T_nonneg, le_rfl⟩ fun s s_mem => (below s s_mem).le⟩
+
+/-- **From each start it has one for a while**, whatever its contents do later. -/
+theorem exists_isCourse_briefly
+    (carries : ∀ k, device.CarriesAnswering (ports k) (slowed k) α β)
+    (answers : IsTimedRate flow) (supplies : ∀ t s, device.Supplies (flow t s).1)
+    (c₀_nonneg : ∀ k, 0 ≤ c₀ k)
+    (c₀_bounded : ∀ k, ∃ M, ∀ᵐ x ∂device.volume, |c₀ k x| ≤ M)
+    (z₀_nonneg : ∀ j, ¬colony.signed j → 0 ≤ z₀ j)
+    (whole : ∀ z i, ∫ x, (colony.near z i).w x ∂device.volume ≤ 1) :
+    ∃ S > 0, ∃ p z, colony.IsCourse (fun k t => ports k t (z t)) (fun k t => slowed k (z t))
+      (fun t => flow t (colony.sensed p z t)) S c₀ z₀ p z := by
+  obtain ⟨p, z, continuous, start, true_of⟩ := exists_isCourse_while (colony := colony) carries
+    zero_le_one answers supplies c₀_nonneg c₀_bounded z₀_nonneg whole (‖contents c₀ z₀‖ + 1)
+  obtain ⟨S, S_pos, near⟩ := Metric.continuousOn_iff.mp continuous 0 ⟨le_rfl, zero_le_one⟩ 1 one_pos
+  refine ⟨min (S / 2) 1, by positivity, p, z, true_of _ ⟨by positivity, min_le_right _ _⟩
+    fun s s_mem => ?_⟩
+  have close := near s ⟨s_mem.1, s_mem.2.trans (min_le_right _ _)⟩ (by
+    rw [Real.dist_eq, sub_zero, abs_of_nonneg s_mem.1]
+    linarith [s_mem.2.trans (min_le_left _ _)])
+  rw [Real.dist_eq, start] at close
+  linarith [(abs_lt.mp close).2]
 
 end MovingColony
 

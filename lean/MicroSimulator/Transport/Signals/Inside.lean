@@ -99,14 +99,9 @@ theorem gradient_eventually_eq_zero {x : ℝ³} (outside : x ∉ device.Ω) : �
 /-- **What runs over from the reservoirs is nothing** to such a field. -/
 theorem integral_overflow_eq_zero (u : Lp ℝ³ 2 device.volume) (c : ℝ³ → ℝ) :
     ∫ x, device.overflow u x * (c x * φ x) ∂device.volume = 0 := by
-  have over : device.overflow u = ∑ j ∈ device.reservoirs.held,
-      ((device.reservoirs.renewal j : ℝ) - drawnFrom u j) • device.spot j := by
-    rw [overflow, renewal, draw_eq, ← Finset.sum_sub_distrib]
-    exact Finset.sum_congr rfl fun j _ => (sub_smul _ _ _).symm
   refine integral_eq_zero_of_ae ?_
-  rw [over]
-  filter_upwards [coeFn_sum_spot (device := device)
-    fun j => (device.reservoirs.renewal j : ℝ) - drawnFrom u j] with x same
+  rw [overflow_eq]
+  filter_upwards [coeFn_sum_spot (device := device) (overflowFrom u)] with x same
   rw [same, Pi.zero_apply, atMouths, Finset.sum_mul]
   refine Finset.sum_eq_zero fun j j_mem => ?_
   by_cases here : x = device.reservoirs.mouth j

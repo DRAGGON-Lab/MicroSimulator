@@ -26,6 +26,29 @@ Validation of the microfluidic models combines analytic checks of the flow with 
 
 These checks address numerical behavior under explicit assumptions. The conservation check excludes division, mechanics, and detachment, and the device models exercise the broader workflow. Calibration against an experiment requires further evidence for the chosen geometry, boundary conditions, biological rates, and empirical resistance parameters.
 
+## Convergence of a whole model
+
+The [Lean library](../../lean/ROADMAP.md#convergence) proves that runs of a document approach its solution when the lattice, the step, and the errors of the solves go to zero together, for models of which almost every history meets its events cleanly. That theorem is about real numbers and about any run that meets its conditions. [`run_convergence_study.py`](../../scripts/run_convergence_study.py) asks what the engine does. It runs a small version of the [microfluidic trap](../../examples/microfluidic_trap.py), with flow that the cells stir, a nutrient that they take up, contact, and three divisions, and halves the spacing, the step, and the tolerances from one level to the next:
+
+```console
+uv run python scripts/run_convergence_study.py
+uv run python scripts/run_convergence_study.py --hold-tolerances
+```
+
+The first level has a spacing of 1 × 1 × 0.75 µm and a step of 0.04 minutes. Each row compares two runs at 1.6 minutes in the quantities that the theorem bounds: the largest difference in the center, direction, or length of a cell, the largest in what a cell hears, and the difference of the nutrient by amount, as a share of all of it.
+
+| Levels | Cells | Heard | Amount |
+| --- | --- | --- | --- |
+| 0 to 1 | 0.115 | 0.0029 | 0.0067 |
+| 1 to 2 | 0.062 | 0.0010 | 0.0045 |
+| 2 to 3 | 0.025 | 0.0004 | 0.0026 |
+
+All three fall at every refinement. With the default tolerances held fixed, the first two rows are the same to within a few percent, so at these spacings the discretization decides the error and not the solvers. The amount falls most slowly because nearly all of its error lies in the last few micrometers before the outlet, where the nutrient drops to zero in a thin layer. The fourth level takes about a quarter of an hour on the CPU backend, so the script runs three unless `--levels 4` is given.
+
+The script also measures three errors that the theorem asks to vanish. The level that the fluid meets at a port differs from the stated one by at most 6.1, 4.8, 3.6, and 2.6 at the four levels, always in the first step, when a medium at 10 meets an outlet at 0. It falls more slowly than the step does, at a rate that approaches its square root. The volume that a site gains by the solved flow stays below $4 \times 10^{-4}$ of its own per minute and does not fall, because the flow is stored in binary32. What the signal solves leave in one step, per unit of time, grows from $3 \times 10^{-4}$ to $1.2 \times 10^{-2}$, again in the first step, while its sum over the run stays below $4 \times 10^{-5}$ on the first three levels. The last two show that binary32 runs meet the conditions of the theorem down to a small error and not to zero.
+
+This is evidence from one model, and it covers no jump of a schedule, no reservoir, and no `van_leer` advection.
+
 ## Continuous integration
 
 The [`CI`](../../.github/workflows/ci.yml) workflow runs on every pull request and every push to `master`, and runs the checks that the change can affect. An edit to a page of the website cannot change what a kernel computes, so it runs the website's checks alone, while an edit to `cpp/core/` runs those of the engine and of everything built on it. Which paths each check reads is written in [`scripts/ci_scope.py`](../../scripts/ci_scope.py), and what a change would run can be asked of it:

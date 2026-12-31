@@ -1,6 +1,7 @@
 module
 
 public import MicroSimulator.Device.Basic /- Device, IsRegular -/
+public import Mathlib.Analysis.Convex.Measure /- the sides of a convex set have no volume -/
 public import Mathlib.MeasureTheory.Integral.DivergenceTheorem /- the theorem for a box of ℝⁿ -/
 public import Mathlib.MeasureTheory.Measure.Haar.InnerProductSpace /- the volume of ℝ³ -/
 
@@ -89,6 +90,13 @@ theorem volume_boxRegion : volume (boxRegion a b) = ∏ i, ENNReal.ofReal (b i -
 theorem isOpen_boxRegion : IsOpen (boxRegion a b) := by
   rw [boxRegion_eq_preimage]
   exact (isOpen_set_pi finite_univ fun i _ => isOpen_Ioo).preimage toCoordinates.continuous
+
+/-- Its sides have no volume. -/
+theorem volume_frontier_boxRegion : volume (frontier (boxRegion a b)) = 0 := by
+  have convex : Convex ℝ (boxRegion a b) := by
+    rw [boxRegion_eq_preimage]
+    exact (convex_pi fun i _ => convex_Ioo _ _).linear_preimage toCoordinates.toLinearMap
+  exact convex.addHaar_frontier _
 
 /-- A box is bounded. -/
 theorem isBounded_boxRegion (a b : Fin 3 → ℝ) : Bornology.IsBounded (boxRegion a b) := by

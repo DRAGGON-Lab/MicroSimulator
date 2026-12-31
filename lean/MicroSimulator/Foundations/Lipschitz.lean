@@ -201,4 +201,34 @@ theorem _root_.Continuous.of_isLipschitzWithin (hf : ∀ R, IsLipschitzWithin R 
 
 end IsLipschitzWithin
 
+/-- **What is linear in one of two things that it follows does so by one constant**, however large
+that one is, for the other within a ball. -/
+theorem _root_.LocallyLipschitz.exists_le_of_linear {Y V F : Type*} [NormedAddCommGroup Y]
+    [ProperSpace Y] [NormedAddCommGroup V] [NormedSpace ℝ V] [ProperSpace V] [NormedAddCommGroup F]
+    [NormedSpace ℝ F] {f : Y → V → F} (follows : LocallyLipschitz fun p : Y × V => f p.1 p.2)
+    (linear : ∀ y (t : ℝ) v v', f y (t • (v - v')) - f y 0 = t • (f y v - f y v')) (R : ℝ) :
+    ∃ K ≥ 0, ∀ y y', ‖y‖ ≤ R → ‖y'‖ ≤ R → ∀ v v', ‖v'‖ ≤ R →
+      ‖f y v - f y' v'‖ ≤ K * (‖y - y'‖ + ‖v - v'‖) := by
+  obtain ⟨K, K_nonneg, near⟩ := IsLipschitzWithin.of_locallyLipschitz (R := max R 1) follows
+  refine ⟨K, K_nonneg, fun y y' y_le y'_le v v' v'_le => ?_⟩
+  have within {y : Y} (y_le : ‖y‖ ≤ R) {v : V} (v_le : ‖v‖ ≤ max R 1) : ‖(y, v)‖ ≤ max R 1 :=
+    max_le (y_le.trans (le_max_left _ _)) v_le
+  have first : ‖f y v - f y v'‖ ≤ K * ‖v - v'‖ := by
+    rcases eq_or_ne v v' with rfl | ne
+    · simp
+    have size : 0 < ‖v - v'‖ := norm_pos_iff.mpr (sub_ne_zero.mpr ne)
+    have unit : ‖(‖v - v'‖⁻¹ • (v - v'))‖ = 1 := by
+      rw [norm_smul, norm_inv, norm_norm, inv_mul_cancel₀ size.ne']
+    have one := near (y, ‖v - v'‖⁻¹ • (v - v')) (y, 0)
+      (within y_le (unit.trans_le (le_max_right _ _))) (within y_le (by simp))
+    rw [linear, Prod.mk_sub_mk, sub_self, sub_zero, norm_smul, Prod.norm_mk, norm_zero, unit,
+      max_eq_right zero_le_one, norm_inv, norm_norm, mul_one, inv_mul_le_iff₀ size] at one
+    exact one.trans_eq (mul_comm _ _)
+  have second : ‖f y v' - f y' v'‖ ≤ K * ‖y - y'‖ := by
+    have moved := near (y, v') (y', v') (within y_le (v'_le.trans (le_max_left _ _)))
+      (within y'_le (v'_le.trans (le_max_left _ _)))
+    simpa [Prod.norm_def] using moved
+  refine (norm_sub_le_norm_sub_add_norm_sub _ _ _).trans ((add_le_add first second).trans ?_)
+  exact (by ring : _ = _).le
+
 end MicroSimulator

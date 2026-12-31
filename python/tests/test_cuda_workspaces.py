@@ -54,7 +54,7 @@ def test_signal_replay_after_boundary_change_and_failed_batch() -> None:
         assert reused_report is not None
         assert fresh_report is not None
         assert reused_report.iterations == fresh_report.iterations
-        assert reused_report.residual_rms == fresh_report.residual_rms
+        assert reused_report.residual == fresh_report.residual
 
     reused = Simulation(CUDA)
     grid = duct_grid(4099, 1, 1, (1, 1, 1))

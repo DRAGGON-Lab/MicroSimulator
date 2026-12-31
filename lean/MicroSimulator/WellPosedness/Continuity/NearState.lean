@@ -347,6 +347,38 @@ private theorem tendsto_advance_parts {t : ℝ} (t_nonneg : 0 ≤ t) :
     rw [cells]
     exact ((z_continuous t t_mem).mono_of_mem_nhdsWithin inside).tendsto.comp tendsto_snd
 
+omit sound covered inRange in
+/-- **A cell comes near one** if its numbers, its radius, and its mark do and it has in the end had
+as many random events. -/
+theorem tendsto_cell_of_numbers {B : Type*} {l : Filter B} {f : B → start.alive → model.names.Cell}
+    {cell : start.alive → model.names.Cell} (i : start.alive)
+    (number : ∀ number, Tendsto (fun b => numbersOf (f b) (i, number)) l
+      (𝓝 (numbersOf cell (i, number))))
+    (pressed : ∀ᶠ b in l, (f b i).IsPressed) (pressed' : (cell i).IsPressed)
+    (radius : Tendsto (fun b => (f b i).rest.r) l (𝓝 (cell i).rest.r))
+    (mark : Tendsto (fun b => (f b i).mark) l (𝓝 (cell i).mark))
+    (chances : ∀ sort, ∀ᶠ b in l, (f b i).chances sort = (cell i).chances sort) :
+    Tendsto (fun b => f b i) l (𝓝 (cell i)) := by
+  have vector {f : B → ℝ³} {v : ℝ³}
+      (coordinates : ∀ j, Tendsto (fun b => f b j) l (𝓝 (v j))) : Tendsto f l (𝓝 v) :=
+    ((PiLp.continuous_toLp 2 fun _ : Fin 3 => ℝ).tendsto _).comp (tendsto_pi_nhds.mpr coordinates)
+  have rest_l {cell : model.names.Cell} (pressed : cell.IsPressed) :
+      cell.pressed.l + cell.C = cell.rest.l := by
+    rw [pressed.l_eq, sub_add_cancel]
+  have len : Tendsto (fun b => (f b i).rest.l) l (𝓝 (cell i).rest.l) := by
+    rw [← rest_l pressed']
+    exact ((number .length).add (number .compression)).congr' (pressed.mono fun b => rest_l)
+  refine Cell.tendsto (vector fun j => number (.place j)) (vector fun j => number (.axis j)) len
+    radius (number .compression) (fun q => ?_) mark chances fun sort => number (.waited sort)
+  have amount := number (.species q)
+  have B : Tendsto (fun b => (f b i).rest.B) l (𝓝 (cell i).rest.B) :=
+    (tendsto_const_nhds.mul (radius.pow 2)).mul (len.add (tendsto_const_nhds.mul radius))
+  have quotient := amount.div B (cell i).rest.B_pos.ne'
+  have level (cell : model.names.Cell) : cell.q q * cell.rest.B / cell.rest.B = cell.q q :=
+    mul_div_cancel_right₀ _ cell.rest.B_pos.ne'
+  have limit := level (cell i)
+  exact (limit ▸ quotient).congr fun b => level (f b i)
+
 /-- **To advance is continuous in the state and the time together**, among states in range. -/
 theorem tendsto_advance {t : ℝ} (t_nonneg : 0 ≤ t) :
     Tendsto (fun p : model.State × ℝ => advance p.1 p.2)
@@ -370,35 +402,15 @@ theorem tendsto_advance {t : ℝ} (t_nonneg : 0 ≤ t) :
       advance_cell sound covered inRange t_nonneg i
     have parts := nonneg.mono fun p p_nonneg =>
       advance_cell sound covered p.1.inRange p_nonneg i
-    have number (j) := tendsto_pi_nhds.mp z_tendsto (i, j)
-    have vector {f : Alike limits (reach + 1) start × ℝ → ℝ³} {v : ℝ³}
-        (coordinates : ∀ j, Tendsto (fun p => f p j) H (𝓝 (v j))) : Tendsto f H (𝓝 v) :=
-      ((PiLp.continuous_toLp 2 fun _ : Fin 3 => ℝ).tendsto _).comp (tendsto_pi_nhds.mpr coordinates)
-    have rest_l {state : model.State} (within : ∃ far, InRange limits far state) (i : state.alive) :
-        (state.cell i).pressed.l + (state.cell i).C = (state.cell i).rest.l := by
-      rw [(within.choose_spec.orderly.pressed i).l_eq, sub_add_cancel]
-    have len : Tendsto (fun p : Alike limits (reach + 1) start × ℝ =>
-        ((advance p.1.state p.2).cell i).rest.l) H (𝓝 ((advance start t).cell i).rest.l) := by
-      rw [← rest_l (inRange.advance sound covered t_nonneg) i]
-      exact ((number .length).add (number .compression)).congr' (nonneg.mono fun p p_nonneg =>
-        rest_l (p.1.inRange.advance sound covered p_nonneg) i)
-    have radius : Tendsto (fun p : Alike limits (reach + 1) start × ℝ =>
-        ((advance p.1.state p.2).cell i).rest.r) H (𝓝 ((advance start t).cell i).rest.r) := by
-      rw [r_eq]
+    have pressed {state : model.State} (within : ∃ far, InRange limits far state)
+        (i : state.alive) : (state.cell i).IsPressed := within.choose_spec.orderly.pressed i
+    refine tendsto_cell_of_numbers (f := fun p : Alike limits (reach + 1) start × ℝ =>
+      (advance p.1.state p.2).cell) (cell := (advance start t).cell) i
+        (fun number => tendsto_pi_nhds.mp z_tendsto (i, number))
+          (nonneg.mono fun p p_nonneg => pressed (p.1.inRange.advance sound covered p_nonneg) i)
+            (pressed (inRange.advance sound covered t_nonneg) i) ?_ ?_ fun sort => ?_
+    · rw [r_eq]
       exact cell.cell_r.congr' (parts.mono fun _ part => part.1.symm)
-    refine Cell.tendsto (vector fun j => number (.place j)) (vector fun j => number (.axis j)) len
-      radius (number .compression) (fun q => ?_) ?_ (fun sort => ?_)
-      fun sort => number (.waited sort)
-    · have amount := number (.species q)
-      have B : Tendsto (fun p : Alike limits (reach + 1) start × ℝ =>
-          ((advance p.1.state p.2).cell i).rest.B) H (𝓝 ((advance start t).cell i).rest.B) :=
-        (tendsto_const_nhds.mul (radius.pow 2)).mul (len.add (tendsto_const_nhds.mul radius))
-      have quotient := amount.div B ((advance start t).cell i).rest.B_pos.ne'
-      have level (cell : model.names.Cell) :
-          cell.q q * cell.rest.B / cell.rest.B = cell.q q :=
-        mul_div_cancel_right₀ _ cell.rest.B_pos.ne'
-      have limit := level ((advance start t).cell i)
-      refine (limit ▸ quotient).congr fun p => level ((advance p.1.state p.2).cell i)
     · rw [mark_eq]
       exact cell.cell_mark.congr' (parts.mono fun _ part => part.2.1.symm)
     · filter_upwards [cell.cell_chances sort, parts] with p same part

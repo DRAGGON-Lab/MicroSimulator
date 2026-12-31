@@ -118,7 +118,7 @@ std::vector<float> signal_grid(float dt) {
   auto values = simulation.signal_levels();
   if (const auto report = simulation.last_signal_solve_report()) {
     values.push_back(static_cast<float>(report->iterations));
-    values.push_back(report->residual_rms);
+    values.push_back(report->residual);
   }
   return values;
 }

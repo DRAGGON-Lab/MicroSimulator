@@ -118,7 +118,7 @@
       "lattice": { "spacing": [2, 2, 0.75] },
       "signals": {
         "advection": "VanLeer",
-        "solver": { "maxIterations": 20000, "relativeTolerance": 1e-6 }
+        "solver": { "maxIterations": 20000, "tolerance": 1e-7 }
       }
     }
   }

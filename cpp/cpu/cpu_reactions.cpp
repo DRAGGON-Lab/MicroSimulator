@@ -2,15 +2,17 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <stdexcept>
-#include <tuple>
 #include <vector>
 
+#include "core/cell_weights.hpp"
 #include "core/parallel.hpp"
 #include "core/random.hpp"
 #include "core/reaction_launch.hpp"
 #include "core/shared_constants.hpp"
+#include "cpu/cpu_cell_weights.hpp"
 #include "cpu/rate_interpreter.hpp"
 #include "microsimulator/reactions.hpp"
 #include "microsimulator/signals.hpp"
@@ -66,6 +68,11 @@ void advance_reactions_cpu(WorldState& state, const SignalGrid* grid,
   const auto changes = plan.changes();
   const auto ends = plan.change_ends();
   const auto signal_count = propensities.reads_signals() ? propensities.signal_count() : 0;
+  std::optional<detail::CellWeights> weights;
+  if (signal_count != 0) {
+    weights.emplace(detail::plan_exchange(grid->spec(), contacts, geometry.radii),
+                    grid->spec().obstacles);
+  }
   std::vector<float> next(properties.values.begin(), properties.values.end());
   detail::parallel_for(state.size(), cell_grain, [&](std::size_t begin, std::size_t end) {
     std::vector<float> sampled(signal_count);
@@ -73,7 +80,7 @@ void advance_reactions_cpu(WorldState& state, const SignalGrid* grid,
     std::vector<float> rates(plan.size());
     for (std::size_t cell = begin; cell < end; ++cell) {
       if (signal_count != 0) {
-        std::ignore = detail::sample_cell_signals(*grid, contacts[cell], sampled);
+        weights->read_signals(cell, grid->levels(), sampled);
       }
       const auto counts =
           std::span(next).subspan(cell * properties.property_count, properties.property_count);

@@ -213,7 +213,12 @@ def unsoundParts : List String :=
   need model.answersForces ("a flow that is solved again as the cells move needs mechanics, and " ++
     "ports that drive it") ++
   need model.environment.device.hasDepth ("walls that block signals in a Chamber with ports do " ++
-    "not hang from its ceiling, so the fluid has no one depth over the floor for a flow to go by")
+    "not hang from its ceiling, so the fluid has no one depth over the floor for a flow to go " ++
+      "by") ++
+  need model.facesOneWay ("walls that block signals touch each other or a port in an edge or a " ++
+    "line alone, or a cylinder reaches a port or two others at once, so the least change of a " ++
+    "wall may open a way for the fluid or close it: let the walls overlap, or leave a gap " ++
+    "between them")
 
 theorem unsoundParts_eq_nil : model.unsoundParts labels = [] ↔ model.isSound := by
   simp only [unsoundParts, isSound, List.append_eq_nil_iff, each_eq_nil, List.map_eq_nil_iff,

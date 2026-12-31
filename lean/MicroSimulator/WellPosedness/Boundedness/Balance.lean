@@ -75,8 +75,8 @@ theorem releases_eq [IsFiniteMeasure model.device.volume] (sound : model.isSound
   have senses := senses_isSolution (ρ := fun t i k => model.exchangeKernel.read
     (motion.cell t i).rest (motion.c t k).fst) solves inRange.unpressed t_mem (fun _ _ => rfl)
       reads
-  have senses_eq := senses_contents inRange sound tents (fun k => solves.c_nonneg k t t_mem)
-    (numbersOf (motion.cell t))
+  have senses_eq := senses_contents inRange sound tents isProgram_statement
+    (fun k => solves.c_nonneg k t t_mem) (numbersOf (motion.cell t))
   have cells (i) := (congrFun (cell_eq solves inRange.unpressed t_mem) i).symm
   simp only [cells] at senses_eq
   change max (givesOf ((moving sound inRange weights).senses (MovingColony.contents _ _)) i k) 0 = _
@@ -105,8 +105,10 @@ theorem amount_le (sound : model.isSound) (covered : model.isCovered)
   have numbers := course.continuousOn_numbers T_nonneg
   obtain ⟨releases, grows⟩ := course.above_le_later T_nonneg bounded
     ((diffuses inRange k).along measurableSet_Icc numbers)
-    (course.memLp_answer_later ((isTimedRate_flowOf sound inRange).later start.t) T_nonneg)
-    (M := model.highest k) (fun t side => level_le_highest k _ _ side) tents.integral_near_le
+    (course.memLp_answer_later
+      ((isTimedRate_flowOf sound isProgram_statement inRange).later start.t) T_nonneg)
+    (M := model.highest k) (fun t side => level_le_highest k (isStated_statement _) _ side)
+    tents.integral_near_le
   have fed : (moving sound inRange weights).surplus k (model.highest k) = 0 := by
     refine MovingColony.surplus_eq_zero ?_
     change (weights.feed k).field 2 ≤ _

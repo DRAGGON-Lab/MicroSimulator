@@ -4,36 +4,23 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <limits>
-#include <span>
 #include <stdexcept>
-#include <string>
+#include <utility>
 #include <vector>
 
 #include "core/deposition_plan.hpp"
+#include "core/shared_constants.hpp"
 
 namespace microsimulator {
 namespace {
-
-constexpr auto uint_limit = static_cast<std::size_t>(std::numeric_limits<std::uint32_t>::max());
 
 [[nodiscard]] bool finite(Vec3 value) noexcept {
   return std::isfinite(value.x) && std::isfinite(value.y) && std::isfinite(value.z);
 }
 
-[[nodiscard]] std::uint32_t checked_uint(std::size_t value, const char* description) {
-  if (value > uint_limit) {
-    throw std::overflow_error(std::string(description) + " exceeds the uint32 index space");
-  }
-  return static_cast<std::uint32_t>(value);
-}
-
-// The most sites a tent of `radius` can reach along an axis of `count` sites
-// at `spacing`: its 2 radius / spacing sites, one more for a center between
-// sites, and one for rounding.
-[[nodiscard]] std::uint32_t largest_extent(float radius, float spacing, std::uint32_t count) {
-  const auto sites = std::ceil(2.0 * static_cast<double>(radius) / spacing) + 3.0;
-  return sites >= count ? count : static_cast<std::uint32_t>(sites);
+// The conserved biomass of a cell.
+[[nodiscard]] float biomass(float length, float radius) noexcept {
+  return shared::pi * radius * radius * (length + 2.0F * radius);
 }
 
 [[nodiscard]] std::vector<std::uint8_t> solid_flags(const SignalGridSpec& spec) {
@@ -95,37 +82,25 @@ void validate_deposit(const SignalGridSpec& spec, const DepositCells& cells,
 DepositPlan plan_deposit(const SignalGridSpec& spec, const DepositCells& cells,
                          const BiomassDepositParameters& parameters) {
   validate_deposit(spec, cells, parameters);
-  DepositPlan plan;
-  const auto radius = parameters.averaging_radius;
-  auto& grid = plan.grid;
-  grid.shape = {spec.shape.x, spec.shape.y, spec.shape.z,
-                checked_uint(spec.site_count(), "deposit site count")};
-  grid.origin = {spec.origin.x, spec.origin.y, spec.origin.z, radius};
-  grid.spacing = {spec.spacing.x, spec.spacing.y, spec.spacing.z, spec.voxel_volume()};
-  grid.box = {largest_extent(radius, spec.spacing.x, spec.shape.x),
-              largest_extent(radius, spec.spacing.y, spec.shape.y),
-              largest_extent(radius, spec.spacing.z, spec.shape.z), 0};
-  grid.box.w = checked_uint(static_cast<std::size_t>(grid.box.x) * grid.box.y * grid.box.z,
-                            "deposit box size");
-  grid.cell_count = checked_uint(cells.size(), "deposit cell count");
-  grid.channel_count = cells.channel_count;
-  grid.has_obstacles = spec.has_obstacles() ? 1U : 0U;
-  grid.sample_count = cells.sample_count;
   if (cells.samples.size() != static_cast<std::size_t>(cells.sample_count) * spec.site_count()) {
     throw std::invalid_argument("sampled fields need one value per field and grid site");
   }
-  static_cast<void>(checked_uint(plan.weight_count(), "deposit weight count"));
-
-  plan.centers.reserve(std::max<std::size_t>(cells.size(), 1));
+  DepositPlan plan;
+  plan.channel_count = cells.channel_count;
+  plan.sample_count = cells.sample_count;
+  std::vector<device::float4> centers;
+  centers.reserve(cells.size());
+  plan.biomass.reserve(cells.size());
   for (std::size_t cell = 0; cell < cells.size(); ++cell) {
     const auto& position = cells.positions[cell];
-    plan.centers.push_back({position.x, position.y, position.z, cells.lengths[cell]});
+    centers.push_back({position.x, position.y, position.z, parameters.averaging_radius});
+    plan.biomass.push_back(biomass(cells.lengths[cell], cells.radii[cell]));
   }
-  plan.radii = cells.radii;
+  plan.cells = plan_cell_weights(spec, std::move(centers), {0.0F, 0.0F, 0.0F});
   plan.channels = cells.channels;
-  if (plan.centers.empty()) {
-    plan.centers.push_back({0.0F, 0.0F, 0.0F, 0.0F});
-    plan.radii.push_back(1.0F);
+  if (plan.cells.centers.empty()) {
+    plan.cells.centers.push_back({0.0F, 0.0F, 0.0F, 0.0F});
+    plan.biomass.push_back(0.0F);
   }
   if (plan.channels.empty()) {
     plan.channels.push_back(0.0F);

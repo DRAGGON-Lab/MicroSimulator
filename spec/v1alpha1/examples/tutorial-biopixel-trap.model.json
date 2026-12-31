@@ -102,11 +102,6 @@
           5.0,
           0.824999988079071
         ]
-      },
-      "signals": {
-        "solver": {
-          "absoluteTolerance": 9.999999747378752e-06
-        }
       }
     },
     "strains": [

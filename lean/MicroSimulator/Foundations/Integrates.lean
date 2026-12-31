@@ -148,18 +148,22 @@ theorem Integrates.add {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] {T
       (g_law.integrable_of_mem t_mem), f_law.eq t t_mem, g_law.eq t t_mem]
     abel
 
-/-- **A vector changes at the rate that its coordinates have.** -/
-theorem integrates_coordinates {ι : Type*} [Fintype ι] {T : ℝ} {f rate : ℝ → EuclideanSpace ℝ ι} :
+/-- **Many numbers change at the rate that each has.** -/
+theorem integrates_pi {ι : Type*} [Fintype ι] {T : ℝ} {f rate : ℝ → ι → ℝ} :
     Integrates T f rate ↔ ∀ i, Integrates T (fun t => f t i) fun t => rate t i := by
   classical
-  refine ⟨fun integrates i => integrates.map (EuclideanSpace.proj i), fun coordinates => ?_⟩
+  refine ⟨fun integrates i => integrates.map (ContinuousLinearMap.proj i), fun coordinates => ?_⟩
   have whole := Integrates.sum Finset.univ fun i _ => (coordinates i).map
-    ((ContinuousLinearMap.id ℝ ℝ).smulRight (EuclideanSpace.single i (1 : ℝ)))
-  have same (v : EuclideanSpace ℝ ι) : ∑ i, ((ContinuousLinearMap.id ℝ ℝ).smulRight
-      (EuclideanSpace.single i (1 : ℝ))) (v i) = v := by
-    ext j
-    simp [Finset.sum_apply, Pi.single_apply]
+    (ContinuousLinearMap.single ℝ (fun _ : ι => ℝ) i)
+  have same (v : ι → ℝ) : ∑ i, ContinuousLinearMap.single ℝ (fun _ : ι => ℝ) i (v i) = v :=
+    Finset.univ_sum_single v
   simpa only [same] using whole
+
+/-- **A vector changes at the rate that its coordinates have.** -/
+theorem integrates_coordinates {ι : Type*} [Fintype ι] {T : ℝ} {f rate : ℝ → EuclideanSpace ℝ ι} :
+    Integrates T f rate ↔ ∀ i, Integrates T (fun t => f t i) fun t => rate t i :=
+  ⟨fun integrates i => integrates.map (EuclideanSpace.proj i), fun coordinates =>
+    (integrates_pi.mpr coordinates).map (EuclideanSpace.equiv ι ℝ).symm.toContinuousLinearMap⟩
 
 /-- A quantity whose rate is at most `h` rises by at most the integral of `h`. -/
 theorem Integrates.le {T t : ℝ} {f rate h : ℝ → ℝ} (integrates : Integrates T f rate)

@@ -115,6 +115,12 @@ theorem prodMk {f : ι → ℝ → E} {g : ι → ℝ → E'} (hf : IsGradual f)
     IsGradual fun a t => (f a t, g a t) := fun t =>
   ⟨(hf t).1.prodMk (hg t).1, (hf t).2.prodMk (hg t).2⟩
 
+/-- Some of the courses, or some of them many times. -/
+theorem reindex {ι' : Type*} {f : ι → ℝ → E} (hf : IsGradual f) (a : ι' → ι) :
+    IsGradual fun i => f (a i) := fun t => by
+  obtain ⟨⟨C, s, s_mem, below⟩, C', s', s'_mem, above⟩ := hf t
+  exact ⟨⟨C, s, s_mem, fun i => below (a i)⟩, C', s', s'_mem, fun i => above (a i)⟩
+
 /-- Finitely many at a time. -/
 theorem pi {κ : Type*} [Fintype κ] {f : ι → ℝ → κ → ℝ} (each : ∀ k, IsGradual fun a t => f a t k) :
     IsGradual f := fun t =>
@@ -146,6 +152,78 @@ theorem IsPiecewiseLine.isGradual {f : ℝ → ℝ} (lines : IsPiecewiseLine f) 
     exact (IsGradualAlong.of_lipschitzWith near (fun _ => lipschitz) fun _ => le_rfl).congr
       (same.mono fun _ same _ => same)
   exact fun t => ⟨along nhdsWithin_le_nhds (lines t).1, along nhdsWithin_le_nhds (lines t).2⟩
+
+/-- What is Lipschitz on one side of a time is so up to the time, if it has no jump. -/
+private theorem lipschitzOnWith_insert {g : ℝ → E} {C : ℝ≥0} {s : Set ℝ} {t T : ℝ}
+    (lipschitz : LipschitzOnWith C g s) (continuous : ContinuousOn g (Icc 0 T))
+    (inside : s ⊆ Icc 0 T)
+    (near : ∀ x ∈ s, t ∈ closure s) : LipschitzOnWith C g (insert t s) := by
+  rcases s.eq_empty_or_nonempty with rfl | ⟨x, x_mem⟩
+  · rw [insert_empty_eq]
+    exact .of_dist_le_mul fun x x_mem y y_mem => by
+      rw [mem_singleton_iff.mp x_mem, mem_singleton_iff.mp y_mem, dist_self]
+      positivity
+  · exact ((lipschitzOnWith_closure_iff (continuous.mono (closure_minimal inside isClosed_Icc))).mpr
+      lipschitz).mono (insert_subset (near x x_mem) subset_closure)
+
+/-- **A course that changes gradually and has no jump** does so at a bounded rate. -/
+theorem IsGradual.exists_lipschitzOnWith {ι : Type*} {f : ι → ℝ → E} (gradual : IsGradual f)
+    (a : ι) {T : ℝ} (continuous : ContinuousOn (f a) (Icc 0 T)) :
+    ∃ C : ℝ≥0, LipschitzOnWith C (f a) (Icc 0 T) := by
+  refine LocallyLipschitzOn.exists_lipschitzOnWith_of_compact isCompact_Icc fun t t_mem => ?_
+  obtain ⟨⟨C, s, s_mem, below⟩, C', s', s'_mem, above⟩ := gradual t
+  obtain ⟨l, l_lt, l_sub⟩ := (mem_nhdsLT_iff_exists_Ioo_subset).mp s_mem
+  obtain ⟨r, r_gt, r_sub⟩ := (mem_nhdsGT_iff_exists_Ioo_subset).mp s'_mem
+  -- on each side of the time, and up to it
+  have left : LipschitzOnWith C (f a) (Ioc l t ∩ Icc 0 T) := by
+    refine (lipschitzOnWith_insert (t := t) (s := Ioo l t ∩ Icc 0 T)
+      ((below a).1.mono fun x x_mem => l_sub x_mem.1) continuous inter_subset_right
+      fun x x_mem => ?_).mono fun x x_mem => ?_
+    · have between : Ioo x t ⊆ Ioo l t ∩ Icc 0 T := fun y y_mem =>
+        ⟨⟨x_mem.1.1.trans y_mem.1, y_mem.2⟩, x_mem.2.1.trans y_mem.1.le, y_mem.2.le.trans t_mem.2⟩
+      refine closure_mono between ?_
+      rw [closure_Ioo x_mem.1.2.ne]
+      exact ⟨x_mem.1.2.le, le_rfl⟩
+    · exact x_mem.1.2.eq_or_lt.imp id fun lt =>
+        (⟨⟨x_mem.1.1, lt⟩, x_mem.2⟩ : x ∈ Ioo l t ∩ Icc 0 T)
+  have right : LipschitzOnWith C' (f a) (Ico t r ∩ Icc 0 T) := by
+    refine (lipschitzOnWith_insert (t := t) (s := Ioo t r ∩ Icc 0 T)
+      ((above a).1.mono fun x x_mem => r_sub x_mem.1) continuous inter_subset_right
+      fun x x_mem => ?_).mono fun x x_mem => ?_
+    · have between : Ioo t x ⊆ Ioo t r ∩ Icc 0 T := fun y y_mem =>
+        ⟨⟨y_mem.1, y_mem.2.trans x_mem.1.2⟩, t_mem.1.trans y_mem.1.le, y_mem.2.le.trans x_mem.2.2⟩
+      refine closure_mono between ?_
+      rw [closure_Ioo x_mem.1.1.ne]
+      exact ⟨le_rfl, x_mem.1.1.le⟩
+    · exact x_mem.1.1.eq_or_lt.imp Eq.symm fun lt =>
+        (⟨⟨lt, x_mem.1.2⟩, x_mem.2⟩ : x ∈ Ioo t r ∩ Icc 0 T)
+  refine ⟨max C C', Ioo l r ∩ Icc 0 T,
+    inter_mem (mem_nhdsWithin_of_mem_nhds (Ioo_mem_nhds l_lt r_gt)) self_mem_nhdsWithin, ?_⟩
+  have both : ∀ x ∈ Ioo l r ∩ Icc 0 T, ∀ y ∈ Ioo l r ∩ Icc 0 T, x ≤ y →
+      dist (f a x) (f a y) ≤ max C C' * dist x y := by
+    intro x x_mem y y_mem le
+    have first : (C : ℝ) ≤ max C C' := le_max_left _ _
+    have second : (C' : ℝ) ≤ max C C' := le_max_right _ _
+    rcases le_total y t with y_le | y_ge
+    · exact (left.dist_le_mul x ⟨⟨x_mem.1.1, le.trans y_le⟩, x_mem.2⟩ y
+        ⟨⟨y_mem.1.1, y_le⟩, y_mem.2⟩).trans (mul_le_mul_of_nonneg_right first dist_nonneg)
+    rcases le_total t x with x_ge | x_le
+    · exact (right.dist_le_mul x ⟨⟨x_ge, x_mem.1.2⟩, x_mem.2⟩ y
+        ⟨⟨y_ge, y_mem.1.2⟩, y_mem.2⟩).trans (mul_le_mul_of_nonneg_right second dist_nonneg)
+    have one := left.dist_le_mul x ⟨⟨x_mem.1.1, x_le⟩, x_mem.2⟩ t ⟨⟨l_lt, le_rfl⟩, t_mem⟩
+    have two := right.dist_le_mul t ⟨⟨le_rfl, r_gt⟩, t_mem⟩ y ⟨⟨y_ge, y_mem.1.2⟩, y_mem.2⟩
+    refine (dist_triangle _ (f a t) _).trans ((add_le_add
+      (one.trans (mul_le_mul_of_nonneg_right first dist_nonneg))
+      (two.trans (mul_le_mul_of_nonneg_right second dist_nonneg))).trans_eq ?_)
+    rw [← mul_add, Real.dist_eq, Real.dist_eq, Real.dist_eq, abs_of_nonpos (by linarith),
+      abs_of_nonpos (by linarith), abs_of_nonpos (by linarith)]
+    ring
+  refine .of_dist_le_mul fun x x_mem y y_mem => ?_
+  push_cast
+  rcases le_total x y with le | le
+  · exact both x x_mem y y_mem le
+  · rw [dist_comm, dist_comm x]
+    exact both y y_mem x x_mem le
 
 /-- **Levels that change gradually change in steps**, where a concentration stands at any levels and
 all but finitely many ports stand at zero. -/

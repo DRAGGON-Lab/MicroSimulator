@@ -176,12 +176,11 @@ bool solid_at(const SignalGridSpec& spec, std::uint32_t x, std::uint32_t y, std:
 }
 
 // What the van Leer scheme adds to the upwind site's concentration at a face:
-// half the limited slope, 0.5 * psi(r) * (downwind - upwind) with
-// r = (upwind - far) / (downwind - upwind) and psi(r) = (r + |r|) / (1 + |r|).
-// It is zero at an extremum, where the two differences disagree in sign.
-float van_leer_increment(float upwind, float downwind, float far) {
-  const auto behind = upwind - far;
-  const auto ahead = downwind - upwind;
+// half the limited slope, 0.5 * psi(r) * ahead with r = behind / ahead and
+// psi(r) = (r + |r|) / (1 + |r|), where `behind` is the upwind site's level
+// less that of the site beyond it, and `ahead` the downwind site's less the
+// upwind site's. It is zero at an extremum, where the two disagree in sign.
+float van_leer_increment(float behind, float ahead) {
   return behind * ahead > 0.0F ? behind * ahead / (behind + ahead) : 0.0F;
 }
 
@@ -296,27 +295,26 @@ float signal_operator_diagonal(const SignalGridSpec& spec, std::size_t signal, s
   return diagonal;
 }
 
-// The root mean square, over every level of the grid, of values that are zero
-// at obstacle sites.
-float rms(const SignalGrid& grid, std::span<const float> values) {
-  if (values.empty()) {
-    return 0.0F;
-  }
+// The largest size of the values of the fluid sites, or one that is not finite
+// if there is any.
+float largest(const SignalGrid& grid, std::span<const float> values) {
   const std::span<const std::uint32_t> fluid = grid.layout().fluid_sites;
   const auto sites = grid.spec().site_count();
-  const auto sum = detail::parallel_reduce(
-      grid.spec().signal_count * fluid.size(), fluid_grain, 0.0,
+  const auto greater = [](float left, float right) {
+    return right > left || std::isnan(right) ? right : left;
+  };
+  return detail::parallel_reduce(
+      grid.spec().signal_count * fluid.size(), fluid_grain, 0.0F,
       [&](std::size_t begin, std::size_t end) {
-        double piece = 0.0;
+        auto piece = 0.0F;
         for (std::size_t index = begin; index < end; ++index) {
-          const auto value = static_cast<double>(
-              values[((index / fluid.size()) * sites) + fluid[index % fluid.size()]]);
-          piece += value * value;
+          piece = greater(
+              piece,
+              std::abs(values[((index / fluid.size()) * sites) + fluid[index % fluid.size()]]));
         }
         return piece;
       },
-      [](double left, double right) { return left + right; });
-  return static_cast<float>(std::sqrt(sum / static_cast<double>(values.size())));
+      greater);
 }
 
 }  // namespace
@@ -341,7 +339,7 @@ SignalGridStencil signal_grid_stencil(const SignalGridSpec& spec, Vec3 position)
   }
   if (spec.has_obstacles()) {
     // Only the face-connected fluid component of the strongest interpolation
-    // weight may exchange material with this cell. Corner contact is not flow.
+    // weight is read. Corner contact is not flow.
     std::size_t seed = result.count;
     for (std::size_t i = 0; i < result.count; ++i) {
       if (spec.solid_site(result.sites[i])) result.weights[i] = 0.0F;
@@ -430,10 +428,8 @@ void SignalSolveParameters::validate() const {
   if (max_iterations == 0) {
     throw std::invalid_argument("signal solver iteration limit must be positive");
   }
-  if (!std::isfinite(absolute_tolerance) || absolute_tolerance < 0.0F ||
-      !std::isfinite(relative_tolerance) || relative_tolerance < 0.0F ||
-      (absolute_tolerance == 0.0F && relative_tolerance == 0.0F)) {
-    throw std::invalid_argument("signal solver tolerances must be finite and non-negative");
+  if (!std::isfinite(tolerance) || tolerance <= 0.0F) {
+    throw std::invalid_argument("signal solver tolerance must be finite and positive");
   }
 }
 
@@ -819,10 +815,7 @@ std::string signal_solve_failure(std::string_view solve, const SignalGridSpec& s
   return message;
 }
 
-void settle_step_levels(const SignalGridSpec& spec, std::vector<float>& levels) {
-  if (spec.advection_scheme != SignalAdvectionKind::van_leer) {
-    return;
-  }
+void settle_step_levels(std::vector<float>& levels) {
   const auto largest = detail::parallel_reduce(
       levels.size(), level_grain, 0.0F,
       [&](std::size_t begin, std::size_t end) {
@@ -844,7 +837,7 @@ void settle_step_levels(const SignalGridSpec& spec, std::vector<float>& levels) 
 }
 
 void SignalGrid::accept_step(std::vector<float> levels) {
-  settle_step_levels(spec_, levels);
+  settle_step_levels(levels);
   replace_levels(std::move(levels));
 }
 
@@ -924,9 +917,31 @@ void SignalGrid::validate() const {
 
 namespace {
 
+// What the rates of a grid are of.
+enum class RatesOf : std::uint8_t {
+  // Levels, with what the reservoirs and the sources bring in.
+  levels,
+  // A change of the levels, which the reservoirs and the sources do not alter.
+  change,
+};
+
+// The levels whose slopes the van Leer limiter reads: `levels` and, unless it
+// is empty, a change of them. Without levels nothing is limited.
+struct LimitedLevels {
+  std::span<const float> levels;
+  std::span<const float> change;
+
+  // The difference of two levels, from differences, so that its rounding does
+  // not grow with the levels.
+  [[nodiscard]] float difference(std::size_t of, std::size_t from) const noexcept {
+    const auto held = levels[of] - levels[from];
+    return change.empty() ? held : held + (change[of] - change[from]);
+  }
+};
+
 // Transport rates of a grid whose invariants the caller has already validated.
-void transport_rates_into(const SignalGrid& grid, std::span<const float> levels,
-                          std::vector<float>& rates) {
+void transport_rates_into(const SignalGrid& grid, std::span<const float> levels, RatesOf of,
+                          LimitedLevels limited, std::vector<float>& rates) {
   const auto& spec = grid.spec();
   if (levels.size() != spec.level_count()) {
     throw std::invalid_argument("signal transport level count does not match the grid");
@@ -956,20 +971,20 @@ void transport_rates_into(const SignalGrid& grid, std::span<const float> levels,
         const auto faces = face_velocities(spec, x, y, z);
         const auto closure = face_closure(spec, x, y, z);
         const auto share = face_share(spec, x, y, z);
+        const auto outside = [&](const GridBoundary& boundary, std::uint32_t first,
+                                 std::uint32_t second) {
+          return of == RatesOf::change && boundary.kind == GridBoundaryKind::fixed
+                     ? 0.0F
+                     : boundary_value(boundary, signal, current, first, second);
+        };
         std::array<float, 3> lower{};
         std::array<float, 3> upper{};
-        lower[0] = x == 0 ? boundary_value(spec.x_lower, signal, current, y, z)
-                          : level(signal, x - 1, y, z);
-        upper[0] = x + 1 == spec.shape.x ? boundary_value(spec.x_upper, signal, current, y, z)
-                                         : level(signal, x + 1, y, z);
-        lower[1] = y == 0 ? boundary_value(spec.y_lower, signal, current, x, z)
-                          : level(signal, x, y - 1, z);
-        upper[1] = y + 1 == spec.shape.y ? boundary_value(spec.y_upper, signal, current, x, z)
-                                         : level(signal, x, y + 1, z);
-        lower[2] = z == 0 ? boundary_value(spec.z_lower, signal, current, x, y)
-                          : level(signal, x, y, z - 1);
-        upper[2] = z + 1 == spec.shape.z ? boundary_value(spec.z_upper, signal, current, x, y)
-                                         : level(signal, x, y, z + 1);
+        lower[0] = x == 0 ? outside(spec.x_lower, y, z) : level(signal, x - 1, y, z);
+        upper[0] = x + 1 == spec.shape.x ? outside(spec.x_upper, y, z) : level(signal, x + 1, y, z);
+        lower[1] = y == 0 ? outside(spec.y_lower, x, z) : level(signal, x, y - 1, z);
+        upper[1] = y + 1 == spec.shape.y ? outside(spec.y_upper, x, z) : level(signal, x, y + 1, z);
+        lower[2] = z == 0 ? outside(spec.z_lower, x, y) : level(signal, x, y, z - 1);
+        upper[2] = z + 1 == spec.shape.z ? outside(spec.z_upper, x, y) : level(signal, x, y, z + 1);
 
         float rate = 0.0F;
         const std::array<std::uint32_t, 3> dimensions{spec.shape.x, spec.shape.y, spec.shape.z};
@@ -999,7 +1014,7 @@ void transport_rates_into(const SignalGrid& grid, std::span<const float> levels,
             upper_flux = 0.0F;
           }
           rate -= (upper_flux - lower_flux) * inverse_spacing;
-          if (spec.advection_scheme != SignalAdvectionKind::van_leer) {
+          if (spec.advection_scheme != SignalAdvectionKind::van_leer || limited.levels.empty()) {
             continue;
           }
           // The limited correction to each face's flux. A face takes it only
@@ -1009,24 +1024,23 @@ void transport_rates_into(const SignalGrid& grid, std::span<const float> levels,
           // face's correction from either side of it, so fluxes stay
           // conservative.
           const std::array<std::uint32_t, 3> coordinates{x, y, z};
-          const auto at = [&](std::uint32_t along) {
+          // The index of the level `offset` sites along the axis.
+          const auto along = [&](int offset) {
             auto site = coordinates;
-            site[axis] = along;
-            return site;
+            site[axis] = static_cast<std::uint32_t>(static_cast<std::int64_t>(site[axis]) + offset);
+            return (signal * sites) + flat_site(spec.shape, site[0], site[1], site[2]);
           };
-          // The level `offset` sites along the axis, or nothing where that
-          // site is off the grid or solid.
-          const auto far = [&](int offset) -> std::optional<float> {
-            const auto count = dimensions[axis];
-            const auto along = static_cast<std::int64_t>(coordinates[axis]) + offset;
-            if (along < 0 || along >= static_cast<std::int64_t>(count)) {
-              return std::nullopt;
-            }
-            const auto site = at(static_cast<std::uint32_t>(along));
-            if (solid_at(spec, site[0], site[1], site[2])) {
-              return std::nullopt;
-            }
-            return level(signal, site[0], site[1], site[2]);
+          // Whether the site there is a fluid site of the grid.
+          const auto fluid_along = [&](int offset) {
+            const auto place = static_cast<std::int64_t>(coordinates[axis]) + offset;
+            return place >= 0 && place < static_cast<std::int64_t>(dimensions[axis]) &&
+                   (!spec.has_obstacles() || spec.obstacles[along(offset) - (signal * sites)] == 0);
+          };
+          // The increment at a face whose upwind site, downwind site, and
+          // site two upwind lie at these offsets.
+          const auto increment = [&](int upwind, int downwind, int beyond) {
+            return van_leer_increment(limited.difference(along(upwind), along(beyond)),
+                                      limited.difference(along(downwind), along(upwind)));
           };
           const auto lower_site = !closure.lower[axis] && coordinates[axis] > 0;
           const auto upper_site = !closure.upper[axis] && coordinates[axis] + 1 < dimensions[axis];
@@ -1034,24 +1048,20 @@ void transport_rates_into(const SignalGrid& grid, std::span<const float> levels,
           float upper_correction = 0.0F;
           if (lower_site) {
             if (faces.lower[axis] >= 0.0F) {
-              if (const auto beyond = far(-2)) {
-                lower_correction =
-                    faces.lower[axis] * van_leer_increment(lower[axis], current, *beyond);
+              if (fluid_along(-2)) {
+                lower_correction = faces.lower[axis] * increment(-1, 0, -2);
               }
             } else if (upper_site) {
-              lower_correction =
-                  faces.lower[axis] * van_leer_increment(current, lower[axis], upper[axis]);
+              lower_correction = faces.lower[axis] * increment(0, -1, 1);
             }
           }
           if (upper_site) {
             if (faces.upper[axis] >= 0.0F) {
               if (lower_site) {
-                upper_correction =
-                    faces.upper[axis] * van_leer_increment(current, upper[axis], lower[axis]);
+                upper_correction = faces.upper[axis] * increment(0, 1, -1);
               }
-            } else if (const auto beyond = far(2)) {
-              upper_correction =
-                  faces.upper[axis] * van_leer_increment(upper[axis], current, *beyond);
+            } else if (fluid_along(2)) {
+              upper_correction = faces.upper[axis] * increment(1, 0, 2);
             }
           }
           rate -= (upper_correction - lower_correction) * inverse_spacing;
@@ -1063,11 +1073,10 @@ void transport_rates_into(const SignalGrid& grid, std::span<const float> levels,
   }
 }
 
-}  // namespace
-
-void signal_grid_rates(const SignalGrid& grid, std::span<const float> levels,
-                       std::vector<float>& rates) {
-  transport_rates_into(grid, levels, rates);
+// The rates of transport and of the grid's reaction together.
+void grid_rates_into(const SignalGrid& grid, std::span<const float> levels, RatesOf of,
+                     LimitedLevels limited, std::vector<float>& rates) {
+  transport_rates_into(grid, levels, of, limited, rates);
   const auto& reaction = grid.spec().reaction;
   if (!reaction.has_value()) {
     return;
@@ -1077,9 +1086,16 @@ void signal_grid_rates(const SignalGrid& grid, std::span<const float> levels,
       grid.spec(), grid.layout().fluid_sites,
       [&](std::size_t signal, std::size_t site, std::uint32_t, std::uint32_t, std::uint32_t) {
         const auto index = (signal * sites) + site;
-        rates[index] +=
-            reaction->source_rates[index] - (reaction->loss_rates[index] * levels[index]);
+        const auto source = of == RatesOf::levels ? reaction->source_rates[index] : 0.0F;
+        rates[index] += source - (reaction->loss_rates[index] * levels[index]);
       });
+}
+
+}  // namespace
+
+void signal_grid_rates(const SignalGrid& grid, std::span<const float> levels,
+                       std::vector<float>& rates) {
+  grid_rates_into(grid, levels, RatesOf::levels, {.levels = levels, .change = {}}, rates);
 }
 
 SignalSolveResult signal_grid_implicit_candidate(const SignalGrid& grid, float dt,
@@ -1121,27 +1137,32 @@ SignalSolveResult signal_grid_implicit_candidate(const SignalGrid& grid, float d
           }
         });
   };
+  // The step solves for the change of the levels, so that rounding scales with
+  // the change and not with the levels. The right-hand side is what upwind
+  // transport, the reaction, and the cells do to the old levels over the step.
+  grid_rates_into(grid, old, RatesOf::levels, {}, rates);
   for_each_level([&](std::size_t index, std::size_t) {
     const auto source = source_rates.empty() ? 0.0F : source_rates[index];
-    right_hand_side[index] = old[index] + (dt * source);
+    right_hand_side[index] = dt * (rates[index] + source);
   });
   const std::span<const float> diagonal = layout.diagonal;
   const auto operator_scale = layout.implicit_operator_scale(dt);
-  std::vector<float> current(old.begin(), old.end());
+  std::vector<float> current(old.size(), 0.0F);
   const auto relaxation =
       spec.advection_scheme == SignalAdvectionKind::van_leer ? shared::van_leer_relaxation : 1.0F;
   // Leaves the operator rates of the current iterate in `rates`, which the
   // next sweep reuses.
-  const auto residual_rms = [&] {
-    signal_grid_rates(grid, current, rates);
+  const auto residual_size = [&] {
+    grid_rates_into(grid, current, RatesOf::change, {.levels = old, .change = current}, rates);
     for_each_level([&](std::size_t index, std::size_t) {
       residual[index] = right_hand_side[index] - current[index] + (dt * rates[index]);
     });
-    return rms(grid, residual);
+    return largest(grid, residual);
   };
   const detail::SignalJacobiOperations operations{
-      .initial_residual_rms = residual_rms,
-      .right_hand_side_rms = [&] { return rms(grid, right_hand_side); },
+      .initial_residual = residual_size,
+      .right_hand_side_size = [&] { return largest(grid, right_hand_side); },
+      .level_size = [&] { return largest(grid, old); },
       .operator_scale = operator_scale,
       .begin_sweeps = [] {},
       .sweep_batch =
@@ -1153,10 +1174,11 @@ SignalSolveResult signal_grid_implicit_candidate(const SignalGrid& grid, float d
               next[index] = current[index] + (relaxation * (update - current[index]));
             });
             current.swap(next);
-            return detail::SignalSweepBatch{.iterations = 1, .residual_rms = residual_rms()};
+            return detail::SignalSweepBatch{.iterations = 1, .residual = residual_size()};
           },
   };
-  const auto report = detail::solve_signal_jacobi(operations, spec.solver);
+  const auto report = detail::solve_signal_jacobi(operations, spec.solver, dt);
+  for_each_level([&](std::size_t index, std::size_t) { current[index] += old[index]; });
   return {.levels = std::move(current), .report = report};
 }
 

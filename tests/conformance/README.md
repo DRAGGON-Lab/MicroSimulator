@@ -30,7 +30,7 @@ The signal-grid scenario uses two fields on a 9-by-7-by-5 anisotropic lattice, m
 
 ## Coupled rates
 
-The coupled scenario uses 513 heterogeneous cells, three intracellular species, and two signals on a 9-by-7-by-5 anisotropic lattice. It combines post-growth dilution, fractional old-field sampling, typed species and signal outputs, transport, and repeated trilinear scatter destinations in one step. Cell state uses an absolute tolerance of `2e-5` and grid state uses `1e-4` to allow backend-specific floating-point accumulation order. A crowded scenario places 400 cells on a 6-by-1-by-4 lattice with one obstacle: most share a single voxel, and the rest sit on lattice planes and on the upper domain faces, so many cells scatter into the same few sites and stencils with one site per axis are exercised.
+The coupled scenario uses 513 heterogeneous cells, three intracellular species, and two signals on a 9-by-7-by-5 anisotropic lattice. It combines post-growth dilution, old-field sampling at positions between sites, typed species and signal outputs, transport, and sites shared by the tents of many cells in one step. Cell state uses an absolute tolerance of `2e-5` and grid state uses `1e-4` to allow backend-specific floating-point accumulation order. A crowded scenario places 400 cells on a 6-by-1-by-4 lattice with one obstacle: most share a single voxel, and the rest sit on lattice planes and on the upper domain faces, so many cells feed the same few sites and some tents reach past the grid.
 
 ## Checkpoint resume
 

@@ -119,6 +119,10 @@ theorem size_mul_renewal (j : ℕ) :
 theorem port_eq_empty : ∀ n ∉ model.numbers, model.device.port n = ∅ := fun _ =>
   model.environment.device.port_eq_empty
 
+/-- Every port is compact. -/
+theorem isCompact_port (n : ℕ) : IsCompact (model.device.port n) :=
+  model.environment.device.isCompact_port n
+
 section Apart
 
 variable (opens : model.opensApart)

@@ -396,6 +396,38 @@ theorem exists_signalRate_le (p : ENNReal) [Fact (1 ≤ p)] (R : ℝ) (k : κ) :
     exact mul_le_mul (rates_le y y_le i k).1 (field_le i _ ((norm_snd_le y).trans y_le))
       (norm_nonneg _) G_nonneg
 
+/-- **What is made of a signal at a place.** -/
+theorem coeFn_signalRate (s : Senses κ ι J) (k : κ) (f : Lp ℝ 2 device.volume) :
+    colony.signalRate 2 s k f =ᵐ[device.volume] fun x =>
+      ∑ i, (colony.releases s i k * (colony.near s.2 i).w x -
+        colony.takes s i k / s.1 i k * ((colony.near s.2 i).w x * f x) -
+          colony.breaks s i k * ((colony.around s.2 i).w x * f x)) + (colony.feed k).w x := by
+  let near (i : ι) := colony.near s.2 i
+  let around (i : ι) := colony.around s.2 i
+  let a (i : ι) := colony.releases s i k
+  let b (i : ι) := colony.takes s i k / s.1 i k
+  let c (i : ι) := colony.breaks s i k
+  have each (i : ι) : (a i • (near i).field 2 - b i • (near i).weigh 2 f -
+      c i • (around i).weigh 2 f : Lp ℝ 2 device.volume) =ᵐ[device.volume] fun x =>
+        a i * (near i).w x - b i * ((near i).w x * f x) - c i * ((around i).w x * f x) := by
+    filter_upwards [Lp.coeFn_sub (a i • (near i).field 2 - b i • (near i).weigh 2 f)
+      (c i • (around i).weigh 2 f), Lp.coeFn_sub (a i • (near i).field 2)
+      (b i • (near i).weigh 2 f), Lp.coeFn_smul (a i) ((near i).field 2),
+      Lp.coeFn_smul (b i) ((near i).weigh 2 f), Lp.coeFn_smul (c i) ((around i).weigh 2 f),
+      (near i).coeFn_field (p := 2), (near i).coeFn_weigh 2 f, (around i).coeFn_weigh 2 f]
+      with x h₁ h₂ h₃ h₄ h₅ h₆ h₇ h₈
+    rw [h₁, Pi.sub_apply, h₂, Pi.sub_apply, h₃, h₄, h₅, Pi.smul_apply, Pi.smul_apply,
+      Pi.smul_apply, h₆, h₇, h₈, smul_eq_mul, smul_eq_mul, smul_eq_mul]
+  unfold signalRate
+  filter_upwards [ae_all_iff.mpr each, Lp.coeFn_finsetSum Finset.univ fun i =>
+    a i • (near i).field 2 - b i • (near i).weigh 2 f - c i • (around i).weigh 2 f,
+    Lp.coeFn_add (∑ i, (a i • (near i).field 2 - b i • (near i).weigh 2 f -
+      c i • (around i).weigh 2 f)) ((colony.feed k).field (μ := device.volume) 2),
+    (colony.feed k).coeFn_field (p := 2)] with x each sum both fed
+  refine both.trans ?_
+  rw [Pi.add_apply, sum, fed, Finset.sum_apply]
+  exact congrArg (· + _) (Finset.sum_congr rfl fun i _ => each i)
+
 /-- **What is made of a signal at a place** is bounded by what stands there, where the contents are
 bounded. -/
 theorem exists_abs_signalRate_le (R : ℝ) (k : κ) :
@@ -411,33 +443,14 @@ theorem exists_abs_signalRate_le (R : ℝ) (k : κ) :
     Finset.sum_nonneg fun i _ => add_nonneg (mul_nonneg L_nonneg (N_nonneg i))
       (mul_nonneg B_nonneg (A_nonneg i)), fun y y_le f m m_nonneg f_le => ?_⟩
   have numbers_le : ‖y.2‖ ≤ R := (norm_snd_le y).trans y_le
+  filter_upwards [f_le, colony.coeFn_signalRate (colony.senses y) k f] with x f_le both
   let near (i : ι) := colony.near (colony.senses y).2 i
   let around (i : ι) := colony.around (colony.senses y).2 i
-  let a (i : ι) := colony.releases (colony.senses y) i k
-  let b (i : ι) := colony.takes (colony.senses y) i k / (colony.senses y).1 i k
-  let c (i : ι) := colony.breaks (colony.senses y) i k
-  have each (i : ι) : (a i • (near i).field 2 - b i • (near i).weigh 2 f -
-      c i • (around i).weigh 2 f : Lp ℝ 2 device.volume) =ᵐ[device.volume] fun x =>
-        a i * (near i).w x - b i * ((near i).w x * f x) - c i * ((around i).w x * f x) := by
-    filter_upwards [Lp.coeFn_sub (a i • (near i).field 2 - b i • (near i).weigh 2 f)
-      (c i • (around i).weigh 2 f), Lp.coeFn_sub (a i • (near i).field 2)
-      (b i • (near i).weigh 2 f), Lp.coeFn_smul (a i) ((near i).field 2),
-      Lp.coeFn_smul (b i) ((near i).weigh 2 f), Lp.coeFn_smul (c i) ((around i).weigh 2 f),
-      (near i).coeFn_field (p := 2), (near i).coeFn_weigh 2 f, (around i).coeFn_weigh 2 f]
-      with x h₁ h₂ h₃ h₄ h₅ h₆ h₇ h₈
-    rw [h₁, Pi.sub_apply, h₂, Pi.sub_apply, h₃, h₄, h₅, Pi.smul_apply, Pi.smul_apply,
-      Pi.smul_apply, h₆, h₇, h₈, smul_eq_mul, smul_eq_mul, smul_eq_mul]
-  unfold signalRate
-  filter_upwards [f_le, ae_all_iff.mpr each, Lp.coeFn_finsetSum Finset.univ fun i =>
-    a i • (near i).field 2 - b i • (near i).weigh 2 f - c i • (around i).weigh 2 f,
-    Lp.coeFn_add (∑ i, (a i • (near i).field 2 - b i • (near i).weigh 2 f -
-      c i • (around i).weigh 2 f)) ((colony.feed k).field (μ := device.volume) 2),
-    (colony.feed k).coeFn_field (p := 2)] with x f_le each sum both fed
   refine (congrArg abs both).trans_le ?_
-  rw [Pi.add_apply, sum, fed, add_right_comm]
+  rw [add_right_comm]
   refine (abs_add_le _ _).trans (add_le_add ?_
     ((abs_of_nonneg ((colony.feed k).nonneg x)).trans_le ((colony.feed k).le_most x)))
-  rw [Finset.sum_apply, Finset.sum_mul, ← Finset.sum_add_distrib]
+  rw [Finset.sum_mul, ← Finset.sum_add_distrib]
   refine Finset.abs_sum_le_sum_abs _ _ |>.trans (Finset.sum_le_sum fun i _ => ?_)
   obtain ⟨a_le, b_le, c_le⟩ := rates_le y y_le i k
   have near_abs : |(near i).w x| ≤ N i :=
@@ -445,7 +458,6 @@ theorem exists_abs_signalRate_le (R : ℝ) (k : κ) :
       (((near i).le_most x).trans (near_le i _ numbers_le))
   have around_abs : |(around i).w x| ≤ A i := (abs_of_nonneg ((around i).nonneg x)).trans_le
     (((around i).le_most x).trans (around_le i _ numbers_le))
-  rw [each i]
   refine (abs_sub _ _).trans ((add_le_add_left (abs_sub _ _) _).trans ?_)
   rw [abs_mul, abs_mul, abs_mul, abs_mul, abs_mul]
   have first := mul_le_mul a_le near_abs (abs_nonneg _) G_nonneg

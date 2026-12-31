@@ -146,7 +146,7 @@ def test_backward_euler_diffusion_is_positive_and_conservative(backend: BackendK
     shape = GridShape()
     shape.x, shape.y, shape.z = 2, 1, 1
     spec.shape, spec.diffusion = shape, [1]
-    spec.solver.absolute_tolerance = spec.solver.relative_tolerance = 1e-6
+    spec.solver.tolerance = 1e-7
     sim = Simulation(backend)
     sim.configure_signal_grid(spec, [1, 0])
     sim.step(10)

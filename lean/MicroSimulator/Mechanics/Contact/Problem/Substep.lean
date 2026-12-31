@@ -211,13 +211,13 @@ theorem jointSide_eq {κ : Type*} [DecidableEq κ] {cell next : κ} (apart : nex
   have turns (q : Fin 3 → ℝ) (a b τ : ℝ) : (jointSide q a b τ axis).torque =
       crossThree (fun i => τ * (a / 2 + b) * q i) (jointSide q a b τ axis).force := rfl
   refine ⟨⟨?_, ?_, ?_⟩, ?_, ?_, ?_⟩
-  · simpa [jointRow] using first
+  · simpa [jointRow, apart.symm] using first
   · rw [turns, crossThree_eq_torqueOf, first, arm]
-    simp only [jointRow, ite_true]
-  · simp [jointRow, jointSide]
+    simp only [jointRow, apart.symm, ite_true, ite_false, add_zero]
+  · simp [jointRow, jointSide, apart.symm]
   · simpa [jointRow, apart] using second
   · rw [turns, crossThree_eq_torqueOf, second, arm']
-    simp only [jointRow, apart, ite_true, ite_false]
+    simp only [jointRow, apart, ite_true, ite_false, zero_add]
   · simp [jointRow, jointSide, apart]
 
 /-- **The resistances** are those of `Drag.Mobility`. -/

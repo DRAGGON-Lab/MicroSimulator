@@ -24,6 +24,7 @@
 #include "core/shared_constants.hpp"
 #include "core/signal_jacobi.hpp"
 #include "cuda_buffer.cuh"
+#include "cuda_cell_weights.cuh"
 #include "cuda_contact_step.cuh"
 #include "cuda_deposition.cuh"
 #include "cuda_flow.cuh"
@@ -121,6 +122,7 @@ class CudaBackend final : public ComputeBackend {
     coupled_signal_outputs_.reserve(launch.signal_count, "coupled signal outputs");
     coupled_workspace_.reserve(launch.workspace_count(), "coupled rate workspace");
     coupled_cell_signal_rates_.reserve(launch.cell_signal_count(), "coupled cell signal rates");
+    coupled_cell_readings_.reserve(launch.cell_signal_count(), "coupled cell readings");
     if (launch.level_count > coupled_grid_capacity_) {
       for (auto& graph : signal_graphs_) graph.reset();
       coupled_grid_capacity_ = launch.level_count;
@@ -134,11 +136,11 @@ class CudaBackend final : public ComputeBackend {
       copy_to_device(coupled_species_levels_, species_levels,
                      "failed to upload CUDA coupled species levels");
     }
-    const auto [centers_device, contacts_device, shapes_device, growth_device, types_device,
-                properties_device] =
-        inputs_.upload<float4, float4, float4, float, std::int32_t, float>(
-            stream_, launch.centers, launch.contacts, launch.geometry, launch.growth_rates,
-            launch.cell_types, launch.properties);
+    const auto [centers_device, shapes_device, growth_device, types_device, properties_device,
+                tents_device, shares_device] =
+        inputs_.upload<float4, float4, float, std::int32_t, float, float4, float>(
+            stream_, launch.centers, launch.geometry, launch.growth_rates, launch.cell_types,
+            launch.properties, launch.exchange.centers, launch.exchange.shares);
     upload_cached(coupled_instructions_, launch.instructions,
                   "failed to upload CUDA coupled instructions");
     upload_cached(coupled_species_outputs_, launch.species_outputs,
@@ -158,36 +160,22 @@ class CudaBackend final : public ComputeBackend {
     check_cuda(cudaMemsetAsync(&signal_start_.data()->error, 0, sizeof(std::uint32_t), stream_),
                "failed to clear the CUDA coupled error flag");
 
-    const auto shape = as_cuda<cuda::SignalGridShapeGpu>(launch.shape);
-    const auto origin = as_cuda<float4>(launch.origin);
-    const auto spacing = as_cuda<float4>(launch.spacing);
-    const std::uint32_t* scatter_ends = nullptr;
     if (launch.exchanges()) {
-      const auto scatter_entry_count =
-          static_cast<std::size_t>(launch.cell_count) * cuda::scatter_stencil_sites;
-      coupled_scatter_stencils_.reserve(launch.cell_count, "coupled scatter stencils");
-      coupled_scatter_cells_.reserve(scatter_entry_count, "coupled scatter cell lists");
-      coupled_scatter_counts_.reserve(shape.sites, "coupled scatter counts");
-      coupled_scatter_cursors_.reserve(shape.sites, "coupled scatter cursors");
-      if (launch.cell_count > 256) coupled_merge_.reserve(scatter_entry_count, "coupled merge");
-      check_cuda(cuda::launch_coupled_scatter_lists(
-                     contacts_device, coupled_scatter_stencils_.data(),
-                     coupled_scatter_counts_.data(), coupled_scatter_cursors_.data(), coupled_scan_,
-                     coupled_merge_.data(), coupled_scatter_cells_.data(), shape, origin, spacing,
-                     launch.cell_count, stream_, &scatter_ends),
-                 "failed to launch the CUDA coupled scatter-list kernels");
+      cell_weights_.launch_weights(launch.exchange, tents_device, shares_device,
+                                   signal_obstacles_.data(), stream_);
+      cell_weights_.launch_site_cells(stream_);
     }
     check_cuda(
         cuda::launch_advance_coupled(
-            coupled_species_levels_.data(), properties_device, centers_device, contacts_device,
-            shapes_device, growth_device, types_device, coupled_instructions_.data(),
+            coupled_species_levels_.data(), properties_device, centers_device, shapes_device,
+            growth_device, types_device, coupled_instructions_.data(),
             coupled_species_outputs_.data(), coupled_signal_outputs_.data(),
             coupled_workspace_.data(), coupled_grid_levels_.data(), coupled_grid_output_.data(),
-            signal_obstacles_.data(), coupled_cell_signal_rates_.data(),
-            &signal_start_.data()->error, shape, origin, spacing, dt, launch.species_count,
+            coupled_cell_readings_.data(), coupled_cell_signal_rates_.data(),
+            &signal_start_.data()->error, cell_weights_.view(), dt, launch.species_count,
             launch.property_count, launch.signal_count, launch.instruction_count, launch.cell_count,
-            launch.exchanges() ? launch.level_count : 0, scatter_ends,
-            coupled_scatter_cells_.data(), stream_),
+            launch.exchanges() ? launch.level_count : 0, cell_weights_.site_ends(),
+            cell_weights_.site_cells(), stream_),
         "failed to launch the CUDA coupled kernels");
 
     std::optional<SignalSolveReport> report;
@@ -196,10 +184,13 @@ class CudaBackend final : public ComputeBackend {
     std::vector<float> next_species(launch.species_level_count());
     std::vector<float> next_grid(launch.level_count);
     if (grid != nullptr) {
-      const auto* right_hand_side =
-          launch.exchanges() ? coupled_grid_output_.data() : coupled_grid_levels_.data();
+      if (!launch.exchanges()) {
+        check_cuda(cudaMemsetAsync(coupled_grid_output_.data(), 0,
+                                   launch.level_count * sizeof(float), stream_),
+                   "failed to clear what cells add to the CUDA grid");
+      }
       std::tie(result, report) =
-          solve_signal_implicit(*grid, coupled_grid_levels_.data(), right_hand_side);
+          solve_signal_implicit(*grid, coupled_grid_levels_.data(), coupled_grid_output_.data());
       check_cuda(cudaMemcpyAsync(next_grid.data(), result, next_grid.size() * sizeof(float),
                                  cudaMemcpyDeviceToHost, stream_),
                  "failed to download CUDA coupled grid levels");
@@ -243,15 +234,13 @@ class CudaBackend final : public ComputeBackend {
     cell_rule_error_.reserve(1, "cell rule error flag");
     check_cuda(cudaMemsetAsync(cell_rule_error_.data(), 0, sizeof(std::uint32_t), stream_),
                "failed to clear the CUDA cell rule error flag");
-
-    check_cuda(
-        cuda::launch_evaluate_cell_rules(
-            rules.centers, rules.contacts, rules.shapes, rules.growth_rates, rules.cell_types,
-            rules.species, rules.properties, rules.levels, rules.solid,
-            cell_rule_instructions_.data(), cell_rule_outputs_.data(), cell_rule_samples_.data(),
-            cell_rule_workspace_.data(), cell_rule_results_.data(), cell_rule_error_.data(),
-            as_cuda<cuda::device::CellRuleData>(launch.data), stream_),
-        "failed to launch the CUDA cell rule kernel");
+    check_cuda(cuda::launch_evaluate_cell_rules(
+                   rules.centers, rules.shapes, rules.growth_rates, rules.cell_types, rules.species,
+                   rules.properties, rules.levels, cell_rule_instructions_.data(),
+                   cell_rule_outputs_.data(), cell_rule_samples_.data(),
+                   cell_rule_workspace_.data(), cell_rule_results_.data(), cell_rule_error_.data(),
+                   as_cuda<cuda::device::CellRuleData>(launch.data), cell_weights_.view(), stream_),
+               "failed to launch the CUDA cell rule kernel");
 
     std::uint32_t error = 0;
     check_cuda(cudaMemcpyAsync(&error, cell_rule_error_.data(), sizeof(error),
@@ -280,15 +269,15 @@ class CudaBackend final : public ComputeBackend {
     do {
       check_cuda(cudaMemsetAsync(cell_rule_error_.data(), 0, sizeof(std::uint32_t), stream_),
                  "failed to clear the CUDA reaction status");
-      check_cuda(cuda::launch_advance_reactions(
-                     rules.centers, rules.contacts, rules.shapes, rules.growth_rates,
-                     rules.cell_types, rules.species, rules.properties, rules.levels, rules.solid,
-                     cell_rule_instructions_.data(), cell_rule_outputs_.data(),
-                     cell_rule_samples_.data(), cell_rule_workspace_.data(), ends_device,
-                     changes_device, streams_device, progress_device, cell_rule_error_.data(),
-                     as_cuda<cuda::device::CellRuleData>(launch.rules.data),
-                     as_cuda<cuda::device::ReactionData>(launch.data), stream_),
-                 "failed to launch the CUDA reaction kernel");
+      check_cuda(
+          cuda::launch_advance_reactions(
+              rules.centers, rules.shapes, rules.growth_rates, rules.cell_types, rules.species,
+              rules.properties, rules.levels, cell_rule_instructions_.data(),
+              cell_rule_outputs_.data(), cell_rule_samples_.data(), cell_rule_workspace_.data(),
+              ends_device, changes_device, streams_device, progress_device, cell_rule_error_.data(),
+              as_cuda<cuda::device::CellRuleData>(launch.rules.data),
+              as_cuda<cuda::device::ReactionData>(launch.data), cell_weights_.view(), stream_),
+          "failed to launch the CUDA reaction kernel");
       check_cuda(cudaMemcpyAsync(&status, cell_rule_error_.data(), sizeof(status),
                                  cudaMemcpyDeviceToHost, stream_),
                  "failed to download the CUDA reaction status");
@@ -319,26 +308,23 @@ class CudaBackend final : public ComputeBackend {
       const SignalGridSpec& spec, const DepositCells& cells,
       const BiomassDepositParameters& parameters) override {
     activate_device();
-    return cuda::deposit_biomass(deposition_, spec, cells, parameters, stream_);
+    return cuda::deposit_biomass(deposition_, cell_weights_, spec, cells, parameters, stream_);
   }
 
  private:
   // Where the device holds what the program of a cell rule plan reads.
   struct CellRuleInputs {
     float4* centers;
-    // Where each cell touches the fluid, with the share of its touch in w.
-    float4* contacts;
     float4* shapes;
     float* growth_rates;
     std::int32_t* cell_types;
     float* species;
     float* properties;
     const float* levels;
-    std::uint8_t* solid;
   };
 
-  // Puts them there, and makes room for what the program samples and works
-  // out.
+  // Puts them there, weighs the cells against the grid, and makes room for
+  // what the program samples and works out.
   CellRuleInputs upload_cell_rules(const detail::CellRuleLaunch& launch) {
     // Sample scratch is unused when the plan reads no grid values.
     const auto held = [](std::size_t count) { return std::max<std::size_t>(count, 1); };
@@ -347,19 +333,23 @@ class CudaBackend final : public ComputeBackend {
     cell_rule_samples_.reserve(held(launch.sample_count()), "cell rule signal samples");
     cell_rule_workspace_.reserve(launch.workspace_count(), "cell rule workspace");
     const bool reuse = matches_levels(launch.levels);
-    const auto [centers, contacts, shapes, growth_rates, cell_types, species, properties, levels,
-                solid] =
-        inputs_
-            .upload<float4, float4, float4, float, std::int32_t, float, float, float, std::uint8_t>(
-                stream_, launch.centers, launch.contacts, launch.geometry, launch.growth_rates,
-                launch.cell_types, launch.species, launch.properties,
-                reuse ? std::span<const float>{} : launch.levels, launch.solid);
+    const auto [centers, shapes, growth_rates, cell_types, species, properties, levels, solid,
+                tents, shares] = inputs_.upload<float4, float4, float, std::int32_t, float, float,
+                                                float, std::uint8_t, float4, float>(
+        stream_, launch.centers, launch.geometry, launch.growth_rates, launch.cell_types,
+        launch.species, launch.properties, reuse ? std::span<const float>{} : launch.levels,
+        launch.solid, launch.exchange.centers, launch.exchange.shares);
     upload_cached(cell_rule_instructions_, launch.instructions,
                   "failed to upload CUDA cell rule instructions");
     upload_cached(cell_rule_outputs_, launch.outputs, "failed to upload CUDA cell rule outputs");
-    return {centers,    contacts, shapes,     growth_rates,
-            cell_types, species,  properties, reuse ? resident_levels_ : levels,
-            solid};
+    cell_weights_.launch_weights(launch.exchange, tents, shares, solid, stream_);
+    return {centers,
+            shapes,
+            growth_rates,
+            cell_types,
+            species,
+            properties,
+            reuse ? resident_levels_ : levels};
   }
 
   void activate_device() {
@@ -513,25 +503,26 @@ class CudaBackend final : public ComputeBackend {
     signal_solve_reduce_b_.reserve(cuda::signal_tiles(level_count), "signal reduction B");
   }
 
-  // Put the initial residual and RHS norm side by side for one host read.
+  // Put the initial residual and the size of the RHS side by side for one host read.
   // A final single-tile reduction can write directly into the requested slot.
-  void reduce_signal_terms(std::uint32_t term_count, float* sum) {
+  void reduce_signal_terms(std::uint32_t term_count, float* largest) {
     if (term_count == 0) {
-      check_cuda(cudaMemsetAsync(sum, 0, sizeof(float), stream_), "failed to zero CUDA signal sum");
+      check_cuda(cudaMemsetAsync(largest, 0, sizeof(float), stream_),
+                 "failed to zero a CUDA signal norm");
       return;
     }
     if (term_count == 1) {
-      check_cuda(cudaMemcpyAsync(sum, signal_solve_terms_.data(), sizeof(float),
+      check_cuda(cudaMemcpyAsync(largest, signal_solve_terms_.data(), sizeof(float),
                                  cudaMemcpyDeviceToDevice, stream_),
-                 "failed to copy CUDA signal sum");
+                 "failed to copy a CUDA signal norm");
       return;
     }
     const float* input = signal_solve_terms_.data();
     float* output = signal_solve_reduce_a_.data();
     auto element_count = term_count;
     while (element_count > 1) {
-      if (element_count <= cuda::signal_tile) output = sum;
-      cuda::launch_reduce_sum_pairs(input, output, element_count, stream_);
+      if (element_count <= cuda::signal_tile) output = largest;
+      cuda::launch_reduce_max_pairs(input, output, element_count, stream_);
       check_cuda(cudaGetLastError(), "failed to launch the CUDA signal-reduction kernel");
       input = output;
       output = output == signal_solve_reduce_a_.data() ? signal_solve_reduce_b_.data()
@@ -540,23 +531,26 @@ class CudaBackend final : public ComputeBackend {
     }
   }
 
-  [[nodiscard]] std::array<float, 2> signal_rms(const float* current, const float* right_hand_side,
-                                                std::uint32_t level_count) {
+  // Completes the right-hand side first.
+  [[nodiscard]] std::array<float, 2> begin_signal_solve(const float* current,
+                                                        float* right_hand_side) {
     // This prefix has no host decisions until both reductions are complete.
     signal_graphs_.back().run(
         stream_,
         [&] {
+          cuda::launch_begin_signal_change(right_hand_side, grid_operator_, stream_);
+          check_cuda(cudaGetLastError(), "failed to launch the CUDA signal-change kernel");
           cuda::launch_signal_implicit_residual_terms(
               current, right_hand_side, signal_solve_terms_.data(), grid_operator_, stream_);
           check_cuda(cudaGetLastError(), "failed to launch the CUDA signal-residual kernel");
           const auto count = grid_operator_.level_count();
-          reduce_signal_terms(cuda::signal_tiles(count), signal_start_.data()->sums);
-          cuda::launch_signal_square_terms(right_hand_side, signal_solve_terms_.data(),
-                                           grid_operator_, stream_);
+          reduce_signal_terms(cuda::signal_tiles(count), signal_start_.data()->sizes);
+          cuda::launch_signal_size_terms(right_hand_side, signal_solve_terms_.data(),
+                                         grid_operator_, stream_);
           check_cuda(cudaGetLastError(), "failed to launch the CUDA signal-norm kernel");
-          reduce_signal_terms(count, signal_start_.data()->sums + 1);
+          reduce_signal_terms(count, signal_start_.data()->sizes + 1);
         },
-        current, right_hand_side, grid_operator_.spacing, grid_operator_.dt,
+        current, right_hand_side, grid_operator_.levels, grid_operator_.spacing, grid_operator_.dt,
         grid_operator_.signal_count, grid_operator_.boundaries, grid_operator_.shape,
         grid_operator_.has_velocity_field, grid_operator_.fluid.count);
     SignalStart start{};
@@ -565,26 +559,44 @@ class CudaBackend final : public ComputeBackend {
                "failed to download CUDA signal status");
     check_cuda(cudaStreamSynchronize(stream_), "CUDA signal norms failed");
     if (start.error) throw std::domain_error("CUDA rate kernels produced a non-finite value");
-    std::array<float, 2> sums{start.sums[0], start.sums[1]};
-    for (auto& sum : sums) sum = std::sqrt(sum / static_cast<float>(level_count));
-    return sums;
+    return {start.sizes[0], start.sizes[1]};
   }
 
+  // The largest size of a field's fluid levels.
+  [[nodiscard]] float signal_field_size(const float* field) {
+    auto* size = signal_start_.data()->sizes;
+    cuda::launch_signal_size_terms(field, signal_solve_terms_.data(), grid_operator_, stream_);
+    check_cuda(cudaGetLastError(), "failed to launch the CUDA signal-norm kernel");
+    reduce_signal_terms(grid_operator_.level_count(), size);
+    float result = 0.0F;
+    check_cuda(cudaMemcpyAsync(&result, size, sizeof(result), cudaMemcpyDeviceToHost, stream_),
+               "failed to download a CUDA signal norm");
+    check_cuda(cudaStreamSynchronize(stream_), "CUDA signal norm failed");
+    return result;
+  }
+
+  // Takes the implicit step of the grid on the device from `levels`, and
+  // returns where the new levels are. `right_hand_side` holds what the cells
+  // add over the step. The solve is for the change of the levels.
   [[nodiscard]] std::pair<const float*, SignalSolveReport> solve_signal_implicit(
-      const SignalGrid& grid, const float* initial, const float* right_hand_side) {
+      const SignalGrid& grid, const float* levels, float* right_hand_side) {
     const auto& spec = grid.spec();
     const auto level_count = static_cast<std::uint32_t>(spec.level_count());
     auto* error = &signal_start_.data()->error;
     ensure_signal_solve_capacity(level_count);
-    const float* current = initial;
-    const auto norms = signal_rms(initial, right_hand_side, level_count);
+    grid_operator_.levels = levels;
+    check_cuda(cudaMemsetAsync(signal_solve_a_.data(), 0, level_count * sizeof(float), stream_),
+               "failed to clear the CUDA signal change");
+    const float* current = signal_solve_a_.data();
+    const auto norms = begin_signal_solve(current, right_hand_side);
     const bool grouped = grid_operator_.level_count() <= cuda::signal_group_limit;
     // Longer solves amortize the host read over more sweeps. History only
     // changes submission size. The shared driver still controls the budget.
     const auto batch = grouped ? 16U : next_signal_batch_;
     const detail::SignalJacobiOperations operations{
-        .initial_residual_rms = [&] { return norms[0]; },
-        .right_hand_side_rms = [&] { return norms[1]; },
+        .initial_residual = [&] { return norms[0]; },
+        .right_hand_side_size = [&] { return norms[1]; },
+        .level_size = [&] { return signal_field_size(levels); },
         .operator_scale = grid.layout().implicit_operator_scale(grid_operator_.dt),
         .begin_sweeps =
             [&] {
@@ -599,25 +611,22 @@ class CudaBackend final : public ComputeBackend {
                          "failed to clear the CUDA signal sweep state");
               const auto* gate = &state->done;
               const auto term_count = grid_operator_.level_count();
-              // Sweeps write the two scratch iterates in turn, never the one the
-              // solve started from.
+              // Sweeps write the two iterates in turn.
               auto* first = current == signal_solve_a_.data() ? signal_solve_b_.data()
                                                               : signal_solve_a_.data();
               auto* second =
                   first == signal_solve_a_.data() ? signal_solve_b_.data() : signal_solve_a_.data();
               if (grouped) {
                 cuda::launch_signal_grouped(current, first, second, right_hand_side, grid_operator_,
-                                            error, state, threshold, level_count, count, stream_);
+                                            error, state, threshold, count, stream_);
                 check_cuda(cudaGetLastError(), "failed to launch grouped CUDA signal sweeps");
               } else {
                 check_cuda(cudaMemcpyAsync(&state->threshold, &threshold, sizeof(float),
                                            cudaMemcpyHostToDevice, stream_),
                            "upload signal threshold");
-                const auto binding = current == signal_solve_a_.data()   ? 1U
-                                     : current == signal_solve_b_.data() ? 2U
-                                                                         : 0U;
+                const auto binding = current == signal_solve_a_.data() ? 0U : 1U;
                 const auto slot = batch == 4 ? 0U : batch == 8 ? 1U : 2U;
-                auto& graph = signal_graphs_[3 * slot + binding];
+                auto& graph = signal_graphs_[2 * slot + binding];
                 graph.run(
                     stream_,
                     [&] {
@@ -639,7 +648,7 @@ class CudaBackend final : public ComputeBackend {
                         float* output = signal_solve_reduce_a_.data();
                         auto element_count = cuda::signal_tiles(term_count);
                         while (element_count > cuda::signal_tile) {
-                          cuda::launch_reduce_sum_pairs(input, output, element_count, stream_,
+                          cuda::launch_reduce_max_pairs(input, output, element_count, stream_,
                                                         gate);
                           check_cuda(cudaGetLastError(),
                                      "failed to launch the CUDA signal-reduction kernel");
@@ -650,16 +659,16 @@ class CudaBackend final : public ComputeBackend {
                           element_count = cuda::signal_tiles(element_count);
                         }
                         cuda::launch_signal_sweep_check(input, element_count, error, state,
-                                                        level_count, term_count, stream_);
+                                                        term_count, stream_);
                         check_cuda(cudaGetLastError(),
                                    "failed to launch the CUDA sweep-check kernel");
                         from = to;
                       }
                     },
-                    current, right_hand_side, error, grid_operator_.spacing, grid_operator_.dt,
-                    grid_operator_.signal_count, count, grid_operator_.boundaries,
-                    grid_operator_.shape, grid_operator_.has_velocity_field,
-                    grid_operator_.fluid.count);
+                    current, right_hand_side, error, grid_operator_.levels, grid_operator_.spacing,
+                    grid_operator_.dt, grid_operator_.signal_count, count,
+                    grid_operator_.boundaries, grid_operator_.shape,
+                    grid_operator_.has_velocity_field, grid_operator_.fluid.count);
               }
               cuda::SignalSweepStateGpu result{};
               check_cuda(
@@ -669,13 +678,13 @@ class CudaBackend final : public ComputeBackend {
               if (result.iterations) current = result.iterations % 2 ? first : second;
               return detail::SignalSweepBatch{
                   .iterations = result.iterations,
-                  .residual_rms = result.residual_rms,
+                  .residual = result.residual,
                   .valid = result.invalid == 0,
               };
             },
         .batch = batch,
     };
-    const auto report = detail::solve_signal_jacobi(operations, spec.solver);
+    const auto report = detail::solve_signal_jacobi(operations, spec.solver, grid_operator_.dt);
     if (!report.converged) {
       throw std::runtime_error(
           signal_solve_failure("CUDA implicit signal solve", spec, report.iterations));
@@ -683,7 +692,11 @@ class CudaBackend final : public ComputeBackend {
     if (!grouped) {
       next_signal_batch_ = report.iterations <= 4 ? 4U : report.iterations <= 8 ? 8U : 16U;
     }
-    return {current, report};
+    auto* result =
+        current == signal_solve_a_.data() ? signal_solve_b_.data() : signal_solve_a_.data();
+    cuda::launch_add_signal_change(current, result, grid_operator_, stream_);
+    check_cuda(cudaGetLastError(), "failed to launch the CUDA signal-change kernel");
+    return {result, report};
   }
 
   // The same bytes as a host-side shared structure, in its CUDA spelling.
@@ -740,6 +753,8 @@ class CudaBackend final : public ComputeBackend {
   cudaStream_t stream_{nullptr};
   std::unique_ptr<detail::ContactStepDevice> step_device_;
   cuda::DepthFlowState depth_flow_;
+  // Weighs the cells of one call at a time, whichever kernels read them.
+  cuda::CellWeights cell_weights_;
   cuda::DepositionState deposition_;
   cuda::ResolvedFlowState resolved_flow_;
 
@@ -757,7 +772,7 @@ class CudaBackend final : public ComputeBackend {
   // into scratch and validate the error flag with the norms before any sweep.
   struct SignalStart {
     std::uint32_t error;
-    float sums[2];
+    float sizes[2];
   };
   CudaBuffer<SignalStart> signal_start_;
   // The grid specification the transport buffers hold, zero for none, and
@@ -788,12 +803,7 @@ class CudaBackend final : public ComputeBackend {
   PlanBuffer<std::uint32_t> coupled_signal_outputs_;
   CudaBuffer<float> coupled_workspace_;
   CudaBuffer<float> coupled_cell_signal_rates_;
-  CudaBuffer<uint2> coupled_scatter_stencils_;
-  CudaBuffer<std::uint32_t> coupled_scatter_cells_;
-  CudaBuffer<std::uint32_t> coupled_scatter_counts_;
-  CudaBuffer<std::uint32_t> coupled_scatter_cursors_;
-  CudaBuffer<unsigned char> coupled_scan_;
-  CudaBuffer<std::uint32_t> coupled_merge_;
+  CudaBuffer<float> coupled_cell_readings_;
   std::size_t coupled_grid_capacity_{};
   CudaBuffer<float> coupled_grid_levels_;
   CudaBuffer<float> coupled_grid_output_;
@@ -807,8 +817,8 @@ class CudaBackend final : public ComputeBackend {
   PackedInputs reaction_inputs_;
 
   CudaBuffer<cuda::SignalSweepStateGpu> signal_sweep_state_;
-  // Three input bindings for each batch size, plus the initial norm graph.
-  std::array<cuda::LaunchGraph, 10> signal_graphs_;
+  // Two input bindings for each batch size, plus the initial norm graph.
+  std::array<cuda::LaunchGraph, 7> signal_graphs_;
 };
 
 // A backend that leaves out any method is abstract.

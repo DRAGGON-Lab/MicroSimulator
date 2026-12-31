@@ -28,7 +28,7 @@ PortFlowSolution superpose_unit_flows(const FlowPortBasis& basis, std::span<cons
   for (std::size_t port = 0; port < ports.size(); ++port) {
     faces.push_back({.faces = basis.faces[port], .signed_area = basis.signed_areas[port]});
   }
-  const auto solve = [&](std::span<const float> held) {
+  const auto solve = [&](std::span<const float> held, double) {
     std::vector<double> velocity(basis.velocities.front().size(), 0.0);
     std::vector<double> pressure(basis.pressures.front().size(), 0.0);
     for (std::size_t port = 0; port < held.size(); ++port) {
@@ -40,13 +40,17 @@ PortFlowSolution superpose_unit_flows(const FlowPortBasis& basis, std::span<cons
       }
     }
     return PortFlowSolve{.velocity = std::vector<float>(velocity.begin(), velocity.end()),
-                         .pressure = std::move(pressure)};
+                         .pressure = std::move(pressure),
+                         .lost = {}};
   };
-  std::optional<PortFlowSolve> by_cells;
-  if (!basis.driven_velocity.empty()) {
-    by_cells = PortFlowSolve{.velocity = basis.driven_velocity, .pressure = basis.driven_pressure};
-  }
-  return superpose_port_flows(ports, faces, basis.pressure_scale, solve, std::move(by_cells));
+  const auto solve_cells = [&](double) -> std::optional<PortFlowSolve> {
+    if (basis.driven_velocity.empty()) {
+      return std::nullopt;
+    }
+    return PortFlowSolve{
+        .velocity = basis.driven_velocity, .pressure = basis.driven_pressure, .lost = {}};
+  };
+  return superpose_port_flows(ports, faces, basis.pressure_scale, 0.0, 0, solve, solve_cells);
 }
 
 }  // namespace

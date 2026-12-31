@@ -358,6 +358,46 @@ private theorem stronglyMeasurable_turn {p : Ω → ℝ³} (random : StronglyMea
     exact .ite (across.measurable (measurableSet_singleton 0)) random
       (across.norm.measurable.inv.stronglyMeasurable.smul across)
 
+include numbers random in
+/-- The length of a daughter is measurable. -/
+theorem Document.Strain.measurable_daughterLength :
+    Measurable fun ω => strain.daughterLength (u ω) (parent ω) second := by
+  have parts := Cell.continuous_coordinates.comp_stronglyMeasurable random
+  have l : StronglyMeasurable fun ω => (parent ω).pressed.l :=
+    (parts.fst.snd.snd.fst.add parts.fst.snd.snd.snd.snd.neg).sup stronglyMeasurable_const
+  have r : StronglyMeasurable fun ω => (parent ω).rest.r := parts.fst.snd.snd.snd.fst
+  exact (measurable_part strain numbers second).mul (l.measurable.sub (r.measurable.const_mul 2))
+
+include numbers random in
+/-- The length at which she divides is measurable. -/
+theorem Document.Strain.measurable_nextDivision :
+    Measurable fun ω => strain.nextDivision (drawFor (u ω) second 3)
+      (strain.daughterLength (u ω) (parent ω) second) := by
+  unfold nextDivision
+  cases strain.divisionLength with
+  | none => exact measurable_const
+  | some distribution =>
+    have sample := distribution.measurable_sample.comp (measurable_drawFor numbers second 3)
+    simp only [Option.elim]
+    split_ifs
+    · exact (strain.measurable_daughterLength numbers random second).add sample
+    · exact measurable_const.add sample
+
+include numbers random in
+/-- The share of the biomass that the first daughter gets is measurable. -/
+theorem Document.Strain.measurable_biomassShare :
+    Measurable fun ω => strain.biomassShare (u ω) (parent ω) := by
+  have parts := Cell.continuous_coordinates.comp_stronglyMeasurable random
+  have l : StronglyMeasurable fun ω => (parent ω).pressed.l :=
+    (parts.fst.snd.snd.fst.add parts.fst.snd.snd.snd.snd.neg).sup stronglyMeasurable_const
+  have r : StronglyMeasurable fun ω => (parent ω).rest.r := parts.fst.snd.snd.snd.fst
+  have first := measurable_part strain numbers false
+  have caps := r.measurable.const_mul 2
+  have disk := (r.measurable.pow_const 2).const_mul Real.pi
+  exact (disk.mul ((((first.mul (l.measurable.sub caps)).add
+    (first.mul parts.fst.snd.snd.snd.snd.measurable)).max measurable_const).add caps)).div
+      (disk.mul (parts.fst.snd.snd.fst.measurable.add caps))
+
 open Classical in
 include numbers random in
 /-- **A daughter that chance decides is strongly measurable** if its parent is. -/
@@ -379,29 +419,12 @@ theorem Document.Strain.stronglyMeasurable_daughter
   have room : MeasurableSet {ω | 2 * (parent ω).rest.r ≤ (parent ω).pressed.l} :=
     measurableSet_le (r.measurable.const_mul 2) l.measurable
   have length : StronglyMeasurable fun ω => strain.daughterLength (u ω) (parent ω) second :=
-    (measurable_part strain numbers second).stronglyMeasurable.mul (l.sub (r.const_mul 2))
+    (strain.measurable_daughterLength numbers random second).stronglyMeasurable
   have axis : StronglyMeasurable fun ω => (parent ω).rest.p +
       strain.turn (u ω) (parent ω).rest.p second :=
     p.add (stronglyMeasurable_turn strain numbers second p)
-  have share : Measurable fun ω => strain.biomassShare (u ω) (parent ω) := by
-    have first := (measurable_part strain numbers false)
-    have caps := r.measurable.const_mul 2
-    have disk := (r.measurable.pow_const 2).const_mul Real.pi
-    exact (disk.mul ((((first.mul (l.measurable.sub caps)).add
-      (first.mul parts.fst.snd.snd.snd.snd.measurable)).max measurable_const).add caps)).div
-        (disk.mul (parts.fst.snd.snd.fst.measurable.add caps))
-  have divides : StronglyMeasurable fun ω => strain.nextDivision (drawFor (u ω) second 3)
-      (strain.daughterLength (u ω) (parent ω) second) := by
-    unfold nextDivision
-    cases strain.divisionLength with
-    | none => exact stronglyMeasurable_const
-    | some distribution =>
-      have sample := (distribution.measurable_sample.comp
-        (measurable_drawFor numbers second 3)).stronglyMeasurable
-      simp only [Option.elim]
-      split_ifs
-      · exact length.add sample
-      · exact stronglyMeasurable_const.add sample
+  have share := strain.measurable_biomassShare numbers random
+  have divides := (strain.measurable_nextDivision numbers random second).stronglyMeasurable
   have past : Measurable fun ω => strain.pastSplit (u ω) (parent ω) :=
     ((((Mark.continuous_anchor.comp_stronglyMeasurable mark).sub x).inner p).measurable).sub
       ((((measurable_part strain numbers false).mul

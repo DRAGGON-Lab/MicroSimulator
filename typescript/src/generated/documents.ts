@@ -717,10 +717,11 @@ export interface Numerics {
     solver?: {
       /** @default 10000 */
       maxIterations?: number;
-      /** @default 1e-7 */
-      absoluteTolerance?: number;
-      /** @default 0.00001 */
-      relativeTolerance?: number;
+      /**
+       * How fast a solve may let the concentration of a site drift from the solution of its equation, in concentration per time unit.
+       * @default 0.000001
+       */
+      tolerance?: number;
     };
   };
   /**
@@ -741,7 +742,7 @@ export interface Numerics {
      */
     resolveInterval?: number;
     /**
-     * The relative tolerance of every flow solve.
+     * The largest share of the driving pressure that a flow solve leaves out of balance, and of the volume it moves that it loses.
      * @default 0.000001
      */
     tolerance?: number;

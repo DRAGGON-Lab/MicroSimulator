@@ -140,14 +140,16 @@ theorem steps_inRange (later : state.t ≤ T) (n : ℕ) :
     rw [Function.iterate_succ_apply']
     exact step_inRange sound covered before.1 before.2
 
-/-- **The steps follow a path to its end.** -/
+/-- **The steps follow a path to its end**, with an event at each. -/
 theorem Path.steps {n : ℕ} {stop : model.State} (path : Path draws T False state n stop) :
     ¬ IsDueBy T draws ((step T draws)^[n] state) ∧
-      advance ((step T draws)^[n] state) (T - ((step T draws)^[n] state).t) = stop := by
+      advance ((step T draws)^[n] state) (T - ((step T draws)^[n] state).t) = stop ∧
+      ∀ k < n, IsDueBy T draws ((step T draws)^[k] state) := by
   induction n generalizing state with
   | zero =>
     cases path with
-    | rest later quiet => exact ⟨fun ⟨t, t_mem, name, due⟩ => quiet t t_mem name due, rfl⟩
+    | rest later quiet => exact ⟨fun ⟨t, t_mem, name, due⟩ => quiet t t_mem name due, rfl,
+        fun k k_lt => absurd k_lt (Nat.not_lt_zero k)⟩
   | succ n rest =>
     cases path with
     | @event _ _ t name _ t_nonneg quiet due first _ after =>
@@ -167,12 +169,17 @@ theorem Path.steps {n : ℕ} {stop : model.State} (path : Path draws T False sta
       (isFirst_chosen ⟨name, due⟩).unique ⟨due, first id⟩
     rw [Function.iterate_succ_apply, step_eq, next]
     obtain ⟨reach, within⟩ := within
-    exact rest (within.leave due) after
+    obtain ⟨ended, stop_eq, before⟩ := rest (within.leave due) after
+    refine ⟨ended, stop_eq, fun k k_lt => ?_⟩
+    rcases k with _ | k
+    · exact due_by
+    · rw [Function.iterate_succ_apply, step_eq, next]
+      exact before k (by omega)
 
 /-- **The outcome is the end of the path.** -/
 theorem outcome_eq {n : ℕ} {stop : model.State} (path : Path draws T False state n stop) :
     outcome T draws state = stop := by
-  obtain ⟨ended, stop_eq⟩ := path.steps sound covered inRange
+  obtain ⟨ended, stop_eq, -⟩ := path.steps sound covered inRange
   have first : ¬ IsDueBy T draws ((step T draws)^[stepCount T draws state] state) :=
     Nat.sInf_mem (s := {n | ¬ IsDueBy T draws ((step T draws)^[n] state)}) ⟨n, ended⟩
   obtain ⟨more, rfl⟩ := Nat.exists_eq_add_of_le

@@ -1,11 +1,13 @@
 #include <cmath>
 #include <cstddef>
+#include <optional>
 #include <stdexcept>
 #include <string>
-#include <tuple>
 #include <vector>
 
+#include "core/cell_weights.hpp"
 #include "core/parallel.hpp"
+#include "cpu/cpu_cell_weights.hpp"
 #include "cpu/rate_interpreter.hpp"
 #include "microsimulator/cell_rules.hpp"
 #include "microsimulator/signals.hpp"
@@ -38,12 +40,17 @@ std::vector<float> evaluate_cell_rules_cpu(const WorldState& state, const Signal
   // A plan that samples no signal runs wherever its cells are, with or
   // without a grid around them.
   const auto signal_count = plan.reads_signals() ? plan.signal_count() : 0;
+  std::optional<detail::CellWeights> weights;
+  if (signal_count != 0) {
+    weights.emplace(detail::plan_exchange(grid->spec(), contacts, geometry.radii),
+                    grid->spec().obstacles);
+  }
   detail::parallel_for(state.size(), cell_grain, [&](std::size_t begin, std::size_t end) {
     std::vector<float> sampled(signal_count);
     std::vector<float> workspace(instructions.size());
     for (std::size_t cell = begin; cell < end; ++cell) {
       if (signal_count != 0) {
-        std::ignore = detail::sample_cell_signals(*grid, contacts[cell], sampled);
+        weights->read_signals(cell, grid->levels(), sampled);
       }
       const detail::RateInputs inputs{
           .species = species.levels.subspan(cell * species.species_count, species.species_count),

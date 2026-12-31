@@ -91,6 +91,8 @@ A contact is a one-sided linear spring solved implicitly. A resting contact unde
 
 Compliance keeps the problem solvable when a space holds more than it can: rigid constraints have no solution in an over-full region, whereas springs give finite forces. The price is that an overlap a jammed pair cannot recover persists as a force. The overlap accepted at the end of a substep is therefore `overlap_tolerance` (default $10^{-3}$) or, where growth responds to load, the smaller overlap that a tenth of the response's load scale presses into a contact.
 
+An accepted overlap $e$ leaves an error of $e k$ in the force of a contact, and a shorter step alone does not lower it. A step shorter than 0.02 time units therefore accepts only a share of the overlap in proportion to its length, so the forces become exact as the step goes to zero. Moving the cells along a linearized gap leaves an overlap that falls with the square of the step, and so it stays within that share. What single precision cannot resolve remains: a solve is done at the residual that rounding leaves it, and an overlap finer than the digits of a cell's position is accepted. Steps this short cost two to four times the solver iterations in a colony that fills a trap, and up to ten times in a packed one whose cells slide with little friction.
+
 A contact that starts a substep deeper than 0.05 asks for only that much separation and is stiffened in proportion. A pair that is free to move then separates at a bounded rate, while a pair that cannot move still feels the full spring force of its overlap.
 
 ### A cell's length yields to its load
@@ -134,7 +136,7 @@ A step is divided into substeps so that in none of them does a cell end elongate
 1. Find the cell pairs and walls within 0.1 of each other and build their rows at the current geometry.
 2. Solve for the multipliers and move the cells: centers by velocity, directions by rotation, lengths by the loaded elongation.
 3. Find contacts that overlap at the moved geometry by more than the accepted overlap plus what their force accounts for.
-4. Append a row for each and solve again from the current multipliers, until no such contact remains.
+4. Append a row for each, which presses with the overlap that the contact's force does not account for, and solve again from the current multipliers, until no such contact remains.
 
 Rows are linearized at the start of a substep, so no cell may turn through more than half a radian within one. A substep that fails to converge, needs more than ten rounds, or turns a cell too far is retried at a shorter length. Because a cell's turn is close to proportional to the substep length, the engine plans the retry from the measured turn and aims for 0.4 radians, which can shorten a substep several times at once. A substep that settles in few rounds doubles the next one. After twelve halvings the step throws, and a step that throws leaves the simulation unchanged.
 
@@ -146,7 +148,7 @@ A model step first updates scheduled ports, fluid motion and inlet conditions. I
 
 1. Rules are evaluated for every cell from the state at the start of the step.
 2. Strain changes take effect. Divisions and then removals run in ascending cell ID order.
-3. Growth and contact are solved together.
+3. Growth rates are evaluated for the cells that are now there, and growth and contact are solved together.
 4. Species and signal updates use the material growth from the step.
 5. The model updates reservoirs and reported quantities and solves the flow again when due.
 
@@ -222,7 +224,7 @@ $$
 l_1 = \alpha\,(l - 2r), \qquad l_2 = (1 - \alpha)\,(l - 2r).
 $$
 
-A parent shorter than $2r$ is rejected. Both daughters copy the parent's radius, growth rate, strain, fixedness, and species concentrations, each receives a new identifier, and the lineage records the parent. The fraction is geometric; how species and plasmids are partitioned is a separate rule covered in [plasmids and contacts](../guides/plasmids-and-contacts.md).
+A parent shorter than $2r$ is rejected. Both daughters copy the parent's radius, strain, fixedness, and species concentrations, each receives a new identifier, and the lineage records the parent. The fraction is geometric; how species and plasmids are partitioned is a separate rule covered in [plasmids and contacts](../guides/plasmids-and-contacts.md).
 
 In a model, a strain's `divides_at(length, jitter)` rule draws a division length for each cell from the given distribution and divides the cell when it reaches that length. The daughters are equal unless the strain states `splitting_at(fraction)`, which draws $\alpha$ afresh at every division from a distribution whose every draw lies strictly between zero and one. A founder longer than its drawn length starts at that length, so no founder divides on its first step. The draw comes from the model's seed and the cell's identifier, which makes it repeatable.
 

@@ -99,10 +99,6 @@ def build(context: ms.ModelContext) -> ms.Model:
         .divides_at(ms.uniform(3.2, 3.8))
     )
 
-    # Fine depth spacing at concentration 10 gives single-precision residual
-    # noise above 1e-6, so the absolute tolerance is stated for this scale.
-    solver = ms.SignalSolveParameters()
-    solver.absolute_tolerance = 1.0e-5
     # The device is loaded flooded with fresh media before flow starts.
     chip = (
         _layout()
@@ -112,7 +108,6 @@ def build(context: ms.ModelContext) -> ms.Model:
         )
         .removing_cells_where(ms.abs(ms.cell.y - CHANNEL_LENGTH * 0.5) > WASHOUT_Y)
         .resolved_at(SPACING)
-        .solving(solver)
     )
     # The founder sits at the middle of the cavity, halfway up it.
     founder = ms.Founder(

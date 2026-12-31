@@ -23,13 +23,15 @@ Rates and conditions are `Expr` values (`expression.hpp`): arithmetic over named
 
 **The backend evaluates the rules.** Each strain's rule for one output (a growth rate, a removal flag, a division flag) is an expression. The builder joins the strains' rules with a selection on the cell's strain and lowers them to the rate instruction set, emitting a shared subexpression once. `RulesProvider::evaluate_cell_rules` evaluates the result for every cell on the CPU, Metal, or CUDA backend ([ADR 0030](0030-provider-interfaces.md)). The model then applies what the outputs decide, in a fixed order:
 
-1. inlet compositions for the present time;
+1. inlet compositions for the time at which the step ends;
 2. rule evaluation for every cell;
-3. growth rates, signal removal by the cells, and strain changes;
+3. signal removal by the cells, and strain changes;
 4. divisions in ascending cell identifier, each daughter taking its own drawn division length, orientation jitter, share of inherited species, and partitioned counts;
 5. removals;
-6. the engine step: growth with contact dynamics, species and exchange rates, and signal transport;
-7. reported species, and the flow re-solved around the colony when it is due.
+6. reactions among the molecules that cells count;
+7. growth and swimming, evaluated for the cells that are now there;
+8. the engine step: growth with contact dynamics, species and exchange rates, and signal transport;
+9. reported species, and the flow re-solved around the colony when it is due.
 
 **Cell properties hold per-cell model state.** A property is a number each cell carries that only rules change. A daughter inherits it, and growth does not dilute it, which a species concentration cannot offer. The length a cell divides at, plasmid counts, and the anchor of a fixed lineage are properties.
 

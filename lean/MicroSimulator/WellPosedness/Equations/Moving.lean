@@ -25,18 +25,18 @@ open Document
 
 variable {model : Model} {start : model.State} {limits : model.Limits} {reach : ℝ}
 
-/-- **What a cell feels of the fluid** at the time `t`, in the flow among the cells. -/
-noncomputable def feltOf (s : Sensed start) (i : start.alive) (t : ℝ) : Felt :=
-  model.felt (flowOf s (model.settings t)).1 (cellOf s.2 i).pressed
+/-- **What a cell feels of the fluid** in the flow among the cells, between ports that state `P`. -/
+noncomputable def feltOf (s : Sensed start) (i : start.alive) (P : model.Settings) : Felt :=
+  model.felt (flowOf s P).1 (cellOf s.2 i).pressed
 
-/-- **How fast each number changes** at the time `t`, where each cell feels what the flow has it
-feel. -/
-noncomputable def changeAt (t : ℝ) (s : Sensed start) : Number start → ℝ :=
-  changeOf (fun i => feltOf s i t) s
+/-- **How fast each number changes** between ports that state `P`, where each cell feels what the
+flow has it feel. -/
+noncomputable def changeAt (P : model.Settings) (s : Sensed start) : Number start → ℝ :=
+  changeOf (fun i => feltOf s i P) s
 
 /-- In a device without end nothing is felt. -/
 theorem feltOf_eq_zero (endless : ¬ Bornology.IsBounded model.device.Ω) (s : Sensed start)
-    (i : start.alive) (t : ℝ) : feltOf s i t = 0 := by
+    (i : start.alive) (P : model.Settings) : feltOf s i P = 0 := by
   rw [feltOf, flowOf_eq_zero endless]
   exact model.felt_zero _
 
@@ -107,26 +107,31 @@ theorem locallyLipschitz_changeOf_along
   have rates := locallyLipschitz_changeOf (limits := limits) (reach := reach) (start := start) sound
   exact fun p => rates.comp senses p
 
+variable {now : ℝ → model.Statement} (program : IsProgram now)
+include program
+
 omit sound in
 /-- **What the ports state is a rate that depends on the time**, whatever the cells sense. -/
-theorem isTimedRate_settings : IsTimedRate fun t (_ : Sensed start) => model.settings t where
+theorem isTimedRate_settings : IsTimedRate fun t (_ : Sensed start) => (now t).1 where
   near _ := ⟨0, le_rfl, fun _ _ _ _ _ => by simp⟩
-  zero_le := model.exists_norm_settings_le.imp fun _ le => le.2
-  measurable _ := model.stronglyMeasurable_settings
+  zero_le := by
+    obtain ⟨B, -, le⟩ := model.exists_norm_statement_le
+    exact ⟨B, fun t => (norm_fst_le _).trans (le _ (program.stated t))⟩
+  measurable _ := program.measurable.fst
 
 /-- **The flow among the cells is a rate that depends on the time**, and on what they sense. -/
 theorem isTimedRate_flowOf (inRange : InRange limits reach start) :
-    IsTimedRate fun t (s : Sensed start) => flowOf s (model.settings t) :=
+    IsTimedRate fun t (s : Sensed start) => flowOf s (now t).1 :=
   .through (f := fun p : model.Settings × Sensed start => flowOf p.2 p.1)
-    ((locallyLipschitz_flowOf sound).at_self inRange) isTimedRate_settings
+    ((locallyLipschitz_flowOf sound).at_self inRange) (isTimedRate_settings program)
 
 /-- **What the cells feel is such a rate too.** -/
 theorem isTimedRate_feltOf (inRange : InRange limits reach start) :
-    IsTimedRate fun t (s : Sensed start) (i : start.alive) => feltOf s i t := by
+    IsTimedRate fun t (s : Sensed start) (i : start.alive) => feltOf s i (now t).1 := by
   by_cases bounded : Bornology.IsBounded model.device.Ω
   · exact .through (f := fun p : model.Settings × Sensed start => fun i : start.alive =>
       model.felt (flowOf p.2 p.1).1 (cellOf p.2.2 i).pressed)
-        ((locallyLipschitz_felt sound bounded).at_self inRange) isTimedRate_settings
+        ((locallyLipschitz_felt sound bounded).at_self inRange) (isTimedRate_settings program)
   · simp only [feltOf_eq_zero bounded]
     exact ⟨fun _ => ⟨0, le_rfl, fun _ _ _ _ _ => by simp⟩, ⟨0, fun _ => by simp [Pi.zero_def]⟩,
       fun _ => stronglyMeasurable_const⟩
@@ -134,19 +139,19 @@ theorem isTimedRate_feltOf (inRange : InRange limits reach start) :
 /-- What the cells feel is bounded for as long as what they sense is continuous. -/
 theorem exists_feltOf_le (inRange : InRange limits reach start) {s : ℝ → Sensed start} {T : ℝ}
     (continuous : ContinuousOn s (Icc 0 T)) (a : ℝ) :
-    ∃ U : ℝ, ∀ t ∈ Icc 0 T, ∀ i, ‖feltOf (s t) i (a + t)‖ ≤ U := by
+    ∃ U : ℝ, ∀ t ∈ Icc 0 T, ∀ i, ‖feltOf (s t) i (now (a + t)).1‖ ≤ U := by
   obtain ⟨R, s_le⟩ := isCompact_Icc.exists_bound_of_continuousOn continuous
-  have timed := isTimedRate_feltOf sound inRange
+  have timed := isTimedRate_feltOf sound program inRange
   obtain ⟨L, L_nonneg, near⟩ := timed.near |R|
   obtain ⟨C, zero_le⟩ := timed.zero_le
   refine ⟨C + L * |R|, fun t t_mem i => ?_⟩
   have small := (s_le t t_mem).trans (le_abs_self R)
   have moved := near (a + t) (s t) 0 small (by simp)
   rw [sub_zero] at moved
-  have whole := (norm_le_norm_add_norm_sub' (fun i => feltOf (s t) i (a + t))
-    (fun i => feltOf (0 : Sensed start) i (a + t))).trans (add_le_add (zero_le (a + t))
+  have whole := (norm_le_norm_add_norm_sub' (fun i => feltOf (s t) i (now (a + t)).1)
+    (fun i => feltOf (0 : Sensed start) i (now (a + t)).1)).trans (add_le_add (zero_le (a + t))
       (moved.trans (mul_le_mul_of_nonneg_left small L_nonneg)))
-  exact (norm_le_pi_norm (fun i => feltOf (s t) i (a + t)) i).trans whole
+  exact (norm_le_pi_norm (fun i => feltOf (s t) i (now (a + t)).1) i).trans whole
 
 end Rates
 
@@ -207,22 +212,22 @@ theorem changeOf_compression_nonneg (w : start.alive → Felt) (s : Sensed start
       (Rat.cast_pos.mpr model.mechanics.axialStiffness.2).le) (delay_nonneg s.2 i)
   · exact le_rfl
 
-/-- **The cells of a document between events**, in a device of the volume `μ`. The numbers change
-with what the cells feel of the fluid, which follows the clock and the numbers. -/
-noncomputable def moving (inRange : InRange limits reach start) {μ : Measure ℝ³}
-    (weights : Weights start μ) :
+/-- **The cells of a document under a program**, in a device of the volume `μ`. The numbers change
+with what the cells feel of the fluid, which follows what is stated and the numbers. -/
+noncomputable def movingBy (inRange : InRange limits reach start) {now : ℝ → model.Statement}
+    (program : IsProgram now) {μ : Measure ℝ³} (weights : Weights start μ) :
     MovingColony μ (Fin model.names.signals) start.alive (Number start) where
   near := weights.near
   around := weights.around
   signed j := j.2.IsSigned
   near_varies := weights.near_varies
   around_varies := weights.around_varies
-  change := changeAt
+  change t := changeAt (now t).1
   gives := givesOf
   breaks := breaksOf
   feed := weights.feed
   change_timed := .through (f := fun p : (start.alive → Felt) × Sensed start => changeOf p.1 p.2)
-    ((locallyLipschitz_changeOf sound).at_self inRange) (isTimedRate_feltOf sound inRange)
+    ((locallyLipschitz_changeOf sound).at_self inRange) (isTimedRate_feltOf sound program inRange)
   gives_lipschitz := (locallyLipschitz_givesOf sound).at_self inRange
   breaks_lipschitz := (locallyLipschitz_breaksOf sound).at_self inRange
   change_nonneg t s j unsigned gone := by
@@ -248,5 +253,11 @@ noncomputable def moving (inRange : InRange limits reach start) {μ : Measure �
     · rw [rule_eq]
       exact ((readsOf sound i).valueOf (absent := Option.none) (by simp) (fun _ => 0)
         x_eq).nonneg sign (Alike.self inRange, s)
+
+/-- **The cells of a document between events**, under what the document states. -/
+noncomputable abbrev moving (inRange : InRange limits reach start) {μ : Measure ℝ³}
+    (weights : Weights start μ) :
+    MovingColony μ (Fin model.names.signals) start.alive (Number start) :=
+  movingBy sound inRange isProgram_statement weights
 
 end MicroSimulator.Model

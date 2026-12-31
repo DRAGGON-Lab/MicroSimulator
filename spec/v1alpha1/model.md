@@ -266,7 +266,7 @@ A rule is an expression: arithmetic over signals, species, properties, and what 
 | `{"cell": terminal}` | Something the cell knows about itself. |
 | `{"op": operation, "args": [...]}` | The operation applied to its operands, each an expression. |
 
-The cell terminals are `X`, `Y`, `Z` (the position of its center), `Length`, `Radius`, `GrowthRate`, `Type` (the index of its strain in `strains`), `Volume`, `SurfaceArea`, and `VolumeChangeRate`.
+The cell terminals are `X`, `Y`, `Z` (the position of its center), `Length`, `Radius`, `GrowthRate`, `Type` (the index of its strain in `strains`), `Volume`, `SurfaceArea`, and `VolumeChangeRate`. `GrowthRate` is the rate that the cell's strain states for its present state, before any load slows it, and the rule of growth itself may not read it.
 
 | Operands | Operations |
 | --- | --- |
@@ -443,12 +443,11 @@ The discretization the model is computed with. These settings change what the mo
 | `lattice.spacing` | 3 reals | none | The spacing of the signal lattice. Left out, the device sets it. |
 | `signals.advection` | `Upwind`, `VanLeer` | `Upwind` | How a face's advective flux takes its concentration. |
 | `signals.solver.maxIterations` | count | `10000` | At least 1, at most 2^32 − 1. |
-| `signals.solver.absoluteTolerance` | real | `1e-7` | |
-| `signals.solver.relativeTolerance` | real | `1e-5` | |
-| `contact.overlapTolerance` | real | `0.001` | |
+| `signals.solver.tolerance` | real | `1e-6` | Positive. How fast a solve may let the concentration of a site drift from the solution of its equation, in concentration per time unit. |
+| `contact.overlapTolerance` | real | `0.001` | Positive. The overlap that a step may leave beyond what the force of a contact accounts for. A step shorter than 0.02 time units leaves a share of it in proportion to its length. |
 | `contact.maxIterations` | count | `20000` | At most 2^32 − 1. |
 | `flow.resolveInterval` | count | `0` | Re-solves the flow around the colony at least every this many steps. Zero leaves the flow as it was first solved. Not zero only in a model with mechanics and a device that media flows through. |
-| `flow.tolerance` | real | `1e-6` | The relative tolerance of every flow solve. |
+| `flow.tolerance` | real | `1e-6` | The largest share of the driving pressure that a flow solve leaves out of balance, and of the volume it moves that it loses. Both shares are of quantities that belong to the device, so the tolerance means the same on every lattice. |
 | `flow.maxIterations` | count | `50000` | At least 1, at most 2^32 − 1. Resolved flow takes no more than 500. |
 | `degradation.interval` | count | `1` | At least 1. Refreshes what the cells degrade, and how they slow diffusion, every this many steps. |
 
@@ -469,14 +468,15 @@ An expression names what it reads depth first, an operation before its operands 
 
 A model advances by a time step in this order:
 
-1. the inlet concentrations for the present time;
+1. the inlet concentrations for the time at which the step ends;
 2. every rule, evaluated for every cell;
-3. growth rates, the removal of signals by the cells, and strain changes;
+3. the removal of signals by the cells, and strain changes;
 4. divisions, in ascending cell identifier;
 5. removals;
 6. reactions, with everything but the counts as the stages before left it;
-7. growth with contact mechanics, species and exchange rates, and signal transport;
-8. assigned species, and the flow re-solved around the colony when it is due.
+7. the rates of growth and swimming, evaluated for the cells that are now there;
+8. growth with contact mechanics, species and exchange rates, and signal transport;
+9. assigned species, and the flow re-solved around the colony when it is due.
 
 ### Randomness
 
@@ -513,6 +513,7 @@ A model is well posed when it has one outcome for its start and its random draws
 - matrix that cells shed neither sheds, multiplies, nor gains molecules, and starts with no property drawn at random;
 - a round wall around the cells is wider than the thickest of them;
 - where a device has `ports`, no two of them touch, one holds a pressure, none opens the floor or the ceiling, and walls that block signals hang from the ceiling and leave a way from each port that states a speed to one that holds a pressure;
+- where a device has `ports` or the model has signals, walls that block signals overlap where they touch, so that no two of them meet in an edge or a line alone, no cylinder reaches a port, and no three cylinders overlap;
 - the ports onto a reservoir draw no more than they return and its `feedFlow` brings, as the speeds or the pressures that they state tell;
 - where the flow is solved again as the cells move, cells swim at a speed that follows a signal only if the flow between two pressures cannot turn what enters a port around.
 

@@ -41,8 +41,9 @@ enum class SignalAdvectionKind : std::uint8_t {
 
 struct SignalSolveParameters {
   std::uint32_t max_iterations{10'000};
-  float absolute_tolerance{1.0e-7F};
-  float relative_tolerance{1.0e-5F};
+  // How fast a step may let the concentration of any site drift from the
+  // solution of its equation, in concentration per unit of time.
+  float tolerance{1.0e-6F};
 
   void validate() const;
 };
@@ -50,7 +51,8 @@ struct SignalSolveParameters {
 struct SignalSolveReport {
   bool converged{true};
   std::uint32_t iterations{0};
-  float residual_rms{0.0F};
+  // The largest residual of any site, in concentration.
+  float residual{0.0F};
   // The amount of each signal that entered the grid over the step through
   // each region of its boundaries, at [region * signal count + signal]. See
   // signal_boundary_amounts.
@@ -283,11 +285,11 @@ void validate_signal_levels(const SignalGridSpec& spec, std::span<const float> l
 [[nodiscard]] std::string signal_solve_failure(std::string_view solve, const SignalGridSpec& spec,
                                                std::uint32_t iterations);
 
-// Settles the levels a transport step produced before they are validated.
-// Under the van Leer scheme a level may come out below zero by rounding
-// alone, where upwind transport cannot; those within rounding of zero for the
-// field's largest level become zero. Every other level is left as it is.
-void settle_step_levels(const SignalGridSpec& spec, std::vector<float>& levels);
+// Settles the levels a transport step produced before they are validated. A
+// level that a step empties may come out below zero by rounding alone; those
+// within rounding of zero for the field's largest level become zero. Every
+// other level is left as it is.
+void settle_step_levels(std::vector<float>& levels);
 
 // Moves the grid by its implicit step, with a concentration rate for every
 // level added when `source_rates` is not empty.

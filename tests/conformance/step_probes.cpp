@@ -488,8 +488,7 @@ ProbeOutputs step_transport(ComputeBackend& backend, const KernelProbe& probe,
     spec.x_upper = held(reservoirs[1]);
   }
   // As near the solution as binary32 brings the solve.
-  spec.solver.absolute_tolerance = 0.0F;
-  spec.solver.relative_tolerance = 0x1p-22F;
+  spec.solver.tolerance = std::numeric_limits<float>::min();
   SignalGrid grid(spec, copies(probe.floats("levels")));
   WorldState state;
   (void)backend.advance_rates(state, &grid, {}, RatePlan::zero(0), {}, {}, probe.scalar("dt"));

@@ -127,7 +127,8 @@ struct ContactDynamicsParameters {
   // next to cells, so this is the stiffer of the two.
   float wall_stiffness{2.0e4F};
   // Overlap, beyond what the contact force accounts for, accepted at the end
-  // of a substep.
+  // of a substep. A step shorter than 0.02 accepts a share of it in proportion
+  // to its length, so that the forces become exact as the step goes to zero.
   float overlap_tolerance{1.0e-3F};
   std::uint32_t max_iterations{20000};
   GrowthLoadResponse growth;

@@ -13,10 +13,12 @@ of the species the more of the signal there is, up to a limit. They divide at le
 drawn, into two shares that are drawn, and die where the signal is strong.
 
 `crowd` is the same colony in a closed box, where its cells push on each other and on the walls, and
-grow more slowly the harder they are pressed. The cells of `filaments` stay joined to their
-daughters as well, until a pull tears them apart. `channel` is the colony of `crowd` with two sides
-open, through which medium flows at a speed and with a nutrient that change in time. `corner` opens
-two sides that meet at an edge instead, and the check refuses it.
+grow more slowly the harder they are pressed. In `packed` none of them dies. Those of `steady` do
+not push and grow a little even where no nutrient is left, and nothing befalls them but that they
+divide. The cells of `filaments` stay joined to their daughters as well, until a pull tears them
+apart. `channel` is the colony of `crowd` with two sides open, through which medium flows at a speed
+and with a nutrient that change in time. `corner` opens two sides that meet at an edge instead, and
+the check refuses it.
 
 The cells of `noisy` read a gene into whole messages and these into whole proteins, one molecule at
 a time and at random. In `explosive` a molecule is made at the square of the number there is, and
@@ -75,6 +77,19 @@ def quorum : Model where
 theorem validates_quorum : quorum.validates := by
   decide +kernel
 
+/-- **The same cells, growing at all times**, at a rate that never falls below a tenth. They do not
+die. -/
+def steady : Model :=
+  { quorum with
+    strain := fun s =>
+      { quorum.strain s with
+        growth := some (.binary .add (.constant (1 / 10)) (saturating (.signal nutrient)))
+        death := none } }
+
+/-- **The document passes the check.** -/
+theorem validates_steady : steady.validates := by
+  decide +kernel
+
 /-- **The same cells in a box that they fill**: they push on each other and on its sides, a surface
 that they press on holds them back, and the load on a cell slows its growth. -/
 def crowd : Model where
@@ -91,8 +106,16 @@ def crowd : Model where
 theorem validates_crowd : crowd.validates := by
   decide +kernel
 
-/-- **The same cells in chains**: a division leaves its daughters joined, and a joint lets go when
-it is pulled with a force of `50`. -/
+/-- **The cells of the box, none of which dies.** -/
+def packed : Model :=
+  { crowd with strain := fun s => { crowd.strain s with death := none } }
+
+/-- **The document passes the check.** -/
+theorem validates_packed : packed.validates := by
+  decide +kernel
+
+/-- **The cells of the box in chains**: a division leaves its daughters joined, and a joint lets go
+when it is pulled with a force of `50`. -/
 def filaments : Model :=
   { crowd with strain := fun s => { crowd.strain s with jointStrength := 50 } }
 

@@ -27,10 +27,10 @@ template <typename SolveDepth, typename SolveResolved>
   const ShallowPortFlow flow(spec, ports, parameters.forcing);
   FlowReport report;
   auto solution = flow.solve(
-      parameters.viscosity,
-      [&](const DepthAveragedFlowSystem& system) {
-        DepthSystemSolve solved =
-            solve_depth(system, parameters.relative_tolerance, parameters.max_iterations);
+      parameters.viscosity, static_cast<double>(parameters.relative_tolerance),
+      [&](const DepthAveragedFlowSystem& system, double tolerance, double pressure_size) {
+        DepthSystemSolve solved = solve_depth_refined(system, tolerance, pressure_size,
+                                                      parameters.max_iterations, solve_depth);
         report.iterations += solved.iterations;
         report.relative_residual = std::max(report.relative_residual, solved.relative_residual);
         return solved;

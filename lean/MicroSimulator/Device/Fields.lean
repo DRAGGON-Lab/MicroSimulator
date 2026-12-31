@@ -88,16 +88,69 @@ theorem restrict_volume : device.volume.restrict device.Ω =
   rw [Measure.restrict_add, Measure.restrict_restrict_of_subset subset_rfl,
     Measure.restrict_eq_zero.mpr none, add_zero]
 
+/-- What holds almost everywhere in the device does so in the fluid. -/
+theorem restrict_le_volume : MeasureTheory.volume.restrict device.Ω ≤ device.volume :=
+  Measure.le_add_right le_rfl
+
+/-- **The size of what is zero in the reservoirs** is that over the fluid. -/
+theorem eLpNorm_volume {E : Type*} [NormedAddCommGroup E] {f : ℝ³ → E} {p : ENNReal}
+    (zero : ∀ᵐ x ∂device.reservoirs.measure, f x = 0) :
+    eLpNorm f p device.volume = eLpNorm f p (MeasureTheory.volume.restrict device.Ω) := by
+  have measurable := device.open_Ω.measurableSet
+  have cut : f =ᵐ[device.volume] device.Ω.indicator f := by
+    refine ae_add_measure_iff.mpr ⟨(ae_restrict_mem measurable).mono fun x x_mem =>
+      (indicator_of_mem x_mem f).symm, zero.mono fun x none => ?_⟩
+    by_cases x_mem : x ∈ device.Ω <;> simp [none, x_mem]
+  rw [eLpNorm_congr_ae cut,
+    eLpNorm_indicator_eq_eLpNorm_restrict measurable.nullMeasurableSet, restrict_volume]
+
+/-- No reservoir lies in the fluid. -/
+theorem ae_reservoirs_notMem : ∀ᵐ x ∂device.reservoirs.measure, x ∉ device.Ω :=
+  device.reservoirs.ae_measure fun j j_mem inside => by
+    obtain ⟨i, mem⟩ := device.reservoirs.mouth_mem j j_mem
+    exact (disjoint_interior_frontier (s := device.Ω)).ne_of_mem
+      (device.open_Ω.interior_eq.symm ▸ inside) (device.port_subset i mem) rfl
+
+/-- Outside the fluid there are the reservoirs. -/
+theorem restrict_compl_volume : device.volume.restrict device.Ωᶜ = device.reservoirs.measure := by
+  have measurable := device.open_Ω.measurableSet
+  rw [Measure.restrict_add, Measure.restrict_restrict measurable.compl, compl_inter_self,
+    Measure.restrict_empty, zero_add]
+  exact Measure.restrict_eq_self_of_ae_mem device.ae_reservoirs_notMem
+
 /-- **The integral of what is zero outside the fluid** is one over the fluid. -/
 theorem integral_volume {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] {f : ℝ³ → E}
     (zero : ∀ x ∉ device.Ω, f x = 0) : ∫ x, f x ∂device.volume = ∫ x in device.Ω, f x := by
   rw [← setIntegral_eq_integral_of_forall_compl_eq_zero zero, restrict_volume]
+
+/-- **An integral over the device** is one over the fluid and a sum over the reservoirs. -/
+theorem integral_volume_eq_add {f : ℝ³ → ℝ} (integrable : IntegrableOn f device.Ω) :
+    ∫ x, f x ∂device.volume = (∫ x in device.Ω, f x) + ∑ j ∈ device.reservoirs.held,
+      device.reservoirs.size j * f (device.reservoirs.mouth j) := by
+  rw [integral_add_measure integrable (device.reservoirs.integrable_measure f),
+    Reservoirs.integral_measure]
+
+/-- What is small over the device is so in the fluid and in the reservoirs. -/
+theorem parts_le_of_volume {f : ℝ³ → ℝ} (integrable : IntegrableOn f device.Ω) {ν : ℝ}
+    (le : ∫ x, |f x| ∂device.volume ≤ ν) : (∫ x in device.Ω, |f x|) ≤ ν ∧
+      ∑ j ∈ device.reservoirs.held,
+        (device.reservoirs.size j : ℝ) * |f (device.reservoirs.mouth j)| ≤ ν := by
+  rw [device.integral_volume_eq_add integrable.abs] at le
+  have fluid : 0 ≤ ∫ x in device.Ω, |f x| := integral_nonneg fun _ => abs_nonneg _
+  have tanks : 0 ≤ ∑ j ∈ device.reservoirs.held,
+      (device.reservoirs.size j : ℝ) * |f (device.reservoirs.mouth j)| := by positivity
+  constructor <;> linarith
 
 /-- **Where no port opens onto a reservoir** all of the volume lies in the fluid. -/
 theorem ae_mem_of_alone (alone : device.reservoirs = .none device.port) :
     ∀ᵐ x ∂device.volume, x ∈ device.Ω :=
   ae_add_measure_iff.mpr ⟨ae_restrict_mem device.open_Ω.measurableSet,
     device.reservoirs.ae_measure fun j j_mem => by simp [alone, Reservoirs.none] at j_mem⟩
+
+/-- Such a device has the volume of its fluid. -/
+theorem volume_eq_of_alone (alone : device.reservoirs = .none device.port) :
+    device.volume = MeasureTheory.volume.restrict device.Ω := by
+  rw [← device.restrict_volume, Measure.restrict_eq_self_of_ae_mem (device.ae_mem_of_alone alone)]
 
 /-- What is measurable in the fluid and zero outside of it is measurable in the device. -/
 theorem aestronglyMeasurable_volume {E : Type*} [NormedAddCommGroup E] {f : ℝ³ → E}

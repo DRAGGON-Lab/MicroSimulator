@@ -197,15 +197,15 @@ theorem isSound_capped : (model.capped a).isSound = (model.capped b).isSound := 
     isSupplied_capped, isSupplied_capped, hasRegion_capped, hasRegion_capped]
   rfl
 
-/-- Where all cells divide in time, the check looks at the document with the cap zero. -/
-theorem bounded_eq_capped (divides : model.dividesInTime) : model.bounded = model.capped 0 := by
-  unfold bounded
+/-- Where all cells divide in time, the document is taken with the cap. -/
+theorem within_eq_capped (divides : model.dividesInTime) : model.within a = model.capped a := by
+  unfold within
   rw [divides]
   rfl
 
-/-- Elsewhere it looks at the document itself. -/
-theorem bounded_eq_self (long : model.dividesInTime = false) : model.bounded = model := by
-  unfold bounded
+/-- Elsewhere it is taken as it is. -/
+theorem within_eq_self (long : model.dividesInTime = false) : model.within a = model := by
+  unfold within
   rw [long]
   rfl
 

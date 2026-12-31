@@ -175,24 +175,20 @@ NB_MODULE(_core, module) {
       .def(
           "__init__",
           [](microsimulator::SignalSolveParameters* self, std::uint32_t max_iterations,
-             float absolute_tolerance, float relative_tolerance) {
-            new (self)
-                microsimulator::SignalSolveParameters{.max_iterations = max_iterations,
-                                                      .absolute_tolerance = absolute_tolerance,
-                                                      .relative_tolerance = relative_tolerance};
+             float tolerance) {
+            new (self) microsimulator::SignalSolveParameters{.max_iterations = max_iterations,
+                                                             .tolerance = tolerance};
           },
           "max_iterations"_a = microsimulator::SignalSolveParameters{}.max_iterations,
-          "absolute_tolerance"_a = microsimulator::SignalSolveParameters{}.absolute_tolerance,
-          "relative_tolerance"_a = microsimulator::SignalSolveParameters{}.relative_tolerance)
+          "tolerance"_a = microsimulator::SignalSolveParameters{}.tolerance)
       .def_rw("max_iterations", &microsimulator::SignalSolveParameters::max_iterations)
-      .def_rw("absolute_tolerance", &microsimulator::SignalSolveParameters::absolute_tolerance)
-      .def_rw("relative_tolerance", &microsimulator::SignalSolveParameters::relative_tolerance)
+      .def_rw("tolerance", &microsimulator::SignalSolveParameters::tolerance)
       .def("validate", &microsimulator::SignalSolveParameters::validate);
 
   nb::class_<microsimulator::SignalSolveReport>(module, "SignalSolveReport")
       .def_ro("converged", &microsimulator::SignalSolveReport::converged)
       .def_ro("iterations", &microsimulator::SignalSolveReport::iterations)
-      .def_ro("residual_rms", &microsimulator::SignalSolveReport::residual_rms)
+      .def_ro("residual", &microsimulator::SignalSolveReport::residual)
       .def_ro("boundary_amounts", &microsimulator::SignalSolveReport::boundary_amounts);
 
   nb::class_<microsimulator::SignalGridAffineReaction>(module, "SignalGridAffineReaction")

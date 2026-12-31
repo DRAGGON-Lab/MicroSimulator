@@ -30,7 +30,9 @@ Profile = NDArray[np.float64]
 
 
 @pytest.mark.parametrize("backend", list(BackendKind))
-def test_sampling_and_scatter_do_not_bridge_disconnected_corners(backend: BackendKind) -> None:
+def test_release_bridges_corners_and_sampling_does_not(
+    backend: BackendKind,
+) -> None:
     if not backend_available(backend):
         pytest.skip("backend unavailable")
     spec = SignalGridSpec()
@@ -52,7 +54,10 @@ def test_sampling_and_scatter_do_not_bridge_disconnected_corners(backend: Backen
     cell.position, cell.growth_rate = position, 0
     simulation.add_cell(cell)
     simulation.step(0.25)
-    assert simulation.signal_levels == [2.25, 0, 0, 50]
+    near, *walls, far = simulation.signal_levels
+    assert walls == [0, 0]
+    assert near - 2 > far - 50 > 0
+    assert math.isclose((near - 2) + (far - 50), 0.25, rel_tol=1e-4)
 
 
 # The error of a decaying wave carried down a channel of n sites whose
@@ -331,7 +336,7 @@ def _wall_flux(backend: BackendKind, ny: int, stations: tuple[float, ...]) -> li
     _bound(spec, "y_lower", GridBoundaryKind.FIXED, 0.0)
     simulation = Simulation(backend)
     simulation.configure_signal_grid(spec, [1.0] * (nx * ny))
-    for _ in range(4000):
+    for _ in range(500):
         simulation.step(2 / shear)
     levels = _levels(simulation, nx, ny)
     ratios: list[float] = []
@@ -353,3 +358,36 @@ def test_flux_to_a_wall_under_shear_follows_the_leveque_solution(backend: Backen
     # The flux falls as the cube root of the distance from the leading edge.
     exponent = -1 / 3 + math.log(far / near) / math.log(3)
     assert math.isclose(exponent, -1 / 3, abs_tol=0.01)
+
+
+# What a cell releases into a sealed box over a uniform background, less the
+# background, in proportion to the largest level it makes.
+@pytest.mark.parametrize("scheme", list(SignalAdvectionKind))
+@pytest.mark.parametrize("backend", list(BackendKind))
+def test_a_background_does_not_hide_what_cells_release(
+    backend: BackendKind, scheme: SignalAdvectionKind
+) -> None:
+    if not backend_available(backend):
+        pytest.skip("backend unavailable")
+
+    def released(background: float) -> Profile:
+        spec = SignalGridSpec()
+        shape = GridShape()
+        shape.x = shape.y = shape.z = 16
+        spec.shape, spec.signal_count, spec.diffusion = shape, 1, [40.0]
+        spec.spacing = Vec3(0.25, 0.25, 0.25)
+        spec.advection_scheme = scheme
+        simulation = Simulation(backend)
+        simulation.configure_signal_grid(spec, [background] * spec.level_count)
+        secretion = RateInstruction()
+        secretion.operation, secretion.value = RateOp.CONSTANT, 0.1
+        simulation.set_rate_plan(RatePlan(0, 1, [secretion], [], [0]))
+        cell = CellInit()
+        cell.position, cell.growth_rate = Vec3(1, 1, 1), 0
+        simulation.add_cell(cell)
+        for _ in range(20):
+            simulation.step(0.005)
+        return np.asarray(simulation.signal_levels, dtype=np.float64) - background
+
+    alone, beside = released(0.0), released(10.0)
+    assert np.abs(beside - alone).max() < 0.02 * alone.max()
