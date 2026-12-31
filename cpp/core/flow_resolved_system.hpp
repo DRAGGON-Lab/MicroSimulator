@@ -924,7 +924,7 @@ struct ResolvedSystemSolve {
   std::vector<float> pressure;
   // How fast each site gains or loses volume, as a share of the rate that the
   // tolerance counts against. Empty in a backend's own solve.
-  std::vector<float> lost;
+  std::vector<float> lost{};
   std::uint32_t outer_iterations{0};
   std::uint64_t inner_iterations{0};
   float relative_residual{0.0F};

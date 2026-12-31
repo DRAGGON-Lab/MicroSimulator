@@ -623,7 +623,7 @@ class DepthAveragedFlowSystem {
 struct DepthSystemSolve {
   std::vector<float> velocity;
   std::vector<double> pressure;
-  std::vector<float> lost;
+  std::vector<float> lost{};
   std::uint32_t iterations{0};
   float relative_residual{0.0F};
 };
