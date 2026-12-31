@@ -240,6 +240,14 @@ void bind_model(nb::module_& module) {
       .def("with_coating", &ms::Signal::with_coating, nb::kw_only(), "density"_a, "half_density"_a,
            "decay_rate"_a, "adsorption"_a)
       .def("with_viscosity", &ms::Signal::with_viscosity, nb::kw_only(), "coefficient"_a)
+      .def(
+          "with_viscosity",
+          [](const ms::Signal& self, nb::callable law) {
+            return self.with_relative_viscosity(nb::cast<ms::Expr>(law(ms::Expr(self))));
+          },
+          "law"_a,
+          "Build a relative viscosity expression once from mobile chain concentration in µM.")
+      .def("with_relative_viscosity", &ms::Signal::with_relative_viscosity, "ratio"_a)
       .def("with_wall_adhesion", &ms::Signal::with_wall_adhesion, "adhesion"_a, nb::kw_only(),
            "adsorption"_a)
       .def("with_cell_adhesion", &ms::Signal::with_cell_adhesion, "adhesion"_a, nb::kw_only(),

@@ -1582,7 +1582,6 @@ void Model::Impl::solve_ports(SignalGridSpec& spec, const FlowDrag& cells) {
   auto forcing = cells;
   if (matrix.viscous) {
     const auto index = *matrix.viscous;
-    const auto alpha = matrix.pools.at(index).rule.viscosity_coefficient;
     const auto initial = definition.environment.media()[index].second.initial;
     const auto* grid = simulation->signal_grid();
     const auto sites = spec.site_count();
@@ -1594,7 +1593,8 @@ void Model::Impl::solve_ports(SignalGridSpec& spec, const FlowDrag& cells) {
       for (std::size_t j = start; j < start + spec.shape.z; ++j) {
         if (spec.solid_site(j)) continue;
         const auto c = grid ? grid->levels()[index * sites + j] : initial;
-        forcing.drag[j] += static_cast<float>(12. * alpha * c / (height * height));
+        forcing.drag[j] +=
+            static_cast<float>(12. * matrix.viscosity_increase(c) / (height * height));
       }
     }
   }
@@ -2335,10 +2335,9 @@ void Model::Impl::step(float dt) {
     }
     if (matrix.viscous) {
       const auto index = *matrix.viscous;
-      const auto coefficient = matrix.pools.at(index).rule.viscosity_coefficient;
       for (const auto& contact : simulation->fluid_contacts()) {
         const auto c = simulation->signal_grid()->sample(contact.position).at(index);
-        const auto viscosity = moving.viscosity * (1 + coefficient * c);
+        const auto viscosity = moving.viscosity * (1 + matrix.viscosity_increase(c));
         if (!(viscosity > 0 && std::isfinite(viscosity)))
           throw ModelError("invalid local EPS viscosity");
         moving.cell_viscosities.push_back(viscosity);

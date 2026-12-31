@@ -318,6 +318,8 @@ An `inlet` holds `initial` (default `0`), `times` (default `[]`), `values` (defa
 
 A `coating` requires positive `density` (amount per µm³), positive `halfDensity` (amount per µm² at half activity) and cell `adsorption`. The nonnegative `decayRate` applies to all three pools. The nonnegative `viscosityCoefficient` multiplies mobile concentration to give the fractional rise in viscosity. Both default to zero.
 
+Experimental CPU runs may instead set `relativeViscosity` to an [expression](#expressions). It is mutually exclusive with `viscosityCoefficient`. Within this expression only, the sole allowed input is the enclosing signal, read as its mobile concentration in µM of polymer chains. The grid holds chains per µm³, so the evaluator divides by 602.214076. The result multiplies solvent viscosity and MUST equal one at zero concentration and be finite and at least one wherever evaluated. One EPS signal may affect viscosity. This requires shallow flow. See [EPS viscosity](../../docs/engine/eps-viscosity.md) for units and calibration.
+
 Each adsorption rule requires `bindingRate` (µm per unit time), `releaseRate` (per unit time) and `saturationDensity` (amount per µm²). Rates are nonnegative and saturation density is positive. State `wallAdsorption` and `wallAdhesion` together. State `cellAdhesion` together with `partners`, either `sameCoating` (both cells need this coating) or `anyCell` (one suffices). Both adhesion rules use the surface adhesion link parameters and require positive strength and mechanics. These rules do not enable experimental execution by themselves.
 
 ### Reservoirs

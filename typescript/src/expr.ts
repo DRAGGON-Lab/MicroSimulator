@@ -174,7 +174,15 @@ export class Signal extends Expr {
   }
 
   withViscosity(coefficient: number): Signal {
-    return this.#withMaterial({ viscosityCoefficient: coefficient });
+    const result = this.#withMaterial({ viscosityCoefficient: coefficient });
+    delete result.coating?.relativeViscosity;
+    return result;
+  }
+
+  withRelativeViscosity(ratio: ExprLike): Signal {
+    const result = this.#withMaterial({ relativeViscosity: tree(ratio) });
+    delete result.coating?.viscosityCoefficient;
+    return result;
   }
 
   withWallAdhesion(adhesion: Adhesion, adsorption: Adsorption): Signal {

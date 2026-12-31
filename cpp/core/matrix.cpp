@@ -7,6 +7,7 @@
 
 #include "core/flow_grid.hpp"
 #include "core/json_reader.hpp"
+#include "core/rate_interpreter.hpp"
 #include "microsimulator/checkpoint_file.hpp"
 
 namespace microsimulator::detail {
@@ -75,9 +76,26 @@ void MatrixState::configure(const ModelDefinition& definition, Backend backend, 
             std::isfinite(1.f / a.stiffness)))
         throw ModelError("EPS bonds need finite positive strength and stiffness");
     }
-    if (c.viscosity_coefficient > 0) {
+    if (c.viscosity_coefficient > 0 || c.relative_viscosity) {
       if (viscous) throw ModelError("only one EPS viscosity law is supported");
       viscous = i;
+      viscosity_coefficient_ = c.viscosity_coefficient;
+      if (c.relative_viscosity) {
+        if (c.viscosity_coefficient != 0) throw ModelError("choose only one EPS viscosity law");
+        SymbolTable symbols;
+        symbols.signals.push_back(signal.name);
+        ExprCompiler compiler(symbols);
+        (void)compiler.add(c.relative_viscosity->ratio);
+        viscosity_program_ = compiler.take_instructions();
+        for (const auto& instruction : viscosity_program_) {
+          const auto op = instruction.operation;
+          if (rate_operand_count(op) == 0 && op != RateOp::constant && op != RateOp::signal)
+            throw ModelError("EPS viscosity can only read its own mobile concentration");
+        }
+        viscosity_workspace_.resize(viscosity_program_.size());
+        if (viscosity_increase(0) != 0)
+          throw ModelError("relative EPS viscosity must equal one at zero concentration");
+      }
     }
     if (c.cell) {
       const auto& a = *c.cell;
@@ -92,6 +110,21 @@ void MatrixState::configure(const ModelDefinition& definition, Backend backend, 
     }
     pools.emplace(i, MatrixPool{signal.name, c, {}, {}});
   }
+}
+
+float MatrixState::viscosity_increase(float concentration) {
+  if (viscosity_program_.empty()) return viscosity_coefficient_ * concentration;
+  // One µM corresponds to 10^-6 mol/L × 10^-15 L/µm³ × Avogadro's constant.
+  const float micromolar = concentration / 602.214076F;
+  const RateInputs inputs{{}, {&micromolar, 1}, {}, {}, {}};
+  for (std::size_t i = 0; i < viscosity_program_.size(); ++i)
+    viscosity_workspace_[i] =
+        evaluate_rate_instruction(viscosity_program_[i], viscosity_workspace_, inputs);
+  const auto ratio = viscosity_workspace_.back();
+  if (!(ratio >= 1 && std::isfinite(ratio)))
+    throw ModelError("relative EPS viscosity must be finite and at least one at " +
+                     std::to_string(micromolar) + " µM (check the law's concentration range)");
+  return ratio - 1;
 }
 
 void MatrixState::locate_faces(const SignalGridSpec& grid, std::span<const FlowPort> ports) {

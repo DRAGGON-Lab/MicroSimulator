@@ -686,7 +686,12 @@ class Reader {
       const keys = signalArguments[verb] ?? [];
       const named = new Map(
         items.map((item, index) => [
-          item.name ?? (index === 0 ? "adhesion" : undefined),
+          item.name ??
+            (index === 0
+              ? verb === "with_relative_viscosity"
+                ? "ratio"
+                : "adhesion"
+              : undefined),
           item,
         ]),
       );

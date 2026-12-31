@@ -343,3 +343,15 @@ def test_eps_media_survive_schema_and_engine_roundtrip(tmp_path: Path) -> None:
         assert not _valid(schema, {k: v for k, v in coating.items() if k != key})
     assert not _valid(schema, {**coating, "partners": "unknown"})
     assert not _valid(schema, {**coating, "typo": 1})
+
+    law = ms.viscosity.xanthan_jaafar_dilute(ms.Expr(ms.Signal("EPS"))).to_json()
+    assert not _valid(schema, {**coating, "relativeViscosity": law})
+    document = cast(Json, model.definition)
+    eps = next(m for m in document["spec"]["environment"]["media"] if m["signal"] == "EPS")
+    del eps["coating"]["viscosityCoefficient"]
+    eps["coating"]["relativeViscosity"] = law
+    assert _schema_errors(document) == []
+    assert ms.normalize_document(ms.compact_document(document)) == document
+    nonlinear = ms.Model.from_definition(document, ms.cpu(experimental_eps=True))
+    nonlinear.run(steps=5, dt=0.02)
+    assert nonlinear.matrix_state(ms.Signal("EPS"))["mobile_amount"] > 0

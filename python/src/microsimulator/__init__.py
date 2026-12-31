@@ -9,6 +9,7 @@ if os.name == "nt" and (cuda_path := os.environ.get("CUDA_PATH")):
     if _cuda_dll_directory.is_dir():
         _cuda_dll_handle = os.add_dll_directory(str(_cuda_dll_directory))
 
+from . import viscosity
 from ._core import (  # pyright: ignore[reportMissingModuleSource]
     API_VERSION,
     MAX_SCENE_CHANNELS,
@@ -255,6 +256,7 @@ __all__ = [
     "set_cpu_thread_count",
     "uniform",
     "validate_document",
+    "viscosity",
     "when",
     "write_document",
 ]

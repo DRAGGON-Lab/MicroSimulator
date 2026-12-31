@@ -70,6 +70,31 @@ describe("a model as source text", () => {
     },
   );
 
+  it("retains a local EPS viscosity expression through all source languages", () => {
+    const base = fixture("examples", "colony.model.json") as unknown as Model;
+    const text = readFileSync(
+      new URL("../../examples/microfluidic_trap_eps.py", import.meta.url),
+      "utf8",
+    ).replace(
+      "with_viscosity(coefficient=0.5)",
+      'with_relative_viscosity(ms.exp(ms.Signal("EPS") * 0.25))',
+    );
+    const model = documentFrom(text, "python", base);
+    const coating = model.spec?.environment?.media?.find(
+      (m) => m.signal === "EPS",
+    )?.coating;
+    expect(coating?.relativeViscosity).toBeDefined();
+    expect(coating?.viscosityCoefficient).toBeUndefined();
+    expect(sameDocument(run(sourceOf(model, "typescript")), model)).toBe(true);
+    for (const language of sourceLanguages) {
+      const source = sourceOf(model, language);
+      expect(
+        sameDocument(documentFrom(source, language, base), model),
+        language,
+      ).toBe(true);
+    }
+  });
+
   it("reads the Python adhesion trap directly in the app", () => {
     const text = readFileSync(
       new URL("../../examples/microfluidic_trap_adhesion.py", import.meta.url),

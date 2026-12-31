@@ -289,6 +289,7 @@ export const enums: Record<string, string[]> = {
 export const signalArguments: Record<string, string[]> = {
   with_coating: ["density", "half_density", "decay_rate", "adsorption"],
   with_viscosity: ["coefficient"],
+  with_relative_viscosity: ["ratio"],
   with_wall_adhesion: ["adhesion", "adsorption"],
   with_cell_adhesion: ["adhesion", "partners"],
 };
@@ -338,6 +339,7 @@ export const verbs: Record<string, Record<string, Signature>> = {
   signal: {
     with_coating: fn(["num", "num", "num", { record: "adsorption" }], "signal"),
     with_viscosity: fn(["num"], "signal"),
+    with_relative_viscosity: fn(["expr"], "signal"),
     with_wall_adhesion: fn(
       [{ record: "adhesion" }, { record: "adsorption" }],
       "signal",
@@ -516,6 +518,7 @@ export function programOf(document: documents.Model | documents.Run): Program {
           decayRate,
           adsorption,
           viscosityCoefficient,
+          relativeViscosity,
           wallAdhesion,
           wallAdsorption,
           cellAdhesion,
@@ -531,6 +534,16 @@ export function programOf(document: documents.Model | documents.Run): Program {
         );
         if (viscosityCoefficient !== undefined)
           node = verb(node, "with_viscosity", num(viscosityCoefficient));
+        if (relativeViscosity !== undefined) {
+          // The local input names the signal being built. Refer to its bare
+          // symbol without expanding the coating recursively.
+          symbols.set(key, call("signal", str(name)));
+          node = verb(
+            node,
+            "with_relative_viscosity",
+            expression(relativeViscosity),
+          );
+        }
         if (wallAdhesion && wallAdsorption)
           node = verb(
             node,

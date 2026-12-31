@@ -14,6 +14,8 @@ The engine does not check the divergence of a field. A divergence-free field con
 
 ## Shallow flow
 
+Experimental CPU models can use [mobile EPS concentration to change local viscosity](eps-viscosity.md). The same function scales the shallow wall resistance and the viscosity used for cell drag.
+
 The shallow solver treats the device as a thin gap of varying height and solves for a pressure alone. For the gap height $H(x, y)$ above each point of the floor and a mobility $m$ that depends on it, the velocity $\mathbf{u}$ and pressure $p$ satisfy
 
 $$

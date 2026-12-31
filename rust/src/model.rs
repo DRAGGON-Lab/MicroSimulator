@@ -266,7 +266,17 @@ impl Signal {
 
     /// Relative viscosity increase per unit mobile concentration.
     pub fn with_viscosity(mut self, coefficient: f64) -> Self {
-        self.coating.get_or_insert_default().viscosity_coefficient = Some(coefficient);
+        let material = self.coating.get_or_insert_default();
+        material.relative_viscosity = None;
+        material.viscosity_coefficient = Some(coefficient);
+        self
+    }
+
+    /// Relative viscosity as a function of this signal's mobile concentration in µM.
+    pub fn with_relative_viscosity(mut self, ratio: impl Into<Expr>) -> Self {
+        let material = self.coating.get_or_insert_default();
+        material.viscosity_coefficient = None;
+        material.relative_viscosity = Some(ratio.into().0);
         self
     }
 

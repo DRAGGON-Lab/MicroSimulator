@@ -45,55 +45,7 @@ struct Adsorption {
   bool operator==(const Adsorption&) const = default;
 };
 
-struct Coating {
-  float density{}, half_density{}, decay_rate{};
-  Adsorption adsorption;
-  float viscosity_coefficient{};
-  std::optional<Adsorption> wall_adsorption;
-  std::optional<Adhesion> wall, cell;
-  MatrixPartners partners{MatrixPartners::same_coating};
-  bool operator==(const Coating&) const = default;
-};
-
-// A dissolved chemical carried by the medium around the cells.
-struct Signal {
-  std::string name;
-  std::optional<Coating> coating{};
-
-  [[nodiscard]] Signal with_coating(float density, float half_density, float decay_rate,
-                                    Adsorption adsorption) const {
-    Signal copy = *this;
-    auto& material = copy.coating ? *copy.coating : copy.coating.emplace();
-    material.density = density;
-    material.half_density = half_density;
-    material.decay_rate = decay_rate;
-    material.adsorption = adsorption;
-    return copy;
-  }
-  [[nodiscard]] Signal with_viscosity(float coefficient) const {
-    Signal copy = *this;
-    copy.material().viscosity_coefficient = coefficient;
-    return copy;
-  }
-  [[nodiscard]] Signal with_wall_adhesion(Adhesion links, Adsorption adsorption) const {
-    Signal copy = *this;
-    copy.material().wall = links;
-    copy.material().wall_adsorption = adsorption;
-    return copy;
-  }
-  [[nodiscard]] Signal with_cell_adhesion(Adhesion links, MatrixPartners partners) const {
-    Signal copy = *this;
-    copy.material().cell = links;
-    copy.material().partners = partners;
-    return copy;
-  }
-
- private:
-  Coating& material() {
-    if (!coating) throw ModelError("define a coating before its interactions");
-    return *coating;
-  }
-};
+struct Signal;
 
 // A homophilic protein. The model supplies the seed for the link draws.
 struct CellAdhesion {
@@ -202,6 +154,70 @@ class Expr {
   explicit Expr(std::shared_ptr<const detail::ExprNode> node);
 
   std::shared_ptr<const detail::ExprNode> node_;
+};
+
+// The local signal in this expression represents mobile polymer chains in µM.
+struct RelativeViscosity {
+  Expr ratio;
+  bool operator==(const RelativeViscosity& other) const;
+};
+
+struct Coating {
+  float density{}, half_density{}, decay_rate{};
+  Adsorption adsorption;
+  float viscosity_coefficient{};
+  std::optional<RelativeViscosity> relative_viscosity;
+  std::optional<Adsorption> wall_adsorption;
+  std::optional<Adhesion> wall, cell;
+  MatrixPartners partners{MatrixPartners::same_coating};
+  bool operator==(const Coating&) const = default;
+};
+
+// A dissolved chemical carried by the medium around the cells.
+struct Signal {
+  std::string name;
+  std::optional<Coating> coating{};
+
+  [[nodiscard]] Signal with_coating(float density, float half_density, float decay_rate,
+                                    Adsorption adsorption) const {
+    Signal copy = *this;
+    auto& material = copy.coating ? *copy.coating : copy.coating.emplace();
+    material.density = density;
+    material.half_density = half_density;
+    material.decay_rate = decay_rate;
+    material.adsorption = adsorption;
+    return copy;
+  }
+  [[nodiscard]] Signal with_viscosity(float coefficient) const {
+    Signal copy = *this;
+    copy.material().relative_viscosity.reset();
+    copy.material().viscosity_coefficient = coefficient;
+    return copy;
+  }
+  [[nodiscard]] Signal with_relative_viscosity(Expr ratio) const {
+    Signal copy = *this;
+    copy.material().viscosity_coefficient = 0;
+    copy.material().relative_viscosity = RelativeViscosity{std::move(ratio)};
+    return copy;
+  }
+  [[nodiscard]] Signal with_wall_adhesion(Adhesion links, Adsorption adsorption) const {
+    Signal copy = *this;
+    copy.material().wall = links;
+    copy.material().wall_adsorption = adsorption;
+    return copy;
+  }
+  [[nodiscard]] Signal with_cell_adhesion(Adhesion links, MatrixPartners partners) const {
+    Signal copy = *this;
+    copy.material().cell = links;
+    copy.material().partners = partners;
+    return copy;
+  }
+
+ private:
+  Coating& material() {
+    if (!coating) throw ModelError("define a coating before its interactions");
+    return *coating;
+  }
 };
 
 namespace detail {

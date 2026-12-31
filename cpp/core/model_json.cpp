@@ -1104,7 +1104,10 @@ JsonValue coating_json(const Coating& c) {
   out.put("halfDensity", number(c.half_density));
   out.put("decayRate", number(c.decay_rate));
   out.put("adsorption", adsorption_json(c.adsorption));
-  out.put("viscosityCoefficient", number(c.viscosity_coefficient));
+  if (c.relative_viscosity)
+    out.put("relativeViscosity", expression_to_json(c.relative_viscosity->ratio));
+  else
+    out.put("viscosityCoefficient", number(c.viscosity_coefficient));
   if (c.wall_adsorption) out.put("wallAdsorption", adsorption_json(*c.wall_adsorption));
   if (c.wall) out.put("wallAdhesion", links_json(*c.wall));
   if (c.cell) {
@@ -1120,7 +1123,13 @@ Coating decode_coating(const JsonValue& value, const JsonPath& path) {
   c.density = expect_float(r.require("density"), r.at("density"));
   c.half_density = expect_float(r.require("halfDensity"), r.at("halfDensity"));
   read_real(r, "decayRate", c.decay_rate);
-  read_real(r, "viscosityCoefficient", c.viscosity_coefficient);
+  if (const auto* ratio = r.find("relativeViscosity")) {
+    if (r.find("viscosityCoefficient"))
+      fail(r.at("relativeViscosity"), "choose only one EPS viscosity law");
+    c.relative_viscosity = RelativeViscosity{decode_expr(*ratio, r.at("relativeViscosity"))};
+  } else {
+    read_real(r, "viscosityCoefficient", c.viscosity_coefficient);
+  }
   c.adsorption = decode_adsorption(r.require("adsorption"), r.at("adsorption"));
   if (const auto* a = r.find("wallAdsorption"))
     c.wall_adsorption = decode_adsorption(*a, r.at("wallAdsorption"));

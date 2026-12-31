@@ -6,7 +6,7 @@
 #include <vector>
 
 #include "core/parallel.hpp"
-#include "cpu/rate_interpreter.hpp"
+#include "core/rate_interpreter.hpp"
 #include "microsimulator/cell_rules.hpp"
 #include "microsimulator/signals.hpp"
 #include "microsimulator/world_state.hpp"

@@ -46,6 +46,13 @@ class MatrixState {
   std::map<std::size_t, MatrixPool> pools;
   std::vector<MatrixFace> faces;
   std::optional<std::size_t> viscous;
+  // Fractional rise above solvent viscosity for both flow and cell drag.
+  [[nodiscard]] float viscosity_increase(float concentration);
+
+ private:
+  float viscosity_coefficient_{};
+  std::vector<RateInstruction> viscosity_program_;
+  std::vector<float> viscosity_workspace_;
 };
 
 }  // namespace microsimulator::detail

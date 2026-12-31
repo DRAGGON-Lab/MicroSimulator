@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, cast
 
@@ -170,30 +171,35 @@ def test_basal_wall_and_eps_links_resume(tmp_path: Path) -> None:
     assert model.cell_bonds()[0].count == replay.cell_bonds()[0].count
 
 
+def uniform_flow(
+    eps: ms.Signal, level: float, fixed_speed: bool = True
+) -> tuple[float, float, float]:
+    port = ms.Port(speed=1) if fixed_speed else ms.Port(pressure=0.0001)
+    device = (
+        ms.Layout(
+            boxes=[((0, 0, 0), (10, 20, 2))],
+            size=(10, 20),
+            ports=[port, ms.Port(side=ms.GridFace.Y_UPPER)],
+        )
+        .carrying(eps, ms.Medium(diffusion=0.1, initial=level, inlet=level, outlet=level))
+        .resolved_at((1, 1, 1))
+    )
+    model = (
+        ms.Model.builder("flow")
+        .on(CPU)
+        .time_unit("s")
+        .inside(device)
+        .inoculate(ms.Strain("fixed"), [ms.Founder(position=(5, 10, 1), fixed=True)])
+        .build()
+    )
+    model.step(0.01)
+    inlet = model.last_step.ports[0]
+    return inlet.pressure, inlet.flux, model.last_step.fluid_force.y
+
+
 def test_uniform_viscosity_changes_flow_and_drag() -> None:
     def run(coefficient: float, fixed_speed: bool) -> tuple[float, float, float]:
-        eps = polymer().with_viscosity(coefficient=coefficient)
-        port = ms.Port(speed=1) if fixed_speed else ms.Port(pressure=0.0001)
-        device = (
-            ms.Layout(
-                boxes=[((0, 0, 0), (10, 20, 2))],
-                size=(10, 20),
-                ports=[port, ms.Port(side=ms.GridFace.Y_UPPER)],
-            )
-            .carrying(eps, ms.Medium(diffusion=0.1, initial=1, inlet=1, outlet=1))
-            .resolved_at((1, 1, 1))
-        )
-        model = (
-            ms.Model.builder("flow")
-            .on(CPU)
-            .time_unit("s")
-            .inside(device)
-            .inoculate(ms.Strain("fixed"), [ms.Founder(position=(5, 10, 1), fixed=True)])
-            .build()
-        )
-        model.step(0.01)
-        inlet = model.last_step.ports[0]
-        return inlet.pressure, inlet.flux, model.last_step.fluid_force.y
+        return uniform_flow(polymer().with_viscosity(coefficient=coefficient), 1, fixed_speed)
 
     pressure, _, force = run(0, True)
     thicker, _, drag = run(1, True)
@@ -201,6 +207,93 @@ def test_uniform_viscosity_changes_flow_and_drag() -> None:
     assert math.isclose(thicker / pressure, 2, rel_tol=0.002)
     assert math.isclose(drag / force, 2, rel_tol=0.002)
     assert math.isclose(run(1, False)[1] / run(0, False)[1], 0.5, rel_tol=0.002)
+
+
+def test_viscosity_converts_molecules_to_micromolar_once_and_preserves_transport() -> None:
+    calls = 0
+
+    def law(c: ms.Expr) -> ms.Expr:
+        nonlocal calls
+        calls += 1
+        return 1 + 4 * c * c
+
+    eps = polymer().with_viscosity(law)
+    # 301.107038 chains per µm³ = 0.5 µM. Both flow and drag should double.
+    level = 301.107038
+    normal = uniform_flow(polymer(), level)
+    thick = uniform_flow(eps, level)
+    assert math.isclose(thick[0] / normal[0], 2, rel_tol=0.002)
+    assert math.isclose(thick[2] / normal[2], 2, rel_tol=0.002)
+    flux = uniform_flow(eps, level, False)[1]
+    assert math.isclose(flux / uniform_flow(polymer(), level, False)[1], 0.5, rel_tol=0.002)
+    amount = pair(eps, initial=level).matrix_state(eps)["mobile_amount"]
+    assert math.isclose(amount, 200 * level, rel_tol=1e-6)
+    assert calls == 1
+
+
+@pytest.mark.parametrize(
+    ("law", "um", "ratio"),
+    [
+        (ms.viscosity.xanthan_jaafar_dilute, 0, 1),
+        (ms.viscosity.xanthan_jaafar_dilute, 0.5, 20.67529),
+        (ms.viscosity.xanthan_jaafar_dilute, 1, 273.8485),
+        (ms.viscosity.xanthan_mrokowska, 0.5, 375.57446),
+        # Interior reference points from SciPy PchipInterpolator on log ratios.
+        (ms.viscosity.xanthan_jaafar, 0.05, 1.15580114),
+        (ms.viscosity.xanthan_jaafar, 0.35, 8.70908033),
+        (ms.viscosity.xanthan_jaafar, 6, 1207383.18),
+        (ms.viscosity.xanthan_jaafar, 0.5, 19.7),
+        (ms.viscosity.xanthan_jaafar, 1, 225),
+        (ms.viscosity.xanthan_jaafar, 7.5, 1550000),
+        (ms.viscosity.interpolate(math.exp, [0, 0.5, 1]), 0.25, math.exp(0.25)),
+    ],
+)
+def test_molar_viscosity_presets(
+    law: Callable[[ms.Expr], ms.Expr], um: float, ratio: float
+) -> None:
+    pressure = uniform_flow(polymer(), 0)[0]
+    eps = polymer().with_viscosity(law)
+    actual = uniform_flow(eps, um * ms.viscosity.MOLECULES_PER_UM3_PER_MICROMOLAR)[0]
+    assert math.isclose(actual / pressure, ratio, rel_tol=0.002)
+
+
+def test_viscosity_document_and_checkpoint(tmp_path: Path) -> None:
+    eps = polymer().with_viscosity(ms.viscosity.xanthan_jaafar)
+    model = pair(eps, initial=10)
+    document = model.definition
+    coating = cast(Any, document)["spec"]["environment"]["media"][0]["coating"]
+    assert "relativeViscosity" in coating and "viscosityCoefficient" not in coating
+    assert ms.Model.from_definition(document, CPU).definition == document
+    model.step(0.01)
+    path = tmp_path / "viscous.json"
+    model.save(path)
+    restored = ms.Model.load(path, CPU)
+    assert restored.definition == document
+    for m in (model, restored):
+        m.step(0.01)
+    assert model.matrix_state(eps) == restored.matrix_state(eps)
+    coating["viscosityCoefficient"] = 1
+    with pytest.raises(ValueError, match="one EPS viscosity"):
+        ms.Model.from_definition(document, CPU)
+
+
+def test_viscosity_law_rejects_invalid_inputs_and_outputs() -> None:
+    with pytest.raises(ValueError, match="zero concentration"):
+        pair(polymer().with_viscosity(lambda c: 2 + c))
+    with pytest.raises(ValueError, match="mobile concentration"):
+        pair(polymer().with_viscosity(lambda c: 1 + c * ms.cell.volume))
+    with pytest.raises(ValueError, match="other"):
+        pair(polymer().with_viscosity(lambda c: 1 + c * ms.Signal("other")))
+    with pytest.raises(ValueError, match="at least one"):
+        uniform_flow(polymer().with_viscosity(lambda c: 1 - c), 10)
+    with pytest.raises(ValueError, match="finite"):
+        uniform_flow(polymer().with_viscosity(lambda c: ms.exp(c)), 60222)
+    with pytest.raises(ValueError, match="range"):
+        uniform_flow(polymer().with_viscosity(ms.viscosity.xanthan_jaafar_dilute), 610)
+    with pytest.raises(ValueError, match="increasing"):
+        ms.viscosity.interpolate(math.exp, [0, 1, 1])
+    with pytest.raises(ValueError, match="relative viscosity"):
+        ms.viscosity.interpolate(lambda c: 1 - c, [0, 1])
 
 
 def test_local_opt_in_and_roundtrip() -> None:
@@ -400,10 +493,15 @@ def test_eps_bonds_rupture_under_flow() -> None:
     assert released.positions()[1, 1] > held.positions()[1, 1] + 1
 
 
-def test_lateral_viscosity_gradient_redirects_flow() -> None:
+@pytest.mark.parametrize("nonlinear", [False, True])
+def test_lateral_viscosity_gradient_redirects_flow(nonlinear: bool) -> None:
     from engine import simulation_of
 
-    eps = polymer().with_viscosity(coefficient=1)
+    eps = (
+        polymer().with_viscosity(lambda c: 1 + c**2)
+        if nonlinear
+        else polymer().with_viscosity(coefficient=1)
+    )
     device = (
         ms.Layout(
             boxes=[((0, 0, 0), (10, 20, 2))],
@@ -423,7 +521,7 @@ def test_lateral_viscosity_gradient_redirects_flow() -> None:
     )
     sim = simulation_of(model)
     field = model.field(eps).copy()
-    field[1:6, :, 1:3] = 1
+    field[1:6, :, 1:3] = 602.214076 if nonlinear else 1
     sim.set_signal_levels(field.ravel().tolist())
     model.step(0.0001)
     saved = sim._checkpoint().signal_grid  # pyright: ignore[reportPrivateUsage]

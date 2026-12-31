@@ -1347,6 +1347,10 @@
         "adsorption": {
           "$ref": "#/$defs/adsorption"
         },
+        "relativeViscosity": {
+          "description": "Experimental CPU runs only. Viscosity divided by solvent viscosity. The only input is this signal's mobile chain concentration in µM.",
+          "$ref": "#/$defs/expression"
+        },
         "viscosityCoefficient": {
           "description": "Relative viscosity increase per unit mobile concentration.",
           "$ref": "#/$defs/real",
@@ -1375,6 +1379,12 @@
         "halfDensity",
         "adsorption"
       ],
+      "not": {
+        "required": [
+          "viscosityCoefficient",
+          "relativeViscosity"
+        ]
+      },
       "dependentRequired": {
         "wallAdsorption": [
           "wallAdhesion"

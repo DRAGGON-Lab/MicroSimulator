@@ -614,6 +614,8 @@ export interface Coating {
    */
   decayRate?: number;
   adsorption: Adsorption;
+  /** Experimental CPU runs only. Viscosity divided by solvent viscosity. The only input is this signal's mobile chain concentration in µM. */
+  relativeViscosity?: Expression;
   /**
    * Relative viscosity increase per unit mobile concentration.
    * @default 0

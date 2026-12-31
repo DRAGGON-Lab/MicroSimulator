@@ -226,6 +226,11 @@ Expr decode_expression(const JsonValue& value, const JsonPath& path) {
 Expr::Expr(std::shared_ptr<const detail::ExprNode> node) : node_(std::move(node)) {
 }
 
+bool RelativeViscosity::operator==(const RelativeViscosity& other) const {
+  return ratio.identity() == other.ratio.identity() ||
+         expression_to_json(ratio) == expression_to_json(other.ratio);
+}
+
 Expr::Expr(const Signal& signal) : node_(make_node(RateOp::signal, 0.0F, signal.name)) {
 }
 

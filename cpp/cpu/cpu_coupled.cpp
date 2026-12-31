@@ -9,8 +9,8 @@
 #include <vector>
 
 #include "core/parallel.hpp"
+#include "core/rate_interpreter.hpp"
 #include "cpu/cpu_deposition.hpp"
-#include "cpu/rate_interpreter.hpp"
 #include "microsimulator/rate_plan.hpp"
 #include "microsimulator/signals.hpp"
 #include "microsimulator/world_state.hpp"

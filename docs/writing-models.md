@@ -178,6 +178,8 @@ model.count(recipient), model.count(donor), model.count(transconjugant)  # (0, 6
 
 A model with no `inside(...)` has no walls, and its cells grow in open space. [Plasmids and contacts](guides/plasmids-and-contacts.md) develops this model.
 
+For an experimental CPU model, a coated signal can also [set the viscosity of its surroundings](engine/eps-viscosity.md) from the mobile polymer concentration in µM.
+
 ## The verbs
 
 ### What a strain can do

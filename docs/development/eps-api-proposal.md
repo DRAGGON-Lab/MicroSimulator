@@ -196,11 +196,13 @@ At division use the actual daughter biomass fraction $f$ and assign $B_1=fB$, $B
 ## 2. Fluid feedback
 
 $$
-\mu(c)=\mu_0(1+\alpha c),\qquad
+\mu(c)=\mu_0 R(c),\qquad
 \bar{\mathbf u}=-\frac{b^2}{12\mu(c)}\nabla p
 $$
 
-$\mu_0$ is `Fluid.viscosity` in Pa·s. $\alpha$ is `coefficient` in µm³/M. The first equation is the leading dilute term of the [Huggins relation](https://goldbook.iupac.org/terms/view/H02869). [Wyatt & Liberatore](https://doi.org/10.1002/app.31093) show when concentration and shear can make that approximation inadequate. [Alves et al.](https://doi.org/10.1016/j.carbpol.2010.03.048) measured changes in culture viscosity during polymer production.
+$\mu_0$ is `Fluid.viscosity` in Pa·s. The linear option `with_viscosity(coefficient=...)` sets $R(c)=1+\alpha c$ with $\alpha$ in µm³ per unit of material. This is the leading dilute term of the [Huggins relation](https://goldbook.iupac.org/terms/view/H02869). [Wyatt & Liberatore](https://doi.org/10.1002/app.31093) show when concentration and shear can make that approximation inadequate. [Alves et al.](https://doi.org/10.1016/j.carbpol.2010.03.048) measured changes in culture viscosity during polymer production.
+
+For a function such as `with_viscosity(ms.viscosity.xanthan_jaafar_dilute)`, count polymer chains as the amount unit. The CPU passes $c/602.214076$ in µM to the function, which returns the relative viscosity $R$. Use the [viscosity guide](../engine/eps-viscosity.md) for the custom API, measured xanthan data, molar mass assumptions and calibration limits. The example above keeps its original linear coefficient and units.
 
 The second equation is the [Hele–Shaw limit](https://doi.org/10.1140/epje/s10189-023-00390-8) for a local gap $b$ with no additional forcing. It is the baseline for the [shallow solver](../../cpp/core/flow_depth_system.hpp). Use the local viscosity in the mobility alongside existing cell drag. At prescribed flow, doubling uniform viscosity doubles the required pressure difference. At fixed pressure, flow halves. The CPU supports variable viscosity in shallow flow. It rejects resolved flow with this option because that solver would also need local stress divergence and wall shear. A final pressure rescaling cannot redirect flow through regions with different resistance.
 
@@ -256,8 +258,8 @@ This rule keeps activity between zero and one. It preserves the clean-wall respo
 
 - [Surface exchange](../../cpp/core/matrix.cpp) samples the mobile field at the start of a rate step. It integrates opposing adsorption and release rates at frozen concentration and limits competing withdrawals together. Positive production is integrated at constant rate over the step with first-order release and decay. Freshly released material can adsorb in the next step. This split requires step refinement for rapid exchange.
 - Wall storage follows the signal lattice's solid faces, including the floor and ceiling. Represent internal walls on the signal lattice. Independent mechanical constraints that do not block signals have no separate deposition surface. Pole contacts use the dominant face normal.
-- The CPU supports one viscosity law per model, on shallow flow. The extra solvent-normalized wall resistance is $12\alpha c/b^2$. Cell drag samples the local viscosity. Viscosity-driven flow refreshes every step by default, or on the model's feedback cadence when configured.
-- The example values illustrate the equations. No polymer-specific calibration or experimental validation is claimed. GPU support and Lean coverage remain future work.
+- The CPU supports one viscosity law per model, on shallow flow. The extra solvent-normalized wall resistance is $12[R(c)-1]/b^2$. Cell drag samples the local viscosity. Viscosity-driven flow refreshes every step by default, or on the model's feedback cadence when configured.
+- The example rates are illustrative. The xanthan presets fit published zero-shear plateaus. Their transfer to secreted EPS under flow still needs validation. GPU support and Lean coverage remain future work.
 
 ### Trail refinement check
 
