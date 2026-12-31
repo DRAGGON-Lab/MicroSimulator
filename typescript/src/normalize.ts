@@ -127,9 +127,9 @@ function kindOf(document: JsonValue): "Model" | "Run" {
 }
 
 /**
- * The normalized form of a document: every member that has a default written
- * out, every member with no value left out, and every real rounded to
- * binary32. Two documents with the same normalized form state the same model.
+ * The normalized form of a document has every applicable default written out,
+ * every member with no value left out, and every real rounded to binary32.
+ * Two documents with the same normalized form state the same model.
  *
  * Throws a `DocumentError` naming the member at fault when the document does
  * not have the form the specification gives it. Rules that span members are
