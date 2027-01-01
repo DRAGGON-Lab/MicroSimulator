@@ -285,12 +285,14 @@ export const enums: Record<string, string[]> = {
   subject: ["Model", "Strain", "Signal", "Species", "Property"],
 };
 
-// Keyword-only arguments of the Python Signal methods. Adhesion itself can be positional.
+// Parameter names in the order used by the Python Signal methods.
 export const signalArguments: Record<string, string[]> = {
   with_coating: ["density", "half_density", "decay_rate", "adsorption"],
+  with_coating_reach: [],
+  with_aggregation: ["shedding_thickness", "shedding_fraction"],
   with_viscosity: ["coefficient"],
   with_relative_viscosity: ["ratio"],
-  with_wall_adhesion: ["adhesion", "adsorption"],
+  with_wall_adhesion: ["adhesion", "adsorption", "deposition_rate"],
   with_cell_adhesion: ["adhesion", "partners"],
 };
 
@@ -338,11 +340,15 @@ const jitter: Type = { enum: "jitter" };
 export const verbs: Record<string, Record<string, Signature>> = {
   signal: {
     with_coating: fn(["num", "num", "num", { record: "adsorption" }], "signal"),
+    with_coating_reach: fn([], "signal"),
+    with_deposition: fn(["num"], "signal"),
+    with_aggregation: fn(["num", "num"], "signal"),
     with_viscosity: fn(["num"], "signal"),
     with_relative_viscosity: fn(["expr"], "signal"),
     with_wall_adhesion: fn(
-      [{ record: "adhesion" }, { record: "adsorption" }],
+      [{ record: "adhesion" }, { record: "adsorption" }, "num"],
       "signal",
+      2,
     ),
     with_cell_adhesion: fn(
       [{ record: "adhesion" }, { enum: "matrix_partners" }],
@@ -550,6 +556,20 @@ export function programOf(document: documents.Model | documents.Run): Program {
             "with_wall_adhesion",
             record("adhesion", { ...wallAdhesion }),
             record("adsorption", { ...wallAdsorption }),
+            ...(coating.depositionRate === undefined
+              ? []
+              : [num(coating.depositionRate)]),
+          );
+        if (coating.coatingReach) node = verb(node, "with_coating_reach");
+        if (
+          coating.sheddingThickness !== undefined &&
+          coating.sheddingFraction !== undefined
+        )
+          node = verb(
+            node,
+            "with_aggregation",
+            num(coating.sheddingThickness),
+            num(coating.sheddingFraction),
           );
         if (cellAdhesion && partners)
           node = verb(

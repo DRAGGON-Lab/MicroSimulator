@@ -292,6 +292,14 @@ ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsParamet
       state_.set_link_tensions(result.link_tensions);
       float reach = adhesion.reach;
       for (const auto& wall : dynamics->wall_materials) reach = std::max(reach, wall.reach);
+      if (matrix) {
+        for (const auto& [index, pool] : matrix->pools) {
+          if (!pool.rule.wall || !pool.rule.coating_reach) continue;
+          for (std::size_t i = 0; i < state_.size(); ++i)
+            reach = std::max(reach,
+                             pool.rule.wall->reach + pool.extension(state_, static_cast<Slot>(i)));
+        }
+      }
       const ConstraintContactParameters within_reach{.activation_margin = reach};
       detail::advance_links(state_,
                             detail::find_external_contacts(backend_->contact_step_device(), state_,

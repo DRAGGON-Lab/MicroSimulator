@@ -18,13 +18,28 @@ struct MatrixWeight {
 };
 using MatrixStencil = std::vector<MatrixWeight>;
 
+struct MatrixFragment {
+  Vec3 center;
+  double amount;
+  [[nodiscard]] double radius(double density) const;
+};
+
+struct MatrixAxis {
+  Vec3 first, second;
+};
+
 struct MatrixPool {
   std::string name;
   Coating rule;
   std::map<CellId, double> bound;
   std::vector<double> wall;
+  std::vector<MatrixFragment> fragments;
   [[nodiscard]] double amount(CellId id) const;
   [[nodiscard]] double activity(const WorldState& world, Slot slot) const;
+  [[nodiscard]] double thickness(const WorldState& world, Slot slot) const;
+  [[nodiscard]] float extension(const WorldState& world, Slot slot) const {
+    return rule.coating_reach ? static_cast<float>(thickness(world, slot)) : 0.f;
+  }
 };
 
 class MatrixState {
@@ -33,6 +48,10 @@ class MatrixState {
   void locate_faces(const SignalGridSpec& grid, std::span<const FlowPort> ports);
   void divide(CellId parent, CellId first, CellId second, double share);
   void remove(CellId id);
+  [[nodiscard]] std::vector<MatrixAxis> start_axes(const WorldState& world) const;
+  void transfer(const WorldState& world, const SignalGridSpec& grid, const ConstraintSet& walls,
+                std::span<const MatrixAxis> start, double dt, std::uint64_t seed,
+                std::uint64_t step);
   void exchange(const WorldState& world, SignalGrid& grid, std::span<const FluidContact> contacts,
                 std::span<const MatrixStencil> stencils, std::span<float> rates, float dt);
   [[nodiscard]] double wall_activity(std::size_t signal, const WorldState& world,

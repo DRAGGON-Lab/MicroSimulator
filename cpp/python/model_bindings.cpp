@@ -248,8 +248,11 @@ void bind_model(nb::module_& module) {
           "law"_a,
           "Build a relative viscosity expression once from mobile chain concentration in µM.")
       .def("with_relative_viscosity", &ms::Signal::with_relative_viscosity, "ratio"_a)
+      .def("with_coating_reach", &ms::Signal::with_coating_reach)
+      .def("with_aggregation", &ms::Signal::with_aggregation, "shedding_thickness"_a,
+           "shedding_fraction"_a)
       .def("with_wall_adhesion", &ms::Signal::with_wall_adhesion, "adhesion"_a, nb::kw_only(),
-           "adsorption"_a)
+           "adsorption"_a, "deposition_rate"_a = 0.f)
       .def("with_cell_adhesion", &ms::Signal::with_cell_adhesion, "adhesion"_a, nb::kw_only(),
            "partners"_a)
       .def("__repr__", [](const ms::Signal& self) { return "Signal('" + self.name + "')"; });

@@ -1,4 +1,6 @@
 # A moving source deposits EPS indirectly through the liquid and then leaves.
+# Run scripts/check_eps_trails.py for the contact-only, liquid-only and combined
+# controls using this chamber. The extra direct route uses deposition_rate.
 
 import microsimulator as ms
 

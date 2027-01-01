@@ -4,11 +4,13 @@
 
 ## Rationale and evidence
 
-A cell can carry polymer, leave some behind, and encounter material released by another cell. The questions here are how much polymer stays on the producer, how long a trail persists, and whether a later cell can attach. Tracking a single named EPS material in three places makes each question measurable.
+A cell can carry polymer, leave some behind, and encounter material released by another cell. The questions here are how much polymer stays on the producer, how long a trail persists, and whether a later cell can attach. One named EPS material owns the amounts in each state. See [EPS transfer and the closed-chamber check](../engine/eps-transfer.md) for the optional contact and fragment rules.
 
 **Production → cell coating ⇄ mobile EPS ⇄ wall deposit**
 
-- [Ma et al. (2009)](https://doi.org/10.1371/journal.ppat.1000354) visualized cell-associated Psl and material retained on a substrate after release. [Zhao et al. (2013)](https://www.nature.com/articles/nature12155) observed Psl trails that influenced subsequent cell traffic. These observations motivate a coating and a persistent wall record. Routing all deposition through the liquid is a testable simplification. The model has no direct contact printing or directed trail following.
+**Optional transfers from the coating → wall deposit or shed fragment**
+
+- [Ma et al. (2009)](https://doi.org/10.1371/journal.ppat.1000354) visualized cell-associated Psl and material retained on a substrate after release. [Zhao et al. (2013)](https://www.nature.com/articles/nature12155) observed Psl trails that influenced subsequent cell traffic. These observations motivate a coating and a persistent wall record. The default route goes through the liquid. An optional direct route deposits coating over a swept contact footprint. Trail following is not prescribed.
 - [Kreft and Wimpenny (2001)](https://pubmed.ncbi.nlm.nih.gov/11381959/) explored growth-dependent and growth-independent EPS production. The example uses biomass-proportional production so a cell can secrete while its volume stays constant. [Langmuir kinetics](https://pmc.ncbi.nlm.nih.gov/articles/PMC5324968/) motivate reversible uptake with finite surface capacity. Molecular adsorption transfers material. A mechanical bond carries load and transfers no material.
 - The leading dilute term of the [Huggins relation](https://goldbook.iupac.org/terms/view/H02869) motivates a local increase in solvent viscosity. [Bell (1978)](https://pubmed.ncbi.nlm.nih.gov/347575/) motivates force-sensitive bond dissociation. Both are approximations. The coverage response, partner rules, shared decay rate and combination of direct and trail capture are modeling choices. The example parameters have no polymer-specific experimental calibration.
 
@@ -62,7 +64,7 @@ The moving cell leaves the channel at the removal threshold. Its coat leaves wit
 | Question | Implementation |
 |---|---|
 | Who defines a material? | One named `Signal` carries the coating, adsorption, viscosity and adhesion rules. Strains set production. The device sets transport and solvent conditions. |
-| Where does EPS go? | Production enters a cell coating. Cells and walls exchange with the same mobile field. Wall deposits arise only through that field. No direct transfer from a cell to a wall. |
+| Where does EPS go? | Production enters a cell coating. Cells and walls exchange with the same mobile field. A coating may also deposit directly on a wall and shed fragments. |
 | What makes a cell compatible? | The bound surface density of the same polymer. A nonproducer can adsorb EPS. A producer can lose its coating. Lineage and expression flags play no part. |
 | How does it stick? | Use `ms.Adhesion` for stochastic multi-link attachment at both interfaces. Distinguish polymer transfer from mechanical bond formation. |
 | How does fluid respond? | Mobile concentration changes local viscosity, flow and drag. Preserve the existing growth law and core shape. There is no prescribed segregation, exclusion barrier or phase transition. |
@@ -70,6 +72,7 @@ The moving cell leaves the channel at the removal threshold. Its coat leaves wit
 
 ```text
 production → cell coating ⇄ mobile EPS ⇄ wall deposit
+             cell coating → wall deposit or shed fragment (optional)
                                ↕
                   transport and fluid feedback
 ```
@@ -150,7 +153,7 @@ $$
 | `Adsorption.binding_rate` | $k_a$ in µm/min. Multiplies the adjacent mobile concentration. |
 | `Adsorption.release_rate` | $k_r$ in 1/min. Returns bound material to the adjacent fluid. |
 | `Adsorption.saturation_density` | $\sigma_{\mathrm{sat}}$ in M/µm². The limit for adsorption only. Production or a smaller surface can raise density above it. Retain all excess and allow release. |
-| `with_coating(decay_rate=...)` | Common $k_d$ in 1/min for all three pools. It removes material. Release conserves it. |
+| `with_coating(decay_rate=...)` | Common $k_d$ in 1/min for every pool, including fragments. It removes material. Release conserves it. |
 | `Strain.secretes(eps, rate)` | Positive signed exchange enters the producing cell exactly once. $P_s=0$ for walls and nonproducers. Negative signed exchange draws from the mobile field as today. Account for consumption separately. |
 
 For cells, the [CPU rate step](../../cpp/cpu/cpu_coupled.cpp) uses [biomass deposition weights](../../cpp/cpu/cpu_deposition.cpp) for reversible exchange. The tent extends one cell diameter from the sampling point along each coordinate and includes only connected liquid. This is a finite footprint approximation to the coating. A point source reabsorbs too much polymer as grid spacing shrinks. The [signal transport](decisions/0028-limited-advection.md) then advances the mobile field. With $W_i$ a unit-integral stencil and $\mathbf n$ outward from the fluid, the exchange and transport equations in the absence of explicit consumption are
@@ -172,7 +175,7 @@ $$
 
 This accounts for diffusion from the voxel center to the wall. The CPU step freezes $f$ in the denominator during each exchange.
 
-**Conservation check.** Track $M=\sum_i B_i+\sum_v V_v c_v+\sum_w B_w$ using liquid volumes. Its change equals production plus inflow minus consumption, degradation, outflow and bound material removed with cells. For competing sinks, accumulate withdrawals per liquid site, limit them together by available amount and credit exactly the accepted transfers. A release must debit the surface by exactly the amount credited to liquid. Avoid order-dependent withdrawals and silent clipping.
+**Conservation check.** Track $M=\sum_i B_i+\sum_v V_v c_v+\sum_w B_w+\sum_p m_p$ using liquid volumes and each shed fragment amount $m_p$. Its change equals production plus inflow minus consumption, degradation, outflow and bound material removed with cells. For competing sinks, accumulate withdrawals per liquid site, limit them together by available amount and credit exactly the accepted transfers. A release must debit the surface by exactly the amount credited to liquid. Avoid order-dependent withdrawals and silent clipping.
 
 [Ma et al.](https://doi.org/10.1371/journal.ppat.1000354) observed cell-associated polymer and substrate attachment after release. [Zhao et al.](https://www.nature.com/articles/nature12155) observed deposited trails. Those observations motivate persistent surface state. Reversible adsorption, equal decay rates and the sufficiency of mobile transport alone are hypotheses for this model. Refine the grid and time step before interpreting a measured trail width.
 
@@ -183,7 +186,7 @@ V(L,r)=\pi r^2L+4\pi r^3/3,\quad A=2\pi rL+4\pi r^2,\quad
 B=\rho\,[V(L,r+h)-V(L,r)].
 $$
 
-Here $L$ is the current cylinder length, $r$ the biological radius and $h$ the equivalent uniform hydrated thickness. `density` is $\rho$ in M/µm³ of coating. This is a geometric identity for a uniform shell. [NUFEB-2](https://github.com/nufeb/NUFEB-2/blob/e408dd01810aad117f232f16a98be0ab1ec58a5a/src/NUFEB/fix_growth_het.cpp#L163-L181) uses the spherical limit. The solver reports $h$ as an observable. Core geometry, contact reach, growth and protein density stay unchanged. There is no hard shell or extra displacement of fluid in this approximation.
+Here $L$ is the current cylinder length, $r$ the biological radius and $h$ the equivalent uniform hydrated thickness. `density` is $\rho$ in M/µm³ of coating. This is a geometric identity for a uniform shell. [NUFEB-2](https://github.com/nufeb/NUFEB-2/blob/e408dd01810aad117f232f16a98be0ab1ec58a5a/src/NUFEB/fix_growth_het.cpp#L163-L181) uses the spherical limit. The solver reports $h$ and uses it for optional contact deposition, fragment shedding and EPS binding reach. Core geometry, growth and protein density stay unchanged. There is no hard shell or extra displacement of fluid in this approximation.
 
 $$
 \sigma_i=B_i/A_i,\qquad \theta_i=\sigma_i/(K+\sigma_i).
@@ -292,8 +295,8 @@ The last two grids differ by about 0.8% in total deposited amount for this examp
 | Model | What that representation does well | Trade-off for this PR |
 |---|---|---|
 | [MicroSimulator sphere tutorial](../../examples/tutorials/biofilm.py#L72-L81) and [shedding](../../cpp/core/shedding.hpp) | `matrix` is a strain. `.sheds(matrix, share * growth)` creates round agents with a chosen radius. They occupy space, push, stick via `.sticks_to` and can slow solute diffusion via `.slows_diffusion`. Spheres are convenient parcels for the existing contact solver. | The new signal tracks continuous amounts and washout without spawning agents or choosing a parcel radius. It costs grid and surface storage. Its reported thickness adds no excluded volume, bulk pushing or automatic solute hindrance. Both APIs remain available. |
-| [NUFEB-2 secretion](https://nufeb.readthedocs.io/en/master/fix_eps_secretion.html) and [EPS adhesion](https://github.com/nufeb/NUFEB-2/blob/e408dd01810aad117f232f16a98be0ab1ec58a5a/src/NUFEB/fix_adhesion_eps.cpp#L142-L193) | In the documented coccus model, a growing outer shell crosses an outer/core radius threshold and 40–60% of its mass becomes a separate particle. Shell overlap and particle contacts give matrix material a mechanical footprint. | We retain a cell-associated amount and replace threshold shedding with continuous release and readsorption. Flow can redistribute polymer to distant walls. We lose shell contact forces and the mechanics of a packed particle network. |
-| [iDynoMiCS 2 cumulative excretion](https://github.com/kreft/iDynoMiCS-2/blob/c88f5d7fe33d6bcd061682d90b3cf408f536e824/src/aspect/event/ExcreteEPSCumulative.java#L66-L178) | Transfers excess EPS to a suitable nearby particle or creates one. Reusing a particle lets a local aggregate accumulate mass. | A field avoids searching for a recipient and allows several cells to compete for the same mobile material. Spatial detail depends on mesh resolution and an individual clump has no identity. |
+| [NUFEB-2 secretion](https://nufeb.readthedocs.io/en/master/fix_eps_secretion.html) and [EPS adhesion](https://github.com/nufeb/NUFEB-2/blob/e408dd01810aad117f232f16a98be0ab1ec58a5a/src/NUFEB/fix_adhesion_eps.cpp#L142-L193) | In the documented coccus model, a growing outer shell crosses an outer/core radius threshold and 40–60% of its mass becomes a separate particle. Shell overlap and particle contacts give matrix material a mechanical footprint. | We combine continuous release and readsorption with optional shedding above an absolute thickness. Flow can redistribute polymer to distant walls. We lose shell contact forces and the mechanics of a packed particle network. |
+| [iDynoMiCS 2 cumulative excretion](https://github.com/kreft/iDynoMiCS-2/blob/c88f5d7fe33d6bcd061682d90b3cf408f536e824/src/aspect/event/ExcreteEPSCumulative.java#L66-L178) | Transfers excess EPS to a suitable nearby particle or creates one. Reusing a particle lets a local aggregate accumulate mass. | A field avoids searching for a recipient and allows several cells to compete for the same mobile material. Field detail depends on mesh resolution. Individually recorded fragments have no liquid exchange yet. |
 | [Alpkvist et al. (2006)](https://pubmed.ncbi.nlm.nih.gov/16615160/) | Couples discrete cells to an incompressible viscous EPS continuum that can expand or retract. This supports questions about consolidation and bulk deformation. | We reuse the solvent velocity and add local resistance. This gives a simpler transport and attachment model for shallow devices. It cannot predict independent matrix motion, swelling, elasticity or yielding. |
 
 Use the sphere model when matrix volume and contact forces drive the question. Use the EPS signal when the observables are coating density, washout, deposits and attachment under flow. Enabling both requires allocating production between them explicitly to avoid counting the same material twice.

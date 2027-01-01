@@ -815,6 +815,14 @@ function forRust(program: Program): Program {
     }
     const on = rewrite(node.on);
     const [first, second] = node.args;
+    if (node.verb === "with_wall_adhesion" && node.args[2] !== undefined) {
+      return {
+        k: "verb",
+        on: { ...node, on, args: node.args.slice(0, 2) },
+        verb: "with_deposition",
+        args: [node.args[2]],
+      };
+    }
     if (node.verb === "mechanics" && first?.k === "record") {
       const contact = first.fields.filter(([name]) =>
         contactMembers.includes(name),

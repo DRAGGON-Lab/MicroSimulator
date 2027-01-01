@@ -609,11 +609,19 @@ export interface Coating {
   /** Amount per µm² for half activity. */
   halfDensity: number;
   /**
-   * Decay rate per unit time in all three pools.
+   * Decay rate per unit time in the coating, liquid, film and any fragments.
    * @default 0
    */
   decayRate?: number;
   adsorption: Adsorption;
+  /** Include hydrated shell thickness in the adhesive range. */
+  coatingReach?: boolean;
+  /** Direct transfer of contacting coating to wall film per unit time. */
+  depositionRate?: number;
+  /** Hydrated thickness in µm at which a coating can shed a fragment. */
+  sheddingThickness?: number;
+  /** Fraction of the coating transferred on successful placement. */
+  sheddingFraction?: number;
   /** Experimental CPU runs only. Viscosity divided by solvent viscosity. The only input is this signal's mobile chain concentration in µM. */
   relativeViscosity?: Expression;
   /**
@@ -668,7 +676,7 @@ export interface Medium {
    * @default 0
    */
   initial?: number;
-  /** Experimental CPU runs only. Exchange between cell coatings, mobile EPS and wall deposits. */
+  /** Experimental CPU runs only. Cell coatings, mobile EPS, wall deposits and optional shed fragments. */
   coating?: Coating;
 }
 

@@ -86,10 +86,13 @@ void advance_links(WorldState& state, const ExternalContactGraph& touching, cons
     }
 
     // The nearest wall within reach of each pole.
+    const auto gap = [&](const ExternalContact& contact) {
+      const auto h = group ? matrix->pools.at(group - 1).extension(state, contact.cell_slot) : 0.f;
+      return contact.signed_separation - h;
+    };
     std::map<std::pair<CellId, std::int32_t>, const ExternalContact*> nearest;
     for (const auto& contact : touching.contacts()) {
-      if (contact.location == RodContactLocation::interior ||
-          contact.signed_separation > adhesion.reach) {
+      if (contact.location == RodContactLocation::interior || gap(contact) > adhesion.reach) {
         continue;
       }
       const std::pair site{contact.cell_id,
@@ -107,7 +110,7 @@ void advance_links(WorldState& state, const ExternalContactGraph& touching, cons
       }
       const auto activity = group ? matrix->wall_activity(group - 1, state, *contact, *grid) : 1.;
       const auto rate = static_cast<float>(adhesion.binding_rate * activity *
-                                           nearness(contact->signed_separation, adhesion.reach));
+                                           nearness(gap(*contact), adhesion.reach));
       const auto added = happen(adhesion.sites - bound, chance(rate, dt),
                                 key(site.first, site.second, DrawPurpose::link_binding));
       if (added == 0) {

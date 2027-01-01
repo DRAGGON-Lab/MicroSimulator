@@ -25,16 +25,23 @@ export const schemas = new SchemaReader({
 
 const definition = (name: string): string => `/$defs/${name}`;
 
+// The engine omits disabled transfer options even in expanded documents.
+function omitDisabledTransfers(value: JsonValue | undefined): void {
+  if (!isObject(value)) return;
+  if (value["coatingReach"] === false) delete value["coatingReach"];
+  if (value["depositionRate"] === 0) delete value["depositionRate"];
+}
+
 // Match engine equality, including omitted defaults and binary32 rounding.
 export function coatingKey(coating: Coating): string {
-  return canonicalJson(
-    schemas.read(
-      modelFile,
-      definition("coating"),
-      coating as unknown as JsonValue,
-      "$",
-    ),
+  const value = schemas.read(
+    modelFile,
+    definition("coating"),
+    coating as unknown as JsonValue,
+    "$",
   );
+  omitDisabledTransfers(value);
+  return canonicalJson(value);
 }
 
 function isEmpty(value: JsonValue | undefined): boolean {
@@ -65,6 +72,7 @@ function finishModelSpec(spec: JsonObject, name: string, path: string): void {
   const media = environment["media"] as JsonObject[];
   const signals = new Set<string>();
   for (const [index, medium] of media.entries()) {
+    omitDisabledTransfers(medium["coating"]);
     const signal = medium["signal"] as string;
     if (signals.has(signal))
       fail(

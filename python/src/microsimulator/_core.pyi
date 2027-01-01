@@ -855,7 +855,11 @@ class Signal:
     @overload
     def with_viscosity(self, law: Callable[[Expr], _ExprLike]) -> Signal: ...
     def with_relative_viscosity(self, ratio: _ExprLike) -> Signal: ...
-    def with_wall_adhesion(self, adhesion: Adhesion, *, adsorption: Adsorption) -> Signal: ...
+    def with_coating_reach(self) -> Signal: ...
+    def with_aggregation(self, shedding_thickness: float, shedding_fraction: float) -> Signal: ...
+    def with_wall_adhesion(
+        self, adhesion: Adhesion, *, adsorption: Adsorption, deposition_rate: float = 0
+    ) -> Signal: ...
     def with_cell_adhesion(self, adhesion: Adhesion, *, partners: MatrixPartners) -> Signal: ...
     def __init__(self, name: str) -> None: ...
     @property
@@ -1396,6 +1400,11 @@ class ModelBuilder:
     def reference(self, subject: str, name: str, qualifier: str, resource: str) -> Self: ...
     def build(self) -> Model: ...
 
+class MatrixFragment(TypedDict):
+    position: list[float]
+    amount: float
+    radius: float
+
 class MatrixState(TypedDict):
     bound_amount: list[float]
     surface_density: list[float]
@@ -1405,6 +1414,9 @@ class MatrixState(TypedDict):
     wall_density: list[float]
     wall_faces: list[int]
     mobile_amount: float
+    aggregates: list[MatrixFragment]
+    aggregate_amount: float
+    total_amount: float
 
 class Model:
     @staticmethod

@@ -355,3 +355,17 @@ def test_eps_media_survive_schema_and_engine_roundtrip(tmp_path: Path) -> None:
     nonlinear = ms.Model.from_definition(document, ms.cpu(experimental_eps=True))
     nonlinear.run(steps=5, dt=0.02)
     assert nonlinear.matrix_state(ms.Signal("EPS"))["mobile_amount"] > 0
+
+
+def test_eps_transfer_document() -> None:
+    context = ms.ModelContext(ms.BackendKind.CPU, 0, 42, experimental_eps=True)
+    model, _ = ms.build_model(_ROOT / "examples/eps_material_balance.py", context)
+    for document in (model.definition, model.run_definition):
+        assert _schema_errors(document) == []
+        assert ms.normalize_document(ms.compact_document(document)) == document
+    for missing in ("sheddingThickness", "sheddingFraction"):
+        doc = cast(Json, model.definition)
+        del doc["spec"]["environment"]["media"][0]["coating"][missing]
+        assert _schema_errors(doc)
+        with pytest.raises((RuntimeError, ValueError), match=missing):
+            ms.normalize_document(doc)

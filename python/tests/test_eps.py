@@ -51,7 +51,12 @@ def pair(eps: ms.Signal, right: float = 0, initial: float = 0) -> ms.Model:
 
 def total(model: ms.Model, eps: ms.Signal) -> float:
     state = model.matrix_state(eps)
-    return sum(state["bound_amount"]) + sum(state["wall_amount"]) + state["mobile_amount"]
+    return (
+        sum(state["bound_amount"])
+        + sum(state["wall_amount"])
+        + state["mobile_amount"]
+        + sum(p["amount"] for p in state["aggregates"])
+    )
 
 
 def test_coating_first_and_geometry() -> None:
@@ -418,7 +423,7 @@ def test_trail_persists_after_departure() -> None:
 
 
 def test_division_and_removal() -> None:
-    eps = polymer()
+    eps = polymer().with_coating_reach()
     timer = ms.Species("timer")
     source = (
         ms.Strain("source")
@@ -452,7 +457,11 @@ def test_division_and_removal() -> None:
 
 
 def test_rejected_step_restores_all_pools(tmp_path: Path) -> None:
-    eps = polymer(0.1, 1).with_wall_adhesion(links(), adsorption=adsorption(1))
+    eps = (
+        polymer(0.1, 1)
+        .with_wall_adhesion(links(), adsorption=adsorption(1), deposition_rate=1)
+        .with_aggregation(0.0001, 0.5)
+    )
     timer = ms.Species("timer")
     strain = (
         ms.Strain("source")
@@ -469,6 +478,7 @@ def test_rejected_step_restores_all_pools(tmp_path: Path) -> None:
         .build()
     )
     m.step(0.01)
+    assert m.matrix_state(eps)["aggregates"]
     before, after = tmp_path / "before.json", tmp_path / "after.json"
     m.save(before)
     with pytest.raises((RuntimeError, ValueError), match="not finite"):
@@ -620,3 +630,198 @@ def test_trail_refines_with_the_signal_grid() -> None:
     coarse, middle, fine = deposits
     assert abs(fine - middle) < 0.5 * abs(middle - coarse)
     assert math.isclose(fine, middle, rel_tol=0.06)
+
+
+@pytest.mark.parametrize(
+    ("enabled", "gap", "binds"), [(False, 0.08, False), (True, 0.08, True), (True, 0.2, False)]
+)
+def test_shell_extends_only_eps_reach(enabled: bool, gap: float, binds: bool) -> None:
+    eps = (
+        polymer()
+        .with_wall_adhesion(links(), adsorption=adsorption())
+        .with_cell_adhesion(links(), partners=SAME)
+    )
+    if enabled:
+        eps = eps.with_coating_reach()
+    model = (
+        ms.Model.builder("unequal radii")
+        .on(CPU)
+        .inside(box(eps))
+        .inoculate(
+            ms.Strain("source").secretes(eps, 1),
+            [
+                ms.Founder(position=(3, 5, 0.5 + gap), radius=0.5, length=2),
+                ms.Founder(position=(5.9 + gap, 5, 0.4 + gap), radius=0.4, length=2),
+            ],
+        )
+        .build()
+    )
+    assert model.matrix_state(eps)["thickness"] == [0, 0]
+    model.step(1)
+    assert not model.links() and not model.cell_bonds()
+    thick, thicker = model.matrix_state(eps)["thickness"]
+    assert 0 < thick < thicker
+    model.step(0.1)
+    assert bool(model.links()) is binds
+    assert bool(model.cell_bonds()) is binds
+    np.testing.assert_allclose([cell.radius for cell in model.cells()], [0.5, 0.4])
+
+
+@pytest.mark.parametrize(("speed", "z"), [(0, 0.5), (4, 0.5), (4, 1)])
+def test_direct_footprint_without_release_or_bonds(speed: float, z: float) -> None:
+    eps = polymer().with_wall_adhesion(links(0), adsorption=adsorption(), deposition_rate=1)
+    model = (
+        ms.Model.builder("sweep")
+        .on(CPU)
+        .inside(box(eps))
+        .inoculate(
+            ms.Strain("source").swims(speed).secretes(eps, 1),
+            [ms.Founder(position=(3, 5, z), length=2)],
+        )
+        .build()
+    )
+    model.step(1)
+    state = model.matrix_state(eps)
+    assert not model.links() and state["mobile_amount"] == 0
+    assert math.isclose(total(model, eps), 1, rel_tol=1e-12)
+    touched = {
+        key
+        for key, value in zip(state["wall_faces"], state["wall_amount"], strict=True)
+        if value > 0
+    }
+    if z == 1:
+        assert not touched
+    else:
+        assert all(key % 6 == 4 for key in touched)
+        # Both caps extend beyond the two-unit body. A single moving step
+        # covers the full path, including the region behind the final cell.
+        assert {np.unravel_index(key // 6, model.field(eps).shape)[0] for key in touched} == set(
+            range(2, 6 + int(speed))  # Index zero is the solid halo.
+        )
+
+
+def test_shared_face_capacity_returns_excess_to_donors() -> None:
+    wall = ms.Adsorption(binding_rate=0, release_rate=0, saturation_density=0.001)
+    eps = polymer().with_wall_adhesion(links(0), adsorption=wall, deposition_rate=1e6)
+    # Both cells feed the same coarse floor face.
+    chamber = box(eps).resolved_at((10, 10, 1))
+    model = (
+        ms.Model.builder("capacity")
+        .on(CPU)
+        .inside(chamber)
+        .inoculate(
+            ms.Strain("source").secretes(eps, 1),
+            [ms.Founder(position=(5, y, 0.5), length=2) for y in (3, 7)],
+        )
+        .build()
+    )
+    model.step(1)
+    state = model.matrix_state(eps)
+    assert math.isclose(sum(state["wall_amount"]), 0.1, rel_tol=1e-6)
+    np.testing.assert_allclose(state["bound_amount"], [0.95, 0.95])
+    model.step(1)
+    assert math.isclose(sum(model.matrix_state(eps)["wall_amount"]), 0.1, rel_tol=1e-6)
+    assert math.isclose(total(model, eps), 4, rel_tol=1e-12)
+
+
+def test_shedding_threshold_and_time_refinement() -> None:
+    eps = polymer().with_aggregation(shedding_thickness=0.01, shedding_fraction=0.5)
+    # One unit per time, density two, radius 0.5 and cylindrical length two.
+    crossing = 2 * math.pi * (2 * (0.51**2 - 0.5**2) + 4 / 3 * (0.51**3 - 0.5**3))
+    for dt in (0.125, 0.0625, 0.03125, 0.015625, 0.0078125):
+        model = pair(eps)
+        steps = math.ceil(crossing / dt)
+        model.run(steps=steps - 1, dt=dt)
+        assert not model.matrix_state(eps)["aggregates"]
+        model.step(dt)
+        state = model.matrix_state(eps)
+        (particle,) = state["aggregates"]
+        assert particle["amount"] == state["bound_amount"][0] == steps * dt / 2
+        assert math.isclose(8 * math.pi / 3 * particle["radius"] ** 3, particle["amount"])
+        assert 0 < total(model, eps) - crossing <= dt
+
+
+def test_blocked_shedding_does_not_debit_the_coat() -> None:
+    eps = polymer().with_aggregation(0.01, 1)
+    model = pair(eps)
+    # A sphere of amount 40 at density 2 cannot fit in a chamber of height 2.
+    model.step(40)
+    model.step(0.5)
+    state = model.matrix_state(eps)
+    assert state["bound_amount"] == [40.5, 0]
+    assert not state["aggregates"]
+
+
+@pytest.mark.parametrize("decay", [0, 0.2])
+def test_four_pool_balance_and_replay(tmp_path: Path, decay: float) -> None:
+    eps = (
+        polymer(0.2, 0.6, decay)
+        .with_wall_adhesion(links(0), adsorption=adsorption(1, 0.1), deposition_rate=2)
+        .with_aggregation(0.018, 0.5)
+    )
+    model = pair(eps)
+    for step in range(1, 101):
+        model.step(0.01)
+        t = step / 100
+        expected = -math.expm1(-decay * t) / decay if decay else t
+        state = model.matrix_state(eps)
+        assert math.isclose(total(model, eps), expected, abs_tol=2e-5)
+        assert math.isclose(state["total_amount"], total(model, eps), abs_tol=1e-12)
+        assert min(*state["wall_amount"], *state["bound_amount"], np.min(model.field(eps))) >= 0
+    state = model.matrix_state(eps)
+    assert (
+        min(
+            sum(state["bound_amount"]),
+            sum(state["wall_amount"]),
+            state["mobile_amount"],
+            state["aggregate_amount"],
+        )
+        > 0
+    )
+    assert math.isclose(state["aggregate_amount"], sum(p["amount"] for p in state["aggregates"]))
+    path = tmp_path / "four-pools.json"
+    model.save(path)
+    replay = ms.Model.load(path, CPU)
+    assert replay.matrix_state(eps) == state
+    for m in (model, replay):
+        m.run(steps=50, dt=0.01)
+    assert model.matrix_state(eps) == replay.matrix_state(eps)
+
+
+@pytest.mark.parametrize(("h", "fraction"), [(0, 1), (-1, 1), (1, 0), (1, 1.1)])
+def test_invalid_shedding(h: float, fraction: float) -> None:
+    with pytest.raises((RuntimeError, ValueError), match="EPS shedding"):
+        pair(polymer().with_aggregation(h, fraction))
+
+
+def test_invalid_deposition() -> None:
+    with pytest.raises((RuntimeError, ValueError), match="EPS deposition"):
+        pair(polymer().with_wall_adhesion(links(), adsorption=adsorption(), deposition_rate=-1))
+
+
+def test_eps_pulse_conserves_all_four_pools_after_production_stops() -> None:
+    path = Path(__file__).resolve().parents[2] / "examples" / "eps_material_balance.py"
+    context = ms.ModelContext(ms.BackendKind.CPU, 0, 42, experimental_eps=True)
+    document = ms.build_model(path, context)[0].definition
+    spec = cast(dict[str, Any], document["spec"])
+    spec["numerics"]["signals"]["solver"].update(absoluteTolerance=1e-10, relativeTolerance=5e-7)
+    # The source moves at two µm per unit time. Integrate a one-unit
+    # triangular pulse at the step midpoint and then switch off production.
+    spec["strains"][0]["exchange"][0]["value"] = ms.max(0, 5.01 - ms.cell.x).to_json()
+    model = ms.Model.from_definition(document, CPU)
+    eps = ms.Signal("EPS")
+    model.run(steps=100, dt=0.01)
+    initial = model.matrix_state(eps)
+    assert math.isclose(total(model, eps), 1, abs_tol=3e-6)
+    for _ in range(30):
+        model.run(steps=10, dt=0.01)
+        state = model.matrix_state(eps)
+        # Independently integrate concentration over the 0.5 µm grid.
+        mobile = float(np.sum(model.field(eps), dtype=np.float64)) * 0.5**3
+        assert math.isclose(mobile, state["mobile_amount"], abs_tol=1e-12)
+        assert math.isclose(total(model, eps), initial["total_amount"], abs_tol=3e-6)
+    final = model.matrix_state(eps)
+    assert 0 < sum(final["bound_amount"]) < sum(initial["bound_amount"])
+    assert sum(final["wall_amount"]) > sum(initial["wall_amount"]) > 0
+    assert final["mobile_amount"] > initial["mobile_amount"] > 0
+    assert final["aggregate_amount"] == initial["aggregate_amount"] > 0

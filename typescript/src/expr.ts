@@ -173,6 +173,14 @@ export class Signal extends Expr {
     });
   }
 
+  withCoatingReach(): Signal {
+    return this.#withMaterial({ coatingReach: true });
+  }
+
+  withAggregation(sheddingThickness: number, sheddingFraction: number): Signal {
+    return this.#withMaterial({ sheddingThickness, sheddingFraction });
+  }
+
   withViscosity(coefficient: number): Signal {
     const result = this.#withMaterial({ viscosityCoefficient: coefficient });
     delete result.coating?.relativeViscosity;
@@ -185,11 +193,18 @@ export class Signal extends Expr {
     return result;
   }
 
-  withWallAdhesion(adhesion: Adhesion, adsorption: Adsorption): Signal {
-    return this.#withMaterial({
+  withWallAdhesion(
+    adhesion: Adhesion,
+    adsorption: Adsorption,
+    depositionRate = 0,
+  ): Signal {
+    const result = this.#withMaterial({
       wallAdhesion: { ...adhesion },
       wallAdsorption: { ...adsorption },
+      depositionRate,
     });
+    if (depositionRate === 0) delete result.coating?.depositionRate;
+    return result;
   }
 
   withCellAdhesion(

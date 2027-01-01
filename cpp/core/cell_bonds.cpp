@@ -198,6 +198,14 @@ BondStep::BondStep(const BondRules& rules, const WorldState& world, const Constr
     reach = std::max(reach, p.rule.reach);
     auto& activity = activity_[name];
     activity.resize(world.size());
+    if (p.matrix && matrix.pools.at(*p.matrix).rule.coating_reach) {
+      const auto& pool = matrix.pools.at(*p.matrix);
+      auto& h = extensions_[name];
+      for (std::size_t i = 0; i < world.size(); ++i) {
+        h.push_back(pool.extension(world, static_cast<Slot>(i)));
+        reach = std::max(reach, p.rule.reach + 2 * h.back());
+      }
+    }
     for (std::size_t i = 0; i < world.size(); ++i) {
       if (p.matrix) {
         activity[i] = matrix.pools.at(*p.matrix).activity(world, static_cast<Slot>(i));
@@ -247,7 +255,7 @@ void BondStep::finish(const WorldState& world, const ContactGraph& contacts,
   while (!remaining.empty()) {
     const auto points = take_pair(remaining);
     const auto& contact = points.front();
-    if (nearness(contact.gap, reach) == 0) continue;
+    if (contact.gap > reach) continue;
     const auto i = contact.first_id, j = contact.second_id;
     const auto a = rod(geometry, contact.first_slot), b = rod(geometry, contact.second_slot);
     for (const auto& [name, p] : rules_) {
@@ -260,7 +268,10 @@ void BondStep::finish(const WorldState& world, const ContactGraph& contacts,
       const auto rate =
           l.basal_rate + l.binding_rate * (p.inclusive ? std::max(x, y) : std::min(x, y));
       if (!(rate > 0)) continue;
-      double proximity = nearness(contact.gap, l.reach);
+      float shell = 0;
+      if (const auto it = extensions_.find(name); it != extensions_.end())
+        shell = it->second[contact.first_slot] + it->second[contact.second_slot];
+      double proximity = nearness(contact.gap - shell, l.reach);
       if (proximity == 0) continue;
       const Key k{i, j, name};
       auto found = held.find(k);
@@ -276,7 +287,7 @@ void BondStep::finish(const WorldState& world, const ContactGraph& contacts,
         // witness is in reach, use the actual nearest points between them.
         float weight = 0;
         for (const auto& c : points) {
-          const float w = static_cast<float>(nearness(c.signed_separation, l.reach));
+          const float w = static_cast<float>(nearness(c.signed_separation - shell, l.reach));
           fa += w * fraction(a, c.point_on_first - c.normal * a.radius);
           fb += w * fraction(b, c.point_on_first + c.normal * (c.signed_separation + b.radius));
           weight += w;
@@ -294,7 +305,7 @@ void BondStep::finish(const WorldState& world, const ContactGraph& contacts,
       const auto distance = norm(first - second);
       if (!fresh) {
         // Additional links bind to the existing patch even if the cells slid.
-        proximity = nearness(distance - (a.radius + b.radius), l.reach);
+        proximity = nearness(distance - (a.radius + b.radius) - shell, l.reach);
       }
       if (proximity == 0 || distance == 0 || obstructed(walls_, first, second)) {
         continue;

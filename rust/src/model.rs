@@ -265,6 +265,26 @@ impl Signal {
         self
     }
 
+    /// Include shell thickness in the adhesive range.
+    pub fn with_coating_reach(mut self) -> Self {
+        self.coating.get_or_insert_default().coating_reach = Some(true);
+        self
+    }
+
+    /// Transfer contacting coating to the wall film, per unit time.
+    pub fn with_deposition(mut self, rate: f64) -> Self {
+        self.coating.get_or_insert_default().deposition_rate = (rate != 0.0).then_some(rate);
+        self
+    }
+
+    /// Shed a fraction of a coating thicker than the threshold in µm.
+    pub fn with_aggregation(mut self, shedding_thickness: f64, shedding_fraction: f64) -> Self {
+        let material = self.coating.get_or_insert_default();
+        material.shedding_thickness = Some(shedding_thickness);
+        material.shedding_fraction = Some(shedding_fraction);
+        self
+    }
+
     /// Relative viscosity increase per unit mobile concentration.
     pub fn with_viscosity(mut self, coefficient: f64) -> Self {
         let material = self.coating.get_or_insert_default();

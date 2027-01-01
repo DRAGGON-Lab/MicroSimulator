@@ -53,6 +53,7 @@ class BondStep {
   const ConstraintSet& walls_;
   std::vector<CellBond>& groups_;
   std::map<std::string, std::vector<double>> activity_;
+  std::map<std::string, std::vector<float>> extensions_;
 };
 
 [[nodiscard]] JsonValue bonds_json(std::span<const CellBond> groups);

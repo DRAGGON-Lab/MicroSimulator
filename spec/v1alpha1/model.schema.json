@@ -1339,13 +1339,33 @@
           "exclusiveMinimum": 0
         },
         "decayRate": {
-          "description": "Decay rate per unit time in all three pools.",
+          "description": "Decay rate per unit time in the coating, liquid, film and any fragments.",
           "$ref": "#/$defs/real",
           "minimum": 0,
           "default": 0
         },
         "adsorption": {
           "$ref": "#/$defs/adsorption"
+        },
+        "coatingReach": {
+          "description": "Include hydrated shell thickness in the adhesive range.",
+          "type": "boolean"
+        },
+        "depositionRate": {
+          "description": "Direct transfer of contacting coating to wall film per unit time.",
+          "$ref": "#/$defs/real",
+          "minimum": 0
+        },
+        "sheddingThickness": {
+          "description": "Hydrated thickness in µm at which a coating can shed a fragment.",
+          "$ref": "#/$defs/real",
+          "exclusiveMinimum": 0
+        },
+        "sheddingFraction": {
+          "description": "Fraction of the coating transferred on successful placement.",
+          "$ref": "#/$defs/real",
+          "exclusiveMinimum": 0,
+          "maximum": 1
         },
         "relativeViscosity": {
           "description": "Experimental CPU runs only. Viscosity divided by solvent viscosity. The only input is this signal's mobile chain concentration in µM.",
@@ -1386,6 +1406,9 @@
         ]
       },
       "dependentRequired": {
+        "sheddingThickness": ["sheddingFraction"],
+        "sheddingFraction": ["sheddingThickness"],
+        "depositionRate": ["wallAdsorption"],
         "wallAdsorption": [
           "wallAdhesion"
         ],
@@ -1458,7 +1481,7 @@
           "default": 0
         },
         "coating": {
-          "description": "Experimental CPU runs only. Exchange between cell coatings, mobile EPS and wall deposits.",
+          "description": "Experimental CPU runs only. Cell coatings, mobile EPS, wall deposits and optional shed fragments.",
           "$ref": "#/$defs/coating"
         }
       },

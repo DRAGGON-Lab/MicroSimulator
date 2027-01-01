@@ -162,6 +162,11 @@ struct RelativeViscosity {
   bool operator==(const RelativeViscosity& other) const;
 };
 
+struct Aggregation {
+  float shedding_thickness{}, shedding_fraction{};
+  bool operator==(const Aggregation&) const = default;
+};
+
 struct Coating {
   float density{}, half_density{}, decay_rate{};
   Adsorption adsorption;
@@ -170,6 +175,9 @@ struct Coating {
   std::optional<Adsorption> wall_adsorption;
   std::optional<Adhesion> wall, cell;
   MatrixPartners partners{MatrixPartners::same_coating};
+  bool coating_reach{};
+  float deposition_rate{};
+  std::optional<Aggregation> aggregation;
   bool operator==(const Coating&) const = default;
 };
 
@@ -200,10 +208,22 @@ struct Signal {
     copy.material().relative_viscosity = RelativeViscosity{std::move(ratio)};
     return copy;
   }
-  [[nodiscard]] Signal with_wall_adhesion(Adhesion links, Adsorption adsorption) const {
+  [[nodiscard]] Signal with_coating_reach() const {
+    Signal copy = *this;
+    copy.material().coating_reach = true;
+    return copy;
+  }
+  [[nodiscard]] Signal with_aggregation(float shedding_thickness, float shedding_fraction) const {
+    Signal copy = *this;
+    copy.material().aggregation = Aggregation{shedding_thickness, shedding_fraction};
+    return copy;
+  }
+  [[nodiscard]] Signal with_wall_adhesion(Adhesion links, Adsorption adsorption,
+                                          float deposition_rate = 0) const {
     Signal copy = *this;
     copy.material().wall = links;
     copy.material().wall_adsorption = adsorption;
+    copy.material().deposition_rate = deposition_rate;
     return copy;
   }
   [[nodiscard]] Signal with_cell_adhesion(Adhesion links, MatrixPartners partners) const {

@@ -684,24 +684,30 @@ class Reader {
     let items = shape.items;
     if (this.#language === "python" && kind === "signal") {
       const keys = signalArguments[verb] ?? [];
+      const positional =
+        verb === "with_aggregation"
+          ? 2
+          : keys[0] === "adhesion" || keys[0] === "ratio"
+            ? 1
+            : 0;
       const named = new Map(
         items.map((item, index) => [
-          item.name ??
-            (index === 0
-              ? verb === "with_relative_viscosity"
-                ? "ratio"
-                : "adhesion"
-              : undefined),
+          item.name ?? (index < positional ? keys[index] : undefined),
           item,
         ]),
       );
-      if (items.length !== keys.length)
+      if (
+        items.length < (signature.required ?? keys.length) ||
+        items.length > keys.length
+      )
         this.#fail(shape, `expected ${keys.join(", ")}`);
-      items = keys.map(
-        (key) =>
-          named.get(key) ??
-          this.#fail(shape, `missing signal parameter \`${key}\``),
-      );
+      items = keys
+        .slice(0, items.length)
+        .map(
+          (key) =>
+            named.get(key) ??
+            this.#fail(shape, `missing signal parameter \`${key}\``),
+        );
     }
     const args = this.#args(
       shape,
@@ -828,6 +834,15 @@ function fromRust(node: Node): Node {
     value?.k === "record" ? value.fields : [];
   for (const link of links) {
     const [first] = link.args;
+    if (link.verb === "with_deposition") {
+      const wall = kept.findLast(
+        (other) => other.verb === "with_wall_adhesion",
+      );
+      if (!wall || !first)
+        throw new SourceError("EPS deposition requires wall adhesion", 0, 0);
+      wall.args = [...wall.args.slice(0, 2), first];
+      continue;
+    }
     if (link.verb === "contact" || link.verb === "mechanics") {
       const held = kept.find((other) => other.verb === "mechanics");
       const fields = [...fieldsOf(held?.args[0]), ...fieldsOf(first)];

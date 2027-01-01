@@ -2324,6 +2324,7 @@ void Model::Impl::step(float dt) {
   react(dt);
 
   ContactDynamicsResult motion;
+  const auto start_axes = matrix.start_axes(simulation->world());
   std::vector<float> swim_speeds;
   if (dynamics.has_value()) {
     // What is given cell by cell belongs to this trial's population.
@@ -2378,6 +2379,9 @@ void Model::Impl::step(float dt) {
   } else {
     std::ignore = step.advance(dt, nullptr, eps);
   }
+  if (eps && dt > 0)
+    matrix.transfer(simulation->world(), simulation->signal_grid()->spec(),
+                    simulation->constraints(), start_axes, dt, definition.seed, completed_steps);
   report.cells_in_walls = simulation->cells_in_walls();
   report.signals = simulation->last_signal_solve_report();
   advance_reservoirs(dt, overflows, report);

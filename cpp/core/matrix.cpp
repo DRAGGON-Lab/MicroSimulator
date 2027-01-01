@@ -44,6 +44,25 @@ double MatrixPool::activity(const WorldState& world, Slot slot) const {
   return density / (rule.half_density + density);
 }
 
+double MatrixPool::thickness(const WorldState& world, Slot slot) const {
+  const auto g = world.geometry_state();
+  const double volume = amount(g.ids[slot]) / rule.density;
+  if (volume == 0) return 0;
+  // Expand V(r+h)-V(r) to avoid subtracting nearly equal volumes for thin coats.
+  const double r = g.radii[slot], l = g.lengths[slot];
+  const double target = volume / std::numbers::pi;
+  const double a = 2 * r * (l + 2 * r), b = l + 4 * r;
+  double h = std::min({target / a, std::sqrt(target / b), std::cbrt(0.75 * target)});
+  for (int j = 0; j < 8; ++j) {
+    const auto correction = (h * (a + h * (b + 4 * h / 3)) - target) / (a + h * (2 * b + 4 * h));
+    h -= correction;
+    if (std::abs(correction) <= h * 1e-12) break;
+  }
+  if (!(h >= 0 && std::isfinite(static_cast<float>(2 * h))))
+    throw ModelError("invalid EPS coating thickness");
+  return h;
+}
+
 void check_coatings(const ModelDefinition& definition) {
   const auto& media = definition.environment.media();
   for (const auto& strain : definition.strains) {
@@ -74,6 +93,14 @@ void MatrixState::configure(const ModelDefinition& definition, Backend backend, 
           std::isfinite(c.viscosity_coefficient)))
       throw ModelError("EPS needs finite positive densities and nonnegative decay and viscosity");
     validate(c.adsorption);
+    if (!(c.deposition_rate >= 0 && std::isfinite(c.deposition_rate)) ||
+        (c.deposition_rate > 0 && !c.wall_adsorption))
+      throw ModelError("EPS deposition needs a finite nonnegative rate and wall adsorption");
+    if (c.aggregation) {
+      const auto [threshold, fraction] = *c.aggregation;
+      if (!(threshold > 0 && std::isfinite(threshold) && fraction > 0 && fraction <= 1))
+        throw ModelError("EPS shedding needs positive finite thickness and a fraction in (0, 1]");
+    }
     if (c.wall_adsorption) validate(*c.wall_adsorption);
     if (c.wall.has_value() != c.wall_adsorption.has_value())
       throw ModelError("wall adhesion and adsorption must be defined together");
@@ -121,7 +148,7 @@ void MatrixState::configure(const ModelDefinition& definition, Backend backend, 
       pair.rule = {c.half_density, a.binding_rate,   a.strength,    0,      a.stiffness,
                    a.reach,        a.unbinding_rate, a.force_scale, a.sites};
     }
-    pools.emplace(i, MatrixPool{signal.name, c, {}, {}});
+    pools.emplace(i, MatrixPool{signal.name, c, {}, {}, {}});
   }
 }
 
@@ -338,8 +365,15 @@ JsonValue MatrixState::snapshot(const WorldState& world) const {
   for (const auto& [index, pool] : pools) {
     std::vector<double> cells;
     for (auto id : world.geometry_state().ids) cells.push_back(pool.amount(id));
-    out.push_back(
-        {pool.name, JsonValue::object({{"cells", amounts(cells)}, {"walls", amounts(pool.wall)}})});
+    JsonValue::Object state{{"cells", amounts(cells)}, {"walls", amounts(pool.wall)}};
+    if (pool.rule.aggregation) {
+      JsonValue::Array fragments;
+      for (const auto& particle : pool.fragments)
+        fragments.push_back(JsonValue::object({{"position", vec3_to_json(particle.center)},
+                                               {"amount", JsonValue::number(particle.amount)}}));
+      state.emplace_back("aggregates", JsonValue::array(std::move(fragments)));
+    }
+    out.emplace_back(pool.name, JsonValue::object(std::move(state)));
   }
   return JsonValue::object(std::move(out));
 }
@@ -356,7 +390,8 @@ void MatrixState::restore(const JsonValue* held, const WorldState& world) {
     throw CheckpointError("checkpoint needs matching EPS materials");
   for (auto& [index, pool] : pools) {
     const auto* state = held->find(pool.name);
-    if (!state || !state->is_object() || state->as_object().size() != 2)
+    if (!state || !state->is_object() ||
+        state->as_object().size() != (pool.rule.aggregation ? 3U : 2U))
       throw CheckpointError("invalid EPS state");
     const auto read = [&](const char* key, std::size_t size, auto set) {
       const auto* values = state->find(key);
@@ -372,6 +407,20 @@ void MatrixState::restore(const JsonValue* held, const WorldState& world) {
     read("cells", world.size(),
          [&](std::size_t i, double value) { pool.bound[world.geometry_state().ids[i]] = value; });
     read("walls", pool.wall.size(), [&](std::size_t i, double value) { pool.wall[i] = value; });
+    if (pool.rule.aggregation) {
+      const auto* particles = state->find("aggregates");
+      if (!particles || !particles->is_array()) throw CheckpointError("missing EPS aggregates");
+      for (const auto& entry : particles->as_array()) {
+        const JsonPath path;
+        ObjectReader reader(entry, path);
+        MatrixFragment fragment{expect_vec3(reader.require("position"), reader.at("position")),
+                                expect_number(reader.require("amount"), reader.at("amount"))};
+        reader.finish();
+        const float radius = static_cast<float>(fragment.radius(pool.rule.density));
+        if (!(radius > 0 && std::isfinite(radius))) throw CheckpointError("invalid EPS aggregate");
+        pool.fragments.push_back(fragment);
+      }
+    }
   }
 }
 
@@ -388,20 +437,7 @@ JsonValue MatrixState::report(const WorldState& world, const SignalGrid& grid,
       bound.push_back(amount);
       densities.push_back(amount / area(world, slot));
       activities.push_back(pool.activity(world, slot));
-      const double r = geometry.radii[i], l = geometry.lengths[i];
-      // The shell volume is monotone in its outer radius.
-      const auto volume = [&](double radius) {
-        return std::numbers::pi * radius * radius * (l + 4 * radius / 3);
-      };
-      double low = r, high = r + std::cbrt(amount / pool.rule.density);
-      for (int j = 0; j < 48; ++j) {
-        const double mid = std::midpoint(low, high);
-        if (volume(mid) - volume(r) < amount / pool.rule.density)
-          low = mid;
-        else
-          high = mid;
-      }
-      thickness.push_back(low - r);
+      thickness.push_back(pool.thickness(world, slot));
     }
     for (std::size_t i = 0; i < pool.wall.size(); ++i) {
       wall_density.push_back(pool.wall[i] / faces[i].area);
@@ -411,7 +447,21 @@ JsonValue MatrixState::report(const WorldState& world, const SignalGrid& grid,
     const auto field = grid.levels().subspan(index * sites, sites);
     const double mobile =
         std::accumulate(field.begin(), field.end(), 0.) * grid.spec().voxel_volume();
+    JsonValue::Array particles;
+    double aggregate = 0;
+    for (const auto& p : pool.fragments) {
+      aggregate += p.amount;
+      particles.push_back(
+          JsonValue::object({{"position", vec3_to_json(p.center)},
+                             {"amount", JsonValue::number(p.amount)},
+                             {"radius", JsonValue::number(p.radius(pool.rule.density))}}));
+    }
+    const double total = mobile + aggregate + std::accumulate(bound.begin(), bound.end(), 0.) +
+                         std::accumulate(pool.wall.begin(), pool.wall.end(), 0.);
     return JsonValue::object({{"bound_amount", amounts(bound)},
+                              {"aggregates", JsonValue::array(std::move(particles))},
+                              {"aggregate_amount", JsonValue::number(aggregate)},
+                              {"total_amount", JsonValue::number(total)},
                               {"surface_density", amounts(densities)},
                               {"activity", amounts(activities)},
                               {"thickness", amounts(thickness)},

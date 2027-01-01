@@ -33,6 +33,7 @@ enum class DrawPurpose : std::uint32_t {
   anchor = 15,
   cell_release = 16,
   cell_binding = 17,
+  eps_fragment = 18,
 };
 
 struct DrawKey {

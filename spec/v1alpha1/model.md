@@ -316,15 +316,24 @@ When a builder replaces transport settings for an existing signal, a bare name p
 | `inlet` | object | its members' defaults | The concentration of media entering through a port that names none, as a function of model time. |
 | `outlet` | real | `0` | The concentration just outside a port that names none, where media leaves through it. |
 | `initial` | real | `0` | The concentration the fluid starts at. |
-| `coating` | object | none | Experimental CPU runs only. The signal can coat cells, enter the fluid and bind to solid walls. |
+| `coating` | object | none | Experimental CPU runs only. The signal can coat cells, enter the fluid, bind to solid walls and form shed fragments. |
 
 An `inlet` holds `initial` (default `0`), `times` (default `[]`), `values` (default `[]`), and `ramp` (default `false`). The concentration is `initial` until `times[0]` and `values[i]` from `times[i]`. With `ramp` it varies linearly from each listed value to the next and holds the last one afterwards. `times` is strictly increasing, `values` holds one concentration per time, and no concentration is negative.
 
-A `coating` requires positive `density` (amount per µm³), positive `halfDensity` (amount per µm² at half activity) and cell `adsorption`. The nonnegative `decayRate` applies to all three pools. The nonnegative `viscosityCoefficient` multiplies mobile concentration to give the fractional rise in viscosity. Both default to zero.
+A `coating` requires positive `density` (amount per µm³), positive `halfDensity` (amount per µm² at half activity) and cell `adsorption`. The nonnegative `decayRate` applies to every state, including shed fragments. The nonnegative `viscosityCoefficient` multiplies mobile concentration to give the fractional rise in viscosity. Both default to zero.
 
 Experimental CPU runs may instead set `relativeViscosity` to an [expression](#expressions). It is mutually exclusive with `viscosityCoefficient`. Within this expression only, the sole allowed input is the enclosing signal, read as its mobile concentration in µM of polymer chains. The grid holds chains per µm³, so the evaluator divides by 602.214076. Every instruction, including both branches of `Select`, MUST produce a finite binary32 value. The result multiplies solvent viscosity and MUST equal one at zero concentration and be at least one wherever evaluated. One EPS signal may affect viscosity. This requires shallow flow. See [EPS viscosity](../../docs/engine/eps-viscosity.md) for units and calibration.
 
 Each adsorption rule requires `bindingRate` (µm per unit time), `releaseRate` (per unit time) and `saturationDensity` (amount per µm²). Rates are nonnegative and saturation density is positive. State `wallAdsorption` and `wallAdhesion` together. State `cellAdhesion` together with `partners`, either `sameCoating` (both cells need this coating) or `anyCell` (one suffices). Both adhesion rules use the surface adhesion link parameters and require positive strength and mechanics. These rules do not enable experimental execution by themselves.
+
+The following optional members of `coating` are for experimental CPU runs only. See [EPS transfer](../../docs/engine/eps-transfer.md) for the update order and mass balance.
+
+| Member | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `coatingReach` | boolean | `false` | Add the hydrated shell thickness to this material's adhesive range. The cell core stays the same size. |
+| `depositionRate` | real | `0` | Nonnegative direct transfer rate per unit time over the contacting footprint. Requires `wallAdsorption` and `wallAdhesion`. |
+| `sheddingThickness` | real | none | Positive shell thickness in µm. A thicker coating may shed one fragment per positive step. Requires `sheddingFraction`. |
+| `sheddingFraction` | real | none | Fraction above zero and at most one of the remaining coating transferred on successful placement. Requires `sheddingThickness`. |
 
 ### Reservoirs
 

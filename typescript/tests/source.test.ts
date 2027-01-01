@@ -40,35 +40,58 @@ function run(text: string): Model {
 }
 
 describe("a model as source text", () => {
-  it.each(["microfluidic_trap_eps", "eps_same_coating", "eps_trail"])(
-    "preserves %s through the app code editor",
-    (example) => {
-      const text = readFileSync(
-        new URL(`../../examples/${example}.py`, import.meta.url),
-        "utf8",
+  it.each([
+    "microfluidic_trap_eps",
+    "eps_same_coating",
+    "eps_trail",
+    "eps_material_balance",
+  ])("preserves %s through the app code editor", (example) => {
+    const text = readFileSync(
+      new URL(`../../examples/${example}.py`, import.meta.url),
+      "utf8",
+    );
+    const base = fixture("examples", "colony.model.json") as unknown as Model;
+    const model = documentFrom(text, "python", base);
+    const coating = model.spec?.environment?.media?.find(
+      (m) => m.signal === "EPS",
+    )?.coating;
+    expect(coating?.wallAdsorption?.bindingRate).toBeGreaterThan(0);
+    if (example === "eps_material_balance") {
+      expect(coating).toMatchObject({
+        coatingReach: true,
+        depositionRate: 2,
+        sheddingThickness: 0.018,
+        sheddingFraction: 0.5,
+      });
+      const disabled = documentFrom(
+        text.replace("deposition_rate=2", "deposition_rate=0"),
+        "python",
+        base,
       );
-      const base = fixture("examples", "colony.model.json") as unknown as Model;
-      const model = documentFrom(text, "python", base);
-      const coating = model.spec?.environment?.media?.find(
-        (m) => m.signal === "EPS",
-      )?.coating;
-      expect(coating?.wallAdsorption?.bindingRate).toBeGreaterThan(0);
-      if (example !== "eps_trail") {
-        expect(coating?.partners).toBe("sameCoating");
-        expect(coating?.viscosityCoefficient).toBe(0.5);
-      }
-      expect(sameDocument(run(sourceOf(model, "typescript")), model)).toBe(
-        true,
-      );
-      for (const language of sourceLanguages) {
-        const source = sourceOf(model, language);
-        expect(
-          sameDocument(documentFrom(source, language, base), model),
-          language,
-        ).toBe(true);
-      }
-    },
-  );
+      expect(
+        disabled.spec?.environment?.media?.find((m) => m.signal === "EPS")
+          ?.coating?.depositionRate,
+      ).toBeUndefined();
+      expect(() =>
+        documentFrom(
+          text.replace("deposition_rate=2", "unknown_rate=2"),
+          "python",
+          base,
+        ),
+      ).toThrow(/deposition_rate/);
+    } else if (example !== "eps_trail") {
+      expect(coating?.partners).toBe("sameCoating");
+      expect(coating?.viscosityCoefficient).toBe(0.5);
+    }
+    expect(sameDocument(run(sourceOf(model, "typescript")), model)).toBe(true);
+    for (const language of sourceLanguages) {
+      const source = sourceOf(model, language);
+      expect(
+        sameDocument(documentFrom(source, language, base), model),
+        language,
+      ).toBe(true);
+    }
+  });
 
   it("retains a local EPS viscosity expression through all source languages", () => {
     const base = fixture("examples", "colony.model.json") as unknown as Model;

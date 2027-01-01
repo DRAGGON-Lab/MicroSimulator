@@ -59,6 +59,7 @@ add_library(microsimulator_core STATIC
   cpp/core/device_check.cpp
   cpp/core/cell_bonds.cpp
   cpp/core/matrix.cpp
+  cpp/core/matrix_transfer.cpp
   cpp/core/device_projection.cpp
   cpp/core/expression.cpp
   cpp/core/external_contact_plan.cpp
