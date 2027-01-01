@@ -1,6 +1,8 @@
 # EPS transfer and the closed-chamber check
 
-[Stages 2–7 of issue #143](https://github.com/DRAGGON-Lab/MicroSimulator/issues/143) use one signal for a cell coating, dissolved polymer, a wall film and shed fragments. Only the dissolved concentration drives [viscosity](eps-viscosity.md). Fragments move, interact mechanically and can exchange material with liquid. Binding changes their attachment state while preserving their identity and amount.
+[Stages 2–8 of issue #143](https://github.com/DRAGGON-Lab/MicroSimulator/issues/143) use one signal for a cell coating, dissolved polymer, a wall film and shed fragments. Only the dissolved concentration drives [viscosity](eps-viscosity.md). Fragments move, interact mechanically and can exchange material with liquid. Binding changes their attachment state while preserving their identity and amount.
+
+See the [trap example, viewer controls and scientific comparisons](eps-validation.md) for an integrated run.
 
 Run the [closed chamber](../../examples/eps_material_balance.py) with a Python build of the experimental CPU backend. The [diagnostic](../../scripts/check_eps_trails.py) runs it with three solver or release settings and then runs the trail controls.
 
@@ -68,13 +70,13 @@ The following CPU results use 100 steps of 0.01. The last column is the differen
 
 | Run | Coat | Liquid | Film | Fragments | Count | Error |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Default | 0.32758105 | 0.11028570 | 0.03653912 | 0.52560184 | 3 | +7.71e-6 |
-| Absolute tolerance 1e-10, relative 5e-7 | 0.32757650 | 0.11028401 | 0.03654413 | 0.52559524 | 3 | −1.23e-7 |
-| Cell and wall release off | 0.27259248 | 0 | 0.02514842 | 0.70225908 | 4 | −2.24e-8 |
+| Default | 0.34144222 | 0.10954866 | 0.02165136 | 0.52736480 | 3 | +7.04e-6 |
+| Absolute tolerance 1e-10, relative 5e-7 | 0.34143531 | 0.10955084 | 0.02165642 | 0.52735733 | 3 | −1.13e-7 |
+| Cell and wall release off | 0.27256225 | 0 | 0.02520209 | 0.70223564 | 4 | −2.24e-8 |
 
 In the last row the error relative to the actual binary32 time step times 100 is below 1e-12. The comparison isolates sensitivity to liquid transport tolerances. These values describe this run only.
 
-The [regressions](../../python/tests/test_eps.py) also turn production off after a one-unit pulse. From time 1 to 4 the total went from 1.00000106 to 0.99999988 as film and liquid increased. Other checks include common decay, saturation under competing donors, division, failed placement, rollback and replay. For a freely shedding rod with $r=0.5$, $L=2$, $\rho=2$, $P=1$ and $h_c=0.01$, the first event occurred within one step of the analytic crossing at each of five step sizes from 0.125 to 0.0078125. Blocked placements can delay events longer.
+The [regressions](../../python/tests/test_eps.py) also turn production off after a one-unit pulse. From time 1 to 4 the total went from 1.00000035 to 0.99999916 as film and liquid increased. Other checks include common decay, saturation under competing donors, division, failed placement, rollback and replay. For a freely shedding rod with $r=0.5$, $L=2$, $\rho=2$, $P=1$ and $h_c=0.01$, the first event occurred within one step of the analytic crossing at each of five step sizes from 0.125 to 0.0078125. Blocked placements can delay events longer.
 
 ## Moving and dissolving fragments
 
@@ -130,10 +132,10 @@ The [diagnostic](../../scripts/check_eps_fragments.py) uses the closed chamber a
 
 | Time | Coating | Liquid | Film | Free | Attached | Total |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 | 0.325571 | 0.295332 | 0.054631 | 0.217315 | 0.107152 | 1.00000021 |
-| 4 | 0.146147 | 0.449724 | 0.362250 | 0.028441 | 0.013435 | 0.99999756 |
+| 1 | 0.320505 | 0.304133 | 0.051985 | 0.216092 | 0.107285 | 1.00000018 |
+| 4 | 0.130739 | 0.474309 | 0.355723 | 0.025701 | 0.013526 | 0.99999729 |
 
-Time step 0.01, zero decay, absolute solver tolerance 1e-10 and relative tolerance 5e-7. Maximum total drift after secretion stopped was 2.31, 2.65 and 7.57 ppm for steps 0.02, 0.01 and 0.005 respectively. These are conservation checks. Smaller steps accumulate more transport solves, and stochastic adhesion and discrete shedding change the realized trajectory. Individual state amounts have not demonstrated time-step convergence. With common decay 0.2 and step 0.01 the largest absolute discrepancy from $M(1)e^{-0.2(t-1)}$ was 1.53e-6.
+Time step 0.01, zero decay, absolute solver tolerance 1e-10 and relative tolerance 5e-7. Maximum total drift after secretion stopped was 2.19, 2.89 and 7.16 ppm for steps 0.02, 0.01 and 0.005 respectively. These are conservation checks. Smaller steps accumulate more transport solves, and stochastic adhesion and discrete shedding change the realized trajectory. Individual state amounts have not demonstrated time-step convergence. With common decay 0.2 and step 0.01 the largest absolute discrepancy from $M(1)e^{-0.2(t-1)}$ was 1.29e-6.
 
 The tests also cover wall rupture, collision with a second cell, shared liquid depletion, radius growth and shrinkage, a disappearing bound fragment, checkpoint replay and compatibility across materials. These checks establish numerical behavior. Quantitative comparison with experimental aggregate transport, geometry and binding rates remains open.
 

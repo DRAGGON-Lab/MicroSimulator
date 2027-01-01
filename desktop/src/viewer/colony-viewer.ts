@@ -41,6 +41,7 @@ import {
   AUTOMATIC_SCALAR_RANGE,
   type ScalarRangeConfig,
 } from "./scalar-range.ts";
+import { drawMatrix, defaultMatrixDisplay } from "./matrix.ts";
 import { capsuleGeometries, CapsuleTransform } from "./capsule.ts";
 import { updateClipping } from "./clipping.ts";
 import { FlowLayer } from "./flow-layer.ts";
@@ -135,6 +136,7 @@ export class ColonyViewer {
   private readonly viewCube: ViewCube;
   private readonly colony = new Group();
   private readonly device = new Group();
+  private readonly matrix = new Group();
   private readonly signal = new Group();
   private readonly flow = new FlowLayer();
   private readonly highlight = new Group();
@@ -208,6 +210,7 @@ export class ColonyViewer {
       key,
       this.fill,
       this.grid,
+      this.matrix,
       this.signal,
       this.flow,
       this.colony,
@@ -301,9 +304,14 @@ export class ColonyViewer {
   }
 
   /** Frame updates, including reset/seek, retain camera and dataset state. */
-  public setFrame(frame: SceneFrame, fit = false): void {
+  public setFrame(
+    frame: SceneFrame,
+    fit = false,
+    matrix = defaultMatrixDisplay,
+  ): void {
     this.configureReferenceGrid(frame);
     this.viewCube.setVisible(true);
+    disposeGroup(this.matrix);
     disposeGroup(this.colony);
     this.cellMeshes = [];
     this.cells = frame.cells;
@@ -311,11 +319,12 @@ export class ColonyViewer {
     disposeGroup(this.highlight);
     this.highlight.visible = false;
 
-    this.cellBounds.makeEmpty();
+    const bounds = drawMatrix(this.matrix, frame, matrix);
+    this.cellBounds.copy(bounds);
     if (frame.cells.length === 0) {
       this.selectedCellId = null;
       this.onSelection(null);
-      const deviceBounds = new Box3();
+      const deviceBounds = bounds;
       this.buildDevice(frame.constraints, deviceBounds);
       this.sceneBounds = deviceBounds.isEmpty()
         ? new Box3(new Vector3(-1, -1, -1), new Vector3(1, 1, 1))
@@ -352,7 +361,6 @@ export class ColonyViewer {
     secondCaps.name = "cell-second-caps";
 
     const transform = new CapsuleTransform();
-    const bounds = new Box3();
 
     for (const [index, cell] of frame.cells.entries()) {
       transform.update(cell);
@@ -548,6 +556,7 @@ export class ColonyViewer {
       this.cancelCameraTransition,
       true,
     );
+    disposeGroup(this.matrix);
     disposeGroup(this.colony);
     this.signalTexture?.dispose();
     this.signalTexture = null;

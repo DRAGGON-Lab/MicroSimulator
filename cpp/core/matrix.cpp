@@ -490,6 +490,12 @@ void MatrixState::restore(const JsonValue* held, const WorldState& world) {
   }
 }
 
+double MatrixState::mobile_amount(const SignalGrid& grid, std::size_t index) {
+  const auto sites = grid.spec().site_count();
+  const auto field = grid.levels().subspan(index * sites, sites);
+  return std::accumulate(field.begin(), field.end(), 0.) * grid.spec().voxel_volume();
+}
+
 JsonValue MatrixState::report(const WorldState& world, const SignalGrid& grid,
                               const Signal& signal) const {
   for (const auto& [index, pool] : pools) {
@@ -509,10 +515,7 @@ JsonValue MatrixState::report(const WorldState& world, const SignalGrid& grid,
       wall_density.push_back(pool.wall[i] / faces[i].area);
       keys.push_back(JsonValue::integer(static_cast<std::uint64_t>(faces[i].key)));
     }
-    const auto sites = grid.spec().site_count();
-    const auto field = grid.levels().subspan(index * sites, sites);
-    const double mobile =
-        std::accumulate(field.begin(), field.end(), 0.) * grid.spec().voxel_volume();
+    const double mobile = mobile_amount(grid, index);
     JsonValue::Array particles;
     double aggregate = 0;
     for (const auto& [id, p] : pool.fragments) {

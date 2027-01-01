@@ -174,6 +174,11 @@ fn eps_requires_its_own_cpu_session_opt_in() {
         let opened = engine.open(&document).unwrap();
         assert!(opened.run_document.contains("coating"));
         engine.step(2).unwrap();
+        let message = engine.frame(false).unwrap();
+        let length = u32::from_le_bytes(message[..4].try_into().unwrap()) as usize;
+        let header: Value = serde_json::from_slice(&message[4..4 + length]).unwrap();
+        assert_eq!(header["scene"]["matrix"][0]["signal"], 0);
+        assert!(header["scene"]["matrix"][0]["mobile_amount"].is_number());
         model["spec"]["environment"]["media"][0]["coating"]["density"] = json!(0);
         let invalid = model.to_string();
         assert_ne!(Engine::validate(&invalid).unwrap(), "[]");

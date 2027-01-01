@@ -211,7 +211,7 @@ export function Stage({
       drawn.beginDataset();
       shown.current = sessionId;
     }
-    drawn.setFrame(scene, fresh);
+    drawn.setFrame(scene, fresh, display.matrix);
     drawn.setDeviceVisible(display.deviceVisible);
 
     const speciesIndex = Math.min(

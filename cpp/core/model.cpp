@@ -2971,6 +2971,10 @@ namespace {
 
 }  // namespace
 
+const detail::MatrixState& detail::ModelAccess::matrix(const Model& model) noexcept {
+  return model.impl_->matrix;
+}
+
 ChannelMetadata detail::channel_metadata(const Model& model) {
   return labels_of(model.symbols());
 }

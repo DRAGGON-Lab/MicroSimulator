@@ -60,6 +60,7 @@ class MatrixState {
   void locate_faces(const SignalGridSpec& grid, std::span<const FlowPort> ports);
   void divide(CellId parent, CellId first, CellId second, double share);
   void remove(CellId id);
+  [[nodiscard]] static double mobile_amount(const SignalGrid& grid, std::size_t index);
   [[nodiscard]] std::optional<WorldState> contact_world(const WorldState& cells,
                                                         std::size_t strain_count) const;
   void accept_motion(const WorldState& bodies, WorldState& cells);

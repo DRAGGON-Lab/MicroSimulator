@@ -157,8 +157,9 @@ SessionState Session::state() const noexcept {
 SessionFrame Session::frame(bool with_velocity) const {
   const auto& simulation = detail::ModelAccess::simulation(*model_);
   std::optional<SignalGridVelocityField> velocity;
-  const auto scene = capture_scene(simulation, detail::channel_metadata(*model_),
-                                   with_velocity ? &velocity : nullptr);
+  const auto scene =
+      capture_scene(simulation, detail::channel_metadata(*model_),
+                    with_velocity ? &velocity : nullptr, &detail::ModelAccess::matrix(*model_));
 
   // The scene shows the compressed length. Biomass follows the length at rest.
   const auto compression = simulation.world().compressions();

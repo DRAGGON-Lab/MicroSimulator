@@ -8,6 +8,7 @@
 #include <utility>
 
 #include "core/json_reader.hpp"
+#include "core/matrix.hpp"
 #include "core/model_access.hpp"
 #include "core/producer.hpp"
 #include "core/simulation_io.hpp"
@@ -118,6 +119,54 @@ void check_boundary(const SceneGridBoundary& boundary, std::uint32_t signal_coun
   });
 }
 
+SceneMatrix capture_matrix(const Simulation& simulation, const detail::MatrixState& matrix,
+                           std::size_t index, const detail::MatrixPool& pool) {
+  SceneMatrix layer{};
+  layer.signal = static_cast<std::uint32_t>(index);
+  layer.mobile_amount = detail::MatrixState::mobile_amount(*simulation.signal_grid(), index);
+  const auto& world = simulation.world();
+  for (const auto& [id, amount] : pool.bound) {
+    if (amount == 0) continue;
+    const auto slot = world.slot_for(id);
+    layer.coatings.push_back({slot, amount, pool.thickness(world, slot)});
+  }
+  for (std::size_t i = 0; i < pool.wall.size(); ++i) {
+    if (pool.wall[i] > 0) layer.film.push_back({matrix.faces[i].key, pool.wall[i]});
+  }
+  for (const auto& [id, p] : pool.fragments) {
+    layer.fragments.push_back({id, to_scene_vector(p.center), p.radius(pool.rule.density), p.amount,
+                               p.wall ? p.wall->count : 0U, p.wall ? p.wall->tension : 0.f});
+  }
+  return layer;
+}
+
+JsonValue matrix_json(const SceneMatrix& layer) {
+  return JsonValue::object(
+      {{"signal", JsonValue::integer(std::uint64_t{layer.signal})},
+       {"mobile_amount", JsonValue::number(layer.mobile_amount)},
+       {"coatings", array_json(layer.coatings,
+                               [](const SceneCoating& c) {
+                                 return JsonValue::object(
+                                     {{"slot", JsonValue::integer(std::uint64_t{c.slot})},
+                                      {"amount", JsonValue::number(c.amount)},
+                                      {"thickness", JsonValue::number(c.thickness)}});
+                               })},
+       {"film", array_json(layer.film,
+                           [](const SceneFilm& f) {
+                             return JsonValue::object(
+                                 {{"face", JsonValue::integer(std::uint64_t{f.face})},
+                                  {"amount", JsonValue::number(f.amount)}});
+                           })},
+       {"fragments", array_json(layer.fragments, [](const SceneFragment& p) {
+          return JsonValue::object({{"id", id_json(p.id)},
+                                    {"position", vector_json(p.position)},
+                                    {"radius", JsonValue::number(p.radius)},
+                                    {"amount", JsonValue::number(p.amount)},
+                                    {"wall_links", JsonValue::integer(std::uint64_t{p.wall_links})},
+                                    {"wall_tension", JsonValue::number(p.wall_tension)}});
+        })}});
+}
+
 [[nodiscard]] JsonValue frame_json(const SceneFrame& frame, bool with_levels) {
   JsonValue grid;
   if (frame.signal_grid.has_value()) {
@@ -144,7 +193,7 @@ void check_boundary(const SceneGridBoundary& boundary, std::uint32_t signal_coun
     }
     grid = JsonValue::object(std::move(members));
   }
-  return JsonValue::object({
+  JsonValue::Object fields{
       {"time", JsonValue::number(frame.time)},
       {"backend",
        JsonValue::object({
@@ -219,7 +268,9 @@ void check_boundary(const SceneGridBoundary& boundary, std::uint32_t signal_coun
        channel_metadata_to_json(
            frame.channel_metadata, frame.species_count,
            frame.signal_grid.has_value() ? frame.signal_grid->signal_count : 0)},
-  });
+  };
+  if (!frame.matrix.empty()) fields.emplace_back("matrix", array_json(frame.matrix, matrix_json));
+  return JsonValue::object(std::move(fields));
 }
 
 }  // namespace
@@ -346,6 +397,7 @@ void SceneFrame::validate() const {
   }
 
   if (!signal_grid.has_value()) {
+    if (!matrix.empty()) scene_fail(path["matrix"], "EPS requires a signal grid");
     return;
   }
   const auto& grid = *signal_grid;
@@ -375,10 +427,38 @@ void SceneFrame::validate() const {
   for (std::size_t index = 0; index < grid.levels.size(); ++index) {
     check_finite(grid.levels[index], levels_path[index]);
   }
+  std::unordered_set<std::uint32_t> materials;
+  const auto valid_amount = [](double x) { return x > 0 && std::isfinite(x); };
+  for (const auto& layer : matrix) {
+    const auto at = path["matrix"];
+    if (layer.signal >= grid.signal_count || !materials.insert(layer.signal).second ||
+        !std::isfinite(layer.mobile_amount) || layer.mobile_amount < 0)
+      scene_fail(at, "invalid EPS channel or liquid amount");
+    std::unordered_set<Slot> coated;
+    for (const auto& c : layer.coatings)
+      if (c.slot >= cells.size() || !coated.insert(c.slot).second || !valid_amount(c.amount) ||
+          !valid_amount(c.thickness))
+        scene_fail(at["coatings"], "invalid cell coating");
+    std::optional<std::size_t> previous;
+    for (const auto& f : layer.film) {
+      if (f.face / 6 >= *expected / grid.signal_count || (previous && f.face <= *previous) ||
+          !valid_amount(f.amount))
+        scene_fail(at["film"], "invalid or unordered wall face");
+      previous = f.face;
+    }
+    for (const auto& p : layer.fragments) {
+      check_vector(p.position, at["fragments"]);
+      if (p.id == invalid_cell_id || !cell_ids.insert(p.id).second || !valid_amount(p.amount) ||
+          !valid_amount(p.radius) || !std::isfinite(p.wall_tension) || p.wall_tension < 0 ||
+          (!p.wall_links && p.wall_tension != 0))
+        scene_fail(at["fragments"], "invalid EPS fragment");
+    }
+  }
 }
 
 SceneFrame capture_scene(const Simulation& simulation, const ChannelMetadata& channel_metadata,
-                         std::optional<SignalGridVelocityField>* velocity) {
+                         std::optional<SignalGridVelocityField>* velocity,
+                         const detail::MatrixState* matrix) {
   // Reject an oversized channel count before copying state or expanding labels.
   const JsonPath root;
   const auto frame_path = root["frame"];
@@ -471,6 +551,9 @@ SceneFrame capture_scene(const Simulation& simulation, const ChannelMetadata& ch
   }
   frame.channel_metadata =
       channel_metadata.resolved(simulation.species_count(), simulation.signal_count());
+  if (matrix)
+    for (const auto& [index, pool] : matrix->pools)
+      frame.matrix.push_back(capture_matrix(simulation, *matrix, index, pool));
   frame.validate();
   if (velocity != nullptr) {
     *velocity = checkpoint.signal_grid ? std::move(checkpoint.signal_grid->spec.velocity_field)
@@ -513,7 +596,8 @@ void save_scene(const std::filesystem::path& path, const SceneFrame& frame) {
 }
 
 SceneFrame capture_scene(const Model& model) {
-  return capture_scene(detail::ModelAccess::simulation(model), detail::channel_metadata(model));
+  return capture_scene(detail::ModelAccess::simulation(model), detail::channel_metadata(model),
+                       nullptr, &detail::ModelAccess::matrix(model));
 }
 
 }  // namespace microsimulator

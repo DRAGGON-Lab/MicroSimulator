@@ -16,8 +16,9 @@ import numpy as np
 def check(dt: float, decay: float) -> None:
     context = ms.ModelContext(ms.BackendKind.CPU, 0, 42, experimental_eps=True)
     example = Path(__file__).resolve().parents[1] / "examples" / "eps_material_balance.py"
-    document = ms.build_model(example, context)[0].definition
-    spec = cast(dict[str, Any], document["spec"])
+    document = ms.build_model(example, context)[0].run_definition
+    run = cast(dict[str, Any], document["spec"])
+    spec = run["model"]["spec"]
     spec["numerics"]["signals"]["solver"].update(absoluteTolerance=1e-10, relativeTolerance=5e-7)
     coating = spec["environment"]["media"][0]["coating"]
     coating["decayRate"] = decay

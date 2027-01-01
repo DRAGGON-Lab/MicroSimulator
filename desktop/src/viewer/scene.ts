@@ -136,7 +136,27 @@ export function channelLabel(
   return resolved[index]!;
 }
 
+export interface SceneMatrix {
+  readonly signal: number;
+  readonly mobileAmount: number;
+  readonly coatings: readonly {
+    slot: number;
+    amount: number;
+    thickness: number;
+  }[];
+  readonly film: readonly { face: number; amount: number }[];
+  readonly fragments: readonly {
+    id: string;
+    position: Vector3;
+    radius: number;
+    amount: number;
+    wallLinks: number;
+    wallTension: number;
+  }[];
+}
+
 export interface SceneFrame {
+  readonly matrix?: readonly SceneMatrix[];
   readonly time: number;
   readonly backend: SceneBackend;
   readonly speciesCount: number;

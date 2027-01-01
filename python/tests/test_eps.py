@@ -460,7 +460,7 @@ def test_rejected_step_restores_all_pools(tmp_path: Path) -> None:
     eps = (
         polymer(0.1, 1)
         .with_wall_adhesion(links(), adsorption=adsorption(1), deposition_rate=1)
-        .with_aggregation(0.0001, 0.5)
+        .with_aggregation(0.0001, 0.5, adsorption=adsorption(0.2, 0.8))
     )
     timer = ms.Species("timer")
     strain = (
@@ -481,10 +481,12 @@ def test_rejected_step_restores_all_pools(tmp_path: Path) -> None:
     assert m.matrix_state(eps)["aggregates"]
     before, after = tmp_path / "before.json", tmp_path / "after.json"
     m.save(before)
+    scene = ms.dumps_scene(m)
     with pytest.raises((RuntimeError, ValueError), match="not finite"):
         m.step(0.1)
     m.save(after)
     assert before.read_bytes() == after.read_bytes()
+    assert ms.dumps_scene(m) == scene
 
 
 def test_protein_and_matrix_are_independent() -> None:
@@ -619,8 +621,9 @@ def test_lateral_viscosity_gradient_redirects_flow(nonlinear: bool) -> None:
 def test_trail_refines_with_the_signal_grid() -> None:
     path = Path(__file__).resolve().parents[2] / "examples" / "eps_trail.py"
     context = ms.ModelContext(ms.BackendKind.CPU, 0, 42, experimental_eps=True)
-    document = ms.build_model(path, context)[0].definition
-    spec = cast(dict[str, Any], document["spec"])
+    document = ms.build_model(path, context)[0].run_definition
+    run = cast(dict[str, Any], document["spec"])
+    spec = run["model"]["spec"]
     deposits: list[float] = []
     for spacing in (1, 0.5, 0.25):
         spec["numerics"]["lattice"]["spacing"] = [spacing] * 3
@@ -802,12 +805,15 @@ def test_invalid_deposition() -> None:
 def test_eps_pulse_conserves_all_four_pools_after_production_stops() -> None:
     path = Path(__file__).resolve().parents[2] / "examples" / "eps_material_balance.py"
     context = ms.ModelContext(ms.BackendKind.CPU, 0, 42, experimental_eps=True)
-    document = ms.build_model(path, context)[0].definition
-    spec = cast(dict[str, Any], document["spec"])
+    document = ms.build_model(path, context)[0].run_definition
+    run = cast(dict[str, Any], document["spec"])
+    spec = run["model"]["spec"]
     spec["numerics"]["signals"]["solver"].update(absoluteTolerance=1e-10, relativeTolerance=5e-7)
-    # The source moves at two µm per unit time. Integrate a one-unit
-    # triangular pulse at the step midpoint and then switch off production.
-    spec["strains"][0]["exchange"][0]["value"] = ms.max(0, 5.01 - ms.cell.x).to_json()
+    # Fragment collisions change the path. Use elapsed time to deliver a
+    # one-unit triangular pulse, integrated at the midpoint of each step.
+    producer = spec["strains"][0]
+    producer["expression"] = [{"name": "timer", "value": 1.0}]
+    producer["exchange"][0]["value"] = ms.max(0, 1.99 - 2 * ms.Species("timer")).to_json()
     model = ms.Model.from_definition(document, CPU)
     eps = ms.Signal("EPS")
     model.run(steps=100, dt=0.01)
@@ -1031,3 +1037,83 @@ def test_dissolution_returns_subgrid_remainder() -> None:
     # Dropping the residue would lose 0.125 exp(-15), about 3.8e-8.
     assert math.isclose(state["mobile_amount"], 0.125, abs_tol=1e-8)
     assert math.isclose(total(model, eps), 0.25, abs_tol=1e-8)
+
+
+def test_eps_trap_live_scene_checkpoint_and_recording(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from microsimulator.replay import export_replay
+
+    context = ms.ModelContext(ms.BackendKind.CPU, 0, 0, experimental_eps=True)
+    example = Path(__file__).parents[2] / "examples/microfluidic_trap_eps_fragments.py"
+    model = ms.build_model(example, context)[0]
+    monkeypatch.setenv("MICROSIMULATOR_EXPERIMENTAL_EPS", "1")
+    session = ms.Session(model.run_definition)
+    session.step(25)
+    live = json.loads(session.frame(velocity=True)[0])["scene"]["matrix"]
+    model.run(steps=25, dt=0.01)
+    state = model.matrix_state(ms.Signal("EPS"))
+    layers = json.loads(ms.dumps_scene(model))["frame"]["matrix"]
+    assert live == layers
+    (layer,) = layers
+    assert layer["signal"] == 1
+    assert layer["mobile_amount"] == state["mobile_amount"] > 0
+    for c in layer["coatings"]:
+        assert c["amount"] == state["bound_amount"][c["slot"]]
+        assert c["thickness"] == state["thickness"][c["slot"]]
+    assert {p["face"]: p["amount"] for p in layer["film"]} == {
+        face: amount
+        for face, amount in zip(state["wall_faces"], state["wall_amount"], strict=True)
+        if amount
+    }
+    assert {f["wall_links"] > 0 for f in layer["fragments"]} == {True, False}
+    for f, p in zip(layer["fragments"], state["aggregates"], strict=True):
+        assert f["id"] == str(p["id"])
+        for key in ("radius", "amount", "wall_links", "wall_tension"):
+            assert f[key] == p[key]
+    amounts = [sum(p["amount"] for p in layer[key]) for key in ("coatings", "film", "fragments")]
+    assert min(amounts) > 0
+    assert math.isclose(layer["mobile_amount"] + sum(amounts), state["total_amount"], rel_tol=1e-12)
+    saved = tmp_path / "trap.json"
+    model.save(saved)
+    assert json.loads(ms.Session.load(saved).frame()[0])["scene"]["matrix"] == live
+    monkeypatch.delenv("MICROSIMULATOR_EXPERIMENTAL_EPS")
+    bundle = export_replay([saved], tmp_path / "recording").output
+    entry = json.loads((bundle / "manifest.json").read_text())["recording"]["frames"][0]
+    assert json.loads((bundle / entry["file"]).read_text())["frame"]["matrix"] == live
+    session.reset()
+    (empty,) = json.loads(session.frame()[0])["scene"]["matrix"]
+    assert empty == dict(signal=1, mobile_amount=0, coatings=[], film=[], fragments=[])
+
+
+def test_ordinary_scene_omits_matrix() -> None:
+    model = ms.Model.builder("plain").inoculate(ms.Strain("a"), [ms.Founder()]).build()
+    assert "matrix" not in json.loads(ms.dumps_scene(model))["frame"]
+    assert (
+        "matrix" not in json.loads(ms.Session(model.definition, time_step=0.01).frame()[0])["scene"]
+    )
+
+
+def test_legacy_fragment_checkpoint_assigns_stable_ids(tmp_path: Path) -> None:
+    import hashlib
+
+    import rfc8785
+
+    eps = polymer().with_aggregation(0.01, 0.5)
+    model = pair(eps)
+    model.run(steps=2, dt=0.125)
+    saved = tmp_path / "legacy.json"
+    model.save(saved)
+    doc = json.loads(saved.read_text())
+    state = doc["model"]["matrix"]["EPS"]
+    del state["lastFragment"]
+    for particle in state["aggregates"]:
+        del particle["id"]
+    doc["integrity"]["model"] = hashlib.sha256(rfc8785.dumps(doc["model"])).hexdigest()
+    saved.write_text(json.dumps(doc))
+    restored = ms.Model.load(saved, CPU)
+    assert restored.matrix_state(eps) == model.matrix_state(eps)
+    assert json.loads(ms.dumps_scene(restored))["frame"]["matrix"][0]["fragments"]
+    for m in (restored, model):
+        m.step(0.125)
+    assert restored.matrix_state(eps) == model.matrix_state(eps)

@@ -19,8 +19,9 @@ EPS = ms.Signal("EPS")
 
 def balance(mode: str) -> None:
     model = ms.build_model(EXAMPLES / "eps_material_balance.py", CONTEXT)[0]
-    document = model.definition
-    spec = cast(dict[str, Any], document["spec"])
+    document = model.run_definition
+    run = cast(dict[str, Any], document["spec"])
+    spec = run["model"]["spec"]
     if mode == "tight":
         spec["numerics"]["signals"]["solver"].update(
             absoluteTolerance=1e-10, relativeTolerance=5e-7
@@ -61,8 +62,9 @@ class Trail(NamedTuple):
 
 
 def trail(mode: str, speed: float, z: float, dy: float, dt: float) -> Trail:
-    document = ms.build_model(EXAMPLES / "eps_trail.py", CONTEXT)[0].definition
-    spec = cast(dict[str, Any], document["spec"])
+    document = ms.build_model(EXAMPLES / "eps_trail.py", CONTEXT)[0].run_definition
+    run = cast(dict[str, Any], document["spec"])
+    spec = run["model"]["spec"]
     spec["numerics"]["lattice"]["spacing"] = [0.25, dy, 0.5]
     source = spec["strains"][0]
     source["founders"][0]["position"][2] = z

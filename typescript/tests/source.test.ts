@@ -42,6 +42,7 @@ function run(text: string): Model {
 describe("a model as source text", () => {
   it.each([
     "microfluidic_trap_eps",
+    "microfluidic_trap_eps_fragments",
     "eps_same_coating",
     "eps_trail",
     "eps_material_balance",
