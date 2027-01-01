@@ -10,6 +10,7 @@
 #include <variant>
 #include <vector>
 
+#include "core/coating.hpp"
 #include "core/expression_json.hpp"
 #include "core/json_reader.hpp"
 #include "core/model_documents.hpp"
@@ -1607,6 +1608,7 @@ namespace {
 // --- Model ------------------------------------------------------------------
 
 [[nodiscard]] JsonValue model_spec_json(const ModelDefinition& definition) {
+  detail::check_coatings(definition);
   Members spec;
   spec.put("title", text(definition.name));
   if (!definition.description.empty()) {

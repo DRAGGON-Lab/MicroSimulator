@@ -305,6 +305,10 @@ Uptake has no form of its own. A cell that consumes a nutrient states a negative
 
 ### Media
 
+Each signal name identifies one material per model. Its medium is the sole place in the document that holds the coating. Strain exchange and degradation rules refer to the signal by name. Builders that accept a coating on those references must check that it matches the medium before writing the document. Compare definitions after applying defaults and rounding real values to binary32, including the structure of any viscosity expression.
+
+When a builder replaces transport settings for an existing signal, a bare name preserves the coating. An explicit coating can supply a missing definition or repeat an equivalent one. Conflicting explicit coatings are an error in either order, even if a later call replaces the rate. These builder rules do not permit duplicate entries in the document.
+
 | Member | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `signal` | string | required | The signal's name. Not empty. |

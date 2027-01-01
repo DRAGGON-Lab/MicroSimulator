@@ -3,7 +3,10 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <type_traits>
 #include <utility>
+
+#include "core/coating.hpp"
 
 namespace microsimulator {
 namespace {
@@ -18,7 +21,10 @@ template <typename Symbol, typename Value>
 void put(std::vector<std::pair<Symbol, Value>>& entries, const Symbol& symbol, Value value) {
   for (auto& [existing, held] : entries) {
     if (existing.name == symbol.name) {
-      existing = symbol;
+      if constexpr (std::is_same_v<Symbol, Signal>)
+        detail::merge_coating(existing, symbol);
+      else
+        existing = symbol;
       held = std::move(value);
       return;
     }

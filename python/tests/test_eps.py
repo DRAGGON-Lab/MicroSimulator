@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import math
 from collections.abc import Callable
 from pathlib import Path
@@ -322,6 +323,50 @@ def test_viscosity_rejects_hidden_division_by_zero_and_rolls_back_drag(tmp_path:
 def test_linear_viscosity_rejects_overflow_before_the_flow_solver() -> None:
     with pytest.raises(ValueError, match=r"linear EPS viscosity.*finite"):
         uniform_flow(polymer().with_viscosity(coefficient=2e38), 2)
+
+
+@pytest.mark.parametrize(
+    "case",
+    json.loads((Path(__file__).parents[2] / "tests/fixtures/eps-materials.json").read_text()),
+)
+def test_material_identity(case: dict[str, Any]) -> None:
+    def signal(kind: str) -> ms.Signal:
+        if kind == "plain":
+            return ms.Signal("EPS")
+        if kind == "equivalent":
+            return polymer().with_viscosity(coefficient=0)
+        if kind == "expression":
+            return polymer().with_viscosity(lambda c: 1 + c)
+        if kind == "differentExpression":
+            return polymer().with_viscosity(lambda c: 1 + 2 * c)
+        return polymer(release=1 if kind == "other" else 0)
+
+    def build() -> ms.Model:
+        device = box(signal(case["media"][0]))
+        for kind in case["media"][1:]:
+            device.carrying(signal(kind), ms.Medium(diffusion=2))
+        source = ms.Strain("source")
+        for rate, kind in enumerate(case["exchange"], 1):
+            source.secretes(signal(kind), rate)
+        return ms.Model.builder("identity").on(CPU).inoculate(source, []).inside(device).build()
+
+    if not case["accepted"]:
+        with pytest.raises(ValueError, match="conflicting coating definitions for 'EPS'"):
+            build()
+        return
+    model = build()
+    spec = cast(Any, model.definition)["spec"]
+    (medium,) = spec["environment"]["media"]
+    assert ("coating" in medium) == (case["media"] != ["plain"])
+    assert math.isclose(medium["diffusion"], 2 if len(case["media"]) > 1 else 0.1, rel_tol=1e-6)
+    assert spec["strains"][0]["exchange"] == [{"name": "EPS", "value": len(case["exchange"])}]
+    assert ms.Model.from_definition(model.definition, CPU).definition == model.definition
+
+
+def test_degradation_requires_the_same_material() -> None:
+    strain = ms.Strain("sink").degrades(polymer(1), 0.1)
+    with pytest.raises(ValueError, match="conflicting coating definitions for 'EPS'"):
+        ms.Model.builder("sink").on(CPU).inside(box(polymer())).inoculate(strain, []).build()
 
 
 def test_local_opt_in_and_roundtrip() -> None:

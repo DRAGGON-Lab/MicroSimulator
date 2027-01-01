@@ -6,6 +6,7 @@
 #include <numbers>
 #include <numeric>
 
+#include "core/coating.hpp"
 #include "core/flow_grid.hpp"
 #include "core/json_reader.hpp"
 #include "core/rate_interpreter.hpp"
@@ -43,17 +44,25 @@ double MatrixPool::activity(const WorldState& world, Slot slot) const {
   return density / (rule.half_density + density);
 }
 
-void MatrixState::configure(const ModelDefinition& definition, Backend backend, BondRules& rules) {
+void check_coatings(const ModelDefinition& definition) {
   const auto& media = definition.environment.media();
   for (const auto& strain : definition.strains) {
-    for (const auto& [signal, rate] : strain.rules().exchange) {
-      if (!signal.coating) continue;
-      const auto found =
-          std::ranges::find_if(media, [&](const auto& m) { return m.first.name == signal.name; });
-      if (found == media.end() || found->first.coating != signal.coating)
-        throw ModelError("conflicting coating definitions for '" + signal.name + "'");
+    const auto& rules = strain.rules();
+    for (const auto* entries : {&rules.exchange, &rules.degradation}) {
+      for (const auto& [signal, rate] : *entries) {
+        if (!signal.coating) continue;
+        const auto found =
+            std::ranges::find_if(media, [&](const auto& m) { return m.first.name == signal.name; });
+        if (found == media.end() || found->first.coating != signal.coating)
+          throw ModelError("conflicting coating definitions for '" + signal.name + "'");
+      }
     }
   }
+}
+
+void MatrixState::configure(const ModelDefinition& definition, Backend backend, BondRules& rules) {
+  check_coatings(definition);
+  const auto& media = definition.environment.media();
   for (std::size_t i = 0; i < media.size(); ++i) {
     const auto& signal = media[i].first;
     if (!signal.coating) continue;

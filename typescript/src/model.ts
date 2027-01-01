@@ -340,6 +340,8 @@ export class ModelBuilder {
     if (this.#environment !== undefined) {
       spec.environment = this.#environment.toJSON();
     }
+    for (const { strain } of this.#strains)
+      strain.checkCoatings(spec.environment?.media ?? []);
     if (this.#timeStep !== undefined) {
       numerics.timeStep = this.#timeStep;
     }

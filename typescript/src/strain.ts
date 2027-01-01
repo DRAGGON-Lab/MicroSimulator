@@ -9,6 +9,7 @@ import {
   type Species,
 } from "./expr.ts";
 import type * as documents from "./generated/documents.ts";
+import { coatingKey } from "./normalize.ts";
 
 export type Jitter = NonNullable<documents.Strain["jitter"]>;
 export type DivisionAxis = NonNullable<documents.Strain["divisionAxis"]>;
@@ -155,6 +156,7 @@ function put<Value>(entries: Named<Value>, name: string, value: Value): void {
 export class Strain {
   readonly name: string;
   readonly #rules: documents.Strain;
+  readonly #coatings = new Map<string, string>();
 
   constructor(name: string) {
     if (name === "") {
@@ -188,9 +190,32 @@ export class Strain {
     return this;
   }
 
+  // Strain documents only retain the name. Keep explicit material claims
+  // until the complete model's media are available.
+  #rememberCoating(signal: Signal): void {
+    if (!signal.coating) return;
+    const key = coatingKey(signal.coating);
+    const previous = this.#coatings.get(signal.name);
+    if (previous !== undefined && previous !== key)
+      throw new ModelError(
+        `conflicting coating definitions for '${signal.name}'`,
+      );
+    this.#coatings.set(signal.name, key);
+  }
+
+  checkCoatings(media: readonly documents.Medium[]): void {
+    for (const [name, key] of this.#coatings) {
+      const coating = media.find((entry) => entry.signal === name)?.coating;
+      if (!coating || coatingKey(coating) !== key)
+        throw new ModelError(`conflicting coating definitions for '${name}'`);
+    }
+  }
+
   // Adds this amount of a signal to the medium, per cell and unit time.
   secretes(signal: Signal, rate: ExprLike): this {
-    put((this.#rules.exchange ??= []), signal.name, Expr.of(rate).toJSON());
+    const value = Expr.of(rate).toJSON();
+    this.#rememberCoating(signal);
+    put((this.#rules.exchange ??= []), signal.name, value);
     return this;
   }
 
@@ -202,7 +227,9 @@ export class Strain {
   // Removes a signal from the medium the cell's biomass sits in, at this
   // rate per unit time and per unit of the signal.
   degrades(signal: Signal, rate: ExprLike): this {
-    put((this.#rules.degradation ??= []), signal.name, Expr.of(rate).toJSON());
+    const value = Expr.of(rate).toJSON();
+    this.#rememberCoating(signal);
+    put((this.#rules.degradation ??= []), signal.name, value);
     return this;
   }
 

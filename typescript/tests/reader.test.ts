@@ -72,6 +72,17 @@ describe("EPS viscosity in model and run documents", () => {
 });
 
 describe("a document that cannot be read", () => {
+  it("rejects duplicate signal declarations in saved documents", () => {
+    const spec = epsSpec({});
+    spec.environment.media.push({ signal: "EPS", diffusion: 2, coating });
+    expect(() => normalizeDocument(model(spec))).toThrow(
+      "$.spec.environment.media[1].signal",
+    );
+    expect(() => normalizeDocument(run({ model: { spec } }))).toThrow(
+      "$.spec.model.spec.environment.media[1].signal",
+    );
+  });
+
   it.each([
     [{ partners: "sameCoating" }, "cellAdhesion"],
     [{ cellAdhesion: { strength: 1 } }, "partners"],
