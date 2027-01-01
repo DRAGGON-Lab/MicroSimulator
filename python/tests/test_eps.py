@@ -825,3 +825,209 @@ def test_eps_pulse_conserves_all_four_pools_after_production_stops() -> None:
     assert sum(final["wall_amount"]) > sum(initial["wall_amount"]) > 0
     assert final["mobile_amount"] > initial["mobile_amount"] > 0
     assert final["aggregate_amount"] == initial["aggregate_amount"] > 0
+
+
+def fragment_pulse(eps: ms.Signal, chamber: ms.Environment, ys: tuple[float, ...]) -> ms.Model:
+    # With dt=0.25 the first step gives each founder exactly 0.25 and
+    # produces one fragment. No later step adds EPS.
+    timer = ms.Species("timer")
+    strain = ms.Strain("source").expresses(timer, 1).secretes(eps, ms.max(0, 1 - 4 * timer))
+    model = (
+        ms.Model.builder("pulse")
+        .on(CPU)
+        .time_unit("s")
+        .seed(0)
+        .inside(chamber)
+        .inoculate(strain, [ms.Founder(position=(5, y, 0.5), length=2, fixed=True) for y in ys])
+        .build()
+    )
+    model.step(0.25)
+    assert len(model.matrix_state(eps)["aggregates"]) == len(ys)
+    return model
+
+
+def fragment_channel(eps: ms.Signal) -> ms.Environment:
+    return (
+        ms.Layout(
+            boxes=[((0, 0, 0), (10, 30, 2))],
+            size=(10, 30),
+            ports=[ms.Port(speed=5), ms.Port(side=ms.GridFace.Y_UPPER)],
+        )
+        .carrying(eps, ms.Medium(diffusion=0.1))
+        .resolved_at((1, 1, 1))
+    )
+
+
+@pytest.mark.parametrize("strength", [None, 1, 1e-5])
+def test_fragment_drag_wall_capture_and_rupture(strength: float | None) -> None:
+    eps = polymer().with_aggregation(0.01, 0.5)
+    if strength is not None:
+        eps = eps.with_wall_adhesion(
+            ms.Adhesion(binding_rate=300, strength=strength, stiffness=1, sites=4, reach=0.35),
+            adsorption=adsorption(),
+        )
+    model = fragment_pulse(eps, fragment_channel(eps), (8,))
+    (start,) = model.matrix_state(eps)["aggregates"]
+    model.step(0.01)
+    (captured,) = model.matrix_state(eps)["aggregates"]
+    assert (captured["wall_links"] > 0) == (strength is not None)
+    model.step(0.001)
+    (final,) = model.matrix_state(eps)["aggregates"]
+    assert final["id"] == start["id"] and model.cell_count == 1
+    assert final["amount"] == captured["amount"] == start["amount"] == 0.125
+    assert total(model, eps) == 0.25
+    assert math.isclose(captured["position"][1] - start["position"][1], 5 * 0.01, abs_tol=2e-5)
+    if strength == 1:
+        assert final["wall_links"] > 0 and final["wall_tension"] > 0
+        assert final["position"][1] - captured["position"][1] < 0.004
+    else:
+        assert final["wall_links"] == 0
+        assert math.isclose(final["position"][1] - captured["position"][1], 5 * 0.001, abs_tol=2e-5)
+
+
+@pytest.mark.parametrize(
+    ("mode", "fraction", "binds"), [(SAME, 0.5, True), (SAME, 1, False), (ANY, 1, True)]
+)
+def test_fragment_pair_affinity(mode: ms.MatrixPartners, fraction: float, binds: bool) -> None:
+    eps = polymer().with_aggregation(0.01, fraction).with_cell_adhesion(links(), partners=mode)
+    model = fragment_pulse(eps, box(eps), (5,))
+    model.step(0.001)
+    assert bool(model.cell_bonds()) is binds
+    if binds:
+        (bond,) = model.cell_bonds()
+        (particle,) = model.matrix_state(eps)["aggregates"]
+        assert bond.species == "EPS:EPS"
+        assert bond.first_id == model.cells()[0].id and bond.second_id == particle["id"]
+        assert bond.count == 4
+    assert total(model, eps) == 0.25
+
+
+def test_fragment_rejects_other_material_even_for_inclusive_rule() -> None:
+    eps = polymer().with_aggregation(0.01, 0.5)
+    other = (
+        ms.Signal("other")
+        .with_coating(density=2, half_density=0.05, decay_rate=0, adsorption=adsorption())
+        .with_cell_adhesion(links(), partners=ANY)
+        .with_wall_adhesion(
+            ms.Adhesion(binding_rate=1e6, strength=1, reach=0.4), adsorption=adsorption()
+        )
+    )
+    chamber = box(eps).carrying(other, ms.Medium(diffusion=0.1))
+    model = (
+        ms.Model.builder("two materials")
+        .on(CPU)
+        .inside(chamber)
+        .inoculate(
+            ms.Strain("producer").secretes(eps, 1).secretes(other, 1),
+            [ms.Founder(position=(5, 5, 0.5), length=2)],
+        )
+        .build()
+    )
+    model.step(0.25)
+    model.step(0.001)
+    assert model.links() and not model.cell_bonds()
+    (particle,) = model.matrix_state(eps)["aggregates"]
+    assert not particle["wall_links"]
+    assert math.isclose(total(model, eps), total(model, other))
+
+
+def test_fragment_competition_and_growth_in_one_voxel() -> None:
+    eps = polymer().with_aggregation(0.01, 0.5, adsorption=adsorption(1e7))
+    chamber = box(eps, 0.0001).resolved_at((10, 10, 2))
+    model = fragment_pulse(eps, chamber, (3, 7))
+    before = model.matrix_state(eps)
+    assert math.isclose(before["mobile_amount"], 0.02, rel_tol=1e-6)
+    model.step(0.02)
+    after = model.matrix_state(eps)
+    assert after["mobile_amount"] == 0 and np.min(model.field(eps)) >= 0
+    for old, new in zip(before["aggregates"], after["aggregates"], strict=True):
+        assert math.isclose(new["amount"], 0.135, rel_tol=1e-6)
+        assert new["radius"] > old["radius"]
+        assert math.isclose(new["amount"], 8 * math.pi * new["radius"] ** 3 / 3)
+    assert math.isclose(total(model, eps), before["total_amount"], abs_tol=1e-12)
+
+
+def test_bound_fragment_dissolves_and_releases_links(tmp_path: Path) -> None:
+    eps = (
+        polymer()
+        .with_aggregation(0.01, 0.5, adsorption=adsorption(0, 1000))
+        .with_wall_adhesion(
+            ms.Adhesion(binding_rate=1e6, strength=1, reach=0.35), adsorption=adsorption()
+        )
+        .with_cell_adhesion(links(), partners=SAME)
+    )
+    model = fragment_pulse(eps, box(eps), (5,))
+    (old,) = model.matrix_state(eps)["aggregates"]
+    model.step(0.001)
+    (small,) = model.matrix_state(eps)["aggregates"]
+    assert model.cell_bonds() and small["wall_links"] > 0
+    assert math.isclose(small["amount"], old["amount"] * math.exp(-1), rel_tol=1e-6)
+    assert small["radius"] < old["radius"]
+    path = tmp_path / "bound.json"
+    model.save(path)
+    replay = ms.Model.load(path, CPU)
+    assert replay.matrix_state(eps) == model.matrix_state(eps)
+    assert replay.cell_bonds()[0].second_id == small["id"]
+    for m in (model, replay):
+        m.step(0.02)
+        state = m.matrix_state(eps)
+        assert not state["aggregates"] and not m.cell_bonds()
+        assert state["aggregate_amount"] == 0 and sum(state["wall_amount"]) == 0
+        assert math.isclose(state["mobile_amount"], 0.125, abs_tol=1e-6)
+        assert math.isclose(total(m, eps), 0.25, abs_tol=1e-6)
+    assert replay.matrix_state(eps) == model.matrix_state(eps)
+
+
+def test_fragment_feedback_and_exchange_example(tmp_path: Path) -> None:
+    path = Path(__file__).resolve().parents[2] / "examples" / "eps_fragments.py"
+    model = ms.build_model(path, ms.ModelContext(ms.BackendKind.CPU, 0, 0, experimental_eps=True))[
+        0
+    ]
+    eps = ms.Signal("EPS")
+    model.run(steps=25, dt=0.01)
+    state = model.matrix_state(eps)
+    free, held = state["aggregates"]
+    assert not free["wall_links"] and held["wall_links"] > 0
+    assert min(state["mobile_amount"], sum(state["wall_amount"]), sum(state["bound_amount"])) > 0
+    assert math.isclose(total(model, eps), 0.52, abs_tol=2e-5)
+    saved = tmp_path / "flow.json"
+    model.save(saved)
+    replay = ms.Model.load(saved, CPU)
+    for m in (model, replay):
+        m.run(steps=25, dt=0.01)
+        moved, attached = m.matrix_state(eps)["aggregates"]
+        assert moved["position"][1] > free["position"][1] + 1
+        assert abs(attached["position"][1] - held["position"][1]) < 0.01
+        assert attached["amount"] < held["amount"] and moved["amount"] < free["amount"]
+        assert m.cell_count == 2
+        assert math.isclose(total(m, eps), 0.52, abs_tol=2e-5)
+    assert replay.matrix_state(eps) == model.matrix_state(eps)
+
+
+def test_invalid_fragment_adsorption() -> None:
+    with pytest.raises(ValueError, match="adsorption needs"):
+        pair(polymer().with_aggregation(0.01, 0.5, adsorption=adsorption(-1)))
+
+
+def test_fragment_contacts_the_next_cell_in_flow() -> None:
+    eps = polymer().with_aggregation(0.01, 0.5)
+    model = fragment_pulse(eps, fragment_channel(eps), (8, 10))
+    model.run(steps=5, dt=0.04)
+    blocked, free = model.matrix_state(eps)["aggregates"]
+    # The first sphere meets the cylindrical body of the second fixed cell.
+    x, y, z = blocked["position"]
+    assert 4 < x < 6 and y < 10
+    assert math.isclose(math.hypot(y - 10, z - 0.5), 0.5 + blocked["radius"], abs_tol=1e-3)
+    assert free["position"][1] > 11.7
+    assert total(model, eps) == 0.5
+
+
+def test_dissolution_returns_subgrid_remainder() -> None:
+    eps = polymer().with_aggregation(0.01, 0.5, adsorption=adsorption(0, 750))
+    model = fragment_pulse(eps, box(eps).resolved_at((10, 10, 2)), (5,))
+    model.step(0.02)
+    state = model.matrix_state(eps)
+    assert not state["aggregates"]
+    # Dropping the residue would lose 0.125 exp(-15), about 3.8e-8.
+    assert math.isclose(state["mobile_amount"], 0.125, abs_tol=1e-8)
+    assert math.isclose(total(model, eps), 0.25, abs_tol=1e-8)

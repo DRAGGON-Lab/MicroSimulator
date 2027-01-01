@@ -1110,6 +1110,8 @@ JsonValue coating_json(const Coating& c) {
   if (c.aggregation) {
     out.put("sheddingThickness", number(c.aggregation->shedding_thickness));
     out.put("sheddingFraction", number(c.aggregation->shedding_fraction));
+    if (c.aggregation->adsorption)
+      out.put("aggregateAdsorption", adsorption_json(*c.aggregation->adsorption));
   }
   if (c.relative_viscosity)
     out.put("relativeViscosity", expression_to_json(c.relative_viscosity->ratio));
@@ -1134,10 +1136,12 @@ Coating decode_coating(const JsonValue& value, const JsonPath& path) {
   if (r.find("depositionRate") && !r.find("wallAdsorption"))
     fail(r.at("depositionRate"), "EPS deposition requires wall adsorption");
   read_real(r, "depositionRate", c.deposition_rate);
-  if (r.find("sheddingThickness") || r.find("sheddingFraction")) {
+  if (r.find("sheddingThickness") || r.find("sheddingFraction") || r.find("aggregateAdsorption")) {
     c.aggregation =
         Aggregation{expect_float(r.require("sheddingThickness"), r.at("sheddingThickness")),
                     expect_float(r.require("sheddingFraction"), r.at("sheddingFraction"))};
+    if (const auto* a = r.find("aggregateAdsorption"))
+      c.aggregation->adsorption = decode_adsorption(*a, r.at("aggregateAdsorption"));
   }
   if (const auto* ratio = r.find("relativeViscosity")) {
     if (r.find("viscosityCoefficient"))

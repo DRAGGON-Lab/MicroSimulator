@@ -110,8 +110,8 @@ class SimulationStep {
   }
 
   ContactDynamicsResult advance(float dt, const ContactDynamicsParameters* dynamics = nullptr,
-                                MatrixState* matrix = nullptr) {
-    return sim_.advance(dt, dynamics, matrix);
+                                MatrixState* matrix = nullptr, WorldState* bodies = nullptr) {
+    return sim_.advance(dt, dynamics, matrix, bodies);
   }
 
  private:

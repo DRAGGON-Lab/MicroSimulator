@@ -282,6 +282,13 @@ impl Signal {
         let material = self.coating.get_or_insert_default();
         material.shedding_thickness = Some(shedding_thickness);
         material.shedding_fraction = Some(shedding_fraction);
+        material.aggregate_adsorption = None;
+        self
+    }
+
+    /// Reversible surface exchange on free and wall-bound EPS fragments.
+    pub fn with_aggregate_adsorption(mut self, adsorption: Adsorption) -> Self {
+        self.coating.get_or_insert_default().aggregate_adsorption = Some(adsorption);
         self
     }
 

@@ -1,6 +1,6 @@
 # EPS transfer and the closed-chamber check
 
-[Stages 2–5 of issue #143](https://github.com/DRAGGON-Lab/MicroSimulator/issues/143) use one signal for a cell coating, dissolved polymer, a wall film and shed fragments. Only the dissolved concentration drives [viscosity](eps-viscosity.md). Fragments are stationary records of amount and position. Their mechanics, adhesion and exchange with the liquid are later stages.
+[Stages 2–7 of issue #143](https://github.com/DRAGGON-Lab/MicroSimulator/issues/143) use one signal for a cell coating, dissolved polymer, a wall film and shed fragments. Only the dissolved concentration drives [viscosity](eps-viscosity.md). Fragments move, interact mechanically and can exchange material with liquid. Binding changes their attachment state while preserving their identity and amount.
 
 Run the [closed chamber](../../examples/eps_material_balance.py) with a Python build of the experimental CPU backend. The [diagnostic](../../scripts/check_eps_trails.py) runs it with three solver or release settings and then runs the trail controls.
 
@@ -70,11 +70,72 @@ The following CPU results use 100 steps of 0.01. The last column is the differen
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Default | 0.32758105 | 0.11028570 | 0.03653912 | 0.52560184 | 3 | +7.71e-6 |
 | Absolute tolerance 1e-10, relative 5e-7 | 0.32757650 | 0.11028401 | 0.03654413 | 0.52559524 | 3 | −1.23e-7 |
-| Cell and wall release off | 0.27259451 | 0 | 0.02514982 | 0.70225565 | 4 | −2.24e-8 |
+| Cell and wall release off | 0.27259248 | 0 | 0.02514842 | 0.70225908 | 4 | −2.24e-8 |
 
 In the last row the error relative to the actual binary32 time step times 100 is below 1e-12. The comparison isolates sensitivity to liquid transport tolerances. These values describe this run only.
 
 The [regressions](../../python/tests/test_eps.py) also turn production off after a one-unit pulse. From time 1 to 4 the total went from 1.00000106 to 0.99999988 as film and liquid increased. Other checks include common decay, saturation under competing donors, division, failed placement, rollback and replay. For a freely shedding rod with $r=0.5$, $L=2$, $\rho=2$, $P=1$ and $h_c=0.01$, the first event occurred within one step of the analytic crossing at each of five step sizes from 0.125 to 0.0078125. Blocked placements can delay events longer.
+
+## Moving and dissolving fragments
+
+The [flow example](../../examples/eps_fragments.py) uses two fixed producers in a 10 × 30 × 2 µm channel. The medium enters at 5 µm/s. The timer stops secretion even if a cell sticks to the wall. Run it on the experimental CPU backend from the repository root.
+
+```python
+from pathlib import Path
+import microsimulator as ms
+
+context = ms.ModelContext(ms.BackendKind.CPU, 0, 0, experimental_eps=True)
+model, _ = ms.build_model(Path("examples/eps_fragments.py"), context)
+model.run(steps=100, dt=0.01)
+state = model.matrix_state(ms.Signal("EPS"))
+for p in state["aggregates"]:
+    print(p["id"], p["position"], p["radius"], p["amount"], p["wall_links"])
+```
+
+With seed 0 at 0.25 s, one fragment is free and the other is held by four wall links. By 1 s the free fragment has moved from y = 7.53 to 11.07 µm. The attached fragment stays near y = 14.1 µm. Their amounts fall from about 0.089 to 0.049 each. This channel has open liquid ports, so use the closed test below for conservation.
+
+**Mechanical step.** The [mechanical world](../../cpp/core/matrix_motion.cpp) temporarily adds each fragment as a zero-length rod with radius $R_p$, zero growth, zero swimming and no strain cohesion. The CPU contact solver resolves the cells and fragments together, including their drag, hard contacts, wall links and pair springs. Flow feedback includes both. The simulation copies the accepted poses and links back before cell rates run. There is no extra strain, cell count, lineage or gene expression. Constructing this temporary state costs a copy of the live population each step with fragments.
+
+The particle's own material supplies its wall and pair adhesion. A sphere has one wall binding site group. Its activity uses $m_p/(4\pi R_p^2)$ and the coating's half density. The particle radius already includes its EPS. Shell thickness extends only the cell side of a contact. `SAME_COATING` requires matching material on both sides. `ANY_CELL` allows a bare cell to bind. A fragment of another material stays incompatible in both modes. Protein bonds and basal wall links remain specific to cells.
+
+`wall_links` is the number of bonds in the group and `wall_tension` is its last load in pN. A positive count classifies the same fragment as attached. Release and rupture use the wall link kinetics, including the possibility of rebinding within a step. No mass changes hands on attachment or detachment. Pair bonds reported by `model.cell_bonds()` can name fragment IDs, which are separate from biological cell IDs. Checkpoints preserve those IDs, anchors and bonds. Earlier fragment checkpoints without IDs load as free spheres.
+
+**Liquid exchange.** Add an optional `adsorption` argument to the signal's existing aggregation rule. In Rust follow `with_aggregation` with `with_aggregate_adsorption`. Omitting this rule gives zero exchange with fragments. Common decay still applies.
+
+```python
+eps = eps.with_aggregation(
+    shedding_thickness=0.01,
+    shedding_fraction=0.5,
+    adsorption=ms.Adsorption(binding_rate=0.2, release_rate=0.8, saturation_density=0.5),
+)
+```
+
+Use the same constitutive law as the cell coating. During a step freeze the radius and use the [CPU deposition weights](../../cpp/cpu/cpu_deposition.cpp) over connected liquid to sample $q_p=\sum_v w_{pv}q_v$ and distribute release. Here $A_p=4\pi R_p^2$, $q_v$ is amount per µm³ and $[x]_+=\max(x,0)$.
+
+$$
+\frac{dm_p}{dt} = k_a q_p [A_p-m_p/\Gamma_{sat}]_+ - k_r m_p - k_d m_p.
+$$
+
+The fragment's `binding_rate` is $k_a$ in µm per time unit, `release_rate` is $k_r$ per time unit and `saturation_density` is $\Gamma_{sat}$ in amount per µm². The coating supplies $k_d$ and $\rho$. Both free and attached fragments use the full spherical area, ignoring any area occluded by a contact. A fragment is fully hydrated and retains a spherical geometry as its amount changes.
+
+The solver uses the existing frozen-concentration integration for capture and release. Every liquid site limits requests from cells, walls and fragments together. If a shrinking radius falls below 0.001 times the smallest lattice spacing, return its remaining amount to the same liquid sites before decay and remove its links. This is a numerical cutoff. It has no experimental calibration. Update the radius from the surviving amount. The next mechanical solve resolves changes in contact geometry. Newly shed fragments begin moving and exchanging on the following step.
+
+### Closed pulse with both free and attached material
+
+```sh
+python scripts/check_eps_fragments.py > fragments.csv
+```
+
+The [diagnostic](../../scripts/check_eps_fragments.py) uses the closed chamber and seed 42, with a time-controlled production pulse $P(t)=2[1-t]_+$, a wall binding rate of 300, reach 0.35 µm and the fragment adsorption parameters above. It independently integrates the grid and sums fragment amounts by attachment. Each fragment contributes to exactly one column. `aggregate_amount` already includes both columns.
+
+| Time | Coating | Liquid | Film | Free | Attached | Total |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 0.325571 | 0.295332 | 0.054631 | 0.217315 | 0.107152 | 1.00000021 |
+| 4 | 0.146147 | 0.449724 | 0.362250 | 0.028441 | 0.013435 | 0.99999756 |
+
+Time step 0.01, zero decay, absolute solver tolerance 1e-10 and relative tolerance 5e-7. Maximum total drift after secretion stopped was 2.31, 2.65 and 7.57 ppm for steps 0.02, 0.01 and 0.005 respectively. These are conservation checks. Smaller steps accumulate more transport solves, and stochastic adhesion and discrete shedding change the realized trajectory. Individual state amounts have not demonstrated time-step convergence. With common decay 0.2 and step 0.01 the largest absolute discrepancy from $M(1)e^{-0.2(t-1)}$ was 1.53e-6.
+
+The tests also cover wall rupture, collision with a second cell, shared liquid depletion, radius growth and shrinkage, a disappearing bound fragment, checkpoint replay and compatibility across materials. These checks establish numerical behavior. Quantitative comparison with experimental aggregate transport, geometry and binding rates remains open.
 
 ## Trail controls
 

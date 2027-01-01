@@ -177,8 +177,16 @@ export class Signal extends Expr {
     return this.#withMaterial({ coatingReach: true });
   }
 
-  withAggregation(sheddingThickness: number, sheddingFraction: number): Signal {
-    return this.#withMaterial({ sheddingThickness, sheddingFraction });
+  withAggregation(
+    sheddingThickness: number,
+    sheddingFraction: number,
+    adsorption?: Adsorption,
+  ): Signal {
+    const result = this.#withMaterial({ sheddingThickness, sheddingFraction });
+    if (adsorption && result.coating)
+      result.coating.aggregateAdsorption = { ...adsorption };
+    else delete result.coating?.aggregateAdsorption;
+    return result;
   }
 
   withViscosity(coefficient: number): Signal {

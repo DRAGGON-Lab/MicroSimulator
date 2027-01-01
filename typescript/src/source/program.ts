@@ -289,7 +289,7 @@ export const enums: Record<string, string[]> = {
 export const signalArguments: Record<string, string[]> = {
   with_coating: ["density", "half_density", "decay_rate", "adsorption"],
   with_coating_reach: [],
-  with_aggregation: ["shedding_thickness", "shedding_fraction"],
+  with_aggregation: ["shedding_thickness", "shedding_fraction", "adsorption"],
   with_viscosity: ["coefficient"],
   with_relative_viscosity: ["ratio"],
   with_wall_adhesion: ["adhesion", "adsorption", "deposition_rate"],
@@ -342,7 +342,8 @@ export const verbs: Record<string, Record<string, Signature>> = {
     with_coating: fn(["num", "num", "num", { record: "adsorption" }], "signal"),
     with_coating_reach: fn([], "signal"),
     with_deposition: fn(["num"], "signal"),
-    with_aggregation: fn(["num", "num"], "signal"),
+    with_aggregation: fn(["num", "num", { record: "adsorption" }], "signal", 2),
+    with_aggregate_adsorption: fn([{ record: "adsorption" }], "signal"),
     with_viscosity: fn(["num"], "signal"),
     with_relative_viscosity: fn(["expr"], "signal"),
     with_wall_adhesion: fn(
@@ -570,6 +571,9 @@ export function programOf(document: documents.Model | documents.Run): Program {
             "with_aggregation",
             num(coating.sheddingThickness),
             num(coating.sheddingFraction),
+            ...(coating.aggregateAdsorption
+              ? [record("adsorption", { ...coating.aggregateAdsorption })]
+              : []),
           );
         if (cellAdhesion && partners)
           node = verb(

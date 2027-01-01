@@ -155,7 +155,7 @@ bool fits(const MatrixState& matrix, CellGeometryView g, const ConstraintSet& wa
   for (std::size_t j = 0; j < g.size(); ++j)
     if (distance_to_axis(axis_at(g, j), p) < g.radii[j] + r) return false;
   for (const auto& [index, other] : matrix.pools)
-    for (const auto& particle : other.fragments)
+    for (const auto& [id, particle] : other.fragments)
       if (norm(particle.center - p) < r + particle.radius(other.rule.density)) return false;
   return true;
 }
@@ -178,20 +178,19 @@ void MatrixState::transfer(const WorldState& world, const SignalGridSpec& grid,
                            const ConstraintSet& walls, std::span<const MatrixAxis> start, double dt,
                            std::uint64_t seed, std::uint64_t step) {
   const auto g = world.geometry_state();
+  CellId last = first_fragment - 1;
+  for (const auto& [index, pool] : pools) last = std::max(last, pool.last_fragment);
   for (auto& [index, pool] : pools) {
     if (pool.rule.deposition_rate > 0) deposit(pool, world, grid, faces, start, dt);
     if (!pool.rule.aggregation) continue;
-    const auto [threshold, fraction] = *pool.rule.aggregation;
-    const auto survival = std::exp(-dt * pool.rule.decay_rate);
-    for (auto& fragment : pool.fragments) fragment.amount *= survival;
-    std::erase_if(pool.fragments, [](const auto& f) { return f.amount == 0; });
+    const auto& aggregation = *pool.rule.aggregation;
     // One trial per cell and material at the end of the step. Only a
     // successful placement transfers mass. Failed trials retain the coat.
     for (std::size_t i = 0; i < g.size(); ++i) {
       const auto thickness = pool.thickness(world, static_cast<Slot>(i));
-      if (thickness <= threshold) continue;
+      if (thickness <= aggregation.shedding_thickness) continue;
       auto& mass = pool.bound.at(g.ids[i]);
-      MatrixFragment candidate{{}, mass * fraction};
+      MatrixFragment candidate{{}, mass * aggregation.shedding_fraction};
       const auto radius = static_cast<float>(candidate.radius(pool.rule.density));
       if (!(radius > 0 && std::isfinite(radius) && mass - candidate.amount < mass))
         throw ModelError("EPS fragment is outside the representable range");
@@ -209,7 +208,9 @@ void MatrixState::transfer(const WorldState& world, const SignalGridSpec& grid,
             shed_place(center, direction, g.lengths[i], g.radii[i] + static_cast<float>(thickness),
                        radius, height, draw_direction(key, false));
         if (!fits(*this, g, walls, grid, candidate.center, radius)) continue;
-        pool.fragments.push_back(candidate);
+        pool.last_fragment = ++last;
+        if (pool.last_fragment >= fragment_limit) throw ModelError("EPS fragment ID exhausted");
+        pool.fragments.emplace(pool.last_fragment, candidate);
         mass -= candidate.amount;
         break;
       }

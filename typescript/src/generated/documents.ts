@@ -618,6 +618,8 @@ export interface Coating {
   coatingReach?: boolean;
   /** Direct transfer of contacting coating to wall film per unit time. */
   depositionRate?: number;
+  /** Reversible liquid exchange on the surface of each free or wall-bound EPS fragment. */
+  aggregateAdsorption?: Adsorption;
   /** Hydrated thickness in µm at which a coating can shed a fragment. */
   sheddingThickness?: number;
   /** Fraction of the coating transferred on successful placement. */

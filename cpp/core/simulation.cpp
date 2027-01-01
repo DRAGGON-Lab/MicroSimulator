@@ -252,7 +252,7 @@ ContactDynamicsResult Simulation::step(float dt, const ContactDynamicsParameters
 }
 
 ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsParameters* dynamics,
-                                          detail::MatrixState* matrix) {
+                                          detail::MatrixState* matrix, WorldState* bodies) {
   if (!std::isfinite(dt) || dt < 0.0F) {
     throw std::invalid_argument("time step must be finite and non-negative");
   }
@@ -274,6 +274,7 @@ ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsParamet
   }
   ContactDynamicsResult result;
   if (dynamics != nullptr) {
+    auto& moving = bodies ? *bodies : state_;
     detail::ContactDrift drift;
     if (signal_grid_.has_value() && signal_grid_->spec().velocity_field.has_value()) {
       const auto spacing = signal_grid_->spec().spacing;
@@ -281,32 +282,38 @@ ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsParamet
       drift.travel_limit = 0.25F * std::min({spacing.x, spacing.y, spacing.z});
     }
     // A cell that has become one of a strain that forms no chains lets go.
-    detail::release_joints(state_, *dynamics, {});
+    detail::release_joints(moving, *dynamics, {});
     result =
-        detail::advance_contact_dynamics(state_, constraints_, *backend_, dt, *dynamics, drift);
+        detail::advance_contact_dynamics(moving, constraints_, *backend_, dt, *dynamics, drift);
     if (dt > 0.0F) {
-      detail::release_joints(state_, *dynamics, result.joint_tensions);
+      detail::release_joints(moving, *dynamics, result.joint_tensions);
     }
     const auto& adhesion = dynamics->adhesion;
     if ((adhesion.strength > 0.0F || !dynamics->wall_materials.empty()) && dt > 0.0F) {
-      state_.set_link_tensions(result.link_tensions);
+      moving.set_link_tensions(result.link_tensions);
       float reach = adhesion.reach;
       for (const auto& wall : dynamics->wall_materials) reach = std::max(reach, wall.reach);
       if (matrix) {
         for (const auto& [index, pool] : matrix->pools) {
           if (!pool.rule.wall || !pool.rule.coating_reach) continue;
-          for (std::size_t i = 0; i < state_.size(); ++i)
+          for (std::size_t i = 0; i < moving.size(); ++i)
             reach = std::max(reach,
-                             pool.rule.wall->reach + pool.extension(state_, static_cast<Slot>(i)));
+                             pool.rule.wall->reach + pool.extension(moving, static_cast<Slot>(i)));
         }
       }
       const ConstraintContactParameters within_reach{.activation_margin = reach};
-      detail::advance_links(state_,
-                            detail::find_external_contacts(backend_->contact_step_device(), state_,
+      detail::advance_links(moving,
+                            detail::find_external_contacts(backend_->contact_step_device(), moving,
                                                            constraints_, within_reach),
                             adhesion, dt, time_, matrix,
                             signal_grid_ ? &signal_grid_->spec() : nullptr,
                             dynamics->wall_materials);
+    }
+    if (bodies) {
+      matrix->accept_motion(moving, state_);
+      result.axial_loads.resize(state_.size());
+      result.rest_length_increments.resize(state_.size());
+      result.length_increments.resize(state_.size());
     }
   } else {
     state_.advance_growth(dt);
@@ -364,7 +371,12 @@ void Simulation::advance_reactions(const ReactionPlan& plan, std::span<const std
 }
 
 ContactGraph Simulation::find_cell_contacts(const ContactParameters& parameters) {
-  return detail::find_cell_contacts(backend_->contact_step_device(), state_, parameters);
+  return contacts_for(state_, parameters);
+}
+
+ContactGraph Simulation::contacts_for(const WorldState& bodies,
+                                      const ContactParameters& parameters) {
+  return detail::find_cell_contacts(backend_->contact_step_device(), bodies, parameters);
 }
 
 ExternalContactGraph Simulation::find_external_contacts(

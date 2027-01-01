@@ -207,6 +207,11 @@ BondStep::BondStep(const BondRules& rules, const WorldState& world, const Constr
       }
     }
     for (std::size_t i = 0; i < world.size(); ++i) {
+      const auto id = geometry.ids[i];
+      if (!matrix.compatible(id, p.matrix)) {
+        activity[i] = -1;
+        continue;
+      }
       if (p.matrix) {
         activity[i] = matrix.pools.at(*p.matrix).activity(world, static_cast<Slot>(i));
         continue;
@@ -343,7 +348,7 @@ JsonValue bonds_json(std::span<const CellBond> groups) {
 }
 
 std::vector<CellBond> restore_bonds(const JsonValue* value, const WorldState& world,
-                                    const BondRules& rules) {
+                                    const BondRules& rules, const MatrixState& matrix) {
   if (!value && rules.empty()) return {};
   if (!value || rules.empty() || !value->is_array())
     throw CheckpointError("invalid cell_bonds state");
@@ -373,6 +378,8 @@ std::vector<CellBond> restore_bonds(const JsonValue* value, const WorldState& wo
       r.finish();
       if (b.first_id >= b.second_id || !world.contains(b.first_id) ||
           !world.contains(b.second_id) || !rules.contains(b.species) ||
+          !matrix.compatible(b.first_id, rules.at(b.species).matrix) ||
+          !matrix.compatible(b.second_id, rules.at(b.species).matrix) ||
           b.count > rules.at(b.species).rule.sites || std::abs(b.first_fraction) > 0.5F ||
           std::abs(b.second_fraction) > 0.5F || b.rest <= 0 || b.tension < 0 ||
           b.tension > static_cast<float>(rules.at(b.species).rule.sites) *

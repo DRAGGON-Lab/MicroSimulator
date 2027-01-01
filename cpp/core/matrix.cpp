@@ -5,6 +5,7 @@
 #include <format>
 #include <numbers>
 #include <numeric>
+#include <set>
 
 #include "core/coating.hpp"
 #include "core/flow_grid.hpp"
@@ -40,7 +41,9 @@ double MatrixPool::amount(CellId id) const {
 }
 
 double MatrixPool::activity(const WorldState& world, Slot slot) const {
-  const double density = amount(world.geometry_state().ids[slot]) / area(world, slot);
+  const auto id = world.geometry_state().ids[slot];
+  const double density =
+      (id >= first_fragment ? fragments.at(id).amount : amount(id)) / area(world, slot);
   return density / (rule.half_density + density);
 }
 
@@ -97,7 +100,9 @@ void MatrixState::configure(const ModelDefinition& definition, Backend backend, 
         (c.deposition_rate > 0 && !c.wall_adsorption))
       throw ModelError("EPS deposition needs a finite nonnegative rate and wall adsorption");
     if (c.aggregation) {
-      const auto [threshold, fraction] = *c.aggregation;
+      const auto& [threshold, fraction, adsorption] = *c.aggregation;
+      if (adsorption) validate(*adsorption);
+      if (!definition.mechanics) throw ModelError("EPS fragments require mechanics");
       if (!(threshold > 0 && std::isfinite(threshold) && fraction > 0 && fraction <= 1))
         throw ModelError("EPS shedding needs positive finite thickness and a fraction in (0, 1]");
     }
@@ -225,8 +230,9 @@ void MatrixState::remove(CellId id) {
 
 void MatrixState::exchange(const WorldState& world, SignalGrid& grid,
                            std::span<const FluidContact> contacts,
-                           std::span<const MatrixStencil> stencils, std::span<float> rates,
-                           float dt) {
+                           std::span<const MatrixStencil> stencils,
+                           const std::map<CellId, FragmentSurface>& surfaces,
+                           std::span<float> rates, float dt) {
   if (dt == 0) return;
   const auto& spec = grid.spec();
   const auto volume = spec.voxel_volume();
@@ -275,6 +281,15 @@ void MatrixState::exchange(const WorldState& world, SignalGrid& grid,
       exchange_surface(pool.bound[ids[i]], area(world, static_cast<Slot>(i)), contacts[i].share,
                        pool.rule.adsorption, stencils[i]);
     }
+    // The stencil uses the same diameter-wide support as cell exchange.
+    if (pool.rule.aggregation && pool.rule.aggregation->adsorption) {
+      const auto& exchange = *pool.rule.aggregation->adsorption;
+      for (auto& [id, p] : pool.fragments) {
+        const double radius = p.radius(pool.rule.density);
+        exchange_surface(p.amount, 4 * std::numbers::pi * radius * radius, 1., exchange,
+                         surfaces.at(id).stencil);
+      }
+    }
     for (std::size_t j = 0; j < pool.wall.size(); ++j) {
       const std::array one{MatrixWeight{static_cast<std::uint32_t>(faces[j].key / 6), 1.}};
       // A voxel stores the concentration at its center. Eliminate the wall
@@ -291,10 +306,25 @@ void MatrixState::exchange(const WorldState& world, SignalGrid& grid,
       const auto site = transfer.site;
       *transfer.surface += transfer.demand * std::min(1., available[site] / demand[site]);
     }
-    const double survival = std::exp(-static_cast<double>(pool.rule.decay_rate) * dt);
-    for (auto& amount : pool.wall) amount *= survival;
     for (std::size_t site = 0; site < sites; ++site)
-      available[site] = std::max(0., available[site] - demand[site]) * survival;
+      available[site] = std::max(0., available[site] - demand[site]);
+    const double survival = std::exp(-static_cast<double>(pool.rule.decay_rate) * dt);
+    // Only retire a dissolving parcel after competing captures settle. Return
+    // the unresolved amount before applying the common decay to the liquid.
+    const double resolution = 1e-3 * std::min({spec.spacing.x, spec.spacing.y, spec.spacing.z});
+    for (auto& [id, p] : pool.fragments) {
+      const auto surface = surfaces.find(id);
+      if (surface != surfaces.end() && p.amount < surface->second.initial_amount &&
+          p.radius(pool.rule.density) < resolution) {
+        const auto& stencil = surface->second.stencil;
+        for (const auto& [site, weight] : stencil) available[site] += p.amount * weight;
+        if (!stencil.empty()) p.amount = 0;
+      }
+      p.amount *= survival;
+    }
+    std::erase_if(pool.fragments, [](const auto& entry) { return entry.second.amount == 0; });
+    for (auto& amount : pool.wall) amount *= survival;
+    for (auto& amount : available) amount *= survival;
     // Fresh production starts on the cell. Count its surviving amount once,
     // distributing only the part released during this step to liquid.
     const double decay = pool.rule.decay_rate;
@@ -368,9 +398,20 @@ JsonValue MatrixState::snapshot(const WorldState& world) const {
     JsonValue::Object state{{"cells", amounts(cells)}, {"walls", amounts(pool.wall)}};
     if (pool.rule.aggregation) {
       JsonValue::Array fragments;
-      for (const auto& particle : pool.fragments)
-        fragments.push_back(JsonValue::object({{"position", vec3_to_json(particle.center)},
-                                               {"amount", JsonValue::number(particle.amount)}}));
+      state.emplace_back("lastFragment", JsonValue::integer(pool.last_fragment));
+      for (const auto& [id, particle] : pool.fragments) {
+        JsonValue::Object item{{"id", JsonValue::integer(id)},
+                               {"position", vec3_to_json(particle.center)},
+                               {"amount", JsonValue::number(particle.amount)}};
+        if (particle.wall) {
+          item.emplace_back(
+              "wall",
+              JsonValue::object({{"point", vec3_to_json(particle.wall->point)},
+                                 {"count", JsonValue::integer(std::uint64_t{particle.wall->count})},
+                                 {"tension", JsonValue::number(particle.wall->tension)}}));
+        }
+        fragments.push_back(JsonValue::object(std::move(item)));
+      }
       state.emplace_back("aggregates", JsonValue::array(std::move(fragments)));
     }
     out.emplace_back(pool.name, JsonValue::object(std::move(state)));
@@ -388,10 +429,13 @@ void MatrixState::restore(const JsonValue* held, const WorldState& world) {
   if (pools.empty() && !held) return;
   if (!held || !held->is_object() || held->as_object().size() != pools.size())
     throw CheckpointError("checkpoint needs matching EPS materials");
+  std::set<CellId> seen;
+  CellId legacy = first_fragment;
   for (auto& [index, pool] : pools) {
     const auto* state = held->find(pool.name);
+    const auto* last = state && state->is_object() ? state->find("lastFragment") : nullptr;
     if (!state || !state->is_object() ||
-        state->as_object().size() != (pool.rule.aggregation ? 3U : 2U))
+        state->as_object().size() != (pool.rule.aggregation ? (last ? 4U : 3U) : 2U))
       throw CheckpointError("invalid EPS state");
     const auto read = [&](const char* key, std::size_t size, auto set) {
       const auto* values = state->find(key);
@@ -410,15 +454,37 @@ void MatrixState::restore(const JsonValue* held, const WorldState& world) {
     if (pool.rule.aggregation) {
       const auto* particles = state->find("aggregates");
       if (!particles || !particles->is_array()) throw CheckpointError("missing EPS aggregates");
+      if (last)
+        pool.last_fragment =
+            expect_unsigned(*last, JsonPath{}, first_fragment - 1, fragment_limit - 1);
       for (const auto& entry : particles->as_array()) {
         const JsonPath path;
         ObjectReader reader(entry, path);
         MatrixFragment fragment{expect_vec3(reader.require("position"), reader.at("position")),
                                 expect_number(reader.require("amount"), reader.at("amount"))};
+        const CellId id = last ? expect_unsigned(reader.require("id"), reader.at("id"),
+                                                 first_fragment, pool.last_fragment)
+                               : legacy++;
+        if (!seen.insert(id).second) throw CheckpointError("duplicate EPS fragment ID");
+        if (!last) pool.last_fragment = id;
+        if (const auto* wall = reader.find("wall")) {
+          if (!pool.rule.wall) throw CheckpointError("unexpected EPS fragment wall link");
+          ObjectReader link(*wall, reader.at("wall"));
+          fragment.wall =
+              Link{.cell = id,
+                   .pole = 1,
+                   .point = expect_vec3(link.require("point"), link.at("point")),
+                   .count = static_cast<std::uint32_t>(expect_count(
+                       link.require("count"), link.at("count"), 1, pool.rule.wall->sites)),
+                   .tension = expect_float(link.require("tension"), link.at("tension")),
+                   .material = static_cast<std::uint32_t>(index + 1)};
+          if (fragment.wall->tension < 0) throw CheckpointError("invalid EPS wall tension");
+          link.finish();
+        }
         reader.finish();
         const float radius = static_cast<float>(fragment.radius(pool.rule.density));
         if (!(radius > 0 && std::isfinite(radius))) throw CheckpointError("invalid EPS aggregate");
-        pool.fragments.push_back(fragment);
+        pool.fragments.emplace(id, fragment);
       }
     }
   }
@@ -449,12 +515,15 @@ JsonValue MatrixState::report(const WorldState& world, const SignalGrid& grid,
         std::accumulate(field.begin(), field.end(), 0.) * grid.spec().voxel_volume();
     JsonValue::Array particles;
     double aggregate = 0;
-    for (const auto& p : pool.fragments) {
+    for (const auto& [id, p] : pool.fragments) {
       aggregate += p.amount;
-      particles.push_back(
-          JsonValue::object({{"position", vec3_to_json(p.center)},
-                             {"amount", JsonValue::number(p.amount)},
-                             {"radius", JsonValue::number(p.radius(pool.rule.density))}}));
+      particles.push_back(JsonValue::object(
+          {{"id", JsonValue::integer(id)},
+           {"wall_links", JsonValue::integer(std::uint64_t{p.wall ? p.wall->count : 0U})},
+           {"wall_tension", JsonValue::number(p.wall ? p.wall->tension : 0.f)},
+           {"position", vec3_to_json(p.center)},
+           {"amount", JsonValue::number(p.amount)},
+           {"radius", JsonValue::number(p.radius(pool.rule.density))}}));
     }
     const double total = mobile + aggregate + std::accumulate(bound.begin(), bound.end(), 0.) +
                          std::accumulate(pool.wall.begin(), pool.wall.end(), 0.);

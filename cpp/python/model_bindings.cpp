@@ -250,7 +250,7 @@ void bind_model(nb::module_& module) {
       .def("with_relative_viscosity", &ms::Signal::with_relative_viscosity, "ratio"_a)
       .def("with_coating_reach", &ms::Signal::with_coating_reach)
       .def("with_aggregation", &ms::Signal::with_aggregation, "shedding_thickness"_a,
-           "shedding_fraction"_a)
+           "shedding_fraction"_a, nb::kw_only(), "adsorption"_a = nb::none())
       .def("with_wall_adhesion", &ms::Signal::with_wall_adhesion, "adhesion"_a, nb::kw_only(),
            "adsorption"_a, "deposition_rate"_a = 0.f)
       .def("with_cell_adhesion", &ms::Signal::with_cell_adhesion, "adhesion"_a, nb::kw_only(),

@@ -834,13 +834,18 @@ function fromRust(node: Node): Node {
     value?.k === "record" ? value.fields : [];
   for (const link of links) {
     const [first] = link.args;
-    if (link.verb === "with_deposition") {
-      const wall = kept.findLast(
-        (other) => other.verb === "with_wall_adhesion",
-      );
-      if (!wall || !first)
-        throw new SourceError("EPS deposition requires wall adhesion", 0, 0);
-      wall.args = [...wall.args.slice(0, 2), first];
+    if (
+      link.verb === "with_deposition" ||
+      link.verb === "with_aggregate_adsorption"
+    ) {
+      const target =
+        link.verb === "with_deposition"
+          ? "with_wall_adhesion"
+          : "with_aggregation";
+      const held = kept.findLast((other) => other.verb === target);
+      if (!held || !first)
+        throw new SourceError(`${link.verb} requires ${target}`, 0, 0);
+      held.args = [...held.args.slice(0, 2), first];
       continue;
     }
     if (link.verb === "contact" || link.verb === "mechanics") {

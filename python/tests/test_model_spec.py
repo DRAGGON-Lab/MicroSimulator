@@ -357,9 +357,10 @@ def test_eps_media_survive_schema_and_engine_roundtrip(tmp_path: Path) -> None:
     assert nonlinear.matrix_state(ms.Signal("EPS"))["mobile_amount"] > 0
 
 
-def test_eps_transfer_document() -> None:
+@pytest.mark.parametrize("example", ["eps_material_balance", "eps_fragments"])
+def test_eps_transfer_document(example: str) -> None:
     context = ms.ModelContext(ms.BackendKind.CPU, 0, 42, experimental_eps=True)
-    model, _ = ms.build_model(_ROOT / "examples/eps_material_balance.py", context)
+    model, _ = ms.build_model(_ROOT / f"examples/{example}.py", context)
     for document in (model.definition, model.run_definition):
         assert _schema_errors(document) == []
         assert ms.normalize_document(ms.compact_document(document)) == document

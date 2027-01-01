@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <map>
 #include <optional>
 #include <ranges>
 #include <stdexcept>
@@ -134,7 +135,21 @@ std::optional<SignalSolveReport> advance_rates_cpu(WorldState& state, SignalGrid
   }
   if (matrix) {
     const auto footprints = matrix_stencils(grid->spec(), contacts, geometry.radii);
-    matrix->exchange(state, *grid, contacts, footprints, exchange, dt);
+    std::map<CellId, detail::FragmentSurface> surfaces;
+    for (const auto& [index, pool] : matrix->pools) {
+      if (pool.fragments.empty() || !pool.rule.aggregation->adsorption) continue;
+      std::vector<FluidContact> centers;
+      std::vector<float> radii;
+      for (const auto& [id, p] : pool.fragments) {
+        centers.push_back({p.center, 1.f});
+        radii.push_back(static_cast<float>(p.radius(pool.rule.density)));
+      }
+      auto patches = matrix_stencils(grid->spec(), centers, radii);
+      std::size_t i = 0;
+      for (const auto& [id, p] : pool.fragments)
+        surfaces.emplace(id, detail::FragmentSurface{p.amount, std::move(patches[i++])});
+    }
+    matrix->exchange(state, *grid, contacts, footprints, surfaces, exchange, dt);
   }
   // Cells share grid sites, so the sources are summed one cell at a time.
   std::vector<float> signal_sources(grid_spec != nullptr ? grid_spec->level_count() : 0, 0.0F);

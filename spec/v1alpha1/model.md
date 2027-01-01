@@ -332,8 +332,11 @@ The following optional members of `coating` are for experimental CPU runs only. 
 | --- | --- | --- | --- |
 | `coatingReach` | boolean | `false` | Add the hydrated shell thickness to this material's adhesive range. The cell core stays the same size. |
 | `depositionRate` | real | `0` | Nonnegative direct transfer rate per unit time over the contacting footprint. Requires `wallAdsorption` and `wallAdhesion`. |
-| `sheddingThickness` | real | none | Positive shell thickness in µm. A thicker coating may shed one fragment per positive step. Requires `sheddingFraction`. |
-| `sheddingFraction` | real | none | Fraction above zero and at most one of the remaining coating transferred on successful placement. Requires `sheddingThickness`. |
+| `sheddingThickness` | real | none | Positive shell thickness in µm. A thicker coating may shed one fragment per positive step. Requires `sheddingFraction` and mechanics. |
+| `sheddingFraction` | real | none | Fraction of the remaining coating transferred on successful placement, above zero and at most one. Requires `sheddingThickness`. |
+| `aggregateAdsorption` | object | none | Optional adsorption rule for a fragment's spherical surface, both free and wall-bound. Requires `sheddingThickness` and `sheddingFraction`. Omitting it disables capture and dissolution. |
+
+Fragments inherit their material's density, decay, wall adhesion and pair adhesion. Attachment keeps the same fragment and contributes no additional wall film. A fragment with a positive wall link count is attached. The sum of free and attached amounts is the particulate amount.
 
 ### Reservoirs
 

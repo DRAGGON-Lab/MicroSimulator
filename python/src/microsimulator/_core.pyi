@@ -856,7 +856,13 @@ class Signal:
     def with_viscosity(self, law: Callable[[Expr], _ExprLike]) -> Signal: ...
     def with_relative_viscosity(self, ratio: _ExprLike) -> Signal: ...
     def with_coating_reach(self) -> Signal: ...
-    def with_aggregation(self, shedding_thickness: float, shedding_fraction: float) -> Signal: ...
+    def with_aggregation(
+        self,
+        shedding_thickness: float,
+        shedding_fraction: float,
+        *,
+        adsorption: Adsorption | None = None,
+    ) -> Signal: ...
     def with_wall_adhesion(
         self, adhesion: Adhesion, *, adsorption: Adsorption, deposition_rate: float = 0
     ) -> Signal: ...
@@ -1401,6 +1407,9 @@ class ModelBuilder:
     def build(self) -> Model: ...
 
 class MatrixFragment(TypedDict):
+    id: int
+    wall_links: int
+    wall_tension: float
     position: list[float]
     amount: float
     radius: float

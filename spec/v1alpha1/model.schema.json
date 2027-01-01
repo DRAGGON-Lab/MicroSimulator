@@ -1356,6 +1356,10 @@
           "$ref": "#/$defs/real",
           "minimum": 0
         },
+        "aggregateAdsorption": {
+          "description": "Reversible liquid exchange on the surface of each free or wall-bound EPS fragment.",
+          "$ref": "#/$defs/adsorption"
+        },
         "sheddingThickness": {
           "description": "Hydrated thickness in µm at which a coating can shed a fragment.",
           "$ref": "#/$defs/real",
@@ -1407,6 +1411,7 @@
       },
       "dependentRequired": {
         "sheddingThickness": ["sheddingFraction"],
+        "aggregateAdsorption": ["sheddingThickness", "sheddingFraction"],
         "sheddingFraction": ["sheddingThickness"],
         "depositionRate": ["wallAdsorption"],
         "wallAdsorption": [

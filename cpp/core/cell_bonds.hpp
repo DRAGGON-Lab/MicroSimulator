@@ -58,6 +58,7 @@ class BondStep {
 
 [[nodiscard]] JsonValue bonds_json(std::span<const CellBond> groups);
 [[nodiscard]] std::vector<CellBond> restore_bonds(const JsonValue* value, const WorldState& world,
-                                                  const BondRules& rules);
+                                                  const BondRules& rules,
+                                                  const MatrixState& matrix);
 
 }  // namespace microsimulator::detail

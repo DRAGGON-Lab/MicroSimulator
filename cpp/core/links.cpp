@@ -92,11 +92,15 @@ void advance_links(WorldState& state, const ExternalContactGraph& touching, cons
     };
     std::map<std::pair<CellId, std::int32_t>, const ExternalContact*> nearest;
     for (const auto& contact : touching.contacts()) {
-      if (contact.location == RodContactLocation::interior || gap(contact) > adhesion.reach) {
+      const bool parcel = matrix && contact.cell_id >= first_fragment;
+      if (parcel && (!group || !matrix->pools.at(group - 1).fragments.contains(contact.cell_id)))
+        continue;
+      if ((!parcel && contact.location == RodContactLocation::interior) ||
+          gap(contact) > adhesion.reach) {
         continue;
       }
       const std::pair site{contact.cell_id,
-                           contact.location == RodContactLocation::positive ? 1 : -1};
+                           parcel || contact.location == RodContactLocation::positive ? 1 : -1};
       const auto [held, inserted] = nearest.emplace(site, &contact);
       if (!inserted && contact.signed_separation < held->second->signed_separation) {
         held->second = &contact;

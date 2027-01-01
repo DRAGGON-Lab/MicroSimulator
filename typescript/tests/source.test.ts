@@ -45,6 +45,7 @@ describe("a model as source text", () => {
     "eps_same_coating",
     "eps_trail",
     "eps_material_balance",
+    "eps_fragments",
   ])("preserves %s through the app code editor", (example) => {
     const text = readFileSync(
       new URL(`../../examples/${example}.py`, import.meta.url),
@@ -79,6 +80,12 @@ describe("a model as source text", () => {
           base,
         ),
       ).toThrow(/deposition_rate/);
+    } else if (example === "eps_fragments") {
+      expect(coating?.aggregateAdsorption).toMatchObject({
+        bindingRate: 0.2,
+        releaseRate: 0.8,
+        saturationDensity: 0.5,
+      });
     } else if (example !== "eps_trail") {
       expect(coating?.partners).toBe("sameCoating");
       expect(coating?.viscosityCoefficient).toBe(0.5);

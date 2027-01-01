@@ -164,6 +164,7 @@ struct RelativeViscosity {
 
 struct Aggregation {
   float shedding_thickness{}, shedding_fraction{};
+  std::optional<Adsorption> adsorption{};
   bool operator==(const Aggregation&) const = default;
 };
 
@@ -213,9 +214,10 @@ struct Signal {
     copy.material().coating_reach = true;
     return copy;
   }
-  [[nodiscard]] Signal with_aggregation(float shedding_thickness, float shedding_fraction) const {
+  [[nodiscard]] Signal with_aggregation(float shedding_thickness, float shedding_fraction,
+                                        std::optional<Adsorption> adsorption = {}) const {
     Signal copy = *this;
-    copy.material().aggregation = Aggregation{shedding_thickness, shedding_fraction};
+    copy.material().aggregation = Aggregation{shedding_thickness, shedding_fraction, adsorption};
     return copy;
   }
   [[nodiscard]] Signal with_wall_adhesion(Adhesion links, Adsorption adsorption,

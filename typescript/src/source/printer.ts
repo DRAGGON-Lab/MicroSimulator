@@ -815,11 +815,18 @@ function forRust(program: Program): Program {
     }
     const on = rewrite(node.on);
     const [first, second] = node.args;
-    if (node.verb === "with_wall_adhesion" && node.args[2] !== undefined) {
+    if (
+      (node.verb === "with_wall_adhesion" ||
+        node.verb === "with_aggregation") &&
+      node.args[2] !== undefined
+    ) {
       return {
         k: "verb",
         on: { ...node, on, args: node.args.slice(0, 2) },
-        verb: "with_deposition",
+        verb:
+          node.verb === "with_aggregation"
+            ? "with_aggregate_adsorption"
+            : "with_deposition",
         args: [node.args[2]],
       };
     }
