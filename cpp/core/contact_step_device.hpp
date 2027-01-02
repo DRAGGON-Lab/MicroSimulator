@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <stdexcept>
 
 #include "core/device_types.hpp"
 #include "microsimulator/contact_dynamics.hpp"
@@ -59,6 +60,9 @@ class ContactStepDevice {
   // choose between solving in one group and solving a step at a time.
   virtual void solve(const device::ContactStepParams& params, std::uint32_t rows_hint) = 0;
 
+  virtual void local_viscosities(std::span<const float> values) {
+    if (!values.empty()) throw std::logic_error("local viscosity requires CPU mechanics");
+  }
   // Add the occupied cell patches after the wall and joint rows. Only
   // accepted substeps update the tensions. GPU devices reject these stages.
   virtual void spring_rows(std::span<const CellSpring> springs,

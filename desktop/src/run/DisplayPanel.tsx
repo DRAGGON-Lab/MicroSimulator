@@ -1,6 +1,7 @@
 // What the stage shows: how cells are colored, the slice of a signal, the
 // flow over it, and the device's walls.
 
+import { matrixColors, selectedMatrix } from "../viewer/matrix.ts";
 import type { ColorMode } from "../viewer/color.ts";
 import { sliceDimension, type SliceAxis } from "../viewer/grid.ts";
 import { channelLabel, type SceneFrame } from "../viewer/scene.ts";
@@ -291,6 +292,90 @@ function FlowLegendView({
   );
 }
 
+function MatrixPanel({ app, scene }: { app: Controller; scene: SceneFrame }) {
+  const { display, changeDisplay } = app;
+  const options = display.matrix;
+  const layer = selectedMatrix(scene, options);
+  if (!layer) return null;
+  const dissolved =
+    display.signalVisible &&
+    display.signalMode === "single" &&
+    display.signalChannel === layer.signal;
+  const coating = layer.coatings.reduce((sum, c) => sum + c.amount, 0);
+  const film = layer.film.reduce((sum, f) => sum + f.amount, 0);
+  let free = 0,
+    attached = 0;
+  for (const fragment of layer.fragments) {
+    if (fragment.wallLinks > 0) attached += fragment.amount;
+    else free += fragment.amount;
+  }
+  const rows = [
+    ["coating", "Cell coating", coating],
+    ["film", "Wall film", film],
+    ["free", "Free fragments", free],
+    ["attached", "Wall-bound fragments", attached],
+  ] as const;
+  return (
+    <PanelSection title="Extracellular matrix">
+      {(scene.matrix?.length ?? 0) > 1 && (
+        <Field label="Material">
+          <Select
+            value={String(layer.signal)}
+            options={scene.matrix!.map((m) => ({
+              label: channelLabel(scene, "signals", m.signal),
+              value: String(m.signal),
+            }))}
+            onChange={(value) =>
+              changeDisplay({
+                matrix: { ...options, signal: Number(value) },
+                ...(dissolved ? { signalChannel: Number(value) } : {}),
+              })
+            }
+          />
+        </Field>
+      )}
+      <div className="flex items-center justify-between gap-2">
+        <span>{channelLabel(scene, "signals", layer.signal)} total</span>
+        <span className="font-mono">
+          {formatNumber(coating + film + free + attached + layer.mobileAmount)}
+        </span>
+      </div>
+      <div className="flex items-center justify-between gap-2">
+        <Checkbox
+          label="Dissolved EPS"
+          checked={dissolved}
+          onChange={(signalVisible) =>
+            changeDisplay({
+              signalVisible,
+              signalChannel: layer.signal,
+              signalMode: "single",
+            })
+          }
+        />
+        <span className="font-mono">{formatNumber(layer.mobileAmount)}</span>
+      </div>
+      {rows.map(([key, label, amount]) => (
+        <div key={key} className="flex items-center justify-between gap-2">
+          <Checkbox
+            label={label}
+            checked={options[key]}
+            onChange={(enabled) =>
+              changeDisplay({ matrix: { ...options, [key]: enabled } })
+            }
+          />
+          <span className="flex items-center gap-1 font-mono">
+            <span
+              className="size-2 rounded-full"
+              style={{ backgroundColor: matrixColors[key] }}
+            />
+            {formatNumber(amount)}
+          </span>
+        </div>
+      ))}
+    </PanelSection>
+  );
+}
+
 export function DisplayPanel({
   app,
   scene,
@@ -383,6 +468,7 @@ export function DisplayPanel({
           />
         ) : null}
       </PanelSection>
+      <MatrixPanel app={app} scene={scene} />
       {grid === null ? null : (
         <PanelSection title="Signal">
           <Switch

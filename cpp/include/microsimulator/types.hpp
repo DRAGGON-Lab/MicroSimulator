@@ -69,6 +69,7 @@ struct Backend {
 
   // Local execution permission only. Documents and checkpoints cannot grant it.
   bool experimental_cell_adhesion{false};
+  bool experimental_eps{false};
 
   [[nodiscard]] static constexpr Backend experimental_cpu() noexcept {
     return {.kind = BackendKind::cpu, .experimental_cell_adhesion = true};

@@ -359,6 +359,7 @@ NB_MODULE(_core, module) {
   nb::class_<microsimulator::Link>(module, "Link")
       .def(nb::init<>())
       .def_rw("cell", &microsimulator::Link::cell)
+      .def_ro("material", &microsimulator::Link::material)
       .def_rw("pole", &microsimulator::Link::pole)
       .def_rw("point", &microsimulator::Link::point)
       .def_rw("count", &microsimulator::Link::count)

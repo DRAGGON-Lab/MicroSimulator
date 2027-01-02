@@ -305,6 +305,10 @@ Uptake has no form of its own. A cell that consumes a nutrient states a negative
 
 ### Media
 
+Each signal name identifies one material per model. Its medium is the sole place in the document that holds the coating. Strain exchange and degradation rules refer to the signal by name. Builders that accept a coating on those references must check that it matches the medium before writing the document. Compare definitions after applying defaults and rounding real values to binary32, including the structure of any viscosity expression.
+
+When a builder replaces transport settings for an existing signal, a bare name preserves the coating. An explicit coating can supply a missing definition or repeat an equivalent one. Conflicting explicit coatings are an error in either order, even if a later call replaces the rate. These builder rules do not permit duplicate entries in the document.
+
 | Member | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `signal` | string | required | The signal's name. Not empty. |
@@ -312,8 +316,27 @@ Uptake has no form of its own. A cell that consumes a nutrient states a negative
 | `inlet` | object | its members' defaults | The concentration of media entering through a port that names none, as a function of model time. |
 | `outlet` | real | `0` | The concentration just outside a port that names none, where media leaves through it. |
 | `initial` | real | `0` | The concentration the fluid starts at. |
+| `coating` | object | none | Experimental CPU runs only. The signal can coat cells, enter the fluid, bind to solid walls and form shed fragments. |
 
 An `inlet` holds `initial` (default `0`), `times` (default `[]`), `values` (default `[]`), and `ramp` (default `false`). The concentration is `initial` until `times[0]` and `values[i]` from `times[i]`. With `ramp` it varies linearly from each listed value to the next and holds the last one afterwards. `times` is strictly increasing, `values` holds one concentration per time, and no concentration is negative.
+
+A `coating` requires positive `density` (amount per µm³), positive `halfDensity` (amount per µm² at half activity) and cell `adsorption`. The nonnegative `decayRate` applies to every state, including shed fragments. Decay defaults to zero.
+
+Experimental CPU runs may set `relativeViscosity` to an [expression](#expressions). Omitting it leaves solvent viscosity unchanged. Within this expression only, the sole allowed input is the enclosing signal, read as its mobile concentration in µM of polymer chains. The grid holds chains per µm³, so the evaluator divides by 602.214076. Every instruction, including both branches of `Select`, MUST produce a finite binary32 value. The result multiplies solvent viscosity and MUST equal one at zero concentration and be at least one wherever evaluated. One EPS signal may affect viscosity. This requires shallow flow. See [EPS viscosity](../../docs/engine/eps-viscosity.md) for units and calibration.
+
+Each adsorption rule requires `bindingRate` (µm per unit time), `releaseRate` (per unit time) and `saturationDensity` (amount per µm²). Rates are nonnegative and saturation density is positive. State `wallAdsorption` and `wallAdhesion` together. State `cellAdhesion` together with `partners`, either `sameCoating` (both cells need this coating) or `anyCell` (one suffices). Both adhesion rules use the surface adhesion link parameters and require positive strength and mechanics. These rules do not enable experimental execution by themselves.
+
+The following optional members of `coating` are for experimental CPU runs only. See [EPS transfer](../../docs/engine/eps-transfer.md) for the update order and mass balance.
+
+| Member | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `extendsReach` | boolean | `true` | Add the hydrated shell thickness to this material's adhesive range. The cell core stays the same size. |
+| `depositionRate` | real | `0` | Nonnegative direct transfer rate per unit time over the contacting footprint. Requires `wallAdsorption` and `wallAdhesion`. |
+| `sheddingThickness` | real | none | Positive shell thickness in µm. A thicker coating may shed one fragment per positive step. Requires `sheddingFraction` and mechanics. |
+| `sheddingFraction` | real | none | Fraction of the remaining coating transferred on successful placement, above zero and at most one. Requires `sheddingThickness`. |
+| `aggregateAdsorption` | object | none | Optional adsorption rule for a fragment's spherical surface, both free and wall-bound. Requires `sheddingThickness` and `sheddingFraction`. Omitting it disables capture and dissolution. |
+
+Fragments inherit their material's density, decay, wall adhesion and pair adhesion. Attachment keeps the same fragment and contributes no additional wall film. A fragment with a positive wall link count is attached. The sum of free and attached amounts is the particulate amount.
 
 ### Reservoirs
 

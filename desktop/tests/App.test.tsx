@@ -175,6 +175,46 @@ describe("the app", () => {
     expect(screen.queryByText("That did not work")).toBeNull();
   });
 
+  it("toggles EPS layers independently without changing the reported amount", async () => {
+    const engine = standInEngine();
+    const read = engine.frame;
+    engine.frame = async (velocity) => {
+      const frame = await read(velocity);
+      return {
+        ...frame,
+        scene: {
+          ...frame.scene,
+          matrix: [
+            {
+              signal: 0,
+              mobileAmount: 3,
+              coatings: [{ slot: 0, amount: 1, thickness: 0.1 }],
+              film: [{ face: 4, amount: 2 }],
+              fragments: [],
+            },
+          ],
+        },
+      };
+    };
+    const user = start(undefined, engine);
+    await openColony(user);
+    await screen.findByTestId("stage");
+    await user.click(screen.getByRole("tab", { name: "Display" }));
+    const amount = await screen.findByText("signal total");
+    const toggle = (name: string) => screen.getByRole("checkbox", { name });
+    expect(amount.parentElement?.textContent).toContain("6");
+    await user.click(toggle("Wall film"));
+    expect(toggle("Wall film").getAttribute("aria-checked")).toBe("false");
+    expect(toggle("Cell coating").getAttribute("aria-checked")).toBe("true");
+    await user.click(toggle("Dissolved EPS"));
+    expect(
+      screen
+        .getByRole("switch", { name: "Show a slice" })
+        .getAttribute("aria-checked"),
+    ).toBe("false");
+    expect(amount.parentElement?.textContent).toContain("6");
+  });
+
   it("shows the panel a person asks for", async () => {
     const user = start();
     await openColony(user);

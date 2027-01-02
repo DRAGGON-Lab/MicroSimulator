@@ -2,6 +2,7 @@
 // frame on the stage.
 
 import type { JsonValue, Model, Run } from "@microsimulator/model";
+import { defaultMatrixDisplay, type MatrixDisplay } from "../viewer/matrix.ts";
 import type { ColorMode } from "../viewer/color.ts";
 import { initialFlowSlice, type SliceAxis } from "../viewer/grid.ts";
 import type { ScalarRangeConfig } from "../viewer/scalar-range.ts";
@@ -52,6 +53,7 @@ export type ChannelGroup = "species" | "signals";
 
 // How the stage shows a frame.
 export interface Display {
+  matrix: MatrixDisplay;
   colorMode: ColorMode;
   speciesChannel: number;
   deviceVisible: boolean;
@@ -76,6 +78,7 @@ export interface Display {
 }
 
 export const defaultDisplay: Display = {
+  matrix: defaultMatrixDisplay,
   colorMode: "cell-type",
   speciesChannel: 0,
   deviceVisible: true,
@@ -353,6 +356,7 @@ export function useController({ engine, files }: Platform): Controller {
       setStale(false);
       setDisplay({
         ...defaultDisplay,
+        signalChannel: frame.scene.matrix?.[0]?.signal ?? 0,
         signalSlice: initialFlowSlice(frame.scene),
       });
     },
@@ -389,7 +393,10 @@ export function useController({ engine, files }: Platform): Controller {
       setSession(null);
       setOpen(null);
       setSettings(null);
-      setDisplay(defaultDisplay);
+      setDisplay({
+        ...defaultDisplay,
+        signalChannel: next.scene?.matrix?.[0]?.signal ?? 0,
+      });
       setViewing(next);
     },
     [engine, stop],

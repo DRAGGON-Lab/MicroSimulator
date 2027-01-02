@@ -29,7 +29,7 @@ struct ModelNames {
 // The Lean library proves this of every model without a reason
 // (`everyValidModelIsWellPosed`), by the same conditions as here, which it
 // holds in lean/MicroSimulator/Document/Check. Experimental CPU runs may
-// opt out of the cell adhesion coverage check alone and carry no such guarantee.
+// opt out of the protein or EPS coverage checks individually and carry no such guarantee.
 // A change to the one needs the same change to the other. A test compares
 // what the two say of many models, word by word.
 //
@@ -38,6 +38,7 @@ struct ModelNames {
 // harmless. The definition has to be one that the engine can build.
 [[nodiscard]] std::vector<DocumentIssue> ill_posed(const ModelDefinition& definition,
                                                    const ModelNames& names,
-                                                   bool experimental_cell_adhesion = false);
+                                                   bool experimental_cell_adhesion = false,
+                                                   bool experimental_eps = false);
 
 }  // namespace microsimulator::detail

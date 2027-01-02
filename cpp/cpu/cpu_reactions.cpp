@@ -9,9 +9,9 @@
 
 #include "core/parallel.hpp"
 #include "core/random.hpp"
+#include "core/rate_interpreter.hpp"
 #include "core/reaction_launch.hpp"
 #include "core/shared_constants.hpp"
-#include "cpu/rate_interpreter.hpp"
 #include "microsimulator/reactions.hpp"
 #include "microsimulator/signals.hpp"
 #include "microsimulator/world_state.hpp"

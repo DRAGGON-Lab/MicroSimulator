@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { normalizeDocument } from "../src/normalize.ts";
+import { compactDocument, normalizeDocument } from "../src/normalize.ts";
 
 const version = "microsimulator.org/v1alpha1";
 const model = (spec: object, name = "m") => ({
@@ -15,7 +15,87 @@ const run = (spec: object, name = "r") => ({
   metadata: { name },
   spec,
 });
+
+const coating = {
+  density: 1,
+  halfDensity: 0.5,
+  adsorption: { bindingRate: 0, releaseRate: 1, saturationDensity: 1 },
+};
+function epsSpec(rules: object) {
+  const media = [
+    { signal: "EPS", diffusion: 0.1, coating: { ...coating, ...rules } },
+  ];
+  return { environment: { media } };
+}
+
+describe("EPS coatings in model and run documents", () => {
+  const relativeViscosity = { op: "Exponential", args: [{ signal: "EPS" }] };
+
+  it.each([
+    [{}, { extendsReach: true }],
+    [{ extendsReach: false }, { extendsReach: false }],
+    [{ relativeViscosity }, { extendsReach: true, relativeViscosity }],
+  ])("normalizes %j with engine defaults", (input, expected) => {
+    const spec = epsSpec(input);
+    for (const document of [model(spec), run({ model: { spec } })]) {
+      const normalized = normalizeDocument(document);
+      const held =
+        normalized.kind === "Run" ? normalized.spec.model : normalized;
+      expect(held.spec?.environment?.media?.[0]?.coating).toEqual({
+        ...coating,
+        decayRate: 0,
+        ...expected,
+      });
+      expect(normalizeDocument(normalized)).toEqual(normalized);
+      expect(normalizeDocument(compactDocument(normalized))).toEqual(
+        normalized,
+      );
+    }
+  });
+
+  it.each(["coatingReach", "viscosityCoefficient"])(
+    "rejects removed coating field %s",
+    (field) => {
+      const spec = epsSpec({ [field]: 1 });
+      for (const document of [model(spec), run({ model: { spec } })]) {
+        expect(() => normalizeDocument(document)).toThrow(field);
+      }
+    },
+  );
+});
+
 describe("a document that cannot be read", () => {
+  it("rejects duplicate signal declarations in saved documents", () => {
+    const spec = epsSpec({});
+    spec.environment.media.push({ signal: "EPS", diffusion: 2, coating });
+    expect(() => normalizeDocument(model(spec))).toThrow(
+      "$.spec.environment.media[1].signal",
+    );
+    expect(() => normalizeDocument(run({ model: { spec } }))).toThrow(
+      "$.spec.model.spec.environment.media[1].signal",
+    );
+  });
+
+  it.each([
+    [{ partners: "sameCoating" }, "cellAdhesion"],
+    [{ cellAdhesion: { strength: 1 } }, "partners"],
+    [{ wallAdhesion: { strength: 1 } }, "wallAdsorption"],
+    [
+      {
+        wallAdsorption: {
+          bindingRate: 1,
+          releaseRate: 0,
+          saturationDensity: 1,
+        },
+      },
+      "wallAdhesion",
+    ],
+  ] as const)("rejects incomplete EPS rules %j", (partial, missing) => {
+    expect(() => normalizeDocument(model(epsSpec(partial)))).toThrow(
+      `requires '${missing}'`,
+    );
+  });
+
   it.each<[string, unknown, string]>([
     [
       "a name with a part longer than 63 characters",

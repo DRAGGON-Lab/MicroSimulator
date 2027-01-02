@@ -8,6 +8,7 @@
 #include <system_error>
 #include <utility>
 
+#include "core/matrix.hpp"
 #include "core/model_access.hpp"
 #include "core/simulation_io.hpp"
 #include "microsimulator/atomic_file.hpp"
@@ -48,7 +49,24 @@ namespace fs = std::filesystem;
   }
   const auto document = parse_checkpoint(encoded_checkpoint);
   const Simulation simulation(document.simulation, Backend{});
-  auto frame = capture_scene(simulation, detail::channel_metadata(document));
+  // Reconstruct only the presentation data. Viewing a checkpoint never
+  // enables experimental execution or advances the model.
+  detail::MatrixState matrix;
+  if (const auto* held = document.model.find("matrix")) {
+    const auto definition = run_model_definition(detail::checkpoint_run(document));
+    const auto& environment = definition.environment;
+    const auto* grid = simulation.signal_grid();
+    if (!grid || environment.media().size() != simulation.signal_count())
+      throw ReplayExportError("EPS checkpoint requires a matching signal grid");
+    const auto& spec = grid->spec();
+    const auto device =
+        detail::project_device(environment.device(), true, spec.spacing, spec.signal_count);
+    detail::BondRules rules;
+    matrix.configure(definition, Backend{}, rules);
+    matrix.locate_faces(spec, device.ports);
+    matrix.restore(held, simulation.world());
+  }
+  auto frame = capture_scene(simulation, detail::channel_metadata(document), nullptr, &matrix);
   if (previous_time.has_value() && frame.time < *previous_time) {
     throw ReplayExportError(
         std::format("time {} precedes previous frame time {}", frame.time, *previous_time));

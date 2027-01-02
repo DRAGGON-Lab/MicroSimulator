@@ -30,11 +30,26 @@ The frame holds the state itself:
 | `cells` | The rods, in compact slot order. |
 | `constraints` | The device geometry, as four arrays. |
 | `signal_grid` | The signal grid, or `null`. |
+| `matrix` | Optional sparse EPS layers, one per coated signal. Omitted for ordinary models. |
 | `channel_metadata` | Display names: `species` and `signals` arrays. |
 
 Each cell records its stable `id`, its lineage `parent_id` when it has one, its `slot`, position, unit direction, cylindrical length, radius, growth rate, cell type, whether it is fixed, and its species values in channel order. Identifiers are decimal strings, because the engine's unsigned 64-bit range exceeds what a JavaScript number holds exactly. Slots and other bounded integers are JSON numbers.
 
 `constraints` has the arrays `planes`, `spheres`, `boxes`, and `cylinders`, any of which may be empty. Every constraint carries an `id`. A plane has a `point` and a unit `inward_normal`. A sphere has a `center` and `radius`, an axis-aligned box a `center` and `half_extents`, and a z-aligned cylinder a `center`, `radius`, and `half_height`. The last three state an `allowed_region` of `"outside"` or `"inside"`. A viewer draws walls, pillars, and chambers from these and attaches no mechanics to them.
+
+### Extracellular matrix
+
+An experimental CPU scene can include a `matrix` array. Each entry identifies a zero-based `signal` in the existing grid. Its `mobile_amount` integrates that channel over the geometric voxel volumes. The dissolved field stays in `signal_grid`, including when levels travel separately in a live frame.
+
+| Array | Members | Interpretation |
+| --- | --- | --- |
+| `coatings` | `slot`, `amount`, `thickness` | Join to the cell in this frame. Add thickness in µm to its radius, preserving cylindrical length. |
+| `film` | `face`, `amount` | Only occupied wall faces, ordered by key. Divide by the product of the two tangential spacings for areal density. |
+| `fragments` | `id`, `position`, `radius`, `amount`, `wall_links`, `wall_tension` | A distinct sphere with a stable decimal string ID, geometry in µm and tension in pN. A positive link count means wall attachment. |
+
+For a site with coordinates $(x,y,z)$ the face key is $6((xY+y)Z+z)+s$. Sides 0 through 5 are lower and upper x, lower and upper y, lower and upper z. The patch centre is half a grid spacing from the site's centre along that axis, towards the wall. Include the grid origin and any halo sites when decoding the key.
+
+Sum `mobile_amount` and the three arrays' amounts once each. Wall-bound fragments retain their own mass and never enter the film sum merely by attaching. Older scenes without this optional member still display their original signal fields. See the [five-state example](../engine/eps-validation.md).
 
 ### The signal grid
 

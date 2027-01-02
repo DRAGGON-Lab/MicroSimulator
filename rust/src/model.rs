@@ -41,8 +41,9 @@
 //! # }
 //! ```
 //!
-//! The builders check nothing. A document says what was stated, and the
-//! engine says what stops it from being run: [`validate`](crate::validate)
+//! A signal's coating can only be stated once in a document. Use
+//! [`ModelBuilder::try_document`] to report conflicting material declarations.
+//! The engine says what stops a document from being run: [`validate`](crate::validate)
 //! lists each fault at its place in the document, and making a session of a
 //! document that cannot be run is an error.
 //!
@@ -66,19 +67,20 @@
 use std::ops::{Add, Deref, Div, Mul, Neg, Sub};
 
 use crate::documents::{self, Expression, ExpressionCell, ExpressionOp, Named};
-use crate::{Backend, Result, RunReport, Session, SessionOptions};
+use crate::{Backend, Error, Result, RunReport, Session, SessionOptions};
 
 pub use crate::documents::{
-    About, AllowedRegion, Author, ChamberDevice, ChamberDeviceBox, ChamberDeviceCylinder,
-    ChamberDeviceLattice, ChamberDevicePlane, ChamberDeviceSphere, Device, DishDevice,
-    Distribution, EnvironmentFluid as Fluid, EnvironmentReservoir as Reservoir,
-    EnvironmentSurface as Surface, EnvironmentSurfaceAdhesion as Adhesion, Founder, LayoutDevice,
-    LayoutDeviceBox, Mechanics, MechanicsLoad, Medium, MediumInlet,
-    ModelSpecFlowFeedback as FlowFeedback, ModelSpecUnitsTime as TimeUnit,
-    NumericsContact as Contact, NumericsSignalsAdvection as SignalAdvection,
-    NumericsSignalsSolver as SignalSolver, Port, PortSchedule, PortSide as Face,
-    ReferenceQualifier as Qualifier, StrainCellAdhesion as CellAdhesion,
-    StrainDivisionAxis as DivisionAxis, StrainJitter as Jitter, SubstrateDevice,
+    About, Adsorption, AllowedRegion, Author, ChamberDevice, ChamberDeviceBox,
+    ChamberDeviceCylinder, ChamberDeviceLattice, ChamberDevicePlane, ChamberDeviceSphere,
+    CoatingPartners as MatrixPartners, Device, DishDevice, Distribution, EnvironmentFluid as Fluid,
+    EnvironmentReservoir as Reservoir, EnvironmentSurface as Surface,
+    EnvironmentSurfaceAdhesion as Adhesion, Founder, LayoutDevice, LayoutDeviceBox, Mechanics,
+    MechanicsLoad, Medium, MediumInlet, ModelSpecFlowFeedback as FlowFeedback,
+    ModelSpecUnitsTime as TimeUnit, NumericsContact as Contact,
+    NumericsSignalsAdvection as SignalAdvection, NumericsSignalsSolver as SignalSolver, Port,
+    PortSchedule, PortSide as Face, ReferenceQualifier as Qualifier,
+    StrainCellAdhesion as CellAdhesion, StrainDivisionAxis as DivisionAxis, StrainJitter as Jitter,
+    SubstrateDevice,
 };
 
 /// An expression. A comparison is 1 where it holds and 0 elsewhere, and a
@@ -242,8 +244,102 @@ symbol!(
     Signal,
     signal,
     Signal,
-    signal
+    signal,
+    coating: documents::Coating
 );
+
+impl Signal {
+    /// New material coats the producer before entering the fluid.
+    /// Set extends_reach to true to include shell thickness in the EPS adhesion range.
+    pub fn with_coating(
+        mut self,
+        density: f64,
+        half_density: f64,
+        decay_rate: f64,
+        adsorption: Adsorption,
+        extends_reach: bool,
+    ) -> Self {
+        let material = self.coating.get_or_insert_default();
+        material.density = density;
+        material.half_density = half_density;
+        material.decay_rate = Some(decay_rate);
+        material.adsorption = adsorption;
+        material.extends_reach = Some(extends_reach);
+        self
+    }
+
+    /// Transfer contacting coating to the wall film, per unit time.
+    pub fn with_deposition(mut self, rate: f64) -> Self {
+        self.coating.get_or_insert_default().deposition_rate = (rate != 0.0).then_some(rate);
+        self
+    }
+
+    /// Shed a fraction of a coating thicker than the threshold in µm.
+    pub fn with_aggregation(mut self, shedding_thickness: f64, shedding_fraction: f64) -> Self {
+        let material = self.coating.get_or_insert_default();
+        material.shedding_thickness = Some(shedding_thickness);
+        material.shedding_fraction = Some(shedding_fraction);
+        material.aggregate_adsorption = None;
+        self
+    }
+
+    /// Reversible surface exchange on free and wall-bound EPS fragments.
+    pub fn with_aggregate_adsorption(mut self, adsorption: Adsorption) -> Self {
+        self.coating.get_or_insert_default().aggregate_adsorption = Some(adsorption);
+        self
+    }
+
+    /// Relative viscosity as a function of this signal's mobile concentration in µM.
+    pub fn with_viscosity(mut self, law: impl Into<Expr>) -> Self {
+        self.coating.get_or_insert_default().relative_viscosity = Some(law.into().0);
+        self
+    }
+
+    /// Reversible deposition and mechanical links on solid walls.
+    pub fn with_wall_adhesion(mut self, adhesion: Adhesion, adsorption: Adsorption) -> Self {
+        let material = self.coating.get_or_insert_default();
+        material.wall_adhesion = Some(adhesion);
+        material.wall_adsorption = Some(adsorption);
+        self
+    }
+
+    /// Mechanical links between cells carrying this material.
+    pub fn with_cell_adhesion(mut self, adhesion: Adhesion, partners: MatrixPartners) -> Self {
+        let material = self.coating.get_or_insert_default();
+        material.cell_adhesion = Some(adhesion);
+        material.partners = Some(partners);
+        self
+    }
+}
+
+// Only differing spellings need the engine's defaults and binary32 rounding.
+fn coating_key(coating: &documents::Coating) -> Result<String> {
+    let medium = Medium::default()
+        .signal("eps")
+        .diffusion(1.0)
+        .coating(coating.clone());
+    let environment = documents::Environment::default().media(vec![medium]);
+    let document = documents::Model::default()
+        .metadata(documents::Metadata::default().name("eps"))
+        .spec(documents::ModelSpec::default().environment(environment));
+    crate::normalize(&serde_json::to_string(&document).expect("a document is written as JSON"))
+}
+
+fn check_coating(
+    name: &str,
+    held: Option<&documents::Coating>,
+    stated: &documents::Coating,
+) -> Result<()> {
+    if let Some(held) = held
+        && (held == stated || coating_key(held)? == coating_key(stated)?)
+    {
+        return Ok(());
+    }
+    Err(Error::invalid_argument(&format!(
+        "conflicting coating definitions for '{name}'"
+    )))
+}
+
 symbol!(
     /// An intracellular concentration, which growth dilutes.
     Species,
@@ -540,6 +636,8 @@ impl Carried for Property {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Strain {
     rules: documents::Strain,
+    // The document only holds names. Retain explicit declarations until model assembly.
+    coatings: Vec<Named<documents::Coating>>,
 }
 
 pub fn strain(name: impl Into<String>) -> Strain {
@@ -556,6 +654,7 @@ impl Strain {
     pub fn new(name: impl Into<String>) -> Self {
         Self {
             rules: documents::Strain::default().name(name),
+            coatings: Vec::new(),
         }
     }
 
@@ -588,8 +687,16 @@ impl Strain {
         self
     }
 
+    fn remember_coating(&mut self, signal: &Signal) {
+        if let Some(coating) = &signal.coating {
+            self.coatings
+                .push(Named::new(signal.name(), coating.clone()));
+        }
+    }
+
     /// Adds this amount of a signal to the medium, per cell and unit time.
     pub fn secretes(mut self, signal: &Signal, rate: impl Into<Expr>) -> Self {
+        self.remember_coating(signal);
         put(&mut self.rules.exchange, &signal.name, rate.into().0);
         self
     }
@@ -603,6 +710,7 @@ impl Strain {
     /// Removes a signal from the medium the cell's biomass sits in, at this
     /// rate per unit time and per unit of the signal.
     pub fn degrades(mut self, signal: &Signal, rate: impl Into<Expr>) -> Self {
+        self.remember_coating(signal);
         put(&mut self.rules.degradation, &signal.name, rate.into().0);
         self
     }
@@ -846,6 +954,7 @@ pub fn pulse(baseline: f64, pulse: f64, start: f64, end: f64) -> MediumInlet {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Environment {
     held: documents::Environment,
+    coating_error: Option<Error>,
     spacing: Option<[f64; 3]>,
     signals: documents::NumericsSignals,
 }
@@ -859,14 +968,26 @@ impl Environment {
         }
     }
 
-    /// The media carry a signal. Carrying a signal again replaces its
-    /// medium. The medium's `signal` is the one given here.
+    /// Repeating a signal replaces its transport settings and preserves its coating.
     pub fn carrying(mut self, signal: &Signal, medium: Medium) -> Self {
-        let medium = medium.signal(signal.name());
+        let mut medium = medium.signal(signal.name());
         let media = self.held.media.get_or_insert_default();
-        match media.iter_mut().find(|held| held.signal == signal.name()) {
-            Some(held) => *held = medium,
-            None => media.push(medium),
+        let previous = media.iter_mut().find(|held| held.signal == signal.name());
+        let existing = previous.as_ref().and_then(|held| held.coating.as_ref());
+        for coating in [existing, signal.coating.as_ref()].into_iter().flatten() {
+            if let Some(stated) = &medium.coating {
+                if let Err(error) = check_coating(signal.name(), Some(coating), stated) {
+                    self.coating_error = Some(error);
+                    break;
+                }
+            } else {
+                medium.coating = Some(coating.clone());
+            }
+        }
+        if let Some(held) = previous {
+            *held = medium;
+        } else {
+            media.push(medium);
         }
         self
     }
@@ -929,9 +1050,18 @@ impl Environment {
         self
     }
 
-    /// The environment as a document holds it.
+    /// Returns an error if the same signal was given conflicting coatings.
+    pub fn try_document(&self) -> Result<&documents::Environment> {
+        if let Some(error) = &self.coating_error {
+            return Err(error.clone());
+        }
+        Ok(&self.held)
+    }
+
+    /// The environment as a document holds it. Panics on conflicting
+    /// coatings. Use [`Self::try_document`] for fallible input.
     pub fn document(&self) -> &documents::Environment {
-        &self.held
+        self.try_document().expect("inconsistent EPS material")
     }
 
     /// States the numerical settings of the environment in a document's
@@ -1105,6 +1235,7 @@ impl RunOptions {
 pub struct ModelBuilder {
     name: Option<String>,
     spec: documents::ModelSpec,
+    coatings: Vec<Named<documents::Coating>>,
     environment: Option<Environment>,
     time_step: Option<f64>,
     contact: Option<Contact>,
@@ -1123,6 +1254,7 @@ impl ModelBuilder {
         Self {
             name: None,
             spec: documents::ModelSpec::default().title(title),
+            coatings: Vec::new(),
             environment: None,
             time_step: None,
             contact: None,
@@ -1149,6 +1281,7 @@ impl ModelBuilder {
             .clone()
             .founders(founders.into_iter().collect::<Vec<_>>());
         self.spec.strains.get_or_insert_default().push(held);
+        self.coatings.extend_from_slice(&strain.coatings);
         self
     }
 
@@ -1263,12 +1396,24 @@ impl ModelBuilder {
         )
     }
 
-    fn spec(&self) -> documents::ModelSpec {
+    fn spec(&self) -> Result<documents::ModelSpec> {
         let mut spec = self.spec.clone();
         let mut numerics = documents::Numerics::default();
         if let Some(environment) = &self.environment {
-            spec.environment = Some(environment.held.clone());
+            spec.environment = Some(environment.try_document()?.clone());
             environment.state_numerics(&mut numerics);
+        }
+        let media = spec
+            .environment
+            .as_ref()
+            .and_then(|env| env.media.as_deref())
+            .unwrap_or_default();
+        for coating in &self.coatings {
+            let held = media
+                .iter()
+                .find(|m| m.signal == coating.name)
+                .and_then(|m| m.coating.as_ref());
+            check_coating(&coating.name, held, &coating.value)?;
         }
         numerics.time_step = self.time_step;
         numerics.contact = self.contact.clone();
@@ -1285,38 +1430,51 @@ impl ModelBuilder {
         if numerics != documents::Numerics::default() {
             spec.numerics = Some(numerics);
         }
-        spec
+        Ok(spec)
+    }
+
+    /// Returns an error if explicit coatings disagree with the medium.
+    pub fn try_document(&self) -> Result<documents::Model> {
+        Ok(documents::Model::default()
+            .metadata(self.metadata())
+            .spec(self.spec()?))
     }
 
     /// The `Model` document of what has been stated. It holds only the
     /// members that were stated: [`normalize`](crate::normalize) writes out
     /// the rest, and [`validate`](crate::validate) says what stops the model
-    /// from being run.
+    /// from being run. Panics on conflicting coatings. Use [`Self::try_document`]
+    /// for fallible input.
     pub fn document(&self) -> documents::Model {
-        documents::Model::default()
-            .metadata(self.metadata())
-            .spec(self.spec())
+        self.try_document().expect("inconsistent EPS material")
     }
 
-    /// A `Run` document that holds the model inline.
+    /// A `Run` document that holds the model inline. Panics on conflicting
+    /// coatings. Use [`Self::try_run_document`] for fallible input.
     pub fn run_document(&self, options: &RunOptions) -> documents::Run {
+        self.try_run_document(options)
+            .expect("inconsistent EPS material")
+    }
+
+    /// Returns an error if explicit coatings disagree with the medium.
+    pub fn try_run_document(&self, options: &RunOptions) -> Result<documents::Run> {
         let metadata = self.metadata();
         let name = options.name.clone().or_else(|| metadata.name.clone());
         let spec = options.spec.clone().model(
             documents::RunSpecModel::default()
                 .metadata(metadata)
-                .spec(self.spec()),
+                .spec(self.spec()?),
         );
-        documents::Run {
+        Ok(documents::Run {
             metadata: documents::Metadata { name },
             spec,
             ..Default::default()
-        }
+        })
     }
 
     /// A session of the run, at step zero, on the backend the run names.
     pub fn session(&self, options: &RunOptions) -> Result<Session> {
-        let document = serde_json::to_string(&self.run_document(options))
+        let document = serde_json::to_string(&self.try_run_document(options)?)
             .expect("a document is written as JSON");
         Session::create(&document, &SessionOptions::default())
     }

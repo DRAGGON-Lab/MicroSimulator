@@ -852,7 +852,28 @@ void test_run_options_follow_the_run_and_its_overrides() {
   assert(given.output == "elsewhere.json");
 }
 
+void test_coating_checks_before_document_export() {
+  const ms::Signal bare{"EPS"};
+  const auto eps = bare.with_coating(2, 0.05F, 0, {});
+  const auto other = eps.with_coating(2, 0.05F, 0, {}, false);
+  ms::RunDefinition run;
+  run.model.name = "identity";
+  run.model.environment.carrying(eps, {.diffusion = 1});
+  run.model.strains.emplace_back("source").secretes(bare, 1);
+  run.model.strains.emplace_back("sink").degrades(eps, 1);
+  (void)ms::model_definition_to_json(run.model);
+  (void)ms::run_definition_to_json(run);
+
+  // Exporting a definition need not instantiate a Model. Reject before
+  // the codec drops material data from the strain references.
+  run.model.strains.back().consumes(other, 1).consumes(bare, 2);
+  const auto message = "conflicting coating definitions for 'EPS'";
+  assert(model_error([&] { (void)ms::model_definition_to_json(run.model); }) == message);
+  assert(model_error([&] { (void)ms::run_definition_to_json(run); }) == message);
+}
+
 int main() {
+  test_coating_checks_before_document_export();
   test_trap_grows_divides_and_feeds_back();
   test_runs_repeat_and_resume_exactly();
   test_periodic_checkpoints_and_cell_count_stop();

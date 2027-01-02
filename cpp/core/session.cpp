@@ -60,6 +60,9 @@ void Session::configure(const SessionOptions& options) {
     // NOLINTNEXTLINE(concurrency-mt-unsafe): launch setting, read only.
     const auto* opt_in = std::getenv("MICROSIMULATOR_EXPERIMENTAL_CELL_ADHESION");
     if (opt_in && std::string_view(opt_in) == "1") backend_.experimental_cell_adhesion = true;
+    // NOLINTNEXTLINE(concurrency-mt-unsafe): launch setting, read only.
+    const auto* eps = std::getenv("MICROSIMULATOR_EXPERIMENTAL_EPS");
+    if (eps && std::string_view(eps) == "1") backend_.experimental_eps = true;
   }
   if (!backend_available(backend_.kind, backend_.device_index)) {
     throw SessionError(SessionError::Kind::backend_unavailable,
@@ -154,8 +157,9 @@ SessionState Session::state() const noexcept {
 SessionFrame Session::frame(bool with_velocity) const {
   const auto& simulation = detail::ModelAccess::simulation(*model_);
   std::optional<SignalGridVelocityField> velocity;
-  const auto scene = capture_scene(simulation, detail::channel_metadata(*model_),
-                                   with_velocity ? &velocity : nullptr);
+  const auto scene =
+      capture_scene(simulation, detail::channel_metadata(*model_),
+                    with_velocity ? &velocity : nullptr, &detail::ModelAccess::matrix(*model_));
 
   // The scene shows the compressed length. Biomass follows the length at rest.
   const auto compression = simulation.world().compressions();

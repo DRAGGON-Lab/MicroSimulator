@@ -1,8 +1,8 @@
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from enum import Enum
 from os import PathLike
 from pathlib import Path
-from typing import Self, overload
+from typing import Self, TypedDict, overload
 
 import numpy as np
 from numpy.typing import NDArray
@@ -318,6 +318,8 @@ class CellInit:
     def __init__(self) -> None: ...
 
 class Link:
+    @property
+    def material(self) -> int: ...
     cell: int
     pole: int
     point: Vec3
@@ -811,6 +813,8 @@ class ModelError(ValueError): ...
 class Backend:
     @property
     def experimental_cell_adhesion(self) -> bool: ...
+    @property
+    def experimental_eps(self) -> bool: ...
     kind: BackendKind
     device_index: int
 
@@ -821,13 +825,49 @@ class Backend:
     def __hash__(self) -> int: ...
 
 def simulation_of(model: Model) -> Simulation: ...
-def cpu(*, experimental_cell_adhesion: bool = False) -> Backend: ...
+def cpu(*, experimental_cell_adhesion: bool = False, experimental_eps: bool = False) -> Backend: ...
 def metal(device_index: int = 0) -> Backend: ...
 def cuda(device_index: int = 0) -> Backend: ...
 
 type _ExprLike = Expr | Signal | Species | Property | float | int
 
+class MatrixPartners(Enum):
+    SAME_COATING = 0
+    ANY_CELL = 1
+
+class Adsorption:
+    def __init__(
+        self, *, binding_rate: float, release_rate: float, saturation_density: float
+    ) -> None: ...
+    @property
+    def binding_rate(self) -> float: ...
+    @property
+    def release_rate(self) -> float: ...
+    @property
+    def saturation_density(self) -> float: ...
+
 class Signal:
+    def with_coating(
+        self,
+        *,
+        density: float,
+        half_density: float,
+        decay_rate: float,
+        adsorption: Adsorption,
+        extends_reach: bool = True,
+    ) -> Signal: ...
+    def with_viscosity(self, law: Callable[[Expr], _ExprLike] | _ExprLike) -> Signal: ...
+    def with_aggregation(
+        self,
+        shedding_thickness: float,
+        shedding_fraction: float,
+        *,
+        adsorption: Adsorption | None = None,
+    ) -> Signal: ...
+    def with_wall_adhesion(
+        self, adhesion: Adhesion, *, adsorption: Adsorption, deposition_rate: float = 0
+    ) -> Signal: ...
+    def with_cell_adhesion(self, adhesion: Adhesion, *, partners: MatrixPartners) -> Signal: ...
     def __init__(self, name: str) -> None: ...
     @property
     def name(self) -> str: ...
@@ -1072,9 +1112,7 @@ class DivisionAxis(Enum):
 
 class Trigger: ...
 
-def on_contact_with(
-    neighbors: Sequence[Strain], rate: float, reach: float = 0.1
-) -> Trigger: ...
+def on_contact_with(neighbors: Sequence[Strain], rate: float, reach: float = 0.1) -> Trigger: ...
 def when(condition: _ExprLike) -> Trigger: ...
 
 class Strain:
@@ -1369,6 +1407,27 @@ class ModelBuilder:
     def reference(self, subject: str, name: str, qualifier: str, resource: str) -> Self: ...
     def build(self) -> Model: ...
 
+class MatrixFragment(TypedDict):
+    id: int
+    wall_links: int
+    wall_tension: float
+    position: list[float]
+    amount: float
+    radius: float
+
+class MatrixState(TypedDict):
+    bound_amount: list[float]
+    surface_density: list[float]
+    activity: list[float]
+    thickness: list[float]
+    wall_amount: list[float]
+    wall_density: list[float]
+    wall_faces: list[int]
+    mobile_amount: float
+    aggregates: list[MatrixFragment]
+    aggregate_amount: float
+    total_amount: float
+
 class Model:
     @staticmethod
     def builder(name: str) -> ModelBuilder: ...
@@ -1437,6 +1496,7 @@ class Model:
     def cells(self) -> list[CellSnapshot]: ...
     def links(self) -> list[Link]: ...
     def joints(self) -> list[Joint]: ...
+    def matrix_state(self, signal: Signal) -> MatrixState: ...
     def cell_bonds(self) -> list[CellBond]: ...
     def find_cell_contacts(self) -> ContactGraph: ...
     def find_external_contacts(self) -> ExternalContactGraph: ...

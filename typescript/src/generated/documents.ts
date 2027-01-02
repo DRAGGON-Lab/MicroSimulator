@@ -556,6 +556,85 @@ export interface SubstrateDevice {
 /** Where the cells live. */
 export type Device = ChamberDevice | LayoutDevice | DishDevice | SubstrateDevice;
 
+export interface EnvironmentSurfaceAdhesion {
+  /**
+   * The most force one link carries, in pN. A group of links pulled that hard gives way and lets go. Zero is no adhesion.
+   * @default 0
+   */
+  strength?: number;
+  /**
+   * The force of one link per unit of its stretch, in pN per unit length.
+   * @default 100
+   */
+  stiffness?: number;
+  /**
+   * Maximum gap for capture. The rate falls linearly from full at contact to zero at this distance.
+   * @default 0.05
+   */
+  reach?: number;
+  /**
+   * Rate per free site at full activity and contact, per unit time.
+   * @default 0
+   */
+  bindingRate?: number;
+  /**
+   * The rate at which a link that carries no force lets go, per unit time.
+   * @default 0
+   */
+  unbindingRate?: number;
+  /**
+   * The force that multiplies a link's rate of letting go by e, in pN. Zero is a rate that does not depend on force.
+   * @default 0
+   */
+  forceScale?: number;
+  /**
+   * Maximum number of links in a group.
+   * @default 1
+   */
+  sites?: number;
+}
+
+export interface Adsorption {
+  /** Uptake speed at an empty surface, in µm per unit time. */
+  bindingRate: number;
+  /** Fractional release rate per unit time. */
+  releaseRate: number;
+  /** Surface amount per µm² at which adsorption stops. */
+  saturationDensity: number;
+}
+
+export interface Coating {
+  /** Amount per µm³ of hydrated coating. */
+  density: number;
+  /** Amount per µm² for half activity. */
+  halfDensity: number;
+  /**
+   * Decay rate per unit time in the coating, liquid, film and any fragments.
+   * @default 0
+   */
+  decayRate?: number;
+  adsorption: Adsorption;
+  /**
+   * Include hydrated shell thickness in the adhesive range.
+   * @default true
+   */
+  extendsReach?: boolean;
+  /** Direct transfer of contacting coating to wall film per unit time. */
+  depositionRate?: number;
+  /** Reversible liquid exchange on the surface of each free or wall-bound EPS fragment. */
+  aggregateAdsorption?: Adsorption;
+  /** Hydrated thickness in µm at which a coating can shed a fragment. */
+  sheddingThickness?: number;
+  /** Fraction of the coating transferred on successful placement. */
+  sheddingFraction?: number;
+  /** Experimental CPU runs only. Viscosity divided by solvent viscosity. The only input is this signal's mobile chain concentration in µM. */
+  relativeViscosity?: Expression;
+  wallAdsorption?: Adsorption;
+  wallAdhesion?: EnvironmentSurfaceAdhesion;
+  cellAdhesion?: EnvironmentSurfaceAdhesion;
+  partners?: "sameCoating" | "anyCell";
+}
+
 /** How the medium carries one signal. */
 export interface Medium {
   signal: string;
@@ -597,6 +676,8 @@ export interface Medium {
    * @default 0
    */
   initial?: number;
+  /** Experimental CPU runs only. Cell coatings, mobile EPS, wall deposits and optional shed fragments. */
+  coating?: Coating;
 }
 
 export interface Environment {
@@ -627,43 +708,7 @@ export interface Environment {
      * How the poles of cells stick to the surface. A pole within reach of a wall binds links to it, and each link lets go at a rate that rises with the force it carries. The links of a pole hold its end at the mean of where it was as each of them bound.
      * @default {}
      */
-    adhesion?: {
-      /**
-       * The most force one link carries, in pN. A group of links pulled that hard gives way and lets go. Zero is no adhesion.
-       * @default 0
-       */
-      strength?: number;
-      /**
-       * The force of one link per unit of its stretch, in pN per unit length.
-       * @default 100
-       */
-      stiffness?: number;
-      /**
-       * How far the surface of a pole may be from a wall and still bind to it. The rate of binding falls in a line from full at touch to zero there.
-       * @default 0.05
-       */
-      reach?: number;
-      /**
-       * The rate at which a free site of a pole that touches a wall binds, per unit time.
-       * @default 0
-       */
-      bindingRate?: number;
-      /**
-       * The rate at which a link that carries no force lets go, per unit time.
-       * @default 0
-       */
-      unbindingRate?: number;
-      /**
-       * The force that multiplies a link's rate of letting go by e, in pN. Zero is a rate that does not depend on force.
-       * @default 0
-       */
-      forceScale?: number;
-      /**
-       * The links a pole can hold.
-       * @default 1
-       */
-      sites?: number;
-    };
+    adhesion?: EnvironmentSurfaceAdhesion;
   };
   /**
    * Well-mixed volumes of liquid outside the device, behind its ports. Reservoirs are unique by name.

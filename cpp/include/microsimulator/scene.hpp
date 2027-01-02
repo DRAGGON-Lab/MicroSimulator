@@ -115,6 +115,34 @@ struct SceneConstraints {
   std::vector<SceneCylinderConstraint> cylinders;
 };
 
+// Sparse surface data for a single EPS signal. The liquid remains on the
+// signal grid. Binding does not turn a fragment into wall film.
+struct SceneCoating {
+  Slot slot;
+  double amount, thickness;
+};
+
+struct SceneFilm {
+  std::size_t face;
+  double amount;
+};
+
+struct SceneFragment {
+  CellId id;
+  SceneVector position;
+  double radius, amount;
+  std::uint32_t wall_links;
+  float wall_tension;
+};
+
+struct SceneMatrix {
+  std::uint32_t signal;
+  double mobile_amount;
+  std::vector<SceneCoating> coatings;
+  std::vector<SceneFilm> film;
+  std::vector<SceneFragment> fragments;
+};
+
 // A complete presentation snapshot of one simulation instant. It is a
 // projection for viewers and analysis, not a checkpoint: a simulation cannot
 // be resumed from it.
@@ -126,6 +154,7 @@ struct SceneFrame {
   SceneConstraints constraints;
   std::optional<SceneSignalGrid> signal_grid;
   ChannelMetadata channel_metadata;
+  std::vector<SceneMatrix> matrix{};
 
   // Throws SceneError unless the frame is internally consistent: finite
   // values, compact slot order, unique identifiers, normalized directions,

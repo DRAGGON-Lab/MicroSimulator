@@ -7,6 +7,7 @@ import {
   devices,
   functions,
   records,
+  signalArguments,
   verbs,
   type Node,
   type Op,
@@ -37,6 +38,7 @@ export const recordNames: Record<Language, Record<string, string>> = {
     fluid: "ms.Fluid",
     surface: "ms.Surface",
     cell_adhesion: "ms.CellAdhesion",
+    adsorption: "ms.Adsorption",
     adhesion: "ms.Adhesion",
     layout: "ms.Layout",
     substrate: "ms.Substrate",
@@ -61,6 +63,7 @@ export const recordNames: Record<Language, Record<string, string>> = {
     fluid: "ms::Fluid",
     surface: "ms::Surface",
     cell_adhesion: "ms::CellAdhesion",
+    adsorption: "ms::Adsorption",
     adhesion: "ms::Adhesion",
     layout: "ms::Layout",
     substrate: "ms::Substrate",
@@ -87,6 +90,7 @@ export const recordNames: Record<Language, Record<string, string>> = {
     fluid: "Fluid",
     surface: "Surface",
     cell_adhesion: "CellAdhesion",
+    adsorption: "Adsorption",
     adhesion: "Adhesion",
     layout: "LayoutDevice",
     substrate: "SubstrateDevice",
@@ -133,6 +137,7 @@ export const enumNames: Record<
   Record<string, string>
 > = {
   python: {
+    matrix_partners: "ms.MatrixPartners",
     jitter: "ms.Jitter",
     division_axis: "ms.DivisionAxis",
     face: "ms.GridFace",
@@ -140,6 +145,7 @@ export const enumNames: Record<
     advection: "ms.SignalAdvectionKind",
   },
   cpp: {
+    matrix_partners: "ms::MatrixPartners",
     jitter: "ms::Jitter",
     division_axis: "ms::DivisionAxis",
     face: "ms::GridFace",
@@ -149,6 +155,7 @@ export const enumNames: Record<
     subject: "ms::ReferenceSubject",
   },
   rust: {
+    matrix_partners: "MatrixPartners",
     jitter: "Jitter",
     division_axis: "DivisionAxis",
     face: "Face",
@@ -638,7 +645,14 @@ class Printer {
       }
       return this.#group(
         `.${this.#name(name)}(`,
-        args.map((arg, index) => this.node(arg, params[index] ?? "expr")),
+        args.map((arg, index) => {
+          const text = this.node(arg, params[index] ?? "expr");
+          const key =
+            this.#py && kind === "signal"
+              ? signalArguments[name]?.[index]
+              : undefined;
+          return key && key !== "adhesion" ? `${key}=${text}` : text;
+        }),
         ")",
       );
     });
@@ -801,6 +815,21 @@ function forRust(program: Program): Program {
     }
     const on = rewrite(node.on);
     const [first, second] = node.args;
+    if (
+      (node.verb === "with_wall_adhesion" ||
+        node.verb === "with_aggregation") &&
+      node.args[2] !== undefined
+    ) {
+      return {
+        k: "verb",
+        on: { ...node, on, args: node.args.slice(0, 2) },
+        verb:
+          node.verb === "with_aggregation"
+            ? "with_aggregate_adsorption"
+            : "with_deposition",
+        args: [node.args[2]],
+      };
+    }
     if (node.verb === "mechanics" && first?.k === "record") {
       const contact = first.fields.filter(([name]) =>
         contactMembers.includes(name),

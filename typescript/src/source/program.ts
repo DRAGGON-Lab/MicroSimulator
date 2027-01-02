@@ -166,6 +166,11 @@ export const records: Record<string, Array<[string, Type]>> = {
     ["friction", "num"],
     ["adhesion", { record: "adhesion" }],
   ],
+  adsorption: [
+    ["binding_rate", "num"],
+    ["release_rate", "num"],
+    ["saturation_density", "num"],
+  ],
   cell_adhesion: [
     ["half_density", "num"],
     ["binding_rate", "num"],
@@ -270,6 +275,7 @@ export const devices = ["layout", "substrate", "dish", "chamber"];
 
 // The values of each enum, as a document writes them.
 export const enums: Record<string, string[]> = {
+  matrix_partners: ["sameCoating", "anyCell"],
   jitter: ["None", "XY", "XYZ"],
   division_axis: ["Same", "Across", "Any"],
   face: ["XLower", "XUpper", "YLower", "YUpper", "ZLower", "ZUpper"],
@@ -277,6 +283,21 @@ export const enums: Record<string, string[]> = {
   advection: ["Upwind", "VanLeer"],
   time_unit: ["s", "min", "h"],
   subject: ["Model", "Strain", "Signal", "Species", "Property"],
+};
+
+// Parameter names in the order used by the Python Signal methods.
+export const signalArguments: Record<string, string[]> = {
+  with_coating: [
+    "density",
+    "half_density",
+    "decay_rate",
+    "adsorption",
+    "extends_reach",
+  ],
+  with_aggregation: ["shedding_thickness", "shedding_fraction", "adsorption"],
+  with_viscosity: ["law"],
+  with_wall_adhesion: ["adhesion", "adsorption", "deposition_rate"],
+  with_cell_adhesion: ["adhesion", "partners"],
 };
 
 export interface Signature {
@@ -321,6 +342,26 @@ const jitter: Type = { enum: "jitter" };
 
 // The verbs of each kind of value. Every verb gives back the kind it is of.
 export const verbs: Record<string, Record<string, Signature>> = {
+  signal: {
+    with_coating: fn(
+      ["num", "num", "num", { record: "adsorption" }, "bool"],
+      "signal",
+      4,
+    ),
+    with_deposition: fn(["num"], "signal"),
+    with_aggregation: fn(["num", "num", { record: "adsorption" }], "signal", 2),
+    with_aggregate_adsorption: fn([{ record: "adsorption" }], "signal"),
+    with_viscosity: fn(["expr"], "signal"),
+    with_wall_adhesion: fn(
+      [{ record: "adhesion" }, { record: "adsorption" }, "num"],
+      "signal",
+      2,
+    ),
+    with_cell_adhesion: fn(
+      [{ record: "adhesion" }, { enum: "matrix_partners" }],
+      "signal",
+    ),
+  },
   species: {
     with_cell_adhesion: fn([{ record: "cell_adhesion" }], "species"),
   },
@@ -470,19 +511,78 @@ export function programOf(document: documents.Model | documents.Run): Program {
       (s.cellAdhesion ?? []).map(({ name, value }) => [name, value] as const),
     ),
   );
+  const coatings = new Map(
+    (spec.environment?.media ?? []).map((m) => [m.signal, m.coating]),
+  );
   const symbols = new Map<string, Node>();
   const symbol = (kind: "signal" | "species" | "property", name: string) => {
     const key = `${kind} ${name}`;
     let held = symbols.get(key);
     if (held === undefined) {
       const rule = kind === "species" ? adhesion.get(name) : undefined;
-      const node = call(kind, str(name));
-      held = bind(
-        name,
-        rule
-          ? verb(node, "with_cell_adhesion", record("cell_adhesion", rule))
-          : node,
-      );
+      const coating = kind === "signal" ? coatings.get(name) : undefined;
+      let node = call(kind, str(name));
+      if (rule)
+        node = verb(node, "with_cell_adhesion", record("cell_adhesion", rule));
+      if (coating) {
+        const {
+          density,
+          halfDensity,
+          decayRate,
+          adsorption,
+          relativeViscosity,
+          wallAdhesion,
+          wallAdsorption,
+          cellAdhesion,
+          partners,
+        } = coating;
+        node = verb(
+          node,
+          "with_coating",
+          num(density),
+          num(halfDensity),
+          num(decayRate ?? 0),
+          record("adsorption", { ...adsorption }),
+          { k: "bool", v: coating.extendsReach ?? true },
+        );
+        if (relativeViscosity !== undefined) {
+          // The local input names the signal being built. Refer to its bare
+          // symbol without expanding the coating recursively.
+          symbols.set(key, call("signal", str(name)));
+          node = verb(node, "with_viscosity", expression(relativeViscosity));
+        }
+        if (wallAdhesion && wallAdsorption)
+          node = verb(
+            node,
+            "with_wall_adhesion",
+            record("adhesion", { ...wallAdhesion }),
+            record("adsorption", { ...wallAdsorption }),
+            ...(coating.depositionRate === undefined
+              ? []
+              : [num(coating.depositionRate)]),
+          );
+        if (
+          coating.sheddingThickness !== undefined &&
+          coating.sheddingFraction !== undefined
+        )
+          node = verb(
+            node,
+            "with_aggregation",
+            num(coating.sheddingThickness),
+            num(coating.sheddingFraction),
+            ...(coating.aggregateAdsorption
+              ? [record("adsorption", { ...coating.aggregateAdsorption })]
+              : []),
+          );
+        if (cellAdhesion && partners)
+          node = verb(
+            node,
+            "with_cell_adhesion",
+            record("adhesion", { ...cellAdhesion }),
+            enumOf("matrix_partners", partners),
+          );
+      }
+      held = bind(name, node);
       symbols.set(key, held);
     }
     return held;

@@ -307,6 +307,9 @@ class ResidentStep : private detail::ContactDetection {
     params.step_dt = dt;
     params.surface_friction = parameters.surface_friction;
     params.viscosity = parameters.viscosity;
+    if (!parameters.cell_viscosities.empty() && parameters.cell_viscosities.size() != cell_count_)
+      throw std::invalid_argument("expected one local viscosity per cell");
+    device->local_viscosities(parameters.cell_viscosities);
     params.axial_compliance = 1.0F / parameters.axial_stiffness;
     params.max_iterations = parameters.max_iterations;
     params.solve.tolerance = solve_tolerance(parameters);
@@ -389,19 +392,23 @@ class ResidentStep : private detail::ContactDetection {
     upload(StepBuffer::constraints, walls.constraints);
     // Each link group is a spring whose stiffness and strength are those of
     // its links together. Links of no strength hold nothing and make no rows.
-    const auto held = parameters.adhesion.strength > 0.0F ? state.links() : std::span<const Link>{};
+    const auto held = parameters.adhesion.strength > 0.0F || !parameters.wall_materials.empty()
+                          ? state.links()
+                          : std::span<const Link>{};
     const auto joints = state.joints();
     link_count_ = static_cast<std::uint32_t>(held.size() + joints.size());
     std::vector<device::ContactLinkData> links(std::max<std::size_t>(link_count_, 1));
     for (std::size_t index = 0; index < held.size(); ++index) {
       const auto& link = held[index];
       const auto count = static_cast<float>(link.count);
+      const auto& rule =
+          link.material ? parameters.wall_materials.at(link.material - 1) : parameters.adhesion;
       links[index] = {
-          .point = {link.point.x, link.point.y, link.point.z, 0.0F},
+          .point = {link.point.x, link.point.y, link.point.z, static_cast<float>(link.material)},
           .slot = state.cell(link.cell).slot,
           .pole = static_cast<float>(link.pole),
-          .compliance = 1.0F / (count * parameters.adhesion.stiffness),
-          .lower = -count * parameters.adhesion.strength,
+          .compliance = 1.0F / (count * rule.stiffness),
+          .lower = -count * rule.strength,
           .next = MS_STEP_NO_SECOND,
           .padding = {},
       };

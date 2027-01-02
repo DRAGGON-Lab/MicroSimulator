@@ -4,9 +4,11 @@
 
 #include "microsimulator/constraints.hpp"
 #include "microsimulator/contact_dynamics.hpp"
+#include "microsimulator/signals.hpp"
 #include "microsimulator/world_state.hpp"
 
 namespace microsimulator::detail {
+class MatrixState;
 
 // Lets the world's link groups go and binds new ones over a step of length
 // `dt` that began at `time`. `touching` holds the contacts of cells with
@@ -20,7 +22,9 @@ namespace microsimulator::detail {
 // the cell's centerline at the mean of where that end was as each of its links bound, so that a
 // link binds at rest and adds no force.
 void advance_links(WorldState& state, const ExternalContactGraph& touching,
-                   const Adhesion& adhesion, float dt, double time);
+                   const Adhesion& adhesion, float dt, double time,
+                   const MatrixState* matrix = nullptr, const SignalGridSpec* grid = nullptr,
+                   std::span<const Adhesion> materials = {});
 
 // The most that a joint carries: the less of what the types of its two cells
 // state.

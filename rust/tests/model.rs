@@ -24,6 +24,112 @@ fn text(document: &impl serde::Serialize) -> String {
     serde_json::to_string(document).expect("a document written as JSON")
 }
 
+fn material(kind: &str) -> Signal {
+    let bare = signal("EPS");
+    let adsorption = Adsorption::default()
+        .saturation_density(0.5)
+        .release_rate(if kind == "other" { 1.0 } else { 0.0 });
+    let half = if kind == "equivalent" {
+        f64::from(0.05_f32)
+    } else {
+        0.05
+    };
+    let eps = bare
+        .clone()
+        .with_coating(2.0, half, 0.0, adsorption, kind != "shortReach");
+    match kind {
+        "plain" => bare,
+        "expression" => eps.with_viscosity(&bare + 1.0),
+        "differentExpression" => eps.with_viscosity(&bare * 2.0 + 1.0),
+        "eps" | "other" | "equivalent" | "shortReach" => eps,
+        _ => panic!("unknown material {kind}"),
+    }
+}
+
+#[test]
+fn eps_material_identity() {
+    #[derive(serde::Deserialize, Debug)]
+    struct Case {
+        media: Vec<String>,
+        exchange: Vec<String>,
+        accepted: bool,
+    }
+    let cases: Vec<Case> =
+        serde_json::from_str(include_str!("../../tests/fixtures/eps-materials.json")).unwrap();
+    for case in cases {
+        let mut env = Environment::default();
+        for (i, kind) in case.media.iter().enumerate() {
+            env = env.carrying(&material(kind), Medium::default().diffusion((i + 1) as f64));
+        }
+        let mut source = strain("source");
+        for (i, kind) in case.exchange.iter().enumerate() {
+            source = source.secretes(&material(kind), (i + 1) as f64);
+        }
+        let builder = model("identity").inoculate(&source, []).inside(env);
+        let doc = builder.try_document();
+        let run = builder.try_run_document(&RunOptions::default());
+        if !case.accepted {
+            let err = doc.unwrap_err();
+            assert_eq!(err.message(), "conflicting coating definitions for 'EPS'");
+            assert_eq!(run.unwrap_err(), err);
+            assert_eq!(builder.run(&RunOptions::default()).unwrap_err(), err);
+            continue;
+        }
+        let doc = doc.unwrap();
+        assert_eq!(run.unwrap().spec.model.spec, doc.spec);
+        let spec = doc.spec.unwrap();
+        let media = spec.environment.unwrap().media.unwrap();
+        assert_eq!(media.len(), 1);
+        assert_eq!(media[0].diffusion, case.media.len() as f64);
+        assert_eq!(
+            media[0].coating.is_some(),
+            case.media.iter().any(|k| k != "plain")
+        );
+        let strains = spec.strains.unwrap();
+        let exchange = strains[0].exchange.as_ref().unwrap();
+        assert_eq!(exchange.len(), 1);
+        assert_eq!(
+            exchange[0].value,
+            Expr::from(case.exchange.len() as f64).into_document()
+        );
+    }
+}
+
+#[test]
+fn a_medium_and_its_signal_cannot_supply_different_coatings() {
+    let coating = microsimulator::documents::Coating::default()
+        .density(2.0)
+        .half_density(0.05)
+        .adsorption(
+            Adsorption::default()
+                .saturation_density(0.5)
+                .release_rate(1.0),
+        );
+    let medium = Medium::default().diffusion(1.0).coating(coating);
+    let env = Environment::default().carrying(&material("eps"), medium);
+    assert_eq!(
+        env.try_document().unwrap_err().message(),
+        "conflicting coating definitions for 'EPS'"
+    );
+}
+
+#[test]
+fn consumption_and_degradation_resolve_coatings() {
+    let env = Environment::default().carrying(&material("eps"), Medium::default().diffusion(1.0));
+    for sink in [
+        strain("sink").consumes(&material("other"), 1.0),
+        strain("sink").degrades(&material("other"), 1.0),
+    ] {
+        assert!(
+            model("sink")
+                .inside(env.clone())
+                .inoculate(&sink, [])
+                .try_document()
+                .is_err()
+        );
+    }
+}
+
 #[test]
 fn every_fixture_is_read_and_written_as_the_document_it_is() {
     let mut read = 0;
@@ -146,7 +252,7 @@ fn a_run_document_holds_the_model_inline() {
 
 #[test]
 fn the_engine_says_what_a_builder_cannot_run() {
-    // The builders check nothing: a strain with no name is stated, and found.
+    // The engine finds a strain with no name.
     let nameless = model("m").inoculate(&strain(""), []);
     let issues = validate(&text(&nameless.document())).unwrap();
     assert!(issues.contains("$.spec.strains[0].name"), "{issues}");

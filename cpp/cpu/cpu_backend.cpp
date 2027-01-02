@@ -30,6 +30,16 @@ class CpuBackend final : public ComputeBackend {
     return advance_rates_cpu(state, grid, contacts, plan, previous_lengths, increments, dt);
   }
 
+  std::optional<SignalSolveReport> advance_matrix_rates(WorldState& state, SignalGrid& grid,
+                                                        std::span<const FluidContact> contacts,
+                                                        const RatePlan& plan,
+                                                        std::span<const float> previous_lengths,
+                                                        std::span<const float> increments, float dt,
+                                                        detail::MatrixState& matrix) override {
+    return advance_rates_cpu(state, &grid, contacts, plan, previous_lengths, increments, dt,
+                             &matrix);
+  }
+
   [[nodiscard]] std::vector<float> evaluate_cell_rules(const WorldState& state,
                                                        const SignalGrid* grid,
                                                        std::span<const FluidContact> contacts,

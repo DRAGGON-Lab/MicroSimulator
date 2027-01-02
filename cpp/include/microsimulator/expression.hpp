@@ -36,10 +36,16 @@ class ModelError : public std::invalid_argument {
   std::string path_;
 };
 
-// A dissolved chemical carried by the medium around the cells.
-struct Signal {
-  std::string name;
+enum class MatrixPartners { same_coating, any_cell };
+
+struct Adsorption {
+  float binding_rate{};
+  float release_rate{};
+  float saturation_density{1};
+  bool operator==(const Adsorption&) const = default;
 };
+
+struct Signal;
 
 // A homophilic protein. The model supplies the seed for the link draws.
 struct CellAdhesion {
@@ -148,6 +154,80 @@ class Expr {
   explicit Expr(std::shared_ptr<const detail::ExprNode> node);
 
   std::shared_ptr<const detail::ExprNode> node_;
+};
+
+// The local signal in this expression represents mobile polymer chains in µM.
+struct RelativeViscosity {
+  Expr ratio;
+  bool operator==(const RelativeViscosity& other) const;
+};
+
+struct Aggregation {
+  float shedding_thickness{}, shedding_fraction{};
+  std::optional<Adsorption> adsorption{};
+  bool operator==(const Aggregation&) const = default;
+};
+
+struct Coating {
+  float density{}, half_density{}, decay_rate{};
+  Adsorption adsorption;
+  std::optional<RelativeViscosity> relative_viscosity;
+  std::optional<Adsorption> wall_adsorption;
+  std::optional<Adhesion> wall, cell;
+  MatrixPartners partners{MatrixPartners::same_coating};
+  bool extends_reach{true};
+  float deposition_rate{};
+  std::optional<Aggregation> aggregation;
+  bool operator==(const Coating&) const = default;
+};
+
+// A dissolved chemical carried by the medium around the cells.
+struct Signal {
+  std::string name;
+  std::optional<Coating> coating{};
+
+  [[nodiscard]] Signal with_coating(float density, float half_density, float decay_rate,
+                                    Adsorption adsorption, bool extends_reach = true) const {
+    Signal copy = *this;
+    auto& material = copy.coating ? *copy.coating : copy.coating.emplace();
+    material.density = density;
+    material.half_density = half_density;
+    material.decay_rate = decay_rate;
+    material.adsorption = adsorption;
+    material.extends_reach = extends_reach;
+    return copy;
+  }
+  [[nodiscard]] Signal with_viscosity(Expr law) const {
+    Signal copy = *this;
+    copy.material().relative_viscosity = RelativeViscosity{std::move(law)};
+    return copy;
+  }
+  [[nodiscard]] Signal with_aggregation(float shedding_thickness, float shedding_fraction,
+                                        std::optional<Adsorption> adsorption = {}) const {
+    Signal copy = *this;
+    copy.material().aggregation = Aggregation{shedding_thickness, shedding_fraction, adsorption};
+    return copy;
+  }
+  [[nodiscard]] Signal with_wall_adhesion(Adhesion links, Adsorption adsorption,
+                                          float deposition_rate = 0) const {
+    Signal copy = *this;
+    copy.material().wall = links;
+    copy.material().wall_adsorption = adsorption;
+    copy.material().deposition_rate = deposition_rate;
+    return copy;
+  }
+  [[nodiscard]] Signal with_cell_adhesion(Adhesion links, MatrixPartners partners) const {
+    Signal copy = *this;
+    copy.material().cell = links;
+    copy.material().partners = partners;
+    return copy;
+  }
+
+ private:
+  Coating& material() {
+    if (!coating) throw ModelError("define a coating before its interactions");
+    return *coating;
+  }
 };
 
 namespace detail {

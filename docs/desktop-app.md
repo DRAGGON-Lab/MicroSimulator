@@ -2,6 +2,8 @@
 
 The desktop app composes a model, runs it, and shows the colony as it grows. The engine is linked into the app, so it needs no Python and no server. It reads and writes the same [Model and Run documents](reference/model-documents.md) and [checkpoints](reference/checkpoints.md) as the command line, and a run started in one can be continued in the other.
 
+For experimental CPU runs, the [EPS trap walkthrough](engine/eps-validation.md) shows how to inspect dissolved polymer, coatings, wall film and fragments.
+
 ## Start it
 
 The app is built from the repository. It needs Node.js 24, [pnpm](https://pnpm.io/), Rust, CMake, and a C++23 compiler.

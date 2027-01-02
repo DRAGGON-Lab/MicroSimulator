@@ -87,6 +87,8 @@ class Simulation {
                          float dt);
   [[nodiscard]] ContactGraph find_cell_contacts(
       const ContactParameters& parameters = ContactParameters{});
+  [[nodiscard]] ContactGraph contacts_for(const WorldState& bodies,
+                                          const ContactParameters& parameters);
   [[nodiscard]] ExternalContactGraph find_external_contacts(
       const ConstraintContactParameters& parameters = ConstraintContactParameters{});
   // Each cell's touch with the fluid of the signal grid, by slot: one in open
@@ -128,7 +130,9 @@ class Simulation {
  private:
   friend class detail::SimulationStep;
 
-  ContactDynamicsResult advance(float dt, const ContactDynamicsParameters* dynamics);
+  ContactDynamicsResult advance(float dt, const ContactDynamicsParameters* dynamics,
+                                detail::MatrixState* matrix = nullptr,
+                                WorldState* bodies = nullptr);
 
   WorldState state_;
   ConstraintSet constraints_;

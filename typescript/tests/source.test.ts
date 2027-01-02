@@ -40,6 +40,89 @@ function run(text: string): Model {
 }
 
 describe("a model as source text", () => {
+  it.each([
+    "microfluidic_trap_eps",
+    "microfluidic_trap_eps_fragments",
+    "eps_same_coating",
+    "eps_trail",
+    "eps_material_balance",
+    "eps_fragments",
+  ])("preserves %s through the app code editor", (example) => {
+    const text = readFileSync(
+      new URL(`../../examples/${example}.py`, import.meta.url),
+      "utf8",
+    );
+    const base = fixture("examples", "colony.model.json") as unknown as Model;
+    const model = documentFrom(text, "python", base);
+    const coating = model.spec?.environment?.media?.find(
+      (m) => m.signal === "EPS",
+    )?.coating;
+    expect(coating?.wallAdsorption?.bindingRate).toBeGreaterThan(0);
+    if (example === "eps_material_balance") {
+      expect(coating).toMatchObject({
+        extendsReach: true,
+        depositionRate: 2,
+        sheddingThickness: 0.018,
+        sheddingFraction: 0.5,
+      });
+      const disabled = documentFrom(
+        text.replace("deposition_rate=2", "deposition_rate=0"),
+        "python",
+        base,
+      );
+      expect(
+        disabled.spec?.environment?.media?.find((m) => m.signal === "EPS")
+          ?.coating?.depositionRate,
+      ).toBeUndefined();
+      expect(() =>
+        documentFrom(
+          text.replace("deposition_rate=2", "unknown_rate=2"),
+          "python",
+          base,
+        ),
+      ).toThrow(/deposition_rate/);
+    } else if (example === "eps_fragments") {
+      expect(coating?.aggregateAdsorption).toMatchObject({
+        bindingRate: 0.2,
+        releaseRate: 0.8,
+        saturationDensity: 0.5,
+      });
+    } else if (example !== "eps_trail") {
+      expect(coating?.partners).toBe("sameCoating");
+      expect(coating?.relativeViscosity).toBeDefined();
+    }
+    expect(sameDocument(run(sourceOf(model, "typescript")), model)).toBe(true);
+    for (const language of sourceLanguages) {
+      const source = sourceOf(model, language);
+      expect(
+        sameDocument(documentFrom(source, language, base), model),
+        language,
+      ).toBe(true);
+    }
+  });
+
+  it("retains disabled coating reach and a viscosity expression through all source languages", () => {
+    const base = fixture("examples", "colony.model.json") as unknown as Model;
+    const text = readFileSync(
+      new URL("../../examples/microfluidic_trap_eps.py", import.meta.url),
+      "utf8",
+    ).replace(".with_coating(", ".with_coating(extends_reach=False,");
+    const model = documentFrom(text, "python", base);
+    const coating = model.spec?.environment?.media?.find(
+      (m) => m.signal === "EPS",
+    )?.coating;
+    expect(coating?.relativeViscosity).toBeDefined();
+    expect(coating?.extendsReach).toBe(false);
+    expect(sameDocument(run(sourceOf(model, "typescript")), model)).toBe(true);
+    for (const language of sourceLanguages) {
+      const source = sourceOf(model, language);
+      expect(
+        sameDocument(documentFrom(source, language, base), model),
+        language,
+      ).toBe(true);
+    }
+  });
+
   it("reads the Python adhesion trap directly in the app", () => {
     const text = readFileSync(
       new URL("../../examples/microfluidic_trap_adhesion.py", import.meta.url),

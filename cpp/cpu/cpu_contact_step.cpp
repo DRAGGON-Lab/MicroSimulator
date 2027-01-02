@@ -45,6 +45,9 @@ using detail::StepKernel;
 // is enqueued, so nothing waits.
 class CpuContactStepDevice final : public detail::ContactStepDevice {
  public:
+  void local_viscosities(std::span<const float> values) override {
+    viscosity_.assign(values.begin(), values.end());
+  }
   void spring_rows(std::span<const CellSpring> springs, std::span<const float> tensions) override {
     auto& b = bindings_;
     if (device::step_gated(b)) return;
@@ -122,6 +125,14 @@ class CpuContactStepDevice final : public detail::ContactStepDevice {
 
   void run(StepKernel kernel, std::uint32_t count,
            const device::ContactStepParams& params) override {
+    if (kernel == StepKernel::bodies && !viscosity_.empty()) {
+      run_elements(params.cell_count, [&](std::uint32_t cell) {
+        auto local = params;
+        local.viscosity = viscosity_[cell];
+        device::step_bodies(cell, bindings_, local);
+      });
+      return;
+    }
     switch (kernel) {
 #define MS_CPU_STEP_CASE(name, extent)                                                         \
   case StepKernel::name:                                                                       \
@@ -150,6 +161,7 @@ class CpuContactStepDevice final : public detail::ContactStepDevice {
   }
 
  private:
+  std::vector<float> viscosity_;
   // Runs `body` for elements 0, ..., count - 1, on this thread when they are
   // too few to share.
   template <typename Body>

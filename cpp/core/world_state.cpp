@@ -105,7 +105,8 @@ namespace {
 template <typename Holds>
 void order_links(std::vector<Link>& links, Holds&& holds) {
   std::ranges::sort(links, [](const Link& left, const Link& right) {
-    return left.cell != right.cell ? left.cell < right.cell : left.pole < right.pole;
+    return std::tie(left.cell, left.pole, left.material) <
+           std::tie(right.cell, right.pole, right.material);
   });
   for (std::size_t index = 0; index < links.size(); ++index) {
     const auto& link = links[index];
@@ -122,7 +123,8 @@ void order_links(std::vector<Link>& links, Holds&& holds) {
     if (link.count == 0) {
       throw std::invalid_argument("a link group holds at least one link");
     }
-    if (index != 0 && links[index - 1].cell == link.cell && links[index - 1].pole == link.pole) {
+    if (index != 0 && links[index - 1].cell == link.cell && links[index - 1].pole == link.pole &&
+        links[index - 1].material == link.material) {
       throw std::invalid_argument("a pole of a cell holds at most one link group");
     }
   }
@@ -222,7 +224,8 @@ void WorldStateCheckpoint::validate() const {
   auto ordered = links;
   order_links(ordered, [&](CellId id) { return active_ids.contains(id); });
   for (std::size_t index = 0; index < links.size(); ++index) {
-    if (links[index].cell != ordered[index].cell || links[index].pole != ordered[index].pole) {
+    if (links[index].cell != ordered[index].cell || links[index].pole != ordered[index].pole ||
+        links[index].material != ordered[index].material) {
       throw std::invalid_argument("checkpoint links are not ordered by cell and pole");
     }
   }

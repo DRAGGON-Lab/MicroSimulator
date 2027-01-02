@@ -109,8 +109,9 @@ class SimulationStep {
     return StepRollback(needed, world_.ids_, world_.radius_, world_.fixed_, world_.properties_);
   }
 
-  ContactDynamicsResult advance(float dt, const ContactDynamicsParameters* dynamics = nullptr) {
-    return sim_.advance(dt, dynamics);
+  ContactDynamicsResult advance(float dt, const ContactDynamicsParameters* dynamics = nullptr,
+                                MatrixState* matrix = nullptr, WorldState* bodies = nullptr) {
+    return sim_.advance(dt, dynamics, matrix, bodies);
   }
 
  private:

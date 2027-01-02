@@ -3,6 +3,7 @@
 
 import { Expr, ModelError, type ExprLike, type Signal } from "./expr.ts";
 import type * as documents from "./generated/documents.ts";
+import { coatingKey } from "./normalize.ts";
 
 // The concentration entering with a medium, as a function of model time.
 export type InletSchedule = NonNullable<documents.Medium["inlet"]>;
@@ -87,14 +88,28 @@ export class Environment {
     this.#device = device;
   }
 
-  // The media carry a signal. Carrying a signal again replaces its medium.
+  // Replacing transport settings by name preserves the material.
   carrying(signal: Signal, medium: Medium): this {
-    const { inlet, ...rest } = medium;
+    const {
+      inlet,
+      signal: _name,
+      ...rest
+    }: Medium & { signal?: string } = medium;
     const held: documents.Medium = { signal: signal.name, ...rest };
+    const at = this.#media.findIndex((entry) => entry.signal === signal.name);
+    // A saved medium can also supply a coating when reused as transport settings.
+    for (const coating of [signal.coating, this.#media[at]?.coating]) {
+      if (!coating) continue;
+      if (held.coating && coatingKey(coating) !== coatingKey(held.coating))
+        throw new ModelError(
+          `conflicting coating definitions for '${signal.name}'`,
+        );
+      held.coating = coating;
+    }
+    if (held.coating) held.coating = structuredClone(held.coating);
     if (inlet !== undefined) {
       held.inlet = typeof inlet === "number" ? { initial: inlet } : inlet;
     }
-    const at = this.#media.findIndex((entry) => entry.signal === signal.name);
     if (at === -1) {
       this.#media.push(held);
     } else {

@@ -1348,7 +1348,14 @@ std::vector<DocumentIssue> Check::issues() {
 }  // namespace
 
 std::vector<DocumentIssue> ill_posed(const ModelDefinition& definition, const ModelNames& names,
-                                     bool experimental_cell_adhesion) {
+                                     bool experimental_cell_adhesion, bool experimental_eps) {
+  if (!experimental_eps) {
+    for (const auto& [signal, medium] : definition.environment.media()) {
+      if (signal.coating)
+        return {{.path = ".environment.media",
+                 .message = "EPS is outside the current proof of well-posedness"}};
+    }
+  }
   if (!experimental_cell_adhesion) {
     for (std::size_t i = 0; i < definition.strains.size(); ++i) {
       if (std::ranges::any_of(definition.strains[i].rules().expression, [](const auto& entry) {

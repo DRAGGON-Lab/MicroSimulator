@@ -23,6 +23,7 @@ import {
   functions,
   records,
   snake,
+  signalArguments,
   verbs,
   type Node,
   type Op,
@@ -662,6 +663,7 @@ class Reader {
     // Python also accepts the adhesion record as keyword arguments.
     if (
       this.#language === "python" &&
+      kind === "species" &&
       verb === "with_cell_adhesion" &&
       shape.items.length > 0 &&
       shape.items.every(
@@ -679,9 +681,37 @@ class Reader {
       const rule: Node = { k: "record", type: "cell_adhesion", fields };
       return { node: { k: "verb", on: on.node, verb, args: [rule] }, kind };
     }
+    let items = shape.items;
+    if (this.#language === "python" && kind === "signal") {
+      const keys = signalArguments[verb] ?? [];
+      const positional =
+        verb === "with_aggregation"
+          ? 2
+          : keys[0] === "adhesion" || keys[0] === "law"
+            ? 1
+            : 0;
+      const named = new Map(
+        items.map((item, index) => [
+          item.name ?? (index < positional ? keys[index] : undefined),
+          item,
+        ]),
+      );
+      if (
+        items.length < (signature.required ?? keys.length) ||
+        items.length > keys.length
+      )
+        this.#fail(shape, `expected ${keys.join(", ")}`);
+      items = keys
+        .slice(0, items.length)
+        .map(
+          (key) =>
+            named.get(key) ??
+            this.#fail(shape, `missing signal parameter \`${key}\``),
+        );
+    }
     const args = this.#args(
       shape,
-      shape.items,
+      items,
       signature.params,
       signature.required ?? signature.params.length,
       `\`${callee.name}\``,
@@ -804,6 +834,20 @@ function fromRust(node: Node): Node {
     value?.k === "record" ? value.fields : [];
   for (const link of links) {
     const [first] = link.args;
+    if (
+      link.verb === "with_deposition" ||
+      link.verb === "with_aggregate_adsorption"
+    ) {
+      const target =
+        link.verb === "with_deposition"
+          ? "with_wall_adhesion"
+          : "with_aggregation";
+      const held = kept.findLast((other) => other.verb === target);
+      if (!held || !first)
+        throw new SourceError(`${link.verb} requires ${target}`, 0, 0);
+      held.args = [...held.args.slice(0, 2), first];
+      continue;
+    }
     if (link.verb === "contact" || link.verb === "mechanics") {
       const held = kept.find((other) => other.verb === "mechanics");
       const fields = [...fieldsOf(held?.args[0]), ...fieldsOf(first)];

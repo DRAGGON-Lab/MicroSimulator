@@ -6,6 +6,8 @@
 #include <stdexcept>
 #include <utility>
 
+#include "core/coating.hpp"
+
 namespace microsimulator {
 
 InletSchedule::InletSchedule(float initial, std::vector<float> times, std::vector<float> values,
@@ -183,6 +185,7 @@ Environment& Environment::carrying(const Signal& signal, Medium medium) {
   medium.inlet.validate();
   for (auto& [existing, held] : media_) {
     if (existing.name == signal.name) {
+      detail::merge_coating(existing, signal);
       held = std::move(medium);
       return *this;
     }

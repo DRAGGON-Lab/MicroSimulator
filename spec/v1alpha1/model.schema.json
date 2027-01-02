@@ -1250,6 +1250,174 @@
         }
       ]
     },
+    "environmentSurfaceAdhesion": {
+      "type": "object",
+      "properties": {
+        "strength": {
+          "description": "The most force one link carries, in pN. A group of links pulled that hard gives way and lets go. Zero is no adhesion.",
+          "$ref": "#/$defs/real",
+          "minimum": 0,
+          "default": 0
+        },
+        "stiffness": {
+          "description": "The force of one link per unit of its stretch, in pN per unit length.",
+          "$ref": "#/$defs/real",
+          "exclusiveMinimum": 0,
+          "default": 100
+        },
+        "reach": {
+          "description": "Maximum gap for capture. The rate falls linearly from full at contact to zero at this distance.",
+          "$ref": "#/$defs/real",
+          "minimum": 0,
+          "default": 0.05
+        },
+        "bindingRate": {
+          "description": "Rate per free site at full activity and contact, per unit time.",
+          "$ref": "#/$defs/real",
+          "minimum": 0,
+          "default": 0
+        },
+        "unbindingRate": {
+          "description": "The rate at which a link that carries no force lets go, per unit time.",
+          "$ref": "#/$defs/real",
+          "minimum": 0,
+          "default": 0
+        },
+        "forceScale": {
+          "description": "The force that multiplies a link's rate of letting go by e, in pN. Zero is a rate that does not depend on force.",
+          "$ref": "#/$defs/real",
+          "minimum": 0,
+          "default": 0
+        },
+        "sites": {
+          "description": "Maximum number of links in a group.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535,
+          "default": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "adsorption": {
+      "type": "object",
+      "properties": {
+        "bindingRate": {
+          "description": "Uptake speed at an empty surface, in µm per unit time.",
+          "$ref": "#/$defs/real",
+          "minimum": 0
+        },
+        "releaseRate": {
+          "description": "Fractional release rate per unit time.",
+          "$ref": "#/$defs/real",
+          "minimum": 0
+        },
+        "saturationDensity": {
+          "description": "Surface amount per µm² at which adsorption stops.",
+          "$ref": "#/$defs/real",
+          "exclusiveMinimum": 0
+        }
+      },
+      "required": [
+        "bindingRate",
+        "releaseRate",
+        "saturationDensity"
+      ],
+      "additionalProperties": false
+    },
+    "coating": {
+      "type": "object",
+      "properties": {
+        "density": {
+          "description": "Amount per µm³ of hydrated coating.",
+          "$ref": "#/$defs/real",
+          "exclusiveMinimum": 0
+        },
+        "halfDensity": {
+          "description": "Amount per µm² for half activity.",
+          "$ref": "#/$defs/real",
+          "exclusiveMinimum": 0
+        },
+        "decayRate": {
+          "description": "Decay rate per unit time in the coating, liquid, film and any fragments.",
+          "$ref": "#/$defs/real",
+          "minimum": 0,
+          "default": 0
+        },
+        "adsorption": {
+          "$ref": "#/$defs/adsorption"
+        },
+        "extendsReach": {
+          "description": "Include hydrated shell thickness in the adhesive range.",
+          "type": "boolean",
+          "default": true
+        },
+        "depositionRate": {
+          "description": "Direct transfer of contacting coating to wall film per unit time.",
+          "$ref": "#/$defs/real",
+          "minimum": 0
+        },
+        "aggregateAdsorption": {
+          "description": "Reversible liquid exchange on the surface of each free or wall-bound EPS fragment.",
+          "$ref": "#/$defs/adsorption"
+        },
+        "sheddingThickness": {
+          "description": "Hydrated thickness in µm at which a coating can shed a fragment.",
+          "$ref": "#/$defs/real",
+          "exclusiveMinimum": 0
+        },
+        "sheddingFraction": {
+          "description": "Fraction of the coating transferred on successful placement.",
+          "$ref": "#/$defs/real",
+          "exclusiveMinimum": 0,
+          "maximum": 1
+        },
+        "relativeViscosity": {
+          "description": "Experimental CPU runs only. Viscosity divided by solvent viscosity. The only input is this signal's mobile chain concentration in µM.",
+          "$ref": "#/$defs/expression"
+        },
+        "wallAdsorption": {
+          "$ref": "#/$defs/adsorption"
+        },
+        "wallAdhesion": {
+          "$ref": "#/$defs/environmentSurfaceAdhesion"
+        },
+        "cellAdhesion": {
+          "$ref": "#/$defs/environmentSurfaceAdhesion"
+        },
+        "partners": {
+          "type": "string",
+          "enum": [
+            "sameCoating",
+            "anyCell"
+          ]
+        }
+      },
+      "required": [
+        "density",
+        "halfDensity",
+        "adsorption"
+      ],
+      "dependentRequired": {
+        "sheddingThickness": ["sheddingFraction"],
+        "aggregateAdsorption": ["sheddingThickness", "sheddingFraction"],
+        "sheddingFraction": ["sheddingThickness"],
+        "depositionRate": ["wallAdsorption"],
+        "wallAdsorption": [
+          "wallAdhesion"
+        ],
+        "wallAdhesion": [
+          "wallAdsorption"
+        ],
+        "cellAdhesion": [
+          "partners"
+        ],
+        "partners": [
+          "cellAdhesion"
+        ]
+      },
+      "additionalProperties": false
+    },
     "medium": {
       "type": "object",
       "description": "How the medium carries one signal.",
@@ -1305,6 +1473,10 @@
           "description": "The concentration the fluid starts at.",
           "$ref": "#/$defs/real",
           "default": 0
+        },
+        "coating": {
+          "description": "Experimental CPU runs only. Cell coatings, mobile EPS, wall deposits and optional shed fragments.",
+          "$ref": "#/$defs/coating"
         }
       },
       "required": [
@@ -1348,53 +1520,7 @@
             },
             "adhesion": {
               "description": "How the poles of cells stick to the surface. A pole within reach of a wall binds links to it, and each link lets go at a rate that rises with the force it carries. The links of a pole hold its end at the mean of where it was as each of them bound.",
-              "type": "object",
-              "properties": {
-                "strength": {
-                  "description": "The most force one link carries, in pN. A group of links pulled that hard gives way and lets go. Zero is no adhesion.",
-                  "$ref": "#/$defs/real",
-                  "minimum": 0,
-                  "default": 0
-                },
-                "stiffness": {
-                  "description": "The force of one link per unit of its stretch, in pN per unit length.",
-                  "$ref": "#/$defs/real",
-                  "exclusiveMinimum": 0,
-                  "default": 100
-                },
-                "reach": {
-                  "description": "How far the surface of a pole may be from a wall and still bind to it. The rate of binding falls in a line from full at touch to zero there.",
-                  "$ref": "#/$defs/real",
-                  "minimum": 0,
-                  "default": 0.05
-                },
-                "bindingRate": {
-                  "description": "The rate at which a free site of a pole that touches a wall binds, per unit time.",
-                  "$ref": "#/$defs/real",
-                  "minimum": 0,
-                  "default": 0
-                },
-                "unbindingRate": {
-                  "description": "The rate at which a link that carries no force lets go, per unit time.",
-                  "$ref": "#/$defs/real",
-                  "minimum": 0,
-                  "default": 0
-                },
-                "forceScale": {
-                  "description": "The force that multiplies a link's rate of letting go by e, in pN. Zero is a rate that does not depend on force.",
-                  "$ref": "#/$defs/real",
-                  "minimum": 0,
-                  "default": 0
-                },
-                "sites": {
-                  "description": "The links a pole can hold.",
-                  "type": "integer",
-                  "minimum": 1,
-                  "maximum": 65535,
-                  "default": 1
-                }
-              },
-              "additionalProperties": false,
+              "$ref": "#/$defs/environmentSurfaceAdhesion",
               "default": {}
             }
           },

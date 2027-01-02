@@ -56,9 +56,13 @@ println!("{} cells at time {}", report.cell_count, report.time);
 
 A document holds only the members that were stated. `serde_json::to_string(&trap.run_document(&run))` is a file that `microsimulator run --definition` runs.
 
-### The builders check nothing
+### Material identity and validation
 
-A builder states a model and does not judge it. The engine is always linked, so it says what stops a model from being run: `validate` lists each fault at its place in the document, and a session of a document that cannot be run is an error.
+A model document stores an EPS coating only on the medium carrying that signal. A strain can refer to it by name. An explicit coating on a strain's exchange or degradation rule must agree with the medium. Replacing a medium's transport settings by name keeps its coating.
+
+Use `try_document()` or `try_run_document(&run)` when assembling models from user input. They return an error if the declarations cannot fit in one document. The original `document()` and `run_document(&run)` methods panic on conflicting coatings. `session` and `run` propagate the error.
+
+The linked engine checks whether a document can run. `validate` lists each fault at its place in the document, and a session of a document that cannot be run is an error.
 
 ```rust
 let issues = microsimulator::validate(&serde_json::to_string(&trap.document())?)?;

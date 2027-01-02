@@ -18,6 +18,7 @@
 #include "core/division.hpp"
 #include "core/flow_grid.hpp"
 #include "core/fluid_contact.hpp"
+#include "core/matrix.hpp"
 #include "core/model_access.hpp"
 #include "core/model_documents.hpp"
 #include "core/nearness.hpp"
@@ -260,8 +261,9 @@ struct Model::Impl {
   bool scheduled_inlets{false};
 
   std::optional<ContactDynamicsParameters> dynamics;
-  detail::Proteins proteins;
+  detail::BondRules bond_rules;
   std::vector<CellBond> bonds;
+  detail::MatrixState matrix;
 
   std::uint64_t completed_steps{0};
   // The run the model was built from, when it was built from one.
@@ -297,6 +299,8 @@ struct Model::Impl {
     const auto* layout = std::get_if<Layout>(&device);
     flow_solver = layout != nullptr && layout->resolved_flow ? FlowSolverKind::resolved
                                                              : FlowSolverKind::shallow;
+    if (matrix.viscous && flow_solver == FlowSolverKind::resolved)
+      throw ModelError("EPS viscosity requires shallow CPU flow");
     scheduled_ports = std::ranges::any_of(
         stated_ports, [](const Port& port) { return !port.schedule.constant(); });
   }
@@ -313,16 +317,17 @@ struct Model::Impl {
   void apply_inlets();
   void apply_assignments();
   void refresh_medium(std::span<const float> values);
-  [[nodiscard]] std::vector<float> volumes_per_biomass(const DepositCells& cells) const;
+  [[nodiscard]] std::vector<float> volumes_per_biomass(const DepositCells& cells,
+                                                       const WorldState& bodies) const;
   // The cells of the model as a deposit takes them, in slot order.
-  [[nodiscard]] DepositCells deposit_cells() const;
+  [[nodiscard]] DepositCells deposit_cells(const WorldState& bodies) const;
   // Sets what the next contact step takes from the grid around each cell:
   // what crowding multiplies the fluid's drag by, and the fluid's velocity,
   // averaged as the cell's force on the fluid is spread.
   // Turns the cells that tumble over `dt` and gives the speed at which each
   // cell swims, by slot, or nothing where no strain swims.
   [[nodiscard]] std::vector<float> steer_cells(float dt);
-  void sample_surroundings(ContactDynamicsParameters& motion);
+  void sample_surroundings(ContactDynamicsParameters& motion, const WorldState& bodies);
   // Plays the reactions of every cell out over `dt`.
   void react(float dt);
   // Solves the device's flow with what its cells exert on it.
@@ -361,8 +366,8 @@ struct Model::Impl {
   void advance_reservoirs(float dt, std::span<const double> overflows, const StepReport& report);
   // Deposits what the last contact step's cells exert on the fluid, and
   // solves the flow again when it is due.
-  void couple_flow(const ContactDynamicsResult& motion, std::span<const float> swim_speeds,
-                   StepReport& report);
+  void couple_flow(const WorldState& bodies, const ContactDynamicsResult& motion,
+                   std::span<const float> swim_speeds, StepReport& report);
   void divide(CellId parent_id, detail::BondDivisions& divisions);
   void settle_daughter(CellId id, const CellSnapshot& parent);
   [[nodiscard]] float division_target(const StrainRules& rules, CellId id, float length) const;
@@ -676,7 +681,8 @@ void Model::Impl::check_well_posed() const {
       .signals = symbols.signals, .species = symbols.species, .properties = {}};
   std::ranges::copy_if(symbols.properties, std::back_inserter(names.properties),
                        [](const std::string& name) { return !is_kept(name); });
-  if (auto issues = detail::ill_posed(definition, names, backend.experimental_cell_adhesion);
+  if (auto issues = detail::ill_posed(definition, names, backend.experimental_cell_adhesion,
+                                      backend.experimental_eps);
       !issues.empty()) {
     throw IllPosedModelError(std::move(issues));
   }
@@ -686,7 +692,8 @@ void Model::Impl::build() {
   validate_definition();
   declare_symbols();
   check_references();
-  proteins = detail::adhesion_proteins(definition, symbols, backend);
+  bond_rules = detail::adhesion_proteins(definition, symbols, backend);
+  matrix.configure(definition, backend, bond_rules);
   assemble_simulation();
   compile();
   add_founders();
@@ -705,6 +712,9 @@ void Model::Impl::build() {
 }
 
 void Model::Impl::compile() {
+  if (!matrix.pools.empty()) {
+    matrix.locate_faces(simulation->signal_grid()->spec(), ports);
+  }
   const auto strain_count = definition.strains.size();
   const auto said = [&](std::size_t index, const std::string& verb) {
     return "strain '" + strain(index).name + "' " + verb;
@@ -946,6 +956,13 @@ void Model::Impl::compile() {
         .growth = mechanics.load,
     };
     dynamics->adhesion.seed = definition.seed;
+    for (const auto& [index, pool] : matrix.pools) {
+      if (!pool.rule.wall) continue;
+      dynamics->wall_materials.resize(symbols.signals.size());
+      auto& wall = dynamics->wall_materials[index];
+      wall = *pool.rule.wall;
+      wall.seed = definition.seed ^ (0x9e3779b97f4a7c15ULL * (index + 1));
+    }
     const auto strains = definition.strains.size();
     for (std::size_t index = 0; index < strains; ++index) {
       if (const auto strength = strain(index).joint_strength; strength > 0.0F) {
@@ -1336,7 +1353,7 @@ void Model::Impl::refresh_medium(std::span<const float> values) {
   }
   const auto& spec = simulation->signal_grid()->spec();
   const auto site_count = spec.site_count();
-  auto cells = deposit_cells();
+  auto cells = deposit_cells(simulation->world());
   const auto cell_count = cells.size();
   const auto width = rules.outputs().size();
   // A channel for each signal that cells degrade, then, where cells slow
@@ -1359,7 +1376,7 @@ void Model::Impl::refresh_medium(std::span<const float> values) {
     }
   }
   if (slowed_diffusion) {
-    const auto volumes = volumes_per_biomass(cells);
+    const auto volumes = volumes_per_biomass(cells, simulation->world());
     const auto types = simulation->world().cell_attributes().cell_types;
     for (std::size_t cell = 0; cell < cell_count; ++cell) {
       const auto inside = strain(static_cast<std::size_t>(types[cell])).diffusion_inside;
@@ -1399,8 +1416,8 @@ void Model::Impl::refresh_medium(std::span<const float> values) {
   simulation->set_signal_reaction(std::move(reaction));
 }
 
-DepositCells Model::Impl::deposit_cells() const {
-  const auto geometry = simulation->world().geometry_state();
+DepositCells Model::Impl::deposit_cells(const WorldState& bodies) const {
+  const auto geometry = bodies.geometry_state();
   DepositCells cells;
   cells.positions.reserve(geometry.size());
   for (std::size_t cell = 0; cell < geometry.size(); ++cell) {
@@ -1408,7 +1425,7 @@ DepositCells Model::Impl::deposit_cells() const {
         {geometry.position_x[cell], geometry.position_y[cell], geometry.position_z[cell]});
   }
   cells.lengths.reserve(geometry.size());
-  const auto compression = simulation->world().compressions();
+  const auto compression = bodies.compressions();
   for (std::size_t i = 0; i < geometry.size(); ++i) {
     cells.lengths.push_back(geometry.lengths[i] + compression[i]);
   }
@@ -1417,8 +1434,9 @@ DepositCells Model::Impl::deposit_cells() const {
 }
 
 // The volume each cell fills, per unit of the biomass a deposit weighs by.
-std::vector<float> Model::Impl::volumes_per_biomass(const DepositCells& cells) const {
-  const auto lengths = simulation->world().geometry_state().lengths;
+std::vector<float> Model::Impl::volumes_per_biomass(const DepositCells& cells,
+                                                    const WorldState& bodies) const {
+  const auto lengths = bodies.geometry_state().lengths;
   std::vector<float> volumes(cells.size());
   for (std::size_t cell = 0; cell < volumes.size(); ++cell) {
     const auto radius = cells.radii[cell];
@@ -1489,10 +1507,10 @@ void Model::Impl::react(float dt) {
   simulation->advance_reactions(reactions, streams, dt);
 }
 
-void Model::Impl::sample_surroundings(ContactDynamicsParameters& motion) {
+void Model::Impl::sample_surroundings(ContactDynamicsParameters& motion, const WorldState& bodies) {
   const auto& feedback = definition.flow_feedback;
   const auto& spec = simulation->signal_grid()->spec();
-  auto cells = deposit_cells();
+  auto cells = deposit_cells(bodies);
   const auto count = cells.size();
   motion.crowding.assign(count, 0.0F);
   motion.fluid_velocity.clear();
@@ -1513,7 +1531,7 @@ void Model::Impl::sample_surroundings(ContactDynamicsParameters& motion) {
     }
   }
   cells.channel_count = 1;
-  cells.channels = volumes_per_biomass(cells);
+  cells.channels = volumes_per_biomass(cells, bodies);
   const auto deposit =
       simulation->deposit_biomass(spec, cells, {.averaging_radius = feedback.averaging_radius});
   if (flowing) {
@@ -1561,12 +1579,33 @@ void Model::Impl::solve_ports(SignalGridSpec& spec, const FlowDrag& cells) {
   if (!drives) {
     driving.front().value += 1.0F;
   }
+  // In shallow flow the wall resistance is 12 mu / H^2. Express its local
+  // increment in the same solvent-normalized units as the cell drag.
+  auto forcing = cells;
+  if (matrix.viscous) {
+    const auto index = *matrix.viscous;
+    const auto initial = definition.environment.media()[index].second.initial;
+    const auto* grid = simulation->signal_grid();
+    const auto sites = spec.site_count();
+    if (forcing.drag.empty()) forcing.drag.resize(sites);
+    for (std::size_t start = 0; start < sites; start += spec.shape.z) {
+      double height = 0;
+      for (std::size_t j = start; j < start + spec.shape.z; ++j)
+        if (!spec.solid_site(j)) height += spec.spacing.z;
+      for (std::size_t j = start; j < start + spec.shape.z; ++j) {
+        if (spec.solid_site(j)) continue;
+        const auto c = grid ? grid->levels()[index * sites + j] : initial;
+        forcing.drag[j] +=
+            static_cast<float>(12. * matrix.viscosity_increase(c) / (height * height));
+      }
+    }
+  }
   auto solved = simulation->solve_flow(spec, driving,
                                        {.solver = flow_solver,
                                         .viscosity = viscosity,
                                         .relative_tolerance = definition.flow_tolerance,
                                         .max_iterations = definition.flow_max_iterations,
-                                        .forcing = cells,
+                                        .forcing = std::move(forcing),
                                         .keep_basis = scheduled_ports});
   port_states = std::move(solved.ports);
   port_basis = std::move(solved.basis);
@@ -1796,7 +1835,7 @@ void Model::Impl::apply_ports() {
   // The flow is linear in what the ports hold, so their new values combine
   // the flows already solved.
   auto spec = simulation->signal_grid()->spec();
-  if (port_basis.empty()) {
+  if (port_basis.empty() || matrix.viscous) {
     solve_ports(spec, solved_drag);
   } else {
     combine_ports(spec);
@@ -1805,7 +1844,7 @@ void Model::Impl::apply_ports() {
   push_boundaries();
 }
 
-void Model::Impl::couple_flow(const ContactDynamicsResult& motion,
+void Model::Impl::couple_flow(const WorldState& bodies, const ContactDynamicsResult& motion,
                               std::span<const float> swim_speeds, StepReport& report) {
   const auto& feedback = definition.flow_feedback;
   ++steps_since_flow;
@@ -1819,14 +1858,14 @@ void Model::Impl::couple_flow(const ContactDynamicsResult& motion,
   // a rod's drag that differs along and across its axis waits for the next
   // solve. A deposit carries a channel's value times the cell's biomass, so
   // each is given per unit of biomass.
-  auto cells = deposit_cells();
+  auto cells = deposit_cells(bodies);
   const auto count = cells.size();
   if (motion.hydrodynamic_forces.size() != count) {
     throw std::logic_error("the contact step reports a force for every cell");
   }
   cells.channel_count = 4;
   cells.channels.assign(4 * count, 0.0F);
-  const auto directions = simulation->world().geometry_state();
+  const auto directions = bodies.geometry_state();
   std::array<double, 3> total{};
   double exerted = 0.0;
   for (std::size_t cell = 0; cell < count; ++cell) {
@@ -2106,7 +2145,7 @@ void Model::Impl::divide(CellId parent_id, detail::BondDivisions& divisions) {
     }
   }
 
-  if (rules.shares.empty()) {
+  if (rules.shares.empty() && matrix.pools.empty()) {
     return;
   }
   const auto biomass = [&](CellId id) {
@@ -2115,6 +2154,7 @@ void Model::Impl::divide(CellId parent_id, detail::BondDivisions& divisions) {
         effective_cell_volume(daughter.length + daughter.compression, daughter.radius));
   };
   const auto share = biomass(first) / (biomass(first) + biomass(second));
+  matrix.divide(parent_id, first, second, share);
   DrawKey share_key{.seed = definition.seed, .cell = first, .purpose = DrawPurpose::share};
   for (const auto& property : rules.shares) {
     const auto index = index_of(symbols.properties, property.name);
@@ -2137,11 +2177,13 @@ void Model::Impl::step(float dt) {
   if (completed_steps == std::numeric_limits<std::uint64_t>::max()) {
     throw std::overflow_error("the model's step counter is exhausted");
   }
-  const bool changes_grid = scheduled_ports || scheduled_inlets || !reservoir_levels.empty() ||
-                            !degradation_outputs.empty() || slowed_diffusion ||
-                            definition.flow_resolve_interval != 0;
+  const bool changes_grid = matrix.viscous || scheduled_ports || scheduled_inlets ||
+                            !reservoir_levels.empty() || !degradation_outputs.empty() ||
+                            slowed_diffusion || definition.flow_resolve_interval != 0;
   detail::SimulationStep step(*simulation, changes_grid);
   auto material = step.protect_material();
+  auto* eps = matrix.pools.empty() ? nullptr : &matrix;
+  detail::StepRollback coating(eps != nullptr, matrix.pools);
   const bool may_resize = division_output || removal_output;
   const bool may_switch = contact_reach > 0.0F || !condition_transitions.empty();
   auto growth_before = step.protect_growth(may_resize || growth_output);
@@ -2149,7 +2191,8 @@ void Model::Impl::step(float dt) {
   detail::StepRollback controller(true, completed_steps, reservoir_levels, ports, port_states,
                                   steps_since_flow, bonds);
   // Applying a schedule only solves a basis when there is none yet.
-  detail::StepRollback first_basis(scheduled_ports && port_basis.empty(), port_basis, solved_drag);
+  detail::StepRollback first_basis(matrix.viscous || (scheduled_ports && port_basis.empty()),
+                                   port_basis, solved_drag);
   // Publish the new report only on success. The previous report may hold
   // large per-cell arrays, so keep it in place throughout the trial.
   StepReport report;
@@ -2274,6 +2317,7 @@ void Model::Impl::step(float dt) {
   }
   if (!divisions.empty()) detail::divide_bonds(bonds, divisions);
   for (const auto id : leaving) {
+    matrix.remove(id);
     simulation->remove_cell(id);
   }
   report.divisions = dividing.size();
@@ -2282,25 +2326,50 @@ void Model::Impl::step(float dt) {
   react(dt);
 
   ContactDynamicsResult motion;
+  const auto start_axes = matrix.start_axes(simulation->world());
+  auto mixture = matrix.contact_world(simulation->world(), definition.strains.size());
+  const auto& bodies = mixture ? *mixture : simulation->world();
   std::vector<float> swim_speeds;
   if (dynamics.has_value()) {
     // What is given cell by cell belongs to this trial's population.
     auto moving = *dynamics;
     swim_speeds = steer_cells(dt);
+    if (mixture) {
+      // A final, mechanically neutral type keeps strain cohesion off fragments.
+      if (!swim_speeds.empty()) swim_speeds.resize(bodies.size(), 0.f);
+      if (!moving.holds.empty()) {
+        const auto n = definition.strains.size();
+        std::vector<float> holds((n + 1) * (n + 1));
+        for (std::size_t i = 0; i < n; ++i)
+          std::copy_n(moving.holds.data() + i * n, n, holds.data() + i * (n + 1));
+        moving.holds = std::move(holds);
+      }
+      if (!moving.joint_strengths.empty()) moving.joint_strengths.push_back(0);
+    }
     moving.swim_speeds = swim_speeds;
     if (definition.flow_resolve_interval != 0) {
-      sample_surroundings(moving);
+      sample_surroundings(moving, bodies);
+    }
+    if (matrix.viscous) {
+      const auto index = *matrix.viscous;
+      for (const auto& contact : detail::fluid_contacts(simulation->signal_grid()->spec(),
+                                                        simulation->constraints(), bodies)) {
+        const auto c = simulation->signal_grid()->sample(contact.position).at(index);
+        const auto viscosity = moving.viscosity * (1 + matrix.viscosity_increase(c));
+        if (!(viscosity > 0 && std::isfinite(viscosity)))
+          throw ModelError("invalid local EPS viscosity");
+        moving.cell_viscosities.push_back(viscosity);
+      }
     }
     std::optional<detail::BondStep> trial;
-    if (!proteins.empty()) {
-      trial.emplace(proteins, simulation->world(), simulation->constraints(), bonds, moving);
+    if (!bond_rules.empty()) {
+      trial.emplace(bond_rules, bodies, simulation->constraints(), bonds, moving, matrix);
     }
-    motion = step.advance(dt, &moving);
+    motion = step.advance(dt, &moving, eps, mixture ? &*mixture : nullptr);
     if (trial && dt > 0) {
-      const auto contacts = simulation->find_cell_contacts(
-          detail::capture_margin(simulation->world().geometry_state(), trial->reach));
-      trial->finish(simulation->world(), contacts, motion.cell_tensions, dt, definition.seed,
-                    completed_steps);
+      const auto contacts = simulation->contacts_for(
+          bodies, detail::capture_margin(bodies.geometry_state(), trial->reach));
+      trial->finish(bodies, contacts, motion.cell_tensions, dt, definition.seed, completed_steps);
     }
     report.contacts = motion.report;
     if (dt > 0.0F) {
@@ -2323,8 +2392,12 @@ void Model::Impl::step(float dt) {
     report.fluid_force = {static_cast<float>(total[0]), static_cast<float>(total[1]),
                           static_cast<float>(total[2])};
   } else {
-    std::ignore = step.advance(dt);
+    std::ignore = step.advance(dt, nullptr, eps);
   }
+  if (eps && dt > 0)
+    matrix.transfer(simulation->world(), simulation->signal_grid()->spec(),
+                    simulation->constraints(), start_axes, dt, definition.seed, completed_steps);
+  if (mixture) matrix.prune_bonds(bonds, bond_rules);
   report.cells_in_walls = simulation->cells_in_walls();
   report.signals = simulation->last_signal_solve_report();
   advance_reservoirs(dt, overflows, report);
@@ -2335,7 +2408,11 @@ void Model::Impl::step(float dt) {
 
   apply_assignments();
   if (definition.flow_resolve_interval != 0 && dt > 0.0F) {
-    couple_flow(motion, swim_speeds, report);
+    couple_flow(bodies, motion, swim_speeds, report);
+  } else if (matrix.viscous && dt > 0 && flow == DeviceFlow::ports && ports_drive(ports)) {
+    solve_flow({});
+    report.flow_resolved = true;
+    report.ports = port_states;
   }
   static_assert(std::is_nothrow_move_assignable_v<StepReport>);
   last = std::move(report);
@@ -2543,9 +2620,10 @@ Model Model::restore(const CheckpointDocument& document, Backend backend) {
   const auto* reservoirs = held.find("reservoirs");
   const auto* flow = held.find("flow");
   const auto* bonds = held.find("cell_bonds");
+  const auto* matrix = held.find("matrix");
   if (completed == nullptr || reservoirs == nullptr || flow == nullptr ||
-      held.as_object().size() != (bonds ? 5U : 4U) || !completed->is_integer() ||
-      !reservoirs->is_array() || !flow->is_object()) {
+      held.as_object().size() != (bonds ? 5U : 4U) + (matrix ? 1U : 0U) ||
+      !completed->is_integer() || !reservoirs->is_array() || !flow->is_object()) {
     throw CheckpointError(
         "a checkpoint's model holds completed_steps, reservoirs, flow, and definition");
   }
@@ -2554,10 +2632,10 @@ Model Model::restore(const CheckpointDocument& document, Backend backend) {
   impl->validate_definition();
   impl->declare_symbols();
   impl->check_references();
-  impl->proteins = detail::adhesion_proteins(impl->definition, impl->symbols, backend);
-  if (!impl->proteins.empty()) impl->check_well_posed();
+  impl->bond_rules = detail::adhesion_proteins(impl->definition, impl->symbols, backend);
+  impl->matrix.configure(impl->definition, backend, impl->bond_rules);
+  if (!impl->bond_rules.empty() || !impl->matrix.pools.empty()) impl->check_well_posed();
   impl->adopt(document.simulation);
-  impl->bonds = detail::restore_bonds(bonds, impl->simulation->world(), impl->proteins);
   // The reservoirs hold what the run left in them.
   for (const auto& reservoir : reservoirs->as_array()) {
     if (!reservoir.is_array()) {
@@ -2579,6 +2657,11 @@ Model Model::restore(const CheckpointDocument& document, Backend backend) {
     throw CheckpointError("checkpoint model reservoirs do not match the model's");
   }
   impl->compile();
+  impl->matrix.restore(matrix, impl->simulation->world());
+  const auto mixture =
+      impl->matrix.contact_world(impl->simulation->world(), impl->definition.strains.size());
+  impl->bonds = detail::restore_bonds(bonds, mixture ? *mixture : impl->simulation->world(),
+                                      impl->bond_rules, impl->matrix);
   impl->restore_flow(*flow);
   try {
     impl->completed_steps = std::stoull(completed->as_integer_token());
@@ -2608,7 +2691,10 @@ CheckpointDocument Model::checkpoint_document(const JsonValue& provenance) const
                })},
       {"definition", run_definition_to_json(run_definition())},
   };
-  if (!impl_->proteins.empty()) fields.push_back({"cell_bonds", detail::bonds_json(impl_->bonds)});
+  if (!impl_->matrix.pools.empty())
+    fields.push_back({"matrix", impl_->matrix.snapshot(impl_->simulation->world())});
+  if (!impl_->bond_rules.empty())
+    fields.push_back({"cell_bonds", detail::bonds_json(impl_->bonds)});
   return {
       .simulation = impl_->simulation->checkpoint(),
       .model = JsonValue::object(std::move(fields)),
@@ -2653,6 +2739,7 @@ RunDefinition Model::run_definition() const {
   auto run = impl_->run.has_value() ? *impl_->run : run_of(impl_->definition, impl_->backend);
   run.backend = impl_->backend;
   run.backend.experimental_cell_adhesion = false;
+  run.backend.experimental_eps = false;
   return run;
 }
 
@@ -2817,6 +2904,12 @@ const SymbolTable& Model::symbols() const noexcept {
   return impl_->symbols;
 }
 
+JsonValue Model::matrix_state(const Signal& signal) const {
+  if (!impl_->simulation->has_signal_grid()) throw ModelError("no EPS in this model");
+  return impl_->matrix.report(impl_->simulation->world(), *impl_->simulation->signal_grid(),
+                              signal);
+}
+
 std::span<const CellBond> Model::cell_bonds() const noexcept {
   return impl_->bonds;
 }
@@ -2877,6 +2970,10 @@ namespace {
 }
 
 }  // namespace
+
+const detail::MatrixState& detail::ModelAccess::matrix(const Model& model) noexcept {
+  return model.impl_->matrix;
+}
 
 ChannelMetadata detail::channel_metadata(const Model& model) {
   return labels_of(model.symbols());

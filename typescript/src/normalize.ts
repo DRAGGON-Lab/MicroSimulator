@@ -1,6 +1,6 @@
 // The normalized form of a document, and the run a document describes.
 
-import type { Model, Run } from "./generated/documents.ts";
+import type { Coating, Model, Run } from "./generated/documents.ts";
 import {
   canonicalJson,
   isObject,
@@ -25,6 +25,24 @@ export const schemas = new SchemaReader({
 
 const definition = (name: string): string => `/$defs/${name}`;
 
+// The engine omits disabled transfer options even in expanded documents.
+function omitDisabledTransfers(value: JsonValue | undefined): void {
+  if (!isObject(value)) return;
+  if (value["depositionRate"] === 0) delete value["depositionRate"];
+}
+
+// Match engine equality, including omitted defaults and binary32 rounding.
+export function coatingKey(coating: Coating): string {
+  const value = schemas.read(
+    modelFile,
+    definition("coating"),
+    coating as unknown as JsonValue,
+    "$",
+  );
+  omitDisabledTransfers(value);
+  return canonicalJson(value);
+}
+
 function isEmpty(value: JsonValue | undefined): boolean {
   return (
     value === undefined ||
@@ -45,8 +63,23 @@ function dropEmpty(object: JsonObject, keys: readonly string[]): void {
 // Finishes a model's spec that the schema has read, with what a schema cannot
 // state: the title a model has when it states none, the members with no value
 // left out, and the members of a feature the model lacks at their defaults.
-function finishModelSpec(spec: JsonObject, name: string): void {
+function finishModelSpec(spec: JsonObject, name: string, path: string): void {
   spec["title"] ??= name;
+  // Builders merge repeated transport settings. A document must already
+  // contain a single, unambiguous declaration for each signal.
+  const environment = spec["environment"] as JsonObject;
+  const media = environment["media"] as JsonObject[];
+  const signals = new Set<string>();
+  for (const [index, medium] of media.entries()) {
+    omitDisabledTransfers(medium["coating"]);
+    const signal = medium["signal"] as string;
+    if (signals.has(signal))
+      fail(
+        `${path}.environment.media[${index}].signal`,
+        `'${signal}' is named twice`,
+      );
+    signals.add(signal);
+  }
   const about = spec["about"];
   if (isObject(about)) {
     for (const author of (about["authors"] ?? []) as JsonObject[]) {
@@ -86,7 +119,7 @@ function normalizeModel(document: JsonValue): JsonObject {
   const read = schemas.read(modelFile, "", document, "$") as JsonObject;
   const metadata = read["metadata"] as JsonObject;
   const spec = read["spec"] as JsonObject;
-  finishModelSpec(spec, metadata["name"] as string);
+  finishModelSpec(spec, metadata["name"] as string, "$.spec");
   return { apiVersion, kind: "Model", metadata, spec };
 }
 
@@ -106,7 +139,7 @@ function normalizeRun(document: JsonValue): JsonObject {
     ...(model["metadata"] as JsonObject | undefined),
   };
   const modelSpec = model["spec"] as JsonObject;
-  finishModelSpec(modelSpec, held["name"] as string);
+  finishModelSpec(modelSpec, held["name"] as string, "$.spec.model.spec");
   spec["model"] = { metadata: held, spec: modelSpec };
   return { apiVersion, kind: "Run", metadata, spec };
 }
@@ -127,9 +160,9 @@ function kindOf(document: JsonValue): "Model" | "Run" {
 }
 
 /**
- * The normalized form of a document: every member that has a default written
- * out, every member with no value left out, and every real rounded to
- * binary32. Two documents with the same normalized form state the same model.
+ * The normalized form of a document has every applicable default written out,
+ * every member with no value left out, and every real rounded to binary32.
+ * Two documents with the same normalized form state the same model.
  *
  * Throws a `DocumentError` naming the member at fault when the document does
  * not have the form the specification gives it. Rules that span members are

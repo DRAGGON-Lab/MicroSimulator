@@ -1,0 +1,20 @@
+[
+  {"media":["plain"],"exchange":["plain"],"accepted":true},
+  {"media":["eps"],"exchange":["plain"],"accepted":true},
+  {"media":["plain"],"exchange":["eps"],"accepted":false},
+  {"media":["eps","plain"],"exchange":["eps"],"accepted":true},
+  {"media":["plain","eps"],"exchange":["eps"],"accepted":true},
+  {"media":["eps","equivalent"],"exchange":["eps"],"accepted":true},
+  {"media":["eps","other"],"exchange":["plain"],"accepted":false},
+  {"media":["other","eps"],"exchange":["plain"],"accepted":false},
+  {"media":["eps"],"exchange":["shortReach"],"accepted":false},
+  {"media":["eps"],"exchange":["other"],"accepted":false},
+  {"media":["eps"],"exchange":["other","plain"],"accepted":false},
+  {"media":["eps"],"exchange":["other","eps"],"accepted":false},
+  {"media":["eps"],"exchange":["eps","other"],"accepted":false},
+  {"media":["eps"],"exchange":["eps","plain"],"accepted":true},
+  {"media":["eps"],"exchange":["plain","equivalent"],"accepted":true},
+  {"media":["expression"],"exchange":["expression"],"accepted":true},
+  {"media":["expression"],"exchange":["differentExpression"],"accepted":false},
+  {"media":["eps"],"exchange":["expression"],"accepted":false}
+]
