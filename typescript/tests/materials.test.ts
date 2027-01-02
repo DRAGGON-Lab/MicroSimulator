@@ -7,15 +7,20 @@ function material(kind: string) {
   const bare = signal("EPS");
   if (kind === "plain") return bare;
   const half = kind === "equivalent" ? Math.fround(0.05) : 0.05;
-  const eps = bare.withCoating(2, half, 0, {
-    bindingRate: 0,
-    releaseRate: kind === "other" ? 1 : 0,
-    saturationDensity: 0.5,
-  });
-  if (kind === "equivalent") return eps.withViscosity(0);
-  if (kind === "expression") return eps.withRelativeViscosity(bare.plus(1));
+  const eps = bare.withCoating(
+    2,
+    half,
+    0,
+    {
+      bindingRate: 0,
+      releaseRate: kind === "other" ? 1 : 0,
+      saturationDensity: 0.5,
+    },
+    kind !== "shortReach",
+  );
+  if (kind === "expression") return eps.withViscosity(bare.plus(1));
   if (kind === "differentExpression")
-    return eps.withRelativeViscosity(bare.times(2).plus(1));
+    return eps.withViscosity(bare.times(2).plus(1));
   return eps;
 }
 

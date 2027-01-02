@@ -307,7 +307,7 @@ def test_the_defaults_in_the_schemas_are_the_defaults_the_engine_fills_in() -> N
         document = _read(path)
         assert _filled(document, filler) == ms.normalize_document(document), path.name
 
-    # A minimal experimental coating omits both decay and viscosity.
+    # A minimal coating uses default decay and reach and has no viscosity law.
     chamber = _read(_EXAMPLES / "chamber.model.json")
     chamber["spec"]["environment"]["media"][0]["coating"] = {
         "density": 1,
@@ -345,10 +345,11 @@ def test_eps_media_survive_schema_and_engine_roundtrip(tmp_path: Path) -> None:
     assert not _valid(schema, {**coating, "typo": 1})
 
     law = ms.viscosity.xanthan_jaafar_dilute(ms.Expr(ms.Signal("EPS"))).to_json()
-    assert not _valid(schema, {**coating, "relativeViscosity": law})
+    assert _valid(schema, {**coating, "relativeViscosity": law})
+    assert not _valid(schema, {**coating, "viscosityCoefficient": 0.5})
+    assert not _valid(schema, {**coating, "coatingReach": True})
     document = cast(Json, model.definition)
     eps = next(m for m in document["spec"]["environment"]["media"] if m["signal"] == "EPS")
-    del eps["coating"]["viscosityCoefficient"]
     eps["coating"]["relativeViscosity"] = law
     assert _schema_errors(document) == []
     assert ms.normalize_document(ms.compact_document(document)) == document

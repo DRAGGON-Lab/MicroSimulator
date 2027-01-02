@@ -90,11 +90,9 @@ void MatrixState::configure(const ModelDefinition& definition, Backend backend, 
     if (!signal.coating) continue;
     if (backend.kind != BackendKind::cpu) throw ModelError("EPS requires the CPU backend");
     const auto& c = *signal.coating;
-    if (!(c.density > 0 && c.half_density > 0 && c.decay_rate >= 0 &&
-          c.viscosity_coefficient >= 0 && std::isfinite(c.density) &&
-          std::isfinite(c.half_density) && std::isfinite(c.decay_rate) &&
-          std::isfinite(c.viscosity_coefficient)))
-      throw ModelError("EPS needs finite positive densities and nonnegative decay and viscosity");
+    if (!(c.density > 0 && c.half_density > 0 && c.decay_rate >= 0 && std::isfinite(c.density) &&
+          std::isfinite(c.half_density) && std::isfinite(c.decay_rate)))
+      throw ModelError("EPS needs finite positive densities and nonnegative decay");
     validate(c.adsorption);
     if (!(c.deposition_rate >= 0 && std::isfinite(c.deposition_rate)) ||
         (c.deposition_rate > 0 && !c.wall_adsorption))
@@ -119,28 +117,24 @@ void MatrixState::configure(const ModelDefinition& definition, Backend backend, 
             std::isfinite(1.f / a.stiffness)))
         throw ModelError("EPS bonds need finite positive strength and stiffness");
     }
-    if (c.viscosity_coefficient > 0 || c.relative_viscosity) {
+    if (c.relative_viscosity) {
       if (viscous) throw ModelError("only one EPS viscosity law is supported");
       viscous = i;
-      viscosity_coefficient_ = c.viscosity_coefficient;
-      if (c.relative_viscosity) {
-        if (c.viscosity_coefficient != 0) throw ModelError("choose only one EPS viscosity law");
-        SymbolTable symbols;
-        symbols.signals.push_back(signal.name);
-        ExprCompiler compiler(symbols);
-        viscosity_output_ = compiler.add(c.relative_viscosity->ratio);
-        viscosity_program_ = compiler.take_instructions();
-        validate_rate_program(viscosity_program_, {&viscosity_output_, 1}, 0, 1, 0, false,
-                              "EPS viscosity");
-        for (const auto& instruction : viscosity_program_) {
-          const auto op = instruction.operation;
-          if (rate_operand_count(op) == 0 && op != RateOp::constant && op != RateOp::signal)
-            throw ModelError("EPS viscosity can only read its own mobile concentration");
-        }
-        viscosity_workspace_.resize(viscosity_program_.size());
-        if (viscosity_increase(0) != 0)
-          throw ModelError("relative EPS viscosity must equal one at zero concentration");
+      SymbolTable symbols;
+      symbols.signals.push_back(signal.name);
+      ExprCompiler compiler(symbols);
+      viscosity_output_ = compiler.add(c.relative_viscosity->ratio);
+      viscosity_program_ = compiler.take_instructions();
+      validate_rate_program(viscosity_program_, {&viscosity_output_, 1}, 0, 1, 0, false,
+                            "EPS viscosity");
+      for (const auto& instruction : viscosity_program_) {
+        const auto op = instruction.operation;
+        if (rate_operand_count(op) == 0 && op != RateOp::constant && op != RateOp::signal)
+          throw ModelError("EPS viscosity can only read its own mobile concentration");
       }
+      viscosity_workspace_.resize(viscosity_program_.size());
+      if (viscosity_increase(0) != 0)
+        throw ModelError("relative EPS viscosity must equal one at zero concentration");
     }
     if (c.cell) {
       const auto& a = *c.cell;
@@ -160,13 +154,6 @@ void MatrixState::configure(const ModelDefinition& definition, Backend backend, 
 float MatrixState::viscosity_increase(float concentration) {
   if (!std::isfinite(concentration) || concentration < 0)
     throw ModelError("EPS viscosity requires a finite nonnegative mobile concentration");
-  if (viscosity_program_.empty()) {
-    const float increase = viscosity_coefficient_ * concentration;
-    if (!std::isfinite(increase))
-      throw ModelError(std::format(
-          "linear EPS viscosity increase is not finite at raw concentration {}", concentration));
-    return increase;
-  }
   // One µM corresponds to 10^-6 mol/L × 10^-15 L/µm³ × Avogadro's constant.
   const float micromolar = concentration / 602.214076F;
   const RateInputs inputs{{}, {&micromolar, 1}, {}, {}, {}};
@@ -430,12 +417,10 @@ void MatrixState::restore(const JsonValue* held, const WorldState& world) {
   if (!held || !held->is_object() || held->as_object().size() != pools.size())
     throw CheckpointError("checkpoint needs matching EPS materials");
   std::set<CellId> seen;
-  CellId legacy = first_fragment;
   for (auto& [index, pool] : pools) {
     const auto* state = held->find(pool.name);
-    const auto* last = state && state->is_object() ? state->find("lastFragment") : nullptr;
     if (!state || !state->is_object() ||
-        state->as_object().size() != (pool.rule.aggregation ? (last ? 4U : 3U) : 2U))
+        state->as_object().size() != (pool.rule.aggregation ? 4U : 2U))
       throw CheckpointError("invalid EPS state");
     const auto read = [&](const char* key, std::size_t size, auto set) {
       const auto* values = state->find(key);
@@ -454,19 +439,18 @@ void MatrixState::restore(const JsonValue* held, const WorldState& world) {
     if (pool.rule.aggregation) {
       const auto* particles = state->find("aggregates");
       if (!particles || !particles->is_array()) throw CheckpointError("missing EPS aggregates");
-      if (last)
-        pool.last_fragment =
-            expect_unsigned(*last, JsonPath{}, first_fragment - 1, fragment_limit - 1);
+      const auto* last = state->find("lastFragment");
+      if (!last) throw CheckpointError("missing EPS fragment counter");
+      pool.last_fragment =
+          expect_unsigned(*last, JsonPath{}, first_fragment - 1, fragment_limit - 1);
       for (const auto& entry : particles->as_array()) {
         const JsonPath path;
         ObjectReader reader(entry, path);
         MatrixFragment fragment{expect_vec3(reader.require("position"), reader.at("position")),
                                 expect_number(reader.require("amount"), reader.at("amount"))};
-        const CellId id = last ? expect_unsigned(reader.require("id"), reader.at("id"),
-                                                 first_fragment, pool.last_fragment)
-                               : legacy++;
+        const CellId id = expect_unsigned(reader.require("id"), reader.at("id"), first_fragment,
+                                          pool.last_fragment);
         if (!seen.insert(id).second) throw CheckpointError("duplicate EPS fragment ID");
-        if (!last) pool.last_fragment = id;
         if (const auto* wall = reader.find("wall")) {
           if (!pool.rule.wall) throw CheckpointError("unexpected EPS fragment wall link");
           ObjectReader link(*wall, reader.at("wall"));

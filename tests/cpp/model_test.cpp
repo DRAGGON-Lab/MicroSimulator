@@ -855,7 +855,7 @@ void test_run_options_follow_the_run_and_its_overrides() {
 void test_coating_checks_before_document_export() {
   const ms::Signal bare{"EPS"};
   const auto eps = bare.with_coating(2, 0.05F, 0, {});
-  const auto other = eps.with_viscosity(1);
+  const auto other = eps.with_coating(2, 0.05F, 0, {}, false);
   ms::RunDefinition run;
   run.model.name = "identity";
   run.model.environment.carrying(eps, {.diffusion = 1});

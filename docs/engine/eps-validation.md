@@ -4,7 +4,7 @@ The [combined trap](../../examples/microfluidic_trap_eps_fragments.py) puts two 
 
 ## Inspect the five states
 
-Start the [desktop app](../desktop-app.md) from the repository root with `MICROSIMULATOR_EXPERIMENTAL_EPS=1 pnpm desktop:dev`. Open a model, select Python in the code editor and replace the source with the [example](../../examples/microfluidic_trap_eps_fragments.py). Use CPU, seed 0, time step 0.01 min and **Stop after steps** 25. Open **Display → Extracellular matrix**. The example uses illustrative parameters, including the original linear viscosity law. The [xanthan presets](eps-viscosity.md) use different units for concentration.
+Start the [desktop app](../desktop-app.md) from the repository root with `MICROSIMULATOR_EXPERIMENTAL_EPS=1 pnpm desktop:dev`. Open a model, select Python in the code editor and replace the source with the [example](../../examples/microfluidic_trap_eps_fragments.py). Use CPU, seed 0, time step 0.01 min and **Stop after steps** 25. Open **Display → Extracellular matrix**. The example uses an illustrative linear viscosity law. Both this law and the [xanthan presets](eps-viscosity.md) take mobile polymer concentration in µM.
 
 ![Top view of two coated rods, liquid EPS, floor film and free and attached fragments](../assets/eps-trap.png)
 
@@ -38,13 +38,13 @@ The [trap diagnostic](../../scripts/check_eps_trap.py) compares the sum of the f
 | ---: | ---: | ---: | ---: | ---: | ---: |
 | 1 | 0.01 | 1.270253–1.270279 | 8–12 | 6–10 | 13–16 |
 | 1 | 0.005 | 1.268331–1.268350 | 11–14 | 6–9 | 10–16 |
-| 0.5 | 0.01 | 1.270231–1.270257 | 8–12 | 6–10 | 10.25–12 |
+| 0.5 | 0.01 | 1.270230–1.270257 | 8–12 | 6–10 | 10.25–12 |
 
 All frame sums agreed within relative tolerance 1e-12. Halving the step changed the number of shed fragments from 18 to 20. Refining the horizontal grid reduced the measured floor area. Neither observable has demonstrated convergence. The trap has flow, growth, production and decay, so its changing total cannot establish conservation.
 
 The [closed pulse](eps-transfer.md#closed-pulse-with-both-free-and-attached-material) independently integrates the liquid grid. With seed 42 and no decay, maximum drift after production stopped was 2.89 ppm at step 0.01 and below 8 ppm across the three tested steps. Earlier diagnostics rebuilt a Model and thus used the default seed 0 (2.65 ppm at step 0.01). The scripts now carry the Run seed through parameter changes. A timer controls the dose even when collisions slow the producer.
 
-The [CPU tests](../../python/tests/test_eps.py) check live, saved, restored and replayed EPS data, session reset, failed-step rollback, older fragment checkpoints without IDs and ordinary scenes without EPS. Standard validation remains strict. Viewing a recording requires no permission to execute an experimental model.
+The [CPU tests](../../python/tests/test_eps.py) check live, saved, restored and replayed EPS data, session reset, failed-step rollback, rejection of incomplete fragment checkpoints and ordinary scenes without EPS. Standard validation remains strict. Viewing a recording requires no permission to execute an experimental model.
 
 ## What the experimental comparisons establish
 

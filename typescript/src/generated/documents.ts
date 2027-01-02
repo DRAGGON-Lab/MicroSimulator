@@ -614,8 +614,11 @@ export interface Coating {
    */
   decayRate?: number;
   adsorption: Adsorption;
-  /** Include hydrated shell thickness in the adhesive range. */
-  coatingReach?: boolean;
+  /**
+   * Include hydrated shell thickness in the adhesive range.
+   * @default true
+   */
+  extendsReach?: boolean;
   /** Direct transfer of contacting coating to wall film per unit time. */
   depositionRate?: number;
   /** Reversible liquid exchange on the surface of each free or wall-bound EPS fragment. */
@@ -626,11 +629,6 @@ export interface Coating {
   sheddingFraction?: number;
   /** Experimental CPU runs only. Viscosity divided by solvent viscosity. The only input is this signal's mobile chain concentration in µM. */
   relativeViscosity?: Expression;
-  /**
-   * Relative viscosity increase per unit mobile concentration.
-   * @default 0
-   */
-  viscosityCoefficient?: number;
   wallAdsorption?: Adsorption;
   wallAdhesion?: EnvironmentSurfaceAdhesion;
   cellAdhesion?: EnvironmentSurfaceAdhesion;

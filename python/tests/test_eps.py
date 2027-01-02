@@ -21,9 +21,15 @@ def adsorption(binding: float = 0, release: float = 0) -> ms.Adsorption:
     return ms.Adsorption(binding_rate=binding, release_rate=release, saturation_density=0.5)
 
 
-def polymer(binding: float = 0, release: float = 0, decay: float = 0) -> ms.Signal:
+def polymer(
+    binding: float = 0, release: float = 0, decay: float = 0, *, extends_reach: bool = True
+) -> ms.Signal:
     return ms.Signal("EPS").with_coating(
-        density=2, half_density=0.05, decay_rate=decay, adsorption=adsorption(binding, release)
+        density=2,
+        half_density=0.05,
+        decay_rate=decay,
+        adsorption=adsorption(binding, release),
+        extends_reach=extends_reach,
     )
 
 
@@ -57,6 +63,19 @@ def total(model: ms.Model, eps: ms.Signal) -> float:
         + state["mobile_amount"]
         + sum(p["amount"] for p in state["aggregates"])
     )
+
+
+def test_coating_reach_defaults_on_and_preserves_explicit_false() -> None:
+    default = ms.Signal("EPS").with_coating(
+        density=2, half_density=0.05, decay_rate=0, adsorption=adsorption()
+    )
+    assert pair(default).definition == pair(polymer(extends_reach=True)).definition
+    for enabled in (True, False):
+        document = pair(polymer(extends_reach=enabled)).definition
+        coating = cast(Any, document)["spec"]["environment"]["media"][0]["coating"]
+        assert coating["extendsReach"] is enabled
+        assert ms.normalize_document(ms.compact_document(document)) == document
+        assert ms.Model.from_definition(document, CPU).definition == document
 
 
 def test_coating_first_and_geometry() -> None:
@@ -204,8 +223,9 @@ def uniform_flow(
 
 
 def test_uniform_viscosity_changes_flow_and_drag() -> None:
-    def run(coefficient: float, fixed_speed: bool) -> tuple[float, float, float]:
-        return uniform_flow(polymer().with_viscosity(coefficient=coefficient), 1, fixed_speed)
+    def run(slope: float, fixed_speed: bool) -> tuple[float, float, float]:
+        eps = polymer().with_viscosity(lambda c: 1 + slope * c)
+        return uniform_flow(eps, 602.214076, fixed_speed)
 
     pressure, _, force = run(0, True)
     thicker, _, drag = run(1, True)
@@ -279,7 +299,7 @@ def test_viscosity_document_and_checkpoint(tmp_path: Path) -> None:
         m.step(0.01)
     assert model.matrix_state(eps) == restored.matrix_state(eps)
     coating["viscosityCoefficient"] = 1
-    with pytest.raises(ValueError, match="one EPS viscosity"):
+    with pytest.raises(ValueError, match="viscosityCoefficient"):
         ms.Model.from_definition(document, CPU)
 
 
@@ -326,8 +346,8 @@ def test_viscosity_rejects_hidden_division_by_zero_and_rolls_back_drag(tmp_path:
 
 
 def test_linear_viscosity_rejects_overflow_before_the_flow_solver() -> None:
-    with pytest.raises(ValueError, match=r"linear EPS viscosity.*finite"):
-        uniform_flow(polymer().with_viscosity(coefficient=2e38), 2)
+    with pytest.raises(ValueError, match=r"EPS viscosity.*finite"):
+        uniform_flow(polymer().with_viscosity(lambda c: 1 + 2e38 * c), 1204.428152)
 
 
 @pytest.mark.parametrize(
@@ -338,8 +358,8 @@ def test_material_identity(case: dict[str, Any]) -> None:
     def signal(kind: str) -> ms.Signal:
         if kind == "plain":
             return ms.Signal("EPS")
-        if kind == "equivalent":
-            return polymer().with_viscosity(coefficient=0)
+        if kind == "shortReach":
+            return polymer(extends_reach=False)
         if kind == "expression":
             return polymer().with_viscosity(lambda c: 1 + c)
         if kind == "differentExpression":
@@ -423,7 +443,7 @@ def test_trail_persists_after_departure() -> None:
 
 
 def test_division_and_removal() -> None:
-    eps = polymer().with_coating_reach()
+    eps = polymer()
     timer = ms.Species("timer")
     source = (
         ms.Strain("source")
@@ -585,7 +605,7 @@ def test_lateral_viscosity_gradient_redirects_flow(nonlinear: bool) -> None:
     eps = (
         polymer().with_viscosity(lambda c: 1 + c**2)
         if nonlinear
-        else polymer().with_viscosity(coefficient=1)
+        else polymer().with_viscosity(1 + ms.Signal("EPS"))
     )
     device = (
         ms.Layout(
@@ -606,7 +626,7 @@ def test_lateral_viscosity_gradient_redirects_flow(nonlinear: bool) -> None:
     )
     sim = simulation_of(model)
     field = model.field(eps).copy()
-    field[1:6, :, 1:3] = 602.214076 if nonlinear else 1
+    field[1:6, :, 1:3] = 602.214076
     sim.set_signal_levels(field.ravel().tolist())
     model.step(0.0001)
     saved = sim._checkpoint().signal_grid  # pyright: ignore[reportPrivateUsage]
@@ -640,12 +660,10 @@ def test_trail_refines_with_the_signal_grid() -> None:
 )
 def test_shell_extends_only_eps_reach(enabled: bool, gap: float, binds: bool) -> None:
     eps = (
-        polymer()
+        polymer(extends_reach=enabled)
         .with_wall_adhesion(links(), adsorption=adsorption())
         .with_cell_adhesion(links(), partners=SAME)
     )
-    if enabled:
-        eps = eps.with_coating_reach()
     model = (
         ms.Model.builder("unequal radii")
         .on(CPU)
@@ -1094,7 +1112,8 @@ def test_ordinary_scene_omits_matrix() -> None:
     )
 
 
-def test_legacy_fragment_checkpoint_assigns_stable_ids(tmp_path: Path) -> None:
+@pytest.mark.parametrize("missing", ["lastFragment", "id"])
+def test_fragment_checkpoint_requires_stable_ids(tmp_path: Path, missing: str) -> None:
     import hashlib
 
     import rfc8785
@@ -1102,18 +1121,15 @@ def test_legacy_fragment_checkpoint_assigns_stable_ids(tmp_path: Path) -> None:
     eps = polymer().with_aggregation(0.01, 0.5)
     model = pair(eps)
     model.run(steps=2, dt=0.125)
-    saved = tmp_path / "legacy.json"
+    saved = tmp_path / "missing-id.json"
     model.save(saved)
     doc = json.loads(saved.read_text())
     state = doc["model"]["matrix"]["EPS"]
-    del state["lastFragment"]
-    for particle in state["aggregates"]:
-        del particle["id"]
+    if missing == "id":
+        del state["aggregates"][0]["id"]
+    else:
+        del state["lastFragment"]
     doc["integrity"]["model"] = hashlib.sha256(rfc8785.dumps(doc["model"])).hexdigest()
     saved.write_text(json.dumps(doc))
-    restored = ms.Model.load(saved, CPU)
-    assert restored.matrix_state(eps) == model.matrix_state(eps)
-    assert json.loads(ms.dumps_scene(restored))["frame"]["matrix"][0]["fragments"]
-    for m in (restored, model):
-        m.step(0.125)
-    assert restored.matrix_state(eps) == model.matrix_state(eps)
+    with pytest.raises((ValueError, ms.CheckpointError), match=r"EPS state|id"):
+        ms.Model.load(saved, CPU)

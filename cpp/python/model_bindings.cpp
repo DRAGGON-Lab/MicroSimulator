@@ -238,17 +238,16 @@ void bind_model(nb::module_& module) {
           "name"_a)
       .def_ro("name", &ms::Signal::name)
       .def("with_coating", &ms::Signal::with_coating, nb::kw_only(), "density"_a, "half_density"_a,
-           "decay_rate"_a, "adsorption"_a)
-      .def("with_viscosity", &ms::Signal::with_viscosity, nb::kw_only(), "coefficient"_a)
+           "decay_rate"_a, "adsorption"_a, "extends_reach"_a = true,
+           "Include hydrated coating thickness in EPS adhesion range by default.")
       .def(
           "with_viscosity",
           [](const ms::Signal& self, nb::callable law) {
-            return self.with_relative_viscosity(nb::cast<ms::Expr>(law(ms::Expr(self))));
+            return self.with_viscosity(nb::cast<ms::Expr>(law(ms::Expr(self))));
           },
           "law"_a,
           "Build a relative viscosity expression once from mobile chain concentration in µM.")
-      .def("with_relative_viscosity", &ms::Signal::with_relative_viscosity, "ratio"_a)
-      .def("with_coating_reach", &ms::Signal::with_coating_reach)
+      .def("with_viscosity", &ms::Signal::with_viscosity, "law"_a)
       .def("with_aggregation", &ms::Signal::with_aggregation, "shedding_thickness"_a,
            "shedding_fraction"_a, nb::kw_only(), "adsorption"_a = nb::none())
       .def("with_wall_adhesion", &ms::Signal::with_wall_adhesion, "adhesion"_a, nb::kw_only(),

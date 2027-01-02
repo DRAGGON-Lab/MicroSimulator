@@ -28,14 +28,14 @@ function epsSpec(rules: object) {
   return { environment: { media } };
 }
 
-describe("EPS viscosity in model and run documents", () => {
+describe("EPS coatings in model and run documents", () => {
   const relativeViscosity = { op: "Exponential", args: [{ signal: "EPS" }] };
 
   it.each([
-    [{}, { viscosityCoefficient: 0 }],
-    [{ viscosityCoefficient: 0.5 }, { viscosityCoefficient: 0.5 }],
-    [{ relativeViscosity }, { relativeViscosity }],
-  ])("normalizes %j to the engine's single law", (input, expected) => {
+    [{}, { extendsReach: true }],
+    [{ extendsReach: false }, { extendsReach: false }],
+    [{ relativeViscosity }, { extendsReach: true, relativeViscosity }],
+  ])("normalizes %j with engine defaults", (input, expected) => {
     const spec = epsSpec(input);
     for (const document of [model(spec), run({ model: { spec } })]) {
       const normalized = normalizeDocument(document);
@@ -53,20 +53,13 @@ describe("EPS viscosity in model and run documents", () => {
     }
   });
 
-  it.each([0, 0.5])(
-    "rejects an expression alongside coefficient %s",
-    (viscosityCoefficient) => {
-      const spec = epsSpec({ relativeViscosity, viscosityCoefficient });
-      expect(() => normalizeDocument(model(spec))).toThrow(
-        expect.objectContaining({
-          path: "$.spec.environment.media[0].coating.relativeViscosity",
-        }),
-      );
-      expect(() => normalizeDocument(run({ model: { spec } }))).toThrow(
-        expect.objectContaining({
-          path: "$.spec.model.spec.environment.media[0].coating.relativeViscosity",
-        }),
-      );
+  it.each(["coatingReach", "viscosityCoefficient"])(
+    "rejects removed coating field %s",
+    (field) => {
+      const spec = epsSpec({ [field]: 1 });
+      for (const document of [model(spec), run({ model: { spec } })]) {
+        expect(() => normalizeDocument(document)).toThrow(field);
+      }
     },
   );
 });

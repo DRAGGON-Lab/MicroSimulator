@@ -41,7 +41,7 @@ model.step(0.01)
 micromolar = model.field(eps) / per_um
 ```
 
-In the [flowing trap](../../examples/microfluidic_trap_eps.py) the existing `coefficient=0.5` law still acts on the model's raw concentration. When adopting a molecular calibration for an existing model, convert its initial, inlet and outlet concentrations, production rates, coating density, surface densities and amounts together. Changing only the viscosity function does not establish a molecule count for an arbitrary amount unit.
+In the [flowing trap](../../examples/microfluidic_trap_eps.py) the illustrative linear expression `.with_viscosity(1 + 300 * mobile_eps)` uses a slope of 300 per µM. This is equivalent to the Python callable `.with_viscosity(lambda c: 1 + 300 * c)`. When adopting a molecular calibration for an existing model, convert its initial, inlet and outlet concentrations, production rates, coating density, surface densities and amounts together. Changing only the viscosity function does not establish a molecule count for an arbitrary amount unit.
 
 ### From chain counts to µM
 
@@ -74,7 +74,7 @@ law = ms.viscosity.interpolate(math.exp, [0, 0.25, 0.5, 0.75, 1])
 eps = eps.with_viscosity(law)
 ```
 
-Use the returned signal when building the strain and device. A new declaration replaces the previous law on that copy. Sampling calls the supplied function at the knots once. Between knots the model uses a cubic Hermite interpolant of the log ratio. Check the approximation between knots and add samples where needed. Model documents and checkpoints store the [expression](../../spec/v1alpha1/model.md#expressions), so loading one requires no Python callback or SciPy. The desktop source editor can express the saved law as `with_relative_viscosity(ratio=...)`. Author Python functions and preset calls in the Python SDK.
+Use the returned signal when building the strain and device. A new declaration replaces the previous law on that copy. Sampling calls the supplied function at the knots once. Between knots the model uses a cubic Hermite interpolant of the log ratio. Check the approximation between knots and add samples where needed. Model documents and checkpoints store the [expression](../../spec/v1alpha1/model.md#expressions), so loading one requires no Python callback or SciPy. The desktop source editor can express the saved law as `with_viscosity(law=...)`. Author Python functions and preset calls in the Python SDK.
 
 ### Numerical checks
 

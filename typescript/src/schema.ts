@@ -16,7 +16,6 @@ export interface Schema {
   readonly properties?: Readonly<Record<string, Schema>>;
   readonly required?: readonly string[];
   readonly dependentRequired?: Readonly<Record<string, readonly string[]>>;
-  readonly not?: { readonly required: readonly string[] };
   readonly additionalProperties?: boolean;
   readonly items?: Schema;
   readonly minItems?: number;
@@ -263,18 +262,7 @@ export class SchemaReader {
         }
       }
     }
-    // The schemas use not.required to forbid a combination of members.
-    // Reject explicit conflicts and never complete the set with a default.
     const held: JsonObject = {};
-    const present = (key: string) =>
-      Object.hasOwn(value, key) || Object.hasOwn(held, key);
-    const forbidden = schema.not?.required;
-    if (forbidden?.every(present)) {
-      fail(
-        memberPath(path, forbidden.at(-1) as string),
-        `members '${forbidden.join("' and '")}' cannot be combined`,
-      );
-    }
     for (const [key, member] of Object.entries(properties)) {
       const at = memberPath(path, key);
       if (Object.hasOwn(value, key)) {
@@ -283,7 +271,6 @@ export class SchemaReader {
       }
       const stated = this.resolve(member, file).schema.default;
       if (stated !== undefined) {
-        if (forbidden?.every((name) => name === key || present(name))) continue;
         held[key] = this.#read(member, file, structuredClone(stated), at);
       }
     }

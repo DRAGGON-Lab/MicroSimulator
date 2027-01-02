@@ -687,7 +687,7 @@ class Reader {
       const positional =
         verb === "with_aggregation"
           ? 2
-          : keys[0] === "adhesion" || keys[0] === "ratio"
+          : keys[0] === "adhesion" || keys[0] === "law"
             ? 1
             : 0;
       const named = new Map(

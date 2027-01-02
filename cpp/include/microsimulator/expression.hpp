@@ -171,12 +171,11 @@ struct Aggregation {
 struct Coating {
   float density{}, half_density{}, decay_rate{};
   Adsorption adsorption;
-  float viscosity_coefficient{};
   std::optional<RelativeViscosity> relative_viscosity;
   std::optional<Adsorption> wall_adsorption;
   std::optional<Adhesion> wall, cell;
   MatrixPartners partners{MatrixPartners::same_coating};
-  bool coating_reach{};
+  bool extends_reach{true};
   float deposition_rate{};
   std::optional<Aggregation> aggregation;
   bool operator==(const Coating&) const = default;
@@ -188,30 +187,19 @@ struct Signal {
   std::optional<Coating> coating{};
 
   [[nodiscard]] Signal with_coating(float density, float half_density, float decay_rate,
-                                    Adsorption adsorption) const {
+                                    Adsorption adsorption, bool extends_reach = true) const {
     Signal copy = *this;
     auto& material = copy.coating ? *copy.coating : copy.coating.emplace();
     material.density = density;
     material.half_density = half_density;
     material.decay_rate = decay_rate;
     material.adsorption = adsorption;
+    material.extends_reach = extends_reach;
     return copy;
   }
-  [[nodiscard]] Signal with_viscosity(float coefficient) const {
+  [[nodiscard]] Signal with_viscosity(Expr law) const {
     Signal copy = *this;
-    copy.material().relative_viscosity.reset();
-    copy.material().viscosity_coefficient = coefficient;
-    return copy;
-  }
-  [[nodiscard]] Signal with_relative_viscosity(Expr ratio) const {
-    Signal copy = *this;
-    copy.material().viscosity_coefficient = 0;
-    copy.material().relative_viscosity = RelativeViscosity{std::move(ratio)};
-    return copy;
-  }
-  [[nodiscard]] Signal with_coating_reach() const {
-    Signal copy = *this;
-    copy.material().coating_reach = true;
+    copy.material().relative_viscosity = RelativeViscosity{std::move(law)};
     return copy;
   }
   [[nodiscard]] Signal with_aggregation(float shedding_thickness, float shedding_fraction,

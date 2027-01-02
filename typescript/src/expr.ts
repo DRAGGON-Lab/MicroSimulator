@@ -153,6 +153,7 @@ export class Signal extends Expr {
     halfDensity: number,
     decayRate: number,
     adsorption: Adsorption,
+    extendsReach = true,
   ): Signal {
     return Object.assign(new Signal(this.name), {
       coating: {
@@ -160,6 +161,7 @@ export class Signal extends Expr {
         density,
         halfDensity,
         decayRate,
+        extendsReach,
         adsorption: { ...adsorption },
       },
     });
@@ -171,10 +173,6 @@ export class Signal extends Expr {
     return Object.assign(new Signal(this.name), {
       coating: { ...this.coating, ...change },
     });
-  }
-
-  withCoatingReach(): Signal {
-    return this.#withMaterial({ coatingReach: true });
   }
 
   withAggregation(
@@ -189,16 +187,8 @@ export class Signal extends Expr {
     return result;
   }
 
-  withViscosity(coefficient: number): Signal {
-    const result = this.#withMaterial({ viscosityCoefficient: coefficient });
-    delete result.coating?.relativeViscosity;
-    return result;
-  }
-
-  withRelativeViscosity(ratio: ExprLike): Signal {
-    const result = this.#withMaterial({ relativeViscosity: tree(ratio) });
-    delete result.coating?.viscosityCoefficient;
-    return result;
+  withViscosity(law: ExprLike): Signal {
+    return this.#withMaterial({ relativeViscosity: tree(law) });
   }
 
   withWallAdhesion(

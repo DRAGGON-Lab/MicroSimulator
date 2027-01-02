@@ -295,7 +295,7 @@ ContactDynamicsResult Simulation::advance(float dt, const ContactDynamicsParamet
       for (const auto& wall : dynamics->wall_materials) reach = std::max(reach, wall.reach);
       if (matrix) {
         for (const auto& [index, pool] : matrix->pools) {
-          if (!pool.rule.wall || !pool.rule.coating_reach) continue;
+          if (!pool.rule.wall || !pool.rule.extends_reach) continue;
           for (std::size_t i = 0; i < moving.size(); ++i)
             reach = std::max(reach,
                              pool.rule.wall->reach + pool.extension(moving, static_cast<Slot>(i)));

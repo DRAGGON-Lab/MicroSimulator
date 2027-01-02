@@ -114,15 +114,16 @@ adhesion = ms.Adhesion(
     strength=0.6,
     force_scale=0.3,
 )
+mobile_eps = ms.Signal("EPS")
 eps = (
-    ms.Signal("EPS")
-    .with_coating(
+    mobile_eps.with_coating(
+        extends_reach=True,
         density=1.0,
         half_density=0.05,
         decay_rate=0.01,
         adsorption=adsorption,
     )
-    .with_viscosity(coefficient=0.5)
+    .with_viscosity(1 + 300 * mobile_eps)
     .with_wall_adhesion(adhesion, adsorption=adsorption)
     .with_cell_adhesion(adhesion, partners=ms.MatrixPartners.SAME_COATING)
 )
@@ -187,7 +188,7 @@ V(L,r)=\pi r^2L+4\pi r^3/3,\quad A=2\pi rL+4\pi r^2,\quad
 B=\rho\,[V(L,r+h)-V(L,r)].
 $$
 
-Here $L$ is the current cylinder length, $r$ the biological radius and $h$ the equivalent uniform hydrated thickness. `density` is $\rho$ in M/µm³ of coating. This is a geometric identity for a uniform shell. [NUFEB-2](https://github.com/nufeb/NUFEB-2/blob/e408dd01810aad117f232f16a98be0ab1ec58a5a/src/NUFEB/fix_growth_het.cpp#L163-L181) uses the spherical limit. The solver reports $h$ and uses it for optional contact deposition, fragment shedding and EPS binding reach. Core geometry, growth and protein density stay unchanged. There is no hard shell or extra displacement of fluid in this approximation.
+Here $L$ is the current cylinder length, $r$ the biological radius and $h$ the equivalent uniform hydrated thickness. `density` is $\rho$ in M/µm³ of coating. This is a geometric identity for a uniform shell. [NUFEB-2](https://github.com/nufeb/NUFEB-2/blob/e408dd01810aad117f232f16a98be0ab1ec58a5a/src/NUFEB/fix_growth_het.cpp#L163-L181) uses the spherical limit. The solver reports $h$ and uses it for contact deposition, fragment shedding and EPS binding reach. Set `extends_reach=False` in `with_coating` to exclude thickness from binding range. Core geometry, growth and protein density stay unchanged. There is no hard shell or extra displacement of fluid in this approximation.
 
 $$
 \sigma_i=B_i/A_i,\qquad \theta_i=\sigma_i/(K+\sigma_i).
@@ -204,9 +205,9 @@ $$
 \bar{\mathbf u}=-\frac{b^2}{12\mu(c)}\nabla p
 $$
 
-$\mu_0$ is `Fluid.viscosity` in Pa·s. The linear option `with_viscosity(coefficient=...)` sets $R(c)=1+\alpha c$ with $\alpha$ in µm³ per unit of material. This is the leading dilute term of the [Huggins relation](https://goldbook.iupac.org/terms/view/H02869). [Wyatt & Liberatore](https://doi.org/10.1002/app.31093) show when concentration and shear can make that approximation inadequate. [Alves et al.](https://doi.org/10.1016/j.carbpol.2010.03.048) measured changes in culture viscosity during polymer production.
+$\mu_0$ is `Fluid.viscosity` in Pa·s. The linear example sets $R(c)=1+\alpha c$ with $c$ in µM and $\alpha=300$ per µM. This is the leading dilute term of the [Huggins relation](https://goldbook.iupac.org/terms/view/H02869). [Wyatt & Liberatore](https://doi.org/10.1002/app.31093) show when concentration and shear can make that approximation inadequate. [Alves et al.](https://doi.org/10.1016/j.carbpol.2010.03.048) measured changes in culture viscosity during polymer production.
 
-For a function such as `with_viscosity(ms.viscosity.xanthan_jaafar_dilute)`, count polymer chains as the amount unit. The CPU passes $c/602.214076$ in µM to the function, which returns the relative viscosity $R$. Use the [viscosity guide](../engine/eps-viscosity.md) for the custom API, measured xanthan data, molar mass assumptions and calibration limits. The example above keeps its original linear coefficient and units.
+For a function such as `with_viscosity(ms.viscosity.xanthan_jaafar_dilute)`, count polymer chains as the amount unit. The CPU divides the grid level in chains per µm³ by 602.214076 and passes the result in µM to the function, which returns the relative viscosity $R$. Use the [viscosity guide](../engine/eps-viscosity.md) for the custom API, measured xanthan data, molar mass assumptions and calibration limits.
 
 The second equation is the [Hele–Shaw limit](https://doi.org/10.1140/epje/s10189-023-00390-8) for a local gap $b$ with no additional forcing. It is the baseline for the [shallow solver](../../cpp/core/flow_depth_system.hpp). Use the local viscosity in the mobility alongside existing cell drag. At prescribed flow, doubling uniform viscosity doubles the required pressure difference. At fixed pressure, flow halves. The CPU supports variable viscosity in shallow flow. It rejects resolved flow with this option because that solver would also need local stress divergence and wall shear. A final pressure rescaling cannot redirect flow through regions with different resistance.
 

@@ -1347,9 +1347,10 @@
         "adsorption": {
           "$ref": "#/$defs/adsorption"
         },
-        "coatingReach": {
+        "extendsReach": {
           "description": "Include hydrated shell thickness in the adhesive range.",
-          "type": "boolean"
+          "type": "boolean",
+          "default": true
         },
         "depositionRate": {
           "description": "Direct transfer of contacting coating to wall film per unit time.",
@@ -1375,12 +1376,6 @@
           "description": "Experimental CPU runs only. Viscosity divided by solvent viscosity. The only input is this signal's mobile chain concentration in µM.",
           "$ref": "#/$defs/expression"
         },
-        "viscosityCoefficient": {
-          "description": "Relative viscosity increase per unit mobile concentration.",
-          "$ref": "#/$defs/real",
-          "minimum": 0,
-          "default": 0
-        },
         "wallAdsorption": {
           "$ref": "#/$defs/adsorption"
         },
@@ -1403,12 +1398,6 @@
         "halfDensity",
         "adsorption"
       ],
-      "not": {
-        "required": [
-          "viscosityCoefficient",
-          "relativeViscosity"
-        ]
-      },
       "dependentRequired": {
         "sheddingThickness": ["sheddingFraction"],
         "aggregateAdsorption": ["sheddingThickness", "sheddingFraction"],

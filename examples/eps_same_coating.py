@@ -18,15 +18,16 @@ def build(context: ms.ModelContext) -> ms.Model:
         strength=0.6,
         force_scale=0.3,
     )
+    mobile_eps = ms.Signal("EPS")
     eps = (
-        ms.Signal("EPS")
-        .with_coating(
+        mobile_eps.with_coating(
             density=1.0,
             half_density=0.05,
             decay_rate=0.01,
             adsorption=adsorption,
         )
-        .with_viscosity(coefficient=0.5)
+        # Illustrative linear law. The input is mobile EPS in µM.
+        .with_viscosity(1 + 300 * mobile_eps)
         .with_wall_adhesion(adhesion, adsorption=adsorption)
         .with_cell_adhesion(adhesion, partners=ms.MatrixPartners.SAME_COATING)
     )

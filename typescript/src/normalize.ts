@@ -28,7 +28,6 @@ const definition = (name: string): string => `/$defs/${name}`;
 // The engine omits disabled transfer options even in expanded documents.
 function omitDisabledTransfers(value: JsonValue | undefined): void {
   if (!isObject(value)) return;
-  if (value["coatingReach"] === false) delete value["coatingReach"];
   if (value["depositionRate"] === 0) delete value["depositionRate"];
 }
 

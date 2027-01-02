@@ -14,11 +14,18 @@ The example has a 20 × 8 × 2 µm closed chamber, seed 42, no decay, no cell re
 
 ## What the code transfers
 
-A strain uses `.secretes(eps, rate)`. The signal owns the transfer rules. For example, these options follow `.with_coating(...)` in the closed chamber.
+A strain uses `.secretes(eps, rate)`. The signal owns the transfer rules. The closed chamber uses the following material.
 
 ```python
 eps = (
-    eps.with_coating_reach()
+    ms.Signal("EPS")
+    .with_coating(
+        density=2,
+        half_density=0.05,
+        decay_rate=0,
+        extends_reach=True,
+        adsorption=ms.Adsorption(binding_rate=0.2, release_rate=0.6, saturation_density=0.5),
+    )
     .with_wall_adhesion(
         ms.Adhesion(binding_rate=0, strength=1),
         adsorption=ms.Adsorption(binding_rate=1, release_rate=0.1, saturation_density=0.5),
@@ -28,7 +35,7 @@ eps = (
 )
 ```
 
-Each option is independent. Omitting all three preserves the original EPS dynamics. In Rust the optional deposition rate is a separate `.with_deposition(2.0)` after `.with_wall_adhesion(...)`.
+The coating extends the adhesive range by default. Set `extends_reach=False` to measure the gap between bare cores while retaining coating exchange, deposition and shedding. In Rust the optional deposition rate is a separate `.with_deposition(2.0)` after `.with_wall_adhesion(...)`.
 
 **Coating reach.** For a rod of cylindrical length $L$, core radius $r$, bound amount $B$ and hydrated density $\rho$, solve the monotone equation
 
@@ -36,7 +43,7 @@ $$
 B/\rho = \pi [2r(L+2r)h + (L+4r)h^2 + 4h^3/3].
 $$
 
-This is the difference of two capsule volumes. With `with_coating_reach()`, the EPS bond calculation uses $g-h_i-h_j$ for a pair and $g-h_i$ for a wall, where $g$ is the core gap. Candidate searches expand accordingly. The original density-dependent activity, protein bonds, cell volume and hard contact geometry stay unchanged. Reach uses the coating available when links form. New secretion affects subsequent binding.
+This is the difference of two capsule volumes. With `extends_reach=True`, the EPS bond calculation uses $g-h_i-h_j$ for a pair and $g-h_i$ for a wall, where $g$ is the core gap. Candidate searches expand accordingly. The original density-dependent activity, protein bonds, cell volume and hard contact geometry stay unchanged. Reach uses the coating available when links form. New secretion affects subsequent binding.
 
 **Direct deposition.** The [exchange step](../../cpp/core/matrix.cpp) handles reversible adsorption, release, production and decay. The [transfer step](../../cpp/core/matrix_transfer.cpp) uses the remaining coating after liquid exchange and transport. A positive `deposition_rate` enables direct transfer even with zero release or no mechanical bond. Direct transfer always uses the hydrated footprint, independently of the binding reach switch.
 
@@ -100,7 +107,7 @@ With seed 0 at 0.25 s, one fragment is free and the other is held by four wall l
 
 The particle's own material supplies its wall and pair adhesion. A sphere has one wall binding site group. Its activity uses $m_p/(4\pi R_p^2)$ and the coating's half density. The particle radius already includes its EPS. Shell thickness extends only the cell side of a contact. `SAME_COATING` requires matching material on both sides. `ANY_CELL` allows a bare cell to bind. A fragment of another material stays incompatible in both modes. Protein bonds and basal wall links remain specific to cells.
 
-`wall_links` is the number of bonds in the group and `wall_tension` is its last load in pN. A positive count classifies the same fragment as attached. Release and rupture use the wall link kinetics, including the possibility of rebinding within a step. No mass changes hands on attachment or detachment. Pair bonds reported by `model.cell_bonds()` can name fragment IDs, which are separate from biological cell IDs. Checkpoints preserve those IDs, anchors and bonds. Earlier fragment checkpoints without IDs load as free spheres.
+`wall_links` is the number of bonds in the group and `wall_tension` is its last load in pN. A positive count classifies the same fragment as attached. Release and rupture use the wall link kinetics, including the possibility of rebinding within a step. No mass changes hands on attachment or detachment. Pair bonds reported by `model.cell_bonds()` can name fragment IDs, which are separate from biological cell IDs. Checkpoints preserve those IDs, anchors and bonds. Fragment checkpoints require a stable ID on every sphere and a material-level `lastFragment` counter.
 
 **Liquid exchange.** Add an optional `adsorption` argument to the signal's existing aggregation rule. In Rust follow `with_aggregation` with `with_aggregate_adsorption`. Omitting this rule gives zero exchange with fragments. Common decay still applies.
 

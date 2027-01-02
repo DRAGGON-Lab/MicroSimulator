@@ -848,14 +848,15 @@ class Adsorption:
 
 class Signal:
     def with_coating(
-        self, *, density: float, half_density: float, decay_rate: float, adsorption: Adsorption
+        self,
+        *,
+        density: float,
+        half_density: float,
+        decay_rate: float,
+        adsorption: Adsorption,
+        extends_reach: bool = True,
     ) -> Signal: ...
-    @overload
-    def with_viscosity(self, *, coefficient: float) -> Signal: ...
-    @overload
-    def with_viscosity(self, law: Callable[[Expr], _ExprLike]) -> Signal: ...
-    def with_relative_viscosity(self, ratio: _ExprLike) -> Signal: ...
-    def with_coating_reach(self) -> Signal: ...
+    def with_viscosity(self, law: Callable[[Expr], _ExprLike] | _ExprLike) -> Signal: ...
     def with_aggregation(
         self,
         shedding_thickness: float,

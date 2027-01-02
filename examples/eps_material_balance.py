@@ -9,12 +9,12 @@ def build(context: ms.ModelContext) -> ms.Model:
     eps = (
         ms.Signal("EPS")
         .with_coating(
+            extends_reach=True,
             density=2,
             half_density=0.05,
             decay_rate=0,
             adsorption=ms.Adsorption(binding_rate=0.2, release_rate=0.6, saturation_density=0.5),
         )
-        .with_coating_reach()
         .with_wall_adhesion(
             ms.Adhesion(binding_rate=0, strength=1),
             adsorption=ms.Adsorption(binding_rate=1, release_rate=0.1, saturation_density=0.5),

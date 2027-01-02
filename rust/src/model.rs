@@ -250,24 +250,21 @@ symbol!(
 
 impl Signal {
     /// New material coats the producer before entering the fluid.
+    /// Set extends_reach to true to include shell thickness in the EPS adhesion range.
     pub fn with_coating(
         mut self,
         density: f64,
         half_density: f64,
         decay_rate: f64,
         adsorption: Adsorption,
+        extends_reach: bool,
     ) -> Self {
         let material = self.coating.get_or_insert_default();
         material.density = density;
         material.half_density = half_density;
         material.decay_rate = Some(decay_rate);
         material.adsorption = adsorption;
-        self
-    }
-
-    /// Include shell thickness in the adhesive range.
-    pub fn with_coating_reach(mut self) -> Self {
-        self.coating.get_or_insert_default().coating_reach = Some(true);
+        material.extends_reach = Some(extends_reach);
         self
     }
 
@@ -292,19 +289,9 @@ impl Signal {
         self
     }
 
-    /// Relative viscosity increase per unit mobile concentration.
-    pub fn with_viscosity(mut self, coefficient: f64) -> Self {
-        let material = self.coating.get_or_insert_default();
-        material.relative_viscosity = None;
-        material.viscosity_coefficient = Some(coefficient);
-        self
-    }
-
     /// Relative viscosity as a function of this signal's mobile concentration in µM.
-    pub fn with_relative_viscosity(mut self, ratio: impl Into<Expr>) -> Self {
-        let material = self.coating.get_or_insert_default();
-        material.viscosity_coefficient = None;
-        material.relative_viscosity = Some(ratio.into().0);
+    pub fn with_viscosity(mut self, law: impl Into<Expr>) -> Self {
+        self.coating.get_or_insert_default().relative_viscosity = Some(law.into().0);
         self
     }
 

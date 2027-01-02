@@ -6,15 +6,16 @@ import microsimulator as ms
 
 def build(context: ms.ModelContext) -> ms.Model:
     nutrient = ms.Signal("nutrient")
+    mobile_eps = ms.Signal("EPS")
     eps = (
-        ms.Signal("EPS")
-        .with_coating(
+        mobile_eps.with_coating(
             density=1.0,
             half_density=0.05,
             decay_rate=0.1,
             adsorption=ms.Adsorption(binding_rate=0.1, release_rate=0.5, saturation_density=0.5),
         )
-        .with_viscosity(coefficient=0.5)
+        # Illustrative linear law. The input is mobile EPS in µM.
+        .with_viscosity(1 + 300 * mobile_eps)
         .with_wall_adhesion(
             ms.Adhesion(
                 binding_rate=2, strength=0.4, stiffness=8, reach=0.35, sites=4, unbinding_rate=1

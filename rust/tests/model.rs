@@ -34,13 +34,14 @@ fn material(kind: &str) -> Signal {
     } else {
         0.05
     };
-    let eps = bare.clone().with_coating(2.0, half, 0.0, adsorption);
+    let eps = bare
+        .clone()
+        .with_coating(2.0, half, 0.0, adsorption, kind != "shortReach");
     match kind {
         "plain" => bare,
-        "equivalent" => eps.with_viscosity(0.0),
-        "expression" => eps.with_relative_viscosity(&bare + 1.0),
-        "differentExpression" => eps.with_relative_viscosity(&bare * 2.0 + 1.0),
-        "eps" | "other" => eps,
+        "expression" => eps.with_viscosity(&bare + 1.0),
+        "differentExpression" => eps.with_viscosity(&bare * 2.0 + 1.0),
+        "eps" | "other" | "equivalent" | "shortReach" => eps,
         _ => panic!("unknown material {kind}"),
     }
 }

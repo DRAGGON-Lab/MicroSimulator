@@ -287,11 +287,15 @@ export const enums: Record<string, string[]> = {
 
 // Parameter names in the order used by the Python Signal methods.
 export const signalArguments: Record<string, string[]> = {
-  with_coating: ["density", "half_density", "decay_rate", "adsorption"],
-  with_coating_reach: [],
+  with_coating: [
+    "density",
+    "half_density",
+    "decay_rate",
+    "adsorption",
+    "extends_reach",
+  ],
   with_aggregation: ["shedding_thickness", "shedding_fraction", "adsorption"],
-  with_viscosity: ["coefficient"],
-  with_relative_viscosity: ["ratio"],
+  with_viscosity: ["law"],
   with_wall_adhesion: ["adhesion", "adsorption", "deposition_rate"],
   with_cell_adhesion: ["adhesion", "partners"],
 };
@@ -339,13 +343,15 @@ const jitter: Type = { enum: "jitter" };
 // The verbs of each kind of value. Every verb gives back the kind it is of.
 export const verbs: Record<string, Record<string, Signature>> = {
   signal: {
-    with_coating: fn(["num", "num", "num", { record: "adsorption" }], "signal"),
-    with_coating_reach: fn([], "signal"),
+    with_coating: fn(
+      ["num", "num", "num", { record: "adsorption" }, "bool"],
+      "signal",
+      4,
+    ),
     with_deposition: fn(["num"], "signal"),
     with_aggregation: fn(["num", "num", { record: "adsorption" }], "signal", 2),
     with_aggregate_adsorption: fn([{ record: "adsorption" }], "signal"),
-    with_viscosity: fn(["num"], "signal"),
-    with_relative_viscosity: fn(["expr"], "signal"),
+    with_viscosity: fn(["expr"], "signal"),
     with_wall_adhesion: fn(
       [{ record: "adhesion" }, { record: "adsorption" }, "num"],
       "signal",
@@ -524,7 +530,6 @@ export function programOf(document: documents.Model | documents.Run): Program {
           halfDensity,
           decayRate,
           adsorption,
-          viscosityCoefficient,
           relativeViscosity,
           wallAdhesion,
           wallAdsorption,
@@ -538,18 +543,13 @@ export function programOf(document: documents.Model | documents.Run): Program {
           num(halfDensity),
           num(decayRate ?? 0),
           record("adsorption", { ...adsorption }),
+          { k: "bool", v: coating.extendsReach ?? true },
         );
-        if (viscosityCoefficient !== undefined)
-          node = verb(node, "with_viscosity", num(viscosityCoefficient));
         if (relativeViscosity !== undefined) {
           // The local input names the signal being built. Refer to its bare
           // symbol without expanding the coating recursively.
           symbols.set(key, call("signal", str(name)));
-          node = verb(
-            node,
-            "with_relative_viscosity",
-            expression(relativeViscosity),
-          );
+          node = verb(node, "with_viscosity", expression(relativeViscosity));
         }
         if (wallAdhesion && wallAdsorption)
           node = verb(
@@ -561,7 +561,6 @@ export function programOf(document: documents.Model | documents.Run): Program {
               ? []
               : [num(coating.depositionRate)]),
           );
-        if (coating.coatingReach) node = verb(node, "with_coating_reach");
         if (
           coating.sheddingThickness !== undefined &&
           coating.sheddingFraction !== undefined

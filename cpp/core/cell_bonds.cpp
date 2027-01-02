@@ -198,7 +198,7 @@ BondStep::BondStep(const BondRules& rules, const WorldState& world, const Constr
     reach = std::max(reach, p.rule.reach);
     auto& activity = activity_[name];
     activity.resize(world.size());
-    if (p.matrix && matrix.pools.at(*p.matrix).rule.coating_reach) {
+    if (p.matrix && matrix.pools.at(*p.matrix).rule.extends_reach) {
       const auto& pool = matrix.pools.at(*p.matrix);
       auto& h = extensions_[name];
       for (std::size_t i = 0; i < world.size(); ++i) {

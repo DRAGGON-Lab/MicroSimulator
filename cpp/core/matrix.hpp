@@ -50,7 +50,7 @@ struct MatrixPool {
   [[nodiscard]] double activity(const WorldState& world, Slot slot) const;
   [[nodiscard]] double thickness(const WorldState& world, Slot slot) const;
   [[nodiscard]] float extension(const WorldState& world, Slot slot) const {
-    return rule.coating_reach ? static_cast<float>(thickness(world, slot)) : 0.f;
+    return rule.extends_reach ? static_cast<float>(thickness(world, slot)) : 0.f;
   }
 };
 
@@ -91,7 +91,6 @@ class MatrixState {
   [[nodiscard]] float viscosity_increase(float concentration);
 
  private:
-  float viscosity_coefficient_{};
   std::uint32_t viscosity_output_{};
   std::vector<RateInstruction> viscosity_program_;
   std::vector<float> viscosity_workspace_;
